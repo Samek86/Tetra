@@ -3772,21 +3772,22 @@ mod tests {
         serde_json::from_slice(&serde_json::to_vec_pretty(&value).unwrap()).unwrap()
     }
 
-    /// Files of 0.10 and of 0.11 with Acrylic load as they did, through the migrations of a file
-    /// without a version, and save the same apart from the `version` now written, in a file 0.10
-    /// still reads.
-    #[test]
-    fn files_of_0_10_and_0_11_load_and_save_as_before() {
-        let p = PathBuf::from;
-        let place = WindowPlace {
+    /// The window the 0.10 and 0.11 files below are built from.
+    fn sample_window_place() -> WindowPlace {
+        WindowPlace {
             x: 10.,
             y: 20.,
             width: 1200.,
             height: 800.,
             maximized: true,
             other: serde_json::Map::new(),
-        };
-        let session = Session {
+        }
+    }
+
+    /// The two-pane tab those files keep.
+    fn sample_session() -> Session {
+        let p = PathBuf::from;
+        Session {
             tabs: vec![SessionTab {
                 panes: vec![p(r"D:\projects"), p(r"D:\notes")],
                 active_pane: 1,
@@ -3805,7 +3806,17 @@ mod tests {
             active: 0,
             workspace: None,
             other: serde_json::Map::new(),
-        };
+        }
+    }
+
+    /// Files of 0.10 and of 0.11 with Acrylic load as they did, through the migrations of a file
+    /// without a version, and save the same apart from the `version` now written, in a file 0.10
+    /// still reads.
+    #[test]
+    fn files_of_0_10_and_0_11_load_and_save_as_before() {
+        let p = PathBuf::from;
+        let place = sample_window_place();
+        let session = sample_session();
         let v0_11 = Settings {
             material: Material::Acrylic,
             tint: Tint::Paper,

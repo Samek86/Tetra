@@ -23,6 +23,19 @@ use crate::theme;
 
 /// The pen that opens the layout editor ([`EditLayout`]), last in the navigation group wherever
 /// it is.
+/// The room the pane number takes at the start of a pane bar. Home's path row keeps the same
+/// gap, so its path box stays where a folder's is.
+fn badge_gap(el: gpui::Div) -> gpui::Div {
+    el.ml(theme::s_4())
+        .mr(theme::s_8())
+        .size(theme::s_16())
+        .flex_none()
+}
+
+pub(super) fn pane_badge_gap() -> gpui::Div {
+    badge_gap(div())
+}
+
 pub(crate) fn edit_layout_button() -> impl IntoElement {
     ghost_button(
         "edit-layout",
@@ -60,6 +73,9 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let badge = self.pane_badge(cx);
+        // The badge sits in front of the row. The row keeps the rest of the pane's width, or
+        // the path bar sizes to the folder name and the buttons fold as if the pane were narrow.
+        let row_slot = |row| div().flex_1().min_w_0().flex().flex_col().child(row);
         let bar = if self.display.bar.nav_in_pane(marks::on()) {
             let held = self.toolbar.focus.is_focused(window);
             self.toolbar
@@ -68,20 +84,29 @@ impl Explorer {
             let row = self.render_pane_row(window, cx);
             div()
                 .flex()
-                .flex_none()
+                .w_full()
+                .min_w_0()
                 .items_center()
                 .child(badge)
-                .children(nav)
-                // The row as it is drawn alone, stretched over the rest.
-                .child(div().flex_1().min_w_0().flex().flex_col().child(row))
+                .child(
+                    div()
+                        .flex()
+                        .flex_1()
+                        .min_w_0()
+                        .items_center()
+                        .pl(theme::s_8())
+                        .children(nav)
+                        .child(row_slot(row)),
+                )
                 .into_any_element()
         } else {
             div()
                 .flex()
-                .flex_none()
+                .w_full()
+                .min_w_0()
                 .items_center()
                 .child(badge)
-                .child(self.render_pane_row(window, cx))
+                .child(row_slot(self.render_pane_row(window, cx)))
                 .into_any_element()
         };
         // Where the pages put their search box (`top_bar.rs`), from the bar's own edge.
@@ -114,12 +139,7 @@ impl Explorer {
     fn pane_badge(&self, cx: &mut Context<Self>) -> AnyElement {
         let number = self.pane.number.max(1);
         let active = self.pane.active;
-        div()
-            .id(("pane-badge", number))
-            .ml(theme::s_4())
-            .mr(theme::s_8())
-            .size(theme::s_16())
-            .flex_none()
+        badge_gap(div().id(("pane-badge", number)))
             .flex()
             .items_center()
             .justify_center()

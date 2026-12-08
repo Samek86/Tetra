@@ -360,13 +360,13 @@ pub(crate) fn legacy_ratio(grid: &Grid) -> Option<f32> {
     (grid.heights == [1, 1]).then(|| shares(&grid.colr, 2)[0])
 }
 
-/// What a session writes. A single pane writes nothing but `ratio` (older files look the
-/// same). Two columns of one row also write `ratio` as the first column's share. Every
-/// other layout writes `heights`, `colr` and `rowr`, and `ratio` stays the legacy value
-/// or `0.5` when there is no single ratio.
+/// What a session writes. A single pane, and two columns of one row, write nothing but
+/// `ratio` (an older file looks the same, and a file this version writes for that layout
+/// does too). Every other layout writes `heights`, `colr` and `rowr`, and `ratio` stays
+/// the first column's share or `0.5` when there is no single ratio.
 pub(crate) fn saved_parts(grid: &Grid) -> (f32, Vec<usize>, Vec<f32>, Vec<Vec<f32>>) {
     let ratio = legacy_ratio(grid).unwrap_or(0.5);
-    if grid.heights == [1] {
+    if grid.heights == [1] || grid.heights == [1, 1] {
         (ratio, Vec::new(), Vec::new(), Vec::new())
     } else {
         (
@@ -1100,6 +1100,9 @@ mod tests {
             legacy_ratio(&two).map(|ratio| (ratio * 1000.).round()),
             Some(350.)
         );
+        let (ratio, heights, colr, rowr) = saved_parts(&two);
+        assert_eq!((ratio * 1000.).round(), 350.);
+        assert!(heights.is_empty() && colr.is_empty() && rowr.is_empty());
         assert_eq!(from_saved(1, 0.2, &[], &[], &[]).heights, vec![1]);
     }
 

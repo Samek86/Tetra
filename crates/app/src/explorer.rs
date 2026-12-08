@@ -580,7 +580,15 @@ pub(crate) enum ExplorerEvent {
         dir: PathBuf,
         kind: ops::NewItem,
     },
-    /// Split or unsplit the current tab.
+    /// Split or unsplit the current tab. The pane bar sends [`Self::SplitRight`] instead;
+    /// tests still emit this.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "constructed by tests; the pane bar sends SplitRight"
+        )
+    )]
     ToggleSplit,
     /// This pane was clicked (becomes the active side in dual pane).
     Activated,

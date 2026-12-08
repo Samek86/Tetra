@@ -1778,7 +1778,7 @@ fn four_panes_count_in_the_tab_name_and_pair_commands_stay_off(cx: &mut TestAppC
     active.update(cx, |_, cx| cx.emit(ExplorerEvent::SplitRight));
     cx.run_until_parked();
     ws.update(cx, |ws, _| {
-        assert_eq!(ws.pane_views().len(), 4, "four is the cap")
+        assert_eq!(ws.pane_views().len(), 4, "four is the cap");
     });
     active.update(cx, |_, cx| cx.emit(ExplorerEvent::ToggleSync));
     cx.run_until_parked();

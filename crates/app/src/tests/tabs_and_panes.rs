@@ -203,7 +203,7 @@ fn a_folder_opens_in_the_other_pane_from_its_command_and_menu(cx: &mut TestAppCo
     ask(cx, r"C:\t");
     ask(cx, r"C:\t\one");
     ws.update(cx, |ws, _| {
-        assert_eq!(ws.pane_views().len(), 4, "four panes")
+        assert_eq!(ws.pane_views().len(), 4, "four panes");
     });
     let before = ws.update(cx, |ws, cx| {
         ws.pane_views()

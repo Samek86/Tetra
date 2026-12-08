@@ -666,18 +666,37 @@ impl Explorer {
             .child(div().flex().flex_1().min_w(path_min()).h_full().child(path))
             .children(search.map(crate::page_filter::title_slot))
             .children(overlays);
+        // The same gap a folder's number takes, so this path box stays where a folder's is.
+        let row_slot = |row| div().flex_1().min_w_0().flex().flex_col().child(row);
+        let lead = super::bar_layout::pane_badge_gap();
         match nav {
             // Laid out as the pane bar lays out the group and its row, so the path box is where
             // a folder's is.
             Some(nav) => div()
                 .flex()
-                .flex_none()
+                .w_full()
+                .min_w_0()
                 .items_center()
-                .pl(theme::s_8())
-                .child(nav)
-                .child(div().flex_1().min_w_0().flex().flex_col().child(row))
+                .child(lead)
+                .child(
+                    div()
+                        .flex()
+                        .flex_1()
+                        .min_w_0()
+                        .items_center()
+                        .pl(theme::s_8())
+                        .child(nav)
+                        .child(row_slot(row)),
+                )
                 .into_any_element(),
-            None => row.into_any_element(),
+            None => div()
+                .flex()
+                .w_full()
+                .min_w_0()
+                .items_center()
+                .child(lead)
+                .child(row_slot(row))
+                .into_any_element(),
         }
     }
 
