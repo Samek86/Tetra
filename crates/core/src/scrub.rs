@@ -41,6 +41,7 @@ const KNOWN: &[&str] = &[
     "3D Objects",
     "AppData",
     "Arke",
+    "Tetra",
     "Contacts",
     "Desktop",
     "Documents",
@@ -74,6 +75,10 @@ const KNOWN: &[&str] = &[
     "arke.exe",
     "arke.log",
     "arke.old.log",
+    "tetra.exe",
+    "tetra.log",
+    "tetra.old.log",
+    "tetra-indexd.exe",
     "folder_views.json",
     "index.bin",
     "known_hosts",
@@ -533,8 +538,8 @@ mod tests {
         );
         // Device paths and pipes are not servers.
         assert_eq!(
-            scrub(r"\\.\pipe\arke.1.x", &who, false),
-            r"\\.\pipe\arke.1.x"
+            scrub(r"\\.\pipe\tetra.1.x", &who, false),
+            r"\\.\pipe\tetra.1.x"
         );
         assert_eq!(scrub(r"\\?\C:\x", &who, false), r"\\?\C:\x");
     }

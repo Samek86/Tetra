@@ -102,7 +102,7 @@ fn environment() -> String {
     let windows = crate::platform::sys::windows_version()
         .map_or_else(String::new, |(a, b, c)| format!("{a}.{b} (build {c})"));
     format!(
-        "- Arke: {}\n- Windows: {windows}\n- Locale: {}\n",
+        "- Tetra: {}\n- Windows: {windows}\n- Locale: {}\n",
         build_info::describe(),
         &*rust_i18n::locale()
     )
@@ -471,7 +471,7 @@ pub(super) fn report_card(
     scrollbar: &crate::scrollbar::ScrollbarDrag,
     cx: &mut Context<SettingsPanel>,
 ) -> gpui::AnyElement {
-    let repo = build_info::RELEASES_REPO;
+    let repo = build_info::ISSUE_REPO;
     let note = cx.try_global::<ReportNote>().cloned().unwrap_or_default().0;
     let mut actions = div().flex().flex_wrap().gap(theme::s_8());
     if !repo.is_empty() {
@@ -717,7 +717,7 @@ mod tests {
             .map(|i| format!("[2026-11-16T00:00:00Z INFO  arke] line number {i} with some words"))
             .collect();
         let report = format!(
-            "## Environment\n\n- Arke: x\n\n## {}\n\n```\n{}\n```\n",
+            "## Environment\n\n- Tetra: x\n\n## {}\n\n```\n{}\n```\n",
             t!("report.log"),
             lines.join("\n")
         );
@@ -733,7 +733,7 @@ mod tests {
             .map(|i| format!("[2026-11-16T00:00:00Z INFO  arke] line number {i} with some words"))
             .collect();
         let report = format!(
-            "## Environment\n\n- Arke: x\n\n## {}\n\n```\n{}\n```\n",
+            "## Environment\n\n- Tetra: x\n\n## {}\n\n```\n{}\n```\n",
             t!("report.log"),
             lines.join("\n")
         );

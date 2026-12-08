@@ -67,4 +67,4 @@ jobs:
         shell: bash
         env:
           CARGO_TARGET_DIR: target/dist
-        run: cargo build --locked --release -p arke-app --bin arke --target ${{ matrix.target }}
+        run: cargo build --locked --release -p arke-app --bin tetra --target ${{ matrix.target }}

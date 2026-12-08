@@ -19,5 +19,5 @@ down. File system caches were warm.
   each program in one take, timed from Delete until the folder left the list. Arke uses its fast
   Recycle Bin (on by default for local drives); both restore from the Windows Recycle Bin as usual.
 
-Your numbers will differ. Arke logs its own timings in `%LOCALAPPDATA%\Arke\arke.log`, and
-`arke --bench index` measures the index on your machine.
+Your numbers will differ. Tetra logs its own timings in `%LOCALAPPDATA%\Tetra\tetra.log`, and
+`tetra --bench index` measures the index on your machine.

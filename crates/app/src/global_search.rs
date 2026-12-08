@@ -2,7 +2,7 @@
 //! default).
 //!
 //! - Indexes local fixed drives (no network or removable drives), stored at
-//!   `%LOCALAPPDATA%\Arke\index.bin`.
+//!   `%LOCALAPPDATA%\Tetra\index.bin`.
 //! - The walk runs on a background thread at lowest I/O priority (`THREAD_MODE_BACKGROUND_BEGIN`).
 //! - Core logic is in `arke_core::index_service`; this module handles toggling, status and
 //!   dispatching queries.
@@ -1153,7 +1153,7 @@ pub(crate) fn distinct_volumes(
     kept
 }
 
-/// `%LOCALAPPDATA%\Arke\index.bin` (string handling only).
+/// `%LOCALAPPDATA%\Tetra\index.bin` (string handling only).
 pub(crate) fn default_cache_path() -> Option<PathBuf> {
     crate::paths::index_cache_file()
 }

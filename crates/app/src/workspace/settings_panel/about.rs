@@ -156,12 +156,12 @@ fn about_header() -> AnyElement {
             div()
                 .flex()
                 .flex_col()
-                .gap(theme::s_2())
+                .gap(theme::s_4())
                 .child(
                     div()
                         .text_size(theme::fs_20())
                         .font_weight(theme::FW_STRONG)
-                        .child("Arke"),
+                        .child("Tetra"),
                 )
                 .child(
                     div()
@@ -180,13 +180,32 @@ fn about_header() -> AnyElement {
                             .into_owned(),
                         ),
                 )
+                .child(about_upstream())
                 .child(about_legal())
                 .child(about_star()),
         )
         .into_any_element()
 }
 
-/// "Star Arke on GitHub": only opens the repository in the browser. Nothing is recorded and
+/// "Based on Arke": opens the upstream repository. Nothing is recorded and nothing depends on it.
+fn about_upstream() -> AnyElement {
+    div()
+        .flex()
+        .child(
+            crate::components::Link::new(
+                "about-based-on",
+                t!("settings.based_on_arke").into_owned(),
+            )
+            .key_stop()
+            .text_size(theme::fs_12())
+            .on_click(|_, _, cx| {
+                super::super::update_page::open_url(crate::build_info::UPSTREAM_URL, cx);
+            }),
+        )
+        .into_any_element()
+}
+
+/// "Star Tetra on GitHub": only opens this repository in the browser. Nothing is recorded and
 /// nothing depends on it.
 fn about_star() -> AnyElement {
     // A row of its own so the button keeps its width instead of filling the column.
@@ -227,7 +246,7 @@ fn about_legal() -> AnyElement {
         .into_any_element()
 }
 
-/// "Licenses": writes the embedded third-party notices and license texts to `%LOCALAPPDATA%\Arke`
+/// "Licenses": writes the embedded third-party notices and license texts to `%LOCALAPPDATA%\Tetra`
 /// as a `.txt`, which every PC can open (Notepad by default), and opens it. On a background thread.
 fn open_licenses() {
     crate::explorer::spawn_thread("open-licenses", || {

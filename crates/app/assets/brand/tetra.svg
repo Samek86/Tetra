@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Original Tetra mark: four panes in a 2x2 grid. Not derived from the Arke folder mark. -->
+  <rect x="16" y="16" width="224" height="224" rx="36" fill="#14343A"/>
+  <rect x="36" y="36" width="84" height="84" rx="16" fill="#F4F7F6"/>
+  <rect x="136" y="36" width="84" height="84" rx="16" fill="#2A9D8F"/>
+  <rect x="36" y="136" width="84" height="84" rx="16" fill="#1D6A62"/>
+  <rect x="136" y="136" width="84" height="84" rx="16" fill="#E9C46A"/>
+</svg>

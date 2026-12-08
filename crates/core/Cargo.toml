@@ -1,10 +1,11 @@
 [package]
 name = "arke-core"
-description = "Platform-independent directory model, sorting, filtering and indexing for Arke"
+description = "Platform-independent directory model, sorting, filtering and indexing for Tetra"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+repository.workspace = true
 publish.workspace = true
 
 [dependencies]
