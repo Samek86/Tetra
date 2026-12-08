@@ -21,21 +21,22 @@ use crate::layout::{EditLayout, Item, Region};
 use crate::settings::SettingsStore;
 use crate::theme;
 
-/// The pen that opens the layout editor ([`EditLayout`]), last in the navigation group wherever
-/// it is.
 /// The room the pane number takes at the start of a pane bar. Home's path row keeps the same
-/// gap, so its path box stays where a folder's is.
-fn badge_gap(el: gpui::Div) -> gpui::Div {
+/// gap, so its path box stays where a folder's is. `id` makes a button; a plain div is the gap.
+fn badge_gap<E: Styled>(el: E) -> E {
     el.ml(theme::s_4())
         .mr(theme::s_8())
         .size(theme::s_16())
         .flex_none()
 }
 
+/// An empty box the size of a pane number, for a path row that has no number of its own.
 pub(super) fn pane_badge_gap() -> gpui::Div {
     badge_gap(div())
 }
 
+/// The pen that opens the layout editor ([`EditLayout`]), last in the navigation group wherever
+/// it is.
 pub(crate) fn edit_layout_button() -> impl IntoElement {
     ghost_button(
         "edit-layout",
