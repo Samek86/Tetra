@@ -1090,7 +1090,7 @@ mod tests {
         assert_eq!(check(false), ComServer::This);
         assert!(asked.lock().is_empty(), "this exe needs no file check");
 
-        let other = r"D:\Tools\arke-0.11.0.exe";
+        let other = r"D:\Tools\tetra-0.11.0.exe";
         reg.put(COM_SERVER, "", &format!(r#""{other}""#));
         assert_eq!(check(true), ComServer::Other(PathBuf::from(other)));
         assert_eq!(check(false), ComServer::Gone(PathBuf::from(other)));
@@ -1114,7 +1114,7 @@ mod tests {
     fn repairs_a_broken_com_registration_without_backing_it_up() {
         let reg = MemoryRegistry::default();
         let backup = MemoryBackup::default();
-        apply(&reg, &backup, Path::new(r"D:\Gone\arke.exe")).unwrap();
+        apply(&reg, &backup, Path::new(r"D:\Gone\tetra.exe")).unwrap();
         reg.put_raw(
             COM_SERVER,
             "",
@@ -1348,9 +1348,9 @@ mod tests {
         let reg = MemoryRegistry::default();
         let backup = MemoryBackup::default();
         // An older build created the keys; the backup it left only knows another Arke's values.
-        let old_home = r#""D:\dist\arke-test.exe" --home"#;
+        let old_home = r#""D:\dist\tetra-test.exe" --home"#;
         reg.put(WIN_E_CMD, "", old_home);
-        reg.put(OPEN_CMD, "", &cmd(r"D:\dist\arke-test.exe"));
+        reg.put(OPEN_CMD, "", &cmd(r"D:\dist\tetra-test.exe"));
         reg.put(OPEN_CMD, "DelegateExecute", STOCK_DELEGATE);
         reg.put(
             r"Software\Classes\Folder\shell\open",

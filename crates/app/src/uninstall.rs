@@ -960,7 +960,7 @@ mod tests {
     fn matches_its_own_exe_only() {
         let exe = Path::new(r"C:\Users\me\AppData\Local\Programs\Tetra\tetra.exe");
         assert!(crate::instance::same_file(
-            Path::new(r"c:\users\ME\appdata\local\programs\arke\ARKE.EXE"),
+            Path::new(r"c:\users\ME\appdata\local\programs\tetra\TETRA.EXE"),
             exe
         ));
         assert!(!crate::instance::same_file(
