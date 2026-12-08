@@ -691,27 +691,27 @@ pane.close:
   fr: "Fermer ce volet"
   ko: "이 창 닫기"
 sidebar.close_side:
-  en: Close active side
-  zh-TW: 關閉目前這一側
-  zh-CN: 关闭当前这一侧
-  de: Aktive Seite schließen
-  es: Cerrar el lado activo
-  pt-BR: Fechar lado ativo
-  ja: アクティブな側を閉じる
-  ru: "Закрыть активную сторону"
-  fr: "Fermer le côté actif"
-  ko: "활성 쪽 닫기"
+  en: Close this pane
+  zh-TW: 關閉此窗格
+  zh-CN: 关闭此窗格
+  de: Diesen Bereich schließen
+  es: Cerrar este panel
+  pt-BR: Fechar este painel
+  ja: このペインを閉じる
+  ru: "Закрыть эту панель"
+  fr: "Fermer ce volet"
+  ko: "이 창 닫기"
 sidebar.unsplit:
-  en: "Back to one pane"
-  zh-TW: 取消分割
-  zh-CN: 取消拆分
-  de: Zurück zu einem Bereich
-  es: Volver a un panel
-  pt-BR: Voltar a um painel
-  ja: 1 つのペインに戻す
-  ru: "Вернуться к одной панели"
-  fr: "Revenir à un seul volet"
-  ko: "창 1개로 되돌리기"
+  en: Close other panes
+  zh-TW: 關閉其他窗格
+  zh-CN: 关闭其他窗格
+  de: Andere Bereiche schließen
+  es: Cerrar los otros paneles
+  pt-BR: Fechar os outros painéis
+  ja: 他のペインを閉じる
+  ru: "Закрыть другие панели"
+  fr: "Fermer les autres volets"
+  ko: "다른 창 닫기"
 # ─── Tab placement
 sidebar.tabs_to_top:
   en: Move tabs to the top

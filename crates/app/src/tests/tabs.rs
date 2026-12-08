@@ -1742,6 +1742,64 @@ fn closing_a_page_onto_the_folder_it_came_from_is_back(cx: &mut TestAppContext) 
     );
 }
 
+/// A tab grows to four panes. Its name counts them, pair commands stay off, and Ctrl+W
+/// closes one pane.
+#[gpui::test]
+fn four_panes_count_in_the_tab_name_and_pair_commands_stay_off(cx: &mut TestAppContext) {
+    let fs = folders(&[r"C:\a", r"C:\b", r"C:\c", r"C:\d"]);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\a");
+    let first = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &first, "a", loaded(r"C:\a"));
+    let (_, second) = split_to(&ws, cx, r"C:\b");
+    assert!(
+        tab_names(cx).iter().any(|name| name.ends_with('②')),
+        "{:?}",
+        tab_names(cx)
+    );
+
+    second.update(cx, |_, cx| cx.emit(ExplorerEvent::SplitRight));
+    cx.run_until_parked();
+    let third = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &third, "the third pane", |v| {
+        v.model.as_ref().is_some_and(|m| m.complete)
+    });
+    third.update(cx, |_, cx| cx.emit(ExplorerEvent::SplitRight));
+    cx.run_until_parked();
+    ws.update(cx, |ws, cx| {
+        assert_eq!(ws.pane_views().len(), 4);
+        assert!(!synced_tabs(ws, cx)[0], "sync stays off past two panes");
+    });
+    assert!(
+        tab_names(cx).iter().any(|name| name.ends_with('④')),
+        "{:?}",
+        tab_names(cx)
+    );
+    let active = ws.update(cx, |ws, _| ws.active_view().clone());
+    active.update(cx, |_, cx| cx.emit(ExplorerEvent::SplitRight));
+    cx.run_until_parked();
+    ws.update(cx, |ws, _| {
+        assert_eq!(ws.pane_views().len(), 4, "four is the cap")
+    });
+    active.update(cx, |_, cx| cx.emit(ExplorerEvent::ToggleSync));
+    cx.run_until_parked();
+    ws.update(cx, |ws, cx| assert!(!synced_tabs(ws, cx)[0]));
+
+    cx.simulate_keystrokes("ctrl-alt-1");
+    cx.run_until_parked();
+    assert_eq!(ws.update(cx, |ws, _| ws.active_pane()), 0);
+    cx.simulate_keystrokes("alt-shift-right");
+    cx.run_until_parked();
+    assert_eq!(ws.update(cx, |ws, _| ws.active_pane()), 1);
+    cx.simulate_keystrokes("ctrl-w");
+    cx.run_until_parked();
+    ws.update(cx, |ws, _| assert_eq!(ws.pane_views().len(), 3));
+    assert!(
+        tab_names(cx).iter().any(|name| name.ends_with('③')),
+        "{:?}",
+        tab_names(cx)
+    );
+}
+
 /// #490: Back or Forward on a pane that isn't the active one, onto a page, makes it the active
 /// pane and shows the page there.
 #[gpui::test]
@@ -1768,11 +1826,12 @@ fn back_to_a_page_from_the_other_side_of_a_split_shows_it_there(cx: &mut TestApp
     });
     cx.run_until_parked();
     assert_eq!(active(cx), left.entity_id(), "the left side came forward");
-    // The split tab is named after both sides ("Home | b"): the left one shows Home.
+    // The split tab is named after the active pane, with ② for its two panes.
     let names = tab_names(cx);
+    let expected = format!("{}②", t!("home.title"));
     assert_eq!(
-        names.first().and_then(|n| n.split(" | ").next()),
-        Some(&*t!("home.title")),
+        names.first().map(String::as_str),
+        Some(expected.as_str()),
         "{names:?}"
     );
 }

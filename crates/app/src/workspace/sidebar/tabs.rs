@@ -114,39 +114,6 @@ impl Sidebar {
             .tooltip_below(tip)
     }
 
-    /// Dual-pane tab: one row split in half, the active half tinted; clicking a half focuses that pane.
-    fn tab_halves(
-        &self,
-        ix: usize,
-        active_pane: Option<usize>,
-        titles: Vec<SharedString>,
-    ) -> Vec<AnyElement> {
-        titles
-            .into_iter()
-            .enumerate()
-            .map(|(pane, title)| {
-                div()
-                    .id(("tab-half", ix * 2 + pane))
-                    .flex_1()
-                    .min_w_0()
-                    .h(theme::h_ctl_sm())
-                    .px(theme::s_6())
-                    .flex()
-                    .items_center()
-                    .gap(theme::s_6())
-                    .rounded(theme::r_4())
-                    .when(active_pane == Some(pane), |d| d.bg(theme::signal_wash()))
-                    .child(kind_icon(FileKind::Folder, theme::icon()))
-                    .child(div().min_w_0().truncate().child(title))
-                    .on_click(self.on_window(move |this, _: &ClickEvent, window, cx| {
-                        cx.stop_propagation();
-                        this.activate_pane(ix, pane, window, cx);
-                    }))
-                    .into_any_element()
-            })
-            .collect()
-    }
-
     fn tab_pin_button(&self, ix: usize) -> IconButton {
         IconButton::new(
             ("tab-pin", ix),
@@ -196,9 +163,9 @@ impl Sidebar {
             return div().into_any_element();
         };
         let active = ix == tabs.active;
-        let split = tab.is_split();
         let group = SharedString::from(format!("tab-{ix}"));
-        let titles = tab.titles.clone();
+        let title = tab.title.clone();
+        let mark = super::super::grid::count_mark(tab.panes);
         let close_button = self.tab_close_button(ix);
         let horizontal = Workspace::horizontal_tabs(cx);
         // Tabs on top: the close button sits over the end of the tab and takes its room from the
@@ -220,9 +187,7 @@ impl Sidebar {
             .id(gpui::ElementId::from(("tab", tab.id)))
             .debug_selector(|| format!("tab-{ix}"))
             .group(group.clone())
-            .h(if split {
-                row_h + theme::s_8()
-            } else if tab.pinned {
+            .h(if tab.pinned {
                 // Pinned tabs are a tighter group at the top (compact rows are already as tight).
                 theme::h_row_tight().min(row_h)
             } else {
@@ -233,7 +198,7 @@ impl Sidebar {
             .flex_none()
             .items_center()
             .gap(theme::s_4())
-            .pl(if split { theme::s_4() } else { theme::s_8() })
+            .pl(theme::s_8())
             .pr(if close_shown {
                 theme::s_6() + super::super::tabstrip::close_room()
             } else {
@@ -295,7 +260,7 @@ impl Sidebar {
                     this.open_sidebar_menu(e.position, items, cx);
                 }),
             );
-        // Title on the drag preview; both sides for dual pane.
+        // The drag card, the screen reader and the "All tabs" list use this one line.
         let drag_title = tab.full_title();
         let workspace = self.workspace.clone();
         let row = row
@@ -328,33 +293,42 @@ impl Sidebar {
                 cx.new(|_| dragged.clone())
             },
         );
-        let row = if split {
-            row.children(self.tab_halves(ix, active.then_some(tab.active_pane), titles))
-        } else {
-            let title = titles.into_iter().next().unwrap_or_default();
-            // Home, Settings and Recycle Bin use their own page icon.
-            let icon = match tab.page {
-                Some(icon) => svg()
-                    .path(icon.path())
-                    .size(theme::icon())
-                    .flex_none()
-                    .text_color(theme::text_muted())
-                    .into_any_element(),
-                None => kind_icon(FileKind::Folder, theme::icon()),
-            };
-            // A pinned tab being renamed: the title is the box it is typed in.
-            let title = match self.tab_rename_input(tab.id) {
-                Some(input) => crate::place_names::rename_box(input),
-                None => div()
-                    .debug_selector(move || format!("tab-title-{ix}"))
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .child(title)
-                    .into_any_element(),
-            };
-            row.gap(theme::s_8()).child(icon).child(title)
+        let icon = match tab.page {
+            Some(icon) => svg()
+                .path(icon.path())
+                .size(theme::icon())
+                .flex_none()
+                .text_color(theme::text_muted())
+                .into_any_element(),
+            None => kind_icon(FileKind::Folder, theme::icon()),
         };
+        // A pinned tab being renamed: the title is the box it is typed in. A tab of several
+        // panes keeps the count mark beside the name.
+        let title = match self.tab_rename_input(tab.id) {
+            Some(input) => crate::place_names::rename_box(input),
+            None => div()
+                .debug_selector(move || format!("tab-title-{ix}"))
+                .min_w_0()
+                .truncate()
+                .child(title)
+                .into_any_element(),
+        };
+        let label = div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .items_center()
+            .gap(theme::s_4())
+            .child(title)
+            .when_some(mark, |row, mark| {
+                row.child(
+                    div()
+                        .flex_none()
+                        .text_color(theme::text_muted())
+                        .child(mark.to_string()),
+                )
+            });
+        let row = row.gap(theme::s_8()).child(icon).child(label);
         let row = if tab.pinned {
             // Pinned: a pin instead of the close button, always shown; clicking it unpins.
             row.child(self.tab_pin_button(ix))

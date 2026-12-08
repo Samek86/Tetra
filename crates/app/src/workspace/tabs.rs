@@ -797,7 +797,23 @@ impl Workspace {
         self.activate(ix, window, cx);
     }
 
+    /// The pane that sits wholly to one side of the active pane and overlaps it.
+    fn focus_neighbour(&mut self, dx: i32, dy: i32, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tab) = self.tabs.get(self.active) else {
+            return;
+        };
+        if tab.panes.len() < 2 {
+            return;
+        }
+        let cells = super::grid::cells(&tab.grid, 1000., 1000.);
+        let Some(next) = super::grid::neighbour(&cells, tab.active_pane, dx, dy) else {
+            return;
+        };
+        self.activate_pane(self.active, next, window, cx);
+    }
+
     /// Ctrl+1..8 switches to tab N, Ctrl+9 to the last tab, as in browsers.
+    /// Ctrl+Alt+1..4 focuses that pane. Alt+Shift+arrows focuses the neighbour.
     pub(super) fn on_key_down(
         &mut self,
         event: &KeyDownEvent,
@@ -805,7 +821,29 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let ks = &event.keystroke;
-        if !ks.modifiers.control || ks.modifiers.alt || ks.modifiers.shift {
+        let mods = &ks.modifiers;
+        if mods.control && mods.alt && !mods.shift {
+            if let Ok(n) = ks.key.parse::<usize>()
+                && (1..=4).contains(&n)
+            {
+                self.activate_pane(self.active, n - 1, window, cx);
+                cx.stop_propagation();
+            }
+            return;
+        }
+        if mods.alt && mods.shift && !mods.control {
+            let (dx, dy) = match ks.key.as_str() {
+                "left" => (-1, 0),
+                "right" => (1, 0),
+                "up" => (0, -1),
+                "down" => (0, 1),
+                _ => return,
+            };
+            self.focus_neighbour(dx, dy, window, cx);
+            cx.stop_propagation();
+            return;
+        }
+        if !mods.control || mods.alt || mods.shift {
             return;
         }
         let Ok(n) = ks.key.parse::<usize>() else {

@@ -19,15 +19,14 @@ pub(super) struct TabRename {
 }
 
 impl Workspace {
-    /// Starts renaming tab `ix` if it is a pinned tab showing one folder; any other tab is left
-    /// alone.
+    /// Starts renaming tab `ix` if it is pinned. A page over the active pane is left alone.
     pub(super) fn start_tab_rename(
         &mut self,
         ix: usize,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(tab) = self.tabs.get(ix).filter(|t| t.pinned && !t.is_split()) else {
+        let Some(tab) = self.tabs.get(ix).filter(|t| t.pinned) else {
             return;
         };
         if self.page_title(tab.view().entity_id()).is_some() {

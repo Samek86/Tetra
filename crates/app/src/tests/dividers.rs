@@ -655,3 +655,49 @@ fn the_pane_divider_wins_over_the_right_panes_list(cx: &mut TestAppContext) {
     release(cx, at + point(px(100.), px(0.)));
     assert!(!right.update(cx, |v, _| v.marquee_started_for_test()));
 }
+
+/// Three columns: dragging the first divider changes only the two columns it stands between.
+#[gpui::test]
+fn a_column_divider_moves_only_its_two_neighbours(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_many(r"C:\left", 1);
+    fs.insert_many(r"C:\right", 1);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\left");
+    let left = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &left, "load", loaded(r"C:\left"));
+    cx.simulate_resize(gpui::size(px(1600.), px(800.)));
+    left.update(cx, |_, cx| cx.emit(ExplorerEvent::ToggleSplit));
+    cx.run_until_parked();
+    left.update(cx, |_, cx| cx.emit(ExplorerEvent::SplitRight));
+    cx.run_until_parked();
+    ws.update(cx, |ws, _| assert_eq!(ws.pane_views().len(), 3));
+    for _ in 0..4 {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+    }
+    let before = ws.update(cx, |ws, cx| {
+        let session = ws.session_snapshot(cx);
+        session.tabs[session.active].colr.clone()
+    });
+    let gutter = cx
+        .debug_bounds("pane-gutter")
+        .expect("the first column divider is drawn");
+    let at = gutter.center();
+    press(cx, at);
+    drag_to(cx, at + point(px(80.), px(0.)));
+    cx.run_until_parked();
+    release(cx, at + point(px(80.), px(0.)));
+    ws.update(cx, |ws, cx| {
+        let session = ws.session_snapshot(cx);
+        let colr = &session.tabs[session.active].colr;
+        assert_eq!(colr.len(), 3);
+        assert!(
+            (colr[2] - before[2]).abs() < 0.001,
+            "the far column stays: {colr:?} was {before:?}"
+        );
+        assert!(
+            (colr[0] - before[0]).abs() > 0.02,
+            "the dragged pair moved: {colr:?} was {before:?}"
+        );
+    });
+}

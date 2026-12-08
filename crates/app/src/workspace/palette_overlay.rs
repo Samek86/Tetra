@@ -122,8 +122,15 @@ impl Workspace {
         }
         let shell = Arc::clone(&self.services.shell);
         let settings = SettingsStore::global(cx).read(cx).settings.clone();
+        let pair = self.tabs.get(self.active).is_some_and(super::Tab::is_pair);
         let command_rows = crate::commands::palette_order(&settings.recent_commands)
             .into_iter()
+            .filter(|command| {
+                pair || !matches!(
+                    command.id,
+                    "toggle_sync_browsing" | "compare_folders" | "copy_to_peer" | "move_to_peer"
+                )
+            })
             .map(|c| Command {
                 id: c.id,
                 label: c.label(),

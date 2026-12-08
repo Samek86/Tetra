@@ -2239,8 +2239,8 @@ fn pinned_tabs(ws: &Workspace, cx: &App) -> Vec<bool> {
         .collect()
 }
 
-/// The window's tabs as a screen reader reads them, in order: each one's name (a split tab's
-/// titles joined, `a | b`) and whether it is the tab shown.
+/// The window's tabs as a screen reader reads them, in order: each one's name (the active
+/// pane, plus ② ③ ④ when the tab has that many panes) and whether it is the tab shown.
 fn tabs_read(cx: &mut VisualTestContext) -> Vec<(String, bool)> {
     screen::connect(cx);
     let screen = screen::Screen::read(cx);

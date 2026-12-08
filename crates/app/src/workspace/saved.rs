@@ -90,7 +90,7 @@ impl Workspace {
         if let Some(tab) = self
             .tabs
             .get_mut(tab_ix)
-            .filter(|t| t.is_split() && !t.pinned)
+            .filter(|t| t.is_pair() && !t.pinned)
         {
             tab.synced = !tab.synced;
             // Start from where both panes are now.
@@ -136,7 +136,7 @@ impl Workspace {
             }
             cx.notify();
         }
-        if !tab.synced || tab.pinned || !tab.is_split() || pane_ix != tab.active_pane {
+        if !tab.synced || tab.pinned || !tab.is_pair() || pane_ix != tab.active_pane {
             return;
         }
         let Some(step) = old.and_then(|old| path_move(&old, path)) else {
@@ -175,7 +175,7 @@ impl Workspace {
     // --- Compare folders ---
 
     pub(super) fn toggle_compare(&mut self, tab_ix: usize, cx: &mut Context<Self>) {
-        let Some(tab) = self.tabs.get_mut(tab_ix).filter(|t| t.is_split()) else {
+        let Some(tab) = self.tabs.get_mut(tab_ix).filter(|t| t.is_pair()) else {
             return;
         };
         tab.compare = match tab.compare.take() {
@@ -206,7 +206,7 @@ impl Workspace {
         let Some(tab) = self.tabs.get(self.active) else {
             return;
         };
-        if tab.compare.is_none() || !tab.is_split() {
+        if tab.compare.is_none() || !tab.is_pair() {
             return;
         }
         let listing = |ix: usize| {

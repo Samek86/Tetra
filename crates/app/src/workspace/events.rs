@@ -293,7 +293,10 @@ impl Workspace {
                 self.import_settings_from_menu(path.clone(), window, cx);
             }
             ExplorerEvent::FocusOtherPane => {
-                self.activate_pane(tab_ix, 1 - pane_ix.min(1), window, cx);
+                let n = self.tabs[tab_ix].panes.len();
+                if n > 1 {
+                    self.activate_pane(tab_ix, (pane_ix + 1) % n, window, cx);
+                }
             }
             ExplorerEvent::StepStop(forward) => {
                 self.step_stop(*forward, window, cx);

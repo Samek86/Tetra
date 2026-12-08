@@ -1142,7 +1142,7 @@ impl Sidebar {
             return div().into_any_element();
         };
         let active = ix == tabs.active;
-        let title = tab.titles.get(tab.active_pane).cloned().unwrap_or_default();
+        let title = tab.full_title();
         let icon_el = match tab.page {
             Some(page_icon) => icon(page_icon, active),
             None => kind_icon(FileKind::Folder, theme::icon()),

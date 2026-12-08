@@ -729,6 +729,8 @@ pub(crate) struct PaneInfo {
     pub(crate) number: usize,
     /// The → button can add a column. False once the tab has four panes.
     pub(crate) can_split: bool,
+    /// Which bar the layout editor follows. 0 is the active pane. 1, 2 and 3 are the others.
+    pub(crate) bar_slot: u8,
 }
 
 impl Default for PaneInfo {
@@ -746,6 +748,7 @@ impl Default for PaneInfo {
             pair_toggles: false,
             number: 1,
             can_split: true,
+            bar_slot: 0,
         }
     }
 }

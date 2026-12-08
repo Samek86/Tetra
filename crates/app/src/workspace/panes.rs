@@ -220,6 +220,11 @@ impl Workspace {
                 pair_toggles: pair && i == last,
                 number: i + 1,
                 can_split: last + 1 < super::grid::MAX_PANES,
+                bar_slot: match i.cmp(&active_pane) {
+                    std::cmp::Ordering::Equal => 0,
+                    std::cmp::Ordering::Less => (i + 1) as u8,
+                    std::cmp::Ordering::Greater => i as u8,
+                },
                 share: colr.get(column).copied().unwrap_or(1.),
                 reserve,
                 trailing: false,

@@ -93,7 +93,11 @@ impl Explorer {
             let mark = if self.marks_here() {
                 Mark::PaneBar
             } else {
-                Mark::OtherPaneBar
+                match self.pane.bar_slot {
+                    2 => Mark::OtherPaneBar2,
+                    3 => Mark::OtherPaneBar3,
+                    _ => Mark::OtherPaneBar,
+                }
             };
             // As tall as the editor's bar over it, which wraps in a narrow pane, with the margin
             // it keeps above and below (`edit_layout.rs`, `bar_area`).
