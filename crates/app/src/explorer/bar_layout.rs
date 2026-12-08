@@ -31,7 +31,7 @@ fn badge_gap<E: Styled>(el: E) -> E {
 }
 
 /// An empty box the size of a pane number, for a path row that has no number of its own.
-pub(super) fn pane_badge_gap() -> gpui::Div {
+pub(crate) fn pane_badge_gap() -> gpui::Div {
     badge_gap(div())
 }
 

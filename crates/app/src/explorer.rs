@@ -26,6 +26,7 @@ pub(crate) use menu::{
     ContextMenu as ContextMenuForTest, MenuCommand, MenuEntry as MenuEntryForTest,
 };
 mod bar_layout;
+pub(crate) use bar_layout::pane_badge_gap;
 mod checks;
 mod cloud;
 mod columns;

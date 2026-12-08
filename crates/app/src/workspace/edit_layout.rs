@@ -1560,6 +1560,8 @@ impl Paint {
             .when(arrangement.nav_pane.is_empty(), |d| d.child(drop_slot()))
         });
         let el = bar_frame("layout-pane-bar", area)
+            // The pane number sits in front of the real bar. This gap keeps the handles over it.
+            .child(crate::explorer::pane_badge_gap())
             // Its height, which the pane's bar under it makes room for (`marks::bar_room`).
             .child(
                 gpui::canvas(
@@ -1631,6 +1633,7 @@ impl Paint {
         };
         Some(
             bar_frame(id, area)
+                .child(crate::explorer::pane_badge_gap())
                 .when(!arrangement.nav_pane.is_empty(), |d| {
                     d.child(tiles(&arrangement.nav_pane))
                 })
