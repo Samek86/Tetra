@@ -371,8 +371,8 @@ mod tests {
         let exe = Path::new(r"C:\Program Files\Tetra\tetra.exe");
         for same in [
             r"C:\Program Files\Tetra\tetra.exe",
-            r"c:\program files\arke\ARKE.EXE",
-            r"C:/Program Files/Arke/arke.exe",
+            r"c:\program files\tetra\TETRA.EXE",
+            r"C:/Program Files/Tetra/tetra.exe",
             r"\\?\C:\Program Files\Tetra\tetra.exe",
         ] {
             assert!(starts_exe(Path::new(same), exe), "{same}");
@@ -558,7 +558,7 @@ mod tests {
         assert_ne!(portable, INSTALLED);
         assert_eq!(
             portable,
-            for_exe(Path::new(r"d:\tools\ARKE\Arke.exe"), false),
+            for_exe(Path::new(r"d:\tools\tetra\TETRA.EXE"), false),
             "the same exe however it is spelled"
         );
         assert_ne!(
