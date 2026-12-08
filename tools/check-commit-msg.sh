@@ -9,8 +9,10 @@ else
   subject=$(grep -v '^#' "$1" | head -n 1)
 fi
 
+# Git writes "Merge branch …". A merge made by hand may say "merge: …".
+# Neither is a feature commit, so both are skipped.
 case $subject in
-  Merge\ *|Revert\ *|fixup!\ *|squash!\ *) exit 0 ;;
+  Merge\ *|merge:\ *|Revert\ *|fixup!\ *|squash!\ *) exit 0 ;;
 esac
 
 types='feat|fix|refactor|perf|test|docs|build|ci|chore|style|revert'
