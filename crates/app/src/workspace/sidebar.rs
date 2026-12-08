@@ -98,6 +98,21 @@ pub(super) enum SidebarAction {
     Unsplit(usize),
     /// Close a split tab's active side (Ctrl+W).
     CloseSide(usize),
+    /// Open this pane's folder in a new column to its right.
+    SplitRight {
+        tab: usize,
+        pane: usize,
+    },
+    /// Open this pane's folder in a row under it.
+    SplitBelow {
+        tab: usize,
+        pane: usize,
+    },
+    /// Close this pane. The last pane of a tab is not closed this way.
+    ClosePane {
+        tab: usize,
+        pane: usize,
+    },
     /// A tab picked in the title row's "All tabs" list (tabs in the title bar).
     SwitchToTab(usize),
     /// A new tab, from the "All tabs" list when the title row had no room for "+".

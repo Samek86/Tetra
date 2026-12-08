@@ -198,6 +198,22 @@ impl Workspace {
                 self.active_view()
                     .update(cx, |e, cx| e.create_on_arrival(kind, dir, cx));
             }
+            ExplorerEvent::SplitRight => {
+                let path = source
+                    .read(cx)
+                    .display_path()
+                    .map_or_else(home, Path::to_path_buf);
+                self.split_from(tab_ix, pane_ix, path, false, window, cx);
+            }
+            ExplorerEvent::BadgePress { position } => {
+                self.begin_pane_press(tab_ix, pane_ix, *position, cx);
+            }
+            ExplorerEvent::BadgeRelease { control } => {
+                self.end_pane_press(*control, window, cx);
+            }
+            ExplorerEvent::BadgeMenu { position } => {
+                self.open_badge_menu(tab_ix, pane_ix, *position, cx);
+            }
             ExplorerEvent::ToggleSplit => {
                 if self.tabs[tab_ix].is_split() {
                     self.unsplit(tab_ix, pane_ix, window, cx);

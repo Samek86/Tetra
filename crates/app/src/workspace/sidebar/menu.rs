@@ -69,14 +69,16 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         | A::ShelfRemove(_)
         | A::ShelfClear
         | A::CloseTab(_)
-        | A::CloseSide(_) => Icon::Close,
+        | A::CloseSide(_)
+        | A::ClosePane { .. } => Icon::Close,
         A::DuplicateTab(_) => Icon::TabNew,
         A::NewTab => Icon::Plus,
         A::OpenWorkspaces | A::SaveWorkspace => Icon::Workspaces,
         A::OpenCommandPalette => Icon::Bolt,
         A::TabsToSide => Icon::TabsSide,
         A::ReopenClosedTab | A::RestoreAllRecycled => Icon::Restore,
-        A::Unsplit(_) => Icon::Split,
+        A::Unsplit(_) | A::SplitBelow { .. } => Icon::Split,
+        A::SplitRight { .. } => Icon::ArrowRight,
         A::ShelfToHere { is_move: false } => Icon::Copy,
         A::ShelfToHere { is_move: true } => Icon::Cut,
         A::WindowMinimize => Icon::WinMin,
@@ -161,7 +163,10 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         | A::OpenCommandPalette
         | A::TabsToSide
         | A::Layout(_)
-        | A::SetRecyclePinned(true) => return None,
+        | A::SetRecyclePinned(true)
+        | A::SplitRight { .. }
+        | A::SplitBelow { .. }
+        | A::ClosePane { .. } => return None,
     })
 }
 
@@ -218,7 +223,11 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         | A::CloseDuplicateTabs
         | A::CloseAllTabs
         | A::ReopenClosedTab => 5,
-        A::Unsplit(_) | A::CloseSide(_) => 6,
+        A::Unsplit(_)
+        | A::CloseSide(_)
+        | A::SplitRight { .. }
+        | A::SplitBelow { .. }
+        | A::ClosePane { .. } => 6,
         A::WindowMinimize | A::WindowMaximize | A::WindowRestore | A::WindowClose => 7,
         A::OpenSettings => 8,
         A::ShelfToHere { .. } => 9,
@@ -944,7 +953,21 @@ impl Workspace {
     /// Whether a menu row can run now; one that can't is shown gray (Reopen closed tab with none
     /// closed).
     fn menu_row_enabled(&self, action: &SidebarAction) -> bool {
-        !matches!(action, SidebarAction::ReopenClosedTab) || !self.closed.is_empty()
+        match action {
+            SidebarAction::ReopenClosedTab => !self.closed.is_empty(),
+            SidebarAction::SplitRight { tab, pane } => self
+                .tabs
+                .get(*tab)
+                .is_some_and(|t| super::super::grid::split_right(&t.grid, *pane).is_some()),
+            SidebarAction::SplitBelow { tab, pane } => self
+                .tabs
+                .get(*tab)
+                .is_some_and(|t| super::super::grid::split_below(&t.grid, *pane).is_some()),
+            SidebarAction::ClosePane { tab, .. } => {
+                self.tabs.get(*tab).is_some_and(|t| t.panes.len() > 1)
+            }
+            _ => true,
+        }
     }
 
     /// The tab, sidebar or history menu's panel, drawn in its own window. It looks like the file

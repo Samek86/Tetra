@@ -7,8 +7,8 @@
 //! (`workspace/arrange.rs`): the pane asks for one with [`ExplorerEvent::LayoutMenu`].
 
 use gpui::{
-    AnyElement, App, ClickEvent, Context, MouseButton, MouseDownEvent, Pixels, Point, Window, div,
-    prelude::*,
+    AnyElement, App, ClickEvent, Context, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, Point,
+    Window, div, prelude::*,
 };
 use rust_i18n::t;
 
@@ -59,6 +59,7 @@ impl Explorer {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let badge = self.pane_badge(cx);
         let bar = if self.display.bar.nav_in_pane(marks::on()) {
             let held = self.toolbar.focus.is_focused(window);
             self.toolbar
@@ -69,13 +70,19 @@ impl Explorer {
                 .flex()
                 .flex_none()
                 .items_center()
-                .pl(theme::s_8())
+                .child(badge)
                 .children(nav)
                 // The row as it is drawn alone, stretched over the rest.
                 .child(div().flex_1().min_w_0().flex().flex_col().child(row))
                 .into_any_element()
         } else {
-            self.render_pane_row(window, cx)
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .child(badge)
+                .child(self.render_pane_row(window, cx))
+                .into_any_element()
         };
         // Where the pages put their search box (`top_bar.rs`), from the bar's own edge.
         let measured = self.measure_pane_bar(cx);
@@ -97,6 +104,66 @@ impl Explorer {
         } else {
             bar
         }
+    }
+
+    /// The pane's number. A short press focuses the pane; a drag moves it, and Ctrl copies it.
+    fn pane_badge(&self, cx: &mut Context<Self>) -> AnyElement {
+        let number = self.pane.number.max(1);
+        let active = self.pane.active;
+        div()
+            .id(("pane-badge", number))
+            .ml(theme::s_4())
+            .mr(theme::s_8())
+            .size(theme::s_16())
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(theme::R_FULL)
+            .bg(theme::active_paper_tint())
+            .border_1()
+            .border_color(if active {
+                theme::signal_line()
+            } else {
+                theme::line()
+            })
+            .text_size(theme::fs_12())
+            .text_color(if active {
+                theme::signal()
+            } else {
+                theme::text_muted()
+            })
+            .cursor_pointer()
+            .child(number.to_string())
+            .tooltip(crate::workspace::tooltip(t!("pane.drag_tip").into_owned()))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|_, e: &MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
+                    cx.emit(ExplorerEvent::BadgePress {
+                        position: e.position,
+                    });
+                }),
+            )
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|_, e: &MouseUpEvent, _, cx| {
+                    cx.stop_propagation();
+                    cx.emit(ExplorerEvent::BadgeRelease {
+                        control: e.modifiers.control,
+                    });
+                }),
+            )
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|_, e: &MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
+                    cx.emit(ExplorerEvent::BadgeMenu {
+                        position: e.position,
+                    });
+                }),
+            )
+            .into_any_element()
     }
 
     /// The navigation group's buttons put at the start of the pane bar, before Up (#707), in

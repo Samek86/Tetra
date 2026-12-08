@@ -150,6 +150,28 @@ ctx.view_icons_custom:
   ru: "Значки, %{px} px"
   fr: "Icônes, %{px} px"
   ko: "아이콘, %{px}px"
+ctx.split_right:
+  en: "Open this folder to the right"
+  zh-TW: "在右側開啟此資料夾"
+  zh-CN: "在右侧打开此文件夹"
+  de: Diesen Ordner rechts öffnen
+  es: Abrir esta carpeta a la derecha
+  pt-BR: Abrir esta pasta à direita
+  ja: このフォルダーを右に開く
+  ru: "Открыть эту папку справа"
+  fr: "Ouvrir ce dossier à droite"
+  ko: "오른쪽에 이 폴더 열기"
+ctx.split_limit:
+  en: "Up to 4 panes"
+  zh-TW: "最多 4 個窗格"
+  zh-CN: "最多 4 个窗格"
+  de: Höchstens 4 Bereiche
+  es: Hasta 4 paneles
+  pt-BR: Até 4 painéis
+  ja: ペインは 4 つまで
+  ru: "Не больше 4 панелей"
+  fr: "4 volets au plus"
+  ko: "창은 4개까지"
 ctx.split_on:
   en: "Split into two panes"
   zh-TW: "分割成兩個窗格"

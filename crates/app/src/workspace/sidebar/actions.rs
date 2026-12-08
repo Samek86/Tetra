@@ -237,6 +237,13 @@ impl Workspace {
                 self.unsplit(ix, keep, window, cx);
             }
             SidebarAction::CloseSide(ix) => self.close_side(ix, window, cx),
+            SidebarAction::SplitRight { tab, pane } => {
+                self.split_pane_from_menu(tab, pane, false, window, cx);
+            }
+            SidebarAction::SplitBelow { tab, pane } => {
+                self.split_pane_from_menu(tab, pane, true, window, cx);
+            }
+            SidebarAction::ClosePane { tab, pane } => self.close_pane(tab, pane, window, cx),
             SidebarAction::SwitchToTab(ix) => self.activate(ix, window, cx),
             SidebarAction::NewTab => {
                 self.open_palette(&super::super::OpenPalette, window, cx);

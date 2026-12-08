@@ -39,6 +39,7 @@ pub(crate) mod menuprefs;
 mod nav;
 mod pages;
 mod palette_overlay;
+mod pane_drag;
 mod panes;
 pub(crate) mod pindrop;
 mod place_rename;
@@ -418,6 +419,12 @@ pub(crate) struct Workspace {
     pub(crate) dividers: Dividers,
     /// Which pane divider is moving: `(row, column or boundary, upper row)`.
     pane_drag_at: Option<(bool, usize, usize)>,
+    /// Where each pane of the active tab was drawn, for a badge drag and a tab dropped on an edge.
+    pane_slots: Rc<std::cell::RefCell<Vec<Option<gpui::Bounds<gpui::Pixels>>>>>,
+    /// A press on a pane number that may become a drag.
+    pane_press: Option<pane_drag::PanePress>,
+    /// A tab held over another tab's edge, ready to dock there.
+    tab_merge: Option<pane_drag::TabMerge>,
     /// A tab that flashes once (its id, and a serial so each flash animates anew): the folder a
     /// middle click asked for is already open there.
     tab_flash: Option<(u64, u32)>,
@@ -673,6 +680,9 @@ impl Workspace {
             },
             dividers: Dividers::default(),
             pane_drag_at: None,
+            pane_slots: Rc::default(),
+            pane_press: None,
+            tab_merge: None,
             title_layout: crate::explorer::TitleLayout::default(),
             held_buttons: crate::press_guard::HeldButtons::default(),
             touch_hold: crate::touch_hold::TouchHold::default(),

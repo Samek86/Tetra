@@ -681,6 +681,20 @@ pub(crate) enum ExplorerEvent {
         back: bool,
         position: gpui::Point<Pixels>,
     },
+    /// The → button: open this pane's folder in a new column to its right.
+    SplitRight,
+    /// A press on the pane number. A short one focuses the pane; a drag moves it.
+    BadgePress {
+        position: gpui::Point<Pixels>,
+    },
+    /// The pane number was released. `control` copies instead of moving.
+    BadgeRelease {
+        control: bool,
+    },
+    /// Right click on the pane number.
+    BadgeMenu {
+        position: gpui::Point<Pixels>,
+    },
 }
 
 /// Where this `Explorer` sits in its tab. Set by `Workspace` before every render.
@@ -711,6 +725,10 @@ pub(crate) struct PaneInfo {
     /// Dual pane: the sync and compare toggles go in this pane's context bar. They act on the
     /// pair, so a split tab draws them once (the rightmost pane), not once per side.
     pub(crate) pair_toggles: bool,
+    /// 1-based number drawn on this pane's badge.
+    pub(crate) number: usize,
+    /// The → button can add a column. False once the tab has four panes.
+    pub(crate) can_split: bool,
 }
 
 impl Default for PaneInfo {
@@ -726,6 +744,8 @@ impl Default for PaneInfo {
             synced: false,
             comparing: false,
             pair_toggles: false,
+            number: 1,
+            can_split: true,
         }
     }
 }

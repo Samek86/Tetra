@@ -376,9 +376,9 @@ impl Explorer {
                 }
                 Item::Split if shown => {
                     let split = split_button(
-                        self.pane.split,
+                        self.pane.can_split,
                         cx.listener(|_, _: &ClickEvent, _, cx| {
-                            cx.emit(ExplorerEvent::ToggleSplit);
+                            cx.emit(ExplorerEvent::SplitRight);
                         }),
                     );
                     tools.push(self.bar_item(Item::Split, split, cx));
@@ -1136,28 +1136,33 @@ fn preview_button(on: bool, cx: &mut Context<Explorer>) -> impl IntoElement + us
         .tooltip_below(t!("ctx.preview"))
 }
 
-/// Split / unsplit.
+/// Open this pane's folder in a new column to its right. At four panes it stays, dimmed.
 fn split_button(
-    split: bool,
+    enabled: bool,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> impl IntoElement {
-    let label = if split {
-        t!("ctx.split_off")
+) -> gpui::AnyElement {
+    let label = if enabled {
+        t!("ctx.split_right")
     } else {
-        t!("ctx.split_on")
+        t!("ctx.split_limit")
     };
-    crate::components::Toggle::new(
-        // Different ids per state so the old tooltip ("Split into two panes") doesn't linger
-        // after the click.
-        if split { "toggle-split-off" } else { "toggle-split" },
-        Icon::Split,
-        label.clone(),
-        split,
-    )
-    .into_div()
-    // One id in both states, so the keyboard stays on it.
-    .toolbar_button("toggle-split", on_click)
-    .tooltip_below(label)
+    let button =
+        crate::components::IconButton::new("toggle-split", Icon::ArrowRight, label.clone())
+            .size(crate::components::IconButtonSize::Medium)
+            .quiet()
+            .into_div();
+    if enabled {
+        button
+            .toolbar_button("toggle-split", on_click)
+            .tooltip_below(label)
+            .into_any_element()
+    } else {
+        button
+            .id("toggle-split")
+            .opacity(0.4)
+            .tooltip_below(label)
+            .into_any_element()
+    }
 }
 
 /// Split view "Copy to/Move to the other side": thin accent outline naming the destination.

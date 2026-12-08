@@ -415,7 +415,7 @@ pub(crate) fn from_saved(
         rowr: heights
             .iter()
             .enumerate()
-            .map(|(column, &rows)| shares(rowr.get(column).map(Vec::as_slice).unwrap_or(&[]), rows))
+            .map(|(column, &rows)| shares(stored_rows(rowr, column), rows))
             .collect(),
     }
 }
@@ -461,10 +461,7 @@ pub(crate) fn cells(grid: &Grid, width: f32, height: f32) -> Vec<Cell> {
     let mut x = 0.;
     for (column, &rows) in grid.heights.iter().enumerate() {
         let w = width * colr[column];
-        let rowr = shares(
-            grid.rowr.get(column).map(Vec::as_slice).unwrap_or(&[]),
-            rows,
-        );
+        let rowr = shares(stored_rows(&grid.rowr, column), rows);
         let mut y = 0.;
         for &share in &rowr {
             let h = height * share;
@@ -629,10 +626,7 @@ fn columns_of(grid: &Grid) -> Vec<Col> {
         .iter()
         .enumerate()
         .map(|(column, &rows)| {
-            let ratios = shares(
-                grid.rowr.get(column).map(Vec::as_slice).unwrap_or(&[]),
-                rows,
-            );
+            let ratios = shares(stored_rows(&grid.rowr, column), rows);
             let slots = (0..rows)
                 .map(|_| {
                     let slot = slot_i;
@@ -802,26 +796,26 @@ fn finish_move(cols: Vec<Col>, from: usize) -> Option<MoveDrop> {
     let focus = order.iter().position(|&slot| slot == from)?;
     let heights: Vec<usize> = cols
         .iter()
-        .map(|col| col.slots.len())
+        .map(|column| column.slots.len())
         .filter(|&rows| rows > 0)
         .collect();
     if heights.iter().sum::<usize>() != n || heights.len() > MAX_PANES {
         return None;
     }
-    let colr = shares(
-        &cols.iter().map(|col| col.width).collect::<Vec<_>>(),
+    let widths = shares(
+        &cols.iter().map(|column| column.width).collect::<Vec<_>>(),
         heights.len(),
     );
-    let rowr = cols
+    let row_shares = cols
         .iter()
         .zip(&heights)
-        .map(|(col, &rows)| shares(&col.rows, rows))
+        .map(|(column, &rows)| shares(&column.rows, rows))
         .collect();
     Some(MoveDrop {
         grid: Grid {
             heights,
-            colr,
-            rowr,
+            colr: widths,
+            rowr: row_shares,
         },
         perm: order,
         focus,
@@ -883,16 +877,15 @@ fn insert_after_row(heights: &[usize], column: usize, row: usize) -> Vec<Option<
     slots
 }
 
+fn stored_rows(rows: &[Vec<f32>], column: usize) -> &[f32] {
+    rows.get(column).map_or(&[], Vec::as_slice)
+}
+
 fn rows_of(grid: &Grid) -> Vec<Vec<f32>> {
     grid.heights
         .iter()
         .enumerate()
-        .map(|(column, &rows)| {
-            shares(
-                grid.rowr.get(column).map(Vec::as_slice).unwrap_or(&[]),
-                rows,
-            )
-        })
+        .map(|(column, &rows)| shares(stored_rows(&grid.rowr, column), rows))
         .collect()
 }
 

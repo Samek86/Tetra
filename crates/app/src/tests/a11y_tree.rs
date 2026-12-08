@@ -471,7 +471,7 @@ fn a_screen_reader_can_press_and_open(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx);
     let t = tree(cx);
     cx.simulate_a11y_action(
-        node_id(&t, "Split into two panes"),
+        node_id(&t, "Open this folder to the right"),
         gpui::AccessibleAction::Click,
     );
     assert_eq!(

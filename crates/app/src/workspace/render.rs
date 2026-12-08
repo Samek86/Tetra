@@ -260,6 +260,7 @@ impl Render for Workspace {
             .child(body)
             .child(Self::watch_pointer_exit(cx))
             .children(self.render_split_drop_zone(cx))
+            .children(self.render_pane_press(cx))
             // Horizontal tabs: the pin zone floats under the start of the strip, where the pinned
             // tabs are, without moving the tabs.
             .when(horizontal, |d| {

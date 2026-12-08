@@ -142,6 +142,7 @@ impl Workspace {
             self.sidebar
                 .update(cx, |s, _| s.favorite_drag.pin_dragging = false);
             self.tab_drag.tab = None;
+            self.tab_merge = None;
             self.tab_drag.tabs_origin = None;
             menuprefs::forget_reorder();
             self.close_tab_ghost(cx);

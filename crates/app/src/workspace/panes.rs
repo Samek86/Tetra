@@ -4,10 +4,11 @@
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use gpui::{AnyElement, Context, MouseDownEvent, MouseMoveEvent, Window, div, prelude::*, px};
-use rust_i18n::t;
+use gpui::{
+    AnyElement, Context, DragMoveEvent, MouseDownEvent, MouseMoveEvent, Window, div, prelude::*, px,
+};
 
-use super::{DraggedTab, Tab, Workspace};
+use super::{DraggedTab, Workspace};
 use crate::explorer::PaneInfo;
 use crate::splitter::{DragEnd, Splitter};
 use crate::theme;
@@ -69,6 +70,27 @@ impl Workspace {
         self.active = tab_ix;
         self.focus_active(window, cx);
         cx.notify();
+    }
+
+    /// Reorders the panes of tab `tab_ix` by `moved.perm` (`perm[new] = old`).
+    pub(super) fn apply_perm(&mut self, tab_ix: usize, moved: super::grid::MoveDrop) {
+        let Some(tab) = self.tabs.get_mut(tab_ix) else {
+            return;
+        };
+        let mut old: Vec<Option<super::Pane>> = std::mem::take(&mut tab.panes)
+            .into_iter()
+            .map(Some)
+            .collect();
+        let mut panes = Vec::with_capacity(moved.perm.len());
+        for old_ix in &moved.perm {
+            if let Some(pane) = old.get_mut(*old_ix).and_then(Option::take) {
+                panes.push(pane);
+            }
+        }
+        tab.panes = panes;
+        tab.grid = moved.grid;
+        let last = tab.panes.len().saturating_sub(1);
+        tab.active_pane = moved.focus.min(last);
     }
 
     /// Puts `plan` onto tab `tab_ix`. `fresh` fills the one new slot.
@@ -148,34 +170,6 @@ impl Workspace {
         }
     }
 
-    /// Drops tab `from` on the right half of the content area: merges it with tab `into` as a split, `from` on the right.
-    fn merge_tabs(
-        &mut self,
-        from: usize,
-        into: usize,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if from == into
-            || from >= self.tabs.len()
-            || into >= self.tabs.len()
-            || self.tabs[from].is_split()
-            || self.tabs[into].is_split()
-        {
-            return;
-        }
-        let moved = self.tabs.remove(from);
-        let into = if from < into { into - 1 } else { into };
-        self.tabs[into].synced = false;
-        let tab = &mut self.tabs[into];
-        tab.panes.extend(moved.panes);
-        tab.active_pane = 1;
-        tab.grid = super::grid::Grid::columns(0.5);
-        self.active = into;
-        self.focus_active(window, cx);
-        cx.notify();
-    }
-
     /// Before paint, gives each pane its layout info (split, active, the other side's folder).
     pub(super) fn sync_panes(&mut self, cx: &mut Context<Self>) {
         let tab = &self.tabs[self.active];
@@ -224,6 +218,8 @@ impl Workspace {
                 synced,
                 comparing,
                 pair_toggles: pair && i == last,
+                number: i + 1,
+                can_split: last + 1 < super::grid::MAX_PANES,
                 share: colr.get(column).copied().unwrap_or(1.),
                 reserve,
                 trailing: false,
@@ -335,14 +331,23 @@ impl Workspace {
     }
 
     fn render_pane_area(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let count = self.tabs[self.active].panes.len();
+        {
+            let mut slots = self.pane_slots.borrow_mut();
+            if slots.len() > count {
+                slots.truncate(count);
+            }
+        }
         let tab = &self.tabs[self.active];
         // While the layout editor is open a split tab shows every pane, the others faded
         // (`edit_layout.rs`): one pane bar is arranged for all of them, and each draws it.
         if !tab.is_split() {
             return div()
+                .relative()
                 .flex_1()
                 .min_h_0()
                 .w_full()
+                .child(self.note_pane(0))
                 .child(tab.view().clone())
                 .into_any_element();
         }
@@ -350,7 +355,46 @@ impl Workspace {
         let colr = tab.grid.colr.clone();
         let rowr = tab.grid.rowr.clone();
         let views: Vec<_> = tab.panes.iter().map(|pane| pane.view.clone()).collect();
+        let columns = self.pane_columns(window, &heights, &colr, &rowr, &views, cx);
         let gap = theme::paper_gap();
+        let preview = self.shared_preview.and_then(|shared| {
+            let host = self.tabs[self.active].view().clone();
+            let drawn = host.update(cx, |explorer, cx| {
+                explorer.render_shared_preview(window, cx)
+            })?;
+            Some(
+                div()
+                    .h_full()
+                    .w(shared.reserve())
+                    .flex_none()
+                    .flex()
+                    .justify_end()
+                    .pr(gap)
+                    .pb(gap)
+                    .child(div().w(shared.width).h_full().child(drawn)),
+            )
+        });
+        div()
+            .relative()
+            .flex()
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .children(columns)
+            .children(preview)
+            .into_any_element()
+    }
+
+    /// One column of panes for each entry of `heights`, with a divider between columns.
+    fn pane_columns(
+        &self,
+        window: &Window,
+        heights: &[usize],
+        colr: &[f32],
+        rowr: &[Vec<f32>],
+        views: &[gpui::Entity<crate::explorer::Explorer>],
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
         let mut slot = 0;
         let mut columns: Vec<AnyElement> = Vec::new();
         for (column, &rows) in heights.iter().enumerate() {
@@ -386,10 +430,12 @@ impl Workspace {
                 });
                 cells.push(
                     div()
+                        .relative()
                         .min_h_0()
                         .min_w_0()
                         .flex_grow(share)
                         .flex_basis(px(0.))
+                        .child(self.note_pane(slot))
                         .children(inner)
                         .into_any_element(),
                 );
@@ -408,32 +454,7 @@ impl Workspace {
                     .into_any_element(),
             );
         }
-        let preview = self.shared_preview.and_then(|shared| {
-            let host = self.tabs[self.active].view().clone();
-            let drawn = host.update(cx, |explorer, cx| {
-                explorer.render_shared_preview(window, cx)
-            })?;
-            Some(
-                div()
-                    .h_full()
-                    .w(shared.reserve())
-                    .flex_none()
-                    .flex()
-                    .justify_end()
-                    .pr(gap)
-                    .pb(gap)
-                    .child(div().w(shared.width).h_full().child(drawn)),
-            )
-        });
-        div()
-            .relative()
-            .flex()
-            .flex_1()
-            .min_h_0()
-            .w_full()
-            .children(columns)
-            .children(preview)
-            .into_any_element()
+        columns
     }
 
     /// The divider between column `boundary` and the next one. The first one keeps the id the
@@ -539,41 +560,33 @@ impl Workspace {
             .into_any_element()
     }
 
-    /// While dragging a tab over the content area, the right half is a drop zone for split view (Arc's split gesture).
+    /// While a single-pane tab is dragged over the content, an edge of a pane docks it there.
+    /// The centre, a tab that already has several panes, and a full tab do not.
     pub(super) fn render_split_drop_zone(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let from = self.tab_drag.tab?;
-        let into = self.active;
-        if from == into
-            || self.tabs.get(from).is_none_or(Tab::is_split)
-            || self.tabs[into].is_split()
+        if from == self.active
+            || self.tabs.get(from).is_none_or(|tab| tab.panes.len() != 1)
+            || self.tabs[self.active].panes.len() >= super::grid::MAX_PANES
         {
             return None;
         }
-        let title = self.tabs[from].view().read(cx).tab_title();
         Some(
             div()
                 .id("split-drop-zone")
                 .absolute()
                 .top(Self::top_rows_height(cx))
-                .bottom(theme::paper_gap())
-                .right(theme::paper_gap())
-                .w((self.panes_width_hint() - theme::paper_gap()) / 2.)
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(theme::r_paper())
-                .border_2()
-                .border_color(theme::signal_line())
-                .bg(theme::signal_wash())
-                .text_color(theme::text())
-                .font_weight(theme::FW_STRONG)
-                .child(t!("split.drop_here", name = title).to_string())
-                .drag_over::<DraggedTab>(|s, _, _, _| s.border_color(theme::signal()))
-                .on_drop(cx.listener(move |this, dragged: &DraggedTab, window, cx| {
-                    // The tab may already have moved during the drag; use its current index.
-                    let from = this.tab_drag.tab.take().unwrap_or(dragged.ix);
-                    this.merge_tabs(from, into, window, cx);
+                .bottom_0()
+                .left(theme::sidebar_width())
+                .right_0()
+                .on_drag_move(cx.listener(
+                    move |this, e: &DragMoveEvent<DraggedTab>, _: &mut Window, cx| {
+                        this.move_tab_merge(from, e.event.position, cx);
+                    },
+                ))
+                .on_drop(cx.listener(|this, _: &DraggedTab, window, cx| {
+                    this.drop_tab_merge(window, cx);
                 }))
+                .children(self.tab_merge_tint())
                 .into_any_element(),
         )
     }
