@@ -87,13 +87,28 @@ impl Workspace {
             } else {
                 folds
             };
+            let layout = if panes.len() == tab.grid.panes() {
+                tab.grid.clone()
+            } else {
+                super::grid::from_saved(
+                    panes.len(),
+                    super::grid::legacy_ratio(&tab.grid).unwrap_or(0.5),
+                    &[],
+                    &[],
+                    &[],
+                )
+            };
+            let (ratio, heights, colr, rowr) = super::grid::saved_parts(&layout);
             tabs.push(crate::settings::SessionTab {
                 expanded: folds,
                 active_pane: tab.active_pane.min(panes.len() - 1),
-                ratio: tab.ratio,
+                ratio,
+                heights,
+                colr,
+                rowr,
                 pinned: tab.pinned,
                 name: tab.name.clone().filter(|_| tab.pinned),
-                synced: tab.synced && panes.len() > 1,
+                synced: tab.synced && panes.len() == 2,
                 home: self.tab_has_home(ix),
                 page: self.tab_page(ix),
                 panes,
@@ -145,12 +160,24 @@ impl Workspace {
             let Some(saved_tab) = saved_tab else {
                 return false;
             };
-            // Compared exactly, as the derived `PartialEq` of `SessionTab` does (the ratio too).
+            let layout = if panes == tab.grid.panes() {
+                tab.grid.clone()
+            } else {
+                super::grid::from_saved(
+                    panes,
+                    super::grid::legacy_ratio(&tab.grid).unwrap_or(0.5),
+                    &[],
+                    &[],
+                    &[],
+                )
+            };
+            let (ratio, heights, colr, rowr) = super::grid::saved_parts(&layout);
+            // Compared exactly, as the derived `PartialEq` of `SessionTab` does.
             let want = (
                 tab.active_pane.min(panes - 1),
-                tab.ratio,
+                ratio,
                 tab.pinned,
-                tab.synced && panes > 1,
+                tab.synced && panes == 2,
                 self.tab_has_home(ix),
                 self.tab_page(ix),
             );
@@ -162,6 +189,9 @@ impl Workspace {
                 saved_tab.home,
                 saved_tab.page,
             );
+            if saved_tab.heights != heights || saved_tab.colr != colr || saved_tab.rowr != rowr {
+                return false;
+            }
             let own_name = tab.name.as_deref().filter(|_| tab.pinned);
             if saved_tab.panes.len() != panes
                 || have != want

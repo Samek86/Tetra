@@ -19,7 +19,7 @@ pub(super) struct ClosedTab {
     paths: Vec<PathBuf>,
     at: usize,
     active_pane: usize,
-    ratio: f32,
+    grid: super::grid::Grid,
     pinned: bool,
     /// The name a pinned tab was given.
     name: Option<String>,
@@ -381,10 +381,15 @@ impl Workspace {
         if self.closed.len() >= CLOSED_TABS_MAX {
             self.closed.remove(0);
         }
+        let grid = if paths.len() == tab.grid.panes() {
+            tab.grid.clone()
+        } else {
+            super::grid::from_saved(paths.len(), tab.pair_ratio(), &[], &[], &[])
+        };
         self.closed.push(ClosedTab {
             page,
             active_pane: tab.active_pane.min(paths.len() - 1),
-            ratio: tab.ratio,
+            grid,
             pinned: tab.pinned,
             name: tab.name.clone().filter(|_| tab.pinned),
             synced: tab.synced,
@@ -417,6 +422,8 @@ impl Workspace {
         let Some(first) = paths.next() else {
             return;
         };
+        let mut rest = vec![first.clone()];
+        rest.extend(paths);
         let mut at = self.insert_tab(first, closed.at, true, window, cx);
         if closed.pinned {
             // Back among the pinned tabs, where it was.
@@ -425,13 +432,9 @@ impl Workspace {
             at = self.move_tab(at, closed.at, cx);
             self.active = at;
         }
-        if let Some(second) = paths.next() {
-            self.split(at, second, window, cx);
-            if let Some(tab) = self.tabs.get_mut(at) {
-                tab.ratio = closed.ratio;
-                tab.synced = closed.synced;
-            }
-            self.activate_pane(at, closed.active_pane, window, cx);
+        self.adopt_grid(at, &rest, closed.grid, closed.active_pane, window, cx);
+        if let Some(tab) = self.tabs.get_mut(at) {
+            tab.synced = closed.synced && tab.is_pair();
         }
         // A page tab comes back as that page (#660), in its place.
         self.active = at;
@@ -753,7 +756,7 @@ impl Workspace {
                 paths: vec![path],
                 at: tab_ix + side,
                 active_pane: 0,
-                ratio: 0.5,
+                grid: super::grid::Grid::single(),
                 pinned: false,
                 name: None,
                 synced: false,
@@ -763,6 +766,7 @@ impl Workspace {
         let tab = &mut self.tabs[tab_ix];
         // Dropping the pane stops its directory service, watchers and searches.
         let closed = tab.panes.remove(side);
+        tab.grid = super::grid::from_saved(tab.panes.len(), 0.5, &[], &[], &[]);
         tab.active_pane = 0;
         tab.synced = false;
         if tab.compare.take().is_some() {

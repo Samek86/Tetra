@@ -99,6 +99,9 @@ fn tab(path: &str) -> SessionTab {
         home: false,
         page: None,
         expanded: Vec::new(),
+        heights: Vec::new(),
+        colr: Vec::new(),
+        rowr: Vec::new(),
         other: serde_json::Map::new(),
     }
 }

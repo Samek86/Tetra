@@ -360,6 +360,24 @@ pub(crate) fn legacy_ratio(grid: &Grid) -> Option<f32> {
     (grid.heights == [1, 1]).then(|| shares(&grid.colr, 2)[0])
 }
 
+/// What a session writes. A single pane writes nothing but `ratio` (older files look the
+/// same). Two columns of one row also write `ratio` as the first column's share. Every
+/// other layout writes `heights`, `colr` and `rowr`, and `ratio` stays the legacy value
+/// or `0.5` when there is no single ratio.
+pub(crate) fn saved_parts(grid: &Grid) -> (f32, Vec<usize>, Vec<f32>, Vec<Vec<f32>>) {
+    let ratio = legacy_ratio(grid).unwrap_or(0.5);
+    if grid.heights == [1] {
+        (ratio, Vec::new(), Vec::new(), Vec::new())
+    } else {
+        (
+            ratio,
+            grid.heights.clone(),
+            grid.colr.clone(),
+            grid.rowr.clone(),
+        )
+    }
+}
+
 /// A saved tab. Missing `heights` is an older file: one path is one pane, two paths are
 /// columns split by `ratio`. A layout that does not match the path count falls back the
 /// same way, capped at [`MAX_PANES`].

@@ -3,7 +3,7 @@
 //! Layout is a frame with one sheet of paper: the sidebar and top bar are drawn on the frame and the
 //! file list is the only paper. The sidebar holds favorite tiles, This PC, then Arc-style vertical tabs.
 //!
-//! A tab has one or two panes (dual pane, like Arc's split tabs). Each pane is an independent `Explorer`
+//! A tab has one to four panes in a column-row grid. Each pane is an independent `Explorer`
 //! with its own directory service, history and filter. Only the active tab renders; background tabs keep watching.
 //!
 //! Ctrl+T opens the location palette (`palette.rs`): Enter opens a new tab, Shift+Enter opens a split.
@@ -198,11 +198,11 @@ struct Pane {
 struct Tab {
     /// Stable identity across reorders.
     id: u64,
-    /// One pane normally, two in dual pane.
+    /// One pane, or up to four in `grid`.
     panes: Vec<Pane>,
     active_pane: usize,
-    /// Width fraction of the left pane.
-    ratio: f32,
+    /// How `panes` are arranged. Length matches `panes`.
+    grid: grid::Grid,
     /// Pinned tabs sit at the top of the list (always a prefix of `Workspace::tabs`), look
     /// compact, and middle click, "Close other tabs" and "Close all tabs" leave them open.
     pinned: bool,
@@ -224,13 +224,24 @@ impl Tab {
         self.panes.len() > 1
     }
 
+    /// Exactly two panes: copy, move, sync and compare have one other side.
+    const fn is_pair(&self) -> bool {
+        self.panes.len() == 2
+    }
+
+    /// Left column's share of a two-column tab. Any other arrangement paints as an even split
+    /// until the grid is drawn.
+    fn pair_ratio(&self) -> f32 {
+        grid::legacy_ratio(&self.grid).unwrap_or(0.5)
+    }
+
     /// A tab with one pane.
     fn new(pane: Pane) -> Self {
         Self {
             id: tabdrag::next_tab_id(),
             panes: vec![pane],
             active_pane: 0,
-            ratio: 0.5,
+            grid: grid::Grid::single(),
             pinned: false,
             name: None,
             synced: false,

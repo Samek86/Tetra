@@ -472,15 +472,22 @@ impl Workspace {
         let first = saved.panes.first()?.clone();
         let at = self.tabs.len();
         let ix = self.insert_tab(first, at, false, window, cx);
-        if let Some(second) = saved.panes.get(1) {
-            self.split(ix, second.clone(), window, cx);
-        }
+        self.adopt_grid(
+            ix,
+            &saved.panes,
+            super::grid::from_saved(
+                saved.panes.len(),
+                saved.ratio,
+                &saved.heights,
+                &saved.colr,
+                &saved.rowr,
+            ),
+            saved.active_pane,
+            window,
+            cx,
+        );
         let tab = self.tabs.get_mut(ix)?;
-        if tab.is_split() {
-            tab.active_pane = saved.active_pane.min(1);
-            tab.ratio = saved.ratio.clamp(0.2, 0.8);
-            tab.synced = saved.synced;
-        }
+        tab.synced = saved.synced && tab.is_pair();
         tab.pinned = saved.pinned;
         tab.name = saved.name.clone().filter(|_| saved.pinned);
         // The folders that were expanded in each side's list open again once it is listed (#760).

@@ -129,17 +129,24 @@ impl Workspace {
                 self.insert_tab(first.clone(), at, false, window, cx)
             };
             next = tab_ix + 1;
-            if let Some(second) = saved.panes.get(1) {
-                self.split(tab_ix, second.clone(), window, cx);
-                if let Some(tab) = self.tabs.get_mut(tab_ix) {
-                    tab.active_pane = saved.active_pane.min(1);
-                    tab.ratio = saved.ratio.clamp(0.2, 0.8);
-                }
-            }
+            self.adopt_grid(
+                tab_ix,
+                &saved.panes,
+                super::grid::from_saved(
+                    saved.panes.len(),
+                    saved.ratio,
+                    &saved.heights,
+                    &saved.colr,
+                    &saved.rowr,
+                ),
+                saved.active_pane,
+                window,
+                cx,
+            );
             if let Some(tab) = self.tabs.get_mut(tab_ix) {
                 tab.pinned = saved.pinned;
                 tab.name = saved.name.clone().filter(|_| saved.pinned);
-                tab.synced = saved.synced && tab.is_split();
+                tab.synced = saved.synced && tab.is_pair();
             }
             ids.push(self.tabs.get(tab_ix).map(|t| t.id));
             if saved.home {

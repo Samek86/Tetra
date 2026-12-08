@@ -35,7 +35,7 @@ impl Workspace {
         let tab = &mut self.tabs[tab_ix];
         tab.panes.push(pane);
         tab.active_pane = 1;
-        tab.ratio = 0.5;
+        tab.grid = super::grid::Grid::columns(0.5);
         self.active = tab_ix;
         self.focus_active(window, cx);
         cx.notify();
@@ -79,7 +79,7 @@ impl Workspace {
         let tab = &mut self.tabs[into];
         tab.panes.extend(moved.panes);
         tab.active_pane = 1;
-        tab.ratio = 0.5;
+        tab.grid = super::grid::Grid::columns(0.5);
         self.active = into;
         self.focus_active(window, cx);
         cx.notify();
@@ -98,7 +98,7 @@ impl Workspace {
             crate::explorer::shared_preview(
                 self.last_viewport_width,
                 self.panes_width_hint(),
-                tab.ratio,
+                tab.pair_ratio(),
                 mins,
                 crate::prefs::preview_width(),
             )
@@ -126,8 +126,8 @@ impl Workspace {
                 pair_toggles: split && i == last,
                 share: match (split, i) {
                     (false, _) => 1.,
-                    (true, 0) => tab.ratio,
-                    (true, _) => 1. - tab.ratio,
+                    (true, 0) => tab.pair_ratio(),
+                    (true, _) => 1. - tab.pair_ratio(),
                 },
                 reserve,
                 trailing: shared.is_some() && i == last,
@@ -146,8 +146,11 @@ impl Workspace {
             .map_or(px(0.), crate::explorer::SharedPreview::reserve);
         let width = window.viewport_size().width - theme::sidebar_width() - reserve;
         let ratio = (x - theme::sidebar_width()) / width;
+        if self.tabs[self.active].grid.heights != [1, 1] {
+            return;
+        }
         let min = (pane_min() / width).min(0.5);
-        self.tabs[self.active].ratio = ratio.clamp(min, 1. - min);
+        self.tabs[self.active].grid = super::grid::Grid::columns(ratio.clamp(min, 1. - min));
         cx.notify();
     }
 
@@ -224,7 +227,7 @@ impl Workspace {
             }))
             // Double click resets to 50/50.
             .on_double_click(cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                this.tabs[this.active].ratio = 0.5;
+                super::grid::equalize_columns(&mut this.tabs[this.active].grid, 0);
                 cx.notify();
             }))
             .on_drag(cx.listener(|this, e: &MouseMoveEvent, window, cx| {
@@ -264,7 +267,7 @@ impl Workspace {
             .child(
                 div()
                     .h_full()
-                    .w((self.panes_width_hint() - reserve) * tab.ratio)
+                    .w((self.panes_width_hint() - reserve) * tab.pair_ratio())
                     .flex_none()
                     .child(tab.panes[0].view.clone()),
             )
@@ -331,5 +334,38 @@ impl Workspace {
     /// Content area width (right of the sidebar), from the last painted viewport width.
     fn panes_width_hint(&self) -> gpui::Pixels {
         self.last_viewport_width - theme::sidebar_width()
+    }
+
+    /// Tab `tab_ix` is already open on `paths[0]`. Opens the rest, up to four, and sets `grid`.
+    pub(super) fn adopt_grid(
+        &mut self,
+        tab_ix: usize,
+        paths: &[PathBuf],
+        grid: super::grid::Grid,
+        active: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(tab) = self.tabs.get(tab_ix) else {
+            return;
+        };
+        let have = tab.panes.len();
+        let want = paths.len().clamp(1, super::grid::MAX_PANES);
+        for path in paths.iter().take(want).skip(have) {
+            let pane = self.make_pane(path.clone(), None, Instant::now(), window, cx);
+            self.tabs[tab_ix].panes.push(pane);
+        }
+        let Some(tab) = self.tabs.get_mut(tab_ix) else {
+            return;
+        };
+        if tab.panes.len() > want {
+            tab.panes.truncate(want);
+        }
+        tab.grid = if grid.panes() == tab.panes.len() {
+            grid
+        } else {
+            super::grid::from_saved(tab.panes.len(), tab.pair_ratio(), &[], &[], &[])
+        };
+        tab.active_pane = active.min(tab.panes.len().saturating_sub(1));
     }
 }
