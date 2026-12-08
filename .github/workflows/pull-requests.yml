@@ -1,22 +1,16 @@
+# Tetra accepts pull requests. Upstream Arke used this workflow to close outside
+# pull requests. It no longer listens to pull_request_target, so it cannot close one.
 name: pull requests
 
-# Disabled. Upstream Arke closes outside pull requests. Tetra does not inherit that policy,
-# and the note this job posted named Arke. Nothing from a pull request is checked out or run.
 on:
-  pull_request_target: # zizmor: ignore[dangerous-triggers] nothing from the PR is checked out or run; the URL goes through env
-    types: [opened, reopened]
+  workflow_dispatch:
 
 permissions:
-  pull-requests: write
+  contents: read
 
 jobs:
-  close:
-    if: false
+  note:
     runs-on: ubuntu-latest
     steps:
-      - name: close with a note
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_URL: ${{ github.event.pull_request.html_url }}
-        run: |
-          gh pr close "$PR_URL" --comment "Thanks for taking the time! Please open an issue to report a bug or suggest a change instead."
+      - name: pull requests stay open
+        run: echo "Tetra does not close outside pull requests."
