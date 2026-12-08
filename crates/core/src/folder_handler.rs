@@ -3,7 +3,7 @@
 //!
 //! The per-user way the Files app uses (`HKCU` only, nothing outside `Software\Classes`):
 //! - `Folder\shell\open\command` and `Folder\shell\explore\command` run `"<arke.exe>" "%1"`, with
-//!   `DelegateExecute` set to Arke's COM class once it was checked to work ([`VerbMode::Com`]), or
+//!   `DelegateExecute` set to Tetra's COM class once it was checked to work ([`VerbMode::Com`]), or
 //!   empty so the shell runs the command line instead of its stock handler ([`VerbMode::Command`]).
 //!   Every way the shell opens a folder, including `SHOpenFolderAndSelectItems` ("Show in folder" of
 //!   browsers and editors), goes through these verbs, so no File Explorer window is created.
@@ -18,7 +18,7 @@
 //!
 //! Everything goes through the [`Registry`] trait (the app implements it with the Win32 registry
 //! API; tests use [`MemoryRegistry`]) and the [`BackupStore`] trait (the previous values are saved
-//! to `%APPDATA%\Arke\folder-handler-backup.json` before the first write). Turning it off puts
+//! to `%APPDATA%\Tetra\folder-handler-backup.json` before the first write). Turning it off puts
 //! every value back exactly as it was and deletes only the keys Arke created. All operations are
 //! idempotent and safe to repeat after a partial run.
 
@@ -43,7 +43,7 @@ const WIN_E_CLSID: &str = "{52205fd8-5dfb-447d-801a-d0b52f2e83e1}";
 /// The shell then calls the running Arke over COM, or COM starts `arke.exe -Embedding`, instead of
 /// the caller starting `arke.exe "%1"` itself, which some programs can't (they block every
 /// program they would start).
-pub const ARKE_CLSID: &str = "{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}";
+pub const ARKE_CLSID: &str = "{B7E4A1C2-9D30-4F58-8A16-3C5E7D90B214}";
 /// Verbs of the `Folder` class that open a folder.
 const FOLDER_VERBS: [&str; 2] = ["open", "explore"];
 
@@ -208,10 +208,9 @@ impl Pattern {
     }
 }
 
-/// Whether an exe is Arke by its file name: `arke.exe`, or a release download as it comes
-/// (`arke-0.1.1.exe`, `arke-0.1.1-arm64.exe`, which is also what winget installs). Only matching
-/// `arke.exe` made turning the setting off leave a release exe's values behind as "another
-/// program's", and made each update save the previous Arke's command as the value to put back.
+/// Whether an exe is Tetra by its file name: `tetra.exe`, or a release download as it comes
+/// (`tetra-0.1.1.exe`, `tetra-0.1.1-arm64.exe`). `tetra-indexd.exe` is the search service.
+/// `arke.exe` is not Tetra, so turning the setting off does not undo an installed Arke.
 fn is_arke_exe(name: &str) -> bool {
     let path = Path::new(name);
     let exe = path
@@ -220,7 +219,8 @@ fn is_arke_exe(name: &str) -> bool {
     let stem = path
         .file_stem()
         .map_or_default(|s| s.to_string_lossy().to_ascii_lowercase());
-    exe && (stem == "arke" || (stem.starts_with("arke-") && stem != "arke-indexd"))
+    // Tetra's own exe only. Matching `arke.exe` would undo an installed Arke.
+    exe && (stem == "tetra" || (stem.starts_with("tetra-") && stem != "tetra-indexd"))
 }
 
 /// The exe path inside `"<exe>"<suffix>`.
@@ -289,7 +289,7 @@ fn specs(exe: &Path, win_e: bool, mode: VerbMode) -> Vec<Spec> {
     out
 }
 
-/// The registration of Arke's COM class. COM appends `-Embedding` when it starts this.
+/// The registration of Tetra's COM class. COM appends `-Embedding` when it starts this.
 fn com_class_spec(exe: &Path) -> Spec {
     Spec {
         key: com_class_key(),
@@ -299,7 +299,7 @@ fn com_class_spec(exe: &Path) -> Spec {
     }
 }
 
-/// The key of Arke's COM class registration.
+/// The key of Tetra's COM class registration.
 fn com_class_key() -> String {
     classes_key(&format!(r"CLSID\{ARKE_CLSID}\LocalServer32"))
 }
@@ -460,7 +460,7 @@ pub fn apply_mode(
     Ok(applied)
 }
 
-/// Registers only Arke's COM class (for the exe at `exe`), with its backup entry, and leaves the
+/// Registers only Tetra's COM class (for the exe at `exe`), with its backup entry, and leaves the
 /// folder verbs alone: what has to be in place before checking whether COM reaches Arke. Turning
 /// the setting off removes it with the rest.
 ///
@@ -474,7 +474,7 @@ pub fn register_com_class(
     apply_specs(reg, store, &[com_class_spec(exe)])
 }
 
-/// What the per-user registration of Arke's COM class starts, as [`com_server`] finds it.
+/// What the per-user registration of Tetra's COM class starts, as [`com_server`] finds it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ComServer {
     /// This exe.
@@ -489,7 +489,7 @@ pub enum ComServer {
     Broken,
 }
 
-/// What the per-user registration of Arke's COM class starts, compared with `exe` (#750, #793).
+/// What the per-user registration of Tetra's COM class starts, compared with `exe` (#750, #793).
 /// One registry read; `exists` is only asked about an exe other than `exe`.
 ///
 /// # Errors
@@ -515,7 +515,7 @@ pub fn com_server(
     })
 }
 
-/// Deletes the per-user registration of Arke's COM class and writes it again for `exe`, with
+/// Deletes the per-user registration of Tetra's COM class and writes it again for `exe`, with
 /// its backup entry. Deleting the key, not only writing the value, is what makes COM read it
 /// again: once COM failed to start an exe that was gone, it keeps answering "Class not
 /// registered" for the class, even after the value names an exe that is there, until the key
@@ -802,7 +802,7 @@ pub fn describe(reg: &dyn Registry, exe: &Path) -> Vec<String> {
                 command.as_deref().and_then(registered_exe),
             ) {
                 (None, _) => "not set (File Explorer)".to_string(),
-                (_, Some(path)) if path == exe => "this Arke".to_string(),
+                (_, Some(path)) if path == exe => "this Tetra".to_string(),
                 (_, Some(path)) => format!(
                     "another exe ({})",
                     path.file_name()
@@ -814,7 +814,7 @@ pub fn describe(reg: &dyn Registry, exe: &Path) -> Vec<String> {
                 None => "no DelegateExecute",
                 Some("") => "DelegateExecute empty",
                 Some(id) if id.eq_ignore_ascii_case(ARKE_CLSID) => {
-                    "DelegateExecute Arke's COM class"
+                    "DelegateExecute Tetra's COM class"
                 }
                 Some(_) => "DelegateExecute set (the shell's own handler runs)",
             };
@@ -828,7 +828,7 @@ pub fn describe(reg: &dyn Registry, exe: &Path) -> Vec<String> {
             let who = match server.as_deref().and_then(|text| command_exe(text, "")) {
                 None if server.is_none() => "not registered".to_string(),
                 None => "another program".to_string(),
-                Some(path) if path == exe => "this Arke".to_string(),
+                Some(path) if path == exe => "this Tetra".to_string(),
                 Some(path) => format!(
                     "another exe ({})",
                     path.file_name()
@@ -1022,13 +1022,13 @@ impl BackupStore for FileBackup {
 mod tests {
     use super::*;
 
-    const EXE: &str = r"C:\Apps\Arke\arke.exe";
+    const EXE: &str = r"C:\Apps\Tetra\tetra.exe";
     const OPEN_CMD: &str = r"Software\Classes\Folder\shell\open\command";
     const EXPLORE_CMD: &str = r"Software\Classes\Folder\shell\explore\command";
     const WIN_E_CMD: &str = r"Software\Classes\CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\shell\opennewwindow\command";
     const STOCK_DELEGATE: &str = "{11dbb47c-a525-400b-9e80-a54615a090c0}";
     const COM_SERVER: &str =
-        r"Software\Classes\CLSID\{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}\LocalServer32";
+        r"Software\Classes\CLSID\{B7E4A1C2-9D30-4F58-8A16-3C5E7D90B214}\LocalServer32";
 
     fn exe() -> &'static Path {
         Path::new(EXE)
@@ -1061,10 +1061,10 @@ mod tests {
         assert_eq!(
             describe(&reg, exe()),
             [
-                "- folder open: this Arke, DelegateExecute empty",
+                "- folder open: this Tetra, DelegateExecute empty",
                 "- folder explore: another exe (arke-0.2.0.exe), DelegateExecute set (the shell's own handler runs)",
                 "- Win+E: another program, DelegateExecute empty",
-                "- COM class: this Arke",
+                "- COM class: this Tetra",
             ]
         );
     }
@@ -1208,7 +1208,7 @@ mod tests {
         }
         assert_eq!(
             reg.text(WIN_E_CMD, "").as_deref(),
-            Some(r#""C:\Apps\Arke\arke.exe" --home"#)
+            Some(r#""C:\Apps\Tetra\tetra.exe" --home"#)
         );
         assert_eq!(reg.text(WIN_E_CMD, "DelegateExecute").as_deref(), Some(""));
         for (key, _, _) in reg.snapshot() {
@@ -1245,7 +1245,7 @@ mod tests {
         apply_scoped(&reg, &backup, exe(), true).unwrap();
         assert_eq!(
             reg.text(WIN_E_CMD, "").as_deref(),
-            Some(r#""C:\Apps\Arke\arke.exe" --home"#)
+            Some(r#""C:\Apps\Tetra\tetra.exe" --home"#)
         );
         let off = apply_scoped(&reg, &backup, exe(), false).unwrap();
         assert_eq!(off.written, 0);
@@ -1286,19 +1286,20 @@ mod tests {
     #[test]
     fn release_file_names_count_as_arke() {
         for name in [
-            "arke.exe",
-            "Arke.exe",
-            "arke-0.1.1.exe",
-            "arke-0.1.1-arm64.exe",
-            "arke-0.2.0-nightly.20261112.exe",
+            "tetra.exe",
+            "Tetra.exe",
+            "tetra-0.1.1.exe",
+            "tetra-0.1.1-arm64.exe",
+            "tetra-0.2.0-nightly.20261112.exe",
         ] {
             assert!(is_arke_exe(name), "{name}");
         }
         for name in [
             "fm.exe",
-            "arke-indexd.exe",
+            "arke.exe",
+            "tetra-indexd.exe",
             "arkeology.exe",
-            "arke-0.1.1.txt",
+            "tetra-0.1.1.txt",
         ] {
             assert!(!is_arke_exe(name), "{name}");
         }
@@ -1308,7 +1309,7 @@ mod tests {
     fn a_release_exe_is_undone_completely() {
         let reg = MemoryRegistry::default();
         let backup = MemoryBackup::default();
-        let release = Path::new(r"C:\Users\me\Downloads\arke-0.1.1.exe");
+        let release = Path::new(r"C:\Users\me\Downloads\tetra-0.1.1.exe");
         apply(&reg, &backup, release).unwrap();
         let done = restore(&reg, &backup).unwrap();
         assert_eq!(done.left_alone, 0, "nothing mistaken for another program's");
@@ -1320,7 +1321,7 @@ mod tests {
         let reg = MemoryRegistry::default();
         let backup = MemoryBackup::default();
         // What an older build left: its own command recorded as the value before Arke.
-        let old = r#""D:\dist\arke-0.2.0-nightly.20261112.exe" "%1""#;
+        let old = r#""D:\dist\tetra-0.2.0-nightly.20261112.exe" "%1""#;
         backup
             .save(&Backup {
                 version: 1,
@@ -1333,7 +1334,7 @@ mod tests {
                 created_keys: Vec::new(),
             })
             .unwrap();
-        reg.put(OPEN_CMD, "", &cmd(r"C:\Apps\arke-0.1.1.exe"));
+        reg.put(OPEN_CMD, "", &cmd(r"C:\Apps\tetra-0.1.1.exe"));
         restore(&reg, &backup).unwrap();
         assert_eq!(
             reg.text(OPEN_CMD, ""),
@@ -1449,7 +1450,7 @@ mod tests {
         let reg = MemoryRegistry::default();
         let backup = MemoryBackup::default();
         apply(&reg, &backup, exe()).unwrap();
-        let moved = Path::new(r"E:\Portable\arke.exe");
+        let moved = Path::new(r"E:\Portable\tetra.exe");
         let applied = apply(&reg, &backup, moved).unwrap();
         assert_eq!(
             applied,
@@ -1461,11 +1462,11 @@ mod tests {
         );
         assert_eq!(
             reg.text(EXPLORE_CMD, "").unwrap(),
-            cmd(r"E:\Portable\arke.exe")
+            cmd(r"E:\Portable\tetra.exe")
         );
         assert_eq!(
             reg.text(WIN_E_CMD, "").as_deref(),
-            Some(r#""E:\Portable\arke.exe" --home"#)
+            Some(r#""E:\Portable\tetra.exe" --home"#)
         );
         // The repair did not turn Arke's old command into the "original".
         restore(&reg, &backup).unwrap();
@@ -1620,13 +1621,13 @@ mod tests {
         let lines = describe(&reg, exe());
         assert_eq!(
             lines[0],
-            "- folder open: this Arke, DelegateExecute Arke's COM class"
+            "- folder open: this Tetra, DelegateExecute Tetra's COM class"
         );
-        assert_eq!(lines[3], "- COM class: this Arke");
-        reg.put(COM_SERVER, "", r#""D:\Old\arke.exe""#);
+        assert_eq!(lines[3], "- COM class: this Tetra");
+        reg.put(COM_SERVER, "", r#""D:\Old\tetra.exe""#);
         assert_eq!(
             describe(&reg, exe())[3],
-            "- COM class: another exe (arke.exe)"
+            "- COM class: another exe (tetra.exe)"
         );
     }
 
@@ -1697,7 +1698,8 @@ mod tests {
     #[test]
     fn patterns_recognise_only_arke_commands() {
         let cmd_pattern = Pattern::Command(r#" "%1""#.into());
-        assert!(cmd_pattern.matches(&RegValue::sz(&cmd(r"C:\x y\Arke.EXE"))));
+        assert!(cmd_pattern.matches(&RegValue::sz(&cmd(r"C:\x y\Tetra.EXE"))));
+        assert!(!cmd_pattern.matches(&RegValue::sz(&cmd(r"C:\x y\Arke.EXE"))));
         assert!(!cmd_pattern.matches(&RegValue::sz(&cmd(r"C:\x\other.exe"))));
         assert!(!cmd_pattern.matches(&RegValue::sz(r#""C:\x\arke.exe" --home"#)));
         assert!(!cmd_pattern.matches(&RegValue::sz(r"C:\x\arke.exe %1")));

@@ -1,4 +1,4 @@
-//! Log file and crash records at `%LOCALAPPDATA%\Arke\arke.log`.
+//! Log file and crash records at `%LOCALAPPDATA%\Tetra\tetra.log`.
 //!
 //! Release builds have no console, so logs go to a file written by a background
 //! thread; once it exceeds 512 KB it becomes `arke.old.log` (replacing the one before) and a new
@@ -129,10 +129,10 @@ pub(crate) fn log_path() -> Option<&'static std::path::Path> {
     LOG_PATH.get().map(PathBuf::as_path)
 }
 
-/// The previous log file next to `log` (`arke.log` -> `arke.old.log`): what the log held before
+/// The previous log file next to `log` (`tetra.log` -> `tetra.old.log`): what the log held before
 /// it passed its size limit.
 fn previous_of(log: &Path) -> PathBuf {
-    log.with_file_name("arke.old.log")
+    log.with_file_name("tetra.old.log")
 }
 
 /// The previous log file, or `None` when logging to the console. A report takes lines from it
@@ -445,7 +445,7 @@ mod tests {
             .stderr(std::process::Stdio::null())
             .status()
             .unwrap();
-        let text = std::fs::read_to_string(dir.join("Arke").join("arke.log")).unwrap_or_default();
+        let text = std::fs::read_to_string(dir.join("Tetra").join("tetra.log")).unwrap_or_default();
         assert!(!status.success(), "the child should end with the panic");
         assert!(
             text.contains("before the panic 1999"),

@@ -1,29 +1,30 @@
-//! Removing Arke from this PC: Settings > About > "Remove Arke from this PC", or
-//! `arke --uninstall [--keep-settings] [--quiet] [--dry-run]` for package managers and scripts.
+//! Removing Tetra from this PC: Settings > About > "Remove Tetra from this PC", or
+//! `tetra --uninstall [--keep-settings] [--quiet] [--dry-run]` for package managers and scripts.
 //!
 //! Steps, each reported; a failed step doesn't stop the rest:
 //! 1. Quit the resident process (it holds the log and index files open).
 //! 2. Remove the search service, if installed (administrator approval, `--indexd uninstall`).
 //! 3. Hand folders back to File Explorer (`platform/windows/folder_handler.rs`); a kept settings
-//!    file gets "Open folders in Arke" turned off.
+//!    file gets "Open folders in Tetra" turned off.
 //! 4. Delete the Start menu and "Start with Windows" shortcuts.
-//! 5. Delete saved SFTP/WebDAV passwords (Credential Manager, `Arke:<host>`).
+//! 5. Delete saved SFTP/WebDAV passwords (Credential Manager, `Tetra:<host>`).
 //! 6. Clear the taskbar jump list.
-//! 7. Delete `%LOCALAPPDATA%\Arke` (index, log, downloaded updates) and, unless settings are
-//!    kept, `%APPDATA%\Arke` (settings, workspaces, trusted host keys).
+//! 7. Delete `%LOCALAPPDATA%\Tetra` (index, log, downloaded updates) and, unless settings are
+//!    kept, `%APPDATA%\Tetra` (settings, workspaces, trusted host keys).
 //! 8. Delete the exe once this process has exited (a hidden `cmd` that retries until the file is
 //!    free), unless Scoop or winget installed it: then the package manager owns it. A copy the
 //!    installer put in place is left to its uninstaller, which runs this with `--quiet` first and
 //!    then removes the files, the Start menu shortcut and the entry in Settings > Apps; "Remove
-//!    Arke from this PC" starts that uninstaller instead.
+//!    Tetra from this PC" starts that uninstaller instead.
 //!
-//! - Another copy of Arke for this user (see [`other_copies`]) shares the search service, the folder
+//! - Another copy of Tetra for this user (see [`other_copies`]) shares the search service, the folder
 //!   handler, saved passwords, the jump list and both data folders. While one is left, only this
 //!   copy's exe (and what points at it: the folder handler, the "Start with Windows" shortcut)
-//!   goes, and only a resident process running this exe is asked to quit.
-//! - Only Arke's own folders are deleted: a folder must be exactly `<base>\Arke` under the
+//!   goes, and only a resident process running this exe is asked to quit. An installed Arke is not
+//!   another copy: its folders and passwords stay.
+//! - Only Tetra's own folders are deleted: a folder must be exactly `<base>\Tetra` under the
 //!   expected base and never a drive root or a profile folder, otherwise it is refused.
-//! - The app doesn't remove itself in-process: it starts `arke --uninstall --wait-pid <pid>` and
+//! - The app doesn't remove itself in-process: it starts `tetra --uninstall --wait-pid <pid>` and
 //!   quits, so nothing of its own is open while the files go. That process shows the summary.
 //! - Without `--quiet`, the command line asks first in a message box (a GUI program can't read
 //!   the terminal reliably) and shows the summary the same way; `--quiet` asks nothing and only
@@ -150,7 +151,7 @@ impl Machine {
 }
 
 /// The installer's entry in Settings > Apps (`AppId` in `installer/arke.iss`).
-const SETUP_UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{3593FF9D-559F-4CAF-98F5-21A310C846D4}_is1";
+const SETUP_UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{6A1D4E83-0C57-4B92-A8F3-19E2C7D45B60}_is1";
 
 /// Other copies of Arke this user has: installed by the installer (for this user or for all
 /// users), by winget or by Scoop, in the usual per-user folder, or running now in this session
@@ -164,20 +165,20 @@ pub(crate) fn other_copies(exe: &Path) -> Vec<PathBuf> {
         .filter_map(|root| {
             crate::platform::windows::read_reg_string(root, SETUP_UNINSTALL_KEY, "InstallLocation")
         })
-        .map(|dir| PathBuf::from(dir).join("arke.exe"))
+        .map(|dir| PathBuf::from(dir).join("tetra.exe"))
         .collect();
     if let Some(local) = env("LOCALAPPDATA") {
-        candidates.push(local.join(r"Programs\Arke\arke.exe"));
-        // winget's portable install: Packages\Koimsurai.Arke_<source>\arke.exe
+        candidates.push(local.join(r"Programs\Tetra\tetra.exe"));
+        // winget's portable install: Packages\Samek86.Tetra_<source>\tetra.exe
         if let Ok(dirs) = std::fs::read_dir(local.join(r"Microsoft\WinGet\Packages")) {
             candidates.extend(
                 dirs.flatten()
                     .filter(|d| {
                         d.file_name()
                             .to_string_lossy()
-                            .starts_with("Koimsurai.Arke_")
+                            .starts_with("Samek86.Tetra_")
                     })
-                    .map(|d| d.path().join("arke.exe")),
+                    .map(|d| d.path().join("tetra.exe")),
             );
         }
     }
@@ -191,7 +192,7 @@ pub(crate) fn other_copies(exe: &Path) -> Vec<PathBuf> {
         scoop_roots
             .into_iter()
             .flatten()
-            .map(|root| root.join(r"apps\arke\current\arke.exe")),
+            .map(|root| root.join(r"apps\tetra\current\tetra.exe")),
     );
     candidates.extend(running_copies());
     distinct_others(exe, candidates)
@@ -209,8 +210,8 @@ fn distinct_others(exe: &Path, candidates: impl IntoIterator<Item = PathBuf>) ->
     out
 }
 
-/// The exes of Arke processes in this session (`arke*.exe`, not the search service, which runs
-/// in session 0 as `arke-indexd.exe`).
+/// The exes of Arke processes in this session (`tetra*.exe`, not the search service, which runs
+/// in session 0 as `tetra-indexd.exe`).
 fn running_copies() -> Vec<PathBuf> {
     use windows::Win32::System::ProcessStatus::EnumProcesses;
     use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
@@ -240,7 +241,7 @@ fn running_copies() -> Vec<PathBuf> {
             let stem = path
                 .file_stem()
                 .map_or_default(|n| n.to_string_lossy().to_lowercase());
-            is_exe && stem.starts_with("arke") && stem != "arke-indexd"
+            is_exe && stem.starts_with("tetra") && stem != "tetra-indexd"
         })
         .collect()
 }
@@ -265,19 +266,19 @@ pub(crate) enum Step {
     DeleteShortcut(Shortcut, PathBuf),
     ForgetPasswords,
     ClearJumpList,
-    /// `%LOCALAPPDATA%\Arke`: rebuilt by Arke, nothing of the user's.
+    /// `%LOCALAPPDATA%\Tetra`: rebuilt by Tetra, nothing of the user's.
     DeleteData(PathBuf),
-    /// `%APPDATA%\Arke`: settings, workspaces, trusted host keys.
+    /// `%APPDATA%\Tetra`: settings, workspaces, trusted host keys.
     DeleteSettings(PathBuf),
     KeepSettings(PathBuf),
-    /// `%APPDATA%\Arke` kept although it was to be deleted: handing folders back failed, and the
+    /// `%APPDATA%\Tetra` kept although it was to be deleted: handing folders back failed, and the
     /// backup of what to put back is in it. Running the removal again can then finish (#360).
     KeepForRetry(PathBuf),
     DeleteExe(PathBuf),
     KeepExe(PackageManager),
     /// The installer's uninstaller removes the files and the Start menu shortcut.
     LeaveToSetup,
-    /// Another copy of Arke stays, with everything it shares with this one.
+    /// Another copy of Tetra stays, with everything it shares with this one.
     KeepShared(PathBuf),
 }
 
@@ -286,7 +287,7 @@ pub(crate) fn plan(m: &Machine, keep_settings: bool) -> Vec<Step> {
     if let Some(other) = m.others.first() {
         return plan_with_other_copy(m, other);
     }
-    let arke = |base: &PathBuf| base.join("Arke");
+    let arke = |base: &PathBuf| base.join("Tetra");
     let mut steps = vec![Step::QuitArke];
     if m.service {
         steps.push(Step::RemoveService);
@@ -343,7 +344,7 @@ fn plan_with_other_copy(m: &Machine, other: &Path) -> Vec<Step> {
             settings: m
                 .appdata
                 .as_ref()
-                .map(|a| a.join("Arke").join("settings.json")),
+                .map(|a| a.join("Tetra").join("settings.json")),
         });
     }
     if let Some(appdata) = &m.appdata {
@@ -384,7 +385,7 @@ pub(crate) fn check_folder(folder: &Path) -> Result<(), Refused> {
     let named_arke = folder
         .file_name()
         .and_then(|n| n.to_str())
-        .is_some_and(|n| n.eq_ignore_ascii_case("Arke"));
+        .is_some_and(|n| n.eq_ignore_ascii_case(crate::paths::APP_DIR));
     let base = folder.parent().ok_or_else(refuse)?;
     let base_is_root = base.parent().is_none();
     let base_holds_profiles = base
@@ -695,7 +696,7 @@ fn message_box(text: &str, ask: bool, warning: bool) -> bool {
     };
     use windows::core::PCWSTR;
     let text = arke_core::wide(text);
-    let title = arke_core::wide("Arke");
+    let title = arke_core::wide("Tetra");
     let mut style = MB_SETFOREGROUND;
     style |= if ask { MB_YESNO | MB_DEFBUTTON2 } else { MB_OK };
     style |= if ask || warning {
@@ -821,7 +822,7 @@ mod tests {
 
     fn machine(root: &Path) -> Machine {
         Machine {
-            exe: root.join("Tools").join("arke.exe"),
+            exe: root.join("Tools").join("tetra.exe"),
             appdata: Some(root.join("Roaming")),
             local_appdata: Some(root.join("Local")),
             manager: None,
@@ -868,20 +869,20 @@ mod tests {
                 Step::DeleteShortcut(
                     Shortcut::StartMenu,
                     PathBuf::from(
-                        r"C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Arke.lnk"
+                        r"C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Tetra.lnk"
                     )
                 ),
                 Step::DeleteShortcut(
                     Shortcut::Startup,
                     PathBuf::from(
-                        r"C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\Arke.lnk"
+                        r"C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\Tetra.lnk"
                     )
                 ),
                 Step::ForgetPasswords,
                 Step::ClearJumpList,
-                Step::DeleteData(PathBuf::from(r"C:\Users\me\AppData\Local\Arke")),
-                Step::DeleteSettings(PathBuf::from(r"C:\Users\me\AppData\Roaming\Arke")),
-                Step::DeleteExe(PathBuf::from(r"C:\Users\me\AppData\Tools\arke.exe")),
+                Step::DeleteData(PathBuf::from(r"C:\Users\me\AppData\Local\Tetra")),
+                Step::DeleteSettings(PathBuf::from(r"C:\Users\me\AppData\Roaming\Tetra")),
+                Step::DeleteExe(PathBuf::from(r"C:\Users\me\AppData\Tools\tetra.exe")),
             ]
         );
     }
@@ -891,7 +892,7 @@ mod tests {
     #[test]
     fn another_copy_keeps_what_is_shared() {
         let root = Path::new(r"C:\Users\me\AppData");
-        let other = PathBuf::from(r"C:\Users\me\AppData\Local\Programs\Arke\arke.exe");
+        let other = PathBuf::from(r"C:\Users\me\AppData\Local\Programs\Tetra\tetra.exe");
         let mut m = machine(root);
         m.service = true;
         m.others = vec![other.clone()];
@@ -904,22 +905,22 @@ mod tests {
                     Step::KeepShared(other.clone()),
                     Step::RestoreFolderHandler {
                         settings: Some(PathBuf::from(
-                            r"C:\Users\me\AppData\Roaming\Arke\settings.json"
+                            r"C:\Users\me\AppData\Roaming\Tetra\settings.json"
                         )),
                     },
                     Step::DeleteShortcut(
                         Shortcut::StartMenu,
                         PathBuf::from(
-                            r"C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Arke.lnk"
+                            r"C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Tetra.lnk"
                         )
                     ),
                     Step::DeleteShortcut(
                         Shortcut::Startup,
                         PathBuf::from(
-                            r"C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\Arke.lnk"
+                            r"C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\Tetra.lnk"
                         )
                     ),
-                    Step::DeleteExe(PathBuf::from(r"C:\Users\me\AppData\Tools\arke.exe")),
+                    Step::DeleteExe(PathBuf::from(r"C:\Users\me\AppData\Tools\tetra.exe")),
                 ]
             );
         }
@@ -942,9 +943,9 @@ mod tests {
         let tmp_dir = tempfile::tempdir().unwrap();
         let dir = tmp_dir.path().to_path_buf();
         let (me, other, missing) = (
-            dir.join("a").join("arke.exe"),
-            dir.join("b").join("arke.exe"),
-            dir.join("c").join("arke.exe"),
+            dir.join("a").join("tetra.exe"),
+            dir.join("b").join("tetra.exe"),
+            dir.join("c").join("tetra.exe"),
         );
         for exe in [&me, &other] {
             std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
@@ -957,17 +958,17 @@ mod tests {
 
     #[test]
     fn matches_its_own_exe_only() {
-        let exe = Path::new(r"C:\Users\me\AppData\Local\Programs\Arke\arke.exe");
+        let exe = Path::new(r"C:\Users\me\AppData\Local\Programs\Tetra\tetra.exe");
         assert!(crate::instance::same_file(
             Path::new(r"c:\users\ME\appdata\local\programs\arke\ARKE.EXE"),
             exe
         ));
         assert!(!crate::instance::same_file(
-            Path::new(r"D:\Arke\arke.exe"),
+            Path::new(r"D:\Tetra\tetra.exe"),
             exe
         ));
         assert!(!crate::instance::same_file(
-            Path::new(r"C:\Users\me\AppData\Local\Programs\Arke\arke.exe.old"),
+            Path::new(r"C:\Users\me\AppData\Local\Programs\Tetra\tetra.exe.old"),
             exe
         ));
     }
@@ -976,7 +977,7 @@ mod tests {
     fn leaves_an_installed_copy_to_its_uninstaller() {
         let root = Path::new(r"C:\Users\me\AppData");
         let mut m = machine(root);
-        m.exe = PathBuf::from(r"C:\Users\me\AppData\Local\Programs\Arke\arke.exe");
+        m.exe = PathBuf::from(r"C:\Users\me\AppData\Local\Programs\Tetra\tetra.exe");
         m.setup = true;
         let steps = plan(&m, false);
         assert_eq!(steps.last(), Some(&Step::LeaveToSetup));
@@ -986,7 +987,7 @@ mod tests {
                 .any(|s| matches!(s, Step::DeleteShortcut(Shortcut::StartMenu, _))),
             "the installer's shortcut goes with its uninstaller"
         );
-        assert!(steps.contains(&Step::DeleteSettings(root.join("Roaming").join("Arke"))));
+        assert!(steps.contains(&Step::DeleteSettings(root.join("Roaming").join("Tetra"))));
         assert!(
             steps
                 .iter()
@@ -998,7 +999,7 @@ mod tests {
     fn keeps_settings_and_package_managed_exes() {
         let root = Path::new(r"C:\Users\me\AppData");
         let mut m = machine(root);
-        m.exe = PathBuf::from(r"C:\Users\me\scoop\apps\arke\current\arke.exe");
+        m.exe = PathBuf::from(r"C:\Users\me\scoop\apps\tetra\current\tetra.exe");
         m.manager = crate::update::package_manager_for(&m.exe, &[]);
         let steps = plan(&m, true);
         assert!(
@@ -1007,11 +1008,11 @@ mod tests {
         );
         assert!(steps.contains(&Step::RestoreFolderHandler {
             settings: Some(PathBuf::from(
-                r"C:\Users\me\AppData\Roaming\Arke\settings.json"
+                r"C:\Users\me\AppData\Roaming\Tetra\settings.json"
             ))
         }));
         assert!(steps.contains(&Step::KeepSettings(PathBuf::from(
-            r"C:\Users\me\AppData\Roaming\Arke"
+            r"C:\Users\me\AppData\Roaming\Tetra"
         ))));
         assert!(
             !steps.iter().any(|s| matches!(s, Step::DeleteSettings(_))),
@@ -1022,14 +1023,14 @@ mod tests {
         assert_eq!(steps.last(), Some(&Step::KeepExe(PackageManager::Scoop)));
         // winget's portable folder too; a plain folder is Arke's to delete.
         let winget = PathBuf::from(
-            r"C:\Users\me\AppData\Local\Microsoft\WinGet\Packages\Koimsurai.Arke_x\arke.exe",
+            r"C:\Users\me\AppData\Local\Microsoft\WinGet\Packages\Samek86.Tetra_x\tetra.exe",
         );
         m.manager = crate::update::package_manager_for(&winget, &[]);
         assert_eq!(
             plan(&m, false).last(),
             Some(&Step::KeepExe(PackageManager::Winget))
         );
-        m.exe = PathBuf::from(r"D:\Apps\Arke\arke.exe");
+        m.exe = PathBuf::from(r"D:\Apps\Tetra\tetra.exe");
         m.manager = crate::update::package_manager_for(&m.exe, &[]);
         assert_eq!(
             plan(&m, false).last(),
@@ -1051,19 +1052,20 @@ mod tests {
                 .any(|s| matches!(s, Step::DeleteShortcut(..) | Step::DeleteSettings(_)))
         );
         assert!(steps.contains(&Step::DeleteData(PathBuf::from(
-            r"C:\Temp\arke-test\Local\Arke"
+            r"C:\Temp\arke-test\Local\Tetra"
         ))));
     }
 
     #[test]
     fn refuses_folders_that_are_not_arkes_own() {
-        assert!(check_folder(Path::new(r"C:\Users\me\AppData\Roaming\Arke")).is_ok());
-        assert!(check_folder(Path::new(r"C:\Users\me\AppData\Local\arke")).is_ok());
+        assert!(check_folder(Path::new(r"C:\Users\me\AppData\Roaming\Tetra")).is_ok());
+        assert!(check_folder(Path::new(r"C:\Users\me\AppData\Local\tetra")).is_ok());
         for bad in [
             r"C:\Arke",
             r"C:\",
             r"C:\Users\me\AppData\Roaming",
             r"C:\Users\Arke",
+            r"C:\Users\me\AppData\Roaming\Arke",
             r"Arke",
             r"AppData\Arke",
             r"C:\Users\me\AppData\Roaming\Arke\..",
@@ -1078,7 +1080,7 @@ mod tests {
         let tmp_dir = tempfile::tempdir().unwrap();
         let root = tmp_dir.path().to_path_buf();
         let roaming = root.join("Roaming");
-        let arke = roaming.join("Arke");
+        let arke = roaming.join("Tetra");
         std::fs::create_dir_all(arke.join("sub")).unwrap();
         std::fs::write(arke.join("settings.json"), b"{}").unwrap();
         std::fs::write(arke.join("sub").join("x.json"), b"{}").unwrap();
@@ -1134,7 +1136,7 @@ mod tests {
     /// as planned, and nothing else changes.
     #[test]
     fn the_settings_stay_when_folders_were_not_handed_back() {
-        let settings = PathBuf::from(r"C:\Users\me\AppData\Roaming\Arke");
+        let settings = PathBuf::from(r"C:\Users\me\AppData\Roaming\Tetra");
         assert_eq!(
             after_restore(Step::DeleteSettings(settings.clone()), true),
             Step::KeepForRetry(settings.clone())
@@ -1148,7 +1150,7 @@ mod tests {
             after_restore(Step::DeleteData(data.clone()), true),
             Step::DeleteData(data)
         );
-        assert!(label(&Step::KeepForRetry(settings.clone())).contains(r"Roaming\Arke"));
+        assert!(label(&Step::KeepForRetry(settings.clone())).contains(r"Roaming\Tetra"));
         assert!(matches!(
             run_step(&Step::KeepForRetry(settings), Path::new(r"C:\x\arke.exe")),
             Outcome::Skipped(_)

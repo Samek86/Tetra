@@ -1,4 +1,4 @@
-//! Saved passwords: Windows Credential Manager, generic credential `Arke:<host>`, written only
+//! Saved passwords: Windows Credential Manager, generic credential `Tetra:<host>`, written only
 //! when the user ticks "Remember". Never in settings or any file of Arke's.
 
 use arke_core::remote::RemoteUrl;
@@ -28,11 +28,11 @@ impl SecretStore for NoSecrets {
 
 /// Credential Manager target name.
 pub fn target_name(url: &RemoteUrl) -> String {
-    format!("Arke:{}", url.host)
+    format!("Tetra:{}", url.host)
 }
 
-/// Prefix of every target name Arke writes (`Arke:<host>`).
-pub const TARGET_PREFIX: &str = "Arke:";
+/// Prefix of every target name Tetra writes (`Tetra:<host>`).
+pub const TARGET_PREFIX: &str = "Tetra:";
 
 /// Whether a Credential Manager target name is one of Arke's (case as Windows compares them).
 #[must_use]
@@ -241,9 +241,9 @@ mod tests {
 
     #[test]
     fn only_arke_targets_are_forgotten() {
-        assert!(is_arke_target("Arke:nas.local"));
-        assert!(is_arke_target("arke:files.example.com"));
-        assert!(!is_arke_target("Arke:"));
+        assert!(is_arke_target("Tetra:nas.local"));
+        assert!(is_arke_target("tetra:files.example.com"));
+        assert!(!is_arke_target("Tetra:"));
         assert!(!is_arke_target("Arkey:host"));
         assert!(!is_arke_target("git:https://github.com"));
         assert!(!is_arke_target("Ark"));

@@ -173,9 +173,9 @@ fn delay_load() {
         return;
     }
     for dll in DELAY_LOADED {
-        println!("cargo:rustc-link-arg-bin=arke=/DELAYLOAD:{dll}");
+        println!("cargo:rustc-link-arg-bin=tetra=/DELAYLOAD:{dll}");
     }
-    println!("cargo:rustc-link-arg-bin=arke=delayimp.lib");
+    println!("cargo:rustc-link-arg-bin=tetra=delayimp.lib");
 }
 
 /// The checkout's git directory: `.git` itself, or in a linked worktree the folder its `.git` file
@@ -220,8 +220,8 @@ fn main() {
         && std::env::var_os("ARKE_UNPORTED").is_none()
     {
         println!(
-            "cargo::error=Arke builds for Windows only for now. See \"Will there be a Linux or \
-             macOS version?\" in the README: https://github.com/Koimsurai/Arke#faq"
+            "cargo::error=Tetra builds for Windows only for now. See \"Building from source\" \
+             in the README: https://github.com/Samek86/Tetra#building-from-source"
         );
         return;
     }
@@ -231,11 +231,14 @@ fn main() {
     });
     let channel = env_or("ARKE_CHANNEL", || "dev".into());
     let commit = env_or("ARKE_COMMIT", git_commit);
-    let repo = env_or("ARKE_RELEASES_REPO", String::new);
+    // Tetra does not check for updates. The variable is still read so a stray
+    // `ARKE_RELEASES_REPO` (xtask, a release build) cannot point the binary at
+    // Koimsurai/Arke or at this fork. Empty is the existing inert path.
+    let _ignored_releases_repo = env_or("ARKE_RELEASES_REPO", String::new);
     println!("cargo:rustc-env=ARKE_VERSION={version}");
     println!("cargo:rustc-env=ARKE_CHANNEL={channel}");
     println!("cargo:rustc-env=ARKE_COMMIT={commit}");
-    println!("cargo:rustc-env=ARKE_RELEASES_REPO={repo}");
+    println!("cargo:rustc-env=ARKE_RELEASES_REPO=");
     // Rerun on a new commit so dev builds don't show a stale hash. A path that doesn't exist would
     // rerun the script on every build, so outside a checkout nothing is watched.
     if let Some(git) = git_dir(&manifest.join("../..")) {
@@ -262,7 +265,7 @@ fn main() {
     delay_load();
 
     println!("cargo:rerun-if-changed=arke.rc");
-    println!("cargo:rerun-if-changed=assets/brand/arke.ico");
+    println!("cargo:rerun-if-changed=assets/brand/tetra.ico");
     // `rust_i18n::i18n!` reads the translations at compile time.
     println!("cargo:rerun-if-changed=locales");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
@@ -283,7 +286,7 @@ fn main() {
         .map(u32::to_string)
         .collect::<Vec<_>>()
         .join(",");
-    let icon = manifest.join("assets/brand/arke.ico");
+    let icon = manifest.join("assets/brand/tetra.ico");
     let template = std::fs::read_to_string(manifest.join("arke.rc"))
         .unwrap_or_else(|err| panic!("cannot read arke.rc: {err}"));
     let rc = template

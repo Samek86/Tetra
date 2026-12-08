@@ -26,9 +26,9 @@ pub const RUN_AS: &str = "Interactive User";
 /// installer's).
 pub const MARK_VALUE: &str = "RegisteredBy";
 /// [`MARK_VALUE`]'s text.
-pub const MARK: &str = "Open folders in Arke";
+pub const MARK: &str = "Open folders in Tetra";
 /// The class's name, as the installer writes it.
-const NAME: &str = "Arke";
+const NAME: &str = "Tetra";
 
 /// `Software\Classes\CLSID\{class}`.
 fn class_key() -> String {
@@ -223,11 +223,11 @@ mod tests {
     use super::super::MemoryRegistry;
     use super::*;
 
-    const EXE: &str = r"C:\Users\me\Tools\Arke\arke.exe";
+    const EXE: &str = r"C:\Users\me\Tools\Tetra\tetra.exe";
     const SERVER: &str =
-        r"Software\Classes\CLSID\{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}\LocalServer32";
-    const CLASS: &str = r"Software\Classes\CLSID\{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}";
-    const APP_ID: &str = r"Software\Classes\AppID\{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}";
+        r"Software\Classes\CLSID\{B7E4A1C2-9D30-4F58-8A16-3C5E7D90B214}\LocalServer32";
+    const CLASS: &str = r"Software\Classes\CLSID\{B7E4A1C2-9D30-4F58-8A16-3C5E7D90B214}";
+    const APP_ID: &str = r"Software\Classes\AppID\{B7E4A1C2-9D30-4F58-8A16-3C5E7D90B214}";
 
     fn exe() -> &'static Path {
         Path::new(EXE)
@@ -244,7 +244,7 @@ mod tests {
 
     /// What `installer/arke.iss` writes for an all-users install at `exe`.
     fn installer(reg: &MemoryRegistry, exe: &str) {
-        reg.put(CLASS, "", "Arke");
+        reg.put(CLASS, "", "Tetra");
         reg.put(CLASS, "AppID", ARKE_CLSID);
         reg.put(SERVER, "", &format!("\"{exe}\""));
         reg.put(APP_ID, "RunAs", RUN_AS);
@@ -293,7 +293,7 @@ mod tests {
         let reg = machine();
         installer(&reg, EXE);
         assert_eq!(read(&reg, exe(), THERE), Machine::This { ours: false });
-        let installed = r"C:\Program Files\Arke\arke.exe";
+        let installed = r"C:\Program Files\Tetra\tetra.exe";
         installer(&reg, installed);
         let before = reg.snapshot();
         let state = read(&reg, exe(), THERE);
@@ -314,7 +314,7 @@ mod tests {
     #[test]
     fn the_registration_of_another_copy_is_pointed_here_but_not_removed() {
         let reg = machine();
-        let other = Path::new(r"D:\Apps\arke-0.11.0.exe");
+        let other = Path::new(r"D:\Apps\tetra-0.11.0.exe");
         register(&reg, other).unwrap();
         let state = read(&reg, exe(), THERE);
         assert_eq!(state, Machine::Other { ours: true });

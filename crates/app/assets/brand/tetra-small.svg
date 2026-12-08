@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <!-- 32 px grid, solid fills, for the taskbar and the 16 px sidebar mark. -->
+  <rect x="1" y="1" width="30" height="30" rx="4" fill="#14343A"/>
+  <rect x="4" y="4" width="11" height="11" rx="2" fill="#F4F7F6"/>
+  <rect x="17" y="4" width="11" height="11" rx="2" fill="#2A9D8F"/>
+  <rect x="4" y="17" width="11" height="11" rx="2" fill="#1D6A62"/>
+  <rect x="17" y="17" width="11" height="11" rx="2" fill="#E9C46A"/>
+</svg>

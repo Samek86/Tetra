@@ -1,5 +1,5 @@
-# Builds a Nightly release. Run by hand for now: the daily schedule (which built only when there
-# were commits in the last 24 hours) is off so the releases page isn't flooded with prereleases.
+# Disabled. Tetra releases are unsigned. This workflow signed nightlies with minisign
+# (MINISIGN_SECRET_KEY) and must not publish to Koimsurai/Arke.
 name: nightly
 
 on:
@@ -17,6 +17,7 @@ permissions:
 
 jobs:
   nightly:
+    if: false
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

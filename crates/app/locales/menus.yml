@@ -173,27 +173,27 @@ ctx.split_off:
   fr: "Revenir à un seul volet"
   ko: "창 1개로 되돌리기"
 menu.set_background:
-  en: Set as Arke background
-  zh-TW: "設為 Arke 背景"
-  zh-CN: 设为 Arke 背景
-  de: Als Arke-Hintergrund festlegen
-  es: Establecer como fondo de Arke
-  pt-BR: Definir como plano de fundo do Arke
-  ja: Arke の背景に設定
-  ru: "Сделать фоном Arke"
-  fr: "Définir comme arrière-plan d'Arke"
-  ko: "Arke 배경으로 설정"
+  en: Set as Tetra background
+  zh-TW: "設為 Tetra 背景"
+  zh-CN: 设为 Tetra 背景
+  de: Als Tetra-Hintergrund festlegen
+  es: Establecer como fondo de Tetra
+  pt-BR: Definir como plano de fundo do Tetra
+  ja: Tetra の背景に設定
+  ru: "Сделать фоном Tetra"
+  fr: "Définir comme arrière-plan d'Tetra"
+  ko: "Tetra 배경으로 설정"
 menu.import_settings:
-  en: Import as Arke settings
-  zh-TW: 匯入 Arke 設定
-  zh-CN: 导入 Arke 设置
-  de: Als Arke-Einstellungen importieren
-  es: Importar como configuración de Arke
-  pt-BR: Importar como configurações do Arke
-  ja: Arke の設定としてインポート
-  ru: "Импортировать как параметры Arke"
-  fr: "Importer comme paramètres d'Arke"
-  ko: "Arke 설정으로 가져오기"
+  en: Import as Tetra settings
+  zh-TW: 匯入 Tetra 設定
+  zh-CN: 导入 Tetra 设置
+  de: Als Tetra-Einstellungen importieren
+  es: Importar como configuración de Tetra
+  pt-BR: Importar como configurações do Tetra
+  ja: Tetra の設定としてインポート
+  ru: "Импортировать как параметры Tetra"
+  fr: "Importer comme paramètres d'Tetra"
+  ko: "Tetra 설정으로 가져오기"
 openwith.title:
   en: Open with
   zh-TW: 「以…開啟」的程式
@@ -869,38 +869,38 @@ tray.open:
   fr: "Nouvelle fenêtre"
   ko: "새 창"
 tray.takeover:
-  en: Open folders in Arke
-  zh-TW: 用 Arke 開啟資料夾
-  zh-CN: 用 Arke 打开文件夹
-  de: Ordner in Arke öffnen
-  es: Abrir carpetas en Arke
-  pt-BR: Abrir pastas no Arke
-  ja: フォルダーを Arke で開く
-  ru: "Открывать папки в Arke"
-  fr: "Ouvrir les dossiers dans Arke"
-  ko: "Arke에서 폴더 열기"
+  en: Open folders in Tetra
+  zh-TW: 用 Tetra 開啟資料夾
+  zh-CN: 用 Tetra 打开文件夹
+  de: Ordner in Tetra öffnen
+  es: Abrir carpetas en Tetra
+  pt-BR: Abrir pastas no Tetra
+  ja: フォルダーを Tetra で開く
+  ru: "Открывать папки в Tetra"
+  fr: "Ouvrir les dossiers dans Tetra"
+  ko: "Tetra에서 폴더 열기"
 tray.quit:
-  en: Quit Arke
-  zh-TW: 結束 Arke
-  zh-CN: 退出 Arke
-  de: Arke beenden
-  es: Salir de Arke
-  pt-BR: Sair do Arke
-  ja: Arke を終了
-  ru: "Выйти из Arke"
-  fr: "Quitter Arke"
-  ko: "Arke 종료"
+  en: Quit Tetra
+  zh-TW: 結束 Tetra
+  zh-CN: 退出 Tetra
+  de: Tetra beenden
+  es: Salir de Tetra
+  pt-BR: Sair do Tetra
+  ja: Tetra を終了
+  ru: "Выйти из Tetra"
+  fr: "Quitter Tetra"
+  ko: "Tetra 종료"
 tray.update:
-  en: "Update to Arke %{version}"
-  zh-TW: "更新到 Arke %{version}"
-  zh-CN: "更新到 Arke %{version}"
-  de: Auf Arke %{version} aktualisieren
-  es: Actualizar a Arke %{version}
-  pt-BR: Atualizar para o Arke %{version}
-  ja: Arke %{version} に更新
-  ru: "Обновить до Arke %{version}"
-  fr: "Mettre à jour vers Arke %{version}"
-  ko: "Arke %{version}(으)로 업데이트"
+  en: "Update to Tetra %{version}"
+  zh-TW: "更新到 Tetra %{version}"
+  zh-CN: "更新到 Tetra %{version}"
+  de: Auf Tetra %{version} aktualisieren
+  es: Actualizar a Tetra %{version}
+  pt-BR: Atualizar para o Tetra %{version}
+  ja: Tetra %{version} に更新
+  ru: "Обновить до Tetra %{version}"
+  fr: "Mettre à jour vers Tetra %{version}"
+  ko: "Tetra %{version}(으)로 업데이트"
 menu.host_blocked:
   en: "The Windows menu was blocked (usually by antivirus)"
   zh-TW: "Windows 選單遭到封鎖（通常是防毒軟體）"
@@ -1368,7 +1368,7 @@ menu.add_to_shelf:
   ru: "Добавить на полку"
   fr: "Ajouter à l'étagère"
   ko: "임시 보관함에 추가"
-# ─── Access keys of Arke's own context menus: the letter only, in every language. The key is the
+# ─── Access keys of Tetra's own context menus: the letter only, in every language. The key is the
 # first such letter in the matching menu.* label (the key names are in the access_tests of
 # explorer/menu/access.rs); Chinese and Japanese write it after the text, as "(C)". "-" is no key.
 # Within one menu level every letter must differ (a unit test checks it for each language).

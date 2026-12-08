@@ -1,17 +1,18 @@
 [package]
 name = "arke-indexd"
-description = "Optional Arke background service: reads the NTFS MFT and USN journal for whole-computer search"
+description = "Optional Tetra background service: reads the NTFS MFT and USN journal for whole-computer search"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+repository.workspace = true
 publish.workspace = true
 
 [lib]
 path = "src/lib.rs"
 
 [[bin]]
-name = "arke-indexd"
+name = "tetra-indexd"
 path = "src/main.rs"
 
 [dependencies]

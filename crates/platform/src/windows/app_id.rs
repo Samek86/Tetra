@@ -8,7 +8,7 @@
 //! The process takes the same ID (its jump list is the one shown on that taskbar button), and so do
 //! the shortcuts Arke and its installer make, so a pin from the Start menu groups with the windows.
 //!
-//! The installed copy (the installer's) is `Koimsurai.Arke`; any other copy (portable, winget's,
+//! The installed copy (the installer's) is `Samek86.Tetra`; any other copy (portable, winget's,
 //! a build) gets an ID of its own from where its exe is, so two copies don't share a taskbar
 //! button or a jump list, as before when Windows derived the ID from the exe path.
 //!
@@ -40,10 +40,10 @@ use windows::core::PCWSTR;
 use crate::types::WindowRef;
 
 /// The installed copy's ID (the installer's shortcuts carry it too, `installer/arke.iss`).
-pub const INSTALLED: &str = "Koimsurai.Arke";
+pub const INSTALLED: &str = "Samek86.Tetra";
 
 /// What a relaunch shows: Arke's name.
-const DISPLAY_NAME: &str = "Arke";
+const DISPLAY_NAME: &str = "Tetra";
 
 /// The window properties Arke sets, the ID first.
 const KEYS: [PROPERTYKEY; 4] = [
@@ -368,19 +368,19 @@ mod tests {
 
     #[test]
     fn only_this_exe_counts() {
-        let exe = Path::new(r"C:\Program Files\Arke\arke.exe");
+        let exe = Path::new(r"C:\Program Files\Tetra\tetra.exe");
         for same in [
-            r"C:\Program Files\Arke\arke.exe",
+            r"C:\Program Files\Tetra\tetra.exe",
             r"c:\program files\arke\ARKE.EXE",
             r"C:/Program Files/Arke/arke.exe",
-            r"\\?\C:\Program Files\Arke\arke.exe",
+            r"\\?\C:\Program Files\Tetra\tetra.exe",
         ] {
             assert!(starts_exe(Path::new(same), exe), "{same}");
         }
         for other in [
             r"C:\Program Files\Arke\unins000.exe",
-            r"D:\Tools\Arke\arke.exe",
-            r"C:\Program Files\Arke\arke.exe.bak",
+            r"D:\Tools\Tetra\tetra.exe",
+            r"C:\Program Files\Tetra\tetra.exe.bak",
             r"C:\Windows\explorer.exe",
             "",
         ] {
@@ -546,15 +546,15 @@ mod tests {
     #[test]
     fn the_installed_copy_has_the_installers_id() {
         assert_eq!(
-            for_exe(Path::new(r"C:\Program Files\Arke\arke.exe"), true),
-            "Koimsurai.Arke"
+            for_exe(Path::new(r"C:\Program Files\Tetra\tetra.exe"), true),
+            "Samek86.Tetra"
         );
     }
 
     #[test]
     fn another_copy_has_an_id_of_its_own_from_its_path() {
-        let portable = for_exe(Path::new(r"D:\Tools\Arke\arke.exe"), false);
-        assert!(portable.starts_with("Koimsurai.Arke."), "{portable}");
+        let portable = for_exe(Path::new(r"D:\Tools\Tetra\tetra.exe"), false);
+        assert!(portable.starts_with("Samek86.Tetra."), "{portable}");
         assert_ne!(portable, INSTALLED);
         assert_eq!(
             portable,
@@ -584,12 +584,15 @@ mod tests {
 
     #[test]
     fn a_pin_starts_the_exe_alone() {
-        let exe = Path::new(r"C:\Program Files\Arke\arke.exe");
-        assert_eq!(relaunch_command(exe), r#""C:\Program Files\Arke\arke.exe""#);
+        let exe = Path::new(r"C:\Program Files\Tetra\tetra.exe");
+        assert_eq!(
+            relaunch_command(exe),
+            r#""C:\Program Files\Tetra\tetra.exe""#
+        );
         assert!(
             !relaunch_command(exe).contains("--"),
             "never the resident process's flags"
         );
-        assert_eq!(icon_resource(exe), r"C:\Program Files\Arke\arke.exe,0");
+        assert_eq!(icon_resource(exe), r"C:\Program Files\Tetra\tetra.exe,0");
     }
 }
