@@ -112,6 +112,7 @@ impl Render for Workspace {
                 self.dividers.panes || self.dividers.sidebar,
                 gpui::Styled::cursor_col_resize,
             )
+            .when(self.dividers.pane_rows, gpui::Styled::cursor_row_resize)
             .when(
                 self.sidebar.read(cx).places_divider.is_some(),
                 gpui::Styled::cursor_row_resize,

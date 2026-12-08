@@ -168,13 +168,14 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.tabs[tab_ix].is_split() {
-            let other = 1 - from_pane.min(1);
-            let view = self.tabs[tab_ix].panes[other].view.clone();
+        let count = self.tabs[tab_ix].panes.len();
+        if count >= super::grid::MAX_PANES {
+            let next = (from_pane + 1) % count;
+            let view = self.tabs[tab_ix].panes[next].view.clone();
             view.update(cx, |e, cx| e.navigate(path, NavKind::New, cx));
-            self.activate_pane(tab_ix, other, window, cx);
+            self.activate_pane(tab_ix, next, window, cx);
         } else {
-            self.split(tab_ix, path, window, cx);
+            self.split_from(tab_ix, from_pane, path, false, window, cx);
         }
     }
 

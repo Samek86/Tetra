@@ -725,12 +725,12 @@ impl Workspace {
             self.close_tab(tab_ix, window, cx);
             return;
         }
-        let side = tab.active_pane.min(1);
-        self.close_pane(tab_ix, side, window, cx);
+        self.close_pane(tab_ix, tab.active_pane, window, cx);
     }
 
-    /// Closes side `side` of split tab `tab_ix`, remembered for Ctrl+Shift+T, which brings it
-    /// back as a tab of its own. The other side is left as the tab's only pane.
+    /// Closes pane `side` of tab `tab_ix`. The closed folder comes back with Ctrl+Shift+T as a
+    /// tab of its own. The keyboard stays on the pane that was active, or moves to the neighbour
+    /// when that pane was the one closed.
     pub(super) fn close_pane(
         &mut self,
         tab_ix: usize,
@@ -738,10 +738,24 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(tab) = self.tabs.get(tab_ix).filter(|t| t.is_split()) else {
+        let Some(tab) = self.tabs.get(tab_ix) else {
             return;
         };
-        let side = side.min(1);
+        if side >= tab.panes.len() || tab.panes.len() <= 1 {
+            return;
+        }
+        let Some(plan) = super::grid::close_pane(&tab.grid, side) else {
+            return;
+        };
+        let was = tab.active_pane;
+        let focus = if was == side {
+            plan.focus
+        } else {
+            plan.slots
+                .iter()
+                .position(|slot| *slot == Some(was))
+                .unwrap_or(plan.focus)
+        };
         if let Some(path) = tab.panes[side]
             .view
             .read(cx)
@@ -763,18 +777,11 @@ impl Workspace {
                 page: None,
             });
         }
-        let tab = &mut self.tabs[tab_ix];
-        // Dropping the pane stops its directory service, watchers and searches.
-        let closed = tab.panes.remove(side);
-        tab.grid = super::grid::from_saved(tab.panes.len(), 0.5, &[], &[], &[]);
-        tab.active_pane = 0;
-        tab.synced = false;
-        if tab.compare.take().is_some() {
-            for pane in [&tab.panes[0], &closed] {
-                pane.view.update(cx, |e, cx| e.set_compare(None, cx));
-            }
+        self.apply_rearrange(tab_ix, plan, None);
+        if let Some(tab) = self.tabs.get_mut(tab_ix) {
+            tab.active_pane = focus.min(tab.panes.len().saturating_sub(1));
         }
-        drop(closed);
+        self.drop_pair_tools(tab_ix, cx);
         self.active = tab_ix;
         self.focus_active(window, cx);
         cx.notify();

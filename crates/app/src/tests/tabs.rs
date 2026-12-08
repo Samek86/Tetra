@@ -1012,11 +1012,12 @@ fn split_tab_shares_one_preview_that_follows_the_active_side(cx: &mut TestAppCon
             "no side draws its own preview"
         );
     }
-    // The panes share what the preview leaves; the right one's top bar runs on above it.
+    // The panes share what the preview leaves. The preview sits beside the grid, so neither
+    // pane's bar runs on under it.
     let (left_paper, left_bar) = left.update(cx, |v, _| v.widths_for_test());
     let (right_paper, right_bar) = right.update(cx, |v, _| v.widths_for_test());
     assert_eq!(left_paper, left_bar);
-    assert_eq!(right_bar - right_paper, shared.reserve());
+    assert_eq!(right_paper, right_bar);
     let content = px(1700.) - crate::theme::sidebar_full_width();
     assert!(
         (f32::from(left_paper + right_paper + shared.reserve()) - f32::from(content)).abs() < 0.5,

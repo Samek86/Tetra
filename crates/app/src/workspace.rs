@@ -346,8 +346,10 @@ enum Startup {
 pub(crate) struct Dividers {
     /// Dragging the sidebar edge: the live width is kept in the theme and saved on release.
     pub(crate) sidebar: bool,
-    /// Dragging the divider between the panes.
+    /// Dragging a vertical divider between two columns.
     panes: bool,
+    /// Dragging a horizontal divider between two rows of one column.
+    pane_rows: bool,
 }
 
 /// The Ctrl+T palette over the window: the one open (and the window's subscription to it), and
@@ -414,6 +416,8 @@ pub(crate) struct Workspace {
     /// The dividers being dragged: the sidebar's edge and the one between the panes (the line
     /// above the sidebar's tabs is the sidebar's own).
     pub(crate) dividers: Dividers,
+    /// Which pane divider is moving: `(row, column or boundary, upper row)`.
+    pane_drag_at: Option<(bool, usize, usize)>,
     /// A tab that flashes once (its id, and a serial so each flash animates anew): the folder a
     /// middle click asked for is already open there.
     tab_flash: Option<(u64, u32)>,
@@ -668,6 +672,7 @@ impl Workspace {
                 Startup::Done
             },
             dividers: Dividers::default(),
+            pane_drag_at: None,
             title_layout: crate::explorer::TitleLayout::default(),
             held_buttons: crate::press_guard::HeldButtons::default(),
             touch_hold: crate::touch_hold::TouchHold::default(),
