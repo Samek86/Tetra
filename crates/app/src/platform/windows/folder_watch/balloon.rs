@@ -64,8 +64,10 @@ fn balloon_show(
     // SAFETY: `raw` is the object just created; the first word is its vtable.
     let base = unsafe { *(raw.cast::<*const IUnkVtbl>()) };
     let mut got: *mut core::ffi::c_void = std::ptr::null_mut();
-    // SAFETY: `base` is that vtable, `iid` is `IUserNotification2`.
-    let hr = unsafe { ((*base).qi)(raw, &iid, &mut got) };
+    // SAFETY: `base` is that vtable.
+    let qi = unsafe { (*base).qi };
+    // SAFETY: `iid` is `IUserNotification2`; `got` receives the interface.
+    let hr = unsafe { qi(raw, &raw const iid, &raw mut got) };
     if hr.is_err() || got.is_null() {
         return false;
     }
@@ -79,9 +81,11 @@ fn balloon_show(
     let body_w = wide(body);
     // NIIF_INFO | NIIF_NOSOUND | NIIF_RESPECT_QUIET_TIME. No custom icon, so no tray button.
     let flags = 0x91u32;
+    // SAFETY: `vtbl` is the queried interface's vtable.
+    let set_info = unsafe { (*vtbl).set_info };
     // SAFETY: `got` is live; both strings are NUL-terminated and outlive the call.
     let info = unsafe {
-        ((*vtbl).set_info)(
+        set_info(
             got,
             PCWSTR(title_w.as_ptr()),
             PCWSTR(body_w.as_ptr()),
@@ -92,15 +96,21 @@ fn balloon_show(
         release(got);
         return false;
     }
+    // SAFETY: `vtbl` is the queried interface's vtable.
+    let set_retry = unsafe { (*vtbl).set_retry };
     // SAFETY: `got` is live. 8 seconds, no sound, one retry.
-    let _ = unsafe { ((*vtbl).set_retry)(got, 8000, 0, 1) };
+    let _ = unsafe { set_retry(got, 8000, 0, 1) };
+    // SAFETY: `vtbl` is the queried interface's vtable.
+    let set_icon = unsafe { (*vtbl).set_icon };
     // SAFETY: a null icon is the shell's info glyph and does not plant a tray button.
-    let _ = unsafe { ((*vtbl).set_icon)(got, HICON(std::ptr::null_mut()), PCWSTR::null()) };
+    let _ = unsafe { set_icon(got, HICON(std::ptr::null_mut()), PCWSTR::null()) };
     let cancel = Arc::new(AtomicBool::new(false));
     let query = QuerySink::new(generation, current, Arc::clone(&cancel));
     let click = ClickSink::new(path, Arc::clone(shared), Arc::clone(&cancel));
+    // SAFETY: `vtbl` is the queried interface's vtable.
+    let show = unsafe { (*vtbl).show };
     // SAFETY: `got` is live; both sinks are COM objects kept alive until `show` returns.
-    let show_hr = unsafe { ((*vtbl).show)(got, query.as_ptr(), 200, click.as_ptr()) };
+    let show_hr = unsafe { show(got, query.as_ptr(), 200, click.as_ptr()) };
     release(got);
     query.release_ours();
     click.release_ours();
@@ -117,8 +127,10 @@ fn release(pointer: *mut core::ffi::c_void) {
     )]
     // SAFETY: `pointer` is a live COM object; the first word is its vtable.
     let vtbl = unsafe { *(pointer.cast::<*const IUnkVtbl>()) };
-    // SAFETY: `release` is that object's Release.
-    unsafe { ((*vtbl).release)(pointer) };
+    // SAFETY: that vtable's Release is the object's.
+    let release_fn = unsafe { (*vtbl).release };
+    // SAFETY: `release_fn` is that object's Release.
+    unsafe { release_fn(pointer) };
 }
 
 #[repr(C)]

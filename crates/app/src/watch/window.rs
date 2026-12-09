@@ -46,6 +46,9 @@ impl Focusable for WatchWindow {
 
 impl Render for WatchWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // This window's own frame: a screen reader names it from here, not from the window
+        // drawn before it. The name is stored only while a client is attached.
+        crate::a11y::sync(window);
         let rows = self.store.read(cx).rows();
         let banner = self.store.read(cx).banner();
         let watching = self.store.read(cx).watching();
