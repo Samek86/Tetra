@@ -556,6 +556,47 @@ fn up_in_a_drive_root_opens_home_on_that_drive(cx: &mut TestAppContext) {
     });
 }
 
+/// Double-click on empty space in a drive's root opens Home, the same place Up opens.
+/// Home has nothing above it, so Up there (and this gesture, which is Up) stays.
+#[gpui::test]
+fn double_click_on_empty_space_in_a_drive_root_opens_home(cx: &mut TestAppContext) {
+    use gpui::{MouseButton, MouseDownEvent, MouseUpEvent};
+    let (ws, _shell, cx) = drive_root_window(cx);
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    assert!(cx.debug_bounds("home-path-row").is_none(), "a folder shows");
+    let blank = {
+        let (bounds, row) = view.update(cx, |v, _| (v.list_bounds_for_test(), v.row_height()));
+        gpui::point(bounds.left() + gpui::px(200.), bounds.top() + row * 6.)
+    };
+    for click_count in [1, 2] {
+        cx.simulate_event(MouseDownEvent {
+            button: MouseButton::Left,
+            position: blank,
+            modifiers: gpui::Modifiers::none(),
+            click_count,
+            first_mouse: false,
+        });
+        cx.simulate_event(MouseUpEvent {
+            button: MouseButton::Left,
+            position: blank,
+            modifiers: gpui::Modifiers::none(),
+            click_count,
+        });
+    }
+    settle(cx, "Home opens", |cx| {
+        cx.debug_bounds("home-path-row").is_some()
+    });
+    settle(cx, "the drive is focused", |cx| {
+        cursor(&ws, cx).as_deref() == Some(DRIVE_D)
+    });
+    key(cx, "alt-up");
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("home-path-row").is_some(),
+        "Home still shows: nothing is above it"
+    );
+}
+
 /// #878: nothing is above Home, so Alt+Up there leaves it as it is, rather than going back to the
 /// drive it was opened from.
 #[gpui::test]
