@@ -74,16 +74,88 @@ impl Workspace {
         height
     }
 
-    /// The window buttons at the end of a page's own title row; none with the tabs in the title
-    /// bar, whose row has them.
-    pub(super) fn page_caption(window: &Window, cx: &App) -> Option<AnyElement> {
-        (!Self::tabs_in_title(cx))
-            .then(|| crate::explorer::caption_buttons(window).into_any_element())
+    /// The gear and the window buttons at the end of a page's own title row. None with the tabs
+    /// in the title bar, whose row has both.
+    pub(super) fn page_caption(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        (!Self::tabs_in_title(cx)).then(|| {
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .child(self.settings_gear(cx))
+                .child(crate::explorer::caption_buttons(window))
+                .into_any_element()
+        })
     }
 
-    /// The start of a page's own title row (tabs on top in a row of their own): the mark and
-    /// Settings while the sidebar's column isn't drawn ([`Self::window_lead`]), as a folder
-    /// tab's title row has them.
+    /// The Settings gear: one icon, the same size as the title bar's menu buttons, with no
+    /// label and no menu. A click opens Settings, and closes it when that page is already
+    /// showing. Ctrl and a middle click open it in a tab, as the sidebar's row did. An update
+    /// that is ready to restart sits just to its left.
+    pub(super) fn settings_gear(&self, cx: &mut Context<Self>) -> AnyElement {
+        Self::settings_gear_of(cx.entity().downgrade(), self.settings_open(), cx)
+    }
+
+    /// [`Self::settings_gear`] for a view of the window other than the workspace (Settings).
+    pub(super) fn settings_gear_of(ws: gpui::WeakEntity<Self>, open: bool, cx: &App) -> AnyElement {
+        let click = ws.clone();
+        let middle = ws;
+        let gear = crate::components::IconButton::new(
+            "open-settings",
+            Icon::Settings,
+            t!("settings.title"),
+        )
+        .size(crate::components::IconButtonSize::Large)
+        .selected(open)
+        .on_click(move |e: &ClickEvent, window, cx| {
+            let _ = click.update(cx, |this, cx| {
+                if this.ctrl_clicked_page(
+                    super::pages::PageKind::Settings,
+                    e.modifiers(),
+                    window,
+                    cx,
+                ) {
+                    return;
+                }
+                if open {
+                    this.close_settings(&super::settings_panel::CloseSettings, window, cx);
+                } else {
+                    this.open_settings(&super::OpenSettings, window, cx);
+                }
+            });
+        })
+        .into_div()
+        .aria_keyshortcuts("Ctrl+,")
+        .tooltip_below(t!("settings.title").into_owned())
+        .on_mouse_down(
+            gpui::MouseButton::Middle,
+            move |e: &gpui::MouseDownEvent, window, cx| {
+                let _ = middle.update(cx, |this, cx| {
+                    this.open_page_in_background(
+                        super::pages::PageKind::Settings,
+                        e.modifiers.control,
+                        window,
+                        cx,
+                    );
+                });
+            },
+        );
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .children(super::update_page::sidebar_badge(cx))
+            .child(gear)
+            .into_any_element()
+    }
+
+    /// The start of a page's own title row (tabs on top in a row of their own): the mark while
+    /// the sidebar's column isn't drawn ([`Self::window_lead`]). Settings is the gear before
+    /// the window buttons.
     pub(super) fn page_lead(cx: &mut Context<Self>) -> Option<AnyElement> {
         theme::sidebar_gone().then(|| Self::window_lead(cx))
     }
@@ -214,9 +286,13 @@ impl Workspace {
             .active_view()
             .clone()
             .update(cx, |e, cx| e.render_title_ops(window, cx));
-        // The window buttons and the space after them, which the bands above and below the
-        // controls leave alone (maximized, the buttons reach up to the screen edge).
-        let caption_w = theme::h_ctl() * 3. + theme::s_2() * 2. + theme::s_8() * 2.;
+        // The Settings gear, the window buttons and the space after them, which the bands
+        // above and below the controls leave alone (maximized, the buttons reach the screen edge).
+        let caption_w = theme::h_ctl()
+            + theme::s_8()
+            + theme::h_ctl() * 3.
+            + theme::s_2() * 2.
+            + theme::s_8() * 2.;
         div()
             .id("title-row")
             .debug_selector(|| "title-row".to_owned())
@@ -229,7 +305,8 @@ impl Workspace {
             .children(Self::title_bands(caption_w, cx))
             // Dropping a tab on the row past the tabs moves it to the end, as on the strip.
             .on_drop(cx.listener(Self::drop_tab_at_end))
-            // Without the sidebar's column, what its top row had first: the mark and Settings.
+            // Without the sidebar's column, what its top row had first: the mark. Settings is
+            // the gear before the window buttons.
             .when(theme::sidebar_gone(), |d| d.child(Self::window_lead(cx)))
             .child(drag_area("title-start", cx).flex_none().w(theme::s_8()).h_full())
             .when(fold.workspaces, |d| {
@@ -258,6 +335,12 @@ impl Workspace {
                     // Back to the sidebar, as at the end of the strip's own row.
                     .child(super::sidebar::tab_layout_button(true))
                     .children(ops)
+                    .child(
+                        div()
+                            .ml(theme::s_8())
+                            .flex_none()
+                            .child(self.settings_gear(cx)),
+                    )
                     .child(crate::explorer::caption_buttons(window))
                     .child(
                         drag_area("title-end", cx)
@@ -293,38 +376,22 @@ impl Workspace {
     }
 
     /// The start of the title row while the sidebar's column isn't drawn (`theme::sidebar_gone`,
-    /// every section hidden with the tabs on top): the Arke mark and Settings, which its top row
-    /// and its foot had.
+    /// every section hidden with the tabs on top): the Arke mark, which the sidebar's top row
+    /// had. Settings is the gear before the window buttons.
     pub(super) fn window_lead(cx: &mut Context<Self>) -> AnyElement {
         Self::window_lead_of(cx.entity().downgrade())
     }
 
     /// [`Self::window_lead`] for a view of the window other than the workspace (Settings).
-    pub(super) fn window_lead_of(ws: gpui::WeakEntity<Self>) -> AnyElement {
+    pub(super) fn window_lead_of(_ws: gpui::WeakEntity<Self>) -> AnyElement {
         div()
             .debug_selector(|| "window-lead".to_owned())
             .flex()
             .flex_none()
             .items_center()
-            .gap(theme::s_4())
             // After the window's gap before the paper (`theme::sidebar_width`).
             .pl(theme::s_8())
             .child(crate::brand::sidebar_mark())
-            .child(
-                crate::components::IconButton::new(
-                    "title-settings",
-                    Icon::Settings,
-                    t!("settings.title"),
-                )
-                .into_div()
-                .aria_keyshortcuts("Ctrl+,")
-                .tooltip_below(t!("settings.title").into_owned())
-                .on_click(move |_: &ClickEvent, window, cx| {
-                    let _ = ws.update(cx, |this, cx| {
-                        this.open_settings(&super::OpenSettings, window, cx);
-                    });
-                }),
-            )
             .into_any_element()
     }
 

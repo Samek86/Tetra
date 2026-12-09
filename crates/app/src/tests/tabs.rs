@@ -4365,7 +4365,8 @@ fn the_home_row_lines_up_with_the_row_beside_it(cx: &mut TestAppContext) {
 }
 
 /// #599, #657: a middle click on Home or Settings opens the page in a new tab behind the active
-/// one, on the sidebar's rows and on the collapsed sidebar's buttons alike.
+/// one. Home is the sidebar's row, or its rail button once the sidebar is collapsed. Settings
+/// is the title bar's gear in both.
 #[gpui::test]
 fn middle_click_on_home_and_settings_opens_a_background_tab(cx: &mut TestAppContext) {
     use gpui::{Modifiers, MouseButton};
@@ -4393,18 +4394,19 @@ fn middle_click_on_home_and_settings_opens_a_background_tab(cx: &mut TestAppCont
     };
     let home = t!("home.title").into_owned();
     let settings = t!("settings.title").into_owned();
-    for (collapsed, home_at, settings_at) in [
-        (false, "open-home".to_owned(), "open-settings".to_owned()),
-        (true, format!("rail {home}"), format!("rail {settings}")),
+    // Settings is the title-bar gear in both layouts. Home stays on the sidebar, or its rail
+    // button once the sidebar is collapsed.
+    for (collapsed, home_at) in [
+        (false, "open-home".to_owned()),
+        (true, format!("rail {home}")),
     ] {
         // The tabs are read where the open sidebar lists them.
         let before = tab_names(cx).len();
         set_collapsed(cx, collapsed);
-        // The selectors are leaked: a test's few strings, and `debug_bounds` wants 'static.
+        // The selector is leaked: a test's few strings, and `debug_bounds` wants 'static.
         let home_at: &'static str = Box::leak(home_at.into_boxed_str());
-        let settings_at: &'static str = Box::leak(settings_at.into_boxed_str());
         middle_click(cx, home_at);
-        middle_click(cx, settings_at);
+        middle_click(cx, "open-settings");
         assert_eq!(active(&ws, cx), 0, "the tab shown stays shown");
         set_collapsed(cx, false);
         let titles = tab_names(cx);

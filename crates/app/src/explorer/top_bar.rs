@@ -206,16 +206,19 @@ impl Explorer {
     }
 }
 
-/// What sits to the right of the search box: the gap before the window buttons, the operation
-/// button when `op` is its width, the buttons, and the gap after them.
+/// What sits to the right of the search box: the gap before the Settings gear, the gear, the
+/// gap before the window buttons, the operation button when `op` is its width, the buttons,
+/// and the gap after them.
 fn right_chrome(op: Pixels) -> Pixels {
     let buttons = theme::h_ctl() * 3. + theme::s_2() * 2.;
+    let gear = theme::h_ctl();
     let end = theme::s_8();
     let gap = theme::s_8();
+    let tail = gear + gap + buttons + end;
     if op > px(0.) {
-        gap + op + gap + buttons + end
+        gap + op + gap + tail
     } else {
-        gap + buttons + end
+        gap + tail
     }
 }
 
@@ -398,6 +401,7 @@ impl Explorer {
     pub(crate) fn render_title_row(
         &mut self,
         title: &TitleLayout,
+        gear: AnyElement,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -432,9 +436,11 @@ impl Explorer {
                 .title
                 .set(Some((inset, width)));
         }
-        // The window buttons and the space after them, which the bands above and below the
-        // controls leave alone (maximized, the buttons reach up to the screen edge).
-        let caption_w = theme::h_ctl() * 3. + theme::s_2() * 2. + theme::s_8();
+        // The Settings gear, the gap before the window buttons, the buttons and the space
+        // after them. The bands above and below the controls leave that alone (maximized, the
+        // buttons reach up to the screen edge).
+        let caption_w =
+            theme::h_ctl() + theme::s_8() + theme::h_ctl() * 3. + theme::s_2() * 2. + theme::s_8();
         let mut bar = div()
             .id("title-row")
             .debug_selector(|| "title-row".to_owned())
@@ -460,6 +466,8 @@ impl Explorer {
                 .debug_selector(|| "caption-lead".to_owned())
                 .w(theme::s_8()),
         )
+        .child(gear)
+        .child(Self::title_drag("settings-gap", cx).w(theme::s_8()))
         .child(super::view::buttons::caption_group(window))
         .child(Self::title_drag("title-end", cx).w(theme::s_8()))
         .into_any_element()

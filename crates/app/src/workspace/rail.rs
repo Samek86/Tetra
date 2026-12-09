@@ -582,7 +582,6 @@ impl Sidebar {
     /// The collapsed sidebar.
     pub(super) fn render_rail(&self, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
         let home_open = self.props.home_open;
-        let settings_open = self.props.settings_open;
         let peek = SettingsStore::global(cx).read(cx).settings.sidebar_peek;
         // The sections in the order arranged, as in the full sidebar (R-10): the tabs part them
         // into the buttons above the tabs and the ones below. Hidden sections (#323) leave the
@@ -674,7 +673,6 @@ impl Sidebar {
                 ))
             })
             .child(div().flex_1().min_h(theme::s_8()))
-            .child(self.rail_settings(settings_open, cx))
     }
 
     /// The buttons of `sections`, in their order: Home where it was moved among them, the
@@ -741,39 +739,6 @@ impl Sidebar {
             self.on_window(|this, e: &MouseDownEvent, window, cx| {
                 this.open_page_in_background(
                     super::pages::PageKind::Home,
-                    e.modifiers.control,
-                    window,
-                    cx,
-                );
-            }),
-        )
-        .into_any_element()
-    }
-
-    /// Settings, with a dot for a new version where the full sidebar shows "Update available".
-    fn rail_settings(&self, settings_open: bool, cx: &App) -> AnyElement {
-        rail_button(
-            "rail-settings",
-            icon(Icon::Settings, settings_open),
-            &t!("settings.title"),
-            settings_open,
-        )
-        .children(update_dot(cx))
-        .on_click(self.on_window(move |this, e: &ClickEvent, window, cx| {
-            if this.ctrl_clicked_page(super::pages::PageKind::Settings, e.modifiers(), window, cx) {
-                return;
-            }
-            if settings_open {
-                this.close_settings(&super::settings_panel::CloseSettings, window, cx);
-            } else {
-                this.open_settings(&super::settings_panel::OpenSettings, window, cx);
-            }
-        }))
-        .on_mouse_down(
-            MouseButton::Middle,
-            self.on_window(|this, e: &MouseDownEvent, window, cx| {
-                this.open_page_in_background(
-                    super::pages::PageKind::Settings,
                     e.modifiers.control,
                     window,
                     cx,
@@ -1188,20 +1153,5 @@ impl Sidebar {
                     .flatten(),
             )
             .child(self.render_places_and_tabs(cx))
-            .child(self.render_sidebar_footer(cx))
     }
-}
-
-/// The new-version dot on the Settings button.
-fn update_dot(cx: &App) -> Option<AnyElement> {
-    crate::update::UpdateState::has_news(cx).then(|| {
-        div()
-            .absolute()
-            .top(crate::theme::scaled_px(6.))
-            .right(crate::theme::scaled_px(6.))
-            .size(crate::theme::scaled_px(7.))
-            .rounded(theme::R_FULL)
-            .bg(theme::signal())
-            .into_any_element()
-    })
 }

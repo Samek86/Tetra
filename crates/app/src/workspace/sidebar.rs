@@ -977,17 +977,6 @@ impl Sidebar {
             .map(Path::to_path_buf)
     }
 
-    /// The sidebar's bottom row, Settings.
-    pub(super) fn render_sidebar_footer(&self, cx: &mut Context<Self>) -> AnyElement {
-        div()
-            .relative()
-            .flex_none()
-            .flex()
-            .flex_col()
-            .child(self.render_settings_button(cx))
-            .into_any_element()
-    }
-
     /// The full sidebar in its column. Just expanded, it slides out from behind where the column of
     /// icons was (its right edge starting at the column's) while it fades in; it is in place and
     /// takes clicks from the first frame.
@@ -1005,8 +994,7 @@ impl Sidebar {
                     .then(|| self.render_home_button(false, cx))
                     .flatten(),
             )
-            .child(self.render_places_and_tabs(cx))
-            .child(self.render_sidebar_footer(cx));
+            .child(self.render_places_and_tabs(cx));
         self.expand_cue.slide(
             body,
             window,

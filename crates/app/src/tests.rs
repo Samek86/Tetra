@@ -2038,9 +2038,15 @@ impl gpui::Render for PaneHost {
     ) -> impl gpui::IntoElement {
         use gpui::{ParentElement as _, Styled as _};
         let title = self.title.clone();
+        let gear = crate::components::IconButton::new(
+            "open-settings",
+            crate::assets::Icon::Settings,
+            rust_i18n::t!("settings.title"),
+        )
+        .into_any_element();
         let row = self
             .view
-            .update(cx, |e, cx| e.render_title_row(&title, window, cx));
+            .update(cx, |e, cx| e.render_title_row(&title, gear, window, cx));
         gpui::div()
             .size_full()
             .flex()

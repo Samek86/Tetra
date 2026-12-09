@@ -1357,7 +1357,7 @@ impl Workspace {
                     ),
             )
             .child(super::drag_area("whats-new-drag", cx).flex_1().h_full())
-            .children(Self::page_caption(window, cx));
+            .children(self.page_caption(window, cx));
         Some(
             div()
                 .id("whats-new-page")
