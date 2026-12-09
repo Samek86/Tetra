@@ -19,7 +19,7 @@ use windows::core::{PCWSTR, w};
 
 use crate::excel::{self, APP_PATHS};
 use crate::platform::excel::OpenReadonly;
-use arke_core::wide::wide;
+use arke_core::wide;
 
 /// Open each path read-only. A missing Excel launches nothing.
 pub(crate) fn open_readonly(paths: &[PathBuf]) -> OpenReadonly {
