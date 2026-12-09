@@ -418,9 +418,17 @@ impl Explorer {
         };
         let chrome = right_chrome(op);
         let rest = (row_w * SEARCH_SHARE).clamp(search_rest_min(), search_rest_max());
-        let plan =
-            super::title_menu::title_plan(row_w, chrome, state, rest, content, search_rest_min());
-        let menu_w = super::title_menu::menu_span(plan.shown, plan.overflow);
+        let items = super::title_menu::current_items(cx);
+        let plan = super::title_menu::title_plan(
+            &items,
+            row_w,
+            chrome,
+            state,
+            rest,
+            content,
+            search_rest_min(),
+        );
+        let menu_w = super::title_menu::menu_span(&items, plan.shown, plan.overflow);
         let room = if row_w > px(0.) {
             (row_w - chrome - menu_w).max(px(0.))
         } else {

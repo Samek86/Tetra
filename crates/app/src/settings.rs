@@ -1109,6 +1109,16 @@ pub(crate) struct Settings {
     /// still work.
     #[serde(deserialize_with = "string_list")]
     pub(crate) pane_bar_hidden: Vec<String>,
+    /// The title bar menu, in order (`title_menu_layout.rs` keys, `"|"` a separator). Empty is
+    /// the built-in row. A command not listed is off the bar. Locked commands are put back when
+    /// the list is read, even if a hand edit left one out. Copied once from the old pane bar
+    /// (`migrate_to_5`); `pane_bar_order` and `pane_bar_hidden` stay for a downgrade.
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "string_list"
+    )]
+    pub(crate) title_menu: Vec<String>,
     /// The navigation group's buttons taken off it (`refresh`, `edit_layout`); Back and Forward
     /// always show.
     #[serde(deserialize_with = "string_list")]
@@ -1435,6 +1445,7 @@ impl Default for Settings {
             sidebar_order: Vec::new(),
             pane_bar_order: Vec::new(),
             pane_bar_hidden: Vec::new(),
+            title_menu: Vec::new(),
             nav_hidden: Vec::new(),
             nav_sidebar_top: Vec::new(),
             nav_pane_bar: Vec::new(),
@@ -2144,7 +2155,7 @@ fn parse_settings(bytes: &[u8], path: &Path) -> Option<Settings> {
 /// Schema version of the settings file, written in it as `version`. A file without one is version
 /// 0: written by 0.11.0 or earlier, or by any version that doesn't know the key and so drops it.
 /// Raising it means adding the step to [`MIGRATIONS`].
-const SETTINGS_VERSION: u32 = 4;
+const SETTINGS_VERSION: u32 = 5;
 
 /// The migrations, in order: `MIGRATIONS[n]` brings a version-n file to version n + 1. Each gets
 /// the file's bytes (without a BOM) for keys that are no longer fields.
@@ -2153,6 +2164,7 @@ const MIGRATIONS: [fn(&mut Settings, &[u8]); SETTINGS_VERSION as usize] = [
     Settings::migrate_to_2,
     Settings::migrate_to_3,
     Settings::migrate_to_4,
+    Settings::migrate_to_5,
 ];
 
 /// Reads a settings file's contents (without a BOM): the fields, leniently, then the migrations
@@ -2184,6 +2196,14 @@ fn save(path: &Path, settings: &Settings) -> std::io::Result<()> {
     let json = serde_json::to_vec_pretty(&value).map_err(std::io::Error::other)?;
     let tmp = path.with_extension("json.tmp");
     arke_core::fs::replace_file(path, &tmp, json)
+}
+
+/// Whether the settings object has `key`. A file that isn't an object hasn't.
+fn json_has_key(bytes: &[u8], key: &str) -> bool {
+    serde_json::from_slice::<serde_json::Value>(bytes)
+        .ok()
+        .and_then(|value| value.as_object().map(|map| map.contains_key(key)))
+        .unwrap_or(false)
 }
 
 /// "Open folders from other apps in a tab" before 0.7 (see [`Settings::migrate_single_window`]).
@@ -2287,6 +2307,37 @@ impl Settings {
             &self.pinned,
             &self.favorite_names,
         ));
+    }
+
+    /// Version 4 to 5: the title bar menu takes over the buttons that used to be arranged on the
+    /// pane bar. A file that already has `title_menu` is only normalized (locked buttons put
+    /// back). A file that never arranged the pane bar keeps the built-in row. Otherwise the pane
+    /// bar's order and hidden set are copied once. The old keys stay on disk. Running again
+    /// writes the same list.
+    fn migrate_to_5(&mut self, bytes: &[u8]) {
+        if json_has_key(bytes, "title_menu") {
+            self.title_menu = crate::title_menu_layout::canonical(&self.title_menu);
+            return;
+        }
+        if self.pane_bar_order.is_empty() && self.pane_bar_hidden.is_empty() {
+            return;
+        }
+        let scratch = Self {
+            pane_bar_order: self.pane_bar_order.clone(),
+            pane_bar_hidden: self.pane_bar_hidden.clone(),
+            ..Self::default()
+        };
+        let keys = |region| -> Vec<String> {
+            crate::layout::order(region, &scratch)
+                .into_iter()
+                .map(|item| item.key().to_owned())
+                .collect()
+        };
+        self.title_menu = crate::title_menu_layout::migrate_pane_bar(
+            &keys(crate::layout::Region::PaneActions),
+            &keys(crate::layout::Region::PaneTools),
+            &self.pane_bar_hidden,
+        );
     }
 
     /// Settings from before 0.7 kept one window's tabs (`session`) and the last placement: they
@@ -3027,6 +3078,17 @@ mod tests {
         assert_eq!(arranged.pane_bar_order, ["delete"]);
         assert_eq!(arranged.pane_bar_hidden, ["cut"]);
         assert_eq!(arranged.nav_hidden, ["refresh"]);
+        assert!(
+            arranged.title_menu.iter().any(|k| k == "new_file"),
+            "the old pane bar is copied, and New file is put back: {:?}",
+            arranged.title_menu
+        );
+        // Cut was hidden on the pane bar. It is locked, so the title bar still has it.
+        assert!(
+            arranged.title_menu.iter().any(|k| k == "cut"),
+            "{:?}",
+            arranged.title_menu
+        );
         let json = serde_json::to_string(&arranged).unwrap();
         assert!(json.contains(r#""pane_bar_hidden":["cut"]"#), "{json}");
 

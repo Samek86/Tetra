@@ -761,6 +761,8 @@ fn save(s: &Settings, area: Area) -> Saved {
 pub(crate) struct Snapshot {
     areas: [Saved; 3],
     strip: TabStripPlace,
+    /// The title bar menu. Cancel and "Reset layout" put this back with the rest.
+    title_menu: Vec<String>,
 }
 
 impl Snapshot {
@@ -769,6 +771,7 @@ impl Snapshot {
         Self {
             areas: [Area::Nav, Area::PaneBar, Area::Sidebar].map(|area| save(s, area)),
             strip: s.tab_strip_place,
+            title_menu: s.title_menu.clone(),
         }
     }
 
@@ -778,6 +781,7 @@ impl Snapshot {
             saved.restore(s);
         }
         s.tab_strip_place = self.strip;
+        s.title_menu.clone_from(&self.title_menu);
     }
 }
 

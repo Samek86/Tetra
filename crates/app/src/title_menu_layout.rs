@@ -1,0 +1,773 @@
+//! The title bar menu as the user arranged it: which buttons show, and in what order.
+//!
+//! Locked buttons ([`CORE`]) can move but never leave the row. Everything else can be taken off
+//! or added from the palette. A separator (`"|"`) may appear any number of times. An empty stored
+//! list is the built-in row. Unknown keys are skipped. On every read, each locked button is
+//! present exactly once: a missing one is inserted after the locked button before it in
+//! [`CORE`].
+
+use rust_i18n::t;
+
+use crate::assets::Icon;
+use crate::key_reorder::KeyMove;
+
+/// A button the title bar menu can show.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum TitleCmd {
+    NewFolder,
+    NewFile,
+    Paste,
+    Cut,
+    Copy,
+    Rename,
+    Delete,
+    Sort,
+    View,
+    Sync,
+    Compare,
+    Preview,
+    SplitRight,
+    SplitBelow,
+    CopyPath,
+    Properties,
+    NewTextFile,
+    Terminal,
+    ShowHidden,
+    Undo,
+    Redo,
+    ClosePane,
+    TabColor,
+    DuplicateTab,
+}
+
+/// One place on the row: a button, or a separator.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TitleItem {
+    Cmd(TitleCmd),
+    Separator,
+}
+
+/// Locked buttons, in the order a missing one is put back. They can be reordered; they cannot
+/// be removed.
+pub(crate) const CORE: [TitleCmd; 7] = [
+    TitleCmd::NewFolder,
+    TitleCmd::NewFile,
+    TitleCmd::Paste,
+    TitleCmd::Cut,
+    TitleCmd::Copy,
+    TitleCmd::Rename,
+    TitleCmd::Delete,
+];
+
+/// Palette commands, off the row until added, in the order the editor lists them.
+const PALETTE: [TitleCmd; 10] = [
+    TitleCmd::CopyPath,
+    TitleCmd::Properties,
+    TitleCmd::NewTextFile,
+    TitleCmd::Terminal,
+    TitleCmd::ShowHidden,
+    TitleCmd::Undo,
+    TitleCmd::Redo,
+    TitleCmd::ClosePane,
+    TitleCmd::TabColor,
+    TitleCmd::DuplicateTab,
+];
+
+impl TitleCmd {
+    /// Its stable settings key.
+    pub(crate) const fn key(self) -> &'static str {
+        match self {
+            Self::NewFolder => "new_folder",
+            Self::NewFile => "new_file",
+            Self::Paste => "paste",
+            Self::Cut => "cut",
+            Self::Copy => "copy",
+            Self::Rename => "rename",
+            Self::Delete => "delete",
+            Self::Sort => "sort",
+            Self::View => "view",
+            Self::Sync => "sync",
+            Self::Compare => "compare",
+            Self::Preview => "preview",
+            Self::SplitRight => "split_right",
+            Self::SplitBelow => "split_below",
+            Self::CopyPath => "copy_path",
+            Self::Properties => "properties",
+            Self::NewTextFile => "new_text_file",
+            Self::Terminal => "terminal",
+            Self::ShowHidden => "show_hidden",
+            Self::Undo => "undo",
+            Self::Redo => "redo",
+            Self::ClosePane => "close_pane",
+            Self::TabColor => "tab_color",
+            Self::DuplicateTab => "duplicate_tab",
+        }
+    }
+
+    /// The command registry id, when the button runs a registered command.
+    pub(crate) const fn command_id(self) -> Option<&'static str> {
+        match self {
+            Self::NewFolder => Some("new_folder"),
+            Self::NewFile => Some("new_file"),
+            Self::Paste => Some("paste"),
+            Self::Cut => Some("cut"),
+            Self::Copy => Some("copy"),
+            Self::Rename => Some("rename"),
+            Self::Delete => Some("delete"),
+            Self::Sync => Some("toggle_sync_browsing"),
+            Self::Compare => Some("compare_folders"),
+            Self::CopyPath => Some("copy_as_path"),
+            Self::ShowHidden => Some("toggle_hidden"),
+            Self::Undo => Some("undo"),
+            Self::Redo => Some("redo"),
+            Self::Terminal => Some("open_terminal"),
+            Self::ClosePane => Some("close_pane"),
+            Self::DuplicateTab => Some("duplicate_tab"),
+            Self::Properties => Some("properties"),
+            Self::Sort
+            | Self::View
+            | Self::Preview
+            | Self::SplitRight
+            | Self::SplitBelow
+            | Self::NewTextFile
+            | Self::TabColor => None,
+        }
+    }
+
+    /// The button's id on the title bar. Stable, so tests and the focus ring keep finding it.
+    pub(crate) const fn button_id(self) -> &'static str {
+        match self {
+            Self::NewFolder => "menu-new-folder",
+            Self::NewFile => "menu-new-file",
+            Self::Paste => "menu-paste",
+            Self::Cut => "menu-cut",
+            Self::Copy => "menu-copy",
+            Self::Rename => "menu-rename",
+            Self::Delete => "menu-delete",
+            Self::Sort => "sort-options",
+            Self::View => "view-options",
+            Self::Sync => "toggle-sync",
+            Self::Compare => "toggle-compare",
+            Self::Preview => "toggle-preview",
+            Self::SplitRight => "toggle-split",
+            Self::SplitBelow => "split-below",
+            Self::CopyPath => "menu-copy-path",
+            Self::Properties => "menu-properties",
+            Self::NewTextFile => "menu-new-text",
+            Self::Terminal => "menu-terminal",
+            Self::ShowHidden => "menu-show-hidden",
+            Self::Undo => "menu-undo",
+            Self::Redo => "menu-redo",
+            Self::ClosePane => "menu-close-pane",
+            Self::TabColor => "menu-tab-color",
+            Self::DuplicateTab => "menu-duplicate-tab",
+        }
+    }
+
+    /// The same button in the layout editor, so it does not repeat the title bar's id.
+    pub(crate) const fn editor_id(self) -> &'static str {
+        match self {
+            Self::NewFolder => "toolbar-item-new-folder",
+            Self::NewFile => "toolbar-item-new-file",
+            Self::Paste => "toolbar-item-paste",
+            Self::Cut => "toolbar-item-cut",
+            Self::Copy => "toolbar-item-copy",
+            Self::Rename => "toolbar-item-rename",
+            Self::Delete => "toolbar-item-delete",
+            Self::Sort => "toolbar-item-sort",
+            Self::View => "toolbar-item-view",
+            Self::Sync => "toolbar-item-sync",
+            Self::Compare => "toolbar-item-compare",
+            Self::Preview => "toolbar-item-preview",
+            Self::SplitRight => "toolbar-item-split-right",
+            Self::SplitBelow => "toolbar-item-split-below",
+            Self::CopyPath => "toolbar-item-copy-path",
+            Self::Properties => "toolbar-item-properties",
+            Self::NewTextFile => "toolbar-item-new-text",
+            Self::Terminal => "toolbar-item-terminal",
+            Self::ShowHidden => "toolbar-item-show-hidden",
+            Self::Undo => "toolbar-item-undo",
+            Self::Redo => "toolbar-item-redo",
+            Self::ClosePane => "toolbar-item-close-pane",
+            Self::TabColor => "toolbar-item-tab-color",
+            Self::DuplicateTab => "toolbar-item-duplicate-tab",
+        }
+    }
+
+    pub(crate) const fn remove_id(self) -> &'static str {
+        match self {
+            Self::NewFolder => "toolbar-remove-new-folder",
+            Self::NewFile => "toolbar-remove-new-file",
+            Self::Paste => "toolbar-remove-paste",
+            Self::Cut => "toolbar-remove-cut",
+            Self::Copy => "toolbar-remove-copy",
+            Self::Rename => "toolbar-remove-rename",
+            Self::Delete => "toolbar-remove-delete",
+            Self::Sort => "toolbar-remove-sort",
+            Self::View => "toolbar-remove-view",
+            Self::Sync => "toolbar-remove-sync",
+            Self::Compare => "toolbar-remove-compare",
+            Self::Preview => "toolbar-remove-preview",
+            Self::SplitRight => "toolbar-remove-split-right",
+            Self::SplitBelow => "toolbar-remove-split-below",
+            Self::CopyPath => "toolbar-remove-copy-path",
+            Self::Properties => "toolbar-remove-properties",
+            Self::NewTextFile => "toolbar-remove-new-text",
+            Self::Terminal => "toolbar-remove-terminal",
+            Self::ShowHidden => "toolbar-remove-show-hidden",
+            Self::Undo => "toolbar-remove-undo",
+            Self::Redo => "toolbar-remove-redo",
+            Self::ClosePane => "toolbar-remove-close-pane",
+            Self::TabColor => "toolbar-remove-tab-color",
+            Self::DuplicateTab => "toolbar-remove-duplicate-tab",
+        }
+    }
+
+    pub(crate) const fn palette_id(self) -> &'static str {
+        match self {
+            Self::CopyPath => "toolbar-add-copy-path",
+            Self::Properties => "toolbar-add-properties",
+            Self::NewTextFile => "toolbar-add-new-text",
+            Self::Terminal => "toolbar-add-terminal",
+            Self::ShowHidden => "toolbar-add-show-hidden",
+            Self::Undo => "toolbar-add-undo",
+            Self::Redo => "toolbar-add-redo",
+            Self::ClosePane => "toolbar-add-close-pane",
+            Self::TabColor => "toolbar-add-tab-color",
+            Self::DuplicateTab => "toolbar-add-duplicate-tab",
+            _ => "toolbar-add",
+        }
+    }
+
+    pub(crate) fn label(self) -> std::borrow::Cow<'static, str> {
+        match self {
+            Self::NewFolder => t!("ctx.new_folder"),
+            Self::NewFile => t!("toolbar.new_file"),
+            Self::Paste => t!("ctx.paste"),
+            Self::Cut => t!("sel.cut"),
+            Self::Copy => t!("sel.copy"),
+            Self::Rename => t!("sel.rename"),
+            Self::Delete => t!("sel.delete"),
+            Self::Sort => t!("view.sort"),
+            Self::View => t!("view.options"),
+            Self::Sync => t!("compare.sync_tip"),
+            Self::Compare => t!("compare.compare_tip"),
+            Self::Preview => t!("ctx.preview"),
+            Self::SplitRight => t!("ctx.split_right"),
+            Self::SplitBelow => t!("pane.open_below"),
+            Self::CopyPath => t!("menu.copy_as_path"),
+            Self::Properties => t!("menu.properties"),
+            Self::NewTextFile => t!("toolbar.new_text"),
+            Self::Terminal => t!("menu.open_terminal"),
+            Self::ShowHidden => t!("toolbar.show_hidden"),
+            Self::Undo => t!("cmd.undo"),
+            Self::Redo => t!("cmd.redo"),
+            Self::ClosePane => t!("toolbar.close_pane"),
+            Self::TabColor => t!("toolbar.tab_color"),
+            Self::DuplicateTab => t!("sidebar.duplicate_tab"),
+        }
+    }
+
+    /// The icon on the editor's card. The live View button uses the current view's icon instead.
+    pub(crate) const fn icon(self) -> Icon {
+        match self {
+            Self::NewFolder => Icon::FolderPlus,
+            Self::NewFile => Icon::Plus,
+            Self::Paste => Icon::Paste,
+            Self::Cut => Icon::Cut,
+            Self::Copy => Icon::Copy,
+            Self::Rename => Icon::Rename,
+            Self::Delete => Icon::Trash,
+            Self::Sort => Icon::Sort,
+            Self::View => Icon::ViewList,
+            Self::Sync => Icon::Link,
+            Self::Compare => Icon::Compare,
+            Self::Preview => Icon::Preview,
+            Self::SplitRight => Icon::ArrowRight,
+            Self::SplitBelow => Icon::ArrowDown,
+            Self::CopyPath => Icon::CopyPath,
+            Self::Properties => Icon::Info,
+            Self::NewTextFile => Icon::PageLine,
+            Self::Terminal => Icon::Terminal,
+            Self::ShowHidden => Icon::EyeOff,
+            Self::Undo => Icon::Undo,
+            Self::Redo => Icon::Redo,
+            Self::ClosePane => Icon::Close,
+            Self::TabColor => Icon::Accent,
+            Self::DuplicateTab => Icon::TabNew,
+        }
+    }
+
+    pub(crate) const fn is_core(self) -> bool {
+        matches!(
+            self,
+            Self::NewFolder
+                | Self::NewFile
+                | Self::Paste
+                | Self::Cut
+                | Self::Copy
+                | Self::Rename
+                | Self::Delete
+        )
+    }
+
+    fn parse(key: &str) -> Option<Self> {
+        Some(match key {
+            "new_folder" => Self::NewFolder,
+            "new_file" => Self::NewFile,
+            "paste" => Self::Paste,
+            "cut" => Self::Cut,
+            "copy" => Self::Copy,
+            "rename" => Self::Rename,
+            "delete" => Self::Delete,
+            "sort" => Self::Sort,
+            "view" => Self::View,
+            "sync" => Self::Sync,
+            "compare" => Self::Compare,
+            "preview" => Self::Preview,
+            "split_right" => Self::SplitRight,
+            "split_below" => Self::SplitBelow,
+            "copy_path" => Self::CopyPath,
+            "properties" => Self::Properties,
+            "new_text_file" => Self::NewTextFile,
+            "terminal" => Self::Terminal,
+            "show_hidden" => Self::ShowHidden,
+            "undo" => Self::Undo,
+            "redo" => Self::Redo,
+            "close_pane" => Self::ClosePane,
+            "tab_color" => Self::TabColor,
+            "duplicate_tab" => Self::DuplicateTab,
+            _ => return None,
+        })
+    }
+}
+
+impl TitleItem {
+    fn parse(key: &str) -> Option<Self> {
+        if key == "|" {
+            Some(Self::Separator)
+        } else {
+            TitleCmd::parse(key).map(Self::Cmd)
+        }
+    }
+
+    const fn key(self) -> &'static str {
+        match self {
+            Self::Cmd(cmd) => cmd.key(),
+            Self::Separator => "|",
+        }
+    }
+}
+
+/// The built-in row: today's title menu, with New file beside New folder.
+pub(crate) fn default_items() -> Vec<TitleItem> {
+    use TitleCmd::{
+        Compare, Copy, Cut, Delete, NewFile, NewFolder, Paste, Preview, Rename, Sort, SplitBelow,
+        SplitRight, Sync, View,
+    };
+    use TitleItem::{Cmd, Separator};
+    vec![
+        Cmd(NewFolder),
+        Cmd(NewFile),
+        Cmd(Paste),
+        Separator,
+        Cmd(Cut),
+        Cmd(Copy),
+        Cmd(Rename),
+        Cmd(Delete),
+        Separator,
+        Cmd(Sort),
+        Cmd(View),
+        Cmd(Sync),
+        Cmd(Compare),
+        Cmd(Preview),
+        Separator,
+        Cmd(SplitRight),
+        Cmd(SplitBelow),
+    ]
+}
+
+/// The row for a stored list. Empty is the built-in row. Unknown keys are skipped. Each locked
+/// button is present once.
+pub(crate) fn resolve(stored: &[String]) -> Vec<TitleItem> {
+    if stored.is_empty() {
+        return default_items();
+    }
+    let parsed = stored
+        .iter()
+        .filter_map(|key| TitleItem::parse(key))
+        .collect();
+    normalize(parsed)
+}
+
+/// What to write. Empty when `items` is the built-in row.
+pub(crate) fn store_keys(items: &[TitleItem]) -> Vec<String> {
+    let items = normalize(items.to_vec());
+    if items == default_items() {
+        Vec::new()
+    } else {
+        items.iter().map(|item| item.key().to_owned()).collect()
+    }
+}
+
+/// `stored` as it should be kept: normalized, and empty when that is the built-in row.
+pub(crate) fn canonical(stored: &[String]) -> Vec<String> {
+    if stored.is_empty() {
+        return Vec::new();
+    }
+    store_keys(&resolve(stored))
+}
+
+/// Drops duplicate commands (the first stays), then inserts any missing locked button after the
+/// locked button before it in [`CORE`].
+fn normalize(mut items: Vec<TitleItem>) -> Vec<TitleItem> {
+    let mut seen = Vec::new();
+    items.retain(|item| match item {
+        TitleItem::Separator => true,
+        TitleItem::Cmd(cmd) => {
+            if seen.contains(cmd) {
+                false
+            } else {
+                seen.push(*cmd);
+                true
+            }
+        }
+    });
+    for (ix, core) in CORE.iter().enumerate() {
+        if items.contains(&TitleItem::Cmd(*core)) {
+            continue;
+        }
+        let after = CORE[..ix]
+            .iter()
+            .rev()
+            .find_map(|prev| items.iter().position(|item| *item == TitleItem::Cmd(*prev)));
+        items.insert(after.map_or(0, |at| at + 1), TitleItem::Cmd(*core));
+    }
+    items
+}
+
+/// Commands the palette offers: the ten addable ones that are not already on the row, in
+/// palette order. A separator is always offered.
+pub(crate) fn palette(shown: &[TitleItem]) -> Vec<TitleCmd> {
+    PALETTE
+        .into_iter()
+        .filter(|cmd| !shown.contains(&TitleItem::Cmd(*cmd)))
+        .collect()
+}
+
+/// The row as it is drawn: no separator at either end, and a run of separators becomes one.
+pub(crate) fn collapse(items: &[TitleItem]) -> Vec<TitleItem> {
+    let mut out = Vec::new();
+    for item in items {
+        match item {
+            TitleItem::Separator => {
+                if out.is_empty() || matches!(out.last(), Some(TitleItem::Separator)) {
+                    continue;
+                }
+                out.push(TitleItem::Separator);
+            }
+            TitleItem::Cmd(cmd) => out.push(TitleItem::Cmd(*cmd)),
+        }
+    }
+    if matches!(out.last(), Some(TitleItem::Separator)) {
+        out.pop();
+    }
+    out
+}
+
+/// Moves the item at `from` one step, or to an end. `None` when it cannot move that way.
+/// The returned index is where it sits afterwards.
+pub(crate) fn shift(items: &mut Vec<TitleItem>, from: usize, to: KeyMove) -> Option<usize> {
+    let dest = crate::key_reorder::target(from, items.len(), to)?;
+    let item = items.remove(from);
+    items.insert(dest, item);
+    Some(dest)
+}
+
+/// Moves the item at `from` so it sits at index `to` (the index it should have afterwards).
+pub(crate) fn move_to(items: &mut Vec<TitleItem>, from: usize, to: usize) -> bool {
+    if from >= items.len() || to >= items.len() || from == to {
+        return false;
+    }
+    let item = items.remove(from);
+    items.insert(to, item);
+    true
+}
+
+/// Takes the item at `index` off the row. A locked button stays.
+pub(crate) fn remove_at(items: &mut Vec<TitleItem>, index: usize) -> bool {
+    let Some(item) = items.get(index).copied() else {
+        return false;
+    };
+    if matches!(item, TitleItem::Cmd(cmd) if cmd.is_core()) {
+        return false;
+    }
+    items.remove(index);
+    true
+}
+
+/// Puts `cmd` at `at` (clamped to the end). A command already on the row is not added again.
+pub(crate) fn insert_cmd(items: &mut Vec<TitleItem>, cmd: TitleCmd, at: usize) -> bool {
+    if items.contains(&TitleItem::Cmd(cmd)) {
+        return false;
+    }
+    let at = at.min(items.len());
+    items.insert(at, TitleItem::Cmd(cmd));
+    true
+}
+
+/// Puts a separator at `at` (clamped to the end). Any number of separators is allowed.
+pub(crate) fn insert_sep(items: &mut Vec<TitleItem>, at: usize) {
+    let at = at.min(items.len());
+    items.insert(at, TitleItem::Separator);
+}
+
+/// The old pane bar (`pane_bar_order` resolved into its two segments, and `pane_bar_hidden`)
+/// becomes the title menu. `peer` and `open` are dropped. `split` becomes the two split
+/// buttons. Hidden keys stay off, except locked ones. The result is what to store (empty when
+/// it is the built-in row).
+pub(crate) fn migrate_pane_bar(
+    actions: &[String],
+    tools: &[String],
+    hidden: &[String],
+) -> Vec<String> {
+    let hidden = |key: &str| hidden.iter().any(|k| k == key);
+    let mut items = Vec::new();
+    for key in actions {
+        push_old(&mut items, key, hidden(key));
+    }
+    let tools_start = items.len();
+    for key in tools {
+        push_old(&mut items, key, hidden(key));
+    }
+    if tools_start > 0 && tools_start < items.len() {
+        items.insert(tools_start, TitleItem::Separator);
+    }
+    store_keys(&items)
+}
+
+fn push_old(items: &mut Vec<TitleItem>, key: &str, hidden: bool) {
+    if key == "peer" || key == "open" {
+        return;
+    }
+    if key == "split" {
+        if !hidden {
+            items.push(TitleItem::Cmd(TitleCmd::SplitRight));
+            items.push(TitleItem::Cmd(TitleCmd::SplitBelow));
+        }
+        return;
+    }
+    let Some(cmd) = TitleCmd::parse(key) else {
+        return;
+    };
+    if hidden && !cmd.is_core() {
+        return;
+    }
+    items.push(TitleItem::Cmd(cmd));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn keys(items: &[TitleItem]) -> Vec<&str> {
+        items.iter().map(|item| item.key()).collect()
+    }
+
+    #[test]
+    fn an_empty_list_is_the_built_in_row() {
+        let row = resolve(&[]);
+        assert_eq!(
+            keys(&row),
+            [
+                "new_folder",
+                "new_file",
+                "paste",
+                "|",
+                "cut",
+                "copy",
+                "rename",
+                "delete",
+                "|",
+                "sort",
+                "view",
+                "sync",
+                "compare",
+                "preview",
+                "|",
+                "split_right",
+                "split_below",
+            ]
+        );
+        assert!(store_keys(&row).is_empty());
+    }
+
+    #[test]
+    fn a_locked_button_cannot_be_removed_and_a_missing_one_comes_back() {
+        let mut row = resolve(&[]);
+        let delete = row
+            .iter()
+            .position(|item| *item == TitleItem::Cmd(TitleCmd::Delete))
+            .unwrap();
+        assert!(!remove_at(&mut row, delete));
+        assert!(row.contains(&TitleItem::Cmd(TitleCmd::Delete)));
+
+        let stored = [String::from("paste"), String::from("sort")];
+        let row = resolve(&stored);
+        let cores: Vec<_> = CORE
+            .into_iter()
+            .map(|cmd| row.iter().position(|item| *item == TitleItem::Cmd(cmd)))
+            .collect();
+        assert!(cores.iter().all(Option::is_some), "{row:?}");
+        // New file follows New folder, the locked button before it.
+        let folder = cores[0].unwrap();
+        let file = cores[1].unwrap();
+        assert_eq!(file, folder + 1, "{row:?}");
+        assert!(row.contains(&TitleItem::Cmd(TitleCmd::Sort)));
+        assert!(
+            !row.contains(&TitleItem::Cmd(TitleCmd::View)),
+            "not put back"
+        );
+    }
+
+    #[test]
+    fn reorder_is_what_gets_stored() {
+        let mut row = resolve(&[]);
+        let paste = row
+            .iter()
+            .position(|item| *item == TitleItem::Cmd(TitleCmd::Paste))
+            .unwrap();
+        assert!(move_to(&mut row, paste, 0));
+        let stored = store_keys(&row);
+        assert_eq!(stored.first().map(String::as_str), Some("paste"));
+        assert_eq!(resolve(&stored), normalize(row));
+    }
+
+    #[test]
+    fn the_palette_adds_and_removes() {
+        let mut row = resolve(&[]);
+        assert!(palette(&row).contains(&TitleCmd::CopyPath));
+        assert!(!palette(&row).contains(&TitleCmd::Paste));
+        let end = row.len();
+        assert!(insert_cmd(&mut row, TitleCmd::CopyPath, end));
+        assert!(!palette(&row).contains(&TitleCmd::CopyPath));
+        assert!(!insert_cmd(&mut row, TitleCmd::CopyPath, 0), "already on");
+        let at = row
+            .iter()
+            .position(|item| *item == TitleItem::Cmd(TitleCmd::CopyPath))
+            .unwrap();
+        assert!(remove_at(&mut row, at));
+        assert!(palette(&row).contains(&TitleCmd::CopyPath));
+    }
+
+    #[test]
+    fn a_default_button_can_be_taken_off() {
+        let mut row = resolve(&[]);
+        let sort = row
+            .iter()
+            .position(|item| *item == TitleItem::Cmd(TitleCmd::Sort))
+            .unwrap();
+        assert!(remove_at(&mut row, sort));
+        let again = resolve(&store_keys(&row));
+        assert!(!again.contains(&TitleItem::Cmd(TitleCmd::Sort)));
+        assert!(again.contains(&TitleItem::Cmd(TitleCmd::NewFile)));
+    }
+
+    #[test]
+    fn reset_stores_nothing() {
+        let mut row = resolve(&[String::from("undo")]);
+        assert!(row.contains(&TitleItem::Cmd(TitleCmd::Undo)));
+        row = default_items();
+        assert!(store_keys(&row).is_empty());
+        assert_eq!(resolve(&store_keys(&row)), default_items());
+    }
+
+    #[test]
+    fn separators_collapse_at_the_ends_and_in_a_run() {
+        let items = [
+            TitleItem::Separator,
+            TitleItem::Separator,
+            TitleItem::Cmd(TitleCmd::Paste),
+            TitleItem::Separator,
+            TitleItem::Separator,
+            TitleItem::Cmd(TitleCmd::Copy),
+            TitleItem::Separator,
+        ];
+        assert_eq!(
+            collapse(&items),
+            [
+                TitleItem::Cmd(TitleCmd::Paste),
+                TitleItem::Separator,
+                TitleItem::Cmd(TitleCmd::Copy),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_old_pane_bar_migrates_once() {
+        // Order, a hidden optional, and the two keys the title bar dropped.
+        let stored = migrate_pane_bar(
+            &[
+                "paste".into(),
+                "new_folder".into(),
+                "peer".into(),
+                "open".into(),
+                "cut".into(),
+                "copy".into(),
+                "rename".into(),
+                "delete".into(),
+            ],
+            &[
+                "sort".into(),
+                "view".into(),
+                "sync".into(),
+                "compare".into(),
+                "preview".into(),
+                "split".into(),
+            ],
+            &["sort".into(), "cut".into(), "peer".into()],
+        );
+        let row = resolve(&stored);
+        assert!(
+            !row.iter()
+                .any(|item| matches!(item, TitleItem::Cmd(cmd) if {
+                    cmd.key() == "peer" || cmd.key() == "open" || cmd.key() == "split"
+                }))
+        );
+        assert!(
+            row.contains(&TitleItem::Cmd(TitleCmd::Cut)),
+            "locked, put back"
+        );
+        assert!(
+            !row.contains(&TitleItem::Cmd(TitleCmd::Sort)),
+            "hidden stays off"
+        );
+        assert!(row.contains(&TitleItem::Cmd(TitleCmd::SplitRight)));
+        assert!(row.contains(&TitleItem::Cmd(TitleCmd::SplitBelow)));
+        assert!(row.contains(&TitleItem::Cmd(TitleCmd::NewFile)));
+        let right = row
+            .iter()
+            .position(|item| *item == TitleItem::Cmd(TitleCmd::SplitRight))
+            .unwrap();
+        assert_eq!(row[right + 1], TitleItem::Cmd(TitleCmd::SplitBelow));
+    }
+
+    #[test]
+    fn a_hand_edit_cannot_drop_a_locked_button_or_duplicate_one() {
+        let row = resolve(&[
+            "delete".into(),
+            "delete".into(),
+            "bogus".into(),
+            "paste".into(),
+        ]);
+        assert_eq!(
+            row.iter()
+                .filter(|item| **item == TitleItem::Cmd(TitleCmd::Delete))
+                .count(),
+            1
+        );
+        for core in CORE {
+            assert!(row.contains(&TitleItem::Cmd(core)), "{core:?}");
+        }
+    }
+}
