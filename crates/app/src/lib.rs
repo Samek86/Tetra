@@ -67,6 +67,8 @@ mod build_info;
 mod caption;
 mod child_hosts;
 mod cli;
+mod clipboard_hotkey;
+mod clippath;
 mod cloud_places;
 mod commands;
 mod crashlog;
@@ -524,11 +526,19 @@ fn app_main(mut args: Args) {
         }
         // The key that brings Arke forward from any program (#293); none is set by default.
         if bench.is_none() {
-            let services = services.clone();
+            let for_search = services.clone();
             global_hotkey::follow(
                 &store,
                 std::rc::Rc::new(global_hotkey::SystemBackend),
-                move |cx| bring_forward_to_search(cx, &services),
+                move |cx| bring_forward_to_search(cx, &for_search),
+                cx,
+            );
+            // Alt+Z: the clipboard path, in this window (Maguro). Off in Settings › General.
+            let for_clipboard = services.clone();
+            clipboard_hotkey::follow(
+                &store,
+                std::rc::Rc::new(clipboard_hotkey::SystemBackend),
+                move |cx| clipboard_hotkey::open(cx, &for_clipboard),
                 cx,
             );
         }

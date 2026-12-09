@@ -51,6 +51,26 @@ impl Workspace {
         }
     }
 
+    /// Alt+Z on a folder (`clipboard_hotkey.rs`): always a new tab, even when one already shows
+    /// the folder. Maguro opens a tab of its own rather than coming back to the one on screen.
+    pub(crate) fn open_clipboard_folder(
+        &mut self,
+        path: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let at = self.tabs.len();
+        self.open_tab(path, at, true, window, cx);
+    }
+
+    /// Alt+Z found nothing to open: the active pane says so, for as long as its notice stays.
+    pub(crate) fn note_clipboard_miss(&mut self, text: String, cx: &mut Context<Self>) {
+        self.active_view().update(cx, |explorer, cx| {
+            explorer.notice.text = Some(text);
+            cx.notify();
+        });
+    }
+
     /// "Open folders in Arke" just showed `target` here after ending File Explorer's launcher
     /// (#285; [`Self::open_external`] or [`Self::show_taken_over`]): marks the side of the active
     /// tab showing it, or the Recycle Bin page. The mark lives with that tab: it goes when the tab

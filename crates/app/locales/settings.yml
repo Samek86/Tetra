@@ -2281,6 +2281,28 @@ settings.autostart_desc:
   ru: "Ждет в фоне без окна"
   fr: "Attend en arrière-plan sans fenêtre"
   ko: "창 없이 백그라운드에서 대기합니다"
+settings.clipboard_hotkey:
+  en: Open clipboard path
+  zh-TW: "開啟剪貼簿路徑"
+  zh-CN: "打开剪贴板路径"
+  de: "Pfad aus der Zwischenablage öffnen"
+  es: "Abrir la ruta del portapapeles"
+  pt-BR: "Abrir o caminho da área de transferência"
+  ja: "クリップボードのパスを開く"
+  ru: "Открыть путь из буфера обмена"
+  fr: "Ouvrir le chemin du presse-papiers"
+  ko: "클립보드 경로 열기"
+settings.clipboard_hotkey_desc:
+  en: "Alt+Z opens a clipboard folder in a new tab, or a file with its default app, even from another program. Change the key under Keyboard shortcuts, or turn this off."
+  zh-TW: "即使其他程式在前面，Alt+Z 也會把剪貼簿的資料夾開成新分頁，檔案則用預設應用程式開啟。可在鍵盤快捷鍵中更改，或在這裡關閉。"
+  zh-CN: "即使其他程序在前面，Alt+Z 也会把剪贴板的文件夹开成新标签页，文件则用默认应用打开。可在键盘快捷键中更改，或在这里关闭。"
+  de: "Alt+Z öffnet einen Ordner aus der Zwischenablage in einem neuen Tab oder eine Datei mit ihrer Standard-App, auch aus einem anderen Programm. Die Taste steht unter Tastenkürzel, oder schalten Sie dies aus."
+  es: "Alt+Z abre una carpeta del portapapeles en una pestaña nueva, o un archivo con su aplicación predeterminada, incluso desde otro programa. Cambie la tecla en Atajos de teclado, o desactívelo aquí."
+  pt-BR: "Alt+Z abre uma pasta da área de transferência em uma nova guia, ou um arquivo com o aplicativo padrão, mesmo a partir de outro programa. Mude a tecla em Atalhos de teclado, ou desative aqui."
+  ja: "他のプログラムが前面でも、Alt+Z でクリップボードのフォルダーは新しいタブで、ファイルは既定のアプリで開きます。キーはキーボード ショートカットで変えられ、ここでオフにもできます。"
+  ru: "Alt+Z открывает папку из буфера обмена в новой вкладке или файл в приложении по умолчанию, даже из другой программы. Клавишу можно сменить в сочетаниях клавиш или выключить здесь."
+  fr: "Alt+Z ouvre un dossier du presse-papiers dans un nouvel onglet, ou un fichier avec son application par défaut, même depuis un autre programme. Changez la touche dans Raccourcis clavier, ou désactivez-le ici."
+  ko: "다른 프로그램이 앞에 있어도 Alt+Z로 클립보드의 폴더는 새 탭으로 열고, 파일은 기본 앱으로 열어요. 단축키에서 바꾸거나 여기서 끌 수 있어요."
 settings.tray:
   en: "Show icon in the notification area"
   zh-TW: "在通知區域顯示圖示"

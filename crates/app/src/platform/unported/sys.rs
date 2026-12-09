@@ -281,6 +281,16 @@ pub(crate) fn is_network_path(_path: &Path) -> bool {
     false
 }
 
+/// `%NAME%` is left as written: there is no environment to expand here.
+pub(crate) fn expand_environment(src: &str) -> String {
+    src.to_owned()
+}
+
+/// No clipboard to read here.
+pub(crate) fn clipboard_drop_and_text() -> Result<(Option<String>, Option<String>), PlatformError> {
+    Ok((None, None))
+}
+
 /// Network paths: no mapped drives to resolve, and whether a server answers isn't known.
 pub(crate) struct SystemNetProbe;
 

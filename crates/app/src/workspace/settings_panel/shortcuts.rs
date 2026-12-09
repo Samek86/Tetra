@@ -79,11 +79,14 @@ impl SettingsPanel {
             conflict: None,
             _keys: keys,
         });
+        // Alt+Z is a system hotkey. Give it back so this recording can see the keys.
+        crate::clipboard_hotkey::set_capturing(true, cx);
         cx.notify();
     }
 
     fn stop_recording(&mut self, cx: &mut Context<Self>) {
         self.shortcuts.recording = None;
+        crate::clipboard_hotkey::set_capturing(false, cx);
         cx.notify();
     }
 
@@ -265,9 +268,10 @@ fn command_row(
     // A command that works in every program says so, and why its key didn't register.
     let note = note.or_else(|| {
         command.global.then(|| {
-            let failed = keys
-                .first()
-                .and_then(|k| crate::global_hotkey::failure(k, cx));
+            let failed = keys.first().and_then(|k| {
+                crate::global_hotkey::failure(k, cx)
+                    .or_else(|| crate::clipboard_hotkey::failure(k, cx))
+            });
             match (failed, keys.first()) {
                 (Some(HotkeyError::Taken), Some(key)) => {
                     t!("shortcuts.global_taken", key = commands::display(key, cx)).into_owned()
