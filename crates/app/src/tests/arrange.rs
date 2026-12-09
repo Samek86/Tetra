@@ -11,7 +11,7 @@ use gpui::{Bounds, Modifiers, Pixels, px, size};
 
 use super::*;
 use crate::layout::Item;
-use crate::settings::{NavPlace, Settings, SettingsStore, SidebarSection};
+use crate::settings::{NavPlace, Settings, SettingsStore};
 
 const HERE: &str = r"C:\w";
 const OTHER: &str = r"C:\w\sub";

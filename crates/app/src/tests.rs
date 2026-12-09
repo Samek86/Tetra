@@ -2064,7 +2064,7 @@ impl gpui::Render for PaneHost {
         window: &mut gpui::Window,
         cx: &mut gpui::Context<Self>,
     ) -> impl gpui::IntoElement {
-        use gpui::{ParentElement as _, Styled as _};
+        use gpui::{IntoElement as _, ParentElement as _, Styled as _};
         let title = self.title.clone();
         let gear = crate::components::IconButton::new(
             "open-settings",

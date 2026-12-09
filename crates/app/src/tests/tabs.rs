@@ -2241,10 +2241,10 @@ fn the_collapsed_sidebar_has_pins_and_drives(cx: &mut TestAppContext) {
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\a"));
     change(cx, |st| st.sidebar_collapsed = true);
-    let shelf: &'static str = Box::leak(format!("rail {}", t!("shelf.title")).into_boxed_str());
+    let shelf_row: &'static str = Box::leak(format!("rail {}", t!("shelf.title")).into_boxed_str());
     let home: &'static str = Box::leak(format!("rail {}", t!("home.title")).into_boxed_str());
     assert!(
-        cx.debug_bounds(shelf).is_some(),
+        cx.debug_bounds(shelf_row).is_some(),
         "the Shelf stays on the rail"
     );
     assert!(cx.debug_bounds(home).is_some(), "Home stays on the rail");
