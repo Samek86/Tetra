@@ -398,7 +398,8 @@ pub(crate) enum Material {
 }
 
 /// Where a new window opens when no path is given. A file that leaves the key out, and a new
-/// install, open the last session. A file that already says `home` stays on the user folder.
+/// install, open the last session. A file from before version 3 that says `home` is switched to
+/// the last session once (that was the old default); a choice saved after that stays.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum StartLocation {
@@ -2111,12 +2112,15 @@ fn parse_settings(bytes: &[u8], path: &Path) -> Option<Settings> {
 /// Schema version of the settings file, written in it as `version`. A file without one is version
 /// 0: written by 0.11.0 or earlier, or by any version that doesn't know the key and so drops it.
 /// Raising it means adding the step to [`MIGRATIONS`].
-const SETTINGS_VERSION: u32 = 2;
+const SETTINGS_VERSION: u32 = 3;
 
 /// The migrations, in order: `MIGRATIONS[n]` brings a version-n file to version n + 1. Each gets
 /// the file's bytes (without a BOM) for keys that are no longer fields.
-const MIGRATIONS: [fn(&mut Settings, &[u8]); SETTINGS_VERSION as usize] =
-    [Settings::migrate_to_1, Settings::migrate_to_2];
+const MIGRATIONS: [fn(&mut Settings, &[u8]); SETTINGS_VERSION as usize] = [
+    Settings::migrate_to_1,
+    Settings::migrate_to_2,
+    Settings::migrate_to_3,
+];
 
 /// Reads a settings file's contents (without a BOM): the fields, leniently, then the migrations
 /// from the file's version up to this one. Shared by the settings file and imported backups.
@@ -2222,6 +2226,15 @@ impl Settings {
             if let Some(root) = path.to_str().and_then(bare_drive_root) {
                 *path = root;
             }
+        }
+    }
+
+    /// Version 2 to 3: `start_location: "home"` was the default, so a file that still says it
+    /// never chose it. It becomes last tabs once. Choosing home afterwards writes this version,
+    /// and that choice is kept.
+    fn migrate_to_3(&mut self, _bytes: &[u8]) {
+        if self.start_location == StartLocation::Home {
+            self.start_location = StartLocation::LastSession;
         }
     }
 
@@ -2727,15 +2740,49 @@ mod tests {
         assert!(!off.single_window);
         let default = parse_settings(b"{}", Path::new("settings.json")).unwrap();
         assert!(default.single_window);
-        // A file that never chose a start location opens the last session. One that says home
-        // stays there.
+        // A file that never chose a start location opens the last session.
         assert_eq!(default.start_location, StartLocation::LastSession);
-        let home =
-            parse_settings(br#"{"start_location": "home"}"#, Path::new("settings.json")).unwrap();
-        assert_eq!(home.start_location, StartLocation::Home);
         // The old key isn't written back.
         let json = serde_json::to_string(&off).unwrap();
         assert!(!json.contains("open_external_in_tab"), "{json}");
+    }
+
+    /// `home` was the default start location, so an older file that still says it becomes last
+    /// tabs once. A choice written at this version, including home, is kept.
+    #[test]
+    fn a_saved_home_start_becomes_last_tabs_once() {
+        let read = |json: &[u8]| parse_settings(json, Path::new("settings.json")).unwrap();
+        let old = read(br#"{"version": 2, "start_location": "home"}"#);
+        assert_eq!(old.start_location, StartLocation::LastSession);
+        assert_eq!(old.version, SETTINGS_VERSION);
+        assert_eq!(
+            read(br#"{"start_location": "home"}"#).start_location,
+            StartLocation::LastSession,
+            "a file from before versions, whose home was the default"
+        );
+        assert_eq!(
+            read(br#"{"version": 2, "start_location": "last_folder"}"#).start_location,
+            StartLocation::LastFolder,
+            "a choice other than the old default stays"
+        );
+        assert_eq!(
+            read(br#"{"version": 2, "start_location": "home_page"}"#).start_location,
+            StartLocation::HomePage
+        );
+        assert_eq!(
+            read(br#"{"version": 3, "start_location": "home"}"#).start_location,
+            StartLocation::Home,
+            "home chosen after the migration stays"
+        );
+
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("settings.json");
+        let mut chosen = old;
+        chosen.start_location = StartLocation::Home;
+        save(&path, &chosen).unwrap();
+        let again = load(&path).unwrap();
+        assert_eq!(again.start_location, StartLocation::Home);
+        assert_eq!(again.version, SETTINGS_VERSION);
     }
 
     /// One window (the default) restores every saved window's tabs into the window used last,
@@ -4161,7 +4208,7 @@ mod tests {
         assert_eq!(old.menu_pin_owners["x"], "");
         assert_eq!(old.version, SETTINGS_VERSION, "migrated to this version");
         let current = read(
-            br#"{"version": 2, "open_external_in_tab": false, "menu_pin_owners": {"x": "-"}}"#,
+            br#"{"version": 3, "open_external_in_tab": false, "menu_pin_owners": {"x": "-"}}"#,
         );
         assert!(current.single_window);
         assert_eq!(current.menu_pin_owners["x"], "-");

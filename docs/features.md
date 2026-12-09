@@ -30,8 +30,10 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 - One window by default. Ctrl+N, Open in new window, the jump list, `--new-window` and folders
   from other apps, Win+E and starting Arke again add a tab to the window you used last and bring
   it forward. Turn on "Allow multiple windows" in Settings for a window each.
-- New windows open to the last session unless you chose otherwise. Tabs, pane layout, the active
-  tab and pane, tab color and lock, and each pane's view come back. With one window allowed, every
+- New windows open to the last session unless you chose otherwise. An older settings file that
+  still says home, the previous default, is switched to the last session once; a choice after that
+  stays. Tabs, pane layout, the active tab and pane, tab color and lock, and each pane's view
+  come back. With one window allowed, every
   window of that session comes back as tabs of one window. A window you close while others stay
   open isn't kept. A folder that is gone opens its nearest parent, or Home.
 - The › before the drive in the path bar jumps to Home, Documents, any drive or a network share you
