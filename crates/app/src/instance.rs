@@ -264,7 +264,8 @@ pub(crate) fn same_file(a: &Path, b: &Path) -> bool {
 
 /// Opens a new window by launching Arke again, on a background thread: at `path`, or where a new
 /// window starts without one. In background mode the running process takes it over, so it's fast.
-/// Marked as a new window, so single window mode doesn't turn it into a tab.
+/// The launch is marked `--new-window`. When one window is allowed and one is already open, that
+/// process opens a tab there instead.
 pub(crate) fn open_new_window(path: Option<PathBuf>) {
     // Tests run inside the test binary, which must not launch itself: they read what was asked.
     #[cfg(test)]

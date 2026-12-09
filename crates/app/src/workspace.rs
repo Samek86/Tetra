@@ -500,6 +500,8 @@ pub(crate) struct Workspace {
     /// What this window last saved of its tabs and place (`save_session_if_changed`,
     /// `remember_bounds`).
     session: session_save::SessionSave,
+    /// While a restored session's panes are created, a missing folder falls back.
+    restoring: std::cell::Cell<bool>,
     /// Look version this window last rendered ([`theme::look`]).
     look_seen: u32,
     /// How this window's start is timed; handed to the pane its first frame shows.
@@ -715,14 +717,19 @@ impl Workspace {
             _sidebar_events: sidebar_events,
             nav: nav::NavState::default(),
             session: session_save::SessionSave::new(bounds),
+            restoring: std::cell::Cell::new(false),
             look_seen: theme::look(),
             start_clock: StartClock::for_window(started_at),
         };
+        if restore.is_some() {
+            this.restoring.set(true);
+        }
         let pane = this.make_pane(start_path, bench, started_at, window, cx);
         this.tabs.push(Tab::new(pane));
         if let Some(session) = restore {
             this.restore_session(&session, window, cx);
         }
+        this.restoring.set(false);
         // Settings may already be read (a resident Arke), or finish reading before the observer
         // above was in place: then no notification comes, and the window would stay on the user
         // folder whatever Startup says (#116). Check once now; the observer covers a later read.
@@ -795,8 +802,10 @@ impl Workspace {
             .get(self.active)
             .and_then(|tab| tab.panes.get(tab.active_pane))
             .map(|pane| Arc::clone(&pane.view.read(cx).places));
+        let restore = self.restoring.get();
         let view = cx.new(|cx| {
-            let mut explorer = Explorer::new(services, path, bench, started_at, window, cx);
+            let mut explorer =
+                Explorer::new(services, path, bench, started_at, restore, window, cx);
             if let Some(known) = known {
                 explorer.places = known;
             }

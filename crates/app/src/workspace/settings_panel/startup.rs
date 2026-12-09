@@ -90,7 +90,7 @@ pub(super) fn single_window(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> Any
         Icon::Window,
         t!("settings.single_window"),
         Some(t!("settings.single_window_desc")),
-        switch("single-window", p.s.single_window, |st| {
+        switch("single-window", !p.s.single_window, |st| {
             st.single_window = !st.single_window;
         }),
     )

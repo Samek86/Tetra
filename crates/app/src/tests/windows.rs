@@ -103,6 +103,7 @@ fn tab(path: &str) -> SessionTab {
         heights: Vec::new(),
         colr: Vec::new(),
         rowr: Vec::new(),
+        views: Vec::new(),
         other: serde_json::Map::new(),
     }
 }
@@ -213,7 +214,7 @@ fn single_window_mode_opens_what_comes_from_outside_as_tabs(cx: &mut TestAppCont
     assert_eq!(tabs_of(window, cx).len(), 3);
     assert_eq!(page_of(window, cx), Some(t!("home.title").into_owned()));
 
-    // "Open in new window" is a window all the same.
+    // "Open in new window", the jump list and --new-window are a tab too.
     let handled = cx.update(|cx| {
         crate::open_request::handle_open(
             cx,
@@ -224,14 +225,10 @@ fn single_window_mode_opens_what_comes_from_outside_as_tabs(cx: &mut TestAppCont
     });
     assert!(handled);
     cx.run_until_parked();
-    let windows = workspaces(cx);
-    assert_eq!(windows.len(), 2, "a window of its own");
-    assert_eq!(tabs_of(windows[1], cx), [Some(p(r"C:\c"))]);
-    assert_eq!(
-        tabs_of(window, cx).len(),
-        3,
-        "the first window keeps its tabs"
-    );
+    assert_eq!(workspaces(cx).len(), 1, "a tab, not a window");
+    let tabs = tabs_of(window, cx);
+    assert_eq!(tabs.len(), 4);
+    assert_eq!(tabs.last(), Some(&Some(p(r"C:\c"))));
 }
 
 /// Single window mode off: as before, each folder from outside gets a window of its own.
@@ -577,6 +574,7 @@ fn last_tabs_restores_every_window(cx: &mut TestAppContext) {
     };
     settings(cx, |s| {
         s.start_location = StartLocation::LastSession;
+        s.single_window = false;
         s.session_windows = vec![
             saved_window(&[r"C:\a", r"C:\b"], None),
             saved_window(&[r"C:\c"], Some(place)),
@@ -607,6 +605,40 @@ fn last_tabs_restores_every_window(cx: &mut TestAppContext) {
         saved[1].place.as_ref().map(|p| (p.x, p.width)),
         Some((40., 900.))
     );
+}
+
+/// One window (the default) brings every saved window back as tabs of one window. The window
+/// used last comes first and its active tab stays active. A folder saved twice is kept twice.
+#[gpui::test]
+fn one_window_restores_both_saved_windows_as_tabs(cx: &mut TestAppContext) {
+    let fs = fake_fs();
+    no_window_yet(cx);
+    settings(cx, |s| {
+        s.start_location = StartLocation::LastSession;
+        s.single_window = true;
+        let mut front = saved_window(&[r"C:\a", r"C:\b"], None);
+        front.session.active = 1;
+        let mut again = saved_window(&[r"C:\a"], None);
+        again.session.tabs.push(tab(r"C:\c"));
+        s.session_windows = vec![front, again];
+    });
+    let services = services(&fs);
+    let opened = cx
+        .update(|cx| crate::app_windows::open_explorer(cx, &services, None, None, Instant::now()));
+    assert!(opened);
+    settle(cx);
+    assert_eq!(workspaces(cx).len(), 1);
+    let window = workspaces(cx)[0];
+    assert_eq!(
+        tabs_of(window, cx),
+        [
+            Some(p(r"C:\a")),
+            Some(p(r"C:\b")),
+            Some(p(r"C:\a")),
+            Some(p(r"C:\c"))
+        ]
+    );
+    assert_eq!(active_tab(window, cx), Some(p(r"C:\b")));
 }
 
 /// Settings read only after the first window opened (a slow disk): that window takes the window
@@ -640,6 +672,7 @@ fn last_tabs_restores_every_window_when_settings_arrive_late(cx: &mut TestAppCon
     let cx = &mut vcx.cx;
     settings(cx, |s| {
         s.start_location = StartLocation::LastSession;
+        s.single_window = false;
         s.session_windows = vec![
             saved_window(&[r"C:\b", r"C:\c"], None),
             saved_window(&[r"C:\d"], None),
@@ -680,16 +713,20 @@ fn a_folder_from_outside_with_no_window_brings_back_the_last_session(cx: &mut Te
     });
     assert!(handled);
     settle(cx);
-    assert_eq!(workspaces(cx).len(), 2);
+    assert_eq!(workspaces(cx).len(), 1, "both saved windows, one window");
     let front = window_on(cx, r"C:\a");
     assert_eq!(
         tabs_of(front, cx),
-        [Some(p(r"C:\a")), Some(p(r"C:\b")), Some(p(r"C:\d"))]
+        [
+            Some(p(r"C:\a")),
+            Some(p(r"C:\b")),
+            Some(p(r"C:\c")),
+            Some(p(r"C:\d"))
+        ]
     );
     assert_eq!(active_tab(front, cx), Some(p(r"C:\d")));
-    assert_eq!(tabs_of(window_on(cx, r"C:\c"), cx), [Some(p(r"C:\c"))]);
     assert_eq!(last_active(cx), Some(front.into()));
-    assert_eq!(saved_firsts(cx), [p(r"C:\a"), p(r"C:\c")]);
+    assert_eq!(saved_firsts(cx), [p(r"C:\a")]);
 }
 
 /// Single window mode off: the folder gets a window of its own, in front of the last session's.
@@ -731,11 +768,14 @@ fn win_e_with_no_window_open_brings_back_the_last_session(cx: &mut TestAppContex
         cx.update(|cx| crate::open_request::handle_open(cx, &services, home, Instant::now()));
     assert!(handled);
     settle(cx);
-    assert_eq!(workspaces(cx).len(), 2);
+    assert_eq!(workspaces(cx).len(), 1, "both saved windows, one window");
     let front = window_on(cx, r"C:\a");
-    assert_eq!(tabs_of(front, cx), [Some(p(r"C:\a")), Some(p(r"C:\b"))]);
+    assert_eq!(
+        tabs_of(front, cx),
+        [Some(p(r"C:\a")), Some(p(r"C:\b")), Some(p(r"C:\c"))]
+    );
     assert_eq!(page_of(front, cx), None);
-    assert_eq!(saved_firsts(cx), [p(r"C:\a"), p(r"C:\c")]);
+    assert_eq!(saved_firsts(cx), [p(r"C:\a")]);
 }
 
 /// The "Search this PC" key with no window open, new windows opening to Home: the window opens on
@@ -770,18 +810,26 @@ fn a_folder_opened_before_the_settings_are_read_keeps_the_last_session(cx: &mut 
     let window = workspaces(cx)[0];
     two_saved_windows(cx, true);
     settle(cx);
-    assert_eq!(workspaces(cx).len(), 2);
+    assert_eq!(
+        workspaces(cx).len(),
+        1,
+        "the other window's tabs join this one"
+    );
     assert_eq!(
         tabs_of(window, cx),
-        [Some(p(r"C:\a")), Some(p(r"C:\b")), Some(p(r"C:\d"))]
+        [
+            Some(p(r"C:\a")),
+            Some(p(r"C:\b")),
+            Some(p(r"C:\c")),
+            Some(p(r"C:\d"))
+        ]
     );
     assert_eq!(
         active_tab(window, cx),
         Some(p(r"C:\d")),
         "the folder in front"
     );
-    assert_eq!(tabs_of(window_on(cx, r"C:\c"), cx), [Some(p(r"C:\c"))]);
-    assert_eq!(saved_firsts(cx), [p(r"C:\a"), p(r"C:\c")]);
+    assert_eq!(saved_firsts(cx), [p(r"C:\a")]);
 }
 
 /// Windows activates a maximized window when it shows it, even one opened behind, a moment after
@@ -805,6 +853,7 @@ fn the_front_window_stays_in_front_when_windows_behind_activate(cx: &mut TestApp
     });
     settings(cx, |s| {
         s.start_location = StartLocation::LastSession;
+        s.single_window = false;
         s.session_windows = vec![
             saved_window(&[r"C:\a"], None),
             saved_window(&[r"C:\b"], None),
@@ -828,6 +877,7 @@ fn restoring_answers_after_the_front_window_and_opens_at_most_twenty(cx: &mut Te
     no_window_yet(cx);
     settings(cx, |s| {
         s.start_location = StartLocation::LastSession;
+        s.single_window = false;
         s.session_windows = (0..25)
             .map(|i| saved_window(&[[r"C:\a", r"C:\b", r"C:\c"][i % 3]], None))
             .collect();

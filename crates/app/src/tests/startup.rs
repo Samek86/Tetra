@@ -34,6 +34,7 @@ fn restores_last_session_tabs(cx: &mut TestAppContext) {
                 heights: Vec::new(),
                 colr: Vec::new(),
                 rowr: Vec::new(),
+                views: Vec::new(),
                 other: serde_json::Map::new(),
             },
             SessionTab {
@@ -50,6 +51,7 @@ fn restores_last_session_tabs(cx: &mut TestAppContext) {
                 heights: Vec::new(),
                 colr: Vec::new(),
                 rowr: Vec::new(),
+                views: Vec::new(),
                 other: serde_json::Map::new(),
             },
         ],
@@ -132,6 +134,7 @@ fn restores_home_from_the_last_session(cx: &mut TestAppContext) {
             heights: Vec::new(),
             colr: Vec::new(),
             rowr: Vec::new(),
+            views: Vec::new(),
             other: serde_json::Map::new(),
         }],
         active: 0,
@@ -304,4 +307,171 @@ fn a_window_opened_on_request_is_timed_from_the_request(cx: &mut TestAppContext)
     assert_eq!(clock, StartClock::Request(received));
     let first = first.expect("first frame timed");
     assert!(first < Duration::from_secs(60), "{first:?}");
+}
+
+/// A saved session comes back with its grid, the active tab and pane, the tab color and lock,
+/// and the pane's view, sort and selection.
+#[gpui::test]
+fn restores_layout_color_lock_and_pane_view(cx: &mut TestAppContext) {
+    use crate::explorer::ViewMode;
+    use crate::settings::{PaneView, Session, SessionTab, SortBy};
+    let a = PathBuf::from("work").join("a");
+    let b = PathBuf::from("work").join("b");
+    let c = PathBuf::from("work").join("c");
+    let d = PathBuf::from("work").join("d");
+    let fs = FakeFs::new();
+    fs.insert_dir(&a, vec![file("note.txt", 4)]);
+    fs.insert_dir(&b, vec![file("b.txt", 1)]);
+    fs.insert_dir(&c, vec![file("c.txt", 1)]);
+    fs.insert_dir(&d, vec![file("d.txt", 1)]);
+    arke_core::fs::mark_ui_thread();
+    rust_i18n::set_locale("en");
+    cx.executor().allow_parking();
+    cx.update(|cx| {
+        crate::text_input::bind_keys(cx);
+        crate::explorer::bind_keys(cx);
+        crate::workspace::bind_keys(cx);
+    });
+    let blank = |panes: Vec<PathBuf>| SessionTab {
+        panes,
+        active_pane: 0,
+        ratio: 0.5,
+        pinned: false,
+        color: None,
+        name: None,
+        synced: false,
+        home: false,
+        page: None,
+        expanded: Vec::new(),
+        heights: Vec::new(),
+        colr: Vec::new(),
+        rowr: Vec::new(),
+        views: Vec::new(),
+        other: serde_json::Map::new(),
+    };
+    let mut split = blank(vec![a.clone(), b, c, d]);
+    split.active_pane = 1;
+    split.heights = vec![2, 2];
+    split.colr = vec![0.4, 0.6];
+    split.rowr = vec![vec![0.25, 0.75], vec![0.5, 0.5]];
+    split.views = vec![PaneView {
+        view: Some(ViewMode::Icons),
+        sort_by: Some(SortBy::Size),
+        descending: true,
+        selected: Some("note.txt".to_owned()),
+        ..PaneView::default()
+    }];
+    let mut first = blank(vec![PathBuf::from("work")]);
+    first.pinned = true;
+    first.color = Some(0x336699);
+    let session = Session {
+        workspace: None,
+        tabs: vec![first, split],
+        active: 1,
+        other: serde_json::Map::new(),
+    };
+    let services = Services {
+        fs,
+        shell: Arc::new(FakeShell::default()),
+        remotes: crate::remote_shell::test_remotes(),
+    };
+    let restore = session;
+    let (ws, cx) = cx.add_window_view(move |window, cx| {
+        Workspace::new(
+            services,
+            PathBuf::from("work"),
+            false,
+            Some(restore),
+            None,
+            Instant::now(),
+            window,
+            cx,
+        )
+    });
+    let pane = ws.update(cx, |ws, _| ws.pane_views()[0].clone());
+    wait_until(cx, &pane, "pane view", loaded(a.to_str().unwrap()));
+    pane.update(cx, |explorer, _| {
+        assert_eq!(explorer.view_mode, ViewMode::Icons);
+        assert_eq!(explorer.sort.column, arke_core::SortColumn::Size);
+        assert!(!explorer.sort.ascending);
+        assert_eq!(selected_name(explorer).as_deref(), Some("note.txt"));
+    });
+    ws.update(cx, |ws, cx| {
+        assert_eq!(ws.active, 1);
+        assert_eq!(ws.active_pane(), 1);
+        let snap = ws.session_snapshot(cx);
+        assert!(snap.tabs[0].pinned);
+        assert_eq!(snap.tabs[0].color, Some(0x336699));
+        assert_eq!(snap.tabs[1].heights, vec![2, 2]);
+        assert_eq!(snap.tabs[1].panes.len(), 4);
+        assert_eq!(snap.tabs[1].active_pane, 1);
+        assert_eq!(snap.tabs[1].views[0].view, Some(ViewMode::Icons));
+        assert_eq!(snap.tabs[1].views[0].selected.as_deref(), Some("note.txt"));
+    });
+}
+
+/// A folder from the session that is not there keeps its tab: the nearest parent when one
+/// exists, and Home when nothing above it does.
+#[gpui::test]
+fn a_missing_session_folder_keeps_its_tab(cx: &mut TestAppContext) {
+    use crate::settings::Session;
+    let parent = PathBuf::from("work");
+    let missing = parent.join("gone").join("deeper");
+    let nowhere = PathBuf::from("nowhere").join("gone");
+    let fs = FakeFs::new();
+    fs.insert_dir(&parent, vec![file("keep.txt", 1)]);
+    arke_core::fs::mark_ui_thread();
+    rust_i18n::set_locale("en");
+    cx.executor().allow_parking();
+    cx.update(|cx| {
+        crate::text_input::bind_keys(cx);
+        crate::explorer::bind_keys(cx);
+        crate::workspace::bind_keys(cx);
+    });
+    let session = Session {
+        workspace: None,
+        tabs: vec![
+            saved_tab(missing.to_str().unwrap(), false),
+            saved_tab(nowhere.to_str().unwrap(), false),
+        ],
+        active: 0,
+        other: serde_json::Map::new(),
+    };
+    let services = Services {
+        fs,
+        shell: Arc::new(FakeShell::default()),
+        remotes: crate::remote_shell::test_remotes(),
+    };
+    let restore = session;
+    let (ws, cx) = cx.add_window_view(move |window, cx| {
+        Workspace::new(
+            services,
+            missing.clone(),
+            false,
+            Some(restore),
+            None,
+            Instant::now(),
+            window,
+            cx,
+        )
+    });
+    let deadline = Instant::now() + Duration::from_secs(8);
+    loop {
+        cx.run_until_parked();
+        let snap = ws.update(cx, |ws, cx| ws.session_snapshot(cx));
+        if snap.tabs.len() == 2 && snap.tabs[0].panes.first() == Some(&parent) && snap.tabs[1].home
+        {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the missing folders did not fall back: {:?}",
+            snap.tabs
+                .iter()
+                .map(|tab| (tab.panes.clone(), tab.home))
+                .collect::<Vec<_>>()
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(ws.update(cx, |ws, _| ws.tab_views().count()), 2);
 }

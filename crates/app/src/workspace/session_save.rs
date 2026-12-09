@@ -17,6 +17,11 @@ pub(super) struct SessionSave {
     /// Window position is saved only after moving or resizing settles.
     _bounds: Subscription,
     bounds_task: Option<gpui::Task<()>>,
+    /// Scroll position, saved once it stops moving so a drag does not write settings each frame.
+    scroll_task: Option<gpui::Task<()>>,
+    /// Scroll positions the pending save will write. The same ones on the next frame leave the
+    /// timer alone, so it can fire.
+    scroll_pending: Option<Vec<i32>>,
 }
 
 impl SessionSave {
@@ -25,6 +30,8 @@ impl SessionSave {
             saved: None,
             _bounds: bounds,
             bounds_task: None,
+            scroll_task: None,
+            scroll_pending: None,
         }
     }
 }
@@ -99,6 +106,7 @@ impl Workspace {
                 )
             };
             let (ratio, heights, colr, rowr) = super::grid::saved_parts(&layout);
+            let views = pane_views(&tab.panes, cx);
             tabs.push(crate::settings::SessionTab {
                 expanded: folds,
                 active_pane: tab.active_pane.min(panes.len() - 1),
@@ -113,6 +121,7 @@ impl Workspace {
                 home: self.tab_has_home(ix),
                 page: self.tab_page(ix),
                 panes,
+                views,
                 other: serde_json::Map::new(),
             });
         }
@@ -198,6 +207,7 @@ impl Workspace {
                 || have != want
                 || saved_tab.name.as_deref() != own_name
                 || saved_tab.color != tab.color
+                || !views_match(&saved_tab.views, &pane_views(&tab.panes, cx))
             {
                 return false;
             }
@@ -227,16 +237,29 @@ impl Workspace {
         }
         // Nothing changed (the usual frame): no snapshot is built. A saved session is never
         // empty, so this returns only where the comparison below would.
-        if let Some(saved) = &self.session.saved
-            && self.session_matches(saved, cx)
+        if self
+            .session
+            .saved
+            .as_ref()
+            .is_some_and(|saved| self.session_matches(saved, cx))
         {
-            // Tests run with debug assertions: they check the two agree.
+            // Tests run with debug assertions: they check the two agree. Scroll is saved on its
+            // own timer, so it is not part of the check.
             debug_assert!(
-                self.session_snapshot(cx) == *saved,
+                self.sessions_agree(cx),
                 "session_matches disagrees with session_snapshot"
             );
+            let key = self.scroll_key(cx);
+            let saved_key = self.session.saved.as_ref().map_or_default(saved_scroll_key);
+            if key == saved_key {
+                self.session.scroll_pending = None;
+            } else if self.session.scroll_pending.as_ref() != Some(&key) {
+                self.session.scroll_pending = Some(key);
+                self.remember_scroll(window, cx);
+            }
             return;
         }
+        self.session.scroll_pending = None;
         let snapshot = self.session_snapshot(cx);
         if snapshot.tabs.is_empty() || self.session.saved.as_ref() == Some(&snapshot) {
             return;
@@ -247,6 +270,56 @@ impl Workspace {
         let id = window.window_handle().window_id();
         // Do not update other entities during paint; defer to the end of this cycle.
         cx.defer(move |cx| crate::session::save_tabs(id, snapshot, place, cx));
+    }
+
+    /// [`Self::session_matches`] against [`Self::session_snapshot`] with scroll ignored.
+    fn sessions_agree(&self, cx: &App) -> bool {
+        let Some(mut saved) = self.session.saved.clone() else {
+            return true;
+        };
+        let mut live = self.session_snapshot(cx);
+        strip_scroll(&mut live);
+        strip_scroll(&mut saved);
+        live == saved
+    }
+
+    /// Scroll of each pane that has a path, in coarse steps, so a drag can settle before saving.
+    fn scroll_key(&self, cx: &App) -> Vec<i32> {
+        self.tabs
+            .iter()
+            .flat_map(|tab| {
+                tab.panes.iter().filter_map(|pane| {
+                    let explorer = pane.view.read(cx);
+                    explorer
+                        .display_path()
+                        .map(|_| scroll_bucket(explorer.session_scroll()))
+                })
+            })
+            .collect()
+    }
+
+    /// Writes the scroll position 400 ms after it stops changing. The snapshot is taken when the
+    /// timer fires, so a tab change in between is what gets saved.
+    fn remember_scroll(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let id = window.window_handle().window_id();
+        self.session.scroll_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(400))
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if this.startup != Startup::Done || !SettingsStore::global(cx).read(cx).loaded {
+                    return;
+                }
+                let snapshot = this.session_snapshot(cx);
+                if snapshot.tabs.is_empty() || this.session.saved.as_ref() == Some(&snapshot) {
+                    this.session.scroll_pending = None;
+                    return;
+                }
+                this.session.saved = Some(snapshot.clone());
+                this.session.scroll_pending = None;
+                crate::session::save_tabs(id, snapshot, None, cx);
+            });
+        }));
     }
 
     /// Writes window position and size to settings 400 ms after it stops changing, so a drag does
@@ -273,6 +346,85 @@ impl Workspace {
             });
         }));
     }
+}
+
+/// View, sort and selection of each pane that has a path. Empty when nothing differs from the
+/// defaults and nothing is selected or scrolled.
+fn pane_views(panes: &[super::Pane], cx: &App) -> Vec<crate::settings::PaneView> {
+    let defaults = SettingsStore::try_global(cx).map_or_else(
+        || {
+            let settings = crate::settings::Settings::default();
+            (
+                settings.default_sort(),
+                settings.default_view,
+                settings.default_icon_size,
+            )
+        },
+        |store| {
+            let settings = &store.read(cx).settings;
+            (
+                settings.default_sort(),
+                settings.default_view,
+                settings.default_icon_size,
+            )
+        },
+    );
+    let mut views: Vec<_> = panes
+        .iter()
+        .map(|pane| pane.view.read(cx))
+        .filter(|explorer| explorer.display_path().is_some())
+        .map(|explorer| explorer.session_pane(defaults))
+        .collect();
+    if views.iter().all(crate::settings::PaneView::is_blank) {
+        views.clear();
+    }
+    views
+}
+
+/// Whether two saved view lists are the same once scroll is ignored. A missing entry is a pane
+/// that matches the defaults.
+fn views_match(saved: &[crate::settings::PaneView], live: &[crate::settings::PaneView]) -> bool {
+    let n = saved.len().max(live.len());
+    (0..n).all(|i| {
+        let have = saved
+            .get(i)
+            .map_or_default(crate::settings::PaneView::without_scroll);
+        let want = live
+            .get(i)
+            .map_or_default(crate::settings::PaneView::without_scroll);
+        have == want
+    })
+}
+
+fn strip_scroll(session: &mut crate::settings::Session) {
+    for tab in &mut session.tabs {
+        for view in &mut tab.views {
+            view.clear_scroll();
+        }
+        if tab.views.iter().all(crate::settings::PaneView::is_blank) {
+            tab.views.clear();
+        }
+    }
+}
+
+fn saved_scroll_key(session: &crate::settings::Session) -> Vec<i32> {
+    session
+        .tabs
+        .iter()
+        .flat_map(|tab| {
+            (0..tab.panes.len()).map(|n| {
+                tab.views
+                    .get(n)
+                    .and_then(|view| view.scroll_y)
+                    .map_or(0, scroll_bucket)
+            })
+        })
+        .collect()
+}
+
+/// Coarse scroll position. The top of the list, and anything under 8px, is zero.
+fn scroll_bucket(y: f32) -> i32 {
+    if y < 8. { 0 } else { (y / 8.).round() as i32 }
 }
 
 /// Where `window` is, in logical pixels; when maximized, the size it restores to.

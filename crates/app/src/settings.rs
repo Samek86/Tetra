@@ -156,6 +156,21 @@ mod lenient {
         drag_default,
         expanded,
     );
+
+    /// Each pane's saved view. One bad entry is dropped; a value that is not a list is none.
+    pub(super) fn views<'de, D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Vec<super::PaneView>, D::Error> {
+        let raw = <serde_json::Value as serde::Deserialize>::deserialize(deserializer)?;
+        let Some(items) = raw.as_array() else {
+            log::warn!("settings: views is {raw}, which this version doesn't know; using none");
+            return Ok(Vec::new());
+        };
+        Ok(items
+            .iter()
+            .filter_map(|item| serde_json::from_value(item.clone()).ok())
+            .collect())
+    }
 }
 
 /// 0.10 fails to parse a settings file whose `material` it doesn't know and then uses every
@@ -382,20 +397,87 @@ pub(crate) enum Material {
     Solid,
 }
 
-/// Where a new window opens when no path is given.
+/// Where a new window opens when no path is given. A file that leaves the key out, and a new
+/// install, open the last session. A file from before version 3 that says `home` is switched to
+/// the last session once (that was the old default); a choice saved after that stays.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum StartLocation {
     /// User profile folder.
-    #[default]
     Home,
     /// The last folder visited.
     LastFolder,
     /// Every window open when Arke last quit, with all its tabs and splits, like a browser. If a
-    /// window is already open, new windows open Home.
+    /// window is already open, new windows open Home. The default when the setting is absent.
+    #[default]
     LastSession,
     /// Home page (recent files, drives, network locations).
     HomePage,
+}
+
+/// One more sort key after the column a pane was sorted by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct SortStep {
+    pub(crate) by: SortBy,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) descending: bool,
+}
+
+/// How one pane of a saved tab was showing its folder: only what differs from the defaults, plus
+/// a selection and a scroll position. An empty one is left out of the file.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct PaneView {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) view: Option<ViewMode>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) icons: Option<IconSize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) sort_by: Option<SortBy>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) descending: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) then_by: Vec<SortStep>,
+    /// Logical pixels down the list. Left out at the top.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) scroll_y: Option<f32>,
+    /// Name of the item at the top of the list, when it is scrolled.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) anchor: Option<String>,
+    /// The selected item's name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) selected: Option<String>,
+    #[serde(flatten)]
+    pub(crate) other: serde_json::Map<String, serde_json::Value>,
+}
+
+impl PaneView {
+    /// Nothing here is worth writing: the pane matches the defaults, nothing is selected and the
+    /// list is at the top.
+    pub(crate) fn is_blank(&self) -> bool {
+        self.view.is_none()
+            && self.icons.is_none()
+            && self.sort_by.is_none()
+            && !self.descending
+            && self.then_by.is_empty()
+            && self.scroll_y.is_none()
+            && self.anchor.is_none()
+            && self.selected.is_none()
+            && self.other.is_empty()
+    }
+
+    /// The same view without its scroll, so a scroll that is still settling compares equal.
+    pub(crate) fn without_scroll(&self) -> Self {
+        Self {
+            scroll_y: None,
+            anchor: None,
+            ..self.clone()
+        }
+    }
+
+    pub(crate) fn clear_scroll(&mut self) {
+        self.scroll_y = None;
+        self.anchor = None;
+    }
 }
 
 /// A saved tab: the folder of each pane, up to four, and how they are arranged.
@@ -450,6 +532,15 @@ pub(crate) struct SessionTab {
         deserialize_with = "lenient::expanded"
     )]
     pub(crate) expanded: Vec<Vec<String>>,
+    /// How each pane was showing its folder (view, sort, selection, scroll), in pane order.
+    /// Empty when every pane matches the defaults with nothing selected and the list at the top.
+    /// Older files have none.
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "lenient::views"
+    )]
+    pub(crate) views: Vec<PaneView>,
     /// Keys this version doesn't know, such as a later version's: kept and written back as they
     /// were, as [`Settings::other`] is.
     #[serde(flatten)]
@@ -554,6 +645,9 @@ impl Session {
             };
             taken[ix] = true;
             tab.keep_unknown_keys_of(Some(&saved.tabs[ix]));
+            for (view, old) in tab.views.iter_mut().zip(&saved.tabs[ix].views) {
+                view.keep_unknown_keys_of(Some(old));
+            }
         }
         if let Some(workspace) = &mut self.workspace {
             workspace.keep_unknown_keys_of(
@@ -595,6 +689,7 @@ macro_rules! keeps_unknown_keys {
 
 keeps_unknown_keys!(
     SessionTab,
+    PaneView,
     SessionWorkspace,
     WindowPlace,
     PropertiesPlace,
@@ -1067,9 +1162,12 @@ pub(crate) struct Settings {
     /// With `open_folders_in_arke`, Win+E and File Explorer started from the taskbar or Start
     /// (the same verb) open Arke too. Off: File Explorer started on purpose stays File Explorer.
     pub(crate) win_e_opens_arke: bool,
-    /// One window: folders from other programs (#11), Win+E and Arke started again open as a tab
-    /// in the window used last instead of a window of their own. "Open in new window" still opens
-    /// one. Before 0.7 `open_external_in_tab` (see [`Settings::migrate_single_window`]).
+    /// One window: folders from other programs (#11), Win+E, Arke started again, Ctrl+N, "Open in
+    /// new window", the jump list and `--new-window` open as a tab of the window used last, and a
+    /// saved session comes back in that one window. Off, each of those opens a window and every
+    /// window of the last session comes back. The Settings switch shows the opposite ("Allow
+    /// multiple windows"). Before 0.7 `open_external_in_tab` (see
+    /// [`Settings::migrate_single_window`]).
     pub(crate) single_window: bool,
     /// What back and forward move through.
     #[serde(deserialize_with = "lenient::nav_scope")]
@@ -2015,12 +2113,15 @@ fn parse_settings(bytes: &[u8], path: &Path) -> Option<Settings> {
 /// Schema version of the settings file, written in it as `version`. A file without one is version
 /// 0: written by 0.11.0 or earlier, or by any version that doesn't know the key and so drops it.
 /// Raising it means adding the step to [`MIGRATIONS`].
-const SETTINGS_VERSION: u32 = 2;
+const SETTINGS_VERSION: u32 = 3;
 
 /// The migrations, in order: `MIGRATIONS[n]` brings a version-n file to version n + 1. Each gets
 /// the file's bytes (without a BOM) for keys that are no longer fields.
-const MIGRATIONS: [fn(&mut Settings, &[u8]); SETTINGS_VERSION as usize] =
-    [Settings::migrate_to_1, Settings::migrate_to_2];
+const MIGRATIONS: [fn(&mut Settings, &[u8]); SETTINGS_VERSION as usize] = [
+    Settings::migrate_to_1,
+    Settings::migrate_to_2,
+    Settings::migrate_to_3,
+];
 
 /// Reads a settings file's contents (without a BOM): the fields, leniently, then the migrations
 /// from the file's version up to this one. Shared by the settings file and imported backups.
@@ -2126,6 +2227,15 @@ impl Settings {
             if let Some(root) = path.to_str().and_then(bare_drive_root) {
                 *path = root;
             }
+        }
+    }
+
+    /// Version 2 to 3: `start_location: "home"` was the default, so a file that still says it
+    /// never chose it. It becomes last tabs once. Choosing home afterwards writes this version,
+    /// and that choice is kept.
+    fn migrate_to_3(&mut self, _bytes: &[u8]) {
+        if self.start_location == StartLocation::Home {
+            self.start_location = StartLocation::LastSession;
         }
     }
 
@@ -2246,6 +2356,33 @@ impl Settings {
             .take(RESTORED_WINDOWS_MAX)
             .cloned()
             .collect()
+    }
+
+    /// What startup opens. With one window allowed, every saved window's tabs are merged into the
+    /// window used last (its tabs first, its active tab still active). Nothing is dropped, even
+    /// when two windows showed the same folder.
+    pub(crate) fn windows_to_restore(&self) -> Vec<SessionWindow> {
+        let windows = self.last_windows();
+        if self.single_window && windows.len() > 1 {
+            vec![Self::merge_session_windows(&windows)]
+        } else {
+            windows
+        }
+    }
+
+    /// One window whose tabs are `windows` in order. `windows` is not empty.
+    fn merge_session_windows(windows: &[SessionWindow]) -> SessionWindow {
+        let mut session = windows[0].session.clone();
+        for window in windows.iter().skip(1) {
+            session.tabs.extend(window.session.tabs.iter().cloned());
+        }
+        if !session.tabs.is_empty() {
+            session.active = session.active.min(session.tabs.len() - 1);
+        }
+        SessionWindow {
+            session,
+            place: windows[0].place.clone(),
+        }
     }
 
     /// The pinned tabs of the last session's windows, in order: they come back at every start,
@@ -2569,6 +2706,7 @@ mod tests {
             heights: Vec::new(),
             colr: Vec::new(),
             rowr: Vec::new(),
+            views: Vec::new(),
             other: serde_json::Map::new(),
         };
         let window = |path: &str| SessionWindow {
@@ -2603,9 +2741,162 @@ mod tests {
         assert!(!off.single_window);
         let default = parse_settings(b"{}", Path::new("settings.json")).unwrap();
         assert!(default.single_window);
+        // A file that never chose a start location opens the last session.
+        assert_eq!(default.start_location, StartLocation::LastSession);
         // The old key isn't written back.
         let json = serde_json::to_string(&off).unwrap();
         assert!(!json.contains("open_external_in_tab"), "{json}");
+    }
+
+    /// `home` was the default start location, so an older file that still says it becomes last
+    /// tabs once. A choice written at this version, including home, is kept.
+    #[test]
+    fn a_saved_home_start_becomes_last_tabs_once() {
+        let read = |json: &[u8]| parse_settings(json, Path::new("settings.json")).unwrap();
+        let old = read(br#"{"version": 2, "start_location": "home"}"#);
+        assert_eq!(old.start_location, StartLocation::LastSession);
+        assert_eq!(old.version, SETTINGS_VERSION);
+        assert_eq!(
+            read(br#"{"start_location": "home"}"#).start_location,
+            StartLocation::LastSession,
+            "a file from before versions, whose home was the default"
+        );
+        assert_eq!(
+            read(br#"{"version": 2, "start_location": "last_folder"}"#).start_location,
+            StartLocation::LastFolder,
+            "a choice other than the old default stays"
+        );
+        assert_eq!(
+            read(br#"{"version": 2, "start_location": "home_page"}"#).start_location,
+            StartLocation::HomePage
+        );
+        assert_eq!(
+            read(br#"{"version": 3, "start_location": "home"}"#).start_location,
+            StartLocation::Home,
+            "home chosen after the migration stays"
+        );
+
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("settings.json");
+        let mut chosen = old;
+        chosen.start_location = StartLocation::Home;
+        save(&path, &chosen).unwrap();
+        let again = load(&path).unwrap();
+        assert_eq!(again.start_location, StartLocation::Home);
+        assert_eq!(again.version, SETTINGS_VERSION);
+    }
+
+    /// One window (the default) restores every saved window's tabs into the window used last,
+    /// without dropping a tab that shows the same folder. Allowing several windows keeps them.
+    #[test]
+    fn one_window_merges_a_saved_session() {
+        let tab = |path: &str| SessionTab {
+            panes: vec![PathBuf::from(path)],
+            active_pane: 0,
+            ratio: 0.5,
+            pinned: false,
+            color: None,
+            name: None,
+            synced: false,
+            home: false,
+            page: None,
+            expanded: Vec::new(),
+            heights: Vec::new(),
+            colr: Vec::new(),
+            rowr: Vec::new(),
+            views: Vec::new(),
+            other: serde_json::Map::new(),
+        };
+        let window = |paths: &[&str], active: usize| SessionWindow {
+            session: Session {
+                tabs: paths.iter().map(|path| tab(path)).collect(),
+                active,
+                workspace: None,
+                other: serde_json::Map::new(),
+            },
+            place: None,
+        };
+        let mut settings = Settings {
+            session_windows: vec![
+                window(&[r"C:\a", r"C:\b"], 1),
+                window(&[r"C:\a", r"C:\c"], 0),
+            ],
+            ..Settings::default()
+        };
+        let merged = settings.windows_to_restore();
+        assert_eq!(merged.len(), 1);
+        let panes: Vec<_> = merged[0]
+            .session
+            .tabs
+            .iter()
+            .map(|t| t.panes[0].as_os_str())
+            .collect();
+        assert_eq!(
+            panes,
+            [
+                Path::new(r"C:\a").as_os_str(),
+                Path::new(r"C:\b").as_os_str(),
+                Path::new(r"C:\a").as_os_str(),
+                Path::new(r"C:\c").as_os_str(),
+            ]
+        );
+        assert_eq!(
+            merged[0].session.active, 1,
+            "the last window's tab stays active"
+        );
+        settings.single_window = false;
+        assert_eq!(settings.windows_to_restore().len(), 2);
+    }
+
+    /// A pane view round-trips, a bad entry is skipped, and an empty one is left out of the file.
+    #[test]
+    fn a_pane_view_round_trips_and_a_blank_one_is_omitted() {
+        let mut tab = SessionTab {
+            panes: vec![PathBuf::from(r"C:\a")],
+            active_pane: 0,
+            ratio: 0.5,
+            pinned: false,
+            color: None,
+            name: None,
+            synced: false,
+            home: false,
+            page: None,
+            expanded: Vec::new(),
+            heights: Vec::new(),
+            colr: Vec::new(),
+            rowr: Vec::new(),
+            views: vec![PaneView {
+                view: Some(ViewMode::Icons),
+                sort_by: Some(SortBy::Size),
+                descending: true,
+                selected: Some("note.txt".to_owned()),
+                other: object(serde_json::json!({"later": 1})),
+                ..PaneView::default()
+            }],
+            other: serde_json::Map::new(),
+        };
+        let json = serde_json::to_string(&tab).unwrap();
+        let back: SessionTab = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.views[0].view, Some(ViewMode::Icons));
+        assert_eq!(back.views[0].sort_by, Some(SortBy::Size));
+        assert!(back.views[0].descending);
+        assert_eq!(back.views[0].selected.as_deref(), Some("note.txt"));
+        assert_eq!(
+            back.views[0]
+                .other
+                .get("later")
+                .and_then(serde_json::Value::as_i64),
+            Some(1)
+        );
+        let messy: SessionTab = serde_json::from_str(
+            r#"{"panes":["C:\\a"],"views":[{"view":"nope"},{"view":"icons","selected":"a.txt"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(messy.views.len(), 1);
+        assert_eq!(messy.views[0].selected.as_deref(), Some("a.txt"));
+        tab.views.clear();
+        let bare = serde_json::to_string(&tab).unwrap();
+        assert!(!bare.contains("views"), "{bare}");
     }
 
     /// Before 0.8 only This PC collapsed: a file with `this_pc_collapsed: true` keeps it collapsed,
@@ -2811,6 +3102,7 @@ mod tests {
             heights: Vec::new(),
             colr: Vec::new(),
             rowr: Vec::new(),
+            views: Vec::new(),
             other: serde_json::Map::new(),
         });
         mine.session_windows.push(SessionWindow {
@@ -3392,6 +3684,7 @@ mod tests {
                         heights: Vec::new(),
                         colr: Vec::new(),
                         rowr: Vec::new(),
+                        views: Vec::new(),
                         other: object(serde_json::json!({"color": "red"})),
                     }],
                     active: 0,
@@ -3555,6 +3848,7 @@ mod tests {
                 heights: Vec::new(),
                 colr: Vec::new(),
                 rowr: Vec::new(),
+                views: Vec::new(),
                 other: serde_json::Map::new(),
             }],
             active: 0,
@@ -3817,6 +4111,7 @@ mod tests {
                 heights: Vec::new(),
                 colr: Vec::new(),
                 rowr: Vec::new(),
+                views: Vec::new(),
                 other: serde_json::Map::new(),
             }],
             active: 0,
@@ -3927,7 +4222,7 @@ mod tests {
             "an explicit off stays off"
         );
         let current = read(
-            br#"{"version": 2, "open_external_in_tab": false, "menu_pin_owners": {"x": "-"}}"#,
+            br#"{"version": 3, "open_external_in_tab": false, "menu_pin_owners": {"x": "-"}}"#,
         );
         assert!(current.single_window);
         assert_eq!(current.menu_pin_owners["x"], "-");

@@ -61,6 +61,8 @@ mod path_edit;
 pub(crate) mod photos;
 mod preview;
 mod refresh_flash;
+mod session_folder;
+mod session_view;
 #[cfg(test)]
 pub(crate) use refresh_flash::TINT as REFRESH_TINT;
 pub(crate) mod scope;
@@ -394,6 +396,14 @@ pub(crate) enum AppEvent {
     },
     /// Go to the item's folder and select it ("Open file location" on a shortcut).
     RevealPath(PathBuf),
+    /// A missing session folder, looked up on the listing thread before the failure was reported.
+    SessionFallback {
+        /// Request that failed.
+        generation: Gen,
+        missing: PathBuf,
+        error: String,
+        found: session_folder::Resolved,
+    },
     /// Progress of the extraction or compression with this progress center id.
     ExtractProgress {
         job: u64,
@@ -634,6 +644,9 @@ pub(crate) enum ExplorerEvent {
     },
     /// Home picked from the path bar's drive menu: the workspace shows the Home page.
     OpenHome,
+    /// The folder restored from the last session is gone, and so is every parent. The workspace
+    /// shows a sibling pane's folder, or Home when this tab has no other folder.
+    SessionFolderGone,
     /// Up from a drive's root (#878): the workspace shows Home in this tab with the keyboard on
     /// this drive's card.
     UpToHome(PathBuf),
@@ -887,6 +900,10 @@ pub(crate) struct RowFold {
     menu_from_more: bool,
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent facts about the pane, including a folder restored from the session"
+)]
 pub(crate) struct Explorer {
     pub(crate) services: Services,
     events_tx: flume::Sender<AppEvent>,
@@ -939,6 +956,15 @@ pub(crate) struct Explorer {
     /// re-sort the list under it: each re-sort scrolls it back into view (#161).
     arrival_focus: Option<Arc<str>>,
     scroll: UniformListScrollHandle,
+    /// How this pane was showing its folder in the last session, applied once that folder lists.
+    saved_view: Option<crate::settings::PaneView>,
+    /// Opened from the last session: a folder that cannot be listed falls back to a parent or
+    /// Home instead of an error page.
+    fallback_missing: bool,
+    /// The navigation about to start is that fallback, so it must not clear `fallback_missing`.
+    keep_fallback: bool,
+    /// The listing thread reads this before it reports a failure, and looks the folder up there.
+    session_fallback: Arc<std::sync::atomic::AtomicBool>,
     list_focus: FocusHandle,
     /// The path bar: its text box, folder menus and autocomplete (`path_bar.rs` keeps it).
     path_bar: path_bar::PathBar,
@@ -1240,10 +1266,13 @@ impl Explorer {
         start_path: PathBuf,
         bench: Option<Bench>,
         started_at: Instant,
+        // This pane is opening a folder from the last session: a missing one falls back.
+        restore: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let (events_tx, dir_service, search, event_loop) = Self::start_services(&services, cx);
+        let (events_tx, dir_service, search, event_loop, session_fallback) =
+            Self::start_services(&services, cx);
 
         let path_input = cx.new(|cx| TextInput::new(t!("path.placeholder").to_string(), cx));
         let input_focus = path_input.read(cx).focus_handle(cx);
@@ -1333,6 +1362,10 @@ impl Explorer {
             scroll_to_cursor: None,
             arrival_focus: None,
             scroll: UniformListScrollHandle::new(),
+            saved_view: None,
+            fallback_missing: false,
+            keep_fallback: false,
+            session_fallback,
             list_focus,
             path_bar: path_bar::PathBar::new(path_input),
             marquee: None,
@@ -1419,6 +1452,10 @@ impl Explorer {
             _event_loop: event_loop,
             _subscriptions: subscriptions,
         };
+        if restore {
+            // Before the listing starts, so its thread still sees the flag if the folder is gone.
+            this.arm_session_fallback();
+        }
         this.navigate(start_path, NavKind::New, cx);
         this
     }
@@ -1427,13 +1464,41 @@ impl Explorer {
     fn start_services(
         services: &Services,
         cx: &mut Context<Self>,
-    ) -> (flume::Sender<AppEvent>, DirService, SearchService, Task<()>) {
+    ) -> (
+        flume::Sender<AppEvent>,
+        DirService,
+        SearchService,
+        Task<()>,
+        Arc<std::sync::atomic::AtomicBool>,
+    ) {
         let (events_tx, events_rx) = flume::unbounded::<AppEvent>();
         let io_tx = events_tx.clone();
+        let session_fallback = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let probe = Arc::clone(&session_fallback);
+        let fs = Arc::clone(&services.fs);
         let mut dir_service = DirService::new(
             Arc::clone(&services.fs),
             Arc::new(move |event| {
-                let _ = io_tx.send(AppEvent::Io(event));
+                // A restored folder is looked up here, on the listing thread, and comes back
+                // with the failure. A second hop never arrives in time for the window.
+                let event = match event {
+                    IoEvent::ListFailed {
+                        generation,
+                        path,
+                        error,
+                        kind: _,
+                    } if probe.load(std::sync::atomic::Ordering::Acquire) => {
+                        let found = session_folder::resolve(&fs, &path);
+                        AppEvent::SessionFallback {
+                            generation,
+                            missing: path,
+                            error,
+                            found,
+                        }
+                    }
+                    other => AppEvent::Io(other),
+                };
+                let _ = io_tx.send(event);
             }),
         );
         if let Some(probe) = services.shell.net_probe() {
@@ -1470,7 +1535,7 @@ impl Explorer {
             });
         }
 
-        (events_tx, dir_service, search, event_loop)
+        (events_tx, dir_service, search, event_loop, session_fallback)
     }
 
     fn on_settings_changed(&mut self, settings: Entity<SettingsStore>, cx: &mut Context<Self>) {

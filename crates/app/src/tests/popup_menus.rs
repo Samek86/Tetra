@@ -416,8 +416,8 @@ fn a_settings_dropdown_opened_with_the_mouse_shows_no_keyboard_cursor(cx: &mut T
             .flatten()
             .expect("open")
     };
-    // The current choice is Home, the second row (Home page is first).
-    assert_eq!(cursor(cx), (1, false), "no keyboard cursor shown");
+    // The current choice is Last tabs, the last row (Home page is first).
+    assert_eq!(cursor(cx), (3, false), "no keyboard cursor shown");
     let popup = popups(cx)[0];
     let mut popup_cx = VisualTestContext::from_window(popup, &cx.cx);
     let row = popup_cx
@@ -427,13 +427,13 @@ fn a_settings_dropdown_opened_with_the_mouse_shows_no_keyboard_cursor(cx: &mut T
     popup_cx.run_until_parked();
     assert_eq!(
         cursor(cx),
-        (1, false),
+        (3, false),
         "hovering lights only the hovered row"
     );
     cx.simulate_keystrokes("down");
     assert_eq!(
         cursor(cx),
-        (2, true),
+        (3, true),
         "arrow keys start from the current choice"
     );
 }

@@ -2,7 +2,7 @@
 //!
 //! Usage:
 //!   arke [path]
-//!   arke --new-window [path]    a window of its own even when Settings › "Single window" is on
+//!   arke --new-window [path]    a window of its own when "Allow multiple windows" is on; otherwise a tab
 //!   arke <path> --bench startup|scroll|scroll-grid [--bench-out file]
 //!   arke --bench index [--bench-out file]   build the search index headless, report time and
 //!                                           memory (see `bench_index.rs`)
