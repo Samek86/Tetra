@@ -41,6 +41,7 @@ mod dnd;
 pub(crate) mod drop_policy;
 pub(crate) mod elevate;
 mod events;
+mod excel;
 mod filters;
 mod fold;
 mod folder_view;
@@ -326,6 +327,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
     scope::bind_keys(cx);
     ops::bind_keys(cx);
     confirm::bind_keys(cx);
+    excel::bind_keys(cx);
     conflict_dialog::bind_keys(cx);
     menu::bind_keys(cx);
 }
@@ -386,6 +388,8 @@ pub(crate) enum AppEvent {
     ConflictAsk(Box<conflicts::Ask>),
     /// Status bar message (Ok) or error (Err), already as display text.
     Notice(Result<String, String>),
+    /// A tidy of the selected workbooks finished (`excel/apply.rs`).
+    ExcelTidyDone(crate::excel::TidyReport),
     /// Open this folder in Arke (e.g. a shortcut to a folder).
     OpenFolder(PathBuf),
     /// Where the folder shortcut just opened leads; `token` is the pane's `retry_token` when it was
@@ -1062,6 +1066,8 @@ pub(crate) struct Explorer {
     pub(crate) renders: u64,
     /// The confirmation dialog, open or fading out (`confirm.rs` keeps it).
     pub(crate) confirm_dialog: confirm::ConfirmDialog,
+    /// Tidy to A1 · 100%, open until OK or Cancel (`excel.rs` keeps it).
+    pub(crate) excel_tidy: Option<excel::ExcelTidy>,
     /// Items a recycle left because they are too big for the Recycle Bin, waiting to be asked
     /// about (the dialog needs a Window; asked during render, once no other dialog is open).
     pub(crate) too_big_ask: Option<(Vec<PathBuf>, ops::OpFollowUp)>,
@@ -1418,6 +1424,7 @@ impl Explorer {
             #[cfg(test)]
             renders: 0,
             confirm_dialog: confirm::ConfirmDialog::new(),
+            excel_tidy: None,
             too_big_ask: None,
             admin_ask: None,
             properties_ask: Vec::new(),

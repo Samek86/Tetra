@@ -185,15 +185,20 @@ struct Surface {
     sources: &'static [&'static str],
 }
 
-/// The window every surface opens from: `C:\w` with a folder and two files (a third `a.txt` in
-/// the folder, for a name conflict), a drive in the sidebar, a bin with one item, 1200 by 900,
-/// a screen reader connected.
+/// The window every surface opens from: `C:\w` with a folder and three files (a third `a.txt` in
+/// the folder, for a name conflict, and `z.xlsx` for the tidy dialog), a drive in the sidebar, a
+/// bin with one item, 1200 by 900, a screen reader connected.
 fn fixture(cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTestContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\", vec![dir("w")]);
     fs.insert_dir(
         r"C:\w",
-        vec![dir("sub"), file("a.txt", 5), file("b.txt", 1)],
+        vec![
+            dir("sub"),
+            file("a.txt", 5),
+            file("b.txt", 1),
+            file("z.xlsx", 8),
+        ],
     );
     fs.insert_dir(r"C:\w\sub", vec![file("a.txt", 4)]);
     let shell = Arc::new(FakeShell::default());
@@ -326,6 +331,23 @@ const SURFACES: &[Surface] = &[
             });
         },
         sources: &["dialog:archive-password"],
+    },
+    Surface {
+        name: "tidy to A1",
+        kind: Kind::Dialog,
+        open: |ws, cx| {
+            let view = view_of(ws, cx);
+            let ix = view.update(cx, |v, _| {
+                v.view()
+                    .expect("the folder is listed")
+                    .iter()
+                    .position(|e| &*e.name == "z.xlsx")
+                    .expect("z.xlsx is in the folder")
+            });
+            super::right_click(&view, cx, Some(ix));
+            super::run_command(&view, cx, crate::explorer::MenuCommand::ExcelTidy);
+        },
+        sources: &["dialog:excel-tidy"],
     },
     Surface {
         name: "empty the Recycle Bin",
@@ -1096,6 +1118,7 @@ keyboard_reach_tests! {
     name_conflict_by_keyboard => "name conflict",
     network_drive_by_keyboard => "network drive",
     archive_password_by_keyboard => "archive password",
+    tidy_to_a1_by_keyboard => "tidy to A1",
     empty_bin_by_keyboard => "empty the Recycle Bin",
     workspaces_by_keyboard => "workspaces",
     remove_arke_by_keyboard => "remove Arke",

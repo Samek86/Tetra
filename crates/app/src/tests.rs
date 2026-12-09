@@ -133,6 +133,7 @@ mod workspaces_more;
 // The tests that were in this file, by topic; the helpers above them stay here.
 mod context_menu;
 mod drag_drop;
+mod excel_menu;
 mod file_ops;
 mod folder_sizes;
 mod listing;

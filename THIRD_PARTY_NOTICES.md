@@ -83,7 +83,20 @@ The bookmark tree in `crates/app/src/bookmarks.rs` is derived from Samek86/grids
 Maguro, upstream efww/grids). That file carries the header "Derived from Samek86/grids (Maguro),
 MIT, © 2026 efww". The rest of the bookmarks bar is Tetra's.
 
-```
+## Maguro (Samek86/grids), Excel read-only open and tidy
+
+- License: MIT
+- Copyright © 2026 efww
+- Source: <https://github.com/Samek86/grids> (commit `c4279abca22516048ec5af401262e3a70ddf3e5f`)
+
+`crates/app/src/excel/` and `crates/app/src/platform/windows/excel.rs` port Maguro's
+read-only Excel launch (`excel.exe /r` via the App Paths key) and the in-place OOXML tidy
+(`src/shell/excelro.rs`, `src/excel/ooxml.rs`, `src/excel/ui.rs` in that repo). The GPUI
+dialog, the Korean labels, and Tetra's error toasts are Tetra's. The four checkboxes are
+remembered for this process only; Maguro also writes them into its session file. No new
+crate was added for this port (`flate2`, already a dependency, does the raw deflate).
+
+```text
 MIT License
 
 Copyright (c) 2026 efww

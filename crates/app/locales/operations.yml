@@ -104,6 +104,127 @@ confirm.cancel:
   ru: "Отмена"
   fr: "Annuler"
   ko: "취소"
+excel.tidy_title:
+  en: "Tidy to A1 · 100%"
+  zh-TW: "整理到 A1 · 100%"
+  zh-CN: "整理到 A1 · 100%"
+  de: "Auf A1 · 100 % aufräumen"
+  es: "Ordenar a A1 · 100%"
+  pt-BR: "Organizar em A1 · 100%"
+  ja: "A1・100%に整える"
+  ru: "Привести к A1 · 100%"
+  fr: "Remettre en A1 · 100 %"
+  ko: "A1 · 100% 정리"
+excel.tidy_a1:
+  en: Move selection to A1
+  zh-TW: 將選取範圍移到 A1
+  zh-CN: 将所选区域移到 A1
+  de: Auswahl auf A1 setzen
+  es: Mover la selección a A1
+  pt-BR: Mover a seleção para A1
+  ja: 選択を A1 に移動
+  ru: "Переместить выделение в A1"
+  fr: "Placer la sélection en A1"
+  ko: "선택 영역을 A1로"
+excel.tidy_zoom:
+  en: Zoom to 100%
+  zh-TW: 縮放為 100%
+  zh-CN: 缩放为 100%
+  de: Zoom auf 100 %
+  es: Zoom al 100%
+  pt-BR: Zoom para 100%
+  ja: 拡大率 100%
+  ru: "Масштаб 100%"
+  fr: "Zoom à 100 %"
+  ko: "확대를 100%로"
+excel.tidy_first:
+  en: Select the first sheet
+  zh-TW: 選取第一個工作表
+  zh-CN: 选择第一个工作表
+  de: Erstes Blatt auswählen
+  es: Seleccionar la primera hoja
+  pt-BR: Selecionar a primeira planilha
+  ja: 先頭のシートを選択
+  ru: "Выбрать первый лист"
+  fr: "Sélectionner la première feuille"
+  ko: "첫 번째 시트 선택"
+excel.tidy_backup:
+  en: Make a backup
+  zh-TW: 建立備份
+  zh-CN: 创建备份
+  de: Sicherungskopie erstellen
+  es: Hacer una copia de seguridad
+  pt-BR: Fazer um backup
+  ja: バックアップを作成
+  ru: "Создать резервную копию"
+  fr: "Créer une sauvegarde"
+  ko: "백업 만들기"
+excel.ok:
+  en: OK
+  zh-TW: 確定
+  zh-CN: 确定
+  de: OK
+  es: Aceptar
+  pt-BR: OK
+  ja: OK
+  ru: "ОК"
+  fr: OK
+  ko: "확인"
+excel.tidy_summary:
+  en: "Done %{done}. Skipped %{skipped}."
+  zh-TW: "完成 %{done} 個，略過 %{skipped} 個。"
+  zh-CN: "完成 %{done} 个，跳过 %{skipped} 个。"
+  de: "Fertig: %{done}. Übersprungen: %{skipped}."
+  es: "Listo: %{done}. Omitido: %{skipped}."
+  pt-BR: "Concluído: %{done}. Ignorado: %{skipped}."
+  ja: "完了 %{done} 件、スキップ %{skipped} 件"
+  ru: "Готово: %{done}. Пропущено: %{skipped}."
+  fr: "Terminé : %{done}. Ignoré : %{skipped}."
+  ko: "완료 %{done}개, 건너뜀 %{skipped}개"
+excel.tidy_locked:
+  en: "%{name} (in use)"
+  zh-TW: "%{name}（使用中）"
+  zh-CN: "%{name}（正在使用）"
+  de: "%{name} (wird verwendet)"
+  es: "%{name} (en uso)"
+  pt-BR: "%{name} (em uso)"
+  ja: "%{name}（他のプログラムが使用中）"
+  ru: "%{name} (занят)"
+  fr: "%{name} (en cours d'utilisation)"
+  ko: "%{name} (다른 프로그램에서 사용 중)"
+excel.tidy_failed:
+  en: "%{name} (%{error})"
+  zh-TW: "%{name}（%{error}）"
+  zh-CN: "%{name}（%{error}）"
+  de: "%{name} (%{error})"
+  es: "%{name} (%{error})"
+  pt-BR: "%{name} (%{error})"
+  ja: "%{name}（%{error}）"
+  ru: "%{name} (%{error})"
+  fr: "%{name} (%{error})"
+  ko: "%{name} (%{error})"
+excel.not_installed:
+  en: "Excel is not installed, so the selected files can't be opened read-only."
+  zh-TW: 未安裝 Excel，無法以唯讀方式開啟選取的檔案。
+  zh-CN: 未安装 Excel，因此无法以只读方式打开所选文件。
+  de: "Excel ist nicht installiert, daher können die ausgewählten Dateien nicht schreibgeschützt geöffnet werden."
+  es: "Excel no está instalado, así que los archivos seleccionados no se pueden abrir solo lectura."
+  pt-BR: "O Excel não está instalado, então os arquivos selecionados não podem ser abertos somente leitura."
+  ja: Excel がインストールされていないため、選択したファイルを読み取り専用で開けません。
+  ru: "Excel не установлен, поэтому выбранные файлы нельзя открыть только для чтения."
+  fr: "Excel n'est pas installé, donc les fichiers sélectionnés ne peuvent pas être ouverts en lecture seule."
+  ko: "Excel이 설치되어 있지 않아 선택한 파일을 읽기 전용으로 열 수 없어요."
+excel.did_not_start:
+  en: Excel did not start.
+  zh-TW: Excel 沒有啟動。
+  zh-CN: Excel 未能启动。
+  de: Excel konnte nicht gestartet werden.
+  es: Excel no se inició.
+  pt-BR: O Excel não iniciou.
+  ja: Excel を起動できませんでした。
+  ru: "Excel не запустился."
+  fr: "Excel n'a pas pu démarrer."
+  ko: "Excel을 시작하지 못했어요."
 confirm.recycle_title:
   en: "Move to the Recycle Bin?"
   zh-TW: "移到資源回收筒？"
