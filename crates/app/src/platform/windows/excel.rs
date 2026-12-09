@@ -139,12 +139,13 @@ pub(crate) fn replace_file(from: &Path, to: &Path) -> std::io::Result<()> {
 
 /// A Win32 `HRESULT` as the system error it names, so a sharing violation stays 32.
 fn io_error(err: windows::core::Error) -> std::io::Error {
-    let code = u32::from_ne_bytes(err.code().0.to_ne_bytes());
+    let raw = err.code().0;
+    let code = u32::from_ne_bytes(raw.to_ne_bytes());
     // Facility 7 is Win32: the low 16 bits are the system error.
     let win32 = if (code >> 16) & 0x7FF == 7 {
-        i32::try_from(code & 0xFFFF).unwrap_or(err.code().0)
+        i32::try_from(code & 0xFFFF).unwrap_or(raw)
     } else {
-        err.code().0
+        raw
     };
     std::io::Error::from_raw_os_error(win32)
 }

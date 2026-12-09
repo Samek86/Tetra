@@ -1698,7 +1698,7 @@ mod tests {
         out
     }
 
-    fn part<'a>(file: &'a [u8], name: &str) -> (u16, Vec<u8>, Vec<u8>) {
+    fn part(file: &[u8], name: &str) -> (u16, Vec<u8>, Vec<u8>) {
         let zip = parse_zip(file).unwrap();
         let e = zip
             .entries

@@ -51,7 +51,6 @@ fn has(labels: &[String], text: &str) -> bool {
 fn excel_rows_follow_the_selection_and_tidy_boxes_are_remembered(cx: &mut TestAppContext) {
     let _locale = Locale(rust_i18n::locale().to_string());
     let _boxes = Boxes(crate::excel::choices());
-    rust_i18n::set_locale("ko");
 
     let fs = FakeFs::new();
     fs.insert_dir(
@@ -69,6 +68,9 @@ fn excel_rows_follow_the_selection_and_tidy_boxes_are_remembered(cx: &mut TestAp
     let (view, cx) = setup(cx, Arc::clone(&fs), shell, r"C:\sheets");
     wait_until(cx, &view, "load", loaded(r"C:\sheets"));
     wait_watcher(&fs, Path::new(r"C:\sheets"));
+    // `setup` forces English so other tests' expected text matches. This one checks the Korean
+    // menu, so the locale is set after that.
+    rust_i18n::set_locale("ko");
 
     let both = labels_for(&view, cx, &["a.xlsx", "e.xlsm"], "a.xlsx");
     assert!(has(&both, "읽기 전용으로 열기"));
