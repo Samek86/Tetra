@@ -233,6 +233,7 @@ opens the path in the same tab, and Esc goes back to Home.
 | Ctrl+K | Search this PC |
 | (none by default) | Bring Arke forward from any program, with the cursor in Search this PC: set it in Settings › Keyboard shortcuts (needs Ctrl, Alt or Win in the key) |
 | Alt+Z | Open the folder or file path on the clipboard, from any program, while Tetra is running. A folder opens in a new tab and Tetra comes forward; a file opens with its default app. Turn it off in Settings › General. The key can be changed under Keyboard shortcuts |
+| Ctrl+Alt+G | While another app's Open or Save dialog is in front, list the folders open in Tetra. Pick one and that dialog opens it. The key is registered only then. Turn it off in Settings › General. The key can be changed under Keyboard shortcuts |
 | Alt+S | Switch search mode |
 | Down | From the box, move into the results |
 | Backspace | At the start of the box, remove the last filter token (type, size, date) |

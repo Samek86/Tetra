@@ -156,6 +156,42 @@ impl Pages {
 }
 
 impl Workspace {
+    /// Folders open in this window, for the file-dialog jump list. A page covering any pane of
+    /// a tab marks that whole tab covered: the folder under the page is not what is open.
+    pub(crate) fn folders_for_dialog_jump(&self, cx: &App) -> crate::dialog_jump::JumpWindow {
+        let tabs = self
+            .tabs
+            .iter()
+            .map(|tab| {
+                let panes = tab
+                    .panes
+                    .iter()
+                    .map(|pane| {
+                        let view = pane.view.read(cx);
+                        let covered = self.pages.kind_of(pane.view.entity_id()).is_some();
+                        let searching = view.search.mode && !view.query.trim().is_empty();
+                        let path = view
+                            .display_path()
+                            .map_or_default(|path| path.to_string_lossy().into_owned());
+                        crate::dialog_jump::JumpPane {
+                            path,
+                            searching,
+                            covered,
+                        }
+                    })
+                    .collect();
+                crate::dialog_jump::JumpTab {
+                    panes,
+                    active: tab.active_pane,
+                }
+            })
+            .collect();
+        crate::dialog_jump::JumpWindow {
+            tabs,
+            active: self.active,
+        }
+    }
+
     /// Makes the active tab the owner.
     pub(super) fn owner_here(&mut self, own_tab: bool, cx: &App) -> Owner {
         let opener = self.pages.opener.take().filter(|_| own_tab);

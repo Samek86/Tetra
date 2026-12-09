@@ -160,6 +160,9 @@ impl Render for Workspace {
                 let services = this.services.clone();
                 crate::clipboard_hotkey::open(cx, &services);
             }))
+            .on_action(cx.listener(|_, _: &crate::dialog_jump::JumpToFolder, _, _| {
+                crate::dialog_jump::jump_now();
+            }))
             .on_action(cx.listener(|this, a: &crate::explorer::FocusComputerSearch, window, cx| {
                 this.page_key(window, cx, |e, window, cx| e.focus_computer_search(a, window, cx));
             }))

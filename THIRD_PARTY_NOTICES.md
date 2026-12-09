@@ -154,6 +154,18 @@ server's share list. Creating the file, the default name, and the rename are Tet
 
 Derived from Samek86/grids (Maguro), MIT, © 2026 efww
 
+## Maguro (MIT), dialog jump
+
+`crates/app/src/dialog_jump.rs` and `crates/app/src/platform/windows/dialog_jump.rs` are derived
+from `src/dialogjump.rs` in Samek86/grids (Maguro, https://github.com/Samek86/grids). While
+another app's Open or Save dialog is in front, Ctrl+Alt+G lists the folders Tetra has open and
+types the chosen path into that dialog's filename box, then Enter. The key is registered only
+then. Tetra skips share lists, distro lists (`\\wsl$`), and archive paths, which Maguro's
+filesystem check would list, and reads the open folders from Tetra's panes instead of Maguro's
+sessions.
+
+Derived from Samek86/grids (Maguro), MIT, © 2026 efww
+
 ## Files app (MIT), design reference only
 
 The folder handler registration (`Folder\shell\open` / `explore` with an empty `DelegateExecute`, the

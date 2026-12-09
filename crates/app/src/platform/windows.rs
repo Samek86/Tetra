@@ -2,6 +2,7 @@
 //! and the Windows code that needs the app. The rest of the Windows code is arke-platform's
 //! `windows` module, re-exported here so the app names it as before.
 
+pub(crate) mod dialog_jump;
 pub(crate) mod excel;
 pub(crate) mod folder_com;
 pub(crate) mod folder_handler;
