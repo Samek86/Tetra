@@ -70,6 +70,7 @@ mod cli;
 mod cloud_places;
 mod commands;
 mod crashlog;
+mod excel;
 mod explorer;
 mod external;
 mod folder_views;

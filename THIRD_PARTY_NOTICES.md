@@ -77,6 +77,43 @@ dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 ```
 
+## Maguro (Samek86/grids), Excel read-only open and tidy
+
+- License: MIT
+- Copyright © 2026 efww
+- Source: <https://github.com/Samek86/grids> (commit `c4279abca22516048ec5af401262e3a70ddf3e5f`)
+
+`crates/app/src/excel/` and `crates/app/src/platform/windows/excel.rs` port Maguro's
+read-only Excel launch (`excel.exe /r` via the App Paths key) and the in-place OOXML tidy
+(`src/shell/excelro.rs`, `src/excel/ooxml.rs`, `src/excel/ui.rs` in that repo). The GPUI
+dialog, the Korean labels, and Tetra's error toasts are Tetra's. The four checkboxes are
+remembered for this process only; Maguro also writes them into its session file. No new
+crate was added for this port (`flate2`, already a dependency, does the raw deflate).
+
+```text
+MIT License
+
+Copyright (c) 2026 efww
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Other dependencies
 
 `image`, `zip`, `tar`, `flate2`, `sevenz-rust2`, `notify`, `flume`, `windows`, `russh` and
