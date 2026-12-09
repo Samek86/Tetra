@@ -132,16 +132,20 @@ impl Explorer {
     }
 
     fn pick_tag_color(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(dialog) = self.tag_dialog.as_ref() else {
-            return;
+        let name = {
+            let Some(dialog) = self.tag_dialog.as_ref() else {
+                return;
+            };
+            if dialog.color == index {
+                return;
+            }
+            dialog.name.focus_handle(cx)
         };
-        if dialog.color == index {
-            return;
-        }
         // The pressed swatch stops being a button. The name field stays, so the keyboard does too.
-        let name = dialog.name.focus_handle(cx);
         window.focus(&name, cx);
-        self.tag_dialog.as_mut().expect("the dialog is open").color = index;
+        if let Some(dialog) = self.tag_dialog.as_mut() {
+            dialog.color = index;
+        }
         cx.notify();
     }
 
