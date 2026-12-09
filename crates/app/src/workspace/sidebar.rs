@@ -168,6 +168,8 @@ pub(super) enum SidebarAction {
     WindowRestore,
     WindowClose,
     OpenSettings,
+    /// The bookmark manager, as a tab. A tab already showing it is focused.
+    OpenBookmarkManager,
     OpenRecycleInNewTab,
     /// "Empty Recycle Bin" from the Recycle Bin row's menu (#679): opens the page, which asks
     /// first as its own button does.
@@ -250,6 +252,8 @@ pub(super) struct SidebarProps {
     pub(super) recycle_open: bool,
     /// Settings is showing in the active tab: its button is marked, and clicking it closes it.
     pub(super) settings_open: bool,
+    /// The bookmark manager is showing in the active tab.
+    pub(super) manager_open: bool,
     /// What's New is showing in the active tab: Back closes it.
     pub(super) whats_new_open: bool,
     /// The welcome page is showing in the active tab: Back closes it, changing nothing.
@@ -273,6 +277,7 @@ impl SidebarProps {
             || self.recycle_open
             || self.whats_new_open
             || self.welcome_open
+            || self.manager_open
     }
 }
 
@@ -962,6 +967,7 @@ impl Workspace {
             home_open: self.home_open(),
             recycle_open: self.recycle_open(),
             settings_open: self.settings_open(),
+            manager_open: self.manager_open(),
             whats_new_open: self.whats_new_open(),
             welcome_open: self.welcome_open(),
             view: Some(self.active_view().clone()),

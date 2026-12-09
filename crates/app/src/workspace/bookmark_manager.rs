@@ -1,0 +1,2049 @@
+//! Bookmark manager, opened as a tab (the way a browser opens its bookmark manager).
+//!
+//! One tree, the one the bookmarks bar already edits (`bookmarks`). Quick access and 내 PC stay
+//! the fixed groups the bar shows: Quick access cannot be renamed, moved or deleted, and removing
+//! one of its items unpins it in Explorer; 내 PC is read-only. A search box filters the list by
+//! name and path. Dragging writes the same store, so the bar updates with the manager.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use gpui::{
+    AnyElement, App, ClickEvent, Context, DragMoveEvent, Entity, FocusHandle, Focusable,
+    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Point, Render, SharedString,
+    Stateful, Subscription, WeakEntity, Window, anchored, deferred, div, point, prelude::*, px,
+    svg,
+};
+use rust_i18n::t;
+
+use crate::a11y::A11yExt as _;
+use crate::assets::Icon;
+use crate::bookmarks::{self, Bookmark};
+use crate::components::{Button, IconButton, IconButtonSize, MenuRow};
+use crate::quick_access::{self, Pins};
+use crate::settings::SettingsStore;
+use crate::text_input::{InputEvent, TextInput};
+use crate::theme;
+use crate::workspace::bookmarks_bar::LinkItem;
+
+use super::{OpenBookmarkManager, Workspace};
+
+/// Which fixed list a row belongs to. User rows are the stored tree.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Place {
+    Quick,
+    Pc,
+    User,
+}
+
+/// What a row's menu is allowed to do. Disabled actions stay visible.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each command in the row menu is either allowed or shown disabled"
+)]
+pub(crate) struct ItemActions {
+    pub(crate) open: bool,
+    pub(crate) new_tab: bool,
+    pub(crate) copy: bool,
+    pub(crate) edit: bool,
+    pub(crate) rename: bool,
+    pub(crate) move_to: bool,
+    pub(crate) delete: bool,
+}
+
+/// Commands for one row. Quick access items unpin instead of leaving the tree. 내 PC is
+/// read-only: every command is visible and none of them run. A user group has no path to copy
+/// or edit.
+pub(crate) fn item_actions(place: Place, group: bool, file: bool) -> ItemActions {
+    match place {
+        Place::Pc => ItemActions {
+            open: false,
+            new_tab: false,
+            copy: false,
+            edit: false,
+            rename: false,
+            move_to: false,
+            delete: false,
+        },
+        Place::Quick => ItemActions {
+            open: true,
+            new_tab: true,
+            copy: true,
+            edit: false,
+            rename: false,
+            move_to: false,
+            delete: true,
+        },
+        Place::User if group => ItemActions {
+            open: true,
+            new_tab: false,
+            copy: false,
+            edit: false,
+            rename: true,
+            move_to: true,
+            delete: true,
+        },
+        Place::User => ItemActions {
+            open: true,
+            new_tab: !file,
+            copy: true,
+            edit: true,
+            rename: true,
+            move_to: true,
+            delete: true,
+        },
+    }
+}
+
+/// Quick access and 내 PC are fixed groups: they cannot be renamed, moved or deleted, and they
+/// cannot gain a nested group.
+pub(crate) const fn group_can_change(place: Place) -> bool {
+    matches!(place, Place::User)
+}
+
+/// `query` matches a row's name or path. Blank shows every row. Comparison ignores case.
+pub(crate) fn hits(name: &str, path: &str, query: &str) -> bool {
+    let query = query.trim();
+    if query.is_empty() {
+        return true;
+    }
+    let query = query.to_lowercase();
+    name.to_lowercase().contains(&query) || path.to_lowercase().contains(&query)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum GroupSel {
+    Quick,
+    Pc,
+    Root,
+    Node(Vec<usize>),
+}
+
+impl GroupSel {
+    fn place(&self) -> Place {
+        match self {
+            Self::Quick => Place::Quick,
+            Self::Pc => Place::Pc,
+            Self::Root | Self::Node(_) => Place::User,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum DropOn {
+    Quick,
+    Root,
+    /// A group in the tree. A link dropped here moves inside; a group uses the pointer third.
+    Tree(Vec<usize>),
+    /// A row of the list. Dropping here reorders (before or after), it does not nest.
+    List(Vec<usize>),
+}
+
+#[derive(Clone)]
+struct DragId {
+    id: Vec<usize>,
+}
+
+struct DragChip;
+
+impl Render for DragChip {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl gpui::IntoElement {
+        div()
+            .h(theme::h_ctl_xs())
+            .px(theme::s_8())
+            .rounded(theme::r_8())
+            .bg(theme::wash_strong())
+    }
+}
+
+#[derive(Clone)]
+struct Shown {
+    icon: Icon,
+    name: String,
+    path: String,
+    kind: String,
+    place: Place,
+    group: bool,
+    file: bool,
+    launches: bool,
+    id: Option<Vec<usize>>,
+    path_buf: PathBuf,
+}
+
+impl Shown {
+    fn actions(&self) -> ItemActions {
+        let mut actions = item_actions(self.place, self.group, self.file);
+        if self.launches {
+            actions.open = false;
+            actions.new_tab = false;
+        }
+        actions
+    }
+}
+
+#[derive(Clone)]
+struct Menu {
+    at: Point<gpui::Pixels>,
+    row: Shown,
+    moving: bool,
+}
+
+struct RenameBox {
+    id: Vec<usize>,
+    input: Entity<TextInput>,
+    _subs: [Subscription; 2],
+}
+
+struct EditBox {
+    id: Vec<usize>,
+    name: Entity<TextInput>,
+    path: Entity<TextInput>,
+    _subs: [Subscription; 2],
+}
+
+pub(super) struct BookmarkManager {
+    ws: WeakEntity<Workspace>,
+    focus: FocusHandle,
+    search: Entity<TextInput>,
+    query: String,
+    group: GroupSel,
+    /// The user root is not a stored node, so its disclosure lives here.
+    root_open: bool,
+    selected: usize,
+    rename: Option<RenameBox>,
+    edit: Option<EditBox>,
+    menu: Option<Menu>,
+    /// The row under the pointer while a bookmark is dragged, and which third of it.
+    drop_at: Option<(DropOn, u8)>,
+    _search: Subscription,
+    _watch: [Subscription; 2],
+}
+
+impl Focusable for BookmarkManager {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl BookmarkManager {
+    fn new(ws: WeakEntity<Workspace>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let focus = cx.focus_handle();
+        let search = cx.new(|cx| TextInput::new(t!("bookmarks.search").into_owned(), cx));
+        let search_sub = cx.subscribe_in(
+            &search,
+            window,
+            |this, input, event: &InputEvent, window, cx| match event {
+                InputEvent::Changed => {
+                    this.query = input.read(cx).text().to_owned();
+                    this.selected = 0;
+                    cx.notify();
+                }
+                InputEvent::Cancel => this.clear_search(window, cx),
+                InputEvent::Confirm => {
+                    let rows = this.rows(cx);
+                    if let Some(row) = rows.get(this.selected).cloned() {
+                        this.activate(&row, false, window, cx);
+                    }
+                }
+            },
+        );
+        let settings_store = SettingsStore::global(cx);
+        let settings = cx.observe(&settings_store, |_, _, cx| cx.notify());
+        let pins = cx.observe_global::<Pins>(|_, cx| cx.notify());
+        Self {
+            ws,
+            focus,
+            search,
+            query: String::new(),
+            group: GroupSel::Root,
+            root_open: true,
+            selected: 0,
+            rename: None,
+            edit: None,
+            menu: None,
+            drop_at: None,
+            _search: search_sub,
+            _watch: [settings, pins],
+        }
+    }
+
+    pub(super) fn focus_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let handle = self.search.read(cx).focus_handle(cx);
+        window.focus(&handle, cx);
+    }
+
+    fn clear_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.query.clear();
+        self.search.update(cx, |input, cx| input.set_text("", cx));
+        self.selected = 0;
+        window.focus(&self.focus, cx);
+        cx.notify();
+    }
+
+    fn edit_tree(&self, cx: &mut Context<Self>, edit: impl FnOnce(&mut Vec<Bookmark>)) {
+        let Some(ws) = self.ws.upgrade() else {
+            return;
+        };
+        ws.update(cx, |this, cx| this.with_bookmarks(cx, edit));
+    }
+
+    fn rows(&mut self, cx: &App) -> Vec<Shown> {
+        if let GroupSel::Node(id) = &self.group {
+            let gone = bookmarks::node_ref(&bookmarks::load(cx), id).is_none_or(|n| !n.is_group());
+            if gone {
+                self.group = GroupSel::Root;
+            }
+        }
+        let query = self.query.clone();
+        match &self.group {
+            GroupSel::Quick => quick_rows(cx, &query),
+            GroupSel::Pc => self.pc_rows(cx, &query),
+            GroupSel::Root => user_rows(&bookmarks::load(cx), &[], &query),
+            GroupSel::Node(id) => {
+                let tree = bookmarks::load(cx);
+                let id = id.clone();
+                let Some(node) = bookmarks::node_ref(&tree, &id) else {
+                    return Vec::new();
+                };
+                user_rows(&node.children, &id, &query)
+            }
+        }
+    }
+
+    fn pc_rows(&self, cx: &App, query: &str) -> Vec<Shown> {
+        let Some(ws) = self.ws.upgrade() else {
+            return Vec::new();
+        };
+        ws.read(cx)
+            .pc_entries(cx)
+            .into_iter()
+            .filter(|link| hits(&link.label, &link.path.to_string_lossy(), query))
+            .map(shown_link(Place::Pc))
+            .collect()
+    }
+
+    fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.focus.is_focused(window) {
+            return;
+        }
+        if self.menu.is_some() && event.keystroke.key == "escape" {
+            self.menu = None;
+            cx.notify();
+            cx.stop_propagation();
+            return;
+        }
+        let rows = self.rows(cx);
+        match event.keystroke.key.as_str() {
+            "up" | "left" => self.step(-1, rows.len(), cx),
+            "down" | "right" => self.step(1, rows.len(), cx),
+            "enter" => {
+                if let Some(row) = rows.get(self.selected).cloned() {
+                    self.activate(&row, false, window, cx);
+                }
+            }
+            "f2" => {
+                if let Some(row) = rows.get(self.selected).cloned() {
+                    self.rename_row(&row, window, cx);
+                }
+            }
+            "delete" => {
+                if let Some(row) = rows.get(self.selected).cloned() {
+                    self.delete_row(&row, cx);
+                }
+            }
+            "escape" => self.clear_search(window, cx),
+            _ => return,
+        }
+        cx.stop_propagation();
+    }
+
+    fn step(&mut self, delta: isize, len: usize, cx: &mut Context<Self>) {
+        if len == 0 {
+            return;
+        }
+        let current = isize::try_from(self.selected).unwrap_or(0);
+        let last = isize::try_from(len.saturating_sub(1)).unwrap_or(0);
+        let next = current.saturating_add(delta).clamp(0, last);
+        self.selected = usize::try_from(next).unwrap_or(0);
+        self.menu = None;
+        cx.notify();
+    }
+
+    fn select_group(&mut self, group: GroupSel, cx: &mut Context<Self>) {
+        self.group = group;
+        self.selected = 0;
+        self.menu = None;
+        cx.notify();
+    }
+
+    fn toggle_open(&mut self, id: &[usize], cx: &mut Context<Self>) {
+        let open = bookmarks::node_ref(&bookmarks::load(cx), id).is_some_and(|node| !node.open);
+        let id = id.to_vec();
+        self.edit_tree(cx, |tree| {
+            bookmarks::set_open(tree, &id, open);
+        });
+        cx.notify();
+    }
+
+    fn activate(
+        &mut self,
+        row: &Shown,
+        new_tab: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.menu = None;
+        let actions = row.actions();
+        if new_tab {
+            if actions.new_tab {
+                self.open_path(row, true, window, cx);
+            }
+            cx.notify();
+            return;
+        }
+        if row.group {
+            if let Some(id) = row.id.clone() {
+                self.edit_tree(cx, |tree| {
+                    bookmarks::set_open(tree, &id, true);
+                });
+                self.group = GroupSel::Node(id);
+                self.selected = 0;
+                self.menu = None;
+                cx.notify();
+            }
+            return;
+        }
+        if actions.open {
+            self.open_path(row, false, window, cx);
+        }
+        cx.notify();
+    }
+
+    fn open_path(&self, row: &Shown, new_tab: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if row.path_buf.as_os_str().is_empty() {
+            return;
+        }
+        let Some(ws) = self.ws.upgrade() else {
+            return;
+        };
+        let path = row.path_buf.clone();
+        let file = row.file;
+        ws.update(cx, |this, cx| {
+            this.open_saved(path, file, new_tab, window, cx);
+        });
+    }
+
+    fn copy_path(&mut self, row: &Shown, cx: &mut Context<Self>) {
+        self.menu = None;
+        cx.notify();
+        if row.path.is_empty() {
+            return;
+        }
+        let text = format!("\"{}\"", row.path);
+        let Some(ws) = self.ws.upgrade() else {
+            return;
+        };
+        ws.update(cx, |this, _| {
+            let shell = Arc::clone(&this.services.shell);
+            crate::explorer::spawn_thread("bookmark-manager-copy", move || {
+                let _ = shell.set_clipboard_text(&text);
+            });
+        });
+    }
+
+    fn rename_row(&mut self, row: &Shown, window: &mut Window, cx: &mut Context<Self>) {
+        if !row.actions().rename {
+            return;
+        }
+        let Some(id) = row.id.clone() else {
+            return;
+        };
+        self.begin_rename(id, window, cx);
+    }
+
+    fn begin_rename(&mut self, id: Vec<usize>, window: &mut Window, cx: &mut Context<Self>) {
+        if self.rename.is_some() {
+            self.commit_rename(window, cx);
+        }
+        let text = {
+            let tree = bookmarks::load(cx);
+            let Some(node) = bookmarks::node_ref(&tree, &id) else {
+                return;
+            };
+            label_of(node)
+        };
+        let input = cx.new(|cx| {
+            let mut input = TextInput::new("", cx);
+            input.set_text(text, cx);
+            input.select_all_text(cx);
+            input
+        });
+        let focus = input.read(cx).focus_handle(cx);
+        let subs =
+            [
+                cx.subscribe_in(&input, window, |this, _, event: &InputEvent, window, cx| {
+                    match event {
+                        InputEvent::Confirm => this.commit_rename(window, cx),
+                        InputEvent::Cancel => this.cancel_rename(window, cx),
+                        InputEvent::Changed => {}
+                    }
+                }),
+                cx.on_blur(&focus, window, |this, window, cx| {
+                    this.commit_rename(window, cx);
+                }),
+            ];
+        self.rename = Some(RenameBox {
+            id,
+            input,
+            _subs: subs,
+        });
+        self.menu = None;
+        window.focus(&focus, cx);
+        cx.notify();
+    }
+
+    fn commit_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(rename) = self.rename.take() else {
+            return;
+        };
+        let typed = rename.input.read(cx).committed_text();
+        self.edit_tree(cx, |tree| {
+            bookmarks::rename_at(tree, &rename.id, &typed);
+        });
+        window.focus(&self.focus, cx);
+        cx.notify();
+    }
+
+    fn cancel_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.rename.take().is_some() {
+            window.focus(&self.focus, cx);
+            cx.notify();
+        }
+    }
+
+    fn begin_edit(&mut self, row: &Shown, window: &mut Window, cx: &mut Context<Self>) {
+        if !row.actions().edit {
+            return;
+        }
+        let Some(id) = row.id.clone() else {
+            return;
+        };
+        let name_text = row.name.clone();
+        let path_text = row.path.clone();
+        let name = cx.new(|cx| {
+            let mut input = TextInput::new(t!("bookmarks.col_name").into_owned(), cx);
+            input.set_text(name_text, cx);
+            input
+        });
+        let path = cx.new(|cx| {
+            let mut input = TextInput::new(t!("bookmarks.col_path").into_owned(), cx);
+            input.set_text(path_text, cx);
+            input
+        });
+        let focus = name.read(cx).focus_handle(cx);
+        let subs = [
+            cx.subscribe_in(&name, window, |this, _, event: &InputEvent, window, cx| {
+                this.edit_key(event, window, cx);
+            }),
+            cx.subscribe_in(&path, window, |this, _, event: &InputEvent, window, cx| {
+                this.edit_key(event, window, cx);
+            }),
+        ];
+        self.edit = Some(EditBox {
+            id,
+            name,
+            path,
+            _subs: subs,
+        });
+        self.menu = None;
+        window.focus(&focus, cx);
+        cx.notify();
+    }
+
+    fn edit_key(&mut self, event: &InputEvent, window: &mut Window, cx: &mut Context<Self>) {
+        match event {
+            InputEvent::Confirm => self.commit_edit(window, cx),
+            InputEvent::Cancel => self.cancel_edit(window, cx),
+            InputEvent::Changed => {}
+        }
+    }
+
+    fn commit_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(edit) = self.edit.as_ref() else {
+            return;
+        };
+        let id = edit.id.clone();
+        let name = edit.name.read(cx).committed_text();
+        let path = edit.path.read(cx).committed_text();
+        let mut ok = false;
+        self.edit_tree(cx, |tree| {
+            ok = bookmarks::edit_at(tree, &id, &name, &path);
+        });
+        if ok {
+            self.edit = None;
+            window.focus(&self.focus, cx);
+            cx.notify();
+        }
+    }
+
+    fn cancel_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.edit.take().is_some() {
+            window.focus(&self.focus, cx);
+            cx.notify();
+        }
+    }
+
+    fn delete_row(&mut self, row: &Shown, cx: &mut Context<Self>) {
+        if !row.actions().delete {
+            return;
+        }
+        self.menu = None;
+        self.rename = None;
+        match row.place {
+            Place::Quick => self.unpin(&row.path_buf, cx),
+            Place::Pc => {}
+            Place::User => {
+                let Some(id) = row.id.clone() else {
+                    return;
+                };
+                self.edit_tree(cx, |tree| {
+                    bookmarks::delete_at(tree, &id);
+                });
+                if let GroupSel::Node(current) = &self.group
+                    && current.starts_with(&id)
+                {
+                    self.group = GroupSel::Root;
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    fn unpin(&self, path: &Path, cx: &mut Context<Self>) {
+        let Some(ws) = self.ws.upgrade() else {
+            return;
+        };
+        let path = path.to_path_buf();
+        ws.update(cx, |this, cx| {
+            let places = this.active_view().read(cx).places.to_vec();
+            let shell = Arc::clone(&this.services.shell);
+            quick_access::unpin_path(&shell, path, places, cx);
+        });
+    }
+
+    fn pin_id(&self, id: &[usize], cx: &mut Context<Self>) {
+        let tree = bookmarks::load(cx);
+        let Some(node) = bookmarks::node_ref(&tree, id) else {
+            return;
+        };
+        if node.is_group() || node.is_file() || node.launches() || node.path.is_empty() {
+            return;
+        }
+        let path = node.path_buf();
+        let Some(ws) = self.ws.upgrade() else {
+            return;
+        };
+        ws.update(cx, |this, cx| {
+            let places = this.active_view().read(cx).places.to_vec();
+            let shell = Arc::clone(&this.services.shell);
+            quick_access::pin_paths(&shell, vec![path], places, cx);
+        });
+    }
+
+    fn new_group(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !group_can_change(self.group.place()) {
+            return;
+        }
+        let parent = match &self.group {
+            GroupSel::Node(id) => id.clone(),
+            _ => Vec::new(),
+        };
+        let name = t!("bookmarks.group_name").into_owned();
+        let mut created = None;
+        self.edit_tree(cx, |tree| {
+            reveal_groups(tree, &parent);
+            created = bookmarks::insert_group(tree, &parent, usize::MAX, &name);
+        });
+        if let Some(id) = created {
+            self.begin_rename(id, window, cx);
+        }
+    }
+
+    fn add_current(&mut self, cx: &mut Context<Self>) {
+        if self.group.place() == Place::Pc {
+            return;
+        }
+        let Some(ws) = self.ws.upgrade() else {
+            return;
+        };
+        let path = ws
+            .read(cx)
+            .active_view()
+            .read(cx)
+            .current_path()
+            .map(Path::to_path_buf);
+        let Some(path) = path else {
+            return;
+        };
+        if path.as_os_str().is_empty() {
+            return;
+        }
+        match &self.group {
+            GroupSel::Quick => {
+                ws.update(cx, |this, cx| {
+                    let places = this.active_view().read(cx).places.to_vec();
+                    let shell = Arc::clone(&this.services.shell);
+                    quick_access::pin_paths(&shell, vec![path], places, cx);
+                });
+            }
+            GroupSel::Pc => {}
+            GroupSel::Root => {
+                self.edit_tree(cx, |tree| {
+                    bookmarks::add_named(tree, &path.to_string_lossy(), "", false);
+                });
+            }
+            GroupSel::Node(id) => {
+                let id = id.clone();
+                self.edit_tree(cx, |tree| {
+                    bookmarks::add_links(tree, &id, usize::MAX, &[path]);
+                });
+            }
+        }
+        cx.notify();
+    }
+
+    fn delete_selected(&mut self, cx: &mut Context<Self>) {
+        let rows = self.rows(cx);
+        if let Some(row) = rows.get(self.selected).cloned() {
+            self.delete_row(&row, cx);
+        }
+    }
+
+    fn move_row(&mut self, row: &Shown, parent: &[usize], cx: &mut Context<Self>) {
+        let Some(id) = row.id.clone() else {
+            return;
+        };
+        let mut moved = None;
+        self.edit_tree(cx, |tree| {
+            reveal_groups(tree, parent);
+            moved = bookmarks::move_into(tree, &id, parent);
+        });
+        if let Some(id) = moved {
+            self.after_move(id, cx);
+        }
+    }
+
+    fn drop_user(
+        &mut self,
+        from: &[usize],
+        onto: DropOn,
+        pointer_zone: u8,
+        cx: &mut Context<Self>,
+    ) {
+        match onto {
+            DropOn::Quick => self.pin_id(from, cx),
+            DropOn::Root => self.move_dropped(from, &[], cx),
+            DropOn::Tree(target) => {
+                let from_group =
+                    bookmarks::node_ref(&bookmarks::load(cx), from).is_some_and(Bookmark::is_group);
+                let zone = if from_group { pointer_zone } else { 1 };
+                if zone == 1 {
+                    self.move_dropped(from, &target, cx);
+                } else {
+                    self.reorder(from, &target, zone, cx);
+                }
+            }
+            DropOn::List(target) => {
+                let zone = if pointer_zone == 0 { 0 } else { 2 };
+                self.reorder(from, &target, zone, cx);
+            }
+        }
+    }
+
+    fn move_dropped(&mut self, from: &[usize], parent: &[usize], cx: &mut Context<Self>) {
+        let mut moved = None;
+        let from = from.to_vec();
+        let parent = parent.to_vec();
+        self.edit_tree(cx, |tree| {
+            reveal_groups(tree, &parent);
+            moved = bookmarks::move_into(tree, &from, &parent);
+        });
+        if let Some(id) = moved {
+            self.after_move(id, cx);
+        }
+    }
+
+    fn reorder(&mut self, from: &[usize], onto: &[usize], zone: u8, cx: &mut Context<Self>) {
+        let mut moved = None;
+        let from = from.to_vec();
+        let onto = onto.to_vec();
+        self.edit_tree(cx, |tree| {
+            moved = bookmarks::apply_drop(tree, &from, &onto, zone);
+        });
+        if let Some(id) = moved {
+            self.after_move(id, cx);
+        }
+    }
+
+    fn after_move(&mut self, id: Vec<usize>, cx: &mut Context<Self>) {
+        let parent = id[..id.len().saturating_sub(1)].to_vec();
+        self.group = if parent.is_empty() {
+            GroupSel::Root
+        } else {
+            GroupSel::Node(parent)
+        };
+        let rows = self.rows(cx);
+        self.selected = rows
+            .iter()
+            .position(|row| row.id.as_deref() == Some(id.as_slice()))
+            .unwrap_or(0);
+        self.menu = None;
+        self.drop_at = None;
+        cx.notify();
+    }
+
+    fn take_zone(&mut self, onto: &DropOn, default_zone: u8) -> u8 {
+        match self.drop_at.take() {
+            Some((target, zone)) if &target == onto => zone,
+            _ => default_zone,
+        }
+    }
+
+    fn open_menu(&mut self, row: Shown, at: Point<gpui::Pixels>, cx: &mut Context<Self>) {
+        if let Some(index) = self.rows(cx).iter().position(|item| same_row(item, &row)) {
+            self.selected = index;
+        }
+        self.menu = Some(Menu {
+            at,
+            row,
+            moving: false,
+        });
+        cx.notify();
+    }
+}
+
+impl Render for BookmarkManager {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl gpui::IntoElement {
+        let rows = self.rows(cx);
+        if !rows.is_empty() {
+            self.selected = self.selected.min(rows.len() - 1);
+        }
+        let place = self.group.place();
+        let selected = self.selected;
+        let can_group = group_can_change(place);
+        let can_add = place != Place::Pc;
+        let can_delete = rows.get(selected).is_some_and(|row| row.actions().delete);
+        let menu = self.menu.clone();
+        let search = self.search.clone();
+        let tree = self.tree(cx);
+        let list = self.list(&rows, cx);
+        let edit = self.edit_bar(cx);
+        let flyout = menu.map(|menu| Self::menu_layer(&menu, cx));
+        div()
+            .id("bookmark-manager")
+            .debug_selector(|| "bookmark-manager".to_owned())
+            .key_context("BookmarkManager")
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::on_key))
+            .on_mouse_move(cx.listener(|this, _: &MouseMoveEvent, _, cx| {
+                if !cx.has_active_drag() && this.drop_at.is_some() {
+                    this.drop_at = None;
+                    cx.notify();
+                }
+            }))
+            .size_full()
+            .flex()
+            .flex_col()
+            .min_h_0()
+            .bg(theme::paper())
+            .a11y(gpui::Role::Group, t!("bookmarks.manage").into_owned())
+            .child(search_row(search))
+            .child(
+                div().flex().flex_1().min_h_0().child(tree).child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_w_0()
+                        .min_h_0()
+                        .child(toolbar(can_group, can_add, can_delete, cx))
+                        .children(edit)
+                        .child(list),
+                ),
+            )
+            .children(flyout)
+    }
+}
+
+fn search_row(search: Entity<TextInput>) -> AnyElement {
+    div()
+        .id("bm-search")
+        .debug_selector(|| "bm-search".to_owned())
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(theme::s_8())
+        .px(theme::s_8())
+        .py(theme::s_8())
+        .border_b_1()
+        .border_color(theme::line())
+        .child(
+            svg()
+                .path(Icon::Search.path())
+                .size(theme::icon())
+                .text_color(theme::text_subtle()),
+        )
+        .child(div().flex_1().min_w_0().child(search))
+        .into_any_element()
+}
+
+fn toolbar(
+    can_group: bool,
+    can_add: bool,
+    can_delete: bool,
+    cx: &mut Context<BookmarkManager>,
+) -> AnyElement {
+    let fresh = cx.entity().downgrade();
+    let add = cx.entity().downgrade();
+    let remove = cx.entity().downgrade();
+    div()
+        .flex_none()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap(theme::s_8())
+        .px(theme::s_8())
+        .py(theme::s_8())
+        .border_b_1()
+        .border_color(theme::line())
+        .child(
+            Button::new("bm-new-group", t!("bookmarks.new_group").into_owned())
+                .icon(Icon::FolderPlus)
+                .disabled(!can_group)
+                .on_click(move |_, window, cx| {
+                    let _ = fresh.update(cx, |this, cx| this.new_group(window, cx));
+                }),
+        )
+        .child(
+            Button::new("bm-add-current", t!("bookmarks.add_current").into_owned())
+                .icon(Icon::FolderPlus)
+                .disabled(!can_add)
+                .on_click(move |_, _, cx| {
+                    let _ = add.update(cx, BookmarkManager::add_current);
+                }),
+        )
+        .child(
+            Button::new("bm-delete", t!("menu.delete").into_owned())
+                .icon(Icon::Trash)
+                .disabled(!can_delete)
+                .on_click(move |_, _, cx| {
+                    let _ = remove.update(cx, BookmarkManager::delete_selected);
+                }),
+        )
+        .into_any_element()
+}
+
+impl BookmarkManager {
+    fn edit_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let edit = self.edit.as_ref()?;
+        let save = cx.entity().downgrade();
+        Some(
+            div()
+                .flex_none()
+                .flex()
+                .flex_col()
+                .gap(theme::s_8())
+                .px(theme::s_8())
+                .py(theme::s_8())
+                .border_b_1()
+                .border_color(theme::line())
+                .child(edit.name.clone())
+                .child(edit.path.clone())
+                .child(
+                    Button::new("bm-save", t!("bookmarks.save").into_owned())
+                        .icon(Icon::Check)
+                        .on_click(move |_, window, cx| {
+                            let _ = save.update(cx, |this, cx| this.commit_edit(window, cx));
+                        }),
+                )
+                .into_any_element(),
+        )
+    }
+
+    fn tree(&self, cx: &mut Context<Self>) -> AnyElement {
+        let tree = bookmarks::load(cx);
+        let mut rows = vec![
+            self.fixed_row(
+                "bm-quick",
+                t!("bookmarks.quick_access").into_owned(),
+                Icon::Pin,
+                GroupSel::Quick,
+                DropOn::Quick,
+                false,
+                cx,
+            ),
+            self.fixed_row(
+                "bm-pc",
+                t!("sidebar.this_pc").into_owned(),
+                Icon::Drive,
+                GroupSel::Pc,
+                DropOn::Root,
+                true,
+                cx,
+            ),
+        ];
+        rows.push(self.root_row(&tree, cx));
+        if self.root_open {
+            rows.extend(self.group_rows(&tree, &[], 1, cx));
+        }
+        div()
+            .id("bm-tree")
+            .debug_selector(|| "bm-tree".to_owned())
+            .flex_none()
+            .w(theme::s_16() * 14.)
+            .h_full()
+            .overflow_y_scroll()
+            .border_r_1()
+            .border_color(theme::line())
+            .py(theme::s_8())
+            .a11y(gpui::Role::Tree, t!("bookmarks.tree").into_owned())
+            .children(rows)
+            .into_any_element()
+    }
+
+    fn fixed_row(
+        &self,
+        id: &'static str,
+        label: String,
+        icon: Icon,
+        group: GroupSel,
+        drop: DropOn,
+        read_only: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let selected = self.group == group;
+        let pick = group;
+        let mut row = tree_label(id, label, icon, 0, selected, cx);
+        row = row.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+            cx.stop_propagation();
+            this.select_group(pick.clone(), cx);
+        }));
+        if !read_only {
+            let onto = drop;
+            row = row.on_drop(cx.listener(move |this, drag: &DragId, _, cx| {
+                let onto = onto.clone();
+                let zone = this.take_zone(&onto, 1);
+                this.drop_user(&drag.id, onto, zone, cx);
+            }));
+        }
+        row.into_any_element()
+    }
+
+    fn root_row(&self, tree: &[Bookmark], cx: &mut Context<Self>) -> AnyElement {
+        let selected = self.group == GroupSel::Root;
+        let can_fold = tree.iter().any(Bookmark::is_group);
+        let open = self.root_open;
+        let toggle = cx.entity().downgrade();
+        let label = t!("bookmarks.manager_root").into_owned();
+        div()
+            .id("bm-root")
+            .debug_selector(|| "bm-root".to_owned())
+            .flex()
+            .items_center()
+            .gap(theme::s_4())
+            .pr(theme::s_8())
+            .pl(theme::s_8())
+            .h(theme::h_row())
+            .rounded(theme::r_8())
+            .mx(theme::s_4())
+            .when(selected, |row| row.bg(theme::wash_strong()))
+            .hover(|style| style.bg(theme::wash()))
+            .cursor_pointer()
+            .a11y(gpui::Role::TreeItem, SharedString::from(label.clone()))
+            .when(can_fold, |row| {
+                row.child(
+                    div()
+                        .id("bm-fold-root")
+                        .debug_selector(|| "bm-fold-root".to_owned())
+                        .flex_none()
+                        .child(chevron(open))
+                        .on_click(move |_: &ClickEvent, _, cx| {
+                            cx.stop_propagation();
+                            let _ = toggle.update(cx, |this, cx| {
+                                this.root_open = !this.root_open;
+                                cx.notify();
+                            });
+                        }),
+                )
+            })
+            .child(
+                svg()
+                    .path(Icon::Folder.path())
+                    .size(theme::icon())
+                    .text_color(theme::text_subtle()),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_size(theme::fs_14())
+                    .child(label),
+            )
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                cx.stop_propagation();
+                this.select_group(GroupSel::Root, cx);
+            }))
+            .on_drop(cx.listener(|this, drag: &DragId, _, cx| {
+                this.drop_user(&drag.id, DropOn::Root, 1, cx);
+            }))
+            .into_any_element()
+    }
+
+    fn group_rows(
+        &self,
+        nodes: &[Bookmark],
+        prefix: &[usize],
+        depth: usize,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let mut rows = Vec::new();
+        for (index, node) in nodes.iter().enumerate() {
+            if !node.is_group() {
+                continue;
+            }
+            let mut id = prefix.to_vec();
+            id.push(index);
+            let key = id_key(&id);
+            let selector = format!("bm-group-{key}");
+            let selected = self.group == GroupSel::Node(id.clone());
+            let can_fold = node.children.iter().any(Bookmark::is_group);
+            let open = node.open;
+            let label = label_of(node);
+            let pick = GroupSel::Node(id.clone());
+            let hot = self
+                .drop_at
+                .as_ref()
+                .is_some_and(|(target, _)| target == &DropOn::Tree(id.clone()));
+            let drag = id.clone();
+            let drop_id = id.clone();
+            let move_id = id.clone();
+            let fold_id = id.clone();
+            let spoken = label.clone();
+            let built = div()
+                .id(SharedString::from(selector.as_str()))
+                .debug_selector(move || selector)
+                .flex()
+                .items_center()
+                .gap(theme::s_4())
+                .pr(theme::s_8())
+                .pl(theme::s_16() * depth_scale(depth) + theme::s_8())
+                .h(theme::h_row())
+                .rounded(theme::r_8())
+                .mx(theme::s_4())
+                .when(selected || hot, |row| row.bg(theme::wash_strong()))
+                .hover(|style| style.bg(theme::wash()))
+                .cursor_pointer()
+                .a11y(gpui::Role::TreeItem, SharedString::from(spoken))
+                .when(can_fold, |row| {
+                    let fold_id = fold_id.clone();
+                    let view = cx.entity().downgrade();
+                    let mark = format!("bm-fold-{key}");
+                    row.child(
+                        div()
+                            .id(SharedString::from(mark.as_str()))
+                            .debug_selector(move || mark)
+                            .flex_none()
+                            .child(chevron(open))
+                            .on_click(move |_: &ClickEvent, _, cx| {
+                                cx.stop_propagation();
+                                let fold_id = fold_id.clone();
+                                let _ = view.update(cx, |this, cx| this.toggle_open(&fold_id, cx));
+                            }),
+                    )
+                })
+                .child(
+                    svg()
+                        .path(Icon::Folder.path())
+                        .size(theme::icon())
+                        .text_color(theme::text_subtle()),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .text_size(theme::fs_14())
+                        .child(label),
+                )
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    cx.stop_propagation();
+                    this.select_group(pick.clone(), cx);
+                }))
+                .on_drag(DragId { id: drag }, |_, _, _, cx| cx.new(|_| DragChip))
+                .on_drag_move(
+                    cx.listener(move |this, event: &DragMoveEvent<DragId>, _, cx| {
+                        let y = zone_px((event.event.position.y - event.bounds.origin.y).as_f32());
+                        let h = zone_px(event.bounds.size.height.as_f32());
+                        this.drop_at = Some((
+                            DropOn::Tree(move_id.clone()),
+                            bookmarks::drop_zone(true, y, h),
+                        ));
+                        cx.notify();
+                    }),
+                )
+                .on_drop(cx.listener(move |this, drag: &DragId, _, cx| {
+                    let onto = DropOn::Tree(drop_id.clone());
+                    let zone = this.take_zone(&onto, 1);
+                    this.drop_user(&drag.id, onto, zone, cx);
+                }));
+            rows.push(built.into_any_element());
+            if open {
+                rows.extend(self.group_rows(&node.children, &id, depth + 1, cx));
+            }
+        }
+        rows
+    }
+
+    fn list(&self, rows: &[Shown], cx: &mut Context<Self>) -> AnyElement {
+        let mut body = Vec::new();
+        if rows.is_empty() {
+            body.push(
+                div()
+                    .id("bm-empty")
+                    .debug_selector(|| "bm-empty".to_owned())
+                    .px(theme::s_8())
+                    .py(theme::s_8())
+                    .text_size(theme::fs_14())
+                    .text_color(theme::text_muted())
+                    .a11y(gpui::Role::Label, t!("bookmarks.empty").into_owned())
+                    .child(t!("bookmarks.empty").into_owned())
+                    .into_any_element(),
+            );
+        }
+        for (index, row) in rows.iter().enumerate() {
+            body.push(self.list_row(index, row, cx));
+        }
+        div()
+            .id("bm-list")
+            .debug_selector(|| "bm-list".to_owned())
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .a11y(gpui::Role::ListBox, t!("bookmarks.list").into_owned())
+            .child(list_header())
+            .child(
+                div()
+                    .id("bm-list-scroll")
+                    .debug_selector(|| "bm-list-scroll".to_owned())
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .py(theme::s_4())
+                    .children(body),
+            )
+            .into_any_element()
+    }
+
+    fn list_row(&self, index: usize, row: &Shown, cx: &mut Context<Self>) -> AnyElement {
+        let selector = format!("bm-row-{index}");
+        let selected = index == self.selected;
+        let hot = row.id.as_ref().is_some_and(|id| {
+            self.drop_at
+                .as_ref()
+                .is_some_and(|(target, _)| target == &DropOn::List(id.clone()))
+        });
+        let spoken = if row.path.is_empty() {
+            format!("{}, {}", row.name, row.kind)
+        } else {
+            format!("{}, {}, {}", row.name, row.path, row.kind)
+        };
+        let pick = row.clone();
+        let open = row.clone();
+        let menu_row = row.clone();
+        let renaming = self
+            .rename
+            .as_ref()
+            .is_some_and(|rename| row.id.as_ref() == Some(&rename.id));
+        let name = if let Some(rename) = self.rename.as_ref().filter(|_| renaming) {
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(rename.input.clone())
+                .into_any_element()
+        } else {
+            name_cell(&row.name)
+        };
+        let mut built = div()
+            .id(SharedString::from(selector.as_str()))
+            .debug_selector(move || selector)
+            .flex()
+            .items_center()
+            .gap(theme::s_8())
+            .px(theme::s_8())
+            .h(theme::h_row())
+            .mx(theme::s_4())
+            .rounded(theme::r_8())
+            .when(selected || hot, |row| row.bg(theme::wash_strong()))
+            .hover(|style| style.bg(theme::wash()))
+            .cursor_pointer()
+            .a11y(gpui::Role::ListBoxOption, SharedString::from(spoken))
+            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                cx.stop_propagation();
+                if let Some(index) = this.rows(cx).iter().position(|item| same_row(item, &pick)) {
+                    this.selected = index;
+                }
+                if event.click_count() > 1 {
+                    this.activate(&open, false, window, cx);
+                } else {
+                    this.menu = None;
+                    cx.notify();
+                }
+            }))
+            .child(
+                svg()
+                    .path(row.icon.path())
+                    .size(theme::icon())
+                    .text_color(theme::text_subtle()),
+            )
+            .child(name)
+            .child(path_cell(&row.path))
+            .child(kind_cell(&row.kind))
+            .child(more_button(index, &menu_row, cx));
+        if let Some(id) = row.id.clone() {
+            let drag = id.clone();
+            let move_id = id.clone();
+            let drop_id = id;
+            built = built
+                .on_drag(DragId { id: drag }, |_, _, _, cx| cx.new(|_| DragChip))
+                .on_drag_move(
+                    cx.listener(move |this, event: &DragMoveEvent<DragId>, _, cx| {
+                        let y = zone_px((event.event.position.y - event.bounds.origin.y).as_f32());
+                        let h = zone_px(event.bounds.size.height.as_f32());
+                        this.drop_at = Some((
+                            DropOn::List(move_id.clone()),
+                            bookmarks::drop_zone(false, y, h),
+                        ));
+                        cx.notify();
+                    }),
+                )
+                .on_drop(cx.listener(move |this, drag: &DragId, _, cx| {
+                    let onto = DropOn::List(drop_id.clone());
+                    let zone = this.take_zone(&onto, 2);
+                    this.drop_user(&drag.id, onto, zone, cx);
+                }));
+        }
+        built.into_any_element()
+    }
+}
+
+fn more_button(index: usize, row: &Shown, cx: &mut Context<BookmarkManager>) -> AnyElement {
+    let selector = format!("bm-more-{index}");
+    let row = row.clone();
+    let view = cx.entity().downgrade();
+    IconButton::new(
+        SharedString::from(selector),
+        Icon::More,
+        t!("bookmarks.row_menu").into_owned(),
+    )
+    .size(IconButtonSize::Compact)
+    .quiet()
+    .on_click(move |event: &ClickEvent, _, cx| {
+        cx.stop_propagation();
+        let row = row.clone();
+        let _ = view.update(cx, |this, cx| this.open_menu(row, event.position(), cx));
+    })
+    .into_any_element()
+}
+
+impl BookmarkManager {
+    fn menu_layer(menu: &Menu, cx: &mut Context<Self>) -> AnyElement {
+        let rows = if menu.moving {
+            Self::move_rows(menu, cx)
+        } else {
+            Self::command_rows(menu, cx)
+        };
+        let panel = div()
+            .id("bm-menu")
+            .debug_selector(|| "bm-menu".to_owned())
+            .min_w(theme::s_16() * 10.)
+            .max_w(theme::s_16() * 16.)
+            .max_h(theme::s_16() * 20.)
+            .overflow_y_scroll()
+            .py(theme::s_4())
+            .rounded(theme::r_8())
+            .bg(theme::overlay())
+            .shadow(theme::elev_menu())
+            .occlude()
+            .a11y(gpui::Role::Menu, t!("bookmarks.row_menu").into_owned())
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+            .children(rows);
+        div()
+            .child(
+                deferred(
+                    anchored().position(point(px(0.), px(0.))).child(
+                        div()
+                            .id("bm-scrim")
+                            .debug_selector(|| "bm-scrim".to_owned())
+                            .size_full()
+                            .occlude()
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                                    cx.stop_propagation();
+                                    this.menu = None;
+                                    cx.notify();
+                                }),
+                            )
+                            .on_mouse_down(
+                                MouseButton::Right,
+                                cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                                    cx.stop_propagation();
+                                    this.menu = None;
+                                    cx.notify();
+                                }),
+                            ),
+                    ),
+                )
+                .with_priority(1),
+            )
+            .child(
+                deferred(
+                    anchored()
+                        .position(menu.at)
+                        .snap_to_window_with_margin(theme::s_8())
+                        .child(panel),
+                )
+                .with_priority(2),
+            )
+            .into_any_element()
+    }
+
+    fn command_rows(menu: &Menu, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let actions = menu.row.actions();
+        let row = menu.row.clone();
+        let mut rows = vec![
+            command(
+                "bm-open",
+                t!("menu.open").into_owned(),
+                Icon::Open,
+                actions.open,
+                {
+                    let row = row.clone();
+                    move |this, window, cx| this.activate(&row, false, window, cx)
+                },
+            ),
+            command(
+                "bm-open-tab",
+                t!("sidebar.open_in_new_tab").into_owned(),
+                Icon::TabNew,
+                actions.new_tab,
+                {
+                    let row = row.clone();
+                    move |this, window, cx| this.activate(&row, true, window, cx)
+                },
+            ),
+            command(
+                "bm-copy",
+                t!("menu.copy_path").into_owned(),
+                Icon::CopyPath,
+                actions.copy,
+                {
+                    let row = row.clone();
+                    move |this, _, cx| this.copy_path(&row, cx)
+                },
+            ),
+            command(
+                "bm-edit",
+                t!("bookmarks.edit_place").into_owned(),
+                Icon::Rename,
+                actions.edit,
+                {
+                    let row = row.clone();
+                    move |this, window, cx| this.begin_edit(&row, window, cx)
+                },
+            ),
+            command(
+                "bm-rename",
+                t!("menu.rename").into_owned(),
+                Icon::Rename,
+                actions.rename,
+                {
+                    let row = row.clone();
+                    move |this, window, cx| this.rename_row(&row, window, cx)
+                },
+            ),
+        ];
+        let can_move = row
+            .id
+            .as_ref()
+            .is_some_and(|id| !move_targets(id, cx).is_empty())
+            && actions.move_to;
+        rows.push(command(
+            "bm-move",
+            t!("bookmarks.move_pick").into_owned(),
+            Icon::Folder,
+            can_move,
+            |this, _, cx| {
+                if let Some(menu) = this.menu.as_mut() {
+                    menu.moving = true;
+                }
+                cx.notify();
+            },
+        ));
+        let delete_label = if row.place == Place::Quick {
+            t!("bookmarks.unpin").into_owned()
+        } else {
+            t!("menu.delete").into_owned()
+        };
+        rows.push(command(
+            "bm-delete",
+            delete_label,
+            Icon::Trash,
+            actions.delete,
+            move |this, _, cx| this.delete_row(&row, cx),
+        ));
+        rows.into_iter().map(|build| build(cx)).collect()
+    }
+
+    fn move_rows(menu: &Menu, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let Some(id) = menu.row.id.clone() else {
+            return vec![empty_target()];
+        };
+        let targets = move_targets(&id, cx);
+        if targets.is_empty() {
+            return vec![empty_target()];
+        }
+        targets
+            .into_iter()
+            .enumerate()
+            .map(|(index, (parent, label))| {
+                let row = menu.row.clone();
+                let id = format!("bm-target-{index}");
+                let view = cx.entity().downgrade();
+                MenuRow::new(SharedString::from(id), SharedString::from(label))
+                    .icon(Icon::Folder)
+                    .on_click(move |_, _, cx| {
+                        let row = row.clone();
+                        let parent = parent.clone();
+                        let _ = view.update(cx, |this, cx| {
+                            this.menu = None;
+                            this.move_row(&row, &parent, cx);
+                        });
+                    })
+                    .into_any_element()
+            })
+            .collect()
+    }
+}
+
+type CommandBuild = Box<dyn FnOnce(&mut Context<BookmarkManager>) -> AnyElement>;
+
+fn command(
+    id: &'static str,
+    label: String,
+    icon: Icon,
+    enabled: bool,
+    go: impl Fn(&mut BookmarkManager, &mut Window, &mut Context<BookmarkManager>) + 'static,
+) -> CommandBuild {
+    Box::new(move |cx| {
+        let view = cx.entity().downgrade();
+        let mut row = MenuRow::new(id, SharedString::from(label.clone()))
+            .icon(icon)
+            .disabled(!enabled);
+        if enabled {
+            row = row.on_click(move |_, window, cx| {
+                let _ = view.update(cx, |this, cx| go(this, window, cx));
+            });
+        }
+        row.into_any_element()
+    })
+}
+
+fn empty_target() -> AnyElement {
+    MenuRow::new("bm-target-empty", t!("bookmarks.empty").into_owned())
+        .disabled(true)
+        .into_any_element()
+}
+
+fn list_header() -> AnyElement {
+    div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(theme::s_8())
+        .px(theme::s_8())
+        .h(theme::h_row())
+        .text_size(theme::fs_14())
+        .text_color(theme::text_subtle())
+        .border_b_1()
+        .border_color(theme::line())
+        .child(div().flex_none().w(theme::icon()))
+        .child(header_cell(
+            "bm-col-name",
+            t!("bookmarks.col_name").into_owned(),
+            true,
+        ))
+        .child(header_cell(
+            "bm-col-path",
+            t!("bookmarks.col_path").into_owned(),
+            true,
+        ))
+        .child(header_cell(
+            "bm-col-kind",
+            t!("bookmarks.col_kind").into_owned(),
+            false,
+        ))
+        .child(div().flex_none().w(theme::h_ctl_xs()))
+        .into_any_element()
+}
+
+fn header_cell(id: &'static str, label: String, grow: bool) -> AnyElement {
+    let spoken = label.clone();
+    let mut cell = div()
+        .id(id)
+        .debug_selector(move || id.to_owned())
+        .overflow_hidden()
+        .whitespace_nowrap()
+        .a11y(gpui::Role::Label, SharedString::from(spoken))
+        .child(label);
+    cell = if grow {
+        cell.flex_1().min_w_0()
+    } else {
+        cell.flex_none().w(theme::s_16() * 6.)
+    };
+    cell.into_any_element()
+}
+
+fn name_cell(name: &str) -> AnyElement {
+    div()
+        .flex_1()
+        .min_w_0()
+        .overflow_hidden()
+        .whitespace_nowrap()
+        .text_size(theme::fs_14())
+        .text_color(theme::text())
+        .child(name.to_owned())
+        .into_any_element()
+}
+
+fn path_cell(path: &str) -> AnyElement {
+    div()
+        .flex_1()
+        .min_w_0()
+        .overflow_hidden()
+        .whitespace_nowrap()
+        .text_size(theme::fs_14())
+        .text_color(theme::text_muted())
+        .child(path.to_owned())
+        .into_any_element()
+}
+
+fn kind_cell(kind: &str) -> AnyElement {
+    div()
+        .flex_none()
+        .w(theme::s_16() * 6.)
+        .overflow_hidden()
+        .whitespace_nowrap()
+        .text_size(theme::fs_14())
+        .text_color(theme::text_muted())
+        .child(kind.to_owned())
+        .into_any_element()
+}
+
+fn tree_label(
+    id: &str,
+    label: String,
+    icon: Icon,
+    depth: usize,
+    selected: bool,
+    _: &mut Context<BookmarkManager>,
+) -> Stateful<gpui::Div> {
+    let selector = id.to_owned();
+    div()
+        .id(SharedString::from(selector.as_str()))
+        .debug_selector(move || selector)
+        .flex()
+        .items_center()
+        .gap(theme::s_4())
+        .pr(theme::s_8())
+        .pl(theme::s_16() * depth_scale(depth) + theme::s_8())
+        .h(theme::h_row())
+        .rounded(theme::r_8())
+        .mx(theme::s_4())
+        .when(selected, |row| row.bg(theme::wash_strong()))
+        .hover(|style| style.bg(theme::wash()))
+        .cursor_pointer()
+        .a11y(gpui::Role::TreeItem, SharedString::from(label.clone()))
+        .child(
+            svg()
+                .path(icon.path())
+                .size(theme::icon())
+                .text_color(theme::text_subtle()),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_size(theme::fs_14())
+                .child(label),
+        )
+}
+
+fn depth_scale(depth: usize) -> f32 {
+    f32::from(u8::try_from(depth).unwrap_or(u8::MAX))
+}
+
+fn zone_px(value: f32) -> i32 {
+    // A million pixels is past any row, and it is exact in both f32 and i32.
+    const LIMIT: f32 = 1_000_000.;
+    if !value.is_finite() {
+        return 0;
+    }
+    let rounded = value.clamp(-LIMIT, LIMIT).round();
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "rounded is finite and inside a range i32 holds exactly"
+    )]
+    {
+        rounded as i32
+    }
+}
+
+fn chevron(open: bool) -> AnyElement {
+    svg()
+        .path(Icon::ChevronRight.path())
+        .size(theme::icon())
+        .text_color(theme::text_subtle())
+        .when(open, |icon| {
+            icon.with_transformation(gpui::Transformation::rotate(gpui::radians(
+                std::f32::consts::FRAC_PI_2,
+            )))
+        })
+        .into_any_element()
+}
+
+fn user_rows(nodes: &[Bookmark], prefix: &[usize], query: &str) -> Vec<Shown> {
+    let mut out = Vec::new();
+    walk_user(nodes, prefix, query, !query.trim().is_empty(), &mut out);
+    out
+}
+
+fn walk_user(nodes: &[Bookmark], prefix: &[usize], query: &str, deep: bool, out: &mut Vec<Shown>) {
+    for (index, node) in nodes.iter().enumerate() {
+        let mut id = prefix.to_vec();
+        id.push(index);
+        let name = label_of(node);
+        if hits(&name, &node.path, query) {
+            out.push(shown_node(node, name, id.clone()));
+        }
+        if deep && node.is_group() {
+            walk_user(&node.children, &id, query, true, out);
+        }
+    }
+}
+
+fn shown_node(node: &Bookmark, name: String, id: Vec<usize>) -> Shown {
+    Shown {
+        icon: if node.is_group() {
+            Icon::Folder
+        } else if node.is_file() {
+            Icon::FileExt
+        } else {
+            Icon::Folder
+        },
+        path: node.path.clone(),
+        kind: kind_of(node),
+        place: Place::User,
+        group: node.is_group(),
+        file: node.is_file(),
+        launches: node.launches(),
+        path_buf: node.path_buf(),
+        name,
+        id: Some(id),
+    }
+}
+
+fn shown_link(place: Place) -> impl Fn(LinkItem) -> Shown {
+    move |link| Shown {
+        icon: link.icon,
+        name: link.label.clone(),
+        path: link.path.display().to_string(),
+        kind: t!("bookmarks.kind_folder").into_owned(),
+        place,
+        group: false,
+        file: false,
+        launches: false,
+        id: None,
+        path_buf: link.path,
+    }
+}
+
+fn quick_rows(cx: &App, query: &str) -> Vec<Shown> {
+    super::bookmarks_bar::quick_links(cx)
+        .into_iter()
+        .filter(|link| hits(&link.label, &link.path.to_string_lossy(), query))
+        .map(shown_link(Place::Quick))
+        .collect()
+}
+
+fn kind_of(node: &Bookmark) -> String {
+    if node.is_group() {
+        t!("bookmarks.kind_group").into_owned()
+    } else if node.launches() {
+        t!("bookmarks.kind_link").into_owned()
+    } else if node.is_file() {
+        t!("bookmarks.kind_file").into_owned()
+    } else {
+        t!("bookmarks.kind_folder").into_owned()
+    }
+}
+
+fn label_of(node: &Bookmark) -> String {
+    let label = bookmarks::label_of(node);
+    if label.is_empty() {
+        t!("bookmarks.group_name").into_owned()
+    } else {
+        label
+    }
+}
+
+fn move_targets(id: &[usize], cx: &App) -> Vec<(Vec<usize>, String)> {
+    let tree = bookmarks::load(cx);
+    let mut out = Vec::new();
+    if id.len() > 1 {
+        out.push((Vec::new(), t!("bookmarks.manager_root").into_owned()));
+    }
+    let parent = &id[..id.len().saturating_sub(1)];
+    for (target, label) in bookmarks::group_targets(&tree, id) {
+        if target.as_slice() == parent {
+            continue;
+        }
+        out.push((target, label));
+    }
+    out
+}
+
+fn same_row(left: &Shown, right: &Shown) -> bool {
+    left.place == right.place
+        && left.id == right.id
+        && left.path == right.path
+        && left.name == right.name
+}
+
+fn id_key(id: &[usize]) -> String {
+    id.iter()
+        .map(usize::to_string)
+        .collect::<Vec<_>>()
+        .join("-")
+}
+
+fn reveal_groups(tree: &mut [Bookmark], parent: &[usize]) {
+    let mut prefix = Vec::new();
+    for index in parent {
+        prefix.push(*index);
+        bookmarks::set_open(tree, &prefix, true);
+    }
+}
+
+/// The manager open in one tab. A second request focuses that tab.
+pub(super) struct ManagerPage {
+    pub(super) view: Entity<BookmarkManager>,
+    pub(super) owner: super::pages::Owner,
+}
+
+impl Workspace {
+    pub(super) fn manager_open(&self) -> bool {
+        self.pages
+            .manager
+            .as_ref()
+            .is_some_and(|page| self.shows(&page.owner))
+    }
+
+    pub(super) fn open_bookmark_manager(
+        &mut self,
+        _: &OpenBookmarkManager,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.close_bookmark_menu();
+        let existing = self.pages.manager.as_ref().map(|page| page.owner.clone());
+        if self.go_to_page(existing.as_ref(), window, cx) {
+            if let Some(handle) = self.manager_focus(cx) {
+                window.focus(&handle, cx);
+            }
+            cx.notify();
+            return;
+        }
+        self.open_page_tab(window, cx);
+        self.show_manager(window, cx);
+    }
+
+    fn show_manager(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let ws = cx.entity().downgrade();
+        let view = cx.new(|cx| BookmarkManager::new(ws, window, cx));
+        let focus = view.read(cx).focus_handle(cx);
+        window.focus(&focus, cx);
+        self.pages.manager = Some(ManagerPage {
+            view,
+            owner: self.owner_here(true, cx),
+        });
+        cx.notify();
+    }
+
+    pub(super) fn manager_focus(&self, cx: &App) -> Option<FocusHandle> {
+        self.pages
+            .manager
+            .as_ref()
+            .map(|page| page.view.read(cx).focus_handle(cx))
+    }
+
+    /// Called before paint: closes the manager once its tab is gone or has navigated elsewhere.
+    pub(super) fn manager_follow_navigation(&mut self, cx: &App) {
+        let Some(page) = &self.pages.manager else {
+            return;
+        };
+        if !self.owner_alive(&page.owner, cx) {
+            self.pages.manager = None;
+        }
+    }
+
+    pub(super) fn focus_manager_search(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(page) = &self.pages.manager else {
+            return false;
+        };
+        if !self.shows(&page.owner) {
+            return false;
+        }
+        page.view
+            .update(cx, |manager, cx| manager.focus_search(window, cx));
+        true
+    }
+
+    pub(super) fn render_manager_page(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let page = self
+            .pages
+            .manager
+            .as_ref()
+            .filter(|page| self.shows(&page.owner))?;
+        let in_title = Self::tabs_in_title(cx);
+        let top_bar = (!in_title).then(|| {
+            let middle = Self::page_title_middle(
+                t!("bookmarks.manage").into_owned(),
+                Icon::Pin,
+                None,
+                ["bm-drag", "bm-drag-end"],
+                &cx.entity().downgrade(),
+                window,
+                cx,
+            );
+            div()
+                .h(theme::h_bar())
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(theme::s_8())
+                .pr(theme::s_8())
+                .children(Self::page_lead(cx))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .flex()
+                        .items_center()
+                        .gap(theme::s_8())
+                        .children(middle),
+                )
+                .children(self.page_caption(window, cx))
+                .into_any_element()
+        });
+        Some(
+            div()
+                .id("bookmark-manager-page")
+                .debug_selector(|| "bookmark-manager-page".to_owned())
+                .flex_1()
+                .min_w_0()
+                .h_full()
+                .flex()
+                .flex_col()
+                .children(top_bar)
+                .children(self.tab_strip_under_bar(window, cx))
+                .when(!in_title && Self::bookmarks_bar_shown(cx), |page| {
+                    page.child(self.render_bookmarks_bar(window, cx))
+                })
+                .child(
+                    div()
+                        .relative()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_h_0()
+                        .mr(theme::paper_gap())
+                        .mb(theme::paper_gap())
+                        .rounded(theme::r_paper())
+                        .bg(theme::paper())
+                        .shadow(theme::elev_2())
+                        .overflow_hidden()
+                        .child(page.view.clone()),
+                )
+                .into_any_element(),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Place, group_can_change, hits, item_actions};
+
+    #[test]
+    fn search_matches_name_or_path_ignoring_case() {
+        assert!(hits("Notes", r"C:\Work", ""));
+        assert!(hits("Notes", r"C:\Work", "  "));
+        assert!(hits("Notes", r"C:\Work", "note"));
+        assert!(hits("Notes", r"C:\Work", r"c:\work"));
+        assert!(!hits("Notes", r"C:\Work", "desk"));
+    }
+
+    #[test]
+    fn fixed_groups_keep_their_rules() {
+        let pc = item_actions(Place::Pc, false, false);
+        assert!(!pc.open && !pc.new_tab && !pc.copy && !pc.edit);
+        assert!(!pc.rename && !pc.move_to && !pc.delete);
+
+        let quick = item_actions(Place::Quick, false, false);
+        assert!(quick.open && quick.new_tab && quick.copy && quick.delete);
+        assert!(!quick.edit && !quick.rename && !quick.move_to);
+
+        let group = item_actions(Place::User, true, false);
+        assert!(group.open && group.rename && group.move_to && group.delete);
+        assert!(!group.new_tab && !group.copy && !group.edit);
+
+        let folder = item_actions(Place::User, false, false);
+        assert!(folder.open && folder.new_tab && folder.copy && folder.edit);
+        assert!(folder.rename && folder.move_to && folder.delete);
+
+        let file = item_actions(Place::User, false, true);
+        assert!(!file.new_tab);
+        assert!(file.edit && file.delete);
+
+        assert!(!group_can_change(Place::Quick));
+        assert!(!group_can_change(Place::Pc));
+        assert!(group_can_change(Place::User));
+    }
+}

@@ -60,6 +60,7 @@ impl Render for Workspace {
         self.sync_locks(cx);
         self.sync_panes(cx);
         self.settings_follow_navigation(cx);
+        self.manager_follow_navigation(cx);
         self.recycle_follow_navigation(cx);
         self.home_follow_navigation(cx);
         self.home_sync_favorite_images(window, cx);
@@ -136,6 +137,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::open_palette))
             .on_action(cx.listener(Self::open_command_palette))
             .on_action(cx.listener(Self::open_settings))
+            .on_action(cx.listener(Self::open_bookmark_manager))
             .on_action(cx.listener(Self::close_active))
             .on_action(cx.listener(Self::reopen_closed_tab))
             .on_action(cx.listener(Self::next_tab))
@@ -169,6 +171,9 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, a: &crate::explorer::FocusFilter, window, cx| {
                 // A page with a search box of its own (the Recycle Bin, Home) keeps the key
                 // (#559); otherwise the page steps aside for the folder under it (#77).
+                if this.focus_manager_search(window, cx) {
+                    return;
+                }
                 if !this.focus_page_search(window, cx) {
                     this.page_key(window, cx, |e, window, cx| e.focus_filter(a, window, cx));
                 }
@@ -379,20 +384,23 @@ impl Workspace {
         // Settings and Recycle Bin pages replace the panes; the sidebar stays.
         let content = match self.render_settings_page(window, cx) {
             Some(page) => page,
-            None => match self.render_recycle_page(window, cx) {
+            None => match self.render_manager_page(window, cx) {
                 Some(page) => page,
-                None => match self.render_home_page(window, cx) {
+                None => match self.render_recycle_page(window, cx) {
                     Some(page) => page,
-                    None => {
-                        if let Some(page) = self.render_whats_new_page(window, cx) {
-                            page
-                        } else if let Some(page) = self.render_welcome_page(window, cx) {
-                            page
-                        } else {
-                            self.hand_start_clock(start_clock, cx);
-                            self.render_panes(window, cx)
+                    None => match self.render_home_page(window, cx) {
+                        Some(page) => page,
+                        None => {
+                            if let Some(page) = self.render_whats_new_page(window, cx) {
+                                page
+                            } else if let Some(page) = self.render_welcome_page(window, cx) {
+                                page
+                            } else {
+                                self.hand_start_clock(start_clock, cx);
+                                self.render_panes(window, cx)
+                            }
                         }
-                    }
+                    },
                 },
             },
         };
