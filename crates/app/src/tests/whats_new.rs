@@ -559,7 +559,10 @@ fn cards_with_pictures_follow_the_width(cx: &mut TestAppContext) {
         .map(|n| n.description().to_owned());
     assert_eq!(group.as_deref(), Some("First"), "no issue numbers");
 
-    cx.simulate_resize(gpui::size(gpui::px(1080.), gpui::px(3000.)));
+    cx.simulate_resize(gpui::size(
+        gpui::px(1080.) + crate::theme::tab_column_width(),
+        gpui::px(3000.),
+    ));
     cx.run_until_parked();
     let [one, two, three, four] = drawn(cx, cards);
     assert!(near(two.top(), three.top()) && near(three.top(), four.top()));
@@ -567,7 +570,10 @@ fn cards_with_pictures_follow_the_width(cx: &mut TestAppContext) {
     assert!(near(one.size.height, first.size.height), "{one:?}");
     assert!(two.size.height > second.size.height + gpui::px(20.));
 
-    cx.simulate_resize(gpui::size(gpui::px(720.), gpui::px(3000.)));
+    cx.simulate_resize(gpui::size(
+        gpui::px(720.) + crate::theme::tab_column_width(),
+        gpui::px(3000.),
+    ));
     cx.run_until_parked();
     let [one, two, _, four] = drawn(cx, cards);
     let [first, ..] = drawn(cx, pictures);

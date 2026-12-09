@@ -204,9 +204,13 @@ struct Tab {
     active_pane: usize,
     /// How `panes` are arranged. Length matches `panes`.
     grid: grid::Grid,
-    /// Pinned tabs sit at the top of the list (always a prefix of `Workspace::tabs`), look
-    /// compact, and middle click, "Close other tabs" and "Close all tabs" leave them open.
+    /// Lock. The stored name stays `pinned`: the flag already kept the tab from closing
+    /// (middle click, close others, close all) and sent navigation to a new tab. The menu
+    /// says Lock. Locked tabs still sit at the top of the list (always a prefix of
+    /// `Workspace::tabs`) and look compact. Ctrl+W leaves them open too.
     pinned: bool,
+    /// Soft row tint, `0xRRGGBB`, or none.
+    color: Option<u32>,
     /// A pinned tab's own name, shown instead of its folder's and saved with the pin. Only
     /// meaningful while `pinned`; `None` shows the folder's name.
     name: Option<String>,
@@ -244,6 +248,7 @@ impl Tab {
             active_pane: 0,
             grid: grid::Grid::single(),
             pinned: false,
+            color: None,
             name: None,
             synced: false,
             compare: None,
@@ -344,9 +349,15 @@ enum Startup {
 /// The window's dividers being dragged. Each drag starts on its divider's press and ends with
 /// the drag; the window shows the resize cursor meanwhile.
 #[derive(Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "one flag per divider being dragged"
+)]
 pub(crate) struct Dividers {
     /// Dragging the sidebar edge: the live width is kept in the theme and saved on release.
     pub(crate) sidebar: bool,
+    /// Dragging the tab column's right edge.
+    pub(crate) tab_column: bool,
     /// Dragging a vertical divider between two columns.
     panes: bool,
     /// Dragging a horizontal divider between two rows of one column.

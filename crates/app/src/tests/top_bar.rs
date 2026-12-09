@@ -790,7 +790,12 @@ fn the_buttons_fold_by_the_width_alone(cx: &mut TestAppContext) {
 /// the pane and the buttons there is room for beside it show, as in a shallow folder.
 #[gpui::test]
 fn a_960_px_window_keeps_the_buttons_in_a_deep_folder(cx: &mut TestAppContext) {
+    // The pane is as wide as it was in a 960 px window before the tab column took its share.
+    // The column's width is known only after the workspace applies the look, so widen then.
     let (_ws, view, cx) = open_pair(cx, 960.);
+    let wide = 960. + f32::from(crate::theme::tab_column_width());
+    cx.simulate_resize(size(px(wide), px(650.)));
+    settle(cx);
     select_one(cx, &view);
     let deep = row_drawn(cx);
     assert!(

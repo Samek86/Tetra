@@ -74,7 +74,7 @@ impl Workspace {
     /// Height the vertical tab list keeps when the sidebar runs out of room: up to three tabs.
     pub(super) fn tab_list_min_height(tabs: usize) -> Pixels {
         let shown = tabs.min(3) as f32;
-        (theme::h_row_side() + theme::s_2()) * shown
+        (theme::h_row_side() + theme::s_4()) * shown
     }
 
     /// Drops a tab onto empty space in the tab strip or list: moves it to the end.
@@ -117,7 +117,7 @@ impl Sidebar {
     fn tab_pin_button(&self, ix: usize) -> IconButton {
         IconButton::new(
             ("tab-pin", ix),
-            Icon::Pin,
+            Icon::Lock,
             t!("sidebar.unpin_tab").into_owned(),
         )
         .size(IconButtonSize::Small)
@@ -156,6 +156,7 @@ impl Sidebar {
         &self,
         ix: usize,
         strip_close: bool,
+        in_strip: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let tabs = &self.props.tabs;
@@ -167,7 +168,9 @@ impl Sidebar {
         let title = tab.title.clone();
         let count = super::super::grid::pane_count(tab.panes);
         let close_button = self.tab_close_button(ix);
-        let horizontal = Workspace::horizontal_tabs(cx);
+        // The strip (horizontal layout, or the bar shown while the sidebar is collapsed) and the
+        // vertical column share this row. `in_strip` is the strip's look.
+        let horizontal = in_strip;
         // Tabs on top: the close button sits over the end of the tab and takes its room from the
         // title only where it shows (the active tab, the one under the pointer), so the other
         // titles keep it (#533). The title doesn't move, its end is cut sooner.
@@ -208,6 +211,21 @@ impl Sidebar {
             .cursor_pointer()
             // Slides from the old position after a reorder (the offset is relative).
             .relative()
+            .when_some(tab.color, |d, color| d.bg(theme::tab_row_tint(color)))
+            // The active tab in the column: a bar on the left. A tinted tab uses its own color.
+            .when(!horizontal && active, |d| {
+                let bar = tab.color.map_or_else(theme::signal, theme::tab_swatch);
+                d.child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .top(theme::s_4())
+                        .bottom(theme::s_4())
+                        .w(theme::s_4())
+                        .rounded(theme::r_4())
+                        .bg(bar),
+                )
+            })
             // The active tab shares the paper surface with the list.
             .when(active, |d| {
                 // Drawn by the tab once its highlight has travelled here (#605).

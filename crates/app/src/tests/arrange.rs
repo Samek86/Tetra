@@ -260,7 +260,8 @@ fn shift_alt_moves_a_sidebar_section_and_says_where(cx: &mut TestAppContext) {
     settle(cx);
     assert!(current(cx).sidebar_order.is_empty());
 
-    // The tabs move up past Network, which goes below them.
+    // The tabs key still moves in the stored order. The tab column stays to the right of the
+    // places and does not split them, so nothing is drawn below the tabs.
     assert!(!drawn(cx, "sidebar-places-below"));
     cx.simulate_keystrokes("escape");
     settle(cx);
@@ -272,9 +273,8 @@ fn shift_alt_moves_a_sidebar_section_and_says_where(cx: &mut TestAppContext) {
         ["home", "favorites", "this_pc", "tabs", "network"]
     );
     assert!(told(cx, &crate::layout::moved_text(Item::Tabs, 3, 5)));
-    assert!(drawn(cx, "sidebar-places-below"));
-    assert!(bounds(cx, "network-header").top() > bounds(cx, "tabs-header").top());
-    assert!(bounds(cx, "this-pc-header").top() < bounds(cx, "tabs-header").top());
+    assert!(!drawn(cx, "sidebar-places-below"));
+    assert!(bounds(cx, "tabs-header").left() > bounds(cx, "this-pc-header").right());
 }
 
 /// "Reset sidebar sections" puts them back as built at once; the notice's Undo brings back the
@@ -290,8 +290,8 @@ fn a_region_resets_at_once_with_undo(cx: &mut TestAppContext) {
     });
     let before = current(cx);
     assert!(
-        drawn(cx, "sidebar-places-below"),
-        "favorites below the tabs"
+        !drawn(cx, "sidebar-places-below"),
+        "a saved tabs key does not split the places"
     );
     side_menus::right_click(cx, "tab-list-end");
     pick(cx, &t!("layout.reset_sidebar"));
@@ -395,8 +395,10 @@ fn the_pane_bar_folds_with_the_users_order(cx: &mut TestAppContext) {
         st.pane_bar_hidden = vec!["cut".to_owned()];
     });
     let mut seen_folded = false;
-    // Down to the window's minimum width (720).
-    for width in (720..=1600_u16).rev().step_by(20) {
+    // Down to the content width a 720 px window had before the tab column: the panes start
+    // after the favorites and the tab column, so the window is wider by that column.
+    let extra = f32::from(crate::theme::tab_column_width()).round() as u16;
+    for width in ((720 + extra)..=1600).rev().step_by(20) {
         cx.simulate_resize(size(px(f32::from(width)), px(900.)));
         settle(cx);
         select_one(cx, &view);

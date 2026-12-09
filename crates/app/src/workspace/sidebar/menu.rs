@@ -44,7 +44,8 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
     use SidebarAction as A;
     Some(match action {
         A::OpenInNewTab(_) | A::OpenRecycleInNewTab | A::SwitchToTab(_) => Icon::TabOpen,
-        A::TogglePin(_) | A::SetRecyclePinned(_) | A::TogglePinTab(_) => Icon::Pin,
+        A::TogglePin(_) | A::SetRecyclePinned(_) => Icon::Pin,
+        A::TogglePinTab(_) => Icon::Lock,
         A::MoveToList(_) => Icon::ViewList,
         A::MoveToTiles(_) => Icon::ViewGrid,
         A::RenamePlace(_) | A::RenameFavorite(_) | A::RenameTab(_) => Icon::Rename,
@@ -97,7 +98,8 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         | A::CloseTabsAfter(_)
         | A::CloseDuplicateTabs
         | A::OpenWorkspace { .. }
-        | A::MoreWorkspaces => return None,
+        | A::MoreWorkspaces
+        | A::SetTabColor { .. } => return None,
     })
 }
 
@@ -140,6 +142,7 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         A::Unsplit(_) => "unsplit",
         A::CloseSide(_) => "close_side",
         A::SaveWorkspace => "save_ws",
+        A::SetTabColor { color, .. } => return tab_color_access(*color),
         A::WindowMinimize => "win_min",
         A::WindowMaximize => "win_max",
         A::WindowRestore => "win_restore",
@@ -167,6 +170,24 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         | A::SplitRight { .. }
         | A::SplitBelow { .. }
         | A::ClosePane { .. } => return None,
+    })
+}
+
+/// The `access.*` name of a tab-color row. A color that is not one of the presets takes none.
+fn tab_color_access(color: Option<u32>) -> Option<&'static str> {
+    const NAMES: [&str; 8] = [
+        "tab_color_red",
+        "tab_color_orange",
+        "tab_color_yellow",
+        "tab_color_green",
+        "tab_color_teal",
+        "tab_color_blue",
+        "tab_color_purple",
+        "tab_color_pink",
+    ];
+    Some(match color {
+        None => "tab_color_none",
+        Some(color) => NAMES[crate::theme::TAB_TINTS.iter().position(|c| *c == color)?],
     })
 }
 
@@ -216,7 +237,7 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         | A::RequireSecure(_)
         | A::MapDrive => 2,
         A::OpenTerminal(_) | A::OpenInExplorer(_) | A::CopyPath(_) | A::Properties(..) => 3,
-        A::TogglePinTab(_) | A::RenameTab(_) | A::DuplicateTab(_) => 4,
+        A::TogglePinTab(_) | A::RenameTab(_) | A::DuplicateTab(_) | A::SetTabColor { .. } => 4,
         A::CloseTab(_)
         | A::CloseOtherTabs(_)
         | A::CloseTabsAfter(_)
@@ -804,7 +825,8 @@ impl Workspace {
             .iter()
             .enumerate()
             .map(|(ix, (label, action))| {
-                let checked = matches!(action, SidebarAction::ToggleFollow(true));
+                let checked = matches!(action, SidebarAction::ToggleFollow(true))
+                    || matches!(action, SidebarAction::SetTabColor { picked: true, .. });
                 div()
                     .id(("sidebar-menu-a11y", ix))
                     .a11y_menu_item(
@@ -1009,9 +1031,21 @@ impl Workspace {
             let shortcut = self.menu_shortcut(&action, cx);
             let enabled = self.menu_row_enabled(&action);
             // "Expand to open folder" in the menu of the sidebar's empty space has its check.
-            let checked = matches!(action, SidebarAction::ToggleFollow(true));
+            // A tab color that is on is checked the same way.
+            let checked = matches!(action, SidebarAction::ToggleFollow(true))
+                || matches!(action, SidebarAction::SetTabColor { picked: true, .. });
+            let swatch = match &action {
+                SidebarAction::SetTabColor {
+                    color: Some(color), ..
+                } => Some(theme::tab_swatch(*color)),
+                _ => None,
+            };
             // A history folder is drawn as a folder; the other rows get their command's icon.
-            let glyph = if folder { None } else { menu_glyph(&action) };
+            let glyph = if folder || swatch.is_some() {
+                None
+            } else {
+                menu_glyph(&action)
+            };
             let mark = div()
                 .size(theme::icon())
                 .flex_none()
@@ -1020,6 +1054,9 @@ impl Workspace {
                 .justify_center()
                 .when(folder, |d| {
                     d.child(kind_icon(FileKind::Folder, theme::icon()))
+                })
+                .when_some(swatch, |d, color| {
+                    d.child(div().size(theme::s_16()).rounded(theme::r_4()).bg(color))
                 })
                 .children(glyph.map(|glyph| {
                     svg()
@@ -1287,7 +1324,54 @@ impl Workspace {
         ));
         items.extend(folder);
         // Its key (Ctrl+W) is on the right of the row (`menu_shortcut`).
-        items.push(row(t!("sidebar.close_tab"), SidebarAction::CloseTab(ix)));
+        // A locked tab has a lock instead of × and is not closed from this menu.
+        if !pinned {
+            items.push(row(t!("sidebar.close_tab"), SidebarAction::CloseTab(ix)));
+        }
+        let current = self.tabs.get(ix).and_then(|t| t.color);
+        let color_row = |label: std::borrow::Cow<'_, str>, color: Option<u32>| {
+            (
+                label.into_owned().into(),
+                SidebarAction::SetTabColor {
+                    ix,
+                    color,
+                    picked: current == color,
+                },
+            )
+        };
+        items.push(color_row(t!("sidebar.tab_color_none"), None));
+        items.push(color_row(
+            t!("sidebar.tab_color_red"),
+            Some(theme::TAB_TINTS[0]),
+        ));
+        items.push(color_row(
+            t!("sidebar.tab_color_orange"),
+            Some(theme::TAB_TINTS[1]),
+        ));
+        items.push(color_row(
+            t!("sidebar.tab_color_yellow"),
+            Some(theme::TAB_TINTS[2]),
+        ));
+        items.push(color_row(
+            t!("sidebar.tab_color_green"),
+            Some(theme::TAB_TINTS[3]),
+        ));
+        items.push(color_row(
+            t!("sidebar.tab_color_teal"),
+            Some(theme::TAB_TINTS[4]),
+        ));
+        items.push(color_row(
+            t!("sidebar.tab_color_blue"),
+            Some(theme::TAB_TINTS[5]),
+        ));
+        items.push(color_row(
+            t!("sidebar.tab_color_purple"),
+            Some(theme::TAB_TINTS[6]),
+        ));
+        items.push(color_row(
+            t!("sidebar.tab_color_pink"),
+            Some(theme::TAB_TINTS[7]),
+        ));
         // Pinned tabs are spared by both, so offer them only when they would close something.
         let others = self
             .tabs

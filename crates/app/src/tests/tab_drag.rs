@@ -253,9 +253,14 @@ fn dropping_a_tab_on_another_windows_tabs_moves_it_there(cx: &mut TestAppContext
     cx.simulate_resize(size(px(800.), px(1000.)));
     cx.run_until_parked();
 
-    // c goes to a new window to the right.
+    // c goes to a new window to the right. The tab sits in the column after the favorites,
+    // so the cursor has to be that much further right for the new window to clear this one.
     start_tab_drag(cx, "tab-2");
-    release_at(cx, point(px(1100.), px(400.)), Modifiers::none());
+    release_at(
+        cx,
+        point(px(1100.) + crate::theme::sidebar_full_width(), px(400.)),
+        Modifiers::none(),
+    );
     let windows = workspaces(cx);
     assert_eq!(windows.len(), 2);
     let (source, other) = (windows[0], windows[1]);
@@ -388,11 +393,11 @@ fn the_tab_menu_adds_and_removes_a_favorite(cx: &mut TestAppContext) {
 
     let labels = side_menus::tab_menu_labels(cx, 0);
     assert!(labels.contains(&add), "{labels:?}");
-    let pins: Vec<&String> = labels
-        .iter()
-        .filter(|l| l.to_lowercase().contains("pin"))
-        .collect();
-    assert_eq!(pins, [&t!("sidebar.pin_tab").into_owned()], "{labels:?}");
+    let lock = t!("sidebar.pin_tab").into_owned();
+    assert!(
+        labels.iter().any(|l| l == &lock),
+        "the tab can be locked: {labels:?}"
+    );
     side_menus::pick(cx, &add);
     assert_eq!(
         favorites(cx),

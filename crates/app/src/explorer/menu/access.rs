@@ -330,12 +330,16 @@ mod access_tests {
         (
             "side_tab",
             "pin_tab rename_tab dup_tab fav_add close_tab close_others close_right close_dups \
-         close_all reopen_tab unsplit close_side save_ws",
+         close_all reopen_tab unsplit close_side save_ws tab_color_none tab_color_red \
+         tab_color_orange tab_color_yellow tab_color_green tab_color_teal tab_color_blue \
+         tab_color_purple tab_color_pink",
         ),
         (
             "side_tab_rm",
             "pin_tab rename_tab dup_tab fav_remove close_tab close_others close_right \
-         close_dups close_all reopen_tab unsplit close_side save_ws",
+         close_dups close_all reopen_tab unsplit close_side save_ws tab_color_none \
+         tab_color_red tab_color_orange tab_color_yellow tab_color_green tab_color_teal \
+         tab_color_blue tab_color_purple tab_color_pink",
         ),
         (
             "side_window",

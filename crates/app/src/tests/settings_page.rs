@@ -470,12 +470,25 @@ fn the_wheel_over_the_report_scrolls_the_report_first(cx: &mut TestAppContext) {
     // the report into view.
     let above = point(preview(cx).origin.x, px(300.));
     wheel(cx, above, -400.);
+    // A narrower page wraps the card, so keep going until the preview itself is on screen.
+    for _ in 0..10 {
+        let top = preview(cx).top();
+        if (px(48.)..px(320.)).contains(&top) {
+            break;
+        }
+        let dy = if top < px(48.) { 120. } else { -160. };
+        wheel(cx, above, dy);
+    }
     let (page, text) = offsets(cx);
     assert!(page < px(0.), "the page scrolls: {page:?}");
     assert_eq!(text, px(0.));
 
     // Over the report, the report scrolls and the page stays.
-    let over = preview(cx).center();
+    let over_report = |cx: &mut VisualTestContext| {
+        let b = preview(cx);
+        point(b.center().x, b.top() + px(20.))
+    };
+    let over = over_report(cx);
     wheel(cx, over, -60.);
     let (still, text) = offsets(cx);
     assert!(text < px(0.), "the report text scrolls: {text:?}");
@@ -487,8 +500,8 @@ fn the_wheel_over_the_report_scrolls_the_report_first(cx: &mut TestAppContext) {
 
     // At the end of the text, the page scrolls instead.
     for _ in 0..100 {
-        let over = preview(cx).center();
-        wheel(cx, over, -60.);
+        let pos = over_report(cx);
+        wheel(cx, pos, -60.);
     }
     let (after, end) = offsets(cx);
     assert!(end < text, "{end:?}");

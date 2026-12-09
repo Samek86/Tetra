@@ -456,7 +456,7 @@ mod tests {
     fn input(bar: f32) -> FitInput {
         FitInput {
             bar: px(bar),
-            window: px(bar) + theme::sidebar_width(),
+            window: px(bar) + theme::columns_width(),
             details: true,
             checkboxes: false,
             columns_view: false,
@@ -721,7 +721,7 @@ mod tests {
         let with_preview = |bar: Pixels| {
             let mut i = input(0.);
             i.bar = bar;
-            i.window = bar + theme::sidebar_width();
+            i.window = bar + theme::columns_width();
             i.wants_preview = true;
             fit(&i)
         };
@@ -767,7 +767,7 @@ mod tests {
         assert_eq!(
             f.preview_w,
             preview_width(
-                crate::theme::scaled_px(1400.) + theme::sidebar_width(),
+                crate::theme::scaled_px(1400.) + theme::columns_width(),
                 None
             )
         );

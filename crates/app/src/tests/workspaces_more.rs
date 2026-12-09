@@ -218,6 +218,7 @@ fn expanded_folders_that_cannot_come_back_are_dropped(cx: &mut TestAppContext) {
         active_pane: 0,
         ratio: 0.5,
         pinned: false,
+        color: None,
         name: None,
         synced: false,
         home: false,

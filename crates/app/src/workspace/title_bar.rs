@@ -35,7 +35,12 @@ impl Workspace {
     /// The tabs are on top in a row of their own, under the title row: the default with tabs on
     /// top.
     pub(super) fn strip_own_row(cx: &App) -> bool {
-        Self::horizontal_tabs(cx) && !Self::tabs_in_title(cx)
+        if Self::horizontal_tabs(cx) {
+            return !Self::tabs_in_title(cx);
+        }
+        // Vertical tabs live in the column beside the favorites. Collapsing the sidebar hides
+        // that column; this bar keeps the tabs reachable until the sidebar opens again.
+        theme::sidebar_collapsed()
     }
 
     /// How tall the rows above the panes (or the page) are: the title row, and the tab strip's

@@ -7,7 +7,7 @@
 //! - Swaps use FLIP: the new layout applies at once and tabs animate from their old positions.
 //!   Hit testing uses the outer bounds without the animation offset, so sliding tabs do not cause flicker.
 //! - Once the cursor leaves the tab strip (e.g. to drop on the right half for split view) swapping stops.
-//! - Pinning by drag: while an unpinned tab is dragged a "Drop here to pin" zone shows at the top of
+//! - Locking by drag: while an unlocked tab is dragged a "Drop here to lock" zone shows at the top of
 //!   the tab list (in place of the New tab row, so nothing shifts) or under the start of the
 //!   horizontal strip. A pinned tab dragged past the end of the pinned group is unpinned there.
 //!

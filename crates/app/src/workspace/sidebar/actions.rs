@@ -221,7 +221,13 @@ impl Workspace {
             SidebarAction::TimelineStep { back, to, .. } => {
                 self.timeline_step_to(back, to, window, cx);
             }
-            SidebarAction::CloseTab(ix) => self.close_tab(ix, window, cx),
+            SidebarAction::CloseTab(ix) => {
+                // The menu still lists Close on an unlocked tab. A locked tab has no × and
+                // this row is omitted; ignore a stale action too.
+                if self.tabs.get(ix).is_some_and(|t| !t.pinned) {
+                    self.close_tab(ix, window, cx);
+                }
+            }
             SidebarAction::DuplicateTab(ix) => self.duplicate_tab(ix, window, cx),
             SidebarAction::CloseOtherTabs(ix) => self.close_other_tabs(ix, window, cx),
             SidebarAction::CloseAllTabs => self.close_all_tabs(window, cx),
@@ -229,6 +235,7 @@ impl Workspace {
             SidebarAction::CloseDuplicateTabs => self.close_duplicate_tabs(window, cx),
             SidebarAction::RenameTab(ix) => self.start_tab_rename(ix, window, cx),
             SidebarAction::TogglePinTab(ix) => self.toggle_pin(ix, cx),
+            SidebarAction::SetTabColor { ix, color, .. } => self.set_tab_color(ix, color, cx),
             SidebarAction::ReopenClosedTab => {
                 self.reopen_closed_tab(&super::super::ReopenClosedTab, window, cx);
             }

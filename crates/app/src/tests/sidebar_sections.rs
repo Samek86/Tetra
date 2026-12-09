@@ -900,17 +900,22 @@ fn home_and_settings_line_up_with_the_headings_and_tabs(cx: &mut TestAppContext)
     change(cx, |st| st.pinned = vec![p("c")]);
     refresh(cx);
     let edge = bounds(cx, "pin-list-label").left();
-    for id in [
-        "open-home",
-        "open-settings",
-        "this-pc-header",
-        "tabs-header",
-        "tab-0",
-    ] {
+    for id in ["open-home", "open-settings", "this-pc-header"] {
         assert_eq!(
             bounds(cx, id).left(),
             edge,
             "{id} starts on the headings' line"
         );
     }
+    // The tabs are a column to the right of the favorites, and line up with each other.
+    let tabs = bounds(cx, "tabs-header");
+    assert_eq!(
+        tabs.left(),
+        bounds(cx, "tab-0").left(),
+        "tab-0 starts on the tab heading's line"
+    );
+    assert!(
+        tabs.left() > bounds(cx, "this-pc-header").right(),
+        "the tab column is to the right of the places"
+    );
 }

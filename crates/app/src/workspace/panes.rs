@@ -254,7 +254,7 @@ impl Workspace {
         if pair_px < min * 2. {
             return;
         }
-        let share = (x - theme::sidebar_width() - width * before) / pair_px;
+        let share = (x - theme::columns_width() - width * before) / pair_px;
         super::grid::set_pair_share(
             &mut self.tabs[self.active].grid.colr,
             boundary,
@@ -581,7 +581,7 @@ impl Workspace {
                 .absolute()
                 .top(Self::top_rows_height(cx))
                 .bottom_0()
-                .left(theme::sidebar_width())
+                .left(theme::columns_width())
                 .right_0()
                 .on_drag_move(cx.listener(
                     move |this, e: &DragMoveEvent<DraggedTab>, _: &mut Window, cx| {
@@ -598,7 +598,7 @@ impl Workspace {
 
     /// Content area width (right of the sidebar), from the last painted viewport width.
     fn panes_width_hint(&self) -> gpui::Pixels {
-        self.last_viewport_width - theme::sidebar_width()
+        self.last_viewport_width - theme::columns_width()
     }
 
     /// Tab `tab_ix` is already open on `paths[0]`. Opens the rest, up to four, and sets `grid`.

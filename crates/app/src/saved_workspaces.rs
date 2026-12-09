@@ -384,6 +384,7 @@ mod tests {
             active_pane: 0,
             ratio: 0.5,
             pinned: false,
+            color: None,
             name: None,
             synced: false,
             home: false,

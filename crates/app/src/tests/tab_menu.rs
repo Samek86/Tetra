@@ -255,6 +255,7 @@ fn a_name_goes_with_the_pin(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_name_is_saved_and_loaded(cx: &mut TestAppContext) {
     let tab = |path: &str, pinned: bool, name: Option<&str>| SessionTab {
+        color: None,
         panes: vec![p(path)],
         active_pane: 0,
         ratio: 0.5,

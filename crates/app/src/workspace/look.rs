@@ -45,6 +45,12 @@ pub(crate) fn apply_theme(window: &mut Window, cx: &mut App) {
     theme::set_font(&look.font);
     theme::set_scale(look.ui_scale);
     theme::set_sidebar_base(look.sidebar_width);
+    theme::set_tab_column_base(look.tab_column_width);
+    // The column is the vertical-tab layout with the sidebar open. A collapsed sidebar hides it
+    // and the window draws the horizontal bar instead (`title_bar::strip_own_row`).
+    theme::set_tab_column_open(
+        look.tab_layout == crate::settings::TabLayout::Vertical && !look.sidebar_collapsed,
+    );
     theme::set_density(look.density);
     theme::set_backdrop(look.background_image.clone().map(|path| {
         (

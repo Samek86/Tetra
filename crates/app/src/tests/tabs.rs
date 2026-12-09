@@ -278,10 +278,9 @@ fn dragging_a_tab_onto_the_pin_zone_pins_it(cx: &mut TestAppContext) {
     });
 }
 
-/// #301: New tab is a "+" in the Tabs heading, so the tabs start right under the heading, in the
-/// row New tab took; the "+" opens Ctrl+T's "go to" as the row did.
+/// The "+" sits under the last tab in the tab column and opens Ctrl+T's "go to".
 #[gpui::test]
-fn new_tab_sits_in_the_tabs_heading(cx: &mut TestAppContext) {
+fn new_tab_sits_under_the_last_tab(cx: &mut TestAppContext) {
     use gpui::{Modifiers, MouseButton};
     let fs = FakeFs::new();
     fs.insert_many(r"C:\a", 1);
@@ -291,15 +290,14 @@ fn new_tab_sits_in_the_tabs_heading(cx: &mut TestAppContext) {
     cx.run_until_parked();
     let header = cx.debug_bounds("tabs-header").expect("the Tabs heading");
     let plus = cx.debug_bounds("new-tab").expect("the New tab button");
-    assert!(
-        plus.top() >= header.top() - gpui::px(0.5)
-            && plus.bottom() <= header.bottom() + gpui::px(0.5),
-        "{plus:?} in {header:?}"
-    );
     let tab = cx.debug_bounds("tab-0").expect("the tab");
     assert!(
-        tab.top() - header.bottom() < crate::theme::h_row_side(),
-        "no row between the heading and the tabs: {tab:?} under {header:?}"
+        plus.top() >= tab.bottom() - gpui::px(0.5),
+        "the + is under the last tab: {plus:?} under {tab:?}"
+    );
+    assert!(
+        tab.top() >= header.bottom() - gpui::px(0.5),
+        "the tab is under the heading: {tab:?} under {header:?}"
     );
 
     assert!(ws.update(cx, |ws, _| ws.palette.open.is_none()));
@@ -610,6 +608,7 @@ fn the_workspace_name_comes_back_with_the_session(cx: &mut TestAppContext) {
         active_pane: 0,
         ratio: 0.5,
         pinned: false,
+        color: None,
         name: None,
         synced: false,
         home: false,
@@ -1018,7 +1017,7 @@ fn split_tab_shares_one_preview_that_follows_the_active_side(cx: &mut TestAppCon
     let (right_paper, right_bar) = right.update(cx, |v, _| v.widths_for_test());
     assert_eq!(left_paper, left_bar);
     assert_eq!(right_paper, right_bar);
-    let content = px(1700.) - crate::theme::sidebar_full_width();
+    let content = px(1700.) - crate::theme::columns_width();
     assert!(
         (f32::from(left_paper + right_paper + shared.reserve()) - f32::from(content)).abs() < 0.5,
         "{left_paper:?} + {right_paper:?} + {shared:?} fill {content:?}"
@@ -2245,7 +2244,7 @@ fn ctrl_b_slides_the_sidebar(cx: &mut TestAppContext) {
     assert!(!settings(cx).sidebar_collapsed);
     assert_eq!(
         width(cx),
-        crate::theme::sidebar_full_width(),
+        crate::theme::columns_width(),
         "the new width at once"
     );
     assert!(cx.debug_bounds("sidebar-rail").is_none());
@@ -2569,7 +2568,18 @@ fn many_tabs_leave_the_places_alone(cx: &mut TestAppContext) {
     // Less than a pixel: rounding, not squeezed.
     assert!(ws.update(cx, |ws, cx| ws.sidebar().read(cx).places_overflow()) < gpui::px(1.));
     assert!(tab_shown(cx, 0) && tab_shown(cx, 2), "the first tabs show");
-    assert!(!tab_shown(cx, 19), "the rest scroll");
+    let places = cx.debug_bounds("sidebar-places-frame").unwrap();
+    let column = cx.debug_bounds("tab-column").unwrap();
+    assert!(
+        column.left() + gpui::px(1.) >= places.right(),
+        "tabs sit beside the places, not under them: {column:?} {places:?}"
+    );
+    // The tab column is as tall as the sidebar, so a tall window can show every tab.
+    // What must not happen is the places giving up their height to make room for them.
+    assert!(
+        places.bottom() + gpui::px(48.) >= column.bottom(),
+        "the places fill their column: {places:?} {column:?}"
+    );
 }
 
 /// A short window: the tabs give way down to three, then the places shrink too and scroll.
@@ -3640,6 +3650,7 @@ fn saved_workspaces_match_pinned_tabs_in_any_spelling(cx: &mut TestAppContext) {
     wait_until(cx, &first, "work", loaded(r"C:\Work"));
     ws.update(cx, |ws, cx| ws.toggle_pin(0, cx));
     let tab = |path: &str, pinned: bool| SessionTab {
+        color: None,
         panes: vec![p(path)],
         active_pane: 0,
         ratio: 0.5,
@@ -3761,6 +3772,7 @@ fn restored_pinned_tabs_are_locked(cx: &mut TestAppContext) {
         crate::workspace::bind_keys(cx);
     });
     let tab = |path: &str, pinned: bool| SessionTab {
+        color: None,
         panes: vec![p(path)],
         active_pane: 0,
         ratio: 0.5,
@@ -4048,6 +4060,7 @@ fn session_restore_brings_back_several_home_tabs(cx: &mut TestAppContext) {
         active_pane: 0,
         ratio: 0.5,
         pinned: false,
+        color: None,
         name: None,
         synced: false,
         home,
@@ -4109,6 +4122,7 @@ fn session_restore_brings_back_settings_and_recycle_bin_tabs(cx: &mut TestAppCon
         active_pane: 0,
         ratio: 0.5,
         pinned: false,
+        color: None,
         name: None,
         synced: false,
         home: false,

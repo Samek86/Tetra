@@ -489,6 +489,7 @@ impl Workspace {
         let tab = self.tabs.get_mut(ix)?;
         tab.synced = saved.synced && tab.is_pair();
         tab.pinned = saved.pinned;
+        tab.color = saved.color;
         tab.name = saved.name.clone().filter(|_| saved.pinned);
         // The folders that were expanded in each side's list open again once it is listed (#760).
         for (pane, (path, names)) in tab
