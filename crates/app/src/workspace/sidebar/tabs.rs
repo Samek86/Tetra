@@ -99,19 +99,36 @@ impl Workspace {
 }
 
 impl Sidebar {
-    /// "+" in the Tabs heading, beside the workspaces and layout buttons: Ctrl+T's "go to" (#301).
-    /// It used to be a row of its own above the tabs.
-    pub(super) fn new_tab_button(&self) -> Stateful<Div> {
+    /// "+" after the last tab: a full-width pill that opens Ctrl+T's "go to" (#301).
+    pub(super) fn new_tab_button(&self) -> AnyElement {
         let tip = format!("{} (Ctrl+T)", t!("sidebar.new_tab"));
-        IconButton::new("new-tab", Icon::Plus, t!("sidebar.new_tab").into_owned())
-            .size(IconButtonSize::Compact)
-            .icon_color(theme::text_subtle())
-            .into_div()
+        div()
+            .id("new-tab")
+            .debug_selector(|| "new-tab".to_owned())
+            .mt(theme::s_4())
+            .h(theme::h_row_side())
+            .w_full()
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .rounded(theme::h_row_side() / 2.)
+            .bg(theme::wash())
+            .hover(|style| style.bg(theme::wash_strong()))
+            .cursor_pointer()
+            .a11y(gpui::Role::Button, t!("sidebar.new_tab").into_owned())
             .aria_keyshortcuts("Ctrl+T")
+            .child(
+                svg()
+                    .path(Icon::Plus.path())
+                    .size(theme::icon())
+                    .text_color(theme::text_subtle()),
+            )
             .on_click(self.on_window(|this, _: &ClickEvent, window, cx| {
                 this.open_palette(&super::super::OpenPalette, window, cx);
             }))
             .tooltip_below(tip)
+            .into_any_element()
     }
 
     fn tab_pin_button(&self, ix: usize) -> IconButton {

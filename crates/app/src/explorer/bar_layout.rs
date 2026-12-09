@@ -27,6 +27,39 @@ pub(crate) fn pane_badge_gap() -> gpui::Div {
     div().flex_none().size(theme::h_ctl())
 }
 
+/// Tooltip of this pane's back or forward button: the folder it goes to, or the plain one when
+/// the button is off. The sidebar's row uses the same wording (`Workspace::nav_tip`).
+fn history_tip(explorer: &Explorer, back: bool) -> String {
+    let plain = if back {
+        t!("nav.back")
+    } else {
+        t!("nav.forward")
+    }
+    .into_owned();
+    if !explorer.can_go(back) {
+        return plain;
+    }
+    let Some(loc) = explorer.history_next(back) else {
+        return plain;
+    };
+    let folder = match &loc {
+        arke_core::Location::Folder(path) => path.file_name().map_or_else(
+            || path.display().to_string(),
+            |name| name.to_string_lossy().into_owned(),
+        ),
+        arke_core::Location::Page(arke_core::NavPage::Home) => t!("home.title").into_owned(),
+        arke_core::Location::Page(arke_core::NavPage::RecycleBin) => {
+            t!("recycle.title").into_owned()
+        }
+    };
+    if back {
+        t!("nav.back_to", folder = folder)
+    } else {
+        t!("nav.forward_to", folder = folder)
+    }
+    .into_owned()
+}
+
 /// The pen that opens the layout editor ([`EditLayout`]), last in the navigation group wherever
 /// it is.
 pub(crate) fn edit_layout_button() -> impl IntoElement {
@@ -207,6 +240,17 @@ impl Explorer {
             return None;
         }
         let (can_back, can_forward, can_refresh) = self.nav_state();
+        // The active pane keeps the ids tests click ("back", "forward"). Another pane of a
+        // split would otherwise paint over that same id, and a click would open its menu.
+        let active_nav = !self.pane.split || self.pane.active;
+        let back_id = if active_nav { "back" } else { "back-side" };
+        let forward_id = if active_nav {
+            "forward"
+        } else {
+            "forward-side"
+        };
+        let back_tip = history_tip(self, true);
+        let forward_tip = history_tip(self, false);
         let history = |back: bool| {
             cx.listener(move |_, e: &MouseDownEvent, _, cx| {
                 cx.stop_propagation();
@@ -226,10 +270,10 @@ impl Explorer {
                     .mark_here(div(), Mark::Item(Item::Back))
                     .on_mouse_down(MouseButton::Right, history(true))
                     .child(ghost_button(
-                        "back",
+                        back_id,
                         Icon::ArrowLeft,
                         can_back,
-                        t!("nav.back"),
+                        back_tip.clone(),
                         cx.listener(|this, _: &ClickEvent, window, cx| {
                             this.go_back(&GoBack, window, cx);
                         }),
@@ -239,10 +283,10 @@ impl Explorer {
                     .mark_here(div(), Mark::Item(Item::Forward))
                     .on_mouse_down(MouseButton::Right, history(false))
                     .child(ghost_button(
-                        "forward",
+                        forward_id,
                         Icon::ArrowRight,
                         can_forward,
-                        t!("nav.forward"),
+                        forward_tip.clone(),
                         cx.listener(|this, _: &ClickEvent, window, cx| {
                             this.go_forward(&GoForward, window, cx);
                         }),

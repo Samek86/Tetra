@@ -995,6 +995,14 @@ pub(super) static ROWS: &[Row] = &[
     .holds(plain!(single_window, |s| on_off(!s.single_window))),
     // Sidebar and Home.
     Row::new(
+        (P::SidebarHome, G::Sidebar, 5),
+        "show-bookmarks-bar",
+        "settings.show_bookmarks_bar",
+        tabs_sidebar::show_bookmarks_bar,
+    )
+    .words(&["bookmarks", "favorites"])
+    .holds(on_off!(show_bookmarks_bar)),
+    Row::new(
         (P::SidebarHome, G::Sidebar, 10),
         "sidebar-peek",
         "settings.sidebar_peek",

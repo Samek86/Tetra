@@ -646,6 +646,7 @@ impl Workspace {
 
     /// Which rows of the open menu have a check.
     #[cfg(test)]
+    #[expect(dead_code, reason = "no test reads the sidebar menu checks now")]
     pub(crate) fn menu_checks(&self) -> Option<Vec<bool>> {
         let menu = self.menu.as_ref()?;
         Some(

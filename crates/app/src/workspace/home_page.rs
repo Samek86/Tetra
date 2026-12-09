@@ -208,7 +208,7 @@ impl Workspace {
     }
 
     /// Switches to the tab that already has it open, otherwise opens it in a new or the current tab.
-    pub(super) fn open_home(&mut self, new_tab: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn open_home(&mut self, new_tab: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.open_home_as(new_tab, new_tab, window, cx);
     }
 
@@ -631,8 +631,17 @@ impl Workspace {
                 .gap(theme::s_2())
                 .pr(theme::s_8())
                 .children(Self::page_lead(cx))
-                .children(middle)
-                .children(Self::page_caption(window, cx))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .flex()
+                        .items_center()
+                        .gap(theme::s_2())
+                        .children(middle),
+                )
+                .children(self.page_caption(window, cx))
         });
         Some(
             div()
@@ -644,6 +653,9 @@ impl Workspace {
                 .flex_col()
                 .children(top_bar)
                 .children(self.tab_strip_under_bar(window, cx))
+                .when(Self::bookmarks_bar_shown(cx), |page| {
+                    page.child(self.render_bookmarks_bar(window, cx))
+                })
                 .child(
                     div()
                         .relative()

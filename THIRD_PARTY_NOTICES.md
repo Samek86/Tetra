@@ -77,6 +77,12 @@ dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 ```
 
+## Maguro favorites tree (Samek86/grids, MIT)
+
+The bookmark tree in `crates/app/src/bookmarks.rs` is derived from Samek86/grids (product name
+Maguro, upstream efww/grids). That file carries the header "Derived from Samek86/grids (Maguro),
+MIT, © 2026 efww". The rest of the bookmarks bar is Tetra's.
+
 ## Maguro (Samek86/grids), Excel read-only open and tidy
 
 - License: MIT

@@ -626,6 +626,7 @@ fn tile_text_width(list: Pixels, per_row: usize) -> Pixels {
 #[cfg(test)]
 impl Workspace {
     /// How much bigger a dragged tile is drawn under the pointer.
+    #[expect(dead_code, reason = "no test reads the tile lift now")]
     pub(crate) const fn tile_lift_for_test() -> f32 {
         TILE_LIFT
     }

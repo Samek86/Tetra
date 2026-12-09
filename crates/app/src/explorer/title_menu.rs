@@ -101,9 +101,8 @@ fn menu_width(n: usize, overflow: bool, m: Metrics) -> f32 {
         left -= take;
     }
     if overflow {
-        if n > 0 {
-            width += m.gap;
-        }
+        // The » button always has its own left margin, even when it is the only one drawn.
+        width += m.gap;
         width += m.side;
     }
     width

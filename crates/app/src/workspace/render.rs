@@ -23,6 +23,7 @@ impl Render for Workspace {
     )]
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         crate::redraw::drawing(cx.entity_id());
+        self.seed_bookmarks(cx);
         crate::frame_probe::frame_started();
         crate::a11y::sync(window);
         // Only the first frame times the start.
@@ -123,6 +124,7 @@ impl Render for Workspace {
             }))
             .on_action(cx.listener(Self::new_window))
             .on_action(cx.listener(Self::toggle_sidebar))
+            .on_action(cx.listener(Self::toggle_bookmarks_bar))
             .on_action(cx.listener(Self::edit_layout))
             .on_action(cx.listener(Self::focus_next_region))
             .on_action(cx.listener(Self::focus_prev_region))
@@ -342,6 +344,7 @@ impl Render for Workspace {
                         )
                     }),
             )
+            .children(self.render_bookmarks_overlay(window, cx))
             .children(crate::frame_probe::marker())
             // Last, so it is what a screen reader finds at the window's bottom edge.
             .children(self.render_status_line(cx))
@@ -404,6 +407,9 @@ impl Workspace {
                 .h_full()
                 .child(self.render_title_tabs(window, cx))
                 .child(self.render_command_row(window, cx))
+                .when(Self::bookmarks_bar_shown(cx), |row| {
+                    row.child(self.render_bookmarks_bar(window, cx))
+                })
                 .child(div().flex().flex_1().min_h_0().child(content))
                 .into_any_element()
         } else {

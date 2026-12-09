@@ -309,9 +309,10 @@ impl Workspace {
         let title_row = (!Self::tabs_in_title(cx)).then(|| {
             let view = self.active_view().clone();
             let title = self.title_layout.clone();
-            let row = view.update(cx, |e, cx| e.render_title_row(&title, window, cx));
-            // Without the sidebar's column (`theme::sidebar_gone`), the row starts with what its
-            // top row had: the mark and Settings.
+            let gear = self.settings_gear(cx);
+            let row = view.update(cx, |e, cx| e.render_title_row(&title, gear, window, cx));
+            // Without the sidebar's column (`theme::sidebar_gone`), the row starts with the
+            // mark. Settings is the gear before the window buttons.
             if theme::sidebar_gone() {
                 div()
                     .flex()
@@ -332,6 +333,9 @@ impl Workspace {
             .h_full()
             .children(title_row)
             .children(self.tab_strip_under_bar(window, cx))
+            .when(Self::bookmarks_bar_shown(cx), |column| {
+                column.child(self.render_bookmarks_bar(window, cx))
+            })
             .child(self.render_pane_area(window, cx))
             .into_any_element()
     }

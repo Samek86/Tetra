@@ -192,6 +192,12 @@ pub(crate) static COMMANDS: &[Command] = &[
         crate::workspace::ToggleSidebar
     ),
     command!(
+        "toggle_bookmarks_bar",
+        WORKSPACE,
+        ["ctrl-shift-b"],
+        crate::workspace::ToggleBookmarksBar
+    ),
+    command!(
         "focus_next_region",
         WORKSPACE,
         ["f6"],

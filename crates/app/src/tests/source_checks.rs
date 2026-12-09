@@ -359,10 +359,16 @@ const STAYS_LOCAL: &[&str] = &[
     "properties/cards.rs security_card",
     "properties/cards.rs space_card",
     "properties/cards.rs space_card_counting",
-    // Navigation rows at the sidebar's foot (Home, Settings): a sidebar row's look, with the
-    // current place's selection.
+    // Navigation row at the sidebar's top (Home): a sidebar row's look, with the current
+    // place's selection. Settings is the title bar's gear.
     "workspace/home_page.rs render_home_button",
-    "workspace/settings_panel.rs render_settings_button",
+    // The bookmarks bar's chips are that bar's own row, not a chip control used elsewhere.
+    "workspace/bookmarks_bar.rs bar_chip",
+    "workspace/bookmarks_bar.rs overflow_chip",
+    // The icon inside a bookmarks chip: the chip is the control, this is its svg.
+    "workspace/bookmarks_bar.rs chip_icon",
+    // "+" under the last vertical tab: a full-width pill, not an icon button.
+    "workspace/sidebar/tabs.rs new_tab_button",
     // The collapsed sidebar's rail: square buttons the rail's width, named on hover.
     "workspace/rail.rs rail_button",
     "workspace/rail.rs sidebar_toggle",

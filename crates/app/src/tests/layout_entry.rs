@@ -90,6 +90,8 @@ fn the_settings_row_opens_the_editor_over_a_folder(cx: &mut TestAppContext) {
     assert_eq!(shown_page(cx), Some(t!("settings.title").into_owned()));
     assert!(!drawn(cx, "layout-editor"));
 
+    // The network section's handle sits on the places column.
+    change(cx, |st| st.tab_layout = TabLayout::Horizontal);
     click(cx, "settings-layout-edit");
     assert_eq!(shown_page(cx), None, "the page is left");
     assert!(drawn(cx, "layout-editor"), "the editor is open");

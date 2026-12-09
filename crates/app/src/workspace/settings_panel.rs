@@ -24,9 +24,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    AnimationExt as _, AnyElement, App, Bounds, ClickEvent, Context, Entity, FocusHandle,
-    Focusable as _, KeyBinding, Pixels, ScrollHandle, SharedString, Subscription,
-    UniformListScrollHandle, WeakEntity, Window, actions, div, point, prelude::*, px, svg,
+    AnimationExt as _, AnyElement, App, Bounds, Context, Entity, FocusHandle, Focusable as _,
+    KeyBinding, Pixels, ScrollHandle, SharedString, Subscription, UniformListScrollHandle,
+    WeakEntity, Window, actions, div, point, prelude::*, px, svg,
 };
 use rust_i18n::t;
 
@@ -331,73 +331,6 @@ fn page_title(def: &PageDef) -> SharedString {
     SharedString::from(t!(def.title).into_owned())
 }
 
-/// The Settings row at the bottom of the sidebar.
-impl super::sidebar::Sidebar {
-    /// Sidebar Settings button at the bottom; clicking it again closes Settings. While open its
-    /// text darkens but it gets no accent bar: the category list on the page is the one place
-    /// that shows where you are, and the tab already says Settings.
-    pub(super) fn render_settings_button(&self, cx: &App) -> gpui::Stateful<gpui::Div> {
-        let open = self.props.settings_open;
-        div()
-            .id("open-settings")
-            .debug_selector(|| "open-settings".to_owned())
-            .a11y(gpui::Role::Link, t!("settings.title"))
-            .relative()
-            .flex_none()
-            .h(theme::h_row_side())
-            // The places and tabs' left edge, so its icon and text line up with theirs (#686).
-            .ml(theme::s_12())
-            .mr(theme::s_8())
-            // Its bottom lines up with the paper's.
-            .mb(theme::paper_gap())
-            .pl(theme::s_8())
-            .flex()
-            .items_center()
-            .gap(theme::s_8())
-            .rounded(theme::r_8())
-            .cursor_pointer()
-            .when(open, |d| {
-                d.text_color(theme::text())
-                    .hover(|s| s.bg(theme::wash()))
-            })
-            .when(!open, |d| {
-                d.text_color(theme::text_muted())
-                    .hover(|s| s.bg(theme::wash()).text_color(theme::text()))
-            })
-            .child(
-                svg()
-                    .path(Icon::Settings.path())
-                    .size(theme::icon())
-                    .text_color(if open {
-                        theme::text()
-                    } else {
-                        theme::text_subtle()
-                    }),
-            )
-            .child(t!("settings.title").into_owned())
-            // Update badge when a new version is available.
-            .children(super::update_page::sidebar_badge(cx))
-            .on_click(self.on_window(move |this, e: &ClickEvent, window, cx| {
-                // Ctrl: a new tab behind, as for a folder (#591), and never closes it.
-                if this.ctrl_clicked_page(super::pages::PageKind::Settings, e.modifiers(), window, cx) {
-                    return;
-                }
-                if open {
-                    this.close_settings(&CloseSettings, window, cx);
-                } else {
-                    this.open_settings(&OpenSettings, window, cx);
-                }
-            }))
-            // Middle click opens it in a new tab behind (#599).
-            .on_mouse_down(
-                gpui::MouseButton::Middle,
-                self.on_window(|this, e: &gpui::MouseDownEvent, window, cx| {
-                    this.open_page_in_background(super::pages::PageKind::Settings, e.modifiers.control, window, cx);
-                }),
-            )
-    }
-}
-
 impl Workspace {
     pub(super) fn open_settings(
         &mut self,
@@ -581,13 +514,29 @@ impl Workspace {
             .filter(|p| self.shows(&p.owner))?
             .panel
             .clone();
-        let strip = self.tab_strip_under_bar(window, cx).map(|strip| {
+        let strip = self.tab_strip_under_bar(window, cx);
+        let bookmarks =
+            Self::bookmarks_bar_shown(cx).then(|| self.render_bookmarks_bar(window, cx));
+        let mut chrome_h = gpui::px(0.);
+        if strip.is_some() {
+            chrome_h += theme::h_bar();
+        }
+        if bookmarks.is_some() {
+            chrome_h += theme::h_row();
+        }
+        // Only as tall as the strip and the bar. A full-height layer would sit on the title
+        // and take the gear's click.
+        let chrome = (chrome_h > gpui::px(0.)).then(|| {
             div()
                 .absolute()
                 .top(theme::h_bar())
                 .left_0()
                 .right_0()
-                .child(strip)
+                .h(chrome_h)
+                .flex()
+                .flex_col()
+                .children(strip)
+                .children(bookmarks)
         });
         Some(
             div()
@@ -597,7 +546,7 @@ impl Workspace {
                 .h_full()
                 .flex()
                 .child(panel)
-                .children(strip)
+                .children(chrome)
                 .into_any_element(),
         )
     }
@@ -1006,11 +955,17 @@ impl SettingsPanel {
         true
     }
 
-    /// Room under the title row for the window's tab strip, while the tabs are on top: the
-    /// workspace draws the strip over it (`Workspace::render_settings_page`), as tall as the
-    /// title row.
+    /// Room under the title row for the window's tab strip and the bookmarks bar: the workspace
+    /// draws both over it (`Workspace::render_settings_page`).
     fn strip_room(cx: &App) -> Option<gpui::Div> {
-        Workspace::strip_own_row(cx).then(|| div().h(theme::h_bar()).flex_none())
+        let mut height = gpui::px(0.);
+        if Workspace::strip_own_row(cx) {
+            height += theme::h_bar();
+        }
+        if Workspace::bookmarks_bar_shown(cx) {
+            height += theme::h_row();
+        }
+        (height > gpui::px(0.)).then(|| div().h(height).flex_none())
     }
 
     /// Settings top bar: title, the search box between drag areas, caption buttons. With the tabs
@@ -1041,8 +996,26 @@ impl SettingsPanel {
             .when(theme::sidebar_gone(), |d| {
                 d.child(Workspace::window_lead_of(self.workspace.clone()))
             })
-            .children(middle)
-            .child(crate::explorer::caption_buttons(window))
+            // The name and search take the room that is left. They must not push the gear and
+            // the window buttons past the window edge, or a click on the gear never lands.
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .flex()
+                    .items_center()
+                    .gap(theme::s_2())
+                    .children(middle),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .child(Workspace::settings_gear_of(self.workspace.clone(), true, cx))
+                    .child(crate::explorer::caption_buttons(window)),
+            )
     }
 
     /// The category list on the left of the paper.

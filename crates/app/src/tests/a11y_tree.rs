@@ -121,8 +121,16 @@ fn window_following(
     follow: bool,
 ) -> (Entity<Workspace>, &mut VisualTestContext) {
     cx.update(|cx| {
-        crate::settings::SettingsStore::global(cx)
-            .update(cx, |s, cx| s.update(|st| st.sidebar_follow = follow, cx));
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| {
+                    st.sidebar_follow = follow;
+                    // The places tree is the left column when the tabs are on top.
+                    st.tab_layout = crate::settings::TabLayout::Horizontal;
+                },
+                cx,
+            );
+        });
     });
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\", vec![dir("w")]);

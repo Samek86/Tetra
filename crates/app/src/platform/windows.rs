@@ -677,6 +677,14 @@ impl Shell for WinShell {
         quick_access::read_pins()
     }
 
+    fn pin_quick_access(&self, path: &Path) -> bool {
+        quick_access::pin_folder(path)
+    }
+
+    fn unpin_quick_access(&self, path: &Path) -> bool {
+        quick_access::unpin_folder(path)
+    }
+
     fn load_places(&self) -> Vec<Place> {
         debug_assert!(
             !arke_core::fs::is_ui_thread(),

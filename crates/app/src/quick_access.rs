@@ -65,52 +65,135 @@ pub(crate) fn sync(settings: &mut Settings, windows_pinned: &[PathBuf], places: 
     changed
 }
 
-/// When the last read ended, and whether one is running.
+/// When the last read ended, and whether one is running. `again` starts another read when the
+/// one in flight finishes (a pin or unpin just asked for a fresh list).
 #[derive(Default)]
 struct State {
     running: bool,
     finished: Option<Instant>,
+    again: bool,
 }
 
 impl Global for State {}
+
+/// The last Quick Access pins read from Windows. The bookmarks bar's Quick access group is this
+/// list: adding a pin and removing one change Windows, and the next read replaces the list.
+pub(crate) struct Pins(Vec<PathBuf>);
+
+impl Global for Pins {}
+
+/// Pins from the last successful read. Empty before that read, and on a system without Quick Access.
+pub(crate) fn cached_pins(cx: &App) -> Vec<PathBuf> {
+    cx.try_global::<Pins>()
+        .map_or_else(Vec::new, |pins| pins.0.clone())
+}
 
 /// Reads Explorer's Quick Access pins in the background and adds new ones to the favorites.
 /// Cheap to call often (on startup and whenever a window is activated): it does nothing while a
 /// read is running, within [`MIN_GAP`] of the last one, or before the settings file was read.
 pub(crate) fn refresh(shell: &Arc<dyn Shell>, places: Vec<Place>, cx: &mut App) {
+    begin(shell, places, false, cx);
+}
+
+/// Reads again even within [`MIN_GAP`]. A pin or unpin Tetra just did uses this, so the bar
+/// matches Windows without waiting out the gap.
+pub(crate) fn refresh_now(shell: &Arc<dyn Shell>, places: Vec<Place>, cx: &mut App) {
+    begin(shell, places, true, cx);
+}
+
+/// Pins `paths` in Windows and shows them on the bar at once. A later read confirms the list.
+pub(crate) fn pin_paths(
+    shell: &Arc<dyn Shell>,
+    paths: Vec<PathBuf>,
+    places: Vec<Place>,
+    cx: &mut App,
+) {
+    change(shell, &paths, true, places, cx);
+}
+
+/// Unpins `path` in Windows and drops it from the bar at once.
+pub(crate) fn unpin_path(shell: &Arc<dyn Shell>, path: PathBuf, places: Vec<Place>, cx: &mut App) {
+    change(shell, &[path], false, places, cx);
+}
+
+fn change(shell: &Arc<dyn Shell>, paths: &[PathBuf], pin: bool, places: Vec<Place>, cx: &mut App) {
+    if paths.is_empty() {
+        return;
+    }
+    let mut shown = cached_pins(cx);
+    if pin {
+        for path in paths {
+            if !shown.iter().any(|have| key(have) == key(path)) {
+                shown.insert(0, path.clone());
+            }
+        }
+    } else {
+        shown.retain(|have| !paths.iter().any(|path| key(have) == key(path)));
+    }
+    cx.set_global(Pins(shown));
+    let shell_work = Arc::clone(shell);
+    let pending = paths.to_vec();
+    crate::explorer::spawn_thread("quick-access-pin", move || {
+        for path in &pending {
+            if pin {
+                shell_work.pin_quick_access(path);
+            } else {
+                shell_work.unpin_quick_access(path);
+            }
+        }
+    });
+    refresh_now(shell, places, cx);
+}
+
+fn begin(shell: &Arc<dyn Shell>, places: Vec<Place>, force: bool, cx: &mut App) {
     if !SettingsStore::global(cx).read(cx).loaded {
         return;
     }
     let state = cx.default_global::<State>();
-    if state.running || state.finished.is_some_and(|t| t.elapsed() < MIN_GAP) {
+    if state.running {
+        if force {
+            state.again = true;
+        }
+        return;
+    }
+    if !force && state.finished.is_some_and(|t| t.elapsed() < MIN_GAP) {
         return;
     }
     state.running = true;
+    state.again = false;
     let (tx, rx) = flume::bounded::<Option<Vec<PathBuf>>>(1);
-    let shell = Arc::clone(shell);
+    let worker = Arc::clone(shell);
     crate::explorer::spawn_thread("quick-access", move || {
-        let _ = tx.send(shell.quick_access_pinned());
+        let _ = tx.send(worker.quick_access_pinned());
     });
+    let shell = Arc::clone(shell);
     cx.spawn(async move |cx| {
         let pinned = rx.recv_async().await.ok().flatten();
         cx.update(|cx| {
-            let state = cx.default_global::<State>();
-            state.running = false;
-            state.finished = Some(Instant::now());
-            let Some(pinned) = pinned else {
-                return;
+            let again = {
+                let state = cx.default_global::<State>();
+                state.running = false;
+                state.finished = Some(Instant::now());
+                let again = state.again;
+                state.again = false;
+                again
             };
-            let store = SettingsStore::global(cx);
-            store.update(cx, |store, cx| {
-                store.update(
-                    |settings| {
-                        if sync(settings, &pinned, &places) {
-                            log::info!("synced {} Quick Access pins", pinned.len());
-                        }
-                    },
-                    cx,
-                );
-            });
+            if let Some(pinned) = pinned {
+                cx.set_global(Pins(pinned.clone()));
+                SettingsStore::global(cx).update(cx, |store, cx| {
+                    store.update(
+                        |settings| {
+                            if sync(settings, &pinned, &places) {
+                                log::info!("synced {} Quick Access pins", pinned.len());
+                            }
+                        },
+                        cx,
+                    );
+                });
+            }
+            if again {
+                begin(&shell, places, true, cx);
+            }
         });
     })
     .detach();

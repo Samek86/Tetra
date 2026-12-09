@@ -46,17 +46,19 @@ use crate::assets::Icon;
 use crate::theme;
 use crate::workspace::TooltipBelowExt as _;
 
-/// The tab strip is drawn in the title bar (tabs on top, placed there): the window draws the
-/// title row, and the search is in each pane's path box.
+/// Tabs used to be drawn inside the title bar. Both horizontal places now use the same rows:
+/// the title bar, then the tab strip as its own row, then the bookmarks bar. The search stays
+/// in the title row.
 pub(crate) fn tabs_in_title_bar(cx: &gpui::App) -> bool {
     cx.try_global::<crate::settings::GlobalSettings>()
         .is_some_and(|g| tabs_in_title_bar_of(&g.0.read(cx).settings))
 }
 
-/// [`tabs_in_title_bar`] for `settings`.
+/// [`tabs_in_title_bar`] for `settings`. Always false: `TabStripPlace::TitleBar` renders as the
+/// own-row strip under the title, so the title bar stays a drag target.
 pub(crate) fn tabs_in_title_bar_of(settings: &crate::settings::Settings) -> bool {
-    settings.tab_layout == crate::settings::TabLayout::Horizontal
-        && settings.tab_strip_place == crate::settings::TabStripPlace::TitleBar
+    let _ = settings;
+    false
 }
 
 /// Where the active pane's path box was drawn last, and its pane bar. The pages with a search box
@@ -206,16 +208,19 @@ impl Explorer {
     }
 }
 
-/// What sits to the right of the search box: the gap before the window buttons, the operation
-/// button when `op` is its width, the buttons, and the gap after them.
+/// What sits to the right of the search box: the gap before the Settings gear, the gear, the
+/// gap before the window buttons, the operation button when `op` is its width, the buttons,
+/// and the gap after them.
 fn right_chrome(op: Pixels) -> Pixels {
     let buttons = theme::h_ctl() * 3. + theme::s_2() * 2.;
+    let gear = theme::h_ctl();
     let end = theme::s_8();
     let gap = theme::s_8();
+    let tail = gear + gap + buttons + end;
     if op > px(0.) {
-        gap + op + gap + buttons + end
+        gap + op + gap + tail
     } else {
-        gap + buttons + end
+        gap + tail
     }
 }
 
@@ -398,6 +403,7 @@ impl Explorer {
     pub(crate) fn render_title_row(
         &mut self,
         title: &TitleLayout,
+        gear: AnyElement,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -432,15 +438,19 @@ impl Explorer {
                 .title
                 .set(Some((inset, width)));
         }
-        // The window buttons and the space after them, which the bands above and below the
-        // controls leave alone (maximized, the buttons reach up to the screen edge).
-        let caption_w = theme::h_ctl() * 3. + theme::s_2() * 2. + theme::s_8();
+        // The Settings gear, the gap before the window buttons, the buttons and the space
+        // after them. The bands above and below the controls leave that alone (maximized, the
+        // buttons reach up to the screen edge).
+        let caption_w =
+            theme::h_ctl() + theme::s_8() + theme::h_ctl() * 3. + theme::s_2() * 2. + theme::s_8();
         let mut bar = div()
             .id("title-row")
             .debug_selector(|| "title-row".to_owned())
             .relative()
             .flex()
             .flex_none()
+            .w_full()
+            .min_w_0()
             .items_center()
             .h(theme::h_bar())
             .child(measure(&title.row))
@@ -460,8 +470,14 @@ impl Explorer {
                 .debug_selector(|| "caption-lead".to_owned())
                 .w(theme::s_8()),
         )
+        .child(gear)
+        .child(Self::title_drag("settings-gap", cx).w(theme::s_8()))
         .child(super::view::buttons::caption_group(window))
-        .child(Self::title_drag("title-end", cx).w(theme::s_8()))
+        .child(
+            Self::title_drag("title-end", cx)
+                .debug_selector(|| "title-end".to_owned())
+                .w(theme::s_8()),
+        )
         .into_any_element()
     }
 
@@ -529,6 +545,7 @@ impl Explorer {
         let band = (theme::h_bar() - theme::h_ctl()) / 2.;
         [
             Self::title_drag("title-band-top", cx)
+                .debug_selector(|| "title-band-top".to_owned())
                 .absolute()
                 .top_0()
                 .left_0()
