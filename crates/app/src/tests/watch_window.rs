@@ -21,7 +21,7 @@ fn open_watch(
         let store = WatchStore::init(None, cx);
         store.update(cx, |store, cx| store.add_folder(r"C:\Work", cx));
     });
-    cx.add_window_view(|window, cx| crate::watch::window::WatchWindow::new(window, cx))
+    cx.add_window_view(crate::watch::window::WatchWindow::new)
 }
 
 /// The window has the keyboard from the start, and a screen reader is told it is in Folder watch.

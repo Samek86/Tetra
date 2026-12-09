@@ -186,12 +186,9 @@ fn open_dir(path: &str, subfolders: bool) -> Result<Opened, Status> {
         }
     };
     // SAFETY: no name, so no string pointer. The caller closes the handle.
-    let io = match unsafe { CreateEventW(None, true, false, None) } {
-        Ok(handle) => handle,
-        Err(_) => {
-            close_handle(dir);
-            return Err(Status::Failed);
-        }
+    let Ok(io) = (unsafe { CreateEventW(None, true, false, None) }) else {
+        close_handle(dir);
+        return Err(Status::Failed);
     };
     let mut buf = Box::new(Aligned([0u8; BUF]));
     let mut overlapped = OVERLAPPED {

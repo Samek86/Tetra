@@ -333,7 +333,7 @@ fn watch_row(row: Row, cx: &mut Context<WatchWindow>) -> AnyElement {
         .py(theme::s_4())
         .rounded(theme::r_8())
         .when(row.paused, |el| el.bg(tint))
-        .child(cell(super::model::leaf_name(&row.path), true))
+        .child(name_cell(id, super::model::leaf_name(&row.path)))
         .child(cell(super::model::parent_of(&row.path), true))
         .child(sub_cell(&row, cx))
         .child(fixed(status_label(row.status), 96.).text_color(status_rgb(row.status)))
@@ -400,7 +400,23 @@ fn actions(id: u64, paused: bool, cx: &mut Context<WatchWindow>) -> AnyElement {
         .into_any_element()
 }
 
+fn name_cell(id: u64, text: String) -> AnyElement {
+    let spoken = text.clone();
+    div()
+        .id(gpui::SharedString::from(format!("watch-name-{id}")))
+        .flex_1()
+        .min_w_0()
+        .truncate()
+        .a11y_text(move || spoken)
+        .child(text)
+        .into_any_element()
+}
+
 fn footer(count: usize, watching: usize) -> AnyElement {
+    let summary = t!("watch.summary", n = count, w = watching).into_owned();
+    let while_open = t!("watch.while_open").into_owned();
+    let summary_spoken = summary.clone();
+    let while_spoken = while_open.clone();
     div()
         .flex_none()
         .flex()
@@ -410,8 +426,18 @@ fn footer(count: usize, watching: usize) -> AnyElement {
         .pt(theme::s_4())
         .text_size(theme::fs_12())
         .text_color(theme::text_muted())
-        .child(t!("watch.summary", n = count, w = watching).into_owned())
-        .child(t!("watch.while_open").into_owned())
+        .child(
+            div()
+                .id("watch-summary")
+                .a11y_text(move || summary_spoken)
+                .child(summary),
+        )
+        .child(
+            div()
+                .id("watch-while")
+                .a11y_text(move || while_spoken)
+                .child(while_open),
+        )
         .into_any_element()
 }
 

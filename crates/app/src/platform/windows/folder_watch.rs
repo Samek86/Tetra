@@ -86,8 +86,8 @@ pub(crate) fn start(
             while !ready_thread.load(Ordering::SeqCst) {
                 std::thread::yield_now();
             }
-            if shared.gen_live(id, generation) {
-                if let Some(status) = engine::run(
+            if shared.gen_live(id, generation)
+                && let Some(status) = engine::run(
                     &shared,
                     id,
                     generation,
@@ -95,9 +95,9 @@ pub(crate) fn start(
                     subfolders,
                     file,
                     handle(stop_bits),
-                ) {
-                    shared.set_status(id, generation, status);
-                }
+                )
+            {
+                shared.set_status(id, generation, status);
             }
             done_thread.store(true, Ordering::SeqCst);
             shared.wake();

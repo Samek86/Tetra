@@ -57,10 +57,6 @@ fn balloon_show(
         return false;
     };
     let raw = Interface::as_raw(&unknown);
-    #[expect(
-        clippy::cast_ptr_alignment,
-        reason = "a COM object's first word is a pointer-aligned vtable"
-    )]
     // SAFETY: `raw` is the object just created; the first word is its vtable.
     let base = unsafe { *(raw.cast::<*const IUnkVtbl>()) };
     let mut got: *mut core::ffi::c_void = std::ptr::null_mut();
@@ -71,10 +67,6 @@ fn balloon_show(
     if hr.is_err() || got.is_null() {
         return false;
     }
-    #[expect(
-        clippy::cast_ptr_alignment,
-        reason = "a COM object's first word is a pointer-aligned vtable"
-    )]
     // SAFETY: `got` is the queried interface, whose first word is its vtable.
     let vtbl = unsafe { *(got.cast::<*const BalloonVtbl>()) };
     let title_w = wide(title);
@@ -121,10 +113,6 @@ fn release(pointer: *mut core::ffi::c_void) {
     if pointer.is_null() {
         return;
     }
-    #[expect(
-        clippy::cast_ptr_alignment,
-        reason = "a COM object's first word is a pointer-aligned vtable"
-    )]
     // SAFETY: `pointer` is a live COM object; the first word is its vtable.
     let vtbl = unsafe { *(pointer.cast::<*const IUnkVtbl>()) };
     // SAFETY: that vtable's Release is the object's.
@@ -235,7 +223,7 @@ fn same_guid(left: *const GUID, right: GUID) -> bool {
 impl QuerySink {
     fn new(generation: u64, current: Arc<AtomicU64>, cancel: Arc<AtomicBool>) -> Self {
         let obj = Box::new(QueryObj {
-            vtbl: &QUERY_VTBL,
+            vtbl: &raw const QUERY_VTBL,
             refc: AtomicU32::new(1),
             generation,
             current,
@@ -267,7 +255,7 @@ impl Drop for QuerySink {
 impl ClickSink {
     fn new(path: &str, shared: Arc<Shared>, cancel: Arc<AtomicBool>) -> Self {
         let obj = Box::new(ClickObj {
-            vtbl: &CLICK_VTBL,
+            vtbl: &raw const CLICK_VTBL,
             refc: AtomicU32::new(1),
             path: path.to_owned(),
             shared,
