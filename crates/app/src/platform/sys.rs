@@ -115,6 +115,11 @@ pub(crate) use super::windows::{dos_device, fixed_drive_roots, network_drive_roo
 pub(crate) use super::unported::sys::is_network_path;
 #[cfg(windows)]
 pub(crate) use super::windows::is_network_path;
+// Clipboard path (Alt+Z): `%NAME%` with no other expansion, and the first dropped file plus text
+#[cfg(not(windows))]
+pub(crate) use super::unported::sys::{clipboard_drop_and_text, expand_environment};
+#[cfg(windows)]
+pub(crate) use super::windows::{clipboard_drop_and_text, expand_environment};
 
 // Network: where a mapped drive points, whether a server answers
 #[cfg(not(windows))]

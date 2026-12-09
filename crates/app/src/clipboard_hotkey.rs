@@ -217,53 +217,18 @@ fn read_plan() -> Option<ClipPlan> {
 
 /// The first dropped file and the Unicode text. A clipboard that will not open is empty.
 fn read_clipboard() -> (Option<String>, Option<String>) {
-    #[cfg(windows)]
-    {
-        match crate::platform::windows::fileops::clipboard_drop_and_text() {
-            Ok(pair) => pair,
-            Err(err) => {
-                log::info!("clipboard path: could not read the clipboard: {err}");
-                (None, None)
-            }
+    match crate::platform::sys::clipboard_drop_and_text() {
+        Ok(pair) => pair,
+        Err(err) => {
+            log::info!("clipboard path: could not read the clipboard: {err}");
+            (None, None)
         }
-    }
-    #[cfg(not(windows))]
-    {
-        (None, None)
     }
 }
 
 /// `%USERPROFILE%` and the like, as Windows expands them. A `~` is left as it is.
 fn expand_env(src: &str) -> String {
-    if !src.contains('%') {
-        return src.to_owned();
-    }
-    #[cfg(windows)]
-    {
-        expand_env_windows(src)
-    }
-    #[cfg(not(windows))]
-    {
-        src.to_owned()
-    }
-}
-
-#[cfg(windows)]
-fn expand_env_windows(src: &str) -> String {
-    use arke_core::wide;
-    use windows::Win32::System::Environment::ExpandEnvironmentStringsW;
-    use windows::core::PCWSTR;
-
-    let wide_src = wide(src);
-    let mut buf = vec![0u16; 32_768];
-    // SAFETY: wide_src is NUL-terminated and buf is writable. Reads this process's environment.
-    // `as usize`: `From<u32>` is not implemented for `usize` (same cast as `WinShell::expand_env`).
-    let n =
-        unsafe { ExpandEnvironmentStringsW(PCWSTR(wide_src.as_ptr()), Some(&mut buf)) } as usize;
-    if n == 0 || n > buf.len() {
-        return src.to_owned();
-    }
-    String::from_utf16_lossy(&buf[..n.saturating_sub(1)])
+    crate::platform::sys::expand_environment(src)
 }
 
 /// A UNC path or a mapped drive is a folder without a stat: asking the disk can sit on the
@@ -280,19 +245,13 @@ fn probe_path(path: &str) -> Probe {
 }
 
 /// `\\server\share`, `\\?\UNC\...`, or a mapped drive letter. No network access.
+/// `\\?\UNC\` is named here: the platform treats `\\?\` as a local extended path.
 fn skips_stat(path: &str) -> bool {
     let bytes = path.as_bytes();
     if bytes.len() >= 8 && bytes[..8].eq_ignore_ascii_case(br"\\?\UNC\") {
         return true;
     }
-    #[cfg(windows)]
-    {
-        crate::platform::windows::is_network_path(std::path::Path::new(path))
-    }
-    #[cfg(not(windows))]
-    {
-        bytes.len() >= 2 && bytes[0] == b'\\' && bytes[1] == b'\\'
-    }
+    crate::platform::sys::is_network_path(std::path::Path::new(path))
 }
 
 /// Opens a plan the caller already decided. Alt+Z reads the clipboard and then calls this;
