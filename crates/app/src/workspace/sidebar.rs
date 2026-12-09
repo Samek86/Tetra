@@ -98,6 +98,21 @@ pub(super) enum SidebarAction {
     Unsplit(usize),
     /// Close a split tab's active side (Ctrl+W).
     CloseSide(usize),
+    /// Open this pane's folder in a new column to its right.
+    SplitRight {
+        tab: usize,
+        pane: usize,
+    },
+    /// Open this pane's folder in a row under it.
+    SplitBelow {
+        tab: usize,
+        pane: usize,
+    },
+    /// Close this pane. The last pane of a tab is not closed this way.
+    ClosePane {
+        tab: usize,
+        pane: usize,
+    },
     /// A tab picked in the title row's "All tabs" list (tabs in the title bar).
     SwitchToTab(usize),
     /// A new tab, from the "All tabs" list when the title row had no room for "+".
@@ -259,13 +274,13 @@ impl SidebarProps {
 pub(super) struct TabRow {
     /// The tab's identity: its row, its slide and its countdown are keyed by it.
     pub(super) id: u64,
-    /// Each pane's title: the page's name over it (Home, Settings...) or its folder's.
-    pub(super) titles: Vec<SharedString>,
+    /// The active pane's folder, its pinned name, or the page over that pane.
+    pub(super) title: SharedString,
+    /// How many panes the tab has. Two, three and four draw that digit beside the name.
+    pub(super) panes: usize,
     /// The page over the active pane, whose icon the tab shows instead of a folder's.
     pub(super) page: Option<Icon>,
     pub(super) pinned: bool,
-    /// The side of a split tab that has the keyboard.
-    pub(super) active_pane: usize,
     /// The full path of its folders, on hover (`Workspace::tip_of`).
     pub(super) tip: Option<String>,
     /// The serial of the flash it plays when asked for again in the background.
@@ -277,20 +292,10 @@ pub(super) struct TabRow {
 }
 
 impl TabRow {
-    /// Two panes side by side.
-    pub(super) const fn is_split(&self) -> bool {
-        self.titles.len() > 1
-    }
-
-    /// The tab's whole name, as the drag card and the "All tabs" list give it: each side of a
-    /// split tab, joined as `a | b`.
+    /// The tab's name, as the drag card, the "All tabs" list, the tooltip and a screen reader
+    /// give it. The pane count is drawn beside this name, not written into it.
     pub(super) fn full_title(&self) -> SharedString {
-        self.titles
-            .iter()
-            .map(SharedString::as_ref)
-            .collect::<Vec<_>>()
-            .join(" | ")
-            .into()
+        self.title.clone()
     }
 
     /// What hovering the tab shows. A pinned tab is drawn narrow and may carry a name of its
@@ -890,6 +895,25 @@ impl Workspace {
         tab.name.as_deref().filter(|_| tab.pinned)
     }
 
+    /// The one-line name of `tab`: the active pane's folder, its pinned name, or the page
+    /// over that pane. The pane count is drawn beside this name, not written into it.
+    pub(super) fn tab_caption(&self, tab: &Tab, cx: &App) -> SharedString {
+        let pages = self.pane_pages(tab);
+        let active = tab.active_pane;
+        let name = if let Some(own) = Self::own_name(tab)
+            && pages.get(active).is_some_and(Option::is_none)
+        {
+            own.to_owned()
+        } else if let Some((title, _)) = pages.get(active).and_then(Option::as_ref) {
+            title.clone()
+        } else {
+            tab.panes.get(active).map_or(String::new(), |pane| {
+                pane.view.read(cx).tab_title().to_string()
+            })
+        };
+        name.into()
+    }
+
     /// What the sidebar draws from the window's state this frame: the pages over the active tab,
     /// the active pane, the tabs. The sidebar redraws only when it changed.
     pub(super) fn sidebar_props(&self, cx: &mut App) -> SidebarProps {
@@ -897,34 +921,16 @@ impl Workspace {
         for (ix, tab) in self.tabs.iter().enumerate() {
             // Tabs showing Home, Settings or the Recycle Bin use that page's name and icon.
             let pages = self.pane_pages(tab);
-            let mut titles: Vec<SharedString> = tab
-                .panes
-                .iter()
-                .zip(&pages)
-                .map(|(p, page)| {
-                    page.as_ref().map_or_else(
-                        || p.view.read(cx).tab_title(),
-                        |(title, _)| title.clone().into(),
-                    )
-                })
-                .collect();
-            // A pinned tab's own name takes the place of its folder's.
-            if let Some(name) = Self::own_name(tab)
-                && let [only] = titles.as_mut_slice()
-                && pages.first().is_some_and(Option::is_none)
-            {
-                *only = name.to_owned().into();
-            }
             rows.push(TabRow {
                 id: tab.id,
+                title: self.tab_caption(tab, cx),
+                panes: tab.panes.len(),
                 page: pages
                     .get(tab.active_pane)
                     .and_then(Option::as_ref)
                     .map(|&(_, icon)| icon),
                 tip: Self::tip_of(tab, &pages, cx),
-                titles,
                 pinned: tab.pinned,
-                active_pane: tab.active_pane,
                 flash: self.tab_flash(ix),
                 drop_folder: self.tab_drop_folder(ix, cx),
                 view: tab.view().downgrade(),
@@ -1115,16 +1121,13 @@ pub(crate) fn leave_drive_everywhere(drive: &Path, cx: &mut App) {
 mod tab_row_tests {
     use super::*;
 
-    fn row(titles: &[&str], pinned: bool, tip: Option<&str>) -> TabRow {
+    fn row(title: &str, panes: usize, pinned: bool, tip: Option<&str>) -> TabRow {
         TabRow {
             id: 1,
-            titles: titles
-                .iter()
-                .map(|t| SharedString::from((*t).to_owned()))
-                .collect(),
+            title: SharedString::from(title.to_owned()),
+            panes,
             page: None,
             pinned,
-            active_pane: 0,
             tip: tip.map(str::to_owned),
             flash: None,
             drop_folder: None,
@@ -1132,20 +1135,19 @@ mod tab_row_tests {
         }
     }
 
-    /// #873: a pinned tab's hover starts with its full title (both sides of a split tab); the
-    /// other tabs keep showing the paths alone.
+    /// A pinned tab's hover starts with its name. The pane count is not part of that name.
+    /// The other tabs keep showing the paths alone.
     #[test]
-    fn a_pinned_tab_hover_starts_with_its_full_title() {
-        let pinned = row(&["Work", "Docs"], true, Some("C:\\a\nC:\\b"));
-        assert_eq!(
-            pinned.hover_text().as_deref(),
-            Some("Work | Docs\nC:\\a\nC:\\b")
-        );
-        let plain = row(&["Work"], false, Some("C:\\a"));
+    fn a_pinned_tab_hover_starts_with_its_name() {
+        let pinned = row("Work", 2, true, Some("C:\\a\nC:\\b"));
+        assert_eq!(pinned.hover_text().as_deref(), Some("Work\nC:\\a\nC:\\b"));
+        let plain = row("Work", 1, false, Some("C:\\a"));
         assert_eq!(plain.hover_text().as_deref(), Some("C:\\a"));
-        let page = row(&["Home"], true, Some("Home"));
+        let page = row("Home", 1, true, Some("Home"));
         assert_eq!(page.hover_text().as_deref(), Some("Home"));
-        let no_tip = row(&["Work"], true, None);
+        let no_tip = row("Work", 1, true, None);
         assert_eq!(no_tip.hover_text().as_deref(), Some("Work"));
+        let four = row("Work", 4, true, None);
+        assert_eq!(four.full_title().as_ref(), "Work");
     }
 }

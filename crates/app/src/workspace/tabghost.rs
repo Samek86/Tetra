@@ -168,21 +168,11 @@ impl Workspace {
             .map(|g| g.hint.borrow().to_string())
     }
 
-    /// The title a tab shows, both sides for a split tab.
+    /// The title a tab shows: the active pane's folder, its pinned name, or the page over it.
     fn dragged_tab_title(&self, ix: usize, cx: &App) -> SharedString {
-        let Some(tab) = self.tabs.get(ix) else {
-            return SharedString::default();
-        };
-        tab.panes
-            .iter()
-            .map(|p| {
-                self.page_title(p.view.entity_id())
-                    .map_or_else(|| p.view.read(cx).tab_title(), |(title, _)| title.into())
-                    .to_string()
-            })
-            .collect::<Vec<_>>()
-            .join(" | ")
-            .into()
+        self.tabs
+            .get(ix)
+            .map_or_else(SharedString::default, |tab| self.tab_caption(tab, cx))
     }
 }
 

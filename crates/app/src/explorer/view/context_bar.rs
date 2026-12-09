@@ -375,13 +375,41 @@ impl Explorer {
                     tools.push(self.bar_item(Item::Preview, preview, cx));
                 }
                 Item::Split if shown => {
-                    let split = split_button(
-                        self.pane.split,
+                    let enabled = self.pane.can_split;
+                    let right = split_button(
+                        "toggle-split",
+                        Icon::ArrowRight,
+                        enabled,
+                        if enabled {
+                            t!("ctx.split_right")
+                        } else {
+                            t!("ctx.split_limit")
+                        },
                         cx.listener(|_, _: &ClickEvent, _, cx| {
-                            cx.emit(ExplorerEvent::ToggleSplit);
+                            cx.emit(ExplorerEvent::SplitRight);
                         }),
                     );
-                    tools.push(self.bar_item(Item::Split, split, cx));
+                    let below = split_button(
+                        "split-below",
+                        Icon::ArrowDown,
+                        enabled,
+                        if enabled {
+                            t!("pane.open_below")
+                        } else {
+                            t!("ctx.split_limit")
+                        },
+                        cx.listener(|_, _: &ClickEvent, _, cx| {
+                            cx.emit(ExplorerEvent::SplitBelow);
+                        }),
+                    );
+                    let pair = div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .gap(theme::s_4())
+                        .child(right)
+                        .child(below);
+                    tools.push(self.bar_item(Item::Split, pair, cx));
                 }
                 _ => {}
             }
@@ -687,9 +715,10 @@ impl Explorer {
         } else {
             px(0.)
         };
-        // The preview and split toggles, which never fold, unless hidden.
-        let fixed = toggle
-            * f32::from(u8::from(bar.shows(Item::Preview)) + u8::from(bar.shows(Item::Split)));
+        // The preview toggle and the two split buttons (right and below), which never fold,
+        // unless hidden.
+        let split_buttons = u8::from(bar.shows(Item::Split)) * 2;
+        let fixed = toggle * f32::from(u8::from(bar.shows(Item::Preview)) + split_buttons);
         // The view options button: padding, the view's icon, a gap and the chevron.
         let view = theme::s_6() * 2. + theme::icon() + theme::s_2() + theme::icon_sm();
         let parts = RowParts {
@@ -1136,28 +1165,32 @@ fn preview_button(on: bool, cx: &mut Context<Explorer>) -> impl IntoElement + us
         .tooltip_below(t!("ctx.preview"))
 }
 
-/// Split / unsplit.
+/// Open this pane's folder in a new pane: `icon` is → or ↓. At four panes it stays, dimmed,
+/// and its tooltip says the limit instead of the action.
 fn split_button(
-    split: bool,
+    id: &'static str,
+    icon: Icon,
+    enabled: bool,
+    label: impl std::fmt::Display,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> impl IntoElement {
-    let label = if split {
-        t!("ctx.split_off")
+) -> gpui::AnyElement {
+    let label = SharedString::from(label.to_string());
+    let button = crate::components::IconButton::new(id, icon, label.clone())
+        .size(crate::components::IconButtonSize::Medium)
+        .quiet()
+        .into_div();
+    if enabled {
+        button
+            .toolbar_button(id, on_click)
+            .tooltip_below(label)
+            .into_any_element()
     } else {
-        t!("ctx.split_on")
-    };
-    crate::components::Toggle::new(
-        // Different ids per state so the old tooltip ("Split into two panes") doesn't linger
-        // after the click.
-        if split { "toggle-split-off" } else { "toggle-split" },
-        Icon::Split,
-        label.clone(),
-        split,
-    )
-    .into_div()
-    // One id in both states, so the keyboard stays on it.
-    .toolbar_button("toggle-split", on_click)
-    .tooltip_below(label)
+        button
+            .id(id)
+            .opacity(0.4)
+            .tooltip_below(label)
+            .into_any_element()
+    }
 }
 
 /// Split view "Copy to/Move to the other side": thin accent outline naming the destination.

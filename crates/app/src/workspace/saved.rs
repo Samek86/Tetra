@@ -90,7 +90,7 @@ impl Workspace {
         if let Some(tab) = self
             .tabs
             .get_mut(tab_ix)
-            .filter(|t| t.is_split() && !t.pinned)
+            .filter(|t| t.is_pair() && !t.pinned)
         {
             tab.synced = !tab.synced;
             // Start from where both panes are now.
@@ -136,7 +136,7 @@ impl Workspace {
             }
             cx.notify();
         }
-        if !tab.synced || tab.pinned || !tab.is_split() || pane_ix != tab.active_pane {
+        if !tab.synced || tab.pinned || !tab.is_pair() || pane_ix != tab.active_pane {
             return;
         }
         let Some(step) = old.and_then(|old| path_move(&old, path)) else {
@@ -175,7 +175,7 @@ impl Workspace {
     // --- Compare folders ---
 
     pub(super) fn toggle_compare(&mut self, tab_ix: usize, cx: &mut Context<Self>) {
-        let Some(tab) = self.tabs.get_mut(tab_ix).filter(|t| t.is_split()) else {
+        let Some(tab) = self.tabs.get_mut(tab_ix).filter(|t| t.is_pair()) else {
             return;
         };
         tab.compare = match tab.compare.take() {
@@ -206,7 +206,7 @@ impl Workspace {
         let Some(tab) = self.tabs.get(self.active) else {
             return;
         };
-        if tab.compare.is_none() || !tab.is_split() {
+        if tab.compare.is_none() || !tab.is_pair() {
             return;
         }
         let listing = |ix: usize| {
@@ -472,15 +472,22 @@ impl Workspace {
         let first = saved.panes.first()?.clone();
         let at = self.tabs.len();
         let ix = self.insert_tab(first, at, false, window, cx);
-        if let Some(second) = saved.panes.get(1) {
-            self.split(ix, second.clone(), window, cx);
-        }
+        self.adopt_grid(
+            ix,
+            &saved.panes,
+            super::grid::from_saved(
+                saved.panes.len(),
+                saved.ratio,
+                &saved.heights,
+                &saved.colr,
+                &saved.rowr,
+            ),
+            saved.active_pane,
+            window,
+            cx,
+        );
         let tab = self.tabs.get_mut(ix)?;
-        if tab.is_split() {
-            tab.active_pane = saved.active_pane.min(1);
-            tab.ratio = saved.ratio.clamp(0.2, 0.8);
-            tab.synced = saved.synced;
-        }
+        tab.synced = saved.synced && tab.is_pair();
         tab.pinned = saved.pinned;
         tab.name = saved.name.clone().filter(|_| saved.pinned);
         // The folders that were expanded in each side's list open again once it is listed (#760).

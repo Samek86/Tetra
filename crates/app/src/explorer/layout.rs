@@ -265,19 +265,27 @@ impl SharedPreview {
 }
 
 /// The shared preview of a split tab `content` wide (the window minus the sidebar) in a window
-/// `window` wide. `ratio` is the left pane's share of what the preview leaves and `mins` each
-/// pane's narrowest list ([`list_min`]). Like one pane's preview in [`fit`]: it keeps its width
-/// while both panes have their narrowest list (wider columns scroll), then narrows down to
-/// [`preview_min()`], then hides (`None`).
+/// `window` wide. `columns` are each column's share of what the preview leaves and
+/// `column_mins` each column's narrowest list (the widest bare list of its panes,
+/// [`list_min`]). Like one pane's preview in [`fit`]: it keeps its width while every column
+/// has its narrowest list (wider columns scroll), then narrows down to [`preview_min()`],
+/// then hides (`None`).
 pub(crate) fn shared_preview(
     window: Pixels,
     content: Pixels,
-    ratio: f32,
-    mins: [Pixels; 2],
+    columns: &[f32],
+    column_mins: &[Pixels],
     user: Option<Pixels>,
 ) -> Option<SharedPreview> {
-    let ratio = ratio.clamp(0.05, 0.95);
-    let needed = (mins[0] / ratio).max(mins[1] / (1. - ratio));
+    let mut needed = px(0.);
+    for (share, min) in columns.iter().zip(column_mins) {
+        let share = if share.is_finite() && *share > 0. {
+            *share
+        } else {
+            0.01
+        };
+        needed = needed.max(*min / share);
+    }
     let room = content - shared_gap() - needed;
     if room < preview_min() {
         return None;
@@ -324,8 +332,8 @@ pub(super) fn current_room(input: &FitInput) -> Pixels {
 /// "…" piece. All fit: `None`, every level shows. Otherwise levels are hidden from the middle
 /// outwards, keeping the drive (first) and the current folder (last) and preferring to keep the
 /// levels nearest the current folder: the returned range is never empty and never includes the
-/// last segment. If even hiding everything between first and last doesn't fit, the drive goes too
-/// ("… › current folder") and the current folder truncates.
+/// last segment. The current folder truncates, so the drive stays while the drive and "…" fit
+/// beside it. The drive goes too ("… › current folder") only when those two themselves don't fit.
 pub(super) fn collapse_crumbs(
     widths: &[Pixels],
     avail: Pixels,
@@ -362,7 +370,12 @@ pub(super) fn collapse_crumbs(
         left_turn = !left_turn;
     }
     if shown(&hidden) > avail {
-        hidden.start = 0;
+        // The current folder truncates down to nothing if it has to. Drop the drive only when
+        // the drive and "…" don't fit beside that, not when the folder's full name doesn't.
+        let without_folder = shown(&hidden) - widths[n - 1];
+        if without_folder > avail {
+            hidden.start = 0;
+        }
     }
     Some(hidden)
 }
@@ -562,18 +575,31 @@ mod tests {
         let mins = [bare(), bare()];
         let window = crate::theme::scaled_px(1600.);
         let want = preview_width(window, None);
-        let wide =
-            shared_preview(window, crate::theme::scaled_px(1400.), 0.5, mins, None).expect("fits");
+        let wide = shared_preview(
+            window,
+            crate::theme::scaled_px(1400.),
+            &[0.5, 0.5],
+            &mins,
+            None,
+        )
+        .expect("fits");
         assert_eq!(wide.width, want);
         assert_eq!(wide.reserve(), want + shared_gap());
         // Exactly two bare lists, the gap and the minimum preview.
         let tight = bare() * 2. + shared_gap() + preview_min();
-        let f = shared_preview(window, tight, 0.5, mins, None).expect("fits at its minimum");
+        let f =
+            shared_preview(window, tight, &[0.5, 0.5], &mins, None).expect("fits at its minimum");
         assert_eq!(f.width, preview_min());
-        assert!(shared_preview(window, tight - px(1.), 0.5, mins, None).is_none());
+        assert!(shared_preview(window, tight - px(1.), &[0.5, 0.5], &mins, None).is_none());
         // An uneven divider: the narrower side decides.
-        let left =
-            shared_preview(window, crate::theme::scaled_px(1400.), 0.4, mins, None).expect("fits");
+        let left = shared_preview(
+            window,
+            crate::theme::scaled_px(1400.),
+            &[0.4, 0.6],
+            &mins,
+            None,
+        )
+        .expect("fits");
         assert_eq!(
             left.room,
             crate::theme::scaled_px(1400.) - shared_gap() - bare() / 0.4
@@ -582,8 +608,8 @@ mod tests {
         let dragged = shared_preview(
             window,
             crate::theme::scaled_px(1400.),
-            0.5,
-            mins,
+            &[0.5, 0.5],
+            &mins,
             Some(crate::theme::scaled_px(900.)),
         )
         .expect("fits");
@@ -847,7 +873,17 @@ mod tests {
             ),
             Some(1..5)
         );
-        // Not even that: the drive goes too, leaving "… › current folder".
+        // The folder's full name doesn't fit, but the drive and "…" do: the folder truncates
+        // and the drive stays.
+        assert_eq!(
+            collapse_crumbs(
+                &w,
+                crate::theme::scaled_px(100.),
+                crate::theme::scaled_px(30.)
+            ),
+            Some(1..5)
+        );
+        // Not even the drive and "…": the drive goes too, leaving "… › current folder".
         assert_eq!(
             collapse_crumbs(
                 &w,

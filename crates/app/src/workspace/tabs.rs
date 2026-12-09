@@ -19,7 +19,7 @@ pub(super) struct ClosedTab {
     paths: Vec<PathBuf>,
     at: usize,
     active_pane: usize,
-    ratio: f32,
+    grid: super::grid::Grid,
     pinned: bool,
     /// The name a pinned tab was given.
     name: Option<String>,
@@ -381,10 +381,15 @@ impl Workspace {
         if self.closed.len() >= CLOSED_TABS_MAX {
             self.closed.remove(0);
         }
+        let grid = if paths.len() == tab.grid.panes() {
+            tab.grid.clone()
+        } else {
+            super::grid::from_saved(paths.len(), tab.pair_ratio(), &[], &[], &[])
+        };
         self.closed.push(ClosedTab {
             page,
             active_pane: tab.active_pane.min(paths.len() - 1),
-            ratio: tab.ratio,
+            grid,
             pinned: tab.pinned,
             name: tab.name.clone().filter(|_| tab.pinned),
             synced: tab.synced,
@@ -417,6 +422,8 @@ impl Workspace {
         let Some(first) = paths.next() else {
             return;
         };
+        let mut rest = vec![first.clone()];
+        rest.extend(paths);
         let mut at = self.insert_tab(first, closed.at, true, window, cx);
         if closed.pinned {
             // Back among the pinned tabs, where it was.
@@ -425,13 +432,9 @@ impl Workspace {
             at = self.move_tab(at, closed.at, cx);
             self.active = at;
         }
-        if let Some(second) = paths.next() {
-            self.split(at, second, window, cx);
-            if let Some(tab) = self.tabs.get_mut(at) {
-                tab.ratio = closed.ratio;
-                tab.synced = closed.synced;
-            }
-            self.activate_pane(at, closed.active_pane, window, cx);
+        self.adopt_grid(at, &rest, closed.grid, closed.active_pane, window, cx);
+        if let Some(tab) = self.tabs.get_mut(at) {
+            tab.synced = closed.synced && tab.is_pair();
         }
         // A page tab comes back as that page (#660), in its place.
         self.active = at;
@@ -722,12 +725,12 @@ impl Workspace {
             self.close_tab(tab_ix, window, cx);
             return;
         }
-        let side = tab.active_pane.min(1);
-        self.close_pane(tab_ix, side, window, cx);
+        self.close_pane(tab_ix, tab.active_pane, window, cx);
     }
 
-    /// Closes side `side` of split tab `tab_ix`, remembered for Ctrl+Shift+T, which brings it
-    /// back as a tab of its own. The other side is left as the tab's only pane.
+    /// Closes pane `side` of tab `tab_ix`. The closed folder comes back with Ctrl+Shift+T as a
+    /// tab of its own. The keyboard stays on the pane that was active, or moves to the neighbour
+    /// when that pane was the one closed.
     pub(super) fn close_pane(
         &mut self,
         tab_ix: usize,
@@ -735,10 +738,24 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(tab) = self.tabs.get(tab_ix).filter(|t| t.is_split()) else {
+        let Some(tab) = self.tabs.get(tab_ix) else {
             return;
         };
-        let side = side.min(1);
+        if side >= tab.panes.len() || tab.panes.len() <= 1 {
+            return;
+        }
+        let Some(plan) = super::grid::close_pane(&tab.grid, side) else {
+            return;
+        };
+        let was = tab.active_pane;
+        let focus = if was == side {
+            plan.focus
+        } else {
+            plan.slots
+                .iter()
+                .position(|slot| *slot == Some(was))
+                .unwrap_or(plan.focus)
+        };
         if let Some(path) = tab.panes[side]
             .view
             .read(cx)
@@ -753,24 +770,18 @@ impl Workspace {
                 paths: vec![path],
                 at: tab_ix + side,
                 active_pane: 0,
-                ratio: 0.5,
+                grid: super::grid::Grid::single(),
                 pinned: false,
                 name: None,
                 synced: false,
                 page: None,
             });
         }
-        let tab = &mut self.tabs[tab_ix];
-        // Dropping the pane stops its directory service, watchers and searches.
-        let closed = tab.panes.remove(side);
-        tab.active_pane = 0;
-        tab.synced = false;
-        if tab.compare.take().is_some() {
-            for pane in [&tab.panes[0], &closed] {
-                pane.view.update(cx, |e, cx| e.set_compare(None, cx));
-            }
+        self.apply_rearrange(tab_ix, plan, None);
+        if let Some(tab) = self.tabs.get_mut(tab_ix) {
+            tab.active_pane = focus.min(tab.panes.len().saturating_sub(1));
         }
-        drop(closed);
+        self.drop_pair_tools(tab_ix, cx);
         self.active = tab_ix;
         self.focus_active(window, cx);
         cx.notify();
@@ -786,7 +797,23 @@ impl Workspace {
         self.activate(ix, window, cx);
     }
 
+    /// The pane that sits wholly to one side of the active pane and overlaps it.
+    fn focus_neighbour(&mut self, dx: i32, dy: i32, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tab) = self.tabs.get(self.active) else {
+            return;
+        };
+        if tab.panes.len() < 2 {
+            return;
+        }
+        let cells = super::grid::cells(&tab.grid, 1000., 1000.);
+        let Some(next) = super::grid::neighbour(&cells, tab.active_pane, dx, dy) else {
+            return;
+        };
+        self.activate_pane(self.active, next, window, cx);
+    }
+
     /// Ctrl+1..8 switches to tab N, Ctrl+9 to the last tab, as in browsers.
+    /// Ctrl+Alt+1..4 focuses that pane. Alt+Shift+arrows focuses the neighbour.
     pub(super) fn on_key_down(
         &mut self,
         event: &KeyDownEvent,
@@ -794,7 +821,29 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let ks = &event.keystroke;
-        if !ks.modifiers.control || ks.modifiers.alt || ks.modifiers.shift {
+        let mods = &ks.modifiers;
+        if mods.control && mods.alt && !mods.shift {
+            if let Ok(n) = ks.key.parse::<usize>()
+                && (1..=4).contains(&n)
+            {
+                self.activate_pane(self.active, n - 1, window, cx);
+                cx.stop_propagation();
+            }
+            return;
+        }
+        if mods.alt && mods.shift && !mods.control {
+            let (dx, dy) = match ks.key.as_str() {
+                "left" => (-1, 0),
+                "right" => (1, 0),
+                "up" => (0, -1),
+                "down" => (0, 1),
+                _ => return,
+            };
+            self.focus_neighbour(dx, dy, window, cx);
+            cx.stop_propagation();
+            return;
+        }
+        if !mods.control || mods.alt || mods.shift {
             return;
         }
         let Ok(n) = ks.key.parse::<usize>() else {

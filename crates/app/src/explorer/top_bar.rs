@@ -524,6 +524,7 @@ impl Explorer {
     /// view buttons. What the pane is searched for is the search box's (`search_tokens.rs`).
     pub(super) fn render_pane_row(
         &mut self,
+        lead: Option<AnyElement>,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -603,6 +604,7 @@ impl Explorer {
             .h(theme::h_ctx())
             .pl(theme::s_8())
             .pr(theme::s_12())
+            .children(lead)
             .child(up)
             .child(
                 div()
@@ -648,9 +650,20 @@ impl Explorer {
         // The navigation group where a folder's pane bar has it (moved there, or there because
         // the sidebar isn't drawn): Back steps through the pane's history, Home included, as
         // Alt+Left does here. Not while the layout editor is open, which arranges the pane bar.
+        // The same square a folder's number takes, in the same place: first in the navigation
+        // group when that group sits here, otherwise first in the row, so this path box stays
+        // where a folder's is.
         let nav = (self.display.bar.nav_in_pane(false) && !crate::layout::marks::on())
-            .then(|| self.render_pane_nav(cx))
+            .then(|| {
+                self.render_pane_nav(
+                    Some(super::bar_layout::pane_badge_gap().into_any_element()),
+                    cx,
+                )
+            })
             .flatten();
+        let row_lead = nav
+            .is_none()
+            .then(|| super::bar_layout::pane_badge_gap().into_any_element());
         let row = div()
             .id("home-path-row")
             .debug_selector(|| "home-path-row".to_owned())
@@ -662,22 +675,38 @@ impl Explorer {
             .h(theme::h_ctx())
             .pl(theme::s_8())
             .pr(theme::s_12())
+            .children(row_lead)
             .child(up)
             .child(div().flex().flex_1().min_w(path_min()).h_full().child(path))
             .children(search.map(crate::page_filter::title_slot))
             .children(overlays);
+        let row_slot = |row| div().flex_1().min_w_0().flex().flex_col().child(row);
         match nav {
             // Laid out as the pane bar lays out the group and its row, so the path box is where
             // a folder's is.
             Some(nav) => div()
                 .flex()
-                .flex_none()
+                .w_full()
+                .min_w_0()
                 .items_center()
-                .pl(theme::s_8())
-                .child(nav)
-                .child(div().flex_1().min_w_0().flex().flex_col().child(row))
+                .child(
+                    div()
+                        .flex()
+                        .flex_1()
+                        .min_w_0()
+                        .items_center()
+                        .pl(theme::s_8())
+                        .child(nav)
+                        .child(row_slot(row)),
+                )
                 .into_any_element(),
-            None => row.into_any_element(),
+            None => div()
+                .flex()
+                .w_full()
+                .min_w_0()
+                .items_center()
+                .child(row_slot(row))
+                .into_any_element(),
         }
     }
 

@@ -29,7 +29,7 @@ use crate::explorer::Explorer;
 pub(crate) struct MovedTab {
     panes: Vec<(PathBuf, History)>,
     active_pane: usize,
-    ratio: f32,
+    grid: super::grid::Grid,
     pinned: bool,
     /// The name a pinned tab was given.
     name: Option<String>,
@@ -352,9 +352,14 @@ impl Workspace {
                 Some((e.display_path()?.to_path_buf(), e.history.clone()))
             })
             .collect();
+        let grid = if panes.len() == tab.grid.panes() {
+            tab.grid.clone()
+        } else {
+            super::grid::from_saved(panes.len(), tab.pair_ratio(), &[], &[], &[])
+        };
         (!panes.is_empty()).then(|| MovedTab {
             active_pane: tab.active_pane.min(panes.len() - 1),
-            ratio: tab.ratio,
+            grid,
             pinned: tab.pinned,
             name: tab.name.clone().filter(|_| tab.pinned),
             synced: tab.synced && panes.len() > 1,
@@ -415,15 +420,13 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let mut panes = moved.panes.into_iter();
-        let Some((_, first)) = panes.next() else {
-            return;
-        };
-        let second = panes.next();
-        if let Some((path, _)) = &second {
-            self.split(ix, path.clone(), window, cx);
-        }
-        let histories = std::iter::once(first).chain(second.map(|(_, h)| h));
+        let paths: Vec<PathBuf> = moved.panes.iter().map(|(path, _)| path.clone()).collect();
+        let histories: Vec<History> = moved
+            .panes
+            .into_iter()
+            .map(|(_, history)| history)
+            .collect();
+        self.adopt_grid(ix, &paths, moved.grid, moved.active_pane, window, cx);
         let Some(tab) = self.tabs.get_mut(ix) else {
             return;
         };
@@ -433,9 +436,7 @@ impl Workspace {
                 cx.notify();
             });
         }
-        tab.active_pane = moved.active_pane.min(tab.panes.len() - 1);
-        tab.ratio = moved.ratio.clamp(0.2, 0.8);
-        tab.synced = moved.synced && tab.is_split();
+        tab.synced = moved.synced && tab.is_pair();
         self.active = ix;
         if moved.home {
             // Its history already holds the page as the place it was left from.

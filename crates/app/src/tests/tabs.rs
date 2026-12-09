@@ -615,6 +615,9 @@ fn the_workspace_name_comes_back_with_the_session(cx: &mut TestAppContext) {
         home: false,
         page: None,
         expanded: Vec::new(),
+        heights: Vec::new(),
+        colr: Vec::new(),
+        rowr: Vec::new(),
         other: serde_json::Map::new(),
     };
     cx.update(|cx| {
@@ -1009,11 +1012,12 @@ fn split_tab_shares_one_preview_that_follows_the_active_side(cx: &mut TestAppCon
             "no side draws its own preview"
         );
     }
-    // The panes share what the preview leaves; the right one's top bar runs on above it.
+    // The panes share what the preview leaves. The preview sits beside the grid, so neither
+    // pane's bar runs on under it.
     let (left_paper, left_bar) = left.update(cx, |v, _| v.widths_for_test());
     let (right_paper, right_bar) = right.update(cx, |v, _| v.widths_for_test());
     assert_eq!(left_paper, left_bar);
-    assert_eq!(right_bar - right_paper, shared.reserve());
+    assert_eq!(right_paper, right_bar);
     let content = px(1700.) - crate::theme::sidebar_full_width();
     assert!(
         (f32::from(left_paper + right_paper + shared.reserve()) - f32::from(content)).abs() < 0.5,
@@ -1738,6 +1742,78 @@ fn closing_a_page_onto_the_folder_it_came_from_is_back(cx: &mut TestAppContext) 
     );
 }
 
+/// A tab grows to four panes. A chip beside its name counts them, pair commands stay off, and
+/// Ctrl+W closes one pane.
+#[gpui::test]
+fn four_panes_count_in_the_tab_name_and_pair_commands_stay_off(cx: &mut TestAppContext) {
+    let fs = folders(&[r"C:\a", r"C:\b", r"C:\c", r"C:\d"]);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\a");
+    let first = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &first, "a", loaded(r"C:\a"));
+    let (_, second) = split_to(&ws, cx, r"C:\b");
+    assert!(
+        tab_names(cx).iter().any(|name| name == "b"),
+        "{:?}",
+        tab_names(cx)
+    );
+    assert!(
+        cx.debug_bounds("tab-count-2").is_some(),
+        "two panes draw a 2"
+    );
+
+    second.update(cx, |_, cx| cx.emit(ExplorerEvent::SplitRight));
+    cx.run_until_parked();
+    let third = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &third, "the third pane", |v| {
+        v.model.as_ref().is_some_and(|m| m.complete)
+    });
+    third.update(cx, |_, cx| cx.emit(ExplorerEvent::SplitRight));
+    cx.run_until_parked();
+    ws.update(cx, |ws, cx| {
+        assert_eq!(ws.pane_views().len(), 4);
+        assert!(!synced_tabs(ws, cx)[0], "sync stays off past two panes");
+    });
+    assert!(
+        tab_names(cx)
+            .iter()
+            .all(|name| !name.chars().any(|c| matches!(c, '②' | '③' | '④'))),
+        "{:?}",
+        tab_names(cx)
+    );
+    assert!(
+        cx.debug_bounds("tab-count-4").is_some(),
+        "four panes draw a 4"
+    );
+    let active = ws.update(cx, |ws, _| ws.active_view().clone());
+    active.update(cx, |_, cx| cx.emit(ExplorerEvent::SplitRight));
+    cx.run_until_parked();
+    ws.update(cx, |ws, _| {
+        assert_eq!(ws.pane_views().len(), 4, "four is the cap");
+    });
+    active.update(cx, |_, cx| cx.emit(ExplorerEvent::ToggleSync));
+    cx.run_until_parked();
+    ws.update(cx, |ws, cx| assert!(!synced_tabs(ws, cx)[0]));
+
+    cx.simulate_keystrokes("ctrl-alt-1");
+    cx.run_until_parked();
+    assert_eq!(ws.update(cx, |ws, _| ws.active_pane()), 0);
+    cx.simulate_keystrokes("alt-shift-right");
+    cx.run_until_parked();
+    assert_eq!(ws.update(cx, |ws, _| ws.active_pane()), 1);
+    cx.simulate_keystrokes("ctrl-w");
+    cx.run_until_parked();
+    ws.update(cx, |ws, _| assert_eq!(ws.pane_views().len(), 3));
+    assert!(
+        cx.debug_bounds("tab-count-4").is_none(),
+        "the fourth pane closed"
+    );
+    assert!(
+        cx.debug_bounds("tab-count-3").is_some(),
+        "three panes draw a 3, {:?}",
+        tab_names(cx)
+    );
+}
+
 /// #490: Back or Forward on a pane that isn't the active one, onto a page, makes it the active
 /// pane and shows the page there.
 #[gpui::test]
@@ -1764,13 +1840,15 @@ fn back_to_a_page_from_the_other_side_of_a_split_shows_it_there(cx: &mut TestApp
     });
     cx.run_until_parked();
     assert_eq!(active(cx), left.entity_id(), "the left side came forward");
-    // The split tab is named after both sides ("Home | b"): the left one shows Home.
+    // The split tab is named after the active pane. Two panes draw a 2 beside that name.
     let names = tab_names(cx);
+    let expected = t!("home.title");
     assert_eq!(
-        names.first().and_then(|n| n.split(" | ").next()),
-        Some(&*t!("home.title")),
+        names.first().map(String::as_str),
+        Some(expected.as_ref()),
         "{names:?}"
     );
+    assert!(cx.debug_bounds("tab-count-2").is_some(), "{names:?}");
 }
 
 /// #490: Home where the tab starts has nothing before it, so Back stops there.
@@ -3571,6 +3649,9 @@ fn saved_workspaces_match_pinned_tabs_in_any_spelling(cx: &mut TestAppContext) {
         home: false,
         page: None,
         expanded: Vec::new(),
+        heights: Vec::new(),
+        colr: Vec::new(),
+        rowr: Vec::new(),
         other: serde_json::Map::new(),
     };
     let tabs = vec![tab(r"c:\work\", true), tab(r"C:\x", false)];
@@ -3689,6 +3770,9 @@ fn restored_pinned_tabs_are_locked(cx: &mut TestAppContext) {
         home: false,
         page: None,
         expanded: Vec::new(),
+        heights: Vec::new(),
+        colr: Vec::new(),
+        rowr: Vec::new(),
         other: serde_json::Map::new(),
     };
     let session = Session {
@@ -3969,6 +4053,9 @@ fn session_restore_brings_back_several_home_tabs(cx: &mut TestAppContext) {
         home,
         page: None,
         expanded: Vec::new(),
+        heights: Vec::new(),
+        colr: Vec::new(),
+        rowr: Vec::new(),
         other: serde_json::Map::new(),
     };
     let session = Session {
@@ -4027,6 +4114,9 @@ fn session_restore_brings_back_settings_and_recycle_bin_tabs(cx: &mut TestAppCon
         home: false,
         page,
         expanded: Vec::new(),
+        heights: Vec::new(),
+        colr: Vec::new(),
+        rowr: Vec::new(),
         other: serde_json::Map::new(),
     };
     let session = Session {

@@ -283,7 +283,7 @@ fn the_screen_reads_and_presses_the_window(cx: &mut gpui::TestAppContext) {
         .expect("the rows are in a list");
     assert!(!list.label().is_empty(), "the list is named");
 
-    click(cx, "Split into two panes");
+    click(cx, "Open this folder to the right");
     assert_eq!(ws.update(cx, |ws, cx| all_pane_paths(ws, cx))[0].len(), 2);
 
     expand(cx, "View options");

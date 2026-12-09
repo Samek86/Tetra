@@ -657,28 +657,61 @@ sidebar.scroll_tabs_right:
   ru: "Прокрутить вкладки вправо"
   fr: "Faire défiler les onglets vers la droite"
   ko: "탭을 오른쪽으로 스크롤"
+pane.drag_tip:
+  en: "Drag to move this pane. Hold Ctrl and drag to duplicate."
+  zh-TW: "拖曳以移動此窗格。按住 Ctrl 拖曳可複製。"
+  zh-CN: "拖动以移动此窗格。按住 Ctrl 拖动可复制。"
+  de: "Ziehen, um diesen Bereich zu verschieben. Mit Strg ziehen, um ihn zu kopieren."
+  es: "Arrastra para mover este panel. Mantén Ctrl y arrastra para duplicarlo."
+  pt-BR: "Arraste para mover este painel. Segure Ctrl e arraste para duplicar."
+  ja: "ドラッグでこのペインを移動。Ctrl を押しながらドラッグで複製。"
+  ru: "Перетащите, чтобы переместить панель. Ctrl и перетаскивание — копия."
+  fr: "Glisser pour déplacer ce volet. Ctrl et glisser pour le dupliquer."
+  ko: "끌어 창 이동. Ctrl을 누른 채 끌면 복제."
+pane.open_below:
+  en: "Open this folder below"
+  zh-TW: "在下方開啟此資料夾"
+  zh-CN: "在下方打开此文件夹"
+  de: Diesen Ordner darunter öffnen
+  es: Abrir esta carpeta debajo
+  pt-BR: Abrir esta pasta abaixo
+  ja: このフォルダーを下に開く
+  ru: "Открыть эту папку снизу"
+  fr: "Ouvrir ce dossier en dessous"
+  ko: "아래에 이 폴더 열기"
+pane.close:
+  en: "Close this pane"
+  zh-TW: "關閉此窗格"
+  zh-CN: "关闭此窗格"
+  de: Diesen Bereich schließen
+  es: Cerrar este panel
+  pt-BR: Fechar este painel
+  ja: このペインを閉じる
+  ru: "Закрыть эту панель"
+  fr: "Fermer ce volet"
+  ko: "이 창 닫기"
 sidebar.close_side:
-  en: Close active side
-  zh-TW: 關閉目前這一側
-  zh-CN: 关闭当前这一侧
-  de: Aktive Seite schließen
-  es: Cerrar el lado activo
-  pt-BR: Fechar lado ativo
-  ja: アクティブな側を閉じる
-  ru: "Закрыть активную сторону"
-  fr: "Fermer le côté actif"
-  ko: "활성 쪽 닫기"
+  en: Close this pane
+  zh-TW: 關閉此窗格
+  zh-CN: 关闭此窗格
+  de: Diesen Bereich schließen
+  es: Cerrar este panel
+  pt-BR: Fechar este painel
+  ja: このペインを閉じる
+  ru: "Закрыть эту панель"
+  fr: "Fermer ce volet"
+  ko: "이 창 닫기"
 sidebar.unsplit:
-  en: "Back to one pane"
-  zh-TW: 取消分割
-  zh-CN: 取消拆分
-  de: Zurück zu einem Bereich
-  es: Volver a un panel
-  pt-BR: Voltar a um painel
-  ja: 1 つのペインに戻す
-  ru: "Вернуться к одной панели"
-  fr: "Revenir à un seul volet"
-  ko: "창 1개로 되돌리기"
+  en: Close other panes
+  zh-TW: 關閉其他窗格
+  zh-CN: 关闭其他窗格
+  de: Andere Bereiche schließen
+  es: Cerrar los otros paneles
+  pt-BR: Fechar os outros painéis
+  ja: 他のペインを閉じる
+  ru: "Закрыть другие панели"
+  fr: "Fermer les autres volets"
+  ko: "다른 창 닫기"
 # ─── Tab placement
 sidebar.tabs_to_top:
   en: Move tabs to the top

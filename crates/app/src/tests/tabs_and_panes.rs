@@ -124,9 +124,8 @@ fn ctrl_t_opens_typed_paths_recent_folders_and_splits(cx: &mut TestAppContext) {
     });
 }
 
-/// "Open in split pane" (the command, and a folder's menu item): the folder under the cursor opens
-/// in the other side of the tab, which splits first when it isn't; with the tab already split, the
-/// other side goes there and no tab or third pane is made.
+/// "Open in split pane" (the command, and a folder's menu item): the folder opens in a new
+/// column to the right, until the tab has four panes. The fifth replaces the next pane.
 #[gpui::test]
 fn a_folder_opens_in_the_other_pane_from_its_command_and_menu(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
@@ -170,7 +169,7 @@ fn a_folder_opens_in_the_other_pane_from_its_command_and_menu(cx: &mut TestAppCo
         assert_eq!(tab_paths(ws, cx).len(), 1, "no extra tab");
     });
 
-    // Split already, and the left side asks for "two": the other side goes there.
+    // Already split: a new column opens to the right of the pane that asked.
     first.update(cx, |_, cx| {
         cx.emit(ExplorerEvent::OpenInSplit {
             path: PathBuf::from(r"C:\t\two"),
@@ -179,12 +178,54 @@ fn a_folder_opens_in_the_other_pane_from_its_command_and_menu(cx: &mut TestAppCo
     cx.run_until_parked();
     ws.update(cx, |ws, cx| {
         let panes = ws.pane_views();
-        assert_eq!(panes.len(), 2, "still two panes");
+        assert_eq!(panes.len(), 3, "a third pane");
         assert_eq!(
             panes[1].read(cx).display_path(),
             Some(Path::new(r"C:\t\two"))
         );
         assert_eq!(panes[0].read(cx).display_path(), Some(Path::new(r"C:\t")));
+        assert_eq!(
+            panes[2].read(cx).display_path(),
+            Some(Path::new(r"C:\t\one"))
+        );
+    });
+
+    // Up to four. The next open replaces the pane after the active one.
+    let ask = |cx: &mut VisualTestContext, path: &str| {
+        let view = ws.update(cx, |ws, _| ws.active_view().clone());
+        view.update(cx, |_, cx| {
+            cx.emit(ExplorerEvent::OpenInSplit {
+                path: PathBuf::from(path),
+            });
+        });
+        cx.run_until_parked();
+    };
+    ask(cx, r"C:\t");
+    ask(cx, r"C:\t\one");
+    ws.update(cx, |ws, _| {
+        assert_eq!(ws.pane_views().len(), 4, "four panes");
+    });
+    let before = ws.update(cx, |ws, cx| {
+        ws.pane_views()
+            .iter()
+            .map(|pane| pane.read(cx).display_path().map(Path::to_path_buf))
+            .collect::<Vec<_>>()
+    });
+    ask(cx, r"C:\t\two");
+    ws.update(cx, |ws, cx| {
+        assert_eq!(ws.pane_views().len(), 4, "the fifth does not add a pane");
+        let paths: Vec<_> = ws
+            .pane_views()
+            .iter()
+            .map(|pane| pane.read(cx).display_path().map(Path::to_path_buf))
+            .collect();
+        assert_ne!(paths, before, "the next pane took the folder");
+        assert!(
+            paths
+                .iter()
+                .any(|path| path.as_deref() == Some(Path::new(r"C:\t\two"))),
+            "{paths:?}"
+        );
     });
 }
 

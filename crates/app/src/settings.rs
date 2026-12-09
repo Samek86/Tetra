@@ -398,14 +398,24 @@ pub(crate) enum StartLocation {
     HomePage,
 }
 
-/// A saved tab: the folder of each of its one or two panes.
+/// A saved tab: the folder of each pane, up to four, and how they are arranged.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct SessionTab {
     pub(crate) panes: Vec<PathBuf>,
     #[serde(default)]
     pub(crate) active_pane: usize,
+    /// Left column's share when the tab is two columns of one row. Older files have only this.
     #[serde(default = "half")]
     pub(crate) ratio: f32,
+    /// Rows in each column. Empty is an older file: one path, or two columns from `ratio`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) heights: Vec<usize>,
+    /// Each column's share of the width. Empty with `heights`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) colr: Vec<f32>,
+    /// Each pane's share of its column. Empty with `heights`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) rowr: Vec<Vec<f32>>,
     /// Pinned tabs stay at the top of the list and are spared by "Close other tabs".
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) pinned: bool,
@@ -2544,6 +2554,9 @@ mod tests {
             home: false,
             page: None,
             expanded: Vec::new(),
+            heights: Vec::new(),
+            colr: Vec::new(),
+            rowr: Vec::new(),
             other: serde_json::Map::new(),
         };
         let window = |path: &str| SessionWindow {
@@ -2782,6 +2795,9 @@ mod tests {
             home: false,
             page: None,
             expanded: Vec::new(),
+            heights: Vec::new(),
+            colr: Vec::new(),
+            rowr: Vec::new(),
             other: serde_json::Map::new(),
         });
         mine.session_windows.push(SessionWindow {
@@ -3359,6 +3375,9 @@ mod tests {
                         home: false,
                         page: None,
                         expanded: Vec::new(),
+                        heights: Vec::new(),
+                        colr: Vec::new(),
+                        rowr: Vec::new(),
                         other: object(serde_json::json!({"color": "red"})),
                     }],
                     active: 0,
@@ -3518,6 +3537,9 @@ mod tests {
                 home: false,
                 page: Some(SessionPage::Recycle),
                 expanded: vec![vec!["src".to_owned(), r"src\app".to_owned()], Vec::new()],
+                heights: Vec::new(),
+                colr: Vec::new(),
+                rowr: Vec::new(),
                 other: serde_json::Map::new(),
             }],
             active: 0,
@@ -3750,21 +3772,22 @@ mod tests {
         serde_json::from_slice(&serde_json::to_vec_pretty(&value).unwrap()).unwrap()
     }
 
-    /// Files of 0.10 and of 0.11 with Acrylic load as they did, through the migrations of a file
-    /// without a version, and save the same apart from the `version` now written, in a file 0.10
-    /// still reads.
-    #[test]
-    fn files_of_0_10_and_0_11_load_and_save_as_before() {
-        let p = PathBuf::from;
-        let place = WindowPlace {
+    /// The window the 0.10 and 0.11 files below are built from.
+    fn sample_window_place() -> WindowPlace {
+        WindowPlace {
             x: 10.,
             y: 20.,
             width: 1200.,
             height: 800.,
             maximized: true,
             other: serde_json::Map::new(),
-        };
-        let session = Session {
+        }
+    }
+
+    /// The two-pane tab those files keep.
+    fn sample_session() -> Session {
+        let p = PathBuf::from;
+        Session {
             tabs: vec![SessionTab {
                 panes: vec![p(r"D:\projects"), p(r"D:\notes")],
                 active_pane: 1,
@@ -3775,12 +3798,25 @@ mod tests {
                 home: false,
                 page: Some(SessionPage::Settings),
                 expanded: Vec::new(),
+                heights: Vec::new(),
+                colr: Vec::new(),
+                rowr: Vec::new(),
                 other: serde_json::Map::new(),
             }],
             active: 0,
             workspace: None,
             other: serde_json::Map::new(),
-        };
+        }
+    }
+
+    /// Files of 0.10 and of 0.11 with Acrylic load as they did, through the migrations of a file
+    /// without a version, and save the same apart from the `version` now written, in a file 0.10
+    /// still reads.
+    #[test]
+    fn files_of_0_10_and_0_11_load_and_save_as_before() {
+        let p = PathBuf::from;
+        let place = sample_window_place();
+        let session = sample_session();
         let v0_11 = Settings {
             material: Material::Acrylic,
             tint: Tint::Paper,

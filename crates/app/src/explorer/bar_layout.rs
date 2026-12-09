@@ -7,8 +7,8 @@
 //! (`workspace/arrange.rs`): the pane asks for one with [`ExplorerEvent::LayoutMenu`].
 
 use gpui::{
-    AnyElement, App, ClickEvent, Context, MouseButton, MouseDownEvent, Pixels, Point, Window, div,
-    prelude::*,
+    AnyElement, App, ClickEvent, Context, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, Point,
+    Window, div, prelude::*,
 };
 use rust_i18n::t;
 
@@ -20,6 +20,12 @@ use crate::layout::marks::{self, Mark};
 use crate::layout::{EditLayout, Item, Region};
 use crate::settings::SettingsStore;
 use crate::theme;
+
+/// An empty box the size of a pane number, for a path row that has no number of its own. The
+/// number is the same square as Up and Back, so this keeps Home's path box where a folder's is.
+pub(crate) fn pane_badge_gap() -> gpui::Div {
+    div().flex_none().size(theme::h_ctl())
+}
 
 /// The pen that opens the layout editor ([`EditLayout`]), last in the navigation group wherever
 /// it is.
@@ -59,23 +65,46 @@ impl Explorer {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        // The number is the first button of this row: in the navigation group when that group
+        // sits here (so it shares that group's gap, in front of Back), otherwise the first of
+        // the row itself (in front of Up, on the row's own gap). The row keeps the rest of the
+        // pane's width, or the path bar sizes to the folder name and the buttons fold as if the
+        // pane were narrow.
+        let row_slot = |row| div().flex_1().min_w_0().flex().flex_col().child(row);
         let bar = if self.display.bar.nav_in_pane(marks::on()) {
             let held = self.toolbar.focus.is_focused(window);
             self.toolbar
                 .begin_lead(held, held && window.last_input_was_keyboard());
-            let nav = self.render_pane_nav(cx);
-            let row = self.render_pane_row(window, cx);
+            let nav = self.render_pane_nav(Some(self.pane_badge(cx)), cx);
+            let row = self.render_pane_row(None, window, cx);
             div()
                 .flex()
-                .flex_none()
+                .w_full()
+                .min_w_0()
                 .items_center()
-                .pl(theme::s_8())
-                .children(nav)
-                // The row as it is drawn alone, stretched over the rest.
-                .child(div().flex_1().min_w_0().flex().flex_col().child(row))
+                .child(
+                    div()
+                        .flex()
+                        .flex_1()
+                        .min_w_0()
+                        .items_center()
+                        .pl(theme::s_8())
+                        .children(nav)
+                        .child(row_slot(row)),
+                )
                 .into_any_element()
         } else {
-            self.render_pane_row(window, cx)
+            div()
+                .flex()
+                .w_full()
+                .min_w_0()
+                .items_center()
+                .child(row_slot(self.render_pane_row(
+                    Some(self.pane_badge(cx)),
+                    window,
+                    cx,
+                )))
+                .into_any_element()
         };
         // Where the pages put their search box (`top_bar.rs`), from the bar's own edge.
         let measured = self.measure_pane_bar(cx);
@@ -86,7 +115,11 @@ impl Explorer {
             let mark = if self.marks_here() {
                 Mark::PaneBar
             } else {
-                Mark::OtherPaneBar
+                match self.pane.bar_slot {
+                    2 => Mark::OtherPaneBar2,
+                    3 => Mark::OtherPaneBar3,
+                    _ => Mark::OtherPaneBar,
+                }
             };
             // As tall as the editor's bar over it, which wraps in a narrow pane, with the margin
             // it keeps above and below (`edit_layout.rs`, `bar_area`).
@@ -99,14 +132,78 @@ impl Explorer {
         }
     }
 
+    /// The pane's number, a rounded square the size of the row's icon buttons, with the digit
+    /// centered in it. A short press focuses the pane; a drag moves it, and Ctrl copies it.
+    fn pane_badge(&self, cx: &mut Context<Self>) -> AnyElement {
+        let number = self.pane.number.max(1);
+        let active = self.pane.active;
+        div()
+            .id(("pane-badge", number))
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .size(theme::h_ctl())
+            .rounded(theme::r_8())
+            .border_1()
+            .border_color(if active {
+                theme::signal_line()
+            } else {
+                theme::line()
+            })
+            .text_size(theme::fs_12())
+            .text_color(if active {
+                theme::signal()
+            } else {
+                theme::text_muted()
+            })
+            .cursor_pointer()
+            .child(number.to_string())
+            .tooltip(crate::workspace::tooltip(t!("pane.drag_tip").into_owned()))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|_, e: &MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
+                    cx.emit(ExplorerEvent::BadgePress {
+                        position: e.position,
+                    });
+                }),
+            )
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|_, e: &MouseUpEvent, _, cx| {
+                    cx.stop_propagation();
+                    cx.emit(ExplorerEvent::BadgeRelease {
+                        control: e.modifiers.control,
+                    });
+                }),
+            )
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|_, e: &MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
+                    cx.emit(ExplorerEvent::BadgeMenu {
+                        position: e.position,
+                    });
+                }),
+            )
+            .into_any_element()
+    }
+
     /// The navigation group's buttons put at the start of the pane bar, before Up (#707), in
     /// their order: Back and Forward for this pane's own history, Refresh and the pen, each
     /// unless hidden (while the layout editor is open the hidden ones too, faded). Their right
-    /// click is the history (Back, Forward) or the group's menu, as in the sidebar.
-    pub(super) fn render_pane_nav(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    /// click is the history (Back, Forward) or the group's menu, as in the sidebar. `lead` is
+    /// drawn first, on this group's own gap: the pane number, or the empty box Home keeps so
+    /// its path box stays where a folder's is.
+    pub(super) fn render_pane_nav(
+        &self,
+        lead: Option<AnyElement>,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let editing = marks::on();
         let drawn = self.display.bar.nav_drawn(editing);
-        if drawn.is_empty() {
+        if drawn.is_empty() && lead.is_none() {
             return None;
         }
         let (can_back, can_forward, can_refresh) = self.nav_state();
@@ -119,59 +216,60 @@ impl Explorer {
                 });
             })
         };
-        let buttons: Vec<AnyElement> = drawn
-            .into_iter()
-            .map(|item| {
-                let el = match item {
-                    Item::Back => self
-                        .mark_here(div(), Mark::Item(Item::Back))
-                        .on_mouse_down(MouseButton::Right, history(true))
-                        .child(ghost_button(
-                            "back",
-                            Icon::ArrowLeft,
-                            can_back,
-                            t!("nav.back"),
-                            cx.listener(|this, _: &ClickEvent, window, cx| {
-                                this.go_back(&GoBack, window, cx);
-                            }),
-                        ))
-                        .into_any_element(),
-                    Item::Forward => self
-                        .mark_here(div(), Mark::Item(Item::Forward))
-                        .on_mouse_down(MouseButton::Right, history(false))
-                        .child(ghost_button(
-                            "forward",
-                            Icon::ArrowRight,
-                            can_forward,
-                            t!("nav.forward"),
-                            cx.listener(|this, _: &ClickEvent, window, cx| {
-                                this.go_forward(&GoForward, window, cx);
-                            }),
-                        ))
-                        .into_any_element(),
-                    Item::Refresh => self.bar_item(
-                        Item::Refresh,
-                        ghost_button_signal(
-                            "refresh",
-                            Icon::Refresh,
-                            self.refresh_tinted(),
-                            can_refresh,
-                            t!("nav.refresh"),
-                            cx.listener(|this, _: &ClickEvent, window, cx| {
-                                this.refresh(&Refresh, window, cx);
-                            }),
-                        ),
-                        cx,
+        let mut buttons: Vec<AnyElement> = Vec::new();
+        if let Some(lead) = lead {
+            buttons.push(lead);
+        }
+        buttons.extend(drawn.into_iter().map(|item| {
+            let el = match item {
+                Item::Back => self
+                    .mark_here(div(), Mark::Item(Item::Back))
+                    .on_mouse_down(MouseButton::Right, history(true))
+                    .child(ghost_button(
+                        "back",
+                        Icon::ArrowLeft,
+                        can_back,
+                        t!("nav.back"),
+                        cx.listener(|this, _: &ClickEvent, window, cx| {
+                            this.go_back(&GoBack, window, cx);
+                        }),
+                    ))
+                    .into_any_element(),
+                Item::Forward => self
+                    .mark_here(div(), Mark::Item(Item::Forward))
+                    .on_mouse_down(MouseButton::Right, history(false))
+                    .child(ghost_button(
+                        "forward",
+                        Icon::ArrowRight,
+                        can_forward,
+                        t!("nav.forward"),
+                        cx.listener(|this, _: &ClickEvent, window, cx| {
+                            this.go_forward(&GoForward, window, cx);
+                        }),
+                    ))
+                    .into_any_element(),
+                Item::Refresh => self.bar_item(
+                    Item::Refresh,
+                    ghost_button_signal(
+                        "refresh",
+                        Icon::Refresh,
+                        self.refresh_tinted(),
+                        can_refresh,
+                        t!("nav.refresh"),
+                        cx.listener(|this, _: &ClickEvent, window, cx| {
+                            this.refresh(&Refresh, window, cx);
+                        }),
                     ),
-                    _ => self.bar_item(Item::EditLayout, edit_layout_button(), cx),
-                };
-                if self.display.bar.shows(item) {
-                    el
-                } else {
-                    div().opacity(0.35).child(el).into_any_element()
-                }
-            })
-            .collect();
+                    cx,
+                ),
+                _ => self.bar_item(Item::EditLayout, edit_layout_button(), cx),
+            };
+            if self.display.bar.shows(item) {
+                el
+            } else {
+                div().opacity(0.35).child(el).into_any_element()
+            }
+        }));
         Some(
             div()
                 .debug_selector(|| "pane-nav".to_owned())

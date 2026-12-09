@@ -122,8 +122,15 @@ impl Workspace {
         }
         let shell = Arc::clone(&self.services.shell);
         let settings = SettingsStore::global(cx).read(cx).settings.clone();
+        let pair = self.tabs.get(self.active).is_some_and(super::Tab::is_pair);
         let command_rows = crate::commands::palette_order(&settings.recent_commands)
             .into_iter()
+            .filter(|command| {
+                pair || !matches!(
+                    command.id,
+                    "toggle_sync_browsing" | "compare_folders" | "copy_to_peer" | "move_to_peer"
+                )
+            })
             .map(|c| Command {
                 id: c.id,
                 label: c.label(),
@@ -168,13 +175,14 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.tabs[tab_ix].is_split() {
-            let other = 1 - from_pane.min(1);
-            let view = self.tabs[tab_ix].panes[other].view.clone();
+        let count = self.tabs[tab_ix].panes.len();
+        if count >= super::grid::MAX_PANES {
+            let next = (from_pane + 1) % count;
+            let view = self.tabs[tab_ix].panes[next].view.clone();
             view.update(cx, |e, cx| e.navigate(path, NavKind::New, cx));
-            self.activate_pane(tab_ix, other, window, cx);
+            self.activate_pane(tab_ix, next, window, cx);
         } else {
-            self.split(tab_ix, path, window, cx);
+            self.split_from(tab_ix, from_pane, path, false, window, cx);
         }
     }
 

@@ -1560,6 +1560,8 @@ impl Paint {
             .when(arrangement.nav_pane.is_empty(), |d| d.child(drop_slot()))
         });
         let el = bar_frame("layout-pane-bar", area)
+            // The pane number sits in front of the real bar. This gap keeps the handles over it.
+            .child(crate::explorer::pane_badge_gap())
             // Its height, which the pane's bar under it makes room for (`marks::bar_room`).
             .child(
                 gpui::canvas(
@@ -1590,10 +1592,26 @@ impl Paint {
         Some(appear(el, "layout-region-pane-bar", false))
     }
 
-    /// The other pane of a split tab: the same bar drawn over its own, following what is done
-    /// on the active pane's (it takes no pointer of its own).
-    fn other_pane_bar(&self, arrangement: &Arrangement) -> Option<AnyElement> {
-        let area = Self::bar_area(*self.drawn.get(&Mark::OtherPaneBar)?);
+    /// The other panes of a split tab: the same bar drawn over each, following what is done
+    /// on the active pane's (they take no pointer of their own).
+    fn other_pane_bars(&self, arrangement: &Arrangement) -> Vec<AnyElement> {
+        [
+            (Mark::OtherPaneBar, "layout-pane-bar-other"),
+            (Mark::OtherPaneBar2, "layout-pane-bar-other-2"),
+            (Mark::OtherPaneBar3, "layout-pane-bar-other-3"),
+        ]
+        .into_iter()
+        .filter_map(|(mark, id)| self.other_pane_bar(arrangement, mark, id))
+        .collect()
+    }
+
+    fn other_pane_bar(
+        &self,
+        arrangement: &Arrangement,
+        mark: Mark,
+        id: &'static str,
+    ) -> Option<AnyElement> {
+        let area = Self::bar_area(*self.drawn.get(&mark)?);
         let tiles = |items: &[Item]| {
             div()
                 .flex()
@@ -1614,7 +1632,8 @@ impl Paint {
                 }))
         };
         Some(
-            bar_frame("layout-pane-bar-other", area)
+            bar_frame(id, area)
+                .child(crate::explorer::pane_badge_gap())
                 .when(!arrangement.nav_pane.is_empty(), |d| {
                     d.child(tiles(&arrangement.nav_pane))
                 })
@@ -2113,7 +2132,7 @@ impl Workspace {
         // The regions' names first: the places' go where those leave room.
         let outlines = paint.outlines(&arrangement, cx);
         let bar = paint.pane_bar(&arrangement, cx);
-        let other = paint.other_pane_bar(&arrangement);
+        let other = paint.other_pane_bars(&arrangement);
         let places = paint.places(&arrangement, cx);
         let real = paint.pieces(&arrangement, cx);
         let label = paint.hover_label(editor.hovered, &arrangement);

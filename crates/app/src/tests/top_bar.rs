@@ -452,11 +452,10 @@ fn conditions_collapse_to_a_count_in_a_narrow_box(cx: &mut TestAppContext) {
     }
 }
 
-/// Split view: only the active pane has the accent edge, as a thin outline over the paper (never
-/// a shadow, which tints the translucent paper through), and a faint tint of its paper under
-/// the rows, on the same pane (D779).
+/// Split view: only the active pane's border color changes. The paper keeps its color, so there
+/// is no wash under the rows.
 #[gpui::test]
-fn the_active_pane_has_a_thin_outline_and_a_faint_tint(cx: &mut TestAppContext) {
+fn the_active_pane_has_a_thin_outline_and_no_tint(cx: &mut TestAppContext) {
     let (ws, left, cx) = open_deep(cx, 1600.);
     assert!(cx.debug_bounds("active-pane-outline").is_none(), "unsplit");
     assert!(cx.debug_bounds("active-pane-tint").is_none(), "unsplit");
@@ -464,15 +463,9 @@ fn the_active_pane_has_a_thin_outline_and_a_faint_tint(cx: &mut TestAppContext) 
     let outline = bounds(cx, "active-pane-outline");
     assert!(outline.size.width < px(1600.) / 2.);
     assert!(outline.top() >= bounds(cx, "title-row").bottom());
-    assert_eq!(
-        bounds(cx, "active-pane-tint"),
-        outline,
-        "the tint covers the active pane's paper, the one with the edge"
-    );
-    let tint = crate::theme::active_paper_tint();
     assert!(
-        tint.a > 0. && tint.a < crate::theme::signal_tint().a,
-        "faint: fainter than the layout editor's tint"
+        cx.debug_bounds("active-pane-tint").is_none(),
+        "the active pane changes its border only"
     );
     // Unsplit again: the one pane left is no longer marked.
     let right = ws.update(cx, |ws, _| ws.pane_views()[1].clone());

@@ -3,7 +3,7 @@
 //! Layout is a frame with one sheet of paper: the sidebar and top bar are drawn on the frame and the
 //! file list is the only paper. The sidebar holds favorite tiles, This PC, then Arc-style vertical tabs.
 //!
-//! A tab has one or two panes (dual pane, like Arc's split tabs). Each pane is an independent `Explorer`
+//! A tab has one to four panes in a column-row grid. Each pane is an independent `Explorer`
 //! with its own directory service, history and filter. Only the active tab renders; background tabs keep watching.
 //!
 //! Ctrl+T opens the location palette (`palette.rs`): Enter opens a new tab, Shift+Enter opens a split.
@@ -32,12 +32,14 @@ mod drag_watch;
 mod edit_layout;
 mod events;
 mod follow_rename;
+mod grid;
 mod home_page;
 mod look;
 pub(crate) mod menuprefs;
 mod nav;
 mod pages;
 mod palette_overlay;
+mod pane_drag;
 mod panes;
 pub(crate) mod pindrop;
 mod place_rename;
@@ -197,11 +199,11 @@ struct Pane {
 struct Tab {
     /// Stable identity across reorders.
     id: u64,
-    /// One pane normally, two in dual pane.
+    /// One pane, or up to four in `grid`.
     panes: Vec<Pane>,
     active_pane: usize,
-    /// Width fraction of the left pane.
-    ratio: f32,
+    /// How `panes` are arranged. Length matches `panes`.
+    grid: grid::Grid,
     /// Pinned tabs sit at the top of the list (always a prefix of `Workspace::tabs`), look
     /// compact, and middle click, "Close other tabs" and "Close all tabs" leave them open.
     pinned: bool,
@@ -223,13 +225,24 @@ impl Tab {
         self.panes.len() > 1
     }
 
+    /// Exactly two panes: copy, move, sync and compare have one other side.
+    const fn is_pair(&self) -> bool {
+        self.panes.len() == 2
+    }
+
+    /// Left column's share of a two-column tab. Any other arrangement paints as an even split
+    /// until the grid is drawn.
+    fn pair_ratio(&self) -> f32 {
+        grid::legacy_ratio(&self.grid).unwrap_or(0.5)
+    }
+
     /// A tab with one pane.
     fn new(pane: Pane) -> Self {
         Self {
             id: tabdrag::next_tab_id(),
             panes: vec![pane],
             active_pane: 0,
-            ratio: 0.5,
+            grid: grid::Grid::single(),
             pinned: false,
             name: None,
             synced: false,
@@ -334,8 +347,10 @@ enum Startup {
 pub(crate) struct Dividers {
     /// Dragging the sidebar edge: the live width is kept in the theme and saved on release.
     pub(crate) sidebar: bool,
-    /// Dragging the divider between the panes.
+    /// Dragging a vertical divider between two columns.
     panes: bool,
+    /// Dragging a horizontal divider between two rows of one column.
+    pane_rows: bool,
 }
 
 /// The Ctrl+T palette over the window: the one open (and the window's subscription to it), and
@@ -402,6 +417,14 @@ pub(crate) struct Workspace {
     /// The dividers being dragged: the sidebar's edge and the one between the panes (the line
     /// above the sidebar's tabs is the sidebar's own).
     pub(crate) dividers: Dividers,
+    /// Which pane divider is moving: `(row, column or boundary, upper row)`.
+    pane_drag_at: Option<(bool, usize, usize)>,
+    /// Where each pane of the active tab was drawn, for a badge drag and a tab dropped on an edge.
+    pane_slots: Rc<std::cell::RefCell<Vec<Option<gpui::Bounds<gpui::Pixels>>>>>,
+    /// A press on a pane number that may become a drag.
+    pane_press: Option<pane_drag::PanePress>,
+    /// A tab held over another tab's edge, ready to dock there.
+    tab_merge: Option<pane_drag::TabMerge>,
     /// A tab that flashes once (its id, and a serial so each flash animates anew): the folder a
     /// middle click asked for is already open there.
     tab_flash: Option<(u64, u32)>,
@@ -656,6 +679,10 @@ impl Workspace {
                 Startup::Done
             },
             dividers: Dividers::default(),
+            pane_drag_at: None,
+            pane_slots: Rc::default(),
+            pane_press: None,
+            tab_merge: None,
             title_layout: crate::explorer::TitleLayout::default(),
             held_buttons: crate::press_guard::HeldButtons::default(),
             touch_hold: crate::touch_hold::TouchHold::default(),

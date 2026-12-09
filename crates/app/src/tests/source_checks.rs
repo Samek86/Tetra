@@ -277,6 +277,9 @@ const STAYS_LOCAL: &[&str] = &[
     // The layout editor's choices of the pane bar's states: one stop of its own keyboard walk
     // each (the editor takes every key), lit by its cursor, not focusable controls.
     "workspace/edit_layout.rs chip",
+    // The tab's pane count: a small accent square with a plain digit beside the name. Not a
+    // Chip (nothing to dismiss, no icon), and both tab lists draw this one.
+    "workspace/sidebar/tabs.rs pane_count_chip",
     // A pane bar button as the layout editor draws it, a picture to drag (its handle is the
     // editor's), never pressed.
     "workspace/edit_layout.rs bar_button",

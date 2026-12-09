@@ -112,6 +112,7 @@ impl Render for Workspace {
                 self.dividers.panes || self.dividers.sidebar,
                 gpui::Styled::cursor_col_resize,
             )
+            .when(self.dividers.pane_rows, gpui::Styled::cursor_row_resize)
             .when(
                 self.sidebar.read(cx).places_divider.is_some(),
                 gpui::Styled::cursor_row_resize,
@@ -259,6 +260,7 @@ impl Render for Workspace {
             .child(body)
             .child(Self::watch_pointer_exit(cx))
             .children(self.render_split_drop_zone(cx))
+            .children(self.render_pane_press(cx))
             // Horizontal tabs: the pin zone floats under the start of the strip, where the pinned
             // tabs are, without moving the tabs.
             .when(horizontal, |d| {

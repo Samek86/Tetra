@@ -48,10 +48,8 @@ enum Tone {
     Danger,
 }
 
-/// Outlines the pane the search box is searching, while it's typed in. Drawn over the paper; it
-/// takes no clicks.
-/// Split view: the active pane's thin accent edge, drawn over the paper's border (a shadow would
-/// show through the translucent paper and tint the whole pane).
+/// Split view: the active pane's thin accent edge, drawn over the paper's border. Only that
+/// border color changes. The paper keeps its own color, so a shadow or a wash doesn't tint it.
 fn active_outline() -> impl IntoElement {
     div()
         .debug_selector(|| "active-pane-outline".to_owned())
@@ -62,18 +60,8 @@ fn active_outline() -> impl IntoElement {
         .border_color(theme::signal_line())
 }
 
-/// Split view: a faint wash of the accent over the active pane's paper, drawn under everything
-/// on it (D779): the edge alone was easy to miss. Over the background image, if there is one.
-/// It takes no clicks.
-fn active_tint() -> impl IntoElement {
-    div()
-        .debug_selector(|| "active-pane-tint".to_owned())
-        .absolute()
-        .inset_0()
-        .rounded(theme::r_paper())
-        .bg(theme::active_paper_tint())
-}
-
+/// Outlines the pane the search box is searching, while it's typed in. Drawn over the paper; it
+/// takes no clicks.
 fn search_outline() -> impl IntoElement {
     div()
         .debug_selector(|| "search-target".to_owned())
@@ -317,9 +305,6 @@ impl Render for Explorer {
                     .bg(theme::paper())
                     .shadow(theme::elev_2())
                     .children(backdrop_layer())
-                    // Split view: the active side's paper is faintly tinted too, under its rows,
-                    // beside its accent edge (D779).
-                    .children((self.pane.split && self.pane.active).then(active_tint))
                     .child(self.render_pane_bar(window, cx))
                     .child(
                         div()

@@ -338,11 +338,7 @@ impl Workspace {
         let mut items: Vec<(gpui::SharedString, SidebarAction)> = rows
             .iter()
             .enumerate()
-            .map(|(ix, row)| {
-                // Both sides of a split tab, as its drag card names them.
-                let titles: Vec<&str> = row.titles.iter().map(gpui::SharedString::as_ref).collect();
-                (titles.join(" | ").into(), SidebarAction::SwitchToTab(ix))
-            })
+            .map(|(ix, row)| (row.full_title(), SidebarAction::SwitchToTab(ix)))
             .collect();
         if !fold.new_tab {
             items.push((
