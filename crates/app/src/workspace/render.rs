@@ -156,6 +156,10 @@ impl Render for Workspace {
                 this.open_welcome(false, None, window, cx);
             }))
             .on_key_down(cx.listener(Self::on_key_down))
+            .on_action(cx.listener(|this, _: &crate::clipboard_hotkey::OpenClipboardPath, _, cx| {
+                let services = this.services.clone();
+                crate::clipboard_hotkey::open(cx, &services);
+            }))
             .on_action(cx.listener(|this, a: &crate::explorer::FocusComputerSearch, window, cx| {
                 this.page_key(window, cx, |e, window, cx| e.focus_computer_search(a, window, cx));
             }))

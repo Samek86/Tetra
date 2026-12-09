@@ -40,6 +40,18 @@ pub(super) fn tray_icon(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElem
     )
 }
 
+/// Alt+Z, from any program, while Tetra is running. The key itself is under Keyboard shortcuts.
+pub(super) fn clipboard_hotkey(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::Paste,
+        t!("settings.clipboard_hotkey"),
+        Some(t!("settings.clipboard_hotkey_desc")),
+        switch("clipboard-hotkey", p.s.clipboard_hotkey, |st| {
+            st.clipboard_hotkey = !st.clipboard_hotkey;
+        }),
+    )
+}
+
 pub(super) fn keep_running(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
     card(
         Icon::Power,

@@ -288,6 +288,18 @@ pub(crate) static COMMANDS: &[Command] = &[
         global: true,
         make: || Box::new(crate::explorer::FocusComputerSearch),
     },
+    // From any program, while Tetra is running: Alt+Z (`clipboard_hotkey.rs`). A folder opens
+    // in a new tab and Tetra comes forward; a file opens with its default app.
+    Command {
+        id: crate::clipboard_hotkey::COMMAND_ID,
+        name: "cmd.open_clipboard_path",
+        contexts: &[],
+        keys: &["alt-z"],
+        also: &[],
+        changes_files: false,
+        global: true,
+        make: || Box::new(crate::clipboard_hotkey::OpenClipboardPath),
+    },
     command!(
         "refresh",
         EXPLORER,
@@ -778,16 +790,21 @@ mod global_tests {
     }
 
     #[test]
-    fn the_global_command_has_no_key_and_needs_a_modifier() {
+    fn the_global_commands_need_a_modifier() {
         let global = find("global_search").unwrap();
         assert!(global.global && global.keys.is_empty());
-        assert_eq!(COMMANDS.iter().filter(|c| c.global).count(), 1);
+        let clipboard = find("open_clipboard_path").unwrap();
+        assert!(clipboard.global);
+        assert_eq!(clipboard.keys, &["alt-z"]);
+        assert_eq!(COMMANDS.iter().filter(|c| c.global).count(), 2);
         // A function key is a fine shortcut in Arke, but not for every program.
         let refresh = find("refresh").unwrap();
         assert!(assignable_to(refresh, &key("f9")));
         assert!(!assignable_to(global, &key("f9")));
+        assert!(!assignable_to(clipboard, &key("f9")));
         assert!(!assignable_to(global, &key("shift-delete")));
         assert!(assignable_to(global, &key("ctrl-alt-f")));
+        assert!(assignable_to(clipboard, &key("alt-z")));
         assert!(assignable_to(global, &key("win-space")));
     }
 }

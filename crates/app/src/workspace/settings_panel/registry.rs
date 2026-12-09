@@ -534,6 +534,15 @@ pub(super) static ROWS: &[Row] = &[
     .windows()
     .holds(on_off!(keep_running)),
     Row::new(
+        (P::General, G::Startup, 40),
+        "clipboard-hotkey",
+        "settings.clipboard_hotkey",
+        startup::clipboard_hotkey,
+    )
+    .words(&["alt+z", "clipboard", "path"])
+    .when(|_| cfg!(windows))
+    .holds(on_off!(clipboard_hotkey)),
+    Row::new(
         (P::General, G::Data, 10),
         "backup",
         "backup.title",

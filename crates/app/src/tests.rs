@@ -34,6 +34,7 @@ mod arrange;
 mod blank_disc;
 mod check_over_thumbnail;
 mod click_parity;
+mod clipboard_path;
 mod column_view;
 mod compress;
 mod confirm_keys;

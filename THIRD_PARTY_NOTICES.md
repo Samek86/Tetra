@@ -123,6 +123,14 @@ Arke contains no RAR decoder. RAR, `.tar.xz`, `.tar.bz2` and `.tar.zst` are read
 libarchive that ships with Windows (`System32\archiveint.dll`, or `System32\tar.exe` on older
 versions), loaded or run at run time as part of the operating system.
 
+## Maguro (MIT), clipboard path parsing
+
+`crates/app/src/clippath.rs` is derived from `src/clippath.rs` in Samek86/grids (Maguro,
+https://github.com/Samek86/grids). It turns clipboard text into a Windows folder or file path
+(quotes, a `file:` URL, environment variables, slashes, UNC). The hotkey around it is Tetra's.
+
+Derived from Samek86/grids (Maguro), MIT, © 2026 efww
+
 ## Files app (MIT), design reference only
 
 The folder handler registration (`Folder\shell\open` / `explore` with an empty `DelegateExecute`, the

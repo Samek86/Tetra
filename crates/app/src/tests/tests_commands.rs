@@ -102,13 +102,28 @@ fn the_list_agrees_with_the_keys_bound_by_default(cx: &mut TestAppContext) {
         let mut ids = BTreeSet::new();
         for command in COMMANDS {
             assert!(ids.insert(command.id), "{} is listed twice", command.id);
-            // Registered with the system, not bound in the key map (`global_hotkey.rs`).
+            // Registered with the system, not bound in the key map (`global_hotkey.rs`,
+            // `clipboard_hotkey.rs`). The action may still have a window binding of its own
+            // (Search this PC is Ctrl+K in the window and a separate global key). A default
+            // key of the global command itself must not be one of those window bindings.
             if command.global {
-                assert!(
-                    command.default_keys().is_empty(),
-                    "{} has a key",
-                    command.id
-                );
+                let bound: BTreeSet<String> = map
+                    .bindings_for_action(&*command.action())
+                    .map(|b| b.keystrokes()[0].unparse(gpui::OperatingSystem::Windows))
+                    .collect();
+                for key in command.default_keys() {
+                    assert!(
+                        !bound.contains(*key),
+                        "{key} of {} is bound in the window",
+                        command.id
+                    );
+                    assert_eq!(
+                        crate::commands::canonical(key).as_deref(),
+                        Some(*key),
+                        "{key} is not written the way keys are stored"
+                    );
+                    assert!(seen.insert(*key), "{key} is the default of two commands");
+                }
                 continue;
             }
             let bound: BTreeSet<String> = map

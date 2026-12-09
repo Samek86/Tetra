@@ -445,6 +445,47 @@ pub fn clipboard_has_data() -> bool {
     offers(png_format()) || offers(u32::from(CF_DIB.0)) || offers(u32::from(CF_UNICODETEXT.0))
 }
 
+/// The first file on the clipboard (`CF_HDROP`) and its Unicode text, read in one open.
+/// A kind that is not there is `None`. Background thread: opening the clipboard can wait.
+pub fn clipboard_drop_and_text() -> Result<(Option<String>, Option<String>), PlatformError> {
+    let _clipboard = OpenedClipboard::open(None)?;
+    // The handles belong to the clipboard and are only read before it closes, never freed.
+    // SAFETY: the clipboard is open.
+    let dropped = unsafe { GetClipboardData(u32::from(CF_HDROP.0)) }
+        .ok()
+        .map(|handle| parse_hdrop(HDROP(handle.0)))
+        .and_then(|paths| paths.into_iter().next())
+        .map(|path| path.to_string_lossy().into_owned())
+        .filter(|path| !path.is_empty());
+    // SAFETY: the clipboard is open.
+    let text = unsafe { GetClipboardData(u32::from(CF_UNICODETEXT.0)) }
+        .ok()
+        .and_then(|handle| {
+            // SAFETY: clipboard memory, read while the clipboard is open.
+            unsafe { global_text(HGLOBAL(handle.0)) }
+        })
+        .filter(|text| !text.is_empty());
+    Ok((dropped, text))
+}
+
+/// Unicode text in a block of global memory, without the trailing NUL. `None` when it can't be
+/// locked or holds nothing.
+///
+/// # Safety
+/// `mem` must be a valid HGLOBAL that stays valid during the call.
+unsafe fn global_text(mem: HGLOBAL) -> Option<String> {
+    // SAFETY: a valid HGLOBAL, as the caller guarantees.
+    let bytes = unsafe { global_bytes(mem) }?;
+    let units: Vec<u16> = bytes
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| u16::from_le_bytes(*pair))
+        .take_while(|&unit| unit != 0)
+        .collect();
+    (!units.is_empty()).then(|| String::from_utf16_lossy(&units))
+}
+
 /// The picture or text on the clipboard (a picture first, as the more specific of the two);
 /// `None` when it holds neither, or only empty text. Background thread.
 pub fn clipboard_data() -> Result<Option<ClipboardData>, PlatformError> {

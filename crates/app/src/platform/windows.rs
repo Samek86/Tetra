@@ -3047,6 +3047,29 @@ fn reg_key_exists(root: windows::Win32::System::Registry::HKEY, key: &str) -> bo
     opened.is_ok()
 }
 
+/// `%NAME%` as Windows expands it, and nothing else: a `~` stays a `~`. A string with no `%`
+/// is returned unchanged. The buffer is the size `ExpandEnvironmentStringsW` documents.
+pub(crate) fn expand_environment(src: &str) -> String {
+    if !src.contains('%') {
+        return src.to_owned();
+    }
+    let wide_src = wide(src);
+    let mut buf = vec![0u16; 32_768];
+    // SAFETY: wide_src is NUL-terminated and buf is writable. Reads this process's environment.
+    let n =
+        unsafe { ExpandEnvironmentStringsW(PCWSTR(wide_src.as_ptr()), Some(&mut buf)) } as usize;
+    if n == 0 || n > buf.len() {
+        return src.to_owned();
+    }
+    String::from_utf16_lossy(&buf[..n.saturating_sub(1)])
+}
+
+/// The first file dropped on the clipboard and its Unicode text, read in one open.
+pub(crate) fn clipboard_drop_and_text()
+-> Result<(Option<String>, Option<String>), crate::platform::error::PlatformError> {
+    fileops::clipboard_drop_and_text()
+}
+
 /// `%USERPROFILE%\x` and the like, expanded.
 fn expand_env(text: &str) -> String {
     use windows::Win32::System::Environment::ExpandEnvironmentStringsW;
