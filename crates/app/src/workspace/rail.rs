@@ -713,6 +713,10 @@ impl Sidebar {
                         places.extend(drives);
                     }
                 }
+                // Favorites, drives and network live on the bookmarks bar. The Shelf stays.
+                Item::Shelf if !super::sidebar::section_hidden(SidebarSection::Shelf, cx) => {
+                    places.push(self.rail_shelf(cx));
+                }
                 _ => {}
             }
         }

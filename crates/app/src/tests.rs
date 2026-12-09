@@ -2008,7 +2008,8 @@ fn setup<'a>(
     let start = PathBuf::from(start);
     let (host, cx) = cx.add_window_view(move |window, cx| {
         use gpui::AppContext as _;
-        let view = cx.new(|cx| Explorer::new(services, start, None, Instant::now(), window, cx));
+        let view =
+            cx.new(|cx| Explorer::new(services, start, None, Instant::now(), false, window, cx));
         // As in the window's own (`Workspace::new`): losing the keyboard fails the test.
         let focus_lost =
             cx.on_focus_lost(window, |_, window, _| crate::workspace::focus_lost(window));
@@ -2756,6 +2757,7 @@ fn saved_tab(path: &str, home: bool) -> crate::settings::SessionTab {
         heights: Vec::new(),
         colr: Vec::new(),
         rowr: Vec::new(),
+        views: Vec::new(),
         other: serde_json::Map::new(),
     }
 }

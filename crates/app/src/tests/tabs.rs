@@ -617,6 +617,7 @@ fn the_workspace_name_comes_back_with_the_session(cx: &mut TestAppContext) {
         heights: Vec::new(),
         colr: Vec::new(),
         rowr: Vec::new(),
+        views: Vec::new(),
         other: serde_json::Map::new(),
     };
     cx.update(|cx| {
@@ -3536,6 +3537,7 @@ fn saved_workspaces_match_pinned_tabs_in_any_spelling(cx: &mut TestAppContext) {
         heights: Vec::new(),
         colr: Vec::new(),
         rowr: Vec::new(),
+        views: Vec::new(),
         other: serde_json::Map::new(),
     };
     let tabs = vec![tab(r"c:\work\", true), tab(r"C:\x", false)];
@@ -3657,6 +3659,7 @@ fn restored_pinned_tabs_are_locked(cx: &mut TestAppContext) {
         heights: Vec::new(),
         colr: Vec::new(),
         rowr: Vec::new(),
+        views: Vec::new(),
         other: serde_json::Map::new(),
     };
     let session = Session {
@@ -3941,6 +3944,7 @@ fn session_restore_brings_back_several_home_tabs(cx: &mut TestAppContext) {
         heights: Vec::new(),
         colr: Vec::new(),
         rowr: Vec::new(),
+        views: Vec::new(),
         other: serde_json::Map::new(),
     };
     let session = Session {
@@ -4003,6 +4007,7 @@ fn session_restore_brings_back_settings_and_recycle_bin_tabs(cx: &mut TestAppCon
         heights: Vec::new(),
         colr: Vec::new(),
         rowr: Vec::new(),
+        views: Vec::new(),
         other: serde_json::Map::new(),
     };
     let session = Session {

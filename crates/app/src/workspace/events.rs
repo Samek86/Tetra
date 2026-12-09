@@ -259,6 +259,9 @@ impl Workspace {
                 self.on_history_page(source, event, window, cx);
             }
             ExplorerEvent::OpenHome => self.open_home(false, window, cx),
+            ExplorerEvent::SessionFolderGone => {
+                self.session_folder_gone(source, tab_ix, window, cx);
+            }
             ExplorerEvent::UpToHome(drive) => self.open_home_from_drive(drive, window, cx),
             ExplorerEvent::PathFromHome(path) => self.path_from_home(source, path, window, cx),
             ExplorerEvent::Navigated {

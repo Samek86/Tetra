@@ -366,8 +366,19 @@ pub(crate) fn handle_open(
         // A request that keeps coming back opens nothing more; it counts as handled, or the
         // sender would open a window itself.
         !act_on(cx, &page.target()) || open_target(cx, services, page.target(), &[], None)
-    } else if bench.is_some() || open.new_window {
+    } else if bench.is_some() || (open.new_window && tab_host(cx).is_none()) {
+        // A benchmark, or a new window when several are allowed or none is open yet. With one
+        // window allowed and one already open, `--new-window` and the jump list add a tab and
+        // bring that window forward (`open_target` / `open_fresh`).
         open_in_front(cx, services, open.path, bench, started_at, received)
+    } else if open.new_window {
+        if let Some(path) = open.path {
+            let target = Target::Folder(path);
+            !act_on(cx, &target)
+                || open_target_timed(cx, services, target, &[], None, Some(received))
+        } else {
+            open_fresh(cx, services, received)
+        }
     } else if let Some(path) = open.path {
         // A folder handed over by the shell or another program (#11), or a file it was asked to
         // open with Arke: that shows in its folder (`Explorer::arrived_at_file`).
