@@ -1101,7 +1101,8 @@ pub(crate) struct Settings {
     /// (`external.rs`). Empty: off. Before 0.10 `use_teracopy` (see
     /// `legacy_tools::migrate`).
     pub(crate) external_copy: String,
-    /// Double click on empty list space goes up one level.
+    /// Double-click on empty space in the file list goes up one level. On by
+    /// default. A file that omits the key loads with it on; `false` stays off.
     pub(crate) double_click_up: bool,
     /// Compute folder sizes in the background (local disks only).
     pub(crate) folder_sizes: bool,
@@ -1344,7 +1345,7 @@ impl Default for Settings {
             queue_same_drive: true,
             verify_copies: false,
             external_copy: String::new(),
-            double_click_up: false,
+            double_click_up: true,
             folder_sizes: true,
             hide_dotfiles: false,
             show_protected: false,
@@ -3917,6 +3918,14 @@ mod tests {
         assert!(!old.single_window);
         assert_eq!(old.menu_pin_owners["x"], "");
         assert_eq!(old.version, SETTINGS_VERSION, "migrated to this version");
+        assert!(
+            old.double_click_up,
+            "a file that omits double-click-up loads with it on"
+        );
+        assert!(
+            !read(br#"{"version": 2, "double_click_up": false}"#).double_click_up,
+            "an explicit off stays off"
+        );
         let current = read(
             br#"{"version": 2, "open_external_in_tab": false, "menu_pin_owners": {"x": "-"}}"#,
         );

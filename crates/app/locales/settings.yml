@@ -2720,7 +2720,7 @@ settings.double_click_up:
   ja: 空白部分をダブルクリックして上の階層へ
   ru: "Двойной щелчок по пустому месту — вверх"
   fr: "Double-cliquer sur un espace vide pour remonter"
-  ko: "빈 공간을 두 번 클릭하여 위로 이동"
+  ko: "빈 곳 더블클릭으로 상위 폴더"
 settings.folder_sizes:
   en: "Calculate folder sizes"
   zh-TW: "計算資料夾大小"
