@@ -631,7 +631,15 @@ impl Workspace {
                 .gap(theme::s_2())
                 .pr(theme::s_8())
                 .children(Self::page_lead(cx))
-                .children(middle)
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .flex()
+                        .items_center()
+                        .children(middle),
+                )
                 .children(self.page_caption(window, cx))
         });
         Some(

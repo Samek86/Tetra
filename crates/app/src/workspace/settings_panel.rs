@@ -517,12 +517,22 @@ impl Workspace {
         let strip = self.tab_strip_under_bar(window, cx);
         let bookmarks =
             Self::bookmarks_bar_shown(cx).then(|| self.render_bookmarks_bar(window, cx));
-        let chrome = (strip.is_some() || bookmarks.is_some()).then(|| {
+        let mut chrome_h = gpui::px(0.);
+        if strip.is_some() {
+            chrome_h += theme::h_bar();
+        }
+        if bookmarks.is_some() {
+            chrome_h += theme::h_row();
+        }
+        // Only as tall as the strip and the bar. A full-height layer would sit on the title
+        // and take the gear's click.
+        let chrome = (chrome_h > gpui::px(0.)).then(|| {
             div()
                 .absolute()
                 .top(theme::h_bar())
                 .left_0()
                 .right_0()
+                .h(chrome_h)
                 .flex()
                 .flex_col()
                 .children(strip)
@@ -986,7 +996,17 @@ impl SettingsPanel {
             .when(theme::sidebar_gone(), |d| {
                 d.child(Workspace::window_lead_of(self.workspace.clone()))
             })
-            .children(middle)
+            // The name and search take the room that is left. They must not push the gear and
+            // the window buttons past the window edge, or a click on the gear never lands.
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .flex()
+                    .items_center()
+                    .children(middle),
+            )
             .child(
                 div()
                     .flex()
