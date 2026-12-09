@@ -133,6 +133,7 @@ mod update_quiet;
 mod update_route;
 mod update_sig;
 mod video_host;
+mod watch;
 mod whats_new;
 mod window_place;
 mod workspace;
@@ -499,6 +500,15 @@ fn app_main(mut args: Args) {
                 None
             } else {
                 shelf::default_path()
+            },
+            cx,
+        );
+        // Folder and file watches, next to the settings file; benchmarks keep them in memory only.
+        watch::WatchStore::init(
+            if bench.is_some() {
+                None
+            } else {
+                watch::default_path()
             },
             cx,
         );

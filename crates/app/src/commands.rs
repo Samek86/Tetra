@@ -186,6 +186,12 @@ pub(crate) static COMMANDS: &[Command] = &[
         crate::workspace::CompareFolders
     ),
     command!(
+        "folder_watch",
+        WORKSPACE,
+        ["ctrl-shift-w"],
+        crate::workspace::OpenFolderWatch
+    ),
+    command!(
         "toggle_sidebar",
         WORKSPACE,
         ["ctrl-b"],
@@ -520,6 +526,7 @@ const MOVES_FOCUS: &[&str] = &[
     "focus_computer_search",
     "global_search",
     "focus_other_pane",
+    "folder_watch",
 ];
 
 /// Whether running command `id` moves keyboard focus into Arke's window.

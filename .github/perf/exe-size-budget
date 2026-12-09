@@ -5,6 +5,8 @@
 # Session restore adds the same code as the thin budget; raised by 200,000 ahead of the next
 # release build. The bookmarks bar, two-way Quick Access, and the 내 PC group add the same
 # code as the thin budget's later raise.
+# Folder and file watch adds the same code. The thin build measured 62,428,160 (490,496 over
+# the bookmarks build), so this budget rises by the same 560,000 as the thin one.
 # Raising it is a deliberate change: do it in the pull request that adds the weight, with a reason
 # in the commit message.
-56500000
+57060000

@@ -22,8 +22,9 @@ use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoTask
 use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, IsWindowEnabled};
 use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::Shell::{
-    FOS_DONTADDTORECENT, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_PATHMUSTEXIST, FileOpenDialog,
-    IFileOpenDialog, SHCreateItemFromParsingName, SIGDN_FILESYSPATH,
+    FOS_ALLOWMULTISELECT, FOS_DONTADDTORECENT, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM,
+    FOS_PATHMUSTEXIST, FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog,
+    SHCreateItemFromParsingName, SIGDN_FILESYSPATH,
 };
 use windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow;
 use windows::core::PCWSTR;
@@ -45,10 +46,10 @@ struct Request {
     pick: PickRequest,
 }
 
-/// The chosen file (`None` on cancel), or why the dialog failed.
+/// The chosen paths (none on cancel), or why the dialog failed.
 #[derive(Debug, Serialize, Deserialize)]
 struct Reply {
-    result: Result<Option<PathBuf>, String>,
+    result: Result<Vec<PathBuf>, String>,
 }
 
 // ───────────────────────── Child side ─────────────────────────
@@ -72,8 +73,8 @@ pub fn run() {
     }
 }
 
-/// Shows the dialog and waits for it to close.
-fn show(pick: &PickRequest, owner: Option<WindowRef>) -> Result<Option<PathBuf>, PlatformError> {
+/// Shows the dialog and waits for it to close. An empty list is a cancel.
+fn show(pick: &PickRequest, owner: Option<WindowRef>) -> Result<Vec<PathBuf>, PlatformError> {
     let _com = Com::init()?;
     let title = wide(std::ffi::OsStr::new(&pick.title));
     let filter_name = wide(std::ffi::OsStr::new(&pick.filter_name));
@@ -87,22 +88,25 @@ fn show(pick: &PickRequest, owner: Option<WindowRef>) -> Result<Option<PathBuf>,
     // SAFETY: as above.
     let dialog: IFileOpenDialog =
         unsafe { CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER) }?;
-    // SAFETY: as above.
-    unsafe { dialog.SetFileTypes(&filters) }?;
+    if !pick.patterns.is_empty() {
+        // SAFETY: as above.
+        unsafe { dialog.SetFileTypes(&filters) }?;
+    }
     // SAFETY: as above.
     unsafe { dialog.SetTitle(PCWSTR(title.as_ptr())) }?;
     // SAFETY: as above.
     let options = unsafe { dialog.GetOptions() }?;
+    let mut options = options | FOS_PATHMUSTEXIST | FOS_FORCEFILESYSTEM | FOS_DONTADDTORECENT;
+    if pick.folders {
+        options |= FOS_PICKFOLDERS;
+    } else {
+        options |= FOS_FILEMUSTEXIST;
+    }
+    if pick.many {
+        options |= FOS_ALLOWMULTISELECT;
+    }
     // SAFETY: as above.
-    unsafe {
-        dialog.SetOptions(
-            options
-                | FOS_FILEMUSTEXIST
-                | FOS_PATHMUSTEXIST
-                | FOS_FORCEFILESYSTEM
-                | FOS_DONTADDTORECENT,
-        )
-    }?;
+    unsafe { dialog.SetOptions(options) }?;
     if let Some(folder) = &pick.folder {
         let folder = wide(folder.as_os_str());
         // SAFETY: as above.
@@ -122,21 +126,51 @@ fn show(pick: &PickRequest, owner: Option<WindowRef>) -> Result<Option<PathBuf>,
     // SAFETY: as above; the call returns once the dialog closes.
     if let Err(e) = unsafe { dialog.Show(owner) } {
         return if e.code() == ERROR_CANCELLED.to_hresult() {
-            Ok(None)
+            Ok(Vec::new())
         } else {
             Err(e.into())
         };
     }
-    // SAFETY: as above.
+    if pick.many {
+        return chosen_many(&dialog);
+    }
+    let Some(path) = chosen_one(&dialog)? else {
+        return Ok(Vec::new());
+    };
+    Ok(vec![path])
+}
+
+fn chosen_one(dialog: &IFileOpenDialog) -> Result<Option<PathBuf>, PlatformError> {
+    // SAFETY: the dialog is the one just shown, on this thread.
     let item = unsafe { dialog.GetResult() }?;
-    // SAFETY: as above.
-    let name = unsafe { item.GetDisplayName(SIGDN_FILESYSPATH) }?;
+    Ok(item_path(&item))
+}
+
+fn chosen_many(dialog: &IFileOpenDialog) -> Result<Vec<PathBuf>, PlatformError> {
+    // SAFETY: the dialog is the one just shown, on this thread.
+    let items = unsafe { dialog.GetResults() }?;
+    // SAFETY: `items` is the array just returned.
+    let count = unsafe { items.GetCount() }?;
+    let mut paths = Vec::new();
+    for index in 0..count {
+        // SAFETY: `index` is below the count just read.
+        let item = unsafe { items.GetItemAt(index) }?;
+        if let Some(path) = item_path(&item) {
+            paths.push(path);
+        }
+    }
+    Ok(paths)
+}
+
+fn item_path(item: &windows::Win32::UI::Shell::IShellItem) -> Option<PathBuf> {
+    // SAFETY: `item` is a live shell item; the name is allocated for this caller.
+    let name = unsafe { item.GetDisplayName(SIGDN_FILESYSPATH) }.ok()?;
     // Wide string as is, so unpaired surrogates in names survive.
     // SAFETY: a NUL-terminated string the call allocated.
     let path = PathBuf::from(std::ffi::OsString::from_wide(unsafe { name.as_wide() }));
     // SAFETY: allocated with CoTaskMemAlloc for this caller; copied above and freed once.
     unsafe { CoTaskMemFree(Some(name.0 as *const _)) };
-    Ok(Some(path))
+    Some(path)
 }
 
 // ───────────────────────── Arke side ─────────────────────────
@@ -147,6 +181,19 @@ pub fn pick(
     pick: &PickRequest,
     owner: Option<WindowRef>,
 ) -> Result<Option<PathBuf>, PlatformError> {
+    Ok(talk(pick, owner)?.into_iter().next())
+}
+
+/// Like [`pick`], for a dialog that can return several paths. An empty list is a cancel.
+pub fn pick_many(
+    pick: &PickRequest,
+    owner: Option<WindowRef>,
+) -> Result<Vec<PathBuf>, PlatformError> {
+    debug_assert!(!arke_core::fs::is_ui_thread());
+    talk(pick, owner)
+}
+
+fn talk(pick: &PickRequest, owner: Option<WindowRef>) -> Result<Vec<PathBuf>, PlatformError> {
     debug_assert!(!arke_core::fs::is_ui_thread());
     let request = serde_json::to_string(&Request {
         owner,
@@ -175,13 +222,10 @@ pub fn pick(
         Ok(())
     })();
     let _ = child.wait();
-    // A modal dialog disables its owner and enables it again when it closes. If the child died
-    // with the dialog open that never happened; don't leave Arke's window disabled.
     if let Some(owner) = owner {
         let hwnd = HWND(owner.raw() as *mut core::ffi::c_void);
         // SAFETY: plain Win32 call on Arke's own window handle.
         if !unsafe { IsWindowEnabled(hwnd) }.as_bool() {
-            // Its result (whether the window was disabled before) says nothing we need.
             // SAFETY: plain Win32 call on Arke's own window handle.
             let _ = unsafe { EnableWindow(hwnd, true) };
         }
@@ -208,6 +252,8 @@ mod tests {
                 filter_name: "Images".into(),
                 patterns: "*.png;*.jpg".into(),
                 folder: Some(PathBuf::from(r"C:\Users\me\圖片")),
+                folders: false,
+                many: false,
             },
         };
         let back: Request =
@@ -215,8 +261,8 @@ mod tests {
         assert_eq!(back.owner, Some(WindowRef::from_raw(0x1234)));
         assert_eq!(back.pick, request.pick);
         for result in [
-            Ok(Some(PathBuf::from(r"D:\相片\a.png"))),
-            Ok(None),
+            Ok(vec![PathBuf::from(r"D:\相片\a.png")]),
+            Ok(Vec::new()),
             Err("x".to_string()),
         ] {
             let reply = Reply {

@@ -31,6 +31,7 @@ pub(crate) mod context_menu;
 #[cfg(windows)]
 pub(crate) mod dialog_jump;
 pub(crate) mod excel;
+pub(crate) mod folder_watch;
 pub(crate) mod hotkey;
 pub(crate) mod http;
 pub(crate) mod sys;

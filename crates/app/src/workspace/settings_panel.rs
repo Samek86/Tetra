@@ -281,6 +281,8 @@ impl Browse {
             filter_name: filter_name.into_owned(),
             patterns: patterns.to_owned(),
             folder,
+            folders: false,
+            many: false,
         }
     }
 }
