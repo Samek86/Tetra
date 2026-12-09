@@ -96,6 +96,11 @@ impl Explorer {
         // Remote URLs in one spelling (`Path::join` adds backslashes), so history and the
         // sidebar compare them right.
         let path = arke_core::remote::canonical(path);
+        // A navigation the user asked for is not the session's missing-folder fallback. A
+        // refresh of the folder being restored still is.
+        if kind != NavKind::Refresh {
+            self.fallback_missing = false;
+        }
         // A pinned tab keeps its folder (QTTabBar's locked tabs): somewhere else opens beside it.
         if kind != NavKind::Refresh && self.locked_elsewhere(&path) {
             cx.emit(ExplorerEvent::LockedNav { path, select });

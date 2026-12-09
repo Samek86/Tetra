@@ -200,7 +200,7 @@ pub(crate) fn open_explorer_window(
             && bench.is_none()
             && start == settings::StartLocation::LastSession
         {
-            store.settings.last_windows()
+            store.settings.windows_to_restore()
         } else {
             Vec::new()
         };

@@ -240,6 +240,7 @@ impl Explorer {
                     return;
                 }
                 self.after_content_change(cx);
+                self.restored_listing(complete, cx);
             }
             IoEvent::ListFailed {
                 generation,
@@ -450,6 +451,18 @@ impl Explorer {
     ) {
         self.refresh_failed();
         let failed_nav = self.pending.take();
+        if self.fallback_missing {
+            // A folder from the last session: a parent or Home, not an error page that blocks
+            // nothing but leaves the tab on a path that is gone.
+            self.fallback_missing = false;
+            self.show_loading = false;
+            self.loading_task = None;
+            if let Some(pending) = failed_nav {
+                self.folder_view_on_fail(pending.folder_view, cx);
+            }
+            self.begin_session_fallback(path, error, cx);
+            return;
+        }
         let restore = failed_nav
             .as_ref()
             .is_some_and(|p| p.kind != NavKind::Refresh);

@@ -729,6 +729,13 @@ fn recent_commands_are_kept_newest_first_and_bounded() {
 #[gpui::test]
 fn ctrl_n_opens_a_new_window_on_the_folder_and_without_one_on_a_page(cx: &mut TestAppContext) {
     let (ws, cx) = start(cx);
+    // Several windows are allowed here: the default opens a tab (`ctrl_n_with_one_window_opens_a_tab`).
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |store, cx| {
+            store.settings.single_window = false;
+            store.mark_loaded(cx);
+        });
+    });
     // Nothing left over from other tests on this thread.
     crate::instance::take_new_windows();
 
@@ -764,6 +771,33 @@ fn ctrl_n_opens_a_new_window_on_the_folder_and_without_one_on_a_page(cx: &mut Te
     cx.dispatch_action(crate::workspace::NewWindow);
     cx.run_until_parked();
     assert_eq!(crate::instance::take_new_windows(), [None]);
+}
+
+/// Allow multiple windows is off: Ctrl+N adds a tab in this window and does not open another.
+#[gpui::test]
+fn ctrl_n_with_one_window_opens_a_tab(cx: &mut TestAppContext) {
+    let (ws, cx) = start(cx);
+    crate::instance::take_new_windows();
+    assert!(
+        cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.single_window),
+        "one window is the default"
+    );
+
+    cx.simulate_keystrokes("ctrl-n");
+    cx.run_until_parked();
+    assert!(
+        crate::instance::take_new_windows().is_empty(),
+        "no new window"
+    );
+    assert_eq!(ws.update(cx, |ws, _| ws.tab_views().count()), 2);
+
+    cx.dispatch_action(crate::workspace::OpenSettings);
+    cx.run_until_parked();
+    assert!(shown_page(cx).is_some());
+    cx.dispatch_action(crate::workspace::NewWindow);
+    cx.run_until_parked();
+    assert!(crate::instance::take_new_windows().is_empty());
+    assert_eq!(ws.update(cx, |ws, _| ws.tab_views().count()), 3);
 }
 
 /// A window on `C:\a\sub` whose fake shell the test can read back.

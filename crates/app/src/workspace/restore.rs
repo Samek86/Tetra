@@ -152,6 +152,7 @@ impl Workspace {
                 tab.name = saved.name.clone().filter(|_| saved.pinned);
                 tab.synced = saved.synced && tab.is_pair();
             }
+            self.mark_restored_panes(tab_ix, saved, cx);
             ids.push(self.tabs.get(tab_ix).map(|t| t.id));
             if saved.home {
                 // Home over its folder, as it was left; back shows the folder.
@@ -179,6 +180,55 @@ impl Workspace {
             }
         }
         ids
+    }
+
+    /// Each pane of a restored tab keeps the view it had, and a folder that is gone falls back.
+    fn mark_restored_panes(
+        &mut self,
+        tab_ix: usize,
+        saved: &crate::settings::SessionTab,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(tab) = self.tabs.get(tab_ix) else {
+            return;
+        };
+        let panes: Vec<_> = tab.panes.iter().map(|pane| pane.view.clone()).collect();
+        for (n, pane) in panes.into_iter().enumerate() {
+            let view = saved.views.get(n).cloned().filter(|view| !view.is_blank());
+            pane.update(cx, |explorer, cx| explorer.mark_session_restore(view, cx));
+        }
+    }
+
+    /// A restored folder and every parent of it are gone. A sibling pane's folder stays in the
+    /// split; otherwise the tab shows Home and is kept.
+    pub(super) fn session_folder_gone(
+        &mut self,
+        source: &Entity<crate::explorer::Explorer>,
+        tab_ix: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let failed = source.read(cx).display_path().map(Path::to_path_buf);
+        let sibling = self.tabs.get(tab_ix).and_then(|tab| {
+            tab.panes.iter().find_map(|pane| {
+                if pane.view.entity_id() == source.entity_id() {
+                    return None;
+                }
+                let path = pane.view.read(cx).display_path()?.to_path_buf();
+                (failed.as_deref() != Some(path.as_path())).then_some(path)
+            })
+        });
+        if let Some(path) = sibling {
+            source.update(cx, |explorer, cx| explorer.retarget_missing(path, cx));
+            return;
+        }
+        let was = self.active;
+        self.active = tab_ix;
+        self.open_home_fresh(false, true, window, cx);
+        if was != tab_ix && was < self.tabs.len() {
+            self.active = was;
+            self.focus_active(window, cx);
+        }
     }
 
     /// Settings loaded: if no path was given and the start location is the last session, switch once.
@@ -212,7 +262,7 @@ impl Workspace {
                 }
                 return;
             }
-            let mut others = store.settings.last_windows();
+            let mut others = store.settings.windows_to_restore();
             let single_window = store.settings.single_window;
             if others.is_empty() {
                 return;
@@ -257,7 +307,7 @@ impl Workspace {
                     return;
                 }
                 // This window takes the one used last; the others open behind it.
-                let mut others = store.settings.last_windows();
+                let mut others = store.settings.windows_to_restore();
                 if others.is_empty() {
                     return;
                 }

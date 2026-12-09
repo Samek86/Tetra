@@ -61,6 +61,8 @@ mod path_edit;
 pub(crate) mod photos;
 mod preview;
 mod refresh_flash;
+mod session_folder;
+mod session_view;
 #[cfg(test)]
 pub(crate) use refresh_flash::TINT as REFRESH_TINT;
 pub(crate) mod scope;
@@ -633,6 +635,9 @@ pub(crate) enum ExplorerEvent {
     },
     /// Home picked from the path bar's drive menu: the workspace shows the Home page.
     OpenHome,
+    /// The folder restored from the last session is gone, and so is every parent. The workspace
+    /// shows a sibling pane's folder, or Home when this tab has no other folder.
+    SessionFolderGone,
     /// Up from a drive's root (#878): the workspace shows Home in this tab with the keyboard on
     /// this drive's card.
     UpToHome(PathBuf),
@@ -948,6 +953,11 @@ pub(crate) struct Explorer {
     /// re-sort the list under it: each re-sort scrolls it back into view (#161).
     arrival_focus: Option<Arc<str>>,
     scroll: UniformListScrollHandle,
+    /// How this pane was showing its folder in the last session, applied once that folder lists.
+    saved_view: Option<crate::settings::PaneView>,
+    /// Opened from the last session: a folder that cannot be listed falls back to a parent or
+    /// Home instead of an error page.
+    fallback_missing: bool,
     list_focus: FocusHandle,
     /// The path bar: its text box, folder menus and autocomplete (`path_bar.rs` keeps it).
     path_bar: path_bar::PathBar,
@@ -1342,6 +1352,8 @@ impl Explorer {
             scroll_to_cursor: None,
             arrival_focus: None,
             scroll: UniformListScrollHandle::new(),
+            saved_view: None,
+            fallback_missing: false,
             list_focus,
             path_bar: path_bar::PathBar::new(path_input),
             marquee: None,

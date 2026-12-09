@@ -2755,6 +2755,7 @@ fn saved_tab(path: &str, home: bool) -> crate::settings::SessionTab {
         heights: Vec::new(),
         colr: Vec::new(),
         rowr: Vec::new(),
+        views: Vec::new(),
         other: serde_json::Map::new(),
     }
 }

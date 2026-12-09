@@ -983,7 +983,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.single_window",
         startup::single_window,
     )
-    .holds(on_off!(single_window)),
+    .holds(plain!(single_window, |s| on_off(!s.single_window))),
     // Sidebar and Home.
     Row::new(
         (P::SidebarHome, G::Sidebar, 10),

@@ -697,9 +697,21 @@ impl Workspace {
         self.open_tab(path, at, true, window, cx);
     }
 
-    /// Ctrl+N: opens another window on this tab's folder. On a page (Home, Settings...) there is
-    /// no folder to show, so the new window starts where any new window does.
-    pub(super) fn new_window(&mut self, _: &NewWindow, _: &mut Window, cx: &mut Context<Self>) {
+    /// Ctrl+N. With one window allowed, a new tab in this window (on a page, on the folder under
+    /// it, or Home when the page has none). Otherwise another window, which on a page starts
+    /// where any new window does.
+    pub(super) fn new_window(
+        &mut self,
+        _: &NewWindow,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if SettingsStore::global(cx).read(cx).settings.single_window {
+            let path = self.current_dir(cx);
+            let at = self.tabs.len();
+            self.open_tab(path, at, true, window, cx);
+            return;
+        }
         crate::instance::open_new_window(self.new_window_folder(cx));
     }
 

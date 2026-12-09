@@ -175,7 +175,14 @@ impl Explorer {
             C::CopyToPeer | C::MoveToPeer => self.transfer_to_peer(command == C::MoveToPeer, cx),
             C::OpenInNewWindow => {
                 if let Some((path, true)) = targets.first().cloned() {
-                    crate::instance::open_new_window(Some(path));
+                    if SettingsStore::global(cx).read(cx).settings.single_window {
+                        cx.emit(ExplorerEvent::OpenInNewTab {
+                            path,
+                            activate: true,
+                        });
+                    } else {
+                        crate::instance::open_new_window(Some(path));
+                    }
                 }
             }
             C::OpenWith(ix) => {
