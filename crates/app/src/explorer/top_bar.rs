@@ -633,7 +633,7 @@ impl Explorer {
                     .h_full()
                     // The path box keeps its own menus: what it doesn't take stays its own.
                     .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
-                    .children(path_box.as_ref().map(|slot| measure(slot)))
+                    .children(path_box.as_ref().map(measure))
                     .child(path),
             )
             .into_any_element()
