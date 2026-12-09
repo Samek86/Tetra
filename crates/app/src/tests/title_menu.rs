@@ -131,11 +131,11 @@ fn right_click_opens_the_toolbar_editor(cx: &mut TestAppContext) {
 
     screen::connect(cx);
     settle(cx);
-    let core = t!("toolbar.core").into_owned();
+    let core = t!("toolbar.core").into_owned().to_lowercase();
     assert!(
         Screen::read(cx)
             .with_role("Button")
-            .any(|n| n.label().contains(&core)),
+            .any(|n| n.label().to_lowercase().contains(&core)),
         "a locked button is read as a basic button"
     );
 

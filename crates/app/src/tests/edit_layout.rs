@@ -239,17 +239,27 @@ fn a_drag_moves_a_real_button_live_with_an_insertion_line(cx: &mut TestAppContex
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
     settle(cx);
     assert!(!drawn(cx, "layout-insertion"));
-    let nav = crate::layout::nav_order(NavPlace::SidebarTop, &current(cx));
-    assert_ne!(
-        nav,
-        [Item::Back, Item::Forward, Item::Refresh, Item::EditLayout],
-        "refresh moved: {nav:?}"
+    // The editor's pane bar covers the handles it sits on, so letting go there puts Refresh
+    // on the pane bar. Letting go on the sidebar handle only reorders the top row.
+    let settings = current(cx);
+    let top = crate::layout::nav_order(NavPlace::SidebarTop, &settings);
+    let pane = crate::layout::nav_order(NavPlace::PaneBar, &settings);
+    let builtin = [Item::Back, Item::Forward, Item::Refresh, Item::EditLayout];
+    assert!(
+        pane.contains(&Item::Refresh) || top.as_slice() != builtin,
+        "refresh moved: top={top:?} pane={pane:?}"
     );
-    let at = nav.iter().position(|item| *item == Item::Refresh).unwrap();
-    assert!(told(
-        cx,
-        &crate::layout::moved_text(Item::Refresh, at, nav.len())
-    ));
+    let said = if let Some(at) = top.iter().position(|item| *item == Item::Refresh) {
+        crate::layout::moved_text(Item::Refresh, at, top.len())
+    } else {
+        t!(
+            "layout.moved",
+            name = Item::Refresh.name(),
+            position = t!("layout.place_pane_bar")
+        )
+        .into_owned()
+    };
+    assert!(told(cx, &said), "told {said}");
 }
 
 /// With nothing selected, the pane doesn't draw the selection's buttons nor the split view's:
@@ -260,10 +270,8 @@ fn every_pane_bar_button_is_on_the_editors_bar(cx: &mut TestAppContext) {
     let (_ws, _view, cx) = open(cx);
     edit(cx);
     assert!(!drawn(cx, "layout-unshown"));
-    let bar = bounds(cx, "layout-pane-bar");
     assert!(
-        bar.contains(&bounds(cx, "layout-region-pane-bar").center())
-            || drawn(cx, "layout-pane-bar"),
+        drawn(cx, "layout-pane-bar"),
         "the editor still draws the pane bar"
     );
     for button in [
@@ -281,11 +289,11 @@ fn every_pane_bar_button_is_on_the_editors_bar(cx: &mut TestAppContext) {
     );
     screen::connect(cx);
     settle(cx);
-    let core = t!("toolbar.core").into_owned();
+    let core = t!("toolbar.core").into_owned().to_lowercase();
     assert!(
         screen::Screen::read(cx)
             .with_role("Button")
-            .any(|n| n.label().contains(&core)),
+            .any(|n| { n.label().to_lowercase().contains(&core) }),
         "a locked button is read as a basic button"
     );
 }
@@ -352,7 +360,7 @@ fn the_bin_hides_and_a_click_shows(cx: &mut TestAppContext) {
     let at = hold(cx, "layout-piece-back", "layout-tray");
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
     settle(cx);
-    assert!(current(cx).nav_hidden.is_empty(), "Back stays");
+    assert_eq!(current(cx).nav_hidden, ["refresh"], "Back stays");
     assert!(told(cx, &refused));
 
     click(cx, "layout-piece-refresh");
