@@ -192,14 +192,19 @@ impl SectionRuns {
     }
 }
 
-/// Favorites, This PC and Network are on the bookmarks bar while the vertical tab column is the
-/// whole left side. The places sidebar (tabs on top, or the collapsed rail) still draws them.
-fn on_the_bookmarks_bar(item: Item, _: &App) -> bool {
+/// Favorites, This PC and Network stay on the bookmarks bar, and on the places column when the
+/// tabs are on top and that column is open. The vertical tab list and the collapsed rail do not
+/// draw them.
+fn on_the_bookmarks_bar(item: Item, cx: &App) -> bool {
     // The layout editor still lists them, so they can be shown again for the places column.
     if crate::layout::marks::on() {
         return false;
     }
-    theme::tab_column_open() && matches!(item, Item::Favorites | Item::ThisPc | Item::Network)
+    let places_column = SettingsStore::try_global(cx).is_some_and(|store| {
+        let settings = &store.read(cx).settings;
+        settings.tab_layout == crate::settings::TabLayout::Horizontal && !settings.sidebar_collapsed
+    });
+    !places_column && matches!(item, Item::Favorites | Item::ThisPc | Item::Network)
 }
 
 /// A hidden section's place while the layout editor is open: its icon and name, faded, where

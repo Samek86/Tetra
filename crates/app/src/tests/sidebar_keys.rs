@@ -181,8 +181,8 @@ fn f6_goes_round_the_window(cx: &mut TestAppContext) {
     assert_eq!(region(&ws, cx), "sidebar");
     assert_eq!(
         cursor(&ws, cx),
-        None,
-        "the folder tree is not in the sidebar"
+        Some("tree-1-C:\\work".to_owned()),
+        "tabs on top: the places column starts on the current folder"
     );
     key(cx, "f6");
     assert_eq!(region(&ws, cx), "path");
