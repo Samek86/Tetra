@@ -207,16 +207,12 @@ fn on_the_bookmarks_bar(item: Item, cx: &App) -> bool {
             settings.sidebar_collapsed,
         )
     });
-    // Tabs on top, sidebar open: the places column draws all three.
+    // Tabs on top, sidebar open: the places column draws all three. The collapsed rail leaves
+    // them on the bookmarks bar (a second copy of a favorite there repeats an accessibility node).
     if horizontal && !collapsed {
         return false;
     }
-    // The collapsed rail keeps favorite tiles. This PC and Network stay on the bar.
-    match item {
-        Item::Favorites => !collapsed,
-        Item::ThisPc | Item::Network => true,
-        _ => false,
-    }
+    matches!(item, Item::Favorites | Item::ThisPc | Item::Network)
 }
 
 /// A hidden section's place while the layout editor is open: its icon and name, faded, where
