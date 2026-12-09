@@ -202,6 +202,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
         crate::explorer::FocusFilter,
         Some("BookmarkManager"),
     )]);
+    bookmark_manager::bind_keys(cx);
 }
 
 struct Pane {

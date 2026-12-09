@@ -10,9 +10,9 @@ use std::sync::Arc;
 
 use gpui::{
     AnyElement, App, ClickEvent, Context, DragMoveEvent, Entity, FocusHandle, Focusable,
-    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Point, Render, SharedString,
-    Stateful, Subscription, WeakEntity, Window, anchored, deferred, div, point, prelude::*, px,
-    svg,
+    KeyBinding, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Point, Render,
+    SharedString, Stateful, Subscription, WeakEntity, Window, actions, anchored, deferred, div,
+    point, prelude::*, px, svg,
 };
 use rust_i18n::t;
 
@@ -27,6 +27,18 @@ use crate::theme;
 use crate::workspace::bookmarks_bar::LinkItem;
 
 use super::{OpenBookmarkManager, Workspace};
+
+actions!(bookmark_manager, [BookmarkRowMenu]);
+
+/// Shift+F10 and the Menu key open the selected row's menu and move the keyboard into it.
+pub(crate) fn bind_keys(cx: &mut App) {
+    let ctx = Some("BookmarkManager");
+    cx.bind_keys([
+        KeyBinding::new("shift-f10", BookmarkRowMenu, ctx),
+        KeyBinding::new("menu", BookmarkRowMenu, ctx),
+        KeyBinding::new("shift-menu", BookmarkRowMenu, ctx),
+    ]);
+}
 
 /// Which fixed list a row belongs to. User rows are the stored tree.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -214,6 +226,10 @@ pub(super) struct BookmarkManager {
     rename: Option<RenameBox>,
     edit: Option<EditBox>,
     menu: Option<Menu>,
+    /// Where the keyboard sits while the row menu is open (the size-zero menu, as in the file list).
+    menu_focus: FocusHandle,
+    /// Set once that menu has taken the keyboard, so a later frame does not pull it back.
+    menu_keys: bool,
     /// The row under the pointer while a bookmark is dragged, and which third of it.
     drop_at: Option<(DropOn, u8)>,
     _search: Subscription,
@@ -229,6 +245,7 @@ impl Focusable for BookmarkManager {
 impl BookmarkManager {
     fn new(ws: WeakEntity<Workspace>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
+        let menu_focus = cx.focus_handle();
         let search = cx.new(|cx| TextInput::new(t!("bookmarks.search").into_owned(), cx));
         let search_sub = cx.subscribe_in(
             &search,
@@ -262,6 +279,8 @@ impl BookmarkManager {
             rename: None,
             edit: None,
             menu: None,
+            menu_focus,
+            menu_keys: false,
             drop_at: None,
             _search: search_sub,
             _watch: [settings, pins],
@@ -821,10 +840,32 @@ impl BookmarkManager {
         });
         cx.notify();
     }
+
+    /// The menu key and Shift+F10: the selected row's menu, with the keyboard inside it.
+    fn menu_from_keys(&mut self, cx: &mut Context<Self>) {
+        let Some(row) = self.rows(cx).get(self.selected).cloned() else {
+            return;
+        };
+        self.menu_keys = false;
+        self.open_menu(row, point(px(200.), px(160.)), cx);
+    }
+
+    /// Puts the keyboard in the row menu when it opens, and back on the page when it closes.
+    fn sync_menu_keys(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.menu.is_some() {
+            if !self.menu_keys {
+                self.menu_keys = true;
+                window.focus(&self.menu_focus, cx);
+            }
+        } else if std::mem::take(&mut self.menu_keys) && self.menu_focus.is_focused(window) {
+            window.focus(&self.focus, cx);
+        }
+    }
 }
 
 impl Render for BookmarkManager {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl gpui::IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl gpui::IntoElement {
+        self.sync_menu_keys(window, cx);
         let rows = self.rows(cx);
         if !rows.is_empty() {
             self.selected = self.selected.min(rows.len() - 1);
@@ -840,11 +881,15 @@ impl Render for BookmarkManager {
         let list = self.list(&rows, cx);
         let edit = self.edit_bar(cx);
         let flyout = menu.map(|menu| Self::menu_layer(&menu, cx));
+        let menu_keys = self.menu_keys_layer(cx);
         div()
             .id("bookmark-manager")
             .debug_selector(|| "bookmark-manager".to_owned())
             .key_context("BookmarkManager")
             .track_focus(&self.focus)
+            .on_action(cx.listener(|this, _: &BookmarkRowMenu, _, cx| {
+                this.menu_from_keys(cx);
+            }))
             .on_key_down(cx.listener(Self::on_key))
             .on_mouse_move(cx.listener(|this, _: &MouseMoveEvent, _, cx| {
                 if !cx.has_active_drag() && this.drop_at.is_some() {
@@ -858,6 +903,7 @@ impl Render for BookmarkManager {
             .min_h_0()
             .bg(theme::paper())
             .a11y(gpui::Role::Group, t!("bookmarks.manage").into_owned())
+            .children(menu_keys)
             .child(search_row(search))
             .child(
                 div().flex().flex_1().min_h_0().child(tree).child(
@@ -1360,7 +1406,83 @@ fn more_button(index: usize, row: &Shown, cx: &mut Context<BookmarkManager>) -> 
     .into_any_element()
 }
 
+/// The same commands the anchored panel shows, as names a screen reader reads.
+fn menu_key_items(menu: &Menu, cx: &App) -> Vec<(String, bool)> {
+    if menu.moving {
+        let Some(id) = menu.row.id.as_ref() else {
+            return vec![(t!("bookmarks.empty").into_owned(), false)];
+        };
+        let targets = move_targets(id, cx);
+        if targets.is_empty() {
+            return vec![(t!("bookmarks.empty").into_owned(), false)];
+        }
+        return targets
+            .into_iter()
+            .map(|(_, label)| (label, true))
+            .collect();
+    }
+    let actions = menu.row.actions();
+    let can_move = menu
+        .row
+        .id
+        .as_ref()
+        .is_some_and(|id| !move_targets(id, cx).is_empty())
+        && actions.move_to;
+    let delete = if menu.row.place == Place::Quick {
+        t!("bookmarks.unpin").into_owned()
+    } else {
+        t!("menu.delete").into_owned()
+    };
+    vec![
+        (t!("menu.open").into_owned(), actions.open),
+        (t!("sidebar.open_in_new_tab").into_owned(), actions.new_tab),
+        (t!("menu.copy_path").into_owned(), actions.copy),
+        (t!("bookmarks.edit_place").into_owned(), actions.edit),
+        (t!("menu.rename").into_owned(), actions.rename),
+        (t!("bookmarks.move_pick").into_owned(), can_move),
+        (delete, actions.delete),
+    ]
+}
+
 impl BookmarkManager {
+    /// The row menu as the screen reader and the keyboard see it: in this window, not the
+    /// anchored panel, so focus lands inside a menu the moment the menu key opens it.
+    fn menu_keys_layer(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let menu = self.menu.as_ref()?;
+        let active = crate::a11y::active();
+        let told: Vec<AnyElement> = if active {
+            menu_key_items(menu, cx)
+                .into_iter()
+                .enumerate()
+                .map(|(index, (label, enabled))| {
+                    div()
+                        .id(("bm-menu-key", index))
+                        .a11y_menu_item(label, enabled, false, index == 0)
+                        .into_any_element()
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        Some(
+            div()
+                .id("bm-menu-keys")
+                .a11y(gpui::Role::Menu, t!("bookmarks.row_menu").into_owned())
+                .children(told)
+                .absolute()
+                .size_0()
+                .key_context("ContextMenu")
+                .track_focus(&self.menu_focus)
+                .on_action(
+                    cx.listener(|this, _: &crate::explorer::MenuDismiss, _, cx| {
+                        this.menu = None;
+                        cx.notify();
+                    }),
+                )
+                .into_any_element(),
+        )
+    }
+
     fn menu_layer(menu: &Menu, cx: &mut Context<Self>) -> AnyElement {
         let rows = if menu.moving {
             Self::move_rows(menu, cx)
@@ -1379,7 +1501,6 @@ impl BookmarkManager {
             .bg(theme::overlay())
             .shadow(theme::elev_menu())
             .occlude()
-            .a11y(gpui::Role::Menu, t!("bookmarks.row_menu").into_owned())
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
             .children(rows);

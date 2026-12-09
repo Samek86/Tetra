@@ -9,4 +9,8 @@
 # Folder and file watch on top of that (ReadDirectoryChangesW, the balloon, and the watch window)
 # measured 62,428,160, 490,496 over the bookmarks build. Raised by 560,000 over the 62,000,000
 # bookmarks budget (about 132 KB of room above the measurement).
-62560000
+# The bookmark manager tab (group tree, item list, search, and the row menu) measured 62,310,400
+# on the pre-watch build, 372,736 over that base (61,937,664). With folder watch's 62,428,160 on
+# the same base, the two together are about 62,800,896. Raised by 450,000 over the 62,560,000
+# watch budget (about 209 KB of room above that sum).
+63010000
