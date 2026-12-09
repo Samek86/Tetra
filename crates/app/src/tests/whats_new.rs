@@ -571,7 +571,7 @@ fn cards_with_pictures_follow_the_width(cx: &mut TestAppContext) {
     assert!(two.size.height > second.size.height + gpui::px(20.));
 
     cx.simulate_resize(gpui::size(
-        gpui::px(720.) + crate::theme::tab_column_width(),
+        gpui::px(560.) + crate::theme::tab_column_width(),
         gpui::px(3000.),
     ));
     cx.run_until_parked();

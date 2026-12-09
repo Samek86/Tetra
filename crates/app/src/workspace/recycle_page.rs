@@ -226,6 +226,7 @@ impl Workspace {
                         .overflow_hidden()
                         .flex()
                         .items_center()
+                        .gap(theme::s_2())
                         .children(middle),
                 )
                 .when(!pinned, |d| d.child(pin()))

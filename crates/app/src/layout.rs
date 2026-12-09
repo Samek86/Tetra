@@ -898,11 +898,11 @@ mod tests {
             ],
             ..Settings::default()
         };
-        // Home, Favorites and This PC weren't named: Home goes first (nothing before it), the
-        // others after the one before them in the built-in order.
+        // Home, Favorites, Shelf and This PC weren't named: Home goes first (nothing before
+        // it), the others after the one before them in the built-in order.
         assert_eq!(
             keys(&order(Region::Sidebar, &s)),
-            ["home", "favorites", "this_pc", "tabs", "network"]
+            ["home", "favorites", "shelf", "this_pc", "tabs", "network"]
         );
         // The pane bar's two segments are one stored list, each ordered by its own keys.
         let s = Settings {

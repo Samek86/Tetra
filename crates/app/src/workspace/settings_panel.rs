@@ -1005,6 +1005,7 @@ impl SettingsPanel {
                     .overflow_hidden()
                     .flex()
                     .items_center()
+                    .gap(theme::s_2())
                     .children(middle),
             )
             .child(

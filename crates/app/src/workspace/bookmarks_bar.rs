@@ -141,6 +141,8 @@ pub(super) struct BookmarksUi {
     row_width: Rc<Cell<Pixels>>,
     /// How many leading chips the last frame kept on the bar.
     shown: Cell<usize>,
+    /// The old favorites were considered once. A fresh file with none is left alone.
+    seeded: Cell<bool>,
 }
 
 struct EditBox {
@@ -157,6 +159,7 @@ impl Default for BookmarksUi {
             edit: None,
             row_width: Rc::new(Cell::new(px(0.))),
             shown: Cell::new(0),
+            seeded: Cell::new(false),
         }
     }
 }
@@ -174,11 +177,26 @@ impl Workspace {
 
     /// Fills the tree once from the old favorites, after the settings file has loaded.
     pub(super) fn seed_bookmarks(&self, cx: &mut Context<Self>) {
-        if SettingsStore::try_global(cx).is_none() {
+        if self.bookmarks.seeded.get() || SettingsStore::try_global(cx).is_none() {
             return;
         }
         let places = Arc::clone(&self.active_view().read(cx).places);
-        bookmarks::ensure(cx, places.as_ref());
+        if places.is_empty() {
+            return;
+        }
+        // Only a favorites list or pinned folders the user stored move onto the bar. The known
+        // folders the sidebar derives are not a choice, and writing them would change a fresh
+        // settings file the moment the window opens.
+        let migrate = {
+            let stored = SettingsStore::global(cx).read(cx);
+            let settings = &stored.settings;
+            settings.bookmarks.is_none()
+                && (settings.favorites.is_some() || !settings.pinned.is_empty())
+        };
+        self.bookmarks.seeded.set(true);
+        if migrate {
+            bookmarks::ensure(cx, places.as_ref());
+        }
     }
 
     #[expect(

@@ -638,6 +638,7 @@ impl Workspace {
                         .overflow_hidden()
                         .flex()
                         .items_center()
+                        .gap(theme::s_2())
                         .children(middle),
                 )
                 .children(self.page_caption(window, cx))

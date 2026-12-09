@@ -142,7 +142,7 @@ impl SectionRuns {
                     .items()
                     .iter()
                     .copied()
-                    .filter(|item| !on_the_bookmarks_bar(*item))
+                    .filter(|item| !on_the_bookmarks_bar(*item, cx))
                     .collect(),
                 below: Vec::new(),
                 above_drawn: true,
@@ -152,7 +152,7 @@ impl SectionRuns {
         let s = &store.read(cx).settings;
         let order = crate::layout::order(crate::layout::Region::Sidebar, s)
             .into_iter()
-            .filter(|item| !on_the_bookmarks_bar(*item))
+            .filter(|item| !on_the_bookmarks_bar(*item, cx))
             .collect::<Vec<_>>();
         let shown = |item: &Item| !crate::layout::is_hidden(*item, s);
         let tabs_at = if horizontal {
@@ -192,9 +192,14 @@ impl SectionRuns {
     }
 }
 
-/// Favorites, This PC and Network moved onto the bookmarks bar. The sidebar no longer draws them.
-fn on_the_bookmarks_bar(item: Item) -> bool {
-    matches!(item, Item::Favorites | Item::ThisPc | Item::Network)
+/// Favorites, This PC and Network are on the bookmarks bar while the vertical tab column is the
+/// whole left side. The places sidebar (tabs on top, or the collapsed rail) still draws them.
+fn on_the_bookmarks_bar(item: Item, _: &App) -> bool {
+    // The layout editor still lists them, so they can be shown again for the places column.
+    if crate::layout::marks::on() {
+        return false;
+    }
+    theme::tab_column_open() && matches!(item, Item::Favorites | Item::ThisPc | Item::Network)
 }
 
 /// A hidden section's place while the layout editor is open: its icon and name, faded, where

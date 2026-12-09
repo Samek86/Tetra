@@ -4339,20 +4339,17 @@ fn the_home_row_lines_up_with_the_row_beside_it(cx: &mut TestAppContext) {
     let (ws, cx) = setup_workspace(cx, fs, r"C:\a");
     let first = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &first, "load", loaded(r"C:\a"));
-    places_sidebar(cx);
     settle(cx);
+    assert!(
+        cx.debug_bounds("open-home").is_none() && cx.debug_bounds("tab-column").is_some(),
+        "vertical tabs: the left column is the tab list"
+    );
     let middle = |cx: &mut VisualTestContext, selector: &'static str| {
         cx.debug_bounds(selector)
             .unwrap_or_else(|| panic!("{selector} drawn"))
             .center()
             .y
     };
-    let (home, row) = (middle(cx, "open-home"), middle(cx, "pane-row"));
-    assert!(
-        (home - row).abs() < gpui::px(0.5),
-        "tabs in the sidebar: Home at {home:?}, the pane's row at {row:?}"
-    );
-
     cx.update(|_, cx| {
         crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
             s.update(

@@ -512,7 +512,11 @@ pub(crate) fn ensure(cx: &mut gpui::App, places: &[Place]) {
     let store = SettingsStore::global(cx);
     let ready = {
         let state = store.read(cx);
-        state.loaded && state.settings.bookmarks.is_none() && !places.is_empty()
+        let settings = &state.settings;
+        state.loaded
+            && settings.bookmarks.is_none()
+            && !places.is_empty()
+            && (settings.favorites.is_some() || !settings.pinned.is_empty())
     };
     if !ready {
         return;
@@ -527,7 +531,12 @@ fn seed_if_absent(settings: &mut Settings, places: &[Place]) {
     if settings.bookmarks.is_some() {
         return;
     }
-    let tiles = settings.tiles(places);
+    // Known folders the sidebar derives (favorites still None) are not a stored choice.
+    let tiles = if settings.favorites.is_some() {
+        settings.tiles(places)
+    } else {
+        Vec::new()
+    };
     settings.bookmarks = Some(from_legacy(
         &tiles,
         &settings.pinned,

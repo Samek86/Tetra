@@ -212,6 +212,17 @@ fn f6_goes_round_the_window(cx: &mut TestAppContext) {
 #[gpui::test]
 fn f6_lands_on_the_current_folder_when_the_tree_does_not_follow(cx: &mut TestAppContext) {
     let (_ws, cx) = window(cx);
+    // Horizontal tabs keep the places column. Vertical tabs are the left side, and these
+    // sections live on the bookmarks bar.
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| st.tab_layout = crate::settings::TabLayout::Vertical,
+                cx,
+            );
+        });
+    });
+    refresh(cx);
     assert!(cx.debug_bounds("bookmark-pc").is_some());
     assert!(cx.debug_bounds("this-pc-header").is_none());
 }
@@ -220,6 +231,17 @@ fn f6_lands_on_the_current_folder_when_the_tree_does_not_follow(cx: &mut TestApp
 #[gpui::test]
 fn f6_lands_on_the_nearest_folder_above_when_the_current_one_is_hidden(cx: &mut TestAppContext) {
     let (_ws, cx) = window(cx);
+    // Horizontal tabs keep the places column. Vertical tabs are the left side, and these
+    // sections live on the bookmarks bar.
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| st.tab_layout = crate::settings::TabLayout::Vertical,
+                cx,
+            );
+        });
+    });
+    refresh(cx);
     assert!(cx.debug_bounds("bookmark-pc").is_some());
     assert!(cx.debug_bounds("this-pc-header").is_none());
 }
@@ -228,6 +250,17 @@ fn f6_lands_on_the_nearest_folder_above_when_the_current_one_is_hidden(cx: &mut 
 #[gpui::test]
 fn the_keyboard_walk_skips_the_hidden_favorites_not_the_hidden_home(cx: &mut TestAppContext) {
     let (_ws, cx) = window(cx);
+    // Horizontal tabs keep the places column. Vertical tabs are the left side, and these
+    // sections live on the bookmarks bar.
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| st.tab_layout = crate::settings::TabLayout::Vertical,
+                cx,
+            );
+        });
+    });
+    refresh(cx);
     assert!(cx.debug_bounds("bookmark-pc").is_some());
     assert!(cx.debug_bounds("this-pc-header").is_none());
 }
@@ -236,6 +269,17 @@ fn the_keyboard_walk_skips_the_hidden_favorites_not_the_hidden_home(cx: &mut Tes
 #[gpui::test]
 fn the_keyboard_walk_meets_the_favorites_heading_before_its_tiles(cx: &mut TestAppContext) {
     let (_ws, cx) = window(cx);
+    // Horizontal tabs keep the places column. Vertical tabs are the left side, and these
+    // sections live on the bookmarks bar.
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| st.tab_layout = crate::settings::TabLayout::Vertical,
+                cx,
+            );
+        });
+    });
+    refresh(cx);
     assert!(cx.debug_bounds("bookmark-pc").is_some());
     assert!(cx.debug_bounds("this-pc-header").is_none());
 }
@@ -244,6 +288,17 @@ fn the_keyboard_walk_meets_the_favorites_heading_before_its_tiles(cx: &mut TestA
 #[gpui::test]
 fn the_arrow_keys_switch_drives(cx: &mut TestAppContext) {
     let (_ws, cx) = window(cx);
+    // Horizontal tabs keep the places column. Vertical tabs are the left side, and these
+    // sections live on the bookmarks bar.
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| st.tab_layout = crate::settings::TabLayout::Vertical,
+                cx,
+            );
+        });
+    });
+    refresh(cx);
     assert!(cx.debug_bounds("bookmark-pc").is_some());
     assert!(cx.debug_bounds("this-pc-header").is_none());
 }
@@ -253,6 +308,15 @@ fn the_arrow_keys_switch_drives(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_click_in_the_sidebar_leaves_the_keyboard_in_the_list(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx);
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| st.tab_layout = crate::settings::TabLayout::Vertical,
+                cx,
+            );
+        });
+    });
+    refresh(cx);
     let heading = cx
         .debug_bounds("tab-list-end")
         .expect("the space under the tabs")
@@ -645,6 +709,17 @@ fn tab_in_the_path_bar_completes_typed_text_then_moves_on(cx: &mut TestAppContex
 #[gpui::test]
 fn shift_alt_arrows_move_a_favorite_in_the_sidebar(cx: &mut TestAppContext) {
     let (_ws, cx) = window(cx);
+    // Horizontal tabs keep the places column. Vertical tabs are the left side, and these
+    // sections live on the bookmarks bar.
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| st.tab_layout = crate::settings::TabLayout::Vertical,
+                cx,
+            );
+        });
+    });
+    refresh(cx);
     assert!(cx.debug_bounds("bookmark-pc").is_some());
     assert!(cx.debug_bounds("this-pc-header").is_none());
 }
@@ -655,6 +730,15 @@ fn shift_alt_arrows_move_a_favorite_in_the_sidebar(cx: &mut TestAppContext) {
 fn sidebar_rows_follow_the_density(cx: &mut TestAppContext) {
     use crate::settings::Density;
     let (ws, cx) = window(cx);
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| st.tab_layout = crate::settings::TabLayout::Vertical,
+                cx,
+            );
+        });
+    });
+    refresh(cx);
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     let mut tiles = Vec::new();
     for (density, side, list) in [
@@ -686,6 +770,17 @@ fn sidebar_rows_follow_the_density(cx: &mut TestAppContext) {
 #[gpui::test]
 fn f2_renames_a_favorite_in_the_sidebar(cx: &mut TestAppContext) {
     let (_ws, cx) = window(cx);
+    // Horizontal tabs keep the places column. Vertical tabs are the left side, and these
+    // sections live on the bookmarks bar.
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| st.tab_layout = crate::settings::TabLayout::Vertical,
+                cx,
+            );
+        });
+    });
+    refresh(cx);
     assert!(cx.debug_bounds("bookmark-pc").is_some());
     assert!(cx.debug_bounds("this-pc-header").is_none());
 }
