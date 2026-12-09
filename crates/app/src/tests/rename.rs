@@ -221,6 +221,104 @@ fn new_folder_gets_unique_name_and_starts_rename(cx: &mut TestAppContext) {
     );
 }
 
+/// Ctrl+Alt+N makes a text file in this folder, numbered before the extension when the name is
+/// taken, selects only that file, and renames it with the stem selected. Ctrl+Z removes it.
+/// Search results are not a folder, so the same key does nothing there.
+#[gpui::test]
+fn ctrl_alt_n_creates_a_text_file_and_renames_its_stem(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    let dir_path = Path::new(r"C:\n");
+    let stem = t!("ops.new_text_file_name").into_owned();
+    let first = format!("{stem}.txt");
+    let second = format!("{stem} (2).txt");
+    let third = format!("{stem} (3).txt");
+    fs.insert_dir(
+        dir_path,
+        vec![file(&first, 0), file(&second, 0), file("a.txt", 1)],
+    );
+    let shell = Arc::new(FakeShell::default());
+    apply_to_fake_fs(&fs, &shell);
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), r"C:\n");
+    wait_until(cx, &view, "load", loaded(r"C:\n"));
+    wait_watcher(&fs, dir_path);
+
+    cx.simulate_keystrokes("ctrl-alt-n");
+    wait_until(cx, &view, "new file in rename mode", |v| {
+        v.renaming
+            .as_ref()
+            .is_some_and(|r| &*r.name == third.as_str())
+    });
+    view.update(cx, |v, cx| {
+        let renaming = v.renaming.as_ref().expect("renaming");
+        let input = renaming.input.read(cx);
+        assert_eq!(input.text(), third);
+        let stem_end = third.rfind('.').unwrap();
+        assert_eq!(input.selection(), 0..stem_end);
+        assert!(!renaming.fresh, "the extension stays put");
+        assert_eq!(selected_names(v), [third.clone()]);
+    });
+    assert_eq!(
+        shell.ops(),
+        [FileOp::NewFile {
+            parent: PathBuf::from(r"C:\n"),
+            name: third.clone(),
+        }]
+    );
+
+    cx.simulate_keystrokes("escape ctrl-z");
+    wait_shell("undo the new file", || !shell.undone.lock().is_empty());
+    assert_eq!(
+        shell.undone.lock().as_slice(),
+        [crate::shell::Undo::Remove(vec![
+            PathBuf::from(r"C:\n").join(&third)
+        ])]
+    );
+
+    cx.dispatch_action(FocusSearch);
+    cx.simulate_input("a");
+    wait_until(cx, &view, "searching", |v| v.search.mode);
+    let before = shell.ops().len();
+    cx.simulate_keystrokes("ctrl-alt-n");
+    cx.run_until_parked();
+    assert_eq!(shell.ops().len(), before, "search results take no new file");
+}
+
+/// The new file is made in the pane that has the keyboard, not the other side of a split.
+#[gpui::test]
+fn ctrl_alt_n_creates_the_file_in_the_active_pane(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_many(r"C:\left", 1);
+    fs.insert_many(r"C:\right", 1);
+    let shell = Arc::new(FakeShell::default());
+    apply_to_fake_fs(&fs, &shell);
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\left");
+    let left = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &left, "left", loaded(r"C:\left"));
+    left.update(cx, |_, cx| cx.emit(ExplorerEvent::SplitRight));
+    cx.run_until_parked();
+    let right = ws.update(cx, |ws, _| ws.pane_views()[1].clone());
+    right.update(cx, |e, cx| {
+        e.navigate(PathBuf::from(r"C:\right"), NavKind::New, cx);
+    });
+    wait_until(cx, &right, "right", loaded(r"C:\right"));
+    right.update(cx, |_, cx| cx.emit(ExplorerEvent::Activated));
+    cx.run_until_parked();
+
+    cx.simulate_keystrokes("ctrl-alt-n");
+    let made = format!("{}.txt", t!("ops.new_text_file_name"));
+    wait_until(cx, &right, "renaming on the right", |v| {
+        v.renaming.as_ref().is_some_and(|r| *r.name == *made)
+    });
+    assert!(left.update(cx, |v, _| v.renaming.is_none()));
+    assert_eq!(
+        shell.ops(),
+        [FileOp::NewFile {
+            parent: PathBuf::from(r"C:\right"),
+            name: made,
+        }]
+    );
+}
+
 /// Multi-item rename: items renamed in display order to "name (1)", "name (2)", ... keeping
 /// extensions, sent as one operation.
 #[gpui::test]

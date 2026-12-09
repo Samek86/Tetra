@@ -77,6 +77,7 @@ Changing files:
 | Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut, paste |
 | Ctrl+Shift+C | Copy the path |
 | Ctrl+Shift+N | New folder |
+| Ctrl+Alt+N | New text file (rename starts with the name selected, extension left as it is) |
 | Ctrl+Z | Undo the last file operation |
 | Ctrl+Y or Ctrl+Shift+Z | Redo |
 | Ctrl+Shift+A | Add to shelf |
