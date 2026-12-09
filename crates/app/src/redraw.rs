@@ -116,6 +116,7 @@ pub(crate) fn follow<V: 'static>(stores: Stores, cx: &mut Context<V>) -> Vec<Sub
     }
     if stores.has(Stores::HOTKEY) {
         watch.push(cx.observe_global::<crate::global_hotkey::State>(|_, cx| cx.notify()));
+        watch.push(cx.observe_global::<crate::clipboard_hotkey::State>(|_, cx| cx.notify()));
     }
     if stores.has(Stores::REPORT) {
         watch.push(cx.observe_global::<crate::workspace::ReportDraft>(|_, cx| cx.notify()));

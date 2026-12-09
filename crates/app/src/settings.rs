@@ -973,6 +973,12 @@ impl TableTime {
     }
 }
 
+/// Alt+Z is on unless the file turns it off. A missing field is `bool`'s `false` when serde
+/// fills the field from the type, so the default is said here.
+fn clipboard_hotkey_on() -> bool {
+    true
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 #[expect(
@@ -1169,6 +1175,10 @@ pub(crate) struct Settings {
     /// multiple windows"). Before 0.7 `open_external_in_tab` (see
     /// [`Settings::migrate_single_window`]).
     pub(crate) single_window: bool,
+    /// Alt+Z opens the folder or file path on the clipboard (`clipboard_hotkey.rs`). On when the
+    /// file doesn't say: a settings file from before this switch keeps the key.
+    #[serde(default = "clipboard_hotkey_on")]
+    pub(crate) clipboard_hotkey: bool,
     /// What back and forward move through.
     #[serde(deserialize_with = "lenient::nav_scope")]
     pub(crate) nav_scope: NavScope,
@@ -1432,6 +1442,7 @@ impl Default for Settings {
             open_folders_in_arke: false,
             win_e_opens_arke: false,
             single_window: true,
+            clipboard_hotkey: true,
             nav_scope: NavScope::AcrossTabs,
             swipe_nav: true,
             fast_recycle: true,
@@ -2741,6 +2752,16 @@ mod tests {
         assert!(!off.single_window);
         let default = parse_settings(b"{}", Path::new("settings.json")).unwrap();
         assert!(default.single_window);
+        assert!(
+            default.clipboard_hotkey,
+            "Alt+Z stays on when the file omits it"
+        );
+        let off = parse_settings(
+            br#"{"clipboard_hotkey": false}"#,
+            Path::new("settings.json"),
+        )
+        .unwrap();
+        assert!(!off.clipboard_hotkey);
         // A file that never chose a start location opens the last session.
         assert_eq!(default.start_location, StartLocation::LastSession);
         // The old key isn't written back.
