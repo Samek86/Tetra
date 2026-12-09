@@ -677,7 +677,7 @@ mod tests {
         assert_eq!(encode("a b/中"), "a%20b%2F%E4%B8%AD");
         let report = compose(&crate::settings::Settings::default(), false, false);
         assert!(
-            report.contains(", start Home\n"),
+            report.contains(", start LastSession\n"),
             "the start location (#116)"
         );
         assert!(

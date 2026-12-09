@@ -267,6 +267,9 @@ pub(crate) fn open_explorer_window(
         if !sessions.is_empty() {
             // Single window mode off: the session's windows open behind this one.
             open_session_windows(cx, services, sessions, handle.into());
+        } else {
+            // Nothing opens behind, so nothing brings this window forward afterwards.
+            session::activated(handle.into(), cx);
         }
         return Some(handle);
     }
@@ -296,6 +299,8 @@ pub(crate) fn open_explorer_window(
     }
     if !sessions.is_empty() {
         open_session_windows(cx, services, sessions, handle.into());
+    } else {
+        session::activated(handle.into(), cx);
     }
     Some(handle)
 }

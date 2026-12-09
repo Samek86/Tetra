@@ -110,15 +110,15 @@ impl Explorer {
     ) {
         let fs = Arc::clone(&self.services.fs);
         let missing = path;
+        let (tx, rx) = flume::bounded(1);
+        let probe = missing.clone();
+        // A real thread, not the UI executor: tests mark that thread and the fake file system
+        // panics if it is asked to read there.
+        spawn_thread("session-folder", move || {
+            let _ = tx.send(resolve(&fs, &probe));
+        });
         cx.spawn(async move |this, cx| {
-            let found = cx
-                .background_executor()
-                .spawn({
-                    let fs = Arc::clone(&fs);
-                    let missing = missing.clone();
-                    async move { resolve(&fs, &missing) }
-                })
-                .await;
+            let found = rx.recv_async().await.unwrap_or(Resolved::ThisPc);
             let _ = this.update(cx, |this, cx| {
                 this.finish_session_fallback(missing, error, found, cx);
             });

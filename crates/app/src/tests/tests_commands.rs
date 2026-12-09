@@ -797,7 +797,8 @@ fn ctrl_n_with_one_window_opens_a_tab(cx: &mut TestAppContext) {
     cx.dispatch_action(crate::workspace::NewWindow);
     cx.run_until_parked();
     assert!(crate::instance::take_new_windows().is_empty());
-    assert_eq!(ws.update(cx, |ws, _| ws.tab_views().count()), 3);
+    // Settings opened a tab of its own, then Ctrl+N added the folder tab.
+    assert_eq!(ws.update(cx, |ws, _| ws.tab_views().count()), 4);
 }
 
 /// A window on `C:\a\sub` whose fake shell the test can read back.
