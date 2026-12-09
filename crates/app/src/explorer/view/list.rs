@@ -1498,10 +1498,17 @@ impl Explorer {
                 MouseButton::Left,
                 cx.listener(|this, e: &MouseDownEvent, window, cx| {
                     window.focus(&this.list_focus, cx);
-                    // Double click on empty space goes up (setting, off by default); presses on
-                    // items are handled by the row.
+                    // Double-click on empty space goes up, the same navigation as Up, so Back
+                    // returns here. Details and Icons share this list (the row list and the icon
+                    // grid). A row sets `press.row` before this runs. The header sits outside
+                    // this element, and the scrollbar stops its own clicks. Ctrl and Shift keep
+                    // their selection meaning. A rubber-band already dragging is a selection.
+                    let chord = e.modifiers.control || e.modifiers.shift;
                     let up = is_double_click(e.click_count)
                         && !this.press.row
+                        && !chord
+                        && !this.marquee_dragging()
+                        && matches!(this.view_mode, ViewMode::Details | ViewMode::Icons)
                         && crate::settings::SettingsStore::global(cx)
                             .read(cx)
                             .settings

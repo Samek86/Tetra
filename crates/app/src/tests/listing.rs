@@ -633,47 +633,118 @@ fn missing_start_folder_shows_error_state(cx: &mut TestAppContext) {
     assert!(view.update(cx, |v, _| v.failed.is_none()));
 }
 
-/// Double-clicking empty space goes up a level when the setting is on.
+/// Left press and release, twice, at one spot: the second press is the double-click.
+fn double_click_at(
+    cx: &mut VisualTestContext,
+    at: gpui::Point<gpui::Pixels>,
+    modifiers: gpui::Modifiers,
+) {
+    use gpui::{MouseButton, MouseDownEvent, MouseUpEvent};
+    for click_count in [1, 2] {
+        cx.simulate_event(MouseDownEvent {
+            button: MouseButton::Left,
+            position: at,
+            modifiers,
+            click_count,
+            first_mouse: false,
+        });
+        cx.simulate_event(MouseUpEvent {
+            button: MouseButton::Left,
+            position: at,
+            modifiers,
+            click_count,
+        });
+    }
+    cx.run_until_parked();
+}
+
+/// Empty space under a short listing: below the rows, and below one row of large icons.
+fn blank_in_list(view: &Entity<Explorer>, cx: &mut VisualTestContext) -> gpui::Point<gpui::Pixels> {
+    use gpui::{point, px};
+    let (bounds, row) = view.update(cx, |v, _| (v.list_bounds_for_test(), v.row_height()));
+    point(bounds.left() + px(200.), bounds.top() + row * 6.)
+}
+
+/// Double-clicking empty space goes up a level (on by default), in Details and in Icons,
+/// and Back returns to the folder that was left.
 #[gpui::test]
-fn double_click_on_empty_space_goes_up_when_enabled(cx: &mut TestAppContext) {
-    use gpui::{Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, point, px};
+fn double_click_on_empty_space_goes_up(cx: &mut TestAppContext) {
+    use gpui::Modifiers;
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\p", vec![dir("child")]);
     fs.insert_many(r"C:\p\child", 2);
     let (view, cx) = setup(cx, fs, Arc::default(), r"C:\p\child");
     wait_until(cx, &view, "load", loaded(r"C:\p\child"));
     cx.run_until_parked();
-    let (bounds, row) = view.update(cx, |v, _| (v.list_bounds_for_test(), v.row_height()));
-    let blank = point(bounds.left() + px(200.), bounds.top() + row * 6.);
-    let double_click = |cx: &mut VisualTestContext| {
-        for click_count in [1, 2] {
-            cx.simulate_event(MouseDownEvent {
-                button: MouseButton::Left,
-                position: blank,
-                modifiers: Modifiers::none(),
-                click_count,
-                first_mouse: false,
-            });
-            cx.simulate_event(MouseUpEvent {
-                button: MouseButton::Left,
-                position: blank,
-                modifiers: Modifiers::none(),
-                click_count,
-            });
-        }
-        cx.run_until_parked();
-    };
-    double_click(cx);
+    // Ctrl keeps its selection meaning: it does not go up.
+    let blank = blank_in_list(&view, cx);
+    double_click_at(
+        cx,
+        blank,
+        Modifiers {
+            control: true,
+            ..Modifiers::default()
+        },
+    );
     assert!(
         view.update(cx, |v, _| loaded(r"C:\p\child")(v)),
-        "off by default: should stay"
+        "ctrl+double-click stays"
     );
+    let blank = blank_in_list(&view, cx);
+    double_click_at(cx, blank, Modifiers::none());
+    wait_until(cx, &view, "up one level", loaded(r"C:\p"));
+    assert!(
+        view.update(cx, |v, _| v.history.can_go_back()),
+        "Back returns to the folder that was left"
+    );
+    cx.simulate_keystrokes("alt-left");
+    wait_until(cx, &view, "back", loaded(r"C:\p\child"));
+    // Icons use the same list handler.
+    view.update(cx, |v, cx| {
+        v.pick_view_mode(crate::explorer::ViewMode::Icons, cx);
+    });
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    let blank = blank_in_list(&view, cx);
+    double_click_at(cx, blank, Modifiers::none());
+    wait_until(cx, &view, "icons: up one level", loaded(r"C:\p"));
+}
+
+/// A double-click on an item still opens it. The empty-space gesture does not take that click.
+#[gpui::test]
+fn double_click_on_an_item_still_opens_it(cx: &mut TestAppContext) {
+    use gpui::{point, px};
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\p", vec![dir("child"), file("a.txt", 1)]);
+    fs.insert_many(r"C:\p\child", 1);
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\p");
+    wait_until(cx, &view, "load", loaded(r"C:\p"));
+    cx.run_until_parked();
+    let (bounds, row) = view.update(cx, |v, _| (v.list_bounds_for_test(), v.row_height()));
+    let item = point(bounds.left() + px(60.), bounds.top() + row * 0.5);
+    double_click_at(cx, item, gpui::Modifiers::none());
+    wait_until(cx, &view, "the item opens", loaded(r"C:\p\child"));
+}
+
+/// The setting off: a double-click on empty space stays in the folder.
+#[gpui::test]
+fn double_click_on_empty_space_does_nothing_when_off(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\p", vec![dir("child")]);
+    fs.insert_many(r"C:\p\child", 2);
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\p\child");
+    wait_until(cx, &view, "load", loaded(r"C:\p\child"));
     cx.update(|_, cx| {
         crate::settings::SettingsStore::global(cx)
-            .update(cx, |s, cx| s.update(|st| st.double_click_up = true, cx));
+            .update(cx, |s, cx| s.update(|st| st.double_click_up = false, cx));
     });
-    double_click(cx);
-    wait_until(cx, &view, "back up one level", loaded(r"C:\p"));
+    cx.run_until_parked();
+    let blank = blank_in_list(&view, cx);
+    double_click_at(cx, blank, gpui::Modifiers::none());
+    assert!(
+        view.update(cx, |v, _| loaded(r"C:\p\child")(v)),
+        "the setting is off"
+    );
 }
 
 #[gpui::test]
