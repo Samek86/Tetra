@@ -578,6 +578,10 @@ impl Shell for FakeShell {
         self.quick_access.lock().clone()
     }
 
+    #[expect(
+        clippy::significant_drop_tightening,
+        reason = "the pin list is read and written under one lock"
+    )]
     fn pin_quick_access(&self, path: &Path) -> bool {
         if path.as_os_str().is_empty() {
             return false;
@@ -591,6 +595,10 @@ impl Shell for FakeShell {
         true
     }
 
+    #[expect(
+        clippy::significant_drop_tightening,
+        reason = "the pin list is read and written under one lock"
+    )]
     fn unpin_quick_access(&self, path: &Path) -> bool {
         let mut pins = self.quick_access.lock();
         let Some(list) = pins.as_mut() else {

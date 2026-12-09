@@ -37,7 +37,7 @@ fn pin_folders_favorites_and_expand_the_tree(cx: &mut TestAppContext) {
     );
     assert_eq!(
         settings(cx).favorites,
-        Some(vec![PathBuf::from(r"C:\home\Desktop"), b.clone()])
+        Some(vec![PathBuf::from(r"C:\home\Desktop"), b])
     );
     assert!(settings(cx).pinned.is_empty());
     // Already a favorite: the menu shows "Remove from favorites", which takes it off the tiles.

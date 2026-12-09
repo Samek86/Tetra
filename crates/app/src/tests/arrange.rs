@@ -178,7 +178,7 @@ fn the_navigation_group_goes_to_the_pane_bar_and_back(cx: &mut TestAppContext) {
     // Vertical tabs have no sidebar top row, so the group is on the pane bar already.
     // This test is the horizontal layout, which still has that row.
     change(cx, |st| {
-        st.tab_layout = crate::settings::TabLayout::Horizontal
+        st.tab_layout = crate::settings::TabLayout::Horizontal;
     });
     view.update(cx, |e, cx| {
         e.navigate(PathBuf::from(OTHER), NavKind::New, cx);

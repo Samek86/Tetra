@@ -17,6 +17,10 @@ pub(super) fn editing_path(cx: &mut VisualTestContext) -> bool {
 
 /// The folder levels the address bar shows, left to right, as a screen reader reads them (the
 /// links in it; the levels folded into "…" aren't among them).
+#[expect(
+    dead_code,
+    reason = "the title-bar path search no longer reads the crumbs"
+)]
 pub(super) fn crumbs(cx: &mut VisualTestContext) -> Vec<String> {
     screen::connect(cx);
     let screen = screen::Screen::read(cx);
