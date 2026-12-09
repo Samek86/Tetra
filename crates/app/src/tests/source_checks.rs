@@ -1267,6 +1267,10 @@ const NOT_DRAWN: &[(&str, &str)] = &[
         "holds the ShelfStore entity, which views follow",
     ),
     (
+        "watch/store.rs GlobalWatch",
+        "holds the WatchStore entity, which the watch window follows",
+    ),
+    (
         "spring.rs SpringState",
         "a change that shows refreshes the window; the rest happens during a drag",
     ),

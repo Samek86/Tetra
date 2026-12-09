@@ -136,6 +136,17 @@ Arke contains no RAR decoder. RAR, `.tar.xz`, `.tar.bz2` and `.tar.zst` are read
 libarchive that ships with Windows (`System32\archiveint.dll`, or `System32\tar.exe` on older
 versions), loaded or run at run time as part of the operating system.
 
+## Maguro (MIT), folder and file watch
+
+`crates/app/src/watch/` and `crates/app/src/platform/windows/folder_watch/` are derived from
+`src/watch/` in Samek86/grids (Maguro, https://github.com/Samek86/grids, commit
+`c4279abca22516048ec5af401262e3a70ddf3e5f`). The list, the burst (`1500 ms` quiet, `2000 ms`
+cap), the rename pair, the file-name filter, and the `IUserNotification2` balloon follow that
+code. The window is GPUI. The list is `%APPDATA%\Tetra\watches.json`, not `settings.json`.
+The MIT text is the one quoted under the Excel section above.
+
+Derived from Samek86/grids (Maguro), MIT, © 2026 efww
+
 ## Maguro (MIT), clipboard path parsing
 
 `crates/app/src/clippath.rs` is derived from `src/clippath.rs` in Samek86/grids (Maguro,

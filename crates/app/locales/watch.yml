@@ -1,0 +1,421 @@
+_version: 2
+# Folder and file watch (Ctrl+Shift+W). %{name} is substituted.
+
+watch.title:
+  en: Folder watch
+  zh-TW: 資料夾監看
+  zh-CN: 文件夹监视
+  de: Ordnerüberwachung
+  es: Vigilar carpetas
+  pt-BR: Monitorar pastas
+  ja: フォルダー監視
+  ru: "Наблюдение за папками"
+  fr: "Surveillance de dossiers"
+  ko: "폴더 감시"
+watch.hint:
+  en: Folders and files are watched only while Tetra is running. There is no tray icon.
+  zh-TW: 只有 Tetra 執行時才會監看資料夾和檔案。不會建立工作列圖示。
+  zh-CN: 只有 Tetra 运行时才会监视文件夹和文件。不会创建托盘图标。
+  de: Ordner und Dateien werden nur überwacht, solange Tetra läuft. Es gibt kein Taskleistensymbol.
+  es: Las carpetas y los archivos solo se vigilan mientras Tetra está en ejecución. No hay icono en la bandeja.
+  pt-BR: Pastas e arquivos só são monitorados enquanto o Tetra está em execução. Não há ícone na bandeja.
+  ja: フォルダーとファイルは Tetra の実行中だけ監視します。トレイアイコンは作りません。
+  ru: "Папки и файлы наблюдаются, только пока Tetra запущен. Значка в области уведомлений нет."
+  fr: "Les dossiers et les fichiers ne sont surveillés que pendant que Tetra est ouvert. Il n'y a pas d'icône de barre des tâches."
+  ko: "Tetra가 실행 중일 때만 감시해요. 트레이 아이콘은 만들지 않아요."
+watch.add_folder:
+  en: Add folder
+  zh-TW: 新增資料夾
+  zh-CN: 添加文件夹
+  de: Ordner hinzufügen
+  es: Agregar carpeta
+  pt-BR: Adicionar pasta
+  ja: フォルダーを追加
+  ru: "Добавить папку"
+  fr: "Ajouter un dossier"
+  ko: "폴더 추가"
+watch.add_file:
+  en: Add file
+  zh-TW: 新增檔案
+  zh-CN: 添加文件
+  de: Datei hinzufügen
+  es: Agregar archivo
+  pt-BR: Adicionar arquivo
+  ja: ファイルを追加
+  ru: "Добавить файл"
+  fr: "Ajouter un fichier"
+  ko: "파일 추가"
+watch.add_pane:
+  en: Add current pane
+  zh-TW: 新增目前窗格
+  zh-CN: 添加当前窗格
+  de: Aktuellen Bereich hinzufügen
+  es: Agregar el panel actual
+  pt-BR: Adicionar o painel atual
+  ja: 現在のペインを追加
+  ru: "Добавить текущую панель"
+  fr: "Ajouter le volet actuel"
+  ko: "현재 칸 추가"
+watch.path:
+  en: Path
+  zh-TW: 路徑
+  zh-CN: 路径
+  de: Pfad
+  es: Ruta
+  pt-BR: Caminho
+  ja: パス
+  ru: "Путь"
+  fr: "Chemin"
+  ko: "경로"
+watch.sub:
+  en: Subfolders
+  zh-TW: 子資料夾
+  zh-CN: 子文件夹
+  de: Unterordner
+  es: Subcarpetas
+  pt-BR: Subpastas
+  ja: サブフォルダー
+  ru: "Вложенные папки"
+  fr: "Sous-dossiers"
+  ko: "하위 폴더"
+watch.include:
+  en: Include
+  zh-TW: 包含
+  zh-CN: 包含
+  de: Einschließen
+  es: Incluir
+  pt-BR: Incluir
+  ja: 含む
+  ru: "Включать"
+  fr: "Inclure"
+  ko: "포함"
+watch.status:
+  en: Status
+  zh-TW: 狀態
+  zh-CN: 状态
+  de: Status
+  es: Estado
+  pt-BR: Estado
+  ja: 状態
+  ru: "Состояние"
+  fr: "État"
+  ko: "상태"
+watch.last:
+  en: Last change
+  zh-TW: 上次變更
+  zh-CN: 上次更改
+  de: Letzte Änderung
+  es: Último cambio
+  pt-BR: Última alteração
+  ja: 最後の変更
+  ru: "Последнее изменение"
+  fr: "Dernier changement"
+  ko: "마지막 변경"
+watch.actions:
+  en: Actions
+  zh-TW: 動作
+  zh-CN: 操作
+  de: Aktionen
+  es: Acciones
+  pt-BR: Ações
+  ja: 操作
+  ru: "Действия"
+  fr: "Actions"
+  ko: "동작"
+watch.watching:
+  en: Watching
+  zh-TW: 監看中
+  zh-CN: 监视中
+  de: Wird überwacht
+  es: Vigilando
+  pt-BR: Monitorando
+  ja: 監視中
+  ru: "Наблюдение"
+  fr: "Surveillance"
+  ko: "감시 중"
+watch.paused:
+  en: Stopped
+  zh-TW: 已停止
+  zh-CN: 已停止
+  de: Gestoppt
+  es: Detenido
+  pt-BR: Parado
+  ja: 停止
+  ru: "Остановлено"
+  fr: "Arrêté"
+  ko: "멈춤"
+watch.missing:
+  en: Missing
+  zh-TW: 找不到
+  zh-CN: 找不到
+  de: Fehlt
+  es: No está
+  pt-BR: Ausente
+  ja: なし
+  ru: "Нет"
+  fr: "Absent"
+  ko: "없음"
+watch.failed:
+  en: Could not watch
+  zh-TW: 無法監看
+  zh-CN: 无法监视
+  de: Überwachung nicht möglich
+  es: No se puede vigilar
+  pt-BR: Não foi possível monitorar
+  ja: 監視できません
+  ru: "Не удалось наблюдать"
+  fr: "Surveillance impossible"
+  ko: "감시할 수 없음"
+watch.stop:
+  en: Stop
+  zh-TW: 停止
+  zh-CN: 停止
+  de: Stopp
+  es: Detener
+  pt-BR: Parar
+  ja: 停止
+  ru: "Стоп"
+  fr: "Arrêter"
+  ko: "멈춤"
+watch.resume:
+  en: Resume
+  zh-TW: 繼續
+  zh-CN: 继续
+  de: Fortsetzen
+  es: Reanudar
+  pt-BR: Retomar
+  ja: 再開
+  ru: "Продолжить"
+  fr: "Reprendre"
+  ko: "다시 시작"
+watch.empty:
+  en: Add a folder or a file with the buttons above.
+  zh-TW: 用上方的按鈕新增資料夾或檔案。
+  zh-CN: 用上面的按钮添加文件夹或文件。
+  de: Ordner oder Datei mit den Schaltflächen oben hinzufügen.
+  es: Agregue una carpeta o un archivo con los botones de arriba.
+  pt-BR: Adicione uma pasta ou um arquivo com os botões acima.
+  ja: 上のボタンでフォルダーやファイルを追加します。
+  ru: "Добавьте папку или файл кнопками выше."
+  fr: "Ajoutez un dossier ou un fichier avec les boutons ci-dessus."
+  ko: "위 버튼으로 폴더나 파일을 추가하세요."
+watch.notify:
+  en: "%{kind}: %{name}"
+  zh-TW: "%{kind}：%{name}"
+  zh-CN: "%{kind}：%{name}"
+  de: "%{kind}: %{name}"
+  es: "%{kind}: %{name}"
+  pt-BR: "%{kind}: %{name}"
+  ja: "%{kind}: %{name}"
+  ru: "%{kind}: %{name}"
+  fr: "%{kind} : %{name}"
+  ko: "%{name} — %{kind}"
+watch.not_folder:
+  en: That is not a folder.
+  zh-TW: 這不是資料夾。
+  zh-CN: 这不是文件夹。
+  de: Das ist kein Ordner.
+  es: Eso no es una carpeta.
+  pt-BR: Isso não é uma pasta.
+  ja: フォルダーではありません。
+  ru: "Это не папка."
+  fr: "Ce n'est pas un dossier."
+  ko: "폴더가 아니에요."
+watch.missing_folder:
+  en: Folder not found.
+  zh-TW: 找不到資料夾。
+  zh-CN: 找不到文件夹。
+  de: Ordner nicht gefunden.
+  es: No se encontró la carpeta.
+  pt-BR: Pasta não encontrada.
+  ja: フォルダーが見つかりません。
+  ru: "Папка не найдена."
+  fr: "Dossier introuvable."
+  ko: "폴더를 찾을 수 없어요."
+watch.already:
+  en: That folder is already being watched.
+  zh-TW: 已經在監看這個資料夾。
+  zh-CN: 已经在监视这个文件夹。
+  de: Dieser Ordner wird bereits überwacht.
+  es: Esa carpeta ya se está vigilando.
+  pt-BR: Essa pasta já está sendo monitorada.
+  ja: そのフォルダーは既に監視しています。
+  ru: "Эта папка уже наблюдается."
+  fr: "Ce dossier est déjà surveillé."
+  ko: "이미 감시 중인 폴더예요."
+watch.limit:
+  en: Tetra can watch up to %{n} folders and files.
+  zh-TW: Tetra 最多可監看 %{n} 個資料夾和檔案。
+  zh-CN: Tetra 最多可监视 %{n} 个文件夹和文件。
+  de: Tetra kann höchstens %{n} Ordner und Dateien überwachen.
+  es: Tetra puede vigilar hasta %{n} carpetas y archivos.
+  pt-BR: O Tetra pode monitorar até %{n} pastas e arquivos.
+  ja: Tetra が監視できるフォルダーとファイルは %{n} 個までです。
+  ru: "Tetra может наблюдать не больше %{n} папок и файлов."
+  fr: "Tetra peut surveiller jusqu'à %{n} dossiers et fichiers."
+  ko: "Tetra는 폴더와 파일을 최대 %{n}개까지 감시할 수 있어요."
+watch.no_change:
+  en: No changes yet
+  zh-TW: 尚未變更
+  zh-CN: 尚无更改
+  de: Noch keine Änderungen
+  es: Aún no hay cambios
+  pt-BR: Nenhuma alteração ainda
+  ja: まだ変更はありません
+  ru: "Изменений пока нет"
+  fr: "Aucun changement pour l'instant"
+  ko: "아직 변경 없음"
+watch.file_missing:
+  en: File not found.
+  zh-TW: 找不到檔案。
+  zh-CN: 找不到文件。
+  de: Datei nicht gefunden.
+  es: No se encontró el archivo.
+  pt-BR: Arquivo não encontrado.
+  ja: ファイルが見つかりません。
+  ru: "Файл не найден."
+  fr: "Fichier introuvable."
+  ko: "파일을 찾을 수 없어요."
+watch.not_file:
+  en: That is not a file.
+  zh-TW: 這不是檔案。
+  zh-CN: 这不是文件。
+  de: Das ist keine Datei.
+  es: Eso no es un archivo.
+  pt-BR: Isso não é um arquivo.
+  ja: ファイルではありません。
+  ru: "Это не файл."
+  fr: "Ce n'est pas un fichier."
+  ko: "파일이 아니에요."
+watch.already_file:
+  en: That file is already being watched.
+  zh-TW: 已經在監看這個檔案。
+  zh-CN: 已经在监视这个文件。
+  de: Diese Datei wird bereits überwacht.
+  es: Ese archivo ya se está vigilando.
+  pt-BR: Esse arquivo já está sendo monitorado.
+  ja: そのファイルは既に監視しています。
+  ru: "Этот файл уже наблюдается."
+  fr: "Ce fichier est déjà surveillé."
+  ko: "이미 감시 중인 파일이에요."
+watch.summary:
+  en: "%{n} · %{w} watching"
+  zh-TW: "%{n} 個 · %{w} 個監看中"
+  zh-CN: "%{n} 个 · %{w} 个监视中"
+  de: "%{n} · %{w} aktiv"
+  es: "%{n} · %{w} vigilando"
+  pt-BR: "%{n} · %{w} monitorando"
+  ja: "%{n} 件 · %{w} 件を監視中"
+  ru: "%{n} · %{w} под наблюдением"
+  fr: "%{n} · %{w} surveillés"
+  ko: "%{n}개 · %{w}개 감시 중"
+watch.while_open:
+  en: Notifications only while the app is open
+  zh-TW: 只有應用程式開啟時才會通知
+  zh-CN: 只有应用打开时才会通知
+  de: Hinweise nur solange die App offen ist
+  es: Avisos solo mientras la aplicación está abierta
+  pt-BR: Avisos só enquanto o aplicativo está aberto
+  ja: 通知はアプリが開いているときだけ
+  ru: "Уведомления только пока приложение открыто"
+  fr: "Notifications seulement quand l'application est ouverte"
+  ko: "앱이 켜져 있을 때만 알림"
+watch.changed:
+  en: Folder change
+  zh-TW: 資料夾變更
+  zh-CN: 文件夹更改
+  de: Ordner geändert
+  es: Cambio en la carpeta
+  pt-BR: Alteração na pasta
+  ja: フォルダーの変更
+  ru: "Изменение папки"
+  fr: "Dossier modifié"
+  ko: "폴더 변경"
+watch.file_changed:
+  en: File change
+  zh-TW: 檔案變更
+  zh-CN: 文件更改
+  de: Datei geändert
+  es: Cambio en el archivo
+  pt-BR: Alteração no arquivo
+  ja: ファイルの変更
+  ru: "Изменение файла"
+  fr: "Fichier modifié"
+  ko: "파일 변경"
+watch.added:
+  en: Added
+  zh-TW: 已新增
+  zh-CN: 已添加
+  de: Hinzugefügt
+  es: Agregado
+  pt-BR: Adicionado
+  ja: 追加
+  ru: "Добавлено"
+  fr: "Ajouté"
+  ko: "추가됨"
+watch.removed:
+  en: Removed
+  zh-TW: 已刪除
+  zh-CN: 已删除
+  de: Entfernt
+  es: Eliminado
+  pt-BR: Removido
+  ja: 削除
+  ru: "Удалено"
+  fr: "Supprimé"
+  ko: "삭제됨"
+watch.modified:
+  en: Modified
+  zh-TW: 已修改
+  zh-CN: 已修改
+  de: Geändert
+  es: Modificado
+  pt-BR: Modificado
+  ja: 変更
+  ru: "Изменено"
+  fr: "Modifié"
+  ko: "수정됨"
+watch.renamed:
+  en: Renamed
+  zh-TW: 已重新命名
+  zh-CN: 已重命名
+  de: Umbenannt
+  es: Renombrado
+  pt-BR: Renomeado
+  ja: 名前の変更
+  ru: "Переименовано"
+  fr: "Renommé"
+  ko: "이름 변경"
+watch.toast_hint:
+  en: Click to open in a new tab
+  zh-TW: 按一下即可在新索引標籤開啟
+  zh-CN: 单击即可在新标签页打开
+  de: Klicken öffnet einen neuen Tab
+  es: Clic para abrir en una pestaña nueva
+  pt-BR: Clique para abrir em uma nova guia
+  ja: クリックすると新しいタブで開きます
+  ru: "Нажмите, чтобы открыть в новой вкладке"
+  fr: "Cliquer ouvre un nouvel onglet"
+  ko: "클릭하면 새 탭으로 열어요"
+watch.pick_folder:
+  en: Choose a folder
+  zh-TW: 選擇資料夾
+  zh-CN: 选择文件夹
+  de: Ordner auswählen
+  es: Elegir una carpeta
+  pt-BR: Escolher uma pasta
+  ja: フォルダーを選択
+  ru: "Выберите папку"
+  fr: "Choisir un dossier"
+  ko: "폴더 선택"
+watch.pick_file:
+  en: Choose files
+  zh-TW: 選擇檔案
+  zh-CN: 选择文件
+  de: Dateien auswählen
+  es: Elegir archivos
+  pt-BR: Escolher arquivos
+  ja: ファイルを選択
+  ru: "Выберите файлы"
+  fr: "Choisir des fichiers"
+  ko: "파일 선택"
