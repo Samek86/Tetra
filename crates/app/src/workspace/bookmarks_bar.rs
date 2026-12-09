@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use gpui::{
     AnyElement, App, ClickEvent, Context, Focusable as _, FontWeight, MouseButton, MouseDownEvent,
-    Pixels, Point, Render, SharedString, Subscription, Window, canvas, div, prelude::*, px, svg,
+    Pixels, Point, Render, SharedString, Window, canvas, div, prelude::*, px, svg,
 };
 use rust_i18n::t;
 
@@ -22,9 +22,11 @@ use crate::explorer::{Added, DropPlace, TakesDrops as _};
 use crate::place_names::{self, Names};
 use crate::settings::SettingsStore;
 use crate::shell::PlaceKind;
-use crate::text_input::{InputEvent, TextInput};
+use crate::text_input::TextInput;
 use crate::theme;
 use crate::workspace::Workspace;
+
+use super::bookmark_manager::ManagerRequest;
 
 #[derive(Clone)]
 enum Slot {
@@ -128,15 +130,8 @@ struct Panel {
     at: Point<Pixels>,
 }
 
-struct RenameBox {
-    id: Vec<usize>,
-    input: gpui::Entity<TextInput>,
-    _subs: [Subscription; 2],
-}
-
 pub(super) struct BookmarksUi {
     menu: Option<Vec<Panel>>,
-    rename: Option<RenameBox>,
     edit: Option<EditBox>,
     row_width: Rc<Cell<Pixels>>,
     /// How many leading chips the last frame kept on the bar.
@@ -155,7 +150,6 @@ impl Default for BookmarksUi {
     fn default() -> Self {
         Self {
             menu: None,
-            rename: None,
             edit: None,
             row_width: Rc::new(Cell::new(px(0.))),
             shown: Cell::new(0),
@@ -380,27 +374,22 @@ impl Workspace {
             .hover(|style| style.bg(theme::wash_strong()))
             .cursor_pointer()
             .a11y(gpui::Role::Button, SharedString::from(label.to_owned()))
-            .child(chip_icon(slot, tree));
-        if let Some(input) = self.rename_input(slot) {
-            chip = chip.child(input);
-        } else {
-            chip = chip
-                .child(
-                    div()
-                        .text_size(theme::fs_14())
-                        .text_color(theme::text())
-                        .whitespace_nowrap()
-                        .child(label.to_owned()),
+            .child(chip_icon(slot, tree))
+            .child(
+                div()
+                    .text_size(theme::fs_14())
+                    .text_color(theme::text())
+                    .whitespace_nowrap()
+                    .child(label.to_owned()),
+            )
+            .when(group, |chip| {
+                chip.child(
+                    svg()
+                        .path(Icon::ChevronRight.path())
+                        .size(theme::icon())
+                        .text_color(theme::text_subtle()),
                 )
-                .when(group, |chip| {
-                    chip.child(
-                        svg()
-                            .path(Icon::ChevronRight.path())
-                            .size(theme::icon())
-                            .text_color(theme::text_subtle()),
-                    )
-                });
-        }
+            });
         if let Some(at) = slot_drop_at(slot, tree) {
             chip = chip.drop_target(bookmark_drop(at, format!("bookmark-drop-{id}"), ws));
         }
@@ -517,6 +506,10 @@ impl Workspace {
         }
     }
 
+    #[expect(
+        clippy::unused_self,
+        reason = "a row builder of the bar, beside the other source builders"
+    )]
     fn user_rows(
         &self,
         panel_index: usize,
@@ -537,9 +530,6 @@ impl Workspace {
             .map(|(index, node)| {
                 let mut id = parent.to_vec();
                 id.push(index);
-                if self.rename_matches(&id) {
-                    return self.rename_row();
-                }
                 let label = node_label(node);
                 let icon = node_icon(node);
                 let row_id = format!("bookmark-node-{}", id_key(&id));
@@ -1024,110 +1014,6 @@ impl Workspace {
         });
     }
 
-    fn add_group_at(
-        &mut self,
-        parent: Vec<usize>,
-        index: usize,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let name = t!("bookmarks.group_name").into_owned();
-        let mut created = None;
-        self.with_bookmarks(cx, |tree| {
-            created = bookmarks::insert_group(tree, &parent, index, &name);
-        });
-        if let Some(id) = created {
-            self.begin_rename(id, window, cx);
-        }
-    }
-
-    fn new_group_near(&mut self, id: &[usize], window: &mut Window, cx: &mut Context<Self>) {
-        let tree = tree_of(cx);
-        let Some(node) = bookmarks::node_ref(&tree, id) else {
-            return;
-        };
-        let (parent, index) = if node.is_group() {
-            (id.to_vec(), usize::MAX)
-        } else {
-            let index = id.last().copied().unwrap_or(0) + 1;
-            (id[..id.len().saturating_sub(1)].to_vec(), index)
-        };
-        self.add_group_at(parent, index, window, cx);
-    }
-
-    fn delete_bookmark(&mut self, id: Vec<usize>, cx: &mut Context<Self>) {
-        self.bookmarks.menu = None;
-        if self
-            .bookmarks
-            .rename
-            .as_ref()
-            .is_some_and(|rename| rename.id.starts_with(&id))
-        {
-            self.bookmarks.rename = None;
-        }
-        self.with_bookmarks(cx, |tree| {
-            bookmarks::delete_at(tree, &id);
-        });
-    }
-
-    fn begin_rename(&mut self, id: Vec<usize>, window: &mut Window, cx: &mut Context<Self>) {
-        let text = {
-            let tree = tree_of(cx);
-            let Some(node) = bookmarks::node_ref(&tree, &id) else {
-                return;
-            };
-            node_label(node)
-        };
-        let input = cx.new(|cx| {
-            let mut input = TextInput::new("", cx);
-            input.set_text(text, cx);
-            input.select_all_text(cx);
-            input
-        });
-        let focus = input.read(cx).focus_handle(cx);
-        let subscriptions =
-            [
-                cx.subscribe_in(&input, window, |this, _, event: &InputEvent, window, cx| {
-                    match event {
-                        InputEvent::Confirm => this.commit_bookmark_rename(window, cx),
-                        InputEvent::Cancel => this.cancel_bookmark_rename(window, cx),
-                        InputEvent::Changed => {}
-                    }
-                }),
-                cx.on_blur(&focus, window, |this, window, cx| {
-                    this.commit_bookmark_rename(window, cx);
-                }),
-            ];
-        if id.len() == 1 {
-            self.bookmarks.menu = None;
-        }
-        self.bookmarks.rename = Some(RenameBox {
-            id,
-            input,
-            _subs: subscriptions,
-        });
-        window.focus(&focus, cx);
-        cx.notify();
-    }
-
-    fn commit_bookmark_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(rename) = self.bookmarks.rename.take() else {
-            return;
-        };
-        let typed = rename.input.read(cx).committed_text();
-        self.with_bookmarks(cx, |tree| {
-            bookmarks::rename_at(tree, &rename.id, &typed);
-        });
-        self.focus_active(window, cx);
-    }
-
-    fn cancel_bookmark_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.bookmarks.rename.take().is_some() {
-            self.focus_active(window, cx);
-            cx.notify();
-        }
-    }
-
     fn run_open(
         &mut self,
         act: Option<ActOn>,
@@ -1249,7 +1135,14 @@ impl Workspace {
         let Some(ActOn::Node(id)) = act else {
             return;
         };
-        self.begin_rename(id.clone(), window, cx);
+        self.open_manager_with(ManagerRequest::Rename { id: id.clone() }, window, cx);
+    }
+
+    fn delete_bookmark(&mut self, id: Vec<usize>, cx: &mut Context<Self>) {
+        self.bookmarks.menu = None;
+        self.with_bookmarks(cx, |tree| {
+            bookmarks::delete_at(tree, &id);
+        });
     }
 
     fn delete_acted(&mut self, act: Option<&ActOn>, cx: &mut Context<Self>) {
@@ -1266,11 +1159,18 @@ impl Workspace {
     }
 
     fn group_acted(&mut self, act: Option<&ActOn>, window: &mut Window, cx: &mut Context<Self>) {
-        match act {
-            Some(ActOn::Node(id)) => self.new_group_near(id, window, cx),
-            None => self.add_group_at(Vec::new(), usize::MAX, window, cx),
-            Some(ActOn::Path { .. }) => {}
-        }
+        let parent = match act {
+            Some(ActOn::Node(id)) => {
+                let tree = tree_of(cx);
+                match bookmarks::node_ref(&tree, id) {
+                    Some(node) if node.is_group() => id.clone(),
+                    Some(_) => id[..id.len().saturating_sub(1)].to_vec(),
+                    None => return,
+                }
+            }
+            _ => Vec::new(),
+        };
+        self.open_manager_with(ManagerRequest::NewGroup { parent }, window, cx);
     }
 
     fn open_move(&mut self, act: Option<&ActOn>, at: Point<Pixels>, cx: &mut Context<Self>) {
@@ -1346,32 +1246,6 @@ impl Workspace {
             ) => id.as_slice() == [*index],
             _ => false,
         }
-    }
-
-    fn rename_input(&self, slot: &Slot) -> Option<gpui::Entity<TextInput>> {
-        let Slot::User(index) = slot else {
-            return None;
-        };
-        let rename = self.bookmarks.rename.as_ref()?;
-        (rename.id.as_slice() == [*index]).then(|| rename.input.clone())
-    }
-
-    fn rename_matches(&self, id: &[usize]) -> bool {
-        self.bookmarks
-            .rename
-            .as_ref()
-            .is_some_and(|rename| rename.id == id)
-    }
-
-    fn rename_row(&self) -> AnyElement {
-        let Some(rename) = &self.bookmarks.rename else {
-            return div().into_any_element();
-        };
-        div()
-            .px(theme::s_8())
-            .py(theme::s_4())
-            .child(rename.input.clone())
-            .into_any_element()
     }
 }
 

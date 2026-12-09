@@ -438,7 +438,7 @@ pub(crate) struct Workspace {
     closed: Vec<tabs::ClosedTab>,
     /// The sidebar's own state: trees, menu, scrolling, keyboard, peek (`sidebar.rs` keeps it).
     sidebar: Entity<sidebar::Sidebar>,
-    /// The bookmarks bar's menu and the rename box (`bookmarks_bar.rs`).
+    /// The bookmarks bar's menus and edit box (`bookmarks_bar.rs`).
     bookmarks: bookmarks_bar::BookmarksUi,
     /// The window's small menu while open: a place's or heading's in the sidebar, a tab's, or the
     /// back or forward history. Drawn in a window of its own, which finds it here (`popup.rs`).

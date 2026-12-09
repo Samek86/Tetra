@@ -104,3 +104,173 @@ fn search_filters_the_list_by_name_and_path(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("bm-row-0").is_some());
     assert!(cx.debug_bounds("bm-row-1").is_none());
 }
+
+/// Opens a bar chip's context menu.
+fn bar_menu(cx: &mut VisualTestContext, selector: &'static str) {
+    cx.run_until_parked();
+    let at = cx
+        .debug_bounds(selector)
+        .unwrap_or_else(|| panic!("{selector} should be drawn"))
+        .center();
+    cx.simulate_mouse_down(at, gpui::MouseButton::Right, Modifiers::none());
+    cx.simulate_mouse_up(at, gpui::MouseButton::Right, Modifiers::none());
+    cx.run_until_parked();
+}
+
+fn click_drawn(cx: &mut VisualTestContext, selector: &'static str) {
+    cx.run_until_parked();
+    let at = cx
+        .debug_bounds(selector)
+        .unwrap_or_else(|| panic!("{selector} should be drawn"))
+        .center();
+    cx.simulate_click(at, Modifiers::none());
+    cx.run_until_parked();
+}
+
+/// The name of the selected row of `role` in the window, as a screen reader reads it.
+fn selected_label(cx: &mut VisualTestContext, role: &str) -> Option<String> {
+    screen::connect(cx);
+    screen::Screen::read(cx)
+        .with_role(role)
+        .find(|n| n.selected() == Some(true))
+        .map(|n| n.label().to_owned())
+}
+
+/// The text in the focused text field: the field's synthetic text run.
+fn focused_input_text(cx: &mut VisualTestContext) -> Option<String> {
+    screen::connect(cx);
+    let screen = screen::Screen::read(cx);
+    let focused = screen.focused()?;
+    (focused.role() == "TextInput").then(|| {
+        focused
+            .descendants()
+            .into_iter()
+            .find(|n| n.role() == "TextRun")
+            .map_or_else(|| focused.value().to_owned(), |n| n.value().to_owned())
+    })
+}
+
+/// The bar's New group on a group opens Manage favorites with the new group under it, its name
+/// selected in the focused rename field, ready to type.
+#[gpui::test]
+fn bar_new_group_opens_the_manager_ready_to_name(cx: &mut TestAppContext) {
+    let (ws, cx) = window(cx);
+    set_bookmarks(cx, vec![crate::bookmarks::Bookmark::group("Work")]);
+    assert_eq!(tab_count(&ws, cx), 1);
+
+    bar_menu(cx, "bookmark-0");
+    click_drawn(cx, "bookmark-new-group-here");
+
+    assert_eq!(tab_count(&ws, cx), 2, "one manager tab");
+    assert!(cx.debug_bounds("bookmark-manager").is_some());
+    assert_eq!(
+        selected_label(cx, "TreeItem").as_deref(),
+        Some("Work"),
+        "the group acted on is selected in the tree"
+    );
+    let name = t!("bookmarks.group_name").into_owned();
+    assert_eq!(
+        selected_label(cx, "ListBoxOption"),
+        Some(format!("{name}, {}", t!("bookmarks.kind_group"))),
+        "the new group is the selected row"
+    );
+    assert_eq!(
+        focused_input_text(cx).as_deref(),
+        Some(name.as_str()),
+        "the new group's name field has the keyboard"
+    );
+
+    // The name was selected, so typing replaces it.
+    cx.simulate_input("Projects");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(
+        cx.update(|_, cx| crate::bookmarks::load(cx)[0].children[0].name.clone()),
+        "Projects"
+    );
+    assert_eq!(focused_input_text(cx), None, "the rename is done");
+}
+
+/// The bar's Rename on a group opens Manage favorites with that group selected and its name in
+/// the focused rename field.
+#[gpui::test]
+fn bar_rename_opens_the_manager_on_the_group(cx: &mut TestAppContext) {
+    let (ws, cx) = window(cx);
+    set_bookmarks(cx, vec![crate::bookmarks::Bookmark::group("Work")]);
+
+    bar_menu(cx, "bookmark-0");
+    click_drawn(cx, "bookmark-rename");
+
+    assert_eq!(tab_count(&ws, cx), 2);
+    assert_eq!(
+        selected_label(cx, "TreeItem").as_deref(),
+        Some(t!("bookmarks.manager_root").as_ref()),
+        "the parent group is selected"
+    );
+    assert_eq!(
+        selected_label(cx, "ListBoxOption"),
+        Some(format!("Work, {}", t!("bookmarks.kind_group"))),
+        "the group's row is selected"
+    );
+    assert_eq!(focused_input_text(cx).as_deref(), Some("Work"));
+
+    // The name was selected, so typing replaces it.
+    cx.simulate_input("Projects");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(
+        cx.update(|_, cx| crate::bookmarks::load(cx)[0].name.clone()),
+        "Projects"
+    );
+}
+
+/// Asking twice uses the one manager tab, for both requests.
+#[gpui::test]
+fn bar_requests_reuse_the_manager_tab(cx: &mut TestAppContext) {
+    let (ws, cx) = window(cx);
+    set_bookmarks(cx, vec![crate::bookmarks::Bookmark::group("Work")]);
+
+    for _ in 0..2 {
+        bar_menu(cx, "bookmark-0");
+        click_drawn(cx, "bookmark-rename");
+        assert_eq!(tab_count(&ws, cx), 2);
+    }
+    assert!(cx.debug_bounds("bookmark-manager").is_some());
+    assert_eq!(focused_input_text(cx).as_deref(), Some("Work"));
+
+    // Escape leaves the name as it was; New group opens one in the same tab.
+    cx.simulate_keystrokes("escape");
+    for _ in 0..2 {
+        bar_menu(cx, "bookmark-0");
+        click_drawn(cx, "bookmark-new-group-here");
+        assert_eq!(tab_count(&ws, cx), 2);
+    }
+    assert_eq!(tab_count(&ws, cx), 2);
+    assert!(cx.debug_bounds("bookmark-manager").is_some());
+}
+
+/// The bar has no inline rename field: its menu opens the manager's field instead.
+#[gpui::test]
+fn bar_has_no_inline_rename_input(cx: &mut TestAppContext) {
+    let (_ws, cx) = window(cx);
+    set_bookmarks(cx, vec![crate::bookmarks::Bookmark::group("Work")]);
+    screen::connect(cx);
+
+    let text_inputs =
+        |cx: &mut VisualTestContext| screen::Screen::read(cx).with_role("TextInput").count();
+    let before = text_inputs(cx);
+
+    bar_menu(cx, "bookmark-0");
+    assert_eq!(
+        text_inputs(cx),
+        before,
+        "the bar's menu has no inline rename input"
+    );
+
+    click_drawn(cx, "bookmark-new-group-here");
+    assert!(cx.debug_bounds("bookmark-manager").is_some());
+    assert!(
+        focused_input_text(cx).is_some(),
+        "the manager's rename field is the one shown"
+    );
+}

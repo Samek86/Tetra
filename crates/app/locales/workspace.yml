@@ -1598,25 +1598,25 @@ cmd.toggle_sidebar:
   fr: "Réduire ou développer la barre latérale"
   ko: "사이드바 접기 또는 펼치기"
 cmd.toggle_bookmarks_bar:
-  en: Show or hide the bookmarks bar
-  zh-TW: 顯示或隱藏書籤列
-  zh-CN: 显示或隐藏书签栏
-  de: Lesezeichenleiste ein- oder ausblenden
-  es: Mostrar u ocultar la barra de marcadores
+  en: Show or hide the favorites bar
+  zh-TW: 顯示或隱藏我的最愛列
+  zh-CN: 显示或隐藏收藏夹栏
+  de: Favoritenleiste ein- oder ausblenden
+  es: Mostrar u ocultar la barra de favoritos
   pt-BR: Mostrar ou ocultar a barra de favoritos
-  ja: ブックマーク バーの表示 / 非表示
-  ru: "Показать или скрыть панель закладок"
-  fr: "Afficher ou masquer la barre de favoris"
-  ko: "즐겨찾기 바 표시 또는 숨기기"
+  ja: お気に入りバーの表示 / 非表示
+  ru: "Показать или скрыть панель избранного"
+  fr: "Afficher ou masquer la barre des favoris"
+  ko: "즐겨찾기 표시줄 표시 또는 숨기기"
 cmd.open_bookmark_manager:
-  en: Manage bookmarks
-  zh-TW: 管理書籤
-  zh-CN: 管理书签
-  de: Lesezeichen verwalten
-  es: Administrar marcadores
+  en: Manage favorites
+  zh-TW: 管理我的最愛
+  zh-CN: 管理收藏夹
+  de: Favoriten verwalten
+  es: Administrar favoritos
   pt-BR: Gerenciar favoritos
-  ja: ブックマークの管理
-  ru: "Управление закладками"
+  ja: お気に入りの管理
+  ru: "Управление избранным"
   fr: "Gérer les favoris"
   ko: "즐겨찾기 관리"
 bookmarks.quick_access:
@@ -1631,14 +1631,14 @@ bookmarks.quick_access:
   fr: "Accès rapide"
   ko: "빠른 액세스"
 bookmarks.overflow:
-  en: More bookmarks
-  zh-TW: 更多書籤
-  zh-CN: 更多书签
-  de: Weitere Lesezeichen
-  es: Más marcadores
+  en: More favorites
+  zh-TW: 更多我的最愛
+  zh-CN: 更多收藏夹
+  de: Weitere Favoriten
+  es: Más favoritos
   pt-BR: Mais favoritos
-  ja: その他のブックマーク
-  ru: "Другие закладки"
+  ja: その他のお気に入り
+  ru: "Другое избранное"
   fr: "Autres favoris"
   ko: "즐겨찾기 더 보기"
 bookmarks.group_name:
@@ -1763,36 +1763,36 @@ bookmarks.recycle:
   fr: Corbeille
   ko: "휴지통"
 bookmarks.manage:
-  en: Manage bookmarks
-  zh-TW: 管理書籤
-  zh-CN: 管理书签
-  de: Lesezeichen verwalten
-  es: Administrar marcadores
+  en: Manage favorites
+  zh-TW: 管理我的最愛
+  zh-CN: 管理收藏夹
+  de: Favoriten verwalten
+  es: Administrar favoritos
   pt-BR: Gerenciar favoritos
-  ja: ブックマークの管理
-  ru: "Управление закладками"
+  ja: お気に入りの管理
+  ru: "Управление избранным"
   fr: "Gérer les favoris"
   ko: "즐겨찾기 관리"
 bookmarks.manager_root:
-  en: Bookmarks
-  zh-TW: 書籤
-  zh-CN: 书签
-  de: Lesezeichen
-  es: Marcadores
+  en: Favorites
+  zh-TW: 我的最愛
+  zh-CN: 收藏夹
+  de: Favoriten
+  es: Favoritos
   pt-BR: Favoritos
-  ja: ブックマーク
-  ru: "Закладки"
+  ja: お気に入り
+  ru: "Избранное"
   fr: Favoris
   ko: "즐겨찾기"
 bookmarks.search:
-  en: Search bookmarks
-  zh-TW: 搜尋書籤
-  zh-CN: 搜索书签
-  de: Lesezeichen suchen
-  es: Buscar marcadores
+  en: Search favorites
+  zh-TW: 搜尋我的最愛
+  zh-CN: 搜索收藏夹
+  de: Favoriten suchen
+  es: Buscar favoritos
   pt-BR: Pesquisar favoritos
-  ja: ブックマークを検索
-  ru: "Поиск закладок"
+  ja: お気に入りを検索
+  ru: "Поиск в избранном"
   fr: "Rechercher des favoris"
   ko: "즐겨찾기 검색"
 bookmarks.edit_place:
@@ -1862,14 +1862,14 @@ bookmarks.kind_link:
   fr: Lien
   ko: "링크"
 bookmarks.row_menu:
-  en: Bookmark actions
-  zh-TW: 書籤動作
-  zh-CN: 书签操作
-  de: Lesezeichenaktionen
-  es: Acciones del marcador
+  en: Favorite actions
+  zh-TW: 我的最愛動作
+  zh-CN: 收藏夹操作
+  de: Favoritenaktionen
+  es: Acciones de favoritos
   pt-BR: Ações do favorito
-  ja: ブックマークの操作
-  ru: "Действия закладки"
+  ja: お気に入りの操作
+  ru: "Действия избранного"
   fr: "Actions du favori"
   ko: "즐겨찾기 메뉴"
 bookmarks.col_name:
@@ -1906,25 +1906,25 @@ bookmarks.col_kind:
   fr: Type
   ko: "종류"
 bookmarks.tree:
-  en: Bookmark groups
-  zh-TW: 書籤群組
-  zh-CN: 书签组
-  de: Lesezeichengruppen
-  es: Grupos de marcadores
+  en: Favorite groups
+  zh-TW: 我的最愛群組
+  zh-CN: 收藏夹组
+  de: Favoritengruppen
+  es: Grupos de favoritos
   pt-BR: Grupos de favoritos
-  ja: ブックマーク グループ
-  ru: "Группы закладок"
+  ja: お気に入り グループ
+  ru: "Группы избранного"
   fr: "Groupes de favoris"
   ko: "즐겨찾기 그룹"
 bookmarks.list:
-  en: Bookmark items
-  zh-TW: 書籤項目
-  zh-CN: 书签项目
-  de: Lesezeicheneinträge
-  es: Elementos de marcadores
+  en: Favorite items
+  zh-TW: 我的最愛項目
+  zh-CN: 收藏夹项目
+  de: Favoriteneinträge
+  es: Elementos de favoritos
   pt-BR: Itens de favoritos
-  ja: ブックマーク項目
-  ru: "Элементы закладок"
+  ja: お気に入り項目
+  ru: "Элементы избранного"
   fr: "Éléments des favoris"
   ko: "즐겨찾기 항목"
 cmd.focus_next_region:

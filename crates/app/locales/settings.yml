@@ -1545,16 +1545,16 @@ settings.portable:
   fr: "Mode portable : tout reste dans le dossier de données à côté d'tetra.exe ; les options qui écriraient dans Windows (menu Démarrer, démarrage, gestion des dossiers, service de recherche) sont donc désactivées."
   ko: "포터블 모드: 모든 파일이 tetra.exe 옆의 data 폴더에 저장되므로 Windows에 기록하는 옵션(시작 메뉴, 시작 프로그램, 폴더 처리, 검색 서비스)은 꺼져 있습니다."
 settings.show_bookmarks_bar:
-  en: Show bookmarks bar
-  zh-TW: 顯示書籤列
-  zh-CN: 显示书签栏
-  de: Lesezeichenleiste anzeigen
-  es: Mostrar barra de marcadores
+  en: Show favorites bar
+  zh-TW: 顯示我的最愛列
+  zh-CN: 显示收藏夹栏
+  de: Favoritenleiste anzeigen
+  es: Mostrar barra de favoritos
   pt-BR: Mostrar barra de favoritos
-  ja: ブックマーク バーを表示
-  ru: "Показывать панель закладок"
-  fr: "Afficher la barre de favoris"
-  ko: "즐겨찾기 바 표시"
+  ja: お気に入りバーを表示
+  ru: "Показывать панель избранного"
+  fr: "Afficher la barre des favoris"
+  ko: "즐겨찾기 표시줄 표시"
 settings.sidebar_peek:
   en: Open the collapsed sidebar when the pointer rests on it
   zh-TW: 收起的側邊欄在滑鼠停住時展開
