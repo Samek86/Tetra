@@ -500,7 +500,8 @@ fn the_wheel_over_the_report_scrolls_the_report_first(cx: &mut TestAppContext) {
 
     // At the end of the text, the page scrolls instead.
     for _ in 0..100 {
-        wheel(cx, over_report(cx), -60.);
+        let pos = over_report(cx);
+        wheel(cx, pos, -60.);
     }
     let (after, end) = offsets(cx);
     assert!(end < text, "{end:?}");
