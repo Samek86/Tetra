@@ -49,8 +49,8 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, Div, DragMoveEvent, FocusHandle, Keystroke,
-    MouseButton, MouseDownEvent, Pixels, SharedString, Stateful, WeakEntity, Window, div, point,
-    prelude::*, px, size, svg,
+    MouseButton, MouseDownEvent, Pixels, ScrollHandle, SharedString, Stateful, WeakEntity, Window,
+    div, point, prelude::*, px, size, svg,
 };
 use rust_i18n::t;
 
@@ -63,6 +63,7 @@ use crate::layout::{self, Item, Region, Snapshot};
 use crate::reorder::Reorder;
 use crate::settings::{NavPlace, Settings, SettingsStore, TabLayout, TabStripPlace};
 use crate::theme::{self, UiFont as _};
+use crate::title_menu_layout::{self, TitleCmd, TitleItem};
 
 /// The icon an item's button or section has in the window.
 pub(in crate::workspace) const fn item_icon(item: Item) -> Icon {
@@ -159,6 +160,16 @@ enum Stop {
     Reset,
     Cancel,
     Done,
+    /// A title-bar button, by its place in the resolved row.
+    Title(usize),
+    /// A palette card.
+    Palette(TitleCmd),
+    /// The palette's separator, which can be added any number of times.
+    TitleSep,
+    /// "Use default" for the title bar menu.
+    TitleReset,
+    /// "Done" on the title bar section: close the editor, keeping the changes.
+    TitleDone,
 }
 
 /// Where a dragged item is let go.
@@ -251,6 +262,8 @@ pub(super) struct Editor {
     scene: Scene,
     /// The last pass of the dragged item over another ([`over_slot`]).
     last_swap: Rc<LastSwap>,
+    /// The dock's scroll, so "Customize toolbar…" can bring the title-bar section into view.
+    dock_scroll: ScrollHandle,
 }
 
 impl Drop for Editor {
@@ -271,11 +284,30 @@ struct Arrangement {
     /// The sidebar's sections, hidden ones too, the Shelf after the favorites.
     sections: Vec<Item>,
     /// The pane bar's actions and view tools in their order, hidden ones too, as `scene` shows
-    /// them.
+    /// them. The editor no longer draws these tiles (they are the title bar menu); the fields
+    /// stay so a scene can still be described.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "the editor no longer draws these tiles; tests still describe a scene's bar"
+        )
+    )]
     actions: Vec<Item>,
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "the editor no longer draws these tiles; tests still describe a scene's bar"
+        )
+    )]
     tools: Vec<Item>,
     /// What is hidden.
     hidden: Vec<Item>,
+    /// The title bar menu, separators included.
+    title: Vec<TitleItem>,
+    /// Palette cards not already on that row.
+    palette: Vec<TitleCmd>,
 }
 
 /// The items `item` moves among where it is drawn (hidden ones too): the navigation group's
@@ -321,6 +353,8 @@ impl Arrangement {
                 .into_iter()
                 .filter(|i| layout::is_hidden(*i, s))
                 .collect(),
+            title: title_menu_layout::resolve(&s.title_menu),
+            palette: title_menu_layout::palette(&title_menu_layout::resolve(&s.title_menu)),
         }
     }
 
@@ -335,12 +369,7 @@ impl Arrangement {
         let mut stops: Vec<Stop> = self.nav_top.iter().map(|i| Stop::Piece(*i)).collect();
         stops.extend(self.sections.iter().map(|i| Stop::Piece(*i)));
         stops.extend(self.nav_pane.iter().map(|i| Stop::Piece(*i)));
-        stops.extend(
-            self.actions
-                .iter()
-                .chain(&self.tools)
-                .map(|i| Stop::Piece(*i)),
-        );
+        // The action and view buttons now live in the title bar menu, edited in the dock.
         stops.extend(Scene::ALL.map(Stop::Scene));
         if self.strip.is_some() {
             stops.extend([
@@ -348,7 +377,16 @@ impl Arrangement {
                 Stop::Strip(TabStripPlace::OwnRow),
             ]);
         }
-        stops.extend([Stop::Reset, Stop::Cancel, Stop::Done]);
+        stops.extend(self.title.iter().enumerate().map(|(ix, _)| Stop::Title(ix)));
+        stops.extend(self.palette.iter().copied().map(Stop::Palette));
+        stops.push(Stop::TitleSep);
+        stops.extend([
+            Stop::TitleReset,
+            Stop::TitleDone,
+            Stop::Reset,
+            Stop::Cancel,
+            Stop::Done,
+        ]);
         stops
     }
 
@@ -1572,19 +1610,6 @@ impl Paint {
             )
             .children(nav)
             .child(bar_lead())
-            .child(tiles(
-                "layout-region-actions",
-                t!("layout.region_actions").into(),
-                Target::Region(Region::PaneActions),
-                &arrangement.actions,
-            ))
-            .child(bar_divider())
-            .child(tiles(
-                "layout-region-tools",
-                t!("layout.region_tools").into(),
-                Target::Region(Region::PaneTools),
-                &arrangement.tools,
-            ))
             .child(region_tag("layout-region-pane-bar", label, at));
         Some(appear(el, "layout-region-pane-bar", false))
     }
@@ -1635,9 +1660,6 @@ impl Paint {
                     d.child(tiles(&arrangement.nav_pane))
                 })
                 .child(bar_lead())
-                .child(tiles(&arrangement.actions))
-                .child(bar_divider())
-                .child(tiles(&arrangement.tools))
                 .into_any_element(),
         )
     }
@@ -1773,18 +1795,23 @@ fn bar_frame(id: &'static str, area: Bounds<Pixels>) -> Stateful<Div> {
         .shadow(theme::elev_1())
 }
 
-/// The line between the editor's bar's actions and its view tools.
-fn bar_divider() -> Div {
-    div()
-        .flex_none()
-        .w(theme::scaled_px(1.))
-        .h(theme::s_16() + theme::s_4())
-        .bg(theme::line_strong())
-}
-
 impl Workspace {
+    /// The title bar's "Customize toolbar…": the layout editor, on the title-bar section.
+    pub(super) fn open_title_menu_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.edit.is_some() {
+            self.focus_title_section(cx);
+            return;
+        }
+        self.open_layout_editor_at(true, window, cx);
+    }
+
     /// Opens the layout editor (see the module docs), the keyboard on its first item.
     pub(super) fn open_layout_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_layout_editor_at(false, window, cx);
+    }
+
+    /// `title`: the keyboard starts on the title-bar section, and the dock scrolls to it.
+    fn open_layout_editor_at(&mut self, title: bool, window: &mut Window, cx: &mut Context<Self>) {
         if self.edit.is_some() {
             return;
         }
@@ -1803,11 +1830,16 @@ impl Workspace {
         }
         let (before, tip, first) = {
             let s = &store.read(cx).settings;
-            (
-                Snapshot::of(s),
-                !s.layout_tip_seen,
-                Arrangement::of(s, Scene::All).stops().first().copied(),
-            )
+            let stops = Arrangement::of(s, Scene::All).stops();
+            let first = if title {
+                stops
+                    .iter()
+                    .find(|stop| matches!(stop, Stop::Title(_)))
+                    .copied()
+            } else {
+                stops.first().copied()
+            };
+            (Snapshot::of(s), !s.layout_tip_seen, first)
         };
         if tip {
             store.update(cx, |store, cx| {
@@ -1830,8 +1862,29 @@ impl Workspace {
             hovered: None,
             scene: Scene::All,
             last_swap: Rc::default(),
+            dock_scroll: ScrollHandle::new(),
         });
+        if title {
+            self.focus_title_section(cx);
+        }
         self.redraw_marked(cx);
+    }
+
+    /// The keyboard goes to the title-bar section, and the dock scrolls so it is in view.
+    fn focus_title_section(&mut self, cx: &mut Context<Self>) {
+        let first = arrangement(Scene::All, cx)
+            .stops()
+            .into_iter()
+            .find(|stop| matches!(stop, Stop::Title(_)));
+        let Some(editor) = self.edit.as_mut() else {
+            return;
+        };
+        if first.is_some() {
+            editor.cursor = first;
+        }
+        // The dock's children are the head, the rest of the dock, then this section.
+        editor.dock_scroll.scroll_to_item(2);
+        cx.notify();
     }
 
     /// The views that draw what the editor arranges draw again, noting where it is (or no
@@ -1962,6 +2015,16 @@ impl Workspace {
     /// Shift+Alt with an arrow, Home or End: the item the keyboard is on moves, the keyboard
     /// staying on it.
     fn shift_layout_cursor(&mut self, to: KeyMove, cx: &mut Context<Self>) {
+        if let Some(Stop::Title(index)) = self.edit.as_ref().and_then(|e| e.cursor) {
+            let moved = change(cx, |s| super::toolbar_edit::shift_title(s, index, to)).flatten();
+            if let Some((at, said)) = moved {
+                if let Some(editor) = self.edit.as_mut() {
+                    editor.cursor = Some(Stop::Title(at));
+                }
+                self.layout_said(Some(said), cx);
+            }
+            return;
+        }
         let Some(Stop::Piece(item)) = self.edit.as_ref().and_then(|e| e.cursor) else {
             return;
         };
@@ -1980,6 +2043,11 @@ impl Workspace {
     /// Delete: the item the keyboard is on is hidden (if it can be), staying where it is,
     /// faded.
     fn hide_layout_cursor(&mut self, cx: &mut Context<Self>) {
+        if let Some(Stop::Title(index)) = self.edit.as_ref().and_then(|e| e.cursor) {
+            let said = change(cx, |s| super::toolbar_edit::remove_title(s, index)).flatten();
+            self.layout_said(said, cx);
+            return;
+        }
         let Some(Stop::Piece(item)) = self.edit.as_ref().and_then(|e| e.cursor) else {
             return;
         };
@@ -2025,8 +2093,20 @@ impl Workspace {
             }
             Some(Stop::Reset) => self.reset_layout_all(cx),
             Some(Stop::Cancel) => self.end_layout_edit(false, window, cx),
-            Some(Stop::Done) => self.end_layout_edit(true, window, cx),
-            None => {}
+            Some(Stop::Done | Stop::TitleDone) => self.end_layout_edit(true, window, cx),
+            Some(Stop::Palette(cmd)) => {
+                let said = change(cx, |s| super::toolbar_edit::add_title(s, cmd)).flatten();
+                self.layout_said(said, cx);
+            }
+            Some(Stop::TitleSep) => {
+                let said = change(cx, |s| Some(super::toolbar_edit::add_separator(s))).flatten();
+                self.layout_said(said, cx);
+            }
+            Some(Stop::TitleReset) => {
+                let said = change(cx, super::toolbar_edit::reset_title).flatten();
+                self.layout_said(said, cx);
+            }
+            Some(Stop::Title(_)) | None => {}
         }
     }
 
@@ -2069,6 +2149,36 @@ impl Workspace {
     }
 
     /// Screen readers are told `said`, when something changed.
+    /// A title-bar change tells screen readers what happened.
+    pub(crate) fn announce_layout(&mut self, said: Option<String>, cx: &mut Context<Self>) {
+        self.layout_said(said, cx);
+    }
+
+    pub(crate) fn focus_title_at(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.point_layout_cursor(Stop::Title(index), cx);
+    }
+
+    pub(crate) fn focus_palette_at(&mut self, cmd: TitleCmd, cx: &mut Context<Self>) {
+        self.point_layout_cursor(Stop::Palette(cmd), cx);
+    }
+
+    pub(crate) fn focus_title_sep(&mut self, cx: &mut Context<Self>) {
+        self.point_layout_cursor(Stop::TitleSep, cx);
+    }
+
+    pub(crate) fn focus_title_reset(&mut self, cx: &mut Context<Self>) {
+        self.point_layout_cursor(Stop::TitleReset, cx);
+    }
+
+    pub(crate) fn focus_title_done(&mut self, cx: &mut Context<Self>) {
+        self.point_layout_cursor(Stop::TitleDone, cx);
+    }
+
+    /// The title-bar section's Done: close the editor and keep the changes.
+    pub(crate) fn finish_layout_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.end_layout_edit(true, window, cx);
+    }
+
     fn layout_said(&mut self, said: Option<String>, cx: &mut Context<Self>) {
         if let Some(editor) = self.edit.as_mut()
             && said.is_some()
@@ -2217,6 +2327,7 @@ impl Workspace {
             // A short window keeps most of its height for the content.
             .max_h(theme::scaled_px(260.).min(window.viewport_size().height * 0.36))
             .overflow_y_scroll()
+            .track_scroll(&editor.dock_scroll)
             .flex()
             .flex_col()
             .gap(theme::s_12())
@@ -2228,7 +2339,21 @@ impl Workspace {
             .text_size(theme::fs_13())
             .text_color(theme::text())
             .child(Self::layout_head(&paint, editor.tip, builtin, cx))
-            .child(body);
+            .child(body)
+            .child(super::toolbar_edit::section(
+                &arrangement.title,
+                &arrangement.palette,
+                match editor.cursor {
+                    Some(Stop::Title(ix)) => Some(super::toolbar_edit::TitleCursor::Item(ix)),
+                    Some(Stop::Palette(cmd)) => Some(super::toolbar_edit::TitleCursor::Palette(cmd)),
+                    Some(Stop::TitleSep) => Some(super::toolbar_edit::TitleCursor::Sep),
+                    Some(Stop::TitleReset) => Some(super::toolbar_edit::TitleCursor::Reset),
+                    Some(Stop::TitleDone) => Some(super::toolbar_edit::TitleCursor::Done),
+                    _ => None,
+                },
+                paint.ring,
+                cx,
+            ));
         Some(gpui::deferred(marks::mark(dock, Mark::Dock)).into_any_element())
     }
 
@@ -2485,10 +2610,10 @@ mod tests {
         assert_eq!(stops[0], Stop::Piece(Item::Home));
         assert!(!stops.contains(&Stop::Piece(Item::Tabs)));
         let back = stops.iter().position(|s| *s == Stop::Piece(Item::Back));
-        let paste = stops.iter().position(|s| *s == Stop::Piece(Item::Paste));
         let strip = stops
             .iter()
             .position(|s| *s == Stop::Strip(TabStripPlace::TitleBar));
-        assert!(back < paste && paste < strip, "{stops:?}");
+        let title = stops.iter().position(|s| matches!(s, Stop::Title(_)));
+        assert!(back < strip && strip < title, "{stops:?}");
     }
 }

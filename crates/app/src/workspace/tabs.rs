@@ -743,6 +743,21 @@ impl Workspace {
         self.close_side(self.active, window, cx);
     }
 
+    /// The title bar's "Close pane", and the `close_pane` command: the active pane, and only
+    /// when the tab is split.
+    pub(crate) fn close_active_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let tab_ix = self.active;
+        let Some(side) = self
+            .tabs
+            .get(tab_ix)
+            .filter(|tab| tab.panes.len() > 1)
+            .map(|tab| tab.active_pane)
+        else {
+            return;
+        };
+        self.close_pane(tab_ix, side, window, cx);
+    }
+
     /// Closes the active side of a split tab (Ctrl+Shift+T brings it back as a tab of its own),
     /// or the tab itself when it isn't split.
     pub(crate) fn close_side(

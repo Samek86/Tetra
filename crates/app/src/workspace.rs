@@ -64,6 +64,7 @@ mod tabmove;
 mod tabs;
 mod tabstrip;
 mod title_bar;
+mod toolbar_edit;
 mod tooltips;
 // The uninstaller is Windows-only (`crate::uninstall`).
 #[cfg(windows)]
@@ -100,6 +101,8 @@ actions!(
         NewTab,
         /// Another tab on this tab's folder, next to it (the tab menu's "Duplicate", #632).
         DuplicateTab,
+        /// Closes the active pane when the tab is split. Does nothing when it isn't.
+        ClosePane,
         /// A terminal in the current folder, as the menu's "Open in Terminal" with nothing
         /// selected (#632).
         OpenTerminal,
