@@ -56,6 +56,11 @@ enum Probe {
 /// Whether `path` is a directory. A share or a remote server is asked on another thread so a
 /// hang cannot sit here past [`PROBE_TIMEOUT`].
 fn directory(fs: &Arc<dyn Fs>, path: &Path) -> Probe {
+    // `Path::parent` of a relative name is empty. That is not a folder: on Windows the fake
+    // root and the process directory both answer a listing of it, which is not Home.
+    if path.as_os_str().is_empty() {
+        return Probe::No;
+    }
     if might_block(path) {
         probe_timeout(fs, path)
     } else if dir_exists(fs.as_ref(), path) {
@@ -209,6 +214,13 @@ mod tests {
         let fs = fs_with("work");
         let missing = std::path::Path::new("work").join("gone").join("deeper");
         assert_eq!(resolve(&fs, &missing), Resolved::Folder("work".into()));
+    }
+
+    #[test]
+    fn an_empty_parent_is_not_a_folder() {
+        let fs = fs_with("work");
+        let missing = std::path::Path::new("nowhere").join("gone");
+        assert_eq!(resolve(&fs, &missing), Resolved::ThisPc);
     }
 
     #[test]
