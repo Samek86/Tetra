@@ -109,7 +109,8 @@ pub(super) fn keyboard_stop(cx: &mut VisualTestContext) -> String {
     let Some(holder) = screen.focus_holder() else {
         return "none".to_owned();
     };
-    if holder.made_as("sidebar") {
+    // Vertical tabs use the tab column as the sidebar stop.
+    if holder.made_as("sidebar") || holder.made_as("tab-column") {
         return "sidebar".to_owned();
     }
     if holder.made_as("pane-row") {
