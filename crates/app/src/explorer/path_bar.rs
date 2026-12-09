@@ -1334,19 +1334,27 @@ impl Explorer {
                     Some(_) if i == 0 => 0.,
                     Some(_) => CRUMBS_GIVE_WAY,
                 };
+                // The drive stays at the width of its name. A bar a few pixels over, from the
+                // width of the frame before, would otherwise truncate it (#538).
+                let drive_w = match crumb.as_ref() {
+                    Some((label, _)) if i == 0 && !is_last => Some(drive_width(label, window)),
+                    _ => None,
+                };
                 let piece = match crumb {
                     // Collapsed levels: list them for direct jumps.
                     None => more_piece(i, hidden.clone(), cx),
-                    Some((label, target)) => crumb_piece(i, label, target, is_last, cx),
+                    Some((label, target)) => {
+                        crumb_piece(i, label, target, is_last, drive_w.is_some(), cx)
+                    }
                 };
                 div()
                     .debug_selector(move || format!("crumb-{i}"))
                     .flex()
                     .items_center()
-                    // A level that can shrink may go below its text. One that cannot (the drive,
-                    // the "…") keeps its own width: `min_w_0` would let a bar that is a few
-                    // pixels over, from the width of the frame before, squeeze the drive.
-                    .when(shrink > 0., |d| d.min_w_0())
+                    // A level that can shrink may go below its text. The drive and the "…"
+                    // do not: `min_w_0` would let that extra width squeeze them.
+                    .when(shrink > 0., gpui::Styled::min_w_0)
+                    .when_some(drive_w, |d, w| d.min_w(w).flex_shrink_0())
                     .flex_shrink(shrink)
                     .children(chevron)
                     .child(piece)
@@ -1754,11 +1762,18 @@ fn home_crumb() -> AnyElement {
         .into_any_element()
 }
 
+/// The drive crumb's width: its name, at the segment's size, plus the segment's padding.
+fn drive_width(label: &str, window: &Window) -> Pixels {
+    super::top_bar::text_width(label, theme::fs_14(), gpui::FontWeight::NORMAL, window).ceil()
+        + theme::s_6() * 2.
+}
+
 fn crumb_piece(
     i: usize,
     label: String,
     target: PathBuf,
     is_last: bool,
+    whole: bool,
     cx: &mut Context<Explorer>,
 ) -> AnyElement {
     // Takes drops into its folder, and a drag resting on it opens it (all but the last, which is
@@ -1780,8 +1795,8 @@ fn crumb_piece(
         .cursor_pointer()
         .whitespace_nowrap()
         // When space runs out earlier segments truncate first; the current folder truncates last.
-        .min_w_0()
-        .truncate()
+        // The drive does not: its name stays whole while the level is shown.
+        .when(!whole, |d| d.min_w_0().truncate())
         .when(is_last, |d| {
             d.text_size(theme::fs_15())
                 .font_weight(theme::FW_STRONG)
