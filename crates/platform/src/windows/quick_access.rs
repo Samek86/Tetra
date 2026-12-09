@@ -149,11 +149,11 @@ unsafe fn unpin_child(path: &str) -> bool {
         IEnumShellItems, IShellItem, SHCreateItemFromParsingName, SIGDN_FILESYSPATH,
     };
     use windows::Win32::UI::WindowsAndMessaging::{CreatePopupMenu, DestroyMenu, SW_HIDE};
-    use windows::core::{Interface, PCSTR, w};
+    use windows::core::{PCSTR, w};
 
     // SAFETY: the parsing name is a NUL-terminated literal. The item is used only on this thread.
     let Ok(root) = (unsafe {
-        SHCreateItemFromParsingName::<_, IShellItem>(
+        SHCreateItemFromParsingName::<_, _, IShellItem>(
             w!("shell:::{679f85cb-0220-4080-b29b-5540cc05aab6}"),
             None,
         )
