@@ -271,6 +271,7 @@ pub const TAB_TINTS: [u32; 8] = [
 
 static TAB_COLUMN_BASE: AtomicU32 = AtomicU32::new(0);
 static TAB_COLUMN_OPEN: AtomicBool = AtomicBool::new(false);
+static TAB_COLUMN_COLLAPSED: AtomicBool = AtomicBool::new(false);
 
 /// The dragged tab-column width at 100% (0 when it is the default), clamped to
 /// [`TAB_COLUMN_MIN`]..=[`TAB_COLUMN_MAX`]. A non-finite or non-positive value is the default.
@@ -311,10 +312,28 @@ pub fn tab_column_open() -> bool {
     TAB_COLUMN_OPEN.load(Ordering::Relaxed)
 }
 
-/// Width of the vertical tab column now, or 0 when it is hidden.
+/// Shows or hides the vertical tab column's icons-only form. Returns whether it changed.
+pub fn set_tab_column_collapsed(collapsed: bool) -> bool {
+    let changed = TAB_COLUMN_COLLAPSED.swap(collapsed, Ordering::Relaxed) != collapsed;
+    if changed {
+        LOOK.fetch_add(1, Ordering::Relaxed);
+    }
+    changed
+}
+
+/// Whether the vertical tab column is narrowed to its icons.
+pub fn tab_column_collapsed() -> bool {
+    TAB_COLUMN_COLLAPSED.load(Ordering::Relaxed)
+}
+
+/// Width of the vertical tab column now, or 0 when it is hidden. Collapsed, it is the icon
+/// rail's width ([`rail_w`]), and the dragged width waits for it to expand again.
 pub fn tab_column_width() -> Pixels {
     if !tab_column_open() {
         return px(0.);
+    }
+    if tab_column_collapsed() {
+        return rail_w();
     }
     let bits = TAB_COLUMN_BASE.load(Ordering::Relaxed);
     scaled_px(if bits == 0 {

@@ -72,6 +72,28 @@ sidebar.tabs:
   ru: "Вкладки"
   fr: "Onglets"
   ko: "탭"
+sidebar.tab_column_collapse:
+  en: Collapse tabs to icons
+  zh-TW: 將分頁收合為圖示
+  zh-CN: 将标签页收起到图标
+  de: Registerkarten zu Symbolen einklappen
+  es: Contraer pestañas a iconos
+  pt-BR: Recolher guias para ícones
+  ja: タブを折りたたむ
+  ru: "Свернуть вкладки до значков"
+  fr: "Réduire les onglets en icônes"
+  ko: 탭 접기
+sidebar.tab_column_expand:
+  en: Expand tabs
+  zh-TW: 展開分頁
+  zh-CN: 展开标签页
+  de: Registerkarten ausklappen
+  es: Expandir pestañas
+  pt-BR: Expandir guias
+  ja: タブを展開
+  ru: "Развернуть вкладки"
+  fr: "Développer les onglets"
+  ko: 탭 펼치기
 sidebar.new_tab:
   en: New tab
   zh-TW: 新分頁
