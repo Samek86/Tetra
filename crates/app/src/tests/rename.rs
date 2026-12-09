@@ -255,7 +255,7 @@ fn ctrl_alt_n_creates_a_text_file_and_renames_its_stem(cx: &mut TestAppContext) 
         let stem_end = third.rfind('.').unwrap();
         assert_eq!(input.selection(), 0..stem_end);
         assert!(!renaming.fresh, "the extension stays put");
-        assert_eq!(selected_names(v), [third.clone()]);
+        assert_eq!(selected_names(v).as_slice(), std::slice::from_ref(&third));
     });
     assert_eq!(
         shell.ops(),
