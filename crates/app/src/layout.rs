@@ -843,7 +843,8 @@ impl Bar {
     /// and the hidden ones too while the layout editor is open (`editing`); while the sidebar
     /// isn't drawn, the sidebar's top row's first.
     pub(crate) fn nav_drawn(&self, editing: bool) -> Vec<Item> {
-        let top = if crate::theme::sidebar_gone() {
+        // Vertical tabs hide the favorites column, so its top row moves onto the pane bar.
+        let top = if crate::theme::sidebar_gone() || crate::theme::tab_column_open() {
             self.top.as_slice()
         } else {
             &[]
@@ -1181,7 +1182,11 @@ mod tests {
         );
         let bar = Bar::of(&s);
         assert!(bar.nav_in_pane(false));
+        // This case is the horizontal sidebar, whose top row is still drawn.
+        let open = crate::theme::tab_column_open();
+        crate::theme::set_tab_column_open(false);
         assert_eq!(bar.nav_drawn(false), [Item::Refresh, Item::Forward]);
+        crate::theme::set_tab_column_open(open);
         assert!(!is_builtin(Area::Nav, &s));
         let saved = reset(&mut s, Area::Nav);
         assert!(is_builtin(Area::Nav, &s));

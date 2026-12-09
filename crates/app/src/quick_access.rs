@@ -74,6 +74,17 @@ struct State {
 
 impl Global for State {}
 
+/// The last Quick Access pins read from Windows. The bookmarks bar shows them as a read-only group.
+pub(crate) struct Pins(Vec<PathBuf>);
+
+impl Global for Pins {}
+
+/// Pins from the last successful read. Empty before that read, and on a system without Quick Access.
+pub(crate) fn cached_pins(cx: &App) -> Vec<PathBuf> {
+    cx.try_global::<Pins>()
+        .map_or_else(Vec::new, |pins| pins.0.clone())
+}
+
 /// Reads Explorer's Quick Access pins in the background and adds new ones to the favorites.
 /// Cheap to call often (on startup and whenever a window is activated): it does nothing while a
 /// read is running, within [`MIN_GAP`] of the last one, or before the settings file was read.
@@ -100,6 +111,7 @@ pub(crate) fn refresh(shell: &Arc<dyn Shell>, places: Vec<Place>, cx: &mut App) 
             let Some(pinned) = pinned else {
                 return;
             };
+            cx.set_global(Pins(pinned.clone()));
             let store = SettingsStore::global(cx);
             store.update(cx, |store, cx| {
                 store.update(

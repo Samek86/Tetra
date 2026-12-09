@@ -1,4 +1,4 @@
-//! The vertical tab column, to the right of the favorites column.
+//! The vertical tab column. With vertical tabs it is the whole left side.
 //!
 //! Shown when tabs are vertical and the sidebar is expanded. A collapsed sidebar (the 52px rail)
 //! hides this column; the window draws the horizontal tab bar instead so the tabs stay reachable,
@@ -24,9 +24,10 @@ impl Sidebar {
         let tabs = &self.props.tabs;
         let active = tabs.rows.get(tabs.active).map(|t| t.id);
         self.tabs_glide.target(active.as_ref());
-        let rows: Vec<AnyElement> = (0..tabs.rows.len())
+        let mut rows: Vec<AnyElement> = (0..tabs.rows.len())
             .map(|ix| self.render_tab(ix, false, false, cx))
             .collect();
+        rows.push(self.new_tab_button());
         let tab_count = rows.len();
         self.reveal_tab(tabs.active);
         let column =
@@ -46,8 +47,6 @@ impl Sidebar {
                 .pr(theme::s_8())
                 .pb(theme::s_8())
                 .gap(theme::s_4())
-                .border_l_1()
-                .border_color(theme::line())
                 .child(self.tabs_heading());
         let column = column.child(
             scrolling_over(
@@ -76,17 +75,6 @@ impl Sidebar {
                 crate::scrollbar::scrollbar(self.tabs_scroll.clone(), Rc::clone(&self.tabs_bar))
                     .right(theme::s_4() - theme::s_8()),
             ),
-        );
-        // "+" sits under the last tab (under the scrolling list, so it stays put when the list
-        // scrolls). It opens the same go-to box as Ctrl+T.
-        let column = column.child(
-            div()
-                .flex_none()
-                .h(theme::h_row_side())
-                .flex()
-                .items_center()
-                .pl(theme::s_4())
-                .child(self.new_tab_button()),
         );
         column.child(
             div()

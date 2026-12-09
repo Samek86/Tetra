@@ -96,6 +96,18 @@ pub(super) fn last_tab(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyEleme
     )
 }
 
+/// The bookmarks bar under the title menu (Ctrl+Shift+B). On by default.
+pub(super) fn show_bookmarks_bar(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::Pin,
+        t!("settings.show_bookmarks_bar"),
+        None,
+        switch("show-bookmarks-bar", p.s.show_bookmarks_bar, |st| {
+            st.show_bookmarks_bar = !st.show_bookmarks_bar;
+        }),
+    )
+}
+
 /// Also on the right-click menu of the collapsed sidebar; off by default.
 pub(super) fn sidebar_peek(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
     card(

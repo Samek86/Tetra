@@ -1,0 +1,628 @@
+// Derived from Samek86/grids (Maguro), MIT, © 2026 efww
+//! One bookmark tree: groups, folder links and file links.
+//!
+//! The tree operations follow Maguro's favourites tree (tidy paths, groups, rename, delete,
+//! drop zones). Later kinds (a special folder, a command, a URL) stay in `kind` and `extra`
+//! so a file this version does not understand still round-trips.
+
+use std::path::PathBuf;
+
+use serde::de::{self, Deserializer, MapAccess, Visitor};
+use serde::ser::{SerializeMap, Serializer};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+
+use crate::place_names::{self, Names};
+use crate::settings::{Settings, SettingsStore};
+use crate::shell::Place;
+
+/// A node in the bookmark tree. A group has an empty path and does not launch anything.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Bookmark {
+    pub(crate) name: String,
+    pub(crate) path: String,
+    pub(crate) file: bool,
+    /// `command`, `url`, `rdp`, or a kind added later. Absent on a plain folder or file.
+    pub(crate) kind: Option<String>,
+    pub(crate) open: bool,
+    pub(crate) children: Vec<Self>,
+    /// Keys this version does not model (`server`, `item`, …), written back unchanged.
+    pub(crate) extra: Map<String, Value>,
+}
+
+impl Bookmark {
+    pub(crate) fn group(name: &str) -> Self {
+        Self {
+            name: name.to_owned(),
+            path: String::new(),
+            file: false,
+            kind: None,
+            open: true,
+            children: Vec::new(),
+            extra: Map::new(),
+        }
+    }
+
+    pub(crate) fn leaf(path: &str, name: &str, file: bool) -> Self {
+        Self {
+            name: name.to_owned(),
+            path: path.to_owned(),
+            file,
+            kind: None,
+            open: false,
+            children: Vec::new(),
+            extra: Map::new(),
+        }
+    }
+
+    /// A group has no path and is not a command, link, or remote desktop item.
+    pub(crate) fn is_group(&self) -> bool {
+        self.path.is_empty() && !self.launches()
+    }
+
+    /// A command, URL, or remote desktop: the bar leaves it alone.
+    pub(crate) fn launches(&self) -> bool {
+        self.kind.as_deref().is_some_and(kind_launches) || item_kind_launches(&self.extra)
+    }
+
+    pub(crate) fn is_file(&self) -> bool {
+        self.file || self.kind.as_deref() == Some("file")
+    }
+
+    pub(crate) fn path_buf(&self) -> PathBuf {
+        PathBuf::from(&self.path)
+    }
+}
+
+fn kind_launches(kind: &str) -> bool {
+    matches!(kind, "command" | "url" | "rdp")
+}
+
+fn item_kind_launches(extra: &Map<String, Value>) -> bool {
+    extra
+        .get("item")
+        .and_then(|item| item.get("kind"))
+        .and_then(Value::as_str)
+        .is_some_and(kind_launches)
+}
+
+/// Path kept for navigation and for case-insensitive identity. Drive roots keep their slash.
+pub(crate) fn tidy_path(path: &str) -> String {
+    let trimmed = path.trim();
+    let stripped = trimmed.trim_end_matches(['\\', '/']);
+    if stripped.is_empty() {
+        return String::new();
+    }
+    if stripped.ends_with(':') {
+        format!("{stripped}\\")
+    } else {
+        stripped.to_owned()
+    }
+}
+
+fn same_path(a: &str, b: &str) -> bool {
+    tidy_path(a).eq_ignore_ascii_case(&tidy_path(b))
+}
+
+/// The name drawn on the bar. An empty stored name uses the path's last part.
+pub(crate) fn label_of(node: &Bookmark) -> String {
+    let name = node.name.trim();
+    if !name.is_empty() {
+        return name.to_owned();
+    }
+    if node.path.is_empty() {
+        return String::new();
+    }
+    short_name(&node.path)
+}
+
+fn short_name(path: &str) -> String {
+    let bare = path.trim_end_matches(['\\', '/']);
+    bare.rsplit(['\\', '/']).next().unwrap_or(bare).to_owned()
+}
+
+pub(crate) fn node_ref<'a>(tree: &'a [Bookmark], id: &[usize]) -> Option<&'a Bookmark> {
+    let (&index, rest) = id.split_first()?;
+    let node = tree.get(index)?;
+    if rest.is_empty() {
+        Some(node)
+    } else {
+        node_ref(&node.children, rest)
+    }
+}
+
+fn node_mut<'a>(tree: &'a mut [Bookmark], id: &[usize]) -> Option<&'a mut Bookmark> {
+    let (&index, rest) = id.split_first()?;
+    let node = tree.get_mut(index)?;
+    if rest.is_empty() {
+        Some(node)
+    } else {
+        node_mut(&mut node.children, rest)
+    }
+}
+
+/// Whether a folder or file link already uses `path`.
+pub(crate) fn contains_path(tree: &[Bookmark], path: &str) -> bool {
+    let path = tidy_path(path);
+    if path.is_empty() {
+        return false;
+    }
+    tree.iter().any(|node| {
+        (!node.path.is_empty() && !node.launches() && same_path(&node.path, &path))
+            || (node.is_group() && contains_path(&node.children, &path))
+    })
+}
+
+/// Appends a link at the root. A blank path or one already in the tree is refused.
+pub(crate) fn add_named(tree: &mut Vec<Bookmark>, path: &str, name: &str, file: bool) -> bool {
+    let path = tidy_path(path);
+    if path.is_empty() || contains_path(tree, &path) {
+        return false;
+    }
+    tree.push(Bookmark::leaf(&path, name.trim(), file));
+    true
+}
+
+/// Puts folder links under `parent` (empty is the root). Duplicates are skipped.
+pub(crate) fn add_links(tree: &mut Vec<Bookmark>, parent: &[usize], paths: &[PathBuf]) {
+    for path in paths {
+        let path = tidy_path(&path.to_string_lossy());
+        if path.is_empty() || contains_path(tree, &path) {
+            continue;
+        }
+        let _ = insert_child(tree, parent, usize::MAX, Bookmark::leaf(&path, "", false));
+    }
+}
+
+/// Inserts a group and returns its id.
+pub(crate) fn insert_group(
+    tree: &mut Vec<Bookmark>,
+    parent: &[usize],
+    index: usize,
+    name: &str,
+) -> Option<Vec<usize>> {
+    let name: String = name.trim().chars().take(80).collect();
+    if name.is_empty() {
+        return None;
+    }
+    let index = insert_child(tree, parent, index, Bookmark::group(&name))?;
+    let mut id = parent.to_vec();
+    id.push(index);
+    Some(id)
+}
+
+pub(crate) fn rename_at(tree: &mut [Bookmark], id: &[usize], name: &str) -> bool {
+    let name = name.trim();
+    if name.is_empty() {
+        return false;
+    }
+    let Some(node) = node_mut(tree, id) else {
+        return false;
+    };
+    node.name = name.chars().take(80).collect();
+    true
+}
+
+pub(crate) fn delete_at(tree: &mut Vec<Bookmark>, id: &[usize]) -> bool {
+    take_node(tree, id).is_some()
+}
+
+/// `zone`: 0 before `onto`, 1 into `onto` when it is a group, 2 after `onto`.
+/// On success, the moved node's id afterwards.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the bar adds links; reordering on the bar is left for the manager"
+    )
+)]
+pub(crate) fn apply_drop(
+    tree: &mut Vec<Bookmark>,
+    from: &[usize],
+    onto: &[usize],
+    zone: u8,
+) -> Option<Vec<usize>> {
+    if from.is_empty() || onto.is_empty() || from == onto || onto.starts_with(from) {
+        return None;
+    }
+    let into = zone == 1 && is_group_id(tree, onto);
+    let parent: Vec<usize> = if into {
+        onto.to_vec()
+    } else {
+        onto[..onto.len() - 1].to_vec()
+    };
+    let mut index = if into {
+        child_len(tree, onto)
+    } else if zone == 0 {
+        onto[onto.len() - 1]
+    } else {
+        onto[onto.len() - 1] + 1
+    };
+    if from[..from.len() - 1] == parent[..] && from[from.len() - 1] < index {
+        index -= 1;
+    }
+    let mut next = tree.clone();
+    let node = take_node(&mut next, from)?;
+    let parent = adjust(&parent, from).unwrap_or(parent);
+    let index = index.min(child_len(&next, &parent));
+    insert_child(&mut next, &parent, index, node)?;
+    *tree = next;
+    let mut id = parent;
+    id.push(index);
+    Some(id)
+}
+
+/// Top quarter / middle / bottom quarter of a row. A leaf has no middle.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the bar adds links; reordering on the bar is left for the manager"
+    )
+)]
+pub(crate) fn drop_zone(group: bool, y: i32, height: i32) -> u8 {
+    if height <= 0 {
+        return 2;
+    }
+    if !group {
+        return if y < height / 2 { 0 } else { 2 };
+    }
+    if y < height / 4 {
+        0
+    } else if y >= height * 3 / 4 {
+        2
+    } else {
+        1
+    }
+}
+
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "used by apply_drop, which the bar does not call yet"
+    )
+)]
+fn is_group_id(tree: &[Bookmark], id: &[usize]) -> bool {
+    node_ref(tree, id).is_some_and(Bookmark::is_group)
+}
+
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "used by apply_drop, which the bar does not call yet"
+    )
+)]
+fn child_len(tree: &[Bookmark], parent: &[usize]) -> usize {
+    if parent.is_empty() {
+        return tree.len();
+    }
+    node_ref(tree, parent).map_or(0, |node| node.children.len())
+}
+
+fn insert_child(
+    tree: &mut Vec<Bookmark>,
+    parent: &[usize],
+    index: usize,
+    node: Bookmark,
+) -> Option<usize> {
+    fn rec(
+        nodes: &mut Vec<Bookmark>,
+        parent: &[usize],
+        index: usize,
+        node: Bookmark,
+    ) -> Option<usize> {
+        if parent.is_empty() {
+            let index = index.min(nodes.len());
+            nodes.insert(index, node);
+            return Some(index);
+        }
+        let (&index_at, rest) = parent.split_first()?;
+        let parent_node = nodes.get_mut(index_at)?;
+        if !parent_node.is_group() {
+            return None;
+        }
+        rec(&mut parent_node.children, rest, index, node)
+    }
+    rec(tree, parent, index, node)
+}
+
+fn take_node(tree: &mut Vec<Bookmark>, id: &[usize]) -> Option<Bookmark> {
+    fn rec(nodes: &mut Vec<Bookmark>, parent: &[usize], index: usize) -> Option<Bookmark> {
+        if parent.is_empty() {
+            return (index < nodes.len()).then(|| nodes.remove(index));
+        }
+        let (&parent_at, rest) = parent.split_first()?;
+        let parent_node = nodes.get_mut(parent_at)?;
+        rec(&mut parent_node.children, rest, index)
+    }
+    let (&index, parent) = id.split_last()?;
+    rec(tree, parent, index)
+}
+
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "used by apply_drop, which the bar does not call yet"
+    )
+)]
+fn adjust(path: &[usize], removed: &[usize]) -> Option<Vec<usize>> {
+    if !removed.is_empty() && path.starts_with(removed) {
+        return None;
+    }
+    let mut out = path.to_vec();
+    let depth = removed.len().saturating_sub(1);
+    if !removed.is_empty()
+        && path.len() > depth
+        && removed[..depth] == path[..depth]
+        && removed[depth] < path[depth]
+    {
+        out[depth] -= 1;
+    }
+    Some(out)
+}
+
+const KNOWN: &[&str] = &["name", "path", "file", "open", "children", "kind"];
+
+impl Serialize for Bookmark {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = self.extra.clone();
+        for key in KNOWN {
+            map.remove(*key);
+        }
+        if !self.name.is_empty() {
+            map.insert("name".into(), json!(self.name));
+        }
+        if !self.path.is_empty() {
+            map.insert("path".into(), json!(self.path));
+        }
+        if self.file {
+            map.insert("file".into(), json!(true));
+        }
+        if self.kind.is_some() {
+            map.insert("kind".into(), json!(self.kind));
+        }
+        if self.is_group() && !self.open {
+            map.insert("open".into(), json!(false));
+        }
+        if !self.children.is_empty() {
+            map.insert("children".into(), json!(self.children));
+        }
+        let mut out = serializer.serialize_map(Some(map.len()))?;
+        for (key, value) in &map {
+            out.serialize_entry(key, value)?;
+        }
+        out.end()
+    }
+}
+
+impl<'de> Deserialize<'de> for Bookmark {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct BookmarkVisitor;
+
+        impl<'de> Visitor<'de> for BookmarkVisitor {
+            type Value = Bookmark;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("a bookmark object")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut access: A) -> Result<Bookmark, A::Error> {
+                let mut extra = Map::new();
+                while let Some((key, value)) = access.next_entry::<String, Value>()? {
+                    extra.insert(key, value);
+                }
+                bookmark_from_map(extra).ok_or_else(|| de::Error::custom("empty bookmark"))
+            }
+        }
+
+        deserializer.deserialize_map(BookmarkVisitor)
+    }
+}
+
+fn bookmark_from_map(mut extra: Map<String, Value>) -> Option<Bookmark> {
+    let name = take_string(&mut extra, "name");
+    let path = tidy_path(&take_string(&mut extra, "path"));
+    let file = extra
+        .remove("file")
+        .and_then(|value| value.as_bool())
+        .unwrap_or(false);
+    let kind = extra
+        .remove("kind")
+        .and_then(|value| value.as_str().map(str::to_owned));
+    let children: Vec<Bookmark> = extra
+        .remove("children")
+        .and_then(|value| value.as_array().cloned())
+        .map_or(Vec::new(), |nodes| {
+            nodes
+                .into_iter()
+                .filter_map(|node| serde_json::from_value(node).ok())
+                .collect()
+        });
+    let open = extra
+        .remove("open")
+        .and_then(|value| value.as_bool())
+        .unwrap_or(true);
+    if path.is_empty()
+        && name.is_empty()
+        && children.is_empty()
+        && kind.is_none()
+        && extra.is_empty()
+    {
+        return None;
+    }
+    let mut node = Bookmark {
+        name,
+        path,
+        file,
+        kind,
+        open,
+        children,
+        extra,
+    };
+    if !node.is_group() {
+        node.open = false;
+    }
+    Some(node)
+}
+
+fn take_string(map: &mut Map<String, Value>, key: &str) -> String {
+    map.remove(key)
+        .and_then(|value| value.as_str().map(ToOwned::to_owned))
+        .unwrap_or_default()
+        .trim()
+        .to_owned()
+}
+
+/// The favorites the sidebar used to show, as one flat list of folder links.
+pub(crate) fn from_legacy(tiles: &[PathBuf], pinned: &[PathBuf], names: &Names) -> Vec<Bookmark> {
+    let mut tree = Vec::new();
+    for path in tiles.iter().chain(pinned) {
+        let name = place_names::shown_name(names, path).unwrap_or_default();
+        add_named(&mut tree, &path.to_string_lossy(), &name, false);
+    }
+    tree
+}
+
+/// Fills `bookmarks` once, from the favorites the sidebar was showing, when a loaded file has
+/// none. An explicit list (including an empty one) is left alone. Called again does nothing.
+pub(crate) fn ensure(cx: &mut gpui::App, places: &[Place]) {
+    let store = SettingsStore::global(cx);
+    let ready = {
+        let state = store.read(cx);
+        state.loaded && state.settings.bookmarks.is_none() && !places.is_empty()
+    };
+    if !ready {
+        return;
+    }
+    let places = places.to_vec();
+    store.update(cx, |store, cx| {
+        store.update(|settings| seed_if_absent(settings, &places), cx);
+    });
+}
+
+fn seed_if_absent(settings: &mut Settings, places: &[Place]) {
+    if settings.bookmarks.is_some() {
+        return;
+    }
+    let tiles = settings.tiles(places);
+    settings.bookmarks = Some(from_legacy(
+        &tiles,
+        &settings.pinned,
+        &settings.favorite_names,
+    ));
+}
+
+/// The node's children when `parent` is a group. The root when `parent` is empty.
+pub(crate) fn group_children<'a>(tree: &'a [Bookmark], parent: &[usize]) -> Option<&'a [Bookmark]> {
+    if parent.is_empty() {
+        return Some(tree);
+    }
+    let node = node_ref(tree, parent)?;
+    node.is_group().then_some(node.children.as_slice())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tidy_path_keeps_a_drive_root_and_drops_a_trailing_slash() {
+        assert_eq!(tidy_path(r"  D:  "), r"D:\");
+        assert_eq!(tidy_path(r"D:\"), r"D:\");
+        assert_eq!(tidy_path(r"C:\Work\"), r"C:\Work");
+        assert_eq!(tidy_path("  "), "");
+    }
+
+    #[test]
+    fn a_path_is_kept_once_ignoring_case() {
+        let mut tree = Vec::new();
+        assert!(add_named(&mut tree, r"C:\Work", "Work", false));
+        assert!(!add_named(&mut tree, r"c:\work\", "", false));
+        assert!(add_named(&mut tree, r"C:\Notes.txt", "", true));
+        assert_eq!(tree.len(), 2);
+        assert!(tree[1].file);
+        assert!(contains_path(&tree, r"C:\WORK"));
+    }
+
+    #[test]
+    fn groups_rename_and_delete() {
+        let mut tree = Vec::new();
+        let group = insert_group(&mut tree, &[], 0, "Places").unwrap();
+        assert!(add_named(&mut tree, r"C:\A", "", false));
+        add_links(&mut tree, &group, &[PathBuf::from(r"C:\B")]);
+        assert_eq!(tree[0].children.len(), 1);
+        assert!(rename_at(&mut tree, &group, "  Desk  "));
+        assert_eq!(tree[0].name, "Desk");
+        let long = "n".repeat(90);
+        assert!(rename_at(&mut tree, &group, &long));
+        assert_eq!(tree[0].name.chars().count(), 80);
+        assert!(!rename_at(&mut tree, &group, "   "));
+        assert!(delete_at(&mut tree, &group));
+        assert_eq!(tree.len(), 1);
+        assert_eq!(tree[0].path, r"C:\A");
+    }
+
+    #[test]
+    fn a_drop_moves_before_into_and_after_a_group() {
+        let mut tree = vec![
+            Bookmark::leaf(r"C:\A", "", false),
+            Bookmark::group("Box"),
+            Bookmark::leaf(r"C:\C", "", false),
+        ];
+        add_links(&mut tree, &[1], &[PathBuf::from(r"C:\B")]);
+        let moved = apply_drop(&mut tree, &[2], &[0], 0).unwrap();
+        assert_eq!(moved, vec![0]);
+        assert_eq!(tree[0].path, r"C:\C");
+        let into = apply_drop(&mut tree, &[0], &[1], 1).unwrap();
+        assert_eq!(into, vec![0, 1]);
+        assert!(tree[0].is_group());
+        assert_eq!(tree[0].children.len(), 2);
+        assert_eq!(drop_zone(true, 1, 20), 0);
+        assert_eq!(drop_zone(true, 10, 20), 1);
+        assert_eq!(drop_zone(false, 1, 20), 0);
+        assert_eq!(drop_zone(false, 15, 20), 2);
+    }
+
+    #[test]
+    fn unknown_kind_and_extra_keys_round_trip() {
+        let raw = r#"[{"name":"Go","kind":"url","path":"https://example","item":{"kind":"url","memo":"x"}},{"name":"Later","server":{"kind":"sftp","host":"nas"}}]"#;
+        let tree: Vec<Bookmark> = serde_json::from_str(raw).unwrap();
+        assert!(tree[0].launches());
+        assert!(!tree[0].is_group());
+        assert!(tree[1].is_group());
+        assert_eq!(tree[1].extra["server"]["host"], "nas");
+        let back = serde_json::to_value(&tree).unwrap();
+        assert_eq!(back[0]["kind"], "url");
+        assert_eq!(back[0]["item"]["memo"], "x");
+        assert_eq!(back[1]["server"]["kind"], "sftp");
+        assert!(back[1].get("path").is_none());
+        let again: Vec<Bookmark> = serde_json::from_value(back).unwrap();
+        assert_eq!(again, tree);
+    }
+
+    #[test]
+    fn legacy_favorites_become_folder_links_once() {
+        let tiles = [PathBuf::from(r"C:\Users\u\Desktop")];
+        let pinned = [
+            PathBuf::from(r"D:\projects"),
+            PathBuf::from(r"C:\Users\u\Desktop"),
+        ];
+        let mut names = Names::new();
+        names.insert(
+            place_names::key(std::path::Path::new(r"D:\projects")),
+            "Projects".into(),
+        );
+        let tree = from_legacy(&tiles, &pinned, &names);
+        assert_eq!(tree.len(), 2);
+        assert_eq!(tree[0].path, r"C:\Users\u\Desktop");
+        assert!(!tree[0].file);
+        assert_eq!(
+            tree[1].name,
+            place_names::shown_name(&names, std::path::Path::new(r"D:\projects")).unwrap()
+        );
+        assert_eq!(tree[1].path, r"D:\projects");
+    }
+}

@@ -53,8 +53,8 @@ fn an_old_settings_file_has_no_tab_column_width() {
 }
 
 /// Lock is the pinned flag: Ctrl+W, close-all and close-others leave it. Its color is in the
-/// session. The tab column sits to the right of the favorites and hides when tabs are horizontal
-/// or the sidebar is collapsed; the horizontal bar shows the tabs then.
+/// session. The tab column is the whole left side and hides when tabs are horizontal or the
+/// sidebar is collapsed; the horizontal bar shows the tabs then.
 #[gpui::test]
 #[expect(
     clippy::too_many_lines,
@@ -76,12 +76,13 @@ fn the_tab_column_locks_and_colors(cx: &mut TestAppContext) {
     cx.run_until_parked();
 
     let column = cx.debug_bounds("tab-column").expect("the tab column");
-    let favorites = cx
-        .debug_bounds("sidebar-places-frame")
-        .expect("the favorites column");
     assert!(
-        column.left() + gpui::px(1.) >= favorites.right(),
-        "the tab column is to the right: {column:?} beside {favorites:?}"
+        cx.debug_bounds("sidebar-places-frame").is_none(),
+        "favorites are on the bookmarks bar, not beside the tabs"
+    );
+    assert!(
+        column.left() <= gpui::px(1.),
+        "the tab column is the left side: {column:?}"
     );
     assert!(cx.debug_bounds("new-tab").is_some());
 

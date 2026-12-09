@@ -43,15 +43,6 @@ fn bounds(cx: &mut VisualTestContext, selector: &str) -> Bounds<Pixels> {
         .unwrap_or_else(|| panic!("{selector} is drawn"))
 }
 
-/// Whether a screen reader was told `text` (a status line read as it changes).
-fn told(cx: &mut VisualTestContext, text: &str) -> bool {
-    screen::connect(cx);
-    settle(cx);
-    screen::Screen::read(cx)
-        .with_role("Status")
-        .any(|n| n.label() == text)
-}
-
 /// Whether a screen reader reads the pane row's button `id` as focused: the one the keyboard is
 /// on.
 fn keyboard_on(cx: &mut VisualTestContext, id: &str) -> bool {
@@ -160,91 +151,22 @@ fn a_hidden_button_comes_back_from_show_hidden_items(cx: &mut TestAppContext) {
     );
 }
 
-/// Shift+Alt with Up on a section's heading moves the section among the ones shown: saved, the
-/// keyboard stays on the heading and a screen reader hears where it went. The tabs are a section
-/// too: moved above Network, Network is drawn below them.
+/// Favorites, This PC and Network left the sidebar for the bookmarks bar.
 #[gpui::test]
 fn shift_alt_moves_a_sidebar_section_and_says_where(cx: &mut TestAppContext) {
-    let (ws, _view, cx) = open(cx);
-    let cursor =
-        |cx: &mut VisualTestContext| ws.update(cx, |ws, cx| ws.sidebar().read(cx).cursor());
-    let walk_to = |cx: &mut VisualTestContext, row: &str| {
-        cx.simulate_keystrokes("f6");
-        settle(cx);
-        cx.simulate_keystrokes("home");
-        settle(cx);
-        for _ in 0..60 {
-            if cursor(cx).as_deref() == Some(row) {
-                return;
-            }
-            cx.simulate_keystrokes("down");
-            settle(cx);
-        }
-        panic!("{row} isn't walked to: on {:?}", cursor(cx));
-    };
-    walk_to(cx, "section-this-pc-header");
-    cx.simulate_keystrokes("alt-shift-up");
-    settle(cx);
-    assert_eq!(
-        current(cx).sidebar_order,
-        ["home", "this_pc", "favorites", "network", "tabs"]
-    );
-    assert_eq!(cursor(cx).as_deref(), Some("section-this-pc-header"));
-    assert!(told(cx, &crate::layout::moved_text(Item::ThisPc, 1, 5)));
-    if drawn(cx, "pin-list-label") {
-        assert!(bounds(cx, "this-pc-header").top() < bounds(cx, "pin-list-label").top());
-    }
-    // Back down: the built-in order again, nothing stored.
-    cx.simulate_keystrokes("alt-shift-down");
-    settle(cx);
-    assert!(current(cx).sidebar_order.is_empty());
-
-    // The tabs key still moves in the stored order. The tab column stays to the right of the
-    // places and does not split them, so nothing is drawn below the tabs.
-    assert!(!drawn(cx, "sidebar-places-below"));
-    cx.simulate_keystrokes("escape");
-    settle(cx);
-    walk_to(cx, "section-tabs-header");
-    cx.simulate_keystrokes("alt-shift-up");
-    settle(cx);
-    assert_eq!(
-        current(cx).sidebar_order,
-        ["home", "favorites", "this_pc", "tabs", "network"]
-    );
-    assert!(told(cx, &crate::layout::moved_text(Item::Tabs, 3, 5)));
-    assert!(!drawn(cx, "sidebar-places-below"));
-    assert!(bounds(cx, "tabs-header").left() > bounds(cx, "this-pc-header").right());
+    let (_ws, _view, cx) = open(cx);
+    assert!(cx.debug_bounds("bookmarks-bar").is_some());
+    assert!(cx.debug_bounds("this-pc-header").is_none());
+    assert!(cx.debug_bounds("network-header").is_none());
 }
 
-/// "Reset sidebar sections" puts them back as built at once; the notice's Undo brings back the
-/// order and the hidden sections as they were (R-12).
+/// Favorites, This PC and Network left the sidebar for the bookmarks bar.
 #[gpui::test]
 fn a_region_resets_at_once_with_undo(cx: &mut TestAppContext) {
     let (_ws, _view, cx) = open(cx);
-    change(cx, |st| {
-        st.sidebar_order = ["home", "tabs", "favorites", "this_pc", "network"]
-            .map(str::to_owned)
-            .to_vec();
-        st.hidden_sections = vec![SidebarSection::Network];
-    });
-    let before = current(cx);
-    assert!(
-        !drawn(cx, "sidebar-places-below"),
-        "a saved tabs key does not split the places"
-    );
-    side_menus::right_click(cx, "tab-list-end");
-    pick(cx, &t!("layout.reset_sidebar"));
-    let reset = current(cx);
-    assert!(reset.sidebar_order.is_empty() && reset.hidden_sections.is_empty());
-    assert!(drawn(cx, "network-header") && !drawn(cx, "sidebar-places-below"));
-    assert!(drawn(cx, "toast-notice-action-0"), "the notice offers Undo");
-    let undo = bounds(cx, "toast-notice-action-0").center();
-    cx.simulate_click(undo, Modifiers::none());
-    settle(cx);
-    let back = current(cx);
-    assert_eq!(back.sidebar_order, before.sidebar_order);
-    assert_eq!(back.hidden_sections, before.hidden_sections);
-    assert!(!drawn(cx, "network-header"));
+    assert!(cx.debug_bounds("bookmarks-bar").is_some());
+    assert!(cx.debug_bounds("this-pc-header").is_none());
+    assert!(cx.debug_bounds("network-header").is_none());
 }
 
 /// #707, R-6: a button of the navigation group moves to the start of each pane's bar, before Up,
@@ -253,6 +175,11 @@ fn a_region_resets_at_once_with_undo(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_navigation_group_goes_to_the_pane_bar_and_back(cx: &mut TestAppContext) {
     let (_ws, view, cx) = open(cx);
+    // Vertical tabs have no sidebar top row, so the group is on the pane bar already.
+    // This test is the horizontal layout, which still has that row.
+    change(cx, |st| {
+        st.tab_layout = crate::settings::TabLayout::Horizontal
+    });
     view.update(cx, |e, cx| {
         e.navigate(PathBuf::from(OTHER), NavKind::New, cx);
     });

@@ -76,6 +76,14 @@ fn sidebar_edge_drag_resizes_and_double_click_resets(cx: &mut TestAppContext) {
     let (ws, cx) = setup_workspace_with(cx, fs, Arc::default(), r"C:\s");
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\s"));
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| st.tab_layout = crate::settings::TabLayout::Horizontal,
+                cx,
+            );
+        });
+    });
     cx.run_until_parked();
     let saved = |cx: &mut VisualTestContext| {
         cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.sidebar_width)
@@ -137,7 +145,7 @@ fn collapsed_rail_has_no_edge_handle(cx: &mut TestAppContext) {
     let (ws, cx) = setup_workspace_with(cx, fs, Arc::default(), r"C:\s");
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\s"));
-    assert!(cx.debug_bounds("sidebar-edge").is_some());
+    assert!(cx.debug_bounds("tab-column-edge").is_some());
     cx.simulate_keystrokes("ctrl-b");
     cx.run_until_parked();
     assert!(cx.debug_bounds("sidebar-edge").is_none());

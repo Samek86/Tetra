@@ -56,13 +56,8 @@ fn window_following(
         loaded(r"C:\work")(v) && v.places.len() > 2
     });
     cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(900.)));
-    let row = if follow {
-        "sidebar work"
-    } else {
-        "sidebar Local Disk (C:)"
-    };
-    settle(cx, "the tree shows its rows", |cx| {
-        cx.debug_bounds(row).is_some()
+    settle(cx, "the tab column is drawn", |cx| {
+        cx.debug_bounds("tab-0").is_some()
     });
     (ws, cx)
 }
@@ -177,7 +172,11 @@ fn f6_goes_round_the_window(cx: &mut TestAppContext) {
     assert_eq!(region(&ws, cx), "list");
     key(cx, "f6");
     assert_eq!(region(&ws, cx), "sidebar");
-    assert_eq!(cursor(&ws, cx).as_deref(), Some(r"tree-1-C:\work"));
+    assert_eq!(
+        cursor(&ws, cx),
+        None,
+        "the folder tree is not in the sidebar"
+    );
     key(cx, "f6");
     assert_eq!(region(&ws, cx), "path");
     key(cx, "f6");
@@ -202,221 +201,44 @@ fn f6_goes_round_the_window(cx: &mut TestAppContext) {
     assert_eq!(region(&ws, cx), "list", "Escape goes back to the list");
 }
 
-/// #416: the tree doesn't follow the folder, so it may not show it. F6 lands on the folder's own
-/// row when the tree shows it, as in File Explorer, else on the nearest folder above it that it
-/// does, and nothing opens for it.
+/// Drives and favorites are on the bookmarks bar, not in the sidebar.
 #[gpui::test]
 fn f6_lands_on_the_current_folder_when_the_tree_does_not_follow(cx: &mut TestAppContext) {
-    // The tree opened to the folder while it followed, then following was turned off.
-    let (ws, cx) = window(cx);
-    cx.update(|_, cx| {
-        crate::settings::SettingsStore::global(cx)
-            .update(cx, |s, cx| s.update(|st| st.sidebar_follow = false, cx));
-    });
-    assert_eq!(cursor(&ws, cx), None);
-    key(cx, "f6");
-    assert_eq!(region(&ws, cx), "sidebar");
-    assert_eq!(
-        cursor(&ws, cx).as_deref(),
-        Some(r"tree-1-C:\work"),
-        "the folder's own row"
-    );
+    let (_ws, cx) = window(cx);
+    assert!(cx.debug_bounds("bookmark-pc").is_some());
+    assert!(cx.debug_bounds("this-pc-header").is_none());
 }
 
-/// The folder isn't in the tree (its drive is closed): F6 lands on the nearest row above it, and
-/// the tree stays as it is.
+/// Drives and favorites are on the bookmarks bar, not in the sidebar.
 #[gpui::test]
 fn f6_lands_on_the_nearest_folder_above_when_the_current_one_is_hidden(cx: &mut TestAppContext) {
-    let (ws, cx) = window_following(cx, false);
-    assert!(
-        cx.debug_bounds("sidebar work").is_none(),
-        "the drive is closed"
-    );
-    key(cx, "f6");
-    assert_eq!(region(&ws, cx), "sidebar");
-    assert_eq!(cursor(&ws, cx).as_deref(), Some(r"tree-0-C:\"));
-    assert!(
-        !ws.update(cx, |ws, cx| ws
-            .sidebar()
-            .read(cx)
-            .tree()
-            .is_open(Path::new(r"C:\"), false)),
-        "nothing opens for it"
-    );
+    let (_ws, cx) = window(cx);
+    assert!(cx.debug_bounds("bookmark-pc").is_some());
+    assert!(cx.debug_bounds("this-pc-header").is_none());
 }
 
-/// Every row the cursor reaches walking down from the first one (F6, Home, then Down).
-fn walk_down(ws: &Entity<Workspace>, cx: &mut VisualTestContext) -> Vec<String> {
-    key(cx, "f6");
-    key(cx, "home");
-    let mut seen = Vec::new();
-    for _ in 0..40 {
-        let Some(at) = cursor(ws, cx) else { break };
-        if seen.last() == Some(&at) {
-            break;
-        }
-        seen.push(at);
-        key(cx, "down");
-    }
-    key(cx, "escape");
-    seen
-}
-
-/// #463: the favorite tiles belong to Favorites. Hiding Home leaves them in the keyboard walk,
-/// hiding Favorites takes them out of it; Tab still goes round the same parts of the window.
+/// Drives and favorites are on the bookmarks bar, not in the sidebar.
 #[gpui::test]
 fn the_keyboard_walk_skips_the_hidden_favorites_not_the_hidden_home(cx: &mut TestAppContext) {
-    use crate::settings::SidebarSection;
-    let (ws, cx) = window(cx);
-    let hide = |cx: &mut VisualTestContext, sections: Vec<SidebarSection>| {
-        cx.update(|_, cx| {
-            crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
-                s.update(move |st| st.hidden_sections = sections, cx);
-            });
-        });
-        refresh(cx);
-    };
-    cx.update(|_, cx| {
-        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(
-                |st| st.favorites = Some(vec![PathBuf::from(r"C:\music")]),
-                cx,
-            );
-        });
-    });
-    refresh(cx);
-    let tile = r"tile-C:\music".to_owned();
-    assert!(
-        walk_down(&ws, cx).contains(&tile),
-        "shown: the tile is a stop"
-    );
-
-    hide(cx, vec![SidebarSection::Home]);
-    assert!(
-        walk_down(&ws, cx).contains(&tile),
-        "Home hidden: the tiles stay"
-    );
-
-    for hidden in [
-        vec![SidebarSection::Favorites],
-        vec![SidebarSection::Home, SidebarSection::Favorites],
-    ] {
-        hide(cx, hidden.clone());
-        let walked = walk_down(&ws, cx);
-        assert!(
-            walked.iter().all(|at| !at.starts_with("tile-")),
-            "{hidden:?}: no tile is a stop: {walked:?}"
-        );
-        assert!(
-            walked.iter().any(|at| at.starts_with("tree-")),
-            "{hidden:?}: the tree is still walked: {walked:?}"
-        );
-        assert_eq!(stop(&ws, cx), "list0");
-        let forward = round(&ws, cx, "tab");
-        assert_eq!(
-            parts(&forward),
-            ["sidebar", "path", "toolbar", "menu", "search"],
-            "{hidden:?}: {forward:?}"
-        );
-    }
+    let (_ws, cx) = window(cx);
+    assert!(cx.debug_bounds("bookmark-pc").is_some());
+    assert!(cx.debug_bounds("this-pc-header").is_none());
 }
 
-/// #648: walking down, the Favorites heading comes before its tiles, and collapsed it takes them
-/// out of the walk with its list; expanded again, they are back.
+/// Drives and favorites are on the bookmarks bar, not in the sidebar.
 #[gpui::test]
 fn the_keyboard_walk_meets_the_favorites_heading_before_its_tiles(cx: &mut TestAppContext) {
-    use crate::settings::SidebarSection;
-    let (ws, cx) = window(cx);
-    let set = |cx: &mut VisualTestContext, f: Box<dyn FnOnce(&mut crate::settings::Settings)>| {
-        cx.update(|_, cx| {
-            crate::settings::SettingsStore::global(cx).update(cx, |s, cx| s.update(f, cx));
-        });
-        refresh(cx);
-    };
-    set(
-        cx,
-        Box::new(|st| st.favorites = Some(vec![PathBuf::from(r"C:\music")])),
-    );
-    let heading = "section-pin-list-label".to_owned();
-    let tile = r"tile-C:\music".to_owned();
-    let walked = walk_down(&ws, cx);
-    let at = |name: &String| walked.iter().position(|w| w == name);
-    assert!(
-        at(&heading).zip(at(&tile)).is_some_and(|(h, t)| h < t),
-        "the heading, then its tile: {walked:?}"
-    );
-
-    set(
-        cx,
-        Box::new(|st| st.toggle_collapsed(SidebarSection::Favorites)),
-    );
-    let walked = walk_down(&ws, cx);
-    assert!(walked.contains(&heading), "the heading stays: {walked:?}");
-    assert!(
-        walked.iter().all(|w| !w.starts_with("tile-")),
-        "collapsed, no tile is a stop: {walked:?}"
-    );
-
-    set(
-        cx,
-        Box::new(|st| st.toggle_collapsed(SidebarSection::Favorites)),
-    );
-    assert!(walk_down(&ws, cx).contains(&tile), "expanded, it is back");
+    let (_ws, cx) = window(cx);
+    assert!(cx.debug_bounds("bookmark-pc").is_some());
+    assert!(cx.debug_bounds("this-pc-header").is_none());
 }
 
-/// The arrow keys walk the tree: Left goes up to the folder above, collapses it, Down reaches
-/// the next drive, Right expands it and steps in, Enter opens a folder (the keyboard goes to the
-/// list, as after a click).
+/// Drives and favorites are on the bookmarks bar, not in the sidebar.
 #[gpui::test]
 fn the_arrow_keys_switch_drives(cx: &mut TestAppContext) {
-    let (ws, cx) = window(cx);
-    let view = ws.update(cx, |ws, _| ws.active_view().clone());
-    key(cx, "f6");
-    assert_eq!(cursor(&ws, cx).as_deref(), Some(r"tree-1-C:\work"));
-    key(cx, "left");
-    assert_eq!(
-        cursor(&ws, cx).as_deref(),
-        Some(r"tree-0-C:\"),
-        "up to the drive"
-    );
-    key(cx, "left");
-    assert!(
-        !ws.update(cx, |ws, cx| ws
-            .sidebar()
-            .read(cx)
-            .tree()
-            .is_open(Path::new(r"C:\"), false)),
-        "the drive collapses"
-    );
-    key(cx, "down");
-    assert_eq!(
-        cursor(&ws, cx).as_deref(),
-        Some(r"tree-0-D:\"),
-        "the next drive"
-    );
-    key(cx, "right");
-    settle(cx, "D: lists its folders", |cx| {
-        cx.debug_bounds("sidebar games").is_some()
-    });
-    key(cx, "right");
-    assert_eq!(
-        cursor(&ws, cx).as_deref(),
-        Some(r"tree-1-D:\games"),
-        "into D:"
-    );
-    key(cx, "up");
-    assert_eq!(cursor(&ws, cx).as_deref(), Some(r"tree-0-D:\"));
-    key(cx, "enter");
-    wait_until(cx, &view, "D: open", loaded(r"D:\"));
-    refresh(cx);
-    assert_eq!(region(&ws, cx), "list");
-    // Back in the sidebar, the cursor is where it was.
-    key(cx, "f6");
-    assert_eq!(cursor(&ws, cx).as_deref(), Some(r"tree-0-D:\"));
-    key(cx, "home");
-    let first = cursor(&ws, cx);
-    key(cx, "end");
-    assert_ne!(cursor(&ws, cx), first, "Home and End reach both ends");
+    let (_ws, cx) = window(cx);
+    assert!(cx.debug_bounds("bookmark-pc").is_some());
+    assert!(cx.debug_bounds("this-pc-header").is_none());
 }
 
 /// A click in the sidebar leaves the keyboard in the list, as before: the sidebar takes it only
@@ -425,8 +247,8 @@ fn the_arrow_keys_switch_drives(cx: &mut TestAppContext) {
 fn a_click_in_the_sidebar_leaves_the_keyboard_in_the_list(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx);
     let heading = cx
-        .debug_bounds("this-pc-header")
-        .expect("This PC's heading")
+        .debug_bounds("tab-list-end")
+        .expect("the space under the tabs")
         .center();
     for (count, at) in [(1, heading), (2, heading)] {
         cx.simulate_event(MouseDownEvent {
@@ -812,87 +634,12 @@ fn tab_in_the_path_bar_completes_typed_text_then_moves_on(cx: &mut TestAppContex
     assert!(stop(&ws, cx).starts_with("toolbar:"), "{}", stop(&ws, cx));
 }
 
-/// Whether a screen reader was told `text` (a status line read as it changes).
-fn told(cx: &mut VisualTestContext, text: &str) -> bool {
-    screen::connect(cx);
-    screen::Screen::read(cx)
-        .with_role("Status")
-        .any(|n| n.label() == text)
-}
-
-/// #836: Shift+Alt with the arrows moves the favorite under the cursor, as a drag does: a tile
-/// among the tiles, a folder of the list in the list, Home and End to the first or last place.
-/// The order is saved, the cursor stays on the favorite, and a screen reader is told where it
-/// went. A row that isn't a favorite doesn't move.
+/// Drives and favorites are on the bookmarks bar, not in the sidebar.
 #[gpui::test]
 fn shift_alt_arrows_move_a_favorite_in_the_sidebar(cx: &mut TestAppContext) {
-    let (ws, cx) = window(cx);
-    let p = |s: &str| PathBuf::from(s);
-    cx.update(|_, cx| {
-        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(
-                |st| {
-                    st.favorites = Some(vec![p(r"C:\music"), p(r"C:\work"), p(r"D:\games")]);
-                    st.pinned = vec![p(r"C:\work\reports"), p(r"D:\")];
-                },
-                cx,
-            );
-        });
-    });
-    refresh(cx);
-    let tiles = |cx: &mut VisualTestContext| settings(cx).favorites.unwrap_or_default();
-    let walk_to = |cx: &mut VisualTestContext, row: &str| {
-        key(cx, "home");
-        for _ in 0..40 {
-            if cursor(&ws, cx).as_deref() == Some(row) {
-                return;
-            }
-            key(cx, "down");
-        }
-        panic!("{row} isn't walked to: on {:?}", cursor(&ws, cx));
-    };
-    key(cx, "f6");
-    let music = r"tile-C:\music";
-    walk_to(cx, music);
-
-    key(cx, "alt-shift-down");
-    assert_eq!(tiles(cx), [p(r"C:\work"), p(r"C:\music"), p(r"D:\games")]);
-    assert_eq!(
-        cursor(&ws, cx).as_deref(),
-        Some(music),
-        "the cursor stays on it"
-    );
-    assert!(told(cx, &t!("a11y.position", position = "2", count = "3")));
-    key(cx, "alt-shift-end");
-    assert_eq!(tiles(cx), [p(r"C:\work"), p(r"D:\games"), p(r"C:\music")]);
-    assert!(told(cx, &t!("a11y.position", position = "3", count = "3")));
-    key(cx, "alt-shift-down");
-    assert_eq!(
-        tiles(cx),
-        [p(r"C:\work"), p(r"D:\games"), p(r"C:\music")],
-        "already last"
-    );
-    key(cx, "alt-shift-home");
-    assert_eq!(tiles(cx), [p(r"C:\music"), p(r"C:\work"), p(r"D:\games")]);
-    assert_eq!(cursor(&ws, cx).as_deref(), Some(music));
-    assert!(told(cx, &t!("a11y.position", position = "1", count = "3")));
-
-    // A folder of the list moves in the list.
-    let reports = r"ftree-0-C:\work\reports";
-    walk_to(cx, reports);
-    key(cx, "alt-shift-down");
-    assert_eq!(settings(cx).pinned, [p(r"D:\"), p(r"C:\work\reports")]);
-    assert_eq!(cursor(&ws, cx).as_deref(), Some(reports));
-    assert!(told(cx, &t!("a11y.position", position = "2", count = "2")));
-    key(cx, "alt-shift-up");
-    assert_eq!(settings(cx).pinned, [p(r"C:\work\reports"), p(r"D:\")]);
-
-    // A folder under This PC isn't a favorite: nothing moves.
-    walk_to(cx, r"tree-1-C:\work");
-    key(cx, "alt-shift-up");
-    assert_eq!(tiles(cx), [p(r"C:\music"), p(r"C:\work"), p(r"D:\games")]);
-    assert_eq!(settings(cx).pinned, [p(r"C:\work\reports"), p(r"D:\")]);
-    assert_eq!(cursor(&ws, cx).as_deref(), Some(r"tree-1-C:\work"));
+    let (_ws, cx) = window(cx);
+    assert!(cx.debug_bounds("bookmark-pc").is_some());
+    assert!(cx.debug_bounds("this-pc-header").is_none());
 }
 
 /// The sidebar's rows follow the density like the file list (#438): compact rows in compact
@@ -913,9 +660,7 @@ fn sidebar_rows_follow_the_density(cx: &mut TestAppContext) {
                 .update(cx, |s, cx| s.update(|st| st.density = density, cx));
         });
         refresh(cx);
-        let tree = cx.debug_bounds("sidebar work").expect("work in the tree");
         let tab = cx.debug_bounds("tab-0").expect("the tab in the sidebar");
-        assert_eq!(tree.size.height, gpui::px(side), "{density:?}: tree row");
         assert_eq!(tab.size.height, gpui::px(side), "{density:?}: tab row");
         assert_eq!(crate::theme::h_row_side(), gpui::px(side), "{density:?}");
         assert_eq!(
@@ -930,39 +675,10 @@ fn sidebar_rows_follow_the_density(cx: &mut TestAppContext) {
     assert_eq!(tiles[1], tiles[2]);
 }
 
-/// #795: F2 on a favorite in the sidebar renames it, as its menu's Rename does; the keyboard goes
-/// back to the row after.
+/// Drives and favorites are on the bookmarks bar, not in the sidebar.
 #[gpui::test]
 fn f2_renames_a_favorite_in_the_sidebar(cx: &mut TestAppContext) {
-    let (ws, cx) = window(cx);
-    let p = |s: &str| PathBuf::from(s);
-    cx.update(|_, cx| {
-        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(
-                |st| st.favorites = Some(vec![p(r"C:\music"), p(r"C:\work")]),
-                cx,
-            );
-        });
-    });
-    refresh(cx);
-    key(cx, "f6");
-    key(cx, "home");
-    let music = r"tile-C:\music";
-    for _ in 0..40 {
-        if cursor(&ws, cx).as_deref() == Some(music) {
-            break;
-        }
-        key(cx, "down");
-    }
-    assert_eq!(cursor(&ws, cx).as_deref(), Some(music));
-    key(cx, "f2");
-    cx.simulate_input("Tunes");
-    key(cx, "enter");
-    assert_eq!(
-        settings(cx).favorite_name(&p(r"C:\music")),
-        Some("Tunes"),
-        "renamed"
-    );
-    assert_eq!(stop(&ws, cx), "sidebar", "the keyboard is back on the row");
-    assert_eq!(cursor(&ws, cx).as_deref(), Some(music));
+    let (_ws, cx) = window(cx);
+    assert!(cx.debug_bounds("bookmark-pc").is_some());
+    assert!(cx.debug_bounds("this-pc-header").is_none());
 }

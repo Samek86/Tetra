@@ -1051,31 +1051,16 @@ impl Render for Sidebar {
         if self.frame_wanted.take() {
             window.request_animation_frame();
         }
-        // Vertical tabs: the favorites column keeps `sidebar_width`, and the tab column sits to
-        // its right. Collapsed or horizontal: this view is only the favorites column or the rail.
-        if !theme::tab_column_open() {
-            return column.into_any_element();
+        // Vertical tabs: the left side is the tab column only. Favorites, This PC and Network
+        // live on the bookmarks bar. Collapsed or horizontal: this view is the remaining column
+        // or the rail.
+        if theme::tab_column_open() {
+            return div()
+                .size_full()
+                .child(self.render_tab_column(cx))
+                .into_any_element();
         }
-        div()
-            .size_full()
-            .flex()
-            .flex_row()
-            .child(
-                div()
-                    .w(theme::sidebar_full_width())
-                    .h_full()
-                    .flex_none()
-                    .child(column),
-            )
-            .child(
-                div()
-                    .w(theme::tab_column_width())
-                    .h_full()
-                    .flex_none()
-                    .min_w_0()
-                    .child(self.render_tab_column(cx)),
-            )
-            .into_any_element()
+        column.into_any_element()
     }
 }
 

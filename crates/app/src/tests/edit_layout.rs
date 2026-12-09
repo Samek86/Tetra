@@ -170,7 +170,7 @@ fn done_keeps_the_changes_and_esc_puts_them_back(cx: &mut TestAppContext) {
         over(cx, "layout-pane-bar", "path-bar") || drawn(cx, "layout-pane-bar"),
         "its bar is over the pane row"
     );
-    assert!(over(cx, "layout-piece-network", "network-header"));
+    assert!(!drawn(cx, "network-header"));
     let cut = read_as("sel.cut", "layout.tag_selection");
     tab_to(cx, &cut);
     cx.simulate_keystrokes("alt-shift-left");
@@ -350,8 +350,7 @@ fn the_bin_hides_and_a_click_shows(cx: &mut TestAppContext) {
     drag(cx, "layout-piece-network", "layout-tray");
     assert_eq!(current(cx).hidden_sections, [SidebarSection::Network]);
     assert!(!drawn(cx, "network-header"));
-    assert!(drawn(cx, "hidden-section-network"), "faded where it was");
-    assert!(over(cx, "layout-piece-network", "hidden-section-network"));
+    assert!(!drawn(cx, "hidden-section-network"));
 
     let refused = t!("layout.cant_hide", name = t!("layout.back")).into_owned();
     let at = hold(cx, "layout-piece-back", "layout-tray");
@@ -431,7 +430,8 @@ fn the_editor_works_from_the_keyboard(cx: &mut TestAppContext) {
     settle(cx);
     assert!(!drawn(cx, "layout-editor"));
     assert_eq!(place(cx, Item::Back), NavPlace::SidebarTop);
-    assert!(!drawn(cx, "pane-nav"));
+    // Vertical tabs draw that row on the pane bar; the favorites column is not there.
+    assert!(drawn(cx, "pane-nav"));
 }
 
 /// The preview shows the editor's bar as the pane draws it in one state: with files selected,
@@ -475,16 +475,16 @@ fn an_empty_sidebar_goes_and_comes_back_to_edit(cx: &mut TestAppContext) {
 
     click(cx, "edit-layout");
     assert!(drawn(cx, "sidebar-column"), "back while editing");
-    assert!(drawn(cx, "hidden-section-network"));
-    click(cx, "layout-piece-network");
+    assert!(drawn(cx, "hidden-section-shelf"));
+    click(cx, "layout-piece-shelf");
     assert!(
         current(cx)
             .hidden_sections
             .iter()
-            .all(|s| *s != SidebarSection::Network)
+            .all(|s| *s != SidebarSection::Shelf)
     );
     click(cx, "layout-done");
-    assert!(drawn(cx, "sidebar-column") && drawn(cx, "network-header"));
+    assert!(drawn(cx, "sidebar-column") && drawn(cx, "shelf-row"));
     assert!(!drawn(cx, "window-lead"));
 }
 
@@ -623,7 +623,10 @@ fn the_region_names_stay_apart_and_in_the_window(cx: &mut TestAppContext) {
             sidebar.bottom() <= window.height,
             "{case}: the sidebar's outline is in"
         );
-        let rows = bounds(cx, "sidebar-places-frame");
+        let rows = cx
+            .debug_bounds("tab-column")
+            .or_else(|| cx.debug_bounds("sidebar"))
+            .expect("the left column");
         assert!(
             sidebar.bottom() + px(0.5) >= rows.bottom().min(window.height - px(1.)),
             "{case}: the sidebar's outline reaches its rows"

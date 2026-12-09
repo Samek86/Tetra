@@ -138,14 +138,22 @@ impl SectionRuns {
         let Some(store) = SettingsStore::try_global(cx) else {
             return Self {
                 sticky_home: true,
-                above: crate::layout::Region::Sidebar.items().to_vec(),
+                above: crate::layout::Region::Sidebar
+                    .items()
+                    .iter()
+                    .copied()
+                    .filter(|item| !on_the_bookmarks_bar(*item))
+                    .collect(),
                 below: Vec::new(),
                 above_drawn: true,
                 below_drawn: false,
             };
         };
         let s = &store.read(cx).settings;
-        let order = crate::layout::order(crate::layout::Region::Sidebar, s);
+        let order = crate::layout::order(crate::layout::Region::Sidebar, s)
+            .into_iter()
+            .filter(|item| !on_the_bookmarks_bar(*item))
+            .collect::<Vec<_>>();
         let shown = |item: &Item| !crate::layout::is_hidden(*item, s);
         let tabs_at = if horizontal {
             None
@@ -182,6 +190,11 @@ impl SectionRuns {
             below_drawn,
         }
     }
+}
+
+/// Favorites, This PC and Network moved onto the bookmarks bar. The sidebar no longer draws them.
+fn on_the_bookmarks_bar(item: Item) -> bool {
+    matches!(item, Item::Favorites | Item::ThisPc | Item::Network)
 }
 
 /// A hidden section's place while the layout editor is open: its icon and name, faded, where

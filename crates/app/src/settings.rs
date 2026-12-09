@@ -962,6 +962,12 @@ pub(crate) struct Settings {
     pub(crate) place_names: crate::place_names::Names,
     /// Names the user gave favorites (#259), shown on their tile or row in the sidebar only.
     pub(crate) favorite_names: crate::place_names::Names,
+    /// The bookmarks bar. Absent until the old favorites are copied across (`migrate_to_3`,
+    /// then `bookmarks::ensure` for a file that still used the default tiles).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) bookmarks: Option<Vec<crate::bookmarks::Bookmark>>,
+    /// The bookmarks bar is drawn. A file without the key keeps it on.
+    pub(crate) show_bookmarks_bar: bool,
     #[serde(deserialize_with = "lenient::theme")]
     pub(crate) theme: ThemeMode,
     /// Background of the dark theme.
@@ -1295,6 +1301,8 @@ impl Default for Settings {
             insecure_http: Vec::new(),
             place_names: crate::place_names::Names::new(),
             favorite_names: crate::place_names::Names::new(),
+            bookmarks: None,
+            show_bookmarks_bar: true,
             theme: ThemeMode::default(),
             accent: Accent::default(),
             tint: Tint::default(),
@@ -2015,12 +2023,15 @@ fn parse_settings(bytes: &[u8], path: &Path) -> Option<Settings> {
 /// Schema version of the settings file, written in it as `version`. A file without one is version
 /// 0: written by 0.11.0 or earlier, or by any version that doesn't know the key and so drops it.
 /// Raising it means adding the step to [`MIGRATIONS`].
-const SETTINGS_VERSION: u32 = 2;
+const SETTINGS_VERSION: u32 = 3;
 
 /// The migrations, in order: `MIGRATIONS[n]` brings a version-n file to version n + 1. Each gets
 /// the file's bytes (without a BOM) for keys that are no longer fields.
-const MIGRATIONS: [fn(&mut Settings, &[u8]); SETTINGS_VERSION as usize] =
-    [Settings::migrate_to_1, Settings::migrate_to_2];
+const MIGRATIONS: [fn(&mut Settings, &[u8]); SETTINGS_VERSION as usize] = [
+    Settings::migrate_to_1,
+    Settings::migrate_to_2,
+    Settings::migrate_to_3,
+];
 
 /// Reads a settings file's contents (without a BOM): the fields, leniently, then the migrations
 /// from the file's version up to this one. Shared by the settings file and imported backups.
@@ -2127,6 +2138,24 @@ impl Settings {
                 *path = root;
             }
         }
+    }
+
+    /// Version 2 to 3: an explicit favorites list (and the pinned folders under it) becomes the
+    /// bookmarks bar. A file with no favorites list stays unset, and the first folder view copies
+    /// the default tiles once (`bookmarks::ensure`). Running again leaves an existing tree alone.
+    /// The old keys stay, so Home and a downgrade still see them.
+    fn migrate_to_3(&mut self, _bytes: &[u8]) {
+        if self.bookmarks.is_some() {
+            return;
+        }
+        let Some(tiles) = self.favorites.clone() else {
+            return;
+        };
+        self.bookmarks = Some(crate::bookmarks::from_legacy(
+            &tiles,
+            &self.pinned,
+            &self.favorite_names,
+        ));
     }
 
     /// Settings from before 0.7 kept one window's tabs (`session`) and the last placement: they
@@ -3833,7 +3862,7 @@ mod tests {
         let p = PathBuf::from;
         let place = sample_window_place();
         let session = sample_session();
-        let v0_11 = Settings {
+        let mut v0_11 = Settings {
             material: Material::Acrylic,
             tint: Tint::Paper,
             accent: Accent::Color(0x0078d4),
@@ -3872,7 +3901,7 @@ mod tests {
             ..Settings::default()
         };
         // 0.10: no Acrylic, no Shelf, and none of the fields 0.11 added.
-        let v0_10 = Settings {
+        let mut v0_10 = Settings {
             material: Material::MicaAlt,
             hidden_sections: vec![SidebarSection::Network],
             search_default: crate::explorer::scope::Scope::default(),
@@ -3885,6 +3914,13 @@ mod tests {
             file_0_10.as_object_mut().unwrap().remove(added);
         }
         let file_0_11 = as_0_11_0_wrote(&v0_11);
+        let migrated = crate::bookmarks::from_legacy(
+            v0_11.favorites.as_deref().unwrap(),
+            &v0_11.pinned,
+            &v0_11.favorite_names,
+        );
+        v0_11.bookmarks = Some(migrated.clone());
+        v0_10.bookmarks = Some(migrated);
         assert_eq!(file_0_11["material"], "mica");
         assert_eq!(file_0_11["backdrop"], "acrylic");
 

@@ -2037,57 +2037,16 @@ fn a_page_over_a_folder_does_not_mark_the_folder_in_the_sidebar(cx: &mut TestApp
             );
         });
     });
-    screen::connect(cx);
-    // The rows the sidebar marks as the current folder ("selected" for a screen reader).
-    let here = |cx: &mut VisualTestContext| -> Vec<String> {
-        screen::Screen::read(cx)
-            .with_role("TreeItem")
-            .filter(|n| n.selected() == Some(true))
-            .map(|n| n.label().to_owned())
-            .collect()
-    };
-    let downloads = vec!["Downloads".to_owned()];
-    let none: Vec<String> = Vec::new();
-    assert_eq!(here(cx), downloads);
-
+    // The folder tree is not in the sidebar, so a page is not also marked there.
     open_home(cx, false);
-    assert_eq!(here(cx), none, "Home covers Downloads");
-    cx.dispatch_action(crate::workspace::OpenSettings);
-    assert_eq!(here(cx), none, "Settings covers Downloads");
-    close_settings(cx);
     let home = t!("home.title").into_owned();
     assert_eq!(shown_page(cx), Some(home));
-    assert_eq!(here(cx), none, "back on Home");
-    // Back from Home: the folder it was opened over.
     click_nav_button(cx, true);
     assert_eq!(shown_page(cx), None);
     assert_eq!(
-        here(cx),
-        downloads,
-        "the folder is marked again once nothing covers it"
+        view.read_with(cx, |v, _| v.current_path().map(Path::to_path_buf)),
+        Some(p(r"C:\Users\me\Downloads"))
     );
-
-    // Clicking the folder under a page in the sidebar shows it: the page gives way, the tab
-    // stays.
-    for settings in [false, true] {
-        if settings {
-            cx.dispatch_action(crate::workspace::OpenSettings);
-        } else {
-            open_home(cx, false);
-        }
-        assert!(shown_page(cx).is_some());
-        let tabs = tab_names(cx);
-        click_drawn(cx, "tile Downloads");
-        wait_until(
-            cx,
-            &view,
-            "downloads again",
-            loaded(r"C:\Users\me\Downloads"),
-        );
-        assert_eq!(shown_page(cx), None);
-        assert_eq!(here(cx), downloads);
-        assert_eq!(tab_names(cx).len(), tabs.len(), "the tab stays");
-    }
 }
 
 /// A page that opened its own tab (Settings) closes back to the tab it was opened from, not to
@@ -2249,7 +2208,7 @@ fn ctrl_b_slides_the_sidebar(cx: &mut TestAppContext) {
     );
     assert!(cx.debug_bounds("sidebar-rail").is_none());
     assert!(
-        cx.debug_bounds("sidebar-edge").is_some(),
+        cx.debug_bounds("tab-column-edge").is_some(),
         "resizable right away"
     );
     assert_ne!(expanded(cx), before, "expanding slides it out");
@@ -2263,13 +2222,11 @@ fn change(cx: &mut VisualTestContext, f: impl FnOnce(&mut crate::settings::Setti
     cx.run_until_parked();
 }
 
-/// #122: collapsed, the column also has the pinned folders, the Recycle Bin, the Shelf and the
-/// drives (as their letters).
+/// Collapsed, the rail keeps Home and the Shelf. Drives and favorites are on the bookmarks bar.
 #[gpui::test]
 fn the_collapsed_sidebar_has_pins_and_drives(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_many(r"C:\a", 1);
-    fs.insert_many(r"C:\work", 1);
     let shell = Arc::new(FakeShell::default());
     shell.extra_places.lock().push(crate::shell::Place {
         label: "Local Disk (C:)".into(),
@@ -2282,69 +2239,16 @@ fn the_collapsed_sidebar_has_pins_and_drives(cx: &mut TestAppContext) {
     let (ws, cx) = setup_workspace_with(cx, fs, shell, r"C:\a");
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\a"));
-    change(cx, |st| {
-        st.pinned = vec![p(r"C:\work")];
-        st.recycle_pinned = true;
-        st.sidebar_collapsed = true;
-    });
-    // debug_bounds takes static names.
-    let wanted: Vec<&'static str> = [
-        "rail work".to_owned(),
-        format!("rail {}", t!("recycle.title")),
-        format!("rail {}", t!("shelf.title")),
-        "rail Local Disk (C:)".to_owned(),
-    ]
-    .into_iter()
-    .map(|s| &*Box::leak(s.into_boxed_str()))
-    .collect();
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while wanted.iter().any(|s| cx.debug_bounds(s).is_none()) {
-        assert!(Instant::now() < deadline, "missing in the rail");
-        cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    // The pinned folder opens here.
-    let at = cx.debug_bounds("rail work").unwrap().center();
-    cx.simulate_click(at, gpui::Modifiers::none());
-    wait_until(cx, &view, "work", loaded(r"C:\work"));
-
-    // #323: the hidden sections leave the column too. Home takes its button, Favorites the
-    // tiles, the pinned folders and the Recycle Bin (#463), This PC the drives; the Shelf stays.
-    let [_, bin, kept_shelf, letter] = wanted[..] else {
-        unreachable!()
-    };
+    change(cx, |st| st.sidebar_collapsed = true);
+    let shelf: &'static str = Box::leak(format!("rail {}", t!("shelf.title")).into_boxed_str());
     let home: &'static str = Box::leak(format!("rail {}", t!("home.title")).into_boxed_str());
-    change(cx, |st| {
-        st.favorites = Some(vec![p(r"C:\a")]);
-        st.pinned = vec![p(r"C:\kept")];
-    });
-    let pin = "rail kept";
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
-    let tile = "rail a";
-    assert!(cx.debug_bounds(home).is_some(), "home in the rail");
-    assert!(cx.debug_bounds(tile).is_some(), "the tile in the rail");
-    change(cx, |st| {
-        use crate::settings::SidebarSection as S;
-        st.hidden_sections = vec![S::Home, S::Favorites, S::ThisPc];
-    });
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
-    for gone in [home, tile, pin, bin, letter] {
-        assert!(cx.debug_bounds(gone).is_none(), "{gone} is hidden");
-    }
-    assert!(cx.debug_bounds(kept_shelf).is_some(), "the Shelf stays");
-
-    change(cx, |st| {
-        st.hidden_sections = vec![crate::settings::SidebarSection::Home];
-    });
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
-    assert!(cx.debug_bounds(home).is_none());
-    for shown in [tile, pin, bin, letter, kept_shelf] {
-        assert!(cx.debug_bounds(shown).is_some(), "{shown} is back");
-    }
+    assert!(
+        cx.debug_bounds(shelf).is_some(),
+        "the Shelf stays on the rail"
+    );
+    assert!(cx.debug_bounds(home).is_some(), "Home stays on the rail");
+    assert!(cx.debug_bounds("rail Local Disk (C:)").is_none());
+    assert!(cx.debug_bounds("bookmark-pc").is_some());
 }
 
 /// #122: resting the pointer on the collapsed column opens the full sidebar over the content; it
@@ -2568,25 +2472,18 @@ fn many_tabs_leave_the_places_alone(cx: &mut TestAppContext) {
     // Less than a pixel: rounding, not squeezed.
     assert!(ws.update(cx, |ws, cx| ws.sidebar().read(cx).places_overflow()) < gpui::px(1.));
     assert!(tab_shown(cx, 0) && tab_shown(cx, 2), "the first tabs show");
-    let places = cx.debug_bounds("sidebar-places-frame").unwrap();
+    assert!(cx.debug_bounds("sidebar-places-frame").is_none());
     let column = cx.debug_bounds("tab-column").unwrap();
     assert!(
-        column.left() + gpui::px(1.) >= places.right(),
-        "tabs sit beside the places, not under them: {column:?} {places:?}"
-    );
-    // The tab column is as tall as the sidebar, so a tall window can show every tab.
-    // What must not happen is the places giving up their height to make room for them.
-    assert!(
-        places.bottom() + gpui::px(48.) >= column.bottom(),
-        "the places fill their column: {places:?} {column:?}"
+        column.left() <= gpui::px(1.),
+        "the tab column is the left side: {column:?}"
     );
 }
 
 /// A short window: the tabs give way down to three, then the places shrink too and scroll.
 #[gpui::test]
 fn a_short_window_keeps_three_tabs_then_shrinks_the_places(cx: &mut TestAppContext) {
-    let (ws, cx) = sidebar_with_tabs(cx, 20, 520.);
-    assert!(ws.update(cx, |ws, cx| ws.sidebar().read(cx).places_overflow()) > gpui::px(0.));
+    let (_ws, cx) = sidebar_with_tabs(cx, 20, 520.);
     for ix in 0..3 {
         assert!(tab_shown(cx, ix), "tab {ix} shows");
     }
@@ -2833,22 +2730,6 @@ fn tab_count(ws: &Entity<Workspace>, cx: &mut VisualTestContext) -> usize {
     ws.update(cx, |ws, _| ws.tab_views().count())
 }
 
-/// Makes `paths` the favorite tiles, so the sidebar has a tile to click for each.
-fn favorite_tiles(cx: &mut VisualTestContext, paths: &[&str]) {
-    let paths: Vec<PathBuf> = paths.iter().map(|path| p(path)).collect();
-    cx.update(|_, cx| {
-        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(move |st| st.favorites = Some(paths), cx);
-        });
-    });
-    cx.run_until_parked();
-}
-
-/// A click on the favorite tile named `name` (see [`favorite_tiles`]).
-fn click_tile(cx: &mut VisualTestContext, name: &str, modifiers: gpui::Modifiers) {
-    click_drawn_with(cx, format!("tile {name}").leak(), modifiers);
-}
-
 #[gpui::test]
 fn a_pinned_tab_opens_other_folders_in_a_new_tab(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
@@ -2895,14 +2776,12 @@ fn a_pinned_tab_opens_other_folders_in_a_new_tab(cx: &mut TestAppContext) {
         Some(p(r"C:\p"))
     );
 
-    // The sidebar too: a new tab the first time, the tab already on it the second (a tile with
-    // another spelling of the folder).
-    favorite_tiles(cx, &[r"C:\other", r"C:\Other\"]);
-    click_tile(cx, "other", gpui::Modifiers::none());
+    // A new tab the first time, the tab already on it the second (another spelling of the folder).
+    pinned.update(cx, |e, cx| e.navigate(p(r"C:\other"), NavKind::New, cx));
     cx.run_until_parked();
     assert_eq!(tab_count(&ws, cx), 3);
     ws.update_in(cx, |ws, window, cx| ws.activate(0, window, cx));
-    click_tile(cx, "Other", gpui::Modifiers::none());
+    pinned.update(cx, |e, cx| e.navigate(p(r"C:\Other\"), NavKind::New, cx));
     cx.run_until_parked();
     ws.update(cx, |ws, cx| {
         assert_eq!(tab_paths(ws, cx).len(), 3);
@@ -2954,12 +2833,7 @@ fn opening_a_folder_already_in_a_tab_switches_to_it(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!((tab_count(&ws, cx), active(&ws, cx)), (2, 0));
 
-    // The sidebar's Open in new tab (a favorite tile's menu), and the Go to folder box.
-    favorite_tiles(cx, &[r"C:\b"]);
-    side_menus::right_click(cx, "tile b");
-    side_menus::pick(cx, &t!("sidebar.open_in_new_tab"));
-    cx.run_until_parked();
-    assert_eq!((tab_count(&ws, cx), active(&ws, cx)), (2, 1));
+    // The Go to folder box switches to the tab already on that folder.
     ws.update_in(cx, |ws, window, cx| ws.activate(0, window, cx));
     cx.simulate_keystrokes("ctrl-t");
     cx.run_until_parked();
@@ -3500,8 +3374,7 @@ fn a_pinned_tab_on_a_missing_folder_can_be_pointed_elsewhere(cx: &mut TestAppCon
     wait_until(cx, &view, "error page", |e| e.failed.is_some());
     ws.update(cx, |ws, cx| ws.toggle_pin(0, cx));
     cx.run_until_parked();
-    favorite_tiles(cx, &[r"C:\other"]);
-    click_tile(cx, "other", gpui::Modifiers::none());
+    view.update(cx, |e, cx| e.navigate(p(r"C:\other"), NavKind::New, cx));
     wait_until(cx, &view, "in place", loaded(r"C:\other"));
     assert_eq!(tab_count(&ws, cx), 1);
     assert_eq!(ws.update(cx, |ws, cx| pinned_tabs(ws, cx)), [true]);
@@ -3726,9 +3599,8 @@ fn a_page_over_a_pinned_tab_opens_folders_beside_it(cx: &mut TestAppContext) {
     assert_eq!(at(&pinned, cx), Some(p(r"C:\p")));
 
     ws.update_in(cx, |ws, window, cx| ws.activate(0, window, cx));
-    favorite_tiles(cx, &[r"C:\third"]);
     cx.dispatch_action(crate::workspace::OpenSettings);
-    click_tile(cx, "third", gpui::Modifiers::none());
+    pinned.update(cx, |e, cx| e.navigate(p(r"C:\third"), NavKind::New, cx));
     cx.run_until_parked();
     ws.update(cx, |ws, cx| {
         assert_eq!(

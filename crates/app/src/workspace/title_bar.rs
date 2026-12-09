@@ -67,7 +67,11 @@ impl Workspace {
         if Self::tabs_in_title(cx) {
             rows += 1.;
         }
-        theme::h_bar() * rows
+        let mut height = theme::h_bar() * rows;
+        if Self::bookmarks_bar_shown(cx) {
+            height += theme::h_row();
+        }
+        height
     }
 
     /// The window buttons at the end of a page's own title row; none with the tabs in the title
