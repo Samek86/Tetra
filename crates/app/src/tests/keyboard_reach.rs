@@ -387,6 +387,11 @@ const SURFACES: &[Surface] = &[
             });
             cx.dispatch_action(crate::workspace::OpenSettings);
             cx.run_until_parked();
+            // Dialog jump sits on General › Startup, above Reset all. The shared window is 900px
+            // tall, which leaves that button below the page, so the click never lands. The reset
+            // tests use a window tall enough for the whole General page.
+            cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(2400.)));
+            cx.run_until_parked();
             let at = cx
                 .debug_bounds("settings-reset-all")
                 .expect("General shows Reset all")
