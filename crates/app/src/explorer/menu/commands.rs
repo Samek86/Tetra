@@ -251,6 +251,8 @@ impl Explorer {
                     });
                 }
             }
+            C::ExcelReadOnly => self.open_excel_readonly(targets, cx),
+            C::ExcelTidy => self.begin_excel_tidy(targets, window, cx),
             C::OpenHitLocation => self.open_selected_hit_location(cx),
             C::OpenHitLocationInNewTab => self.open_selected_hit_locations_in_tabs(cx),
             C::GoToLinkTarget => {

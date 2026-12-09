@@ -617,6 +617,13 @@ impl Explorer {
         // only listed, so nothing can be made in `\\server` itself.
         let new_in = single && *is_dir && arke_core::net::bare_server(path).is_none();
         let mut entries = vec![item(lab("open", t!("menu.open")), Some("Enter"), C::Open)];
+        // Every selected item has to match. A mixed selection hides the row, as Maguro does.
+        if crate::excel::readonly_targets(targets).is_some() {
+            entries.push(item(t!("menu.excel_readonly"), None, C::ExcelReadOnly));
+        }
+        if crate::excel::tidy_targets(targets).is_some() {
+            entries.push(item(t!("menu.excel_tidy"), None, C::ExcelTidy));
+        }
         if single && *is_dir {
             entries.push(item(
                 lab("open_tab", t!("menu.open_in_new_tab")),
@@ -1122,6 +1129,8 @@ const fn local_only(command: &MenuCommand) -> bool {
     matches!(
         command,
         C::OpenTerminal
+            | C::ExcelReadOnly
+            | C::ExcelTidy
             | C::Compress
             | C::ExtractToFolder
             | C::ExtractHere
