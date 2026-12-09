@@ -16,9 +16,7 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use gpui::App;
-#[cfg(windows)]
-use gpui::Entity;
+use gpui::{App, Entity};
 
 use crate::settings::SettingsStore;
 
