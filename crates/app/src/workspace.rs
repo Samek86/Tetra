@@ -117,6 +117,8 @@ actions!(
         ToggleSyncBrowsing,
         /// Dual pane: mark what differs between the two folders (Ctrl+Shift+D).
         CompareFolders,
+        /// The folder and file watch (Ctrl+Shift+W).
+        OpenFolderWatch,
         /// Dual pane: select the items the comparison marked, in both panes.
         SelectDifferences,
         /// The saved workspaces panel.
@@ -158,6 +160,10 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-pageup", PrevTab, ctx),
         KeyBinding::new("ctrl-shift-s", ToggleSyncBrowsing, ctx),
         KeyBinding::new("ctrl-shift-d", CompareFolders, ctx),
+        KeyBinding::new("ctrl-shift-w", OpenFolderWatch, ctx),
+    ]);
+    crate::watch::bind_keys(cx);
+    cx.bind_keys([
         KeyBinding::new("ctrl-b", ToggleSidebar, ctx),
         KeyBinding::new("ctrl-shift-b", ToggleBookmarksBar, ctx),
         KeyBinding::new("ctrl-shift-o", OpenBookmarkManager, ctx),
@@ -791,6 +797,24 @@ impl Workspace {
 
     pub(crate) fn active_view(&self) -> &Entity<Explorer> {
         self.tabs[self.active].view()
+    }
+
+    /// The folder the active pane is showing, when it is a real folder. A page (Home, Settings,
+    /// the Recycle Bin), a search, a shell place and a remote path are not.
+    pub(crate) fn watchable_folder(&self, cx: &App) -> Option<PathBuf> {
+        let view = self.active_view();
+        if self.page_icon(view.entity_id()).is_some() {
+            return None;
+        }
+        let explorer = view.read(cx);
+        if explorer.search_place().is_some() {
+            return None;
+        }
+        let path = explorer.current_path()?;
+        if arke_core::remote::is_remote(path) {
+            return None;
+        }
+        crate::watch::is_watchable(path).then(|| path.to_path_buf())
     }
 
     /// Tab and pane index of this `Explorer`.

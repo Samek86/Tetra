@@ -9,9 +9,9 @@ use rust_i18n::t;
 
 use super::tooltips::note_menu_open;
 use super::{
-    CompareFolders, DuplicateTab, GoHome, OpenPalette, OpenSetupGuide, OpenTerminal,
-    OpenWorkspaces, SelectDifferences, ToggleSyncBrowsing, Workspace, drag_area, sidebar,
-    strip_drag_area, tabmove, tabstrip, update_page,
+    CompareFolders, DuplicateTab, GoHome, OpenFolderWatch, OpenPalette, OpenSetupGuide,
+    OpenTerminal, OpenWorkspaces, SelectDifferences, ToggleSyncBrowsing, Workspace, drag_area,
+    sidebar, strip_drag_area, tabmove, tabstrip, update_page,
 };
 use crate::a11y::A11yExt as _;
 use crate::theme::{self, UiFont as _};
@@ -148,6 +148,9 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &CompareFolders, _, cx| {
                 this.toggle_compare(this.active, cx);
             }))
+            .on_action(cx.listener(|_, _: &OpenFolderWatch, _, cx| {
+                crate::watch::open(cx);
+            }))
             .on_action(cx.listener(|this, _: &SelectDifferences, _, cx| {
                 this.select_differences(this.active, cx);
             }))
@@ -161,6 +164,9 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &crate::clipboard_hotkey::OpenClipboardPath, _, cx| {
                 let services = this.services.clone();
                 crate::clipboard_hotkey::open(cx, &services);
+            }))
+            .on_action(cx.listener(|_, _: &crate::dialog_jump::JumpToFolder, _, _| {
+                crate::dialog_jump::jump_now();
             }))
             .on_action(cx.listener(|this, a: &crate::explorer::FocusComputerSearch, window, cx| {
                 this.page_key(window, cx, |e, window, cx| e.focus_computer_search(a, window, cx));

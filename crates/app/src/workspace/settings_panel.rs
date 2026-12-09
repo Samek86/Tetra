@@ -281,6 +281,8 @@ impl Browse {
             filter_name: filter_name.into_owned(),
             patterns: patterns.to_owned(),
             folder,
+            folders: false,
+            many: false,
         }
     }
 }
@@ -461,6 +463,7 @@ impl Workspace {
         if let Some(page) = self.pages.settings.take() {
             // Recording may still be holding Alt+Z. The page is going, so the key comes back.
             crate::clipboard_hotkey::set_capturing(false, cx);
+            crate::dialog_jump::set_capturing(false, cx);
             self.dismiss_page(&page.owner, window, cx);
         }
     }

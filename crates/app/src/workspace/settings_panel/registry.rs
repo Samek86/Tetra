@@ -543,6 +543,15 @@ pub(super) static ROWS: &[Row] = &[
     .when(|_| cfg!(windows))
     .holds(on_off!(clipboard_hotkey)),
     Row::new(
+        (P::General, G::Startup, 50),
+        "dialog-jump",
+        "settings.dialog_jump",
+        startup::dialog_jump,
+    )
+    .words(&["ctrl+alt+g", "open", "save", "dialog"])
+    .when(|_| cfg!(windows))
+    .holds(on_off!(dialog_jump)),
+    Row::new(
         (P::General, G::Data, 10),
         "backup",
         "backup.title",

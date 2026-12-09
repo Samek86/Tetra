@@ -1553,6 +1553,17 @@ cmd.compare_folders:
   ru: "Сравнить папки"
   fr: "Comparer les dossiers"
   ko: "폴더 비교"
+cmd.folder_watch:
+  en: Folder watch
+  zh-TW: 資料夾監看
+  zh-CN: 文件夹监视
+  de: Ordnerüberwachung
+  es: Vigilar carpetas
+  pt-BR: Monitorar pastas
+  ja: フォルダー監視
+  ru: "Наблюдение за папками"
+  fr: "Surveillance de dossiers"
+  ko: "폴더 감시"
 cmd.toggle_sidebar:
   en: Collapse or expand the sidebar
   zh-TW: 收合或展開側邊欄
@@ -2070,6 +2081,17 @@ cmd.open_clipboard_path:
   ru: "Открыть путь из буфера обмена"
   fr: "Ouvrir le chemin du presse-papiers"
   ko: "클립보드 경로 열기"
+cmd.dialog_jump:
+  en: Jump to a folder in a file dialog
+  zh-TW: "在檔案對話方塊中跳到資料夾"
+  zh-CN: "在文件对话框中跳到文件夹"
+  de: "In einem Dateidialog zu einem Ordner springen"
+  es: "Saltar a una carpeta en un cuadro de archivo"
+  pt-BR: "Ir para uma pasta em uma caixa de arquivo"
+  ja: "ファイル ダイアログでフォルダーへ移動"
+  ru: "Перейти в папку в диалоге файла"
+  fr: "Aller à un dossier dans une boîte de dialogue de fichier"
+  ko: "파일 대화 상자의 폴더로 이동"
 clipboard.path_missing:
   en: "No folder or file was found on the clipboard."
   zh-TW: "剪貼簿裡沒有可開啟的資料夾或檔案。"

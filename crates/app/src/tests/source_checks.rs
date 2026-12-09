@@ -693,6 +693,14 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "the crash log writer's queue; never drawn",
     ),
     (
+        "dialog_jump.rs CAPTURING",
+        "shortcut recording asks the watcher to drop Ctrl+Alt+G; nothing draws it",
+    ),
+    (
+        "dialog_jump.rs SESSION",
+        "the dialog-jump watcher; nothing draws it",
+    ),
+    (
         "excel.rs CHOICES",
         "the tidy dialog's four checkboxes for this process; the dialog copies them when it \
          opens and writes them when it is confirmed, and nothing draws from the static",
@@ -830,6 +838,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
     (
         "platform/windows.rs UNELEVATED",
         "whether Arke runs elevated, read once",
+    ),
+    (
+        "platform/windows/dialog_jump.rs STATE",
+        "the watcher thread's foreground hook and hotkey; never drawn",
     ),
     (
         "platform/windows/folder_com.rs LAST_CALL_MS",
@@ -1253,6 +1265,10 @@ const NOT_DRAWN: &[(&str, &str)] = &[
     (
         "shelf.rs GlobalShelf",
         "holds the ShelfStore entity, which views follow",
+    ),
+    (
+        "watch/store.rs GlobalWatch",
+        "holds the WatchStore entity, which the watch window follows",
     ),
     (
         "spring.rs SpringState",

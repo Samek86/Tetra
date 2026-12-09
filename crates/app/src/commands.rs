@@ -186,6 +186,12 @@ pub(crate) static COMMANDS: &[Command] = &[
         crate::workspace::CompareFolders
     ),
     command!(
+        "folder_watch",
+        WORKSPACE,
+        ["ctrl-shift-w"],
+        crate::workspace::OpenFolderWatch
+    ),
+    command!(
         "toggle_sidebar",
         WORKSPACE,
         ["ctrl-b"],
@@ -305,6 +311,18 @@ pub(crate) static COMMANDS: &[Command] = &[
         changes_files: false,
         global: true,
         make: || Box::new(crate::clipboard_hotkey::OpenClipboardPath),
+    },
+    // From any program, and only while its Open or Save dialog is in front: Ctrl+Alt+G
+    // (`dialog_jump.rs`). The key is not registered the rest of the time.
+    Command {
+        id: crate::dialog_jump::COMMAND_ID,
+        name: "cmd.dialog_jump",
+        contexts: &[],
+        keys: &["ctrl-alt-g"],
+        also: &[],
+        changes_files: false,
+        global: true,
+        make: || Box::new(crate::dialog_jump::JumpToFolder),
     },
     command!(
         "refresh",
@@ -515,6 +533,7 @@ const MOVES_FOCUS: &[&str] = &[
     "focus_computer_search",
     "global_search",
     "focus_other_pane",
+    "folder_watch",
 ];
 
 /// Whether running command `id` moves keyboard focus into Arke's window.
@@ -810,7 +829,10 @@ mod global_tests {
         let clipboard = find("open_clipboard_path").unwrap();
         assert!(clipboard.global);
         assert_eq!(clipboard.keys, &["alt-z"]);
-        assert_eq!(COMMANDS.iter().filter(|c| c.global).count(), 2);
+        let jump = find("dialog_jump").unwrap();
+        assert!(jump.global);
+        assert_eq!(jump.keys, &["ctrl-alt-g"]);
+        assert_eq!(COMMANDS.iter().filter(|c| c.global).count(), 3);
         // A function key is a fine shortcut in Arke, but not for every program.
         let refresh = find("refresh").unwrap();
         assert!(assignable_to(refresh, &key("f9")));
@@ -819,6 +841,8 @@ mod global_tests {
         assert!(!assignable_to(global, &key("shift-delete")));
         assert!(assignable_to(global, &key("ctrl-alt-f")));
         assert!(assignable_to(clipboard, &key("alt-z")));
+        assert!(assignable_to(jump, &key("ctrl-alt-g")));
+        assert!(!assignable_to(jump, &key("f9")));
         assert!(assignable_to(global, &key("win-space")));
     }
 }

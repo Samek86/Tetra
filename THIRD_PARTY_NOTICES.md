@@ -137,6 +137,17 @@ Arke contains no RAR decoder. RAR, `.tar.xz`, `.tar.bz2` and `.tar.zst` are read
 libarchive that ships with Windows (`System32\archiveint.dll`, or `System32\tar.exe` on older
 versions), loaded or run at run time as part of the operating system.
 
+## Maguro (MIT), folder and file watch
+
+`crates/app/src/watch/` and `crates/app/src/platform/windows/folder_watch/` are derived from
+`src/watch/` in Samek86/grids (Maguro, https://github.com/Samek86/grids, commit
+`c4279abca22516048ec5af401262e3a70ddf3e5f`). The list, the burst (`1500 ms` quiet, `2000 ms`
+cap), the rename pair, the file-name filter, and the `IUserNotification2` balloon follow that
+code. The window is GPUI. The list is `%APPDATA%\Tetra\watches.json`, not `settings.json`.
+The MIT text is the one quoted under the Excel section above.
+
+Derived from Samek86/grids (Maguro), MIT, © 2026 efww
+
 ## Maguro (MIT), clipboard path parsing
 
 `crates/app/src/clippath.rs` is derived from `src/clippath.rs` in Samek86/grids (Maguro,
@@ -152,6 +163,18 @@ https://github.com/Samek86/grids): `folder_can_receive` (`src/toolbar.rs`) and `
 (`src/session/model.rs`). Ctrl+Alt+N creates a text file only in a real folder (a drive, a
 share, or a Tetra remote folder), not in search results, This PC, the Recycle Bin, or a
 server's share list. Creating the file, the default name, and the rename are Tetra's.
+
+Derived from Samek86/grids (Maguro), MIT, © 2026 efww
+
+## Maguro (MIT), dialog jump
+
+`crates/app/src/dialog_jump.rs` and `crates/app/src/platform/windows/dialog_jump.rs` are derived
+from `src/dialogjump.rs` in Samek86/grids (Maguro, https://github.com/Samek86/grids). While
+another app's Open or Save dialog is in front, Ctrl+Alt+G lists the folders Tetra has open and
+types the chosen path into that dialog's filename box, then Enter. The key is registered only
+then. Tetra skips share lists, distro lists (`\\wsl$`), and archive paths, which Maguro's
+filesystem check would list, and reads the open folders from Tetra's panes instead of Maguro's
+sessions.
 
 Derived from Samek86/grids (Maguro), MIT, © 2026 efww
 

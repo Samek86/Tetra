@@ -387,6 +387,11 @@ const SURFACES: &[Surface] = &[
             });
             cx.dispatch_action(crate::workspace::OpenSettings);
             cx.run_until_parked();
+            // Dialog jump sits on General › Startup, above Reset all. The shared window is 900px
+            // tall, which leaves that button below the page, so the click never lands. The reset
+            // tests use a window tall enough for the whole General page.
+            cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(2400.)));
+            cx.run_until_parked();
             let at = cx
                 .debug_bounds("settings-reset-all")
                 .expect("General shows Reset all")
@@ -601,6 +606,11 @@ const NOT_SURFACES: &[(&str, &str)] = &[
     (
         "dialog-role:properties/view.rs",
         "the Properties window, a window of its own:          properties_window::a_screen_reader_is_in_the_properties_from_the_start",
+    ),
+    (
+        "dialog-role:watch/window.rs",
+        "the folder watch window, a window of its own: watch_window::a_screen_reader_is_in_the_watch_from_the_start. \
+         The add buttons open the system file dialog, so this walk does not press them",
     ),
 ];
 
