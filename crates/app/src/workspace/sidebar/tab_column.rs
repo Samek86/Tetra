@@ -33,10 +33,12 @@ impl Sidebar {
         // The keyboard lands here on Tab and F6, the same stop the places sidebar is. The handle
         // is tracked only while it is focused, so a click in the column leaves the list focused.
         let keys_here = self.keys.focused.get();
-        let column =
-            crate::explorer::report_nothing(div().id("tab-column"), DropTarget::SidebarSpace)
+        let column = crate::explorer::report_nothing(div().id("tab-column"), DropTarget::SidebarSpace)
                 .debug_selector(|| "tab-column".to_owned())
                 .when(keys_here, |d| d.track_focus(&self.focus))
+                // Tab and Shift+Tab are bound on the places sidebar's context. This column is
+                // that stop when the tabs are vertical, so the same keys leave it.
+                .key_context("Sidebar")
                 .a11y(
                     gpui::Role::TabList,
                     super::super::saved::tabs_label_of(self.props.workspace_name.clone()),

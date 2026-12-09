@@ -104,50 +104,55 @@ impl Workspace {
     pub(super) fn settings_gear_of(ws: gpui::WeakEntity<Self>, open: bool, cx: &App) -> AnyElement {
         let click = ws.clone();
         let middle = ws;
-        let gear = crate::components::IconButton::new(
+        let mut gear = crate::components::IconButton::new(
             "open-settings",
             Icon::Settings,
             t!("settings.title"),
         )
         .size(crate::components::IconButtonSize::Large)
-        .selected(open)
-        .on_click(move |e: &ClickEvent, window, cx| {
-            let _ = click.update(cx, |this, cx| {
-                if this.ctrl_clicked_page(
-                    super::pages::PageKind::Settings,
-                    e.modifiers(),
-                    window,
-                    cx,
-                ) {
-                    return;
-                }
-                if open {
-                    this.close_settings(&super::settings_panel::CloseSettings, window, cx);
-                    // The click focuses the page under the gear, and closing that page drops
-                    // the handle during this frame's paint. Put the keyboard on the files
-                    // after that, so the next key (End, Delete) still reaches the list.
-                    cx.on_next_frame(window, Self::focus_active);
-                } else {
-                    this.open_settings(&super::OpenSettings, window, cx);
-                }
-            });
-        })
-        .into_div()
-        .aria_keyshortcuts("Ctrl+,")
-        .tooltip_below(t!("settings.title").into_owned())
-        .on_mouse_down(
-            gpui::MouseButton::Middle,
-            move |e: &gpui::MouseDownEvent, window, cx| {
-                let _ = middle.update(cx, |this, cx| {
-                    this.open_page_in_background(
+        .selected(open);
+        // While Settings is open the gear is one of that page's controls, so Tab reaches it.
+        if open {
+            gear = gear.key_stop();
+        }
+        let gear = gear
+            .on_click(move |e: &ClickEvent, window, cx| {
+                let _ = click.update(cx, |this, cx| {
+                    if this.ctrl_clicked_page(
                         super::pages::PageKind::Settings,
-                        e.modifiers.control,
+                        e.modifiers(),
                         window,
                         cx,
-                    );
+                    ) {
+                        return;
+                    }
+                    if open {
+                        this.close_settings(&super::settings_panel::CloseSettings, window, cx);
+                        // The click focuses the page under the gear, and closing that page drops
+                        // the handle during this frame's paint. Put the keyboard on the files
+                        // after that, so the next key (End, Delete) still reaches the list.
+                        cx.on_next_frame(window, Self::focus_active);
+                    } else {
+                        this.open_settings(&super::OpenSettings, window, cx);
+                    }
                 });
-            },
-        );
+            })
+            .into_div()
+            .aria_keyshortcuts("Ctrl+,")
+            .tooltip_below(t!("settings.title").into_owned())
+            .on_mouse_down(
+                gpui::MouseButton::Middle,
+                move |e: &gpui::MouseDownEvent, window, cx| {
+                    let _ = middle.update(cx, |this, cx| {
+                        this.open_page_in_background(
+                            super::pages::PageKind::Settings,
+                            e.modifiers.control,
+                            window,
+                            cx,
+                        );
+                    });
+                },
+            );
         div()
             .flex()
             .flex_none()

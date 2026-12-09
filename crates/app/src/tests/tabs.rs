@@ -21,6 +21,23 @@ fn p(path: &str) -> PathBuf {
     PathBuf::from(path)
 }
 
+/// Makes `paths` the favorite tiles, so the places column has a tile to click for each.
+fn favorite_tiles(cx: &mut VisualTestContext, paths: &[&str]) {
+    let paths: Vec<PathBuf> = paths.iter().map(|path| p(path)).collect();
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(move |st| st.favorites = Some(paths), cx);
+        });
+    });
+    cx.run_until_parked();
+}
+
+/// A click on the favorite tile named `name` (see [`favorite_tiles`]).
+fn click_tile(cx: &mut VisualTestContext, name: &str, modifiers: gpui::Modifiers) {
+    let selector: &'static str = format!("tile {name}").leak();
+    click_drawn_with(cx, selector, modifiers);
+}
+
 /// Opens tabs on `paths` after the first one and waits for each to list.
 fn open_tabs(ws: &Entity<Workspace>, cx: &mut VisualTestContext, paths: &[&str]) {
     for path in paths {
@@ -3601,8 +3618,11 @@ fn a_page_over_a_pinned_tab_opens_folders_beside_it(cx: &mut TestAppContext) {
     assert_eq!(at(&pinned, cx), Some(p(r"C:\p")));
 
     ws.update_in(cx, |ws, window, cx| ws.activate(0, window, cx));
+    // The tile lives in the places column, which vertical tabs replace with the tab list.
+    places_sidebar(cx);
+    favorite_tiles(cx, &[r"C:\third"]);
     cx.dispatch_action(crate::workspace::OpenSettings);
-    pinned.update(cx, |e, cx| e.navigate(p(r"C:\third"), NavKind::New, cx));
+    click_tile(cx, "third", gpui::Modifiers::none());
     cx.run_until_parked();
     ws.update(cx, |ws, cx| {
         assert_eq!(
