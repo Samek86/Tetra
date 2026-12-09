@@ -2210,7 +2210,7 @@ access.secure:
   fr: "U"
   ko: "S"
 access.pin_tab:
-  en: "P"
+  en: "K"
   zh-TW: "P"
   zh-CN: "P"
   de: "R"
@@ -2218,7 +2218,7 @@ access.pin_tab:
   pt-BR: "G"
   ja: "P"
   ru: "З"
-  fr: "P"
+  fr: "L"
   ko: "P"
 access.tab_color_none:
   en: "N"
@@ -2284,7 +2284,7 @@ access.tab_color_teal:
   pt-BR: "L"
   ja: "A"
   ru: "Т"
-  fr: "L"
+  fr: "W"
   ko: "A"
 access.tab_color_blue:
   en: "B"
@@ -2309,7 +2309,7 @@ access.tab_color_purple:
   fr: "O"
   ko: "V"
 access.tab_color_pink:
-  en: "K"
+  en: "P"
   zh-TW: "K"
   zh-CN: "K"
   de: "V"

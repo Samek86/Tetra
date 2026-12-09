@@ -17,23 +17,28 @@ fn an_old_session_tab_loads_without_color_or_lock() {
     assert_eq!(tab.color, None);
     assert_eq!(tab.panes, vec![p(r"C:\a")]);
 
-    let locked = r#"{"panes":["C:\\b"],"pinned":true,"tab_color":12863290}"#;
+    let locked = r#"{"panes":["C:\\b"],"pinned":true,"tint":12863290}"#;
     let tab: crate::settings::SessionTab = serde_json::from_str(locked).unwrap();
     assert!(tab.pinned);
     assert_eq!(tab.color, Some(0xC4_473A));
     let saved = serde_json::to_value(&tab).unwrap();
     assert_eq!(saved["pinned"], true);
-    assert_eq!(saved["tab_color"], 0xC4_473A);
+    assert_eq!(saved["tint"], 0xC4_473A);
     assert!(
         saved.get("color").is_none(),
         "the tint is not stored as color"
     );
+    assert!(
+        saved.get("tab_color").is_none(),
+        "the tint is not stored as tab_color"
+    );
 
-    // A later version's `color` value, whatever its shape, stays an unknown key.
-    let future = r#"{"panes":["C:\\a"],"color":"red"}"#;
+    // A later version's `color` or `tab_color`, whatever its shape, stays an unknown key.
+    let future = r#"{"panes":["C:\\a"],"color":"red","tab_color":"blue"}"#;
     let tab: crate::settings::SessionTab = serde_json::from_str(future).unwrap();
     assert_eq!(tab.color, None);
     assert_eq!(tab.other["color"], "red");
+    assert_eq!(tab.other["tab_color"], "blue");
     let back: crate::settings::SessionTab = serde_json::from_value(saved).unwrap();
     assert!(back.pinned);
     assert_eq!(back.color, Some(0xC4_473A));
