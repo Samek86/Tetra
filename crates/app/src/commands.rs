@@ -38,6 +38,7 @@ const TAB_STOPS: &[&str] = &[
     "Sidebar",
     "HomePage",
     "Toolbar",
+    "TitleMenu",
     "PathBar",
     "FilterBar",
 ];

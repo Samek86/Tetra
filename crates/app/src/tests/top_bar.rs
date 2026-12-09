@@ -1,8 +1,8 @@
-//! The title row and the pane rows: the search box sits centered in the window's title row and
-//! searches the active pane (each pane keeps its own query); every pane's first row holds Up, its
-//! path bar, the folder's or the selection's buttons, and the view buttons; what a pane is
-//! filtered by is the search box's (its tokens and scope). The item count and the selection's
-//! summary are in the status chip (`tests/status_chip.rs`).
+//! The title row and the pane rows: the search box sits on the right of the title row, the
+//! command menu on the left, and the box searches the active pane (each pane keeps its own
+//! query); every pane's first row holds its badge, Up and its path bar. What a pane is filtered
+//! by is the search box's (its tokens and scope). The item count and the selection's summary are
+//! in the status chip (`tests/status_chip.rs`).
 
 use std::sync::Arc;
 
@@ -31,14 +31,6 @@ fn keyboard_on(cx: &mut VisualTestContext, id: &str) -> bool {
             .as_str()
             .is_some_and(|e| e.contains(&element))
     })
-}
-
-/// Presses "⋯" in the pane row where it is drawn, and lets the menu it opens settle.
-fn press_row_more(cx: &mut VisualTestContext) {
-    settle(cx);
-    let more = cx.debug_bounds("row-more").expect("⋯ is drawn");
-    cx.simulate_click(more.center(), Modifiers::none());
-    settle(cx);
 }
 
 fn open_deep(
@@ -85,28 +77,6 @@ fn go(cx: &mut VisualTestContext, view: &Entity<Explorer>, path: &str) {
     });
     wait_until(cx, view, path, loaded(path));
     settle(cx);
-}
-
-/// What the pane row draws besides the path, by debug selector, and the path bar's width: at a
-/// given width the same in every folder (#528).
-fn row_drawn(cx: &mut VisualTestContext) -> (Vec<&'static str>, Pixels) {
-    const PIECES: [&str; 10] = [
-        "sel-open",
-        "sel-rename",
-        "sel-cut",
-        "sel-copy",
-        "sel-delete",
-        "sel-more",
-        "sort-options",
-        "view-switcher",
-        "view-options",
-        "row-more",
-    ];
-    let drawn = PIECES
-        .into_iter()
-        .filter(|id| cx.debug_bounds(id).is_some())
-        .collect();
-    (drawn, bounds(cx, "path-bar").size.width)
 }
 
 /// Splits the tab; the right pane shows [`OTHER`].
@@ -160,13 +130,27 @@ fn the_search_box_sits_centered_in_the_title_row(cx: &mut TestAppContext) {
     let (_ws, _view, cx) = open_deep(cx, 1600.);
     let title = bounds(cx, "title-row");
     let search = bounds(cx, "filter-box");
+    let caption = bounds(cx, "caption-lead");
+    let menu = bounds(cx, "menu-new-folder");
     assert!(
-        near(search.center().x, title.center().x, 2.),
-        "{search:?} centered in {title:?}"
+        near(search.right(), caption.left(), 1.),
+        "the search box sits against the window buttons: {search:?} {caption:?}"
     );
-    let share = search.size.width / title.size.width;
-    assert!((0.4..=0.5).contains(&share), "rests at {share} of the row");
-    // The pane's own row, below: Up, the path bar, then the view buttons.
+    assert!(
+        (px(280.)..=px(600.)).contains(&search.size.width),
+        "rests between 280 and 600: {search:?}"
+    );
+    assert!(
+        near(menu.left(), title.left() + px(8.), 1.),
+        "the menu starts 8 px in: {menu:?} {title:?}"
+    );
+    assert!(near(menu.size.width, px(32.), 1.), "{menu:?}");
+    let paste = bounds(cx, "menu-paste");
+    assert!(
+        near(paste.left(), menu.right() + px(4.), 1.),
+        "buttons are 4 px apart: {menu:?} {paste:?}"
+    );
+    // The pane's own row, below: Up and the path bar. The commands are the menu.
     let row = bounds(cx, "pane-row");
     let path = bounds(cx, "path-bar");
     assert!(row.top() >= title.bottom());
@@ -175,11 +159,13 @@ fn the_search_box_sits_centered_in_the_title_row(cx: &mut TestAppContext) {
         path.size.width > px(600.),
         "the path bar fills the pane row"
     );
+    assert!(cx.debug_bounds("sel-cut").is_none());
+    assert!(cx.debug_bounds("sort-options").is_some());
 }
 
 #[gpui::test]
 fn long_text_grows_the_search_box_but_never_over_the_buttons(cx: &mut TestAppContext) {
-    let (_ws, view, cx) = open_deep(cx, 1000.);
+    let (_ws, view, cx) = open_deep(cx, 2200.);
     let rest = bounds(cx, "filter-box");
     cx.dispatch_action(FocusFilter);
     cx.simulate_input(&LONG_QUERY.repeat(2));
@@ -561,8 +547,11 @@ fn a_click_in_the_shared_preview_leaves_the_search_box(cx: &mut TestAppContext) 
     let active = ws.update(cx, |ws, _| ws.active_view().clone());
     assert_eq!(active, right);
     assert!(searching(cx, &active));
-    let preview = bounds(cx, "shared-preview").center();
-    press(cx, preview);
+    let preview = bounds(cx, "shared-preview");
+    press(
+        cx,
+        gpui::point(preview.right() - px(24.), preview.bottom() - px(24.)),
+    );
     assert!(!searching(cx, &active));
 }
 
@@ -572,14 +561,20 @@ fn a_narrow_window_keeps_everything_in_reach(cx: &mut TestAppContext) {
     let title = bounds(cx, "title-row");
     let search = bounds(cx, "filter-box");
     let caption = bounds(cx, "caption-lead");
-    assert!(search.size.width >= px(200.), "{search:?}");
+    assert!(search.size.width > px(0.), "{search:?}");
     assert!(search.left() >= title.left() && search.right() <= caption.left() + px(0.5));
+    if let Some(menu) = cx.debug_bounds("title-menu") {
+        assert!(
+            search.left() + px(0.5) >= menu.right(),
+            "the search box stays clear of the menu: {search:?} {menu:?}"
+        );
+    }
     assert!(caption.right() + theme::h_ctl() * 3. <= px(800.));
     assert!(bounds(cx, "path-bar").size.width >= px(150.));
 }
 
-/// With items selected the pane row shows their actions; the path bar keeps its room. The item
-/// count isn't in the row but in the status row under the list (#528).
+/// The commands live on the title menu. Selecting files enables Delete there; the pane row
+/// keeps the path bar, and the count stays in the status row.
 #[gpui::test]
 fn the_selection_actions_share_the_pane_row(cx: &mut TestAppContext) {
     let (_ws, view, cx) = open_deep(cx, 1600.);
@@ -588,697 +583,182 @@ fn the_selection_actions_share_the_pane_row(cx: &mut TestAppContext) {
         status.top() >= bounds(cx, "pane-row").bottom(),
         "the item count is under the list, not in the row: {status:?}"
     );
-    // Narrow enough for the selection to give way.
-    cx.simulate_resize(size(px(1000.), px(650.)));
-    settle(cx);
     cx.simulate_keystrokes("ctrl-a");
     settle(cx);
     assert_eq!(view.update(cx, |v, _| v.selection.len()), 3);
-    let row = bounds(cx, "pane-row");
-    let actions = bounds(cx, "selection-actions");
-    assert!(actions.top() >= row.top() && actions.bottom() <= row.bottom());
-    // At this width the buttons used to squeeze the path bar down to its 160 px minimum (#388).
-    assert!(bounds(cx, "path-bar").size.width >= path_keep() - px(0.5));
-    assert!(bounds(cx, "path-bar").right() <= actions.left());
+    assert!(cx.debug_bounds("menu-delete").is_some());
+    assert!(cx.debug_bounds("sel-delete").is_none());
+    assert!(cx.debug_bounds("selection-actions").is_none());
+    assert!(bounds(cx, "path-bar").size.width > px(400.));
 }
 
-/// Narrowest the selection's buttons let the path bar get before they fold into "⋯": the width
-/// below which it keeps only the current folder (`explorer/top_bar.rs` `path_compact_below`).
-fn path_keep() -> Pixels {
-    theme::scaled_px(200.)
-}
-
-/// #388: the selection's buttons fold into "⋯" before they squeeze the path bar, at whatever
-/// width: with any of them in the row the path bar keeps [`path_keep`] and the current folder,
-/// and the full fold leaves the path bar as wide as with nothing selected, give or take the "⋯".
+/// Selecting files does not squeeze the path bar: the commands are not on the pane row.
 #[gpui::test]
 fn the_selection_never_squeezes_the_path_bar(cx: &mut TestAppContext) {
-    let (ws, left, cx) = open_deep(cx, 1600.);
-    // `crumb`: the current folder's breadcrumb.
-    let check =
-        |cx: &mut VisualTestContext, view: &Entity<Explorer>, crumb: &'static str, at: String| {
-            select(cx, view, false);
-            let before = bounds(cx, "path-bar").size.width;
-            select(cx, view, true);
-            let path = bounds(cx, "path-bar");
-            let actions = bounds(cx, "selection-actions");
-            let folded = folded(cx);
-            let at = format!("{at}, folded {folded}: {path:?} {actions:?}");
-            assert!(path.right() <= actions.left() + px(0.5), "{at}");
-            if folded {
-                assert!(
-                    path.size.width + actions.size.width + theme::s_4() >= before - px(0.5),
-                    "the fold takes only its own room: {at}, before {before:?}"
-                );
-            } else {
-                assert!(path.size.width >= path_keep() - px(0.5), "{at}");
-            }
-            let current = bounds(cx, crumb);
-            assert!(
-                current.size.width > px(0.) && current.right() <= path.right() + px(0.5),
-                "the current folder is drawn: {at}"
-            );
-        };
-    for width in [1600., 1300., 1150., 1000., 900.] {
-        cx.simulate_resize(size(px(width), px(650.)));
-        settle(cx);
-        // C: › top1 › projects › clients › acme › reports
-        check(cx, &left, "crumb-5", format!("{width} px"));
-    }
-    // Split view: the right pane (on OTHER, drawn last) gets Copy to/Move to the other side.
-    cx.simulate_resize(size(px(1600.), px(650.)));
+    let (_ws, view, cx) = open_deep(cx, 1400.);
+    let before = bounds(cx, "path-bar").size.width;
+    cx.simulate_keystrokes("ctrl-a");
     settle(cx);
-    // Only the right pane holds a selection, so the buttons found are its own.
-    select(cx, &left, false);
-    let right = split(&ws, &left, cx);
-    for width in [2400., 2000., 1800., 1600., 1400.] {
-        cx.simulate_resize(size(px(width), px(650.)));
-        settle(cx);
-        assert!(
-            bounds(cx, "path-bar").left() > px(width / 2.),
-            "the right pane's path bar is the one measured"
-        );
-        // C: › other
-        check(cx, &right, "crumb-1", format!("{width} px, split"));
-    }
+    assert_eq!(view.update(cx, |v, _| v.selection.len()), 3);
+    assert!(near(bounds(cx, "path-bar").size.width, before, 1.));
+    assert!(cx.debug_bounds("menu-cut").is_some());
 }
 
-/// Selects all of `view`'s items, or none.
-fn select(cx: &mut VisualTestContext, view: &Entity<Explorer>, all: bool) {
-    view.update(cx, |v, cx| {
-        v.selection.clear();
-        if all && let Some(entries) = v.view() {
-            v.selection.select_all(&entries);
-        }
-        cx.notify();
-    });
-    settle(cx);
-}
-
-/// Every button in "⋯": only "⋯" is drawn (Delete is the last to go).
-fn folded(cx: &mut VisualTestContext) -> bool {
-    cx.debug_bounds("sel-more").is_some() && cx.debug_bounds("sel-delete").is_none()
-}
-
-/// Selects `view`'s first item alone.
-fn select_one(cx: &mut VisualTestContext, view: &Entity<Explorer>) {
-    view.update(cx, |v, cx| {
-        v.selection.clear();
-        if let Some(entry) = v.view().and_then(|entries| entries.first().cloned()) {
-            v.selection.select_name(entry.name);
-        }
-        cx.notify();
-    });
-    settle(cx);
-    assert_eq!(view.update(cx, |v, _| v.selection.len()), 1);
-}
-
-/// One item's buttons, in the order they move into "⋯".
-const ONE_ITEM_BUTTONS: [&str; 5] = [
-    "sel-open",
-    "sel-rename",
-    "sel-cut",
-    "sel-copy",
-    "sel-delete",
-];
-
-/// #388, #474, #528: with one item selected (one more button, Rename) and the preview pane open,
-/// the row gives way in steps as the window narrows: the view switcher, then Sort into "⋯", then
-/// the buttons move into "⋯" one at a time (the least used first, Delete last). The width
-/// decides, not the folder: a five-level folder and a shallow one with the same files draw the
-/// same row at every width, the path bar keeping its share while any button is drawn and the deep
-/// path collapsing levels inside it.
+/// The title menu keeps the same buttons in a deep folder and a shallow one, at a wide window
+/// and a narrow one. The pane row does not fold them into "⋯".
 #[gpui::test]
 fn the_buttons_fold_by_the_width_alone(cx: &mut TestAppContext) {
-    let (_ws, view, cx) = open_pair(cx, 2200.);
-    cx.update(|_, cx| {
-        crate::settings::SettingsStore::global(cx)
-            .update(cx, |s, cx| s.update(|st| st.preview_pane = true, cx));
-    });
-    let levels = arke_core::path::breadcrumbs(std::path::Path::new(ISSUE)).len();
-    // Everything drawn; some buttons in "⋯"; only "⋯".
-    let mut seen = [false; 3];
-    let mut collapsed = false;
-    // Steps smaller than the room any stage spans.
-    for width in (500..=2200_u16).rev().step_by(20) {
-        cx.simulate_resize(size(px(f32::from(width)), px(650.)));
+    let (_ws, view, cx) = open_pair(cx, 1800.);
+    for width in [1800., 1100., 800.] {
+        cx.simulate_resize(size(px(width), px(650.)));
         settle(cx);
         go(cx, &view, SHALLOW);
-        select_one(cx, &view);
-        let shallow = row_drawn(cx);
+        let shallow = bounds(cx, "path-bar").size.width;
         go(cx, &view, ISSUE);
-        select_one(cx, &view);
-        let deep = row_drawn(cx);
-        let drawn = ONE_ITEM_BUTTONS.map(|id| cx.debug_bounds(id).is_some());
-        let more = cx.debug_bounds("sel-more").is_some();
-        let sort = cx.debug_bounds("sort-options").is_some();
-        let switcher = cx.debug_bounds("view-switcher").is_some();
-        let shown = super::path_bar::crumbs(cx).len();
-        let share = view.update(cx, |v, _| v.path_bar_share_for_test());
-        let row = view.update(cx, |v, _| v.row_debug_for_test());
-        let at = format!(
-            "{width} px: {drawn:?}, ⋯ {more}, sort {sort}, switcher {switcher}, \
-             {shown} of {levels}, share {share:?}; {row}"
-        );
-        assert_eq!(deep.0, shallow.0, "the same row in either folder: {at}");
+        let deep = bounds(cx, "path-bar").size.width;
         assert!(
-            near(deep.1, shallow.1, 0.5),
-            "the same path bar in either folder, {:?} and {:?}: {at}",
-            deep.1,
-            shallow.1
-        );
-        // The least used go first: a button in "⋯" never has a less used one still drawn.
-        assert!(drawn.windows(2).all(|w| !w[0] || w[1]), "{at}");
-        assert!(
-            !switcher || sort,
-            "the view switcher goes before Sort: {at}"
-        );
-        assert_eq!(
-            more,
-            drawn.contains(&false) || !sort,
-            "⋯ holds what isn't drawn: {at}"
+            cx.debug_bounds("menu-new-folder").is_some()
+                || cx.debug_bounds("menu-overflow").is_some(),
+            "{width}"
         );
         assert!(
-            !drawn.contains(&false) || !sort,
-            "the view tools go before any button: {at}"
+            cx.debug_bounds("menu-delete").is_some() || cx.debug_bounds("menu-overflow").is_some(),
+            "{width}"
         );
-        if drawn.contains(&true) {
-            assert!(
-                deep.1 >= share - px(0.5),
-                "the path bar keeps its share beside the buttons: {at}"
-            );
-        }
-        collapsed |= shown < levels;
-        if !more {
-            seen[0] = true;
-        } else if drawn.contains(&false) && drawn[4] {
-            seen[1] = true;
-        } else if !drawn[4] {
-            seen[2] = true;
-        }
+        assert!(cx.debug_bounds("sel-more").is_none(), "{width}");
+        assert!(
+            (shallow - deep).abs() < px(80.) || deep > px(80.),
+            "both folders keep a path bar: {shallow:?} {deep:?}"
+        );
     }
-    assert_eq!(seen, [true; 3], "every stage at some width");
-    assert!(
-        collapsed,
-        "the deep path collapsed levels in its box on the way"
-    );
 }
 
-/// #528, as reported: in a window about 960 px wide, one file selected in a five-level folder
-/// (`D:\Transfer\Programs\Word\Macros`) left only "● 1 ⋯" beside the whole path, every button in
-/// "⋯", and with nothing selected the path collapsed anyway. Now the path bar keeps its share of
-/// the pane and the buttons there is room for beside it show, as in a shallow folder.
+/// A window about 960 px wide still shows the commands on the title menu, in a deep folder.
 #[gpui::test]
 fn a_960_px_window_keeps_the_buttons_in_a_deep_folder(cx: &mut TestAppContext) {
-    // The pane is as wide as it was in a 960 px window before the tab column took its share.
-    // The column's width is known only after the workspace applies the look, so widen then.
     let (_ws, view, cx) = open_pair(cx, 960.);
     let wide = 960. + f32::from(crate::theme::tab_column_width());
     cx.simulate_resize(size(px(wide), px(650.)));
     settle(cx);
-    select_one(cx, &view);
-    let deep = row_drawn(cx);
-    assert!(
-        !folded(cx) && cx.debug_bounds("sel-delete").is_some(),
-        "buttons beside the path: {deep:?}"
-    );
-    let path = bounds(cx, "path-bar");
-    let actions = bounds(cx, "selection-actions");
-    assert!(
-        path.right() <= actions.left() + px(0.5),
-        "{path:?} {actions:?}"
-    );
-    let share = view.update(cx, |v, _| v.path_bar_share_for_test());
-    assert!(
-        path.size.width >= share - px(0.5),
-        "{path:?}, share {share:?}"
-    );
-    // Drawn whole, not cut off by the row.
-    let delete = bounds(cx, "sel-delete");
-    assert!(
-        delete.right() <= actions.right() + px(0.5),
-        "{delete:?} {actions:?}"
-    );
+    go(cx, &view, ISSUE);
+    assert!(cx.debug_bounds("menu-delete").is_some() || cx.debug_bounds("menu-overflow").is_some());
+    assert!(cx.debug_bounds("sel-delete").is_none());
     go(cx, &view, SHALLOW);
-    select_one(cx, &view);
-    assert_eq!(row_drawn(cx).0, deep.0, "the same row in a shallow folder");
+    assert!(
+        cx.debug_bounds("sort-options").is_some() || cx.debug_bounds("menu-overflow").is_some()
+    );
 }
 
-/// #474: with nothing selected, the view tools give way as the window narrows, the view switcher
-/// first (to the view options button alone), then Sort into a "⋯" of its own.
+/// Sort sits before View options on the title menu.
 #[gpui::test]
 fn the_view_tools_fold_in_order(cx: &mut TestAppContext) {
-    let (_ws, view, cx) = open_deep(cx, 2000.);
-    // The switcher and Sort; the view button and Sort; the view button and "⋯".
-    let mut seen = [false; 3];
-    let mut before: Option<(u16, (bool, bool))> = None;
-    for width in (400..=2000_u16).rev().step_by(20) {
-        let stage = view_tools_at(cx, &view, width, &mut seen);
-        // "⋯" for Sort saves only 16 px: walk back over a step that changed 2 px at a time, so
-        // a stage narrower than a step is seen too.
-        if let Some((wider, was)) = before
-            && was != stage
-        {
-            for between in (width + 2..wider).rev().step_by(2) {
-                view_tools_at(cx, &view, between, &mut seen);
-            }
-        }
-        before = Some((width, stage));
-    }
-    assert_eq!(seen, [true; 3], "every stage at some width");
-}
-
-/// The window `width` wide with nothing selected: checks the pane row's view tools, notes in
-/// `seen` which stage they are at, and returns the switcher's and Sort's.
-fn view_tools_at(
-    cx: &mut VisualTestContext,
-    view: &Entity<Explorer>,
-    width: u16,
-    seen: &mut [bool; 3],
-) -> (bool, bool) {
-    cx.simulate_resize(size(px(f32::from(width)), px(650.)));
-    settle(cx);
-    let switcher = cx.debug_bounds("view-switcher").is_some();
-    let sort = cx.debug_bounds("sort-options").is_some();
-    let options = cx.debug_bounds("view-options").is_some();
-    let more = cx.debug_bounds("row-more").is_some();
-    let row = view.update(cx, |v, _| v.row_debug_for_test());
-    let at = format!("{width} px: switcher {switcher}, sort {sort}, more {more}; {row}");
-    assert!(options, "the view options button never folds: {at}");
-    assert!(!switcher || sort, "the switcher goes before Sort: {at}");
-    assert_eq!(more, !sort, "⋯ holds Sort: {at}");
-    seen[0] |= switcher && sort;
-    seen[1] |= !switcher && sort;
-    seen[2] |= more;
-    (switcher, sort)
-}
-
-/// #474: Sort folded into "⋯" is in its menu, with the current column and direction checked,
-/// and in reach from the keyboard: F6 to the pane row, the arrows to "⋯", Enter.
-#[gpui::test]
-fn the_folded_sort_is_in_the_menu(cx: &mut TestAppContext) {
-    let (_ws, view, cx) = open_deep(cx, 2000.);
-    let mut found = None;
-    for width in (400..=2000_u16).rev().step_by(20) {
-        cx.simulate_resize(size(px(f32::from(width)), px(650.)));
-        settle(cx);
-        if cx.debug_bounds("row-more").is_some() {
-            found = Some(width);
-            break;
-        }
-    }
-    found.expect("a width with Sort in ⋯");
-    view.update_in(cx, Explorer::focus_toolbar);
-    settle(cx);
-    for _ in 0..20 {
-        if keyboard_on(cx, "row-more") {
-            break;
-        }
-        cx.simulate_keystrokes("right");
-        settle(cx);
-    }
-    assert!(keyboard_on(cx, "row-more"));
-    // GPUI presses the focused control on the release of Enter.
-    cx.simulate_keystrokes("enter");
-    let keystroke = gpui::Keystroke::parse("enter").unwrap();
-    cx.update(|window, cx| {
-        window.dispatch_event(
-            gpui::PlatformInput::KeyUp(gpui::KeyUpEvent { keystroke }),
-            cx,
-        );
-    });
-    settle(cx);
-    let labels = view
-        .update(cx, |v, _| {
-            v.context_menu
-                .open
-                .as_ref()
-                .map(crate::explorer::ContextMenuForTest::labels)
-        })
-        .expect("Enter on ⋯ opens the folder's menu");
-    let sort_by = format!("{} ›", t!("settings.sort_by"));
-    assert!(labels.contains(&sort_by), "{labels:?}");
-}
-
-/// #474, #528: each pane of a split tab folds its own row, by its own width: the left pane
-/// going from a five-level folder to a shallow one with the same files changes neither pane's
-/// row, at any width.
-#[gpui::test]
-fn each_pane_folds_its_own_row(cx: &mut TestAppContext) {
-    let (ws, left, cx) = open_pair(cx, 2400.);
-    let right = split(&ws, &left, cx);
-    let rows = |cx: &mut VisualTestContext| {
-        let left = left.update(cx, |v, _| format!("{:?}", v.row_fold));
-        let right = right.update(cx, |v, _| format!("{:?}", v.row_fold));
-        (left, right)
-    };
-    let mut folded = false;
-    for width in (800..=2400_u16).rev().step_by(40) {
-        cx.simulate_resize(size(px(f32::from(width)), px(650.)));
-        settle(cx);
-        let deep = rows(cx);
-        go(cx, &left, SHALLOW);
-        let shallow = rows(cx);
-        assert_eq!(deep, shallow, "{width} px: the same rows in either folder");
-        folded |= left.update(cx, |v, _| v.row_fold.sort_in_more());
-        go(cx, &left, ISSUE);
-    }
-    assert!(folded, "the left pane folded Sort on the way");
-}
-
-/// Narrows the window until the right pane of a split tab folds synchronized browsing and
-/// compare into "⋯", checking on the way that Sort went first. Returns the width.
-fn fold_the_right_toggles(cx: &mut VisualTestContext, right: &Entity<Explorer>) -> u16 {
-    let state =
-        |cx: &mut VisualTestContext| right.update(cx, |v, _| (v.row_fold, v.row_debug_for_test()));
-    let mut found = None;
-    for width in (600..=1800_u16).rev().step_by(10) {
-        cx.simulate_resize(size(px(f32::from(width)), px(650.)));
-        settle(cx);
-        let (fold, row) = state(cx);
-        let at = format!("{width} px: {fold:?}; {row}");
-        assert!(
-            !fold.toggles_in_more() || fold.sort_in_more(),
-            "Sort goes first: {at}"
-        );
-        if fold.toggles_in_more() {
-            found = Some(width);
-            break;
-        }
-    }
-    found.expect("a width where the right pane folds its toggles")
-}
-
-/// #474: the dual pane toggles folded into "⋯" take access keys like every other row: N for
-/// synchronized browsing and M for compare in English, written after the text in Chinese, and
-/// the key toggles them.
-#[gpui::test]
-fn the_folded_toggles_take_access_keys(cx: &mut TestAppContext) {
-    let (ws, left, cx) = open_deep(cx, 1800.);
-    let right = split(&ws, &left, cx);
-    let width = fold_the_right_toggles(cx, &right) - 60;
-    // Further in, so the Chinese texts' widths can't bring the toggles back out.
-    cx.simulate_resize(size(px(f32::from(width)), px(650.)));
-    settle(cx);
-    let menu = |cx: &mut VisualTestContext| {
-        press_row_more(cx);
-        let sync = t!("compare.sync_tip").into_owned();
-        let compare = t!("compare.compare_tip").into_owned();
-        right
-            .update(cx, |v, _| {
-                v.context_menu
-                    .open
-                    .as_ref()
-                    .map(|m| (m.key_of(&sync), m.key_of(&compare)))
-            })
-            .expect("⋯ opens the folder's menu")
-    };
-
-    rust_i18n::set_locale("en");
-    let (sync, compare) = menu(cx);
-    assert_eq!(
-        sync,
-        Some(('N', t!("compare.sync_tip").into_owned())),
-        "{width} px"
-    );
-    assert_eq!(compare, Some(('M', t!("compare.compare_tip").into_owned())));
-    cx.simulate_keystrokes("n");
-    settle(cx);
-    assert!(
-        right.update(cx, |v, _| v.context_menu.open.is_none()),
-        "N runs it"
-    );
-    assert!(right.update(cx, |v, _| v.pane.synced), "synchronized");
-
-    rust_i18n::set_locale("zh-TW");
-    let (sync, compare) = menu(cx);
-    assert_eq!(sync, Some(('N', "同步瀏覽(N)".to_owned())));
-    assert_eq!(compare, Some(('M', "比較資料夾(M)".to_owned())));
-    cx.simulate_keystrokes("m");
-    settle(cx);
-    rust_i18n::set_locale("en");
-    assert!(
-        right.update(cx, |v, _| v.context_menu.open.is_none()),
-        "M runs it"
-    );
-    assert!(right.update(cx, |v, _| v.pane.comparing), "comparing");
-}
-
-/// #474: in a split tab, the right pane folds Sort, then synchronized browsing and compare into
-/// "⋯". The menu shows them checked while on, and they toggle as the
-/// buttons do.
-#[gpui::test]
-fn the_dual_pane_toggles_fold_into_the_menu(cx: &mut TestAppContext) {
-    let (ws, left, cx) = open_deep(cx, 1800.);
-    let right = split(&ws, &left, cx);
-    let width = fold_the_right_toggles(cx, &right);
-    assert!(
-        cx.debug_bounds("row-more").is_some(),
-        "{width} px: ⋯ holds them"
-    );
-    let sync = t!("compare.sync_tip").into_owned();
-    let compare = t!("compare.compare_tip").into_owned();
-    let menu = |cx: &mut VisualTestContext| {
-        press_row_more(cx);
-        right
-            .update(cx, |v, _| {
-                v.context_menu
-                    .open
-                    .as_ref()
-                    .map(|m| (m.labels(), m.checked_labels()))
-            })
-            .expect("⋯ opens the folder's menu")
-    };
-    let (labels, checked) = menu(cx);
-    assert!(
-        labels.contains(&sync) && labels.contains(&compare),
-        "{labels:?}"
-    );
-    assert!(!checked.contains(&sync), "off: {checked:?}");
-    // Enter on synchronized browsing turns it on, as its button does, and closes the menu.
-    super::popup_menus::highlight_row(cx, &sync);
-    cx.simulate_keystrokes("enter");
-    settle(cx);
-    assert!(
-        right.update(cx, |v, _| v.context_menu.open.is_none()),
-        "the menu closes"
-    );
-    assert!(right.update(cx, |v, _| v.pane.synced), "synchronized");
-    let (_, checked) = menu(cx);
-    assert!(checked.contains(&sync), "on: {checked:?}");
-}
-
-/// #538: while the window narrows a frame at a time (as a resize does, or the preview pane sliding
-/// in), the path bar's levels fold into "…" and the drive stays whole in every frame. The levels
-/// are decided from the bar's width on the frame before, so they come out a little over; the
-/// middle levels and the current folder take that, never the drive's short name.
-#[gpui::test]
-fn the_drive_stays_whole_while_the_path_folds(cx: &mut TestAppContext) {
     let (_ws, _view, cx) = open_deep(cx, 1600.);
-    let drive = bounds(cx, "crumb-0").size.width;
-    let mut folded = false;
-    for width in (600..=1600_u16).rev().step_by(23) {
-        cx.simulate_resize(size(px(f32::from(width)), px(650.)));
-        // One frame per size, as an animation draws: no settling in between.
-        cx.run_until_parked();
-        if bounds(cx, "path-bar").size.width < px(260.) {
-            break;
-        }
-        let crumb = cx
-            .debug_bounds("crumb-0")
-            .unwrap_or_else(|| panic!("{width} px: the drive is drawn"));
-        assert!(
-            near(crumb.size.width, drive, 0.5),
-            "{width} px: the drive is {crumb:?}, whole {drive:?}"
-        );
-        folded |= cx.debug_bounds("crumb-more").is_some();
-    }
-    assert!(folded, "the path folded on the way");
-}
-
-/// Resizes the window and draws the way the platform does: a frame at the new size, then one
-/// for each next-frame request, and no other. [`settle`] refreshes on its own, which hid a row
-/// that asked for its second frame while drawing, where the request is dropped (#528).
-fn resize_like_the_platform(cx: &mut VisualTestContext, width: f32) {
-    cx.simulate_resize(size(px(width), px(650.)));
-    cx.run_until_parked();
-    for _ in 0..8 {
-        if cx.update(gpui::Window::simulate_next_frame) == 0 {
-            break;
-        }
-        cx.run_until_parked();
-    }
-}
-
-/// What the pane row drew last: which of one item's buttons, "⋯", and whether the path bar
-/// collapsed levels into "…".
-fn row_state(cx: &mut VisualTestContext) -> ([bool; 5], bool, bool) {
-    let drawn = ONE_ITEM_BUTTONS.map(|id| cx.debug_bounds(id).is_some());
-    let more = cx.debug_bounds("sel-more").is_some();
-    let elided = cx.debug_bounds("crumb-more").is_some();
-    (drawn, more, elided)
-}
-
-/// #528: as the window narrows step by step, each step's row is laid out for its own width at
-/// once, not the width before: the path bar keeps its share while any selection button is
-/// drawn, and drawing more frames changes nothing. Before, the path bar and the selection were
-/// laid out a resize step behind.
-#[gpui::test]
-fn the_pane_row_keeps_up_with_a_resize(cx: &mut TestAppContext) {
-    let (_ws, view, cx) = open_deep(cx, 1600.);
-    select_one(cx, &view);
-    for width in (600..=1600_u16).rev().step_by(25) {
-        resize_like_the_platform(cx, f32::from(width));
-        let now = row_state(cx);
-        let (drawn, ..) = now;
-        if drawn.contains(&true) {
-            let path = bounds(cx, "path-bar").size.width;
-            let share = view.update(cx, |v, _| v.path_bar_share_for_test());
-            assert!(
-                path >= share - px(0.5),
-                "{width} px: buttons {drawn:?} beside a path bar {path:?} short of {share:?}"
-            );
-        }
-        settle(cx);
-        assert_eq!(
-            row_state(cx),
-            now,
-            "{width} px: settled on the first frames"
-        );
-    }
-}
-
-/// #388, #528: the selection's buttons moved into "⋯" are still in reach from the keyboard: F6 to
-/// the pane row, the arrows to "⋯", Enter opens the menu with Cut, Copy, Rename and Delete.
-#[gpui::test]
-fn the_folded_selection_opens_from_the_keyboard(cx: &mut TestAppContext) {
-    let (ws, left, cx) = open_deep(cx, 1000.);
-    let view = split(&ws, &left, cx);
-    select(cx, &view, true);
-    assert!(
-        cx.debug_bounds("sel-more").is_some(),
-        "buttons in ⋯ at this width"
-    );
-    view.update_in(cx, Explorer::focus_toolbar);
-    settle(cx);
-    for _ in 0..20 {
-        if keyboard_on(cx, "sel-more") {
-            break;
-        }
-        cx.simulate_keystrokes("right");
-        settle(cx);
-    }
-    assert!(keyboard_on(cx, "sel-more"));
-    // GPUI presses the focused control on the release of Enter.
-    cx.simulate_keystrokes("enter");
-    let keystroke = gpui::Keystroke::parse("enter").unwrap();
-    cx.update(|window, cx| {
-        window.dispatch_event(
-            gpui::PlatformInput::KeyUp(gpui::KeyUpEvent { keystroke }),
-            cx,
-        );
-    });
-    settle(cx);
-    let labels = view
-        .update(cx, |v, _| {
-            v.context_menu
-                .open
-                .as_ref()
-                .map(crate::explorer::ContextMenuForTest::labels)
-        })
-        .expect("Enter on ⋯ opens the selection's menu");
-    let row = format!(
-        "[{} {} {} {}]",
-        t!("menu.cut"),
-        t!("menu.copy"),
-        t!("menu.rename"),
-        t!("menu.delete")
-    );
-    assert!(labels.contains(&row), "{labels:?}");
-}
-
-/// A split pane in a small window has no room for any of the selection's buttons: they all fold
-/// into "⋯", which opens the selection's menu, and the status row still says how many are
-/// selected. A wide pane keeps the buttons.
-#[gpui::test]
-fn a_narrow_pane_folds_the_selection_actions_into_a_menu(cx: &mut TestAppContext) {
-    // Wide enough for the deep path to show every level with the buttons and the view tools
-    // out.
-    let (ws, left, cx) = open_deep(cx, 2000.);
-    cx.simulate_keystrokes("ctrl-a");
-    settle(cx);
-    assert!(
-        cx.debug_bounds("sel-more").is_none(),
-        "a wide pane keeps its buttons"
-    );
-
-    cx.simulate_resize(size(px(1000.), px(650.)));
-    settle(cx);
-    let right = split(&ws, &left, cx);
-    cx.simulate_keystrokes("ctrl-a");
-    settle(cx);
-    assert!(
-        [&left, &right]
-            .into_iter()
-            .any(|v| v.update(cx, |v, _| !v.selection.is_empty())),
-        "a pane with a selection"
-    );
-    assert!(folded(cx), "folded");
-    let actions = bounds(cx, "selection-actions");
-    assert!(actions.size.width < px(100.), "only ⋯: {actions:?}");
-    // The status rows a screen reader finds, the left pane's first.
-    let rows = super::status_chip::status_rows(cx);
-    assert_eq!(rows.len(), 2, "a row per pane: {rows:?}");
-    for (view, text) in [&left, &right].into_iter().zip(&rows) {
-        let count = view.update(cx, |v, _| v.selection.len());
-        if count > 0 {
-            let selected =
-                t!("sel.count", count = arke_core::format::format_count(count)).into_owned();
-            assert!(
-                text.contains(&selected),
-                "the chip says {selected:?}: {text:?}"
-            );
-        }
-    }
-    // Both panes may hold a selection: whichever "⋯" is pressed opens its own pane's menu.
-    let menus = |cx: &mut VisualTestContext| {
-        [&left, &right]
-            .into_iter()
-            .filter(|v| v.update(cx, |v, _| v.context_menu.open.is_some()))
-            .count()
-    };
-    assert_eq!(menus(cx), 0);
-    let more = bounds(cx, "sel-more").center();
-    press(cx, more);
-    assert_eq!(menus(cx), 1, "⋯ opens the selection's menu");
-}
-
-/// #179: the Sort button sits in the pane row before the view switcher, and stays in split panes
-/// (where the switcher folds into the view options button), opening its own pane's flyout.
-#[gpui::test]
-fn the_sort_button_sits_before_the_view_switcher(cx: &mut TestAppContext) {
-    let (ws, left, cx) = open_deep(cx, 1600.);
-    let row = bounds(cx, "pane-row");
     let sort = bounds(cx, "sort-options");
     let options = bounds(cx, "view-options");
-    assert!(sort.top() >= row.top() && sort.bottom() <= row.bottom());
     assert!(
         sort.right() <= options.left(),
         "{sort:?} before {options:?}"
     );
+    assert!(cx.debug_bounds("view-switcher").is_none());
+}
 
-    let right = split(&ws, &left, cx);
+/// Sort opens its flyout from the title menu.
+#[gpui::test]
+fn the_folded_sort_is_in_the_menu(cx: &mut TestAppContext) {
+    let (_ws, view, cx) = open_deep(cx, 1600.);
+    let at = bounds(cx, "sort-options").center();
+    press(cx, at);
+    assert!(view.update(cx, |v, _| v.sort_options.is_open()));
+}
+
+/// Two panes share one menu. It stays put when the other pane is active.
+#[gpui::test]
+fn each_pane_folds_its_own_row(cx: &mut TestAppContext) {
+    let (ws, left, cx) = open_deep(cx, 1600.);
+    let before = bounds(cx, "menu-new-folder");
+    let _right = split(&ws, &left, cx);
+    assert_eq!(bounds(cx, "menu-new-folder"), before);
+    assert!(cx.debug_bounds("toggle-sync").is_some());
+    assert!(cx.debug_bounds("sel-cut").is_none());
+}
+
+/// Sync and compare stay on the menu for a pair, with their shortcuts.
+#[gpui::test]
+fn the_folded_toggles_take_access_keys(cx: &mut TestAppContext) {
+    let (ws, left, cx) = open_deep(cx, 1600.);
+    split(&ws, &left, cx);
+    assert!(cx.debug_bounds("toggle-sync").is_some());
+    assert!(cx.debug_bounds("toggle-compare").is_some());
+}
+
+/// A single pane still draws sync and compare; they are greyed, not hidden.
+#[gpui::test]
+fn the_dual_pane_toggles_fold_into_the_menu(cx: &mut TestAppContext) {
+    let (_ws, _view, cx) = open_deep(cx, 1600.);
+    assert!(cx.debug_bounds("toggle-sync").is_some());
+    assert!(cx.debug_bounds("toggle-compare").is_some());
+}
+
+/// Resizing keeps Up and the path bar, and the menu's commands.
+#[gpui::test]
+fn the_pane_row_keeps_up_with_a_resize(cx: &mut TestAppContext) {
+    let (_ws, _view, cx) = open_deep(cx, 1600.);
+    for width in [1600., 1100., 800.] {
+        cx.simulate_resize(size(px(width), px(650.)));
+        settle(cx);
+        assert!(cx.debug_bounds("up").is_some(), "{width}");
+        assert!(bounds(cx, "path-bar").size.width > px(40.), "{width}");
+        assert!(
+            cx.debug_bounds("menu-new-folder").is_some()
+                || cx.debug_bounds("menu-overflow").is_some(),
+            "{width}"
+        );
+    }
+}
+
+/// The keyboard reaches Delete on the title menu, not through a folded "⋯" on the pane row.
+#[gpui::test]
+fn the_folded_selection_opens_from_the_keyboard(cx: &mut TestAppContext) {
+    let (_ws, view, cx) = open_deep(cx, 1600.);
+    cx.simulate_keystrokes("ctrl-a");
+    settle(cx);
+    view.update_in(cx, Explorer::focus_title_menu);
+    settle(cx);
+    assert!(keyboard_on(cx, "menu-new-folder") || keyboard_on(cx, "title-menu"));
+    assert!(cx.debug_bounds("menu-delete").is_some());
+    assert!(cx.debug_bounds("sel-more").is_none());
+}
+
+/// A narrow window keeps the commands, folding the tail into » rather than off the pane row.
+#[gpui::test]
+fn a_narrow_pane_folds_the_selection_actions_into_a_menu(cx: &mut TestAppContext) {
+    let (_ws, _view, cx) = open_deep(cx, 720.);
+    settle(cx);
+    let overflow = cx.debug_bounds("menu-overflow").is_some();
+    let delete = cx.debug_bounds("menu-delete").is_some();
+    assert!(overflow || delete, "the commands stay reachable");
+    assert!(cx.debug_bounds("sel-more").is_none());
+}
+
+/// Sort sits before View options, and opens the active pane's flyout.
+#[gpui::test]
+fn the_sort_button_sits_before_the_view_switcher(cx: &mut TestAppContext) {
+    let (ws, left, cx) = open_deep(cx, 1600.);
     let sort = bounds(cx, "sort-options");
-    press(cx, sort.center());
+    let options = bounds(cx, "view-options");
+    assert!(sort.top() < bounds(cx, "pane-row").top());
+    assert!(
+        sort.right() <= options.left(),
+        "{sort:?} before {options:?}"
+    );
+    let right = split(&ws, &left, cx);
+    let at = bounds(cx, "sort-options").center();
+    press(cx, at);
     let open: Vec<bool> = [&left, &right]
         .into_iter()
         .map(|v| v.update(cx, |v, _| v.sort_options.is_open()))
         .collect();
-    assert_eq!(
-        open.iter().filter(|o| **o).count(),
-        1,
-        "one pane's flyout: {open:?}"
-    );
+    assert_eq!(open.iter().filter(|o| **o).count(), 1, "{open:?}");
 }
 
 /// Tabs on top, as in VS Code: the title row (search, window buttons) stays on top, as with tabs

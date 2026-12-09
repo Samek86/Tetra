@@ -922,8 +922,8 @@ fn shift_click_on_the_selection_bars_delete_button_asks_to_delete_permanently(
     cx.simulate_keystrokes("down");
     cx.run_until_parked();
     let at = cx
-        .debug_bounds("sel-delete")
-        .expect("Delete drawn in the selection bar")
+        .debug_bounds("menu-delete")
+        .expect("Delete drawn on the title menu")
         .center();
     cx.simulate_click(at, Modifiers::shift());
     cx.run_until_parked();

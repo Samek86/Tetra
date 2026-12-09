@@ -218,6 +218,7 @@ impl Workspace {
                 synced,
                 comparing,
                 pair_toggles: pair && i == last,
+                is_pair: pair,
                 number: i + 1,
                 can_split: last + 1 < super::grid::MAX_PANES,
                 bar_slot: match i.cmp(&active_pane) {

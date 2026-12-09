@@ -1,12 +1,13 @@
 //! The title row above the panes, and the first row of each pane.
 //!
 //! Title row: with tabs on top, back, forward and refresh on the left (with tabs on the side they
-//! sit in the sidebar's header, which lines up with this row); the search box in the middle; the
-//! progress ring and the window buttons on the right. It belongs to the window, not to a pane:
-//! the active pane draws it with its own search box, so each pane keeps its own query, switching
-//! panes swaps the query shown, and splitting the tab doesn't move anything.
-//! - The search box rests at about [`SEARCH_SHARE`] of the row, centered on it. Long text grows it
-//!   sideways into the row's empty space, never over the buttons.
+//! sit in the sidebar's header, which lines up with this row); the command menu
+//! (`explorer/title_menu.rs`) at the left of this row; the search box on the right, just before
+//! the progress ring and the window buttons. It belongs to the window, not to a pane: the active
+//! pane draws it with its own search box, so each pane keeps its own query, switching panes swaps
+//! the query shown, and splitting the tab doesn't move anything.
+//! - The search box rests at about [`SEARCH_SHARE`] of the row, aligned to the right. Long text
+//!   grows it leftward into the row's empty space, never over the menu or the window buttons.
 //! - While it has focus, the pane it searches is outlined.
 //! - It holds the conditions as tokens before the text, and the scope on its right.
 //! - Every empty part of the row (between controls, above and below them) drags the window; a
@@ -20,13 +21,11 @@
 //! While it holds a query it stays the search; Esc in the empty box or Ctrl+L goes back to the
 //! path. Each pane of a split has its own.
 //!
-//! Pane row (the first row of each pane's paper): Up, the path bar, the folder's or the
-//! selection's buttons, and the view buttons. What the pane is filtered or searched for shows in
-//! the search box (its tokens and scope, `explorer/search_tokens.rs`), not here. The item count and
-//! the selection's summary are in the status row along the paper's bottom
-//! (`explorer/status_chip.rs`, #528). The path bar keeps a share of the row set by the pane's
-//! width, and takes what the rest leaves over; what folds beside it depends on the width alone,
-//! never on the folder shown (see `explorer/fold.rs`).
+//! Pane row (the first row of each pane's paper): the pane badge, Up, and the path bar. What the
+//! pane is filtered or searched for shows in the search box (its tokens and scope,
+//! `explorer/search_tokens.rs`), not here. The commands that used to follow the path bar are the
+//! title bar's menu. The item count and the selection's summary are in the status row along the
+//! paper's bottom (`explorer/status_chip.rs`, #528).
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -39,7 +38,7 @@ use gpui::{
 };
 use rust_i18n::t;
 
-use super::layout::{self, SearchBox};
+use super::layout::SearchBox;
 use super::scope::Scope;
 use super::{Explorer, ExplorerEvent, FocusFilter, GoUp};
 use crate::a11y::A11yExt as _;
@@ -68,8 +67,8 @@ pub(crate) fn tabs_in_title_bar_of(settings: &crate::settings::Settings) -> bool
 /// the title row (`title`: its distance from the row's start and its width), where the pages put
 /// theirs in their own title row ([`title_search_place`]).
 #[derive(Clone, Default)]
-struct PathBoxSlot {
-    path: Rc<Cell<Bounds<Pixels>>>,
+pub(super) struct PathBoxSlot {
+    pub(super) path: Rc<Cell<Bounds<Pixels>>>,
     bar: Rc<Cell<Bounds<Pixels>>>,
     title: Rc<Cell<Option<(Pixels, Pixels)>>>,
 }
@@ -127,7 +126,7 @@ pub(crate) fn page_search_row(
             div()
                 .w(width)
                 .min_w(theme::h_ctl() * 3.)
-                .flex_shrink(1.)
+                .flex_none()
                 .child(search),
         )
         // What follows is pushed to the row's end.
@@ -207,6 +206,43 @@ impl Explorer {
     }
 }
 
+/// What sits to the right of the search box: the gap before the window buttons, the operation
+/// button when `op` is its width, the buttons, and the gap after them.
+fn right_chrome(op: Pixels) -> Pixels {
+    let buttons = theme::h_ctl() * 3. + theme::s_2() * 2.;
+    let end = theme::s_8();
+    let gap = theme::s_8();
+    if op > px(0.) {
+        gap + op + gap + buttons + end
+    } else {
+        gap + buttons + end
+    }
+}
+
+/// `element` with its width noted in `cell` after each frame.
+fn measured(cell: Rc<Cell<Pixels>>, element: AnyElement) -> AnyElement {
+    div()
+        .relative()
+        .flex_none()
+        .child(
+            canvas(
+                move |bounds, window, _| {
+                    let width = bounds.size.width;
+                    if cell.replace(width) != width {
+                        window.refresh();
+                    }
+                },
+                |_, (), _, _| {},
+            )
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full(),
+        )
+        .child(element)
+        .into_any_element()
+}
+
 fn measure(cell: &Rc<Cell<Bounds<Pixels>>>) -> AnyElement {
     let cell = Rc::clone(cell);
     canvas(
@@ -277,18 +313,14 @@ impl Explorer {
             + theme::s_8()
     }
 
-    /// The search box's width for `state` (`content`: what its text needs) in the title row as
-    /// laid out last, easing toward it when the state changes.
+    /// The search box's width for `state`, easing toward `target` when the state changes.
     fn search_box_width(
         &mut self,
         state: SearchBox,
-        content: Pixels,
-        title: &TitleLayout,
+        target: Pixels,
+        row: Pixels,
         window: &Window,
     ) -> Pixels {
-        let row = title.row.get().size.width;
-        let rest = (row * SEARCH_SHARE).clamp(search_rest_min(), search_rest_max());
-        let target = layout::search_width(title.middle.get().size.width, state, rest, content);
         let now = Instant::now();
         if let Some((last, drawn)) = self.top_row.last
             && last != state
@@ -371,44 +403,35 @@ impl Explorer {
     ) -> AnyElement {
         let state = self.search_box_state(window, cx);
         let content = self.search_content_width(window, cx);
-        let width = self.search_box_width(state, content, title, window);
+        let row_w = title.row.get().size.width;
+        let jobs = !crate::op_center::OpCenter::jobs(cx).is_empty();
+        let op = if jobs {
+            self.title_menu.op_width.get().max(theme::h_ctl())
+        } else {
+            px(0.)
+        };
+        let chrome = right_chrome(op);
+        let rest = (row_w * SEARCH_SHARE).clamp(search_rest_min(), search_rest_max());
+        let plan =
+            super::title_menu::title_plan(row_w, chrome, state, rest, content, search_rest_min());
+        let menu_w = super::title_menu::menu_span(plan.shown, plan.overflow);
+        let room = if row_w > px(0.) {
+            (row_w - chrome - menu_w).max(px(0.))
+        } else {
+            plan.search
+        };
+        let width = self
+            .search_box_width(state, plan.search, row_w, window)
+            .min(room);
         self.sync_search_placeholder(width, window, cx);
-        // Centered on the row, kept between the buttons on either side.
-        let row = title.row.get();
-        let middle = title.middle.get();
-        let lead = (row.size.width > px(0.) && middle.size.width > px(0.)).then(|| {
-            let centered = row.left() + (row.size.width - width) / 2.;
-            let last = (middle.right() - width).max(middle.left());
-            centered.clamp(middle.left(), last) - middle.left()
-        });
-        // Where the pages put their search box in their own title row (`title_search_place`).
-        if let Some(lead) = lead {
-            let place = (middle.left() - row.left() + lead, width);
-            cx.default_global::<PathBoxSlot>().title.set(Some(place));
+        // Where the pages put their search box in their own title row (`title_search_place`):
+        // the box's left, measured from this row's left, and its width.
+        if row_w > px(0.) {
+            let inset = (row_w - chrome - width).max(px(0.));
+            cx.default_global::<PathBoxSlot>()
+                .title
+                .set(Some((inset, width)));
         }
-        let mut controls: Vec<AnyElement> = Vec::new();
-        controls.push(
-            div()
-                .id("title-middle")
-                .relative()
-                .flex()
-                .flex_1()
-                .min_w_0()
-                .h_full()
-                .items_center()
-                .child(measure(&title.middle))
-                .child(match lead {
-                    Some(lead) => Self::title_drag("search-lead", cx).w(lead),
-                    None => Self::title_drag("search-lead", cx).flex_1(),
-                })
-                .child(self.render_search(state, width, window, cx))
-                .child(Self::title_drag("search-trail", cx).flex_1())
-                .into_any_element(),
-        );
-        controls.extend(
-            self.render_op_center(window, cx)
-                .map(IntoElement::into_any_element),
-        );
         // The window buttons and the space after them, which the bands above and below the
         // controls leave alone (maximized, the buttons reach up to the screen edge).
         let caption_w = theme::h_ctl() * 3. + theme::s_2() * 2. + theme::s_8();
@@ -421,12 +444,16 @@ impl Explorer {
             .items_center()
             .h(theme::h_bar())
             .child(measure(&title.row))
-            .children(Self::title_drag_bands(caption_w, cx));
-        for (i, control) in controls.into_iter().enumerate() {
-            if i > 0 {
-                bar = bar.child(Self::title_drag(("title-gap", i), cx).w(theme::s_2()));
-            }
-            bar = bar.child(control);
+            .child(measure(&title.middle))
+            .children(Self::title_drag_bands(caption_w, cx))
+            .child(self.render_title_menu(plan.shown, plan.overflow, window, cx))
+            .child(Self::title_drag("search-lead", cx).flex_1().h_full())
+            .child(self.render_search(state, width, window, cx));
+        if let Some(op) = self.render_op_center(window, cx) {
+            let cell = Rc::clone(&self.title_menu.op_width);
+            bar = bar
+                .child(Self::title_drag("search-gap", cx).w(theme::s_8()))
+                .child(measured(cell, op.into_any_element()));
         }
         bar.child(
             Self::title_drag("caption-lead", cx)
@@ -520,8 +547,8 @@ impl Explorer {
 
     // ───────────────────────── Pane row ─────────────────────────
 
-    /// The pane's first row: Up, the path bar, the folder's or the selection's buttons, and the
-    /// view buttons. What the pane is searched for is the search box's (`search_tokens.rs`).
+    /// The pane's first row: Up and the path bar. The commands are the title bar's menu. What
+    /// the pane is searched for is the search box's (`search_tokens.rs`).
     pub(super) fn render_pane_row(
         &mut self,
         lead: Option<AnyElement>,
@@ -532,15 +559,10 @@ impl Explorer {
         self.path_bar.home = None;
         // From a drive's root Up goes to Home (#878).
         let can_up = self.can_go_up();
-        // How the row fits (#388, #474, #528), from the pane's width alone: the path bar keeps
-        // its share whatever folder it shows, and collapses levels to fit its box.
-        let selecting = !self.search.mode && !self.selection.is_empty();
-        let fold = self.row_layout(selecting, window);
-        self.row_fold.row = Some(fold);
         // A path bar squeezed narrow (as laid out on the last frame) keeps only the current
-        // folder.
+        // folder. The commands that used to share this row are the title bar's menu.
         let slot = self.path_bar.slot.get();
-        let compact = fold.squeezed && slot > px(0.) && slot < path_compact_below();
+        let compact = slot > px(0.) && slot < path_compact_below();
         // Tabs in the title bar: the path box doubles as the search box, in the same slot.
         let search = self.path_shows_search(window, cx);
         self.note_path_mode(self.display.search_in_path.then_some(search));
@@ -554,14 +576,13 @@ impl Explorer {
         // The path bar is a stop of its own: built before the row's buttons are recorded.
         let path = self.render_path_slot(compact, search, window, cx);
         // The active pane's path box is where the pages put their search box (tabs in the title
-        // bar).
+        // bar). Home's path row is not this one, so opening Home does not move the slot.
         let path_box = (self.display.search_in_path && self.pane.active)
-            .then(|| cx.default_global::<PathBoxSlot>().clone());
+            .then(|| Rc::clone(&cx.default_global::<PathBoxSlot>().path));
         // The row's buttons are recorded as they are built (see `explorer/toolbar.rs`).
         let held = self.toolbar.focus.is_focused(window);
         self.toolbar
             .begin(held, held && window.last_input_was_keyboard());
-        // Up, the folder's or the selection's actions, the view buttons.
         let up = super::ghost_button(
             "up",
             Icon::ArrowUp,
@@ -570,13 +591,6 @@ impl Explorer {
             cx.listener(|this, _: &ClickEvent, w, cx| this.go_up(&GoUp, w, cx)),
         )
         .into_any_element();
-        let info = match fold.selection {
-            Some(layout) if selecting => self.render_selection_actions(layout, cx),
-            _ => self.render_folder_actions(self.compact_bar(), cx),
-        };
-        let view = self
-            .render_view_controls(&fold, window, cx)
-            .into_any_element();
         if self.toolbar.end() {
             window.request_animation_frame();
         }
@@ -619,12 +633,9 @@ impl Explorer {
                     .h_full()
                     // The path box keeps its own menus: what it doesn't take stays its own.
                     .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
-                    .children(path_box.as_ref().map(|slot| measure(&slot.path)))
+                    .children(path_box.as_ref().map(measure))
                     .child(path),
             )
-            .child(info)
-            .child(super::view::buttons::vertical_divider())
-            .child(view)
             .into_any_element()
     }
 

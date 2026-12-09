@@ -19,7 +19,6 @@ use gpui::{
 };
 
 use super::drop_policy::Role;
-use super::fold::RowLayout;
 use super::layout;
 use super::{DropPlace, TakesDrops as _};
 use super::{Explorer, ExplorerEvent, FocusOtherPane, GoBack, GoForward, ViewMode};
@@ -119,38 +118,6 @@ impl Measured {
             ui_scale: 1.,
             grid_cols: 1,
             grid_left: theme::s_8(),
-        }
-    }
-}
-
-/// Path slot, info and tools widths, the path bar's share, and the layout last logged for the
-/// pane row.
-type FoldLogged = (f32, f32, f32, f32, RowLayout);
-
-/// What the pane row measured of itself on the last frame, for [`Explorer::row_layout`]: the
-/// widths of its info, of its view tools and of what never folds, and the layout last logged.
-/// Only this module reads or changes it.
-pub(super) struct RowSlots {
-    /// Width of the folder's or the selection's buttons. With the path bar's slot it is the room
-    /// the path bar and the selection share (#388).
-    info: super::path_bar::SlotWidth,
-    /// Width of the view tools that fold ("⋯", Sort, the view switcher or button): part of the
-    /// room the row shares out (#474).
-    tools: super::path_bar::SlotWidth,
-    /// Width of the folder's buttons, which never fold (paste, new folder, the comparison's
-    /// chip, #474).
-    rest: super::path_bar::SlotWidth,
-    /// What the row's layout was last logged with (`arke::fold` at debug level, #528).
-    logged: Cell<Option<FoldLogged>>,
-}
-
-impl RowSlots {
-    pub(super) fn new() -> Self {
-        Self {
-            info: super::path_bar::SlotWidth::default(),
-            tools: super::path_bar::SlotWidth::default(),
-            rest: super::path_bar::SlotWidth::default(),
-            logged: Cell::new(None),
         }
     }
 }

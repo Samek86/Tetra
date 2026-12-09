@@ -21,13 +21,12 @@ use gpui::{
 };
 use rust_i18n::t;
 
-use super::toolbar::{Choice, Mark, ToolbarStop as _, ViewSwitch};
+use super::toolbar::{Choice, Mark, ViewSwitch};
 use super::{Explorer, IconSize, ViewColumns, ViewDetails, ViewMode, ViewPhotos};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::settings::{Density, Settings};
 use crate::theme;
-use crate::workspace::TooltipBelowExt as _;
 
 fn panel_w() -> gpui::Pixels {
     crate::theme::scaled_px(300.)
@@ -70,7 +69,11 @@ impl ViewOptions {
 impl Explorer {
     /// Opens or closes the flyout from the keyboard or a screen reader: open, it takes the focus
     /// on the current layout.
-    fn toggle_view_options_by_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn toggle_view_options_by_key(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.toggle_view_options(cx);
         let at = match self.view_mode {
             ViewMode::Details => 0,
@@ -137,74 +140,14 @@ impl Explorer {
         true
     }
 
-    /// The flyout's button with the open flyout under it. `in_switcher`: the chevron segment at
-    /// the end of the view switcher; otherwise a standalone button with the current view's icon.
-    pub(super) fn render_view_options(
+    /// `button` with the view-options flyout under it while that flyout is open.
+    pub(super) fn attach_view_flyout(
         &self,
-        in_switcher: bool,
+        button: impl IntoElement,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let open = self.view_options.open;
-        let chevron = svg()
-            .path(Icon::ChevronRight.path())
-            .size(theme::icon_sm())
-            .text_color(if open {
-                theme::text()
-            } else {
-                theme::text_subtle()
-            })
-            .with_transformation(gpui::Transformation::rotate(gpui::radians(
-                std::f32::consts::FRAC_PI_2,
-            )));
-        let button = div()
-            .id("view-options")
-            .debug_selector(|| "view-options".to_owned())
-            .a11y_button(t!("view.options"))
-            .a11y_open_close(open, cx.entity().downgrade(), |this, window, cx| {
-                this.toggle_view_options_by_key(window, cx);
-            })
-            .flex()
-            .flex_none()
-            .items_center()
-            .justify_center()
-            .gap(theme::s_2())
-            .cursor_pointer()
-            .when(in_switcher, |d| {
-                d.w(theme::s_20())
-                    .h(segment_h())
-                    .rounded(crate::components::segment_radius())
-            })
-            .when(!in_switcher, |d| {
-                d.h(theme::h_ctl_sm())
-                    .px(theme::s_6())
-                    .rounded(theme::r_8())
-                    .child(
-                        svg()
-                            .path(view_icon(self.view_mode).path())
-                            .size(theme::icon())
-                            .text_color(theme::text_subtle()),
-                    )
-            })
-            .when(open, |d| d.bg(theme::wash_strong()))
-            .when(!open, |d| d.hover(|s| s.bg(theme::wash())))
-            .child(chevron)
-            // Opens on press, like a menu; the scrim closes it again.
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, _: &MouseDownEvent, window, cx| {
-                    cx.stop_propagation();
-                    this.toggle_view_options(cx);
-                    this.flyout_return("view-options", window, cx);
-                }),
-            )
-            .toolbar_menu("view-options", {
-                let this = cx.entity().downgrade();
-                move |window, cx| {
-                    let _ = this.update(cx, |this, cx| this.toggle_view_options_by_key(window, cx));
-                }
-            })
-            .when(!open, |d| d.tooltip_below(t!("view.options")));
         let mut root = div().relative().flex_none().child(button);
         if open {
             let viewport = window.viewport_size();
@@ -250,7 +193,7 @@ impl Explorer {
     pub(super) fn view_options_flyout(panel: AnyElement) -> impl IntoElement + use<> {
         div()
             .absolute()
-            .top(theme::h_ctl_sm() + theme::s_6())
+            .top(theme::h_ctl() + theme::s_8())
             .right_0()
             .child(
                 deferred(
@@ -432,7 +375,7 @@ impl Explorer {
     }
 }
 
-const fn view_icon(mode: ViewMode) -> Icon {
+pub(super) const fn view_icon(mode: ViewMode) -> Icon {
     match mode {
         ViewMode::Details => Icon::ViewList,
         ViewMode::Icons => Icon::ViewGrid,

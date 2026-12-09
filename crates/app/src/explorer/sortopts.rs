@@ -19,11 +19,10 @@ use gpui::{
 use rust_i18n::t;
 
 use super::Explorer;
-use super::toolbar::{Choice, Mark, ToolbarStop as _};
+use super::toolbar::{Choice, Mark};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::theme;
-use crate::workspace::TooltipBelowExt as _;
 
 fn panel_w() -> gpui::Pixels {
     crate::theme::scaled_px(240.)
@@ -104,7 +103,11 @@ impl SortOptions {
 impl Explorer {
     /// Opens or closes the flyout from the keyboard or a screen reader: open, it takes the focus
     /// on the column sorted by.
-    fn toggle_sort_options_by_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn toggle_sort_options_by_key(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.toggle_sort_options(cx);
         let at = SORT_COLUMNS
             .iter()
@@ -158,76 +161,14 @@ impl Explorer {
         self.set_sort(sort, cx);
     }
 
-    /// The Sort button with the open flyout under it. Beside the sort icon, a small arrow shows
-    /// the direction, as in the column headers.
-    pub(super) fn render_sort_options(
+    /// `button` with the sort flyout under it while that flyout is open.
+    pub(super) fn attach_sort_flyout(
         &self,
+        button: impl IntoElement,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let open = self.sort_options.open;
-        // Up for ascending, as the header's arrow.
-        let turn = if self.sort.ascending {
-            -std::f32::consts::FRAC_PI_2
-        } else {
-            std::f32::consts::FRAC_PI_2
-        };
-        let arrow = svg()
-            .path(Icon::ChevronRight.path())
-            .size(theme::icon_sm())
-            .flex_none()
-            .text_color(if open {
-                theme::text()
-            } else {
-                theme::text_subtle()
-            })
-            .with_transformation(gpui::Transformation::rotate(gpui::radians(turn)));
-        let button = div()
-            .id("sort-options")
-            .debug_selector(|| "sort-options".to_owned())
-            .a11y_button(t!("view.sort"))
-            .a11y_open_close(open, cx.entity().downgrade(), |this, window, cx| {
-                this.toggle_sort_options_by_key(window, cx);
-            })
-            .flex()
-            .flex_none()
-            .items_center()
-            .justify_center()
-            .gap(theme::s_2())
-            .h(theme::h_ctl_sm())
-            .px(theme::s_6())
-            .rounded(theme::r_8())
-            .cursor_pointer()
-            .when(open, |d| d.bg(theme::wash_strong()))
-            .when(!open, |d| d.hover(|s| s.bg(theme::wash())))
-            .child(
-                svg()
-                    .path(Icon::Sort.path())
-                    .size(theme::icon())
-                    .flex_none()
-                    .text_color(if open {
-                        theme::text()
-                    } else {
-                        theme::text_subtle()
-                    }),
-            )
-            .child(arrow)
-            // Opens on press, like a menu; the scrim closes it again.
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, _: &MouseDownEvent, window, cx| {
-                    cx.stop_propagation();
-                    this.toggle_sort_options(cx);
-                    this.flyout_return("sort-options", window, cx);
-                }),
-            )
-            .toolbar_menu("sort-options", {
-                let this = cx.entity().downgrade();
-                move |window, cx| {
-                    let _ = this.update(cx, |this, cx| this.toggle_sort_options_by_key(window, cx));
-                }
-            })
-            .when(!open, |d| d.tooltip_below(t!("view.sort")));
         let mut root = div().relative().flex_none().child(button);
         if open {
             let viewport = window.viewport_size();

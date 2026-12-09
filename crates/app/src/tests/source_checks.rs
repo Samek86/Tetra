@@ -300,12 +300,6 @@ const STAYS_LOCAL: &[&str] = &[
     // folder's and the selection's buttons): the controls inside are Button, Toggle and
     // IconButton.
     "explorer/compare.rs render_compare_chip",
-    "explorer/view/context_bar.rs render_folder_buttons",
-    // Shorthands for `compare::toggle`, `action_button` and `ghost_button`, which draw the
-    // Toggle and IconButton components: one per button of the pane bar the user arranges.
-    "explorer/compare.rs render_sync_toggle",
-    "explorer/compare.rs render_compare_toggle",
-    "explorer/view/context_bar.rs selection_button",
     "explorer/bar_layout.rs edit_layout_button",
     // Named like a control, but only lays out a version's highlight cards in What's new (one
     // large, the others under it); `highlight_view` draws each card.
@@ -346,9 +340,6 @@ const STAYS_LOCAL: &[&str] = &[
     "page_filter.rs scope_chip",
     // A list of failures in a toast, not a card component.
     "explorer/view/toasts.rs failure_list_card",
-    // The other pane's button carries that pane's accent edge (signal_line and signal_wash)
-    // to say which pane it acts on.
-    "explorer/view/context_bar.rs peer_button",
     // The window's buttons: the system takes their clicks (for maximize's snap layouts),
     // and maximized they reach the screen's edge and corner (`caption.rs`).
     "explorer/view/buttons.rs caption_buttons",
@@ -1586,11 +1577,6 @@ const TEST_HOOKS: &[(&str, &str)] = &[
     ("app/explorer/view.rs fit_for_test", DRAWN),
     ("app/explorer/view.rs preview_room_for_test", DRAWN),
     ("app/explorer/view.rs widths_for_test", DRAWN),
-    (
-        "app/explorer/view/context_bar.rs path_bar_share_for_test",
-        DRAWN,
-    ),
-    ("app/explorer/view/context_bar.rs row_debug_for_test", DRAWN),
     ("app/home.rs card_drag_for_test", MOTION),
     ("app/net_dialog.rs remote_url_for_test", INSIDE),
     ("app/properties.rs cancel_for_test", INSIDE),

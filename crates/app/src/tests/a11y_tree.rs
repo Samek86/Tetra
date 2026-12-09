@@ -218,7 +218,7 @@ fn f6_names_each_area(cx: &mut TestAppContext) {
     // only the drive to start on.
     tree_with_here(cx);
     let mut stops = Vec::new();
-    for _ in 0..5 {
+    for _ in 0..6 {
         stops.push(focused(&tree(cx)));
         cx.simulate_keystrokes("f6");
     }
@@ -230,6 +230,7 @@ fn f6_names_each_area(cx: &mut TestAppContext) {
             "ListBox",
             "TreeItem",
             "TextInput",
+            "Button",
             "Button",
             "TextInput",
             "ListBox"
@@ -271,14 +272,17 @@ fn the_sidebar_is_usable_from_the_keyboard_when_the_tree_does_not_follow(cx: &mu
     assert_eq!(focused(&tree(cx)), first, "Home goes back to the first row");
 }
 
-/// The pane row's buttons from the keyboard: F6 makes the row one stop, the arrows, Home and End
-/// move between its buttons (each read as focused), Space and Enter press the one it is on, and
-/// Escape goes back to the list (#322).
+/// The title menu's buttons from the keyboard: F6 makes the menu one stop, the arrows, Home and
+/// End move between its buttons (each read as focused), Space and Enter press the one it is on,
+/// and Escape goes back to the list (#322).
 #[gpui::test]
 fn the_pane_row_works_from_the_keyboard(cx: &mut TestAppContext) {
     let (_ws, cx) = window(cx);
-    // The list, the sidebar, the path bar, then the row.
-    for _ in 0..3 {
+    // Wide enough that Preview stays on the menu, not in ».
+    cx.simulate_resize(gpui::size(gpui::px(1800.), gpui::px(900.)));
+    cx.run_until_parked();
+    // The list, the sidebar, the path bar, the pane row, then the menu.
+    for _ in 0..4 {
         cx.simulate_keystrokes("f6");
         tree(cx);
     }
@@ -292,7 +296,7 @@ fn the_pane_row_works_from_the_keyboard(cx: &mut TestAppContext) {
     );
     let first = focused(&t);
     assert_eq!(first.0, "Button", "{first:?}");
-    assert!(first.1.starts_with("Up"), "{first:?}");
+    assert!(first.1.starts_with("New folder"), "{first:?}");
 
     cx.simulate_keystrokes("right");
     let next = focused(&tree(cx));
@@ -442,9 +446,12 @@ fn tab_passes_the_search_panel_and_crosses_the_pane_row(cx: &mut TestAppContext)
     cx.simulate_keystrokes("tab");
     assert_eq!(stop(cx), "list0", "Tab leaves the panel");
 
-    // Backwards: the box, then the row.
+    // Backwards: the box, the title menu, then the pane row.
     cx.simulate_keystrokes("shift-tab");
     assert_eq!(stop(cx), "search");
+    cx.simulate_keystrokes("shift-tab");
+    let menu = stop(cx);
+    assert!(menu.starts_with("menu:"), "{menu}");
     cx.simulate_keystrokes("shift-tab");
     let row = stop(cx);
     assert!(row.starts_with("toolbar:"), "{row}");
@@ -452,15 +459,17 @@ fn tab_passes_the_search_panel_and_crosses_the_pane_row(cx: &mut TestAppContext)
     assert_eq!(stop(cx), "path", "one Shift+Tab crosses the whole row");
     cx.simulate_keystrokes("tab");
     assert!(stop(cx).starts_with("toolbar:"));
-    // The arrows move inside the row, and Tab leaves it from any button.
+    cx.simulate_keystrokes("tab");
+    assert!(stop(cx).starts_with("menu:"));
+    // The arrows move inside the menu, and Tab leaves it from any button.
     cx.simulate_keystrokes("right right");
     let inside = stop(cx);
-    assert!(inside.starts_with("toolbar:") && inside != row, "{inside}");
+    assert!(inside.starts_with("menu:") && inside != menu, "{inside}");
     cx.simulate_keystrokes("tab");
     assert_eq!(
         stop(cx),
         "search",
-        "Tab from the middle of the row leaves it"
+        "Tab from the middle of the menu leaves it"
     );
 }
 
@@ -469,6 +478,7 @@ fn tab_passes_the_search_panel_and_crosses_the_pane_row(cx: &mut TestAppContext)
 #[gpui::test]
 fn a_screen_reader_can_press_and_open(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx);
+    cx.simulate_resize(gpui::size(gpui::px(1800.), gpui::px(900.)));
     let t = tree(cx);
     cx.simulate_a11y_action(
         node_id(&t, "Open this folder to the right"),
@@ -1676,9 +1686,9 @@ fn the_welcome_page_takes_the_focus_and_gives_it_back(cx: &mut TestAppContext) {
     assert!(focus_desc(&t).is_some(), "with the keyboard in it");
 }
 
-/// From the pane row, the keyboard goes to `name` (Right from the first button).
+/// From the title menu, the keyboard goes to `name` (Right from the first button).
 fn row_to(cx: &mut VisualTestContext, name: &str) {
-    for _ in 0..3 {
+    for _ in 0..4 {
         cx.simulate_keystrokes("f6");
         tree(cx);
     }

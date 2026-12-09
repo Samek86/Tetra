@@ -168,10 +168,13 @@ fn tabs_in_the_title_bar_share_its_row(cx: &mut TestAppContext) {
         "the tabs go back to the sidebar from the row, as from the strip's own row"
     );
     assert!(!drawn(cx, "all-tabs"), "one tab fits");
+    let menu = bounds(cx, "title-menu-row");
     let row = bounds(cx, "pane-row");
     assert!(
-        row.top() >= title.bottom() - px(0.5) && row.top() < title.bottom() + theme::h_bar() / 2.,
-        "the pane row is right under the title row: {row:?}, {title:?}"
+        menu.top() >= title.bottom() - px(0.5)
+            && row.top() >= menu.bottom() - px(0.5)
+            && row.top() < menu.bottom() + theme::h_bar() / 2.,
+        "the menu is under the tabs and the pane row under the menu: {title:?}, {menu:?}, {row:?}"
     );
     let path = bounds(cx, "path-bar");
     let magnifier = bounds(cx, "path-search");

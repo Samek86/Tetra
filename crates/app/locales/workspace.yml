@@ -1299,6 +1299,17 @@ a11y.toolbar:
   ru: "Панель команд"
   fr: "Barre de commandes"
   ko: "명령 모음"
+a11y.title_menu:
+  en: Title bar menu
+  zh-TW: 標題列選單
+  zh-CN: 标题栏菜单
+  de: Titelleistenmenü
+  es: Menú de la barra de título
+  pt-BR: Menu da barra de título
+  ja: タイトル バー メニュー
+  ru: "Меню заголовка"
+  fr: "Menu de la barre de titre"
+  ko: "제목줄 메뉴"
 a11y.context_menu:
   en: Context menu
   zh-TW: 右鍵選單

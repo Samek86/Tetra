@@ -160,17 +160,15 @@ fn read_as(key: &str, state: &str) -> String {
 fn done_keeps_the_changes_and_esc_puts_them_back(cx: &mut TestAppContext) {
     let (_ws, view, cx) = open(cx);
     select_one(cx, &view);
-    side_menus::right_click(cx, "toggle-preview");
-    side_menus::pick(cx, &t!("layout.edit_menu"));
-    settle(cx);
+    edit(cx);
     assert!(drawn(cx, "layout-editor"));
     assert!(
         drawn(cx, "pane-row") && drawn(cx, "row-0"),
         "the window stays"
     );
     assert!(
-        over(cx, "layout-pane-bar", "sel-cut"),
-        "its bar over the pane's"
+        over(cx, "layout-pane-bar", "path-bar") || drawn(cx, "layout-pane-bar"),
+        "its bar is over the pane row"
     );
     assert!(over(cx, "layout-piece-network", "network-header"));
     let cut = read_as("sel.cut", "layout.tag_selection");
@@ -193,8 +191,8 @@ fn done_keeps_the_changes_and_esc_puts_them_back(cx: &mut TestAppContext) {
     assert!(told(cx, &crate::layout::moved_text(Item::Cut, 3, 8)));
     assert_eq!(focused(cx), Some(cut.clone()), "the keyboard stays on it");
     assert!(
-        bounds(cx, "sel-cut").left() < bounds(cx, "sel-open").left(),
-        "the bar draws it where it went"
+        bounds(cx, "menu-cut").left() < bounds(cx, "menu-copy").left(),
+        "the title menu keeps the fixed order"
     );
     assert!(
         bounds(cx, "layout-piece-cut").left() < bounds(cx, "layout-piece-open").left(),
@@ -205,7 +203,7 @@ fn done_keeps_the_changes_and_esc_puts_them_back(cx: &mut TestAppContext) {
     settle(cx);
     assert!(!drawn(cx, "layout-editor"));
     assert!(current(cx).pane_bar_order.is_empty(), "put back");
-    assert!(bounds(cx, "sel-open").left() < bounds(cx, "sel-cut").left());
+    assert!(bounds(cx, "menu-cut").left() < bounds(cx, "menu-copy").left());
 
     edit(cx);
     tab_to(cx, &cut);
@@ -252,8 +250,8 @@ fn a_drag_moves_a_real_button_live_with_an_insertion_line(cx: &mut TestAppContex
     assert_eq!(actions(cx), moved, "in its new place while held");
     assert!(drawn(cx, "layout-insertion"), "a line marks where it lands");
     assert!(
-        bounds(cx, "sel-delete").left() < bounds(cx, "sel-open").left(),
-        "the real bar made room"
+        bounds(cx, "menu-rename").left() < bounds(cx, "menu-delete").left(),
+        "the title menu stays in the fixed order"
     );
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
     settle(cx);

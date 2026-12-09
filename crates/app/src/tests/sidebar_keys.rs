@@ -117,6 +117,13 @@ pub(super) fn keyboard_stop(cx: &mut VisualTestContext) -> String {
             .map_or("?", |n| n.label());
         return format!("toolbar:{on}");
     }
+    if holder.made_as("title-menu") {
+        let on = screen
+            .focused()
+            .filter(|n| n.id() != holder.id())
+            .map_or("?", |n| n.label());
+        return format!("menu:{on}");
+    }
     if holder.made_as("search-panel") {
         return "search".to_owned();
     }
@@ -153,6 +160,7 @@ pub(super) fn keyboard_region(cx: &mut VisualTestContext) -> &'static str {
         "path" => "path",
         "search" => "search",
         at if at.starts_with("toolbar:") => "toolbar",
+        at if at.starts_with("menu:") => "menu",
         _ => "list",
     }
 }
@@ -161,8 +169,8 @@ fn cursor(ws: &Entity<Workspace>, cx: &mut VisualTestContext) -> Option<String> 
     ws.update(cx, |ws, cx| ws.sidebar().read(cx).cursor())
 }
 
-/// F6 goes from the list to the sidebar, the path bar, the pane row's buttons, the search box and
-/// back; Shift+F6 the other way. In the sidebar the cursor starts on the current folder.
+/// F6 goes from the list to the sidebar, the path bar, the pane row, the title menu, the search
+/// box and back; Shift+F6 the other way. In the sidebar the cursor starts on the current folder.
 #[gpui::test]
 fn f6_goes_round_the_window(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx);
@@ -175,11 +183,15 @@ fn f6_goes_round_the_window(cx: &mut TestAppContext) {
     key(cx, "f6");
     assert_eq!(region(&ws, cx), "toolbar");
     key(cx, "f6");
+    assert_eq!(region(&ws, cx), "menu");
+    key(cx, "f6");
     assert_eq!(region(&ws, cx), "search");
     key(cx, "f6");
     assert_eq!(region(&ws, cx), "list");
     key(cx, "shift-f6");
     assert_eq!(region(&ws, cx), "search");
+    key(cx, "shift-f6");
+    assert_eq!(region(&ws, cx), "menu");
     key(cx, "shift-f6");
     assert_eq!(region(&ws, cx), "toolbar");
     key(cx, "shift-f6");
@@ -303,7 +315,7 @@ fn the_keyboard_walk_skips_the_hidden_favorites_not_the_hidden_home(cx: &mut Tes
         let forward = round(&ws, cx, "tab");
         assert_eq!(
             parts(&forward),
-            ["sidebar", "path", "toolbar", "search"],
+            ["sidebar", "path", "toolbar", "menu", "search"],
             "{hidden:?}: {forward:?}"
         );
     }
@@ -520,6 +532,8 @@ fn parts(went: &[String]) -> Vec<&str> {
     for at in went {
         let part = if at.starts_with("toolbar:") {
             "toolbar"
+        } else if at.starts_with("menu:") {
+            "menu"
         } else {
             at.as_str()
         };
@@ -543,8 +557,8 @@ fn buttons(went: &[String]) -> Vec<&str> {
     out
 }
 
-/// Tab goes list, sidebar, path bar, the pane row (one stop), the search box and its panel, and
-/// round to the list; Shift+Tab goes the other way (#322).
+/// Tab goes list, sidebar, path bar, the pane row (one stop), the title menu (one stop), the
+/// search box and its panel, and round to the list; Shift+Tab goes the other way (#322).
 #[gpui::test]
 fn tab_walks_every_stop_and_shift_tab_walks_back(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx);
@@ -552,7 +566,7 @@ fn tab_walks_every_stop_and_shift_tab_walks_back(cx: &mut TestAppContext) {
     let forward = round(&ws, cx, "tab");
     assert_eq!(
         parts(&forward),
-        ["sidebar", "path", "toolbar", "search"],
+        ["sidebar", "path", "toolbar", "menu", "search"],
         "{forward:?}"
     );
     let row = buttons(&forward);
@@ -574,7 +588,7 @@ fn tab_walks_every_stop_and_shift_tab_walks_back(cx: &mut TestAppContext) {
     let back = round(&ws, cx, "shift-tab");
     assert_eq!(
         parts(&back),
-        ["search", "toolbar", "path", "sidebar"],
+        ["search", "menu", "toolbar", "path", "sidebar"],
         "{back:?}"
     );
     let mut reversed = buttons(&back);
@@ -590,7 +604,7 @@ fn tab_goes_on_from_the_search_box_the_path_bar_and_the_tree(cx: &mut TestAppCon
     assert_eq!(stop(&ws, cx), "search");
     key(cx, "shift-tab");
     let last = stop(&ws, cx);
-    assert!(last.starts_with("toolbar:"), "{last}");
+    assert!(last.starts_with("menu:"), "{last}");
     key(cx, "tab");
     assert_eq!(stop(&ws, cx), "search", "and forward again");
     // Past the search panel straight to the list, as in File Explorer (#795): Alt+Down is
@@ -665,7 +679,7 @@ fn tab_reaches_the_other_pane_and_shift_tab_comes_back(cx: &mut TestAppContext) 
     let forward = round(&ws, cx, "tab");
     assert_eq!(
         parts(&forward),
-        ["sidebar", "path", "toolbar", "search", "list0"],
+        ["sidebar", "path", "toolbar", "menu", "search", "list0"],
         "{forward:?}"
     );
 }

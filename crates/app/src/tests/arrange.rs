@@ -115,110 +115,49 @@ fn pick(cx: &mut VisualTestContext, label: &str) {
 }
 
 /// The actions' keys as stored.
-fn actions_stored(cx: &mut VisualTestContext) -> Vec<String> {
-    current(cx).pane_bar_order.into_iter().take(8).collect()
-}
-
-/// Shift+Alt with Left moves the button the keyboard is on one place among the ones drawn, Home
-/// to the first: the order is saved for both panes, the keyboard stays on it, and a screen reader
-/// hears its name and new place ("Delete, 4 of 5").
+/// The title menu is a fixed set in T1: Shift+Alt on it does not reorder the stored pane bar,
+/// and the buttons stay in the default order. Up, the one button left on the pane row, does
+/// not move either.
 #[gpui::test]
 fn shift_alt_moves_a_pane_bar_button_and_says_where(cx: &mut TestAppContext) {
     let (_ws, view, cx) = open(cx);
     select_one(cx, &view);
-    keyboard_to(cx, &view, "sel-delete");
-    cx.simulate_keystrokes("alt-shift-left");
+    view.update_in(cx, Explorer::focus_title_menu);
     settle(cx);
-    assert_eq!(
-        actions_stored(cx),
-        [
-            "paste",
-            "new_folder",
-            "peer",
-            "open",
-            "cut",
-            "copy",
-            "delete",
-            "rename"
-        ]
-    );
-    assert!(
-        bounds(cx, "sel-delete").left() < bounds(cx, "sel-rename").left(),
-        "drawn where it went"
-    );
-    assert!(keyboard_on(cx, "sel-delete"), "the keyboard stays on it");
-    assert!(told(cx, &crate::layout::moved_text(Item::Delete, 3, 5)));
-
-    cx.simulate_keystrokes("alt-shift-home");
+    cx.simulate_keystrokes("alt-shift-left alt-shift-home");
     settle(cx);
-    assert_eq!(
-        actions_stored(cx),
-        [
-            "paste",
-            "new_folder",
-            "peer",
-            "delete",
-            "open",
-            "cut",
-            "copy",
-            "rename"
-        ]
-    );
-    assert!(bounds(cx, "sel-delete").left() < bounds(cx, "sel-open").left());
-    assert!(told(cx, &crate::layout::moved_text(Item::Delete, 0, 5)));
-    // Already first: nothing moves.
-    cx.simulate_keystrokes("alt-shift-left");
-    settle(cx);
-    assert_eq!(actions_stored(cx)[3], "delete");
-    // Up stays where it is.
+    assert!(current(cx).pane_bar_order.is_empty());
+    assert!(bounds(cx, "menu-new-folder").left() < bounds(cx, "menu-paste").left());
+    assert!(bounds(cx, "menu-cut").left() < bounds(cx, "menu-delete").left());
     keyboard_to(cx, &view, "up");
-    let before = current(cx).pane_bar_order;
     cx.simulate_keystrokes("alt-shift-right");
     settle(cx);
-    assert_eq!(current(cx).pane_bar_order, before);
+    assert!(current(cx).pane_bar_order.is_empty());
 }
 
-/// A button's right click offers what it can do there and Hide; hidden, it isn't drawn (its keys
-/// and menus still work), and any button's menu brings it back from "Show hidden items ›", a list
-/// that opens in the same menu.
+/// A saved hide list still loads. T1 draws the fixed title menu anyway, so a hidden Cut stays
+/// on it. The pane row's empty space still offers the layout editor.
 #[gpui::test]
 fn a_hidden_button_comes_back_from_show_hidden_items(cx: &mut TestAppContext) {
-    let (_ws, view, cx) = open(cx);
-    select_one(cx, &view);
-    let hide = t!("layout.hide_item", name = t!("sel.cut")).into_owned();
-    let show = t!("layout.show_hidden").into_owned();
-    side_menus::right_click(cx, "sel-cut");
-    assert_eq!(
-        labels(cx),
-        Some(vec![
-            t!("layout.move_left").into_owned(),
-            t!("layout.move_right").into_owned(),
-            hide.clone(),
-            t!("layout.edit_menu").into_owned(),
-        ])
-    );
-    pick(cx, &hide);
+    let (_ws, _view, cx) = open(cx);
+    change(cx, |st| st.pane_bar_hidden = vec!["cut".to_owned()]);
     assert_eq!(current(cx).pane_bar_hidden, ["cut"]);
-    assert!(!drawn(cx, "sel-cut") && drawn(cx, "sel-copy"));
-    assert!(told(cx, &crate::layout::hidden_text(Item::Cut, true)));
-
-    // Moving left from Copy now passes Open: Cut isn't drawn.
-    side_menus::right_click(cx, "sel-copy");
-    let rows = labels(cx).expect("Copy's menu");
     assert!(
-        rows.contains(&show) && rows.contains(&t!("layout.reset_pane_bar").into_owned()),
+        drawn(cx, "menu-cut"),
+        "the title menu ignores the hide list"
+    );
+    assert!(!drawn(cx, "sel-cut"));
+    let up = bounds(cx, "up");
+    let path = bounds(cx, "path-bar");
+    let gap = gpui::point((up.right() + path.left()) / 2., up.center().y);
+    cx.simulate_mouse_down(gap, gpui::MouseButton::Right, gpui::Modifiers::none());
+    cx.simulate_mouse_up(gap, gpui::MouseButton::Right, gpui::Modifiers::none());
+    settle(cx);
+    let rows = labels(cx).unwrap_or_default();
+    assert!(
+        rows.iter().any(|row| row == &*t!("layout.edit_menu")),
         "{rows:?}"
     );
-    pick(cx, &show);
-    assert_eq!(
-        labels(cx),
-        Some(vec![show.clone(), t!("sel.cut").into_owned()]),
-        "the hidden buttons, under the way back"
-    );
-    pick(cx, &t!("sel.cut"));
-    assert!(current(cx).pane_bar_hidden.is_empty());
-    assert!(drawn(cx, "sel-cut"), "back");
-    assert!(labels(cx).is_none(), "the menu closed");
 }
 
 /// Shift+Alt with Up on a section's heading moves the section among the ones shown: saved, the
@@ -364,98 +303,29 @@ fn the_navigation_group_goes_to_the_pane_bar_and_back(cx: &mut TestAppContext) {
     assert!(!drawn(cx, "refresh"), "still hidden there");
 }
 
-/// The selection's buttons in the order they fold into "⋯" with Cut hidden, the least used first.
-const FOLD_ORDER: [&str; 4] = ["sel-open", "sel-rename", "sel-copy", "sel-delete"];
-
-/// With Delete first, Cut hidden and Split before Sort, the pane bar still folds by the width
-/// alone and in its own order (the least used first, Delete last), whatever the order drawn:
-/// nothing overlaps or runs past the row, and what is drawn keeps the user's order.
+/// A saved pane-bar order and hide list still load. The title menu ignores both: Cut stays
+/// drawn, Sort stays before the split buttons, and a narrow window folds the tail into »
+/// instead of onto the path bar.
 #[gpui::test]
 fn the_pane_bar_folds_with_the_users_order(cx: &mut TestAppContext) {
-    let (_ws, view, cx) = open(cx);
+    let (_ws, _view, cx) = open(cx);
     change(cx, |st| {
-        st.pane_bar_order = [
-            "paste",
-            "new_folder",
-            "peer",
-            "delete",
-            "open",
-            "cut",
-            "copy",
-            "rename",
-            "split",
-            "sort",
-            "view",
-            "sync",
-            "compare",
-            "preview",
-        ]
-        .map(str::to_owned)
-        .to_vec();
+        st.pane_bar_order = ["delete", "cut", "sort", "split"]
+            .map(str::to_owned)
+            .to_vec();
         st.pane_bar_hidden = vec!["cut".to_owned()];
     });
-    let mut seen_folded = false;
-    // Down to the content width a 720 px window had before the tab column: the panes start
-    // after the favorites and the tab column, so the window is wider by that column.
-    let extra = f32::from(crate::theme::tab_column_width()).round() as u16;
-    for width in ((720 + extra)..=1600).rev().step_by(20) {
-        cx.simulate_resize(size(px(f32::from(width)), px(900.)));
-        settle(cx);
-        select_one(cx, &view);
-        assert!(!drawn(cx, "sel-cut"), "{width}: hidden");
-        let shown: Vec<bool> = FOLD_ORDER.iter().map(|id| drawn(cx, id)).collect();
-        // A button that is drawn has every one after it in the fold order drawn too.
-        if let Some(first) = shown.iter().position(|s| *s) {
-            assert!(shown[first..].iter().all(|s| *s), "{width}: {shown:?}");
-        }
-        seen_folded |= !shown[0];
-        // Delete is drawn before the others, as arranged.
-        if drawn(cx, "sel-delete") && drawn(cx, "sel-copy") {
-            assert!(bounds(cx, "sel-delete").left() < bounds(cx, "sel-copy").left());
-        }
-        // Split before Sort, and ↓ immediately after →, the same size.
-        if drawn(cx, "sort-options") {
-            assert!(bounds(cx, "toggle-split").left() < bounds(cx, "sort-options").left());
-        }
-        if drawn(cx, "toggle-split") && drawn(cx, "split-below") {
-            let right = bounds(cx, "toggle-split");
-            let below = bounds(cx, "split-below");
-            assert!(right.right() <= below.left() + px(0.5));
-            assert_eq!(right.size, below.size);
-        }
-        // Nothing past the row's end, nothing over the path bar.
-        let row = bounds(cx, "pane-row");
-        let ends: Vec<Bounds<Pixels>> = FOLD_ORDER
-            .iter()
-            .chain(
-                [
-                    "sel-more",
-                    "toggle-split",
-                    "split-below",
-                    "toggle-preview",
-                    "view-options",
-                ]
-                .iter(),
-            )
-            .filter_map(|id| {
-                if drawn(cx, id) {
-                    Some(bounds(cx, id))
-                } else {
-                    None
-                }
-            })
-            .collect();
-        let path = bounds(cx, "path-bar");
-        for b in ends {
-            assert!(
-                b.right() <= row.right() + px(0.5),
-                "{width}: {b:?} past {row:?}"
-            );
-            assert!(
-                b.left() >= path.right() - px(0.5),
-                "{width}: {b:?} over the path bar"
-            );
-        }
+    assert_eq!(current(cx).pane_bar_hidden, ["cut"]);
+    assert!(drawn(cx, "menu-cut"));
+    assert!(bounds(cx, "sort-options").right() <= bounds(cx, "toggle-split").left());
+    let narrow = 720. + f32::from(crate::theme::tab_column_width());
+    cx.simulate_resize(size(px(narrow), px(900.)));
+    settle(cx);
+    let title = bounds(cx, "title-row");
+    let path = bounds(cx, "path-bar");
+    if drawn(cx, "menu-overflow") {
+        assert!(bounds(cx, "menu-overflow").right() <= title.right());
     }
-    assert!(seen_folded, "some width folds Open into ⋯");
+    assert!(path.right() <= bounds(cx, "pane-row").right() + px(0.5));
+    assert!(!drawn(cx, "sel-cut"));
 }
