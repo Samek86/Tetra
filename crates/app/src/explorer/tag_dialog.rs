@@ -53,6 +53,8 @@ pub(crate) struct NewTag {
     /// Index into [`COLOR_NAMES`]. The selected swatch is not a button: pressing it again would
     /// change nothing, and a button has to do something.
     color: usize,
+    /// One handle per swatch, kept on the dialog so Tab still has it after the row is redrawn.
+    colors: [FocusHandle; 8],
     error: bool,
     targets: Vec<PathBuf>,
     scope: FocusHandle,
@@ -68,10 +70,12 @@ impl Explorer {
     ) {
         let name = cx.new(|cx| TextInput::new("", cx).key_stop());
         let input = cx.subscribe_in(&name, window, Self::on_tag_name);
+        let colors = std::array::from_fn(|_| cx.focus_handle().tab_stop(true));
         window.focus(&name.focus_handle(cx), cx);
         self.tag_dialog = Some(NewTag {
             name,
             color: 5,
+            colors,
             error: false,
             targets,
             scope: cx.focus_handle(),
@@ -127,13 +131,18 @@ impl Explorer {
         }
     }
 
-    fn pick_tag_color(&mut self, index: usize, cx: &mut Context<Self>) {
-        if let Some(dialog) = self.tag_dialog.as_mut()
-            && dialog.color != index
-        {
-            dialog.color = index;
-            cx.notify();
+    fn pick_tag_color(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(dialog) = self.tag_dialog.as_ref() else {
+            return;
+        };
+        if dialog.color == index {
+            return;
         }
+        // The pressed swatch stops being a button. The name field stays, so the keyboard does too.
+        let name = dialog.name.focus_handle(cx);
+        window.focus(&name, cx);
+        self.tag_dialog.as_mut().expect("the dialog is open").color = index;
+        cx.notify();
     }
 
     pub(super) fn render_tag_dialog(
@@ -146,8 +155,9 @@ impl Explorer {
         let error = dialog.error;
         let name = dialog.name.clone();
         let scope = dialog.scope.clone();
-        let this = cx.entity();
+        let colors = dialog.colors.clone();
         let swatches = div()
+            .id("tag-colors")
             .flex()
             .flex_col()
             .gap(theme::s_4())
@@ -155,6 +165,7 @@ impl Explorer {
                 let label = color_label(i);
                 if i == color {
                     return div()
+                        .id(COLOR_IDS[i])
                         .h(theme::s_16() + theme::s_8())
                         .px(theme::s_8())
                         .flex()
@@ -166,12 +177,13 @@ impl Explorer {
                         .child(label)
                         .into_any_element();
                 }
-                let view = this.clone();
+                let focus = colors[i].clone();
                 Button::new(COLOR_IDS[i], label)
                     .key_stop()
-                    .on_click(move |_: &ClickEvent, _, cx| {
-                        view.update(cx, |this, cx| this.pick_tag_color(i, cx));
-                    })
+                    .track_focus(&focus)
+                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        this.pick_tag_color(i, window, cx);
+                    }))
                     .into_any_element()
             }));
         let panel = Dialog::new("tag-new", t!("tags.title").into_owned())
@@ -192,7 +204,10 @@ impl Explorer {
                     .flex_col()
                     .gap(theme::s_4())
                     .child(label(t!("tags.name").into_owned()))
-                    .child(field(&name, window, cx)),
+                    .child(field(&name, window, cx))
+                    .when(crate::a11y::active(), |d| {
+                        d.child(crate::a11y::end_label_scope())
+                    }),
             )
             .child(swatches)
             .when(error, |d| {
