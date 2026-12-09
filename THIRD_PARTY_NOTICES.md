@@ -81,7 +81,8 @@ authorization of the copyright holder.
 
 The bookmark tree in `crates/app/src/bookmarks.rs` is derived from Samek86/grids (product name
 Maguro, upstream efww/grids). That file carries the header "Derived from Samek86/grids (Maguro),
-MIT, © 2026 efww". The rest of the bookmarks bar is Tetra's.
+MIT, © 2026 efww". The bookmarks bar and `crates/app/src/workspace/bookmark_manager.rs` are Tetra's GPUI
+over that same tree. The manager does not copy Maguro's Win32 favorites editor.
 
 ## Maguro (Samek86/grids), Excel read-only open and tidy
 

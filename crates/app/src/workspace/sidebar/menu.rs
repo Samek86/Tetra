@@ -44,7 +44,7 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
     use SidebarAction as A;
     Some(match action {
         A::OpenInNewTab(_) | A::OpenRecycleInNewTab | A::SwitchToTab(_) => Icon::TabOpen,
-        A::TogglePin(_) | A::SetRecyclePinned(_) => Icon::Pin,
+        A::TogglePin(_) | A::SetRecyclePinned(_) | A::OpenBookmarkManager => Icon::Pin,
         A::TogglePinTab(_) => Icon::Lock,
         A::MoveToList(_) => Icon::ViewList,
         A::MoveToTiles(_) => Icon::ViewGrid,
@@ -169,7 +169,8 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         | A::SetRecyclePinned(true)
         | A::SplitRight { .. }
         | A::SplitBelow { .. }
-        | A::ClosePane { .. } => return None,
+        | A::ClosePane { .. }
+        | A::OpenBookmarkManager => return None,
     })
 }
 
@@ -250,7 +251,7 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         | A::SplitBelow { .. }
         | A::ClosePane { .. } => 6,
         A::WindowMinimize | A::WindowMaximize | A::WindowRestore | A::WindowClose => 7,
-        A::OpenSettings => 8,
+        A::OpenSettings | A::OpenBookmarkManager => 8,
         A::ShelfToHere { .. } => 9,
         A::ShelfClear | A::ShelfRemove(_) => 10,
         A::HistoryJump { .. } | A::TimelineStep { .. } => 11,
@@ -965,6 +966,7 @@ impl Workspace {
             A::CloseSide(ix) if *ix == self.active => key("close_tab"),
             A::ReopenClosedTab => key("reopen_closed_tab"),
             A::OpenSettings => key("open_settings"),
+            A::OpenBookmarkManager => key("open_bookmark_manager"),
             A::OpenCommandPalette => key("command_palette"),
             A::NewTab => key("go_to_folder"),
             A::WindowClose => Some("Alt+F4".into()),
@@ -1225,6 +1227,10 @@ impl Workspace {
             (
                 t!("window.close").to_string().into(),
                 SidebarAction::WindowClose,
+            ),
+            (
+                t!("bookmarks.manage").to_string().into(),
+                SidebarAction::OpenBookmarkManager,
             ),
             (
                 t!("settings.menu").to_string().into(),

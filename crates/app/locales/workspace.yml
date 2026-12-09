@@ -1586,6 +1586,17 @@ cmd.toggle_bookmarks_bar:
   ru: "Показать или скрыть панель закладок"
   fr: "Afficher ou masquer la barre de favoris"
   ko: "즐겨찾기 바 표시 또는 숨기기"
+cmd.open_bookmark_manager:
+  en: Manage bookmarks
+  zh-TW: 管理書籤
+  zh-CN: 管理书签
+  de: Lesezeichen verwalten
+  es: Administrar marcadores
+  pt-BR: Gerenciar favoritos
+  ja: ブックマークの管理
+  ru: "Управление закладками"
+  fr: "Gérer les favoris"
+  ko: "즐겨찾기 관리"
 bookmarks.quick_access:
   en: Quick access
   zh-TW: 快速存取
@@ -1729,6 +1740,171 @@ bookmarks.recycle:
   ru: "Корзина"
   fr: Corbeille
   ko: "휴지통"
+bookmarks.manage:
+  en: Manage bookmarks
+  zh-TW: 管理書籤
+  zh-CN: 管理书签
+  de: Lesezeichen verwalten
+  es: Administrar marcadores
+  pt-BR: Gerenciar favoritos
+  ja: ブックマークの管理
+  ru: "Управление закладками"
+  fr: "Gérer les favoris"
+  ko: "즐겨찾기 관리"
+bookmarks.manager_root:
+  en: Bookmarks
+  zh-TW: 書籤
+  zh-CN: 书签
+  de: Lesezeichen
+  es: Marcadores
+  pt-BR: Favoritos
+  ja: ブックマーク
+  ru: "Закладки"
+  fr: Favoris
+  ko: "즐겨찾기"
+bookmarks.search:
+  en: Search bookmarks
+  zh-TW: 搜尋書籤
+  zh-CN: 搜索书签
+  de: Lesezeichen suchen
+  es: Buscar marcadores
+  pt-BR: Pesquisar favoritos
+  ja: ブックマークを検索
+  ru: "Поиск закладок"
+  fr: "Rechercher des favoris"
+  ko: "즐겨찾기 검색"
+bookmarks.edit_place:
+  en: Edit (name and path)
+  zh-TW: 編輯（名稱與路徑）
+  zh-CN: 编辑（名称和路径）
+  de: "Bearbeiten (Name und Pfad)"
+  es: "Editar (nombre y ruta)"
+  pt-BR: "Editar (nome e caminho)"
+  ja: 編集（名前とパス）
+  ru: "Изменить (имя и путь)"
+  fr: "Modifier (nom et chemin)"
+  ko: "편집(이름·경로)"
+bookmarks.move_pick:
+  en: Move (choose a group)
+  zh-TW: 移動（選擇群組）
+  zh-CN: 移动（选择组）
+  de: "Verschieben (Gruppe wählen)"
+  es: "Mover (elegir un grupo)"
+  pt-BR: "Mover (escolher um grupo)"
+  ja: 移動（グループを選択）
+  ru: "Переместить (выбрать группу)"
+  fr: "Déplacer (choisir un groupe)"
+  ko: "이동(그룹 선택)"
+bookmarks.kind_group:
+  en: Group
+  zh-TW: 群組
+  zh-CN: 组
+  de: Gruppe
+  es: Grupo
+  pt-BR: Grupo
+  ja: グループ
+  ru: "Группа"
+  fr: Groupe
+  ko: "그룹"
+bookmarks.kind_folder:
+  en: Folder
+  zh-TW: 資料夾
+  zh-CN: 文件夹
+  de: Ordner
+  es: Carpeta
+  pt-BR: Pasta
+  ja: フォルダー
+  ru: "Папка"
+  fr: Dossier
+  ko: "폴더"
+bookmarks.kind_file:
+  en: File
+  zh-TW: 檔案
+  zh-CN: 文件
+  de: Datei
+  es: Archivo
+  pt-BR: Arquivo
+  ja: ファイル
+  ru: "Файл"
+  fr: Fichier
+  ko: "파일"
+bookmarks.kind_link:
+  en: Link
+  zh-TW: 連結
+  zh-CN: 链接
+  de: Link
+  es: Enlace
+  pt-BR: Link
+  ja: リンク
+  ru: "Ссылка"
+  fr: Lien
+  ko: "링크"
+bookmarks.row_menu:
+  en: Bookmark actions
+  zh-TW: 書籤動作
+  zh-CN: 书签操作
+  de: Lesezeichenaktionen
+  es: Acciones del marcador
+  pt-BR: Ações do favorito
+  ja: ブックマークの操作
+  ru: "Действия закладки"
+  fr: "Actions du favori"
+  ko: "즐겨찾기 메뉴"
+bookmarks.col_name:
+  en: Name
+  zh-TW: 名稱
+  zh-CN: 名称
+  de: Name
+  es: Nombre
+  pt-BR: Nome
+  ja: 名前
+  ru: "Имя"
+  fr: Nom
+  ko: "이름"
+bookmarks.col_path:
+  en: Path
+  zh-TW: 路徑
+  zh-CN: 路径
+  de: Pfad
+  es: Ruta
+  pt-BR: Caminho
+  ja: パス
+  ru: "Путь"
+  fr: Chemin
+  ko: "경로"
+bookmarks.col_kind:
+  en: Kind
+  zh-TW: 類型
+  zh-CN: 类型
+  de: Art
+  es: Tipo
+  pt-BR: Tipo
+  ja: 種類
+  ru: "Тип"
+  fr: Type
+  ko: "종류"
+bookmarks.tree:
+  en: Bookmark groups
+  zh-TW: 書籤群組
+  zh-CN: 书签组
+  de: Lesezeichengruppen
+  es: Grupos de marcadores
+  pt-BR: Grupos de favoritos
+  ja: ブックマーク グループ
+  ru: "Группы закладок"
+  fr: "Groupes de favoris"
+  ko: "즐겨찾기 그룹"
+bookmarks.list:
+  en: Bookmark items
+  zh-TW: 書籤項目
+  zh-CN: 书签项目
+  de: Lesezeicheneinträge
+  es: Elementos de marcadores
+  pt-BR: Itens de favoritos
+  ja: ブックマーク項目
+  ru: "Элементы закладок"
+  fr: "Éléments des favoris"
+  ko: "즐겨찾기 항목"
 cmd.focus_next_region:
   en: Move to the next part of the window
   zh-TW: 移到視窗的下一個區域

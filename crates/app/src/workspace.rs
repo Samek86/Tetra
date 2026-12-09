@@ -27,6 +27,7 @@ use crate::settings::{SettingsStore, TabLayout};
 use crate::theme::{self, UiFont as _};
 
 mod arrange;
+mod bookmark_manager;
 mod bookmarks_bar;
 mod dialogs;
 mod drag_watch;
@@ -129,6 +130,8 @@ actions!(
         ToggleSidebar,
         /// Shows or hides the bookmarks bar (Ctrl+Shift+B).
         ToggleBookmarksBar,
+        /// The bookmark manager, as a tab (Ctrl+Shift+O). A tab already showing it is focused.
+        OpenBookmarkManager,
         /// The welcome page (`workspace/welcome.rs`), again, in a tab of its own.
         OpenSetupGuide,
         /// Shows Home in this tab (#878; no key by default, as in File Explorer).
@@ -166,6 +169,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("ctrl-b", ToggleSidebar, ctx),
         KeyBinding::new("ctrl-shift-b", ToggleBookmarksBar, ctx),
+        KeyBinding::new("ctrl-shift-o", OpenBookmarkManager, ctx),
         KeyBinding::new("f6", sidebar_keys::FocusNextRegion, ctx),
         KeyBinding::new("shift-f6", sidebar_keys::FocusPrevRegion, ctx),
     ]);
@@ -195,6 +199,13 @@ pub(crate) fn bind_keys(cx: &mut App) {
             KeyBinding::new("ctrl-k", crate::explorer::FocusComputerSearch, page),
         ]);
     }
+    // The manager keeps Ctrl+F for its own search box. The other folder keys stay on the folder.
+    cx.bind_keys([KeyBinding::new(
+        "ctrl-f",
+        crate::explorer::FocusFilter,
+        Some("BookmarkManager"),
+    )]);
+    bookmark_manager::bind_keys(cx);
 }
 
 struct Pane {

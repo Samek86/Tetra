@@ -207,6 +207,12 @@ pub(crate) static COMMANDS: &[Command] = &[
         crate::workspace::ToggleBookmarksBar
     ),
     command!(
+        "open_bookmark_manager",
+        WORKSPACE,
+        ["ctrl-shift-o"],
+        crate::workspace::OpenBookmarkManager
+    ),
+    command!(
         "focus_next_region",
         WORKSPACE,
         ["f6"],
@@ -526,6 +532,7 @@ const MOVES_FOCUS: &[&str] = &[
     "go_to_folder",
     "open_workspaces",
     "open_settings",
+    "open_bookmark_manager",
     "edit_layout",
     "focus_next_region",
     "focus_prev_region",

@@ -10,6 +10,9 @@
 # The editable title-bar toolbar adds the same code. The thin build grew by 226,304 on the
 # bookmarks exe, so this budget rises by the same 500,000 as the thin one (57,060,000 to
 # 57,560,000).
+# The bookmark manager tab adds the same code. The thin build measured 372,736 for it on the
+# pre-watch base, so this budget rises by the same 450,000 as the thin one (57,560,000 to
+# 58,010,000).
 # Raising it is a deliberate change: do it in the pull request that adds the weight, with a reason
 # in the commit message.
-57560000
+58010000

@@ -12,4 +12,8 @@
 # The editable title-bar toolbar measured 226,304 over that same bookmarks build (62,163,968).
 # Added to the watch build, that is about 62,654,464. This budget is the watch budget 62,560,000
 # plus 500,000: the measured growth, and about 405 KB of room above the sum.
-63060000
+# The bookmark manager tab (group tree, item list, search, and the row menu) measured 62,310,400
+# on the pre-watch build, 372,736 over that base (61,937,664). Added to the toolbar-and-watch
+# sum of 62,654,464, that is about 63,027,200. This budget is the toolbar budget 63,060,000
+# plus 450,000: the measured growth, and about 483 KB of room above the sum.
+63510000

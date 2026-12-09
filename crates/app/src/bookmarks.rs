@@ -211,6 +211,52 @@ pub(crate) fn delete_at(tree: &mut Vec<Bookmark>, id: &[usize]) -> bool {
     take_node(tree, id).is_some()
 }
 
+/// Opens or closes a group. A link has no disclosure state.
+pub(crate) fn set_open(tree: &mut [Bookmark], id: &[usize], open: bool) -> bool {
+    let Some(node) = node_mut(tree, id) else {
+        return false;
+    };
+    if !node.is_group() {
+        return false;
+    }
+    node.open = open;
+    true
+}
+
+/// Moves `from` to the end of `parent`. An empty `parent` is the root.
+/// The node's id afterwards, or `None` when the move is not allowed (into itself, or not a group).
+pub(crate) fn move_into(
+    tree: &mut Vec<Bookmark>,
+    from: &[usize],
+    parent: &[usize],
+) -> Option<Vec<usize>> {
+    if from.is_empty() || parent.starts_with(from) {
+        return None;
+    }
+    if !parent.is_empty() && !is_group_id(tree, parent) {
+        return None;
+    }
+    if parent.is_empty() {
+        let end = tree.len().checked_sub(1)?;
+        if from == [end] {
+            return Some(vec![end]);
+        }
+        return apply_drop(tree, from, &[end], 2);
+    }
+    let len = child_len(tree, parent);
+    if from.len() == parent.len() + 1 && from.starts_with(parent) && from[parent.len()] + 1 == len {
+        return Some(from.to_vec());
+    }
+    apply_drop(tree, from, parent, 1)
+}
+
+/// The stored bookmark tree, or an empty one when settings have none yet.
+pub(crate) fn load(cx: &gpui::App) -> Vec<Bookmark> {
+    SettingsStore::try_global(cx)
+        .and_then(|store| store.read(cx).settings.bookmarks.clone())
+        .unwrap_or_default()
+}
+
 /// Sets a link's name and path. A group has no path to edit.
 pub(crate) fn edit_at(tree: &mut [Bookmark], id: &[usize], name: &str, path: &str) -> bool {
     let name = name.trim();
@@ -294,13 +340,6 @@ pub(crate) fn apply_drop(
 }
 
 /// Top quarter / middle / bottom quarter of a row. A leaf has no middle.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the bar moves into a group or after a link; the pointer thirds stay for tests"
-    )
-)]
 pub(crate) fn drop_zone(group: bool, y: i32, height: i32) -> u8 {
     if height <= 0 {
         return 2;
@@ -592,6 +631,26 @@ mod tests {
         assert!(delete_at(&mut tree, &group));
         assert_eq!(tree.len(), 1);
         assert_eq!(tree[0].path, r"C:\A");
+    }
+
+    #[test]
+    fn a_node_moves_into_another_group_or_the_root() {
+        let mut tree = vec![Bookmark::group("Places"), Bookmark::group("Other")];
+        add_links(&mut tree, &[0], 0, &[PathBuf::from(r"C:\A")]);
+        let moved = move_into(&mut tree, &[0, 0], &[1]).unwrap();
+        assert_eq!(moved, vec![1, 0]);
+        assert!(tree[0].children.is_empty());
+        assert_eq!(tree[1].children[0].path, r"C:\A");
+        let rooted = move_into(&mut tree, &[1, 0], &[]).unwrap();
+        assert_eq!(tree[rooted[0]].path, r"C:\A");
+        assert!(tree[1].children.is_empty());
+        assert!(
+            move_into(&mut tree, &[0], &[0]).is_none(),
+            "not into itself"
+        );
+        assert!(set_open(&mut tree, &[0], false));
+        assert!(!tree[0].open);
+        assert!(!set_open(&mut tree, &rooted, true));
     }
 
     #[test]

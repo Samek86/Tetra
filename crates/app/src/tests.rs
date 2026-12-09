@@ -32,6 +32,7 @@ mod a11y_tree;
 mod archive_password;
 mod arrange;
 mod blank_disc;
+mod bookmark_manager;
 mod check_over_thumbnail;
 mod click_parity;
 mod clipboard_path;
