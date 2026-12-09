@@ -30,9 +30,13 @@ impl Sidebar {
         rows.push(self.new_tab_button());
         let tab_count = rows.len();
         self.reveal_tab(tabs.active);
+        // The keyboard lands here on Tab and F6, the same stop the places sidebar is. The handle
+        // is tracked only while it is focused, so a click in the column leaves the list focused.
+        let keys_here = self.keys.focused.get();
         let column =
             crate::explorer::report_nothing(div().id("tab-column"), DropTarget::SidebarSpace)
                 .debug_selector(|| "tab-column".to_owned())
+                .when(keys_here, |d| d.track_focus(&self.focus))
                 .a11y(
                     gpui::Role::TabList,
                     super::super::saved::tabs_label_of(self.props.workspace_name.clone()),
@@ -76,7 +80,7 @@ impl Sidebar {
                     .right(theme::s_4() - theme::s_8()),
             ),
         );
-        column.child(
+        let column = column.child(
             div()
                 .id("tab-list-end")
                 .debug_selector(|| "tab-list-end".to_owned())
@@ -96,6 +100,8 @@ impl Sidebar {
                         this.open_sidebar_menu(e.position, items, cx);
                     }),
                 ),
-        )
+        );
+        // The layout editor's sidebar outline reaches the tab rows.
+        crate::layout::marks::mark(column, crate::layout::marks::Mark::SidebarPlaces)
     }
 }

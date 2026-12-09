@@ -365,6 +365,10 @@ const STAYS_LOCAL: &[&str] = &[
     // The bookmarks bar's chips are that bar's own row, not a chip control used elsewhere.
     "workspace/bookmarks_bar.rs bar_chip",
     "workspace/bookmarks_bar.rs overflow_chip",
+    // The icon inside a bookmarks chip: the chip is the control, this is its svg.
+    "workspace/bookmarks_bar.rs chip_icon",
+    // "+" under the last vertical tab: a full-width pill, not an icon button.
+    "workspace/sidebar/tabs.rs new_tab_button",
     // The collapsed sidebar's rail: square buttons the rail's width, named on hover.
     "workspace/rail.rs rail_button",
     "workspace/rail.rs sidebar_toggle",

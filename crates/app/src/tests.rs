@@ -2383,7 +2383,22 @@ fn middle_click_drawn(cx: &mut VisualTestContext, selector: &'static str) {
     cx.run_until_parked();
 }
 
-/// Opens Home from the sidebar's Home row; `new_tab`: with Ctrl held, in a new tab.
+/// The places column (Home, This PC, the tree) is the left side when the tabs are on top.
+/// Vertical tabs replace that column with the tab list.
+fn places_sidebar(cx: &mut VisualTestContext) {
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| st.tab_layout = crate::settings::TabLayout::Horizontal,
+                cx,
+            );
+        });
+    });
+    cx.run_until_parked();
+}
+
+/// Opens Home. The sidebar's Home row when the places column is drawn; otherwise the window's
+/// own Home command (vertical tabs have no Home row).
 fn open_home(cx: &mut VisualTestContext, new_tab: bool) {
     // Ctrl alone opens it behind (#591): Ctrl+Shift opens it in front.
     let modifiers = if new_tab {
@@ -2392,8 +2407,16 @@ fn open_home(cx: &mut VisualTestContext, new_tab: bool) {
         gpui::Modifiers::none()
     };
     cx.run_until_parked();
+    if cx.debug_bounds("open-home").is_some() {
+        click_drawn_with(cx, "open-home", modifiers);
+        return;
+    }
     // The sidebar collapsed to its column of icons has Home as a button there.
-    if cx.debug_bounds("open-home").is_none() {
+    screen::connect(cx);
+    if screen::Screen::read(cx)
+        .with_role("Button")
+        .any(|n| n.label() == t!("home.title"))
+    {
         assert!(
             !new_tab,
             "a new tab from the column of icons isn't needed yet"
@@ -2401,17 +2424,37 @@ fn open_home(cx: &mut VisualTestContext, new_tab: bool) {
         press_as(cx, "Button", &t!("home.title"));
         return;
     }
-    click_drawn_with(cx, "open-home", modifiers);
+    cx.update(|window, cx| {
+        let ws = window
+            .root::<Workspace>()
+            .flatten()
+            .expect("the window is the workspace");
+        ws.update(cx, |ws, cx| ws.open_home(new_tab, window, cx));
+    });
+    cx.run_until_parked();
 }
 
-/// Opens the Recycle Bin from its row in the sidebar (its button in the collapsed one).
+/// Opens the Recycle Bin from its row in the sidebar, or the window's own command when that row
+/// isn't drawn (vertical tabs keep it on the bookmarks bar).
 fn open_recycle(cx: &mut VisualTestContext) {
     let title = t!("recycle.title");
+    cx.run_until_parked();
     screen::connect(cx);
-    let in_tree = screen::Screen::read(cx)
-        .with_role("TreeItem")
-        .any(|n| n.label() == title);
-    press_as(cx, if in_tree { "TreeItem" } else { "Button" }, &title);
+    let screen = screen::Screen::read(cx);
+    let in_tree = screen.with_role("TreeItem").any(|n| n.label() == title);
+    let button = screen.with_role("Button").any(|n| n.label() == title);
+    if in_tree || button {
+        press_as(cx, if in_tree { "TreeItem" } else { "Button" }, &title);
+        return;
+    }
+    cx.update(|window, cx| {
+        let ws = window
+            .root::<Workspace>()
+            .flatten()
+            .expect("the window is the workspace");
+        ws.update(cx, |ws, cx| ws.open_recycle(false, window, cx));
+    });
+    cx.run_until_parked();
 }
 
 /// Closes Settings from the sidebar's Settings row, which closes it while it is shown.

@@ -33,7 +33,7 @@ impl Workspace {
     }
 
     /// Switches to the tab that already has it open, otherwise opens it in a new or the current tab.
-    pub(super) fn open_recycle(
+    pub(crate) fn open_recycle(
         &mut self,
         new_tab: bool,
         window: &mut Window,

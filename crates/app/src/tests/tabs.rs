@@ -3838,6 +3838,7 @@ fn the_sidebar_home_row_closes_no_home_tab(cx: &mut TestAppContext) {
     let (ws, cx) = setup_workspace(cx, folders(&[r"C:\a"]), r"C:\a");
     let first = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &first, "load", loaded(r"C:\a"));
+    places_sidebar(cx);
     change(cx, |s| s.new_tab = NewTabAction::Home);
     let home = t!("home.title").into_owned();
     start_on_home(&ws, cx);
@@ -4077,6 +4078,7 @@ fn middle_click_opens_pages_in_background_tabs(cx: &mut TestAppContext) {
     let (ws, cx) = setup_workspace(cx, fs, r"C:\a");
     let first = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &first, "load", loaded(r"C:\a"));
+    places_sidebar(cx);
     middle_click_drawn(cx, "open-settings");
     cx.run_until_parked();
     assert_eq!(active(&ws, cx), 0, "the tab shown stays shown");
@@ -4109,6 +4111,7 @@ fn ctrl_middle_click_opens_pages_in_front_tabs(cx: &mut TestAppContext) {
     let (ws, cx) = setup_workspace(cx, fs, r"C:\a");
     let first = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &first, "load", loaded(r"C:\a"));
+    places_sidebar(cx);
     let ctrl_middle = |cx: &mut VisualTestContext, selector: &'static str| {
         cx.run_until_parked();
         let at = cx
@@ -4164,6 +4167,7 @@ fn ctrl_click_opens_pages_in_background_tabs(cx: &mut TestAppContext) {
     let (ws, cx) = setup_workspace(cx, fs, r"C:\a");
     let first = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &first, "load", loaded(r"C:\a"));
+    places_sidebar(cx);
     for selector in ["open-home", "open-recycle", "open-settings"] {
         click_drawn_with(cx, selector, Modifiers::control());
         assert_eq!(
@@ -4335,6 +4339,7 @@ fn the_home_row_lines_up_with_the_row_beside_it(cx: &mut TestAppContext) {
     let (ws, cx) = setup_workspace(cx, fs, r"C:\a");
     let first = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &first, "load", loaded(r"C:\a"));
+    places_sidebar(cx);
     settle(cx);
     let middle = |cx: &mut VisualTestContext, selector: &'static str| {
         cx.debug_bounds(selector)
@@ -4375,6 +4380,7 @@ fn middle_click_on_home_and_settings_opens_a_background_tab(cx: &mut TestAppCont
     let (ws, cx) = setup_workspace(cx, fs, r"C:\a");
     let first = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &first, "load", loaded(r"C:\a"));
+    places_sidebar(cx);
     let set_collapsed = |cx: &mut VisualTestContext, collapsed: bool| {
         cx.update(|_, cx| {
             crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
@@ -4430,6 +4436,7 @@ fn reopening_a_closed_tab_brings_its_page_back(cx: &mut TestAppContext) {
     let (ws, cx) = setup_workspace(cx, fs, r"C:\a");
     let first = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &first, "load", loaded(r"C:\a"));
+    places_sidebar(cx);
     middle_click_drawn(cx, "open-home");
     middle_click_drawn(cx, "open-recycle");
     middle_click_drawn(cx, "open-settings");

@@ -64,6 +64,7 @@ fn window_with(
     ]);
     shell.extra_places.lock().extend(more);
     let (ws, cx) = setup_workspace_with(cx, fs, shell, r"C:\a");
+    places_sidebar(cx);
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", |v| {
         loaded(r"C:\a")(v) && v.places.len() > 2

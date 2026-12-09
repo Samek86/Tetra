@@ -1298,6 +1298,7 @@ fn the_sidebars_recycle_bin_menu_empties_and_restores_all_after_asking(cx: &mut 
     let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\o");
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\o"));
+    places_sidebar(cx);
     read_bin(cx);
     let (empty, restore_all) = (
         t!("recycle.empty_bin").into_owned(),

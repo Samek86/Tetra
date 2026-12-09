@@ -208,7 +208,7 @@ impl Workspace {
     }
 
     /// Switches to the tab that already has it open, otherwise opens it in a new or the current tab.
-    pub(super) fn open_home(&mut self, new_tab: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn open_home(&mut self, new_tab: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.open_home_as(new_tab, new_tab, window, cx);
     }
 

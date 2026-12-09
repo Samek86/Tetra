@@ -131,6 +131,7 @@ impl Region {
             Self::Sidebar => &[
                 Item::Home,
                 Item::Favorites,
+                Item::Shelf,
                 Item::ThisPc,
                 Item::Network,
                 Item::Tabs,
@@ -157,16 +158,9 @@ impl Area {
     /// The items that can be hidden in it, in their built-in order (the Shelf after the
     /// favorites).
     fn hideable(self) -> impl Iterator<Item = Item> {
-        let with_favorites = (self == Self::Sidebar).then_some(Item::Shelf);
         self.regions()
             .iter()
             .flat_map(|r| r.items().iter().copied())
-            .flat_map(move |item| {
-                let after = (item == Item::Favorites)
-                    .then_some(with_favorites)
-                    .flatten();
-                std::iter::once(item).chain(after)
-            })
             .filter(|item| item.hideable())
     }
 

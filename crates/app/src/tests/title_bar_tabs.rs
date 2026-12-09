@@ -305,7 +305,13 @@ fn a_narrow_window_keeps_the_drag_area(cx: &mut TestAppContext) {
         bounds(cx, "strip-drag").size.width >= theme::s_32() - px(0.5),
         "the strip keeps a drag area"
     );
-    assert!(near(bounds(cx, "title-end").right(), px(720.), 1.));
+    let width = cx.update(|window, _| window.viewport_size().width);
+    let end = bounds(cx, "title-end");
+    let row = bounds(cx, "title-row");
+    assert!(
+        near(end.right(), row.right(), 1.) && near(row.right(), width, 1.),
+        "the title row ends at the window edge: end {end:?}, row {row:?}, window {width:?}"
+    );
     assert!(drawn(cx, "tab-0"), "the tabs stay on the strip");
     assert!(!drawn(cx, "all-tabs"));
     assert_eq!(ws.update(cx, |ws, _| ws.tab_views().count()), 8);

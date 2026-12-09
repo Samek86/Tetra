@@ -613,10 +613,11 @@ mod tests {
         let moved = apply_drop(&mut tree, &[2], &[0], 0).unwrap();
         assert_eq!(moved, vec![0]);
         assert_eq!(tree[0].path, r"C:\C");
-        let into = apply_drop(&mut tree, &[0], &[1], 1).unwrap();
-        assert_eq!(into, vec![0, 1]);
-        assert!(tree[0].is_group());
-        assert_eq!(tree[0].children.len(), 2);
+        // C moved in front of A, so the group is now the last root.
+        let into = apply_drop(&mut tree, &[0], &[2], 1).unwrap();
+        assert_eq!(into, vec![1, 1]);
+        assert!(tree[1].is_group());
+        assert_eq!(tree[1].children.len(), 2);
         assert_eq!(drop_zone(true, 1, 20), 0);
         assert_eq!(drop_zone(true, 10, 20), 1);
         assert_eq!(drop_zone(false, 1, 20), 0);

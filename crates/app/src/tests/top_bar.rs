@@ -823,6 +823,8 @@ fn hover_for_tooltip(cx: &mut VisualTestContext, at: Point<Pixels>) {
 #[gpui::test]
 fn tooltips_clear_the_pointer(cx: &mut TestAppContext) {
     let (_ws, _view, cx) = open_deep(cx, 1200.);
+    // The collapse button is on the places column's title row.
+    places_sidebar(cx);
     // The path bar's blank part: a tooltip at the mouse.
     let blank = bounds(cx, "path-blank");
     let at = point(blank.center().x, blank.top() + px(4.));

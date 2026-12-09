@@ -449,6 +449,8 @@ impl Explorer {
             .relative()
             .flex()
             .flex_none()
+            .w_full()
+            .min_w_0()
             .items_center()
             .h(theme::h_bar())
             .child(measure(&title.row))

@@ -343,6 +343,8 @@ fn the_tab_strip_goes_to_the_title_bar_and_back(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_bin_hides_and_a_click_shows(cx: &mut TestAppContext) {
     let (_ws, _view, cx) = open(cx);
+    // Network is a section of the places column, drawn when the tabs are on top.
+    change(cx, |st| st.tab_layout = TabLayout::Horizontal);
     edit(cx);
     drag(cx, "layout-piece-sort", "layout-tray");
     assert_eq!(current(cx).pane_bar_hidden, ["sort"]);
@@ -375,6 +377,7 @@ fn the_bin_hides_and_a_click_shows(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_editor_works_from_the_keyboard(cx: &mut TestAppContext) {
     let (_ws, _view, cx) = open(cx);
+    change(cx, |st| st.tab_layout = TabLayout::Horizontal);
     assert!(
         crate::commands::find("edit_layout").is_some(),
         "in the palette"
