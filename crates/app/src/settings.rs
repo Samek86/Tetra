@@ -979,6 +979,12 @@ fn clipboard_hotkey_on() -> bool {
     true
 }
 
+/// Dialog jump is on unless the file turns it off. A missing field is `bool`'s `false` when
+/// serde fills the field from the type, so the default is said here.
+fn dialog_jump_on() -> bool {
+    true
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 #[expect(
@@ -1179,6 +1185,11 @@ pub(crate) struct Settings {
     /// file doesn't say: a settings file from before this switch keeps the key.
     #[serde(default = "clipboard_hotkey_on")]
     pub(crate) clipboard_hotkey: bool,
+    /// Ctrl+Alt+G lists the folders open here in another app's Open or Save dialog
+    /// (`dialog_jump.rs`). On when the file doesn't say. The key is registered only while that
+    /// dialog is in front.
+    #[serde(default = "dialog_jump_on")]
+    pub(crate) dialog_jump: bool,
     /// What back and forward move through.
     #[serde(deserialize_with = "lenient::nav_scope")]
     pub(crate) nav_scope: NavScope,
@@ -1443,6 +1454,7 @@ impl Default for Settings {
             win_e_opens_arke: false,
             single_window: true,
             clipboard_hotkey: true,
+            dialog_jump: true,
             nav_scope: NavScope::AcrossTabs,
             swipe_nav: true,
             fast_recycle: true,
@@ -2762,6 +2774,13 @@ mod tests {
         )
         .unwrap();
         assert!(!off.clipboard_hotkey);
+        assert!(
+            default.dialog_jump,
+            "dialog jump stays on when the file omits it"
+        );
+        let jump_off =
+            parse_settings(br#"{"dialog_jump": false}"#, Path::new("settings.json")).unwrap();
+        assert!(!jump_off.dialog_jump);
         // A file that never chose a start location opens the last session.
         assert_eq!(default.start_location, StartLocation::LastSession);
         // The old key isn't written back.

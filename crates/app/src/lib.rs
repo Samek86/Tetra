@@ -72,6 +72,7 @@ mod clippath;
 mod cloud_places;
 mod commands;
 mod crashlog;
+mod dialog_jump;
 mod excel;
 mod explorer;
 mod external;
@@ -542,6 +543,9 @@ fn app_main(mut args: Args) {
                 move |cx| clipboard_hotkey::open(cx, &for_clipboard),
                 cx,
             );
+            // Ctrl+Alt+G lists Tetra's folders in another app's Open or Save dialog, and only
+            // while that dialog is in front (Maguro). Off in Settings › General.
+            dialog_jump::follow(&store, cx);
         }
         // The shell registration follows the setting in every process that is running, resident
         // or not; only the resident Arke decides whether the folder verbs call it.
@@ -575,6 +579,7 @@ fn app_main(mut args: Args) {
             });
             update_quiet::mark_resident(resident, background);
             cx.on_app_quit(|cx| {
+                dialog_jump::stop();
                 update_quiet::on_quit(cx);
                 platform::sys::before_quit();
                 // The process ends right after: the last lines (why it quit) go in the file first.
