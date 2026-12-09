@@ -1263,7 +1263,15 @@ mod tests {
         assert!(cat.path_of(r"C:\old.txt").is_none());
         assert_eq!(cat.state_of(r"C:\new.txt"), Some(STATE_LOST));
         assert!(cat.snapshot().of_path(r"C:\ok.txt").is_some());
-        let again = Catalog::load(&String::from_utf8(cat.to_bytes()).unwrap()).unwrap();
+        let bytes = cat.to_bytes();
+        assert!(
+            serde_json::from_slice::<serde_json::Value>(&bytes)
+                .unwrap()
+                .get("kept")
+                .is_some(),
+            "a field this version does not know is written back"
+        );
+        let again = Catalog::load(&String::from_utf8(bytes).unwrap()).unwrap();
         assert!(again.path_of(r"C:\ok.txt").is_some());
     }
 

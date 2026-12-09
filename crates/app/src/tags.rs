@@ -415,16 +415,3 @@ pub(crate) fn folder_key(path: &Path) -> String {
 pub(crate) fn eligible(path: &Path) -> bool {
     model::eligible(&path.display().to_string())
 }
-
-/// Keep a JSON field the rest of the app doesn't know. Used so a round trip of `tags.json` can
-/// be checked without opening the catalog's private maps.
-#[cfg(test)]
-pub(crate) fn load_keeps_unknown(text: &str) -> bool {
-    Catalog::load(text).is_some_and(|cat| {
-        let bytes = cat.to_bytes();
-        serde_json::from_slice::<serde_json::Value>(&bytes)
-            .ok()
-            .and_then(|v| v.get("kept").cloned())
-            .is_some()
-    })
-}

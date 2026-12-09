@@ -399,8 +399,12 @@ fn columns_fit_beside_the_preview_pane(cx: &mut TestAppContext) {
     // The list used to sit beside a 248 px sidebar in a 1600 px window. The tab column is
     // narrower, so adding only its width leaves Name at its maximum and it no longer gives
     // way when the preview pane grows. Keep that old list width.
+    // The Tags column is on by default, so the list is wider by that column and the gap after it.
     cx.simulate_resize(gpui::size(
-        px(1600. - 248.) + crate::theme::columns_width(),
+        px(1600. - 248.)
+            + crate::theme::columns_width()
+            + crate::theme::col_tags()
+            + crate::theme::s_12(),
         px(900.),
     ));
     cx.run_until_parked();

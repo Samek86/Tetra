@@ -22,7 +22,7 @@ use crate::file_id::{FileIdentity, IdHit, parse_fid};
 /// Open `path` and read the id, size, and last-write time. A missing or unsupported file comes
 /// back with `vol` and `fid` unset.
 pub(crate) fn read(path: &Path) -> FileIdentity {
-    let wide = arke_core::wide(&arke_core::path::verbatim(path));
+    let wide = arke_core::wide(arke_core::path::verbatim(path));
     // SAFETY: wide is NUL-terminated; attributes-only access with full sharing disturbs no one.
     let Ok(handle) = (unsafe {
         CreateFileW(
@@ -111,7 +111,7 @@ pub(crate) fn lookup(root: &str, fid_hex: &str) -> IdHit {
     let Some(fid) = parse_fid(fid_hex) else {
         return IdHit::Unreachable;
     };
-    let wide = arke_core::wide(&arke_core::path::verbatim(Path::new(root)));
+    let wide = arke_core::wide(arke_core::path::verbatim(Path::new(root)));
     // SAFETY: wide is NUL-terminated; this opens the volume root for attributes only.
     let Ok(hint) = (unsafe {
         CreateFileW(

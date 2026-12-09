@@ -310,7 +310,8 @@ mod tests {
     #[test]
     fn a_moved_entry_joins_the_group_it_lands_in() {
         // Copy path dragged right under Open: it joins Open's group; its own keeps its separator.
-        let order = moved(&DEFAULT, 15, 1);
+        // Tags sits before cloud, so copy path is one place later than it was.
+        let order = moved(&DEFAULT, 16, 1);
         assert_eq!(
             arranged(&FOLDER, &order),
             [

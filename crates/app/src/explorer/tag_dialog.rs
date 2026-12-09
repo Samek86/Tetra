@@ -66,7 +66,7 @@ impl Explorer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let name = cx.new(|cx| TextInput::new("", cx));
+        let name = cx.new(|cx| TextInput::new("", cx).key_stop());
         let input = cx.subscribe_in(&name, window, Self::on_tag_name);
         window.focus(&name.focus_handle(cx), cx);
         self.tag_dialog = Some(NewTag {
@@ -168,6 +168,7 @@ impl Explorer {
                 }
                 let view = this.clone();
                 Button::new(COLOR_IDS[i], label)
+                    .key_stop()
                     .on_click(move |_: &ClickEvent, _, cx| {
                         view.update(cx, |this, cx| this.pick_tag_color(i, cx));
                     })

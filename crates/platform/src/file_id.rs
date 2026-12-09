@@ -82,7 +82,12 @@ mod tests {
         let bytes = [
             0x0au8, 0x1b, 0x2c, 0x3d, 0x4e, 0x5f, 0x60, 0x71, 0, 0, 0, 0, 0, 0, 0, 0xff,
         ];
-        let hex: String = bytes.iter().map(|b| format!("{b:02X}")).collect();
+        const HEX: &[u8; 16] = b"0123456789ABCDEF";
+        let mut hex = String::with_capacity(bytes.len() * 2);
+        for b in bytes {
+            hex.push(char::from(HEX[usize::from(b >> 4)]));
+            hex.push(char::from(HEX[usize::from(b & 0x0F)]));
+        }
         assert_eq!(parse_fid(&hex), Some(bytes));
         assert_eq!(parse_fid("abc"), None);
         assert_eq!(parse_fid(&hex.to_lowercase()), Some(bytes));

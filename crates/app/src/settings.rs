@@ -4098,6 +4098,7 @@ mod tests {
                 "modified",
                 "name",
                 "size",
+                "tags",
                 "type"
             ]
         );
