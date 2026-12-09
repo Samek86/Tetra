@@ -135,6 +135,13 @@ pub(in crate::workspace) struct SectionRuns {
 impl SectionRuns {
     /// The runs as arranged now, with the tabs on top (`horizontal`) or in the sidebar.
     pub(in crate::workspace) fn of(horizontal: bool, cx: &App) -> Self {
+        Self::showing(horizontal, false, cx)
+    }
+
+    /// [`Self::of`], drawing Favorites, This PC and Network even while they live on the
+    /// bookmarks bar. The rename peek opens the full sidebar over the rail, and the rename box
+    /// is a row of that column.
+    fn showing(horizontal: bool, show_places: bool, cx: &App) -> Self {
         let Some(store) = SettingsStore::try_global(cx) else {
             return Self {
                 sticky_home: true,
@@ -142,7 +149,7 @@ impl SectionRuns {
                     .items()
                     .iter()
                     .copied()
-                    .filter(|item| !on_the_bookmarks_bar(*item, cx))
+                    .filter(|item| show_places || !on_the_bookmarks_bar(*item, cx))
                     .collect(),
                 below: Vec::new(),
                 above_drawn: true,
@@ -152,7 +159,7 @@ impl SectionRuns {
         let s = &store.read(cx).settings;
         let order = crate::layout::order(crate::layout::Region::Sidebar, s)
             .into_iter()
-            .filter(|item| !on_the_bookmarks_bar(*item, cx))
+            .filter(|item| show_places || !on_the_bookmarks_bar(*item, cx))
             .collect::<Vec<_>>();
         let shown = |item: &Item| !crate::layout::is_hidden(*item, s);
         let tabs_at = if horizontal {
@@ -505,7 +512,8 @@ impl Sidebar {
         // The tab list is its own column. A saved `tabs` key in the section order is kept and
         // does not split this column (`SectionRuns::of(true)`).
         let horizontal = true;
-        let runs = SectionRuns::of(horizontal, cx);
+        // The peek is the full places column over the rail, including the favorite being renamed.
+        let runs = SectionRuns::showing(horizontal, self.peek.is_open(), cx);
         // The favorites, their list and the Shelf.
         self.favorite_drag
             .tiles
