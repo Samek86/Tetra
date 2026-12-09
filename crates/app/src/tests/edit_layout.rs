@@ -9,7 +9,7 @@
 
 use std::sync::Arc;
 
-use gpui::{Bounds, Modifiers, MouseButton, Pixels, point, px, size};
+use gpui::{Bounds, Modifiers, MouseButton, Pixels, ScrollDelta, ScrollEvent, point, px, size};
 
 use super::*;
 use crate::layout::{EditLayout, Item};
@@ -140,14 +140,25 @@ fn edit(cx: &mut VisualTestContext) {
     assert!(drawn(cx, "layout-editor"), "the editor is open");
 }
 
-/// Scrolls the dock until `selector` is inside it. The title-bar section sits under the rest.
+/// Scrolls the dock until `selector` is inside it. The title-bar section sits under the rest,
+/// and Done sits in the head, so the wheel moves whichever way the target is.
 fn scroll_into_dock(cx: &mut VisualTestContext, selector: &str) {
-    for _ in 0..12 {
+    for _ in 0..16 {
         let dock = bounds(cx, "layout-dock");
-        if dock.contains(&bounds(cx, selector).center()) {
+        let at = bounds(cx, selector).center();
+        if dock.contains(&at) {
             return;
         }
-        cx.simulate_scroll(dock.center(), point(px(0.), px(-160.)));
+        let dy = if at.y < dock.top() {
+            px(160.)
+        } else {
+            px(-160.)
+        };
+        cx.simulate_event(ScrollEvent {
+            position: dock.center(),
+            delta: ScrollDelta::Pixels(point(px(0.), dy)),
+            ..ScrollEvent::default()
+        });
         settle(cx);
     }
 }
@@ -192,6 +203,7 @@ fn done_keeps_the_changes_and_esc_puts_them_back(cx: &mut TestAppContext) {
     edit(cx);
     scroll_into_dock(cx, "toolbar-remove-sort");
     click(cx, "toolbar-remove-sort");
+    scroll_into_dock(cx, "layout-done");
     click(cx, "layout-done");
     assert!(!drawn(cx, "layout-editor"));
     assert!(

@@ -19,6 +19,28 @@ fn settle(cx: &mut VisualTestContext) {
     }
 }
 
+/// Scrolls the layout dock until `selector` sits inside it. The wheel goes up or down.
+fn scroll_dock_to(cx: &mut VisualTestContext, selector: &'static str) {
+    for _ in 0..16 {
+        let dock = cx.debug_bounds("layout-dock").unwrap();
+        let at = cx.debug_bounds(selector).unwrap().center();
+        if dock.contains(&at) {
+            return;
+        }
+        let dy = if at.y < dock.top() {
+            px(160.)
+        } else {
+            px(-160.)
+        };
+        cx.simulate_event(gpui::ScrollEvent {
+            position: dock.center(),
+            delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.), dy)),
+            ..gpui::ScrollEvent::default()
+        });
+        settle(cx);
+    }
+}
+
 fn greyed(cx: &mut VisualTestContext, name: &str) -> bool {
     screen::connect(cx);
     Screen::read(cx).named(name).json()["aria"]["disabled"].as_bool() == Some(true)
@@ -117,15 +139,7 @@ fn right_click_opens_the_toolbar_editor(cx: &mut TestAppContext) {
         "a locked button is read as a basic button"
     );
 
-    for _ in 0..12 {
-        let dock = cx.debug_bounds("layout-dock").unwrap();
-        let button = cx.debug_bounds("toolbar-remove-sort");
-        if button.is_some_and(|at| dock.contains(&at.center())) {
-            break;
-        }
-        cx.simulate_scroll(dock.center(), gpui::point(px(0.), px(-160.)));
-        settle(cx);
-    }
+    scroll_dock_to(cx, "toolbar-remove-sort");
     let remove = cx.debug_bounds("toolbar-remove-sort").unwrap().center();
     cx.simulate_click(remove, gpui::Modifiers::none());
     settle(cx);
@@ -137,6 +151,7 @@ fn right_click_opens_the_toolbar_editor(cx: &mut TestAppContext) {
             .clone()
     });
     assert!(stored.iter().all(|key| key != "sort"), "{stored:?}");
+    scroll_dock_to(cx, "toolbar-reset");
     let reset = cx.debug_bounds("toolbar-reset").unwrap().center();
     cx.simulate_click(reset, gpui::Modifiers::none());
     settle(cx);
@@ -149,6 +164,7 @@ fn right_click_opens_the_toolbar_editor(cx: &mut TestAppContext) {
     });
     assert!(stored.is_empty(), "back to the built-in row: {stored:?}");
 
+    scroll_dock_to(cx, "toolbar-add-copy-path");
     let add = cx.debug_bounds("toolbar-add-copy-path").unwrap().center();
     cx.simulate_click(add, gpui::Modifiers::none());
     settle(cx);
