@@ -302,6 +302,7 @@ dependencies = [
  "arke-ui",
  "embed-resource",
  "env_logger",
+ "flate2",
  "flume",
  "gpui-pre",
  "gpui-pre-platform",

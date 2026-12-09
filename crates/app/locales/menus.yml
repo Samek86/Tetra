@@ -525,6 +525,28 @@ menu.open:
   ru: "Открыть"
   fr: "Ouvrir"
   ko: "열기"
+menu.excel_readonly:
+  en: Open read-only
+  zh-TW: 以唯讀方式開啟
+  zh-CN: 以只读方式打开
+  de: Schreibgeschützt öffnen
+  es: Abrir solo lectura
+  pt-BR: Abrir somente leitura
+  ja: 読み取り専用で開く
+  ru: "Открыть только для чтения"
+  fr: "Ouvrir en lecture seule"
+  ko: "읽기 전용으로 열기"
+menu.excel_tidy:
+  en: "Tidy to A1 · 100%…"
+  zh-TW: "整理到 A1 · 100%…"
+  zh-CN: "整理到 A1 · 100%…"
+  de: "Auf A1 · 100 % aufräumen…"
+  es: "Ordenar a A1 · 100%…"
+  pt-BR: "Organizar em A1 · 100%…"
+  ja: "A1・100%に整える…"
+  ru: "Привести к A1 · 100%…"
+  fr: "Remettre en A1 · 100 %…"
+  ko: "A1 · 100% 정리…"
 menu.open_in_new_tab:
   en: Open in new tab
   zh-TW: 在新分頁開啟

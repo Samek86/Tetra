@@ -127,6 +127,10 @@ pub(crate) enum MenuCommand {
     DropDelete,
     DropCancel,
     Open,
+    /// `.xls`, `.xlsx`, `.xlsm`, or `.csv`: open in Excel without locking the file (`excel.exe /r`).
+    ExcelReadOnly,
+    /// `.xlsx` or `.xlsm`: move the selection to A1, set zoom to 100%, and select the first sheet.
+    ExcelTidy,
     OpenInNewTab,
     /// Folder: open it in the other side of a split tab, splitting the tab when it isn't.
     OpenInSplit,
@@ -278,7 +282,8 @@ pub(crate) fn app_name(exe: &std::path::Path) -> String {
 const fn glyph_for(command: MenuCommand) -> Option<Icon> {
     use MenuCommand as C;
     Some(match command {
-        C::Open => Icon::Open,
+        C::Open | C::ExcelReadOnly => Icon::Open,
+        C::ExcelTidy => Icon::Check,
         C::OpenInNewTab | C::OpenHitLocationInNewTab => Icon::TabOpen,
         C::OpenInSplit => Icon::Split,
         C::OpenInNewWindow | C::DropShortcut | C::NewShortcut => Icon::External,

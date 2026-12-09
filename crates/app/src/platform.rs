@@ -28,6 +28,7 @@
 // Read in the menu host (`shell_host.rs`), which only Windows has.
 #[cfg(windows)]
 pub(crate) mod context_menu;
+pub(crate) mod excel;
 pub(crate) mod hotkey;
 pub(crate) mod http;
 pub(crate) mod sys;

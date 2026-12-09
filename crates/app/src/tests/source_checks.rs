@@ -687,6 +687,11 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "the crash log writer's queue; never drawn",
     ),
     (
+        "excel.rs CHOICES",
+        "the tidy dialog's four checkboxes for this process; the dialog copies them when it \
+         opens and writes them when it is confirmed, and nothing draws from the static",
+    ),
+    (
         "explorer.rs CLAIMED",
         "cold-start timing logged once; never drawn",
     ),
