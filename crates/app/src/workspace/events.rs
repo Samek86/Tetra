@@ -205,6 +205,13 @@ impl Workspace {
                     .map_or_else(home, Path::to_path_buf);
                 self.split_from(tab_ix, pane_ix, path, false, window, cx);
             }
+            ExplorerEvent::SplitBelow => {
+                let path = source
+                    .read(cx)
+                    .display_path()
+                    .map_or_else(home, Path::to_path_buf);
+                self.split_from(tab_ix, pane_ix, path, true, window, cx);
+            }
             ExplorerEvent::BadgePress { position } => {
                 self.begin_pane_press(tab_ix, pane_ix, *position, cx);
             }

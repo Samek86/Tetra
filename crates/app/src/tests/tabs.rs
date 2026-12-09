@@ -1742,8 +1742,8 @@ fn closing_a_page_onto_the_folder_it_came_from_is_back(cx: &mut TestAppContext) 
     );
 }
 
-/// A tab grows to four panes. Its name counts them, pair commands stay off, and Ctrl+W
-/// closes one pane.
+/// A tab grows to four panes. A chip beside its name counts them, pair commands stay off, and
+/// Ctrl+W closes one pane.
 #[gpui::test]
 fn four_panes_count_in_the_tab_name_and_pair_commands_stay_off(cx: &mut TestAppContext) {
     let fs = folders(&[r"C:\a", r"C:\b", r"C:\c", r"C:\d"]);
@@ -1752,9 +1752,13 @@ fn four_panes_count_in_the_tab_name_and_pair_commands_stay_off(cx: &mut TestAppC
     wait_until(cx, &first, "a", loaded(r"C:\a"));
     let (_, second) = split_to(&ws, cx, r"C:\b");
     assert!(
-        tab_names(cx).iter().any(|name| name.ends_with('②')),
+        tab_names(cx).iter().any(|name| name == "b"),
         "{:?}",
         tab_names(cx)
+    );
+    assert!(
+        cx.debug_bounds("tab-count-2").is_some(),
+        "two panes draw a 2"
     );
 
     second.update(cx, |_, cx| cx.emit(ExplorerEvent::SplitRight));
@@ -1770,9 +1774,15 @@ fn four_panes_count_in_the_tab_name_and_pair_commands_stay_off(cx: &mut TestAppC
         assert!(!synced_tabs(ws, cx)[0], "sync stays off past two panes");
     });
     assert!(
-        tab_names(cx).iter().any(|name| name.ends_with('④')),
+        tab_names(cx)
+            .iter()
+            .all(|name| !name.chars().any(|c| matches!(c, '②' | '③' | '④'))),
         "{:?}",
         tab_names(cx)
+    );
+    assert!(
+        cx.debug_bounds("tab-count-4").is_some(),
+        "four panes draw a 4"
     );
     let active = ws.update(cx, |ws, _| ws.active_view().clone());
     active.update(cx, |_, cx| cx.emit(ExplorerEvent::SplitRight));
@@ -1794,8 +1804,12 @@ fn four_panes_count_in_the_tab_name_and_pair_commands_stay_off(cx: &mut TestAppC
     cx.run_until_parked();
     ws.update(cx, |ws, _| assert_eq!(ws.pane_views().len(), 3));
     assert!(
-        tab_names(cx).iter().any(|name| name.ends_with('③')),
-        "{:?}",
+        cx.debug_bounds("tab-count-4").is_none(),
+        "the fourth pane closed"
+    );
+    assert!(
+        cx.debug_bounds("tab-count-3").is_some(),
+        "three panes draw a 3, {:?}",
         tab_names(cx)
     );
 }
@@ -1826,14 +1840,15 @@ fn back_to_a_page_from_the_other_side_of_a_split_shows_it_there(cx: &mut TestApp
     });
     cx.run_until_parked();
     assert_eq!(active(cx), left.entity_id(), "the left side came forward");
-    // The split tab is named after the active pane, with ② for its two panes.
+    // The split tab is named after the active pane. Two panes draw a 2 beside that name.
     let names = tab_names(cx);
-    let expected = format!("{}②", t!("home.title"));
+    let expected = t!("home.title");
     assert_eq!(
         names.first().map(String::as_str),
-        Some(expected.as_str()),
+        Some(expected.as_ref()),
         "{names:?}"
     );
+    assert!(cx.debug_bounds("tab-count-2").is_some(), "{names:?}");
 }
 
 /// #490: Home where the tab starts has nothing before it, so Back stops there.

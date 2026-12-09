@@ -168,11 +168,11 @@ impl Workspace {
             .map(|g| g.hint.borrow().to_string())
     }
 
-    /// The title a tab shows: the active pane, plus ② ③ ④ when the tab has that many panes.
+    /// The title a tab shows: the active pane's folder, its pinned name, or the page over it.
     fn dragged_tab_title(&self, ix: usize, cx: &App) -> SharedString {
         self.tabs
             .get(ix)
-            .map_or_else(SharedString::default, |tab| self.tab_caption(tab, true, cx))
+            .map_or_else(SharedString::default, |tab| self.tab_caption(tab, cx))
     }
 }
 

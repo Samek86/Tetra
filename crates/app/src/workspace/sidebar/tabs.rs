@@ -165,7 +165,7 @@ impl Sidebar {
         let active = ix == tabs.active;
         let group = SharedString::from(format!("tab-{ix}"));
         let title = tab.title.clone();
-        let mark = super::super::grid::count_mark(tab.panes);
+        let count = super::super::grid::pane_count(tab.panes);
         let close_button = self.tab_close_button(ix);
         let horizontal = Workspace::horizontal_tabs(cx);
         // Tabs on top: the close button sits over the end of the tab and takes its room from the
@@ -303,7 +303,7 @@ impl Sidebar {
             None => kind_icon(FileKind::Folder, theme::icon()),
         };
         // A pinned tab being renamed: the title is the box it is typed in. A tab of several
-        // panes keeps the count mark beside the name.
+        // panes keeps the count beside the name.
         let title = match self.tab_rename_input(tab.id) {
             Some(input) => crate::place_names::rename_box(input),
             None => div()
@@ -320,14 +320,7 @@ impl Sidebar {
             .items_center()
             .gap(theme::s_4())
             .child(title)
-            .when_some(mark, |row, mark| {
-                row.child(
-                    div()
-                        .flex_none()
-                        .text_color(theme::text_muted())
-                        .child(mark.to_string()),
-                )
-            });
+            .when_some(count, |row, n| row.child(pane_count_chip(n)));
         let row = row.gap(theme::s_8()).child(icon).child(label);
         let row = if tab.pinned {
             // Pinned: a pin instead of the close button, always shown; clicking it unpins.
@@ -380,4 +373,23 @@ impl Sidebar {
             shell
         }
     }
+}
+
+/// The pane count beside a tab's name: a small rounded rectangle in the accent, with the plain
+/// digit (2, 3 or 4) in a color that stays readable on it.
+fn pane_count_chip(n: u8) -> Div {
+    div()
+        .debug_selector(move || format!("tab-count-{n}"))
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .h(theme::s_16())
+        .min_w(theme::s_16())
+        .px(theme::s_4())
+        .rounded(theme::r_4())
+        .bg(theme::signal())
+        .text_size(theme::fs_12())
+        .text_color(theme::on_signal())
+        .child(n.to_string())
 }

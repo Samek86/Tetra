@@ -276,7 +276,7 @@ pub(super) struct TabRow {
     pub(super) id: u64,
     /// The active pane's folder, its pinned name, or the page over that pane.
     pub(super) title: SharedString,
-    /// How many panes the tab has. Two, three and four add ② ③ ④ to the name.
+    /// How many panes the tab has. Two, three and four draw that digit beside the name.
     pub(super) panes: usize,
     /// The page over the active pane, whose icon the tab shows instead of a folder's.
     pub(super) page: Option<Icon>,
@@ -292,17 +292,10 @@ pub(super) struct TabRow {
 }
 
 impl TabRow {
-    /// The tab's name, as the drag card, the "All tabs" list and a screen reader give it.
-    /// A tab of 2, 3 or 4 panes adds ② ③ ④ with no extra space.
+    /// The tab's name, as the drag card, the "All tabs" list, the tooltip and a screen reader
+    /// give it. The pane count is drawn beside this name, not written into it.
     pub(super) fn full_title(&self) -> SharedString {
-        match super::grid::count_mark(self.panes) {
-            Some(mark) => {
-                let mut name = self.title.to_string();
-                name.push(mark);
-                name.into()
-            }
-            None => self.title.clone(),
-        }
+        self.title.clone()
     }
 
     /// What hovering the tab shows. A pinned tab is drawn narrow and may carry a name of its
@@ -903,11 +896,11 @@ impl Workspace {
     }
 
     /// The one-line name of `tab`: the active pane's folder, its pinned name, or the page
-    /// over that pane. `with_count` appends ② ③ ④ when the tab has that many panes.
-    pub(super) fn tab_caption(&self, tab: &Tab, with_count: bool, cx: &App) -> SharedString {
+    /// over that pane. The pane count is drawn beside this name, not written into it.
+    pub(super) fn tab_caption(&self, tab: &Tab, cx: &App) -> SharedString {
         let pages = self.pane_pages(tab);
         let active = tab.active_pane;
-        let mut name = if let Some(own) = Self::own_name(tab)
+        let name = if let Some(own) = Self::own_name(tab)
             && pages.get(active).is_some_and(Option::is_none)
         {
             own.to_owned()
@@ -918,9 +911,6 @@ impl Workspace {
                 pane.view.read(cx).tab_title().to_string()
             })
         };
-        if with_count && let Some(mark) = super::grid::count_mark(tab.panes.len()) {
-            name.push(mark);
-        }
         name.into()
     }
 
@@ -933,7 +923,7 @@ impl Workspace {
             let pages = self.pane_pages(tab);
             rows.push(TabRow {
                 id: tab.id,
-                title: self.tab_caption(tab, false, cx),
+                title: self.tab_caption(tab, cx),
                 panes: tab.panes.len(),
                 page: pages
                     .get(tab.active_pane)
@@ -1145,12 +1135,12 @@ mod tab_row_tests {
         }
     }
 
-    /// A pinned tab's hover starts with its name, and with ② ③ ④ when it has that many panes.
+    /// A pinned tab's hover starts with its name. The pane count is not part of that name.
     /// The other tabs keep showing the paths alone.
     #[test]
-    fn a_pinned_tab_hover_starts_with_its_full_title() {
+    fn a_pinned_tab_hover_starts_with_its_name() {
         let pinned = row("Work", 2, true, Some("C:\\a\nC:\\b"));
-        assert_eq!(pinned.hover_text().as_deref(), Some("Work②\nC:\\a\nC:\\b"));
+        assert_eq!(pinned.hover_text().as_deref(), Some("Work\nC:\\a\nC:\\b"));
         let plain = row("Work", 1, false, Some("C:\\a"));
         assert_eq!(plain.hover_text().as_deref(), Some("C:\\a"));
         let page = row("Home", 1, true, Some("Home"));
@@ -1158,6 +1148,6 @@ mod tab_row_tests {
         let no_tip = row("Work", 1, true, None);
         assert_eq!(no_tip.hover_text().as_deref(), Some("Work"));
         let four = row("Work", 4, true, None);
-        assert_eq!(four.full_title().as_ref(), "Work④");
+        assert_eq!(four.full_title().as_ref(), "Work");
     }
 }

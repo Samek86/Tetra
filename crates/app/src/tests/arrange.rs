@@ -411,15 +411,30 @@ fn the_pane_bar_folds_with_the_users_order(cx: &mut TestAppContext) {
         if drawn(cx, "sel-delete") && drawn(cx, "sel-copy") {
             assert!(bounds(cx, "sel-delete").left() < bounds(cx, "sel-copy").left());
         }
-        // Split before Sort.
+        // Split before Sort, and ↓ immediately after →, the same size.
         if drawn(cx, "sort-options") {
             assert!(bounds(cx, "toggle-split").left() < bounds(cx, "sort-options").left());
+        }
+        if drawn(cx, "toggle-split") && drawn(cx, "split-below") {
+            let right = bounds(cx, "toggle-split");
+            let below = bounds(cx, "split-below");
+            assert!(right.right() <= below.left() + px(0.5));
+            assert_eq!(right.size, below.size);
         }
         // Nothing past the row's end, nothing over the path bar.
         let row = bounds(cx, "pane-row");
         let ends: Vec<Bounds<Pixels>> = FOLD_ORDER
             .iter()
-            .chain(["sel-more", "toggle-split", "toggle-preview", "view-options"].iter())
+            .chain(
+                [
+                    "sel-more",
+                    "toggle-split",
+                    "split-below",
+                    "toggle-preview",
+                    "view-options",
+                ]
+                .iter(),
+            )
             .filter_map(|id| {
                 if drawn(cx, id) {
                     Some(bounds(cx, id))

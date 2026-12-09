@@ -2240,7 +2240,8 @@ fn pinned_tabs(ws: &Workspace, cx: &App) -> Vec<bool> {
 }
 
 /// The window's tabs as a screen reader reads them, in order: each one's name (the active
-/// pane, plus ② ③ ④ when the tab has that many panes) and whether it is the tab shown.
+/// pane's folder, pinned name, or page) and whether it is the tab shown. A tab of several
+/// panes draws that count beside the name.
 fn tabs_read(cx: &mut VisualTestContext) -> Vec<(String, bool)> {
     screen::connect(cx);
     let screen = screen::Screen::read(cx);

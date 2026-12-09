@@ -570,14 +570,9 @@ pub(crate) fn drop_preview(
     })
 }
 
-/// ② ③ ④ for a tab of 2, 3, or 4 panes. One pane has no mark.
-pub(crate) fn count_mark(panes: usize) -> Option<char> {
-    match panes {
-        2 => Some('\u{2461}'),
-        3 => Some('\u{2462}'),
-        4 => Some('\u{2463}'),
-        _ => None,
-    }
+/// 2, 3 or 4 when a tab has that many panes. A tab of one pane has no count to draw.
+pub(crate) fn pane_count(panes: usize) -> Option<u8> {
+    u8::try_from(panes).ok().filter(|n| (2..=4).contains(n))
 }
 
 fn close_neighbour(heights: &[usize], pane: usize) -> Option<usize> {
@@ -1141,11 +1136,12 @@ mod tests {
     }
 
     #[test]
-    fn count_marks_start_at_two_panes() {
-        assert_eq!(count_mark(1), None);
-        assert_eq!(count_mark(2), Some('②'));
-        assert_eq!(count_mark(3), Some('③'));
-        assert_eq!(count_mark(4), Some('④'));
+    fn pane_counts_start_at_two_panes() {
+        assert_eq!(pane_count(1), None);
+        assert_eq!(pane_count(2), Some(2));
+        assert_eq!(pane_count(3), Some(3));
+        assert_eq!(pane_count(4), Some(4));
+        assert_eq!(pane_count(5), None);
     }
 
     impl Grid {

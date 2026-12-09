@@ -692,6 +692,8 @@ pub(crate) enum ExplorerEvent {
     },
     /// The → button: open this pane's folder in a new column to its right.
     SplitRight,
+    /// The ↓ button: open this pane's folder in a new row under it.
+    SplitBelow,
     /// A press on the pane number. A short one focuses the pane; a drag moves it.
     BadgePress {
         position: gpui::Point<Pixels>,
