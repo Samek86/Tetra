@@ -19,6 +19,28 @@ fn settle(cx: &mut VisualTestContext) {
     }
 }
 
+/// Scrolls the layout dock until `selector` sits inside it. The wheel goes up or down.
+fn scroll_dock_to(cx: &mut VisualTestContext, selector: &'static str) {
+    for _ in 0..16 {
+        let dock = cx.debug_bounds("layout-dock").unwrap();
+        let at = cx.debug_bounds(selector).unwrap().center();
+        if dock.contains(&at) {
+            return;
+        }
+        let dy = if at.y < dock.top() {
+            px(160.)
+        } else {
+            px(-160.)
+        };
+        cx.simulate_event(gpui::ScrollEvent {
+            position: dock.center(),
+            delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.), dy)),
+            ..gpui::ScrollEvent::default()
+        });
+        settle(cx);
+    }
+}
+
 fn greyed(cx: &mut VisualTestContext, name: &str) -> bool {
     screen::connect(cx);
     Screen::read(cx).named(name).json()["aria"]["disabled"].as_bool() == Some(true)
@@ -80,6 +102,82 @@ fn pair_and_split_buttons_follow_the_pane_count(cx: &mut TestAppContext) {
     assert!(
         cx.debug_bounds("split-below").is_some(),
         "greyed, not hidden"
+    );
+}
+
+/// Right-click on the title bar menu offers "Customize toolbar…", which opens the layout
+/// editor on that section. A locked button is read as a basic button and has no remove control.
+#[gpui::test]
+fn right_click_opens_the_toolbar_editor(cx: &mut TestAppContext) {
+    let (_ws, _shell, cx) = open(cx);
+    super::side_menus::right_click(cx, "title-menu");
+    assert!(
+        cx.debug_bounds("title-menu-customize").is_some(),
+        "the menu offers customize"
+    );
+    let at = cx.debug_bounds("title-menu-customize").unwrap().center();
+    cx.simulate_click(at, gpui::Modifiers::none());
+    settle(cx);
+    assert!(
+        cx.debug_bounds("layout-editor").is_some(),
+        "the editor opens"
+    );
+    assert!(cx.debug_bounds("toolbar-section").is_some());
+    assert!(
+        cx.debug_bounds("toolbar-remove-new-file").is_none(),
+        "New file is locked"
+    );
+    assert!(cx.debug_bounds("toolbar-remove-sort").is_some());
+
+    screen::connect(cx);
+    settle(cx);
+    let core = t!("toolbar.core").into_owned().to_lowercase();
+    assert!(
+        Screen::read(cx)
+            .with_role("Button")
+            .any(|n| n.label().to_lowercase().contains(&core)),
+        "a locked button is read as a basic button"
+    );
+
+    scroll_dock_to(cx, "toolbar-remove-sort");
+    let remove = cx.debug_bounds("toolbar-remove-sort").unwrap().center();
+    cx.simulate_click(remove, gpui::Modifiers::none());
+    settle(cx);
+    let stored = cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .title_menu
+            .clone()
+    });
+    assert!(stored.iter().all(|key| key != "sort"), "{stored:?}");
+    scroll_dock_to(cx, "toolbar-reset");
+    let reset = cx.debug_bounds("toolbar-reset").unwrap().center();
+    cx.simulate_click(reset, gpui::Modifiers::none());
+    settle(cx);
+    let stored = cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .title_menu
+            .clone()
+    });
+    assert!(stored.is_empty(), "back to the built-in row: {stored:?}");
+
+    scroll_dock_to(cx, "toolbar-add-copy-path");
+    let add = cx.debug_bounds("toolbar-add-copy-path").unwrap().center();
+    cx.simulate_click(add, gpui::Modifiers::none());
+    settle(cx);
+    let stored = cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .title_menu
+            .clone()
+    });
+    assert!(
+        stored.iter().any(|key| key == "copy_path"),
+        "added from the palette: {stored:?}"
     );
 }
 

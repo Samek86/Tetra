@@ -212,6 +212,10 @@ impl Workspace {
                     .map_or_else(home, Path::to_path_buf);
                 self.split_from(tab_ix, pane_ix, path, true, window, cx);
             }
+            ExplorerEvent::ClosePane => self.close_active_pane(window, cx),
+            ExplorerEvent::DuplicateTab => self.duplicate_tab(self.active, window, cx),
+            ExplorerEvent::SetTabColor(color) => self.set_tab_color(self.active, *color, cx),
+            ExplorerEvent::EditTitleMenu => self.open_title_menu_editor(window, cx),
             ExplorerEvent::BadgePress { position } => {
                 self.begin_pane_press(tab_ix, pane_ix, *position, cx);
             }

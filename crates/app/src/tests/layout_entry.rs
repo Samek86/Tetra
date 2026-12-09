@@ -138,27 +138,33 @@ fn reset_layout_resets_everything_and_undo_restores(cx: &mut TestAppContext) {
 fn a_hidden_item_listed_in_settings_shows_again(cx: &mut TestAppContext) {
     let (_ws, cx) = open(cx);
     open_appearance(cx);
-    for item in ["Refresh", "Cut", "Network"] {
+    for item in ["Refresh", "Network"] {
         assert!(
             !drawn(cx, &format!("settings-layout-show-{item}")),
             "{item} is shown, so not listed"
         );
     }
+    // Pane-bar actions live on the title bar now, so a hidden one is not listed here.
+    assert!(!drawn(cx, "settings-layout-show-Cut"));
 
     change_everywhere(cx);
-    for item in ["Refresh", "Cut", "Network"] {
+    for item in ["Refresh", "Network"] {
         assert!(
             drawn(cx, &format!("settings-layout-show-{item}")),
             "{item} is listed"
         );
     }
+    assert!(!drawn(cx, "settings-layout-show-Cut"));
     assert!(!drawn(cx, "settings-layout-show-Copy"));
 
-    click(cx, "settings-layout-show-Cut");
-    assert!(current(cx).pane_bar_hidden.is_empty(), "Cut is shown again");
-    assert!(!drawn(cx, "settings-layout-show-Cut"), "and off the list");
-    assert!(drawn(cx, "settings-layout-show-Refresh"));
-    assert_eq!(current(cx).nav_hidden, ["refresh"]);
+    click(cx, "settings-layout-show-Refresh");
+    assert!(current(cx).nav_hidden.is_empty(), "Refresh is shown again");
+    assert!(
+        !drawn(cx, "settings-layout-show-Refresh"),
+        "and off the list"
+    );
+    assert!(drawn(cx, "settings-layout-show-Network"));
+    assert_eq!(current(cx).pane_bar_hidden, ["cut"]);
     assert_eq!(current(cx).hidden_sections, [SidebarSection::Network]);
 }
 

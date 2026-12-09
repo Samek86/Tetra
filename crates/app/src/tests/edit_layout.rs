@@ -9,7 +9,7 @@
 
 use std::sync::Arc;
 
-use gpui::{Bounds, Modifiers, MouseButton, Pixels, point, px, size};
+use gpui::{Bounds, Modifiers, MouseButton, Pixels, ScrollDelta, ScrollEvent, point, px, size};
 
 use super::*;
 use crate::layout::{EditLayout, Item};
@@ -140,15 +140,27 @@ fn edit(cx: &mut VisualTestContext) {
     assert!(drawn(cx, "layout-editor"), "the editor is open");
 }
 
-/// The pane bar's actions as stored.
-fn actions(cx: &mut VisualTestContext) -> Vec<String> {
-    current(cx).pane_bar_order.into_iter().take(8).collect()
-}
-
-/// What screen readers call a pane bar button on the editor's bar: with the state it shows in,
-/// for one the bar draws only in some state.
-fn read_as(key: &str, state: &str) -> String {
-    t!("layout.moved", name = t!(key), position = t!(state)).into_owned()
+/// Scrolls the dock until `selector` is inside it. The title-bar section sits under the rest,
+/// and Done sits in the head, so the wheel moves whichever way the target is.
+fn scroll_into_dock(cx: &mut VisualTestContext, selector: &str) {
+    for _ in 0..16 {
+        let dock = bounds(cx, "layout-dock");
+        let at = bounds(cx, selector).center();
+        if dock.contains(&at) {
+            return;
+        }
+        let dy = if at.y < dock.top() {
+            px(160.)
+        } else {
+            px(-160.)
+        };
+        cx.simulate_event(ScrollEvent {
+            position: dock.center(),
+            delta: ScrollDelta::Pixels(point(px(0.), dy)),
+            ..ScrollEvent::default()
+        });
+        settle(cx);
+    }
 }
 
 /// Opened from a button's "Edit layout…", the editor lies over the window as it is: the panes,
@@ -171,47 +183,33 @@ fn done_keeps_the_changes_and_esc_puts_them_back(cx: &mut TestAppContext) {
         "its bar is over the pane row"
     );
     assert!(!drawn(cx, "network-header"));
-    let cut = read_as("sel.cut", "layout.tag_selection");
-    tab_to(cx, &cut);
-    cx.simulate_keystrokes("alt-shift-left");
-    settle(cx);
-    assert_eq!(
-        actions(cx),
-        [
-            "paste",
-            "new_folder",
-            "peer",
-            "cut",
-            "open",
-            "copy",
-            "rename",
-            "delete"
-        ]
-    );
-    assert!(told(cx, &crate::layout::moved_text(Item::Cut, 3, 8)));
-    assert_eq!(focused(cx), Some(cut.clone()), "the keyboard stays on it");
     assert!(
-        bounds(cx, "menu-cut").left() < bounds(cx, "menu-copy").left(),
-        "the title menu keeps the fixed order"
+        drawn(cx, "toolbar-section"),
+        "the title bar section is in the dock"
     );
+    assert!(drawn(cx, "menu-new-file"), "New file is on the title bar");
+    // Sort can leave the row. Esc puts the title bar back; Done keeps it off.
+    scroll_into_dock(cx, "toolbar-remove-sort");
+    click(cx, "toolbar-remove-sort");
     assert!(
-        bounds(cx, "layout-piece-cut").left() < bounds(cx, "layout-piece-open").left(),
-        "and the editor's bar"
+        current(cx).title_menu.iter().all(|key| key != "sort"),
+        "sort left the row"
     );
-
     cx.simulate_keystrokes("escape");
     settle(cx);
     assert!(!drawn(cx, "layout-editor"));
-    assert!(current(cx).pane_bar_order.is_empty(), "put back");
-    assert!(bounds(cx, "menu-cut").left() < bounds(cx, "menu-copy").left());
+    assert!(current(cx).title_menu.is_empty(), "put back");
 
     edit(cx);
-    tab_to(cx, &cut);
-    cx.simulate_keystrokes("alt-shift-left");
-    settle(cx);
+    scroll_into_dock(cx, "toolbar-remove-sort");
+    click(cx, "toolbar-remove-sort");
+    scroll_into_dock(cx, "layout-done");
     click(cx, "layout-done");
     assert!(!drawn(cx, "layout-editor"));
-    assert_eq!(actions(cx)[3], "cut", "kept");
+    assert!(
+        current(cx).title_menu.iter().all(|key| key != "sort"),
+        "kept"
+    );
 }
 
 /// While the editor is open the window under it shows but doesn't act: a click on a file
@@ -236,28 +234,32 @@ fn a_drag_moves_a_real_button_live_with_an_insertion_line(cx: &mut TestAppContex
     select_one(cx, &view);
     edit(cx);
     assert!(!drawn(cx, "layout-insertion"));
-    let at = hold(cx, "layout-piece-delete", "layout-piece-open");
-    let moved = [
-        "paste",
-        "new_folder",
-        "peer",
-        "delete",
-        "open",
-        "cut",
-        "copy",
-        "rename",
-    ];
-    assert_eq!(actions(cx), moved, "in its new place while held");
+    let at = hold(cx, "layout-piece-refresh", "layout-piece-back");
     assert!(drawn(cx, "layout-insertion"), "a line marks where it lands");
-    assert!(
-        bounds(cx, "menu-rename").left() < bounds(cx, "menu-delete").left(),
-        "the title menu stays in the fixed order"
-    );
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
     settle(cx);
     assert!(!drawn(cx, "layout-insertion"));
-    assert_eq!(actions(cx), moved);
-    assert!(told(cx, &crate::layout::moved_text(Item::Delete, 3, 8)));
+    // The editor's pane bar covers the handles it sits on, so letting go there puts Refresh
+    // on the pane bar. Letting go on the sidebar handle only reorders the top row.
+    let settings = current(cx);
+    let top = crate::layout::nav_order(NavPlace::SidebarTop, &settings);
+    let pane = crate::layout::nav_order(NavPlace::PaneBar, &settings);
+    let builtin = [Item::Back, Item::Forward, Item::Refresh, Item::EditLayout];
+    assert!(
+        pane.contains(&Item::Refresh) || top.as_slice() != builtin,
+        "refresh moved: top={top:?} pane={pane:?}"
+    );
+    let said = if let Some(at) = top.iter().position(|item| *item == Item::Refresh) {
+        crate::layout::moved_text(Item::Refresh, at, top.len())
+    } else {
+        t!(
+            "layout.moved",
+            name = Item::Refresh.name(),
+            position = t!("layout.place_pane_bar")
+        )
+        .into_owned()
+    };
+    assert!(told(cx, &said), "told {said}");
 }
 
 /// With nothing selected, the pane doesn't draw the selection's buttons nor the split view's:
@@ -268,34 +270,32 @@ fn every_pane_bar_button_is_on_the_editors_bar(cx: &mut TestAppContext) {
     let (_ws, _view, cx) = open(cx);
     edit(cx);
     assert!(!drawn(cx, "layout-unshown"));
-    let bar = bounds(cx, "layout-pane-bar");
-    for piece in [
-        "layout-piece-cut",
-        "layout-piece-open",
-        "layout-piece-sync",
-        "layout-piece-new_folder",
-        "layout-piece-sort",
+    assert!(
+        drawn(cx, "layout-pane-bar"),
+        "the editor still draws the pane bar"
+    );
+    for button in [
+        "menu-new-folder",
+        "menu-new-file",
+        "menu-cut",
+        "sort-options",
     ] {
-        assert!(
-            bar.contains(&bounds(cx, piece).center()),
-            "{piece} is on it"
-        );
+        assert!(drawn(cx, button), "{button} is on the title bar");
     }
     assert!(
-        bounds(cx, "layout-piece-new_folder").left() < bounds(cx, "layout-piece-cut").left(),
+        bounds(cx, "menu-new-folder").left() < bounds(cx, "menu-new-file").left()
+            && bounds(cx, "menu-new-file").left() < bounds(cx, "menu-cut").left(),
         "in the order arranged"
     );
     screen::connect(cx);
     settle(cx);
-    let cut = read_as("sel.cut", "layout.tag_selection");
+    let core = t!("toolbar.core").into_owned().to_lowercase();
     assert!(
         screen::Screen::read(cx)
             .with_role("Button")
-            .any(|n| n.label() == cut),
-        "read with the state it shows in"
+            .any(|n| { n.label().to_lowercase().contains(&core) }),
+        "a locked button is read as a basic button"
     );
-    drag(cx, "layout-piece-cut", "layout-piece-new_folder");
-    assert_eq!(actions(cx)[..3], ["paste", "cut", "new_folder"]);
 }
 
 /// With the tabs on top, the dock offers the tab strip's two places as pictures: the title bar
@@ -346,10 +346,10 @@ fn the_bin_hides_and_a_click_shows(cx: &mut TestAppContext) {
     // Network is a section of the places column, drawn when the tabs are on top.
     change(cx, |st| st.tab_layout = TabLayout::Horizontal);
     edit(cx);
-    drag(cx, "layout-piece-sort", "layout-tray");
-    assert_eq!(current(cx).pane_bar_hidden, ["sort"]);
-    assert!(drawn(cx, "layout-piece-sort"), "kept in its place");
-    assert!(told(cx, &crate::layout::hidden_text(Item::Sort, true)));
+    drag(cx, "layout-piece-refresh", "layout-tray");
+    assert_eq!(current(cx).nav_hidden, ["refresh"]);
+    assert!(drawn(cx, "layout-piece-refresh"), "kept in its place");
+    assert!(told(cx, &crate::layout::hidden_text(Item::Refresh, true)));
     drag(cx, "layout-piece-network", "layout-tray");
     assert_eq!(current(cx).hidden_sections, [SidebarSection::Network]);
     assert!(!drawn(cx, "network-header"));
@@ -360,12 +360,12 @@ fn the_bin_hides_and_a_click_shows(cx: &mut TestAppContext) {
     let at = hold(cx, "layout-piece-back", "layout-tray");
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
     settle(cx);
-    assert!(current(cx).nav_hidden.is_empty(), "Back stays");
+    assert_eq!(current(cx).nav_hidden, ["refresh"], "Back stays");
     assert!(told(cx, &refused));
 
-    click(cx, "layout-piece-sort");
-    assert!(current(cx).pane_bar_hidden.is_empty());
-    assert!(told(cx, &crate::layout::hidden_text(Item::Sort, false)));
+    click(cx, "layout-piece-refresh");
+    assert!(current(cx).nav_hidden.is_empty());
+    assert!(told(cx, &crate::layout::hidden_text(Item::Refresh, false)));
     click(cx, "layout-done");
     assert_eq!(current(cx).hidden_sections, [SidebarSection::Network]);
     assert!(!drawn(cx, "hidden-section-network"));
@@ -444,12 +444,12 @@ fn the_editor_works_from_the_keyboard(cx: &mut TestAppContext) {
 fn the_preview_shows_the_bar_of_one_state(cx: &mut TestAppContext) {
     let (_ws, _view, cx) = open(cx);
     edit(cx);
-    assert!(drawn(cx, "layout-piece-paste") && drawn(cx, "layout-piece-cut"));
+    assert!(drawn(cx, "menu-paste") && drawn(cx, "menu-cut"));
     click(cx, "layout-scene-selected");
-    assert!(drawn(cx, "layout-piece-cut") && !drawn(cx, "layout-piece-paste"));
-    assert!(!drawn(cx, "layout-piece-sync"));
+    assert!(drawn(cx, "menu-cut") && drawn(cx, "menu-paste"));
+    assert!(drawn(cx, "toolbar-item-sort"));
     click(cx, "layout-scene-all");
-    assert!(drawn(cx, "layout-piece-paste") && drawn(cx, "layout-piece-sync"));
+    assert!(drawn(cx, "menu-paste") && drawn(cx, "toggle-sync"));
 }
 
 /// With the tabs on top and every section hidden, the sidebar has nothing to show: its column
@@ -510,8 +510,8 @@ fn a_split_tab_shows_both_panes_while_editing(cx: &mut TestAppContext) {
         (bar.right() <= gutter) != (other.right() <= gutter),
         "one on each side: {bar:?} {other:?} {gutter:?}"
     );
-    drag(cx, "layout-piece-sort", "layout-tray");
-    assert_eq!(current(cx).pane_bar_hidden, ["sort"], "for both");
+    drag(cx, "layout-piece-refresh", "layout-tray");
+    assert_eq!(current(cx).nav_hidden, ["refresh"], "for both");
     click(cx, "layout-done");
     assert_eq!(ws.update(cx, |ws, _| ws.pane_views().len()), 2);
 }
@@ -572,9 +572,9 @@ fn the_dock_pushes_the_content_up_and_the_rest_is_dimmed(cx: &mut TestAppContext
     assert!(bounds(cx, "layout-scrim").bottom() <= dock.top() + px(0.5));
     for region in [
         "layout-region-sidebar",
-        "layout-region-actions",
         "layout-region-nav",
         "layout-pane-bar",
+        "toolbar-section",
     ] {
         assert!(drawn(cx, region), "{region} is outlined");
     }

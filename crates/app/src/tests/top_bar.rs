@@ -145,10 +145,11 @@ fn the_search_box_sits_centered_in_the_title_row(cx: &mut TestAppContext) {
         "the menu starts 8 px in: {menu:?} {title:?}"
     );
     assert!(near(menu.size.width, px(32.), 1.), "{menu:?}");
-    let paste = bounds(cx, "menu-paste");
+    // New file sits between New folder and Paste.
+    let new_file = bounds(cx, "menu-new-file");
     assert!(
-        near(paste.left(), menu.right() + px(4.), 1.),
-        "buttons are 4 px apart: {menu:?} {paste:?}"
+        near(new_file.left(), menu.right() + px(4.), 1.),
+        "buttons are 4 px apart: {menu:?} {new_file:?}"
     );
     // The pane's own row, below: Up and the path bar. The commands are the menu.
     let row = bounds(cx, "pane-row");

@@ -3105,3 +3105,234 @@ layout.shown_done:
   ru: "«%{name}» показано"
   fr: "%{name} affiché"
   ko: "%{name}을(를) 표시했습니다"
+toolbar.section:
+  en: Title bar menu
+  zh-TW: 標題列選單
+  zh-CN: 标题栏菜单
+  ja: タイトルバーのメニュー
+  de: Titelleistenmenü
+  es: Menú de la barra de título
+  pt-BR: Menu da barra de título
+  ru: "Меню заголовка"
+  fr: "Menu de la barre de titre"
+  ko: "제목줄 메뉴"
+toolbar.edit:
+  en: Customize toolbar…
+  zh-TW: 自訂工具列…
+  zh-CN: 自定义工具栏…
+  ja: ツールバーのカスタマイズ…
+  de: Symbolleiste anpassen…
+  es: Personalizar barra…
+  pt-BR: Personalizar barra…
+  ru: "Настроить панель…"
+  fr: "Personnaliser la barre…"
+  ko: "툴바 편집…"
+toolbar.reset:
+  en: Use default set
+  zh-TW: 還原預設
+  zh-CN: 恢复默认
+  ja: 既定に戻す
+  de: Standard wiederherstellen
+  es: Usar el conjunto predeterminado
+  pt-BR: Usar o conjunto padrão
+  ru: "Вернуть набор по умолчанию"
+  fr: "Ensemble par défaut"
+  ko: "기본값으로"
+toolbar.hint:
+  en: Drag a button to move it. Basic buttons stay on the row.
+  zh-TW: 拖曳按鈕即可移動。基本按鈕會留在列上。
+  zh-CN: 拖动按钮即可移动。基本按钮会留在这一行。
+  ja: ボタンをドラッグして移動します。基本ボタンは残ります。
+  de: Ziehen Sie eine Schaltfläche, um sie zu verschieben. Grundschaltflächen bleiben.
+  es: Arrastre un botón para moverlo. Los básicos se quedan.
+  pt-BR: Arraste um botão para movê-lo. Os básicos permanecem.
+  ru: "Перетащите кнопку, чтобы переместить её. Основные остаются."
+  fr: "Faites glisser un bouton pour le déplacer. Les boutons de base restent."
+  ko: "버튼을 끌어 옮기세요. 기본 버튼은 뺄 수 없어요."
+toolbar.palette:
+  en: Add buttons
+  zh-TW: 新增按鈕
+  zh-CN: 添加按钮
+  ja: ボタンを追加
+  de: Schaltflächen hinzufügen
+  es: Agregar botones
+  pt-BR: Adicionar botões
+  ru: "Добавить кнопки"
+  fr: "Ajouter des boutons"
+  ko: "버튼 추가"
+toolbar.core:
+  en: Basic button
+  zh-TW: 基本按鈕
+  zh-CN: 基本按钮
+  ja: 基本ボタン
+  de: Grundschaltfläche
+  es: Botón básico
+  pt-BR: Botão básico
+  ru: "Основная кнопка"
+  fr: "Bouton de base"
+  ko: "기본 버튼"
+toolbar.core_label:
+  en: "%{name}, basic button, %{position}"
+  zh-TW: "%{name}，基本按鈕，%{position}"
+  zh-CN: "%{name}，基本按钮，%{position}"
+  ja: "%{name}、基本ボタン、%{position}"
+  de: "%{name}, Grundschaltfläche, %{position}"
+  es: "%{name}, botón básico, %{position}"
+  pt-BR: "%{name}, botão básico, %{position}"
+  ru: "%{name}, основная кнопка, %{position}"
+  fr: "%{name}, bouton de base, %{position}"
+  ko: "%{name}, 기본 버튼, %{position}"
+toolbar.cant_remove:
+  en: Basic buttons can't be removed.
+  zh-TW: 基本按鈕無法移除。
+  zh-CN: 基本按钮无法移除。
+  ja: 基本ボタンは削除できません。
+  de: Grundschaltflächen können nicht entfernt werden.
+  es: Los botones básicos no se pueden quitar.
+  pt-BR: Os botões básicos não podem ser removidos.
+  ru: "Основные кнопки нельзя убрать."
+  fr: "Les boutons de base ne peuvent pas être retirés."
+  ko: "기본 버튼은 뺄 수 없어요"
+toolbar.locked_tip:
+  en: "Basic button: it can move, but it can't be removed."
+  zh-TW: "基本按鈕：可以移動，但不能移除。"
+  zh-CN: "基本按钮：可以移动，但不能移除。"
+  ja: "基本ボタン: 移動はできますが、削除はできません。"
+  de: "Grundschaltfläche: Sie kann verschoben, aber nicht entfernt werden."
+  es: "Botón básico: se puede mover, pero no quitar."
+  pt-BR: "Botão básico: pode ser movido, mas não removido."
+  ru: "Основная кнопка: её можно переместить, но нельзя убрать."
+  fr: "Bouton de base : il peut être déplacé, mais pas retiré."
+  ko: "기본 버튼: 옮길 수는 있지만 뺄 수는 없어요"
+toolbar.add:
+  en: "Add %{name}"
+  zh-TW: "新增%{name}"
+  zh-CN: "添加%{name}"
+  ja: "%{name}を追加"
+  de: "%{name} hinzufügen"
+  es: "Agregar %{name}"
+  pt-BR: "Adicionar %{name}"
+  ru: "Добавить %{name}"
+  fr: "Ajouter %{name}"
+  ko: "%{name} 추가"
+toolbar.remove:
+  en: "Remove %{name}"
+  zh-TW: "移除%{name}"
+  zh-CN: "移除%{name}"
+  ja: "%{name}を削除"
+  de: "%{name} entfernen"
+  es: "Quitar %{name}"
+  pt-BR: "Remover %{name}"
+  ru: "Убрать %{name}"
+  fr: "Retirer %{name}"
+  ko: "%{name} 빼기"
+toolbar.separator:
+  en: Separator
+  zh-TW: 分隔線
+  zh-CN: 分隔线
+  ja: 区切り
+  de: Trennlinie
+  es: Separador
+  pt-BR: Separador
+  ru: "Разделитель"
+  fr: "Séparateur"
+  ko: "구분선"
+toolbar.added:
+  en: "Added %{name}"
+  zh-TW: "已新增%{name}"
+  zh-CN: "已添加%{name}"
+  ja: "%{name}を追加しました"
+  de: "%{name} hinzugefügt"
+  es: "Se agregó %{name}"
+  pt-BR: "%{name} adicionado"
+  ru: "Добавлено: %{name}"
+  fr: "%{name} ajouté"
+  ko: "%{name}을(를) 넣었습니다"
+toolbar.removed:
+  en: "Removed %{name}"
+  zh-TW: "已移除%{name}"
+  zh-CN: "已移除%{name}"
+  ja: "%{name}を削除しました"
+  de: "%{name} entfernt"
+  es: "Se quitó %{name}"
+  pt-BR: "%{name} removido"
+  ru: "Убрано: %{name}"
+  fr: "%{name} retiré"
+  ko: "%{name}을(를) 뺐습니다"
+toolbar.show_hidden:
+  en: Show hidden files
+  zh-TW: 顯示隱藏的檔案
+  zh-CN: 显示隐藏的文件
+  ja: 隠しファイルを表示
+  de: Ausgeblendete Dateien anzeigen
+  es: Mostrar archivos ocultos
+  pt-BR: Mostrar arquivos ocultos
+  ru: "Показывать скрытые файлы"
+  fr: "Afficher les fichiers masqués"
+  ko: "숨김 파일 표시"
+toolbar.close_pane:
+  en: Close pane
+  zh-TW: 關閉窗格
+  zh-CN: 关闭窗格
+  ja: ペインを閉じる
+  de: Bereich schließen
+  es: Cerrar panel
+  pt-BR: Fechar painel
+  ru: "Закрыть панель"
+  fr: "Fermer le volet"
+  ko: "칸 닫기"
+toolbar.tab_color:
+  en: Tab color
+  zh-TW: 索引標籤色彩
+  zh-CN: 标签颜色
+  ja: タブの色
+  de: Registerkartenfarbe
+  es: Color de la pestaña
+  pt-BR: Cor da guia
+  ru: "Цвет вкладки"
+  fr: "Couleur de l’onglet"
+  ko: "탭 색"
+toolbar.new_file:
+  en: New file
+  zh-TW: 新增檔案
+  zh-CN: 新建文件
+  ja: 新しいファイル
+  de: Neue Datei
+  es: Nuevo archivo
+  pt-BR: Novo arquivo
+  ru: "Новый файл"
+  fr: "Nouveau fichier"
+  ko: "새 파일"
+toolbar.new_text:
+  en: New text file
+  zh-TW: 新增文字檔
+  zh-CN: 新建文本文件
+  ja: 新しいテキストファイル
+  de: Neue Textdatei
+  es: Nuevo archivo de texto
+  pt-BR: Novo arquivo de texto
+  ru: "Новый текстовый файл"
+  fr: "Nouveau fichier texte"
+  ko: "새 텍스트 파일"
+cmd.properties:
+  en: Properties
+  zh-TW: 內容
+  zh-CN: 属性
+  ja: プロパティ
+  de: Eigenschaften
+  es: Propiedades
+  pt-BR: Propriedades
+  ru: "Свойства"
+  fr: "Propriétés"
+  ko: "속성"
+cmd.close_pane:
+  en: Close pane
+  zh-TW: 關閉窗格
+  zh-CN: 关闭窗格
+  ja: ペインを閉じる
+  de: Bereich schließen
+  es: Cerrar panel
+  pt-BR: Fechar painel
+  ru: "Закрыть панель"
+  fr: "Fermer le volet"
+  ko: "칸 닫기"

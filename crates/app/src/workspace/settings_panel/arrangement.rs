@@ -15,7 +15,9 @@ use crate::layout::{self, Area, Item};
 use crate::theme;
 
 /// The areas whose hidden items are listed, in the order the menus list them.
-const AREAS: [Area; 3] = [Area::Nav, Area::PaneBar, Area::Sidebar];
+// The pane bar's action and view buttons are the title bar menu now, edited in the layout
+// editor's title-bar section, so this list no longer offers them.
+const AREAS: [Area; 2] = [Area::Nav, Area::Sidebar];
 
 /// The row: its title with the two buttons, then the "Undo" line while a reset can be undone, then
 /// the hidden items.
