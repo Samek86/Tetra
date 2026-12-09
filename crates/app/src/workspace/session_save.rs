@@ -250,19 +250,12 @@ impl Workspace {
                 "session_matches disagrees with session_snapshot"
             );
             let key = self.scroll_key(cx);
-            let saved_key = self
-                .session
-                .saved
-                .as_ref()
-                .map(saved_scroll_key)
-                .unwrap_or_default();
-            if key != saved_key {
-                if self.session.scroll_pending.as_ref() != Some(&key) {
-                    self.session.scroll_pending = Some(key);
-                    self.remember_scroll(window, cx);
-                }
-            } else {
+            let saved_key = self.session.saved.as_ref().map_or_default(saved_scroll_key);
+            if key == saved_key {
                 self.session.scroll_pending = None;
+            } else if self.session.scroll_pending.as_ref() != Some(&key) {
+                self.session.scroll_pending = Some(key);
+                self.remember_scroll(window, cx);
             }
             return;
         }
@@ -313,7 +306,7 @@ impl Workspace {
             cx.background_executor()
                 .timer(std::time::Duration::from_millis(400))
                 .await;
-            this.update(cx, |this, cx| {
+            let _ = this.update(cx, |this, cx| {
                 if this.startup != Startup::Done || !SettingsStore::global(cx).read(cx).loaded {
                     return;
                 }
@@ -325,8 +318,7 @@ impl Workspace {
                 this.session.saved = Some(snapshot.clone());
                 this.session.scroll_pending = None;
                 crate::session::save_tabs(id, snapshot, None, cx);
-            })
-            .ok();
+            });
         }));
     }
 
@@ -396,12 +388,10 @@ fn views_match(saved: &[crate::settings::PaneView], live: &[crate::settings::Pan
     (0..n).all(|i| {
         let have = saved
             .get(i)
-            .map(crate::settings::PaneView::without_scroll)
-            .unwrap_or_default();
+            .map_or_default(crate::settings::PaneView::without_scroll);
         let want = live
             .get(i)
-            .map(crate::settings::PaneView::without_scroll)
-            .unwrap_or_default();
+            .map_or_default(crate::settings::PaneView::without_scroll);
         have == want
     })
 }
@@ -426,8 +416,7 @@ fn saved_scroll_key(session: &crate::settings::Session) -> Vec<i32> {
                 tab.views
                     .get(n)
                     .and_then(|view| view.scroll_y)
-                    .map(scroll_bucket)
-                    .unwrap_or(0)
+                    .map_or(0, scroll_bucket)
             })
         })
         .collect()

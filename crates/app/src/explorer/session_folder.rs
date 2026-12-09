@@ -119,10 +119,9 @@ impl Explorer {
                     async move { resolve(&fs, &missing) }
                 })
                 .await;
-            this.update(cx, |this, cx| {
+            let _ = this.update(cx, |this, cx| {
                 this.finish_session_fallback(missing, error, found, cx);
-            })
-            .ok();
+            });
         })
         .detach();
     }

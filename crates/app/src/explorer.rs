@@ -901,6 +901,10 @@ impl RowFold {
     }
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent facts about the pane, including a folder restored from the session"
+)]
 pub(crate) struct Explorer {
     pub(crate) services: Services,
     events_tx: flume::Sender<AppEvent>,

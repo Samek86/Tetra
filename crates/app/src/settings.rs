@@ -2816,11 +2816,13 @@ mod tests {
             },
             place: None,
         };
-        let mut settings = Settings::default();
-        settings.session_windows = vec![
-            window(&[r"C:\a", r"C:\b"], 1),
-            window(&[r"C:\a", r"C:\c"], 0),
-        ];
+        let settings = Settings {
+            session_windows: vec![
+                window(&[r"C:\a", r"C:\b"], 1),
+                window(&[r"C:\a", r"C:\c"], 0),
+            ],
+            ..Settings::default()
+        };
         let merged = settings.windows_to_restore();
         assert_eq!(merged.len(), 1);
         let panes: Vec<_> = merged[0]
@@ -2880,7 +2882,10 @@ mod tests {
         assert!(back.views[0].descending);
         assert_eq!(back.views[0].selected.as_deref(), Some("note.txt"));
         assert_eq!(
-            back.views[0].other.get("later").and_then(|v| v.as_i64()),
+            back.views[0]
+                .other
+                .get("later")
+                .and_then(serde_json::Value::as_i64),
             Some(1)
         );
         let messy: SessionTab = serde_json::from_str(

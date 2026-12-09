@@ -349,7 +349,7 @@ fn restores_layout_color_lock_and_pane_view(cx: &mut TestAppContext) {
         views: Vec::new(),
         other: serde_json::Map::new(),
     };
-    let mut split = blank(vec![a.clone(), b.clone(), c.clone(), d.clone()]);
+    let mut split = blank(vec![a.clone(), b, c, d]);
     split.active_pane = 1;
     split.heights = vec![2, 2];
     split.colr = vec![0.4, 0.6];
@@ -375,7 +375,7 @@ fn restores_layout_color_lock_and_pane_view(cx: &mut TestAppContext) {
         shell: Arc::new(FakeShell::default()),
         remotes: crate::remote_shell::test_remotes(),
     };
-    let restore = session.clone();
+    let restore = session;
     let (ws, cx) = cx.add_window_view(move |window, cx| {
         Workspace::new(
             services,
