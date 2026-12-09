@@ -2816,7 +2816,7 @@ mod tests {
             },
             place: None,
         };
-        let settings = Settings {
+        let mut settings = Settings {
             session_windows: vec![
                 window(&[r"C:\a", r"C:\b"], 1),
                 window(&[r"C:\a", r"C:\c"], 0),
