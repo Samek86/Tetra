@@ -363,6 +363,12 @@ pub(crate) static COMMANDS: &[Command] = &[
         crate::explorer::AddToShelf
     ),
     command!(
+        "tag_menu",
+        EXPLORER,
+        ["ctrl-alt-s"],
+        crate::explorer::TagMenu
+    ),
+    command!(
         "copy",
         EXPLORER,
         ["ctrl-c"],

@@ -23,9 +23,28 @@ impl Workspace {
 
 /// `from` was renamed to `to`: every window follows.
 pub(crate) fn follow_rename_everywhere(from: &Path, to: &Path, cx: &mut App) {
+    crate::tags::note_rename(from, to, cx);
     for window in cx.windows() {
         if let Some(workspace) = window.downcast::<Workspace>() {
             let _ = workspace.update(cx, |ws, _, cx| ws.follow_rename(from, to, cx));
+        }
+    }
+}
+
+/// A tag changed: every pane redraws so its Tags column picks up the new chips.
+pub(crate) fn redraw_explorers(cx: &mut App) {
+    for window in cx.windows() {
+        if let Some(workspace) = window.downcast::<Workspace>() {
+            let _ = workspace.update(cx, |ws, _, cx| {
+                let views: Vec<_> = ws
+                    .tabs
+                    .iter()
+                    .flat_map(|t| t.panes.iter().map(|p| p.view.clone()))
+                    .collect();
+                for view in views {
+                    view.update(cx, |_, cx| cx.notify());
+                }
+            });
         }
     }
 }

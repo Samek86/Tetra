@@ -828,6 +828,7 @@ pub(crate) struct ColumnWidths {
     pub(crate) link_target: Option<u16>,
     pub(crate) dimensions: Option<u16>,
     pub(crate) location: Option<u16>,
+    pub(crate) tags: Option<u16>,
     /// Keys this version doesn't know, such as a later version's: kept and written back as they
     /// were, as [`Settings::other`] is.
     #[serde(flatten)]
@@ -848,6 +849,7 @@ impl ColumnWidths {
             Col::LinkTarget => self.link_target,
             Col::Dimensions => self.dimensions,
             Col::Location => self.location,
+            Col::Tags => self.tags,
         }
     }
 
@@ -864,6 +866,7 @@ impl ColumnWidths {
             Col::LinkTarget => &mut self.link_target,
             Col::Dimensions => &mut self.dimensions,
             Col::Location => &mut self.location,
+            Col::Tags => &mut self.tags,
         };
         *slot = width;
     }
@@ -982,6 +985,12 @@ fn clipboard_hotkey_on() -> bool {
 /// Dialog jump is on unless the file turns it off. A missing field is `bool`'s `false` when
 /// serde fills the field from the type, so the default is said here.
 fn dialog_jump_on() -> bool {
+    true
+}
+
+/// The Tags column is on unless the file turns it off. A missing field is `bool`'s `false` when
+/// serde fills the field from the type, so the default is said here.
+fn show_tags_on() -> bool {
     true
 }
 
@@ -1278,6 +1287,9 @@ pub(crate) struct Settings {
     pub(crate) show_attributes: bool,
     pub(crate) show_link_target: bool,
     pub(crate) show_dimensions: bool,
+    /// Tags column, directly right of Name. On unless the file says otherwise.
+    #[serde(default = "show_tags_on")]
+    pub(crate) show_tags: bool,
     /// Details columns after Name, left to right, as dragged in the header (`prefs::Col` keys).
     /// Unknown keys are ignored and missing columns keep their default place, so files from
     /// other versions still load.
@@ -1496,6 +1508,7 @@ impl Default for Settings {
             show_attributes: false,
             show_link_target: false,
             show_dimensions: false,
+            show_tags: true,
             column_order: Vec::new(),
             decimal_sizes: false,
             tray_icon: true,

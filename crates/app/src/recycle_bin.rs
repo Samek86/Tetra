@@ -1437,6 +1437,11 @@ impl RecycleBin {
         let count = items.len();
         // Where each item was deleted from, to tell which of them a failed purge still holds.
         let origins: Vec<PathBuf> = items.iter().map(|i| i.from.join(&i.name)).collect();
+        let tag_items: Vec<(PathBuf, String)> = items
+            .iter()
+            .map(|i| (i.from.clone(), i.name.clone()))
+            .collect();
+        let tag_to = to.clone();
         let (center_job, progress) = if job == Job::Purge {
             let subject = items.first().map(|item| (item.name.clone(), count));
             let (id, progress) = OpCenter::begin(cx, PURGE_VERB, subject);
@@ -1476,6 +1481,9 @@ impl RecycleBin {
                 cx.set_global(Running(None));
                 if let Some(id) = center_job {
                     OpCenter::finish(cx, id, PURGE_VERB, &result);
+                }
+                if matches!(result, Ok(OpOutcome::Done)) {
+                    crate::tags::note_bin(job == Job::Restore, &tag_items, tag_to.as_deref(), cx);
                 }
             });
             let _ = this.update(cx, |this, cx| {

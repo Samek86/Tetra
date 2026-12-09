@@ -2004,6 +2004,72 @@ cmd.add_to_shelf:
   ru: "Добавить на полку"
   fr: "Ajouter à l'étagère"
   ko: "임시 보관함에 추가"
+cmd.tag_menu:
+  en: Tags
+  zh-TW: 標籤
+  zh-CN: 标签
+  de: Markierungen
+  es: Etiquetas
+  pt-BR: Marcas
+  ja: タグ
+  ru: "Метки"
+  fr: "Étiquettes"
+  ko: "태그"
+tags.title:
+  en: New tag
+  zh-TW: 新增標籤
+  zh-CN: 新建标签
+  de: Neue Markierung
+  es: Nueva etiqueta
+  pt-BR: Nova marca
+  ja: 新しいタグ
+  ru: "Новая метка"
+  fr: "Nouvelle étiquette"
+  ko: "새 태그"
+tags.name:
+  en: Name
+  zh-TW: 名稱
+  zh-CN: 名称
+  de: Name
+  es: Nombre
+  pt-BR: Nome
+  ja: 名前
+  ru: "Имя"
+  fr: "Nom"
+  ko: "이름"
+tags.empty:
+  en: Enter a name.
+  zh-TW: 請輸入名稱。
+  zh-CN: 请输入名称。
+  de: Geben Sie einen Namen ein.
+  es: Escriba un nombre.
+  pt-BR: Digite um nome.
+  ja: 名前を入力してください。
+  ru: "Введите имя."
+  fr: "Entrez un nom."
+  ko: "이름을 입력하세요."
+tags.create:
+  en: Create
+  zh-TW: 建立
+  zh-CN: 创建
+  de: Erstellen
+  es: Crear
+  pt-BR: Criar
+  ja: 作成
+  ru: "Создать"
+  fr: "Créer"
+  ko: "만들기"
+tags.more:
+  en: "+%{n}"
+  zh-TW: "+%{n}"
+  zh-CN: "+%{n}"
+  de: "+%{n}"
+  es: "+%{n}"
+  pt-BR: "+%{n}"
+  ja: "+%{n}"
+  ru: "+%{n}"
+  fr: "+%{n}"
+  ko: "+%{n}"
 cmd.copy:
   en: Copy
   zh-TW: 複製

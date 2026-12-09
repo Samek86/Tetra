@@ -177,6 +177,18 @@ sessions.
 
 Derived from Samek86/grids (Maguro), MIT, © 2026 efww
 
+## Maguro (MIT), file tags
+
+`crates/app/src/tags/model.rs`, `crates/app/src/tags/follow.rs`, and
+`crates/platform/src/windows/file_id.rs` are derived from the marks store in Samek86/grids
+(Maguro, https://github.com/Samek86/grids, commit c4279ab). Tetra keeps its own `tags.json`
+(several named colors per file, path plus NTFS file id) and does not write tags onto the
+user's files. A copy does not receive the tags. The catalog, the path key, and following a
+rename, move, recycle, delete, or restore follow Maguro's marks. The Tags column, the tag
+menu, and the new-tag dialog are Tetra's.
+
+Derived from Samek86/grids (Maguro), MIT, © 2026 efww
+
 ## Files app (MIT), design reference only
 
 The folder handler registration (`Folder\shell\open` / `explore` with an empty `DelegateExecute`, the

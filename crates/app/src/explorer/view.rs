@@ -144,6 +144,7 @@ impl Explorer {
                 .update(cx, |p, cx| p.render_quick_look(window, cx)),
             self.render_confirm(window, cx),
             self.render_excel_tidy(window, cx),
+            self.render_tag_dialog(window, cx),
             self.render_conflicts(window, cx),
         ]
         .into_iter()
@@ -161,9 +162,25 @@ impl Explorer {
         }
     }
 
+    /// Chips for the folder on screen. Replaced only when the catalog or the folder changes, so
+    /// a row looks up a name and does not read the disk.
+    fn sync_tags(&mut self, cx: &mut Context<Self>) {
+        let snap = crate::tags::snapshot(cx);
+        let folder = self
+            .current_path()
+            .map_or_else(String::new, crate::tags::folder_key);
+        if std::sync::Arc::ptr_eq(&self.tag_snap, &snap) && self.tag_folder == folder {
+            return;
+        }
+        self.tag_here = snap.in_folder(&folder);
+        self.tag_snap = snap;
+        self.tag_folder = folder;
+    }
+
     /// Before each render: measure widths, collect background results, start background work as
     /// needed (preview, parent, folder sizes).
     fn before_render(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.sync_tags(cx);
         self.on_frame(window, cx);
         self.follow_localized(cx);
         // Windows' type names arrive after the first sort: order by what the column shows.
@@ -330,6 +347,7 @@ impl Explorer {
             .on_action(cx.listener(Self::toggle_search_mode))
             .on_action(cx.listener(Self::copy_as_path))
             .on_action(cx.listener(Self::add_to_shelf))
+            .on_action(cx.listener(Self::open_tag_menu))
             .on_action(cx.listener(Self::toggle_hidden))
             .on_action(cx.listener(Self::toggle_extensions))
             .on_action(cx.listener(Self::toggle_preview_details))
