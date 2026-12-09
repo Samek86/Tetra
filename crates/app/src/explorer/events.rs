@@ -75,10 +75,24 @@ impl Explorer {
                 }
             }
             AppEvent::SessionFallback {
+                generation,
                 missing,
                 error,
                 found,
-            } => self.finish_session_fallback(missing, error, found, cx),
+            } => {
+                if generation == self.dir_service.current_gen() {
+                    self.show_loading = false;
+                    self.loading_task = None;
+                    self.refresh_failed();
+                    if let Some(pending) = self.pending.take() {
+                        self.folder_view_on_fail(pending.folder_view, cx);
+                    }
+                    self.fallback_missing = false;
+                    self.session_fallback
+                        .store(false, std::sync::atomic::Ordering::Release);
+                    self.finish_session_fallback(missing, error, found, cx);
+                }
+            }
             AppEvent::RevealPath(path) => match (path.parent(), path.file_name()) {
                 (Some(parent), Some(name)) => self.navigate_selecting(
                     parent.to_path_buf(),

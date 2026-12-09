@@ -440,6 +440,7 @@ fn remembered_views_survive_a_restart(cx: &mut TestAppContext) {
                 PathBuf::from(r"C:\a"),
                 None,
                 Instant::now(),
+                false,
                 window,
                 cx,
             )

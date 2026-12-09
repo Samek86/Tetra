@@ -118,6 +118,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<Option<u64>> {
+        let was = self.restoring.replace(true);
         let mut next = 0;
         let mut ids = Vec::with_capacity(session.tabs.len());
         for (ix, saved) in session.tabs.iter().enumerate() {
@@ -179,6 +180,7 @@ impl Workspace {
                 None => {}
             }
         }
+        self.restoring.set(was);
         ids
     }
 

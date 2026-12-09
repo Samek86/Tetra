@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use arke_core::Fs;
@@ -94,11 +95,20 @@ impl Explorer {
         view: Option<crate::settings::PaneView>,
         cx: &mut Context<Self>,
     ) {
+        // The listing may still be in flight. The flag has to be set before it reports failure.
+        self.session_fallback.store(true, Ordering::Release);
         self.fallback_missing = true;
         if let Some(view) = view.filter(|view| !view.is_blank()) {
             self.apply_session_chrome(&view, cx);
             self.saved_view = Some(view);
         }
+    }
+
+    /// The next listing failure of this pane is a session folder: look it up on that thread.
+    pub(super) fn arm_session_fallback(&mut self) {
+        self.keep_fallback = true;
+        self.fallback_missing = true;
+        self.session_fallback.store(true, Ordering::Release);
     }
 
     /// The folder asked for by the session is not there. Look for a parent off the UI thread.
@@ -111,11 +121,13 @@ impl Explorer {
         let fs = Arc::clone(&self.services.fs);
         let tx = self.events_tx.clone();
         let missing = path;
-        // The pane's own event loop delivers this, the same way a listing comes back. A real
-        // thread: the UI thread must not read the file system.
+        let generation = self.dir_service.current_gen();
+        // The listing thread usually does this before it reports the failure. This covers a
+        // failure that was already on its way when the pane was marked.
         spawn_thread("session-folder", move || {
             let found = resolve(&fs, &missing);
             let _ = tx.send(super::AppEvent::SessionFallback {
+                generation,
                 missing,
                 error,
                 found,
@@ -136,9 +148,9 @@ impl Explorer {
                     view.selected = None;
                     view.clear_scroll();
                 }
-                self.navigate(folder, arke_core::NavKind::New, cx);
                 // The parent may be gone too: one more look, then an error page.
-                self.fallback_missing = true;
+                self.arm_session_fallback();
+                self.navigate(folder, arke_core::NavKind::New, cx);
             }
             Resolved::ThisPc => {
                 // Keep the path so the tab is still a tab, then let the window show Home.
@@ -164,8 +176,8 @@ impl Explorer {
             view.selected = None;
             view.clear_scroll();
         }
+        self.arm_session_fallback();
         self.navigate(path, arke_core::NavKind::New, cx);
-        self.fallback_missing = true;
     }
 }
 

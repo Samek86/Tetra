@@ -98,9 +98,12 @@ impl Explorer {
         let path = arke_core::remote::canonical(path);
         // A navigation the user asked for is not the session's missing-folder fallback. A
         // refresh of the folder being restored still is.
-        if kind != NavKind::Refresh {
+        if kind != NavKind::Refresh && !self.keep_fallback {
             self.fallback_missing = false;
+            self.session_fallback
+                .store(false, std::sync::atomic::Ordering::Release);
         }
+        self.keep_fallback = false;
         // A pinned tab keeps its folder (QTTabBar's locked tabs): somewhere else opens beside it.
         if kind != NavKind::Refresh && self.locked_elsewhere(&path) {
             cx.emit(ExplorerEvent::LockedNav { path, select });

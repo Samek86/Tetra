@@ -458,16 +458,18 @@ fn a_missing_session_folder_keeps_its_tab(cx: &mut TestAppContext) {
     let deadline = Instant::now() + Duration::from_secs(8);
     loop {
         cx.run_until_parked();
-        let ready = ws.update(cx, |ws, cx| {
-            let snap = ws.session_snapshot(cx);
-            snap.tabs.len() == 2 && snap.tabs[0].panes.first() == Some(&parent) && snap.tabs[1].home
-        });
-        if ready {
+        let snap = ws.update(cx, |ws, cx| ws.session_snapshot(cx));
+        if snap.tabs.len() == 2 && snap.tabs[0].panes.first() == Some(&parent) && snap.tabs[1].home
+        {
             break;
         }
         assert!(
             Instant::now() < deadline,
-            "the missing folders did not fall back"
+            "the missing folders did not fall back: {:?}",
+            snap.tabs
+                .iter()
+                .map(|tab| (tab.panes.clone(), tab.home))
+                .collect::<Vec<_>>()
         );
         std::thread::sleep(Duration::from_millis(10));
     }

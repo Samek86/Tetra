@@ -111,6 +111,8 @@ impl Explorer {
         }
         if complete {
             self.fallback_missing = false;
+            self.session_fallback
+                .store(false, std::sync::atomic::Ordering::Release);
         }
     }
 
