@@ -849,7 +849,8 @@ mod tests {
         /// #528: at a given width the row is the same in every folder, a deep one or a shallow
         /// one: the path only collapses levels in the box it gets beside the rest, which is never
         /// less than the share while anything is drawn there. The levels it keeps fit the box,
-        /// unless not even "… › the current folder" does (that one is cut short instead).
+        /// unless the current folder's full name doesn't (that one is cut short, and the drive
+        /// stays while it and "…" fit) or not even "… › the current folder" does.
         #[test]
         fn the_row_is_the_same_in_every_folder(
             parts in row(),
@@ -878,8 +879,13 @@ mod tests {
                 Some(hidden) => {
                     let kept = total - deep[hidden.clone()].iter().sum::<f32>() + MORE;
                     let last_only = hidden == (0..deep.len() - 1);
+                    // The current folder truncates, so the drive may stay when only that
+                    // folder's full width is over the box.
+                    let folder_truncates = hidden.start > 0
+                        && hidden.end == deep.len() - 1
+                        && kept - deep[deep.len() - 1] <= avail + 0.01;
                     prop_assert!(
-                        kept <= avail + 0.01 || last_only,
+                        kept <= avail + 0.01 || last_only || folder_truncates,
                         "{:?} of {} levels: {} in {}", hidden, deep.len(), kept, avail
                     );
                 }

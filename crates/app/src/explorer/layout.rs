@@ -332,8 +332,8 @@ pub(super) fn current_room(input: &FitInput) -> Pixels {
 /// "…" piece. All fit: `None`, every level shows. Otherwise levels are hidden from the middle
 /// outwards, keeping the drive (first) and the current folder (last) and preferring to keep the
 /// levels nearest the current folder: the returned range is never empty and never includes the
-/// last segment. If even hiding everything between first and last doesn't fit, the drive goes too
-/// ("… › current folder") and the current folder truncates.
+/// last segment. The current folder truncates, so the drive stays while the drive and "…" fit
+/// beside it. The drive goes too ("… › current folder") only when those two themselves don't fit.
 pub(super) fn collapse_crumbs(
     widths: &[Pixels],
     avail: Pixels,
@@ -370,7 +370,12 @@ pub(super) fn collapse_crumbs(
         left_turn = !left_turn;
     }
     if shown(&hidden) > avail {
-        hidden.start = 0;
+        // The current folder truncates down to nothing if it has to. Drop the drive only when
+        // the drive and "…" don't fit beside that, not when the folder's full name doesn't.
+        let without_folder = shown(&hidden) - widths[n - 1];
+        if without_folder > avail {
+            hidden.start = 0;
+        }
     }
     Some(hidden)
 }
@@ -868,7 +873,17 @@ mod tests {
             ),
             Some(1..5)
         );
-        // Not even that: the drive goes too, leaving "… › current folder".
+        // The folder's full name doesn't fit, but the drive and "…" do: the folder truncates
+        // and the drive stays.
+        assert_eq!(
+            collapse_crumbs(
+                &w,
+                crate::theme::scaled_px(100.),
+                crate::theme::scaled_px(30.)
+            ),
+            Some(1..5)
+        );
+        // Not even the drive and "…": the drive goes too, leaving "… › current folder".
         assert_eq!(
             collapse_crumbs(
                 &w,
