@@ -200,11 +200,23 @@ fn on_the_bookmarks_bar(item: Item, cx: &App) -> bool {
     if crate::layout::marks::on() {
         return false;
     }
-    let places_column = SettingsStore::try_global(cx).is_some_and(|store| {
+    let (horizontal, collapsed) = SettingsStore::try_global(cx).map_or((false, false), |store| {
         let settings = &store.read(cx).settings;
-        settings.tab_layout == crate::settings::TabLayout::Horizontal && !settings.sidebar_collapsed
+        (
+            settings.tab_layout == crate::settings::TabLayout::Horizontal,
+            settings.sidebar_collapsed,
+        )
     });
-    !places_column && matches!(item, Item::Favorites | Item::ThisPc | Item::Network)
+    // Tabs on top, sidebar open: the places column draws all three.
+    if horizontal && !collapsed {
+        return false;
+    }
+    // The collapsed rail keeps favorite tiles. This PC and Network stay on the bar.
+    match item {
+        Item::Favorites => !collapsed,
+        Item::ThisPc | Item::Network => true,
+        _ => false,
+    }
 }
 
 /// A hidden section's place while the layout editor is open: its icon and name, faded, where

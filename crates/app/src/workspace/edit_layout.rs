@@ -301,11 +301,8 @@ impl Arrangement {
             if item == Item::Tabs && horizontal {
                 continue;
             }
+            // The Shelf is a section of the sidebar order now, so it is already in this list.
             sections.push(item);
-            // The Shelf moves with the favorites (R-7).
-            if item == Item::Favorites {
-                sections.push(Item::Shelf);
-            }
         }
         let bar = |region| {
             layout::order(region, s)
