@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use arke_core::compare::Mark;
-use gpui::{AnyElement, App, ClickEvent, Context, SharedString, Window, div, prelude::*, svg};
+use gpui::{ClickEvent, Context, div, prelude::*, svg};
 use rust_i18n::t;
 
 use super::toolbar::ToolbarStop as _;
@@ -114,51 +114,10 @@ impl Explorer {
         )
     }
 
-    /// Synchronized browsing, in a split tab's last pane (a pinned tab keeps both folders, so it
-    /// has none): a wash while on.
-    pub(super) fn render_sync_toggle(&self, cx: &mut Context<Self>) -> AnyElement {
-        toggle(
-            "toggle-sync",
-            Icon::Link,
-            self.pane.synced,
-            format!("{} (Ctrl+Shift+S)", t!("compare.sync_tip")),
-            cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(ExplorerEvent::ToggleSync)),
-        )
-        .into_any_element()
-    }
-
-    /// Compare folders, in a split tab's last pane: a wash while comparing.
-    pub(super) fn render_compare_toggle(&self, cx: &mut Context<Self>) -> AnyElement {
-        toggle(
-            "toggle-compare",
-            Icon::Compare,
-            self.pane.comparing,
-            format!("{} (Ctrl+Shift+D)", t!("compare.compare_tip")),
-            cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(ExplorerEvent::ToggleCompare)),
-        )
-        .into_any_element()
-    }
-
     /// The comparison mark of an item, if any.
     pub(super) fn compare_mark(&self, name: &str) -> Option<Mark> {
         self.compare.as_ref()?.get(name).copied()
     }
-}
-
-/// A view toggle like the preview and split buttons: a wash while on.
-fn toggle(
-    id: &'static str,
-    icon: Icon,
-    on: bool,
-    tip: String,
-    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> impl IntoElement {
-    // A new id per state, so the tooltip from before the click doesn't linger.
-    crate::components::Toggle::new(SharedString::from(format!("{id}-{on}")), icon, tip.clone(), on)
-        .into_div()
-        // The id without the state, so the keyboard stays on it.
-        .toolbar_button(id, on_click)
-        .tooltip_below(tip)
 }
 
 /// The short label on a compared item: "Only here", "Newer", "Older" or "Differs", always text

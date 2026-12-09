@@ -117,6 +117,7 @@ mod tests_onboarding;
 mod tests_quick_access;
 mod text_input_menu;
 mod title_bar_tabs;
+mod title_menu;
 mod toast_layout;
 mod too_big_for_bin;
 mod top_bar;

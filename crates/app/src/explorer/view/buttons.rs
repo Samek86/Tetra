@@ -3,22 +3,13 @@
 
 use rust_i18n::t;
 
-use gpui::{App, ClickEvent, SharedString, Window, WindowControlArea, div, prelude::*, px, svg};
+use gpui::{App, ClickEvent, SharedString, Window, WindowControlArea, div, prelude::*, svg};
 
 use super::super::toolbar::ToolbarStop as _;
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::theme;
 use crate::workspace::TooltipBelowExt as _;
-
-pub(in crate::explorer) fn vertical_divider() -> impl IntoElement {
-    div()
-        .w(px(1.))
-        .h(theme::s_16())
-        .mx(theme::s_4())
-        .flex_none()
-        .bg(theme::line())
-}
 
 /// Top bar icon button: no background until hover.
 pub(crate) fn ghost_button(

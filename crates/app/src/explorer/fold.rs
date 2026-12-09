@@ -33,6 +33,14 @@
 //! pane).
 //!
 //! Text is measured by the caller; this only adds widths up.
+//!
+//! The title bar's menu replaced the buttons this laid out. The rules stay for their tests, and
+//! [`RowLayout`] is what a context menu still reads.
+
+#![allow(
+    dead_code,
+    reason = "the pane row no longer folds these buttons; the tests keep the rules"
+)]
 
 /// The path bar's share of the pane row, before [`PATH_BAR_MIN`] and [`PATH_BAR_MAX`] (#528).
 pub(super) const PATH_BAR_SHARE: f32 = 0.4;

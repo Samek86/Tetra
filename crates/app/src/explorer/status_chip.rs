@@ -140,6 +140,11 @@ impl Explorer {
                         .flex_none()
                         .child(selection)
                 }))
+                // The comparison's count, which used to sit in the pane row.
+                .when(self.pane.comparing, |d| {
+                    d.child(div().flex_1().min_w_0())
+                        .children(self.render_compare_chip(cx))
+                })
                 .into_any_element(),
         )
     }

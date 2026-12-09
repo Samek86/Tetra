@@ -76,6 +76,7 @@ mod sort_filter;
 mod sortopts;
 mod status_chip;
 mod status_total;
+mod title_menu;
 mod toolbar;
 mod top_bar;
 mod tree;
@@ -736,6 +737,9 @@ pub(crate) struct PaneInfo {
     /// Dual pane: the sync and compare toggles go in this pane's context bar. They act on the
     /// pair, so a split tab draws them once (the rightmost pane), not once per side.
     pub(crate) pair_toggles: bool,
+    /// The tab has exactly two panes. The title menu's sync and compare buttons follow this on
+    /// every pane, not only the last one (`pair_toggles`).
+    pub(crate) is_pair: bool,
     /// 1-based number drawn on this pane's badge.
     pub(crate) number: usize,
     /// The → button can add a column. False once the tab has four panes.
@@ -757,6 +761,7 @@ impl Default for PaneInfo {
             synced: false,
             comparing: false,
             pair_toggles: false,
+            is_pair: false,
             number: 1,
             can_split: true,
             bar_slot: 0,
@@ -954,14 +959,14 @@ pub(crate) struct Explorer {
     /// Marquee selection in progress.
     marquee: Option<marquee::Marquee>,
     list_bounds: marquee::ListBounds,
-    /// What the pane row measured of itself on the last frame (`view.rs` keeps it).
-    row_slots: view::RowSlots,
     /// Where the pane row's folded Sort went (#474).
     pub(crate) row_fold: RowFold,
     /// The title row's search box width and the press-to-drag on the path bar.
     top_row: top_bar::TopRow,
     /// The pane row's buttons from the keyboard (F6).
     toolbar: toolbar::ToolbarKeys,
+    /// The title bar's command menu from the keyboard (F6, after the pane row).
+    title_menu: title_menu::TitleMenuKeys,
     /// The keyboard in the row's flyouts, Sort and View options.
     flyout: toolbar::FlyoutKeys,
     filter_input: Entity<TextInput>,
@@ -1346,10 +1351,10 @@ impl Explorer {
             path_bar: path_bar::PathBar::new(path_input),
             marquee: None,
             list_bounds: marquee::ListBounds::default(),
-            row_slots: view::RowSlots::new(),
             row_fold: RowFold::default(),
             top_row: top_bar::TopRow::default(),
             toolbar: toolbar::ToolbarKeys::new(cx.focus_handle()),
+            title_menu: title_menu::TitleMenuKeys::new(cx.focus_handle()),
             flyout: toolbar::FlyoutKeys::new(cx.focus_handle()),
             filter_input,
             query: String::new(),

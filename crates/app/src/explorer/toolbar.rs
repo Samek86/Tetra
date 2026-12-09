@@ -224,14 +224,6 @@ pub(super) trait ToolbarStop: Sized {
         id: &'static str,
         on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self;
-
-    /// The row's button `id` for a button that acts on the mouse press (a menu): `press` is what
-    /// Space and Enter do.
-    fn toolbar_menu(
-        self,
-        id: &'static str,
-        press: impl Fn(&mut Window, &mut App) + 'static,
-    ) -> Self;
 }
 
 impl ToolbarStop for Stateful<Div> {
@@ -249,20 +241,6 @@ impl ToolbarStop for Stateful<Div> {
             move |event, window, cx| click(event, window, cx)
         });
         stop(el, id, click)
-    }
-
-    fn toolbar_menu(
-        self,
-        id: &'static str,
-        press: impl Fn(&mut Window, &mut App) + 'static,
-    ) -> Self {
-        if !drawing() {
-            return self;
-        }
-        let click: Press = Rc::new(move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
-            press(window, cx);
-        });
-        stop(self, id, click)
     }
 }
 

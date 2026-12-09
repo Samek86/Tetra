@@ -241,10 +241,11 @@ fn row_to(ws: &Entity<Workspace>, cx: &mut VisualTestContext, name: &str) {
     on_a_file(ws, cx);
     // F6 until the pane row, however many areas come before it (no sidebar tree when it is
     // collapsed).
-    for _ in 0..6 {
+    for _ in 0..8 {
         cx.simulate_keystrokes("f6");
         cx.run_until_parked();
-        if super::sidebar_keys::keyboard_stop(cx).starts_with("toolbar:") {
+        let stop = super::sidebar_keys::keyboard_stop(cx);
+        if stop.starts_with("menu:") {
             break;
         }
     }
