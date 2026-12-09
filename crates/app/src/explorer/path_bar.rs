@@ -1343,7 +1343,10 @@ impl Explorer {
                     .debug_selector(move || format!("crumb-{i}"))
                     .flex()
                     .items_center()
-                    .min_w_0()
+                    // A level that can shrink may go below its text. One that cannot (the drive,
+                    // the "…") keeps its own width: `min_w_0` would let a bar that is a few
+                    // pixels over, from the width of the frame before, squeeze the drive.
+                    .when(shrink > 0., |d| d.min_w_0())
                     .flex_shrink(shrink)
                     .children(chevron)
                     .child(piece)
