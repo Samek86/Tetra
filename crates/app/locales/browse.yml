@@ -1741,6 +1741,17 @@ col.name:
   ru: "Имя"
   fr: "Nom"
   ko: "이름"
+col.tags:
+  en: Tags
+  zh-TW: 標籤
+  zh-CN: 标签
+  de: Markierungen
+  es: Etiquetas
+  pt-BR: Marcas
+  ja: タグ
+  ru: "Метки"
+  fr: "Étiquettes"
+  ko: "태그"
 col.location:
   en: Location
   zh-TW: 位置

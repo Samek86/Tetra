@@ -1412,6 +1412,39 @@ menu.add_to_shelf:
   ru: "Добавить на полку"
   fr: "Ajouter à l'étagère"
   ko: "임시 보관함에 추가"
+menu.tags:
+  en: Tags
+  zh-TW: 標籤
+  zh-CN: 标签
+  de: Markierungen
+  es: Etiquetas
+  pt-BR: Marcas
+  ja: タグ
+  ru: "Метки"
+  fr: "Étiquettes"
+  ko: "태그"
+menu.tags_new:
+  en: "New tag…"
+  zh-TW: 新增標籤…
+  zh-CN: 新建标签…
+  de: "Neue Markierung…"
+  es: "Nueva etiqueta…"
+  pt-BR: "Nova marca…"
+  ja: 新しいタグ…
+  ru: "Новая метка…"
+  fr: "Nouvelle étiquette…"
+  ko: "새 태그…"
+menu.tags_clear:
+  en: Remove all tags
+  zh-TW: 移除所有標籤
+  zh-CN: 移除所有标签
+  de: Alle Markierungen entfernen
+  es: Quitar todas las etiquetas
+  pt-BR: Remover todas as marcas
+  ja: すべてのタグを外す
+  ru: "Снять все метки"
+  fr: "Retirer toutes les étiquettes"
+  ko: "모든 태그 제거"
 # ─── Access keys of Tetra's own context menus: the letter only, in every language. The key is the
 # first such letter in the matching menu.* label (the key names are in the access_tests of
 # explorer/menu/access.rs); Chinese and Japanese write it after the text, as "(C)". "-" is no key.
@@ -1703,6 +1736,39 @@ access.shelf:
   ru: "Л"
   fr: "L"
   ko: "L"
+access.tags:
+  en: "J"
+  zh-TW: "J"
+  zh-CN: "J"
+  de: "K"
+  es: "I"
+  pt-BR: "R"
+  ja: "J"
+  ru: "Я"
+  fr: "Q"
+  ko: "J"
+access.tags_new:
+  en: "N"
+  zh-TW: "N"
+  zh-CN: "N"
+  de: "N"
+  es: "N"
+  pt-BR: "N"
+  ja: "N"
+  ru: "Н"
+  fr: "N"
+  ko: "N"
+access.tags_clear:
+  en: "R"
+  zh-TW: "R"
+  zh-CN: "R"
+  de: "A"
+  es: "Q"
+  pt-BR: "R"
+  ja: "R"
+  ru: "С"
+  fr: "R"
+  ko: "R"
 access.copy_path:
   en: "A"
   zh-TW: "A"

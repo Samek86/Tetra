@@ -231,6 +231,14 @@ impl Explorer {
                     return;
                 };
                 let outcome = model.set_snapshot(entries, sorted_by, complete);
+                // Taken before the listing borrow ends: a row later looks tags up by name.
+                let repair = (complete && !cached).then(|| {
+                    model
+                        .entries
+                        .iter()
+                        .map(|entry| entry.name.to_lowercase())
+                        .collect::<Vec<_>>()
+                });
                 self.hidden_count = hidden_count;
                 self.showing_cached = cached;
                 if complete {
@@ -253,6 +261,10 @@ impl Explorer {
                             self.selection.adopt_case(&view);
                         }
                         self.selection.retain_existing(&view);
+                    }
+                    // A cached snapshot can be stale; repair tags only from a finished read.
+                    if let Some(names) = repair {
+                        crate::tags::schedule_repair(&path, names, cx);
                     }
                 }
                 if outcome == DeltaOutcome::NeedsRescan {

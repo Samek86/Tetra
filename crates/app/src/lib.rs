@@ -100,6 +100,7 @@ mod op_queue;
 mod open_request;
 mod page_filter;
 mod palette;
+mod tags;
 mod title_menu_layout;
 // Where Arke keeps its files; part of the platform layer (`platform/src/paths.rs`)
 use platform::paths;
@@ -474,6 +475,15 @@ fn app_main(mut args: Args) {
                 None
             } else {
                 folder_views::default_path()
+            },
+            cx,
+        );
+        // File tags, next to the settings file; benchmarks keep them in memory only.
+        tags::TagStore::init(
+            if bench.is_some() {
+                None
+            } else {
+                tags::default_path()
             },
             cx,
         );

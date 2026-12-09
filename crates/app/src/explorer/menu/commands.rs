@@ -236,6 +236,24 @@ impl Explorer {
                 }
             }
             C::AddToShelf => self.add_paths_to_shelf(targets.clone(), cx),
+            C::ToggleTag(id) => {
+                let paths: Vec<_> = targets.iter().map(|(path, _)| path.clone()).collect();
+                crate::tags::toggle(&paths, id, cx);
+            }
+            C::NewTag => {
+                let paths: Vec<_> = targets
+                    .iter()
+                    .filter(|(path, _)| crate::tags::eligible(path))
+                    .map(|(path, _)| path.clone())
+                    .collect();
+                if !paths.is_empty() {
+                    self.open_new_tag(paths, window, cx);
+                }
+            }
+            C::ClearTags => {
+                let paths: Vec<_> = targets.iter().map(|(path, _)| path.clone()).collect();
+                crate::tags::clear(&paths, cx);
+            }
             C::OpenFileLocation => {
                 if let Some((path, false)) = targets.first().cloned() {
                     let shell = Arc::clone(&self.services.shell);

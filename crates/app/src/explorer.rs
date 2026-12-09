@@ -65,6 +65,8 @@ mod preview;
 mod refresh_flash;
 mod session_folder;
 mod session_view;
+mod tag_dialog;
+mod tags_column;
 #[cfg(test)]
 pub(crate) use refresh_flash::TINT as REFRESH_TINT;
 pub(crate) mod scope;
@@ -217,6 +219,8 @@ actions!(
         FocusOtherPane,
         /// Ctrl+Shift+A: put the selection on the shelf.
         AddToShelf,
+        /// Ctrl+Alt+S: the tag menu for the selection.
+        TagMenu,
         /// Ctrl+= / Ctrl+- / Ctrl+0 in Quick Look: zoom the preview in, out, back to normal.
         LookZoomIn,
         LookZoomOut,
@@ -299,6 +303,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-h", ToggleHidden, root),
         KeyBinding::new("ctrl-shift-c", CopyAsPath, root),
         KeyBinding::new("ctrl-shift-a", AddToShelf, root),
+        KeyBinding::new("ctrl-alt-s", TagMenu, root),
     ]);
     // Same as Explorer: Ctrl+Shift+6 details, Ctrl+Shift+1/2/3/4 extra large, large, medium and
     // small icons. The photo wall takes Ctrl+Shift+9, which Explorer leaves free (its 5, 7 and 8
@@ -329,6 +334,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
     ops::bind_keys(cx);
     confirm::bind_keys(cx);
     excel::bind_keys(cx);
+    tag_dialog::bind_keys(cx);
     conflict_dialog::bind_keys(cx);
     menu::bind_keys(cx);
 }
@@ -1077,6 +1083,13 @@ pub(crate) struct Explorer {
     pub(crate) confirm_dialog: confirm::ConfirmDialog,
     /// Tidy to A1 · 100%, open until OK or Cancel (`excel.rs` keeps it).
     pub(crate) excel_tidy: Option<excel::ExcelTidy>,
+    /// New tag, open until Create or Cancel (`tag_dialog.rs` keeps it).
+    pub(crate) tag_dialog: Option<tag_dialog::NewTag>,
+    /// Chips for the folder on screen, copied from the tag store before the rows paint.
+    tag_snap: std::sync::Arc<crate::tags::Snap>,
+    tag_folder: String,
+    tag_here:
+        std::sync::Arc<std::collections::HashMap<String, std::sync::Arc<[crate::tags::Chip]>>>,
     /// Items a recycle left because they are too big for the Recycle Bin, waiting to be asked
     /// about (the dialog needs a Window; asked during render, once no other dialog is open).
     pub(crate) too_big_ask: Option<(Vec<PathBuf>, ops::OpFollowUp)>,
@@ -1434,6 +1447,10 @@ impl Explorer {
             renders: 0,
             confirm_dialog: confirm::ConfirmDialog::new(),
             excel_tidy: None,
+            tag_dialog: None,
+            tag_snap: std::sync::Arc::new(crate::tags::Snap::default()),
+            tag_folder: String::new(),
+            tag_here: std::sync::Arc::new(std::collections::HashMap::new()),
             too_big_ask: None,
             admin_ask: None,
             properties_ask: Vec::new(),

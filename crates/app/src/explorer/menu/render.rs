@@ -616,6 +616,8 @@ impl Explorer {
             enabled,
             icon,
             checked,
+            mixed,
+            swatch,
             bold,
             shortcut,
             submenu,
@@ -634,7 +636,7 @@ impl Explorer {
         let key = level * LEVEL_STRIDE + ix;
         let geometry = Rc::clone(&menu.geometry);
         let popups = menu.group.clone();
-        let mark = marks.then(|| row_mark(icon, glyph, checked));
+        let mark = marks.then(|| row_mark(icon, glyph, checked, mixed));
         // Chevrons point left when this level's submenu opens to the left, and in a level that
         // itself opened to the left.
         let chevron_left = menu
@@ -734,6 +736,13 @@ impl Explorer {
                 ))
             })
             .children(mark)
+            .children(swatch.map(|color| {
+                div()
+                    .size(theme::s_8())
+                    .flex_none()
+                    .rounded(theme::r_4())
+                    .bg(theme::tab_swatch(color))
+            }))
             .child(
                 div()
                     .flex_1()
@@ -779,6 +788,8 @@ struct RowParts {
     enabled: bool,
     icon: Option<MenuIcon>,
     checked: bool,
+    mixed: bool,
+    swatch: Option<u32>,
     bold: bool,
     danger: bool,
     shortcut: Option<&'static str>,
@@ -882,6 +893,8 @@ impl RowParts {
                 enabled: it.enabled,
                 icon: it.icon.clone(),
                 checked: it.checked,
+                mixed: it.mixed,
+                swatch: it.swatch,
                 bold: it.bold,
                 danger: it.danger,
                 shortcut: it.shortcut,
@@ -904,6 +917,8 @@ impl RowParts {
                 enabled: *enabled,
                 icon: icon.clone(),
                 checked: false,
+                mixed: false,
+                swatch: None,
                 bold: false,
                 danger: false,
                 shortcut: None,
@@ -918,7 +933,7 @@ impl RowParts {
 
 /// Icon or check mark on the left of a row. If any row in a level has one, the whole level reserves
 /// the space.
-fn row_mark(icon: Option<MenuIcon>, glyph: Option<Icon>, checked: bool) -> gpui::Div {
+fn row_mark(icon: Option<MenuIcon>, glyph: Option<Icon>, checked: bool, mixed: bool) -> gpui::Div {
     div()
         .size(theme::icon())
         .flex_none()
@@ -926,7 +941,7 @@ fn row_mark(icon: Option<MenuIcon>, glyph: Option<Icon>, checked: bool) -> gpui:
         .items_center()
         .justify_center()
         .children(icon.map(|icon| img(icon.shown()).size(theme::icon())))
-        .children(glyph.filter(|_| !checked).map(|glyph| {
+        .children(glyph.filter(|_| !checked && !mixed).map(|glyph| {
             svg()
                 .path(glyph.path())
                 .size(theme::icon())
@@ -938,6 +953,15 @@ fn row_mark(icon: Option<MenuIcon>, glyph: Option<Icon>, checked: bool) -> gpui:
                     .path(Icon::Check.path())
                     .size(theme::icon())
                     .text_color(theme::text_muted()),
+            )
+        })
+        .when(mixed, |d| {
+            d.child(
+                div()
+                    .w(theme::s_8())
+                    .h(px(2.))
+                    .rounded(theme::r_4())
+                    .bg(theme::text_muted()),
             )
         })
 }

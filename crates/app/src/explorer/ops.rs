@@ -316,6 +316,8 @@ pub(crate) struct OpFollowUp {
     redo: Option<Box<(&'static str, FileOp)>>,
     /// This is a redo of that operation (verb): says so, and keeps the rest of the redo stack.
     redone: Option<&'static str>,
+    /// Original folder and name of items restored from the Recycle Bin, so their tags follow.
+    tag_restore: Vec<(PathBuf, String)>,
     /// Handed to the external copy program instead of running here.
     handed_off: bool,
     /// Folder the operation changed elsewhere (the other pane's): relisted if it is on a server,
@@ -1476,6 +1478,10 @@ impl Explorer {
                     .map(|item| Arc::from(item.name.as_str()))
                     .collect(),
                 subject,
+                tag_restore: items
+                    .iter()
+                    .map(|item| (item.from.clone(), item.name.clone()))
+                    .collect(),
                 ..OpFollowUp::default()
             };
             let result = shell.recycle_restore_to(&items, &dest, owner);
@@ -2952,6 +2958,20 @@ impl Explorer {
         if verb == "recycle.restore" {
             // Items moved out of the bin by a paste: the Recycle Bin page lists it again.
             crate::recycle_bin::bin_changed(cx);
+        }
+        // Tags follow Tetra's own rename, move, recycle, delete and restore. A paste out of
+        // the bin carries the original folders; every other verb carries the operation.
+        if matches!(&result, Ok(OpOutcome::Done)) && verb == "recycle.restore" {
+            crate::tags::note_bin(true, &follow.tag_restore, follow.dest.as_deref(), cx);
+        } else {
+            crate::tags::note_finished(
+                verb,
+                &result,
+                follow.op.as_deref(),
+                follow.undo.as_ref(),
+                follow.redo.as_ref().map(|redo| &redo.1),
+                cx,
+            );
         }
         // Shelf items may have been moved or deleted.
         self.recheck_shelf(cx);

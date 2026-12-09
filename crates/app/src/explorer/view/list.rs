@@ -196,6 +196,12 @@ impl Explorer {
         let dimensions = self
             .dimensions_read(entry)
             .map_or_default(|text| text.to_string());
+        let tags = self
+            .tag_here
+            .get(&entry.name.to_lowercase())
+            .map_or_else(String::new, |chips| {
+                super::super::tags_column::joined(chips)
+            });
         crate::a11y::item_label(
             &name,
             &[
@@ -204,6 +210,7 @@ impl Explorer {
                 &modified,
                 &target,
                 &dimensions,
+                &tags,
             ],
         )
     }
@@ -556,7 +563,7 @@ impl Explorer {
                     )
                     .when(columns, |d| d.children(Self::column_row_tail(entry)))
                     .when(!columns, |d| {
-                        d.children(self.detail_cells(entry))
+                        d.children(self.detail_cells(ix, entry))
                     })
                     .children(ime_anchor)
                     .into_any_element()
@@ -1229,6 +1236,7 @@ impl Explorer {
                             ix,
                             hit,
                             cursor,
+                            &results.root,
                             base.as_deref(),
                             &shell,
                             focused,
@@ -1242,11 +1250,16 @@ impl Explorer {
     }
 
     /// One search hit's row (`ix` in the hits).
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the Tags column looks the hit up under the search root, beside the row's other columns"
+    )]
     fn search_row(
         &self,
         ix: usize,
         hit: &Arc<arke_core::SearchHit>,
         cursor: Option<usize>,
+        root: &Path,
         base: Option<&Path>,
         shell: &Arc<dyn crate::shell::Shell>,
         focused: bool,
@@ -1264,12 +1277,17 @@ impl Explorer {
                     .snippet
                     .as_deref()
                     .map(|line| t!("search.content_match", line = line).into_owned());
+                let tags = self
+                    .tag_snap
+                    .of_path(&root.join(hit.rel.as_ref()).to_string_lossy())
+                    .map_or_else(String::new, |chips| super::super::tags_column::joined(&chips));
                 crate::a11y::item_label(
                     &entry.name,
                     &[
                         content.as_deref().unwrap_or_default(),
                         location.as_str(),
                         modified.as_deref().unwrap_or_default(),
+                        tags.as_str(),
                     ],
                 )
             })
@@ -1315,6 +1333,18 @@ impl Explorer {
                             })),
                     ),
             )
+            .when(crate::prefs::Col::Tags.shown(), |row| {
+                let path = root.join(hit.rel.as_ref());
+                let chips = self
+                    .tag_snap
+                    .of_path(&path.to_string_lossy())
+                    .unwrap_or_else(|| std::sync::Arc::from([]));
+                row.child(super::super::tags_column::pills(
+                    ix,
+                    &chips,
+                    crate::prefs::width(crate::prefs::Col::Tags),
+                ))
+            })
             .child(Self::location_cell(ix, &hit.rel, location, cx))
             .child(
                 date_cell(

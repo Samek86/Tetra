@@ -1091,6 +1091,8 @@ fn coming_row(key: &str, ix: usize) -> Option<MenuEntry> {
         icon,
         glyph: None,
         checked: false,
+        mixed: false,
+        swatch: None,
         bold: false,
         danger: false,
         pin: Some(key.to_string()),

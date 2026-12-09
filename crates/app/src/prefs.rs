@@ -25,6 +25,7 @@ static SHOW_EXTENSION: AtomicBool = AtomicBool::new(false);
 static SHOW_ATTRIBUTES: AtomicBool = AtomicBool::new(false);
 static SHOW_LINK_TARGET: AtomicBool = AtomicBool::new(false);
 static SHOW_DIMENSIONS: AtomicBool = AtomicBool::new(false);
+static SHOW_TAGS: AtomicBool = AtomicBool::new(true);
 static SINGLE_CLICK: AtomicBool = AtomicBool::new(false);
 static POINT_TO_SELECT: AtomicBool = AtomicBool::new(true);
 /// Dragged column widths (px, 0 = default), in [`Col`] order
@@ -80,10 +81,12 @@ pub(crate) enum Col {
     /// The folder a search hit is in. Only search results have it: it isn't toggled or moved,
     /// but it is sized like the others.
     Location,
+    /// Tags on the file. Sits directly right of Name (first in [`Self::MOVABLE`]), on by default.
+    Tags,
 }
 
 impl Col {
-    pub(crate) const ALL: [Self; 10] = [
+    pub(crate) const ALL: [Self; 11] = [
         Self::Name,
         Self::Modified,
         Self::Created,
@@ -94,11 +97,13 @@ impl Col {
         Self::LinkTarget,
         Self::Dimensions,
         Self::Location,
+        Self::Tags,
     ];
 
-    /// The columns after Name in their default order. Size comes last, where it has always been;
-    /// the newer ones sit between Type and Size.
-    pub(crate) const MOVABLE: [Self; 8] = [
+    /// The columns after Name in their default order. Tags is first, so it sits directly right
+    /// of Name; a saved order that doesn't mention it gets it there too. Size stays last.
+    pub(crate) const MOVABLE: [Self; 9] = [
+        Self::Tags,
         Self::Modified,
         Self::Created,
         Self::Type,
@@ -126,6 +131,7 @@ impl Col {
             Self::LinkTarget => "link_target",
             Self::Dimensions => "dimensions",
             Self::Location => "location",
+            Self::Tags => "tags",
         }
     }
 
@@ -147,6 +153,7 @@ impl Col {
             Self::LinkTarget => t!("col.link_target"),
             Self::Dimensions => t!("col.dimensions"),
             Self::Location => t!("col.location"),
+            Self::Tags => t!("col.tags"),
         }
     }
 
@@ -164,7 +171,7 @@ impl Col {
             Self::Extension => S::Extension,
             Self::Attributes => S::Attributes,
             Self::Dimensions => S::Dimensions,
-            Self::LinkTarget | Self::Location => return None,
+            Self::LinkTarget | Self::Location | Self::Tags => return None,
         })
     }
 
@@ -180,6 +187,7 @@ impl Col {
             Self::Attributes => SHOW_ATTRIBUTES.load(Ordering::Relaxed),
             Self::LinkTarget => SHOW_LINK_TARGET.load(Ordering::Relaxed),
             Self::Dimensions => SHOW_DIMENSIONS.load(Ordering::Relaxed),
+            Self::Tags => SHOW_TAGS.load(Ordering::Relaxed),
             Self::Location => false,
         }
     }
@@ -196,6 +204,7 @@ impl Col {
             Self::Attributes => settings.show_attributes,
             Self::LinkTarget => settings.show_link_target,
             Self::Dimensions => settings.show_dimensions,
+            Self::Tags => settings.show_tags,
             Self::Location => false,
         }
     }
@@ -204,6 +213,7 @@ impl Col {
     pub(crate) const fn setting(self, settings: &mut Settings) -> Option<&mut bool> {
         Some(match self {
             Self::Name | Self::Location => return None,
+            Self::Tags => &mut settings.show_tags,
             Self::Modified => &mut settings.show_modified,
             Self::Created => &mut settings.show_created,
             Self::Type => &mut settings.show_type,
@@ -228,6 +238,7 @@ impl Col {
             Self::LinkTarget => theme::col_link_target(),
             Self::Dimensions => theme::col_dimensions(),
             Self::Location => theme::col_location(),
+            Self::Tags => theme::col_tags(),
         }
     }
 
@@ -484,6 +495,7 @@ pub(crate) fn apply(settings: &Settings, cx: &mut App) {
         (&SHOW_ATTRIBUTES, settings.show_attributes),
         (&SHOW_LINK_TARGET, settings.show_link_target),
         (&SHOW_DIMENSIONS, settings.show_dimensions),
+        (&SHOW_TAGS, settings.show_tags),
     ] {
         changed |= slot.swap(value, Ordering::Relaxed) != value;
     }
@@ -594,6 +606,7 @@ mod tests {
         assert_eq!(
             order,
             [
+                Col::Tags,
                 Col::Size,
                 Col::Type,
                 Col::Extension,
@@ -613,9 +626,9 @@ mod tests {
     fn reordering_moves_one_column() {
         let start = Col::MOVABLE;
         let right = reordered(start, Col::Modified, Col::Type);
-        assert_eq!(&right[..3], &[Col::Created, Col::Type, Col::Modified]);
+        assert_eq!(&right[..3], &[Col::Tags, Col::Created, Col::Type]);
         let left = reordered(start, Col::Size, Col::Created);
-        assert_eq!(&left[..3], &[Col::Modified, Col::Size, Col::Created]);
+        assert_eq!(&left[..3], &[Col::Tags, Col::Modified, Col::Size]);
         let first = reordered(start, Col::LinkTarget, Col::Name);
         assert_eq!(first[0], Col::LinkTarget);
         assert_eq!(reordered(start, Col::Type, Col::Type), start);

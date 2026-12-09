@@ -21,6 +21,7 @@
 )]
 pub mod disc;
 pub mod error;
+pub mod file_id;
 pub mod hotkey;
 pub mod http;
 pub mod menu_handler;

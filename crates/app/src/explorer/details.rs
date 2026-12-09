@@ -140,11 +140,16 @@ impl Explorer {
     /// width as it is (see `before_render`).
     pub(super) fn compute_columns(&self, held_name: Option<Pixels>) -> Option<layout::Columns> {
         let others: Vec<Pixels> = if self.search.mode {
-            vec![
+            let mut widths = Vec::new();
+            if Col::Tags.shown() {
+                widths.push(crate::prefs::width(Col::Tags));
+            }
+            widths.extend([
                 crate::prefs::width(Col::Location),
                 crate::prefs::modified_width(),
                 crate::prefs::size_width(),
-            ]
+            ]);
+            widths
         } else if self.view_mode == ViewMode::Details {
             self.detail_columns().map(crate::prefs::width).collect()
         } else {
@@ -224,6 +229,25 @@ impl Explorer {
                     cx,
                 ),
             )
+            .when(Col::Tags.shown(), |row| {
+                let label: SharedString = t!("col.tags").into_owned().into();
+                row.child(
+                    self.resizable(
+                        div()
+                            .id("search-header-tags")
+                            .debug_selector(|| "search-header-tags".to_owned())
+                            .a11y_column_header(label.clone(), None)
+                            .flex()
+                            .h_full()
+                            .items_center()
+                            .w(crate::prefs::width(Col::Tags))
+                            .flex_none()
+                            .child(div().min_w_0().truncate().child(label)),
+                        Col::Tags,
+                        cx,
+                    ),
+                )
+            })
             .child(
                 self.resizable(
                     self.search_header_cell(
@@ -622,6 +646,10 @@ impl Explorer {
                 _ => px(0.),
             },
             Col::Dimensions => text_w(&self.dimensions_text(entry), theme::fs_12()),
+            Col::Tags => self
+                .tag_here
+                .get(&entry.name.to_lowercase())
+                .map_or(px(0.), |chips| super::tags_column::row_width(chips)),
             // Only search results have it.
             Col::Location => px(0.),
         }
@@ -656,6 +684,12 @@ impl Explorer {
                 Col::Size if !entry.is_dir_like() => {
                     text_w(&arke_core::format::format_size(entry.size), theme::fs_14())
                 }
+                Col::Tags => {
+                    let path = results.root.join(hit.rel.as_ref());
+                    self.tag_snap
+                        .of_path(&path.to_string_lossy())
+                        .map_or(px(0.), |chips| super::tags_column::row_width(&chips))
+                }
                 _ => px(0.),
             });
         }
@@ -682,7 +716,7 @@ impl Explorer {
     // ───────────────────────── Cells ─────────────────────────
 
     /// A Details row's cells after Name, in the header's order.
-    pub(super) fn detail_cells(&self, entry: &Entry) -> Vec<AnyElement> {
+    pub(super) fn detail_cells(&self, ix: usize, entry: &Entry) -> Vec<AnyElement> {
         self.detail_columns()
             .map(|col| match col {
                 Col::Modified | Col::Created => {
@@ -700,10 +734,21 @@ impl Explorer {
                 Col::Attributes => text_cell(col, entry.attribute_letters()),
                 Col::LinkTarget => self.link_target_cell(entry),
                 Col::Dimensions => text_cell(col, self.dimensions_text(entry)),
+                Col::Tags => self.tag_cell(ix, entry),
                 // Never listed after Name (Location only exists in search results).
                 Col::Name | Col::Location => div().into_any_element(),
             })
             .collect()
+    }
+
+    fn tag_cell(&self, ix: usize, entry: &Entry) -> AnyElement {
+        let empty: std::sync::Arc<[crate::tags::Chip]> = std::sync::Arc::from([]);
+        let chips = self
+            .tag_here
+            .get(&entry.name.to_lowercase())
+            .cloned()
+            .unwrap_or(empty);
+        super::tags_column::pills(ix, &chips, crate::prefs::width(Col::Tags))
     }
 
     fn link_target_cell(&self, entry: &Entry) -> AnyElement {

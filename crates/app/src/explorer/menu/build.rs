@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use arke_core::archive::{archive_kind, folder_name_for};
-use gpui::{Context, MouseDownEvent, Pixels, Point, Window, point};
+use gpui::{App, Context, MouseDownEvent, Pixels, Point, Window, point};
 use rust_i18n::t;
 
 use super::access::{Cues, add_rows, own_access};
@@ -100,6 +100,95 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) {
         self.open_menu_from_keyboard(true, window, cx);
+    }
+
+    /// Ctrl+Alt+S: the tag menu for the selection, where the keyboard context menu opens.
+    pub(in crate::explorer) fn open_tag_menu(
+        &mut self,
+        _: &super::super::TagMenu,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let targets = self.menu_targets();
+        let entries = Self::tag_rows(&targets, cx);
+        if entries.is_empty() {
+            return;
+        }
+        let size = window.viewport_size();
+        let at = point(size.width / 2., size.height / 3.);
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        let mut menu = ContextMenu::new(at, entries, focus, targets);
+        menu.cues = Cues::opened(true, menu.cues.shown());
+        self.show_menu(menu, window, cx);
+    }
+
+    /// "Tags" on the item menu. Hidden when nothing selected can take a tag.
+    fn tags_submenu(targets: &[(PathBuf, bool)], cx: &App) -> Option<MenuEntry> {
+        let mut children = Self::tag_rows(targets, cx);
+        if children.is_empty() {
+            return None;
+        }
+        super::decorate(&mut children);
+        let label = t!("menu.tags");
+        let access = own_access("tags", &label, None);
+        Some(MenuEntry::Submenu {
+            label: label.into(),
+            access,
+            enabled: true,
+            icon: None,
+            glyph: Some(Icon::Pin),
+            children,
+            shell: false,
+            lazy: None,
+            key: Some("tags"),
+            pin: None,
+        })
+    }
+
+    /// The tag menu's rows: one check per tag, then new and clear.
+    fn tag_rows(targets: &[(PathBuf, bool)], cx: &App) -> Vec<MenuEntry> {
+        use MenuCommand as C;
+        let paths: Vec<PathBuf> = targets
+            .iter()
+            .filter(|(path, _)| crate::tags::eligible(path))
+            .map(|(path, _)| path.clone())
+            .collect();
+        if paths.is_empty() {
+            return Vec::new();
+        }
+        let (choices, any) = crate::tags::menu_state(&paths, cx);
+        let mut entries = Vec::new();
+        for choice in choices {
+            entries.push(MenuEntry::Item(MenuItem {
+                label: choice.name.into(),
+                access: None,
+                shortcut: None,
+                command: C::ToggleTag(choice.id),
+                enabled: true,
+                icon: None,
+                glyph: None,
+                checked: choice.checked,
+                mixed: choice.mixed,
+                swatch: Some(choice.color),
+                bold: false,
+                danger: false,
+                pin: None,
+                verb: None,
+            }));
+        }
+        if !entries.is_empty() {
+            entries.push(MenuEntry::Separator);
+        }
+        entries.push(item(lab("tags_new", t!("menu.tags_new")), None, C::NewTag));
+        if any {
+            entries.push(item(
+                lab("tags_clear", t!("menu.tags_clear")),
+                None,
+                C::ClearTags,
+            ));
+        }
+        entries
     }
 
     fn open_menu_from_keyboard(
@@ -254,6 +343,10 @@ impl Explorer {
 
     /// The menu for the selected items (or the folder background), with its Windows menu and
     /// pinned commands' sources asked for.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the tag submenu reads the catalog, so the builder takes the app as well"
+    )]
     fn make_context_menu(
         &mut self,
         position: Point<Pixels>,
@@ -307,6 +400,7 @@ impl Explorer {
             &apps,
             net_search,
             new_list.as_ref(),
+            cx,
         );
         if let Some(kept) = cloud {
             add_cloud_items(&mut entries, kept);
@@ -543,6 +637,7 @@ impl Explorer {
         apps: &[OpenWithApp],
         net_search: Option<bool>,
         new_list: Option<&NewList>,
+        cx: &App,
     ) -> Vec<MenuEntry> {
         use MenuCommand as C;
         if targets.is_empty() {
@@ -812,6 +907,9 @@ impl Explorer {
             Some("Ctrl+Shift+A"),
             C::AddToShelf,
         ));
+        if let Some(tags) = Self::tags_submenu(targets, cx) {
+            entries.push(tags);
+        }
         entries.push(item(
             lab("copy_path", t!("menu.copy_path")),
             None,

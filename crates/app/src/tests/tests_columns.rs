@@ -141,7 +141,7 @@ fn dragging_a_header_reorders_columns(cx: &mut TestAppContext) {
     apply_prefs(cx);
     assert_eq!(
         header_read(cx),
-        header_names(&[Col::Name, Col::Modified, Col::Type, Col::Size])
+        header_names(&[Col::Name, Col::Tags, Col::Modified, Col::Type, Col::Size])
     );
     let from = header_x(&view, cx, Col::Size);
     let to = header_x(&view, cx, Col::Modified);
@@ -157,7 +157,7 @@ fn dragging_a_header_reorders_columns(cx: &mut TestAppContext) {
     apply_prefs(cx);
     assert_eq!(
         header_read(cx),
-        header_names(&[Col::Name, Col::Size, Col::Modified, Col::Type])
+        header_names(&[Col::Name, Col::Tags, Col::Size, Col::Modified, Col::Type])
     );
     let order = cx.update(|_, cx| {
         SettingsStore::global(cx)
@@ -166,7 +166,13 @@ fn dragging_a_header_reorders_columns(cx: &mut TestAppContext) {
             .column_order
             .clone()
     });
-    assert_eq!(order.first().map(String::as_str), Some("size"), "{order:?}");
+    assert_eq!(order.first().map(String::as_str), Some("tags"), "{order:?}");
+    let size_at = order.iter().position(|key| key == "size").expect("size");
+    let modified_at = order
+        .iter()
+        .position(|key| key == "modified")
+        .expect("modified");
+    assert!(size_at < modified_at, "{order:?}");
     assert_eq!(
         view.update(cx, |v, _| v.sort.column),
         SortColumn::Name,
@@ -203,6 +209,7 @@ fn header_menu_toggles_columns(cx: &mut TestAppContext) {
             t!("col.modified").into_owned(),
             t!("col.type").into_owned(),
             t!("col.size").into_owned(),
+            t!("col.tags").into_owned(),
         ])
     );
     let labels = menu_labels(&view, cx).unwrap();
@@ -218,6 +225,7 @@ fn header_menu_toggles_columns(cx: &mut TestAppContext) {
         header_read(cx),
         header_names(&[
             Col::Name,
+            Col::Tags,
             Col::Modified,
             Col::Type,
             Col::Extension,
@@ -391,8 +399,12 @@ fn columns_fit_beside_the_preview_pane(cx: &mut TestAppContext) {
     // The list used to sit beside a 248 px sidebar in a 1600 px window. The tab column is
     // narrower, so adding only its width leaves Name at its maximum and it no longer gives
     // way when the preview pane grows. Keep that old list width.
+    // The Tags column is on by default, so the list is wider by that column and the gap after it.
     cx.simulate_resize(gpui::size(
-        px(1600. - 248.) + crate::theme::columns_width(),
+        px(1600. - 248.)
+            + crate::theme::columns_width()
+            + crate::theme::col_tags()
+            + crate::theme::s_12(),
         px(900.),
     ));
     cx.run_until_parked();

@@ -242,6 +242,12 @@ pub(crate) enum MenuCommand {
     FreeUpSpace,
     /// Put the targets on the shelf.
     AddToShelf,
+    /// Put this tag on the selection, or take it off when every file already has it.
+    ToggleTag(u32),
+    /// Ask for a new tag and put it on the selection.
+    NewTag,
+    /// Take every tag off the selection.
+    ClearTags,
     /// Split view, from the pane row's "⋯": synchronized browsing on or off.
     ToggleSync,
     /// Split view, from the pane row's "⋯": compare the two folders, or stop.
@@ -307,7 +313,7 @@ const fn glyph_for(command: MenuCommand) -> Option<Icon> {
         C::ViewPhotos => Icon::ViewPhotos,
         C::RevealInExplorer => Icon::Explorer,
         C::TogglePin => Icon::Pin,
-        C::NewTextFile | C::NewFileIn => Icon::Plus,
+        C::NewTextFile | C::NewFileIn | C::NewTag => Icon::Plus,
         C::Properties => Icon::Info,
         C::OpenWith(_) | C::OpenWithType(_) | C::ChooseApp => Icon::OpenWith,
         C::ImportSettings => Icon::Settings,
@@ -317,6 +323,7 @@ const fn glyph_for(command: MenuCommand) -> Option<Icon> {
         C::ToggleSearchNetwork | C::SearchInFolder => Icon::Search,
         C::FreeUpSpace => Icon::Cloud,
         C::AddToShelf => Icon::Shelf,
+        C::ClearTags => Icon::Trash,
         C::ToggleSync => Icon::Link,
         C::ToggleCompare => Icon::Compare,
         _ => return None,
@@ -384,6 +391,10 @@ pub(crate) struct MenuItem {
     /// Arke's own icon (`icon` is the one carried by Windows menu items).
     glyph: Option<Icon>,
     checked: bool,
+    /// Some of the selection has it: a dash, where a check would mean all of them.
+    mixed: bool,
+    /// Preset color drawn beside the label (a tag).
+    swatch: Option<u32>,
     /// Default command, drawn bold.
     bold: bool,
     /// Error message, drawn in the danger color rather than the faint disabled gray.
@@ -436,7 +447,9 @@ impl MenuEntry {
 
     const fn has_mark(&self) -> bool {
         match self {
-            Self::Item(i) => i.icon.is_some() || i.glyph.is_some() || i.checked,
+            Self::Item(i) => {
+                i.icon.is_some() || i.glyph.is_some() || i.checked || i.mixed || i.swatch.is_some()
+            }
             Self::Submenu { icon, glyph, .. } => icon.is_some() || glyph.is_some(),
             Self::Actions(_) | Self::Separator => false,
         }
@@ -476,6 +489,8 @@ impl MenuEntry {
                     icon: icon(i),
                     glyph: None,
                     checked,
+                    mixed: false,
+                    swatch: None,
                     bold: default,
                     danger: false,
                     pin,
@@ -592,6 +607,8 @@ const fn text_row(
         icon: None,
         glyph: None,
         checked: false,
+        mixed: false,
+        swatch: None,
         bold: false,
         danger: false,
         pin: None,
