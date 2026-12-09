@@ -295,6 +295,36 @@ fn dragging_a_tab_onto_the_pin_zone_pins_it(cx: &mut TestAppContext) {
     });
 }
 
+/// The vertical tabs heading is Tetra's mark, not the word "Tabs"; its name for screen readers
+/// stays "Tabs".
+#[gpui::test]
+fn the_tabs_heading_shows_the_logo(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_many(r"C:\a", 1);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\a");
+    let first = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &first, "load", loaded(r"C:\a"));
+    cx.run_until_parked();
+
+    let header = cx.debug_bounds("tabs-header").expect("the Tabs heading");
+    let logo = cx
+        .debug_bounds("tabs-header-logo")
+        .expect("the Tetra logo in the Tabs heading");
+    assert_eq!(
+        logo.size,
+        gpui::size(crate::theme::icon(), crate::theme::icon())
+    );
+    assert_eq!(logo.left(), header.left() + crate::theme::s_8());
+    assert!(
+        logo.top() >= header.top() && logo.bottom() <= header.bottom(),
+        "the logo sits in the heading: {logo:?} in {header:?}"
+    );
+    assert!(
+        cx.debug_bounds("tabs-header-icon").is_none(),
+        "the Tabs icon and its visible title are gone"
+    );
+}
+
 /// The "+" sits under the last tab in the tab column and opens Ctrl+T's "go to".
 #[gpui::test]
 fn new_tab_sits_under_the_last_tab(cx: &mut TestAppContext) {

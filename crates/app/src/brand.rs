@@ -18,6 +18,11 @@ fn png(bytes: &'static [u8]) -> Arc<Image> {
     Arc::new(Image::from_bytes(ImageFormat::Png, bytes.to_vec()))
 }
 
+/// Tetra's bare 16 px mark, without the sidebar's spacing.
+pub(crate) fn mark_image() -> gpui::Img {
+    img(SMALL.clone()).size(theme::icon())
+}
+
 /// Sidebar mark: 16 px, centered on the sidebar's icon column (the Home row and the tree icons
 /// below it), with a little more room before the back button than between the nav buttons.
 pub(crate) fn sidebar_mark() -> impl IntoElement {
@@ -25,7 +30,7 @@ pub(crate) fn sidebar_mark() -> impl IntoElement {
         .flex_none()
         .ml(theme::s_4())
         .mr(theme::s_8())
-        .child(img(SMALL.clone()).size(theme::icon()))
+        .child(mark_image())
 }
 
 /// About page mark, shown next to the app name and version.
