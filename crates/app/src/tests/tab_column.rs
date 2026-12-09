@@ -115,7 +115,7 @@ fn the_tab_column_locks_and_colors(cx: &mut TestAppContext) {
         assert!(ws.session_snapshot(cx).tabs.iter().any(|t| t.pinned));
     });
 
-    ws.update_in(cx, |ws, window, cx| ws.close_all_tabs(window, cx));
+    ws.update_in(cx, Workspace::close_all_tabs);
     cx.run_until_parked();
     ws.update(cx, |ws, cx| {
         assert_eq!(
