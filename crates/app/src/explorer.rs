@@ -395,6 +395,12 @@ pub(crate) enum AppEvent {
     },
     /// Go to the item's folder and select it ("Open file location" on a shortcut).
     RevealPath(PathBuf),
+    /// A missing session folder was looked up off the UI thread.
+    SessionFallback {
+        missing: PathBuf,
+        error: String,
+        found: session_folder::Resolved,
+    },
     /// Progress of the extraction or compression with this progress center id.
     ExtractProgress {
         job: u64,

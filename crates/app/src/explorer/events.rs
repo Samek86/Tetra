@@ -74,6 +74,11 @@ impl Explorer {
                     self.navigate(target, NavKind::New, cx);
                 }
             }
+            AppEvent::SessionFallback {
+                missing,
+                error,
+                found,
+            } => self.finish_session_fallback(missing, error, found, cx),
             AppEvent::RevealPath(path) => match (path.parent(), path.file_name()) {
                 (Some(parent), Some(name)) => self.navigate_selecting(
                     parent.to_path_buf(),

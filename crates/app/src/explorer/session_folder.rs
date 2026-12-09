@@ -106,27 +106,24 @@ impl Explorer {
         &mut self,
         path: PathBuf,
         error: String,
-        cx: &mut Context<Self>,
+        _cx: &mut Context<Self>,
     ) {
         let fs = Arc::clone(&self.services.fs);
+        let tx = self.events_tx.clone();
         let missing = path;
-        let (tx, rx) = flume::bounded(1);
-        let probe = missing.clone();
-        // A real thread, not the UI executor: tests mark that thread and the fake file system
-        // panics if it is asked to read there.
+        // The pane's own event loop delivers this, the same way a listing comes back. A real
+        // thread: the UI thread must not read the file system.
         spawn_thread("session-folder", move || {
-            let _ = tx.send(resolve(&fs, &probe));
-        });
-        cx.spawn(async move |this, cx| {
-            let found = rx.recv_async().await.unwrap_or(Resolved::ThisPc);
-            let _ = this.update(cx, |this, cx| {
-                this.finish_session_fallback(missing, error, found, cx);
+            let found = resolve(&fs, &missing);
+            let _ = tx.send(super::AppEvent::SessionFallback {
+                missing,
+                error,
+                found,
             });
-        })
-        .detach();
+        });
     }
 
-    fn finish_session_fallback(
+    pub(super) fn finish_session_fallback(
         &mut self,
         path: PathBuf,
         error: String,

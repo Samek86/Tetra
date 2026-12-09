@@ -264,12 +264,12 @@ pub(crate) fn open_explorer_window(
                 workspace.restore_session_when_read();
             }
         });
-        if !sessions.is_empty() {
-            // Single window mode off: the session's windows open behind this one.
-            open_session_windows(cx, services, sessions, handle.into());
-        } else {
+        if sessions.is_empty() {
             // Nothing opens behind, so nothing brings this window forward afterwards.
             session::activated(handle.into(), cx);
+        } else {
+            // Single window mode off: the session's windows open behind this one.
+            open_session_windows(cx, services, sessions, handle.into());
         }
         return Some(handle);
     }
@@ -297,10 +297,10 @@ pub(crate) fn open_explorer_window(
             workspace.open_external(asked.target, asked.select, window, cx);
         });
     }
-    if !sessions.is_empty() {
-        open_session_windows(cx, services, sessions, handle.into());
-    } else {
+    if sessions.is_empty() {
         session::activated(handle.into(), cx);
+    } else {
+        open_session_windows(cx, services, sessions, handle.into());
     }
     Some(handle)
 }
