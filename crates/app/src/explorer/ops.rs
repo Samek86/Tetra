@@ -39,6 +39,8 @@ actions!(
         /// Shift+Tab in the rename box: commits and renames the previous item.
         RenamePrev,
         NewFolder,
+        /// Ctrl+Alt+N: a new text file in this pane, then rename with the stem selected.
+        NewFile,
         UndoFileOp,
         RedoFileOp,
     ]
@@ -57,6 +59,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("shift-delete", DeletePermanently, root),
         KeyBinding::new("f2", RenameFile, root),
         KeyBinding::new("ctrl-shift-n", NewFolder, root),
+        KeyBinding::new("ctrl-alt-n", NewFile, root),
         KeyBinding::new("ctrl-z", UndoFileOp, root),
         KeyBinding::new("ctrl-y", RedoFileOp, root),
         KeyBinding::new("ctrl-shift-z", RedoFileOp, root),
@@ -2448,9 +2451,18 @@ impl Explorer {
         cx.notify();
     }
 
-    /// "New text document": picks a unique name like new folder, then renames it with only the stem
-    /// selected.
+    /// Ctrl+Alt+N, and "New text document" in the folder menu: the same file.
+    pub(super) fn new_file(&mut self, _: &NewFile, _: &mut Window, cx: &mut Context<Self>) {
+        self.new_text_file(cx);
+    }
+
+    /// "New text document": a free name in this pane (the localized "New Text Document.txt",
+    /// then "New Text Document (2).txt"), then rename with only the stem selected. A search,
+    /// a shell place and a server's share list are not a folder, so nothing is made there.
     pub(super) fn new_text_file(&mut self, cx: &mut Context<Self>) {
+        if !super::new_file::pane_can_take_new_file(self.current_path(), self.search.mode) {
+            return;
+        }
         self.create_new(NewItem::TextFile, None, cx);
     }
 

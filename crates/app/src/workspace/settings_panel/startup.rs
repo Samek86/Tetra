@@ -52,6 +52,19 @@ pub(super) fn clipboard_hotkey(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> 
     )
 }
 
+/// Ctrl+Alt+G, only while another app's Open or Save dialog is in front. The key itself is
+/// under Keyboard shortcuts.
+pub(super) fn dialog_jump(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::Folder,
+        t!("settings.dialog_jump"),
+        Some(t!("settings.dialog_jump_desc")),
+        switch("dialog-jump", p.s.dialog_jump, |st| {
+            st.dialog_jump = !st.dialog_jump;
+        }),
+    )
+}
+
 pub(super) fn keep_running(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
     card(
         Icon::Power,

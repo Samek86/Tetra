@@ -33,7 +33,7 @@ impl Workspace {
     }
 
     /// Switches to the tab that already has it open, otherwise opens it in a new or the current tab.
-    pub(super) fn open_recycle(
+    pub(crate) fn open_recycle(
         &mut self,
         new_tab: bool,
         window: &mut Window,
@@ -219,9 +219,18 @@ impl Workspace {
                 .gap(theme::s_2())
                 .pr(theme::s_8())
                 .children(Self::page_lead(cx))
-                .children(middle)
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .flex()
+                        .items_center()
+                        .gap(theme::s_2())
+                        .children(middle),
+                )
                 .when(!pinned, |d| d.child(pin()))
-                .children(Self::page_caption(window, cx))
+                .children(self.page_caption(window, cx))
         });
         Some(
             div()
@@ -233,6 +242,9 @@ impl Workspace {
                 .flex_col()
                 .children(top_bar)
                 .children(self.tab_strip_under_bar(window, cx))
+                .when(Self::bookmarks_bar_shown(cx), |page| {
+                    page.child(self.render_bookmarks_bar(window, cx))
+                })
                 .child(
                     // Same paper surface as the file list.
                     div()

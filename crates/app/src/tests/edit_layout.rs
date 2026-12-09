@@ -170,7 +170,7 @@ fn done_keeps_the_changes_and_esc_puts_them_back(cx: &mut TestAppContext) {
         over(cx, "layout-pane-bar", "path-bar") || drawn(cx, "layout-pane-bar"),
         "its bar is over the pane row"
     );
-    assert!(over(cx, "layout-piece-network", "network-header"));
+    assert!(!drawn(cx, "network-header"));
     let cut = read_as("sel.cut", "layout.tag_selection");
     tab_to(cx, &cut);
     cx.simulate_keystrokes("alt-shift-left");
@@ -315,8 +315,8 @@ fn the_tab_strip_goes_to_the_title_bar_and_back(cx: &mut TestAppContext) {
     click(cx, "layout-strip-title");
     assert_eq!(current(cx).tab_strip_place, TabStripPlace::TitleBar);
     assert!(
-        drawn(cx, "title-drag"),
-        "the window has the tabs in its title bar"
+        drawn(cx, "tab-strip") && !drawn(cx, "title-drag"),
+        "that place still draws the strip under the title bar"
     );
     let tabs = t!("sidebar.tabs").into_owned();
     let said =
@@ -329,9 +329,10 @@ fn the_tab_strip_goes_to_the_title_bar_and_back(cx: &mut TestAppContext) {
     assert_eq!(current(cx).tab_strip_place, TabStripPlace::OwnRow);
     assert!(told(cx, &said("layout.place_own_row")));
     click(cx, "layout-done");
-    // The panes' title row is "title-row" too; only the window's own (tabs in the title bar)
-    // has the drag area.
-    assert!(!drawn(cx, "title-drag"), "the tabs stay in their own row");
+    assert!(
+        !drawn(cx, "title-drag"),
+        "the tabs stay under the title bar"
+    );
     assert!(drawn(cx, "tab-strip"));
 }
 
@@ -342,6 +343,8 @@ fn the_tab_strip_goes_to_the_title_bar_and_back(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_bin_hides_and_a_click_shows(cx: &mut TestAppContext) {
     let (_ws, _view, cx) = open(cx);
+    // Network is a section of the places column, drawn when the tabs are on top.
+    change(cx, |st| st.tab_layout = TabLayout::Horizontal);
     edit(cx);
     drag(cx, "layout-piece-sort", "layout-tray");
     assert_eq!(current(cx).pane_bar_hidden, ["sort"]);
@@ -375,6 +378,7 @@ fn the_bin_hides_and_a_click_shows(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_editor_works_from_the_keyboard(cx: &mut TestAppContext) {
     let (_ws, _view, cx) = open(cx);
+    change(cx, |st| st.tab_layout = TabLayout::Horizontal);
     assert!(
         crate::commands::find("edit_layout").is_some(),
         "in the palette"
@@ -450,8 +454,9 @@ fn the_preview_shows_the_bar_of_one_state(cx: &mut TestAppContext) {
 
 /// With the tabs on top and every section hidden, the sidebar has nothing to show: its column
 /// goes, the panes take the window's width, its top row's buttons go to the pane bar and the
-/// title row starts with the mark and Settings. While the layout editor is open the column comes
-/// back with the hidden sections faded, so one can be shown again; shown, the column stays.
+/// title row starts with the mark. Settings is the gear before the window buttons. While the
+/// layout editor is open the column comes back with the hidden sections faded, so one can be
+/// shown again; shown, the column stays.
 #[gpui::test]
 fn an_empty_sidebar_goes_and_comes_back_to_edit(cx: &mut TestAppContext) {
     let (_ws, _view, cx) = open(cx);
@@ -468,23 +473,23 @@ fn an_empty_sidebar_goes_and_comes_back_to_edit(cx: &mut TestAppContext) {
         }
     });
     assert!(!drawn(cx, "sidebar-column"), "nothing to show");
-    assert!(drawn(cx, "window-lead") && drawn(cx, "title-settings"));
+    assert!(drawn(cx, "window-lead") && drawn(cx, "open-settings"));
     assert!(drawn(cx, "pane-nav"), "Back and Forward in the pane bar");
     let nav = bounds(cx, "pane-nav");
     assert!(nav.left() < px(60.), "the panes take the width: {nav:?}");
 
     click(cx, "edit-layout");
     assert!(drawn(cx, "sidebar-column"), "back while editing");
-    assert!(drawn(cx, "hidden-section-network"));
-    click(cx, "layout-piece-network");
+    assert!(drawn(cx, "hidden-section-shelf"));
+    click(cx, "layout-piece-shelf");
     assert!(
         current(cx)
             .hidden_sections
             .iter()
-            .all(|s| *s != SidebarSection::Network)
+            .all(|s| *s != SidebarSection::Shelf)
     );
     click(cx, "layout-done");
-    assert!(drawn(cx, "sidebar-column") && drawn(cx, "network-header"));
+    assert!(drawn(cx, "sidebar-column") && drawn(cx, "shelf-row"));
     assert!(!drawn(cx, "window-lead"));
 }
 
@@ -623,7 +628,11 @@ fn the_region_names_stay_apart_and_in_the_window(cx: &mut TestAppContext) {
             sidebar.bottom() <= window.height,
             "{case}: the sidebar's outline is in"
         );
-        let rows = bounds(cx, "sidebar-places-frame");
+        // Vertical tabs: the tab column. Tabs on top: the places list under the headings.
+        let rows = cx
+            .debug_bounds("tab-column")
+            .or_else(|| cx.debug_bounds("sidebar-places-frame"))
+            .expect("the left column");
         assert!(
             sidebar.bottom() + px(0.5) >= rows.bottom().min(window.height - px(1.)),
             "{case}: the sidebar's outline reaches its rows"

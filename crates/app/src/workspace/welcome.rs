@@ -1604,7 +1604,16 @@ impl Workspace {
                     ),
             )
             .child(super::drag_area("welcome-drag", cx).flex_1().h_full())
-            .child(crate::explorer::caption_buttons(window));
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .when(!Self::tabs_in_title(cx), |d| {
+                        d.child(self.settings_gear(cx))
+                    })
+                    .child(crate::explorer::caption_buttons(window)),
+            );
         Some(
             div()
                 .id("welcome-tab")
@@ -1615,6 +1624,9 @@ impl Workspace {
                 .flex_col()
                 .child(top_bar)
                 .children(self.tab_strip_under_bar(window, cx))
+                .when(Self::bookmarks_bar_shown(cx), |page| {
+                    page.child(self.render_bookmarks_bar(window, cx))
+                })
                 .child(
                     div()
                         .relative()

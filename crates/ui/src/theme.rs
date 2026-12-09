@@ -324,9 +324,14 @@ pub fn tab_column_width() -> Pixels {
     })
 }
 
-/// Favorites column plus the tab column: where the panes start.
+/// Where the panes start. Vertical tabs: the tab column is the whole left side.
+/// Horizontal tabs or a collapsed sidebar: the favorites column or the rail.
 pub fn columns_width() -> Pixels {
-    sidebar_width() + tab_column_width()
+    if tab_column_open() {
+        tab_column_width()
+    } else {
+        sidebar_width()
+    }
 }
 
 /// A tab preset as an opaque color.

@@ -45,6 +45,15 @@ fn background_menu_new_text_file_and_more_options(cx: &mut TestAppContext) {
         Some("Ctrl+Shift+N"),
         "the shortcut stays on New folder"
     );
+    assert_eq!(
+        view.update(cx, |v, _| v
+            .context_menu
+            .open
+            .as_ref()
+            .and_then(|m| m.shortcut_at(1, 2))),
+        Some("Ctrl+Alt+N"),
+        "New text document shows Ctrl+Alt+N"
+    );
     cx.simulate_keystrokes("left");
     let more_options = format!("{} ›", t!("menu.more_options"));
     assert_eq!(labels.last(), Some(&more_options));

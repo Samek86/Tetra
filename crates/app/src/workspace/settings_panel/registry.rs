@@ -543,6 +543,15 @@ pub(super) static ROWS: &[Row] = &[
     .when(|_| cfg!(windows))
     .holds(on_off!(clipboard_hotkey)),
     Row::new(
+        (P::General, G::Startup, 50),
+        "dialog-jump",
+        "settings.dialog_jump",
+        startup::dialog_jump,
+    )
+    .words(&["ctrl+alt+g", "open", "save", "dialog"])
+    .when(|_| cfg!(windows))
+    .holds(on_off!(dialog_jump)),
+    Row::new(
         (P::General, G::Data, 10),
         "backup",
         "backup.title",
@@ -994,6 +1003,14 @@ pub(super) static ROWS: &[Row] = &[
     )
     .holds(plain!(single_window, |s| on_off(!s.single_window))),
     // Sidebar and Home.
+    Row::new(
+        (P::SidebarHome, G::Sidebar, 5),
+        "show-bookmarks-bar",
+        "settings.show_bookmarks_bar",
+        tabs_sidebar::show_bookmarks_bar,
+    )
+    .words(&["bookmarks", "favorites"])
+    .holds(on_off!(show_bookmarks_bar)),
     Row::new(
         (P::SidebarHome, G::Sidebar, 10),
         "sidebar-peek",

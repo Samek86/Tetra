@@ -386,12 +386,16 @@ fn columns_fit_beside_the_preview_pane(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\p", vec![file("a.txt", 1), file("b.txt", 2)]);
     let (ws, cx) = setup_workspace(cx, fs, r"C:\p");
-    cx.simulate_resize(gpui::size(
-        px(1600.) + crate::theme::tab_column_width(),
-        px(900.),
-    ));
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\p"));
+    // The list used to sit beside a 248 px sidebar in a 1600 px window. The tab column is
+    // narrower, so adding only its width leaves Name at its maximum and it no longer gives
+    // way when the preview pane grows. Keep that old list width.
+    cx.simulate_resize(gpui::size(
+        px(1600. - 248.) + crate::theme::columns_width(),
+        px(900.),
+    ));
+    cx.run_until_parked();
     change_settings(cx, |st| {
         st.preview_pane = true;
         st.preview_width = Some(336);

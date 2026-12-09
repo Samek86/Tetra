@@ -2,6 +2,7 @@
 //! and the Windows code that needs the app. The rest of the Windows code is arke-platform's
 //! `windows` module, re-exported here so the app names it as before.
 
+pub(crate) mod dialog_jump;
 pub(crate) mod excel;
 pub(crate) mod folder_com;
 pub(crate) mod folder_handler;
@@ -676,6 +677,14 @@ fn handler_string(path: &Path, what: windows::Win32::UI::Shell::ASSOCSTR) -> Opt
 impl Shell for WinShell {
     fn quick_access_pinned(&self) -> Option<Vec<PathBuf>> {
         quick_access::read_pins()
+    }
+
+    fn pin_quick_access(&self, path: &Path) -> bool {
+        quick_access::pin_folder(path)
+    }
+
+    fn unpin_quick_access(&self, path: &Path) -> bool {
+        quick_access::unpin_folder(path)
     }
 
     fn load_places(&self) -> Vec<Place> {

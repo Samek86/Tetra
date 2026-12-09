@@ -726,10 +726,20 @@ pub(crate) trait Shell: Send + Sync + 'static {
         FileDetails::default()
     }
     /// Folders pinned to Quick Access in Windows' File Explorer, in Explorer's order. `None` when
-    /// they could not be read; `Some` of an empty list when none are pinned. Read only: Arke never
-    /// changes Windows' Quick Access. Background thread.
+    /// they could not be read; `Some` of an empty list when none are pinned. Background thread.
     fn quick_access_pinned(&self) -> Option<Vec<PathBuf>> {
         None
+    }
+    /// Pins `path` to Quick Access (`pintohome`). Background thread.
+    fn pin_quick_access(&self, path: &Path) -> bool {
+        let _ = path;
+        false
+    }
+    /// Unpins `path` from Quick Access (`unpinfromhome` on the Quick Access child). Background
+    /// thread.
+    fn unpin_quick_access(&self, path: &Path) -> bool {
+        let _ = path;
+        false
     }
     /// Sets the attribute bits in `set` and clears those in `clear` on each of `paths`, leaving
     /// every other bit alone. Stops at the first item that fails. Background thread.

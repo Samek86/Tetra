@@ -359,10 +359,16 @@ const STAYS_LOCAL: &[&str] = &[
     "properties/cards.rs security_card",
     "properties/cards.rs space_card",
     "properties/cards.rs space_card_counting",
-    // Navigation rows at the sidebar's foot (Home, Settings): a sidebar row's look, with the
-    // current place's selection.
+    // Navigation row at the sidebar's top (Home): a sidebar row's look, with the current
+    // place's selection. Settings is the title bar's gear.
     "workspace/home_page.rs render_home_button",
-    "workspace/settings_panel.rs render_settings_button",
+    // The bookmarks bar's chips are that bar's own row, not a chip control used elsewhere.
+    "workspace/bookmarks_bar.rs bar_chip",
+    "workspace/bookmarks_bar.rs overflow_chip",
+    // The icon inside a bookmarks chip: the chip is the control, this is its svg.
+    "workspace/bookmarks_bar.rs chip_icon",
+    // "+" under the last vertical tab: a full-width pill, not an icon button.
+    "workspace/sidebar/tabs.rs new_tab_button",
     // The collapsed sidebar's rail: square buttons the rail's width, named on hover.
     "workspace/rail.rs rail_button",
     "workspace/rail.rs sidebar_toggle",
@@ -687,6 +693,14 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "the crash log writer's queue; never drawn",
     ),
     (
+        "dialog_jump.rs CAPTURING",
+        "shortcut recording asks the watcher to drop Ctrl+Alt+G; nothing draws it",
+    ),
+    (
+        "dialog_jump.rs SESSION",
+        "the dialog-jump watcher; nothing draws it",
+    ),
+    (
         "excel.rs CHOICES",
         "the tidy dialog's four checkboxes for this process; the dialog copies them when it \
          opens and writes them when it is confirmed, and nothing draws from the static",
@@ -824,6 +838,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
     (
         "platform/windows.rs UNELEVATED",
         "whether Arke runs elevated, read once",
+    ),
+    (
+        "platform/windows/dialog_jump.rs STATE",
+        "the watcher thread's foreground hook and hotkey; never drawn",
     ),
     (
         "platform/windows/folder_com.rs LAST_CALL_MS",

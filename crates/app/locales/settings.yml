@@ -1544,6 +1544,17 @@ settings.portable:
   ru: "Переносной режим: все хранится в папке данных рядом с tetra.exe, поэтому параметры, которые записывали бы данные в Windows (меню «Пуск», автозапуск, обработка папок, служба поиска), отключены."
   fr: "Mode portable : tout reste dans le dossier de données à côté d'tetra.exe ; les options qui écriraient dans Windows (menu Démarrer, démarrage, gestion des dossiers, service de recherche) sont donc désactivées."
   ko: "포터블 모드: 모든 파일이 tetra.exe 옆의 data 폴더에 저장되므로 Windows에 기록하는 옵션(시작 메뉴, 시작 프로그램, 폴더 처리, 검색 서비스)은 꺼져 있습니다."
+settings.show_bookmarks_bar:
+  en: Show bookmarks bar
+  zh-TW: 顯示書籤列
+  zh-CN: 显示书签栏
+  de: Lesezeichenleiste anzeigen
+  es: Mostrar barra de marcadores
+  pt-BR: Mostrar barra de favoritos
+  ja: ブックマーク バーを表示
+  ru: "Показывать панель закладок"
+  fr: "Afficher la barre de favoris"
+  ko: "즐겨찾기 바 표시"
 settings.sidebar_peek:
   en: Open the collapsed sidebar when the pointer rests on it
   zh-TW: 收起的側邊欄在滑鼠停住時展開
@@ -2303,6 +2314,28 @@ settings.clipboard_hotkey_desc:
   ru: "Alt+Z открывает папку из буфера обмена в новой вкладке или файл в приложении по умолчанию, даже из другой программы. Клавишу можно сменить в сочетаниях клавиш или выключить здесь."
   fr: "Alt+Z ouvre un dossier du presse-papiers dans un nouvel onglet, ou un fichier avec son application par défaut, même depuis un autre programme. Changez la touche dans Raccourcis clavier, ou désactivez-le ici."
   ko: "다른 프로그램이 앞에 있어도 Alt+Z로 클립보드의 폴더는 새 탭으로 열고, 파일은 기본 앱으로 열어요. 단축키에서 바꾸거나 여기서 끌 수 있어요."
+settings.dialog_jump:
+  en: Folders in Open and Save dialogs
+  zh-TW: "開啟與另存對話方塊中的資料夾"
+  zh-CN: "打开和另存对话框中的文件夹"
+  de: "Ordner in Öffnen- und Speichern-Dialogen"
+  es: "Carpetas en los cuadros Abrir y Guardar"
+  pt-BR: "Pastas nas caixas Abrir e Salvar"
+  ja: "開く/保存ダイアログのフォルダー"
+  ru: "Папки в диалогах «Открыть» и «Сохранить»"
+  fr: "Dossiers dans les boîtes Ouvrir et Enregistrer"
+  ko: "열기/저장 대화 상자의 폴더"
+settings.dialog_jump_desc:
+  en: "While another app's Open or Save dialog is in front, Ctrl+Alt+G lists the folders open here. Pick one and that dialog opens it. The key is registered only then, so it stays free everywhere else. Change it under Keyboard shortcuts, or turn this off."
+  zh-TW: "只有在其他程式的開啟或另存對話方塊在前面時，Ctrl+Alt+G 才會列出這裡開啟的資料夾。選一個，該對話方塊就會開啟它。只有那時才註冊這個鍵，所以其他地方不會被占用。可在鍵盤快速鍵中更改，或在這裡關閉。"
+  zh-CN: "只有在其他程序的打开或另存对话框在前面时，Ctrl+Alt+G 才会列出这里打开的文件夹。选一个，该对话框就会打开它。只有那时才注册这个键，所以其他地方不会被占用。可在键盘快捷键中更改，或在这里关闭。"
+  de: "Nur während der Öffnen- oder Speichern-Dialog einer anderen App vorn ist, listet Strg+Alt+G die hier geöffneten Ordner. Einer davon öffnet sich in diesem Dialog. Die Taste ist nur dann registriert und bleibt sonst frei. Unter Tastenkürzel ändern oder hier ausschalten."
+  es: "Solo mientras el cuadro Abrir o Guardar de otra aplicación está delante, Ctrl+Alt+G lista las carpetas abiertas aquí. Elija una y ese cuadro la abre. La tecla se registra solo entonces, así que queda libre en lo demás. Cámbiela en Atajos de teclado o desactívela aquí."
+  pt-BR: "Só enquanto a caixa Abrir ou Salvar de outro aplicativo está na frente, Ctrl+Alt+G lista as pastas abertas aqui. Escolha uma e essa caixa a abre. A tecla só é registrada então, e fica livre no resto. Mude em Atalhos de teclado ou desative aqui."
+  ja: "他のアプリの「開く」または「保存」ダイアログが前面にあるときだけ、Ctrl+Alt+G でここに開いているフォルダーを出します。選ぶとそのダイアログがそのフォルダーを開きます。そのときだけキーを登録するので、ほかでは奪いません。キーボード ショートカットで変えるか、ここでオフにできます。"
+  ru: "Только когда диалог «Открыть» или «Сохранить» другого приложения на переднем плане, Ctrl+Alt+G показывает открытые здесь папки. Выбранная открывается в этом диалоге. Клавиша регистрируется только тогда и не мешает в остальных местах. Её можно сменить в сочетаниях клавиш или выключить здесь."
+  fr: "Seulement quand la boîte Ouvrir ou Enregistrer d'une autre application est au premier plan, Ctrl+Alt+G liste les dossiers ouverts ici. Choisissez-en un et cette boîte l'ouvre. La touche n'est enregistrée qu'alors, et reste libre ailleurs. Changez-la dans Raccourcis clavier, ou désactivez-la ici."
+  ko: "다른 앱의 열기 또는 저장 대화 상자가 앞에 있을 때만 Ctrl+Alt+G로 여기에 열린 폴더를 보여요. 하나를 고르면 그 대화 상자가 그 폴더로 이동해요. 그 때만 키가 등록되어 다른 곳에서는 빼앗지 않아요. 단축키에서 바꾸거나 여기서 끌 수 있어요."
 settings.tray:
   en: "Show icon in the notification area"
   zh-TW: "在通知區域顯示圖示"

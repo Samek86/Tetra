@@ -243,6 +243,15 @@ fn sidebar_window(cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTes
     let (ws, cx) = setup_workspace_with(cx, fs, Arc::default(), r"C:\s");
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\s"));
+    // The favorites column's edge is the horizontal-tab layout. Vertical tabs use the tab column.
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| st.tab_layout = crate::settings::TabLayout::Horizontal,
+                cx,
+            );
+        });
+    });
     cx.simulate_resize(gpui::size(px(1200.), px(700.)));
     cx.run_until_parked();
     (ws, cx)

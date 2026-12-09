@@ -135,17 +135,32 @@ pub(in crate::workspace) struct SectionRuns {
 impl SectionRuns {
     /// The runs as arranged now, with the tabs on top (`horizontal`) or in the sidebar.
     pub(in crate::workspace) fn of(horizontal: bool, cx: &App) -> Self {
+        Self::showing(horizontal, false, cx)
+    }
+
+    /// [`Self::of`], drawing Favorites, This PC and Network even while they live on the
+    /// bookmarks bar. The rename peek opens the full sidebar over the rail, and the rename box
+    /// is a row of that column.
+    fn showing(horizontal: bool, show_places: bool, cx: &App) -> Self {
         let Some(store) = SettingsStore::try_global(cx) else {
             return Self {
                 sticky_home: true,
-                above: crate::layout::Region::Sidebar.items().to_vec(),
+                above: crate::layout::Region::Sidebar
+                    .items()
+                    .iter()
+                    .copied()
+                    .filter(|item| show_places || !on_the_bookmarks_bar(*item, cx))
+                    .collect(),
                 below: Vec::new(),
                 above_drawn: true,
                 below_drawn: false,
             };
         };
         let s = &store.read(cx).settings;
-        let order = crate::layout::order(crate::layout::Region::Sidebar, s);
+        let order = crate::layout::order(crate::layout::Region::Sidebar, s)
+            .into_iter()
+            .filter(|item| show_places || !on_the_bookmarks_bar(*item, cx))
+            .collect::<Vec<_>>();
         let shown = |item: &Item| !crate::layout::is_hidden(*item, s);
         let tabs_at = if horizontal {
             None
@@ -182,6 +197,29 @@ impl SectionRuns {
             below_drawn,
         }
     }
+}
+
+/// Favorites, This PC and Network stay on the bookmarks bar, and on the places column when the
+/// tabs are on top and that column is open. The vertical tab list and the collapsed rail do not
+/// draw them.
+fn on_the_bookmarks_bar(item: Item, cx: &App) -> bool {
+    // The layout editor still lists them, so they can be shown again for the places column.
+    if crate::layout::marks::on() {
+        return false;
+    }
+    let (horizontal, collapsed) = SettingsStore::try_global(cx).map_or((false, false), |store| {
+        let settings = &store.read(cx).settings;
+        (
+            settings.tab_layout == crate::settings::TabLayout::Horizontal,
+            settings.sidebar_collapsed,
+        )
+    });
+    // Tabs on top, sidebar open: the places column draws all three. The collapsed rail leaves
+    // them on the bookmarks bar (a second copy of a favorite there repeats an accessibility node).
+    if horizontal && !collapsed {
+        return false;
+    }
+    matches!(item, Item::Favorites | Item::ThisPc | Item::Network)
 }
 
 /// A hidden section's place while the layout editor is open: its icon and name, faded, where
@@ -474,7 +512,8 @@ impl Sidebar {
         // The tab list is its own column. A saved `tabs` key in the section order is kept and
         // does not split this column (`SectionRuns::of(true)`).
         let horizontal = true;
-        let runs = SectionRuns::of(horizontal, cx);
+        // The peek is the full places column over the rail, including the favorite being renamed.
+        let runs = SectionRuns::showing(horizontal, self.peek.is_open(), cx);
         // The favorites, their list and the Shelf.
         self.favorite_drag
             .tiles

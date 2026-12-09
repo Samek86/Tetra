@@ -1,5 +1,6 @@
 //! Settings > About > Updates: channel, auto-check, current state and the next action.
-//! Also the "update available" badge on the sidebar Settings entry. Logic lives in `update.rs`.
+//! Also the "update available" badge just left of the title bar's Settings gear. Logic lives
+//! in `update.rs`.
 
 use std::borrow::Cow;
 
@@ -568,8 +569,8 @@ pub(super) fn button(
         .into_any_element()
 }
 
-/// "Update available" badge next to the sidebar Settings entry. For an update downloaded in the
-/// background it is the one place that says so: "Restart to update", which restarts on click.
+/// "Update available" badge just left of the title bar's Settings gear. For an update downloaded
+/// in the background it is the one place that says so: "Restart to update", which restarts on click.
 pub(super) fn sidebar_badge(cx: &App) -> Option<AnyElement> {
     if !UpdateState::has_news(cx) {
         return None;

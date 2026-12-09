@@ -979,6 +979,12 @@ fn clipboard_hotkey_on() -> bool {
     true
 }
 
+/// Dialog jump is on unless the file turns it off. A missing field is `bool`'s `false` when
+/// serde fills the field from the type, so the default is said here.
+fn dialog_jump_on() -> bool {
+    true
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 #[expect(
@@ -1063,6 +1069,12 @@ pub(crate) struct Settings {
     pub(crate) place_names: crate::place_names::Names,
     /// Names the user gave favorites (#259), shown on their tile or row in the sidebar only.
     pub(crate) favorite_names: crate::place_names::Names,
+    /// The bookmarks bar. Absent until the old favorites are copied across (`migrate_to_4`,
+    /// then `bookmarks::ensure` for a file that still used the default tiles).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) bookmarks: Option<Vec<crate::bookmarks::Bookmark>>,
+    /// The bookmarks bar is drawn. A file without the key keeps it on.
+    pub(crate) show_bookmarks_bar: bool,
     #[serde(deserialize_with = "lenient::theme")]
     pub(crate) theme: ThemeMode,
     /// Background of the dark theme.
@@ -1179,6 +1191,11 @@ pub(crate) struct Settings {
     /// file doesn't say: a settings file from before this switch keeps the key.
     #[serde(default = "clipboard_hotkey_on")]
     pub(crate) clipboard_hotkey: bool,
+    /// Ctrl+Alt+G lists the folders open here in another app's Open or Save dialog
+    /// (`dialog_jump.rs`). On when the file doesn't say. The key is registered only while that
+    /// dialog is in front.
+    #[serde(default = "dialog_jump_on")]
+    pub(crate) dialog_jump: bool,
     /// What back and forward move through.
     #[serde(deserialize_with = "lenient::nav_scope")]
     pub(crate) nav_scope: NavScope,
@@ -1403,6 +1420,8 @@ impl Default for Settings {
             insecure_http: Vec::new(),
             place_names: crate::place_names::Names::new(),
             favorite_names: crate::place_names::Names::new(),
+            bookmarks: None,
+            show_bookmarks_bar: true,
             theme: ThemeMode::default(),
             accent: Accent::default(),
             tint: Tint::default(),
@@ -1443,6 +1462,7 @@ impl Default for Settings {
             win_e_opens_arke: false,
             single_window: true,
             clipboard_hotkey: true,
+            dialog_jump: true,
             nav_scope: NavScope::AcrossTabs,
             swipe_nav: true,
             fast_recycle: true,
@@ -2124,7 +2144,7 @@ fn parse_settings(bytes: &[u8], path: &Path) -> Option<Settings> {
 /// Schema version of the settings file, written in it as `version`. A file without one is version
 /// 0: written by 0.11.0 or earlier, or by any version that doesn't know the key and so drops it.
 /// Raising it means adding the step to [`MIGRATIONS`].
-const SETTINGS_VERSION: u32 = 3;
+const SETTINGS_VERSION: u32 = 4;
 
 /// The migrations, in order: `MIGRATIONS[n]` brings a version-n file to version n + 1. Each gets
 /// the file's bytes (without a BOM) for keys that are no longer fields.
@@ -2132,6 +2152,7 @@ const MIGRATIONS: [fn(&mut Settings, &[u8]); SETTINGS_VERSION as usize] = [
     Settings::migrate_to_1,
     Settings::migrate_to_2,
     Settings::migrate_to_3,
+    Settings::migrate_to_4,
 ];
 
 /// Reads a settings file's contents (without a BOM): the fields, leniently, then the migrations
@@ -2248,6 +2269,24 @@ impl Settings {
         if self.start_location == StartLocation::Home {
             self.start_location = StartLocation::LastSession;
         }
+    }
+
+    /// Version 3 to 4: an explicit favorites list (and the pinned folders under it) becomes the
+    /// bookmarks bar. A file with no favorites list stays unset, and the first folder view copies
+    /// the default tiles once (`bookmarks::ensure`). Running again leaves an existing tree alone.
+    /// The old keys stay, so Home and a downgrade still see them.
+    fn migrate_to_4(&mut self, _bytes: &[u8]) {
+        if self.bookmarks.is_some() {
+            return;
+        }
+        let Some(tiles) = self.favorites.clone() else {
+            return;
+        };
+        self.bookmarks = Some(crate::bookmarks::from_legacy(
+            &tiles,
+            &self.pinned,
+            &self.favorite_names,
+        ));
     }
 
     /// Settings from before 0.7 kept one window's tabs (`session`) and the last placement: they
@@ -2762,6 +2801,13 @@ mod tests {
         )
         .unwrap();
         assert!(!off.clipboard_hotkey);
+        assert!(
+            default.dialog_jump,
+            "dialog jump stays on when the file omits it"
+        );
+        let jump_off =
+            parse_settings(br#"{"dialog_jump": false}"#, Path::new("settings.json")).unwrap();
+        assert!(!jump_off.dialog_jump);
         // A file that never chose a start location opens the last session.
         assert_eq!(default.start_location, StartLocation::LastSession);
         // The old key isn't written back.
@@ -4149,7 +4195,7 @@ mod tests {
         let p = PathBuf::from;
         let place = sample_window_place();
         let session = sample_session();
-        let v0_11 = Settings {
+        let mut v0_11 = Settings {
             material: Material::Acrylic,
             tint: Tint::Paper,
             accent: Accent::Color(0x0078d4),
@@ -4188,7 +4234,7 @@ mod tests {
             ..Settings::default()
         };
         // 0.10: no Acrylic, no Shelf, and none of the fields 0.11 added.
-        let v0_10 = Settings {
+        let mut v0_10 = Settings {
             material: Material::MicaAlt,
             hidden_sections: vec![SidebarSection::Network],
             search_default: crate::explorer::scope::Scope::default(),
@@ -4201,6 +4247,13 @@ mod tests {
             file_0_10.as_object_mut().unwrap().remove(added);
         }
         let file_0_11 = as_0_11_0_wrote(&v0_11);
+        let migrated = crate::bookmarks::from_legacy(
+            v0_11.favorites.as_deref().unwrap(),
+            &v0_11.pinned,
+            &v0_11.favorite_names,
+        );
+        v0_11.bookmarks = Some(migrated.clone());
+        v0_10.bookmarks = Some(migrated);
         assert_eq!(file_0_11["material"], "mica");
         assert_eq!(file_0_11["backdrop"], "acrylic");
 

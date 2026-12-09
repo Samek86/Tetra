@@ -32,7 +32,8 @@ impl Workspace {
     /// Drag handle on the full sidebar's right edge (not drawn for the collapsed rail or while it
     /// peeks).
     pub(super) fn render_sidebar_edge(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
-        if theme::sidebar_collapsed() {
+        // Vertical tabs replace this column with the tab column, which has its own edge.
+        if theme::sidebar_collapsed() || theme::tab_column_open() {
             return None;
         }
         let hit = div()
@@ -92,8 +93,13 @@ impl Workspace {
         if !theme::tab_column_open() {
             return None;
         }
-        let left = theme::sidebar_full_width() + theme::tab_column_width() - px(4.);
-        let hit = div().absolute().top_0().bottom_0().left(left).w(px(8.));
+        let left = theme::tab_column_width() - theme::s_4();
+        let hit = div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .left(left)
+            .w(theme::s_8());
         let line = div().h_full().w(px(2.)).mx_auto();
         Some(
             Splitter::new("tab-column-edge", gpui::CursorStyle::ResizeColumn)
@@ -106,9 +112,7 @@ impl Workspace {
                     Self::reset_tab_column_width(cx);
                 }))
                 .on_drag(cx.listener(|_, e: &MouseMoveEvent, _, cx| {
-                    let origin = f32::from(theme::sidebar_full_width());
-                    let base =
-                        (f32::from(e.position.x) - origin) * 100. / theme::scale_pct() as f32;
+                    let base = f32::from(e.position.x) * 100. / theme::scale_pct() as f32;
                     if theme::set_tab_column_base(base) {
                         cx.notify();
                     }

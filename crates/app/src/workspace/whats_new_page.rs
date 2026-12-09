@@ -1357,7 +1357,7 @@ impl Workspace {
                     ),
             )
             .child(super::drag_area("whats-new-drag", cx).flex_1().h_full())
-            .children(Self::page_caption(window, cx));
+            .children(self.page_caption(window, cx));
         Some(
             div()
                 .id("whats-new-page")
@@ -1368,6 +1368,9 @@ impl Workspace {
                 .flex_col()
                 .child(top_bar)
                 .children(self.tab_strip_under_bar(window, cx))
+                .when(Self::bookmarks_bar_shown(cx), |page| {
+                    page.child(self.render_bookmarks_bar(window, cx))
+                })
                 .child(
                     div()
                         .relative()

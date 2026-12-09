@@ -348,8 +348,9 @@ fn home_cards_show_a_favorites_custom_icon(cx: &mut TestAppContext) {
     );
 }
 
-/// #808: with the sidebar collapsed, a favorite with a custom folder icon (#274) shows it in the
-/// column of icons too, asked for at the size drawn there, as on its tile.
+/// #808 asked the collapsed rail for a favorite's custom icon. Favorites now live on the
+/// bookmarks bar, and a second copy on the rail repeats an accessibility node, so the rail
+/// does not ask for that icon.
 #[gpui::test]
 fn the_collapsed_sidebar_shows_a_favorites_custom_icon(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
@@ -376,24 +377,19 @@ fn the_collapsed_sidebar_shows_a_favorites_custom_icon(cx: &mut TestAppContext) 
         st.sidebar_collapsed = true;
     });
     refresh(cx);
+    assert!(
+        cx.debug_bounds("bookmarks-bar").is_some(),
+        "the favorites are on the bar"
+    );
     let scale = cx.update(|window, _| window.scale_factor());
     let rail = crate::media::icon_source_px(f32::from(crate::theme::icon()), scale);
     let cover = PathBuf::from(r"C:\w\a\cover.ico");
-    let asked = |shell: &FakeShell| {
+    assert!(
         shell
             .resource_icons
             .lock()
             .iter()
-            .any(|(file, _, px)| *file == cover && *px == rail)
-    };
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while !asked(&shell) {
-        assert!(
-            Instant::now() < deadline,
-            "the column never asked for the icon at its size {rail}: {:?}",
-            shell.resource_icons.lock()
-        );
-        refresh(cx);
-        std::thread::sleep(Duration::from_millis(5));
-    }
+            .all(|(file, _, px)| { !(*file == cover && *px == rail) }),
+        "the collapsed rail does not ask for the favorite's icon at {rail}"
+    );
 }

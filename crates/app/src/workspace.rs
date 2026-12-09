@@ -27,6 +27,7 @@ use crate::settings::{SettingsStore, TabLayout};
 use crate::theme::{self, UiFont as _};
 
 mod arrange;
+mod bookmarks_bar;
 mod dialogs;
 mod drag_watch;
 mod edit_layout;
@@ -123,6 +124,8 @@ actions!(
         OpenWorkspaces,
         /// Collapses the sidebar to a column of icons, or expands it (Ctrl+B, #91).
         ToggleSidebar,
+        /// Shows or hides the bookmarks bar (Ctrl+Shift+B).
+        ToggleBookmarksBar,
         /// The welcome page (`workspace/welcome.rs`), again, in a tab of its own.
         OpenSetupGuide,
         /// Shows Home in this tab (#878; no key by default, as in File Explorer).
@@ -159,6 +162,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
     crate::watch::bind_keys(cx);
     cx.bind_keys([
         KeyBinding::new("ctrl-b", ToggleSidebar, ctx),
+        KeyBinding::new("ctrl-shift-b", ToggleBookmarksBar, ctx),
         KeyBinding::new("f6", sidebar_keys::FocusNextRegion, ctx),
         KeyBinding::new("shift-f6", sidebar_keys::FocusPrevRegion, ctx),
     ]);
@@ -420,6 +424,8 @@ pub(crate) struct Workspace {
     closed: Vec<tabs::ClosedTab>,
     /// The sidebar's own state: trees, menu, scrolling, keyboard, peek (`sidebar.rs` keeps it).
     sidebar: Entity<sidebar::Sidebar>,
+    /// The bookmarks bar's menu and the rename box (`bookmarks_bar.rs`).
+    bookmarks: bookmarks_bar::BookmarksUi,
     /// The window's small menu while open: a place's or heading's in the sidebar, a tab's, or the
     /// back or forward history. Drawn in a window of its own, which finds it here (`popup.rs`).
     menu: Option<sidebar::SidebarMenu>,
@@ -660,7 +666,7 @@ impl Workspace {
             this.sync_nav_buttons(cx);
             cx.notify();
         });
-        let redraw = crate::redraw::follow(
+        let mut redraw = crate::redraw::follow(
             Stores::SHELF
                 | Stores::WORKSPACES
                 | Stores::PREFS
@@ -668,6 +674,8 @@ impl Workspace {
                 | Stores::ADMIN_PROGRAMS,
             cx,
         );
+        // Quick Access pins arrive after the window is up; the bookmarks bar draws them.
+        redraw.push(cx.observe_global::<crate::quick_access::Pins>(|_, cx| cx.notify()));
         // Remember window position and size once moving or resizing settles.
         let bounds = cx.observe_window_bounds(window, |this: &mut Self, window, cx| {
             this.remember_bounds(window, cx);
@@ -682,6 +690,7 @@ impl Workspace {
             tabs: Vec::new(),
             active: 0,
             sidebar,
+            bookmarks: bookmarks_bar::BookmarksUi::default(),
             menu: None,
             menu_return: None,
             split_cue: (None, crate::motion::Cue::default()),
@@ -772,7 +781,6 @@ impl Workspace {
             .collect()
     }
 
-    #[cfg(test)]
     pub(crate) fn active_pane(&self) -> usize {
         self.tabs[self.active].active_pane
     }

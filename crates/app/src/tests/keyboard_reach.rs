@@ -219,6 +219,8 @@ fn fixture(cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTestContex
         is_dir: false,
     }];
     let (ws, cx) = setup_workspace_with(cx, fs, shell, r"C:\w");
+    // These surfaces are the places sidebar's. Vertical tabs draw the tab list there instead.
+    places_sidebar(cx);
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\w"));
     cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(900.)));

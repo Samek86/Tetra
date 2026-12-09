@@ -131,6 +131,7 @@ impl Region {
             Self::Sidebar => &[
                 Item::Home,
                 Item::Favorites,
+                Item::Shelf,
                 Item::ThisPc,
                 Item::Network,
                 Item::Tabs,
@@ -157,16 +158,9 @@ impl Area {
     /// The items that can be hidden in it, in their built-in order (the Shelf after the
     /// favorites).
     fn hideable(self) -> impl Iterator<Item = Item> {
-        let with_favorites = (self == Self::Sidebar).then_some(Item::Shelf);
         self.regions()
             .iter()
             .flat_map(|r| r.items().iter().copied())
-            .flat_map(move |item| {
-                let after = (item == Item::Favorites)
-                    .then_some(with_favorites)
-                    .flatten();
-                std::iter::once(item).chain(after)
-            })
             .filter(|item| item.hideable())
     }
 
@@ -843,7 +837,8 @@ impl Bar {
     /// and the hidden ones too while the layout editor is open (`editing`); while the sidebar
     /// isn't drawn, the sidebar's top row's first.
     pub(crate) fn nav_drawn(&self, editing: bool) -> Vec<Item> {
-        let top = if crate::theme::sidebar_gone() {
+        // Vertical tabs hide the favorites column, so its top row moves onto the pane bar.
+        let top = if crate::theme::sidebar_gone() || crate::theme::tab_column_open() {
             self.top.as_slice()
         } else {
             &[]
@@ -903,11 +898,11 @@ mod tests {
             ],
             ..Settings::default()
         };
-        // Home, Favorites and This PC weren't named: Home goes first (nothing before it), the
-        // others after the one before them in the built-in order.
+        // Home, Favorites, Shelf and This PC weren't named: Home goes first (nothing before
+        // it), the others after the one before them in the built-in order.
         assert_eq!(
             keys(&order(Region::Sidebar, &s)),
-            ["home", "favorites", "this_pc", "tabs", "network"]
+            ["home", "favorites", "shelf", "this_pc", "tabs", "network"]
         );
         // The pane bar's two segments are one stored list, each ordered by its own keys.
         let s = Settings {
@@ -1181,7 +1176,11 @@ mod tests {
         );
         let bar = Bar::of(&s);
         assert!(bar.nav_in_pane(false));
+        // This case is the horizontal sidebar, whose top row is still drawn.
+        let open = crate::theme::tab_column_open();
+        crate::theme::set_tab_column_open(false);
         assert_eq!(bar.nav_drawn(false), [Item::Refresh, Item::Forward]);
+        crate::theme::set_tab_column_open(open);
         assert!(!is_builtin(Area::Nav, &s));
         let saved = reset(&mut s, Area::Nav);
         assert!(is_builtin(Area::Nav, &s));

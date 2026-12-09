@@ -645,17 +645,23 @@ impl Sidebar {
 #[cfg(test)]
 impl Sidebar {
     /// The sidebar's folder trees.
+    #[expect(
+        dead_code,
+        reason = "the bookmarks bar reads the settings tree, not this view"
+    )]
     pub(crate) const fn tree(&self) -> &Tree {
         &self.tree
     }
 
     /// The current folder's row under the favorites is the one drawn selected (the one under This
     /// PC isn't).
+    #[expect(dead_code, reason = "favorites are on the bookmarks bar")]
     pub(crate) fn favorite_selected(&self) -> bool {
         self.fav_here.get()
     }
 
     /// How many times following the folder was scheduled after a frame.
+    #[expect(dead_code, reason = "no test reads the follow schedule now")]
     pub(crate) fn follows_scheduled(&self) -> usize {
         self.follows_scheduled.get()
     }
@@ -666,6 +672,7 @@ impl Sidebar {
     }
 
     /// How far the places are scrolled.
+    #[expect(dead_code, reason = "no test reads the places scroll offset now")]
     pub(crate) fn places_offset(&self) -> Pixels {
         self.places_scroll.offset().y
     }
@@ -681,18 +688,21 @@ impl Sidebar {
     }
 
     /// Where the tile at `path` slides in from (its offset from its slot), while it slides.
+    #[expect(dead_code, reason = "favorite tiles no longer slide in the sidebar")]
     pub(crate) fn tile_slide_from(&self, path: &Path) -> Option<(f32, f32)> {
         self.favorite_drag.tiles.sliding_from(&path.to_path_buf())
     }
 
     /// Where the pinned folder `path`'s row slides in from (its offset from where it is laid
     /// out, down), while it slides; `None` for the Recycle Bin's row.
+    #[expect(dead_code, reason = "favorite rows no longer slide in the sidebar")]
     pub(crate) fn list_row_slide_from(&self, path: Option<&Path>) -> Option<f32> {
         let key = path.map_or(PlaceRow::Recycle, |p| PlaceRow::Pinned(p.to_path_buf(), 0));
         self.favorite_drag.rows.sliding_from(&key).map(|(_, dy)| dy)
     }
 
     /// The favorite tiles sliding from their old slots after a reorder, sorted.
+    #[expect(dead_code, reason = "favorite tiles no longer slide in the sidebar")]
     pub(crate) fn tiles_sliding(&self) -> Vec<PathBuf> {
         let mut sliding = self.favorite_drag.tiles.sliding();
         sliding.sort();
@@ -705,6 +715,7 @@ impl Sidebar {
     }
 
     /// Sets the cue of the section heading last clicked playing or not.
+    #[expect(dead_code, reason = "no test drives the section cue now")]
     pub(crate) fn set_section_cue_playing(&mut self, playing: bool) {
         self.section_cue.1.set_playing_for_test(playing);
     }
@@ -720,6 +731,7 @@ impl Sidebar {
     }
 
     /// Scrolls the places `y` down from the top.
+    #[expect(dead_code, reason = "no test scrolls the sidebar places now")]
     pub(crate) fn scroll_places(&mut self, y: Pixels, cx: &mut Context<Self>) {
         self.places_scroll.set_offset(gpui::point(px(0.), -y));
         cx.notify();
@@ -977,17 +989,6 @@ impl Sidebar {
             .map(Path::to_path_buf)
     }
 
-    /// The sidebar's bottom row, Settings.
-    pub(super) fn render_sidebar_footer(&self, cx: &mut Context<Self>) -> AnyElement {
-        div()
-            .relative()
-            .flex_none()
-            .flex()
-            .flex_col()
-            .child(self.render_settings_button(cx))
-            .into_any_element()
-    }
-
     /// The full sidebar in its column. Just expanded, it slides out from behind where the column of
     /// icons was (its right edge starting at the column's) while it fades in; it is in place and
     /// takes clicks from the first frame.
@@ -1005,8 +1006,7 @@ impl Sidebar {
                     .then(|| self.render_home_button(false, cx))
                     .flatten(),
             )
-            .child(self.render_places_and_tabs(cx))
-            .child(self.render_sidebar_footer(cx));
+            .child(self.render_places_and_tabs(cx));
         self.expand_cue.slide(
             body,
             window,
@@ -1051,31 +1051,16 @@ impl Render for Sidebar {
         if self.frame_wanted.take() {
             window.request_animation_frame();
         }
-        // Vertical tabs: the favorites column keeps `sidebar_width`, and the tab column sits to
-        // its right. Collapsed or horizontal: this view is only the favorites column or the rail.
-        if !theme::tab_column_open() {
-            return column.into_any_element();
+        // Vertical tabs: the left side is the tab column only. Favorites, This PC and Network
+        // live on the bookmarks bar. Collapsed or horizontal: this view is the remaining column
+        // or the rail.
+        if theme::tab_column_open() {
+            return div()
+                .size_full()
+                .child(self.render_tab_column(cx))
+                .into_any_element();
         }
-        div()
-            .size_full()
-            .flex()
-            .flex_row()
-            .child(
-                div()
-                    .w(theme::sidebar_full_width())
-                    .h_full()
-                    .flex_none()
-                    .child(column),
-            )
-            .child(
-                div()
-                    .w(theme::tab_column_width())
-                    .h_full()
-                    .flex_none()
-                    .min_w_0()
-                    .child(self.render_tab_column(cx)),
-            )
-            .into_any_element()
+        column.into_any_element()
     }
 }
 

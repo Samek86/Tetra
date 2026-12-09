@@ -54,6 +54,7 @@ mod localized_names;
 mod markdown_view;
 mod marquee;
 mod navigation;
+mod new_file;
 mod op_view;
 pub(crate) mod ops;
 mod paste_data;
