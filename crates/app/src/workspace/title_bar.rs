@@ -121,13 +121,30 @@ impl Workspace {
                 ) {
                     return;
                 }
+                #[cfg(test)]
+                gear_trace(&format!("click open={open}"));
                 if open {
                     this.close_settings(&super::settings_panel::CloseSettings, window, cx);
                     // The click focuses the page under the gear, and closing that page drops
                     // the handle during this frame's paint. Put the keyboard on the files
                     // after that, so the next key (End, Delete) still reaches the list.
-                    cx.on_next_frame(window, Self::focus_active);
+                    cx.on_next_frame(window, |this, window, cx| {
+                        this.focus_active(window, cx);
+                        #[cfg(test)]
+                        gear_trace(&format!(
+                            "next list={} settings={}",
+                            this.active_view()
+                                .read(cx)
+                                .focus_handle(cx)
+                                .is_focused(window),
+                            this.settings_open()
+                        ));
+                    });
+                    #[cfg(test)]
+                    gear_trace(&format!("closed open_now={}", this.settings_open()));
                 } else {
+                    #[cfg(test)]
+                    gear_trace("opened");
                     this.open_settings(&super::OpenSettings, window, cx);
                 }
             });
@@ -451,4 +468,10 @@ impl Workspace {
         }
         items
     }
+}
+
+#[cfg(test)]
+#[expect(clippy::print_stderr, reason = "live recycle diagnosis, removed after")]
+fn gear_trace(msg: &str) {
+    eprintln!("gear-trace {msg}");
 }
