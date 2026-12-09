@@ -278,10 +278,9 @@ fn dragging_a_tab_onto_the_pin_zone_pins_it(cx: &mut TestAppContext) {
     });
 }
 
-/// #301: New tab is a "+" in the Tabs heading, so the tabs start right under the heading, in the
-/// row New tab took; the "+" opens Ctrl+T's "go to" as the row did.
+/// The "+" sits under the last tab in the tab column and opens Ctrl+T's "go to".
 #[gpui::test]
-fn new_tab_sits_in_the_tabs_heading(cx: &mut TestAppContext) {
+fn new_tab_sits_under_the_last_tab(cx: &mut TestAppContext) {
     use gpui::{Modifiers, MouseButton};
     let fs = FakeFs::new();
     fs.insert_many(r"C:\a", 1);
@@ -291,15 +290,14 @@ fn new_tab_sits_in_the_tabs_heading(cx: &mut TestAppContext) {
     cx.run_until_parked();
     let header = cx.debug_bounds("tabs-header").expect("the Tabs heading");
     let plus = cx.debug_bounds("new-tab").expect("the New tab button");
-    assert!(
-        plus.top() >= header.top() - gpui::px(0.5)
-            && plus.bottom() <= header.bottom() + gpui::px(0.5),
-        "{plus:?} in {header:?}"
-    );
     let tab = cx.debug_bounds("tab-0").expect("the tab");
     assert!(
-        tab.top() - header.bottom() < crate::theme::h_row_side(),
-        "no row between the heading and the tabs: {tab:?} under {header:?}"
+        plus.top() >= tab.bottom() - gpui::px(0.5),
+        "the + is under the last tab: {plus:?} under {tab:?}"
+    );
+    assert!(
+        tab.top() >= header.bottom() - gpui::px(0.5),
+        "the tab is under the heading: {tab:?} under {header:?}"
     );
 
     assert!(ws.update(cx, |ws, _| ws.palette.open.is_none()));
@@ -610,6 +608,7 @@ fn the_workspace_name_comes_back_with_the_session(cx: &mut TestAppContext) {
         active_pane: 0,
         ratio: 0.5,
         pinned: false,
+        color: None,
         name: None,
         synced: false,
         home: false,
@@ -3640,6 +3639,7 @@ fn saved_workspaces_match_pinned_tabs_in_any_spelling(cx: &mut TestAppContext) {
     wait_until(cx, &first, "work", loaded(r"C:\Work"));
     ws.update(cx, |ws, cx| ws.toggle_pin(0, cx));
     let tab = |path: &str, pinned: bool| SessionTab {
+        color: None,
         panes: vec![p(path)],
         active_pane: 0,
         ratio: 0.5,
@@ -3761,6 +3761,7 @@ fn restored_pinned_tabs_are_locked(cx: &mut TestAppContext) {
         crate::workspace::bind_keys(cx);
     });
     let tab = |path: &str, pinned: bool| SessionTab {
+        color: None,
         panes: vec![p(path)],
         active_pane: 0,
         ratio: 0.5,
@@ -4048,6 +4049,7 @@ fn session_restore_brings_back_several_home_tabs(cx: &mut TestAppContext) {
         active_pane: 0,
         ratio: 0.5,
         pinned: false,
+        color: None,
         name: None,
         synced: false,
         home,
@@ -4109,6 +4111,7 @@ fn session_restore_brings_back_settings_and_recycle_bin_tabs(cx: &mut TestAppCon
         active_pane: 0,
         ratio: 0.5,
         pinned: false,
+        color: None,
         name: None,
         synced: false,
         home: false,

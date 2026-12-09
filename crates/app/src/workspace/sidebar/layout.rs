@@ -1,14 +1,13 @@
-//! The full sidebar's column: the places over the tab list, the line between them that
-//! sets their heights, and the lists that scroll on their own. The sections come in the order
-//! the user arranged (`layout.rs`); sections moved after the tabs are drawn below them, in a list
-//! of their own.
+//! The favorites column: Home, favorites, This PC and Network, in the order the user arranged
+//! (`layout.rs`). The tab list is the column beside this one. A saved `tabs` key in that order
+//! is kept and does not split this column. `sidebar_split` is still stored and is not read.
 
 use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, Context, Div, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels,
-    ScrollHandle, SharedString, Stateful, div, prelude::*, px,
+    AnyElement, App, Context, Div, MouseButton, MouseDownEvent, ScrollHandle, SharedString,
+    Stateful, div, prelude::*, px,
 };
 use rust_i18n::t;
 
@@ -20,7 +19,6 @@ use crate::assets::Icon;
 use crate::explorer::drop_policy::Target as DropTarget;
 use crate::layout::Item;
 use crate::settings::{SettingsStore, SidebarSection};
-use crate::splitter::{DragEnd, Splitter};
 use crate::theme;
 use crate::workspace::Workspace;
 use crate::workspace::sidebar_keys::NavRow;
@@ -44,7 +42,7 @@ pub(in crate::workspace) fn scrolling(
 
 /// [`scrolling`], with `under` drawn before the list, under its rows (the highlight travelling
 /// to the current row, [`crate::motion::Glide::layer`]).
-fn scrolling_over(
+pub(super) fn scrolling_over(
     under: Option<AnyElement>,
     list: Stateful<Div>,
     items: Vec<AnyElement>,
@@ -221,7 +219,8 @@ impl Sidebar {
     /// Whether the Home row is drawn above the places, still while they scroll (see
     /// [`SectionRuns`]).
     pub(in crate::workspace) fn home_sticky(cx: &App) -> bool {
-        SectionRuns::of(Workspace::horizontal_tabs(cx), cx).sticky_home
+        // Tabs are not a section of this column, so Home sticks the way it does with tabs on top.
+        SectionRuns::of(true, cx).sticky_home
     }
 
     /// The rows of `sections`, in their order, for one of the places' lists. A heading has a
@@ -369,7 +368,7 @@ impl Sidebar {
     /// The tabs' heading: its title and the saved workspace's name, New tab, the workspaces and
     /// the button that puts the tabs on top. A section of its own, which Shift+Alt with Up and
     /// Down and its menu move among the others (R-10).
-    fn tabs_heading(&self) -> AnyElement {
+    pub(super) fn tabs_heading(&self) -> AnyElement {
         let layout = &self.props.tabs.layout;
         // The tabs don't collapse: they are what's open (hiding the whole sidebar makes room).
         // New tab is a button in the heading, so the row it took goes to the tabs (#301).
@@ -425,7 +424,6 @@ impl Sidebar {
                                 .map(|label| label.pr(theme::s_8())),
                             ),
                     )
-                    .child(self.new_tab_button())
                     .child(Workspace::workspaces_button(self.workspace.clone()))
                     .child(tab_layout_button(false)),
             });
@@ -473,7 +471,9 @@ impl Sidebar {
         // tabs doesn't squeeze the places; only then do the places shrink too. The tabs never
         // fall below the fold, where nothing showed they were there. With room to spare, nothing
         // changes: the places take their height and the tabs follow right under them.
-        let horizontal = Workspace::horizontal_tabs(cx);
+        // The tab list is its own column. A saved `tabs` key in the section order is kept and
+        // does not split this column (`SectionRuns::of(true)`).
+        let horizontal = true;
         let runs = SectionRuns::of(horizontal, cx);
         // The favorites, their list and the Shelf.
         self.favorite_drag
@@ -497,9 +497,6 @@ impl Sidebar {
             &places,
             cx,
         );
-        self.keys.below.set(true);
-        let below_items =
-            self.place_rows(&runs.below, (true, false), current.as_deref(), &places, cx);
         self.keys.below.set(false);
         // After the favorites are drawn: whether the current folder is one of them is known.
         let this_pc_open = {
@@ -517,9 +514,6 @@ impl Sidebar {
             .flex()
             .flex_col()
             .gap(theme::s_2());
-        // The line between the places and the tabs dragged (now, or before): the places take
-        // at most that height, as far as the tabs' three rows leave room.
-        let split = (!horizontal).then(|| self.places_split(cx)).flatten();
         let places_area = scrolling_over(
             Some(self.places_glide.layer(self.places_scroll.clone())),
             places_list,
@@ -532,12 +526,8 @@ impl Sidebar {
                     use crate::layout::marks::{Mark, mark};
                     mark(d, Mark::SidebarPlaces)
                 })
-                // With tabs on top there is nothing below, so the places fill the sidebar.
-                .when(horizontal, gpui::Styled::flex_1)
-                .when(!horizontal, gpui::Styled::flex_initial)
-                // The dragged height is an upper limit: shorter places leave the line right under
-                // them (#453), and it goes back down as they grow. Style only, one layout pass.
-                .when_some(split, gpui::Styled::max_h)
+                // The tab list is its own column, so the places fill this one.
+                .flex_1()
                 // At least two rows stay visible, so it's clear this part scrolls too.
                 .min_h(theme::h_row_side() * 2.),
         )
@@ -558,7 +548,7 @@ impl Sidebar {
         let keys_here = self.keys.focused.get();
         let sidebar = div().id("sidebar");
         // Where nothing under the pointer takes a drop in the sidebar, the drop policy says so.
-        let sidebar = crate::explorer::report_nothing(sidebar, DropTarget::SidebarSpace)
+        crate::explorer::report_nothing(sidebar, DropTarget::SidebarSpace)
             .a11y(gpui::Role::Tree, t!("a11y.sidebar"))
             .key_context("Sidebar")
             // Only while the keyboard is here (F6): a click in the sidebar leaves it in the list.
@@ -601,158 +591,6 @@ impl Sidebar {
                     this.open_sidebar_menu(e.position, items, cx);
                 }),
             )
-            .when(runs.above_drawn, |d| d.child(places_area));
-        if horizontal {
-            return sidebar;
-        }
-        let sidebar = sidebar
-            .when(runs.above_drawn, |d| d.child(self.render_places_split(cx)))
-            .child(self.tabs_heading());
-        let sidebar = {
-            let tabs = &self.props.tabs;
-            let active = tabs.rows.get(tabs.active).map(|t| t.id);
-            self.tabs_glide.target(active.as_ref());
-            let rows: Vec<AnyElement> = (0..tabs.rows.len())
-                .map(|ix| self.render_tab(ix, false, cx))
-                .collect();
-            let tab_count = rows.len();
-            self.reveal_tab(tabs.active);
-            sidebar.child(
-                scrolling_over(
-                    Some(self.tabs_glide.layer(self.tabs_scroll.clone())),
-                    div()
-                        .id("tab-list")
-                        .a11y(
-                            gpui::Role::TabList,
-                            super::super::saved::tabs_label_of(self.props.workspace_name.clone()),
-                        )
-                        .flex()
-                        .flex_col()
-                        .gap(theme::s_2())
-                        // Dropping in the gaps between tabs moves the tab to the end.
-                        .on_drop(self.on_window(Workspace::drop_tab_at_end)),
-                    rows,
-                    &self.tabs_scroll,
-                    // Keeps up to three tabs in view however short the window gets.
-                    div()
-                        .debug_selector(|| "sidebar-tabs-frame".to_owned())
-                        .flex_initial()
-                        .flex_shrink(TABS_GIVE_WAY)
-                        .min_h(Workspace::tab_list_min_height(tab_count)),
-                )
-                .relative()
-                // A drag resting near the top or bottom scrolls the tabs.
-                .children(crate::explorer::edge_scroller(
-                    self.tabs_scroll.clone(),
-                    crate::explorer::ScrollAxis::Vertical,
-                    cx,
-                ))
-                // The file list's scrollbar (#323), only while the tabs don't fit. It sits in the
-                // gutter between the tabs and the sidebar's edge, so it doesn't cover their close
-                // buttons.
-                .child(
-                    crate::scrollbar::scrollbar(
-                        self.tabs_scroll.clone(),
-                        Rc::clone(&self.tabs_bar),
-                    )
-                    .right(px(2.) - theme::s_8()),
-                ),
-            )
-        };
-        // Dropping in the empty space below the last tab moves it to the end.
-        let sidebar = sidebar.child(
-            div()
-                .id("tab-list-end")
-                .debug_selector(|| "tab-list-end".to_owned())
-                .relative()
-                .child(super::super::tabmove::area_recorder(
-                    &self.props.tabs.layout,
-                    super::super::tabmove::AreaPart::ListEnd,
-                ))
-                .flex_1()
-                .min_h(theme::s_32())
-                .on_drop(self.on_window(Workspace::drop_tab_at_end)),
-        );
-        if !runs.below_drawn {
-            return sidebar;
-        }
-        // The sections moved below the tabs, at the sidebar's foot over Settings, scrolling on
-        // their own as the places above do.
-        sidebar.child(
-            scrolling(
-                div()
-                    .id("sidebar-places-below")
-                    .flex()
-                    .flex_col()
-                    .gap(theme::s_2()),
-                below_items,
-                &self.places_below_scroll,
-                div()
-                    .debug_selector(|| "sidebar-places-below".to_owned())
-                    .flex_initial()
-                    .min_h(theme::h_row_side() * 2.),
-            )
-            .relative()
-            .children(crate::explorer::edge_scroller(
-                self.places_below_scroll.clone(),
-                crate::explorer::ScrollAxis::Vertical,
-                cx,
-            ))
-            .child(
-                crate::scrollbar::scrollbar(
-                    self.places_below_scroll.clone(),
-                    Rc::clone(&self.places_below_bar),
-                )
-                .right(px(2.) - theme::s_8()),
-            ),
-        )
-    }
-
-    /// The places' height set by dragging the line above the tabs: while dragged, else as saved.
-    /// `None`: the room is shared by itself.
-    fn places_split(&self, cx: &mut App) -> Option<Pixels> {
-        if let Some((_, _, height)) = self.places_divider {
-            return Some(height);
-        }
-        let saved = SettingsStore::global(cx).read(cx).settings.sidebar_split;
-        (saved > 0.).then(|| px(saved * theme::scale_pct() as f32 / 100.))
-    }
-
-    /// The line between the places and the tabs (vertical tabs): dragged, it sets how tall the
-    /// places are, as the pinned tabs' line in Firefox does; double-clicked, the room is shared
-    /// by itself again. Always a faint line, so it can be found; brighter under the mouse.
-    fn render_places_split(&self, cx: &mut Context<Self>) -> AnyElement {
-        // Easy to take hold of: the whole strip, not only the line drawn in it.
-        let hit = div().flex_none().h(px(9.)).flex().items_center();
-        let line = div()
-            .w_full()
-            .mx(theme::s_8())
-            .h(px(2.))
-            .rounded(theme::R_FULL)
-            .bg(theme::line());
-        Splitter::new("sidebar-split", gpui::CursorStyle::ResizeRow)
-            .round(true)
-            .dragging(self.places_divider.is_some())
-            .on_start(cx.listener(|this, e: &MouseDownEvent, _, cx| {
-                let height = this.places_scroll.bounds().size.height;
-                this.places_divider = Some((e.position.y, height, height));
-                cx.notify();
-            }))
-            .on_double_click(cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                this.places_divider = None;
-                SettingsStore::global(cx)
-                    .update(cx, |s, cx| s.update(|st| st.sidebar_split = 0., cx));
-                cx.notify();
-            }))
-            .on_drag(cx.listener(|this, e: &MouseMoveEvent, _, cx| {
-                if let Some((from_y, from_h, _)) = this.places_divider {
-                    let height = (from_h + e.position.y - from_y).max(px(0.));
-                    this.places_divider = Some((from_y, from_h, height));
-                    cx.notify();
-                }
-            }))
-            .on_end(self.on_window(|this, _: &DragEnd, _, cx| this.finish_split_drag(cx)))
-            .render(hit, line)
-            .into_any_element()
+            .when(runs.above_drawn, |d| d.child(places_area))
     }
 }

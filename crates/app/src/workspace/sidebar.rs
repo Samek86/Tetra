@@ -48,12 +48,13 @@ mod layout;
 mod menu;
 mod pin_drag;
 mod sections;
+mod tab_column;
 mod tabs;
 mod tiles;
 mod tree;
 
 pub(super) use favorites::favorite_tiles;
-pub(super) use layout::{SectionRuns, TABS_GIVE_WAY, scrolling};
+pub(super) use layout::{SectionRuns, scrolling};
 pub(super) use menu::{MenuFor, SidebarMenu, file_menu};
 pub(super) use sections::{section_hidden, section_menu};
 pub(super) use tabs::tab_layout_button;
@@ -87,6 +88,12 @@ pub(super) enum SidebarAction {
     DuplicateTab(usize),
     CloseOtherTabs(usize),
     CloseAllTabs,
+    /// Sets the tab's row tint. `color` none clears it. `picked` is the one the menu checks.
+    SetTabColor {
+        ix: usize,
+        color: Option<u32>,
+        picked: bool,
+    },
     /// Closes the unpinned tabs after this one (to its right, or below it in the vertical list).
     CloseTabsAfter(usize),
     /// Closes the tabs showing a folder an earlier tab shows (#440).
@@ -281,6 +288,8 @@ pub(super) struct TabRow {
     /// The page over the active pane, whose icon the tab shows instead of a folder's.
     pub(super) page: Option<Icon>,
     pub(super) pinned: bool,
+    /// Soft row tint, `0xRRGGBB`, or none.
+    pub(super) color: Option<u32>,
     /// The full path of its folders, on hover (`Workspace::tip_of`).
     pub(super) tip: Option<String>,
     /// The serial of the flash it plays when asked for again in the background.
@@ -376,9 +385,6 @@ pub(crate) struct Sidebar {
     /// Where dragged folders would be added to the sidebar, as of this frame (`pindrop.rs` keeps
     /// it).
     pub(super) pin_target: pindrop::PinTarget,
-    /// The line between the places and the tabs is dragged: where the pointer took it and how
-    /// tall the places were then (pixels), and how tall they are now.
-    pub(super) places_divider: Option<(Pixels, Pixels, Pixels)>,
     /// The favorite being dragged, and the animation and hit testing that reorder the tiles and
     /// the list (`tabdrag.rs` keeps it).
     pub(super) favorite_drag: super::tabdrag::FavoriteDrag,
@@ -393,9 +399,9 @@ pub(crate) struct Sidebar {
     pub(super) tabs_scroll: gpui::ScrollHandle,
     /// The places list's scrollbar (#427): the tab list's, on the list above it.
     pub(super) places_bar: crate::scrollbar::ScrollbarDrag,
-    /// The sections arranged below the tabs (`layout.rs`): their list and its scrollbar.
+    /// Kept so a saved section order that names the tabs still has a list handle. The tab column
+    /// does not draw a second places list, so this stays at the top.
     pub(super) places_below_scroll: gpui::ScrollHandle,
-    pub(super) places_below_bar: crate::scrollbar::ScrollbarDrag,
     /// Whether the favorites and This PC were drawn below the tabs last frame: the lists their
     /// tiles and rows scroll in.
     pub(super) placed_below: std::cell::Cell<(bool, bool)>,
@@ -404,7 +410,6 @@ pub(crate) struct Sidebar {
     pub(super) tabs_bar: crate::scrollbar::ScrollbarDrag,
     pub(super) tabs_revealed: std::cell::Cell<Option<(usize, gpui::Pixels)>>,
     pub(super) rail_places_scroll: gpui::ScrollHandle,
-    pub(super) rail_tabs_scroll: gpui::ScrollHandle,
     /// The column of icons' buttons for the sections arranged below the tabs.
     pub(super) rail_below_scroll: gpui::ScrollHandle,
     /// The mapped drive or network place being renamed in place.
@@ -485,7 +490,6 @@ impl Sidebar {
             peek: super::rail::Peek::default(),
             focus,
             pin_target: pindrop::PinTarget::default(),
-            places_divider: None,
             favorite_drag: super::tabdrag::FavoriteDrag::default(),
             shelf_open: false,
             expand_cue: crate::motion::Cue::default(),
@@ -493,12 +497,10 @@ impl Sidebar {
             tabs_scroll: ScrollHandle::new(),
             places_bar: crate::scrollbar::ScrollbarDrag::default(),
             places_below_scroll: ScrollHandle::new(),
-            places_below_bar: crate::scrollbar::ScrollbarDrag::default(),
             placed_below: std::cell::Cell::new((false, false)),
             tabs_bar: crate::scrollbar::ScrollbarDrag::default(),
             tabs_revealed: std::cell::Cell::new(None),
             rail_places_scroll: ScrollHandle::new(),
-            rail_tabs_scroll: ScrollHandle::new(),
             rail_below_scroll: ScrollHandle::new(),
             place_rename: None,
             favorite_rename: None,
@@ -931,6 +933,7 @@ impl Workspace {
                     .map(|&(_, icon)| icon),
                 tip: Self::tip_of(tab, &pages, cx),
                 pinned: tab.pinned,
+                color: tab.color,
                 flash: self.tab_flash(ix),
                 drop_folder: self.tab_drop_folder(ix, cx),
                 view: tab.view().downgrade(),
@@ -1048,7 +1051,32 @@ impl Render for Sidebar {
         if self.frame_wanted.take() {
             window.request_animation_frame();
         }
-        column
+        // Vertical tabs: the favorites column keeps `sidebar_width`, and the tab column sits to
+        // its right. Collapsed or horizontal: this view is only the favorites column or the rail.
+        if !theme::tab_column_open() {
+            return column.into_any_element();
+        }
+        div()
+            .size_full()
+            .flex()
+            .flex_row()
+            .child(
+                div()
+                    .w(theme::sidebar_full_width())
+                    .h_full()
+                    .flex_none()
+                    .overflow_hidden()
+                    .child(column),
+            )
+            .child(
+                div()
+                    .w(theme::tab_column_width())
+                    .h_full()
+                    .flex_none()
+                    .min_w_0()
+                    .child(self.render_tab_column(cx)),
+            )
+            .into_any_element()
     }
 }
 
@@ -1128,6 +1156,7 @@ mod tab_row_tests {
             panes,
             page: None,
             pinned,
+            color: None,
             tip: tip.map(str::to_owned),
             flash: None,
             drop_folder: None,

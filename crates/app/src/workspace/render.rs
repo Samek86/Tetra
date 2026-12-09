@@ -109,14 +109,10 @@ impl Render for Workspace {
             .child(self.held_buttons.watch())
             .child(self.touch_hold.watch())
             .when(
-                self.dividers.panes || self.dividers.sidebar,
+                self.dividers.panes || self.dividers.sidebar || self.dividers.tab_column,
                 gpui::Styled::cursor_col_resize,
             )
             .when(self.dividers.pane_rows, gpui::Styled::cursor_row_resize)
-            .when(
-                self.sidebar.read(cx).places_divider.is_some(),
-                gpui::Styled::cursor_row_resize,
-            )
             .on_action(cx.listener(Self::new_tab))
             .on_action(cx.listener(|this, _: &DuplicateTab, window, cx| {
                 this.duplicate_tab(this.active, window, cx);
@@ -272,7 +268,7 @@ impl Render for Workspace {
                         .occlude()
                         .absolute()
                         .top(rows_h + theme::s_4())
-                        .left(theme::sidebar_width() + theme::s_8())
+                        .left(theme::columns_width() + theme::s_8())
                         .w(theme::sidebar_full_width() - theme::s_16())
                         .rounded(theme::r_8())
                         .bg(theme::overlay())
@@ -366,7 +362,7 @@ impl Workspace {
         let left = div()
             .id("sidebar-column")
             .debug_selector(|| "sidebar-column".to_owned())
-            .w(theme::sidebar_width())
+            .w(theme::columns_width())
             .flex_none()
             .h_full()
             .relative()
@@ -428,7 +424,7 @@ impl Workspace {
         let gone = theme::sidebar_gone();
         let left = if gone {
             div()
-                .w(theme::sidebar_width())
+                .w(theme::columns_width())
                 .flex_none()
                 .h_full()
                 .child(drag_area("sidebar-gap", cx).w_full().h(theme::h_bar()))
@@ -444,6 +440,7 @@ impl Workspace {
             .child(left)
             .child(content)
             .when(!gone, |d| d.children(self.render_sidebar_edge(cx)))
+            .when(!gone, |d| d.children(self.render_tab_column_edge(cx)))
             .into_any_element()
     }
 
@@ -553,7 +550,7 @@ impl Workspace {
                     .child({
                         let strip_close = self.strip_close_shown(ix);
                         self.sidebar
-                            .update(cx, |s, cx| s.render_tab(ix, strip_close, cx))
+                            .update(cx, |s, cx| s.render_tab(ix, strip_close, true, cx))
                     })
                     .into_any_element()
             })

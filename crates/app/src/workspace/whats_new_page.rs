@@ -897,7 +897,7 @@ impl Render for WhatsNewPage {
         crate::redraw::drawing(cx.entity_id());
         if self.width == Pixels::ZERO {
             // Not measured yet: about what it will be, so the cards don't change places.
-            let room = window.viewport_size().width - theme::sidebar_width() - theme::s_32() * 2.;
+            let room = window.viewport_size().width - theme::columns_width() - theme::s_32() * 2.;
             self.width = room.min(self.max_width());
         }
         let drawn = self.width;

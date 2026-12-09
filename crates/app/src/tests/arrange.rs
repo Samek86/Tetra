@@ -260,7 +260,8 @@ fn shift_alt_moves_a_sidebar_section_and_says_where(cx: &mut TestAppContext) {
     settle(cx);
     assert!(current(cx).sidebar_order.is_empty());
 
-    // The tabs move up past Network, which goes below them.
+    // The tabs key still moves in the stored order. The tab column stays to the right of the
+    // places and does not split them, so nothing is drawn below the tabs.
     assert!(!drawn(cx, "sidebar-places-below"));
     cx.simulate_keystrokes("escape");
     settle(cx);
@@ -272,9 +273,8 @@ fn shift_alt_moves_a_sidebar_section_and_says_where(cx: &mut TestAppContext) {
         ["home", "favorites", "this_pc", "tabs", "network"]
     );
     assert!(told(cx, &crate::layout::moved_text(Item::Tabs, 3, 5)));
-    assert!(drawn(cx, "sidebar-places-below"));
-    assert!(bounds(cx, "network-header").top() > bounds(cx, "tabs-header").top());
-    assert!(bounds(cx, "this-pc-header").top() < bounds(cx, "tabs-header").top());
+    assert!(!drawn(cx, "sidebar-places-below"));
+    assert!(bounds(cx, "tabs-header").left() > bounds(cx, "this-pc-header").right());
 }
 
 /// "Reset sidebar sections" puts them back as built at once; the notice's Undo brings back the
@@ -290,8 +290,8 @@ fn a_region_resets_at_once_with_undo(cx: &mut TestAppContext) {
     });
     let before = current(cx);
     assert!(
-        drawn(cx, "sidebar-places-below"),
-        "favorites below the tabs"
+        !drawn(cx, "sidebar-places-below"),
+        "a saved tabs key does not split the places"
     );
     side_menus::right_click(cx, "tab-list-end");
     pick(cx, &t!("layout.reset_sidebar"));

@@ -256,6 +256,88 @@ pub fn sidebar_full_width() -> Pixels {
         f32::from_bits(bits)
     })
 }
+
+/// Tab column width at 100% scale. `0` is the default ([`TAB_COLUMN_DEFAULT`]).
+pub const TAB_COLUMN_DEFAULT: f32 = 160.;
+/// Narrowest tab column, at 100% scale.
+pub const TAB_COLUMN_MIN: f32 = 96.;
+/// Widest tab column, at 100% scale.
+pub const TAB_COLUMN_MAX: f32 = 320.;
+
+/// Preset tab-row tints, `0xRRGGBB`. Tetra's own set (a soft wash of each, not a copied palette).
+pub const TAB_TINTS: [u32; 8] = [
+    0xC4_473A, 0xD4_842E, 0xC4_A01A, 0x2F_9A5A, 0x1F_8F8C, 0x3A_6FD4, 0x7A_4EC4, 0xC4_477A,
+];
+
+static TAB_COLUMN_BASE: AtomicU32 = AtomicU32::new(0);
+static TAB_COLUMN_OPEN: AtomicBool = AtomicBool::new(false);
+
+/// The dragged tab-column width at 100% (0 when it is the default), clamped to
+/// [`TAB_COLUMN_MIN`]..=[`TAB_COLUMN_MAX`]. A non-finite or non-positive value is the default.
+pub fn clamp_tab_column(dip: f32) -> f32 {
+    if !dip.is_finite() || dip <= 0. {
+        0.
+    } else {
+        dip.clamp(TAB_COLUMN_MIN, TAB_COLUMN_MAX)
+    }
+}
+
+/// Sets the dragged tab-column width (at 100%). Returns whether it changed.
+pub fn set_tab_column_base(base: f32) -> bool {
+    let bits = clamp_tab_column(base).to_bits();
+    if TAB_COLUMN_BASE.swap(bits, Ordering::Relaxed) == bits {
+        return false;
+    }
+    LOOK.fetch_add(1, Ordering::Relaxed);
+    true
+}
+
+/// The dragged tab-column width at 100% (0 when it is the default).
+pub fn tab_column_base() -> f32 {
+    f32::from_bits(TAB_COLUMN_BASE.load(Ordering::Relaxed))
+}
+
+/// Shows or hides the vertical tab column. Returns whether it changed.
+pub fn set_tab_column_open(open: bool) -> bool {
+    let changed = TAB_COLUMN_OPEN.swap(open, Ordering::Relaxed) != open;
+    if changed {
+        LOOK.fetch_add(1, Ordering::Relaxed);
+    }
+    changed
+}
+
+/// Whether the vertical tab column is drawn (vertical tabs, sidebar expanded).
+pub fn tab_column_open() -> bool {
+    TAB_COLUMN_OPEN.load(Ordering::Relaxed)
+}
+
+/// Width of the vertical tab column now, or 0 when it is hidden.
+pub fn tab_column_width() -> Pixels {
+    if !tab_column_open() {
+        return px(0.);
+    }
+    let bits = TAB_COLUMN_BASE.load(Ordering::Relaxed);
+    scaled_px(if bits == 0 {
+        TAB_COLUMN_DEFAULT
+    } else {
+        f32::from_bits(bits)
+    })
+}
+
+/// Favorites column plus the tab column: where the panes start.
+pub fn columns_width() -> Pixels {
+    sidebar_width() + tab_column_width()
+}
+
+/// A tab preset as an opaque color.
+pub fn tab_swatch(color: u32) -> Rgba {
+    hex(color & 0x00ff_ffff)
+}
+
+/// A tab row's soft wash: the frame mixed with 18% of `color`.
+pub fn tab_row_tint(color: u32) -> Rgba {
+    mix(frame(), tab_swatch(color), 0.18)
+}
 // Width of the collapsed sidebar: a column of icons (#91).
 scaled!(rail_w, 52.);
 
@@ -2100,6 +2182,18 @@ fn to_oklch(color: Rgba) -> (f32, f32, f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The tab column's saved width stays inside 96..=320; 0 and anything unusable is the default.
+    #[test]
+    fn tab_column_width_clamps_to_its_range() {
+        assert_eq!(clamp_tab_column(0.), 0.);
+        assert_eq!(clamp_tab_column(-8.), 0.);
+        assert_eq!(clamp_tab_column(f32::NAN), 0.);
+        assert_eq!(clamp_tab_column(95.), TAB_COLUMN_MIN);
+        assert_eq!(clamp_tab_column(160.), TAB_COLUMN_DEFAULT);
+        assert_eq!(clamp_tab_column(321.), TAB_COLUMN_MAX);
+        assert_eq!(clamp_tab_column(10_000.), TAB_COLUMN_MAX);
+    }
 
     /// Inner corners follow the outer ones: a menu's rows, inset from its sides, round off with
     /// it; and a dialog's button bar, with the space above it, keeps the dialog's padding.

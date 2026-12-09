@@ -21,6 +21,8 @@ pub(super) struct ClosedTab {
     active_pane: usize,
     grid: super::grid::Grid,
     pinned: bool,
+    /// Soft row tint, restored with the tab.
+    color: Option<u32>,
     /// The name a pinned tab was given.
     name: Option<String>,
     synced: bool,
@@ -391,6 +393,7 @@ impl Workspace {
             active_pane: tab.active_pane.min(paths.len() - 1),
             grid,
             pinned: tab.pinned,
+            color: tab.color,
             name: tab.name.clone().filter(|_| tab.pinned),
             synced: tab.synced,
             paths,
@@ -425,6 +428,9 @@ impl Workspace {
         let mut rest = vec![first.clone()];
         rest.extend(paths);
         let mut at = self.insert_tab(first, closed.at, true, window, cx);
+        if let Some(tab) = self.tabs.get_mut(at) {
+            tab.color = closed.color;
+        }
         if closed.pinned {
             // Back among the pinned tabs, where it was.
             self.tabs[at].pinned = true;
@@ -642,6 +648,21 @@ impl Workspace {
         cx.notify();
     }
 
+    /// Sets a tab's row tint. `None` clears it. Anything outside the preset list is ignored.
+    pub(crate) fn set_tab_color(&mut self, ix: usize, color: Option<u32>, cx: &mut Context<Self>) {
+        if color.is_some_and(|c| !crate::theme::TAB_TINTS.contains(&c)) {
+            return;
+        }
+        let Some(tab) = self.tabs.get_mut(ix) else {
+            return;
+        };
+        if tab.color == color {
+            return;
+        }
+        tab.color = color;
+        cx.notify();
+    }
+
     /// Pinned tabs keep their folder: their panes send moves elsewhere to a new tab. Run on
     /// pinning and before every paint (sessions, workspaces and Ctrl+Shift+T bring pins back).
     pub(super) fn sync_locks(&self, cx: &mut Context<Self>) {
@@ -722,7 +743,10 @@ impl Workspace {
             return;
         };
         if !tab.is_split() {
-            self.close_tab(tab_ix, window, cx);
+            // A locked tab stays. Ctrl+W and Ctrl+F4 both come through here.
+            if !tab.pinned {
+                self.close_tab(tab_ix, window, cx);
+            }
             return;
         }
         self.close_pane(tab_ix, tab.active_pane, window, cx);
@@ -772,6 +796,7 @@ impl Workspace {
                 active_pane: 0,
                 grid: super::grid::Grid::single(),
                 pinned: false,
+                color: None,
                 name: None,
                 synced: false,
                 page: None,

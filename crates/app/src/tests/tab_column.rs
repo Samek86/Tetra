@@ -1,0 +1,189 @@
+//! The vertical tab column, tab colors, and tab lock (the existing pinned flag).
+
+use std::path::PathBuf;
+
+use super::*;
+
+fn p(path: &str) -> PathBuf {
+    PathBuf::from(path)
+}
+
+/// An older session file has no `color` and may omit `pinned`. Both still load.
+#[test]
+fn an_old_session_tab_loads_without_color_or_lock() {
+    let old = r#"{"panes":["C:\\a"],"active_pane":0,"ratio":0.5}"#;
+    let tab: crate::settings::SessionTab = serde_json::from_str(old).unwrap();
+    assert!(!tab.pinned);
+    assert_eq!(tab.color, None);
+    assert_eq!(tab.panes, vec![p(r"C:\a")]);
+
+    let locked = r#"{"panes":["C:\\b"],"pinned":true,"color":12863290}"#;
+    let tab: crate::settings::SessionTab = serde_json::from_str(locked).unwrap();
+    assert!(tab.pinned);
+    assert_eq!(tab.color, Some(0xC4_473A));
+    let saved = serde_json::to_value(&tab).unwrap();
+    assert_eq!(saved["pinned"], true);
+    assert_eq!(saved["color"], 0xC4_473A);
+    let back: crate::settings::SessionTab = serde_json::from_value(saved).unwrap();
+    assert!(back.pinned);
+    assert_eq!(back.color, Some(0xC4_473A));
+}
+
+/// A settings file from before the tab column has no width key. An out-of-range value is stored
+/// as written; applying it clamps to 96..=320.
+#[test]
+fn an_old_settings_file_has_no_tab_column_width() {
+    let old: crate::settings::Settings = serde_json::from_str("{}").unwrap();
+    assert_eq!(old.tab_column_width, 0.);
+}
+
+/// Lock is the pinned flag: Ctrl+W, close-all and close-others leave it. Its color is in the
+/// session. The tab column sits to the right of the favorites and hides when tabs are horizontal
+/// or the sidebar is collapsed; the horizontal bar shows the tabs then.
+#[gpui::test]
+#[expect(clippy::too_many_lines, reason = "one flow: column, lock, color, collapse")]
+fn the_tab_column_locks_and_colors(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    for dir in [r"C:\a", r"C:\b"] {
+        fs.insert_many(dir, 1);
+    }
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\a");
+    let first = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &first, "load", loaded(r"C:\a"));
+    ws.update_in(cx, |ws, window, cx| {
+        ws.open_tab(p(r"C:\b"), 1, true, window, cx);
+    });
+    let second = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &second, "load", loaded(r"C:\b"));
+    cx.run_until_parked();
+
+    let column = cx.debug_bounds("tab-column").expect("the tab column");
+    let favorites = cx.debug_bounds("sidebar").expect("the favorites column");
+    assert!(
+        column.left() + gpui::px(1.) >= favorites.right(),
+        "the tab column is to the right: {column:?} beside {favorites:?}"
+    );
+    assert!(cx.debug_bounds("new-tab").is_some());
+
+    ws.update(cx, |ws, cx| {
+        ws.toggle_pin(0, cx);
+        ws.set_tab_color(0, Some(crate::theme::TAB_TINTS[5]), cx);
+        ws.set_tab_color(0, Some(0x010203), cx);
+    });
+    cx.run_until_parked();
+    ws.update(cx, |ws, cx| {
+        let snap = ws.session_snapshot(cx);
+        assert!(snap.tabs[0].pinned, "lock is the pinned flag");
+        assert_eq!(snap.tabs[0].color, Some(crate::theme::TAB_TINTS[5]));
+        assert_eq!(snap.tabs.len(), 2);
+    });
+
+    ws.update_in(cx, |ws, window, cx| ws.activate(0, window, cx));
+    cx.simulate_keystrokes("ctrl-w");
+    cx.run_until_parked();
+    ws.update(cx, |ws, cx| {
+        assert_eq!(
+            ws.session_snapshot(cx).tabs.len(),
+            2,
+            "Ctrl+W does not close a lock"
+        );
+    });
+
+    ws.update_in(cx, |ws, window, cx| ws.close_other_tabs(1, window, cx));
+    cx.run_until_parked();
+    ws.update(cx, |ws, cx| {
+        assert_eq!(
+            ws.session_snapshot(cx).tabs.len(),
+            2,
+            "close others spares a lock"
+        );
+        assert!(ws.session_snapshot(cx).tabs.iter().any(|t| t.pinned));
+    });
+
+    ws.update_in(cx, |ws, window, cx| ws.close_all_tabs(window, cx));
+    cx.run_until_parked();
+    ws.update(cx, |ws, cx| {
+        assert_eq!(
+            ws.session_snapshot(cx).tabs.len(),
+            1,
+            "close all spares a lock"
+        );
+        assert!(ws.session_snapshot(cx).tabs[0].pinned);
+        assert_eq!(
+            ws.session_snapshot(cx).tabs[0].color,
+            Some(crate::theme::TAB_TINTS[5])
+        );
+    });
+
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| st.tab_layout = crate::settings::TabLayout::Horizontal,
+                cx,
+            );
+        });
+    });
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("tab-column").is_none(),
+        "horizontal tabs hide the column"
+    );
+    assert!(
+        cx.debug_bounds("tab-strip").is_some(),
+        "the bar shows the tabs"
+    );
+
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| {
+                    st.tab_layout = crate::settings::TabLayout::Vertical;
+                    st.sidebar_collapsed = false;
+                },
+                cx,
+            );
+        });
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("tab-column").is_some());
+
+    cx.simulate_keystrokes("ctrl-b");
+    cx.run_until_parked();
+    assert!(settings(cx).sidebar_collapsed);
+    assert!(
+        cx.debug_bounds("tab-column").is_none(),
+        "a collapsed sidebar hides the tab column"
+    );
+    assert!(
+        cx.debug_bounds("tab-strip").is_some(),
+        "the bar keeps the tabs reachable"
+    );
+}
+
+/// A saved width outside 96..=320 is clamped when the look is applied. 0 stays the default.
+#[gpui::test]
+fn a_saved_tab_column_width_is_clamped(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_many(r"C:\a", 1);
+    let (_ws, cx) = setup_workspace(cx, fs, r"C:\a");
+    let set = |cx: &mut VisualTestContext, width: f32| {
+        cx.update(|_, cx| {
+            crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+                s.update(|st| st.tab_column_width = width, cx);
+            });
+        });
+        cx.run_until_parked();
+    };
+    set(cx, 50.);
+    assert_eq!(
+        crate::theme::tab_column_base(),
+        crate::theme::TAB_COLUMN_MIN
+    );
+    set(cx, 900.);
+    assert_eq!(
+        crate::theme::tab_column_base(),
+        crate::theme::TAB_COLUMN_MAX
+    );
+    set(cx, 0.);
+    assert_eq!(crate::theme::tab_column_base(), 0.);
+}

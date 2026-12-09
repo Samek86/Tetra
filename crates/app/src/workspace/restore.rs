@@ -53,6 +53,9 @@ impl Workspace {
             let saved = session.tabs.remove(ix);
             if let Some(tab) = self.tabs.get_mut(self.active) {
                 tab.pinned |= saved.pinned;
+                if tab.color.is_none() {
+                    tab.color = saved.color;
+                }
                 if tab.pinned && tab.name.is_none() {
                     tab.name = saved.name;
                 }
@@ -145,6 +148,7 @@ impl Workspace {
             );
             if let Some(tab) = self.tabs.get_mut(tab_ix) {
                 tab.pinned = saved.pinned;
+                tab.color = saved.color;
                 tab.name = saved.name.clone().filter(|_| saved.pinned);
                 tab.synced = saved.synced && tab.is_pair();
             }

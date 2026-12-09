@@ -1,5 +1,6 @@
-//! The sidebar's dividers: its right edge, dragged to resize it or double-clicked back to the
-//! default width, and the places' height the line above the tabs was dragged to.
+//! The sidebar's dividers: the favorites column's right edge, and the tab column's right edge.
+//! Each is dragged to resize that column, or double-clicked back to its default width. The drag
+//! moves the column as the pointer moves.
 
 use gpui::{Context, MouseDownEvent, MouseMoveEvent, div, prelude::*, px};
 
@@ -18,23 +19,6 @@ impl Workspace {
         let width = theme::sidebar_base();
         log::debug!(target: "arke::splitter", "sidebar-edge: drag ended, width {width} saved");
         SettingsStore::global(cx).update(cx, |s, cx| s.update(|st| st.sidebar_width = width, cx));
-        cx.notify();
-    }
-
-    /// Saves the places' height the drag of the line above the tabs ended on (at 100% scale), as
-    /// tall as they were drawn: a drag past what the tabs leave stops where they stopped. A press
-    /// that didn't move saves nothing.
-    pub(crate) fn finish_split_drag(&mut self, cx: &mut Context<Self>) {
-        let Some((_, from, to)) = self.sidebar.update(cx, |s, _| s.places_divider.take()) else {
-            return;
-        };
-        if from == to {
-            cx.notify();
-            return;
-        }
-        let drawn = f32::from(self.sidebar.read(cx).places_scroll.bounds().size.height);
-        let base = drawn * 100. / theme::scale_pct() as f32;
-        SettingsStore::global(cx).update(cx, |s, cx| s.update(|st| st.sidebar_split = base, cx));
         cx.notify();
     }
 
@@ -76,6 +60,60 @@ impl Workspace {
                     }
                 }))
                 .on_end(cx.listener(|this, _: &DragEnd, _, cx| this.finish_sidebar_drag(cx)))
+                .render(hit, line)
+                .into_any_element(),
+        )
+    }
+
+    /// Saves the tab column width the drag ended on (if one was under way).
+    pub(crate) fn finish_tab_column_drag(&mut self, cx: &mut Context<Self>) {
+        if !std::mem::take(&mut self.dividers.tab_column) {
+            return;
+        }
+        let width = theme::tab_column_base();
+        SettingsStore::global(cx)
+            .update(cx, |s, cx| s.update(|st| st.tab_column_width = width, cx));
+        cx.notify();
+    }
+
+    /// Double-click on the tab column's edge: back to the default width.
+    pub(crate) fn reset_tab_column_width(cx: &mut Context<Self>) {
+        theme::set_tab_column_base(0.);
+        SettingsStore::global(cx).update(cx, |s, cx| s.update(|st| st.tab_column_width = 0., cx));
+        cx.notify();
+    }
+
+    /// Drag handle on the tab column's right edge. Hidden when the column is (horizontal tabs, or
+    /// the sidebar collapsed).
+    pub(super) fn render_tab_column_edge(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::AnyElement> {
+        if !theme::tab_column_open() {
+            return None;
+        }
+        let left = theme::sidebar_full_width() + theme::tab_column_width() - px(4.);
+        let hit = div().absolute().top_0().bottom_0().left(left).w(px(8.));
+        let line = div().h_full().w(px(2.)).mx_auto();
+        Some(
+            Splitter::new("tab-column-edge", gpui::CursorStyle::ResizeColumn)
+                .dragging(self.dividers.tab_column)
+                .on_start(cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                    this.dividers.tab_column = true;
+                    cx.notify();
+                }))
+                .on_double_click(cx.listener(|_, _: &MouseDownEvent, _, cx| {
+                    Self::reset_tab_column_width(cx);
+                }))
+                .on_drag(cx.listener(|_, e: &MouseMoveEvent, _, cx| {
+                    let origin = f32::from(theme::sidebar_full_width());
+                    let base =
+                        (f32::from(e.position.x) - origin) * 100. / theme::scale_pct() as f32;
+                    if theme::set_tab_column_base(base) {
+                        cx.notify();
+                    }
+                }))
+                .on_end(cx.listener(|this, _: &DragEnd, _, cx| this.finish_tab_column_drag(cx)))
                 .render(hit, line)
                 .into_any_element(),
         )

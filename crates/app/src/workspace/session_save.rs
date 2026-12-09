@@ -107,6 +107,7 @@ impl Workspace {
                 colr,
                 rowr,
                 pinned: tab.pinned,
+                color: tab.color,
                 name: tab.name.clone().filter(|_| tab.pinned),
                 synced: tab.synced && panes.len() == 2,
                 home: self.tab_has_home(ix),
@@ -196,6 +197,7 @@ impl Workspace {
             if saved_tab.panes.len() != panes
                 || have != want
                 || saved_tab.name.as_deref() != own_name
+                || saved_tab.color != tab.color
             {
                 return false;
             }

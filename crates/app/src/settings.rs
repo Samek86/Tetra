@@ -417,8 +417,13 @@ pub(crate) struct SessionTab {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) rowr: Vec<Vec<f32>>,
     /// Pinned tabs stay at the top of the list and are spared by "Close other tabs".
+    /// The tab menu calls this Lock: one flag, the stored key stays `pinned` so older
+    /// sessions still load.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) pinned: bool,
+    /// Soft row tint, `0xRRGGBB`, or none. Older sessions have no key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) color: Option<u32>,
     /// The name a pinned tab was given, shown instead of its folder's (older files have none).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) name: Option<String>,
@@ -1022,6 +1027,9 @@ pub(crate) struct Settings {
     pub(crate) ui_scale: u32,
     /// Dragged sidebar width at 100% scale; 0 is the default width.
     pub(crate) sidebar_width: f32,
+    /// Dragged tab-column width at 100% scale; 0 is the default (160). Clamped to 96..=320
+    /// when applied. Only the vertical tab column uses it.
+    pub(crate) tab_column_width: f32,
     /// Height of the sidebar's places (favorites, This PC, Network) above the tabs, dragged on the
     /// line between them, at 100% scale; 0 shares the room by itself (the tabs give way first).
     pub(crate) sidebar_split: f32,
@@ -1307,6 +1315,7 @@ impl Default for Settings {
             background_opacity: 20,
             ui_scale: 100,
             sidebar_width: 0.,
+            tab_column_width: 0.,
             sidebar_split: 0.,
             show_hidden: false,
             start_location: StartLocation::default(),
@@ -2549,6 +2558,7 @@ mod tests {
             active_pane: 0,
             ratio: 0.5,
             pinned: false,
+            color: None,
             name: None,
             synced: false,
             home: false,
@@ -2790,6 +2800,7 @@ mod tests {
             active_pane: 0,
             ratio: 0.5,
             pinned: false,
+            color: None,
             name: None,
             synced: false,
             home: false,
@@ -3370,6 +3381,7 @@ mod tests {
                         active_pane: 0,
                         ratio: 0.5,
                         pinned: false,
+                        color: None,
                         name: None,
                         synced: false,
                         home: false,
@@ -3532,6 +3544,7 @@ mod tests {
                 active_pane: 1,
                 ratio: 0.4,
                 pinned: true,
+                color: None,
                 name: Some("Projects".to_owned()),
                 synced: true,
                 home: false,
@@ -3793,6 +3806,7 @@ mod tests {
                 active_pane: 1,
                 ratio: 0.5,
                 pinned: true,
+                color: None,
                 name: None,
                 synced: false,
                 home: false,

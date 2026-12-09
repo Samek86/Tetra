@@ -17,7 +17,7 @@ use gpui::{
 use rust_i18n::t;
 
 use super::sidebar::{Sidebar, SidebarAction, display_name};
-use super::{OpenPalette, ToggleSidebar, TooltipBelowExt as _, Workspace};
+use super::{ToggleSidebar, TooltipBelowExt as _, Workspace};
 use crate::layout::marks::{self, Mark};
 
 /// The full sidebar opened over the collapsed one: whether it is open, the hover changes that
@@ -581,24 +581,18 @@ impl Sidebar {
 
     /// The collapsed sidebar.
     pub(super) fn render_rail(&self, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
-        let horizontal = Workspace::horizontal_tabs(cx);
         let home_open = self.props.home_open;
         let settings_open = self.props.settings_open;
         let peek = SettingsStore::global(cx).read(cx).settings.sidebar_peek;
         // The sections in the order arranged, as in the full sidebar (R-10): the tabs part them
         // into the buttons above the tabs and the ones below. Hidden sections (#323) leave the
         // rail as they leave the full sidebar.
-        let runs = super::sidebar::SectionRuns::of(horizontal, cx);
+        // Tabs are not a section of the rail. While the sidebar is collapsed the horizontal bar
+        // shows them (`strip_own_row`), so the rail does not list them again.
+        let runs = super::sidebar::SectionRuns::of(true, cx);
         let home_hidden = super::sidebar::section_hidden(SidebarSection::Home, cx);
         let places = self.rail_places(&runs.above, home_open, cx);
         let below = self.rail_places(&runs.below, home_open, cx);
-        let tabs: Vec<AnyElement> = if horizontal {
-            Vec::new()
-        } else {
-            (0..self.props.tabs.rows.len())
-                .map(|ix| self.rail_tab(ix))
-                .collect()
-        };
         let menu = vec![(
             if peek {
                 t!("sidebar.peek_off")
@@ -665,9 +659,6 @@ impl Sidebar {
                 &self.rail_places_scroll,
                 div().w_full().flex_initial().min_h(buttons_h(2.)),
             ))
-            .when(!horizontal, |d| {
-                d.children(self.rail_tab_list(tabs, &self.rail_tabs_scroll))
-            })
             // The sections arranged below the tabs.
             .when(!below.is_empty(), |d| {
                 d.child(divider()).child(super::sidebar::scrolling(
@@ -786,43 +777,6 @@ impl Sidebar {
             }),
         )
         .into_any_element()
-    }
-
-    /// The vertical tabs (scrolling on their own) and the New tab button.
-    fn rail_tab_list(&self, tabs: Vec<AnyElement>, scroll: &gpui::ScrollHandle) -> [AnyElement; 3] {
-        // Up to two tabs stay in view however short the window gets; one tab keeps only its own
-        // height, leaving the rest to the places above.
-        let keep = tabs.len().clamp(1, 2) as f32;
-        [
-            divider(),
-            super::sidebar::scrolling(
-                div()
-                    .id("rail-tabs")
-                    .a11y(gpui::Role::TabList, t!("sidebar.tabs"))
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .gap(theme::s_2()),
-                tabs,
-                scroll,
-                div()
-                    .w_full()
-                    .flex_initial()
-                    .flex_shrink(super::sidebar::TABS_GIVE_WAY)
-                    .min_h(buttons_h(keep)),
-            )
-            .into_any_element(),
-            rail_button(
-                "rail-new-tab",
-                icon(Icon::Plus, false),
-                &t!("sidebar.new_tab"),
-                false,
-            )
-            .on_click(self.on_window(|this, _: &ClickEvent, window, cx| {
-                this.open_palette(&OpenPalette, window, cx);
-            }))
-            .into_any_element(),
-        ]
     }
 
     /// The quick access folders, the current one lit. Those the full sidebar draws as tiles go
@@ -1133,34 +1087,6 @@ impl Sidebar {
                     )
                 }),
         )
-    }
-
-    /// One vertical tab in the rail: its folder or page icon, its name on hover.
-    fn rail_tab(&self, ix: usize) -> AnyElement {
-        let tabs = &self.props.tabs;
-        let Some(tab) = tabs.rows.get(ix) else {
-            return div().into_any_element();
-        };
-        let active = ix == tabs.active;
-        let title = tab.full_title();
-        let icon_el = match tab.page {
-            Some(page_icon) => icon(page_icon, active),
-            None => kind_icon(FileKind::Folder, theme::icon()),
-        };
-        rail_button(("rail-tab", ix), icon_el, &title, active)
-            .on_click(self.on_window(move |this, _: &ClickEvent, window, cx| {
-                this.activate(ix, window, cx);
-            }))
-            .on_mouse_down(
-                MouseButton::Middle,
-                self.on_window(move |this, _: &MouseDownEvent, window, cx| {
-                    // Pinned tabs don't close by accident, as in the full sidebar.
-                    if !this.tabs.get(ix).is_some_and(|t| t.pinned) {
-                        this.close_tab(ix, window, cx);
-                    }
-                }),
-            )
-            .into_any_element()
     }
 
     /// The full sidebar over the content while the collapsed one is open (painted after the panes,
