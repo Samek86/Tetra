@@ -315,8 +315,8 @@ fn the_tab_strip_goes_to_the_title_bar_and_back(cx: &mut TestAppContext) {
     click(cx, "layout-strip-title");
     assert_eq!(current(cx).tab_strip_place, TabStripPlace::TitleBar);
     assert!(
-        drawn(cx, "title-drag"),
-        "the window has the tabs in its title bar"
+        drawn(cx, "tab-strip") && !drawn(cx, "title-drag"),
+        "that place still draws the strip under the title bar"
     );
     let tabs = t!("sidebar.tabs").into_owned();
     let said =
@@ -329,9 +329,10 @@ fn the_tab_strip_goes_to_the_title_bar_and_back(cx: &mut TestAppContext) {
     assert_eq!(current(cx).tab_strip_place, TabStripPlace::OwnRow);
     assert!(told(cx, &said("layout.place_own_row")));
     click(cx, "layout-done");
-    // The panes' title row is "title-row" too; only the window's own (tabs in the title bar)
-    // has the drag area.
-    assert!(!drawn(cx, "title-drag"), "the tabs stay in their own row");
+    assert!(
+        !drawn(cx, "title-drag"),
+        "the tabs stay under the title bar"
+    );
     assert!(drawn(cx, "tab-strip"));
 }
 

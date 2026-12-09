@@ -1652,6 +1652,72 @@ bookmarks.empty:
   ru: "Здесь ничего нет"
   fr: "Rien ici"
   ko: "항목 없음"
+bookmarks.open_in_new_pane:
+  en: Open in new pane
+  zh-TW: 在新窗格中開啟
+  zh-CN: 在新窗格中打开
+  de: In neuem Bereich öffnen
+  es: Abrir en un panel nuevo
+  pt-BR: Abrir em novo painel
+  ja: 新しいペインで開く
+  ru: "Открыть в новой области"
+  fr: "Ouvrir dans un nouveau volet"
+  ko: "새 창에서 열기"
+bookmarks.edit:
+  en: Edit
+  zh-TW: 編輯
+  zh-CN: 编辑
+  de: Bearbeiten
+  es: Editar
+  pt-BR: Editar
+  ja: 編集
+  ru: "Изменить"
+  fr: Modifier
+  ko: "편집"
+bookmarks.move_to:
+  en: Move to group
+  zh-TW: 移到群組
+  zh-CN: 移到组
+  de: In Gruppe verschieben
+  es: Mover a un grupo
+  pt-BR: Mover para o grupo
+  ja: グループへ移動
+  ru: "Переместить в группу"
+  fr: "Déplacer vers un groupe"
+  ko: "그룹으로 이동"
+bookmarks.unpin:
+  en: Unpin from Quick access
+  zh-TW: 從快速存取取消釘選
+  zh-CN: 从快速访问取消固定
+  de: Aus Schnellzugriff lösen
+  es: Quitar de Acceso rápido
+  pt-BR: Desafixar do Acesso rápido
+  ja: クイック アクセスから外す
+  ru: "Открепить от быстрого доступа"
+  fr: "Détacher de l'accès rapide"
+  ko: "빠른 액세스에서 제거"
+bookmarks.save:
+  en: Save
+  zh-TW: 儲存
+  zh-CN: 保存
+  de: Speichern
+  es: Guardar
+  pt-BR: Salvar
+  ja: 保存
+  ru: "Сохранить"
+  fr: Enregistrer
+  ko: "저장"
+bookmarks.recycle:
+  en: Recycle Bin
+  zh-TW: 資源回收筒
+  zh-CN: 回收站
+  de: Papierkorb
+  es: Papelera de reciclaje
+  pt-BR: Lixeira
+  ja: ごみ箱
+  ru: "Корзина"
+  fr: Corbeille
+  ko: "휴지통"
 cmd.focus_next_region:
   en: Move to the next part of the window
   zh-TW: 移到視窗的下一個區域

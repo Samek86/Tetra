@@ -1624,6 +1624,9 @@ impl Workspace {
                 .flex_col()
                 .child(top_bar)
                 .children(self.tab_strip_under_bar(window, cx))
+                .when(Self::bookmarks_bar_shown(cx), |page| {
+                    page.child(self.render_bookmarks_bar(window, cx))
+                })
                 .child(
                     div()
                         .relative()

@@ -163,14 +163,18 @@ pub(crate) fn add_named(tree: &mut Vec<Bookmark>, path: &str, name: &str, file: 
     true
 }
 
-/// Puts folder links under `parent` (empty is the root). Duplicates are skipped.
-pub(crate) fn add_links(tree: &mut Vec<Bookmark>, parent: &[usize], paths: &[PathBuf]) {
+/// Puts folder links under `parent` (empty is the root), at `at`. Duplicates are skipped.
+pub(crate) fn add_links(tree: &mut Vec<Bookmark>, parent: &[usize], at: usize, paths: &[PathBuf]) {
+    let mut at = at;
     for path in paths {
         let path = tidy_path(&path.to_string_lossy());
         if path.is_empty() || contains_path(tree, &path) {
             continue;
         }
-        let _ = insert_child(tree, parent, usize::MAX, Bookmark::leaf(&path, "", false));
+        let Some(index) = insert_child(tree, parent, at, Bookmark::leaf(&path, "", false)) else {
+            continue;
+        };
+        at = index + 1;
     }
 }
 
@@ -207,15 +211,52 @@ pub(crate) fn delete_at(tree: &mut Vec<Bookmark>, id: &[usize]) -> bool {
     take_node(tree, id).is_some()
 }
 
+/// Sets a link's name and path. A group has no path to edit.
+pub(crate) fn edit_at(tree: &mut [Bookmark], id: &[usize], name: &str, path: &str) -> bool {
+    let name = name.trim();
+    let path = tidy_path(path);
+    if name.is_empty() || path.is_empty() {
+        return false;
+    }
+    let Some(node) = node_mut(tree, id) else {
+        return false;
+    };
+    if node.is_group() {
+        return false;
+    }
+    node.name = name.chars().take(80).collect();
+    node.path = path;
+    true
+}
+
+/// Every group, as `(id, label)`, except `skip` and anything inside it.
+pub(crate) fn group_targets(tree: &[Bookmark], skip: &[usize]) -> Vec<(Vec<usize>, String)> {
+    fn walk(
+        nodes: &[Bookmark],
+        prefix: &[usize],
+        skip: &[usize],
+        out: &mut Vec<(Vec<usize>, String)>,
+    ) {
+        for (index, node) in nodes.iter().enumerate() {
+            if !node.is_group() {
+                continue;
+            }
+            let mut id = prefix.to_vec();
+            id.push(index);
+            if id.as_slice() == skip || (!skip.is_empty() && id.starts_with(skip)) {
+                continue;
+            }
+            out.push((id.clone(), label_of(node)));
+            walk(&node.children, &id, skip, out);
+        }
+    }
+    let mut out = Vec::new();
+    walk(tree, &[], skip, &mut out);
+    out
+}
+
 /// `zone`: 0 before `onto`, 1 into `onto` when it is a group, 2 after `onto`.
 /// On success, the moved node's id afterwards.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the bar adds links; reordering on the bar is left for the manager"
-    )
-)]
 pub(crate) fn apply_drop(
     tree: &mut Vec<Bookmark>,
     from: &[usize],
@@ -257,7 +298,7 @@ pub(crate) fn apply_drop(
     not(test),
     expect(
         dead_code,
-        reason = "the bar adds links; reordering on the bar is left for the manager"
+        reason = "the bar moves into a group or after a link; the pointer thirds stay for tests"
     )
 )]
 pub(crate) fn drop_zone(group: bool, y: i32, height: i32) -> u8 {
@@ -276,24 +317,10 @@ pub(crate) fn drop_zone(group: bool, y: i32, height: i32) -> u8 {
     }
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "used by apply_drop, which the bar does not call yet"
-    )
-)]
 fn is_group_id(tree: &[Bookmark], id: &[usize]) -> bool {
     node_ref(tree, id).is_some_and(Bookmark::is_group)
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "used by apply_drop, which the bar does not call yet"
-    )
-)]
 fn child_len(tree: &[Bookmark], parent: &[usize]) -> usize {
     if parent.is_empty() {
         return tree.len();
@@ -341,13 +368,6 @@ fn take_node(tree: &mut Vec<Bookmark>, id: &[usize]) -> Option<Bookmark> {
     rec(tree, parent, index)
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "used by apply_drop, which the bar does not call yet"
-    )
-)]
 fn adjust(path: &[usize], removed: &[usize]) -> Option<Vec<usize>> {
     if !removed.is_empty() && path.starts_with(removed) {
         return None;
@@ -552,7 +572,7 @@ mod tests {
         let mut tree = Vec::new();
         let group = insert_group(&mut tree, &[], 0, "Places").unwrap();
         assert!(add_named(&mut tree, r"C:\A", "", false));
-        add_links(&mut tree, &group, &[PathBuf::from(r"C:\B")]);
+        add_links(&mut tree, &group, usize::MAX, &[PathBuf::from(r"C:\B")]);
         assert_eq!(tree[0].children.len(), 1);
         assert!(rename_at(&mut tree, &group, "  Desk  "));
         assert_eq!(tree[0].name, "Desk");
@@ -566,13 +586,30 @@ mod tests {
     }
 
     #[test]
+    fn a_link_can_be_edited_and_a_group_lists_other_groups() {
+        let mut tree = Vec::new();
+        let group = insert_group(&mut tree, &[], 0, "Places").unwrap();
+        assert!(add_named(&mut tree, r"C:\A", "A", false));
+        assert!(edit_at(&mut tree, &[1], "Notes", r"C:\Notes\"));
+        assert_eq!(tree[1].name, "Notes");
+        assert_eq!(tree[1].path, r"C:\Notes");
+        assert!(!edit_at(&mut tree, &group, "Renamed", r"C:\Nope"));
+        let targets = group_targets(&tree, &group);
+        assert!(targets.is_empty());
+        let _ = insert_group(&mut tree, &[], 1, "Other");
+        let targets = group_targets(&tree, &group);
+        assert_eq!(targets.len(), 1);
+        assert_eq!(targets[0].1, "Other");
+    }
+
+    #[test]
     fn a_drop_moves_before_into_and_after_a_group() {
         let mut tree = vec![
             Bookmark::leaf(r"C:\A", "", false),
             Bookmark::group("Box"),
             Bookmark::leaf(r"C:\C", "", false),
         ];
-        add_links(&mut tree, &[1], &[PathBuf::from(r"C:\B")]);
+        add_links(&mut tree, &[1], usize::MAX, &[PathBuf::from(r"C:\B")]);
         let moved = apply_drop(&mut tree, &[2], &[0], 0).unwrap();
         assert_eq!(moved, vec![0]);
         assert_eq!(tree[0].path, r"C:\C");

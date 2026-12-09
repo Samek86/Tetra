@@ -512,13 +512,19 @@ impl Workspace {
             .filter(|p| self.shows(&p.owner))?
             .panel
             .clone();
-        let strip = self.tab_strip_under_bar(window, cx).map(|strip| {
+        let strip = self.tab_strip_under_bar(window, cx);
+        let bookmarks =
+            Self::bookmarks_bar_shown(cx).then(|| self.render_bookmarks_bar(window, cx));
+        let chrome = (strip.is_some() || bookmarks.is_some()).then(|| {
             div()
                 .absolute()
                 .top(theme::h_bar())
                 .left_0()
                 .right_0()
-                .child(strip)
+                .flex()
+                .flex_col()
+                .children(strip)
+                .children(bookmarks)
         });
         Some(
             div()
@@ -528,7 +534,7 @@ impl Workspace {
                 .h_full()
                 .flex()
                 .child(panel)
-                .children(strip)
+                .children(chrome)
                 .into_any_element(),
         )
     }
@@ -937,11 +943,17 @@ impl SettingsPanel {
         true
     }
 
-    /// Room under the title row for the window's tab strip, while the tabs are on top: the
-    /// workspace draws the strip over it (`Workspace::render_settings_page`), as tall as the
-    /// title row.
+    /// Room under the title row for the window's tab strip and the bookmarks bar: the workspace
+    /// draws both over it (`Workspace::render_settings_page`).
     fn strip_room(cx: &App) -> Option<gpui::Div> {
-        Workspace::strip_own_row(cx).then(|| div().h(theme::h_bar()).flex_none())
+        let mut height = gpui::px(0.);
+        if Workspace::strip_own_row(cx) {
+            height += theme::h_bar();
+        }
+        if Workspace::bookmarks_bar_shown(cx) {
+            height += theme::h_row();
+        }
+        (height > gpui::px(0.)).then(|| div().h(height).flex_none())
     }
 
     /// Settings top bar: title, the search box between drag areas, caption buttons. With the tabs

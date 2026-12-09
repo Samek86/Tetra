@@ -775,7 +775,6 @@ impl Workspace {
             .collect()
     }
 
-    #[cfg(test)]
     pub(crate) fn active_pane(&self) -> usize {
         self.tabs[self.active].active_pane
     }

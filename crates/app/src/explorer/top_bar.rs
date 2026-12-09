@@ -46,17 +46,19 @@ use crate::assets::Icon;
 use crate::theme;
 use crate::workspace::TooltipBelowExt as _;
 
-/// The tab strip is drawn in the title bar (tabs on top, placed there): the window draws the
-/// title row, and the search is in each pane's path box.
+/// Tabs used to be drawn inside the title bar. Both horizontal places now use the same rows:
+/// the title bar, then the tab strip as its own row, then the bookmarks bar. The search stays
+/// in the title row.
 pub(crate) fn tabs_in_title_bar(cx: &gpui::App) -> bool {
     cx.try_global::<crate::settings::GlobalSettings>()
         .is_some_and(|g| tabs_in_title_bar_of(&g.0.read(cx).settings))
 }
 
-/// [`tabs_in_title_bar`] for `settings`.
+/// [`tabs_in_title_bar`] for `settings`. Always false: `TabStripPlace::TitleBar` renders as the
+/// own-row strip under the title, so the title bar stays a drag target.
 pub(crate) fn tabs_in_title_bar_of(settings: &crate::settings::Settings) -> bool {
-    settings.tab_layout == crate::settings::TabLayout::Horizontal
-        && settings.tab_strip_place == crate::settings::TabStripPlace::TitleBar
+    let _ = settings;
+    false
 }
 
 /// Where the active pane's path box was drawn last, and its pane bar. The pages with a search box
@@ -469,7 +471,11 @@ impl Explorer {
         .child(gear)
         .child(Self::title_drag("settings-gap", cx).w(theme::s_8()))
         .child(super::view::buttons::caption_group(window))
-        .child(Self::title_drag("title-end", cx).w(theme::s_8()))
+        .child(
+            Self::title_drag("title-end", cx)
+                .debug_selector(|| "title-end".to_owned())
+                .w(theme::s_8()),
+        )
         .into_any_element()
     }
 
@@ -537,6 +543,7 @@ impl Explorer {
         let band = (theme::h_bar() - theme::h_ctl()) / 2.;
         [
             Self::title_drag("title-band-top", cx)
+                .debug_selector(|| "title-band-top".to_owned())
                 .absolute()
                 .top_0()
                 .left_0()

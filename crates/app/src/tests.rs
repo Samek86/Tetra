@@ -568,9 +568,37 @@ impl FakeShell {
     }
 }
 
+fn same_pin(have: &Path, path: &Path) -> bool {
+    have.to_string_lossy()
+        .eq_ignore_ascii_case(&path.to_string_lossy())
+}
+
 impl Shell for FakeShell {
     fn quick_access_pinned(&self) -> Option<Vec<PathBuf>> {
         self.quick_access.lock().clone()
+    }
+
+    fn pin_quick_access(&self, path: &Path) -> bool {
+        if path.as_os_str().is_empty() {
+            return false;
+        }
+        let mut pins = self.quick_access.lock();
+        let list = pins.get_or_insert_with(Vec::new);
+        if list.iter().any(|have| same_pin(have, path)) {
+            return true;
+        }
+        list.insert(0, path.to_path_buf());
+        true
+    }
+
+    fn unpin_quick_access(&self, path: &Path) -> bool {
+        let mut pins = self.quick_access.lock();
+        let Some(list) = pins.as_mut() else {
+            return false;
+        };
+        let before = list.len();
+        list.retain(|have| !same_pin(have, path));
+        list.len() != before
     }
 
     fn load_places(&self) -> Vec<Place> {

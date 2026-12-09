@@ -332,11 +332,10 @@ impl Workspace {
             .min_w_0()
             .h_full()
             .children(title_row)
-            .when(
-                !Self::tabs_in_title(cx) && Self::bookmarks_bar_shown(cx),
-                |column| column.child(self.render_bookmarks_bar(window, cx)),
-            )
             .children(self.tab_strip_under_bar(window, cx))
+            .when(Self::bookmarks_bar_shown(cx), |column| {
+                column.child(self.render_bookmarks_bar(window, cx))
+            })
             .child(self.render_pane_area(window, cx))
             .into_any_element()
     }
