@@ -99,6 +99,7 @@ fn new_folder_runs_in_the_active_pane(cx: &mut TestAppContext) {
     settle(cx);
     assert_eq!(ws.update(cx, |ws, _| ws.active_pane()), 1);
 
+    screen::connect(cx);
     screen::click(cx, &t!("ctx.new_folder"));
     wait_until(cx, &right, "renaming the new folder", |v| {
         v.renaming.is_some()

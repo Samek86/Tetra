@@ -1109,22 +1109,10 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let bounds = Rc::clone(&self.path_bar.bounds);
-        // Pages with the tabs in the title bar put their search box on this bar
-        // (`page_search_slot`).
-        let page_slot = (self.display.search_in_path && self.pane.active).then(|| {
-            cx.default_global::<super::top_bar::PathBoxSlot>()
-                .path
-                .clone()
-        });
         // Menus and autocomplete line up with the bar: draw once more when it moves or resizes.
         let capture = canvas(
             move |b, window, _| {
                 if bounds.replace(b) != b {
-                    window.refresh();
-                }
-                if let Some(slot) = &page_slot
-                    && slot.replace(b) != b
-                {
                     window.refresh();
                 }
             },

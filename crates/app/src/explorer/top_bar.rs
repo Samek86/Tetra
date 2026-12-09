@@ -575,6 +575,10 @@ impl Explorer {
             .or_else(|| self.top_row.path_said.clone());
         // The path bar is a stop of its own: built before the row's buttons are recorded.
         let path = self.render_path_slot(compact, search, window, cx);
+        // The active pane's path box is where the pages put their search box (tabs in the title
+        // bar). Home's path row is not this one, so opening Home does not move the slot.
+        let path_box = (self.display.search_in_path && self.pane.active)
+            .then(|| Rc::clone(&cx.default_global::<PathBoxSlot>().path));
         // The row's buttons are recorded as they are built (see `explorer/toolbar.rs`).
         let held = self.toolbar.focus.is_focused(window);
         self.toolbar
@@ -629,6 +633,7 @@ impl Explorer {
                     .h_full()
                     // The path box keeps its own menus: what it doesn't take stays its own.
                     .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+                    .children(path_box.as_ref().map(|slot| measure(slot)))
                     .child(path),
             )
             .into_any_element()
