@@ -131,14 +131,14 @@ impl Workspace {
                     cx.on_next_frame(window, |this, window, cx| {
                         this.focus_active(window, cx);
                         #[cfg(test)]
-                        gear_trace(&format!(
-                            "next list={} settings={}",
-                            this.active_view()
-                                .read(cx)
-                                .focus_handle(cx)
-                                .is_focused(window),
-                            this.settings_open()
-                        ));
+                        {
+                            use gpui::Focusable as _;
+                            gear_trace(&format!(
+                                "next list={} settings={}",
+                                this.active_view().focus_handle(cx).is_focused(window),
+                                this.settings_open()
+                            ));
+                        }
                     });
                     #[cfg(test)]
                     gear_trace(&format!("closed open_now={}", this.settings_open()));
