@@ -126,6 +126,7 @@ mod touch;
 mod views;
 #[cfg(windows)]
 mod virtual_drop;
+mod watch_window;
 mod whats_new;
 mod windows;
 mod workspaces_more;

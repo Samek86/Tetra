@@ -1553,6 +1553,17 @@ cmd.compare_folders:
   ru: "Сравнить папки"
   fr: "Comparer les dossiers"
   ko: "폴더 비교"
+cmd.folder_watch:
+  en: Folder watch
+  zh-TW: 資料夾監看
+  zh-CN: 文件夹监视
+  de: Ordnerüberwachung
+  es: Vigilar carpetas
+  pt-BR: Monitorar pastas
+  ja: フォルダー監視
+  ru: "Наблюдение за папками"
+  fr: "Surveillance de dossiers"
+  ko: "폴더 감시"
 cmd.toggle_sidebar:
   en: Collapse or expand the sidebar
   zh-TW: 收合或展開側邊欄

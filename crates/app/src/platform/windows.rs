@@ -5,6 +5,7 @@
 pub(crate) mod excel;
 pub(crate) mod folder_com;
 pub(crate) mod folder_handler;
+pub(crate) mod folder_watch;
 pub(crate) mod machine_class;
 pub(crate) mod pipe;
 mod remote_clip;

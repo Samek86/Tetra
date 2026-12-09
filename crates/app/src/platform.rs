@@ -29,6 +29,7 @@
 #[cfg(windows)]
 pub(crate) mod context_menu;
 pub(crate) mod excel;
+pub(crate) mod folder_watch;
 pub(crate) mod hotkey;
 pub(crate) mod http;
 pub(crate) mod sys;

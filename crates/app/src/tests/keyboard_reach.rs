@@ -600,6 +600,11 @@ const NOT_SURFACES: &[(&str, &str)] = &[
         "dialog-role:properties/view.rs",
         "the Properties window, a window of its own:          properties_window::a_screen_reader_is_in_the_properties_from_the_start",
     ),
+    (
+        "dialog-role:watch/window.rs",
+        "the folder watch window, a window of its own: watch_window::a_screen_reader_is_in_the_watch_from_the_start. \
+         The add buttons open the system file dialog, so this walk does not press them",
+    ),
 ];
 
 fn surface(name: &str) -> &'static Surface {

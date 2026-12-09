@@ -287,6 +287,13 @@ The menus of a tab, a sidebar row, the Back and Forward history and the cards on
 
 Open a folder in a split from Go to folder with Shift+Enter.
 
+## Folder watch
+
+| Keys | Action |
+| --- | --- |
+| Ctrl+Shift+W | Folder watch. Folders and files are watched only while Tetra is running |
+| Esc | Close the folder watch window |
+
 ## Settings
 
 | Keys | Action |
