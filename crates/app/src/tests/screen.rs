@@ -272,7 +272,7 @@ fn the_screen_reads_and_presses_the_window(cx: &mut gpui::TestAppContext) {
     let (ws, cx) = setup_workspace(cx, fs, r"C:\w");
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\w"));
-    cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(900.)));
+    cx.simulate_resize(gpui::size(gpui::px(1800.), gpui::px(900.)));
     connect(cx);
 
     let screen = Screen::read(cx);

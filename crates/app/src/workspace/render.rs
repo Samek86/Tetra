@@ -399,6 +399,7 @@ impl Workspace {
                 .min_w_0()
                 .h_full()
                 .child(self.render_title_tabs(window, cx))
+                .child(self.render_command_row(window, cx))
                 .child(div().flex().flex_1().min_h_0().child(content))
                 .into_any_element()
         } else {

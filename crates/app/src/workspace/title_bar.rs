@@ -43,14 +43,31 @@ impl Workspace {
         theme::sidebar_collapsed()
     }
 
+    /// The command menu under the title tabs. A page that covers the panes greys every button.
+    pub(super) fn render_command_row(
+        &self,
+        window: &mut gpui::Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let folder = self.page_focus(cx).is_none();
+        let view = self.active_view().clone();
+        view.update(cx, |explorer, cx| {
+            explorer.render_command_row(folder, window, cx)
+        })
+    }
+
     /// How tall the rows above the panes (or the page) are: the title row, and the tab strip's
     /// own row under it.
     pub(super) fn top_rows_height(cx: &App) -> gpui::Pixels {
+        let mut rows = 1.;
         if Self::strip_own_row(cx) {
-            theme::h_bar() * 2.
-        } else {
-            theme::h_bar()
+            rows += 1.;
         }
+        // Tabs in the title bar: the command menu is a row under the tabs.
+        if Self::tabs_in_title(cx) {
+            rows += 1.;
+        }
+        theme::h_bar() * rows
     }
 
     /// The window buttons at the end of a page's own title row; none with the tabs in the title
@@ -115,7 +132,7 @@ impl Workspace {
                     .w((inset - name_w - theme::s_2() * gaps).max(theme::s_2()))
                     .into_any_element(),
                 div()
-                    .flex_shrink(1.)
+                    .flex_none()
                     .w(width)
                     .min_w(theme::h_ctl() * 3.)
                     .child(search)

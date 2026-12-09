@@ -96,6 +96,7 @@ pub(crate) fn bind_keys(cx: &mut gpui::App) {
         "HomePage",
         "RecycleBin",
         "Toolbar",
+        "TitleMenu",
         "PageSearch",
     ] {
         cx.bind_keys([
@@ -283,6 +284,9 @@ impl Workspace {
         if view.toolbar_held(window) {
             return Region::Toolbar;
         }
+        if view.title_menu_held(window) {
+            return Region::TitleMenu;
+        }
         if view.error_toast_held(window) {
             return Region::Notice;
         }
@@ -346,6 +350,9 @@ impl Workspace {
         if view.toolbar_held(window) {
             return Some(Stop::Toolbar);
         }
+        if view.title_menu_held(window) {
+            return Some(Stop::TitleMenu);
+        }
         match view.typing_in(window, cx) {
             Some(crate::explorer::TypingIn::PathBar) => return Some(Stop::PathBar),
             Some(crate::explorer::TypingIn::Search) => return Some(Stop::Search),
@@ -382,7 +389,13 @@ impl Workspace {
         // aren't drawn, so the keyboard can't be left on them. A page's own search box (#559) is
         // reached with Ctrl+F and F6, and isn't in the round either (see `step_stop`).
         if !page {
-            ring.extend([Stop::PathBar, Stop::Toolbar, Stop::Search]);
+            ring.extend([Stop::PathBar, Stop::Toolbar, Stop::TitleMenu, Stop::Search]);
+        } else if Self::tabs_in_title(cx) {
+            // The menu is a row under the title tabs, still drawn over a page.
+            ring.push(Stop::TitleMenu);
+            if !Self::sidebar_takes_keys(cx) && self.shown_page_search(cx).is_some() {
+                ring.push(Stop::Search);
+            }
         } else if !Self::sidebar_takes_keys(cx) && self.shown_page_search(cx).is_some() {
             // With the sidebar collapsed the page would be the only stop and Tab would go
             // nowhere: its search box is in the round then (#795).
@@ -471,6 +484,7 @@ impl Workspace {
                 }
             }
             Stop::Toolbar => self.focus_region(Region::Toolbar, window, cx),
+            Stop::TitleMenu => self.focus_region(Region::TitleMenu, window, cx),
             Stop::Sidebar => self.focus_region(Region::Sidebar, window, cx),
             Stop::PathBar => self.focus_region(Region::PathBar, window, cx),
             Stop::Search => self.focus_region(Region::Search, window, cx),
@@ -490,6 +504,7 @@ impl Workspace {
         let drawn = |region: Region| match region {
             Region::Sidebar => sidebar,
             Region::Toolbar => !page,
+            Region::TitleMenu => !page || Self::tabs_in_title(cx),
             Region::PathBar => !page || self.home_open(),
             Region::Search => !page || self.shown_page_search(cx).is_some(),
             // Only while an error is up (#795).
@@ -541,6 +556,7 @@ impl Workspace {
                 }),
             },
             Region::Toolbar => view.update(cx, |e, cx| e.focus_toolbar(window, cx)),
+            Region::TitleMenu => view.update(cx, |e, cx| e.focus_title_menu(window, cx)),
             Region::Search => {
                 if !self.focus_page_search(window, cx) {
                     view.update(cx, |e, cx| {
@@ -832,6 +848,8 @@ enum Stop {
     PathBar,
     /// The pane row: the button the row is on is the stop.
     Toolbar,
+    /// The title bar's command menu.
+    TitleMenu,
     /// The search box, or its panel.
     Search,
 }
@@ -844,17 +862,20 @@ enum Region {
     PathBar,
     /// The pane row's buttons, beside the path bar.
     Toolbar,
+    /// The title bar's command menu, before the search box.
+    TitleMenu,
     Search,
     /// The error toast's buttons, while one is up (#795).
     Notice,
 }
 
 impl Region {
-    const ORDER: [Self; 6] = [
+    const ORDER: [Self; 7] = [
         Self::List,
         Self::Sidebar,
         Self::PathBar,
         Self::Toolbar,
+        Self::TitleMenu,
         Self::Search,
         Self::Notice,
     ];

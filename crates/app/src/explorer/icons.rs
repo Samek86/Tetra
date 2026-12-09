@@ -176,17 +176,6 @@ impl IconSize {
         }
     }
 
-    /// Tooltip of the view switcher's Icons button, with the shortcut of a named size.
-    pub(crate) fn tooltip(self) -> Cow<'static, str> {
-        match self.named() {
-            Some(Named::Small) => t!("ctx.view_icons_small"),
-            Some(Named::Medium) => t!("ctx.view_icons_medium"),
-            Some(Named::Large) => t!("ctx.view_icons"),
-            Some(Named::ExtraLarge) => t!("ctx.view_icons_xl"),
-            None => t!("ctx.view_icons_custom", px = self.0),
-        }
-    }
-
     /// The width the photo wall's columns are asked at for this size (#289): twice the icon's,
     /// so large icons (the default) make columns of about 176 px, small ones a dense overview and
     /// the largest 512 px columns. The wall's columns then fill the list's width.
