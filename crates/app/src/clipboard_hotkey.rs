@@ -257,8 +257,9 @@ fn expand_env_windows(src: &str) -> String {
     let wide_src = wide(src);
     let mut buf = vec![0u16; 32_768];
     // SAFETY: wide_src is NUL-terminated and buf is writable. Reads this process's environment.
-    let wrote = unsafe { ExpandEnvironmentStringsW(PCWSTR(wide_src.as_ptr()), Some(&mut buf)) };
-    let n = usize::from(wrote);
+    // `as usize`: `From<u32>` is not implemented for `usize` (same cast as `WinShell::expand_env`).
+    let n =
+        unsafe { ExpandEnvironmentStringsW(PCWSTR(wide_src.as_ptr()), Some(&mut buf)) } as usize;
     if n == 0 || n > buf.len() {
         return src.to_owned();
     }
