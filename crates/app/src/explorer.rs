@@ -719,6 +719,14 @@ pub(crate) enum ExplorerEvent {
     SplitRight,
     /// The ↓ button: open this pane's folder in a new row under it.
     SplitBelow,
+    /// The title bar's "Close pane": close the active pane of this split tab.
+    ClosePane,
+    /// The title bar's "Duplicate tab".
+    DuplicateTab,
+    /// The title bar's tab-color list picked `color` (`None` clears it).
+    SetTabColor(Option<u32>),
+    /// Right-click on the title bar menu: open the layout editor on the title-bar section.
+    EditTitleMenu,
     /// A press on the pane number. A short one focuses the pane; a drag moves it.
     BadgePress {
         position: gpui::Point<Pixels>,

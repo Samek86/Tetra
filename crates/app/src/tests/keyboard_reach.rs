@@ -539,6 +539,29 @@ const SURFACES: &[Surface] = &[
         sources: &[],
     },
     Surface {
+        name: "bookmark list",
+        kind: Kind::List,
+        open: |_, cx| {
+            cx.update(|_, cx| {
+                crate::settings::SettingsStore::global(cx).update(cx, |store, cx| {
+                    store.update(
+                        |settings| {
+                            let mut group = crate::bookmarks::Bookmark::group("Work");
+                            group
+                                .children
+                                .push(crate::bookmarks::Bookmark::leaf(r"C:\w", "Folder", false));
+                            settings.bookmarks = Some(vec![group]);
+                        },
+                        cx,
+                    );
+                });
+            });
+            // The page takes the keyboard. Enter opens the group; the menu key opens its menu.
+            cx.simulate_keystrokes("ctrl-shift-o");
+        },
+        sources: &["list:workspace/bookmark_manager.rs"],
+    },
+    Surface {
         name: "search results",
         kind: Kind::List,
         open: |ws, cx| {
@@ -1162,6 +1185,7 @@ keyboard_reach_tests! {
     path_bar_menu_by_keyboard => "path bar menu",
     file_list_by_keyboard => "file list",
     recycle_list_by_keyboard => "Recycle Bin list",
+    bookmark_list_by_keyboard => "bookmark list",
     search_results_by_keyboard => "search results",
     home_cards_by_keyboard => "Home cards",
     settings_search_by_keyboard => "settings search results",

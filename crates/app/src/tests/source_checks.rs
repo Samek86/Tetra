@@ -283,6 +283,13 @@ const STAYS_LOCAL: &[&str] = &[
     // A pane bar button as the layout editor draws it, a picture to drag (its handle is the
     // editor's), never pressed.
     "workspace/edit_layout.rs bar_button",
+    // The title-bar editor's cards: a picture to drag, a lock or an ×, not a Button. The
+    // pointer, the keyboard and screen readers are the editor's.
+    "workspace/toolbar_edit.rs bar_card",
+    "workspace/toolbar_edit.rs sep_card",
+    "workspace/toolbar_edit.rs remove_button",
+    "workspace/toolbar_edit.rs palette_card",
+    "workspace/toolbar_edit.rs separator_card",
     // Not a switch control: a text field row for the message sent on a selection change (the
     // external previewer's "Switch" line), drawn with the same command field as its neighbours.
     "workspace/settings_panel/files.rs external_preview_switch",

@@ -164,13 +164,17 @@ impl Default for BookmarksUi {
     }
 }
 
-struct LinkItem {
-    path: PathBuf,
-    label: String,
-    icon: Icon,
+pub(super) struct LinkItem {
+    pub(super) path: PathBuf,
+    pub(super) label: String,
+    pub(super) icon: Icon,
 }
 
 impl Workspace {
+    pub(super) fn close_bookmark_menu(&mut self) {
+        self.bookmarks.menu = None;
+    }
+
     pub(super) fn bookmarks_bar_shown(cx: &App) -> bool {
         SettingsStore::try_global(cx).is_none_or(|store| store.read(cx).settings.show_bookmarks_bar)
     }
@@ -810,9 +814,10 @@ impl Workspace {
             t!("bookmarks.move_to").into_owned(),
             Icon::Folder,
             commands.move_to && acted_can_move(act.as_ref(), tree),
-            ws,
+            ws.clone(),
             move |this, event, _, cx| this.open_move(act_move.as_ref(), event.position(), cx),
         ));
+        rows.push(manage_row(ws, cx));
         rows
     }
 
@@ -978,7 +983,7 @@ impl Workspace {
         self.open_saved(path, false, new_tab, window, cx);
     }
 
-    fn open_saved(
+    pub(super) fn open_saved(
         &mut self,
         path: PathBuf,
         file: bool,
@@ -1297,7 +1302,11 @@ impl Workspace {
         cx.notify();
     }
 
-    fn with_bookmarks(&mut self, cx: &mut Context<Self>, edit: impl FnOnce(&mut Vec<Bookmark>)) {
+    pub(super) fn with_bookmarks(
+        &mut self,
+        cx: &mut Context<Self>,
+        edit: impl FnOnce(&mut Vec<Bookmark>),
+    ) {
         let places = Arc::clone(&self.active_view().read(cx).places);
         SettingsStore::global(cx).update(cx, |store, cx| {
             store.update(
@@ -1612,7 +1621,7 @@ fn drop_is(kind: &PanelKind, source: &Source) -> bool {
     }
 }
 
-fn quick_links(cx: &App) -> Vec<LinkItem> {
+pub(super) fn quick_links(cx: &App) -> Vec<LinkItem> {
     let pins = crate::quick_access::cached_pins(cx);
     let names = SettingsStore::try_global(cx).map_or_else(Names::default, |store| {
         store.read(cx).settings.place_names.clone()
@@ -1627,7 +1636,7 @@ fn quick_links(cx: &App) -> Vec<LinkItem> {
 }
 
 impl Workspace {
-    fn pc_entries(&self, cx: &App) -> Vec<LinkItem> {
+    pub(super) fn pc_entries(&self, cx: &App) -> Vec<LinkItem> {
         let places = Arc::clone(&self.active_view().read(cx).places);
         let (names, shares, remotes) = {
             let Some(store) = SettingsStore::try_global(cx) else {
@@ -1800,6 +1809,27 @@ fn user_link_row(
         let node = node.clone();
         let _ = menu_ws.update(cx, |this, cx| {
             this.open_menu(PanelKind::Context(Target::User(node)), event.position, cx);
+        });
+    })
+    .into_any_element()
+}
+
+fn manage_row(ws: gpui::WeakEntity<Workspace>, cx: &App) -> AnyElement {
+    let shortcut = crate::commands::find("open_bookmark_manager").and_then(|command| {
+        let store = SettingsStore::try_global(cx);
+        let overrides = store.as_ref().map_or_else(Default::default, |store| {
+            store.read(cx).settings.shortcuts.clone()
+        });
+        crate::commands::shown_key(command, &overrides, cx).map(SharedString::from)
+    });
+    let mut row =
+        MenuRow::new("bookmark-manage", t!("bookmarks.manage").into_owned()).icon(Icon::Pin);
+    if let Some(shortcut) = shortcut {
+        row = row.shortcut(shortcut);
+    }
+    row.on_click(move |_, window, cx| {
+        let _ = ws.update(cx, |this, cx| {
+            this.open_bookmark_manager(&super::OpenBookmarkManager, window, cx);
         });
     })
     .into_any_element()

@@ -12,10 +12,9 @@ use gpui::{
 use rust_i18n::t;
 
 use super::Sidebar;
-use super::sections::{section_id, section_label, section_rule};
+use super::sections::{section_id, section_rule};
 use super::tabs::tab_layout_button;
 use crate::a11y::A11yExt as _;
-use crate::assets::Icon;
 use crate::explorer::drop_policy::Target as DropTarget;
 use crate::layout::Item;
 use crate::settings::{SettingsStore, SidebarSection};
@@ -403,8 +402,8 @@ impl Sidebar {
         items
     }
 
-    /// The tabs' heading: its title and the saved workspace's name, New tab, the workspaces and
-    /// the button that puts the tabs on top. A section of its own, which Shift+Alt with Up and
+    /// The tabs' heading: the Tetra mark and the saved workspace's name, New tab, the workspaces
+    /// and the button that puts the tabs on top. A section of its own, which Shift+Alt with Up and
     /// Down and its menu move among the others (R-10).
     pub(super) fn tabs_heading(&self) -> AnyElement {
         let layout = &self.props.tabs.layout;
@@ -450,11 +449,20 @@ impl Sidebar {
                             .min_w_0()
                             .flex()
                             .items_center()
-                            .child(section_label(
-                                "tabs-header",
-                                Icon::TabsSide,
-                                t!("sidebar.tabs"),
-                            ))
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .h(theme::h_row_side())
+                                    .pl(theme::s_8())
+                                    .pr(theme::s_8())
+                                    .flex()
+                                    .items_center()
+                                    .child(
+                                        crate::brand::mark_image().debug_selector(|| {
+                                            "tabs-header-logo".to_owned()
+                                        }),
+                                    ),
+                            )
                             .children(
                                 super::super::saved::workspace_label_of(
                                     self.props.workspace_name.clone(),
