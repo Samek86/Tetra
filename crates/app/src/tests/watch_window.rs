@@ -54,7 +54,7 @@ fn a_screen_reader_is_in_the_watch_from_the_start(cx: &mut TestAppContext) {
 /// Tab reaches the row, Space is not required: the stop and delete buttons change the list.
 #[gpui::test]
 fn a_row_can_be_stopped_and_deleted(cx: &mut TestAppContext) {
-    let (view, cx) = open_watch(cx);
+    let (_view, cx) = open_watch(cx);
     let store = cx.update(|_, cx| WatchStore::global(cx));
     let id = cx.update(|_, cx| store.read(cx).rows()[0].id);
     let stop = cx
@@ -70,7 +70,6 @@ fn a_row_can_be_stopped_and_deleted(cx: &mut TestAppContext) {
     cx.simulate_click(delete.center(), Modifiers::none());
     cx.run_until_parked();
     assert!(cx.update(|_, cx| store.read(cx).rows().is_empty()));
-    let _ = view;
 }
 
 /// Ctrl+Shift+W opens one window, and running the command again does not open a second.

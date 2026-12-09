@@ -73,6 +73,9 @@ pub(crate) fn start(
 ) -> Option<WatchThread> {
     // SAFETY: no name, so no string pointer. The joiner closes the handle.
     let stop = unsafe { CreateEventW(None, true, false, None) }.ok()?;
+    // `HANDLE` is `*mut c_void`, which is not `Send`. The thread and the joiner share the
+    // integer value and rebuild the handle where they use it.
+    let stop_bits = stop.0 as isize;
     let ready = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let ready_thread = Arc::clone(&ready);
@@ -84,9 +87,15 @@ pub(crate) fn start(
                 std::thread::yield_now();
             }
             if shared.gen_live(id, generation) {
-                if let Some(status) =
-                    engine::run(&shared, id, generation, &path, subfolders, file, stop)
-                {
+                if let Some(status) = engine::run(
+                    &shared,
+                    id,
+                    generation,
+                    &path,
+                    subfolders,
+                    file,
+                    handle(stop_bits),
+                ) {
                     shared.set_status(id, generation, status);
                 }
             }
@@ -97,12 +106,12 @@ pub(crate) fn start(
         Err(err) => {
             log::error!("folder watch: {err}");
             // SAFETY: the thread never started, so this is the only close.
-            let _ = unsafe { CloseHandle(stop) };
+            let _ = unsafe { CloseHandle(handle(stop_bits)) };
             return None;
         }
     };
     Some(WatchThread {
-        stop: stop.0 as isize,
+        stop: stop_bits,
         ready,
         done,
         join: Some(join),

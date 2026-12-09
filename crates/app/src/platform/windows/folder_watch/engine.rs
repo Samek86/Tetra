@@ -45,7 +45,7 @@ struct Aligned([u8; BUF]);
 
 pub(super) fn classify(path: &str) -> Probe {
     let attr = attributes(path);
-    if attr == INVALID_FILE_ATTRIBUTES.0 {
+    if attr == INVALID_FILE_ATTRIBUTES {
         if path.starts_with(r"\\") {
             return Probe::Unknown;
         }
@@ -65,7 +65,7 @@ pub(super) fn classify(path: &str) -> Probe {
 /// `Some` when this folder should not be watched (`Missing` or `Failed`).
 fn directory_status(path: &str) -> Option<Status> {
     let attr = attributes(path);
-    if attr == INVALID_FILE_ATTRIBUTES.0 {
+    if attr == INVALID_FILE_ATTRIBUTES {
         // A share can sit in the redirector for a long time. Leave that to the watch thread.
         if path.starts_with(r"\\") {
             return None;
@@ -86,8 +86,9 @@ fn directory_status(path: &str) -> Option<Status> {
 fn attributes(path: &str) -> u32 {
     let name = wide(path);
     // SAFETY: `name` is NUL-terminated and outlives the call.
-    let attr = unsafe { GetFileAttributesW(PCWSTR(name.as_ptr())) };
-    attr.0
+    // `GetFileAttributesW` returns the attribute bits as `u32`, and `INVALID_FILE_ATTRIBUTES`
+    // is that same `u32`.
+    unsafe { GetFileAttributesW(PCWSTR(name.as_ptr())) }
 }
 
 fn last_error() -> u32 {
@@ -459,7 +460,7 @@ fn file_gone(path: &str) -> bool {
         return false;
     }
     let attr = attributes(path);
-    if attr == INVALID_FILE_ATTRIBUTES.0 {
+    if attr == INVALID_FILE_ATTRIBUTES {
         let err = last_error();
         err == ERROR_FILE_NOT_FOUND.0 || err == ERROR_PATH_NOT_FOUND.0
     } else {

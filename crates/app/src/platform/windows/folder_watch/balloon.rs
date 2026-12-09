@@ -57,6 +57,10 @@ fn balloon_show(
         return false;
     };
     let raw = Interface::as_raw(&unknown);
+    #[expect(
+        clippy::cast_ptr_alignment,
+        reason = "a COM object's first word is a pointer-aligned vtable"
+    )]
     // SAFETY: `raw` is the object just created; the first word is its vtable.
     let base = unsafe { *(raw.cast::<*const IUnkVtbl>()) };
     let mut got: *mut core::ffi::c_void = std::ptr::null_mut();
@@ -65,6 +69,10 @@ fn balloon_show(
     if hr.is_err() || got.is_null() {
         return false;
     }
+    #[expect(
+        clippy::cast_ptr_alignment,
+        reason = "a COM object's first word is a pointer-aligned vtable"
+    )]
     // SAFETY: `got` is the queried interface, whose first word is its vtable.
     let vtbl = unsafe { *(got.cast::<*const BalloonVtbl>()) };
     let title_w = wide(title);
@@ -103,6 +111,10 @@ fn release(pointer: *mut core::ffi::c_void) {
     if pointer.is_null() {
         return;
     }
+    #[expect(
+        clippy::cast_ptr_alignment,
+        reason = "a COM object's first word is a pointer-aligned vtable"
+    )]
     // SAFETY: `pointer` is a live COM object; the first word is its vtable.
     let vtbl = unsafe { *(pointer.cast::<*const IUnkVtbl>()) };
     // SAFETY: `release` is that object's Release.
