@@ -6,7 +6,7 @@ use std::time::{Duration, UNIX_EPOCH};
 use crate::platform::types::PickRequest;
 use crate::platform::types::WindowRef;
 use crate::watch::live::Shared;
-use crate::watch::model::{Probe, format_civil};
+use crate::watch::model::Probe;
 
 /// No thread. `finished` stays false so a row is not marked failed for lack of a watch.
 pub(crate) struct WatchThread;
@@ -68,7 +68,8 @@ pub(crate) fn format_local(ms: i64) -> String {
     let days = secs.div_euclid(86_400);
     let tod = secs.rem_euclid(86_400);
     let (year, month, day) = arke_core::time::civil_from_days(days);
-    format_civil(
+    format!(
+        "{:04}-{:02}-{:02} {:02}:{:02}",
         i32::try_from(year).unwrap_or(0),
         u32::try_from(month).unwrap_or(0),
         u32::try_from(day).unwrap_or(0),

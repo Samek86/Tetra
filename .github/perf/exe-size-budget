@@ -4,6 +4,7 @@
 # 0.11 release build 50,803,200 and a 0.12 one 54,644,224.
 # Session restore adds the same code as the thin budget; raised by 200,000 ahead of the next
 # release build.
+# Folder and file watch adds the same code; raised by 260,000 with exe-size-budget-thin.
 # Raising it is a deliberate change: do it in the pull request that adds the weight, with a reason
 # in the commit message.
-55900000
+56160000

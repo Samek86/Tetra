@@ -359,11 +359,6 @@ pub(crate) fn same_path(a: &str, b: &str) -> bool {
     a.eq_ignore_ascii_case(b)
 }
 
-/// `YYYY-MM-DD HH:MM`, the clock the last-change column shows.
-pub(crate) fn format_civil(year: i32, month: u32, day: u32, hour: u32, minute: u32) -> String {
-    format!("{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}")
-}
-
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct WatchJson {
     pub(crate) path: String,

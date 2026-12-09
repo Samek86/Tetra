@@ -52,7 +52,7 @@ fn balloon_show(
     let iid = GUID::from_u128(0x2159_13cc_57eb_4fab_ab5a_e5fa_7bea_2a6c);
     // SAFETY: the class id is `IUserNotification2`'s, in-process, no outer unknown.
     let Ok(unknown) =
-        (unsafe { CoCreateInstance::<_, IUnknown>(&clsid, None, CLSCTX_INPROC_SERVER) })
+        (unsafe { CoCreateInstance::<_, IUnknown>(&raw const clsid, None, CLSCTX_INPROC_SERVER) })
     else {
         return false;
     };
