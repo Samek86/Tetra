@@ -714,12 +714,24 @@ fn the_whats_new_star_line_only_opens_github(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
     let (ws, cx) = setup_workspace(cx, fs, r"C:\o");
+    // Recent is written when the listing thread reports the folder, which can be a turn after
+    // the window is up. What's new opens another tab on that same folder, so that arrival can
+    // land even later. Settle both before the snapshot: the star line itself writes nothing.
+    let first = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &first, "folder", loaded(r"C:\o"));
     cx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(3000.)));
     ws.update_in(cx, |ws, window, cx| {
         ws.open_whats_new(crate::workspace::whats_new_page::Mode::Browse, window, cx);
     });
-    cx.run_until_parked();
+    for pane in ws.update(cx, |ws, _| ws.tab_views().cloned().collect::<Vec<_>>()) {
+        wait_until(cx, &pane, "tab folder", loaded(r"C:\o"));
+    }
     let before = settings(cx);
+    assert_eq!(
+        before.recent,
+        [std::path::PathBuf::from(r"C:\o")],
+        "the open folder is recent once it has arrived"
+    );
     assert_eq!(opened_urls(cx), Vec::<String>::new());
 
     // The notes can be longer than the window: the line is pressed as a screen reader does,

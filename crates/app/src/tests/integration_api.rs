@@ -307,6 +307,7 @@ fn run_dispatches_allowed_commands_and_refuses_the_others(cx: &mut TestAppContex
         "delete",
         "delete_permanently",
         "new_folder",
+        "new_file",
         "undo",
     ] {
         let (reply, action) = answer(&format!(r#"{{"v":1,"cmd":"run","id":"{blocked}"}}"#));

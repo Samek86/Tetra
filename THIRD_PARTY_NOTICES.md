@@ -144,6 +144,16 @@ https://github.com/Samek86/grids). It turns clipboard text into a Windows folder
 
 Derived from Samek86/grids (Maguro), MIT, © 2026 efww
 
+## Maguro (MIT), new text file
+
+`crates/app/src/explorer/new_file.rs` is derived from Samek86/grids (Maguro,
+https://github.com/Samek86/grids): `folder_can_receive` (`src/toolbar.rs`) and `is_fs`
+(`src/session/model.rs`). Ctrl+Alt+N creates a text file only in a real folder (a drive, a
+share, or a Tetra remote folder), not in search results, This PC, the Recycle Bin, or a
+server's share list. Creating the file, the default name, and the rename are Tetra's.
+
+Derived from Samek86/grids (Maguro), MIT, © 2026 efww
+
 ## Files app (MIT), design reference only
 
 The folder handler registration (`Folder\shell\open` / `explore` with an empty `DelegateExecute`, the

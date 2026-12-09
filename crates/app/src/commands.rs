@@ -377,6 +377,13 @@ pub(crate) static COMMANDS: &[Command] = &[
         ["ctrl-shift-n"],
         crate::explorer::ops::NewFolder
     ),
+    // Stable id `new_file` for the title-bar toolbar's locked new-file button.
+    command!(
+        files "new_file",
+        EXPLORER,
+        ["ctrl-alt-n"],
+        crate::explorer::ops::NewFile
+    ),
     command!(
         files "undo",
         EXPLORER,
