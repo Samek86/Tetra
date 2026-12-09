@@ -85,12 +85,13 @@ impl Workspace {
     }
 
     /// Drag handle on the tab column's right edge. Hidden when the column is (horizontal tabs, or
-    /// the sidebar collapsed).
+    /// the sidebar collapsed), and while it is narrowed to its icons: the width it would drag is
+    /// the one it expands back to.
     pub(super) fn render_tab_column_edge(
         &self,
         cx: &mut Context<Self>,
     ) -> Option<gpui::AnyElement> {
-        if !theme::tab_column_open() {
+        if !theme::tab_column_open() || theme::tab_column_collapsed() {
             return None;
         }
         let left = theme::tab_column_width() - theme::s_4();

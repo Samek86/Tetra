@@ -13,7 +13,7 @@ use rust_i18n::t;
 
 use super::Sidebar;
 use super::sections::{section_id, section_rule};
-use super::tabs::tab_layout_button;
+use super::tabs::tab_column_collapse_button;
 use crate::a11y::A11yExt as _;
 use crate::explorer::drop_policy::Target as DropTarget;
 use crate::layout::Item;
@@ -402,11 +402,13 @@ impl Sidebar {
         items
     }
 
-    /// The tabs' heading: the Tetra mark and the saved workspace's name, New tab, the workspaces
-    /// and the button that puts the tabs on top. A section of its own, which Shift+Alt with Up and
-    /// Down and its menu move among the others (R-10).
+    /// The tabs' heading: the Tetra mark and the saved workspace's name, then the toggle that
+    /// narrows the column to its icons (the workspaces and tabs-on-top buttons moved to the
+    /// menus and the top strip). A section of its own, which Shift+Alt with Up and Down and its
+    /// menu move among the others (R-10).
     pub(super) fn tabs_heading(&self) -> AnyElement {
         let layout = &self.props.tabs.layout;
+        let collapsed = crate::theme::tab_column_collapsed();
         // The tabs don't collapse: they are what's open (hiding the whole sidebar makes room).
         // New tab is a button in the heading, so the row it took goes to the tabs (#301).
         let header = div()
@@ -437,41 +439,48 @@ impl Sidebar {
                     this.open_sidebar_menu(e.position, items, cx);
                 }),
             )
-            .map(|d| match self.pin_drop_zone() {
-                // Dragging an unpinned tab: the heading turns into the pin zone.
-                Some(zone) => d.child(zone.flex_1().min_w_0()),
-                None => d
-                    // The saved workspace this window shows, muted after the heading (#269). The
-                    // line above is the split between the places and the tabs, so no rule here.
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .items_center()
+            .map(|d| {
+                let Some(zone) = self.pin_drop_zone() else {
+                    // Narrowed to its icons: only the toggle, in the middle of the rail.
+                    let d = if collapsed {
+                        d.justify_center()
+                    } else {
+                        d
+                            // The saved workspace this window shows, muted after the heading
+                            // (#269). The line above is the split between the places and the
+                            // tabs, so no rule here.
                             .child(
                                 div()
-                                    .flex_none()
-                                    .h(theme::h_row_side())
-                                    .pl(theme::s_8())
-                                    .pr(theme::s_8())
+                                    .flex_1()
+                                    .min_w_0()
                                     .flex()
                                     .items_center()
                                     .child(
-                                        crate::brand::mark_image().debug_selector(|| {
-                                            "tabs-header-logo".to_owned()
-                                        }),
+                                        div()
+                                            .flex_none()
+                                            .h(theme::h_row_side())
+                                            .pl(theme::s_8())
+                                            .pr(theme::s_8())
+                                            .flex()
+                                            .items_center()
+                                            .child(
+                                                crate::brand::mark_image().debug_selector(|| {
+                                                    "tabs-header-logo".to_owned()
+                                                }),
+                                            ),
+                                    )
+                                    .children(
+                                        super::super::saved::workspace_label_of(
+                                            self.props.workspace_name.clone(),
+                                        )
+                                        .map(|label| label.pr(theme::s_8())),
                                     ),
                             )
-                            .children(
-                                super::super::saved::workspace_label_of(
-                                    self.props.workspace_name.clone(),
-                                )
-                                .map(|label| label.pr(theme::s_8())),
-                            ),
-                    )
-                    .child(Workspace::workspaces_button(self.workspace.clone()))
-                    .child(tab_layout_button(false)),
+                    };
+                    return d.child(tab_column_collapse_button(self.workspace.clone()));
+                };
+                // Dragging an unpinned tab: the heading turns into the pin zone.
+                d.child(zone.flex_1().min_w_0())
             });
         self.nav_row(
             header,

@@ -3,7 +3,9 @@
 //! Shown when tabs are vertical and the sidebar is expanded. A collapsed sidebar (the 52px rail)
 //! hides this column; the window draws the horizontal tab bar instead so the tabs stay reachable,
 //! and the layout toggle on that bar still switches to a permanent horizontal strip. Expanding
-//! the sidebar brings this column back when the setting is still vertical.
+//! the sidebar brings this column back when the setting is still vertical. The heading's toggle
+//! narrows the column to its icons (the same 52px rail width), names and buttons come back with
+//! it.
 //!
 //! Spacing in this column is 4, 8 and 16 only.
 
@@ -24,8 +26,15 @@ impl Sidebar {
         let tabs = &self.props.tabs;
         let active = tabs.rows.get(tabs.active).map(|t| t.id);
         self.tabs_glide.target(active.as_ref());
+        let collapsed = theme::tab_column_collapsed();
         let mut rows: Vec<AnyElement> = (0..tabs.rows.len())
-            .map(|ix| self.render_tab(ix, false, false, cx))
+            .map(|ix| {
+                if collapsed {
+                    self.render_tab_icon(ix, cx)
+                } else {
+                    self.render_tab(ix, false, false, cx)
+                }
+            })
             .collect();
         rows.push(self.new_tab_button());
         let tab_count = rows.len();

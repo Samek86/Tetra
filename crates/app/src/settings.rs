@@ -1154,6 +1154,9 @@ pub(crate) struct Settings {
     /// Dragged tab-column width at 100% scale; 0 is the default (160). Clamped to 96..=320
     /// when applied. Only the vertical tab column uses it.
     pub(crate) tab_column_width: f32,
+    /// The vertical tab column is narrowed to its icons, the heading's toggle. The dragged
+    /// width is kept for when it expands again.
+    pub(crate) tab_column_collapsed: bool,
     /// Height of the sidebar's places (favorites, This PC, Network) above the tabs, dragged on the
     /// line between them, at 100% scale; 0 shares the room by itself (the tabs give way first).
     pub(crate) sidebar_split: f32,
@@ -1456,6 +1459,7 @@ impl Default for Settings {
             ui_scale: 100,
             sidebar_width: 0.,
             tab_column_width: 0.,
+            tab_column_collapsed: false,
             sidebar_split: 0.,
             show_hidden: false,
             start_location: StartLocation::default(),

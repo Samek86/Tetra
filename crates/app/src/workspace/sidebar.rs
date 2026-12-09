@@ -1135,6 +1135,23 @@ pub(crate) fn leave_drive_everywhere(drive: &Path, cx: &mut App) {
     }
 }
 
+impl Workspace {
+    /// The heading's toggle: narrows the vertical tab column to its icons, or opens it again.
+    /// Kept in settings, so every window and the next start follow.
+    pub(super) fn toggle_tab_column_collapsed(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let collapsed = !crate::theme::tab_column_collapsed();
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(|st| st.tab_column_collapsed = collapsed, cx);
+        });
+        self.sync_look(window, cx);
+        cx.notify();
+    }
+}
+
 #[cfg(test)]
 mod tab_row_tests {
     use super::*;
