@@ -405,6 +405,12 @@ impl Explorer {
         self.list_bounds.get()
     }
 
+    /// A rubber-band box is being dragged. Empty-space double-click must not
+    /// navigate while that selection is in progress.
+    pub(super) fn marquee_dragging(&self) -> bool {
+        self.marquee.as_ref().is_some_and(|m| m.dragging)
+    }
+
     /// Tests: a marquee selection has started (pressed on empty space).
     #[cfg(test)]
     pub(crate) const fn marquee_started_for_test(&self) -> bool {
