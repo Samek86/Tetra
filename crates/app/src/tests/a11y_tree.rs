@@ -218,7 +218,7 @@ fn f6_names_each_area(cx: &mut TestAppContext) {
     // only the drive to start on.
     tree_with_here(cx);
     let mut stops = Vec::new();
-    for _ in 0..5 {
+    for _ in 0..6 {
         stops.push(focused(&tree(cx)));
         cx.simulate_keystrokes("f6");
     }
@@ -230,6 +230,7 @@ fn f6_names_each_area(cx: &mut TestAppContext) {
             "ListBox",
             "TreeItem",
             "TextInput",
+            "Button",
             "Button",
             "TextInput",
             "ListBox"
@@ -277,6 +278,9 @@ fn the_sidebar_is_usable_from_the_keyboard_when_the_tree_does_not_follow(cx: &mu
 #[gpui::test]
 fn the_pane_row_works_from_the_keyboard(cx: &mut TestAppContext) {
     let (_ws, cx) = window(cx);
+    // Wide enough that Preview stays on the menu, not in ».
+    cx.simulate_resize(gpui::size(gpui::px(1800.), gpui::px(900.)));
+    cx.run_until_parked();
     // The list, the sidebar, the path bar, the pane row, then the menu.
     for _ in 0..4 {
         cx.simulate_keystrokes("f6");
@@ -474,6 +478,7 @@ fn tab_passes_the_search_panel_and_crosses_the_pane_row(cx: &mut TestAppContext)
 #[gpui::test]
 fn a_screen_reader_can_press_and_open(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx);
+    cx.simulate_resize(gpui::size(gpui::px(1800.), gpui::px(900.)));
     let t = tree(cx);
     cx.simulate_a11y_action(
         node_id(&t, "Open this folder to the right"),

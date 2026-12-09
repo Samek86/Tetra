@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use gpui::{Modifiers, px, size};
+use gpui::{px, size};
 
 use super::screen::{self, Screen};
 use super::*;
@@ -69,11 +69,16 @@ fn pair_and_split_buttons_follow_the_pane_count(cx: &mut TestAppContext) {
         active.update(cx, |_, cx| cx.emit(ExplorerEvent::SplitRight));
         cx.run_until_parked();
     }
+    settle(cx);
     assert_eq!(ws.update(cx, |ws, _| ws.pane_views().len()), 4);
-    assert!(greyed(cx, &t!("ctx.split_right")));
-    assert!(greyed(cx, &t!("pane.open_below")));
+    // Disabled split buttons take the limit's name, and stay drawn.
+    assert!(greyed(cx, &t!("ctx.split_limit")));
     assert!(
         cx.debug_bounds("toggle-split").is_some(),
+        "greyed, not hidden"
+    );
+    assert!(
+        cx.debug_bounds("split-below").is_some(),
         "greyed, not hidden"
     );
 }
@@ -94,12 +99,10 @@ fn new_folder_runs_in_the_active_pane(cx: &mut TestAppContext) {
     settle(cx);
     assert_eq!(ws.update(cx, |ws, _| ws.active_pane()), 1);
 
-    let at = cx
-        .debug_bounds("menu-new-folder")
-        .expect("New folder")
-        .center();
-    cx.simulate_click(at, Modifiers::none());
-    cx.run_until_parked();
+    screen::click(cx, &t!("ctx.new_folder"));
+    wait_until(cx, &right, "renaming the new folder", |v| {
+        v.renaming.is_some()
+    });
     let parents: Vec<PathBuf> = shell
         .ops()
         .into_iter()
@@ -110,5 +113,4 @@ fn new_folder_runs_in_the_active_pane(cx: &mut TestAppContext) {
         .collect();
     assert_eq!(parents, [PathBuf::from(RIGHT)]);
     assert!(left.update(cx, |v, _| v.renaming.is_none()));
-    assert!(right.update(cx, |v, _| v.renaming.is_some()));
 }

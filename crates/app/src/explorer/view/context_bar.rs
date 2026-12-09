@@ -9,8 +9,6 @@ use arke_core::search::MAX_HITS;
 use gpui::{App, ClickEvent, Context, Pixels, SharedString, Window, div, prelude::*, svg};
 
 use super::super::Explorer;
-#[cfg(test)]
-use super::super::fold;
 use super::super::layout;
 use super::cells::lists_shares;
 use crate::a11y::A11yExt as _;
@@ -231,33 +229,6 @@ impl Explorer {
             .into_iter()
             .filter_map(|(drawn, item)| drawn.then_some(item))
             .collect()
-    }
-
-    /// The width the path bar keeps in this pane's row, whatever folder it shows (#528): see
-    /// [`fold::path_bar_width`], from the pane's width with the preview pane it spans.
-    #[cfg(test)]
-    pub(super) fn path_bar_share(&self) -> f32 {
-        fold::path_bar_width(
-            f32::from(self.measured.bar_width),
-            f32::from(theme::scaled_px(1.)),
-        )
-    }
-
-    /// Tests: the width the path bar keeps in this pane's row.
-    #[cfg(test)]
-    pub(crate) fn path_bar_share_for_test(&self) -> Pixels {
-        gpui::px(self.path_bar_share())
-    }
-
-    /// Tests: the pane row's slots and what its layout was decided from, to say why a row came
-    /// out as it did.
-    #[cfg(test)]
-    pub(crate) fn row_debug_for_test(&self) -> String {
-        format!(
-            "path slot {:?}; {:?}",
-            self.path_bar.slot.get(),
-            self.row_fold,
-        )
     }
 
     /// The other pane's folder, when copying or moving there makes sense: split view with the other

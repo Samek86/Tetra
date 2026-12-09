@@ -147,7 +147,12 @@ fn a_hidden_button_comes_back_from_show_hidden_items(cx: &mut TestAppContext) {
         "the title menu ignores the hide list"
     );
     assert!(!drawn(cx, "sel-cut"));
-    side_menus::right_click(cx, "path-bar");
+    let up = bounds(cx, "up");
+    let path = bounds(cx, "path-bar");
+    let gap = gpui::point((up.right() + path.left()) / 2., up.center().y);
+    cx.simulate_mouse_down(gap, gpui::MouseButton::Right, gpui::Modifiers::none());
+    cx.simulate_mouse_up(gap, gpui::MouseButton::Right, gpui::Modifiers::none());
+    settle(cx);
     let rows = labels(cx).unwrap_or_default();
     assert!(
         rows.iter().any(|row| row == &*t!("layout.edit_menu")),

@@ -67,8 +67,8 @@ pub(crate) fn tabs_in_title_bar_of(settings: &crate::settings::Settings) -> bool
 /// the title row (`title`: its distance from the row's start and its width), where the pages put
 /// theirs in their own title row ([`title_search_place`]).
 #[derive(Clone, Default)]
-struct PathBoxSlot {
-    path: Rc<Cell<Bounds<Pixels>>>,
+pub(super) struct PathBoxSlot {
+    pub(super) path: Rc<Cell<Bounds<Pixels>>>,
     bar: Rc<Cell<Bounds<Pixels>>>,
     title: Rc<Cell<Option<(Pixels, Pixels)>>>,
 }
@@ -126,7 +126,7 @@ pub(crate) fn page_search_row(
             div()
                 .w(width)
                 .min_w(theme::h_ctl() * 3.)
-                .flex_shrink(1.)
+                .flex_none()
                 .child(search),
         )
         // What follows is pushed to the row's end.
@@ -575,10 +575,6 @@ impl Explorer {
             .or_else(|| self.top_row.path_said.clone());
         // The path bar is a stop of its own: built before the row's buttons are recorded.
         let path = self.render_path_slot(compact, search, window, cx);
-        // The active pane's path box is where the pages put their search box (tabs in the title
-        // bar).
-        let path_box = (self.display.search_in_path && self.pane.active)
-            .then(|| cx.default_global::<PathBoxSlot>().clone());
         // The row's buttons are recorded as they are built (see `explorer/toolbar.rs`).
         let held = self.toolbar.focus.is_focused(window);
         self.toolbar
@@ -633,7 +629,6 @@ impl Explorer {
                     .h_full()
                     // The path box keeps its own menus: what it doesn't take stays its own.
                     .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
-                    .children(path_box.as_ref().map(|slot| measure(&slot.path)))
                     .child(path),
             )
             .into_any_element()

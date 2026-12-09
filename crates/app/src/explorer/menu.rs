@@ -990,19 +990,6 @@ impl ContextMenu {
             .collect()
     }
 
-    /// Test helper: the access key of the top-level row `label` (upper case), and its text as
-    /// drawn (the CJK form with the key after it, as `(N)`).
-    #[cfg(test)]
-    pub(crate) fn key_of(&self, label: &str) -> Option<(char, String)> {
-        self.level(0).iter().find_map(|entry| match entry {
-            MenuEntry::Item(row) if row.label.as_ref() == label => row.access.map(|access| {
-                let text = drawn_text(row.label.clone(), access).0;
-                (access.key.to_ascii_uppercase(), text.to_string())
-            }),
-            _ => None,
-        })
-    }
-
     /// Test helper: labels at the top level (separators as `—`).
     #[cfg(test)]
     pub(crate) fn labels(&self) -> Vec<String> {

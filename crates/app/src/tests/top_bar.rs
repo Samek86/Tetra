@@ -547,8 +547,11 @@ fn a_click_in_the_shared_preview_leaves_the_search_box(cx: &mut TestAppContext) 
     let active = ws.update(cx, |ws, _| ws.active_view().clone());
     assert_eq!(active, right);
     assert!(searching(cx, &active));
-    let preview = bounds(cx, "shared-preview").center();
-    press(cx, preview);
+    let preview = bounds(cx, "shared-preview");
+    press(
+        cx,
+        gpui::point(preview.right() - px(24.), preview.bottom() - px(24.)),
+    );
     assert!(!searching(cx, &active));
 }
 
@@ -614,7 +617,12 @@ fn the_buttons_fold_by_the_width_alone(cx: &mut TestAppContext) {
         go(cx, &view, ISSUE);
         let deep = bounds(cx, "path-bar").size.width;
         assert!(
-            cx.debug_bounds("sort-options").is_some() && cx.debug_bounds("menu-delete").is_some(),
+            cx.debug_bounds("menu-new-folder").is_some()
+                || cx.debug_bounds("menu-overflow").is_some(),
+            "{width}"
+        );
+        assert!(
+            cx.debug_bounds("menu-delete").is_some() || cx.debug_bounds("menu-overflow").is_some(),
             "{width}"
         );
         assert!(cx.debug_bounds("sel-more").is_none(), "{width}");

@@ -132,7 +132,7 @@ impl Workspace {
                     .w((inset - name_w - theme::s_2() * gaps).max(theme::s_2()))
                     .into_any_element(),
                 div()
-                    .flex_shrink(1.)
+                    .flex_none()
                     .w(width)
                     .min_w(theme::h_ctl() * 3.)
                     .child(search)
