@@ -1381,6 +1381,7 @@ mod tests {
             "delete",
             "delete_permanently",
             "new_folder",
+            "new_file",
             "undo",
             "redo",
             "copy_to_peer",

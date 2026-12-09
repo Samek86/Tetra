@@ -1905,6 +1905,17 @@ cmd.new_folder:
   ru: "Новая папка"
   fr: "Nouveau dossier"
   ko: "새 폴더"
+cmd.new_file:
+  en: New text file
+  zh-TW: 新增文字文件
+  zh-CN: 新建文本文档
+  de: Neues Textdokument
+  es: Documento de texto nuevo
+  pt-BR: Novo documento de texto
+  ja: 新しいテキスト ドキュメント
+  ru: "Текстовый документ"
+  fr: "Nouveau document texte"
+  ko: "새 텍스트 문서"
 cmd.undo:
   en: Undo
   zh-TW: 復原
