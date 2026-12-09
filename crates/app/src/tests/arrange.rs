@@ -395,8 +395,10 @@ fn the_pane_bar_folds_with_the_users_order(cx: &mut TestAppContext) {
         st.pane_bar_hidden = vec!["cut".to_owned()];
     });
     let mut seen_folded = false;
-    // Down to the window's minimum width (720).
-    for width in (720..=1600_u16).rev().step_by(20) {
+    // Down to the content width a 720 px window had before the tab column: the panes start
+    // after the favorites and the tab column, so the window is wider by that column.
+    let extra = f32::from(crate::theme::tab_column_width()).round() as u16;
+    for width in ((720 + extra)..=1600).rev().step_by(20) {
         cx.simulate_resize(size(px(f32::from(width)), px(900.)));
         settle(cx);
         select_one(cx, &view);

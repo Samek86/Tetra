@@ -386,7 +386,10 @@ fn columns_fit_beside_the_preview_pane(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\p", vec![file("a.txt", 1), file("b.txt", 2)]);
     let (ws, cx) = setup_workspace(cx, fs, r"C:\p");
-    cx.simulate_resize(gpui::size(px(1600.), px(900.)));
+    cx.simulate_resize(gpui::size(
+        px(1600.) + crate::theme::tab_column_width(),
+        px(900.),
+    ));
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\p"));
     change_settings(cx, |st| {

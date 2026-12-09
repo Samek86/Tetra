@@ -142,6 +142,7 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         A::Unsplit(_) => "unsplit",
         A::CloseSide(_) => "close_side",
         A::SaveWorkspace => "save_ws",
+        A::SetTabColor { color, .. } => return tab_color_access(*color),
         A::WindowMinimize => "win_min",
         A::WindowMaximize => "win_max",
         A::WindowRestore => "win_restore",
@@ -168,8 +169,25 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         | A::SetRecyclePinned(true)
         | A::SplitRight { .. }
         | A::SplitBelow { .. }
-        | A::ClosePane { .. }
-        | A::SetTabColor { .. } => return None,
+        | A::ClosePane { .. } => return None,
+    })
+}
+
+/// The `access.*` name of a tab-color row. A color that is not one of the presets takes none.
+fn tab_color_access(color: Option<u32>) -> Option<&'static str> {
+    const NAMES: [&str; 8] = [
+        "tab_color_red",
+        "tab_color_orange",
+        "tab_color_yellow",
+        "tab_color_green",
+        "tab_color_teal",
+        "tab_color_blue",
+        "tab_color_purple",
+        "tab_color_pink",
+    ];
+    Some(match color {
+        None => "tab_color_none",
+        Some(color) => NAMES[crate::theme::TAB_TINTS.iter().position(|c| *c == color)?],
     })
 }
 

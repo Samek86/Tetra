@@ -1065,7 +1065,6 @@ impl Render for Sidebar {
                     .w(theme::sidebar_full_width())
                     .h_full()
                     .flex_none()
-                    .overflow_hidden()
                     .child(column),
             )
             .child(

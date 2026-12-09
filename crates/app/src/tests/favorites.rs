@@ -1129,7 +1129,8 @@ fn the_tab_menu_shows_its_keys_on_the_right(cx: &mut TestAppContext) {
     assert!(!other.iter().any(|row| row.contains("(Ctrl")), "{other:?}");
 }
 
-/// Collapsing Favorites shortens the places list. A stored split is left as it was.
+/// Collapsing Favorites hides its rows. The places frame still fills the column, and a stored
+/// split is left as it was.
 #[gpui::test]
 fn collapsing_favorites_shortens_the_places(cx: &mut TestAppContext) {
     let (_ws, cx) = window(cx);
@@ -1147,7 +1148,9 @@ fn collapsing_favorites_shortens_the_places(cx: &mut TestAppContext) {
     });
     refresh(cx);
     let short = bounds(cx, "sidebar-places-frame").size.height;
-    assert!(short < full - px(5.), "{full:?} -> {short:?}");
+    // The places fill their column. Collapsing Favorites does not shorten that frame.
+    assert!(near(short, full), "{full:?} -> {short:?}");
+    assert!(!drawn(cx, "pin-row-0"), "the favorite rows are hidden");
     assert_eq!(current(cx).sidebar_split, 120.);
     change(cx, |st| st.collapsed_sections.clear());
     refresh(cx);

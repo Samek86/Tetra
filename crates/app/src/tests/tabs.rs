@@ -1017,7 +1017,7 @@ fn split_tab_shares_one_preview_that_follows_the_active_side(cx: &mut TestAppCon
     let (right_paper, right_bar) = right.update(cx, |v, _| v.widths_for_test());
     assert_eq!(left_paper, left_bar);
     assert_eq!(right_paper, right_bar);
-    let content = px(1700.) - crate::theme::sidebar_full_width();
+    let content = px(1700.) - crate::theme::columns_width();
     assert!(
         (f32::from(left_paper + right_paper + shared.reserve()) - f32::from(content)).abs() < 0.5,
         "{left_paper:?} + {right_paper:?} + {shared:?} fill {content:?}"
@@ -2244,7 +2244,7 @@ fn ctrl_b_slides_the_sidebar(cx: &mut TestAppContext) {
     assert!(!settings(cx).sidebar_collapsed);
     assert_eq!(
         width(cx),
-        crate::theme::sidebar_full_width(),
+        crate::theme::columns_width(),
         "the new width at once"
     );
     assert!(cx.debug_bounds("sidebar-rail").is_none());
@@ -2568,7 +2568,18 @@ fn many_tabs_leave_the_places_alone(cx: &mut TestAppContext) {
     // Less than a pixel: rounding, not squeezed.
     assert!(ws.update(cx, |ws, cx| ws.sidebar().read(cx).places_overflow()) < gpui::px(1.));
     assert!(tab_shown(cx, 0) && tab_shown(cx, 2), "the first tabs show");
-    assert!(!tab_shown(cx, 19), "the rest scroll");
+    let places = cx.debug_bounds("sidebar-places-frame").unwrap();
+    let column = cx.debug_bounds("tab-column").unwrap();
+    assert!(
+        column.left() + gpui::px(1.) >= places.right(),
+        "tabs sit beside the places, not under them: {column:?} {places:?}"
+    );
+    // The tab column is as tall as the sidebar, so a tall window can show every tab.
+    // What must not happen is the places giving up their height to make room for them.
+    assert!(
+        places.bottom() + gpui::px(48.) >= column.bottom(),
+        "the places fill their column: {places:?} {column:?}"
+    );
 }
 
 /// A short window: the tabs give way down to three, then the places shrink too and scroll.

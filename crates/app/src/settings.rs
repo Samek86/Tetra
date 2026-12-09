@@ -421,8 +421,9 @@ pub(crate) struct SessionTab {
     /// sessions still load.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) pinned: bool,
-    /// Soft row tint, `0xRRGGBB`, or none. Older sessions have no key.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Soft row tint, `0xRRGGBB`, or none. Stored as `tab_color` so a later version's
+    /// unknown `color` value (any JSON shape) stays in `other`. Older sessions omit the key.
+    #[serde(default, rename = "tab_color", skip_serializing_if = "Option::is_none")]
     pub(crate) color: Option<u32>,
     /// The name a pinned tab was given, shown instead of its folder's (older files have none).
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -17,13 +17,23 @@ fn an_old_session_tab_loads_without_color_or_lock() {
     assert_eq!(tab.color, None);
     assert_eq!(tab.panes, vec![p(r"C:\a")]);
 
-    let locked = r#"{"panes":["C:\\b"],"pinned":true,"color":12863290}"#;
+    let locked = r#"{"panes":["C:\\b"],"pinned":true,"tab_color":12863290}"#;
     let tab: crate::settings::SessionTab = serde_json::from_str(locked).unwrap();
     assert!(tab.pinned);
     assert_eq!(tab.color, Some(0xC4_473A));
     let saved = serde_json::to_value(&tab).unwrap();
     assert_eq!(saved["pinned"], true);
-    assert_eq!(saved["color"], 0xC4_473A);
+    assert_eq!(saved["tab_color"], 0xC4_473A);
+    assert!(
+        saved.get("color").is_none(),
+        "the tint is not stored as color"
+    );
+
+    // A later version's `color` value, whatever its shape, stays an unknown key.
+    let future = r#"{"panes":["C:\\a"],"color":"red"}"#;
+    let tab: crate::settings::SessionTab = serde_json::from_str(future).unwrap();
+    assert_eq!(tab.color, None);
+    assert_eq!(tab.other["color"], "red");
     let back: crate::settings::SessionTab = serde_json::from_value(saved).unwrap();
     assert!(back.pinned);
     assert_eq!(back.color, Some(0xC4_473A));
@@ -41,7 +51,10 @@ fn an_old_settings_file_has_no_tab_column_width() {
 /// session. The tab column sits to the right of the favorites and hides when tabs are horizontal
 /// or the sidebar is collapsed; the horizontal bar shows the tabs then.
 #[gpui::test]
-#[expect(clippy::too_many_lines, reason = "one flow: column, lock, color, collapse")]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one flow: column, lock, color, collapse"
+)]
 fn the_tab_column_locks_and_colors(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     for dir in [r"C:\a", r"C:\b"] {
@@ -58,7 +71,9 @@ fn the_tab_column_locks_and_colors(cx: &mut TestAppContext) {
     cx.run_until_parked();
 
     let column = cx.debug_bounds("tab-column").expect("the tab column");
-    let favorites = cx.debug_bounds("sidebar").expect("the favorites column");
+    let favorites = cx
+        .debug_bounds("sidebar-places-frame")
+        .expect("the favorites column");
     assert!(
         column.left() + gpui::px(1.) >= favorites.right(),
         "the tab column is to the right: {column:?} beside {favorites:?}"
