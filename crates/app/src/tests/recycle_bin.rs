@@ -203,6 +203,8 @@ fn a_late_recycle_bin_window_shows_in_the_page_opened_early(cx: &mut TestAppCont
     // Marked again (another launch), then the page closes: the mark goes with it.
     cx.update(|_, cx| ws.update(cx, |ws, cx| ws.mark_early(&Target::RecycleBin, cx)));
     // The page has a tab of its own and nothing before it: Back closes it.
+    // Vertical tabs replace the sidebar, so Back is on the places column.
+    places_sidebar(cx);
     click_drawn(cx, "back");
     cx.run_until_parked();
     assert!(
@@ -451,6 +453,8 @@ fn reopening_the_bin_while_it_empties_keeps_it_busy(cx: &mut TestAppContext) {
     answer(cx, true);
 
     // Back leaves the bin for the folder it was opened over, which closes the page.
+    // Vertical tabs replace the sidebar, so Back is on the places column.
+    places_sidebar(cx);
     click_drawn(cx, "back");
     cx.run_until_parked();
     open_recycle(cx);
