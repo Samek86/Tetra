@@ -85,6 +85,10 @@ fn row_highlights_are_inset_and_rows_start_in_from_the_sidebar(cx: &mut TestAppC
 #[gpui::test]
 fn the_header_lines_up_with_the_inset_rows(cx: &mut TestAppContext) {
     let (_view, cx) = open_list(cx);
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |s, cx| s.update(|st| st.show_type = true, cx));
+    });
+    cx.run_until_parked();
     for (density, _, _) in DENSITIES {
         set_density(cx, density);
         let header = drawn(cx, "details-header-type");

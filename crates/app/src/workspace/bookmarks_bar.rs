@@ -251,8 +251,6 @@ impl Workspace {
             .items_center()
             .gap(theme::s_8())
             .bg(theme::frame())
-            .border_b_1()
-            .border_color(theme::line())
             .child(measure_width(Rc::clone(&self.bookmarks.row_width)))
             .drop_target(bookmark_drop(
                 DropAt::User {
