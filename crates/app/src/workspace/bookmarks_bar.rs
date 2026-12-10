@@ -1,5 +1,5 @@
-//! The bookmarks bar under the title-bar command row: Quick access, 내 PC, then the user's
-//! groups and links. The left column is only the vertical tabs.
+//! The bookmarks bar under the title-bar command row: Quick access, This PC, Network, then
+//! the user's groups and links. The left column is only the vertical tabs.
 
 use std::cell::Cell;
 use std::collections::HashSet;
@@ -33,6 +33,7 @@ use super::bookmark_manager::ManagerRequest;
 enum Slot {
     Quick,
     Pc,
+    Network,
     User(usize),
 }
 
@@ -40,6 +41,7 @@ enum Slot {
 enum Source {
     Quick,
     Pc,
+    Network,
     User(Vec<usize>),
 }
 
@@ -47,6 +49,7 @@ enum Target {
     Empty,
     Quick,
     Pc,
+    Network,
     Path { path: PathBuf, unpin: bool },
     User(Vec<usize>),
 }
@@ -159,10 +162,10 @@ impl Default for BookmarksUi {
     }
 }
 
-pub(super) struct LinkItem {
-    pub(super) path: PathBuf,
-    pub(super) label: String,
-    pub(super) icon: Icon,
+pub(crate) struct LinkItem {
+    pub(crate) path: PathBuf,
+    pub(crate) label: String,
+    pub(crate) icon: Icon,
 }
 
 impl Workspace {
@@ -306,7 +309,7 @@ impl Workspace {
                     .top(at.y)
                     .min_w(theme::scaled_px(160.))
                     .max_w(theme::scaled_px(280.))
-                    .max_h(theme::scaled_px(320.))
+                    .max_h(theme::scaled_px(640.))
                     .overflow_y_scroll()
                     .py(theme::s_4())
                     .rounded(theme::r_8())
@@ -523,6 +526,13 @@ impl Workspace {
                 cx.weak_entity(),
                 Self::open_path,
             ),
+            Source::Network => link_rows(
+                "net",
+                &self.network_entries(cx),
+                false,
+                cx.weak_entity(),
+                Self::open_path,
+            ),
             Source::User(parent) => self.user_rows(panel_index, parent, tree, cx),
         }
     }
@@ -620,15 +630,19 @@ impl Workspace {
                 tree,
                 cx,
             ),
-            Target::Quick | Target::Pc => {
-                let quick = matches!(target, Target::Quick);
+            Target::Quick | Target::Pc | Target::Network => {
+                let source = match target {
+                    Target::Quick => Source::Quick,
+                    Target::Network => Source::Network,
+                    _ => Source::Pc,
+                };
                 self.command_rows(
                     Commands {
                         open: true,
                         ..Commands::none()
                     },
                     None,
-                    Some(if quick { Source::Quick } else { Source::Pc }),
+                    Some(source),
                     tree,
                     cx,
                 )
@@ -869,6 +883,7 @@ impl Workspace {
                 let mark = match slot {
                     Slot::Quick => Mark::Icon(Icon::Pin),
                     Slot::Pc => Mark::Icon(Icon::Drive),
+                    Slot::Network => Mark::Icon(Icon::NetDrive),
                     Slot::User(index) => tree
                         .get(*index)
                         .map_or_else(bookmark_icons::folder_mark, bookmark_icons::node_mark),
@@ -906,6 +921,7 @@ impl Workspace {
         match slot {
             Slot::Quick => self.toggle_drop(Source::Quick, at, cx),
             Slot::Pc => self.toggle_drop(Source::Pc, at, cx),
+            Slot::Network => self.toggle_drop(Source::Network, at, cx),
             Slot::User(index) => {
                 let tree = tree_of(cx);
                 let Some(node) = tree.get(*index) else {
@@ -963,6 +979,7 @@ impl Workspace {
         let target = match slot {
             Slot::Quick => Target::Quick,
             Slot::Pc => Target::Pc,
+            Slot::Network => Target::Network,
             Slot::User(index) => Target::User(vec![*index]),
         };
         self.open_menu(PanelKind::Context(target), at, cx);
@@ -1268,7 +1285,11 @@ impl Workspace {
         };
         match (&panel.kind, slot) {
             (PanelKind::Drop(Source::Quick) | PanelKind::Context(Target::Quick), Slot::Quick)
-            | (PanelKind::Drop(Source::Pc) | PanelKind::Context(Target::Pc), Slot::Pc) => true,
+            | (PanelKind::Drop(Source::Pc) | PanelKind::Context(Target::Pc), Slot::Pc)
+            | (
+                PanelKind::Drop(Source::Network) | PanelKind::Context(Target::Network),
+                Slot::Network,
+            ) => true,
             (
                 PanelKind::Drop(Source::User(id)) | PanelKind::Context(Target::User(id)),
                 Slot::User(index),
@@ -1285,7 +1306,7 @@ fn tree_of(cx: &App) -> Vec<Bookmark> {
 }
 
 fn bar_slots(roots: usize) -> Vec<Slot> {
-    let mut slots = vec![Slot::Quick, Slot::Pc];
+    let mut slots = vec![Slot::Quick, Slot::Pc, Slot::Network];
     slots.extend((0..roots).map(Slot::User));
     slots
 }
@@ -1294,6 +1315,7 @@ fn slot_label(slot: &Slot, tree: &[Bookmark]) -> String {
     match slot {
         Slot::Quick => t!("bookmarks.quick_access").into_owned(),
         Slot::Pc => t!("sidebar.this_pc").into_owned(),
+        Slot::Network => t!("sidebar.network").into_owned(),
         Slot::User(index) => tree.get(*index).map_or_else(String::new, node_label),
     }
 }
@@ -1309,7 +1331,7 @@ fn node_label(node: &Bookmark) -> String {
 
 fn slot_is_group(slot: &Slot, tree: &[Bookmark]) -> bool {
     match slot {
-        Slot::Quick | Slot::Pc => true,
+        Slot::Quick | Slot::Pc | Slot::Network => true,
         Slot::User(index) => tree.get(*index).is_some_and(Bookmark::is_group),
     }
 }
@@ -1317,7 +1339,7 @@ fn slot_is_group(slot: &Slot, tree: &[Bookmark]) -> bool {
 fn slot_drop_at(slot: &Slot, tree: &[Bookmark]) -> Option<DropAt> {
     match slot {
         Slot::Quick => Some(DropAt::Quick),
-        Slot::Pc => None,
+        Slot::Pc | Slot::Network => None,
         Slot::User(index) if slot_is_group(slot, tree) => Some(DropAt::User {
             parent: vec![*index],
             at: usize::MAX,
@@ -1364,6 +1386,7 @@ fn slot_id(slot: &Slot) -> String {
     match slot {
         Slot::Quick => "bookmark-qa".to_owned(),
         Slot::Pc => "bookmark-pc".to_owned(),
+        Slot::Network => "bookmark-network".to_owned(),
         Slot::User(index) => format!("bookmark-{index}"),
     }
 }
@@ -1374,6 +1397,7 @@ fn chip_icon(slot: &Slot, tree: &[Bookmark]) -> AnyElement {
     match slot {
         Slot::Quick => one_color(Icon::Pin),
         Slot::Pc => one_color(Icon::Drive),
+        Slot::Network => one_color(Icon::NetDrive),
         Slot::User(index) => tree
             .get(*index)
             .map_or_else(folder_fallback, bookmark_icons::node_icon),
@@ -1525,7 +1549,8 @@ fn bookmark_drop(
 fn drop_is(kind: &PanelKind, source: &Source) -> bool {
     match (kind, source) {
         (PanelKind::Drop(Source::Quick), Source::Quick)
-        | (PanelKind::Drop(Source::Pc), Source::Pc) => true,
+        | (PanelKind::Drop(Source::Pc), Source::Pc)
+        | (PanelKind::Drop(Source::Network), Source::Network) => true,
         (PanelKind::Drop(Source::User(open)), Source::User(wanted)) => open == wanted,
         _ => false,
     }
@@ -1546,7 +1571,24 @@ pub(super) fn quick_links(cx: &App) -> Vec<LinkItem> {
 }
 
 impl Workspace {
-    pub(super) fn pc_entries(&self, cx: &App) -> Vec<LinkItem> {
+    /// This PC on the bookmarks bar: the user folder, cloud roots, local drives, WSL, phones,
+    /// and the Recycle Bin. Mapped drives stay in the Network group.
+    pub(crate) fn pc_entries(&self, cx: &App) -> Vec<LinkItem> {
+        let mut links = self.device_links(cx, false);
+        links.push(LinkItem {
+            path: PathBuf::from(RECYCLE),
+            label: t!("bookmarks.recycle").into_owned(),
+            icon: Icon::Trash,
+        });
+        links
+    }
+
+    /// Network on the bookmarks bar: mapped drives, visited shares, and saved remote locations.
+    pub(crate) fn network_entries(&self, cx: &App) -> Vec<LinkItem> {
+        self.device_links(cx, true)
+    }
+
+    fn device_links(&self, cx: &App, network: bool) -> Vec<LinkItem> {
         let places = Arc::clone(&self.active_view().read(cx).places);
         let (names, shares, remotes) = {
             let Some(store) = SettingsStore::try_global(cx) else {
@@ -1561,14 +1603,21 @@ impl Workspace {
         };
         let mut seen = HashSet::new();
         let mut links = Vec::new();
-        for place in places
-            .iter()
-            .filter(|place| matches!(place.kind, PlaceKind::Drive { .. }))
-        {
+        for place in places.iter().filter(|place| {
+            let remote = matches!(place.kind, PlaceKind::Drive { remote: true, .. });
+            let on_pc = matches!(
+                place.kind,
+                PlaceKind::Folder(crate::shell::KnownFolder::Profile)
+                    | PlaceKind::Cloud
+                    | PlaceKind::Drive { remote: false, .. }
+                    | PlaceKind::Wsl
+                    | PlaceKind::Phone
+            );
+            if network { remote } else { on_pc }
+        }) {
             if !seen.insert(arke_core::path::key(&place.path)) {
                 continue;
             }
-            let remote = matches!(place.kind, PlaceKind::Drive { remote: true, .. });
             let label = if place.label.is_empty() {
                 path_label(&place.path, &names)
             } else {
@@ -1577,8 +1626,11 @@ impl Workspace {
             links.push(LinkItem {
                 path: place.path.clone(),
                 label,
-                icon: if remote { Icon::NetDrive } else { Icon::Drive },
+                icon: place_icon(place.kind),
             });
+        }
+        if !network {
+            return links;
         }
         for share in &shares {
             if place_names::listed_among(places.as_ref(), share)
@@ -1604,12 +1656,18 @@ impl Workspace {
                 icon: Icon::NetDrive,
             });
         }
-        links.push(LinkItem {
-            path: PathBuf::from(RECYCLE),
-            label: t!("bookmarks.recycle").into_owned(),
-            icon: Icon::Trash,
-        });
         links
+    }
+}
+
+fn place_icon(kind: PlaceKind) -> Icon {
+    match kind {
+        PlaceKind::Drive { remote: false, .. } => Icon::Drive,
+        PlaceKind::Drive { remote: true, .. } => Icon::NetDrive,
+        PlaceKind::Folder(_) => Icon::Folder,
+        PlaceKind::Wsl => Icon::Terminal,
+        PlaceKind::Cloud => Icon::Cloud,
+        PlaceKind::Phone => Icon::Phone,
     }
 }
 
