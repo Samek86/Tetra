@@ -939,7 +939,8 @@ impl Render for BookmarkManager {
         let menu = self.menu.clone();
         let search = self.search.clone();
         let tree = self.tree(cx);
-        let list = self.list(&rows, cx);
+        let icons = Self::own_file_icons(&rows, window.scale_factor(), cx);
+        let list = self.list(&rows, &icons, cx);
         let edit = self.edit_bar(cx);
         let flyout = menu.map(|menu| Self::menu_layer(&menu, cx));
         let menu_keys = self.menu_keys_layer(cx);
@@ -1307,7 +1308,29 @@ impl BookmarkManager {
         rows
     }
 
-    fn list(&self, rows: &[Shown], cx: &mut Context<Self>) -> AnyElement {
+    fn own_file_icons(
+        rows: &[Shown],
+        scale: f32,
+        cx: &mut Context<Self>,
+    ) -> std::collections::HashMap<String, Arc<gpui::RenderImage>> {
+        let paths: Vec<PathBuf> = rows
+            .iter()
+            .filter(|row| row.file && bookmark_icons::wants_own_icon(&row.path_buf))
+            .map(|row| row.path_buf.clone())
+            .collect();
+        let Some(media) = crate::media::MediaStore::existing(cx) else {
+            return std::collections::HashMap::new();
+        };
+        let px = crate::media::icon_source_px(f32::from(theme::icon()), scale);
+        bookmark_icons::load_own_icons(&media, cx.entity_id(), &paths, px, cx)
+    }
+
+    fn list(
+        &self,
+        rows: &[Shown],
+        icons: &std::collections::HashMap<String, Arc<gpui::RenderImage>>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let mut body = Vec::new();
         if rows.is_empty() {
             body.push(
@@ -1324,7 +1347,7 @@ impl BookmarkManager {
             );
         }
         for (index, row) in rows.iter().enumerate() {
-            body.push(self.list_row(index, row, cx));
+            body.push(self.list_row(index, row, icons, cx));
         }
         div()
             .id("bm-list")
@@ -1348,7 +1371,13 @@ impl BookmarkManager {
             .into_any_element()
     }
 
-    fn list_row(&self, index: usize, row: &Shown, cx: &mut Context<Self>) -> AnyElement {
+    fn list_row(
+        &self,
+        index: usize,
+        row: &Shown,
+        icons: &std::collections::HashMap<String, Arc<gpui::RenderImage>>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let selector = format!("bm-row-{index}");
         let selected = index == self.selected;
         let hot = row.id.as_ref().is_some_and(|id| {
@@ -1404,7 +1433,7 @@ impl BookmarkManager {
                     cx.notify();
                 }
             }))
-            .child(row_mark(row))
+            .child(row_mark(row, icons))
             .child(name)
             .child(path_cell(&row.path))
             .child(kind_cell(&row.kind))
@@ -1884,7 +1913,10 @@ fn mark_element(mark: Mark) -> AnyElement {
 
 /// The mark of a list row: the same favorite icons as the bar; fixed rows keep their line
 /// icon.
-fn row_mark(row: &Shown) -> AnyElement {
+fn row_mark(
+    row: &Shown,
+    icons: &std::collections::HashMap<String, Arc<gpui::RenderImage>>,
+) -> AnyElement {
     if row.place != Place::User {
         return mark_element(Mark::Icon(row.icon));
     }
@@ -1897,7 +1929,8 @@ fn row_mark(row: &Shown) -> AnyElement {
         children: Vec::new(),
         extra: serde_json::Map::new(),
     };
-    mark_element(bookmark_icons::node_mark(&node))
+    let image = icons.get(&arke_core::path::key(&row.path_buf));
+    mark_element(bookmark_icons::node_mark_with(&node, image))
 }
 
 fn depth_scale(depth: usize) -> f32 {

@@ -424,6 +424,17 @@ impl MediaKey {
         }
     }
 
+    /// A program, shortcut or icon file's own picture, drawn `px` physical pixels wide.
+    pub(crate) fn own_file_icon(path: PathBuf, px: u32) -> Self {
+        Self {
+            path,
+            modified: None,
+            size: 0,
+            kind: MediaKind::SystemIcon,
+            px,
+        }
+    }
+
     /// Key for the icon Windows has for `entry`'s type ([`wants_type_icon`]): one per
     /// extension, shared by every file of that type. Reads no file, so also for folders where
     /// thumbnails and file icons aren't loaded (network shares).
