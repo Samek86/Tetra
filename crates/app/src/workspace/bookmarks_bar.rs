@@ -17,7 +17,7 @@ use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::bookmark_icons::{self, Mark};
 use crate::bookmarks::{self, Bookmark};
-use crate::components::MenuRow;
+use crate::components::{IconButton, IconButtonSize, MenuRow};
 use crate::explorer::drop_policy::Target as DropTarget;
 use crate::explorer::{Added, DropPlace, TakesDrops as _};
 use crate::place_names::{self, Names};
@@ -230,7 +230,10 @@ impl Workspace {
             .map(|(label, slot)| chip_width(label, slot_is_group(slot, &tree), window))
             .collect();
         let known = self.bookmarks.row_width.get() > px(0.);
-        let budget = (self.bookmarks.row_width.get() - theme::s_8() * 2.).max(px(0.));
+        // The star button at the front and the gap after it take room from the chips.
+        let budget =
+            (self.bookmarks.row_width.get() - theme::s_8() * 2. - theme::h_ctl_xs() - theme::s_8())
+                .max(px(0.));
         let count = if known {
             fit_count(&widths, budget, theme::s_8(), overflow_width())
         } else {
@@ -274,6 +277,7 @@ impl Workspace {
                     this.open_menu(PanelKind::Context(Target::Empty), event.position, cx);
                 }),
             );
+        row = row.child(Self::manage_star(cx));
         for (index, slot) in slots.iter().take(count).enumerate() {
             row = row.child(self.bar_chip(slot, &labels[index], &tree, ws.clone(), cx));
         }
@@ -433,6 +437,24 @@ impl Workspace {
             }),
         )
         .into_any_element()
+    }
+
+    /// The star at the front of the bar: opens the favorites manager tab.
+    fn manage_star(cx: &mut Context<Self>) -> AnyElement {
+        let ws = cx.weak_entity();
+        let label = t!("bookmarks.manage").into_owned();
+        IconButton::new("bookmark-manage-star", Icon::Star, label.clone())
+            .size(IconButtonSize::Compact)
+            .icon_color(theme::text_subtle())
+            .bg(theme::wash())
+            .rounded(theme::r_8())
+            .tooltip(super::tooltip(label))
+            .on_click(move |_, window, cx| {
+                let _ = ws.update(cx, |this, cx| {
+                    this.open_bookmark_manager(&super::OpenBookmarkManager, window, cx);
+                });
+            })
+            .into_any_element()
     }
 
     fn overflow_chip(cx: &mut Context<Self>) -> AnyElement {
