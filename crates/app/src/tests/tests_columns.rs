@@ -97,6 +97,7 @@ fn shift_click_adds_sort_keys(cx: &mut TestAppContext) {
     let (view, cx) = setup(cx, fs, Arc::default(), r"C:\m");
     wait_until(cx, &view, "load", loaded(r"C:\m"));
     apply_prefs(cx);
+    change_settings(cx, |st| st.show_type = true);
 
     click_header(&view, cx, Col::Type, Modifiers::none());
     wait_until(cx, &view, "by type", |v| {
@@ -139,6 +140,7 @@ fn dragging_a_header_reorders_columns(cx: &mut TestAppContext) {
     let (view, cx) = setup(cx, fs, Arc::default(), r"C:\r");
     wait_until(cx, &view, "load", loaded(r"C:\r"));
     apply_prefs(cx);
+    change_settings(cx, |st| st.show_type = true);
     assert_eq!(
         header_read(cx),
         header_names(&[Col::Name, Col::Tags, Col::Modified, Col::Type, Col::Size])
@@ -181,7 +183,7 @@ fn dragging_a_header_reorders_columns(cx: &mut TestAppContext) {
 }
 
 /// The header's right-click menu lists every optional column, checked when shown, and switches
-/// the same settings as the Settings page.
+/// the same settings as the Settings page. Type starts hidden, as in the new defaults.
 #[gpui::test]
 fn header_menu_toggles_columns(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
@@ -207,12 +209,24 @@ fn header_menu_toggles_columns(cx: &mut TestAppContext) {
         checked,
         Some(vec![
             t!("col.modified").into_owned(),
-            t!("col.type").into_owned(),
             t!("col.size").into_owned(),
             t!("col.tags").into_owned(),
         ])
     );
     let labels = menu_labels(&view, cx).unwrap();
+    assert!(labels.contains(&t!("col.type").into_owned()), "{labels:?}");
+    run_command(&view, cx, MenuCommand::ToggleColumn(Col::Type));
+    apply_prefs(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |v, cx| {
+            v.open_header_menu(point(px(300.), px(60.)), window, cx);
+        });
+    });
+    assert!(cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.show_type));
+    assert_eq!(
+        header_read(cx),
+        header_names(&[Col::Name, Col::Tags, Col::Modified, Col::Type, Col::Size])
+    );
     assert!(
         labels.contains(&t!("col.link_target").into_owned()),
         "{labels:?}"
@@ -276,6 +290,7 @@ fn a_right_edge_divider_sizes_its_own_column(cx: &mut TestAppContext) {
     wait_until(cx, &view, "load", loaded(r"C:\w"));
     cx.simulate_resize(gpui::size(px(1600.), px(800.)));
     apply_prefs(cx);
+    change_settings(cx, |st| st.show_type = true);
     let before = columns(&view, cx);
     let size = |cols: &[(Col, Pixels, Pixels)]| cols.iter().find(|c| c.0 == Col::Size).copied();
     let (_, size_left, size_w) = size(&before).unwrap();
@@ -286,7 +301,7 @@ fn a_right_edge_divider_sizes_its_own_column(cx: &mut TestAppContext) {
     assert_eq!(
         before[..3],
         after[..3],
-        "Name, Modified and Type keep their place and width"
+        "Name, Tags and Modified keep their place and width"
     );
     assert_eq!(saved_width(cx, Col::Size), Some(84 + 40));
     let row = view.update(cx, |v, _| v.row_width_for_test()).unwrap();
@@ -325,6 +340,7 @@ fn double_clicking_a_divider_fits_the_column(cx: &mut TestAppContext) {
     wait_until(cx, &view, "load", loaded(r"C:\f"));
     cx.simulate_resize(gpui::size(px(1600.), px(800.)));
     apply_prefs(cx);
+    change_settings(cx, |st| st.show_type = true);
     let double_click = |view: &Entity<Explorer>, cx: &mut VisualTestContext, col: Col| {
         let (x, y) = divider_x(view, cx, col);
         cx.simulate_click(point(x, y), Modifiers::none());
@@ -412,6 +428,7 @@ fn columns_fit_beside_the_preview_pane(cx: &mut TestAppContext) {
         st.preview_pane = true;
         st.preview_width = Some(336);
         st.show_created = true;
+        st.show_type = true;
         st.column_widths.set(Col::Created, Some(149));
         st.column_widths.set(Col::Type, Some(149));
         st.column_widths.set(Col::Size, Some(75));
@@ -641,6 +658,7 @@ fn widening_a_column_past_the_pane_scrolls_the_columns(cx: &mut TestAppContext) 
     cx.simulate_resize(gpui::size(px(900.), px(600.)));
     wait_until(cx, &view, "load", loaded(r"C:\h"));
     apply_prefs(cx);
+    change_settings(cx, |st| st.show_type = true);
     let scroll_max =
         |cx: &mut VisualTestContext| view.update(cx, |v, _| v.list_scroll_max_for_test().x);
     let scroll_x = |cx: &mut VisualTestContext| view.update(cx, |v, _| v.list_scroll_for_test().x);
@@ -734,4 +752,19 @@ fn widening_a_column_past_the_pane_scrolls_the_columns(cx: &mut TestAppContext) 
         "header after fitting again, list at {:?}",
         scroll_x(cx)
     );
+}
+
+/// New defaults: the Type column starts hidden, and file name extensions are shown.
+#[gpui::test]
+fn type_column_hidden_and_extensions_shown_by_default(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\d", vec![file("a.txt", 1)]);
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\d");
+    wait_until(cx, &view, "load", loaded(r"C:\d"));
+    apply_prefs(cx);
+    assert_eq!(
+        header_read(cx),
+        header_names(&[Col::Name, Col::Tags, Col::Modified, Col::Size])
+    );
+    assert!(view.update(cx, |v, _| v.display.show_extensions));
 }

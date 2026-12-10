@@ -272,7 +272,7 @@ impl TitleCmd {
     pub(crate) const fn icon(self) -> Icon {
         match self {
             Self::NewFolder => Icon::FolderPlus,
-            Self::NewFile => Icon::Plus,
+            Self::NewFile => Icon::FileNew,
             Self::Paste => Icon::Paste,
             Self::Cut => Icon::Cut,
             Self::Copy => Icon::Copy,

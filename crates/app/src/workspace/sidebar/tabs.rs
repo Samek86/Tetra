@@ -129,8 +129,8 @@ impl Workspace {
 }
 
 impl Sidebar {
-    /// A tab of the narrowed column: its folder or page icon, the active bar and a small pin
-    /// mark. The name, paths and pin state are on hover and for screen readers.
+    /// A tab of the narrowed column: its folder or page icon and a small pin mark. The name,
+    /// paths and pin state are on hover and for screen readers.
     pub(super) fn render_tab_icon(&self, ix: usize, _cx: &mut Context<Self>) -> AnyElement {
         let tabs = &self.props.tabs;
         let Some(tab) = tabs.rows.get(ix) else {
@@ -155,20 +155,6 @@ impl Sidebar {
             .cursor_pointer()
             .relative()
             .when_some(tab.color, |d, color| d.bg(theme::tab_row_tint(color)))
-            // The active tab in the column: a bar on the left. A tinted tab uses its own color.
-            .when(active, |d| {
-                let bar = tab.color.map_or_else(theme::signal, theme::tab_swatch);
-                d.child(
-                    div()
-                        .absolute()
-                        .left_0()
-                        .top(theme::s_4())
-                        .bottom(theme::s_4())
-                        .w(theme::s_4())
-                        .rounded(theme::r_4())
-                        .bg(bar),
-                )
-            })
             .when(active, |d| {
                 let glide = &self.tabs_glide;
                 d.when(!glide.moving(), |d| d.child(here_layer()))
@@ -348,21 +334,7 @@ impl Sidebar {
             // Slides from the old position after a reorder (the offset is relative).
             .relative()
             .when_some(tab.color, |d, color| d.bg(theme::tab_row_tint(color)))
-            // The active tab in the column: a bar on the left. A tinted tab uses its own color.
-            .when(!horizontal && active, |d| {
-                let bar = tab.color.map_or_else(theme::signal, theme::tab_swatch);
-                d.child(
-                    div()
-                        .absolute()
-                        .left_0()
-                        .top(theme::s_4())
-                        .bottom(theme::s_4())
-                        .w(theme::s_4())
-                        .rounded(theme::r_4())
-                        .bg(bar),
-                )
-            })
-            // The active tab shares the paper surface with the list.
+            // The active tab shares the paper surface with the list; no colored bar on its left.
             .when(active, |d| {
                 // Drawn by the tab once its highlight has travelled here (#605).
                 let glide = &self.tabs_glide;

@@ -19,7 +19,7 @@ use crate::theme;
 static FULL_DATES: AtomicBool = AtomicBool::new(false);
 static SHOW_MODIFIED: AtomicBool = AtomicBool::new(true);
 static SHOW_CREATED: AtomicBool = AtomicBool::new(false);
-static SHOW_TYPE: AtomicBool = AtomicBool::new(true);
+static SHOW_TYPE: AtomicBool = AtomicBool::new(false);
 static SHOW_SIZE: AtomicBool = AtomicBool::new(true);
 static SHOW_EXTENSION: AtomicBool = AtomicBool::new(false);
 static SHOW_ATTRIBUTES: AtomicBool = AtomicBool::new(false);
