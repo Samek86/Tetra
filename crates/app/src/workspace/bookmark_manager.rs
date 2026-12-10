@@ -124,6 +124,15 @@ pub(crate) fn hits(name: &str, path: &str, query: &str) -> bool {
     name.to_lowercase().contains(&query) || path.to_lowercase().contains(&query)
 }
 
+/// What the bookmarks bar asks the manager to do when it opens it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum ManagerRequest {
+    /// A new group under `parent` (empty is the root), ready to be named.
+    NewGroup { parent: Vec<usize> },
+    /// The node's name, ready to be changed.
+    Rename { id: Vec<usize> },
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum GroupSel {
     Quick,
@@ -670,6 +679,57 @@ impl BookmarkManager {
         });
     }
 
+    pub(super) fn start_new_group(
+        &mut self,
+        parent: Vec<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.group = group_sel(&valid_group(&parent, cx).unwrap_or_default());
+        self.selected = 0;
+        self.menu = None;
+        self.root_open = true;
+        self.new_group(window, cx);
+        self.select_row_of_rename(cx);
+    }
+
+    /// The bar's Rename: the node's parent selected in the tree, the node chosen in the list,
+    /// and its name ready to type.
+    pub(super) fn start_rename(
+        &mut self,
+        id: Vec<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let tree = bookmarks::load(cx);
+        if bookmarks::node_ref(&tree, &id).is_none() {
+            return;
+        }
+        let parent = id[..id.len().saturating_sub(1)].to_vec();
+        self.group = group_sel(&parent);
+        self.menu = None;
+        self.root_open = true;
+        self.edit_tree(cx, |tree| reveal_groups(tree, &parent));
+        self.selected = self
+            .rows(cx)
+            .iter()
+            .position(|row| row.id.as_deref() == Some(id.as_slice()))
+            .unwrap_or(0);
+        self.begin_rename(id, window, cx);
+    }
+
+    fn select_row_of_rename(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.rename.as_ref().map(|rename| rename.id.clone()) else {
+            return;
+        };
+        self.selected = self
+            .rows(cx)
+            .iter()
+            .position(|row| row.id.as_deref() == Some(id.as_slice()))
+            .unwrap_or(0);
+        cx.notify();
+    }
+
     fn new_group(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !group_can_change(self.group.place()) {
             return;
@@ -1107,6 +1167,7 @@ impl BookmarkManager {
             .hover(|style| style.bg(theme::wash()))
             .cursor_pointer()
             .a11y(gpui::Role::TreeItem, SharedString::from(label.clone()))
+            .aria_selected(selected)
             .when(can_fold, |row| {
                 row.child(
                     div()
@@ -1193,6 +1254,7 @@ impl BookmarkManager {
                 .hover(|style| style.bg(theme::wash()))
                 .cursor_pointer()
                 .a11y(gpui::Role::TreeItem, SharedString::from(spoken))
+                .aria_selected(selected)
                 .when(can_fold, |row| {
                     let fold_id = fold_id.clone();
                     let view = cx.entity().downgrade();
@@ -1338,6 +1400,7 @@ impl BookmarkManager {
             .hover(|style| style.bg(theme::wash()))
             .cursor_pointer()
             .a11y(gpui::Role::ListBoxOption, SharedString::from(spoken))
+            .aria_selected(selected)
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 cx.stop_propagation();
                 if let Some(index) = this.rows(cx).iter().position(|item| same_row(item, &pick)) {
@@ -1801,6 +1864,7 @@ fn tree_label(
         .hover(|style| style.bg(theme::wash()))
         .cursor_pointer()
         .a11y(gpui::Role::TreeItem, SharedString::from(label.clone()))
+        .aria_selected(selected)
         .child(
             svg()
                 .path(icon.path())
@@ -1966,6 +2030,23 @@ fn id_key(id: &[usize]) -> String {
         .join("-")
 }
 
+/// `id` when it names a group, so a bar request cannot create inside a link or a missing node.
+fn valid_group(id: &[usize], cx: &App) -> Option<Vec<usize>> {
+    let tree = bookmarks::load(cx);
+    bookmarks::node_ref(&tree, id)
+        .is_some_and(Bookmark::is_group)
+        .then(|| id.to_vec())
+}
+
+/// The tree selection for `parent`: the root when there is none.
+fn group_sel(parent: &[usize]) -> GroupSel {
+    if parent.is_empty() {
+        GroupSel::Root
+    } else {
+        GroupSel::Node(parent.to_vec())
+    }
+}
+
 fn reveal_groups(tree: &mut [Bookmark], parent: &[usize]) {
     let mut prefix = Vec::new();
     for index in parent {
@@ -2017,6 +2098,47 @@ impl Workspace {
             owner: self.owner_here(true, cx),
         });
         cx.notify();
+    }
+
+    /// Opens or focuses the manager tab, then does what the bar asked: a new group ready to
+    /// name, or a node's name ready to change.
+    #[expect(
+        clippy::unused_self,
+        reason = "a request to the workspace, deferred while its menu is borrowed"
+    )]
+    pub(super) fn open_manager_with(
+        &mut self,
+        request: ManagerRequest,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // Menu rows run while the workspace is borrowed, and opening the manager reads and
+        // writes it; do it once the current update has ended.
+        cx.defer_in(window, move |this, window, cx| {
+            this.open_manager_now(request, window, cx);
+        });
+    }
+
+    fn open_manager_now(
+        &mut self,
+        request: ManagerRequest,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_bookmark_manager(&OpenBookmarkManager, window, cx);
+        let Some(view) = self.pages.manager.as_ref().map(|page| page.view.clone()) else {
+            return;
+        };
+        // Starting the edit writes the tree through the workspace, so it must run once this
+        // workspace update has ended.
+        window.defer(cx, move |window, cx| {
+            view.update(cx, |manager, cx| match request {
+                ManagerRequest::NewGroup { parent } => {
+                    manager.start_new_group(parent, window, cx);
+                }
+                ManagerRequest::Rename { id } => manager.start_rename(id, window, cx),
+            });
+        });
     }
 
     pub(super) fn manager_focus(&self, cx: &App) -> Option<FocusHandle> {
