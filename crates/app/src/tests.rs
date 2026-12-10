@@ -2388,13 +2388,13 @@ fn middle_click_drawn(cx: &mut VisualTestContext, selector: &'static str) {
     cx.run_until_parked();
 }
 
-/// The places column (Home, This PC, the tree) is the left side when the tabs are on top.
-/// Vertical tabs replace that column with the tab list.
+/// The places column (Home, This PC, the tree) is not drawn when the tabs are on top. Tests that
+/// still use this helper keep the vertical tab column, which is the left side that is drawn.
 fn places_sidebar(cx: &mut VisualTestContext) {
     cx.update(|_, cx| {
         crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
             s.update(
-                |st| st.tab_layout = crate::settings::TabLayout::Horizontal,
+                |st| st.tab_layout = crate::settings::TabLayout::Vertical,
                 cx,
             );
         });

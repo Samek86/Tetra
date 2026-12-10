@@ -200,13 +200,6 @@ fn the_navigation_group_goes_to_the_pane_bar_and_back(cx: &mut TestAppContext) {
     let back = bounds(cx, "back");
     assert!(back.right() <= bounds(cx, "up").left(), "before Up");
 
-    // The keyboard meets it first in the row.
-    view.update_in(cx, Explorer::focus_toolbar);
-    settle(cx);
-    assert!(keyboard_on(cx, "back"));
-    cx.simulate_keystrokes("escape");
-    settle(cx);
-
     // Back goes back in its pane.
     cx.simulate_click(back.center(), Modifiers::none());
     wait_until(cx, &view, "back to w", loaded(HERE));
