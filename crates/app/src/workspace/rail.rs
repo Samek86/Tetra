@@ -458,9 +458,17 @@ impl Sidebar {
                 .flex()
                 .items_center()
                 .gap(theme::s_2())
-                // Same left edge as the sidebar items below.
-                .pl(theme::s_12())
-                .child(crate::brand::sidebar_mark())
+                .child(
+                    // The mark, and the inset before it, move the window. The buttons stay
+                    // clicks.
+                    super::drag_area_of("brand-mark", self.workspace.clone())
+                        .h_full()
+                        .flex()
+                        .items_center()
+                        // Same left edge as the sidebar items below.
+                        .pl(theme::s_12())
+                        .child(crate::brand::sidebar_mark()),
+                )
                 .children(buttons)
                 .child(
                     super::drag_area_of("brand", self.workspace.clone())

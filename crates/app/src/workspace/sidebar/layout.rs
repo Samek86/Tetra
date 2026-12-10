@@ -439,9 +439,13 @@ impl Sidebar {
                         d
                             // The saved workspace this window shows, muted after the heading
                             // (#269). The line above is the split between the places and the
-                            // tabs, so no rule here.
+                            // tabs, so no rule here. The mark and the name are the row's title:
+                            // dragging them moves the window.
                             .child(
                                 div()
+                                    .id("tabs-header-logo-drag")
+                                    .debug_selector(|| "tabs-header-logo-drag".to_owned())
+                                    .window_control_area(gpui::WindowControlArea::Drag)
                                     .flex_1()
                                     .min_w_0()
                                     .flex()

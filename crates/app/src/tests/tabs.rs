@@ -319,6 +319,13 @@ fn the_tabs_heading_shows_the_logo(cx: &mut TestAppContext) {
         logo.top() >= header.top() && logo.bottom() <= header.bottom(),
         "the logo sits in the heading: {logo:?} in {header:?}"
     );
+    let drag = cx
+        .debug_bounds("tabs-header-logo-drag")
+        .expect("dragging the logo moves the window");
+    assert!(
+        drag.contains(&logo.center()),
+        "the drag area covers the logo: {drag:?} {logo:?}"
+    );
     assert!(
         cx.debug_bounds("tabs-header-icon").is_none(),
         "the Tabs icon and its visible title are gone"
