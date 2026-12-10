@@ -79,17 +79,17 @@ fn sidebar_edge_drag_resizes_and_double_click_resets(cx: &mut TestAppContext) {
     cx.update(|_, cx| {
         crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
             s.update(
-                |st| st.tab_layout = crate::settings::TabLayout::Horizontal,
+                |st| st.tab_layout = crate::settings::TabLayout::Vertical,
                 cx,
             );
         });
     });
     cx.run_until_parked();
     let saved = |cx: &mut VisualTestContext| {
-        cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.sidebar_width)
+        cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.tab_column_width)
     };
     let drag_to = |cx: &mut VisualTestContext, x: f32| {
-        let edge = point(theme::sidebar_full_width(), px(300.));
+        let edge = point(theme::tab_column_width(), px(300.));
         cx.simulate_mouse_down(edge, MouseButton::Left, Modifiers::none());
         cx.simulate_mouse_move(
             point(px(x), px(300.)),
@@ -99,24 +99,16 @@ fn sidebar_edge_drag_resizes_and_double_click_resets(cx: &mut TestAppContext) {
         cx.simulate_mouse_up(point(px(x), px(300.)), MouseButton::Left, Modifiers::none());
         cx.run_until_parked();
     };
-    assert_eq!(theme::sidebar_full_width(), px(248.));
+    assert_eq!(theme::tab_column_width(), px(160.));
     drag_to(cx, 300.);
-    assert_eq!(theme::sidebar_full_width(), px(300.));
+    assert_eq!(theme::tab_column_width(), px(300.));
     assert!((saved(cx) - 300.).abs() < 1e-3);
     drag_to(cx, 50.);
-    assert_eq!(
-        theme::sidebar_full_width(),
-        px(180.),
-        "stops at the minimum"
-    );
+    assert_eq!(theme::tab_column_width(), px(96.), "stops at the minimum");
     drag_to(cx, 900.);
-    assert_eq!(
-        theme::sidebar_full_width(),
-        px(420.),
-        "stops at the maximum"
-    );
-    assert!((saved(cx) - 420.).abs() < 1e-3);
-    let edge = point(theme::sidebar_full_width(), px(300.));
+    assert_eq!(theme::tab_column_width(), px(320.), "stops at the maximum");
+    assert!((saved(cx) - 320.).abs() < 1e-3);
+    let edge = point(theme::tab_column_width(), px(300.));
     for click_count in [1, 2] {
         cx.simulate_event(MouseDownEvent {
             button: MouseButton::Left,
@@ -133,7 +125,7 @@ fn sidebar_edge_drag_resizes_and_double_click_resets(cx: &mut TestAppContext) {
         });
     }
     cx.run_until_parked();
-    assert_eq!(theme::sidebar_full_width(), px(248.));
+    assert_eq!(theme::tab_column_width(), px(160.));
     assert!(saved(cx).abs() < 1e-3);
 }
 

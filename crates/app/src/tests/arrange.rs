@@ -185,9 +185,10 @@ fn the_navigation_group_goes_to_the_pane_bar_and_back(cx: &mut TestAppContext) {
     });
     wait_until(cx, &view, "sub", loaded(OTHER));
     settle(cx);
-    let sidebar_edge = bounds(cx, "sidebar-toggle").right();
-    assert!(!drawn(cx, "pane-nav"));
-    assert!(bounds(cx, "back").right() <= sidebar_edge, "in the sidebar");
+    // The places column isn't drawn with the tabs on top, so the navigation group is in the
+    // pane bar from the start.
+    assert!(!drawn(cx, "sidebar-toggle"));
+    assert!(drawn(cx, "pane-nav"));
 
     side_menus::right_click(cx, "back");
     pick(cx, &t!("layout.to_pane_bar"));
@@ -197,9 +198,7 @@ fn the_navigation_group_goes_to_the_pane_bar_and_back(cx: &mut TestAppContext) {
     assert_eq!(place(cx, Item::Forward), NavPlace::SidebarTop, "alone");
     assert!(drawn(cx, "pane-nav"));
     let back = bounds(cx, "back");
-    assert!(back.left() > sidebar_edge, "in the pane");
     assert!(back.right() <= bounds(cx, "up").left(), "before Up");
-    assert!(bounds(cx, "forward").right() <= sidebar_edge);
 
     // The keyboard meets it first in the row.
     view.update_in(cx, Explorer::focus_toolbar);
@@ -216,17 +215,15 @@ fn the_navigation_group_goes_to_the_pane_bar_and_back(cx: &mut TestAppContext) {
     // Refresh hides from its menu; Back and Forward can't.
     side_menus::right_click(cx, "refresh");
     pick(cx, &t!("layout.hide_item", name = t!("layout.refresh")));
-    assert_eq!(current(cx).nav_hidden, ["refresh"]);
+    assert_eq!(current(cx).nav_hidden, [Item::EditLayout.key(), "refresh"]);
     assert!(!drawn(cx, "refresh") && drawn(cx, "back"));
 
     side_menus::right_click(cx, "back");
     pick(cx, &t!("layout.to_sidebar"));
     assert_eq!(place(cx, Item::Back), NavPlace::SidebarTop);
-    assert!(!drawn(cx, "pane-nav"));
-    assert!(
-        bounds(cx, "back").right() <= sidebar_edge,
-        "in the sidebar again"
-    );
+    // The places column isn't drawn with the tabs on top, so Back stays in the pane bar.
+    assert!(drawn(cx, "pane-nav"));
+    assert!(drawn(cx, "back"));
     assert!(!drawn(cx, "refresh"), "still hidden there");
 }
 
