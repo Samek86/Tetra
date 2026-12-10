@@ -746,105 +746,131 @@ impl Workspace {
                 move |this, _, _, cx| this.commit_edit(&save, cx),
             ));
         }
-        let act_open = act.clone();
-        let group_open = group;
-        rows.push(cmd_row(
-            "bookmark-open",
-            t!("menu.open").into_owned(),
-            Icon::Open,
-            commands.open,
-            ws.clone(),
-            move |this, event, window, cx| {
-                this.run_open(
-                    act_open.clone(),
-                    group_open.clone(),
-                    false,
-                    event,
-                    window,
-                    cx,
-                );
-            },
-        ));
-        let act_tab = act.clone();
-        rows.push(cmd_row(
-            "bookmark-open-tab",
-            t!("sidebar.open_in_new_tab").into_owned(),
-            Icon::TabNew,
-            commands.new_tab,
-            ws.clone(),
-            move |this, event, window, cx| {
-                this.run_open(act_tab.clone(), None, true, event, window, cx);
-            },
-        ));
-        let act_pane = act.clone();
-        rows.push(cmd_row(
-            "bookmark-open-pane",
-            t!("bookmarks.open_in_new_pane").into_owned(),
-            Icon::Split,
-            commands.new_pane,
-            ws.clone(),
-            move |this, _, window, cx| this.run_pane(act_pane.clone(), window, cx),
-        ));
-        let act_copy = act.clone();
-        rows.push(cmd_row(
-            "bookmark-copy-path",
-            t!("menu.copy_path").into_owned(),
-            Icon::CopyPath,
-            commands.copy,
-            ws.clone(),
-            move |this, _, _, cx| this.copy_acted(act_copy.as_ref(), cx),
-        ));
-        let act_edit = act.clone();
-        rows.push(cmd_row(
-            "bookmark-edit",
-            t!("bookmarks.edit").into_owned(),
-            Icon::Rename,
-            commands.edit,
-            ws.clone(),
-            move |this, _, window, cx| this.begin_acted_edit(act_edit.as_ref(), window, cx),
-        ));
-        let act_rename = act.clone();
-        rows.push(cmd_row(
-            "bookmark-rename",
-            t!("menu.rename").into_owned(),
-            Icon::Rename,
-            commands.rename,
-            ws.clone(),
-            move |this, _, window, cx| this.begin_acted_rename(act_rename.as_ref(), window, cx),
-        ));
+        // This PC and Network are filled from the computer. Their menus can open a place.
+        // They cannot rename, remove, or regroup it, and they do not offer Manage favorites.
+        let system = matches!(group.as_ref(), Some(Source::Pc | Source::Network))
+            || matches!(&act, Some(ActOn::Path { unpin: false, .. }));
+        let show = |on: bool| on || !system;
+        if show(commands.open) {
+            let act_open = act.clone();
+            let group_open = group;
+            rows.push(cmd_row(
+                "bookmark-open",
+                t!("menu.open").into_owned(),
+                Icon::Open,
+                commands.open,
+                ws.clone(),
+                move |this, event, window, cx| {
+                    this.run_open(
+                        act_open.clone(),
+                        group_open.clone(),
+                        false,
+                        event,
+                        window,
+                        cx,
+                    );
+                },
+            ));
+        }
+        if show(commands.new_tab) {
+            let act_tab = act.clone();
+            rows.push(cmd_row(
+                "bookmark-open-tab",
+                t!("sidebar.open_in_new_tab").into_owned(),
+                Icon::TabNew,
+                commands.new_tab,
+                ws.clone(),
+                move |this, event, window, cx| {
+                    this.run_open(act_tab.clone(), None, true, event, window, cx);
+                },
+            ));
+        }
+        if show(commands.new_pane) {
+            let act_pane = act.clone();
+            rows.push(cmd_row(
+                "bookmark-open-pane",
+                t!("bookmarks.open_in_new_pane").into_owned(),
+                Icon::Split,
+                commands.new_pane,
+                ws.clone(),
+                move |this, _, window, cx| this.run_pane(act_pane.clone(), window, cx),
+            ));
+        }
+        if show(commands.copy) {
+            let act_copy = act.clone();
+            rows.push(cmd_row(
+                "bookmark-copy-path",
+                t!("menu.copy_path").into_owned(),
+                Icon::CopyPath,
+                commands.copy,
+                ws.clone(),
+                move |this, _, _, cx| this.copy_acted(act_copy.as_ref(), cx),
+            ));
+        }
+        if show(commands.edit) {
+            let act_edit = act.clone();
+            rows.push(cmd_row(
+                "bookmark-edit",
+                t!("bookmarks.edit").into_owned(),
+                Icon::Rename,
+                commands.edit,
+                ws.clone(),
+                move |this, _, window, cx| this.begin_acted_edit(act_edit.as_ref(), window, cx),
+            ));
+        }
+        if show(commands.rename) {
+            let act_rename = act.clone();
+            rows.push(cmd_row(
+                "bookmark-rename",
+                t!("menu.rename").into_owned(),
+                Icon::Rename,
+                commands.rename,
+                ws.clone(),
+                move |this, _, window, cx| this.begin_acted_rename(act_rename.as_ref(), window, cx),
+            ));
+        }
         let unpin = matches!(&act, Some(ActOn::Path { unpin: true, .. }));
-        let act_delete = act.clone();
-        rows.push(cmd_row(
-            "bookmark-delete",
-            if unpin {
-                t!("bookmarks.unpin").into_owned()
-            } else {
-                t!("menu.delete").into_owned()
-            },
-            Icon::Trash,
-            commands.delete,
-            ws.clone(),
-            move |this, _, _, cx| this.delete_acted(act_delete.as_ref(), cx),
-        ));
-        let act_group = act.clone();
-        rows.push(cmd_row(
-            "bookmark-new-group-here",
-            t!("bookmarks.new_group_here").into_owned(),
-            Icon::FolderPlus,
-            commands.new_group,
-            ws.clone(),
-            move |this, _, window, cx| this.group_acted(act_group.as_ref(), window, cx),
-        ));
-        let act_move = act.clone();
-        rows.push(cmd_row(
-            "bookmark-move",
-            t!("bookmarks.move_to").into_owned(),
-            Icon::Folder,
-            commands.move_to && acted_can_move(act.as_ref(), tree),
-            ws.clone(),
-            move |this, event, _, cx| this.open_move(act_move.as_ref(), event.position(), cx),
-        ));
-        rows.push(manage_row(ws, cx));
+        if show(commands.delete) {
+            let act_delete = act.clone();
+            rows.push(cmd_row(
+                "bookmark-delete",
+                if unpin {
+                    t!("bookmarks.unpin").into_owned()
+                } else {
+                    t!("menu.delete").into_owned()
+                },
+                Icon::Trash,
+                commands.delete,
+                ws.clone(),
+                move |this, _, _, cx| this.delete_acted(act_delete.as_ref(), cx),
+            ));
+        }
+        if show(commands.new_group) {
+            let act_group = act.clone();
+            rows.push(cmd_row(
+                "bookmark-new-group-here",
+                t!("bookmarks.new_group_here").into_owned(),
+                Icon::FolderPlus,
+                commands.new_group,
+                ws.clone(),
+                move |this, _, window, cx| this.group_acted(act_group.as_ref(), window, cx),
+            ));
+        }
+        let can_move = commands.move_to && acted_can_move(act.as_ref(), tree);
+        if show(can_move) {
+            let act_move = act;
+            rows.push(cmd_row(
+                "bookmark-move",
+                t!("bookmarks.move_to").into_owned(),
+                Icon::Folder,
+                can_move,
+                ws.clone(),
+                move |this, event, _, cx| this.open_move(act_move.as_ref(), event.position(), cx),
+            ));
+        }
+        if !system {
+            rows.push(manage_row(ws, cx));
+        }
         rows
     }
 
