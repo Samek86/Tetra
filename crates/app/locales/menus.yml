@@ -1434,6 +1434,17 @@ menu.tags_new:
   ru: "Новая метка…"
   fr: "Nouvelle étiquette…"
   ko: "새 태그…"
+menu.tags_delete:
+  en: "Delete tag"
+  zh-TW: 刪除標籤
+  zh-CN: 删除标签
+  de: "Markierung löschen"
+  es: "Eliminar etiqueta"
+  pt-BR: "Excluir marca"
+  ja: タグを削除
+  ru: "Удалить метку"
+  fr: "Supprimer l'étiquette"
+  ko: "태그 삭제"
 menu.tags_clear:
   en: Remove all tags
   zh-TW: 移除所有標籤
@@ -1769,6 +1780,17 @@ access.tags_clear:
   ru: "С"
   fr: "R"
   ko: "R"
+access.tags_delete:
+  en: "D"
+  zh-TW: "D"
+  zh-CN: "D"
+  de: "M"
+  es: "E"
+  pt-BR: "E"
+  ja: "D"
+  ru: "У"
+  fr: "S"
+  ko: "D"
 access.copy_path:
   en: "A"
   zh-TW: "A"

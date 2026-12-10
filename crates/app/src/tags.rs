@@ -366,6 +366,111 @@ pub(crate) fn clear(paths: &[PathBuf], cx: &mut App) {
     mutate(cx, |cat| cat.clear(&refs));
 }
 
+/// Delete the tag definition and take it off every file.
+pub(crate) fn delete(id: u32, cx: &mut App) {
+    mutate(cx, |cat| cat.delete_tag(id));
+}
+
+/// Split `tag:name` terms out of a search box. Several names all have to be on the file.
+/// `tag:` with nothing after it stays in the text.
+pub(crate) fn peel_terms(input: &str) -> (String, Vec<String>) {
+    let mut rest = Vec::new();
+    let mut tags = Vec::new();
+    for token in search_tokens(input) {
+        match tag_name(&token) {
+            Some(name) => tags.push(name),
+            None => rest.push(token),
+        }
+    }
+    (rest.join(" "), tags)
+}
+
+fn search_tokens(input: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut current = String::new();
+    let mut quoted = false;
+    for ch in input.chars() {
+        if ch == '"' {
+            quoted = !quoted;
+            current.push(ch);
+            continue;
+        }
+        if ch.is_whitespace() && !quoted {
+            if !current.is_empty() {
+                out.push(std::mem::take(&mut current));
+            }
+        } else {
+            current.push(ch);
+        }
+    }
+    if !current.is_empty() {
+        out.push(current);
+    }
+    out
+}
+
+fn tag_name(token: &str) -> Option<String> {
+    let (key, value) = token.split_once(':')?;
+    if !key.eq_ignore_ascii_case("tag") {
+        return None;
+    }
+    let name = value.trim().trim_matches('"').trim();
+    if name.is_empty() {
+        return None;
+    }
+    Some(name.to_owned())
+}
+
+/// File names in `folder` whose chips include every name in `wants`.
+pub(crate) fn names_with_tags(
+    folder: &Path,
+    entries: &[arke_core::Entry],
+    wants: &[String],
+    cx: &App,
+) -> std::collections::HashSet<Arc<str>> {
+    let snap = snapshot(cx);
+    entries
+        .iter()
+        .filter(|entry| {
+            let path = folder.join(&*entry.name);
+            let Some(chips) = snap.of_path(&path.display().to_string()) else {
+                return false;
+            };
+            wants.iter().all(|want| {
+                chips
+                    .iter()
+                    .any(|chip| chip.name.eq_ignore_ascii_case(want))
+            })
+        })
+        .map(|entry| Arc::clone(&entry.name))
+        .collect()
+}
+
+/// Joined tag names for a tag sort, one per file that has a tag. Missing means no tags.
+pub(crate) fn sort_keys(
+    folder: &Path,
+    entries: &[arke_core::Entry],
+    cx: &App,
+) -> std::collections::HashMap<Arc<str>, Arc<str>> {
+    let snap = snapshot(cx);
+    entries
+        .iter()
+        .filter_map(|entry| {
+            let path = folder.join(&*entry.name);
+            let chips = snap.of_path(&path.display().to_string())?;
+            if chips.is_empty() {
+                return None;
+            }
+            let key = chips
+                .iter()
+                .map(|chip| chip.name.as_ref())
+                .collect::<Vec<_>>()
+                .join("\u{1f}");
+            Some((Arc::clone(&entry.name), Arc::<str>::from(key)))
+        })
+        .collect()
+}
+
 /// Make a tag (or reuse one of the same name) and put it on `paths`.
 pub(crate) fn create_and_assign(name: &str, color: &str, paths: &[PathBuf], cx: &mut App) -> bool {
     let owned: Vec<String> = paths.iter().map(|p| p.display().to_string()).collect();
@@ -414,4 +519,19 @@ pub(crate) fn folder_key(path: &Path) -> String {
 /// Whether `path` can take a tag.
 pub(crate) fn eligible(path: &Path) -> bool {
     model::eligible(&path.display().to_string())
+}
+
+#[cfg(test)]
+mod peel_tests {
+    use super::peel_terms;
+
+    #[test]
+    fn tag_terms_leave_the_name_search() {
+        let (rest, tags) = peel_terms(r#"report tag:Work tag:"home notes" type:image"#);
+        assert_eq!(rest, "report type:image");
+        assert_eq!(tags, ["Work", "home notes"]);
+        let (rest, tags) = peel_terms("tag:");
+        assert_eq!(rest, "tag:");
+        assert!(tags.is_empty());
+    }
 }

@@ -890,7 +890,15 @@ pub(crate) fn claim_cold_start(started_at: Instant) -> bool {
 
 /// A sort running in the background: (folder, content version, sort, folder size version, system
 /// type name version, picture size version) it was started with.
-type SortJob = (Gen, u64, SortSpec, Option<u64>, Option<u32>, Option<u64>);
+type SortJob = (
+    Gen,
+    u64,
+    SortSpec,
+    Option<u64>,
+    Option<u32>,
+    Option<u64>,
+    Option<usize>,
+);
 
 /// What the list's current order was made with, and the background sort making the next one
 /// ([`Explorer::ensure_sorted`]).

@@ -159,9 +159,9 @@ impl Explorer {
         }
         let (choices, any) = crate::tags::menu_state(&paths, cx);
         let mut entries = Vec::new();
-        for choice in choices {
+        for choice in &choices {
             entries.push(MenuEntry::Item(MenuItem {
-                label: choice.name.into(),
+                label: choice.name.clone().into(),
                 access: None,
                 shortcut: None,
                 command: C::ToggleTag(choice.id),
@@ -187,6 +187,43 @@ impl Explorer {
                 None,
                 C::ClearTags,
             ));
+        }
+        if !choices.is_empty() {
+            let label = t!("menu.tags_delete");
+            let access = own_access("tags_delete", &label, None);
+            let children = choices
+                .iter()
+                .map(|choice| {
+                    MenuEntry::Item(MenuItem {
+                        label: choice.name.clone().into(),
+                        access: None,
+                        shortcut: None,
+                        command: C::DeleteTag(choice.id),
+                        enabled: true,
+                        icon: None,
+                        glyph: Some(Icon::Trash),
+                        checked: false,
+                        mixed: false,
+                        swatch: Some(choice.color),
+                        bold: false,
+                        danger: true,
+                        pin: None,
+                        verb: None,
+                    })
+                })
+                .collect();
+            entries.push(MenuEntry::Submenu {
+                label: label.into(),
+                access,
+                enabled: true,
+                icon: None,
+                glyph: Some(Icon::Trash),
+                children,
+                shell: false,
+                lazy: None,
+                key: Some("tags_delete"),
+                pin: None,
+            });
         }
         entries
     }

@@ -2,6 +2,7 @@
 //! folders) and the filter box and search on top of it.
 
 use rust_i18n::t;
+use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -29,15 +30,46 @@ const INLINE_SORT_MAX: usize = 1_000;
 struct SortExtras {
     dir_sizes: Option<Arc<std::collections::HashMap<Arc<str>, u64>>>,
     pixels: Option<std::collections::HashMap<Arc<str>, u64>>,
+    tags: Option<std::collections::HashMap<Arc<str>, Arc<str>>>,
 }
 
 /// Returns a sorted copy. When sorting by size, `extras` supplies folder sizes; by Dimensions,
 /// pixel counts.
+fn finish_filter(
+    entries: &[Entry],
+    query: &Query,
+    allowed: Option<&HashSet<Arc<str>>>,
+) -> Vec<Entry> {
+    let mut out = filter_by_query(entries, query).unwrap_or_else(|| entries.to_vec());
+    if let Some(allowed) = allowed {
+        out.retain(|entry| allowed.contains(&entry.name));
+    }
+    out
+}
+
+fn keep_named(entries: Arc<Vec<Entry>>, allowed: Option<&HashSet<Arc<str>>>) -> Arc<Vec<Entry>> {
+    let Some(allowed) = allowed else {
+        return entries;
+    };
+    Arc::new(
+        entries
+            .iter()
+            .filter(|entry| allowed.contains(&entry.name))
+            .cloned()
+            .collect(),
+    )
+}
+
 fn sort_entries(entries: &[Entry], spec: SortSpec, extras: &SortExtras) -> Vec<Entry> {
-    if extras.dir_sizes.is_none() && extras.pixels.is_none() {
+    if extras.dir_sizes.is_none() && extras.pixels.is_none() && extras.tags.is_none() {
         return resort(entries, spec);
     }
-    spec.sorted_with_extras(entries, extras.dir_sizes.as_deref(), extras.pixels.as_ref())
+    spec.sorted_with_extras(
+        entries,
+        extras.dir_sizes.as_deref(),
+        extras.pixels.as_ref(),
+        extras.tags.as_ref(),
+    )
 }
 
 impl Explorer {
@@ -111,6 +143,10 @@ impl Explorer {
             .filter(|o| (o.0, o.1) == (model.generation, model.version))
             .map(|o| o.2);
         let list_sort = self.list_sort();
+        let tag_stamp = self
+            .sort
+            .uses(SortColumn::Tags)
+            .then(|| Arc::as_ptr(&crate::tags::snapshot(cx)) as usize);
         let key = (
             model.generation,
             model.version,
@@ -118,6 +154,7 @@ impl Explorer {
             want,
             want_type,
             want_pixels,
+            tag_stamp,
         );
         // Column and direction already match; only folder sizes (or type names, or picture sizes)
         // are out of date.
@@ -151,6 +188,7 @@ impl Explorer {
         let extras = SortExtras {
             dir_sizes: want.map(|_| self.folder_sizes.snapshot()),
             pixels: want_pixels.map(|_| self.dimensions.pixel_counts()),
+            tags: tag_stamp.map(|_| crate::tags::sort_keys(&model.path, &model.entries, cx)),
         };
         let revs = (want, want_type, want_pixels);
         let (generation, version) = (model.generation, model.version);
@@ -278,11 +316,18 @@ impl Explorer {
             return;
         }
         let Some(model) = &self.model else { return };
+        let (rest, tag_names) = crate::tags::peel_terms(&self.query);
+        let tag_stamp = if tag_names.is_empty() {
+            0
+        } else {
+            Arc::as_ptr(&crate::tags::snapshot(cx)) as usize
+        };
         let key: FilterKey = (
             model.generation,
             model.version,
             model.sorted_by,
             self.query.clone(),
+            tag_stamp,
         );
         if self.filter.result.as_ref().is_some_and(|f| f.key == key)
             || self.filter.inflight.as_ref() == Some(&key)
@@ -290,14 +335,21 @@ impl Explorer {
             return;
         }
         let entries = Arc::clone(&model.entries);
-        let query = Query::parse(&self.query, crate::platform::sys::clock());
+        let folder = model.path.clone();
+        let query = Query::parse(&rest, crate::platform::sys::clock());
+        let allowed = (!tag_names.is_empty()).then(|| {
+            Arc::new(crate::tags::names_with_tags(
+                &folder, &entries, &tag_names, cx,
+            ))
+        });
         if query.content_needle().is_some() {
+            let entries = keep_named(entries, allowed.as_deref());
             self.start_content_filter(key, entries, query, cx);
             return;
         }
         self.filter.content = None;
         if entries.len() <= INLINE_FILTER_MAX {
-            let result = filter_by_query(&entries, &query).unwrap_or_default();
+            let result = finish_filter(&entries, &query, allowed.as_deref());
             self.filter.result = Some(Filtered {
                 key,
                 entries: Arc::new(result),
@@ -311,14 +363,24 @@ impl Explorer {
         self.filter.task = Some(cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
-                .spawn(async move { filter_by_query(&entries, &query).unwrap_or_default() })
+                .spawn(async move { finish_filter(&entries, &query, allowed.as_deref()) })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 this.filter.inflight = None;
-                let current = this
-                    .model
-                    .as_ref()
-                    .map(|m| (m.generation, m.version, m.sorted_by, this.query.clone()));
+                let current = this.model.as_ref().map(|m| {
+                    let stamp = if crate::tags::peel_terms(&this.query).1.is_empty() {
+                        0
+                    } else {
+                        Arc::as_ptr(&crate::tags::snapshot(cx)) as usize
+                    };
+                    (
+                        m.generation,
+                        m.version,
+                        m.sorted_by,
+                        this.query.clone(),
+                        stamp,
+                    )
+                });
                 if this.is_filtering() && current.as_ref() == Some(&key) {
                     this.filter.result = Some(Filtered {
                         key,
