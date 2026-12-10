@@ -243,11 +243,11 @@ fn sidebar_window(cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTes
     let (ws, cx) = setup_workspace_with(cx, fs, Arc::default(), r"C:\s");
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\s"));
-    // The favorites column's edge is the horizontal-tab layout. Vertical tabs use the tab column.
+    // The tab column's edge is the vertical-tab layout. With tabs on top nothing is on the left.
     cx.update(|_, cx| {
         crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
             s.update(
-                |st| st.tab_layout = crate::settings::TabLayout::Horizontal,
+                |st| st.tab_layout = crate::settings::TabLayout::Vertical,
                 cx,
             );
         });
@@ -258,28 +258,30 @@ fn sidebar_window(cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTes
 }
 
 fn saved_sidebar_width(cx: &mut VisualTestContext) -> f32 {
-    cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.sidebar_width)
+    cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.tab_column_width)
 }
 
 fn sidebar_resizing(ws: &Entity<Workspace>, cx: &mut VisualTestContext) -> bool {
-    ws.update(cx, |ws, _| ws.dividers.sidebar)
+    ws.update(cx, |ws, _| ws.dividers.tab_column)
 }
 
 /// The sidebar's edge lights up anywhere in its 8 px, not only on the 2 px line drawn in it.
 #[gpui::test]
 fn the_sidebar_edge_lights_up_anywhere_in_its_hit_area(cx: &mut TestAppContext) {
     let (_ws, cx) = sidebar_window(cx);
-    let hit = cx.debug_bounds("sidebar-edge").expect("the edge is drawn");
+    let hit = cx
+        .debug_bounds("tab-column-edge")
+        .expect("the edge is drawn");
     let y = px(300.);
     for at in across(hit, y) {
         assert!(
-            lit_at(cx, "sidebar-edge", Look::Accent, at),
+            lit_at(cx, "tab-column-edge", Look::Accent, at),
             "lit at {at:?} in {hit:?}"
         );
     }
     assert!(!lit_at(
         cx,
-        "sidebar-edge",
+        "tab-column-edge",
         Look::Accent,
         point(hit.left() - px(6.), y)
     ));
@@ -292,7 +294,9 @@ fn the_sidebar_edge_stops_dragging_wherever_it_is_released(cx: &mut TestAppConte
     let (ws, cx) = sidebar_window(cx);
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     let edge = |cx: &mut VisualTestContext| {
-        let hit = cx.debug_bounds("sidebar-edge").expect("the edge is drawn");
+        let hit = cx
+            .debug_bounds("tab-column-edge")
+            .expect("the edge is drawn");
         point(hit.center().x, px(300.))
     };
 
@@ -320,13 +324,13 @@ fn the_sidebar_edge_stops_dragging_wherever_it_is_released(cx: &mut TestAppConte
     // Found released on a move.
     let at = edge(cx);
     press(cx, at);
-    drag_to(cx, point(px(340.), px(300.)));
-    move_released(cx, point(px(360.), px(300.)));
+    drag_to(cx, point(px(310.), px(300.)));
+    move_released(cx, point(px(315.), px(300.)));
     assert!(!sidebar_resizing(&ws, cx), "found released on a move");
-    assert!((saved_sidebar_width(cx) - 340.).abs() < 1e-3);
+    assert!((saved_sidebar_width(cx) - 310.).abs() < 1e-3);
     assert_eq!(
-        theme::sidebar_full_width(),
-        px(340.),
+        theme::tab_column_width(),
+        px(310.),
         "moves after that don't drag"
     );
 }
@@ -338,12 +342,14 @@ fn the_sidebar_edge_stops_dragging_wherever_it_is_released(cx: &mut TestAppConte
 #[gpui::test]
 fn the_sidebar_edge_released_over_itself_shows_the_hover_color(cx: &mut TestAppContext) {
     let (ws, cx) = sidebar_window(cx);
-    let hit = cx.debug_bounds("sidebar-edge").expect("the edge is drawn");
+    let hit = cx
+        .debug_bounds("tab-column-edge")
+        .expect("the edge is drawn");
     let start = point(hit.center().x, px(300.));
-    let before = theme::sidebar_full_width();
+    let before = theme::tab_column_width();
     // As a person does: the pointer rests on the edge (lit) before the press.
     assert!(
-        lit_at(cx, "sidebar-edge", Look::Accent, start),
+        lit_at(cx, "tab-column-edge", Look::Accent, start),
         "lit before the press"
     );
     press(cx, start);
@@ -352,7 +358,7 @@ fn the_sidebar_edge_released_over_itself_shows_the_hover_color(cx: &mut TestAppC
     }
     assert!(sidebar_resizing(&ws, cx));
     assert_eq!(
-        crate::splitter::painted_for_test("sidebar-edge"),
+        crate::splitter::painted_for_test("tab-column-edge"),
         Some(Some(theme::signal())),
         "the drag color while dragged"
     );
@@ -360,18 +366,18 @@ fn the_sidebar_edge_released_over_itself_shows_the_hover_color(cx: &mut TestAppC
     release(cx, at);
     assert!(!sidebar_resizing(&ws, cx), "released over the edge");
     assert_ne!(
-        theme::sidebar_full_width(),
+        theme::tab_column_width(),
         before,
         "the press started a drag"
     );
     assert_eq!(
-        theme::sidebar_full_width(),
+        theme::tab_column_width(),
         at.x,
         "the edge followed the pointer"
     );
     assert!((saved_sidebar_width(cx) - f32::from(at.x)).abs() < 1e-3);
     assert_eq!(
-        crate::splitter::painted_for_test("sidebar-edge"),
+        crate::splitter::painted_for_test("tab-column-edge"),
         Some(Some(theme::signal_line())),
         "the pointer is still over the edge: the hover color"
     );

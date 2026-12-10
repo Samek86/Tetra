@@ -134,9 +134,15 @@ fn select_one(cx: &mut VisualTestContext, view: &Entity<Explorer>) {
     settle(cx);
 }
 
-/// The pen in the navigation group opens the editor.
+/// Opens the editor from the pane bar's "Edit layout…" row, as a user does now that the pen
+/// starts hidden.
 fn edit(cx: &mut VisualTestContext) {
-    click(cx, "edit-layout");
+    side_menus::right_click(cx, "up");
+    let edit = t!("layout.edit_menu").into_owned();
+    let rows = side_menus::labels(cx).unwrap_or_else(|| panic!("the pane bar has a menu"));
+    assert!(rows.contains(&edit), "{rows:?}");
+    side_menus::pick(cx, &edit);
+    settle(cx);
     assert!(drawn(cx, "layout-editor"), "the editor is open");
 }
 
@@ -343,11 +349,12 @@ fn the_tab_strip_goes_to_the_title_bar_and_back(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_bin_hides_and_a_click_shows(cx: &mut TestAppContext) {
     let (_ws, _view, cx) = open(cx);
-    // Network is a section of the places column, drawn when the tabs are on top.
+    // The places column is drawn while the editor is open, even though the tabs are on top.
     change(cx, |st| st.tab_layout = TabLayout::Horizontal);
+    assert!(!drawn(cx, "edit-layout"), "the pen starts hidden");
     edit(cx);
     drag(cx, "layout-piece-refresh", "layout-tray");
-    assert_eq!(current(cx).nav_hidden, ["refresh"]);
+    assert_eq!(current(cx).nav_hidden, [Item::EditLayout.key(), "refresh"]);
     assert!(drawn(cx, "layout-piece-refresh"), "kept in its place");
     assert!(told(cx, &crate::layout::hidden_text(Item::Refresh, true)));
     drag(cx, "layout-piece-network", "layout-tray");
@@ -360,11 +367,15 @@ fn the_bin_hides_and_a_click_shows(cx: &mut TestAppContext) {
     let at = hold(cx, "layout-piece-back", "layout-tray");
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
     settle(cx);
-    assert_eq!(current(cx).nav_hidden, ["refresh"], "Back stays");
+    assert_eq!(
+        current(cx).nav_hidden,
+        [Item::EditLayout.key(), "refresh"],
+        "Back stays"
+    );
     assert!(told(cx, &refused));
 
     click(cx, "layout-piece-refresh");
-    assert!(current(cx).nav_hidden.is_empty());
+    assert_eq!(current(cx).nav_hidden, [Item::EditLayout.key()]);
     assert!(told(cx, &crate::layout::hidden_text(Item::Refresh, false)));
     click(cx, "layout-done");
     assert_eq!(current(cx).hidden_sections, [SidebarSection::Network]);
@@ -416,7 +427,7 @@ fn the_editor_works_from_the_keyboard(cx: &mut TestAppContext) {
     tab_to(cx, &refresh);
     cx.simulate_keystrokes("delete");
     settle(cx);
-    assert_eq!(current(cx).nav_hidden, ["refresh"]);
+    assert_eq!(current(cx).nav_hidden, [Item::EditLayout.key(), "refresh"]);
     assert!(told(cx, &crate::layout::hidden_text(Item::Refresh, true)));
     let hidden_refresh = t!(
         "layout.moved",
@@ -427,7 +438,7 @@ fn the_editor_works_from_the_keyboard(cx: &mut TestAppContext) {
     assert_eq!(focused(cx), Some(hidden_refresh), "still on it, hidden");
     cx.simulate_keystrokes("enter");
     settle(cx);
-    assert!(current(cx).nav_hidden.is_empty());
+    assert_eq!(current(cx).nav_hidden, [Item::EditLayout.key()]);
     assert!(told(cx, &crate::layout::hidden_text(Item::Refresh, false)));
     assert_eq!(focused(cx), Some(refresh));
 
@@ -435,7 +446,9 @@ fn the_editor_works_from_the_keyboard(cx: &mut TestAppContext) {
     settle(cx);
     assert!(!drawn(cx, "layout-editor"));
     assert_eq!(place(cx, Item::Back), NavPlace::SidebarTop);
-    assert!(!drawn(cx, "pane-nav"));
+    // Back at the sidebar's place is drawn in the pane bar while the tabs are on top: the
+    // sidebar's column isn't drawn.
+    assert!(drawn(cx, "pane-nav"));
 }
 
 /// The preview shows the editor's bar as the pane draws it in one state: with files selected,
@@ -452,11 +465,11 @@ fn the_preview_shows_the_bar_of_one_state(cx: &mut TestAppContext) {
     assert!(drawn(cx, "menu-paste") && drawn(cx, "toggle-sync"));
 }
 
-/// With the tabs on top and every section hidden, the sidebar has nothing to show: its column
-/// goes, the panes take the window's width, its top row's buttons go to the pane bar and the
-/// title row starts with the mark. Settings is the gear before the window buttons. While the
-/// layout editor is open the column comes back with the hidden sections faded, so one can be
-/// shown again; shown, the column stays.
+/// With the tabs on top the sidebar's column is never drawn: the panes take the window's
+/// width, the navigation group's buttons go to the pane bar and the title row starts with the
+/// mark. Settings is the gear before the window buttons. While the layout editor is open the
+/// column comes back with the hidden sections faded, so one can be shown again; closing it, the
+/// column goes again.
 #[gpui::test]
 fn an_empty_sidebar_goes_and_comes_back_to_edit(cx: &mut TestAppContext) {
     let (_ws, _view, cx) = open(cx);
@@ -472,13 +485,14 @@ fn an_empty_sidebar_goes_and_comes_back_to_edit(cx: &mut TestAppContext) {
             st.set_hidden(section, true);
         }
     });
-    assert!(!drawn(cx, "sidebar-column"), "nothing to show");
+    assert!(!drawn(cx, "sidebar-column"), "nothing on the left");
+    assert!(crate::theme::sidebar_gone());
     assert!(drawn(cx, "window-lead") && drawn(cx, "open-settings"));
     assert!(drawn(cx, "pane-nav"), "Back and Forward in the pane bar");
     let nav = bounds(cx, "pane-nav");
     assert!(nav.left() < px(60.), "the panes take the width: {nav:?}");
 
-    click(cx, "edit-layout");
+    edit(cx);
     assert!(drawn(cx, "sidebar-column"), "back while editing");
     assert!(drawn(cx, "hidden-section-shelf"));
     click(cx, "layout-piece-shelf");
@@ -489,8 +503,13 @@ fn an_empty_sidebar_goes_and_comes_back_to_edit(cx: &mut TestAppContext) {
             .all(|s| *s != SidebarSection::Shelf)
     );
     click(cx, "layout-done");
-    assert!(drawn(cx, "sidebar-column") && drawn(cx, "shelf-row"));
-    assert!(!drawn(cx, "window-lead"));
+    assert!(!drawn(cx, "sidebar-column"), "gone again");
+    assert!(drawn(cx, "window-lead"));
+
+    // The default layout with the tabs on top: still no left panel.
+    change(cx, |st| st.hidden_sections.clear());
+    assert!(!drawn(cx, "sidebar-column"));
+    assert!(drawn(cx, "window-lead"));
 }
 
 /// A split tab shows both panes while the editor is open: it arranges the active one's bar,
@@ -511,7 +530,11 @@ fn a_split_tab_shows_both_panes_while_editing(cx: &mut TestAppContext) {
         "one on each side: {bar:?} {other:?} {gutter:?}"
     );
     drag(cx, "layout-piece-refresh", "layout-tray");
-    assert_eq!(current(cx).nav_hidden, ["refresh"], "for both");
+    assert_eq!(
+        current(cx).nav_hidden,
+        [Item::EditLayout.key(), "refresh"],
+        "for both"
+    );
     click(cx, "layout-done");
     assert_eq!(ws.update(cx, |ws, _| ws.pane_views().len()), 2);
 }
@@ -547,10 +570,9 @@ fn the_tip_shows_the_first_time_only(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_dock_pushes_the_content_up_and_the_rest_is_dimmed(cx: &mut TestAppContext) {
     let (_ws, _view, cx) = open(cx);
-    // The pointer rests on the pen, as when it is clicked: its tooltip may show.
-    let pen = bounds(cx, "edit-layout").center();
-    cx.simulate_mouse_move(pen, None, Modifiers::none());
-    settle(cx);
+    // With the tabs on top no pen is drawn; its tooltip can't stay up through the mode.
+    change(cx, |st| st.tab_layout = TabLayout::Horizontal);
+    assert!(!drawn(cx, "edit-layout"));
     edit(cx);
     assert!(!drawn(cx, "tooltip-card"), "no tooltip while editing");
     let dock = bounds(cx, "layout-dock");

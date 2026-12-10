@@ -51,7 +51,7 @@ fn window_following(
             s.update(
                 |st| {
                     st.sidebar_follow = follow;
-                    st.tab_layout = crate::settings::TabLayout::Horizontal;
+                    st.tab_layout = crate::settings::TabLayout::Vertical;
                 },
                 cx,
             );
@@ -180,11 +180,9 @@ fn f6_goes_round_the_window(cx: &mut TestAppContext) {
     assert_eq!(region(&ws, cx), "list");
     key(cx, "f6");
     assert_eq!(region(&ws, cx), "sidebar");
-    assert_eq!(
-        cursor(&ws, cx),
-        Some("tree-1-C:\\work".to_owned()),
-        "tabs on top: the places column starts on the current folder"
-    );
+    // Vertical tabs: the left side is the tab column, which has no places tree, so the sidebar
+    // cursor has no tree row to start on.
+    assert_eq!(cursor(&ws, cx), None, "no places tree in the tab column");
     key(cx, "f6");
     assert_eq!(region(&ws, cx), "path");
     key(cx, "f6");

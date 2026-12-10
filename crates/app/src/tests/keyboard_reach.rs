@@ -220,7 +220,7 @@ fn fixture(cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTestContex
     }];
     let (ws, cx) = setup_workspace_with(cx, fs, shell, r"C:\w");
     // These surfaces are the places sidebar's. Vertical tabs draw the tab list there instead.
-    places_sidebar(cx);
+    // The left side is the vertical tab column (with tabs on top nothing is on the left).
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\w"));
     cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(900.)));
@@ -693,7 +693,7 @@ fn check(surface: &Surface, cx: &mut TestAppContext, setup: Setup) -> Vec<String
                 s.update(
                     |st| {
                         st.sidebar_collapsed = collapse;
-                        st.tab_layout = crate::settings::TabLayout::Horizontal;
+                        st.tab_layout = crate::settings::TabLayout::Vertical;
                         st.search_default = crate::explorer::scope::Scope::Subfolders;
                         st.density = crate::theme::Density::Compact;
                         st.single_click = true;

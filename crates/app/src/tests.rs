@@ -153,6 +153,7 @@ mod source_checks;
 mod startup;
 mod tabs_and_panes;
 mod thumbnails;
+mod top_tabs_no_sidebar;
 
 type OpHook = Box<dyn Fn(&FileOp) + Send + Sync>;
 /// A PDF page render request: path, page, box.
