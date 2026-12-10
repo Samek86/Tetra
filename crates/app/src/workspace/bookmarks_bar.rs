@@ -219,6 +219,19 @@ impl Workspace {
         });
     }
 
+    /// Programs, shortcuts and icon files in `tree`, asked of the media cache at `scale`.
+    fn own_file_icons(
+        &self,
+        tree: &[Bookmark],
+        scale: f32,
+        cx: &mut Context<Self>,
+    ) -> std::collections::HashMap<String, Arc<gpui::RenderImage>> {
+        let paths = bookmark_icons::own_icon_paths(tree);
+        let px = crate::media::icon_source_px(f32::from(theme::icon()), scale);
+        let media = self.active_view().read(cx).media.clone();
+        bookmark_icons::load_own_icons(&media, cx.entity_id(), &paths, px, cx)
+    }
+
     pub(super) fn render_bookmarks_bar(
         &self,
         window: &Window,
@@ -244,6 +257,7 @@ impl Workspace {
         };
         let overflow = known && count < slots.len();
         self.bookmarks.shown.set(count);
+        let icons = self.own_file_icons(&tree, window.scale_factor(), cx);
         let ws = cx.weak_entity();
         let mut row = div()
             .id("bookmarks-bar")
@@ -282,7 +296,7 @@ impl Workspace {
             );
         row = row.child(Self::manage_star(cx));
         for (index, slot) in slots.iter().take(count).enumerate() {
-            row = row.child(self.bar_chip(slot, &labels[index], &tree, ws.clone(), cx));
+            row = row.child(self.bar_chip(slot, &labels[index], &tree, &icons, ws.clone(), cx));
         }
         if overflow {
             row = row.child(Self::overflow_chip(cx));
@@ -300,7 +314,7 @@ impl Workspace {
         let mut layer = div().absolute().inset_0().child(Self::menu_veil(cx));
         for (index, panel) in panels.iter().enumerate() {
             let at = clamp_menu(panel.at, window);
-            let rows = self.panel_rows(index, panel, &tree, cx);
+            let rows = self.panel_rows(index, panel, &tree, window.scale_factor(), cx);
             layer = layer.child(
                 div()
                     .id(SharedString::from(format!("bookmark-menu-{index}")))
@@ -350,6 +364,7 @@ impl Workspace {
         slot: &Slot,
         label: &str,
         tree: &[Bookmark],
+        icons: &std::collections::HashMap<String, Arc<gpui::RenderImage>>,
         ws: gpui::WeakEntity<Self>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -380,7 +395,7 @@ impl Workspace {
             .hover(|style| style.bg(theme::wash_strong()))
             .cursor_pointer()
             .a11y(gpui::Role::Button, SharedString::from(label.to_owned()))
-            .child(chip_icon(slot, tree))
+            .child(chip_icon(slot, tree, icons))
             .child(
                 div()
                     .text_size(theme::fs_14())
@@ -494,13 +509,14 @@ impl Workspace {
         index: usize,
         panel: &Panel,
         tree: &[Bookmark],
+        scale: f32,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         match &panel.kind {
-            PanelKind::Drop(source) => self.drop_rows(index, source, tree, cx),
+            PanelKind::Drop(source) => self.drop_rows(index, source, tree, scale, cx),
             PanelKind::Context(target) => self.context_rows(target, tree, cx),
             PanelKind::Move(id) => Self::move_rows(id, tree, cx),
-            PanelKind::Overflow => self.overflow_rows(tree, cx),
+            PanelKind::Overflow => self.overflow_rows(tree, scale, cx),
         }
     }
 
@@ -509,6 +525,7 @@ impl Workspace {
         panel_index: usize,
         source: &Source,
         tree: &[Bookmark],
+        scale: f32,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         match source {
@@ -533,19 +550,16 @@ impl Workspace {
                 cx.weak_entity(),
                 Self::open_path,
             ),
-            Source::User(parent) => self.user_rows(panel_index, parent, tree, cx),
+            Source::User(parent) => self.user_rows(panel_index, parent, tree, scale, cx),
         }
     }
 
-    #[expect(
-        clippy::unused_self,
-        reason = "a row builder of the bar, beside the other source builders"
-    )]
     fn user_rows(
         &self,
         panel_index: usize,
         parent: &[usize],
         tree: &[Bookmark],
+        scale: f32,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let Some(children) = bookmarks::group_children(tree, parent) else {
@@ -554,6 +568,7 @@ impl Workspace {
         if children.is_empty() {
             return vec![empty_row("empty")];
         }
+        let icons = self.own_file_icons(tree, scale, cx);
         let ws = cx.weak_entity();
         children
             .iter()
@@ -562,7 +577,7 @@ impl Workspace {
                 let mut id = parent.to_vec();
                 id.push(index);
                 let label = node_label(node);
-                let mark = bookmark_icons::node_mark(node);
+                let mark = bookmark_icons::node_mark_with(node, icon_of(&icons, node));
                 let row_id = format!("bookmark-node-{}", id_key(&id));
                 if node.is_group() {
                     let child = id.clone();
@@ -897,9 +912,15 @@ impl Workspace {
             .collect()
     }
 
-    fn overflow_rows(&self, tree: &[Bookmark], cx: &mut Context<Self>) -> Vec<AnyElement> {
+    fn overflow_rows(
+        &self,
+        tree: &[Bookmark],
+        scale: f32,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
         let slots = bar_slots(tree.len());
         let count = self.bookmarks.shown.get();
+        let icons = self.own_file_icons(tree, scale, cx);
         let ws = cx.weak_entity();
         slots
             .iter()
@@ -912,7 +933,9 @@ impl Workspace {
                     Slot::Network => Mark::Icon(Icon::NetDrive),
                     Slot::User(index) => tree
                         .get(*index)
-                        .map_or_else(bookmark_icons::folder_mark, bookmark_icons::node_mark),
+                        .map_or_else(bookmark_icons::folder_mark, |node| {
+                            bookmark_icons::node_mark_with(node, icon_of(&icons, node))
+                        }),
                 };
                 let id = slot_id(slot);
                 let slot = slot.clone();
@@ -1419,15 +1442,26 @@ fn slot_id(slot: &Slot) -> String {
 
 /// The icon of a bar slot: the fixed groups' line icons, a user node's mark, and a missing
 /// index's fallback folder, as before.
-fn chip_icon(slot: &Slot, tree: &[Bookmark]) -> AnyElement {
+fn chip_icon(
+    slot: &Slot,
+    tree: &[Bookmark],
+    icons: &std::collections::HashMap<String, Arc<gpui::RenderImage>>,
+) -> AnyElement {
     match slot {
         Slot::Quick => one_color(Icon::Pin),
         Slot::Pc => one_color(Icon::Drive),
         Slot::Network => one_color(Icon::NetDrive),
-        Slot::User(index) => tree
-            .get(*index)
-            .map_or_else(folder_fallback, bookmark_icons::node_icon),
+        Slot::User(index) => tree.get(*index).map_or_else(folder_fallback, |node| {
+            bookmark_icons::node_icon(node, icon_of(icons, node))
+        }),
     }
+}
+
+fn icon_of<'a>(
+    icons: &'a std::collections::HashMap<String, Arc<gpui::RenderImage>>,
+    node: &Bookmark,
+) -> Option<&'a Arc<gpui::RenderImage>> {
+    icons.get(&arke_core::path::key(&node.path_buf()))
 }
 
 /// A missing index's fallback: the file list's folder.
