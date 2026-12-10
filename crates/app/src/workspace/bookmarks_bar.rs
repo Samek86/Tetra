@@ -15,6 +15,7 @@ use rust_i18n::t;
 
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
+use crate::bookmark_icons::{self, Mark};
 use crate::bookmarks::{self, Bookmark};
 use crate::components::MenuRow;
 use crate::explorer::drop_policy::Target as DropTarget;
@@ -529,14 +530,14 @@ impl Workspace {
                 let mut id = parent.to_vec();
                 id.push(index);
                 let label = node_label(node);
-                let icon = node_icon(node);
+                let mark = bookmark_icons::node_mark(node);
                 let row_id = format!("bookmark-node-{}", id_key(&id));
                 if node.is_group() {
                     let child = id.clone();
                     user_link_row(
                         row_id,
                         label,
-                        icon,
+                        mark,
                         true,
                         id.clone(),
                         DropAt::User {
@@ -554,17 +555,19 @@ impl Workspace {
                         },
                     )
                 } else if node.launches() {
-                    MenuRow::new(SharedString::from(row_id), SharedString::from(label))
-                        .icon(icon)
-                        .disabled(true)
-                        .into_any_element()
+                    bookmark_icons::row_with_mark(
+                        MenuRow::new(SharedString::from(row_id), SharedString::from(label)),
+                        mark,
+                    )
+                    .disabled(true)
+                    .into_any_element()
                 } else {
                     let child = id.clone();
                     let (parent, at) = after_of(&id);
                     user_link_row(
                         row_id,
                         label,
-                        icon,
+                        mark,
                         false,
                         id,
                         DropAt::User { parent, at },
@@ -841,13 +844,19 @@ impl Workspace {
             .skip(count)
             .map(|slot| {
                 let label = slot_label(slot, tree);
-                let icon = chip_icon_kind(slot, tree);
+                let mark = match slot {
+                    Slot::Quick => Mark::Icon(Icon::Pin),
+                    Slot::Pc => Mark::Icon(Icon::Drive),
+                    Slot::User(index) => tree
+                        .get(*index)
+                        .map_or_else(bookmark_icons::folder_mark, bookmark_icons::node_mark),
+                };
                 let id = slot_id(slot);
                 let slot = slot.clone();
-                link_row(
+                visual_row(
                     format!("overflow-{id}"),
                     label,
-                    icon,
+                    mark,
                     slot_is_group(&slot, tree),
                     ws.clone(),
                     move |this, event, window, cx| {
@@ -1337,28 +1346,35 @@ fn slot_id(slot: &Slot) -> String {
     }
 }
 
+/// The icon of a bar slot: the fixed groups' line icons, a user node's mark, and a missing
+/// index's fallback folder, as before.
 fn chip_icon(slot: &Slot, tree: &[Bookmark]) -> AnyElement {
-    svg()
-        .path(chip_icon_kind(slot, tree).path())
-        .size(theme::icon())
-        .text_color(theme::text_subtle())
+    match slot {
+        Slot::Quick => one_color(Icon::Pin),
+        Slot::Pc => one_color(Icon::Drive),
+        Slot::User(index) => tree
+            .get(*index)
+            .map_or_else(folder_fallback, bookmark_icons::node_icon),
+    }
+}
+
+/// A missing index's fallback: the file list's folder.
+fn folder_fallback() -> AnyElement {
+    div()
+        .debug_selector(|| "bookmark-icon-folder".to_owned())
+        .flex_none()
+        .child(bookmark_icons::folder_mark_element())
         .into_any_element()
 }
 
-fn chip_icon_kind(slot: &Slot, tree: &[Bookmark]) -> Icon {
-    match slot {
-        Slot::Quick => Icon::Pin,
-        Slot::Pc => Icon::Drive,
-        Slot::User(index) => tree.get(*index).map_or(Icon::Folder, node_icon),
-    }
-}
-
-fn node_icon(node: &Bookmark) -> Icon {
-    if node.is_file() {
-        Icon::FileExt
-    } else {
-        Icon::Folder
-    }
+/// A fixed group's icon, as before: a quiet one-color glyph.
+fn one_color(icon: Icon) -> AnyElement {
+    svg()
+        .path(icon.path())
+        .size(theme::icon())
+        .flex_none()
+        .text_color(theme::text_subtle())
+        .into_any_element()
 }
 
 fn chip_width(label: &str, group: bool, window: &Window) -> Pixels {
@@ -1644,7 +1660,7 @@ fn empty_row(id: &str) -> AnyElement {
 fn user_link_row(
     id: impl Into<SharedString>,
     label: String,
-    icon: Icon,
+    mark: Mark,
     submenu: bool,
     node: Vec<usize>,
     drop: DropAt,
@@ -1654,7 +1670,8 @@ fn user_link_row(
     let menu_ws = ws.clone();
     let drag_ws = ws.clone();
     let drop_ws = ws.clone();
-    let mut row = MenuRow::new(id.into(), SharedString::from(label)).icon(icon);
+    let mut row =
+        bookmark_icons::row_with_mark(MenuRow::new(id.into(), SharedString::from(label)), mark);
     if submenu {
         row = row.submenu(false);
     }
@@ -1735,6 +1752,26 @@ fn link_row(
     go: impl Fn(&mut Workspace, &ClickEvent, &mut Window, &mut Context<Workspace>) + 'static,
 ) -> AnyElement {
     let mut row = MenuRow::new(id.into(), SharedString::from(label)).icon(icon);
+    if submenu {
+        row = row.submenu(false);
+    }
+    row.on_click(move |event, window, cx| {
+        let _ = ws.update(cx, |this, cx| go(this, event, window, cx));
+    })
+    .into_any_element()
+}
+
+/// A row whose mark is a favorite's icon (the bar's overflow menu).
+fn visual_row(
+    id: impl Into<SharedString>,
+    label: String,
+    mark: Mark,
+    submenu: bool,
+    ws: gpui::WeakEntity<Workspace>,
+    go: impl Fn(&mut Workspace, &ClickEvent, &mut Window, &mut Context<Workspace>) + 'static,
+) -> AnyElement {
+    let mut row =
+        bookmark_icons::row_with_mark(MenuRow::new(id.into(), SharedString::from(label)), mark);
     if submenu {
         row = row.submenu(false);
     }

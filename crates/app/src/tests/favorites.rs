@@ -27,3 +27,69 @@ fn favorites_live_on_the_bookmarks_bar(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("tile-slot-0").is_none());
     assert!(cx.debug_bounds("sidebar-places-frame").is_none());
 }
+
+fn set_bookmarks(cx: &mut VisualTestContext, nodes: Vec<crate::bookmarks::Bookmark>) {
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |store, cx| {
+            store.update(
+                |settings| {
+                    settings.bookmarks = Some(nodes);
+                },
+                cx,
+            );
+        });
+    });
+    cx.run_until_parked();
+}
+
+/// A group chip shows the stacked-cards icon, and no folder or file icon.
+#[gpui::test]
+fn a_group_chip_shows_the_stack_icon(cx: &mut TestAppContext) {
+    let (_ws, cx) = window(cx);
+    set_bookmarks(cx, vec![crate::bookmarks::Bookmark::group("Work")]);
+    assert!(cx.debug_bounds("bookmark-icon-group").is_some());
+    assert!(cx.debug_bounds("bookmark-icon-folder").is_none());
+    assert!(cx.debug_bounds("bookmark-icon-file").is_none());
+}
+
+/// A folder favorite shows the file list's folder icon, and no group icon.
+#[gpui::test]
+fn a_folder_favorite_shows_the_folder_icon(cx: &mut TestAppContext) {
+    let (_ws, cx) = window(cx);
+    set_bookmarks(
+        cx,
+        vec![crate::bookmarks::Bookmark::leaf(r"C:\w\a", "", false)],
+    );
+    assert!(cx.debug_bounds("bookmark-icon-folder").is_some());
+    assert!(cx.debug_bounds("bookmark-icon-group").is_none());
+    assert!(cx.debug_bounds("bookmark-icon-file").is_none());
+}
+
+/// A file favorite shows the file list's icon for its type, and no group icon.
+#[gpui::test]
+fn a_file_favorite_shows_the_file_icon(cx: &mut TestAppContext) {
+    let (_ws, cx) = window(cx);
+    set_bookmarks(
+        cx,
+        vec![crate::bookmarks::Bookmark::leaf(
+            r"C:\w\notes.txt",
+            "",
+            true,
+        )],
+    );
+    assert!(cx.debug_bounds("bookmark-icon-file").is_some());
+    assert!(cx.debug_bounds("bookmark-icon-group").is_none());
+    assert!(cx.debug_bounds("bookmark-icon-folder").is_none());
+}
+
+/// Quick access and This PC keep their own icons: none of the three new selectors.
+#[gpui::test]
+fn the_fixed_chips_do_not_use_the_favorite_icons(cx: &mut TestAppContext) {
+    let (_ws, cx) = window(cx);
+    // With no user nodes, nothing on the bar draws a favorite's icon.
+    assert!(cx.debug_bounds("bookmark-qa").is_some());
+    assert!(cx.debug_bounds("bookmark-pc").is_some());
+    assert!(cx.debug_bounds("bookmark-icon-group").is_none());
+    assert!(cx.debug_bounds("bookmark-icon-folder").is_none());
+    assert!(cx.debug_bounds("bookmark-icon-file").is_none());
+}

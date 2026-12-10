@@ -62,6 +62,7 @@ mod assets;
 mod bench;
 mod bench_index;
 mod bench_list;
+mod bookmark_icons;
 mod bookmarks;
 mod brand;
 mod build_info;
