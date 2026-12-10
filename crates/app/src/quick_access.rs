@@ -1,9 +1,10 @@
-//! Folders pinned to Quick Access in Windows' File Explorer also become Arke favorites (#45).
+//! Folders pinned to Quick Access in Windows' File Explorer can become Arke favorites (#45).
+//! The bar's Quick access group shows the pins Windows has now.
 //!
-//! One way only: Arke reads Explorer's pins and never changes them. A pin that appears in
-//! Windows is added to the favorites once; unpinning in Windows leaves Arke's favorite alone, and
-//! a favorite removed in Arke stays removed while the folder is still pinned in Windows (that is
-//! what `Settings::quick_access_seen` remembers).
+//! One way only: Arke reads Explorer's pins and never changes them. The first sync only notes
+//! what Windows has; a pin made in Windows after that is added to the favorites once. Unpinning
+//! in Windows leaves Arke's favorite alone, and a favorite removed in Arke stays removed while
+//! the folder is still pinned in Windows (that is what `Settings::quick_access_seen` remembers).
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -32,14 +33,12 @@ pub(crate) fn is_favorite(settings: &Settings, path: &std::path::Path, places: &
 /// Adds the folders newly pinned in Windows to the favorites, and remembers what Windows has
 /// pinned. Returns whether the settings changed.
 ///
-/// A folder is added when Windows has it pinned, the last sync did not know about it (all of them
-/// on the first sync) and it is not a favorite yet. Nothing is ever removed.
+/// The first sync only records the pins and adds none: a fresh profile starts with the bar's
+/// Quick access group, not a copy of it in the favorites. After that, a folder is added when
+/// Windows has it pinned, the last sync did not know about it and it is not a favorite yet.
+/// Nothing is ever removed.
 pub(crate) fn sync(settings: &mut Settings, windows_pinned: &[PathBuf], places: &[Place]) -> bool {
-    // The first sync for someone who already arranged their favorites (upgrading from before
-    // the sync): Windows' current pins are only noted, not added all at once; ones pinned later
-    // still come in.
-    let arranged = settings.favorites.is_some() || !settings.pinned.is_empty();
-    if settings.quick_access_seen.is_none() && arranged {
+    if settings.quick_access_seen.is_none() {
         settings.quick_access_seen = Some(windows_pinned.to_vec());
         return true;
     }
@@ -224,12 +223,16 @@ mod tests {
     }
 
     #[test]
-    fn first_sync_imports_what_arke_lacks() {
+    fn first_sync_only_notes_the_pins() {
         let mut st = Settings::default();
         assert!(sync(&mut st, &[p("a"), p("b")], &places()));
-        let tiles = st.tiles(&places());
-        assert!(tiles.contains(&p("a")) && tiles.contains(&p("b")));
+        assert_eq!(
+            st.favorites, None,
+            "a fresh profile keeps its default tiles"
+        );
+        assert!(st.pinned.is_empty());
         assert_eq!(st.quick_access_seen, Some(vec![p("a"), p("b")]));
+        assert!(!sync(&mut st, &[p("a"), p("b")], &places()));
     }
 
     #[test]
@@ -238,14 +241,15 @@ mod tests {
             pinned: vec![p("listed")],
             ..Settings::default()
         };
+        assert!(sync(&mut st, &[], &places()));
         let desktop = PathBuf::from(r"c:\USERS\me\desktop\");
         assert!(sync(&mut st, &[desktop, p("LISTED")], &places()));
         assert_eq!(st.favorites, None, "default tiles stay the defaults");
         assert_eq!(st.pinned, vec![p("listed")]);
     }
 
-    /// Upgrading with favorites already arranged: Windows' pins at that time are noted, not
-    /// poured into the favorites; one pinned later still comes in.
+    /// The first sync only notes Windows' pins, arranged favorites or not; one pinned later
+    /// still comes in.
     #[test]
     fn arranged_favorites_only_take_pins_made_later() {
         let mut st = Settings {
@@ -263,7 +267,12 @@ mod tests {
     #[test]
     fn a_favorite_removed_in_arke_stays_removed() {
         let mut st = Settings::default();
-        sync(&mut st, &[p("a")], &places());
+        assert!(sync(&mut st, &[], &places()));
+        assert!(
+            sync(&mut st, &[p("a")], &places()),
+            "new after the first sync"
+        );
+        assert!(st.is_pinned(&p("a"), &places()));
         st.unpin(&p("a"), &places());
         assert!(!sync(&mut st, &[p("a")], &places()));
         assert!(!st.is_pinned(&p("a"), &places()));
@@ -272,7 +281,9 @@ mod tests {
     #[test]
     fn a_pin_added_later_is_imported() {
         let mut st = Settings::default();
-        sync(&mut st, &[p("a")], &places());
+        assert!(sync(&mut st, &[], &places()));
+        assert!(sync(&mut st, &[p("a")], &places()));
+        assert!(st.is_pinned(&p("a"), &places()));
         assert!(sync(&mut st, &[p("a"), p("b")], &places()));
         assert!(st.is_pinned(&p("b"), &places()));
     }
@@ -280,7 +291,8 @@ mod tests {
     #[test]
     fn unpinning_in_windows_keeps_the_favorite() {
         let mut st = Settings::default();
-        sync(&mut st, &[p("a")], &places());
+        assert!(sync(&mut st, &[], &places()));
+        assert!(sync(&mut st, &[p("a")], &places()));
         assert!(sync(&mut st, &[], &places()));
         assert!(st.is_pinned(&p("a"), &places()));
         assert_eq!(st.quick_access_seen, Some(Vec::new()));
@@ -293,7 +305,7 @@ mod tests {
     #[test]
     fn nothing_changes_when_nothing_is_new() {
         let mut st = Settings::default();
-        sync(&mut st, &[p("a")], &places());
+        assert!(sync(&mut st, &[p("a")], &places()));
         assert!(!sync(&mut st, &[p("a")], &places()));
     }
 

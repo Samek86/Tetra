@@ -1630,6 +1630,17 @@ bookmarks.quick_access:
   ru: "Быстрый доступ"
   fr: "Accès rapide"
   ko: "빠른 액세스"
+bookmarks.previous_favorites:
+  en: Previous favorites
+  zh-TW: 先前的最愛
+  zh-CN: 以前的收藏夹
+  de: Frühere Favoriten
+  es: Favoritos anteriores
+  pt-BR: Favoritos anteriores
+  ja: 以前のお気に入り
+  ru: "Прежнее избранное"
+  fr: "Anciens favoris"
+  ko: "이전 즐겨찾기"
 bookmarks.overflow:
   en: More favorites
   zh-TW: 更多我的最愛

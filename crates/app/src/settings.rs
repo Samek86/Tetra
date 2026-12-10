@@ -2951,6 +2951,38 @@ mod tests {
         assert!(current.show_type && !current.show_extensions, "not again");
     }
 
+    /// Version 3 to 4 copies the old favorites into one group on the bookmarks bar, keeping
+    /// their order and names, with the old keys left for Home and a downgrade.
+    #[test]
+    fn migration_to_4_wraps_old_favorites_in_one_group() {
+        let read = |json: &[u8]| parse_settings(json, Path::new("settings.json")).unwrap();
+        let old = read(
+            br#"{
+                "version": 3,
+                "favorites": ["C:\\Users\\u\\Desktop"],
+                "pinned": ["D:\\work", "C:\\Users\\u\\Desktop"],
+                "favorite_names": {"d:\\work": "Work"}
+            }"#,
+        );
+        let tree = old.bookmarks.as_ref().expect("migrated");
+        assert_eq!(tree.len(), 1, "one group, no loose links");
+        assert!(tree[0].is_group());
+        assert_eq!(
+            tree[0].name,
+            rust_i18n::t!("bookmarks.previous_favorites").as_ref()
+        );
+        let paths: Vec<&str> = tree[0].children.iter().map(|n| n.path.as_str()).collect();
+        assert_eq!(paths, [r"C:\Users\u\Desktop", r"D:\work"]);
+        assert_eq!(tree[0].children[1].name, "Work");
+        assert_eq!(
+            old.pinned,
+            [
+                PathBuf::from(r"D:\work"),
+                PathBuf::from(r"C:\Users\u\Desktop")
+            ]
+        );
+    }
+
     /// One window (the default) restores every saved window's tabs into the window used last,
     /// without dropping a tab that shows the same folder. Allowing several windows keeps them.
     #[test]

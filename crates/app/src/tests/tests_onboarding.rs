@@ -161,7 +161,7 @@ fn a_first_run_starts_on_the_welcome_page_and_enter_gets_started(cx: &mut TestAp
 }
 
 /// The recommended values change nothing outside Arke: folders stay with File Explorer, no
-/// Start menu shortcut and no start at sign-in unless ticked; Quick access pins are all ticked.
+/// Start menu shortcut and no start at sign-in unless ticked; Quick access pins stay unticked.
 #[gpui::test]
 fn the_recommended_values_leave_windows_alone(cx: &mut TestAppContext) {
     let a = PathBuf::from(r"C:\w\a");
@@ -209,9 +209,35 @@ fn the_recommended_values_leave_windows_alone(cx: &mut TestAppContext) {
     assert!(!s.start_menu && !s.autostart);
     assert_eq!(
         s.favorites,
-        Some(vec![a, b]),
-        "every pin, ticked from the start"
+        Some(Vec::new()),
+        "nothing was ticked, so no pin is imported"
     );
+    assert!(!s.pinned.contains(&a) && !s.pinned.contains(&b));
+}
+
+/// Get started without touching the Quick access rows leaves them all in Windows: neither the
+/// tiles nor the list gain a pin.
+#[gpui::test]
+fn fresh_start_screen_imports_no_quick_access_pins_by_default(cx: &mut TestAppContext) {
+    let a = PathBuf::from(r"C:\w\a");
+    let b = PathBuf::from(r"C:\w\b");
+    let shell = Arc::new(FakeShell::default());
+    *shell.quick_access.lock() = Some(vec![a.clone(), b.clone()]);
+    let (_ws, cx) = start_with(cx, shell);
+    change(cx, |s| {
+        s.favorites = Some(Vec::new());
+        s.quick_access_seen = Some(vec![a.clone(), b.clone()]);
+    });
+    first_run(cx);
+    click(cx, "welcome-customize");
+    wait_for(cx, "the pins", |cx| {
+        cx.debug_bounds("welcome-pin-1").is_some()
+    });
+    click(cx, "welcome-start");
+    let s = settings(cx);
+    assert_eq!(s.favorites, Some(Vec::new()));
+    assert!(s.pinned.is_empty());
+    assert!(s.onboarding_done);
 }
 
 /// Esc leaves the page changing nothing: the tab shows its folder, and the page isn't offered
@@ -369,9 +395,9 @@ fn keep_running_can_only_go_off_without_taking_over(cx: &mut TestAppContext) {
     assert!(!s.start_menu && s.start_menu_offered);
 }
 
-/// A pin unticked isn't added.
+/// A pin ticked on the page is added by Get started; one left untouched is not.
 #[gpui::test]
-fn an_unticked_pin_is_left_out(cx: &mut TestAppContext) {
+fn a_ticked_pin_is_added_an_untouched_one_is_not(cx: &mut TestAppContext) {
     let a = PathBuf::from(r"C:\w\a");
     let b = PathBuf::from(r"C:\w\b");
     let shell = Arc::new(FakeShell::default());
@@ -386,8 +412,8 @@ fn an_unticked_pin_is_left_out(cx: &mut TestAppContext) {
     wait_for(cx, "the pins", |cx| {
         cx.debug_bounds("welcome-pin-1").is_some()
     });
-    assert!(settings(cx).favorites == Some(Vec::new()), "nothing yet");
-    click(cx, "welcome-pin-1");
+    assert_eq!(settings(cx).favorites, Some(Vec::new()), "nothing yet");
+    click(cx, "welcome-pin-0");
     click(cx, "welcome-start");
     let s = settings(cx);
     assert_eq!(s.favorites, Some(vec![a]));
