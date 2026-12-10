@@ -373,7 +373,7 @@ impl Workspace {
             .hover(|style| style.bg(theme::wash_strong()))
             .cursor_pointer()
             .a11y(gpui::Role::Button, SharedString::from(label.to_owned()))
-            .child(slot_icon(slot, tree))
+            .child(chip_icon(slot, tree))
             .child(
                 div()
                     .text_size(theme::fs_14())
@@ -1348,7 +1348,7 @@ fn slot_id(slot: &Slot) -> String {
 
 /// The icon of a bar slot: the fixed groups' line icons, a user node's mark, and a missing
 /// index's fallback folder, as before.
-fn slot_icon(slot: &Slot, tree: &[Bookmark]) -> AnyElement {
+fn chip_icon(slot: &Slot, tree: &[Bookmark]) -> AnyElement {
     match slot {
         Slot::Quick => one_color(Icon::Pin),
         Slot::Pc => one_color(Icon::Drive),
