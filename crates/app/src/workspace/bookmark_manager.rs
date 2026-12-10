@@ -18,6 +18,7 @@ use rust_i18n::t;
 
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
+use crate::bookmark_icons::{self, Mark};
 use crate::bookmarks::{self, Bookmark};
 use crate::components::{Button, IconButton, IconButtonSize, MenuRow};
 use crate::quick_access::{self, Pins};
@@ -1130,7 +1131,7 @@ impl BookmarkManager {
     ) -> AnyElement {
         let selected = self.group == group;
         let pick = group;
-        let mut row = tree_label(id, label, icon, 0, selected, cx);
+        let mut row = tree_label(id, label, Mark::Icon(icon), 0, selected, cx);
         row = row.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
             cx.stop_propagation();
             this.select_group(pick.clone(), cx);
@@ -1184,12 +1185,7 @@ impl BookmarkManager {
                         }),
                 )
             })
-            .child(
-                svg()
-                    .path(Icon::Folder.path())
-                    .size(theme::icon())
-                    .text_color(theme::text_subtle()),
-            )
+            .child(group_mark())
             .child(
                 div()
                     .flex_1()
@@ -1272,12 +1268,7 @@ impl BookmarkManager {
                             }),
                     )
                 })
-                .child(
-                    svg()
-                        .path(Icon::Folder.path())
-                        .size(theme::icon())
-                        .text_color(theme::text_subtle()),
-                )
+                .child(group_mark())
                 .child(
                     div()
                         .flex_1()
@@ -1413,12 +1404,7 @@ impl BookmarkManager {
                     cx.notify();
                 }
             }))
-            .child(
-                svg()
-                    .path(row.icon.path())
-                    .size(theme::icon())
-                    .text_color(theme::text_subtle()),
-            )
+            .child(row_mark(row))
             .child(name)
             .child(path_cell(&row.path))
             .child(kind_cell(&row.kind))
@@ -1843,7 +1829,7 @@ fn kind_cell(kind: &str) -> AnyElement {
 fn tree_label(
     id: &str,
     label: String,
-    icon: Icon,
+    mark: Mark,
     depth: usize,
     selected: bool,
     _: &mut Context<BookmarkManager>,
@@ -1865,12 +1851,7 @@ fn tree_label(
         .cursor_pointer()
         .a11y(gpui::Role::TreeItem, SharedString::from(label.clone()))
         .aria_selected(selected)
-        .child(
-            svg()
-                .path(icon.path())
-                .size(theme::icon())
-                .text_color(theme::text_subtle()),
-        )
+        .child(mark_element(mark))
         .child(
             div()
                 .flex_1()
@@ -1880,6 +1861,43 @@ fn tree_label(
                 .text_size(theme::fs_14())
                 .child(label),
         )
+}
+
+/// A group's mark in the manager's tree: the stacked cards.
+fn group_mark() -> AnyElement {
+    mark_element(Mark::Icon(Icon::Stack))
+}
+
+/// A mark as an element: a line icon in the muted ink of a fixed row, or the file list's own
+/// art.
+fn mark_element(mark: Mark) -> AnyElement {
+    match mark {
+        Mark::Icon(icon) => svg()
+            .path(icon.path())
+            .size(theme::icon())
+            .flex_none()
+            .text_color(theme::text_subtle())
+            .into_any_element(),
+        Mark::Element(element) => element,
+    }
+}
+
+/// The mark of a list row: the same favorite icons as the bar; fixed rows keep their line
+/// icon.
+fn row_mark(row: &Shown) -> AnyElement {
+    if row.place != Place::User {
+        return mark_element(Mark::Icon(row.icon));
+    }
+    let node = Bookmark {
+        name: String::new(),
+        path: row.path.clone(),
+        file: row.file,
+        kind: None,
+        open: false,
+        children: Vec::new(),
+        extra: serde_json::Map::new(),
+    };
+    mark_element(bookmark_icons::node_mark(&node))
 }
 
 fn depth_scale(depth: usize) -> f32 {
