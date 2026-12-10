@@ -4407,12 +4407,6 @@ fn the_home_row_lines_up_with_the_row_beside_it(cx: &mut TestAppContext) {
         cx.debug_bounds("open-home").is_none() && cx.debug_bounds("tab-column").is_some(),
         "vertical tabs: the left column is the tab list"
     );
-    let middle = |cx: &mut VisualTestContext, selector: &'static str| {
-        cx.debug_bounds(selector)
-            .unwrap_or_else(|| panic!("{selector} drawn"))
-            .center()
-            .y
-    };
     cx.update(|_, cx| {
         crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
             s.update(
@@ -4422,10 +4416,13 @@ fn the_home_row_lines_up_with_the_row_beside_it(cx: &mut TestAppContext) {
         });
     });
     settle(cx);
-    let (home, tab) = (middle(cx, "open-home"), middle(cx, "tab-0"));
     assert!(
-        (home - tab).abs() < gpui::px(0.5),
-        "tabs on top: Home at {home:?}, the tab at {tab:?}"
+        cx.debug_bounds("open-home").is_none(),
+        "tabs on top: the home row is not drawn"
+    );
+    assert!(
+        cx.debug_bounds("tab-0").is_some(),
+        "the tab strip stays"
     );
 }
 

@@ -267,11 +267,9 @@ fn the_sidebar_is_usable_from_the_keyboard_when_the_tree_does_not_follow(cx: &mu
     let (_ws, cx) = window_following(cx, false);
     cx.simulate_keystrokes("f6");
     let start = focused(&tree(cx));
-    assert_eq!(start.0, "TreeItem", "starts on a row: {start:?}");
-    assert!(
-        start.1.contains("C:"),
-        "the drive above the folder: {start:?}"
-    );
+    // The places tree is not the left side. F6 lands on the tab column.
+    assert_eq!(start.0, "TabList", "starts on the tab column: {start:?}");
+    assert!(!start.1.is_empty(), "the column is named: {start:?}");
     cx.simulate_keystrokes("home");
     let first = focused(&tree(cx));
     assert!(!first.1.is_empty(), "the row is named: {first:?}");
@@ -571,6 +569,7 @@ fn a_screen_reader_can_press_a_button_out_of_view(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_pinned_drive_is_named_like_the_drive(cx: &mut TestAppContext) {
     let (_ws, cx) = window(cx);
+    show_places_column(cx);
     cx.update(|_, cx| {
         crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
             s.update(|st| st.pinned = vec![PathBuf::from(r"C:\")], cx);
@@ -595,6 +594,7 @@ fn a_pinned_drive_is_named_like_the_drive(cx: &mut TestAppContext) {
 #[gpui::test]
 fn sidebar_tree_rows_tell_their_level(cx: &mut TestAppContext) {
     let (_ws, cx) = window(cx);
+    show_places_column(cx);
     let t = tree_with_here(cx);
     let level = |n: &Value| n["aria"]["level"].as_u64();
     let rows = || nodes(&t).filter(|n| role(n) == "TreeItem");
@@ -615,6 +615,23 @@ fn sidebar_tree_rows_tell_their_level(cx: &mut TestAppContext) {
         drive_row["aria"]["selected"].is_null(),
         "other rows are not marked not selected: {drive_row}"
     );
+}
+
+/// The places column is drawn while the layout editor is open. Tests of that tree use this.
+fn show_places_column(cx: &mut VisualTestContext) {
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| {
+                    st.tab_layout = crate::settings::TabLayout::Horizontal;
+                    st.sidebar_collapsed = false;
+                },
+                cx,
+            );
+        });
+    });
+    cx.dispatch_action(crate::layout::EditLayout);
+    cx.run_until_parked();
 }
 
 /// The tree once the sidebar shows the current folder's row ("w", under the drive).
@@ -650,6 +667,7 @@ fn parent_key<'a>(tree: &'a Value, key: &str) -> Option<&'a str> {
 #[gpui::test]
 fn sidebar_tree_rows_sit_under_their_parent(cx: &mut TestAppContext) {
     let (_ws, cx) = window(cx);
+    show_places_column(cx);
     let t = tree_with_here(cx);
     let mut at: &str = t["nodes"]
         .as_object()
@@ -1384,6 +1402,7 @@ fn whats_new_links_work_from_the_keyboard(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_favorite_that_is_the_current_folder_is_the_selected_row(cx: &mut TestAppContext) {
     let (_ws, cx) = window(cx);
+    show_places_column(cx);
     cx.update(|_, cx| {
         crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
             s.update(|st| st.pinned = vec![PathBuf::from(r"C:\w")], cx);
