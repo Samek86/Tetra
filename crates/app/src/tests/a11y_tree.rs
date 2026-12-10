@@ -617,8 +617,9 @@ fn sidebar_tree_rows_tell_their_level(cx: &mut TestAppContext) {
     );
 }
 
-/// The places column is drawn while the layout editor is open. Tests of that tree use this.
+/// The places column, which the product hides when the tabs are on top. Tests of that tree use this.
 fn show_places_column(cx: &mut VisualTestContext) {
+    crate::theme::set_show_places_column(true);
     cx.update(|_, cx| {
         crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
             s.update(
@@ -630,7 +631,6 @@ fn show_places_column(cx: &mut VisualTestContext) {
             );
         });
     });
-    cx.dispatch_action(crate::layout::EditLayout);
     cx.run_until_parked();
 }
 
