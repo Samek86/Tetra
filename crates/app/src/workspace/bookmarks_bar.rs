@@ -1354,7 +1354,7 @@ fn slot_icon(slot: &Slot, tree: &[Bookmark]) -> AnyElement {
         Slot::Pc => one_color(Icon::Drive),
         Slot::User(index) => tree
             .get(*index)
-            .map_or_else(|| folder_fallback(), bookmark_icons::node_icon),
+            .map_or_else(folder_fallback, bookmark_icons::node_icon),
     }
 }
 

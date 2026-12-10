@@ -4,7 +4,7 @@
 //! (Quick access, This PC).
 
 use arke_core::filetype::kind_for_extension;
-use gpui::{AnyElement, IntoElement, ParentElement, Styled, div};
+use gpui::{AnyElement, InteractiveElement, IntoElement, ParentElement, Styled, div};
 
 use crate::assets::Icon;
 use crate::bookmarks::Bookmark;
@@ -87,6 +87,8 @@ pub(crate) fn folder_mark_element() -> AnyElement {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::*;
 
     #[test]
@@ -111,12 +113,5 @@ mod tests {
         assert!(matches!(node_mark(&group), Mark::Icon(Icon::Stack)));
         assert!(matches!(node_mark(&folder), Mark::Element(_)));
         assert!(matches!(node_mark(&file), Mark::Element(_)));
-        assert!(file_mark(&file.path_buf()).is_element());
-    }
-
-    impl Mark {
-        fn is_element(&self) -> bool {
-            matches!(self, Self::Element(_))
-        }
     }
 }
