@@ -1461,7 +1461,7 @@ impl Default for Settings {
             pane_bar_order: Vec::new(),
             pane_bar_hidden: Vec::new(),
             title_menu: Vec::new(),
-            nav_hidden: Vec::new(),
+            nav_hidden: vec![crate::layout::Item::EditLayout.key().to_owned()],
             nav_sidebar_top: Vec::new(),
             nav_pane_bar: Vec::new(),
             layout_tip_seen: false,
@@ -2172,7 +2172,7 @@ fn parse_settings(bytes: &[u8], path: &Path) -> Option<Settings> {
 /// Schema version of the settings file, written in it as `version`. A file without one is version
 /// 0: written by 0.11.0 or earlier, or by any version that doesn't know the key and so drops it.
 /// Raising it means adding the step to [`MIGRATIONS`].
-const SETTINGS_VERSION: u32 = 6;
+const SETTINGS_VERSION: u32 = 7;
 
 /// The migrations, in order: `MIGRATIONS[n]` brings a version-n file to version n + 1. Each gets
 /// the file's bytes (without a BOM) for keys that are no longer fields.
@@ -2183,6 +2183,7 @@ const MIGRATIONS: [fn(&mut Settings, &[u8]); SETTINGS_VERSION as usize] = [
     Settings::migrate_to_4,
     Settings::migrate_to_5,
     Settings::migrate_to_6,
+    Settings::migrate_to_7,
 ];
 
 /// Reads a settings file's contents (without a BOM): the fields, leniently, then the migrations
@@ -2365,6 +2366,16 @@ impl Settings {
     fn migrate_to_6(&mut self, _bytes: &[u8]) {
         self.show_type = false;
         self.show_extensions = true;
+    }
+
+    /// Version 6 to 7: the layout editor's pen starts hidden, once. Settings files store every
+    /// field explicitly, so without this step an existing file would keep showing it. The key is
+    /// added once; a file already at version 7 keeps whatever the user chose.
+    fn migrate_to_7(&mut self, _bytes: &[u8]) {
+        let pen = crate::layout::Item::EditLayout.key();
+        if !self.nav_hidden.iter().any(|key| key == pen) {
+            self.nav_hidden.push(pen.to_owned());
+        }
     }
 
     /// Settings from before 0.7 kept one window's tabs (`session`) and the last placement: they
