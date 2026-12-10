@@ -3200,14 +3200,17 @@ mod tests {
         assert_eq!(old.hidden_sections, vec![SidebarSection::Network]);
 
         let arranged = read(
-            br#"{"version": 7, "sidebar_order": ["tabs", "home", "someday"],
+            br#"{"sidebar_order": ["tabs", "home", "someday"],
                 "pane_bar_order": ["delete"], "pane_bar_hidden": ["cut"],
                 "nav_hidden": ["refresh"]}"#,
         );
         assert_eq!(arranged.sidebar_order, ["tabs", "home", "someday"]);
         assert_eq!(arranged.pane_bar_order, ["delete"]);
         assert_eq!(arranged.pane_bar_hidden, ["cut"]);
-        assert_eq!(arranged.nav_hidden, ["refresh"]);
+        assert_eq!(
+            arranged.nav_hidden,
+            ["refresh", crate::layout::Item::EditLayout.key()]
+        );
         assert!(
             arranged.title_menu.iter().any(|k| k == "new_file"),
             "the old pane bar is copied, and New file is put back: {:?}",

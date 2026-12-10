@@ -427,10 +427,7 @@ fn the_editor_works_from_the_keyboard(cx: &mut TestAppContext) {
     tab_to(cx, &refresh);
     cx.simulate_keystrokes("delete");
     settle(cx);
-    assert_eq!(
-        current(cx).nav_hidden,
-        [Item::EditLayout.key(), "refresh"]
-    );
+    assert_eq!(current(cx).nav_hidden, [Item::EditLayout.key(), "refresh"]);
     assert!(told(cx, &crate::layout::hidden_text(Item::Refresh, true)));
     let hidden_refresh = t!(
         "layout.moved",

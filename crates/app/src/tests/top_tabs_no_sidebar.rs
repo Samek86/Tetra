@@ -116,7 +116,10 @@ fn ctrl_b_in_horizontal_mode_keeps_the_choice_without_a_rail(cx: &mut TestAppCon
     // The stored collapse is what vertical mode uses.
     change(cx, |st| st.sidebar_collapsed = true);
     change(cx, |st| st.tab_layout = TabLayout::Vertical);
-    assert!(drawn(cx, "sidebar-rail"), "the rail is back with vertical tabs");
+    assert!(
+        drawn(cx, "sidebar-rail"),
+        "the rail is back with vertical tabs"
+    );
     assert!(!crate::theme::sidebar_gone());
 }
 

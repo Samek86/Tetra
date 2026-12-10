@@ -453,7 +453,12 @@ impl Workspace {
                 .w(theme::columns_width())
                 .flex_none()
                 .h_full()
-                .child(drag_area("sidebar-gap", cx).w_full().h(theme::h_bar()))
+                .child(
+                    drag_area("sidebar-gap", cx)
+                        .debug_selector(|| "sidebar-gap".to_owned())
+                        .w_full()
+                        .h(theme::h_bar()),
+                )
                 .into_any_element()
         } else {
             left.into_any_element()

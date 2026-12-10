@@ -51,7 +51,7 @@ fn window_following(
             s.update(
                 |st| {
                     st.sidebar_follow = follow;
-                    st.tab_layout = crate::settings::TabLayout::Horizontal;
+                    st.tab_layout = crate::settings::TabLayout::Vertical;
                 },
                 cx,
             );
