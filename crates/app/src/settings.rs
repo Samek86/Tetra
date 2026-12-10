@@ -1517,7 +1517,7 @@ impl Default for Settings {
             look_width: None,
             look_height: None,
             column_view_widths: ColumnViewWidths::default(),
-            show_type: true,
+            show_type: false,
             show_size: true,
             show_extension: false,
             show_attributes: false,
@@ -2172,7 +2172,7 @@ fn parse_settings(bytes: &[u8], path: &Path) -> Option<Settings> {
 /// Schema version of the settings file, written in it as `version`. A file without one is version
 /// 0: written by 0.11.0 or earlier, or by any version that doesn't know the key and so drops it.
 /// Raising it means adding the step to [`MIGRATIONS`].
-const SETTINGS_VERSION: u32 = 5;
+const SETTINGS_VERSION: u32 = 6;
 
 /// The migrations, in order: `MIGRATIONS[n]` brings a version-n file to version n + 1. Each gets
 /// the file's bytes (without a BOM) for keys that are no longer fields.
@@ -2182,6 +2182,7 @@ const MIGRATIONS: [fn(&mut Settings, &[u8]); SETTINGS_VERSION as usize] = [
     Settings::migrate_to_3,
     Settings::migrate_to_4,
     Settings::migrate_to_5,
+    Settings::migrate_to_6,
 ];
 
 /// Reads a settings file's contents (without a BOM): the fields, leniently, then the migrations
@@ -2355,6 +2356,15 @@ impl Settings {
             &keys(crate::layout::Region::PaneTools),
             &self.pane_bar_hidden,
         );
+    }
+
+    /// Version 5 to 6: the Type column starts hidden, and file name extensions start shown, once.
+    /// Settings files store every field explicitly, so without this step an existing file would
+    /// keep the old defaults forever. The values are set once; a file already at version 6 keeps
+    /// whatever the user chose.
+    fn migrate_to_6(&mut self, _bytes: &[u8]) {
+        self.show_type = false;
+        self.show_extensions = true;
     }
 
     /// Settings from before 0.7 kept one window's tabs (`session`) and the last placement: they
@@ -2919,6 +2929,26 @@ mod tests {
         let again = load(&path).unwrap();
         assert_eq!(again.start_location, StartLocation::Home);
         assert_eq!(again.version, SETTINGS_VERSION);
+    }
+
+    /// Version 6 hides Type and shows file name extensions once. A file already at version 6
+    /// keeps the user's choices.
+    #[test]
+    fn the_type_column_and_extensions_defaults_apply_once() {
+        let read = |json: &[u8]| parse_settings(json, Path::new("settings.json")).unwrap();
+        let old = read(br#"{"version": 5, "show_type": true, "show_extensions": false}"#);
+        assert!(!old.show_type, "an existing file gets the new defaults");
+        assert!(old.show_extensions);
+        assert_eq!(old.version, SETTINGS_VERSION);
+
+        let current = Settings {
+            version: 6,
+            show_type: true,
+            show_extensions: false,
+            ..Settings::default()
+        };
+        let current = read(&serde_json::to_vec(&current).unwrap());
+        assert!(current.show_type && !current.show_extensions, "not again");
     }
 
     /// One window (the default) restores every saved window's tabs into the window used last,
@@ -3506,12 +3536,13 @@ mod tests {
         assert_eq!(old.pinned, [PathBuf::from(r"D:\x")]);
         assert_eq!(old.tab_layout, TabLayout::Vertical);
         assert!(
-            old.show_extensions
+            !old.show_type
+                && old.show_extensions
                 && old.show_thumbnails
                 && old.keep_running
                 && old.fast_recycle
                 && old.fast_copy,
-            "new switches default to on"
+            "the new defaults"
         );
         assert!(
             !old.open_folders_in_arke,

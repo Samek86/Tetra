@@ -1004,6 +1004,20 @@ fn narrow_window_scrolls_columns_and_squeezes_the_preview(cx: &mut TestAppContex
     fs.insert_dir(r"C:\n", vec![file("a.txt", 1)]);
     let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), r"C:\n");
     wait_until(cx, &view, "load", loaded(r"C:\n"));
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(|st| st.show_type = true, cx);
+        });
+        // The workspace applies list prefs on settings changes; this test has no workspace.
+        crate::prefs::apply(
+            &crate::settings::SettingsStore::global(cx)
+                .read(cx)
+                .settings
+                .clone(),
+            cx,
+        );
+    });
+    cx.run_until_parked();
     view.update(cx, |v, cx| {
         v.display.preview_pane = true;
         cx.notify();
