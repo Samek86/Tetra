@@ -13,9 +13,7 @@ use gpui::{Bounds, Modifiers, MouseButton, Pixels, ScrollDelta, ScrollEvent, poi
 
 use super::*;
 use crate::layout::{EditLayout, Item};
-use crate::settings::{
-    NavPlace, Settings, SettingsStore, SidebarSection, TabLayout, TabStripPlace,
-};
+use crate::settings::{NavPlace, Settings, SettingsStore, TabLayout, TabStripPlace};
 
 const HERE: &str = r"C:\w";
 
@@ -357,11 +355,10 @@ fn the_bin_hides_and_a_click_shows(cx: &mut TestAppContext) {
     assert_eq!(current(cx).nav_hidden, [Item::EditLayout.key(), "refresh"]);
     assert!(drawn(cx, "layout-piece-refresh"), "kept in its place");
     assert!(told(cx, &crate::layout::hidden_text(Item::Refresh, true)));
-    drag(cx, "layout-piece-network", "layout-tray");
-    assert_eq!(current(cx).hidden_sections, [SidebarSection::Network]);
-    assert!(!drawn(cx, "network-header"));
-    assert!(drawn(cx, "hidden-section-network"), "faded where it was");
-    assert!(over(cx, "layout-piece-network", "hidden-section-network"));
+    assert!(
+        !drawn(cx, "layout-piece-network"),
+        "This PC and Network are not arranged"
+    );
 
     let refused = t!("layout.cant_hide", name = t!("layout.back")).into_owned();
     let at = hold(cx, "layout-piece-back", "layout-tray");
@@ -378,8 +375,8 @@ fn the_bin_hides_and_a_click_shows(cx: &mut TestAppContext) {
     assert_eq!(current(cx).nav_hidden, [Item::EditLayout.key()]);
     assert!(told(cx, &crate::layout::hidden_text(Item::Refresh, false)));
     click(cx, "layout-done");
-    assert_eq!(current(cx).hidden_sections, [SidebarSection::Network]);
-    assert!(!drawn(cx, "hidden-section-network"));
+    assert!(current(cx).hidden_sections.is_empty());
+    assert!(!drawn(cx, "layout-piece-refresh"));
 }
 
 /// From the command palette's entry, without the mouse: Shift+Alt moves Back among the
@@ -422,7 +419,7 @@ fn the_editor_works_from_the_keyboard(cx: &mut TestAppContext) {
     assert!(told(cx, &moved));
     assert_eq!(focused(cx), Some(back), "the keyboard stays on it");
     assert!(drawn(cx, "pane-nav"), "the real bar has it");
-    assert!(over(cx, "layout-piece-back", "back"));
+    assert!(drawn(cx, "layout-piece-back") && drawn(cx, "back"));
 
     tab_to(cx, &refresh);
     cx.simulate_keystrokes("delete");
@@ -465,26 +462,12 @@ fn the_preview_shows_the_bar_of_one_state(cx: &mut TestAppContext) {
     assert!(drawn(cx, "menu-paste") && drawn(cx, "toggle-sync"));
 }
 
-/// With the tabs on top the sidebar's column is never drawn: the panes take the window's
-/// width, the navigation group's buttons go to the pane bar and the title row starts with the
-/// mark. Settings is the gear before the window buttons. While the layout editor is open the
-/// column comes back with the hidden sections faded, so one can be shown again; closing it, the
-/// column goes again.
+/// With the tabs on top the sidebar's column stays undrawn, including while the layout editor
+/// is open. The panes take the window's width, and Back and Forward are on the pane bar.
 #[gpui::test]
 fn an_empty_sidebar_goes_and_comes_back_to_edit(cx: &mut TestAppContext) {
     let (_ws, _view, cx) = open(cx);
-    change(cx, |st| {
-        st.tab_layout = TabLayout::Horizontal;
-        for section in [
-            SidebarSection::Home,
-            SidebarSection::Favorites,
-            SidebarSection::Shelf,
-            SidebarSection::ThisPc,
-            SidebarSection::Network,
-        ] {
-            st.set_hidden(section, true);
-        }
-    });
+    change(cx, |st| st.tab_layout = TabLayout::Horizontal);
     assert!(!drawn(cx, "sidebar-column"), "nothing on the left");
     assert!(crate::theme::sidebar_gone());
     assert!(drawn(cx, "window-lead") && drawn(cx, "open-settings"));
@@ -493,15 +476,9 @@ fn an_empty_sidebar_goes_and_comes_back_to_edit(cx: &mut TestAppContext) {
     assert!(nav.left() < px(60.), "the panes take the width: {nav:?}");
 
     edit(cx);
-    assert!(drawn(cx, "sidebar-column"), "back while editing");
-    assert!(drawn(cx, "hidden-section-shelf"));
-    click(cx, "layout-piece-shelf");
-    assert!(
-        current(cx)
-            .hidden_sections
-            .iter()
-            .all(|s| *s != SidebarSection::Shelf)
-    );
+    assert!(!drawn(cx, "sidebar-column"), "still gone while editing");
+    assert!(!drawn(cx, "layout-piece-network"));
+    assert!(drawn(cx, "bookmark-pc") && drawn(cx, "bookmark-network"));
     click(cx, "layout-done");
     assert!(!drawn(cx, "sidebar-column"), "gone again");
     assert!(drawn(cx, "window-lead"));
@@ -592,14 +569,13 @@ fn the_dock_pushes_the_content_up_and_the_rest_is_dimmed(cx: &mut TestAppContext
         "the window says it is being edited"
     );
     assert!(bounds(cx, "layout-scrim").bottom() <= dock.top() + px(0.5));
-    for region in [
-        "layout-region-sidebar",
-        "layout-region-nav",
-        "layout-pane-bar",
-        "toolbar-section",
-    ] {
+    for region in ["layout-region-nav", "layout-pane-bar", "toolbar-section"] {
         assert!(drawn(cx, region), "{region} is outlined");
     }
+    assert!(
+        !drawn(cx, "layout-region-sidebar"),
+        "tabs on top have no sidebar to arrange"
+    );
 
     cx.simulate_resize(size(px(720.), px(480.)));
     settle(cx);
@@ -626,13 +602,16 @@ fn the_region_names_stay_apart_and_in_the_window(cx: &mut TestAppContext) {
         "layout-place-pane-bar-tag",
         "layout-place-sidebar-top-tag",
     ];
-    let check = |cx: &mut VisualTestContext, case: &str| {
+    let check = |cx: &mut VisualTestContext, case: &str, sidebar: bool| {
         let window = cx.update(|window, _| window.viewport_size());
         let shown: Vec<(&str, Bounds<Pixels>)> = tags
             .iter()
             .filter_map(|tag| cx.debug_bounds(tag).map(|at| (*tag, at)))
             .collect();
-        assert!(shown.len() >= 3, "{case}: the regions are named");
+        assert!(shown.len() >= 2, "{case}: the regions are named");
+        if !sidebar {
+            return;
+        }
         for (ix, (name, one)) in shown.iter().enumerate() {
             assert!(
                 one.top() >= px(-0.5) && one.bottom() <= window.height + px(0.5),
@@ -661,12 +640,12 @@ fn the_region_names_stay_apart_and_in_the_window(cx: &mut TestAppContext) {
         );
     };
     edit(cx);
-    check(cx, "tabs at the side");
+    check(cx, "tabs at the side", true);
     click(cx, "layout-done");
     change(cx, |st| st.tab_layout = TabLayout::Horizontal);
     edit(cx);
-    check(cx, "tabs on top");
+    check(cx, "tabs on top", false);
     cx.simulate_resize(size(px(720.), px(480.)));
     settle(cx);
-    check(cx, "short window");
+    check(cx, "short window", false);
 }

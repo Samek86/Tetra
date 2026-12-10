@@ -321,7 +321,7 @@ fn drawn_among(item: Item, s: &Settings, scene: Scene) -> Vec<Item> {
     let vertical = s.tab_layout == TabLayout::Vertical;
     layout::order(region, s)
         .into_iter()
-        .filter(|i| scene.shows(*i) && (*i != Item::Tabs || vertical))
+        .filter(|i| i.arranged() && scene.shows(*i) && (*i != Item::Tabs || vertical))
         .collect()
 }
 
@@ -330,7 +330,7 @@ impl Arrangement {
         let horizontal = s.tab_layout == TabLayout::Horizontal;
         let mut sections = Vec::new();
         for item in layout::order(Region::Sidebar, s) {
-            if item == Item::Tabs && horizontal {
+            if !item.arranged() || (item == Item::Tabs && horizontal) {
                 continue;
             }
             // The Shelf is a section of the sidebar order now, so it is already in this list.
@@ -2596,9 +2596,9 @@ mod tests {
         layout::set_hidden(&mut s, Item::Network, true);
         let stops = Arrangement::of(&s, Scene::All).stops();
         assert_eq!(stops[0], Stop::Piece(Item::Back));
-        assert_eq!(stops[4], Stop::Piece(Item::Home));
-        assert!(stops.contains(&Stop::Piece(Item::Shelf)));
-        assert!(stops.contains(&Stop::Piece(Item::Network)), "in its place");
+        assert!(!stops.contains(&Stop::Piece(Item::Home)));
+        assert!(!stops.contains(&Stop::Piece(Item::Shelf)));
+        assert!(!stops.contains(&Stop::Piece(Item::Network)));
         assert!(!stops.contains(&Stop::Strip(TabStripPlace::TitleBar)));
         assert_eq!(
             stops[stops.len() - 3..],
@@ -2607,8 +2607,9 @@ mod tests {
         layout::put_nav_at(&mut s, NavPlace::PaneBar);
         s.tab_layout = TabLayout::Horizontal;
         let stops = Arrangement::of(&s, Scene::All).stops();
-        assert_eq!(stops[0], Stop::Piece(Item::Home));
+        assert_eq!(stops[0], Stop::Piece(Item::Back));
         assert!(!stops.contains(&Stop::Piece(Item::Tabs)));
+        assert!(!stops.contains(&Stop::Piece(Item::Home)));
         let back = stops.iter().position(|s| *s == Stop::Piece(Item::Back));
         let strip = stops
             .iter()

@@ -197,10 +197,6 @@ impl SectionRuns {
 /// tabs are on top and that column is open. The vertical tab list and the collapsed rail do not
 /// draw them.
 fn on_the_bookmarks_bar(item: Item, cx: &App) -> bool {
-    // The layout editor still lists them, so they can be shown again for the places column.
-    if crate::layout::marks::on() {
-        return false;
-    }
     let (horizontal, collapsed) = SettingsStore::try_global(cx).map_or((false, false), |store| {
         let settings = &store.read(cx).settings;
         (

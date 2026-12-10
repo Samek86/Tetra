@@ -73,11 +73,11 @@ impl Render for Workspace {
         Self::welcome_on_startup(window, cx);
         self.save_session_if_changed(window, cx);
         self.refresh_compare(cx);
-        // The tabs on top: the sidebar's column is not drawn (the layout editor brings it
-        // back while open, and a test can ask for it). Its navigation group is at the start
-        // of the panes' bars (`Bar::nav_drawn`), and the title row starts with the window lead.
+        // The tabs on top: the sidebar's column is not drawn (a test can ask for it). Its
+        // navigation group is at the start of the panes' bars (`Bar::nav_drawn`), and the title
+        // row starts with the window lead.
         let horizontal = Self::horizontal_tabs(cx);
-        let gone = horizontal && self.edit.is_none() && !theme::show_places_column();
+        let gone = horizontal && !theme::show_places_column();
         if theme::set_sidebar_gone(gone) {
             for pane in &self.tabs[self.active].panes {
                 pane.view.update(cx, |_, cx| cx.notify());

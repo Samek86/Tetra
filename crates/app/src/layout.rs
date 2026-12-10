@@ -279,6 +279,15 @@ impl Item {
         !matches!(self, Self::Shelf)
     }
 
+    /// Whether the layout editor still arranges it. Home, favorites, This PC and Network are
+    /// fixed on the bookmarks bar, and the Shelf moves with the favorites.
+    pub(crate) const fn arranged(self) -> bool {
+        !matches!(
+            self,
+            Self::Home | Self::Favorites | Self::Shelf | Self::ThisPc | Self::Network
+        )
+    }
+
     /// Its name in menus and in what screen readers are told.
     pub(crate) fn name(self) -> Cow<'static, str> {
         match self {
