@@ -14,7 +14,7 @@
 //!    keeping Arke running, the Start menu shortcut and starting with Windows. Nothing outside
 //!    Arke is ticked unless the user ticks it.
 //! 4. Folders pinned to File Explorer's Quick access that aren't favorites yet, read in the
-//!    background when the page opens, all ticked.
+//!    background when the page opens, none ticked.
 //!
 //! Every choice is a value Settings has. Only the look applies as it is picked; the preset, the
 //! folder handling and the pins wait for Get started, which writes them in one go through the
@@ -60,7 +60,8 @@ use crate::theme;
 enum Pins {
     Reading,
     Failed,
-    /// The pinned folders that aren't favorites yet, and whether each is ticked.
+    /// The pinned folders that aren't favorites yet, and whether each is ticked. None starts
+    /// ticked, so Get started leaves the Quick access list in Windows.
     Read(Vec<(PathBuf, bool)>),
 }
 
@@ -192,7 +193,7 @@ impl WelcomePage {
     }
 
     /// Reads Quick access in the background, keeping the folders that aren't favorites yet, all
-    /// ticked.
+    /// unticked.
     fn read_pins(shell: Arc<dyn Shell>, places: Arc<[Place]>, cx: &mut Context<Self>) {
         let (tx, rx) = flume::bounded(1);
         crate::explorer::spawn_thread("welcome-pins", move || {
@@ -210,7 +211,7 @@ impl WelcomePage {
                             pinned
                                 .into_iter()
                                 .filter(|p| !crate::quick_access::is_favorite(settings, p, &places))
-                                .map(|p| (p, true))
+                                .map(|p| (p, false))
                                 .collect(),
                         )
                     }

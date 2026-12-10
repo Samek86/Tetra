@@ -1,5 +1,6 @@
 //! GPUI tests for the Quick Access sync (`quick_access.rs`, #45): the background read, the
-//! favorites it adds to, and the pause between reads.
+//! first read only noting the pins, later pins reaching the favorites, and the pause between
+//! reads.
 
 use std::time::{Duration, Instant};
 
@@ -27,6 +28,13 @@ fn refresh(cx: &mut TestAppContext, shell: &Arc<FakeShell>) {
     });
 }
 
+/// Reads again at once, as a pin or unpin Tetra just did.
+fn refresh_now(cx: &mut TestAppContext, shell: &Arc<FakeShell>) {
+    cx.executor().allow_parking();
+    let shell: Arc<dyn Shell> = Arc::<FakeShell>::clone(shell);
+    cx.update(|cx| crate::quick_access::refresh_now(&shell, Vec::new(), cx));
+}
+
 /// Lets the read thread and the update that follows it finish.
 fn settle(cx: &mut TestAppContext, done: impl Fn(&Settings) -> bool) {
     let deadline = Instant::now() + Duration::from_secs(20);
@@ -41,14 +49,29 @@ fn settle(cx: &mut TestAppContext, done: impl Fn(&Settings) -> bool) {
 }
 
 #[gpui::test]
-fn pins_from_windows_become_favorites(cx: &mut TestAppContext) {
+fn a_first_read_only_notes_the_windows_pins(cx: &mut TestAppContext) {
     let shell = Arc::new(FakeShell::default());
     *shell.quick_access.lock() = Some(vec![p("a")]);
     refresh(cx, &shell);
     settle(cx, |st| st.quick_access_seen.is_some());
     let st = current(cx);
-    assert!(st.tiles(&[]).contains(&p("a")));
+    assert_eq!(st.favorites, None, "no loose copy of Quick access");
+    assert!(st.pinned.is_empty());
     assert_eq!(st.quick_access_seen, Some(vec![p("a")]));
+}
+
+#[gpui::test]
+fn a_pin_made_in_windows_after_the_first_read_becomes_a_favorite(cx: &mut TestAppContext) {
+    let shell = Arc::new(FakeShell::default());
+    *shell.quick_access.lock() = Some(Vec::new());
+    refresh(cx, &shell);
+    settle(cx, |st| st.quick_access_seen.is_some());
+
+    *shell.quick_access.lock() = Some(vec![p("a")]);
+    refresh_now(cx, &shell);
+    settle(cx, |st| st.quick_access_seen == Some(vec![p("a")]));
+    let st = current(cx);
+    assert!(st.tiles(&[]).contains(&p("a")));
 }
 
 #[gpui::test]
@@ -75,5 +98,9 @@ fn reads_are_not_repeated_within_the_pause(cx: &mut TestAppContext) {
     refresh(cx, &shell);
     std::thread::sleep(Duration::from_millis(200));
     cx.run_until_parked();
-    assert!(!current(cx).tiles(&[]).contains(&p("b")), "too soon");
+    assert_eq!(
+        current(cx).quick_access_seen,
+        Some(vec![p("a")]),
+        "too soon"
+    );
 }
