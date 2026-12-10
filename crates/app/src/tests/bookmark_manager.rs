@@ -75,6 +75,33 @@ fn the_manager_opens_once_and_is_focused_again(cx: &mut TestAppContext) {
     assert!(labels.contains(&label), "{labels:?}");
 }
 
+/// The star at the front of the favorites bar opens the manager tab, and a second click keeps
+/// the one manager tab.
+#[gpui::test]
+fn the_star_at_the_front_of_the_bar_opens_the_manager(cx: &mut TestAppContext) {
+    let (ws, cx) = window(cx);
+    cx.run_until_parked();
+    let star = cx
+        .debug_bounds("bookmark-manage-star")
+        .expect("the star is drawn");
+    let quick = cx
+        .debug_bounds("bookmark-qa")
+        .expect("the Quick access chip is drawn");
+    assert!(
+        star.right() <= quick.left(),
+        "the star is the leftmost item of the bar"
+    );
+    assert!(cx.debug_bounds("bookmark-manager").is_none());
+
+    click_drawn(cx, "bookmark-manage-star");
+    assert_eq!(tab_count(&ws, cx), 2);
+    assert!(cx.debug_bounds("bookmark-manager").is_some());
+
+    click_drawn(cx, "bookmark-manage-star");
+    assert_eq!(tab_count(&ws, cx), 2, "a second click keeps the open tab");
+    assert!(cx.debug_bounds("bookmark-manager").is_some());
+}
+
 /// The search box filters the selected group's rows by name and by path.
 #[gpui::test]
 fn search_filters_the_list_by_name_and_path(cx: &mut TestAppContext) {

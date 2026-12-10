@@ -200,6 +200,7 @@ icons![
     TabNew => "tab-new",
     TabOpen => "tab-open",
     Stack => "stack",
+    Star => "star",
     // Dual pane: synchronized browsing, folder compare; saved workspaces
     Link => "link",
     Compare => "compare",
