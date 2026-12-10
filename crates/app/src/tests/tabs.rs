@@ -4420,10 +4420,7 @@ fn the_home_row_lines_up_with_the_row_beside_it(cx: &mut TestAppContext) {
         cx.debug_bounds("open-home").is_none(),
         "tabs on top: the home row is not drawn"
     );
-    assert!(
-        cx.debug_bounds("tab-0").is_some(),
-        "the tab strip stays"
-    );
+    assert!(cx.debug_bounds("tab-0").is_some(), "the tab strip stays");
 }
 
 /// #599, #657: a middle click on Home or Settings opens the page in a new tab behind the active
