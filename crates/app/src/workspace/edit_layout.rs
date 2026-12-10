@@ -2490,7 +2490,7 @@ mod tests {
         assert_eq!(land(&mut s, Target::Tray, Item::Cut, all), None, "already");
         assert_eq!(land(&mut s, Target::Tray, Item::Back, all), None);
         assert_eq!(land(&mut s, Target::Tray, Item::Tabs, all), None);
-        assert!(s.nav_hidden.is_empty());
+        assert_eq!(s.nav_hidden, [Item::EditLayout.key()]);
         // Refresh goes alone; let go anywhere on the pane bar, it goes there.
         assert!(land(&mut s, Target::Item(Item::Sort), Item::Refresh, all).is_some());
         assert_eq!(layout::nav_order(NavPlace::PaneBar, &s), [Item::Refresh]);

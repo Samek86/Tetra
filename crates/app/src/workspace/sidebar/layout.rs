@@ -127,8 +127,6 @@ pub(in crate::workspace) struct SectionRuns {
     /// either while the layout editor is open (the list keeps its place for a section dragged
     /// back). Otherwise, with nothing in it, it isn't: no empty room above the tabs.
     pub(in crate::workspace) above_drawn: bool,
-    /// The list below the tabs is drawn: something there is shown.
-    pub(in crate::workspace) below_drawn: bool,
 }
 
 impl SectionRuns {
@@ -152,7 +150,6 @@ impl SectionRuns {
                     .collect(),
                 below: Vec::new(),
                 above_drawn: true,
-                below_drawn: false,
             };
         };
         let s = &store.read(cx).settings;
@@ -186,14 +183,12 @@ impl SectionRuns {
         }
         // With every section hidden the lists aren't drawn (no empty room above the tabs); while
         // the layout editor is open the hidden sections are drawn too, faded, where they are.
-        let below_drawn = below.iter().any(shown) || (editing && !below.is_empty());
         let above_drawn = above.iter().any(shown) || (editing && !above.is_empty());
         Self {
             sticky_home,
             above,
             below,
             above_drawn,
-            below_drawn,
         }
     }
 }

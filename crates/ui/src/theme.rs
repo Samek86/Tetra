@@ -479,6 +479,23 @@ pub fn sidebar_collapsed() -> bool {
     SIDEBAR_COLLAPSED.load(Ordering::Relaxed)
 }
 
+thread_local! {
+    /// Tests that still exercise the places column set this. The product leaves it off, so tabs
+    /// on top draw no left column.
+    static SHOW_PLACES_COLUMN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Show the places column even when the tabs are on top. Test-only; every workspace setup
+/// clears it.
+pub fn set_show_places_column(on: bool) {
+    SHOW_PLACES_COLUMN.set(on);
+}
+
+/// Whether a test asked for the places column.
+pub fn show_places_column() -> bool {
+    SHOW_PLACES_COLUMN.with(std::cell::Cell::get)
+}
+
 static SIDEBAR_GONE: AtomicBool = AtomicBool::new(false);
 
 /// The sidebar has nothing to show (the tabs on top and every section hidden): its column isn't

@@ -672,7 +672,10 @@ pub(crate) fn hidden_items(area: Area, s: &Settings) -> Vec<Item> {
 pub(crate) fn is_builtin(area: Area, s: &Settings) -> bool {
     match area {
         Area::Nav => {
-            s.nav_hidden.is_empty() && s.nav_sidebar_top.is_empty() && s.nav_pane_bar.is_empty()
+            s.nav_hidden.len() == 1
+                && s.nav_hidden[0] == Item::EditLayout.key()
+                && s.nav_sidebar_top.is_empty()
+                && s.nav_pane_bar.is_empty()
         }
         Area::PaneBar => s.pane_bar_order.is_empty() && s.pane_bar_hidden.is_empty(),
         Area::Sidebar => s.sidebar_order.is_empty() && s.hidden_sections.is_empty(),
@@ -716,12 +719,17 @@ impl Saved {
 /// Returns what it was, for Undo.
 pub(crate) fn reset(s: &mut Settings, area: Area) -> Saved {
     let saved = save(s, area);
-    // An empty arrangement of the area, put in its place, is the built-in one.
+    // The built-in arrangement of an area, put in its place. The navigation group's built-in
+    // arrangement has its pen hidden.
     Saved {
         area,
         order: Vec::new(),
         pane: Vec::new(),
-        hidden: Vec::new(),
+        hidden: if area == Area::Nav {
+            vec![Item::EditLayout.key().to_owned()]
+        } else {
+            Vec::new()
+        },
         sections: Vec::new(),
     }
     .restore(s);
@@ -1102,10 +1110,12 @@ mod tests {
     }
 
     /// Hiding keeps the sidebar's sections in `hidden_sections` (0.11 reads it), the rest in
-    /// their own lists; Back, Forward and the tabs stay.
+    /// their own lists; Back, Forward and the tabs stay. The pen starts hidden.
     #[test]
     fn hidden_items_come_back_from_their_area() {
         let mut s = Settings::default();
+        assert_eq!(s.nav_hidden, [Item::EditLayout.key()]);
+        assert_eq!(hidden_items(Area::Nav, &s), [Item::EditLayout]);
         set_hidden(&mut s, Item::Cut, true);
         set_hidden(&mut s, Item::Cut, true);
         set_hidden(&mut s, Item::Network, true);
@@ -1114,13 +1124,16 @@ mod tests {
         set_hidden(&mut s, Item::Back, true);
         set_hidden(&mut s, Item::Tabs, true);
         assert_eq!(s.pane_bar_hidden, ["cut"]);
-        assert_eq!(s.nav_hidden, ["refresh"]);
+        assert_eq!(s.nav_hidden, [Item::EditLayout.key(), "refresh"]);
         assert_eq!(
             s.hidden_sections,
             [SidebarSection::Network, SidebarSection::Shelf]
         );
         assert_eq!(hidden_items(Area::PaneBar, &s), [Item::Cut]);
-        assert_eq!(hidden_items(Area::Nav, &s), [Item::Refresh]);
+        assert_eq!(
+            hidden_items(Area::Nav, &s),
+            [Item::Refresh, Item::EditLayout]
+        );
         assert_eq!(
             hidden_items(Area::Sidebar, &s),
             [Item::Shelf, Item::Network]
@@ -1135,14 +1148,17 @@ mod tests {
     }
 
     /// Each of the navigation group's buttons goes on its own, to either place, before another
-    /// or at the end, and moves among those beside it; all back in the sidebar's top row as built
-    /// stores nothing. Hidden, a button keeps its place but isn't drawn (but by the editor). A
-    /// reset of the group puts all four back; unknown keys are skipped.
+    /// or at the end, and moves among those beside it; all back in their built-in places stores
+    /// nothing but the pen's default hidden key. Hidden, a button keeps its place but isn't drawn
+    /// (but by the editor). A reset of the group puts the pen back hidden; unknown keys are
+    /// skipped.
     #[test]
     fn each_navigation_button_goes_on_its_own() {
         let mut s = Settings::default();
         let all = [Item::Back, Item::Forward, Item::Refresh, Item::EditLayout];
-        assert_eq!(nav_at(NavPlace::SidebarTop, &s), all);
+        let shown = [Item::Back, Item::Forward, Item::Refresh];
+        assert_eq!(nav_at(NavPlace::SidebarTop, &s), shown);
+        assert_eq!(nav_order(NavPlace::SidebarTop, &s), all);
         assert!(move_nav(&mut s, Item::Refresh, NavPlace::PaneBar, None));
         assert_eq!(nav_at(NavPlace::PaneBar, &s), [Item::Refresh]);
         assert!(!move_nav(&mut s, Item::Refresh, NavPlace::PaneBar, None));
@@ -1157,14 +1173,11 @@ mod tests {
             nav_at(NavPlace::PaneBar, &s),
             [Item::Forward, Item::Refresh]
         );
-        assert_eq!(
-            nav_at(NavPlace::SidebarTop, &s),
-            [Item::Back, Item::EditLayout]
-        );
+        assert_eq!(nav_at(NavPlace::SidebarTop, &s), [Item::Back]);
         // Moved among the buttons beside it.
-        let shown = nav_at(NavPlace::PaneBar, &s);
+        let shown_pane = nav_at(NavPlace::PaneBar, &s);
         assert_eq!(
-            move_among(&mut s, Item::Refresh, &shown, KeyMove::Earlier),
+            move_among(&mut s, Item::Refresh, &shown_pane, KeyMove::Earlier),
             Some((0, 2))
         );
         assert_eq!(
@@ -1188,13 +1201,13 @@ mod tests {
         assert!(!is_builtin(Area::Nav, &s));
         let saved = reset(&mut s, Area::Nav);
         assert!(is_builtin(Area::Nav, &s));
-        assert_eq!(nav_at(NavPlace::SidebarTop, &s), all);
+        assert_eq!(nav_at(NavPlace::SidebarTop, &s), shown);
         saved.restore(&mut s);
         assert_eq!(
             nav_at(NavPlace::PaneBar, &s),
             [Item::Refresh, Item::Forward]
         );
-        // All back where built: nothing stored.
+        // All back where built: only the pen's default key stored.
         move_nav(
             &mut s,
             Item::Refresh,
@@ -1214,6 +1227,7 @@ mod tests {
             s.nav_sidebar_top
         );
         assert!(s.nav_sidebar_top.is_empty() && s.nav_pane_bar.is_empty());
+        assert_eq!(s.nav_hidden, [Item::EditLayout.key()]);
         // Unknown keys are skipped.
         s.nav_pane_bar = vec!["someday".to_owned(), "refresh".to_owned()];
         assert_eq!(nav_item_place(Item::Refresh, &s), NavPlace::PaneBar);
@@ -1265,7 +1279,7 @@ mod tests {
         let sidebar = reset(&mut s, Area::Sidebar);
         assert!(s.sidebar_order.is_empty() && s.hidden_sections.is_empty());
         let nav = reset(&mut s, Area::Nav);
-        assert!(s.nav_hidden.is_empty());
+        assert_eq!(s.nav_hidden, [Item::EditLayout.key()]);
         assert_eq!(
             nav_item_place(Item::Back, &s),
             NavPlace::SidebarTop,

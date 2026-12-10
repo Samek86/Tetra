@@ -46,8 +46,19 @@ impl Sidebar {
                 .debug_selector(|| "tab-column".to_owned())
                 .when(keys_here, |d| d.track_focus(&self.focus))
                 // Tab and Shift+Tab are bound on the places sidebar's context. This column is
-                // that stop when the tabs are vertical, so the same keys leave it.
+                // that stop when the tabs are vertical, so the same keys leave it. The actions
+                // are handled here too: a key binding only reaches an element that listens.
                 .key_context("Sidebar")
+                .on_action(self.on_window(Workspace::sidebar_up))
+                .on_action(self.on_window(Workspace::sidebar_down))
+                .on_action(self.on_window(Workspace::sidebar_first))
+                .on_action(self.on_window(Workspace::sidebar_last))
+                .on_action(self.on_window(Workspace::sidebar_in))
+                .on_action(self.on_window(Workspace::sidebar_out))
+                .on_action(self.on_window(Workspace::sidebar_open))
+                .on_action(self.on_window(Workspace::sidebar_leave))
+                .on_action(self.on_window(Workspace::sidebar_menu))
+                .on_action(self.on_window(Workspace::sidebar_rename))
                 .a11y(
                     gpui::Role::TabList,
                     super::super::saved::tabs_label_of(self.props.workspace_name.clone()),

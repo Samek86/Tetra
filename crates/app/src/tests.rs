@@ -153,6 +153,7 @@ mod source_checks;
 mod startup;
 mod tabs_and_panes;
 mod thumbnails;
+mod top_tabs_no_sidebar;
 
 type OpHook = Box<dyn Fn(&FileOp) + Send + Sync>;
 /// A PDF page render request: path, page, box.
@@ -2241,6 +2242,7 @@ fn setup_workspace_services(
     services: Services,
     start: PathBuf,
 ) -> (Entity<Workspace>, &mut VisualTestContext) {
+    crate::theme::set_show_places_column(false);
     arke_core::fs::mark_ui_thread();
     // The locale is process-wide. Tests run in English, the default, so expected text built
     // with t!() before this call still matches.
@@ -2387,13 +2389,18 @@ fn middle_click_drawn(cx: &mut VisualTestContext, selector: &'static str) {
     cx.run_until_parked();
 }
 
-/// The places column (Home, This PC, the tree) is the left side when the tabs are on top.
-/// Vertical tabs replace that column with the tab list.
+/// The places column (Home, This PC, the tree). The product hides it when the tabs are on top.
+/// Tests that still use the column ask for it here, with the tabs on top.
 fn places_sidebar(cx: &mut VisualTestContext) {
+    // The product hides this column when the tabs are on top. These tests still use it.
+    crate::theme::set_show_places_column(true);
     cx.update(|_, cx| {
         crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
             s.update(
-                |st| st.tab_layout = crate::settings::TabLayout::Horizontal,
+                |st| {
+                    st.tab_layout = crate::settings::TabLayout::Horizontal;
+                    st.sidebar_collapsed = false;
+                },
                 cx,
             );
         });

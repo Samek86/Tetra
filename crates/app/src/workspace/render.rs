@@ -73,13 +73,11 @@ impl Render for Workspace {
         Self::welcome_on_startup(window, cx);
         self.save_session_if_changed(window, cx);
         self.refresh_compare(cx);
+        // The tabs on top: the sidebar's column is not drawn (the layout editor brings it
+        // back while open, and a test can ask for it). Its navigation group is at the start
+        // of the panes' bars (`Bar::nav_drawn`), and the title row starts with the window lead.
         let horizontal = Self::horizontal_tabs(cx);
-        // The tabs on top and every section hidden: the sidebar has nothing to show, and its
-        // column goes (the layout editor brings it back while open, the hidden ones faded).
-        let gone = horizontal && self.edit.is_none() && !theme::sidebar_collapsed() && {
-            let runs = super::sidebar::SectionRuns::of(true, cx);
-            !runs.sticky_home && !runs.above_drawn && !runs.below_drawn
-        };
+        let gone = horizontal && self.edit.is_none() && !theme::show_places_column();
         if theme::set_sidebar_gone(gone) {
             for pane in &self.tabs[self.active].panes {
                 pane.view.update(cx, |_, cx| cx.notify());
@@ -455,7 +453,12 @@ impl Workspace {
                 .w(theme::columns_width())
                 .flex_none()
                 .h_full()
-                .child(drag_area("sidebar-gap", cx).w_full().h(theme::h_bar()))
+                .child(
+                    drag_area("sidebar-gap", cx)
+                        .debug_selector(|| "sidebar-gap".to_owned())
+                        .w_full()
+                        .h(theme::h_bar()),
+                )
                 .into_any_element()
         } else {
             left.into_any_element()

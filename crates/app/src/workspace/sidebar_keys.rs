@@ -723,15 +723,17 @@ impl Workspace {
     }
 
     /// Opens the cursor's row's menu, as a right click on the row does: below its start.
+    /// The vertical tab column has no places cursor; Shift+F10 opens the active tab's menu.
     pub(super) fn sidebar_menu(&mut self, _: &SidebarMenu, _: &mut Window, cx: &mut Context<Self>) {
         let (row, at) = {
             let sidebar = self.sidebar.read(cx);
             let Some(key) = sidebar.keys.cursor.borrow().clone() else {
-                return;
+                return self.open_active_tab_menu(cx);
             };
             (sidebar.keys.row(&key), sidebar.keys.drawn_at(&key))
         };
         let (Some(menu), Some(at)) = (row.and_then(|r| r.menu), at) else {
+            self.open_active_tab_menu(cx);
             return;
         };
         let items = menu(self, cx);
@@ -741,6 +743,17 @@ impl Workspace {
             // From the keyboard: the access keys are underlined from the start.
             self.show_menu_cues();
         }
+    }
+
+    /// Shift+F10 on the tab column: the active tab's menu, since that column has no places row.
+    fn open_active_tab_menu(&mut self, cx: &mut Context<Self>) {
+        let ix = self.active;
+        let items = self.tab_menu(ix, cx);
+        if items.is_empty() {
+            return;
+        }
+        self.open_sidebar_menu(gpui::point(gpui::px(24.), gpui::px(48.)), items, cx);
+        self.show_menu_cues();
     }
 
     pub(super) fn sidebar_rename(

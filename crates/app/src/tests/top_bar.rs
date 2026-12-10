@@ -781,10 +781,22 @@ fn horizontal_tabs_go_under_the_title_row(cx: &mut TestAppContext) {
     let search = bounds(cx, "filter-box");
     assert_eq!(title.top(), px(0.), "the title row is on top");
     assert!(strip.top() >= title.bottom() - px(0.5), "the tabs under it");
-    assert!(
-        strip.left() >= title.left() - px(0.5),
-        "over the panes, not the sidebar"
-    );
+    // The title-row id starts after the window mark when the sidebar column is gone, so the
+    // strip (the full column) begins to the left of that id. It still sits under the title band.
+    if crate::theme::sidebar_gone() {
+        let lead = bounds(cx, "window-lead");
+        assert!(
+            (strip.left() - lead.left()).abs() <= px(1.),
+            "the strip starts with the mark, not in a sidebar: strip {:?} lead {:?}",
+            strip.left(),
+            lead.left()
+        );
+    } else {
+        assert!(
+            strip.left() >= title.left() - px(0.5),
+            "over the panes, not the sidebar"
+        );
+    }
     assert!(search.right() <= title.right());
     assert!(
         cx.debug_bounds("caption-lead").is_some(),
@@ -840,8 +852,12 @@ fn tooltips_clear_the_pointer(cx: &mut TestAppContext) {
     cx.simulate_mouse_move(point(px(600.), px(500.)), None, Modifiers::none());
     settle(cx);
 
-    // The sidebar button: under the button wherever the mouse is on it.
-    let button = bounds(cx, "sidebar-toggle");
+    // The collapse button: the places column's, or the tab column's when that column is the left side.
+    let button = if cx.debug_bounds("sidebar-toggle").is_some() {
+        bounds(cx, "sidebar-toggle")
+    } else {
+        bounds(cx, "tab-column-collapse")
+    };
     for at in [
         point(button.center().x, button.top() + px(2.)),
         point(button.right() - px(2.), button.bottom() - px(2.)),

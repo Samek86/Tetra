@@ -1461,7 +1461,7 @@ impl Default for Settings {
             pane_bar_order: Vec::new(),
             pane_bar_hidden: Vec::new(),
             title_menu: Vec::new(),
-            nav_hidden: Vec::new(),
+            nav_hidden: vec![crate::layout::Item::EditLayout.key().to_owned()],
             nav_sidebar_top: Vec::new(),
             nav_pane_bar: Vec::new(),
             layout_tip_seen: false,
@@ -2172,7 +2172,7 @@ fn parse_settings(bytes: &[u8], path: &Path) -> Option<Settings> {
 /// Schema version of the settings file, written in it as `version`. A file without one is version
 /// 0: written by 0.11.0 or earlier, or by any version that doesn't know the key and so drops it.
 /// Raising it means adding the step to [`MIGRATIONS`].
-const SETTINGS_VERSION: u32 = 6;
+const SETTINGS_VERSION: u32 = 7;
 
 /// The migrations, in order: `MIGRATIONS[n]` brings a version-n file to version n + 1. Each gets
 /// the file's bytes (without a BOM) for keys that are no longer fields.
@@ -2183,6 +2183,7 @@ const MIGRATIONS: [fn(&mut Settings, &[u8]); SETTINGS_VERSION as usize] = [
     Settings::migrate_to_4,
     Settings::migrate_to_5,
     Settings::migrate_to_6,
+    Settings::migrate_to_7,
 ];
 
 /// Reads a settings file's contents (without a BOM): the fields, leniently, then the migrations
@@ -2365,6 +2366,16 @@ impl Settings {
     fn migrate_to_6(&mut self, _bytes: &[u8]) {
         self.show_type = false;
         self.show_extensions = true;
+    }
+
+    /// Version 6 to 7: the layout editor's pen starts hidden, once. Settings files store every
+    /// field explicitly, so without this step an existing file would keep showing it. The key is
+    /// added once; a file already at version 7 keeps whatever the user chose.
+    fn migrate_to_7(&mut self, _bytes: &[u8]) {
+        let pen = crate::layout::Item::EditLayout.key();
+        if !self.nav_hidden.iter().any(|key| key == pen) {
+            self.nav_hidden.push(pen.to_owned());
+        }
     }
 
     /// Settings from before 0.7 kept one window's tabs (`session`) and the last placement: they
@@ -2951,6 +2962,43 @@ mod tests {
         assert!(current.show_type && !current.show_extensions, "not again");
     }
 
+    /// Version 7 hides the layout editor's pen once. A file already at version 7 keeps the
+    /// user's choice, whether that is hidden or shown.
+    #[test]
+    fn the_pen_starts_hidden_once() {
+        let read = |json: &[u8]| parse_settings(json, Path::new("settings.json")).unwrap();
+        let pen = crate::layout::Item::EditLayout.key();
+        let old = read(br#"{"version": 6, "nav_hidden": []}"#);
+        assert_eq!(
+            old.nav_hidden,
+            [pen],
+            "an existing file gets the new default"
+        );
+        assert_eq!(old.version, SETTINGS_VERSION);
+        assert_eq!(
+            old.nav_hidden
+                .iter()
+                .filter(|key| key.as_str() == pen)
+                .count(),
+            1,
+            "once"
+        );
+
+        let current = read(br#"{"version": 7, "nav_hidden": []}"#);
+        assert!(current.nav_hidden.is_empty(), "a v7 file keeps it shown");
+
+        let other =
+            read(br#"{"version": 6, "nav_hidden": ["refresh"], "nav_sidebar_top": ["back"]}"#);
+        assert_eq!(other.nav_hidden, ["refresh", pen], "the other keys stay");
+        assert_eq!(other.nav_sidebar_top, ["back"]);
+
+        // Saving the migrated file, then reading it back, keeps the pen hidden.
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("settings.json");
+        save(&path, &old).unwrap();
+        assert_eq!(load(&path).unwrap().nav_hidden, [pen]);
+    }
+
     /// Version 3 to 4 copies the old favorites into one group on the bookmarks bar, keeping
     /// their order and names, with the old keys left for Home and a downgrade.
     #[test]
@@ -3138,25 +3186,31 @@ mod tests {
     }
 
     /// The arranged regions (`layout.rs`): a file from before them loads with the built-in
-    /// arrangement, one that has them keeps them as written, and a list of another shape (edited
-    /// by hand, a later version's) is left out alone instead of failing the file.
+    /// arrangement (the pen hidden, `Settings::default`), one that has them keeps them as
+    /// written, and a list of another shape (edited by hand, a later version's) is left out
+    /// alone instead of failing the file.
     #[test]
     fn the_arranged_regions_load_from_old_and_odd_files() {
         let read = |json: &[u8]| parse_settings(json, Path::new("settings.json")).unwrap();
         let old = read(br#"{"show_hidden": true, "hidden_sections": ["network"]}"#);
         assert!(old.show_hidden);
         assert!(old.sidebar_order.is_empty() && old.pane_bar_order.is_empty());
-        assert!(old.pane_bar_hidden.is_empty() && old.nav_hidden.is_empty());
+        assert!(old.pane_bar_hidden.is_empty());
+        assert_eq!(old.nav_hidden, [crate::layout::Item::EditLayout.key()]);
         assert_eq!(old.hidden_sections, vec![SidebarSection::Network]);
 
         let arranged = read(
-            br#"{"sidebar_order": ["tabs", "home", "someday"], "pane_bar_order": ["delete"],
-                "pane_bar_hidden": ["cut"], "nav_hidden": ["refresh"]}"#,
+            br#"{"sidebar_order": ["tabs", "home", "someday"],
+                "pane_bar_order": ["delete"], "pane_bar_hidden": ["cut"],
+                "nav_hidden": ["refresh"]}"#,
         );
         assert_eq!(arranged.sidebar_order, ["tabs", "home", "someday"]);
         assert_eq!(arranged.pane_bar_order, ["delete"]);
         assert_eq!(arranged.pane_bar_hidden, ["cut"]);
-        assert_eq!(arranged.nav_hidden, ["refresh"]);
+        assert_eq!(
+            arranged.nav_hidden,
+            ["refresh", crate::layout::Item::EditLayout.key()]
+        );
         assert!(
             arranged.title_menu.iter().any(|k| k == "new_file"),
             "the old pane bar is copied, and New file is put back: {:?}",
@@ -3177,6 +3231,7 @@ mod tests {
         assert!(odd.show_hidden, "the rest of the file loads");
         assert!(odd.sidebar_order.is_empty());
         assert_eq!(odd.pane_bar_hidden, ["cut"]);
+        assert_eq!(odd.nav_hidden, [crate::layout::Item::EditLayout.key()]);
     }
 
     /// Hidden sidebar sections are kept, once each; a name from a later version is skipped.
