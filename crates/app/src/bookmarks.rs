@@ -7,6 +7,7 @@
 
 use std::path::PathBuf;
 
+use rust_i18n::t;
 use serde::de::{self, Deserializer, MapAccess, Visitor};
 use serde::ser::{SerializeMap, Serializer};
 use serde::{Deserialize, Serialize};
@@ -535,14 +536,20 @@ fn take_string(map: &mut Map<String, Value>, key: &str) -> String {
         .to_owned()
 }
 
-/// The favorites the sidebar used to show, as one flat list of folder links.
+/// The favorites the sidebar used to show, as one group of folder links, or nothing when there
+/// were none. The links keep their old order and names.
 pub(crate) fn from_legacy(tiles: &[PathBuf], pinned: &[PathBuf], names: &Names) -> Vec<Bookmark> {
-    let mut tree = Vec::new();
+    let mut links = Vec::new();
     for path in tiles.iter().chain(pinned) {
         let name = place_names::shown_name(names, path).unwrap_or_default();
-        add_named(&mut tree, &path.to_string_lossy(), &name, false);
+        add_named(&mut links, &path.to_string_lossy(), &name, false);
     }
-    tree
+    if links.is_empty() {
+        return Vec::new();
+    }
+    let mut group = Bookmark::group(t!("bookmarks.previous_favorites").as_ref());
+    group.children = links;
+    vec![group]
 }
 
 /// Fills `bookmarks` once, from the favorites the sidebar was showing, when a loaded file has
@@ -710,8 +717,11 @@ mod tests {
     }
 
     #[test]
-    fn legacy_favorites_become_folder_links_once() {
-        let tiles = [PathBuf::from(r"C:\Users\u\Desktop")];
+    fn legacy_favorites_become_one_group_not_loose_links() {
+        let tiles = [
+            PathBuf::from(r"C:\Users\u\Desktop"),
+            PathBuf::from(r"C:\Users\u\Documents"),
+        ];
         let pinned = [
             PathBuf::from(r"D:\projects"),
             PathBuf::from(r"C:\Users\u\Desktop"),
@@ -722,13 +732,45 @@ mod tests {
             "Projects".into(),
         );
         let tree = from_legacy(&tiles, &pinned, &names);
-        assert_eq!(tree.len(), 2);
-        assert_eq!(tree[0].path, r"C:\Users\u\Desktop");
-        assert!(!tree[0].file);
+        assert_eq!(tree.len(), 1, "one group, no loose links at the root");
+        let group = &tree[0];
+        assert!(group.is_group());
+        assert!(group.open);
+        assert_eq!(group.name, t!("bookmarks.previous_favorites").as_ref());
+        let paths: Vec<&str> = group.children.iter().map(|n| n.path.as_str()).collect();
         assert_eq!(
-            tree[1].name,
+            paths,
+            [
+                r"C:\Users\u\Desktop",
+                r"C:\Users\u\Documents",
+                r"D:\projects"
+            ]
+        );
+        assert!(group.children.iter().all(|n| !n.file));
+        assert_eq!(
+            group.children[2].name,
             place_names::shown_name(&names, std::path::Path::new(r"D:\projects")).unwrap()
         );
-        assert_eq!(tree[1].path, r"D:\projects");
+    }
+
+    #[test]
+    fn no_legacy_favorites_make_no_group() {
+        assert!(from_legacy(&[], &[], &Names::new()).is_empty());
+    }
+
+    #[test]
+    fn seeding_wraps_legacy_favorites_in_the_group() {
+        let mut settings = Settings {
+            favorites: Some(vec![PathBuf::from(r"D:\projects")]),
+            pinned: vec![PathBuf::from(r"C:\Work")],
+            ..Settings::default()
+        };
+        seed_if_absent(&mut settings, &[]);
+        let tree = settings.bookmarks.as_ref().expect("seeded");
+        assert_eq!(tree.len(), 1);
+        assert!(tree[0].is_group());
+        assert_eq!(tree[0].name, t!("bookmarks.previous_favorites").as_ref());
+        let paths: Vec<&str> = tree[0].children.iter().map(|n| n.path.as_str()).collect();
+        assert_eq!(paths, [r"D:\projects", r"C:\Work"]);
     }
 }
