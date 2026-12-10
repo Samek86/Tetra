@@ -2962,6 +2962,43 @@ mod tests {
         assert!(current.show_type && !current.show_extensions, "not again");
     }
 
+    /// Version 7 hides the layout editor's pen once. A file already at version 7 keeps the
+    /// user's choice, whether that is hidden or shown.
+    #[test]
+    fn the_pen_starts_hidden_once() {
+        let read = |json: &[u8]| parse_settings(json, Path::new("settings.json")).unwrap();
+        let pen = crate::layout::Item::EditLayout.key();
+        let old = read(br#"{"version": 6, "nav_hidden": []}"#);
+        assert_eq!(
+            old.nav_hidden,
+            [pen],
+            "an existing file gets the new default"
+        );
+        assert_eq!(old.version, SETTINGS_VERSION);
+        assert_eq!(
+            old.nav_hidden
+                .iter()
+                .filter(|key| key.as_str() == pen)
+                .count(),
+            1,
+            "once"
+        );
+
+        let current = read(br#"{"version": 7, "nav_hidden": []}"#);
+        assert!(current.nav_hidden.is_empty(), "a v7 file keeps it shown");
+
+        let other =
+            read(br#"{"version": 6, "nav_hidden": ["refresh"], "nav_sidebar_top": ["back"]}"#);
+        assert_eq!(other.nav_hidden, ["refresh", pen], "the other keys stay");
+        assert_eq!(other.nav_sidebar_top, ["back"]);
+
+        // Saving the migrated file, then reading it back, keeps the pen hidden.
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("settings.json");
+        save(&path, &old).unwrap();
+        assert_eq!(load(&path).unwrap().nav_hidden, [pen]);
+    }
+
     /// One window (the default) restores every saved window's tabs into the window used last,
     /// without dropping a tab that shows the same folder. Allowing several windows keeps them.
     #[test]
@@ -3117,20 +3154,23 @@ mod tests {
     }
 
     /// The arranged regions (`layout.rs`): a file from before them loads with the built-in
-    /// arrangement, one that has them keeps them as written, and a list of another shape (edited
-    /// by hand, a later version's) is left out alone instead of failing the file.
+    /// arrangement (the pen hidden, `Settings::default`), one that has them keeps them as
+    /// written, and a list of another shape (edited by hand, a later version's) is left out
+    /// alone instead of failing the file.
     #[test]
     fn the_arranged_regions_load_from_old_and_odd_files() {
         let read = |json: &[u8]| parse_settings(json, Path::new("settings.json")).unwrap();
         let old = read(br#"{"show_hidden": true, "hidden_sections": ["network"]}"#);
         assert!(old.show_hidden);
         assert!(old.sidebar_order.is_empty() && old.pane_bar_order.is_empty());
-        assert!(old.pane_bar_hidden.is_empty() && old.nav_hidden.is_empty());
+        assert!(old.pane_bar_hidden.is_empty());
+        assert_eq!(old.nav_hidden, [crate::layout::Item::EditLayout.key()]);
         assert_eq!(old.hidden_sections, vec![SidebarSection::Network]);
 
         let arranged = read(
-            br#"{"sidebar_order": ["tabs", "home", "someday"], "pane_bar_order": ["delete"],
-                "pane_bar_hidden": ["cut"], "nav_hidden": ["refresh"]}"#,
+            br#"{"version": 7, "sidebar_order": ["tabs", "home", "someday"],
+                "pane_bar_order": ["delete"], "pane_bar_hidden": ["cut"],
+                "nav_hidden": ["refresh"]}"#,
         );
         assert_eq!(arranged.sidebar_order, ["tabs", "home", "someday"]);
         assert_eq!(arranged.pane_bar_order, ["delete"]);
@@ -3156,6 +3196,7 @@ mod tests {
         assert!(odd.show_hidden, "the rest of the file loads");
         assert!(odd.sidebar_order.is_empty());
         assert_eq!(odd.pane_bar_hidden, ["cut"]);
+        assert_eq!(odd.nav_hidden, [crate::layout::Item::EditLayout.key()]);
     }
 
     /// Hidden sidebar sections are kept, once each; a name from a later version is skipped.
