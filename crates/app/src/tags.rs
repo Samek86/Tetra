@@ -471,21 +471,6 @@ pub(crate) fn sort_keys(
         .collect()
 }
 
-#[cfg(test)]
-mod peel_tests {
-    use super::peel_terms;
-
-    #[test]
-    fn tag_terms_leave_the_name_search() {
-        let (rest, tags) = peel_terms(r#"report tag:Work tag:"home notes" type:image"#);
-        assert_eq!(rest, "report type:image");
-        assert_eq!(tags, ["Work", "home notes"]);
-        let (rest, tags) = peel_terms("tag:");
-        assert_eq!(rest, "tag:");
-        assert!(tags.is_empty());
-    }
-}
-
 /// Make a tag (or reuse one of the same name) and put it on `paths`.
 pub(crate) fn create_and_assign(name: &str, color: &str, paths: &[PathBuf], cx: &mut App) -> bool {
     let owned: Vec<String> = paths.iter().map(|p| p.display().to_string()).collect();
@@ -534,4 +519,19 @@ pub(crate) fn folder_key(path: &Path) -> String {
 /// Whether `path` can take a tag.
 pub(crate) fn eligible(path: &Path) -> bool {
     model::eligible(&path.display().to_string())
+}
+
+#[cfg(test)]
+mod peel_tests {
+    use super::peel_terms;
+
+    #[test]
+    fn tag_terms_leave_the_name_search() {
+        let (rest, tags) = peel_terms(r#"report tag:Work tag:"home notes" type:image"#);
+        assert_eq!(rest, "report type:image");
+        assert_eq!(tags, ["Work", "home notes"]);
+        let (rest, tags) = peel_terms("tag:");
+        assert_eq!(rest, "tag:");
+        assert!(tags.is_empty());
+    }
 }
