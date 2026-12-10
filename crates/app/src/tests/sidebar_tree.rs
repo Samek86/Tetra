@@ -120,3 +120,46 @@ fn pc_and_network_split_the_places(cx: &mut TestAppContext) {
         "share in Network {network:?}"
     );
 }
+
+/// PC and Network fill themselves from the computer. A right click opens a place.
+/// It does not rename, remove, or regroup it, and it does not offer Manage favorites.
+#[gpui::test]
+fn pc_and_network_menus_do_not_edit(cx: &mut TestAppContext) {
+    let (_ws, cx) = window(cx);
+    let editing = [
+        "bookmark-rename",
+        "bookmark-delete",
+        "bookmark-edit",
+        "bookmark-new-group-here",
+        "bookmark-move",
+        "bookmark-manage",
+    ];
+    let assert_fixed = |cx: &mut VisualTestContext, where_: &str| {
+        assert!(
+            cx.debug_bounds("bookmark-open").is_some(),
+            "{where_} should still open"
+        );
+        for id in editing {
+            assert!(cx.debug_bounds(id).is_none(), "{id} is drawn for {where_}");
+        }
+    };
+    side_menus::right_click(cx, "bookmark-pc");
+    assert_fixed(cx, "the PC chip");
+    // The menu's veil takes this click and closes. The next one opens the list.
+    cx.simulate_click(
+        gpui::point(gpui::px(600.), gpui::px(500.)),
+        gpui::Modifiers::none(),
+    );
+    cx.run_until_parked();
+    click_drawn(cx, "bookmark-pc");
+    side_menus::right_click(cx, "bookmark-pc-0");
+    assert_fixed(cx, "a PC row");
+    assert!(cx.debug_bounds("bookmark-open-tab").is_some());
+    cx.simulate_click(
+        gpui::point(gpui::px(600.), gpui::px(500.)),
+        gpui::Modifiers::none(),
+    );
+    cx.run_until_parked();
+    side_menus::right_click(cx, "bookmark-network");
+    assert_fixed(cx, "the Network chip");
+}
