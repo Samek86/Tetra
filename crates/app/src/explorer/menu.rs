@@ -248,6 +248,8 @@ pub(crate) enum MenuCommand {
     NewTag,
     /// Take every tag off the selection.
     ClearTags,
+    /// Delete this tag from the catalog and from every file.
+    DeleteTag(u32),
     /// Split view, from the pane row's "⋯": synchronized browsing on or off.
     ToggleSync,
     /// Split view, from the pane row's "⋯": compare the two folders, or stop.
@@ -323,7 +325,7 @@ const fn glyph_for(command: MenuCommand) -> Option<Icon> {
         C::ToggleSearchNetwork | C::SearchInFolder => Icon::Search,
         C::FreeUpSpace => Icon::Cloud,
         C::AddToShelf => Icon::Shelf,
-        C::ClearTags => Icon::Trash,
+        C::ClearTags | C::DeleteTag(_) => Icon::Trash,
         C::ToggleSync => Icon::Link,
         C::ToggleCompare => Icon::Compare,
         _ => return None,

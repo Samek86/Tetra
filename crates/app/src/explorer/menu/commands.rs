@@ -254,6 +254,7 @@ impl Explorer {
                 let paths: Vec<_> = targets.iter().map(|(path, _)| path.clone()).collect();
                 crate::tags::clear(&paths, cx);
             }
+            C::DeleteTag(id) => crate::tags::delete(id, cx),
             C::OpenFileLocation => {
                 if let Some((path, false)) = targets.first().cloned() {
                     let shell = Arc::clone(&self.services.shell);

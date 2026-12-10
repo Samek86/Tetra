@@ -401,6 +401,26 @@ impl Catalog {
         changed
     }
 
+    /// Remove the tag itself and take it off every file. The files keep their other tags.
+    pub(crate) fn delete_tag(&mut self, id: u32) -> bool {
+        let before = self.tags.len();
+        self.tags.retain(|tag| tag.id != id);
+        if self.tags.len() == before {
+            return false;
+        }
+        let mut index = 0;
+        while index < self.items.len() {
+            self.items[index].tags.retain(|tag| *tag != id);
+            if self.items[index].tags.is_empty() {
+                self.items.remove(index);
+            } else {
+                index += 1;
+            }
+        }
+        self.reindex();
+        true
+    }
+
     /// Take every tag off the eligible paths.
     pub(crate) fn clear(&mut self, paths: &[&str]) -> bool {
         let keys: Vec<String> = paths.iter().copied().filter_map(eligible_key).collect();
@@ -1203,6 +1223,26 @@ mod tests {
         assert!(!eligible(r"C:\a.zip\inside.txt"));
         assert!(!eligible(r"C:\x.library-ms"));
         assert!(eligible(r"\\server\share\a.txt"));
+    }
+
+    #[test]
+    fn deleting_a_tag_drops_it_and_keeps_the_other_tags() {
+        let mut cat = Catalog::default();
+        let work = cat.create_tag("Work", "blue").unwrap();
+        let home = cat.create_tag("Home", "green").unwrap();
+        assert!(cat.toggle(&[r"C:\w\a.txt"], work));
+        assert!(cat.toggle(&[r"C:\w\a.txt"], home));
+        assert!(cat.toggle(&[r"C:\w\b.txt"], work));
+        assert!(cat.delete_tag(work));
+        assert!(!cat.delete_tag(work));
+        let (choices, any) = cat.menu(&[r"C:\w\a.txt"]);
+        assert!(any);
+        assert_eq!(choices.len(), 1);
+        assert_eq!(choices[0].name, "Home");
+        assert!(cat.snapshot().of_path(r"C:\w\b.txt").is_none());
+        let left = cat.snapshot().of_path(r"C:\w\a.txt").unwrap();
+        assert_eq!(left.len(), 1);
+        assert_eq!(&*left[0].name, "Home");
     }
 
     #[test]

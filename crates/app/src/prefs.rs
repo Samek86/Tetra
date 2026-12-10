@@ -171,7 +171,8 @@ impl Col {
             Self::Extension => S::Extension,
             Self::Attributes => S::Attributes,
             Self::Dimensions => S::Dimensions,
-            Self::LinkTarget | Self::Location | Self::Tags => return None,
+            Self::Tags => S::Tags,
+            Self::LinkTarget | Self::Location => return None,
         })
     }
 
