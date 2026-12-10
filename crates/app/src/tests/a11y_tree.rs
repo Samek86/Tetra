@@ -539,18 +539,20 @@ fn the_ops_list_is_named(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_screen_reader_can_press_a_button_out_of_view(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx);
-    // The Network "+" is on the places column. Tabs on top draw that column only while the
-    // layout editor is open. The press is an accessibility action, so the editor layer does
-    // not eat it.
+    // The Network "+" is on the places column, which tabs on top hide. This test asks for the
+    // column so the button is in the tree, then presses it as a screen reader would.
+    crate::theme::set_show_places_column(true);
     cx.update(|_, cx| {
         crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
             s.update(
-                |st| st.tab_layout = crate::settings::TabLayout::Horizontal,
+                |st| {
+                    st.tab_layout = crate::settings::TabLayout::Horizontal;
+                    st.sidebar_collapsed = false;
+                },
                 cx,
             );
         });
     });
-    cx.dispatch_action(crate::layout::EditLayout);
     cx.run_until_parked();
     cx.simulate_resize(gpui::size(gpui::px(900.), gpui::px(240.)));
     cx.run_until_parked();

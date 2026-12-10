@@ -90,15 +90,15 @@ fn the_settings_row_opens_the_editor_over_a_folder(cx: &mut TestAppContext) {
     assert_eq!(shown_page(cx), Some(t!("settings.title").into_owned()));
     assert!(!drawn(cx, "layout-editor"));
 
-    // The network section's handle sits on the places column.
+    // Tabs on top: the old left column stays hidden, and the handles sit on the pane bar.
     change(cx, |st| st.tab_layout = TabLayout::Horizontal);
     click(cx, "settings-layout-edit");
     assert_eq!(shown_page(cx), None, "the page is left");
     assert!(drawn(cx, "layout-editor"), "the editor is open");
     assert!(drawn(cx, "pane-row"), "over a folder's pane bar");
     assert!(
-        drawn(cx, "layout-piece-network"),
-        "with its handles over the sidebar"
+        drawn(cx, "layout-piece-back"),
+        "with its handles over the pane bar"
     );
 
     cx.simulate_keystrokes("escape");
