@@ -555,6 +555,7 @@ impl Workspace {
                 "qa",
                 &quick_links(cx),
                 true,
+                panel_index,
                 cx.weak_entity(),
                 Self::open_path,
             ),
@@ -562,6 +563,7 @@ impl Workspace {
                 "pc",
                 &self.pc_entries(cx),
                 false,
+                panel_index,
                 cx.weak_entity(),
                 Self::open_path,
             ),
@@ -569,6 +571,7 @@ impl Workspace {
                 "net",
                 &self.network_entries(cx),
                 false,
+                panel_index,
                 cx.weak_entity(),
                 Self::open_path,
             ),
@@ -576,6 +579,10 @@ impl Workspace {
         }
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "each child is a group, a launcher, or a link, with its own hover"
+    )]
     fn user_rows(
         &self,
         panel_index: usize,
@@ -621,6 +628,7 @@ impl Workspace {
                         },
                         ws.clone(),
                         anchors,
+                        panel_index,
                         move |this, event, _, cx| {
                             let at = this
                                 .menu_beside(&row_key)
@@ -669,6 +677,7 @@ impl Workspace {
                         DropAt::User { parent, at },
                         ws.clone(),
                         Rc::clone(&self.bookmarks.anchors),
+                        panel_index,
                         move |this, event, window, cx| {
                             this.open_id(&child, event.modifiers().control, window, cx);
                         },
@@ -1160,10 +1169,38 @@ impl Workspace {
         let Some(panels) = self.bookmarks.menu.as_mut() else {
             return;
         };
-        if panels.len() <= panel_index + 1 {
+        let keep = panel_index + 1;
+        if panels.len() <= keep {
             return;
         }
-        panels.truncate(panel_index + 1);
+        // A right-click menu opened from this panel stays while the pointer rests on its row.
+        if panels.len() == keep + 1
+            && matches!(
+                panels.last().map(|panel| &panel.kind),
+                Some(PanelKind::Context(_))
+            )
+        {
+            return;
+        }
+        panels.truncate(keep);
+        cx.notify();
+    }
+
+    /// A right click inside menu `panel_index` opens beside it. The menus that led there stay.
+    fn open_row_menu(
+        &mut self,
+        panel_index: usize,
+        kind: PanelKind,
+        at: Point<Pixels>,
+        cx: &mut Context<Self>,
+    ) {
+        let mut panels = self.bookmarks.menu.take().unwrap_or_default();
+        let keep = panel_index + 1;
+        if panels.len() > keep {
+            panels.truncate(keep);
+        }
+        panels.push(Panel { kind, at });
+        self.bookmarks.menu = Some(panels);
         cx.notify();
     }
 
@@ -1896,6 +1933,7 @@ fn link_rows(
     prefix: &str,
     links: &[LinkItem],
     unpin: bool,
+    panel_index: usize,
     ws: gpui::WeakEntity<Workspace>,
     open: impl Fn(&mut Workspace, PathBuf, bool, &mut Window, &mut Context<Workspace>) + Clone + 'static,
 ) -> Vec<AnyElement> {
@@ -1928,7 +1966,8 @@ fn link_rows(
                     cx.stop_propagation();
                     let path = menu_path.clone();
                     let _ = menu_ws.update(cx, |this, cx| {
-                        this.open_menu(
+                        this.open_row_menu(
+                            panel_index,
                             PanelKind::Context(Target::Path { path, unpin }),
                             event.position,
                             cx,
@@ -1962,6 +2001,7 @@ fn user_link_row(
     drop: DropAt,
     ws: gpui::WeakEntity<Workspace>,
     anchors: Rc<RefCell<HashMap<String, Bounds<Pixels>>>>,
+    panel_index: usize,
     go: impl Fn(&mut Workspace, &ClickEvent, &mut Window, &mut Context<Workspace>) + 'static,
     hover: impl Fn(&bool, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
@@ -1997,7 +2037,12 @@ fn user_link_row(
         cx.stop_propagation();
         let node = node.clone();
         let _ = menu_ws.update(cx, |this, cx| {
-            this.open_menu(PanelKind::Context(Target::User(node)), event.position, cx);
+            this.open_row_menu(
+                panel_index,
+                PanelKind::Context(Target::User(node)),
+                event.position,
+                cx,
+            );
         });
     })
     .relative()
