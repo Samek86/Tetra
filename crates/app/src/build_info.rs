@@ -4,8 +4,7 @@
 pub(crate) const VERSION: &str = env!("ARKE_VERSION");
 /// Short commit hash (empty when built outside git)
 pub(crate) const COMMIT: &str = env!("ARKE_COMMIT");
-/// GitHub repo with releases (`owner/name`); empty disables update checks.
-/// Tetra bakes this empty (`build.rs`) so it never checks Koimsurai/Arke releases.
+/// GitHub repo with releases (`owner/name`). Tetra checks Samek86/Tetra (`build.rs`).
 pub(crate) const RELEASES_REPO: &str = env!("ARKE_RELEASES_REPO");
 /// Tetra's repository (Settings › About › Source code, and the star button).
 pub(crate) const SOURCE_URL: &str = "https://github.com/Samek86/Tetra";
