@@ -106,6 +106,7 @@ mod title_menu_layout;
 mod ui_font;
 // Where Arke keeps its files; part of the platform layer (`platform/src/paths.rs`)
 use platform::paths;
+mod basket;
 mod place_names;
 mod platform;
 mod prefs;
@@ -115,6 +116,7 @@ mod quick_access;
 mod recycle_bin;
 mod redraw;
 mod remote_shell;
+mod rename_batch;
 mod resident;
 mod resident_service;
 mod search_history;

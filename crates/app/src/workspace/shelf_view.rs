@@ -21,7 +21,7 @@ use super::sidebar::{Sidebar, SidebarAction, section_menu};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::explorer::{DragPreview, DraggedFiles, ShelfDrag, TakesDrops as _, kind_icon};
-use crate::settings::{SettingsStore, SidebarSection};
+use crate::settings::SidebarSection;
 use crate::shelf::{ShelfItem, ShelfStore};
 use crate::theme;
 
@@ -89,7 +89,12 @@ impl Workspace {
     }
 
     /// Goes to an item's folder in the active tab and selects it.
-    fn reveal_from_shelf(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn reveal_from_shelf(
+        &mut self,
+        path: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
             return;
         };
@@ -100,35 +105,30 @@ impl Workspace {
         self.focus_active(window, cx);
     }
 
-    /// Opens the shelf list and, when the sidebar is only the icon rail, opens that rail
-    /// over the window so the added files can be seen.
-    pub(super) fn reveal_shelf(&mut self, cx: &mut Context<Self>) {
-        use crate::settings::SidebarSection;
-        SettingsStore::global(cx).update(cx, |store, cx| {
-            store.update(
-                |st| {
-                    st.set_hidden(SidebarSection::Favorites, false);
-                    st.set_hidden(SidebarSection::Shelf, false);
-                    if st.is_collapsed(SidebarSection::Favorites) {
-                        st.toggle_collapsed(SidebarSection::Favorites);
-                    }
-                },
-                cx,
-            );
+    /// Copy or move basket paths into the active tab's folder. A move takes them off the basket
+    /// once they have left their old place.
+    pub(crate) fn basket_transfer(
+        &mut self,
+        paths: Vec<PathBuf>,
+        is_move: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(dest) = self.shelf_destination(cx) else {
+            return;
+        };
+        if is_move {
+            ShelfStore::global(cx).update(cx, |store, _| store.note_moving(&paths));
+        }
+        self.active_view().update(cx, |explorer, cx| {
+            explorer.run_transfer(paths, dest, is_move, cx);
         });
-        let collapsed = crate::theme::sidebar_collapsed();
-        self.sidebar.update(cx, |s, _| {
-            if !s.shelf_open {
-                s.shelf_open = true;
-                s.shelf_cue.fire();
-            }
-            if collapsed {
-                s.peek.reveal();
-            }
-        });
+    }
+
+    /// The file basket window, and a fresh check of which paths still exist.
+    pub(super) fn open_file_basket(&mut self, cx: &mut Context<Self>) {
         let fs = Arc::clone(&self.services.fs);
-        ShelfStore::global(cx).update(cx, |s, cx| s.recheck(fs, cx));
-        cx.notify();
+        ShelfStore::global(cx).update(cx, |store, cx| store.recheck(fs, cx));
+        crate::basket::open(cx);
     }
 
     /// Shows or hides the items; opening rechecks which ones still exist.

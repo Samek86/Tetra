@@ -1437,7 +1437,7 @@ impl Workspace {
                 SidebarAction::GearTakeover { on: takeover },
             ),
             (
-                t!("shelf.title").into_owned().into(),
+                t!("basket.open").into_owned().into(),
                 SidebarAction::ShowShelf,
             ),
             (

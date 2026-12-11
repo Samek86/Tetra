@@ -215,8 +215,10 @@ actions!(
         CopyToPeer,
         MoveToPeer,
         FocusOtherPane,
-        /// Ctrl+Shift+A: put the selection on the shelf.
+        /// Ctrl+Shift+A: put the selection on the file basket.
         AddToShelf,
+        /// Ctrl+Shift+R: rename the selection with a live preview.
+        BatchRename,
         /// Ctrl+Alt+S: the tag menu for the selection.
         TagMenu,
         /// Ctrl+= / Ctrl+- / Ctrl+0 in Quick Look: zoom the preview in, out, back to normal.
@@ -301,6 +303,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-h", ToggleHidden, root),
         KeyBinding::new("ctrl-shift-c", CopyAsPath, root),
         KeyBinding::new("ctrl-shift-a", AddToShelf, root),
+        KeyBinding::new("ctrl-shift-r", BatchRename, root),
         KeyBinding::new("ctrl-alt-s", TagMenu, root),
     ]);
     // Same as Explorer: Ctrl+Shift+6 details, Ctrl+Shift+1/2/3/4 extra large, large, medium and

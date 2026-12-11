@@ -168,6 +168,8 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-shift-w", OpenFolderWatch, ctx),
     ]);
     crate::watch::bind_keys(cx);
+    crate::basket::bind_keys(cx);
+    crate::rename_batch::bind_keys(cx);
     cx.bind_keys([
         KeyBinding::new("ctrl-b", ToggleSidebar, ctx),
         KeyBinding::new("ctrl-shift-b", ToggleBookmarksBar, ctx),

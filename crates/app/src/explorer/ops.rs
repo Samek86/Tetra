@@ -342,6 +342,15 @@ pub(crate) struct OpFollowUp {
 }
 
 impl OpFollowUp {
+    /// After a rename in `dest`, select the new names.
+    pub(crate) fn select_in(dest: PathBuf, select: Vec<Arc<str>>) -> Self {
+        Self {
+            dest: Some(dest),
+            select,
+            ..Self::default()
+        }
+    }
+
     /// Follow-up for the permanent half of a delete split by [`Explorer::ask_no_recycle_bin`]:
     /// same folder and reselect, no "moved to Recycle Bin" notice.
     pub(crate) fn purge_part(follow: &Self) -> Self {

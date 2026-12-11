@@ -378,6 +378,12 @@ pub(crate) static COMMANDS: &[Command] = &[
         crate::explorer::AddToShelf
     ),
     command!(
+        "batch_rename",
+        EXPLORER,
+        ["ctrl-shift-r"],
+        crate::explorer::BatchRename
+    ),
+    command!(
         "tag_menu",
         EXPLORER,
         ["ctrl-alt-s"],

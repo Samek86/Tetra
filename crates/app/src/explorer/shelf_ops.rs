@@ -55,6 +55,102 @@ impl Explorer {
         cx.notify();
     }
 
+    /// Ctrl+Shift+R and the menu: the live preview for the selection, in list order.
+    pub(super) fn start_batch_rename(
+        &mut self,
+        _: &super::BatchRename,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_batch_rename(cx);
+    }
+
+    pub(super) fn open_batch_rename(&mut self, cx: &mut Context<Self>) {
+        use std::time::UNIX_EPOCH;
+        if self.search.mode {
+            let hits = self.selected_hit_items();
+            let Some(dir) = hits
+                .first()
+                .and_then(|(path, _)| path.parent().map(std::path::Path::to_path_buf))
+            else {
+                return;
+            };
+            if hits
+                .iter()
+                .any(|(path, _)| path.parent() != Some(dir.as_path()))
+            {
+                return;
+            }
+            let sources = hits
+                .into_iter()
+                .filter_map(|(path, is_dir)| {
+                    let name = path.file_name()?.to_string_lossy().into_owned();
+                    Some(crate::rename_batch::Source {
+                        name,
+                        is_dir,
+                        modified: None,
+                    })
+                })
+                .collect::<Vec<_>>();
+            if sources.is_empty() {
+                return;
+            }
+            crate::rename_batch::open(dir, sources, std::collections::HashSet::new(), cx);
+            return;
+        }
+        let sources: Vec<_> = {
+            let Some(view) = self.view() else {
+                return;
+            };
+            view.iter()
+                .filter(|entry| self.selection.contains(&entry.name))
+                .map(|entry| crate::rename_batch::Source {
+                    name: entry.name.to_string(),
+                    is_dir: entry.is_dir_like(),
+                    modified: entry.modified.and_then(|time| {
+                        time.duration_since(UNIX_EPOCH)
+                            .ok()
+                            .and_then(|d| i64::try_from(d.as_secs()).ok())
+                    }),
+                })
+                .collect()
+        };
+        if sources.is_empty() {
+            return;
+        }
+        let Some(dir) = self.current_path().map(std::path::Path::to_path_buf) else {
+            return;
+        };
+        let existing = self.view().map_or_default(|view| {
+            view.iter()
+                .map(|entry| entry.name.to_lowercase())
+                .collect::<std::collections::HashSet<_>>()
+        });
+        crate::rename_batch::open(dir, sources, existing, cx);
+    }
+
+    /// Writes the names the preview accepted. One undo covers the whole batch.
+    pub(crate) fn apply_batch_rename(
+        &mut self,
+        items: Vec<(std::path::PathBuf, String)>,
+        cx: &mut Context<Self>,
+    ) {
+        if items.is_empty() {
+            return;
+        }
+        let dest = items
+            .first()
+            .and_then(|(path, _)| path.parent().map(std::path::Path::to_path_buf));
+        let select: Vec<std::sync::Arc<str>> = items
+            .iter()
+            .map(|(_, name)| std::sync::Arc::from(name.as_str()))
+            .collect();
+        let follow = dest.map_or_else(super::ops::OpFollowUp::default, |dir| {
+            super::ops::OpFollowUp::select_in(dir, select)
+        });
+        self.run_op(crate::shell::FileOp::RenameMany { items }, follow, cx);
+    }
+
     /// "Copy here" / "Move here": the shelf's items that still exist into the current folder.
     /// Moved items leave the shelf once the move is done; copies stay for the next folder.
     pub(crate) fn shelf_to_here(&mut self, is_move: bool, cx: &mut Context<Self>) {

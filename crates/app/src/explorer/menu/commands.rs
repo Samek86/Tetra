@@ -237,6 +237,7 @@ impl Explorer {
                 }
             }
             C::AddToShelf => self.add_paths_to_shelf(targets.clone(), cx),
+            C::BatchRename => self.open_batch_rename(cx),
             C::ToggleTag(id) => {
                 let paths: Vec<_> = targets.iter().map(|(path, _)| path.clone()).collect();
                 crate::tags::toggle(&paths, id, cx);

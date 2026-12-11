@@ -1413,16 +1413,27 @@ menu.redo_op:
   ko: "%{op} 다시 실행"
 # ─── Shelf
 menu.add_to_shelf:
-  en: Add to shelf
-  zh-TW: 加到暫存架
-  zh-CN: 添加到暂存架
-  de: Zur Ablage hinzufügen
-  es: Agregar a la bandeja
-  pt-BR: Adicionar à prateleira
-  ja: シェルフに追加
-  ru: "Добавить на полку"
-  fr: "Ajouter à l'étagère"
-  ko: "임시 보관함에 추가"
+  en: Add to file basket
+  zh-TW: 放入檔案籃
+  zh-CN: 放入文件篮
+  de: In den Dateikorb legen
+  es: Meter en la cesta de archivos
+  pt-BR: Colocar na cesta de arquivos
+  ja: ファイルかごに入れる
+  ru: "Положить в корзину файлов"
+  fr: "Mettre dans le panier"
+  ko: "파일바구니에 넣기"
+menu.batch_rename:
+  en: "Batch rename…"
+  zh-TW: 批次重新命名…
+  zh-CN: 批量重命名…
+  de: "Mehrere umbenennen…"
+  es: "Cambiar nombres…"
+  pt-BR: "Renomear em lote…"
+  ja: まとめて名前を変更…
+  ru: "Переименовать несколько…"
+  fr: "Renommer par lot…"
+  ko: "일괄 이름 바꾸기…"
 menu.tags:
   en: Tags
   zh-TW: 標籤

@@ -956,6 +956,13 @@ impl Explorer {
             Some("Ctrl+Shift+A"),
             C::AddToShelf,
         ));
+        if !targets.is_empty() {
+            entries.push(item(
+                t!("menu.batch_rename"),
+                Some("Ctrl+Shift+R"),
+                C::BatchRename,
+            ));
+        }
         if let Some(tags) = Self::tags_submenu(targets, cx) {
             entries.push(tags);
         }
