@@ -747,8 +747,8 @@ const SHARED_STATE: &[(&str, &str)] = &[
     ("external.rs NEXT", "id counter for list files; never drawn"),
     (
         "layout/marks.rs MARKS",
-        "where the layout editor's items were drawn, set only while it is open; a change \
-         redraws the window it is open in",
+        "kept so the layout-editor check stays a runtime read; nothing sets it now that the \
+         editor is gone",
     ),
     (
         "explorer/ops.rs NEXT_FLASH",
@@ -772,11 +772,6 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "search_history.rs USED",
         "whether the visit history ranks searches, for the integration API's search (#432); \
          never drawn",
-    ),
-    (
-        "layout/marks.rs BAR_ROOM",
-        "how tall the layout editor's own pane bar was drawn, read only while it is open; a \
-         change redraws the window",
     ),
     ("external.rs SID", "the user's SID, read once; never drawn"),
     ("frame_probe.rs PROBE", "frame timing log; never drawn"),

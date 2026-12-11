@@ -652,6 +652,12 @@ const NOT_SURFACES: &[(&str, &str)] = &[
         "the folder watch window, a window of its own: watch_window::a_screen_reader_is_in_the_watch_from_the_start. \
          The add buttons open the system file dialog, so this walk does not press them",
     ),
+    (
+        "dialog-role:workspace/toolbar_editor.rs",
+        "the title-bar menu editor. Esc closes it and the keyboard goes back. Its cards are \
+         drag targets read as buttons, so this walk does not treat them as key stops; Use \
+         default and Done are",
+    ),
 ];
 
 fn surface(name: &str) -> &'static Surface {
