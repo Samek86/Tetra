@@ -135,8 +135,7 @@ pub(super) enum SettingsEvent {
     Export,
     /// A "Report a problem" button: copying and saving use the active tab's shell and folders.
     Report(super::report_page::ReportAction),
-    /// Appearance › Layout › "Edit layout": leave the page, so a folder's panes and bars are
-    /// drawn, and open the layout editor over them.
+    /// Appearance › Layout › "Customize toolbar…": the title-bar menu editor.
     EditLayout,
 }
 
@@ -231,13 +230,8 @@ pub(crate) struct SettingsPanel {
     reset_closing: Option<crate::motion::Leaving<reset::ResetAsk>>,
     /// The reset just done, for its "Undo".
     reset_note: Option<reset::ResetNote>,
-    /// Appearance › Layout: the arrangement before "Reset layout", for its "Undo".
-    layout_undo: Option<crate::layout::Snapshot>,
-    /// "Edit layout", "Reset layout" and the "Undo" after it: the keyboard goes back to them when
-    /// the control it was on goes away.
+    /// "Customize toolbar…": the keyboard goes back to it when the control it was on goes away.
     layout_edit_focus: FocusHandle,
-    layout_reset_focus: FocusHandle,
-    layout_undo_focus: FocusHandle,
     /// The text boxes' events, and the settings, which the page redraws for.
     _subscriptions: Vec<Subscription>,
 }
@@ -386,13 +380,7 @@ impl Workspace {
             SettingsEvent::WhatsNew(mode) => self.open_whats_new(mode.clone(), window, cx),
             SettingsEvent::Export => self.export_settings(cx),
             SettingsEvent::Report(action) => self.report(*action, cx),
-            SettingsEvent::EditLayout => {
-                // Left as Esc leaves it; the editor needs the pane bar drawn to find its places.
-                if let Some(page) = self.pages.settings.take() {
-                    self.dismiss_page(&page.owner, window, cx);
-                }
-                self.open_layout_editor(window, cx);
-            }
+            SettingsEvent::EditLayout => self.open_title_menu_editor(window, cx),
         }
     }
 
@@ -741,10 +729,7 @@ impl SettingsPanel {
             reset_ask: None,
             reset_closing: None,
             reset_note: None,
-            layout_undo: None,
             layout_edit_focus: stop_handle(cx),
-            layout_reset_focus: stop_handle(cx),
-            layout_undo_focus: stop_handle(cx),
             _subscriptions: subscriptions,
         };
         this.sync_backdrop_thumb(cx);
@@ -899,7 +884,6 @@ impl SettingsPanel {
             self.dropdown = None;
             // "Undo" belongs to the page the reset was done on.
             self.reset_note = None;
-            self.layout_undo = None;
             crate::components::Switch::settle();
             // Start at the top when switching category.
             self.scroll.set_offset(point(px(0.), px(0.)));

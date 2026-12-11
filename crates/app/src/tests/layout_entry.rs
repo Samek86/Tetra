@@ -1,15 +1,11 @@
-//! The layout editor and the reset within reach of places that can't be hidden: Settings ›
-//! Appearance › Layout (Edit layout, Reset layout with Undo, and the hidden items each with a Show
-//! button), and "Edit layout…" on the right click of the sidebar's empty space, the tab strip's
-//! empty room and the whole pane bar (`workspace/settings_panel/arrangement.rs`,
-//! `workspace/arrange.rs`).
+//! Settings › Appearance opens the title-bar editor. It does not reset an arrangement or list
+//! hidden items. The old layout editor is not on the right-click menus.
 
 use std::sync::Arc;
 
 use gpui::{Bounds, Modifiers, Pixels, px, size};
 
 use super::*;
-use crate::layout::{self, Snapshot};
 use crate::settings::{
     NavPlace, Settings, SettingsStore, SidebarSection, TabLayout, TabStripPlace,
 };
@@ -26,10 +22,6 @@ fn settle(cx: &mut VisualTestContext) {
 fn change(cx: &mut VisualTestContext, f: impl FnOnce(&mut Settings) + 'static) {
     cx.update(|_, cx| SettingsStore::global(cx).update(cx, |s, cx| s.update(f, cx)));
     settle(cx);
-}
-
-fn current(cx: &mut VisualTestContext) -> Settings {
-    cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.clone())
 }
 
 fn bounds(cx: &mut VisualTestContext, selector: &str) -> Bounds<Pixels> {
@@ -81,118 +73,63 @@ fn change_everywhere(cx: &mut VisualTestContext) {
     });
 }
 
-/// "Edit layout" in Settings leaves the page, so a folder's panes and bars are drawn, and opens the
-/// editor over them, its handles on the window's own places; Esc closes it again.
+/// "Customize toolbar…" in Settings opens the title-bar editor over the page. Esc closes it.
 #[gpui::test]
-fn the_settings_row_opens_the_editor_over_a_folder(cx: &mut TestAppContext) {
+fn the_settings_row_opens_the_toolbar_editor(cx: &mut TestAppContext) {
     let (_ws, cx) = open(cx);
     open_appearance(cx);
     assert_eq!(shown_page(cx), Some(t!("settings.title").into_owned()));
-    assert!(!drawn(cx, "layout-editor"));
+    assert!(!drawn(cx, "toolbar-editor"));
 
-    // Tabs on top: the old left column stays hidden, and the handles sit on the pane bar.
-    change(cx, |st| st.tab_layout = TabLayout::Horizontal);
     click(cx, "settings-layout-edit");
-    assert_eq!(shown_page(cx), None, "the page is left");
-    assert!(drawn(cx, "layout-editor"), "the editor is open");
-    assert!(drawn(cx, "pane-row"), "over a folder's pane bar");
-    assert!(
-        drawn(cx, "layout-piece-back"),
-        "with its handles over the pane bar"
+    assert!(drawn(cx, "toolbar-editor"), "the editor is open");
+    assert!(drawn(cx, "toolbar-section"));
+    assert_eq!(
+        shown_page(cx),
+        Some(t!("settings.title").into_owned()),
+        "settings stays"
     );
 
     cx.simulate_keystrokes("escape");
     settle(cx);
-    assert!(!drawn(cx, "layout-editor"));
+    assert!(!drawn(cx, "toolbar-editor"));
 }
 
-/// "Reset layout" puts the whole arrangement back at once and offers Undo on the page, which
-/// brings it all back; with nothing changed the button does nothing.
+/// Settings does not reset the arrangement or list hidden items. Customize toolbar stays.
 #[gpui::test]
-fn reset_layout_resets_everything_and_undo_restores(cx: &mut TestAppContext) {
+fn settings_does_not_reset_or_list_hidden_layout_items(cx: &mut TestAppContext) {
     let (_ws, cx) = open(cx);
     open_appearance(cx);
-    assert!(layout::is_all_builtin(&current(cx)));
-    click(cx, "settings-layout-reset");
-    assert!(!drawn(cx, "settings-layout-undo"), "nothing to reset");
-
     change_everywhere(cx);
-    let before = Snapshot::of(&current(cx));
-    assert!(!layout::is_all_builtin(&current(cx)));
-    click(cx, "settings-layout-reset");
-    assert!(layout::is_all_builtin(&current(cx)), "all of it is reset");
-    assert!(drawn(cx, "settings-layout-undo"), "Undo is offered");
-
-    click(cx, "settings-layout-undo");
-    assert_eq!(Snapshot::of(&current(cx)), before, "Undo brings it back");
+    assert!(drawn(cx, "settings-layout-edit"));
+    assert!(!drawn(cx, "settings-layout-reset"));
     assert!(!drawn(cx, "settings-layout-undo"));
-    assert_eq!(
-        crate::layout::nav_item_place(crate::layout::Item::Back, &current(cx)),
-        NavPlace::PaneBar
-    );
+    assert!(!drawn(cx, "settings-layout-show-Refresh"));
+    assert!(!drawn(cx, "settings-layout-show-Network"));
 }
 
-/// What is hidden is listed under the row, each item with its Show button, and nothing is listed
-/// while nothing is hidden; Show draws the item again and takes it off the list.
+/// Right click on the sidebar's empty space, the pane bar's Up button, and the tab strip's own
+/// row no longer offers the layout editor.
 #[gpui::test]
-fn a_hidden_item_listed_in_settings_shows_again(cx: &mut TestAppContext) {
-    let (_ws, cx) = open(cx);
-    open_appearance(cx);
-    for item in ["Refresh", "Network"] {
-        assert!(
-            !drawn(cx, &format!("settings-layout-show-{item}")),
-            "{item} is shown, so not listed"
-        );
-    }
-    // Pane-bar actions live on the title bar now, so a hidden one is not listed here.
-    assert!(!drawn(cx, "settings-layout-show-Cut"));
-
-    change_everywhere(cx);
-    for item in ["Refresh", "Network"] {
-        assert!(
-            drawn(cx, &format!("settings-layout-show-{item}")),
-            "{item} is listed"
-        );
-    }
-    assert!(!drawn(cx, "settings-layout-show-Cut"));
-    assert!(!drawn(cx, "settings-layout-show-Copy"));
-
-    click(cx, "settings-layout-show-Refresh");
-    assert!(current(cx).nav_hidden.is_empty(), "Refresh is shown again");
-    assert!(
-        !drawn(cx, "settings-layout-show-Refresh"),
-        "and off the list"
-    );
-    assert!(drawn(cx, "settings-layout-show-Network"));
-    assert_eq!(current(cx).pane_bar_hidden, ["cut"]);
-    assert_eq!(current(cx).hidden_sections, [SidebarSection::Network]);
-}
-
-/// Right click on the sidebar's empty space (below the tabs, which is the vertical tab strip's
-/// empty room), on the horizontal strip's own row after its tabs, and on the pane bar's Up button
-/// offers "Edit layout…", which opens the editor.
-#[gpui::test]
-fn edit_layout_is_in_the_right_click_of_places_that_cant_be_hidden(cx: &mut TestAppContext) {
+fn the_layout_editor_is_not_on_those_right_clicks(cx: &mut TestAppContext) {
     let (_ws, cx) = open(cx);
     let edit = t!("layout.edit_menu").into_owned();
     let try_menu = |cx: &mut VisualTestContext, selector: &str| {
         side_menus::right_click(cx, selector);
-        let rows = side_menus::labels(cx).unwrap_or_else(|| panic!("{selector} opens a menu"));
-        assert!(rows.contains(&edit), "{selector}: {rows:?}");
-        side_menus::pick(cx, &edit);
-        settle(cx);
-        assert!(drawn(cx, "layout-editor"), "{selector}: the editor opens");
+        let rows = side_menus::labels(cx).unwrap_or_default();
+        assert!(!rows.contains(&edit), "{selector}: {rows:?}");
         cx.simulate_keystrokes("escape");
         settle(cx);
-        assert!(!drawn(cx, "layout-editor"));
+        assert!(!drawn(cx, "toolbar-editor"));
     };
 
-    // Below the tabs in the sidebar.
     try_menu(cx, "tab-list-end");
-    // Up, in the pane bar (the path box keeps its own menu).
-    try_menu(cx, "up");
+    side_menus::right_click(cx, "up");
+    assert!(
+        side_menus::labels(cx).is_none(),
+        "Up no longer opens a layout menu"
+    );
 
-    // The strip's own row, after the tabs: the window menu stays and "Edit layout…" ends it.
     change(cx, |st| {
         st.tab_layout = TabLayout::Horizontal;
         st.tab_strip_place = TabStripPlace::OwnRow;
@@ -203,8 +140,5 @@ fn edit_layout_is_in_the_right_click_of_places_that_cant_be_hidden(cx: &mut Test
         rows.contains(&t!("window.minimize").into_owned()),
         "{rows:?}"
     );
-    assert_eq!(rows.last(), Some(&edit));
-    side_menus::pick(cx, &edit);
-    settle(cx);
-    assert!(drawn(cx, "layout-editor"));
+    assert!(!rows.contains(&edit), "{rows:?}");
 }

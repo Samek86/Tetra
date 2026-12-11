@@ -117,8 +117,7 @@ impl Sidebar {
                 .on_mouse_down(
                     MouseButton::Right,
                     self.on_window(|this, e: &MouseDownEvent, _, cx| {
-                        let mut items = Workspace::sidebar_space_menu(cx);
-                        items.push(crate::workspace::arrange::edit_row());
+                        let items = Workspace::sidebar_space_menu(cx);
                         this.open_sidebar_menu(e.position, items, cx);
                     }),
                 ),

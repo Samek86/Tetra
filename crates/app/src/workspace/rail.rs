@@ -393,7 +393,7 @@ impl Sidebar {
         // (while the layout editor is open, the hidden ones too, faded). Whatever is in the
         // panes' bars leaves the row the mark, the drag area and the sidebar's button.
         let editing = marks::on();
-        let here: Vec<(crate::layout::Item, bool)> = SettingsStore::try_global(cx).map_or_else(
+        let mut here: Vec<(crate::layout::Item, bool)> = SettingsStore::try_global(cx).map_or_else(
             || {
                 crate::layout::Region::Nav
                     .items()
@@ -410,6 +410,7 @@ impl Sidebar {
                     .collect()
             },
         );
+        here.retain(|(item, _)| *item != crate::layout::Item::EditLayout);
         let here = if editing { here } else { Self::fitting(here) };
         // Where the layout editor finds the group's buttons and the row (`layout/marks.rs`).
         let mark = |item| marks::mark(div(), Mark::Item(item));
@@ -439,10 +440,7 @@ impl Sidebar {
                         nav(|e, w, cx| e.refresh(&Refresh, w, cx)),
                     ))
                     .into_any_element(),
-                _ => mark(Item::EditLayout)
-                    .on_mouse_down(MouseButton::Right, self.nav_item_menu(Item::EditLayout))
-                    .child(crate::explorer::edit_layout_button())
-                    .into_any_element(),
+                _ => div().into_any_element(),
             };
             buttons.push(if hidden {
                 div().opacity(0.35).child(el).into_any_element()
@@ -571,6 +569,9 @@ impl Sidebar {
     ) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static {
         self.on_window(move |this, e: &MouseDownEvent, _, cx| {
             let items = super::arrange::nav_item_menu(item, cx);
+            if items.is_empty() {
+                return;
+            }
             this.open_sidebar_menu(e.position, items, cx);
         })
     }

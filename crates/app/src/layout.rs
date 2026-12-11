@@ -105,6 +105,35 @@ pub(crate) enum Item {
     Tabs,
 }
 
+/// The icon an item's button or section has in the window.
+pub(crate) const fn item_icon(item: Item) -> crate::assets::Icon {
+    use crate::assets::Icon;
+    match item {
+        Item::Back => Icon::ArrowLeft,
+        Item::Forward => Icon::ArrowRight,
+        Item::Refresh => Icon::Refresh,
+        Item::EditLayout | Item::Rename => Icon::Rename,
+        Item::Paste => Icon::Paste,
+        Item::NewFolder => Icon::FolderPlus,
+        Item::Peer | Item::Copy => Icon::Copy,
+        Item::Open => Icon::Open,
+        Item::Cut => Icon::Cut,
+        Item::Delete => Icon::Trash,
+        Item::Sort => Icon::Sort,
+        Item::View => Icon::ViewList,
+        Item::Sync => Icon::Link,
+        Item::Compare => Icon::Compare,
+        Item::Preview => Icon::Preview,
+        Item::Split => Icon::Split,
+        Item::Home => Icon::KfHome,
+        Item::Favorites => Icon::Pin,
+        Item::Shelf => Icon::Shelf,
+        Item::ThisPc => Icon::Drive,
+        Item::Network => Icon::NetDrive,
+        Item::Tabs => Icon::TabsSide,
+    }
+}
+
 impl Region {
     /// Its items in their built-in order.
     pub(crate) const fn items(self) -> &'static [Item] {
@@ -165,6 +194,7 @@ impl Area {
     }
 
     /// "Reset …" in its menu.
+    #[expect(dead_code, reason = "menus no longer reset a region")]
     pub(crate) fn reset_label(self) -> Cow<'static, str> {
         match self {
             Self::Nav => t!("layout.reset_nav"),
@@ -277,15 +307,6 @@ impl Item {
     /// among those at its place): all but the Shelf, which moves with the favorites.
     pub(crate) const fn orderable(self) -> bool {
         !matches!(self, Self::Shelf)
-    }
-
-    /// Whether the layout editor still arranges it. Home, favorites, This PC and Network are
-    /// fixed on the bookmarks bar, and the Shelf moves with the favorites.
-    pub(crate) const fn arranged(self) -> bool {
-        !matches!(
-            self,
-            Self::Home | Self::Favorites | Self::Shelf | Self::ThisPc | Self::Network
-        )
     }
 
     /// Its name in menus and in what screen readers are told.
@@ -678,6 +699,10 @@ pub(crate) fn hidden_items(area: Area, s: &Settings) -> Vec<Item> {
 }
 
 /// Whether `area` is arranged as built in: nothing moved, nothing hidden.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "menus no longer reset a region")
+)]
 pub(crate) fn is_builtin(area: Area, s: &Settings) -> bool {
     match area {
         Area::Nav => {
@@ -775,6 +800,10 @@ fn save(s: &Settings, area: Area) -> Saved {
 /// The whole arrangement (every area, and where the tab strip goes), as the layout editor found
 /// it when it opened: Cancel and Esc put it back in one step.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "menus no longer reset the arrangement")
+)]
 pub(crate) struct Snapshot {
     areas: [Saved; 3],
     strip: TabStripPlace,
@@ -784,6 +813,10 @@ pub(crate) struct Snapshot {
 
 impl Snapshot {
     /// The arrangement in `s`.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "menus no longer reset the arrangement")
+    )]
     pub(crate) fn of(s: &Settings) -> Self {
         Self {
             areas: [Area::Nav, Area::PaneBar, Area::Sidebar].map(|area| save(s, area)),
@@ -793,6 +826,10 @@ impl Snapshot {
     }
 
     /// Puts the arrangement back as it was.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "menus no longer reset the arrangement")
+    )]
     pub(crate) fn restore(&self, s: &mut Settings) {
         for saved in &self.areas {
             saved.restore(s);
@@ -805,6 +842,10 @@ impl Snapshot {
 /// Arranges the whole window as built in: every area, and where the navigation group and the
 /// tab strip go ("Reset layout" in Settings and the layout editor's dock). Returns what it was,
 /// for Undo.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "menus no longer reset the arrangement")
+)]
 pub(crate) fn reset_all(s: &mut Settings) -> Snapshot {
     let before = Snapshot::of(s);
     Snapshot::of(&Settings::default()).restore(s);
@@ -812,6 +853,10 @@ pub(crate) fn reset_all(s: &mut Settings) -> Snapshot {
 }
 
 /// Whether the whole window is arranged as built in.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "menus no longer reset the arrangement")
+)]
 pub(crate) fn is_all_builtin(s: &Settings) -> bool {
     Snapshot::of(s) == Snapshot::of(&Settings::default())
 }

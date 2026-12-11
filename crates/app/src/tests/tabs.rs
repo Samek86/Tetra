@@ -2633,8 +2633,7 @@ fn open_history_menu(
     (!folders.is_empty()).then_some(folders)
 }
 
-/// R-6 (#707): the back and forward buttons' menu ends with moving the navigation group, apart
-/// from the folders, even with no folder to list; picked, the group goes to the panes' bars.
+/// Back and Forward list history. They do not offer to move the navigation group.
 #[gpui::test]
 fn the_history_menu_moves_the_navigation_group(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
@@ -2646,10 +2645,10 @@ fn the_history_menu_moves_the_navigation_group(cx: &mut TestAppContext) {
     wait_until(cx, &view, "a", loaded(r"C:\a"));
     let to_pane = t!("layout.to_pane_bar").into_owned();
     side_menus::right_click(cx, "forward");
-    assert_eq!(
-        side_menus::drawn(cx),
-        Some(vec![to_pane.clone()]),
-        "nothing ahead: only the move"
+    let ahead = side_menus::drawn(cx).unwrap_or_default();
+    assert!(
+        ahead.iter().all(|row| row != &to_pane),
+        "nothing ahead does not move the group: {ahead:?}"
     );
     view.update(cx, |e, cx| e.navigate(p(r"C:\b"), NavKind::New, cx));
     wait_until(cx, &view, "b", loaded(r"C:\b"));
@@ -2658,15 +2657,8 @@ fn the_history_menu_moves_the_navigation_group(cx: &mut TestAppContext) {
         side_menus::right_click(cx, "back");
     }
     let rows = side_menus::drawn(cx).unwrap_or_default();
-    assert_eq!(rows[..3], ["a".to_owned(), "-".to_owned(), to_pane.clone()]);
-    side_menus::pick(cx, &to_pane);
-    let place = cx.update(|_, cx| {
-        crate::layout::nav_item_place(
-            crate::layout::Item::Back,
-            &crate::settings::SettingsStore::global(cx).read(cx).settings,
-        )
-    });
-    assert_eq!(place, crate::settings::NavPlace::PaneBar);
+    assert!(rows.iter().any(|row| row == "a"), "{rows:?}");
+    assert!(rows.iter().all(|row| row != &to_pane), "{rows:?}");
 }
 
 fn pick_menu_row(cx: &mut VisualTestContext, ix: usize) {

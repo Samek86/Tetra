@@ -229,7 +229,7 @@ fn hidden_section_row(item: Item) -> AnyElement {
         .opacity(0.4)
         .child(
             gpui::svg()
-                .path(super::super::edit_layout::item_icon(item).path())
+                .path(crate::layout::item_icon(item).path())
                 .flex_none()
                 .size(theme::icon())
                 .text_color(theme::text_muted()),
@@ -637,8 +637,7 @@ impl Sidebar {
             .on_mouse_down(
                 MouseButton::Right,
                 self.on_window(|this, e: &MouseDownEvent, _, cx| {
-                    let mut items = Workspace::sidebar_space_menu(cx);
-                    items.push(crate::workspace::arrange::edit_row());
+                    let items = Workspace::sidebar_space_menu(cx);
                     this.open_sidebar_menu(e.position, items, cx);
                 }),
             )

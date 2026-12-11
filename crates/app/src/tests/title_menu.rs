@@ -22,7 +22,7 @@ fn settle(cx: &mut VisualTestContext) {
 /// Scrolls the layout dock until `selector` sits inside it. The wheel goes up or down.
 fn scroll_dock_to(cx: &mut VisualTestContext, selector: &'static str) {
     for _ in 0..16 {
-        let dock = cx.debug_bounds("layout-dock").unwrap();
+        let dock = cx.debug_bounds("toolbar-scroll").unwrap();
         let at = cx.debug_bounds(selector).unwrap().center();
         if dock.contains(&at) {
             return;
@@ -119,7 +119,7 @@ fn right_click_opens_the_toolbar_editor(cx: &mut TestAppContext) {
     cx.simulate_click(at, gpui::Modifiers::none());
     settle(cx);
     assert!(
-        cx.debug_bounds("layout-editor").is_some(),
+        cx.debug_bounds("toolbar-editor").is_some(),
         "the editor opens"
     );
     assert!(cx.debug_bounds("toolbar-section").is_some());
@@ -179,6 +179,40 @@ fn right_click_opens_the_toolbar_editor(cx: &mut TestAppContext) {
         stored.iter().any(|key| key == "copy_path"),
         "added from the palette: {stored:?}"
     );
+}
+
+/// The tab-color list draws a swatch beside each name.
+#[gpui::test]
+fn the_tab_color_list_draws_a_swatch_for_each_name(cx: &mut TestAppContext) {
+    let (_ws, _shell, cx) = open(cx);
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |store, cx| {
+            store.update(
+                |settings| {
+                    let mut items = crate::title_menu_layout::default_items();
+                    let end = items.len();
+                    crate::title_menu_layout::insert_cmd(
+                        &mut items,
+                        crate::title_menu_layout::TitleCmd::TabColor,
+                        end,
+                    );
+                    settings.title_menu = crate::title_menu_layout::store_keys(&items);
+                },
+                cx,
+            );
+        });
+    });
+    settle(cx);
+    let at = cx.debug_bounds("menu-tab-color").unwrap().center();
+    cx.simulate_click(at, gpui::Modifiers::none());
+    settle(cx);
+    assert!(cx.debug_bounds("tab-color-swatch-none").is_some());
+    let red: &'static str = format!(
+        "tab-color-swatch-{:06x}",
+        crate::theme::TAB_TINTS[0] & 0x00ff_ffff
+    )
+    .leak();
+    assert!(cx.debug_bounds(red).is_some(), "{red}");
 }
 
 /// New folder runs in the active pane, not the other one.

@@ -26,7 +26,6 @@ pub(crate) use menu::{
     ContextMenu as ContextMenuForTest, MenuCommand, MenuEntry as MenuEntryForTest,
 };
 mod bar_layout;
-pub(crate) use bar_layout::pane_badge_gap;
 mod checks;
 mod cloud;
 mod columns;
@@ -119,7 +118,6 @@ pub(crate) use top_bar::{
 };
 
 // The confirmation's keys, which the Recycle Bin's confirmation uses too (#844).
-pub(crate) use bar_layout::edit_layout_button;
 pub(crate) use confirm::{ConfirmButton, ConfirmKeys, confirm_keys};
 pub(crate) use conflicts::Answers;
 #[cfg(test)]

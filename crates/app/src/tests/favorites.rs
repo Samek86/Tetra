@@ -82,6 +82,64 @@ fn a_file_favorite_shows_the_file_icon(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("bookmark-icon-folder").is_none());
 }
 
+/// A group menu opens under the chip. Moving onto another group opens that one instead.
+#[gpui::test]
+fn a_group_menu_opens_under_the_chip_and_follows_the_pointer(cx: &mut TestAppContext) {
+    let (_ws, cx) = window(cx);
+    let qa = cx.debug_bounds("bookmark-qa").unwrap();
+    cx.simulate_click(qa.center(), gpui::Modifiers::none());
+    cx.run_until_parked();
+    let menu = cx.debug_bounds("bookmark-menu-0").unwrap();
+    assert!(
+        (menu.left() - qa.left()).abs() < px(8.),
+        "left {menu:?} chip {qa:?}"
+    );
+    assert!(
+        menu.top() + px(2.) >= qa.bottom(),
+        "under the chip {menu:?} {qa:?}"
+    );
+
+    let pc = cx.debug_bounds("bookmark-pc").unwrap();
+    cx.simulate_mouse_move(pc.center(), None, gpui::Modifiers::none());
+    cx.run_until_parked();
+    let menu = cx.debug_bounds("bookmark-menu-0").unwrap();
+    assert!(
+        (menu.left() - pc.left()).abs() < px(8.),
+        "follows the pointer {menu:?} {pc:?}"
+    );
+}
+
+/// A group inside a group opens beside its row. A file row closes that submenu.
+#[gpui::test]
+fn a_nested_group_opens_when_the_pointer_moves_onto_it(cx: &mut TestAppContext) {
+    let (_ws, cx) = window(cx);
+    let mut inner = crate::bookmarks::Bookmark::group("Inner");
+    inner
+        .children
+        .push(crate::bookmarks::Bookmark::leaf(r"C:\w\a", "A", false));
+    let mut work = crate::bookmarks::Bookmark::group("Work");
+    work.children.push(inner);
+    work.children
+        .push(crate::bookmarks::Bookmark::leaf(r"C:\w", "Folder", false));
+    set_bookmarks(cx, vec![work]);
+
+    let chip = cx.debug_bounds("bookmark-0").unwrap();
+    cx.simulate_click(chip.center(), gpui::Modifiers::none());
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("bookmark-menu-1").is_none());
+
+    let row = cx.debug_bounds("bookmark-node-0-0").unwrap();
+    cx.simulate_mouse_move(row.center(), None, gpui::Modifiers::none());
+    cx.run_until_parked();
+    let child = cx.debug_bounds("bookmark-menu-1").unwrap();
+    assert!(child.left() + px(8.) >= row.right(), "{child:?} {row:?}");
+
+    let file = cx.debug_bounds("bookmark-node-0-1").unwrap();
+    cx.simulate_mouse_move(file.center(), None, gpui::Modifiers::none());
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("bookmark-menu-1").is_none());
+}
+
 /// Quick access and This PC keep their own icons: none of the three new selectors.
 #[gpui::test]
 fn the_fixed_chips_do_not_use_the_favorite_icons(cx: &mut TestAppContext) {

@@ -1994,16 +1994,16 @@ cmd.open_setup_guide:
   fr: "Page de bienvenue"
   ko: "시작 페이지"
 cmd.edit_layout:
-  en: Edit layout
-  zh-TW: 編輯版面
-  zh-CN: 编辑布局
-  de: Layout bearbeiten
-  es: Editar diseño
-  pt-BR: Editar layout
-  ja: レイアウトを編集
-  ru: "Изменить макет"
-  fr: "Modifier la disposition"
-  ko: "레이아웃 편집"
+  en: Customize toolbar…
+  zh-TW: 自訂工具列…
+  zh-CN: 自定义工具栏…
+  de: Symbolleiste anpassen…
+  es: Personalizar barra…
+  pt-BR: Personalizar barra…
+  ja: ツールバーのカスタマイズ…
+  ru: "Настроить панель…"
+  fr: "Personnaliser la barre…"
+  ko: "툴바 편집…"
 cmd.go_up:
   en: Up one level
   zh-TW: 上一層

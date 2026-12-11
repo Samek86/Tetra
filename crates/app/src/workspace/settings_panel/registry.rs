@@ -675,22 +675,15 @@ pub(super) static ROWS: &[Row] = &[
         &appearance::density_options(),
         &s.density
     ))),
-    // Where the layout editor and the way back to the built-in arrangement can always be found,
-    // whatever was hidden; the arrangement itself isn't a setting of any row (`layout.rs`).
+    // The title-bar menu editor. The window's regions are not arranged from Settings.
     Row::new(
         (P::Appearance, G::Type, 40),
         "layout",
-        "settings.layout",
+        "toolbar.section",
         arrangement::layout_row,
     )
     .sub()
-    .words(&[
-        "edit layout",
-        "reset layout",
-        "hidden items",
-        "arrange",
-        "customize",
-    ]),
+    .words(&["customize toolbar", "title bar"]),
     // Browsing.
     Row::new(
         (P::Browsing, G::Shown, 10),

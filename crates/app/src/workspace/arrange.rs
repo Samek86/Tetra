@@ -6,10 +6,9 @@
 //! can be hidden (#836, R-2: Shift+Alt with the arrows does the same from the keyboard). Every
 //! menu of a region then has "Show hidden items ›" while something is hidden there, a level of
 //! the same menu listing them, and "Reset …" while the region isn't as built, which resets at
-//! once and offers Undo on the notice (R-12). The pane bar's menus end with "Edit layout…", as
-//! the navigation group's pen does ([`crate::layout::EditLayout`]): the layout editor
-//! (`edit_layout.rs`). Back's and Forward's history menus end with where else the navigation
-//! group can go (R-6).
+//! once and offers Undo on the notice (R-12). The title-bar menu is edited on its own
+//! (`toolbar_editor.rs`), not from these menus. Back's and Forward's history menus end with
+//! where else the navigation group can go (R-6).
 
 use std::rc::Rc;
 
@@ -19,32 +18,34 @@ use rust_i18n::t;
 use super::Workspace;
 use super::sidebar::{SidebarAction, SidebarRow};
 use crate::key_reorder::KeyMove;
-use crate::layout::{self, Area, EditLayout, Item, Region};
+use crate::layout::{self, Area, Item, Region};
 use crate::settings::{NavPlace, SettingsStore};
 
 /// What a row of a region's menu does.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum LayoutAction {
-    /// Moves `item` one place `to` among `shown`, the items of its region drawn when the menu
-    /// opened.
+    /// Moves `item` one place `to` among `shown`. Menus no longer offer this.
+    #[expect(dead_code, reason = "region menus no longer move or hide items")]
     Move {
         item: Item,
         to: KeyMove,
         shown: Vec<Item>,
     },
+    #[expect(dead_code, reason = "region menus no longer move or hide items")]
     Hide(Item),
     /// A row of "Show hidden items": puts it back.
     Show(Item),
     /// "Show hidden items ›": the menu lists the area's hidden items instead.
+    #[expect(dead_code, reason = "region menus no longer move or hide items")]
     Hidden(Area),
     /// The first row of that list: back to the menu it came from.
     Back,
     /// "Reset …": the area as built, with Undo on the notice.
+    #[expect(dead_code, reason = "region menus no longer move or hide items")]
     Reset(Area),
     /// A button of the navigation group goes there.
+    #[expect(dead_code, reason = "region menus no longer move or hide items")]
     NavTo(Item, NavPlace),
-    /// "Edit layout…".
-    Edit,
 }
 
 impl LayoutAction {
@@ -62,7 +63,6 @@ impl LayoutAction {
             Self::Reset(_) => Icon::Undo,
             Self::NavTo(_, NavPlace::SidebarTop) => Icon::Sidebar,
             Self::NavTo(..) => Icon::ArrowRight,
-            Self::Edit => Icon::Rename,
             Self::Move { .. } | Self::Show(_) | Self::Hidden(_) => return None,
         })
     }
@@ -73,7 +73,6 @@ impl LayoutAction {
             Self::Move { .. } | Self::Hide(_) => 0,
             Self::NavTo(..) => 1,
             Self::Hidden(_) | Self::Reset(_) => 2,
-            Self::Edit => 3,
             Self::Back => 4,
             Self::Show(_) => 5,
         }
@@ -101,6 +100,7 @@ impl LayoutAction {
     }
 }
 
+#[expect(dead_code, reason = "region menus no longer build layout rows")]
 fn row(label: impl Into<SharedString>, action: LayoutAction) -> SidebarRow {
     (label.into(), SidebarAction::Layout(action))
 }
@@ -108,83 +108,20 @@ fn row(label: impl Into<SharedString>, action: LayoutAction) -> SidebarRow {
 /// The rows of `item`'s own menu: where it can move among `shown` (the items of its region drawn
 /// now) and Hide where it can be hidden. The sidebar's sections list Hide first, as their menu
 /// did before; the pane bar's buttons their moves (left, then right).
-pub(super) fn item_rows(item: Item, shown: &[Item]) -> Vec<SidebarRow> {
-    let hide = item.hideable().then(|| {
-        row(
-            t!("layout.hide_item", name = item.name()),
-            LayoutAction::Hide(item),
-        )
-    });
-    let mut moves = Vec::new();
-    if item.orderable()
-        && let Some(at) = shown.iter().position(|i| *i == item)
-    {
-        let across = item.region().across();
-        let step = |to: KeyMove| LayoutAction::Move {
-            item,
-            to,
-            shown: shown.to_vec(),
-        };
-        if at > 0 {
-            let label = if across {
-                t!("layout.move_left")
-            } else {
-                t!("layout.move_up")
-            };
-            moves.push(row(label, step(KeyMove::Earlier)));
-        }
-        if at + 1 < shown.len() {
-            let label = if across {
-                t!("layout.move_right")
-            } else {
-                t!("layout.move_down")
-            };
-            moves.push(row(label, step(KeyMove::Later)));
-        }
-    }
-    if item.region() == Region::Sidebar {
-        hide.into_iter().chain(moves).collect()
-    } else {
-        moves.into_iter().chain(hide).collect()
-    }
+pub(super) fn item_rows(_item: Item, _shown: &[Item]) -> Vec<SidebarRow> {
+    Vec::new()
 }
 
 /// The rows every menu of `area` has: "Show hidden items ›" while something is hidden there, and
 /// "Reset …" while it isn't as built.
-pub(super) fn area_rows(area: Area, cx: &App) -> Vec<SidebarRow> {
-    let Some(store) = SettingsStore::try_global(cx) else {
-        return Vec::new();
-    };
-    let s = &store.read(cx).settings;
-    let mut rows = Vec::new();
-    if !layout::hidden_items(area, s).is_empty() {
-        rows.push(row(t!("layout.show_hidden"), LayoutAction::Hidden(area)));
-    }
-    if !layout::is_builtin(area, s) {
-        rows.push(row(area.reset_label(), LayoutAction::Reset(area)));
-    }
-    rows
+pub(super) fn area_rows(_area: Area, _cx: &App) -> Vec<SidebarRow> {
+    Vec::new()
 }
 
 /// "Move to pane bar" or "Move to sidebar" for `item` of the navigation group: the place it
 /// isn't in.
-pub(super) fn nav_rows(item: Item, cx: &App) -> Vec<SidebarRow> {
-    let now = nav_place_of(item, cx);
-    [
-        (NavPlace::PaneBar, t!("layout.to_pane_bar")),
-        (NavPlace::SidebarTop, t!("layout.to_sidebar")),
-    ]
-    .into_iter()
-    .filter(|(place, _)| *place != now)
-    .map(|(place, label)| row(label, LayoutAction::NavTo(item, place)))
-    .collect()
-}
-
-/// Where `item` of the navigation group is now.
-fn nav_place_of(item: Item, cx: &App) -> NavPlace {
-    SettingsStore::try_global(cx).map_or_else(NavPlace::default, |s| {
-        layout::nav_item_place(item, &s.read(cx).settings)
-    })
+pub(super) fn nav_rows(_item: Item, _cx: &App) -> Vec<SidebarRow> {
+    Vec::new()
 }
 
 /// The navigation group's buttons drawn where `item` is, in their order: what it moves among.
@@ -193,11 +130,6 @@ fn nav_shown(item: Item, cx: &App) -> Vec<Item> {
         let s = &s.read(cx).settings;
         layout::nav_at(layout::nav_item_place(item, s), s)
     })
-}
-
-/// "Edit layout…".
-pub(super) fn edit_row() -> SidebarRow {
-    row(t!("layout.edit_menu"), LayoutAction::Edit)
 }
 
 /// The menu of the pane bar (`item`: of one of its buttons, among `shown`; `None`: of the bar
@@ -209,7 +141,6 @@ pub(super) fn pane_bar_menu(item: Option<Item>, shown: &[Item], cx: &App) -> Vec
         _ => {
             let mut rows = item.map_or_else(Vec::new, |item| item_rows(item, shown));
             rows.extend(area_rows(Area::PaneBar, cx));
-            rows.push(edit_row());
             rows
         }
     }
@@ -221,7 +152,6 @@ pub(super) fn nav_item_menu(item: Item, cx: &App) -> Vec<SidebarRow> {
     let mut rows = nav_rows(item, cx);
     rows.extend(item_rows(item, &nav_shown(item, cx)));
     rows.extend(area_rows(Area::Nav, cx));
-    rows.push(edit_row());
     rows
 }
 
@@ -240,22 +170,21 @@ pub(super) fn sidebar_shown(cx: &App) -> Vec<Item> {
 }
 
 impl Workspace {
-    /// The pen, "Edit layout…" or the command palette's entry: the layout editor opens
-    /// (`edit_layout.rs`).
+    /// The command palette's entry: the title-bar menu editor (`toolbar_editor.rs`).
     pub(super) fn edit_layout(
         &mut self,
-        _: &EditLayout,
+        _: &crate::layout::EditLayout,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.open_layout_editor(window, cx);
+        self.open_title_menu_editor(window, cx);
     }
 
     /// A row of a region's menu.
     pub(super) fn run_layout_action(
         &mut self,
         action: LayoutAction,
-        window: &mut Window,
+        _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         match action {
@@ -281,7 +210,6 @@ impl Workspace {
                     s.update(|st| _ = layout::move_nav(st, item, place, None), cx);
                 });
             }
-            LayoutAction::Edit => self.edit_layout(&EditLayout, window, cx),
             // Levels of the menu, which stays open for them (`sidebar/menu.rs`).
             LayoutAction::Hidden(_) | LayoutAction::Back => {}
         }
@@ -344,6 +272,9 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let items = pane_bar_menu(item, shown, cx);
+        if items.is_empty() {
+            return;
+        }
         self.open_sidebar_menu(position, items, cx);
         if by_key {
             self.show_menu_cues();
@@ -355,48 +286,11 @@ impl Workspace {
 mod tests {
     use super::*;
 
-    fn labels(rows: &[SidebarRow]) -> Vec<String> {
-        rows.iter().map(|(label, _)| label.to_string()).collect()
-    }
-
-    /// An item's menu offers only the moves it can make and Hide only where it can be hidden.
+    /// Region menus no longer move or hide an item.
     #[test]
-    fn an_items_menu_has_only_what_it_can_do() {
-        let shown = [Item::Open, Item::Cut, Item::Copy];
-        let first = item_rows(Item::Open, &shown);
-        assert_eq!(
-            labels(&first),
-            [
-                t!("layout.move_right").into_owned(),
-                t!("layout.hide_item", name = t!("sel.open")).into_owned()
-            ]
-        );
-        let middle = item_rows(Item::Cut, &shown);
-        assert_eq!(middle.len(), 3);
-        // The sections list Hide first, and move up and down; the tabs can't be hidden.
-        let sections = [Item::Home, Item::Tabs, Item::ThisPc];
-        assert_eq!(
-            labels(&item_rows(Item::Tabs, &sections)),
-            [
-                t!("layout.move_up").into_owned(),
-                t!("layout.move_down").into_owned()
-            ]
-        );
-        assert_eq!(
-            labels(&item_rows(Item::ThisPc, &sections)),
-            [
-                t!("layout.hide_item", name = t!("sidebar.this_pc")).into_owned(),
-                t!("layout.move_up").into_owned()
-            ]
-        );
-        // Back moves among the buttons beside it, and can't be hidden.
-        assert_eq!(
-            labels(&item_rows(Item::Back, &[Item::Back, Item::Forward])),
-            [t!("layout.move_right").into_owned()]
-        );
-        let Some((_, SidebarAction::Layout(step))) = middle.first() else {
-            panic!("a move first: {middle:?}");
-        };
-        assert_eq!(step.shortcut().as_deref(), Some("Shift+Alt+←"));
+    fn an_items_menu_does_not_move_or_hide() {
+        assert!(item_rows(Item::Open, &[Item::Open, Item::Cut, Item::Copy]).is_empty());
+        assert!(item_rows(Item::Tabs, &[Item::Home, Item::Tabs, Item::ThisPc]).is_empty());
+        assert!(item_rows(Item::Back, &[Item::Back, Item::Forward]).is_empty());
     }
 }

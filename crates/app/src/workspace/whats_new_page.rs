@@ -647,7 +647,7 @@ enum Look {
 fn try_button(media: &str) -> Option<AnyElement> {
     use crate::components::{Button, ButtonSize, ButtonVariant};
     (media == "layout-editor").then(|| {
-        Button::new("whats-new-try", t!("layout.edit").into_owned())
+        Button::new("whats-new-try", t!("toolbar.edit").into_owned())
             .variant(ButtonVariant::Primary)
             .size(ButtonSize::Regular)
             .key_stop()
