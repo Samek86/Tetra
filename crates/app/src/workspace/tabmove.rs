@@ -361,7 +361,7 @@ impl Workspace {
             active_pane: tab.active_pane.min(panes.len() - 1),
             grid,
             pinned: tab.pinned,
-            name: tab.name.clone().filter(|_| tab.pinned),
+            name: tab.name.clone(),
             synced: tab.synced && panes.len() > 1,
             home: self.tab_has_home(ix),
             panes,
@@ -387,9 +387,9 @@ impl Workspace {
         };
         let ix = self.insert_tab(first, at, true, window, cx);
         let id = self.tabs[ix].id;
+        self.tabs[ix].name.clone_from(&moved.name);
         if moved.pinned {
             self.tabs[ix].pinned = true;
-            self.tabs[ix].name.clone_from(&moved.name);
             self.keep_pins_first();
         }
         if let Some(ix) = self.tabs.iter().position(|t| t.id == id) {

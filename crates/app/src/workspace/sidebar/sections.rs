@@ -283,22 +283,28 @@ impl Workspace {
         });
     }
 
-    /// The menu of the sidebar's empty space (#323): "Show hidden items ›" while a section is
-    /// hidden and "Reset sidebar sections" while they aren't as built (R-12), then "Expand to open
-    /// folder" (#416), then the Recycle Bin once it was removed from the favorites, which had no
-    /// way back there but its page's pin button (#308).
+    /// The menu of the sidebar's empty space: the Recycle Bin once it was removed from the
+    /// favorites, which had no way back there but its page's pin button (#308). The tree under
+    /// This PC still follows the open folder when Settings turns that on.
     pub(super) fn sidebar_space_menu(cx: &App) -> Vec<SidebarRow> {
         let mut items = Vec::new();
-        let follow =
-            SettingsStore::try_global(cx).is_some_and(|s| s.read(cx).settings.sidebar_follow);
-        items.push(row(
-            t!("sidebar.follow_folder"),
-            SidebarAction::ToggleFollow(follow),
-        ));
         if SettingsStore::try_global(cx).is_some_and(|s| !s.read(cx).settings.recycle_pinned) {
             items.push(row(
                 t!("sidebar.add_recycle"),
                 SidebarAction::SetRecyclePinned(true),
+            ));
+        }
+        items
+    }
+
+    /// The empty room under the tabs: [`Self::sidebar_space_menu`], then close every tab that
+    /// isn't locked.
+    pub(super) fn tab_space_menu(&self, cx: &App) -> Vec<SidebarRow> {
+        let mut items = Self::sidebar_space_menu(cx);
+        if self.tabs.iter().any(|t| !t.pinned) {
+            items.push(row(
+                t!("sidebar.close_all_tabs"),
+                SidebarAction::CloseAllTabs,
             ));
         }
         items

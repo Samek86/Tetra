@@ -327,7 +327,6 @@ impl Workspace {
             && self.tabs.get(to).is_some_and(|t| !t.pinned);
         if unpin {
             self.tabs[from].pinned = false;
-            self.tabs[from].name = None;
             cx.notify();
         }
         let to = self.clamp_move(from, to);

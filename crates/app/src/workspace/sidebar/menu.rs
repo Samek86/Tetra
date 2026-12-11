@@ -88,12 +88,10 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::WindowClose => Icon::WinClose,
         A::OpenSettings => Icon::Settings,
         A::SetSidebarPeek(_) => Icon::Sidebar,
-        A::ToggleFollow(true) => Icon::Check,
         A::Layout(action) => return action.glyph(),
         // The saved workspaces under "Save tabs as workspace…" are a list of names, set in under
         // its icon.
-        A::ToggleFollow(false)
-        | A::CloseOtherTabs(_)
+        A::CloseOtherTabs(_)
         | A::CloseAllTabs
         | A::CloseTabsAfter(_)
         | A::CloseDuplicateTabs
@@ -151,7 +149,6 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         A::MapDrive
         | A::RemoveRecent(_)
         | A::SetSidebarPeek(_)
-        | A::ToggleFollow(_)
         | A::ShelfToHere { .. }
         | A::ShelfClear
         | A::ShelfRemove(_)
@@ -256,7 +253,6 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         A::ShelfClear | A::ShelfRemove(_) => 10,
         A::HistoryJump { .. } | A::TimelineStep { .. } => 11,
         A::SetSidebarPeek(_) => 12,
-        A::ToggleFollow(_) => 14,
         // The "All tabs" list: the tabs, then what the title row had no room for.
         A::SwitchToTab(_) => 16,
         A::NewTab | A::OpenWorkspaces => 17,
@@ -653,7 +649,7 @@ impl Workspace {
         Some(
             menu.items
                 .iter()
-                .map(|(_, a)| matches!(a, SidebarAction::ToggleFollow(true)))
+                .map(|(_, a)| matches!(a, SidebarAction::SetTabColor { picked: true, .. }))
                 .collect(),
         )
     }
@@ -827,8 +823,7 @@ impl Workspace {
             .iter()
             .enumerate()
             .map(|(ix, (label, action))| {
-                let checked = matches!(action, SidebarAction::ToggleFollow(true))
-                    || matches!(action, SidebarAction::SetTabColor { picked: true, .. });
+                let checked = matches!(action, SidebarAction::SetTabColor { picked: true, .. });
                 div()
                     .id(("sidebar-menu-a11y", ix))
                     .a11y_menu_item(
@@ -1033,10 +1028,8 @@ impl Workspace {
             let detail = menu_detail(&action);
             let shortcut = self.menu_shortcut(&action, cx);
             let enabled = self.menu_row_enabled(&action);
-            // "Expand to open folder" in the menu of the sidebar's empty space has its check.
-            // A tab color that is on is checked the same way.
-            let checked = matches!(action, SidebarAction::ToggleFollow(true))
-                || matches!(action, SidebarAction::SetTabColor { picked: true, .. });
+            // A tab color that is on is checked.
+            let checked = matches!(action, SidebarAction::SetTabColor { picked: true, .. });
             let swatch = match &action {
                 SidebarAction::SetTabColor {
                     color: Some(color), ..
@@ -1317,13 +1310,11 @@ impl Workspace {
             .into(),
             SidebarAction::TogglePinTab(ix),
         )];
-        // Only a pinned tab with one folder can be named; the name goes with the pin.
-        let nameable = pinned
-            && !split
-            && self
-                .tabs
-                .get(ix)
-                .is_some_and(|t| self.page_title(t.view().entity_id()).is_none());
+        // Any folder tab can be named, split or not. The name stays on the tab.
+        let nameable = self
+            .tabs
+            .get(ix)
+            .is_some_and(|t| self.page_title(t.view().entity_id()).is_none());
         if nameable {
             items.push(row(t!("menu.rename"), SidebarAction::RenameTab(ix)));
         }

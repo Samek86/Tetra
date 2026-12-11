@@ -179,9 +179,6 @@ pub(super) enum SidebarAction {
     SetRecyclePinned(bool),
     /// The collapsed sidebar opens over the content on hover (#122).
     SetSidebarPeek(bool),
-    /// "Expand to open folder" in the menu of the sidebar's empty space, checked while the tree
-    /// follows the current folder (`true`): picked, it is turned off or on (#416).
-    ToggleFollow(bool),
     /// Copy or move the shelf's items into the active tab's folder.
     ShelfToHere {
         is_move: bool,
@@ -909,9 +906,9 @@ impl Workspace {
 }
 
 impl Workspace {
-    /// The name a pinned tab was given (`tab_rename.rs`), if it has one.
+    /// The name a tab was given (`tab_rename.rs`), if it has one.
     pub(super) fn own_name(tab: &Tab) -> Option<&str> {
-        tab.name.as_deref().filter(|_| tab.pinned)
+        tab.name.as_deref()
     }
 
     /// The one-line name of `tab`: the active pane's folder, its pinned name, or the page

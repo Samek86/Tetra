@@ -947,8 +947,11 @@ pub(crate) struct Explorer {
     pub(crate) global_nav: Option<(bool, bool)>,
     /// The pane is in a pinned tab, which keeps its folder: going anywhere else opens a new tab
     /// instead ([`ExplorerEvent::LockedNav`]), and its own back and forward are off. Set by the
-    /// workspace.
+    /// workspace. A split tab's address bar still moves this pane ([`Self::in_split`]).
     pub(crate) locked: bool,
+    /// This pane shares its tab with other panes. An address typed in its bar moves this pane
+    /// even when the tab is locked. A click in the list still opens beside the lock.
+    pub(crate) in_split: bool,
     pub(crate) sort: SortSpec,
     /// Per-folder view memory as this tab sees it (`explorer/folder_view.rs`).
     folder_view: folder_view::State,
@@ -1374,6 +1377,7 @@ impl Explorer {
             page: None,
             global_nav: None,
             locked: false,
+            in_split: false,
             sort: defaults.0,
             // A benchmark measures a fixed view, never one saved by the user
             folder_view: folder_view::State::new(

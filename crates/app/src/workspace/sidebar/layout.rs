@@ -637,7 +637,10 @@ impl Sidebar {
             .on_mouse_down(
                 MouseButton::Right,
                 self.on_window(|this, e: &MouseDownEvent, _, cx| {
-                    let items = Workspace::sidebar_space_menu(cx);
+                    let items = this.tab_space_menu(cx);
+                    if items.is_empty() {
+                        return;
+                    }
                     this.open_sidebar_menu(e.position, items, cx);
                 }),
             )
