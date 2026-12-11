@@ -140,6 +140,29 @@ fn a_nested_group_opens_when_the_pointer_moves_onto_it(cx: &mut TestAppContext) 
     assert!(cx.debug_bounds("bookmark-menu-1").is_none());
 }
 
+/// Right-clicking an item inside a group menu keeps that menu open.
+#[gpui::test]
+fn a_right_click_inside_a_group_keeps_the_group_menu(cx: &mut TestAppContext) {
+    let (_ws, cx) = window(cx);
+    let mut work = crate::bookmarks::Bookmark::group("Work");
+    work.children
+        .push(crate::bookmarks::Bookmark::leaf(r"C:\w\a", "A", false));
+    set_bookmarks(cx, vec![work]);
+
+    let chip = cx.debug_bounds("bookmark-0").unwrap();
+    cx.simulate_click(chip.center(), gpui::Modifiers::none());
+    cx.run_until_parked();
+    let row = cx.debug_bounds("bookmark-node-0-0").unwrap().center();
+    cx.simulate_mouse_down(row, gpui::MouseButton::Right, gpui::Modifiers::none());
+    cx.simulate_mouse_up(row, gpui::MouseButton::Right, gpui::Modifiers::none());
+    cx.run_until_parked();
+
+    assert!(cx.debug_bounds("bookmark-menu-0").is_some());
+    assert!(cx.debug_bounds("bookmark-node-0-0").is_some());
+    assert!(cx.debug_bounds("bookmark-menu-1").is_some());
+    assert!(cx.debug_bounds("bookmark-open").is_some());
+}
+
 /// Quick access and This PC keep their own icons: none of the three new selectors.
 #[gpui::test]
 fn the_fixed_chips_do_not_use_the_favorite_icons(cx: &mut TestAppContext) {
