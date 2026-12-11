@@ -18,7 +18,6 @@ use crate::assets::Icon;
 use crate::key_reorder::KeyMove;
 use crate::layout::marks::{self, Mark};
 use crate::layout::{Item, Region};
-use crate::settings::SettingsStore;
 use crate::theme;
 
 /// An empty box the size of a pane number, for a path row that has no number of its own. The
@@ -407,27 +406,17 @@ impl Explorer {
     /// Shift+Alt with Left, Right, Home or End on the pane bar's button `id`: it moves among the
     /// buttons of its segment drawn now, the keyboard stays on it, and screen readers are told
     /// where it went. `false` for a button that doesn't move (Up, the navigation group, "⋯").
+    #[expect(
+        clippy::unused_self,
+        reason = "pane-bar buttons are no longer rearranged from the keyboard"
+    )]
     pub(super) fn move_bar_button(
         &mut self,
-        id: &'static str,
-        to: KeyMove,
-        cx: &mut Context<Self>,
+        _id: &'static str,
+        _to: KeyMove,
+        _cx: &mut Context<Self>,
     ) -> bool {
-        let Some(item) = Item::of_button(id).filter(|item| item.orderable()) else {
-            return false;
-        };
-        let shown = self.bar_shown(item.region());
-        let mut moved = None;
-        SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(
-                |st| moved = crate::layout::move_among(st, item, &shown, to),
-                cx,
-            );
-        });
-        if let Some((place, count)) = moved {
-            self.tell_bar(crate::layout::moved_text(item, place, count), cx);
-        }
-        true
+        false
     }
 
     /// Tells screen readers `text` from the pane bar (a button moved, hidden or shown, the bar

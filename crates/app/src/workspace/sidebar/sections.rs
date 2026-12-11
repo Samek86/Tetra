@@ -288,7 +288,7 @@ impl Workspace {
     /// folder" (#416), then the Recycle Bin once it was removed from the favorites, which had no
     /// way back there but its page's pin button (#308).
     pub(super) fn sidebar_space_menu(cx: &App) -> Vec<SidebarRow> {
-        let mut items = arrange::area_rows(crate::layout::Area::Sidebar, cx);
+        let mut items = Vec::new();
         let follow =
             SettingsStore::try_global(cx).is_some_and(|s| s.read(cx).settings.sidebar_follow);
         items.push(row(

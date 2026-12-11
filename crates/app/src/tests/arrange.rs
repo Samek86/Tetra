@@ -7,11 +7,10 @@
 
 use std::sync::Arc;
 
-use gpui::{Bounds, Modifiers, Pixels, px, size};
+use gpui::{Bounds, Pixels, px, size};
 
 use super::*;
-use crate::layout::Item;
-use crate::settings::{NavPlace, Settings, SettingsStore};
+use crate::settings::{Settings, SettingsStore};
 
 const HERE: &str = r"C:\w";
 const OTHER: &str = r"C:\w\sub";
@@ -100,11 +99,6 @@ fn labels(cx: &mut VisualTestContext) -> Option<Vec<String>> {
     side_menus::labels(cx)
 }
 
-fn pick(cx: &mut VisualTestContext, label: &str) {
-    side_menus::pick(cx, label);
-    settle(cx);
-}
-
 /// The actions' keys as stored.
 /// The title menu is a fixed set in T1: Shift+Alt on it does not reorder the stored pane bar,
 /// and the buttons stay in the default order. Up, the one button left on the pane row, does
@@ -169,14 +163,10 @@ fn a_region_resets_at_once_with_undo(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("network-header").is_none());
 }
 
-/// #707, R-6: a button of the navigation group moves to the start of each pane's bar, before Up,
-/// from its own menu (Back's history), alone, and back from the same menu there. In the pane
-/// bar, Back goes back in its own pane and is the row's first stop for the keyboard.
+/// Back's menu lists history. It does not move the navigation group or hide Refresh.
 #[gpui::test]
-fn the_navigation_group_goes_to_the_pane_bar_and_back(cx: &mut TestAppContext) {
+fn the_navigation_group_is_not_arranged_from_its_menu(cx: &mut TestAppContext) {
     let (_ws, view, cx) = open(cx);
-    // Vertical tabs have no sidebar top row, so the group is on the pane bar already.
-    // This test is the horizontal layout, which still has that row.
     change(cx, |st| {
         st.tab_layout = crate::settings::TabLayout::Horizontal;
     });
@@ -185,39 +175,26 @@ fn the_navigation_group_goes_to_the_pane_bar_and_back(cx: &mut TestAppContext) {
     });
     wait_until(cx, &view, "sub", loaded(OTHER));
     settle(cx);
-    // The places column isn't drawn with the tabs on top, so the navigation group is in the
-    // pane bar from the start.
-    assert!(!drawn(cx, "sidebar-toggle"));
     assert!(drawn(cx, "pane-nav"));
 
     side_menus::right_click(cx, "back");
-    pick(cx, &t!("layout.to_pane_bar"));
-    let place =
-        |cx: &mut VisualTestContext, item| crate::layout::nav_item_place(item, &current(cx));
-    assert_eq!(place(cx, Item::Back), NavPlace::PaneBar);
-    assert_eq!(place(cx, Item::Forward), NavPlace::SidebarTop, "alone");
-    assert!(drawn(cx, "pane-nav"));
-    let back = bounds(cx, "back");
-    assert!(back.right() <= bounds(cx, "up").left(), "before Up");
+    let rows = labels(cx).unwrap_or_default();
+    let to_pane = t!("layout.to_pane_bar").into_owned();
+    let hide = t!("layout.hide_item", name = t!("layout.refresh")).into_owned();
+    assert!(
+        rows.iter().all(|row| row != &to_pane && row != &hide),
+        "{rows:?}"
+    );
+    assert!(
+        rows.iter().any(|row| row == "w"),
+        "history stays: {rows:?}"
+    );
 
-    // Back goes back in its pane.
-    cx.simulate_click(back.center(), Modifiers::none());
-    wait_until(cx, &view, "back to w", loaded(HERE));
-    settle(cx);
-
-    // Refresh hides from its menu; Back and Forward can't.
     side_menus::right_click(cx, "refresh");
-    pick(cx, &t!("layout.hide_item", name = t!("layout.refresh")));
-    assert_eq!(current(cx).nav_hidden, [Item::EditLayout.key(), "refresh"]);
-    assert!(!drawn(cx, "refresh") && drawn(cx, "back"));
-
-    side_menus::right_click(cx, "back");
-    pick(cx, &t!("layout.to_sidebar"));
-    assert_eq!(place(cx, Item::Back), NavPlace::SidebarTop);
-    // The places column isn't drawn with the tabs on top, so Back stays in the pane bar.
-    assert!(drawn(cx, "pane-nav"));
+    let rows = labels(cx).unwrap_or_default();
+    assert!(!rows.contains(&hide), "{rows:?}");
+    assert!(drawn(cx, "refresh"));
     assert!(drawn(cx, "back"));
-    assert!(!drawn(cx, "refresh"), "still hidden there");
 }
 
 /// A saved pane-bar order and hide list still load. The title menu ignores both: Cut stays

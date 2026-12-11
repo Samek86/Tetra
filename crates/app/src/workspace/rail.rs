@@ -569,6 +569,9 @@ impl Sidebar {
     ) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static {
         self.on_window(move |this, e: &MouseDownEvent, _, cx| {
             let items = super::arrange::nav_item_menu(item, cx);
+            if items.is_empty() {
+                return;
+            }
             this.open_sidebar_menu(e.position, items, cx);
         })
     }
