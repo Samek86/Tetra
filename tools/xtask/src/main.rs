@@ -31,7 +31,11 @@
 //!                                                 file Arke downloads signed with
 //!                                                 MINISIGN_SECRET_KEY (.minisig)
 //! cargo xtask sign-check                          check that MINISIGN_SECRET_KEY is the key whose
-//!                                                 public half Arke has, without releasing
+//!                                                 public half Tetra has, without releasing
+//! cargo xtask keygen <secret-path>                make a new update signing key pair: the secret
+//!                                                 key goes to <secret-path> (never overwritten,
+//!                                                 owner-only on Unix), the public key is printed
+//!                                                 for crates/app/src/update_sig.rs
 //! cargo xtask gpui-patches <export|apply|check> ...
 //!                                                 keep the GPUI changes in third_party as patch
 //!                                                 files against the crates.io packages
@@ -943,10 +947,44 @@ fn check_key(key: &minisign::SecretKey) -> Result<()> {
     Ok(())
 }
 
-/// `cargo xtask sign-check`: the CI secret against the keys built into Arke.
+/// `cargo xtask sign-check`: the CI secret against the keys built into Tetra.
 fn cmd_sign_check() -> Result<()> {
     check_key(&signing_key()?)?;
-    println!("MINISIGN_SECRET_KEY matches the update key built into Arke");
+    println!("MINISIGN_SECRET_KEY matches the update key built into Tetra");
+    Ok(())
+}
+
+/// `cargo xtask keygen <secret-path>`: a new update signing key pair. The secret key is written
+/// create-new (an existing key is never overwritten) and owner-only where the OS allows; only
+/// the public key is printed. Rotating the key means shipping a release that trusts both keys
+/// first (see `KEYS` in update_sig.rs), then signing with the new one.
+fn cmd_keygen(args: &[String]) -> Result<()> {
+    let path = args
+        .first()
+        .context("usage: cargo xtask keygen <secret-path>")?;
+    let pair = minisign::KeyPair::generate_unencrypted_keypair()
+        .map_err(|e| anyhow!("generating a key pair: {e}"))?;
+    let secret = pair
+        .sk
+        .to_box(None)
+        .map_err(|e| anyhow!("encoding the secret key: {e}"))?
+        .to_string();
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        options.mode(0o600);
+    }
+    let mut file = options
+        .open(path)
+        .with_context(|| format!("creating {path} (it must not exist yet)"))?;
+    use std::io::Write as _;
+    file.write_all(secret.as_bytes())
+        .with_context(|| format!("writing {path}"))?;
+    println!("secret key written to {path} - keep it out of the repository");
+    println!("public key for crates/app/src/update_sig.rs KEYS:");
+    println!("{}", pair.pk.to_base64());
     Ok(())
 }
 
@@ -1258,9 +1296,10 @@ fn main() -> ExitCode {
         Some("build") => cmd_build(rest).map(|_| ()),
         Some("publish") => cmd_publish(rest),
         Some("sign-check") => cmd_sign_check(),
+        Some("keygen") => cmd_keygen(rest),
         Some("gpui-patches") => gpui_patches::run(&root(), rest),
         _ => Err(anyhow!(
-            "usage: cargo xtask <change|status|version|release-version|i18n|licenses|build|publish|sign-check|gpui-patches> ..."
+            "usage: cargo xtask <change|status|version|release-version|i18n|licenses|build|publish|sign-check|keygen|gpui-patches> ..."
         )),
     };
     match result {

@@ -15,9 +15,12 @@ Tetra is a personal fork of [Arke](https://github.com/Koimsurai/Arke) (AGPL-3.0)
 The Arke copyright notices, `LICENSE`, and the third-party notice files stay as they are.
 This repository is [https://github.com/Samek86/Tetra](https://github.com/Samek86/Tetra).
 
-Tetra does not check GitHub for a new version, and it does not download updates from Arke
-or from this repository. Releases, when they exist, are unsigned. Settings and logs live
-under `%APPDATA%\Tetra` and `%LOCALAPPDATA%\Tetra`, so an installed Arke is left alone.
+Tetra checks [this repository's GitHub releases](https://github.com/Samek86/Tetra/releases) for
+updates about once an hour. The automatic check is on by default and can be turned off under
+**Settings › About and updates › Update automatically**. Updates are downloaded from this
+repository and installed only when the file has a valid minisign signature from Tetra's built-in
+release key. The exe and installer are not Authenticode-signed. Settings and logs live under
+`%APPDATA%\Tetra` and `%LOCALAPPDATA%\Tetra`, so an installed Arke is left alone.
 
 Where this fork is headed (up to four panes, freer favorites, and features to port from
 Panegrid/Maguro) is written in [docs/plan.md](docs/plan.md).
@@ -42,8 +45,10 @@ are unchanged. The programs you run are `tetra.exe` and `tetra-indexd.exe`.
 
 ## Privacy
 
-Tetra does not collect or send data about you or your files. It does not check GitHub for a
-new version. It goes online only to reach the network locations you open yourself
+Tetra does not collect or send data about you or your files. It contacts GitHub to check for new
+versions (about once an hour; automatic checks are on by default and can be turned off in
+Settings › About and updates › Update automatically) and to download updates. It goes online
+otherwise only to reach the network locations you open yourself
 ([details](docs/system-changes.md#network-access)).
 
 ## Acknowledgements

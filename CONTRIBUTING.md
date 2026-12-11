@@ -90,7 +90,7 @@ Ground rules for the code:
 
 ## Releases
 
-Arke ships as a single executable. There are three channels:
+Tetra ships as a single executable. There are three channels:
 
 | Channel | Version | When |
 | --- | --- | --- |
@@ -98,8 +98,8 @@ Arke ships as a single executable. There are three channels:
 | RC | `0.2.0-rc.1` | before a stable release |
 | Stable | `0.2.0` | after the RC |
 
-The nightly workflow's daily schedule is off for now, so the releases page isn't flooded with
-prereleases; it still has a dry-run option that builds both exes without publishing.
+The nightly workflow's schedule is off for now, so the releases page isn't flooded with
+prereleases. Its manual run is a no-op placeholder; build and publish nightlies by hand.
 
 Record user-visible changes as changesets:
 
@@ -110,7 +110,7 @@ cargo xtask status
 
 `patch` is a fix, `minor` a feature, `major` a breaking change. The files in `.changeset/` use
 the same format as changesets and knope, with the two translations added (see
-`.changeset/README.md`): Arke shows each version's notes in the user's language, from the three
+`.changeset/README.md`): Tetra shows each version's notes in the user's language, from the three
 changelogs built into the exe.
 
 Stable release:
@@ -120,24 +120,52 @@ cargo xtask version            # consume changesets, bump Cargo.toml, update CHA
 cargo xtask licenses           # refresh THIRD_PARTY_LICENSES.md (git add it if it is new)
 git commit -am "chore(release): 0.2.0"
 git tag v0.2.0
-git push --follow-tags         # the release workflow tests, builds and publishes
+git push --follow-tags
+cargo xtask sign-check         # needs MINISIGN_SECRET_KEY
+cargo xtask publish stable     # needs MINISIGN_SECRET_KEY and GITHUB_TOKEN
 ```
 
-The release workflow fails if the tag isn't the version xtask would publish (the `Cargo.toml`
-version for stable, the next version plus `-rc.N` for an RC). Tests and the build run with a
-read-only token; only the final job, which uploads what was built, can write to the repo.
+The checked-in `release.yml` is currently a manual no-op, so a tag push does not publish anything
+by itself. Until it is wired up, publish from a trusted checkout: `cargo xtask publish <channel>`
+uploads to the repo in `release.toml`, needs `GITHUB_TOKEN` with write access, and signs every
+file with `MINISIGN_SECRET_KEY`; `--prebuilt` uploads what is already in `dist/` instead of
+building. Run `cargo xtask sign-check` first to confirm that the secret key matches the public
+key built into Tetra. When publishing moves into GitHub Actions, store the secret as the
+`MINISIGN_SECRET_KEY` repository secret and expose it only to the publish job.
 
-`cargo xtask build <nightly|rc|stable>` packages locally into `dist/` (`arke-<version>.exe` for
-x64 and `arke-<version>-arm64.exe`, each with a `.sha256` used by the updater, release notes and
+`cargo xtask build <nightly|rc|stable>` packages locally into `dist/` (`tetra-<version>.exe` for
+x64 and `tetra-<version>-arm64.exe`, each with a `.sha256` used by the updater, release notes and
 `THIRD_PARTY_LICENSES.md`). It first regenerates `THIRD_PARTY_LICENSES.md`, the full license texts
 of everything in the exe, with [cargo-about](https://github.com/EmbarkStudios/cargo-about)
 (`cargo install cargo-about --locked --features cli`; `about.toml` mirrors the `deny.toml`
 allowlist); the exe embeds it for Settings › About › Licenses. `cargo xtask licenses` does only
 that step; commit the file when dependencies change.
-ARM64 needs the MSVC ARM64 build tools; `--arch x64` builds only x64. `cargo xtask publish <channel>` uploads to the repo in
-`release.toml` and needs `GITHUB_TOKEN`; with `--prebuilt` it uploads what is already in `dist/`
-instead of building. Each published file has a `.sha256` and a minisign `.minisig` (signed with
-`MINISIGN_SECRET_KEY`; the public key is in `crates/app/src/update_sig.rs`), and a stable release's
-copies under names without the version (`arke.exe`, `arke-arm64.exe`, `arke-setup.exe`,
-`arke-arm64-setup.exe`, the README's download links) have their own `.sha256` and `.minisig`, so a
-download through those links can be verified too (`minisign -Vm arke.exe -P <public key>`).
+ARM64 needs the MSVC ARM64 build tools; `--arch x64` builds only x64.
+
+Every exe or installer asset the updater installs is published with a `.sha256` and a minisign
+`.minisig`; the release notes and translated changelogs are signed too. A stable release's copies
+under names without the version (`tetra.exe`, `tetra-arm64.exe`, `tetra-setup.exe`,
+`tetra-arm64-setup.exe`, the README's download links) have their own `.sha256` and `.minisig`, so
+a download through those links can be verified too
+(`minisign -Vm tetra.exe -P <public key>`).
+
+### Update signing key
+
+Generate the key pair once, with the secret outside the repository:
+
+```bash
+cargo xtask keygen /path/outside/the/repo/tetra-minisign.key
+```
+
+`keygen` never overwrites an existing file and prints the public key. Put that public key in
+`KEYS` in `crates/app/src/update_sig.rs` and keep the secret file out of the repo. For local
+releases, set `MINISIGN_SECRET_KEY` to the secret file's contents (or just its key line) before
+`cargo xtask sign-check` / `cargo xtask publish`.
+
+To rotate, first ship a release whose `KEYS` holds both the old and the new public key, signed by
+the old key so existing installs accept it. Then sign with the new key, keeping both trusted for
+a few releases before removing the old one.
+
+The first Tetra-signed release can update pre-signing installs because those builds accepted
+missing or invalid signatures. Once a signing-enforcing build is installed, it will not install an
+unsigned release: never publish without the `.minisig` files.

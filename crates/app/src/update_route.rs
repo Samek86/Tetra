@@ -7,9 +7,10 @@
 //!   mixed port. WinHTTP has no SOCKS, so a SOCKS address is refused with that said.
 //!
 //! Only checking for and downloading updates use it; remote places, the API and everything else
-//! connect as before. Arke ships no route of its own and never picks one (`arke-network-principles`):
-//! it's empty until the user types one. Nothing is trusted because of the route: downloads and
-//! notes are installed or shown only with Arke's signature (`update_sig.rs`).
+//! connect as before. Tetra ships no route of its own and never picks one
+//! (`arke-network-principles`): it's empty until the user types one. Nothing is trusted because
+//! of the route: downloads and notes are installed or shown only with Tetra's signature
+//! (`update_sig.rs`).
 //!
 //! The route goes first; when it fails, the same request goes to GitHub directly, and Settings
 //! says so ([`last`]), never silently.
@@ -174,11 +175,47 @@ fn note(used: Used) {
 /// GitHub directly; remembers which it was ([`last`]). Without a route, just GitHub.
 pub(crate) fn fetch<T, E: std::fmt::Display>(
     url: &str,
+    request: impl FnMut(&str, Option<&str>) -> Result<T, E>,
+) -> Result<T, E> {
+    fetch_inner(url, Some(url), None, request)
+}
+
+/// [`fetch`] with a direct fallback only to `direct_url` (`None` means none). A user's mirror may
+/// serve release JSON whose download URLs name the mirror; those URLs are fine through the route,
+/// but must not be contacted directly when the route fails. `update.rs` passes a GitHub asset URL
+/// here only after checking it, so the direct path stays on GitHub's HTTPS hosts. `refused` is
+/// returned when there is no route and no direct URL is allowed.
+pub(crate) fn fetch_with_fallback<T, E: std::fmt::Display>(
+    url: &str,
+    direct_url: Option<&str>,
+    refused: E,
+    request: impl FnMut(&str, Option<&str>) -> Result<T, E>,
+) -> Result<T, E> {
+    fetch_inner(url, direct_url, Some(refused), request)
+}
+
+fn fetch_inner<T, E: std::fmt::Display>(
+    url: &str,
+    direct_url: Option<&str>,
+    refused: Option<E>,
+    request: impl FnMut(&str, Option<&str>) -> Result<T, E>,
+) -> Result<T, E> {
+    fetch_on(current(), url, direct_url, refused, request)
+}
+
+/// [`fetch_inner`] with `route` given, so tests need not touch the global route.
+fn fetch_on<T, E: std::fmt::Display>(
+    route: Route,
+    url: &str,
+    direct_url: Option<&str>,
+    refused: Option<E>,
     mut request: impl FnMut(&str, Option<&str>) -> Result<T, E>,
 ) -> Result<T, E> {
-    let route = current();
     let Some(host) = route.host() else {
-        return request(url, None);
+        return match direct_url {
+            Some(direct_url) => request(direct_url, None),
+            None => Err(refused.expect("a direct URL is required when there is no route")),
+        };
     };
     match request(&route.url(url), route.proxy()) {
         Ok(value) => {
@@ -186,8 +223,12 @@ pub(crate) fn fetch<T, E: std::fmt::Display>(
             Ok(value)
         }
         Err(err) => {
+            let Some(direct_url) = direct_url else {
+                log::info!("update route {host} failed ({err}); no direct fallback for {url}");
+                return Err(err);
+            };
             log::info!("update route {host} failed ({err}), asking GitHub directly");
-            let direct = request(url, None);
+            let direct = request(direct_url, None);
             if direct.is_ok() {
                 note(Used::FellBack(host, err.to_string()));
             }
@@ -288,5 +329,43 @@ mod tests {
             Ok("body")
         });
         assert_eq!(direct, Ok("body"));
+    }
+
+    /// A mirror's own asset URL is used through the route, but is never contacted directly
+    /// when the route fails; a GitHub URL still gets the direct fallback.
+    #[test]
+    fn a_mirror_url_gets_no_direct_fallback() {
+        let url = "https://github.com/o/r/releases/download/v1/tetra.exe";
+        let route = Route::Prefix("https://mirror.example/".into());
+        let mut asked = Vec::new();
+        let got: Result<&str, String> = fetch_on(
+            route,
+            url,
+            None,
+            Some("direct fallback refused".into()),
+            |url, proxy| {
+                asked.push((url.to_owned(), proxy.map(str::to_owned)));
+                Err("mirror down".into())
+            },
+        );
+        assert_eq!(got, Err("mirror down".into()));
+        assert_eq!(
+            asked,
+            [(
+                "https://mirror.example/https://github.com/o/r/releases/download/v1/tetra.exe"
+                    .into(),
+                None
+            )]
+        );
+
+        // Without a route there is no request at all when the direct URL was refused.
+        let direct: Result<&str, String> = fetch_on(
+            Route::Direct,
+            url,
+            None,
+            Some("direct fallback refused".into()),
+            |_, _| Ok("unexpected"),
+        );
+        assert_eq!(direct, Err("direct fallback refused".into()));
     }
 }

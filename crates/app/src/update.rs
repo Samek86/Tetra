@@ -126,12 +126,67 @@ pub(crate) enum UpdateError {
     /// (`update_sig.rs`): not installed.
     #[error("{}", t!("update.bad_signature"))]
     BadSignature,
+    /// A release asset URL isn't one of GitHub's HTTPS download hosts on the direct path.
+    #[error("update download is not from GitHub")]
+    BadAssetUrl,
+    /// The download passed the release's declared size, or the hard ceiling when it has none.
+    #[error("update download is too large")]
+    TooLarge,
     /// The running exe could not be swapped for the new one.
     #[error("{}", t!("update.cannot_replace", error = .0))]
     Replace(#[source] std::io::Error),
     /// The new exe didn't start, so the running version went back in place.
     #[error("{}", t!("update.rolled_back", error = .0))]
     NotStarted(#[source] std::io::Error),
+}
+
+/// Ceiling for an exe download whose size the release doesn't say (the Atom feed has no sizes).
+const MAX_DOWNLOAD_BYTES: u64 = 512 * 1024 * 1024;
+
+/// The most `release.size` bytes to download: GitHub's asset `size` is the file's size in bytes;
+/// `0` means unknown (the feed), so use [`MAX_DOWNLOAD_BYTES`].
+fn download_cap(size: u64) -> u64 {
+    if size == 0 { MAX_DOWNLOAD_BYTES } else { size }
+}
+
+/// Whether a progress report means the download passed `cap`. `total` is the whole file size
+/// (the HTTP layer adds the bytes a resumed `.part` already had), so a server that announces a
+/// larger file is stopped before it gets there.
+fn over_download_cap(done: u64, total: Option<u64>, cap: u64) -> bool {
+    done > cap || total.is_some_and(|total| total > cap)
+}
+
+/// Whether `url` is an HTTPS GitHub release-asset URL. The direct update path only downloads from
+/// these hosts. A user route/mirror may serve its own URLs, but `download_to` only uses them
+/// through that route (and only falls back directly when this check passes).
+fn is_direct_asset_url(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("https://") else {
+        return false;
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    // The host is after any userinfo, as the HTTP layer reads it; a URL that only looks like
+    // `github.com@evil.example` must not pass.
+    let host_port = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
+    let (host, port) = match host_port.rsplit_once(':') {
+        Some((host, port)) => (host, Some(port)),
+        None => (host_port, None),
+    };
+    if port.is_some_and(|port| port.parse::<u16>().ok().is_none_or(|port| port == 0)) {
+        return false;
+    }
+    host.eq_ignore_ascii_case("github.com")
+        || host.eq_ignore_ascii_case("objects.githubusercontent.com")
+}
+
+/// [`is_direct_asset_url`] as an error for a direct download.
+fn ensure_direct_asset_url(url: &str) -> Result<(), UpdateError> {
+    if is_direct_asset_url(url) {
+        Ok(())
+    } else {
+        Err(UpdateError::BadAssetUrl)
+    }
 }
 
 /// A newer release on GitHub.
@@ -207,8 +262,28 @@ pub(crate) fn is_setup(path: &Path) -> bool {
         .is_some_and(|stem| stem.to_string_lossy().ends_with(SETUP_SUFFIX))
 }
 
-/// [`pick`] for the architecture whose assets end in `suffix`.
+/// [`pick`] for the architecture whose assets end in `suffix` on the direct GitHub path.
 fn pick_for(json: &str, channel: Channel, current: &Version, suffix: &str) -> Option<Release> {
+    pick_for_mode(json, channel, current, suffix, true)
+}
+
+/// [`pick_for`] with `direct_only` deciding whether asset URLs must be GitHub's HTTPS hosts.
+/// With a user route configured (`direct_only` false), a mirror's own URLs are accepted for the
+/// routed request; `download_to` still won't use them as a direct fallback.
+fn pick_for_mode(
+    json: &str,
+    channel: Channel,
+    current: &Version,
+    suffix: &str,
+    direct_only: bool,
+) -> Option<Release> {
+    let url_ok = |url: &str| {
+        if direct_only {
+            is_direct_asset_url(url)
+        } else {
+            !url.is_empty()
+        }
+    };
     let list: serde_json::Value = serde_json::from_str(json).ok()?;
     let mut best: Option<(Version, Release)> = None;
     for item in list.as_array()? {
@@ -247,8 +322,11 @@ fn pick_for(json: &str, channel: Channel, current: &Version, suffix: &str) -> Op
             .iter()
             .find(|a| a["name"].as_str() == Some(&format!("{exe_name}.sha256")))
             .and_then(|a| a["browser_download_url"].as_str())
-            .map(str::to_string);
-        // Nothing is installed without the published checksum (Maguro's rule).
+            .map(str::to_string)
+            .filter(|url| url_ok(url));
+        // Nothing is installed without the published checksum (Maguro's rule). On the direct
+        // path its URL has to be GitHub's too, or a tampered releases JSON could point the
+        // checksum request at another host.
         if sha_url.is_none() {
             continue;
         }
@@ -256,6 +334,9 @@ fn pick_for(json: &str, channel: Channel, current: &Version, suffix: &str) -> Op
             .as_str()
             .unwrap_or_default()
             .to_string();
+        if !url_ok(&exe_url) {
+            continue;
+        }
         let release = Release {
             version: item["tag_name"]
                 .as_str()
@@ -282,11 +363,17 @@ pub(crate) fn check(channel: Channel) -> Result<Option<Release>, UpdateError> {
         return Err(UpdateError::NoSource);
     }
     let current = Version::parse(build_info::VERSION).ok_or(UpdateError::BadVersion)?;
+    // A route/mirror may legitimately answer with its own asset URLs. Without one, the JSON is
+    // GitHub's, so a tampered response must not be able to point downloads at another host.
+    let direct_only = matches!(
+        crate::update_route::current(),
+        crate::update_route::Route::Direct
+    );
     let found = match routed_text(
         &format!("https://api.github.com/repos/{repo}/releases?per_page=30"),
         &["Accept: application/vnd.github+json"],
     ) {
-        Ok(json) => pick(&json, channel, &current),
+        Ok(json) => pick_for_mode(&json, channel, &current, &asset_suffix(), direct_only),
         // The API allows 60 requests an hour per address without signing in, soon used up
         // where many people share one (a school, an office, a café) (#183).
         Err(crate::platform::http::HttpError::Status(403 | 429)) => {
@@ -325,7 +412,7 @@ fn with_signed_notes(mut release: Release, repo: &str) -> Release {
 /// The text at `url` (release asset `asset` of `version`), once its signature (`<url>.minisig`)
 /// checks out. Blocks on the network: background thread.
 pub(crate) fn signed_text(url: &str, asset: &str, version: &str) -> Result<String, UpdateError> {
-    let text = routed_text(url, &[])?;
+    let text = routed_asset_text(url)?;
     let signature = signature_at(&format!("{url}.minisig"))?;
     if let Err(err) = crate::update_sig::verify(text.as_bytes(), &signature, asset, version) {
         log::warn!("{asset}: {err}");
@@ -342,13 +429,32 @@ fn routed_text(url: &str, headers: &[&str]) -> Result<String, crate::platform::h
     })
 }
 
+/// [`routed_text`] for a release asset: through the route when one is set, but a direct fallback
+/// only to a GitHub asset URL (a mirror's own URL is never contacted behind the route's back).
+fn routed_asset_text(url: &str) -> Result<String, crate::platform::http::HttpError> {
+    let direct = is_direct_asset_url(url).then_some(url);
+    let refused = crate::platform::http::HttpError::BadUrl {
+        url: url.to_owned(),
+    };
+    crate::update_route::fetch_with_fallback(url, direct, refused, |url, proxy| {
+        crate::platform::http::get_text_via(url, &[], proxy)
+    })
+}
+
 /// A `.minisig` file's text; a missing one is an unsigned file.
 fn signature_at(url: &str) -> Result<String, UpdateError> {
-    signature_from(routed_text(url, &[]))
+    if matches!(
+        crate::update_route::current(),
+        crate::update_route::Route::Direct
+    ) {
+        ensure_direct_asset_url(url)?;
+    }
+    signature_from(routed_asset_text(url))
 }
 
 /// [`signature_at`] straight from GitHub.
 fn signature_direct(url: &str) -> Result<String, UpdateError> {
+    ensure_direct_asset_url(url)?;
     signature_from(crate::platform::http::get_text(url, &[]))
 }
 
@@ -490,6 +596,44 @@ pub(crate) fn download(
     })
 }
 
+/// One attempt at `url` into `part`, stopping (and removing `part`) as soon as it passes `cap`.
+/// The HTTP layer's progress callback returns `false` to stop mid-body ([`HttpError::Stopped`]).
+fn download_part(
+    url: &str,
+    proxy: Option<&str>,
+    part: &Path,
+    cap: u64,
+    progress: &mut dyn FnMut(u64, Option<u64>) -> bool,
+) -> Result<(), UpdateError> {
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(part)?;
+    let mut too_large = false;
+    let result = crate::platform::http::get_resumed_via(
+        url,
+        &mut file,
+        &mut |done, total| {
+            if over_download_cap(done, total, cap) {
+                too_large = true;
+                false
+            } else {
+                progress(done, total)
+            }
+        },
+        proxy,
+    );
+    drop(file);
+    if too_large {
+        let _ = std::fs::remove_file(part);
+        return Err(UpdateError::TooLarge);
+    }
+    result?;
+    Ok(())
+}
+
 /// [`download`] into `dir`, continuing the partial download (`.part`) an earlier try left;
 /// partial downloads of other versions are stale and go. `progress` returns `false` to stop.
 pub(crate) fn download_to(
@@ -500,35 +644,48 @@ pub(crate) fn download_to(
     std::fs::create_dir_all(dir)?;
     let target = dir.join(&release.exe_name);
     let part = target.with_extension("part");
+    let cap = download_cap(release.size);
     for entry in std::fs::read_dir(dir)?.flatten() {
         let path = entry.path();
         if path.extension().is_some_and(|e| e == "part") && path != part {
             let _ = std::fs::remove_file(path);
         }
     }
+    // A partial file already past the cap is never resumed, let alone read whole below.
+    if part.metadata().is_ok_and(|meta| meta.len() > cap) {
+        let _ = std::fs::remove_file(&part);
+        return Err(UpdateError::TooLarge);
+    }
+    // Without a user route this is the direct GitHub path: every URL the download will touch
+    // must be GitHub's HTTPS one. With a route, a mirror's own URLs are allowed through the
+    // route; `fetch_with_fallback` only falls back directly when `is_direct_asset_url` passes.
+    let direct_route = matches!(
+        crate::update_route::current(),
+        crate::update_route::Route::Direct
+    );
+    if direct_route {
+        ensure_direct_asset_url(&release.exe_url)?;
+        ensure_direct_asset_url(&release.sig_url)?;
+        if let Some(sha_url) = &release.sha_url {
+            ensure_direct_asset_url(sha_url)?;
+        }
+    }
     // Through the route first; a route that hands out something else (a mirror's error page
     // with status 200) gets one more try straight from GitHub.
     let mut direct = false;
     let (bytes, signature) = loop {
-        {
-            let mut file = std::fs::OpenOptions::new()
-                .create(true)
-                .truncate(false)
-                .read(true)
-                .write(true)
-                .open(&part)?;
-            if direct {
-                crate::platform::http::get_resumed_via(
-                    &release.exe_url,
-                    &mut file,
-                    progress,
-                    None,
-                )?;
-            } else {
-                crate::update_route::fetch(&release.exe_url, |url, proxy| {
-                    crate::platform::http::get_resumed_via(url, &mut file, progress, proxy)
-                })?;
-            }
+        if direct {
+            ensure_direct_asset_url(&release.exe_url)?;
+            download_part(&release.exe_url, None, &part, cap, &mut *progress)?;
+        } else {
+            let direct_url =
+                is_direct_asset_url(&release.exe_url).then_some(release.exe_url.as_str());
+            crate::update_route::fetch_with_fallback(
+                &release.exe_url,
+                direct_url,
+                UpdateError::BadAssetUrl,
+                |url, proxy| download_part(url, proxy, &part, cap, &mut *progress),
+            )?;
         }
         // Nothing is installed without Tetra's signature for this very file and version.
         let signature = if direct {
@@ -536,6 +693,12 @@ pub(crate) fn download_to(
         } else {
             signature_at(&release.sig_url)?
         };
+        // The HTTP layer stops past `cap`; this also covers a resumed `.part` the server called
+        // complete (416) without a progress callback.
+        if part.metadata().is_ok_and(|meta| meta.len() > cap) {
+            let _ = std::fs::remove_file(&part);
+            return Err(UpdateError::TooLarge);
+        }
         let bytes = std::fs::read(&part)?;
         match crate::update_sig::verify(&bytes, &signature, &release.exe_name, &release.version) {
             Ok(()) => break (bytes, signature),
@@ -553,7 +716,12 @@ pub(crate) fn download_to(
         }
     };
     if let Some(sha_url) = &release.sha_url {
-        let expected = routed_text(sha_url, &[])?;
+        let expected = if direct {
+            ensure_direct_asset_url(sha_url)?;
+            crate::platform::http::get_text(sha_url, &[])?
+        } else {
+            routed_asset_text(sha_url)?
+        };
         let expected = expected
             .split_whitespace()
             .next()
@@ -1424,23 +1592,23 @@ mod tests {
     fn picks_the_newest_release_the_channel_can_see() {
         let json = r#"[
           {"tag_name":"v0.4.0","draft":false,"body":"","html_url":"p4",
-           "assets":[{"name":"tetra-0.4.0.exe","browser_download_url":"u4","size":4}]},
+           "assets":[{"name":"tetra-0.4.0.exe","browser_download_url":"https://github.com/u4","size":4}]},
           {"tag_name":"v0.3.0-nightly.20261112","draft":false,"body":"n","html_url":"p3",
-           "assets":[{"name":"tetra-0.3.0-nightly.20261112.exe","browser_download_url":"u3","size":3},
-                     {"name":"tetra-0.3.0-nightly.20261112.exe.sha256","browser_download_url":"s3"}]},
+           "assets":[{"name":"tetra-0.3.0-nightly.20261112.exe","browser_download_url":"https://github.com/u3","size":3},
+                     {"name":"tetra-0.3.0-nightly.20261112.exe.sha256","browser_download_url":"https://github.com/s3"}]},
           {"tag_name":"v0.2.0-rc.1","draft":false,"body":"r","html_url":"p2",
-           "assets":[{"name":"tetra-0.2.0-rc.1.exe","browser_download_url":"u2","size":2},
-                     {"name":"tetra-0.2.0-rc.1.exe.sha256","browser_download_url":"s2"}]},
+           "assets":[{"name":"tetra-0.2.0-rc.1.exe","browser_download_url":"https://github.com/u2","size":2},
+                     {"name":"tetra-0.2.0-rc.1.exe.sha256","browser_download_url":"https://github.com/s2"}]},
           {"tag_name":"v0.2.0","draft":true,"body":"","html_url":"",
-           "assets":[{"name":"tetra-0.2.0.exe","browser_download_url":"x","size":1}]},
+           "assets":[{"name":"tetra-0.2.0.exe","browser_download_url":"https://github.com/x","size":1}]},
           {"tag_name":"v0.1.5","draft":false,"body":"s","html_url":"p1",
-           "assets":[{"name":"tetra-0.1.5.exe","browser_download_url":"u1","size":1},
-                     {"name":"tetra-0.1.5.exe.sha256","browser_download_url":"s1"}]}
+           "assets":[{"name":"tetra-0.1.5.exe","browser_download_url":"https://github.com/u1","size":1},
+                     {"name":"tetra-0.1.5.exe.sha256","browser_download_url":"https://github.com/s1"}]}
         ]"#;
         let current = v("0.1.0");
         let nightly = pick(json, Channel::Nightly, &current).unwrap();
         assert_eq!(nightly.version, "0.3.0-nightly.20261112");
-        assert_eq!(nightly.sha_url.as_deref(), Some("s3"));
+        assert_eq!(nightly.sha_url.as_deref(), Some("https://github.com/s3"));
         assert_eq!(
             pick(json, Channel::Rc, &current).unwrap().version,
             "0.2.0-rc.1"
@@ -1463,18 +1631,18 @@ mod tests {
         let json = r#"[
           {"tag_name":"v0.13.0-beta.10","draft":false,"body":"","html_url":"p",
            "assets":[
-             {"name":"tetra-0.13.0-beta.10.exe","browser_download_url":"old","size":1},
-             {"name":"tetra-0.13.0-beta.10-windows-x64.exe","browser_download_url":"u","size":2},
-             {"name":"tetra-0.13.0-beta.10-windows-x64.exe.sha256","browser_download_url":"s"}
+             {"name":"tetra-0.13.0-beta.10.exe","browser_download_url":"https://github.com/old","size":1},
+             {"name":"tetra-0.13.0-beta.10-windows-x64.exe","browser_download_url":"https://github.com/u","size":2},
+             {"name":"tetra-0.13.0-beta.10-windows-x64.exe.sha256","browser_download_url":"https://github.com/s"}
            ]},
           {"tag_name":"v0.13.0-beta.11","draft":false,"body":"","html_url":"p",
-           "assets":[{"name":"tetra-0.13.0-beta.11-windows-x64.exe","browser_download_url":"n","size":3}]}
+           "assets":[{"name":"tetra-0.13.0-beta.11-windows-x64.exe","browser_download_url":"https://github.com/n","size":3}]}
         ]"#;
         let found = pick(json, Channel::Nightly, &v("0.13.0-beta.9")).unwrap();
         assert_eq!(found.version, "0.13.0-beta.10");
         assert_eq!(found.exe_name, "tetra-0.13.0-beta.10-windows-x64.exe");
-        assert_eq!(found.exe_url, "u");
-        assert_eq!(found.sha_url.as_deref(), Some("s"));
+        assert_eq!(found.exe_url, "https://github.com/u");
+        assert_eq!(found.sha_url.as_deref(), Some("https://github.com/s"));
         assert!(pick(json, Channel::Stable, &v("0.12.1")).is_none());
         assert_eq!(
             downloaded_number("tetra-0.13.0-beta.10-windows-x64.exe", ""),
@@ -1673,23 +1841,26 @@ mod tests {
     fn picks_the_exe_for_this_architecture() {
         let json = r#"[
           {"tag_name":"v0.3.0","draft":false,"body":"","html_url":"p",
-           "assets":[{"name":"tetra-0.3.0-arm64.exe","browser_download_url":"a","size":2},
-                     {"name":"tetra-0.3.0-arm64.exe.sha256","browser_download_url":"as"},
-                     {"name":"tetra-0.3.0.exe","browser_download_url":"x","size":1},
-                     {"name":"tetra-0.3.0.exe.sha256","browser_download_url":"xs"}]},
+           "assets":[{"name":"tetra-0.3.0-arm64.exe","browser_download_url":"https://github.com/a","size":2},
+                     {"name":"tetra-0.3.0-arm64.exe.sha256","browser_download_url":"https://github.com/as"},
+                     {"name":"tetra-0.3.0.exe","browser_download_url":"https://objects.githubusercontent.com/x","size":1},
+                     {"name":"tetra-0.3.0.exe.sha256","browser_download_url":"https://objects.githubusercontent.com/xs"}]},
           {"tag_name":"v0.2.0","draft":false,"body":"","html_url":"p",
-           "assets":[{"name":"tetra-0.2.0.exe","browser_download_url":"old","size":1}]}
+           "assets":[{"name":"tetra-0.2.0.exe","browser_download_url":"https://github.com/old","size":1}]}
         ]"#;
         let current = v("0.1.0");
         let x64 = pick_for(json, Channel::Stable, &current, "").unwrap();
         assert_eq!(
             (x64.exe_url.as_str(), x64.sha_url.as_deref()),
-            ("x", Some("xs"))
+            (
+                "https://objects.githubusercontent.com/x",
+                Some("https://objects.githubusercontent.com/xs")
+            )
         );
         let arm = pick_for(json, Channel::Stable, &current, "-arm64").unwrap();
         assert_eq!(
             (arm.exe_url.as_str(), arm.sha_url.as_deref()),
-            ("a", Some("as"))
+            ("https://github.com/a", Some("https://github.com/as"))
         );
         // An ARM64 build skips releases that only have the x64 exe.
         assert!(pick_for(json, Channel::Stable, &v("0.3.0"), "-arm64").is_none());
@@ -1709,13 +1880,13 @@ mod tests {
     fn an_installed_copy_updates_through_the_installer() {
         let json = r#"[
           {"tag_name":"v0.4.0","draft":false,"body":"","html_url":"p",
-           "assets":[{"name":"tetra-0.4.0.exe","browser_download_url":"x","size":1},
-                     {"name":"tetra-0.4.0-setup.exe","browser_download_url":"s","size":3},
-                     {"name":"tetra-0.4.0-setup.exe.sha256","browser_download_url":"ss"},
-                     {"name":"tetra-0.4.0-arm64-setup.exe","browser_download_url":"as","size":4},
-                     {"name":"tetra-0.4.0-arm64-setup.exe.sha256","browser_download_url":"ass"}]},
+           "assets":[{"name":"tetra-0.4.0.exe","browser_download_url":"https://github.com/x","size":1},
+                     {"name":"tetra-0.4.0-setup.exe","browser_download_url":"https://github.com/s","size":3},
+                     {"name":"tetra-0.4.0-setup.exe.sha256","browser_download_url":"https://github.com/ss"},
+                     {"name":"tetra-0.4.0-arm64-setup.exe","browser_download_url":"https://github.com/as","size":4},
+                     {"name":"tetra-0.4.0-arm64-setup.exe.sha256","browser_download_url":"https://github.com/ass"}]},
           {"tag_name":"v0.3.0","draft":false,"body":"","html_url":"p",
-           "assets":[{"name":"tetra-0.3.0.exe","browser_download_url":"old","size":1}]}
+           "assets":[{"name":"tetra-0.3.0.exe","browser_download_url":"https://github.com/old","size":1}]}
         ]"#;
         let current = v("0.2.0");
         let setup = pick_for(json, Channel::Stable, &current, "-setup").unwrap();
@@ -1725,10 +1896,14 @@ mod tests {
                 setup.sha_url.as_deref(),
                 setup.exe_name.as_str()
             ),
-            ("s", Some("ss"), "tetra-0.4.0-setup.exe")
+            (
+                "https://github.com/s",
+                Some("https://github.com/ss"),
+                "tetra-0.4.0-setup.exe"
+            )
         );
         let arm = pick_for(json, Channel::Stable, &current, "-arm64-setup").unwrap();
-        assert_eq!(arm.exe_url, "as");
+        assert_eq!(arm.exe_url, "https://github.com/as");
         // Releases from before the installer have none: an installed copy waits for one.
         assert!(pick_for(json, Channel::Stable, &v("0.4.0"), "-setup").is_none());
         assert!(is_setup(Path::new(r"C:\u\tetra-0.4.0-setup.exe")));
@@ -1910,5 +2085,90 @@ mod tests {
         assert!(!setup_install_at(&exe));
         std::fs::write(dir.join(SETUP_UNINSTALLER), b"").unwrap();
         assert!(setup_install_at(&exe));
+    }
+
+    #[test]
+    fn direct_asset_urls_are_github_https_only() {
+        for url in [
+            "https://github.com/Samek86/Tetra/releases/download/v0.2.0/tetra-0.2.0.exe",
+            "https://objects.githubusercontent.com/github-production-release-asset/asset",
+            "https://github.com:443/Samek86/Tetra/releases/download/v0.2.0/tetra-0.2.0.exe",
+        ] {
+            assert!(is_direct_asset_url(url), "{url}");
+        }
+        for url in [
+            "http://github.com/Samek86/Tetra/releases/download/v0.2.0/tetra-0.2.0.exe",
+            "https://example.com/tetra-0.2.0.exe",
+            "https://github.com.evil.example/tetra-0.2.0.exe",
+            "https://github.com@evil.example/tetra-0.2.0.exe",
+            "https://github.com:bad/tetra-0.2.0.exe",
+            "u4",
+            "",
+        ] {
+            assert!(!is_direct_asset_url(url), "{url}");
+        }
+    }
+
+    #[test]
+    fn direct_release_json_cannot_point_downloads_elsewhere() {
+        let json = |exe: &str, sha: &str| {
+            format!(
+                r#"[
+                  {{"tag_name":"v0.2.0","draft":false,"body":"","html_url":"p",
+                   "assets":[
+                     {{"name":"tetra-0.2.0.exe","browser_download_url":"{exe}","size":2}},
+                     {{"name":"tetra-0.2.0.exe.sha256","browser_download_url":"{sha}"}}
+                   ]}}
+                ]"#
+            )
+        };
+        let current = v("0.1.0");
+        let github = "https://github.com/Samek86/Tetra/releases/download/v0.2.0/tetra-0.2.0.exe";
+        let sha =
+            "https://github.com/Samek86/Tetra/releases/download/v0.2.0/tetra-0.2.0.exe.sha256";
+        assert!(pick(&json(github, sha), Channel::Stable, &current).is_some());
+
+        // A tampered direct response can't send the exe or checksum request to another host.
+        assert!(
+            pick(
+                &json("https://evil.example/tetra-0.2.0.exe", sha),
+                Channel::Stable,
+                &current
+            )
+            .is_none()
+        );
+        assert!(
+            pick(
+                &json(github, "https://evil.example/tetra-0.2.0.exe.sha256"),
+                Channel::Stable,
+                &current
+            )
+            .is_none()
+        );
+
+        // Through a user-configured mirror those same URLs are allowed: that is what the route
+        // is for. `download_to` only refuses to use them as a direct fallback.
+        let mirror = "https://mirror.example/tetra-0.2.0.exe";
+        let mirror_sha = "https://mirror.example/tetra-0.2.0.exe.sha256";
+        assert!(
+            pick_for_mode(
+                &json(mirror, mirror_sha),
+                Channel::Stable,
+                &current,
+                "",
+                false
+            )
+            .is_some()
+        );
+    }
+
+    #[test]
+    fn download_cap_uses_the_release_size_or_the_hard_ceiling() {
+        assert_eq!(download_cap(0), 512 * 1024 * 1024);
+        assert_eq!(download_cap(123), 123);
+        assert!(!over_download_cap(123, Some(123), 123));
+        assert!(!over_download_cap(0, None, 123));
+        assert!(over_download_cap(124, Some(124), 123));
+        assert!(over_download_cap(0, Some(124), 123));
     }
 }

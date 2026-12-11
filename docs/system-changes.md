@@ -56,10 +56,13 @@ with a Win+E.
 
 ## Network access
 
-Tetra does not contact GitHub to check for a new version. The release repository baked into the
-build is empty, so the hourly update check never runs and nothing is downloaded as an update.
+Tetra contacts `github.com/Samek86/Tetra` to check for new versions: about once an hour when
+**Settings › About and updates › Update automatically** is on (the default), and when you choose
+**Check now**. It downloads update files from GitHub, or through the download route you configure,
+and installs them only when the file's minisign signature verifies against the Tetra key built
+into the app. The exe and installer are not Authenticode-signed.
 
-Tetra goes online for the network shares, SFTP and WebDAV locations you open yourself.
+Tetra also goes online for the network shares, SFTP and WebDAV locations you open yourself.
 
 ## Removing Tetra
 

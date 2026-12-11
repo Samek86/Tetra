@@ -1,5 +1,4 @@
 # Release settings read by `cargo xtask`.
-# repo: GitHub repo (owner/name) that hosts releases. Empty on purpose: Tetra does not
-# check Koimsurai/Arke for updates, and does not publish an updater of its own.
-# crates/app/build.rs also bakes an empty ARKE_RELEASES_REPO.
-repo = ""
+# repo: GitHub repo (owner/name) that hosts releases and receives `cargo xtask publish` uploads.
+# crates/app/build.rs bakes the same Samek86/Tetra into the app, which checks its own releases.
+repo = "Samek86/Tetra"

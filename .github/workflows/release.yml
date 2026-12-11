@@ -1,6 +1,8 @@
-# Tetra does not publish signed releases. Upstream Arke used this workflow to minisign
-# binaries and publish GitHub artifact attestations. It does not run on tags or pushes,
-# and a manual run does not sign or upload anything.
+# Tetra releases are minisign-signed by `cargo xtask publish`: every exe/installer gets a
+# .minisig, and the publish job needs MINISIGN_SECRET_KEY (the secret key stays outside the
+# repo) plus GITHUB_TOKEN. This workflow is still a manual no-op: it does not build, sign, or
+# upload anything. When publishing is wired up here, MINISIGN_SECRET_KEY must be a repository
+# secret available only to that job.
 name: release
 
 on:
@@ -10,8 +12,8 @@ permissions:
   contents: read
 
 jobs:
-  unsigned:
+  publish-placeholder:
     runs-on: ubuntu-latest
     steps:
-      - name: releases stay unsigned
-        run: echo "Tetra does not sign or publish from this workflow."
+      - name: releases are signed by xtask publish, not this workflow
+        run: echo "No release is built or published here. Run cargo xtask sign-check and cargo xtask publish <channel> with MINISIGN_SECRET_KEY and GITHUB_TOKEN."
