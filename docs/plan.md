@@ -63,7 +63,7 @@ Tetra는 [Arke](https://github.com/Koimsurai/Arke) (AGPL-3.0) `7676050` (v0.12.1
 
 ### 그 밖의 저장
 
-`crates/platform/src/paths.rs` 의 `APP_DIR` 이 폴더 이름이다. 로그는 `%LOCALAPPDATA%\Tetra\tetra.log` (넘치면 `tetra.old.log`). 실행 파일 옆의 `portable` 파일 또는 `data` 폴더가 있으면 그쪽으로 모은다. 검색 인덱스 서비스는 `TetraIndex`, 파이프 `\\.\pipe\tetra-indexd`, 설치 위치 `%ProgramFiles%\Tetra\tetra-indexd.exe`.
+`crates/platform/src/paths.rs` 의 `APP_DIR` 이 폴더 이름이다. 검색 인덱스는 설정과 같이 `%APPDATA%\Tetra\index.bin` 이다. 로그는 `%LOCALAPPDATA%\Tetra\tetra.log` (넘치면 `tetra.old.log`). 실행 파일 옆의 `portable` 파일 또는 `data` 폴더가 있으면 그쪽으로 모은다. 검색 인덱스 서비스는 `TetraIndex`, 파이프 `\\.\pipe\tetra-indexd`, 설치 위치 `%ProgramFiles%\Tetra\tetra-indexd.exe`.
 
 ## 2. Panegrid / Maguro 에서 보이는 기능
 
