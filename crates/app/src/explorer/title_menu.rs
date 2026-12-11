@@ -9,7 +9,8 @@
 //!
 //! F6 stops here after the pane row and before the search box (`workspace/sidebar_keys.rs`).
 //! Left and Right move between the buttons; Space and Enter run the one the keyboard is on.
-//! Right-click, and Shift+F10 while a button is focused, offer "Customize toolbar…".
+//! Shift+F10 while a button is focused opens the toolbar editor. The title bar's menu has
+//! the same command.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -197,8 +198,6 @@ pub(super) struct TitleMenuKeys {
     folder: bool,
     menu_open: bool,
     menu_at: usize,
-    /// Right-click offered "Customize toolbar…".
-    edit_open: bool,
     /// The tab-color list is open.
     color_open: bool,
     /// Width of the menu's own row under the title tabs.
@@ -218,7 +217,6 @@ impl TitleMenuKeys {
             folder: true,
             menu_open: false,
             menu_at: 0,
-            edit_open: false,
             color_open: false,
             row_width: Rc::new(Cell::new(px(0.))),
             op_width: Rc::new(Cell::new(px(0.))),
@@ -253,7 +251,6 @@ impl TitleMenuKeys {
         };
         if let Some(next) = next {
             self.at = Some(next);
-            self.edit_open = false;
             self.color_open = false;
             if next != self.shown.len() {
                 self.menu_open = false;
@@ -291,7 +288,6 @@ impl Explorer {
     pub(crate) fn focus_title_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.title_menu.at = None;
         self.title_menu.menu_open = false;
-        self.title_menu.edit_open = false;
         self.title_menu.color_open = false;
         window.focus(&self.title_menu.focus, cx);
         cx.notify();
@@ -366,13 +362,6 @@ impl Explorer {
             .id("title-menu")
             .debug_selector(|| "title-menu".to_owned())
             .a11y(gpui::Role::Toolbar, t!("a11y.title_menu"))
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                    cx.stop_propagation();
-                    this.open_toolbar_menu(cx);
-                }),
-            )
             .when(held, |d| {
                 d.key_context("TitleMenu")
                     .track_focus(&self.title_menu.focus)
@@ -412,9 +401,6 @@ impl Explorer {
             let current = held && drawn == at;
             row = row.child(self.overflow_button(current, ring, cx));
         }
-        if self.title_menu.edit_open {
-            row = row.child(self.edit_panel(cx));
-        }
         row.into_any_element()
     }
 
@@ -444,13 +430,6 @@ impl Explorer {
         let mut el = button
             .into_div()
             .tooltip_below(tip)
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                    cx.stop_propagation();
-                    this.open_toolbar_menu(cx);
-                }),
-            )
             .when(
                 current,
                 gpui::StatefulInteractiveElement::aria_active_descendant,
@@ -486,20 +465,12 @@ impl Explorer {
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                 this.title_menu.menu_open = !this.title_menu.menu_open;
                 this.title_menu.menu_at = 0;
-                this.title_menu.edit_open = false;
                 this.title_menu.color_open = false;
                 cx.notify();
             }))
             .into_div()
             .ml(theme::s_4())
             .tooltip_below(t!("sel.more").into_owned())
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                    cx.stop_propagation();
-                    this.open_toolbar_menu(cx);
-                }),
-            )
             .a11y_open_close(open, cx.entity().downgrade(), |this, _, cx| {
                 this.title_menu.menu_open = !this.title_menu.menu_open;
                 this.title_menu.menu_at = 0;
@@ -554,33 +525,6 @@ impl Explorer {
         }
         flyout(panel, "title-menu-scrim", cx, |this, cx| {
             this.title_menu.menu_open = false;
-            cx.notify();
-        })
-    }
-
-    #[expect(
-        clippy::unused_self,
-        reason = "the click handler borrows the explorer, not this"
-    )]
-    fn edit_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let row = MenuRow::new("title-menu-customize", t!("toolbar.edit").into_owned()).on_click(
-            cx.listener(|this, _: &ClickEvent, _, cx| {
-                this.title_menu.edit_open = false;
-                cx.emit(ExplorerEvent::EditTitleMenu);
-                cx.notify();
-            }),
-        );
-        let panel = div()
-            .py(theme::s_4())
-            .rounded(theme::r_8())
-            .bg(theme::overlay())
-            .shadow(theme::elev_menu())
-            .ui_font()
-            .text_size(theme::fs_14())
-            .text_color(theme::text())
-            .child(row);
-        flyout(panel, "title-menu-edit-scrim", cx, |this, cx| {
-            this.title_menu.edit_open = false;
             cx.notify();
         })
     }
@@ -657,15 +601,8 @@ impl Explorer {
         })
     }
 
-    fn open_toolbar_menu(&mut self, cx: &mut Context<Self>) {
-        self.title_menu.edit_open = true;
-        self.title_menu.menu_open = false;
-        self.title_menu.color_open = false;
-        cx.notify();
-    }
-
     /// Arrows, Home and End move; Escape closes » or goes back to the list. Shift+F10 opens »
-    /// when the keyboard is on it, and "Customize toolbar…" otherwise.
+    /// when the keyboard is on it, and the toolbar editor otherwise.
     fn title_menu_key(
         &mut self,
         event: &KeyDownEvent,
@@ -681,7 +618,7 @@ impl Explorer {
                 self.title_menu.menu_open = true;
                 self.title_menu.menu_at = 0;
             } else {
-                self.open_toolbar_menu(cx);
+                cx.emit(ExplorerEvent::EditTitleMenu);
             }
             cx.stop_propagation();
             cx.notify();
@@ -689,15 +626,8 @@ impl Explorer {
         }
         if m.modified()
             && !(self.title_menu.menu_open && key == "escape")
-            && !(self.title_menu.edit_open && key == "escape")
             && !(self.title_menu.color_open && key == "escape")
         {
-            return;
-        }
-        if self.title_menu.edit_open && key == "escape" {
-            self.title_menu.edit_open = false;
-            cx.stop_propagation();
-            cx.notify();
             return;
         }
         if self.title_menu.color_open && key == "escape" {
@@ -824,7 +754,6 @@ impl Explorer {
         if !self.command_enabled(cmd, cx) {
             return;
         }
-        self.title_menu.edit_open = false;
         match cmd {
             TitleCmd::NewFolder => self.new_folder(&NewFolder, window, cx),
             TitleCmd::NewFile => self.new_file(&NewFile, window, cx),

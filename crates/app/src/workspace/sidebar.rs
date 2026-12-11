@@ -168,6 +168,8 @@ pub(super) enum SidebarAction {
     WindowRestore,
     WindowClose,
     OpenSettings,
+    /// The title-bar menu editor (`toolbar_editor.rs`).
+    EditToolbar,
     /// The bookmark manager, as a tab. A tab already showing it is focused.
     OpenBookmarkManager,
     OpenRecycleInNewTab,

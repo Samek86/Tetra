@@ -3,14 +3,15 @@
 use std::path::PathBuf;
 
 use gpui::{
-    App, ClickEvent, Context, Entity, FocusHandle, Focusable, KeyBinding, Subscription, Window,
-    actions, anchored, deferred, div, point, prelude::*, px,
+    App, ClickEvent, Context, Entity, FocusHandle, Focusable, KeyBinding, KeyDownEvent,
+    Subscription, Window, actions, anchored, deferred, div, point, prelude::*, px,
 };
 use rust_i18n::t;
 
 use super::Explorer;
 use crate::a11y::A11yExt as _;
 use crate::components::{Button, Dialog, DialogButtons, error_line};
+use crate::keynav::KeyStop as _;
 use crate::net_dialog::{field, label};
 use crate::tags::COLOR_NAMES;
 use crate::text_input::{InputEvent, TextInput};
@@ -158,35 +159,49 @@ impl Explorer {
         let color = dialog.color;
         let error = dialog.error;
         let name = dialog.name.clone();
+        let typed = name.read(cx).text().trim().to_owned();
         let scope = dialog.scope.clone();
         let colors = dialog.colors.clone();
+        let preview_name = if typed.is_empty() {
+            color_label(color)
+        } else {
+            typed
+        };
         let swatches = div()
             .id("tag-colors")
             .flex()
-            .flex_col()
+            .flex_wrap()
             .gap(theme::s_4())
             .children((0..8).map(|i| {
-                let label = color_label(i);
-                if i == color {
-                    return div()
-                        .id(COLOR_IDS[i])
-                        .h(theme::s_16() + theme::s_8())
-                        .px(theme::s_8())
-                        .flex()
-                        .items_center()
-                        .gap(theme::s_8())
-                        .rounded(theme::r_4())
-                        .bg(theme::wash())
-                        .child(swatch(COLOR_NAMES[i]))
-                        .child(label)
-                        .into_any_element();
-                }
                 let focus = colors[i].clone();
-                Button::new(COLOR_IDS[i], label)
+                let selected = i == color;
+                let focused = focus.is_focused(window);
+                div()
+                    .id(COLOR_IDS[i])
                     .key_stop()
                     .track_focus(&focus)
+                    .w(theme::s_20())
+                    .h(theme::s_20())
+                    .flex_none()
+                    .rounded(theme::r_4())
+                    .bg(theme::tab_swatch(crate::tags::tint_of(COLOR_NAMES[i])))
+                    .border_2()
+                    .border_color(if selected || focused {
+                        theme::text()
+                    } else {
+                        theme::line()
+                    })
+                    .cursor_pointer()
+                    .a11y_button(color_label(i))
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         this.pick_tag_color(i, window, cx);
+                    }))
+                    .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+                        let key = event.keystroke.key.as_str();
+                        if key == "enter" || key == "space" {
+                            this.pick_tag_color(i, window, cx);
+                            cx.stop_propagation();
+                        }
                     }))
                     .into_any_element()
             }));
@@ -213,6 +228,7 @@ impl Explorer {
                         d.child(crate::a11y::end_label_scope())
                     }),
             )
+            .child(tag_preview(&preview_name, COLOR_NAMES[color]))
             .child(swatches)
             .when(error, |d| {
                 let text = t!("tags.empty").into_owned();
@@ -240,11 +256,28 @@ impl Explorer {
     }
 }
 
-fn swatch(name: &str) -> gpui::Div {
-    let color = crate::tags::tint_of(name);
+/// The chip the Tags column will draw for this name and color.
+fn tag_preview(name: &str, color_name: &str) -> gpui::AnyElement {
+    let color = crate::tags::tint_of(color_name);
     div()
-        .size(theme::s_8())
+        .id("tag-preview")
+        .debug_selector(|| "tag-preview".to_owned())
         .flex_none()
+        .h(theme::s_16())
+        .px(theme::s_4())
+        .flex()
+        .items_center()
+        .gap(theme::s_4())
         .rounded(theme::r_4())
-        .bg(theme::tab_swatch(color))
+        .bg(theme::tab_row_tint(color))
+        .text_size(theme::fs_12())
+        .child(
+            div()
+                .size(theme::s_8())
+                .flex_none()
+                .rounded(theme::r_4())
+                .bg(theme::tab_swatch(color)),
+        )
+        .child(name.to_owned())
+        .into_any_element()
 }

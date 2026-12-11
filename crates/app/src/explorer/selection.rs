@@ -477,6 +477,8 @@ impl Explorer {
         }
         // A key between the clicks and the rename: no rename (#89).
         self.press.rename_wait = None;
+        // Windows also delivers this press as a character. That must not toggle Quick Look again.
+        self.list_ime.note_space_key();
         self.space_preview(cx);
     }
 
