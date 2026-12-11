@@ -425,6 +425,8 @@ fn columns_fit_beside_the_preview_pane(cx: &mut TestAppContext) {
     ));
     cx.run_until_parked();
     change_settings(cx, |st| {
+        // The fit numbers are for the short date column. Full dates are wider.
+        st.full_dates = false;
         st.preview_pane = true;
         st.preview_width = Some(336);
         st.show_created = true;
@@ -658,7 +660,10 @@ fn widening_a_column_past_the_pane_scrolls_the_columns(cx: &mut TestAppContext) 
     cx.simulate_resize(gpui::size(px(900.), px(600.)));
     wait_until(cx, &view, "load", loaded(r"C:\h"));
     apply_prefs(cx);
-    change_settings(cx, |st| st.show_type = true);
+    change_settings(cx, |st| {
+        st.full_dates = false;
+        st.show_type = true;
+    });
     let scroll_max =
         |cx: &mut VisualTestContext| view.update(cx, |v, _| v.list_scroll_max_for_test().x);
     let scroll_x = |cx: &mut VisualTestContext| view.update(cx, |v, _| v.list_scroll_for_test().x);
