@@ -1,8 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
-  <!-- 32 px grid, solid fills, for the taskbar and the 16 px sidebar mark. -->
-  <rect x="1" y="1" width="30" height="30" rx="4" fill="#14343A"/>
-  <rect x="4" y="4" width="11" height="11" rx="2" fill="#F4F7F6"/>
-  <rect x="17" y="4" width="11" height="11" rx="2" fill="#2A9D8F"/>
-  <rect x="4" y="17" width="11" height="11" rx="2" fill="#1D6A62"/>
-  <rect x="17" y="17" width="11" height="11" rx="2" fill="#E9C46A"/>
+  <!-- Small-size Tetra mark (40 px and below): solid fills, no gradients,
+       shadows or fold gaps, mark enlarged so the fold stays readable. -->
+  <defs><clipPath id="markClip"><path d="M14.55,6.42 Q16,3.8 17.45,6.42 L27.00,23.68 Q28.45,26.3 25.45,26.30 L6.55,26.30 Q3.55,26.3 5.00,23.68 Z"/></clipPath></defs>
+  <rect x="0.75" y="0.75" width="30.5" height="30.5" rx="7" fill="#0A343C"/>
+  <g clip-path="url(#markClip)">
+    <polygon points="16,3.8 3.55,26.3 16,17.86" fill="#F4FBF8"/>
+    <polygon points="16,3.8 16,17.86 28.45,26.3" fill="#1FC8B2"/>
+    <polygon points="3.55,26.3 28.45,26.3 16,17.86" fill="#0F7A6E"/>
+  </g>
 </svg>
