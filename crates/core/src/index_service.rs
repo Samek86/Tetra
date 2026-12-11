@@ -137,9 +137,11 @@ const CHECKPOINTS: CheckpointPolicy = if cfg!(test) {
 } else {
     CheckpointPolicy::DEFAULT
 };
-/// Checkpoint file magic. 2 (0.11): the folders the index skips that changed since it counted
-/// them follow the changes.
-const CHECKPOINT_MAGIC: &[u8; 8] = b"ARKECKP2";
+/// Checkpoint file magic. 3: a gap flag follows the changes (2 had only the changed
+/// skipped folders).
+const CHECKPOINT_MAGIC: &[u8; 8] = b"ARKECKP3";
+/// Checkpoint version 2, still read: no gap flag.
+const CHECKPOINT_MAGIC_V2: &[u8; 8] = b"ARKECKP2";
 
 /// How often to ask again when a rebuild is deferred (low memory, power saving).
 #[cfg(not(test))]
@@ -266,6 +268,8 @@ pub enum Rebuild {
     TooManyChanges(usize),
     /// A folder moved in holds more than this many items.
     LargeMoveIn(usize),
+    /// Changes were dropped, or couldn't be read or listed: only a full walk can be trusted.
+    RecordingGap,
     /// Asked for ("Rebuild" in settings).
     Requested,
     /// Started again with a saved index of a location without a journal: catch up on changes
@@ -286,6 +290,7 @@ impl std::fmt::Display for Rebuild {
             Self::OverlayFull(n) => write!(f, "{n} changes since the last build"),
             Self::TooManyChanges(n) => write!(f, "{n} changes at once"),
             Self::LargeMoveIn(n) => write!(f, "moved-in folder with over {n} items"),
+            Self::RecordingGap => f.write_str("changes could not be recorded"),
             Self::Requested => f.write_str("requested"),
             Self::Resumed => f.write_str("catching up on changes made while closed"),
         }
@@ -318,6 +323,11 @@ struct Shared {
     latest: Mutex<Vec<Option<Cursor>>>,
     /// Positions last written to the checkpoint (skip saving if unchanged).
     checkpointed: Mutex<Vec<Option<Cursor>>>,
+    /// Whether the checkpoint on disk says a gap needs a rebuild.
+    checkpoint_gap: AtomicBool,
+    /// Changes were dropped or only partly recorded: a full walk is needed before journal
+    /// positions may pass them (see [`Shared::mark_gap`]).
+    gap: Mutex<GapState>,
     /// Positions read from the checkpoint at startup (newer than the ones saved at build time).
     resumed_from: Mutex<Vec<Option<Cursor>>>,
     /// When the last checkpoint was written in this run and the overlay sequence it covered.
@@ -389,6 +399,44 @@ struct Shared {
     /// A thread is counting items per root.
     root_counting: AtomicBool,
     on_change: Box<dyn Fn() + Send + Sync>,
+}
+
+/// Changes dropped or only partly recorded, and which build may clear that.
+#[derive(Default)]
+struct GapState {
+    /// The index needs a full walk before journal positions may pass the gap.
+    needed: bool,
+    /// Bumped every time a gap is recorded: a build only clears the gap if it started after
+    /// the latest one (an earlier build may not have seen what was lost).
+    epoch: u64,
+}
+
+impl Shared {
+    /// Records that changes were dropped or only partly recorded: checkpoints keep the
+    /// position from before the gap, and a full rebuild is needed to heal it.
+    fn mark_gap(&self) {
+        // Serialize with checkpoints: one that starts after this sees the gap; one already
+        // writing is before it, so its position is still pre-gap.
+        let _saving = self.saving.lock();
+        let mut gap = self.gap.lock();
+        gap.needed = true;
+        gap.epoch = gap.epoch.wrapping_add(1);
+    }
+
+    /// [`Shared::mark_gap`] and ask for the rebuild that clears it.
+    fn note_gap(self: &Arc<Self>, reason: Rebuild) {
+        self.mark_gap();
+        self.request_build(reason);
+    }
+
+    /// Clears the gap if no newer one was recorded since `epoch` (a build that started
+    /// after the gap completed).
+    fn clear_gap(&self, epoch: u64) {
+        let mut gap = self.gap.lock();
+        if gap.needed && gap.epoch == epoch {
+            gap.needed = false;
+        }
+    }
 }
 
 /// The folders the index skips (build folders, exclusions) whose totals it took from a listing
@@ -470,6 +518,8 @@ impl IndexService {
             cache_file: Mutex::new(None),
             latest: Mutex::new(Vec::new()),
             checkpointed: Mutex::new(Vec::new()),
+            checkpoint_gap: AtomicBool::new(false),
+            gap: Mutex::new(GapState::default()),
             resumed_from: Mutex::new(Vec::new()),
             last_checkpoint: Mutex::new(None),
             saving: Mutex::new(()),
@@ -524,7 +574,16 @@ impl IndexService {
                 }
                 let resume = shared.choose_sources();
                 shared.watch_roots(&weak);
+                // A checkpoint with a gap means the last run lost changes (or only recorded
+                // part of them). Its journal position is from before the gap, but a watched
+                // root can't replay, so only a fresh walk makes the index trustworthy again.
+                let gap = shared.gap.lock().needed;
                 match resume {
+                    Start::Build(reason) => shared.build(reason),
+                    Start::Resume(_) | Start::NoJournal if gap => {
+                        log::info!("global search: rebuilding after unrecorded changes");
+                        shared.build(Rebuild::RecordingGap);
+                    }
                     // Journal available and the saved position still connects: replay changes from
                     // while we were closed, no rewalk.
                     Start::Resume(cursors) if !(shared.has_unjournaled() && shared.is_stale()) => {
@@ -533,7 +592,6 @@ impl IndexService {
                         (shared.on_change)();
                     }
                     Start::Resume(_) => shared.build(Rebuild::Stale),
-                    Start::Build(reason) => shared.build(reason),
                     Start::NoJournal if shared.is_stale() => shared.build(shared.stale_reason()),
                     // Cheap to rewalk (only changed folders): catch up on what changed while Arke
                     // was closed, so the index is current again.

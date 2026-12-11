@@ -15,6 +15,10 @@ use super::{
 use crate::fs::WatchEvent;
 use crate::index::{Seen, descends_into, is_indexable};
 
+/// What a folder held (lowercase names) and whether its listing was complete. Only a
+/// complete listing can say what is gone.
+type FolderListing = (HashSet<String>, bool);
+
 impl Shared {
     /// Watches the roots that don't use the journal.
     pub(super) fn watch_roots(&self, weak: &Weak<Self>) {
@@ -66,7 +70,9 @@ impl Shared {
                 || caught_up.get(i).copied().unwrap_or(false)
         });
         let epoch = self.watch_epoch.load(Ordering::Acquire);
+        let gap = self.gap.lock().needed;
         journals_ok
+            && !gap
             && (!watched
                 || (self.watch_alive.load(Ordering::Acquire)
                     && epoch != 0
@@ -169,7 +175,9 @@ impl Shared {
             }
         }
         if let Some(count) = too_many {
-            self.request_build(Rebuild::TooManyChanges(count));
+            // The batch is gone: the journal position must not pass it until a rebuild has
+            // seen the disk (the checkpoint keeps the position from before it).
+            self.note_gap(Rebuild::TooManyChanges(count));
             return;
         }
         if !self.draining.swap(true, Ordering::AcqRel) {
@@ -212,8 +220,9 @@ impl Shared {
             // For the index status: changes per folder, once per batch under one lock. Only
             // what got here counts, so folders the index skips (exclusions) never do.
             self.count_changes(&paths);
-            // What the folders walked just now hold (lowercase names), so they aren't listed again.
-            let mut listed: HashMap<PathBuf, HashSet<String>> = HashMap::new();
+            // What the folders walked just now hold (lowercase names), and whether each
+            // listing was complete, so they aren't listed again.
+            let mut listed: HashMap<PathBuf, FolderListing> = HashMap::new();
             for (path, moved_in) in paths {
                 if self.stopped.load(Ordering::Relaxed) {
                     return;
@@ -224,8 +233,12 @@ impl Shared {
                         self.overlay.lock().record(path, None);
                         continue;
                     }
-                    // Access denied etc.: unknown, don't record.
-                    Err(_) => continue,
+                    // Access denied etc.: unknown. Not recording it would silently lose the
+                    // change (and let the checkpoint pass it), so force a rebuild.
+                    Err(_) => {
+                        self.note_gap(Rebuild::RecordingGap);
+                        continue;
+                    }
                 };
                 // Found under another spelling (the case changed, or a short 8.3 name): nothing is
                 // left under this one, and the item is recorded under the name it has (#310).
@@ -243,8 +256,8 @@ impl Shared {
                 if descends_into(&entry) {
                     dirs.push(path.clone());
                 }
-                if walk && !self.record_tree(&path, &mut dirs, &mut listed) {
-                    self.request_build(Rebuild::LargeMoveIn(MOVED_IN_MAX));
+                if walk && let Some(reason) = self.record_tree(&path, &mut dirs, &mut listed) {
+                    self.note_gap(reason);
                 }
             }
             self.forget_what_is_gone(&dirs, &listed);
@@ -328,28 +341,45 @@ impl Shared {
 
     /// Moved-in (or renamed) folder: record its contents in the overlay too (the index has the old
     /// paths), add the folders inside to `dirs` and what each folder holds to `listed`. Returns
-    /// `false` if there are too many (left to a rebuild).
+    /// why a rebuild is needed when the tree was only partly recorded: too many entries, a
+    /// folder that couldn't be listed, an entry error, or a stop. `None` if every folder was
+    /// listed completely.
     fn record_tree(
         &self,
         dir: &Path,
         dirs: &mut Vec<PathBuf>,
-        listed: &mut HashMap<PathBuf, HashSet<String>>,
-    ) -> bool {
+        listed: &mut HashMap<PathBuf, FolderListing>,
+    ) -> Option<Rebuild> {
         let mut stack = vec![dir.to_path_buf()];
         let mut count = 0usize;
+        let mut failed = None;
         while let Some(dir) = stack.pop() {
             let Ok(iter) = self.fs.read_dir(&dir) else {
+                // Not listed at all: the forget pass must not treat this as empty.
+                listed.insert(dir.clone(), (HashSet::new(), false));
+                failed.get_or_insert(Rebuild::RecordingGap);
                 continue;
             };
-            let names = listed.entry(dir.clone()).or_default();
-            for entry in iter.filter_map(Result::ok) {
+            let (names, complete) = listed
+                .entry(dir.clone())
+                .or_insert_with(|| (HashSet::new(), true));
+            for entry in iter {
+                let Ok(entry) = entry else {
+                    *complete = false;
+                    failed.get_or_insert(Rebuild::RecordingGap);
+                    continue;
+                };
                 names.insert(entry.name.to_lowercase());
                 if self.stopped.load(Ordering::Relaxed) {
-                    return true;
+                    *complete = false;
+                    failed.get_or_insert(Rebuild::RecordingGap);
+                    return failed;
                 }
                 count += 1;
                 if count > MOVED_IN_MAX {
-                    return false;
+                    *complete = false;
+                    failed.get_or_insert(Rebuild::LargeMoveIn(MOVED_IN_MAX));
+                    return failed;
                 }
                 let path = dir.join(&*entry.name);
                 if descends_into(&entry) {
@@ -359,7 +389,7 @@ impl Shared {
                 self.overlay.lock().record(path, Some(Seen::of(&entry)));
             }
         }
-        true
+        failed
     }
 
     /// Whether `dir` may be listed again now. If not, it is handed back in as a change when it is
@@ -436,7 +466,7 @@ impl Shared {
     fn forget_what_is_gone(
         self: &Arc<Self>,
         dirs: &[PathBuf],
-        listed: &HashMap<PathBuf, HashSet<String>>,
+        listed: &HashMap<PathBuf, FolderListing>,
     ) {
         if dirs.is_empty() {
             return;
@@ -479,17 +509,38 @@ impl Shared {
             if names.is_empty() || self.stopped.load(Ordering::Relaxed) {
                 continue;
             }
-            let here: HashSet<String> = if let Some(here) = listed.get(dir) {
+            let here: HashSet<String> = if let Some((here, complete)) = listed.get(dir) {
+                // A partial walk of a moved-in folder says nothing about what's gone.
+                if !complete {
+                    continue;
+                }
                 here.clone()
             } else {
                 let start = Instant::now();
                 let Ok(iter) = self.fs.read_dir(dir) else {
+                    // Can't tell what left: a rebuild is the only way to be sure.
+                    self.note_gap(Rebuild::RecordingGap);
                     continue;
                 };
-                let here = iter
-                    .filter_map(Result::ok)
-                    .map(|e| e.name.to_lowercase())
-                    .collect();
+                let mut here = HashSet::new();
+                let mut complete = true;
+                for entry in iter {
+                    if self.stopped.load(Ordering::Relaxed) {
+                        complete = false;
+                        break;
+                    }
+                    match entry {
+                        Ok(entry) => {
+                            here.insert(entry.name.to_lowercase());
+                        }
+                        Err(_) => complete = false,
+                    }
+                }
+                if !complete {
+                    // A partial listing is not evidence of deletion.
+                    self.note_gap(Rebuild::RecordingGap);
+                    continue;
+                }
                 let wait = start.elapsed().saturating_mul(RELIST_COST_FACTOR);
                 let now = Instant::now();
                 let mut after = self.relist_after.lock();

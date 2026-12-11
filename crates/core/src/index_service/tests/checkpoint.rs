@@ -211,3 +211,112 @@ fn checkpoint_policy_cuts_daily_writes() {
     assert!(!policy.due(0, true, Some(policy.max_age)));
     assert!(policy.due(0, true, Some(policy.position_age)));
 }
+/// A batch dropped for being too large must not let the checkpoint's journal position pass
+/// it: the checkpoint keeps the pre-gap position, and the gap marker makes the next start
+/// rebuild instead of trusting the saved index.
+#[test]
+fn a_gap_keeps_the_checkpoint_before_it_and_rebuilds_after_restart() {
+    let (_, cache, _tmp) = temp_cache("gap-cursor");
+    let fs = FakeFs::new();
+    let a = Path::new(r"C:\a");
+    fs.insert_dir(a, vec![Entry::new("old.txt", EntryKind::File, 1, None, 0)]);
+    let journal = FakeJournal::new(1);
+    let can = Arc::new(AtomicBool::new(true));
+    let mut o = journal_opts(&cache, &journal);
+    o.can_build = {
+        let can = Arc::clone(&can);
+        Arc::new(move || can.load(Ordering::Relaxed))
+    };
+    let before;
+    {
+        let svc = IndexService::start(Arc::clone(&fs) as Arc<dyn Fs>, o, || {});
+        wait("first build", || ready(&svc) && svc.status().live);
+        wait("checkpoint", || svc.checkpoint_is_current());
+        before = svc.shared.checkpointed.lock().clone();
+        assert!(before.iter().any(Option::is_some));
+        can.store(false, Ordering::Relaxed);
+
+        // More than OVERLAY_MAX at once: dropped, not recorded.
+        svc.shared
+            .enqueue((0..=OVERLAY_MAX).map(|i| (a.join(format!("dropped-{i}.txt")), false)));
+        wait("gap recorded", || svc.shared.gap.lock().needed);
+
+        // The journal moves on; the checkpoint must not.
+        fs.add_file(a, "after.txt", 1);
+        journal.push(a.join("after.txt"), false);
+        wait("journal advanced", || *svc.shared.latest.lock() != before);
+        wait("drain done", || {
+            !svc.shared.draining.load(Ordering::Acquire) && svc.shared.pending.lock().is_empty()
+        });
+        svc.save_changes();
+        assert_eq!(
+            *svc.shared.checkpointed.lock(),
+            before,
+            "the checkpoint stays before the gap"
+        );
+        assert!(svc.shared.checkpoint_gap.load(std::sync::atomic::Ordering::Acquire), "gap marker saved");
+    }
+
+    let walked = fs.read_dir_calls();
+    let mut o = journal_opts(&cache, &journal);
+    o.can_build = Arc::new(|| true);
+    let svc = IndexService::start(Arc::clone(&fs) as Arc<dyn Fs>, o, || {});
+    wait("rebuilt", || ready(&svc));
+    assert_eq!(svc.last_rebuild(), Some(Rebuild::RecordingGap));
+    assert!(
+        fs.read_dir_calls() > walked,
+        "a full walk, not just a journal replay"
+    );
+    assert_eq!(
+        *svc.shared.resumed_from.lock(),
+        before,
+        "the pre-gap cursor was persisted"
+    );
+    assert_eq!(
+        found(&svc, "after"),
+        [a.join("after.txt").display().to_string()]
+    );
+    drop(svc);
+}
+
+/// Watched roots have no journal to replay: the checkpoint's gap marker is what makes a
+/// restart rebuild instead of trusting a saved index that missed a dropped batch.
+#[test]
+fn a_watched_roots_gap_forces_a_rebuild_after_restart() {
+    let (_, cache, _tmp) = temp_cache("watched-gap");
+    let fs = FakeFs::new();
+    let me = Path::new(r"C:\Users\me");
+    fs.insert_dir(
+        me,
+        vec![Entry::new("report.txt", EntryKind::File, 1, None, 0)],
+    );
+    let can = Arc::new(AtomicBool::new(true));
+    let fresh = || {
+        let can = Arc::clone(&can);
+        IndexOptions {
+            refresh_after: Duration::from_hours(24),
+            can_build: Arc::new(move || can.load(Ordering::Relaxed)),
+            ..opts(Some(cache.clone()))
+        }
+    };
+    {
+        let svc = IndexService::start(Arc::clone(&fs) as Arc<dyn Fs>, fresh(), || {});
+        wait("index built", || ready(&svc));
+        svc.save_changes();
+        wait("checkpoint", || svc.checkpoint_is_current());
+        can.store(false, Ordering::Relaxed);
+
+        svc.shared
+            .enqueue((0..=OVERLAY_MAX).map(|i| (me.join(format!("dropped-{i}.txt")), false)));
+        wait("gap recorded", || svc.shared.gap.lock().needed);
+        svc.save_changes();
+        wait("gap checkpoint", || svc.shared.checkpoint_gap.load(std::sync::atomic::Ordering::Acquire));
+    }
+
+    // Fresh enough to be used as is without the gap marker.
+    can.store(true, Ordering::Relaxed);
+    let svc = IndexService::start(Arc::clone(&fs) as Arc<dyn Fs>, fresh(), || {});
+    wait("rebuilt", || ready(&svc));
+    assert_eq!(svc.last_rebuild(), Some(Rebuild::RecordingGap));
+    drop(svc);
+}

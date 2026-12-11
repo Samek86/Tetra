@@ -98,8 +98,15 @@ impl Shared {
         }
         self.deferred.store(false, Ordering::Relaxed);
         *self.deferred_reason.lock() = None;
-        // Too many changes since the build: fold them in, no need to walk again.
-        if matches!(reason, Rebuild::OverlayFull(_)) && self.merge() {
+        // This build heals a gap only if it started after it: a gap recorded while it runs
+        // needs a build of its own.
+        let gap_epoch = {
+            let gap = self.gap.lock();
+            gap.needed.then_some(gap.epoch)
+        };
+        // Too many changes since the build: fold them in, no need to walk again. Not with a
+        // gap: a merge only folds what was recorded, so it can't recover dropped changes.
+        if matches!(reason, Rebuild::OverlayFull(_)) && !self.gap.lock().needed && self.merge() {
             return;
         }
         // Held for the whole build: a change of the exclusions meanwhile gets a build of its own.
@@ -228,8 +235,19 @@ impl Shared {
                 &rules,
                 &lister,
             ),
-        }
-        .with_cursors(cursors.clone());
+        };
+        // A gap recorded while this walk ran may name changes it never saw: leave the
+        // positions empty so a restart rebuilds instead of resuming past them. A gap this
+        // build started after is healed by the walk (it clears the gap below).
+        let index_cursors = {
+            let gap = self.gap.lock();
+            if gap.needed && Some(gap.epoch) != gap_epoch {
+                Vec::new()
+            } else {
+                cursors.clone()
+            }
+        };
+        let index = index.with_cursors(index_cursors);
         drop(base);
         self.progress.want_partial.store(false, Ordering::Relaxed);
         if self.stopped.load(Ordering::Relaxed) {
@@ -276,6 +294,9 @@ impl Shared {
             let _ = std::fs::remove_file(old);
         }
         self.follow_all(&cursors);
+        if let Some(epoch) = gap_epoch {
+            self.clear_gap(epoch);
+        }
     }
 
     /// The index an incremental rewalk starts from ([`IndexOptions::incremental`]): the current
@@ -302,6 +323,9 @@ impl Shared {
             self.opts.incremental
                 && walked_lately
                 && !matches!(reason, Rebuild::Requested)
+                // A refresh takes over folders it doesn't list again; a gap means the
+                // missing changes may be in exactly those, so only a full walk heals it.
+                && !self.gap.lock().needed
                 && old.roots() == self.opts.roots.as_slice()
                 && old.skipped_build_dirs() == rules.skip_build_dirs
                 && old.excluded_hash() == rules.fingerprint()
@@ -324,6 +348,15 @@ impl Shared {
             return false;
         };
         let started = Instant::now();
+        // A merge only folds recorded changes: it can't recover a dropped batch, so a gap
+        // needs a real walk.
+        let gap_epoch = {
+            let gap = self.gap.lock();
+            if gap.needed {
+                return false;
+            }
+            gap.epoch
+        };
         // Positions first, then check that every change up to them is applied (like checkpoints).
         // Not quiet: the merged index keeps the old positions and the journal replays a little
         // more after a restart.
@@ -346,7 +379,13 @@ impl Shared {
             self.merging.store(false, Ordering::Release);
             return false;
         };
-        if quiet && unplaced.is_empty() && cursors.iter().any(Option::is_some) {
+        // A gap recorded during the merge may name changes this index doesn't have: keep the
+        // old (pre-gap) positions so a restart replays them.
+        let gap_unchanged = {
+            let gap = self.gap.lock();
+            !gap.needed && gap.epoch == gap_epoch
+        };
+        if quiet && unplaced.is_empty() && gap_unchanged && cursors.iter().any(Option::is_some) {
             merged = merged.with_cursors(cursors);
         }
         let items = merged.len();

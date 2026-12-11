@@ -322,3 +322,122 @@ fn a_folder_changing_all_the_time_is_listed_once_per_wait() {
         "listed once for all the changes"
     );
 }
+/// A folder whose listing failed partway (or couldn't be listed) says nothing about what
+/// left it: only a complete listing may record deletions.
+#[test]
+fn partial_listings_do_not_record_deletions() {
+    let fs = FakeFs::new();
+    let dir = Path::new(r"C:\a");
+    let file = |name: &str| Entry::new(name, EntryKind::File, 1, None, 0);
+    fs.insert_dir(
+        dir,
+        vec![file("keep.txt"), file("gone.txt"), file("other.txt")],
+    );
+    let can = Arc::new(AtomicBool::new(true));
+    let mut o = opts(None);
+    o.can_build = {
+        let can = Arc::clone(&can);
+        Arc::new(move || can.load(Ordering::Relaxed))
+    };
+    let svc = IndexService::start(Arc::clone(&fs) as Arc<dyn Fs>, o, || {});
+    wait("index built", || ready(&svc));
+    can.store(false, Ordering::Relaxed);
+
+    // The listing yields keep, an error, other: `gone` is missing only because of the error.
+    fs.list_partially(dir, 1);
+    fs.emit(
+        Path::new(r"C:\"),
+        &WatchEvent::Changed(vec![dir.to_path_buf()]),
+    );
+    wait("gap recorded", || svc.shared.gap.lock().needed);
+    assert_eq!(
+        found(&svc, "gone"),
+        [r"C:\a\gone.txt"],
+        "a partial listing is not evidence of a deletion"
+    );
+
+    // A complete listing still finds what really left.
+    fs.list_completely(dir);
+    fs.remove(dir, "gone.txt");
+    fs.emit(
+        Path::new(r"C:\"),
+        &WatchEvent::Changed(vec![dir.to_path_buf()]),
+    );
+    wait("gone removed", || found(&svc, "gone").is_empty());
+}
+
+/// A folder that can't be listed at all is left as it is, and forces a rebuild.
+#[test]
+fn an_unreadable_changed_folder_is_not_treated_as_empty() {
+    let fs = FakeFs::new();
+    let dir = Path::new(r"C:\a");
+    let file = |name: &str| Entry::new(name, EntryKind::File, 1, None, 0);
+    fs.insert_dir(dir, vec![file("keep.txt"), file("gone.txt")]);
+    let can = Arc::new(AtomicBool::new(true));
+    let mut o = opts(None);
+    o.can_build = {
+        let can = Arc::clone(&can);
+        Arc::new(move || can.load(Ordering::Relaxed))
+    };
+    let svc = IndexService::start(Arc::clone(&fs) as Arc<dyn Fs>, o, || {});
+    wait("index built", || ready(&svc));
+    can.store(false, Ordering::Relaxed);
+
+    fs.fail_listing(dir);
+    fs.emit(
+        Path::new(r"C:\"),
+        &WatchEvent::Changed(vec![dir.to_path_buf()]),
+    );
+    wait("gap recorded", || svc.shared.gap.lock().needed);
+    assert_eq!(found(&svc, "keep"), [r"C:\a\keep.txt"]);
+    assert_eq!(found(&svc, "gone"), [r"C:\a\gone.txt"]);
+}
+
+/// A moved-in tree cut off at [`MOVED_IN_MAX`] is only partly recorded: its partial name set
+/// must not make the forget pass delete what it never got to.
+#[test]
+fn a_truncated_moved_in_tree_does_not_record_deletions() {
+    let fs = FakeFs::new();
+    let moved = Path::new(r"C:\moved");
+    let file = |name: &str| Entry::new(name, EntryKind::File, 1, None, 0);
+    fs.insert_dir(moved, vec![file("old.txt")]);
+    let can = Arc::new(AtomicBool::new(true));
+    let mut o = opts(None);
+    o.can_build = {
+        let can = Arc::clone(&can);
+        Arc::new(move || can.load(Ordering::Relaxed))
+    };
+    let svc = IndexService::start(Arc::clone(&fs) as Arc<dyn Fs>, o, || {});
+    wait("index built", || ready(&svc));
+    can.store(false, Ordering::Relaxed);
+
+    // `old` is gone on disk, but the walk stops at the limit before it could see that.
+    fs.remove(moved, "old.txt");
+    for i in 0..=MOVED_IN_MAX {
+        fs.add_file(moved, &format!("new-{i}.txt"), 1);
+    }
+    svc.shared
+        .enqueue(std::iter::once((moved.to_path_buf(), true)));
+    wait("gap recorded", || svc.shared.gap.lock().needed);
+    wait("rebuild requested", || {
+        svc.shared.deferred_reason.lock().is_some()
+    });
+    assert_eq!(
+        *svc.shared.deferred_reason.lock(),
+        Some(Rebuild::LargeMoveIn(MOVED_IN_MAX))
+    );
+    assert_eq!(
+        found(&svc, "old"),
+        [r"C:\moved\old.txt"],
+        "the truncated listing is not evidence of a deletion"
+    );
+
+    // A complete walk of the folder still finds what really left.
+    for i in 0..=MOVED_IN_MAX {
+        fs.remove(moved, &format!("new-{i}.txt"));
+    }
+    fs.add_file(moved, "survivor.txt", 1);
+    svc.shared
+        .enqueue(std::iter::once((moved.to_path_buf(), true)));
+    wait("old removed", || found(&svc, "old").is_empty());
+}

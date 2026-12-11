@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
-use super::{CHECKPOINT_MAGIC, CHECKPOINTS, Shared};
+use super::{CHECKPOINT_MAGIC, CHECKPOINT_MAGIC_V2, CHECKPOINTS, Shared};
 use crate::index::Overlay;
 use crate::journal::Cursor;
 
@@ -17,13 +17,33 @@ fn take_u32(r: &mut &[u8]) -> Option<usize> {
 }
 
 impl Shared {
+    /// The journal positions a checkpoint should carry, whether a gap needs recording, and
+    /// whether the checkpoint on disk already has one. With a gap, the positions stay at the
+    /// last checkpoint's (pre-gap) ones.
+    fn checkpoint_cursors(&self) -> (Vec<Option<Cursor>>, bool, bool) {
+        let gap = self.gap.lock().needed;
+        let checkpoint_gap = self.checkpoint_gap.load(Ordering::Acquire);
+        // Take positions before checking the queue: anything arriving later has a newer position
+        // and is replayed on restart, never lost.
+        let mut cursors = self.latest.lock().clone();
+        if gap {
+            // Never let the checkpoint pass the gap: keep the position from before it (the
+            // last one written; none falls back to the build-time position on load).
+            cursors = self.checkpointed.lock().clone();
+            if cursors.len() != self.opts.roots.len() {
+                cursors = vec![None; self.opts.roots.len()];
+            }
+        }
+        (cursors, gap, checkpoint_gap)
+    }
+
     /// Saves a checkpoint: the latest journal position per root plus changes recorded since the
     /// build. After a reboot the journal has usually overwritten the build-time position; with this
     /// we resume from the latest one instead of rebuilding. Roots without the journal are watched,
     /// and what the watcher saw can't be seen again after a restart: saved here too, it is found
     /// after one (until then a fresh saved index was loaded without it). Skipped while changes are
-    /// pending or a rebuild runs. `now`: whenever anything changed since the last one, not when
-    /// [`CHECKPOINTS`] says (quitting).
+    /// pending or a rebuild runs, unless a gap must be recorded for the next start. `now`:
+    /// whenever anything changed since the last one, not when [`CHECKPOINTS`] says (quitting).
     pub(super) fn save_checkpoint(&self, now: bool) {
         let Some(cache) = &self.opts.cache else {
             return;
@@ -31,13 +51,13 @@ impl Shared {
         // One at a time: the periodic one and the one at quit write the same files.
         let _saving = self.saving.lock();
         let watched = !self.opts.passive && self.has_unjournaled();
-        // Take positions before checking the queue: anything arriving later has a newer position
-        // and is replayed on restart, never lost.
-        let cursors = self.latest.lock().clone();
-        if !watched && cursors.iter().all(Option::is_none) {
+        let roots = self.opts.roots.len();
+        let (cursors, gap, checkpoint_gap) = self.checkpoint_cursors();
+        if !watched && !gap && !checkpoint_gap && cursors.iter().all(Option::is_none) {
             return;
         }
         let moved = cursors != *self.checkpointed.lock();
+        let gap_changed = gap != checkpoint_gap;
         let last = *self.last_checkpoint.lock();
         let changes = self
             .overlay
@@ -45,16 +65,19 @@ impl Shared {
             .seq()
             .saturating_sub(last.map_or(0, |(_, seq)| seq));
         let due = if now {
-            changes > 0 || moved
+            gap_changed || changes > 0 || moved
         } else {
-            CHECKPOINTS.due(changes, moved, last.map(|(at, _)| at.elapsed()))
+            gap_changed || CHECKPOINTS.due(changes, moved, last.map(|(at, _)| at.elapsed()))
         };
         if !due {
             return;
         }
-        if !self.pending.lock().is_empty()
-            || self.draining.load(Ordering::Acquire)
-            || self.building.load(Ordering::Acquire)
+        // With a gap the checkpoint is a marker for a rebuild at startup, so it must be
+        // written even while changes are being applied or a (deferred) build is pending.
+        if !gap
+            && (!self.pending.lock().is_empty()
+                || self.draining.load(Ordering::Acquire)
+                || self.building.load(Ordering::Acquire))
         {
             return;
         }
@@ -65,7 +88,6 @@ impl Shared {
         bytes.extend_from_slice(CHECKPOINT_MAGIC);
         bytes.extend_from_slice(&crate::index::unix_secs(index.built_at()).to_le_bytes());
         // One per root, `None` for one without the journal (and for every one before it follows).
-        let roots = self.opts.roots.len();
         bytes.extend_from_slice(&(roots as u32).to_le_bytes());
         for cursor in (0..roots).map(|i| cursors.get(i).copied().flatten()) {
             match cursor {
@@ -94,6 +116,9 @@ impl Shared {
                 bytes.extend_from_slice(key.as_bytes());
             }
         }
+        // A gap means the changes above may be incomplete: startup must rebuild rather than
+        // trust this checkpoint (its cursors are the pre-gap ones).
+        bytes.push(u8::from(gap));
         let path = checkpoint_path(cache);
         // Not flushed to disk (`fs::replace_file`): checkpoints are frequent, and one cut short by a
         // power loss fails its magic check on load and is rebuilt.
@@ -102,6 +127,7 @@ impl Shared {
         match written {
             Ok(()) => {
                 *self.checkpointed.lock() = cursors;
+                self.checkpoint_gap.store(gap, Ordering::Release);
                 *self.last_checkpoint.lock() = Some((Instant::now(), seq));
                 self.checkpoint_writes.fetch_add(1, Ordering::Relaxed);
                 self.checkpoint_bytes
@@ -123,16 +149,21 @@ impl Shared {
         let Some(index) = self.index.read().clone() else {
             return;
         };
-        let parsed = (|| -> Option<(Vec<Option<Cursor>>, Overlay, Vec<String>)> {
+        let parsed = (|| -> Option<(Vec<Option<Cursor>>, Overlay, Vec<String>, bool)> {
             let mut r = bytes.as_slice();
             let mut take = |n: usize| -> Option<&[u8]> {
                 let (head, rest) = r.split_at_checked(n)?;
                 r = rest;
                 Some(head)
             };
-            if take(8)? != CHECKPOINT_MAGIC {
+            let magic = take(8)?;
+            let version = if magic == &CHECKPOINT_MAGIC[..] {
+                3
+            } else if magic == &CHECKPOINT_MAGIC_V2[..] {
+                2
+            } else {
                 return None;
-            }
+            };
             let built = u64::from_le_bytes(take(8)?.try_into().ok()?);
             if built != crate::index::unix_secs(index.built_at()) {
                 return None;
@@ -158,11 +189,17 @@ impl Shared {
                 skipped.push(String::from_utf8(key.to_vec()).ok()?);
                 r = rest;
             }
-            Some((cursors, overlay, skipped))
+            // Not `take`: the closure borrows `r`, which the overlay read above needs.
+            let gap = version >= 3 && r.first().is_some_and(|b| *b != 0);
+            Some((cursors, overlay, skipped, gap))
         })();
         match parsed {
-            Some((cursors, overlay, skipped)) => {
-                log::info!("resuming index from checkpoint ({} changes)", overlay.len());
+            Some((cursors, overlay, skipped, gap)) => {
+                log::info!(
+                    "resuming index from checkpoint ({} changes{})",
+                    overlay.len(),
+                    if gap { ", rebuild needed" } else { "" }
+                );
                 *self.overlay.lock() = overlay;
                 let mut changes = self.skipped.lock();
                 for key in skipped {
@@ -172,6 +209,14 @@ impl Shared {
                 }
                 drop(changes);
                 self.checkpointed.lock().clone_from(&cursors);
+                self.checkpoint_gap.store(gap, Ordering::Release);
+                if gap {
+                    // The saved index may be missing changes: a rebuild must replace it
+                    // before journal positions move on.
+                    let mut state = self.gap.lock();
+                    state.needed = true;
+                    state.epoch = state.epoch.wrapping_add(1);
+                }
                 *self.resumed_from.lock() = cursors;
             }
             None => log::info!("global search: checkpoint doesn't match index, ignored"),
