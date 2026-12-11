@@ -2254,7 +2254,7 @@ fn utc_offset(now: SystemTime) -> Option<i64> {
 fn format_local_time(time: SystemTime) -> Option<String> {
     let local = local_time(time)?;
     Some(format!(
-        "{:04}-{:02}-{:02} {:02}:{:02}",
+        "{:04}/{:02}/{:02} {:02}:{:02}",
         local.wYear, local.wMonth, local.wDay, local.wHour, local.wMinute
     ))
 }
@@ -2641,7 +2641,7 @@ mod tests {
     fn formats_time() {
         let t = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
         let s = WinShell.format_time(t);
-        assert!(s.starts_with("2023-11-1"), "{s}");
+        assert!(s.starts_with("2023/11/1"), "{s}");
     }
 
     #[test]

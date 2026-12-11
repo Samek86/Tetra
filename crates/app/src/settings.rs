@@ -1275,7 +1275,8 @@ pub(crate) struct Settings {
     pub(crate) group_rows: bool,
     /// Details view: folders get an expand arrow and list their contents indented below them.
     pub(crate) details_tree: bool,
-    /// Full date and time for modified dates instead of the short form ("Today 07:49").
+    /// Full date and time (`yyyy/MM/dd HH:mm`) instead of the short form ("Today 07:49").
+    /// On unless a settings file of this version turns it off.
     pub(crate) full_dates: bool,
     /// Visible columns in details view.
     pub(crate) show_modified: bool,
@@ -1510,7 +1511,7 @@ impl Default for Settings {
             show_protected: false,
             single_click: false,
             point_to_select: true,
-            full_dates: false,
+            full_dates: true,
             show_modified: true,
             show_created: false,
             column_widths: ColumnWidths::default(),
@@ -2175,7 +2176,7 @@ fn parse_settings(bytes: &[u8], path: &Path) -> Option<Settings> {
 /// Schema version of the settings file, written in it as `version`. A file without one is version
 /// 0: written by 0.11.0 or earlier, or by any version that doesn't know the key and so drops it.
 /// Raising it means adding the step to [`MIGRATIONS`].
-const SETTINGS_VERSION: u32 = 7;
+const SETTINGS_VERSION: u32 = 8;
 
 /// The migrations, in order: `MIGRATIONS[n]` brings a version-n file to version n + 1. Each gets
 /// the file's bytes (without a BOM) for keys that are no longer fields.
@@ -2187,6 +2188,7 @@ const MIGRATIONS: [fn(&mut Settings, &[u8]); SETTINGS_VERSION as usize] = [
     Settings::migrate_to_5,
     Settings::migrate_to_6,
     Settings::migrate_to_7,
+    Settings::migrate_to_8,
 ];
 
 /// Reads a settings file's contents (without a BOM): the fields, leniently, then the migrations
@@ -2379,6 +2381,13 @@ impl Settings {
         if !self.nav_hidden.iter().any(|key| key == pen) {
             self.nav_hidden.push(pen.to_owned());
         }
+    }
+
+    /// Version 7 to 8: modified dates show `yyyy/MM/dd HH:mm`, once. Files store every field, so
+    /// without this step an existing file would keep the old short default. A file already at
+    /// version 8 keeps whatever the user chose.
+    fn migrate_to_8(&mut self, _bytes: &[u8]) {
+        self.full_dates = true;
     }
 
     /// Settings from before 0.7 kept one window's tabs (`session`) and the last placement: they
@@ -4502,7 +4511,9 @@ mod tests {
         assert!(current.single_window);
         assert_eq!(current.menu_pin_owners["x"], "-");
         assert!(current.other.is_empty(), "the old key is still dropped");
-        assert_eq!(read(br#"{"version": 7}"#).version, 7);
+        assert!(read(br#"{"version": 7, "full_dates": false}"#).full_dates);
+        assert_eq!(read(br#"{"version": 8}"#).version, 8);
+        assert!(!read(br#"{"version": 8, "full_dates": false}"#).full_dates);
         assert_eq!(
             Settings::default().version,
             SETTINGS_VERSION,

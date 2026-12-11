@@ -11,6 +11,7 @@
 use std::cell::Cell;
 use std::ops::Range;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, Bounds, Context, ElementInputHandler, EntityInputHandler, Pixels, Point,
@@ -33,6 +34,10 @@ pub(super) struct ListIme {
     /// A space that came as a character is being sent on as the Space key: with no binding for
     /// that key, its character comes back here, and is dropped rather than sent on again.
     forwarding_space: Rc<Cell<bool>>,
+    /// When the Space key already opened Quick Look. The character Windows sends for that key
+    /// arrives next; sending it on again would close Quick Look at once. Shift+Space often has
+    /// no character, which is why only that chord seemed to work.
+    space_key: Cell<Option<Instant>>,
 }
 
 impl ListIme {
@@ -41,6 +46,19 @@ impl ListIme {
         let had = !self.marked.is_empty();
         self.marked.clear();
         had
+    }
+
+    /// The Space key just ran Quick Look.
+    pub(super) fn note_space_key(&self) {
+        self.space_key.set(Some(Instant::now()));
+    }
+
+    /// The Space key ran Quick Look a moment ago, so this character is that same press.
+    pub(super) fn consume_recent_space_key(&self) -> bool {
+        let Some(at) = self.space_key.take() else {
+            return false;
+        };
+        at.elapsed() < Duration::from_millis(200)
     }
 }
 
@@ -228,7 +246,7 @@ impl EntityInputHandler for Explorer {
         // typed as characters (VK_PACKET), so the Space key's binding (Quick Look) never saw it.
         // Outside a name being typed it is the key, bound as the user set it.
         if text == " " && !self.typeahead.is_typing(std::time::Instant::now()) {
-            if self.list_ime.forwarding_space.get() {
+            if self.list_ime.forwarding_space.get() || self.list_ime.consume_recent_space_key() {
                 return;
             }
             let forwarding = Rc::clone(&self.list_ime.forwarding_space);

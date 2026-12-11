@@ -315,6 +315,25 @@ fn left_and_right_step_through_the_items_in_quick_look(cx: &mut TestAppContext) 
     assert!(view.update(cx, |v, _| v.quick_look.open));
 }
 
+/// Space opens Quick Look once. The character Windows sends for that key must not close it.
+#[gpui::test]
+fn a_space_character_after_the_key_leaves_quick_look_open(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\q", vec![file("a.txt", 1)]);
+    fs.set_content(Path::new(r"C:\q\a.txt"), b"hello".to_vec());
+    let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), r"C:\q");
+    wait_until(cx, &view, "load", loaded(r"C:\q"));
+    cx.simulate_keystrokes("down space");
+    assert!(view.update(cx, |v, _| v.quick_look.open));
+    view.update_in(cx, |v, window, cx| {
+        gpui::EntityInputHandler::replace_text_in_range(v, None, " ", window, cx);
+    });
+    assert!(
+        view.update(cx, |v, _| v.quick_look.open),
+        "the space character is the same press"
+    );
+}
+
 fn saved_look(cx: &mut VisualTestContext) -> (Option<u16>, Option<u16>) {
     cx.update(|_, cx| {
         let settings = &crate::settings::SettingsStore::global(cx).read(cx).settings;

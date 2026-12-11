@@ -154,8 +154,14 @@ impl Sidebar {
             .rounded(theme::r_8())
             .cursor_pointer()
             .relative()
-            .when_some(tab.color, |d, color| d.bg(theme::tab_row_tint(color)))
-            .when(active, |d| {
+            .when_some(tab.color.filter(|_| !active), |d, color| {
+                d.bg(theme::tab_row_tint(color))
+            })
+            .when(active && tab.color.is_some(), |d| {
+                d.bg(theme::tab_row_selected(tab.color.unwrap_or_default()))
+                    .text_color(theme::tab_on_color())
+            })
+            .when(active && tab.color.is_none(), |d| {
                 let glide = &self.tabs_glide;
                 d.when(!glide.moving(), |d| d.child(here_layer()))
                     .child(glide.mark(here_look()))
@@ -333,9 +339,17 @@ impl Sidebar {
             .cursor_pointer()
             // Slides from the old position after a reorder (the offset is relative).
             .relative()
-            .when_some(tab.color, |d, color| d.bg(theme::tab_row_tint(color)))
+            .when_some(tab.color.filter(|_| !active), |d, color| {
+                d.bg(theme::tab_row_tint(color))
+            })
+            // A colored tab, when it is the current one, keeps a darker fill and white text.
+            // The paper highlight would wash that color out.
+            .when(active && tab.color.is_some(), |d| {
+                d.bg(theme::tab_row_selected(tab.color.unwrap_or_default()))
+                    .text_color(theme::tab_on_color())
+            })
             // The active tab shares the paper surface with the list; no colored bar on its left.
-            .when(active, |d| {
+            .when(active && tab.color.is_none(), |d| {
                 // Drawn by the tab once its highlight has travelled here (#605).
                 let glide = &self.tabs_glide;
                 d.when(!glide.moving(), |d| d.child(here_layer()))
@@ -523,8 +537,8 @@ impl TabRow {
     }
 }
 
-/// The pane count beside a tab's name: a small rounded rectangle in the accent, with the plain
-/// digit (2, 3 or 4) in a color that stays readable on it.
+/// The pane count beside a tab's name: the favorites bar's group chip, a quiet gray rounded
+/// rectangle with the digit in the normal text color (2, 3 or 4).
 fn pane_count_chip(n: u8) -> Div {
     div()
         .debug_selector(move || format!("tab-count-{n}"))
@@ -535,9 +549,9 @@ fn pane_count_chip(n: u8) -> Div {
         .h(theme::s_16())
         .min_w(theme::s_16())
         .px(theme::s_4())
-        .rounded(theme::r_4())
-        .bg(theme::signal())
+        .rounded(theme::r_8())
+        .bg(theme::wash())
         .text_size(theme::fs_12())
-        .text_color(theme::on_signal())
+        .text_color(theme::text())
         .child(n.to_string())
 }

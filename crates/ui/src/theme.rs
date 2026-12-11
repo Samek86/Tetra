@@ -362,6 +362,17 @@ pub fn tab_swatch(color: u32) -> Rgba {
 pub fn tab_row_tint(color: u32) -> Rgba {
     mix(frame(), tab_swatch(color), 0.18)
 }
+
+/// A selected tab row: the same preset, darkened so it reads as chosen and white text stays
+/// readable on the light presets (yellow, orange).
+pub fn tab_row_selected(color: u32) -> Rgba {
+    mix(tab_swatch(color), hex(0), 0.35)
+}
+
+/// Text and icons on [`tab_row_selected`].
+pub fn tab_on_color() -> Rgba {
+    hex(0xffffff)
+}
 // Width of the collapsed sidebar: a column of icons (#91).
 scaled!(rail_w, 52.);
 

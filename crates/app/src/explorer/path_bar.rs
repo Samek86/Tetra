@@ -47,6 +47,7 @@ use crate::assets::Icon;
 use crate::components::MenuRow;
 use crate::text_input::TextInput;
 use crate::theme::{self, UiFont as _};
+use crate::workspace::TooltipBelowExt;
 
 actions!(
     explorer,
@@ -1170,15 +1171,19 @@ impl Explorer {
         // On Home (#479) the bar reads "Home": no folder, so no levels, no trailing › and no
         // tag; the leading › still lists the drives and places to jump to.
         let on_home = self.path_bar.on_home();
-        let crumbs = if on_home {
-            vec![home_crumb()]
-        } else {
-            self.crumb_elements(compact, window, cx)
-        };
         let current_dir = self
             .display_path()
             .filter(|_| !on_home)
             .map(Path::to_path_buf);
+        // The full address, shown under the bar so a truncated path stays readable.
+        let address = current_dir
+            .as_ref()
+            .map(|path| SharedString::from(path.display().to_string()));
+        let crumbs = if on_home {
+            vec![home_crumb()]
+        } else {
+            self.crumb_elements(compact, address.clone(), window, cx)
+        };
         let open_menu = self.path_bar.popup.as_ref().map(|p| p.menu);
         // Leading ›: Home, Documents, the drives and network shares (left out while the bar is
         // shrunk).
@@ -1217,11 +1222,22 @@ impl Explorer {
                 )
             })
             .children(lead)
-            .child(div().flex().items_center().min_w_0().children(crumbs))
+            .child({
+                let row = div()
+                    .id("path-crumbs")
+                    .flex()
+                    .items_center()
+                    .min_w_0()
+                    .children(crumbs);
+                match &address {
+                    Some(address) => row.tooltip_below(address.clone()),
+                    None => row,
+                }
+            })
             .children(search_tag)
             .children(tail)
-            // The blank end: a click edits the path. Tooltip only here, so it doesn't cover the
-            // menus from segments and ›.
+            // The blank end: a click edits the path. The full address is a tooltip under the
+            // bar, so it does not cover the path or the › menus.
             .child(
                 div()
                     .id("path-blank")
@@ -1233,9 +1249,14 @@ impl Explorer {
                     .flex_1()
                     .min_w(if compact { theme::s_8() } else { path_blank_min() })
                     .h_full()
-                    .tooltip(|_, cx| {
-                        cx.new(|_| crate::workspace::Tooltip(t!("path.edit_tip").into_owned().into()))
+                    .map(|blank| match &address {
+                        Some(address) => blank.tooltip_below(address.clone()),
+                        None => blank.tooltip(|_, cx| {
+                            cx.new(|_| {
+                                crate::workspace::Tooltip(t!("path.edit_tip").into_owned().into())
+                            })
                             .into()
+                        }),
                     }),
             )
             .when(!compact, |bar| {
@@ -1273,6 +1294,7 @@ impl Explorer {
     fn crumb_elements(
         &self,
         compact: bool,
+        address: Option<SharedString>,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
@@ -1340,7 +1362,9 @@ impl Explorer {
                 let piece = match crumb {
                     // Collapsed levels: list them for direct jumps.
                     None => more_piece(i, hidden.clone(), cx),
-                    Some((label, target)) => crumb_piece(i, label, target, is_last, cx),
+                    Some((label, target)) => {
+                        crumb_piece(i, label, target, is_last, address.clone(), cx)
+                    }
                 };
                 div()
                     .debug_selector(move || format!("crumb-{i}"))
@@ -1759,6 +1783,7 @@ fn crumb_piece(
     label: String,
     target: PathBuf,
     is_last: bool,
+    address: Option<SharedString>,
     cx: &mut Context<Explorer>,
 ) -> AnyElement {
     // Takes drops into its folder, and a drag resting on it opens it (all but the last, which is
@@ -1831,6 +1856,7 @@ fn crumb_piece(
                 });
             }),
         )
+        .when_some(address, TooltipBelowExt::tooltip_below)
         .into_any_element()
 }
 

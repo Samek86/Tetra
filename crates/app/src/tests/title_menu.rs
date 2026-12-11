@@ -105,18 +105,16 @@ fn pair_and_split_buttons_follow_the_pane_count(cx: &mut TestAppContext) {
     );
 }
 
-/// Right-click on the title bar menu offers "Customize toolbar…", which opens the layout
-/// editor on that section. A locked button is read as a basic button and has no remove control.
+/// Right-click on the title bar offers "Customize toolbar…", which opens the editor.
+/// A locked button is read as a basic button and has no remove control.
 #[gpui::test]
-fn right_click_opens_the_toolbar_editor(cx: &mut TestAppContext) {
+fn the_title_bar_menu_opens_the_toolbar_editor(cx: &mut TestAppContext) {
     let (_ws, _shell, cx) = open(cx);
-    super::side_menus::right_click(cx, "title-menu");
-    assert!(
-        cx.debug_bounds("title-menu-customize").is_some(),
-        "the menu offers customize"
-    );
-    let at = cx.debug_bounds("title-menu-customize").unwrap().center();
-    cx.simulate_click(at, gpui::Modifiers::none());
+    super::side_menus::right_click(cx, "title-end");
+    let edit = t!("toolbar.edit").into_owned();
+    let rows = super::side_menus::labels(cx).expect("the title bar menu opens");
+    assert!(rows.contains(&edit), "{rows:?}");
+    super::side_menus::pick(cx, &edit);
     settle(cx);
     assert!(
         cx.debug_bounds("toolbar-editor").is_some(),

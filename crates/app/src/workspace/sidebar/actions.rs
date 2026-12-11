@@ -317,6 +317,7 @@ impl Workspace {
             SidebarAction::OpenSettings => {
                 self.open_settings(&super::super::OpenSettings, window, cx);
             }
+            SidebarAction::EditToolbar => self.open_title_menu_editor(window, cx),
             SidebarAction::OpenBookmarkManager => {
                 self.open_bookmark_manager(&super::super::OpenBookmarkManager, window, cx);
             }

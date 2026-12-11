@@ -86,7 +86,7 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::WindowMaximize => Icon::WinMax,
         A::WindowRestore => Icon::WinRestore,
         A::WindowClose => Icon::WinClose,
-        A::OpenSettings => Icon::Settings,
+        A::OpenSettings | A::EditToolbar => Icon::Settings,
         A::SetSidebarPeek(_) => Icon::Sidebar,
         A::Layout(action) => return action.glyph(),
         // The saved workspaces under "Save tabs as workspace…" are a list of names, set in under
@@ -167,7 +167,8 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         | A::SplitRight { .. }
         | A::SplitBelow { .. }
         | A::ClosePane { .. }
-        | A::OpenBookmarkManager => return None,
+        | A::OpenBookmarkManager
+        | A::EditToolbar => return None,
     })
 }
 
@@ -248,7 +249,7 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         | A::SplitBelow { .. }
         | A::ClosePane { .. } => 6,
         A::WindowMinimize | A::WindowMaximize | A::WindowRestore | A::WindowClose => 7,
-        A::OpenSettings | A::OpenBookmarkManager => 8,
+        A::OpenSettings | A::EditToolbar | A::OpenBookmarkManager => 8,
         A::ShelfToHere { .. } => 9,
         A::ShelfClear | A::ShelfRemove(_) => 10,
         A::HistoryJump { .. } | A::TimelineStep { .. } => 11,
@@ -1222,6 +1223,10 @@ impl Workspace {
             (
                 t!("bookmarks.manage").to_string().into(),
                 SidebarAction::OpenBookmarkManager,
+            ),
+            (
+                t!("toolbar.edit").to_string().into(),
+                SidebarAction::EditToolbar,
             ),
             (
                 t!("settings.menu").to_string().into(),
