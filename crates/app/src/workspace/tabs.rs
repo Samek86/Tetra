@@ -394,7 +394,7 @@ impl Workspace {
             grid,
             pinned: tab.pinned,
             color: tab.color,
-            name: tab.name.clone().filter(|_| tab.pinned),
+            name: tab.name.clone(),
             synced: tab.synced,
             paths,
             at: ix,
@@ -430,11 +430,11 @@ impl Workspace {
         let mut at = self.insert_tab(first, closed.at, true, window, cx);
         if let Some(tab) = self.tabs.get_mut(at) {
             tab.color = closed.color;
+            tab.name.clone_from(&closed.name);
         }
         if closed.pinned {
             // Back among the pinned tabs, where it was.
             self.tabs[at].pinned = true;
-            self.tabs[at].name = closed.name;
             at = self.move_tab(at, closed.at, cx);
             self.active = at;
         }
@@ -634,8 +634,6 @@ impl Workspace {
             return;
         };
         tab.pinned = !tab.pinned;
-        // The name goes with the pin.
-        tab.name = None;
         // The flag is already flipped: the count now includes (or leaves out) this tab.
         let pinned = self.tabs.iter().filter(|t| t.pinned).count();
         let to = if self.tabs[ix].pinned {
@@ -663,14 +661,19 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Pinned tabs keep their folder: their panes send moves elsewhere to a new tab. Run on
-    /// pinning and before every paint (sessions, workspaces and Ctrl+Shift+T bring pins back).
+    /// Pinned tabs keep their folder: their panes send moves elsewhere to a new tab. A split
+    /// tab's panes are told they share the tab, so an address typed in one bar moves that pane.
+    /// Run on pinning and before every paint (sessions, workspaces and Ctrl+Shift+T bring pins
+    /// back).
     pub(super) fn sync_locks(&self, cx: &mut Context<Self>) {
         for tab in &self.tabs {
+            let split = tab.is_split();
             for pane in &tab.panes {
-                if pane.view.read(cx).locked != tab.pinned {
+                let view = pane.view.read(cx);
+                if view.locked != tab.pinned || view.in_split != split {
                     pane.view.update(cx, |e, cx| {
                         e.locked = tab.pinned;
+                        e.in_split = split;
                         cx.notify();
                     });
                 }

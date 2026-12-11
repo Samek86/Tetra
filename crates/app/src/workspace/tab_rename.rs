@@ -1,6 +1,7 @@
-//! Naming a pinned tab in place, on the strip or in the vertical list. The name is Arke's own: it
-//! is shown instead of the folder's name, saved with the pin (`SessionTab::name`) and gone when the
-//! tab is unpinned. Typing nothing, or the folder's own name, brings the folder's name back.
+//! Naming a tab in place, on the strip or in the vertical list. The name is the tab's own: it is
+//! shown instead of the folder's name, saved with the tab (`SessionTab::name`), and kept when the
+//! folder changes, when the tab is split, and when the lock is cleared. Typing nothing, or the
+//! folder's own name, brings the folder's name back.
 
 use gpui::{AppContext as _, Context, Entity, Focusable as _, Subscription, Window};
 
@@ -19,14 +20,14 @@ pub(super) struct TabRename {
 }
 
 impl Workspace {
-    /// Starts renaming tab `ix` if it is pinned. A page over the active pane is left alone.
+    /// Starts renaming tab `ix`. A page over the active pane is left alone.
     pub(super) fn start_tab_rename(
         &mut self,
         ix: usize,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(tab) = self.tabs.get(ix).filter(|t| t.pinned) else {
+        let Some(tab) = self.tabs.get(ix) else {
             return;
         };
         if self.page_title(tab.view().entity_id()).is_some() {
@@ -83,7 +84,7 @@ impl Workspace {
         };
         let typed = rename.input.read(cx).committed_text().trim().to_owned();
         let name = (!typed.is_empty() && typed != rename.default).then_some(typed);
-        if let Some(tab) = self.tabs.iter_mut().find(|t| t.id == rename.id && t.pinned) {
+        if let Some(tab) = self.tabs.iter_mut().find(|t| t.id == rename.id) {
             tab.name = name;
         }
         self.focus_active(window, cx);

@@ -604,10 +604,13 @@ impl Explorer {
     }
 
     /// Opens `target` picked or typed in the path bar: here, or on Home through the workspace,
-    /// which closes the page as for a folder picked on it (#479).
+    /// which closes the page as for a folder picked on it (#479). A split tab's bar moves this
+    /// pane even when the tab is locked.
     pub(super) fn open_from_path_bar(&mut self, target: PathBuf, cx: &mut Context<Self>) {
         if self.path_bar.on_home() {
             cx.emit(ExplorerEvent::PathFromHome(target));
+        } else if self.in_split {
+            self.navigate_unlocked(target, NavKind::New, cx);
         } else {
             self.navigate(target, NavKind::New, cx);
         }

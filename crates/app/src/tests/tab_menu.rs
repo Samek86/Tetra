@@ -184,28 +184,38 @@ fn close_duplicate_tabs_spares_pinned_tabs(cx: &mut TestAppContext) {
     assert_eq!(ws.update(cx, |ws, cx| pinned_tabs(ws, cx)), [true, false]);
 }
 
-/// Only a pinned tab has "Rename"; the name replaces the folder's, is saved with the pin, and goes
-/// when it is cleared (#roadmap: rename pinned tabs).
+/// A tab's menu renames it. The name replaces the folder's and is saved with the tab, locked
+/// or not, and a split tab can be named too.
 #[gpui::test]
-fn a_pinned_tab_is_renamed_from_its_menu(cx: &mut TestAppContext) {
+fn a_tab_is_renamed_from_its_menu(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx, &[r"C:\a", r"C:\b"]);
     layout(cx, TabLayout::Horizontal);
     let rename = t!("menu.rename").into_owned();
-    assert!(!menu(cx, 1).contains(&rename), "an unpinned tab has none");
+    assert!(
+        menu(cx, 1).contains(&rename),
+        "an unlocked tab can be named"
+    );
 
-    // b pinned: it goes first.
-    pin(&ws, cx, 1);
-    assert!(menu(cx, 0).contains(&rename));
-    side_menus::run_tab_menu(cx, 0, &rename);
+    side_menus::run_tab_menu(cx, 1, &rename);
     cx.simulate_input("Docs");
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    assert_eq!(tab_names(cx), ["Docs", "a"]);
+    assert_eq!(tab_names(cx), ["a", "Docs"]);
     assert_eq!(
         given_names(&ws, cx),
-        [Some("Docs".to_owned()), None],
-        "saved with the pin"
+        [None, Some("Docs".to_owned())],
+        "saved with the tab"
     );
+    assert_eq!(
+        ws.update(cx, |ws, cx| pinned_tabs(ws, cx)),
+        [false, false],
+        "naming does not lock the tab"
+    );
+
+    // Locking moves it first; the name stays.
+    pin(&ws, cx, 1);
+    assert_eq!(tab_names(cx), ["Docs", "a"]);
+    assert!(menu(cx, 0).contains(&rename));
 
     // Escape leaves it as it was.
     side_menus::run_tab_menu(cx, 0, &rename);
@@ -222,9 +232,9 @@ fn a_pinned_tab_is_renamed_from_its_menu(cx: &mut TestAppContext) {
     assert_eq!(given_names(&ws, cx), [None, None]);
 }
 
-/// A name goes with the pin: unpinning drops it, and a closed named tab comes back named.
+/// A name stays when the tab is unlocked, and a closed named tab comes back named.
 #[gpui::test]
-fn a_name_goes_with_the_pin(cx: &mut TestAppContext) {
+fn a_name_stays_when_the_tab_is_unlocked(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx, &[r"C:\a", r"C:\b"]);
     let rename = t!("menu.rename").into_owned();
     pin(&ws, cx, 1);
@@ -245,9 +255,49 @@ fn a_name_goes_with_the_pin(cx: &mut TestAppContext) {
     );
 
     pin(&ws, cx, 0);
-    assert_eq!(tab_names(cx), ["b", "a"], "unpinned: the folder's name");
+    assert_eq!(
+        tab_names(cx),
+        ["Docs", "a"],
+        "unlocked: the given name stays"
+    );
     pin(&ws, cx, 0);
-    assert_eq!(tab_names(cx), ["b", "a"], "pinned again: not named");
+    assert_eq!(tab_names(cx), ["Docs", "a"], "locked again: still named");
+}
+
+/// A split tab is named from its menu, and browsing one pane leaves that name.
+#[gpui::test]
+fn a_split_tab_keeps_the_name_it_was_given(cx: &mut TestAppContext) {
+    let (ws, cx) = window(cx, &[r"C:\a", r"C:\b"]);
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    view.update(cx, |_, cx| cx.emit(ExplorerEvent::SplitRight));
+    cx.run_until_parked();
+    let rename = t!("menu.rename").into_owned();
+    assert!(menu(cx, 1).contains(&rename), "a split tab can be named");
+    side_menus::run_tab_menu(cx, 1, &rename);
+    cx.simulate_input("Pair");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(tab_names(cx), ["a", "Pair"]);
+    let right = ws.update(cx, |ws, _| ws.pane_views()[1].clone());
+    right.update(cx, |e, cx| e.navigate(p(r"C:\a"), NavKind::New, cx));
+    wait_until(cx, &right, "the pane moved", loaded(r"C:\a"));
+    assert_eq!(tab_names(cx), ["a", "Pair"], "the name stays");
+    assert_eq!(ws.update(cx, |ws, _| ws.tab_views().count()), 2);
+}
+
+/// The empty room under the tabs closes every unlocked tab, and does not offer to expand a tree.
+#[gpui::test]
+fn the_empty_tab_column_closes_every_tab(cx: &mut TestAppContext) {
+    let (ws, cx) = window(cx, &[r"C:\a", r"C:\b"]);
+    side_menus::right_click(cx, "tab-list-end");
+    let rows = side_menus::labels(cx).expect("the empty room opens a menu");
+    let follow = t!("sidebar.follow_folder").into_owned();
+    let close_all = t!("sidebar.close_all_tabs").into_owned();
+    assert!(!rows.contains(&follow), "{rows:?}");
+    assert!(rows.contains(&close_all), "{rows:?}");
+    side_menus::pick(cx, &close_all);
+    cx.run_until_parked();
+    assert_eq!(ws.update(cx, |ws, _| ws.tab_views().count()), 1);
 }
 
 /// A named pinned tab in a saved session comes back named, and a session saved before names

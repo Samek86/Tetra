@@ -366,7 +366,6 @@ impl Workspace {
             let view = tab.view();
             tab.name
                 .clone()
-                .filter(|_| tab.pinned)
                 .or_else(|| self.page_title(view.entity_id()).map(|(title, _)| title))
                 .unwrap_or_else(|| view.read(cx).folder_title().to_string())
         });
@@ -490,7 +489,7 @@ impl Workspace {
         tab.synced = saved.synced && tab.is_pair();
         tab.pinned = saved.pinned;
         tab.color = saved.color;
-        tab.name = saved.name.clone().filter(|_| saved.pinned);
+        tab.name.clone_from(&saved.name);
         // The folders that were expanded in each side's list open again once it is listed (#760).
         for (pane, (path, names)) in tab
             .panes

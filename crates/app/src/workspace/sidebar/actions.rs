@@ -118,7 +118,6 @@ impl Workspace {
             }
             SidebarAction::SetSidebarPeek(on) => Self::set_sidebar_peek(on, cx),
             SidebarAction::Layout(layout) => self.run_layout_action(layout, window, cx),
-            SidebarAction::ToggleFollow(on) => self.set_follow(!on, cx),
             SidebarAction::OpenFile(path) => {
                 crate::search_history::SearchHistory::record(&path, false, cx);
                 let shell = Arc::clone(&self.services.shell);

@@ -56,7 +56,7 @@ impl Workspace {
                 if tab.color.is_none() {
                     tab.color = saved.color;
                 }
-                if tab.pinned && tab.name.is_none() {
+                if tab.name.is_none() {
                     tab.name = saved.name;
                 }
             }
@@ -150,7 +150,7 @@ impl Workspace {
             if let Some(tab) = self.tabs.get_mut(tab_ix) {
                 tab.pinned = saved.pinned;
                 tab.color = saved.color;
-                tab.name = saved.name.clone().filter(|_| saved.pinned);
+                tab.name.clone_from(&saved.name);
                 tab.synced = saved.synced && tab.is_pair();
             }
             self.mark_restored_panes(tab_ix, saved, cx);

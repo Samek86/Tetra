@@ -1161,21 +1161,6 @@ impl Workspace {
         })
         .detach();
     }
-
-    /// Turns the tree's following of the current folder on or off (#416). Turned on, the tree
-    /// opens to the folder at once; turned off, it stays as it is.
-    pub(super) fn set_follow(&mut self, on: bool, cx: &mut Context<Self>) {
-        SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(|st| st.sidebar_follow = on, cx);
-        });
-        if on {
-            // The folder was followed before: forget it, so the tree opens to it again.
-            self.sidebar.update(cx, |s, _| s.followed = None);
-            let here = self.sidebar_here(cx);
-            self.follow_tree(here, cx);
-        }
-        cx.notify();
-    }
 }
 
 impl Sidebar {

@@ -450,3 +450,77 @@ fn path_bar_file_path_opens_file_and_selects_it(cx: &mut TestAppContext) {
         );
     });
 }
+
+/// Types `path` in the active pane's address bar and presses Enter.
+fn type_address(cx: &mut VisualTestContext, path: &str) {
+    cx.simulate_keystrokes("ctrl-l");
+    cx.simulate_input(path);
+    cx.simulate_keystrokes("enter");
+}
+
+/// A split tab: an address typed in a pane's bar moves that pane. It does not open a tab.
+#[gpui::test]
+fn a_typed_address_moves_the_pane_of_a_split_tab(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\left", vec![file("a.txt", 1)]);
+    fs.insert_dir(r"C:\right", vec![file("b.txt", 1)]);
+    fs.insert_dir(r"C:\typed", vec![file("c.txt", 1)]);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\left");
+    let left = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &left, "left", loaded(r"C:\left"));
+    left.update(cx, |_, cx| cx.emit(ExplorerEvent::SplitRight));
+    cx.run_until_parked();
+    let right = ws.update(cx, |ws, _| ws.pane_views()[1].clone());
+    right.update(cx, |e, cx| {
+        e.navigate(PathBuf::from(r"C:\right"), NavKind::New, cx);
+    });
+    wait_until(cx, &right, "right", loaded(r"C:\right"));
+    type_address(cx, r"C:\typed");
+    wait_until(cx, &right, "typed", loaded(r"C:\typed"));
+    ws.update(cx, |ws, cx| {
+        assert_eq!(ws.tab_views().count(), 1, "the address stays in this tab");
+        assert_eq!(
+            right.read(cx).display_path().map(Path::to_path_buf),
+            Some(PathBuf::from(r"C:\typed"))
+        );
+        assert_eq!(
+            left.read(cx).display_path().map(Path::to_path_buf),
+            Some(PathBuf::from(r"C:\left"))
+        );
+    });
+}
+
+/// A locked split tab keeps both folders when a folder is opened from the list. An address
+/// typed in one pane's bar still moves that pane.
+#[gpui::test]
+fn a_typed_address_moves_a_locked_split_pane(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\left", vec![file("a.txt", 1)]);
+    fs.insert_dir(r"C:\right", vec![file("b.txt", 1)]);
+    fs.insert_dir(r"C:\typed", vec![file("c.txt", 1)]);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\left");
+    let left = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &left, "left", loaded(r"C:\left"));
+    left.update(cx, |_, cx| cx.emit(ExplorerEvent::SplitRight));
+    cx.run_until_parked();
+    let right = ws.update(cx, |ws, _| ws.pane_views()[1].clone());
+    right.update(cx, |e, cx| {
+        e.navigate(PathBuf::from(r"C:\right"), NavKind::New, cx);
+    });
+    wait_until(cx, &right, "right", loaded(r"C:\right"));
+    ws.update(cx, |ws, cx| ws.toggle_pin(0, cx));
+    cx.run_until_parked();
+    type_address(cx, r"C:\typed");
+    wait_until(cx, &right, "typed", loaded(r"C:\typed"));
+    ws.update(cx, |ws, cx| {
+        assert_eq!(ws.tab_views().count(), 1, "the address stays in this tab");
+        assert_eq!(
+            right.read(cx).display_path().map(Path::to_path_buf),
+            Some(PathBuf::from(r"C:\typed"))
+        );
+        assert_eq!(
+            left.read(cx).display_path().map(Path::to_path_buf),
+            Some(PathBuf::from(r"C:\left"))
+        );
+    });
+}

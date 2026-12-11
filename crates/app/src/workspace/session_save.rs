@@ -116,7 +116,7 @@ impl Workspace {
                 rowr,
                 pinned: tab.pinned,
                 color: tab.color,
-                name: tab.name.clone().filter(|_| tab.pinned),
+                name: tab.name.clone(),
                 synced: tab.synced && panes.len() == 2,
                 home: self.tab_has_home(ix),
                 page: self.tab_page(ix),
@@ -202,7 +202,7 @@ impl Workspace {
             if saved_tab.heights != heights || saved_tab.colr != colr || saved_tab.rowr != rowr {
                 return false;
             }
-            let own_name = tab.name.as_deref().filter(|_| tab.pinned);
+            let own_name = tab.name.as_deref();
             if saved_tab.panes.len() != panes
                 || have != want
                 || saved_tab.name.as_deref() != own_name

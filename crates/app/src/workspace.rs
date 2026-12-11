@@ -235,8 +235,8 @@ struct Tab {
     pinned: bool,
     /// Soft row tint, `0xRRGGBB`, or none.
     color: Option<u32>,
-    /// A pinned tab's own name, shown instead of its folder's and saved with the pin. Only
-    /// meaningful while `pinned`; `None` shows the folder's name.
+    /// The tab's own name, shown instead of its folder's. Kept when the folder changes, when
+    /// the tab is split, and when the lock is cleared. `None` shows the folder's name.
     name: Option<String>,
     /// Dual pane: synchronized browsing.
     synced: bool,
