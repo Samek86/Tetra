@@ -2926,6 +2926,17 @@ basket.missing:
   ru: "Нет на месте"
   fr: Introuvable
   ko: "찾을 수 없음"
+basket.remove:
+  en: Remove
+  zh-TW: 移除
+  zh-CN: 移除
+  de: Entfernen
+  es: Quitar
+  pt-BR: Remover
+  ja: 削除
+  ru: "Убрать"
+  fr: Retirer
+  ko: "빼기"
 basket.reveal:
   en: Open location
   zh-TW: 開啟位置

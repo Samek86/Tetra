@@ -958,7 +958,7 @@ impl Explorer {
         ));
         if !targets.is_empty() {
             entries.push(item(
-                t!("menu.batch_rename"),
+                lab("batch_rename", t!("menu.batch_rename")),
                 Some("Ctrl+Shift+R"),
                 C::BatchRename,
             ));

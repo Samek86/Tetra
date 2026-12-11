@@ -1782,6 +1782,17 @@ access.shelf:
   ru: "Л"
   fr: "L"
   ko: "L"
+access.batch_rename:
+  en: "Z"
+  zh-TW: "Z"
+  zh-CN: "Z"
+  de: "Q"
+  es: "H"
+  pt-BR: "U"
+  ja: "Z"
+  ru: "Z"
+  fr: "K"
+  ko: "Z"
 access.tags:
   en: "J"
   zh-TW: "J"

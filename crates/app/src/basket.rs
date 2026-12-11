@@ -14,7 +14,7 @@ use rust_i18n::t;
 
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
-use crate::components::{Button, ButtonSize, ButtonVariant};
+use crate::components::{Button, ButtonSize, ButtonVariant, IconButton, IconButtonSize};
 use crate::explorer::caption_buttons;
 use crate::folder_views::folder_key;
 use crate::shelf::{ShelfItem, ShelfStore};
@@ -329,28 +329,23 @@ fn row(
 }
 
 fn remove_button(path: PathBuf, cx: &mut Context<BasketWindow>) -> gpui::AnyElement {
-    div()
-        .id(format!("basket-remove-{}", folder_key(&path)))
-        .size(theme::s_16())
-        .flex()
-        .items_center()
-        .justify_center()
-        .cursor_pointer()
-        .on_mouse_down(
-            gpui::MouseButton::Left,
-            cx.listener(move |this, _, _, cx| {
-                cx.stop_propagation();
-                this.selected.remove(&folder_key(&path));
-                this.store.update(cx, |store, cx| store.remove(&path, cx));
-            }),
-        )
-        .child(
-            svg()
-                .path(Icon::Close.path())
-                .size(theme::s_8())
-                .text_color(theme::text_subtle()),
-        )
-        .into_any_element()
+    IconButton::new(
+        format!("basket-remove-{}", folder_key(&path)),
+        Icon::Close,
+        t!("basket.remove"),
+    )
+    .size(IconButtonSize::Small)
+    .quiet()
+    .into_div()
+    .on_mouse_down(
+        gpui::MouseButton::Left,
+        cx.listener(move |this, _, _, cx| {
+            cx.stop_propagation();
+            this.selected.remove(&folder_key(&path));
+            this.store.update(cx, |store, cx| store.remove(&path, cx));
+        }),
+    )
+    .into_any_element()
 }
 
 fn footer(count: usize, cx: &mut Context<BasketWindow>) -> gpui::AnyElement {

@@ -244,38 +244,38 @@ mod access_tests {
         (
             "folder",
             "open open_tab new search_folder fav_add terminal terminal_admin compress move_new new_window shelf \
-         tags copy_path reveal props more new_folder cut copy rename delete copy_rel link keep \
+         batch_rename tags copy_path reveal props more new_folder cut copy rename delete copy_rel link keep \
          free",
         ),
         (
             "folder_rm",
             "open open_tab new search_folder fav_remove terminal terminal_admin compress move_new new_window \
-         shelf tags copy_path reveal props more new_folder cut copy rename delete copy_rel link \
+         shelf batch_rename tags copy_path reveal props more new_folder cut copy rename delete copy_rel link \
          keep free",
         ),
         (
             "file_archive",
-            "open compress move_new choose_app shelf tags copy_path reveal props more cut copy rename \
+            "open compress move_new choose_app shelf batch_rename tags copy_path reveal props more cut copy rename \
          delete extract_to extract_here copy_rel link keep free",
         ),
         (
             "files_archives",
-            "open compress move_new shelf tags copy_path reveal props more cut copy rename delete \
+            "open compress move_new shelf batch_rename tags copy_path reveal props more cut copy rename delete \
          extract_each extract_here copy_rel keep free",
         ),
         (
             "file_image",
-            "open compress move_new choose_app shelf tags copy_path reveal props more cut copy rename \
+            "open compress move_new choose_app shelf batch_rename tags copy_path reveal props more cut copy rename \
          delete set_bg copy_rel link keep free",
         ),
         (
             "file_json",
-            "open compress move_new choose_app shelf tags copy_path reveal props more cut copy rename \
+            "open compress move_new choose_app shelf batch_rename tags copy_path reveal props more cut copy rename \
          delete import copy_rel link keep free",
         ),
         (
             "file_lnk",
-            "open compress move_new choose_app shelf tags copy_path reveal props more cut copy rename \
+            "open compress move_new choose_app shelf batch_rename tags copy_path reveal props more cut copy rename \
          delete file_location copy_rel link keep free",
         ),
         (
@@ -364,7 +364,7 @@ mod access_tests {
          new_window=menu.open_new_window link=menu.go_to_link_target \
          file_location=menu.open_file_location choose_app=menu.open_with_menu \
          choose_other=menu.choose_another_app \
-         shelf=menu.add_to_shelf tags=menu.tags tags_new=menu.tags_new \
+         shelf=menu.add_to_shelf batch_rename=menu.batch_rename tags=menu.tags tags_new=menu.tags_new \
          tags_clear=menu.tags_clear copy_path=menu.copy_path copy_rel=menu.copy_relative_path \
          reveal=menu.reveal_in_explorer props=menu.properties more=menu.more_options \
          keep=menu.keep_on_device free=menu.free_up_space cut=menu.cut copy=menu.copy \
@@ -466,7 +466,7 @@ mod access_tests {
 
     /// Letters taken from File Explorer that its own words have and ours don't: "Pin to Quick
     /// access" is Q there, and so is our "Add to favorites" (#702), shown as `(Q)` after the text.
-    const AFTER_THE_TEXT: [(&str, &str); 9] = [
+    const AFTER_THE_TEXT: [(&str, &str); 17] = [
         ("en", "fav_add"),
         ("en", "fav_remove"),
         // "Tags" / "Метки" have no free letter left in the selection menus.
@@ -478,6 +478,16 @@ mod access_tests {
         ("es", "terminal_admin"),
         ("pt-BR", "terminal_admin"),
         ("fr", "terminal_admin"),
+        // The new shelf labels have no H or G left, and those stay the shelf keys.
+        ("de", "shelf"),
+        ("es", "shelf"),
+        // The selection menus already use every letter of "Batch rename".
+        ("en", "batch_rename"),
+        ("de", "batch_rename"),
+        ("es", "batch_rename"),
+        ("pt-BR", "batch_rename"),
+        ("fr", "batch_rename"),
+        ("ru", "batch_rename"),
     ];
 
     /// A letter that is not in its label would fall back to `(K)` after the text, which is right
