@@ -124,21 +124,6 @@ pub(super) enum SidebarAction {
     SwitchToTab(usize),
     /// A new tab, from the "All tabs" list when the title row had no room for "+".
     NewTab,
-    /// The Workspaces panel, from the "All tabs" list when the title row had no room for its
-    /// button.
-    OpenWorkspaces,
-    /// "Save tabs as workspace…" in a tab's menu and the Tabs heading's: the Workspaces panel,
-    /// its name box offering a name made from the tabs.
-    SaveWorkspace,
-    /// A saved workspace listed in a tab's menu, opened in one step; `tabs`: how many it has,
-    /// shown beside its name.
-    OpenWorkspace {
-        name: String,
-        tabs: usize,
-    },
-    /// "More workspaces…" after the saved workspaces a tab's menu lists, when there are more:
-    /// the Workspaces panel.
-    MoreWorkspaces,
     /// The command palette (Ctrl+Shift+P), from a tab's menu with the tabs in the title bar.
     OpenCommandPalette,
     /// The tabs go to the sidebar, from a tab's menu with the tabs in the title bar (the strip's
@@ -168,6 +153,23 @@ pub(super) enum SidebarAction {
     WindowRestore,
     WindowClose,
     OpenSettings,
+    /// The gear menu sets the theme. `on` is the mode in use, so that row is checked.
+    SetTheme {
+        mode: crate::settings::ThemeMode,
+        on: bool,
+    },
+    /// The gear menu shows or hides hidden items. `on` is checked.
+    GearHidden {
+        on: bool,
+    },
+    /// The gear menu shows or hides the preview pane. `on` is checked.
+    GearPreview {
+        on: bool,
+    },
+    /// The gear menu shows or hides file name extensions. `on` is checked.
+    GearExtensions {
+        on: bool,
+    },
     /// The title-bar menu editor (`toolbar_editor.rs`).
     EditToolbar,
     /// The bookmark manager, as a tab. A tab already showing it is focused.
@@ -249,7 +251,7 @@ pub(super) struct SidebarProps {
     pub(super) home_open: bool,
     /// The Recycle Bin is showing in the active tab: its row is marked like the current folder.
     pub(super) recycle_open: bool,
-    /// Settings is showing in the active tab: its button is marked, and clicking it closes it.
+    /// Settings is showing in the active tab: its button is marked.
     pub(super) settings_open: bool,
     /// The bookmark manager is showing in the active tab.
     pub(super) manager_open: bool,
@@ -261,8 +263,6 @@ pub(super) struct SidebarProps {
     pub(super) view: Option<Entity<Explorer>>,
     /// Back's and Forward's tooltips, naming the folders they go to (`Workspace::nav_tip`).
     pub(super) nav_tips: (String, String),
-    /// The saved workspace this window shows, named after the Tabs heading (#269).
-    pub(super) workspace_name: Option<String>,
     /// The window's tabs.
     pub(super) tabs: TabsSnapshot,
 }
@@ -487,7 +487,7 @@ impl Sidebar {
             props: SidebarProps::default(),
             view_watch: None,
             _stores_watch: crate::redraw::follow(
-                Stores::SETTINGS | Stores::SHELF | Stores::WORKSPACES | Stores::UPDATE,
+                Stores::SETTINGS | Stores::SHELF | Stores::UPDATE,
                 cx,
             ),
             tree: Tree::default(),
@@ -971,7 +971,6 @@ impl Workspace {
             welcome_open: self.welcome_open(),
             view: Some(self.active_view().clone()),
             nav_tips: (self.nav_tip(true, cx), self.nav_tip(false, cx)),
-            workspace_name: self.shown_workspace_name(cx),
             tabs,
         }
     }

@@ -104,22 +104,6 @@ impl Workspace {
                 Source::Place,
             );
         }
-        // Saved workspaces last: they show once their name is typed (workspace/saved.rs).
-        let saved: Vec<String> = crate::saved_workspaces::WorkspaceStore::global(cx)
-            .read(cx)
-            .workspaces()
-            .list()
-            .iter()
-            .map(|w| w.name.clone())
-            .collect();
-        for name in saved {
-            push(
-                name.clone(),
-                None,
-                Target::Workspace(name),
-                Source::Workspace,
-            );
-        }
         let shell = Arc::clone(&self.services.shell);
         let settings = SettingsStore::global(cx).read(cx).settings.clone();
         let pair = self.tabs.get(self.active).is_some_and(super::Tab::is_pair);
@@ -212,10 +196,6 @@ impl Workspace {
                 None => return,
             },
             Target::Path(path) => path.clone(),
-            Target::Workspace(name) => {
-                self.open_saved_workspace(name, window, cx);
-                return;
-            }
             Target::Command(id) => {
                 Self::run_command(id, window, cx);
                 return;

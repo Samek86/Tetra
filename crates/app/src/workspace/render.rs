@@ -10,8 +10,8 @@ use rust_i18n::t;
 use super::tooltips::note_menu_open;
 use super::{
     ClosePane, CompareFolders, DuplicateTab, GoHome, OpenFolderWatch, OpenPalette, OpenSetupGuide,
-    OpenTerminal, OpenWorkspaces, SelectDifferences, ToggleSyncBrowsing, Workspace, drag_area,
-    sidebar, strip_drag_area, tabmove, tabstrip, update_page,
+    OpenTerminal, SelectDifferences, ToggleSyncBrowsing, Workspace, drag_area, sidebar,
+    strip_drag_area, tabmove, tabstrip, update_page,
 };
 use crate::a11y::A11yExt as _;
 use crate::theme::{self, UiFont as _};
@@ -152,9 +152,6 @@ impl Render for Workspace {
             }))
             .on_action(cx.listener(|this, _: &SelectDifferences, _, cx| {
                 this.select_differences(this.active, cx);
-            }))
-            .on_action(cx.listener(|this, _: &OpenWorkspaces, window, cx| {
-                this.open_workspaces(window, cx);
             }))
             .on_action(cx.listener(|this, _: &OpenSetupGuide, window, cx| {
                 this.open_welcome(false, None, window, cx);
@@ -302,7 +299,6 @@ impl Render for Workspace {
             .children(self.render_updated_notice(cx))
             .children(self.dialogs.net())
             .children(self.dialogs.archive_password())
-            .children(self.saved.panel())
             .children(self.palette.open.as_ref().map(|(palette, _)| {
                 // Ctrl+T: clicking the backdrop closes it.
                 let veil = div()
@@ -593,7 +589,7 @@ impl Workspace {
             .debug_selector(|| "tab-strip".to_owned())
             .relative()
             .child(self.tab_area_recorder(tabmove::AreaPart::Strip))
-            .a11y(gpui::Role::TabList, self.tabs_label(cx))
+            .a11y(gpui::Role::TabList, t!("sidebar.tabs").into_owned())
             // Dropping a tab between tabs or on the empty space to the right moves it to the end.
             .on_drop(cx.listener(Self::drop_tab_at_end))
             // Tabs closed with the mouse keep their widths until the pointer leaves (#488).
@@ -687,13 +683,6 @@ impl Workspace {
                 .h_full()
                 .into_any_element(),
         ];
-        // The saved workspace this window shows, muted before its button (#269).
-        end.extend(self.workspace_label(cx).map(|label| {
-            label
-                .max_w(crate::theme::scaled_px(160.))
-                .into_any_element()
-        }));
-        end.push(Self::workspaces_button(cx.entity().downgrade()).into_any_element());
         end.push(sidebar::tab_layout_button(true).into_any_element());
         // After the tabs, so it reads their layout of this frame.
         end.push(self.strip_watch(edges));

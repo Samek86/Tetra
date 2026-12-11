@@ -285,7 +285,7 @@ pub(crate) enum ThemeMode {
     Dark,
 }
 
-/// Accent color for selection, focus and buttons. Stored as a string: `"arke"` (default orange),
+/// Accent color for selection, focus and buttons. Stored as a string: `"arke"` (default teal),
 /// `"windows"` (system accent) or `"#rrggbb"`. Anything else falls back to the default.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(from = "String", into = "String")]
@@ -3224,13 +3224,13 @@ mod tests {
             ["refresh", crate::layout::Item::EditLayout.key()]
         );
         assert!(
-            arranged.title_menu.iter().any(|k| k == "new_file"),
-            "the old pane bar is copied, and New file is put back: {:?}",
+            !arranged.title_menu.iter().any(|k| k == "new_file"),
+            "the old pane bar had no New file button: {:?}",
             arranged.title_menu
         );
-        // Cut was hidden on the pane bar. It is locked, so the title bar still has it.
+        // Cut was hidden on the pane bar, so it stays off the title bar.
         assert!(
-            arranged.title_menu.iter().any(|k| k == "cut"),
+            !arranged.title_menu.iter().any(|k| k == "cut"),
             "{:?}",
             arranged.title_menu
         );

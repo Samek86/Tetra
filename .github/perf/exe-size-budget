@@ -15,6 +15,8 @@
 # 58,010,000).
 # File tags add the same code. The thin build grew by 463,872, so this budget rises by the
 # same 500,000 as the thin one (58,010,000 to 58,510,000).
+# Pretendard JP Variable is embedded as the UI font. The thin build grew by 12,140,272,
+# so this budget rises by the same 12,640,000 as the thin one (58,510,000 to 71,150,000).
 # Raising it is a deliberate change: do it in the pull request that adds the weight, with a reason
 # in the commit message.
-58510000
+71150000

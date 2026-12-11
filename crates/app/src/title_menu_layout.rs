@@ -1,10 +1,8 @@
 //! The title bar menu as the user arranged it: which buttons show, and in what order.
 //!
-//! Locked buttons ([`CORE`]) can move but never leave the row. Everything else can be taken off
-//! or added from the palette. A separator (`"|"`) may appear any number of times. An empty stored
-//! list is the built-in row. Unknown keys are skipped. On every read, each locked button is
-//! present exactly once: a missing one is inserted after the locked button before it in
-//! [`CORE`].
+//! Every button can move, leave the row, or come back from the palette. A separator (`"|"`) may
+//! appear any number of times. An empty stored list is the built-in row. Unknown keys are
+//! skipped. A command is kept once: the first copy stays.
 
 use rust_i18n::t;
 
@@ -47,19 +45,7 @@ pub(crate) enum TitleItem {
     Separator,
 }
 
-/// Locked buttons, in the order a missing one is put back. They can be reordered; they cannot
-/// be removed.
-pub(crate) const CORE: [TitleCmd; 7] = [
-    TitleCmd::NewFolder,
-    TitleCmd::NewFile,
-    TitleCmd::Paste,
-    TitleCmd::Cut,
-    TitleCmd::Copy,
-    TitleCmd::Rename,
-    TitleCmd::Delete,
-];
-
-/// Palette commands, off the row until added, in the order the editor lists them.
+/// Commands that are not on the built-in row, in the order the editor lists them after those.
 const PALETTE: [TitleCmd; 10] = [
     TitleCmd::CopyPath,
     TitleCmd::Properties,
@@ -298,19 +284,6 @@ impl TitleCmd {
         }
     }
 
-    pub(crate) const fn is_core(self) -> bool {
-        matches!(
-            self,
-            Self::NewFolder
-                | Self::NewFile
-                | Self::Paste
-                | Self::Cut
-                | Self::Copy
-                | Self::Rename
-                | Self::Delete
-        )
-    }
-
     fn parse(key: &str) -> Option<Self> {
         Some(match key {
             "new_folder" => Self::NewFolder,
@@ -387,8 +360,7 @@ pub(crate) fn default_items() -> Vec<TitleItem> {
     ]
 }
 
-/// The row for a stored list. Empty is the built-in row. Unknown keys are skipped. Each locked
-/// button is present once.
+/// The row for a stored list. Empty is the built-in row. Unknown keys are skipped.
 pub(crate) fn resolve(stored: &[String]) -> Vec<TitleItem> {
     if stored.is_empty() {
         return default_items();
@@ -418,8 +390,7 @@ pub(crate) fn canonical(stored: &[String]) -> Vec<String> {
     store_keys(&resolve(stored))
 }
 
-/// Drops duplicate commands (the first stays), then inserts any missing locked button after the
-/// locked button before it in [`CORE`].
+/// Drops duplicate commands (the first stays).
 fn normalize(mut items: Vec<TitleItem>) -> Vec<TitleItem> {
     let mut seen = Vec::new();
     items.retain(|item| match item {
@@ -433,26 +404,26 @@ fn normalize(mut items: Vec<TitleItem>) -> Vec<TitleItem> {
             }
         }
     });
-    for (ix, core) in CORE.iter().enumerate() {
-        if items.contains(&TitleItem::Cmd(*core)) {
-            continue;
-        }
-        let after = CORE[..ix]
-            .iter()
-            .rev()
-            .find_map(|prev| items.iter().position(|item| *item == TitleItem::Cmd(*prev)));
-        items.insert(after.map_or(0, |at| at + 1), TitleItem::Cmd(*core));
-    }
     items
 }
 
-/// Commands the palette offers: the ten addable ones that are not already on the row, in
-/// palette order. A separator is always offered.
+/// Commands the palette offers: anything not already on the row. Built-in buttons come first, in
+/// the built-in order, then the rest. A separator is always offered.
 pub(crate) fn palette(shown: &[TitleItem]) -> Vec<TitleCmd> {
-    PALETTE
-        .into_iter()
-        .filter(|cmd| !shown.contains(&TitleItem::Cmd(*cmd)))
-        .collect()
+    let mut out = Vec::new();
+    for item in default_items() {
+        if let TitleItem::Cmd(cmd) = item
+            && !shown.contains(&TitleItem::Cmd(cmd))
+        {
+            out.push(cmd);
+        }
+    }
+    for cmd in PALETTE {
+        if !shown.contains(&TitleItem::Cmd(cmd)) {
+            out.push(cmd);
+        }
+    }
+    out
 }
 
 /// The row as it is drawn: no separator at either end, and a run of separators becomes one.
@@ -498,12 +469,9 @@ pub(crate) fn move_to(items: &mut Vec<TitleItem>, from: usize, to: usize) -> boo
     true
 }
 
-/// Takes the item at `index` off the row. A locked button stays.
+/// Takes the item at `index` off the row.
 pub(crate) fn remove_at(items: &mut Vec<TitleItem>, index: usize) -> bool {
-    let Some(item) = items.get(index).copied() else {
-        return false;
-    };
-    if matches!(item, TitleItem::Cmd(cmd) if cmd.is_core()) {
+    if index >= items.len() {
         return false;
     }
     items.remove(index);
@@ -528,8 +496,8 @@ pub(crate) fn insert_sep(items: &mut Vec<TitleItem>, at: usize) {
 
 /// The old pane bar (`pane_bar_order` resolved into its two segments, and `pane_bar_hidden`)
 /// becomes the title menu. `peer` and `open` are dropped. `split` becomes the two split
-/// buttons. Hidden keys stay off, except locked ones. The result is what to store (empty when
-/// it is the built-in row).
+/// buttons. Hidden keys stay off. The result is what to store (empty when it is the built-in
+/// row).
 pub(crate) fn migrate_pane_bar(
     actions: &[String],
     tools: &[String],
@@ -564,7 +532,7 @@ fn push_old(items: &mut Vec<TitleItem>, key: &str, hidden: bool) {
     let Some(cmd) = TitleCmd::parse(key) else {
         return;
     };
-    if hidden && !cmd.is_core() {
+    if hidden {
         return;
     }
     items.push(TitleItem::Cmd(cmd));
@@ -607,31 +575,23 @@ mod tests {
     }
 
     #[test]
-    fn a_locked_button_cannot_be_removed_and_a_missing_one_comes_back() {
+    fn a_button_can_be_removed_and_stays_off() {
         let mut row = resolve(&[]);
         let delete = row
             .iter()
             .position(|item| *item == TitleItem::Cmd(TitleCmd::Delete))
             .unwrap();
-        assert!(!remove_at(&mut row, delete));
-        assert!(row.contains(&TitleItem::Cmd(TitleCmd::Delete)));
+        assert!(remove_at(&mut row, delete));
+        assert!(!row.contains(&TitleItem::Cmd(TitleCmd::Delete)));
+        assert!(palette(&row).contains(&TitleCmd::Delete));
 
         let stored = [String::from("paste"), String::from("sort")];
         let row = resolve(&stored);
-        let cores: Vec<_> = CORE
-            .into_iter()
-            .map(|cmd| row.iter().position(|item| *item == TitleItem::Cmd(cmd)))
-            .collect();
-        assert!(cores.iter().all(Option::is_some), "{row:?}");
-        // New file follows New folder, the locked button before it.
-        let folder = cores[0].unwrap();
-        let file = cores[1].unwrap();
-        assert_eq!(file, folder + 1, "{row:?}");
+        assert!(row.contains(&TitleItem::Cmd(TitleCmd::Paste)));
         assert!(row.contains(&TitleItem::Cmd(TitleCmd::Sort)));
-        assert!(
-            !row.contains(&TitleItem::Cmd(TitleCmd::View)),
-            "not put back"
-        );
+        assert!(!row.contains(&TitleItem::Cmd(TitleCmd::NewFolder)));
+        assert!(!row.contains(&TitleItem::Cmd(TitleCmd::View)));
+        assert!(palette(&row).contains(&TitleCmd::NewFolder));
     }
 
     #[test]
@@ -651,7 +611,10 @@ mod tests {
     fn the_palette_adds_and_removes() {
         let mut row = resolve(&[]);
         assert!(palette(&row).contains(&TitleCmd::CopyPath));
-        assert!(!palette(&row).contains(&TitleCmd::Paste));
+        assert!(
+            !palette(&row).contains(&TitleCmd::Paste),
+            "already on the row"
+        );
         let end = row.len();
         assert!(insert_cmd(&mut row, TitleCmd::CopyPath, end));
         assert!(!palette(&row).contains(&TitleCmd::CopyPath));
@@ -739,8 +702,8 @@ mod tests {
                 }))
         );
         assert!(
-            row.contains(&TitleItem::Cmd(TitleCmd::Cut)),
-            "locked, put back"
+            !row.contains(&TitleItem::Cmd(TitleCmd::Cut)),
+            "a hidden button stays off"
         );
         assert!(
             !row.contains(&TitleItem::Cmd(TitleCmd::Sort)),
@@ -748,7 +711,10 @@ mod tests {
         );
         assert!(row.contains(&TitleItem::Cmd(TitleCmd::SplitRight)));
         assert!(row.contains(&TitleItem::Cmd(TitleCmd::SplitBelow)));
-        assert!(row.contains(&TitleItem::Cmd(TitleCmd::NewFile)));
+        assert!(
+            !row.contains(&TitleItem::Cmd(TitleCmd::NewFile)),
+            "the old bar had no New file button"
+        );
         let right = row
             .iter()
             .position(|item| *item == TitleItem::Cmd(TitleCmd::SplitRight))
@@ -757,7 +723,7 @@ mod tests {
     }
 
     #[test]
-    fn a_hand_edit_cannot_drop_a_locked_button_or_duplicate_one() {
+    fn a_hand_edit_drops_duplicates_and_unknown_keys() {
         let row = resolve(&[
             "delete".into(),
             "delete".into(),
@@ -770,8 +736,7 @@ mod tests {
                 .count(),
             1
         );
-        for core in CORE {
-            assert!(row.contains(&TitleItem::Cmd(core)), "{core:?}");
-        }
+        assert!(row.contains(&TitleItem::Cmd(TitleCmd::Paste)));
+        assert!(!row.contains(&TitleItem::Cmd(TitleCmd::NewFolder)));
     }
 }

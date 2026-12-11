@@ -1170,22 +1170,18 @@ impl BookmarkManager {
             .cursor_pointer()
             .a11y(gpui::Role::TreeItem, SharedString::from(label.clone()))
             .aria_selected(selected)
-            .when(can_fold, |row| {
-                row.child(
-                    div()
-                        .id("bm-fold-root")
-                        .debug_selector(|| "bm-fold-root".to_owned())
-                        .flex_none()
-                        .child(chevron(open))
-                        .on_click(move |_: &ClickEvent, _, cx| {
-                            cx.stop_propagation();
-                            let _ = toggle.update(cx, |this, cx| {
-                                this.root_open = !this.root_open;
-                                cx.notify();
-                            });
-                        }),
-                )
-            })
+            .child(disclosure(
+                "bm-fold-root",
+                open,
+                can_fold,
+                move |_, _, cx| {
+                    cx.stop_propagation();
+                    let _ = toggle.update(cx, |this, cx| {
+                        this.root_open = !this.root_open;
+                        cx.notify();
+                    });
+                },
+            ))
             .child(group_mark())
             .child(
                 div()
@@ -1252,22 +1248,13 @@ impl BookmarkManager {
                 .cursor_pointer()
                 .a11y(gpui::Role::TreeItem, SharedString::from(spoken))
                 .aria_selected(selected)
-                .when(can_fold, |row| {
-                    let fold_id = fold_id.clone();
+                .child({
                     let view = cx.entity().downgrade();
                     let mark = format!("bm-fold-{key}");
-                    row.child(
-                        div()
-                            .id(SharedString::from(mark.as_str()))
-                            .debug_selector(move || mark)
-                            .flex_none()
-                            .child(chevron(open))
-                            .on_click(move |_: &ClickEvent, _, cx| {
-                                cx.stop_propagation();
-                                let fold_id = fold_id.clone();
-                                let _ = view.update(cx, |this, cx| this.toggle_open(&fold_id, cx));
-                            }),
-                    )
+                    disclosure(&mark, open, can_fold, move |_, _, cx| {
+                        cx.stop_propagation();
+                        let _ = view.update(cx, |this, cx| this.toggle_open(&fold_id, cx));
+                    })
                 })
                 .child(group_mark())
                 .child(
@@ -1951,6 +1938,31 @@ fn zone_px(value: f32) -> i32 {
     {
         rounded as i32
     }
+}
+
+/// A fixed slot for the open/close mark, whether or not this group has groups inside it.
+/// The mark no longer pushes the icon and the name, so nested groups share one column.
+fn disclosure(
+    id: &str,
+    open: bool,
+    foldable: bool,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> AnyElement {
+    let slot = div()
+        .flex_none()
+        .size(theme::icon())
+        .flex()
+        .items_center()
+        .justify_center();
+    if !foldable {
+        return slot.into_any_element();
+    }
+    let selector = id.to_owned();
+    slot.id(SharedString::from(id))
+        .debug_selector(move || selector)
+        .child(chevron(open))
+        .on_click(on_click)
+        .into_any_element()
 }
 
 fn chevron(open: bool) -> AnyElement {

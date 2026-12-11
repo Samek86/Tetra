@@ -7,13 +7,15 @@
 //!
 //! The key is the command [`COMMAND_ID`] (Alt+Z unless changed in Keyboard shortcuts) and is
 //! registered with the system, like [`crate::global_hotkey`]. Settings › General turns it off.
-//! A key another program already has is logged and left unregistered; Tetra keeps running.
+//! A key another program already has is logged and tried again every few seconds, so it starts
+//! working once that program lets it go. Tetra keeps running either way.
 //! While a shortcut is being recorded the key is given back, so the recording can see it.
 
 use std::any::Any;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui::{App, Entity, Global};
 use rust_i18n::t;
@@ -72,6 +74,8 @@ pub(crate) struct State {
     failed: Option<(String, HotkeyError)>,
     /// Shortcut recording is waiting for a key: the hotkey is unregistered until it ends.
     capturing: bool,
+    /// A retry is already waiting. One is enough while the key stays taken.
+    retrying: bool,
     backend: Option<Rc<dyn Backend>>,
     presses: Option<flume::Sender<()>>,
 }
@@ -151,10 +155,12 @@ fn sync(store: &Entity<SettingsStore>, cx: &mut App) {
     };
     let capturing = cx.try_global::<State>().is_some_and(|s| s.capturing);
     let wanted = (enabled && !capturing).then_some(key).flatten();
-    let state = cx.global_mut::<State>();
-    if state.chord == wanted {
+    let state = cx.global::<State>();
+    // Already holding this key, or already not holding one we don't want.
+    if state.chord == wanted && state.failed.is_none() {
         return;
     }
+    let state = cx.global_mut::<State>();
     state.registration = None;
     state.failed = None;
     state.chord.clone_from(&wanted);
@@ -186,11 +192,41 @@ fn sync(store: &Entity<SettingsStore>, cx: &mut App) {
             state.registration = Some(registration);
         }
         Err(err) => {
-            // Another program already has the key: say so and keep running.
+            // Another program already has the key: say so, and ask again later.
             log::warn!("clipboard hotkey: {wanted} not registered: {err}");
-            state.failed = Some((wanted, err));
+            state.failed = Some((wanted, err.clone()));
+            if err == HotkeyError::Taken {
+                arm_retry(cx);
+            }
         }
     }
+}
+
+/// Asks again a few seconds later, while the key was taken. One wait at a time.
+fn arm_retry(cx: &mut App) {
+    if cx.global::<State>().retrying {
+        return;
+    }
+    cx.global_mut::<State>().retrying = true;
+    cx.spawn(async move |cx| {
+        cx.background_executor().timer(Duration::from_secs(3)).await;
+        cx.update(|cx| {
+            if !cx.has_global::<State>() {
+                return;
+            }
+            cx.global_mut::<State>().retrying = false;
+            let again = cx
+                .global::<State>()
+                .failed
+                .as_ref()
+                .is_some_and(|(_, err)| *err == HotkeyError::Taken)
+                && !cx.global::<State>().capturing;
+            if again && let Some(store) = SettingsStore::try_global(cx) {
+                sync(&store, cx);
+            }
+        });
+    })
+    .detach();
 }
 
 /// Alt+Z, or whatever key the shortcut is now: read the clipboard off the UI thread and open it.
@@ -335,6 +371,7 @@ fn note(cx: &mut App, text: String) -> bool {
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
+    use std::time::Duration;
 
     use gpui::TestAppContext;
 
@@ -487,6 +524,24 @@ mod tests {
         set_key(Some("ctrl-alt-g"), cx);
         cx.update(|cx| assert_eq!(failure("alt-z", cx), None));
         assert_eq!(*fake.live.borrow(), ["1100g"]);
+    }
+
+    #[gpui::test]
+    fn a_key_taken_at_startup_registers_once_it_is_free(cx: &mut TestAppContext) {
+        let fake = Rc::new(Fake::default());
+        fake.taken.borrow_mut().push("0100z".to_owned());
+        cx.update(|cx| {
+            let store = SettingsStore::init(None, cx);
+            follow(&store, Rc::new(Rc::clone(&fake)), |_| {}, cx);
+        });
+        cx.run_until_parked();
+        assert!(fake.live.borrow().is_empty(), "taken at startup");
+        cx.update(|cx| assert_eq!(failure("alt-z", cx), Some(HotkeyError::Taken)));
+        fake.taken.borrow_mut().clear();
+        cx.executor().advance_clock(Duration::from_secs(3));
+        cx.run_until_parked();
+        assert_eq!(*fake.live.borrow(), ["0100z"]);
+        cx.update(|cx| assert_eq!(failure("alt-z", cx), None));
     }
 
     #[gpui::test]

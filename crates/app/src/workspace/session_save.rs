@@ -52,20 +52,12 @@ impl Workspace {
 
     /// Snapshot of this window's tabs for the last session. Panes without a path are skipped.
     pub(crate) fn session_snapshot(&self, cx: &App) -> crate::settings::Session {
-        self.snapshot(false, cx)
+        self.snapshot(cx)
     }
 
-    /// [`Self::session_snapshot`] with the folders expanded in each pane's Details list, as a
-    /// saved workspace keeps them (#760).
-    pub(super) fn workspace_snapshot(&self, cx: &App) -> crate::settings::Session {
-        self.snapshot(true, cx)
-    }
-
-    /// This window's tabs; `expanded`: with each pane's expanded folders.
-    fn snapshot(&self, expanded: bool, cx: &App) -> crate::settings::Session {
-        let shown = self.saved.shown();
+    /// This window's tabs.
+    fn snapshot(&self, cx: &App) -> crate::settings::Session {
         let mut tabs: Vec<crate::settings::SessionTab> = Vec::with_capacity(self.tabs.len());
-        let mut shown_tabs = Vec::new();
         for (ix, tab) in self.tabs.iter().enumerate() {
             let panes: Vec<PathBuf> = tab
                 .panes
@@ -75,25 +67,6 @@ impl Workspace {
             if panes.is_empty() {
                 continue;
             }
-            if shown.is_some_and(|s| s.has(tab.id)) {
-                shown_tabs.push(tabs.len());
-            }
-            // One list per pane kept above (those with a path), none when nothing is expanded.
-            let folds: Vec<Vec<String>> = if expanded {
-                tab.panes
-                    .iter()
-                    .map(|p| p.view.read(cx))
-                    .filter(|e| e.display_path().is_some())
-                    .map(crate::explorer::Explorer::expanded_folders)
-                    .collect()
-            } else {
-                Vec::new()
-            };
-            let folds = if folds.iter().all(Vec::is_empty) {
-                Vec::new()
-            } else {
-                folds
-            };
             let layout = if panes.len() == tab.grid.panes() {
                 tab.grid.clone()
             } else {
@@ -108,7 +81,7 @@ impl Workspace {
             let (ratio, heights, colr, rowr) = super::grid::saved_parts(&layout);
             let views = pane_views(&tab.panes, cx);
             tabs.push(crate::settings::SessionTab {
-                expanded: folds,
+                expanded: Vec::new(),
                 active_pane: tab.active_pane.min(panes.len() - 1),
                 ratio,
                 heights,
@@ -125,18 +98,10 @@ impl Workspace {
                 other: serde_json::Map::new(),
             });
         }
-        let workspace =
-            shown
-                .filter(|_| !shown_tabs.is_empty())
-                .map(|s| crate::settings::SessionWorkspace {
-                    name: s.name().to_owned(),
-                    tabs: shown_tabs,
-                    other: serde_json::Map::new(),
-                });
         crate::settings::Session {
             active: self.active.min(tabs.len().saturating_sub(1)),
             tabs,
-            workspace,
+            workspace: None,
             other: serde_json::Map::new(),
         }
     }
@@ -145,11 +110,8 @@ impl Workspace {
     /// building it: the window asks on every frame, and nearly always nothing changed. Mirrors
     /// the snapshot field by field; a `false` only costs building it.
     pub(super) fn session_matches(&self, saved: &crate::settings::Session, cx: &App) -> bool {
-        let shown = self.saved.shown();
-        // How many tabs the snapshot keeps (those with a path), and which came from the shown
-        // workspace.
+        // How many tabs the snapshot keeps (those with a path).
         let mut kept = 0;
-        let mut shown_tabs = Vec::new();
         for (ix, tab) in self.tabs.iter().enumerate() {
             let saved_tab = saved.tabs.get(kept);
             let mut panes = 0;
@@ -211,21 +173,11 @@ impl Workspace {
             {
                 return false;
             }
-            if shown.is_some_and(|s| s.has(tab.id)) {
-                shown_tabs.push(kept);
-            }
             kept += 1;
         }
-        let workspace = shown
-            .filter(|_| !shown_tabs.is_empty())
-            .map(|s| (s.name(), shown_tabs.as_slice()));
         kept == saved.tabs.len()
             && saved.active == self.active.min(kept.saturating_sub(1))
-            && saved
-                .workspace
-                .as_ref()
-                .map(|w| (w.name.as_str(), w.tabs.as_slice()))
-                == workspace
+            && saved.workspace.is_none()
     }
 
     /// Saves this window's tabs in the session whenever they change (open, close, reorder,

@@ -376,12 +376,6 @@ const SURFACES: &[Surface] = &[
         sources: &["dialog:recycle-ask"],
     },
     Surface {
-        name: "workspaces",
-        kind: Kind::Dialog,
-        open: |_, cx| cx.dispatch_action(crate::workspace::OpenWorkspaces),
-        sources: &["dialog:workspaces-panel"],
-    },
-    Surface {
         name: "remove Arke",
         kind: Kind::Dialog,
         open: |_, cx| {
@@ -1177,7 +1171,6 @@ keyboard_reach_tests! {
     tidy_to_a1_by_keyboard => "tidy to A1",
     new_tag_by_keyboard => "new tag",
     empty_bin_by_keyboard => "empty the Recycle Bin",
-    workspaces_by_keyboard => "workspaces",
     remove_arke_by_keyboard => "remove Arke",
     reset_settings_by_keyboard => "reset settings",
     command_palette_by_keyboard => "command palette",

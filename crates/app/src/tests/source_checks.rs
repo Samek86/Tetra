@@ -871,6 +871,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "clipboard ownership check; never drawn",
     ),
     (
+        "ui_font.rs DONE",
+        "the bundled font is registered once; nothing draws this flag",
+    ),
+    (
         "prefs.rs FULL_DATES",
         "display preference: set only in prefs::apply, which bumps prefs::Revision",
     ),
@@ -1244,10 +1248,6 @@ const NOT_DRAWN: &[(&str, &str)] = &[
     (
         "quick_access.rs State",
         "when Quick Access was last read; never drawn",
-    ),
-    (
-        "saved_workspaces.rs GlobalWorkspaces",
-        "holds the WorkspaceStore entity, which views follow",
     ),
     (
         "search_history.rs GlobalHistory",

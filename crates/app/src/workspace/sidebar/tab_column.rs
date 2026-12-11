@@ -12,6 +12,7 @@
 use std::rc::Rc;
 
 use gpui::{AnyElement, Context, MouseButton, MouseDownEvent, div, prelude::*};
+use rust_i18n::t;
 
 use super::Sidebar;
 use super::layout::{TABS_GIVE_WAY, scrolling_over};
@@ -61,7 +62,7 @@ impl Sidebar {
                 .on_action(self.on_window(Workspace::sidebar_rename))
                 .a11y(
                     gpui::Role::TabList,
-                    super::super::saved::tabs_label_of(self.props.workspace_name.clone()),
+                    t!("sidebar.tabs").into_owned(),
                 )
                 .size_full()
                 .flex()

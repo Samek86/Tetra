@@ -126,12 +126,6 @@ pub(super) fn tab_menu_labels(cx: &mut VisualTestContext, ix: usize) -> Vec<Stri
     labels(cx).expect("the tab's menu opens")
 }
 
-/// Opens tab `ix`'s menu and reads it as drawn ([`drawn`]).
-pub(super) fn tab_menu_drawn(cx: &mut VisualTestContext, ix: usize) -> Vec<String> {
-    open_tab_menu(cx, ix);
-    drawn(cx).expect("the tab's menu opens")
-}
-
 /// Chooses the row labelled `label` in tab `ix`'s menu.
 pub(super) fn run_tab_menu(cx: &mut VisualTestContext, ix: usize, label: &str) {
     open_tab_menu(cx, ix);

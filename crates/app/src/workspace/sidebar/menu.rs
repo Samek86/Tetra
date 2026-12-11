@@ -23,9 +23,6 @@ use crate::shell::{Access, PlaceKind};
 use crate::theme::{self, UiFont as _};
 use crate::workspace::{Tab, Workspace};
 
-/// How many saved workspaces a tab's menu lists by name; the rest are in the Workspaces panel.
-const MENU_WORKSPACES: usize = 8;
-
 /// Where a folder's menu was opened, for [`Workspace::folder_menu`].
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::workspace) enum MenuFor {
@@ -74,7 +71,6 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         | A::ClosePane { .. } => Icon::Close,
         A::DuplicateTab(_) => Icon::TabNew,
         A::NewTab => Icon::Plus,
-        A::OpenWorkspaces | A::SaveWorkspace => Icon::Workspaces,
         A::OpenCommandPalette => Icon::Bolt,
         A::TabsToSide => Icon::TabsSide,
         A::ReopenClosedTab | A::RestoreAllRecycled => Icon::Restore,
@@ -87,16 +83,20 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::WindowRestore => Icon::WinRestore,
         A::WindowClose => Icon::WinClose,
         A::OpenSettings | A::EditToolbar => Icon::Settings,
+        A::SetTheme { mode, .. } => match mode {
+            crate::settings::ThemeMode::Light => Icon::Sun,
+            crate::settings::ThemeMode::Dark => Icon::Theme,
+            crate::settings::ThemeMode::System => Icon::Window,
+        },
+        A::GearHidden { .. } => Icon::EyeOff,
+        A::GearPreview { .. } => Icon::Preview,
+        A::GearExtensions { .. } => Icon::FileExt,
         A::SetSidebarPeek(_) => Icon::Sidebar,
         A::Layout(action) => return action.glyph(),
-        // The saved workspaces under "Save tabs as workspace…" are a list of names, set in under
-        // its icon.
         A::CloseOtherTabs(_)
         | A::CloseAllTabs
         | A::CloseTabsAfter(_)
         | A::CloseDuplicateTabs
-        | A::OpenWorkspace { .. }
-        | A::MoreWorkspaces
         | A::SetTabColor { .. } => return None,
     })
 }
@@ -139,13 +139,18 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         A::ReopenClosedTab => "reopen_tab",
         A::Unsplit(_) => "unsplit",
         A::CloseSide(_) => "close_side",
-        A::SaveWorkspace => "save_ws",
         A::SetTabColor { color, .. } => return tab_color_access(*color),
         A::WindowMinimize => "win_min",
         A::WindowMaximize => "win_max",
         A::WindowRestore => "win_restore",
         A::WindowClose => "win_close",
         A::OpenSettings => "settings",
+        A::SetTheme { .. }
+        | A::GearHidden { .. }
+        | A::GearPreview { .. }
+        | A::GearExtensions { .. } => {
+            return None;
+        }
         A::MapDrive
         | A::RemoveRecent(_)
         | A::SetSidebarPeek(_)
@@ -157,9 +162,6 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         | A::TimelineStep { .. }
         | A::SwitchToTab(_)
         | A::NewTab
-        | A::OpenWorkspaces
-        | A::OpenWorkspace { .. }
-        | A::MoreWorkspaces
         | A::OpenCommandPalette
         | A::TabsToSide
         | A::Layout(_)
@@ -256,11 +258,12 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         A::SetSidebarPeek(_) => 12,
         // The "All tabs" list: the tabs, then what the title row had no room for.
         A::SwitchToTab(_) => 16,
-        A::NewTab | A::OpenWorkspaces => 17,
+        A::NewTab => 17,
         // A tab's menu with the tabs in the title bar: what the strip's own row has buttons for.
         A::OpenCommandPalette | A::TabsToSide => 18,
-        // Saving the tabs as a workspace, and the saved ones to open.
-        A::SaveWorkspace | A::OpenWorkspace { .. } | A::MoreWorkspaces => 19,
+        // The gear menu: theme, then the switches, then Settings….
+        A::SetTheme { .. } => 30,
+        A::GearHidden { .. } | A::GearPreview { .. } | A::GearExtensions { .. } => 31,
         A::Layout(action) => 20 + action.group(),
     }
 }
@@ -316,6 +319,18 @@ pub(in crate::workspace) struct SidebarMenu {
     cues: Cues,
 }
 
+/// A row drawn with a check: the tab color in use, or a gear-menu choice that is on.
+fn row_checked(action: &SidebarAction) -> bool {
+    matches!(
+        action,
+        SidebarAction::SetTabColor { picked: true, .. }
+            | SidebarAction::SetTheme { on: true, .. }
+            | SidebarAction::GearHidden { on: true }
+            | SidebarAction::GearPreview { on: true }
+            | SidebarAction::GearExtensions { on: true }
+    )
+}
+
 /// The second, dimmer text of a menu row: the folder a history entry is in.
 fn menu_detail(action: &SidebarAction) -> Option<SharedString> {
     match action {
@@ -323,10 +338,6 @@ fn menu_detail(action: &SidebarAction) -> Option<SharedString> {
             .as_folder()
             .and_then(arke_core::path::parent)
             .map(|p| p.display().to_string().into()),
-        // How many tabs a saved workspace opens, as its row in the Workspaces panel says.
-        SidebarAction::OpenWorkspace { tabs, .. } => {
-            Some(tn!("workspaces.tabs", *tabs).into_owned().into())
-        }
         _ => None,
     }
 }
@@ -824,7 +835,7 @@ impl Workspace {
             .iter()
             .enumerate()
             .map(|(ix, (label, action))| {
-                let checked = matches!(action, SidebarAction::SetTabColor { picked: true, .. });
+                let checked = row_checked(action);
                 div()
                     .id(("sidebar-menu-a11y", ix))
                     .a11y_menu_item(
@@ -1029,8 +1040,8 @@ impl Workspace {
             let detail = menu_detail(&action);
             let shortcut = self.menu_shortcut(&action, cx);
             let enabled = self.menu_row_enabled(&action);
-            // A tab color that is on is checked.
-            let checked = matches!(action, SidebarAction::SetTabColor { picked: true, .. });
+            // A tab color, a theme, or a gear switch that is on is checked.
+            let checked = row_checked(&action);
             let swatch = match &action {
                 SidebarAction::SetTabColor {
                     color: Some(color), ..
@@ -1038,7 +1049,9 @@ impl Workspace {
                 _ => None,
             };
             // A history folder is drawn as a folder; the other rows get their command's icon.
-            let glyph = if folder || swatch.is_some() {
+            let glyph = if checked {
+                Some(Icon::Check)
+            } else if folder || swatch.is_some() {
                 None
             } else {
                 menu_glyph(&action)
@@ -1235,40 +1248,59 @@ impl Workspace {
         ]
     }
 
-    // --- Tabs ---
-
-    /// The Tabs heading's menu in the sidebar: saving the tabs as a workspace and the saved ones
-    /// to open, then where the heading goes and the sidebar's own rows.
-    pub(super) fn tabs_heading_menu(cx: &App) -> Vec<SidebarRow> {
-        let mut items = Self::workspace_menu_rows(cx);
-        items.extend(super::sections::item_menu(crate::layout::Item::Tabs, cx));
-        items
+    /// The gear's menu: the theme, a few switches, then Settings… which opens the page.
+    pub(in crate::workspace) fn open_settings_menu(
+        &mut self,
+        position: Point<Pixels>,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_sidebar_menu(position, Self::settings_menu_rows(cx), cx);
     }
 
-    /// "Save tabs as workspace…", then the saved workspaces by name, each opened with one click
-    /// (#829): the first [`MENU_WORKSPACES`] of them, and "More workspaces…" for the rest.
-    fn workspace_menu_rows(cx: &App) -> Vec<SidebarRow> {
-        let mut items = vec![row(
-            t!("workspaces.save_tabs"),
-            SidebarAction::SaveWorkspace,
-        )];
-        let Some(store) = crate::saved_workspaces::WorkspaceStore::try_global(cx) else {
-            return items;
-        };
-        let list = store.read(cx).workspaces().list();
-        items.extend(list.iter().take(MENU_WORKSPACES).map(|saved| {
+    fn settings_menu_rows(cx: &App) -> Vec<(SharedString, SidebarAction)> {
+        use crate::settings::ThemeMode::{Dark, Light, System};
+        let settings = SettingsStore::try_global(cx).map(|store| store.read(cx).settings.clone());
+        let theme = settings.as_ref().map_or_default(|s| s.theme);
+        let hidden = settings.as_ref().is_some_and(|s| s.show_hidden);
+        let extensions = settings.as_ref().is_some_and(|s| s.show_extensions);
+        let preview = settings.as_ref().is_some_and(|s| s.preview_pane);
+        let theme_row = |mode, label: std::borrow::Cow<'_, str>| {
             (
-                SharedString::from(saved.name.clone()),
-                SidebarAction::OpenWorkspace {
-                    name: saved.name.clone(),
-                    tabs: saved.tabs.len(),
+                label.into_owned().into(),
+                SidebarAction::SetTheme {
+                    mode,
+                    on: theme == mode,
                 },
             )
-        }));
-        if list.len() > MENU_WORKSPACES {
-            items.push(row(t!("workspaces.more"), SidebarAction::MoreWorkspaces));
-        }
-        items
+        };
+        vec![
+            theme_row(Light, t!("settings.theme_light")),
+            theme_row(Dark, t!("settings.theme_dark")),
+            theme_row(System, t!("settings.theme_system")),
+            (
+                t!("settings.show_hidden").into_owned().into(),
+                SidebarAction::GearHidden { on: hidden },
+            ),
+            (
+                t!("settings.show_extensions").into_owned().into(),
+                SidebarAction::GearExtensions { on: extensions },
+            ),
+            (
+                t!("settings.preview").into_owned().into(),
+                SidebarAction::GearPreview { on: preview },
+            ),
+            (
+                t!("settings.open").into_owned().into(),
+                SidebarAction::OpenSettings,
+            ),
+        ]
+    }
+
+    // --- Tabs ---
+
+    /// The Tabs heading's menu in the sidebar: where the heading goes, and the sidebar's own rows.
+    pub(super) fn tabs_heading_menu(cx: &App) -> Vec<SidebarRow> {
+        super::sections::item_menu(crate::layout::Item::Tabs, cx)
     }
 
     #[expect(
@@ -1426,8 +1458,6 @@ impl Workspace {
                 SidebarAction::CloseSide(ix),
             ));
         }
-        // Saving the tabs as a workspace, then the saved ones, each opened in one step.
-        items.extend(Self::workspace_menu_rows(cx));
         // Tabs in the title bar: what the strip's own row has buttons for (U-2-2).
         if crate::explorer::tabs_in_title_bar(cx) {
             items.push((

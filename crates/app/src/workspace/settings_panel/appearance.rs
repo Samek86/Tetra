@@ -249,7 +249,7 @@ fn slider_w() -> gpui::Pixels {
 const HUE_STEP: f32 = 10.;
 const HUE_STEPS: usize = 36;
 
-/// Accent color for the hex input; defaults to Arke orange.
+/// Accent color for the hex input; defaults to Tetra teal.
 pub(super) fn accent_color(accent: Accent) -> u32 {
     chosen_accent(accent).unwrap_or(theme::ARKE_ACCENT)
 }
@@ -291,7 +291,7 @@ pub(super) fn tint_label(tint: Tint) -> String {
     }
 }
 
-/// The accent's swatches (Arke orange, each preset, Windows' own) as one radio group, "Custom"
+/// The accent's swatches (Tetra teal, each preset, Windows' own) as one radio group, "Custom"
 /// beside them and the current color's name; the hue strip and code under them while "Custom"
 /// is open.
 fn accent_body(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {

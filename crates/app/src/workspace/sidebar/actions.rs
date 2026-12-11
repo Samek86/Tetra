@@ -254,11 +254,25 @@ impl Workspace {
             SidebarAction::NewTab => {
                 self.open_palette(&super::super::OpenPalette, window, cx);
             }
-            SidebarAction::OpenWorkspaces
-            | SidebarAction::SaveWorkspace
-            | SidebarAction::MoreWorkspaces => self.open_workspaces(window, cx),
-            SidebarAction::OpenWorkspace { name, .. } => {
-                self.open_saved_workspace(&name, window, cx);
+            SidebarAction::SetTheme { mode, .. } => {
+                SettingsStore::global(cx).update(cx, |s, cx| {
+                    s.update(|st| st.theme = mode, cx);
+                });
+            }
+            SidebarAction::GearHidden { .. } => {
+                SettingsStore::global(cx).update(cx, |s, cx| {
+                    s.update(|st| st.show_hidden = !st.show_hidden, cx);
+                });
+            }
+            SidebarAction::GearPreview { .. } => {
+                SettingsStore::global(cx).update(cx, |s, cx| {
+                    s.update(|st| st.preview_pane = !st.preview_pane, cx);
+                });
+            }
+            SidebarAction::GearExtensions { .. } => {
+                SettingsStore::global(cx).update(cx, |s, cx| {
+                    s.update(|st| st.show_extensions = !st.show_extensions, cx);
+                });
             }
             SidebarAction::OpenCommandPalette => {
                 self.open_command_palette(&super::super::OpenCommandPalette, window, cx);

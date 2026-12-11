@@ -103,6 +103,7 @@ mod page_filter;
 mod palette;
 mod tags;
 mod title_menu_layout;
+mod ui_font;
 // Where Arke keeps its files; part of the platform layer (`platform/src/paths.rs`)
 use platform::paths;
 mod place_names;
@@ -116,7 +117,6 @@ mod redraw;
 mod remote_shell;
 mod resident;
 mod resident_service;
-mod saved_workspaces;
 mod search_history;
 mod session;
 mod settings;
@@ -455,6 +455,7 @@ fn app_main(mut args: Args) {
         app
     };
     app.run(move |cx: &mut App| {
+        ui_font::install(cx);
         start_type_names(cx);
         platform::sys::sync_ui_settings(cx);
         frame_probe::init();
@@ -494,15 +495,6 @@ fn app_main(mut args: Args) {
                 None
             } else {
                 search_history::default_path()
-            },
-            cx,
-        );
-        // Saved workspaces, next to the settings file too
-        saved_workspaces::WorkspaceStore::init(
-            if bench.is_some() {
-                None
-            } else {
-                saved_workspaces::default_path()
             },
             cx,
         );
