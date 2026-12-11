@@ -168,6 +168,8 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-shift-w", OpenFolderWatch, ctx),
     ]);
     crate::watch::bind_keys(cx);
+    crate::basket::bind_keys(cx);
+    crate::rename_batch::bind_keys(cx);
     cx.bind_keys([
         KeyBinding::new("ctrl-b", ToggleSidebar, ctx),
         KeyBinding::new("ctrl-shift-b", ToggleBookmarksBar, ctx),
@@ -882,6 +884,25 @@ fn drag_area(id: &'static str, cx: &mut Context<Workspace>) -> gpui::Stateful<gp
 /// [`drag_area`] of window `ws`, for what draws itself apart from the window (the sidebar).
 fn drag_area_of(id: &'static str, ws: gpui::WeakEntity<Workspace>) -> gpui::Stateful<gpui::Div> {
     drag_area_opening(id, ws, Workspace::open_window_menu)
+}
+
+/// The logo in the title row: it still moves the window, and a right click opens nothing.
+fn drag_area_quiet(id: &'static str, ws: gpui::WeakEntity<Workspace>) -> gpui::Stateful<gpui::Div> {
+    let left = ws;
+    div()
+        .id(id)
+        .window_control_area(WindowControlArea::Drag)
+        .on_mouse_down(
+            gpui::MouseButton::Left,
+            move |_: &gpui::MouseDownEvent, window: &mut Window, cx: &mut App| {
+                let _ = left.update(cx, |this, cx| {
+                    let view = this.active_view().clone();
+                    view.update(cx, |v, cx| v.cancel_path_edit(window, cx));
+                });
+            },
+        )
+        .on_mouse_down(gpui::MouseButton::Right, |_, _, cx| cx.stop_propagation())
+        .on_mouse_up(gpui::MouseButton::Right, |_, _, cx| cx.stop_propagation())
 }
 
 /// The tab strip's own row after its tabs: a drag area whose right click is the window menu with

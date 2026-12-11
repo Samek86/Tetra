@@ -131,10 +131,8 @@ fn bar(
         .bg(theme::paper())
         .on_drop(cx.listener(|this, drag: &TitleDrag, _, cx| {
             let drag = *drag;
-            // A drop on the row's empty end appends.
-            let at = title_menu_layout::resolve(&current(cx))
-                .len()
-                .saturating_sub(1);
+            // A drop on the row's empty end appends, after the last button.
+            let at = title_menu_layout::resolve(&current(cx)).len();
             commit(this, cx, |s| drop_at(s, drag, at));
         }));
     let mut sep_n = 0usize;

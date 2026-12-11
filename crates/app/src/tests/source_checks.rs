@@ -1209,6 +1209,14 @@ const NOT_DRAWN: &[(&str, &str)] = &[
         "an edge scroll running; never drawn",
     ),
     (
+        "basket.rs OpenBasket",
+        "which basket window is open; the window draws the shelf store, not this handle",
+    ),
+    (
+        "rename_batch.rs OpenRename",
+        "which rename window is open; the window draws its own rows, not this handle",
+    ),
+    (
         "explorer/dnd.rs ListDragStart",
         "what a list drag carries; read by the drop",
     ),

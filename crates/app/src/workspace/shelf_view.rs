@@ -89,7 +89,12 @@ impl Workspace {
     }
 
     /// Goes to an item's folder in the active tab and selects it.
-    fn reveal_from_shelf(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn reveal_from_shelf(
+        &mut self,
+        path: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
             return;
         };
@@ -98,6 +103,32 @@ impl Workspace {
             e.navigate_selecting(parent, arke_core::NavKind::New, Some(name.into()), cx);
         });
         self.focus_active(window, cx);
+    }
+
+    /// Copy or move basket paths into the active tab's folder. A move takes them off the basket
+    /// once they have left their old place.
+    pub(crate) fn basket_transfer(
+        &mut self,
+        paths: Vec<PathBuf>,
+        is_move: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(dest) = self.shelf_destination(cx) else {
+            return;
+        };
+        if is_move {
+            ShelfStore::global(cx).update(cx, |store, _| store.note_moving(&paths));
+        }
+        self.active_view().update(cx, |explorer, cx| {
+            explorer.run_transfer(paths, dest, is_move, cx);
+        });
+    }
+
+    /// The file basket window, and a fresh check of which paths still exist.
+    pub(super) fn open_file_basket(&mut self, cx: &mut Context<Self>) {
+        let fs = Arc::clone(&self.services.fs);
+        ShelfStore::global(cx).update(cx, |store, cx| store.recheck(fs, cx));
+        crate::basket::open(cx);
     }
 
     /// Shows or hides the items; opening rechecks which ones still exist.

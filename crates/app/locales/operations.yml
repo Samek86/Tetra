@@ -2861,16 +2861,104 @@ cloud.not_synced:
   fr: "Pas encore synchronisé, ou le client de synchronisation a signalé un problème"
   ko: "아직 동기화되지 않았거나 동기화 클라이언트에서 문제가 보고되었습니다"
 shelf.title:
-  en: Shelf
-  zh-TW: 暫存架
-  zh-CN: 暂存架
-  de: Ablage
-  es: Bandeja
-  pt-BR: Prateleira
-  ja: シェルフ
-  ru: "Полка"
-  fr: "Étagère"
-  ko: "임시 보관함"
+  en: File basket
+  zh-TW: 檔案籃
+  zh-CN: 文件篮
+  de: Dateikorb
+  es: Cesta de archivos
+  pt-BR: Cesta de arquivos
+  ja: ファイルかご
+  ru: "Корзина файлов"
+  fr: "Panier de fichiers"
+  ko: "파일 바구니"
+basket.title:
+  en: File basket
+  zh-TW: 檔案籃
+  zh-CN: 文件篮
+  de: Dateikorb
+  es: Cesta de archivos
+  pt-BR: Cesta de arquivos
+  ja: ファイルかご
+  ru: "Корзина файлов"
+  fr: "Panier de fichiers"
+  ko: "파일 바구니"
+basket.open:
+  en: Open file basket
+  zh-TW: 開啟檔案籃
+  zh-CN: 打开文件篮
+  de: Dateikorb öffnen
+  es: Abrir la cesta de archivos
+  pt-BR: Abrir a cesta de arquivos
+  ja: ファイルかごを開く
+  ru: "Открыть корзину файлов"
+  fr: "Ouvrir le panier"
+  ko: "파일 바구니 열기"
+basket.hint:
+  en: "Paths only, until you copy or move them into the open folder. Ctrl+Shift+A adds the selection."
+  zh-TW: "先只記路徑，複製或移動到開著的資料夾時才真的搬。Ctrl+Shift+A 把選取加進來。"
+  zh-CN: "先只记路径，复制或移动到打开的文件夹时才真正搬走。Ctrl+Shift+A 把所选加进来。"
+  de: "Nur Pfade, bis Sie sie in den offenen Ordner kopieren oder verschieben. Strg+Umschalt+A legt die Auswahl hinein."
+  es: "Solo rutas, hasta copiarlas o moverlas a la carpeta abierta. Ctrl+Mayús+A mete la selección."
+  pt-BR: "Só os caminhos, até copiar ou mover para a pasta aberta. Ctrl+Shift+A coloca a seleção."
+  ja: "開いているフォルダーへコピーまたは移動するまで、パスだけを覚えます。Ctrl+Shift+A で選択を入れます。"
+  ru: "Только пути, пока вы не скопируете или не перенесёте их в открытую папку. Ctrl+Shift+A кладёт выбранное."
+  fr: "Des chemins seulement, jusqu'à les copier ou les déplacer dans le dossier ouvert. Ctrl+Shift+A ajoute la sélection."
+  ko: "열린 폴더로 복사하거나 옮기기 전까지는 경로만 담습니다. Ctrl+Shift+A가 선택한 항목을 넣습니다."
+basket.empty:
+  en: "Nothing here yet. Use Add to file basket, or press Ctrl+Shift+A."
+  zh-TW: "還沒有東西。用「放入檔案籃」，或按 Ctrl+Shift+A。"
+  zh-CN: "还没有东西。用“放入文件篮”，或按 Ctrl+Shift+A。"
+  de: "Noch nichts. „In den Dateikorb legen“ oder Strg+Umschalt+A."
+  es: "Aún no hay nada. Use Meter en la cesta de archivos, o pulse Ctrl+Mayús+A."
+  pt-BR: "Ainda não há nada. Use Colocar na cesta de arquivos ou pressione Ctrl+Shift+A."
+  ja: "まだありません。「ファイルかごに入れる」か Ctrl+Shift+A です。"
+  ru: "Пока пусто. «Положить в корзину файлов» или Ctrl+Shift+A."
+  fr: "Rien pour l'instant. « Mettre dans le panier », ou Ctrl+Shift+A."
+  ko: "아직 없습니다. 파일바구니에 넣기나 Ctrl+Shift+A를 사용하세요."
+basket.missing:
+  en: Missing
+  zh-TW: 找不到
+  zh-CN: 找不到
+  de: Fehlt
+  es: No está
+  pt-BR: Ausente
+  ja: 見つかりません
+  ru: "Нет на месте"
+  fr: Introuvable
+  ko: "찾을 수 없음"
+basket.remove:
+  en: Remove
+  zh-TW: 移除
+  zh-CN: 移除
+  de: Entfernen
+  es: Quitar
+  pt-BR: Remover
+  ja: 削除
+  ru: "Убрать"
+  fr: Retirer
+  ko: "빼기"
+basket.reveal:
+  en: Open location
+  zh-TW: 開啟位置
+  zh-CN: 打开位置
+  de: Speicherort öffnen
+  es: Abrir ubicación
+  pt-BR: Abrir local
+  ja: 場所を開く
+  ru: "Открыть расположение"
+  fr: "Ouvrir l'emplacement"
+  ko: "위치 열기"
+basket.count:
+  en: "%{count} ready"
+  zh-TW: "%{count} 個可處理"
+  zh-CN: "%{count} 个可处理"
+  de: "%{count} bereit"
+  es: "%{count} listos"
+  pt-BR: "%{count} prontos"
+  ja: "%{count} 件"
+  ru: "Готово: %{count}"
+  fr: "%{count} prêts"
+  ko: "%{count}개"
 shelf.tip:
   en: "Collect files from different folders here, then copy or move them together. Drop files here or press Ctrl+Shift+A."
   zh-TW: "把不同資料夾的檔案先收集到這裡，再一起複製或移動。把檔案拖到這裡，或按 Ctrl+Shift+A。"

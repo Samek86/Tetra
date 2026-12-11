@@ -322,6 +322,8 @@ impl Workspace {
                     s.update(|st| st.show_extensions = !st.show_extensions, cx);
                 });
             }
+            SidebarAction::ShowShelf => self.open_file_basket(cx),
+            SidebarAction::OpenWatch => crate::watch::open(cx),
             SidebarAction::OpenCommandPalette => {
                 self.open_command_palette(&super::super::OpenCommandPalette, window, cx);
             }

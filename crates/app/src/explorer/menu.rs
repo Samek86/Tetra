@@ -242,8 +242,10 @@ pub(crate) enum MenuCommand {
     ToggleSearchNetwork,
     /// Cloud files: free up space (online-only).
     FreeUpSpace,
-    /// Put the targets on the shelf.
+    /// Put the targets on the file basket.
     AddToShelf,
+    /// Rename the selection with a live preview.
+    BatchRename,
     /// Put this tag on the selection, or take it off when every file already has it.
     ToggleTag(u32),
     /// Ask for a new tag and put it on the selection.
@@ -300,7 +302,7 @@ const fn glyph_for(command: MenuCommand) -> Option<Icon> {
         C::Cut | C::DropMove | C::MoveToPeer => Icon::Cut,
         C::Copy | C::CopyAddress | C::DropCopy | C::CopyToPeer | C::CopyText => Icon::Copy,
         C::Paste => Icon::Paste,
-        C::Rename | C::EditAddress => Icon::Rename,
+        C::Rename | C::EditAddress | C::BatchRename => Icon::Rename,
         C::Delete | C::DeleteForever | C::ClearHistory | C::DropRecycle | C::DropDelete => {
             Icon::Trash
         }

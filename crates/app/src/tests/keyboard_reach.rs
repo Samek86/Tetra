@@ -647,6 +647,16 @@ const NOT_SURFACES: &[(&str, &str)] = &[
          The add buttons open the system file dialog, so this walk does not press them",
     ),
     (
+        "dialog-role:basket.rs",
+        "the file basket, a window of its own. The gear menu and the rail open it, and Esc closes it, \
+         so this walk does not",
+    ),
+    (
+        "dialog-role:rename_batch/window.rs",
+        "the batch rename preview, a window of its own. Ctrl+Shift+R opens it and Esc closes it, \
+         so this walk does not",
+    ),
+    (
         "dialog-role:workspace/toolbar_editor.rs",
         "the title-bar menu editor. Esc closes it and the keyboard goes back. Its cards are \
          drag targets read as buttons, so this walk does not treat them as key stops; Use \

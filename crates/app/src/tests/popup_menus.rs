@@ -712,7 +712,8 @@ fn a_menu_opened_with_the_mouse_shows_its_access_keys_once_a_key_is_pressed(
     wait_until(cx, &view, "load", loaded(r"C:\m"));
     open_menu_at(&view, cx, point(px(300.), px(200.)));
     assert_eq!(cues_and_depth(&view, cx), Some((false, 0)));
-    cx.simulate_keystrokes("z");
+    // 1 is not an access key. Z is batch rename.
+    cx.simulate_keystrokes("1");
     assert_eq!(cues_and_depth(&view, cx), Some((true, 0)));
     // "New" is the one with W.
     cx.simulate_keystrokes("w");
@@ -1021,8 +1022,8 @@ fn icon_buttons_show_their_key_beside_the_icon_only_with_the_underlines(cx: &mut
     assert!(drawn_in(&mut popup_cx, "menu-action-key-Cut").is_none());
 
     // A key pressed shows the underlines: the keys come beside the icons, the text stays the label
-    // and the button doesn't move or change size.
-    cx.simulate_keystrokes("z");
+    // and the button doesn't move or change size. 1 is not an access key. Z is batch rename.
+    cx.simulate_keystrokes("1");
     assert_eq!(
         icon_row(&view, cx),
         with([Some('T'), Some('C'), Some('M'), Some('D')])

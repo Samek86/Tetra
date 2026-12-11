@@ -1,0 +1,455 @@
+//! The file basket: the paths collected with "Add to file basket", in their own window.
+//!
+//! The sidebar list is not where these are checked. This window is. Nothing is copied until
+//! Copy here or Move here.
+
+use std::collections::HashSet;
+use std::path::PathBuf;
+
+use gpui::{
+    App, Context, FocusHandle, Focusable, IntoElement, KeyBinding, Render, TitlebarOptions, Window,
+    WindowBounds, WindowControlArea, WindowOptions, actions, div, point, prelude::*, size, svg,
+};
+use rust_i18n::t;
+
+use crate::a11y::A11yExt as _;
+use crate::assets::Icon;
+use crate::components::{Button, ButtonSize, ButtonVariant, IconButton, IconButtonSize};
+use crate::explorer::caption_buttons;
+use crate::folder_views::folder_key;
+use crate::shelf::{ShelfItem, ShelfStore};
+use crate::theme::{self, UiFont as _};
+
+const CONTEXT: &str = "FileBasket";
+const WIDTH: f32 = 520.;
+const HEIGHT: f32 = 480.;
+
+actions!(file_basket, [CloseBasket]);
+
+pub(crate) fn bind_keys(cx: &mut App) {
+    cx.bind_keys([KeyBinding::new("escape", CloseBasket, Some(CONTEXT))]);
+}
+
+struct OpenBasket(Option<gpui::WindowHandle<BasketWindow>>);
+
+impl gpui::Global for OpenBasket {}
+
+pub(crate) struct BasketWindow {
+    focus: FocusHandle,
+    store: gpui::Entity<ShelfStore>,
+    selected: HashSet<String>,
+}
+
+impl BasketWindow {
+    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        crate::workspace::apply_theme(window, cx);
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        let store = ShelfStore::global(cx);
+        cx.observe(&store, |_, _, cx| cx.notify()).detach();
+        Self {
+            focus,
+            store,
+            selected: HashSet::new(),
+        }
+    }
+
+    #[expect(
+        clippy::unused_self,
+        reason = "Escape is delivered as a method on the open window"
+    )]
+    fn close(&mut self, _: &CloseBasket, window: &mut Window, _: &mut Context<Self>) {
+        window.remove_window();
+    }
+
+    fn chosen(&self, cx: &App) -> Vec<PathBuf> {
+        let items = self.store.read(cx).shelf().items();
+        let picked: Vec<PathBuf> = items
+            .iter()
+            .filter(|item| !item.missing && self.selected.contains(&folder_key(&item.path)))
+            .map(|item| item.path.clone())
+            .collect();
+        if picked.is_empty() {
+            items
+                .iter()
+                .filter(|item| !item.missing)
+                .map(|item| item.path.clone())
+                .collect()
+        } else {
+            picked
+        }
+    }
+}
+
+impl Focusable for BasketWindow {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl Render for BasketWindow {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::a11y::sync(window);
+        let items: Vec<ShelfItem> = self.store.read(cx).shelf().items().to_vec();
+        let count = items.iter().filter(|item| !item.missing).count();
+        div()
+            .id("file-basket")
+            .a11y_lazy(gpui::Role::Dialog, || t!("basket.title").into_owned())
+            .key_context(CONTEXT)
+            .track_focus(&self.focus)
+            .on_action(cx.listener(Self::close))
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(theme::frame())
+            .ui_font()
+            .text_size(theme::fs_13())
+            .text_color(theme::text())
+            .child(title_bar(window))
+            .child(hint())
+            .child(list(items, &self.selected, cx))
+            .child(footer(count, cx))
+    }
+}
+
+/// Opens the basket, or brings it forward.
+pub(crate) fn open(cx: &mut App) {
+    if let Some(open) = cx.try_global::<OpenBasket>().and_then(|slot| slot.0)
+        && open
+            .update(cx, |_, window, _| window.activate_window())
+            .is_ok()
+    {
+        return;
+    }
+    let source = cx
+        .active_window()
+        .and_then(|handle| handle.update(cx, |_, window, _| window.bounds()).ok());
+    let origin = source.map_or_else(
+        || point(gpui::px(96.), gpui::px(96.)),
+        |bounds| bounds.origin,
+    );
+    let opened = cx.open_window(
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(gpui::Bounds {
+                origin,
+                size: size(gpui::px(WIDTH), gpui::px(HEIGHT)),
+            })),
+            titlebar: Some(TitlebarOptions {
+                title: Some(t!("basket.title").into()),
+                appears_transparent: true,
+                ..Default::default()
+            }),
+            focus: true,
+            window_min_size: Some(size(gpui::px(360.), gpui::px(280.))),
+            window_background: if crate::theme::mica() {
+                gpui::WindowBackgroundAppearance::MicaBackdrop
+            } else {
+                gpui::WindowBackgroundAppearance::Opaque
+            },
+            ..Default::default()
+        },
+        |window, cx| {
+            if let Some(hwnd) = crate::shell::window_ref(window) {
+                crate::platform::sys::label_app_window(hwnd);
+            }
+            cx.new(|cx| BasketWindow::new(window, cx))
+        },
+    );
+    match opened {
+        Ok(handle) => {
+            if cx.try_global::<OpenBasket>().is_none() {
+                cx.set_global(OpenBasket(Some(handle)));
+            } else {
+                cx.update_global::<OpenBasket, _>(|slot, _| slot.0 = Some(handle));
+            }
+        }
+        Err(err) => log::error!("cannot open the file basket: {err:#}"),
+    }
+}
+
+fn title_bar(window: &Window) -> gpui::AnyElement {
+    div()
+        .flex_none()
+        .h(theme::s_16() + theme::s_16() + theme::s_8())
+        .flex()
+        .items_center()
+        .child(
+            div()
+                .id("basket-titlebar")
+                .window_control_area(WindowControlArea::Drag)
+                .flex_1()
+                .h_full()
+                .px(theme::s_16())
+                .flex()
+                .items_center()
+                .gap(theme::s_8())
+                .child(
+                    svg()
+                        .path(Icon::Shelf.path())
+                        .size(theme::icon())
+                        .flex_none()
+                        .text_color(theme::text_muted()),
+                )
+                .child(t!("basket.title").into_owned()),
+        )
+        .child(div().pr(theme::s_8()).child(caption_buttons(window)))
+        .into_any_element()
+}
+
+fn hint() -> gpui::AnyElement {
+    div()
+        .px(theme::s_16())
+        .text_size(theme::fs_12())
+        .text_color(theme::text_muted())
+        .child(t!("basket.hint").into_owned())
+        .into_any_element()
+}
+
+fn list(
+    items: Vec<ShelfItem>,
+    selected: &HashSet<String>,
+    cx: &mut Context<BasketWindow>,
+) -> gpui::AnyElement {
+    if items.is_empty() {
+        return div()
+            .flex_1()
+            .px(theme::s_16())
+            .flex()
+            .items_center()
+            .text_color(theme::text_muted())
+            .child(t!("basket.empty").into_owned())
+            .into_any_element();
+    }
+    div()
+        .id("basket-list")
+        .flex_1()
+        .min_h_0()
+        .overflow_y_scroll()
+        .px(theme::s_8())
+        .py(theme::s_8())
+        .flex()
+        .flex_col()
+        .gap(theme::s_4())
+        .children(items.into_iter().map(|item| row(item, selected, cx)))
+        .into_any_element()
+}
+
+fn row(
+    item: ShelfItem,
+    selected: &HashSet<String>,
+    cx: &mut Context<BasketWindow>,
+) -> gpui::AnyElement {
+    let key = folder_key(&item.path);
+    let on = selected.contains(&key);
+    let name = item.path.file_name().map_or_else(
+        || item.path.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    );
+    let parent = item
+        .path
+        .parent()
+        .map_or_default(|p| p.display().to_string());
+    let missing = item.missing;
+    let path = item.path.clone();
+    let select_key = key.clone();
+    div()
+        .id(format!("basket-{key}"))
+        .px(theme::s_8())
+        .h(theme::s_16() + theme::s_16())
+        .flex()
+        .items_center()
+        .gap(theme::s_8())
+        .rounded(theme::r_8())
+        .bg(if on {
+            theme::signal_wash()
+        } else {
+            theme::paper()
+        })
+        .cursor_pointer()
+        .on_mouse_down(
+            gpui::MouseButton::Left,
+            cx.listener(move |this, _, _, cx| {
+                if this.selected.contains(&select_key) && this.selected.len() == 1 {
+                    this.selected.clear();
+                } else {
+                    this.selected.clear();
+                    this.selected.insert(select_key.clone());
+                }
+                cx.notify();
+            }),
+        )
+        .child(
+            svg()
+                .path(
+                    if item.is_dir {
+                        Icon::Folder
+                    } else {
+                        Icon::FileExt
+                    }
+                    .path(),
+                )
+                .size(theme::icon())
+                .flex_none()
+                .text_color(if missing {
+                    theme::text_subtle()
+                } else {
+                    theme::text_muted()
+                }),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .truncate()
+                        .text_color(if missing {
+                            theme::text_subtle()
+                        } else {
+                            theme::text()
+                        })
+                        .child(name),
+                )
+                .child(
+                    div()
+                        .truncate()
+                        .text_size(theme::fs_12())
+                        .text_color(theme::text_subtle())
+                        .child(if missing {
+                            t!("basket.missing").into_owned()
+                        } else {
+                            parent
+                        }),
+                ),
+        )
+        .child(remove_button(path, cx))
+        .into_any_element()
+}
+
+fn remove_button(path: PathBuf, cx: &mut Context<BasketWindow>) -> gpui::AnyElement {
+    IconButton::new(
+        format!("basket-remove-{}", folder_key(&path)),
+        Icon::Close,
+        t!("basket.remove"),
+    )
+    .size(IconButtonSize::Small)
+    .quiet()
+    .into_div()
+    .on_mouse_down(
+        gpui::MouseButton::Left,
+        cx.listener(move |this, _, _, cx| {
+            cx.stop_propagation();
+            this.selected.remove(&folder_key(&path));
+            this.store.update(cx, |store, cx| store.remove(&path, cx));
+        }),
+    )
+    .into_any_element()
+}
+
+fn footer(count: usize, cx: &mut Context<BasketWindow>) -> gpui::AnyElement {
+    div()
+        .flex_none()
+        .px(theme::s_16())
+        .py(theme::s_8())
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap(theme::s_8())
+        .border_t_1()
+        .border_color(theme::line())
+        .child(
+            div()
+                .flex_1()
+                .text_size(theme::fs_12())
+                .text_color(theme::text_muted())
+                .child(t!("basket.count", count = count).into_owned()),
+        )
+        .child(action_button(
+            "basket-reveal",
+            t!("basket.reveal"),
+            false,
+            cx,
+            |this, window, cx| {
+                let path = this
+                    .store
+                    .read(cx)
+                    .shelf()
+                    .items()
+                    .iter()
+                    .find(|item| this.selected.contains(&folder_key(&item.path)))
+                    .map(|item| item.path.clone());
+                let Some(path) = path else {
+                    return;
+                };
+                let Some(host) = crate::app_windows::last_window(cx) else {
+                    return;
+                };
+                let _ = host.update(cx, |workspace, window, cx| {
+                    workspace.reveal_from_shelf(path, window, cx);
+                });
+                let _ = window;
+            },
+        ))
+        .child(action_button(
+            "basket-copy",
+            t!("shelf.copy_here"),
+            count == 0,
+            cx,
+            |this, _, cx| {
+                this.transfer(false, cx);
+            },
+        ))
+        .child(action_button(
+            "basket-move",
+            t!("shelf.move_here"),
+            count == 0,
+            cx,
+            |this, _, cx| {
+                this.transfer(true, cx);
+            },
+        ))
+        .child(action_button(
+            "basket-clear",
+            t!("shelf.clear"),
+            count == 0,
+            cx,
+            |this, _, cx| {
+                this.selected.clear();
+                this.store.update(cx, ShelfStore::clear);
+            },
+        ))
+        .into_any_element()
+}
+
+fn action_button(
+    id: &'static str,
+    text: std::borrow::Cow<'static, str>,
+    disabled: bool,
+    cx: &mut Context<BasketWindow>,
+    run: impl Fn(&mut BasketWindow, &mut Window, &mut Context<BasketWindow>) + 'static,
+) -> gpui::AnyElement {
+    Button::new(id, text.into_owned())
+        .size(ButtonSize::Small)
+        .variant(ButtonVariant::Standard)
+        .disabled(disabled)
+        .key_stop()
+        .on_click(cx.listener(move |this, _, window, cx| run(this, window, cx)))
+        .into_any_element()
+}
+
+impl BasketWindow {
+    fn transfer(&mut self, is_move: bool, cx: &mut Context<Self>) {
+        let paths = self.chosen(cx);
+        if paths.is_empty() {
+            return;
+        }
+        let Some(host) = crate::app_windows::last_window(cx) else {
+            return;
+        };
+        let _ = host.update(cx, |workspace, _, cx| {
+            workspace.basket_transfer(paths, is_move, cx);
+        });
+    }
+}

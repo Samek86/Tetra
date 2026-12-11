@@ -459,7 +459,7 @@ impl Sidebar {
                 .child(
                     // The mark, and the inset before it, move the window. The buttons stay
                     // clicks.
-                    super::drag_area_of("brand-mark", self.workspace.clone())
+                    super::drag_area_quiet("brand-mark", self.workspace.clone())
                         .h_full()
                         .flex()
                         .items_center()
@@ -469,7 +469,7 @@ impl Sidebar {
                 )
                 .children(buttons)
                 .child(
-                    super::drag_area_of("brand", self.workspace.clone())
+                    super::drag_area_quiet("brand", self.workspace.clone())
                         .h_full()
                         .flex_1()
                         .min_w_0(),
@@ -943,12 +943,7 @@ impl Sidebar {
             self.workspace.clone(),
         ))
         .on_click(self.on_window(|this, _: &ClickEvent, _, cx| {
-            if !this.sidebar.read(cx).shelf_open {
-                this.toggle_shelf(cx);
-            }
-            this.sidebar.update(cx, |s, _| s.peek.bump());
-            this.sidebar.update(cx, |s, _| s.peek.open = true);
-            cx.notify();
+            this.open_file_basket(cx);
         }))
         .into_any_element()
     }

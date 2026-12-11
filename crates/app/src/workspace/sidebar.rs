@@ -153,6 +153,10 @@ pub(super) enum SidebarAction {
     WindowRestore,
     WindowClose,
     OpenSettings,
+    /// Show the shelf's list, where added files can be checked.
+    ShowShelf,
+    /// The folder and file watch window.
+    OpenWatch,
     /// The gear menu sets the theme. `on` is the mode in use, so that row is checked.
     SetTheme {
         mode: crate::settings::ThemeMode,

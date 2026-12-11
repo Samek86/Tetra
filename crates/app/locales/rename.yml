@@ -1,0 +1,341 @@
+rename.title:
+  en: Batch rename
+  zh-TW: 批次重新命名
+  zh-CN: 批量重命名
+  de: Mehrere umbenennen
+  es: Cambiar nombres
+  pt-BR: Renomear em lote
+  ja: まとめて名前を変更
+  ru: "Переименовать несколько"
+  fr: "Renommer par lot"
+  ko: "일괄 이름 바꾸기"
+rename.template:
+  en: Pattern
+  zh-TW: 樣式
+  zh-CN: 样式
+  de: Muster
+  es: Patrón
+  pt-BR: Padrão
+  ja: パターン
+  ru: "Шаблон"
+  fr: Motif
+  ko: "패턴"
+rename.tokens:
+  en: "{name}  {n}  {n:3}  {ext}  {date} is yyyy-MM-dd in UTC"
+  zh-TW: "{name}  {n}  {n:3}  {ext}  {date} 是 UTC 的 yyyy-MM-dd"
+  zh-CN: "{name}  {n}  {n:3}  {ext}  {date} 是 UTC 的 yyyy-MM-dd"
+  de: "{name}  {n}  {n:3}  {ext}  {date} ist yyyy-MM-dd in UTC"
+  es: "{name}  {n}  {n:3}  {ext}  {date} es yyyy-MM-dd en UTC"
+  pt-BR: "{name}  {n}  {n:3}  {ext}  {date} é yyyy-MM-dd em UTC"
+  ja: "{name}  {n}  {n:3}  {ext}  {date} は UTC の yyyy-MM-dd"
+  ru: "{name}  {n}  {n:3}  {ext}  {date} — это yyyy-MM-dd по UTC"
+  fr: "{name}  {n}  {n:3}  {ext}  {date} est yyyy-MM-dd en UTC"
+  ko: "{name}  {n}  {n:3}  {ext}  {date}는 UTC의 yyyy-MM-dd"
+rename.find:
+  en: Find
+  zh-TW: 尋找
+  zh-CN: 查找
+  de: Suchen
+  es: Buscar
+  pt-BR: Localizar
+  ja: 検索
+  ru: "Найти"
+  fr: Chercher
+  ko: "찾기"
+rename.replace:
+  en: Replace
+  zh-TW: 取代
+  zh-CN: 替换
+  de: Ersetzen
+  es: Reemplazar
+  pt-BR: Substituir
+  ja: 置換
+  ru: "Заменить"
+  fr: Remplacer
+  ko: "바꾸기"
+rename.case_sensitive:
+  en: Match case
+  zh-TW: 區分大小寫
+  zh-CN: 区分大小写
+  de: Groß-/Kleinschreibung
+  es: Coincidir mayúsculas
+  pt-BR: Diferenciar maiúsculas
+  ja: 大文字と小文字を区別
+  ru: "Учитывать регистр"
+  fr: Respecter la casse
+  ko: "대소문자 구분"
+rename.case:
+  en: Case
+  zh-TW: 大小寫
+  zh-CN: 大小写
+  de: Schreibung
+  es: Mayúsculas
+  pt-BR: Maiúsculas
+  ja: 大文字/小文字
+  ru: "Регистр"
+  fr: Casse
+  ko: "대소문자"
+rename.case_keep:
+  en: Keep
+  zh-TW: 維持
+  zh-CN: 保持
+  de: Behalten
+  es: Conservar
+  pt-BR: Manter
+  ja: そのまま
+  ru: "Как есть"
+  fr: Garder
+  ko: "그대로"
+rename.case_lower:
+  en: lower
+  zh-TW: 小寫
+  zh-CN: 小写
+  de: klein
+  es: minúsculas
+  pt-BR: minúsculas
+  ja: 小文字
+  ru: "строчные"
+  fr: minuscules
+  ko: "소문자"
+rename.case_upper:
+  en: UPPER
+  zh-TW: 大寫
+  zh-CN: 大写
+  de: GROSS
+  es: MAYÚSCULAS
+  pt-BR: MAIÚSCULAS
+  ja: 大文字
+  ru: "ПРОПИСНЫЕ"
+  fr: MAJUSCULES
+  ko: "대문자"
+rename.case_title:
+  en: Title
+  zh-TW: 字首大寫
+  zh-CN: 首字母大写
+  de: Wortanfang
+  es: Título
+  pt-BR: Título
+  ja: 先頭のみ大文字
+  ru: "Как в заголовке"
+  fr: Titre
+  ko: "단어 첫 글자"
+rename.keep_ext:
+  en: Keep the extension
+  zh-TW: 保留副檔名
+  zh-CN: 保留扩展名
+  de: Erweiterung behalten
+  es: Conservar la extensión
+  pt-BR: Manter a extensão
+  ja: 拡張子を残す
+  ru: "Оставить расширение"
+  fr: "Garder l'extension"
+  ko: "확장자 유지"
+rename.number:
+  en: Add a number when the pattern has no {n}
+  zh-TW: 樣式沒有 {n} 時加上編號
+  zh-CN: 样式没有 {n} 时加上编号
+  de: Nummer anhängen, wenn das Muster kein {n} hat
+  es: Añadir un número si el patrón no tiene {n}
+  pt-BR: Acrescentar um número se o padrão não tiver {n}
+  ja: パターンに {n} が無いときは番号を付ける
+  ru: "Добавить номер, если в шаблоне нет {n}"
+  fr: "Ajouter un numéro si le motif n'a pas {n}"
+  ko: "패턴에 {n}이 없으면 번호 붙이기"
+rename.start:
+  en: Start
+  zh-TW: 開始
+  zh-CN: 开始
+  de: Start
+  es: Inicio
+  pt-BR: Início
+  ja: 開始
+  ru: "С"
+  fr: Début
+  ko: "시작"
+rename.step:
+  en: Step
+  zh-TW: 間隔
+  zh-CN: 间隔
+  de: Schritt
+  es: Paso
+  pt-BR: Passo
+  ja: 間隔
+  ru: "Шаг"
+  fr: Pas
+  ko: "간격"
+rename.pad:
+  en: Digits
+  zh-TW: 位數
+  zh-CN: 位数
+  de: Stellen
+  es: Dígitos
+  pt-BR: Dígitos
+  ja: 桁
+  ru: "Цифр"
+  fr: Chiffres
+  ko: "자릿수"
+rename.prefix:
+  en: In front
+  zh-TW: 前面
+  zh-CN: 前面
+  de: Davor
+  es: Delante
+  pt-BR: Na frente
+  ja: 前
+  ru: "Спереди"
+  fr: Devant
+  ko: "앞에"
+rename.suffix:
+  en: After
+  zh-TW: 後面
+  zh-CN: 后面
+  de: Dahinter
+  es: Detrás
+  pt-BR: Depois
+  ja: 後
+  ru: "Сзади"
+  fr: Après
+  ko: "뒤에"
+rename.skip_taken:
+  en: Skip a number that is already taken
+  zh-TW: 已被使用的編號就跳過
+  zh-CN: 已被占用的编号就跳过
+  de: Belegte Nummern überspringen
+  es: Saltar un número que ya está usado
+  pt-BR: Pular um número que já está em uso
+  ja: 使われている番号は飛ばす
+  ru: "Пропускать уже занятый номер"
+  fr: "Sauter un numéro déjà pris"
+  ko: "이미 있는 번호는 건너뛰기"
+rename.filter:
+  en: Filter the preview
+  zh-TW: 篩選預覽
+  zh-CN: 筛选预览
+  de: Vorschau filtern
+  es: Filtrar la vista previa
+  pt-BR: Filtrar a prévia
+  ja: プレビューを絞り込む
+  ru: "Фильтр предпросмотра"
+  fr: "Filtrer l'aperçu"
+  ko: "미리보기 걸러내기"
+rename.apply:
+  en: Apply
+  zh-TW: 套用
+  zh-CN: 应用
+  de: Übernehmen
+  es: Aplicar
+  pt-BR: Aplicar
+  ja: 適用
+  ru: "Применить"
+  fr: Appliquer
+  ko: "적용"
+rename.apply_clean:
+  en: Apply the rows without a problem
+  zh-TW: 只套用沒有問題的列
+  zh-CN: 只应用没有问题的行
+  de: Nur Zeilen ohne Problem
+  es: Aplicar las filas sin problema
+  pt-BR: Aplicar as linhas sem problema
+  ja: 問題のない行だけ適用
+  ru: "Применить строки без ошибки"
+  fr: "Appliquer les lignes sans problème"
+  ko: "문제 없는 항목만 적용"
+rename.summary:
+  en: "%{ready} will change, %{problems} have a problem"
+  zh-TW: "%{ready} 個會改名，%{problems} 個有問題"
+  zh-CN: "%{ready} 个会改名，%{problems} 个有问题"
+  de: "%{ready} werden geändert, %{problems} haben ein Problem"
+  es: "%{ready} cambiarán, %{problems} tienen un problema"
+  pt-BR: "%{ready} vão mudar, %{problems} têm um problema"
+  ja: "%{ready} 件を変更、%{problems} 件に問題"
+  ru: "Изменится: %{ready}, с ошибкой: %{problems}"
+  fr: "%{ready} vont changer, %{problems} ont un problème"
+  ko: "%{ready}개 변경, %{problems}개 문제"
+rename.issue_empty:
+  en: The name is empty
+  zh-TW: 名稱是空的
+  zh-CN: 名称是空的
+  de: Der Name ist leer
+  es: El nombre está vacío
+  pt-BR: O nome está vazio
+  ja: 名前が空です
+  ru: "Имя пустое"
+  fr: "Le nom est vide"
+  ko: "이름이 비어 있습니다"
+rename.issue_invalid:
+  en: The name has a character Windows rejects
+  zh-TW: 名稱含有 Windows 不接受的字元
+  zh-CN: 名称含有 Windows 不接受的字符
+  de: Der Name enthält ein Zeichen, das Windows ablehnt
+  es: El nombre tiene un carácter que Windows rechaza
+  pt-BR: O nome tem um caractere que o Windows recusa
+  ja: Windows が受け付けない文字があります
+  ru: "В имени есть знак, который Windows не принимает"
+  fr: "Le nom contient un caractère refusé par Windows"
+  ko: "Windows가 거부하는 문자가 있습니다"
+rename.issue_reserved:
+  en: That name is reserved by Windows
+  zh-TW: 這是 Windows 保留的名稱
+  zh-CN: 这是 Windows 保留的名称
+  de: Dieser Name ist für Windows reserviert
+  es: Ese nombre está reservado por Windows
+  pt-BR: Esse nome é reservado pelo Windows
+  ja: Windows の予約名です
+  ru: "Это имя зарезервировано Windows"
+  fr: "Ce nom est réservé par Windows"
+  ko: "Windows가 예약해 둔 이름입니다"
+rename.issue_trailing:
+  en: A name cannot end with a space or a dot
+  zh-TW: 名稱不能以空白或句點結尾
+  zh-CN: 名称不能以空格或句点结尾
+  de: Ein Name darf nicht mit einem Leerzeichen oder Punkt enden
+  es: Un nombre no puede terminar en espacio o punto
+  pt-BR: Um nome não pode terminar com espaço ou ponto
+  ja: 名前は空白やピリオドで終われません
+  ru: "Имя не может заканчиваться пробелом или точкой"
+  fr: "Un nom ne peut pas finir par une espace ou un point"
+  ko: "이름 끝에 공백이나 마침표를 둘 수 없습니다"
+rename.issue_long:
+  en: The name is too long
+  zh-TW: 名稱太長
+  zh-CN: 名称太长
+  de: Der Name ist zu lang
+  es: El nombre es demasiado largo
+  pt-BR: O nome é longo demais
+  ja: 名前が長すぎます
+  ru: "Имя слишком длинное"
+  fr: "Le nom est trop long"
+  ko: "이름이 너무 깁니다"
+rename.issue_duplicate:
+  en: Two items would get the same name
+  zh-TW: 兩個項目會得到同一個名稱
+  zh-CN: 两个项目会得到同一个名称
+  de: Zwei Elemente bekämen denselben Namen
+  es: Dos elementos tendrían el mismo nombre
+  pt-BR: Dois itens ficariam com o mesmo nome
+  ja: 同じ名前になる項目が二つあります
+  ru: "Два элемента получили бы одно имя"
+  fr: "Deux éléments auraient le même nom"
+  ko: "두 항목의 새 이름이 같습니다"
+rename.issue_exists:
+  en: A file that is not in this batch already has that name
+  zh-TW: 這批以外的檔案已經用了這個名稱
+  zh-CN: 这批以外的文件已经用了这个名称
+  de: Eine Datei außerhalb dieser Auswahl hat den Namen schon
+  es: Un archivo que no está en este lote ya tiene ese nombre
+  pt-BR: Um arquivo fora deste lote já tem esse nome
+  ja: この一覧に無いファイルが、すでにその名前です
+  ru: "Файл вне этого списка уже так называется"
+  fr: "Un fichier hors de ce lot porte déjà ce nom"
+  ko: "이 목록에 없는 파일이 이미 그 이름입니다"
+rename.issue_cycle:
+  en: These items would have to trade names
+  zh-TW: 這些項目必須互換名稱
+  zh-CN: 这些项目必须互换名称
+  de: Diese Elemente müssten die Namen tauschen
+  es: Estos elementos tendrían que intercambiar el nombre
+  pt-BR: Estes itens teriam de trocar de nome
+  ja: これらの項目は名前を交換しなければなりません
+  ru: "Этим элементам пришлось бы обменяться именами"
+  fr: "Ces éléments devraient échanger leur nom"
+  ko: "이 항목들은 이름을 서로 바꿔야 합니다"

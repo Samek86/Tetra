@@ -470,13 +470,19 @@ pub(crate) fn shift(items: &mut Vec<TitleItem>, from: usize, to: KeyMove) -> Opt
     Some(dest)
 }
 
-/// Moves the item at `from` so it sits at index `to` (the index it should have afterwards).
+/// Moves the item at `from` to the slot `to` had before the move. `to == len` appends.
+/// Dropping on a later card inserts before that card, the same index a new button uses.
 pub(crate) fn move_to(items: &mut Vec<TitleItem>, from: usize, to: usize) -> bool {
-    if from >= items.len() || to >= items.len() || from == to {
+    if from >= items.len() || to > items.len() {
         return false;
     }
     let item = items.remove(from);
-    items.insert(to, item);
+    let dest = if from < to { to - 1 } else { to };
+    if dest == from {
+        items.insert(from, item);
+        return false;
+    }
+    items.insert(dest, item);
     true
 }
 
@@ -616,6 +622,41 @@ mod tests {
         let stored = store_keys(&row);
         assert_eq!(stored.first().map(String::as_str), Some("paste"));
         assert_eq!(resolve(&stored), normalize(row));
+    }
+
+    #[test]
+    fn a_drag_to_the_right_lands_before_the_card_it_was_dropped_on() {
+        let mut row = resolve(&[]);
+        let from = row
+            .iter()
+            .position(|item| *item == TitleItem::Cmd(TitleCmd::NewFolder))
+            .unwrap();
+        let onto = row
+            .iter()
+            .position(|item| *item == TitleItem::Cmd(TitleCmd::Paste))
+            .unwrap();
+        assert!(from < onto);
+        assert!(move_to(&mut row, from, onto));
+        let at = row
+            .iter()
+            .position(|item| *item == TitleItem::Cmd(TitleCmd::NewFolder))
+            .unwrap();
+        let paste = row
+            .iter()
+            .position(|item| *item == TitleItem::Cmd(TitleCmd::Paste))
+            .unwrap();
+        assert_eq!(at + 1, paste, "{:?}", keys(&row));
+    }
+
+    #[test]
+    fn a_drag_to_the_end_appends() {
+        let mut row = resolve(&[]);
+        let end = row.len();
+        assert!(move_to(&mut row, 0, end));
+        assert_eq!(
+            row.last().copied(),
+            Some(TitleItem::Cmd(TitleCmd::NewFolder))
+        );
     }
 
     #[test]

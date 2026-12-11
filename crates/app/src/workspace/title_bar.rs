@@ -376,7 +376,7 @@ impl Workspace {
     pub(super) fn window_lead_of(ws: gpui::WeakEntity<Self>) -> AnyElement {
         // The mark is the start of the title row. Dragging it moves the window, like the
         // empty title bar beside it.
-        super::drag_area_of("window-lead", ws)
+        super::drag_area_quiet("window-lead", ws)
             .debug_selector(|| "window-lead".to_owned())
             .flex()
             .flex_none()
