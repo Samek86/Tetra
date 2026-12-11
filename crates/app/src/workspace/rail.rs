@@ -46,6 +46,12 @@ impl Peek {
         self.open
     }
 
+    /// Opens the collapsed sidebar over the window, as the Shelf button in the icon rail does.
+    pub(super) fn reveal(&mut self) {
+        self.bump();
+        self.open = true;
+    }
+
     /// A hover change: a pending open or close from before it drops. Returns the change's
     /// ticket, which a pending open or close checks with [`Self::is_current`].
     const fn bump(&mut self) -> u64 {
@@ -459,7 +465,7 @@ impl Sidebar {
                 .child(
                     // The mark, and the inset before it, move the window. The buttons stay
                     // clicks.
-                    super::drag_area_of("brand-mark", self.workspace.clone())
+                    super::drag_area_quiet("brand-mark", self.workspace.clone())
                         .h_full()
                         .flex()
                         .items_center()
@@ -469,7 +475,7 @@ impl Sidebar {
                 )
                 .children(buttons)
                 .child(
-                    super::drag_area_of("brand", self.workspace.clone())
+                    super::drag_area_quiet("brand", self.workspace.clone())
                         .h_full()
                         .flex_1()
                         .min_w_0(),

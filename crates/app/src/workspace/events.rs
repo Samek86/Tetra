@@ -293,6 +293,7 @@ impl Workspace {
             }
             ExplorerEvent::PathsGone(paths) => self.tree_folders_changed(paths, &[], cx),
             ExplorerEvent::FolderRescanned(dir) => self.tree_folder_rescanned(dir, cx),
+            ExplorerEvent::ShowShelf => self.reveal_shelf(cx),
             ExplorerEvent::WindowMenu(position) => self.open_window_menu(*position, window, cx),
             ExplorerEvent::LayoutMenu {
                 item,

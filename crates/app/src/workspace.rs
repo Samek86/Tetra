@@ -884,6 +884,25 @@ fn drag_area_of(id: &'static str, ws: gpui::WeakEntity<Workspace>) -> gpui::Stat
     drag_area_opening(id, ws, Workspace::open_window_menu)
 }
 
+/// The logo in the title row: it still moves the window, and a right click opens nothing.
+fn drag_area_quiet(id: &'static str, ws: gpui::WeakEntity<Workspace>) -> gpui::Stateful<gpui::Div> {
+    let left = ws;
+    div()
+        .id(id)
+        .window_control_area(WindowControlArea::Drag)
+        .on_mouse_down(
+            gpui::MouseButton::Left,
+            move |_: &gpui::MouseDownEvent, window: &mut Window, cx: &mut App| {
+                let _ = left.update(cx, |this, cx| {
+                    let view = this.active_view().clone();
+                    view.update(cx, |v, cx| v.cancel_path_edit(window, cx));
+                });
+            },
+        )
+        .on_mouse_down(gpui::MouseButton::Right, |_, _, cx| cx.stop_propagation())
+        .on_mouse_up(gpui::MouseButton::Right, |_, _, cx| cx.stop_propagation())
+}
+
 /// The tab strip's own row after its tabs: a drag area whose right click is the window menu with
 /// "Edit layout…" at its end, so the editor is reachable from a place that can't be hidden.
 fn strip_drag_area(cx: &mut Context<Workspace>) -> gpui::Stateful<gpui::Div> {

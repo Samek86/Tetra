@@ -51,6 +51,7 @@ impl Explorer {
         } else {
             tn!("shelf.added", added).into_owned()
         });
+        cx.emit(super::ExplorerEvent::ShowShelf);
         cx.notify();
     }
 

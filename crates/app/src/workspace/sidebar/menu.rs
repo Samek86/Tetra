@@ -84,6 +84,8 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::WindowRestore => Icon::WinRestore,
         A::WindowClose => Icon::WinClose,
         A::OpenSettings | A::EditToolbar => Icon::Settings,
+        A::ShowShelf => Icon::Shelf,
+        A::OpenWatch => Icon::Clock,
         A::SetTheme { mode, .. } => match mode {
             crate::settings::ThemeMode::Light => Icon::Sun,
             crate::settings::ThemeMode::Dark => Icon::Theme,
@@ -189,7 +191,9 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         | A::SplitBelow { .. }
         | A::ClosePane { .. }
         | A::OpenBookmarkManager
-        | A::EditToolbar => return None,
+        | A::EditToolbar
+        | A::ShowShelf
+        | A::OpenWatch => return None,
     })
 }
 
@@ -274,7 +278,9 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         | A::SplitBelow { .. }
         | A::ClosePane { .. } => 6,
         A::WindowMinimize | A::WindowMaximize | A::WindowRestore | A::WindowClose => 7,
-        A::OpenSettings | A::EditToolbar | A::OpenBookmarkManager => 8,
+        A::OpenSettings | A::EditToolbar | A::OpenBookmarkManager | A::ShowShelf | A::OpenWatch => {
+            8
+        }
         A::ShelfToHere { .. } => 9,
         A::ShelfClear | A::ShelfRemove(_) => 10,
         A::HistoryJump { .. } | A::TimelineStep { .. } => 11,
@@ -1429,6 +1435,14 @@ impl Workspace {
             (
                 t!("settings.takeover").into_owned().into(),
                 SidebarAction::GearTakeover { on: takeover },
+            ),
+            (
+                t!("shelf.title").into_owned().into(),
+                SidebarAction::ShowShelf,
+            ),
+            (
+                t!("cmd.folder_watch").into_owned().into(),
+                SidebarAction::OpenWatch,
             ),
             (
                 t!("settings.open").into_owned().into(),

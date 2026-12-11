@@ -675,6 +675,8 @@ pub(crate) enum ExplorerEvent {
     /// An operation here took these paths away (deleted, or moved elsewhere): the sidebar's tree
     /// drops them (#914).
     PathsGone(Vec<PathBuf>),
+    /// The selection was put on the shelf: the workspace shows that list.
+    ShowShelf,
     /// The watcher of the folder shown lost changes and the list reads it again: the sidebar's
     /// tree reads it again too (#914).
     FolderRescanned(PathBuf),
