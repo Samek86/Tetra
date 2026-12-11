@@ -309,7 +309,7 @@ impl Workspace {
         let title_row = (!Self::tabs_in_title(cx)).then(|| {
             let view = self.active_view().clone();
             let title = self.title_layout.clone();
-            let gear = self.shelf_watch_gear(cx);
+            let gear = self.settings_gear(cx);
             let row = view.update(cx, |e, cx| e.render_title_row(&title, gear, window, cx));
             // Without the sidebar's column (`theme::sidebar_gone`), the row starts with the
             // mark. Settings is the gear before the window buttons.

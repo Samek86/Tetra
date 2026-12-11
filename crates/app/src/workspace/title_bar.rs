@@ -86,7 +86,7 @@ impl Workspace {
                 .flex()
                 .flex_none()
                 .items_center()
-                .child(self.shelf_watch_gear(cx))
+                .child(self.settings_gear(cx))
                 .child(crate::explorer::caption_buttons(window))
                 .into_any_element()
         })
@@ -96,36 +96,6 @@ impl Workspace {
     /// label. A click opens a short menu (theme, a few switches, then Settings…). Ctrl and a
     /// middle click open Settings in a tab. An update that is ready to restart sits just to its
     /// left.
-    /// The shelf, the folder watch, and the settings gear, in that order.
-    pub(super) fn shelf_watch_gear(&self, cx: &mut Context<Self>) -> AnyElement {
-        div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .child(
-                crate::components::IconButton::new("open-shelf", Icon::Shelf, t!("shelf.title"))
-                    .size(crate::components::IconButtonSize::Large)
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.reveal_shelf(cx);
-                    }))
-                    .into_div()
-                    .tooltip_below(t!("shelf.tip").into_owned()),
-            )
-            .child(
-                crate::components::IconButton::new(
-                    "open-watch",
-                    Icon::Clock,
-                    t!("cmd.folder_watch"),
-                )
-                .size(crate::components::IconButtonSize::Large)
-                .on_click(|_: &ClickEvent, _, cx| crate::watch::open(cx))
-                .into_div()
-                .tooltip_below(t!("cmd.folder_watch").into_owned()),
-            )
-            .child(self.settings_gear(cx))
-            .into_any_element()
-    }
-
     pub(super) fn settings_gear(&self, cx: &mut Context<Self>) -> AnyElement {
         Self::settings_gear_of(cx.entity().downgrade(), self.settings_open(), cx)
     }
@@ -359,7 +329,7 @@ impl Workspace {
                         div()
                             .ml(theme::s_8())
                             .flex_none()
-                            .child(self.shelf_watch_gear(cx)),
+                            .child(self.settings_gear(cx)),
                     )
                     .child(crate::explorer::caption_buttons(window))
                     .child(
