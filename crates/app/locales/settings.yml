@@ -3627,38 +3627,38 @@ uninstall.step_jump_list:
   fr: "La liste de raccourcis de la barre des tâches"
   ko: "작업 표시줄 점프 목록"
 uninstall.step_data:
-  en: "Search index, log and downloaded updates (%{path})"
-  zh-TW: "搜尋索引、記錄與下載的更新（%{path}）"
-  zh-CN: "搜索索引、日志和下载的更新（%{path}）"
-  de: Suchindex, Protokoll und heruntergeladene Updates (%{path})
-  es: Índice de búsqueda, registro y actualizaciones descargadas (%{path})
-  pt-BR: Índice de pesquisa, log e atualizações baixadas (%{path})
-  ja: 検索インデックス、ログ、ダウンロードした更新 (%{path})
-  ru: "Индекс поиска, журнал и скачанные обновления (%{path})"
-  fr: "Index de recherche, journal et mises à jour téléchargées (%{path})"
-  ko: "검색 인덱스, 로그, 다운로드한 업데이트(%{path})"
+  en: "Log and downloaded updates (%{path})"
+  zh-TW: "記錄與下載的更新（%{path}）"
+  zh-CN: "日志和下载的更新（%{path}）"
+  de: Protokoll und heruntergeladene Updates (%{path})
+  es: Registro y actualizaciones descargadas (%{path})
+  pt-BR: Log e atualizações baixadas (%{path})
+  ja: ログとダウンロードした更新 (%{path})
+  ru: "Журнал и скачанные обновления (%{path})"
+  fr: "Journal et mises à jour téléchargées (%{path})"
+  ko: "로그, 다운로드한 업데이트(%{path})"
 uninstall.step_settings:
-  en: "Settings, favorites and trusted hosts (%{path})"
-  zh-TW: "設定、最愛與信任的主機（%{path}）"
-  zh-CN: "设置、收藏夹和信任的主机（%{path}）"
-  de: Einstellungen, Favoriten und vertrauenswürdige Hosts (%{path})
-  es: Configuración, favoritos y hosts de confianza (%{path})
-  pt-BR: Configurações, favoritos e hosts confiáveis (%{path})
-  ja: 設定、お気に入り、信頼済みホスト (%{path})
-  ru: "Параметры, избранное и доверенные узлы (%{path})"
-  fr: "Paramètres, favoris et hôtes approuvés (%{path})"
-  ko: "설정, 즐겨찾기, 신뢰하는 호스트(%{path})"
+  en: "Settings, favorites, the search index and trusted hosts (%{path})"
+  zh-TW: "設定、最愛、搜尋索引與信任的主機（%{path}）"
+  zh-CN: "设置、收藏夹、搜索索引和信任的主机（%{path}）"
+  de: Einstellungen, Favoriten, Suchindex und vertrauenswürdige Hosts (%{path})
+  es: Configuración, favoritos, índice de búsqueda y hosts de confianza (%{path})
+  pt-BR: Configurações, favoritos, índice de pesquisa e hosts confiáveis (%{path})
+  ja: 設定、お気に入り、検索インデックス、信頼済みホスト (%{path})
+  ru: "Параметры, избранное, индекс поиска и доверенные узлы (%{path})"
+  fr: "Paramètres, favoris, index de recherche et hôtes approuvés (%{path})"
+  ko: "설정, 즐겨찾기, 검색 인덱스, 신뢰하는 호스트(%{path})"
 uninstall.step_keep_settings:
-  en: "Your settings stay in %{path}"
-  zh-TW: "你的設定會留在 %{path}"
-  zh-CN: "你的设置保留在 %{path}"
-  de: Ihre Einstellungen bleiben in %{path}
-  es: Su configuración se conserva en %{path}
-  pt-BR: Suas configurações permanecem em %{path}
-  ja: 設定は %{path} に残ります
-  ru: "Ваши параметры остаются в %{path}"
-  fr: "Vos paramètres restent dans %{path}"
-  ko: "설정은 %{path}에 남습니다"
+  en: "Your settings and search index stay in %{path}"
+  zh-TW: "你的設定與搜尋索引會留在 %{path}"
+  zh-CN: "你的设置和搜索索引保留在 %{path}"
+  de: Ihre Einstellungen und der Suchindex bleiben in %{path}
+  es: Su configuración y el índice de búsqueda se conservan en %{path}
+  pt-BR: Suas configurações e o índice de pesquisa permanecem em %{path}
+  ja: 設定と検索インデックスは %{path} に残ります
+  ru: "Ваши параметры и индекс поиска остаются в %{path}"
+  fr: "Vos paramètres et l'index de recherche restent dans %{path}"
+  ko: "설정과 검색 인덱스는 %{path}에 남습니다"
 uninstall.step_keep_for_retry:
   en: "Keep %{path}: it holds what folders are handed back with"
   zh-TW: "保留 %{path}：還原資料夾關聯需要裡面的備份"

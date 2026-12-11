@@ -7,7 +7,7 @@ service name and COM class, so an installed Arke is left alone.
 
 ## Files and shortcuts
 
-- Settings live in `%APPDATA%\Tetra`; the search index and the log in `%LOCALAPPDATA%\Tetra`.
+- Settings and the search index live in `%APPDATA%\Tetra`. The log lives in `%LOCALAPPDATA%\Tetra`.
 - "Start when I sign in to Windows" is a shortcut in your Startup folder, and "Show Tetra in the Start
   menu" one in your Start menu folder. Both are named `Tetra.lnk`.
 - Passwords for SFTP and WebDAV locations go to Windows Credential Manager as `Tetra:<host>`, and

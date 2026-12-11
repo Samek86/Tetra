@@ -573,7 +573,9 @@ fn app_main(mut args: Args) {
             follow_pin_identity(&store, &services, cx);
         }
         // Global search: index only when enabled; not during benchmarks.
+        // An index left in the local folder moves next to the settings first.
         if bench.is_none() {
+            paths::adopt_search_index();
             global_search::GlobalSearch::init(
                 Arc::clone(&services.fs),
                 Arc::clone(&services.shell),

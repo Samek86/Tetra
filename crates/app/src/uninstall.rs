@@ -9,8 +9,8 @@
 //! 4. Delete the Start menu and "Start with Windows" shortcuts.
 //! 5. Delete saved SFTP/WebDAV passwords (Credential Manager, `Tetra:<host>`).
 //! 6. Clear the taskbar jump list.
-//! 7. Delete `%LOCALAPPDATA%\Tetra` (index, log, downloaded updates) and, unless settings are
-//!    kept, `%APPDATA%\Tetra` (settings, workspaces, trusted host keys).
+//! 7. Delete `%LOCALAPPDATA%\Tetra` (log, downloaded updates) and, unless settings are
+//!    kept, `%APPDATA%\Tetra` (settings, the search index, trusted host keys).
 //! 8. Delete the exe once this process has exited (a hidden `cmd` that retries until the file is
 //!    free), unless Scoop or winget installed it: then the package manager owns it. A copy the
 //!    installer put in place is left to its uninstaller, which runs this with `--quiet` first and
@@ -266,9 +266,9 @@ pub(crate) enum Step {
     DeleteShortcut(Shortcut, PathBuf),
     ForgetPasswords,
     ClearJumpList,
-    /// `%LOCALAPPDATA%\Tetra`: rebuilt by Tetra, nothing of the user's.
+    /// `%LOCALAPPDATA%\Tetra`: the log, thumbnails and downloaded updates.
     DeleteData(PathBuf),
-    /// `%APPDATA%\Tetra`: settings, workspaces, trusted host keys.
+    /// `%APPDATA%\Tetra`: settings, the search index, trusted host keys.
     DeleteSettings(PathBuf),
     KeepSettings(PathBuf),
     /// `%APPDATA%\Tetra` kept although it was to be deleted: handing folders back failed, and the
