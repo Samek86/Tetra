@@ -50,8 +50,11 @@ pub(crate) fn bind_keys(cx: &mut App) {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Target {
     Path(PathBuf),
-    /// Switch to an open tab
-    Tab(usize),
+    /// Switch to pane `pane` of an open tab.
+    Tab {
+        index: usize,
+        pane: usize,
+    },
     /// Run a command (`commands.rs` id)
     Command(&'static str),
 }
@@ -63,6 +66,8 @@ pub(crate) enum Source {
     Tab,
     Recent,
     Place,
+    /// A fixed drive at the bottom of the new-tab box.
+    Drive,
     Command,
 }
 
@@ -108,6 +113,8 @@ pub(crate) struct LocationPalette {
     /// The text starts with ">": rows are commands.
     command_mode: bool,
     shell: Arc<dyn Shell>,
+    /// Fixed drives, always listed under the other rows.
+    drives: Vec<PathBuf>,
     rows: Vec<Row>,
     pub(crate) highlighted: usize,
     _subscriptions: Vec<Subscription>,
@@ -138,6 +145,7 @@ impl LocationPalette {
             commands,
             command_mode: false,
             shell,
+            drives: crate::platform::sys::fixed_drive_roots(),
             rows: Vec::new(),
             highlighted: 0,
             _subscriptions: vec![subscription],
@@ -230,10 +238,15 @@ impl LocationPalette {
                 });
             }
         }
+        let drive = |path: &std::path::Path| self.drives.iter().any(|d| d == path);
         let labels: Vec<String> = self.candidates.iter().map(|c| c.label.clone()).collect();
         rows.extend(
             rank_paths(&labels, query)
                 .into_iter()
+                .filter(|m| match &self.candidates[m.index].target {
+                    Target::Path(path) => !drive(path),
+                    Target::Tab { .. } | Target::Command(_) => true,
+                })
                 .map(|m| Row {
                     candidate: self.candidates[m.index].clone(),
                     highlights: m.highlights,
@@ -241,6 +254,20 @@ impl LocationPalette {
                 })
                 .take(MAX_ROWS.saturating_sub(rows.len())),
         );
+        if !self.command_mode {
+            for path in &self.drives {
+                rows.push(Row {
+                    candidate: Candidate {
+                        label: path.display().to_string(),
+                        icon: Some(Icon::Drive),
+                        target: Target::Path(path.clone()),
+                        source: Source::Drive,
+                    },
+                    highlights: Vec::new(),
+                    shortcut: None,
+                });
+            }
+        }
         self.rows = rows;
         self.highlighted = 0;
         cx.notify();
@@ -276,7 +303,7 @@ impl LocationPalette {
             Source::Typed => (Icon::ArrowRight, t!("palette.typed")),
             Source::Tab => (Icon::ViewList, t!("palette.tab")),
             Source::Recent => (Icon::Refresh, t!("palette.recent")),
-            Source::Place => (Icon::Drive, t!("palette.place")),
+            Source::Place | Source::Drive => (Icon::Drive, t!("palette.place")),
             Source::Command => (Icon::Menu, std::borrow::Cow::Borrowed("")),
         };
         // Commands show their key where the others show what kind of place they are.

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use arke_core::NavKind;
 use gpui::{App, Context, Entity, Window, prelude::*};
 
-use super::{NewTab, OpenCommandPalette, OpenPalette, Workspace, home, sidebar};
+use super::{NewTab, OpenCommandPalette, OpenPalette, Workspace, sidebar};
 use crate::palette::{Candidate, Command, LocationPalette, PaletteEvent, Source, Target};
 use crate::settings::{NewTabAction, SettingsStore};
 
@@ -77,13 +77,35 @@ impl Workspace {
             if ix == self.active {
                 continue;
             }
-            if let Some(path) = tab.view().read(cx).display_path() {
+            // A page tab is named for the page. Its folder stays covered, so it is not a path
+            // the box can open.
+            if let Some((title, icon)) = self.page_title(tab.view().entity_id()) {
                 push(
-                    path.display().to_string(),
-                    None,
-                    Target::Tab(ix),
+                    title,
+                    Some(icon),
+                    Target::Tab {
+                        index: ix,
+                        pane: tab.active_pane,
+                    },
                     Source::Tab,
                 );
+                continue;
+            }
+            for (pane_ix, pane) in tab.panes.iter().enumerate() {
+                if self.page_title(pane.view.entity_id()).is_some() {
+                    continue;
+                }
+                if let Some(path) = pane.view.read(cx).display_path() {
+                    push(
+                        path.display().to_string(),
+                        None,
+                        Target::Tab {
+                            index: ix,
+                            pane: pane_ix,
+                        },
+                        Source::Tab,
+                    );
+                }
             }
         }
         // The current folder is already the first entry ("New tab here"); do not list it again.
@@ -183,18 +205,20 @@ impl Workspace {
         };
         self.close_palette(window, cx);
         let path = match target {
-            Target::Tab(ix) if !split => {
-                self.activate(*ix, window, cx);
+            Target::Tab { index, pane } if !split => {
+                self.activate_pane(*index, *pane, window, cx);
                 return;
             }
-            Target::Tab(ix) => match self.tabs.get(*ix) {
-                Some(tab) => tab
-                    .view()
-                    .read(cx)
-                    .display_path()
-                    .map_or_else(home, Path::to_path_buf),
-                None => return,
-            },
+            Target::Tab { index, pane } => {
+                let Some(path) = self.tabs.get(*index).and_then(|tab| {
+                    tab.panes
+                        .get(*pane)
+                        .and_then(|pane| pane.view.read(cx).display_path().map(Path::to_path_buf))
+                }) else {
+                    return;
+                };
+                path
+            }
             Target::Path(path) => path.clone(),
             Target::Command(id) => {
                 Self::run_command(id, window, cx);

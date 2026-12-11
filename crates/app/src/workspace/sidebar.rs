@@ -158,6 +158,24 @@ pub(super) enum SidebarAction {
         mode: crate::settings::ThemeMode,
         on: bool,
     },
+    /// The gear menu opens a list (theme, accent, tab position).
+    GearPage(GearPage),
+    /// Back from a gear list to the gear menu.
+    GearBack,
+    /// A gear-menu accent. `None` is Tetra teal. `on` is checked.
+    SetAccent {
+        color: Option<u32>,
+        on: bool,
+    },
+    /// Where the tabs sit. `on` is checked.
+    SetTabLayout {
+        layout: crate::settings::TabLayout,
+        on: bool,
+    },
+    /// "Open folders in Tetra". `on` is checked.
+    GearTakeover {
+        on: bool,
+    },
     /// The gear menu shows or hides hidden items. `on` is checked.
     GearHidden {
         on: bool,
@@ -202,6 +220,8 @@ pub(super) enum SidebarAction {
     Properties(PathBuf, bool),
     /// A drive (or any folder): Windows Terminal there, File Explorer there.
     OpenTerminal(PathBuf),
+    /// The same terminal, with administrator rights.
+    OpenTerminalAdmin(PathBuf),
     OpenInExplorer(PathBuf),
     /// Windows' Format dialog for a drive.
     FormatDrive(PathBuf),
@@ -209,6 +229,14 @@ pub(super) enum SidebarAction {
     DiskCleanup(PathBuf),
     /// Arranging a region: a row of its menu (`workspace/arrange.rs`).
     Layout(super::arrange::LayoutAction),
+}
+
+/// A list the gear menu opens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum GearPage {
+    Theme,
+    Accent,
+    Tabs,
 }
 
 /// One row of a sidebar or Home menu.

@@ -47,6 +47,7 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::MoveToTiles(_) => Icon::ViewGrid,
         A::RenamePlace(_) | A::RenameFavorite(_) | A::RenameTab(_) => Icon::Rename,
         A::OpenTerminal(_) => Icon::Terminal,
+        A::OpenTerminalAdmin(_) => Icon::UacShieldBlue,
         A::OpenInExplorer(_) => Icon::Explorer,
         A::CopyPath(_) => Icon::CopyPath,
         A::Properties(..) => Icon::Info,
@@ -88,6 +89,18 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
             crate::settings::ThemeMode::Dark => Icon::Theme,
             crate::settings::ThemeMode::System => Icon::Window,
         },
+        A::GearPage(page) => match page {
+            super::GearPage::Theme => Icon::Theme,
+            super::GearPage::Accent => Icon::Accent,
+            super::GearPage::Tabs => Icon::TabsSide,
+        },
+        A::GearBack => Icon::ArrowLeft,
+        A::SetAccent { .. } => Icon::Accent,
+        A::SetTabLayout { layout, .. } => match layout {
+            crate::settings::TabLayout::Vertical => Icon::TabsSide,
+            crate::settings::TabLayout::Horizontal => Icon::TabsTop,
+        },
+        A::GearTakeover { .. } => Icon::Folder,
         A::GearHidden { .. } => Icon::EyeOff,
         A::GearPreview { .. } => Icon::Preview,
         A::GearExtensions { .. } => Icon::FileExt,
@@ -123,6 +136,7 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         A::ForgetShare(_) | A::ForgetRemote(_) => "forget",
         A::RequireSecure(_) => "secure",
         A::OpenTerminal(_) => "terminal",
+        A::OpenTerminalAdmin(_) => "terminal_admin",
         A::OpenInExplorer(_) => "open_explorer",
         A::CopyPath(_) => "copy_path",
         A::Properties(..) => "props",
@@ -146,6 +160,11 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         A::WindowClose => "win_close",
         A::OpenSettings => "settings",
         A::SetTheme { .. }
+        | A::GearPage(_)
+        | A::GearBack
+        | A::SetAccent { .. }
+        | A::SetTabLayout { .. }
+        | A::GearTakeover { .. }
         | A::GearHidden { .. }
         | A::GearPreview { .. }
         | A::GearExtensions { .. } => {
@@ -237,7 +256,11 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         | A::ForgetRemote(_)
         | A::RequireSecure(_)
         | A::MapDrive => 2,
-        A::OpenTerminal(_) | A::OpenInExplorer(_) | A::CopyPath(_) | A::Properties(..) => 3,
+        A::OpenTerminal(_)
+        | A::OpenTerminalAdmin(_)
+        | A::OpenInExplorer(_)
+        | A::CopyPath(_)
+        | A::Properties(..) => 3,
         A::TogglePinTab(_) | A::RenameTab(_) | A::DuplicateTab(_) | A::SetTabColor { .. } => 4,
         A::CloseTab(_)
         | A::CloseOtherTabs(_)
@@ -261,10 +284,33 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         A::NewTab => 17,
         // A tab's menu with the tabs in the title bar: what the strip's own row has buttons for.
         A::OpenCommandPalette | A::TabsToSide => 18,
-        // The gear menu: theme, then the switches, then Settings….
-        A::SetTheme { .. } => 30,
-        A::GearHidden { .. } | A::GearPreview { .. } | A::GearExtensions { .. } => 31,
+        // The gear menu: the lists, then the switches, then Settings….
+        A::SetTheme { .. }
+        | A::GearPage(_)
+        | A::GearBack
+        | A::SetAccent { .. }
+        | A::SetTabLayout { .. } => 30,
+        A::GearHidden { .. }
+        | A::GearPreview { .. }
+        | A::GearExtensions { .. }
+        | A::GearTakeover { .. } => 31,
         A::Layout(action) => 20 + action.group(),
+    }
+}
+
+/// The gear menu's name for one accent preset.
+fn accent_preset_label(name: &str) -> std::borrow::Cow<'static, str> {
+    match name {
+        "blue" => t!("accent.blue"),
+        "indigo" => t!("accent.indigo"),
+        "purple" => t!("accent.purple"),
+        "pink" => t!("accent.pink"),
+        "red" => t!("accent.red"),
+        "amber" => t!("accent.amber"),
+        "green" => t!("accent.green"),
+        "teal" => t!("accent.teal"),
+        "graphite" => t!("accent.graphite"),
+        _ => t!("accent.arke"),
     }
 }
 
@@ -325,6 +371,9 @@ fn row_checked(action: &SidebarAction) -> bool {
         action,
         SidebarAction::SetTabColor { picked: true, .. }
             | SidebarAction::SetTheme { on: true, .. }
+            | SidebarAction::SetAccent { on: true, .. }
+            | SidebarAction::SetTabLayout { on: true, .. }
+            | SidebarAction::GearTakeover { on: true }
             | SidebarAction::GearHidden { on: true }
             | SidebarAction::GearPreview { on: true }
             | SidebarAction::GearExtensions { on: true }
@@ -487,6 +536,10 @@ impl Workspace {
                 t!("menu.open_terminal"),
                 SidebarAction::OpenTerminal(place.clone()),
             ));
+            items.push(row(
+                t!("menu.open_terminal_admin"),
+                SidebarAction::OpenTerminalAdmin(place.clone()),
+            ));
         }
         if !remote {
             items.push(row(
@@ -616,6 +669,88 @@ impl Workspace {
         }
         menu.access = menu_access(&menu.items);
         cx.notify();
+    }
+
+    /// The gear menu's theme, accent or tab-position list, in place of the menu it came from.
+    pub(in crate::workspace) fn open_gear_page(
+        &mut self,
+        page: super::GearPage,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(menu) = self.menu.as_mut() else {
+            return;
+        };
+        let from = menu.highlighted.unwrap_or(0);
+        let rows = Self::gear_page_rows(page, cx);
+        let parent = std::mem::replace(&mut menu.items, rows);
+        menu.parent = Some((parent, from));
+        menu.highlighted = Some(0);
+        menu.access = menu_access(&menu.items);
+        cx.notify();
+    }
+
+    fn gear_page_rows(page: super::GearPage, cx: &App) -> Vec<SidebarRow> {
+        use super::GearPage;
+        use crate::settings::ThemeMode::{Dark, Light, System};
+        use crate::settings::{Accent, TabLayout};
+        let settings = SettingsStore::try_global(cx).map(|store| store.read(cx).settings.clone());
+        let theme = settings.as_ref().map_or_default(|s| s.theme);
+        let accent = settings.as_ref().map_or(Accent::Arke, |s| s.accent);
+        let tabs = settings
+            .as_ref()
+            .map_or(TabLayout::Vertical, |s| s.tab_layout);
+        let theme_row = |mode, label: std::borrow::Cow<'_, str>| {
+            row(
+                label,
+                SidebarAction::SetTheme {
+                    mode,
+                    on: theme == mode,
+                },
+            )
+        };
+        let mut rows = vec![row(t!("layout.back"), SidebarAction::GearBack)];
+        match page {
+            GearPage::Theme => {
+                rows.push(theme_row(Light, t!("settings.theme_light")));
+                rows.push(theme_row(Dark, t!("settings.theme_dark")));
+                rows.push(theme_row(System, t!("settings.theme_system")));
+            }
+            GearPage::Accent => {
+                rows.push(row(
+                    t!("accent.arke"),
+                    SidebarAction::SetAccent {
+                        color: None,
+                        on: matches!(accent, Accent::Arke),
+                    },
+                ));
+                for (name, color) in crate::theme::ACCENT_PRESETS {
+                    rows.push(row(
+                        accent_preset_label(name),
+                        SidebarAction::SetAccent {
+                            color: Some(color),
+                            on: matches!(accent, Accent::Color(have) if have == color),
+                        },
+                    ));
+                }
+            }
+            GearPage::Tabs => {
+                rows.push(row(
+                    t!("settings.tabs_side"),
+                    SidebarAction::SetTabLayout {
+                        layout: TabLayout::Vertical,
+                        on: tabs == TabLayout::Vertical,
+                    },
+                ));
+                rows.push(row(
+                    t!("settings.tabs_top"),
+                    SidebarAction::SetTabLayout {
+                        layout: TabLayout::Horizontal,
+                        on: tabs == TabLayout::Horizontal,
+                    },
+                ));
+            }
+        }
+        rows
     }
 
     /// The open menu was opened from the keyboard: its access keys are underlined from the start.
@@ -916,17 +1051,17 @@ impl Workspace {
                     }
                 }))
                 .on_action(cx.listener(|this, _: &MenuRight, _, cx| {
-                    let opens = this.menu.as_ref().and_then(|m| {
-                        let (_, action) = m.items.get(m.highlighted?)?;
-                        match action {
-                            SidebarAction::Layout(layout) if layout.opens_list() => {
-                                Some(layout.clone())
-                            }
-                            _ => None,
-                        }
+                    let action = this.menu.as_ref().and_then(|m| {
+                        m.highlighted
+                            .and_then(|ix| m.items.get(ix))
+                            .map(|(_, action)| action.clone())
                     });
-                    if let Some(layout) = opens {
-                        this.open_menu_level(&layout, cx);
+                    match action {
+                        Some(SidebarAction::Layout(layout)) if layout.opens_list() => {
+                            this.open_menu_level(&layout, cx);
+                        }
+                        Some(SidebarAction::GearPage(page)) => this.open_gear_page(page, cx),
+                        _ => {}
                     }
                 }))
                 .on_action(cx.listener(|this, _: &MenuConfirm, window, cx| {
@@ -1137,7 +1272,10 @@ impl Workspace {
                     })
                     // "Show hidden items ›": it opens a list.
                     .when(
-                        matches!(&action, SidebarAction::Layout(layout) if layout.opens_list()),
+                        matches!(
+                            &action,
+                            SidebarAction::Layout(layout) if layout.opens_list()
+                        ) || matches!(action, SidebarAction::GearPage(_)),
                         |d| {
                             d.child(
                                 svg()
@@ -1258,25 +1396,24 @@ impl Workspace {
     }
 
     fn settings_menu_rows(cx: &App) -> Vec<(SharedString, SidebarAction)> {
-        use crate::settings::ThemeMode::{Dark, Light, System};
         let settings = SettingsStore::try_global(cx).map(|store| store.read(cx).settings.clone());
-        let theme = settings.as_ref().map_or_default(|s| s.theme);
         let hidden = settings.as_ref().is_some_and(|s| s.show_hidden);
         let extensions = settings.as_ref().is_some_and(|s| s.show_extensions);
         let preview = settings.as_ref().is_some_and(|s| s.preview_pane);
-        let theme_row = |mode, label: std::borrow::Cow<'_, str>| {
-            (
-                label.into_owned().into(),
-                SidebarAction::SetTheme {
-                    mode,
-                    on: theme == mode,
-                },
-            )
-        };
+        let takeover = settings.as_ref().is_some_and(|s| s.open_folders_in_arke);
         vec![
-            theme_row(Light, t!("settings.theme_light")),
-            theme_row(Dark, t!("settings.theme_dark")),
-            theme_row(System, t!("settings.theme_system")),
+            (
+                t!("settings.theme").into_owned().into(),
+                SidebarAction::GearPage(super::GearPage::Theme),
+            ),
+            (
+                t!("settings.accent").into_owned().into(),
+                SidebarAction::GearPage(super::GearPage::Accent),
+            ),
+            (
+                t!("settings.tabs").into_owned().into(),
+                SidebarAction::GearPage(super::GearPage::Tabs),
+            ),
             (
                 t!("settings.show_hidden").into_owned().into(),
                 SidebarAction::GearHidden { on: hidden },
@@ -1288,6 +1425,10 @@ impl Workspace {
             (
                 t!("settings.preview").into_owned().into(),
                 SidebarAction::GearPreview { on: preview },
+            ),
+            (
+                t!("settings.takeover").into_owned().into(),
+                SidebarAction::GearTakeover { on: takeover },
             ),
             (
                 t!("settings.open").into_owned().into(),

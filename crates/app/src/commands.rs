@@ -147,6 +147,12 @@ pub(crate) static COMMANDS: &[Command] = &[
         crate::workspace::OpenTerminal
     ),
     command!(
+        "open_terminal_admin",
+        WORKSPACE,
+        [],
+        crate::workspace::OpenTerminalAdmin
+    ),
+    command!(
         "new_window",
         WORKSPACE,
         ["ctrl-n"],

@@ -49,27 +49,33 @@ impl TagStore {
         let Some(path) = path else {
             return store;
         };
-        let (tx, rx) = flume::bounded::<Option<Catalog>>(1);
+        let (tx, rx) = flume::bounded::<Option<(Catalog, bool)>>(1);
+        let locale = crate::platform::sys::ui_locale();
         let spawned = std::thread::Builder::new()
             .name("tags-load".into())
             .spawn(move || {
-                let loaded = std::fs::read_to_string(&path)
-                    .ok()
-                    .and_then(|text| Catalog::load(&text));
+                let loaded = if path.is_file() {
+                    std::fs::read_to_string(&path)
+                        .ok()
+                        .and_then(|text| Catalog::load(&text))
+                        .map(|catalog| (catalog, false))
+                } else {
+                    Some((Catalog::starter(&locale), true))
+                };
                 let _ = tx.send(loaded);
             });
         if spawned.is_err() {
             return store;
         }
-        if let Ok(Some(catalog)) = rx.recv_timeout(Duration::from_millis(60)) {
-            store.update(cx, |store, cx| store.finish_loading(catalog, cx));
+        if let Ok(Some((catalog, seed))) = rx.recv_timeout(Duration::from_millis(60)) {
+            store.update(cx, |store, cx| store.finish_loading(catalog, seed, cx));
             return store;
         }
         let weak = store.downgrade();
         cx.spawn(async move |cx| {
             let loaded = rx.recv_async().await.ok().flatten();
-            if let Some(catalog) = loaded {
-                let _ = weak.update(cx, |store, cx| store.finish_loading(catalog, cx));
+            if let Some((catalog, seed)) = loaded {
+                let _ = weak.update(cx, |store, cx| store.finish_loading(catalog, seed, cx));
             }
         })
         .detach();
@@ -84,7 +90,7 @@ impl TagStore {
         }
     }
 
-    fn finish_loading(&mut self, catalog: Catalog, cx: &mut Context<Self>) {
+    fn finish_loading(&mut self, catalog: Catalog, seed: bool, cx: &mut Context<Self>) {
         if self.edited {
             return;
         }
@@ -92,6 +98,10 @@ impl TagStore {
         self.snap = Arc::new(self.catalog.snapshot());
         cx.notify();
         crate::workspace::redraw_explorers(cx);
+        if seed {
+            self.edited = true;
+            self.schedule_save(cx);
+        }
     }
 
     fn edit(&mut self, cx: &mut Context<Self>, f: impl FnOnce(&mut Catalog) -> bool) -> bool {
@@ -369,6 +379,12 @@ pub(crate) fn clear(paths: &[PathBuf], cx: &mut App) {
 /// Delete the tag definition and take it off every file.
 pub(crate) fn delete(id: u32, cx: &mut App) {
     mutate(cx, |cat| cat.delete_tag(id));
+}
+
+/// Paths that carry every name in `wants`, with whether each is a folder.
+pub(crate) fn tagged_paths(wants: &[String], cx: &App) -> Vec<(String, bool)> {
+    cx.try_global::<GlobalTags>()
+        .map_or_default(|tags| tags.0.read(cx).catalog.matching_items(wants))
 }
 
 /// Split `tag:name` terms out of a search box. Several names all have to be on the file.

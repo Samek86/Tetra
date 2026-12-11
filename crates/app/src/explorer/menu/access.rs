@@ -243,13 +243,13 @@ mod access_tests {
     const MENUS: &[(&str, &str)] = &[
         (
             "folder",
-            "open open_tab new search_folder fav_add terminal compress move_new new_window shelf \
+            "open open_tab new search_folder fav_add terminal terminal_admin compress move_new new_window shelf \
          tags copy_path reveal props more new_folder cut copy rename delete copy_rel link keep \
          free",
         ),
         (
             "folder_rm",
-            "open open_tab new search_folder fav_remove terminal compress move_new new_window \
+            "open open_tab new search_folder fav_remove terminal terminal_admin compress move_new new_window \
          shelf tags copy_path reveal props more new_folder cut copy rename delete copy_rel link \
          keep free",
         ),
@@ -280,12 +280,12 @@ mod access_tests {
         ),
         (
             "background",
-            "new paste redo_op view sort_by refresh copy_path open_explorer terminal fav_add \
+            "new paste redo_op view sort_by refresh copy_path open_explorer terminal terminal_admin fav_add \
          props more undo",
         ),
         (
             "background_rm",
-            "new paste redo_op view sort_by refresh copy_path open_explorer terminal fav_remove \
+            "new paste redo_op view sort_by refresh copy_path open_explorer terminal terminal_admin fav_remove \
          props more undo",
         ),
         (
@@ -308,24 +308,24 @@ mod access_tests {
         ("header", "reset_cols"),
         (
             "background_op",
-            "new paste redo_op view sort_by refresh copy_path open_explorer terminal fav_add \
+            "new paste redo_op view sort_by refresh copy_path open_explorer terminal terminal_admin fav_add \
          props more undo_op",
         ),
         (
             "background_rm_op",
-            "new paste redo_op view sort_by refresh copy_path open_explorer terminal fav_remove \
+            "new paste redo_op view sort_by refresh copy_path open_explorer terminal terminal_admin fav_remove \
          props more undo_op",
         ),
         // The sidebar's, Home's and the tab strip's menus (#795).
         (
             "side_folder",
             "open_tab fav_add move_list move_tiles rename disconnect eject format cleanup \
-         search_net forget secure terminal open_explorer copy_path props",
+         search_net forget secure terminal terminal_admin open_explorer copy_path props",
         ),
         (
             "side_folder_rm",
             "open_tab fav_remove move_list move_tiles rename disconnect eject format cleanup \
-         search_net forget secure terminal open_explorer copy_path props",
+         search_net forget secure terminal terminal_admin open_explorer copy_path props",
         ),
         ("side_file", "open file_location copy_path props"),
         (
@@ -357,7 +357,8 @@ mod access_tests {
          new_text=menu.new_text_file new_file_in=menu.new_file_in \
          new_folder_in=menu.new_folder_in search_folder=menu.search_in_folder \
          fav_add=sidebar.add_favorite fav_remove=sidebar.remove_favorite \
-         terminal=menu.open_terminal extract_to=menu.extract_to extract_each=menu.extract_each \
+         terminal=menu.open_terminal terminal_admin=menu.open_terminal_admin \
+         extract_to=menu.extract_to extract_each=menu.extract_each \
          extract_here=menu.extract_here set_bg=menu.set_background \
          import=menu.import_settings compress=menu.compress move_new=menu.move_to_new_folder \
          new_window=menu.open_new_window link=menu.go_to_link_target \
@@ -465,12 +466,18 @@ mod access_tests {
 
     /// Letters taken from File Explorer that its own words have and ours don't: "Pin to Quick
     /// access" is Q there, and so is our "Add to favorites" (#702), shown as `(Q)` after the text.
-    const AFTER_THE_TEXT: [(&str, &str); 4] = [
+    const AFTER_THE_TEXT: [(&str, &str); 9] = [
         ("en", "fav_add"),
         ("en", "fav_remove"),
         // "Tags" / "Метки" have no free letter left in the selection menus.
         ("en", "tags"),
         ("ru", "tags"),
+        // "Open in Terminal (Admin)" shares every letter of its label with another row.
+        ("en", "terminal_admin"),
+        ("de", "terminal_admin"),
+        ("es", "terminal_admin"),
+        ("pt-BR", "terminal_admin"),
+        ("fr", "terminal_admin"),
     ];
 
     /// A letter that is not in its label would fall back to `(K)` after the text, which is right

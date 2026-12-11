@@ -263,6 +263,7 @@ fn tag_preview(name: &str, color_name: &str) -> gpui::AnyElement {
         .id("tag-preview")
         .debug_selector(|| "tag-preview".to_owned())
         .flex_none()
+        .self_start()
         .h(theme::s_16())
         .px(theme::s_4())
         .flex()

@@ -722,6 +722,11 @@ impl Explorer {
                     None,
                     C::OpenTerminal,
                 ),
+                item(
+                    lab("terminal_admin", t!("menu.open_terminal_admin")),
+                    None,
+                    C::OpenTerminalAdmin,
+                ),
                 MenuEntry::Separator,
                 item(pin_label(pinned), None, C::TogglePin),
                 // The folder's own, as Alt+Enter with nothing selected; Windows' would open
@@ -803,6 +808,11 @@ impl Explorer {
                 lab("terminal", t!("menu.open_terminal")),
                 None,
                 C::OpenTerminal,
+            ));
+            entries.push(item(
+                lab("terminal_admin", t!("menu.open_terminal_admin")),
+                None,
+                C::OpenTerminalAdmin,
             ));
         }
         let name = path
@@ -1266,6 +1276,7 @@ const fn local_only(command: &MenuCommand) -> bool {
     matches!(
         command,
         C::OpenTerminal
+            | C::OpenTerminalAdmin
             | C::ExcelReadOnly
             | C::ExcelTidy
             | C::Compress

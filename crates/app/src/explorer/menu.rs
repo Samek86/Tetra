@@ -164,6 +164,8 @@ pub(crate) enum MenuCommand {
     Redo,
     /// Open in terminal (the selected folder, or the current one).
     OpenTerminal,
+    /// The same terminal, with administrator rights.
+    OpenTerminalAdmin,
     /// Compress the selection into one zip.
     Compress,
     /// Move the selection into a new folder.
@@ -307,6 +309,7 @@ const fn glyph_for(command: MenuCommand) -> Option<Icon> {
         C::Undo => Icon::Undo,
         C::Redo => Icon::Redo,
         C::OpenTerminal => Icon::Terminal,
+        C::OpenTerminalAdmin => Icon::UacShieldBlue,
         C::Compress => Icon::Zip,
         C::Refresh => Icon::Refresh,
         C::ViewDetails => Icon::ViewList,

@@ -10,8 +10,8 @@ use rust_i18n::t;
 use super::tooltips::note_menu_open;
 use super::{
     ClosePane, CompareFolders, DuplicateTab, GoHome, OpenFolderWatch, OpenPalette, OpenSetupGuide,
-    OpenTerminal, SelectDifferences, ToggleSyncBrowsing, Workspace, drag_area, sidebar,
-    strip_drag_area, tabmove, tabstrip, update_page,
+    OpenTerminal, OpenTerminalAdmin, SelectDifferences, ToggleSyncBrowsing, Workspace, drag_area,
+    sidebar, strip_drag_area, tabmove, tabstrip, update_page,
 };
 use crate::a11y::A11yExt as _;
 use crate::theme::{self, UiFont as _};
@@ -121,6 +121,10 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &OpenTerminal, _, cx| {
                 let view = this.active_view().clone();
                 view.update(cx, |e, _| e.open_terminal(&[]));
+            }))
+            .on_action(cx.listener(|this, _: &OpenTerminalAdmin, _, cx| {
+                let view = this.active_view().clone();
+                view.update(cx, |e, _| e.open_terminal_admin(&[]));
             }))
             .on_action(cx.listener(Self::new_window))
             .on_action(cx.listener(Self::toggle_sidebar))

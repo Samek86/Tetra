@@ -1498,6 +1498,17 @@ cmd.open_terminal:
   ru: "Открыть в Терминале"
   fr: "Ouvrir dans Terminal"
   ko: "터미널에서 열기"
+cmd.open_terminal_admin:
+  en: "Open in Terminal (Admin)"
+  zh-TW: "在終端機開啟（系統管理員）"
+  zh-CN: "在终端中打开（管理员）"
+  de: "In Terminal öffnen (Administrator)"
+  es: "Abrir en Terminal (administrador)"
+  pt-BR: "Abrir no Terminal (administrador)"
+  ja: "ターミナルで開く (管理者)"
+  ru: "Открыть в Терминале (администратор)"
+  fr: "Ouvrir dans Terminal (administrateur)"
+  ko: "터미널에서 열기 (관리자 권한)"
 cmd.new_window:
   en: New window
   zh-TW: 新增視窗
@@ -2246,6 +2257,39 @@ tags.name:
   ru: "Имя"
   fr: "Nom"
   ko: "이름"
+tags.starter_important:
+  en: Important
+  zh-TW: 重要
+  zh-CN: 重要
+  de: Wichtig
+  es: Importante
+  pt-BR: Importante
+  ja: 重要
+  ru: "Важное"
+  fr: Important
+  ko: "중요"
+tags.starter_work:
+  en: Work
+  zh-TW: 工作
+  zh-CN: 工作
+  de: Arbeit
+  es: Trabajo
+  pt-BR: Trabalho
+  ja: 仕事
+  ru: "Работа"
+  fr: Travail
+  ko: "업무"
+tags.starter_personal:
+  en: Personal
+  zh-TW: 個人
+  zh-CN: 个人
+  de: Persönlich
+  es: Personal
+  pt-BR: Pessoal
+  ja: 個人
+  ru: "Личное"
+  fr: Personnel
+  ko: "개인"
 tags.empty:
   en: Enter a name.
   zh-TW: 請輸入名稱。

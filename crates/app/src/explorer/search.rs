@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use arke_core::{SearchHit, SearchResults, SearchService, SearchSort};
-use gpui::{Context, ScrollStrategy, UniformListScrollHandle};
+use gpui::{App, Context, ScrollStrategy, UniformListScrollHandle};
 
 use super::{Explorer, similar};
 
@@ -109,6 +109,11 @@ impl Explorer {
             self.run_global(cx);
             return;
         }
+        let (rest, tags) = crate::tags::peel_terms(&self.query);
+        if rest.trim().is_empty() && !tags.is_empty() {
+            self.show_tagged(cx);
+            return;
+        }
         if self.nothing_to_search() {
             // No query means no walk; keep an existing walk so typing again doesn't restart it.
             self.search.results = None;
@@ -161,8 +166,102 @@ impl Explorer {
             return;
         }
         let results = self.without_gone(results);
+        let results = self.keep_tagged(results, cx);
         let results = self.arrange_results(results);
         self.show_search_results(results);
+        cx.notify();
+    }
+
+    /// Drops hits that lack a `tag:` name from the box. No names means the results stay.
+    pub(super) fn keep_tagged(&self, mut results: SearchResults, cx: &App) -> SearchResults {
+        let (_, tags) = crate::tags::peel_terms(&self.query);
+        if tags.is_empty() {
+            return results;
+        }
+        let global = self.search.global;
+        let root = results.root.clone();
+        let snap = crate::tags::snapshot(cx);
+        let hits: Vec<Arc<SearchHit>> = results
+            .hits
+            .iter()
+            .filter(|hit| {
+                let path = if global {
+                    PathBuf::from(hit.rel.as_ref())
+                } else {
+                    root.join(hit.rel.as_ref())
+                };
+                let Some(chips) = snap.of_path(&path.display().to_string()) else {
+                    return false;
+                };
+                tags.iter().all(|want| {
+                    chips
+                        .iter()
+                        .any(|chip| chip.name.eq_ignore_ascii_case(want))
+                })
+            })
+            .cloned()
+            .collect();
+        results.matched = u32::try_from(hits.len()).unwrap_or(u32::MAX);
+        results.hits = Arc::new(hits);
+        results
+    }
+
+    /// `tag:` with no other words: the catalog, not a walk.
+    pub(super) fn show_tagged(&mut self, cx: &mut Context<Self>) {
+        let (_, tags) = crate::tags::peel_terms(&self.query);
+        let root = if self.search.global {
+            None
+        } else {
+            self.search
+                .within
+                .clone()
+                .or_else(|| self.current_path().map(Path::to_path_buf))
+        };
+        let prefix = root.as_ref().map(|path| {
+            path.display()
+                .to_string()
+                .trim_end_matches('\\')
+                .to_ascii_lowercase()
+        });
+        let hits: Vec<Arc<SearchHit>> = crate::tags::tagged_paths(&tags, cx)
+            .into_iter()
+            .filter_map(|(path, dir)| {
+                if let Some(prefix) = &prefix {
+                    let key = path.to_ascii_lowercase();
+                    if key != *prefix && !key.starts_with(&format!("{prefix}\\")) {
+                        return None;
+                    }
+                }
+                let name = Path::new(&path)
+                    .file_name()
+                    .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
+                let kind = if dir {
+                    arke_core::EntryKind::Dir
+                } else {
+                    arke_core::EntryKind::File
+                };
+                Some(Arc::new(SearchHit {
+                    rel: Arc::from(path),
+                    entry: arke_core::Entry::new(name, kind, 0, None, 0),
+                    snippet: None,
+                }))
+            })
+            .collect();
+        let matched = u32::try_from(hits.len()).unwrap_or(u32::MAX);
+        self.show_search_results(SearchResults {
+            generation: self.search.service.current_gen(),
+            root: root.unwrap_or_default(),
+            hits: Arc::new(hits),
+            matched,
+            scanned: u64::from(matched),
+            errors: 0,
+            searching: false,
+            truncated: false,
+            contents: false,
+            read: 0,
+            similar: 0,
+        });
+        self.search.cursor = None;
         cx.notify();
     }
 
