@@ -1,8 +1,10 @@
 //! Alt+Z, from any program, while Tetra is running: the path on the clipboard.
 //!
 //! A folder opens in a new tab of the window used last (or a window, when none is open) and that
-//! window comes forward. A file opens with its default app and Tetra stays where it is. Anything
-//! else — not a path, or a path that is not there — brings the window forward and says so.
+//! window comes forward. A file opens with its default app and Tetra stays where it is. A file
+//! that would run (a program, a script, a shortcut) is not opened: its folder opens with it
+//! selected, so a copied installer can't run from Alt+Z. Anything else — not a path, or a path
+//! that is not there — brings the window forward and says so.
 //! The same shape as Maguro (`Samek86/grids`, `src/cliphot.rs` and `src/clippath.rs`).
 //!
 //! The key is the command [`COMMAND_ID`] (Alt+Z unless changed in Keyboard shortcuts) and is
@@ -300,6 +302,9 @@ pub(crate) fn open_plan(cx: &mut App, services: &Services, plan: Option<ClipPlan
 fn apply(cx: &mut App, services: &Services, plan: Option<ClipPlan>) {
     match plan {
         Some(ClipPlan::Folder(folder)) => show_folder(cx, services, PathBuf::from(folder)),
+        Some(ClipPlan::Reveal { folder, name }) => {
+            reveal_file(cx, services, PathBuf::from(folder), name)
+        }
         Some(ClipPlan::File(file)) => launch_file(cx, services, PathBuf::from(file)),
         None => show_miss(cx, services),
     }
@@ -313,7 +318,7 @@ fn show_folder(cx: &mut App, services: &Services, folder: PathBuf) {
             // Restore before the tab is built, so a minimized window has a real size, then
             // again after: opening the folder can give the foreground back.
             crate::app_windows::bring_to_front(window, None);
-            workspace.open_clipboard_folder(folder.clone(), window, cx);
+            workspace.open_clipboard_folder(folder.clone(), Vec::new(), window, cx);
             crate::app_windows::bring_to_front(window, None);
         });
         if shown.is_ok() {
@@ -323,6 +328,35 @@ fn show_folder(cx: &mut App, services: &Services, folder: PathBuf) {
     }
     let now = std::time::Instant::now();
     crate::app_windows::open_in_front(cx, services, Some(folder), None, now, now);
+}
+
+/// A program, script or shortcut from the clipboard: its folder in a new tab, with it selected,
+/// never `Shell::open`. No window yet: one opens on the folder with the file selected.
+fn reveal_file(cx: &mut App, services: &Services, folder: PathBuf, name: String) {
+    if let Some(host) = crate::app_windows::last_window(cx) {
+        let shown = host.update(cx, |workspace, window, cx| {
+            // Same order as `show_folder`: a minimized window needs its size before the tab.
+            crate::app_windows::bring_to_front(window, None);
+            workspace.open_clipboard_folder(
+                folder.clone(),
+                vec![Arc::from(name.as_str())],
+                window,
+                cx,
+            );
+            crate::app_windows::bring_to_front(window, None);
+        });
+        if shown.is_ok() {
+            cx.activate(true);
+            return;
+        }
+    }
+    crate::open_request::open_target(
+        cx,
+        services,
+        arke_core::takeover::Target::Folder(folder),
+        std::slice::from_ref(&name),
+        None,
+    );
 }
 
 /// The shell's default handler. Tetra does not come forward. A failure does, with the miss note.

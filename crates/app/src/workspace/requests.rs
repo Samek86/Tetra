@@ -53,14 +53,20 @@ impl Workspace {
 
     /// Alt+Z on a folder (`clipboard_hotkey.rs`): always a new tab, even when one already shows
     /// the folder. Maguro opens a tab of its own rather than coming back to the one on screen.
+    /// `select` is selected once the tab lists the folder: a program Alt+Z reveals, not runs.
     pub(crate) fn open_clipboard_folder(
         &mut self,
         path: PathBuf,
+        select: Vec<Arc<str>>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let at = self.tabs.len();
         self.open_tab(path, at, true, window, cx);
+        if !select.is_empty() {
+            self.active_view()
+                .update(cx, |e, _| e.select_on_arrival(select));
+        }
     }
 
     /// Alt+Z found nothing to open: the active pane says so, for as long as its notice stays.

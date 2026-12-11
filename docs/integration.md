@@ -11,8 +11,13 @@ JSON format, reachable two ways.
   ids Settings › Keyboard shortcuts stores, so they don't change anyway.
 - Additions only: later versions add fields, location kinds, commands and error codes, never
   change or remove them. Ignore fields you don't know. Only a change that can't be made that way
-  gets a version 2, and version 1 keeps working alongside it for a while.
-- Nothing that changes files is available: no delete, move, paste, new folder, undo or redo.
+  gets a version 2, and version 1 keeps working alongside it for a while. The set of commands
+  `run` takes is the exception: a command can leave the allowlist when it turns out to do more
+  than navigate or view, and `commands` always lists the current set.
+- `run` takes only an allowlist of navigation and view commands (tabs, panes, back/forward/up,
+  refresh, search boxes, view modes and view toggles...). It is not "everything that leaves files
+  alone": commands that execute files or programs, use the clipboard, close tabs or panes, or do
+  more than navigate or view are left off. `commands` lists exactly what is allowed.
 - Local only: no network, no settings to turn it on.
 
 ## Finding Arke's windows
@@ -190,7 +195,8 @@ commands leave the foreground alone.
 { "v": 1, "commands": [ { "id": "new_tab", "name": "New tab" }, { "id": "refresh", "name": "Refresh" } ] }
 ```
 
-`name` is in Arke's interface language.
+`name` is in Arke's interface language. This is exactly the set `run` accepts: a command that is
+not listed is `not_allowed`.
 
 ### `search`
 
@@ -219,7 +225,7 @@ and `null` for a folder, or when the index doesn't know it. No match is an empty
 | `bad_request` | Not valid JSON, not an object, a field missing or of the wrong type, an `open` path that isn't a full path, or a `search` with an empty `query`, a `limit` below 1 or a `scope` other than `"computer"` |
 | `unknown_command` | An unknown `cmd`, or a `run` id no command has |
 | `unsupported_version` | `v` is not `1` |
-| `not_allowed` | `run` of a command that changes files |
+| `not_allowed` | `run` of a command that is not on the allowlist |
 | `not_found` | `open` of a path that doesn't exist |
 | `unavailable` | Command line: Arke is running but didn't answer in time. `search`: sent as `WM_COPYDATA`, no Arke is running, the This PC index is off or not built yet, or the search didn't finish in time |
 
@@ -227,9 +233,20 @@ and `null` for a folder, or when the index doesn't know it. No match is an empty
 
 ## Commands `run` doesn't take
 
-`paste`, `delete`, `delete_permanently`, `new_folder`, `undo`, `redo`, `copy_to_peer`,
-`move_to_peer`. They change files, so `run` replies `not_allowed` and `commands` doesn't list
-them. Commands added later that change files are left out the same way.
+`run` takes only the allowlist of navigation and view commands, and `commands` lists exactly that
+set. Everything else replies `not_allowed`. In particular:
+
+- File changes: `paste`, `delete`, `delete_permanently`, `new_folder`, `new_file`, `undo`,
+  `redo`, `copy_to_peer`, `move_to_peer`, `rename`.
+- Executing something: `open_terminal`, `open_terminal_admin`, `open_location`,
+  `open_clipboard_path`.
+- The clipboard: `copy`, `cut`, `copy_as_path`.
+- Closing things: `close_tab`, `close_pane`.
+- Acting outside Arke's window: `dialog_jump`.
+- Changing the layout or other persistent state: `edit_layout`, `add_to_shelf`, `batch_rename`,
+  `tag_menu`.
+
+Commands added later are off the allowlist until they are deliberately added to it.
 
 ## Examples
 

@@ -326,7 +326,7 @@ fn commands_lists_what_run_takes(cx: &mut TestAppContext) {
     for command in crate::commands::COMMANDS {
         assert_eq!(
             ids.contains(&command.id),
-            !command.changes_files,
+            crate::commands::api_runnable(command.id),
             "{}",
             command.id
         );

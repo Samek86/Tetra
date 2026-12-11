@@ -137,7 +137,7 @@ pub(crate) enum ErrorCode {
     UnknownCommand,
     /// `v` is not 1
     UnsupportedVersion,
-    /// `run` of a command that changes files
+    /// `run` of a command that is not on the API allowlist
     NotAllowed,
     /// `open` of a path that doesn't exist
     NotFound,
@@ -596,10 +596,10 @@ fn respond(
                     format!("no command has the id \"{id}\""),
                 ));
             };
-            if command.changes_files {
+            if !crate::commands::api_runnable(&id) {
                 return Err(ApiError::new(
                     ErrorCode::NotAllowed,
-                    format!("\"{id}\" changes files, which the API doesn't do"),
+                    format!("\"{id}\" is not a command the API may run"),
                 ));
             }
             Ok((
@@ -1364,19 +1364,34 @@ mod tests {
 
     #[test]
     fn run_queues_allowed_commands_only() {
-        let answer = answer(
-            br#"{"v":1,"cmd":"run","id":"refresh"}"#,
-            Target::Window(0x1234),
-            &env(Probe::Folder),
-        );
-        assert_eq!(
-            answer.action,
-            Some(Action::Run {
-                target: Target::Window(0x1234),
-                id: "refresh",
-            })
-        );
+        for allowed in [
+            "refresh",
+            "new_tab",
+            "next_tab",
+            "prev_tab",
+            "go_back",
+            "go_forward",
+            "go_up",
+            "focus_search",
+            "toggle_hidden",
+        ] {
+            let request = format!(r#"{{"v":1,"cmd":"run","id":"{allowed}"}}"#);
+            let answer = answer(
+                request.as_bytes(),
+                Target::Window(0x1234),
+                &env(Probe::Folder),
+            );
+            assert_eq!(
+                answer.action,
+                Some(Action::Run {
+                    target: Target::Window(0x1234),
+                    id: allowed,
+                }),
+                "{allowed}"
+            );
+        }
         for blocked in [
+            // File changes.
             "paste",
             "delete",
             "delete_permanently",
@@ -1386,6 +1401,22 @@ mod tests {
             "redo",
             "copy_to_peer",
             "move_to_peer",
+            "rename",
+            // Executes, uses the clipboard, closes, or acts outside the window.
+            "open_terminal_admin",
+            "open_terminal",
+            "open_location",
+            "cut",
+            "copy",
+            "copy_as_path",
+            "close_tab",
+            "close_pane",
+            "open_clipboard_path",
+            "dialog_jump",
+            "edit_layout",
+            "add_to_shelf",
+            "batch_rename",
+            "tag_menu",
         ] {
             let request = format!(r#"{{"v":1,"cmd":"run","id":"{blocked}"}}"#);
             assert_eq!(code(&request), "not_allowed", "{blocked}");
@@ -1393,7 +1424,7 @@ mod tests {
     }
 
     #[test]
-    fn commands_list_leaves_out_the_ones_that_change_files() {
+    fn commands_list_is_the_allowlist() {
         let (value, _) = reply(r#"{"v":1,"cmd":"commands"}"#, Probe::Folder);
         let ids: Vec<&str> = value["commands"]
             .as_array()
@@ -1402,7 +1433,23 @@ mod tests {
             .map(|c| c["id"].as_str().unwrap())
             .collect();
         assert!(ids.contains(&"refresh") && ids.contains(&"new_tab"));
-        for blocked in ["paste", "delete", "undo", "copy_to_peer", "move_to_peer"] {
+        for blocked in [
+            "paste",
+            "delete",
+            "undo",
+            "copy_to_peer",
+            "move_to_peer",
+            "open_terminal_admin",
+            "open_terminal",
+            "open_location",
+            "cut",
+            "copy",
+            "rename",
+            "close_tab",
+            "close_pane",
+            "open_clipboard_path",
+            "dialog_jump",
+        ] {
             assert!(!ids.contains(&blocked), "{blocked}");
         }
         for command in value["commands"].as_array().unwrap() {

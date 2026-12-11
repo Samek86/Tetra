@@ -62,7 +62,8 @@ pub(crate) struct Command {
     #[cfg_attr(not(test), expect(dead_code, reason = "only the list test reads it"))]
     also: &'static [&'static str],
     /// Changes files (paste, delete, new folder, undo...): never run through the integration API
-    /// (`api.rs`), which only lists and runs the others. Mark new commands that change files too.
+    /// (`api.rs`). The API's allowlist (`API_ALLOWLIST`) is narrower still. Mark new commands
+    /// that change files too.
     pub(crate) changes_files: bool,
     /// Works in every program, not only in Arke's windows (`global_hotkey.rs`): its keys are
     /// registered with the system instead of bound in the key map, and it has none by default.
@@ -561,9 +562,72 @@ pub(crate) fn moves_focus(id: &str) -> bool {
     MOVES_FOCUS.contains(&id)
 }
 
-/// The commands the integration API may run (`api.rs`): all but the ones that change files.
+/// The commands the integration API may run (`api.rs`): navigation and view only.
+///
+/// `changes_files` is not enough on its own: a terminal, a shell open, the clipboard, or closing
+/// a tab changes nothing on disk but is not a launcher's business either. So the API takes this
+/// list, and a command added later is not in it until it is added here.
+const API_ALLOWLIST: &[&str] = &[
+    // Tabs, panes and windows.
+    "new_tab",
+    "duplicate_tab",
+    "new_window",
+    "reopen_closed_tab",
+    "next_tab",
+    "prev_tab",
+    "focus_other_pane",
+    "focus_next_stop",
+    "focus_prev_stop",
+    "focus_next_region",
+    "focus_prev_region",
+    // Navigation, and the boxes that take a path or a query.
+    "go_to_folder",
+    "go_up",
+    "go_home",
+    "go_back",
+    "go_forward",
+    "focus_path_bar",
+    "focus_filter",
+    "focus_search",
+    "focus_computer_search",
+    "global_search",
+    "command_palette",
+    // Views and view modes.
+    "refresh",
+    "toggle_search_mode",
+    "toggle_hidden",
+    "toggle_extensions",
+    "toggle_preview_details",
+    "toggle_tree",
+    "toggle_sidebar",
+    "toggle_bookmarks_bar",
+    "toggle_sync_browsing",
+    "compare_folders",
+    "folder_watch",
+    "view_details",
+    "view_icons_extra_large",
+    "view_icons",
+    "view_icons_medium",
+    "view_icons_small",
+    "view_columns",
+    "view_photos",
+    "open_in_new_tab",
+    "open_in_split",
+    // Pages.
+    "open_bookmark_manager",
+    "open_settings",
+    "open_setup_guide",
+];
+
+/// Whether the integration API may run command `id`: on [`API_ALLOWLIST`] and not a command that
+/// changes files.
+pub(crate) fn api_runnable(id: &str) -> bool {
+    API_ALLOWLIST.contains(&id) && find(id).is_some_and(|c| !c.changes_files)
+}
+
+/// The commands the integration API may run (`api.rs`), in table order.
 pub(crate) fn runnable() -> impl Iterator<Item = &'static Command> {
-    COMMANDS.iter().filter(|c| !c.changes_files)
+    COMMANDS.iter().filter(|c| api_runnable(c.id))
 }
 
 /// Stored shortcut changes: command id to keys.
@@ -822,7 +886,7 @@ mod focus_tests {
     use super::*;
 
     #[test]
-    fn focus_moving_commands_are_real_and_runnable() {
+    fn focus_moving_commands_are_real_and_do_not_change_files() {
         for id in MOVES_FOCUS {
             let command = find(id).unwrap_or_else(|| panic!("no command {id}"));
             assert!(!command.changes_files, "{id} changes files");
@@ -831,6 +895,56 @@ mod focus_tests {
         assert!(!moves_focus("refresh"));
         assert!(!moves_focus("copy_as_path"));
         assert!(!moves_focus("toggle_hidden"));
+    }
+}
+
+#[cfg(test)]
+mod api_tests {
+    use super::*;
+
+    #[test]
+    fn allowlist_has_navigation_and_view_commands() {
+        for id in [
+            "new_tab",
+            "next_tab",
+            "prev_tab",
+            "go_back",
+            "go_forward",
+            "go_up",
+            "focus_search",
+            "refresh",
+        ] {
+            assert!(api_runnable(id), "{id} should be API-runnable");
+        }
+    }
+
+    #[test]
+    fn allowlist_leaves_out_commands_with_side_effects() {
+        for id in [
+            "open_terminal_admin",
+            "open_terminal",
+            "open_location",
+            "cut",
+            "copy",
+            "rename",
+            "close_tab",
+            "close_pane",
+            "open_clipboard_path",
+            "dialog_jump",
+        ] {
+            assert!(!api_runnable(id), "{id} must not be API-runnable");
+        }
+    }
+
+    #[test]
+    fn allowlist_entries_are_real_commands_that_change_no_files() {
+        for id in API_ALLOWLIST {
+            let command = find(id).unwrap_or_else(|| panic!("no command {id}"));
+            assert!(!command.changes_files, "{id} changes files");
+        }
+        for command in COMMANDS.iter().filter(|c| c.changes_files) {
+            assert!(!api_runnable(command.id), "{}", command.id);
+        }
     }
 }
 

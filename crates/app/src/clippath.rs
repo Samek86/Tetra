@@ -1,4 +1,5 @@
-//! Clipboard text into a folder to open in a new tab, or a file to hand to the shell.
+//! Clipboard text into a folder to open in a new tab, a file to hand to the shell, or a program
+//! to reveal in its folder instead of running it.
 //! No Win32 here: environment expansion and the file-or-folder check are supplied by the caller.
 //!
 //! Derived from Samek86/grids (Maguro), MIT, © 2026 efww
@@ -9,6 +10,12 @@ pub(crate) enum ClipPlan {
     Folder(String),
     /// Existing file. The caller opens it with the shell. It is not a tab.
     File(String),
+    /// Existing file the shell would run (a program, a script, a shortcut). The caller shows
+    /// its folder with it selected instead: Alt+Z must not execute it.
+    Reveal {
+        folder: String,
+        name: String,
+    },
 }
 
 /// Result of looking at the path. `Skip` is a UNC or mapped drive: do not stat it on the UI thread.
@@ -54,6 +61,8 @@ pub(crate) fn normalize_clip_text(raw: &str, expand: impl Fn(&str) -> String) ->
 }
 
 /// Folder, file, or nothing. A missing local path is a miss, not its nearest parent.
+///
+/// A file the shell would run is a `Reveal`, not a `File`: opening it would execute it.
 pub(crate) fn plan(path: &str, probe: Probe) -> Option<ClipPlan> {
     if !win_path(path) {
         return None;
@@ -63,7 +72,10 @@ pub(crate) fn plan(path: &str, probe: Probe) -> Option<ClipPlan> {
         Probe::Dir | Probe::Skip => Some(ClipPlan::Folder(path.to_owned())),
         Probe::File => {
             // Parent must be a real folder path. `\\srv\a.txt` is not a file on a share.
-            split_file(path)?;
+            let (folder, name) = split_file(path)?;
+            if crate::shell::runs_itself(std::path::Path::new(path)) {
+                return Some(ClipPlan::Reveal { folder, name });
+            }
             Some(ClipPlan::File(path.to_owned()))
         }
     }
@@ -308,6 +320,29 @@ mod tests {
         // Parent would be `\\srv`, which is not a share.
         assert_eq!(plan(r"\\srv\a.txt", Probe::File), None);
         assert_eq!(plan(r"\\srv", Probe::Dir), None);
+    }
+
+    #[test]
+    fn programs_are_revealed_not_opened() {
+        for path in [
+            r"C:\Work\setup.exe",
+            r"C:\Work\go.bat",
+            r"C:\Work\shortcut.lnk",
+            r"C:\Work\script.ps1",
+            r"C:\Work\no_extension",
+        ] {
+            let (folder, name) = split_file(path).unwrap();
+            assert_eq!(
+                plan(path, Probe::File),
+                Some(ClipPlan::Reveal { folder, name }),
+                "{path}"
+            );
+        }
+        // An ordinary document still goes to the shell's default handler.
+        assert_eq!(
+            plan(r"C:\Work\report.docx", Probe::File),
+            Some(ClipPlan::File(r"C:\Work\report.docx".into()))
+        );
     }
 
     #[test]
