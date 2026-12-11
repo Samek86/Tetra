@@ -1246,10 +1246,6 @@ const NOT_DRAWN: &[(&str, &str)] = &[
         "when Quick Access was last read; never drawn",
     ),
     (
-        "saved_workspaces.rs GlobalWorkspaces",
-        "holds the WorkspaceStore entity, which views follow",
-    ),
-    (
         "search_history.rs GlobalHistory",
         "holds the SearchHistory entity, which views follow",
     ),

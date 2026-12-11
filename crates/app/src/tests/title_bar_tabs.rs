@@ -324,7 +324,7 @@ fn the_empty_title_bar_is_left_to_the_system(cx: &mut TestAppContext) {
     let (ws, _view, cx) = open_in_title(cx, 1200., NavPlace::SidebarTop);
     let drag = bounds(cx, "title-band-top");
     let at = drag.center();
-    for control in ["open-workspaces", "tab-strip", "strip-new-tab", "title-end"] {
+    for control in ["tab-strip", "strip-new-tab", "title-end"] {
         if let Some(b) = cx.debug_bounds(control) {
             assert!(!b.contains(&at), "{control} covers the drag area");
         }

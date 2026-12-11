@@ -386,7 +386,7 @@ mod access_tests {
          close_right=sidebar.close_tabs_right close_dups=sidebar.close_duplicate_tabs \
          rename_tab=menu.rename \
          reopen_tab=sidebar.reopen_closed_tab unsplit=sidebar.unsplit \
-         close_side=sidebar.close_side save_ws=workspaces.save_tabs \
+         close_side=sidebar.close_side \
          win_min=window.minimize win_max=window.maximize \
          win_restore=window.restore win_close=window.close settings=settings.menu \
          restore=recycle.restore open_from=recycle.open_from purge=recycle.purge";

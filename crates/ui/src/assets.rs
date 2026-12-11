@@ -204,7 +204,6 @@ icons![
     // Dual pane: synchronized browsing, folder compare; saved workspaces
     Link => "link",
     Compare => "compare",
-    Workspaces => "workspaces",
     Explorer => "explorer",
     WindowStart => "window-start",
 ];

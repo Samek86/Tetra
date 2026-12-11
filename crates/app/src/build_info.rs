@@ -22,8 +22,11 @@ pub(crate) const THIRD_PARTY_LICENSES: &str = include_str!("../../../THIRD_PARTY
 pub(crate) const THIRD_PARTY_NOTICES: &str = include_str!("../../../THIRD_PARTY_NOTICES.md");
 
 /// What Settings › About › Licenses shows: the notices, then every crate's license text.
+/// Pretendard JP, embedded as the UI font (`ui_font.rs`). SIL Open Font License 1.1.
+const FONT_LICENSE: &str = include_str!("../fonts/OFL.txt");
+
 pub(crate) fn licenses_text() -> String {
-    format!("{THIRD_PARTY_NOTICES}\n\n{THIRD_PARTY_LICENSES}")
+    format!("{THIRD_PARTY_NOTICES}\n\n{THIRD_PARTY_LICENSES}\n\n{FONT_LICENSE}")
 }
 
 /// Release channel, ordered from most stable to newest.

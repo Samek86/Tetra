@@ -164,17 +164,8 @@ fn bar_card(
 ) -> gpui::Stateful<gpui::Div> {
     let name = cmd.label().into_owned();
     let position = key_reorder::position_text(index, count.max(1));
-    let label: SharedString = if cmd.is_core() {
-        t!(
-            "toolbar.core_label",
-            name = name.as_str(),
-            position = position
-        )
-        .into()
-    } else {
-        t!("layout.moved", name = name.as_str(), position = position).into()
-    };
-    let mut card = div()
+    let label: SharedString = t!("layout.moved", name = name.as_str(), position = position).into();
+    let card = div()
         .id(cmd.editor_id())
         .debug_selector(move || cmd.editor_id().to_owned())
         .a11y(gpui::Role::Button, label)
@@ -193,11 +184,7 @@ fn bar_card(
         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
             this.focus_title_at(index, cx);
         }))
-        .tooltip(crate::workspace::tooltip(if cmd.is_core() {
-            t!("toolbar.locked_tip").into_owned()
-        } else {
-            name.clone()
-        }))
+        .tooltip(crate::workspace::tooltip(name.clone()))
         .on_drag(TitleDrag::Bar(index), move |_, _, _, cx| {
             cx.new(|_| TitleGhost { icon: cmd.icon() })
         })
@@ -214,12 +201,7 @@ fn bar_card(
                 .ui_font()
                 .child(name),
         );
-    if cmd.is_core() {
-        card = card.child(lock_badge());
-    } else {
-        card = card.child(remove_button(cmd, index, cx));
-    }
-    card
+    card.child(remove_button(cmd, index, cx))
 }
 
 fn sep_card(
@@ -321,23 +303,6 @@ fn remove_x(index: usize, nth: usize, cx: &Context<Workspace>) -> gpui::Stateful
         .child(
             svg()
                 .path(Icon::Close.path())
-                .size(theme::s_8())
-                .text_color(theme::text_subtle()),
-        )
-}
-
-fn lock_badge() -> gpui::Div {
-    div()
-        .absolute()
-        .top(theme::s_4())
-        .right(theme::s_4())
-        .size(theme::s_16())
-        .flex()
-        .items_center()
-        .justify_center()
-        .child(
-            svg()
-                .path(Icon::Lock.path())
                 .size(theme::s_8())
                 .text_color(theme::text_subtle()),
         )

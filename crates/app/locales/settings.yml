@@ -37,6 +37,28 @@ settings.menu:
   ru: "Параметры"
   fr: "Paramètres"
   ko: "설정"
+settings.open:
+  en: "Settings…"
+  zh-TW: "設定…"
+  zh-CN: "设置…"
+  de: "Einstellungen…"
+  es: "Configuración…"
+  pt-BR: "Configurações…"
+  ja: "設定…"
+  ru: "Параметры…"
+  fr: "Paramètres…"
+  ko: "설정…"
+gear.menu:
+  en: "View and settings"
+  zh-TW: "檢視與設定"
+  zh-CN: "查看和设置"
+  de: "Ansicht und Einstellungen"
+  es: "Vista y configuración"
+  pt-BR: "Exibição e configurações"
+  ja: "表示と設定"
+  ru: "Вид и параметры"
+  fr: "Affichage et paramètres"
+  ko: "보기와 설정"
 settings.appearance:
   en: Appearance
   zh-TW: 外觀
@@ -346,16 +368,16 @@ material.solid:
   fr: "Uni"
   ko: "단색"
 accent.arke:
-  en: Tetra orange
-  zh-TW: Tetra 橘
-  zh-CN: Tetra 橙
-  de: Tetra-Orange
-  es: Naranja Tetra
-  pt-BR: Laranja Tetra
-  ja: Tetra オレンジ
-  ru: "Оранжевый Tetra"
-  fr: "Orange Tetra"
-  ko: "Tetra 주황"
+  en: Tetra teal
+  zh-TW: Tetra 青綠
+  zh-CN: Tetra 青绿
+  de: Tetra-Türkis
+  es: Verde azulado Tetra
+  pt-BR: Verde-azulado Tetra
+  ja: Tetra ティール
+  ru: "Бирюзовый Tetra"
+  fr: "Turquoise Tetra"
+  ko: "Tetra 청록"
 accent.blue:
   en: Blue
   zh-TW: "藍色"
@@ -3473,16 +3495,16 @@ uninstall.keep:
   fr: "Conserver mes paramètres"
   ko: "내 설정 유지"
 uninstall.keep_desc:
-  en: "Settings, favorites, workspaces and trusted hosts stay for a later reinstall"
-  zh-TW: "設定、最愛、工作區和信任的主機都會留著，之後重新安裝可以接著用"
-  zh-CN: "设置、收藏夹、工作区和信任的主机会保留，之后重新安装可以继续使用"
-  de: Einstellungen, Favoriten, Arbeitsbereiche und vertrauenswürdige Hosts bleiben für eine spätere Neuinstallation erhalten
-  es: La configuración, los favoritos, los espacios de trabajo y los hosts de confianza se conservan para una reinstalación posterior
-  pt-BR: Configurações, favoritos, espaços de trabalho e hosts confiáveis permanecem para uma reinstalação futura
-  ja: 設定、お気に入り、ワークスペース、信頼済みホストは、再インストール用に残します
-  ru: "Параметры, избранное, рабочие области и доверенные узлы останутся до повторной установки"
-  fr: "Les paramètres, favoris, espaces de travail et hôtes approuvés sont conservés pour une réinstallation ultérieure"
-  ko: "설정, 즐겨찾기, 작업 영역, 신뢰하는 호스트는 나중에 다시 설치할 때를 위해 남겨 둡니다"
+  en: "Settings, favorites and trusted hosts stay for a later reinstall"
+  zh-TW: "設定、最愛和信任的主機都會留著，之後重新安裝可以接著用"
+  zh-CN: "设置、收藏夹和信任的主机会保留，之后重新安装可以继续使用"
+  de: Einstellungen, Favoriten und vertrauenswürdige Hosts bleiben für eine spätere Neuinstallation erhalten
+  es: La configuración, los favoritos y los hosts de confianza se conservan para una reinstalación posterior
+  pt-BR: Configurações, favoritos e hosts confiáveis permanecem para uma reinstalação futura
+  ja: 設定、お気に入り、信頼済みホストは、再インストール用に残します
+  ru: "Параметры, избранное и доверенные узлы останутся до повторной установки"
+  fr: "Les paramètres, favoris et hôtes approuvés sont conservés pour une réinstallation ultérieure"
+  ko: "설정, 즐겨찾기, 신뢰하는 호스트는 나중에 다시 설치할 때를 위해 남겨 둡니다"
 uninstall.uac_note:
   en: "Windows will ask for administrator approval to remove the search service."
   zh-TW: "移除搜尋服務時，Windows 會要求系統管理員核准。"
@@ -3616,16 +3638,16 @@ uninstall.step_data:
   fr: "Index de recherche, journal et mises à jour téléchargées (%{path})"
   ko: "검색 인덱스, 로그, 다운로드한 업데이트(%{path})"
 uninstall.step_settings:
-  en: "Settings, favorites, workspaces and trusted hosts (%{path})"
-  zh-TW: "設定、最愛、工作區與信任的主機（%{path}）"
-  zh-CN: "设置、收藏夹、工作区和信任的主机（%{path}）"
-  de: Einstellungen, Favoriten, Arbeitsbereiche und vertrauenswürdige Hosts (%{path})
-  es: Configuración, favoritos, espacios de trabajo y hosts de confianza (%{path})
-  pt-BR: Configurações, favoritos, espaços de trabalho e hosts confiáveis (%{path})
-  ja: 設定、お気に入り、ワークスペース、信頼済みホスト (%{path})
-  ru: "Параметры, избранное, рабочие области и доверенные узлы (%{path})"
-  fr: "Paramètres, favoris, espaces de travail et hôtes approuvés (%{path})"
-  ko: "설정, 즐겨찾기, 작업 영역, 신뢰하는 호스트(%{path})"
+  en: "Settings, favorites and trusted hosts (%{path})"
+  zh-TW: "設定、最愛與信任的主機（%{path}）"
+  zh-CN: "设置、收藏夹和信任的主机（%{path}）"
+  de: Einstellungen, Favoriten und vertrauenswürdige Hosts (%{path})
+  es: Configuración, favoritos y hosts de confianza (%{path})
+  pt-BR: Configurações, favoritos e hosts confiáveis (%{path})
+  ja: 設定、お気に入り、信頼済みホスト (%{path})
+  ru: "Параметры, избранное и доверенные узлы (%{path})"
+  fr: "Paramètres, favoris et hôtes approuvés (%{path})"
+  ko: "설정, 즐겨찾기, 신뢰하는 호스트(%{path})"
 uninstall.step_keep_settings:
   en: "Your settings stay in %{path}"
   zh-TW: "你的設定會留在 %{path}"

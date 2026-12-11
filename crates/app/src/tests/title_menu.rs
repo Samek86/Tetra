@@ -106,7 +106,7 @@ fn pair_and_split_buttons_follow_the_pane_count(cx: &mut TestAppContext) {
 }
 
 /// Right-click on the title bar offers "Customize toolbar…", which opens the editor.
-/// A locked button is read as a basic button and has no remove control.
+/// Every button, including New file, can be taken off.
 #[gpui::test]
 fn the_title_bar_menu_opens_the_toolbar_editor(cx: &mut TestAppContext) {
     let (_ws, _shell, cx) = open(cx);
@@ -121,21 +121,8 @@ fn the_title_bar_menu_opens_the_toolbar_editor(cx: &mut TestAppContext) {
         "the editor opens"
     );
     assert!(cx.debug_bounds("toolbar-section").is_some());
-    assert!(
-        cx.debug_bounds("toolbar-remove-new-file").is_none(),
-        "New file is locked"
-    );
+    assert!(cx.debug_bounds("toolbar-remove-new-file").is_some());
     assert!(cx.debug_bounds("toolbar-remove-sort").is_some());
-
-    screen::connect(cx);
-    settle(cx);
-    let core = t!("toolbar.core").into_owned().to_lowercase();
-    assert!(
-        Screen::read(cx)
-            .with_role("Button")
-            .any(|n| n.label().to_lowercase().contains(&core)),
-        "a locked button is read as a basic button"
-    );
 
     scroll_dock_to(cx, "toolbar-remove-sort");
     let remove = cx.debug_bounds("toolbar-remove-sort").unwrap().center();
@@ -244,4 +231,22 @@ fn new_folder_runs_in_the_active_pane(cx: &mut TestAppContext) {
         .collect();
     assert_eq!(parents, [PathBuf::from(RIGHT)]);
     assert!(left.update(cx, |v, _| v.renaming.is_none()));
+}
+
+/// The gear opens a menu. Settings… is what opens the page.
+#[gpui::test]
+fn the_settings_gear_opens_a_menu_first(cx: &mut TestAppContext) {
+    let (_ws, _shell, cx) = open(cx);
+    click_drawn(cx, "open-settings");
+    let rows = super::side_menus::labels(cx).expect("the gear menu opens");
+    let open = t!("settings.open").into_owned();
+    assert!(
+        rows.contains(&t!("settings.theme_light").into_owned()),
+        "{rows:?}"
+    );
+    assert!(rows.contains(&open), "{rows:?}");
+    assert_eq!(shown_page(cx), None, "the page stays closed");
+    super::side_menus::pick(cx, &open);
+    settle(cx);
+    assert_eq!(shown_page(cx), Some(t!("settings.title").into_owned()));
 }

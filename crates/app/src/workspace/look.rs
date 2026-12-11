@@ -8,7 +8,7 @@ use crate::explorer::Explorer;
 use crate::settings::SettingsStore;
 use crate::theme;
 
-/// Actual accent color for the setting; `None` is the default Arke orange.
+/// Actual accent color for the setting; `None` is the default Tetra teal.
 pub(crate) fn chosen_accent(accent: crate::settings::Accent) -> Option<u32> {
     match accent {
         crate::settings::Accent::Arke => None,

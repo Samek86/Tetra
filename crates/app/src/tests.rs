@@ -129,7 +129,6 @@ mod virtual_drop;
 mod watch_window;
 mod whats_new;
 mod windows;
-mod workspaces_more;
 
 // The tests that were in this file, by topic; the helpers above them stay here.
 mod context_menu;
@@ -2467,9 +2466,18 @@ fn open_recycle(cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
-/// Closes Settings from the sidebar's Settings row, which closes it while it is shown.
+/// Closes Settings. The gear opens a menu, so this uses the page's own close.
 fn close_settings(cx: &mut VisualTestContext) {
-    click_drawn(cx, "open-settings");
+    cx.update(|window, cx| {
+        let ws = window
+            .root::<Workspace>()
+            .flatten()
+            .expect("the window is the workspace");
+        ws.update(cx, |ws, cx| {
+            ws.close_settings(&crate::workspace::CloseSettings, window, cx);
+        });
+    });
+    cx.run_until_parked();
 }
 
 /// A fake bin with `names` (deleted from `C:\o`, newest first in the list), and the open

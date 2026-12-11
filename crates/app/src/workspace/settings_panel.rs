@@ -436,7 +436,7 @@ impl Workspace {
         self.pages.settings.as_ref().map(|p| p.panel.downgrade())
     }
 
-    pub(super) fn close_settings(
+    pub(crate) fn close_settings(
         &mut self,
         _: &CloseSettings,
         window: &mut Window,

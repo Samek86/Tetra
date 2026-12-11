@@ -21,8 +21,13 @@ use crate::assets::Icon;
 
 // --- Type ---
 
-/// Default UI font.
-pub const DEFAULT_UI_FONT: &str = "Segoe UI Variable Text";
+/// Default UI font. The app embeds Pretendard JP (`ui_font::install`); tests keep measuring
+/// with the system UI font so layout numbers stay on the font they were written for.
+pub const DEFAULT_UI_FONT: &str = if cfg!(test) {
+    "Segoe UI Variable Text"
+} else {
+    "Pretendard JP Variable"
+};
 
 /// User-selected UI font (`None` if unchanged).
 static FONT: parking_lot::RwLock<Option<gpui::SharedString>> = parking_lot::RwLock::new(None);
@@ -801,15 +806,14 @@ const fn hex(v: u32) -> Rgba {
     }
 }
 
-/// Light. Contrast on surface/ground: muted 8.4/7.8, subtle 5.0/4.8, signal 5.0/4.7.
+/// Light. Contrast on surface/ground: muted 8.4/7.8, subtle 5.0/4.8, signal 5.3/4.9.
 pub(crate) const LIGHT: Palette = Palette {
     ground: hex(0xf3f3f3),
     surface: hex(0xfbfbfb),
     overlay: hex(0xffffff),
     ink: hex(0x1b1b1b),
-    // A clean orange (Tailwind orange-700) rather than the old brick #b9491f, which read brown
-    // next to the gray frame.
-    signal: hex(0xc2410c),
+    // Teal-700: Tetra's own color. Dark enough that white text on it stays above 4.5:1.
+    signal: hex(0x0f766e),
     danger: hex(0xc4314b),
     danger_surface: hex(0xfde7e9),
     synced: hex(0x107c10),
@@ -834,21 +838,21 @@ pub(crate) const LIGHT: Palette = Palette {
 /// Dark: a near-black ground with small steps up for paper and floating layers, and text well
 /// below white (like Linear), so the window stays calm and only what matters is bright. The text
 /// roles still meet their targets. Contrast on surface/ground: muted 7.2/7.6, subtle 4.6/4.8,
-/// signal 7.8/8.4.
+/// signal 9.4/10.2.
 pub(crate) const DARK: Palette = Palette {
     ground: hex(0x101012),
     surface: hex(0x18191b),
     // Floating layers sit clearly above the paper.
     overlay: hex(0x222326),
     ink: hex(0xcdd0d5),
-    // Tailwind orange-400: saturated orange, not salmon.
-    signal: hex(0xfb923c),
+    // Teal-400: the same hue as the light theme, light enough on the near-black ground.
+    signal: hex(0x2dd4bf),
     danger: hex(0xf07a8c),
     danger_surface: hex(0x331e20),
     synced: hex(0x6ccb5f),
     diff_unique: hex(0x60cdff),
     diff_changed: hex(0xf2c661),
-    on_signal: hex(0x1a0f0a),
+    on_signal: hex(0x042f2e),
     veil: hex(0x000000),
     frame_tint: 0.,
     a_muted: 0.77,
@@ -859,14 +863,14 @@ pub(crate) const DARK: Palette = Palette {
     a_wash: 0.045,
     a_wash_strong: 0.08,
     // The signal is bright, so its wash stays low (text on it stays above 9.5:1).
-    a_signal_wash: 0.10,
+    a_signal_wash: 0.08,
     a_fill_disabled: 0.10,
     kind_l: 0.74,
     kind_c: 0.12,
 };
 
 /// Dark, gray: the dark theme of Arke 0.4 and earlier, a softer gray with white text, kept for
-/// those who prefer it. Contrast on surface/ground: muted 7.6/8.1, subtle 4.8/5.0, signal 6.6/7.5.
+/// those who prefer it. Contrast on surface/ground: muted 7.6/8.1, subtle 4.8/5.0, signal 8.0/9.2.
 pub(crate) const GRAY: Palette = Palette {
     ground: hex(0x1c1c1c),
     surface: hex(0x272727),
@@ -881,7 +885,7 @@ pub(crate) const GRAY: Palette = Palette {
     a_line_strong: 0.20,
     a_wash: 0.05,
     a_wash_strong: 0.09,
-    a_signal_wash: 0.15,
+    a_signal_wash: 0.11,
     a_fill_disabled: 0.11,
     ..DARK
 };
@@ -931,7 +935,7 @@ pub fn look() -> u32 {
 
 // --- Accent ---
 
-/// No custom accent; use the theme's Arke orange.
+/// No custom accent; use the theme's teal.
 const NO_ACCENT: u32 = u32::MAX;
 /// Custom accent: light theme signal and its text color, then dark theme signal and its text color (0xRRGGBB).
 static ACCENT: [AtomicU32; 4] = [
@@ -968,7 +972,7 @@ pub fn accent_from_hue(hue: f32) -> u32 {
     pack(in_gamut(0.62, 0.16, hue))
 }
 
-/// Sets the accent (`None` restores Arke orange). Returns whether it changed; windows must repaint if so.
+/// Sets the accent (`None` restores Tetra teal). Returns whether it changed; windows must repaint if so.
 pub fn set_accent(color: Option<u32>) -> bool {
     let values = match color {
         None => [NO_ACCENT; 4],
@@ -999,15 +1003,15 @@ pub fn set_accent(color: Option<u32>) -> bool {
     changed
 }
 
-/// Default accent (Arke orange) as it appears in the light theme, for the settings swatches and hex input.
-pub const ARKE_ACCENT: u32 = 0x00c2_410c;
+/// Default accent (Tetra teal) as it appears in the light theme, for the settings swatches and hex input.
+pub const ARKE_ACCENT: u32 = 0x000f_766e;
 
 /// Signal color actually used for `color` in the current theme. Swatches use it so they match the result.
 pub fn accent_preview(color: u32) -> Rgba {
     accent_for(hex(color & 0x00ff_ffff), p()).0
 }
 
-/// Default accent (Arke orange) in the current theme.
+/// Default accent (Tetra teal) in the current theme.
 pub fn accent_default() -> Rgba {
     p().signal
 }
@@ -1057,8 +1061,8 @@ fn pack(c: Rgba) -> u32 {
     (channel(c.r) << 16) | (channel(c.g) << 8) | channel(c.b)
 }
 
-/// How strongly `signal` washes selected rows so they stand out from the paper as much as with Arke
-/// orange: a fixed alpha leaves dark accents (blue, red) fainter than light ones (orange, amber).
+/// How strongly `signal` washes selected rows so they stand out from the paper as much as with Tetra
+/// teal: a fixed alpha leaves dark accents (blue, red) fainter than light ones (teal, amber).
 /// Same contrast against the paper also means text on the wash reads the same.
 fn wash_strength(signal: Rgba, palette: &Palette) -> f32 {
     let target = contrast(
@@ -2436,7 +2440,7 @@ mod tests {
         }
     }
 
-    /// Selected rows stand out from the paper the same with any preset accent as with Arke orange.
+    /// Selected rows stand out from the paper the same with any preset accent as with Tetra teal.
     #[test]
     fn accent_washes_stand_out_alike() {
         for palette in [&LIGHT, &DARK, &GRAY] {

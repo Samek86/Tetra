@@ -6,7 +6,7 @@ use std::time::Instant;
 use arke_core::NavKind;
 use gpui::{App, Context, Entity, Window};
 
-use super::{Startup, Tab, Workspace, saved};
+use super::{Startup, Tab, Workspace};
 use crate::explorer::StartClock;
 use crate::settings::SettingsStore;
 
@@ -18,8 +18,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let ids = self.restore_tabs(session, true, window, cx);
-        self.restore_shown_workspace(session.workspace.as_ref(), &ids, None);
+        self.restore_tabs(session, true, window, cx);
         self.active = session.active.min(self.tabs.len() - 1);
         self.keep_pins_first();
         self.focus_active(window, cx);
@@ -42,8 +41,6 @@ impl Workspace {
             .map(Path::to_path_buf);
         // The folder asked for is open already: no second tab of it.
         let mut session = session.clone();
-        // The tab open now, when it stands for a tab of the session's workspace.
-        let mut kept_in_workspace = None;
         if let Some(path) = showing
             && let Some(ix) = session
                 .tabs
@@ -60,20 +57,8 @@ impl Workspace {
                     tab.name = saved.name;
                 }
             }
-            if let Some(shown) = session.workspace.as_mut() {
-                if shown.tabs.contains(&ix) {
-                    kept_in_workspace = self.tabs.get(self.active).map(|t| t.id);
-                }
-                shown.tabs.retain(|&t| t != ix);
-                for t in &mut shown.tabs {
-                    if *t > ix {
-                        *t -= 1;
-                    }
-                }
-            }
         }
-        let ids = self.restore_tabs(&session, false, window, cx);
-        self.restore_shown_workspace(session.workspace.as_ref(), &ids, kept_in_workspace);
+        let _ids = self.restore_tabs(&session, false, window, cx);
         self.keep_pins_first();
         self.active = self
             .tabs
@@ -82,30 +67,6 @@ impl Workspace {
             .unwrap_or(0);
         self.focus_active(window, cx);
         cx.notify();
-    }
-
-    /// The workspace name the last session showed comes back with the tabs that came from it
-    /// (#269). `ids` are the restored tabs, by session index; `kept` a tab open before that
-    /// stands for one of them.
-    fn restore_shown_workspace(
-        &mut self,
-        shown: Option<&crate::settings::SessionWorkspace>,
-        ids: &[Option<u64>],
-        kept: Option<u64>,
-    ) {
-        let Some(shown) = shown else {
-            return;
-        };
-        let tabs: Vec<u64> = shown
-            .tabs
-            .iter()
-            .filter_map(|&ix| ids.get(ix).copied().flatten())
-            .chain(kept)
-            .collect();
-        if !tabs.is_empty() {
-            self.saved
-                .restore_shown(saved::ShownWorkspace::new(shown.name.clone(), tabs));
-        }
     }
 
     /// Opens `session`'s tabs: from the first tab on when `reuse_first` (it is open already on

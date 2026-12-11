@@ -437,10 +437,8 @@ impl Sidebar {
                         d.justify_center()
                     } else {
                         d
-                            // The saved workspace this window shows, muted after the heading
-                            // (#269). The line above is the split between the places and the
-                            // tabs, so no rule here. The mark and the name are the row's title:
-                            // dragging them moves the window.
+                            // The line above is the split between the places and the tabs, so no
+                            // rule here. The mark is the row's title: dragging it moves the window.
                             .child(
                                 div()
                                     .id("tabs-header-logo-drag")
@@ -463,12 +461,6 @@ impl Sidebar {
                                                     "tabs-header-logo".to_owned()
                                                 }),
                                             ),
-                                    )
-                                    .children(
-                                        super::super::saved::workspace_label_of(
-                                            self.props.workspace_name.clone(),
-                                        )
-                                        .map(|label| label.pr(theme::s_8())),
                                     ),
                             )
                     };

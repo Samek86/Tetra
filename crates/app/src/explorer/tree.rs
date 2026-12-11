@@ -459,41 +459,7 @@ impl Explorer {
         drop_within(&mut self.selection, |n| core_tree::parent(n).is_some());
     }
 
-    // ───────────────────────── Saved workspaces (#760) ─────────────────────────
-
-    /// The folders expanded in the Details list, by row name (`sub\deeper`), parents first: what
-    /// a saved workspace keeps of this pane. Those still waiting to come back count too, so a
-    /// workspace updated right after it opened keeps them.
-    pub(crate) fn expanded_folders(&self) -> Vec<String> {
-        let mut names: Vec<String> = self.tree.nodes.keys().map(ToString::to_string).collect();
-        if let Some(restore) = &self.tree.restore
-            && self
-                .display_path()
-                .is_some_and(|p| super::same_folder(p, &restore.path))
-        {
-            names.extend(restore.names.iter().map(ToString::to_string));
-        }
-        names.sort_by(|a, b| by_depth(a, b));
-        names.dedup();
-        names
-    }
-
-    /// Expands the folders `names` (row names, as [`Self::expanded_folders`] gives them) once
-    /// `path` is listed in this pane, each as soon as the folder holding it is: a saved workspace
-    /// opening (#760). Forgotten when the pane goes elsewhere first, when the tree isn't shown
-    /// there, and for a folder that is no longer there.
-    pub(crate) fn restore_expanded(&mut self, path: PathBuf, names: &[String]) {
-        let mut names: Vec<Arc<str>> = names
-            .iter()
-            .filter(|n| !n.is_empty())
-            .map(|n| Arc::from(n.as_str()))
-            .collect();
-        names.sort_by(|a, b| by_depth(a, b));
-        names.dedup();
-        self.tree.restore = (!names.is_empty()).then_some(Restore { path, names });
-    }
-
-    /// Expands what [`Self::restore_expanded`] asked for whose folder is listed by now. Runs
+    /// Expands what a pane asked to open again, whose folder is listed by now. Runs
     /// whenever the listing or an expanded folder's listing changes; only looks at the listing
     /// while something is still to come back.
     pub(super) fn tree_apply_restore(&mut self, cx: &mut Context<Self>) {
@@ -785,13 +751,6 @@ impl Explorer {
     pub(crate) fn tree_lists(&self, dir: &std::path::Path) -> bool {
         self.tree.nodes.values().any(|n| n.model.path == dir)
     }
-}
-
-/// Row names in the order they can be expanded: a folder before the folders inside it.
-fn by_depth(a: &str, b: &str) -> std::cmp::Ordering {
-    core_tree::depth_of(a)
-        .cmp(&core_tree::depth_of(b))
-        .then_with(|| a.cmp(b))
 }
 
 /// Removes selected names matching `inside` (the cursor stays; it resolves to nothing if hidden).

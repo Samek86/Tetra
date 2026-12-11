@@ -225,12 +225,6 @@ pub(crate) static COMMANDS: &[Command] = &[
         crate::workspace::sidebar_keys::FocusPrevRegion
     ),
     command!(
-        "open_workspaces",
-        WORKSPACE,
-        [],
-        crate::workspace::OpenWorkspaces
-    ),
-    command!(
         "open_settings",
         WORKSPACE,
         ["ctrl-,"],
@@ -536,7 +530,6 @@ pub(crate) fn find(id: &str) -> Option<&'static Command> {
 const MOVES_FOCUS: &[&str] = &[
     "command_palette",
     "go_to_folder",
-    "open_workspaces",
     "open_settings",
     "open_bookmark_manager",
     "edit_layout",

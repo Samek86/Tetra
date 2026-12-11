@@ -78,6 +78,8 @@ pub(crate) use look::{apply_theme, chosen_accent};
 pub(crate) use report_page::{ReportDraft, ReportNote};
 // Tests read the Settings page's own state.
 #[cfg(test)]
+pub(crate) use settings_panel::CloseSettings;
+#[cfg(test)]
 pub(crate) use settings_panel::SettingsPanel;
 pub(crate) use settings_panel::{OpenSettings, flyout_switch};
 pub(crate) use sidebar::{
@@ -124,8 +126,6 @@ actions!(
         OpenFolderWatch,
         /// Dual pane: select the items the comparison marked, in both panes.
         SelectDifferences,
-        /// The saved workspaces panel.
-        OpenWorkspaces,
         /// Collapses the sidebar to a column of icons, or expands it (Ctrl+B, #91).
         ToggleSidebar,
         /// Shows or hides the bookmarks bar (Ctrl+Shift+B).
@@ -473,8 +473,6 @@ pub(crate) struct Workspace {
     pub(crate) palette: PaletteOverlay,
     /// The network sign-in dialog and the archive password dialog (`dialogs.rs` keeps them).
     dialogs: dialogs::Dialogs,
-    /// The Workspaces panel and the saved workspace this window shows (`saved.rs` keeps it).
-    saved: saved::Saved,
     /// The pages open in this window's tabs: Home, Settings, Recycle Bin, What's new
     /// (`pages.rs` keeps them).
     pages: pages::Pages,
@@ -681,11 +679,7 @@ impl Workspace {
             cx.notify();
         });
         let mut redraw = crate::redraw::follow(
-            Stores::SHELF
-                | Stores::WORKSPACES
-                | Stores::PREFS
-                | Stores::UPDATE
-                | Stores::ADMIN_PROGRAMS,
+            Stores::SHELF | Stores::PREFS | Stores::UPDATE | Stores::ADMIN_PROGRAMS,
             cx,
         );
         // Quick Access pins arrive after the window is up; the bookmarks bar draws them.
@@ -713,7 +707,6 @@ impl Workspace {
             opener_run: None,
             palette: PaletteOverlay::default(),
             dialogs: dialogs::Dialogs::default(),
-            saved: saved::Saved::new(),
             pages: pages::Pages::default(),
             startup: if start_default {
                 Startup::Default

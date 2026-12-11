@@ -93,9 +93,9 @@ impl Workspace {
     }
 
     /// The Settings gear: one icon, the same size as the title bar's menu buttons, with no
-    /// label and no menu. A click opens Settings, and closes it when that page is already
-    /// showing. Ctrl and a middle click open it in a tab, as the sidebar's row did. An update
-    /// that is ready to restart sits just to its left.
+    /// label. A click opens a short menu (theme, a few switches, then Settings…). Ctrl and a
+    /// middle click open Settings in a tab. An update that is ready to restart sits just to its
+    /// left.
     pub(super) fn settings_gear(&self, cx: &mut Context<Self>) -> AnyElement {
         Self::settings_gear_of(cx.entity().downgrade(), self.settings_open(), cx)
     }
@@ -104,13 +104,10 @@ impl Workspace {
     pub(super) fn settings_gear_of(ws: gpui::WeakEntity<Self>, open: bool, cx: &App) -> AnyElement {
         let click = ws.clone();
         let middle = ws;
-        let mut gear = crate::components::IconButton::new(
-            "open-settings",
-            Icon::Settings,
-            t!("settings.title"),
-        )
-        .size(crate::components::IconButtonSize::Large)
-        .selected(open);
+        let mut gear =
+            crate::components::IconButton::new("open-settings", Icon::Settings, t!("gear.menu"))
+                .size(crate::components::IconButtonSize::Large)
+                .selected(open);
         // While Settings is open the gear is one of that page's controls, so Tab reaches it.
         if open {
             gear = gear.key_stop();
@@ -126,20 +123,12 @@ impl Workspace {
                     ) {
                         return;
                     }
-                    if open {
-                        this.close_settings(&super::settings_panel::CloseSettings, window, cx);
-                        // The click focuses the page under the gear, and closing that page drops
-                        // the handle during this frame's paint. Put the keyboard on the files
-                        // after that, so the next key (End, Delete) still reaches the list.
-                        cx.on_next_frame(window, Self::focus_active);
-                    } else {
-                        this.open_settings(&super::OpenSettings, window, cx);
-                    }
+                    this.open_settings_menu(e.position(), cx);
                 });
             })
             .into_div()
             .aria_keyshortcuts("Ctrl+,")
-            .tooltip_below(t!("settings.title").into_owned())
+            .tooltip_below(t!("gear.menu").into_owned())
             .on_mouse_down(
                 gpui::MouseButton::Middle,
                 move |e: &gpui::MouseDownEvent, window, cx| {
@@ -239,7 +228,6 @@ impl Workspace {
         tabstrip::title_fold(
             cells.row.get(),
             cells.tail.get() + tabstrip::title_chrome(),
-            theme::h_ctl_xs(),
             theme::h_ctl(),
             theme::h_ctl(),
             tabstrip::drag_min(),
@@ -262,9 +250,6 @@ impl Workspace {
         // The row's other parts, as `title_fold` counts them: the list button is always counted.
         let mut other =
             cells.tail.get() + tabstrip::title_chrome() + theme::h_ctl() + tabstrip::drag_min();
-        if fold.workspaces {
-            other += theme::h_ctl_xs();
-        }
         if fold.new_tab {
             other += theme::h_ctl();
         }
@@ -290,7 +275,7 @@ impl Workspace {
         let fold = self.title_fold();
         let edges = tabstrip::StripEdges::of(&self.strip.scroll);
         // The list shows the tabs that don't fit, and what the row had no room for.
-        let list = edges.overflow || !fold.workspaces || !fold.new_tab;
+        let list = edges.overflow || !fold.new_tab;
         let ops = self
             .active_view()
             .clone()
@@ -318,10 +303,6 @@ impl Workspace {
             // the gear before the window buttons.
             .when(theme::sidebar_gone(), |d| d.child(Self::window_lead(cx)))
             .child(drag_area("title-start", cx).flex_none().w(theme::s_8()).h_full())
-            .when(fold.workspaces, |d| {
-                d.child(Self::workspaces_button(cx.entity().downgrade()))
-                    .child(drag_area("title-ws-end", cx).flex_none().w(theme::s_4()).h_full())
-            })
             .child(self.render_tab_strip(true, window, cx))
             .when(list, |d| d.child(Self::all_tabs_list(fold, cx)))
             .when(fold.new_tab, |d| d.child(Self::title_new_tab(cx)))
@@ -448,12 +429,6 @@ impl Workspace {
             items.push((
                 t!("sidebar.new_tab").into_owned().into(),
                 SidebarAction::NewTab,
-            ));
-        }
-        if !fold.workspaces {
-            items.push((
-                t!("workspaces.title").into_owned().into(),
-                SidebarAction::OpenWorkspaces,
             ));
         }
         items

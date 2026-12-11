@@ -52,8 +52,6 @@ pub(crate) enum Target {
     Path(PathBuf),
     /// Switch to an open tab
     Tab(usize),
-    /// Open a saved workspace by name
-    Workspace(String),
     /// Run a command (`commands.rs` id)
     Command(&'static str),
 }
@@ -65,7 +63,6 @@ pub(crate) enum Source {
     Tab,
     Recent,
     Place,
-    Workspace,
     Command,
 }
 
@@ -280,7 +277,6 @@ impl LocationPalette {
             Source::Tab => (Icon::ViewList, t!("palette.tab")),
             Source::Recent => (Icon::Refresh, t!("palette.recent")),
             Source::Place => (Icon::Drive, t!("palette.place")),
-            Source::Workspace => (Icon::Workspaces, t!("palette.workspace")),
             Source::Command => (Icon::Menu, std::borrow::Cow::Borrowed("")),
         };
         // Commands show their key where the others show what kind of place they are.
