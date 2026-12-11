@@ -887,9 +887,8 @@ fn the_search_placeholder_follows_the_scope(cx: &mut TestAppContext) {
     // The resting box is too narrow for the folder's name, so the screen reader hears the
     // short form. The full wording still follows the scope.
     assert_eq!(shown(cx), "Search (Ctrl+F)");
-    let wording = |cx: &mut VisualTestContext| {
-        view.update(cx, |v, _| v.filter_placeholder("en", false))
-    };
+    let wording =
+        |cx: &mut VisualTestContext| view.update(cx, |v, _| v.filter_placeholder("en", false));
     assert_eq!(wording(cx), "Search reports (Ctrl+F)");
     view.update(cx, |v, cx| v.set_scope(Scope::Subfolders, cx));
     assert_eq!(wording(cx), "Search subfolders of reports");

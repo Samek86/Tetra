@@ -32,7 +32,9 @@ fn pin_folders_favorites_and_expand_the_tree(cx: &mut TestAppContext) {
         1,
         "a single \"Add to favorites\" item: {labels:?}"
     );
-    let tree = settings(cx).bookmarks.expect("the folder is on the favorites bar");
+    let tree = settings(cx)
+        .bookmarks
+        .expect("the folder is on the favorites bar");
     assert_eq!(tree.len(), 1);
     assert_eq!(tree[0].path, r"C:\p\b");
     assert!(!tree[0].file);
