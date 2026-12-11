@@ -185,10 +185,7 @@ fn the_navigation_group_is_not_arranged_from_its_menu(cx: &mut TestAppContext) {
         rows.iter().all(|row| row != &to_pane && row != &hide),
         "{rows:?}"
     );
-    assert!(
-        rows.iter().any(|row| row == "w"),
-        "history stays: {rows:?}"
-    );
+    assert!(rows.iter().any(|row| row == "w"), "history stays: {rows:?}");
 
     side_menus::right_click(cx, "refresh");
     let rows = labels(cx).unwrap_or_default();
