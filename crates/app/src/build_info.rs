@@ -4,9 +4,13 @@
 pub(crate) const VERSION: &str = env!("ARKE_VERSION");
 /// Short commit hash (empty when built outside git)
 pub(crate) const COMMIT: &str = env!("ARKE_COMMIT");
-/// GitHub repo with releases (`owner/name`); empty disables update checks.
-/// Tetra bakes this empty (`build.rs`) so it never checks Koimsurai/Arke releases.
-pub(crate) const RELEASES_REPO: &str = env!("ARKE_RELEASES_REPO");
+/// GitHub repo with releases (`owner/name`). The app checks Samek86/Tetra (`build.rs`).
+/// Tests keep this empty, so a channel change never calls GitHub.
+pub(crate) const RELEASES_REPO: &str = if cfg!(test) {
+    ""
+} else {
+    env!("ARKE_RELEASES_REPO")
+};
 /// Tetra's repository (Settings › About › Source code, and the star button).
 pub(crate) const SOURCE_URL: &str = "https://github.com/Samek86/Tetra";
 /// `owner/name` of [`SOURCE_URL`], for the bug-report issue link.

@@ -216,6 +216,8 @@ fn main() {
     // stand-ins that answer "unsupported" (`platform/unported.rs`), enough for CI to check that
     // shared code builds there, not for an app that works. `ARKE_UNPORTED=1` builds it anyway.
     println!("cargo:rerun-if-env-changed=ARKE_UNPORTED");
+    println!("cargo:rerun-if-env-changed=ARKE_VERSION");
+    println!("cargo:rerun-if-env-changed=ARKE_CHANNEL");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows")
         && std::env::var_os("ARKE_UNPORTED").is_none()
     {
@@ -231,14 +233,13 @@ fn main() {
     });
     let channel = env_or("ARKE_CHANNEL", || "dev".into());
     let commit = env_or("ARKE_COMMIT", git_commit);
-    // Tetra does not check for updates. The variable is still read so a stray
-    // `ARKE_RELEASES_REPO` (xtask, a release build) cannot point the binary at
-    // Koimsurai/Arke or at this fork. Empty is the existing inert path.
+    // Updates come from this fork's GitHub releases. A stray `ARKE_RELEASES_REPO`
+    // (xtask, an old release script) must not point the binary at Koimsurai/Arke.
     let _ignored_releases_repo = env_or("ARKE_RELEASES_REPO", String::new);
     println!("cargo:rustc-env=ARKE_VERSION={version}");
     println!("cargo:rustc-env=ARKE_CHANNEL={channel}");
     println!("cargo:rustc-env=ARKE_COMMIT={commit}");
-    println!("cargo:rustc-env=ARKE_RELEASES_REPO=");
+    println!("cargo:rustc-env=ARKE_RELEASES_REPO=Samek86/Tetra");
     // Rerun on a new commit so dev builds don't show a stale hash. A path that doesn't exist would
     // rerun the script on every build, so outside a checkout nothing is watched.
     if let Some(git) = git_dir(&manifest.join("../..")) {

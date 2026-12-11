@@ -958,7 +958,7 @@ fn switching_the_channel_drops_the_old_answer(cx: &mut TestAppContext) {
 
 /// A screen reader hears the update state (#322): the Updates card says it with its name, and
 /// the state line under it is a status that is read when it changes and that Tab reaches.
-/// (Test builds have no releases repo, so the line says there is nothing to check.)
+/// Test builds have no release repo, so the line says there is nothing to check.
 #[gpui::test]
 fn a_screen_reader_hears_the_update_state(cx: &mut TestAppContext) {
     let fs = FakeFs::new();

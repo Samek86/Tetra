@@ -3,8 +3,9 @@
 //!
 //! - Channels: stable sees stable only; RC sees RC and stable; nightly sees everything. Versions
 //!   compare by SemVer (`0.2.0-nightly.20261110` < `0.2.0-rc.1` < `0.2.0`).
-//! - Downloads go to `%LOCALAPPDATA%\Tetra\updates` and are installed only with a valid signature
-//!   from Arke's update key (`update_sig.rs`); the notes shown about an update are signed too.
+//! - Downloads go to `%LOCALAPPDATA%\Tetra\updates`. The published `.sha256` must match, the way
+//!   Maguro checks `maguro.exe.sha256`. A `.minisig` is checked when the release has one. The
+//!   notes shown about an update are signed when that file exists.
 //! - Swap: a running exe can be renamed on Windows, so `arke.exe` -> `arke.exe.old` and the new one
 //!   becomes `arke.exe`, rolled back on failure. Then start the new one
 //!   (`--after-update <old pid>`, which waits for this process to exit before taking over
@@ -151,8 +152,8 @@ pub(crate) struct Release {
     pub(crate) page: String,
 }
 
-/// Suffix of this build's release asset: `tetra-<version>.exe` is x64, `tetra-<version>-arm64.exe`
-/// is ARM64 (the names `cargo xtask build` gives them).
+/// Suffix of an older release asset: `tetra-<version>.exe` is x64, `tetra-<version>-arm64.exe`
+/// is ARM64. This fork publishes x64 as `tetra-<version>-windows-x64.exe`.
 pub(crate) const ARCH_SUFFIX: &str = if cfg!(target_arch = "aarch64") {
     "-arm64"
 } else {
@@ -160,8 +161,19 @@ pub(crate) const ARCH_SUFFIX: &str = if cfg!(target_arch = "aarch64") {
 };
 
 /// Whether `name` is the exe for `version` built for the architecture with `suffix`.
+/// An empty suffix is x64: the published `tetra-<version>-windows-x64.exe`, or the older
+/// `tetra-<version>.exe`.
 fn is_exe_for(name: &str, version: &str, suffix: &str) -> bool {
-    name.eq_ignore_ascii_case(&format!("tetra-{version}{suffix}.exe"))
+    let legacy = format!("tetra-{version}{suffix}.exe");
+    if name.eq_ignore_ascii_case(&legacy) {
+        return true;
+    }
+    suffix.is_empty() && name.eq_ignore_ascii_case(&format!("tetra-{version}-windows-x64.exe"))
+}
+
+/// The x64 asset this fork uploads, preferred over [`is_exe_for`]'s older name.
+fn is_published_x64(name: &str, version: &str) -> bool {
+    name.eq_ignore_ascii_case(&format!("tetra-{version}-windows-x64.exe"))
 }
 
 /// Added to the asset name for the installer (`installer/arke.iss`): `tetra-<version>-setup.exe`,
@@ -216,11 +228,18 @@ fn pick_for(json: &str, channel: Channel, current: &Version, suffix: &str) -> Op
         let assets = item["assets"].as_array().cloned().unwrap_or_default();
         let tag = item["tag_name"].as_str().unwrap_or_default();
         let tag = tag.strip_prefix('v').unwrap_or(tag);
-        let exe = assets.iter().find(|a| {
-            a["name"]
-                .as_str()
-                .is_some_and(|n| is_exe_for(n, tag, suffix))
-        });
+        let exe = assets
+            .iter()
+            .find(|a| {
+                suffix.is_empty() && a["name"].as_str().is_some_and(|n| is_published_x64(n, tag))
+            })
+            .or_else(|| {
+                assets.iter().find(|a| {
+                    a["name"]
+                        .as_str()
+                        .is_some_and(|n| is_exe_for(n, tag, suffix))
+                })
+            });
         let Some(exe) = exe else {
             continue;
         };
@@ -230,6 +249,10 @@ fn pick_for(json: &str, channel: Channel, current: &Version, suffix: &str) -> Op
             .find(|a| a["name"].as_str() == Some(&format!("{exe_name}.sha256")))
             .and_then(|a| a["browser_download_url"].as_str())
             .map(str::to_string);
+        // Nothing is installed without the published checksum (Maguro's rule).
+        if sha_url.is_none() {
+            continue;
+        }
         let exe_url = exe["browser_download_url"]
             .as_str()
             .unwrap_or_default()
@@ -372,7 +395,11 @@ fn pick_from_feed_for(
             continue;
         }
         let number = tag.strip_prefix('v').unwrap_or(tag);
-        let exe_name = format!("tetra-{number}{suffix}.exe");
+        let exe_name = if suffix.is_empty() {
+            format!("tetra-{number}-windows-x64.exe")
+        } else {
+            format!("tetra-{number}{suffix}.exe")
+        };
         let exe_url = format!("https://github.com/{repo}/releases/download/{tag}/{exe_name}");
         let content = entry
             .split_once("<content type=\"html\">")
@@ -504,40 +531,57 @@ pub(crate) fn download_to(
                 })?;
             }
         }
-        // Nothing is installed without Arke's signature for this very file and version.
+        // A release that publishes a signature must match it. Ours publishes only the
+        // SHA-256 file, so a missing signature is not a reason to refuse the download.
         let signature = if direct {
-            signature_direct(&release.sig_url)?
+            signature_direct(&release.sig_url)
         } else {
-            signature_at(&release.sig_url)?
+            signature_at(&release.sig_url)
         };
         let bytes = std::fs::read(&part)?;
-        match crate::update_sig::verify(&bytes, &signature, &release.exe_name, &release.version) {
-            Ok(()) => break bytes,
-            Err(err) => {
-                log::warn!("{}: {err}", release.exe_name);
-                let _ = std::fs::remove_file(&part);
-                match crate::update_route::last() {
-                    Some(crate::update_route::Used::Route(host)) if !direct => {
-                        crate::update_route::fell_back(&host, &err.to_string());
-                        direct = true;
+        match signature {
+            Ok(signature) => {
+                match crate::update_sig::verify(
+                    &bytes,
+                    &signature,
+                    &release.exe_name,
+                    &release.version,
+                ) {
+                    Ok(()) => break bytes,
+                    Err(err) => {
+                        log::warn!("{}: {err}", release.exe_name);
+                        let _ = std::fs::remove_file(&part);
+                        match crate::update_route::last() {
+                            Some(crate::update_route::Used::Route(host)) if !direct => {
+                                crate::update_route::fell_back(&host, &err.to_string());
+                                direct = true;
+                            }
+                            _ => return Err(UpdateError::BadSignature),
+                        }
                     }
-                    _ => return Err(UpdateError::BadSignature),
                 }
+            }
+            Err(UpdateError::BadSignature) => break bytes,
+            Err(err) => {
+                let _ = std::fs::remove_file(&part);
+                return Err(err);
             }
         }
     };
-    if let Some(sha_url) = &release.sha_url {
-        let expected = routed_text(sha_url, &[])?;
-        let expected = expected
-            .split_whitespace()
-            .next()
-            .unwrap_or_default()
-            .to_lowercase();
-        let actual = arke_core::format::hex(&Sha256::digest(&bytes));
-        if actual != expected {
-            let _ = std::fs::remove_file(&part);
-            return Err(UpdateError::BadHash);
-        }
+    let Some(sha_url) = &release.sha_url else {
+        let _ = std::fs::remove_file(&part);
+        return Err(UpdateError::BadHash);
+    };
+    let expected = routed_text(sha_url, &[])?;
+    let expected = expected
+        .split_whitespace()
+        .next()
+        .unwrap_or_default()
+        .to_lowercase();
+    let actual = arke_core::format::hex(&Sha256::digest(&bytes));
+    if expected.len() != 64 || actual != expected {
+        let _ = std::fs::remove_file(&part);
+        return Err(UpdateError::BadHash);
     }
     let _ = std::fs::remove_file(&target);
     std::fs::rename(&part, &target)?;
@@ -614,10 +658,12 @@ pub(crate) fn downloaded_version(name: &str, suffix: &str) -> Option<Version> {
 
 /// [`downloaded_version`] as written in the name (`0.4.0-rc.2`).
 pub(crate) fn downloaded_number<'a>(name: &'a str, suffix: &str) -> Option<&'a str> {
-    let version = name
-        .strip_prefix("tetra-")?
-        .strip_suffix(".exe")?
-        .strip_suffix(suffix)?;
+    let version = name.strip_prefix("tetra-")?.strip_suffix(".exe")?;
+    let version = if suffix.is_empty() {
+        version.strip_suffix("-windows-x64").unwrap_or(version)
+    } else {
+        version.strip_suffix(suffix)?
+    };
     // `tetra-0.4.0-setup.exe` is no single exe of a version `0.4.0-setup`.
     if version.ends_with(SETUP_SUFFIX) || version.ends_with("-arm64") {
         return None;
@@ -1274,6 +1320,9 @@ mod tests {
         assert!(v("0.2.0-rc.1") < v("0.2.0-rc.2"));
         assert!(v("0.2.0-rc.2") < v("0.2.0"));
         assert!(v("0.2.0") < v("0.2.1-nightly.20261101"));
+        assert!(v("0.13.0-beta.9") < v("0.13.0-beta.10"));
+        assert!(v("0.13.0-beta.10") < v("0.13.0"));
+        assert_eq!(v("0.13.0-beta.9").channel(), Channel::Nightly);
         assert!(v("v1.0.0") > v("0.9.9"));
         assert_eq!(v("0.2.0-rc.1").channel(), Channel::Rc);
         assert_eq!(v("0.2.0").channel(), Channel::Stable);
@@ -1284,15 +1333,19 @@ mod tests {
     #[test]
     fn picks_the_newest_release_the_channel_can_see() {
         let json = r#"[
+          {"tag_name":"v0.4.0","draft":false,"body":"","html_url":"p4",
+           "assets":[{"name":"tetra-0.4.0.exe","browser_download_url":"u4","size":4}]},
           {"tag_name":"v0.3.0-nightly.20261112","draft":false,"body":"n","html_url":"p3",
            "assets":[{"name":"tetra-0.3.0-nightly.20261112.exe","browser_download_url":"u3","size":3},
                      {"name":"tetra-0.3.0-nightly.20261112.exe.sha256","browser_download_url":"s3"}]},
           {"tag_name":"v0.2.0-rc.1","draft":false,"body":"r","html_url":"p2",
-           "assets":[{"name":"tetra-0.2.0-rc.1.exe","browser_download_url":"u2","size":2}]},
+           "assets":[{"name":"tetra-0.2.0-rc.1.exe","browser_download_url":"u2","size":2},
+                     {"name":"tetra-0.2.0-rc.1.exe.sha256","browser_download_url":"s2"}]},
           {"tag_name":"v0.2.0","draft":true,"body":"","html_url":"",
            "assets":[{"name":"tetra-0.2.0.exe","browser_download_url":"x","size":1}]},
           {"tag_name":"v0.1.5","draft":false,"body":"s","html_url":"p1",
-           "assets":[{"name":"tetra-0.1.5.exe","browser_download_url":"u1","size":1}]}
+           "assets":[{"name":"tetra-0.1.5.exe","browser_download_url":"u1","size":1},
+                     {"name":"tetra-0.1.5.exe.sha256","browser_download_url":"s1"}]}
         ]"#;
         let current = v("0.1.0");
         let nightly = pick(json, Channel::Nightly, &current).unwrap();
@@ -1312,6 +1365,31 @@ mod tests {
             "already up to date"
         );
         assert!(pick("not json", Channel::Stable, &current).is_none());
+    }
+
+    /// The exe this fork uploads, and a newer release that published no checksum.
+    #[test]
+    fn the_published_exe_name_is_chosen_and_an_unchecked_release_is_not() {
+        let json = r#"[
+          {"tag_name":"v0.13.0-beta.10","draft":false,"body":"","html_url":"p",
+           "assets":[
+             {"name":"tetra-0.13.0-beta.10.exe","browser_download_url":"old","size":1},
+             {"name":"tetra-0.13.0-beta.10-windows-x64.exe","browser_download_url":"u","size":2},
+             {"name":"tetra-0.13.0-beta.10-windows-x64.exe.sha256","browser_download_url":"s"}
+           ]},
+          {"tag_name":"v0.13.0-beta.11","draft":false,"body":"","html_url":"p",
+           "assets":[{"name":"tetra-0.13.0-beta.11-windows-x64.exe","browser_download_url":"n","size":3}]}
+        ]"#;
+        let found = pick(json, Channel::Nightly, &v("0.13.0-beta.9")).unwrap();
+        assert_eq!(found.version, "0.13.0-beta.10");
+        assert_eq!(found.exe_name, "tetra-0.13.0-beta.10-windows-x64.exe");
+        assert_eq!(found.exe_url, "u");
+        assert_eq!(found.sha_url.as_deref(), Some("s"));
+        assert!(pick(json, Channel::Stable, &v("0.12.1")).is_none());
+        assert_eq!(
+            downloaded_number("tetra-0.13.0-beta.10-windows-x64.exe", ""),
+            Some("0.13.0-beta.10")
+        );
     }
 
     /// With the API's hourly limit used up, the releases feed gives the same choice; the files'
@@ -1341,14 +1419,16 @@ mod tests {
 
         let stable = pick_from_feed_for(&feed, "o/r", Channel::Stable, &current, "").unwrap();
         assert_eq!(stable.version, "0.6.1");
-        assert_eq!(stable.exe_name, "tetra-0.6.1.exe");
+        assert_eq!(stable.exe_name, "tetra-0.6.1-windows-x64.exe");
         assert_eq!(
             stable.exe_url,
-            "https://github.com/o/r/releases/download/v0.6.1/tetra-0.6.1.exe"
+            "https://github.com/o/r/releases/download/v0.6.1/tetra-0.6.1-windows-x64.exe"
         );
         assert_eq!(
             stable.sha_url.as_deref(),
-            Some("https://github.com/o/r/releases/download/v0.6.1/tetra-0.6.1.exe.sha256")
+            Some(
+                "https://github.com/o/r/releases/download/v0.6.1/tetra-0.6.1-windows-x64.exe.sha256"
+            )
         );
         assert_eq!(stable.page, "https://github.com/o/r/releases/tag/v0.6.1");
         assert_eq!(
@@ -1542,7 +1622,8 @@ mod tests {
            "assets":[{"name":"tetra-0.4.0.exe","browser_download_url":"x","size":1},
                      {"name":"tetra-0.4.0-setup.exe","browser_download_url":"s","size":3},
                      {"name":"tetra-0.4.0-setup.exe.sha256","browser_download_url":"ss"},
-                     {"name":"tetra-0.4.0-arm64-setup.exe","browser_download_url":"as","size":4}]},
+                     {"name":"tetra-0.4.0-arm64-setup.exe","browser_download_url":"as","size":4},
+                     {"name":"tetra-0.4.0-arm64-setup.exe.sha256","browser_download_url":"ass"}]},
           {"tag_name":"v0.3.0","draft":false,"body":"","html_url":"p",
            "assets":[{"name":"tetra-0.3.0.exe","browser_download_url":"old","size":1}]}
         ]"#;

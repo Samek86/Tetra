@@ -2579,8 +2579,17 @@ impl Settings {
     }
 
     pub(crate) fn update_channel(&self) -> crate::build_info::Channel {
-        self.update_channel_choice
-            .or_else(crate::build_info::built_channel)
+        if let Some(choice) = self.update_channel_choice {
+            return choice;
+        }
+        if let Some(built) = crate::build_info::built_channel() {
+            return built;
+        }
+        // A stamped pre-release (`0.13.0-beta.10`) follows that tag, so the next
+        // beta is offered. A plain dev version stays on stable and ignores betas.
+        crate::update::Version::parse(crate::build_info::VERSION)
+            .map(|version| version.channel())
+            .filter(|channel| *channel != crate::build_info::Channel::Stable)
             .unwrap_or_default()
     }
 }
