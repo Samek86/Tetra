@@ -1748,6 +1748,21 @@ impl Shell for WinShell {
             .map_err(ShellError::from)
     }
 
+    fn open_terminal_admin(&self, dir: &Path) -> Result<(), ShellError> {
+        debug_assert!(
+            !arke_core::fs::is_ui_thread(),
+            "open_terminal_admin must not run on the UI thread"
+        );
+        let escaped = dir.to_string_lossy().replace(';', "\\;");
+        let wt_args = format!("-d \"{escaped}\"");
+        let opened = shell_execute_verb("runas", "wt.exe", &wt_args, dir);
+        // A cancelled UAC prompt is not "Windows Terminal is missing": do not ask again.
+        if opened.is_ok() || elevation_was_cancelled(&opened) {
+            return opened;
+        }
+        shell_execute_verb("runas", "powershell.exe", "-NoExit", dir)
+    }
+
     fn run_in(&self, command_line: &str, dir: &Path) -> Result<(), ShellError> {
         debug_assert!(
             !arke_core::fs::is_ui_thread(),
@@ -2772,15 +2787,34 @@ fn set_default_app_dialog(
     }
 }
 
+/// The user dismissed the administrator prompt (`ERROR_CANCELLED`).
+fn elevation_was_cancelled(result: &Result<(), crate::shell::ShellError>) -> bool {
+    let Err(crate::shell::ShellError::Os(error)) = result else {
+        return false;
+    };
+    error.code() == windows::Win32::Foundation::ERROR_CANCELLED.to_hresult().0
+}
+
 /// Starts `program` in `dir` via ShellExecuteEx, which resolves PATH and app execution aliases.
 fn shell_execute(program: &str, args: &str, dir: &Path) -> Result<(), ShellError> {
+    shell_execute_verb("", program, args, dir)
+}
+
+/// [`shell_execute`] with a shell verb. `runas` asks for administrator rights.
+fn shell_execute_verb(verb: &str, program: &str, args: &str, dir: &Path) -> Result<(), ShellError> {
     let file = wide(program);
     let params = wide(args);
     let directory = wide(dir.as_os_str());
+    let verb_w = wide(verb);
     let mut info = SHELLEXECUTEINFOW {
         cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
         // No Windows error dialog for a missing program; Arke reports it itself.
         fMask: SEE_MASK_NOASYNC | windows::Win32::UI::Shell::SEE_MASK_FLAG_NO_UI,
+        lpVerb: if verb.is_empty() {
+            PCWSTR::null()
+        } else {
+            PCWSTR(verb_w.as_ptr())
+        },
         lpFile: PCWSTR(file.as_ptr()),
         lpParameters: PCWSTR(params.as_ptr()),
         lpDirectory: PCWSTR(directory.as_ptr()),

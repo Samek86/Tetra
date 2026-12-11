@@ -130,9 +130,10 @@ impl Explorer {
 
     /// The subfolder search's query.
     pub(super) fn search_query(&self) -> iq::Query {
+        let (rest, _) = crate::tags::peel_terms(&self.query);
         iq::Query {
             names: self.search_names(),
-            ..iq::Query::parse(&self.query, crate::platform::sys::clock())
+            ..iq::Query::parse(&rest, crate::platform::sys::clock())
         }
     }
 

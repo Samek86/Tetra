@@ -240,12 +240,33 @@ fn the_settings_gear_opens_a_menu_first(cx: &mut TestAppContext) {
     click_drawn(cx, "open-settings");
     let rows = super::side_menus::labels(cx).expect("the gear menu opens");
     let open = t!("settings.open").into_owned();
+    let theme = t!("settings.theme").into_owned();
+    assert!(rows.contains(&theme), "{rows:?}");
     assert!(
-        rows.contains(&t!("settings.theme_light").into_owned()),
+        rows.contains(&t!("settings.accent").into_owned()),
+        "{rows:?}"
+    );
+    assert!(rows.contains(&t!("settings.tabs").into_owned()), "{rows:?}");
+    assert!(
+        rows.contains(&t!("settings.takeover").into_owned()),
+        "{rows:?}"
+    );
+    assert!(
+        !rows.contains(&t!("settings.theme_light").into_owned()),
         "{rows:?}"
     );
     assert!(rows.contains(&open), "{rows:?}");
     assert_eq!(shown_page(cx), None, "the page stays closed");
+    super::side_menus::pick(cx, &theme);
+    let themes = super::side_menus::labels(cx).expect("the theme list");
+    for mode in [
+        t!("settings.theme_light"),
+        t!("settings.theme_dark"),
+        t!("settings.theme_system"),
+    ] {
+        assert!(themes.contains(&mode.into_owned()), "{themes:?}");
+    }
+    super::side_menus::pick(cx, &t!("layout.back").into_owned());
     super::side_menus::pick(cx, &open);
     settle(cx);
     assert_eq!(shown_page(cx), Some(t!("settings.title").into_owned()));

@@ -10,6 +10,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use rust_i18n::t;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -151,6 +152,36 @@ pub(crate) struct Catalog {
 }
 
 impl Catalog {
+    /// The three tags a new catalog starts with, in the Windows UI language.
+    pub(crate) fn starter(locale: &str) -> Self {
+        let mut cat = Self::default();
+        for (name, color) in starter_names(locale) {
+            let _ = cat.create_tag(&name, color);
+        }
+        cat
+    }
+
+    /// Items that carry every tag named in `wants`. The path is the stored key.
+    pub(crate) fn matching_items(&self, wants: &[String]) -> Vec<(String, bool)> {
+        let ids: Vec<u32> = wants
+            .iter()
+            .filter_map(|name| {
+                self.tags
+                    .iter()
+                    .find(|tag| tag.name.eq_ignore_ascii_case(name))
+                    .map(|tag| tag.id)
+            })
+            .collect();
+        if ids.len() != wants.len() {
+            return Vec::new();
+        }
+        self.items
+            .iter()
+            .filter(|item| item.state == STATE_OK && ids.iter().all(|id| item.tags.contains(id)))
+            .map(|item| (item.key.clone(), item.dir))
+            .collect()
+    }
+
     pub(crate) fn load(text: &str) -> Option<Self> {
         let doc: Doc = serde_json::from_str(text).ok()?;
         let mut cat = Self {
@@ -831,6 +862,23 @@ pub(crate) fn tint_of(name: &str) -> u32 {
     }
 }
 
+fn starter_names(locale: &str) -> [(String, &'static str); 3] {
+    [
+        (
+            t!("tags.starter_important", locale = locale).into_owned(),
+            "red",
+        ),
+        (
+            t!("tags.starter_work", locale = locale).into_owned(),
+            "blue",
+        ),
+        (
+            t!("tags.starter_personal", locale = locale).into_owned(),
+            "green",
+        ),
+    ]
+}
+
 /// Same shape as a folder-views key: case-folded, slash-normalized, `\\?\` stripped.
 pub(crate) fn path_key(path: &str) -> Option<String> {
     let mut s = path.trim().replace('/', "\\");
@@ -1200,6 +1248,52 @@ mod tests {
         let id = cat.create_tag("Work", "blue").unwrap();
         assert!(cat.toggle(&[path], id));
         id
+    }
+
+    #[test]
+    fn a_new_catalog_starts_with_three_tags_in_the_ui_language() {
+        let names = |locale| {
+            Catalog::starter(locale)
+                .tags
+                .into_iter()
+                .map(|tag| (tag.name, tag.color))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            names("ko"),
+            [
+                ("중요".into(), "red".into()),
+                ("업무".into(), "blue".into()),
+                ("개인".into(), "green".into()),
+            ]
+        );
+        assert_eq!(
+            names("en"),
+            [
+                ("Important".into(), "red".into()),
+                ("Work".into(), "blue".into()),
+                ("Personal".into(), "green".into()),
+            ]
+        );
+        assert_eq!(names("zh-TW")[2].0, "個人");
+        assert_eq!(names("zh-CN")[2].0, "个人");
+        assert_eq!(names("ja")[1].0, "仕事");
+    }
+
+    #[test]
+    fn matching_items_keeps_paths_that_have_every_named_tag() {
+        let mut cat = Catalog::default();
+        let work = cat.create_tag("Work", "blue").unwrap();
+        let home = cat.create_tag("Home", "green").unwrap();
+        assert!(cat.toggle(&[r"C:\a\one.txt"], work));
+        assert!(cat.toggle(&[r"C:\a\both.txt"], work));
+        assert!(cat.toggle(&[r"C:\a\both.txt"], home));
+        let one = cat.matching_items(&["work".into()]);
+        assert_eq!(one.len(), 2);
+        let both = cat.matching_items(&["Work".into(), "home".into()]);
+        assert_eq!(both.len(), 1);
+        assert!(both[0].0.ends_with("both.txt"));
+        assert!(cat.matching_items(&["missing".into()]).is_empty());
     }
 
     #[test]

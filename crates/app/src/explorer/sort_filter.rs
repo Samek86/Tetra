@@ -303,7 +303,8 @@ impl Explorer {
     /// No name and no filters to search for (blank, or `content:""` still being typed).
     pub(crate) fn nothing_to_search(&self) -> bool {
         // The clock only shifts date ranges, which doesn't change whether there are any.
-        Query::parse(&self.query, Clock::default()).is_empty()
+        let (rest, tags) = crate::tags::peel_terms(&self.query);
+        tags.is_empty() && Query::parse(&rest, Clock::default()).is_empty()
     }
 
     pub(super) fn is_filtering(&self) -> bool {

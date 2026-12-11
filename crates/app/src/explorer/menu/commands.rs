@@ -1,7 +1,7 @@
 //! Running what was picked in a menu, and the commands only a menu has: copying paths, opening
 //! a terminal or Windows' "Open with", revealing in File Explorer.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use gpui::{Context, Window};
@@ -170,6 +170,7 @@ impl Explorer {
                 });
             }
             C::OpenTerminal => self.open_terminal(&targets),
+            C::OpenTerminalAdmin => self.open_terminal_admin(&targets),
             C::Compress => self.start_compress(&targets, cx),
             C::MoveToNewFolder => self.move_into_new_folder(cx),
             C::CopyToPeer | C::MoveToPeer => self.transfer_to_peer(command == C::MoveToPeer, cx),
@@ -494,10 +495,35 @@ impl Explorer {
                 None => return,
             },
         };
+        self.spawn_terminal(dir, false);
+    }
+
+    /// Opens an administrator terminal in the selected folder, or the current one.
+    pub(crate) fn open_terminal_admin(&self, targets: &[(PathBuf, bool)]) {
+        let Some(dir) = self.terminal_dir(targets) else {
+            return;
+        };
+        self.spawn_terminal(dir, true);
+    }
+
+    fn terminal_dir(&self, targets: &[(PathBuf, bool)]) -> Option<PathBuf> {
+        match targets.first() {
+            Some((p, true)) => Some(p.clone()),
+            Some((_, false)) => None,
+            None => self.current_path().map(Path::to_path_buf),
+        }
+    }
+
+    fn spawn_terminal(&self, dir: PathBuf, admin: bool) {
         let shell = Arc::clone(&self.services.shell);
         let tx = self.events_tx.clone();
         spawn_thread("terminal", move || {
-            if let Err(e) = shell.open_terminal(&dir) {
+            let opened = if admin {
+                shell.open_terminal_admin(&dir)
+            } else {
+                shell.open_terminal(&dir)
+            };
+            if let Err(e) = opened {
                 let _ = tx.send(AppEvent::Notice(Err(t!(
                     "error.terminal_failed",
                     error = e

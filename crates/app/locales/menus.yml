@@ -293,6 +293,17 @@ menu.open_terminal:
   ru: "Открыть в Терминале"
   fr: "Ouvrir dans Terminal"
   ko: "터미널에서 열기"
+menu.open_terminal_admin:
+  en: "Open in Terminal (Admin)"
+  zh-TW: "在終端機開啟（系統管理員）"
+  zh-CN: "在终端中打开（管理员）"
+  de: "In Terminal öffnen (Administrator)"
+  es: "Abrir en Terminal (administrador)"
+  pt-BR: "Abrir no Terminal (administrador)"
+  ja: "ターミナルで開く (管理者)"
+  ru: "Открыть в Терминале (администратор)"
+  fr: "Ouvrir dans Terminal (administrateur)"
+  ko: "터미널에서 열기 (관리자 권한)"
 menu.reset_column_order:
   en: Reset column order
   zh-TW: 重設欄位順序
@@ -1603,6 +1614,19 @@ access.terminal:
   ru: "Т"
   fr: "T"
   ko: "T"
+# A letter no other row of the same menu uses. Western labels have no free letter left, so it
+# is written after the text; Russian underlines ы in "Открыть".
+access.terminal_admin:
+  en: "Y"
+  zh-TW: "Y"
+  zh-CN: "Y"
+  de: "J"
+  es: "Y"
+  pt-BR: "Y"
+  ja: "Y"
+  ru: "Ы"
+  fr: "Z"
+  ko: "Y"
 access.extract_to:
   en: "T"
   zh-TW: "T"

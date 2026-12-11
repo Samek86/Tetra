@@ -1018,6 +1018,11 @@ fn preview_rows(s: &Settings) -> Vec<Option<PreviewRow>> {
         None,
         row("pin", Icon::Pin, "sidebar.add_favorite"),
         row("terminal", Icon::Terminal, "menu.open_terminal"),
+        Some(preview_row(
+            None,
+            Icon::UacShieldBlue,
+            t!("menu.open_terminal_admin").into_owned(),
+        )),
         None,
         Some(preview_row(
             Some("archive"),

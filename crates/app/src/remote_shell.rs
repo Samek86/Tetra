@@ -1693,6 +1693,12 @@ impl Shell for RemoteShell {
         }
         self.inner.open_terminal(dir)
     }
+    fn open_terminal_admin(&self, dir: &Path) -> Result<(), ShellError> {
+        if remote(dir).is_some() {
+            return Err(ShellError::NotOnRemote);
+        }
+        self.inner.open_terminal_admin(dir)
+    }
     fn run_in(&self, command_line: &str, dir: &Path) -> Result<(), ShellError> {
         if remote(dir).is_some() {
             return Err(ShellError::NotOnRemote);

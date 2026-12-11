@@ -782,6 +782,7 @@ impl Explorer {
             TitleCmd::Properties => self.show_properties(&ShowProperties, window, cx),
             TitleCmd::NewTextFile => self.new_text_file(cx),
             TitleCmd::Terminal => self.open_terminal(&[]),
+            TitleCmd::TerminalAdmin => self.open_terminal_admin(&[]),
             TitleCmd::ShowHidden => self.toggle_hidden(&ToggleHidden, window, cx),
             TitleCmd::Undo => self.undo_file_op(&UndoFileOp, window, cx),
             TitleCmd::Redo => self.redo_file_op(&RedoFileOp, window, cx),
@@ -830,6 +831,7 @@ impl Explorer {
             TitleCmd::CopyPath
             | TitleCmd::Properties
             | TitleCmd::Terminal
+            | TitleCmd::TerminalAdmin
             | TitleCmd::TabColor
             | TitleCmd::DuplicateTab => true,
             TitleCmd::ShowHidden => self.model.is_some(),

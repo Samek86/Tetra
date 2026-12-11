@@ -90,6 +90,14 @@ impl Workspace {
             self.open_menu_level(layout, cx);
             return;
         }
+        if let SidebarAction::GearPage(page) = action {
+            self.open_gear_page(page, cx);
+            return;
+        }
+        if matches!(action, SidebarAction::GearBack) {
+            self.open_menu_level(&super::super::arrange::LayoutAction::Back, cx);
+            return;
+        }
         self.menu = None;
         match action {
             SidebarAction::ShelfToHere { .. }
@@ -148,6 +156,14 @@ impl Workspace {
                 crate::explorer::spawn_thread("terminal", move || {
                     if let Err(e) = shell.open_terminal(&path) {
                         log::info!("terminal at {}: {e}", path.display());
+                    }
+                });
+            }
+            SidebarAction::OpenTerminalAdmin(path) => {
+                let shell = Arc::clone(&self.services.shell);
+                crate::explorer::spawn_thread("terminal-admin", move || {
+                    if let Err(e) = shell.open_terminal_admin(&path) {
+                        log::info!("admin terminal at {}: {e}", path.display());
                     }
                 });
             }
@@ -259,6 +275,38 @@ impl Workspace {
                     s.update(|st| st.theme = mode, cx);
                 });
             }
+            SidebarAction::SetAccent { color, .. } => {
+                SettingsStore::global(cx).update(cx, |s, cx| {
+                    s.update(
+                        |st| {
+                            st.accent = match color {
+                                Some(color) => crate::settings::Accent::Color(color),
+                                None => crate::settings::Accent::Arke,
+                            };
+                        },
+                        cx,
+                    );
+                });
+            }
+            SidebarAction::SetTabLayout { layout, .. } => {
+                SettingsStore::global(cx).update(cx, |s, cx| {
+                    s.update(|st| st.tab_layout = layout, cx);
+                });
+            }
+            SidebarAction::GearTakeover { .. } => {
+                SettingsStore::global(cx).update(cx, |s, cx| {
+                    s.update(
+                        |st| {
+                            st.open_folders_in_arke = !st.open_folders_in_arke;
+                            if st.open_folders_in_arke {
+                                st.keep_running = true;
+                            }
+                        },
+                        cx,
+                    );
+                });
+            }
+            SidebarAction::GearPage(_) | SidebarAction::GearBack => {}
             SidebarAction::GearHidden { .. } => {
                 SettingsStore::global(cx).update(cx, |s, cx| {
                     s.update(|st| st.show_hidden = !st.show_hidden, cx);
