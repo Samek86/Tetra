@@ -409,7 +409,8 @@ pub(super) fn search_width(
         return rest;
     }
     let fitted = match state {
-        SearchBox::Typing => content.max(rest).min(room),
+        // Focused: the box opens to the old resting width, then grows with the text.
+        SearchBox::Typing => content.max(rest * 2.).min(room),
         SearchBox::Idle { .. } => rest.min(room),
     };
     if fitted >= search_min() {
@@ -438,10 +439,10 @@ mod tests {
         // A roomy row: the usual width, idle with or without text.
         assert_eq!(w(900., idle, 0.), rest);
         assert_eq!(w(900., with_text, 1200.), rest);
-        // Typing grows with the text from the usual width into the room there is.
-        assert_eq!(w(900., typing, 0.), rest);
-        assert_eq!(w(900., typing, 300.), rest);
-        assert_eq!(w(900., typing, 600.), px(600.));
+        // Typing opens to twice the resting width, then grows with the text into the room.
+        assert_eq!(w(900., typing, 0.), px(800.));
+        assert_eq!(w(900., typing, 300.), px(800.));
+        assert_eq!(w(900., typing, 600.), px(800.));
         assert_eq!(w(900., typing, 1200.), px(900.));
         // A narrow row: the box takes what there is.
         assert_eq!(w(260., idle, 0.), px(260.));

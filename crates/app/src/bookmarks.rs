@@ -154,6 +154,43 @@ pub(crate) fn contains_path(tree: &[Bookmark], path: &str) -> bool {
     })
 }
 
+/// Removes every link of `path`, including inside groups. Returns whether one was removed.
+pub(crate) fn remove_path(tree: &mut Vec<Bookmark>, path: &str) -> bool {
+    let path = tidy_path(path);
+    if path.is_empty() {
+        return false;
+    }
+    walk_remove(tree, &path)
+}
+
+fn walk_remove(nodes: &mut Vec<Bookmark>, path: &str) -> bool {
+    let mut removed = false;
+    nodes.retain(|node| {
+        let drop = !node.path.is_empty() && !node.launches() && same_path(&node.path, path);
+        if drop {
+            removed = true;
+        }
+        !drop
+    });
+    for node in nodes.iter_mut() {
+        if node.is_group() && walk_remove(&mut node.children, path) {
+            removed = true;
+        }
+    }
+    removed
+}
+
+/// Adds `path` to the bar's root, or removes it when it is already there. `file` marks a file.
+/// Returns whether it is on the bar afterwards.
+pub(crate) fn toggle_on_bar(tree: &mut Vec<Bookmark>, path: &str, file: bool) -> bool {
+    if contains_path(tree, path) {
+        remove_path(tree, path);
+        false
+    } else {
+        add_named(tree, path, "", file)
+    }
+}
+
 /// Appends a link at the root. A blank path or one already in the tree is refused.
 pub(crate) fn add_named(tree: &mut Vec<Bookmark>, path: &str, name: &str, file: bool) -> bool {
     let path = tidy_path(path);
@@ -609,6 +646,22 @@ mod tests {
         assert_eq!(tidy_path(r"D:\"), r"D:\");
         assert_eq!(tidy_path(r"C:\Work\"), r"C:\Work");
         assert_eq!(tidy_path("  "), "");
+    }
+
+    #[test]
+    fn toggling_adds_a_link_and_removes_it_again() {
+        let mut tree = Vec::new();
+        assert!(toggle_on_bar(&mut tree, r"C:\Work", false));
+        assert!(contains_path(&tree, r"c:\work\"));
+        assert!(!toggle_on_bar(&mut tree, r"C:\Work", false));
+        assert!(tree.is_empty());
+        let mut group = Bookmark::group("Keep");
+        group
+            .children
+            .push(Bookmark::leaf(r"C:\Notes.txt", "", true));
+        tree.push(group);
+        assert!(remove_path(&mut tree, r"C:\Notes.txt"));
+        assert!(tree[0].children.is_empty());
     }
 
     #[test]

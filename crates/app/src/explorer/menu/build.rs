@@ -392,14 +392,16 @@ impl Explorer {
     ) -> ContextMenu {
         let targets = self.menu_targets();
         let pinned = {
-            let store = SettingsStore::global(cx);
-            let settings = &store.read(cx).settings;
-            match targets.first() {
-                Some((path, _)) => settings.is_pinned(path, &self.places),
-                None => self
-                    .current_path()
-                    .is_some_and(|p| settings.is_pinned(p, &self.places)),
-            }
+            let path = match targets.first() {
+                Some((path, _)) => Some(path.clone()),
+                None => self.current_path().map(PathBuf::from),
+            };
+            path.is_some_and(|path| {
+                crate::bookmarks::contains_path(
+                    &crate::bookmarks::load(cx),
+                    &path.to_string_lossy(),
+                )
+            })
         };
         // Background menu: "Undo <operation>" names the operation it would undo.
         let undo = crate::explorer::UndoHistory::last(cx)

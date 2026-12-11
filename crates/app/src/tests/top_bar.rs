@@ -137,8 +137,8 @@ fn the_search_box_sits_centered_in_the_title_row(cx: &mut TestAppContext) {
         "the search box sits against the window buttons: {search:?} {caption:?}"
     );
     assert!(
-        (px(280.)..=px(600.)).contains(&search.size.width),
-        "rests between 280 and 600: {search:?}"
+        (px(140.)..=px(300.)).contains(&search.size.width),
+        "rests between 140 and 300: {search:?}"
     );
     assert!(
         near(menu.left(), title.left() + px(8.), 1.),

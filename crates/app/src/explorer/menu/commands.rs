@@ -334,21 +334,24 @@ impl Explorer {
                 self.invoke_shell_menu(session, id, menu.position, window);
             }
             C::TogglePin => {
-                let path = match targets.first() {
-                    Some((path, true)) => Some(path.clone()),
-                    Some(_) => None,
-                    None => self.current_path().map(PathBuf::from),
+                let target = match targets.first() {
+                    Some((path, is_dir)) => Some((path.clone(), *is_dir)),
+                    None => self.current_path().map(|path| (PathBuf::from(path), true)),
                 };
-                if let Some(path) = path {
-                    let places = Arc::clone(&self.places);
-                    let mut went = None;
-                    SettingsStore::global(cx).update(cx, |s, cx| {
-                        s.update(|st| went = st.toggle_pin(&path, &places), cx);
+                if let Some((path, is_dir)) = target {
+                    SettingsStore::global(cx).update(cx, |store, cx| {
+                        store.update(
+                            |settings| {
+                                let tree = settings.bookmarks.get_or_insert_with(Vec::new);
+                                crate::bookmarks::toggle_on_bar(
+                                    tree,
+                                    &path.to_string_lossy(),
+                                    !is_dir,
+                                );
+                            },
+                            cx,
+                        );
                     });
-                    if went == Some(crate::settings::PinPlace::List) {
-                        self.notice.text = Some(t!("sidebar.pinned_to_list").into_owned());
-                        crate::workspace::flash_pin(path);
-                    }
                 }
             }
         }

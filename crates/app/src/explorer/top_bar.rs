@@ -136,14 +136,14 @@ pub(crate) fn page_search_row(
         .children(end)
 }
 
-/// Share of the title row the search box takes at rest.
-const SEARCH_SHARE: f32 = 0.45;
-/// Narrowest and widest the search box rests at.
+/// Share of the title row the search box takes at rest. Half of the width it opens to.
+const SEARCH_SHARE: f32 = 0.225;
+/// Narrowest and widest the search box rests at, half of the size it opens to.
 fn search_rest_min() -> gpui::Pixels {
-    crate::theme::scaled_px(280.)
+    crate::theme::scaled_px(140.)
 }
 fn search_rest_max() -> gpui::Pixels {
-    crate::theme::scaled_px(600.)
+    crate::theme::scaled_px(300.)
 }
 /// A path bar narrower than this shows only "… › current folder" (no trailing ›, little blank
 /// end), so the current folder's name keeps some room. The selection's buttons fold into "⋯"
