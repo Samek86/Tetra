@@ -16,9 +16,7 @@ fn pin_folders_favorites_and_expand_the_tree(cx: &mut TestAppContext) {
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\p"));
     wait_until(cx, &view, "sidebar", |v| !v.places.is_empty());
-    let b = PathBuf::from(r"C:\p\b");
-
-    // Folder context menu: add to the sidebar's favorites.
+    // Folder context menu: add to the favorites bar.
     right_click(&view, cx, Some(1));
     let labels = menu_labels(&view, cx).expect("menu should be open");
     assert!(
@@ -26,7 +24,6 @@ fn pin_folders_favorites_and_expand_the_tree(cx: &mut TestAppContext) {
         "{labels:?}"
     );
     run_command(&view, cx, MenuCommand::TogglePin);
-    // One entry: goes to a free tile (one after the default Desktop), not the list.
     assert_eq!(
         labels
             .iter()
@@ -35,12 +32,15 @@ fn pin_folders_favorites_and_expand_the_tree(cx: &mut TestAppContext) {
         1,
         "a single \"Add to favorites\" item: {labels:?}"
     );
-    assert_eq!(
-        settings(cx).favorites,
-        Some(vec![PathBuf::from(r"C:\home\Desktop"), b])
-    );
+    let tree = settings(cx)
+        .bookmarks
+        .expect("the folder is on the favorites bar");
+    assert_eq!(tree.len(), 1);
+    assert_eq!(tree[0].path, r"C:\p\b");
+    assert!(!tree[0].file);
+    assert!(settings(cx).favorites.is_none());
     assert!(settings(cx).pinned.is_empty());
-    // Already a favorite: the menu shows "Remove from favorites", which takes it off the tiles.
+    // Already on the bar: the menu shows "Remove from favorites", which takes it off.
     right_click(&view, cx, Some(1));
     let labels = menu_labels(&view, cx).unwrap();
     assert!(
@@ -48,10 +48,7 @@ fn pin_folders_favorites_and_expand_the_tree(cx: &mut TestAppContext) {
         "{labels:?}"
     );
     run_command(&view, cx, MenuCommand::TogglePin);
-    assert_eq!(
-        settings(cx).favorites,
-        Some(vec![PathBuf::from(r"C:\home\Desktop")])
-    );
+    assert!(settings(cx).bookmarks.unwrap().is_empty());
 
     // Entering a folder records it in Recent (for Ctrl+T).
     view.update(cx, |v, cx| {

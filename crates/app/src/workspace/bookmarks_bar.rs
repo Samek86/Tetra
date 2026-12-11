@@ -765,8 +765,7 @@ impl Workspace {
         // They cannot rename, remove, or regroup it, and they do not offer Manage favorites.
         let system = matches!(group.as_ref(), Some(Source::Pc | Source::Network))
             || matches!(&act, Some(ActOn::Path { unpin: false, .. }));
-        let show = |on: bool| on || !system;
-        if show(commands.open) {
+        if commands.open {
             let act_open = act.clone();
             let group_open = group;
             rows.push(cmd_row(
@@ -787,7 +786,7 @@ impl Workspace {
                 },
             ));
         }
-        if show(commands.new_tab) {
+        if commands.new_tab {
             let act_tab = act.clone();
             rows.push(cmd_row(
                 "bookmark-open-tab",
@@ -800,7 +799,7 @@ impl Workspace {
                 },
             ));
         }
-        if show(commands.new_pane) {
+        if commands.new_pane {
             let act_pane = act.clone();
             rows.push(cmd_row(
                 "bookmark-open-pane",
@@ -811,7 +810,7 @@ impl Workspace {
                 move |this, _, window, cx| this.run_pane(act_pane.clone(), window, cx),
             ));
         }
-        if show(commands.copy) {
+        if commands.copy {
             let act_copy = act.clone();
             rows.push(cmd_row(
                 "bookmark-copy-path",
@@ -822,7 +821,7 @@ impl Workspace {
                 move |this, _, _, cx| this.copy_acted(act_copy.as_ref(), cx),
             ));
         }
-        if show(commands.edit) {
+        if commands.edit {
             let act_edit = act.clone();
             rows.push(cmd_row(
                 "bookmark-edit",
@@ -833,7 +832,7 @@ impl Workspace {
                 move |this, _, window, cx| this.begin_acted_edit(act_edit.as_ref(), window, cx),
             ));
         }
-        if show(commands.rename) {
+        if commands.rename {
             let act_rename = act.clone();
             rows.push(cmd_row(
                 "bookmark-rename",
@@ -845,7 +844,7 @@ impl Workspace {
             ));
         }
         let unpin = matches!(&act, Some(ActOn::Path { unpin: true, .. }));
-        if show(commands.delete) {
+        if commands.delete {
             let act_delete = act.clone();
             rows.push(cmd_row(
                 "bookmark-delete",
@@ -860,7 +859,7 @@ impl Workspace {
                 move |this, _, _, cx| this.delete_acted(act_delete.as_ref(), cx),
             ));
         }
-        if show(commands.new_group) {
+        if commands.new_group {
             let act_group = act.clone();
             rows.push(cmd_row(
                 "bookmark-new-group-here",
@@ -872,7 +871,7 @@ impl Workspace {
             ));
         }
         let can_move = commands.move_to && acted_can_move(act.as_ref(), tree);
-        if show(can_move) {
+        if can_move {
             let act_move = act;
             rows.push(cmd_row(
                 "bookmark-move",
@@ -1297,22 +1296,22 @@ impl Workspace {
         cx.notify();
     }
 
+    #[expect(
+        clippy::unused_self,
+        reason = "bookmark edits are workspace methods even when they only write settings"
+    )]
     pub(super) fn with_bookmarks(
         &mut self,
         cx: &mut Context<Self>,
         edit: impl FnOnce(&mut Vec<Bookmark>),
     ) {
-        let places = Arc::clone(&self.active_view().read(cx).places);
         SettingsStore::global(cx).update(cx, |store, cx| {
             store.update(
                 |settings| {
+                    // Quick access already lists those folders. A first group starts empty
+                    // instead of copying them into a "previous favorites" group.
                     if settings.bookmarks.is_none() {
-                        let tiles = settings.tiles(places.as_ref());
-                        settings.bookmarks = Some(bookmarks::from_legacy(
-                            &tiles,
-                            &settings.pinned,
-                            &settings.favorite_names,
-                        ));
+                        settings.bookmarks = Some(Vec::new());
                     }
                     if let Some(tree) = settings.bookmarks.as_mut() {
                         edit(tree);

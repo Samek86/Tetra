@@ -137,8 +137,8 @@ fn the_search_box_sits_centered_in_the_title_row(cx: &mut TestAppContext) {
         "the search box sits against the window buttons: {search:?} {caption:?}"
     );
     assert!(
-        (px(280.)..=px(600.)).contains(&search.size.width),
-        "rests between 280 and 600: {search:?}"
+        (px(140.)..=px(300.)).contains(&search.size.width),
+        "rests between 140 and 300: {search:?}"
     );
     assert!(
         near(menu.left(), title.left() + px(8.), 1.),
@@ -517,16 +517,13 @@ fn a_narrow_search_box_shows_the_short_placeholder(cx: &mut TestAppContext) {
     // A screen reader names the box by the placeholder it shows.
     let placeholder = super::search::search_box_name;
     let (_ws, _view, cx) = open_deep(cx, 1600.);
-    let wide = placeholder(cx);
-    assert!(wide.contains("reports"), "{wide}");
+    // The resting box is half its old width, so the folder name does not fit.
+    let shown = placeholder(cx);
+    assert_eq!(shown, t!("filter.placeholder").into_owned());
+    assert!(!shown.contains("reports"));
     cx.simulate_resize(size(px(800.), px(650.)));
     settle(cx);
-    let narrow = placeholder(cx);
-    assert_eq!(narrow, t!("filter.placeholder").into_owned());
-    assert!(!narrow.contains("reports"));
-    cx.simulate_resize(size(px(1600.), px(650.)));
-    settle(cx);
-    assert_eq!(placeholder(cx), wide);
+    assert_eq!(placeholder(cx), t!("filter.placeholder").into_owned());
 }
 
 /// A click in the split tab's shared preview leaves the search box too.
@@ -887,13 +884,18 @@ fn the_search_placeholder_follows_the_scope(cx: &mut TestAppContext) {
         settle(cx);
         super::search::search_box_name(cx)
     };
-    assert_eq!(shown(cx), "Search reports (Ctrl+F)");
+    // The resting box is too narrow for the folder's name, so the screen reader hears the
+    // short form. The full wording still follows the scope.
+    assert_eq!(shown(cx), "Search (Ctrl+F)");
+    let wording =
+        |cx: &mut VisualTestContext| view.update(cx, |v, _| v.filter_placeholder("en", false));
+    assert_eq!(wording(cx), "Search reports (Ctrl+F)");
     view.update(cx, |v, cx| v.set_scope(Scope::Subfolders, cx));
-    assert_eq!(shown(cx), "Search subfolders of reports");
+    assert_eq!(wording(cx), "Search subfolders of reports");
     view.update(cx, |v, cx| v.set_scope(Scope::Computer, cx));
-    assert_eq!(shown(cx), "Search this PC");
+    assert_eq!(wording(cx), "Search this PC");
     view.update(cx, |v, cx| v.set_scope(Scope::Here, cx));
-    assert_eq!(shown(cx), "Search reports (Ctrl+F)");
+    assert_eq!(wording(cx), "Search reports (Ctrl+F)");
 
     // Other languages go through the same function; only the verb and the wording differ.
     let in_zh = |cx: &mut VisualTestContext, scope: Scope, locale: &str| {
