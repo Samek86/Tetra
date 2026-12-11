@@ -241,20 +241,12 @@ fn the_settings_gear_opens_a_menu_first(cx: &mut TestAppContext) {
     let rows = super::side_menus::labels(cx).expect("the gear menu opens");
     let open = t!("settings.open").into_owned();
     let theme = t!("settings.theme").into_owned();
-    assert!(rows.contains(&theme), "{rows:?}");
-    assert!(
-        rows.contains(&t!("settings.accent").into_owned()),
-        "{rows:?}"
-    );
-    assert!(rows.contains(&t!("settings.tabs").into_owned()), "{rows:?}");
-    assert!(
-        rows.contains(&t!("settings.takeover").into_owned()),
-        "{rows:?}"
-    );
-    assert!(
-        !rows.contains(&t!("settings.theme_light").into_owned()),
-        "{rows:?}"
-    );
+    let has = |label: &str| rows.iter().any(|row| row.as_str() == label);
+    assert!(has(&theme), "{rows:?}");
+    assert!(has(&t!("settings.accent")), "{rows:?}");
+    assert!(has(&t!("settings.tabs")), "{rows:?}");
+    assert!(has(&t!("settings.takeover")), "{rows:?}");
+    assert!(!has(&t!("settings.theme_light")), "{rows:?}");
     assert!(rows.contains(&open), "{rows:?}");
     assert_eq!(shown_page(cx), None, "the page stays closed");
     super::side_menus::pick(cx, &theme);
@@ -264,9 +256,13 @@ fn the_settings_gear_opens_a_menu_first(cx: &mut TestAppContext) {
         t!("settings.theme_dark"),
         t!("settings.theme_system"),
     ] {
-        assert!(themes.contains(&mode.into_owned()), "{themes:?}");
+        assert!(
+            themes.iter().any(|row| row.as_str() == mode.as_ref()),
+            "{themes:?}"
+        );
     }
-    super::side_menus::pick(cx, &t!("layout.back").into_owned());
+    let back = t!("layout.back");
+    super::side_menus::pick(cx, &back);
     super::side_menus::pick(cx, &open);
     settle(cx);
     assert_eq!(shown_page(cx), Some(t!("settings.title").into_owned()));
