@@ -37,14 +37,14 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
-    EVENT_SYSTEM_FOREGROUND, EnumChildWindows, GetClassNameW, GetDlgCtrlID, GetForegroundWindow,
-    GetMessageW, GetParent, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
-    GetWindowThreadProcessId, IDC_ARROW, IsWindow, KillTimer, LoadCursorW, MF_STRING, MSG,
-    PM_NOREMOVE, PeekMessageW, PostMessageW, PostThreadMessageW, RegisterClassW, SW_SHOW,
-    SendMessageW, SetForegroundWindow, SetTimer, SetWindowTextW, ShowWindow, TPM_LEFTALIGN,
-    TPM_NONOTIFY, TPM_RETURNCMD, TPM_TOPALIGN, TrackPopupMenu, TranslateMessage,
-    WINEVENT_OUTOFCONTEXT, WM_APP, WM_HOTKEY, WM_NULL, WM_QUIT, WM_TIMER, WNDCLASSW,
-    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    EVENT_SYSTEM_FOREGROUND, EnumChildWindows, GUITHREADINFO, GetClassNameW, GetDlgCtrlID,
+    GetForegroundWindow, GetGUIThreadInfo, GetMessageW, GetParent, GetWindowRect,
+    GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IDC_ARROW, IsWindow, KillTimer,
+    LoadCursorW, MF_STRING, MSG, PM_NOREMOVE, PeekMessageW, PostMessageW, PostThreadMessageW,
+    RegisterClassW, SW_SHOW, SendMessageW, SetForegroundWindow, SetTimer, SetWindowTextW,
+    ShowWindow, TPM_LEFTALIGN, TPM_NONOTIFY, TPM_RETURNCMD, TPM_TOPALIGN, TrackPopupMenu,
+    TranslateMessage, WINEVENT_OUTOFCONTEXT, WM_APP, WM_HOTKEY, WM_NULL, WM_QUIT, WM_TIMER,
+    WNDCLASSW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 use windows::core::{BOOL, Owned, PCWSTR, w};
 
@@ -509,7 +509,7 @@ fn on_hotkey() {
         return;
     }
     if let Some(path) = popup(dialog, &folders) {
-        navigate(dialog, &path);
+        let _ = navigate(dialog, &path);
     }
 }
 
@@ -635,30 +635,45 @@ fn menu_origin(dialog: HWND) -> POINT {
     POINT { x, y }
 }
 
-fn navigate(dialog: HWND, path: &str) {
+fn navigate(dialog: HWND, path: &str) -> bool {
     if missing(dialog) || !window_alive(dialog) {
-        return;
+        return false;
     }
     let Some(edit) = filename_edit(dialog) else {
-        return;
+        return false;
     };
     let previous = window_text(edit);
     let typed = jump_text(path);
     if typed.is_empty() {
-        return;
+        return false;
+    }
+    // The dialog was found before the menu opened. Capture its PID now, then check it again
+    // after focusing: an HWND can be reused by an unrelated window in the meantime.
+    let pid = window_pid(dialog);
+    if pid == 0 || class_of(dialog) != "#32770" {
+        return false;
     }
     let thread = window_thread(dialog);
     // SAFETY: no arguments.
     let mine = unsafe { GetCurrentThreadId() };
     let attached = thread != 0 && thread != mine && attach_input(mine, thread, true);
     focus_edit(dialog, edit);
+    if !dialog_ready(dialog, edit, pid) {
+        if attached {
+            let _ = attach_input(mine, thread, false);
+        }
+        return false;
+    }
     let typed_ok = type_text(&typed);
+    let mut enter_ok = false;
     if typed_ok {
         // The dialog has to take the characters before Enter. Same-batch Enter can hit the
         // menu host instead of the edit.
         std::thread::sleep(Duration::from_millis(60));
         focus_edit(dialog, edit);
-        let _ = tap_enter();
+        if dialog_ready(dialog, edit, pid) {
+            enter_ok = tap_enter();
+        }
     }
     if attached {
         let _ = attach_input(mine, thread, false);
@@ -666,6 +681,30 @@ fn navigate(dialog: HWND, path: &str) {
     if typed_ok && should_restore(&previous) {
         schedule_restore(dialog, previous, typed);
     }
+    typed_ok && enter_ok
+}
+
+/// The dialog is still the file dialog that was found, is in front, and its filename edit has
+/// the keyboard focus. `SendInput` goes to the focused window, so this gates every batch.
+fn dialog_ready(dialog: HWND, edit: HWND, pid: u32) -> bool {
+    window_alive(dialog)
+        && class_of(dialog) == "#32770"
+        && window_pid(dialog) == pid
+        && foreground() == dialog
+        && focused_window() == edit
+}
+
+/// The window with keyboard focus on the foreground thread, or null when there is none.
+fn focused_window() -> HWND {
+    let mut info = GUITHREADINFO {
+        cbSize: u32::try_from(std::mem::size_of::<GUITHREADINFO>()).unwrap_or(0),
+        ..GUITHREADINFO::default()
+    };
+    // SAFETY: `info` is a valid out pointer with `cbSize` set; thread 0 is the foreground thread.
+    if unsafe { GetGUIThreadInfo(0, &raw mut info) }.is_err() {
+        return HWND::default();
+    }
+    info.hwndFocus
 }
 
 fn focus_edit(dialog: HWND, edit: HWND) {

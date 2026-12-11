@@ -7,8 +7,10 @@
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use rust_i18n::t;
+use sha2::{Digest, Sha256};
 
 use super::TidyChoices;
 use super::ooxml;
@@ -132,28 +134,38 @@ enum Fail {
 
 /// `Ok(true)` when the file on disk was replaced.
 fn tidy_one(path: &Path, choices: TidyChoices) -> Result<bool, Fail> {
-    let bytes = read_exclusive(path)?;
-    let next = ooxml::tidy_package(&bytes, choices.options()).map_err(Fail::Message)?;
-    if next == bytes {
+    let snapshot = read_snapshot(path)?;
+    let next = ooxml::tidy_package(&snapshot.bytes, choices.options()).map_err(Fail::Message)?;
+    if next == snapshot.bytes {
         return Ok(false);
     }
     if choices.backup {
-        let bak = ooxml::backup_path(path);
-        // A lock on the backup is not a lock on the workbook. Leave the original alone.
-        write_replace(&bak, &bytes).map_err(|err| match err {
-            Fail::Locked => Fail::BackupLocked(bak),
-            other => other,
-        })?;
+        write_backup(path, &snapshot.bytes)?;
     }
-    write_replace(path, &next)?;
+    write_replace(path, &next, &snapshot)?;
     Ok(true)
 }
 
-fn read_exclusive(path: &Path) -> Result<Vec<u8>, Fail> {
+/// The bytes tidy read, and the identity of that version of the file on disk.
+struct Snapshot {
+    bytes: Vec<u8>,
+    len: u64,
+    modified: Option<SystemTime>,
+    sha256: [u8; 32],
+}
+
+fn read_snapshot(path: &Path) -> Result<Snapshot, Fail> {
     let mut file = open_exclusive(path).map_err(map_io)?;
     let mut bytes = Vec::new();
     file.read_to_end(&mut bytes).map_err(map_io)?;
-    Ok(bytes)
+    let meta = file.metadata().map_err(map_io)?;
+    let hash = sha256(&bytes);
+    Ok(Snapshot {
+        bytes,
+        len: meta.len(),
+        modified: meta.modified().ok(),
+        sha256: hash,
+    })
 }
 
 fn open_exclusive(path: &Path) -> std::io::Result<std::fs::File> {
@@ -177,22 +189,108 @@ fn map_io(err: std::io::Error) -> Fail {
     }
 }
 
-fn write_replace(path: &Path, bytes: &[u8]) -> Result<(), Fail> {
+fn sha256(bytes: &[u8]) -> [u8; 32] {
+    let digest = Sha256::digest(bytes);
+    let mut out = [0u8; 32];
+    out.copy_from_slice(&digest);
+    out
+}
+
+fn sha256_reader(mut reader: impl Read) -> std::io::Result<[u8; 32]> {
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        match reader.read(&mut buf) {
+            Ok(0) => break,
+            Ok(read) => hasher.update(&buf[..read]),
+            Err(err) if err.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(err) => return Err(err),
+        }
+    }
+    let digest = hasher.finalize();
+    let mut out = [0u8; 32];
+    out.copy_from_slice(&digest);
+    Ok(out)
+}
+
+/// Abort when the file on disk is no longer the version that was read.
+///
+/// The exclusive handle cannot stay open until the replace: on Windows `MoveFileExW` needs
+/// delete access to the target, which `share_mode(0)` denies, so the replace would fail. The
+/// handle is therefore closed after reading and the file is re-read here, just before the
+/// replace. Size, mtime and a content hash catch a change; a writer that lands between this
+/// check and the replace is still possible, but the replace is never silent about a change it
+/// can see.
+fn ensure_unchanged(path: &Path, snapshot: &Snapshot) -> Result<(), Fail> {
+    let mut file = open_exclusive(path).map_err(map_io)?;
+    let meta = file.metadata().map_err(map_io)?;
+    let hash = sha256_reader(&mut file).map_err(map_io)?;
+    let same = meta.len() == snapshot.len
+        && meta.modified().ok() == snapshot.modified
+        && hash == snapshot.sha256;
+    if same {
+        Ok(())
+    } else {
+        Err(Fail::Message(
+            "changed on disk since it was read; not replaced".to_string(),
+        ))
+    }
+}
+
+/// Copy `bytes` to the first free backup name. `create_new` makes the existence check and the
+/// creation atomic, so an existing backup is never overwritten, even by a concurrent tidy.
+fn write_backup(path: &Path, bytes: &[u8]) -> Result<(), Fail> {
+    let mut n = 0u32;
+    loop {
+        let backup = ooxml::backup_path_n(path, n);
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&backup)
+        {
+            Ok(mut file) => {
+                let written = file.write_all(bytes).and_then(|()| file.sync_all());
+                if let Err(err) = written {
+                    drop(file);
+                    let _ = std::fs::remove_file(&backup);
+                    return Err(map_io(err));
+                }
+                return Ok(());
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
+                n += 1;
+            }
+            Err(err) => {
+                return Err(match map_io(err) {
+                    Fail::Locked => Fail::BackupLocked(backup),
+                    other => other,
+                });
+            }
+        }
+    }
+}
+
+fn write_replace(path: &Path, bytes: &[u8], expected: &Snapshot) -> Result<(), Fail> {
+    // The tidy read the file from this folder. If the folder is gone, do not bring it back.
     if let Some(parent) = path.parent()
         && !parent.as_os_str().is_empty()
+        && !parent.is_dir()
     {
-        std::fs::create_dir_all(parent).map_err(map_io)?;
+        return Err(map_io(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            "the folder is no longer there",
+        )));
     }
-    let tmp = temp_beside(path);
-    let write_tmp = (|| {
-        let mut file = std::fs::File::create(&tmp)?;
-        file.write_all(bytes)?;
-        file.sync_all()?;
-        Ok::<(), std::io::Error>(())
-    })();
+    let (tmp, mut file) = create_temp_beside(path).map_err(map_io)?;
+    let write_tmp = file.write_all(bytes).and_then(|()| file.sync_all());
+    drop(file);
     if let Err(err) = write_tmp {
         let _ = std::fs::remove_file(&tmp);
         return Err(map_io(err));
+    }
+    if let Err(err) = ensure_unchanged(path, expected) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(err);
     }
     let moved = crate::platform::excel::replace_file(&tmp, path).map_err(map_io);
     if moved.is_err() {
@@ -201,14 +299,54 @@ fn write_replace(path: &Path, bytes: &[u8]) -> Result<(), Fail> {
     moved
 }
 
-fn temp_beside(path: &Path) -> PathBuf {
+fn temp_beside(path: &Path, tag: u64) -> PathBuf {
     let name = path.file_name().map_or_else(
         || "workbook.xlsx".to_string(),
         |s| s.to_string_lossy().into_owned(),
     );
     let mut tmp = path.to_path_buf();
-    tmp.set_file_name(format!("{name}.{}.tidy.tmp", std::process::id()));
+    tmp.set_file_name(format!("{name}.{}.{tag:016x}.tidy.tmp", std::process::id()));
     tmp
+}
+
+/// A fresh temp file beside `path`. `create_new` never truncates an existing file; a name
+/// collision just tries another random tag.
+fn create_temp_beside(path: &Path) -> std::io::Result<(PathBuf, std::fs::File)> {
+    create_temp_with(path, random_tag)
+}
+
+fn create_temp_with(
+    path: &Path,
+    mut tag: impl FnMut() -> u64,
+) -> std::io::Result<(PathBuf, std::fs::File)> {
+    let mut collision = None;
+    for _ in 0..64 {
+        let tmp = temp_beside(path, tag());
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp)
+        {
+            Ok(file) => return Ok((tmp, file)),
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => collision = Some(err),
+            Err(err) => return Err(err),
+        }
+    }
+    Err(collision.unwrap_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            "could not create a temporary file",
+        )
+    }))
+}
+
+/// A random temp-name tag. The app has no `rand`; std's `RandomState` is seeded from the OS.
+/// `create_new` is what makes a collision harmless.
+fn random_tag() -> u64 {
+    use std::hash::{BuildHasher, Hasher};
+    std::collections::hash_map::RandomState::new()
+        .build_hasher()
+        .finish()
 }
 
 fn show(path: &Path) -> String {
@@ -307,6 +445,148 @@ mod tests {
             assert_eq!(std::fs::read(&held).unwrap(), src);
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn backups_are_numbered_and_never_overwritten() {
+        let dir = scratch("backups");
+        let path = dir.join("report.xlsx");
+        std::fs::write(&path, b"book").unwrap();
+
+        super::write_backup(&path, b"first").unwrap();
+        super::write_backup(&path, b"second").unwrap();
+        super::write_backup(&path, b"third").unwrap();
+
+        assert_eq!(
+            std::fs::read(dir.join("report.bak.xlsx")).unwrap(),
+            b"first"
+        );
+        assert_eq!(
+            std::fs::read(dir.join("report.bak.1.xlsx")).unwrap(),
+            b"second"
+        );
+        assert_eq!(
+            std::fs::read(dir.join("report.bak.2.xlsx")).unwrap(),
+            b"third"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn tidy_one_numbers_a_backup_that_already_exists() {
+        let dir = scratch("tidy-backup");
+        let src = sample_book();
+        let path = dir.join("report.xlsx");
+        std::fs::write(&path, &src).unwrap();
+        std::fs::write(dir.join("report.bak.xlsx"), b"keep").unwrap();
+
+        assert!(tidy_one(&path, all_on()).unwrap());
+
+        assert_eq!(std::fs::read(dir.join("report.bak.xlsx")).unwrap(), b"keep");
+        assert_eq!(std::fs::read(dir.join("report.bak.1.xlsx")).unwrap(), src);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn replace_aborts_when_the_file_changed_after_it_was_read() {
+        let dir = scratch("changed");
+        let path = dir.join("book.xlsx");
+        std::fs::write(&path, b"original").unwrap();
+        let snapshot = super::read_snapshot(&path).unwrap();
+        std::fs::write(&path, b"edited elsewhere").unwrap();
+
+        let err = super::write_replace(&path, b"tidied", &snapshot).unwrap_err();
+
+        assert!(
+            matches!(&err, super::Fail::Message(message) if message.contains("changed")),
+            "{err:?}"
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), b"edited elsewhere");
+        assert_eq!(
+            std::fs::read_dir(&dir).unwrap().count(),
+            1,
+            "the temp file is removed"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn replace_checks_the_contents_even_when_size_and_mtime_match() {
+        let dir = scratch("changed-same-metadata");
+        let path = dir.join("book.xlsx");
+        std::fs::write(&path, b"original").unwrap();
+        let snapshot = super::read_snapshot(&path).unwrap();
+        std::fs::write(&path, b"tampered").unwrap();
+        let when = snapshot.modified.expect("mtime");
+        let file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+        file.set_times(std::fs::FileTimes::new().set_modified(when))
+            .unwrap();
+        drop(file);
+
+        let err = super::write_replace(&path, b"tidied", &snapshot).unwrap_err();
+
+        assert!(
+            matches!(&err, super::Fail::Message(message) if message.contains("changed")),
+            "{err:?}"
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), b"tampered");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn replace_does_not_recreate_a_deleted_parent_folder() {
+        let dir = scratch("missing-parent");
+        let path = dir.join("book.xlsx");
+        std::fs::write(&path, b"book").unwrap();
+        let snapshot = super::read_snapshot(&path).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+
+        let err = super::write_replace(&path, b"tidied", &snapshot).unwrap_err();
+        assert!(matches!(&err, super::Fail::Message(_)), "{err:?}");
+        let err = super::write_backup(&path, b"book").unwrap_err();
+        assert!(matches!(&err, super::Fail::Message(_)), "{err:?}");
+        assert!(!dir.exists(), "the deleted folder must stay deleted");
+    }
+
+    #[test]
+    fn temp_files_are_unique_and_created_new() {
+        let dir = scratch("temp");
+        let path = dir.join("book.xlsx");
+        std::fs::write(&path, b"book").unwrap();
+
+        assert_ne!(super::temp_beside(&path, 7), super::temp_beside(&path, 8));
+
+        let taken = super::temp_beside(&path, 7);
+        std::fs::write(&taken, b"keep").unwrap();
+        let err = super::create_temp_with(&path, || 7).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read(&taken).unwrap(), b"keep");
+
+        let mut tags = [7, 9].into_iter();
+        let (tmp, file) = super::create_temp_with(&path, || tags.next().unwrap()).unwrap();
+        drop(file);
+        assert_eq!(tmp, super::temp_beside(&path, 9));
+        assert!(tmp.is_file());
+        assert_eq!(std::fs::read(&taken).unwrap(), b"keep");
+
+        let (made, file) = super::create_temp_beside(&path).unwrap();
+        drop(file);
+        assert!(made.is_file());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn scratch(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "tetra-excel-{tag}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
     }
 
     fn sample_book() -> Vec<u8> {

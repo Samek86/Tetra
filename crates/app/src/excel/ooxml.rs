@@ -60,6 +60,25 @@ pub(crate) fn backup_path(path: &Path) -> std::path::PathBuf {
     path.with_file_name(bak)
 }
 
+/// `report.xlsx` → `report.bak.1.xlsx`, then `.bak.2`, … so an existing backup is never
+/// overwritten.
+pub(crate) fn backup_path_n(path: &Path, n: u32) -> std::path::PathBuf {
+    if n == 0 {
+        return backup_path(path);
+    }
+    let name = path
+        .file_name()
+        .map_or_default(|s| s.to_string_lossy().into_owned());
+    let numbered = match name.rfind('.') {
+        Some(i) if i > 0 => {
+            let (stem, ext) = name.split_at(i);
+            format!("{stem}.bak.{n}{ext}")
+        }
+        _ => format!("{name}.bak.{n}"),
+    };
+    path.with_file_name(numbered)
+}
+
 /// Sharing violation (32) or lock violation (33). Excel holds the workbook this way.
 pub(crate) fn is_share_violation(err: &std::io::Error) -> bool {
     matches!(err.raw_os_error(), Some(32 | 33))
@@ -1633,6 +1652,38 @@ mod tests {
                 "a.b.bak.xlsx"
             );
         }
+    }
+
+    #[test]
+    fn numbered_backup_names_keep_the_extension() {
+        assert_eq!(
+            backup_path_n(Path::new("docs/report.xlsx"), 0)
+                .file_name()
+                .unwrap(),
+            "report.bak.xlsx"
+        );
+        assert_eq!(
+            backup_path_n(Path::new("docs/report.xlsx"), 1)
+                .file_name()
+                .unwrap(),
+            "report.bak.1.xlsx"
+        );
+        assert_eq!(
+            backup_path_n(Path::new("docs/report.xlsx"), 12)
+                .file_name()
+                .unwrap(),
+            "report.bak.12.xlsx"
+        );
+        assert_eq!(
+            backup_path_n(Path::new("book.XLSM"), 1)
+                .file_name()
+                .unwrap(),
+            "book.bak.1.XLSM"
+        );
+        assert_eq!(
+            backup_path_n(Path::new("noext"), 2).file_name().unwrap(),
+            "noext.bak.2"
+        );
     }
 
     #[test]
