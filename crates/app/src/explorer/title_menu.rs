@@ -263,6 +263,24 @@ impl TitleMenuKeys {
     }
 }
 
+/// A round swatch for a tab-color row. None is an empty ring.
+fn tab_color_mark(color: Option<u32>) -> AnyElement {
+    let id = match color {
+        Some(color) => format!("tab-color-swatch-{:06x}", color & 0x00ff_ffff),
+        None => "tab-color-swatch-none".to_owned(),
+    };
+    let mark = div()
+        .debug_selector(move || id)
+        .size(theme::s_12())
+        .flex_none()
+        .rounded(theme::R_FULL);
+    match color {
+        Some(color) => mark.bg(theme::tab_swatch(color)),
+        None => mark.border_1().border_color(theme::line()),
+    }
+    .into_any_element()
+}
+
 impl Explorer {
     /// Whether the keyboard is in the title bar's menu.
     pub(crate) fn title_menu_held(&self, window: &Window) -> bool {
@@ -624,13 +642,13 @@ impl Explorer {
             .text_size(theme::fs_14())
             .text_color(theme::text());
         for (ix, (label, color)) in colors.into_iter().enumerate() {
-            let row = MenuRow::new(color_row_id(ix), label).on_click(cx.listener(
-                move |this, _: &ClickEvent, _, cx| {
+            let row = MenuRow::new(color_row_id(ix), label)
+                .icon_element(tab_color_mark(color))
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     this.title_menu.color_open = false;
                     cx.emit(ExplorerEvent::SetTabColor(color));
                     cx.notify();
-                },
-            ));
+                }));
             panel = panel.child(row);
         }
         flyout(panel, "title-menu-color-scrim", cx, |this, cx| {

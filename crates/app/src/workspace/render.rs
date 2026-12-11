@@ -32,9 +32,9 @@ impl Render for Workspace {
         self.sync_window_title(window, cx);
         self.publish_api_state(window, cx);
         self.drop_stale_menu();
-        // Tooltips stay hidden under a menu and while the layout editor is open (its layer
+        // Tooltips stay hidden under a menu and while the title-bar editor is open (its layer
         // takes the pointer, so a tooltip shown as it opened would never go).
-        note_menu_open(window, self.menu.is_some() || self.edit.is_some());
+        note_menu_open(window, self.menu.is_some() || self.toolbar_editor.is_some());
         let sidebar_menu = self.render_sidebar_menu(window, cx);
         // After the menu: one that just closed gives the keyboard back to the sidebar this frame,
         // which has to hold it now, or nothing does (#795).
@@ -88,11 +88,9 @@ impl Render for Workspace {
         // changed.
         let props = self.sidebar_props(cx);
         self.sidebar.update(cx, |s, cx| s.set_props(props, cx));
-        self.begin_layout_frame(cx);
         let body = self.render_body(start_clock, window, cx);
-        // The layout editor, while it is open, over the window as it is drawn (`edit_layout.rs`);
-        // nothing of it is built otherwise.
-        let editor = self.render_layout_editor(window, cx);
+        // The title-bar editor, while it is open, over the window (`toolbar_editor.rs`).
+        let editor = self.render_toolbar_editor(window, cx);
         let root = div().id("workspace").key_context("Workspace");
         // Where no place under the pointer takes a drop, the drag card and the cursor of a drag
         // from another program say so.
@@ -429,20 +427,6 @@ impl Workspace {
                 .into_any_element()
         } else {
             content
-        };
-        // While the layout editor is open, its dock under the content, which it pushes up
-        // (`edit_layout.rs`).
-        let content = match self.render_layout_dock(window, cx) {
-            Some(dock) => div()
-                .flex()
-                .flex_col()
-                .flex_1()
-                .min_w_0()
-                .h_full()
-                .child(div().flex().flex_1().min_h_0().min_w_0().child(content))
-                .child(dock)
-                .into_any_element(),
-            None => content,
         };
         // With nothing to show the sidebar's column isn't drawn (`theme::sidebar_gone`): the
         // window leaves the gap before the paper it leaves after it, its top a drag area as the

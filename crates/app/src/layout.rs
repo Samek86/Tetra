@@ -105,6 +105,35 @@ pub(crate) enum Item {
     Tabs,
 }
 
+/// The icon an item's button or section has in the window.
+pub(crate) const fn item_icon(item: Item) -> crate::assets::Icon {
+    use crate::assets::Icon;
+    match item {
+        Item::Back => Icon::ArrowLeft,
+        Item::Forward => Icon::ArrowRight,
+        Item::Refresh => Icon::Refresh,
+        Item::EditLayout | Item::Rename => Icon::Rename,
+        Item::Paste => Icon::Paste,
+        Item::NewFolder => Icon::FolderPlus,
+        Item::Peer | Item::Copy => Icon::Copy,
+        Item::Open => Icon::Open,
+        Item::Cut => Icon::Cut,
+        Item::Delete => Icon::Trash,
+        Item::Sort => Icon::Sort,
+        Item::View => Icon::ViewList,
+        Item::Sync => Icon::Link,
+        Item::Compare => Icon::Compare,
+        Item::Preview => Icon::Preview,
+        Item::Split => Icon::Split,
+        Item::Home => Icon::KfHome,
+        Item::Favorites => Icon::Pin,
+        Item::Shelf => Icon::Shelf,
+        Item::ThisPc => Icon::Drive,
+        Item::Network => Icon::NetDrive,
+        Item::Tabs => Icon::TabsSide,
+    }
+}
+
 impl Region {
     /// Its items in their built-in order.
     pub(crate) const fn items(self) -> &'static [Item] {
@@ -277,15 +306,6 @@ impl Item {
     /// among those at its place): all but the Shelf, which moves with the favorites.
     pub(crate) const fn orderable(self) -> bool {
         !matches!(self, Self::Shelf)
-    }
-
-    /// Whether the layout editor still arranges it. Home, favorites, This PC and Network are
-    /// fixed on the bookmarks bar, and the Shelf moves with the favorites.
-    pub(crate) const fn arranged(self) -> bool {
-        !matches!(
-            self,
-            Self::Home | Self::Favorites | Self::Shelf | Self::ThisPc | Self::Network
-        )
     }
 
     /// Its name in menus and in what screen readers are told.

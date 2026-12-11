@@ -6,10 +6,9 @@
 //! can be hidden (#836, R-2: Shift+Alt with the arrows does the same from the keyboard). Every
 //! menu of a region then has "Show hidden items ›" while something is hidden there, a level of
 //! the same menu listing them, and "Reset …" while the region isn't as built, which resets at
-//! once and offers Undo on the notice (R-12). The pane bar's menus end with "Edit layout…", as
-//! the navigation group's pen does ([`crate::layout::EditLayout`]): the layout editor
-//! (`edit_layout.rs`). Back's and Forward's history menus end with where else the navigation
-//! group can go (R-6).
+//! once and offers Undo on the notice (R-12). The title-bar menu is edited on its own
+//! (`toolbar_editor.rs`), not from these menus. Back's and Forward's history menus end with
+//! where else the navigation group can go (R-6).
 
 use std::rc::Rc;
 
@@ -19,7 +18,7 @@ use rust_i18n::t;
 use super::Workspace;
 use super::sidebar::{SidebarAction, SidebarRow};
 use crate::key_reorder::KeyMove;
-use crate::layout::{self, Area, EditLayout, Item, Region};
+use crate::layout::{self, Area, Item, Region};
 use crate::settings::{NavPlace, SettingsStore};
 
 /// What a row of a region's menu does.
@@ -43,8 +42,6 @@ pub(super) enum LayoutAction {
     Reset(Area),
     /// A button of the navigation group goes there.
     NavTo(Item, NavPlace),
-    /// "Edit layout…".
-    Edit,
 }
 
 impl LayoutAction {
@@ -62,7 +59,6 @@ impl LayoutAction {
             Self::Reset(_) => Icon::Undo,
             Self::NavTo(_, NavPlace::SidebarTop) => Icon::Sidebar,
             Self::NavTo(..) => Icon::ArrowRight,
-            Self::Edit => Icon::Rename,
             Self::Move { .. } | Self::Show(_) | Self::Hidden(_) => return None,
         })
     }
@@ -73,7 +69,6 @@ impl LayoutAction {
             Self::Move { .. } | Self::Hide(_) => 0,
             Self::NavTo(..) => 1,
             Self::Hidden(_) | Self::Reset(_) => 2,
-            Self::Edit => 3,
             Self::Back => 4,
             Self::Show(_) => 5,
         }
@@ -195,11 +190,6 @@ fn nav_shown(item: Item, cx: &App) -> Vec<Item> {
     })
 }
 
-/// "Edit layout…".
-pub(super) fn edit_row() -> SidebarRow {
-    row(t!("layout.edit_menu"), LayoutAction::Edit)
-}
-
 /// The menu of the pane bar (`item`: of one of its buttons, among `shown`; `None`: of the bar
 /// itself, its fixed buttons and the room between them).
 pub(super) fn pane_bar_menu(item: Option<Item>, shown: &[Item], cx: &App) -> Vec<SidebarRow> {
@@ -209,7 +199,6 @@ pub(super) fn pane_bar_menu(item: Option<Item>, shown: &[Item], cx: &App) -> Vec
         _ => {
             let mut rows = item.map_or_else(Vec::new, |item| item_rows(item, shown));
             rows.extend(area_rows(Area::PaneBar, cx));
-            rows.push(edit_row());
             rows
         }
     }
@@ -221,7 +210,6 @@ pub(super) fn nav_item_menu(item: Item, cx: &App) -> Vec<SidebarRow> {
     let mut rows = nav_rows(item, cx);
     rows.extend(item_rows(item, &nav_shown(item, cx)));
     rows.extend(area_rows(Area::Nav, cx));
-    rows.push(edit_row());
     rows
 }
 
@@ -240,22 +228,21 @@ pub(super) fn sidebar_shown(cx: &App) -> Vec<Item> {
 }
 
 impl Workspace {
-    /// The pen, "Edit layout…" or the command palette's entry: the layout editor opens
-    /// (`edit_layout.rs`).
+    /// The command palette's entry: the title-bar menu editor (`toolbar_editor.rs`).
     pub(super) fn edit_layout(
         &mut self,
-        _: &EditLayout,
+        _: &crate::layout::EditLayout,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.open_layout_editor(window, cx);
+        self.open_title_menu_editor(window, cx);
     }
 
     /// A row of a region's menu.
     pub(super) fn run_layout_action(
         &mut self,
         action: LayoutAction,
-        window: &mut Window,
+        _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         match action {
@@ -281,7 +268,6 @@ impl Workspace {
                     s.update(|st| _ = layout::move_nav(st, item, place, None), cx);
                 });
             }
-            LayoutAction::Edit => self.edit_layout(&EditLayout, window, cx),
             // Levels of the menu, which stays open for them (`sidebar/menu.rs`).
             LayoutAction::Hidden(_) | LayoutAction::Back => {}
         }

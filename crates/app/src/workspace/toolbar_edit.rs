@@ -523,6 +523,10 @@ fn item_name(item: TitleItem) -> String {
 }
 
 /// Moves the title-bar item at `index`. The new index stays under the keyboard.
+#[expect(
+    dead_code,
+    reason = "drag and click move the row; keyboard shift stays on the model"
+)]
 pub(super) fn shift_title(s: &mut Settings, index: usize, to: KeyMove) -> Option<(usize, String)> {
     let mut items = title_menu_layout::resolve(&s.title_menu);
     let at = title_menu_layout::shift(&mut items, index, to)?;

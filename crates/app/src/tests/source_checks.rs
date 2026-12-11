@@ -274,15 +274,9 @@ fn code_stays_in_its_layer() {
 
 /// The controls that stay local ("file function"), each with why it isn't a component.
 const STAYS_LOCAL: &[&str] = &[
-    // The layout editor's choices of the pane bar's states: one stop of its own keyboard walk
-    // each (the editor takes every key), lit by its cursor, not focusable controls.
-    "workspace/edit_layout.rs chip",
     // The tab's pane count: a small accent square with a plain digit beside the name. Not a
     // Chip (nothing to dismiss, no icon), and both tab lists draw this one.
     "workspace/sidebar/tabs.rs pane_count_chip",
-    // A pane bar button as the layout editor draws it, a picture to drag (its handle is the
-    // editor's), never pressed.
-    "workspace/edit_layout.rs bar_button",
     // The title-bar editor's cards: a picture to drag, a lock or an ×, not a Button. The
     // pointer, the keyboard and screen readers are the editor's.
     "workspace/toolbar_edit.rs bar_card",
@@ -307,7 +301,6 @@ const STAYS_LOCAL: &[&str] = &[
     // folder's and the selection's buttons): the controls inside are Button, Toggle and
     // IconButton.
     "explorer/compare.rs render_compare_chip",
-    "explorer/bar_layout.rs edit_layout_button",
     // Named like a control, but only lays out a version's highlight cards in What's new (one
     // large, the others under it); `highlight_view` draws each card.
     "workspace/whats_new_page.rs cards",

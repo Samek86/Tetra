@@ -146,7 +146,7 @@ fn a_hidden_button_comes_back_from_show_hidden_items(cx: &mut TestAppContext) {
     settle(cx);
     let rows = labels(cx).unwrap_or_default();
     assert!(
-        rows.iter().any(|row| row == &*t!("layout.edit_menu")),
+        rows.iter().all(|row| row != &*t!("layout.edit_menu")),
         "{rows:?}"
     );
 }

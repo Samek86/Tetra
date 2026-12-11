@@ -1193,16 +1193,14 @@ impl Workspace {
         self.open_sidebar_menu(position, items, cx);
     }
 
-    /// Right click on the tab strip's own row after its tabs: the window menu, then "Edit
-    /// layout…", which can't be hidden away from here.
+    /// Right click on the tab strip's own row after its tabs: the window menu.
     pub(crate) fn open_strip_menu(
         &mut self,
         position: Point<Pixels>,
         window: &Window,
         cx: &mut Context<Self>,
     ) {
-        let mut items = Self::window_menu_rows(window);
-        items.push(super::super::arrange::edit_row());
+        let items = Self::window_menu_rows(window);
         self.open_sidebar_menu(position, items, cx);
     }
 

@@ -135,8 +135,7 @@ pub(super) enum SettingsEvent {
     Export,
     /// A "Report a problem" button: copying and saving use the active tab's shell and folders.
     Report(super::report_page::ReportAction),
-    /// Appearance › Layout › "Edit layout": leave the page, so a folder's panes and bars are
-    /// drawn, and open the layout editor over them.
+    /// Appearance › Layout › "Customize toolbar…": the title-bar menu editor.
     EditLayout,
 }
 
@@ -386,13 +385,7 @@ impl Workspace {
             SettingsEvent::WhatsNew(mode) => self.open_whats_new(mode.clone(), window, cx),
             SettingsEvent::Export => self.export_settings(cx),
             SettingsEvent::Report(action) => self.report(*action, cx),
-            SettingsEvent::EditLayout => {
-                // Left as Esc leaves it; the editor needs the pane bar drawn to find its places.
-                if let Some(page) = self.pages.settings.take() {
-                    self.dismiss_page(&page.owner, window, cx);
-                }
-                self.open_layout_editor(window, cx);
-            }
+            SettingsEvent::EditLayout => self.open_title_menu_editor(window, cx),
         }
     }
 

@@ -7,7 +7,7 @@
 //! (`workspace/arrange.rs`): the pane asks for one with [`ExplorerEvent::LayoutMenu`].
 
 use gpui::{
-    AnyElement, App, ClickEvent, Context, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, Point,
+    AnyElement, ClickEvent, Context, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, Point,
     Window, div, prelude::*,
 };
 use rust_i18n::t;
@@ -17,7 +17,7 @@ use super::{Explorer, ExplorerEvent, GoBack, GoForward, Refresh};
 use crate::assets::Icon;
 use crate::key_reorder::KeyMove;
 use crate::layout::marks::{self, Mark};
-use crate::layout::{EditLayout, Item, Region};
+use crate::layout::{Item, Region};
 use crate::settings::SettingsStore;
 use crate::theme;
 
@@ -58,20 +58,6 @@ fn history_tip(explorer: &Explorer, back: bool) -> String {
         t!("nav.forward_to", folder = folder)
     }
     .into_owned()
-}
-
-/// The pen that opens the layout editor ([`EditLayout`]), last in the navigation group wherever
-/// it is.
-pub(crate) fn edit_layout_button() -> impl IntoElement {
-    ghost_button(
-        "edit-layout",
-        Icon::Rename,
-        true,
-        t!("layout.edit"),
-        |_: &ClickEvent, window: &mut Window, cx: &mut App| {
-            window.dispatch_action(Box::new(EditLayout), cx);
-        },
-    )
 }
 
 impl Explorer {
@@ -264,56 +250,61 @@ impl Explorer {
         if let Some(lead) = lead {
             buttons.push(lead);
         }
-        buttons.extend(drawn.into_iter().map(|item| {
-            let el = match item {
-                Item::Back => self
-                    .mark_here(div(), Mark::Item(Item::Back))
-                    .on_mouse_down(MouseButton::Right, history(true))
-                    .child(ghost_button(
-                        back_id,
-                        Icon::ArrowLeft,
-                        can_back,
-                        back_tip.clone(),
-                        cx.listener(|this, _: &ClickEvent, window, cx| {
-                            this.go_back(&GoBack, window, cx);
-                        }),
-                    ))
-                    .into_any_element(),
-                Item::Forward => self
-                    .mark_here(div(), Mark::Item(Item::Forward))
-                    .on_mouse_down(MouseButton::Right, history(false))
-                    .child(ghost_button(
-                        forward_id,
-                        Icon::ArrowRight,
-                        can_forward,
-                        forward_tip.clone(),
-                        cx.listener(|this, _: &ClickEvent, window, cx| {
-                            this.go_forward(&GoForward, window, cx);
-                        }),
-                    ))
-                    .into_any_element(),
-                Item::Refresh => self.bar_item(
-                    Item::Refresh,
-                    ghost_button_signal(
-                        "refresh",
-                        Icon::Refresh,
-                        self.refresh_tinted(),
-                        can_refresh,
-                        t!("nav.refresh"),
-                        cx.listener(|this, _: &ClickEvent, window, cx| {
-                            this.refresh(&Refresh, window, cx);
-                        }),
-                    ),
-                    cx,
-                ),
-                _ => self.bar_item(Item::EditLayout, edit_layout_button(), cx),
-            };
-            if self.display.bar.shows(item) {
-                el
-            } else {
-                div().opacity(0.35).child(el).into_any_element()
-            }
-        }));
+        buttons.extend(
+            drawn
+                .into_iter()
+                .filter(|item| *item != Item::EditLayout)
+                .map(|item| {
+                    let el = match item {
+                        Item::Back => self
+                            .mark_here(div(), Mark::Item(Item::Back))
+                            .on_mouse_down(MouseButton::Right, history(true))
+                            .child(ghost_button(
+                                back_id,
+                                Icon::ArrowLeft,
+                                can_back,
+                                back_tip.clone(),
+                                cx.listener(|this, _: &ClickEvent, window, cx| {
+                                    this.go_back(&GoBack, window, cx);
+                                }),
+                            ))
+                            .into_any_element(),
+                        Item::Forward => self
+                            .mark_here(div(), Mark::Item(Item::Forward))
+                            .on_mouse_down(MouseButton::Right, history(false))
+                            .child(ghost_button(
+                                forward_id,
+                                Icon::ArrowRight,
+                                can_forward,
+                                forward_tip.clone(),
+                                cx.listener(|this, _: &ClickEvent, window, cx| {
+                                    this.go_forward(&GoForward, window, cx);
+                                }),
+                            ))
+                            .into_any_element(),
+                        Item::Refresh => self.bar_item(
+                            Item::Refresh,
+                            ghost_button_signal(
+                                "refresh",
+                                Icon::Refresh,
+                                self.refresh_tinted(),
+                                can_refresh,
+                                t!("nav.refresh"),
+                                cx.listener(|this, _: &ClickEvent, window, cx| {
+                                    this.refresh(&Refresh, window, cx);
+                                }),
+                            ),
+                            cx,
+                        ),
+                        _ => div().into_any_element(),
+                    };
+                    if self.display.bar.shows(item) {
+                        el
+                    } else {
+                        div().opacity(0.35).child(el).into_any_element()
+                    }
+                }),
+        );
         Some(
             div()
                 .debug_selector(|| "pane-nav".to_owned())

@@ -1,15 +1,16 @@
 //! The bookmarks bar under the title-bar command row: Quick access, This PC, Network, then
 //! the user's groups and links. The left column is only the vertical tabs.
 
-use std::cell::Cell;
-use std::collections::HashSet;
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, ClickEvent, Context, Focusable as _, FontWeight, MouseButton, MouseDownEvent,
-    Pixels, Point, Render, SharedString, Window, canvas, div, prelude::*, px, svg,
+    AnyElement, App, Bounds, ClickEvent, Context, Focusable as _, FontWeight, MouseButton,
+    MouseDownEvent, MouseMoveEvent, Pixels, Point, Render, SharedString, Window, canvas, div,
+    prelude::*, px, svg,
 };
 use rust_i18n::t;
 
@@ -142,6 +143,8 @@ pub(super) struct BookmarksUi {
     shown: Cell<usize>,
     /// The old favorites were considered once. A fresh file with none is left alone.
     seeded: Cell<bool>,
+    /// Where each chip and menu row was drawn, so a menu can sit under its button.
+    anchors: Rc<RefCell<HashMap<String, Bounds<Pixels>>>>,
 }
 
 struct EditBox {
@@ -158,6 +161,7 @@ impl Default for BookmarksUi {
             row_width: Rc::new(Cell::new(px(0.))),
             shown: Cell::new(0),
             seeded: Cell::new(false),
+            anchors: Rc::new(RefCell::new(HashMap::new())),
         }
     }
 }
@@ -315,9 +319,11 @@ impl Workspace {
         for (index, panel) in panels.iter().enumerate() {
             let at = clamp_menu(panel.at, window);
             let rows = self.panel_rows(index, panel, &tree, window.scale_factor(), cx);
+            let menu_id = format!("bookmark-menu-{index}");
             layer = layer.child(
                 div()
-                    .id(SharedString::from(format!("bookmark-menu-{index}")))
+                    .id(SharedString::from(menu_id.clone()))
+                    .debug_selector(move || menu_id)
                     .absolute()
                     .left(at.x)
                     .top(at.y)
@@ -356,6 +362,9 @@ impl Workspace {
                     cx.notify();
                 }),
             )
+            .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
+                this.follow_pointer(event.position, cx);
+            }))
             .into_any_element()
     }
 
@@ -395,7 +404,12 @@ impl Workspace {
             .hover(|style| style.bg(theme::wash_strong()))
             .cursor_pointer()
             .a11y(gpui::Role::Button, SharedString::from(label.to_owned()))
+            .relative()
             .child(chip_icon(slot, tree, icons))
+            .child(remember_anchor(
+                id.clone(),
+                Rc::clone(&self.bookmarks.anchors),
+            ))
             .child(
                 div()
                     .text_size(theme::fs_14())
@@ -428,6 +442,14 @@ impl Workspace {
         if matches!(slot, Slot::Quick) {
             chip = chip.on_drop(cx.listener(|this, drag: &NodeDrag, _, cx| {
                 this.pin_bookmark(&drag.id, cx);
+            }));
+        }
+        if group {
+            let hover = click.clone();
+            chip = chip.on_hover(cx.listener(move |this, over: &bool, _, cx| {
+                if *over {
+                    this.follow_group(&hover, cx);
+                }
             }));
         }
         chip.on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
@@ -581,6 +603,12 @@ impl Workspace {
                 let row_id = format!("bookmark-node-{}", id_key(&id));
                 if node.is_group() {
                     let child = id.clone();
+                    let anchors = Rc::clone(&self.bookmarks.anchors);
+                    let row_key = row_id.clone();
+                    let hover_ws = ws.clone();
+                    let hover_id = id.clone();
+                    let hover_key = row_id.clone();
+                    let hover_anchors = Rc::clone(&anchors);
                     user_link_row(
                         row_id,
                         label,
@@ -592,13 +620,33 @@ impl Workspace {
                             at: usize::MAX,
                         },
                         ws.clone(),
+                        anchors,
                         move |this, event, _, cx| {
-                            this.open_child_drop(
-                                panel_index,
-                                Source::User(child.clone()),
-                                event.position(),
-                                cx,
-                            );
+                            let at = this
+                                .menu_beside(&row_key)
+                                .unwrap_or_else(|| event.position());
+                            this.open_child_drop(panel_index, Source::User(child.clone()), at, cx);
+                        },
+                        move |over, _, cx| {
+                            if !*over {
+                                return;
+                            }
+                            let Some(at) =
+                                hover_anchors.borrow().get(&hover_key).map(|bounds| Point {
+                                    x: bounds.right(),
+                                    y: bounds.top(),
+                                })
+                            else {
+                                return;
+                            };
+                            let _ = hover_ws.update(cx, |this, cx| {
+                                this.open_child_drop(
+                                    panel_index,
+                                    Source::User(hover_id.clone()),
+                                    at,
+                                    cx,
+                                );
+                            });
                         },
                     )
                 } else if node.launches() {
@@ -611,6 +659,7 @@ impl Workspace {
                 } else {
                     let child = id.clone();
                     let (parent, at) = after_of(&id);
+                    let hover_ws = ws.clone();
                     user_link_row(
                         row_id,
                         label,
@@ -619,8 +668,16 @@ impl Workspace {
                         id,
                         DropAt::User { parent, at },
                         ws.clone(),
+                        Rc::clone(&self.bookmarks.anchors),
                         move |this, event, window, cx| {
                             this.open_id(&child, event.modifiers().control, window, cx);
+                        },
+                        move |over, _, cx| {
+                            if *over {
+                                let _ = hover_ws.update(cx, |this, cx| {
+                                    this.close_menus_after(panel_index, cx);
+                                });
+                            }
                         },
                     )
                 }
@@ -967,16 +1024,16 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         match slot {
-            Slot::Quick => self.toggle_drop(Source::Quick, at, cx),
-            Slot::Pc => self.toggle_drop(Source::Pc, at, cx),
-            Slot::Network => self.toggle_drop(Source::Network, at, cx),
+            Slot::Quick => self.toggle_drop(Source::Quick, self.slot_menu_at(slot, at), cx),
+            Slot::Pc => self.toggle_drop(Source::Pc, self.slot_menu_at(slot, at), cx),
+            Slot::Network => self.toggle_drop(Source::Network, self.slot_menu_at(slot, at), cx),
             Slot::User(index) => {
                 let tree = tree_of(cx);
                 let Some(node) = tree.get(*index) else {
                     return;
                 };
                 if node.is_group() {
-                    self.toggle_drop(Source::User(vec![*index]), at, cx);
+                    self.toggle_drop(Source::User(vec![*index]), self.slot_menu_at(slot, at), cx);
                 } else if node.launches() {
                     self.bookmarks.menu = None;
                 } else {
@@ -986,6 +1043,72 @@ impl Workspace {
                 }
             }
         }
+    }
+
+    /// A group menu sits under its chip, not where the pointer was.
+    fn menu_beside(&self, id: &str) -> Option<Point<Pixels>> {
+        self.bookmarks.anchors.borrow().get(id).map(|bounds| Point {
+            x: bounds.right(),
+            y: bounds.top(),
+        })
+    }
+
+    fn slot_menu_at(&self, slot: &Slot, fallback: Point<Pixels>) -> Point<Pixels> {
+        self.bookmarks
+            .anchors
+            .borrow()
+            .get(slot_id(slot).as_str())
+            .map_or(fallback, gpui::Bounds::bottom_left)
+    }
+
+    /// The veil covers the chips, so the pointer is followed from there.
+    fn follow_pointer(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
+        let Some(slot) = self.group_slot_at(at, cx) else {
+            return;
+        };
+        self.follow_group(&slot, cx);
+    }
+
+    fn group_slot_at(&self, at: Point<Pixels>, cx: &App) -> Option<Slot> {
+        let tree = tree_of(cx);
+        let anchors = self.bookmarks.anchors.borrow();
+        let mut hit = None;
+        for (key, bounds) in anchors.iter() {
+            if !bounds.contains(&at) {
+                continue;
+            }
+            let Some(slot) = slot_of_chip(key) else {
+                continue;
+            };
+            if slot_is_group(&slot, &tree) {
+                hit = Some(slot);
+            }
+        }
+        hit
+    }
+
+    /// While a group menu is open, moving onto another group opens that one.
+    fn follow_group(&mut self, slot: &Slot, cx: &mut Context<Self>) {
+        let source = group_source(slot);
+        let Some(panels) = self.bookmarks.menu.as_ref() else {
+            return;
+        };
+        let Some(root) = panels.first() else {
+            return;
+        };
+        if !matches!(root.kind, PanelKind::Drop(_)) || drop_is(&root.kind, &source) {
+            return;
+        }
+        let Some(at) = self
+            .bookmarks
+            .anchors
+            .borrow()
+            .get(slot_id(slot).as_str())
+            .map(gpui::Bounds::bottom_left)
+        else {
+            return;
+        };
+        self.open_menu(PanelKind::Drop(source), at, cx);
     }
 
     fn toggle_drop(&mut self, source: Source, at: Point<Pixels>, cx: &mut Context<Self>) {
@@ -1010,16 +1133,37 @@ impl Workspace {
         at: Point<Pixels>,
         cx: &mut Context<Self>,
     ) {
+        let same = self.bookmarks.menu.as_ref().is_some_and(|panels| {
+            panels
+                .get(panel_index + 1)
+                .is_some_and(|panel| drop_is(&panel.kind, &source))
+        });
+        if same {
+            return;
+        }
         let mut panels = self.bookmarks.menu.take().unwrap_or_default();
         panels.truncate(panel_index + 1);
         panels.push(Panel {
             kind: PanelKind::Drop(source),
+            // Overlap the parent row so the pointer can move across without falling in a gap.
             at: Point {
-                x: at.x + theme::s_16(),
+                x: at.x - theme::s_4(),
                 y: at.y,
             },
         });
         self.bookmarks.menu = Some(panels);
+        cx.notify();
+    }
+
+    /// Moving onto a file or folder closes a submenu that was open beside it.
+    fn close_menus_after(&mut self, panel_index: usize, cx: &mut Context<Self>) {
+        let Some(panels) = self.bookmarks.menu.as_mut() else {
+            return;
+        };
+        if panels.len() <= panel_index + 1 {
+            return;
+        }
+        panels.truncate(panel_index + 1);
         cx.notify();
     }
 
@@ -1430,6 +1574,15 @@ fn acted_can_move(act: Option<&ActOn>, tree: &[Bookmark]) -> bool {
     !bookmarks::group_targets(tree, id).is_empty()
 }
 
+fn slot_of_chip(key: &str) -> Option<Slot> {
+    match key {
+        "bookmark-qa" => Some(Slot::Quick),
+        "bookmark-pc" => Some(Slot::Pc),
+        "bookmark-network" => Some(Slot::Network),
+        _ => key.strip_prefix("bookmark-")?.parse().ok().map(Slot::User),
+    }
+}
+
 fn slot_id(slot: &Slot) -> String {
     match slot {
         Slot::Quick => "bookmark-qa".to_owned(),
@@ -1796,6 +1949,10 @@ fn empty_row(id: &str) -> AnyElement {
     .into_any_element()
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the row's click, hover, drag and anchor are one place"
+)]
 fn user_link_row(
     id: impl Into<SharedString>,
     label: String,
@@ -1804,13 +1961,17 @@ fn user_link_row(
     node: Vec<usize>,
     drop: DropAt,
     ws: gpui::WeakEntity<Workspace>,
+    anchors: Rc<RefCell<HashMap<String, Bounds<Pixels>>>>,
     go: impl Fn(&mut Workspace, &ClickEvent, &mut Window, &mut Context<Workspace>) + 'static,
+    hover: impl Fn(&bool, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
     let menu_ws = ws.clone();
     let drag_ws = ws.clone();
     let drop_ws = ws.clone();
-    let mut row =
-        bookmark_icons::row_with_mark(MenuRow::new(id.into(), SharedString::from(label)), mark);
+    let id = id.into();
+    let anchor_id = id.to_string();
+    let mut row = bookmark_icons::row_with_mark(MenuRow::new(id, SharedString::from(label)), mark)
+        .on_hover(hover);
     if submenu {
         row = row.submenu(false);
     }
@@ -1839,7 +2000,33 @@ fn user_link_row(
             this.open_menu(PanelKind::Context(Target::User(node)), event.position, cx);
         });
     })
+    .relative()
+    .child(remember_anchor(anchor_id, anchors))
     .into_any_element()
+}
+
+fn remember_anchor(
+    id: String,
+    anchors: Rc<RefCell<HashMap<String, Bounds<Pixels>>>>,
+) -> AnyElement {
+    canvas(
+        move |bounds, _, _| {
+            anchors.borrow_mut().insert(id.clone(), bounds);
+        },
+        |_, (), _, _| {},
+    )
+    .absolute()
+    .inset_0()
+    .into_any_element()
+}
+
+fn group_source(slot: &Slot) -> Source {
+    match slot {
+        Slot::Quick => Source::Quick,
+        Slot::Pc => Source::Pc,
+        Slot::Network => Source::Network,
+        Slot::User(index) => Source::User(vec![*index]),
+    }
 }
 
 fn manage_row(ws: gpui::WeakEntity<Workspace>, cx: &App) -> AnyElement {

@@ -23,7 +23,7 @@ const AREAS: [Area; 2] = [Area::Nav, Area::Sidebar];
 /// the hidden items.
 pub(super) fn layout_row(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
     let panel = p.panel;
-    let edit = Button::new("settings-layout-edit", t!("layout.edit").into_owned())
+    let edit = Button::new("settings-layout-edit", t!("toolbar.edit").into_owned())
         .in_row()
         .key_stop()
         .track_focus(&panel.layout_edit_focus)

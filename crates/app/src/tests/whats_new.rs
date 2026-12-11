@@ -583,13 +583,12 @@ fn cards_with_pictures_follow_the_width(cx: &mut TestAppContext) {
         "{four:?}"
     );
 
-    press_as(cx, "Button", &t!("layout.edit"));
+    press_as(cx, "Button", &t!("toolbar.edit"));
     cx.run_until_parked();
     assert!(
-        cx.debug_bounds("layout-editor").is_some(),
-        "the layout editor is open"
+        cx.debug_bounds("toolbar-editor").is_some(),
+        "the toolbar editor is open"
     );
-    assert_eq!(shown_page(cx), None, "over the folder, with its pane bar");
     assert_eq!(tab_names(cx).len(), 2, "What's new stays open");
     crate::whats_new::set_changelog_for_test(None);
 }

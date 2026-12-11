@@ -477,6 +477,10 @@ pub(crate) fn collapse(items: &[TitleItem]) -> Vec<TitleItem> {
 
 /// Moves the item at `from` one step, or to an end. `None` when it cannot move that way.
 /// The returned index is where it sits afterwards.
+#[expect(
+    dead_code,
+    reason = "drag and click move the row; keyboard shift stays on the model"
+)]
 pub(crate) fn shift(items: &mut Vec<TitleItem>, from: usize, to: KeyMove) -> Option<usize> {
     let dest = crate::key_reorder::target(from, items.len(), to)?;
     let item = items.remove(from);

@@ -31,7 +31,6 @@ mod bookmark_manager;
 mod bookmarks_bar;
 mod dialogs;
 mod drag_watch;
-mod edit_layout;
 mod events;
 mod follow_rename;
 mod grid;
@@ -66,6 +65,7 @@ mod tabs;
 mod tabstrip;
 mod title_bar;
 mod toolbar_edit;
+mod toolbar_editor;
 mod tooltips;
 // The uninstaller is Windows-only (`crate::uninstall`).
 #[cfg(windows)]
@@ -495,8 +495,8 @@ pub(crate) struct Workspace {
     tab_layout: Rc<std::cell::RefCell<tabmove::TabLayoutCache>>,
     /// Tabs on top: the strip's scroll and hover (`tabstrip.rs` keeps it).
     strip: tabstrip::Strip,
-    /// The layout editor while it is open (`edit_layout.rs`).
-    edit: Option<edit_layout::Editor>,
+    /// The title-bar menu editor while it is open (`toolbar_editor.rs`).
+    toolbar_editor: Option<toolbar_editor::ToolbarEditor>,
     /// Redraws when the shared state the window draws from changes (any window may change it):
     /// the shelf, the saved workspaces (the sidebar and Ctrl+T), the preview's width, the update
     /// notice.
@@ -610,8 +610,8 @@ impl Workspace {
             let own_key =
                 (MENU_KEYS.contains(&key) || letter) && !event.keystroke.modifiers.modified();
             let _ = weak.update(cx, |this, cx| {
-                // The layout editor takes the keys while it is open (`edit_layout.rs`).
-                if this.layout_editor_key(&event.keystroke, window, cx) {
+                // The title-bar editor takes Escape while it is open (`toolbar_editor.rs`).
+                if this.toolbar_editor_key(&event.keystroke, window, cx) {
                     cx.stop_propagation();
                     return;
                 }
@@ -732,7 +732,7 @@ impl Workspace {
             tab_drag: tabdrag::TabDrag::default(),
             tab_layout: Rc::default(),
             strip: tabstrip::Strip::default(),
-            edit: None,
+            toolbar_editor: None,
             _redraw: redraw,
             last_viewport_width: crate::theme::scaled_px(1200.),
             window_title: String::new(),
