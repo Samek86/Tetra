@@ -1,7 +1,6 @@
 //! GPUI tests for dragging tabs and folders around the sidebar: a tab dragged out of the window
 //! becomes a window of its own or moves into another one (`workspace/tabmove.rs`), files dropped
-//! on a tab go into its folder (#32), and tabs and folders dragged onto the favorites or the
-//! pinned list are added there (`workspace/pindrop.rs`).
+//! on a tab go into its folder (#32), and Esc puts dragged tabs back in their original order.
 
 use gpui::{Modifiers, MouseButton, Point, point, px, size};
 
@@ -365,6 +364,9 @@ fn files_dropped_on_a_vertical_tab_go_into_its_folder(cx: &mut TestAppContext) {
 fn files_dropped_on_a_horizontal_tab_go_into_its_folder(cx: &mut TestAppContext) {
     drop_files_on_a_tab(cx, TabLayout::Horizontal);
 }
+
+// Upstream's favorites-tile, pinned-list and sidebar Recycle Bin drag tests are dropped:
+// Tetra moved favorites to the bookmarks bar, so those sidebar drop targets are no longer drawn.
 
 /// Esc while a tab is dragged puts the tabs back in the order they had when it started.
 #[gpui::test]

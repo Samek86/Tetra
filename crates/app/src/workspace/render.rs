@@ -301,6 +301,7 @@ impl Render for Workspace {
             .children(self.render_welcome_tip(cx))
             .children(update_page::update_notice(cx))
             .children(self.render_updated_notice(cx))
+            .children(self.render_recycle_ask())
             .children(self.dialogs.net())
             .children(self.dialogs.archive_password())
             .children(self.palette.open.as_ref().map(|(palette, _)| {
@@ -660,6 +661,7 @@ impl Workspace {
         let mut end = vec![
             div()
                 .id("strip-new-tab")
+                .debug_selector(|| "strip-new-tab".to_owned())
                 .a11y_button(t!("sidebar.new_tab"))
                 .aria_keyshortcuts("Ctrl+T")
                 .size(theme::h_ctl())

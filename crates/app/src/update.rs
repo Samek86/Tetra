@@ -3,9 +3,8 @@
 //!
 //! - Channels: stable sees stable only; RC sees RC and stable; nightly sees everything. Versions
 //!   compare by SemVer (`0.2.0-nightly.20261110` < `0.2.0-rc.1` < `0.2.0`).
-//! - Downloads go to `%LOCALAPPDATA%\Tetra\updates`. The published `.sha256` must match, the way
-//!   Maguro checks `maguro.exe.sha256`. A `.minisig` is checked when the release has one. The
-//!   notes shown about an update are signed when that file exists.
+//! - Downloads go to `%LOCALAPPDATA%\Tetra\updates` and are installed only with a valid signature
+//!   from Tetra's update key (`update_sig.rs`); the notes shown about an update are signed too.
 //! - Swap: a running exe can be renamed on Windows, so `arke.exe` -> `arke.exe.old` and the new one
 //!   becomes `arke.exe`, rolled back on failure. Then start the new one
 //!   (`--after-update <old pid>`, which waits for this process to exit before taking over
@@ -123,7 +122,7 @@ pub(crate) enum UpdateError {
     /// The download does not match its published SHA-256.
     #[error("{}", t!("update.bad_hash"))]
     BadHash,
-    /// The download has no signature from Arke's update key, or one for another file or version
+    /// The download has no signature from Tetra's update key, or one for another file or version
     /// (`update_sig.rs`): not installed.
     #[error("{}", t!("update.bad_signature"))]
     BadSignature,
@@ -300,7 +299,7 @@ pub(crate) fn check(channel: Channel) -> Result<Option<Release>, UpdateError> {
     Ok(found.map(|release| with_signed_notes(release, repo)))
 }
 
-/// Release asset name of the notes Arke shows about `version` (`cargo xtask publish` signs it).
+/// Release asset name of the notes Tetra shows about `version` (`cargo xtask publish` signs it).
 fn notes_asset(version: &str) -> String {
     format!("tetra-{version}-notes.md")
 }
@@ -510,7 +509,7 @@ pub(crate) fn download_to(
     // Through the route first; a route that hands out something else (a mirror's error page
     // with status 200) gets one more try straight from GitHub.
     let mut direct = false;
-    let bytes = loop {
+    let (bytes, signature) = loop {
         {
             let mut file = std::fs::OpenOptions::new()
                 .create(true)
@@ -531,78 +530,139 @@ pub(crate) fn download_to(
                 })?;
             }
         }
-        // A release that publishes a signature must match it. Ours publishes only the
-        // SHA-256 file, so a missing signature is not a reason to refuse the download.
+        // Nothing is installed without Tetra's signature for this very file and version.
         let signature = if direct {
-            signature_direct(&release.sig_url)
+            signature_direct(&release.sig_url)?
         } else {
-            signature_at(&release.sig_url)
+            signature_at(&release.sig_url)?
         };
         let bytes = std::fs::read(&part)?;
-        match signature {
-            Ok(signature) => {
-                match crate::update_sig::verify(
-                    &bytes,
-                    &signature,
-                    &release.exe_name,
-                    &release.version,
-                ) {
-                    Ok(()) => break bytes,
-                    Err(err) => {
-                        log::warn!("{}: {err}", release.exe_name);
-                        let _ = std::fs::remove_file(&part);
-                        match crate::update_route::last() {
-                            Some(crate::update_route::Used::Route(host)) if !direct => {
-                                crate::update_route::fell_back(&host, &err.to_string());
-                                direct = true;
-                            }
-                            _ => return Err(UpdateError::BadSignature),
-                        }
-                    }
-                }
-            }
-            Err(UpdateError::BadSignature) => break bytes,
+        match crate::update_sig::verify(&bytes, &signature, &release.exe_name, &release.version) {
+            Ok(()) => break (bytes, signature),
             Err(err) => {
+                log::warn!("{}: {err}", release.exe_name);
                 let _ = std::fs::remove_file(&part);
-                return Err(err);
+                match crate::update_route::last() {
+                    Some(crate::update_route::Used::Route(host)) if !direct => {
+                        crate::update_route::fell_back(&host, &err.to_string());
+                        direct = true;
+                    }
+                    _ => return Err(UpdateError::BadSignature),
+                }
             }
         }
     };
-    let Some(sha_url) = &release.sha_url else {
-        let _ = std::fs::remove_file(&part);
-        return Err(UpdateError::BadHash);
-    };
-    let expected = routed_text(sha_url, &[])?;
-    let expected = expected
-        .split_whitespace()
-        .next()
-        .unwrap_or_default()
-        .to_lowercase();
-    let actual = arke_core::format::hex(&Sha256::digest(&bytes));
-    if expected.len() != 64 || actual != expected {
-        let _ = std::fs::remove_file(&part);
-        return Err(UpdateError::BadHash);
+    if let Some(sha_url) = &release.sha_url {
+        let expected = routed_text(sha_url, &[])?;
+        let expected = expected
+            .split_whitespace()
+            .next()
+            .unwrap_or_default()
+            .to_lowercase();
+        let actual = arke_core::format::hex(&Sha256::digest(&bytes));
+        if actual != expected {
+            let _ = std::fs::remove_file(&part);
+            return Err(UpdateError::BadHash);
+        }
     }
+    // The signature stays with the file: it is checked again before the file goes in or runs
+    // ([`check_download`]), however long it waits here.
     let _ = std::fs::remove_file(&target);
+    std::fs::write(signature_path(&target), signature)?;
     std::fs::rename(&part, &target)?;
     Ok(target)
+}
+
+/// Where a download's signature is kept with it: `<file>.minisig`.
+pub(crate) fn signature_path(file: &Path) -> PathBuf {
+    let mut name = file.as_os_str().to_owned();
+    name.push(".minisig");
+    PathBuf::from(name)
+}
+
+/// Deletes a download and the signature kept with it.
+pub(crate) fn remove_download(file: &Path) {
+    let _ = std::fs::remove_file(file);
+    let _ = std::fs::remove_file(signature_path(file));
+}
+
+/// A download that passed [`check_download`], held open until this is dropped: while it is,
+/// nothing can write, rename or delete the file, so what goes in or runs is what was checked.
+pub(crate) struct Checked {
+    _file: std::fs::File,
+}
+
+/// Checks the download `file` against the signature kept with it, right before it goes in or runs
+/// (and at startup, for one kept from before), as when it was downloaded: Tetra's own, for the
+/// version its name says. A file that doesn't pass is deleted. Reads the whole file: background
+/// thread.
+pub(crate) fn check_download(file: &Path) -> Result<Checked, UpdateError> {
+    check_download_with(file, &asset_suffix(), &crate::update_sig::verify)
+}
+
+/// What [`crate::update_sig::verify`] does: whether a signature is for these bytes, asset and
+/// version.
+type Verify<'a> = &'a dyn Fn(&[u8], &str, &str, &str) -> Result<(), crate::update_sig::SigError>;
+
+/// [`check_download`] for downloads named with `suffix`, signatures checked by `verify`.
+fn check_download_with(file: &Path, suffix: &str, verify: Verify) -> Result<Checked, UpdateError> {
+    use std::io::Read as _;
+    let checked = (|| {
+        let name = file.file_name().and_then(|n| n.to_str())?;
+        let version = downloaded_number(name, suffix)?;
+        let signature = std::fs::read_to_string(signature_path(file)).ok()?;
+        let mut held = open_held(file).ok()?;
+        let mut bytes = Vec::new();
+        held.read_to_end(&mut bytes).ok()?;
+        match verify(&bytes, &signature, name, version) {
+            Ok(()) => Some(held),
+            Err(err) => {
+                log::warn!("update: {name} kept for later isn't signed for it: {err}");
+                None
+            }
+        }
+    })();
+    if let Some(held) = checked {
+        Ok(Checked { _file: held })
+    } else {
+        remove_download(file);
+        Err(UpdateError::BadSignature)
+    }
+}
+
+/// `file` open for reading, which others may do too (Windows does to run it), but not write,
+/// rename or delete it while it is open.
+fn open_held(file: &Path) -> std::io::Result<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        /// `FILE_SHARE_READ`, and no other sharing.
+        const SHARE_READ: u32 = 1;
+        options.share_mode(SHARE_READ);
+    }
+    options.open(file)
 }
 
 /// Replace the running exe (background thread): `arke.exe` -> `arke.exe.old`, the new one becomes
 /// `arke.exe`. Returns the new exe's path.
 pub(crate) fn install(new_exe: &Path) -> Result<PathBuf, UpdateError> {
-    // The installer replaces the exe itself when it runs (`restart`).
+    // The installer replaces the exe itself when it runs (`restart`), checked then.
     if is_setup(new_exe) {
         return Ok(new_exe.to_path_buf());
     }
     let me = std::env::current_exe()?;
+    let checked = check_download(new_exe)?;
     swap_in(new_exe, &me)?;
+    drop(checked);
+    remove_download(new_exe);
     Ok(me)
 }
 
 /// Puts `new_exe` where `exe` is, keeping the old one as `.old`. The slow copy goes to a file next
 /// to it first, so what's left between the two renames is a moment, not the copy: this also runs
-/// while Windows shuts down, which may end Arke at any point.
+/// while Windows shuts down, which may end Tetra at any point.
 fn swap_in(new_exe: &Path, exe: &Path) -> Result<(), UpdateError> {
     let mut staged = exe.as_os_str().to_owned();
     staged.push(".new");
@@ -620,7 +680,6 @@ fn swap_in(new_exe: &Path, exe: &Path) -> Result<(), UpdateError> {
         let _ = std::fs::remove_file(&staged);
         return Err(UpdateError::Replace(e));
     }
-    let _ = std::fs::remove_file(new_exe);
     Ok(())
 }
 
@@ -638,7 +697,9 @@ pub(crate) fn clean_up_old() -> Option<PathBuf> {
         let _ = std::fs::remove_file(old_path(&me));
     }
     let current = Version::parse(build_info::VERSION)?;
-    keep_pending(&updates_dir()?, &current, &asset_suffix())
+    let pending = keep_pending(&updates_dir()?, &current, &asset_suffix())?;
+    // Waits for a restart only if it is still what was downloaded.
+    check_download(&pending).ok().map(|_| pending)
 }
 
 /// The asset name suffix this copy updates from: the installer's when the installer put it here.
@@ -697,7 +758,8 @@ fn keep_pending(dir: &Path, current: &Version, suffix: &str) -> Option<PathBuf> 
                 .and_then(|s| s.to_str())
                 .and_then(|s| downloaded_version(&format!("{s}.exe"), suffix))
                 .is_some_and(|v| v > *current);
-        if newest.as_ref() != Some(path) && !partial_newer {
+        let kept_signature = newest.as_ref().is_some_and(|n| *path == signature_path(n));
+        if newest.as_ref() != Some(path) && !partial_newer && !kept_signature {
             let _ = std::fs::remove_file(path);
         }
     }
@@ -744,7 +806,7 @@ pub(crate) fn wait_for_previous(args: &[String]) {
 
 // ───────────────────────── Package managers ─────────────────────────
 
-/// Package manager that installed this copy. It owns the exe, so Arke must not replace it.
+/// Package manager that installed this copy. It owns the exe, so Tetra must not replace it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PackageManager {
     Scoop,
@@ -759,7 +821,7 @@ impl PackageManager {
         }
     }
 
-    /// Command that updates Arke through this package manager.
+    /// Command that updates Tetra through this package manager.
     pub(crate) const fn update_command(self) -> &'static str {
         match self {
             Self::Scoop => "scoop update tetra",
@@ -767,7 +829,7 @@ impl PackageManager {
         }
     }
 
-    /// Command that removes Arke through this package manager.
+    /// Command that removes Tetra through this package manager.
     pub(crate) const fn uninstall_command(self) -> &'static str {
         match self {
             Self::Scoop => "scoop uninstall tetra",
@@ -963,12 +1025,18 @@ pub(crate) fn start_download(release: Release, cx: &mut App) {
 }
 
 /// Restart into the new version: launch the new exe (it waits for this process to exit), then quit.
-/// An installer is handled by [`run_setup`], a background download by `update_quiet.rs`.
+/// An installer is handled by [`run_setup`], a background download by `update_quiet.rs`. Waits
+/// for the running file operations.
 pub(crate) fn restart(exe: &Path, cx: &mut App) {
     if crate::update_quiet::owns(exe, cx) {
         crate::update_quiet::restart_now(cx);
         return;
     }
+    let exe = exe.to_path_buf();
+    crate::update_quiet::restart_when_done(move |cx| restart_into(&exe, cx), cx);
+}
+
+fn restart_into(exe: &Path, cx: &mut App) {
     if is_setup(exe) {
         run_setup(exe, cx);
         return;
@@ -979,7 +1047,7 @@ pub(crate) fn restart(exe: &Path, cx: &mut App) {
         .spawn();
     match spawned {
         Ok(_) => crate::update_quiet::quit(crate::update_quiet::QuitReason::Update, cx),
-        // The exe was already swapped: put the old one back, or Arke's next start (or the next
+        // The exe was already swapped: put the old one back, or Tetra's next start (or the next
         // folder opened) would run what can't start.
         Err(e) => {
             let message = match roll_back(exe) {
@@ -1006,11 +1074,11 @@ pub(crate) fn release_setup() {
     SETUP_RUNNING.store(false, std::sync::atomic::Ordering::SeqCst);
 }
 
-/// Run the installer without its wizard. Arke stays open: the installer closes it once it starts
+/// Run the installer without its wizard. Tetra stays open: the installer closes it once it starts
 /// installing (`arke --quit`, then Windows) and starts the new version when done. Windows first
-/// asks for approval when Arke is installed for all users; if that's declined the installer exits
-/// without changing anything, and Arke, still open, says the update didn't happen. Quitting right
-/// away would leave the user with no Arke and nothing to say why.
+/// asks for approval when Tetra is installed for all users; if that's declined the installer exits
+/// without changing anything, and Tetra, still open, says the update didn't happen. Quitting right
+/// away would leave the user with no Tetra and nothing to say why.
 fn run_setup(exe: &Path, cx: &mut App) {
     use crate::update_quiet::Host as _;
     use std::sync::atomic::Ordering;
@@ -1018,30 +1086,45 @@ fn run_setup(exe: &Path, cx: &mut App) {
         return;
     }
     let per_user = crate::update_quiet::RealHost.installs_silently();
-    match std::process::Command::new(exe)
-        .args(setup_flags(per_user))
-        .arg(SETUP_LAUNCH)
-        .spawn()
-    {
-        Ok(child) => watch_setup(child, cx),
-        Err(e) => {
-            SETUP_RUNNING.store(false, Ordering::SeqCst);
-            UpdateState::set(cx, UpdateState::Failed(e.to_string()));
-        }
-    }
+    let exe = exe.to_path_buf();
+    // Checking reads the whole installer: not on the UI thread.
+    let (tx, rx) = flume::bounded(1);
+    crate::explorer::spawn_thread("update-setup-start", move || {
+        let started = check_download(&exe).and_then(|checked| {
+            let child = std::process::Command::new(&exe)
+                .args(setup_flags(per_user))
+                .arg(SETUP_LAUNCH)
+                .spawn()?;
+            Ok((child, checked))
+        });
+        let _ = tx.send(started);
+    });
+    cx.spawn(async move |cx| {
+        let Ok(started) = rx.recv_async().await else {
+            return;
+        };
+        cx.update(|cx| match started {
+            Ok((child, checked)) => watch_setup(child, Some(checked), cx),
+            Err(e) => {
+                SETUP_RUNNING.store(false, Ordering::SeqCst);
+                UpdateState::set(cx, UpdateState::Failed(e.to_string()));
+            }
+        });
+    })
+    .detach();
 }
 
 /// The installer's flags for an update: no wizard, no questions (`installer/arke.iss`).
 pub(crate) const SETUP_SILENT: [&str; 3] = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"];
 /// With [`SETUP_SILENT`] for a per-user install: no RedirectionGuard. Inno Setup would pass it on
-/// to the Arke it starts, which then couldn't open junctions a standard user made (#406), and a
+/// to the Tetra it starts, which then couldn't open junctions a standard user made (#406), and a
 /// Setup that runs as the user without approval has nothing for it to guard. An all-users install's
-/// Setup runs elevated and keeps it (Inno Setup 6.7.4 doesn't pass it on to the Arke it starts as
+/// Setup runs elevated and keeps it (Inno Setup 6.7.4 doesn't pass it on to the Tetra it starts as
 /// the user).
 pub(crate) const SETUP_NO_REDIRECTION_GUARD: &str = "/NOREDIRECTIONGUARD";
 
 /// What [`run_setup`] and a background update pass the installer: [`SETUP_SILENT`], and
-/// [`SETUP_NO_REDIRECTION_GUARD`] when Arke is installed for this user (`per_user`).
+/// [`SETUP_NO_REDIRECTION_GUARD`] when Tetra is installed for this user (`per_user`).
 pub(crate) fn setup_flags(per_user: bool) -> Vec<&'static str> {
     let mut flags = SETUP_SILENT.to_vec();
     if per_user {
@@ -1049,7 +1132,7 @@ pub(crate) fn setup_flags(per_user: bool) -> Vec<&'static str> {
     }
     flags
 }
-/// The installer starts Arke again when it is done, with the tabs that were open.
+/// The installer starts Tetra again when it is done, with the tabs that were open.
 pub(crate) const SETUP_LAUNCH: &str = "/LAUNCH";
 /// With [`SETUP_LAUNCH`]: in the background instead, no window (`--background`).
 pub(crate) const SETUP_BACKGROUND: &str = "/BACKGROUND";
@@ -1057,18 +1140,25 @@ pub(crate) const SETUP_BACKGROUND: &str = "/BACKGROUND";
 /// An installer's exit code once it ends, from a background thread.
 pub(crate) type SetupExit = flume::Receiver<std::io::Result<Option<i32>>>;
 
-/// Waits for `child` on a background thread.
-pub(crate) fn wait_for_setup(mut child: std::process::Child) -> SetupExit {
+/// Waits for `child` on a background thread, holding its file (`checked`, none in tests) until it
+/// ends: the installer reads itself while it runs.
+pub(crate) fn wait_for_setup(
+    mut child: std::process::Child,
+    checked: Option<Checked>,
+) -> SetupExit {
     let (tx, rx) = flume::bounded(1);
     crate::explorer::spawn_thread("update-setup", move || {
-        let _ = tx.send(child.wait().map(|status| status.code()));
+        let exit = child.wait().map(|status| status.code());
+        drop(checked);
+        let _ = tx.send(exit);
     });
     rx
 }
 
-/// Waits for the installer [`run_setup`] started. Normally this copy is closed before it exits.
-pub(crate) fn watch_setup(child: std::process::Child, cx: &mut App) {
-    watch_installer(wait_for_setup(child), cx);
+/// Waits for the installer [`run_setup`] started, holding its file. Normally this copy is closed
+/// before it exits.
+pub(crate) fn watch_setup(child: std::process::Child, checked: Option<Checked>, cx: &mut App) {
+    watch_installer(wait_for_setup(child, checked), cx);
 }
 
 /// [`watch_setup`] for an installer that reports on `rx`.
@@ -1178,7 +1268,7 @@ pub(crate) fn auto_changed(cx: &mut App) {
 
 /// The version a pre-release will become (`0.12.0` for `0.12.0-rc.2`), when `current` is a
 /// pre-release and `channel` is Stable: a stable check found nothing newer, so this test version
-/// is ahead of the stable releases, and Arke has no downgrade to offer (it follows the stable
+/// is ahead of the stable releases, and Tetra has no downgrade to offer (it follows the stable
 /// channel again once that release is out).
 pub(crate) fn ahead_of_stable(channel: Channel, current: &str) -> Option<String> {
     let version = Version::parse(current)?;
@@ -1190,7 +1280,7 @@ pub(crate) fn ahead_of_stable(channel: Channel, current: &str) -> Option<String>
 }
 
 /// Least time between two automatic checks. A release can follow another within hours (0.10.0
-/// and 0.10.1 came out the same day), so Arke looks about once an hour, as VS Code does; just
+/// and 0.10.1 came out the same day), so Tetra looks about once an hour, as VS Code does; just
 /// under the hour, so the hourly timer in `lib.rs` isn't skipped by a few seconds' drift. When
 /// many people share one address the API limit falls back to the releases feed (`check`).
 const CHECK_EVERY_SECS: u64 = 50 * 60;
@@ -1694,6 +1784,8 @@ mod tests {
             "tetra-0.4.0.exe",
             "tetra-0.5.0.exe",
             "tetra-0.6.0.exe",
+            "tetra-0.6.0.exe.minisig",
+            "tetra-0.5.0.exe.minisig",
             "tetra-0.7.0.part",
             "tetra-0.2.0.part",
             "tetra-0.6.0-setup.exe",
@@ -1707,7 +1799,14 @@ mod tests {
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
             .collect();
         left.sort();
-        assert_eq!(left, ["tetra-0.6.0.exe", "tetra-0.7.0.part"]);
+        assert_eq!(
+            left,
+            [
+                "tetra-0.6.0.exe",
+                "tetra-0.6.0.exe.minisig",
+                "tetra-0.7.0.part"
+            ]
+        );
         assert_eq!(keep_pending(&dir, &v("0.7.0"), ""), None, "all went in");
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
     }
@@ -1724,7 +1823,82 @@ mod tests {
         swap_in(&new, &exe).unwrap();
         assert_eq!(std::fs::read(&exe).unwrap(), b"new");
         assert_eq!(std::fs::read(old_path(&exe)).unwrap(), b"old");
-        assert!(!new.exists() && !dir.join("arke.exe.new").exists());
+        assert!(!dir.join("arke.exe.new").exists());
+    }
+
+    /// A download kept for later goes in or runs only while it is still what was downloaded:
+    /// signed for the version its name says, with the signature kept beside it. While it goes in
+    /// it can't be changed, moved or deleted. Anything else is deleted, signature and all.
+    #[test]
+    fn a_download_is_checked_again_before_it_goes_in() {
+        let key = crate::update_sig::tests::TestKey::new();
+        let public = key.public();
+        let verify = |data: &[u8], sig: &str, asset: &str, version: &str| {
+            crate::update_sig::verify_with(&[&public], data, sig, asset, version)
+        };
+        let tmp_dir = tempfile::tempdir().unwrap();
+        let dir = tmp_dir.path();
+        let signed = |name: &str, data: &[u8], signed_as: (&str, &str)| {
+            let file = dir.join(name);
+            std::fs::write(&file, data).unwrap();
+            std::fs::write(
+                signature_path(&file),
+                key.sign(data, signed_as.0, signed_as.1),
+            )
+            .unwrap();
+            file
+        };
+        let gone = |file: &Path| !file.exists() && !signature_path(file).exists();
+
+        let good = signed(
+            "tetra-0.9.0.exe",
+            b"new tetra",
+            ("tetra-0.9.0.exe", "0.9.0"),
+        );
+        let held = check_download_with(&good, "", &verify).unwrap();
+        #[cfg(windows)]
+        {
+            assert!(std::fs::OpenOptions::new().write(true).open(&good).is_err());
+            assert!(std::fs::rename(&good, dir.join("moved.exe")).is_err());
+            assert!(std::fs::remove_file(&good).is_err());
+        }
+        // Others may still read it, as Windows does to run it.
+        assert_eq!(std::fs::read(&good).unwrap(), b"new tetra");
+        drop(held);
+        let setup = signed(
+            "tetra-0.9.0-setup.exe",
+            b"installer",
+            ("tetra-0.9.0-setup.exe", "0.9.0"),
+        );
+        assert!(check_download_with(&setup, "-setup", &verify).is_ok());
+
+        // Without its signature.
+        let bare = dir.join("tetra-1.0.0.exe");
+        std::fs::write(&bare, b"x").unwrap();
+        assert!(matches!(
+            check_download_with(&bare, "", &verify),
+            Err(UpdateError::BadSignature)
+        ));
+        assert!(gone(&bare));
+        // Changed after it was downloaded.
+        std::fs::write(&good, b"other").unwrap();
+        assert!(check_download_with(&good, "", &verify).is_err());
+        assert!(gone(&good));
+        // Signed, but for another version than its name says.
+        let renamed = signed(
+            "tetra-2.0.0.exe",
+            b"new tetra",
+            ("tetra-0.9.0.exe", "0.9.0"),
+        );
+        assert!(check_download_with(&renamed, "", &verify).is_err());
+        assert!(gone(&renamed));
+        // Not a download of this copy's kind.
+        let other = signed(
+            "tetra-0.9.0-arm64.exe",
+            b"arm",
+            ("tetra-0.9.0-arm64.exe", "0.9.0"),
+        );
+        assert!(check_download_with(&other, "", &verify).is_err());
     }
 
     #[test]

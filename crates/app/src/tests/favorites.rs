@@ -52,6 +52,10 @@ fn a_group_chip_shows_the_stack_icon(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("bookmark-icon-file").is_none());
 }
 
+// Upstream's sidebar favorites tests (F2/menu rename, tile and list drags, the Recycle Bin
+// row) are dropped: Tetra moved favorites to the bookmarks bar, so those tiles, rows and the
+// sidebar rename box are no longer drawn.
+
 /// A folder favorite shows the file list's folder icon, and no group icon.
 #[gpui::test]
 fn a_folder_favorite_shows_the_folder_icon(cx: &mut TestAppContext) {

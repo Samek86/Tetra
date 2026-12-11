@@ -1,9 +1,8 @@
 //! Arranging the window's regions in place (`layout.rs`, `workspace/arrange.rs`,
-//! `explorer/bar_layout.rs`): the pane bar's buttons and the sidebar's sections move with
-//! Shift+Alt and the arrows, the keyboard staying on them and screen readers told where they
-//! went (#836, R-2); a button hidden from its menu comes back from "Show hidden items ›"; a
-//! region resets at once with Undo (R-12); the navigation group goes to the panes' bars and back
-//! (#707, R-6); and the pane bar still folds into "⋯" as before with an order of the user's.
+//! `explorer/bar_layout.rs`): the fixed title menu ignores a saved pane-bar order and hide
+//! list; the navigation group is not arranged from its menu; and the pane bar still folds into
+//! "⋯" with an order of the user's. Favorites, This PC and Network live on the bookmarks bar,
+//! not in the sidebar's sections.
 
 use std::sync::Arc;
 

@@ -142,12 +142,14 @@ Root: HKLM; Subkey: "Software\Classes\CLSID\{{B7E4A1C2-9D30-4F58-8A16-3C5E7D90B2
 Root: HKLM; Subkey: "Software\Classes\AppID\{{B7E4A1C2-9D30-4F58-8A16-3C5E7D90B214}"; ValueType: string; ValueName: "RunAs"; ValueData: "Interactive User"; Flags: uninsdeletekey; Check: IsAdminInstallMode
 
 [Run]
-Filename: "{app}\tetra.exe"; Description: "{cm:LaunchProgram,Tetra}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+; Each Tetra started here says so (`--from-setup`, and 0 in `--after-update 0`): it starts itself
+; again through the desktop shell, or the programs it opens stay tied to Setup (#414).
+Filename: "{app}\tetra.exe"; Parameters: "--from-setup"; Description: "{cm:LaunchProgram,Tetra}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 ; After an update Tetra reopens the tabs that were open (`--after-update`; 0: the old process is
 ; already gone, there is nothing to wait for).
 Filename: "{app}\tetra.exe"; Parameters: "--after-update 0"; Check: LaunchAfterUpdate; Flags: nowait runasoriginaluser
 ; Updated while Tetra ran in the background with no window open: back in the background.
-Filename: "{app}\tetra.exe"; Parameters: "--background"; Check: LaunchInBackground; Flags: nowait runasoriginaluser
+Filename: "{app}\tetra.exe"; Parameters: "--from-setup --background"; Check: LaunchInBackground; Flags: nowait runasoriginaluser
 
 [Code]
 var
