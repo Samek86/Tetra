@@ -20,4 +20,7 @@
 # 63,784,448, 463,872 over this PR's base (63,320,576) and 274,448 over the 63,510,000 budget.
 # This budget is 63,510,000 plus 500,000: the measured growth, and about 220 KB of room above
 # the measurement.
-64010000
+# Pretendard JP Variable is embedded as the UI font (13,087,888 bytes). The thin build
+# measured 76,150,272, 12,140,272 over the 64,010,000 budget. This budget is 64,010,000
+# plus 12,640,000: the measured growth, and about 488 KB of room above the measurement.
+76650000

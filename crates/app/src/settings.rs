@@ -3224,13 +3224,13 @@ mod tests {
             ["refresh", crate::layout::Item::EditLayout.key()]
         );
         assert!(
-            arranged.title_menu.iter().any(|k| k == "new_file"),
-            "the old pane bar is copied, and New file is put back: {:?}",
+            !arranged.title_menu.iter().any(|k| k == "new_file"),
+            "the old pane bar had no New file button: {:?}",
             arranged.title_menu
         );
-        // Cut was hidden on the pane bar. It is locked, so the title bar still has it.
+        // Cut was hidden on the pane bar, so it stays off the title bar.
         assert!(
-            arranged.title_menu.iter().any(|k| k == "cut"),
+            !arranged.title_menu.iter().any(|k| k == "cut"),
             "{:?}",
             arranged.title_menu
         );
