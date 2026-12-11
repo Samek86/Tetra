@@ -2402,6 +2402,17 @@ settings.takeover_desc:
   ru: "Папки, которые открывают другие приложения, включая «Показать в папке», открываются в Tetra; отключите, чтобы отменить"
   fr: "Les dossiers ouverts par d'autres applications, « Afficher dans le dossier » compris, s'ouvrent dans Tetra ; désactivez l'option pour annuler"
   ko: "다른 앱이 여는 폴더('폴더에서 보기' 포함)를 Tetra에서 엽니다. 끄면 원래대로 돌아갑니다"
+settings.takeover_sync_failed:
+  en: "Tetra could not change how folders open, so this switch may not match Windows. The log explains why; if the backup is damaged, it is left untouched."
+  zh-TW: "Tetra 無法變更資料夾的開啟方式，因此這個開關可能與 Windows 的實際狀態不符。記錄檔會說明原因；若備份檔損毀，會保留不動。"
+  zh-CN: "Tetra 无法更改文件夹的打开方式，因此此开关可能与 Windows 的实际状态不一致。日志会说明原因；若备份文件损坏，会保留不动。"
+  de: "Tetra konnte nicht ändern, wie Ordner geöffnet werden; der Schalter entspricht daher möglicherweise nicht Windows. Details stehen im Protokoll; falls die Sicherung beschädigt ist, bleibt sie unverändert."
+  es: "Tetra no pudo cambiar cómo se abren las carpetas, así que este interruptor puede no coincidir con Windows. El registro explica el motivo; si la copia de seguridad está dañada, se conserva intacta."
+  pt-BR: "O Tetra não conseguiu mudar como as pastas são abertas, então esta opção pode não corresponder ao Windows. O log explica o motivo; se o backup estiver danificado, ele é mantido intacto."
+  ja: "Tetra はフォルダーの開き方を変更できなかったため、このスイッチは Windows の実際の状態と一致しないことがあります。理由はログに記録され、バックアップ ファイルが壊れている場合はそのまま保持されます。"
+  ru: "Tetra не удалось изменить способ открытия папок, поэтому этот переключатель может не соответствовать состоянию Windows. Причина указана в журнале; если резервная копия повреждена, она остаётся без изменений."
+  fr: "Tetra n'a pas pu modifier l'ouverture des dossiers ; ce commutateur peut donc ne pas correspondre à Windows. Le journal explique pourquoi ; si la sauvegarde est endommagée, elle est conservée telle quelle."
+  ko: "Tetra가 폴더를 여는 방식을 바꾸지 못해 이 스위치가 Windows의 실제 상태와 다를 수 있습니다. 이유는 로그에 기록되며 백업 파일이 손상된 경우 그대로 보존됩니다."
 settings.takeover_admin:
   en: "Programs run as administrator, like Task Manager, still open File Explorer"
   zh-TW: "工作管理員等以系統管理員執行的程式還會用檔案總管開"

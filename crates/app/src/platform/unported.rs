@@ -177,6 +177,18 @@ pub(crate) mod takeover {
     /// "Fix" for programs run as administrator: never shown here, nothing to do.
     pub(crate) fn fix_admin_programs(_cx: &mut App) {}
 
+    /// What Settings shows about the folder handler registration.
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    pub(crate) struct FolderHandlerStatus {
+        /// The last registration attempt failed.
+        pub(crate) failed: bool,
+    }
+
+    /// What Settings shows about the folder handler registration: nothing failed here.
+    pub(crate) fn folder_handler_status(_cx: &App) -> FolderHandlerStatus {
+        FolderHandlerStatus::default()
+    }
+
     /// Who handles folders now, for a bug report: no registration to describe here.
     pub(crate) fn describe_registration() -> Vec<String> {
         Vec::new()

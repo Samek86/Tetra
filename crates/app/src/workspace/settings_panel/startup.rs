@@ -142,7 +142,24 @@ pub(super) fn takeover(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElem
             }
         }),
     );
-    unless_portable(admin_line(row, on, cx))
+    unless_portable(sync_failed_line(admin_line(row, on, cx), cx))
+}
+
+/// The setting stays as chosen when the registration could not follow it; say so instead of
+/// letting the switch look like it succeeded.
+fn sync_failed_line(row: AnyElement, cx: &App) -> AnyElement {
+    if !crate::platform::takeover::folder_handler_status(cx).failed {
+        return row;
+    }
+    div()
+        .flex()
+        .flex_col()
+        .child(row)
+        .child(sub_row(
+            t!("settings.takeover_sync_failed"),
+            div().into_any_element(),
+        ))
+        .into_any_element()
 }
 
 /// `row` with the line about programs running as administrator under it, while it applies.

@@ -6,10 +6,12 @@ use std::os::windows::ffi::OsStringExt as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use arke_indexd::sec::{SecurityDescriptor, current_user_sid};
 use windows::Win32::Foundation::{
     ERROR_FILE_NOT_FOUND, ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED, GENERIC_READ, GENERIC_WRITE,
     GetLastError, HANDLE, INVALID_HANDLE_VALUE,
 };
+use windows::Win32::Security::SECURITY_ATTRIBUTES;
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_MODE,
     FlushFileBuffers, OPEN_EXISTING, PIPE_ACCESS_DUPLEX, ReadFile, WriteFile,
@@ -75,12 +77,40 @@ pub(crate) struct Listener {
     name: Vec<u16>,
 }
 
+/// The pipe's DACL: SYSTEM and this user only. As in indexd, the owner needs full access because
+/// every accepted connection is served by a new instance this process creates; a client needs
+/// read/write. `D:P` drops any inherited ACEs, so no other account can connect (or squat the name
+/// with a pipe this process would talk to).
+fn pipe_security() -> Option<SecurityDescriptor> {
+    let Some(sid) = current_user_sid() else {
+        log::error!("resident pipe: cannot read the current user's SID");
+        return None;
+    };
+    // `current_user_sid` only returns numeric SIDs (indexd validates them), so this cannot
+    // inject another ACE into the SDDL.
+    let sddl = format!("D:P(A;;GA;;;SY)(A;;GA;;;{sid})");
+    match SecurityDescriptor::from_sddl(&sddl) {
+        Ok(sd) => Some(sd),
+        Err(err) => {
+            log::error!("resident pipe: cannot build its security descriptor: {err}");
+            None
+        }
+    }
+}
+
 fn create_instance(name: &[u16], first: bool) -> Option<Pipe> {
     let mut open_mode = PIPE_ACCESS_DUPLEX;
     if first {
         open_mode |= FILE_FLAG_FIRST_PIPE_INSTANCE;
     }
-    // SAFETY: name is a NUL-terminated UTF-16 string valid for the call.
+    let sd = pipe_security()?;
+    let attrs = SECURITY_ATTRIBUTES {
+        nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
+        lpSecurityDescriptor: sd.0.0,
+        bInheritHandle: false.into(),
+    };
+    // SAFETY: name is a NUL-terminated UTF-16 string valid for the call; attrs and sd stay alive
+    // for it.
     let handle = unsafe {
         CreateNamedPipeW(
             PCWSTR(name.as_ptr()),
@@ -90,7 +120,7 @@ fn create_instance(name: &[u16], first: bool) -> Option<Pipe> {
             4096,
             MAX_MESSAGE_BYTES as u32,
             0,
-            None,
+            Some(&raw const attrs),
         )
     };
     if handle.is_invalid() || handle == INVALID_HANDLE_VALUE {
@@ -220,7 +250,10 @@ fn send_to(name: Vec<u16>, req: &Request, timeout: Duration) -> SendOutcome {
 
 fn exchange(name: &[u16], message: &[u8]) -> SendOutcome {
     match connect(name) {
-        Ok(pipe) => talk(&pipe, message),
+        Ok(pipe) if server_is_this_exe(&pipe) => talk(&pipe, message),
+        // A pipe owned by anything else is not a resident Arke: send it nothing, and certainly
+        // no paths or foreground rights.
+        Ok(_) => SendOutcome::NoServer,
         Err(outcome) => outcome,
     }
 }
@@ -281,6 +314,34 @@ fn server_pid(pipe: &Pipe) -> Option<u32> {
         .then_some(pid)
 }
 
+/// The exe of the process at the other end, when it can be read.
+fn server_exe(pipe: &Pipe) -> Option<PathBuf> {
+    server_pid(pipe).and_then(process_exe)
+}
+
+/// Whether the pipe's server runs `exe` (the same check `quit_resident_of` uses).
+fn server_runs(pipe: &Pipe, exe: &Path) -> bool {
+    server_exe(pipe).is_some_and(|server| same_file(&server, exe))
+}
+
+/// Whether the pipe's server is this Arke. A pipe squatter must get neither the request nor
+/// foreground rights, and a resident from another copy is not ours to talk to.
+fn server_is_this_exe(pipe: &Pipe) -> bool {
+    let Some(exe) = std::env::current_exe().ok() else {
+        return false;
+    };
+    if server_runs(pipe, &exe) {
+        return true;
+    }
+    let server = server_exe(pipe);
+    log::warn!(
+        "resident pipe server is {}, not this exe {}; ignoring it",
+        server.map_or_else(|| "unknown".into(), |p| p.display().to_string()),
+        exe.display()
+    );
+    false
+}
+
 /// Sends one message on a connected pipe and reads the reply.
 fn talk(pipe: &Pipe, message: &[u8]) -> SendOutcome {
     match talk_for_status(pipe, message) {
@@ -325,7 +386,8 @@ fn ask_at(name: Vec<u16>, json: &str, timeout: Duration) -> Asked {
         .name("arke-instance-api".into())
         .spawn(move || {
             let asked = match connect(&name) {
-                Ok(pipe) => talk_for_reply(&pipe, &message),
+                Ok(pipe) if server_is_this_exe(&pipe) => talk_for_reply(&pipe, &message),
+                Ok(_) => Asked::NoServer,
                 Err(SendOutcome::NoServer) => Asked::NoServer,
                 Err(_) => Asked::Failed,
             };
@@ -419,16 +481,21 @@ fn quit_at(name: &[u16], exe: &Path, timeout: Duration) -> Quit {
                 return;
             };
             let server = server_pid(&pipe);
-            let other = server
-                .and_then(process_exe)
+            let server_exe = server.and_then(process_exe);
+            let other = server_exe
+                .as_ref()
                 .filter(|server| !same_file(server, &exe));
-            // Dropping the pipe without a message makes the other copy log one warning.
-            let answer = match (other, server) {
-                (Some(other), _) => Answer::Other(other),
-                (None, server) => match (talk_for_status(&pipe, &encode(&Request::Quit)), server) {
+            // Dropping the pipe without a message makes the other copy log one warning. When the
+            // server's image can't be read at all it is not trusted with a quit either.
+            let answer = if let Some(other) = other {
+                Answer::Other(other.clone())
+            } else if server_exe.is_some() {
+                match (talk_for_status(&pipe, &encode(&Request::Quit)), server) {
                     (Some(QUITS_LATER), Some(pid)) => Answer::Later(pid),
                     _ => Answer::Plain,
-                },
+                }
+            } else {
+                Answer::Plain
             };
             let _ = tx.send(answer);
         });
@@ -670,5 +737,14 @@ mod tests {
         assert!(pipe_exists(&name));
         drop(listener);
         assert!(!pipe_exists(&name));
+    }
+
+    #[test]
+    fn a_client_checks_the_servers_exe() {
+        let name = test_pipe("identity");
+        serve(listen_at(name.clone()).unwrap(), |_| true);
+        let pipe = connect(&name).unwrap();
+        assert!(server_is_this_exe(&pipe));
+        assert!(!server_runs(&pipe, Path::new(r"C:\elsewhere\tetra.exe")));
     }
 }

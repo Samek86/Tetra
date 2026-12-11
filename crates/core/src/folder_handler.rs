@@ -161,10 +161,11 @@ pub trait Registry: Send + Sync {
 
 /// Where the backup of the previous values is kept.
 pub trait BackupStore: Send + Sync {
-    /// The saved backup, `None` when there is none (or it was unreadable and set aside).
+    /// The saved backup, `None` only when there is no backup file.
     ///
     /// # Errors
-    /// The store failed.
+    /// The store failed, including when a backup file exists but cannot be parsed. Callers must
+    /// not treat that as no backup: the originals are unknown and must not be overwritten.
     fn load(&self) -> Result<Option<Backup>, Error>;
     /// Saves the backup, replacing the old one.
     ///
@@ -531,6 +532,9 @@ pub fn repair_com_class(
 ) -> Result<Applied, Error> {
     let key = com_class_key();
     check_allowed(&key)?;
+    // The delete below must not happen when the backup is unreadable: register_com_class would
+    // fail after it, leaving no class and no usable record of what to put back.
+    let _ = store.load()?;
     reg.delete_value(&key, "")?;
     reg.delete_key_if_empty(&key)?;
     register_com_class(reg, store, exe)
@@ -985,17 +989,16 @@ impl BackupStore for FileBackup {
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(err) => return Err(Error::Backup(err.to_string())),
         };
-        if let Ok(backup) = serde_json::from_slice::<Backup>(&bytes) {
-            return Ok(Some(backup));
+        match serde_json::from_slice::<Backup>(&bytes) {
+            Ok(backup) => Ok(Some(backup)),
+            Err(err) => {
+                // The originals are unknown. Keep the file where it is: apply and restore refuse
+                // on this error, so neither can overwrite it or the values it describes.
+                let message = format!("{}: {err}", self.0.display());
+                log::warn!("unreadable folder handler backup left in place: {message}");
+                Err(Error::Backup(message))
+            }
         }
-        // Unreadable: keep it for the user and carry on as if there were none.
-        let aside = self.0.with_extension("json.bad");
-        log::warn!(
-            "unreadable folder handler backup, moved to {}",
-            aside.display()
-        );
-        let _ = std::fs::rename(&self.0, aside);
-        Ok(None)
     }
 
     fn save(&self, backup: &Backup) -> Result<(), Error> {
@@ -1719,11 +1722,10 @@ mod tests {
     }
 
     #[test]
-    fn the_backup_file_round_trips_and_a_broken_one_is_set_aside() {
+    fn the_backup_file_round_trips() {
         let tmp_dir = tempfile::tempdir().unwrap();
         let dir = tmp_dir.path().to_path_buf();
         let file = FileBackup(dir.join(BACKUP_FILE));
-        assert!(file.load().unwrap().is_none());
         let reg = MemoryRegistry::default();
         reg.put(OPEN_CMD, "DelegateExecute", STOCK_DELEGATE);
         apply(&reg, &file, exe()).unwrap();
@@ -1734,8 +1736,53 @@ mod tests {
             && e.prior == Some(RegValue::sz(STOCK_DELEGATE))));
         restore(&reg, &file).unwrap();
         assert!(!dir.join(BACKUP_FILE).exists());
-        std::fs::write(dir.join(BACKUP_FILE), b"{ not json").unwrap();
+    }
+
+    #[test]
+    fn a_missing_backup_file_is_no_backup() {
+        let tmp_dir = tempfile::tempdir().unwrap();
+        let file = FileBackup(tmp_dir.path().join(BACKUP_FILE));
         assert!(file.load().unwrap().is_none());
-        assert!(dir.join("folder-handler-backup.json.bad").exists());
+    }
+
+    #[test]
+    fn a_corrupt_backup_is_an_error_and_is_left_in_place() {
+        let tmp_dir = tempfile::tempdir().unwrap();
+        let dir = tmp_dir.path().to_path_buf();
+        let file = FileBackup(dir.join(BACKUP_FILE));
+        let corrupt = b"{ not json";
+        std::fs::write(&file.0, corrupt).unwrap();
+        // Reading it again must not move or replace it (and there is no .bad to overwrite).
+        for _ in 0..2 {
+            assert!(matches!(file.load(), Err(Error::Backup(_))));
+            assert_eq!(std::fs::read(&file.0).unwrap(), corrupt.as_slice());
+        }
+        assert!(!dir.join("folder-handler-backup.json.bad").exists());
+    }
+
+    #[test]
+    fn a_corrupt_backup_stops_apply_restore_and_com_repair() {
+        let tmp_dir = tempfile::tempdir().unwrap();
+        let file = FileBackup(tmp_dir.path().join(BACKUP_FILE));
+        let corrupt = b"{ not json";
+        std::fs::write(&file.0, corrupt).unwrap();
+        let reg = MemoryRegistry::default();
+        reg.put(OPEN_CMD, "", r#""D:\Other\fm.exe" "%1""#);
+        reg.put(COM_SERVER, "", r#""C:\Old\tetra.exe""#);
+        let before = reg.snapshot();
+        let writes = reg.writes();
+
+        assert!(apply(&reg, &file, exe()).is_err());
+        assert_eq!(reg.snapshot(), before, "apply wrote to the registry");
+        assert!(restore(&reg, &file).is_err());
+        assert_eq!(reg.snapshot(), before, "restore wrote to the registry");
+        assert!(repair_com_class(&reg, &file, exe()).is_err());
+        assert_eq!(reg.snapshot(), before, "COM repair deleted the class");
+        assert_eq!(reg.writes(), writes, "no value was written");
+        assert_eq!(
+            std::fs::read(&file.0).unwrap(),
+            corrupt.as_slice(),
+            "the corrupt backup was not replaced"
+        );
     }
 }

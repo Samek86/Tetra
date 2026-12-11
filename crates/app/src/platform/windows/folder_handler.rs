@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use arke_core::folder_handler::{self, BackupStore, FileBackup, Registry, VerbMode};
-use gpui::{App, Entity};
+use gpui::{App, BorrowAppContext as _, Entity, Global};
 
 use super::machine_class;
 use crate::settings::SettingsStore;
@@ -28,6 +28,33 @@ pub(crate) struct Handler {
     /// Where the machine-wide class's jobs go when the setting changes (#451, #629); only the
     /// resident Arke has them.
     machine_jobs: Option<flume::Sender<machine_class::Job>>,
+}
+
+/// Whether the last attempt to make the registration follow the setting failed. The log has the
+/// reason; the setting stays as chosen so the failure can be shown instead of a switch that
+/// silently claims success.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Status {
+    /// The last registration attempt failed; the log says why.
+    pub(crate) failed: bool,
+}
+
+/// The status Settings draws, changed through GPUI so the page redraws.
+pub(crate) struct State {
+    status: Status,
+}
+
+impl Global for State {}
+
+/// What Settings shows about the last registration attempt.
+pub(crate) fn status(cx: &App) -> Status {
+    cx.try_global::<State>()
+        .map_or_default(|state| state.status)
+}
+
+/// Redraws the view of `cx` when the registration status changes.
+pub(crate) fn observe_status<V: 'static>(cx: &mut gpui::Context<V>) -> gpui::Subscription {
+    cx.observe_global::<State>(|_, cx| cx.notify())
 }
 
 impl Handler {
@@ -147,29 +174,49 @@ impl Handler {
 
     /// Makes the registry match `wanted`: on registers (or repairs) the handler, Win+E included
     /// only with `win_e`; off restores the previous values when Arke registered anything.
-    pub(crate) fn sync(&self, wanted: bool, win_e: bool) {
+    /// Returns whether it succeeded; an unreadable backup fails closed and is logged.
+    pub(crate) fn sync(&self, wanted: bool, win_e: bool) -> bool {
         if wanted {
             match self.register(win_e) {
-                Ok(done) if done.dropped > 0 => log::info!(
-                    "folder handler: Win+E back to File Explorer ({} values)",
-                    done.dropped
-                ),
+                Ok(done) if done.dropped > 0 => {
+                    log::info!(
+                        "folder handler: Win+E back to File Explorer ({} values)",
+                        done.dropped
+                    );
+                    true
+                }
                 Ok(done) if done.written == 0 => {
                     log::info!(
                         "folder handler: already registered for {}",
                         self.exe.display()
                     );
+                    true
                 }
-                Ok(done) => log::info!(
-                    "folder handler: wrote {} values ({} repaired) for {}",
-                    done.written,
-                    done.repaired,
-                    self.exe.display()
-                ),
-                Err(err) => log::warn!("folder handler: cannot register: {err}"),
+                Ok(done) => {
+                    log::info!(
+                        "folder handler: wrote {} values ({} repaired) for {}",
+                        done.written,
+                        done.repaired,
+                        self.exe.display()
+                    );
+                    true
+                }
+                Err(err) => {
+                    log::warn!("folder handler: cannot register: {err}");
+                    false
+                }
             }
-        } else if matches!(self.backup.load(), Ok(Some(_))) {
-            self.restore();
+        } else {
+            match self.backup.load() {
+                Ok(Some(_)) => self.restore(),
+                Ok(None) => true,
+                Err(err) => {
+                    // Not "no backup": the originals are unknown, so removing Arke's values
+                    // could leave the user with whatever Arke overwrote.
+                    log::warn!("folder handler: cannot restore: {err}");
+                    false
+                }
+            }
         }
     }
 
@@ -228,6 +275,10 @@ fn allowed_here(is_set: impl Fn(&str) -> bool) -> bool {
 /// registration is undone.
 pub(crate) fn follow_setting(store: &Entity<SettingsStore>, handler: Handler, cx: &mut App) {
     let (tx, rx) = flume::unbounded::<(bool, bool)>();
+    let (status_tx, status_rx) = flume::unbounded::<Status>();
+    cx.set_global(State {
+        status: Status::default(),
+    });
     let handler = Arc::new(handler);
     crate::platform::spawn_thread("folder-handler", move || {
         // What the last sync made of the setting; `None` before the first, at startup.
@@ -239,7 +290,8 @@ pub(crate) fn follow_setting(store: &Entity<SettingsStore>, handler: Handler, cx
             if last.is_none() && wanted.0 {
                 handler.repair_com_server();
             }
-            handler.sync(wanted.0, wanted.1);
+            let synced = handler.sync(wanted.0, wanted.1);
+            let _ = status_tx.send(Status { failed: !synced });
             // The per-user registration first; then, on a thread of its own as it may wait for
             // an approval prompt, the machine-wide class.
             if let Some(job) = machine_class::job_after(last, wanted.0)
@@ -250,6 +302,16 @@ pub(crate) fn follow_setting(store: &Entity<SettingsStore>, handler: Handler, cx
             last = Some(wanted.0);
         }
     });
+    cx.spawn(async move |cx| {
+        while let Ok(status) = status_rx.recv_async().await {
+            cx.update(|cx| {
+                if cx.try_global::<State>().is_some() {
+                    cx.update_global::<State, _>(|state, _| state.status = status);
+                }
+            });
+        }
+    })
+    .detach();
     let mut applied: Option<(bool, bool)> = None;
     let mut follow = move |store: &SettingsStore| {
         // Before settings load the values are defaults.
@@ -329,12 +391,12 @@ pub(crate) fn restore_cli() -> bool {
     )
 }
 
-/// Undoes the registration by the backup in the settings folder `dir`, and turns the setting
-/// there off.
+/// Undoes the registration by the backup in the settings folder `dir`, and only when that worked
+/// turns the setting there off.
 fn restore_from(registry: Arc<dyn Registry>, dir: &Path, exe: PathBuf) -> bool {
     let backup = Arc::new(FileBackup(dir.join(folder_handler::BACKUP_FILE)));
     let restored = Handler::new(registry, backup, exe).restore();
-    crate::settings::turn_off_takeover(&dir.join("settings.json")) && restored
+    restored && crate::settings::turn_off_takeover(&dir.join("settings.json"))
 }
 
 /// Why File Explorer could not be made the folder handler again.
@@ -352,14 +414,15 @@ pub(crate) fn restore_folder_handler() -> Result<(), RestoreError> {
     let Some(handler) = Handler::real() else {
         return Ok(());
     };
+    // The per-user backup first: when it is unreadable, nothing is removed (not even the
+    // machine-wide class), so a failure leaves the machine as it was and can be retried.
+    if !handler.restore() {
+        return Err(RestoreError::Failed);
+    }
     // What Arke registered machine-wide for this exe goes too (#451, #629): one approval prompt
     // when there is something; declined, it stays, harmless on its own.
     machine_class::remove_for_uninstall(&handler.exe);
-    if handler.restore() {
-        Ok(())
-    } else {
-        Err(RestoreError::Failed)
-    }
+    Ok(())
 }
 
 /// Whether folders or Win+E are registered to this exe (and not to another copy of Arke).
@@ -917,5 +980,100 @@ mod tests {
             );
         });
         wait_for(cx, "restored", || reg.snapshot().is_empty());
+    }
+
+    #[gpui::test]
+    fn turning_it_on_with_a_corrupt_backup_changes_nothing_and_reports_it(cx: &mut TestAppContext) {
+        let reg = Arc::new(MemoryRegistry::default());
+        reg.put(COM_SERVER, "", r#""C:\Old\tetra.exe""#);
+        let before = reg.snapshot();
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join(folder_handler::BACKUP_FILE);
+        let corrupt = b"{ not json";
+        std::fs::write(&path, corrupt).unwrap();
+        let backup = FileBackup(path.clone());
+        cx.update(|cx| {
+            let store = SettingsStore::global(cx);
+            store.update(cx, |s, cx| {
+                s.update(|st| st.open_folders_in_arke = true, cx);
+                s.mark_loaded(cx);
+            });
+            follow_setting(
+                &store,
+                Handler::new(
+                    Arc::clone(&reg) as Arc<dyn Registry>,
+                    Arc::new(backup),
+                    PathBuf::from(r"C:\Apps\Arke\tetra.exe"),
+                ),
+                cx,
+            );
+        });
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !cx.update(|cx| status(cx).failed) {
+            cx.run_until_parked();
+            assert!(Instant::now() < deadline, "timed out waiting for the error");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(reg.snapshot(), before, "the COM class was deleted");
+        assert_eq!(std::fs::read(&path).unwrap(), corrupt.as_slice());
+    }
+
+    #[gpui::test]
+    fn turning_it_off_with_a_corrupt_backup_changes_nothing_and_reports_it(
+        cx: &mut TestAppContext,
+    ) {
+        let reg = Arc::new(MemoryRegistry::default());
+        reg.put(DIR_CMD, "", r#""D:\Other\fm.exe" "%1""#);
+        let before = reg.snapshot();
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join(folder_handler::BACKUP_FILE);
+        let corrupt = b"{ not json";
+        std::fs::write(&path, corrupt).unwrap();
+        let backup = FileBackup(path.clone());
+        cx.update(|cx| {
+            let store = SettingsStore::global(cx);
+            store.update(cx, SettingsStore::mark_loaded);
+            follow_setting(
+                &store,
+                Handler::new(
+                    Arc::clone(&reg) as Arc<dyn Registry>,
+                    Arc::new(backup),
+                    PathBuf::from(r"C:\Apps\Arke\tetra.exe"),
+                ),
+                cx,
+            );
+        });
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !cx.update(|cx| status(cx).failed) {
+            cx.run_until_parked();
+            assert!(Instant::now() < deadline, "timed out waiting for the error");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(reg.snapshot(), before, "restore touched the registry");
+        assert_eq!(std::fs::read(&path).unwrap(), corrupt.as_slice());
+    }
+
+    #[test]
+    fn restore_explorer_keeps_the_setting_when_the_backup_is_corrupt() {
+        let reg = Arc::new(MemoryRegistry::default());
+        reg.put(DIR_CMD, "", r#""D:\Other\fm.exe" "%1""#);
+        let before = reg.snapshot();
+        let tmp = tempfile::tempdir().unwrap();
+        let settings = tmp.path().join("settings.json");
+        std::fs::write(&settings, r#"{"open_folders_in_arke":true}"#).unwrap();
+        let backup = tmp.path().join(folder_handler::BACKUP_FILE);
+        std::fs::write(&backup, b"{ not json").unwrap();
+
+        assert!(!restore_from(
+            Arc::clone(&reg) as Arc<dyn Registry>,
+            tmp.path(),
+            PathBuf::from(r"C:\Apps\Arke\tetra.exe"),
+        ));
+        assert_eq!(reg.snapshot(), before);
+        assert_eq!(
+            std::fs::read_to_string(&settings).unwrap(),
+            r#"{"open_folders_in_arke":true}"#
+        );
+        assert_eq!(std::fs::read(&backup).unwrap(), b"{ not json".as_slice());
     }
 }

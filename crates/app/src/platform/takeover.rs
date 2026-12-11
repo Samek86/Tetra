@@ -70,10 +70,12 @@ pub(crate) fn observe_admin_programs<V: 'static>(cx: &mut gpui::Context<V>) -> g
 // it in step with the setting, `--restore-explorer`, and what it is now (for a bug report).
 #[cfg(not(windows))]
 pub(crate) use super::unported::takeover::{
-    describe_registration, follow_registration, registration_allowed, restore_cli,
+    describe_registration, folder_handler_status, follow_registration, registration_allowed,
+    restore_cli,
 };
 #[cfg(windows)]
 pub(crate) use super::windows::folder_handler::{
-    describe as describe_registration, follow_registration, restore_cli,
-    shell_allowed as registration_allowed,
+    describe as describe_registration, follow_registration,
+    observe_status as observe_folder_handler_status, restore_cli,
+    shell_allowed as registration_allowed, status as folder_handler_status,
 };

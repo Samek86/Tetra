@@ -651,6 +651,9 @@ impl SettingsPanel {
             this.sync_exclude_box(window, cx);
             cx.notify();
         }));
+        // The folder handler's last registration attempt, shown under its setting when it failed.
+        #[cfg(windows)]
+        subscriptions.push(crate::platform::takeover::observe_folder_handler_status(cx));
         // What the pages show of the rest of the app: the update and the problem report (About),
         // why the global shortcut isn't registered (Shortcuts), the search history and the index
         // (Search), the views remembered per folder (Sorting).
