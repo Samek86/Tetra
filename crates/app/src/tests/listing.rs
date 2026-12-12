@@ -539,7 +539,7 @@ fn chinese_file_names_sort_without_panic(cx: &mut TestAppContext) {
         "照片.png",
         "專案",
     ];
-    expected.sort();
+    expected.sort_unstable();
     assert_eq!(sorted, expected);
 }
 
