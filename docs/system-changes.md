@@ -56,7 +56,7 @@ with a Win+E.
 
 ## Network access
 
-Tetra contacts `github.com/Samek86/Tetra` to check for new versions: about once an hour when
+Tetra contacts `github.com/Samek86/Tetra` to check for new versions: at most once a day when
 **Settings › About and updates › Update automatically** is on (the default), and when you choose
 **Check now**. It downloads update files from GitHub, or through the download route you configure,
 and installs them only when the file's minisign signature verifies against the Tetra key built

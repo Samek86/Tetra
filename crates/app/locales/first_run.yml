@@ -72,16 +72,16 @@ update.auto:
   fr: "Mettre à jour automatiquement"
   ko: "자동으로 업데이트"
 update.auto_desc:
-  en: "Checks about once an hour and downloads in the background; installs the next time Tetra restarts"
-  zh-TW: "大約每小時檢查一次並在背景下載，下次 Tetra 重新啟動時安裝"
-  zh-CN: "大约每小时检查一次并在后台下载，下次 Tetra 重启时安装"
-  de: Sucht etwa einmal pro Stunde und lädt im Hintergrund herunter; installiert beim nächsten Neustart von Tetra
-  es: Comprueba aproximadamente una vez por hora y descarga en segundo plano; se instala al reiniciar Tetra
-  pt-BR: Verifica cerca de uma vez por hora e baixa em segundo plano; instala na próxima vez que o Tetra reiniciar
-  ja: 約 1 時間ごとに確認してバックグラウンドでダウンロードし、次回 Tetra の再起動時にインストールします
-  ru: "Проверяет примерно раз в час и скачивает в фоне; устанавливает при следующем перезапуске Tetra"
-  fr: "Vérifie environ une fois par heure et télécharge en arrière-plan ; installe au prochain redémarrage d'Tetra"
-  ko: "약 1시간마다 확인하고 백그라운드에서 다운로드하며, 다음에 Tetra를 다시 시작할 때 설치합니다"
+  en: "Checks at most once a day and downloads in the background; installs the next time Tetra restarts"
+  zh-TW: "每天最多檢查一次並在背景下載，下次 Tetra 重新啟動時安裝"
+  zh-CN: "每天最多检查一次并在后台下载，下次 Tetra 重启时安装"
+  de: Sucht höchstens einmal täglich und lädt im Hintergrund herunter; installiert beim nächsten Neustart von Tetra
+  es: Comprueba como máximo una vez al día y descarga en segundo plano; se instala al reiniciar Tetra
+  pt-BR: Verifica no máximo uma vez por dia e baixa em segundo plano; instala na próxima vez que o Tetra reiniciar
+  ja: 1 日に最大 1 回確認してバックグラウンドでダウンロードし、次回 Tetra の再起動時にインストールします
+  ru: "Проверяет не чаще раза в день и скачивает в фоне; устанавливает при следующем перезапуске Tetra"
+  fr: "Vérifie au maximum une fois par jour et télécharge en arrière-plan ; installe au prochain redémarrage d'Tetra"
+  ko: "하루에 최대 한 번 확인하고 백그라운드에서 다운로드하며, 다음에 Tetra를 다시 시작할 때 설치합니다"
 update.check:
   en: Check now
   zh-TW: "立即檢查"

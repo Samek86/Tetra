@@ -71,7 +71,7 @@ Grab the latest build from
 [GitHub Releases](https://github.com/Samek86/Tetra/releases). Tetra is a
 single executable — no installer required.
 
-Tetra checks this repository's releases for updates about once an hour. The
+Tetra checks this repository's releases for updates at most once a day. The
 automatic check is on by default and can be turned off under
 **Settings › About and updates › Update automatically**. An update installs
 only when the downloaded file carries a valid minisign signature from

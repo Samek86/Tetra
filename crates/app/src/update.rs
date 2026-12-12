@@ -1423,7 +1423,7 @@ pub(crate) fn channel_changed(channel: Channel, cx: &mut App) {
 }
 
 /// "Update automatically" was just flipped in Settings. Turning it on looks for an update right
-/// away (not at the next hourly round), so the card shows what there is: found, then
+/// away (not at the next scheduled check), so the card shows what there is: found, then
 /// downloading in the background.
 pub(crate) fn auto_changed(cx: &mut App) {
     let settings = crate::settings::SettingsStore::global(cx)
@@ -1449,11 +1449,12 @@ pub(crate) fn ahead_of_stable(channel: Channel, current: &str) -> Option<String>
     Some(format!("{a}.{b}.{c}"))
 }
 
-/// Least time between two automatic checks. A release can follow another within hours (0.10.0
-/// and 0.10.1 came out the same day), so Tetra looks about once an hour, as VS Code does; just
-/// under the hour, so the hourly timer in `lib.rs` isn't skipped by a few seconds' drift. When
-/// many people share one address the API limit falls back to the releases feed (`check`).
-const CHECK_EVERY_SECS: u64 = 50 * 60;
+/// Least time between two automatic checks: at most once a day, whether the moment comes at
+/// startup or while Tetra keeps running in the notification area for days. Just under the
+/// day, so the hourly timer tick in `lib.rs` that evaluates it isn't skipped by a few
+/// seconds' drift. When many people share one address the API limit falls back to the
+/// releases feed (`check`).
+const CHECK_EVERY_SECS: u64 = 24 * 3600 - 300;
 
 /// Automatic check after startup and on the hourly timer: when enabled and at least
 /// [`CHECK_EVERY_SECS`] since the last check.
@@ -1491,16 +1492,27 @@ fn unix_now() -> u64 {
 mod tests {
     use super::*;
 
-    /// The hourly timer checks on every tick, even one a little early, and never twice in a row
-    /// right after a check (a restart soon after starting doesn't ask GitHub again).
+    /// At most one automatic check a day: a restart within the day doesn't ask GitHub again,
+    /// and a copy left running comes due about a day after the last check, even on a tick a
+    /// little early.
     #[test]
-    fn automatic_checks_come_about_hourly() {
+    fn automatic_checks_come_at_most_daily() {
         let at = 1_000_000;
         assert!(check_due(None, at), "never checked");
-        assert!(!check_due(Some(at), at + 60), "a minute later");
-        assert!(check_due(Some(at), at + 3600), "an hour later");
-        assert!(check_due(Some(at), at + 3590), "a tick a few seconds early");
-        assert!(check_due(Some(at), at + 20 * 3600), "after a day away");
+        assert!(!check_due(Some(at), at + 60), "restarted a minute later");
+        assert!(!check_due(Some(at), at + 3600), "restarted an hour later");
+        assert!(
+            !check_due(Some(at), at + 23 * 3600),
+            "23 hours after the last check"
+        );
+        assert!(
+            check_due(Some(at), at + 24 * 3600),
+            "a day after the last check"
+        );
+        assert!(
+            check_due(Some(at), at + 24 * 3600 - 240),
+            "a tick a few minutes early"
+        );
         // A clock set back doesn't hold checks until it catches up.
         assert!(
             check_due(Some(at), at - 3 * 86_400),

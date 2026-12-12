@@ -67,7 +67,7 @@ Arke의 속도와 완성도를 유지하면서, 다중 칸 파워 툴 방향으�
 최신 빌드는 [GitHub Releases](https://github.com/Samek86/Tetra/releases)에서
 받으실 수 있습니다. Tetra는 단일 실행 파일이라 설치 프로그램이 필요 없습니다.
 
-Tetra는 약 1시간마다 이 저장소의 릴리스를 확인합니다. 자동 확인은 기본으로
+Tetra는 하루에 최대 한 번 이 저장소의 릴리스를 확인합니다. 자동 확인은 기본으로
 켜져 있으며 **설정 › Tetra 정보·업데이트 › 자동 업데이트**에서 끌 수
 있습니다. 업데이트는 내장 릴리스 키의 minisign 서명이 유효할 때만
 설치됩니다. exe는 아직 Authenticode 서명이 없어 첫 실행 때 Windows

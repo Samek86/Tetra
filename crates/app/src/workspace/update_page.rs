@@ -121,7 +121,7 @@ fn body(
         None,
         ui,
     );
-    // Turning it on looks for an update right away, not at the next hourly round.
+    // Turning it on looks for an update right away, not at the next scheduled check.
     let auto = crate::components::Switch::new("update-auto", s.update_auto)
         .key_stop()
         .on_toggle(|_, _, cx| {

@@ -400,7 +400,7 @@ pub(crate) fn show_ready(cx: &mut App) -> bool {
     true
 }
 
-/// The hourly check: an update found on a metered connection downloads once it isn't.
+/// The hourly tick: an update found on a metered connection downloads once it isn't.
 pub(crate) fn resume(cx: &mut App) {
     if !enabled(cx) {
         return;
