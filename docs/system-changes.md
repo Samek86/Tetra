@@ -37,14 +37,23 @@ Tetra instead of File Explorer. Whatever Tetra can't show, such as Control Panel
 File Explorer. Only with "Win+E and the File Explorer icon open Tetra too", the Win+E handler as well.
 
 **For programs running as administrator**, such as Task Manager's "Open file location": they don't
-read per-user registrations, so turning the setting on also asks once for administrator approval to
-register Tetra's folder-open COM class under `HKEY_LOCAL_MACHINE\Software\Classes` (`CLSID` and `AppID`
+read per-user registrations, so they need Tetra's folder-open COM class under
+`HKEY_LOCAL_MACHINE\Software\Classes` (`CLSID` and `AppID`
 `{B7E4A1C2-9D30-4F58-8A16-3C5E7D90B214}`, with "run as the signed-in user", so Tetra never runs as
-administrator). Declined, only those programs keep using File Explorer.
+administrator, and permissions that let only administrators and the signed-in user start or call it,
+from this PC). Only an all-users install has that: the installer writes it, and a copy whose exe and
+folder only administrators can write may ask once for administrator approval to write it itself. A
+per-user install never registers machine-wide and never asks: the class would point every account at
+an exe one user can replace, so those programs keep using File Explorer, and Settings says so.
+Declining the approval does the same.
 
 **Undoing it.** Whatever was there before is saved to `%APPDATA%\Tetra\folder-handler-backup.json` and
 put back exactly when you turn the setting off or run `tetra --restore-explorer`. Turning it off or
-removing Tetra asks to remove the COM class again. Tetra does not restore or remove Arke's class.
+removing Tetra asks to remove the COM class again when this copy wrote it and may. A machine-wide
+class an older Tetra wrote for a per-user copy is left where it is (removing it would mean running
+that replaceable exe as administrator); an administrator can delete the `CLSID` and `AppID` keys
+above by hand, or an all-users install overwrites them. Tetra does not restore or remove Arke's
+class.
 
 Tetra also keeps watching for new File Explorer windows for the cases the registration can't reach,
 such as `explorer.exe /select,...`. On PCs where Windows sends Win+E straight to File Explorer without

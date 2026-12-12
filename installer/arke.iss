@@ -134,12 +134,19 @@ Name: "{autodesktop}\Tetra"; Filename: "{app}\tetra.exe"; AppUserModelID: "Samek
 ; All users only (#451): "Open folders in Tetra" points folders at Tetra's COM class from HKCU, but a
 ; program running as administrator doesn't read per-user COM classes, so it got "Class not
 ; registered". The class in HKLM lets it reach Tetra; RunAs "Interactive User" makes COM start
-; tetra.exe as the signed-in user, never as administrator. On its own (the setting off) nothing uses
-; it. Uninstalling deletes both keys.
+; tetra.exe as the signed-in user, never as administrator. LaunchPermission and AccessPermission
+; say who may start and call it (administrators and the interactive user, locally only) instead of
+; leaving it to the machine defaults; the binary values are the security descriptors
+; crates/core/src/folder_handler/machine.rs builds (launch_permission / access_permission), and
+; must change with them. On its own (the setting off) nothing uses it. Uninstalling deletes both
+; keys. A per-user install writes none of this, and Tetra never registers it machine-wide itself:
+; the class would point every account at an exe one user can replace.
 Root: HKLM; Subkey: "Software\Classes\CLSID\{{B7E4A1C2-9D30-4F58-8A16-3C5E7D90B214}"; ValueType: string; ValueName: ""; ValueData: "Tetra"; Flags: uninsdeletekey; Check: IsAdminInstallMode
 Root: HKLM; Subkey: "Software\Classes\CLSID\{{B7E4A1C2-9D30-4F58-8A16-3C5E7D90B214}"; ValueType: string; ValueName: "AppID"; ValueData: "{{B7E4A1C2-9D30-4F58-8A16-3C5E7D90B214}"; Check: IsAdminInstallMode
 Root: HKLM; Subkey: "Software\Classes\CLSID\{{B7E4A1C2-9D30-4F58-8A16-3C5E7D90B214}\LocalServer32"; ValueType: string; ValueName: ""; ValueData: """{app}\tetra.exe"""; Check: IsAdminInstallMode
 Root: HKLM; Subkey: "Software\Classes\AppID\{{B7E4A1C2-9D30-4F58-8A16-3C5E7D90B214}"; ValueType: string; ValueName: "RunAs"; ValueData: "Interactive User"; Flags: uninsdeletekey; Check: IsAdminInstallMode
+Root: HKLM; Subkey: "Software\Classes\AppID\{{B7E4A1C2-9D30-4F58-8A16-3C5E7D90B214}"; ValueType: binary; ValueName: "LaunchPermission"; ValueData: "01 00 04 90 14 00 00 00 24 00 00 00 00 00 00 00 34 00 00 00 01 02 00 00 00 00 00 05 20 00 00 00 20 02 00 00 01 02 00 00 00 00 00 05 20 00 00 00 20 02 00 00 02 00 34 00 02 00 00 00 00 00 18 00 0b 00 00 00 01 02 00 00 00 00 00 05 20 00 00 00 20 02 00 00 00 00 14 00 0b 00 00 00 01 01 00 00 00 00 00 05 04 00 00 00"; Check: IsAdminInstallMode
+Root: HKLM; Subkey: "Software\Classes\AppID\{{B7E4A1C2-9D30-4F58-8A16-3C5E7D90B214}"; ValueType: binary; ValueName: "AccessPermission"; ValueData: "01 00 04 90 14 00 00 00 24 00 00 00 00 00 00 00 34 00 00 00 01 02 00 00 00 00 00 05 20 00 00 00 20 02 00 00 01 02 00 00 00 00 00 05 20 00 00 00 20 02 00 00 02 00 34 00 02 00 00 00 00 00 18 00 03 00 00 00 01 02 00 00 00 00 00 05 20 00 00 00 20 02 00 00 00 00 14 00 03 00 00 00 01 01 00 00 00 00 00 05 04 00 00 00"; Check: IsAdminInstallMode
 
 [Run]
 ; Each Tetra started here says so (`--from-setup`, and 0 in `--after-update 0`): it starts itself

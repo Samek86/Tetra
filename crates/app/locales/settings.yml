@@ -2435,6 +2435,17 @@ settings.takeover_admin:
   ru: "Программы, запущенные от имени администратора, например Диспетчер задач, по-прежнему открывают Проводник"
   fr: "Les programmes exécutés en tant qu'administrateur, comme le Gestionnaire des tâches, ouvrent toujours l'Explorateur de fichiers"
   ko: "작업 관리자처럼 관리자 권한으로 실행되는 프로그램에서는 아직 파일 탐색기가 열립니다"
+settings.takeover_admin_all_users:
+  en: "Programs run as administrator, like Task Manager, still open File Explorer. Install Tetra for all users to change this"
+  zh-TW: "工作管理員等以系統管理員執行的程式還會用檔案總管開。為所有使用者安裝 Tetra 即可改變這一點"
+  zh-CN: "任务管理器等以管理员身份运行的程序仍会用文件资源管理器打开。为所有用户安装 Tetra 即可改变这一点"
+  de: "Als Administrator ausgeführte Programme wie der Task-Manager öffnen weiterhin den Datei-Explorer. Installieren Sie Tetra für alle Benutzer, um das zu ändern"
+  es: "Los programas que se ejecutan como administrador, como el Administrador de tareas, siguen abriendo el Explorador de archivos. Instale Tetra para todos los usuarios para cambiarlo"
+  pt-BR: "Programas executados como administrador, como o Gerenciador de Tarefas, ainda abrem o Explorador de Arquivos. Instale o Tetra para todos os usuários para mudar isso"
+  ja: "タスク マネージャーなど管理者として実行されるプログラムでは、まだエクスプローラーが開きます。すべてのユーザー向けに Tetra をインストールすると変更できます"
+  ru: "Программы, запущенные от имени администратора, например Диспетчер задач, по-прежнему открывают Проводник. Установите Tetra для всех пользователей, чтобы это изменить"
+  fr: "Les programmes exécutés en tant qu'administrateur, comme le Gestionnaire des tâches, ouvrent toujours l'Explorateur de fichiers. Installez Tetra pour tous les utilisateurs pour changer cela"
+  ko: "작업 관리자처럼 관리자 권한으로 실행되는 프로그램에서는 아직 파일 탐색기가 열립니다. 모든 사용자용으로 Tetra를 설치하면 바꿀 수 있습니다"
 settings.takeover_admin_fix:
   en: "Fix"
   zh-TW: "修正"

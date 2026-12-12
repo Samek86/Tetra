@@ -386,8 +386,9 @@ fn a_folder_to_exclude_is_found_by_name(cx: &mut TestAppContext) {
 
 /// Settings › Integration: while "Open folders in Arke" is on and programs running as
 /// administrator still open File Explorer, the setting's row says so with "Fix", which asks for
-/// approval again (#451, #629). Not while the setting is off, not once they reach Arke, and "Fix"
-/// can't be pressed while a prompt is up.
+/// approval again (#451, #629). Not while the setting is off, not once they reach Arke, "Fix"
+/// can't be pressed while a prompt is up, and a copy that may not register machine-wide gets no
+/// "Fix" at all.
 #[gpui::test]
 fn admin_programs_line_offers_a_fix_while_the_setting_is_on(cx: &mut TestAppContext) {
     use crate::platform::takeover::{
@@ -401,6 +402,7 @@ fn admin_programs_line_offers_a_fix_while_the_setting_is_on(cx: &mut TestAppCont
     let missing = AdminProgramsStatus {
         missing: true,
         busy: false,
+        fixable: true,
     };
     let jobs = cx.update(|_, cx| set_admin_programs_for_test(missing, cx));
     cx.dispatch_action(crate::workspace::OpenSettings);
@@ -434,6 +436,7 @@ fn admin_programs_line_offers_a_fix_while_the_setting_is_on(cx: &mut TestAppCont
             AdminProgramsStatus {
                 missing: true,
                 busy: true,
+                fixable: true,
             },
             cx,
         )
@@ -449,6 +452,18 @@ fn admin_programs_line_offers_a_fix_while_the_setting_is_on(cx: &mut TestAppCont
     let _ = cx.update(|_, cx| set_admin_programs_for_test(AdminProgramsStatus::default(), cx));
     cx.run_until_parked();
     assert!(cx.debug_bounds("takeover-admin-fix").is_none(), "reached");
+
+    // A copy that may not register machine-wide gets the explanation, not a "Fix" button.
+    let unfixable = AdminProgramsStatus {
+        fixable: false,
+        ..missing
+    };
+    let _ = cx.update(|_, cx| set_admin_programs_for_test(unfixable, cx));
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("takeover-admin-fix").is_none(),
+        "no Fix where it could only be refused"
+    );
 
     let _ = cx.update(|_, cx| set_admin_programs_for_test(missing, cx));
     turn(cx, false);

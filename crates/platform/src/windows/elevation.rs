@@ -215,7 +215,7 @@ fn process_elevated(process: HANDLE) -> Option<bool> {
 }
 
 /// The string form (`S-1-5-21-…`) of the SID at `sid`, a valid SID.
-fn sid_text(sid: windows::Win32::Security::PSID) -> Option<String> {
+pub(crate) fn sid_text(sid: windows::Win32::Security::PSID) -> Option<String> {
     use windows::Win32::Foundation::{HLOCAL, LocalFree};
     use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
     let mut text = windows::core::PWSTR::null();

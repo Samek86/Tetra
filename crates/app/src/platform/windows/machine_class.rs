@@ -1,19 +1,29 @@
 //! Arke's COM class for programs running as administrator (#451, #629): the machine-wide
-//! registration (`arke_core::folder_handler::machine`) for every copy the installer didn't install
-//! for all users, written with administrator approval.
+//! registration (`arke_core::folder_handler::machine`), written with administrator approval.
+//!
+//! Only a copy whose exe and folder administrators alone can write may register machine-wide
+//! or start itself elevated for it ([`MachineClass::admin_write_only`]). A per-user install
+//! never does: the class would point every account at a binary one user can replace, and the
+//! approval prompt would run that binary as administrator. Its per-user registration is
+//! unaffected; only programs running as administrator keep opening File Explorer, and Settings
+//! says so, without a "Fix" that could not work.
 //!
 //! - Turning "Open folders in Arke" on asks once for approval (UAC) when the machine-wide class
-//!   doesn't reach this Arke. Declined, the setting is on all the same; only programs running as
-//!   administrator keep opening File Explorer, and Settings says so in the setting's row, with a
-//!   "Fix" button that asks again ([`fix`]).
-//! - Turning it off, or removing Arke, asks once to remove what Arke wrote for this exe. Declined,
-//!   it stays: on its own it opens nothing, as only the folder verbs of an account with the setting
-//!   on name the class, and [`run_job`] copes with it next time.
+//!   doesn't reach this Arke and this copy may register it. Declined, the setting is on all the
+//!   same; only programs running as administrator keep opening File Explorer, and Settings says
+//!   so in the setting's row, with a "Fix" button that asks again ([`fix`]).
+//! - Turning it off, or removing Arke, asks once to remove what Arke wrote for this exe, when
+//!   this copy may. Declined, it stays: on its own it opens nothing, as only the folder verbs of
+//!   an account with the setting on name the class, and [`run_job`] copes with it next time. A
+//!   registration an older Arke wrote for a per-user copy stays too, and is logged: removing it
+//!   would mean elevating the very exe a user can replace, so an administrator removes the keys
+//!   by hand, or an all-users install overwrites them.
 //! - An all-users install already has the installer's registration: nothing is asked or changed.
 //! - Arke itself never runs as administrator. A separate, short run of the same exe does the
 //!   writing ([`run_cli`]): `tetra.exe --register-elevated "<exe>"` or `--unregister-elevated
-//!   "<exe>"`. It accepts exactly one argument, which must name its own exe, writes or deletes
-//!   only the keys of Arke's class, and exits.
+//!   "<exe>"`. It accepts exactly one argument, which must name its own exe, refuses unless the
+//!   exe and its folder are administrators' alone to write, writes or deletes only the keys of
+//!   Arke's class, and exits.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -36,8 +46,12 @@ const FAILED: u8 = 1;
 pub(crate) trait MachineClass: Send + Sync {
     /// What is registered now. Reads only; no prompt.
     fn status(&self) -> Machine;
+    /// Whether this copy may register machine-wide or start itself elevated for it: its exe
+    /// and folder are writable by administrators alone. Reads only; no prompt.
+    fn admin_write_only(&self) -> bool;
     /// Asks for administrator approval and registers (`true`) or unregisters this exe's class.
-    /// Whether it was done; declined or failed (logged) is `false`. Blocking.
+    /// Whether it was done; declined or failed (logged) is `false`. Blocking. Never asked of a
+    /// copy that is not [`Self::admin_write_only`].
     fn change(&self, register: bool) -> bool;
 }
 
@@ -58,7 +72,25 @@ impl MachineClass for SystemMachine {
         machine::read(&super::registry::MachineRegistry, &self.exe, &exists)
     }
 
+    fn admin_write_only(&self) -> bool {
+        super::admin_writable::exe_admin_write_only(&self.exe)
+    }
+
     fn change(&self, register: bool) -> bool {
+        if !self.admin_write_only() {
+            // run_job never asks this of such a copy; refuse here too, so no caller can
+            // elevate an exe a standard user can replace.
+            log::warn!(
+                "machine-wide COM class: not {}: {} is not writable by administrators alone",
+                if register {
+                    "registering"
+                } else {
+                    "unregistering"
+                },
+                self.exe.display()
+            );
+            return false;
+        }
         let flag = if register {
             REGISTER_ARG
         } else {
@@ -106,30 +138,48 @@ pub(crate) const fn job_after(last: Option<bool>, now: bool) -> Option<Job> {
     }
 }
 
-/// Does `job`, asking for approval only when it changes something. Returns whether programs
-/// running as administrator still miss this Arke afterwards, and "Fix" would change that.
-/// Blocking.
-pub(crate) fn run_job(machine: &dyn MachineClass, job: Job) -> bool {
+/// Does `job`, asking for approval only when it changes something and this copy may change
+/// it. Returns what Settings shows afterwards ([`Status`], not busy). A copy a standard user
+/// can replace is never asked to elevate: registering is refused, and a registration an older
+/// Arke wrote for it is left where it is and logged, since removing it would elevate the same
+/// replaceable exe. Blocking.
+pub(crate) fn run_job(machine: &dyn MachineClass, job: Job) -> Status {
     let now = machine.status();
+    let may = machine.admin_write_only();
+    if !may && now.ours() {
+        log::warn!(
+            "machine-wide COM class: a registration Arke wrote is there, but this copy is not \
+             writable by administrators alone, so Arke neither uses the approval prompt to \
+             change it nor removes it; an administrator can delete the class and AppID keys \
+             under HKLM\\Software\\Classes, or an all-users install overwrites them"
+        );
+    }
     let ask = match job {
         Job::Check => None,
-        Job::Register => now.wants_register().then_some(true),
-        Job::Unregister => now.wants_unregister().then_some(false),
+        Job::Register => (may && now.wants_register()).then_some(true),
+        Job::Unregister => (may && now.wants_unregister()).then_some(false),
     };
     let after = match ask {
         Some(register) if machine.change(register) => machine.status(),
         _ => now,
     };
-    after.wants_register()
+    Status {
+        missing: after.wants_register(),
+        busy: false,
+        fixable: may,
+    }
 }
 
 /// What Settings shows about it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Status {
-    /// Programs running as administrator miss this Arke, and "Fix" would change that.
+    /// Programs running as administrator miss this Arke.
     pub(crate) missing: bool,
     /// A job runs (an approval prompt may be up).
     pub(crate) busy: bool,
+    /// "Fix" would change that: this copy may register machine-wide. Without it the line
+    /// explains instead of offering a button that could only be refused.
+    pub(crate) fixable: bool,
 }
 
 impl Status {
@@ -155,17 +205,11 @@ pub(crate) fn start(machine: Arc<dyn MachineClass>, cx: &mut App) -> flume::Send
     let (jobs, queue) = flume::unbounded::<Job>();
     let (status_tx, statuses) = flume::unbounded::<Status>();
     crate::platform::spawn_thread("machine-com-class", move || {
-        let mut missing = false;
+        let mut last = Status::default();
         while let Ok(job) = queue.recv() {
-            let _ = status_tx.send(Status {
-                missing,
-                busy: true,
-            });
-            missing = run_job(&*machine, job);
-            let _ = status_tx.send(Status {
-                missing,
-                busy: false,
-            });
+            let _ = status_tx.send(Status { busy: true, ..last });
+            last = run_job(&*machine, job);
+            let _ = status_tx.send(last);
         }
     });
     cx.set_global(State {
@@ -207,7 +251,8 @@ pub(crate) fn set_for_test(status: Status, cx: &mut App) -> flume::Receiver<Job>
 }
 
 /// Removing Arke: removes what Arke registered machine-wide for `exe` (one approval prompt when
-/// there is something). Declined, it stays (see the module's notes). Blocking.
+/// there is something and this copy may). Declined, or a copy a standard user can replace, it
+/// stays (see the module's notes). Blocking.
 pub(crate) fn remove_for_uninstall(exe: &Path) {
     let _ = run_job(&SystemMachine::new(exe.to_path_buf()), Job::Unregister);
 }
@@ -236,13 +281,24 @@ pub(crate) enum Refused {
     /// Not the exe running: the run only ever registers itself.
     #[error("not this exe")]
     NotThisExe,
+    /// The exe or its folder is writable by a standard user: registering it machine-wide
+    /// would point every account at a binary one user can replace.
+    #[error("the exe is not writable by administrators alone")]
+    UserWritable,
 }
 
 /// Checks the elevated run's command line (`args` with the program first) against its own exe
 /// `own`: one of the two flags, then exactly one absolute `.exe` path without a quote that names
 /// `own` (letter case aside). Anything else is refused, so the run can't be made to register
-/// another program machine-wide, or a copy that keeps the registry alone (`portable`).
-pub(crate) fn parse(args: &[String], own: &Path, portable: bool) -> Result<Elevated, Refused> {
+/// another program machine-wide, a copy that keeps the registry alone (`portable`), or a copy
+/// a standard user can replace (`admin_write_only` is false): this run is already elevated, so
+/// its refusal is the second lock behind the copy that asked for approval never asking.
+pub(crate) fn parse(
+    args: &[String],
+    own: &Path,
+    portable: bool,
+    admin_write_only: bool,
+) -> Result<Elevated, Refused> {
     let [_, flag, path] = args else {
         return Err(Refused::Arguments);
     };
@@ -263,6 +319,9 @@ pub(crate) fn parse(args: &[String], own: &Path, portable: bool) -> Result<Eleva
     }
     if !path.as_os_str().eq_ignore_ascii_case(own.as_os_str()) {
         return Err(Refused::NotThisExe);
+    }
+    if !admin_write_only {
+        return Err(Refused::UserWritable);
     }
     // The run's own path from here on, not the argument.
     let exe = own.to_path_buf();
@@ -295,7 +354,12 @@ pub(crate) fn run_cli(args: &[String]) -> Option<std::process::ExitCode> {
         return None;
     }
     let code = match std::env::current_exe() {
-        Ok(own) => match parse(args, &own, crate::paths::is_portable()) {
+        Ok(own) => match parse(
+            args,
+            &own,
+            crate::paths::is_portable(),
+            super::admin_writable::exe_admin_write_only(&own),
+        ) {
             Ok(job) => perform(&super::registry::MachineRegistry, &job),
             Err(_) => REFUSED,
         },
@@ -324,7 +388,7 @@ pub(super) mod tests {
     #[test]
     fn the_elevated_run_only_takes_its_own_exe() {
         let own = Path::new(EXE);
-        let parse = |list: &[&str]| parse(&args(list), own, false);
+        let parse = |list: &[&str]| parse(&args(list), own, false, true);
         assert_eq!(
             parse(&["tetra.exe", REGISTER_ARG, EXE]),
             Ok(Elevated::Register(own.to_path_buf()))
@@ -367,9 +431,18 @@ pub(super) mod tests {
             assert_eq!(parse(list), Err(why), "{list:?}");
         }
         assert_eq!(
-            super::parse(&args(&["tetra.exe", REGISTER_ARG, EXE]), own, true),
+            super::parse(&args(&["tetra.exe", REGISTER_ARG, EXE]), own, true, true),
             Err(Refused::Portable)
         );
+        // A copy a standard user can replace is refused either way, registering or removing:
+        // this run is already elevated, so it must not act for such an exe at all.
+        for flag in [REGISTER_ARG, UNREGISTER_ARG] {
+            assert_eq!(
+                super::parse(&args(&["tetra.exe", flag, EXE]), own, false, false),
+                Err(Refused::UserWritable),
+                "{flag}"
+            );
+        }
     }
 
     /// The elevated run writes the class for its exe and removes it again; the registry here is
@@ -399,6 +472,8 @@ pub(super) mod tests {
         pub(crate) reg: MemoryRegistry,
         exe: PathBuf,
         pub(crate) approve: AtomicBool,
+        /// Whether this copy's exe and folder are administrators' alone to write.
+        pub(crate) admin_write_only: AtomicBool,
         /// Each prompt: `true` to register, `false` to unregister.
         pub(crate) asked: Mutex<Vec<bool>>,
     }
@@ -409,6 +484,7 @@ pub(super) mod tests {
                 reg: MemoryRegistry::default(),
                 exe: PathBuf::from(EXE),
                 approve: AtomicBool::new(approve),
+                admin_write_only: AtomicBool::new(true),
                 asked: Mutex::new(Vec::new()),
             }
         }
@@ -417,6 +493,10 @@ pub(super) mod tests {
     impl MachineClass for FakeMachine {
         fn status(&self) -> Machine {
             machine::read(&self.reg, &self.exe, &|_: &Path| true)
+        }
+
+        fn admin_write_only(&self) -> bool {
+            self.admin_write_only.load(Ordering::SeqCst)
         }
 
         fn change(&self, register: bool) -> bool {
@@ -439,11 +519,17 @@ pub(super) mod tests {
     #[test]
     fn asks_only_when_something_changes() {
         let fake = FakeMachine::new(false);
-        assert!(run_job(&fake, Job::Check), "nothing registered: missing");
+        assert!(
+            run_job(&fake, Job::Check).missing,
+            "nothing registered: missing"
+        );
         assert!(fake.asked.lock().is_empty(), "a check never asks");
-        assert!(run_job(&fake, Job::Register), "declined: still missing");
+        assert!(
+            run_job(&fake, Job::Register).missing,
+            "declined: still missing"
+        );
         assert_eq!(*fake.asked.lock(), [true]);
-        assert!(run_job(&fake, Job::Unregister), "still missing");
+        assert!(run_job(&fake, Job::Unregister).missing, "still missing");
         assert_eq!(
             fake.asked.lock().len(),
             1,
@@ -451,8 +537,8 @@ pub(super) mod tests {
         );
 
         fake.approve.store(true, Ordering::SeqCst);
-        assert!(!run_job(&fake, Job::Register), "approved: reached");
-        assert!(!run_job(&fake, Job::Register), "already there");
+        assert!(!run_job(&fake, Job::Register).missing, "approved: reached");
+        assert!(!run_job(&fake, Job::Register).missing, "already there");
         assert_eq!(*fake.asked.lock(), [true, true]);
         run_job(&fake, Job::Unregister);
         assert_eq!(*fake.asked.lock(), [true, true, false]);
@@ -471,10 +557,39 @@ pub(super) mod tests {
         fake.reg.put(app_id, "RunAs", machine::RUN_AS);
         for exe in [EXE, r"C:\Program Files\Arke\tetra.exe"] {
             fake.reg.put(SERVER, "", &format!("\"{exe}\""));
-            assert!(!run_job(&fake, Job::Register), "{exe}");
-            assert!(!run_job(&fake, Job::Unregister), "{exe}");
+            assert!(!run_job(&fake, Job::Register).missing, "{exe}");
+            assert!(!run_job(&fake, Job::Unregister).missing, "{exe}");
         }
         assert!(fake.asked.lock().is_empty());
+    }
+
+    /// A per-user copy is never asked to elevate, turning on or off, and Settings' line has
+    /// no "Fix" for it. A registration an older Arke wrote for it is left where it is, not
+    /// removed by elevating the replaceable exe.
+    #[test]
+    fn a_user_writable_copy_is_never_asked() {
+        let fake = FakeMachine::new(true);
+        fake.admin_write_only.store(false, Ordering::SeqCst);
+        let status = run_job(&fake, Job::Register);
+        assert!(status.missing, "programs run as administrator miss it");
+        assert!(!status.fixable, "and Fix could not change that");
+        assert!(fake.asked.lock().is_empty(), "never asked to elevate");
+        assert_eq!(fake.reg.text(SERVER, ""), None, "nothing registered");
+
+        // What an older Arke registered for this copy: still reached, still not touched.
+        let job = Elevated::Register(PathBuf::from(EXE));
+        assert_eq!(perform(&fake.reg, &job), 0);
+        let status = run_job(&fake, Job::Check);
+        assert!(!status.missing, "the old registration still reaches it");
+        run_job(&fake, Job::Unregister);
+        assert!(
+            fake.asked.lock().is_empty(),
+            "not asked to remove it either"
+        );
+        assert!(
+            fake.reg.text(SERVER, "").is_some(),
+            "left for an administrator to remove"
+        );
     }
 
     #[test]
@@ -482,6 +597,7 @@ pub(super) mod tests {
         let missing = Status {
             missing: true,
             busy: false,
+            fixable: true,
         };
         assert!(missing.shows_line(true));
         assert!(!missing.shows_line(false));
@@ -503,6 +619,7 @@ pub(super) mod tests {
             != (Status {
                 missing: true,
                 busy: false,
+                fixable: true,
             })
         {
             cx.run_until_parked();

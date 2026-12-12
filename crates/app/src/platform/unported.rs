@@ -155,10 +155,12 @@ pub(crate) mod takeover {
     /// What Settings shows about programs run as administrator.
     #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
     pub(crate) struct AdminProgramsStatus {
-        /// Programs running as administrator miss this Arke, and "Fix" would change that.
+        /// Programs running as administrator miss this Arke.
         pub(crate) missing: bool,
         /// A job runs (an approval prompt may be up).
         pub(crate) busy: bool,
+        /// "Fix" would change that.
+        pub(crate) fixable: bool,
     }
 
     impl AdminProgramsStatus {

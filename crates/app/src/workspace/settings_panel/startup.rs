@@ -127,8 +127,9 @@ pub(super) fn single_window(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> Any
 }
 
 /// "Open folders in Arke". While it is on but programs running as administrator still open File
-/// Explorer (the approval to register Arke for them was declined, or the setting was on before
-/// Arke asked), a line under it says so, with "Fix" to ask again (#451, #629).
+/// Explorer (the approval to register Arke for them was declined, or this copy may not register
+/// for them), a line under it says so, with "Fix" to ask again where that could work
+/// (#451, #629).
 pub(super) fn takeover(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
     let on = p.s.open_folders_in_arke;
     let row = card(
@@ -163,10 +164,23 @@ fn sync_failed_line(row: AnyElement, cx: &App) -> AnyElement {
 }
 
 /// `row` with the line about programs running as administrator under it, while it applies.
+/// A copy a standard user can replace cannot register for them, so its line says what would
+/// change that (an all-users install) instead of offering a "Fix" that could only be refused.
 fn admin_line(row: AnyElement, on: bool, cx: &App) -> AnyElement {
     let status = crate::platform::takeover::admin_programs_status(cx);
     if !status.shows_line(on) {
         return row;
+    }
+    if !status.fixable {
+        return div()
+            .flex()
+            .flex_col()
+            .child(row)
+            .child(sub_row(
+                t!("settings.takeover_admin_all_users"),
+                div().into_any_element(),
+            ))
+            .into_any_element();
     }
     let fix = crate::components::Button::new(
         "takeover-admin-fix",

@@ -36,6 +36,8 @@ pub const CLASSES: &str = r"Software\Classes";
 pub const BACKUP_FILE: &str = "folder-handler-backup.json";
 /// `REG_SZ`.
 pub const REG_SZ: u32 = 1;
+/// `REG_BINARY`.
+pub const REG_BINARY: u32 = 3;
 
 /// The Win+E handler's class id.
 const WIN_E_CLSID: &str = "{52205fd8-5dfb-447d-801a-d0b52f2e83e1}";
@@ -94,6 +96,15 @@ impl RegValue {
             .flat_map(u16::to_le_bytes)
             .collect();
         Self { kind: REG_SZ, data }
+    }
+
+    /// A `REG_BINARY` value.
+    #[must_use]
+    pub fn binary(data: Vec<u8>) -> Self {
+        Self {
+            kind: REG_BINARY,
+            data,
+        }
     }
 
     /// The text of a `REG_SZ` value (without the terminator).
@@ -255,10 +266,11 @@ fn classes_key(rest: &str) -> String {
 /// Every value Arke writes for the exe at `exe`; the Win+E class only with `win_e`. `mode` says
 /// how the folder verbs reach Arke; the COM class's registration is written either way, so
 /// whether COM works can be checked before the verbs rely on it. The values are written in this
-/// order: in COM mode each verb's `DelegateExecute` comes before its command, so no moment has
-/// Arke's command under the verb without Arke's class id next to it (#540).
+/// order: the COM class first, so no verb ever names a class that is not registered yet, then in
+/// COM mode each verb's `DelegateExecute` before its command, so no moment has Arke's command
+/// under the verb without Arke's class id next to it (#540).
 fn specs(exe: &Path, win_e: bool, mode: VerbMode) -> Vec<Spec> {
-    let mut out = Vec::new();
+    let mut out = vec![com_class_spec(exe)];
     for verb in FOLDER_VERBS {
         let key = classes_key(&format!(r"Folder\shell\{verb}\command"));
         let command = Spec {
@@ -283,7 +295,6 @@ fn specs(exe: &Path, win_e: bool, mode: VerbMode) -> Vec<Spec> {
             VerbMode::Command => out.extend([command, delegate]),
         }
     }
-    out.push(com_class_spec(exe));
     if win_e {
         out.extend(win_e_specs(exe));
     }
@@ -521,7 +532,13 @@ pub fn com_server(
 /// again: once COM failed to start an exe that was gone, it keeps answering "Class not
 /// registered" for the class, even after the value names an exe that is there, until the key
 /// is created anew (ARM 12-04, #750, #793). Deleting first also drops a value of another type;
-/// the backup never takes the old value for one to put back.
+/// the backup never takes a broken old value for one to put back.
+///
+/// The backup is recorded and saved before anything is deleted: a usable value somebody else
+/// registered (another program's, with no backup entry yet) becomes the value to put back, so
+/// the delete cannot destroy it unrecorded. If deleting or rewriting then fails, the value that
+/// was there is written back before the error is returned, so the folder verbs never keep
+/// naming a class that is missing because the repair half-ran.
 ///
 /// # Errors
 /// As [`apply`].
@@ -534,10 +551,82 @@ pub fn repair_com_class(
     check_allowed(&key)?;
     // The delete below must not happen when the backup is unreadable: register_com_class would
     // fail after it, leaving no class and no usable record of what to put back.
-    let _ = store.load()?;
-    reg.delete_value(&key, "")?;
-    reg.delete_key_if_empty(&key)?;
-    register_com_class(reg, store, exe)
+    let loaded = store.load()?;
+    let current = reg.read(&key, "")?;
+    record_com_class_before_delete(reg, store, exe, &key, current.as_ref(), loaded)?;
+    let done = reg
+        .delete_value(&key, "")
+        .and_then(|()| reg.delete_key_if_empty(&key).map(drop))
+        .and_then(|()| register_com_class(reg, store, exe));
+    if done.is_err()
+        && let Some(prior) = &current
+        && let Err(err) = reg.write(&key, "", prior)
+    {
+        log::warn!("folder handler: cannot put the COM class back after a failed repair: {err}");
+    }
+    done
+}
+
+/// Saves the COM class's backup entry before [`repair_com_class`] deletes the registration:
+/// `current`, when it is a usable registration of somebody else's (a quoted exe command Arke
+/// didn't write), is recorded as the value to put back. Arke's own command and a broken value
+/// (another type, unquoted) are not: putting either back would restore Arke or the breakage.
+/// `loaded` is the backup as read; a missing backup is created and saved either way, so the
+/// record exists before the delete, not after it.
+fn record_com_class_before_delete(
+    reg: &dyn Registry,
+    store: &dyn BackupStore,
+    exe: &Path,
+    key: &str,
+    current: Option<&RegValue>,
+    loaded: Option<Backup>,
+) -> Result<(), Error> {
+    let spec = com_class_spec(exe);
+    let foreign = current.filter(|value| {
+        !spec.pattern.matches(value)
+            && value
+                .as_sz()
+                .is_some_and(|text| command_exe(&text, "").is_some())
+    });
+    let mut dirty = loaded.is_none();
+    let mut backup = loaded.unwrap_or_else(|| Backup {
+        version: 1,
+        ..Backup::default()
+    });
+    if let Some(entry) = backup
+        .entries
+        .iter_mut()
+        .find(|e| e.key == key && e.value.is_empty())
+    {
+        if let Some(foreign) = foreign
+            && entry.prior.as_ref() != Some(foreign)
+        {
+            entry.prior = Some(foreign.clone());
+            dirty = true;
+        }
+        if entry.ours != spec.pattern {
+            entry.ours = spec.pattern.clone();
+            dirty = true;
+        }
+    } else {
+        backup.entries.push(BackupEntry {
+            key: key.to_owned(),
+            value: String::new(),
+            ours: spec.pattern.clone(),
+            prior: foreign.cloned(),
+        });
+        dirty = true;
+    }
+    for key in chain(key) {
+        if !backup.created_keys.contains(&key) && !reg.key_exists(&key)? {
+            backup.created_keys.push(key);
+            dirty = true;
+        }
+    }
+    if dirty {
+        store.save(&backup)?;
+    }
+    Ok(())
 }
 
 /// Saves what is there before each of `specs` to the backup (before the first write), then writes
@@ -1144,6 +1233,94 @@ mod tests {
         reg.delete_value(COM_SERVER, "Leftover").unwrap();
         restore(&reg, &backup).unwrap();
         assert!(reg.snapshot().is_empty(), "{:?}", reg.snapshot());
+    }
+
+    /// The repair records a usable registration of somebody else's in the backup before
+    /// deleting it, even when the backup had no entry for the class (the installer's, another
+    /// copy's, a lost backup): turning off puts that registration back, not nothing.
+    #[test]
+    fn repairing_records_a_foreign_com_registration_before_deleting_it() {
+        let reg = MemoryRegistry::default();
+        let backup = MemoryBackup::default();
+        reg.put(COM_SERVER, "", r#""D:\Other\fm.exe""#);
+
+        repair_com_class(&reg, &backup, exe()).unwrap();
+        assert_eq!(reg.text(COM_SERVER, "").unwrap(), format!(r#""{EXE}""#));
+        let entry = backup
+            .load()
+            .unwrap()
+            .unwrap()
+            .entries
+            .into_iter()
+            .find(|e| e.key == COM_SERVER)
+            .unwrap();
+        assert_eq!(
+            entry.prior.and_then(|v| v.as_sz()).as_deref(),
+            Some(r#""D:\Other\fm.exe""#),
+            "recorded before the delete, not destroyed by it"
+        );
+
+        restore(&reg, &backup).unwrap();
+        assert_eq!(
+            reg.text(COM_SERVER, "").as_deref(),
+            Some(r#""D:\Other\fm.exe""#),
+            "turning off puts the other registration back"
+        );
+    }
+
+    /// When rewriting the class fails after the delete, the value that was there goes back
+    /// before the error returns: the verbs never keep naming a missing class because the
+    /// repair half-ran.
+    #[test]
+    fn a_failed_repair_puts_the_com_registration_back() {
+        /// A registry whose first write fails, as a refused registry call would.
+        struct FailFirstWrite {
+            reg: MemoryRegistry,
+            failed: std::sync::atomic::AtomicBool,
+        }
+        impl Registry for FailFirstWrite {
+            fn read(&self, key: &str, value: &str) -> Result<Option<RegValue>, Error> {
+                self.reg.read(key, value)
+            }
+            fn key_exists(&self, key: &str) -> Result<bool, Error> {
+                self.reg.key_exists(key)
+            }
+            fn write(&self, key: &str, value: &str, data: &RegValue) -> Result<(), Error> {
+                if !self.failed.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                    return Err(Error::Registry("refused".into()));
+                }
+                self.reg.write(key, value, data)
+            }
+            fn delete_value(&self, key: &str, value: &str) -> Result<(), Error> {
+                self.reg.delete_value(key, value)
+            }
+            fn delete_key_if_empty(&self, key: &str) -> Result<bool, Error> {
+                self.reg.delete_key_if_empty(key)
+            }
+        }
+        let reg = FailFirstWrite {
+            reg: MemoryRegistry::default(),
+            failed: std::sync::atomic::AtomicBool::new(false),
+        };
+        let backup = MemoryBackup::default();
+        reg.reg.put(COM_SERVER, "", r#""D:\Other\fm.exe""#);
+
+        assert!(repair_com_class(&reg, &backup, exe()).is_err());
+        assert_eq!(
+            reg.reg.text(COM_SERVER, "").as_deref(),
+            Some(r#""D:\Other\fm.exe""#),
+            "the deleted registration is back"
+        );
+    }
+
+    /// The class is written before the verbs that name it, in both verb modes: no moment has
+    /// a `DelegateExecute` pointing at a class that is not registered yet.
+    #[test]
+    fn the_com_class_is_written_before_the_verbs() {
+        for mode in [VerbMode::Com, VerbMode::Command] {
+            let specs = specs(exe(), true, mode);
+            assert_eq!(specs[0].key, COM_SERVER, "{mode:?}");
+        }
     }
 
     #[test]

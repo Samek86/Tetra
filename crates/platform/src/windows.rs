@@ -2,6 +2,7 @@
 //! module wraps one part of the system (the Recycle Bin, the shell's menus, network shares...);
 //! the plain system queries are here.
 
+pub mod admin_writable;
 pub mod app_id;
 pub(crate) mod bin_evict;
 pub(crate) mod bin_usage;
@@ -157,6 +158,9 @@ pub enum ElevateError {
     /// Windows started it but returned no process handle.
     #[error("no process")]
     NoProcess,
+    /// System32 could not be found to start it in, so it was not started at all.
+    #[error("no system directory")]
+    NoSystemDirectory,
     /// It did not exit within two minutes.
     #[error("timed out")]
     TimedOut,
@@ -164,8 +168,13 @@ pub enum ElevateError {
 
 /// Runs `exe` elevated (UAC prompt) and waits for it to exit.
 /// Returns the exit code; a cancelled prompt is `Err`. Call from a background thread.
+///
+/// The elevated run starts in System32, never in this process's working folder or the exe's:
+/// the working folder is first in the DLL search order, and an elevated run must not load a
+/// DLL a standard user planted where the caller happened to stand.
 pub fn run_elevated(exe: &Path, args: &str) -> Result<u32, ElevateError> {
     use windows::Win32::Foundation::WAIT_OBJECT_0;
+    use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
     use windows::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
     use windows::Win32::UI::Shell::SEE_MASK_NOCLOSEPROCESS;
     use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
@@ -174,6 +183,14 @@ pub fn run_elevated(exe: &Path, args: &str) -> Result<u32, ElevateError> {
     let verb = wide("runas");
     let file = wide(exe.as_os_str());
     let params = wide(args);
+    let mut system = vec![0u16; 512];
+    // SAFETY: the buffer is valid for its whole length, which the wrapper passes as the size.
+    let len = unsafe { GetSystemDirectoryW(Some(&mut system)) } as usize;
+    if len == 0 || len >= system.len() {
+        return Err(ElevateError::NoSystemDirectory);
+    }
+    system.truncate(len);
+    system.push(0);
     // SAFETY: initializes STA on this background thread; ShellExecuteEx needs COM.
     let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
     let mut info = SHELLEXECUTEINFOW {
@@ -182,6 +199,7 @@ pub fn run_elevated(exe: &Path, args: &str) -> Result<u32, ElevateError> {
         lpVerb: PCWSTR(verb.as_ptr()),
         lpFile: PCWSTR(file.as_ptr()),
         lpParameters: PCWSTR(params.as_ptr()),
+        lpDirectory: PCWSTR(system.as_ptr()),
         nShow: SW_HIDE.0,
         ..Default::default()
     };
