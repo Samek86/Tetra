@@ -281,10 +281,12 @@ fn tab_goes_down_the_page(cx: &mut TestAppContext) {
     // The tiles are one stop, on the picked one: File Explorer on a first run. The language
     // tiles sit between Customize and the sections, so Tab may land there first.
     assert!(
-        at == t!("onboarding.source_title")
+        at == t!("settings.language")
+            || at == t!("settings.language_system")
+            || at == t!("onboarding.source_title")
             || at == Source::Explorer.label()
             || at == t!("welcome.source_arke"),
-        "the first section's choices come next: {at:?}"
+        "the language choices come next: {at:?}"
     );
     cx.simulate_keystrokes("shift-tab");
     assert_eq!(focused(cx), button(&customize));
