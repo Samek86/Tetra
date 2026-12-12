@@ -169,14 +169,14 @@ fn a_copy_finished_without_its_tab_is_still_undoable(cx: &mut TestAppContext) {
     close_windows(cx);
     go.send(()).unwrap();
     until(cx, "the copy is recorded", |cx| {
-        cx.update(|_, cx| {
+        cx.update(|cx| {
             crate::op_center::OpCenter::jobs(cx).iter().any(|job| {
                 matches!(job.state, crate::op_center::JobState::Done { .. }) && job.undo.is_some()
             })
         })
     });
     let undo =
-        cx.update(|_, cx| crate::explorer::UndoHistory::last(cx).map(|entry| entry.undo.clone()));
+        cx.update(|cx| crate::explorer::UndoHistory::last(cx).map(|entry| entry.undo.clone()));
     assert_eq!(
         undo,
         Some(crate::shell::Undo::Remove(vec![PathBuf::from(

@@ -13,6 +13,12 @@ use gpui::Focusable as _;
 const DEEP: &str = r"C:\top1\projects\clients\acme\reports";
 const OTHER: &str = r"C:\other";
 
+fn click(cx: &mut VisualTestContext, at: Point<Pixels>) {
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    cx.run_until_parked();
+}
+
 fn settle(cx: &mut VisualTestContext) {
     for _ in 0..4 {
         cx.update(|window, _| window.refresh());
