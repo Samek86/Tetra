@@ -959,6 +959,8 @@ fn cmd_sign_check() -> Result<()> {
 /// the public key is printed. Rotating the key means shipping a release that trusts both keys
 /// first (see `KEYS` in update_sig.rs), then signing with the new one.
 fn cmd_keygen(args: &[String]) -> Result<()> {
+    use std::io::Write as _;
+
     let path = args
         .first()
         .context("usage: cargo xtask keygen <secret-path>")?;
@@ -979,7 +981,6 @@ fn cmd_keygen(args: &[String]) -> Result<()> {
     let mut file = options
         .open(path)
         .with_context(|| format!("creating {path} (it must not exist yet)"))?;
-    use std::io::Write as _;
     file.write_all(secret.as_bytes())
         .with_context(|| format!("writing {path}"))?;
     println!("secret key written to {path} - keep it out of the repository");
