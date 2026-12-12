@@ -1,3 +1,5 @@
+_version: 2
+# UI text: batch rename.
 rename.title:
   en: Batch rename
   zh-TW: 批次重新命名

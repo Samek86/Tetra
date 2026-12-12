@@ -119,7 +119,7 @@ struct TitlePlace {
 /// them leaves it in place. `None` before a folder's title row was drawn.
 ///
 /// A window resized on a page since (maximized there) has a wider or narrower row than the
-/// folder's was: the box keeps to its middle as the folder's would, at the width the folder's
+/// folder's was: the box keeps to the right as the folder's would, at the width the folder's
 /// would have at rest, rather than stay where the old row had it.
 pub(crate) fn title_search_place(window: &Window, cx: &gpui::App) -> Option<(Pixels, Pixels)> {
     let place = cx.try_global::<PathBoxSlot>()?.title.get()?;
@@ -137,7 +137,7 @@ impl TitlePlace {
         let row = (self.row + grown).max(px(0.));
         let at_rest = (self.width - rest(self.row)).abs() < px(0.5);
         let width = if at_rest { rest(row) } else { self.width };
-        let inset = self.inset + (grown - (width - self.width)) / 2.;
+        let inset = self.inset + grown - (width - self.width);
         (inset.max(px(0.)), width)
     }
 }

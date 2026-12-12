@@ -314,19 +314,19 @@ fn dragging_settings_search_box_moves_the_window(cx: &mut TestAppContext) {
     assert_eq!(cx.window_moves(), 1, "typing, a drag selects text");
 }
 
-/// With the tabs in the title bar the pages' search box is in the paper, not the window's title
-/// row: a drag on it doesn't move the window.
+/// Tetra keeps the tab strip under the title row even with the title-bar place chosen, so the
+/// pages' search box stays in the title row: a drag on it moves the window.
 #[gpui::test]
-fn a_page_search_box_under_the_title_row_does_not_move_the_window(cx: &mut TestAppContext) {
+fn a_page_search_box_in_the_title_row_moves_the_window(cx: &mut TestAppContext) {
     let (_ws, _view, cx) = open_in_title(cx, 1500., NavPlace::SidebarTop);
     open_home(cx, false);
     settle(cx);
     drag_by(cx, "page-search", 20.);
-    assert_eq!(cx.window_moves(), 0);
+    assert_eq!(cx.window_moves(), 1);
 }
 
 /// A window resized on Home (maximized there) keeps Home's search box where a folder's is at the
-/// new size, centered as before, not where the folder's was before the resize.
+/// new size, right-aligned as before, not where the folder's was before the resize.
 #[gpui::test]
 fn a_page_search_box_follows_the_window_resized_on_the_page(cx: &mut TestAppContext) {
     let (_ws, _view, cx) = open(cx, 1200.);

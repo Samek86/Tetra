@@ -192,7 +192,8 @@ impl Explorer {
                         theme::line()
                     })
                     .cursor_pointer()
-                    .a11y_button(color_label(i))
+                    .a11y(gpui::Role::RadioButton, color_label(i))
+                    .aria_toggled(crate::a11y::toggled(selected))
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         this.pick_tag_color(i, window, cx);
                     }))
