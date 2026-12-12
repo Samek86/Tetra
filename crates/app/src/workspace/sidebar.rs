@@ -705,10 +705,6 @@ impl Sidebar {
 #[cfg(test)]
 impl Sidebar {
     /// The sidebar's folder trees.
-    #[expect(
-        dead_code,
-        reason = "the bookmarks bar reads the settings tree, not this view"
-    )]
     pub(crate) const fn tree(&self) -> &Tree {
         &self.tree
     }
