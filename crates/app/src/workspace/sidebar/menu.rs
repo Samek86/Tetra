@@ -106,6 +106,7 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::GearHidden { .. } => Icon::EyeOff,
         A::GearPreview { .. } => Icon::Preview,
         A::GearExtensions { .. } => Icon::FileExt,
+        A::GearFolderTree { .. } => Icon::Subfolders,
         A::SetSidebarPeek(_) => Icon::Sidebar,
         A::Layout(action) => return action.glyph(),
         A::CloseOtherTabs(_)
@@ -169,7 +170,8 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         | A::GearTakeover { .. }
         | A::GearHidden { .. }
         | A::GearPreview { .. }
-        | A::GearExtensions { .. } => {
+        | A::GearExtensions { .. }
+        | A::GearFolderTree { .. } => {
             return None;
         }
         A::MapDrive
@@ -299,6 +301,7 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         A::GearHidden { .. }
         | A::GearPreview { .. }
         | A::GearExtensions { .. }
+        | A::GearFolderTree { .. }
         | A::GearTakeover { .. } => 31,
         A::Layout(action) => 20 + action.group(),
     }
@@ -383,6 +386,7 @@ fn row_checked(action: &SidebarAction) -> bool {
             | SidebarAction::GearHidden { on: true }
             | SidebarAction::GearPreview { on: true }
             | SidebarAction::GearExtensions { on: true }
+            | SidebarAction::GearFolderTree { on: true }
     )
 }
 
@@ -1114,6 +1118,7 @@ impl Workspace {
             A::CloseSide(ix) if *ix == self.active => key("close_tab"),
             A::ReopenClosedTab => key("reopen_closed_tab"),
             A::OpenSettings => key("open_settings"),
+            A::GearFolderTree { .. } => key("toggle_folder_tree"),
             A::OpenBookmarkManager => key("open_bookmark_manager"),
             A::OpenCommandPalette => key("command_palette"),
             A::NewTab => key("go_to_folder"),
@@ -1406,6 +1411,7 @@ impl Workspace {
         let hidden = settings.as_ref().is_some_and(|s| s.show_hidden);
         let extensions = settings.as_ref().is_some_and(|s| s.show_extensions);
         let preview = settings.as_ref().is_some_and(|s| s.preview_pane);
+        let folder_tree = settings.as_ref().is_some_and(|s| s.show_folder_tree);
         let takeover = settings.as_ref().is_some_and(|s| s.open_folders_in_arke);
         vec![
             (
@@ -1431,6 +1437,10 @@ impl Workspace {
             (
                 t!("settings.preview").into_owned().into(),
                 SidebarAction::GearPreview { on: preview },
+            ),
+            (
+                t!("settings.show_folder_tree").into_owned().into(),
+                SidebarAction::GearFolderTree { on: folder_tree },
             ),
             (
                 t!("settings.takeover").into_owned().into(),

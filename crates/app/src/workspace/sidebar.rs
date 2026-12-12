@@ -192,6 +192,10 @@ pub(super) enum SidebarAction {
     GearExtensions {
         on: bool,
     },
+    /// The gear menu shows or hides the folder tree column. `on` is checked.
+    GearFolderTree {
+        on: bool,
+    },
     /// The title-bar menu editor (`toolbar_editor.rs`).
     EditToolbar,
     /// The bookmark manager, as a tab. A tab already showing it is focused.

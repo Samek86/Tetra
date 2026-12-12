@@ -322,6 +322,9 @@ impl Workspace {
                     s.update(|st| st.show_extensions = !st.show_extensions, cx);
                 });
             }
+            SidebarAction::GearFolderTree { .. } => {
+                self.toggle_folder_tree(&super::super::ToggleFolderTree, window, cx);
+            }
             SidebarAction::ShowShelf => self.open_file_basket(cx),
             SidebarAction::OpenWatch => crate::watch::open(cx),
             SidebarAction::OpenCommandPalette => {

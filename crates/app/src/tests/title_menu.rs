@@ -246,9 +246,15 @@ fn the_settings_gear_opens_a_menu_first(cx: &mut TestAppContext) {
     assert!(has(&t!("settings.accent")), "{rows:?}");
     assert!(has(&t!("settings.tabs")), "{rows:?}");
     assert!(has(&t!("settings.takeover")), "{rows:?}");
+    assert!(has(&t!("settings.show_folder_tree")), "{rows:?}");
     assert!(!has(&t!("settings.theme_light")), "{rows:?}");
     assert!(rows.contains(&open), "{rows:?}");
     assert_eq!(shown_page(cx), None, "the page stays closed");
+    // The folder tree switch flips the column, like Ctrl+Shift+E.
+    super::side_menus::pick(cx, &t!("settings.show_folder_tree"));
+    settle(cx);
+    assert!(crate::theme::folder_tree_open());
+    click_drawn(cx, "open-settings");
     super::side_menus::pick(cx, &theme);
     let themes = super::side_menus::labels(cx).expect("the theme list");
     for mode in [
