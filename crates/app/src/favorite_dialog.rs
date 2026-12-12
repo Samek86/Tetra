@@ -84,7 +84,7 @@ impl FavoriteDialog {
                 (
                     true,
                     id[..id.len().saturating_sub(1)].to_vec(),
-                    node.map(bookmarks::label_of).unwrap_or_default(),
+                    node.map_or_default(bookmarks::label_of),
                 )
             }
             None => (
@@ -190,7 +190,7 @@ impl FavoriteDialog {
             .when(selected, |row| row.bg(theme::wash_strong()))
             .hover(|style| style.bg(theme::wash()))
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                this.group = id.clone();
+                this.group.clone_from(&id);
                 this.making_group = false;
                 cx.notify();
             }))
