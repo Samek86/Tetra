@@ -530,7 +530,7 @@ fn chinese_file_names_sort_without_panic(cx: &mut TestAppContext) {
     let two = names.iter().position(|n| n == "報告_2.docx");
     let ten = names.iter().position(|n| n == "報告_10.docx");
     assert!(two < ten, "{names:?}");
-    let mut sorted = names.clone();
+    let mut sorted = names;
     sorted.sort();
     assert_eq!(
         sorted,

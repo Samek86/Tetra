@@ -872,9 +872,10 @@ mod tests {
     /// #629). Changing only Win+E asks nothing.
     #[gpui::test]
     fn the_machine_wide_class_follows_changes_made_while_running(cx: &mut TestAppContext) {
+        use machine_class::Job;
+
         // The worker is a real thread; its statuses wake the app from outside the test executor.
         cx.executor().allow_parking();
-        use machine_class::Job;
         let reg = Arc::new(MemoryRegistry::default());
         let backup = Arc::new(MemoryBackup::default());
         let (jobs, received) = flume::unbounded::<Job>();
