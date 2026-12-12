@@ -38,10 +38,16 @@ pub(crate) struct BasketWindow {
     focus: FocusHandle,
     store: gpui::Entity<ShelfStore>,
     selected: HashSet<String>,
+    /// The workspace window drops and transfers run in; refreshed each time the basket opens.
+    host: Option<gpui::WeakEntity<crate::workspace::Workspace>>,
 }
 
 impl BasketWindow {
-    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(
+        host: Option<gpui::WeakEntity<crate::workspace::Workspace>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         crate::workspace::apply_theme(window, cx);
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
@@ -51,6 +57,7 @@ impl BasketWindow {
             focus,
             store,
             selected: HashSet::new(),
+            host,
         }
     }
 
@@ -93,8 +100,6 @@ impl Render for BasketWindow {
         let items: Vec<ShelfItem> = self.store.read(cx).shelf().items().to_vec();
         let count = items.iter().filter(|item| !item.missing).count();
         // Files dropped anywhere on the window join the basket, as on the sidebar's Shelf row.
-        let host = crate::app_windows::last_window(cx)
-            .and_then(|host| host.update(cx, |_, _, cx| cx.entity().downgrade()).ok());
         let root = div()
             .id("file-basket")
             .a11y_lazy(gpui::Role::Dialog, || t!("basket.title").into_owned())
@@ -112,11 +117,11 @@ impl Render for BasketWindow {
             .child(hint())
             .child(list(items, &self.selected, cx))
             .child(footer(count, cx));
-        match host {
+        match &self.host {
             Some(ws) => root
                 .drop_target(crate::workspace::Workspace::shelf_drop_place(
                     "file-basket",
-                    ws,
+                    ws.clone(),
                 ))
                 .into_any_element(),
             None => root.into_any_element(),
@@ -126,9 +131,14 @@ impl Render for BasketWindow {
 
 /// Opens the basket, or brings it forward.
 pub(crate) fn open(cx: &mut App) {
+    let host = crate::app_windows::last_window(cx)
+        .and_then(|host| host.update(cx, |_, _, cx| cx.entity().downgrade()).ok());
     if let Some(open) = cx.try_global::<OpenBasket>().and_then(|slot| slot.0)
         && open
-            .update(cx, |_, window, _| window.activate_window())
+            .update(cx, |basket, window, _| {
+                basket.host = host.clone();
+                window.activate_window();
+            })
             .is_ok()
     {
         return;
@@ -166,7 +176,7 @@ pub(crate) fn open(cx: &mut App) {
                 // Always on top: files are dragged into the basket from other windows.
                 crate::platform::sys::make_topmost(hwnd);
             }
-            cx.new(|cx| BasketWindow::new(window, cx))
+            cx.new(|cx| BasketWindow::new(host, window, cx))
         },
     );
     match opened {
