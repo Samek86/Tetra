@@ -37,6 +37,11 @@ pub const MAX_BLOCKS: usize = 800;
 const MAX_TEXT: usize = 200_000;
 /// Rows kept from a document table.
 const MAX_TABLE_ROWS: usize = 300;
+/// Columns kept from a document table row (Word itself stops at 63).
+const MAX_TABLE_COLS: usize = 64;
+/// Tables nested in tables kept as tables; deeper ones flatten into the cell around them, so a
+/// crafted document can't stack table builders (and their row joins) without bound.
+const MAX_TABLE_DEPTH: usize = 16;
 /// Characters kept per table or sheet cell.
 const MAX_CELL: usize = 500;
 /// Rows of a sheet shown.
@@ -314,11 +319,43 @@ fn event_text(event: &Event) -> Option<String> {
     }
 }
 
-/// Appends up to `max` characters in total.
-fn push_capped(out: &mut String, text: &str, max: usize) {
-    let have = out.chars().count();
-    if have < max {
-        out.extend(text.chars().take(max - have));
+/// Text kept up to a character cap, counting as it grows. The count is carried along instead of
+/// recounting the whole string on every append: a part full of tiny text or character-reference
+/// events (`&#x41;` every few bytes) otherwise makes each append cost the cap again, which is
+/// quadratic in the number of events.
+#[derive(Default)]
+struct Capped {
+    text: String,
+    chars: usize,
+}
+
+impl Capped {
+    /// Appends up to `max` characters in total.
+    fn push(&mut self, text: &str, max: usize) {
+        if self.chars >= max {
+            return;
+        }
+        // Bytes bound characters, so a short enough append fits whole.
+        if self.text.len() + text.len() <= max {
+            self.chars += text.chars().count();
+            self.text.push_str(text);
+            return;
+        }
+        for ch in text.chars() {
+            if self.chars >= max {
+                break;
+            }
+            self.text.push(ch);
+            self.chars += 1;
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.text.is_empty()
+    }
+
+    fn is_full(&self, max: usize) -> bool {
+        self.chars >= max
     }
 }
 
@@ -500,7 +537,7 @@ struct Para {
 struct TableBuild {
     rows: Vec<Vec<String>>,
     row: Option<Vec<String>>,
-    cell: Option<String>,
+    cell: Option<Capped>,
 }
 
 #[expect(
@@ -512,8 +549,13 @@ struct DocParser<'s> {
     blocks: Vec<Block>,
     text_len: usize,
     full: bool,
+    /// Something was dropped to a cap but reading went on (a table row's extra columns).
+    truncated: bool,
     para: Option<Para>,
     tables: Vec<TableBuild>,
+    /// Tables past [`MAX_TABLE_DEPTH`], flattened into the cell around them: their rows and
+    /// cells don't act on the table that is really open, only their paragraph text lands there.
+    suppressed_tables: usize,
     in_ppr: bool,
     in_rpr: bool,
     in_numpr: bool,
@@ -594,15 +636,21 @@ impl DocParser<'_> {
                 }
             }
             "Fallback" | "sectPr" | "txbxContent" if !empty => self.skip = 1,
-            "tbl" => self.tables.push(TableBuild::default()),
-            "tr" => {
+            "tbl" => {
+                if self.tables.len() >= MAX_TABLE_DEPTH {
+                    self.suppressed_tables += 1;
+                } else {
+                    self.tables.push(TableBuild::default());
+                }
+            }
+            "tr" if self.suppressed_tables == 0 => {
                 if let Some(table) = self.tables.last_mut() {
                     table.row = Some(Vec::new());
                 }
             }
-            "tc" => {
+            "tc" if self.suppressed_tables == 0 => {
                 if let Some(table) = self.tables.last_mut() {
-                    table.cell = Some(String::new());
+                    table.cell = Some(Capped::default());
                 }
             }
             _ => {}
@@ -616,14 +664,19 @@ impl DocParser<'_> {
             "numPr" => self.in_numpr = false,
             "t" => self.in_t = false,
             "p" => self.finish_para(),
-            "tc" => {
+            "tc" if self.suppressed_tables == 0 => {
                 if let Some(table) = self.tables.last_mut()
                     && let Some(cell) = table.cell.take()
                 {
-                    table.row.get_or_insert_default().push(cell);
+                    let row = table.row.get_or_insert_default();
+                    if row.len() < MAX_TABLE_COLS {
+                        row.push(cell.text);
+                    } else {
+                        self.truncated = true;
+                    }
                 }
             }
-            "tr" => {
+            "tr" if self.suppressed_tables == 0 => {
                 if let Some(table) = self.tables.last_mut()
                     && let Some(row) = table.row.take()
                 {
@@ -635,17 +688,35 @@ impl DocParser<'_> {
                 }
             }
             "tbl" => {
+                if self.suppressed_tables > 0 {
+                    self.suppressed_tables -= 1;
+                    return;
+                }
                 let Some(table) = self.tables.pop() else {
                     return;
                 };
                 if let Some(outer) = self.tables.last_mut() {
-                    // A table in a cell: its text goes into the outer cell.
-                    let text: Vec<String> = table.rows.iter().map(|r| r.join(" ")).collect();
+                    // A table in a cell: its text goes into the outer cell, rows on their own
+                    // lines and cells spaced, stopping at the cell's cap instead of joining
+                    // the whole table first.
                     let cell = outer.cell.get_or_insert_default();
                     if !cell.is_empty() {
-                        cell.push('\n');
+                        cell.push("\n", MAX_CELL);
                     }
-                    push_capped(cell, &text.join("\n"), MAX_CELL);
+                    for (at, row) in table.rows.iter().enumerate() {
+                        if cell.is_full(MAX_CELL) {
+                            break;
+                        }
+                        if at > 0 {
+                            cell.push("\n", MAX_CELL);
+                        }
+                        for (at, text) in row.iter().enumerate() {
+                            if at > 0 {
+                                cell.push(" ", MAX_CELL);
+                            }
+                            cell.push(text, MAX_CELL);
+                        }
+                    }
                 } else if !table.rows.is_empty() {
                     self.push(Block::Table(table.rows));
                 }
@@ -728,9 +799,9 @@ impl DocParser<'_> {
             let cell = table.cell.get_or_insert_default();
             let text: String = spans.iter().map(|s| s.text.as_str()).collect();
             if !cell.is_empty() {
-                cell.push('\n');
+                cell.push("\n", MAX_CELL);
             }
-            push_capped(cell, text.trim_end(), MAX_CELL);
+            cell.push(text.trim_end(), MAX_CELL);
             return;
         }
         if para.break_before && self.blocks.last().is_some_and(|b| *b != Block::PageBreak) {
@@ -784,8 +855,10 @@ fn parse_document(
         blocks: Vec::new(),
         text_len: 0,
         full: false,
+        truncated: false,
         para: None,
         tables: Vec::new(),
+        suppressed_tables: 0,
         in_ppr: false,
         in_rpr: false,
         in_numpr: false,
@@ -827,7 +900,7 @@ fn parse_document(
     }
     Ok(Document {
         blocks: p.blocks,
-        truncated: p.full,
+        truncated: p.full || p.truncated,
     })
 }
 
@@ -1137,8 +1210,8 @@ fn parse_sheet(part: &Part, sheet: &mut Sheet) -> Result<Vec<RawCell>, OfficeErr
         col: u32,
         kind: Option<String>,
         style: usize,
-        value: String,
-        inline: String,
+        value: Capped,
+        inline: Capped,
     }
     let mut cells = Vec::new();
     let mut row = 0_u32;
@@ -1149,23 +1222,23 @@ fn parse_sheet(part: &Part, sheet: &mut Sheet) -> Result<Vec<RawCell>, OfficeErr
     let mut xml = Xml::new(part);
     let finish = |cell: Pending, cells: &mut Vec<RawCell>| {
         let value = match cell.kind.as_deref() {
-            Some("s") => match cell.value.trim().parse() {
+            Some("s") => match cell.value.text.trim().parse() {
                 Ok(ix) => RawValue::Shared(ix),
                 Err(_) => return,
             },
-            Some("inlineStr") => RawValue::Text(cell.inline),
+            Some("inlineStr") => RawValue::Text(cell.inline.text),
             Some("b") => RawValue::Text(
-                if cell.value.trim() == "1" {
+                if cell.value.text.trim() == "1" {
                     "TRUE"
                 } else {
                     "FALSE"
                 }
                 .to_owned(),
             ),
-            Some("str" | "e") => RawValue::Text(cell.value),
-            Some("d") => RawValue::Text(cell.value.trim_end_matches("T00:00:00").to_owned()),
-            _ if cell.value.trim().is_empty() => return,
-            _ => RawValue::Number(cell.value),
+            Some("str" | "e") => RawValue::Text(cell.value.text),
+            Some("d") => RawValue::Text(cell.value.text.trim_end_matches("T00:00:00").to_owned()),
+            _ if cell.value.text.trim().is_empty() => return,
+            _ => RawValue::Number(cell.value.text),
         };
         if matches!(&value, RawValue::Text(t) if t.is_empty()) {
             return;
@@ -1217,8 +1290,8 @@ fn parse_sheet(part: &Part, sheet: &mut Sheet) -> Result<Vec<RawCell>, OfficeErr
                                 col,
                                 kind: attr(e, "t"),
                                 style: attr(e, "s").and_then(|s| s.parse().ok()).unwrap_or(0),
-                                value: String::new(),
-                                inline: String::new(),
+                                value: Capped::default(),
+                                inline: Capped::default(),
                             };
                             if empty {
                                 finish(pending, &mut cells);
@@ -1256,7 +1329,7 @@ fn parse_sheet(part: &Part, sheet: &mut Sheet) -> Result<Vec<RawCell>, OfficeErr
                     } else {
                         &mut pending.value
                     };
-                    push_capped(target, &text, MAX_CELL);
+                    target.push(&text, MAX_CELL);
                 }
             }
         }
@@ -1274,7 +1347,7 @@ fn parse_shared_strings(
         return Ok(found);
     };
     let mut ix = 0_usize;
-    let mut current: Option<String> = None;
+    let mut current: Option<Capped> = None;
     let mut in_t = false;
     let mut skip = 0_usize;
     let mut xml = Xml::new(part);
@@ -1289,7 +1362,7 @@ fn parse_shared_strings(
         }
         match &event {
             Event::Start(e) => match e.local_name().as_ref() {
-                "si" => current = Some(String::new()),
+                "si" => current = Some(Capped::default()),
                 "t" => in_t = current.is_some(),
                 "rPh" => skip = 1,
                 _ => {}
@@ -1303,7 +1376,7 @@ fn parse_shared_strings(
                     if let Some(text) = current.take()
                         && wanted.contains(&ix)
                     {
-                        found.insert(ix, text);
+                        found.insert(ix, text.text);
                     }
                     if ix >= last {
                         break;
@@ -1314,7 +1387,7 @@ fn parse_shared_strings(
             },
             _ if in_t => {
                 if let (Some(current), Some(text)) = (current.as_mut(), event_text(&event)) {
-                    push_capped(current, &text, MAX_CELL);
+                    current.push(&text, MAX_CELL);
                 }
             }
             _ => {}
@@ -1482,7 +1555,7 @@ fn parse_slide(part: &Part) -> Result<(Slide, bool), OfficeError> {
     }
     let mut slide = Slide::default();
     let mut shape: Option<Shape> = None;
-    let mut paragraph: Option<(u8, String)> = None;
+    let mut paragraph: Option<(u8, Capped)> = None;
     let mut in_t = false;
     let mut skip = 0_usize;
     let mut full = false;
@@ -1526,7 +1599,7 @@ fn parse_slide(part: &Part) -> Result<(Slide, bool), OfficeError> {
                                 matches!(attr(e, "type").as_deref(), Some("title" | "ctrTitle"));
                         }
                     }
-                    "p" if !empty => paragraph = Some((0, String::new())),
+                    "p" if !empty => paragraph = Some((0, Capped::default())),
                     "pPr" => {
                         if let Some(paragraph) = paragraph.as_mut() {
                             paragraph.0 = attr(e, "lvl")
@@ -1538,7 +1611,7 @@ fn parse_slide(part: &Part) -> Result<(Slide, bool), OfficeError> {
                     "t" if !empty => in_t = paragraph.is_some(),
                     "br" => {
                         if let Some(paragraph) = paragraph.as_mut() {
-                            paragraph.1.push('\n');
+                            paragraph.1.push("\n", MAX_CELL * 4);
                         }
                     }
                     "Fallback" if !empty => skip = 1,
@@ -1549,7 +1622,7 @@ fn parse_slide(part: &Part) -> Result<(Slide, bool), OfficeError> {
                 "t" => in_t = false,
                 "p" => {
                     if let Some((level, text)) = paragraph.take() {
-                        let text = text.trim().to_owned();
+                        let text = text.text.trim().to_owned();
                         if !text.is_empty() {
                             match shape.as_mut() {
                                 Some(shape) => shape.paras.push((level, text)),
@@ -1567,7 +1640,7 @@ fn parse_slide(part: &Part) -> Result<(Slide, bool), OfficeError> {
             },
             _ if in_t => {
                 if let (Some(paragraph), Some(text)) = (paragraph.as_mut(), event_text(&event)) {
-                    push_capped(&mut paragraph.1, &text, MAX_CELL * 4);
+                    paragraph.1.push(&text, MAX_CELL * 4);
                 }
             }
             _ => {}
@@ -2256,6 +2329,59 @@ mod tests {
         assert_eq!(b[6], Block::PageBreak);
         assert!(matches!(&b[7], Block::Paragraph(s) if text(s) == "new page    x"));
         assert_eq!(b.len(), 8);
+    }
+
+    #[test]
+    fn wide_and_deeply_nested_tables_are_capped() {
+        let cell = |t: &str| format!("<w:tc><w:p>{}</w:p></w:tc>", run(t));
+        // A row far wider than any real table keeps the first columns and reports truncation.
+        let wide = format!("<w:tbl><w:tr>{}</w:tr></w:tbl>", cell("x").repeat(5_000));
+        let parsed = doc(&wide);
+        let Block::Table(rows) = &parsed.blocks[0] else {
+            panic!("{:?}", parsed.blocks[0]);
+        };
+        assert_eq!(rows[0].len(), MAX_TABLE_COLS);
+        assert!(parsed.truncated);
+        // Tables nested thousands deep flatten into the innermost kept cell instead of
+        // stacking builders; the text at the bottom still shows, capped.
+        let mut deep = cell("bottom");
+        for _ in 0..5_000 {
+            deep = format!("<w:tbl><w:tr><w:tc>{deep}</w:tc></w:tr></w:tbl>");
+        }
+        let parsed = doc(&deep);
+        let Block::Table(rows) = &parsed.blocks[0] else {
+            panic!("{:?}", parsed.blocks[0]);
+        };
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0][0].contains("bottom"), "{:?}", rows[0][0]);
+        assert!(rows[0][0].chars().count() <= MAX_CELL);
+        // A nested table's rows and cells join into the outer cell, as before.
+        let nested = format!(
+            "<w:tbl><w:tr><w:tc><w:p>{}</w:p><w:tbl><w:tr>{}{}</w:tr><w:tr>{}</w:tr></w:tbl></w:tc></w:tr></w:tbl>",
+            run("outer"),
+            cell("a"),
+            cell("b"),
+            cell("c")
+        );
+        let parsed = doc(&nested);
+        assert_eq!(
+            parsed.blocks[0],
+            Block::Table(vec![vec!["outer\na b\nc".into()]])
+        );
+    }
+
+    #[test]
+    fn capped_text_counts_as_it_grows() {
+        let mut capped = Capped::default();
+        // Many tiny appends, multibyte included: the cap is in characters, exactly.
+        for _ in 0..10_000 {
+            capped.push("中", MAX_CELL);
+        }
+        assert_eq!(capped.text.chars().count(), MAX_CELL);
+        assert!(capped.is_full(MAX_CELL));
+        let mut capped = Capped::default();
+        capped.push(&"x".repeat(10_000), MAX_CELL);
+        assert_eq!(capped.text.len(), MAX_CELL);
     }
 
     #[test]
