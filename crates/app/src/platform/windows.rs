@@ -306,6 +306,32 @@ pub(crate) fn label_app_window(window: WindowRef) {
     app_id::label_window(window, id, exe);
 }
 
+/// Keeps `window` above other windows (the file basket, which files are dragged into from
+/// wherever they are). UI thread, as the window opens. Not in tests.
+pub(crate) fn make_topmost(window: WindowRef) {
+    if cfg!(test) {
+        return;
+    }
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos,
+    };
+    // SAFETY: a plain Win32 call on Arke's own window; nothing moves or resizes.
+    if let Err(err) = unsafe {
+        SetWindowPos(
+            HWND(window.raw() as *mut core::ffi::c_void),
+            Some(HWND_TOPMOST),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+        )
+    } {
+        log::warn!("cannot keep the window on top: {err}");
+    }
+}
+
 /// Whether the mouse message being handled was made by Windows from a finger or a pen (it marks
 /// those with a signature in the message's extra info), not by a mouse or touchpad. Single-click
 /// mode selects what the pointer rests on; a finger or a pen hovering over the screen isn't

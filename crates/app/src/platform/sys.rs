@@ -82,9 +82,9 @@ pub(crate) use gpui_windows::set_copydata_handler as serve_window_requests;
 // Arke's identity on the taskbar: the process takes it before its first window, and each window
 // as it opens, so that a pin starts a plain Arke (#589)
 #[cfg(not(windows))]
-pub(crate) use super::unported::sys::{label_app_window, take_taskbar_identity};
+pub(crate) use super::unported::sys::{label_app_window, make_topmost, take_taskbar_identity};
 #[cfg(windows)]
-pub(crate) use super::windows::{label_app_window, take_taskbar_identity};
+pub(crate) use super::windows::{label_app_window, make_topmost, take_taskbar_identity};
 
 // Process and system
 // Whether the system is shutting down, and whether the network connection is metered

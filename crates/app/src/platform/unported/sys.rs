@@ -207,6 +207,8 @@ pub(crate) fn serve_window_requests(
 /// Labels `window` as Arke's on the taskbar: no taskbar identity here.
 pub(crate) fn label_app_window(_window: WindowRef) {}
 
+pub(crate) fn make_topmost(_window: WindowRef) {}
+
 /// Takes Arke's taskbar identity for this process: none here.
 pub(crate) fn take_taskbar_identity() {}
 

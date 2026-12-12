@@ -878,7 +878,7 @@ impl Workspace {
 
     /// The shelf (its sidebar row, the rail's button) as a place that takes file drags: they join
     /// it.
-    pub(super) fn shelf_drop_place(key: &str, ws: gpui::WeakEntity<Self>) -> DropPlace {
+    pub(crate) fn shelf_drop_place(key: &str, ws: gpui::WeakEntity<Self>) -> DropPlace {
         DropPlace::new(DropTarget::Shelf, Self::tab_target(&ws))
             .key(key.to_owned())
             .on_add(move |added, _, cx| {

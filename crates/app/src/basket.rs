@@ -15,7 +15,7 @@ use rust_i18n::t;
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::{Button, ButtonSize, ButtonVariant, IconButton, IconButtonSize};
-use crate::explorer::caption_buttons;
+use crate::explorer::{TakesDrops as _, caption_buttons};
 use crate::folder_views::folder_key;
 use crate::shelf::{ShelfItem, ShelfStore};
 use crate::theme::{self, UiFont as _};
@@ -92,7 +92,10 @@ impl Render for BasketWindow {
         crate::a11y::sync(window);
         let items: Vec<ShelfItem> = self.store.read(cx).shelf().items().to_vec();
         let count = items.iter().filter(|item| !item.missing).count();
-        div()
+        // Files dropped anywhere on the window join the basket, as on the sidebar's Shelf row.
+        let host = crate::app_windows::last_window(cx)
+            .and_then(|host| host.update(cx, |_, _, cx| cx.entity().downgrade()).ok());
+        let root = div()
             .id("file-basket")
             .a11y_lazy(gpui::Role::Dialog, || t!("basket.title").into_owned())
             .key_context(CONTEXT)
@@ -108,7 +111,16 @@ impl Render for BasketWindow {
             .child(title_bar(window))
             .child(hint())
             .child(list(items, &self.selected, cx))
-            .child(footer(count, cx))
+            .child(footer(count, cx));
+        match host {
+            Some(ws) => root
+                .drop_target(crate::workspace::Workspace::shelf_drop_place(
+                    "file-basket",
+                    ws,
+                ))
+                .into_any_element(),
+            None => root.into_any_element(),
+        }
     }
 }
 
@@ -151,6 +163,8 @@ pub(crate) fn open(cx: &mut App) {
         |window, cx| {
             if let Some(hwnd) = crate::shell::window_ref(window) {
                 crate::platform::sys::label_app_window(hwnd);
+                // Always on top: files are dragged into the basket from other windows.
+                crate::platform::sys::make_topmost(hwnd);
             }
             cx.new(|cx| BasketWindow::new(window, cx))
         },
@@ -255,7 +269,9 @@ fn row(
     div()
         .id(format!("basket-{key}"))
         .px(theme::s_8())
-        .h(theme::s_16() + theme::s_16())
+        // Two text lines (13 + 12) with breathing room above and below; at 32 the lines
+        // touched the row's top and bottom edges.
+        .h(theme::s_20() + theme::s_24())
         .flex()
         .items_center()
         .gap(theme::s_8())
@@ -302,6 +318,9 @@ fn row(
                 .min_w_0()
                 .flex()
                 .flex_col()
+                .justify_center()
+                .gap(theme::s_2())
+                .line_height(gpui::relative(1.2))
                 .child(
                     div()
                         .truncate()
