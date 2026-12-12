@@ -117,14 +117,14 @@ impl Render for BasketWindow {
             .child(hint())
             .child(list(items, &self.selected, cx))
             .child(footer(count, cx));
-        match &self.host {
-            Some(ws) => root
-                .drop_target(crate::workspace::Workspace::shelf_drop_place(
-                    "file-basket",
-                    ws.clone(),
-                ))
-                .into_any_element(),
-            None => root.into_any_element(),
+        if let Some(ws) = &self.host {
+            root.drop_target(crate::workspace::Workspace::shelf_drop_place(
+                "file-basket",
+                ws.clone(),
+            ))
+            .into_any_element()
+        } else {
+            root.into_any_element()
         }
     }
 }
