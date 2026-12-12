@@ -403,15 +403,14 @@ fn add_pins_to_group(s: &mut Settings, group: &PinsGroup, pins: &[PathBuf]) {
         PinsGroup::Existing(name) => name.clone(),
     };
     let tree = s.bookmarks.get_or_insert_with(Vec::new);
-    let at = match tree
+    let at = if let Some(at) = tree
         .iter()
         .position(|node| node.is_group() && node.name == name)
     {
-        Some(at) => at,
-        None => {
-            tree.push(crate::bookmarks::Bookmark::group(&name));
-            tree.len() - 1
-        }
+        at
+    } else {
+        tree.push(crate::bookmarks::Bookmark::group(&name));
+        tree.len() - 1
     };
     let end = tree[at].children.len();
     crate::bookmarks::add_links(tree, &[at], end, pins);
