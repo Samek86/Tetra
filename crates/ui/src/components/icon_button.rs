@@ -60,6 +60,7 @@ pub struct IconButton {
     size: IconButtonSize,
     quiet: bool,
     danger: bool,
+    accent: bool,
     selected: bool,
     expanded: Option<bool>,
     disabled: bool,
@@ -82,6 +83,7 @@ impl IconButton {
             size: IconButtonSize::default(),
             quiet: false,
             danger: false,
+            accent: false,
             selected: false,
             expanded: None,
             disabled: false,
@@ -112,6 +114,14 @@ impl IconButton {
     /// the pointer only, as a quiet [`super::ButtonVariant::QuietDanger`] button's text does.
     pub fn danger(mut self, danger: bool) -> Self {
         self.danger = danger;
+        self
+    }
+
+    /// Its icon carries the accent (the user's main color): softened at rest, full
+    /// [`theme::signal`] under the pointer and while pressed. For the one or two buttons a bar
+    /// wants found first; disabled still greys it out.
+    pub fn accent(mut self, accent: bool) -> Self {
+        self.accent = accent;
         self
     }
 
@@ -184,6 +194,7 @@ impl IconButton {
             size,
             quiet,
             danger,
+            accent,
             selected,
             expanded,
             disabled,
@@ -203,6 +214,8 @@ impl IconButton {
         let group = enabled.then(|| SharedString::from(format!("icon-button-{selector}")));
         let lit = if danger {
             theme::danger()
+        } else if accent {
+            theme::signal()
         } else {
             theme::text()
         };
@@ -210,6 +223,8 @@ impl IconButton {
             theme::text_disabled()
         } else if selected {
             theme::text()
+        } else if accent {
+            theme::signal_soft()
         } else {
             icon_color.unwrap_or_else(theme::text_muted)
         };
@@ -254,7 +269,7 @@ impl IconButton {
                     })
                     // An id, so the icon can tell its button is pressed (`group_active`).
                     .id("icon")
-                    .when_some(group.clone().filter(|_| quiet || danger), |s, group| {
+                    .when_some(group.clone().filter(|_| quiet || danger || accent), |s, group| {
                         s.group_hover(group, move |s| s.text_color(lit))
                     })
                     .when_some(group, |s, group| {

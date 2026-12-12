@@ -416,10 +416,14 @@ impl Explorer {
         let selected = self.command_selected(cmd, cx);
         let (label, tip) = self.command_tip(cmd, cx);
         let danger = matches!(cmd, TitleCmd::Delete);
+        // The split arrows carry the accent: they open Tetra's panes, so they are the two
+        // buttons the bar wants found first.
+        let accent = matches!(cmd, TitleCmd::SplitRight | TitleCmd::SplitBelow);
         let mut button = IconButton::new(cmd.button_id(), self.command_icon(cmd), label)
             .size(IconButtonSize::Large)
             .disabled(!enabled)
             .danger(danger)
+            .accent(accent)
             .selected(selected);
         if enabled {
             button = button.on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
