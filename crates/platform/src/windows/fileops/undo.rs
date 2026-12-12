@@ -11,9 +11,9 @@ use windows::Win32::UI::Shell::{
 };
 use windows::core::PCWSTR;
 
-use super::engine::{Done, finish, run};
+use super::engine::{finish, run};
 use super::perform::with_failures;
-use super::recorder::Recorder;
+use super::recorder::{Done, Recorder};
 use super::recycle_bin::forget_recycled;
 use super::{Com, Guard, HIDE_PROGRESS, TopItems, failures, message, shell_item};
 use crate::error::PlatformError;
