@@ -1,59 +1,108 @@
-<p align="center"><img src="crates/app/assets/brand/tetra.svg" width="96" alt="Tetra logo"></p>
+<p align="center"><img src="crates/app/assets/brand/tetra.svg" width="112" alt="Tetra logo"></p>
 
 <h1 align="center">Tetra</h1>
 
-<p align="center"><b>A Windows file explorer, forked from Arke.</b><br>
+<p align="center"><b>A Windows file explorer with up to four panes.</b><br>
 Rust, GPUI, one executable.</p>
 
 <p align="center">
-  <a href="https://github.com/Samek86/Tetra"><img src="https://img.shields.io/badge/source-Samek86%2FTetra-14343A" alt="Source"></a>
+  <a href="https://github.com/Samek86/Tetra/releases"><img src="https://img.shields.io/github/v/release/Samek86/Tetra?include_prereleases&label=release&color=0F766E" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-14343A" alt="Windows 10 and 11">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-14343A" alt="AGPL-3.0"></a>
 </p>
 
-Tetra is a personal fork of [Arke](https://github.com/Koimsurai/Arke) (AGPL-3.0).
-The Arke copyright notices, `LICENSE`, and the third-party notice files stay as they are.
-This repository is [https://github.com/Samek86/Tetra](https://github.com/Samek86/Tetra).
+<p align="center">
+  <b>English</b> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a>
+</p>
 
-Tetra checks [this repository's GitHub releases](https://github.com/Samek86/Tetra/releases) for
-updates about once an hour. The automatic check is on by default and can be turned off under
-**Settings › About and updates › Update automatically**. Updates are downloaded from this
-repository and installed only when the file has a valid minisign signature from Tetra's built-in
-release key. The exe and installer are not Authenticode-signed. Settings and logs live under
-`%APPDATA%\Tetra` and `%LOCALAPPDATA%\Tetra`, so an installed Arke is left alone.
+> **Tetra is a fork of [Arke](https://github.com/Koimsurai/Arke)** by
+> [Koimsurai](https://github.com/Koimsurai) — original repository:
+> **https://github.com/Koimsurai/Arke**
+>
+> Thank you to the Arke author and contributors for building such a fast,
+> thoughtful file explorer and for releasing it under the AGPL-3.0. Tetra
+> exists because Arke did. The Arke copyright notices, `LICENSE`, and the
+> third-party notice files are kept as they are.
 
-Where this fork is headed (up to four panes, freer favorites, and features to port from
-Panegrid/Maguro) is written in [docs/plan.md](docs/plan.md).
+<p align="center"><img src=".github/assets/hero.webp" alt="Tetra main window" width="860"></p>
+
+## What Tetra adds
+
+Tetra keeps Arke's speed and polish, and grows it in the direction of a
+multi-pane power tool:
+
+- **Up to four panes** — 1, 2 side by side, 2 stacked, 2×2, or 3 panes in one tab
+- **Freer favorites** — groups you can arrange the way you actually work
+- **Features ported from Panegrid/Maguro** — the author's earlier explorers,
+  folded into one app
+- **Teal identity** — the Tetra teal theme (`#0F766E` light / `#2DD4BF` dark)
+  with Pretendard JP
+- **Signed auto-updates** — updates come from this repository's releases and
+  install only with a valid minisign signature from Tetra's built-in key
+
+Everything Arke already did well is still here: instant search backed by its
+own index service, Quick Look previews, split-view compare, themes, and a
+single portable executable.
+
+<table>
+  <tr>
+    <td><img src=".github/assets/split-view.webp" alt="Split view"></td>
+    <td><img src=".github/assets/quick-look.webp" alt="Quick Look preview"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Split view</sub></td>
+    <td align="center"><sub>Quick Look</sub></td>
+  </tr>
+  <tr>
+    <td><img src=".github/assets/themes.webp" alt="Themes"></td>
+    <td><img src=".github/assets/photos.webp" alt="Photo view"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Themes</sub></td>
+    <td align="center"><sub>Photos</sub></td>
+  </tr>
+</table>
+
+<sub>Screenshots inherited from upstream Arke; Tetra-specific captures are on the way.</sub>
+
+## Download
+
+Grab the latest build from
+[GitHub Releases](https://github.com/Samek86/Tetra/releases). Tetra is a
+single executable — no installer required.
+
+Tetra checks this repository's releases for updates about once an hour. The
+automatic check is on by default and can be turned off under
+**Settings › About and updates › Update automatically**. An update installs
+only when the downloaded file carries a valid minisign signature from
+Tetra's built-in release key. The exe is not Authenticode-signed yet, so
+Windows SmartScreen may warn on first run.
+
+Settings and logs live under `%APPDATA%\Tetra` and `%LOCALAPPDATA%\Tetra`,
+so an installed Arke is left alone.
 
 ## Building from source
 
-Tetra builds for Windows only. You need Windows 10 or 11, the MSVC build tools, and rustup.
+Tetra builds for Windows only. You need Windows 10 or 11, the MSVC build
+tools, and rustup.
 
 ```bash
 cargo tetra                    # run (alias for cargo run --bin tetra)
 cargo nextest run --workspace  # tests
 ```
 
-On another operating system the app crate refuses to build unless `ARKE_UNPORTED=1` is set.
-That switch only checks that shared code compiles. It is not a working Linux or macOS build.
-`tetra-indexd` reads the NTFS master file table and builds on Windows only.
+On another operating system the app crate refuses to build unless
+`ARKE_UNPORTED=1` is set. That switch only checks that shared code compiles;
+it is not a working Linux or macOS build. `tetra-indexd` reads the NTFS
+master file table and builds on Windows only.
 
-[CONTRIBUTING.md](CONTRIBUTING.md) has the conventions,
-[docs/architecture.md](docs/architecture.md) how the code is laid out.
-Those notes still use the upstream name in places. The crate names (`arke-app`, `arke-core`, …)
-are unchanged. The programs you run are `tetra.exe` and `tetra-indexd.exe`.
+## Direction
 
-## Privacy
+Where this fork is headed — four panes, freer favorites, and the
+Panegrid/Maguro ports — is written in [docs/plan.md](docs/plan.md).
 
-Tetra does not collect or send data about you or your files. It contacts GitHub to check for new
-versions (about once an hour; automatic checks are on by default and can be turned off in
-Settings › About and updates › Update automatically) and to download updates. It goes online
-otherwise only to reach the network locations you open yourself
-([details](docs/system-changes.md#network-access)).
+## License
 
-## Acknowledgements
-
-Tetra is built on [Arke](https://github.com/Koimsurai/Arke) by its contributors, and on
-[GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui), the UI framework of the
-Zed editor. The search syntax follows [Everything](https://www.voidtools.com/), the look owes a
-lot to the [Files](https://files.community/) app, and the tab sidebar is a nod to the Arc browser.
+[AGPL-3.0](LICENSE), same as Arke. Tetra is a personal fork maintained at
+[https://github.com/Samek86/Tetra](https://github.com/Samek86/Tetra).
+Upstream: [https://github.com/Koimsurai/Arke](https://github.com/Koimsurai/Arke).
