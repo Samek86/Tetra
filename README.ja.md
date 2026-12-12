@@ -24,7 +24,7 @@ Rust、GPUI、実行ファイルひとつ。</p>
 > あったからこそ生まれました。Arke の著作権表示、`LICENSE`、サードパーティ
 > 通知ファイルはそのまま維持しています。
 
-<p align="center"><img src=".github/assets/hero.webp" alt="Tetra メインウィンドウ" width="860"></p>
+<p align="center"><img src=".github/assets/tetra-hero.png" alt="Tetra メインウィンドウ" width="860"></p>
 
 ## Tetra が加えるもの
 

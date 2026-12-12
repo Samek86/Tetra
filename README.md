@@ -24,7 +24,7 @@ Rust, GPUI, one executable.</p>
 > exists because Arke did. The Arke copyright notices, `LICENSE`, and the
 > third-party notice files are kept as they are.
 
-<p align="center"><img src=".github/assets/hero.webp" alt="Tetra main window" width="860"></p>
+<p align="center"><img src=".github/assets/tetra-hero.png" alt="Tetra main window" width="860"></p>
 
 ## What Tetra adds
 

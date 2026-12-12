@@ -24,7 +24,7 @@ Rust, GPUI, 실행 파일 하나.</p>
 > 있었습니다. Arke의 저작권 고지, `LICENSE`, 서드파티 고지 파일은
 > 그대로 유지합니다.
 
-<p align="center"><img src=".github/assets/hero.webp" alt="Tetra 메인 창" width="860"></p>
+<p align="center"><img src=".github/assets/tetra-hero.png" alt="Tetra 메인 창" width="860"></p>
 
 ## Tetra가 더하는 것
 
