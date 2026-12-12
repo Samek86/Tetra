@@ -309,13 +309,13 @@ pub(crate) fn label_app_window(window: WindowRef) {
 /// Keeps `window` above other windows (the file basket, which files are dragged into from
 /// wherever they are). UI thread, as the window opens. Not in tests.
 pub(crate) fn make_topmost(window: WindowRef) {
-    if cfg!(test) {
-        return;
-    }
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::WindowsAndMessaging::{
         HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos,
     };
+    if cfg!(test) {
+        return;
+    }
     // SAFETY: a plain Win32 call on Arke's own window; nothing moves or resizes.
     if let Err(err) = unsafe {
         SetWindowPos(
