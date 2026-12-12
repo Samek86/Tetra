@@ -423,8 +423,13 @@ impl SftpConn {
         self.sftp.create_dir(path).await.map_err(sftp_error)
     }
 
+    /// Renames without replacing: SFTP's rename overwrites an existing target on common
+    /// servers, so the target is checked first — and a check that fails (no permission, a
+    /// dropped connection) is an error, never "nothing there". The check and the rename are
+    /// still two requests, so a target created between them can be replaced; SFTP has no
+    /// rename-that-refuses to close that gap.
     pub(crate) async fn rename(&self, from: &str, to: &str) -> RemoteResult<()> {
-        if self.sftp.try_exists(to).await.unwrap_or(false) {
+        if self.sftp.try_exists(to).await.map_err(sftp_error)? {
             return Err(RemoteError::Exists);
         }
         self.sftp.rename(from, to).await.map_err(sftp_error)

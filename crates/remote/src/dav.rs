@@ -134,6 +134,13 @@ impl DavItem {
 
 const DAV: &str = "DAV:";
 
+/// Largest PROPFIND response read into memory. A folder of tens of thousands of items is a
+/// few MB of XML; past this the server is broken or hostile, and the listing is refused
+/// rather than held in memory whole.
+const PROPFIND_MAX: usize = 16 * 1024 * 1024;
+/// Most items one PROPFIND response may list.
+const PROPFIND_MAX_ITEMS: usize = 100_000;
+
 /// A `DAV:` element named `name`.
 fn is(n: &roxmltree::Node<'_, '_>, name: &str) -> bool {
     n.is_element() && n.tag_name().name() == name && n.tag_name().namespace() == Some(DAV)
@@ -144,8 +151,13 @@ fn child<'a, 'i>(n: roxmltree::Node<'a, 'i>, name: &str) -> Option<roxmltree::No
     n.children().find(|c| is(c, name))
 }
 
-/// Parses a PROPFIND multistatus body. Responses without a successful propstat are skipped.
+/// Parses a PROPFIND multistatus body. Responses without a successful propstat are skipped;
+/// more than [`PROPFIND_MAX_ITEMS`] items is an error, not a longer list.
 pub fn parse_multistatus(xml: &str) -> RemoteResult<Vec<DavItem>> {
+    parse_multistatus_capped(xml, PROPFIND_MAX_ITEMS)
+}
+
+fn parse_multistatus_capped(xml: &str, max_items: usize) -> RemoteResult<Vec<DavItem>> {
     let doc = roxmltree::Document::parse(xml)
         .map_err(|e| RemoteError::Server(format!("invalid PROPFIND response: {e}")))?;
     let mut items = Vec::new();
@@ -165,6 +177,11 @@ pub fn parse_multistatus(xml: &str) -> RemoteResult<Vec<DavItem>> {
             continue;
         };
         let text = |name: &str| child(prop, name).and_then(|n| n.text()).map(str::trim);
+        if items.len() >= max_items {
+            return Err(RemoteError::Server(
+                "PROPFIND response lists too many items".into(),
+            ));
+        }
         items.push(DavItem {
             path: href_path(href),
             is_dir: child(prop, "resourcetype").is_some_and(|rt| child(rt, "collection").is_some()),
@@ -295,6 +312,12 @@ impl DavClient {
 
     fn propfind(&self, path: &str, depth: &str) -> RemoteResult<Vec<DavItem>> {
         let mut body = Vec::new();
+        // One byte past the cap, so a body of exactly the cap still reads whole and anything
+        // longer stops the transfer instead of growing without bound.
+        let mut sink = Limited {
+            out: &mut body,
+            left: PROPFIND_MAX + 1,
+        };
         let status = self.send(
             "PROPFIND",
             path,
@@ -304,9 +327,18 @@ impl DavClient {
                 ("Content-Type", "application/xml; charset=utf-8".to_owned()),
             ],
             Body::Bytes(PROPFIND_BODY),
-            &mut body,
+            &mut sink,
             &mut |_| true,
-        )?;
+        );
+        let status = match status {
+            Ok(status) => status,
+            Err(RemoteError::Local(e))
+                if e.kind() == io::ErrorKind::WriteZero && body.len() > PROPFIND_MAX =>
+            {
+                return Err(RemoteError::Server("PROPFIND response too large".into()));
+            }
+            Err(e) => return Err(e),
+        };
         self.status(status)?;
         parse_multistatus(&String::from_utf8_lossy(&body))
     }
@@ -498,6 +530,21 @@ mod tests {
     }
 
     #[test]
+    fn a_multistatus_listing_too_many_items_is_refused() {
+        let one = "<response><href>/a</href><propstat><prop/></propstat></response>";
+        // No successful propstat: skipped, however many.
+        let xml = format!(
+            "<multistatus xmlns=\"DAV:\">{}</multistatus>",
+            one.repeat(5)
+        );
+        assert_eq!(parse_multistatus_capped(&xml, 2).unwrap().len(), 0);
+        let ok = "<response><href>/a</href><propstat><prop/><status>HTTP/1.1 200 OK</status></propstat></response>";
+        let xml = format!("<multistatus xmlns=\"DAV:\">{}</multistatus>", ok.repeat(3));
+        assert_eq!(parse_multistatus_capped(&xml, 3).unwrap().len(), 3);
+        assert!(parse_multistatus_capped(&xml, 2).is_err());
+    }
+
+    #[test]
     fn http_dates() {
         assert_eq!(
             parse_http_date("Thu, 01 Jan 1970 00:00:00 GMT"),
@@ -604,6 +651,18 @@ mod tests {
         );
         assert!(matches!(dav.list("/x"), Err(RemoteError::LoginFailed)));
         assert!(matches!(dav.stat("/x"), Err(RemoteError::NotFound)));
+    }
+
+    #[test]
+    fn an_oversized_propfind_body_is_refused_not_buffered() {
+        let huge = vec![b'x'; PROPFIND_MAX + 1];
+        let t = script(vec![(207, &huge)]);
+        let url = RemoteUrl::from_path(std::path::Path::new("https://h/")).unwrap();
+        let dav = DavClient::new(&url, None, t, false);
+        assert!(matches!(
+            dav.list("/"),
+            Err(RemoteError::Server(reason)) if reason.contains("too large")
+        ));
     }
 
     #[test]

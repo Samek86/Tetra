@@ -2,8 +2,8 @@
 //! (`%APPDATA%\Tetra\known_hosts`), not the user's `~/.ssh`.
 //!
 //! Lines are `host[,host...] algorithm base64 [comment]`; non-default ports are written
-//! `[host]:port`. Hashed (`|1|`) and marker (`@revoked`) lines from a copied OpenSSH file are
-//! skipped, never rewritten away.
+//! `[host]:port`. Hashed (`|1|`) and `@cert-authority` lines from a copied OpenSSH file are
+//! skipped, never rewritten away; an `@revoked` line refuses its key outright, for every host.
 
 use std::io;
 use std::path::PathBuf;
@@ -32,17 +32,34 @@ pub fn host_pattern(host: &str, port: u16) -> String {
     }
 }
 
-/// Checks `algorithm`/`key` for `pattern` against known_hosts text.
+/// Checks `algorithm`/`key` for `pattern` against known_hosts text. A key an `@revoked` line
+/// names is refused ([`Verdict::Changed`]) even when a plain line trusts it, and whatever host
+/// the revoked line lists: a revoked key is revoked everywhere.
 pub fn check(text: &str, pattern: &str, algorithm: &str, key: &str) -> Verdict {
     let mut verdict = Verdict::Unknown;
-    for (hosts, algo, data) in text.lines().filter_map(parse_line) {
-        if algo != algorithm || !hosts.split(',').any(|h| h.eq_ignore_ascii_case(pattern)) {
+    for line in text.lines().filter_map(parse_line) {
+        if line.algorithm != algorithm {
             continue;
         }
-        if data == key {
-            return Verdict::Trusted;
+        if line.revoked {
+            if line.key == key {
+                return Verdict::Changed;
+            }
+            continue;
         }
-        verdict = Verdict::Changed;
+        if !line
+            .hosts
+            .split(',')
+            .any(|h| h.eq_ignore_ascii_case(pattern))
+        {
+            continue;
+        }
+        if line.key == key {
+            // Not Trusted yet: a later line may revoke this key.
+            verdict = Verdict::Trusted;
+        } else if verdict != Verdict::Trusted {
+            verdict = Verdict::Changed;
+        }
     }
     verdict
 }
@@ -51,8 +68,14 @@ pub fn check(text: &str, pattern: &str, algorithm: &str, key: &str) -> Verdict {
 pub fn with_trusted(text: &str, host: &HostKey) -> String {
     let mut out = String::with_capacity(text.len() + 128);
     for line in text.lines() {
-        let stale = parse_line(line).is_some_and(|(hosts, algo, _)| {
-            algo == host.algorithm && hosts.split(',').any(|h| h.eq_ignore_ascii_case(&host.host))
+        // Marker lines are never stale: trusting a key must not quietly drop a revocation.
+        let stale = parse_line(line).is_some_and(|parsed| {
+            !parsed.revoked
+                && parsed.algorithm == host.algorithm
+                && parsed
+                    .hosts
+                    .split(',')
+                    .any(|h| h.eq_ignore_ascii_case(&host.host))
         });
         if !stale {
             out.push_str(line);
@@ -66,13 +89,79 @@ pub fn with_trusted(text: &str, host: &HostKey) -> String {
     out
 }
 
-fn parse_line(line: &str) -> Option<(&str, &str, &str)> {
+/// One known_hosts line that says something about a key.
+struct Line<'a> {
+    /// `@revoked`: the key must never be accepted.
+    revoked: bool,
+    /// `host[,host...]`, as written.
+    hosts: &'a str,
+    algorithm: &'a str,
+    /// Base64 key data.
+    key: &'a str,
+}
+
+fn parse_line(line: &str) -> Option<Line<'_>> {
     let line = line.trim();
-    if line.is_empty() || line.starts_with(['#', '@', '|']) {
+    if line.is_empty() || line.starts_with(['#', '|']) {
         return None;
     }
     let mut fields = line.split_whitespace();
-    Some((fields.next()?, fields.next()?, fields.next()?))
+    let first = fields.next()?;
+    // `@cert-authority` and any other marker: not understood, left alone (host certificates
+    // are refused at connect time anyway).
+    let (revoked, hosts) = match first {
+        "@revoked" => (true, fields.next()?),
+        marker if marker.starts_with('@') => return None,
+        hosts => (false, hosts),
+    };
+    Some(Line {
+        revoked,
+        hosts,
+        algorithm: fields.next()?,
+        key: fields.next()?,
+    })
+}
+
+/// Whether `host` is one host as written in known_hosts: a plain name/address, or
+/// `[host]:port`. No commas (several hosts), no wildcards, no whitespace or newline that
+/// could add a line of its own — the URL parser already refuses these in a host, and
+/// [`KnownHosts::trust`] refuses them again, since it writes the file.
+fn valid_host_pattern(host: &str) -> bool {
+    let plain = |name: &str| {
+        !name.is_empty()
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b':' | b'%'))
+    };
+    match host.strip_prefix('[') {
+        Some(rest) => match rest.split_once("]:") {
+            Some((name, port)) => plain(name) && port.parse::<u16>().is_ok_and(|port| port != 0),
+            None => false,
+        },
+        None => plain(host),
+    }
+}
+
+/// Whether an `@revoked` line in `text` names this key.
+fn is_revoked(text: &str, algorithm: &str, key: &str) -> bool {
+    text.lines()
+        .filter_map(parse_line)
+        .any(|line| line.revoked && line.algorithm == algorithm && line.key == key)
+}
+
+/// Whether a key may be written to known_hosts as one line of its own.
+fn valid_key(host: &HostKey) -> bool {
+    valid_host_pattern(&host.host)
+        && !host.algorithm.is_empty()
+        && host
+            .algorithm
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'@'))
+        && !host.key.is_empty()
+        && host
+            .key
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
 }
 
 /// The known_hosts file. Reads it fresh on every check (it is tiny and connects are rare), so
@@ -104,20 +193,41 @@ impl KnownHosts {
         check(&self.read(), &host.host, &host.algorithm, &host.key)
     }
 
-    /// Trusts the key from now on, replacing an older key of the same type.
+    /// Trusts the key from now on, replacing an older key of the same type. Refuses a key
+    /// that could not be written as one line of its own (see [`valid_key`]), and one an
+    /// `@revoked` line names: that refusal is the point of the line.
     #[expect(
         clippy::significant_drop_tightening,
         reason = "The lock is held on purpose until the file is written"
     )]
     pub fn trust(&self, host: &HostKey) -> io::Result<()> {
+        if !valid_key(host) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "refusing to write this host key to known_hosts",
+            ));
+        }
+        let refuse_revoked = |text: &str| -> io::Result<()> {
+            if is_revoked(text, &host.algorithm, &host.key) {
+                Err(io::Error::new(
+                    io::ErrorKind::PermissionDenied,
+                    "this host key is revoked in known_hosts",
+                ))
+            } else {
+                Ok(())
+            }
+        };
         let Some(path) = &self.path else {
             let mut memory = self.memory.lock();
+            refuse_revoked(&memory)?;
             *memory = with_trusted(&memory, host);
             return Ok(());
         };
         // Held while writing: two trusts at once must not lose one of the keys.
         let _writing = self.memory.lock();
-        let text = with_trusted(&std::fs::read_to_string(path).unwrap_or_default(), host);
+        let current = std::fs::read_to_string(path).unwrap_or_default();
+        refuse_revoked(&current)?;
+        let text = with_trusted(&current, host);
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
@@ -194,6 +304,80 @@ other ecdsa-sha2-nistp256 KEY3
             check(&updated, "nas", "ssh-ed25519", "OLD"),
             Verdict::Changed
         );
+    }
+
+    #[test]
+    fn a_revoked_key_is_refused_even_when_also_trusted() {
+        let text = "\
+nas ssh-ed25519 KEY1
+@revoked * ssh-ed25519 KEY1
+@cert-authority *.example.com ssh-ed25519 CAKEY
+other ssh-ed25519 KEY2
+";
+        assert_eq!(
+            check(text, "nas", "ssh-ed25519", "KEY1"),
+            Verdict::Changed,
+            "the plain line does not outvote the revocation"
+        );
+        assert_eq!(
+            check(text, "elsewhere", "ssh-ed25519", "KEY1"),
+            Verdict::Changed,
+            "revoked for every host, not only the listed one"
+        );
+        assert_eq!(
+            check(text, "other", "ssh-ed25519", "KEY2"),
+            Verdict::Trusted
+        );
+        assert_eq!(
+            check(text, "nas", "ecdsa-sha2-nistp256", "KEY1"),
+            Verdict::Unknown,
+            "another key type is another key"
+        );
+        // Trusting another key keeps the revocation; trusting the revoked one is refused.
+        let updated = with_trusted(text, &key("nas", "NEW"));
+        assert!(updated.contains("@revoked * ssh-ed25519 KEY1\n"));
+        assert_eq!(
+            check(&updated, "nas", "ssh-ed25519", "NEW"),
+            Verdict::Trusted
+        );
+        assert_eq!(
+            check(&updated, "nas", "ssh-ed25519", "KEY1"),
+            Verdict::Changed
+        );
+        // And the file-backed trust refuses the revoked key instead of looping the dialog.
+        let tmp_dir = tempfile::tempdir().unwrap();
+        let path = tmp_dir.path().join("known_hosts");
+        std::fs::write(&path, text).unwrap();
+        let hosts = KnownHosts::new(Some(path.clone()));
+        assert!(hosts.trust(&key("nas", "KEY1")).is_err());
+        hosts.trust(&key("nas", "NEW")).unwrap();
+        assert!(
+            std::fs::read_to_string(&path)
+                .unwrap()
+                .contains("@revoked * ssh-ed25519 KEY1")
+        );
+    }
+
+    #[test]
+    fn trusting_refuses_anything_that_is_not_one_line() {
+        let hosts = KnownHosts::new(None);
+        for bad in [
+            key("victim,evil", "KEY"),
+            key("*", "KEY"),
+            key("nas\nevil ssh-ed25519 EVIL", "KEY"),
+            key("nas evil", "KEY"),
+            key("[nas]:22,evil", "KEY"),
+            key("nas", "KEY\nevil ssh-ed25519 EVIL"),
+            HostKey {
+                algorithm: "ssh-ed25519\nevil".into(),
+                ..key("nas", "KEY")
+            },
+        ] {
+            assert!(hosts.trust(&bad).is_err(), "{bad:?}");
+            assert_eq!(hosts.verdict(&key("evil", "EVIL")), Verdict::Unknown);
+        }
+        hosts.trust(&key("[nas]:2222", "KEY")).unwrap();
+        assert_eq!(hosts.verdict(&key("[nas]:2222", "KEY")), Verdict::Trusted);
     }
 
     #[test]
