@@ -356,7 +356,7 @@ impl Shared {
         while let Some(dir) = stack.pop() {
             let Ok(iter) = self.fs.read_dir(&dir) else {
                 // Not listed at all: the forget pass must not treat this as empty.
-                listed.insert(dir.clone(), (HashSet::new(), false));
+                listed.insert(dir, (HashSet::new(), false));
                 failed.get_or_insert(Rebuild::RecordingGap);
                 continue;
             };

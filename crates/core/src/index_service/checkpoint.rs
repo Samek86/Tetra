@@ -9,6 +9,9 @@ use super::{CHECKPOINT_MAGIC, CHECKPOINT_MAGIC_V2, CHECKPOINTS, Shared};
 use crate::index::Overlay;
 use crate::journal::Cursor;
 
+/// What a parsed checkpoint carries: journal positions, overlay, root paths, gap marker.
+type ParsedCheckpoint = (Vec<Option<Cursor>>, Overlay, Vec<String>, bool);
+
 /// A little-endian `u32` from the front of `r`, which then starts after it.
 fn take_u32(r: &mut &[u8]) -> Option<usize> {
     let (head, rest) = r.split_at_checked(4)?;
@@ -29,7 +32,7 @@ impl Shared {
         if gap {
             // Never let the checkpoint pass the gap: keep the position from before it (the
             // last one written; none falls back to the build-time position on load).
-            cursors = self.checkpointed.lock().clone();
+            cursors.clone_from(&self.checkpointed.lock());
             if cursors.len() != self.opts.roots.len() {
                 cursors = vec![None; self.opts.roots.len()];
             }
@@ -149,7 +152,7 @@ impl Shared {
         let Some(index) = self.index.read().clone() else {
             return;
         };
-        let parsed = (|| -> Option<(Vec<Option<Cursor>>, Overlay, Vec<String>, bool)> {
+        let parsed = (|| -> Option<ParsedCheckpoint> {
             let mut r = bytes.as_slice();
             let mut take = |n: usize| -> Option<&[u8]> {
                 let (head, rest) = r.split_at_checked(n)?;
