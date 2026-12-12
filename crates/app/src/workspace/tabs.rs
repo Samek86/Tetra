@@ -367,11 +367,13 @@ impl Workspace {
         let Some(tab) = self.tabs.get(ix) else {
             return;
         };
-        let paths: Vec<PathBuf> = tab
+        let shown: Vec<Option<PathBuf>> = tab
             .panes
             .iter()
-            .filter_map(|p| p.view.read(cx).display_path().map(Path::to_path_buf))
+            .map(|p| p.view.read(cx).display_path().map(Path::to_path_buf))
             .collect();
+        let kept: Vec<bool> = shown.iter().map(Option::is_some).collect();
+        let paths: Vec<PathBuf> = shown.into_iter().flatten().collect();
         if paths.is_empty() {
             return;
         }
@@ -383,14 +385,10 @@ impl Workspace {
         if self.closed.len() >= CLOSED_TABS_MAX {
             self.closed.remove(0);
         }
-        let grid = if paths.len() == tab.grid.panes() {
-            tab.grid.clone()
-        } else {
-            super::grid::from_saved(paths.len(), tab.pair_ratio(), &[], &[], &[])
-        };
+        let grid = super::grid::kept_layout(&tab.grid, &kept);
         self.closed.push(ClosedTab {
             page,
-            active_pane: tab.active_pane.min(paths.len() - 1),
+            active_pane: super::grid::remapped_active(&kept, tab.active_pane),
             grid,
             pinned: tab.pinned,
             color: tab.color,

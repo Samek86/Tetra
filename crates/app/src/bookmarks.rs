@@ -142,6 +142,117 @@ fn node_mut<'a>(tree: &'a mut [Bookmark], id: &[usize]) -> Option<&'a mut Bookma
     }
 }
 
+/// What a node is, apart from where it sits: captured when an edit or a menu opens on
+/// it, so the commit can tell whether the index path still names the same node.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Identity {
+    label: String,
+    path: String,
+    group: bool,
+    file: bool,
+}
+
+impl Identity {
+    pub(crate) fn new(label: String, path: String, group: bool, file: bool) -> Self {
+        Self {
+            label,
+            path,
+            group,
+            file,
+        }
+    }
+
+    fn matches(&self, node: &Bookmark) -> bool {
+        self.label == label_of(node)
+            && self.path == node.path
+            && self.group == node.is_group()
+            && self.file == node.is_file()
+    }
+}
+
+/// The identity of `node`, for a later [`resolve_id`].
+pub(crate) fn identity_of(node: &Bookmark) -> Identity {
+    Identity::new(
+        label_of(node),
+        node.path.clone(),
+        node.is_group(),
+        node.is_file(),
+    )
+}
+
+/// Where the node captured as `id` + `identity` sits in `tree` now. Index paths shift
+/// when another window (or the bar) inserts or deletes a node while an edit or menu is
+/// open, so committing by the captured path alone can rename, edit or delete a
+/// different bookmark. The captured path wins while it still holds that node; failing
+/// that, a single node in the tree with that identity is it; anything else (gone, or
+/// indistinguishable duplicates) is `None`, and the caller drops the edit.
+pub(crate) fn resolve_id(
+    tree: &[Bookmark],
+    id: &[usize],
+    identity: &Identity,
+) -> Option<Vec<usize>> {
+    fn walk(
+        nodes: &[Bookmark],
+        prefix: &[usize],
+        identity: &Identity,
+        found: &mut Vec<Vec<usize>>,
+    ) {
+        for (index, node) in nodes.iter().enumerate() {
+            let mut id = prefix.to_vec();
+            id.push(index);
+            if identity.matches(node) {
+                found.push(id.clone());
+            }
+            walk(&node.children, &id, identity, found);
+        }
+    }
+    if node_ref(tree, id).is_some_and(|node| identity.matches(node)) {
+        return Some(id.to_vec());
+    }
+    let mut found = Vec::new();
+    walk(tree, &[], identity, &mut found);
+    match found.as_slice() {
+        [only] => Some(only.clone()),
+        _ => None,
+    }
+}
+
+/// Most bookmark nodes a settings file may bring in, and how deep groups may nest. The tree
+/// is walked recursively and cloned for the bar and the manager, so an imported or corrupt
+/// file with an unbounded tree would slow every frame and risk the stack on a deep one.
+/// Far above a hand-kept tree; enforced when settings are read.
+pub(crate) const BOOKMARKS_MAX: usize = 10_000;
+pub(crate) const BOOKMARK_DEPTH_MAX: usize = 32;
+
+/// Trims `tree` to [`BOOKMARKS_MAX`] nodes (in tree order) and [`BOOKMARK_DEPTH_MAX`]
+/// levels of nesting, dropping what is past either. Whether anything was dropped.
+pub(crate) fn cap_tree(tree: &mut Vec<Bookmark>) -> bool {
+    fn cap_nodes(nodes: &mut Vec<Bookmark>, budget: &mut usize, depth: usize) -> bool {
+        let mut truncated = false;
+        nodes.retain_mut(|_| {
+            if *budget == 0 {
+                truncated = true;
+                return false;
+            }
+            *budget -= 1;
+            true
+        });
+        for node in nodes.iter_mut() {
+            if depth >= BOOKMARK_DEPTH_MAX {
+                if !node.children.is_empty() {
+                    truncated = true;
+                    node.children.clear();
+                }
+            } else {
+                truncated |= cap_nodes(&mut node.children, budget, depth + 1);
+            }
+        }
+        truncated
+    }
+    let mut budget = BOOKMARKS_MAX;
+    cap_nodes(tree, &mut budget, 1)
+}
+
 /// Whether a folder or file link already uses `path`.
 pub(crate) fn contains_path(tree: &[Bookmark], path: &str) -> bool {
     let path = tidy_path(path);
@@ -152,6 +263,35 @@ pub(crate) fn contains_path(tree: &[Bookmark], path: &str) -> bool {
         (!node.path.is_empty() && !node.launches() && same_path(&node.path, &path))
             || (node.is_group() && contains_path(&node.children, &path))
     })
+}
+
+/// Adds every node of `src` that `dst` does not already hold, groups merging by label
+/// into the group of that name. For a tree built before the settings file was read (on
+/// the defaults, so it can only have additions) meeting the file's tree: the additions
+/// join it instead of replacing it.
+pub(crate) fn merge_missing(dst: &mut Vec<Bookmark>, src: &[Bookmark]) {
+    fn held(tree: &[Bookmark], node: &Bookmark) -> bool {
+        tree.iter().any(|other| {
+            (label_of(other) == label_of(node)
+                && other.path == node.path
+                && other.kind == node.kind
+                && other.file == node.file)
+                || held(&other.children, node)
+        })
+    }
+    for node in src {
+        if node.is_group() {
+            match dst
+                .iter_mut()
+                .find(|other| other.is_group() && label_of(other) == label_of(node))
+            {
+                Some(group) => merge_missing(&mut group.children, &node.children),
+                None => dst.push(node.clone()),
+            }
+        } else if !held(dst, node) {
+            dst.push(node.clone());
+        }
+    }
 }
 
 /// The id of the link using `path`, wherever it sits, or `None`.
@@ -888,6 +1028,76 @@ mod tests {
     #[test]
     fn no_legacy_favorites_make_no_group() {
         assert!(from_legacy(&[], &[], &Names::new()).is_empty());
+    }
+
+    /// An edit captured by index path follows its node when another window shifts the
+    /// indices, and is dropped rather than landing on a neighbour when the node is gone
+    /// or indistinguishable from another.
+    #[test]
+    fn resolve_id_follows_the_node_not_the_index() {
+        let leaf = |name: &str| Bookmark::leaf(&format!(r"C:\{name}"), name, false);
+        let mut tree = vec![leaf("a"), leaf("b"), leaf("c")];
+        let identity = identity_of(&tree[1]);
+        // Unshifted: the captured id itself.
+        assert_eq!(resolve_id(&tree, &[1], &identity), Some(vec![1]));
+        // A node inserted before it in another window: b is now at 2.
+        tree.insert(0, leaf("x"));
+        assert_eq!(resolve_id(&tree, &[1], &identity), Some(vec![2]));
+        // Deleted there: no match, the edit is dropped.
+        tree.remove(2);
+        assert_eq!(resolve_id(&tree, &[1], &identity), None);
+        // Two identical groups and the captured path now holds a third node: ambiguous.
+        let group = || Bookmark::group("same");
+        let tree = vec![leaf("a"), group(), group()];
+        let identity = identity_of(&tree[1]);
+        assert_eq!(resolve_id(&tree, &[0], &identity), None);
+        // But while the captured path still holds one of them, it is that one.
+        assert_eq!(resolve_id(&tree, &[2], &identity), Some(vec![2]));
+    }
+
+    /// A tree from an imported or corrupt file is trimmed to the node and depth bounds.
+    #[test]
+    fn cap_tree_bounds_nodes_and_depth() {
+        fn depth(nodes: &[Bookmark]) -> usize {
+            nodes
+                .iter()
+                .map(|node| 1 + depth(&node.children))
+                .max()
+                .unwrap_or(0)
+        }
+        let mut tree: Vec<Bookmark> = (0..BOOKMARKS_MAX + 5)
+            .map(|n| Bookmark::leaf(&format!(r"C:\{n}"), "", false))
+            .collect();
+        assert!(cap_tree(&mut tree));
+        assert_eq!(tree.len(), BOOKMARKS_MAX);
+        assert!(!cap_tree(&mut tree), "already within bounds");
+
+        let mut deep = Bookmark::group("leaf group");
+        for _ in 0..BOOKMARK_DEPTH_MAX + 5 {
+            let mut group = Bookmark::group("g");
+            group.children = vec![deep];
+            deep = group;
+        }
+        let mut tree = vec![deep];
+        assert!(cap_tree(&mut tree));
+        assert_eq!(depth(&tree), BOOKMARK_DEPTH_MAX);
+    }
+
+    /// Additions made before the settings file was read join the file's tree, groups
+    /// merging by name, instead of replacing it.
+    #[test]
+    fn merge_missing_adds_only_what_is_not_held() {
+        let leaf = |name: &str| Bookmark::leaf(&format!(r"C:\{name}"), name, false);
+        let mut group = Bookmark::group("work");
+        group.children = vec![leaf("a")];
+        let mut dst = vec![group, leaf("b")];
+        let mut src_group = Bookmark::group("work");
+        src_group.children = vec![leaf("a"), leaf("c")];
+        merge_missing(&mut dst, &[src_group, leaf("b"), leaf("d")]);
+        let labels: Vec<String> = dst.iter().map(label_of).collect();
+        assert_eq!(labels, ["work", "b", "d"]);
+        let children: Vec<String> = dst[0].children.iter().map(label_of).collect();
+        assert_eq!(children, ["a", "c"]);
     }
 
     #[test]

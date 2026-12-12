@@ -204,16 +204,38 @@ pub fn is_network_path(path: &Path) -> bool {
 }
 
 /// Replaces `path` with `bytes` so that it is always either the old file or the whole new one:
-/// written to `tmp`, flushed to the disk, then renamed over `path`. Without the flush a power cut
-/// right after the rename can leave `path` full of zeros (the rename reaches the disk before the
-/// data does), which for settings.json meant losing every setting. Background threads only.
+/// written to a temporary file beside `tmp`, flushed to the disk, then renamed over `path`.
+/// Without the flush a power cut right after the rename can leave `path` full of zeros (the
+/// rename reaches the disk before the data does), which for settings.json meant losing every
+/// setting. Background threads only.
+///
+/// The temporary name is `tmp`'s with this process and a counter appended, never `tmp`
+/// itself: another process writing the same file (a second copy sharing `%APPDATA%`, a
+/// `--restore-explorer` run beside the resident) would otherwise interleave its bytes into
+/// the same temporary file, or rename it away half-written, and the rename over `path`
+/// would land a truncated file. With a name of its own each writer renames a whole file,
+/// and the last rename wins.
 pub fn replace_file(path: &Path, tmp: &Path, bytes: impl AsRef<[u8]>) -> io::Result<()> {
     use std::io::Write as _;
-    let mut file = std::fs::File::create(tmp)?;
-    file.write_all(bytes.as_ref())?;
-    file.sync_all()?;
-    drop(file);
-    std::fs::rename(tmp, path)
+    static WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let write = WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let mut name = tmp
+        .file_name()
+        .map_or_else(|| std::ffi::OsString::from("tmp"), ToOwned::to_owned);
+    name.push(format!(".{}-{write}", std::process::id()));
+    let tmp = tmp.with_file_name(name);
+    let written = (|| {
+        let mut file = std::fs::File::create(&tmp)?;
+        file.write_all(bytes.as_ref())?;
+        file.sync_all()?;
+        drop(file);
+        std::fs::rename(&tmp, path)
+    })();
+    if written.is_err() {
+        // A failed write leaves nothing behind for the next start to trip over.
+        let _ = std::fs::remove_file(&tmp);
+    }
+    written
 }
 
 /// Panics (debug builds) on file system calls from the UI thread.
@@ -628,5 +650,40 @@ mod replace_tests {
         assert!(!tmp.exists());
         replace_file(&path, &tmp, b"bytes too").unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), b"bytes too");
+    }
+
+    /// Writers that share one `tmp` name (two processes on one settings file) must not
+    /// interleave into it: each renames a whole file, so what lands is one writer's
+    /// content entire, and no temporary file stays behind.
+    #[test]
+    fn concurrent_writers_sharing_a_tmp_name_land_whole_files() {
+        let tmp_dir = tempfile::tempdir().unwrap();
+        let dir = tmp_dir.path().to_path_buf();
+        let path = dir.join("settings.json");
+        let tmp = dir.join("settings.json.tmp");
+        let payloads: Vec<Vec<u8>> = (0..8)
+            .map(|n| vec![b'a' + n; 4096 * (usize::from(n) + 1)])
+            .collect();
+        std::thread::scope(|scope| {
+            for payload in &payloads {
+                let (path, tmp) = (path.clone(), tmp.clone());
+                scope.spawn(move || {
+                    for _ in 0..10 {
+                        replace_file(&path, &tmp, payload).unwrap();
+                    }
+                });
+            }
+        });
+        let landed = std::fs::read(&path).unwrap();
+        assert!(
+            payloads.contains(&landed),
+            "landed {} bytes, no writer's whole payload",
+            landed.len()
+        );
+        let left: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(left, [std::ffi::OsString::from("settings.json")]);
     }
 }

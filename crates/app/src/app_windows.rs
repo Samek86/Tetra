@@ -185,7 +185,12 @@ pub(crate) fn open_explorer_window(
     // The startup path is string handling only; existence isn't checked, since startup must not
     // touch locations that might block. No path given: if settings say "last location/last tabs",
     // open there (switching once settings finish loading).
-    let first_window = cx.windows().is_empty();
+    // The first explorer window: menus and popups are windows of their own, and one of
+    // those being up (a tray menu, a hotkey path) must not skip the session restore.
+    let first_window = !cx
+        .windows()
+        .iter()
+        .any(|w| w.downcast::<Workspace>().is_some());
     let (last, mut sessions, pinned, place, remembered, single_window, loaded) = {
         let store = settings::SettingsStore::global(cx).read(cx);
         let start = update::start_location(store.settings.start_location);

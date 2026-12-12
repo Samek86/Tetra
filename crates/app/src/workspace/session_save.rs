@@ -58,31 +58,28 @@ impl Workspace {
     /// This window's tabs.
     fn snapshot(&self, cx: &App) -> crate::settings::Session {
         let mut tabs: Vec<crate::settings::SessionTab> = Vec::with_capacity(self.tabs.len());
+        // Which tabs survive, so the active tab is remapped onto them instead of clamped
+        // onto a different tab when a pathless one sat before it.
+        let mut kept_tabs: Vec<bool> = Vec::with_capacity(self.tabs.len());
         for (ix, tab) in self.tabs.iter().enumerate() {
-            let panes: Vec<PathBuf> = tab
+            let paths: Vec<Option<PathBuf>> = tab
                 .panes
                 .iter()
-                .filter_map(|p| p.view.read(cx).display_path().map(Path::to_path_buf))
+                .map(|p| p.view.read(cx).display_path().map(Path::to_path_buf))
                 .collect();
+            let kept_panes: Vec<bool> = paths.iter().map(Option::is_some).collect();
+            let panes: Vec<PathBuf> = paths.into_iter().flatten().collect();
             if panes.is_empty() {
+                kept_tabs.push(false);
                 continue;
             }
-            let layout = if panes.len() == tab.grid.panes() {
-                tab.grid.clone()
-            } else {
-                super::grid::from_saved(
-                    panes.len(),
-                    super::grid::legacy_ratio(&tab.grid).unwrap_or(0.5),
-                    &[],
-                    &[],
-                    &[],
-                )
-            };
+            kept_tabs.push(true);
+            let layout = super::grid::kept_layout(&tab.grid, &kept_panes);
             let (ratio, heights, colr, rowr) = super::grid::saved_parts(&layout);
             let views = pane_views(&tab.panes, cx);
             tabs.push(crate::settings::SessionTab {
                 expanded: Vec::new(),
-                active_pane: tab.active_pane.min(panes.len() - 1),
+                active_pane: super::grid::remapped_active(&kept_panes, tab.active_pane),
                 ratio,
                 heights,
                 colr,
@@ -99,7 +96,7 @@ impl Workspace {
             });
         }
         crate::settings::Session {
-            active: self.active.min(tabs.len().saturating_sub(1)),
+            active: super::grid::remapped_active(&kept_tabs, self.active),
             tabs,
             workspace: None,
             other: serde_json::Map::new(),
@@ -110,43 +107,42 @@ impl Workspace {
     /// building it: the window asks on every frame, and nearly always nothing changed. Mirrors
     /// the snapshot field by field; a `false` only costs building it.
     pub(super) fn session_matches(&self, saved: &crate::settings::Session, cx: &App) -> bool {
-        // How many tabs the snapshot keeps (those with a path).
+        // How many tabs the snapshot keeps (those with a path), and which ones they are,
+        // for the active tab's remapping at the end.
         let mut kept = 0;
+        let mut kept_tabs: Vec<bool> = Vec::with_capacity(self.tabs.len());
         for (ix, tab) in self.tabs.iter().enumerate() {
             let saved_tab = saved.tabs.get(kept);
+            let mut kept_panes: Vec<bool> = Vec::with_capacity(tab.panes.len());
             let mut panes = 0;
-            for (n, path) in tab
-                .panes
-                .iter()
-                .filter_map(|p| p.view.read(cx).display_path())
-                .enumerate()
-            {
-                if saved_tab.and_then(|t| t.panes.get(n)).map(PathBuf::as_path) != Some(path) {
+            for pane in &tab.panes {
+                let path = pane.view.read(cx).display_path();
+                kept_panes.push(path.is_some());
+                let Some(path) = path else {
+                    continue;
+                };
+                if saved_tab
+                    .and_then(|t| t.panes.get(panes))
+                    .map(PathBuf::as_path)
+                    != Some(path)
+                {
                     return false;
                 }
-                panes = n + 1;
+                panes += 1;
             }
             if panes == 0 {
+                kept_tabs.push(false);
                 continue;
             }
+            kept_tabs.push(true);
             let Some(saved_tab) = saved_tab else {
                 return false;
             };
-            let layout = if panes == tab.grid.panes() {
-                tab.grid.clone()
-            } else {
-                super::grid::from_saved(
-                    panes,
-                    super::grid::legacy_ratio(&tab.grid).unwrap_or(0.5),
-                    &[],
-                    &[],
-                    &[],
-                )
-            };
+            let layout = super::grid::kept_layout(&tab.grid, &kept_panes);
             let (ratio, heights, colr, rowr) = super::grid::saved_parts(&layout);
             // Compared exactly, as the derived `PartialEq` of `SessionTab` does.
             let want = (
-                tab.active_pane.min(panes - 1),
+                super::grid::remapped_active(&kept_panes, tab.active_pane),
                 ratio,
                 tab.pinned,
                 tab.synced && panes == 2,
@@ -176,7 +172,7 @@ impl Workspace {
             kept += 1;
         }
         kept == saved.tabs.len()
-            && saved.active == self.active.min(kept.saturating_sub(1))
+            && saved.active == super::grid::remapped_active(&kept_tabs, self.active)
             && saved.workspace.is_none()
     }
 

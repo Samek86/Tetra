@@ -213,12 +213,16 @@ struct Menu {
 
 struct RenameBox {
     id: Vec<usize>,
+    /// The node as it was when the box opened: the commit resolves the id against it,
+    /// so an edit in another window meanwhile cannot shift the rename onto a neighbour.
+    identity: bookmarks::Identity,
     input: Entity<TextInput>,
     _subs: [Subscription; 2],
 }
 
 struct EditBox {
     id: Vec<usize>,
+    identity: bookmarks::Identity,
     name: Entity<TextInput>,
     path: Entity<TextInput>,
     _subs: [Subscription; 2],
@@ -495,12 +499,12 @@ impl BookmarkManager {
         if self.rename.is_some() {
             self.commit_rename(window, cx);
         }
-        let text = {
+        let (text, identity) = {
             let tree = bookmarks::load(cx);
             let Some(node) = bookmarks::node_ref(&tree, &id) else {
                 return;
             };
-            label_of(node)
+            (label_of(node), bookmarks::identity_of(node))
         };
         let input = cx.new(|cx| {
             let mut input = TextInput::new("", cx);
@@ -524,6 +528,7 @@ impl BookmarkManager {
             ];
         self.rename = Some(RenameBox {
             id,
+            identity,
             input,
             _subs: subs,
         });
@@ -538,7 +543,9 @@ impl BookmarkManager {
         };
         let typed = rename.input.read(cx).committed_text();
         self.edit_tree(cx, |tree| {
-            bookmarks::rename_at(tree, &rename.id, &typed);
+            if let Some(id) = bookmarks::resolve_id(tree, &rename.id, &rename.identity) {
+                bookmarks::rename_at(tree, &id, &typed);
+            }
         });
         window.focus(&self.focus, cx);
         cx.notify();
@@ -581,6 +588,12 @@ impl BookmarkManager {
         ];
         self.edit = Some(EditBox {
             id,
+            identity: bookmarks::Identity::new(
+                row.name.clone(),
+                row.path.clone(),
+                row.group,
+                row.file,
+            ),
             name,
             path,
             _subs: subs,
@@ -603,11 +616,18 @@ impl BookmarkManager {
             return;
         };
         let id = edit.id.clone();
+        let identity = edit.identity.clone();
         let name = edit.name.read(cx).committed_text();
         let path = edit.path.read(cx).committed_text();
         let mut ok = false;
         self.edit_tree(cx, |tree| {
-            ok = bookmarks::edit_at(tree, &id, &name, &path);
+            // Gone or indistinguishable after another window's edit: drop this edit
+            // rather than apply it to whichever node took the id. Closing the box is
+            // the outcome either way, so it counts as done.
+            ok = match bookmarks::resolve_id(tree, &id, &identity) {
+                Some(id) => bookmarks::edit_at(tree, &id, &name, &path),
+                None => true,
+            };
         });
         if ok {
             self.edit = None;
@@ -636,8 +656,16 @@ impl BookmarkManager {
                 let Some(id) = row.id.clone() else {
                     return;
                 };
+                let identity = bookmarks::Identity::new(
+                    row.name.clone(),
+                    row.path.clone(),
+                    row.group,
+                    row.file,
+                );
                 self.edit_tree(cx, |tree| {
-                    bookmarks::delete_at(tree, &id);
+                    if let Some(id) = bookmarks::resolve_id(tree, &id, &identity) {
+                        bookmarks::delete_at(tree, &id);
+                    }
                 });
                 if let GroupSel::Node(current) = &self.group
                     && current.starts_with(&id)

@@ -126,8 +126,17 @@ impl Commands {
 
 #[derive(Clone)]
 enum ActOn {
-    Path { path: PathBuf, unpin: bool },
-    Node(Vec<usize>),
+    Path {
+        path: PathBuf,
+        unpin: bool,
+    },
+    /// A tree node, with what it was when the menu row was drawn: deleting resolves the
+    /// id against the identity, so an edit in another window cannot shift the delete
+    /// onto a neighbour.
+    Node {
+        id: Vec<usize>,
+        identity: bookmarks::Identity,
+    },
 }
 
 struct Panel {
@@ -149,6 +158,7 @@ pub(super) struct BookmarksUi {
 
 struct EditBox {
     id: Vec<usize>,
+    identity: bookmarks::Identity,
     name: gpui::Entity<TextInput>,
     path: gpui::Entity<TextInput>,
 }
@@ -773,7 +783,16 @@ impl Workspace {
                         move_to: true,
                     }
                 };
-                self.command_rows(commands, Some(ActOn::Node(id.clone())), None, tree, cx)
+                self.command_rows(
+                    commands,
+                    Some(ActOn::Node {
+                        id: id.clone(),
+                        identity: bookmarks::identity_of(node),
+                    }),
+                    None,
+                    tree,
+                    cx,
+                )
             }
         }
     }
@@ -802,7 +821,7 @@ impl Workspace {
                 |this, _, _, cx| this.add_current_folder(cx),
             ));
         }
-        if let Some(ActOn::Node(id)) = &act
+        if let Some(ActOn::Node { id, .. }) = &act
             && let Some(edit) = &self.bookmarks.edit
             && edit.id == *id
         {
@@ -1304,7 +1323,7 @@ impl Workspace {
         }
         match act {
             Some(ActOn::Path { path, .. }) => self.open_path(path, new_tab, window, cx),
-            Some(ActOn::Node(id)) => self.open_id(&id, new_tab, window, cx),
+            Some(ActOn::Node { id, .. }) => self.open_id(&id, new_tab, window, cx),
             None => {}
         }
     }
@@ -1312,7 +1331,7 @@ impl Workspace {
     fn run_pane(&mut self, act: Option<ActOn>, window: &mut Window, cx: &mut Context<Self>) {
         let path = match act {
             Some(ActOn::Path { path, .. }) => path,
-            Some(ActOn::Node(id)) => {
+            Some(ActOn::Node { id, .. }) => {
                 let tree = tree_of(cx);
                 let Some(node) = bookmarks::node_ref(&tree, &id) else {
                     return;
@@ -1353,7 +1372,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(ActOn::Node(id)) = act else {
+        let Some(ActOn::Node { id, .. }) = act else {
             return;
         };
         let tree = tree_of(cx);
@@ -1378,6 +1397,7 @@ impl Workspace {
         let focus = name_input.read(cx).focus_handle(cx);
         self.bookmarks.edit = Some(EditBox {
             id: id.clone(),
+            identity: bookmarks::identity_of(node),
             name: name_input,
             path: path_input,
         });
@@ -1397,7 +1417,9 @@ impl Workspace {
         let path = edit.path.read(cx).committed_text();
         self.bookmarks.menu = None;
         self.with_bookmarks(cx, |tree| {
-            bookmarks::edit_at(tree, &edit.id, &name, &path);
+            if let Some(id) = bookmarks::resolve_id(tree, &edit.id, &edit.identity) {
+                bookmarks::edit_at(tree, &id, &name, &path);
+            }
         });
     }
 
@@ -1407,16 +1429,23 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(ActOn::Node(id)) = act else {
+        let Some(ActOn::Node { id, .. }) = act else {
             return;
         };
         self.open_manager_with(ManagerRequest::Rename { id: id.clone() }, window, cx);
     }
 
-    fn delete_bookmark(&mut self, id: Vec<usize>, cx: &mut Context<Self>) {
+    fn delete_bookmark(
+        &mut self,
+        id: Vec<usize>,
+        identity: &bookmarks::Identity,
+        cx: &mut Context<Self>,
+    ) {
         self.bookmarks.menu = None;
         self.with_bookmarks(cx, |tree| {
-            bookmarks::delete_at(tree, &id);
+            if let Some(id) = bookmarks::resolve_id(tree, &id, identity) {
+                bookmarks::delete_at(tree, &id);
+            }
         });
     }
 
@@ -1428,14 +1457,14 @@ impl Workspace {
                 let shell = Arc::clone(&self.services.shell);
                 crate::quick_access::unpin_path(&shell, path.clone(), places, cx);
             }
-            Some(ActOn::Node(id)) => self.delete_bookmark(id.clone(), cx),
+            Some(ActOn::Node { id, identity }) => self.delete_bookmark(id.clone(), identity, cx),
             _ => {}
         }
     }
 
     fn group_acted(&mut self, act: Option<&ActOn>, window: &mut Window, cx: &mut Context<Self>) {
         let parent = match act {
-            Some(ActOn::Node(id)) => {
+            Some(ActOn::Node { id, .. }) => {
                 let tree = tree_of(cx);
                 match bookmarks::node_ref(&tree, id) {
                     Some(node) if node.is_group() => id.clone(),
@@ -1449,7 +1478,7 @@ impl Workspace {
     }
 
     fn open_move(&mut self, act: Option<&ActOn>, at: Point<Pixels>, cx: &mut Context<Self>) {
-        let Some(ActOn::Node(id)) = act else {
+        let Some(ActOn::Node { id, .. }) = act else {
             return;
         };
         self.open_menu(PanelKind::Move(id.clone()), at, cx);
@@ -1595,7 +1624,7 @@ fn path_is_recycle(path: &Path) -> bool {
 fn acted_path(act: Option<&ActOn>, cx: &App) -> Option<PathBuf> {
     match act {
         Some(ActOn::Path { path, .. }) => Some(path.clone()),
-        Some(ActOn::Node(id)) => {
+        Some(ActOn::Node { id, .. }) => {
             let tree = tree_of(cx);
             let node = bookmarks::node_ref(&tree, id)?;
             (!node.is_group() && !node.path.is_empty()).then(|| node.path_buf())
@@ -1605,7 +1634,7 @@ fn acted_path(act: Option<&ActOn>, cx: &App) -> Option<PathBuf> {
 }
 
 fn acted_can_move(act: Option<&ActOn>, tree: &[Bookmark]) -> bool {
-    let Some(ActOn::Node(id)) = act else {
+    let Some(ActOn::Node { id, .. }) = act else {
         return false;
     };
     !bookmarks::group_targets(tree, id).is_empty()

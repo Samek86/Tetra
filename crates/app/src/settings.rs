@@ -27,6 +27,23 @@ const STARTUP_WAIT: Duration = Duration::from_millis(60);
 /// Most windows a restored session opens: each takes a moment to open, and many at once would
 /// keep a second `arke.exe` waiting.
 pub(crate) const RESTORED_WINDOWS_MAX: usize = 20;
+/// Most tabs one restored window opens, and most across every restored window: restore
+/// creates an Explorer (and its watchers) per pane, so a corrupt or imported settings file
+/// with thousands of tabs would hang startup. Enforced when the file is read
+/// ([`Settings::cap_collections`]), generously above what a window of folder tabs holds.
+pub(crate) const RESTORED_TABS_PER_WINDOW_MAX: usize = 200;
+const RESTORED_TABS_MAX: usize = 400;
+/// Most panes a restored tab opens: the grid's cap, applied to a saved tab that names more.
+const RESTORED_PANES_MAX: usize = 4;
+/// Largest settings file read at all. A real one is kilobytes to a few megabytes with a
+/// large bookmark tree; past this it is not settings this version can use, and reading it
+/// (then cloning and comparing it on every change) would stall startup and every save.
+const SETTINGS_BYTES_MAX: usize = 32 * 1024 * 1024;
+/// Bounds for the plainer collections of a settings file read from disk, enforced with the
+/// tab caps: far above anything the UI itself accumulates, low enough that a hand-edited,
+/// synced or imported file cannot make every frame and save walk an unbounded list.
+const LIST_MAX: usize = 1_000;
+const MAP_MAX: usize = 2_000;
 /// Number of recent folders to remember.
 pub(crate) const RECENT_MAX: usize = 50;
 /// Max favorite tiles; further pins go to the list below.
@@ -1785,6 +1802,11 @@ pub(crate) struct SettingsStore {
     pub(crate) last_session_folder: Option<PathBuf>,
     /// There was no settings file at startup: Arke runs for the first time with this profile.
     pub(crate) first_run: bool,
+    /// Top-level settings keys changed through [`Self::update`] before the file was read.
+    /// The window opens on defaults when the read outlasts [`STARTUP_WAIT`], and what the
+    /// user changes meanwhile (a theme, a pin, the window's place) is reapplied over the
+    /// loaded file by [`Self::merge_loaded`] instead of being silently overwritten by it.
+    pre_load_dirty: Vec<String>,
     path: Option<PathBuf>,
     save_task: Option<Task<()>>,
     /// Changes made so far; each write says which change it holds (see [`save_change`]).
@@ -1844,6 +1866,7 @@ impl SettingsStore {
             loaded: false,
             last_session_folder: None,
             first_run: false,
+            pre_load_dirty: Vec::new(),
             _quit: path
                 .is_some()
                 .then(|| cx.on_app_quit(Self::save_before_quit)),
@@ -1883,8 +1906,8 @@ impl SettingsStore {
         cx.try_global::<GlobalSettings>().map(|g| g.0.clone())
     }
 
-    /// Applies the loaded file, keeping folders visited in the few milliseconds since startup, and
-    /// writes it if that added any.
+    /// Applies the loaded file, keeping folders visited and settings changed in the few
+    /// milliseconds since startup, and writes it if that added any.
     fn merge_loaded(&mut self, mut loaded: Settings, cx: &mut Context<Self>) {
         self.loaded = true;
         self.last_session_folder = loaded.recent.first().cloned();
@@ -1894,6 +1917,13 @@ impl SettingsStore {
             crate::platform::sys::remembered_redirection_policy(loaded.redirection_guard_by_policy);
         for path in self.settings.recent.iter().rev() {
             loaded.remember(path);
+        }
+        // Changed before the file arrived: those keys win over the file's, the rest of
+        // the file stands. Recent folders merged above, and the session is the file's to
+        // restore (saving it is gated on the load), so neither is reapplied.
+        let dirty = std::mem::take(&mut self.pre_load_dirty);
+        if !dirty.is_empty() {
+            loaded = reapply_pre_load(loaded, &self.settings, &dirty);
         }
         let merged = loaded != file;
         self.settings = loaded;
@@ -1912,12 +1942,20 @@ impl SettingsStore {
 
     /// Changes settings: applies now, writes the file in the background shortly after. Until the
     /// file is read only memory changes: a write then would replace the user's settings with the
-    /// defaults (the folders visited meanwhile are kept by [`Self::merge_loaded`]).
+    /// defaults (the folders visited and the keys changed meanwhile are kept by
+    /// [`Self::merge_loaded`]).
     pub(crate) fn update(&mut self, f: impl FnOnce(&mut Settings), cx: &mut Context<Self>) {
         let before = self.settings.clone();
         f(&mut self.settings);
         if self.settings == before {
             return;
+        }
+        if !self.loaded {
+            for key in changed_keys(&before, &self.settings) {
+                if !self.pre_load_dirty.contains(&key) {
+                    self.pre_load_dirty.push(key);
+                }
+            }
         }
         cx.notify();
         if self.loaded {
@@ -1966,6 +2004,105 @@ impl SettingsStore {
             }
         }
     }
+}
+
+/// Keys [`SettingsStore::merge_loaded`] never reapplies from before the load: `recent`
+/// merges folder by folder, the session is the loaded file's to restore, and `version`
+/// is the file's.
+const PRE_LOAD_KEPT_FROM_FILE: [&str; 4] = ["recent", "session", "session_windows", "version"];
+
+/// The top-level keys whose saved form differs between two settings, for remembering
+/// what changed before the file was read. Only called in that brief window.
+fn changed_keys(before: &Settings, after: &Settings) -> Vec<String> {
+    let (Ok(before), Ok(after)) = (serde_json::to_value(before), serde_json::to_value(after))
+    else {
+        return Vec::new();
+    };
+    let (Some(before), Some(after)) = (before.as_object(), after.as_object()) else {
+        return Vec::new();
+    };
+    before
+        .keys()
+        .chain(after.keys())
+        .filter(|key| before.get(*key) != after.get(*key))
+        .cloned()
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
+
+/// `loaded` with the `dirty` keys taken from `current` (changed before the file was
+/// read, on top of the defaults): a key `current` no longer writes is removed. Anything
+/// that does not round-trip leaves `loaded` as it was.
+///
+/// The pinned folders, tiles and bookmark tree merge instead of replacing: changed on
+/// the defaults, they can only hold additions the user just made (a pin, a bookmark),
+/// and replacing would drop everything the file had.
+fn reapply_pre_load(loaded: Settings, current: &Settings, dirty: &[String]) -> Settings {
+    fn union(dst: &mut Vec<PathBuf>, src: &[PathBuf]) {
+        for path in src {
+            if !dst.contains(path) {
+                dst.push(path.clone());
+            }
+        }
+    }
+    const MERGED: [&str; 4] = ["pinned", "favorites", "quick_access_seen", "bookmarks"];
+    let (Ok(mut merged), Ok(current_json)) =
+        (serde_json::to_value(&loaded), serde_json::to_value(current))
+    else {
+        return loaded;
+    };
+    let (Some(merged), Some(current_json)) = (merged.as_object_mut(), current_json.as_object())
+    else {
+        return loaded;
+    };
+    for key in dirty {
+        if PRE_LOAD_KEPT_FROM_FILE.contains(&key.as_str()) || MERGED.contains(&key.as_str()) {
+            continue;
+        }
+        match current_json.get(key) {
+            Some(value) => {
+                merged.insert(key.clone(), value.clone());
+            }
+            None => {
+                merged.remove(key);
+            }
+        }
+    }
+    let mut settings: Settings =
+        match serde_json::from_value(serde_json::Value::Object(merged.clone())) {
+            Ok(settings) => settings,
+            Err(err) => {
+                log::warn!("settings changed before the file was read could not be kept: {err}");
+                return loaded;
+            }
+        };
+    if dirty.iter().any(|key| key == "pinned") {
+        union(&mut settings.pinned, &current.pinned);
+    }
+    if dirty.iter().any(|key| key == "favorites") {
+        match (&mut settings.favorites, &current.favorites) {
+            (Some(dst), Some(src)) => union(dst, src),
+            (dst @ None, Some(src)) => *dst = Some(src.clone()),
+            _ => {}
+        }
+    }
+    if dirty.iter().any(|key| key == "quick_access_seen") {
+        match (&mut settings.quick_access_seen, &current.quick_access_seen) {
+            (Some(dst), Some(src)) => union(dst, src),
+            (dst @ None, Some(src)) => *dst = Some(src.clone()),
+            _ => {}
+        }
+    }
+    if dirty.iter().any(|key| key == "bookmarks")
+        && let Some(src) = &current.bookmarks
+    {
+        match &mut settings.bookmarks {
+            Some(dst) => crate::bookmarks::merge_missing(dst, src),
+            None => settings.bookmarks = Some(src.clone()),
+        }
+    }
+    settings
 }
 
 /// Writes the settings as of change number `change`, unless a newer change is already written
@@ -2052,17 +2189,99 @@ fn read_at_start(path: &Path) -> (Settings, bool) {
     (Settings::default(), false)
 }
 
+/// Most `settings.json.unreadable-*` copies kept beside the settings file.
+const UNREADABLE_COPIES_MAX: usize = 3;
+
+/// The copies [`keep_unreadable`] left beside `path`, oldest first by the time in their
+/// names. Only names it would have made (`<file>.unreadable-<seconds>`, then `-<n>` for
+/// more than one in a second) count, so pruning never touches anything else.
+fn unreadable_copies(path: &Path) -> Vec<PathBuf> {
+    let Some(file_name) = path.file_name().map(|n| n.to_string_lossy().into_owned()) else {
+        return Vec::new();
+    };
+    let prefix = format!("{file_name}.unreadable-");
+    let dir = path.parent().unwrap_or_else(|| Path::new("."));
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut copies: Vec<((u64, u64), PathBuf)> = {
+        entries
+            .filter_map(Result::ok)
+            .filter_map(|entry| {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                let stamp = name.strip_prefix(&prefix)?;
+                let (secs, nth) = match stamp.split_once('-') {
+                    Some((secs, nth)) => (secs.parse().ok()?, nth.parse().ok()?),
+                    None => (stamp.parse().ok()?, 0),
+                };
+                Some(((secs, nth), entry.path()))
+            })
+            .collect()
+    };
+    copies.sort();
+    copies.into_iter().map(|(_, copy)| copy).collect()
+}
+
+/// Drops the oldest unreadable copies past [`UNREADABLE_COPIES_MAX`].
+fn prune_unreadable(path: &Path) {
+    let copies = unreadable_copies(path);
+    let excess = copies.len().saturating_sub(UNREADABLE_COPIES_MAX);
+    for copy in copies.into_iter().take(excess) {
+        if let Err(err) = std::fs::remove_file(&copy) {
+            log::warn!(
+                "settings: could not remove old unreadable copy {}: {err}",
+                copy.display()
+            );
+        }
+    }
+}
+
 /// Copies a settings file this version can't read (broken JSON, not an object, a field of a type
 /// it doesn't expect) to `settings.json.unreadable-<unix seconds>` beside it: it holds the user's
 /// settings, perhaps a later version's, and the defaults used instead are saved over it at the
 /// next change. Returns where the copy went.
+///
+/// A file that stays unreadable (read-only, a newer version's field) is copied once, not
+/// once per start: a copy with the same bytes already there is the copy, and older copies
+/// past [`UNREADABLE_COPIES_MAX`] are pruned either way.
 fn keep_unreadable(path: &Path) -> Option<PathBuf> {
+    // Read for the same-bytes check only when it is a size settings could be; a larger
+    // file is copied by streaming below, never held whole.
+    let bytes = std::fs::metadata(path)
+        .ok()
+        .filter(|meta| usize::try_from(meta.len()).is_ok_and(|len| len <= SETTINGS_BYTES_MAX))
+        .and_then(|_| std::fs::read(path).ok());
+    if let Some(bytes) = &bytes
+        && let Some(copy) = unreadable_copies(path).into_iter().find(|copy| {
+            std::fs::metadata(copy)
+                .is_ok_and(|meta| usize::try_from(meta.len()).is_ok_and(|len| len == bytes.len()))
+                && std::fs::read(copy).is_ok_and(|kept| kept == *bytes)
+        })
+    {
+        log::warn!(
+            "settings file {} can't be read, using defaults; it was already copied to {}",
+            path.display(),
+            copy.display()
+        );
+        prune_unreadable(path);
+        return Some(copy);
+    }
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
-    let mut name = path.file_name()?.to_os_string();
-    name.push(format!(".unreadable-{secs}"));
-    let copy = path.with_file_name(name);
+    let file_name = path.file_name()?.to_os_string();
+    // A second unreadable file inside the same second gets its own name, not the first's.
+    let copy = (0..1_000)
+        .map(|nth| {
+            let mut name = file_name.clone();
+            if nth == 0 {
+                name.push(format!(".unreadable-{secs}"));
+            } else {
+                name.push(format!(".unreadable-{secs}-{nth}"));
+            }
+            path.with_file_name(name)
+        })
+        .find(|copy| !copy.exists())?;
     match std::fs::copy(path, &copy) {
         Ok(_) => {
             log::warn!(
@@ -2070,6 +2289,7 @@ fn keep_unreadable(path: &Path) -> Option<PathBuf> {
                 path.display(),
                 copy.display()
             );
+            prune_unreadable(path);
             Some(copy)
         }
         Err(err) => {
@@ -2121,6 +2341,12 @@ const MIGRATIONS: [fn(&mut Settings, &[u8]); SETTINGS_VERSION as usize] = [
 /// Reads a settings file's contents (without a BOM): the fields, leniently, then the migrations
 /// from the file's version up to this one. Shared by the settings file and imported backups.
 fn decode(bytes: &[u8]) -> serde_json::Result<Settings> {
+    if bytes.len() > SETTINGS_BYTES_MAX {
+        return Err(<serde_json::Error as serde::de::Error>::custom(format!(
+            "settings file is {} bytes, over the {SETTINGS_BYTES_MAX} this version reads",
+            bytes.len()
+        )));
+    }
     let mut settings: Settings = serde_json::from_slice(bytes)?;
     // Not a migration: every version writes Acrylic this way, for 0.10's sake.
     settings.read_backdrop(bytes);
@@ -2135,7 +2361,201 @@ fn decode(bytes: &[u8]) -> serde_json::Result<Settings> {
     // are written as it understands them: a later version's migration must not change what an
     // existing key means, only move it to a new key.
     settings.version = settings.version.max(SETTINGS_VERSION);
+    settings.cap_collections();
     Ok(settings)
+}
+
+impl Settings {
+    /// Bounds every collection a settings file can carry, after the migrations (which can
+    /// add to them): restored tabs and panes, the bookmark tree, and the plain lists and
+    /// maps. What is past a bound is dropped with a log line, as the window and recent
+    /// caps already drop theirs; the bounds sit far above what the UI accumulates, so a
+    /// file this version wrote is untouched.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one bound per collection the file can carry, in one place"
+    )]
+    fn cap_collections(&mut self) {
+        fn cap<T>(list: &mut Vec<T>, max: usize, what: &str) {
+            if list.len() > max {
+                log::warn!(
+                    "settings: {what} has {} entries, keeping the first {max}",
+                    list.len()
+                );
+                list.truncate(max);
+            }
+        }
+        fn cap_map<K: Ord, V>(map: &mut std::collections::BTreeMap<K, V>, max: usize, what: &str) {
+            if map.len() > max {
+                log::warn!("settings: {what} has {} entries, keeping {max}", map.len());
+                while map.len() > max {
+                    map.pop_last();
+                }
+            }
+        }
+        fn cap_session(session: &mut Session, budget: &mut usize) {
+            cap(
+                &mut session.tabs,
+                RESTORED_TABS_PER_WINDOW_MAX.min(*budget),
+                "restored tabs in one window",
+            );
+            *budget -= session.tabs.len();
+            session.active = session.active.min(session.tabs.len().saturating_sub(1));
+            if let Some(workspace) = &mut session.workspace {
+                let tabs = session.tabs.len();
+                workspace.tabs.retain(|&ix| ix < tabs);
+                cap(
+                    &mut workspace.tabs,
+                    RESTORED_TABS_PER_WINDOW_MAX,
+                    "workspace tabs",
+                );
+            }
+            for tab in &mut session.tabs {
+                cap(
+                    &mut tab.panes,
+                    RESTORED_PANES_MAX,
+                    "panes in a restored tab",
+                );
+                tab.active_pane = tab.active_pane.min(tab.panes.len().saturating_sub(1));
+                cap(
+                    &mut tab.views,
+                    tab.panes.len(),
+                    "pane views in a restored tab",
+                );
+                for view in &mut tab.views {
+                    cap(&mut view.then_by, 8, "sort steps of a pane");
+                }
+                cap(
+                    &mut tab.expanded,
+                    tab.panes.len(),
+                    "expanded lists in a restored tab",
+                );
+                for expanded in &mut tab.expanded {
+                    cap(expanded, 512, "expanded folders of a pane");
+                }
+                cap(
+                    &mut tab.heights,
+                    RESTORED_PANES_MAX,
+                    "grid columns of a restored tab",
+                );
+                cap(
+                    &mut tab.colr,
+                    RESTORED_PANES_MAX,
+                    "grid widths of a restored tab",
+                );
+                cap(
+                    &mut tab.rowr,
+                    RESTORED_PANES_MAX,
+                    "grid rows of a restored tab",
+                );
+                for row in &mut tab.rowr {
+                    cap(row, RESTORED_PANES_MAX, "grid row shares of a restored tab");
+                }
+            }
+        }
+
+        // The last window's tabs on their own (the pre-0.7 mirror), then every window's
+        // against one budget, so merging them into one window stays bounded too.
+        let mut own_budget = RESTORED_TABS_PER_WINDOW_MAX;
+        cap_session(&mut self.session, &mut own_budget);
+        cap(
+            &mut self.session_windows,
+            RESTORED_WINDOWS_MAX * 2,
+            "restored windows",
+        );
+        let mut budget = RESTORED_TABS_MAX;
+        for window in &mut self.session_windows {
+            cap_session(&mut window.session, &mut budget);
+        }
+        if let Some(tree) = &mut self.bookmarks
+            && crate::bookmarks::cap_tree(tree)
+        {
+            log::warn!(
+                "settings: bookmarks past {} nodes or {} levels were dropped",
+                crate::bookmarks::BOOKMARKS_MAX,
+                crate::bookmarks::BOOKMARK_DEPTH_MAX
+            );
+        }
+        cap(&mut self.pinned, LIST_MAX, "pinned folders");
+        if let Some(favorites) = &mut self.favorites {
+            cap(favorites, LIST_MAX, "favorite tiles");
+        }
+        if let Some(seen) = &mut self.quick_access_seen {
+            cap(seen, LIST_MAX, "quick access folders");
+        }
+        cap(&mut self.recent, RECENT_MAX, "recent folders");
+        cap(
+            &mut self.search_network,
+            LIST_MAX,
+            "search network locations",
+        );
+        cap(
+            &mut self.search_network_excluded,
+            LIST_MAX,
+            "excluded search locations",
+        );
+        cap(
+            &mut self.search_skipped_drives,
+            LIST_MAX,
+            "skipped search drives",
+        );
+        cap(
+            &mut self.search_excluded,
+            LIST_MAX,
+            "excluded search folders",
+        );
+        cap(&mut self.net_places, LIST_MAX, "network places");
+        cap(
+            &mut self.net_places_removed,
+            LIST_MAX,
+            "removed network places",
+        );
+        cap(&mut self.remote_places, LIST_MAX, "remote places");
+        cap(&mut self.insecure_http, LIST_MAX, "insecure http origins");
+        cap_map(&mut self.place_names, MAP_MAX, "place names");
+        cap_map(&mut self.favorite_names, MAP_MAX, "favorite names");
+        cap(&mut self.collapsed_sections, 16, "collapsed sections");
+        cap(&mut self.hidden_sections, 16, "hidden sections");
+        cap(&mut self.sidebar_order, 512, "sidebar order");
+        cap(&mut self.pane_bar_order, 512, "pane bar order");
+        cap(&mut self.pane_bar_hidden, 512, "hidden pane bar buttons");
+        cap(&mut self.title_menu, 512, "title menu");
+        cap(&mut self.nav_hidden, 512, "hidden navigation buttons");
+        cap(&mut self.nav_sidebar_top, 512, "sidebar navigation buttons");
+        cap(&mut self.nav_pane_bar, 512, "pane bar navigation buttons");
+        cap(&mut self.column_order, 512, "column order");
+        cap(&mut self.menu_hidden, 512, "hidden menu entries");
+        cap(&mut self.menu_order, 512, "menu order");
+        cap(&mut self.menu_pinned, 512, "pinned menu entries");
+        cap_map(&mut self.menu_pin_owners, MAP_MAX, "menu pin owners");
+        cap_map(&mut self.menu_pin_types, MAP_MAX, "menu pin types");
+        cap_map(&mut self.menu_pin_seen, MAP_MAX, "menu pin sightings");
+        for kinds in self
+            .menu_pin_types
+            .values_mut()
+            .chain(self.menu_pin_seen.values_mut())
+        {
+            cap(kinds, 64, "menu pin item kinds");
+        }
+        cap_map(&mut self.more_options_rows, MAP_MAX, "more options rows");
+        cap_map(&mut self.mft_list, MAP_MAX, "drive table times");
+        cap_map(&mut self.shortcuts, MAP_MAX, "shortcuts");
+        for keys in self.shortcuts.values_mut() {
+            cap(keys, 16, "keys of a shortcut");
+        }
+        cap(&mut self.recent_commands, 100, "recent commands");
+        cap(&mut self.open_with_extra, 100, "open-with programs");
+        if self.other.len() > 512 {
+            log::warn!(
+                "settings: {} keys this version doesn't know, keeping 512",
+                self.other.len()
+            );
+            let excess: Vec<String> = self.other.keys().skip(512).cloned().collect();
+            for key in excess {
+                self.other.remove(&key);
+            }
+        }
+    }
 }
 
 fn save(path: &Path, settings: &Settings) -> std::io::Result<()> {
@@ -2454,6 +2874,9 @@ impl Settings {
         for window in windows.iter().skip(1) {
             session.tabs.extend(window.session.tabs.iter().cloned());
         }
+        // Bounded even for settings built in memory: one window opens at most this many
+        // restored tabs, the first window's first.
+        session.tabs.truncate(RESTORED_TABS_MAX);
         if !session.tabs.is_empty() {
             session.active = session.active.min(session.tabs.len() - 1);
         }
@@ -2474,6 +2897,9 @@ impl Settings {
             .flat_map(|w| w.session.tabs.iter())
             .filter(|t| t.pinned)
         {
+            if tabs.len() >= RESTORED_TABS_PER_WINDOW_MAX {
+                break;
+            }
             if !tabs.iter().any(|t| t.panes == tab.panes) {
                 tabs.push(SessionTab {
                     home: false,
@@ -4281,6 +4707,148 @@ mod tests {
             copies().is_empty(),
             "nothing copied for a missing or readable file"
         );
+    }
+
+    /// A file that stays unreadable is copied once, not once per start, and the copies
+    /// beside it are pruned to the newest few.
+    #[test]
+    fn unreadable_copies_do_not_accumulate() {
+        let tmp_dir = tempfile::tempdir().unwrap();
+        let path = tmp_dir.path().join("settings.json");
+        std::fs::write(&path, b"{ broken").unwrap();
+        for _ in 0..5 {
+            read_at_start(&path);
+        }
+        assert_eq!(unreadable_copies(&path).len(), 1, "same bytes, one copy");
+        // Older copies from earlier starts: pruned to the newest UNREADABLE_COPIES_MAX,
+        // and a name keep_unreadable would not have made is left alone.
+        for secs in [1, 2, 3, 4] {
+            std::fs::write(
+                tmp_dir
+                    .path()
+                    .join(format!("settings.json.unreadable-{secs}")),
+                format!("old {secs}"),
+            )
+            .unwrap();
+        }
+        std::fs::write(
+            tmp_dir.path().join("settings.json.unreadable-notes"),
+            "mine",
+        )
+        .unwrap();
+        read_at_start(&path);
+        let copies = unreadable_copies(&path);
+        assert_eq!(copies.len(), UNREADABLE_COPIES_MAX);
+        assert!(
+            tmp_dir
+                .path()
+                .join("settings.json.unreadable-notes")
+                .exists(),
+            "not a copy this version made"
+        );
+        // A different unreadable file gets its own copy, still within the bound.
+        std::fs::write(&path, b"{ broken differently").unwrap();
+        read_at_start(&path);
+        let copies = unreadable_copies(&path);
+        assert_eq!(copies.len(), UNREADABLE_COPIES_MAX);
+        assert!(
+            copies
+                .iter()
+                .any(|copy| std::fs::read(copy).unwrap() == b"{ broken differently"),
+            "the newest copy is kept: {copies:?}"
+        );
+    }
+
+    /// A corrupt or imported file cannot make startup restore unbounded tabs, panes,
+    /// bookmarks or list entries: reading it bounds every collection.
+    #[test]
+    fn reading_a_file_bounds_its_collections() {
+        let tab = |n: usize| {
+            serde_json::json!({
+                "panes": (0..9).map(|i| format!(r"C:\t{n}p{i}")).collect::<Vec<_>>(),
+                "active_pane": 8,
+            })
+        };
+        let window = |from: usize, count: usize| serde_json::json!({ "tabs": (from..from + count).map(tab).collect::<Vec<_>>(), "active": 9999 });
+        let file = serde_json::json!({
+            "version": SETTINGS_VERSION,
+            "session_windows": [window(0, 300), window(300, 300), window(600, 300)],
+            "recent": (0..500).map(|n| format!(r"C:\r{n}")).collect::<Vec<_>>(),
+            "pinned": (0..5000).map(|n| format!(r"C:\p{n}")).collect::<Vec<_>>(),
+            "bookmarks": (0..crate::bookmarks::BOOKMARKS_MAX + 10)
+                .map(|n| serde_json::json!({ "name": "", "path": format!(r"C:\b{n}") }))
+                .collect::<Vec<_>>(),
+        });
+        let settings = decode(&serde_json::to_vec(&file).unwrap()).unwrap();
+        let tabs: usize = settings
+            .session_windows
+            .iter()
+            .map(|w| w.session.tabs.len())
+            .sum();
+        assert_eq!(tabs, RESTORED_TABS_MAX, "across every window");
+        for window in &settings.session_windows {
+            assert!(window.session.tabs.len() <= RESTORED_TABS_PER_WINDOW_MAX);
+            assert!(window.session.active < window.session.tabs.len().max(1));
+            for tab in &window.session.tabs {
+                assert_eq!(tab.panes.len(), RESTORED_PANES_MAX);
+                assert!(tab.active_pane < RESTORED_PANES_MAX);
+            }
+        }
+        assert_eq!(settings.recent.len(), RECENT_MAX);
+        assert_eq!(settings.pinned.len(), LIST_MAX);
+        assert_eq!(
+            settings.bookmarks.as_ref().unwrap().len(),
+            crate::bookmarks::BOOKMARKS_MAX
+        );
+        // Merging the windows into one stays bounded, and a file past the size bound is
+        // not read at all.
+        let mut settings = settings;
+        settings.single_window = true;
+        assert_eq!(
+            settings.windows_to_restore()[0].session.tabs.len(),
+            RESTORED_TABS_MAX
+        );
+        assert!(decode(&vec![b' '; SETTINGS_BYTES_MAX + 1]).is_err());
+    }
+
+    /// Settings changed before the file was read win over the file for the keys that
+    /// changed; pinned folders and bookmarks merge, and the session stays the file's.
+    #[test]
+    fn changes_before_the_load_are_reapplied_over_the_file() {
+        let loaded = Settings {
+            show_hidden: true,
+            theme: ThemeMode::Light,
+            pinned: vec![PathBuf::from(r"C:\old")],
+            bookmarks: Some(vec![crate::bookmarks::Bookmark::leaf(
+                r"C:\old", "old", false,
+            )]),
+            ..Settings::default()
+        };
+        let current = Settings {
+            theme: ThemeMode::Dark,
+            pinned: vec![PathBuf::from(r"C:\new")],
+            bookmarks: Some(vec![crate::bookmarks::Bookmark::leaf(
+                r"C:\new", "new", false,
+            )]),
+            ..Settings::default()
+        };
+        let dirty = changed_keys(&Settings::default(), &current);
+        let merged = reapply_pre_load(loaded, &current, &dirty);
+        assert_eq!(merged.theme, ThemeMode::Dark, "changed before the load");
+        assert!(merged.show_hidden, "the file's, untouched meanwhile");
+        assert_eq!(
+            merged.pinned,
+            [PathBuf::from(r"C:\old"), PathBuf::from(r"C:\new")],
+            "the pin joins the file's instead of replacing them"
+        );
+        let labels: Vec<String> = merged
+            .bookmarks
+            .as_ref()
+            .unwrap()
+            .iter()
+            .map(crate::bookmarks::label_of)
+            .collect();
+        assert_eq!(labels, ["old", "new"]);
     }
 
     /// What 0.11.0 wrote for `settings`: this version's file without the `version` it added (and

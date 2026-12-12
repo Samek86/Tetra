@@ -958,6 +958,32 @@ fn folders_visited_before_the_file_is_read_are_written_with_it(cx: &mut TestAppC
     );
 }
 
+/// What the user changes while the settings file is still being read (the window opened
+/// on defaults) is kept when the file arrives, instead of the file silently overwriting
+/// it; what they did not touch comes from the file.
+#[gpui::test]
+fn changes_made_before_the_file_is_read_survive_it(cx: &mut TestAppContext) {
+    let (path, _guard) = settings_file(
+        "preload",
+        r#"{"show_hidden": true, "theme": "light", "pinned": ["C:\\old"]}"#,
+    );
+    let store = cx.update(|cx| SettingsStore::reading_slowly(path.clone(), cx));
+    store.update(cx, |s, cx| {
+        s.update(
+            |st| {
+                st.theme = crate::settings::ThemeMode::Dark;
+                st.pinned.push(p(r"C:\new"));
+            },
+            cx,
+        );
+    });
+    store.update(cx, |s, cx| s.finish_reading(&path, cx));
+    let settings = store.read_with(cx, |s, _| s.settings.clone());
+    assert_eq!(settings.theme, crate::settings::ThemeMode::Dark);
+    assert!(settings.show_hidden, "the file's, untouched meanwhile");
+    assert_eq!(settings.pinned, [p(r"C:\old"), p(r"C:\new")]);
+}
+
 /// #1107: a tab pinned in the window, which is then closed, comes back in the next window with
 /// "The last folder" as the start location, in single window mode, and so after every close.
 #[gpui::test]
