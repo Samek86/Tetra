@@ -665,7 +665,11 @@ impl PreviewPane {
             }
             same_item = true;
         }
-        if !same_item {
+        if same_item {
+            // The same file, saved again: the zoom stays, but its high-res image is of the old
+            // content (and a failed decode may succeed on the new one).
+            self.forget_full_image(cx);
+        } else {
             // New item: reset "actual size" to fit.
             self.reset_zoom(cx);
         }

@@ -29,6 +29,11 @@ pub(super) struct Zoom {
     /// Full-resolution image (long side up to [`ZOOM_SIDE`]); until loaded, the preview image is
     /// scaled up
     pub(super) full: Option<Arc<RenderImage>>,
+    /// A full-resolution decode is under way: wheel notches must not start another one.
+    pub(super) loading: bool,
+    /// The full-resolution decode failed for this item: not retried until another item (or the
+    /// same file saved again) resets it, however often the wheel turns.
+    pub(super) failed: bool,
     pub(super) generation: u64,
     /// Image top-left relative to the image area's top-left
     pub(super) pan: Point<Pixels>,
@@ -46,11 +51,48 @@ impl Default for Zoom {
             on: false,
             scale: 0.,
             full: None,
+            loading: false,
+            failed: false,
             generation: 0,
             pan: Point::default(),
             press: None,
             view: Rc::default(),
         }
+    }
+}
+
+impl Zoom {
+    /// Whether zooming this image should start the full-resolution decode: the original is
+    /// larger than the preview, and no decode for it is loaded, under way or already failed.
+    fn wants_full(&self, width: u32, height: u32) -> bool {
+        self.full.is_none() && !self.loading && !self.failed && width.max(height) > IMAGE_SIDE
+    }
+
+    /// Starts a full-resolution decode; the result carries the generation returned.
+    fn begin_full(&mut self) -> u64 {
+        self.loading = true;
+        self.generation += 1;
+        self.generation
+    }
+
+    /// Records a decode's end (`failed` when it produced no image). `false` means the result is
+    /// stale — another item, or the same file saved again, superseded it — and the flags, which
+    /// now belong to that item, are left alone.
+    fn full_done(&mut self, generation: u64, failed: bool) -> bool {
+        if generation != self.generation {
+            return false;
+        }
+        self.loading = false;
+        self.failed = failed;
+        true
+    }
+
+    /// The item (or its content) changed: a decode under way is stale, a failure is forgotten.
+    /// The caller drops `full` itself, which needs the context.
+    fn forget_full(&mut self) {
+        self.loading = false;
+        self.failed = false;
+        self.generation += 1;
     }
 }
 
@@ -133,12 +175,19 @@ pub(super) fn clamp_pan(
 impl PreviewPane {
     /// Back to fit-to-window, dropping the high-res image.
     pub(in crate::explorer) fn reset_zoom(&mut self, cx: &mut Context<Self>) {
+        self.forget_full_image(cx);
+        self.previewer.zoom.on = false;
+        self.previewer.zoom.press = None;
+    }
+
+    /// The high-res image goes (another item, or the same file saved again): a decode under way
+    /// is dropped when it lands, and a failure no longer blocks the next item's decode. The zoom
+    /// itself — on or off, its scale and pan — is left as it is.
+    pub(super) fn forget_full_image(&mut self, cx: &mut Context<Self>) {
         if let Some(image) = self.previewer.zoom.full.take() {
             crate::media::drop_image_later(image, cx);
         }
-        self.previewer.zoom.on = false;
-        self.previewer.zoom.press = None;
-        self.previewer.zoom.generation += 1;
+        self.previewer.zoom.forget_full();
     }
 
     pub(in crate::explorer) fn handle_zoom_image(
@@ -147,17 +196,24 @@ impl PreviewPane {
         image: Option<Arc<RenderImage>>,
         cx: &mut Context<Self>,
     ) {
-        match image {
-            Some(image)
-                if generation == self.previewer.zoom.generation && self.previewer.zoom.on =>
-            {
+        // A stale result (another item meanwhile) settles nothing: the flags are that item's.
+        if !self.previewer.zoom.full_done(generation, image.is_none()) {
+            if let Some(image) = image {
+                crate::media::drop_image_later(image, cx);
+            }
+            return;
+        }
+        // Zoomed back out while it decoded: the image goes, but the decode worked, so zooming
+        // in again may load it once more. A failure stays failed for this item.
+        if let Some(image) = image {
+            if self.previewer.zoom.on {
                 if let Some(old) = self.previewer.zoom.full.replace(image) {
                     crate::media::drop_image_later(old, cx);
                 }
                 cx.notify();
+            } else {
+                crate::media::drop_image_later(image, cx);
             }
-            Some(image) => crate::media::drop_image_later(image, cx),
-            None => {}
         }
     }
 
@@ -254,9 +310,8 @@ impl PreviewPane {
     /// The preview image is at most `IMAGE_SIDE` on the long side; when zoomed, load a sharp one
     /// in the background if the original is larger.
     pub(super) fn load_full_image(&mut self, path: PathBuf, width: u32, height: u32) {
-        if self.previewer.zoom.full.is_none() && width.max(height) > IMAGE_SIDE {
-            self.previewer.zoom.generation += 1;
-            let generation = self.previewer.zoom.generation;
+        if self.previewer.zoom.wants_full(width, height) {
+            let generation = self.previewer.zoom.begin_full();
             let fs = Arc::clone(&self.services.fs);
             let tx = self.events_tx.clone();
             spawn_thread("zoom-image", move || {
@@ -489,6 +544,43 @@ mod zoom_tests {
     use super::super::quick_look::look_card;
     use super::*;
     use crate::theme;
+
+    /// One full-resolution decode per item at most: wheel notches while it runs start no second
+    /// decode, a failure is not retried, and another item (or the file saved again) resets both.
+    #[test]
+    fn a_full_decode_runs_once_per_item() {
+        let big = IMAGE_SIDE + 1;
+        let mut zoom = Zoom::default();
+        assert!(
+            !zoom.wants_full(IMAGE_SIDE, IMAGE_SIDE),
+            "the preview is sharp already"
+        );
+        assert!(zoom.wants_full(big, 10));
+
+        let generation = zoom.begin_full();
+        assert!(!zoom.wants_full(big, 10), "already decoding");
+        // A result from before a reset settles nothing and leaves the new item's flags alone.
+        zoom.forget_full();
+        assert!(zoom.wants_full(big, 10), "another item may decode");
+        assert!(!zoom.full_done(generation, true), "stale");
+        assert!(zoom.wants_full(big, 10), "the stale failure does not stick");
+
+        let generation = zoom.begin_full();
+        assert!(zoom.full_done(generation, true), "the decode failed");
+        assert!(
+            !zoom.wants_full(big, 10),
+            "a failure is not retried on every notch"
+        );
+        zoom.forget_full();
+        assert!(zoom.wants_full(big, 10), "saved again: it may succeed now");
+
+        let generation = zoom.begin_full();
+        assert!(zoom.full_done(generation, false), "the decode worked");
+        assert!(
+            zoom.wants_full(big, 10),
+            "dropped unused (zoomed out): loadable again"
+        );
+    }
 
     #[test]
     fn fit_and_clamp() {

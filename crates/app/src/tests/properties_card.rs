@@ -611,6 +611,37 @@ fn attributes_can_reach_the_items_inside(cx: &mut TestAppContext) {
     );
 }
 
+/// A folder and a folder inside it selected together, with "apply to items inside" on: the
+/// inner tree is reached once, through the outer folder, not once per root.
+#[gpui::test]
+fn overlapping_folders_are_reached_once(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\r", vec![dir("in"), file("a.txt", 1)]);
+    fs.insert_dir(r"C:\r\in", vec![file("b.txt", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = props(cx, &fs, &shell, &[(r"C:\r", true), (r"C:\r\in", true)]);
+    ready(cx, &view);
+    click(cx, "props-recursive");
+    click(cx, "props-hidden");
+    wait_shell("the change", || !shell.attribute_calls.lock().is_empty());
+    let mut paths: Vec<PathBuf> = shell
+        .attribute_calls
+        .lock()
+        .iter()
+        .flat_map(|call| call.0.clone())
+        .collect();
+    paths.sort();
+    assert_eq!(
+        paths,
+        vec![
+            PathBuf::from(r"C:\r"),
+            PathBuf::from(r"C:\r\a.txt"),
+            PathBuf::from(r"C:\r\in"),
+            PathBuf::from(r"C:\r\in\b.txt"),
+        ]
+    );
+}
+
 /// The window sizes itself to what it shows, and remembers where it was.
 #[gpui::test]
 fn the_window_fits_its_content_and_remembers_its_place(cx: &mut TestAppContext) {

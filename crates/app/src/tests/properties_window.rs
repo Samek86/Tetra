@@ -514,6 +514,51 @@ fn the_name_is_edited_in_place(cx: &mut TestAppContext) {
     assert!(errors(cx).is_empty());
 }
 
+/// Enter, then clicking away (or Enter again) while a slow rename is still running, commits
+/// once: a second commit from the same old path could rename whatever file took that path.
+#[gpui::test]
+fn a_rename_in_flight_is_not_committed_twice(cx: &mut TestAppContext) {
+    let fs = file_fs();
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = props(cx, &fs, &shell, &[(r"C:\p\a.txt", false)]);
+    ready(cx, &view);
+    // The rename blocks in the shell until released, as a network share or a Windows dialog
+    // would hold it.
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let released = Mutex::new(Some(released));
+    *shell.on_op.lock() = Some(Box::new(move |_| {
+        let released = released.lock().take();
+        if let Some(released) = released {
+            let _ = released.recv();
+        }
+    }));
+    let input = view.update(cx, |v, _| v.name_input_for_test());
+    let focus = input.read_with(cx, gpui::Focusable::focus_handle);
+    cx.update(|window, cx| window.focus(&focus, cx));
+    input.update(cx, |i, cx| i.set_text("renamed.txt", cx));
+    cx.simulate_keystrokes("enter");
+    wait_for(cx, &view, "the rename to start", |_| shell.ops().len() == 1);
+
+    // The blur after Enter, and another Enter, while it runs: neither commits again.
+    cx.simulate_keystrokes("tab");
+    cx.update(|window, cx| window.focus(&focus, cx));
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(shell.ops().len(), 1, "still the one rename");
+
+    release.send(()).unwrap();
+    wait_screen(cx, "the new name", |cx| {
+        title(cx) == "renamed.txt - Properties"
+    });
+    assert_eq!(
+        shell.ops(),
+        vec![FileOp::Rename {
+            path: PathBuf::from(r"C:\p\a.txt"),
+            new_name: "renamed.txt".into()
+        }]
+    );
+}
+
 /// The same name is no change: nothing runs.
 #[gpui::test]
 fn an_unchanged_name_runs_nothing(cx: &mut TestAppContext) {
