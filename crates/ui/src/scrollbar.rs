@@ -64,34 +64,46 @@ pub struct ScrollbarState {
     drag: Cell<Option<Pixels>>,
     /// Current width: 0 thin, 1 fully widened
     grow: Cell<f32>,
+    /// How dark the thumb is: 0 at rest, 1 under the cursor or dragging. Kept apart from the
+    /// width, so a scrollbar that rests wide (Windows 10, "Always show scrollbars") rests
+    /// light instead of dark.
+    shade: Cell<f32>,
     /// Last paint time (to advance the animation)
     painted: Cell<Option<Instant>>,
 }
 
 impl ScrollbarState {
-    /// Step toward wide or thin; returns the current width (0-1) and whether to keep painting.
-    fn step(&self, wide: bool) -> (f32, bool) {
-        let target = target_grow(wide, ALWAYS_SHOWN.load(Ordering::Relaxed));
+    /// Step toward wide or thin and light or dark; returns the current width and shade (0-1)
+    /// and whether to keep painting. `active`: the cursor is on the track, or the thumb is
+    /// being dragged — only that darkens it, never resting wide.
+    fn step(&self, active: bool) -> (f32, f32, bool) {
+        let grow_target = target_grow(active, ALWAYS_SHOWN.load(Ordering::Relaxed));
+        let shade_target = if active { 1. } else { 0. };
         let now = Instant::now();
         let elapsed = self
             .painted
             .replace(Some(now))
             .map_or(0., |last| now.duration_since(last).as_secs_f32());
-        let current = self.grow.get();
-        let next = if !crate::motion::enabled() {
-            target
-        } else if current < target {
-            (current + elapsed / GROW_SECS).min(target)
-        } else {
-            (current - elapsed / GROW_SECS).max(target)
+        let toward = |current: f32, target: f32| {
+            if !crate::motion::enabled() {
+                target
+            } else if current < target {
+                (current + elapsed / GROW_SECS).min(target)
+            } else {
+                (current - elapsed / GROW_SECS).max(target)
+            }
         };
-        self.grow.set(next);
-        let moving = (next - target).abs() > f32::EPSILON;
+        let grow = toward(self.grow.get(), grow_target);
+        let shade = toward(self.shade.get(), shade_target);
+        self.grow.set(grow);
+        self.shade.set(shade);
+        let moving = (grow - grow_target).abs() > f32::EPSILON
+            || (shade - shade_target).abs() > f32::EPSILON;
         if !moving {
             // Settled: don't count the idle gap next time it moves.
             self.painted.set(None);
         }
-        (next, moving)
+        (grow, shade, moving)
     }
 }
 
@@ -257,7 +269,7 @@ fn bar(handle: ScrollHandle, drag: ScrollbarDrag, axis: Axis) -> gpui::Canvas<Bo
             };
             let mouse = window.mouse_position();
             let active = drag.drag.get().is_some() || track.contains(&mouse);
-            let (grow, moving) = drag.step(active);
+            let (grow, shade, moving) = drag.step(active);
             if moving {
                 window.request_animation_frame();
             }
@@ -265,12 +277,13 @@ fn bar(handle: ScrollHandle, drag: ScrollbarDrag, axis: Axis) -> gpui::Canvas<Bo
             // line; the hit area is always the full track.
             let width = px(THUMB_THIN + (THUMB_WIDE - THUMB_THIN) * grow);
             let (thumb_bounds, hit_bounds, rail) = parts(axis, track, (start, length), width);
-            if grow > 0. {
-                let rail_color: Hsla = theme::blend(theme::clear(), theme::wash(), grow).into();
+            if shade > 0. {
+                let rail_color: Hsla = theme::blend(theme::clear(), theme::wash(), shade).into();
                 let thickness = rail.size.along(axis.invert());
                 window.paint_quad(gpui::fill(rail, rail_color).corner_radii(thickness / 2.));
             }
-            let color: Hsla = theme::blend(theme::line_strong(), theme::text_subtle(), grow).into();
+            let color: Hsla =
+                theme::blend(theme::line_strong(), theme::text_subtle(), shade).into();
             window.paint_quad(gpui::fill(thumb_bounds, color).corner_radii(width / 2.));
 
             // Press on the thumb starts a drag; on the track pages toward the cursor.
