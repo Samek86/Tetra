@@ -176,13 +176,25 @@ pub struct TextInput {
     menu: Option<EditMenu>,
     /// Closes the edit menu when the window goes to the background.
     activation: Option<gpui::Subscription>,
-    /// The most UTF-16 units the text may hold ([`Self::set_max_len`]); typing or pasting past it
-    /// keeps what fits, as a Windows edit box does.
+    /// The most UTF-16 units the text may hold ([`Self::set_max_len`], else
+    /// [`DEFAULT_MAX_LEN`]); typing, pasting or composing past it keeps what fits, as a Windows
+    /// edit box does.
     max_len: Option<usize>,
 }
 
 /// Steps kept for Undo.
 const UNDO_LIMIT: usize = 100;
+
+/// Bytes of earlier text kept for Undo in all. Each step is a full copy, so the step count alone
+/// doesn't bound memory once the text is long; the oldest steps go first. The newest step is
+/// always kept, however long the text it holds (text set from outside isn't capped).
+const UNDO_BYTES: usize = 1024 * 1024;
+
+/// The most UTF-16 units a field holds when its owner sets no cap of its own ([`TextInput::set_max_len`]):
+/// a pasted log or document stops here instead of freezing the window while it is laid out.
+/// 32 Ki units is also the longest path Windows takes, so an address or search field loses
+/// nothing it could use.
+const DEFAULT_MAX_LEN: usize = 32 * 1024;
 
 /// A run of edits that undo together.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -297,10 +309,30 @@ impl TextInput {
         }
     }
 
-    /// Caps what typing and pasting can make the text: at most `units` UTF-16 units. Text set
-    /// from outside ([`Self::set_text`]) isn't cut.
+    /// Caps what typing, pasting and IME composition can make the text: at most `units` UTF-16
+    /// units, instead of the default [`DEFAULT_MAX_LEN`]. Text set from outside
+    /// ([`Self::set_text`]) isn't cut.
     pub fn set_max_len(&mut self, units: usize) {
         self.max_len = Some(units);
+    }
+
+    /// The cap in force: the owner's, or the default.
+    const fn max_len(&self) -> usize {
+        match self.max_len {
+            Some(units) => units,
+            None => DEFAULT_MAX_LEN,
+        }
+    }
+
+    /// The part of `new_text` that fits in place of `range` under the cap.
+    fn fit<'a>(&self, range: &Range<usize>, new_text: &'a str) -> &'a str {
+        // Bytes bound UTF-16 units, so a short enough result fits whole without counting.
+        if self.content.len() - range.len() + new_text.len() <= self.max_len() {
+            return new_text;
+        }
+        let kept = self.content[..range.start].encode_utf16().count()
+            + self.content[range.end..].encode_utf16().count();
+        fit_utf16(new_text, self.max_len().saturating_sub(kept))
     }
 
     /// Make this a password field: content drawn as dots, copy and cut do nothing (passwords stay
@@ -655,11 +687,21 @@ impl TextInput {
     }
 
     fn push_undo(&mut self) {
-        if self.undo.len() >= UNDO_LIMIT {
-            self.undo.remove(0);
-        }
         self.undo
             .push((self.content.clone(), self.selected_range.clone()));
+        // Oldest first, by step count and by bytes in all ([`UNDO_BYTES`]); the newest step
+        // stays even if it alone is over the byte cap.
+        while self.undo.len() > UNDO_LIMIT
+            || (self.undo.len() > 1
+                && self
+                    .undo
+                    .iter()
+                    .map(|(content, _)| content.len())
+                    .sum::<usize>()
+                    > UNDO_BYTES)
+        {
+            self.undo.remove(0);
+        }
     }
 
     /// An edit left the text as the newest Undo step has it (an IME composition given up, a paste
@@ -830,6 +872,10 @@ impl TextInput {
 
     fn paste(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+            // Only what could fit is flattened and handed on: the clipboard may hold megabytes,
+            // and no more than the cap can ever land in the field. Flattening a line break to a
+            // space keeps its UTF-16 length, so cutting first changes nothing that fits.
+            let text = fit_utf16(&text, self.max_len());
             // A paste is a step of its own: it doesn't join the word typed before it, and what is
             // typed after it doesn't join the paste.
             self.step = None;
@@ -1070,14 +1116,7 @@ impl EntityInputHandler for TextInput {
             .or_else(|| self.marked_range.clone())
             .unwrap_or_else(|| self.selected_range.clone());
         // Past the cap, only what fits goes in (a finished IME composition too).
-        let new_text = match self.max_len {
-            Some(max) => {
-                let kept = self.content[..range.start].encode_utf16().count()
-                    + self.content[range.end..].encode_utf16().count();
-                fit_utf16(new_text, max.saturating_sub(kept))
-            }
-            None => new_text,
-        };
+        let new_text = self.fit(&range, new_text);
         if new_text.is_empty() && range.is_empty() && self.marked_range.is_none() {
             // Nothing fits and nothing is replaced: the text stays as it is.
             return;
@@ -1118,6 +1157,9 @@ impl EntityInputHandler for TextInput {
             .map(|range_utf16| self.range_from_utf16(range_utf16))
             .or_else(|| self.marked_range.clone())
             .unwrap_or_else(|| self.selected_range.clone());
+        // The cap holds during composition too, not only once it is committed: only what fits
+        // is marked, and the selection the IME asked for is clamped to it below.
+        let new_text = self.fit(&range, new_text);
 
         self.remember(&range, new_text, None);
         self.erasing = None;
@@ -2143,6 +2185,69 @@ mod max_len_tests {
         assert_eq!(fit_utf16("ab😀", 3), "ab");
         assert_eq!(fit_utf16("ab😀", 4), "ab😀");
         assert_eq!(fit_utf16("", 0), "");
+    }
+
+    /// A field whose owner set no cap still has one: a huge paste (or typed run) stops at
+    /// [`DEFAULT_MAX_LEN`], and an IME composition is held to the cap while it is marked, not
+    /// only once committed.
+    #[gpui::test]
+    fn the_default_cap_holds_for_paste_and_composition(cx: &mut gpui::TestAppContext) {
+        let (input, cx) = cx.add_window_view(|_, cx| TextInput::new("", cx));
+        cx.update(|window, cx| {
+            cx.write_to_clipboard(ClipboardItem::new_string("x".repeat(200_000)));
+            input.update(cx, |input, cx| {
+                input.paste(&Paste, window, cx);
+                assert_eq!(input.text().len(), DEFAULT_MAX_LEN);
+                // Full: a composition adds nothing and marks nothing.
+                input.replace_and_mark_text_in_range(None, "あ", None, window, cx);
+                assert_eq!(input.text().len(), DEFAULT_MAX_LEN);
+                assert_eq!(input.marked_range, None);
+            });
+        });
+        // With room for part of it, the composition is cut to what fits and marked as cut.
+        let (input, cx) = cx.add_window_view(|_, cx| {
+            let mut input = TextInput::new("", cx);
+            input.set_max_len(5);
+            input.set_text("abc", cx);
+            input
+        });
+        cx.update(|window, cx| {
+            input.update(cx, |input, cx| {
+                input.replace_and_mark_text_in_range(None, "あいう", None, window, cx);
+                assert_eq!(input.text(), "abcあい");
+                assert_eq!(input.marked_range, Some(3..9));
+                // Committing it keeps the same text.
+                input.replace_text_in_range(None, "あい", window, cx);
+                assert_eq!(input.text(), "abcあい");
+            });
+        });
+    }
+
+    /// Undo steps are full copies, so they are capped by bytes in all as well as by count: the
+    /// oldest go first, and the newest always stays.
+    #[gpui::test]
+    fn undo_history_is_capped_by_bytes(cx: &mut gpui::TestAppContext) {
+        let (input, cx) = cx.add_window_view(|_, cx| TextInput::new("", cx));
+        cx.update(|window, cx| {
+            input.update(cx, |input, cx| {
+                // Each edit replaces the whole text, so each step holds a long copy.
+                for at in 0..40 {
+                    input.select_range(0..input.text().len(), cx);
+                    input.replace_text_in_range(
+                        None,
+                        &format!("{at:04}").repeat(16_000),
+                        window,
+                        cx,
+                    );
+                }
+                let held: usize = input.undo.iter().map(|(content, _)| content.len()).sum();
+                assert!(held <= UNDO_BYTES, "{held} bytes held");
+                assert!(input.undo.len() < UNDO_LIMIT);
+                // The newest step still undoes the last edit.
+                input.undo(&Undo, window, cx);
+                assert!(input.text().starts_with("0038"));
+            });
+        });
     }
 }
 
