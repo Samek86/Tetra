@@ -523,14 +523,23 @@ fn chinese_file_names_sort_without_panic(cx: &mut TestAppContext) {
     );
     let (view, cx) = setup(cx, fs, Arc::default(), r"C:\zh");
     wait_until(cx, &view, "load", loaded(r"C:\zh"));
+    // The exact CJK order is the user's locale collation, as in Explorer; what must
+    // hold everywhere is the folder first and numeric order within a name.
+    let names = view.update(cx, |v, _| names(v));
+    assert_eq!(names.first().map(String::as_str), Some("專案"));
+    let two = names.iter().position(|n| n == "報告_2.docx");
+    let ten = names.iter().position(|n| n == "報告_10.docx");
+    assert!(two < ten, "{names:?}");
+    let mut sorted = names.clone();
+    sorted.sort();
     assert_eq!(
-        view.update(cx, |v, _| names(v)),
+        sorted,
         [
-            "專案",
-            "報告_2.docx",
-            "報告_10.docx",
             "報表_10.xlsx",
-            "照片.png"
+            "報告_10.docx",
+            "報告_2.docx",
+            "照片.png",
+            "專案"
         ]
     );
 }

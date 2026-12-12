@@ -188,7 +188,7 @@ pub(super) fn perform_recorded(
     long_names_back(&shorts, &mut done);
     if let Some(paths) = recycled {
         let cancelled = cancel.is_some_and(|p| p.cancel.load(std::sync::atomic::Ordering::Relaxed));
-        if matches!(result, Ok(OpOutcome::Cancelled)) && !cancelled {
+        if !cancelled {
             bad_names_inside(paths, &done, &mut failed);
         }
     }
@@ -374,15 +374,24 @@ fn bad_names_inside(paths: &[PathBuf], done: &[Done], failed: &mut Vec<ItemFailu
         let recycled = done
             .iter()
             .any(|d| matches!(d, Done::Relocated { from, .. } if from == path));
-        if recycled || failed.iter().any(|f| f.path == *path) {
+        if recycled {
             continue;
         }
         if holds_bad_name(&arke_core::path::verbatim(path)) {
-            failed.push(ItemFailure::new(
-                path.clone(),
-                arke_core::failure::FailReason::BadNameInside,
-                String::new(),
-            ));
+            // The engine may report the folder as access-denied instead of giving up
+            // quietly; a bad name inside means recycling can't work either way, and
+            // saying so beats suggesting an elevated retry.
+            match failed.iter_mut().find(|f| f.path == *path) {
+                Some(failure) if failure.reason == arke_core::failure::FailReason::AccessDenied => {
+                    failure.reason = arke_core::failure::FailReason::BadNameInside;
+                }
+                Some(_) => {}
+                None => failed.push(ItemFailure::new(
+                    path.clone(),
+                    arke_core::failure::FailReason::BadNameInside,
+                    String::new(),
+                )),
+            }
         }
     }
 }

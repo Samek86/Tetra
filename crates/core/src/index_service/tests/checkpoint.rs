@@ -1,6 +1,7 @@
 //! Tests of checkpoints: resuming from them, and how often they are written.
 
 use super::*;
+use crate::fs::WatchEvent;
 
 /// Checkpoints are saved periodically while running. If the journal overwrites the build-time
 /// position while closed, the next start resumes from the checkpoint instead of rebuilding,
@@ -307,6 +308,12 @@ fn a_watched_roots_gap_forces_a_rebuild_after_restart() {
     {
         let svc = IndexService::start(Arc::clone(&fs) as Arc<dyn Fs>, fresh(), || {});
         wait("index built", || ready(&svc));
+        fs.add_file(me, "note.txt", 1);
+        fs.emit(
+            Path::new(r"C:\"),
+            &WatchEvent::Changed(vec![me.join("note.txt")]),
+        );
+        wait("change recorded", || found(&svc, "note").len() == 1);
         svc.save_changes();
         wait("checkpoint", || svc.checkpoint_is_current());
         can.store(false, Ordering::Relaxed);
@@ -322,7 +329,9 @@ fn a_watched_roots_gap_forces_a_rebuild_after_restart() {
         });
     }
 
-    // Fresh enough to be used as is without the gap marker.
+    // Fresh enough to be used as is without the gap marker. Give the dropped service's
+    // periodic thread a moment to notice it stopped before builds are allowed again.
+    std::thread::sleep(Duration::from_millis(100));
     can.store(true, Ordering::Relaxed);
     let svc = IndexService::start(Arc::clone(&fs) as Arc<dyn Fs>, fresh(), || {});
     wait("rebuilt", || ready(&svc));

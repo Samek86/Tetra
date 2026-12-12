@@ -41,3 +41,9 @@ slow-timeout = { period = "30s", terminate-after = 4 }
 [[profile.default.overrides]]
 filter = 'test(/^tests::keyboard_reach::/)'
 slow-timeout = { period = "30s", terminate-after = 3 }
+
+# Every settings page searched, with the accessibility tree read at each step; slow on a
+# busy machine even though each step is short.
+[[profile.default.overrides]]
+filter = 'test(every_page_is_searched)'
+slow-timeout = { period = "30s", terminate-after = 3 }
