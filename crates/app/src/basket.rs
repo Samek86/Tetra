@@ -136,7 +136,7 @@ pub(crate) fn open(cx: &mut App) {
     if let Some(open) = cx.try_global::<OpenBasket>().and_then(|slot| slot.0)
         && open
             .update(cx, |basket, window, _| {
-                basket.host = host.clone();
+                basket.host.clone_from(&host);
                 window.activate_window();
             })
             .is_ok()
