@@ -178,3 +178,31 @@ fn the_fixed_chips_do_not_use_the_favorite_icons(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("bookmark-icon-folder").is_none());
     assert!(cx.debug_bounds("bookmark-icon-file").is_none());
 }
+
+/// Ctrl+Shift+D opens the favorite popup for the folder shown; picking a group and confirming
+/// puts it there, and opening it again can remove it.
+#[gpui::test]
+fn ctrl_shift_d_favorites_into_a_chosen_group(cx: &mut TestAppContext) {
+    let (ws, cx) = window(cx);
+    set_bookmarks(cx, vec![crate::bookmarks::Bookmark::group("Work")]);
+    cx.dispatch_action(crate::workspace::AddFavorite);
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("favorite-dialog").is_some());
+    assert!(
+        ws.update(cx, |ws, _| ws.favorite_dialog_for_test().is_some()),
+        "the popup is open"
+    );
+    click_drawn(cx, "favorite-group-0");
+    click_drawn(cx, "favorite-ok");
+    cx.run_until_parked();
+    let tree = cx.update(|_, cx| crate::bookmarks::load(cx));
+    assert_eq!(tree[0].children.len(), 1);
+    assert_eq!(tree[0].children[0].path, r"C:\w");
+    // Again: it is a favorite now, so the popup offers Remove.
+    cx.dispatch_action(crate::workspace::AddFavorite);
+    cx.run_until_parked();
+    click_drawn(cx, "favorite-remove");
+    cx.run_until_parked();
+    let tree = cx.update(|_, cx| crate::bookmarks::load(cx));
+    assert!(tree[0].children.is_empty());
+}

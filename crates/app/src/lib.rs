@@ -78,6 +78,7 @@ mod dialog_jump;
 mod excel;
 mod explorer;
 mod external;
+mod favorite_dialog;
 mod finish_first;
 mod folder_views;
 mod follow_settings;

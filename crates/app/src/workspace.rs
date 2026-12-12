@@ -122,8 +122,10 @@ actions!(
         ReopenClosedTab,
         /// Dual pane: browsing in one side repeats in the other (Ctrl+Shift+S).
         ToggleSyncBrowsing,
-        /// Dual pane: mark what differs between the two folders (Ctrl+Shift+D).
+        /// Dual pane: mark what differs between the two folders.
         CompareFolders,
+        /// Favorite the selection or the folder shown, choosing its group (Ctrl+Shift+D).
+        AddFavorite,
         /// The folder and file watch (Ctrl+Shift+W).
         OpenFolderWatch,
         /// Dual pane: select the items the comparison marked, in both panes.
@@ -148,6 +150,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
     uninstall_page::bind_keys(cx);
     crate::net_dialog::bind_keys(cx);
     crate::archive_password::bind_keys(cx);
+    crate::favorite_dialog::bind_keys(cx);
     crate::recycle_bin::bind_keys(cx);
     crate::home::bind_keys(cx);
     crate::page_filter::bind_keys(cx);
@@ -164,7 +167,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-shift-tab", PrevTab, ctx),
         KeyBinding::new("ctrl-pageup", PrevTab, ctx),
         KeyBinding::new("ctrl-shift-s", ToggleSyncBrowsing, ctx),
-        KeyBinding::new("ctrl-shift-d", CompareFolders, ctx),
+        KeyBinding::new("ctrl-shift-d", AddFavorite, ctx),
         KeyBinding::new("ctrl-shift-w", OpenFolderWatch, ctx),
     ]);
     crate::watch::bind_keys(cx);

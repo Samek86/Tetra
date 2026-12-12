@@ -154,6 +154,70 @@ pub(crate) fn contains_path(tree: &[Bookmark], path: &str) -> bool {
     })
 }
 
+/// The id of the link using `path`, wherever it sits, or `None`.
+pub(crate) fn find_id(tree: &[Bookmark], path: &str) -> Option<Vec<usize>> {
+    fn walk(nodes: &[Bookmark], prefix: &[usize], path: &str) -> Option<Vec<usize>> {
+        for (index, node) in nodes.iter().enumerate() {
+            let mut id = prefix.to_vec();
+            id.push(index);
+            if !node.path.is_empty() && !node.launches() && same_path(&node.path, path) {
+                return Some(id);
+            }
+            if node.is_group()
+                && let Some(found) = walk(&node.children, &id, path)
+            {
+                return Some(found);
+            }
+        }
+        None
+    }
+    let path = tidy_path(path);
+    if path.is_empty() {
+        return None;
+    }
+    walk(tree, &[], &path)
+}
+
+/// Appends a named link under `parent` (empty is the root). A blank path, one already in the
+/// tree, or a parent that is not a group is refused.
+pub(crate) fn add_in_group(
+    tree: &mut Vec<Bookmark>,
+    parent: &[usize],
+    path: &str,
+    name: &str,
+    file: bool,
+) -> bool {
+    let path = tidy_path(path);
+    if path.is_empty() || contains_path(tree, &path) {
+        return false;
+    }
+    insert_child(
+        tree,
+        parent,
+        usize::MAX,
+        Bookmark::leaf(&path, name.trim(), file),
+    )
+    .is_some()
+}
+
+/// Every group as `(id, label, depth)`, in tree order, for a picker that indents by depth.
+pub(crate) fn group_list(tree: &[Bookmark]) -> Vec<(Vec<usize>, String, usize)> {
+    fn walk(nodes: &[Bookmark], prefix: &[usize], out: &mut Vec<(Vec<usize>, String, usize)>) {
+        for (index, node) in nodes.iter().enumerate() {
+            if !node.is_group() {
+                continue;
+            }
+            let mut id = prefix.to_vec();
+            id.push(index);
+            out.push((id.clone(), label_of(node), prefix.len()));
+            walk(&node.children, &id, out);
+        }
+    }
+    let mut out = Vec::new();
+    walk(tree, &[], &mut out);
+    out
+}
+
 /// Removes every link of `path`, including inside groups. Returns whether one was removed.
 pub(crate) fn remove_path(tree: &mut Vec<Bookmark>, path: &str) -> bool {
     let path = tidy_path(path);
@@ -673,6 +737,21 @@ mod tests {
         assert_eq!(tree.len(), 2);
         assert!(tree[1].file);
         assert!(contains_path(&tree, r"C:\WORK"));
+    }
+
+    #[test]
+    fn a_link_is_found_and_added_inside_a_group() {
+        let mut tree = vec![Bookmark::group("Work"), Bookmark::group("Media")];
+        assert!(add_in_group(&mut tree, &[0], r"C:\Docs", "Docs", false));
+        assert!(add_in_group(&mut tree, &[], r"C:\Notes.txt", "", true));
+        assert!(!add_in_group(&mut tree, &[1], r"c:\docs\", "", false));
+        assert_eq!(find_id(&tree, r"C:\DOCS"), Some(vec![0, 0]));
+        assert_eq!(find_id(&tree, r"C:\Notes.txt"), Some(vec![2]));
+        assert_eq!(find_id(&tree, r"C:\Missing"), None);
+        let groups = group_list(&tree);
+        assert_eq!(groups.len(), 2);
+        assert_eq!(groups[0].1, "Work");
+        assert_eq!(groups[0].2, 0);
     }
 
     #[test]

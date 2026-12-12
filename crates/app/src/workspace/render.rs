@@ -9,9 +9,9 @@ use rust_i18n::t;
 
 use super::tooltips::note_menu_open;
 use super::{
-    ClosePane, CompareFolders, DuplicateTab, GoHome, OpenFolderWatch, OpenPalette, OpenSetupGuide,
-    OpenTerminal, OpenTerminalAdmin, SelectDifferences, ToggleSyncBrowsing, Workspace, drag_area,
-    sidebar, strip_drag_area, tabmove, tabstrip, update_page,
+    AddFavorite, ClosePane, CompareFolders, DuplicateTab, GoHome, OpenFolderWatch, OpenPalette,
+    OpenSetupGuide, OpenTerminal, OpenTerminalAdmin, SelectDifferences, ToggleSyncBrowsing,
+    Workspace, drag_area, sidebar, strip_drag_area, tabmove, tabstrip, update_page,
 };
 use crate::a11y::A11yExt as _;
 use crate::theme::{self, UiFont as _};
@@ -150,6 +150,9 @@ impl Render for Workspace {
             }))
             .on_action(cx.listener(|this, _: &CompareFolders, _, cx| {
                 this.toggle_compare(this.active, cx);
+            }))
+            .on_action(cx.listener(|this, _: &AddFavorite, window, cx| {
+                this.open_favorite_dialog(window, cx);
             }))
             .on_action(cx.listener(|_, _: &OpenFolderWatch, _, cx| {
                 crate::watch::open(cx);
@@ -304,6 +307,7 @@ impl Render for Workspace {
             .children(self.render_recycle_ask())
             .children(self.dialogs.net())
             .children(self.dialogs.archive_password())
+            .children(self.dialogs.favorite())
             .children(self.palette.open.as_ref().map(|(palette, _)| {
                 // Ctrl+T: clicking the backdrop closes it.
                 let veil = div()

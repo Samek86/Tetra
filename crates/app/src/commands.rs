@@ -189,11 +189,19 @@ pub(crate) static COMMANDS: &[Command] = &[
         ["ctrl-shift-s"],
         crate::workspace::ToggleSyncBrowsing
     ),
+    // No key by default: Ctrl+Shift+D favorites, as in Chrome; comparing is in the palette and
+    // can be given a key in Settings.
     command!(
         "compare_folders",
         WORKSPACE,
-        ["ctrl-shift-d"],
+        [],
         crate::workspace::CompareFolders
+    ),
+    command!(
+        "add_favorite",
+        WORKSPACE,
+        ["ctrl-shift-d"],
+        crate::workspace::AddFavorite
     ),
     command!(
         "folder_watch",

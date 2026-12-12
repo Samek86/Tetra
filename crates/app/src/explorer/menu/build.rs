@@ -262,6 +262,15 @@ impl Explorer {
         )
     }
 
+    /// What Ctrl+Shift+D favorites: the first selected item, or the folder shown when nothing
+    /// is selected — the same target the menu's Add to favorites takes.
+    pub(crate) fn favorite_target(&self) -> Option<(PathBuf, bool)> {
+        self.menu_targets()
+            .into_iter()
+            .next()
+            .or_else(|| self.current_path().map(|path| (path.to_path_buf(), true)))
+    }
+
     pub(in crate::explorer) fn menu_targets(&self) -> Vec<(PathBuf, bool)> {
         if self.search.mode {
             return self.selected_hit_items();

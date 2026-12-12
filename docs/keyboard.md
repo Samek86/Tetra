@@ -286,7 +286,7 @@ The menus of a tab, a sidebar row, the Back and Forward history and the cards on
 | Alt+C | Copy the selection to the other pane |
 | Alt+M | Move the selection to the other pane |
 | Ctrl+Shift+S | Synchronized browsing |
-| Ctrl+Shift+D | Compare folders |
+| Ctrl+Shift+D | Add the selection (or the folder shown) to favorites, choosing its group in a small popup. Already a favorite, the popup moves or removes it. Compare folders has no key by default; it is in the command palette and can be given one in Settings |
 
 Open a folder in a split from Go to folder with Shift+Enter.
 

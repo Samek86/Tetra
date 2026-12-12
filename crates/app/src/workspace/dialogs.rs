@@ -10,7 +10,9 @@ use gpui::{AppContext as _, Context, Entity, Subscription, Window};
 use super::Workspace;
 use super::events::reopen_path_after_sign_in;
 use crate::archive_password::{ArchivePasswordDialog, ArchivePasswordEvent, PasswordAsk};
+use crate::bookmarks;
 use crate::explorer::Explorer;
+use crate::favorite_dialog::{FavoriteChoice, FavoriteDialog, FavoriteDialogEvent};
 use crate::motion::Leaving;
 use crate::net_dialog::{NetDialog, NetDialogEvent, NetDialogKind};
 use crate::settings::SettingsStore;
@@ -31,6 +33,18 @@ pub(super) struct Dialogs {
     net_closing: Option<Leaving<Entity<NetDialog>>>,
     /// A cancelled archive password dialog fading out.
     password_closing: Option<Leaving<Entity<ArchivePasswordDialog>>>,
+    /// The favorite popup (Ctrl+Shift+D) while it is open, and what it favorites.
+    favorite: Option<FavoriteSlot>,
+    /// A cancelled favorite popup fading out.
+    favorite_closing: Option<Leaving<Entity<FavoriteDialog>>>,
+}
+
+/// Open favorite popup, and the path and kind it favorites.
+struct FavoriteSlot {
+    dialog: Entity<FavoriteDialog>,
+    path: PathBuf,
+    is_dir: bool,
+    _events: Subscription,
 }
 
 impl Dialogs {
@@ -47,6 +61,20 @@ impl Dialogs {
         self.archive_password.as_ref().map_or_else(
             || {
                 self.password_closing
+                    .as_ref()
+                    .map(|ghost| ghost.value.clone())
+            },
+            |slot| Some(slot.dialog.clone()),
+        )
+    }
+}
+
+impl Dialogs {
+    /// The favorite popup to draw: the open one, or a cancelled one fading out.
+    pub(super) fn favorite(&self) -> Option<Entity<FavoriteDialog>> {
+        self.favorite.as_ref().map_or_else(
+            || {
+                self.favorite_closing
                     .as_ref()
                     .map(|ghost| ghost.value.clone())
             },
@@ -245,8 +273,113 @@ impl Workspace {
         cx.notify();
     }
 
+    /// Ctrl+Shift+D: the favorite popup for the selection, or the folder shown.
+    pub(crate) fn open_favorite_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((path, is_dir)) = self.active_view().read(cx).favorite_target() else {
+            return;
+        };
+        let tree = bookmarks::load(cx);
+        let dialog = cx.new(|cx| FavoriteDialog::new(path.clone(), &tree, window, cx));
+        let events = cx.subscribe_in(&dialog, window, Self::on_favorite_dialog);
+        self.dialogs.favorite = Some(FavoriteSlot {
+            dialog,
+            path,
+            is_dir,
+            _events: events,
+        });
+        cx.notify();
+    }
+
+    fn on_favorite_dialog(
+        &mut self,
+        _: &Entity<FavoriteDialog>,
+        event: &FavoriteDialogEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(slot) = self.dialogs.favorite.take() else {
+            return;
+        };
+        self.focus_active(window, cx);
+        match event {
+            FavoriteDialogEvent::Submit(choice) => {
+                apply_favorite(&slot.path, slot.is_dir, choice, cx);
+            }
+            FavoriteDialogEvent::Remove => {
+                let path = slot.path.to_string_lossy().into_owned();
+                SettingsStore::global(cx).update(cx, |store, cx| {
+                    store.update(
+                        |settings| {
+                            if let Some(tree) = settings.bookmarks.as_mut() {
+                                bookmarks::remove_path(tree, &path);
+                            }
+                        },
+                        cx,
+                    );
+                });
+            }
+            FavoriteDialogEvent::Closed => {
+                Leaving::start(
+                    self,
+                    slot.dialog,
+                    |this| &mut this.dialogs.favorite_closing,
+                    cx,
+                );
+            }
+        }
+        cx.notify();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn favorite_dialog_for_test(&self) -> Option<Entity<FavoriteDialog>> {
+        self.dialogs
+            .favorite
+            .as_ref()
+            .map(|slot| slot.dialog.clone())
+    }
+
     #[cfg(test)]
     pub(crate) fn net_dialog_for_test(&self) -> Option<Entity<NetDialog>> {
         self.dialogs.net.as_ref().map(|slot| slot.dialog.clone())
     }
+}
+
+/// Puts `path` in the favorites as the popup settled: a new group first when one was named,
+/// then the link added, renamed, or moved to the chosen group.
+fn apply_favorite(
+    path: &std::path::Path,
+    is_dir: bool,
+    choice: &FavoriteChoice,
+    cx: &mut gpui::App,
+) {
+    let path = path.to_string_lossy().into_owned();
+    let choice = choice.clone();
+    SettingsStore::global(cx).update(cx, |store, cx| {
+        store.update(
+            |settings| {
+                let tree = settings.bookmarks.get_or_insert_with(Vec::new);
+                let mut group = choice.group.clone();
+                if let Some(name) = &choice.new_group
+                    && let Some(created) = bookmarks::insert_group(tree, &group, usize::MAX, name)
+                {
+                    group = created;
+                }
+                match bookmarks::find_id(tree, &path) {
+                    Some(id) => {
+                        if !choice.name.is_empty() {
+                            bookmarks::rename_at(tree, &id, &choice.name);
+                        }
+                        let parent = id[..id.len().saturating_sub(1)].to_vec();
+                        if parent != group {
+                            bookmarks::move_into(tree, &id, &group);
+                        }
+                    }
+                    None => {
+                        bookmarks::add_in_group(tree, &group, &path, &choice.name, !is_dir);
+                    }
+                }
+            },
+            cx,
+        );
+    });
 }

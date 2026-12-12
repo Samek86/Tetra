@@ -1586,6 +1586,17 @@ cmd.compare_folders:
   ru: "Сравнить папки"
   fr: "Comparer les dossiers"
   ko: "폴더 비교"
+cmd.add_favorite:
+  en: Add to favorites
+  zh-TW: 加入最愛
+  zh-CN: 添加到收藏夹
+  de: Zu Favoriten hinzufügen
+  es: Agregar a favoritos
+  pt-BR: Adicionar aos favoritos
+  ja: お気に入りに追加
+  ru: "Добавить в избранное"
+  fr: "Ajouter aux favoris"
+  ko: "즐겨찾기에 추가"
 cmd.folder_watch:
   en: Folder watch
   zh-TW: 資料夾監看
@@ -1663,6 +1674,83 @@ bookmarks.overflow:
   ru: "Другое избранное"
   fr: "Autres favoris"
   ko: "즐겨찾기 더 보기"
+favorite.title:
+  en: Add to favorites
+  zh-TW: 加入最愛
+  zh-CN: 添加到收藏夹
+  de: Zu Favoriten hinzufügen
+  es: Agregar a favoritos
+  pt-BR: Adicionar aos favoritos
+  ja: お気に入りに追加
+  ru: "Добавить в избранное"
+  fr: "Ajouter aux favoris"
+  ko: "즐겨찾기에 추가"
+favorite.edit_title:
+  en: Edit favorite
+  zh-TW: 編輯最愛
+  zh-CN: 编辑收藏
+  de: Favorit bearbeiten
+  es: Editar favorito
+  pt-BR: Editar favorito
+  ja: お気に入りを編集
+  ru: "Изменить избранное"
+  fr: "Modifier le favori"
+  ko: "즐겨찾기 편집"
+favorite.group:
+  en: Group
+  zh-TW: 群組
+  zh-CN: 组
+  de: Gruppe
+  es: Grupo
+  pt-BR: Grupo
+  ja: グループ
+  ru: "Группа"
+  fr: "Groupe"
+  ko: "그룹"
+favorite.top_level:
+  en: Top level
+  zh-TW: 最上層
+  zh-CN: 顶层
+  de: Oberste Ebene
+  es: Nivel superior
+  pt-BR: Nível superior
+  ja: トップレベル
+  ru: "Верхний уровень"
+  fr: "Niveau supérieur"
+  ko: "최상위"
+favorite.new_group_name:
+  en: New group name
+  zh-TW: 新群組名稱
+  zh-CN: 新建组名称
+  de: Name der neuen Gruppe
+  es: Nombre del grupo nuevo
+  pt-BR: Nome do novo grupo
+  ja: 新しいグループ名
+  ru: "Имя новой группы"
+  fr: "Nom du nouveau groupe"
+  ko: "새 그룹 이름"
+favorite.add:
+  en: Add
+  zh-TW: 加入
+  zh-CN: 添加
+  de: Hinzufügen
+  es: Agregar
+  pt-BR: Adicionar
+  ja: 追加
+  ru: "Добавить"
+  fr: "Ajouter"
+  ko: "추가"
+favorite.done:
+  en: Done
+  zh-TW: 完成
+  zh-CN: 完成
+  de: Fertig
+  es: Listo
+  pt-BR: Concluído
+  ja: 完了
+  ru: "Готово"
+  fr: "Terminé"
+  ko: "완료"
 bookmarks.group_name:
   en: New group
   zh-TW: 新群組

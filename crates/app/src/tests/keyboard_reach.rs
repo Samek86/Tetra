@@ -412,6 +412,16 @@ const SURFACES: &[Surface] = &[
         sources: &["dialog:archive-password"],
     },
     Surface {
+        name: "favorite",
+        kind: Kind::Dialog,
+        open: |ws, cx| {
+            ws.update_in(cx, |ws, window, cx| {
+                ws.open_favorite_dialog(window, cx);
+            });
+        },
+        sources: &["dialog:favorite-dialog"],
+    },
+    Surface {
         name: "tidy to A1",
         kind: Kind::Dialog,
         open: |ws, cx| {
