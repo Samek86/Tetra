@@ -237,6 +237,7 @@ const SETUP_SUFFIX: &str = "-setup";
 /// Pick from the GitHub releases list the newest one visible on this channel, newer than `current`,
 /// with an exe for this architecture: the installer when the installer put this copy here (it
 /// keeps Settings > Apps up to date and can write to Program Files), else the single exe.
+#[cfg(test)]
 pub(crate) fn pick(json: &str, channel: Channel, current: &Version) -> Option<Release> {
     pick_for(json, channel, current, &asset_suffix())
 }
@@ -262,12 +263,13 @@ pub(crate) fn is_setup(path: &Path) -> bool {
         .is_some_and(|stem| stem.to_string_lossy().ends_with(SETUP_SUFFIX))
 }
 
-/// [`pick`] for the architecture whose assets end in `suffix` on the direct GitHub path.
+/// `pick` for the architecture whose assets end in `suffix` on the direct GitHub path.
+#[cfg(test)]
 fn pick_for(json: &str, channel: Channel, current: &Version, suffix: &str) -> Option<Release> {
     pick_for_mode(json, channel, current, suffix, true)
 }
 
-/// [`pick_for`] with `direct_only` deciding whether asset URLs must be GitHub's HTTPS hosts.
+/// Picking with `direct_only` deciding whether asset URLs must be GitHub's HTTPS hosts.
 /// With a user route configured (`direct_only` false), a mirror's own URLs are accepted for the
 /// routed request; `download_to` still won't use them as a direct fallback.
 fn pick_for_mode(
@@ -468,7 +470,7 @@ fn signature_from(
     }
 }
 
-/// [`pick`] from the releases feed (`releases.atom`): a web page, not the API, so the API's
+/// Picking from the releases feed (`releases.atom`): a web page, not the API, so the API's
 /// limit doesn't apply. It lists the newest releases, prereleases too, without their files; the
 /// files' addresses follow from the tag and the names `cargo xtask build` gives them.
 fn pick_from_feed(feed: &str, repo: &str, channel: Channel, current: &Version) -> Option<Release> {

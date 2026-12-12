@@ -212,9 +212,10 @@ fn fetch_on<T, E: std::fmt::Display>(
     mut request: impl FnMut(&str, Option<&str>) -> Result<T, E>,
 ) -> Result<T, E> {
     let Some(host) = route.host() else {
-        return match direct_url {
-            Some(direct_url) => request(direct_url, None),
-            None => Err(refused.expect("a direct URL is required when there is no route")),
+        return match (direct_url, refused) {
+            (Some(direct_url), _) => request(direct_url, None),
+            (None, Some(refused)) => Err(refused),
+            (None, None) => unreachable!("a direct URL or a refusal is required with no route"),
         };
     };
     match request(&route.url(url), route.proxy()) {

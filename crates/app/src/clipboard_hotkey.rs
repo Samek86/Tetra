@@ -303,7 +303,7 @@ fn apply(cx: &mut App, services: &Services, plan: Option<ClipPlan>) {
     match plan {
         Some(ClipPlan::Folder(folder)) => show_folder(cx, services, PathBuf::from(folder)),
         Some(ClipPlan::Reveal { folder, name }) => {
-            reveal_file(cx, services, PathBuf::from(folder), name)
+            reveal_file(cx, services, PathBuf::from(folder), name);
         }
         Some(ClipPlan::File(file)) => launch_file(cx, services, PathBuf::from(file)),
         None => show_miss(cx, services),

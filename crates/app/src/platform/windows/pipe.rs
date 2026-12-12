@@ -387,8 +387,7 @@ fn ask_at(name: Vec<u16>, json: &str, timeout: Duration) -> Asked {
         .spawn(move || {
             let asked = match connect(&name) {
                 Ok(pipe) if server_is_this_exe(&pipe) => talk_for_reply(&pipe, &message),
-                Ok(_) => Asked::NoServer,
-                Err(SendOutcome::NoServer) => Asked::NoServer,
+                Ok(_) | Err(SendOutcome::NoServer) => Asked::NoServer,
                 Err(_) => Asked::Failed,
             };
             let _ = tx.send(asked);

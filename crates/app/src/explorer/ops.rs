@@ -3424,7 +3424,7 @@ pub(crate) fn settle_event(event: &mut AppEvent, cx: &mut App) {
             result,
             follow,
         } => {
-            settle_op(cx, *verb, result, follow.as_mut());
+            settle_op(cx, verb, result, follow.as_mut());
         }
         // Archives have no `OpFollowUp`; their result is the job's outcome, and a finished
         // compression is undoable like any new file.
@@ -3538,37 +3538,34 @@ pub(crate) fn settle_op(
     // redo; cancel or failure puts back what is left and makes a redo for what did finish.
     if let Some(entry) = follow.undo_entry.take() {
         let completed = follow.undo_done.take();
-        match result {
-            Ok(OpOutcome::Done) => {
-                // The entry may have been trimmed by an earlier partial undo: redo only what
-                // this run put back, which on success is the whole entry as it stands.
-                UndoHistory::finish(cx, entry.id);
-                if let Some(op) = entry.redo
-                    && let Some(done_op) = redo_of_completed(&op, &entry.undo)
-                {
-                    let redo = RedoStack::push(cx, entry.verb, done_op);
-                    if let Some(job) = follow.job {
-                        crate::op_center::OpCenter::set_redo(cx, job, redo);
-                    }
+        if matches!(result, Ok(OpOutcome::Done)) {
+            // The entry may have been trimmed by an earlier partial undo: redo only what
+            // this run put back, which on success is the whole entry as it stands.
+            UndoHistory::finish(cx, entry.id);
+            if let Some(op) = entry.redo
+                && let Some(done_op) = redo_of_completed(&op, &entry.undo)
+            {
+                let redo = RedoStack::push(cx, entry.verb, done_op);
+                if let Some(job) = follow.job {
+                    crate::op_center::OpCenter::set_redo(cx, job, redo);
                 }
             }
-            _ => {
-                let remaining = match &completed {
-                    Some(done) => undo_remainder(&entry.undo, done),
-                    // No per-item report: a queued cancel did nothing, so the whole entry is
-                    // right. A shell that can't report must not reach here after a partial
-                    // PutBack: re-undoing an item already put back would fail, since its `now`
-                    // is gone. (Re-removing created items is harmless: gone counts as undone.)
-                    None => Some(entry.undo.clone()),
-                };
-                UndoHistory::restore(cx, entry.id, remaining);
-                if let (Some(op), Some(done)) = (&entry.redo, &completed)
-                    && let Some(done_op) = redo_of_completed(op, done)
-                {
-                    let redo = RedoStack::push(cx, entry.verb, done_op);
-                    if let Some(job) = follow.job {
-                        crate::op_center::OpCenter::set_redo(cx, job, redo);
-                    }
+        } else {
+            let remaining = match &completed {
+                Some(done) => undo_remainder(&entry.undo, done),
+                // No per-item report: a queued cancel did nothing, so the whole entry is
+                // right. A shell that can't report must not reach here after a partial
+                // PutBack: re-undoing an item already put back would fail, since its `now`
+                // is gone. (Re-removing created items is harmless: gone counts as undone.)
+                None => Some(entry.undo.clone()),
+            };
+            UndoHistory::restore(cx, entry.id, remaining);
+            if let (Some(op), Some(done)) = (&entry.redo, &completed)
+                && let Some(done_op) = redo_of_completed(op, done)
+            {
+                let redo = RedoStack::push(cx, entry.verb, done_op);
+                if let Some(job) = follow.job {
+                    crate::op_center::OpCenter::set_redo(cx, job, redo);
                 }
             }
         }
@@ -3591,15 +3588,14 @@ pub(crate) fn settle_op(
             }
             settled.undo = Some(undo_id);
         }
-        match result {
-            Ok(OpOutcome::Done) => RedoStack::finish(cx, entry.id),
-            _ => {
-                let remaining = match &completed_op {
-                    Some(done) => op_remainder(&entry.op, done),
-                    None => Some(entry.op.clone()),
-                };
-                RedoStack::restore(cx, entry.id, remaining);
-            }
+        if matches!(result, Ok(OpOutcome::Done)) {
+            RedoStack::finish(cx, entry.id);
+        } else {
+            let remaining = match &completed_op {
+                Some(done) => op_remainder(&entry.op, done),
+                None => Some(entry.op.clone()),
+            };
+            RedoStack::restore(cx, entry.id, remaining);
         }
         follow.settled_undo = settled.undo;
         return settled;
