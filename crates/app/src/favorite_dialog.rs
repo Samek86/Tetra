@@ -97,13 +97,13 @@ impl FavoriteDialog {
             ),
         };
         let name = cx.new(|cx| {
-            let mut input = TextInput::new("", cx);
+            let mut input = TextInput::new("", cx).key_stop();
             input.set_text(shown, cx);
             input.select_all_text(cx);
             input
         });
         let group_name =
-            cx.new(|cx| TextInput::new(t!("favorite.new_group_name").into_owned(), cx));
+            cx.new(|cx| TextInput::new(t!("favorite.new_group_name").into_owned(), cx).key_stop());
         let inputs = [
             cx.subscribe_in(&name, window, Self::on_input),
             cx.subscribe_in(&group_name, window, Self::on_input),
