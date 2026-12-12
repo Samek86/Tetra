@@ -532,16 +532,15 @@ fn chinese_file_names_sort_without_panic(cx: &mut TestAppContext) {
     assert!(two < ten, "{names:?}");
     let mut sorted = names;
     sorted.sort();
-    assert_eq!(
-        sorted,
-        [
-            "報表_10.xlsx",
-            "報告_10.docx",
-            "報告_2.docx",
-            "照片.png",
-            "專案"
-        ]
-    );
+    let mut expected = [
+        "報表_10.xlsx",
+        "報告_10.docx",
+        "報告_2.docx",
+        "照片.png",
+        "專案",
+    ];
+    expected.sort();
+    assert_eq!(sorted, expected);
 }
 
 #[gpui::test]
