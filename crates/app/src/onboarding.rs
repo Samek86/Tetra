@@ -1,7 +1,7 @@
 //! The welcome page's presets ("Where are you coming from?") and the folder handling choice.
 //!
-//! A preset is a list of existing Arke settings set to the defaults of another file manager, so
-//! someone moving from it finds Arke working the way they are used to. It sets exactly the fields
+//! A preset is a list of existing Tetra settings set to the defaults of another file manager, so
+//! someone moving from it finds Tetra working the way they are used to. It sets exactly the fields
 //! of Settings that the same options in Settings set: nothing here is a setting of its own.
 //! Where each value comes from is in `docs/onboarding-presets.md`; only values the program's
 //! documentation, its source code or its well-known out-of-the-box behavior back are mapped, and
@@ -129,7 +129,7 @@ const OPUS: &[Item] = &[
 ];
 
 /// macOS Finder: icons, folders mixed with files, extensions and dot files hidden, sizes in
-/// base 1000, no folder sizes, new windows and tabs on Recents (Arke's Home page).
+/// base 1000, no folder sizes, new windows and tabs on Recents (Tetra's Home page).
 const FINDER: &[Item] = &[
     Item::SingleClick(false),
     Item::Folders(FolderOrder::Mixed),
@@ -335,15 +335,15 @@ fn sort_name(by: SortBy) -> Cow<'static, str> {
     }
 }
 
-/// How Arke takes over from File Explorer (the page's third section). The same three switches as
-/// Settings › Integration, with the same rules: taking over needs Arke to keep running in the
-/// background, and Win+E only means something while Arke opens folders.
+/// How Tetra takes over from File Explorer (the page's third section). The same three switches as
+/// Settings › Integration, with the same rules: taking over needs Tetra to keep running in the
+/// background, and Win+E only means something while Tetra opens folders.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Takeover {
     /// File Explorer keeps opening folders; nothing is registered.
     #[default]
     Off,
-    /// "Open folders in Arke": folders other programs open come to Arke.
+    /// "Open folders in Tetra": folders other programs open come to Tetra.
     Folders,
     /// Also Win+E and the File Explorer icon.
     FoldersAndWinE,
@@ -361,7 +361,7 @@ impl Takeover {
         }
     }
 
-    /// Whether Arke has to keep running in the background for it.
+    /// Whether Tetra has to keep running in the background for it.
     pub(crate) const fn needs_background(self) -> bool {
         !matches!(self, Self::Off)
     }
@@ -378,7 +378,7 @@ pub(crate) struct Connect {
 }
 
 impl Connect {
-    /// The current settings. Nothing outside Arke is proposed: the Start menu shortcut, like
+    /// The current settings. Nothing outside Tetra is proposed: the Start menu shortcut, like
     /// opening folders and starting with Windows, stays as it is until it is ticked.
     pub(crate) const fn from_settings(s: &Settings, offer_start_menu: bool) -> Self {
         Self {
@@ -393,7 +393,7 @@ impl Connect {
         }
     }
 
-    /// Whether Arke will keep running in the background: as ticked, and always while it takes
+    /// Whether Tetra will keep running in the background: as ticked, and always while it takes
     /// over from File Explorer.
     pub(crate) const fn background(&self) -> bool {
         self.keep_running || self.takeover.needs_background()
@@ -565,7 +565,7 @@ mod tests {
         assert_eq!(
             c.start_menu,
             Some(false),
-            "nothing outside Arke is proposed"
+            "nothing outside Tetra is proposed"
         );
         assert!(!c.autostart);
         c.keep_running = false;

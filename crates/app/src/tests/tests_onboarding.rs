@@ -150,8 +150,10 @@ fn a_first_run_starts_on_the_welcome_page_and_enter_gets_started(cx: &mut TestAp
         vec![t!("home.title").into_owned()],
         "the same tab is Home now"
     );
-    // No preset is picked: Arke's settings stay as they are.
-    assert_eq!(chosen(cx), done(before), "nothing but the page being done");
+    // The File Explorer preset is picked on a first run: Enter applies exactly it.
+    let mut expected = done(before);
+    Source::Explorer.apply(&mut expected);
+    assert_eq!(chosen(cx), expected, "the Explorer preset, and the page done");
     assert!(
         cx.debug_bounds("welcome-tip").is_some(),
         "where to find it again"
@@ -272,7 +274,8 @@ fn tab_goes_down_the_page(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("welcome-source-0").is_some(), "unfolded");
     cx.simulate_keystrokes("tab");
     let (_, at) = focused(cx).expect("something has the keyboard");
-    // The tiles are one stop, on the picked one: "Arke as it is" (no preset) on a first run.
+    // The tiles are one stop, on the picked one: File Explorer on a first run. The language
+    // tiles sit between Customize and the sections, so Tab may land there first.
     assert!(
         at == t!("onboarding.source_title")
             || at == Source::Explorer.label()
@@ -416,9 +419,18 @@ fn a_ticked_pin_is_added_an_untouched_one_is_not(cx: &mut TestAppContext) {
     click(cx, "welcome-pin-0");
     click(cx, "welcome-start");
     let s = settings(cx);
-    assert_eq!(s.favorites, Some(vec![a]));
+    assert_eq!(s.favorites, Some(vec![a.clone()]));
     assert!(!s.pinned.contains(&b));
     assert!(s.onboarding_done);
+    // The ticked pin also lands in the Quick access favorites group.
+    let tree = s.bookmarks.expect("the group was made");
+    let group = tree
+        .iter()
+        .find(|node| node.is_group())
+        .expect("a favorites group");
+    assert_eq!(group.name, t!("welcome.sum_pins").into_owned());
+    assert_eq!(group.children.len(), 1);
+    assert_eq!(group.children[0].path_buf(), a);
 }
 
 /// Pins already in the favorites aren't offered again.
