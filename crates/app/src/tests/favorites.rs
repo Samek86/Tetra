@@ -187,7 +187,7 @@ fn ctrl_alt_d_favorites_into_a_chosen_group(cx: &mut TestAppContext) {
     set_bookmarks(cx, vec![crate::bookmarks::Bookmark::group("Work")]);
     cx.dispatch_action(crate::workspace::AddFavorite);
     cx.run_until_parked();
-    assert!(cx.debug_bounds("favorite-dialog").is_some());
+    assert!(cx.debug_bounds("favorite-ok").is_some());
     assert!(
         ws.update(cx, |ws, _| ws.favorite_dialog_for_test().is_some()),
         "the popup is open"
