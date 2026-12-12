@@ -686,9 +686,10 @@ impl Sidebar {
         }
     }
 
-    /// The folder tree column's content: a heading and the tree under This PC, on its own
-    /// scroll. Its keyboard rows are the panel's own (`panel_keys`), so it can be a stop of its
-    /// own even while the sidebar's places are drawn too.
+    /// The folder tree column's content: the tree under This PC, on its own scroll, with no
+    /// heading (the tree says what it is; the name stays for screen readers). Its keyboard rows
+    /// are the panel's own (`panel_keys`), so it can be a stop of its own even while the
+    /// sidebar's places are drawn too.
     pub(in crate::workspace) fn folder_tree(&self, cx: &mut Context<Self>) -> AnyElement {
         if let Some((row, _)) = self.panel_keys.start_frame() {
             self.reveal_panel_row(row);
@@ -747,20 +748,12 @@ impl Sidebar {
             .flex()
             .flex_col()
             .size_full()
-            .child(
-                div()
-                    .id("folder-tree-heading")
-                    .debug_selector(|| "folder-tree-heading".to_owned())
-                    .a11y(gpui::Role::Heading, t!("sidebar.folder_tree"))
-                    .h(theme::h_row_side())
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .pl(theme::s_8())
-                    .pr(theme::s_8())
-                    .text_color(theme::text_muted())
-                    .child(t!("sidebar.folder_tree").to_string()),
-            )
+            // The sidebar's own padding: the rows stop short of both edges, and the scrollbar
+            // sits in the right gutter (`right(px(2.) - s_8())` above) instead of past the
+            // column's edge, over the panes and the resize handle.
+            .pt(theme::s_8())
+            .pl(theme::s_12())
+            .pr(theme::s_8())
             .child(scroller)
             .into_any_element()
     }
