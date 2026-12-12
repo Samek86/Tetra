@@ -500,7 +500,7 @@ impl Sidebar {
         // Only made while the keyboard is in the sidebar or a screen reader is attached.
         let at = shared;
         let row_menu = Rc::clone(&at);
-        let row = self.nav_row(
+        let row = Self::nav_row(
             keys,
             row,
             key.clone(),
@@ -579,6 +579,10 @@ impl Sidebar {
 
     /// Expand chevron: right when collapsed, down when expanded. `cue`: just toggled, so it turns.
     /// `path` is the row's own copy, shared with its other handlers.
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "a chevron needs its row's place, depth and state"
+    )]
     fn tree_chevron(
         path: Rc<Path>,
         depth: usize,

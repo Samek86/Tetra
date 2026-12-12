@@ -142,7 +142,7 @@ impl Sidebar {
                     });
                 }),
             );
-        self.nav_row(
+        Self::nav_row(
             &self.keys,
             header,
             SharedString::from(format!("section-{id}")),

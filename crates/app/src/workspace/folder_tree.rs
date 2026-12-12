@@ -52,7 +52,7 @@ impl Workspace {
         };
         let places = std::sync::Arc::clone(&self.active_view().read(cx).places);
         self.sidebar.update(cx, |sidebar, cx| {
-            sidebar.schedule_panel_follow(here, &places, cx)
+            sidebar.schedule_panel_follow(here, &places, cx);
         });
     }
 }

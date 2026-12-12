@@ -1028,7 +1028,6 @@ impl super::sidebar::Sidebar {
     /// report. `here`: it is the current folder's row. `row` only runs while the keyboard is in
     /// the sidebar or a screen reader is attached.
     pub(super) fn nav_row(
-        &self,
         keys: &SidebarKeys,
         el: Stateful<Div>,
         key: SharedString,

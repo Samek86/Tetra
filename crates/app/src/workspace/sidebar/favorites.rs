@@ -528,7 +528,7 @@ impl Sidebar {
                     this.open_sidebar_menu(e.position, menu.clone(), cx);
                 }),
             );
-        self.nav_row(
+        Self::nav_row(
             &self.keys,
             row,
             gpui::SharedString::from("recycle"),

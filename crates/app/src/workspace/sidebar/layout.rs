@@ -475,7 +475,7 @@ impl Sidebar {
                 // Dragging an unpinned tab: the heading turns into the pin zone.
                 d.child(zone.flex_1().min_w_0())
             });
-        self.nav_row(
+        Self::nav_row(
             &self.keys,
             header,
             SharedString::from("section-tabs-header"),
