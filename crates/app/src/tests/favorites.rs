@@ -179,10 +179,10 @@ fn the_fixed_chips_do_not_use_the_favorite_icons(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("bookmark-icon-file").is_none());
 }
 
-/// Ctrl+Shift+D opens the favorite popup for the folder shown; picking a group and confirming
+/// Ctrl+Alt+D opens the favorite popup for the folder shown; picking a group and confirming
 /// puts it there, and opening it again can remove it.
 #[gpui::test]
-fn ctrl_shift_d_favorites_into_a_chosen_group(cx: &mut TestAppContext) {
+fn ctrl_alt_d_favorites_into_a_chosen_group(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx);
     set_bookmarks(cx, vec![crate::bookmarks::Bookmark::group("Work")]);
     cx.dispatch_action(crate::workspace::AddFavorite);

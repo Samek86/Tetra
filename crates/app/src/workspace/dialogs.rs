@@ -33,7 +33,7 @@ pub(super) struct Dialogs {
     net_closing: Option<Leaving<Entity<NetDialog>>>,
     /// A cancelled archive password dialog fading out.
     password_closing: Option<Leaving<Entity<ArchivePasswordDialog>>>,
-    /// The favorite popup (Ctrl+Shift+D) while it is open, and what it favorites.
+    /// The favorite popup (Ctrl+Alt+D) while it is open, and what it favorites.
     favorite: Option<FavoriteSlot>,
     /// A cancelled favorite popup fading out.
     favorite_closing: Option<Leaving<Entity<FavoriteDialog>>>,
@@ -273,7 +273,7 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Ctrl+Shift+D: the favorite popup for the selection, or the folder shown.
+    /// Ctrl+Alt+D: the favorite popup for the selection, or the folder shown.
     pub(crate) fn open_favorite_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some((path, is_dir)) = self.active_view().read(cx).favorite_target() else {
             return;

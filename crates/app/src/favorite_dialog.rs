@@ -1,4 +1,4 @@
-//! The small popup Ctrl+Shift+D opens, as Chrome's bookmark star does: the name the favorite
+//! The small popup Ctrl+Alt+D opens, as Chrome's bookmark star does: the name the favorite
 //! will show, the group it goes in (or the top level), a new group if wanted, and — when the
 //! folder or file is already a favorite — its current group, to move it or remove it.
 

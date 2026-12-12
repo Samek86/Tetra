@@ -262,7 +262,7 @@ impl Explorer {
         )
     }
 
-    /// What Ctrl+Shift+D favorites: the first selected item, or the folder shown when nothing
+    /// What Ctrl+Alt+D favorites: the first selected item, or the folder shown when nothing
     /// is selected — the same target the menu's Add to favorites takes.
     pub(crate) fn favorite_target(&self) -> Option<(PathBuf, bool)> {
         self.menu_targets()
