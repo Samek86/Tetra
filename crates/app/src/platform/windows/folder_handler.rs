@@ -491,6 +491,8 @@ mod tests {
 
     #[gpui::test]
     fn toggling_the_setting_registers_and_restores_through_the_registry(cx: &mut TestAppContext) {
+        // The worker is a real thread; its statuses wake the app from outside the test executor.
+        cx.executor().allow_parking();
         let reg = Arc::new(MemoryRegistry::default());
         let backup = Arc::new(MemoryBackup::default());
         reg.put(DIR_CMD, "", r#""D:\Other\fm.exe" "%1""#);
@@ -838,6 +840,8 @@ mod tests {
 
     #[gpui::test]
     fn starting_with_the_setting_on_repairs_a_moved_exe(cx: &mut TestAppContext) {
+        // The worker is a real thread; its statuses wake the app from outside the test executor.
+        cx.executor().allow_parking();
         let reg = Arc::new(MemoryRegistry::default());
         let backup = Arc::new(MemoryBackup::default());
         folder_handler::apply(&*reg, &*backup, Path::new(r"C:\Old\tetra.exe")).unwrap();
@@ -868,6 +872,8 @@ mod tests {
     /// #629). Changing only Win+E asks nothing.
     #[gpui::test]
     fn the_machine_wide_class_follows_changes_made_while_running(cx: &mut TestAppContext) {
+        // The worker is a real thread; its statuses wake the app from outside the test executor.
+        cx.executor().allow_parking();
         use machine_class::Job;
         let reg = Arc::new(MemoryRegistry::default());
         let backup = Arc::new(MemoryBackup::default());
@@ -963,6 +969,8 @@ mod tests {
 
     #[gpui::test]
     fn starting_with_the_setting_off_undoes_a_leftover_registration(cx: &mut TestAppContext) {
+        // The worker is a real thread; its statuses wake the app from outside the test executor.
+        cx.executor().allow_parking();
         let reg = Arc::new(MemoryRegistry::default());
         let backup = Arc::new(MemoryBackup::default());
         folder_handler::apply(&*reg, &*backup, Path::new(r"C:\Old\tetra.exe")).unwrap();
@@ -984,6 +992,8 @@ mod tests {
 
     #[gpui::test]
     fn turning_it_on_with_a_corrupt_backup_changes_nothing_and_reports_it(cx: &mut TestAppContext) {
+        // The worker is a real thread; its statuses wake the app from outside the test executor.
+        cx.executor().allow_parking();
         let reg = Arc::new(MemoryRegistry::default());
         reg.put(COM_SERVER, "", r#""C:\Old\tetra.exe""#);
         let before = reg.snapshot();
@@ -1022,6 +1032,8 @@ mod tests {
     fn turning_it_off_with_a_corrupt_backup_changes_nothing_and_reports_it(
         cx: &mut TestAppContext,
     ) {
+        // The worker is a real thread; its statuses wake the app from outside the test executor.
+        cx.executor().allow_parking();
         let reg = Arc::new(MemoryRegistry::default());
         reg.put(DIR_CMD, "", r#""D:\Other\fm.exe" "%1""#);
         let before = reg.snapshot();
