@@ -153,7 +153,11 @@ fn a_first_run_starts_on_the_welcome_page_and_enter_gets_started(cx: &mut TestAp
     // The File Explorer preset is picked on a first run: Enter applies exactly it.
     let mut expected = done(before);
     Source::Explorer.apply(&mut expected);
-    assert_eq!(chosen(cx), expected, "the Explorer preset, and the page done");
+    assert_eq!(
+        chosen(cx),
+        expected,
+        "the Explorer preset, and the page done"
+    );
     assert!(
         cx.debug_bounds("welcome-tip").is_some(),
         "where to find it again"

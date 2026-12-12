@@ -482,7 +482,7 @@ impl Render for WelcomePage {
             blocks.push(heading());
             blocks.push(self.summary(s, cx));
             blocks.push(self.actions(s, cx));
-            blocks.push(self.features(s, window, cx));
+            blocks.push(self.features(s, window));
             if self.customize {
                 blocks.push(self.source_section(s, window, cx));
                 blocks.push(self.look_section(s, window, cx));
@@ -740,7 +740,7 @@ impl WelcomePage {
     }
 
     /// Tetra's own features, and the language: shown on the first screen, not folded away.
-    fn features(&self, s: &Settings, window: &Window, cx: &Context<Self>) -> AnyElement {
+    fn features(&self, s: &Settings, window: &Window) -> AnyElement {
         let options = [
             Language::System,
             Language::ZhTw,
