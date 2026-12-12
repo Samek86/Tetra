@@ -24,7 +24,7 @@ Rust, GPUI, 실행 파일 하나.</p>
 > 있었습니다. Arke의 저작권 고지, `LICENSE`, 서드파티 고지 파일은
 > 그대로 유지합니다.
 
-<p align="center"><img src=".github/assets/tetra-hero.png" alt="Tetra 메인 창" width="860"></p>
+<p align="center"><img src=".github/assets/tetra-hero.webp" alt="Tetra 메인 창" width="860"></p>
 
 ## Tetra가 더하는 것
 
@@ -43,24 +43,24 @@ Arke의 속도와 완성도를 유지하면서, 다중 칸 파워 툴 방향으�
 
 <table>
   <tr>
-    <td><img src=".github/assets/split-view.webp" alt="분할 보기"></td>
-    <td><img src=".github/assets/quick-look.webp" alt="Quick Look 미리보기"></td>
+    <td><img src=".github/assets/tetra-hero.webp" alt="4칸을 한 탭에"></td>
+    <td><img src=".github/assets/tetra-photos.webp" alt="사진 월"></td>
   </tr>
   <tr>
-    <td align="center"><sub>분할 보기</sub></td>
-    <td align="center"><sub>Quick Look</sub></td>
+    <td align="center"><sub>4칸을 한 탭에</sub></td>
+    <td align="center"><sub>사진 월</sub></td>
   </tr>
   <tr>
-    <td><img src=".github/assets/themes.webp" alt="테마"></td>
-    <td><img src=".github/assets/photos.webp" alt="사진 보기"></td>
+    <td><img src=".github/assets/tetra-dark.webp" alt="다크 테마 분할 보기"></td>
+    <td><img src=".github/assets/tetra-design.webp" alt="아이콘 그리드"></td>
   </tr>
   <tr>
-    <td align="center"><sub>테마</sub></td>
-    <td align="center"><sub>사진</sub></td>
+    <td align="center"><sub>다크 테마 분할 보기</sub></td>
+    <td align="center"><sub>아이콘 그리드</sub></td>
   </tr>
 </table>
 
-<sub>스크린샷은 업스트림 Arke에서 물려받은 것입니다. Tetra 전용 촬영본은 준비 중입니다.</sub>
+<sub>스크린샷은 데모 라이브러리로 Tetra에서 직접 촬영했습니다.</sub>
 
 ## 다운로드
 

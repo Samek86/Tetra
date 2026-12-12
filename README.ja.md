@@ -24,7 +24,7 @@ Rust、GPUI、実行ファイルひとつ。</p>
 > あったからこそ生まれました。Arke の著作権表示、`LICENSE`、サードパーティ
 > 通知ファイルはそのまま維持しています。
 
-<p align="center"><img src=".github/assets/tetra-hero.png" alt="Tetra メインウィンドウ" width="860"></p>
+<p align="center"><img src=".github/assets/tetra-hero.webp" alt="Tetra メインウィンドウ" width="860"></p>
 
 ## Tetra が加えるもの
 
@@ -43,24 +43,24 @@ Arke の速さと完成度を保ちながら、マルチペインのパワーツ
 
 <table>
   <tr>
-    <td><img src=".github/assets/split-view.webp" alt="分割表示"></td>
-    <td><img src=".github/assets/quick-look.webp" alt="Quick Look プレビュー"></td>
+    <td><img src=".github/assets/tetra-hero.webp" alt="4ペインを1タブに"></td>
+    <td><img src=".github/assets/tetra-photos.webp" alt="フォトウォール"></td>
   </tr>
   <tr>
-    <td align="center"><sub>分割表示</sub></td>
-    <td align="center"><sub>Quick Look</sub></td>
+    <td align="center"><sub>4ペインを1タブに</sub></td>
+    <td align="center"><sub>フォトウォール</sub></td>
   </tr>
   <tr>
-    <td><img src=".github/assets/themes.webp" alt="テーマ"></td>
-    <td><img src=".github/assets/photos.webp" alt="写真表示"></td>
+    <td><img src=".github/assets/tetra-dark.webp" alt="ダークテーマの分割表示"></td>
+    <td><img src=".github/assets/tetra-design.webp" alt="アイコングリッド"></td>
   </tr>
   <tr>
-    <td align="center"><sub>テーマ</sub></td>
-    <td align="center"><sub>写真</sub></td>
+    <td align="center"><sub>ダークテーマの分割表示</sub></td>
+    <td align="center"><sub>アイコングリッド</sub></td>
   </tr>
 </table>
 
-<sub>スクリーンショットは上流 Arke から引き継いだものです。Tetra 専用の撮影は準備中です。</sub>
+<sub>スクリーンショットはデモライブラリを使って Tetra 自身で撮影しました。</sub>
 
 ## ダウンロード
 

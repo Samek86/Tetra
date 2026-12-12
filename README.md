@@ -24,7 +24,7 @@ Rust, GPUI, one executable.</p>
 > exists because Arke did. The Arke copyright notices, `LICENSE`, and the
 > third-party notice files are kept as they are.
 
-<p align="center"><img src=".github/assets/tetra-hero.png" alt="Tetra main window" width="860"></p>
+<p align="center"><img src=".github/assets/tetra-hero.webp" alt="Tetra main window" width="860"></p>
 
 ## What Tetra adds
 
@@ -46,24 +46,24 @@ single portable executable.
 
 <table>
   <tr>
-    <td><img src=".github/assets/split-view.webp" alt="Split view"></td>
-    <td><img src=".github/assets/quick-look.webp" alt="Quick Look preview"></td>
+    <td><img src=".github/assets/tetra-hero.webp" alt="Four panes, one tab"></td>
+    <td><img src=".github/assets/tetra-photos.webp" alt="Photo wall"></td>
   </tr>
   <tr>
-    <td align="center"><sub>Split view</sub></td>
-    <td align="center"><sub>Quick Look</sub></td>
+    <td align="center"><sub>Four panes, one tab</sub></td>
+    <td align="center"><sub>Photo wall</sub></td>
   </tr>
   <tr>
-    <td><img src=".github/assets/themes.webp" alt="Themes"></td>
-    <td><img src=".github/assets/photos.webp" alt="Photo view"></td>
+    <td><img src=".github/assets/tetra-dark.webp" alt="Dark theme, split view"></td>
+    <td><img src=".github/assets/tetra-design.webp" alt="Icon grid"></td>
   </tr>
   <tr>
-    <td align="center"><sub>Themes</sub></td>
-    <td align="center"><sub>Photos</sub></td>
+    <td align="center"><sub>Dark theme, split view</sub></td>
+    <td align="center"><sub>Icon grid</sub></td>
   </tr>
 </table>
 
-<sub>Screenshots inherited from upstream Arke; Tetra-specific captures are on the way.</sub>
+<sub>Screenshots captured from Tetra itself with a demo library.</sub>
 
 ## Download
 
