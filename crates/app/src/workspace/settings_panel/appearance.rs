@@ -773,11 +773,18 @@ fn opacity_slider(value: u8, dragging: std::rc::Rc<std::cell::Cell<bool>>) -> An
             gpui::Role::Slider,
             t!("settings.background_opacity").into_owned(),
         )
-        .a11y_node(move |node| {
-            node.set_numeric_value(f64::from(value));
-            node.set_min_numeric_value(0.);
-            node.set_max_numeric_value(100.);
-            node.set_numeric_value_step(5.);
+        .a11y_slider_value(f64::from(value), 0., 100., 5., move |adjust, _, cx| {
+            let to = match adjust {
+                crate::a11y::SliderAdjust::Increment => value.saturating_add(5).min(100),
+                crate::a11y::SliderAdjust::Decrement => value.saturating_sub(5),
+                // A value a screen reader sets, clamped as the keys clamp theirs; NaN keeps
+                // the current value rather than jumping to an end.
+                crate::a11y::SliderAdjust::Set(set) if set.is_finite() => {
+                    set.round().clamp(0., 100.) as u8
+                }
+                crate::a11y::SliderAdjust::Set(_) => return,
+            };
+            set_backdrop_opacity(to, cx);
         })
         .key_stop()
         .rounded(theme::r_8())

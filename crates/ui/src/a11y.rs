@@ -19,7 +19,7 @@ use std::cell::{Cell, RefCell};
 
 use std::rc::Rc;
 
-use gpui::accesskit::{Action, Live, Node, SortDirection};
+use gpui::accesskit::{Action, ActionData, Live, Node, SortDirection};
 use gpui::{
     App, IntoElement, Role, SharedString, StatefulInteractiveElement, Styled as _, Toggled, Window,
     canvas,
@@ -308,6 +308,41 @@ pub trait A11yExt: StatefulInteractiveElement + Sized {
         })
     }
 
+    /// A slider's numeric value: `value` between `min` and `max`, moving by `step`, on an
+    /// element that already has [`Role::Slider`] and its name. `adjust` runs when a screen
+    /// reader increments, decrements or sets the value (UIA's RangeValue pattern), so the
+    /// slider works from assistive technology and not only by the arrow keys its owner handles.
+    #[must_use]
+    fn a11y_slider_value(
+        self,
+        value: f64,
+        min: f64,
+        max: f64,
+        step: f64,
+        adjust: impl Fn(SliderAdjust, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        let adjust = Rc::new(adjust);
+        let increment = Rc::clone(&adjust);
+        let decrement = Rc::clone(&adjust);
+        self.a11y_node(move |node| {
+            node.set_numeric_value(value);
+            node.set_min_numeric_value(min);
+            node.set_max_numeric_value(max);
+            node.set_numeric_value_step(step);
+        })
+        .on_a11y_action(Action::Increment, move |_, window, cx| {
+            increment(SliderAdjust::Increment, window, cx);
+        })
+        .on_a11y_action(Action::Decrement, move |_, window, cx| {
+            decrement(SliderAdjust::Decrement, window, cx);
+        })
+        .on_a11y_action(Action::SetValue, move |data, window, cx| {
+            if let Some(ActionData::NumericValue(value)) = data {
+                adjust(SliderAdjust::Set(*value), window, cx);
+            }
+        })
+    }
+
     /// A progress bar at `fraction` (0 to 1), or busy with no known end.
     #[must_use]
     fn a11y_progress(self, fraction: Option<f32>) -> Self {
@@ -429,6 +464,17 @@ pub trait A11yExt: StatefulInteractiveElement + Sized {
 }
 
 impl<E: StatefulInteractiveElement> A11yExt for E {}
+
+/// What a screen reader asked a slider to do ([`A11yExt::a11y_slider_value`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum SliderAdjust {
+    /// One step up, as the slider's Right or Up key.
+    Increment,
+    /// One step down, as its Left or Down key.
+    Decrement,
+    /// Straight to this value (the owner clamps and snaps it as its keys do).
+    Set(f64),
+}
 
 /// Off or on as AccessKit's toggle state.
 pub const fn toggled(on: bool) -> Toggled {

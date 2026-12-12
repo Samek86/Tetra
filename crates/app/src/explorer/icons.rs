@@ -112,6 +112,12 @@ impl IconSize {
         Self(256),
     ];
 
+    /// The size in image pixels ([`Self::SMALL`] to [`Self::LARGEST`]), as a screen reader is
+    /// told it (`explorer/viewopts.rs`).
+    pub(crate) const fn px(self) -> u16 {
+        self.0
+    }
+
     /// The size nearest to `px` image pixels, clamped to the range and snapped to the grain.
     pub(crate) fn from_px(px: f32) -> Self {
         let (lo, hi) = (f32::from(Self::SMALL.0), f32::from(Self::LARGEST.0));

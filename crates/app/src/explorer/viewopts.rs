@@ -314,6 +314,32 @@ impl Explorer {
         } else {
             Icon::ViewGrid
         };
+        // The numeric value a screen reader reads and sets: the size in pixels, doubled on the
+        // photo wall, where the label shows the columns' width. Increment and decrement move
+        // one ladder stop, as Left and Right do in the flyout.
+        let scale = if photos { 2. } else { 1. };
+        let size = self.icons.size;
+        let this = cx.entity().downgrade();
+        let adjust = move |adjust: crate::a11y::SliderAdjust, _: &mut Window, cx: &mut App| {
+            let _ = this.update(cx, |this, cx| {
+                let current = this.icons.size;
+                let size = match adjust {
+                    crate::a11y::SliderAdjust::Increment => current.larger(),
+                    crate::a11y::SliderAdjust::Decrement => current.smaller(),
+                    crate::a11y::SliderAdjust::Set(set) if set.is_finite() => {
+                        Some(IconSize::from_px((set / scale) as f32))
+                    }
+                    crate::a11y::SliderAdjust::Set(_) => None,
+                };
+                if let Some(size) = size {
+                    if this.view_mode == ViewMode::Photos {
+                        this.pick_photo_size(size, cx);
+                    } else {
+                        this.pick_icon_size(size, cx);
+                    }
+                }
+            });
+        };
         let glyph = |size: Pixels| {
             svg()
                 .path(glyph_icon.path())
@@ -343,6 +369,13 @@ impl Explorer {
                     .id("vo-icon-size")
                     .a11y(gpui::Role::Slider, title.to_string())
                     .when(crate::a11y::active(), |d| d.aria_value(value.to_string()))
+                    .a11y_slider_value(
+                        f64::from(size.px()) * scale,
+                        f64::from(IconSize::SMALL.px()) * scale,
+                        f64::from(IconSize::LARGEST.px()) * scale,
+                        4. * scale,
+                        adjust,
+                    )
                     .when(
                         claim,
                         gpui::StatefulInteractiveElement::aria_active_descendant,

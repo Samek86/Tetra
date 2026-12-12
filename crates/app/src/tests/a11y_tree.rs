@@ -1887,6 +1887,37 @@ fn the_view_options_flyout_works_from_the_keyboard(cx: &mut TestAppContext) {
         view.update(cx, |v, _| v.icons.size) > before,
         "Right makes them bigger"
     );
+    // The slider reports its numeric value and range, and a screen reader can move it
+    // (Increment, as Right does) without the keyboard.
+    let t = tree(cx);
+    let slider = nodes(&t)
+        .find(|n| role(n) == "Slider")
+        .expect("the icon size slider");
+    assert_eq!(slider["aria"]["min_numeric_value"], Value::from(48.));
+    assert_eq!(slider["aria"]["max_numeric_value"], Value::from(256.));
+    assert_eq!(
+        slider["aria"]["numeric_value"],
+        Value::from(f64::from(view.update(cx, |v, _| v.icons.size.px())))
+    );
+    for action in ["Increment", "Decrement", "SetValue"] {
+        assert!(actions(slider).contains(&action), "{action} offered");
+    }
+    let before = view.update(cx, |v, _| v.icons.size);
+    cx.simulate_a11y_action(
+        node_id(&t, &t!("view.icon_size")),
+        gpui::AccessibleAction::Increment,
+    );
+    assert!(
+        view.update(cx, |v, _| v.icons.size) > before,
+        "Increment makes them bigger"
+    );
+    // Page Up moves it by several stops at once.
+    let before = view.update(cx, |v, _| v.icons.size);
+    cx.simulate_keystrokes("pageup");
+    assert!(
+        view.update(cx, |v, _| v.icons.size) > before,
+        "Page Up makes them bigger still"
+    );
     cx.simulate_keystrokes("down");
     assert_eq!(
         focused(&tree(cx)),

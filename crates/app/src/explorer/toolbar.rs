@@ -550,6 +550,26 @@ impl Explorer {
                 }
                 at
             }
+            // Page Up and Page Down move the slider by several stops, as a Windows slider's
+            // page keys do; Home and End keep moving between the flyout's choices.
+            ("pageup" | "pagedown", false) if choices[at] == Choice::IconSize => {
+                let mut size = self.icons.size;
+                for _ in 0..4 {
+                    size = if key == "pageup" {
+                        size.larger().unwrap_or(size)
+                    } else {
+                        size.smaller().unwrap_or(size)
+                    };
+                }
+                if size != self.icons.size {
+                    if self.view_mode == ViewMode::Photos {
+                        self.pick_photo_size(size, cx);
+                    } else {
+                        self.pick_icon_size(size, cx);
+                    }
+                }
+                at
+            }
             // Tab goes round the choices, as in a dialog (#795); the arrows stop at the ends.
             ("tab", true) => (at + last) % (last + 1),
             ("tab", false) => (at + 1) % (last + 1),
