@@ -128,7 +128,7 @@ impl Workspace {
     pub(super) fn open_file_basket(&mut self, cx: &mut Context<Self>) {
         let fs = Arc::clone(&self.services.fs);
         ShelfStore::global(cx).update(cx, |store, cx| store.recheck(fs, cx));
-        crate::basket::open(cx);
+        crate::basket::open(cx.entity().downgrade(), cx);
     }
 
     /// Shows or hides the items; opening rechecks which ones still exist.

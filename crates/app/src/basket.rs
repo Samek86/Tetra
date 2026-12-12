@@ -129,10 +129,12 @@ impl Render for BasketWindow {
     }
 }
 
-/// Opens the basket, or brings it forward.
-pub(crate) fn open(cx: &mut App) {
-    let host = crate::app_windows::last_window(cx)
-        .and_then(|host| host.update(cx, |_, _, cx| cx.entity().downgrade()).ok());
+/// Opens the basket, or brings it forward. `host` is the workspace window drops and
+/// transfers run in, handed over by the caller: resolving it here would update that
+/// window while it is already updating (the gear menu action), which fails and
+/// leaves the basket with no drop target.
+pub(crate) fn open(host: gpui::WeakEntity<crate::workspace::Workspace>, cx: &mut App) {
+    let host = Some(host);
     if let Some(open) = cx.try_global::<OpenBasket>().and_then(|slot| slot.0)
         && open
             .update(cx, |basket, window, _| {
