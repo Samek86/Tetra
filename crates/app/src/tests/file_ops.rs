@@ -1110,3 +1110,154 @@ fn operations_in_a_local_folder_do_not_relist(cx: &mut TestAppContext) {
     wait_until(cx, &view, "delete shows", |v| names(v) == ["a.txt"]);
     assert_eq!(fs.read_dir_calls(), reads, "the watcher did it, no relist");
 }
+
+/// Cancelling a multi-item undo keeps the items it did not put back, and offers Redo for the
+/// ones it did.
+#[gpui::test]
+fn cancelling_an_undo_keeps_the_rest_and_redoes_what_finished(cx: &mut TestAppContext) {
+    use crate::shell::{PutBack, Undo};
+    let fs = FakeFs::new();
+    let dir = Path::new(r"C:\pu");
+    fs.insert_dir(
+        dir,
+        vec![file("a.txt", 1), file("b.txt", 1), file("c.txt", 1)],
+    );
+    let shell = Arc::new(FakeShell::default());
+    apply_to_fake_fs(&fs, &shell);
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), r"C:\pu");
+    wait_until(cx, &view, "load", loaded(r"C:\pu"));
+    wait_watcher(&fs, dir);
+
+    cx.simulate_keystrokes("ctrl-a delete");
+    wait_until(cx, &view, "delete", |v| {
+        v.running.count() == 0 && names(v).is_empty()
+    });
+    let (undo_id, all) = cx.update(|_, cx| {
+        let entry = crate::explorer::UndoHistory::last(cx).unwrap();
+        (entry.id, entry.undo.clone())
+    });
+    assert_eq!(all.len(), 3);
+
+    *shell.undo_partial.lock() = Some(1);
+    cx.simulate_keystrokes("ctrl-z");
+    wait_until(cx, &view, "undo cancelled", |v| v.running.count() == 0);
+    let (remaining, redo) = cx.update(|_, cx| {
+        (
+            crate::explorer::UndoHistory::last(cx).map(|e| e.undo.clone()),
+            crate::explorer::RedoStack::last(cx).map(|e| e.op.clone()),
+        )
+    });
+    let Undo::PutBack(items) = &all else {
+        panic!("a recycle is put back: {all:?}");
+    };
+    assert_eq!(
+        remaining,
+        Some(Undo::PutBack(items[1..].to_vec())),
+        "only what was not put back stays"
+    );
+    assert!(
+        cx.update(|_, cx| crate::explorer::UndoHistory::has(cx, undo_id)),
+        "the same entry is offered again"
+    );
+    assert_eq!(
+        redo,
+        Some(FileOp::Delete {
+            paths: vec![PathBuf::from(r"C:\pu\a.txt")],
+            recycle: true,
+        }),
+        "redo covers only the item the undo put back"
+    );
+
+    // The rest can be undone from the same entry.
+    *shell.undo_partial.lock() = None;
+    cx.simulate_keystrokes("ctrl-z");
+    wait_until(cx, &view, "undo the rest", |v| v.running.count() == 0);
+    assert_eq!(
+        shell.undone.lock().last(),
+        Some(&Undo::PutBack(vec![
+            PutBack {
+                now: r"C:\$Recycle.Bin\b.txt".into(),
+                parent: PathBuf::from(r"C:\pu"),
+                name: "b.txt".into(),
+            },
+            PutBack {
+                now: r"C:\$Recycle.Bin\c.txt".into(),
+                parent: PathBuf::from(r"C:\pu"),
+                name: "c.txt".into(),
+            },
+        ]))
+    );
+}
+
+/// Cancelling a multi-item redo keeps the items it did not redo, and records Undo for the ones
+/// it did.
+#[gpui::test]
+fn cancelling_a_redo_keeps_the_rest_and_undoes_what_finished(cx: &mut TestAppContext) {
+    use crate::shell::{PutBack, Undo};
+    let fs = FakeFs::new();
+    let dir = Path::new(r"C:\pr");
+    fs.insert_dir(
+        dir,
+        vec![file("a.txt", 1), file("b.txt", 1), file("c.txt", 1)],
+    );
+    let shell = Arc::new(FakeShell::default());
+    apply_to_fake_fs(&fs, &shell);
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), r"C:\pr");
+    wait_until(cx, &view, "load", loaded(r"C:\pr"));
+    wait_watcher(&fs, dir);
+
+    cx.simulate_keystrokes("ctrl-a delete");
+    wait_until(cx, &view, "delete", |v| {
+        v.running.count() == 0 && names(v).is_empty()
+    });
+    cx.simulate_keystrokes("ctrl-z");
+    wait_until(cx, &view, "undo", |v| v.running.count() == 0);
+
+    *shell.op_partial.lock() = Some(1);
+    cx.simulate_keystrokes("ctrl-y");
+    wait_until(cx, &view, "redo cancelled", |v| v.running.count() == 0);
+    let (undo, redo) = cx.update(|_, cx| {
+        (
+            crate::explorer::UndoHistory::last(cx).map(|e| e.undo.clone()),
+            crate::explorer::RedoStack::last(cx).map(|e| e.op.clone()),
+        )
+    });
+    assert_eq!(
+        undo,
+        Some(Undo::PutBack(vec![PutBack {
+            now: r"C:\$Recycle.Bin\a.txt".into(),
+            parent: PathBuf::from(r"C:\pr"),
+            name: "a.txt".into(),
+        }])),
+        "undo covers only the item the redo put back"
+    );
+    assert_eq!(
+        redo,
+        Some(FileOp::Delete {
+            paths: [r"C:\pr\b.txt", r"C:\pr\c.txt"].map(PathBuf::from).to_vec(),
+            recycle: true,
+        }),
+        "only what was not redone stays"
+    );
+
+    // The rest can be redone from the same entry.
+    *shell.op_partial.lock() = None;
+    cx.simulate_keystrokes("ctrl-y");
+    wait_until(cx, &view, "redo the rest", |v| v.running.count() == 0);
+    assert!(cx.update(|_, cx| crate::explorer::RedoStack::last(cx).is_none()));
+    assert_eq!(
+        cx.update(|_, cx| crate::explorer::UndoHistory::last(cx).map(|e| e.undo.clone())),
+        Some(Undo::PutBack(vec![
+            PutBack {
+                now: r"C:\$Recycle.Bin\b.txt".into(),
+                parent: PathBuf::from(r"C:\pr"),
+                name: "b.txt".into(),
+            },
+            PutBack {
+                now: r"C:\$Recycle.Bin\c.txt".into(),
+                parent: PathBuf::from(r"C:\pr"),
+                name: "c.txt".into(),
+            },
+        ]))
+    );
+}

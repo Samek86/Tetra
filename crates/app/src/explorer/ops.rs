@@ -86,6 +86,7 @@ pub(crate) struct UndoHistory {
     next_id: u64,
 }
 
+#[derive(Clone)]
 pub(crate) struct UndoEntry {
     /// Lets an "Undo" button (notice, progress center) undo exactly this operation, even after
     /// newer ones were recorded.
@@ -95,6 +96,9 @@ pub(crate) struct UndoEntry {
     pub(crate) undo: Undo,
     /// What redoes it once undone (see [`crate::shell::redo_of`]); `None` if it can't be redone.
     redo: Option<FileOp>,
+    /// Ctrl+Z is running this entry. It stays in the history until the result is known, so a
+    /// cancel or failure can put back what is left, but is not offered again meanwhile.
+    running: bool,
 }
 
 const UNDO_MAX: usize = 30;
@@ -122,6 +126,7 @@ impl UndoHistory {
             verb,
             undo,
             redo,
+            running: false,
         });
         if history.entries.len() > UNDO_MAX {
             history.entries.remove(0);
@@ -129,22 +134,67 @@ impl UndoHistory {
         id
     }
 
-    /// Whether this operation can still be undone (not undone yet, not dropped as too old).
+    /// Whether this operation can still be undone (not running, not undone yet, not dropped as
+    /// too old).
     pub(crate) fn has(cx: &App, id: u64) -> bool {
         cx.try_global::<Self>()
-            .is_some_and(|h| h.entries.iter().any(|e| e.id == id))
+            .is_some_and(|h| h.entries.iter().any(|e| e.id == id && !e.running))
     }
 
-    /// Removes and returns this operation's entry, wherever it is in the history.
-    fn take(cx: &mut App, id: u64) -> Option<UndoEntry> {
-        let history = cx.try_global::<Self>()?;
-        let ix = history.entries.iter().position(|e| e.id == id)?;
-        Some(cx.global_mut::<Self>().entries.remove(ix))
+    /// Marks the entry `id` as running and returns a copy for the job. `None` when it is gone or
+    /// already running: an entry is undone once at a time.
+    fn start(cx: &mut App, id: u64) -> Option<UndoEntry> {
+        let entry = cx
+            .default_global::<Self>()
+            .entries
+            .iter_mut()
+            .find(|e| e.id == id)?;
+        if entry.running {
+            return None;
+        }
+        entry.running = true;
+        Some(entry.clone())
+    }
+
+    /// The undo finished: drop its entry.
+    fn finish(cx: &mut App, id: u64) {
+        let Some(ix) = cx
+            .try_global::<Self>()
+            .and_then(|h| h.entries.iter().position(|e| e.id == id))
+        else {
+            return;
+        };
+        cx.global_mut::<Self>().entries.remove(ix);
+    }
+
+    /// The undo stopped before all its items: put `undo` (what is left) back on the entry, or
+    /// drop the entry when nothing is left.
+    fn restore(cx: &mut App, id: u64, undo: Option<Undo>) {
+        let Some(ix) = cx
+            .try_global::<Self>()
+            .and_then(|h| h.entries.iter().position(|e| e.id == id))
+        else {
+            return;
+        };
+        match undo {
+            Some(undo) if !undo.is_empty() => {
+                let entry = &mut cx.global_mut::<Self>().entries[ix];
+                entry.undo = undo;
+                entry.running = false;
+            }
+            _ => {
+                cx.global_mut::<Self>().entries.remove(ix);
+            }
+        }
     }
 
     /// The operation the next Ctrl+Z would undo, for the menu.
     pub(crate) fn last(cx: &App) -> Option<&UndoEntry> {
-        cx.try_global::<Self>()?.entries.last()
+        cx.try_global::<Self>()?
+            .entries
+            .iter()
+            .rev()
+            .find(|e| !e.running)
     }
 }
 
@@ -157,11 +207,14 @@ pub(crate) struct RedoStack {
     next_id: u64,
 }
 
+#[derive(Clone)]
 pub(crate) struct RedoEntry {
     pub(crate) id: u64,
     /// Original operation (locale key, `op.*`).
     pub(crate) verb: &'static str,
-    op: FileOp,
+    pub(crate) op: FileOp,
+    /// Ctrl+Y is running this entry; kept until its result is known, like [`UndoEntry::running`].
+    running: bool,
 }
 
 impl Global for RedoStack {}
@@ -171,7 +224,12 @@ impl RedoStack {
         let stack = cx.default_global::<Self>();
         stack.next_id += 1;
         let id = stack.next_id;
-        stack.entries.push(RedoEntry { id, verb, op });
+        stack.entries.push(RedoEntry {
+            id,
+            verb,
+            op,
+            running: false,
+        });
         if stack.entries.len() > UNDO_MAX {
             stack.entries.remove(0);
         }
@@ -187,21 +245,65 @@ impl RedoStack {
         }
     }
 
-    /// Whether this undone operation can still be redone.
+    /// Whether this undone operation can still be redone (not running).
     pub(crate) fn has(cx: &App, id: u64) -> bool {
         cx.try_global::<Self>()
-            .is_some_and(|s| s.entries.iter().any(|e| e.id == id))
+            .is_some_and(|s| s.entries.iter().any(|e| e.id == id && !e.running))
     }
 
-    fn take(cx: &mut App, id: u64) -> Option<RedoEntry> {
-        let stack = cx.try_global::<Self>()?;
-        let ix = stack.entries.iter().position(|e| e.id == id)?;
-        Some(cx.global_mut::<Self>().entries.remove(ix))
+    /// Marks the entry `id` as running and returns a copy for the job.
+    fn start(cx: &mut App, id: u64) -> Option<RedoEntry> {
+        let entry = cx
+            .default_global::<Self>()
+            .entries
+            .iter_mut()
+            .find(|e| e.id == id)?;
+        if entry.running {
+            return None;
+        }
+        entry.running = true;
+        Some(entry.clone())
+    }
+
+    /// The redo finished: drop its entry.
+    fn finish(cx: &mut App, id: u64) {
+        let Some(ix) = cx
+            .try_global::<Self>()
+            .and_then(|s| s.entries.iter().position(|e| e.id == id))
+        else {
+            return;
+        };
+        cx.global_mut::<Self>().entries.remove(ix);
+    }
+
+    /// The redo stopped before all its items: put `op` (what is left) back on the entry, or drop
+    /// the entry when nothing is left.
+    fn restore(cx: &mut App, id: u64, op: Option<FileOp>) {
+        let Some(ix) = cx
+            .try_global::<Self>()
+            .and_then(|s| s.entries.iter().position(|e| e.id == id))
+        else {
+            return;
+        };
+        match op {
+            Some(op) => {
+                let entry = &mut cx.global_mut::<Self>().entries[ix];
+                entry.op = op;
+                entry.running = false;
+            }
+            None => {
+                cx.global_mut::<Self>().entries.remove(ix);
+            }
+        }
     }
 
     /// The operation the next Ctrl+Y would redo, for the menu.
     pub(crate) fn last(cx: &App) -> Option<&RedoEntry> {
-        cx.try_global::<Self>()?.entries.last()
+        cx.try_global::<Self>()?
+            .entries
+            .iter()
+            .rev()
+            .find(|e| !e.running)
     }
 }
 
@@ -314,10 +416,18 @@ pub(crate) struct OpFollowUp {
     subject: Option<(String, usize)>,
     /// The operation that ran, so its undo knows how to redo it (boxed: events stay small).
     op: Option<Box<FileOp>>,
-    /// This is an undo: once it is done, this (original verb, operation) can be redone.
-    redo: Option<Box<(&'static str, FileOp)>>,
-    /// This is a redo of that operation (verb): says so, and keeps the rest of the redo stack.
-    redone: Option<&'static str>,
+    /// This is an undo: the history entry it runs, kept until the result is known so a cancel
+    /// or failure can put back what is left.
+    undo_entry: Option<UndoEntry>,
+    /// The part of that undo the shell reports as completed (same shape as the entry's undo).
+    undo_done: Option<Undo>,
+    /// This is a redo: the stack entry it runs, kept until the result is known.
+    redo_entry: Option<RedoEntry>,
+    /// Global bookkeeping already done by [`settle_op`] (an orphaned result recorded before a
+    /// window took over its display).
+    settled: bool,
+    /// Undo id recorded by [`settle_op`], for the pane that shows the result.
+    settled_undo: Option<u64>,
     /// Original folder and name of items restored from the Recycle Bin, so their tags follow.
     tag_restore: Vec<(PathBuf, String)>,
     /// Handed to the external copy program instead of running here.
@@ -759,16 +869,22 @@ impl JobEnv {
         .unwrap_or_else(|_| (Err(job_crashed()), None))
     }
 
-    /// Runs an undo after waiting for its turn on the drives it touches. Background thread.
-    fn undo(&self, undo: &Undo, progress: &Arc<OpProgress>) -> Result<OpOutcome, ShellError> {
+    /// Runs an undo after waiting for its turn on the drives it touches. Also returns the part
+    /// of `undo` that completed, when the shell can tell, so a cancelled undo can be resumed.
+    /// Background thread.
+    fn undo(
+        &self,
+        undo: &Undo,
+        progress: &Arc<OpProgress>,
+    ) -> (Result<OpOutcome, ShellError>, Option<Undo>) {
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let _turn = match self.turn(&crate::op_queue::undo_paths(undo), progress) {
                 Ok(turn) => turn,
-                Err(outcome) => return Ok(outcome),
+                Err(outcome) => return (Ok(outcome), None),
             };
             self.shell.undo_tracked(undo, self.owner, progress)
         }))
-        .unwrap_or_else(|_| Err(job_crashed()))
+        .unwrap_or_else(|_| (Err(job_crashed()), None))
     }
 }
 
@@ -2672,13 +2788,14 @@ impl Explorer {
     }
 
     fn redo_by_id(&mut self, id: Option<u64>, cx: &mut Context<Self>) {
-        let Some(entry) = id.and_then(|id| RedoStack::take(cx, id)) else {
+        let Some(entry) = id.and_then(|id| RedoStack::start(cx, id)) else {
             self.notice.text = Some(t!("redo.nothing").into_owned());
             cx.notify();
             return;
         };
+        let op = entry.op.clone();
         // Select what the redo leaves here: the new name of a rename, a new folder.
-        let (dest, select): (Option<PathBuf>, Vec<Arc<str>>) = match &entry.op {
+        let (dest, select): (Option<PathBuf>, Vec<Arc<str>>) = match &op {
             FileOp::Rename { path, new_name } => (
                 path.parent().map(Path::to_path_buf),
                 vec![Arc::from(new_name.as_str())],
@@ -2691,10 +2808,10 @@ impl Explorer {
         let follow = OpFollowUp {
             dest,
             select,
-            redone: Some(entry.verb),
+            redo_entry: Some(entry),
             ..OpFollowUp::default()
         };
-        self.run_op(entry.op, follow, cx);
+        self.run_op(op, follow, cx);
     }
 
     /// "Undo" on a notice or in the progress center: undoes that operation (if it still can be),
@@ -2704,19 +2821,20 @@ impl Explorer {
     }
 
     fn undo_by_id(&mut self, id: Option<u64>, cx: &mut Context<Self>) {
-        let Some(entry) = id.and_then(|id| UndoHistory::take(cx, id)) else {
+        let Some(entry) = id.and_then(|id| UndoHistory::start(cx, id)) else {
             self.notice.text = Some(t!("undo.nothing").into_owned());
             cx.notify();
             return;
         };
-        let select: Vec<Arc<str>> = match &entry.undo {
+        let undo = entry.undo.clone();
+        let select: Vec<Arc<str>> = match &undo {
             Undo::PutBack(items) => items.iter().map(|i| Arc::from(i.name.as_str())).collect(),
             Undo::Remove(_) => Vec::new(),
         };
         let follow = OpFollowUp {
-            dest: entry.undo.target_dir().map(Path::to_path_buf),
+            dest: undo.target_dir().map(Path::to_path_buf),
             select,
-            redo: entry.redo.clone().map(|op| Box::new((entry.verb, op))),
+            undo_entry: Some(entry),
             ..OpFollowUp::default()
         };
         let env = self.job_env(false, cx);
@@ -2724,16 +2842,19 @@ impl Explorer {
         self.running.start();
         self.notice.text = None;
         // Progress center shows "Undo <name> and N more".
-        let (job, progress) = self.track_op("op.undo", undo_subject(&entry.undo), true, cx);
+        let (job, progress) = self.track_op("op.undo", undo_subject(&undo), true, cx);
         let follow = OpFollowUp { job, ..follow };
         spawn_thread("undo", move || {
-            let result = env.undo(&entry.undo, &progress);
+            let (result, done) = env.undo(&undo, &progress);
             deliver(
                 &tx,
                 AppEvent::OpFinished {
                     verb: "op.undo",
                     result,
-                    follow: Box::new(follow),
+                    follow: Box::new(OpFollowUp {
+                        undo_done: done,
+                        ..follow
+                    }),
                 },
             );
         });
@@ -3095,7 +3216,7 @@ impl Explorer {
         &mut self,
         verb: &'static str,
         result: Result<OpOutcome, crate::shell::ShellError>,
-        follow: OpFollowUp,
+        mut follow: OpFollowUp,
         cx: &mut Context<Self>,
     ) {
         self.running.finish();
@@ -3112,56 +3233,18 @@ impl Explorer {
         }
         // Delete, copy and move change free space, so refresh the sidebar capacity bars.
         self.refresh_disk_space();
-        if verb == "recycle.restore" {
-            // Items moved out of the bin by a paste: the Recycle Bin page lists it again.
-            crate::recycle_bin::bin_changed(cx);
-        }
-        // Tags follow Tetra's own rename, move, recycle, delete and restore. A paste out of
-        // the bin carries the original folders; every other verb carries the operation.
-        if matches!(&result, Ok(OpOutcome::Done)) && verb == "recycle.restore" {
-            crate::tags::note_bin(true, &follow.tag_restore, follow.dest.as_deref(), cx);
+        let settled = if follow.settled {
+            Settled {
+                undo: follow.settled_undo,
+            }
         } else {
-            crate::tags::note_finished(
-                verb,
-                &result,
-                follow.op.as_deref(),
-                follow.undo.as_ref(),
-                follow.redo.as_ref().map(|redo| &redo.1),
-                cx,
-            );
-        }
+            settle_op(cx, verb, &result, &mut follow)
+        };
         // Shelf items may have been moved or deleted.
         self.recheck_shelf(cx);
-        if let Some(id) = follow.job {
-            if let Some(subject) = follow.subject.clone() {
-                crate::op_center::OpCenter::set_subject(cx, id, subject);
-            }
-            crate::op_center::OpCenter::finish(cx, id, verb, &result);
-        }
-        // Record whatever completed, even on cancel, so Ctrl+Z can undo it.
-        let redo = follow
-            .op
-            .as_ref()
-            .zip(follow.undo.as_ref())
-            .and_then(|(op, undo)| crate::shell::redo_of(op, undo));
-        let undo_id = follow
-            .undo
-            .clone()
-            .map(|undo| UndoHistory::push(cx, verb, undo, redo, follow.redone.is_none()));
-        if let (Some(job), Some(undo)) = (follow.job, undo_id) {
-            crate::op_center::OpCenter::set_undo(cx, job, undo);
-        }
-        // Undone completely: Ctrl+Y can redo it.
-        if let (Some(redo), Ok(OpOutcome::Done)) = (follow.redo.clone(), &result) {
-            let (original, op) = *redo;
-            let redo_id = RedoStack::push(cx, original, op);
-            if let Some(job) = follow.job {
-                crate::op_center::OpCenter::set_redo(cx, job, redo_id);
-            }
-        }
         if let (Some(announce), Ok(OpOutcome::Done)) = (follow.announce, &result) {
             let text = announce.text();
-            self.notice.undo = undo_id.map(|id| (text.clone(), id));
+            self.notice.undo = settled.undo.map(|id| (text.clone(), id));
             self.notice.text = Some(text);
         }
         self.finish_rename_in_flight(
@@ -3325,6 +3408,382 @@ fn undo_subject(undo: &Undo) -> Option<(String, usize)> {
             .map(|n| n.to_string_lossy().into_owned()),
     }?;
     Some((first, undo.len()))
+}
+/// What [`settle_op`] recorded, for the pane that shows the result.
+#[derive(Default, Clone, Copy)]
+pub(crate) struct Settled {
+    pub(crate) undo: Option<u64>,
+}
+
+/// Records a finished operation's result when its tab is gone (`finish_first.rs`). The event may
+/// still be shown by a window, which then skips the global bookkeeping.
+pub(crate) fn settle_event(event: &mut AppEvent, cx: &mut App) {
+    match event {
+        AppEvent::OpFinished {
+            verb,
+            result,
+            follow,
+        } => {
+            settle_op(cx, *verb, result, follow.as_mut());
+        }
+        // Archives have no `OpFollowUp`; their result is the job's outcome, and a finished
+        // compression is undoable like any new file.
+        AppEvent::CompressDone {
+            job, result, dest, ..
+        } => {
+            if let Ok(summary) = result.as_ref() {
+                crate::op_center::OpCenter::set_done(cx, *job, summary.files);
+            }
+            let state = archive_outcome(result.as_ref().map(|s| s.cancelled));
+            crate::op_center::OpCenter::finish(cx, *job, "op.compress", &state);
+            if let Ok(summary) = result
+                && !summary.cancelled
+            {
+                UndoHistory::push(
+                    cx,
+                    "op.compress",
+                    Undo::Remove(vec![dest.clone()]),
+                    None,
+                    true,
+                );
+            }
+        }
+        AppEvent::ExtractDone { job, result, .. } => {
+            if let Ok(summary) = result.as_ref() {
+                crate::op_center::OpCenter::set_done(cx, *job, summary.files);
+            }
+            let state = archive_outcome(result.as_ref().map(|s| s.cancelled));
+            crate::op_center::OpCenter::finish(cx, *job, "op.extract", &state);
+        }
+        // A queued archive job cancelled before it started: it did nothing.
+        AppEvent::ArchiveJobDropped(id) => {
+            let verb = crate::op_center::OpCenter::jobs(cx)
+                .iter()
+                .find(|job| job.id == *id)
+                .map(|job| job.verb);
+            if let Some(verb) = verb {
+                let cancelled: Result<OpOutcome, ShellError> = Ok(OpOutcome::Cancelled);
+                crate::op_center::OpCenter::finish(cx, *id, verb, &cancelled);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Maps a compress/extract result to a progress center outcome.
+fn archive_outcome(
+    result: Result<bool, &arke_core::archive::ArchiveError>,
+) -> Result<OpOutcome, &arke_core::archive::ArchiveError> {
+    result.map(|cancelled| {
+        if cancelled {
+            OpOutcome::Cancelled
+        } else {
+            OpOutcome::Done
+        }
+    })
+}
+
+/// The global bookkeeping of a finished operation: operation center, tags, undo and redo. Runs
+/// on the UI thread, whether or not the pane that started the operation still exists.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one place that records a finished operation's global result"
+)]
+pub(crate) fn settle_op(
+    cx: &mut App,
+    verb: &'static str,
+    result: &Result<OpOutcome, ShellError>,
+    follow: &mut OpFollowUp,
+) -> Settled {
+    if follow.settled {
+        return Settled {
+            undo: follow.settled_undo,
+        };
+    }
+    follow.settled = true;
+    if follow.refused {
+        if let Some(id) = follow.job {
+            crate::op_center::OpCenter::admin_refused(cx, id);
+        }
+        return Settled::default();
+    }
+    if let Some(id) = follow.job {
+        if let Some(subject) = follow.subject.clone() {
+            crate::op_center::OpCenter::set_subject(cx, id, subject);
+        }
+        crate::op_center::OpCenter::finish(cx, id, verb, result);
+    }
+    if verb == "recycle.restore" {
+        crate::recycle_bin::bin_changed(cx);
+    }
+    // Tags follow Tetra's own operations; a paste out of the bin carries the original folders.
+    let tag_redo = follow
+        .undo_entry
+        .as_ref()
+        .and_then(|entry| entry.redo.as_ref());
+    if matches!(result, Ok(OpOutcome::Done)) && verb == "recycle.restore" {
+        crate::tags::note_bin(true, &follow.tag_restore, follow.dest.as_deref(), cx);
+    } else {
+        crate::tags::note_finished(
+            verb,
+            result,
+            follow.op.as_deref(),
+            follow.undo.as_ref(),
+            tag_redo,
+            cx,
+        );
+    }
+
+    // An undo: its entry stayed in the history while it ran. Success consumes it and makes the
+    // redo; cancel or failure puts back what is left and makes a redo for what did finish.
+    if let Some(entry) = follow.undo_entry.take() {
+        let completed = follow.undo_done.take();
+        match result {
+            Ok(OpOutcome::Done) => {
+                // The entry may have been trimmed by an earlier partial undo: redo only what
+                // this run put back, which on success is the whole entry as it stands.
+                UndoHistory::finish(cx, entry.id);
+                if let Some(op) = entry.redo
+                    && let Some(done_op) = redo_of_completed(&op, &entry.undo)
+                {
+                    let redo = RedoStack::push(cx, entry.verb, done_op);
+                    if let Some(job) = follow.job {
+                        crate::op_center::OpCenter::set_redo(cx, job, redo);
+                    }
+                }
+            }
+            _ => {
+                let remaining = match &completed {
+                    Some(done) => undo_remainder(&entry.undo, done),
+                    // No per-item report: a queued cancel did nothing, so the whole entry is
+                    // right. A shell that can't report must not reach here after a partial
+                    // PutBack: re-undoing an item already put back would fail, since its `now`
+                    // is gone. (Re-removing created items is harmless: gone counts as undone.)
+                    None => Some(entry.undo.clone()),
+                };
+                UndoHistory::restore(cx, entry.id, remaining);
+                if let (Some(op), Some(done)) = (&entry.redo, &completed)
+                    && let Some(done_op) = redo_of_completed(op, done)
+                {
+                    let redo = RedoStack::push(cx, entry.verb, done_op);
+                    if let Some(job) = follow.job {
+                        crate::op_center::OpCenter::set_redo(cx, job, redo);
+                    }
+                }
+            }
+        }
+        follow.settled_undo = None;
+        return Settled::default();
+    }
+
+    // A redo: its entry stayed on the stack while it ran. Success consumes it and records the
+    // undo of what it did; cancel or failure puts back what is left to redo.
+    if let Some(entry) = follow.redo_entry.take() {
+        let mut settled = Settled::default();
+        let completed_undo = follow.undo.clone();
+        let completed_op = completed_undo
+            .as_ref()
+            .and_then(|undo| crate::shell::redo_of(&entry.op, undo));
+        if let Some(undo) = completed_undo {
+            let undo_id = UndoHistory::push(cx, verb, undo, completed_op.clone(), false);
+            if let Some(job) = follow.job {
+                crate::op_center::OpCenter::set_undo(cx, job, undo_id);
+            }
+            settled.undo = Some(undo_id);
+        }
+        match result {
+            Ok(OpOutcome::Done) => RedoStack::finish(cx, entry.id),
+            _ => {
+                let remaining = match &completed_op {
+                    Some(done) => op_remainder(&entry.op, done),
+                    None => Some(entry.op.clone()),
+                };
+                RedoStack::restore(cx, entry.id, remaining);
+            }
+        }
+        follow.settled_undo = settled.undo;
+        return settled;
+    }
+
+    // An ordinary operation: record whatever completed, even on cancel.
+    let redo = follow
+        .op
+        .as_ref()
+        .zip(follow.undo.as_ref())
+        .and_then(|(op, undo)| crate::shell::redo_of(op, undo));
+    let undo_id = follow
+        .undo
+        .clone()
+        .map(|undo| UndoHistory::push(cx, verb, undo, redo, true));
+    if let (Some(job), Some(undo)) = (follow.job, undo_id) {
+        crate::op_center::OpCenter::set_undo(cx, job, undo);
+    }
+    follow.settled_undo = undo_id;
+    Settled { undo: undo_id }
+}
+
+/// The part of `undo` that `completed` (the same undo, for the items that finished) leaves.
+fn undo_remainder(undo: &Undo, completed: &Undo) -> Option<Undo> {
+    match (undo, completed) {
+        (Undo::PutBack(items), Undo::PutBack(done)) => {
+            let done: HashSet<(&str, &Path, &str)> = done
+                .iter()
+                .map(|i| (i.now.as_str(), i.parent.as_path(), i.name.as_str()))
+                .collect();
+            let left: Vec<_> = items
+                .iter()
+                .filter(|i| !done.contains(&(i.now.as_str(), i.parent.as_path(), i.name.as_str())))
+                .cloned()
+                .collect();
+            (!left.is_empty()).then_some(Undo::PutBack(left))
+        }
+        (Undo::Remove(paths), Undo::Remove(done)) => {
+            let done: HashSet<&Path> = done.iter().map(PathBuf::as_path).collect();
+            let left: Vec<_> = paths
+                .iter()
+                .filter(|p| !done.contains(p.as_path()))
+                .cloned()
+                .collect();
+            (!left.is_empty()).then_some(Undo::Remove(left))
+        }
+        // Different shapes: can't tell what finished, so keep all of it.
+        _ => Some(undo.clone()),
+    }
+}
+
+/// The part of the redo operation `op` for what `completed` (the undo of the finished part)
+/// undid.
+fn redo_of_completed(op: &FileOp, completed: &Undo) -> Option<FileOp> {
+    use arke_core::path::{key, same};
+    let undone: Vec<PathBuf> = match completed {
+        Undo::PutBack(items) => items.iter().map(|i| i.parent.join(&i.name)).collect(),
+        Undo::Remove(_) => Vec::new(),
+    };
+    let keys: HashSet<String> = undone.iter().map(|p| key(p)).collect();
+    match op {
+        FileOp::Move { sources, dest } => {
+            let sources: Vec<_> = sources
+                .iter()
+                .filter(|p| keys.contains(&key(p)))
+                .cloned()
+                .collect();
+            (!sources.is_empty()).then(|| FileOp::Move {
+                sources,
+                dest: dest.clone(),
+            })
+        }
+        FileOp::Delete {
+            paths,
+            recycle: true,
+        } => {
+            let paths: Vec<_> = paths
+                .iter()
+                .filter(|p| keys.contains(&key(p)))
+                .cloned()
+                .collect();
+            (!paths.is_empty()).then_some(FileOp::Delete {
+                paths,
+                recycle: true,
+            })
+        }
+        FileOp::Delete { recycle: false, .. } => None,
+        FileOp::RenameMany { items } => {
+            let items: Vec<_> = items
+                .iter()
+                .filter(|(p, _)| keys.contains(&key(p)))
+                .cloned()
+                .collect();
+            (!items.is_empty()).then_some(FileOp::RenameMany { items })
+        }
+        FileOp::Copy { sources, dest } => {
+            let Undo::Remove(paths) = completed else {
+                return None;
+            };
+            let made: Vec<&std::ffi::OsStr> = paths.iter().filter_map(|p| p.file_name()).collect();
+            let kept: Vec<_> = sources
+                .iter()
+                .filter(|s| s.file_name().is_some_and(|n| made.contains(&n)))
+                .cloned()
+                .collect();
+            Some(FileOp::Copy {
+                sources: if kept.is_empty() {
+                    sources.clone()
+                } else {
+                    kept
+                },
+                dest: dest.clone(),
+            })
+        }
+        FileOp::Rename { path, .. } => undone.iter().any(|p| same(p, path)).then(|| op.clone()),
+        FileOp::NewFolder { parent, name } | FileOp::NewFile { parent, name } => {
+            let Undo::Remove(paths) = completed else {
+                return None;
+            };
+            let path = parent.join(name);
+            paths.iter().any(|p| same(p, &path)).then(|| op.clone())
+        }
+    }
+}
+
+/// The part of `op` that `completed` (the same operation, for the items that finished) leaves.
+fn op_remainder(op: &FileOp, completed: &FileOp) -> Option<FileOp> {
+    use arke_core::path::key;
+    match (op, completed) {
+        (FileOp::Move { sources, dest }, FileOp::Move { sources: done, .. }) => {
+            let done: HashSet<String> = done.iter().map(|p| key(p)).collect();
+            let left: Vec<_> = sources
+                .iter()
+                .filter(|p| !done.contains(&key(p)))
+                .cloned()
+                .collect();
+            (!left.is_empty()).then(|| FileOp::Move {
+                sources: left,
+                dest: dest.clone(),
+            })
+        }
+        (
+            FileOp::Delete {
+                paths,
+                recycle: true,
+            },
+            FileOp::Delete { paths: done, .. },
+        ) => {
+            let done: HashSet<String> = done.iter().map(|p| key(p)).collect();
+            let left: Vec<_> = paths
+                .iter()
+                .filter(|p| !done.contains(&key(p)))
+                .cloned()
+                .collect();
+            (!left.is_empty()).then_some(FileOp::Delete {
+                paths: left,
+                recycle: true,
+            })
+        }
+        (FileOp::RenameMany { items }, FileOp::RenameMany { items: done }) => {
+            let done: HashSet<String> = done.iter().map(|(p, _)| key(p)).collect();
+            let left: Vec<_> = items
+                .iter()
+                .filter(|(p, _)| !done.contains(&key(p)))
+                .cloned()
+                .collect();
+            (!left.is_empty()).then_some(FileOp::RenameMany { items: left })
+        }
+        (FileOp::Copy { sources, dest }, FileOp::Copy { sources: done, .. }) => {
+            let names: Vec<&std::ffi::OsStr> = done.iter().filter_map(|p| p.file_name()).collect();
+            let left: Vec<_> = sources
+                .iter()
+                .filter(|s| !s.file_name().is_some_and(|n| names.contains(&n)))
+                .cloned()
+                .collect();
+            (!left.is_empty()).then(|| FileOp::Copy {
+                sources: left,
+                dest: dest.clone(),
+            })
+        }
+        // One item: it either finished or it didn't.
+        (FileOp::Rename { .. } | FileOp::NewFolder { .. } | FileOp::NewFile { .. }, _) => None,
+        _ => Some(op.clone()),
+    }
 }
 
 /// The names a rename of several items gives them, for `stem` and their extensions (with the
@@ -3762,5 +4221,154 @@ mod tests {
             None,
             "only failures for properties run again"
         );
+    }
+    fn put_back(now: &str, parent: &str, name: &str) -> crate::shell::PutBack {
+        crate::shell::PutBack {
+            now: now.into(),
+            parent: PathBuf::from(parent),
+            name: name.into(),
+        }
+    }
+
+    /// A cancelled undo keeps the items it did not put back, and drops the ones it did.
+    #[test]
+    fn a_cancelled_undo_keeps_only_what_is_left() {
+        let all = Undo::PutBack(vec![
+            put_back(r"C:\$Recycle.Bin\a", r"C:\d", "a.txt"),
+            put_back(r"C:\$Recycle.Bin\b", r"C:\d", "b.txt"),
+            put_back(r"C:\$Recycle.Bin\c", r"C:\d", "c.txt"),
+        ]);
+        let done = Undo::PutBack(vec![
+            put_back(r"C:\$Recycle.Bin\a", r"C:\d", "a.txt"),
+            put_back(r"C:\$Recycle.Bin\c", r"C:\d", "c.txt"),
+        ]);
+        assert_eq!(
+            undo_remainder(&all, &done),
+            Some(Undo::PutBack(vec![put_back(
+                r"C:\$Recycle.Bin\b",
+                r"C:\d",
+                "b.txt"
+            )]))
+        );
+        assert_eq!(undo_remainder(&all, &all), None, "all done");
+
+        let all = Undo::Remove(
+            [r"C:\d\a.txt", r"C:\d\b.txt", r"C:\d\c.txt"]
+                .map(PathBuf::from)
+                .to_vec(),
+        );
+        let done = Undo::Remove(vec![PathBuf::from(r"C:\d\a.txt")]);
+        assert_eq!(
+            undo_remainder(&all, &done),
+            Some(Undo::Remove(
+                [r"C:\d\b.txt", r"C:\d\c.txt"].map(PathBuf::from).to_vec()
+            ))
+        );
+    }
+
+    /// The redo of a partly undone operation covers only the part that was undone.
+    #[test]
+    fn a_partial_undo_redoes_only_what_it_undid() {
+        let dest = PathBuf::from(r"D:\");
+        let moved = FileOp::Move {
+            sources: [r"C:\s\a.txt", r"C:\s\b.txt"].map(PathBuf::from).to_vec(),
+            dest: dest.clone(),
+        };
+        let completed = Undo::PutBack(vec![put_back(r"D:\a.txt", r"C:\s", "a.txt")]);
+        assert_eq!(
+            redo_of_completed(&moved, &completed),
+            Some(FileOp::Move {
+                sources: vec![PathBuf::from(r"C:\s\a.txt")],
+                dest: dest.clone(),
+            })
+        );
+
+        let deleted = FileOp::Delete {
+            paths: [r"C:\s\a.txt", r"C:\s\b.txt"].map(PathBuf::from).to_vec(),
+            recycle: true,
+        };
+        assert_eq!(
+            redo_of_completed(&deleted, &completed),
+            Some(FileOp::Delete {
+                paths: vec![PathBuf::from(r"C:\s\a.txt")],
+                recycle: true,
+            })
+        );
+
+        let renamed = FileOp::RenameMany {
+            items: vec![
+                (PathBuf::from(r"C:\s\a.txt"), "a2.txt".into()),
+                (PathBuf::from(r"C:\s\b.txt"), "b2.txt".into()),
+            ],
+        };
+        assert_eq!(
+            redo_of_completed(&renamed, &completed),
+            Some(FileOp::RenameMany {
+                items: vec![(PathBuf::from(r"C:\s\a.txt"), "a2.txt".into())],
+            })
+        );
+
+        let copied = FileOp::Copy {
+            sources: [r"C:\s\a.txt", r"C:\s\b.txt"].map(PathBuf::from).to_vec(),
+            dest: dest.clone(),
+        };
+        let made = Undo::Remove(vec![PathBuf::from(r"D:\a.txt")]);
+        assert_eq!(
+            redo_of_completed(&copied, &made),
+            Some(FileOp::Copy {
+                sources: vec![PathBuf::from(r"C:\s\a.txt")],
+                dest,
+            })
+        );
+
+        let new_folder = FileOp::NewFolder {
+            parent: PathBuf::from(r"C:\s"),
+            name: "new".into(),
+        };
+        let made = Undo::Remove(vec![PathBuf::from(r"C:\s\new")]);
+        assert_eq!(redo_of_completed(&new_folder, &made), Some(new_folder));
+    }
+
+    /// A cancelled redo puts back on the stack only what it did not redo.
+    #[test]
+    fn a_cancelled_redo_keeps_only_what_is_left() {
+        let dest = PathBuf::from(r"D:\");
+        let moved = FileOp::Move {
+            sources: [r"C:\s\a.txt", r"C:\s\b.txt"].map(PathBuf::from).to_vec(),
+            dest: dest.clone(),
+        };
+        let done = FileOp::Move {
+            sources: vec![PathBuf::from(r"C:\s\a.txt")],
+            dest: dest.clone(),
+        };
+        assert_eq!(
+            op_remainder(&moved, &done),
+            Some(FileOp::Move {
+                sources: vec![PathBuf::from(r"C:\s\b.txt")],
+                dest,
+            })
+        );
+
+        let copied = FileOp::Copy {
+            sources: [r"C:\s\a.txt", r"C:\s\b.txt"].map(PathBuf::from).to_vec(),
+            dest: PathBuf::from(r"D:\"),
+        };
+        let done = FileOp::Copy {
+            sources: vec![PathBuf::from(r"C:\s\a.txt")],
+            dest: PathBuf::from(r"D:\"),
+        };
+        assert_eq!(
+            op_remainder(&copied, &done),
+            Some(FileOp::Copy {
+                sources: vec![PathBuf::from(r"C:\s\b.txt")],
+                dest: PathBuf::from(r"D:\"),
+            })
+        );
+
+        let renamed = FileOp::Rename {
+            path: PathBuf::from(r"C:\s\a.txt"),
+            new_name: "b.txt".into(),
+        };
+        assert_eq!(op_remainder(&renamed, &renamed), None, "one item is all");
     }
 }

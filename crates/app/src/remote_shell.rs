@@ -1296,7 +1296,7 @@ impl Shell for RemoteShell {
         undo: &Undo,
         owner: Option<WindowRef>,
         progress: &Arc<OpProgress>,
-    ) -> Result<OpOutcome, ShellError> {
+    ) -> (Result<OpOutcome, ShellError>, Option<Undo>) {
         self.inner.undo_tracked(undo, owner, progress)
     }
     fn recycle_bin(

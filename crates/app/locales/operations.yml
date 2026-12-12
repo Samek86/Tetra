@@ -2583,6 +2583,17 @@ ops.state_failed:
   ru: "Сбой: %{error}"
   fr: "Échec : %{error}"
   ko: "실패: %{error}"
+ops.state_unknown:
+  en: "Result unknown"
+  zh-TW: "結果不明"
+  zh-CN: "结果未知"
+  de: "Ergebnis unbekannt"
+  es: "Resultado desconocido"
+  pt-BR: "Resultado desconhecido"
+  ja: "結果不明"
+  ru: "Результат неизвестен"
+  fr: "Résultat inconnu"
+  ko: "결과를 알 수 없음"
 ops.seconds:
   en: "%{s} s"
   zh-TW: "%{s} 秒"

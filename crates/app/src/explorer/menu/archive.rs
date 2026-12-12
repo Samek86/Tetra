@@ -304,7 +304,7 @@ impl Explorer {
         let tx = self.events_tx.clone();
         spawn_thread(thread, move || {
             let Some(_turn) = crate::op_queue::enter_archive(tab, &ops) else {
-                let _ = tx.send(AppEvent::ArchiveJobDropped(id));
+                let _ = crate::finish_first::deliver(&tx, AppEvent::ArchiveJobDropped(id));
                 return;
             };
             // Banner progress is sent at most every 100 ms to avoid flooding the UI; the progress

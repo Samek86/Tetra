@@ -159,3 +159,28 @@ fn a_question_without_a_window_opens_one(cx: &mut TestAppContext) {
     assert!(shell.settled.lock().is_empty(), "nothing copied unasked");
     assert!(!update_quiet::quit_noted());
 }
+
+/// A copy that finishes after its tab closed is still undoable from any tab, and its job shows
+/// the real result rather than a guess.
+#[gpui::test]
+fn a_copy_finished_without_its_tab_is_still_undoable(cx: &mut TestAppContext) {
+    let (shell, go) = copying(cx, false);
+    until(cx, "the copy starts", |_| !shell.settled.lock().is_empty());
+    close_windows(cx);
+    go.send(()).unwrap();
+    until(cx, "the copy is recorded", |cx| {
+        cx.update(|_, cx| {
+            crate::op_center::OpCenter::jobs(cx).iter().any(|job| {
+                matches!(job.state, crate::op_center::JobState::Done { .. }) && job.undo.is_some()
+            })
+        })
+    });
+    let undo =
+        cx.update(|_, cx| crate::explorer::UndoHistory::last(cx).map(|entry| entry.undo.clone()));
+    assert_eq!(
+        undo,
+        Some(crate::shell::Undo::Remove(vec![PathBuf::from(
+            r"C:\dst\a.txt"
+        )]))
+    );
+}

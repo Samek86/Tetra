@@ -89,9 +89,13 @@ const ETA_MIN_ELAPSED: Duration = Duration::from_secs(3);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum JobState {
     Running,
-    Done { took: Duration },
+    Done {
+        took: Duration,
+    },
     Cancelled,
     Failed(String),
+    /// The pane and its job thread are gone without a result reaching the app: not a success.
+    Unknown,
 }
 
 pub(crate) struct Job {
@@ -385,6 +389,7 @@ impl Job {
             }
             JobState::Cancelled => tn!("ops.state_cancelled", items).into_owned(),
             JobState::Failed(why) => t!("ops.state_failed", error = why).into_owned(),
+            JobState::Unknown => t!("ops.state_unknown").into_owned(),
         }
     }
 }
@@ -847,17 +852,30 @@ impl OpCenter {
         });
     }
 
+    /// The count a job ends with, when the last progress tick didn't reach it (archives).
+    pub(crate) fn set_done(cx: &mut App, id: u64, items: u64) {
+        if !cx.has_global::<Self>() {
+            return;
+        }
+        cx.update_global::<Self, _>(|center, _| {
+            if let Some(job) = center.jobs.iter_mut().find(|job| job.id == id) {
+                job.progress.done.store(items, Ordering::Relaxed);
+            }
+        });
+    }
+
     /// Periodic: record a speed sample; returns whether anything is still running (otherwise stop
     /// polling).
     fn tick(&mut self) -> bool {
         let now = Instant::now();
+        let mut orphaned = false;
         for job in self.jobs.iter_mut().filter(|job| job.running()) {
-            // The progress writer and its tab are both gone (tab closed), so nobody will report a
-            // result: treat it as finished.
+            // The progress writer and its tab are both gone. The result is normally recorded by
+            // `finish_first` before this notices; if no result ever arrives, it is unknown, not
+            // a success.
             if Arc::strong_count(&job.progress) == 1 {
-                job.state = JobState::Done {
-                    took: job.started.elapsed(),
-                };
+                job.state = JobState::Unknown;
+                orphaned = true;
                 continue;
             }
             // Waiting in the queue: no speed, and time spent waiting doesn't count.
@@ -877,6 +895,11 @@ impl OpCenter {
             {
                 job.samples.pop_front();
             }
+        }
+        if orphaned && self.unseen.is_none() {
+            // Not a failure, but it finished while the list was closed: show the mark. The
+            // real result, if it still arrives, replaces the state and sets the mark.
+            self.unseen = Some(false);
         }
         self.ticking = self.jobs.iter().any(Job::running);
         self.ticking
@@ -1207,8 +1230,8 @@ mod tests {
         );
     }
 
-    /// The starting tab closed and the background work finished: nobody reports, so the next poll
-    /// treats it as done.
+    /// The starting tab closed and the background work finished without a result reaching the
+    /// app: the next poll closes it as unknown, never as a success.
     #[test]
     fn orphaned_jobs_are_closed_out() {
         let mut center = OpCenter::default();
@@ -1233,7 +1256,8 @@ mod tests {
         }
         assert!(center.tick(), "one is still running");
         assert!(center.jobs[0].running());
-        assert!(matches!(center.jobs[1].state, JobState::Done { .. }));
+        assert!(matches!(center.jobs[1].state, JobState::Unknown));
+        assert_eq!(center.unseen, Some(false), "finished, not a failure");
         drop(held);
         assert!(!center.tick());
     }

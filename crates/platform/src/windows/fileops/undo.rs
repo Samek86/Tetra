@@ -1,9 +1,9 @@
 //! Undoing an operation: moving items back where they were, or recycling the items it created.
 
+use arke_core::wide;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-
-use arke_core::wide;
 use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance};
 use windows::Win32::UI::Shell::{
     FILEOPERATION_FLAGS, FOF_NOCONFIRMMKDIR, FOF_RENAMEONCOLLISION, FileOperation, IFileOperation,
@@ -11,7 +11,7 @@ use windows::Win32::UI::Shell::{
 };
 use windows::core::PCWSTR;
 
-use super::engine::{finish, run};
+use super::engine::{Done, finish, run};
 use super::perform::with_failures;
 use super::recorder::Recorder;
 use super::recycle_bin::forget_recycled;
@@ -27,15 +27,16 @@ pub fn undo(
     owner: Option<WindowRef>,
     silent: bool,
 ) -> Result<OpOutcome, PlatformError> {
-    undo_with(undo, owner, silent, None)
+    undo_with(undo, owner, silent, None, &mut Vec::new())
 }
 
-/// Undo with progress shown in Arke instead of Windows' progress window.
+/// Undo with progress shown in Arke instead of Windows' progress window. Also returns the part
+/// of `undo` that completed, in the same shape, so a cancelled undo can be resumed.
 pub fn undo_tracked(
     undo: &Undo,
     owner: Option<WindowRef>,
     progress: &std::sync::Arc<crate::types::OpProgress>,
-) -> Result<OpOutcome, PlatformError> {
+) -> (Result<OpOutcome, PlatformError>, Option<Undo>) {
     let recorder: IFileOperationProgressSink = Recorder {
         done: std::cell::RefCell::new(Vec::new()),
         progress: Some(Arc::clone(progress)),
@@ -53,19 +54,65 @@ pub fn undo_tracked(
         },
     }
     .into();
+    let mut direct = Vec::new();
     HIDE_PROGRESS.set(true);
-    let result = undo_with(undo, owner, false, Some(&recorder));
+    let result = undo_with(undo, owner, false, Some(&recorder), &mut direct);
     HIDE_PROGRESS.set(false);
     // SAFETY: recorder wraps the Recorder created above on this thread; as_impl returns it.
     let sink = unsafe { windows::core::AsImpl::<Recorder>::as_impl(&recorder) };
+    let mut done = direct;
+    done.extend(sink.done.take());
+    let completed = completed_undo(undo, &done);
     let refused: Vec<ItemFailure> = failures(sink.failed.take())
         .into_iter()
         .filter(|f| f.reason == arke_core::failure::FailReason::NameTaken)
         .collect();
-    if refused.is_empty() {
+    let result = if refused.is_empty() {
         result
     } else {
         Err(PlatformError::Items { failed: refused })
+    };
+    (result, completed)
+}
+
+/// The part of `undo` whose items completed, in the same shape. `done` holds what the engine
+/// and the direct long-path renames report.
+fn completed_undo(undo: &Undo, done: &[Done]) -> Option<Undo> {
+    let from: HashSet<String> = done
+        .iter()
+        .filter_map(|d| match d {
+            Done::Relocated { from, .. } => Some(arke_core::path::key(from)),
+            Done::Created(_) => None,
+        })
+        .collect();
+    let now: HashSet<String> = done
+        .iter()
+        .filter_map(|d| match d {
+            Done::Relocated { now, .. } => Some(arke_core::path::key(Path::new(now))),
+            Done::Created(_) => None,
+        })
+        .collect();
+    match undo {
+        Undo::PutBack(items) => {
+            let completed: Vec<PutBack> = items
+                .iter()
+                .filter(|item| {
+                    let target = item.parent.join(&item.name);
+                    from.contains(&arke_core::path::key(Path::new(&item.now)))
+                        || now.contains(&arke_core::path::key(&target))
+                })
+                .cloned()
+                .collect();
+            (!completed.is_empty()).then_some(Undo::PutBack(completed))
+        }
+        Undo::Remove(paths) => {
+            let completed: Vec<PathBuf> = paths
+                .iter()
+                .filter(|p| from.contains(&arke_core::path::key(p)))
+                .cloned()
+                .collect();
+            (!completed.is_empty()).then_some(Undo::Remove(completed))
+        }
     }
 }
 
@@ -74,6 +121,7 @@ fn undo_with(
     owner: Option<WindowRef>,
     silent: bool,
     sink: Option<&IFileOperationProgressSink>,
+    done: &mut Vec<Done>,
 ) -> Result<OpOutcome, PlatformError> {
     // Arke's own folder watches inside the items would keep them where they are (#1131).
     let touched = undo.touched();
@@ -103,7 +151,7 @@ fn undo_with(
             // Told to the shell after the loop, or if it stops early on an error.
             let mut direct = shell_notify::Pending::default();
             for item in items {
-                if put_back_directly(item, &mut refused, &mut direct) {
+                if put_back_directly(item, &mut refused, &mut direct, done) {
                     continue;
                 }
                 queued += 1;
@@ -180,6 +228,7 @@ fn put_back_directly(
     item: &PutBack,
     failed: &mut Vec<ItemFailure>,
     moved: &mut shell_notify::Pending,
+    done: &mut Vec<Done>,
 ) -> bool {
     use arke_core::failure::{FailReason, from_hresult};
     use arke_core::path::over_max_path;
@@ -196,6 +245,10 @@ fn put_back_directly(
     match long_path::rename(now, &target) {
         Ok(change) => {
             moved.push(change);
+            done.push(Done::Relocated {
+                from: now.to_path_buf(),
+                now: target.to_string_lossy().into_owned(),
+            });
             true
         }
         Err(error)

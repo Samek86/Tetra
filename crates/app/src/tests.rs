@@ -379,6 +379,11 @@ struct FakeShell {
     revealed: Mutex<Vec<(PathBuf, bool)>>,
     /// Undos that ran.
     undone: Mutex<Vec<crate::shell::Undo>>,
+    /// While set, an undo reports only its first N items as completed and cancels the rest.
+    undo_partial: Mutex<Option<usize>>,
+    /// While set, a tracked operation reports only its first N items as completed and cancels
+    /// the rest.
+    op_partial: Mutex<Option<usize>>,
     /// Fake recycle bin, plus names that were permanently deleted.
     recycled: Mutex<Vec<crate::shell::RecycledItem>>,
     /// The fake bin is listed this many items at a time (0: all at once).
@@ -570,6 +575,25 @@ impl FakeShell {
         owner: Option<WindowRef>,
         progress: &Arc<crate::shell::OpProgress>,
     ) -> (Result<OpOutcome, ShellError>, Option<crate::shell::Undo>) {
+        if let Some(n) = *self.op_partial.lock()
+            && n < crate::op_center::item_count(op)
+        {
+            progress.done.store(n as u64, Ordering::Relaxed);
+            if n == 0 {
+                return (Ok(OpOutcome::Cancelled), None);
+            }
+            let Some(part) = first_items(op, n) else {
+                return (Ok(OpOutcome::Cancelled), None);
+            };
+            let (_, undo) = self.file_op_undoable(&part, owner);
+            // The operation was asked as a whole, like the copy engine reports it.
+            let mut ops = self.ops.lock();
+            if ops.last() == Some(&part) {
+                *ops.last_mut().unwrap() = op.clone();
+            }
+            drop(ops);
+            return (Ok(OpOutcome::Cancelled), undo);
+        }
         let out = self.file_op_undoable(op, owner);
         if self.counts_done.load(Ordering::Relaxed)
             && let FileOp::Copy { sources, .. } | FileOp::Move { sources, .. } = op
@@ -583,6 +607,30 @@ impl FakeShell {
 
     fn clipboard(&self) -> Option<ClipboardFiles> {
         self.clipboard.lock().as_ref().map(|(c, _)| c.clone())
+    }
+}
+
+/// The first `n` items of `op`, for a fake operation that stops partway.
+fn first_items(op: &FileOp, n: usize) -> Option<FileOp> {
+    match op {
+        FileOp::Copy { sources, dest } => Some(FileOp::Copy {
+            sources: sources.iter().take(n).cloned().collect(),
+            dest: dest.clone(),
+        }),
+        FileOp::Move { sources, dest } => Some(FileOp::Move {
+            sources: sources.iter().take(n).cloned().collect(),
+            dest: dest.clone(),
+        }),
+        FileOp::Delete { paths, recycle } => Some(FileOp::Delete {
+            paths: paths.iter().take(n).cloned().collect(),
+            recycle: *recycle,
+        }),
+        FileOp::RenameMany { items } => Some(FileOp::RenameMany {
+            items: items.iter().take(n).cloned().collect(),
+        }),
+        FileOp::Rename { .. } | FileOp::NewFolder { .. } | FileOp::NewFile { .. } => {
+            (n > 0).then(|| op.clone())
+        }
     }
 }
 
@@ -1023,6 +1071,34 @@ impl Shell for FakeShell {
         );
         self.undone.lock().push(undo.clone());
         Ok(OpOutcome::Done)
+    }
+
+    fn undo_tracked(
+        &self,
+        undo: &crate::shell::Undo,
+        owner: Option<WindowRef>,
+        progress: &Arc<crate::shell::OpProgress>,
+    ) -> (Result<OpOutcome, ShellError>, Option<crate::shell::Undo>) {
+        let Some(n) = *self.undo_partial.lock() else {
+            return (self.undo(undo, owner), None);
+        };
+        if n >= undo.len() {
+            return (self.undo(undo, owner), Some(undo.clone()));
+        }
+        progress.done.store(n as u64, Ordering::Relaxed);
+        if n == 0 {
+            return (Ok(OpOutcome::Cancelled), None);
+        }
+        let completed = match undo {
+            crate::shell::Undo::PutBack(items) => {
+                crate::shell::Undo::PutBack(items.iter().take(n).cloned().collect())
+            }
+            crate::shell::Undo::Remove(paths) => {
+                crate::shell::Undo::Remove(paths.iter().take(n).cloned().collect())
+            }
+        };
+        self.undone.lock().push(completed.clone());
+        (Ok(OpOutcome::Cancelled), Some(completed))
     }
 
     fn recycle_bin(

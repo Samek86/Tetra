@@ -623,6 +623,7 @@ fn settled_operations_merge_replace_keep_both_and_refuse_late_names() {
     let step = undo_step.expect("a move has an undo step");
     assert_eq!(
         undo_tracked(&step, None, &Arc::new(crate::types::OpProgress::default()))
+            .0
             .map_err(|e| e.to_string()),
         Ok(OpOutcome::Done)
     );
@@ -741,7 +742,9 @@ fn long_paths_rename_undo_create_and_copy() {
     assert_eq!(back[0].name, "abcdefg.zip");
     let progress = Arc::new(crate::types::OpProgress::default());
     assert_eq!(
-        undo_tracked(undo_step.as_ref().unwrap(), None, &progress).map_err(|e| e.to_string()),
+        undo_tracked(undo_step.as_ref().unwrap(), None, &progress)
+            .0
+            .map_err(|e| e.to_string()),
         Ok(OpOutcome::Done)
     );
     assert_eq!(

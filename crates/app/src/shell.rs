@@ -952,16 +952,21 @@ pub(crate) trait Shell: Send + Sync + 'static {
         let _ = (undo, owner);
         Err(ShellError::Unsupported)
     }
-    /// Like `undo` without the Windows progress window: progress goes to `progress` (drawn by the progress center),
-    /// and setting `progress.cancel` stops it. Background thread.
+    /// Like `undo` without the Windows progress window: progress goes to `progress` (drawn by
+    /// the progress center), and setting `progress.cancel` stops it. Also returns the part of
+    /// `undo` that completed, in the same shape, when the shell can tell: a cancelled undo can
+    /// then be resumed without redoing what already went back. `None` (the default) means the
+    /// shell can't tell, so the caller keeps the whole entry: an implementation that can finish
+    /// part of an undo must report it, since re-undoing a `PutBack` item that already went back
+    /// fails. Background thread.
     fn undo_tracked(
         &self,
         undo: &Undo,
         owner: Option<WindowRef>,
         progress: &std::sync::Arc<OpProgress>,
-    ) -> Result<OpOutcome, ShellError> {
+    ) -> (Result<OpOutcome, ShellError>, Option<Undo>) {
         let _ = progress;
-        self.undo(undo, owner)
+        (self.undo(undo, owner), None)
     }
     /// Recycle Bin contents across all drives, handed to `found` a few items at a time as they are
     /// read (#660); `found` returns `false` to stop there. Read only. Background thread.

@@ -53,9 +53,11 @@ pub(crate) fn deliver(tab: &flume::Sender<AppEvent>, event: AppEvent) -> bool {
     }
 }
 
-/// Shows what an operation whose tab is gone needs the user for. One that simply ended needs
-/// nothing: the operation center notices by itself.
-fn show(event: AppEvent, services: &Services, cx: &mut App) {
+/// Records an operation whose tab is gone, then shows what it needs the user for. One that
+/// simply ended needs nothing: its undo and result are in the global history and operation
+/// center.
+fn show(mut event: AppEvent, services: &Services, cx: &mut App) {
+    crate::explorer::ops::settle_event(&mut event, cx);
     if !Explorer::needs_user(&event) {
         return;
     }

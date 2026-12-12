@@ -1226,12 +1226,13 @@ impl Shell for WinShell {
         undo: &crate::shell::Undo,
         owner: Option<WindowRef>,
         progress: &std::sync::Arc<crate::shell::OpProgress>,
-    ) -> Result<OpOutcome, ShellError> {
+    ) -> (Result<OpOutcome, ShellError>, Option<crate::shell::Undo>) {
         debug_assert!(
             !arke_core::fs::is_ui_thread(),
             "undo must not run on the UI thread"
         );
-        fileops::undo_tracked(undo, owner, progress).map_err(ShellError::from)
+        let (result, completed) = fileops::undo_tracked(undo, owner, progress);
+        (result.map_err(ShellError::from), completed)
     }
 
     fn recycle_bin(
