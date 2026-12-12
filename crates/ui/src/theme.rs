@@ -348,14 +348,82 @@ pub fn tab_column_width() -> Pixels {
     })
 }
 
-/// Where the panes start. Vertical tabs: the tab column is the whole left side.
-/// Horizontal tabs or a collapsed sidebar: the favorites column or the rail.
-pub fn columns_width() -> Pixels {
+/// Folder tree column width at 100% scale. `0` is the default ([`FOLDER_TREE_DEFAULT`]).
+pub const FOLDER_TREE_DEFAULT: f32 = 240.;
+/// Narrowest folder tree column, at 100% scale.
+pub const FOLDER_TREE_MIN: f32 = 140.;
+/// Widest folder tree column, at 100% scale.
+pub const FOLDER_TREE_MAX: f32 = 480.;
+
+static FOLDER_TREE_BASE: AtomicU32 = AtomicU32::new(0);
+static FOLDER_TREE_OPEN: AtomicBool = AtomicBool::new(false);
+
+/// The dragged folder-tree width at 100% (0 when it is the default), clamped to
+/// [`FOLDER_TREE_MIN`]..=[`FOLDER_TREE_MAX`]. A non-finite or non-positive value is the default.
+pub fn clamp_folder_tree(dip: f32) -> f32 {
+    if !dip.is_finite() || dip <= 0. {
+        0.
+    } else {
+        dip.clamp(FOLDER_TREE_MIN, FOLDER_TREE_MAX)
+    }
+}
+
+/// Sets the dragged folder-tree width (at 100%). Returns whether it changed.
+pub fn set_folder_tree_base(base: f32) -> bool {
+    let bits = clamp_folder_tree(base).to_bits();
+    if FOLDER_TREE_BASE.swap(bits, Ordering::Relaxed) == bits {
+        return false;
+    }
+    LOOK.fetch_add(1, Ordering::Relaxed);
+    true
+}
+
+/// The dragged folder-tree width at 100% (0 when it is the default).
+pub fn folder_tree_base() -> f32 {
+    f32::from_bits(FOLDER_TREE_BASE.load(Ordering::Relaxed))
+}
+
+/// Shows or hides the folder tree column. Returns whether it changed.
+pub fn set_folder_tree_open(open: bool) -> bool {
+    let changed = FOLDER_TREE_OPEN.swap(open, Ordering::Relaxed) != open;
+    if changed {
+        LOOK.fetch_add(1, Ordering::Relaxed);
+    }
+    changed
+}
+
+/// Whether the folder tree column is drawn.
+pub fn folder_tree_open() -> bool {
+    FOLDER_TREE_OPEN.load(Ordering::Relaxed)
+}
+
+/// Width of the folder tree column now, or 0 when it is hidden.
+pub fn folder_tree_width() -> Pixels {
+    if !folder_tree_open() {
+        return px(0.);
+    }
+    let bits = FOLDER_TREE_BASE.load(Ordering::Relaxed);
+    scaled_px(if bits == 0 {
+        FOLDER_TREE_DEFAULT
+    } else {
+        f32::from_bits(bits)
+    })
+}
+
+/// Where the left column ends: the vertical tab column, or the sidebar / its rail or gap.
+pub fn left_column_width() -> Pixels {
     if tab_column_open() {
         tab_column_width()
     } else {
         sidebar_width()
     }
+}
+
+/// Where the panes start. Vertical tabs: the tab column is the whole left side.
+/// Horizontal tabs or a collapsed sidebar: the favorites column or the rail. The folder tree
+/// column, when open, is between that and the panes.
+pub fn columns_width() -> Pixels {
+    left_column_width() + folder_tree_width()
 }
 
 /// A tab preset as an opaque color.
@@ -2250,6 +2318,18 @@ mod tests {
         assert_eq!(clamp_tab_column(160.), TAB_COLUMN_DEFAULT);
         assert_eq!(clamp_tab_column(321.), TAB_COLUMN_MAX);
         assert_eq!(clamp_tab_column(10_000.), TAB_COLUMN_MAX);
+    }
+
+    /// The folder tree column's saved width stays inside 140..=480; 0 and anything unusable is
+    /// the default.
+    #[test]
+    fn folder_tree_width_clamps_to_its_range() {
+        assert_eq!(clamp_folder_tree(0.), 0.);
+        assert_eq!(clamp_folder_tree(-8.), 0.);
+        assert_eq!(clamp_folder_tree(f32::NAN), 0.);
+        assert_eq!(clamp_folder_tree(100.), FOLDER_TREE_MIN);
+        assert_eq!(clamp_folder_tree(240.), FOLDER_TREE_DEFAULT);
+        assert_eq!(clamp_folder_tree(600.), FOLDER_TREE_MAX);
     }
 
     /// Inner corners follow the outer ones: a menu's rows, inset from its sides, round off with

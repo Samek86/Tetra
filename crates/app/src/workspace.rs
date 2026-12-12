@@ -32,6 +32,7 @@ mod bookmarks_bar;
 mod dialogs;
 mod drag_watch;
 mod events;
+mod folder_tree;
 mod follow_rename;
 mod grid;
 mod home_page;
@@ -134,6 +135,8 @@ actions!(
         ToggleSidebar,
         /// Shows or hides the bookmarks bar (Ctrl+Shift+B).
         ToggleBookmarksBar,
+        /// Shows or hides the folder tree column (Ctrl+Shift+E).
+        ToggleFolderTree,
         /// The bookmark manager, as a tab (Ctrl+Shift+O). A tab already showing it is focused.
         OpenBookmarkManager,
         /// The welcome page (`workspace/welcome.rs`), again, in a tab of its own.
@@ -177,6 +180,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("ctrl-b", ToggleSidebar, ctx),
         KeyBinding::new("ctrl-shift-b", ToggleBookmarksBar, ctx),
+        KeyBinding::new("ctrl-shift-e", ToggleFolderTree, ctx),
         KeyBinding::new("ctrl-shift-o", OpenBookmarkManager, ctx),
         KeyBinding::new("f6", sidebar_keys::FocusNextRegion, ctx),
         KeyBinding::new("shift-f6", sidebar_keys::FocusPrevRegion, ctx),
@@ -390,6 +394,8 @@ pub(crate) struct Dividers {
     pub(crate) sidebar: bool,
     /// Dragging the tab column's right edge.
     pub(crate) tab_column: bool,
+    /// Dragging the folder tree column's right edge.
+    pub(crate) folder_tree: bool,
     /// Dragging a vertical divider between two columns.
     panes: bool,
     /// Dragging a horizontal divider between two rows of one column.

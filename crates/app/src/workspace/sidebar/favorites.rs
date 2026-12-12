@@ -273,6 +273,7 @@ impl Sidebar {
                 None,
                 current,
                 true,
+                false,
                 &mut pinned_rows,
                 cx,
             );
@@ -528,6 +529,7 @@ impl Sidebar {
                 }),
             );
         self.nav_row(
+            &self.keys,
             row,
             gpui::SharedString::from("recycle"),
             open,

@@ -143,6 +143,7 @@ impl Sidebar {
                 }),
             );
         self.nav_row(
+            &self.keys,
             header,
             SharedString::from(format!("section-{id}")),
             false,

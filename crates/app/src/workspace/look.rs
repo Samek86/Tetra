@@ -52,6 +52,8 @@ pub(crate) fn apply_theme(window: &mut Window, cx: &mut App) {
     theme::set_tab_column_open(
         look.tab_layout == crate::settings::TabLayout::Vertical && !look.sidebar_collapsed,
     );
+    theme::set_folder_tree_base(look.folder_tree_width);
+    theme::set_folder_tree_open(look.show_folder_tree);
     theme::set_density(look.density);
     theme::set_backdrop(look.background_image.clone().map(|path| {
         (

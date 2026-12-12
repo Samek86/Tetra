@@ -235,18 +235,27 @@ impl Sidebar {
     /// The keyboard cursor was on a tree row of `gone` or under it: it goes to the row of the
     /// folder's parent, or nowhere for a favorite on the list's top level.
     fn cursor_leaves(&self, gone: &Path) {
-        let mut cursor = self.keys.cursor.borrow_mut();
-        let Some((favorite, depth, at)) = cursor.as_deref().and_then(parse_tree_key) else {
-            return;
-        };
-        if !at.starts_with(gone) {
-            return;
+        for keys in [&self.keys, &self.panel_keys] {
+            let mut cursor = keys.cursor.borrow_mut();
+            let Some((favorite, panel, depth, at)) = cursor.as_deref().and_then(parse_tree_key)
+            else {
+                continue;
+            };
+            if !at.starts_with(gone) {
+                continue;
+            }
+            let below = at.components().count() - gone.components().count();
+            *cursor = depth
+                .checked_sub(below + 1)
+                .zip(gone.parent())
+                .map(|(depth, parent)| {
+                    if panel {
+                        panel_tree_key(depth, parent)
+                    } else {
+                        tree_key(favorite, depth, parent)
+                    }
+                });
         }
-        let below = at.components().count() - gone.components().count();
-        *cursor = depth
-            .checked_sub(below + 1)
-            .zip(gone.parent())
-            .map(|(depth, parent)| tree_key(favorite, depth, parent));
     }
 
     /// Opens the tree under This PC down to `here` and closes what an earlier folder opened that
@@ -261,6 +270,7 @@ impl Sidebar {
         places: &[Place],
         mapped: bool,
         off: bool,
+        panel: bool,
     ) -> Option<Vec<PathBuf>> {
         // Followed again when This PC's places change too: they load after the first frame.
         let key = (here.clone(), this_pc_count(places, mapped));
@@ -269,8 +279,9 @@ impl Sidebar {
             return None;
         }
         // A favorite that is the current folder is selected as it is: nothing opens for it
-        // (#424). The folder isn't marked as followed, so unpinning it follows it.
-        if self.fav_here.get() {
+        // (#424). The folder isn't marked as followed, so unpinning it follows it. The folder
+        // tree column has no favorites list, so it always follows.
+        if !panel && self.fav_here.get() {
             return None;
         }
         self.followed = Some(key);
@@ -298,9 +309,10 @@ impl Sidebar {
                 to_list.push(dir.clone());
             }
         }
-        // The sidebar scrolls to the folder's row under This PC, in a favorite or not (#424):
-        // following never opens a favorite's own row, so this is where the folder is.
+        // The sidebar and the folder tree column scroll to the folder's row (#424): following
+        // never opens a favorite's own row, so this is where the folder is.
         self.reveal.set(to_list.is_empty());
+        self.panel_reveal.set(to_list.is_empty());
         Some(to_list)
     }
 
@@ -321,9 +333,11 @@ impl Sidebar {
         parent: Option<&SharedString>,
         current: Option<&Path>,
         favorite: bool,
+        panel: bool,
         out: &mut Vec<AnyElement>,
         cx: &mut Context<Self>,
     ) {
+        let keys = if panel { &self.panel_keys } else { &self.keys };
         let expanded = self.tree.is_open(path, favorite);
         // Just toggled: animate the chevron and the rows that appear.
         let cue = self
@@ -332,7 +346,8 @@ impl Sidebar {
             .filter(|cue| cue.live_at(std::time::Instant::now()))
             .map(crate::motion::Cue::serial);
         // A favorite that is the current folder is the selected row, not its twin under This PC.
-        let here = current == Some(path) && (favorite || !self.fav_here.get());
+        // The folder tree column has no favorites list, so its own row is always the selected one.
+        let here = current == Some(path) && (panel || favorite || !self.fav_here.get());
         if here {
             // Where the current folder's row is, for scrolling it into view (#241).
             self.here_row.set(Some(out.len()));
@@ -349,7 +364,9 @@ impl Sidebar {
         let open = Rc::clone(&shared);
         let tab_path = Rc::clone(&shared);
         let menu_path = Rc::clone(&shared);
-        let renaming = if favorite && depth == 0 {
+        let renaming = if panel {
+            None
+        } else if favorite && depth == 0 {
             self.favorite_rename_box(path)
         } else {
             self.place_rename_box(path)
@@ -357,18 +374,24 @@ impl Sidebar {
         // A drive: what the number on the right is, as File Explorer's navigation pane tells.
         let space_tip = space.as_ref().map(|s| s.bytes);
         let indent = tree_indent() * depth as f32;
-        let key = tree_key(favorite, depth, path);
+        let key = if panel {
+            panel_tree_key(depth, path)
+        } else {
+            tree_key(favorite, depth, path)
+        };
         if !here
             && let Some(current) = current
             && current.starts_with(path)
         {
             // F6 lands here when the current folder's own row isn't shown.
-            self.keys.note_ancestor(path.components().count(), &key);
+            keys.note_ancestor(path.components().count(), &key);
         }
+        let debug_label = label.clone();
+        let debug_prefix = if panel { "folder-tree" } else { "sidebar" };
         let row = div()
                 .id(key.clone())
                 .a11y_lazy(gpui::Role::TreeItem, || label.clone())
-                .debug_selector(|| format!("sidebar {label}"))
+                .debug_selector(move || format!("{debug_prefix} {debug_label}"))
                 // Nesting level, from 0 as AccessKit counts it (UI Automation gets it plus one);
                 // "selected" only on the current row.
                 .aria_level(depth)
@@ -398,6 +421,7 @@ impl Sidebar {
                     Rc::clone(&shared),
                     depth,
                     favorite,
+                    panel,
                     expanded,
                     leaf,
                     cue,
@@ -477,6 +501,7 @@ impl Sidebar {
         let at = shared;
         let row_menu = Rc::clone(&at);
         let row = self.nav_row(
+            keys,
             row,
             key.clone(),
             here,
@@ -535,6 +560,7 @@ impl Sidebar {
                         Some(&key),
                         current,
                         favorite,
+                        panel,
                         out,
                         cx,
                     );
@@ -557,6 +583,7 @@ impl Sidebar {
         path: Rc<Path>,
         depth: usize,
         favorite: bool,
+        panel: bool,
         expanded: bool,
         leaf: bool,
         cue: Option<u64>,
@@ -586,7 +613,13 @@ impl Sidebar {
         };
         let id = format!(
             "{}chev-{depth}-{}",
-            if favorite { "f" } else { "" },
+            if panel {
+                "p"
+            } else if favorite {
+                "f"
+            } else {
+                ""
+            },
             path.display()
         );
         div()
@@ -621,10 +654,7 @@ impl Sidebar {
         items: &mut Vec<AnyElement>,
         cx: &mut Context<Self>,
     ) {
-        self.here_row.set(None);
-        for place in places.iter().filter(|p| in_this_pc(p.kind, mapped)) {
-            self.render_device(place, current, items, cx);
-        }
+        self.render_this_pc_rows(places, current, mapped, false, items, cx);
         // The tree just opened to the current folder: scroll its row into view if needed.
         if self.reveal.replace(false)
             && let Some(ix) = self.here_row.get()
@@ -634,6 +664,119 @@ impl Sidebar {
             self.snap_tiles.set(true);
             self.frame_wanted.set(true);
         }
+    }
+
+    /// The rows under This PC, for the places column or the folder tree column (`panel`).
+    fn render_this_pc_rows(
+        &self,
+        places: &[Place],
+        current: Option<&Path>,
+        mapped: bool,
+        panel: bool,
+        items: &mut Vec<AnyElement>,
+        cx: &mut Context<Self>,
+    ) {
+        self.here_row.set(None);
+        for place in places.iter().filter(|p| in_this_pc(p.kind, mapped)) {
+            self.render_device(place, current, panel, items, cx);
+        }
+    }
+
+    /// The folder tree column's content: a heading and the tree under This PC, on its own
+    /// scroll. Its keyboard rows are the panel's own (`panel_keys`), so it can be a stop of its
+    /// own even while the sidebar's places are drawn too.
+    pub(in crate::workspace) fn folder_tree(&self, cx: &mut Context<Self>) -> AnyElement {
+        if let Some((row, _)) = self.panel_keys.start_frame() {
+            self.reveal_panel_row(row);
+        }
+        let current = self.here(cx);
+        let places = self
+            .props
+            .view
+            .as_ref()
+            .map(|view| Arc::clone(&view.read(cx).places));
+        let mapped = SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .is_hidden(SidebarSection::Network);
+        let mut items = Vec::new();
+        if let Some(places) = &places {
+            self.render_this_pc_rows(places, current.as_deref(), mapped, true, &mut items, cx);
+        }
+        // The tree just opened to the current folder: scroll its row into view if needed.
+        if self.panel_reveal.replace(false)
+            && let Some(ix) = self.here_row.get()
+        {
+            self.panel_scroll.scroll_to_item(ix);
+        }
+        let list = div()
+            .id("folder-tree-list")
+            .flex()
+            .flex_col()
+            .gap(theme::s_2());
+        let frame = div().flex_1().min_h_0();
+        let scroller = super::layout::scrolling(list, items, &self.panel_scroll, frame)
+            .relative()
+            .child(
+                crate::scrollbar::scrollbar(self.panel_scroll.clone(), Rc::clone(&self.panel_bar))
+                    .right(gpui::px(2.) - theme::s_8()),
+            );
+        let keys_here = self.panel_keys.focused.get();
+        div()
+            .id("folder-tree")
+            .debug_selector(|| "folder-tree".to_owned())
+            .key_context("FolderTree")
+            .a11y(gpui::Role::Tree, t!("sidebar.folder_tree"))
+            // Only while the keyboard is here (F6), as for the sidebar: a click in the tree
+            // leaves the keyboard where it was.
+            .when(keys_here, |d| d.track_focus(&self.panel_focus))
+            .on_action(self.on_window(Workspace::sidebar_up))
+            .on_action(self.on_window(Workspace::sidebar_down))
+            .on_action(self.on_window(Workspace::sidebar_first))
+            .on_action(self.on_window(Workspace::sidebar_last))
+            .on_action(self.on_window(Workspace::sidebar_in))
+            .on_action(self.on_window(Workspace::sidebar_out))
+            .on_action(self.on_window(Workspace::sidebar_open))
+            .on_action(self.on_window(Workspace::sidebar_leave))
+            .on_action(self.on_window(Workspace::sidebar_menu))
+            .on_action(self.on_window(Workspace::sidebar_rename))
+            .flex()
+            .flex_col()
+            .size_full()
+            .child(
+                div()
+                    .id("folder-tree-heading")
+                    .debug_selector(|| "folder-tree-heading".to_owned())
+                    .a11y(gpui::Role::Heading, t!("sidebar.folder_tree"))
+                    .h(theme::h_row_side())
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .pl(theme::s_8())
+                    .pr(theme::s_8())
+                    .text_color(theme::text_muted())
+                    .child(t!("sidebar.folder_tree").to_string()),
+            )
+            .child(scroller)
+            .into_any_element()
+    }
+
+    /// Scrolls the folder tree column so `row` (where the cursor's row was drawn) is in view.
+    fn reveal_panel_row(&self, row: gpui::Bounds<Pixels>) {
+        let scroll = &self.panel_scroll;
+        let view = scroll.bounds();
+        let offset = scroll.offset();
+        let shift = if row.top() < view.top() {
+            view.top() - row.top()
+        } else if row.bottom() > view.bottom() {
+            view.bottom() - row.bottom()
+        } else {
+            return;
+        };
+        let y = (offset.y + shift)
+            .min(Pixels::ZERO)
+            .max(-scroll.max_offset().y);
+        scroll.set_offset(gpui::point(offset.x, y));
     }
 
     /// Network section: header (with map drive button), network drives, and recently opened shares.
@@ -668,7 +811,7 @@ impl Sidebar {
             .iter()
             .filter(|p| matches!(p.kind, PlaceKind::Drive { remote: true, .. }))
         {
-            self.render_device(place, current, out, cx);
+            self.render_device(place, current, false, out, cx);
         }
         // Named first, with the names borrowed rather than copied on every frame: drawing the rows
         // needs `cx` to itself.
@@ -714,6 +857,7 @@ impl Sidebar {
                 None,
                 current,
                 false,
+                false,
                 out,
                 cx,
             );
@@ -728,6 +872,7 @@ impl Sidebar {
                 None,
                 current,
                 false,
+                false,
                 out,
                 cx,
             );
@@ -739,6 +884,7 @@ impl Sidebar {
         &self,
         place: &Place,
         current: Option<&Path>,
+        panel: bool,
         out: &mut Vec<AnyElement>,
         cx: &mut Context<Self>,
     ) {
@@ -773,6 +919,7 @@ impl Sidebar {
             None,
             current,
             false,
+            panel,
             out,
             cx,
         );
@@ -787,14 +934,24 @@ pub(super) fn tree_key(favorite: bool, depth: usize, path: &Path) -> SharedStrin
     SharedString::from(format!("{side}tree-{depth}-{}", path.display()))
 }
 
-/// What [`tree_key`] made a key of: whether it is under the favorites, its depth and the path.
-fn parse_tree_key(key: &str) -> Option<(bool, usize, PathBuf)> {
-    let (favorite, rest) = match key.strip_prefix("ftree-") {
-        Some(rest) => (true, rest),
-        None => (false, key.strip_prefix("tree-")?),
+/// The key of a row in the folder tree column. Its keyboard state is the panel's own, so the
+/// `p` keeps its rows apart from the same folders under This PC.
+fn panel_tree_key(depth: usize, path: &Path) -> SharedString {
+    SharedString::from(format!("ptree-{depth}-{}", path.display()))
+}
+
+/// What [`tree_key`] or [`panel_tree_key`] made a key of: whether it is under the favorites, in
+/// the folder tree column, its depth and the path.
+fn parse_tree_key(key: &str) -> Option<(bool, bool, usize, PathBuf)> {
+    let (favorite, panel, rest) = match key.strip_prefix("ftree-") {
+        Some(rest) => (true, false, rest),
+        None => match key.strip_prefix("ptree-") {
+            Some(rest) => (false, true, rest),
+            None => (false, false, key.strip_prefix("tree-")?),
+        },
     };
     let (depth, path) = rest.split_once('-')?;
-    Some((favorite, depth.parse().ok()?, PathBuf::from(path)))
+    Some((favorite, panel, depth.parse().ok()?, PathBuf::from(path)))
 }
 
 fn has_subfolder(fs: &dyn arke_core::Fs, dir: &Path) -> bool {
@@ -1132,10 +1289,36 @@ impl Workspace {
             || !settings.sidebar_follow;
         let Some(to_list) = self
             .sidebar
-            .update(cx, |s, _| s.follow(here, &places, mapped, off))
+            .update(cx, |s, _| s.follow(here, &places, mapped, off, false))
         else {
             return;
         };
+        self.list_followed(to_list, cx);
+    }
+
+    /// The folder tree column's following: on whenever the panel is, whatever `sidebar_follow`
+    /// says and whether This PC is collapsed or hidden in the sidebar.
+    fn follow_tree_panel(&mut self, here: Option<PathBuf>, cx: &mut Context<Self>) {
+        let Some(here) = here else {
+            return;
+        };
+        let places = Arc::clone(&self.active_view().read(cx).places);
+        let mapped = SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .is_hidden(SidebarSection::Network);
+        let Some(to_list) = self
+            .sidebar
+            .update(cx, |s, _| s.follow(here, &places, mapped, false, true))
+        else {
+            return;
+        };
+        self.list_followed(to_list, cx);
+    }
+
+    /// Lists the folders a follow opened, one after another on a background thread; a newer
+    /// follow stops an older listing.
+    fn list_followed(&mut self, to_list: Vec<PathBuf>, cx: &mut Context<Self>) {
         cx.notify();
         if to_list.is_empty() {
             return;
@@ -1177,6 +1360,7 @@ impl Workspace {
             // Every folder on the way is listed: the current folder's row is drawn now.
             let _ = this.update(cx, |this, cx| {
                 this.sidebar.read(cx).reveal.set(true);
+                this.sidebar.read(cx).panel_reveal.set(true);
                 cx.notify();
             });
         })
@@ -1217,6 +1401,37 @@ impl Sidebar {
                 this.sidebar.read(cx).follow_pending.set(false);
                 let here = this.sidebar_here(cx);
                 this.follow_tree(here, cx);
+            });
+        });
+    }
+
+    /// The folder tree column follows the active pane's folder. It has its own pending flag so
+    /// the sidebar's following and the panel's can both be scheduled for one frame; `follow`
+    /// itself makes the second one a no-op (`followed`).
+    pub(in crate::workspace) fn schedule_panel_follow(
+        &self,
+        here: PathBuf,
+        places: &[Place],
+        cx: &mut Context<Self>,
+    ) {
+        let mapped = SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .is_hidden(SidebarSection::Network);
+        let count = this_pc_count(places, mapped);
+        let followed = self
+            .followed
+            .as_ref()
+            .is_some_and(|(path, n)| path == &here && *n == count);
+        if followed || self.panel_follow_pending.replace(true) {
+            return;
+        }
+        let workspace = self.workspace.clone();
+        cx.defer(move |cx| {
+            let _ = workspace.update(cx, |this, cx| {
+                this.sidebar.read(cx).panel_follow_pending.set(false);
+                let here = this.sidebar_here(cx);
+                this.follow_tree_panel(here, cx);
             });
         });
     }
@@ -1454,9 +1669,14 @@ mod tests {
             let key = tree_key(favorite, depth, Path::new(path));
             assert_eq!(
                 parse_tree_key(&key),
-                Some((favorite, depth, PathBuf::from(path)))
+                Some((favorite, false, depth, PathBuf::from(path)))
             );
         }
+        let panel = panel_tree_key(1, Path::new(r"C:\a-b\c"));
+        assert_eq!(
+            parse_tree_key(&panel),
+            Some((false, true, 1, PathBuf::from(r"C:\a-b\c")))
+        );
         assert_eq!(parse_tree_key("sidebar-home"), None);
     }
 }

@@ -17,6 +17,17 @@ sidebar.this_pc:
   ru: "Этот компьютер"
   fr: "Ce PC"
   ko: "내 PC"
+sidebar.folder_tree:
+  en: Folder tree
+  zh-TW: 資料夾樹
+  zh-CN: 文件夹树
+  de: Ordnerstruktur
+  es: Árbol de carpetas
+  pt-BR: Árvore de pastas
+  ja: フォルダー ツリー
+  ru: "Дерево папок"
+  fr: "Arborescence des dossiers"
+  ko: "폴더 트리"
 sidebar.collapse:
   en: Collapse sidebar
   zh-TW: 收合側邊欄
@@ -1619,6 +1630,17 @@ cmd.toggle_sidebar:
   ru: "Свернуть или развернуть боковую панель"
   fr: "Réduire ou développer la barre latérale"
   ko: "사이드바 접기 또는 펼치기"
+cmd.toggle_folder_tree:
+  en: Show or hide the folder tree
+  zh-TW: 顯示或隱藏資料夾樹
+  zh-CN: 显示或隐藏文件夹树
+  de: Ordnerstruktur ein- oder ausblenden
+  es: Mostrar u ocultar el árbol de carpetas
+  pt-BR: Mostrar ou ocultar a árvore de pastas
+  ja: フォルダー ツリーの表示 / 非表示
+  ru: "Показать или скрыть дерево папок"
+  fr: "Afficher ou masquer l'arborescence des dossiers"
+  ko: "폴더 트리 표시 또는 숨기기"
 cmd.toggle_bookmarks_bar:
   en: Show or hide the favorites bar
   zh-TW: 顯示或隱藏我的最愛列

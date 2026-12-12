@@ -1100,8 +1100,13 @@ pub(crate) struct Settings {
     /// The vertical tab column is narrowed to its icons, the heading's toggle. The dragged
     /// width is kept for when it expands again.
     pub(crate) tab_column_collapsed: bool,
-    /// Height of the sidebar's places (favorites, This PC, Network) above the tabs, dragged on the
-    /// line between them, at 100% scale; 0 shares the room by itself (the tabs give way first).
+    /// The folder tree column beside the panes is shown (Ctrl+Shift+E).
+    pub(crate) show_folder_tree: bool,
+    /// Dragged folder-tree width at 100% scale; 0 is the default (240). Clamped to 140..=480
+    /// when applied.
+    pub(crate) folder_tree_width: f32,
+    /// Height of the sidebar's places (favorites, This PC, Network) above the tabs, dragged on
+    /// the line between them, at 100% scale; 0 shares the room by itself (the tabs give way first).
     pub(crate) sidebar_split: f32,
     /// Show hidden items (Ctrl+H, applies to all tabs).
     pub(crate) show_hidden: bool,
@@ -1396,6 +1401,8 @@ impl Default for Settings {
             sidebar_width: 0.,
             tab_column_width: 0.,
             tab_column_collapsed: false,
+            show_folder_tree: false,
+            folder_tree_width: 0.,
             sidebar_split: 0.,
             show_hidden: false,
             start_location: StartLocation::default(),
@@ -4674,5 +4681,24 @@ mod tests {
             serde_json::json!([1, 2])
         );
         assert_eq!(settings.remote_places[1].other["label"], "A");
+    }
+
+    /// The folder tree column is off and its width the default until the user changes them.
+    #[test]
+    fn the_folder_tree_setting_round_trips() {
+        let old: Settings = serde_json::from_str("{}").unwrap();
+        assert!(!old.show_folder_tree);
+        assert_eq!(old.folder_tree_width, 0.);
+        let settings = Settings {
+            show_folder_tree: true,
+            folder_tree_width: 300.,
+            ..Settings::default()
+        };
+        let saved = serde_json::to_value(&settings).unwrap();
+        assert_eq!(saved["show_folder_tree"], true);
+        assert_eq!(saved["folder_tree_width"], 300.);
+        let back: Settings = serde_json::from_value(saved).unwrap();
+        assert!(back.show_folder_tree);
+        assert!((back.folder_tree_width - 300.).abs() < 1e-3);
     }
 }

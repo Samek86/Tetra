@@ -51,6 +51,7 @@ mod favorites;
 mod finish_first;
 mod focus_back_by_size;
 mod folder_merge;
+mod folder_tree;
 mod folder_views;
 mod follow_rename;
 mod idle;

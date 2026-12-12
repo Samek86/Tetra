@@ -476,6 +476,7 @@ impl Sidebar {
                 d.child(zone.flex_1().min_w_0())
             });
         self.nav_row(
+            &self.keys,
             header,
             SharedString::from("section-tabs-header"),
             false,

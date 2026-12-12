@@ -123,4 +123,61 @@ impl Workspace {
                 .into_any_element(),
         )
     }
+
+    /// Saves the folder tree column width the drag ended on (if one was under way).
+    pub(crate) fn finish_folder_tree_drag(&mut self, cx: &mut Context<Self>) {
+        if !std::mem::take(&mut self.dividers.folder_tree) {
+            return;
+        }
+        let width = theme::folder_tree_base();
+        SettingsStore::global(cx)
+            .update(cx, |s, cx| s.update(|st| st.folder_tree_width = width, cx));
+        cx.notify();
+    }
+
+    /// Double-click on the folder tree column's edge: back to the default width.
+    pub(crate) fn reset_folder_tree_width(cx: &mut Context<Self>) {
+        theme::set_folder_tree_base(0.);
+        SettingsStore::global(cx).update(cx, |s, cx| s.update(|st| st.folder_tree_width = 0., cx));
+        cx.notify();
+    }
+
+    /// Drag handle on the folder tree column's right edge. The column starts after the left
+    /// column, so the pointer's x is measured from there.
+    pub(super) fn render_folder_tree_edge(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::AnyElement> {
+        if !theme::folder_tree_open() {
+            return None;
+        }
+        let hit = div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .left(theme::columns_width() - theme::s_4())
+            .w(theme::s_8());
+        let line = div().h_full().w(px(2.)).mx_auto();
+        Some(
+            Splitter::new("folder-tree-edge", gpui::CursorStyle::ResizeColumn)
+                .dragging(self.dividers.folder_tree)
+                .on_start(cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                    this.dividers.folder_tree = true;
+                    cx.notify();
+                }))
+                .on_double_click(cx.listener(|_, _: &MouseDownEvent, _, cx| {
+                    Self::reset_folder_tree_width(cx);
+                }))
+                .on_drag(cx.listener(|_, e: &MouseMoveEvent, _, cx| {
+                    let left = f32::from(theme::left_column_width());
+                    let base = (f32::from(e.position.x) - left) * 100. / theme::scale_pct() as f32;
+                    if theme::set_folder_tree_base(base) {
+                        cx.notify();
+                    }
+                }))
+                .on_end(cx.listener(|this, _: &DragEnd, _, cx| this.finish_folder_tree_drag(cx)))
+                .render(hit, line)
+                .into_any_element(),
+        )
+    }
 }

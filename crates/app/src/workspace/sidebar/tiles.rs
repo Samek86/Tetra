@@ -325,6 +325,7 @@ impl Sidebar {
             });
         let open = path.to_path_buf();
         self.nav_row(
+            &self.keys,
             tile,
             SharedString::from(format!("tile-{}", path.display())),
             here,

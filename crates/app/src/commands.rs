@@ -221,6 +221,12 @@ pub(crate) static COMMANDS: &[Command] = &[
         crate::workspace::ToggleBookmarksBar
     ),
     command!(
+        "toggle_folder_tree",
+        WORKSPACE,
+        ["ctrl-shift-e"],
+        crate::workspace::ToggleFolderTree
+    ),
+    command!(
         "open_bookmark_manager",
         WORKSPACE,
         ["ctrl-shift-o"],
@@ -607,6 +613,7 @@ const API_ALLOWLIST: &[&str] = &[
     "toggle_preview_details",
     "toggle_tree",
     "toggle_sidebar",
+    "toggle_folder_tree",
     "toggle_bookmarks_bar",
     "toggle_sync_browsing",
     "compare_folders",

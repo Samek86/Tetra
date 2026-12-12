@@ -1555,6 +1555,17 @@ settings.sidebar_follow:
   ru: "Раскрывать «Этот компьютер» до текущей папки"
   fr: "Ouvrir Ce PC sur le dossier actuel"
   ko: "내 PC를 현재 폴더까지 펼치기"
+settings.show_folder_tree:
+  en: Show folder tree
+  zh-TW: 顯示資料夾樹
+  zh-CN: 显示文件夹树
+  de: Ordnerstruktur anzeigen
+  es: Mostrar árbol de carpetas
+  pt-BR: Mostrar árvore de pastas
+  ja: フォルダー ツリーを表示
+  ru: "Показывать дерево папок"
+  fr: "Afficher l'arborescence des dossiers"
+  ko: "폴더 트리 표시"
 settings.list:
   en: List
   zh-TW: 清單

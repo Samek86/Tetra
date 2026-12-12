@@ -131,6 +131,18 @@ pub(super) fn sidebar_follow(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> An
     )
 }
 
+/// The folder tree column beside the panes (Ctrl+Shift+E), following the active folder.
+pub(super) fn show_folder_tree(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::Subfolders,
+        t!("settings.show_folder_tree"),
+        None,
+        switch("show-folder-tree", p.s.show_folder_tree, |st| {
+            st.show_folder_tree = !st.show_folder_tree;
+        }),
+    )
+}
+
 /// The Recycle Bin at the end of the favorites; its page's pin button and the sidebar's menus
 /// change it too (#308).
 pub(super) fn recycle_pinned(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {

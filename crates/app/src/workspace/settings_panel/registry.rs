@@ -1019,6 +1019,14 @@ pub(super) static ROWS: &[Row] = &[
     )
     .words(&["this pc", "tree"])
     .holds(on_off!(sidebar_follow)),
+    Row::new(
+        (P::SidebarHome, G::Sidebar, 30),
+        "show-folder-tree",
+        "settings.show_folder_tree",
+        tabs_sidebar::show_folder_tree,
+    )
+    .words(&["folder tree", "explorer", "navigation"])
+    .holds(on_off!(show_folder_tree)),
     // The sections shown and their order are arranged in the sidebar itself (`layout.rs`,
     // R-10): hidden ones come back from its menus, and "Reset all" keeps them as the user's own.
     Row::new(

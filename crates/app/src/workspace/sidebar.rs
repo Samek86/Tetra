@@ -433,6 +433,9 @@ pub(crate) struct Sidebar {
     /// sidebar and in the column of icons.
     pub(super) places_scroll: gpui::ScrollHandle,
     pub(super) tabs_scroll: gpui::ScrollHandle,
+    /// The folder tree column's own scroll and scrollbar.
+    pub(super) panel_scroll: gpui::ScrollHandle,
+    pub(super) panel_bar: crate::scrollbar::ScrollbarDrag,
     /// The places list's scrollbar (#427): the tab list's, on the list above it.
     pub(super) places_bar: crate::scrollbar::ScrollbarDrag,
     /// Kept so a saved section order that names the tabs still has a list handle. The tab column
@@ -445,6 +448,8 @@ pub(crate) struct Sidebar {
     /// active one, once each time it changes or the list changes height).
     pub(super) tabs_bar: crate::scrollbar::ScrollbarDrag,
     pub(super) tabs_revealed: std::cell::Cell<Option<(usize, gpui::Pixels)>>,
+    /// The folder tree column has the keyboard (F6, `sidebar_keys`).
+    pub(super) panel_focus: gpui::FocusHandle,
     pub(super) rail_places_scroll: gpui::ScrollHandle,
     /// The column of icons' buttons for the sections arranged below the tabs.
     pub(super) rail_below_scroll: gpui::ScrollHandle,
@@ -461,10 +466,14 @@ pub(crate) struct Sidebar {
     pub(super) followed: Option<(PathBuf, usize)>,
     /// A follow is already scheduled for after this frame (the sidebar draws from `&self`).
     pub(super) follow_pending: std::cell::Cell<bool>,
+    /// The folder tree column's own follow is scheduled for after this frame.
+    pub(super) panel_follow_pending: std::cell::Cell<bool>,
     /// Set to stop the previous follow's listing when the current folder changes again.
     pub(super) follow_cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     /// The current folder's row is to be scrolled into view the next time it is drawn.
     pub(super) reveal: std::cell::Cell<bool>,
+    /// The current folder's row is to be scrolled into view in the folder tree column.
+    pub(super) panel_reveal: std::cell::Cell<bool>,
     /// The current folder is a favorite shown in the sidebar (a tile or a row of the list), drawn
     /// last frame: that favorite is the selected one, not the folder's row under This PC, and
     /// following has nothing to open for it (#424).
@@ -498,6 +507,8 @@ pub(crate) struct Sidebar {
     pub(super) frame_wanted: std::cell::Cell<bool>,
     /// The keyboard in the sidebar (`sidebar_keys`).
     pub(super) keys: super::sidebar_keys::SidebarKeys,
+    /// The folder tree column's keyboard rows, a stop of their own (`sidebar_keys`).
+    pub(super) panel_keys: super::sidebar_keys::SidebarKeys,
     /// The highlight of the current folder among the places (a tile or a row) travels to the
     /// new one when it changes (#605).
     pub(super) places_glide: crate::motion::Glide<PathBuf>,
@@ -514,6 +525,7 @@ pub(crate) struct Sidebar {
 impl Sidebar {
     pub(super) fn new(workspace: gpui::WeakEntity<Workspace>, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
+        let panel_focus = cx.focus_handle();
         Self {
             workspace,
             props: SidebarProps::default(),
@@ -525,12 +537,15 @@ impl Sidebar {
             tree: Tree::default(),
             peek: super::rail::Peek::default(),
             focus,
+            panel_focus,
             pin_target: pindrop::PinTarget::default(),
             favorite_drag: super::tabdrag::FavoriteDrag::default(),
             shelf_open: false,
             expand_cue: crate::motion::Cue::default(),
             places_scroll: ScrollHandle::new(),
             tabs_scroll: ScrollHandle::new(),
+            panel_scroll: ScrollHandle::new(),
+            panel_bar: crate::scrollbar::ScrollbarDrag::default(),
             places_bar: crate::scrollbar::ScrollbarDrag::default(),
             places_below_scroll: ScrollHandle::new(),
             placed_below: std::cell::Cell::new((false, false)),
@@ -544,8 +559,10 @@ impl Sidebar {
             tree_auto: HashSet::new(),
             followed: None,
             follow_pending: std::cell::Cell::new(false),
+            panel_follow_pending: std::cell::Cell::new(false),
             follow_cancel: None,
             reveal: std::cell::Cell::new(false),
+            panel_reveal: std::cell::Cell::new(false),
             fav_here: std::cell::Cell::new(false),
             window_scale: std::cell::Cell::new(1.),
             #[cfg(test)]
@@ -559,6 +576,7 @@ impl Sidebar {
             shelf_cue: crate::motion::Cue::default(),
             frame_wanted: std::cell::Cell::new(false),
             keys: super::sidebar_keys::SidebarKeys::default(),
+            panel_keys: super::sidebar_keys::SidebarKeys::default(),
             places_glide: crate::motion::Glide::default(),
             tabs_glide: crate::motion::Glide::default(),
             sections_flip: std::rc::Rc::default(),
@@ -623,11 +641,17 @@ impl Sidebar {
         scroll.set_offset(gpui::point(offset.x, y));
     }
 
-    /// The row under the cursor, if it is still drawn.
-    pub(super) fn cursor_row(&self) -> Option<NavRow> {
-        let keys = &self.keys;
+    /// The row under the cursor of the sidebar (`panel` false) or the folder tree column
+    /// (`panel` true), if it is still drawn.
+    pub(super) fn cursor_row_in(&self, panel: bool) -> Option<NavRow> {
+        let keys = if panel { &self.panel_keys } else { &self.keys };
         let cursor = keys.cursor.borrow().clone()?;
         keys.row(&cursor)
+    }
+
+    /// The row under the sidebar's cursor, if it is still drawn.
+    pub(super) fn cursor_row(&self) -> Option<NavRow> {
+        self.cursor_row_in(false)
     }
 
     /// Linear progress of `cue` for the sidebar's drawing code, which has no `Window`: while it

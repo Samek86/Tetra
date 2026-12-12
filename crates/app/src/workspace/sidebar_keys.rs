@@ -66,23 +66,30 @@ actions!(
 
 pub(crate) fn bind_keys(cx: &mut gpui::App) {
     let sidebar = Some("Sidebar");
-    cx.bind_keys([
-        gpui::KeyBinding::new("up", SidebarUp, sidebar),
-        gpui::KeyBinding::new("down", SidebarDown, sidebar),
-        gpui::KeyBinding::new("home", SidebarFirst, sidebar),
-        gpui::KeyBinding::new("end", SidebarLast, sidebar),
-        gpui::KeyBinding::new("right", SidebarIn, sidebar),
-        gpui::KeyBinding::new("left", SidebarOut, sidebar),
-        gpui::KeyBinding::new("enter", SidebarOpen, sidebar),
-        gpui::KeyBinding::new("space", SidebarOpen, sidebar),
-        gpui::KeyBinding::new("escape", SidebarLeave, sidebar),
-        gpui::KeyBinding::new("shift-f10", SidebarMenu, sidebar),
-        gpui::KeyBinding::new("menu", SidebarMenu, sidebar),
-        gpui::KeyBinding::new("shift-menu", SidebarMenu, sidebar),
-        gpui::KeyBinding::new("f2", SidebarRename, sidebar),
-        // A space typed in a rename box in the sidebar is text, not "open the row" (#807).
-        gpui::KeyBinding::new("space", gpui::NoAction, Some("Sidebar > TextInput")),
-    ]);
+    let tree = Some("FolderTree");
+    for context in [sidebar, tree] {
+        cx.bind_keys([
+            gpui::KeyBinding::new("up", SidebarUp, context),
+            gpui::KeyBinding::new("down", SidebarDown, context),
+            gpui::KeyBinding::new("home", SidebarFirst, context),
+            gpui::KeyBinding::new("end", SidebarLast, context),
+            gpui::KeyBinding::new("right", SidebarIn, context),
+            gpui::KeyBinding::new("left", SidebarOut, context),
+            gpui::KeyBinding::new("enter", SidebarOpen, context),
+            gpui::KeyBinding::new("space", SidebarOpen, context),
+            gpui::KeyBinding::new("escape", SidebarLeave, context),
+            gpui::KeyBinding::new("shift-f10", SidebarMenu, context),
+            gpui::KeyBinding::new("menu", SidebarMenu, context),
+            gpui::KeyBinding::new("shift-menu", SidebarMenu, context),
+            gpui::KeyBinding::new("f2", SidebarRename, context),
+        ]);
+    }
+    // A space typed in a rename box in the sidebar is text, not "open the row" (#807).
+    cx.bind_keys([gpui::KeyBinding::new(
+        "space",
+        gpui::NoAction,
+        Some("Sidebar > TextInput"),
+    )]);
     // Tab walks the stops from the places that are one (the list, the tree, the Home page, the
     // pane row). Anywhere else Tab keeps its own meaning: menus, dialogs, a rename box, the
     // settings pages. The path bar and the search box use Tab themselves (completing a path,
@@ -93,6 +100,7 @@ pub(crate) fn bind_keys(cx: &mut gpui::App) {
     for context in [
         "FileList",
         "Sidebar",
+        "FolderTree",
         "HomePage",
         "RecycleBin",
         "Toolbar",
@@ -277,6 +285,9 @@ impl Workspace {
 
     /// The part of the window the keyboard is in.
     fn region(&self, window: &Window, cx: &gpui::App) -> Region {
+        if self.sidebar.read(cx).panel_focus.is_focused(window) {
+            return Region::FolderTree;
+        }
         if self.sidebar.read(cx).focus.is_focused(window) {
             return Region::Sidebar;
         }
@@ -343,6 +354,9 @@ impl Workspace {
     /// The stop the keyboard is on, or `None` when it is somewhere that keeps Tab: a menu, a
     /// dialog, a rename box, a page, Quick Look.
     fn stop(&self, window: &Window, cx: &gpui::App) -> Option<Stop> {
+        if self.sidebar.read(cx).panel_focus.is_focused(window) {
+            return Some(Stop::FolderTree);
+        }
         if self.sidebar.read(cx).focus.is_focused(window) {
             return Some(Stop::Sidebar);
         }
@@ -387,6 +401,9 @@ impl Workspace {
         let mut ring: Vec<Stop> = (0..lists).map(Stop::List).collect();
         if Self::sidebar_takes_keys(cx) {
             ring.push(Stop::Sidebar);
+        }
+        if crate::theme::folder_tree_open() {
+            ring.push(Stop::FolderTree);
         }
         // A page replaces the panes, the path bar, the pane row and the search box with it: they
         // aren't drawn, so the keyboard can't be left on them. A page's own search box (#559) is
@@ -489,6 +506,7 @@ impl Workspace {
             Stop::Toolbar => self.focus_region(Region::Toolbar, window, cx),
             Stop::TitleMenu => self.focus_region(Region::TitleMenu, window, cx),
             Stop::Sidebar => self.focus_region(Region::Sidebar, window, cx),
+            Stop::FolderTree => self.focus_region(Region::FolderTree, window, cx),
             Stop::PathBar => self.focus_region(Region::PathBar, window, cx),
             Stop::Search => self.focus_region(Region::Search, window, cx),
         }
@@ -506,6 +524,7 @@ impl Workspace {
         let error = self.active_view().read(cx).error_toast_shown();
         let drawn = |region: Region| match region {
             Region::Sidebar => sidebar,
+            Region::FolderTree => crate::theme::folder_tree_open(),
             Region::Toolbar => !page,
             Region::TitleMenu => !page || Self::tabs_in_title(cx),
             Region::PathBar => !page || self.home_open(),
@@ -551,6 +570,23 @@ impl Workspace {
                 window.focus(&focus, cx);
                 cx.notify();
             }
+            Region::FolderTree => {
+                let sidebar = self.sidebar.read(cx);
+                let keys = &sidebar.panel_keys;
+                let known = keys
+                    .cursor
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(|c| keys.rows.borrow().contains_key(c));
+                if !known {
+                    let start = keys.start_row();
+                    *keys.cursor.borrow_mut() = start;
+                }
+                keys.reveal.set(true);
+                let focus = sidebar.panel_focus.clone();
+                window.focus(&focus, cx);
+                cx.notify();
+            }
             Region::PathBar => match self.home_focus(cx) {
                 // Home draws the path bar too (#479).
                 Some(home) => view.update(cx, |e, cx| e.edit_path_on_home(home, window, cx)),
@@ -579,10 +615,16 @@ impl Workspace {
     /// Moves the cursor to the row `pick` chooses from the rows in order and the cursor's place.
     fn move_sidebar_cursor(
         &mut self,
+        panel: bool,
         pick: impl FnOnce(&[(SharedString, NavRow)], Option<usize>) -> Option<usize>,
         cx: &mut Context<Self>,
     ) {
-        let keys = &self.sidebar.read(cx).keys;
+        let sidebar = self.sidebar.read(cx);
+        let keys = if panel {
+            &sidebar.panel_keys
+        } else {
+            &sidebar.keys
+        };
         let rows = keys.ordered();
         let at = keys
             .cursor
@@ -637,12 +679,29 @@ impl Workspace {
         cx.notify();
     }
 
-    pub(super) fn sidebar_up(&mut self, _: &SidebarUp, _: &mut Window, cx: &mut Context<Self>) {
-        self.move_sidebar_cursor(|_, at| Some(at.map_or(0, |ix| ix.saturating_sub(1))), cx);
+    pub(super) fn sidebar_up(
+        &mut self,
+        _: &SidebarUp,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let panel = self.sidebar.read(cx).panel_focus.is_focused(window);
+        self.move_sidebar_cursor(
+            panel,
+            |_, at| Some(at.map_or(0, |ix| ix.saturating_sub(1))),
+            cx,
+        );
     }
 
-    pub(super) fn sidebar_down(&mut self, _: &SidebarDown, _: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn sidebar_down(
+        &mut self,
+        _: &SidebarDown,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let panel = self.sidebar.read(cx).panel_focus.is_focused(window);
         self.move_sidebar_cursor(
+            panel,
             |rows, at| Some(at.map_or(0, |ix| (ix + 1).min(rows.len().saturating_sub(1)))),
             cx,
         );
@@ -651,18 +710,31 @@ impl Workspace {
     pub(super) fn sidebar_first(
         &mut self,
         _: &SidebarFirst,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.move_sidebar_cursor(|_, _| Some(0), cx);
+        let panel = self.sidebar.read(cx).panel_focus.is_focused(window);
+        self.move_sidebar_cursor(panel, |_, _| Some(0), cx);
     }
 
-    pub(super) fn sidebar_last(&mut self, _: &SidebarLast, _: &mut Window, cx: &mut Context<Self>) {
-        self.move_sidebar_cursor(|rows, _| rows.len().checked_sub(1), cx);
+    pub(super) fn sidebar_last(
+        &mut self,
+        _: &SidebarLast,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let panel = self.sidebar.read(cx).panel_focus.is_focused(window);
+        self.move_sidebar_cursor(panel, |rows, _| rows.len().checked_sub(1), cx);
     }
 
-    pub(super) fn sidebar_in(&mut self, _: &SidebarIn, _: &mut Window, cx: &mut Context<Self>) {
-        let Some(row) = self.sidebar.read(cx).cursor_row() else {
+    pub(super) fn sidebar_in(
+        &mut self,
+        _: &SidebarIn,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let panel = self.sidebar.read(cx).panel_focus.is_focused(window);
+        let Some(row) = self.sidebar.read(cx).cursor_row_in(panel) else {
             return;
         };
         match (row.expanded, row.expand) {
@@ -673,6 +745,7 @@ impl Workspace {
             // Expanded: into its first row.
             (Some(true), _) => {
                 self.move_sidebar_cursor(
+                    panel,
                     |rows, at| {
                         let ix = at? + 1;
                         (rows.get(ix)?.1.depth > row.depth).then_some(ix)
@@ -684,8 +757,14 @@ impl Workspace {
         }
     }
 
-    pub(super) fn sidebar_out(&mut self, _: &SidebarOut, _: &mut Window, cx: &mut Context<Self>) {
-        let Some(row) = self.sidebar.read(cx).cursor_row() else {
+    pub(super) fn sidebar_out(
+        &mut self,
+        _: &SidebarOut,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let panel = self.sidebar.read(cx).panel_focus.is_focused(window);
+        let Some(row) = self.sidebar.read(cx).cursor_row_in(panel) else {
             return;
         };
         if let (Some(true), Some(expand)) = (row.expanded, row.expand) {
@@ -695,6 +774,7 @@ impl Workspace {
         }
         // Up to the row it is under.
         self.move_sidebar_cursor(
+            panel,
             |rows, at| (0..at?).rev().find(|&ix| rows[ix].1.depth < row.depth),
             cx,
         );
@@ -706,23 +786,43 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(row) = self.sidebar.read(cx).cursor_row() {
+        let panel = self.sidebar.read(cx).panel_focus.is_focused(window);
+        if let Some(row) = self.sidebar.read(cx).cursor_row_in(panel) {
             (row.open)(self, window, cx);
         }
     }
 
     /// Opens the cursor's row's menu, as a right click on the row does: below its start.
     /// The vertical tab column has no places cursor; Shift+F10 opens the active tab's menu.
-    pub(super) fn sidebar_menu(&mut self, _: &SidebarMenu, _: &mut Window, cx: &mut Context<Self>) {
-        let (row, at) = {
+    pub(super) fn sidebar_menu(
+        &mut self,
+        _: &SidebarMenu,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let panel = self.sidebar.read(cx).panel_focus.is_focused(window);
+        let picked = {
             let sidebar = self.sidebar.read(cx);
-            let Some(key) = sidebar.keys.cursor.borrow().clone() else {
-                return self.open_active_tab_menu(cx);
+            let keys = if panel {
+                &sidebar.panel_keys
+            } else {
+                &sidebar.keys
             };
-            (sidebar.keys.row(&key), sidebar.keys.drawn_at(&key))
+            keys.cursor
+                .borrow()
+                .clone()
+                .map(|key| (keys.row(&key), keys.drawn_at(&key)))
         };
-        let (Some(menu), Some(at)) = (row.and_then(|r| r.menu), at) else {
-            self.open_active_tab_menu(cx);
+        let Some((
+            Some(NavRow {
+                menu: Some(menu), ..
+            }),
+            Some(at),
+        )) = picked
+        else {
+            if !panel {
+                self.open_active_tab_menu(cx);
+            }
             return;
         };
         let items = menu(self, cx);
@@ -751,12 +851,18 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let panel = self.sidebar.read(cx).panel_focus.is_focused(window);
         let row = {
             let sidebar = self.sidebar.read(cx);
-            let Some(key) = sidebar.keys.cursor.borrow().clone() else {
+            let keys = if panel {
+                &sidebar.panel_keys
+            } else {
+                &sidebar.keys
+            };
+            let Some(key) = keys.cursor.borrow().clone() else {
                 return;
             };
-            sidebar.keys.row(&key)
+            keys.row(&key)
         };
         let Some(menu) = row.and_then(|r| r.menu) else {
             return;
@@ -875,6 +981,8 @@ enum Stop {
     /// The list of this pane (index in the tab).
     List(usize),
     Sidebar,
+    /// The folder tree column, when it is shown.
+    FolderTree,
     PathBar,
     /// The pane row: the button the row is on is the stop.
     Toolbar,
@@ -889,6 +997,8 @@ enum Stop {
 enum Region {
     List,
     Sidebar,
+    /// The folder tree column, when it is shown.
+    FolderTree,
     PathBar,
     /// The pane row's buttons, beside the path bar.
     Toolbar,
@@ -900,9 +1010,10 @@ enum Region {
 }
 
 impl Region {
-    const ORDER: [Self; 7] = [
+    const ORDER: [Self; 8] = [
         Self::List,
         Self::Sidebar,
+        Self::FolderTree,
         Self::PathBar,
         Self::Toolbar,
         Self::TitleMenu,
@@ -918,13 +1029,13 @@ impl super::sidebar::Sidebar {
     /// the sidebar or a screen reader is attached.
     pub(super) fn nav_row(
         &self,
+        keys: &SidebarKeys,
         el: Stateful<Div>,
         key: SharedString,
         here: bool,
         row: impl FnOnce() -> NavRow,
         ws: gpui::WeakEntity<Workspace>,
     ) -> Stateful<Div> {
-        let keys = &self.keys;
         if here {
             *keys.here.borrow_mut() = Some(key.clone());
         }

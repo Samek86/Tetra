@@ -41,6 +41,10 @@ impl Render for Workspace {
         {
             let sidebar = self.sidebar.read(cx);
             sidebar.keys.focused.set(sidebar.focus.is_focused(window));
+            sidebar
+                .panel_keys
+                .focused
+                .set(sidebar.panel_focus.is_focused(window));
         }
         // The settings dropdown's list shown last frame draws again after this one: with the rows
         // the page draws now, or not at all once its dropdown (or the page) closed, and its window
@@ -88,6 +92,7 @@ impl Render for Workspace {
         // changed.
         let props = self.sidebar_props(cx);
         self.sidebar.update(cx, |s, cx| s.set_props(props, cx));
+        self.schedule_folder_tree_follow(cx);
         let body = self.render_body(start_clock, window, cx);
         // The title-bar editor, while it is open, over the window (`toolbar_editor.rs`).
         let editor = self.render_toolbar_editor(window, cx);
@@ -107,7 +112,10 @@ impl Render for Workspace {
             .child(self.held_buttons.watch())
             .child(self.touch_hold.watch())
             .when(
-                self.dividers.panes || self.dividers.sidebar || self.dividers.tab_column,
+                self.dividers.panes
+                    || self.dividers.sidebar
+                    || self.dividers.tab_column
+                    || self.dividers.folder_tree,
                 gpui::Styled::cursor_col_resize,
             )
             .when(self.dividers.pane_rows, gpui::Styled::cursor_row_resize)
@@ -129,6 +137,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::new_window))
             .on_action(cx.listener(Self::toggle_sidebar))
             .on_action(cx.listener(Self::toggle_bookmarks_bar))
+            .on_action(cx.listener(Self::toggle_folder_tree))
             .on_action(cx.listener(Self::edit_layout))
             .on_action(cx.listener(Self::focus_next_region))
             .on_action(cx.listener(Self::focus_prev_region))
@@ -384,7 +393,7 @@ impl Workspace {
         let left = div()
             .id("sidebar-column")
             .debug_selector(|| "sidebar-column".to_owned())
-            .w(theme::columns_width())
+            .w(theme::left_column_width())
             .flex_none()
             .h_full()
             .relative()
@@ -437,9 +446,18 @@ impl Workspace {
         // window leaves the gap before the paper it leaves after it, its top a drag area as the
         // title row's.
         let gone = theme::sidebar_gone();
+        let tree_open = theme::folder_tree_open();
+        let tree = tree_open.then(|| {
+            div()
+                .w(theme::folder_tree_width())
+                .flex_none()
+                .h_full()
+                .child(self.render_folder_tree(cx))
+                .into_any_element()
+        });
         let left = if gone {
             div()
-                .w(theme::columns_width())
+                .w(theme::left_column_width())
                 .flex_none()
                 .h_full()
                 .child(
@@ -458,9 +476,12 @@ impl Workspace {
             .flex_1()
             .min_h_0()
             .child(left)
+            // Between the left column (tab column or sidebar) and the panes, full body height.
+            .children(tree)
             .child(content)
             .when(!gone, |d| d.children(self.render_sidebar_edge(cx)))
             .when(!gone, |d| d.children(self.render_tab_column_edge(cx)))
+            .when(tree_open, |d| d.children(self.render_folder_tree_edge(cx)))
             .into_any_element()
     }
 
