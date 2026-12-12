@@ -1282,6 +1282,7 @@ keyboard_reach_tests! {
     name_conflict_by_keyboard => "name conflict",
     network_drive_by_keyboard => "network drive",
     archive_password_by_keyboard => "archive password",
+    favorite_by_keyboard => "favorite",
     tidy_to_a1_by_keyboard => "tidy to A1",
     new_tag_by_keyboard => "new tag",
     empty_bin_by_keyboard => "empty the Recycle Bin",
