@@ -242,11 +242,13 @@ pub(crate) mod tray {
 /// HTTPS GETs: Arke has no HTTP stack of its own, and the system's isn't wired up here, so every
 /// request fails.
 pub(crate) mod http {
+    use rust_i18n::t;
+
     use crate::platform::http::HttpError;
 
     /// Why every request fails here.
     fn unsupported() -> HttpError {
-        HttpError::System("HTTP is not supported on this system yet".to_owned())
+        HttpError::System(t!("update.http_unsupported").into_owned())
     }
 
     /// GETs `url` as text: fails, see the module.

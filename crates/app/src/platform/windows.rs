@@ -41,19 +41,19 @@ use windows::core::{GUID, Interface, PCWSTR};
 // The Windows code that needs nothing of the app lives in the arke-platform crate; the rest of
 // the app reaches it through here.
 pub(crate) use arke_platform::windows::{
+    ElevateError, animations_enabled, background_work_ok, connection_metered, dos_device,
+    double_click_time, file_in_use, fixed_drive_roots, is_network_path, listed_drives,
+    lower_io_priority, mouse_hover_time, network_drive_roots, os_str_to_wide, os_string_from_wide,
+    raw_command_line, read_reg_dword, read_reg_string, reg_subkeys, run_elevated, set_dark_frame,
+    shutting_down, supports_mica, system_accent, system_display_locale, text_locale, ui_locale,
+    user_locale_name, webdav_transport, windows_front_to_back, windows_version,
+};
+pub(crate) use arke_platform::windows::{
     admin_writable, app_id, cloud, devnotify, dragimage, e_hook, eject, elevation, external_pipe,
     fast_copy, fast_recycle, fileops, folder_visit, hotkey, http, icons, jumplist, long_path, menu,
     menu_parts, net, open_together, open_with, openinfolder, optical, packaged, pdf, picker,
     process, program_drop, quick_access, recycle, redirection_guard, registry, shell_drop,
     shell_new, shell_notify, takeover, text, to_explorer, tray, viewsite, virtual_drop,
-};
-pub(crate) use arke_platform::windows::{
-    animations_enabled, background_work_ok, connection_metered, dos_device, double_click_time,
-    file_in_use, fixed_drive_roots, is_network_path, listed_drives, lower_io_priority,
-    mouse_hover_time, network_drive_roots, os_str_to_wide, os_string_from_wide, raw_command_line,
-    read_reg_dword, read_reg_string, reg_subkeys, run_elevated, set_dark_frame, shutting_down,
-    supports_mica, system_accent, system_display_locale, text_locale, ui_locale, user_locale_name,
-    webdav_transport, windows_front_to_back, windows_version,
 };
 #[cfg(test)]
 pub(crate) use arke_platform::windows::{long_tempdir, set_file_times};

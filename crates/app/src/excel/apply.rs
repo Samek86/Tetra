@@ -27,7 +27,7 @@ pub(crate) struct Skip {
 enum SkipKind {
     Locked,
     BackupLocked(String),
-    Other(String),
+    Other(Detail),
 }
 
 impl Skip {
@@ -45,7 +45,7 @@ impl Skip {
         }
     }
 
-    fn other(path: &Path, detail: String) -> Self {
+    fn other(path: &Path, detail: Detail) -> Self {
         Self {
             path: show(path),
             kind: SkipKind::Other(detail),
@@ -62,7 +62,7 @@ impl Skip {
             SkipKind::Other(detail) => t!(
                 "excel.tidy_failed",
                 name = self.path.clone(),
-                error = detail.clone()
+                error = detail.message()
             )
             .into_owned(),
         }
@@ -119,7 +119,7 @@ pub(crate) fn tidy_paths(paths: &[PathBuf], choices: TidyChoices) -> TidyReport 
             }
             Err(Fail::Locked) => report.skipped.push(Skip::locked(path)),
             Err(Fail::BackupLocked(backup)) => report.skipped.push(Skip::backup(path, backup)),
-            Err(Fail::Message(detail)) => report.skipped.push(Skip::other(path, detail)),
+            Err(Fail::Detail(detail)) => report.skipped.push(Skip::other(path, detail)),
         }
     }
     report
@@ -129,13 +129,42 @@ pub(crate) fn tidy_paths(paths: &[PathBuf], choices: TidyChoices) -> TidyReport 
 enum Fail {
     Locked,
     BackupLocked(PathBuf),
-    Message(String),
+    Detail(Detail),
+}
+
+/// Why one workbook was skipped, apart from being locked. The toast shows
+/// [`Detail::message`], in the UI language.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Detail {
+    /// The package could not be rewritten (`ooxml.rs`).
+    Ooxml(ooxml::TidyError),
+    /// The file changed on disk between reading and replacing it.
+    ChangedOnDisk,
+    /// The folder the file was read from is gone.
+    FolderGone,
+    /// No temporary file could be created beside the workbook.
+    TempFile,
+    /// A file operation failed; the system's text for it.
+    Io(String),
+}
+
+impl Detail {
+    fn message(&self) -> String {
+        match self {
+            Self::Ooxml(error) => error.message(),
+            Self::ChangedOnDisk => t!("excel.tidy_error.changed_on_disk").into_owned(),
+            Self::FolderGone => t!("excel.tidy_error.folder_gone").into_owned(),
+            Self::TempFile => t!("excel.tidy_error.temp_file").into_owned(),
+            Self::Io(error) => error.clone(),
+        }
+    }
 }
 
 /// `Ok(true)` when the file on disk was replaced.
 fn tidy_one(path: &Path, choices: TidyChoices) -> Result<bool, Fail> {
     let snapshot = read_snapshot(path)?;
-    let next = ooxml::tidy_package(&snapshot.bytes, choices.options()).map_err(Fail::Message)?;
+    let next = ooxml::tidy_package(&snapshot.bytes, choices.options())
+        .map_err(|error| Fail::Detail(Detail::Ooxml(error)))?;
     if next == snapshot.bytes {
         return Ok(false);
     }
@@ -185,7 +214,7 @@ fn map_io(err: std::io::Error) -> Fail {
     if ooxml::is_share_violation(&err) {
         Fail::Locked
     } else {
-        Fail::Message(err.to_string())
+        Fail::Detail(Detail::Io(err.to_string()))
     }
 }
 
@@ -231,9 +260,7 @@ fn ensure_unchanged(path: &Path, snapshot: &Snapshot) -> Result<(), Fail> {
     if same {
         Ok(())
     } else {
-        Err(Fail::Message(
-            "changed on disk since it was read; not replaced".to_string(),
-        ))
+        Err(Fail::Detail(Detail::ChangedOnDisk))
     }
 }
 
@@ -276,12 +303,17 @@ fn write_replace(path: &Path, bytes: &[u8], expected: &Snapshot) -> Result<(), F
         && !parent.as_os_str().is_empty()
         && !parent.is_dir()
     {
-        return Err(map_io(std::io::Error::new(
-            std::io::ErrorKind::NotFound,
-            "the folder is no longer there",
-        )));
+        return Err(Fail::Detail(Detail::FolderGone));
     }
-    let (tmp, mut file) = create_temp_beside(path).map_err(map_io)?;
+    let (tmp, mut file) = create_temp_beside(path).map_err(|err| {
+        // `create_temp_beside` only reports `AlreadyExists` after every name it tried was
+        // taken; that is the one failure with words of our own instead of the system's.
+        if err.kind() == std::io::ErrorKind::AlreadyExists {
+            Fail::Detail(Detail::TempFile)
+        } else {
+            map_io(err)
+        }
+    })?;
     let write_tmp = file.write_all(bytes).and_then(|()| file.sync_all());
     drop(file);
     if let Err(err) = write_tmp {
@@ -332,12 +364,8 @@ fn create_temp_with(
             Err(err) => return Err(err),
         }
     }
-    Err(collision.unwrap_or_else(|| {
-        std::io::Error::new(
-            std::io::ErrorKind::AlreadyExists,
-            "could not create a temporary file",
-        )
-    }))
+    // The caller turns this `AlreadyExists` into the toast's own words (`Detail::TempFile`).
+    Err(collision.unwrap_or_else(|| std::io::Error::from(std::io::ErrorKind::AlreadyExists)))
 }
 
 /// A random temp-name tag. The app has no `rand`; std's `RandomState` is seeded from the OS.
@@ -498,7 +526,7 @@ mod tests {
         let err = super::write_replace(&path, b"tidied", &snapshot).unwrap_err();
 
         assert!(
-            matches!(&err, super::Fail::Message(message) if message.contains("changed")),
+            matches!(&err, super::Fail::Detail(super::Detail::ChangedOnDisk)),
             "{err:?}"
         );
         assert_eq!(std::fs::read(&path).unwrap(), b"edited elsewhere");
@@ -526,7 +554,7 @@ mod tests {
         let err = super::write_replace(&path, b"tidied", &snapshot).unwrap_err();
 
         assert!(
-            matches!(&err, super::Fail::Message(message) if message.contains("changed")),
+            matches!(&err, super::Fail::Detail(super::Detail::ChangedOnDisk)),
             "{err:?}"
         );
         assert_eq!(std::fs::read(&path).unwrap(), b"tampered");
@@ -542,9 +570,9 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
 
         let err = super::write_replace(&path, b"tidied", &snapshot).unwrap_err();
-        assert!(matches!(&err, super::Fail::Message(_)), "{err:?}");
+        assert!(matches!(&err, super::Fail::Detail(_)), "{err:?}");
         let err = super::write_backup(&path, b"book").unwrap_err();
-        assert!(matches!(&err, super::Fail::Message(_)), "{err:?}");
+        assert!(matches!(&err, super::Fail::Detail(_)), "{err:?}");
         assert!(!dir.exists(), "the deleted folder must stay deleted");
     }
 

@@ -49,7 +49,17 @@ struct Request {
 /// The chosen paths (none on cancel), or why the dialog failed.
 #[derive(Debug, Serialize, Deserialize)]
 struct Reply {
-    result: Result<Vec<PathBuf>, String>,
+    result: Result<Vec<PathBuf>, ReplyError>,
+}
+
+/// Why the dialog failed, as the child reports it. `BadRequest` is its own case so the app
+/// can say it in the UI language instead of showing the child's English.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+enum ReplyError {
+    /// The request line could not be read.
+    BadRequest,
+    /// The dialog failed; the system's text for it.
+    Message(String),
 }
 
 // ───────────────────────── Child side ─────────────────────────
@@ -63,8 +73,10 @@ pub fn run() {
         .and_then(|_| serde_json::from_str::<Request>(&line).ok());
     let reply = Reply {
         result: match request {
-            Some(request) => show(&request.pick, request.owner).map_err(|e| e.to_string()),
-            None => Err("bad request".into()),
+            Some(request) => {
+                show(&request.pick, request.owner).map_err(|e| ReplyError::Message(e.to_string()))
+            }
+            None => Err(ReplyError::BadRequest),
         },
     };
     if let Ok(text) = serde_json::to_string(&reply) {
@@ -235,7 +247,10 @@ fn talk(pick: &PickRequest, owner: Option<WindowRef>) -> Result<Vec<PathBuf>, Pl
         log::warn!("picker: unreadable reply from the shell host: {e}");
         PlatformError::HostGone
     })?;
-    reply.result.map_err(PlatformError::Host)
+    reply.result.map_err(|error| match error {
+        ReplyError::BadRequest => PlatformError::BadRequest,
+        ReplyError::Message(text) => PlatformError::Host(text),
+    })
 }
 
 #[cfg(test)]
@@ -263,7 +278,8 @@ mod tests {
         for result in [
             Ok(vec![PathBuf::from(r"D:\相片\a.png")]),
             Ok(Vec::new()),
-            Err("x".to_string()),
+            Err(ReplyError::Message("x".to_string())),
+            Err(ReplyError::BadRequest),
         ] {
             let reply = Reply {
                 result: result.clone(),

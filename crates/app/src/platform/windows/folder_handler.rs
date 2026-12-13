@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use arke_core::folder_handler::{self, BackupStore, FileBackup, Registry, VerbMode};
 use gpui::{App, BorrowAppContext as _, Entity, Global};
+use rust_i18n::t;
 
 use super::machine_class;
 use crate::settings::SettingsStore;
@@ -403,7 +404,7 @@ fn restore_from(registry: Arc<dyn Registry>, dir: &Path, exe: PathBuf) -> bool {
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum RestoreError {
     /// The registry could not be put back; the log says how.
-    #[error("the previous folder handler could not be restored")]
+    #[error("{}", t!("uninstall.restore_handler_failed"))]
     Failed,
 }
 

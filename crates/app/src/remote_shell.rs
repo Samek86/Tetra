@@ -704,7 +704,7 @@ impl arke_remote::dav::Transport for NoHttp {
         _: &mut dyn std::io::Write,
         _: arke_remote::dav::Progress<'_>,
     ) -> Result<u16, RemoteError> {
-        Err(RemoteError::Server("HTTP is unavailable".into()))
+        Err(RemoteError::Server(t!("net.http_unavailable").into_owned()))
     }
 }
 

@@ -174,5 +174,6 @@ pub(crate) fn pick(
     request: &PickRequest,
     owner: Option<WindowRef>,
 ) -> Result<Vec<std::path::PathBuf>, String> {
-    super::picker::pick_many(request, owner).map_err(|err| err.to_string())
+    super::picker::pick_many(request, owner)
+        .map_err(|err| crate::shell::ShellError::from(err).to_string())
 }

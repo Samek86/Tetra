@@ -200,7 +200,7 @@ pub(crate) enum ShellError {
     #[error("{}", t!("clip.lock_failed"))]
     ClipboardLock,
     /// Global memory for clipboard or drag data was not available.
-    #[error("HGLOBAL")]
+    #[error("{}", t!("clip.global_memory"))]
     GlobalMemory,
     /// The thread that reads context menus could not start.
     #[error("{}", t!("menu.thread_start_failed"))]
@@ -226,6 +226,9 @@ pub(crate) enum ShellError {
     /// Error text reported by the menu host process (`shell_host.rs`).
     #[error("{0}")]
     Host(String),
+    /// A helper process could not read the request it was sent.
+    #[error("{}", t!("error.bad_request"))]
+    BadRequest,
     /// A request to the menu host could not be encoded.
     #[error("{0}")]
     Encode(#[source] serde_json::Error),
@@ -537,6 +540,7 @@ impl From<PlatformError> for ShellError {
             PlatformError::MenuExpired => Self::MenuExpired,
             PlatformError::HostGone => Self::HostGone,
             PlatformError::Host(text) => Self::Host(text),
+            PlatformError::BadRequest => Self::BadRequest,
             PlatformError::Encode(e) => Self::Encode(e),
             PlatformError::VirtualNone => {
                 std::io::Error::other(t!("ops.virtual_none").into_owned()).into()
