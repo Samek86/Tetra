@@ -60,8 +60,9 @@ fn ui_code_uses_theme_tokens() {
 }
 
 /// i18n checks:
-/// 1. No hard-coded UI text (string literals with CJK characters); it belongs in `locales/*.yml`.
-///    Developer-facing text (comments, logs, assertions, panic messages) and tests are exempt.
+/// 1. No hard-coded UI text (string literals with CJK characters, or English sentences);
+///    it belongs in `locales/*.yml`. Developer-facing text (comments, logs, assertions,
+///    panic messages), tests, and the allow-listed protocol/diagnostic files are exempt.
 /// 2. Every locale key used in code, tests in `tests/` included, exists in the yml for every
 ///    language.
 #[test]
@@ -78,11 +79,73 @@ fn ui_text_comes_from_locales() {
         "panic!",
         "expect(",
     ];
+    // Files whose English sentences are not UI text: wire protocols and CLI output (English
+    // by design), diagnostics and bench reports, translation tables kept in code (notes'
+    // section titles, the index service description), and `Display` impls that only reach
+    // logs because the app re-words every variant with `t!()`. A new file belongs here only
+    // with a reason of one of those kinds; UI text belongs in `locales/*.yml`.
+    const ENGLISH_OK: &[&str] = &[
+        "app/api.rs", "app/api_host.rs", "app/global_search.rs", // integration API protocol
+        "app/crashlog.rs", "app/legacy_tools.rs", "app/workspace/report_page.rs",
+        "app/platform/windows/machine_class.rs", "app/explorer/frame.rs", "indexd/cli.rs",
+        "notes/lib.rs", "indexd/install.rs", // translation tables in code
+        "platform/error.rs", "platform/hotkey.rs", "platform/http.rs", "platform/windows.rs",
+        "formats/office.rs", "app/external.rs", "app/folder_views.rs",
+        "app/search_history.rs", "app/shelf.rs", "app/settings.rs", "core/index_service.rs",
+        "core/folder_handler.rs", "core/folder_handler/machine.rs",
+        "app/platform/windows/folder_handler.rs",
+        "app/thumb_host.rs", "app/video_host.rs", "app/update_route.rs", "app/update_sig.rs",
+        "app/open_request.rs", "app/onboarding.rs", "app/uninstall.rs", "app/update.rs",
+        "app/explorer/cloud.rs", "app/explorer/fold.rs", "app/explorer/sizes.rs",
+        "app/properties/count.rs", "app/remote_shell.rs",
+        "core/dirsize.rs", "core/index.rs", "core/net.rs", "core/pdf_text.rs",
+        "core/thumb_cache.rs", "core/thumbs.rs", "core/watches.rs", "core/winfs.rs",
+        "core/archive.rs", "core/archive/bsdtar.rs", "core/archive/libarchive.rs",
+        "formats/raw.rs", "ui/theme.rs",
+        "platform/shell_new.rs", "platform/windows/devnotify.rs",
+        "platform/windows/e_hook.rs", "platform/windows/external_pipe.rs",
+        "platform/windows/fast_recycle.rs", "platform/windows/folder_visit.rs",
+        "platform/windows/hotkey.rs", "platform/windows/inuse.rs",
+        "platform/windows/menu_parts.rs", "platform/windows/net.rs",
+        "platform/windows/packaged.rs", "platform/windows/redirection_guard.rs",
+        "platform/windows/registry.rs", "platform/windows/shell_new.rs",
+        "platform/windows/video.rs", "platform/windows/fileops/lazy_clipboard.rs",
+        "platform/windows/menu/stuck.rs", "platform/windows/virtual_drop/reader.rs",
+        "app/platform/windows.rs", "app/platform/windows/remote_clip.rs",
+        "remote/dav.rs", "remote/rsa_key.rs", "remote/live_tests.rs",
+        "remote/testing_dav.rs",
+        "indexd/client.rs", "indexd/mft.rs", "indexd/proto.rs", "indexd/server.rs",
+    ];
+    // An English sentence: at least three words once format placeholders are removed.
+    // Paths, markup, headers, commands and all-caps names are not sentences.
+    let english_sentence = |literal: &str| {
+        if literal.contains('\\')
+            || literal.starts_with(['<', '/', '%'])
+            || !literal.chars().any(|c| c.is_ascii_lowercase())
+        {
+            return false;
+        }
+        let mut plain = String::new();
+        let mut rest = literal;
+        while let Some(open) = rest.find('{') {
+            plain.push_str(&rest[..open]);
+            match rest[open..].find('}') {
+                Some(close) => rest = &rest[open + close + 1..],
+                None => break,
+            }
+        }
+        plain.push_str(rest);
+        plain.split(|c: char| !c.is_ascii_alphabetic())
+            .filter(|w| w.len() >= 2)
+            .count()
+            >= 3
+            && plain.trim().contains(' ')
+    };
     let mut hardcoded = Vec::new();
     let mut used: BTreeSet<String> = BTreeSet::new();
     let mut defined: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
 
-    for krate in ["app", "core", "formats", "platform", "ui"] {
+    for krate in ["app", "core", "formats", "platform", "ui", "remote", "indexd", "notes"] {
         let dir = crates.join(krate);
         for (name, path) in rust_sources(&dir.join("src")) {
             if name == "tests.rs" {
@@ -129,6 +192,15 @@ fn ui_text_comes_from_locales() {
                     let literal = &after[..end];
                     if !test_code && literal.chars().any(is_cjk) {
                         hardcoded.push(format!("{krate}/{name}:{} {literal}", no + 1));
+                    }
+                    let english_ok = ENGLISH_OK.contains(&format!("{krate}/{name}").as_str())
+                        || name.starts_with("bench")
+                        || line.contains("debug_selector");
+                    if !test_code && !english_ok && english_sentence(literal) {
+                        hardcoded.push(format!(
+                            "{krate}/{name}:{} hard-coded English: {literal}",
+                            no + 1
+                        ));
                     }
                     // A key prefix ("op.", to match keys by) is no key.
                     let key_like = literal.contains('.')
