@@ -17,7 +17,7 @@
   <a href="https://github.com/Samek86/Tetra/releases"><img src="https://img.shields.io/github/v/release/Samek86/Tetra?include_prereleases&label=release&color=0F766E" alt="Latest release"></a>
 </p>
 
-<p align="center">[English](README.md) | [日本語](README.ja.md) | **한국어**</p>
+<p align="center"><a href="README.md">English</a> | <a href="README.ja.md">日本語</a> | <strong>한국어</strong></p>
 
 <p align="center">
   <picture>

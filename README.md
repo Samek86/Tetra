@@ -17,7 +17,7 @@ Thank you to the Arke author and contributors for building such a fast, thoughtf
   <a href="https://github.com/Samek86/Tetra/releases"><img src="https://img.shields.io/github/v/release/Samek86/Tetra?include_prereleases&label=release&color=0F766E" alt="Latest release"></a>
 </p>
 
-<p align="center">**English** | [日本語](README.ja.md) | [한국어](README.ko.md)</p>
+<p align="center"><strong>English</strong> | <a href="README.ja.md">日本語</a> | <a href="README.ko.md">한국어</a></p>
 
 <p align="center">
   <picture>
