@@ -21,7 +21,7 @@ use std::time::{Duration, SystemTime};
 use arke_core::failure::FailReason;
 use arke_core::remote::RemoteUrl;
 use arke_core::{Entry, EntryKind};
-use arke_remote::{RemoteError, Remotes, TransferSink};
+use arke_remote::{RemoteError, Remotes, ServerReason, TransferSink};
 use parking_lot::Mutex;
 use rust_i18n::t;
 
@@ -704,7 +704,7 @@ impl arke_remote::dav::Transport for NoHttp {
         _: &mut dyn std::io::Write,
         _: arke_remote::dav::Progress<'_>,
     ) -> Result<u16, RemoteError> {
-        Err(RemoteError::Server("HTTP is unavailable".into()))
+        Err(RemoteError::Server(ServerReason::HttpUnavailable))
     }
 }
 

@@ -10,7 +10,7 @@ use std::time::SystemTime;
 
 use parking_lot::Mutex;
 
-use crate::error::{RemoteError, RemoteResult};
+use crate::error::{RemoteError, RemoteResult, ServerReason};
 use crate::hub::TransferSink;
 use crate::mtp::{Device, Object, Portable, segments};
 
@@ -119,7 +119,7 @@ impl Portable for FakeDevices {
             Some(Node::Folder(items)) => {
                 Ok(items.iter().map(|(k, v)| Node::object(k, v)).collect())
             }
-            Some(Node::File(_)) => Err(RemoteError::Server("not a folder".into())),
+            Some(Node::File(_)) => Err(RemoteError::Server(ServerReason::NotAFolder)),
             None => Err(RemoteError::NotFound),
         })
     }
@@ -142,7 +142,7 @@ impl Portable for FakeDevices {
     ) -> RemoteResult<u64> {
         let bytes = self.with(device, |root| match root.at(path) {
             Some(Node::File(bytes)) => Ok(bytes.clone()),
-            Some(Node::Folder(_)) => Err(RemoteError::Server("not a file".into())),
+            Some(Node::Folder(_)) => Err(RemoteError::Server(ServerReason::NotAFile)),
             None => Err(RemoteError::NotFound),
         })?;
         let n = bytes.len().min(usize::try_from(max).unwrap_or(usize::MAX));
@@ -177,7 +177,7 @@ mod tests {
             _: &mut dyn Write,
             _: crate::dav::Progress<'_>,
         ) -> RemoteResult<u16> {
-            Err(RemoteError::Server("no http".into()))
+            Err(RemoteError::Server(ServerReason::HttpUnavailable))
         }
     }
 

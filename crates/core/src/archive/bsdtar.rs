@@ -127,7 +127,7 @@ impl Decoder {
         let (Some(stdout), Some(mut stderr)) = (child.stdout.take(), child.stderr.take()) else {
             let _ = child.kill();
             let _ = child.wait();
-            return Err(run_error(io::Error::other("tar.exe pipes")));
+            return Err(run_error(io::Error::other(super::ArchiveDetail::TarPipes)));
         };
         // Drained on its own thread so a chatty tar.exe never blocks on a full stderr pipe.
         let stderr = std::thread::Builder::new()

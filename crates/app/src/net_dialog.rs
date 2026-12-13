@@ -22,7 +22,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use arke_core::remote::{RemoteUrl, Scheme};
-use arke_remote::{HostKey, RemoteError, Remotes};
+use arke_remote::{HostKey, RemoteError, Remotes, ServerReason};
 use gpui::{
     App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyBinding,
     SharedString, Subscription, Window, actions, div, prelude::*, svg,
@@ -490,7 +490,7 @@ impl NetDialog {
             let result = rx
                 .recv_async()
                 .await
-                .unwrap_or_else(|_| Err(RemoteError::Server(t!("net.failed").into_owned())));
+                .unwrap_or_else(|_| Err(RemoteError::Server(ServerReason::Failed)));
             let _ = this.update(cx, |this, cx| {
                 this.busy = false;
                 match result {

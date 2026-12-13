@@ -37,6 +37,207 @@ mod zstd;
 
 use split::Source;
 
+/// The detail inside an archive failure message, in the user's language (`archive.detail.*`
+/// keys). Tetra's own parsers name the exact problem; a library's English text is classified
+/// into the closest detail (or a general one) and the original goes to the log, so no English
+/// detail leaks into the message. Also carried as an `io::Error` payload where a reader can
+/// only fail with `io::Error` (see [`io_detail`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArchiveDetail {
+    /// A split zip claims more disks than Tetra reads.
+    TooManyDisks,
+    /// A split zip's zip64 end record points at a disk that isn't there.
+    Zip64EndOnMissingDisk,
+    /// A split zip's zip64 end record isn't where its locator says.
+    Zip64EndNotFound,
+    /// A split zip's central directory points at a disk that isn't there.
+    CentralDirectoryOnMissingDisk,
+    /// A split zip's central directory is larger than the archive.
+    CentralDirectoryTooLarge,
+    /// A split zip's central directory ends early.
+    CentralDirectoryCutShort,
+    /// A zip64 extra field ends early.
+    Zip64FieldCutShort,
+    /// An extra field ends early.
+    ExtraFieldCutShort,
+    /// A central directory entry doesn't parse.
+    BadCentralDirectoryEntry,
+    /// An entry points at a disk of a split zip that isn't there.
+    EntryOnMissingDisk,
+    /// Seeking before the start of a split archive.
+    SeekBeforeStart,
+    /// A gzip file too short to be one.
+    GzipTooShort,
+    /// A gzip stream without its header.
+    GzipNoHeader,
+    /// A zstd entry whose CRC-32 doesn't match.
+    ZstdCrcMismatch,
+    /// A zstd entry that doesn't decode.
+    ZstdDamaged,
+    /// An entry holds more data than the archive says.
+    ItemBiggerThanStated,
+    /// tar.exe could not be given its pipes.
+    TarPipes,
+    /// The archive's structure doesn't parse (a library said so in its own words).
+    InvalidStructure,
+    /// The archive uses something the reader doesn't support.
+    UnsupportedFeature,
+    /// An entry the archive lists isn't in it.
+    EntryNotFound,
+    /// An entry's compression method, by its zip method id.
+    MethodNotSupported(u16),
+    /// The unpacked size is over the limit, or can't be told.
+    TooLarge,
+    /// The file doesn't start with the format's signature.
+    BadSignature,
+    /// The archive's format version, major and minor.
+    UnsupportedVersion(u8, u8),
+    /// A checksum doesn't match.
+    ChecksumMismatch,
+    /// A header ends early or doesn't parse.
+    DamagedHeader,
+    /// The header is stored in a separate stream.
+    ExternalHeader,
+    /// Unpacking would need more memory than allowed.
+    MemoryLimit,
+    /// The compressed data is damaged (a library said so in its own words).
+    DamagedData,
+    /// Windows' libarchive or tar.exe failed; its error or exit code.
+    SystemCode(i32),
+}
+
+impl std::fmt::Display for ArchiveDetail {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let text = match self {
+            Self::TooManyDisks => t!("archive.detail.too_many_disks"),
+            Self::Zip64EndOnMissingDisk => t!("archive.detail.zip64_end_on_missing_disk"),
+            Self::Zip64EndNotFound => t!("archive.detail.zip64_end_not_found"),
+            Self::CentralDirectoryOnMissingDisk => {
+                t!("archive.detail.central_directory_on_missing_disk")
+            }
+            Self::CentralDirectoryTooLarge => t!("archive.detail.central_directory_too_large"),
+            Self::CentralDirectoryCutShort => t!("archive.detail.central_directory_cut_short"),
+            Self::Zip64FieldCutShort => t!("archive.detail.zip64_field_cut_short"),
+            Self::ExtraFieldCutShort => t!("archive.detail.extra_field_cut_short"),
+            Self::BadCentralDirectoryEntry => t!("archive.detail.bad_central_directory_entry"),
+            Self::EntryOnMissingDisk => t!("archive.detail.entry_on_missing_disk"),
+            Self::SeekBeforeStart => t!("archive.detail.seek_before_start"),
+            Self::GzipTooShort => t!("archive.detail.gzip_too_short"),
+            Self::GzipNoHeader => t!("archive.detail.gzip_no_header"),
+            Self::ZstdCrcMismatch => t!("archive.detail.zstd_crc_mismatch"),
+            Self::ZstdDamaged => t!("archive.detail.zstd_damaged"),
+            Self::ItemBiggerThanStated => t!("archive.detail.item_bigger_than_stated"),
+            Self::TarPipes => t!("archive.detail.tar_pipes"),
+            Self::InvalidStructure => t!("archive.detail.invalid_structure"),
+            Self::UnsupportedFeature => t!("archive.detail.unsupported_feature"),
+            Self::EntryNotFound => t!("archive.detail.entry_not_found"),
+            Self::MethodNotSupported(method) => {
+                t!("archive.detail.method_not_supported", method = method)
+            }
+            Self::TooLarge => t!("archive.detail.too_large"),
+            Self::BadSignature => t!("archive.detail.bad_signature"),
+            Self::UnsupportedVersion(major, minor) => t!(
+                "archive.detail.unsupported_version",
+                major = major,
+                minor = minor
+            ),
+            Self::ChecksumMismatch => t!("archive.detail.checksum_mismatch"),
+            Self::DamagedHeader => t!("archive.detail.damaged_header"),
+            Self::ExternalHeader => t!("archive.detail.external_header"),
+            Self::MemoryLimit => t!("archive.detail.memory_limit"),
+            Self::DamagedData => t!("archive.detail.damaged_data"),
+            Self::SystemCode(code) => t!("archive.detail.system_code", code = code),
+        };
+        f.write_str(&text)
+    }
+}
+
+impl std::error::Error for ArchiveDetail {}
+
+/// An `io::Error` as the detail of an archive message: Tetra's own detail payload as it is,
+/// damaged-data failures (a decoder's English text) as the general detail with the original
+/// logged, and anything else (an OS error, in the OS language) as it is.
+fn io_detail(error: &io::Error) -> String {
+    if let Some(detail) = error
+        .get_ref()
+        .and_then(|inner| inner.downcast_ref::<ArchiveDetail>())
+    {
+        return detail.to_string();
+    }
+    if let Some(system) = error
+        .get_ref()
+        .and_then(|inner| inner.downcast_ref::<SystemReaderError>())
+    {
+        return system_detail(system);
+    }
+    match error.kind() {
+        io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof => {
+            log::debug!("archive data could not be read: {error}");
+            ArchiveDetail::DamagedData.to_string()
+        }
+        _ => error.to_string(),
+    }
+}
+
+/// A zip library error as the detail of an archive message (see [`ArchiveDetail`]).
+fn zip_detail(error: &zip::result::ZipError) -> String {
+    use zip::result::ZipError;
+    let detail = match error {
+        ZipError::Io(inner) => return io_detail(inner),
+        ZipError::InvalidArchive(_) => ArchiveDetail::InvalidStructure,
+        ZipError::UnsupportedArchive(_) => ArchiveDetail::UnsupportedFeature,
+        ZipError::FileNotFound => ArchiveDetail::EntryNotFound,
+        ZipError::InvalidPassword => return t!("archive.wrong_password").into_owned(),
+        ZipError::CompressionMethodNotSupported(method) => {
+            ArchiveDetail::MethodNotSupported(*method)
+        }
+        ZipError::DecompressedSizeLimitExceeded { .. } | ZipError::DecompressedSizeUnknown => {
+            ArchiveDetail::TooLarge
+        }
+        // ZipError is non-exhaustive; a future variant gets the general detail.
+        _ => ArchiveDetail::InvalidStructure,
+    };
+    log::debug!("zip reader failed: {error}");
+    detail.to_string()
+}
+
+/// A 7z library error as the detail of an archive message (see [`ArchiveDetail`]).
+fn sevenz_detail(error: &sevenz_rust2::Error) -> String {
+    use sevenz_rust2::Error as E;
+    let detail = match error {
+        E::BadSignature(_) => ArchiveDetail::BadSignature,
+        E::UnsupportedVersion { major, minor } => ArchiveDetail::UnsupportedVersion(*major, *minor),
+        E::ChecksumVerificationFailed | E::NextHeaderCrcMismatch => ArchiveDetail::ChecksumMismatch,
+        E::Io(inner, _) | E::FileOpen(inner, _) | E::MaybeBadPassword(inner) => {
+            return io_detail(inner);
+        }
+        E::Other(_) => ArchiveDetail::InvalidStructure,
+        E::BadTerminatedStreamsInfo(_)
+        | E::BadTerminatedUnpackInfo
+        | E::BadTerminatedPackInfo(_)
+        | E::BadTerminatedSubStreamsInfo
+        | E::BadTerminatedHeader(_) => ArchiveDetail::DamagedHeader,
+        E::ExternalUnsupported => ArchiveDetail::ExternalHeader,
+        E::UnsupportedCompressionMethod(_) | E::Unsupported(_) => ArchiveDetail::UnsupportedFeature,
+        E::MaxMemLimited { .. } => ArchiveDetail::MemoryLimit,
+        E::PasswordRequired => return t!("archive.encrypted").into_owned(),
+        E::FileNotFound => ArchiveDetail::EntryNotFound,
+    };
+    log::debug!("7z reader failed: {error}");
+    detail.to_string()
+}
+
+/// A libarchive/tar.exe failure as the detail of an archive message: its code, with the
+/// English text it reported in the log (see [`ArchiveDetail`]).
+fn system_detail(error: &SystemReaderError) -> String {
+    log::debug!(
+        "system archive reader failed ({}): {}",
+        error.code,
+        error.message
+    );
+    ArchiveDetail::SystemCode(error.code).to_string()
+}
+
 /// Why an archive could not be extracted, compressed or listed.
 ///
 /// Display is the localized, user-facing message (`archive.*` keys in `core.yml`). Cancellation is
@@ -83,7 +284,7 @@ pub enum ArchiveError {
         source: io::Error,
     },
     /// An entry's data could not be read from the archive.
-    #[error("{}", t!("archive.read_failed", name = .path.display(), error = .source))]
+    #[error("{}", t!("archive.read_failed", name = .path.display(), error = io_detail(.source)))]
     Read {
         /// Where the entry was being extracted to.
         path: PathBuf,
@@ -92,35 +293,35 @@ pub enum ArchiveError {
         source: io::Error,
     },
     /// The file is not a valid zip.
-    #[error("{}", t!("archive.not_zip", error = .source))]
+    #[error("{}", t!("archive.not_zip", error = zip_detail(.source)))]
     NotZip {
         /// Underlying error.
         #[source]
         source: zip::result::ZipError,
     },
     /// The file is not a valid tar.
-    #[error("{}", t!("archive.not_tar", error = .source))]
+    #[error("{}", t!("archive.not_tar", error = io_detail(.source)))]
     NotTar {
         /// Underlying error.
         #[source]
         source: io::Error,
     },
     /// A zip entry is damaged.
-    #[error("{}", t!("archive.corrupt", error = .source))]
+    #[error("{}", t!("archive.corrupt", error = zip_detail(.source)))]
     CorruptZip {
         /// Underlying error.
         #[source]
         source: zip::result::ZipError,
     },
     /// A tar entry is damaged.
-    #[error("{}", t!("archive.corrupt", error = .source))]
+    #[error("{}", t!("archive.corrupt", error = io_detail(.source)))]
     CorruptTar {
         /// Underlying error.
         #[source]
         source: io::Error,
     },
     /// The zip writer failed while compressing.
-    #[error("{}", t!("archive.zip_failed", error = .source))]
+    #[error("{}", t!("archive.zip_failed", error = zip_detail(.source)))]
     Zip {
         /// Underlying error.
         #[source]
@@ -143,14 +344,14 @@ pub enum ArchiveError {
         source: io::Error,
     },
     /// The file is not a valid 7z archive.
-    #[error("{}", t!("archive.not_format", format = "7z", error = .source))]
+    #[error("{}", t!("archive.not_format", format = "7z", error = sevenz_detail(.source)))]
     NotSevenZip {
         /// Underlying error.
         #[source]
         source: sevenz_rust2::Error,
     },
     /// A 7z entry is damaged (bad CRC, truncated stream...).
-    #[error("{}", t!("archive.corrupt", error = .source))]
+    #[error("{}", t!("archive.corrupt", error = sevenz_detail(.source)))]
     CorruptSevenZip {
         /// Underlying error.
         #[source]
@@ -170,7 +371,7 @@ pub enum ArchiveError {
         method: String,
     },
     /// Windows' libarchive doesn't recognize the file as the expected format.
-    #[error("{}", t!("archive.not_format", format = .format, error = .source))]
+    #[error("{}", t!("archive.not_format", format = .format, error = system_detail(.source)))]
     NotSystemFormat {
         /// Format label (`RAR`, `tar.xz`...).
         format: &'static str,
@@ -179,11 +380,17 @@ pub enum ArchiveError {
         source: SystemReaderError,
     },
     /// Windows' libarchive failed in the middle of the archive.
-    #[error("{}", t!("archive.corrupt", error = .source))]
+    #[error("{}", t!("archive.corrupt", error = system_detail(.source)))]
     CorruptSystem {
         /// What libarchive reported.
         #[source]
         source: SystemReaderError,
+    },
+    /// Tetra's own parser found the archive damaged, in a way it can name exactly.
+    #[error("{}", t!("archive.corrupt", error = .detail))]
+    CorruptDetail {
+        /// What is wrong with the archive.
+        detail: ArchiveDetail,
     },
     /// Neither archiveint.dll nor tar.exe is available, so this format can't be read at all.
     #[error("{}", t!("archive.system_missing", format = .format))]
@@ -193,7 +400,7 @@ pub enum ArchiveError {
     },
     /// Only the older tar.exe is available and it can't read this file: either the file is damaged
     /// or that tar.exe predates support for the format (Windows 10's has no RAR5, xz or zstd).
-    #[error("{}", t!("archive.system_unsupported", format = .format, error = .source))]
+    #[error("{}", t!("archive.system_unsupported", format = .format, error = system_detail(.source)))]
     SystemUnsupported {
         /// Format label (`RAR`, `tar.xz`...).
         format: &'static str,
@@ -210,7 +417,7 @@ pub enum ArchiveError {
         source: SystemReaderError,
     },
     /// tar.exe failed for another reason.
-    #[error("{}", t!("archive.tar_failed", error = .source))]
+    #[error("{}", t!("archive.tar_failed", error = system_detail(.source)))]
     TarFailed {
         /// Exit code and what tar.exe printed.
         #[source]
@@ -234,13 +441,15 @@ pub enum ArchiveError {
     },
 }
 
-/// An error reported by Windows' libarchive (archiveint.dll) or by tar.exe.
+/// An error reported by Windows' libarchive (archiveint.dll) or by tar.exe. Display is the
+/// localized detail (its code); the reported text is diagnostic only and goes to the log.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("{message}")]
+#[error("{}", ArchiveDetail::SystemCode(*.code))]
 pub struct SystemReaderError {
     /// libarchive's status code, or tar.exe's exit code.
     pub code: i32,
-    /// The message as reported (libarchive's text is English, decoded from the ANSI code page).
+    /// The message as reported (libarchive's text is English, decoded from the ANSI code page);
+    /// logged, never shown as it is.
     pub message: String,
 }
 
@@ -1396,7 +1605,7 @@ fn copy_entry(
                 path: path.to_path_buf(),
                 source: io::Error::new(
                     io::ErrorKind::InvalidData,
-                    "the item is bigger than the archive says",
+                    ArchiveDetail::ItemBiggerThanStated,
                 ),
             });
         }

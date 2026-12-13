@@ -8,6 +8,8 @@ use std::io::{self, Read, Seek, SeekFrom};
 
 use flate2::read::GzDecoder;
 
+use crate::archive::ArchiveDetail;
+
 /// Smallest valid gzip file: a 10 byte header, an empty deflate stream and the 8 byte trailer.
 const MIN_LEN: u64 = 18;
 /// Slack when judging whether the size field plausibly is the real size: stored (uncompressed)
@@ -31,7 +33,10 @@ pub struct GzipInfo {
 pub fn inspect<R: Read + Seek>(mut reader: R, head_len: u64) -> io::Result<GzipInfo> {
     let compressed = reader.seek(SeekFrom::End(0))?;
     if compressed < MIN_LEN {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "too short"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            ArchiveDetail::GzipTooShort,
+        ));
     }
     reader.seek(SeekFrom::End(-4))?;
     let mut tail = [0u8; 4];
@@ -47,7 +52,7 @@ pub fn inspect<R: Read + Seek>(mut reader: R, head_len: u64) -> io::Result<GzipI
         .read_to_end(&mut head)?;
     let name = decoder
         .header()
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "no gzip header"))?
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, ArchiveDetail::GzipNoHeader))?
         .filename()
         .and_then(clean_name);
 

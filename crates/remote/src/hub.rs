@@ -14,7 +14,7 @@ use sha2::Digest as _;
 
 use crate::creds::SecretStore;
 use crate::dav::{DavClient, Transport};
-use crate::error::{HostKey, RemoteError, RemoteResult};
+use crate::error::{HostKey, RemoteError, RemoteResult, ServerReason};
 use crate::known_hosts::KnownHosts;
 use crate::mtp::{Device, Portable};
 use crate::sftp::{self, SftpConn, SshAuth};
@@ -172,7 +172,7 @@ impl Remotes {
         );
         match &self.rt {
             Some(rt) => rt.block_on(fut),
-            None => Err(RemoteError::Server("SSH is unavailable".into())),
+            None => Err(RemoteError::Server(ServerReason::SshUnavailable)),
         }
     }
 
@@ -484,9 +484,8 @@ impl Remotes {
         if entry.kind == EntryKind::Dir {
             for child in self.list(url)? {
                 let Some(inside) = child_url(url, &child.name) else {
-                    return Err(RemoteError::Server(format!(
-                        "unexpected item name {:?}",
-                        &*child.name
+                    return Err(RemoteError::Server(ServerReason::UnexpectedName(
+                        child.name.to_string(),
                     )));
                 };
                 self.delete_sftp(&inside, &child, sink)?;
@@ -641,7 +640,7 @@ impl Remotes {
     pub fn fetch(&self, url: &RemoteUrl, max: u64) -> RemoteResult<PathBuf> {
         let entry = self.stat(url)?;
         if entry.is_dir_like() {
-            return Err(RemoteError::Server("not a file".into()));
+            return Err(RemoteError::Server(ServerReason::NotAFile));
         }
         if entry.size > max {
             return Err(RemoteError::TooLarge);
@@ -768,7 +767,7 @@ mod tests {
             _: &mut dyn std::io::Write,
             _: crate::dav::Progress<'_>,
         ) -> RemoteResult<u16> {
-            Err(RemoteError::Server("no http".into()))
+            Err(RemoteError::Server(ServerReason::HttpUnavailable))
         }
     }
 
