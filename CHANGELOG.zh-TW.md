@@ -2,6 +2,15 @@
 
 由 `cargo xtask version` 從 `.changeset/` 的檔案產生；英文版是 [CHANGELOG.md](CHANGELOG.md)。
 
+## 0.1.1 (2026-12-13)
+
+### 修正
+
+- 發行版下載檔名簡化為 `Tetra.exe`(發行說明為 `notes.md`),不含版本或架構。自動更新自此發行版起尋找這些固定名稱。
+- 錯誤詳細資訊已翻譯為全部十種語言:Excel 整理、解壓縮、遠端(SFTP/WebDAV)錯誤,以及更新/移除訊息,不再混入英文。
+- What's new、安裝程式與索引服務說明現在支援全部十種語言,不再退回英文或中文。
+- 日期、數字與搜尋關鍵字跟隨 UI 語言。
+
 ## 0.1.0 (2026-12-13)
 
 Tetra 的第一個穩定版本。Tetra 是以 [Koimsurai/Arke](https://github.com/Koimsurai/Arke) 為基礎分叉的 Windows 檔案總管，感謝 Arke 作者與貢獻者提供快速而堅實的基礎。版本號自 Tetra 本身的 0.1.0 重新開始；之前的 beta 版本沿用 Arke 的編號（0.13.0-beta.x）。

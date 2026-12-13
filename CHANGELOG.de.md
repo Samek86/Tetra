@@ -2,6 +2,15 @@
 
 Wird von `cargo xtask version` aus den Dateien in `.changeset/` erzeugt. Noch nicht übersetzte Einträge erscheinen auf Englisch; die englische Fassung ist [CHANGELOG.md](CHANGELOG.md).
 
+## 0.1.1 (2026-12-13)
+
+### Korrekturen
+
+- Der Release-Download heißt jetzt einfach `Tetra.exe` (und `notes.md` für die Release-Notes), ohne Version oder Architektur im Dateinamen. Das automatische Update sucht ab diesem Release nach diesen festen Namen.
+- Fehlerdetails sind in allen zehn Sprachen übersetzt: Excel-Aufräumen, Archiv-Entpacken, Remote-Fehler (SFTP/WebDAV) sowie Update-/Entfernungsmeldungen mischen kein Englisch mehr in andere Sprachen.
+- What's new, der Installer und die Beschreibung des Indexdienstes sprechen jetzt alle zehn Sprachen, statt auf Englisch oder Chinesisch zurückzufallen.
+- Daten, Zahlen und Suchschlüsselwörter folgen der UI-Sprache.
+
 ## 0.1.0 (2026-12-13)
 
 Tetra's first stable release. Tetra is a Windows file explorer built as a fork
