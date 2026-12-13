@@ -96,7 +96,7 @@ Tetra는 Rust로 만들었고, 빠른 GPUI 파일 탐색기 Arke 위에 서 있�
 
 첫 실행 때 이전 파일 관리자, 모양, 폴더 열기, 빠른 실행 가져오기를 몇 가지 묻고 Tetra가 더한 기능도 소개합니다. 언어는 그 자리에서 고를 수 있고 UI 전체가 즉시 바뀝니다.
 
-<p align="center"><img src="docs/images-v6/en/onboarding.png" alt="환영 화면" width="760"></p>
+<p align="center"><img src="docs/images-v7/en/onboarding.png" alt="환영 화면" width="760"></p>
 
 <sub>스크린샷은 데모 라이브러리로 Tetra 자체에서 촬영했습니다.</sub>
 

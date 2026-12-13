@@ -96,7 +96,7 @@ Light and dark themes with the Tetra teal accent (`#0F766E` light / `#2DD4BF` da
 
 First run asks a few things — which file manager you come from, appearance, folder opening, quick-access import — and shows what Tetra adds. Pick your language right there; the whole UI switches instantly.
 
-<p align="center"><img src="docs/images-v6/en/onboarding.png" alt="Welcome screen" width="760"></p>
+<p align="center"><img src="docs/images-v7/en/onboarding.png" alt="Welcome screen" width="760"></p>
 
 <sub>Screenshots captured from Tetra itself with a demo library.</sub>
 

@@ -96,7 +96,7 @@ Tetra は Rust 製で、高速な GPUI ファイルエクスプローラー Arke
 
 初回起動時に、以前のファイルマネージャー、外観、フォルダの開き方、クイックアクセスの取り込みをいくつか尋ね、Tetra の追加機能も紹介します。言語はその場で選べて、UI 全体が即座に切り替わります。
 
-<p align="center"><img src="docs/images-v6/en/onboarding.png" alt="ウェルカム画面" width="760"></p>
+<p align="center"><img src="docs/images-v7/en/onboarding.png" alt="ウェルカム画面" width="760"></p>
 
 <sub>スクリーンショットはデモライブラリを使い、Tetra 自身から撮影しました。</sub>
 
