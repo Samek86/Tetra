@@ -21,8 +21,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images-v4/en/dark.png">
-    <img src="docs/images-v4/en/hero.png" alt="Tetra メインウィンドウ、4ペイン" width="860">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images-v6/en/dark.png">
+    <img src="docs/images-v6/en/hero.png" alt="Tetra メインウィンドウ、4ペイン" width="860">
   </picture>
 </p>
 
@@ -36,51 +36,51 @@ Tetra は Arke の速さと完成度を保ちながら、マルチペインの�
 
 タブを1、横2、縦2、2×2、3ペインに分割できます。タイトルバーの **→** と **↓** ボタンでアクティブなペインを右や下に複製でき、アクセントカラーで見つけやすくしています。各ペインがフォルダ・表示・選択を個別に保持します。
 
-<p align="center"><img src="docs/images-v4/en/hero.png" alt="1タブに4ペイン" width="760"></p>
+<p align="center"><img src="docs/images-v6/en/hero.png" alt="1タブに4ペイン" width="760"></p>
 
-<p align="center"><img src="docs/images-v4/en/panes.png" alt="3ペインレイアウト" width="760"></p>
+<p align="center"><img src="docs/images-v6/en/panes.png" alt="3ペインレイアウト" width="760"></p>
 
 ### 2. ブラウザのブックマークのようなお気に入り
 
 Work、Media、Design のように、実際の作業に合わせてフォルダをグループ化できます。グループはペイン上のチップとして並び、クリックで移動。並べ替え・名前変更・入れ子も自由です。
 
-<p align="center"><img src="docs/images-v4/en/favorites.png" alt="お気に入りグループ" width="760"></p>
+<p align="center"><img src="docs/images-v6/en/favorites.png" alt="お気に入りグループ" width="760"></p>
 
 ### 3. Ctrl+Alt+D でお気に入りに追加
 
 **Ctrl+Alt+D** を押すと、Chrome でブックマークするような小さなポップアップで名前とグループを選べます。Enter で確定、Esc でキャンセル。すでにお気に入りなら、同じポップアップでグループ移動や削除もできます。（**Ctrl+D** はエクスプローラーと同じ削除のままです。）
 
-<p align="center"><img src="docs/images-v5/en/favorite-popup.png" alt="お気に入り追加ポップアップ" width="760"></p>
+<p align="center"><img src="docs/images-v6/en/favorite-popup.png" alt="お気に入り追加ポップアップ" width="760"></p>
 
 ### 4. 縦タブ
 
 タブは左端に縦に並ぶので、何枚開いてもフォルダ名が読めます。現在地はアクセントカラーのタブひとつだけが示し、他は静かにしています。
 
-<p align="center"><img src="docs/images-v4/en/photos.png" alt="縦タブと写真ウォール" width="760"></p>
+<p align="center"><img src="docs/images-v6/en/photos.png" alt="縦タブと写真ウォール" width="760"></p>
 
 ### 5. タブの色とロック
 
 タブを右クリックすると、8色から選んで色を付けられます。よく使うタブがひと目で分かります。同じメニューでタブをロックもできます。ロックしたタブは一覧の先頭に残り、フォルダが固定され（別のフォルダを開くと隣に開きます）、Ctrl+W や「他のタブを閉じる」「すべてのタブを閉じる」でも閉じられません。色とロックはセッションに保存されます。
 
-<p align="center"><img src="docs/images-v4/en/tab-colors.png" alt="色付き・ロック済みタブ" width="760"></p>
+<p align="center"><img src="docs/images-v6/en/tab-colors.png" alt="色付き・ロック済みタブ" width="760"></p>
 
 ### 6. ついてくるフォルダツリー
 
 **Ctrl+Shift+E**（または歯車メニュー）で、タブの横にフォルダツリーを表示します。ツリーはひとつだけで、アクティブなペインについてきます。ペインを切り替えるとそのフォルダまで展開し直します。ツリーでフォルダをクリックするとアクティブなペインが移動します。既定はオフです。
 
-<p align="center"><img src="docs/images-v4/en/tree.png" alt="フォルダツリーパネル" width="760"></p>
+<p align="center"><img src="docs/images-v6/en/tree.png" alt="フォルダツリーパネル" width="760"></p>
 
 ### 7. ファイルバスケット
 
 あちこちのファイルを小さな最前面バスケットに集めて、まとめて任意のペインへコピー・移動できます。バスケットウィンドウへドラッグ＆ドロップするか、メニューから選択中のファイルを追加します。作業中もバスケットは他のウィンドウの上に残ります。
 
-<p align="center"><img src="docs/images-v4/en/basket.png" alt="ファイルバスケット" width="760"></p>
+<p align="center"><img src="docs/images-v6/en/basket.png" alt="ファイルバスケット" width="760"></p>
 
 ### 8. フォルダ比較
 
 **Ctrl+Shift+D** で2つのフォルダを並べて比較できます。ファイルには Newer / Older / Only here のバッジが付き、フッターに差分の数が表示されるので、まとめて選択して同期できます。
 
-<p align="center"><img src="docs/images-v4/en/compare.png" alt="フォルダ比較" width="760"></p>
+<p align="center"><img src="docs/images-v6/en/compare.png" alt="フォルダ比較" width="760"></p>
 
 ### 9. Arke ベースの速さ
 
@@ -90,13 +90,13 @@ Tetra は Rust 製で、高速な GPUI ファイルエクスプローラー Arke
 
 ライト／ダークテーマに Tetra ティール（ライト `#0F766E` / ダーク `#2DD4BF`）。アクセントカラーを自分で選べば、分割ボタン・選択・ハイライトもそれに従います。
 
-<p align="center"><img src="docs/images-v4/en/dark.png" alt="ダークテーマ" width="760"></p>
+<p align="center"><img src="docs/images-v6/en/dark.png" alt="ダークテーマ" width="760"></p>
 
 ### 11. 11言語で、すぐ使える
 
 初回起動時に、以前のファイルマネージャー、外観、フォルダの開き方、クイックアクセスの取り込みをいくつか尋ね、Tetra の追加機能も紹介します。言語はその場で選べて、UI 全体が即座に切り替わります。
 
-<p align="center"><img src="docs/images-v4/en/onboarding.png" alt="ウェルカム画面" width="760"></p>
+<p align="center"><img src="docs/images-v6/en/onboarding.png" alt="ウェルカム画面" width="760"></p>
 
 <sub>スクリーンショットはデモライブラリを使い、Tetra 自身から撮影しました。</sub>
 
