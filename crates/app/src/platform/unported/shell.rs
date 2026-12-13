@@ -113,8 +113,8 @@ impl Shell for SystemShell {
     }
 }
 
-/// `time` as `YYYY-MM-DD HH:MM` in UTC (the local time zone isn't read here, as in
-/// `sys::clock`); empty before 1970.
+/// `time` as a date and time in UTC (the local time zone isn't read here, as in
+/// `sys::clock`), in the UI language's date order; empty before 1970.
 fn utc_text(time: SystemTime) -> String {
     let Some(secs) = time
         .duration_since(UNIX_EPOCH)
@@ -125,9 +125,11 @@ fn utc_text(time: SystemTime) -> String {
     };
     let (year, month, day) = arke_core::time::civil_from_days(secs.div_euclid(86_400));
     let of_day = secs.rem_euclid(86_400);
-    format!(
-        "{year:04}-{month:02}-{day:02} {:02}:{:02}",
-        of_day / 3600,
-        of_day % 3600 / 60
+    crate::shell::format_date_time(
+        i32::try_from(year).unwrap_or(0),
+        u32::try_from(month).unwrap_or(0),
+        u32::try_from(day).unwrap_or(0),
+        u32::try_from(of_day / 3600).unwrap_or(0),
+        u32::try_from(of_day % 3600 / 60).unwrap_or(0),
     )
 }

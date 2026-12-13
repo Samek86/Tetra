@@ -503,7 +503,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.language",
         general::language,
     )
-    .words(&["locale", "translation"])
+    .words(&["settings.words_language"])
     .holds(plain!(language, |s| label_of(
         &general::language_options(),
         &s.language
@@ -522,7 +522,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.tray",
         startup::tray_icon,
     )
-    .words(&["notification area", "system tray"])
+    .words(&["settings.words_tray_icon"])
     .holds(on_off!(tray_icon)),
     Row::new(
         (P::General, G::Startup, 30),
@@ -530,7 +530,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.keep_running",
         startup::keep_running,
     )
-    .words(&["background"])
+    .words(&["settings.words_keep_running"])
     .windows()
     .holds(on_off!(keep_running)),
     Row::new(
@@ -539,7 +539,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.clipboard_hotkey",
         startup::clipboard_hotkey,
     )
-    .words(&["alt+z", "clipboard", "path"])
+    .words(&["alt+z", "settings.words_clipboard_hotkey"])
     .when(|_| cfg!(windows))
     .holds(on_off!(clipboard_hotkey)),
     Row::new(
@@ -548,7 +548,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.dialog_jump",
         startup::dialog_jump,
     )
-    .words(&["ctrl+alt+g", "open", "save", "dialog"])
+    .words(&["ctrl+alt+g", "settings.words_dialog_jump"])
     .when(|_| cfg!(windows))
     .holds(on_off!(dialog_jump)),
     Row::new(
@@ -557,14 +557,14 @@ pub(super) static ROWS: &[Row] = &[
         "backup.title",
         general::backup,
     )
-    .words(&["export", "import"]),
+    .words(&["settings.words_backup"]),
     Row::new(
         (P::General, G::Data, 20),
         "reset-all",
         "settings.reset_all",
         reset::reset_all_row,
     )
-    .words(&["defaults", "factory"]),
+    .words(&["settings.words_reset_all"]),
     // Appearance.
     Row::new(
         (P::Appearance, G::Colors, 10),
@@ -572,7 +572,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.theme",
         appearance::theme,
     )
-    .words(&["dark mode", "light mode"])
+    .words(&["settings.words_theme"])
     .holds(plain!(theme, |s| appearance::theme_label(s.theme))),
     // Which dark theme Dark and System use; a setting of its own, reset on its own.
     Row::new(
@@ -582,7 +582,7 @@ pub(super) static ROWS: &[Row] = &[
         appearance::dark_style,
     )
     .sub()
-    .words(&["dark gray", "black"])
+    .words(&["settings.words_dark_style"])
     .holds(plain!(dark_shade, |s| label_of(
         &appearance::dark_style_options(),
         &s.dark_shade
@@ -593,7 +593,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.accent",
         appearance::accent,
     )
-    .words(&["color", "colour", "custom"])
+    .words(&["settings.words_accent"])
     .holds(plain!(accent, |s| Cow::Owned(appearance::accent_label(
         s.accent
     )))),
@@ -606,7 +606,7 @@ pub(super) static ROWS: &[Row] = &[
         appearance::material,
     )
     .when(appearance::material_shown)
-    .words(&["mica", "acrylic", "material", "transparency"])
+    .words(&["settings.words_material"])
     .holds(plain!(material, |s| label_of(
         &appearance::material_options(),
         &s.material
@@ -618,7 +618,7 @@ pub(super) static ROWS: &[Row] = &[
         appearance::tint,
     )
     .sub()
-    .words(&["sidebar color"])
+    .words(&["settings.words_tint"])
     .holds(plain!(tint, |s| Cow::Owned(appearance::tint_label(s.tint)))),
     Row::new(
         (P::Appearance, G::Colors, 60),
@@ -626,7 +626,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.background",
         appearance::background,
     )
-    .words(&["wallpaper", "opacity"])
+    .words(&["settings.words_background"])
     .holds(Holds::Value(Value {
         differs: |s, d| {
             s.background_image != d.background_image || s.background_opacity != d.background_opacity
@@ -662,7 +662,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.ui_scale",
         appearance::ui_scale,
     )
-    .words(&["zoom", "size"])
+    .words(&["settings.words_ui_scale"])
     .holds(plain!(ui_scale, |s| Cow::Owned(format!("{}%", s.ui_scale)))),
     Row::new(
         (P::Appearance, G::Type, 30),
@@ -683,7 +683,7 @@ pub(super) static ROWS: &[Row] = &[
         arrangement::layout_row,
     )
     .sub()
-    .words(&["customize toolbar", "title bar"]),
+    .words(&["settings.words_layout"]),
     // Browsing.
     Row::new(
         (P::Browsing, G::Shown, 10),
@@ -707,7 +707,7 @@ pub(super) static ROWS: &[Row] = &[
         files::show_protected,
     )
     .sub()
-    .words(&["system files"])
+    .words(&["settings.words_show_protected"])
     .holds(on_off!(show_protected)),
     Row::new(
         (P::Browsing, G::Shown, 40),
@@ -722,7 +722,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.show_thumbnails",
         files::thumbnails,
     )
-    .words(&["cache"])
+    .words(&["settings.words_show_thumbnails"])
     .holds(on_off!(show_thumbnails)),
     Row::new(
         (P::Browsing, G::Shown, 60),
@@ -782,7 +782,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.nav_scope",
         files::nav_scope,
     )
-    .words(&["back", "forward", "history"])
+    .words(&["settings.words_nav_scope"])
     .holds(plain!(nav_scope, |s| label_of(
         &files::nav_scope_options(),
         &s.nav_scope
@@ -794,7 +794,7 @@ pub(super) static ROWS: &[Row] = &[
         files::swipe_nav,
     )
     .sub()
-    .words(&["touchpad", "gesture"])
+    .words(&["settings.words_swipe_nav"])
     .holds(on_off!(swipe_nav)),
     Row::new(
         (P::Browsing, G::Clicking, 80),
@@ -809,14 +809,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.default_view",
         sorting::default_view,
     )
-    .words(&[
-        "details",
-        "icons",
-        "columns",
-        "extra large",
-        "medium",
-        "small",
-    ])
+    .words(&["settings.words_default_view"])
     .holds(Holds::Value(Value {
         // The size only counts with icons: Details leaves it where it was.
         differs: |s, d| sorting::DefaultView::of(s) != sorting::DefaultView::of(d),
@@ -917,7 +910,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.size_units",
         sorting::size_units,
     )
-    .words(&["kb", "bytes"])
+    .words(&["settings.words_size_units"])
     .holds(plain!(decimal_sizes, |s| label_of(
         &sorting::size_units_options(),
         &s.decimal_sizes
@@ -935,7 +928,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.details_tree",
         sorting::details_tree,
     )
-    .words(&["expand", "tree"])
+    .words(&["settings.words_details_tree"])
     .holds(on_off!(details_tree)),
     // Tabs and windows.
     Row::new(
@@ -944,7 +937,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.tabs",
         tabs_sidebar::tab_layout,
     )
-    .words(&["vertical", "horizontal", "top", "side"])
+    .words(&["settings.words_tabs"])
     .holds(plain!(tab_layout, |s| label_of(
         &tabs_sidebar::tab_layout_options(),
         &s.tab_layout
@@ -1002,7 +995,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.show_bookmarks_bar",
         tabs_sidebar::show_bookmarks_bar,
     )
-    .words(&["bookmarks", "favorites"])
+    .words(&["settings.words_show_bookmarks_bar"])
     .holds(on_off!(show_bookmarks_bar)),
     Row::new(
         (P::SidebarHome, G::Sidebar, 10),
@@ -1017,7 +1010,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.sidebar_follow",
         tabs_sidebar::sidebar_follow,
     )
-    .words(&["this pc", "tree"])
+    .words(&["settings.words_sidebar_follow"])
     .holds(on_off!(sidebar_follow)),
     Row::new(
         (P::SidebarHome, G::Sidebar, 30),
@@ -1025,7 +1018,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.show_folder_tree",
         tabs_sidebar::show_folder_tree,
     )
-    .words(&["folder tree", "explorer", "navigation"])
+    .words(&["settings.words_show_folder_tree"])
     .holds(on_off!(show_folder_tree)),
     // The sections shown and their order are arranged in the sidebar itself (`layout.rs`,
     // R-10): hidden ones come back from its menus, and "Reset all" keeps them as the user's own.
@@ -1035,7 +1028,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.recycle_pinned",
         tabs_sidebar::recycle_pinned,
     )
-    .words(&["recycle bin", "favorites"])
+    .words(&["settings.words_recycle_pinned"])
     .holds(on_off!(recycle_pinned)),
     // File operations.
     Row::new(
@@ -1044,7 +1037,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.drag_default",
         files::drag_default,
     )
-    .words(&["drag", "drop", "move"])
+    .words(&["settings.words_drag_default"])
     .holds(plain!(drag_default, |s| label_of(
         &files::drag_default_options(),
         &s.drag_default
@@ -1076,7 +1069,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.fast_recycle",
         files::fast_recycle,
     )
-    .words(&["recycle bin", "delete"])
+    .words(&["settings.words_fast_recycle"])
     .holds(on_off!(fast_recycle)),
     Row::new(
         (P::FileOps, G::Delete, 20),
@@ -1084,7 +1077,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.confirm_recycle",
         files::confirm_recycle,
     )
-    .words(&["delete"])
+    .words(&["settings.words_confirm_recycle"])
     .holds(on_off!(confirm_recycle)),
     Row::new(
         (P::FileOps, G::Delete, 30),
@@ -1092,7 +1085,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.warn_extension",
         files::warn_extension,
     )
-    .words(&["rename"])
+    .words(&["settings.words_warn_extension"])
     .holds(on_off!(warn_extension_change)),
     // Search.
     Row::new(
@@ -1101,7 +1094,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.global_search",
         search_page::global_search,
     )
-    .words(&["index", "this pc"])
+    .words(&["settings.words_global_search"])
     .holds(on_off!(global_search)),
     Row::new(
         (P::Search, G::SearchTop, 20),
@@ -1118,14 +1111,14 @@ pub(super) static ROWS: &[Row] = &[
         "settings.index_status",
         search_page::index_status,
     )
-    .words(&["items", "busy", "changes", "folders", "exclude", "hot"]),
+    .words(&["settings.words_index_status"]),
     Row::new(
         (P::Search, G::Index, 10),
         "search-skip-build",
         "settings.skip_build_dirs",
         search_page::skip_build,
     )
-    .words(&["node_modules", "target"])
+    .words(&["settings.words_search_skip_build"])
     .holds(on_off!(search_skip_build_dirs)),
     Row::new(
         (P::Search, G::Index, 20),
@@ -1133,14 +1126,14 @@ pub(super) static ROWS: &[Row] = &[
         "settings.service",
         search_page::service,
     )
-    .words(&["live updates", "usn"]),
+    .words(&["settings.words_search_service"]),
     Row::new(
         (P::Search, G::Scope, 10),
         "search-drives",
         "settings.search_scope",
         search_page::drives,
     )
-    .words(&["exclude", "drives"])
+    .words(&["settings.words_search_drives"])
     .holds(Holds::UserData),
     Row::new(
         (P::Search, G::Network, 10),
@@ -1170,7 +1163,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.expand_more_options",
         context_menu::expand_more,
     )
-    .words(&["more options", "show more options", "windows menu", "third party"])
+    .words(&["settings.words_expand_more_options"])
     // Nothing to show in the menu while "More options" is hidden from it.
     .when(|p| !p.s.menu_hidden.iter().any(|k| k == "more_options"))
     .holds(on_off!(expand_more_options)),
@@ -1202,7 +1195,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.takeover",
         startup::takeover,
     )
-    .words(&["file explorer", "default"])
+    .words(&["settings.words_takeover"])
     .windows()
     .holds(on_off!(open_folders_in_arke)),
     Row::new(
@@ -1230,7 +1223,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.external_preview",
         files::external_preview,
     )
-    .words(&["space", "quick look", "quicklook", "peek"])
+    .words(&["settings.words_external_preview"])
     .holds(plain!(external_preview, |s| command_words(
         &s.external_preview
     ))),

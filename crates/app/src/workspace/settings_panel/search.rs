@@ -779,6 +779,23 @@ mod tests {
         assert!(matches(&rows, "quicklook", &none).is_empty());
     }
 
+    /// Synonym keys (`settings.words_…`) are searched in the UI language and in English,
+    /// so a Japanese UI finds Theme by ダークモード and by "dark mode" alike.
+    #[test]
+    fn synonym_keys_match_in_the_ui_language_and_english() {
+        let rows = [Row {
+            keywords: &["settings.words_theme"],
+            ..row(0, "テーマ", None)
+        }];
+        let none = |_: &str| Vec::<String>::new();
+        rust_i18n::set_locale("ja");
+        assert_eq!(titles(&matches(&rows, "ダークモード", &none)), ["テーマ"]);
+        assert_eq!(titles(&matches(&rows, "dark mode", &none)), ["テーマ"]);
+        rust_i18n::set_locale("ko");
+        assert_eq!(titles(&matches(&rows, "다크 모드", &none)), ["テーマ"]);
+        rust_i18n::set_locale("en");
+    }
+
     #[test]
     fn the_light_holds_then_fades_out() {
         let full = theme::signal_wash().a;

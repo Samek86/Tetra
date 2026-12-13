@@ -683,9 +683,13 @@ fn parse_size_filter(value: &str) -> Option<(u64, u64)> {
 /// `locales/core.yml` are accepted too (comma-separated alternatives).
 fn date_word(s: &str) -> String {
     const WORDS: [&str; 5] = ["today", "yesterday", "thisweek", "thismonth", "thisyear"];
+    // Apostrophes don't matter: French `aujourd'hui` (either apostrophe) and
+    // `aujourdhui` are the same word here.
+    let bare = |w: &str| w.replace(['\'', '\u{2019}'], "");
+    let wanted = bare(s);
     for word in WORDS {
         let local = rust_i18n::t!(format!("query.dm.{word}"));
-        if local.split(',').any(|w| w.trim() == s) {
+        if local.split(',').any(|w| bare(w.trim()) == wanted) {
             return word.to_string();
         }
     }
@@ -967,6 +971,18 @@ mod tests {
             Some((local(2026, 1, 1), local(2026, 4, 1)))
         );
         assert_eq!(dm("13/40"), None);
+        // German words, and French with either apostrophe (or none).
+        rust_i18n::set_locale("de");
+        assert_eq!(dm("heute"), dm("today"));
+        assert_eq!(dm("gestern"), dm("yesterday"));
+        assert_eq!(dm("diesewoche"), dm("thisweek"));
+        assert_eq!(dm("diesermonat"), dm("thismonth"));
+        assert_eq!(dm("diesesjahr"), dm("thisyear"));
+        rust_i18n::set_locale("fr");
+        assert_eq!(dm("aujourd'hui"), dm("today"));
+        assert_eq!(dm("aujourd\u{2019}hui"), dm("today"));
+        assert_eq!(dm("aujourdhui"), dm("today"));
+        rust_i18n::set_locale("en");
     }
 
     #[test]

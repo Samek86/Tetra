@@ -170,7 +170,7 @@ use crate::app_windows::open_explorer;
 use crate::assets::Assets;
 use crate::bench::Bench;
 use crate::child_hosts::{prewarm_shell_host, run_shell_host, run_thumb_host, run_video_host};
-use crate::cli::{Args, BenchArg, edit_label, parse_args, text_args};
+use crate::cli::{Args, BenchArg, delete_key_label, edit_label, parse_args, text_args};
 use crate::explorer::Services;
 use crate::follow_settings::{
     follow_autostart_setting, follow_drive_removals, follow_jump_list, follow_language_setting,
@@ -196,6 +196,7 @@ const INDEXD_ARG: &str = "--indexd";
 /// this). Returns the process's exit code.
 pub fn run() -> std::process::ExitCode {
     text_input::set_edit_labels(edit_label);
+    text_input::set_delete_key_label(delete_key_label);
     let args = text_args();
     #[cfg(windows)]
     if args.get(1).map(String::as_str) == Some(INDEXD_ARG) {

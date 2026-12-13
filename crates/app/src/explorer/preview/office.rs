@@ -132,7 +132,9 @@ pub(super) fn load_office(
     };
     let read = match kind {
         OfficeKind::Document => office::read_document(reader).map(PreviewData::Document),
-        OfficeKind::Workbook => office::read_workbook(reader, sheet).map(PreviewData::Workbook),
+        OfficeKind::Workbook => {
+            office::read_workbook(reader, sheet, &rust_i18n::locale()).map(PreviewData::Workbook)
+        }
         OfficeKind::Presentation => office::read_presentation(reader).map(|mut deck| {
             // A thumbnail that doesn't decode (some tools write WMF) just isn't shown.
             let thumb = deck

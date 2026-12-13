@@ -657,6 +657,18 @@ menu.delete:
   ru: "Удалить"
   fr: "Supprimer"
   ko: "삭제"
+# The Delete key's name as printed on that language's keyboards (German Entf, French Suppr).
+menu.delete_key:
+  en: Del
+  zh-TW: Del
+  zh-CN: Del
+  de: Entf
+  es: Supr
+  pt-BR: Del
+  ja: Del
+  ru: Del
+  fr: Suppr
+  ko: Del
 menu.select_all:
   en: Select all
   zh-TW: 全選
