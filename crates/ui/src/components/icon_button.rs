@@ -67,6 +67,7 @@ pub struct IconButton {
     key_stop: bool,
     turn: Option<f32>,
     icon_color: Option<Rgba>,
+    lit_color: Option<Rgba>,
     selector: Option<String>,
     on_click: Option<ClickHandler>,
     tooltip: Option<TooltipBuilder>,
@@ -90,6 +91,7 @@ impl IconButton {
             key_stop: false,
             turn: None,
             icon_color: None,
+            lit_color: None,
             selector: None,
             on_click: None,
             tooltip: None,
@@ -163,6 +165,13 @@ impl IconButton {
         self
     }
 
+    /// The icon's color while pressed (and, for a quiet button, under the pointer), instead of
+    /// the text color: a button on a dark fill (a selected colored tab) keeps a light icon.
+    pub fn lit_color(mut self, color: Rgba) -> Self {
+        self.lit_color = Some(color);
+        self
+    }
+
     /// The debug selector tests find it by, when it isn't the id.
     pub fn selector(mut self, selector: impl Into<String>) -> Self {
         self.selector = Some(selector.into());
@@ -201,6 +210,7 @@ impl IconButton {
             key_stop,
             turn,
             icon_color,
+            lit_color,
             selector,
             on_click,
             tooltip,
@@ -217,7 +227,7 @@ impl IconButton {
         } else if accent {
             theme::signal()
         } else {
-            theme::text()
+            lit_color.unwrap_or_else(theme::text)
         };
         let color = if disabled {
             theme::text_disabled()

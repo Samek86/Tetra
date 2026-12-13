@@ -194,7 +194,7 @@ impl Sidebar {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(tab_icon(tab)),
+                    .child(tab_icon(tab, active && tab.color.is_some())),
             )
             // Pinned tabs are locked: a small pin says so where the name would have.
             .when(tab.pinned, |d| {
@@ -203,7 +203,11 @@ impl Sidebar {
                         gpui::svg()
                             .path(Icon::Pin.path())
                             .size(theme::icon_sm())
-                            .text_color(theme::text_subtle()),
+                            .text_color(if active && tab.color.is_some() {
+                            theme::tab_on_color()
+                        } else {
+                            theme::text_subtle()
+                        }),
                     ),
                 )
             })
@@ -242,14 +246,15 @@ impl Sidebar {
             .into_any_element()
     }
 
-    fn tab_pin_button(&self, ix: usize) -> IconButton {
+    fn tab_pin_button(&self, ix: usize, on_color: bool) -> IconButton {
         IconButton::new(
             ("tab-pin", ix),
             Icon::Lock,
             t!("sidebar.unpin_tab").into_owned(),
         )
         .size(IconButtonSize::Small)
-        .icon_color(theme::text_subtle())
+        .icon_color(tab_button_ink(on_color))
+        .lit_color(tab_button_ink(on_color))
         .tooltip(crate::workspace::tooltip(
             t!("sidebar.unpin_tab").to_string(),
         ))
@@ -259,10 +264,11 @@ impl Sidebar {
         }))
     }
 
-    fn tab_close_button(&self, ix: usize) -> IconButton {
+    fn tab_close_button(&self, ix: usize, on_color: bool) -> IconButton {
         IconButton::new(("tab-close", ix), Icon::Close, t!("sidebar.close_tab").into_owned())
             .size(IconButtonSize::Small)
-            .icon_color(theme::text_subtle())
+            .icon_color(tab_button_ink(on_color))
+            .lit_color(tab_button_ink(on_color))
             // Every icon-only button says what it does, as the pin beside it does.
             .tooltip(crate::workspace::tooltip(
                 t!("sidebar.close_tab").to_string(),
@@ -292,10 +298,13 @@ impl Sidebar {
             return div().into_any_element();
         };
         let active = ix == tabs.active;
+        // A selected colored tab sits on a dark fill: everything on it (name, count, lock,
+        // close) takes the white foreground, not the usual subtle ink.
+        let on_color = active && tab.color.is_some();
         let group = SharedString::from(format!("tab-{ix}"));
         let title = tab.title.clone();
         let count = super::super::grid::pane_count(tab.panes);
-        let close_button = self.tab_close_button(ix);
+        let close_button = self.tab_close_button(ix, on_color);
         // The strip (horizontal layout, or the bar shown while the sidebar is collapsed) and the
         // vertical column share this row. `in_strip` is the strip's look.
         let horizontal = in_strip;
@@ -433,7 +442,7 @@ impl Sidebar {
                 cx.new(|_| dragged.clone())
             },
         );
-        let icon = tab_icon(tab);
+        let icon = tab_icon(tab, on_color);
         // A pinned tab being renamed: the title is the box it is typed in. A tab of several
         // panes keeps the count beside the name.
         let title = match self.tab_rename_input(tab.id) {
@@ -452,11 +461,11 @@ impl Sidebar {
             .items_center()
             .gap(theme::s_4())
             .child(title)
-            .when_some(count, |row, n| row.child(pane_count_chip(n)));
+            .when_some(count, |row, n| row.child(pane_count_chip(n, on_color)));
         let row = row.gap(theme::s_8()).child(icon).child(label);
         let row = if tab.pinned {
             // Pinned: a pin instead of the close button, always shown; clicking it unpins.
-            row.child(self.tab_pin_button(ix))
+            row.child(self.tab_pin_button(ix, on_color))
         } else if floating_close {
             row.child(
                 div()
@@ -508,13 +517,17 @@ impl Sidebar {
 }
 
 /// The folder icon a tab's row shows: its page's icon, or the folder kind's.
-fn tab_icon(tab: &TabRow) -> AnyElement {
+fn tab_icon(tab: &TabRow, on_color: bool) -> AnyElement {
     match tab.page {
         Some(icon) => svg()
             .path(icon.path())
             .size(theme::icon())
             .flex_none()
-            .text_color(theme::text_muted())
+            .text_color(if on_color {
+                theme::tab_on_color()
+            } else {
+                theme::text_muted()
+            })
             .into_any_element(),
         None => kind_icon(FileKind::Folder, theme::icon()),
     }
@@ -539,7 +552,17 @@ impl TabRow {
 
 /// The pane count beside a tab's name: the favorites bar's group chip, a quiet gray rounded
 /// rectangle with the digit in the normal text color (2, 3 or 4).
-fn pane_count_chip(n: u8) -> Div {
+/// Ink for a tab's pin and close buttons: white on a selected colored tab's dark fill, the
+/// usual subtle ink otherwise.
+fn tab_button_ink(on_color: bool) -> gpui::Rgba {
+    if on_color {
+        theme::tab_on_color()
+    } else {
+        theme::text_subtle()
+    }
+}
+
+fn pane_count_chip(n: u8, on_color: bool) -> Div {
     div()
         .debug_selector(move || format!("tab-count-{n}"))
         .flex()
@@ -550,8 +573,30 @@ fn pane_count_chip(n: u8) -> Div {
         .min_w(theme::s_16())
         .px(theme::s_4())
         .rounded(theme::r_8())
-        .bg(theme::wash())
+        .bg(if on_color {
+            theme::blend(theme::tab_on_color(), theme::clear(), 0.75)
+        } else {
+            theme::wash()
+        })
         .text_size(theme::fs_12())
-        .text_color(theme::text())
+        .text_color(if on_color {
+            theme::tab_on_color()
+        } else {
+            theme::text()
+        })
         .child(n.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tab_button_ink;
+    use crate::theme;
+
+    /// On a selected colored tab the pin and close buttons take the white foreground the tab
+    /// name uses; anywhere else they keep the subtle ink.
+    #[test]
+    fn tab_buttons_on_a_selected_colored_tab_are_white() {
+        assert_eq!(tab_button_ink(true), theme::tab_on_color());
+        assert_eq!(tab_button_ink(false), theme::text_subtle());
+    }
 }
