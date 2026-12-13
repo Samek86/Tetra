@@ -1,7 +1,9 @@
 //! What's new: which release notes to show, and when.
 //!
-//! The notes come from the changelogs built into the exe (`CHANGELOG.md`, `.zh-TW.md`,
-//! `.zh-CN.md`), in the UI language, so the page works offline and matches this build exactly. An
+//! The notes come from the changelogs built into the exe (`CHANGELOG.md` and one
+//! `CHANGELOG.<lang>.md` per UI language), in the UI language, so the page works offline and
+//! matches this build exactly. A language whose changes aren't translated yet keeps the English
+//! items under its own headings (see `notes::LANGS`). An
 //! RC or nightly build also carries its pending changesets (`build.rs`), since its changes aren't in
 //! the changelogs yet.
 //!
@@ -25,11 +27,19 @@ pub(crate) use notes::{Block, Highlight, Release};
 
 use crate::build_info::{self, Channel};
 
-/// The changelogs by language, packed (`texts.rs`).
-const CHANGELOGS: [(&str, &[u8]); 3] = [
+/// The changelogs by language, packed (`texts.rs`): one per language in `notes::LANGS`.
+const CHANGELOGS: [(&str, &[u8]); 10] = [
     (
         "en",
         include_bytes!(concat!(env!("OUT_DIR"), "/CHANGELOG.md.z")),
+    ),
+    (
+        "ja",
+        include_bytes!(concat!(env!("OUT_DIR"), "/CHANGELOG.ja.md.z")),
+    ),
+    (
+        "ko",
+        include_bytes!(concat!(env!("OUT_DIR"), "/CHANGELOG.ko.md.z")),
     ),
     (
         "zh-TW",
@@ -38,6 +48,26 @@ const CHANGELOGS: [(&str, &[u8]); 3] = [
     (
         "zh-CN",
         include_bytes!(concat!(env!("OUT_DIR"), "/CHANGELOG.zh-CN.md.z")),
+    ),
+    (
+        "de",
+        include_bytes!(concat!(env!("OUT_DIR"), "/CHANGELOG.de.md.z")),
+    ),
+    (
+        "es",
+        include_bytes!(concat!(env!("OUT_DIR"), "/CHANGELOG.es.md.z")),
+    ),
+    (
+        "fr",
+        include_bytes!(concat!(env!("OUT_DIR"), "/CHANGELOG.fr.md.z")),
+    ),
+    (
+        "pt-BR",
+        include_bytes!(concat!(env!("OUT_DIR"), "/CHANGELOG.pt-BR.md.z")),
+    ),
+    (
+        "ru",
+        include_bytes!(concat!(env!("OUT_DIR"), "/CHANGELOG.ru.md.z")),
     ),
 ];
 
@@ -114,13 +144,15 @@ pub(crate) fn set_changelog_for_test(md: Option<&str>) {
     *TEST_CHANGELOG_BUILT_IN.lock() = md.map(str::to_owned);
 }
 
-/// Language of the notes for the current UI language.
+/// Language of the notes for the current UI language: the UI language itself when the notes
+/// have it (all ten do), English otherwise.
 pub(crate) fn notes_lang() -> &'static str {
-    match rust_i18n::locale().as_ref() {
-        "zh-TW" => "zh-TW",
-        "zh-CN" => "zh-CN",
-        _ => "en",
-    }
+    let locale = rust_i18n::locale();
+    notes::LANGS
+        .iter()
+        .copied()
+        .find(|lang| *lang == locale.as_ref())
+        .unwrap_or("en")
 }
 
 /// Released versions in `lang`, newest first.

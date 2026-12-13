@@ -80,10 +80,19 @@ fn pack(name: &str, text: &str) {
 
 /// The changelogs and license texts, each compressed as its file name with `.z`.
 fn pack_documents(root: &Path) {
+    // One changelog per UI language (`notes::LANGS` in crates/notes, which build.rs can't
+    // depend on without a cycle through the app's own dependencies).
     for name in [
         "CHANGELOG.md",
+        "CHANGELOG.ja.md",
+        "CHANGELOG.ko.md",
         "CHANGELOG.zh-TW.md",
         "CHANGELOG.zh-CN.md",
+        "CHANGELOG.de.md",
+        "CHANGELOG.es.md",
+        "CHANGELOG.fr.md",
+        "CHANGELOG.pt-BR.md",
+        "CHANGELOG.ru.md",
         "THIRD_PARTY_LICENSES.md",
     ] {
         let path = root.join(name);

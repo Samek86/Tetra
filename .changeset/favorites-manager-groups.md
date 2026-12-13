@@ -4,6 +4,12 @@ default: minor
 
 New group and Rename in the favorites bar now open Manage favorites with the name ready to type, instead of the bar's own broken input. What was called "Bookmarks" is now called "Favorites" throughout, matching Windows Explorer; the favorites bar keeps its place and its saved groups.
 
+<!-- ja -->
+お気に入りバーの「新しいグループ」と「名前の変更」は、バー自身の壊れた入力欄の代わりに「お気に入りの管理」を開き、すぐに名前を入力できるようになりました。「ブックマーク」と呼ばれていたものは、Windows エクスプローラーに合わせて全体で「お気に入り」という名前に変わりました。お気に入りバーの位置と保存済みのグループはそのままです。
+
+<!-- ko -->
+즐겨찾기 표시줄의 '새 그룹'과 '이름 바꾸기'가 이제 표시줄 자체의 고장 난 입력 상자 대신 '즐겨찾기 관리'를 열고 바로 이름을 입력할 수 있게 합니다. '북마크'라고 불리던 것이 Windows 파일 탐색기에 맞춰 전체적으로 '즐겨찾기'로 바뀌었습니다. 즐겨찾기 표시줄의 위치와 저장된 그룹은 그대로 유지됩니다.
+
 <!-- zh-TW -->
 
 我的最愛列的「新增群組」和「重新命名」現在會開啟「管理我的最愛」，名稱可以直接輸入，不再使用列上原本故障的輸入框。原本稱為「書籤」的地方全部改成 Windows 檔案總管使用的「我的最愛」；我的最愛列的位置和已儲存的群組都維持不變。

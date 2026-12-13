@@ -33,10 +33,46 @@ use windows::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitFo
 use windows::Win32::UI::Shell::{FOLDERID_ProgramFiles, KNOWN_FOLDER_FLAG, SHGetKnownFolderPath};
 use windows::core::{Owned, PCWSTR, PWSTR};
 
+/// The service's display name in services.msc: a proper name, the same in every language.
 const DISPLAY_NAME: &str = "Tetra Index";
-const DESCRIPTION: &str = "Lets Tetra see file changes on NTFS drives instantly, including \
-    changes made while Tetra was closed (reads the change journal; never reads file contents). \
-    Installed only when you choose it in Tetra; remove it there.";
+
+/// The service's description in services.msc, in the UI language Tetra had when the service
+/// was installed (or last reinstalled: writing it needs administrator approval, so changing
+/// Tetra's language alone doesn't rewrite it). An unknown language gets English.
+pub(crate) fn description(lang: &str) -> &'static str {
+    match lang {
+        "ja" => {
+            "Tetra が NTFS ドライブのファイル変更を即座に把握できるようにします。Tetra を閉じている間の変更も含まれます（変更ジャーナルを読み取るだけで、ファイルの内容は読みません）。Tetra で選んだ場合にのみインストールされます。削除も Tetra から行ってください。"
+        }
+        "ko" => {
+            "Tetra가 NTFS 드라이브의 파일 변경을 즉시 파악할 수 있게 합니다. Tetra가 닫혀 있는 동안의 변경도 포함됩니다(변경 저널만 읽으며 파일 내용은 읽지 않습니다). Tetra에서 선택한 경우에만 설치되며, 제거도 Tetra에서 하세요."
+        }
+        "zh-TW" => {
+            "讓 Tetra 能立即得知 NTFS 磁碟機上的檔案變更，包括 Tetra 關閉期間發生的變更（只讀取變更日誌，絕不讀取檔案內容）。只有在 Tetra 中選擇時才會安裝；請也在 Tetra 中移除。"
+        }
+        "zh-CN" => {
+            "让 Tetra 能立即得知 NTFS 驱动器上的文件更改，包括 Tetra 关闭期间发生的更改（只读取更改日志，绝不读取文件内容）。只有在 Tetra 中选择时才会安装；请也在 Tetra 中移除。"
+        }
+        "de" => {
+            "Lässt Tetra Dateiänderungen auf NTFS-Laufwerken sofort sehen, auch Änderungen, die vorgenommen wurden, während Tetra geschlossen war (liest das Änderungsjournal; liest niemals Dateiinhalte). Wird nur installiert, wenn Sie es in Tetra auswählen; entfernen Sie es dort."
+        }
+        "es" => {
+            "Permite que Tetra vea al instante los cambios de archivos en unidades NTFS, incluidos los realizados mientras Tetra estaba cerrado (lee el diario de cambios; nunca lee el contenido de los archivos). Solo se instala cuando lo elige en Tetra; elimínelo desde allí."
+        }
+        "fr" => {
+            "Permet à Tetra de voir instantanément les modifications de fichiers sur les lecteurs NTFS, y compris celles effectuées pendant que Tetra était fermé (lit le journal des modifications ; ne lit jamais le contenu des fichiers). Installé uniquement si vous le choisissez dans Tetra ; supprimez-le depuis Tetra."
+        }
+        "pt-BR" => {
+            "Permite que o Tetra veja instantaneamente as alterações de arquivos em unidades NTFS, incluindo as feitas enquanto o Tetra estava fechado (lê o diário de alterações; nunca lê o conteúdo dos arquivos). Instalado apenas quando você o escolhe no Tetra; remova-o por lá."
+        }
+        "ru" => {
+            "Позволяет Tetra мгновенно видеть изменения файлов на дисках NTFS, включая изменения, сделанные, пока Tetra был закрыт (читает журнал изменений; никогда не читает содержимое файлов). Устанавливается, только если вы выберете это в Tetra; удаляйте его там же."
+        }
+        _ => {
+            "Lets Tetra see file changes on NTFS drives instantly, including changes made while Tetra was closed (reads the change journal; never reads file contents). Installed only when you choose it in Tetra; remove it there."
+        }
+    }
+}
 
 /// A service or service control manager handle, closed when dropped.
 struct Handle(Owned<SC_HANDLE>);
@@ -366,7 +402,7 @@ pub(crate) fn service_sddl(allowed: &[String]) -> String {
     sddl
 }
 
-pub(crate) fn install(user: &str) -> Result<(), InstallError> {
+pub(crate) fn install(user: &str, lang: &str) -> Result<(), InstallError> {
     if !is_plain_sid(user) {
         return Err(InstallError::NotSid {
             user: user.to_string(),
@@ -455,12 +491,12 @@ pub(crate) fn install(user: &str) -> Result<(), InstallError> {
         }
     };
 
-    harden(&service, &allowed)
+    harden(&service, &allowed, lang)
 }
 
 /// Description, privileges and ACL: the service gets only what it needs.
-fn harden(service: &Handle, allowed: &[String]) -> Result<(), InstallError> {
-    let mut description = wide(DESCRIPTION);
+fn harden(service: &Handle, allowed: &[String], lang: &str) -> Result<(), InstallError> {
+    let mut description = wide(description(lang));
     let info = SERVICE_DESCRIPTIONW {
         lpDescription: PWSTR(description.as_mut_ptr()),
     };
@@ -594,6 +630,21 @@ mod tests {
         // Interactive users lack RP (start).
         assert!(sddl.contains("(A;;CCLCSWLOCRRC;;;IU)"));
         assert!(SecurityDescriptor::from_sddl(&sddl).is_ok());
+    }
+
+    #[test]
+    fn the_description_is_written_in_the_ui_language() {
+        for lang in [
+            "en", "ja", "ko", "zh-TW", "zh-CN", "de", "es", "fr", "pt-BR", "ru",
+        ] {
+            assert!(description(lang).contains("Tetra"), "{lang}");
+            assert!(description(lang).contains("NTFS"), "{lang}");
+        }
+        assert_ne!(description("ja"), description("en"));
+        assert_ne!(description("ko"), description("en"));
+        // An unknown language (or none passed by an older Tetra) keeps English.
+        assert_eq!(description("xx"), description("en"));
+        assert_eq!(description(""), description("en"));
     }
 
     #[test]

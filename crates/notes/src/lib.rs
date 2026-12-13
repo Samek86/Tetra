@@ -1,4 +1,4 @@
-//! arke-notes: release notes in English, Traditional and Simplified Chinese, the changeset format
+//! arke-notes: release notes in Tetra's ten UI languages, the changeset format
 //! and the `CHANGELOG*.md` files. Shared by xtask (which writes them) and Arke's What's new page
 //! (`crates/app/src/whats_new.rs`, which reads them), so both agree on the format.
 //!
@@ -11,11 +11,11 @@
 //!
 //! Tabs can be reordered by dragging
 //!
+//! <!-- ja -->
+//! タブはドラッグで並べ替えられます
+//!
 //! <!-- zh-TW -->
 //! 分頁可以拖曳排序
-//!
-//! <!-- zh-CN -->
-//! 标签页可以拖动排序
 //! ```
 //!
 //! A change can be one of its version's highlights, a card at the top of What's new: the front
@@ -26,8 +26,16 @@
 
 use std::fmt::Write as _;
 
-/// Languages of the notes. English is the source and the fallback.
-pub const LANGS: [&str; 3] = ["en", "zh-TW", "zh-CN"];
+/// Languages of the notes: Tetra's ten UI languages. English is the source and the fallback:
+/// a change without a block in the reader's language is shown in English (its section heading
+/// is still translated), so a translation can be added language by language.
+pub const LANGS: [&str; 10] = [
+    "en", "ja", "ko", "zh-TW", "zh-CN", "de", "es", "fr", "pt-BR", "ru",
+];
+
+/// Languages every changeset must be translated into before a release (`cargo xtask version`
+/// refuses without them). The rest of [`LANGS`] may fall back to English for now.
+pub const REQUIRED_LANGS: [&str; 4] = ["ja", "ko", "zh-TW", "zh-CN"];
 
 /// How big a change is, as in semver.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -63,13 +71,34 @@ impl Bump {
     /// Changelog heading for this kind of change.
     pub fn heading(self, lang: &str) -> &'static str {
         match (self, lang) {
+            (Self::Major, "ja") => "破壊的変更",
+            (Self::Major, "ko") => "호환되지 않는 변경",
             (Self::Major, "zh-TW") => "重大變更",
             (Self::Major, "zh-CN") => "重大变更",
+            (Self::Major, "de") => "Inkompatible Änderungen",
+            (Self::Major, "es") => "Cambios incompatibles",
+            (Self::Major, "fr") => "Changements incompatibles",
+            (Self::Major, "pt-BR") => "Mudanças incompatíveis",
+            (Self::Major, "ru") => "Несовместимые изменения",
             (Self::Major, _) => "Breaking changes",
+            (Self::Minor, "ja") => "新機能",
+            (Self::Minor, "ko") => "새 기능",
             (Self::Minor, "zh-TW" | "zh-CN") => "新功能",
+            (Self::Minor, "de") => "Neue Funktionen",
+            (Self::Minor, "es") => "Funciones nuevas",
+            (Self::Minor, "fr") => "Nouvelles fonctionnalités",
+            (Self::Minor, "pt-BR") => "Novos recursos",
+            (Self::Minor, "ru") => "Новые возможности",
             (Self::Minor, _) => "Features",
+            (Self::Patch, "ja") => "修正",
+            (Self::Patch, "ko") => "수정 사항",
             (Self::Patch, "zh-TW") => "修正",
             (Self::Patch, "zh-CN") => "修复",
+            (Self::Patch, "de") => "Fehlerbehebungen",
+            (Self::Patch, "es") => "Correcciones",
+            (Self::Patch, "fr") => "Corrections",
+            (Self::Patch, "pt-BR") => "Correções",
+            (Self::Patch, "ru") => "Исправления",
             (Self::Patch, _) => "Fixes",
         }
     }
@@ -211,7 +240,7 @@ impl ChangeText {
     }
 }
 
-/// `<!-- zh-TW -->` starts the Traditional Chinese text.
+/// `<!-- ja -->` starts the Japanese text; likewise for every language in [`LANGS`].
 fn marker(line: &str) -> Option<&'static str> {
     let inner = line
         .trim()
@@ -224,8 +253,15 @@ fn marker(line: &str) -> Option<&'static str> {
 /// File name of the changelog in `lang`.
 pub fn changelog_file(lang: &str) -> &'static str {
     match lang {
+        "ja" => "CHANGELOG.ja.md",
+        "ko" => "CHANGELOG.ko.md",
         "zh-TW" => "CHANGELOG.zh-TW.md",
         "zh-CN" => "CHANGELOG.zh-CN.md",
+        "de" => "CHANGELOG.de.md",
+        "es" => "CHANGELOG.es.md",
+        "fr" => "CHANGELOG.fr.md",
+        "pt-BR" => "CHANGELOG.pt-BR.md",
+        "ru" => "CHANGELOG.ru.md",
         _ => "CHANGELOG.md",
     }
 }
@@ -233,11 +269,34 @@ pub fn changelog_file(lang: &str) -> &'static str {
 /// What a new changelog in `lang` starts with.
 pub fn changelog_header(lang: &str) -> &'static str {
     match lang {
+        "ja" => {
+            "# 変更履歴\n\n`.changeset/` のファイルから `cargo xtask version` で生成されます。英語版は [CHANGELOG.md](CHANGELOG.md) です。\n\n"
+        }
+        "ko" => {
+            "# 변경 내역\n\n`.changeset/` 파일에서 `cargo xtask version`으로 생성됩니다. 영어판은 [CHANGELOG.md](CHANGELOG.md)입니다.\n\n"
+        }
         "zh-TW" => {
             "# 更新紀錄\n\n由 `cargo xtask version` 從 `.changeset/` 的檔案產生；英文版是 [CHANGELOG.md](CHANGELOG.md)。\n\n"
         }
         "zh-CN" => {
             "# 更新日志\n\n由 `cargo xtask version` 根据 `.changeset/` 中的文件生成；英文版是 [CHANGELOG.md](CHANGELOG.md)。\n\n"
+        }
+        // Not yet translated change by change: the headings are German and the items fall
+        // back to English until a changeset carries a `<!-- de -->` block.
+        "de" => {
+            "# Änderungsverlauf\n\nWird von `cargo xtask version` aus den Dateien in `.changeset/` erzeugt. Noch nicht übersetzte Einträge erscheinen auf Englisch; die englische Fassung ist [CHANGELOG.md](CHANGELOG.md).\n\n"
+        }
+        "es" => {
+            "# Historial de cambios\n\nGenerado por `cargo xtask version` a partir de los archivos de `.changeset/`. Las entradas aún sin traducir aparecen en inglés; la versión en inglés es [CHANGELOG.md](CHANGELOG.md).\n\n"
+        }
+        "fr" => {
+            "# Historique des changements\n\nGénéré par `cargo xtask version` à partir des fichiers de `.changeset/`. Les entrées pas encore traduites apparaissent en anglais ; la version anglaise est [CHANGELOG.md](CHANGELOG.md).\n\n"
+        }
+        "pt-BR" => {
+            "# Histórico de alterações\n\nGerado por `cargo xtask version` a partir dos arquivos em `.changeset/`. Itens ainda não traduzidos aparecem em inglês; a versão em inglês é [CHANGELOG.md](CHANGELOG.md).\n\n"
+        }
+        "ru" => {
+            "# История изменений\n\nСоздаётся командой `cargo xtask version` из файлов в `.changeset/`. Ещё не переведённые записи показываются на английском; английская версия — [CHANGELOG.md](CHANGELOG.md).\n\n"
         }
         _ => {
             "# Changelog\n\nGenerated by `cargo xtask version` from the files in `.changeset/`.\n\n"
@@ -248,8 +307,15 @@ pub fn changelog_header(lang: &str) -> &'static str {
 /// The heading of a version's highlights in `lang`.
 pub fn highlights_heading(lang: &str) -> &'static str {
     match lang {
+        "ja" => "ハイライト",
+        "ko" => "하이라이트",
         "zh-TW" => "重點",
         "zh-CN" => "重点",
+        "de" => "Highlights",
+        "es" => "Destacados",
+        "fr" => "Points forts",
+        "pt-BR" => "Destaques",
+        "ru" => "Главное",
         _ => "Highlights",
     }
 }
@@ -265,7 +331,7 @@ pub fn is_highlights_heading(heading: &str) -> bool {
 /// What goes between a highlight's title and its text in `lang`.
 fn title_separator(lang: &str) -> &'static str {
     match lang {
-        "zh-TW" | "zh-CN" => "：",
+        "ja" | "zh-TW" | "zh-CN" => "：",
         _ => ": ",
     }
 }
@@ -855,7 +921,8 @@ mod tests {
                 media: Some("a-b".into())
             }
         );
-        assert!(is_highlights_heading("重点") && !is_highlights_heading("Features"));
+        assert!(is_highlights_heading("重点") && is_highlights_heading("ハイライト"));
+        assert!(!is_highlights_heading("Features"));
     }
 
     #[test]
@@ -867,8 +934,46 @@ mod tests {
         assert_eq!(plain("a <!-- open"), "a <!-- open");
     }
 
-    /// The changelogs in the repo parse, every version is in all three, and the Chinese ones use
-    /// their own headings.
+    #[test]
+    fn every_ui_language_is_a_notes_language() {
+        assert_eq!(LANGS.len(), 10);
+        for lang in LANGS {
+            assert_ne!(Bump::Minor.heading(lang), "", "{lang}");
+            assert_ne!(highlights_heading(lang), "", "{lang}");
+            assert!(changelog_file(lang).starts_with("CHANGELOG"), "{lang}");
+            assert!(changelog_header(lang).starts_with("# "), "{lang}");
+        }
+        // Headings are translated, not the English ones, outside English (German keeps the
+        // loanword "Highlights").
+        for lang in &LANGS[1..] {
+            assert_ne!(Bump::Major.heading(lang), "Breaking changes", "{lang}");
+            assert_ne!(Bump::Minor.heading(lang), "Features", "{lang}");
+            assert_ne!(Bump::Patch.heading(lang), "Fixes", "{lang}");
+        }
+        for lang in REQUIRED_LANGS {
+            assert!(LANGS.contains(&lang), "{lang}");
+        }
+    }
+
+    #[test]
+    fn new_language_blocks_are_read_and_missing_ones_fall_back() {
+        let c = ChangeText::parse(
+            "---\ndefault: minor\nhighlight: 1\n---\n# Cards\nWhat's new has cards\n\n<!-- ja -->\n# カード\n新機能ページにカードが付きました\n\n<!-- ko -->\n# 카드\n새로운 기능 페이지에 카드가 생겼습니다\n\n<!-- de -->\n# Karten\nDie Neuigkeiten haben Karten\n",
+        )
+        .unwrap();
+        assert_eq!(c.title("ja"), Some("カード"));
+        assert_eq!(c.text("ko"), "새로운 기능 페이지에 카드가 생겼습니다");
+        assert_eq!(c.text("de"), "Die Neuigkeiten haben Karten");
+        // No French block: the English text and title, under a French heading.
+        assert!(!c.has("fr"));
+        assert_eq!(c.text("fr"), "What's new has cards");
+        assert_eq!(c.title("fr"), Some("Cards"));
+        assert!(section(&[&c], "fr").starts_with("### Points forts\n"));
+        assert!(section(&[&c], "ja").starts_with("### ハイライト\n"));
+    }
+
+    /// The changelogs in the repo parse, every version is in all ten, and each uses its own
+    /// headings (the not-yet-translated ones keep the English items under them).
     #[test]
     fn the_changelogs_in_the_repo_match() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
