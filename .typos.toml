@@ -25,6 +25,19 @@ repor = "repor"
 # EPUB's Open Packaging Format file (content.opf) and the variable holding it
 opf = "opf"
 OPF = "OPF"
+# Words in the de/es/fr/pt-BR translations kept in code (notes headings, the index service
+# description, installer messages, Excel booleans), not English typos
+Historial = "Historial"
+Itens = "Itens"
+Inkompatible = "Inkompatible"
+ist = "ist"
+Sie = "Sie"
+sur = "sur"
+lecteurs = "lecteurs"
+celles = "celles"
+Ordner = "Ordner"
+espaces = "espaces"
+FALSO = "FALSO"
 
 [default.extend-identifiers]
 # "PNGs" is split as PN + Gs
@@ -51,4 +64,15 @@ extend-exclude = [
   "README.ru.md",
   "README.fr.md",
   "README.ko.md",
+  # The changelog translations are prose in other languages (English items in the
+  # not-yet-translated ones are checked in CHANGELOG.md itself).
+  "CHANGELOG.ja.md",
+  "CHANGELOG.ko.md",
+  "CHANGELOG.zh-TW.md",
+  "CHANGELOG.zh-CN.md",
+  "CHANGELOG.de.md",
+  "CHANGELOG.es.md",
+  "CHANGELOG.fr.md",
+  "CHANGELOG.pt-BR.md",
+  "CHANGELOG.ru.md",
 ]

@@ -184,7 +184,6 @@ fn zip_detail(error: &zip::result::ZipError) -> String {
     use zip::result::ZipError;
     let detail = match error {
         ZipError::Io(inner) => return io_detail(inner),
-        ZipError::InvalidArchive(_) => ArchiveDetail::InvalidStructure,
         ZipError::UnsupportedArchive(_) => ArchiveDetail::UnsupportedFeature,
         ZipError::FileNotFound => ArchiveDetail::EntryNotFound,
         ZipError::InvalidPassword => return t!("archive.wrong_password").into_owned(),
@@ -194,7 +193,7 @@ fn zip_detail(error: &zip::result::ZipError) -> String {
         ZipError::DecompressedSizeLimitExceeded { .. } | ZipError::DecompressedSizeUnknown => {
             ArchiveDetail::TooLarge
         }
-        // ZipError is non-exhaustive; a future variant gets the general detail.
+        // InvalidArchive, and any future variant (ZipError is non-exhaustive).
         _ => ArchiveDetail::InvalidStructure,
     };
     log::debug!("zip reader failed: {error}");
