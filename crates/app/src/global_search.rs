@@ -665,7 +665,7 @@ impl GlobalSearch {
                 ]
                 .iter()
                 .copied()
-                .find(|code| *code == locale.as_ref())
+                .find(|code| *code == &*locale)
                 .unwrap_or("en");
                 format!("--indexd install --user {sid} --lang {lang}")
             } else {

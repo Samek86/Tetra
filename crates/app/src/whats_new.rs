@@ -151,7 +151,7 @@ pub(crate) fn notes_lang() -> &'static str {
     notes::LANGS
         .iter()
         .copied()
-        .find(|lang| *lang == locale.as_ref())
+        .find(|lang| *lang == &*locale)
         .unwrap_or("en")
 }
 
