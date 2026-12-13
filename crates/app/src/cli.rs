@@ -181,6 +181,11 @@ pub(crate) fn edit_label(command: text_input::EditCommand) -> gpui::SharedString
     .into()
 }
 
+/// The Delete key's name on the user's keyboard, for the text fields' menu.
+pub(crate) fn delete_key_label() -> gpui::SharedString {
+    rust_i18n::t!("menu.delete_key").into_owned().into()
+}
+
 #[cfg(test)]
 mod arg_tests {
     use super::*;

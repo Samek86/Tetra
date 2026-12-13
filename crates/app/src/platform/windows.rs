@@ -2380,9 +2380,12 @@ fn utc_offset(now: SystemTime) -> Option<i64> {
 
 fn format_local_time(time: SystemTime) -> Option<String> {
     let local = local_time(time)?;
-    Some(format!(
-        "{:04}/{:02}/{:02} {:02}:{:02}",
-        local.wYear, local.wMonth, local.wDay, local.wHour, local.wMinute
+    Some(crate::shell::format_date_time(
+        i32::from(local.wYear),
+        u32::from(local.wMonth),
+        u32::from(local.wDay),
+        u32::from(local.wHour),
+        u32::from(local.wMinute),
     ))
 }
 
@@ -2772,7 +2775,8 @@ mod tests {
     fn formats_time() {
         let t = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
         let s = WinShell.format_time(t);
-        assert!(s.starts_with("2023/11/1"), "{s}");
+        // The order is the UI language's (`time.date`); the parts are all there.
+        assert!(s.contains("2023") && s.contains("11"), "{s}");
     }
 
     #[test]

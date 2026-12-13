@@ -158,7 +158,7 @@ pub(crate) fn notify(shared: &Arc<Shared>, path: &str, title: &str, body: &str, 
     }
 }
 
-/// `YYYY-MM-DD HH:MM` in the local time zone.
+/// A date and time in the local time zone, in the UI language's date order.
 pub(crate) fn format_local(ms: i64) -> String {
     let Ok(ms) = u64::try_from(ms) else {
         return String::new();

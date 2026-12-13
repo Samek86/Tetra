@@ -44,6 +44,51 @@ pub(crate) fn window_ref(window: &gpui::Window) -> Option<WindowRef> {
     }
 }
 
+/// A date and time for display, in the UI language's date order (`time.date`, the same
+/// order the short form uses): `2024/03/15 13:45` in English and Japanese,
+/// `15.03.2024 13:45` in German. Month and day stay zero-padded so a column of them
+/// lines up.
+pub(crate) fn format_date_time(year: i32, month: u32, day: u32, hour: u32, minute: u32) -> String {
+    format_date_time_in(&rust_i18n::locale(), year, month, day, hour, minute)
+}
+
+/// [`format_date_time`] in `locale` (the tests name theirs, so the process-wide locale
+/// other tests move cannot race them).
+fn format_date_time_in(
+    locale: &str,
+    year: i32,
+    month: u32,
+    day: u32,
+    hour: u32,
+    minute: u32,
+) -> String {
+    let date = t!(
+        "time.date",
+        locale = locale,
+        year = year,
+        month = format!("{month:02}"),
+        day = format!("{day:02}")
+    );
+    format!("{date} {hour:02}:{minute:02}")
+}
+
+#[cfg(test)]
+mod date_time_tests {
+    use super::format_date_time_in;
+
+    #[test]
+    fn long_dates_follow_the_language_order() {
+        let at = |locale| format_date_time_in(locale, 2024, 3, 15, 13, 45);
+        assert_eq!(at("en"), "2024/03/15 13:45");
+        assert_eq!(at("ja"), "2024/03/15 13:45");
+        assert_eq!(at("ko"), "2024/03/15 13:45");
+        assert_eq!(at("de"), "15.03.2024 13:45");
+        assert_eq!(at("ru"), "15.03.2024 13:45");
+        assert_eq!(at("fr"), "15/03/2024 13:45");
+        assert_eq!(at("pt-BR"), "15/03/2024 13:45");
+    }
+}
+
 /// `paths` split into the groups that are opened by one call (#747): files in the same folder
 /// with the same `key` (what decides the program they open with: the file type's handler). A
 /// file with no key opens alone. Groups, and the files in them, keep the order of `paths`. Pure.

@@ -142,7 +142,9 @@ fn ui_text_comes_from_locales() {
                     let counted = before.ends_with("tn!(")
                         || (counted_key_next && before.is_empty() && rest.len() == code.len());
                     let in_t = before.ends_with("t!(");
-                    let dynamic = ["op.", "type.", "place.", "drive."]
+                    // `settings.words_…` are the settings search's synonym keys, named in
+                    // the registry table rather than through `t!`.
+                    let dynamic = ["op.", "type.", "place.", "drive.", "settings.words_"]
                         .iter()
                         .any(|p| literal.starts_with(p));
                     if key_like && counted {
@@ -186,9 +188,11 @@ fn ui_text_comes_from_locales() {
         missing.is_empty(),
         "keys missing from the locale files (or missing a language): {missing:?}"
     );
+    // A counted message's Russian `_few` form is Russian-only by design (`plural.rs`):
+    // the other languages' `_other` already covers those counts.
     let incomplete: Vec<&String> = defined
         .iter()
-        .filter(|(_, langs)| !languages.is_subset(langs))
+        .filter(|(k, langs)| !k.ends_with("_few") && !languages.is_subset(langs))
         .map(|(k, _)| k)
         .collect();
     assert!(

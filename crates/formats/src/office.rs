@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
 use std::io::{self, Read, Seek, SeekFrom};
 
+use crate::locale_format::{LocaleFormat, for_locale};
 use quick_xml::events::{BytesRef, BytesStart, Event};
 use quick_xml::{Reader, XmlVersion};
 
@@ -1122,11 +1123,13 @@ fn serial_date(base: jiff::civil::Date, days: i64) -> Option<jiff::civil::Date> 
         .ok()
 }
 
-/// A date serial as "2024-03-15", "13:45" or both. `None` for values no date format shows.
+/// A date serial as "2024/03/15" (the UI language's order), "13:45" or both. `None` for
+/// values no date format shows.
 fn format_date(
     value: f64,
     date1904: bool,
     (date, time, seconds): (bool, bool, bool),
+    format: &LocaleFormat,
 ) -> Option<String> {
     // Excel shows #### for negative dates and anything past 9999-12-31.
     if !value.is_finite() || !(0.0..2_958_466.0).contains(&value) {
@@ -1158,7 +1161,11 @@ fn format_date(
             let date = serial_date(base, days)?;
             (i32::from(date.year()), date.month(), date.day())
         };
-        let _ = write!(out, "{y:04}-{m:02}-{d:02}");
+        out.push_str(&format.date(
+            y,
+            u32::try_from(m).unwrap_or(0),
+            u32::try_from(d).unwrap_or(0),
+        ));
     }
     if time {
         if !out.is_empty() {
@@ -1172,27 +1179,34 @@ fn format_date(
     Some(out)
 }
 
-/// A stored number shown with its cell's format.
-fn format_number(raw: &str, format: Format, date1904: bool) -> String {
+/// A stored number shown with its cell's format, in the UI language's conventions
+/// (`locale`): percent and general decimals, date order. Display only — the stored value
+/// is never written back or copied from here.
+fn format_number(raw: &str, format: Format, date1904: bool, locale: &LocaleFormat) -> String {
     let Ok(value) = raw.trim().parse::<f64>() else {
         return raw.to_owned();
     };
     match format {
-        Format::General => raw.to_owned(),
-        Format::Percent(decimals) => format!("{:.decimals$}%", value * 100.0),
+        Format::General => locale.stored_number(raw.trim()),
+        Format::Percent(decimals) => locale.percent(value * 100.0, decimals),
         Format::Date {
             date,
             time,
             seconds,
-        } => format_date(value, date1904, (date, time, seconds)).unwrap_or_else(|| raw.to_owned()),
+        } => format_date(value, date1904, (date, time, seconds), locale)
+            .unwrap_or_else(|| locale.stored_number(raw.trim())),
     }
 }
 
-/// A cell as stored.
+/// A cell as stored. Booleans and ISO dates keep their kind so the preview can write
+/// them the UI language's way; a text cell that happens to read "TRUE" stays text.
 enum RawValue {
     Number(String),
     Shared(usize),
     Text(String),
+    Bool(bool),
+    /// An ISO date cell (`t="d"`), as (year, month, day).
+    Date(i32, u32, u32),
 }
 
 struct RawCell {
@@ -1200,6 +1214,16 @@ struct RawCell {
     col: u32,
     value: RawValue,
     style: usize,
+}
+
+/// `2024-03-15` as (year, month, day); `None` for anything else.
+fn parse_iso_date(text: &str) -> Option<(i32, u32, u32)> {
+    let mut parts = text.trim().split('-');
+    let year: i32 = parts.next()?.parse().ok()?;
+    let month: u32 = parts.next()?.parse().ok()?;
+    let day: u32 = parts.next()?.parse().ok()?;
+    (parts.next().is_none() && (1..=12).contains(&month) && (1..=31).contains(&day))
+        .then_some((year, month, day))
 }
 
 /// Cells of a sheet part in the first [`SHEET_ROWS`] × [`SHEET_COLS`].
@@ -1227,16 +1251,15 @@ fn parse_sheet(part: &Part, sheet: &mut Sheet) -> Result<Vec<RawCell>, OfficeErr
                 Err(_) => return,
             },
             Some("inlineStr") => RawValue::Text(cell.inline.text),
-            Some("b") => RawValue::Text(
-                if cell.value.text.trim() == "1" {
-                    "TRUE"
-                } else {
-                    "FALSE"
-                }
-                .to_owned(),
-            ),
+            Some("b") => RawValue::Bool(cell.value.text.trim() == "1"),
             Some("str" | "e") => RawValue::Text(cell.value.text),
-            Some("d") => RawValue::Text(cell.value.text.trim_end_matches("T00:00:00").to_owned()),
+            Some("d") => {
+                let text = cell.value.text.trim_end_matches("T00:00:00");
+                match parse_iso_date(text) {
+                    Some((y, m, d)) => RawValue::Date(y, m, d),
+                    None => RawValue::Text(text.to_owned()),
+                }
+            }
             _ if cell.value.text.trim().is_empty() => return,
             _ => RawValue::Number(cell.value.text),
         };
@@ -1404,12 +1427,18 @@ struct SheetRef {
 }
 
 /// Reads a workbook's sheet names and the cells of visible sheet `index` (the first if out of
-/// range).
+/// range). Cell texts are display forms in `locale`'s conventions (date order, decimal
+/// separator, boolean words, as that language's Excel writes them).
 #[expect(
     clippy::too_many_lines,
     reason = "One pass: sheet list, the sheet's cells, then only the styles and shared strings it uses"
 )]
-pub fn read_workbook(reader: impl Read + Seek, index: usize) -> Result<Workbook, OfficeError> {
+pub fn read_workbook(
+    reader: impl Read + Seek,
+    index: usize,
+    locale: &str,
+) -> Result<Workbook, OfficeError> {
+    let locale = for_locale(locale);
     let mut pkg = Package::open(reader)?;
     let main = pkg.main_part("xl/workbook.xml")?;
     let part = pkg.read(&main, MAX_META)?.ok_or(OfficeError::Malformed)?;
@@ -1486,10 +1515,12 @@ pub fn read_workbook(reader: impl Read + Seek, index: usize) -> Result<Workbook,
         let (text, numeric) = match cell.value {
             RawValue::Number(raw) => {
                 let format = formats.get(cell.style).copied().unwrap_or(Format::General);
-                (format_number(&raw, format, date1904), true)
+                (format_number(&raw, format, date1904, &locale), true)
             }
             RawValue::Shared(ix) => (shared.get(&ix).cloned().unwrap_or_default(), false),
             RawValue::Text(text) => (text, false),
+            RawValue::Bool(value) => (locale.boolean(value).to_owned(), false),
+            RawValue::Date(y, m, d) => (locale.date(y, m, d), false),
         };
         let text = text.replace(['\r', '\n', '\t'], " ");
         if text.is_empty() {
@@ -2403,7 +2434,7 @@ mod tests {
         let mut ole = OLE_MAGIC.to_vec();
         ole.resize(4096, 0);
         assert!(matches!(
-            read_workbook(Cursor::new(ole), 0),
+            read_workbook(Cursor::new(ole), 0, "en"),
             Err(OfficeError::Protected)
         ));
         // Broken XML in a complete part
@@ -2437,7 +2468,7 @@ mod tests {
     fn workbook_names_and_strings_are_unescaped() {
         let data = r#"<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="inlineStr"><is><t>&#x4E2D;&amp;文</t></is></c></row>"#;
         let bytes = fixtures::xlsx(&[("R&amp;D &#x4E2D;文", data)], &["売上 &lt;合計&gt;"], "");
-        let book = read_workbook(Cursor::new(bytes), 0).unwrap();
+        let book = read_workbook(Cursor::new(bytes), 0, "en").unwrap();
         assert_eq!(book.names, ["R&D 中文"]);
         let row: Vec<&str> = book.sheet.rows[0].iter().map(|c| c.text.as_str()).collect();
         assert_eq!(row, ["売上 <合計>", "中&文"]);
@@ -2455,7 +2486,7 @@ mod tests {
             &["hello", "x&lt;y"],
             styles,
         );
-        let book = read_workbook(Cursor::new(bytes.clone()), 0).unwrap();
+        let book = read_workbook(Cursor::new(bytes.clone()), 0, "en").unwrap();
         assert_eq!(book.names, ["First", "Second"]);
         let rows: Vec<Vec<&str>> = book
             .sheet
@@ -2467,11 +2498,11 @@ mod tests {
             rows,
             [
                 vec!["hello", "", "inline", "", "", ""],
-                vec!["2024-03-15", "12.5%", "1234.5", "50%", "", ""],
+                vec!["2024/03/15", "12.5%", "1234.5", "50%", "", ""],
                 vec![""; 6],
                 vec![
-                    "1900-02-29",
-                    "2024-03-15 12:00",
+                    "1900/02/29",
+                    "2024/03/15 12:00",
                     "18:00:00",
                     "TRUE",
                     "#DIV/0!",
@@ -2482,7 +2513,18 @@ mod tests {
         assert!(book.sheet.rows[1][2].numeric);
         assert!(!book.sheet.rows[0][0].numeric);
         assert!(!book.sheet.more_rows && !book.sheet.more_cols);
-        let second = read_workbook(Cursor::new(bytes), 1).unwrap();
+        // The same cells in German: day-first dates, comma decimals, WAHR.
+        let german = read_workbook(Cursor::new(bytes.clone()), 0, "de").unwrap();
+        let rows: Vec<Vec<&str>> = german
+            .sheet
+            .rows
+            .iter()
+            .map(|r| r.iter().map(|c| c.text.as_str()).collect())
+            .collect();
+        assert_eq!(rows[1], ["15.03.2024", "12,5%", "1234,5", "50%", "", ""]);
+        assert_eq!(rows[3][0], "29.02.1900");
+        assert_eq!(rows[3][3], "WAHR");
+        let second = read_workbook(Cursor::new(bytes), 1, "en").unwrap();
         assert_eq!(second.index, 1);
         assert_eq!(
             second.sheet.rows,
@@ -2505,7 +2547,12 @@ mod tests {
                 r#"<row r="{r}"><c r="A{r}"><v>{r}</v></c><c r="AZ{r}"><v>1</v></c></row>"#
             );
         }
-        let book = read_workbook(Cursor::new(fixtures::xlsx(&[("S", &data)], &[], "")), 0).unwrap();
+        let book = read_workbook(
+            Cursor::new(fixtures::xlsx(&[("S", &data)], &[], "")),
+            0,
+            "en",
+        )
+        .unwrap();
         assert_eq!(book.sheet.rows.len(), SHEET_ROWS as usize);
         assert_eq!(book.sheet.columns(), 1);
         assert!(book.sheet.more_rows);
@@ -2554,19 +2601,25 @@ mod tests {
         );
         // 1904 date system and out-of-range serials
         assert_eq!(
-            format_date(0.0, true, (true, false, false)).as_deref(),
-            Some("1904-01-01")
+            format_date(0.0, true, (true, false, false), &for_locale("en")).as_deref(),
+            Some("1904/01/01")
         );
         assert_eq!(
-            format_date(1.0, false, (true, false, false)).as_deref(),
-            Some("1900-01-01")
+            format_date(1.0, false, (true, false, false), &for_locale("en")).as_deref(),
+            Some("1900/01/01")
         );
         assert_eq!(
-            format_date(61.0, false, (true, false, false)).as_deref(),
-            Some("1900-03-01")
+            format_date(61.0, false, (true, false, false), &for_locale("en")).as_deref(),
+            Some("1900/03/01")
         );
-        assert_eq!(format_date(-1.0, false, (true, false, false)), None);
-        assert_eq!(format_number("abc", Format::Percent(1), false), "abc");
+        assert_eq!(
+            format_date(-1.0, false, (true, false, false), &for_locale("en")),
+            None
+        );
+        assert_eq!(
+            format_number("abc", Format::Percent(1), false, &for_locale("en")),
+            "abc"
+        );
     }
 
     #[test]

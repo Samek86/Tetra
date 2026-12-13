@@ -253,6 +253,23 @@ pub fn set_edit_labels(label: fn(EditCommand) -> SharedString) {
     let _ = EDIT_LABELS.set(label);
 }
 
+/// What the Delete key is called on the user's keyboard (`Del`, German `Entf`, French
+/// `Suppr`), as the app hands it in ([`set_delete_key_label`]); `Del` until it does.
+/// Ctrl+Z and friends are written the same on every keyboard Arke ships for, so only
+/// this one needs a word of its own.
+static DELETE_KEY: OnceLock<fn() -> SharedString> = OnceLock::new();
+
+/// Sets the Delete key's name. The first call wins, as with [`set_edit_labels`].
+pub fn set_delete_key_label(label: fn() -> SharedString) {
+    let _ = DELETE_KEY.set(label);
+}
+
+fn delete_key_label() -> SharedString {
+    DELETE_KEY
+        .get()
+        .map_or_else(|| "Del".into(), |label| label())
+}
+
 fn edit_label(command: EditCommand) -> SharedString {
     if let Some(label) = EDIT_LABELS.get() {
         return label(command);
@@ -1934,37 +1951,37 @@ impl TextInput {
             (
                 EditCommand::Undo,
                 edit_label(EditCommand::Undo),
-                "Ctrl+Z",
+                "Ctrl+Z".into(),
                 Some(Icon::Undo),
             ),
             (
                 EditCommand::Cut,
                 edit_label(EditCommand::Cut),
-                "Ctrl+X",
+                "Ctrl+X".into(),
                 Some(Icon::Cut),
             ),
             (
                 EditCommand::Copy,
                 edit_label(EditCommand::Copy),
-                "Ctrl+C",
+                "Ctrl+C".into(),
                 Some(Icon::Copy),
             ),
             (
                 EditCommand::Paste,
                 edit_label(EditCommand::Paste),
-                "Ctrl+V",
+                "Ctrl+V".into(),
                 Some(Icon::Paste),
             ),
             (
                 EditCommand::Delete,
                 edit_label(EditCommand::Delete),
-                "Del",
+                delete_key_label(),
                 Some(Icon::Trash),
             ),
             (
                 EditCommand::SelectAll,
                 edit_label(EditCommand::SelectAll),
-                "Ctrl+A",
+                "Ctrl+A".into(),
                 None,
             ),
         ];
@@ -2004,7 +2021,7 @@ impl TextInput {
                     .id(("text-input-menu-item", ix))
                     .debug_selector(move || format!("text-input-menu-{command:?}"))
                     .a11y_menu_item(label.clone(), enabled, false, highlighted)
-                    .aria_keyshortcuts(shortcut)
+                    .aria_keyshortcuts(shortcut.clone())
                     .h(theme::h_ctl_sm() + theme::s_4())
                     .mx(theme::s_4())
                     .px(theme::s_8())

@@ -55,7 +55,8 @@ pub(crate) fn notify(shared: &Arc<Shared>, path: &str, title: &str, body: &str, 
     let _ = (shared, path, title, body, detail);
 }
 
-/// `YYYY-MM-DD HH:MM` in UTC. The Windows build uses the local time zone.
+/// A date and time in UTC, in the UI language's date order. The Windows build uses the
+/// local time zone.
 pub(crate) fn format_local(ms: i64) -> String {
     let Ok(ms) = u64::try_from(ms) else {
         return String::new();
@@ -68,8 +69,7 @@ pub(crate) fn format_local(ms: i64) -> String {
     let days = secs.div_euclid(86_400);
     let tod = secs.rem_euclid(86_400);
     let (year, month, day) = arke_core::time::civil_from_days(days);
-    format!(
-        "{:04}-{:02}-{:02} {:02}:{:02}",
+    crate::shell::format_date_time(
         i32::try_from(year).unwrap_or(0),
         u32::try_from(month).unwrap_or(0),
         u32::try_from(day).unwrap_or(0),
