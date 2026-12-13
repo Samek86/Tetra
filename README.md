@@ -21,8 +21,8 @@ Thank you to the Arke author and contributors for building such a fast, thoughtf
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images-v1/en/dark.webp">
-    <img src="docs/images-v1/en/hero.webp" alt="Tetra main window, four panes" width="860">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images-v2/en/dark.png">
+    <img src="docs/images-v2/en/hero.png" alt="Tetra main window, four panes" width="860">
   </picture>
 </p>
 
@@ -36,45 +36,45 @@ One portable executable, no installer. Settings live under `%APPDATA%\Tetra`, so
 
 Split the tab into 1, 2 side by side, 2 stacked, 2×2, or 3 panes. The **→** and **↓** buttons in the title bar duplicate the active pane to the right or below, in your accent color so they are easy to find. Each pane keeps its own folder, view, and selection.
 
-<p align="center"><img src="docs/images-v1/en/hero.webp" alt="Four panes in one tab" width="760"></p>
+<p align="center"><img src="docs/images-v2/en/hero.png" alt="Four panes in one tab" width="760"></p>
 
-<p align="center"><img src="docs/images-v1/en/panes.webp" alt="Three-pane layout" width="760"></p>
+<p align="center"><img src="docs/images-v2/en/panes.png" alt="Three-pane layout" width="760"></p>
 
 ### 2. Favorites, like browser bookmarks
 
 Group your folders the way you actually work — Work, Media, Design, whatever fits. Groups sit as chips above the panes; click one to jump. Arrange, rename, and nest them freely.
 
-<p align="center"><img src="docs/images-v1/en/favorites.webp" alt="Favorite groups" width="760"></p>
+<p align="center"><img src="docs/images-v2/en/favorites.png" alt="Favorite groups" width="760"></p>
 
 ### 3. Add to favorites with Ctrl+Alt+D
 
 Press **Ctrl+Alt+D** and a small popup asks for a name and a group, just like bookmarking a page in Chrome. Enter confirms, Esc cancels. Already a favorite? The same popup moves it to another group or removes it. (**Ctrl+D** stays Delete, as in Explorer.)
 
-<p align="center"><img src="docs/images-v1/en/favorite-popup.webp" alt="Add to favorites popup" width="760"></p>
+<p align="center"><img src="docs/images-v2/en/favorite-popup.png" alt="Add to favorites popup" width="760"></p>
 
 ### 4. Vertical tabs
 
 Tabs run down the left edge, where folder names stay readable no matter how many you open. One accent-colored tab marks where you are; the rest stay quiet.
 
-<p align="center"><img src="docs/images-v1/en/photos.webp" alt="Vertical tabs and photo wall" width="760"></p>
+<p align="center"><img src="docs/images-v2/en/photos.png" alt="Vertical tabs and photo wall" width="760"></p>
 
 ### 5. A folder tree that follows you
 
 Press **Ctrl+Shift+E** (or use the gear menu) to show one folder tree beside the tabs. There is only one tree, and it follows the active pane — switch panes and it re-expands to that folder. Click a folder in the tree and the active pane goes there. Off by default.
 
-<p align="center"><img src="docs/images-v1/en/tree.webp" alt="Folder tree panel" width="760"></p>
+<p align="center"><img src="docs/images-v2/en/tree.png" alt="Folder tree panel" width="760"></p>
 
 ### 6. File basket
 
 Collect files from anywhere into a small always-on-top basket, then copy or move them together into any pane. Drag files onto the basket window, or add the current selection from the menu. The basket stays above other windows while you work.
 
-<p align="center"><img src="docs/images-v1/en/basket.webp" alt="File basket" width="760"></p>
+<p align="center"><img src="docs/images-v2/en/basket.png" alt="File basket" width="760"></p>
 
 ### 7. Folder compare
 
 Press **Ctrl+Shift+D** to compare two folders side by side. Files are badged Newer, Older, or Only here, and the footer counts what differs so you can select and sync in one go.
 
-<p align="center"><img src="docs/images-v1/en/compare.webp" alt="Folder compare" width="760"></p>
+<p align="center"><img src="docs/images-v2/en/compare.png" alt="Folder compare" width="760"></p>
 
 ### 8. Built for speed, on Arke
 
@@ -84,13 +84,13 @@ Tetra is written in Rust on top of Arke, a fast GPUI file explorer with its own 
 
 Light and dark themes with the Tetra teal accent (`#0F766E` light / `#2DD4BF` dark) — or pick your own accent color and the split buttons, selection, and highlights follow it.
 
-<p align="center"><img src="docs/images-v1/en/dark.webp" alt="Dark theme" width="760"></p>
+<p align="center"><img src="docs/images-v2/en/dark.png" alt="Dark theme" width="760"></p>
 
 ### 10. Set up in seconds, in 11 languages
 
 First run asks a few things — which file manager you come from, appearance, folder opening, quick-access import — and shows what Tetra adds. Pick your language right there; the whole UI switches instantly.
 
-<p align="center"><img src="docs/images-v1/en/onboarding.webp" alt="Welcome screen" width="760"></p>
+<p align="center"><img src="docs/images-v2/en/onboarding.png" alt="Welcome screen" width="760"></p>
 
 <sub>Screenshots captured from Tetra itself with a demo library.</sub>
 
