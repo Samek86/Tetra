@@ -954,6 +954,47 @@ fn cmd_sign_check() -> Result<()> {
     Ok(())
 }
 
+/// `cargo xtask sign <file> <asset> <version>`: sign one already-built file for
+/// publishing under `asset`, writing `dist/<asset>.minisig`. Lets the secret key stay
+/// on the signing machine while CI only uploads the signed assets.
+fn cmd_sign(args: &[String]) -> Result<()> {
+    let [file, asset, version] = args else {
+        bail!("usage: cargo xtask sign <file> <asset> <version>")
+    };
+    let dist = root().join("dist");
+    std::fs::create_dir_all(&dist).with_context(|| format!("creating {}", dist.display()))?;
+    let sig = sign(Path::new(file), asset, version, &signing_key()?)?;
+    println!("signed {asset} -> {}", sig.display());
+    Ok(())
+}
+
+/// `cargo xtask verify <file> <asset> <version>`: check `<file>.minisig` is Tetra's
+/// signature over `file` for `asset`/`version`, as the updater checks it. The release
+/// workflow runs this before publishing, so only signed assets can go out.
+fn cmd_verify(args: &[String]) -> Result<()> {
+    let [file, asset, version] = args else {
+        bail!("usage: cargo xtask verify <file> <asset> <version>")
+    };
+    let sig_path = format!("{file}.minisig");
+    let text = std::fs::read_to_string(&sig_path).with_context(|| format!("reading {sig_path}"))?;
+    let signature = minisign::SignatureBox::from_string(&text)
+        .map_err(|e| anyhow!("{sig_path} isn't a minisign signature: {e}"))?;
+    ensure!(
+        signature
+            .trusted_comment()
+            .is_ok_and(|comment| comment == trusted_comment(asset, version)),
+        "{sig_path} was signed for another file or version"
+    );
+    let keys = arke_keys()?;
+    let checks = keys.iter().any(|key| {
+        std::fs::File::open(file)
+            .is_ok_and(|data| minisign::verify(key, &signature, data, true, false, false).is_ok())
+    });
+    ensure!(checks, "{file} isn't signed by Tetra's update key");
+    println!("verified {asset} {version}");
+    Ok(())
+}
+
 /// `cargo xtask keygen <secret-path>`: a new update signing key pair. The secret key is written
 /// create-new (an existing key is never overwritten) and owner-only where the OS allows; only
 /// the public key is printed. Rotating the key means shipping a release that trusts both keys
@@ -1297,10 +1338,12 @@ fn main() -> ExitCode {
         Some("build") => cmd_build(rest).map(|_| ()),
         Some("publish") => cmd_publish(rest),
         Some("sign-check") => cmd_sign_check(),
+        Some("sign") => cmd_sign(rest),
+        Some("verify") => cmd_verify(rest),
         Some("keygen") => cmd_keygen(rest),
         Some("gpui-patches") => gpui_patches::run(&root(), rest),
         _ => Err(anyhow!(
-            "usage: cargo xtask <change|status|version|release-version|i18n|licenses|build|publish|sign-check|keygen|gpui-patches> ..."
+            "usage: cargo xtask <change|status|version|release-version|i18n|licenses|build|publish|sign-check|sign|verify|keygen|gpui-patches> ..."
         )),
     };
     match result {

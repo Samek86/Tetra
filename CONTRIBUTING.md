@@ -125,13 +125,13 @@ cargo xtask sign-check         # needs MINISIGN_SECRET_KEY
 cargo xtask publish stable     # needs MINISIGN_SECRET_KEY and GITHUB_TOKEN
 ```
 
-The checked-in `release.yml` is currently a manual no-op, so a tag push does not publish anything
-by itself. Until it is wired up, publish from a trusted checkout: `cargo xtask publish <channel>`
-uploads to the repo in `release.toml`, needs `GITHUB_TOKEN` with write access, and signs every
-file with `MINISIGN_SECRET_KEY`; `--prebuilt` uploads what is already in `dist/` instead of
-building. Run `cargo xtask sign-check` first to confirm that the secret key matches the public
-key built into Tetra. When publishing moves into GitHub Actions, store the secret as the
-`MINISIGN_SECRET_KEY` repository secret and expose it only to the publish job.
+The secret key never enters CI. Sign each asset on the machine that holds it
+(`cargo xtask sign <file> <asset> <version>`, after `cargo xtask sign-check`), put the signed
+assets and a `manifest.env` (`version=`, `target=`, `prerelease=`, `notes=`) in
+`release-assets/` on a `release-upload/<version>` branch, and push it: `release.yml` verifies
+every signature against the key built into Tetra, creates the release, and deletes the branch.
+`cargo xtask publish <channel>` still works from a trusted checkout with `GITHUB_TOKEN` and
+`MINISIGN_SECRET_KEY` set.
 
 `cargo xtask build <nightly|rc|stable>` packages locally into `dist/` (`tetra-<version>.exe` for
 x64 and `tetra-<version>-arm64.exe`, each with a `.sha256` used by the updater, release notes and

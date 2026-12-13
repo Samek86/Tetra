@@ -1,19 +1,76 @@
-# Tetra releases are minisign-signed by `cargo xtask publish`: every exe/installer gets a
-# .minisig, and the publish job needs MINISIGN_SECRET_KEY (the secret key stays outside the
-# repo) plus GITHUB_TOKEN. This workflow is still a manual no-op: it does not build, sign, or
-# upload anything. When publishing is wired up here, MINISIGN_SECRET_KEY must be a repository
-# secret available only to that job.
+# Tetra releases are signed on the maintainer's machine, where the minisign secret key
+# lives; it never enters CI. To publish: build the exe, sign every asset with
+# `cargo xtask sign <file> <asset> <version>`, put the assets plus a manifest
+# (version=, target=, prerelease=, notes=) in release-assets/ on a
+# release-upload/<version> branch, and push it. This workflow verifies each
+# signature against the update key built into Tetra (the same check the updater
+# makes), creates the GitHub release from those exact files, and deletes the branch.
+# An unsigned or wrongly signed asset fails verification and nothing is published.
 name: release
 
 on:
-  workflow_dispatch:
+  push:
+    branches: ["release-upload/**"]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
-  publish-placeholder:
+  publish-signed-assets:
     runs-on: ubuntu-latest
     steps:
-      - name: releases are signed by xtask publish, not this workflow
-        run: echo "No release is built or published here. Run cargo xtask sign-check and cargo xtask publish <channel> with MINISIGN_SECRET_KEY and GITHUB_TOKEN."
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: read the manifest
+        id: manifest
+        run: |
+          set -eu
+          . ./release-assets/manifest.env
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "target=$target" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+          echo "notes=$notes" >> "$GITHUB_OUTPUT"
+      - name: verify every signature and checksum
+        env:
+          VERSION: ${{ steps.manifest.outputs.version }}
+        run: |
+          set -eu
+          cd release-assets
+          for sig in *.minisig; do
+            file="${sig%.minisig}"
+            cargo run -q -p xtask --manifest-path ../Cargo.toml -- \
+              verify "$PWD/$file" "$file" "$VERSION"
+          done
+          for sha in *.sha256; do
+            sha256sum -c "$sha"
+          done
+          # The updater needs the exe, its checksum and signature, and signed notes.
+          test -f "tetra-$VERSION-windows-x64.exe"
+          test -f "tetra-$VERSION-windows-x64.exe.sha256"
+          test -f "tetra-$VERSION-windows-x64.exe.minisig"
+          test -f "tetra-$VERSION-notes.md"
+          test -f "tetra-$VERSION-notes.md.minisig"
+      - name: create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.manifest.outputs.version }}
+          TARGET: ${{ steps.manifest.outputs.target }}
+          PRERELEASE: ${{ steps.manifest.outputs.prerelease }}
+          NOTES: ${{ steps.manifest.outputs.notes }}
+        run: |
+          set -eu
+          args=(--title "Tetra $VERSION" --target "$TARGET"
+                --notes-file "release-assets/$NOTES")
+          if [ "$PRERELEASE" = "true" ]; then
+            args+=(--prerelease)
+          fi
+          assets=()
+          for file in release-assets/*; do
+            case "$file" in
+              */manifest.env|*/"$NOTES") ;;
+              *) assets+=("$file") ;;
+            esac
+          done
+          gh release create "v$VERSION" "${assets[@]}" "${args[@]}"
+      - name: delete the upload branch
+        if: success()
+        run: git push origin --delete "$GITHUB_REF_NAME"
