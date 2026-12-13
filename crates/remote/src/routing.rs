@@ -28,7 +28,7 @@ impl RoutingFs {
 fn unsupported() -> io::Error {
     io::Error::new(
         io::ErrorKind::Unsupported,
-        "not available on remote locations",
+        rust_i18n::t!("remote.not_available").into_owned(),
     )
 }
 
@@ -135,7 +135,9 @@ mod tests {
             _: &mut dyn std::io::Write,
             _: crate::dav::Progress<'_>,
         ) -> crate::RemoteResult<u16> {
-            Err(crate::RemoteError::Server("no http".into()))
+            Err(crate::RemoteError::Server(
+                crate::ServerReason::HttpUnavailable,
+            ))
         }
     }
 

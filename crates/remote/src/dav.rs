@@ -13,7 +13,7 @@ use arke_core::{Entry, EntryKind};
 use base64::Engine as _;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 
-use crate::error::{RemoteError, RemoteResult};
+use crate::error::{RemoteError, RemoteResult, ServerReason};
 
 /// Request body.
 pub enum Body<'a> {
@@ -158,8 +158,10 @@ pub fn parse_multistatus(xml: &str) -> RemoteResult<Vec<DavItem>> {
 }
 
 fn parse_multistatus_capped(xml: &str, max_items: usize) -> RemoteResult<Vec<DavItem>> {
-    let doc = roxmltree::Document::parse(xml)
-        .map_err(|e| RemoteError::Server(format!("invalid PROPFIND response: {e}")))?;
+    let doc = roxmltree::Document::parse(xml).map_err(|e| {
+        log::warn!("invalid PROPFIND response: {e}");
+        RemoteError::Server(ServerReason::InvalidReply)
+    })?;
     let mut items = Vec::new();
     for response in doc.descendants().filter(|n| is(n, "response")) {
         let Some(href) = child(response, "href").and_then(|h| h.text()) else {
@@ -178,9 +180,7 @@ fn parse_multistatus_capped(xml: &str, max_items: usize) -> RemoteResult<Vec<Dav
         };
         let text = |name: &str| child(prop, name).and_then(|n| n.text()).map(str::trim);
         if items.len() >= max_items {
-            return Err(RemoteError::Server(
-                "PROPFIND response lists too many items".into(),
-            ));
+            return Err(RemoteError::Server(ServerReason::TooManyItems));
         }
         items.push(DavItem {
             path: href_path(href),
@@ -281,8 +281,8 @@ impl DavClient {
             403 => Err(RemoteError::Denied),
             404 | 410 => Err(RemoteError::NotFound),
             405 | 412 => Err(RemoteError::Exists),
-            507 => Err(RemoteError::Server("insufficient storage".into())),
-            other => Err(RemoteError::Server(format!("HTTP {other}"))),
+            507 => Err(RemoteError::Server(ServerReason::InsufficientStorage)),
+            other => Err(RemoteError::Server(ServerReason::HttpStatus(other))),
         }
     }
 
@@ -335,7 +335,7 @@ impl DavClient {
             Err(RemoteError::Local(e))
                 if e.kind() == io::ErrorKind::WriteZero && body.len() > PROPFIND_MAX =>
             {
-                return Err(RemoteError::Server("PROPFIND response too large".into()));
+                return Err(RemoteError::Server(ServerReason::ReplyTooLarge));
             }
             Err(e) => return Err(e),
         };
@@ -661,7 +661,7 @@ mod tests {
         let dav = DavClient::new(&url, None, t, false);
         assert!(matches!(
             dav.list("/"),
-            Err(RemoteError::Server(reason)) if reason.contains("too large")
+            Err(RemoteError::Server(ServerReason::ReplyTooLarge))
         ));
     }
 

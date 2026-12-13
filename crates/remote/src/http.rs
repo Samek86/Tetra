@@ -20,7 +20,7 @@ use windows::Win32::Networking::WinHttp::{
 use windows::core::{PCWSTR, w};
 
 use crate::dav::{Body, Progress, Request, Transport};
-use crate::error::{RemoteError, RemoteResult};
+use crate::error::{RemoteError, RemoteResult, ServerReason};
 
 /// WinHTTP handle, closed on drop. Not an `Owned`: an `HINTERNET` is a bare pointer with no
 /// `Free` impl.
@@ -154,7 +154,10 @@ fn describe(err: &windows::core::Error, host: &str) -> RemoteError {
         12002 => RemoteError::Timeout,
         12030 | 12031 | 12017 => RemoteError::Lost,
         12037 | 12038 | 12044 | 12045 | 12057 | 12169 | 12175 => RemoteError::Certificate,
-        _ => RemoteError::Server(error_text(err)),
+        _ => {
+            log::warn!("WinHTTP failed: {}", error_text(err));
+            RemoteError::Server(ServerReason::Transport(code))
+        }
     }
 }
 
@@ -435,8 +438,10 @@ pub fn redirect_target(from: &str, location: &str) -> Option<(String, bool)> {
 impl WinHttp {
     /// Opens the session (no network access yet).
     pub fn new() -> RemoteResult<Self> {
-        let session = Session::open("Tetra", None, 10_000)
-            .map_err(|e| RemoteError::Server(error_text(&e)))?;
+        let session = Session::open("Tetra", None, 10_000).map_err(|e| {
+            log::warn!("WinHTTP session could not be opened: {}", error_text(&e));
+            RemoteError::Server(ServerReason::Transport(e.code().0.cast_unsigned()))
+        })?;
         Ok(Self { session })
     }
 }
@@ -487,7 +492,8 @@ impl WinHttp {
         out: &mut dyn Write,
         progress: Progress<'_>,
     ) -> RemoteResult<(u16, Option<String>)> {
-        let url = split_url(url).ok_or_else(|| RemoteError::Server(format!("bad URL {url}")))?;
+        let url = split_url(url)
+            .ok_or_else(|| RemoteError::Server(ServerReason::BadUrl(url.to_owned())))?;
         let fail = |e: windows::core::Error| describe(&e, url.host);
         let exchange = self.session.exchange(&url, method).map_err(fail)?;
         exchange.no_redirects().map_err(fail)?;
@@ -500,9 +506,8 @@ impl WinHttp {
             Body::Empty => exchange.send_empty().map_err(fail)?,
             Body::Bytes(bytes) => exchange.send_bytes(bytes).map_err(fail)?,
             Body::Stream { reader, len } => {
-                let total = u32::try_from(*len).map_err(|_too_big| {
-                    RemoteError::Server("files over 4 GB can't be uploaded over WebDAV".into())
-                })?;
+                let total = u32::try_from(*len)
+                    .map_err(|_too_big| RemoteError::Server(ServerReason::UploadTooLarge))?;
                 exchange.send_streamed(total).map_err(fail)?;
                 let mut buf = vec![0u8; CHUNK];
                 let mut sent = 0u64;

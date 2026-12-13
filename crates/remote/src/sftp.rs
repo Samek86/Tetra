@@ -16,7 +16,7 @@ use russh_sftp::client::error::Error as SftpError;
 use russh_sftp::protocol::StatusCode;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
-use crate::error::{HostKey, RemoteError, RemoteResult};
+use crate::error::{BadKeyReason, HostKey, RemoteError, RemoteResult, ServerReason};
 use crate::known_hosts::{KnownHosts, Verdict, host_pattern};
 use crate::rsa_key::{self, RsaKey};
 
@@ -78,7 +78,7 @@ impl client::Handler for Client {
     ) -> Result<bool, Self::Error> {
         let PublicKeyOrCertificate::PublicKey { key, .. } = key else {
             *self.refused.lock() = Some(RemoteError::Server(
-                "host certificates are not supported".into(),
+                ServerReason::HostCertificatesUnsupported,
             ));
             return Ok(false);
         };
@@ -159,10 +159,10 @@ pub(crate) async fn connect(
         let mut handle = match client::connect_stream(config, stream, handler).await {
             Ok(handle) => handle,
             Err(err) => {
-                return Err(refused
-                    .lock()
-                    .take()
-                    .unwrap_or_else(|| RemoteError::Server(err.to_string())));
+                return Err(refused.lock().take().unwrap_or_else(|| {
+                    log::warn!("ssh connect failed: {err}");
+                    RemoteError::Server(ServerReason::SshFailed)
+                }));
             }
         };
         sign_in(&mut handle, &user, auth).await?;
@@ -183,7 +183,10 @@ pub(crate) async fn connect(
 fn ssh_error(err: russh::Error) -> RemoteError {
     match err {
         russh::Error::Disconnect | russh::Error::HUP | russh::Error::SendError => RemoteError::Lost,
-        other => RemoteError::Server(other.to_string()),
+        other => {
+            log::warn!("ssh failed: {other}");
+            RemoteError::Server(ServerReason::SshFailed)
+        }
     }
 }
 
@@ -195,14 +198,26 @@ pub(crate) fn sftp_error(err: SftpError) -> RemoteError {
             StatusCode::PermissionDenied => RemoteError::Denied,
             StatusCode::ConnectionLost | StatusCode::NoConnection => RemoteError::Lost,
             _ if status.error_message.to_ascii_lowercase().contains("exist") => RemoteError::Exists,
+            StatusCode::OpUnsupported => RemoteError::Server(ServerReason::UnsupportedOperation),
             _ if status.error_message.is_empty() => {
-                RemoteError::Server(status.status_code.to_string())
+                RemoteError::Server(ServerReason::SftpStatus(status.status_code as u32))
             }
-            _ => RemoteError::Server(status.error_message),
+            _ => {
+                // The server's own words (usually English) go to the log, not the user.
+                log::warn!(
+                    "sftp status {}: {}",
+                    status.status_code as u32,
+                    status.error_message
+                );
+                RemoteError::Server(ServerReason::SftpFailed)
+            }
         },
         SftpError::Timeout => RemoteError::Timeout,
         SftpError::IO(_) => RemoteError::Lost,
-        other => RemoteError::Server(other.to_string()),
+        other => {
+            log::warn!("sftp failed: {other}");
+            RemoteError::Server(ServerReason::SftpFailed)
+        }
     }
 }
 
@@ -218,7 +233,10 @@ async fn sign_in(handle: &mut Handle<Client>, user: &str, auth: &SshAuth) -> Rem
                 return Err(RemoteError::NeedsLogin);
             }
             Err(russh::keys::Error::KeyIsEncrypted) => return Err(RemoteError::LoginFailed),
-            Err(err) => return Err(RemoteError::BadKey(err.to_string())),
+            Err(err) => {
+                log::warn!("key file could not be read: {err}");
+                return Err(RemoteError::BadKey(BadKeyReason::Invalid));
+            }
         };
         if let Some(rsa) = RsaKey::from_openssh(&key) {
             return rsa_sign_in(handle, user, &rsa?).await;

@@ -40,6 +40,6 @@ pub mod testing_mtp;
 #[cfg(windows)]
 pub mod wpd;
 
-pub use error::{HostKey, RemoteError, RemoteResult};
+pub use error::{BadKeyReason, HostKey, RemoteError, RemoteResult, ServerReason};
 pub use hub::{NoProgress, Remotes, RemotesConfig, TransferSink};
 pub use routing::RoutingFs;

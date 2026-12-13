@@ -15,7 +15,7 @@ use russh::keys::ssh_key::public::{KeyData, RsaPublicKey};
 use russh::keys::ssh_key::{Mpint, PrivateKey, PublicKey};
 use russh::keys::{Algorithm, HashAlg};
 
-use crate::error::RemoteError;
+use crate::error::{BadKeyReason, RemoteError};
 
 /// An RSA private key, ready to sign.
 pub(crate) struct RsaKey {
@@ -23,8 +23,10 @@ pub(crate) struct RsaKey {
     public: PublicKey,
 }
 
+/// A ring failure with an RSA key: its text goes to the log, the user hears the reason.
 fn bad(reason: impl std::fmt::Display) -> RemoteError {
-    RemoteError::BadKey(format!("RSA: {reason}"))
+    log::warn!("RSA key could not be used: {reason}");
+    RemoteError::BadKey(BadKeyReason::RsaFailed)
 }
 
 impl RsaKey {
@@ -67,7 +69,7 @@ impl RsaKey {
         );
         let one = BigUint::from(1u8);
         if p <= one || q <= one {
-            return Err(bad("invalid key"));
+            return Err(RemoteError::BadKey(BadKeyReason::RsaInvalid));
         }
         let parts = KeyPairComponents {
             public_key: PublicKeyComponents {
@@ -114,7 +116,7 @@ impl RsaKey {
                 data,
                 &mut signature,
             )
-            .map_err(|_unspecified| bad("signing failed"))?;
+            .map_err(|_unspecified| RemoteError::BadKey(BadKeyReason::RsaSigningFailed))?;
         Ok((name, signature))
     }
 }

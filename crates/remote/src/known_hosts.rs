@@ -10,6 +10,8 @@ use std::path::PathBuf;
 
 use parking_lot::Mutex;
 
+use rust_i18n::t;
+
 use crate::error::HostKey;
 
 /// What known_hosts says about a key.
@@ -204,14 +206,14 @@ impl KnownHosts {
         if !valid_key(host) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "refusing to write this host key to known_hosts",
+                t!("remote.known_hosts_refused").into_owned(),
             ));
         }
         let refuse_revoked = |text: &str| -> io::Result<()> {
             if is_revoked(text, &host.algorithm, &host.key) {
                 Err(io::Error::new(
                     io::ErrorKind::PermissionDenied,
-                    "this host key is revoked in known_hosts",
+                    t!("remote.known_hosts_revoked").into_owned(),
                 ))
             } else {
                 Ok(())

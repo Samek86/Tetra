@@ -30,7 +30,7 @@ use windows::Win32::System::Com::{
 use windows::Win32::System::Variant::VT_DATE;
 use windows::core::{GUID, HRESULT, PCWSTR, PWSTR};
 
-use crate::error::{RemoteError, RemoteResult};
+use crate::error::{RemoteError, RemoteResult, ServerReason};
 use crate::hub::TransferSink;
 use crate::mtp::{Device, DeviceInfo, Object, Portable, device_key, is_portable, segments};
 
@@ -621,7 +621,10 @@ fn wpd_error(err: windows::core::Error) -> RemoteError {
     } else if GONE.contains(&code) {
         RemoteError::DeviceGone
     } else {
-        RemoteError::Server(err.message())
+        {
+            log::warn!("WPD failed: {}", err.message());
+            RemoteError::Server(ServerReason::DeviceFailed(code.0))
+        }
     }
 }
 
