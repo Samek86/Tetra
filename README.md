@@ -56,7 +56,7 @@ Press **Ctrl+Alt+D** and a small popup asks for a name and a group, just like bo
 
 Tabs run down the left edge, where folder names stay readable no matter how many you open. One accent-colored tab marks where you are; the rest stay quiet.
 
-<p align="center"><img src="docs/images-v2/en/photos.png" alt="Vertical tabs and photo wall" width="760"></p>
+<p align="center"><img src="docs/images-v3/en/photos.png" alt="Vertical tabs and photo wall" width="760"></p>
 
 ### 5. A folder tree that follows you
 
@@ -90,7 +90,7 @@ Light and dark themes with the Tetra teal accent (`#0F766E` light / `#2DD4BF` da
 
 First run asks a few things — which file manager you come from, appearance, folder opening, quick-access import — and shows what Tetra adds. Pick your language right there; the whole UI switches instantly.
 
-<p align="center"><img src="docs/images-v2/en/onboarding.png" alt="Welcome screen" width="760"></p>
+<p align="center"><img src="docs/images-v3/en/onboarding.png" alt="Welcome screen" width="760"></p>
 
 <sub>Screenshots captured from Tetra itself with a demo library.</sub>
 

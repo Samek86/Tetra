@@ -56,7 +56,7 @@ Work、Media、Design のように、実際の作業に合わせてフォルダ�
 
 タブは左端に縦に並ぶので、何枚開いてもフォルダ名が読めます。現在地はアクセントカラーのタブひとつだけが示し、他は静かにしています。
 
-<p align="center"><img src="docs/images-v2/en/photos.png" alt="縦タブと写真ウォール" width="760"></p>
+<p align="center"><img src="docs/images-v3/en/photos.png" alt="縦タブと写真ウォール" width="760"></p>
 
 ### 5. ついてくるフォルダツリー
 
@@ -90,7 +90,7 @@ Tetra は Rust 製で、高速な GPUI ファイルエクスプローラー Arke
 
 初回起動時に、以前のファイルマネージャー、外観、フォルダの開き方、クイックアクセスの取り込みをいくつか尋ね、Tetra の追加機能も紹介します。言語はその場で選べて、UI 全体が即座に切り替わります。
 
-<p align="center"><img src="docs/images-v2/en/onboarding.png" alt="ウェルカム画面" width="760"></p>
+<p align="center"><img src="docs/images-v3/en/onboarding.png" alt="ウェルカム画面" width="760"></p>
 
 <sub>スクリーンショットはデモライブラリを使い、Tetra 自身から撮影しました。</sub>
 

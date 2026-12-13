@@ -56,7 +56,7 @@ Work, Media, Design처럼 실제 작업에 맞춰 폴더를 그룹으로 묶을 
 
 탭이 왼쪽 끝에 세로로 나란히 있어 몇 개를 열어도 폴더명이 읽힙니다. 현재 위치는 메인색 탭 하나만 표시하고 나머지는 조용히 둡니다.
 
-<p align="center"><img src="docs/images-v2/en/photos.png" alt="세로 탭과 사진 월" width="760"></p>
+<p align="center"><img src="docs/images-v3/en/photos.png" alt="세로 탭과 사진 월" width="760"></p>
 
 ### 5. 따라다니는 폴더 트리
 
@@ -90,7 +90,7 @@ Tetra는 Rust로 만들었고, 빠른 GPUI 파일 탐색기 Arke 위에 서 있�
 
 첫 실행 때 이전 파일 관리자, 모양, 폴더 열기, 빠른 실행 가져오기를 몇 가지 묻고 Tetra가 더한 기능도 소개합니다. 언어는 그 자리에서 고를 수 있고 UI 전체가 즉시 바뀝니다.
 
-<p align="center"><img src="docs/images-v2/en/onboarding.png" alt="환영 화면" width="760"></p>
+<p align="center"><img src="docs/images-v3/en/onboarding.png" alt="환영 화면" width="760"></p>
 
 <sub>스크린샷은 데모 라이브러리로 Tetra 자체에서 촬영했습니다.</sub>
 
