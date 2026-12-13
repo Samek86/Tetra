@@ -2,7 +2,8 @@
 //!
 //! ```text
 //! cargo xtask change <patch|minor|major> <text> --ja <text> --ko <text> --zh-TW <text>
-//!                    --zh-CN <text> [--de <text> ...]
+//!                    --zh-CN <text> --de <text> --es <text> --fr <text> --pt-BR <text>
+//!                    --ru <text>
 //!                    [--highlight <1-4> [--media <name>]]
 //!                                                 record a change (.changeset/*.md, knope format,
 //!                                                 with the translations; see crates/notes); a
@@ -667,8 +668,8 @@ fn cmd_version() -> Result<()> {
     let missing = untranslated(&changes);
     ensure!(
         missing.is_empty(),
-        "every changeset needs its ja, ko, zh-TW and zh-CN text (Tetra shows the notes in \
-         the user's language); missing:\n  {}",
+        "every changeset needs its text in all nine other languages (Tetra shows the notes \
+         in the user's language); missing:\n  {}",
         missing.join("\n  ")
     );
     let (problems, _) = highlight_report(&root(), &changes, pending_bump(&changes));
@@ -1593,8 +1594,8 @@ mod tests {
         dir
     }
 
-    const CARDS: &str = "---\ndefault: minor\nhighlight: 1\nmedia: cards\n---\n\n# Cards\nWhat's new has cards\n\n<!-- ja -->\n# カード\n新機能ページにカードが付きました\n\n<!-- ko -->\n# 카드\n새로운 기능 페이지에 카드가 생겼습니다\n\n<!-- zh-TW -->\n# 卡片\n新功能頁有卡片\n\n<!-- zh-CN -->\n# 卡片\n新功能页有卡片\n";
-    const FIX: &str = "---\ndefault: patch\n---\n\nA fix\n\n<!-- ja -->\n修正しました\n\n<!-- ko -->\n수정했습니다\n\n<!-- zh-TW -->\n修正\n\n<!-- zh-CN -->\n修复\n";
+    const CARDS: &str = "---\ndefault: minor\nhighlight: 1\nmedia: cards\n---\n\n# Cards\nWhat's new has cards\n\n<!-- ja -->\n# カード\n新機能ページにカードが付きました\n\n<!-- ko -->\n# 카드\n새로운 기능 페이지에 카드가 생겼습니다\n\n<!-- zh-TW -->\n# 卡片\n新功能頁有卡片\n\n<!-- zh-CN -->\n# 卡片\n新功能页有卡片\n\n<!-- de -->\n# Karten\nDie Neuigkeiten haben Karten\n\n<!-- es -->\n# Tarjetas\nLas novedades tienen tarjetas\n\n<!-- fr -->\n# Cartes\nLes nouveautés ont des cartes\n\n<!-- pt-BR -->\n# Cartões\nAs novidades têm cartões\n\n<!-- ru -->\n# Карточки\nВ новостях есть карточки\n";
+    const FIX: &str = "---\ndefault: patch\n---\n\nA fix\n\n<!-- ja -->\n修正しました\n\n<!-- ko -->\n수정했습니다\n\n<!-- zh-TW -->\n修正\n\n<!-- zh-CN -->\n修复\n\n<!-- de -->\nEin Fix\n\n<!-- es -->\nUna corrección\n\n<!-- fr -->\nUne correction\n\n<!-- pt-BR -->\nUma correção\n\n<!-- ru -->\nИсправление\n";
 
     #[test]
     fn ready_highlights_pass_the_checks() {
@@ -1614,7 +1615,7 @@ mod tests {
         let untitled = "---\ndefault: minor\nhighlight: 2\nmedia: big\n---\n\n# Big\nBig one\n\n<!-- zh-TW -->\n大的\n";
         let many = |place: u8| {
             format!(
-                "---\ndefault: minor\nhighlight: {place}\n---\n\n# T\nX\n<!-- ja -->\n# T\nX\n<!-- ko -->\n# T\nX\n<!-- zh-TW -->\n# T\nX\n<!-- zh-CN -->\n# T\nX\n"
+                "---\ndefault: minor\nhighlight: {place}\n---\n\n# T\nX\n<!-- ja -->\n# T\nX\n<!-- ko -->\n# T\nX\n<!-- zh-TW -->\n# T\nX\n<!-- zh-CN -->\n# T\nX\n<!-- de -->\n# T\nX\n<!-- es -->\n# T\nX\n<!-- fr -->\n# T\nX\n<!-- pt-BR -->\n# T\nX\n<!-- ru -->\n# T\nX\n"
             )
         };
         let (three, again, four) = (many(3), many(3), many(4));
@@ -1641,7 +1642,8 @@ mod tests {
             "{all}"
         );
         assert!(
-            all.contains("b.md: no card title") && all.contains("ja, ko, zh-TW, zh-CN"),
+            all.contains("b.md: no card title")
+                && all.contains("ja, ko, zh-TW, zh-CN, de, es, fr, pt-BR, ru"),
             "{all}"
         );
         assert!(all.contains("cards-dark.webp not found"), "{all}");
@@ -1697,10 +1699,9 @@ mod tests {
                 "### ハイライト\n\n- **カード**：新機能ページにカードが付きました <!-- media: cards -->\n"
             )
         );
-        // An optional language without a block: its own headings, the English items.
         let de = read("CHANGELOG.de.md");
         assert!(
-            de.contains("### Highlights\n\n- **Cards**: What's new has cards <!-- media: cards -->\n\n### Neue Funktionen\n\n- What's new has cards\n\n### Fehlerbehebungen\n\n- A fix\n"),
+            de.contains("### Highlights\n\n- **Karten**: Die Neuigkeiten haben Karten <!-- media: cards -->\n\n### Neue Funktionen\n\n- Die Neuigkeiten haben Karten\n\n### Fehlerbehebungen\n\n- Ein Fix\n"),
             "{de}"
         );
         // The app's pictures are this version's alone; the changesets and their folder are gone.

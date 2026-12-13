@@ -38,6 +38,8 @@ celles = "celles"
 Ordner = "Ordner"
 espaces = "espaces"
 FALSO = "FALSO"
+# German article in the xtask changelog test fixture
+Ein = "Ein"
 
 [default.extend-identifiers]
 # "PNGs" is split as PN + Gs
@@ -64,8 +66,10 @@ extend-exclude = [
   "README.ru.md",
   "README.fr.md",
   "README.ko.md",
-  # The changelog translations are prose in other languages (English items in the
-  # not-yet-translated ones are checked in CHANGELOG.md itself).
+  # The changelog translations are prose in other languages (the English text is
+  # checked in CHANGELOG.md itself).
+  # Changesets carry the same nine translations; their English text is checked once
+  # it lands in CHANGELOG.md.
   "CHANGELOG.ja.md",
   "CHANGELOG.ko.md",
   "CHANGELOG.zh-TW.md",
@@ -75,4 +79,5 @@ extend-exclude = [
   "CHANGELOG.fr.md",
   "CHANGELOG.pt-BR.md",
   "CHANGELOG.ru.md",
+  ".changeset",
 ]

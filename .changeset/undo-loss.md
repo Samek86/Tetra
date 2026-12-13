@@ -15,3 +15,18 @@ Closing a tab during a copy, move or delete no longer loses Undo: the finished o
 
 <!-- zh-CN -->
 在复制、移动或删除期间关闭标签页不再丢失撤销：即使窗格已不存在，完成的操作仍会被记录；结果未送达的任务会显示为未知而非完成。中途取消或失败的撤销或重做会保留剩余项目可继续撤销，不再将其丢弃。
+
+<!-- de -->
+Das Schließen einer Registerkarte während eines Kopier-, Verschiebe- oder Löschvorgangs führt nicht mehr zum Verlust von „Rückgängig“: Der abgeschlossene Vorgang wird auch dann aufgezeichnet, wenn sein Bereich nicht mehr vorhanden ist, und ein Auftrag, dessen Ergebnis nie eintrifft, wird als unbekannt statt als abgeschlossen angezeigt. Bricht ein Rückgängig- oder Wiederholungsvorgang mittendrin ab oder schlägt er fehl, bleiben die übrigen Elemente rückgängig machbar, statt verworfen zu werden.
+
+<!-- es -->
+Cerrar una pestaña durante una copia, un movimiento o una eliminación ya no hace perder Deshacer: la operación finalizada se registra aunque su panel ya no exista, y un trabajo cuyo resultado no llega nunca se muestra como desconocido en lugar de completado. Si se cancela o falla una operación de Deshacer o Rehacer a medias, los elementos restantes se conservan y se pueden deshacer, en lugar de descartarse.
+
+<!-- fr -->
+La fermeture d’un onglet pendant une copie, un déplacement ou une suppression ne fait plus perdre la possibilité d’annuler : l’opération terminée est enregistrée même si son volet a disparu, et une tâche dont le résultat n’arrive jamais s’affiche comme inconnue au lieu de terminée. L’annulation ou l’échec en cours de route d’une opération Annuler ou Rétablir conserve les éléments restants annulables au lieu de les abandonner.
+
+<!-- pt-BR -->
+Fechar uma guia durante uma cópia, movimentação ou exclusão não perde mais o Desfazer: a operação concluída é registrada mesmo que seu painel não exista mais, e um trabalho cujo resultado nunca chega é mostrado como desconhecido, em vez de concluído. Cancelar ou falhar um Desfazer ou Refazer pela metade mantém os itens restantes passíveis de desfazer, em vez de descartá-los.
+
+<!-- ru -->
+Закрытие вкладки во время копирования, перемещения или удаления больше не приводит к потере отмены: завершенная операция регистрируется, даже если ее область закрыта, а задание, результат которого так и не поступил, отображается как неизвестное, а не выполненное. Если отмена или повтор прерываются или завершаются сбоем на полпути, оставшиеся элементы сохраняют возможность отмены, а не отбрасываются.

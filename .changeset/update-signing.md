@@ -15,3 +15,18 @@ Updates are now verified with Tetra's own signing key: a downloaded update insta
 
 <!-- zh-CN -->
 更新现在以 Tetra 自己的签名密钥验证：下载的更新只有具备 Tetra 内置密钥的有效 minisign 签名才会安装，无论等待多久，安装前都会再次验证。直接下载必须来自 GitHub，更新下载会在 GitHub 报告的大小（上限 512 MiB）停止。README 与 system-changes 现在正确说明每小时的更新检查；可在设置中关闭。
+
+<!-- de -->
+Updates werden jetzt mit Tetras eigenem Signaturschlüssel überprüft: Ein heruntergeladenes Update wird nur mit einer gültigen minisign-Signatur des in Tetra integrierten Schlüssels installiert, die vor der Installation erneut geprüft wird, unabhängig davon, wie lange es zuvor bereits bereitlag. Direkte Downloads müssen von GitHub stammen, und der Download eines Updates wird bei Erreichen der von GitHub gemeldeten Größe abgebrochen (höchstens 512 MiB). Die README-Datei und die Hinweise zu Systemänderungen beschreiben die stündliche Updateprüfung jetzt korrekt; sie kann in den Einstellungen deaktiviert werden.
+
+<!-- es -->
+Las actualizaciones ahora se verifican con la propia clave de firma de Tetra: una actualización descargada solo se instala con una firma minisign válida de la clave integrada en Tetra, y esta se vuelve a comprobar antes de instalarla, independientemente del tiempo que haya esperado. Las descargas directas deben proceder de GitHub, y la descarga de una actualización se detiene al alcanzar el tamaño indicado por GitHub (512 MiB como máximo). El README y las notas de cambios del sistema ahora describen con precisión la comprobación de actualizaciones cada hora; esta puede desactivarse en Configuración.
+
+<!-- fr -->
+Les mises à jour sont désormais vérifiées avec la clé de signature propre à Tetra : une mise à jour téléchargée n’est installée qu’avec une signature minisign valide émise par la clé intégrée à Tetra, vérifiée à nouveau avant l’installation, quel que soit le temps pendant lequel elle est restée en attente. Les téléchargements directs doivent provenir de GitHub et le téléchargement d’une mise à jour s’arrête à la taille indiquée par GitHub (512 Mio au maximum). Le README et les notes sur les modifications système décrivent désormais avec exactitude la recherche de mises à jour effectuée toutes les heures ; elle peut être désactivée dans Paramètres.
+
+<!-- pt-BR -->
+As atualizações agora são verificadas com a própria chave de assinatura do Tetra: uma atualização baixada só é instalada com uma assinatura minisign válida da chave incorporada ao Tetra, verificada novamente antes da instalação, independentemente do tempo de espera. Downloads diretos devem vir do GitHub, e o download de uma atualização é interrompido ao atingir o tamanho informado pelo GitHub (512 MiB no máximo). O README e as notas de alterações do sistema agora descrevem com precisão a verificação horária de atualizações; ela pode ser desativada nas Configurações.
+
+<!-- ru -->
+Обновления теперь проверяются с помощью собственного ключа подписи Tetra: загруженное обновление устанавливается только при наличии действительной подписи minisign, созданной ключом, встроенным в Tetra, которая повторно проверяется перед установкой, сколько бы времени обновление ни ожидало. Прямые загрузки должны выполняться с GitHub, а загрузка обновления прекращается по достижении размера, сообщённого GitHub (не более 512 MiB). README и заметки об изменениях в системе теперь точно описывают ежечасную проверку обновлений; её можно отключить в разделе «Параметры».

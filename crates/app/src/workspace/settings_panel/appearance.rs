@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use arke_core::format::format_percent;
 use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, FocusHandle, Focusable as _, SharedString,
     Window, div, prelude::*, px, svg,
@@ -201,7 +202,7 @@ pub(super) fn ui_scale(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyEleme
         None,
         choice(
             "ui-scale",
-            &theme::SCALES.map(|pct| (pct, Cow::Owned(format!("{pct}%")))),
+            &theme::SCALES.map(|pct| (pct, Cow::Owned(format_percent(f64::from(pct), 0)))),
             p.s.ui_scale,
             |st, v: u32| st.ui_scale = v,
             p.ui,
@@ -732,7 +733,7 @@ fn background_body(
                             div()
                                 .w(crate::theme::scaled_px(40.))
                                 .text_color(theme::text_muted())
-                                .child(format!("{opacity}%")),
+                                .child(format_percent(f64::from(opacity), 0)),
                         ),
                 )
                 .child(

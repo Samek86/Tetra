@@ -10,11 +10,54 @@
 //! [`jpeg_candidates`]). Camera raw files are TIFF files with their own signatures (Olympus `IIRO`,
 //! Panasonic `IIU`), which are read the same way.
 
+/// When a photo was taken, as EXIF wrote it; displayed in the UI language's date order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TakenAt {
+    /// The day, when it parses as one.
+    pub date: Option<CaptureDate>,
+    /// Hour and minute, when written and in range.
+    pub time: Option<(u8, u8)>,
+    /// The raw text, shown only when nothing parses.
+    pub raw: String,
+}
+
+impl TakenAt {
+    fn parse(raw: &str) -> Self {
+        let date = CaptureDate::parse(raw);
+        let time = (|| {
+            let hour: u8 = raw.get(11..13)?.parse().ok()?;
+            let minute: u8 = raw.get(14..16)?.parse().ok()?;
+            (hour < 24 && minute < 60).then_some((hour, minute))
+        })();
+        Self {
+            date,
+            time,
+            raw: raw.trim().to_owned(),
+        }
+    }
+
+    /// `2026/05/01 13:22` in English/Japanese/Korean/Chinese, `01.05.2026 13:22` in
+    /// German/Russian, `01/05/2026 13:22` in Spanish/French/Portuguese.
+    #[must_use]
+    pub fn display(&self, format: &crate::locale_format::LocaleFormat) -> String {
+        match (self.date, self.time) {
+            (Some(d), Some((h, m))) => {
+                format!(
+                    "{} {h:02}:{m:02}",
+                    format.date(i32::from(d.year), u32::from(d.month), u32::from(d.day))
+                )
+            }
+            (Some(d), None) => format.date(i32::from(d.year), u32::from(d.month), u32::from(d.day)),
+            _ => self.raw.clone(),
+        }
+    }
+}
+
 /// Formatted capture info for the preview.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PhotoInfo {
-    /// "2026-05-01 13:22"
-    pub taken: Option<String>,
+    /// When it was taken; call `display` with the UI language's conventions.
+    pub taken: Option<TakenAt>,
     /// "Apple iPhone 15 Pro"
     pub camera: Option<String>,
     /// Lens model, e.g. "iPhone 15 Pro back camera 6.86mm f/1.78".
@@ -285,7 +328,7 @@ pub fn parse(raw: &[u8]) -> Option<PhotoInfo> {
     };
     let taken = find(&exif, DATE_TAKEN)
         .and_then(|f| tiff.ascii(f))
-        .map(|d| format_date(&d));
+        .map(|d| TakenAt::parse(&d));
     let lens = find(&exif, LENS_MODEL).and_then(|f| tiff.ascii(f));
 
     let mut parts: Vec<String> = Vec::new();
@@ -399,19 +442,6 @@ pub fn jpeg_candidates(head: &[u8]) -> Vec<(u64, u64)> {
     out
 }
 
-/// "2026:05:01 13:22:10" -> "2026-05-01 13:22"
-fn format_date(raw: &str) -> String {
-    let mut out = raw.to_owned();
-    if raw.len() >= 10 && raw.as_bytes()[4] == b':' && raw.as_bytes()[7] == b':' {
-        out.replace_range(4..5, "-");
-        out.replace_range(7..8, "-");
-    }
-    if out.len() >= 16 && out.is_char_boundary(16) {
-        out.truncate(16);
-    }
-    out
-}
-
 /// 1/125 s, 0.5 s, 2 s
 fn format_exposure(n: u32, d: u32) -> String {
     if n == 0 {
@@ -521,7 +551,19 @@ mod tests {
     #[test]
     fn reads_the_fields_we_show() {
         let info = parse(&sample()).unwrap();
-        assert_eq!(info.taken.as_deref(), Some("2026-05-01 13:22"));
+        let taken = info.taken.as_ref().unwrap();
+        assert_eq!(
+            taken.display(&crate::locale_format::for_locale("en")),
+            "2026/05/01 13:22"
+        );
+        assert_eq!(
+            taken.display(&crate::locale_format::for_locale("de")),
+            "01.05.2026 13:22"
+        );
+        assert_eq!(
+            taken.display(&crate::locale_format::for_locale("fr")),
+            "01/05/2026 13:22"
+        );
         assert_eq!(info.camera.as_deref(), Some("Canon EOS R6"));
         assert_eq!(info.lens.as_deref(), Some("RF24-105mm"));
         assert_eq!(

@@ -15,3 +15,18 @@ Automatic update checks now run at most once a day — at startup or while Tetra
 
 <!-- zh-CN -->
 自动更新检查现在每天最多一次（启动时或持续运行期间，距上次检查满一天后先到者），不再约每小时检查。手动检查保持不变，随时可用。
+
+<!-- de -->
+Automatische Updateprüfungen finden jetzt höchstens einmal täglich statt — beim Start oder während Tetra weiterläuft, je nachdem, was nach Ablauf eines Tages zuerst eintritt —, statt etwa einmal pro Stunde. Die manuelle Prüfung funktioniert wie bisher jederzeit.
+
+<!-- es -->
+Las comprobaciones automáticas de actualizaciones ahora se ejecutan como máximo una vez al día —al arrancar Tetra o mientras sigue en ejecución, lo que ocurra primero una vez transcurrido un día—, en lugar de aproximadamente una vez por hora. La comprobación manual funciona como antes, en cualquier momento.
+
+<!-- fr -->
+Les recherches automatiques de mises à jour s’effectuent désormais au maximum une fois par jour — au démarrage ou pendant que Tetra reste ouvert, selon ce qui se produit en premier après un délai d’un jour — au lieu d’environ une fois par heure. La vérification manuelle fonctionne comme auparavant, à tout moment.
+
+<!-- pt-BR -->
+As verificações automáticas de atualizações agora ocorrem no máximo uma vez por dia — na inicialização ou enquanto o Tetra permanece em execução, o que ocorrer primeiro depois de decorrido um dia — em vez de aproximadamente uma vez por hora. A verificação manual funciona como antes, a qualquer momento.
+
+<!-- ru -->
+Автоматическая проверка обновлений теперь выполняется не чаще одного раза в день — при запуске или во время работы Tetra, в зависимости от того, что произойдёт первым по истечении суток, — вместо примерно одного раза в час. Проверка вручную по-прежнему доступна в любое время.

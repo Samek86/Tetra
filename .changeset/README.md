@@ -1,10 +1,10 @@
 # Changesets
 
 One file per user-visible change (the changesets and knope format), in English with a
-Japanese, Korean, Traditional Chinese and Simplified Chinese translation, since Tetra shows
-the notes in the user's language (Settings › About › What's new). The other UI languages
-(German, Spanish, French, Brazilian Portuguese, Russian) may be added the same way; without
-a block they read in English under their own section headings:
+translation into every other UI language (Japanese, Korean, Traditional Chinese, Simplified
+Chinese, German, Spanish, French, Brazilian Portuguese, Russian), since Tetra shows the notes
+in the user's language (Settings › About › What's new). A release refuses a changeset that is
+missing any of them:
 
 ```md
 ---
@@ -30,10 +30,9 @@ Registerkarten lassen sich durch Ziehen neu anordnen
 ```
 
 `default` is `patch` (fix), `minor` (feature) or `major` (breaking). Create one with
-`cargo xtask change minor "..." --ja "..." --ko "..." --zh-TW "..." --zh-CN "..."` (any of
-`--de`, `--es`, `--fr`, `--pt-BR`, `--ru` may be added); `cargo xtask status` lists the ones
-still missing a required translation (ja, ko, zh-TW, zh-CN) and how many would read in English
-in each optional language, and `cargo xtask version` (which needs the required ones) writes
+`cargo xtask change minor "..." --ja "..." --ko "..." --zh-TW "..." --zh-CN "..." --de "..."
+--es "..." --fr "..." --pt-BR "..." --ru "..."`; `cargo xtask status` lists the ones still
+missing a translation, and `cargo xtask version` (which needs them all) writes
 them into `CHANGELOG.md` and one `CHANGELOG.<lang>.md` per UI language and deletes them.
 
 ## Highlights

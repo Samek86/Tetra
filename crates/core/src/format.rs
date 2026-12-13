@@ -38,6 +38,12 @@ pub fn format_fixed(value: f64, decimals: usize) -> String {
     locale_format().fixed(value, decimals)
 }
 
+/// `value` as a percentage in the UI language (`38%`, French `38 %`), for display.
+#[must_use]
+pub fn format_percent(value: f64, decimals: usize) -> String {
+    locale_format().percent(value, decimals)
+}
+
 /// File size in base 1000 if `decimal`, otherwise 1024.
 pub fn format_size_base(bytes: u64, decimal: bool) -> String {
     format_size_in(bytes, decimal, &locale_format())

@@ -9,6 +9,7 @@
 
 use std::borrow::Cow;
 
+use arke_core::format::format_percent;
 use gpui::{AnyElement, Context, div, prelude::*};
 use rust_i18n::t;
 
@@ -663,7 +664,10 @@ pub(super) static ROWS: &[Row] = &[
         appearance::ui_scale,
     )
     .words(&["settings.words_ui_scale"])
-    .holds(plain!(ui_scale, |s| Cow::Owned(format!("{}%", s.ui_scale)))),
+    .holds(plain!(ui_scale, |s| Cow::Owned(format_percent(
+        f64::from(s.ui_scale),
+        0
+    )))),
     Row::new(
         (P::Appearance, G::Type, 30),
         "density",

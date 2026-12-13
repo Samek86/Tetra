@@ -15,3 +15,18 @@ Alt+Z 不再執行剪貼簿中的程式：複製的程式、指令碼或捷徑�
 
 <!-- zh-CN -->
 Alt+Z 不再运行剪贴板中的程序：复制的程序、脚本或快捷方式会改为打开其文件夹并选中该文件，不会直接执行。集成 API 现在只允许导航与视图类命令；终端（包括管理员终端）、打开所选项目、剪贴板命令、重命名与关闭标签页或窗格都会被拒绝。
+
+<!-- de -->
+Alt+Z führt keine Programme mehr aus der Zwischenablage aus: Bei einem kopierten Programm, Skript oder einer Verknüpfung wird jetzt der zugehörige Ordner mit ausgewählter Datei geöffnet, statt es auszuführen. Die Integrations-API führt nur noch Navigations- und Ansichts Befehle aus einer Positivliste aus; Terminals (einschließlich Administratorteminal), das Öffnen der Auswahl, Zwischenablagebefehle, Umbenennen sowie das Schließen von Registerkarten oder Bereichen werden abgelehnt.
+
+<!-- es -->
+Alt+Z ya no ejecuta programas desde el Portapapeles: un programa, script o acceso directo copiado abre su carpeta con el archivo seleccionado en lugar de ejecutarlo. La API de integración ahora solo ejecuta los comandos de navegación y visualización incluidos en una lista de permitidos; se rechazan los terminales (incluido el terminal de administrador), la apertura de la selección, los comandos del Portapapeles, el cambio de nombre y el cierre de pestañas o paneles.
+
+<!-- fr -->
+Alt+Z n’exécute plus les programmes du Presse-papiers : un programme, un script ou un raccourci copié ouvre le dossier qui le contient en sélectionnant le fichier au lieu de l’exécuter. L’API d’intégration n’exécute désormais que les commandes de navigation et d’affichage figurant sur une liste d’autorisation ; les terminaux (y compris le terminal administrateur), l’ouverture de la sélection, les commandes du Presse-papiers, le renommage et la fermeture d’onglets ou de volets sont refusés.
+
+<!-- pt-BR -->
+Alt+Z não executa mais programas da área de transferência: um programa, script ou atalho copiado abre a própria pasta com o arquivo selecionado, em vez de executá-lo. A API de integração agora executa apenas uma lista de permissões de comandos de navegação e exibição; terminais (incluindo o terminal de administrador), abertura da seleção, comandos da área de transferência, renomeação e fechamento de guias ou painéis são recusados.
+
+<!-- ru -->
+Alt+Z больше не запускает программы из буфера обмена: для скопированной программы, сценария или ярлыка открывается его папка с выделенным файлом, а не выполняется запуск. API интеграции теперь выполняет только команды навигации и просмотра из списка разрешенных; терминалы (включая терминал администратора), открытие выделенных объектов, команды буфера обмена, переименование и закрытие вкладок или областей запрещены.

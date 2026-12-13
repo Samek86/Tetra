@@ -12,7 +12,7 @@ use std::sync::Arc;
 use arke_core::Entry;
 use arke_core::archive::{ArchiveListing, archive_kind};
 use arke_core::filetype::{FileKind, file_kind, known_kind};
-use arke_core::format::{format_size, type_label};
+use arke_core::format::{format_size, locale_format, type_label};
 use arke_core::text::TextEncoding;
 use gpui::{
     AnyElement, Bounds, ClickEvent, Context, MouseDownEvent, MouseMoveEvent, ObjectFit, Pixels,
@@ -685,8 +685,13 @@ impl PreviewPane {
                 format!("{width} × {height}"),
             ));
             if let Some(info) = info {
+                if let Some(taken) = &info.taken {
+                    rows.push((
+                        t!("preview.taken").into_owned(),
+                        taken.display(&locale_format()),
+                    ));
+                }
                 for (key, value) in [
-                    ("preview.taken", &info.taken),
                     ("preview.camera", &info.camera),
                     ("preview.lens", &info.lens),
                     ("preview.exposure", &info.exposure),

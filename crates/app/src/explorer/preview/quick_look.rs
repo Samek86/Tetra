@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use arke_core::Entry;
 use arke_core::filetype::{FileKind, file_kind, known_kind};
-use arke_core::format::{format_size, type_label};
+use arke_core::format::{format_percent, format_size, type_label};
 use arke_core::text::TextEncoding;
 use gpui::{
     AnyElement, Bounds, ClickEvent, Context, DispatchPhase, MouseButton, MouseDownEvent,
@@ -260,7 +260,7 @@ impl PreviewPane {
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.reset_doc_zoom(cx);
                     }))
-                    .child(format!("{:.0}%", self.doc_zoom() * 100.)),
+                    .child(format_percent(f64::from(self.doc_zoom()) * 100., 0)),
             ),
             true,
         ))
@@ -402,7 +402,7 @@ impl PreviewPane {
         use crate::workspace::TooltipBelowExt as _;
         let actual = actual_size(width, height, scale);
         let label = if self.previewer.zoom.on {
-            format!("{:.0}%", self.previewer.zoom.scale * 100.)
+            format_percent(f64::from(self.previewer.zoom.scale) * 100., 0)
         } else {
             let shown = shown_rect(
                 Bounds::new(Point::default(), self.look_area()),
@@ -412,9 +412,13 @@ impl PreviewPane {
             );
             let percent = shown.size.width / actual.width * 100.;
             if percent >= 99.5 {
-                "100%".to_owned()
+                format_percent(100., 0)
             } else {
-                format!("{} · {percent:.0}%", t!("preview.zoom_fit"))
+                format!(
+                    "{} · {}",
+                    t!("preview.zoom_fit"),
+                    format_percent(f64::from(percent), 0)
+                )
             }
         };
         let tip = SharedString::from(t!("preview.zoom_tip").into_owned());

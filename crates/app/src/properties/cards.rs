@@ -3,7 +3,7 @@
 
 use arke_core::dirsize::Category;
 use arke_core::filetype::FileKind;
-use arke_core::format::format_size;
+use arke_core::format::{format_percent, format_size};
 use gpui::{
     AnyElement, App, ClickEvent, Context, SharedString, Window, div, prelude::*, px, relative, svg,
 };
@@ -488,7 +488,10 @@ impl Properties {
                 .flex()
                 .items_center()
                 .gap(theme::s_12())
-                .child(text_value("props-hash-progress", format!("{percent}%")))
+                .child(text_value(
+                    "props-hash-progress",
+                    format_percent(f64::from(*percent), 0),
+                ))
                 .child(link(
                     "props-hash-cancel",
                     t!("props.cancel").to_string(),

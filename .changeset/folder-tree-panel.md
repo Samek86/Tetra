@@ -15,3 +15,18 @@ A folder tree column can be shown beside the panes (Ctrl+Shift+E, or Settings �
 
 <!-- zh-CN -->
 可以在窗格旁显示文件夹树栏（Ctrl+Shift+E，或「设置 › 侧边栏与主页」）。就像文件资源管理器的导航窗格一样，它会跟随当前活动窗格的文件夹展开，单击文件夹就会在活动窗格中打开。拖动边缘可调整宽度，双击边缘可恢复默认宽度。
+
+<!-- de -->
+Neben den Bereichen kann eine Ordnerstruktur-Spalte angezeigt werden (Ctrl+Shift+E oder Einstellungen › Seitenleiste und Start). Wie der Navigationsbereich des Datei-Explorers folgt sie dem Ordner des aktiven Bereichs, öffnet die Ordner bis zu diesem und öffnet einen Ordner per Klick im aktiven Bereich. Die Breite lässt sich durch Ziehen am Rand ändern, ein Doppelklick auf den Rand stellt die Standardbreite wieder her.
+
+<!-- es -->
+Se puede mostrar una columna con el árbol de carpetas junto a los paneles (Ctrl+Shift+E o Configuración › Barra lateral e Inicio). Como el panel de navegación del Explorador de archivos, sigue la carpeta del panel activo, expande las carpetas hasta llegar a ella y abre una carpeta en el panel activo al hacer clic en ella. Arrastra el borde para cambiar el tamaño y haz doble clic en él para usar el ancho predeterminado.
+
+<!-- fr -->
+Une colonne d’arborescence des dossiers peut être affichée à côté des volets (Ctrl+Shift+E, ou Paramètres › Barre latérale et Accueil). Comme le volet de navigation de l’Explorateur de fichiers, elle suit le dossier du volet actif, développe les dossiers jusqu’à lui et ouvre un dossier dans le volet actif lorsque vous cliquez dessus. Faites glisser son bord pour la redimensionner, ou double-cliquez sur le bord pour rétablir la largeur par défaut.
+
+<!-- pt-BR -->
+Uma coluna de árvore de pastas pode ser exibida ao lado dos painéis (Ctrl+Shift+E ou Configurações › Barra lateral e Início). Como o painel de navegação do Explorador de Arquivos, ela acompanha a pasta do painel ativo, expande as pastas até ela e abre uma pasta no painel ativo ao ser clicada. Arraste sua borda para redimensioná-la ou clique duas vezes na borda para restaurar a largura padrão.
+
+<!-- ru -->
+Рядом с областями можно отобразить столбец дерева папок (Ctrl+Shift+E или «Параметры» › «Боковая панель и Главная»). Как и область навигации Проводника, оно следует за папкой активной области, раскрывает папки на пути к ней и открывает папку в активной области по щелчку. Перетаскивайте край для изменения ширины, а двойной щелчок по краю восстанавливает ширину по умолчанию.

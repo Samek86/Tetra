@@ -15,3 +15,18 @@ What's new, the installer and the search service description now speak all ten U
 
 <!-- zh-CN -->
 新功能页面、安装程序和搜索服务说明现在支持全部十种 UI 语言：发行说明已翻译成日文和韩文（其他语言在翻译完成前，标题使用该语言、内容保持英文），安装程序可选日文、韩文、德文、西班牙文、法文、巴西葡萄牙文和俄文，Tetra Index 服务说明会以安装服务时 Tetra 使用的语言写入
+
+<!-- de -->
+„Was ist neu“, das Installationsprogramm und die Beschreibung des Suchdiensts sind jetzt in allen zehn UI-Sprachen verfügbar: Versionshinweise werden ins Japanische und Koreanische übersetzt (die anderen Sprachen behalten bis zur Übersetzung englische Einträge unter ihren eigenen Überschriften bei), Setup bietet Japanisch, Koreanisch, Deutsch, Spanisch, Französisch, brasilianisches Portugiesisch und Russisch, und die Dienstbeschreibung von Tetra Index wird in der Sprache verfasst, die Tetra bei der Installation des Dienstes verwendet hat
+
+<!-- es -->
+Novedades, el instalador y la descripción del servicio de búsqueda ahora están disponibles en los diez idiomas de la interfaz de usuario: las notas de la versión se han traducido al japonés y al coreano (los demás idiomas mantienen los elementos en inglés bajo sus propios encabezados hasta que se traduzcan), el programa de instalación ofrece japonés, coreano, alemán, español, francés, portugués de Brasil y ruso, y la descripción del servicio Tetra Index está escrita en el idioma que Tetra estaba usando cuando se instaló el servicio
+
+<!-- fr -->
+Les nouveautés, le programme d’installation et la description du service de recherche sont désormais disponibles dans les dix langues de l’interface utilisateur : les notes de publication sont traduites en japonais et en coréen (les autres langues conservent les éléments en anglais sous leurs propres titres jusqu’à leur traduction), le programme d’installation propose le japonais, le coréen, l’allemand, l’espagnol, le français, le portugais brésilien et le russe, et la description du service Tetra Index est rédigée dans la langue qu’utilisait Tetra lors de l’installation du service
+
+<!-- pt-BR -->
+Novidades, o instalador e a descrição do serviço de pesquisa agora estão disponíveis em todos os dez idiomas da interface: as notas de versão são traduzidas para japonês e coreano (os outros idiomas mantêm itens em inglês sob seus próprios títulos até que sejam traduzidos), a Instalação oferece japonês, coreano, alemão, espanhol, francês, português do Brasil e russo, e a descrição do serviço Tetra Index é gravada no idioma que o Tetra estava usando quando o serviço foi instalado
+
+<!-- ru -->
+Раздел «Что нового», программа установки и описание службы поиска теперь доступны на всех десяти языках интерфейса: примечания к выпуску переведены на японский и корейский (в остальных языках до перевода под локализованными заголовками сохраняются английские пункты), программа установки предлагает японский, корейский, немецкий, испанский, французский, бразильский португальский и русский языки, а описание службы Tetra Index составляется на языке, который использовался в Tetra при установке службы

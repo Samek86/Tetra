@@ -19,3 +19,18 @@ the width you dragged it to.
 
 <!-- zh-CN -->
 垂直标签页标题改为显示 Tetra 徽标，不再显示标签页文字，原来的工作区与「标签页移到顶部」按钮改由菜单和顶栏提供。标题新增的切换按钮可把垂直标签栏收起为窄窄的标签图标栏（保留当前标签、固定标签和工具提示），再展开还原；该选择会被记住，标签栏之前拖拽的宽度也会保留。
+
+<!-- de -->
+Die Überschrift der vertikalen Registerkarten zeigt das Tetra-Logo anstelle des Texts „Registerkarten“, und die Schaltflächen für Arbeitsbereiche und Registerkarten oben wurden in die Menüs und die obere Leiste verschoben. Ein neuer Umschalter in der Überschrift reduziert die vertikale Registerkartenspalte auf eine schmale Leiste mit Registerkartensymbolen (mit der aktiven Registerkarte, angehefteten Registerkarten und QuickInfos) und erweitert sie wieder; die Auswahl wird gespeichert. Die Registerkartenspalte behält außerdem die durch Ziehen festgelegte Breite bei.
+
+<!-- es -->
+El encabezado de las pestañas verticales muestra el logotipo de Tetra en lugar del texto Pestañas, y sus botones de áreas de trabajo y de pestañas en la parte superior se han trasladado a los menús y a la franja superior. Un nuevo conmutador en el encabezado contrae la columna de pestañas verticales en una barra estrecha de iconos de pestañas (con la pestaña activa, las pestañas ancladas y la información sobre herramientas) y la vuelve a expandir; se recuerda la elección. La columna de pestañas también conserva el ancho definido al arrastrarla.
+
+<!-- fr -->
+L’en-tête des onglets verticaux affiche le logo Tetra à la place du texte « Onglets », et les boutons Espaces de travail et Onglets en haut ont été déplacés vers les menus et le bandeau supérieur. Un nouveau bouton bascule dans l’en-tête permet de réduire la colonne d’onglets verticaux à une bande étroite d’icônes d’onglets (avec l’onglet actif, les onglets épinglés et les info-bulles), puis de la rétablir ; le choix est mémorisé. La colonne d’onglets conserve également la largeur que vous lui avez donnée en la faisant glisser.
+
+<!-- pt-BR -->
+O cabeçalho das guias verticais mostra o logotipo do Tetra em vez do texto Guias, e seus botões de espaços de trabalho e de guias na parte superior foram movidos para os menus e para a faixa superior. Um novo botão de alternância no cabeçalho recolhe a coluna de guias verticais para uma faixa estreita de ícones de guias (com a guia ativa, as guias fixadas e as dicas de ferramenta) e a expande novamente; a escolha é lembrada. A coluna de guias também mantém a largura para a qual você a arrastou.
+
+<!-- ru -->
+В заголовке вертикальных вкладок теперь отображается логотип Tetra вместо надписи «Вкладки», а кнопки рабочих областей и вкладок сверху перемещены в меню и на верхнюю полосу. Новый переключатель в заголовке сворачивает столбец вертикальных вкладок в узкую панель со значками вкладок (с активной и закреплёнными вкладками и всплывающими подсказками) и снова разворачивает его; выбор запоминается. Столбец вкладок также сохраняет ширину, заданную перетаскиванием.

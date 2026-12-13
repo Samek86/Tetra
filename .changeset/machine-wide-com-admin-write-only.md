@@ -15,3 +15,18 @@ default: patch
 
 <!-- zh-CN -->
 “用 Tetra 打开文件夹”不再从单用户安装把 Tetra 注册到整台电脑，也不再为此要求管理员批准：那样的注册会让所有账户指向一个单用户就能替换的 exe。单用户安装时，以管理员身份运行的程序仍会用文件资源管理器打开（设置里会说明，改为所有用户安装即可改变）；所有用户安装的注册现在也会明定谁可以启动和调用 Tetra 的 COM 类，不再交给电脑的默认值
+
+<!-- de -->
+„Ordner in Tetra öffnen“ registriert Tetra bei einer benutzerbezogenen Installation nicht mehr computerweit und fordert dafür nie eine Administratorgenehmigung an: Diese Registrierung hätte für jedes Konto auf eine EXE-Datei verwiesen, die ein einzelner Benutzer ersetzen kann. Als Administrator ausgeführte Programme öffnen bei einer benutzerbezogenen Installation weiterhin den Datei-Explorer (die Einstellungen weisen darauf hin, eine Installation für alle Benutzer ändert dies); die Registrierung für alle Benutzer legt jetzt außerdem fest, wer die COM-Klasse von Tetra starten und aufrufen darf, statt dies den Standardeinstellungen des Computers zu überlassen.
+
+<!-- es -->
+"Abrir carpetas en Tetra" ya no registra Tetra en todo el equipo desde una instalación por usuario, ni solicita nunca aprobación de administrador para hacerlo: ese registro habría hecho que todas las cuentas apuntaran a un archivo exe que un usuario puede sustituir. Los programas ejecutados como administrador siguen abriendo el Explorador de archivos con una instalación por usuario (Configuración lo indica, y una instalación para todos los usuarios lo cambia); el registro para todos los usuarios ahora también especifica quién puede iniciar y llamar a la clase COM de Tetra, en lugar de dejarlo en manos de los valores predeterminados del equipo
+
+<!-- fr -->
+« Ouvrir les dossiers dans Tetra » n’inscrit plus Tetra à l’échelle de l’ordinateur à partir d’une installation par utilisateur et ne demande jamais d’approbation d’administrateur à cette fin : cette inscription aurait dirigé chaque compte vers un exe qu’un seul utilisateur peut remplacer. Les programmes exécutés en tant qu’administrateur continuent d’ouvrir l’Explorateur de fichiers pour une installation par utilisateur (Paramètres l’indique, et une installation pour tous les utilisateurs modifie ce comportement) ; l’inscription pour tous les utilisateurs précise désormais aussi qui peut démarrer et appeler la classe COM de Tetra au lieu de s’en remettre aux valeurs par défaut de l’ordinateur
+
+<!-- pt-BR -->
+"Abrir pastas no Tetra" não registra mais o Tetra em todo o computador a partir de uma instalação por usuário e nunca solicita aprovação do administrador para isso: esse registro faria todas as contas apontarem para um exe que um usuário pode substituir. Os programas executados como administrador continuam abrindo o Explorador de Arquivos em uma instalação por usuário (Configurações informa isso, e uma instalação para todos os usuários altera esse comportamento); o registro para todos os usuários agora também especifica quem pode iniciar e chamar a classe COM do Tetra, em vez de deixar isso para os padrões do computador
+
+<!-- ru -->
+Команда «Открывать папки в Tetra» при установке для отдельного пользователя больше не регистрирует Tetra на уровне всего компьютера и никогда не запрашивает для этого подтверждение администратора: такая регистрация направила бы все учетные записи к exe-файлу, который может заменить один пользователь. Программы, запущенные от имени администратора, по-прежнему открывают Проводник при установке для отдельного пользователя (это указано в параметрах, а установка для всех пользователей меняет это поведение); при регистрации для всех пользователей теперь также указывается, кто может запускать и вызывать COM-класс Tetra, вместо использования общесистемных значений по умолчанию.

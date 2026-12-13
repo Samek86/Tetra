@@ -1,10 +1,18 @@
 # Änderungsverlauf
 
-Wird von `cargo xtask version` aus den Dateien in `.changeset/` erzeugt. Noch nicht übersetzte Einträge erscheinen auf Englisch; die englische Fassung ist [CHANGELOG.md](CHANGELOG.md).
+Wird von `cargo xtask version` aus den Dateien in `.changeset/` erzeugt. Die englische Fassung ist [CHANGELOG.md](CHANGELOG.md).
+
+## 0.1.2 (2026-12-14)
+
+### Fehlerbehebungen
+
+- „Neuigkeiten“ jetzt in allen zehn Sprachen: Die Änderungsprotokolle auf Deutsch, Spanisch, Französisch, brasilianischem Portugiesisch und Russisch sind vollständig übersetzt, ohne Rückgriff auf die englische Fassung, und jede künftige Änderung muss vor einer Veröffentlichung in alle neun anderen Sprachen übersetzt werden
+- Das Aufnahmedatum eines Fotos in der Vorschau und in den Eigenschaften richtet sich nach der Datumsreihenfolge der Sprache der Benutzeroberfläche, statt immer mit dem Jahr zu beginnen
+- Prozentangaben — Zoom, Oberflächenskalierung, Hintergrunddeckkraft — verwenden im Französischen den landesüblichen Abstand vor %
 
 ## 0.1.1 (2026-12-13)
 
-### Korrekturen
+### Fehlerbehebungen
 
 - Der Release-Download heißt jetzt einfach `Tetra.exe` (und `notes.md` für die Release-Notes), ohne Version oder Architektur im Dateinamen. Das automatische Update sucht ab diesem Release nach diesen festen Namen.
 - Fehlerdetails sind in allen zehn Sprachen übersetzt: Excel-Aufräumen, Archiv-Entpacken, Remote-Fehler (SFTP/WebDAV) sowie Update-/Entfernungsmeldungen mischen kein Englisch mehr in andere Sprachen.
@@ -13,992 +21,965 @@ Wird von `cargo xtask version` aus den Dateien in `.changeset/` erzeugt. Noch ni
 
 ## 0.1.0 (2026-12-13)
 
-Tetra's first stable release. Tetra is a Windows file explorer built as a fork
-of [Koimsurai/Arke](https://github.com/Koimsurai/Arke) — thank you to the Arke
-author and contributors for the fast, solid base this stands on. Version
-numbering restarts at 0.1.0 for Tetra itself; the beta builds before it were
-numbered after Arke (0.13.0-beta.x).
+Die erste stabile Version von Tetra. Tetra ist ein Windows-Datei-Explorer, der als Fork von [Koimsurai/Arke](https://github.com/Koimsurai/Arke) entwickelt wurde — vielen Dank an den Autor und die Mitwirkenden von Arke für die schnelle, solide Grundlage, auf der Tetra aufbaut. Die Versionsnummerierung für Tetra selbst beginnt wieder bei 0.1.0; die Beta-Builds davor wurden nach Arke nummeriert (0.13.0-beta.x).
 
 ### Neue Funktionen
 
-- Up to four panes side by side (1, 2 horizontal, 2 vertical, 2x2, 3), each
-  with its own tabs
-- Favorite groups, freely organized, plus a browser-bookmark-style favorites
-  popup on Ctrl+Alt+D
-- Vertical tabs, tab colors and tab lock from the tab's right-click menu
-- Folder tree column (Ctrl+Shift+E) that follows the active pane
-- File basket: collect files from anywhere, drag and drop onto its window
-- Folder comparison (Ctrl+Shift+D) with Newer / Only here badges
-- First-run welcome with language choice; language pickers list English,
-  Japanese, Korean and Chinese first
-- Signed auto-updates: Tetra only installs updates carrying a valid minisign
-  signature from Tetra's own update key, checked at most once a day
+- Bis zu vier Bereiche nebeneinander (1, 2 horizontal, 2 vertikal, 2x2, 3), jeweils mit eigenen Registerkarten
+- Frei organisierbare Favoritengruppen sowie ein Favoriten-Popup im Stil von Browser-Lesezeichen über Ctrl+Alt+D
+- Vertikale Registerkarten, Registerkartenfarben und Registerkartensperre über das Kontextmenü der Registerkarte
+- Ordnerstrukturspalte (Ctrl+Shift+E), die dem aktiven Bereich folgt
+- Dateikorb: Dateien von überall sammeln und per Drag & Drop auf sein Fenster ziehen
+- Ordnervergleich (Ctrl+Shift+D) mit den Kennzeichnungen „Neuer“ / „Nur hier“
+- Begrüßung beim ersten Start mit Sprachauswahl; die Sprachauswahlfelder führen Englisch, Japanisch, Koreanisch und Chinesisch zuerst auf
+- Signierte automatische Updates: Tetra installiert nur Updates mit einer gültigen minisign-Signatur, die mit Tetras eigenem Updateschlüssel erstellt wurde; geprüft wird höchstens einmal täglich
 
 **Updating from a beta**
 
-Beta builds (0.13.0-beta.13 and earlier) trust a different signing key, so
-they cannot auto-update to 0.1.0. Download the exe from the release page and
-replace your current `tetra.exe` manually once. From 0.1.0 on, auto-update
-works again.
+Beta-Builds (0.13.0-beta.13 und früher) vertrauen einem anderen Signaturschlüssel und können daher nicht automatisch auf 0.1.0 aktualisiert werden. Die exe von der Release-Seite herunterladen und die aktuelle `tetra.exe` einmalig manuell ersetzen. Ab 0.1.0 funktioniert die automatische Aktualisierung wieder.
 
 ## 0.12.3 (2026-12-10)
 
 ### Fehlerbehebungen
 
-- Programs opened from Arke after it updated itself, or after installing it, no longer close by themselves (Firefox closed seconds later): Arke started by the installer now starts again like from the Start menu (#414)
-- With "The last folder" as the start location, pinned tabs come back after closing and reopening Arke (#1107)
-- Pasting files copied outside a virtual machine waits as long as they are still coming, also when the virtual machine writes them under another name first (#678)
-- The date format setting shows the time now as an example, written the way your PC writes dates, instead of a fixed date
-- The Arke mark in the top-left corner and the space around it drag the window too, so a window pushed mostly off the right edge can be pulled back (#1116)
-- F2 right after clicking a favorite in the sidebar renames the favorite, as in File Explorer, when nothing is selected in the list (#1045)
-- Run as another account, Arke's "System" theme follows the desktop it is shown on, Settings say that background mode doesn't apply then, and the Russian start setting reads correctly and is found by more words in every language (#1118)
-- The font list in Settings has a scrollbar, like the other long lists (#1136)
-- Ctrl+Up, Ctrl+Down, Ctrl+Home and Ctrl+End (and Ctrl+Left and Ctrl+Right in icon views) move the cursor without changing the selection, so items that aren't next to each other can be picked from the keyboard with Ctrl+Space (#1160)
-- After Win+E opens Arke, releasing the Windows key no longer opens a launcher set to open on the Windows key alone, such as Raycast (#1143)
-- Deleting to the Recycle Bin on a drive whose bin holds a great many items no longer stays on "Getting ready" while Arke counts the bin: the delete goes through Windows until the count is done, Cancel works meanwhile, and a count cut short by closing Arke goes on from there next time (#1163)
-- Deleting a big folder such as `node_modules` for good no longer keeps the drive so busy that other programs stall: Arke deletes on fewer threads at once when more of them would only queue up on the drive, on all of them where the drive keeps up, and lets other programs' disk work go first (#1032)
-- Arke no longer keeps you from moving, renaming or deleting a folder with "in use" because a tab or an expanded folder still shows a folder inside it (#1131)
-- The first right-click after Arke starts no longer shows a program's commands twice under "More options", once as rows and again in its own submenu, as Bandizip's did (#941)
-- A file inside a share's previous version (an `@GMT-` folder from Previous Versions) opens in its program instead of being taken for a folder (#1125)
-- Extracting a RAR archive through Windows' own tar no longer fails when tar only warns about entries it passed on whole, and when Arke can't read the stream, the message says where it broke instead of listing tar's warnings
-- Home shows the notices of what is done from it, such as a drive that couldn't be ejected from its card, which used to stay hidden behind it
-- When a drive can't be ejected because a program is using it, the notice offers Retry and "Eject with Windows", which lets Windows ask whether to force it, as File Explorer's Eject does
-- Files dragged in from another program, such as out of a zip folder in File Explorer, are no longer ignored when dropped right after typing in Arke (for example naming a new folder)
-- Opening a network share no longer says it can't connect when the share opens fine, as on a PC whose firewall or proxy refuses Arke's own quick check of the server (#1161)
-- While editing the layout, the Shelf no longer looks like it can be dragged on its own: it moves with Favorites, and dragging it did nothing (#1027)
-- Renaming several items at once names them as File Explorer does: no numbers when no two of them share an extension, and otherwise numbers counted within each extension (#1173)
-- A downloaded update has its signature checked again right before it is installed, also when it waited for a restart
-- The background index service leaves out the same folders from its live changes as from its first listing, and sends only your own profile when it can't tell where profiles are
-- WebDAV locations follow a server's redirects themselves, within the same server only, and never from https to http
-- Remembered passwords for SFTP and WebDAV locations are saved for the location's scheme, user name, server and port, not the server alone. One saved before is kept for the only saved location on its server; otherwise it is asked for once more
-- Items an SFTP or WebDAV server or a phone lists with a name that isn't one (empty, `..`, or with `/` or `\`) are left out, and deleting a folder on a server only ever goes into the folder itself
-- Extracting stops with "disk full" before it would leave the drive without room, and an item that holds more than its archive says stops there
-- Dragging the search box in the title bar moves the window on Home, the Recycle Bin and Settings too, as it does on a folder
-- Maximizing or resizing the window on Home, the Recycle Bin or Settings keeps the title bar's search box centered, instead of where it was before
-- What Arke just made, copied or moved into the folder shown appears there even when Windows doesn't report the change, instead of only after F5 (#1130)
-- In grouped Icons view, a selection box drawn far down a long folder takes the items under it, not ones a row or more above (#1182)
-- Stepping through pictures in Quick Look with the arrow keys keeps the one shown until the next is ready, with no blank or black flash between them (#1184)
-- Updated the libraries SFTP sign-in uses to their latest fixes
-- With "Expand folders in the list" on, the folders inside an expanded folder show their size in the Details view instead of a blank (#1193)
+- Von Arke aus nach dessen Selbstaktualisierung oder Installation geöffnete Programme schließen sich nicht mehr von selbst (Firefox schloss sich nach wenigen Sekunden): Das vom Installationsprogramm gestartete Arke startet jetzt wieder wie über das Startmenü (#414)
+- Mit „Der letzte Ordner“ als Startort kehren angeheftete Registerkarten nach dem Schließen und erneuten Öffnen von Arke zurück (#1107)
+- Beim Einfügen von außerhalb einer virtuellen Maschine kopierten Dateien wird gewartet, solange diese noch eintreffen, auch wenn die virtuelle Maschine sie zunächst unter einem anderen Namen schreibt (#678)
+- Die Einstellung für das Datumsformat zeigt jetzt als Beispiel die Uhrzeit in der Schreibweise an, die dein PC für Datumsangaben verwendet, statt eines festen Datums
+- Das Arke-Logo in der oberen linken Ecke und der Bereich darum dienen ebenfalls zum Verschieben des Fensters, sodass ein größtenteils über den rechten Rand hinausgeschobenes Fenster zurückgezogen werden kann (#1116)
+- F2 unmittelbar nach dem Anklicken eines Favoriten in der Seitenleiste benennt den Favoriten wie im Datei-Explorer um, wenn in der Liste nichts ausgewählt ist (#1045)
+- Bei Ausführung unter einem anderen Konto folgt das Arke-Design „System“ dem Desktop, auf dem es angezeigt wird; die Einstellungen weisen darauf hin, dass der Hintergrundmodus dann nicht gilt; die russische Starteinstellung ist korrekt lesbar und wird in jeder Sprache über mehr Suchbegriffe gefunden (#1118)
+- Die Schriftartenliste in den Einstellungen hat eine Bildlaufleiste, wie die anderen langen Listen (#1136)
+- Ctrl+Up, Ctrl+Down, Ctrl+Home und Ctrl+End (sowie Ctrl+Left und Ctrl+Right in Symbolansichten) bewegen den Cursor, ohne die Auswahl zu ändern, sodass nicht nebeneinanderliegende Elemente über die Tastatur mit Ctrl+Space ausgewählt werden können (#1160)
+- Nach dem Öffnen von Arke mit Win+E öffnet das Loslassen der Windows-Taste keinen Launcher mehr, der so eingestellt ist, dass er sich mit der Windows-Taste allein öffnet, wie etwa Raycast (#1143)
+- Das Löschen in den Papierkorb auf einem Laufwerk, dessen Papierkorb sehr viele Elemente enthält, bleibt nicht mehr bei „Wird vorbereitet“ hängen, während Arke den Papierkorb zählt: Der Löschvorgang läuft bis zum Abschluss der Zählung über Windows, „Abbrechen“ funktioniert währenddessen, und eine durch das Schließen von Arke unterbrochene Zählung wird beim nächsten Mal an dieser Stelle fortgesetzt (#1163)
+- Das endgültige Löschen eines großen Ordners wie `node_modules` hält das Laufwerk nicht mehr so auf Trab, dass andere Programme blockieren: Arke löscht mit weniger Threads gleichzeitig, wenn mehr Threads nur in der Warteschlange des Laufwerks auflaufen würden, mit allen, wenn das Laufwerk mithält, und lässt Datenträgerzugriffe anderer Programme vorgehen (#1032)
+- Arke hindert dich nicht mehr mit „Wird verwendet“ daran, einen Ordner zu verschieben, umzubenennen oder zu löschen, nur weil eine Registerkarte oder ein erweiterter Ordner noch einen Ordner darin anzeigt (#1131)
+- Der erste Rechtsklick nach dem Start von Arke zeigt die Befehle eines Programms unter „Weitere Optionen“ nicht mehr doppelt an, einmal als Zeilen und erneut in einem eigenen Untermenü, wie es bei Bandizip der Fall war (#941)
+- Eine Datei in einer Vorgängerversion einer Freigabe (einem `@GMT-`-Ordner aus Vorgängerversionen) wird in ihrem Programm geöffnet, statt für einen Ordner gehalten zu werden (#1125)
+- Das Entpacken eines RAR-Archivs mit dem Windows-eigenen tar schlägt nicht mehr fehl, wenn tar nur Warnungen zu Einträgen ausgibt, die es unverändert weitergereicht hat; kann Arke den Datenstrom nicht lesen, nennt die Meldung die Fehlerstelle, statt die Warnungen von tar aufzulisten
+- Start zeigt Benachrichtigungen über Aktionen an, die von dort ausgeführt wurden, etwa wenn ein Laufwerk nicht über seine Karte ausgeworfen werden konnte; zuvor blieben diese hinter Start verborgen
+- Wenn ein Laufwerk nicht ausgeworfen werden kann, weil ein Programm es verwendet, bietet die Benachrichtigung „Wiederholen“ und „Mit Windows auswerfen“ an; Letzteres lässt Windows wie beim „Auswerfen“ im Datei-Explorer nachfragen, ob der Vorgang erzwungen werden soll
+- Dateien, die aus einem anderen Programm hereingezogen werden, etwa aus einem ZIP-Ordner im Datei-Explorer, werden nicht mehr ignoriert, wenn sie direkt nach dem Tippen in Arke abgelegt werden (etwa nach dem Benennen eines neuen Ordners)
+- Beim Öffnen einer Netzwerkfreigabe wird nicht mehr gemeldet, dass keine Verbindung möglich ist, wenn sie sich einwandfrei öffnen lässt, etwa auf einem PC, dessen Firewall oder Proxy Arkes eigene Schnellprüfung des Servers blockiert (#1161)
+- Beim Bearbeiten des Layouts sieht die Ablage nicht mehr so aus, als ließe sie sich eigenständig ziehen: Sie wird zusammen mit Favoriten verschoben; zuvor blieb das Ziehen ohne Wirkung (#1027)
+- Das gleichzeitige Umbenennen mehrerer Elemente erfolgt wie im Datei-Explorer: ohne Nummern, wenn keine zwei Elemente dieselbe Erweiterung haben, andernfalls mit Nummern, die innerhalb jeder Erweiterung gezählt werden (#1173)
+- Bei einem heruntergeladenen Update wird die Signatur unmittelbar vor der Installation erneut geprüft, auch wenn es auf einen Neustart gewartet hat
+- Der Hintergrund-Indizierungsdienst schließt bei seinen Liveänderungen dieselben Ordner aus wie bei seiner ersten Auflistung und sendet nur das eigene Profil, wenn er nicht ermitteln kann, wo sich die Profile befinden
+- WebDAV-Speicherorte folgen Weiterleitungen eines Servers selbst, jedoch nur innerhalb desselben Servers und niemals von https zu http
+- Gemerkte Kennwörter für SFTP- und WebDAV-Speicherorte werden für Schema, Benutzername, Server und Port des Speicherorts gespeichert, nicht nur für den Server. Ein zuvor gespeichertes Kennwort bleibt für den einzigen gespeicherten Speicherort auf seinem Server erhalten; andernfalls wird einmalig erneut danach gefragt
+- Elemente, die ein SFTP- oder WebDAV-Server oder ein Telefon mit einem ungültigen Namen auflistet (leer, `..` oder mit `/` oder `\`), werden ausgelassen; das Löschen eines Ordners auf einem Server beschränkt sich ausschließlich auf den Ordner selbst
+- Das Entpacken stoppt mit „Datenträger voll“, bevor auf dem Laufwerk kein Speicherplatz mehr verbliebe; ein Element, das mehr Daten enthält, als sein Archiv angibt, stoppt den Vorgang an dieser Stelle
+- Durch Ziehen des Suchfelds in der Titelleiste wird das Fenster auch auf der Seite „Start“, im Papierkorb und in den Einstellungen verschoben, wie in einem Ordner
+- Beim Maximieren des Fensters oder Ändern seiner Größe auf der Seite „Start“, im Papierkorb oder in den Einstellungen bleibt das Suchfeld in der Titelleiste zentriert, statt an seiner bisherigen Position zu verbleiben
+- Was Arke soeben erstellt oder in den angezeigten Ordner kopiert oder verschoben hat, erscheint dort auch dann, wenn Windows die Änderung nicht meldet, und nicht erst nach F5 (#1130)
+- In der gruppierten Symbolansicht wählt ein weit unten in einem langen Ordner aufgezogener Auswahlrahmen die Elemente unter ihm aus, nicht solche, die eine Zeile oder weiter darüber liegen (#1182)
+- Beim Durchlaufen von Bildern in Quick Look mit den Pfeiltasten bleibt das aktuell angezeigte Bild sichtbar, bis das nächste bereit ist, ohne leeres oder schwarzes Aufblitzen dazwischen (#1184)
+- Die Bibliotheken für die SFTP-Anmeldung wurden mit den neuesten Fehlerbehebungen aktualisiert
+- Ist „Ordner in der Liste erweitern“ aktiviert, zeigen die Ordner innerhalb eines erweiterten Ordners in der Detailansicht ihre Größe an statt eines leeren Felds (#1193)
 
 ## 0.12.2 (2026-12-09)
 
 ### Fehlerbehebungen
 
-- The exe is about 3 MB smaller
-- A command from the Windows menu still runs when another program's menu extension has crashed while the menu was open, instead of saying the Windows menu was closed (#949)
-- Copying or moving a file over 4 GB to a FAT32 drive says that FAT32 can't hold it, instead of an error code (#1015)
-- With "Open folders in Arke" on, `control fonts` opens the fonts page instead of Documents (#1003), and places Arke leaves to File Explorer, such as a phone's folders, no longer come back to Arke (#913)
-- Screen readers: pressing Extract without a password goes back to the password field, and an error when removing Arke is read out
-- "More options" on a file also has the app commands Windows leaves out of its classic menu though they are for every file, such as Bitdefender's scan, which only folders had (#809), or Kaspersky's and QQ's (#1047)
-- Win+E should open Arke on more PCs where Windows sends it straight to File Explorer: Arke now also goes by the Windows key press it saw itself. If File Explorer still opens, the log says whether the E reached Arke (#34)
-- Closing the last window or quitting during a copy or move no longer cuts it off and leaves a broken file: Arke finishes it, then quits (#1078)
-- With Language set to System, Arke follows the Windows display language instead of the regional format. If those two differ on your PC, Arke's language changes; pick one in Settings to keep the old one (#1076)
-- A folder you have no permission to open says so instead of showing an error number (#1069)
-- SFTP locations can be signed in to with an RSA key file (OpenSSH or unencrypted PEM format, 2048 bits or more) (#1030)
-- Arke run as administrator with another account's password keeps running as that account, instead of starting again as the one signed in (#1036)
-- Custom folder icons and other icons no longer have a white edge (#1093)
-- Drives hidden by the Windows policy (NoDrives) are hidden in Arke too, as in File Explorer (#1088)
-- Sidebar sections placed below the tabs sit right under them instead of at the bottom of the window (#1091)
-- Open in Terminal opens Windows Terminal even when its wt.exe alias is off, and PowerShell 7 before Windows PowerShell when there is no Windows Terminal (#1094)
-- Deleting a folder with many subfolders for good, such as `node_modules`, is several times faster on an SSD: 60,000 files in 6,000 folders took 3 s instead of 21 on a test PC (#1032)
-- Arke asks sync clients such as Nutstore far less often about the files in a cloud folder, which could keep them busy and slow other programs opening files there (#1059)
-- Empty Recycle Bin and Restore all in the sidebar ask right where you are, instead of opening the Recycle Bin first (#1057)
-- "Always keep on this device" and "Free up space" work on files with very long paths (#1010), and are tried again for a moment when the sync program refuses (#1035)
-- A copy Windows is still finishing says "Finishing…" instead of "100% done" (#1058)
-- The right-click menu leaves out a program's submenu when everything in it is already in the menu beside it, such as Bandizip's (#941)
-- Renaming a tile in the sidebar no longer moves its icon, and clicking anywhere else keeps the new name (#1045)
-- Favorites no longer go dim when you scroll over the sidebar (#1055)
-- Phone folders with many files open much faster, and photos and videos on a phone show thumbnails (#1009)
-- Images and PDFs that Arke can't make a thumbnail of show the one Windows or an installed thumbnail program makes (#751)
-- Files dragged out of a WeChat chat no longer arrive read-only (#482)
-- The arrow on shortcuts is as small as in File Explorer on medium and larger icons (#851)
-- Excluding a folder from the search no longer stops it: the index keeps answering while it is updated, and the list of busy folders in Settings stays where it is
-- The progress message of a copy or move shows the time left first, so it is never cut off, and clicking it opens the list of file operations
-- Appearance settings are clearer: the accent color's name is beside the title instead of next to Custom (#957), and the background tint that matches the files area says so (#960)
-- Pictures and icons drawn larger than they are no longer have a faint line along their edge
-- Settings › Search finds folders to exclude by name: type part of it and pick the folder, or paste a path
-- Network locations that point to a whole server show up in the sidebar and open to its shares (#938)
-- Pasting files copied outside a virtual machine waits until they have arrived instead of failing (#678)
-- A shield in the title bar shows when Arke runs as administrator, and says why folders then open in windows of their own (#955)
-- Closing Arke no longer leaves an "Invalid window handle" error in the log (#934)
-- In Simplified Chinese, a new text file's name no longer has a space in it (#921)
-- A file's right-click menu no longer has Windows' "Add to Favorites", which adds it to File Explorer's Home and not to Arke's favorites (#666)
+- Die EXE-Datei ist etwa 3 MB kleiner
+- Ein Befehl aus dem Windows-Menü wird weiterhin ausgeführt, wenn die Menüerweiterung eines anderen Programms bei geöffnetem Menü abgestürzt ist, statt zu melden, dass das Windows-Menü geschlossen wurde (#949)
+- Beim Kopieren oder Verschieben einer Datei mit mehr als 4 GB auf ein FAT32-Laufwerk wird gemeldet, dass FAT32 sie nicht aufnehmen kann, statt eines Fehlercodes (#1015)
+- Ist „Ordner in Arke öffnen“ aktiviert, öffnet `control fonts` die Seite „Schriftarten“ statt „Dokumente“ (#1003), und Orte, die Arke dem Datei-Explorer überlässt, etwa Ordner eines Telefons, kehren nicht mehr zu Arke zurück (#913)
+- Bildschirmleseprogramme: Das Betätigen von „Entpacken“ ohne Kennwort führt zurück zum Kennwortfeld, und ein Fehler beim Entfernen von Arke wird vorgelesen
+- „Weitere Optionen“ enthält bei einer Datei auch die App-Befehle, die Windows in seinem klassischen Menü auslässt, obwohl sie für alle Dateien bestimmt sind, etwa die Bitdefender-Überprüfung, die es nur bei Ordnern gab (#809), oder die von Kaspersky und QQ (#1047)
+- Win+E sollte Arke auf mehr PCs öffnen, auf denen Windows die Tastenkombination direkt an den Datei-Explorer weiterleitet: Arke berücksichtigt nun auch den selbst erkannten Druck der Windows-Taste. Öffnet sich weiterhin der Datei-Explorer, gibt das Protokoll an, ob das E Arke erreicht hat (#34)
+- Das Schließen des letzten Fensters oder das Beenden von Arke während eines Kopier- oder Verschiebevorgangs bricht diesen nicht mehr ab und hinterlässt keine beschädigte Datei: Arke schließt den Vorgang ab und wird dann beendet (#1078)
+- Ist die Sprache auf „System“ eingestellt, folgt Arke der Windows-Anzeigesprache statt dem regionalen Format. Unterscheiden sich diese beiden auf dem PC, ändert sich Arkes Sprache; zum Beibehalten der bisherigen Sprache in den Einstellungen eine Sprache auswählen (#1076)
+- Fehlt die Berechtigung zum Öffnen eines Ordners, wird dies gemeldet, statt eine Fehlernummer anzuzeigen (#1069)
+- An SFTP-Speicherorten ist die Anmeldung mit einer RSA-Schlüsseldatei möglich (OpenSSH- oder unverschlüsseltes PEM-Format, 2048 Bit oder mehr) (#1030)
+- Wird Arke mit dem Kennwort eines anderen Kontos als Administrator ausgeführt, läuft es weiterhin unter diesem Konto, statt unter dem aktuell angemeldeten Konto neu zu starten (#1036)
+- Benutzerdefinierte Ordnersymbole und andere Symbole haben keinen weißen Rand mehr (#1093)
+- Durch die Windows-Richtlinie (NoDrives) ausgeblendete Laufwerke werden auch in Arke ausgeblendet, wie im Datei-Explorer (#1088)
+- Unterhalb der Registerkarten platzierte Abschnitte der Seitenleiste werden direkt unter diesen angezeigt, statt am unteren Fensterrand (#1091)
+- „In Terminal öffnen“ öffnet Windows Terminal auch dann, wenn sein wt.exe-Alias deaktiviert ist, und verwendet ohne Windows Terminal PowerShell 7 vor Windows PowerShell (#1094)
+- Das endgültige Löschen eines Ordners mit vielen Unterordnern wie `node_modules` ist auf einer SSD um ein Vielfaches schneller: 60,000 Dateien in 6,000 Ordnern benötigten auf einem Test-PC 3 s statt 21 s (#1032)
+- Arke fragt Synchronisierungsclients wie Nutstore deutlich seltener nach den Dateien in einem Cloudordner, was diese ständig beschäftigen und andere Programme beim Öffnen von Dateien dort verlangsamen konnte (#1059)
+- „Papierkorb leeren“ und „Alle wiederherstellen“ in der Seitenleiste fragen direkt an der aktuellen Stelle nach, statt zuerst den Papierkorb zu öffnen (#1057)
+- „Immer auf diesem Gerät beibehalten“ und „Speicherplatz freigeben“ funktionieren bei Dateien mit sehr langen Pfaden (#1010) und werden bei einer Ablehnung durch das Synchronisierungsprogramm kurzzeitig wiederholt (#1035)
+- Ein Kopiervorgang, den Windows noch abschließt, zeigt „Wird abgeschlossen …“ statt „100 % abgeschlossen“ (#1058)
+- Das Kontextmenü lässt das Untermenü eines Programms weg, wenn alle seine Einträge bereits im Menü daneben stehen, wie bei Bandizip (#941)
+- Beim Umbenennen einer Kachel in der Seitenleiste verschiebt sich ihr Symbol nicht mehr, und ein Klick auf eine andere Stelle übernimmt den neuen Namen (#1045)
+- Favoriten werden beim Scrollen über der Seitenleiste nicht mehr abgeblendet (#1055)
+- Ordner mit vielen Dateien auf Smartphones öffnen sich deutlich schneller, und Fotos und Videos auf Smartphones zeigen Miniaturansichten (#1009)
+- Bilder und PDFs, für die Arke keine Miniaturansicht erstellen kann, verwenden die von Windows oder einem installierten Programm für Miniaturansichten erstellte (#751)
+- Aus einem WeChat-Chat gezogene Dateien sind nicht mehr schreibgeschützt (#482)
+- Der Pfeil auf Verknüpfungen ist bei mittleren und größeren Symbolen so klein wie im Datei-Explorer (#851)
+- Das Ausschließen eines Ordners aus der Suche hält diese nicht mehr an: Der Index liefert während seiner Aktualisierung weiter Antworten, und die Liste der gerade aktiven Ordner in den Einstellungen bleibt an ihrem Platz
+- Die Fortschrittsmeldung beim Kopieren oder Verschieben zeigt zuerst die verbleibende Zeit, damit diese nie abgeschnitten wird, und ein Klick darauf öffnet die Liste der Dateivorgänge
+- Die Einstellungen für das Erscheinungsbild sind übersichtlicher: Der Name der Akzentfarbe steht neben dem Titel statt neben „Benutzerdefiniert“ (#957), und der Hintergrundfarbton, der zum Dateibereich passt, ist als solcher gekennzeichnet (#960)
+- Bilder und Symbole, die größer als in ihrer Originalgröße dargestellt werden, haben keine feine Linie mehr an der Kante
+- Einstellungen › Suche findet auszuschließende Ordner nach Namen: einen Teil des Namens eingeben und den Ordner auswählen oder einen Pfad einfügen
+- Netzwerkorte, die auf einen gesamten Server verweisen, erscheinen in der Seitenleiste und zeigen beim Öffnen dessen Freigaben (#938)
+- Beim Einfügen von Dateien, die außerhalb einer virtuellen Maschine kopiert wurden, wird gewartet, bis sie angekommen sind, statt dass der Vorgang fehlschlägt (#678)
+- Ein Schild in der Titelleiste zeigt an, wenn Arke als Administrator ausgeführt wird, und erklärt, warum Ordner dann in eigenen Fenstern geöffnet werden (#955)
+- Das Schließen von Arke hinterlässt keinen Fehler „Ungültiges Fensterhandle“ mehr im Protokoll (#934)
+- Bei Chinesisch (vereinfacht) enthält der Name einer neuen Textdatei kein Leerzeichen mehr (#921)
+- Das Kontextmenü einer Datei enthält den Windows-Eintrag „Zu Favoriten hinzufügen“ nicht mehr, der sie zu „Start“ im Datei-Explorer statt zu den Arke-Favoriten hinzufügt (#666)
 
 ## 0.12.1 (2026-12-08)
 
 ### Fehlerbehebungen
 
-- The right-click menu no longer shows the same thing twice: Windows' New and Open in Terminal leave More options, where Arke's menu has its own, and a program that adds one row two ways shows it once. New now also has the types Store apps add, such as Paint's bitmap image, and New › Shortcut opens Windows' wizard instead of leaving an empty shortcut (#702) (#853) (#941)
-- Closing a window gives its memory back. Each window closed with its close button or Alt+F4 used to keep about 30 MB of memory and 90 MB of graphics memory for as long as Arke ran in the tray (#986) (#658)
-- Previewing a text file with very long lines, such as a JSON file on a single line, is smooth (#951)
-- Smaller fixes: files dropped on a folder in search results go into that folder; a copy pasted beside the original is selected; Esc cancels a drag with Ctrl held; Shift+Left and Shift+Right extend the selection in the icon views (#990); renaming with extensions hidden drops spaces typed at the end (#998); the window can be moved while a question is open (#996); the sidebar's buttons no longer run into the tabs on top (#985); Settings shows Win+E as off while Arke doesn't open folders; a slow start no longer opens a second window (#933)
-- Deleting to the Recycle Bin first checks that your folder in it really is yours, not a link or another user's, and otherwise leaves the delete to Windows. This matters on a PC several people use
-- Moving and copying to and from SFTP and WebDAV servers is safer: files whose names are the same on Windows (A.txt and a.txt) all arrive under names of their own, a file being replaced stays until the new one is complete, and a moved folder is only deleted once everything in it has been copied
-- arke --restore-explorer works from a portable copy too, for when the Arke that opened folders was deleted
-- Arke opens a window faster while it runs in the background: it goes back to full speed as soon as a window is asked for (#933)
-- Canceling a copy or move stops it right away, also in the middle of a big file (#1005)
-- A network location that holds a shortcut to itself opens, instead of jumping back and forth between two folders (#1007)
-- The log uses your PC's time instead of UTC, and says why Win+E went to File Explorer (#34)
-- Files that security software keeps Arke's fast copy from reading are copied by Windows instead, before Arke asks for administrator permission (#993)
-- The Fast copy setting says what it does (#961)
-- Screen readers hear each choice in the dialog for names already taken, and that Continue starts the copy or move
-- Split archives open: .7z.001 and .zip.001 sets, and .zip with .z01 parts
+- Im Kontextmenü wird nichts mehr doppelt angezeigt: Die Windows-Einträge „Neu“ und „In Terminal öffnen“ werden aus „Weitere Optionen“ entfernt, da das Arke-Menü eigene Einträge hat, und eine Zeile, die ein Programm auf zwei Arten hinzufügt, wird nur einmal angezeigt. „Neu“ enthält jetzt auch die Typen, die Store-Apps hinzufügen, etwa das Bitmapbild von Paint, und „Neu › Verknüpfung“ öffnet den Windows-Assistenten, statt eine leere Verknüpfung zu hinterlassen (#702) (#853) (#941)
+- Beim Schließen eines Fensters wird sein Speicher wieder freigegeben. Bisher blieben bei jedem über die Schließen-Schaltfläche oder mit Alt+F4 geschlossenen Fenster etwa 30 MB Arbeitsspeicher und 90 MB Grafikspeicher belegt, solange Arke im Infobereich lief (#986) (#658)
+- Die Vorschau einer Textdatei mit sehr langen Zeilen, etwa einer JSON-Datei in einer einzigen Zeile, läuft flüssig (#951)
+- Kleinere Korrekturen: Auf einen Ordner in den Suchergebnissen abgelegte Dateien landen in diesem Ordner; eine neben dem Original eingefügte Kopie wird ausgewählt; Esc bricht einen Ziehvorgang bei gedrückter Ctrl-Taste ab; Shift+Left und Shift+Right erweitern die Auswahl in den Symbolansichten (#990); beim Umbenennen bei ausgeblendeten Erweiterungen werden am Ende eingegebene Leerzeichen entfernt (#998); das Fenster kann bei geöffneter Rückfrage verschoben werden (#996); die Schaltflächen der Seitenleiste überschneiden sich nicht mehr mit den oberen Registerkarten (#985); die Einstellungen zeigen Win+E als deaktiviert an, solange Arke keine Ordner öffnet; ein langsamer Start öffnet kein zweites Fenster mehr (#933)
+- Beim Löschen in den Papierkorb wird zuerst geprüft, ob der eigene Ordner darin wirklich Ihnen gehört und kein Link oder der eines anderen Benutzers ist; andernfalls übernimmt Windows das Löschen. Das ist auf einem von mehreren Personen genutzten PC wichtig
+- Das Verschieben und Kopieren auf SFTP- und WebDAV-Server und von diesen ist sicherer: Dateien, deren Namen unter Windows gleich sind (A.txt und a.txt), erhalten alle einen eigenen Namen, eine Datei, die ersetzt wird, bleibt erhalten, bis die neue vollständig ist, und ein verschobener Ordner wird erst gelöscht, wenn alles darin kopiert wurde
+- arke --restore-explorer funktioniert auch aus einer portablen Kopie, falls das Arke gelöscht wurde, das Ordner geöffnet hat
+- Arke öffnet ein Fenster schneller, während es im Hintergrund läuft: Es schaltet auf volle Geschwindigkeit zurück, sobald ein Fenster angefordert wird (#933)
+- Das Abbrechen eines Kopier- oder Verschiebevorgangs stoppt ihn sofort, auch mitten in einer großen Datei (#1005)
+- Ein Netzwerkort, der eine Verknüpfung zu sich selbst enthält, wird geöffnet, statt zwischen zwei Ordnern hin- und herzuspringen (#1007)
+- Das Protokoll verwendet die Zeit Ihres PCs statt UTC und erklärt, warum Win+E den Datei-Explorer geöffnet hat (#34)
+- Dateien, die eine Sicherheitssoftware Arkes schnelles Kopieren nicht lesen lässt, werden stattdessen von Windows kopiert, bevor Arke Administratorrechte anfordert (#993)
+- Die Einstellung „Schnelles Kopieren“ beschreibt, was sie bewirkt (#961)
+- Bildschirmleseprogramme geben jede Auswahlmöglichkeit im Dialogfeld für bereits vergebene Namen aus und weisen darauf hin, dass „Weiter“ den Kopier- oder Verschiebevorgang startet
+- Aufgeteilte Archive lassen sich öffnen: .7z.001- und .zip.001-Sätze sowie .zip mit .z01-Teilen
 
 ## 0.12.0 (2026-12-07)
 
 ### Highlights
 
-- **Layout editor**: In the new layout editor you drag the pane bar's buttons and the sidebar's sections right on the window. What you hide can always be brought back. (#521, #614, #646, #648) <!-- media: layout-editor -->
-- **Photos view**: A new Photos view (Ctrl+Shift+9) lays pictures out in close columns at their own shapes, none cropped. (#289) (#962) <!-- media: photo-wall -->
-- **New languages**: Arke is now also in Russian, French and Korean, following the Windows display language or your choice in Settings. (#877) (#906) (#631) <!-- media: languages -->
-- **A new Settings**: Settings is now eleven tidier pages that mark what you changed, with a ↺ to put each back. <!-- media: settings -->
+- **Layout-Editor**: Im neuen Layout-Editor ziehen Sie die Schaltflächen der Bereichsleiste und die Abschnitte der Seitenleiste direkt im Fenster. Ausgeblendetes kann jederzeit wieder eingeblendet werden. (#521, #614, #646, #648) <!-- media: layout-editor -->
+- **Fotoansicht**: Eine neue Fotoansicht (Ctrl+Shift+9) ordnet Bilder in engen Spalten entsprechend ihrer jeweiligen Form an, ohne sie zuzuschneiden. (#289) (#962) <!-- media: photo-wall -->
+- **Neue Sprachen**: Arke ist jetzt auch auf Russisch, Französisch und Koreanisch verfügbar, entsprechend der Windows-Anzeigesprache oder Ihrer Auswahl in den Einstellungen. (#877) (#906) (#631) <!-- media: languages -->
+- **Neue Einstellungen**: Die Einstellungen bestehen jetzt aus elf aufgeräumteren Seiten, auf denen Änderungen gekennzeichnet sind und sich jede mit einem ↺ zurücksetzen lässt. <!-- media: settings -->
 
 ### Neue Funktionen
 
-- The integration API has a new `search` command: scripts and launchers can search the whole computer with Arke's own search syntax and get the matching paths back, in the order This PC search lists them (#432).
-- A tab's right-click menu has "Close tabs to the right" (with the tabs in the sidebar, "Close tabs below") and "Close duplicate tabs", which closes tabs showing the same folder as an earlier tab, keeping the first of each (and the tab you are on); pinned tabs stay open with both. Closing several tabs in a row with the mouse on the tab strip keeps the other tabs' widths until the pointer leaves the strip, so the next tab's close button is right under it. A pinned tab can be given a name of its own from its right-click menu (Rename): it shows instead of the folder's name, is kept with the pin, and an empty name brings the folder's name back. Hovering a pinned tab shows its full name, and a screen reader reads it as pinned. (#457) (#440) (#488) (#873)
-- Settings' default view for new tabs now offers extra large, large, medium and small icons as well as Details and Columns (#477)
-- A Dimensions column for the Details view, off by default: right-click the header (or use Settings) to show each picture's width and height, such as "4000 × 3000". It can be sorted by pixel count, and the sizes are read in the background from the pictures' headers, only for the rows you see (#151)
-- A new switch in Settings › Context menu puts the items Windows and other programs add in the main menu itself, under a line, instead of inside "More options": Arke's own rows show at once, empty rows hold the place of the others while they are read so the menu doesn't jump, and the first time a strip at the top says they can be pinned. "More options" now also has the commands apps add only to Windows 11's new context menu, such as an antivirus's "Scan", and no longer repeats Windows' "Open in Terminal", which Arke's own menu already has; context menu commands you blocked for File Explorer (under Shell Extensions\Blocked, as context menu tools do) stay out of it too. As in File Explorer, it lists Windows' Shift-only commands, such as "Open command window here", only when the menu is opened with Shift held (a right click or Shift+Menu); Shift+F10 opens the usual menu. (#809) (#702) (#731)
-- The preview program for Space has a new "Message on selection change" setting: while its preview is open, moving to another file sends that message to the program's pipe (with the new file as `{file}`), so the preview follows the selection.
-- In the icons views (medium icons and larger), a folder that holds pictures now shows the first two of them tucked into its icon, as File Explorer does. Only local disks are read, and nothing changes with "Show thumbnails" off. (#324) (#705)
-- More files show a thumbnail: EPUB books show their cover, very large images (such as a 70 MB PNG) a thumbnail instead of a plain icon, and files of types Windows has a thumbnail provider for, such as macro-enabled Word and Excel documents, Visio drawings and fonts, their thumbnail in the icons views as in File Explorer; a file Windows makes none for keeps its icon. (#748) (#824) (#777)
-- With the background service installed, searching This PC finds files and folders inside OneDrive and Dropbox, online-only ones included, without downloading anything. Global search no longer lists a folder again on every change inside it: a huge folder a program keeps adding to (hundreds of thousands of files) is looked over about once a minute instead of every few seconds, which ends the constant disk activity and the memory going up and down, and new files there are still found right away. Settings › Search now shows an index status: how many items each drive holds, when it last changed, and the folders that changed the most in the last hour, each with a button to leave it out of the search. (#827) (#884)
-- Arke is now also in Russian, French and Korean, following the Windows display language or your choice in Settings. (#877) (#906) (#631)
-- In the layout editor the file list dims, every region you can arrange gets an outlined, labelled area, each navigation button can move between the sidebar's top row and the pane bar, and, with the tabs on top, two pictures choose whether the tab strip goes into the title bar. Hidden items stay faded where they were and come back with a click, and a red bin hides what is dropped on it and says what it can't take. Done keeps the changes, Esc or Cancel puts everything back, and Reset all puts the whole layout back. Open it with the pen beside Refresh, "Edit layout…" in a pane bar button's menu, or "Edit layout" in the command palette; it works from the keyboard too.
-- In the new layout editor you drag the pane bar's buttons and the sidebar's sections right on the window. What you hide can always be brought back. (#521, #614, #646, #648)
-- In the layout editor the pane bar shows every button in its place and can be previewed as it looks with nothing selected, with files selected or in split view, both panes of a split tab show, dragged items look like themselves while the rest slide out of the way, and pointing at an item names it right under it. Without the editor, right-click a pane bar button for Move left, Move right and Hide, or a sidebar section's heading (the tabs included) for Move up and Move down, or press Shift+Alt with Left or Right, or Up or Down, on it; sections moved below the tabs get a list of their own under them. Back, Forward and Refresh can move from the sidebar's top row to the start of each pane's bar, where each pane's buttons go through its own history: right-click Back or Forward and choose "Move to pane bar" ("Move to sidebar" brings them back), and Refresh can be hidden from its right-click menu. A hidden button's keys and menu commands still work; hidden buttons come back from "Show hidden items" in the pane bar's right-click menu and hidden sections from the same item in the sidebar's right-click menus, which replaces the check boxes in Settings › Sidebar and Home, and "Reset pane bar" and "Reset sidebar sections" put them back as they were, with Undo. Settings › Appearance has Edit layout, Reset layout (with Undo) and the items hidden from the toolbars and the sidebar, each with a Show button, and "Edit layout…" is also on the right-click menu of the sidebar's empty space, the tab strip's empty room and the whole pane bar; Reset all in Settings keeps your arrangement. With the tabs on top and every sidebar section hidden, the sidebar goes: Settings moves to the title row and the navigation buttons to the pane bar, Home's included. (#614, #646) (#521, #648) (#707)
-- Typing in the file list with a Chinese, Japanese or Korean input method now jumps to a matching item, as in File Explorer: what you compose shows in a small box under the selected item, and the text you commit selects the first item whose name starts with it.
-- Shift+Alt with the arrow keys moves a favorite on Home or in the sidebar, or a pinned command in Settings › Context menu, to where the arrow key alone would go: one place, or a row up or down among Home's cards. Shift+Alt+Home or End moves it to the first or last place. The keyboard stays on it and screen readers say its new place. In Settings › Context menu, the pinned Windows commands and the "Open with" programs can also be reached with Tab and removed with Delete, as their Remove button does; the keyboard goes on to the next row. (#836)
-- A folder's right-click menu and the command palette now have "Open in split pane", which opens the folder in the other side of the tab and splits the tab first when it isn't split; the command has no key until you give it one in Settings
-- A file's right-click "Open with" is a submenu, as in File Explorer: the apps Windows offers for the file's type, the apps you added in Settings, then "Choose another app"; it keeps its access key, and Windows' own "Open with" no longer repeats under "Show more options". A folder's "New" lists what File Explorer's does: Folder, Shortcut (Windows' shortcut wizard) and every file type your programs add, such as Word documents or Excel workbooks, and the new file starts renamed, as the text document always did. The menu's letters match File Explorer's: Open with H, Copy path A, Add to favorites Q, Open or Show in Windows File Explorer X everywhere, and in "New" Folder F and Shortcut S; Add to shelf moved to L. Like in File Explorer, the row of Cut, Copy, Rename and Delete buttons is at the top when the menu opens downward and at the bottom when it has to open upward, so it is always next to the pointer. The pins beside commands pinned to the top of the menu show only on the row under the pointer or the keyboard, instead of a column of pins down the menu. (#821) (#735) (#702) (#671) (#822)
-- Paste with a picture or text on the clipboard (and no files) now makes a new file in the folder: a .png for a picture, a UTF-8 .txt for text, named after the date and time (#675)
-- The address bar now ends in a ⌄ button (also Alt+Down or F4 while typing a path) that lists the last 20 folders you visited or typed, newest first, each once, with a row to clear them
-- In the Photos view the bar on top shows the month you are in and opens a list of months to jump to, the years come up along the scrollbar while scrolling, Ctrl+wheel sizes the pictures, renaming, deleting or adding pictures only moves the column they are in, and the view and picture size are remembered per folder (#289)
-- A new Photos view (Ctrl+Shift+9) lays pictures out in close columns at their own shapes, none cropped. (#289) (#962)
-- Text in the preview pane and in Quick Look can be selected with the mouse (drag, double-click a word, Shift+click) and copied with Ctrl+C or a right click: text and code files, Markdown, and the text of Word documents and slides. The Markdown preview and Quick Look also draw the pictures a file refers to by a path inside its own folder (`![](img/a.png)`, `<img src="a.png">`); web pictures, paths that leave the folder and missing or oversized pictures still show their description. The preview pane shows the size of a selected folder, everything inside it, worked out in the background ("Calculating…" meanwhile) even when "Calculate folder sizes" is off, and the details under it can be folded away with the button beside "Info", so the preview fills the pane; Arke remembers the choice. (#273) (#554) (#180)
-- The General card of the Properties window now lists a picture's dimensions and where a symbolic link or junction points, and the two columns of cards are balanced so the shorter one doesn't leave an empty space. In Properties, "Change..." next to "Opens with" now lets you choose the default app for that file type, like File Explorer, instead of opening the file. (#830)
-- Quick Look now plays audio files as it does videos, with a bar for play and pause, the position and the length, and its window can be resized by dragging its edges: Arke remembers the size, and a double click on an edge puts that side back to automatic. Left and Right now always go to the previous and next file in every view, as in Windows Photos (Up and Down still move by row in the icons view), and the hint at the bottom says so; moving to another file with the arrow keys tells screen readers its details (type, size), as when Quick Look opens, not only its name. The list of items Quick Look shows for a folder can be clicked: it closes Quick Look, enters that folder and selects the item, as the preview pane's list does. Quick Look is also a command in Settings > Keyboard shortcuts, with Space and Shift+Space as its default keys; clear them there to stop Space from opening Quick Look. (#546) (#795) (#508)
-- Camera raw files (CR2, CR3, NEF, ARW, DNG, RAF, ORF, RW2 and more) show the preview they carry as their thumbnail, in the preview pane and in Quick Look, with the camera and exposure, without any raw codec installed (#333)
-- The Recycle Bin works more like a folder: its items show thumbnails and file icons like files elsewhere, can be selected by dragging a selection rectangle from empty space, and can be dragged to a folder (in a tab, the sidebar or the desktop) or cut and pasted into one to restore them there, as in File Explorer. It answers the keys a folder does: Home, End, Page Up and Page Down move through its items, Shift+Delete deletes permanently (with the same confirmation), its item menu has access keys (D for Delete permanently, with Shift too), and in its confirmation Left and Right move between the buttons and Y or N answer it. The Recycle Bin row in the sidebar has "Empty Recycle Bin" and "Restore all" in its right-click menu; both ask first, as the buttons on the page do. Emptying it right after deleting files waits a moment for files the system is still holding instead of reporting "access denied", says how many items were deleted and how many couldn't be, and tells you to try again in a moment when one is still in use. (#372) (#812) (#739) (#795) (#844) (#679) (#899)
-- A search result's right-click menu has "Open file location" (this tab, with the item selected) and "Open file location in new tab"; with results from several folders selected, the new-tab one opens each folder in its own tab, up to 8 (#487) (#695)
-- Settings › Appearance has three theme tiles (Light, Dark, System) with "Dark style" under them choosing which dark theme Dark and System use, a row of round accent swatches with "Custom" opening the hue strip and color code, and one "Window background" card for the material and tint. Changed settings can also be put back from their right-click menu, a whole page with "Reset this page", or everything with "Reset all to defaults" in General, which asks first and can be undone; favorites, the context menu, shortcuts, search exclusions and how Arke works with Windows (opening folders, Win+E, the Start menu, starting at sign-in, running in the background) are kept.
-- Settings is now eleven tidier pages that mark what you changed, with a ↺ to put each back.
-- There is now a "Show or hide file name extensions" command: find it in the command palette, or give it a shortcut in Settings > Keyboard shortcuts (it has none by default). (#880)
-- Clicking the item count in the status bar now shows the folder's size: the files in it first, then the total with its subfolders once it is worked out in the background. Click it again to hide it. (#775)
-- With the tabs on top, the tab strip can sit in the title bar: the tabs, "+" and the Workspaces button share the row with the window buttons, the search moves into the path box (its magnifier or Ctrl+F turns it into the search box), an "All tabs" list shows once the tabs no longer fit, and the button that moves the tabs back to the sidebar is on the title row. Back, forward and refresh can sit at the start of the title bar too. There the tabs keep their normal width instead of shrinking beside a wide empty gap, and Settings, Home and the Recycle Bin draw their search box where a folder tab's path box is; otherwise the pages' search box sits where a folder tab's is, as wide, so switching tabs leaves it in place.
-- Up in a drive's root (C:\) now opens Home with the keyboard on that drive, so a screen reader says where you landed, and the Up button is no longer off there. New "Go to Home" command in the command palette, which you can give a shortcut in Settings › Keyboard shortcuts. (#878)
-- The setup guide is now a welcome page, the first tab on Arke's very first start, with what most people want already picked: one Get started applies it all (File Explorer's habits, the look, your Quick access folders as favorites; nothing changes in Windows unless you pick it) and the tab turns into Home, while Customize shows every choice on the same page, now with where the tabs go. Settings › About and updates › Welcome page opens it again.
-- What's new now leads with a version's highlights as cards, each with a picture, and folds the other new features and fixes under them, with how many there are. It opens by itself only after an update that brings highlights (also when it skipped the version that had them); after other updates a notice in the corner says Arke was updated and opens it.
-- Workspaces are easier to find: a tab's right-click menu and the Tabs heading's menu have "Save tabs as workspace…" and list the saved workspaces, each opened with one click. A new workspace is named after its tabs ("Downloads + 2") instead of "Workspace", and can still be renamed; a saved one can be updated with the tabs open now with "Update with current tabs", next to Rename and Delete on its row in the Workspaces panel, and the toast offers Undo, but workspaces still never change on their own. A saved workspace also remembers which folders were expanded in the Details list ("Expand folders in the list") and expands them again when it opens. (#445) (#760)
+- Die Integrations-API hat einen neuen Befehl `search`: Skripte und Launcher können mit der eigenen Suchsyntax von Arke den gesamten Computer durchsuchen und erhalten die passenden Pfade in der Reihenfolge zurück, in der die Suche unter „Dieser PC“ sie auflistet (#432).
+- Das Kontextmenü einer Registerkarte enthält „Registerkarten rechts schließen“ (bei Registerkarten in der Seitenleiste „Registerkarten darunter schließen“) und „Doppelte Registerkarten schließen“. Letzteres schließt Registerkarten, die denselben Ordner wie eine frühere Registerkarte anzeigen, und behält jeweils die erste und die aktuelle Registerkarte bei; angeheftete Registerkarten bleiben bei beiden Befehlen geöffnet. Beim Schließen mehrerer Registerkarten hintereinander mit der Maus auf der Registerkartenleiste behalten die übrigen Registerkarten ihre Breite, bis der Zeiger die Leiste verlässt, sodass die Schließen-Schaltfläche der nächsten Registerkarte direkt unter dem Zeiger liegt. Einer angehefteten Registerkarte kann über ihr Kontextmenü (Umbenennen) ein eigener Name gegeben werden: Er wird anstelle des Ordnernamens angezeigt, bleibt mit der Anheftung erhalten, und ein leerer Name stellt den Ordnernamen wieder her. Beim Zeigen auf eine angeheftete Registerkarte wird ihr vollständiger Name angezeigt, und Bildschirmleseprogramme lesen sie als angeheftet. (#457) (#440) (#488) (#873)
+- Die Standardansicht für neue Registerkarten in den Einstellungen bietet jetzt Extra große, große, mittelgroße und kleine Symbole sowie Details und Spalten (#477)
+- Eine standardmäßig deaktivierte Spalte „Abmessungen“ für die Ansicht „Details“: Per Rechtsklick auf die Spaltenüberschrift (oder über die Einstellungen) lassen sich Breite und Höhe jedes Bilds anzeigen, z. B. „4000 × 3000“. Sie kann nach Pixelanzahl sortiert werden; die Größen werden im Hintergrund nur für die sichtbaren Zeilen aus den Headern der Bilder gelesen (#151)
+- Ein neuer Schalter unter Einstellungen › Kontextmenü zeigt die von Windows und anderen Programmen hinzugefügten Einträge unter einer Trennlinie direkt im Hauptmenü an, statt unter „Weitere Optionen“. Arkes eigene Einträge erscheinen sofort; leere Zeilen halten die Plätze der übrigen Einträge frei, während diese eingelesen werden, damit das Menü nicht springt, und beim ersten Mal weist eine Leiste oben darauf hin, dass sie angeheftet werden können. „Weitere Optionen“ enthält jetzt auch Befehle, die Apps nur dem neuen Kontextmenü von Windows 11 hinzufügen, etwa „Scannen“ eines Antivirenprogramms, und wiederholt nicht mehr den Windows-Befehl „In Terminal öffnen“, den Arkes eigenes Menü bereits enthält. Für den Datei-Explorer blockierte Kontextmenübefehle (unter Shell Extensions\Blocked, wie von Kontextmenü-Tools) bleiben ebenfalls außen vor. Wie im Datei-Explorer werden Windows-Befehle, die nur bei gedrückter Shift-Taste erscheinen, z. B. „Eingabeaufforderung hier öffnen“, nur aufgeführt, wenn das Menü bei gedrückter Shift-Taste geöffnet wird (Rechtsklick oder Shift+Menu); Shift+F10 öffnet das übliche Menü. (#809) (#702) (#731)
+- Das Vorschauprogramm für Space hat eine neue Einstellung „Meldung bei Auswahländerung“: Während seine Vorschau geöffnet ist, sendet der Wechsel zu einer anderen Datei diese Meldung an die Pipe des Programms (mit der neuen Datei als `{file}`), sodass die Vorschau der Auswahl folgt.
+- In den Symbolansichten (mittelgroße Symbole und größer) zeigt ein Ordner mit Bildern jetzt wie im Datei-Explorer die ersten beiden davon in seinem Symbol. Es werden nur lokale Datenträger gelesen, und bei deaktivierter Option „Miniaturansichten anzeigen“ ändert sich nichts. (#324) (#705)
+- Weitere Dateien zeigen eine Miniaturansicht: EPUB-Bücher zeigen ihr Cover, sehr große Bilder (z. B. ein 70 MB großes PNG) eine Miniaturansicht statt eines einfachen Symbols, und Dateien von Typen, für die Windows einen Miniaturansichten-Anbieter bereitstellt, z. B. makrofähige Word- und Excel-Dokumente, Visio-Zeichnungen und Schriftarten, zeigen ihre Miniaturansicht in den Symbolansichten wie im Datei-Explorer; eine Datei, für die Windows keine erstellt, behält ihr Symbol. (#748) (#824) (#777)
+- Mit installiertem Hintergrunddienst findet die Suche in „Dieser PC“ Dateien und Ordner in OneDrive und Dropbox, einschließlich ausschließlich online verfügbarer Elemente, ohne etwas herunterzuladen. Die globale Suche führt einen Ordner bei Änderungen darin nicht mehr jedes Mal erneut auf: Ein riesiger Ordner, dem ein Programm ständig Dateien hinzufügt (Hunderttausende von Dateien), wird etwa einmal pro Minute statt alle paar Sekunden überprüft, was die ständige Datenträgeraktivität und die schwankende Speicherauslastung beendet; neue Dateien darin werden weiterhin sofort gefunden. Einstellungen › Suche zeigt jetzt einen Indexstatus: wie viele Elemente jedes Laufwerk enthält, wann es zuletzt geändert wurde und welche Ordner sich in der letzten Stunde am meisten geändert haben, die sich jeweils über eine Schaltfläche von der Suche ausschließen lassen. (#827) (#884)
+- Arke ist jetzt auch auf Russisch, Französisch und Koreanisch verfügbar, entsprechend der Windows-Anzeigesprache oder der Auswahl in den Einstellungen. (#877) (#906) (#631)
+- Im Layout-Editor wird die Dateiliste abgeblendet, jeder anordenbare Bereich erhält eine umrandete, beschriftete Fläche, jede Navigationsschaltfläche kann zwischen der oberen Zeile der Seitenleiste und der Bereichsleiste verschoben werden, und bei Registerkarten oben lässt sich anhand zweier Bilder wählen, ob die Registerkartenleiste in der Titelleiste erscheint. Ausgeblendete Elemente bleiben an ihrer Stelle abgeblendet und kommen per Klick zurück, und ein roter Papierkorb blendet aus, was darauf abgelegt wird, und zeigt an, was er nicht aufnehmen kann. Fertig übernimmt die Änderungen, Esc oder Abbrechen stellt alles wieder her, und Alle zurücksetzen setzt das gesamte Layout zurück. Öffnen über den Stift neben Aktualisieren, „Layout bearbeiten…“ im Menü einer Bereichsleisten-Schaltfläche oder „Layout bearbeiten“ in der Befehlspalette; auch per Tastatur bedienbar.
+- Im neuen Layout-Editor lassen sich die Schaltflächen der Bereichsleiste und die Abschnitte der Seitenleiste direkt im Fenster ziehen. Alles Ausgeblendete lässt sich jederzeit wieder einblenden. (#521, #614, #646, #648)
+- Im Layout-Editor zeigt die Bereichsleiste alle Schaltflächen an ihrem Platz; ihr Aussehen lässt sich ohne Auswahl, mit ausgewählten Dateien oder in der geteilten Ansicht in der Vorschau prüfen. Beide Bereiche einer geteilten Registerkarte werden angezeigt, gezogene Elemente behalten ihr Aussehen, während die übrigen zur Seite gleiten, und beim Zeigen auf ein Element wird sein Name direkt darunter eingeblendet. Auch ohne Editor: Rechtsklick auf eine Schaltfläche der Bereichsleiste bietet Nach links, Nach rechts und Ausblenden, Rechtsklick auf die Überschrift eines Seitenleistenabschnitts (einschließlich der Registerkarten) Nach oben und Nach unten; alternativ Shift+Alt mit Left oder Right bzw. Up oder Down darauf drücken. Unter die Registerkarten verschobene Abschnitte erhalten darunter eine eigene Liste. Zurück, Vorwärts und Aktualisieren lassen sich aus der oberen Zeile der Seitenleiste an den Anfang der Leiste jedes Bereichs verschieben, wo die Schaltflächen jedes Bereichs seinen eigenen Verlauf verwenden: Rechtsklick auf Zurück oder Vorwärts und „In Bereichsleiste verschieben“ wählen („In Seitenleiste verschieben“ holt sie zurück); Aktualisieren lässt sich über sein Kontextmenü ausblenden. Tastenkürzel und Menübefehle ausgeblendeter Schaltflächen funktionieren weiter; ausgeblendete Schaltflächen kommen über „Ausgeblendete Elemente anzeigen“ im Kontextmenü der Bereichsleiste zurück, ausgeblendete Abschnitte über denselben Eintrag in den Kontextmenüs der Seitenleiste. Dies ersetzt die Kontrollkästchen unter Einstellungen › Seitenleiste und Start, und „Bereichsleiste zurücksetzen“ und „Seitenleistenabschnitte zurücksetzen“ stellen sie mit Rückgängig wieder her. Einstellungen › Darstellung enthält Layout bearbeiten, Layout zurücksetzen (mit Rückgängig) sowie die aus den Symbolleisten und der Seitenleiste ausgeblendeten Elemente, jeweils mit einer Schaltfläche Anzeigen, und „Layout bearbeiten…“ steht auch im Kontextmenü des leeren Bereichs der Seitenleiste, des leeren Bereichs der Registerkartenleiste und der gesamten Bereichsleiste; Alle zurücksetzen in den Einstellungen behält die Anordnung bei. Bei Registerkarten oben und ausgeblendeten Seitenleistenabschnitten verschwindet die Seitenleiste: Einstellungen wandert in die Titelzeile und die Navigationsschaltflächen, einschließlich der von Start, in die Bereichsleiste. (#614, #646) (#521, #648) (#707)
+- Beim Schreiben in der Dateiliste mit einer chinesischen, japanischen oder koreanischen Eingabemethode springt die Auswahl jetzt wie im Datei-Explorer zu einem passenden Element: Der zusammengesetzte Text erscheint in einem kleinen Feld unter dem ausgewählten Element, und der übernommene Text wählt das erste Element aus, dessen Name damit beginnt.
+- Shift+Alt mit den Pfeiltasten verschiebt einen Favoriten unter Start oder in der Seitenleiste oder einen angehefteten Befehl unter Einstellungen › Kontextmenü dorthin, wohin die Pfeiltaste allein führen würde: um einen Platz bzw. bei den Karten auf Start um eine Zeile nach oben oder unten. Shift+Alt+Home oder End verschiebt ihn an die erste oder letzte Position. Der Tastaturfokus bleibt darauf, und Bildschirmleseprogramme geben die neue Position aus. Unter Einstellungen › Kontextmenü lassen sich die angehefteten Windows-Befehle und die Programme bei „Öffnen mit“ auch mit Tab erreichen und mit Delete entfernen, wie über ihre Schaltfläche Entfernen; der Tastaturfokus wechselt anschließend zur nächsten Zeile. (#836)
+- Das Kontextmenü eines Ordners und die Befehlspalette enthalten jetzt „In geteiltem Bereich öffnen“, das den Ordner auf der anderen Seite der Registerkarte öffnet und die Registerkarte zuerst teilt, wenn sie noch nicht geteilt ist; der Befehl hat kein Tastenkürzel, bis ihm in den Einstellungen eines zugewiesen wird
+- Beim Rechtsklick auf eine Datei ist „Öffnen mit“ jetzt wie im Datei-Explorer ein Untermenü: die von Windows für den Dateityp angebotenen Apps, die in den Einstellungen hinzugefügten Apps und dann „Andere App auswählen“. Die Zugriffstaste bleibt erhalten, und das eigene „Öffnen mit“ von Windows wird unter „Weitere Optionen anzeigen“ nicht mehr wiederholt. Das Menü „Neu“ eines Ordners listet dieselben Einträge wie der Datei-Explorer: Ordner, Verknüpfung (der Windows-Verknüpfungsassistent) und jeden Dateityp, den Programme hinzufügen, z. B. Word-Dokumente oder Excel-Arbeitsmappen; der Name der neuen Datei kann wie bisher beim Textdokument sofort bearbeitet werden. Die Menübuchstaben entsprechen denen des Datei-Explorers: Öffnen mit: H, Pfad kopieren: A, Zu Favoriten hinzufügen: Q, Öffnen oder im Windows-Datei-Explorer anzeigen: X überall sowie unter „Neu“ Ordner: F und Verknüpfung: S; Zu Ablage hinzufügen wechselte zu L. Wie im Datei-Explorer befindet sich die Zeile mit den Schaltflächen Ausschneiden, Kopieren, Umbenennen und Löschen oben, wenn sich das Menü nach unten öffnet, und unten, wenn es nach oben öffnen muss, sodass sie immer neben dem Zeiger liegt. Die Pins neben den oben im Menü angehefteten Befehlen erscheinen nur in der Zeile unter dem Zeiger oder dem Tastaturfokus, statt als Spalte von Pins im Menü. (#821) (#735) (#702) (#671) (#822)
+- Einfügen mit einem Bild oder Text in der Zwischenablage (und keinen Dateien) erstellt jetzt eine neue Datei im Ordner: eine .png für ein Bild, eine UTF-8-.txt für Text, benannt nach Datum und Uhrzeit (#675)
+- Die Adressleiste endet jetzt in einer ⌄-Schaltfläche (auch Alt+Down oder F4 bei der Eingabe eines Pfads), die die letzten 20 besuchten oder eingegebenen Ordner auflistet, neueste zuerst, jeden nur einmal, mit einer Zeile zum Löschen der Liste
+- In der Fotos-Ansicht zeigt die obere Leiste den aktuellen Monat und öffnet eine Liste von Monaten zum Wechseln; beim Scrollen erscheinen die Jahre entlang der Bildlaufleiste, Ctrl+wheel ändert die Bildgröße, beim Umbenennen, Löschen oder Hinzufügen von Bildern wird nur ihre Spalte neu angeordnet, und Ansicht und Bildgröße werden pro Ordner gespeichert (#289)
+- Eine neue Fotos-Ansicht (Ctrl+Shift+9) ordnet Bilder in engen Spalten in ihrer jeweiligen Form an, ohne Zuschnitt. (#289) (#962)
+- Text im Vorschaubereich und in Quick Look lässt sich mit der Maus markieren (ziehen, Doppelklick auf ein Wort, Shift+click) und mit Ctrl+C oder einem Rechtsklick kopieren: Text- und Codedateien, Markdown und der Text von Word-Dokumenten und Folien. Die Markdown-Vorschau und Quick Look zeigen auch Bilder an, auf die eine Datei über einen Pfad innerhalb ihres eigenen Ordners verweist (`![](img/a.png)`, `<img src="a.png">`); bei Webbildern, Pfaden, die aus dem Ordner herausführen, sowie fehlenden oder übergroßen Bildern wird weiterhin ihre Beschreibung angezeigt. Der Vorschaubereich zeigt die Größe eines ausgewählten Ordners mit allem, was darin enthalten ist, im Hintergrund berechnet (währenddessen „Wird berechnet…“), auch wenn „Ordnergrößen berechnen“ deaktiviert ist; die Details darunter lassen sich mit der Schaltfläche neben „Info“ einklappen, sodass die Vorschau den gesamten Bereich ausfüllt. Arke merkt sich die Einstellung. (#273) (#554) (#180)
+- Die Karte „Allgemein“ des Eigenschaftenfensters listet jetzt die Abmessungen eines Bilds und das Ziel eines symbolischen Links oder einer Junction auf; die beiden Kartenspalten werden ausgeglichen, damit unter der kürzeren kein Leerraum bleibt. Unter Eigenschaften lässt sich über „Ändern...“ neben „Öffnen mit“ jetzt wie im Datei-Explorer die Standard-App für den Dateityp auswählen, statt die Datei zu öffnen. (#830)
+- Quick Look spielt jetzt Audiodateien wie Videos ab, mit einer Leiste für Wiedergabe und Pause, Position und Länge; die Fenstergröße lässt sich durch Ziehen an den Rändern ändern: Arke merkt sich die Größe, und ein Doppelklick auf einen Rand setzt diese Seite auf Automatik zurück. Left und Right wechseln jetzt in jeder Ansicht wie in Windows Photos immer zur vorherigen und nächsten Datei (Up und Down bewegen sich in der Symbolansicht weiterhin zeilenweise), und der Hinweis unten weist darauf hin; beim Wechsel zu einer anderen Datei mit den Pfeiltasten geben Bildschirmleseprogramme wie beim Öffnen von Quick Look auch deren Details (Typ, Größe) aus, nicht nur den Namen. Die Liste der Elemente, die Quick Look für einen Ordner anzeigt, lässt sich anklicken: Quick Look wird geschlossen, der Ordner geöffnet und das Element ausgewählt, wie bei der Liste im Vorschaubereich. Quick Look ist auch ein Befehl unter Einstellungen > Tastenkürzel, standardmäßig mit Space und Shift+Space; dort lassen sich die Tasten entfernen, damit Space Quick Look nicht mehr öffnet. (#546) (#795) (#508)
+- Camera-Raw-Dateien (CR2, CR3, NEF, ARW, DNG, RAF, ORF, RW2 und mehr) zeigen die in ihnen enthaltene Vorschau als Miniaturansicht, im Vorschaubereich und in Quick Look, mit Kamera- und Belichtungsdaten, ohne installierten Raw-Codec (#333)
+- Der Papierkorb funktioniert mehr wie ein Ordner: Seine Elemente zeigen wie Dateien anderswo Miniaturansichten und Dateisymbole, lassen sich durch Ziehen eines Auswahlrahmens aus dem leeren Bereich auswählen und können wie im Datei-Explorer in einen Ordner gezogen (in einer Registerkarte, der Seitenleiste oder auf dem Desktop) oder ausgeschnitten und dort eingefügt werden, um sie an diesem Ort wiederherzustellen. Er reagiert auf dieselben Tasten wie ein Ordner: Home, End, Page Up und Page Down bewegen sich durch die Elemente, Shift+Delete löscht endgültig (mit derselben Bestätigung), das Menü eines Elements hat Zugriffstasten (D für Endgültig löschen, auch mit Shift), und im Bestätigungsdialog wechseln Left und Right zwischen den Schaltflächen, Y oder N beantworten sie. Die Papierkorb-Zeile in der Seitenleiste hat „Papierkorb leeren“ und „Alle wiederherstellen“ in ihrem Kontextmenü; beide fragen zuerst nach, wie die Schaltflächen auf der Seite. Beim Leeren direkt nach dem Löschen von Dateien wird einen Moment auf Dateien gewartet, die das System noch festhält, statt „Zugriff verweigert“ zu melden; es wird angegeben, wie viele Elemente gelöscht wurden und wie viele nicht gelöscht werden konnten, und bei einer noch verwendeten Datei erscheint der Hinweis, es gleich noch einmal zu versuchen. (#372) (#812) (#739) (#795) (#844) (#679) (#899)
+- Das Kontextmenü eines Suchergebnisses enthält „Dateipfad öffnen“ (in dieser Registerkarte, mit ausgewähltem Element) und „Dateipfad in neuer Registerkarte öffnen“; bei ausgewählten Ergebnissen aus mehreren Ordnern öffnet der Befehl für neue Registerkarten jeden Ordner in einer eigenen Registerkarte, bis zu 8 (#487) (#695)
+- Einstellungen › Darstellung enthält drei Designkacheln (Hell, Dunkel, System), wobei „Dunkler Stil“ darunter auswählt, welches dunkle Design Dunkel und System verwenden, eine Reihe runder Akzentfarbfelder, wobei „Benutzerdefiniert“ den Farbtonstreifen und Farbcode öffnet, und eine Karte „Fensterhintergrund“ für Material und Tönung. Geänderte Einstellungen lassen sich auch über ihr Kontextmenü zurücksetzen, eine ganze Seite mit „Diese Seite zurücksetzen“ oder alles mit „Alle auf Standardwerte zurücksetzen“ unter Allgemein, das zuerst nachfragt und rückgängig gemacht werden kann; Favoriten, Kontextmenü, Tastenkürzel, Suchausschlüsse und die Zusammenarbeit von Arke mit Windows (Öffnen von Ordnern, Win+E, Startmenü, Start bei der Anmeldung, Ausführung im Hintergrund) bleiben erhalten.
+- Die Einstellungen verteilen sich jetzt auf elf übersichtlichere Seiten, die geänderte Werte markieren und jeweils mit ↺ zurückgesetzt werden können.
+- Es gibt jetzt den Befehl „Dateinamenerweiterungen ein- oder ausblenden“: in der Befehlspalette zu finden oder mit einem Tastenkürzel unter Einstellungen > Tastenkürzel zu versehen (standardmäßig keines). (#880)
+- Ein Klick auf die Elementanzahl in der Statusleiste zeigt jetzt die Größe des Ordners: zuerst die Größe der darin enthaltenen Dateien, dann nach der Berechnung im Hintergrund die Gesamtgröße einschließlich Unterordnern. Erneut klicken, um sie auszublenden. (#775)
+- Bei oben angeordneten Registerkarten kann die Registerkartenleiste in der Titelleiste liegen: Registerkarten, „+“ und die Schaltfläche „Arbeitsbereiche“ teilen sich die Zeile mit den Fensterschaltflächen, die Suche wandert in das Pfadfeld (dessen Lupe oder Ctrl+F verwandelt es in das Suchfeld), eine Liste „Alle Registerkarten“ erscheint, sobald die Registerkarten nicht mehr hineinpassen, und die Schaltfläche, mit der die Registerkarten zurück in die Seitenleiste verschoben werden, befindet sich in der Titelzeile. Zurück, Weiter und Aktualisieren können ebenfalls am Anfang der Titelleiste stehen. Dort behalten die Registerkarten ihre normale Breite, statt neben einer großen leeren Lücke zu schrumpfen, und bei Einstellungen, Start und Papierkorb erscheint das Suchfeld dort, wo bei einer Ordnerregisterkarte das Pfadfeld ist; bei den übrigen Seiten sitzt es dort, wo es bei einer Ordnerregisterkarte ist, und ist ebenso breit, sodass es beim Wechseln der Registerkarten an seinem Platz bleibt.
+- Der Befehl „Nach oben“ öffnet im Stammverzeichnis eines Laufwerks (C:\) jetzt Start und setzt den Tastaturfokus auf dieses Laufwerk, sodass eine Sprachausgabe ansagt, wo man gelandet ist; die Schaltfläche „Nach oben“ ist dort nicht mehr deaktiviert. Neuer Befehl „Zu Start wechseln“ in der Befehlspalette, dem unter Einstellungen › Tastenkombinationen eine Tastenkombination zugewiesen werden kann. (#878)
+- Der Einrichtungsassistent ist jetzt eine Willkommensseite, die erste Registerkarte beim allerersten Start von Arke, auf der bereits ausgewählt ist, was die meisten möchten: Eine einzige Schaltfläche „Erste Schritte“ übernimmt alles (die Bedienweise des Datei-Explorers, das Aussehen, Ihre Schnellzugriff-Ordner als Favoriten; an Windows ändert sich nichts, sofern Sie dies nicht auswählen), und die Registerkarte wird zu Start, während „Anpassen“ alle Auswahlmöglichkeiten auf derselben Seite zeigt, jetzt einschließlich der Position der Registerkarten. Einstellungen › Info und Updates › Willkommensseite öffnet sie erneut.
+- Der Bereich „Neuigkeiten“ beginnt jetzt mit den Highlights einer Version als Karten, jede mit einem Bild, und fasst die übrigen neuen Funktionen und Fehlerbehebungen mit Angabe ihrer Anzahl darunter zusammen. Er öffnet sich nur nach einem Update mit Highlights von selbst (auch wenn die Version mit den Highlights übersprungen wurde); nach anderen Updates meldet ein Hinweis in der Ecke, dass Arke aktualisiert wurde, und öffnet ihn.
+- Arbeitsbereiche lassen sich leichter finden: Das Kontextmenü einer Registerkarte und das Menü der Überschrift „Registerkarten“ enthalten „Registerkarten als Arbeitsbereich speichern…“ und listen die gespeicherten Arbeitsbereiche auf, die sich jeweils mit einem Klick öffnen lassen. Ein neuer Arbeitsbereich wird nach seinen Registerkarten benannt („Downloads + 2“) statt „Arbeitsbereich“ und kann weiterhin umbenannt werden; ein gespeicherter kann jetzt über „Mit aktuellen Registerkarten aktualisieren“ mit den geöffneten Registerkarten aktualisiert werden, neben „Umbenennen“ und „Löschen“ in seiner Zeile im Bereich „Arbeitsbereiche“, und die Benachrichtigung bietet „Rückgängig“ an, aber Arbeitsbereiche ändern sich weiterhin nie von selbst. Ein gespeicherter Arbeitsbereich merkt sich auch, welche Ordner in der Detailsliste erweitert waren („Ordner in der Liste erweitern“), und erweitert sie beim Öffnen wieder. (#445) (#760)
 
 ### Fehlerbehebungen
 
-- A file moved from the desktop into a folder in Arke no longer leaves its icon on the desktop, and File Explorer windows and the desktop now update right away after Arke moves, copies, deletes, renames or creates items itself (#831)
-- Settings › About and updates: "What's new in this version" and "Show what's new after updating" now sit right under the update card, and the latter's description says it opens a tab only for versions with highlights; the download route, settings file and removal are plain rows under "Network and file locations", and the last-checked date is written the way the file list writes dates in your language. In Settings › Browsing, "Status bar under the list" is a row of its own instead of a line under "Show check boxes".
-- The "Windows" accent color is now the one Windows Settings shows, not a darker mix of it, and follows along when it changes with the wallpaper. (#958)
-- The Browser Back and Browser Forward keys, and the back and forward gestures of mouse and gesture software, now go back and forward like Alt+Left and Alt+Right (#472)
-- Pasting from a clipboard manager's history (such as Ditto or CopyQ) now works in Arke: the item is pasted into the focused text box or the file list instead of nothing happening.
-- You can now drag a selection rectangle from empty space in the column view's current column to select several items. (#797)
-- Holding Ctrl and then dragging one of several selected items copies all of them, as in File Explorer, not only the one under the pointer.
-- Copying files is visible now: the copied items flash briefly. Cut items stay faded in the column view's left column too, after you open a folder next to them
-- "Extract to name\" no longer adds a second folder when the archive is already a single folder: its contents go straight into "name\". RAR sets named with WinRAR's "last number + 1" rule (such as `name.1.rar` and `name.2.rar`) now extract with all their volumes, and on Windows 10, extracting a RAR, 7z or xz / bzip2 / zstd tar archive says Windows 10 doesn't support the format, instead of suggesting the file may be damaged; "Open with default app" next to it hands the file to the program Windows has for it. (#450) (#858)
-- A file whose type Windows opens with Arke (a .7z set to open with Arke) now shows selected in its folder with a note, instead of Arke opening window after window until it hangs; and a request that keeps coming back between Arke and File Explorer within a few seconds is left alone
-- A recent file on Home now has "Remove from recent files" in its right-click menu, as in File Explorer: it takes the file off the list at once. (#696)
-- The icon view now centers its grid: the space left of the first column of icons equals the space right of the last one, instead of about 5 px on the left and 30 px on the right. (#854)
-- The input method's candidate window shows under the search box and the new tab box when typing starts in them empty, instead of in a corner of the screen. (#876)
-- Desktop, Downloads, Documents, Pictures, Music and Videos show their own icons in the file list, also after you move them to another drive, instead of a plain folder (#915)
-- Problem reports now include the log from before Arke last restarted and far more recent lines, so what happened a few minutes earlier is still there. On older Windows 10 builds, the log no longer gets an error line for every window that opens or closes, and error lines from the window layer now say which file they come from.
-- A window that was maximized when you last closed Arke now opens maximized right away, without first appearing at the default size (#244)
-- With "Select an item when the pointer rests on it" on, moving the pointer over another item while a context menu is open no longer changes the selection, so Delete and the menu's other commands act on what you right-clicked. (#935)
-- In the dark theme, menus and dropdowns no longer have a black edge and a hard shadow but a soft shadow like dialogs, and with a background tint set, menus, dropdowns, tooltips and dialogs take on the tint too (#798)
-- Network locations are no longer listed twice, and one you remove stays removed when you visit it again, until you type it in the address bar. (#250)
-- Typing a Control Panel page as File Explorer shows it (for example `Control Panel\Hardware and Sound`), a `shell:` folder or a `::{CLSID}` object in the address bar now opens it in File Explorer; a page Windows doesn't list there says it couldn't be found, and folders keep opening in Arke (#504)
-- The sidebar opened over the collapsed one now closes when the pointer leaves the window, instead of staying open. (#841)
-- An operation waiting in the queue now shows its place in line, such as "Queued (2 of 5)". (#741)
-- F2 renames a favorite, drive or network place in the sidebar, and a favorite on Home can be renamed with the sidebar collapsed and Favorites folded too. (#795)
-- With "Show file extensions" off, renaming a file now shows only its name without the extension, and the extension is kept, as in File Explorer. Clicking another item while renaming keeps the selection on the item clicked; it used to jump back to the renamed one. (#663) (#874)
-- In the Details view and the column view, dragging from the blank space of a row that isn't selected (after the name, between columns, beside the size) now draws a selection rectangle, as in File Explorer; selected items still move or copy when dragged from anywhere on their row, and any item does from its icon or text. (#917) (#871) (#973)
-- Clicking inside Persian, Arabic or Hebrew text in the rename box, the Properties window, the search and address boxes now puts the caret where you clicked, and the caret is drawn where it really is (#868)
-- Screen readers read file names as the list shows them: without the extension while extensions are hidden. (#880)
-- With NVDA already running when an Arke window opens, it now follows the keyboard in that window from the start, reading each item as you move through the file list or Quick Look. Before, NVDA sometimes looked at the window a moment before Arke's screen reader support was ready, and then stayed silent while the keyboard moved.
-- Dragging the search box now really moves the window, like the rest of the title bar; in 0.11 the window stayed put.
-- Clicking into the empty search box now starts on the scope chosen in Settings › Search, just like Ctrl+F; the setting is renamed "Default search scope". (#896) (#833)
-- Searching the subfolders and the whole PC ignores case as File Explorer does: "Heronite" now finds heronite.zip too
-- Ctrl+Alt+Space adds or removes the item under the cursor from the selection, as Ctrl+Space does: use it where Ctrl+Space turns the Chinese input method on and off. (#944)
-- Shortcuts (`.lnk` and `.url` files) now show the small shortcut arrow on their icon, as in File Explorer, at every icon size
-- Recording a shortcut such as Ctrl+Shift+- now shows and announces the keys you pressed instead of the shifted symbol (Ctrl+_), and shortcuts saved earlier show the same way (#883)
-- In a split tab the active side is easier to tell apart: besides its accent edge, its background is faintly tinted with the accent color
-- Pinching on a precision touchpad now sizes the icons, as Ctrl+wheel does. (#825)
-- A folder you delete or move in Arke now leaves the folder tree in the sidebar right away, and folders other programs create or delete in the folder you are viewing join or leave it too; other folders in the tree catch up when you expand them again. (#914)
-- Digits in the interface now all have the same width, so names and numbers such as "202611" and "202622" line up like in File Explorer.
-- The "Moved to Recycle Bin" notice (and other notices) now always closes by itself after its usual time, also when you delete several times in a row; it only waits while the pointer is on it. (#887)
-- With automatic updates on, a found update now shows as one card that changes in place ("Found 0.12.0, downloading in the background 43%", then "Restart now"), instead of flashing "available" with buttons first. Turning automatic updates on checks right away, an update downloaded while Arke runs in the background with no window open installs at once so the next window is the new version, a test version newer than the stable release says when it switches over, and Settings shows when Arke last checked. Updating Arke also no longer asks you to update the search background service by hand every time; Settings only offers the update when the installed service is too old to work with this version.
-- Win+E keeps opening Arke while it runs in the background, on PCs where Windows sends Win+E straight to File Explorer; before, it could go back to File Explorer after a while until Arke restarted (#34)
+- Eine Datei, die vom Desktop in einen Ordner in Arke verschoben wird, hinterlässt ihr Symbol nicht mehr auf dem Desktop, und Datei-Explorer-Fenster und der Desktop werden jetzt sofort aktualisiert, nachdem Arke selbst Elemente verschiebt, kopiert, löscht, umbenennt oder erstellt (#831)
+- Einstellungen › Info und Updates: „Neuigkeiten in dieser Version“ und „Neuigkeiten nach dem Update anzeigen“ befinden sich jetzt direkt unter der Updatekarte, und in der Beschreibung der letzteren Option steht, dass nur bei Versionen mit Highlights eine Registerkarte geöffnet wird; der Downloadpfad, die Einstellungsdatei und die Deinstallation sind einfache Zeilen unter „Netzwerk- und Dateispeicherorte“, und das Datum der letzten Überprüfung wird so formatiert, wie die Dateiliste Datumsangaben in Ihrer Sprache schreibt. Unter Einstellungen › Durchsuchen ist „Statusleiste unter der Liste“ eine eigene Zeile statt einer Zeile unter „Kontrollkästchen anzeigen“.
+- Die Akzentfarbe „Windows“ entspricht jetzt der in den Windows-Einstellungen angezeigten Farbe statt einem dunkleren Mix davon und ändert sich mit, wenn sie sich mit dem Hintergrundbild ändert. (#958)
+- Die Tasten Browser Back und Browser Forward sowie die Zurück- und Vorwärtsgesten von Maus- und Gestensoftware navigieren jetzt wie Alt+Left und Alt+Right zurück und vorwärts (#472)
+- Das Einfügen aus dem Verlauf eines Zwischenablagen-Managers (z. B. Ditto oder CopyQ) funktioniert jetzt in Arke: Das Element wird in das fokussierte Textfeld oder die Dateiliste eingefügt, statt dass nichts geschieht.
+- In der Spaltenansicht lässt sich jetzt aus einem leeren Bereich der aktuellen Spalte ein Auswahlrechteck ziehen, um mehrere Elemente auszuwählen. (#797)
+- Wird Ctrl gedrückt gehalten und dann eines von mehreren ausgewählten Elementen gezogen, werden wie im Datei-Explorer alle kopiert, nicht nur das unter dem Zeiger.
+- Das Kopieren von Dateien ist jetzt sichtbar: Die kopierten Elemente blinken kurz auf. Ausgeschnittene Elemente bleiben auch in der linken Spalte der Spaltenansicht abgeblendet, nachdem Sie daneben einen Ordner geöffnet haben
+- „In name\ extrahieren“ fügt keinen zweiten Ordner mehr hinzu, wenn das Archiv bereits ein einzelner Ordner ist: Sein Inhalt landet direkt in „name\“. RAR-Sätze, die nach der WinRAR-Regel „letzte Nummer + 1“ benannt sind (z. B. `name.1.rar` und `name.2.rar`), werden jetzt mit allen ihren Volumes entpackt, und unter Windows 10 meldet das Entpacken eines RAR-, 7z- oder xz / bzip2 / zstd-Tar-Archivs, dass Windows 10 das Format nicht unterstützt, statt anzudeuten, die Datei sei möglicherweise beschädigt; „Mit Standard-App öffnen“ daneben übergibt die Datei an das Programm, das Windows dafür vorgesehen hat. (#450) (#858)
+- Eine Datei, deren Typ Windows mit Arke öffnet (eine .7z-Datei, für die das Öffnen mit Arke festgelegt ist), wird jetzt mit einem Hinweis in ihrem Ordner ausgewählt angezeigt, statt dass Arke Fenster um Fenster öffnet, bis es hängt; und eine Anforderung, die innerhalb weniger Sekunden immer wieder zwischen Arke und dem Datei-Explorer hin- und herwechselt, wird ignoriert
+- Eine kürzlich verwendete Datei unter Start hat jetzt wie im Datei-Explorer „Aus zuletzt verwendeten Dateien entfernen“ in ihrem Kontextmenü: Die Datei wird sofort aus der Liste entfernt. (#696)
+- Die Symbolansicht zentriert ihr Raster jetzt: Der Abstand links neben der ersten Symbolspalte entspricht dem rechts neben der letzten, statt etwa 5 px links und 30 px rechts. (#854)
+- Das Kandidatenfenster der Eingabemethode erscheint unter dem Suchfeld und dem Feld „Neue Registerkarte“, wenn die Eingabe in einem leeren Feld beginnt, statt in einer Ecke des Bildschirms. (#876)
+- Desktop, Downloads, Dokumente, Bilder, Musik und Videos zeigen in der Dateiliste ihre eigenen Symbole, auch nachdem sie auf ein anderes Laufwerk verschoben wurden, statt eines einfachen Ordners (#915)
+- Problemberichte enthalten jetzt das Protokoll von vor dem letzten Neustart von Arke und wesentlich mehr aktuelle Zeilen, sodass auch das enthalten ist, was wenige Minuten zuvor passiert ist. Bei älteren Windows-10-Builds erhält das Protokoll nicht mehr für jedes geöffnete oder geschlossene Fenster eine Fehlerzeile, und Fehlerzeilen aus der Fensterebene nennen jetzt die Datei, aus der sie stammen.
+- Ein Fenster, das beim letzten Schließen von Arke maximiert war, öffnet sich jetzt sofort maximiert, ohne zuerst in der Standardgröße zu erscheinen (#244)
+- Wenn „Element auswählen, wenn der Zeiger darauf ruht“ aktiviert ist, ändert das Bewegen des Zeigers über ein anderes Element bei geöffnetem Kontextmenü die Auswahl nicht mehr, sodass „Löschen“ und die anderen Befehle des Menüs auf das Element angewendet werden, das Sie mit der rechten Maustaste angeklickt haben. (#935)
+- Im dunklen Design haben Menüs und Dropdowns keinen schwarzen Rand und harten Schatten mehr, sondern einen weichen Schatten wie Dialoge, und bei eingestellter Hintergrundtönung übernehmen auch Menüs, Dropdowns, QuickInfos und Dialoge die Tönung (#798)
+- Netzwerkorte werden nicht mehr doppelt aufgeführt, und ein entfernter Ort bleibt entfernt, wenn Sie ihn erneut besuchen, bis Sie ihn in die Adressleiste eingeben. (#250)
+- Die Eingabe einer Systemsteuerungsseite in der Schreibweise des Datei-Explorers (z. B. `Control Panel\Hardware and Sound`), eines `shell:`-Ordners oder eines `::{CLSID}`-Objekts in die Adressleiste öffnet das Ziel jetzt im Datei-Explorer; bei einer Seite, die Windows dort nicht aufführt, wird gemeldet, dass sie nicht gefunden wurde, und Ordner werden weiterhin in Arke geöffnet (#504)
+- Die Seitenleiste, die über der eingeklappten geöffnet wurde, schließt sich jetzt, wenn der Zeiger das Fenster verlässt, statt geöffnet zu bleiben. (#841)
+- Ein in der Warteschlange wartender Vorgang zeigt jetzt seine Position an, z. B. „In Warteschlange (2 von 5)“. (#741)
+- F2 benennt einen Favoriten, ein Laufwerk oder einen Netzwerkort in der Seitenleiste um, und ein Favorit unter Start kann auch bei reduzierter Seitenleiste und eingeklappten Favoriten umbenannt werden. (#795)
+- Wenn „Dateinamenerweiterungen anzeigen“ deaktiviert ist, zeigt das Umbenennen einer Datei jetzt wie im Datei-Explorer nur ihren Namen ohne Erweiterung an, und die Erweiterung bleibt erhalten. Ein Klick auf ein anderes Element während des Umbenennens belässt die Auswahl auf dem angeklickten Element; bisher sprang sie zurück auf das umbenannte. (#663) (#874)
+- In der Detailansicht und der Spaltenansicht lässt sich jetzt wie im Datei-Explorer durch Ziehen aus dem leeren Bereich einer nicht ausgewählten Zeile (nach dem Namen, zwischen Spalten, neben der Größe) ein Auswahlrechteck aufziehen; ausgewählte Elemente werden weiterhin verschoben oder kopiert, wenn sie von einer beliebigen Stelle ihrer Zeile aus gezogen werden, und bei jedem Element geschieht dies über sein Symbol oder seinen Text. (#917) (#871) (#973)
+- Ein Klick in persischen, arabischen oder hebräischen Text im Umbenennungsfeld, im Eigenschaftenfenster sowie in den Such- und Adressfeldern setzt die Einfügemarke jetzt an die angeklickte Stelle, und die Einfügemarke wird dort gezeichnet, wo sie sich tatsächlich befindet (#868)
+- Sprachausgaben lesen Dateinamen so, wie die Liste sie anzeigt: ohne Erweiterung, solange Erweiterungen ausgeblendet sind. (#880)
+- Wenn NVDA beim Öffnen eines Arke-Fensters bereits läuft, folgt es jetzt von Anfang an dem Tastaturfokus in diesem Fenster und liest jedes Element vor, während Sie sich durch die Dateiliste oder Quick Look bewegen. Zuvor hat NVDA das Fenster manchmal einen Moment betrachtet, bevor Arkes Unterstützung für Sprachausgaben bereit war, und blieb dann bei Tastaturbewegungen stumm.
+- Das Ziehen des Suchfelds bewegt jetzt tatsächlich das Fenster, wie der Rest der Titelleiste; in 0.11 blieb das Fenster an Ort und Stelle.
+- Ein Klick in das leere Suchfeld startet jetzt wie Ctrl+F mit dem unter Einstellungen › Suche gewählten Suchbereich; die Einstellung heißt jetzt „Standardsuchbereich“. (#896) (#833)
+- Die Suche in den Unterordnern und auf dem gesamten PC ignoriert wie der Datei-Explorer die Groß-/Kleinschreibung: „Heronite“ findet jetzt auch heronite.zip
+- Ctrl+Alt+Space fügt das Element unter dem Cursor wie Ctrl+Space der Auswahl hinzu oder entfernt es daraus: Verwenden Sie es dort, wo Ctrl+Space die chinesische Eingabemethode ein- und ausschaltet. (#944)
+- Verknüpfungen (`.lnk`- und `.url`-Dateien) zeigen jetzt wie im Datei-Explorer bei jeder Symbolgröße den kleinen Verknüpfungspfeil auf ihrem Symbol
+- Beim Aufzeichnen einer Tastenkombination wie Ctrl+Shift+- werden jetzt die gedrückten Tasten statt des umgeschalteten Symbols (Ctrl+_) angezeigt und angesagt, und früher gespeicherte Tastenkombinationen werden auf dieselbe Weise angezeigt (#883)
+- In einer geteilten Registerkarte lässt sich die aktive Seite leichter unterscheiden: Neben ihrer Akzentkante ist ihr Hintergrund leicht mit der Akzentfarbe getönt
+- Das Zoomen auf einem Präzisionstouchpad ändert jetzt die Symbolgröße, wie Ctrl+Mausrad. (#825)
+- Ein in Arke gelöschter oder verschobener Ordner wird jetzt sofort aus der Ordnerstruktur in der Seitenleiste entfernt; Ordner, die andere Programme im angezeigten Ordner erstellen oder löschen, werden ebenfalls hinzugefügt oder entfernt. Die übrigen Ordner in der Struktur werden beim erneuten Erweitern aktualisiert. (#914)
+- Ziffern haben in der Oberfläche jetzt alle dieselbe Breite, sodass Namen und Zahlen wie „202611“ und „202622“ wie im Datei-Explorer bündig ausgerichtet sind.
+- Der Hinweis „In den Papierkorb verschoben“ (und andere Hinweise) schließt sich jetzt nach der üblichen Zeit immer von selbst, auch wenn mehrmals hintereinander gelöscht wird; die automatische Schließung wartet nur, solange der Zeiger darauf zeigt. (#887)
+- Bei aktivierten automatischen Updates wird ein gefundenes Update jetzt als eine einzige Karte angezeigt, die sich an Ort und Stelle ändert („0.12.0 gefunden, wird im Hintergrund heruntergeladen: 43%“, dann „Jetzt neu starten“), anstatt zuerst kurz „Verfügbar“ mit Schaltflächen einzublenden. Das Aktivieren automatischer Updates löst sofort eine Prüfung aus; ein Update, das heruntergeladen wird, während Arke ohne geöffnetes Fenster im Hintergrund läuft, wird sofort installiert, sodass das nächste Fenster die neue Version zeigt; eine Testversion, die neuer als die stabile Version ist, gibt an, wann sie wechselt; und in den Einstellungen wird angezeigt, wann Arke zuletzt geprüft hat. Beim Aktualisieren von Arke muss der Hintergrunddienst für die Suche außerdem nicht mehr jedes Mal manuell aktualisiert werden; in den Einstellungen wird sein Update nur angeboten, wenn der installierte Dienst zu alt ist, um mit dieser Version zusammenzuarbeiten.
+- Win+E öffnet weiterhin Arke, während Arke im Hintergrund läuft, auf PCs, auf denen Windows Win+E direkt an den Datei-Explorer sendet; zuvor konnte Win+E nach einer Weile wieder den Datei-Explorer öffnen, bis Arke neu gestartet wurde (#34)
 
 ## 0.11.2 (2026-12-04)
 
 ### Fehlerbehebungen
 
-- In the Properties window, Tab and Shift+Tab move between the controls, Space toggles the Read-only and Hidden check boxes, and screen readers read them as check boxes with their state, "some" included (#795)
+- Im Eigenschaftenfenster wechseln Tab und Shift+Tab zwischen den Steuerelementen, Space schaltet die Kontrollkästchen „Schreibgeschützt“ und „Versteckt“ um, und Bildschirmleser lesen sie als Kontrollkästchen mit ihrem Zustand, einschließlich „teilweise“ (#795)
   
-  When a file operation fails while the keyboard is in the file list, such as deleting a file that is in use, the keyboard moves to the error message's Retry or Close button and screen readers read the message; Esc goes back to the list, and F6 reaches an error message that is shown (#795)
-- The menus of Home, the sidebar and the tabs now have access keys, underlined as in the file list's menu and told to screen readers, and pressing a letter runs its item. Quick Look's Open with button has a key too, Ctrl+Shift+Enter, and the buttons tell their keys. Tab in the View options panel goes round from the last choice to the first (#795)
-- Screen readers can read the shortcut key (such as Alt+Enter) and the access key of each context menu item, as in File Explorer's menus (#795)
-- The menus of the cards on Home, tabs, sidebar rows and the Back and Forward history take the keyboard when they open: the arrow keys, Home, End, Enter and Esc work in them, screen readers read each item, and the keyboard goes back to where it was when the menu closes (#795)
-- Screen readers now read Quick Look (with the item's type and size) while it is open, and the Properties window as soon as it opens, instead of staying silent (#795)
-- Screen readers and the keyboard: Enter on an item in the Recycle Bin opens its menu (Restore, Open original location, Delete permanently); the page shown when a folder can't be opened has the keyboard on Retry or Sign in, with Tab and the arrows between its buttons; Sign in no longer reads the message out again over the sign-in dialog; a restore or permanent delete that fails in the Recycle Bin puts the keyboard on its message (#795)
-- NVDA's "read status bar" command (NVDA+End) now reads the item count and selection of the current folder (#795)
-- With Arke installed for all users and "Open folders in Arke" on, programs running as administrator (such as Task Manager's "Open file location") open folders in Arke instead of failing with "Class not registered"; Arke still runs as you, not as administrator (#451)
-- Programs running as administrator (such as Task Manager's "Open file location") now open folders in Arke for every copy of Arke, not only an all-users install: turning on "Open folders in Arke" asks once for administrator approval, and Arke still runs as you. Declined, only those programs keep using File Explorer, and Settings offers "Fix" to ask again; turning the setting off removes it again (#451, #629)
-- After "Burn with File Explorer" on a blank disc, the windows File Explorer opens on that drive while it burns stay in File Explorer instead of being opened in Arke again (#470)
-- A folder synced by a cloud provider such as Synology Drive keeps its own name in the favorites and under This PC, instead of showing the provider's name. (#801)
-- Other programs' "Show in folder" no longer keeps failing with "Class not registered" after an Arke they used to start was moved or deleted: with "Open folders in Arke" on, Arke writes the registration they go through anew at every startup (#750, #793)
-- In the "Some names are already taken" dialog, the keyboard starts on Continue, Tab reaches every button including each item's Keep both, Replace and Skip, and Enter and Space press them, so screen reader users can answer it (#795)
-- Home, the Recycle Bin and Settings in the sidebar open as a folder does: Ctrl+click opens the page in a new tab behind, Ctrl+Shift+click or Ctrl+middle click in a new tab in front, and Ctrl+click no longer closes an open Settings. (#591, #787)
-- Every control of the network drive dialog and the Workspaces dialog can be reached with Tab: their text boxes are Tab stops, Tab no longer gets stuck in the workspace name, and the rows of choices (connection type, drive letter, sign-in method) are each one stop whose arrow keys pick a choice. The Recycle Bin's confirmation takes the keyboard when it opens, so Enter, Esc and Tab work in it at once (#795)
-- In compact density, the usage bar of the last drive under This PC in the sidebar is no longer cut off. (#673)
-- Favorites' custom folder icons stay sharp in the sidebar while the Home or Settings page is open. (#761)
-- Spaces can be typed again when renaming a favorite in the sidebar (#807)
-- Filtering a folder in the search box ignores case: typing "Heronite" now finds heronite#2.0.0.zip
-- Favorites on the Home page show a folder's custom icon, as they do in the sidebar
-- Rename in a favorite's menu on Home works with the sidebar collapsed too, and F2 on a favorite on Home renames it. Collapsing the sidebar with Ctrl+B while the keyboard is in it moves the keyboard to the folder instead of losing it (#795)
-- Typing in Home's search box now closes the search options under it, as it does in a folder, instead of leaving them covering the results
-- The keyboard is no longer left on nothing, where Tab and the shortcuts stop working and a screen reader goes quiet: Esc in a sidebar row's menu goes back to the row; Back and Forward between a folder and Home or the Recycle Bin move the keyboard to what is shown; a button that turns gray while it works (Fix, Continue at the administrator prompt) keeps the keyboard; Stop and Unblock in the Properties window leave it in the window; Back to the setup guide's first step puts it on the guide. Should anything else still take it away, it goes to the nearest place that is still there. With the sidebar collapsed, Tab on Home and the Recycle Bin also reaches the page's search box (#795)
-- The buttons along the bottom of the context menu (Cut, Copy, Rename, Delete) can be reached with the arrow keys and are read by screen readers: Down from the last item goes to them, Left and Right move between them, and Enter presses one. Up from the first item still goes to "More options" (#795)
-- Right-clicking outside an open menu, including right next to its edge, now closes it and opens the menu for what is under the pointer, as in File Explorer (#600)
-- When a right-click menu takes more than 5 seconds to read, the log now says which step it is stuck at and which extensions are involved. A kind of item whose menu was given up on is no longer read in advance, so a hung extension doesn't hold up the next menu as well (#726)
-- The menus of Home, the sidebar and the tabs stay open when Ctrl, Shift or Alt is pressed on its own, as the file list's menu does, so pressing Ctrl to quiet a screen reader no longer closes them (#795)
-- F6 on Home and the Recycle Bin goes round only what the page shows, instead of leaving the keyboard on the hidden folder view, and screen readers read the folder the arrow keys are on in the path bar's suggestions (#795)
-- In the Properties window, the keyboard stays on the SHA-256 row while Calculate turns into Cancel and then Copy, and Tab keeps working after a button such as Unblock goes away (#795)
-- With the sidebar collapsed, favorites show their folder's custom icon, as they do in the full sidebar (#808)
-- In the Recycle Bin, the Menu key, Shift+Menu and Shift+F10 open the menu of the item the keyboard is on, and the arrow keys, Enter and Esc work in that menu, which screen readers now read (#795)
-- Right-clicking anywhere in a text box (search, rename, address bar) keeps the selected text, so Cut and Copy in the menu act on it, as in File Explorer (#693)
-- Right-dragging files within Arke or out to File Explorer shows the menu to choose copy, move or create shortcut when you let go, also in the folder they are in and in a folder of another tab (#667)
-- Selected Arabic or Hebrew text in the search, rename and address boxes is now highlighted in full, including Select All (#692)
-- With Subfolders or This PC as where the search box searches, the empty box no longer turns the list into empty search results: the list keeps the folder's files until you type, as in File Explorer, so Tab goes on from the box to the files (#795)
-- Tab in the search box goes straight on to the file list, as in File Explorer, instead of stopping in the search options under it. Alt+Down, or Enter in the empty box, opens them (#795)
-- Shift with the Menu key opens the context menu with the extra commands Windows shows only with Shift, like Shift+right-click (#795)
-- Shift+F10 and the Menu key open the menu of the sidebar row the keyboard is on, the same menu its right click opens (#795)
-- Resting the pointer on the maximize button shows Windows 11's snap layouts, and a double click on the title bar maximizes or restores the window on the first try, even right after the pointer got there
-- In a split tab, a side in the column view no longer gets an empty preview panel beside its own preview column (#806)
-- Unsplitting a tab keeps the side you are on and closes the other one, instead of turning it into a new tab, so splitting and unsplitting no longer piles up tabs. Ctrl+Shift+T brings the closed side back as a tab. (#796)
-- Quick Look plays wide, high-resolution videos (such as a 3840x1608 movie) filling the window instead of small in the middle with black all around
-- Dragging an edge of the window always resizes it; a press on the edge no longer goes to what is under the pointer (#658)
-- In a WSL folder, deleting (including Shift+Delete), moving, renaming or creating items in Arke now shows in the list right away instead of after a manual refresh. (#804)
+Wenn ein Dateivorgang fehlschlägt, während der Tastaturfokus in der Dateiliste liegt, z. B. beim Löschen einer Datei, die gerade verwendet wird, wechselt der Tastaturfokus zur Schaltfläche „Wiederholen“ oder „Schließen“ der Fehlermeldung, und Bildschirmleser lesen die Meldung; Esc kehrt zur Liste zurück, und F6 erreicht eine eingeblendete Fehlermeldung (#795)
+- Die Menüs von Start, der Seitenleiste und den Registerkarten haben jetzt Zugriffstasten, die wie im Menü der Dateiliste unterstrichen und Bildschirmlesern mitgeteilt werden, und das Drücken eines Buchstabens führt den zugehörigen Eintrag aus. Auch die Schaltfläche „Öffnen mit“ von Quick Look hat eine Tastenkombination, Ctrl+Shift+Enter, und die Schaltflächen nennen ihre Tastenkombinationen. Tab springt im Bereich „Ansichtsoptionen“ von der letzten Auswahl zurück zur ersten (#795)
+- Bildschirmleser können die Tastenkombination (z. B. Alt+Enter) und die Zugriffstaste jedes Kontextmenüeintrags lesen, wie in den Menüs des Datei-Explorers (#795)
+- Die Menüs der Karten auf Start, der Registerkarten, der Seitenleistenzeilen und des Verlaufs von Zurück und Weiter erhalten beim Öffnen den Tastaturfokus: Die Pfeiltasten, Home, End, Enter und Esc funktionieren darin, Bildschirmleser lesen jeden Eintrag, und beim Schließen des Menüs kehrt der Tastaturfokus an seine vorherige Position zurück (#795)
+- Bildschirmleser lesen jetzt Quick Look (mit Typ und Größe des Elements), während es geöffnet ist, und das Eigenschaftenfenster, sobald es geöffnet wird, anstatt stumm zu bleiben (#795)
+- Bildschirmleser und Tastatur: Enter auf einem Element im Papierkorb öffnet dessen Menü („Wiederherstellen“, „Ursprünglichen Speicherort öffnen“, „Endgültig löschen“); auf der Seite, die angezeigt wird, wenn ein Ordner nicht geöffnet werden kann, liegt der Tastaturfokus auf „Wiederholen“ oder „Anmelden“, und Tab und die Pfeiltasten wechseln zwischen den Schaltflächen; beim Anmelden wird die Meldung nicht mehr erneut über dem Anmeldedialog vorgelesen; schlägt eine Wiederherstellung oder endgültige Löschung im Papierkorb fehl, wird der Tastaturfokus auf die zugehörige Meldung gesetzt (#795)
+- Der NVDA-Befehl „Statusleiste vorlesen“ (NVDA+End) liest jetzt die Anzahl der Elemente und die Auswahl im aktuellen Ordner vor (#795)
+- Wenn Arke für alle Benutzer installiert und „Ordner in Arke öffnen“ aktiviert ist, öffnen als Administrator ausgeführte Programme (z. B. „Dateipfad öffnen“ im Task-Manager) Ordner in Arke, anstatt mit „Klasse nicht registriert“ zu scheitern; Arke läuft weiterhin unter dem eigenen Benutzerkonto, nicht als Administrator (#451)
+- Als Administrator ausgeführte Programme (z. B. „Dateipfad öffnen“ im Task-Manager) öffnen Ordner jetzt bei jeder Arke-Installation in Arke, nicht nur bei einer Installation für alle Benutzer: Beim Aktivieren von „Ordner in Arke öffnen“ wird einmalig eine Administratorgenehmigung angefordert, und Arke läuft weiterhin unter dem eigenen Benutzerkonto. Wird sie abgelehnt, verwenden nur diese Programme weiterhin den Datei-Explorer, und die Einstellungen bieten „Korrigieren“ an, um erneut zu fragen; beim Deaktivieren der Einstellung wird die Registrierung wieder entfernt (#451, #629)
+- Nach „Mit Datei-Explorer brennen“ auf einem leeren Rohling bleiben die Fenster, die der Datei-Explorer während des Brennens auf diesem Laufwerk öffnet, im Datei-Explorer, anstatt erneut in Arke geöffnet zu werden (#470)
+- Ein von einem Cloudanbieter wie Synology Drive synchronisierter Ordner behält in den Favoriten und unter Dieser PC seinen eigenen Namen, anstatt den Namen des Anbieters anzuzeigen. (#801)
+- Das „In Ordner anzeigen“ anderer Programme schlägt nach dem Verschieben oder Löschen der Arke-Installation, über die sie gestartet wurden, nicht mehr wiederholt mit „Klasse nicht registriert“ fehl: Bei aktiviertem „Ordner in Arke öffnen“ erneuert Arke bei jedem Start die Registrierung, die sie verwenden (#750, #793)
+- Im Dialog „Einige Namen sind bereits vergeben“ liegt der Tastaturfokus zunächst auf „Weiter“, Tab erreicht jede Schaltfläche, einschließlich „Beide behalten“, „Ersetzen“ und „Überspringen“ für jedes Element, und Enter und Space betätigen sie, sodass Benutzer von Bildschirmlesern darauf antworten können (#795)
+- Start, Papierkorb und Einstellungen in der Seitenleiste lassen sich wie ein Ordner öffnen: Ctrl+Klick öffnet die Seite in einer neuen Registerkarte im Hintergrund, Ctrl+Shift+Klick oder Ctrl+Mittelklick in einer neuen Registerkarte im Vordergrund, und Ctrl+Klick schließt geöffnete Einstellungen nicht mehr. (#591, #787)
+- Jedes Steuerelement der Dialoge „Netzlaufwerk“ und „Arbeitsbereiche“ kann mit Tab erreicht werden: Ihre Textfelder sind Tabstopps, Tab bleibt nicht mehr im Arbeitsbereichsnamen hängen, und die Optionszeilen (Verbindungstyp, Laufwerksbuchstabe, Anmeldemethode) sind jeweils ein Tabstopp, in dem die Pfeiltasten eine Option auswählen. Der Bestätigungsdialog des Papierkorbs erhält beim Öffnen den Tastaturfokus, sodass Enter, Esc und Tab sofort darin funktionieren (#795)
+- Bei kompakter Dichte wird der Belegungsbalken des letzten Laufwerks unter Dieser PC in der Seitenleiste nicht mehr abgeschnitten. (#673)
+- Die benutzerdefinierten Ordnersymbole der Favoriten bleiben in der Seitenleiste scharf, während die Start- oder Einstellungsseite geöffnet ist. (#761)
+- Beim Umbenennen eines Favoriten in der Seitenleiste können wieder Leerzeichen eingegeben werden (#807)
+- Beim Filtern eines Ordners im Suchfeld wird die Groß-/Kleinschreibung ignoriert: Die Eingabe von „Heronite“ findet jetzt heronite#2.0.0.zip
+- Favoriten auf der Startseite zeigen das benutzerdefinierte Symbol eines Ordners an, wie in der Seitenleiste
+- „Umbenennen“ im Menü eines Favoriten auf Start funktioniert auch bei eingeklappter Seitenleiste, und F2 benennt einen Favoriten auf Start um. Beim Einklappen der Seitenleiste mit Ctrl+B wechselt der Tastaturfokus, wenn er sich darin befindet, zum Ordner, anstatt verloren zu gehen (#795)
+- Beim Tippen in das Suchfeld auf Start werden die Suchoptionen darunter jetzt geschlossen, wie in einem Ordner, anstatt weiterhin die Ergebnisse zu verdecken
+- Der Tastaturfokus bleibt nicht mehr im Nichts zurück, wo Tab und die Tastenkombinationen nicht mehr funktionieren und ein Bildschirmleser verstummt: Esc kehrt aus dem Menü einer Seitenleistenzeile zur Zeile zurück; Zurück und Weiter zwischen einem Ordner und Start oder dem Papierkorb setzen den Tastaturfokus auf den angezeigten Inhalt; eine Schaltfläche, die während der Ausführung abgeblendet wird („Korrigieren“, „Weiter“ an der Administratoraufforderung), behält den Tastaturfokus; „Stopp“ und „Zulassen“ im Eigenschaftenfenster belassen ihn im Fenster; „Zurück“ zum ersten Schritt des Einrichtungsleitfadens setzt ihn auf den Leitfaden. Wird er dennoch anderweitig entfernt, wechselt er zum nächstgelegenen verbleibenden Element. Bei eingeklappter Seitenleiste erreicht Tab auf Start und im Papierkorb auch das Suchfeld der Seite (#795)
+- Die Schaltflächen am unteren Rand des Kontextmenüs („Ausschneiden“, „Kopieren“, „Umbenennen“, „Löschen“) können mit den Pfeiltasten erreicht und von Bildschirmlesern gelesen werden: Down führt vom letzten Eintrag zu ihnen, Left und Right wechseln zwischen ihnen und Enter betätigt eine davon. Up führt vom ersten Eintrag weiterhin zu „Weitere Optionen“ (#795)
+- Ein Rechtsklick außerhalb eines geöffneten Menüs, auch direkt neben seinem Rand, schließt es jetzt und öffnet das Menü für das Objekt unter dem Zeiger, wie im Datei-Explorer (#600)
+- Wenn das Einlesen eines Rechtsklickmenüs länger als 5 Sekunden dauert, gibt das Protokoll jetzt an, bei welchem Schritt es hängt und welche Erweiterungen beteiligt sind. Eine Elementart, deren Menü aufgegeben wurde, wird nicht mehr im Voraus eingelesen, sodass eine nicht mehr reagierende Erweiterung nicht auch das nächste Menü aufhält (#726)
+- Die Menüs von Start, der Seitenleiste und den Registerkarten bleiben beim alleinigen Drücken von Ctrl, Shift oder Alt geöffnet, wie das Menü der Dateiliste, sodass sie durch Drücken von Ctrl zum Stummschalten eines Bildschirmlesers nicht mehr geschlossen werden (#795)
+- F6 durchläuft auf Start und im Papierkorb nur die sichtbaren Elemente der Seite, anstatt den Tastaturfokus in der ausgeblendeten Ordneransicht zu belassen, und Bildschirmleser lesen den Ordner, der mit den Pfeiltasten in den Vorschlägen der Pfadleiste markiert ist (#795)
+- Im Eigenschaftenfenster bleibt der Tastaturfokus auf der SHA-256-Zeile, während sich „Berechnen“ in „Abbrechen“ und dann in „Kopieren“ ändert, und Tab funktioniert weiterhin, nachdem eine Schaltfläche wie „Zulassen“ verschwindet (#795)
+- Bei eingeklappter Seitenleiste zeigen Favoriten das benutzerdefinierte Symbol ihres Ordners an, wie in der vollständigen Seitenleiste (#808)
+- Im Papierkorb öffnen die Menütaste, Shift+Menu und Shift+F10 das Menü des Elements mit Tastaturfokus, und die Pfeiltasten, Enter und Esc funktionieren in diesem Menü, das Bildschirmleser jetzt lesen (#795)
+- Ein Rechtsklick an einer beliebigen Stelle in einem Textfeld (Suche, Umbenennen, Adressleiste) behält den markierten Text bei, sodass „Ausschneiden“ und „Kopieren“ im Menü auf ihn angewendet werden, wie im Datei-Explorer (#693)
+- Beim Ziehen von Dateien mit der rechten Maustaste innerhalb von Arke oder hinaus zum Datei-Explorer erscheint beim Loslassen das Menü mit den Optionen „Kopieren“, „Verschieben“ und „Verknüpfung erstellen“, auch im Ausgangsordner und in einem Ordner einer anderen Registerkarte (#667)
+- Ausgewählter arabischer oder hebräischer Text wird jetzt im Suchfeld, im Feld zum Umbenennen und in der Adressleiste vollständig markiert, auch bei „Alles auswählen“ (#692)
+- Wenn als Suchbereich „Mit Unterordnern“ oder „Dieser PC“ eingestellt ist, zeigt die Liste bei leerem Suchfeld keine leeren Suchergebnisse mehr an: Sie behält die Dateien des Ordners bei, bis du etwas eingibst, wie im Datei-Explorer, sodass Tab vom Suchfeld aus weiterhin zu den Dateien wechselt (#795)
+- Tab wechselt aus dem Suchfeld direkt zur Dateiliste, wie im Datei-Explorer, statt bei den Suchoptionen darunter stehen zu bleiben. Diese lassen sich mit Alt+Down oder Enter im leeren Suchfeld öffnen (#795)
+- Shift+Menütaste öffnet das Kontextmenü mit den zusätzlichen Befehlen, die Windows nur mit Shift anzeigt, wie bei Shift+Rechtsklick (#795)
+- Shift+F10 und die Menütaste öffnen für die Seitenleistenzeile mit dem Tastaturfokus dasselbe Menü wie ein Rechtsklick (#795)
+- Die Andocklayouts von Windows 11 werden beim Zeigen auf die Schaltfläche „Maximieren“ angezeigt; ein Doppelklick auf die Titelleiste maximiert das Fenster oder stellt es jetzt gleich beim ersten Versuch wieder her, auch wenn der Zeiger gerade erst dorthin bewegt wurde
+- In einer geteilten Registerkarte wird in der Spaltenansicht neben der eigenen Vorschauspalte einer Seite kein leerer Vorschaubereich mehr angezeigt (#806)
+- Beim Aufheben der Teilung bleibt die Seite, auf der du dich befindest, erhalten, und die andere wird geschlossen, statt sie in eine neue Registerkarte umzuwandeln; so häufen sich durch Teilen und Aufheben der Teilung keine Registerkarten mehr an. Ctrl+Shift+T stellt die geschlossene Seite als Registerkarte wieder her. (#796)
+- Quick Look spielt Breitbildvideos in hoher Auflösung (z. B. einen Film mit 3840x1608) fensterfüllend ab, statt sie klein in der Mitte mit Schwarz ringsum anzuzeigen
+- Ziehen an einer Fensterkante ändert jetzt immer die Fenstergröße; ein Druck auf die Kante wird nicht mehr an das Element unter dem Zeiger weitergegeben (#658)
+- In einem WSL-Ordner werden Löschen (auch mit Shift+Delete), Verschieben, Umbenennen oder Erstellen von Elementen in Arke jetzt sofort in der Liste sichtbar, statt erst nach einer manuellen Aktualisierung. (#804)
 
 ## 0.11.1 (2026-12-03)
 
 ### Fehlerbehebungen
 
-- With "Open folders in Arke" on, a bare server such as `\\192.168.1.5` typed in Win+R opens in Arke and lists its shares, instead of opening File Explorer (#676)
-- In the Icons view, item check boxes are drawn over thumbnails instead of being hidden under them (#746)
-- In the columns view, items in the parent column can be dragged like any other item, and the column scrolls when a drag nears its top or bottom (#525)
-- Confirmation dialogs now work like File Explorer's from the keyboard: they open on the confirm button, Left, Right and Tab move between the buttons with a visible focus ring, and Space or Enter press the button the keyboard is on, so moving to Cancel and pressing Space no longer deletes (#564)
-- Dragging files with no key held moves them on the same drive and copies them to another, as in File Explorer; a setting can make it always copy
-- Drive usage bars on Home and in the sidebar are in the accent color again, so a new accent shows on Home right away; a nearly full drive still turns red (#716)
-- The menu after a right-drag lists what other programs add for the target folder, such as 7-Zip's "Extract here" (#719)
-- Files dropped on a program (.exe, .bat or .cmd, or a shortcut) open with it, as they do in File Explorer (#458)
-- Continuing as administrator no longer asks about the same taken names a second time: what you chose before, such as Replace, is kept as long as the files are unchanged (#586)
-- Items refused for lack of permission (in Program Files, say) are now asked about on the operation's own card: Continue asks for administrator permission and finishes them, Skip leaves them as they are. A rename or a new folder asks in a dialog instead. Saying no at the system's prompt changes nothing, and Arke asks again (#586)
-- Folders dragged into Favorites from another program are checked as they are dropped, so a temporary folder, such as one dragged out of 7-Zip, is no longer pinned
-- A favorite dragged out of the sidebar and let go on a folder stays in Favorites instead of being removed
-- Going Back or Up keeps the folder you came from selected and in view when folder sizes are on and the list is sorted by size (#161)
-- A folder pasted onto a link to a folder of the same name (a junction or symlink) merges into it, and only the files of the same name inside are asked about, instead of offering only Keep both or Skip (#713)
-- A tab now follows its folder when the folder, or one above it, is renamed in Properties or in File Explorer, instead of staying on the old path with "path not found" (#690)
-- A file on a share whose path is longer than 260 characters opens as itself, and "Open with" shows its real extension, as in File Explorer (#712)
-- With monitors at different display scales, Properties opens on the monitor of the window it was opened from, at its usual size, and a window restored on another monitor keeps its saved size (#466)
-- "More options" opens faster and no longer fails when you right-click again while it is still loading: a new menu doesn't wait behind one already closed, the standby menu process is warmed up with the kinds of items you right-click, and submenus that take a while to fill, such as "Open with", fill right after the rest instead of holding it up (#726)
-- Network shortcuts from File Explorer show in the sidebar, and a folder shortcut opens at its target instead of a folder holding target.lnk (#744)
-- Word, Excel and PowerPoint documents show a thumbnail in the icons views when Windows has one for them (the picture the document carries, or one drawn by the installed office suite), as in File Explorer
-- Opening several selected files (Open in the menu, or Enter) hands them to their program in one go, as File Explorer does, so three videos open as one playlist in one player window instead of three windows (#747)
-- Opening a folder or file right after renaming it, such as pressing Enter just after naming a new folder, opens it under its new name instead of sometimes failing with "path not found"
-- The Properties window follows the interface scale
-- "Reopen closed tab" is always in a tab's menu, gray when no tab was closed, and is in the window menu of the title bar's empty space too (#668)
-- Right-dragging files from another program, such as File Explorer, into Arke shows the menu to choose copy, move or create shortcut when you let go (#667)
-- The "Search this PC" key with no window open puts the cursor in the search box even when new windows open to Home, instead of Home opening over the search (#708)
-- Switching between versions, such as the release and a release candidate, no longer resets your settings, and settings this version doesn't know are kept
-- Program, shortcut and icon file icons are sharp in the icons view, also on scaled displays (#748)
-- Searching the keyboard shortcuts finds a command by any of its keys, such as Next tab by Ctrl+PageDown, not only by the first
-- "Show in folder" from another program now brings a minimized Arke window to the front when the folder is already open (#669)
-- Home at the top of the sidebar and Settings at the bottom line up with the section headings and tabs, instead of sitting 4 pixels further left (#686)
-- `.ts` video recordings (MPEG transport streams) are treated as videos: a frame as their thumbnail, in the preview pane and in Properties, and they play in Quick Look. TypeScript files with the same extension still show as code
-- The automatic update setting now says Arke checks about once an hour, as it does, not once a day
-- Screen readers read the update state in Settings › About, such as "Arke is up to date": with the Updates card's name, when it changes, and Tab now stops on it (#322)
-- Deleting a saved workspace can be undone from the notice that appears
-- Arke no longer runs wsl.exe to list WSL distros in the sidebar; it reads them from the registry, which some antivirus programs flagged and which could take seconds (#734)
+- Bei aktiviertem „Ordner in Arke öffnen“ öffnet Arke einen in Win+R eingegebenen Server ohne weiteren Pfad wie `\\192.168.1.5` und listet seine Freigaben auf, statt den Datei-Explorer zu öffnen (#676)
+- In der Symbolansicht werden die Kontrollkästchen der Elemente über den Miniaturbildern gezeichnet, statt von diesen verdeckt zu werden (#746)
+- In der Spaltenansicht können Elemente der übergeordneten Spalte wie alle anderen gezogen werden; nähert sich ein Ziehvorgang dem oberen oder unteren Rand der Spalte, wird ein Bildlauf durchgeführt (#525)
+- Bestätigungsdialoge funktionieren jetzt wie im Datei-Explorer über die Tastatur: Beim Öffnen liegt der Fokus auf der Bestätigungsschaltfläche, Left, Right und Tab bewegen ihn mit sichtbarem Fokusrechteck zwischen den Schaltflächen, und Space oder Enter betätigen die Schaltfläche mit dem Tastaturfokus, sodass das Wechseln zu „Abbrechen“ und Drücken von Space nichts mehr löscht (#564)
+- Beim Ziehen von Dateien ohne gedrückte Taste werden sie auf demselben Laufwerk verschoben und auf ein anderes kopiert, wie im Datei-Explorer; über eine Einstellung lässt sich das Verhalten auf „Immer kopieren“ umstellen
+- Die Balken der Laufwerkauslastung auf der Startseite und in der Seitenleiste verwenden wieder die Akzentfarbe, sodass eine neue Akzentfarbe sofort auf der Startseite sichtbar wird; ein fast volles Laufwerk wird weiterhin rot angezeigt (#716)
+- Das Menü nach einem Ziehen mit der rechten Maustaste zeigt die Einträge, die andere Programme für den Zielordner hinzufügen, z. B. „Hier entpacken“ von 7-Zip (#719)
+- Auf ein Programm (.exe, .bat oder .cmd oder eine Verknüpfung) abgelegte Dateien werden wie im Datei-Explorer mit diesem geöffnet (#458)
+- Beim Fortsetzen als Administrator wird bei denselben bereits vergebenen Namen nicht erneut nachgefragt: Die zuvor getroffene Auswahl, z. B. „Ersetzen“, bleibt erhalten, solange die Dateien unverändert sind (#586)
+- Wegen fehlender Berechtigung verweigerte Elemente (z. B. in Program Files) werden jetzt auf der Karte des jeweiligen Vorgangs abgefragt: „Fortsetzen“ fordert Administratorrechte an und schließt sie ab, „Überspringen“ belässt sie unverändert. Beim Umbenennen oder bei einem neuen Ordner wird stattdessen in einem Dialog nachgefragt. Ein Nein bei der Systemaufforderung ändert nichts, und Arke fragt erneut nach (#586)
+- Aus einem anderen Programm in „Favoriten“ gezogene Ordner werden beim Ablegen überprüft, sodass ein temporärer Ordner, z. B. ein aus 7-Zip gezogener, nicht mehr angeheftet wird
+- Ein Favorit, der aus der Seitenleiste gezogen und auf einem Ordner abgelegt wird, bleibt in „Favoriten“, statt entfernt zu werden
+- Beim Wechseln über „Zurück“ oder „Nach oben“ bleibt der Ordner, aus dem du kommst, ausgewählt und im sichtbaren Bereich, wenn Ordnergrößen aktiviert sind und die Liste nach Größe sortiert ist (#161)
+- Ein Ordner, der auf einer Verknüpfung zu einem gleichnamigen Ordner (einer Junction oder einem Symlink) eingefügt wird, wird mit diesem zusammengeführt; nur für darin enthaltene gleichnamige Dateien wird nachgefragt, statt nur „Beide beibehalten“ oder „Überspringen“ anzubieten (#713)
+- Eine Registerkarte folgt jetzt ihrem Ordner, wenn dieser oder ein übergeordneter Ordner in den Eigenschaften oder im Datei-Explorer umbenannt wird, statt mit „Pfad nicht gefunden“ auf dem alten Pfad zu bleiben (#690)
+- Eine Datei auf einer Freigabe, deren Pfad länger als 260 Zeichen ist, wird als sie selbst geöffnet, und „Öffnen mit“ zeigt wie im Datei-Explorer ihre tatsächliche Erweiterung an (#712)
+- Bei Monitoren mit unterschiedlicher Skalierung öffnet sich das Fenster „Eigenschaften“ auf dem Monitor des Fensters, aus dem es geöffnet wurde, in seiner üblichen Größe; ein auf einem anderen Monitor wiederhergestelltes Fenster behält seine gespeicherte Größe (#466)
+- „Weitere Optionen“ öffnet sich schneller und schlägt nicht mehr fehl, wenn du während des Ladens erneut rechtsklickst: Ein neues Menü wartet nicht hinter einem bereits geschlossenen, der Menüprozess im Standby wird mit den Arten von Elementen vorgewärmt, die du mit einem Rechtsklick auswählst, und Untermenüs, die länger zum Füllen brauchen, wie „Öffnen mit“, werden direkt nach den übrigen Inhalten gefüllt, statt deren Aufbau aufzuhalten (#726)
+- Netzwerkverknüpfungen aus dem Datei-Explorer erscheinen in der Seitenleiste, und eine Ordnerverknüpfung öffnet direkt ihr Ziel, statt eines Ordners, der target.lnk enthält (#744)
+- Word-, Excel- und PowerPoint-Dokumente zeigen in den Symbolansichten wie im Datei-Explorer ein Miniaturbild an, wenn Windows eines dafür hat (das im Dokument enthaltene Bild oder eines, das von der installierten Office-Suite erstellt wurde)
+- Beim Öffnen mehrerer ausgewählter Dateien (über „Öffnen“ im Menü oder Enter) werden sie wie im Datei-Explorer auf einmal an ihr Programm übergeben, sodass drei Videos als eine Wiedergabeliste in einem Player-Fenster statt in drei Fenstern geöffnet werden (#747)
+- Wird ein Ordner oder eine Datei direkt nach dem Umbenennen geöffnet, z. B. mit Enter direkt nach dem Benennen eines neuen Ordners, geschieht dies unter dem neuen Namen, statt manchmal mit „Pfad nicht gefunden“ zu scheitern
+- Das Fenster „Eigenschaften“ passt sich der Skalierung der Benutzeroberfläche an
+- „Geschlossene Registerkarte wieder öffnen“ ist immer im Menü einer Registerkarte vorhanden, ausgegraut, wenn keine Registerkarte geschlossen wurde, und auch im Fenstermenü für den leeren Bereich der Titelleiste enthalten (#668)
+- Beim Ziehen von Dateien mit der rechten Maustaste aus einem anderen Programm, z. B. dem Datei-Explorer, in Arke erscheint beim Loslassen das Menü, um Kopieren, Verschieben oder „Verknüpfung erstellen“ auszuwählen (#667)
+- Die Taste „Diesen PC durchsuchen“ setzt den Cursor ohne geöffnetes Fenster auch dann in das Suchfeld, wenn neue Fenster mit der Startseite geöffnet werden, statt die Startseite über der Suche zu öffnen (#708)
+- Beim Wechsel zwischen Versionen, z. B. der finalen Version und einem Release Candidate, werden deine Einstellungen nicht mehr zurückgesetzt, und dieser Version unbekannte Einstellungen bleiben erhalten
+- Symbole von Programm-, Verknüpfungs- und Symboldateien sind in der Symbolansicht scharf, auch bei skalierter Anzeige (#748)
+- Die Suche nach Tastenkombinationen findet einen Befehl über jede seiner Tastenkombinationen, z. B. „Nächste Registerkarte“ über Ctrl+PageDown, nicht nur über die erste
+- „In Ordner anzeigen“ aus einem anderen Programm holt jetzt ein minimiertes Arke-Fenster in den Vordergrund, wenn der Ordner bereits geöffnet ist (#669)
+- Start oben in der Seitenleiste und Einstellungen unten sind jetzt mit den Abschnittsüberschriften und Registerkarten bündig, statt 4 Pixel weiter links zu stehen (#686)
+- Videoaufnahmen mit der Endung `.ts` (MPEG-Transportströme) werden jetzt wie Videos behandelt: Ein Einzelbild dient als Miniaturansicht und wird im Vorschaubereich und in den Eigenschaften angezeigt; sie werden außerdem in Quick Look abgespielt. TypeScript-Dateien mit derselben Endung werden weiterhin als Code angezeigt
+- Die Einstellung für automatische Updates gibt jetzt an, dass Arke etwa einmal pro Stunde nach Updates sucht, was es auch tatsächlich tut, und nicht einmal pro Tag
+- Bildschirmleseprogramme lesen den Updatestatus unter Einstellungen › Info, etwa „Arke ist auf dem neuesten Stand“: zusammen mit dem Namen der Karte „Updates“ und bei jeder Änderung; Tab setzt den Fokus jetzt darauf (#322)
+- Das Löschen eines gespeicherten Arbeitsbereichs kann über die eingeblendete Benachrichtigung rückgängig gemacht werden
+- Arke führt wsl.exe nicht mehr aus, um WSL-Distributionen in der Seitenleiste aufzuführen, sondern liest sie aus der Registrierung; der Aufruf war von einigen Antivirenprogrammen beanstandet worden und konnte Sekunden dauern (#734)
 
 ## 0.11.0 (2026-12-01)
 
 ### Neue Funktionen
 
-- Acrylic is a new background material on Windows 11: the sidebar and top bar show the desktop and the windows behind, blurred. Pick it in Settings › Appearance › Background material
-- Music files show the cover art they contain as their thumbnail and in the preview; songs without cover art keep their icon (#449)
-- While recording a shortcut in Settings, Backspace now clears it, so a command can be left without a key; Reset brings the default back (#604)
-- Copying or moving onto names that are already taken now asks in Arke's own dialog instead of Windows': every item is listed with both sizes and dates (the newer one marked), each with its own Keep both, Replace or Skip, plus buttons for all. Folders with the same name are merged and the files inside them are asked about too; nothing that appears meanwhile is ever replaced
-- When copying, moving, deleting, renaming or making a folder needs administrator permission (in Program Files or at the root of C:, say), the notice and the operation center offer "Continue as administrator": Windows asks for the permission and Arke does the rest, with its own progress and Cancel, asking first about any names already taken (#586, #575)
-- Ctrl+middle click opens a folder in a new tab and switches to it (#591)
-- Folders given a custom icon in File Explorer (through their desktop.ini) show it in Arke too, sharp at every size: in large icons a 256 px icon fills the tile like a cover. The favorite tiles in the sidebar show it as well (#274)
-- Settings › Search sets where Ctrl+F searches: this folder, its subfolders or this PC (#513)
-- Photoshop (PSD, PSB) and Illustrator (AI) files show the thumbnail saved inside them, in the icons view and the preview, without any thumbnail add-on installed; a file saved without one keeps its icon (#365)
-- Properties of a whole drive counts its space right away from the search index when Search this PC follows the drive with the search service: the build folders the index skips are counted while it is built, so they are no longer walked, and one that changed since is walked only once
-- A key that brings Arke forward from any program with the cursor in "Search this PC": set it in Settings › Keyboard shortcuts, none is set by default (#293)
-- The preview lists a video's resolution, length and bit rate, and a music file's length and bit rate, as File Explorer's details do; Quick Look shows the resolution and length beside the size (#574)
-- The buttons beside the path bar now depend only on the window's width, not on how deep the folder is: the path bar keeps its share of the row, and a path too long for it collapses into "…" (click the bar's empty end to see all of it) (#528)
-- Chinese names can be found by their pinyin, in full or by initials: typing baogao or bg finds 报告.docx and 報告.docx, in Simplified and Traditional, when filtering a folder, searching subfolders and searching this PC (#217)
-- Portable mode: put a file named `portable` or a `data` folder next to arke.exe and Arke keeps its settings, index, log and thumbnails there, and writes nothing else to Windows (#345)
-- The Recycle Bin has a search box in its title bar: Ctrl+F filters the bin by name or by the folder an item was deleted from (#559)
-- Arabic, Hebrew, Persian and other right-to-left text shows in the right order in file names, the path bar, previews and everywhere else, instead of reversed; long names wrap onto two lines in the icons view in reading order, and a shortened name ends with its ellipsis on the left, where it stops reading (#277)
-- Dragging the search box moves the window, like the rest of the title bar
-- The search box now shows the filters you set (type, size, date) as tokens before your text, with the scope on its right, so the blue chip in the folder's toolbar is gone; Backspace at the start of the box removes the last token, and a narrow box shows them as a count
-- The item count and what's selected (how many, and their size) now show in a thin status bar under the list, leaving the row above it more room for the path; Settings › Files and folders can hide it (#528)
-- With Search this PC turned on, searching the subfolders of a folder on a local drive, file contents included, takes the results from its index instead of going through every folder, so a large folder is searched much sooner and online-only cloud files are still never downloaded; folders the index skips are still searched, and results of Search this PC show the same attributes as the folder listing (#563)
-- Quick Look plays videos: they start playing with sound, with play and pause (K), seeking (← and → by 5 seconds, or the bar), volume, and full screen (F or a double-click; Esc leaves it). The controls lie over the picture and step aside while it plays. Videos are decoded on the graphics card in a separate process, so a codec that crashes or hangs never takes Arke down; a video that can't be played there shows its first frame and Open, as before (#37)
-- Video thumbnails in the icons view wear a small play mark, so videos are easy to tell from photos (#481)
+- Acrylic ist ein neues Hintergrundmaterial unter Windows 11: Die Seitenleiste und die obere Leiste zeigen den Desktop und die dahinterliegenden Fenster weichgezeichnet. Auswahl unter Einstellungen › Darstellung › Hintergrundmaterial
+- Musikdateien zeigen das enthaltene Cover als Miniaturansicht und in der Vorschau; Titel ohne Cover behalten ihr Symbol (#449)
+- Beim Aufzeichnen einer Tastenkombination in den Einstellungen löscht die Rücktaste sie jetzt, sodass ein Befehl ohne zugewiesene Taste bleiben kann; Zurücksetzen stellt den Standard wieder her (#604)
+- Beim Kopieren oder Verschieben auf bereits vergebene Namen fragt jetzt der eigene Dialog von Arke statt des Windows-Dialogs nach: Jeder Eintrag wird mit beiden Größen und Datumsangaben aufgeführt (die neuere markiert), jeweils mit eigenen Optionen „Beide beibehalten“, „Ersetzen“ oder „Überspringen“ sowie Schaltflächen für alle. Ordner mit demselben Namen werden zusammengeführt und auch bei den darin enthaltenen Dateien wird nachgefragt; Elemente, die inzwischen auftauchen, werden nie ersetzt
+- Wenn Kopieren, Verschieben, Löschen, Umbenennen oder das Erstellen eines Ordners Administratorrechte erfordert (z. B. in Program Files oder im Stammverzeichnis von C:), bieten die Benachrichtigung und das Vorgangscenter „Als Administrator fortfahren“ an: Windows fordert die Berechtigung an und Arke erledigt den Rest mit eigener Fortschrittsanzeige und eigener Abbrechen-Schaltfläche, wobei zuerst nach bereits vergebenen Namen gefragt wird (#586, #575)
+- Ctrl+Mittelklick öffnet einen Ordner in einer neuen Registerkarte und wechselt zu ihr (#591)
+- Ordner, die im Datei-Explorer (über ihre desktop.ini) ein benutzerdefiniertes Symbol erhalten haben, zeigen es auch in Arke in jeder Größe gestochen scharf an: Bei großen Symbolen füllt ein 256 px großes Symbol die Kachel wie ein Cover. Die Favoriten-Kacheln in der Seitenleiste zeigen es ebenfalls (#274)
+- Einstellungen › Suche legt fest, wo Ctrl+F sucht: in diesem Ordner, seinen Unterordnern oder auf diesem PC (#513)
+- Dateien aus Photoshop (PSD, PSB) und Illustrator (AI) zeigen die in ihnen gespeicherte Miniaturansicht in der Symbolansicht und in der Vorschau an, ohne dass ein Miniaturansichten-Add-on installiert ist; eine Datei, die ohne Miniaturansicht gespeichert wurde, behält ihr Symbol (#365)
+- Die Eigenschaften eines ganzen Laufwerks ermitteln dessen Belegung sofort aus dem Suchindex, wenn der Suchdienst das Laufwerk für „Diesen PC durchsuchen“ erfasst: Die Build-Ordner, die der Index überspringt, werden bei seinem Aufbau mitgezählt, sodass sie nicht mehr durchlaufen werden; ein seitdem geänderter wird nur einmal durchlaufen
+- Eine Taste holt Arke aus jedem Programm in den Vordergrund und setzt den Cursor in „Diesen PC durchsuchen“: Festlegung unter Einstellungen › Tastenkombinationen, standardmäßig ist keine festgelegt (#293)
+- Die Vorschau führt wie die Details im Datei-Explorer Auflösung, Länge und Bitrate eines Videos sowie Länge und Bitrate einer Musikdatei auf; Quick Look zeigt Auflösung und Länge neben der Größe (#574)
+- Die Schaltflächen neben der Pfadleiste richten sich jetzt nur noch nach der Fensterbreite, nicht nach der Ordnertiefe: Die Pfadleiste behält ihren Anteil an der Zeile, und ein zu langer Pfad wird zu „…“ eingekürzt (Klick auf das leere Ende der Leiste zeigt ihn vollständig an) (#528)
+- Chinesische Namen können über ihr Pinyin gefunden werden, vollständig oder über die Anfangsbuchstaben: Die Eingabe von baogao oder bg findet 报告.docx und 報告.docx, in vereinfachter und traditioneller Schrift, beim Filtern eines Ordners, beim Durchsuchen von Unterordnern und beim Durchsuchen dieses PC (#217)
+- Portabler Modus: Eine Datei namens `portable` oder einen `data`-Ordner neben arke.exe ablegen, und Arke speichert seine Einstellungen, den Index, das Protokoll und die Miniaturansichten dort und schreibt sonst nichts unter Windows (#345)
+- Der Papierkorb hat ein Suchfeld in der Titelleiste: Ctrl+F filtert den Papierkorb nach Namen oder nach dem Ordner, aus dem ein Element gelöscht wurde (#559)
+- Texte auf Arabisch, Hebräisch, Persisch und in anderen Rechts-nach-links-Schriften werden in Dateinamen, der Pfadleiste, Vorschauen und überall sonst in der richtigen Reihenfolge statt in umgekehrter angezeigt; lange Namen werden in der Symbolansicht in Leserichtung auf zwei Zeilen umbrochen, und ein gekürzter Name endet mit den Auslassungspunkten links, wo das Lesen endet (#277)
+- Das Ziehen am Suchfeld bewegt das Fenster wie beim Rest der Titelleiste
+- Das Suchfeld zeigt die gesetzten Filter (Typ, Größe, Datum) jetzt als Token vor dem eingegebenen Text an, mit dem Suchbereich rechts davon, sodass der blaue Chip in der Symbolleiste des Ordners entfällt; die Rücktaste am Anfang des Felds entfernt das letzte Token, und ein schmales Feld zeigt sie als Anzahl an
+- Die Elementanzahl und die Auswahl (Anzahl und Größe) werden jetzt in einer dünnen Statusleiste unter der Liste angezeigt, wodurch in der Zeile darüber mehr Platz für den Pfad bleibt; Einstellungen › Dateien und Ordner kann sie ausblenden (#528)
+- Bei aktiviertem „Diesen PC durchsuchen“ stammen die Ergebnisse beim Durchsuchen der Unterordner eines Ordners auf einem lokalen Laufwerk einschließlich der Dateiinhalte aus dessen Index, statt dass jeder Ordner durchlaufen wird, sodass ein großer Ordner viel schneller durchsucht wird und nur online verfügbare Cloud-Dateien weiterhin nie heruntergeladen werden; vom Index übersprungene Ordner werden weiterhin durchsucht, und Ergebnisse von „Diesen PC durchsuchen“ zeigen dieselben Attribute wie die Ordnerauflistung (#563)
+- Quick Look spielt Videos ab: Die Wiedergabe startet mit Ton, mit Wiedergabe und Pause (K), Spulen (← und → um 5 Sekunden oder über den Balken), Lautstärke und Vollbild (F oder Doppelklick; Esc beendet ihn). Die Steuerelemente liegen über dem Bild und werden während der Wiedergabe ausgeblendet. Videos werden auf der Grafikkarte in einem separaten Prozess decodiert, sodass ein abstürzender oder hängender Codec Arke nie zum Absturz bringt; ein Video, das dort nicht abgespielt werden kann, zeigt wie bisher sein erstes Einzelbild und „Öffnen“ (#37)
+- Miniaturansichten von Videos tragen in der Symbolansicht eine kleine Wiedergabemarkierung, sodass Videos leicht von Fotos zu unterscheiden sind (#481)
 
 ### Fehlerbehebungen
 
-- Screen readers: Home's drives, folders and recent items are now read as buttons, not links (#322)
-  Dropdowns change their value with Up, Down, Home and End while closed, like a Windows combo box; Alt+Down or F4 opens the list (#322)
-  Tab goes through the search panel and the pane row's buttons in one step each; the arrow keys move inside them (#322)
-- Dragging files out of Bandizip with its fast drag and drop on extracts them into the folder they are dropped on, as in File Explorer (#553)
-- Opening a drive with a blank disc now says the disc is blank and offers to burn it with File Explorer, instead of waiting many seconds to list nothing (#470)
-- Searching this PC for a single letter is faster again: a query that nearly every name matches no longer takes a detour through the distinct names first
-- Cloud folders whose sync program only adds online-only files once a window shows the folder fill more reliably when you open them, and pressing F5 in one asks the sync program for its files again (#319)
-- The Preview button now also turns the column view's preview column on and off; off leaves just the parent and current folder columns (#649)
-- In the permanent delete dialog, Y confirms and N cancels, like in File Explorer (#603)
-- Settings › Context menu names each entry as the menu itself does, in every language (#655)
-- Copying or moving to a drive that can't keep some of a file's properties (an exFAT USB drive) no longer fails: Arke asks, as File Explorer does, whether to copy those items without them or skip them (#613)
-- Ctrl+D moves the selected items to the Recycle Bin, as in File Explorer
-- When deleting fails on many items, the message now says how many failed, the most common reason and the names you know, instead of a long run of hashed file names (#575)
-- The dialog's confirm button looks pressed while Space is held down on it (#564)
-- A CD or DVD drive, or a mounted disc image, no longer offers Format and Disk Cleanup in its menu, as in File Explorer
-- Files held over the path bar, Back or a sidebar folder until it opens can be dropped on the blank area of the folder it opened; the drop used to do nothing (#596)
-- Eject on a CD, DVD or virtual optical drive now ejects the disc or image, as in File Explorer, instead of failing with "is using it" (#637, #643)
-- Files dragged in from the desktop or another program now follow the keys held, as in File Explorer: Shift moves, Ctrl copies, Ctrl+Shift creates shortcuts, and the cursor shows which (#609, #639)
-- When an operation fails on many items, the error message and the operation center can show the full list of failed items with the reason for each (#575)
-- The fast Recycle Bin no longer turns itself off until Arke restarts when the first delete goes into an empty bin: that delete goes through Windows, and the next one is fast again
-- The sidebar's Favorites heading now sits above the favorite tiles, so they no longer look like part of Home, and collapsing Favorites folds the tiles away too (#648)
-- Opening a folder with forward slashes, such as `arke /e/notes` from Git Bash, now opens that folder in Arke instead of File Explorer's default location (#550)
-- The Shelf can be hidden from the sidebar like the other sections: right-click its row › Hide, and right-click the sidebar's empty space to show it again. What it holds stays
-- Home no longer shows its "Network locations" block when the Network section is hidden in the sidebar (#584)
-- Home has the path bar too: press Ctrl+L or click it, type or paste a path and press Enter to go there in the same tab; Esc goes back to Home (#479)
-- Clicking Home in the sidebar while a Home tab is shown no longer closes that tab, so "+" keeps adding tabs at the end (#581)
-- Home has a search box too: Ctrl+F there searches this PC in the same tab, instead of jumping to the folder under Home (#559)
-- The drive usage bars on Home are gray like the sidebar's, and turn red only when a drive is nearly full
-- In languages with long labels such as Spanish, the Information panel's labels no longer run over their values (#597)
-- The taskbar jump list's category for favorites is now named Favorites, so it no longer shares the name with Windows' own Pinned category (#551)
-- Pasting thousands of files where many of the names are taken asks once and runs to the end; a question from a copy in a tab in the background brings that tab forward instead of waiting unseen (#642)
-- New windows after the first now open at the remembered window size, centered, instead of the default size (#583)
-- Settings › About › Licenses also lists the third-party material that isn't code, such as the Unicode CLDR data pinyin search reads
-- Long paths: a name of up to 255 characters can be typed or pasted (a longer paste is cut to fit, as in File Explorer), and items past 260 characters, on a drive or a network share, are renamed, put back by Undo, copied and opened with their real names and extensions, and a folder that deep updates by itself when its contents change (#645)
-- Right-clicking at the edge of an open menu no longer closes it (#600)
-- A context menu that opens with the pointer over "More options" no longer opens it by itself; it opens once the pointer moves (#601)
-- Middle-clicking Settings, the Recycle Bin or Home opens it in a new tab behind the current one (#599)
-- A new tab no longer flashes an empty sidebar and Home page for a moment as it opens (#588)
-- New tabs open where a browser puts them: a new tab, Ctrl+T and tabs from the sidebar go to the end, and folders opened in new tabs from a tab's content go right after it, in the order you opened them (#656)
-- The drag card no longer stays on screen after a folder is dropped where nothing happens, such as onto itself (#578)
-- A OneDrive folder now shows the sync arrows while a file inside it is still uploading, instead of a green check (#619)
-- Drive cards show the free space and usage bar of a disc in an optical drive, and an empty drive still lists at once (#647)
-- "Open in Terminal" and "Duplicate tab" are in the command palette, so Settings › Keyboard shortcuts can give them a key (#632)
-- A long folder list under a path bar arrow now has a scrollbar (#558)
-- The path bar is always drawn as a field, like the search box, so it stands apart from the buttons beside it (#646)
-- Ctrl+W closes the Properties window, like Esc (#566)
-- The permanent-delete dialog opened during a rename takes Space and Enter itself, instead of Space opening Quick Look (#565)
-- In the permanent-delete dialog, Space now confirms when it is released, like a button in Windows (#564)
-- A large Recycle Bin no longer stays on "Loading": the first items show at once and the rest follow as they are read (#660)
-- Refreshing (F5 or the refresh button) now shows it happened: the list fades back in once the folder has been read again, like File Explorer's brief flash; with animations off, the refresh button lights up for a moment instead (#612)
-- Ctrl+Shift+T brings back a closed Home, Settings or Recycle Bin tab as that page, and a middle click on Home opens it in a new tab as it does for Settings (#599, #657, #660)
-- Running in the tray after the last window closes, Arke gives back the graphics memory and the idle thumbnail threads that window left behind, so it uses less memory while no window is open (#658)
-- The Settings and Recycle Bin tabs come back, in their place, when the last tabs are restored (#598)
-- In search results, the Location column can be resized by dragging its edge, a long location keeps the start and the end of its path, and a narrow Modified column cuts the date instead of drawing over the next column (#624, #625, #626)
-- While search results show in a tab, the tab, the window title and the address bar now say "Search results in …" instead of still naming the folder (#562)
-- In the dual-pane view, the divider can be dragged from its right side too, instead of starting a selection box in the right pane (#567)
-- In split view, the Type column now shows in panes wide enough for it instead of always being left out
-- Folders opened from the Start menu (Documents, Downloads and the like) now bring Arke to the front instead of only flashing its taskbar button (#573)
-- Tabs on the top strip show the folder's full path when you hover them, like tabs in the sidebar (#577)
-- Arke pinned to the taskbar from one of its windows opens a window when clicked; while Arke stayed running in the background, the pin started it in the background and nothing appeared. Pins made before, such a pin included, are updated once and keep sharing the button of Arke's windows (#589)
-- Thumbnails seen before come back faster: the disk cache keeps them in a few large files instead of tens of thousands of small ones, which antivirus no longer checks one by one. The old cache folder is deleted once, so thumbnails are made again as folders are opened
-- On a touch screen, dragging a finger now scrolls the file list and glides on after a flick instead of drawing a selection box; to move files, press and hold before dragging, as in File Explorer (#378)
-- Typing in the file list now also jumps to Chinese names by their pinyin: `wd` or `wendang` selects 文档 (#659)
-- Buttons, key labels and text boxes look and respond the same everywhere: one set of button styles with a pressed state and the keyboard ring, keys shown as key labels in View options, the palette and Quick Look, and one look for text boxes
-- Tidier controls: the shelf's Copy here, Move here and Clear are proper buttons with icons, shortcut keys show as plain key labels, the context menu's rows reorder as smoothly as the favorites, the download route field shows its whole hint, and selected segments sit rounded in their track
-- Smoother, more even sidebar: tabs and Home's favorite cards drag like the favorite tiles (the dragged one leaves its place empty and glides into its new place when let go), the highlight of the current folder and of the active tab moves to the new one instead of jumping, the Home row lines up with the tabs and the path bar beside it, and Background tint can make the sidebar and top bar the same color as the file list, white or dark (#576, #574)
-- Without the search service, files added while Arke was running are still found by Search this PC after Arke restarts, instead of only once the index is rebuilt
-- Win+E on a minimized Arke now reliably brings the window to the front instead of sometimes leaving it behind the other program (#573)
-- Windows opened on a second monitor with another display scale, like Properties, keep the size they were given instead of being scaled twice (#466)
-- Files in WSL can be copied to a Windows drive, names ending in a dot or space included; Linux links and other special files, which Windows can't read, are listed as failed instead of holding up the copy (#594)
-- Files copied inside a zip folder in File Explorer now paste into Arke
+- Bildschirmleseprogramme: Die Laufwerke, Ordner und zuletzt verwendeten Elemente von Start werden jetzt als Schaltflächen statt als Links angekündigt (#322) Dropdowns ändern ihren Wert mit Up, Down, Home und End im geschlossenen Zustand wie ein Windows-Kombinationsfeld; Alt+Down oder F4 öffnet die Liste (#322) Tab erreicht den Suchbereich und die Schaltflächen der Bereichszeile mit je einem Stopp; die Pfeiltasten bewegen den Fokus darin (#322)
+- Werden Dateien bei aktiviertem schnellen Drag-and-Drop aus Bandizip gezogen, werden sie wie im Datei-Explorer in den Ordner extrahiert, auf dem sie abgelegt werden (#553)
+- Beim Öffnen eines Laufwerks mit einem leeren Rohling wird jetzt gemeldet, dass der Datenträger leer ist, und angeboten, ihn mit dem Datei-Explorer zu brennen, statt viele Sekunden zu warten, um nichts aufzuführen (#470)
+- Das Durchsuchen dieses PC nach einem einzelnen Buchstaben ist wieder schneller: Eine Abfrage, die zu fast jedem Namen passt, nimmt nicht mehr zuerst den Umweg über die eindeutigen Namen
+- Cloud-Ordner, deren Synchronisierungsprogramm nur online verfügbare Dateien erst hinzufügt, sobald ein Fenster den Ordner anzeigt, werden beim Öffnen zuverlässiger gefüllt, und F5 fragt darin das Synchronisierungsprogramm erneut nach seinen Dateien (#319)
+- Die Schaltfläche „Vorschau“ schaltet jetzt auch die Vorschauspalte der Spaltenansicht ein und aus; im ausgeschalteten Zustand bleiben nur die Spalten für den übergeordneten und den aktuellen Ordner (#649)
+- Im Dialog zum endgültigen Löschen bestätigt Y und N bricht ab, wie im Datei-Explorer (#603)
+- Einstellungen › Kontextmenü benennt jeden Eintrag in jeder Sprache so wie das Menü selbst (#655)
+- Das Kopieren oder Verschieben auf ein Laufwerk, das einige Dateieigenschaften nicht beibehalten kann (ein exFAT-USB-Laufwerk), schlägt nicht mehr fehl: Arke fragt wie der Datei-Explorer, ob diese Elemente ohne diese Eigenschaften kopiert oder übersprungen werden sollen (#613)
+- Ctrl+D verschiebt die ausgewählten Elemente wie im Datei-Explorer in den Papierkorb
+- Wenn das Löschen vieler Elemente fehlschlägt, nennt die Meldung jetzt die Zahl der Fehlschläge, den häufigsten Grund und die bekannten Namen statt einer langen Folge von Hash-Dateinamen (#575)
+- Die Bestätigungsschaltfläche des Dialogfelds sieht gedrückt aus, solange die Leertaste darauf gedrückt gehalten wird (#564)
+- Ein CD- oder DVD-Laufwerk oder ein eingebundenes Datenträgerabbild bietet im Menü nicht mehr „Formatieren“ und „Datenträgerbereinigung“ an, wie im Datei-Explorer
+- Dateien, die über der Pfadleiste, der Schaltfläche „Zurück“ oder einem Ordner in der Seitenleiste gehalten werden, bis sich dieser öffnet, können jetzt auf einer leeren Fläche des geöffneten Ordners abgelegt werden; zuvor blieb das Ablegen wirkungslos (#596)
+- Bei einem CD-, DVD- oder virtuellen optischen Laufwerk wirft „Auswerfen“ jetzt wie im Datei-Explorer den Datenträger bzw. das Abbild aus, statt mit „wird verwendet“ zu scheitern (#637, #643)
+- Vom Desktop oder aus einem anderen Programm hereingezogene Dateien richten sich jetzt wie im Datei-Explorer nach den gedrückten Tasten: Shift verschiebt, Ctrl kopiert, Ctrl+Shift erstellt Verknüpfungen, und der Cursor zeigt die jeweilige Aktion an (#609, #639)
+- Wenn ein Vorgang bei vielen Elementen fehlschlägt, können die Fehlermeldung und das Vorgangscenter die vollständige Liste der fehlgeschlagenen Elemente mit dem jeweiligen Grund anzeigen (#575)
+- Der schnelle Papierkorb bleibt nicht mehr bis zum Neustart von Arke deaktiviert, wenn der erste Löschvorgang in einen leeren Papierkorb erfolgt: Dieser läuft über Windows, der nächste ist wieder schnell
+- Die Überschrift „Favoriten“ in der Seitenleiste befindet sich jetzt über den Favoriten-Kacheln, sodass diese nicht mehr wie ein Teil von „Start“ wirken; außerdem werden die Kacheln beim Einklappen von „Favoriten“ mit ausgeblendet (#648)
+- Das Öffnen eines Ordners mit normalen Schrägstrichen, z. B. `arke /e/notes` aus Git Bash, öffnet diesen Ordner jetzt in Arke statt am Standardspeicherort des Datei-Explorers (#550)
+- Die Ablage kann wie die anderen Abschnitte aus der Seitenleiste ausgeblendet werden: Rechtsklick auf ihre Zeile › Ausblenden; ein Rechtsklick auf eine leere Stelle der Seitenleiste blendet sie wieder ein. Die enthaltenen Elemente bleiben erhalten
+- Start zeigt den Block „Netzwerkorte“ nicht mehr an, wenn der Abschnitt „Netzwerk“ in der Seitenleiste ausgeblendet ist (#584)
+- Start hat jetzt ebenfalls die Pfadleiste: Ctrl+L drücken oder darauf klicken, einen Pfad eingeben oder einfügen und mit Enter in derselben Registerkarte dorthin wechseln; Esc führt zurück zu Start (#479)
+- Ein Klick auf „Start“ in der Seitenleiste schließt bei angezeigter Start-Registerkarte diese nicht mehr, sodass „+“ weiterhin Registerkarten am Ende hinzufügt (#581)
+- Start hat jetzt ebenfalls ein Suchfeld: Ctrl+F durchsucht dort in derselben Registerkarte den Bereich „Dieser PC“, statt zum Ordner unter „Start“ zu springen (#559)
+- Die Belegungsbalken der Laufwerke unter „Start“ sind wie in der Seitenleiste grau und werden nur rot, wenn ein Laufwerk fast voll ist
+- Bei Sprachen mit langen Bezeichnungen wie Spanisch überlappen die Bezeichnungen des Informationsbereichs ihre Werte nicht mehr (#597)
+- Die Kategorie für Favoriten in der Sprungliste der Taskleiste heißt jetzt „Favoriten“ und hat damit nicht mehr denselben Namen wie die eigene Windows-Kategorie „Angeheftet“ (#551)
+- Das Einfügen Tausender Dateien mit vielen bereits vergebenen Namen fragt nur einmal nach und läuft bis zum Ende durch; eine Rückfrage eines Kopiervorgangs in einer Registerkarte im Hintergrund bringt diese in den Vordergrund, statt ungesehen zu warten (#642)
+- Weitere Fenster nach dem ersten öffnen sich jetzt zentriert in der gespeicherten Fenstergröße statt in der Standardgröße (#583)
+- Unter Einstellungen › Info › Lizenzen wird jetzt auch Material von Drittanbietern aufgeführt, das kein Code ist, etwa die Unicode-CLDR-Daten, die die Pinyin-Suche ausliest
+- Lange Pfade: Namen mit bis zu 255 Zeichen können eingegeben oder eingefügt werden (längere Einfügungen werden wie im Datei-Explorer passend gekürzt), und Elemente mit Pfaden über 260 Zeichen können auf einem Laufwerk oder einer Netzwerkfreigabe mit ihren echten Namen und Erweiterungen umbenannt, durch „Rückgängig“ wiederhergestellt, kopiert und geöffnet werden; ein Ordner in dieser Tiefe aktualisiert sich bei Änderungen an seinem Inhalt automatisch (#645)
+- Ein Rechtsklick am Rand eines geöffneten Menüs schließt dieses nicht mehr (#600)
+- Ein Kontextmenü, das geöffnet wird, während sich der Zeiger über „Weitere Optionen“ befindet, öffnet das zugehörige Untermenü nicht mehr von selbst; dies geschieht erst, wenn der Zeiger bewegt wird (#601)
+- Ein Mittelklick auf „Einstellungen“, „Papierkorb“ oder „Start“ öffnet die Seite in einer neuen Registerkarte hinter der aktuellen (#599)
+- Beim Öffnen einer neuen Registerkarte blitzen nicht mehr kurz eine leere Seitenleiste und eine leere Startseite auf (#588)
+- Neue Registerkarten verhalten sich wie in einem Browser: Eine neue Registerkarte, Ctrl+T und Registerkarten aus der Seitenleiste landen am Ende; Ordner, die aus dem Inhalt einer Registerkarte in neuen Registerkarten geöffnet werden, werden direkt dahinter in der Reihenfolge ihres Öffnens angeordnet (#656)
+- Die Ziehkarte bleibt nicht mehr auf dem Bildschirm, wenn ein Ordner dort abgelegt wird, wo nichts geschieht, etwa auf sich selbst (#578)
+- Ein OneDrive-Ordner zeigt jetzt die Synchronisierungspfeile an, solange eine darin enthaltene Datei noch hochgeladen wird, statt eines grünen Häkchens (#619)
+- Laufwerkskarten zeigen den freien Speicherplatz und den Belegungsbalken eines Datenträgers in einem optischen Laufwerk an, und ein leeres Laufwerk wird weiterhin sofort aufgelistet (#647)
+- „In Terminal öffnen“ und „Registerkarte duplizieren“ sind jetzt in der Befehlspalette enthalten, sodass ihnen unter Einstellungen › Tastenkombinationen ein Tastenkürzel zugewiesen werden kann (#632)
+- Eine lange Ordnerliste unter einem Pfeil der Pfadleiste hat jetzt eine Bildlaufleiste (#558)
+- Die Pfadleiste wird jetzt immer als Feld dargestellt, wie das Suchfeld, damit sie sich von den benachbarten Schaltflächen abhebt (#646)
+- Ctrl+W schließt wie Esc das Eigenschaftenfenster (#566)
+- Das während einer Umbenennung geöffnete Dialogfeld zum endgültigen Löschen nimmt Leertaste und Enter selbst entgegen, statt dass die Leertaste Quick Look öffnet (#565)
+- Im Dialogfeld zum endgültigen Löschen wird jetzt beim Loslassen der Leertaste bestätigt, wie bei einer Schaltfläche in Windows (#564)
+- Ein großer Papierkorb bleibt nicht mehr bei „Wird geladen“ hängen: Die ersten Elemente werden sofort angezeigt, die übrigen folgen, sobald sie eingelesen werden (#660)
+- Das Aktualisieren (F5 oder die Schaltfläche „Aktualisieren“) zeigt jetzt an, dass es stattgefunden hat: Die Liste blendet sich nach dem erneuten Einlesen des Ordners wieder ein, wie das kurze Aufblitzen im Datei-Explorer; bei deaktivierten Animationen leuchtet stattdessen kurz die Schaltfläche „Aktualisieren“ auf (#612)
+- Ctrl+Shift+T stellt eine geschlossene Registerkarte „Start“, „Einstellungen“ oder „Papierkorb“ als entsprechende Seite wieder her, und ein Mittelklick auf „Start“ öffnet diese wie bei „Einstellungen“ in einer neuen Registerkarte (#599, #657, #660)
+- Wenn Arke nach dem Schließen des letzten Fensters im Infobereich weiterläuft, gibt es den Grafikspeicher und die inaktiven Miniaturansichten-Threads frei, die das Fenster hinterlassen hat, und verbraucht so weniger Arbeitsspeicher, solange kein Fenster geöffnet ist (#658)
+- Beim Wiederherstellen der letzten Registerkarten erscheinen die Registerkarten „Einstellungen“ und „Papierkorb“ wieder an ihrem Platz (#598)
+- In den Suchergebnissen lässt sich die Spalte „Ort“ durch Ziehen an ihrem Rand in der Größe ändern, bei langen Ortsangaben bleiben Anfang und Ende des Pfads sichtbar, und eine schmale Spalte „Änderungsdatum“ schneidet das Datum ab, statt in die nächste Spalte hineinzuragen (#624, #625, #626)
+- Werden Suchergebnisse in einer Registerkarte angezeigt, zeigen die Registerkarte, der Fenstertitel und die Adressleiste jetzt „Suchergebnisse in …“ an, statt weiterhin den Ordner zu nennen (#562)
+- In der Zwei-Bereiche-Ansicht kann der Teiler jetzt auch an seiner rechten Seite gezogen werden, statt im rechten Bereich ein Auswahlrechteck aufzuziehen (#567)
+- In der geteilten Ansicht wird die Spalte „Typ“ jetzt in ausreichend breiten Bereichen angezeigt, statt immer weggelassen zu werden
+- Über das Startmenü geöffnete Ordner (Dokumente, Downloads und dergleichen) bringen Arke jetzt in den Vordergrund, statt nur seine Taskleistenschaltfläche aufblinken zu lassen (#573)
+- Registerkarten der oberen Leiste zeigen beim Daraufzeigen den vollständigen Ordnerpfad an, wie Registerkarten in der Seitenleiste (#577)
+- Wird Arke über eines seiner Fenster an die Taskleiste angeheftet, öffnet ein Klick darauf ein Fenster; blieb Arke im Hintergrund aktiv, startete die angeheftete Verknüpfung es im Hintergrund, und es erschien nichts. Zuvor erstellte Anheftungen, auch eine solche, werden einmalig aktualisiert und bleiben mit den Fenstern von Arke in derselben Taskleistenschaltfläche gruppiert (#589)
+- Bereits angezeigte Miniaturansichten erscheinen schneller wieder: Der Datenträgercache speichert sie in wenigen großen Dateien statt in Zehntausenden kleiner Dateien, die das Antivirenprogramm nicht mehr einzeln prüft. Der alte Cacheordner wird einmalig gelöscht, sodass die Miniaturansichten beim Öffnen der Ordner neu erstellt werden
+- Auf einem Touchscreen scrollt das Ziehen mit einem Finger jetzt die Dateiliste, die nach einer Wischbewegung mit Schwung weitergleitet, statt ein Auswahlrechteck aufzuziehen; zum Verschieben von Dateien vor dem Ziehen gedrückt halten, wie im Datei-Explorer (#378)
+- Beim Tippen in der Dateiliste springt die Auswahl jetzt auch anhand von Pinyin zu chinesischen Namen: `wd` oder `wendang` wählt 文档 aus (#659)
+- Schaltflächen, Tastenkappen und Textfelder sehen überall gleich aus und verhalten sich gleich: einheitliche Schaltflächenstile mit gedrücktem Zustand und Tastaturfokusring, Tasten als Tastenkappen in den Anzeigeoptionen, der Palette und Quick Look sowie ein einheitliches Erscheinungsbild der Textfelder
+- Aufgeräumtere Bedienelemente: „Hierher kopieren“, „Hierher verschieben“ und „Leeren“ der Ablage sind jetzt echte Schaltflächen mit Symbolen, Tastenkombinationen werden als schlichte Tastenkappen angezeigt, die Einträge des Kontextmenüs lassen sich so flüssig neu anordnen wie die Favoriten, das Feld für den Downloadpfad zeigt seinen vollständigen Hinweis an, und ausgewählte Segmente sitzen abgerundet in ihrer Schiene
+- Flüssigere, gleichmäßigere Seitenleiste: Registerkarten und Favoritenkarten auf Start lassen sich wie die Favoritenkacheln ziehen (das gezogene Element hinterlässt eine leere Stelle und gleitet beim Loslassen an seinen neuen Platz), die Hervorhebung des aktuellen Ordners und der aktiven Registerkarte wechselt zum neuen Element, statt zu springen, die Start-Zeile ist an den Registerkarten und der danebenliegenden Pfadleiste ausgerichtet, und die Hintergrundtönung kann Seitenleiste und obere Leiste weiß oder dunkel wie die Dateiliste einfärben (#576, #574)
+- Ohne den Suchdienst findet „Diesen PC durchsuchen“ nach einem Neustart von Arke auch Dateien, die während der Ausführung von Arke hinzugefügt wurden, statt erst nach einer Neuerstellung des Index
+- Win+E bringt ein minimiertes Arke jetzt zuverlässig in den Vordergrund, statt es manchmal hinter dem anderen Programm zu belassen (#573)
+- Auf einem zweiten Monitor mit anderer Anzeigeskalierung geöffnete Fenster wie „Eigenschaften“ behalten die ihnen zugewiesene Größe, statt doppelt skaliert zu werden (#466)
+- Dateien in WSL können auf ein Windows-Laufwerk kopiert werden, auch wenn ihre Namen mit einem Punkt oder Leerzeichen enden; Linux-Links und andere Spezialdateien, die Windows nicht lesen kann, werden als fehlgeschlagen aufgeführt, statt den Kopiervorgang aufzuhalten (#594)
+- Im Datei-Explorer innerhalb eines ZIP-Ordners kopierte Dateien lassen sich jetzt in Arke einfügen
 
 ## 0.10.3 (2026-11-29)
 
 ### Fehlerbehebungen
 
-- A favorite let go over the tab strip goes back instead of being removed (#548)
-- Files dragged from File Explorer onto the edge of a favorite now move into it instead of doing nothing (#556)
-- Turning on "Open folders in Arke" no longer briefly writes a registry entry that some antivirus programs flag as an attack (#540)
-- Markdown previews no longer show HTML tags as text: images show their description, wrapper tags are hidden, and long text in a centered table column wraps instead of running into the next column (#547)
-- Properties starts counting a folder or drive as soon as it has read the item, instead of waiting for the picture and program name, so the size shows up sooner and the window stays responsive
-- Properties for a drive now counts the folders the search index skips (build folders) in parallel and shows the totals growing instead of appearing stuck
-- Screen readers can use more of Arke: each version on the What's new page says whether it is expanded and its notes can be read, the setup guide takes the focus when it opens (Tab stays in it, Esc closes it and the focus goes back), and the Sort and View options menus open from the keyboard on the checked option, with the arrow keys to move, Enter or Space to pick and Esc to close (#322)
-- A submenu in the context menu now closes when the pointer rests on the icon buttons below the rows (#549)
+- Ein über der Registerkartenleiste losgelassener Favorit kehrt zurück, statt entfernt zu werden (#548)
+- Aus dem Datei-Explorer auf den Rand eines Favoriten gezogene Dateien werden jetzt in diesen verschoben, statt wirkungslos zu bleiben (#556)
+- Beim Aktivieren von „Ordner in Arke öffnen“ wird nicht mehr kurzzeitig ein Registrierungseintrag geschrieben, den einige Antivirenprogramme als Angriff kennzeichnen (#540)
+- Markdown-Vorschauen zeigen HTML-Tags nicht mehr als Text an: Bilder zeigen ihre Beschreibung, umschließende Tags werden ausgeblendet, und langer Text in einer zentrierten Tabellenspalte wird umbrochen, statt in die nächste Spalte zu laufen (#547)
+- Das Fenster „Eigenschaften“ beginnt mit der Zählung eines Ordners oder Laufwerks, sobald es das Element eingelesen hat, statt auf das Bild und den Programmnamen zu warten, sodass die Größe früher erscheint und das Fenster reaktionsfähig bleibt
+- Bei den Eigenschaften eines Laufwerks werden die Ordner, die der Suchindex überspringt (Build-Ordner), jetzt parallel gezählt, und die Summen wachsen sichtbar, statt scheinbar stillzustehen
+- Sprachausgaben können Arke umfassender nutzen: Jede Version auf der Seite „Neuigkeiten“ gibt an, ob sie erweitert ist, und ihre Hinweise können gelesen werden, der Einrichtungsassistent erhält beim Öffnen den Fokus (Tab bleibt darin, Esc schließt ihn und der Fokus kehrt zurück), und die Menüs „Sortieren“ und „Anzeigeoptionen“ öffnen sich bei Tastaturbedienung auf der mit einem Häkchen versehenen Option, mit den Pfeiltasten zum Wechseln, der Eingabetaste oder Leertaste zum Auswählen und Esc zum Schließen (#322)
+- Ein Untermenü des Kontextmenüs schließt sich jetzt, wenn der Zeiger auf den Symbolschaltflächen unter den Zeilen ruht (#549)
 
 ## 0.10.2 (2026-11-28)
 
 ### Fehlerbehebungen
 
-- In column view, the first column at a drive's root now lists the computer's drives instead of staying empty (#523)
-- In column view, the parent column now updates when files are copied or moved into it or change elsewhere, and F5 refreshes it (#524, #430)
-- The shortcut list now calls Ctrl+Shift+F "Search subfolders", so it can be found by what it does (#514)
-- Signing in to a WebDAV or SFTP address typed without a user name now opens the folder instead of asking to sign in again
-- The sidebar edge and the other dividers light up when the pointer is anywhere over them, and stop dragging when the button is released anywhere
-- Home no longer shows the Favorites cards when the Favorites section is hidden in the sidebar (#539)
-- Opening a new Home tab no longer turns the current Home tab into the user folder; several tabs can show Home at the same time (#530)
-- The icon buttons at the bottom of the right-click menu no longer show a letter like "(N)" after their names in Chinese and Japanese; while access keys are shown, the letter appears small beside the button's icon (#422)
-- Folders on some network drives (NAS) no longer reload over and over, which made the address bar flicker (#536)
-- Files opened from Arke now show up in Windows' recent items and in the opening app's taskbar jump list, as with File Explorer (#532)
-- The pane row's view tools give way to the path bar too: when the row gets narrow, the view switcher shrinks to the view options button, then Sort moves into "⋯" (with the current column and direction checked), the item count is left out, and in split view synchronized browsing and compare move into "⋯" (checked while on), all before the selection's buttons and long before the path bar loses a level (#474, #528)
-- The drive no longer flickers in the path bar while its levels fold into "…" as the pane narrows (#538)
-- Copying or cutting files from a phone or another remote location no longer downloads everything first: pasting streams them with progress and no size limit, also into File Explorer. Leftover temporary copies are cleaned up (#529)
-- When the pane row gets narrow, the selection's summary shortens first, then its buttons move into "⋯" one at a time, the least used first, instead of all at once; the path bar keeps its levels until only "⋯" is left (#528, #388)
-- With many tabs on top, tabs no longer shrink until their titles are cut to a letter or two: past a readable width the tabs scroll, with arrow buttons at both ends of the strip, and inactive tabs no longer keep empty room for a hidden close button (#533, #541)
-- Automatic updates now look for a new version about once an hour instead of once a day, so a release that follows another on the same day shows up within the hour
+- In der Spaltenansicht listet die erste Spalte im Stammverzeichnis eines Laufwerks jetzt die Laufwerke des Computers auf, statt leer zu bleiben (#523)
+- In der Spaltenansicht wird die übergeordnete Spalte jetzt aktualisiert, wenn Dateien in sie kopiert oder verschoben werden oder sich andernorts ändern, und F5 aktualisiert sie (#524, #430)
+- Die Liste der Tastenkombinationen nennt Ctrl+Shift+F jetzt „Unterordner durchsuchen“, damit die Tastenkombination anhand ihrer Funktion gefunden werden kann (#514)
+- Die Anmeldung bei einer ohne Benutzernamen eingegebenen WebDAV- oder SFTP-Adresse öffnet jetzt den Ordner, statt erneut zur Anmeldung aufzufordern
+- Der Rand der Seitenleiste und die anderen Teiler leuchten auf, sobald sich der Zeiger irgendwo über ihnen befindet, und beenden das Ziehen, wenn die Maustaste irgendwo losgelassen wird
+- Start zeigt die Favoritenkarten nicht mehr an, wenn der Abschnitt „Favoriten“ in der Seitenleiste ausgeblendet ist (#539)
+- Das Öffnen einer neuen Start-Registerkarte verwandelt die aktuelle Start-Registerkarte nicht mehr in den Benutzerordner; mehrere Registerkarten können gleichzeitig Start anzeigen (#530)
+- Die Symbolschaltflächen unten im Kontextmenü zeigen bei chinesischer und japanischer Sprache nach ihren Namen keinen Buchstaben wie „(N)“ mehr an; während Zugriffstasten angezeigt werden, erscheint der Buchstabe klein neben dem Symbol der Schaltfläche (#422)
+- Ordner auf einigen Netzlaufwerken (NAS) werden nicht mehr ständig neu geladen, was die Adressleiste flackern ließ (#536)
+- Aus Arke geöffnete Dateien erscheinen jetzt wie beim Datei-Explorer unter den zuletzt verwendeten Elementen von Windows und in der Taskleisten-Sprungliste der Anwendung, mit der sie geöffnet wurden (#532)
+- Auch die Ansichtswerkzeuge der Bereichszeile weichen der Pfadleiste: Wird die Zeile schmaler, schrumpft der Ansichtsumschalter zur Schaltfläche „Anzeigeoptionen“, dann wandert „Sortieren“ in „⋯“ (aktuelle Spalte und Richtung sind mit einem Häkchen versehen), die Elementanzahl entfällt, und in der geteilten Ansicht wandern „Synchronisiertes Durchsuchen“ und „Vergleichen“ in „⋯“ (mit Häkchen, solange sie aktiviert sind), all dies, bevor die Auswahlschaltflächen weichen, und lange bevor die Pfadleiste eine Ebene verliert (#474, #528)
+- Das Laufwerk flackert in der Pfadleiste nicht mehr, während seine Ebenen beim Schmalerwerden des Bereichs zu „…“ eingeklappt werden (#538)
+- Beim Kopieren oder Ausschneiden von Dateien von einem Telefon oder einem anderen Remotespeicherort wird nicht mehr zuerst alles heruntergeladen: Beim Einfügen werden sie mit Fortschrittsanzeige und ohne Größenbeschränkung gestreamt, auch in den Datei-Explorer. Zurückgebliebene temporäre Kopien werden bereinigt (#529)
+- Bei schmaler Bereichszeile wurde zuerst die Auswahlzusammenfassung gekürzt; danach wurden ihre Schaltflächen einzeln, beginnend mit der am seltensten verwendeten, in „⋯“ verschoben, statt alle auf einmal; die Pfadleiste behielt ihre Ebenen, bis nur noch „⋯“ übrig war (#528, #388)
+- Bei vielen Registerkarten oben wurden diese nicht mehr so weit verkleinert, dass ihre Titel nur noch aus ein oder zwei Buchstaben bestanden: Sobald eine lesbare Mindestbreite erreicht war, ließen sich die Registerkarten scrollen, mit Pfeilschaltflächen an beiden Enden der Leiste; inaktive Registerkarten behielten zudem keinen Leerraum mehr für eine ausgeblendete Schließen-Schaltfläche (#533, #541)
+- Automatische Updates suchten etwa stündlich statt einmal täglich nach einer neuen Version, sodass eine Veröffentlichung, die am selben Tag auf eine andere folgte, innerhalb einer Stunde angezeigt wurde
 
 ## 0.10.1 (2026-11-27)
 
 ### Fehlerbehebungen
 
-- With single-click opening, Alt+click (or Alt+double-click) opens the item's Properties, as in File Explorer (#493)
-- Back and Forward now go through Home and the Recycle Bin too, like any folder (#490)
-- A cloud folder (such as WPS Cloud) that its sync program fills a few seconds after you open it now shows the files as they arrive, instead of staying empty until you leave and come back (#319)
-- While the name-conflict question is open, the notification no longer says the move or copy is done, and the final count reflects your choices
-- The favorites tiles now belong to Favorites: hiding Home no longer hides them, and hiding Favorites hides the tiles together with the list. If you hid Home only to get rid of the tiles, hide Favorites instead (#463)
-- "Folders: Before files" again puts folders after the files when sorting in descending order, like File Explorer. A new "Always first" keeps them on top in both directions; if you preferred 0.10's behavior, pick it in Settings (#499, #435, #386)
-- Menus taller than the screen now fit on it and scroll, so every item can be reached; the Cut, Copy, Rename and Delete buttons stay in view, and Home and End jump to the first and last item
-- The mouse back and forward buttons now act when released, like File Explorer and browsers, instead of when pressed (#497)
-- The Properties window opens on the same monitor as the window it was opened from (#466)
-- Holding Shift while clicking Delete deletes permanently after asking, and Space confirms the "Delete permanently?" dialog, both as in File Explorer (#517, #422)
+- Beim Öffnen durch einfachen Klick ließen sich die Eigenschaften eines Elements wie im Datei-Explorer mit Alt+Klick (oder Alt+Doppelklick) öffnen (#493)
+- Zurück und Vorwärts durchliefen nun auch Start und den Papierkorb wie jeden anderen Ordner (#490)
+- Ein Cloudordner (z. B. WPS Cloud), den sein Synchronisierungsprogramm erst einige Sekunden nach dem Öffnen füllte, zeigte die Dateien nun beim Eintreffen an, statt leer zu bleiben, bis man den Ordner verließ und erneut öffnete (#319)
+- Solange der Dialog bei Namenskonflikten geöffnet war, zeigte die Benachrichtigung nicht mehr an, dass das Verschieben oder Kopieren abgeschlossen war; die endgültige Anzahl berücksichtigte nun die getroffene Auswahl
+- Die Favoriten-Kacheln gehörten nun zu Favoriten: Das Ausblenden von Start blendete sie nicht mehr aus, und das Ausblenden von Favoriten blendete die Kacheln zusammen mit der Liste aus. Wurde Start nur ausgeblendet, um die Kacheln zu entfernen, musste stattdessen Favoriten ausgeblendet werden (#463)
+- „Ordner: Vor Dateien“ setzte Ordner bei absteigender Sortierung wieder hinter die Dateien, wie im Datei-Explorer. Die neue Option „Immer zuerst“ hielt sie in beiden Sortierrichtungen oben; wer das Verhalten von 0.10 bevorzugte, konnte sie in den Einstellungen auswählen (#499, #435, #386)
+- Menüs, die höher als der Bildschirm waren, passten sich nun der Bildschirmhöhe an und ließen sich scrollen, sodass jeder Eintrag erreichbar war; die Schaltflächen Ausschneiden, Kopieren, Umbenennen und Löschen blieben sichtbar, und Pos1 und Ende sprangen zum ersten bzw. letzten Eintrag
+- Die Zurück- und Vorwärts-Schaltflächen der Maus reagierten nun wie im Datei-Explorer und in Browsern erst beim Loslassen statt beim Drücken (#497)
+- Das Eigenschaftenfenster öffnete sich auf demselben Monitor wie das Fenster, aus dem es geöffnet wurde (#466)
+- Ein Klick auf Löschen bei gedrückter Umschalttaste löschte nach einer Rückfrage endgültig; die Leertaste bestätigte den Dialog „Endgültig löschen?“, beides wie im Datei-Explorer (#517, #422)
 
 ## 0.10.0 (2026-11-27)
 
 ### Neue Funktionen
 
-- Compressing several items names the archive after their folder, and the new archive is selected and ready to rename (#409)
-- Copies and moves, and Space, can go to any program you name in Settings (an external copy program and a preview program, each a command line with placeholders such as `{sources}`, `{dest}` and `{file}`). They replace the TeraCopy and QuickLook switches, which are converted automatically. "Open with" no longer lists VS Code, Zed and Cursor on its own; add any program there yourself
-- Selecting several archives and choosing Extract extracts each into its own folder, and an extraction or compression started while another runs waits its turn in the operation center (where it can be cancelled) instead of being refused; zips with many files extract faster on SSDs (#407)
-- The right-click menu has access keys: press an item's underlined letter to pick it, and items that share a letter take turns (#422)
-- Double-clicking a search result's Location opens its folder with the item selected; double-clicking elsewhere on the row still opens the item (#398)
-- Search results can be multi-selected like a folder's items, with Ctrl+A, Ctrl or Shift+click, Shift+arrow keys or by dragging a box, and copy, cut, delete, dragging, the context menu and "Add to shelf" take every selected result, even from different folders (#413)
-- Right-clicking a sidebar section's heading opens the menu that chooses which sections are shown, so a hidden section can be brought back even when the sidebar has no empty space (#465)
-- Settings has a search box: type to find a setting on any page, in your language or in English, and pick it to go there (Ctrl+F) (#400)
-- A setup guide on first run: pick the file manager you're coming from (File Explorer, Total/Double Commander, Directory Opus/XYplorer or Finder) to set Arke up the same way, choose the look, decide whether Arke opens your folders, and bring in your Quick access pins. It opens again from Settings › About and the command palette
-- New installs no longer expand the sidebar tree to follow the current folder; right-clicking the sidebar's empty space has "Expand to open folder" to turn it on or off (#416)
-- The sidebar's places list has the same scrollbar as the tab list when it doesn't fit, so it can be dragged or clicked to scroll precisely (#427)
-- Tab and Shift+Tab walk through the file lists, sidebar, path bar, toolbar buttons and search box, so the other pane of a split view is one Tab away (#322)
+- Beim Komprimieren mehrerer Elemente erhielt das Archiv den Namen ihres Ordners, und das neue Archiv war ausgewählt und zum Umbenennen bereit (#409)
+- Kopier- und Verschiebevorgänge sowie die Leertaste ließen sich an beliebige, in den Einstellungen angegebene Programme übergeben (ein externes Kopierprogramm und ein Vorschauprogramm, jeweils eine Befehlszeile mit Platzhaltern wie `{sources}`, `{dest}` und `{file}`). Sie ersetzten die Schalter für TeraCopy und QuickLook, die automatisch konvertiert wurden. „Öffnen mit“ führte VS Code, Zed und Cursor nicht mehr automatisch auf; beliebige Programme konnten dort selbst hinzugefügt werden
+- Beim Auswählen mehrerer Archive und der Wahl von „Extrahieren“ wurde jedes Archiv in einen eigenen Ordner extrahiert; eine Extraktion oder Komprimierung, die während eines anderen Vorgangs gestartet wurde, wartete im Vorgangscenter, bis sie an der Reihe war (und konnte dort abgebrochen werden), statt abgelehnt zu werden; ZIP-Archive mit vielen Dateien ließen sich auf SSDs schneller extrahieren (#407)
+- Das Rechtsklickmenü verfügte über Zugriffstasten: Der unterstrichene Buchstabe eines Eintrags wählte diesen aus, und Einträge mit demselben Buchstaben kamen abwechselnd an die Reihe (#422)
+- Ein Doppelklick auf den Speicherort eines Suchergebnisses öffnete den zugehörigen Ordner mit ausgewähltem Element; ein Doppelklick auf eine andere Stelle der Zeile öffnete weiterhin das Element (#398)
+- Suchergebnisse ließen sich wie die Elemente eines Ordners mehrfach auswählen, mit Ctrl+A, Ctrl- oder Shift+Klick, Shift+Pfeiltasten oder durch Aufziehen eines Auswahlrahmens; Kopieren, Ausschneiden, Löschen, Ziehen, das Kontextmenü und „Zur Ablage hinzufügen“ berücksichtigten alle ausgewählten Ergebnisse, auch aus verschiedenen Ordnern (#413)
+- Ein Rechtsklick auf die Überschrift eines Seitenleistenabschnitts öffnete das Menü zur Auswahl der angezeigten Abschnitte, sodass ein ausgeblendeter Abschnitt auch dann wieder eingeblendet werden konnte, wenn die Seitenleiste keinen leeren Bereich hatte (#465)
+- Die Einstellungen verfügten über ein Suchfeld: Durch Eintippen ließ sich eine Einstellung auf einer beliebigen Seite in der eigenen Sprache oder auf Englisch finden und per Auswahl direkt ansteuern (Ctrl+F) (#400)
+- Ein Einrichtungsassistent beim ersten Start: Auswahl des bisherigen Dateimanagers (Datei-Explorer, Total/Double Commander, Directory Opus/XYplorer oder Finder), um Arke entsprechend einzurichten, Wahl des Erscheinungsbilds, Entscheidung, ob Arke Ordner öffnen sollte, und Übernahme der Anheftungen aus dem Schnellzugriff. Er ließ sich über Einstellungen › Info und die Befehlspalette erneut öffnen
+- Neue Installationen erweiterten die Baumstruktur der Seitenleiste nicht mehr automatisch bis zum aktuellen Ordner; über einen Rechtsklick auf einen leeren Bereich der Seitenleiste ließ sich „Bis zum geöffneten Ordner erweitern“ ein- oder ausschalten (#416)
+- Die Liste der Orte in der Seitenleiste erhielt bei Platzmangel dieselbe Bildlaufleiste wie die Registerkartenliste; durch Ziehen oder Anklicken ließ sich präzise scrollen (#427)
+- Mit Tab und Shift+Tab ließ sich durch die Dateilisten, die Seitenleiste, die Pfadleiste, die Symbolflächen-Schaltflächen und das Suchfeld navigieren, sodass der andere Bereich einer geteilten Ansicht nur einen Tab-Druck entfernt war (#322)
 
 ### Fehlerbehebungen
 
-- Arke started as administrator by another program now reopens as the user instead of staying elevated
-- The Back and Forward buttons now name the folder they go to, and the tabs in the sidebar show their folder's full path when you hover them
-- Chinese, Japanese and Korean characters take the shapes of the interface language: Windows picks the fallback font for it, instead of a fixed list
-- Cloud folders such as WPS Cloud show their online-only files as soon as you open them, and files that are synced no longer show a red "not synced" mark (#319)
-- In column view, dragging items onto a folder or the empty space of the parent column now moves or copies them there, and holding a drag over the path bar's "…" lists its levels as drop targets (#430)
-- Compact list density is now as tight as File Explorer's compact view, and the sidebar's folders, places and tabs follow the density too (#438)
-- Searching inside files (`content:`) is faster
-- Ctrl+F in the search box goes back to searching this folder after Ctrl+K or Ctrl+Shift+F (#388)
-- Ctrl+Shift+V now pastes in the address bar, search box, rename box and other text boxes, like Ctrl+V (#428)
-- In Details view, the header and the rows now stay aligned when scrolling sideways, also after scrolling past the end or when the columns fit again, and scrollbars stay fully drawn when Windows' "Always show scrollbars" is on (always on Windows 10) (#454)
-- Clicking quickly several times no longer opens something with every click after a double-click (#425)
-- Dragging a file now starts after the same distance as in File Explorer (your system's drag setting, usually 4 px), so a slightly shaky click no longer moves it by accident
-- The external preview program can also be reached through a named pipe, so a program that's already running opens previews instantly; a command line after `||` starts it when it isn't running. QuickLook settings from 0.9 are converted to this
-- F6 into the sidebar lands on the current folder's row, or the nearest folder above it, without opening the tree (#416)
-- With folders before files, folders now stay on top in descending order too (#435, #386)
-- Home cards open on a double click, or on a single click with "Single click to open" on, like the recent files (#426)
-- Home works from the keyboard: Tab shows a focus ring on a card, the arrow keys move between the cards, Enter opens one and Shift+F10 opens its menu, and screen readers read the card under the ring (#322)
-- Tab no longer gets stuck on the Home page: it walks through the sections of the page, then moves on to the other parts of the window, and Tab in the Recycle Bin page moves on too (#322)
-- The whole-PC search index is rebuilt once after updating (results say they may be incomplete until it's done); it now takes about a fifth less memory, and the first search after starting Arke waits less on the disk
-- In the light theme, menus, tooltips, dialogs, flyouts and notes lose their drawn outline: a soft shadow right at the edge sets them apart instead, so they look lifted rather than outlined (#403)
-- The file list starts a little further from the sidebar and a row's highlight keeps a small gap to the next one, as in File Explorer, so a box selection started beside the sidebar no longer grabs a file (#448)
-- In the right-click menu, Open in Terminal is picked with T, as in File Explorer, and Shift with Delete's letter deletes permanently after asking, like Shift+Delete (#422)
-- Context menu entries from extensions that only appear for File Explorer's menu flags, such as FastCopy's, now show up (#439)
-- New tab is now a "+" in the sidebar's Tabs heading, leaving its row to the tabs (#301)
-- The operation center is tidier: its header lines up with the list and always offers Pause queue and Clear finished, a line separates each operation, icons and buttons sit on the middle of their operation, and a long file name is shortened instead of the item count; the progress note at the bottom keeps its text on one line; dialogs, flyouts, notes and drag previews get a softer, more natural shadow (#403)
-- Arke no longer closes right after starting on Windows installs where some system components were removed (such as the cloud files API); those features are just turned off (#462)
-- Images open in Windows Photo Viewer again instead of staying on Loading (#412)
-- The preview and the details follow a file you save again, whether the program writes it in place or replaces it (#434)
-- The preview pane and Quick Look show large text and log files faster: only the lines on screen are laid out, and scrolling past the first 64 KB goes on through the rest of the file
-- Deleting many files permanently (Shift+Delete, emptying the Recycle Bin) is faster
-- USB drives, SD cards and RAM disks now get thumbnails and folder sizes like internal drives
-- The search box's hint now always starts with "Search", whichever scope is chosen: the folder, its subfolders or this PC (#388)
-- With items selected, the pane row folds its buttons into "⋯" before they squeeze the path bar, so the parent folders stay in reach (#388)
-- File icons from Windows are drawn at the size shown, so thin lines are no longer cut off at the left edge (#455)
-- Following the current folder in the sidebar only opens This PC's tree: a favorite's row stays as you left it, a favorite that is the current folder is the selected row, and a favorite and the same folder under This PC open and close on their own; the sidebar scrolls to the folder's row there even inside a favorite (#424)
-- The line between the sidebar's places and tabs now moves up under the places when they get shorter (a collapsed section, a hidden Network), instead of leaving an empty gap (#453)
-- In "Open items with a single click" mode, each click now opens, so quick clicks go down several folder levels, as in File Explorer (#425)
-- Settings › About has a "Star Arke on GitHub" button and What's new ends with a short line about it; both only open Arke's GitHub page. What's new can also be used from the keyboard: Tab and Shift+Tab move through the versions and links, Space and Enter press them
-- Network folders (`\\server\share`, mapped drives) opened from other programs now go straight to Arke without File Explorer's window showing first; one Arke can't open goes back to File Explorer (#285)
-- The content area sits closer to the window's edges, as the page does in Edge, with smaller corners; Compact list density brings it closer still and Comfortable keeps the old spacing (#429)
-- The Type column uses the names Windows has for file types, so it reads and sorts like File Explorer and shows names you customised
-- Dragging a link from a browser's address bar, or other virtual files, into a folder on another drive creates the file instead of failing with a thread mode error (#461)
-- A USB drive or external disk is listed once under This PC, no longer again as a portable device (#437)
-- A file dragged out of a zip folder or another program no longer shows its size as a number of items while it gets ready, and finishes as one item instead of two (#456)
-- Copying or pasting large files from remote control programs such as NetEase UU Remote no longer stays stuck while getting the items ready, and Cancel now stops such a copy right away (#456)
-- On Windows 10 the window has its top border again (#420)
+- Wurde Arke von einem anderen Programm als Administrator gestartet, startete Arke nun als Benutzer neu, statt mit erhöhten Rechten weiterzulaufen
+- Die Zurück- und Vorwärts-Schaltflächen nannten nun den Zielordner, und die Registerkarten in der Seitenleiste zeigten beim Darüberfahren den vollständigen Pfad ihres Ordners an
+- Chinesische, japanische und koreanische Schriftzeichen wurden in den Zeichenformen der Oberflächensprache dargestellt: Windows wählte dafür die Fallbackschriftart anstelle einer festen Liste
+- Cloudordner wie WPS Cloud zeigten ihre ausschließlich online verfügbaren Dateien sofort beim Öffnen an, und synchronisierte Dateien trugen nicht mehr eine rote Markierung „nicht synchronisiert“ (#319)
+- In der Spaltenansicht ließen sich Elemente durch Ziehen auf einen Ordner oder den leeren Bereich der übergeordneten Spalte nun dorthin verschieben oder kopieren; wurde ein Ziehvorgang über „…“ in der Pfadleiste angehalten, wurden deren Ebenen als Ablageziele angezeigt (#430)
+- Die kompakte Listendichte war nun so platzsparend wie die Kompaktansicht des Datei-Explorers, und auch die Ordner, Orte und Registerkarten der Seitenleiste übernahmen diese Dichte (#438)
+- Die Suche in Dateien (`content:`) wurde schneller
+- Ctrl+F im Suchfeld wechselte nach Ctrl+K oder Ctrl+Shift+F wieder zur Suche in diesem Ordner (#388)
+- Ctrl+Shift+V fügte nun wie Ctrl+V in der Adressleiste, im Suchfeld, im Umbenennungsfeld und in anderen Textfeldern ein (#428)
+- In der Detailansicht blieben Kopfzeile und Zeilen beim horizontalen Scrollen nun aufeinander ausgerichtet, auch nach dem Scrollen über das Ende hinaus oder wenn die Spalten wieder passten; Bildlaufleisten wurden vollständig dargestellt, wenn die Windows-Einstellung „Bildlaufleisten immer anzeigen“ aktiviert war (unter Windows 10 immer) (#454)
+- Mehrfaches schnelles Klicken führte nach einem Doppelklick nicht mehr dazu, dass jeder weitere Klick etwas öffnete (#425)
+- Das Ziehen einer Datei begann nun nach derselben Strecke wie im Datei-Explorer (Systemeinstellung für Ziehvorgänge, üblicherweise 4 px), sodass ein leicht verwackelter Klick sie nicht mehr versehentlich verschob
+- Das externe Vorschauprogramm konnte auch über eine Named Pipe angesprochen werden, sodass ein bereits laufendes Programm Vorschauen sofort anzeigte; eine Befehlszeile nach `||` startete es, falls es nicht lief. QuickLook-Einstellungen aus 0.9 wurden entsprechend konvertiert
+- Beim Wechsel mit F6 in die Seitenleiste landete der Fokus auf der Zeile des aktuellen Ordners oder des nächstgelegenen Ordners darüber, ohne die Baumstruktur zu öffnen (#416)
+- Bei „Ordner vor Dateien“ blieben Ordner nun auch bei absteigender Sortierung oben (#435, #386)
+- Karten auf der Startseite öffnen sich per Doppelklick oder, wenn „Öffnen durch einfaches Klicken“ aktiviert ist, per einfachem Klick, wie die zuletzt verwendeten Dateien (#426)
+- Die Startseite lässt sich über die Tastatur bedienen: Tab zeigt einen Fokusrahmen auf einer Karte, die Pfeiltasten wechseln zwischen den Karten, Enter öffnet eine Karte und Shift+F10 ihr Menü, und Bildschirmleseprogramme lesen die Karte mit dem Fokusrahmen vor (#322)
+- Tab bleibt auf der Startseite nicht mehr hängen: Die Taste durchläuft die Abschnitte der Seite und wechselt dann zu den anderen Bereichen des Fensters; auch auf der Seite „Papierkorb“ wechselt sie weiter (#322)
+- Der Suchindex für den gesamten PC wird nach der Aktualisierung einmalig neu aufgebaut (die Ergebnisse weisen darauf hin, dass sie bis dahin unvollständig sein können); er benötigt jetzt etwa ein Fünftel weniger Arbeitsspeicher, und die erste Suche nach dem Start von Arke muss weniger auf den Datenträger warten
+- Im hellen Design verlieren Menüs, QuickInfos, Dialoge, Flyouts und Hinweise ihre gezeichnete Kontur: Ein weicher Schatten direkt an der Kante hebt sie stattdessen ab, sodass sie erhaben statt umrandet wirken (#403)
+- Die Dateiliste beginnt mit etwas mehr Abstand zur Seitenleiste, und die Hervorhebung einer Zeile behält einen kleinen Abstand zur nächsten, wie im Datei-Explorer, sodass eine neben der Seitenleiste begonnene Rechteckauswahl keine Datei mehr erfasst (#448)
+- Im Kontextmenü wird „In Terminal öffnen“ wie im Datei-Explorer mit T ausgewählt, und Shift zusammen mit der Zugriffstaste von „Löschen“ löscht nach einer Rückfrage endgültig, wie Shift+Delete (#422)
+- Kontextmenüeinträge von Erweiterungen, die nur bei den Menüflags des Datei-Explorers erscheinen, wie die von FastCopy, werden jetzt angezeigt (#439)
+- „Neue Registerkarte“ ist jetzt ein „+“ in der Überschrift „Registerkarten“ der Seitenleiste und gibt ihre Zeile für die Registerkarten frei (#301)
+- Das Vorgangscenter ist aufgeräumter: Seine Kopfzeile ist an der Liste ausgerichtet und bietet immer „Warteschlange anhalten“ und „Abgeschlossene entfernen“, eine Linie trennt die einzelnen Vorgänge, Symbole und Schaltflächen sind innerhalb ihres Vorgangs zentriert, und ein langer Dateiname wird anstelle der Elementanzahl gekürzt; der Fortschrittshinweis unten zeigt seinen Text einzeilig an; Dialoge, Flyouts, Hinweise und Ziehvorschauen erhalten einen weicheren, natürlicheren Schatten (#403)
+- Arke schließt sich bei Windows-Installationen, bei denen einige Systemkomponenten entfernt wurden (z. B. die Cloud Files-API), nach dem Start nicht mehr sofort; diese Funktionen werden lediglich deaktiviert (#462)
+- Bilder werden wieder in Windows Photo Viewer geöffnet, anstatt bei „Wird geladen“ hängen zu bleiben (#412)
+- Die Vorschau und der Detailbereich folgen einer Datei, die erneut gespeichert wird, unabhängig davon, ob das Programm sie an Ort und Stelle schreibt oder ersetzt (#434)
+- Der Vorschaubereich und Quick Look zeigen große Text- und Protokolldateien schneller an: Nur die Zeilen auf dem Bildschirm werden für die Anzeige aufbereitet, und beim Scrollen über die ersten 64 KB hinaus wird auch der Rest der Datei durchlaufen
+- Das endgültige Löschen vieler Dateien (Shift+Delete, Papierkorb leeren) ist schneller
+- USB-Laufwerke, SD-Karten und RAM-Datenträger erhalten jetzt wie interne Laufwerke Miniaturansichten und Ordnergrößen
+- Der Hinweistext des Suchfelds beginnt jetzt immer mit „Suchen“, unabhängig davon, welcher Bereich ausgewählt ist: der Ordner, seine Unterordner oder dieser PC (#388)
+- Bei ausgewählten Elementen fasst die Leiste des Bereichs ihre Schaltflächen unter „⋯“ zusammen, bevor sie die Pfadleiste einengen, sodass die übergeordneten Ordner erreichbar bleiben (#388)
+- Dateisymbole von Windows werden in der angezeigten Größe gezeichnet, sodass dünne Linien am linken Rand nicht mehr abgeschnitten werden (#455)
+- Beim Verfolgen des aktuellen Ordners wird in der Seitenleiste nur die Struktur von „Dieser PC“ geöffnet: Die Zeile eines Favoriten behält ihren Zustand, ein Favorit, der der aktuelle Ordner ist, wird als Zeile ausgewählt, und ein Favorit und derselbe Ordner unter „Dieser PC“ werden unabhängig voneinander auf- und zugeklappt; die Seitenleiste scrollt auch innerhalb eines Favoriten zur Zeile des Ordners (#424)
+- Die Linie zwischen den Orten und den Registerkarten der Seitenleiste rückt jetzt direkt unter die Orte nach oben, wenn diese weniger Platz einnehmen (ein reduzierter Abschnitt, ein ausgeblendetes Netzwerk), anstatt eine Lücke zu hinterlassen (#453)
+- Im Modus „Elemente durch einfaches Klicken öffnen“ öffnet jetzt jeder Klick das jeweilige Element, sodass man mit schnellen Klicks wie im Datei-Explorer mehrere Ordnerebenen nach unten wechseln kann (#425)
+- Einstellungen › Info hat eine Schaltfläche „Arke auf GitHub mit einem Stern markieren“, und „Neuerungen“ endet mit einer kurzen Zeile dazu; beide öffnen lediglich die GitHub-Seite von Arke. „Neuerungen“ kann auch über die Tastatur bedient werden: Tab und Shift+Tab wechseln zwischen den Versionen und Links, Space und Enter aktivieren sie
+- Netzwerkordner (`\\server\share`, zugeordnete Laufwerke), die aus anderen Programmen geöffnet werden, gelangen jetzt direkt zu Arke, ohne dass zuerst ein Fenster des Datei-Explorers erscheint; kann Arke einen nicht öffnen, wird er stattdessen im Datei-Explorer geöffnet (#285)
+- Der Inhaltsbereich rückt mit kleineren Ecken näher an die Fensterränder, wie die Seite in Edge; die Listendichte „Kompakt“ verringert den Abstand noch weiter, während „Komfortabel“ die alten Abstände beibehält (#429)
+- Die Spalte „Typ“ verwendet die Namen, die Windows für Dateitypen vorsieht, sodass Anzeige und Sortierung wie im Datei-Explorer erfolgen und benutzerdefinierte Namen angezeigt werden
+- Das Ziehen eines Links aus der Adressleiste eines Browsers oder anderer virtueller Dateien in einen Ordner auf einem anderen Laufwerk erstellt jetzt die Datei, anstatt mit einem Threadmodusfehler zu scheitern (#461)
+- Ein USB-Laufwerk oder ein externer Datenträger wird nur noch einmal unter „Dieser PC“ aufgeführt und nicht mehr zusätzlich als tragbares Gerät (#437)
+- Eine aus einem ZIP-Ordner oder einem anderen Programm gezogene Datei zeigt während der Vorbereitung ihre Größe nicht mehr als Anzahl von Elementen an, und der Vorgang wird mit einem statt zwei Elementen abgeschlossen (#456)
+- Das Kopieren oder Einfügen großer Dateien aus Fernsteuerungsprogrammen wie NetEase UU Remote bleibt bei der Vorbereitung der Elemente nicht mehr hängen, und „Abbrechen“ stoppt einen solchen Kopiervorgang jetzt sofort (#456)
+- Unter Windows 10 hat das Fenster wieder seinen oberen Rahmen (#420)
 
 ## 0.9.2 (2026-11-25)
 
 ### Fehlerbehebungen
 
-- Cloud drive folders whose sync app only adds online-only files once a folder is opened in File Explorer (like WPS Cloud) now show those files in Arke too, without opening the folder in File Explorer first (#319)
-- With "Open folders in Arke" on, folders opened from other programs reach the running Arke directly instead of starting it again, so "Open file location" also works in programs that block starting other programs, like WPS Office (#340)
-- The Network section of the sidebar can be hidden, like Favorites and This PC: right-click its heading, and right-click the empty space of the sidebar to show it again. Mapped network drives then show under This PC, as in File Explorer (#387)
-- The progress note at the bottom shows scissors while moving files, as the operation center does, instead of the copy icon (#403)
-- Folders reached through a junction, such as Scoop's `current`, open in an Arke the installer started after installing or updating, and in the terminals it opens, instead of failing with error 448. Files whose app was installed with Scoop open in that app instead of asking which app to use (#406, #392)
-- Searching subfolders or This PC lists only the names that contain the text as typed; names that merely share some letters wait under a closed "Similar results" row, and show right away when nothing matches exactly. Start with `'` for exact matches only (#396)
-- The line between the places and the tabs in the sidebar always shows, so it can be found and dragged; clicking it without dragging no longer fixes the places' height
-- With "Open folders in Arke" on, a folder another program opens with `explorer.exe <folder>` (or `/select,` a file, or the Recycle Bin) opens in Arke without File Explorer's window showing first (#285)
-- Selecting text by dragging in a text field keeps extending the selection when the pointer leaves the field (#410)
+- Ordner von Cloudlaufwerken, deren Synchronisierungs-App nur online verfügbare Dateien erst hinzufügt, sobald ein Ordner im Datei-Explorer geöffnet wird (wie WPS Cloud), zeigen diese Dateien jetzt auch in Arke an, ohne den Ordner zuvor im Datei-Explorer zu öffnen (#319)
+- Wenn „Ordner in Arke öffnen“ aktiviert ist, werden aus anderen Programmen geöffnete Ordner direkt an die laufende Arke-Instanz übergeben, anstatt Arke erneut zu starten, sodass „Dateipfad öffnen“ auch in Programmen funktioniert, die das Starten anderer Programme blockieren, wie WPS Office (#340)
+- Der Abschnitt „Netzwerk“ der Seitenleiste kann wie „Favoriten“ und „Dieser PC“ ausgeblendet werden: Rechtsklick auf seine Überschrift; ein Rechtsklick auf den leeren Bereich der Seitenleiste blendet ihn wieder ein. Zugeordnete Netzlaufwerke erscheinen dann wie im Datei-Explorer unter „Dieser PC“ (#387)
+- Der Fortschrittshinweis unten zeigt beim Verschieben von Dateien wie das Vorgangscenter eine Schere anstelle des Kopiersymbols an (#403)
+- Ordner, die über eine Junction wie Scoops `current` erreicht werden, öffnen sich in einer Arke-Instanz, die das Installationsprogramm nach der Installation oder Aktualisierung gestartet hat, und in den von ihr geöffneten Terminals, anstatt mit Fehler 448 zu scheitern. Dateien, deren App mit Scoop installiert wurde, öffnen sich in dieser App, anstatt nach der zu verwendenden App zu fragen (#406, #392)
+- Die Suche in Unterordnern oder auf „Dieser PC“ listet nur Namen auf, die den Text in der eingegebenen Form enthalten; Namen, die lediglich einige Buchstaben gemeinsam haben, sind unter einer geschlossenen Zeile „Ähnliche Ergebnisse“ zusammengefasst und werden sofort angezeigt, wenn nichts genau übereinstimmt. Mit `'` beginnen, um nur exakte Übereinstimmungen anzuzeigen (#396)
+- Die Linie zwischen den Orten und den Registerkarten in der Seitenleiste ist immer sichtbar, sodass sie gefunden und gezogen werden kann; ein Klick darauf ohne Ziehen fixiert die Höhe der Orte nicht mehr
+- Wenn „Ordner in Arke öffnen“ aktiviert ist, wird ein Ordner, den ein anderes Programm mit `explorer.exe <folder>` öffnet (oder eine Datei, die es mit `/select,` übergibt, oder der Papierkorb), in Arke geöffnet, ohne dass zuerst ein Fenster des Datei-Explorers erscheint (#285)
+- Beim Auswählen von Text durch Ziehen in einem Textfeld wird die Auswahl auch dann erweitert, wenn der Zeiger das Feld verlässt (#410)
 
 ## 0.9.1 (2026-11-25)
 
 ### Fehlerbehebungen
 
-- In the dark theme, the dark icons Windows gives its menu items under "Show more options" (like Share) are drawn in the text color, so they can be seen (#394)
-- A link whose target has characters that aren't valid Unicode shows that target and goes to it, instead of a garbled path that doesn't exist
-- Arke starts when it's asked to open a folder whose name Windows allows but isn't valid Unicode, instead of closing at once
-- When a drive is removed under a tab showing the Recycle Bin, nothing of that drive follows the tab to your user folder any more
-- Deleting to a Recycle Bin with many items in it no longer takes tens of seconds, and when the bin is full the oldest items make room, as in File Explorer (#379)
-- Screen readers such as NVDA can read Arke: the file list, sidebar, address bar, Settings and the context menu are announced as the focus moves, instead of nothing at all (#322)
-- Clicking inside the search box while you're typing in it puts the caret there, instead of selecting all the text (#390)
-- Settings can be used from the keyboard: Tab and Shift+Tab move through the controls with a ring showing where you are, Space and Enter press them, the arrows pick a theme, accent or tint tile and move the opacity slider, Up and Down change the category, and F6 goes between the categories and the page (#322)
-- Settings, saved workspaces, the shelf, folder views and search history are written to the disk before they replace the old file, so a power cut right after a change can no longer leave them empty
-- A screen reader reads each folder in the sidebar tree at its real depth instead of "level 1", and no longer says "not selected" on every other row (#322)
-- Launchers and scripts can ask Arke's `state` without the selected items (`"selection": false`), so tools that only need the open folders stay quick when thousands of files are selected
-- Long error messages are no longer cut off: when the text doesn't fit beside its buttons, the buttons move below it and the message uses the full width of the notification
-- The toolbar buttons can be used from the keyboard: F6 now stops at the toolbar after the path bar, Left and Right move between its buttons with a ring showing where you are, Space and Enter press them, and Esc goes back to the file list; screen readers announce the button you are on (#322)
+- Im dunklen Design werden die dunklen Symbole, die Windows seinen Menüeinträgen unter „Weitere Optionen anzeigen“ zuweist (z. B. „Teilen“), in der Textfarbe dargestellt, damit sie sichtbar sind (#394)
+- Eine Verknüpfung, deren Ziel Zeichen enthält, die nicht gültigem Unicode entsprechen, zeigt dieses Ziel an und öffnet es, anstatt einen verstümmelten Pfad anzuzeigen, der nicht vorhanden ist
+- Arke startet, wenn es einen Ordner öffnen soll, dessen Name unter Windows zulässig ist, aber nicht gültigem Unicode entspricht, anstatt sich sofort zu schließen
+- Wird ein Laufwerk entfernt, während in einer Registerkarte der Papierkorb angezeigt wird, werden keine Elemente dieses Laufwerks mehr mit der Registerkarte in Ihren Benutzerordner übernommen
+- Das Löschen in einen Papierkorb mit vielen Elementen dauert nicht mehr mehrere zehn Sekunden, und bei vollem Papierkorb machen die ältesten Elemente Platz, wie im Datei-Explorer (#379)
+- Bildschirmleseprogramme wie NVDA können Arke vorlesen: Dateiliste, Seitenleiste, Adressleiste, Einstellungen und Kontextmenü werden beim Wechseln des Fokus angesagt, anstatt gar nichts (#322)
+- Ein Klick in das Suchfeld während der Eingabe setzt die Einfügemarke an diese Stelle, anstatt den gesamten Text zu markieren (#390)
+- Die Einstellungen können mit der Tastatur bedient werden: Tab und Shift+Tab durchlaufen die Steuerelemente, wobei ein Ring die aktuelle Position anzeigt, Space und Enter betätigen sie, die Pfeiltasten wählen eine Design-, Akzent- oder Tönungskachel aus und bewegen den Deckkraftregler, Up und Down wechseln die Kategorie und F6 wechselt zwischen den Kategorien und der Seite (#322)
+- Einstellungen, gespeicherte Arbeitsbereiche, die Ablage, Ordneransichten und der Suchverlauf werden auf den Datenträger geschrieben, bevor sie die alte Datei ersetzen, sodass ein Stromausfall direkt nach einer Änderung sie nicht mehr leer zurücklassen kann
+- Ein Bildschirmleseprogramm gibt jeden Ordner in der Struktur der Seitenleiste mit seiner tatsächlichen Hierarchieebene statt „Ebene 1“ aus und sagt nicht mehr bei jeder zweiten Zeile „nicht ausgewählt“ (#322)
+- Launcher und Skripte können den `state` von Arke ohne die ausgewählten Elemente abfragen (`"selection": false`), sodass Tools, die nur die geöffneten Ordner benötigen, reaktionsschnell bleiben, wenn Tausende von Dateien ausgewählt sind
+- Lange Fehlermeldungen werden nicht mehr abgeschnitten: Wenn der Text nicht neben seinen Schaltflächen Platz findet, wandern die Schaltflächen darunter und die Meldung nutzt die volle Breite der Benachrichtigung
+- Die Schaltflächen der Symbolleiste können mit der Tastatur bedient werden: F6 stoppt nun nach der Pfadleiste bei der Symbolleiste, Left und Right wechseln zwischen ihren Schaltflächen, wobei ein Ring die aktuelle Position anzeigt, Space und Enter betätigen sie und Esc kehrt zur Dateiliste zurück; Bildschirmleseprogramme sagen die jeweils fokussierte Schaltfläche an (#322)
 
 ## 0.9.0 (2026-11-24)
 
 ### Neue Funktionen
 
-- Ctrl+N opens a new window on the current folder (#314)
-- Sorting works like File Explorer: with folders first, a descending sort (by name, date, size and so on) puts the folders after the files, so the newest files come first when sorting by date; by type folders stay first (#177)
-- The Downloads folder opens by Date modified, newest first, like File Explorer, until you pick another sort there (#248)
-- Grouped by a date, folders go into the section of their date like files, after the files when newest first and before them when oldest first, as in File Explorer (#286)
-- Pinned tabs come back the next time Arke starts, whatever "New windows open to" is set to (#298)
-- While renaming, Tab saves the name and starts renaming the next item, and Shift+Tab the previous one (#310)
-- Screen readers and the keyboard can reach the sidebar: F6 (Shift+F6 back) moves between the file list, the sidebar, the path bar and the search box; in the sidebar the arrow keys move between rows, Right and Left expand and collapse, Enter opens. Screen readers can open and expand sidebar rows even when they are scrolled out of sight (#322)
-- Zip and 7z files made by 7-Zip, WinRAR, Bandizip and others extract even when they use a compression method other than the usual one: Deflate64, BZip2, LZMA, XZ, zstd and PPMd in zip, BZip2 and Deflate in 7z. One compressed in a way Arke still can't read offers to open it with your default app (#341)
-- Extracting a password-protected zip or 7z asks for the password, and asks again if it's wrong; ZipCrypto and AES are supported (#346)
-- `arke.exe --search <text>` opens a window that searches the whole computer for the text (#188)
-- Copying many small files between local SSDs is much faster: Arke copies several at once instead of handing each one to Windows. Fast copy in the settings turns it off
-- Groups can be collapsed and expanded with the chevron on their header (or a double click); the keyboard, Select all and Shift ranges skip collapsed items (#287)
-- Home, Favorites and This PC can be hidden from the sidebar: right-click the title › Hide, and right-click an empty spot in the sidebar to bring them back; the tabs get the room, in the collapsed sidebar too (#323)
-- Folders named by their desktop.ini, such as Desktop, Documents and Downloads in your user folder on a non-English Windows, show that name as in File Explorer, also when an older program wrote the desktop.ini in your language's legacy encoding: the list sorts, filters and jumps by it, and renaming one changes that name while the folder keeps its own (#370)
-- The context menu is shorter: New folder and New file are in a New submenu, a folder's menu has a New folder button beside Cut and Copy, and Move to new folder can be turned off in Settings › Context menu (#190)
-- The context menu's entries can be reordered by dragging them in Settings › Context menu, the pinned Windows commands too, with the preview following as you drag; Reset puts back the order along with the entries turned off (#263)
-- A whole submenu under More options, such as Send to or an app's own submenu, can be pinned to the main menu with its pin button, and shows there as a submenu (#88)
-- A › before the drive in the path bar lists Home, Documents, every drive with its free space and the network shares you opened, so you can jump to another drive from the path bar (#354)
-- Right-clicking a folder in the path bar shows the same menu as in the sidebar; on a drive it has the drive's rows and Properties (#257)
-- Phones and other devices connected by USB show under This PC: browse them, copy files to the PC and open them. Arke only reads from them for now, so nothing on the phone changes (#292)
-- Screen readers can use more of Arke: menus, dropdowns and expandable cards open with Enter (sort, view options, the path bar's folder lists, every setting with a list, "More options"), the Menu key opens the context menu, settings read their descriptions and have headings, the context menu settings and shortcut keys are named, and Properties reads its details (#322)
-- Search results in subfolders and across this PC can be sorted by clicking the Name, Location, Modified or Size header; a third click goes back to relevance (#55, #217)
-- A Sort button beside the view switcher, and Sort by in the empty-space right-click menu, sort the list by name, date, type, size and more, ascending or descending, in every view (#179)
-- The vertical tabs get a scrollbar when they don't fit, and the active tab is scrolled into view (#323)
-- Updates are signed: Arke installs only downloads, and shows only update notes, signed with its own key. Where GitHub is slow or blocked, Settings › About › Updates › Download route sends update checks and downloads through a mirror or HTTP proxy you choose, and says when it had to use GitHub directly (#249)
-- The tabs show the name of the saved workspace the window was opened from or last saved as, next to the Tabs heading or, with tabs on top, before the Workspaces button (#269)
+- Ctrl+N öffnet ein neues Fenster mit dem aktuellen Ordner (#314)
+- Die Sortierung funktioniert wie im Datei-Explorer: Bei „Ordner zuerst“ stellt eine absteigende Sortierung (nach Name, Datum, Größe usw.) die Ordner hinter die Dateien, sodass beim Sortieren nach Datum die neuesten Dateien zuerst kommen; beim Sortieren nach Typ bleiben die Ordner vorn (#177)
+- Der Ordner „Downloads“ wird wie im Datei-Explorer nach „Änderungsdatum“ sortiert geöffnet, neueste zuerst, bis Sie dort eine andere Sortierung wählen (#248)
+- Bei der Gruppierung nach Datum werden Ordner wie Dateien in den Abschnitt ihres Datums einsortiert, bei „Neueste zuerst“ nach den Dateien und bei „Älteste zuerst“ davor, wie im Datei-Explorer (#286)
+- Angeheftete Registerkarten sind beim nächsten Start von Arke wieder da, unabhängig davon, worauf „Neue Fenster öffnen mit“ eingestellt ist (#298)
+- Beim Umbenennen speichert Tab den Namen und startet das Umbenennen des nächsten Elements, Shift+Tab das des vorherigen (#310)
+- Die Seitenleiste ist für Bildschirmleseprogramme und über die Tastatur erreichbar: F6 (Shift+F6 zurück) wechselt zwischen Dateiliste, Seitenleiste, Pfadleiste und Suchfeld; in der Seitenleiste bewegen die Pfeiltasten den Fokus zwischen den Zeilen, Right und Left erweitern und reduzieren sie und Enter öffnet. Bildschirmleseprogramme können Seitenleistenzeilen öffnen und erweitern, auch wenn sie aus dem sichtbaren Bereich gescrollt wurden (#322)
+- Zip- und 7z-Dateien, die mit 7-Zip, WinRAR, Bandizip und anderen erstellt wurden, lassen sich auch dann entpacken, wenn sie eine andere als die übliche Komprimierungsmethode verwenden: Deflate64, BZip2, LZMA, XZ, zstd und PPMd in Zip sowie BZip2 und Deflate in 7z. Ist eine Datei auf eine Weise komprimiert, die Arke noch nicht lesen kann, bietet Arke an, sie mit der Standard-App zu öffnen (#341)
+- Beim Entpacken einer kennwortgeschützten Zip- oder 7z-Datei wird das Kennwort abgefragt und bei falscher Eingabe erneut danach gefragt; ZipCrypto und AES werden unterstützt (#346)
+- `arke.exe --search <text>` öffnet ein Fenster, das den gesamten Computer nach dem Text durchsucht (#188)
+- Das Kopieren vieler kleiner Dateien zwischen lokalen SSDs ist viel schneller: Arke kopiert mehrere gleichzeitig, statt jede einzeln an Windows zu übergeben. Die Option „Schnelles Kopieren“ in den Einstellungen deaktiviert diese Funktion
+- Gruppen lassen sich über den Pfeil in ihrer Kopfzeile (oder per Doppelklick) reduzieren und erweitern; Tastaturnavigation, „Alles auswählen“ und mit Umschalt ausgewählte Bereiche überspringen reduzierte Elemente (#287)
+- Start, Favoriten und Dieser PC lassen sich in der Seitenleiste ausblenden: Rechtsklick auf den Titel › Ausblenden; ein Rechtsklick auf eine leere Stelle in der Seitenleiste blendet sie wieder ein. Die Registerkarten erhalten den Platz, auch in der reduzierten Seitenleiste (#323)
+- Ordner, deren Name aus ihrer desktop.ini stammt, etwa Desktop, Dokumente und Downloads im Benutzerordner unter einem nicht englischsprachigen Windows, zeigen diesen Namen wie im Datei-Explorer an, auch wenn ein älteres Programm die desktop.ini in der Legacycodierung der jeweiligen Sprache geschrieben hat: Sortierung, Filterung und Sprungnavigation der Liste verwenden diesen Namen, und beim Umbenennen ändert sich dieser Anzeigename, während der Ordner seinen eigenen Namen behält (#370)
+- Das Kontextmenü ist kürzer: „Neuer Ordner“ und „Neue Datei“ befinden sich in einem Untermenü „Neu“, das Menü eines Ordners hat neben „Ausschneiden“ und „Kopieren“ eine Schaltfläche „Neuer Ordner“, und „In neuen Ordner verschieben“ lässt sich unter Einstellungen › Kontextmenü deaktivieren (#190)
+- Die Einträge des Kontextmenüs lassen sich durch Ziehen unter Einstellungen › Kontextmenü neu anordnen, auch die angehefteten Windows-Befehle, wobei die Vorschau der Bewegung folgt; „Zurücksetzen“ stellt die Reihenfolge sowie die deaktivierten Einträge wieder her (#263)
+- Ein ganzes Untermenü unter „Weitere Optionen“, etwa „Senden an“ oder das eigene Untermenü einer App, lässt sich mit der Schaltfläche zum Anheften an das Hauptmenü anheften und wird dort als Untermenü angezeigt (#88)
+- Ein › vor dem Laufwerk in der Adressleiste listet Start, Dokumente, jedes Laufwerk mit seinem freien Speicherplatz und die von dir geöffneten Netzwerkfreigaben auf, sodass du von der Adressleiste aus zu einem anderen Laufwerk springen kannst (#354)
+- Ein Rechtsklick auf einen Ordner in der Adressleiste zeigt dasselbe Menü wie in der Seitenleiste; bei einem Laufwerk enthält es die Laufwerkseinträge und „Eigenschaften“ (#257)
+- Per USB verbundene Telefone und andere Geräte werden unter „Dieser PC“ angezeigt: sie durchsuchen, Dateien auf den PC kopieren und öffnen. Arke liest vorerst nur von ihnen, sodass auf dem Telefon nichts verändert wird (#292)
+- Sprachausgaben können mehr von Arke nutzen: Menüs, Dropdowns und erweiterbare Karten lassen sich mit der Eingabetaste öffnen (Sortieren, Anzeigeoptionen, Ordnerlisten der Adressleiste, jede Einstellung mit einer Liste, „Weitere Optionen“), die Menütaste öffnet das Kontextmenü, bei Einstellungen werden Beschreibungen vorgelesen und Überschriften verwendet, die Einstellungen des Kontextmenüs und Tastenkombinationen haben Namen, und in den Eigenschaften werden die Details vorgelesen (#322)
+- Suchergebnisse in Unterordnern und auf dem gesamten PC lassen sich durch Klicken auf die Spaltenüberschriften Name, Ort, Änderungsdatum oder Größe sortieren; ein dritter Klick stellt die Sortierung nach Relevanz wieder her (#55, #217)
+- Eine Schaltfläche „Sortieren“ neben dem Ansichtsumschalter und „Sortieren nach“ im Kontextmenü einer leeren Fläche sortieren die Liste in jeder Ansicht auf- oder absteigend nach Name, Datum, Typ, Größe und mehr (#179)
+- Die vertikalen Registerkarten erhalten eine Bildlaufleiste, wenn sie nicht passen, und die aktive Registerkarte wird in den sichtbaren Bereich gescrollt (#323)
+- Updates sind signiert: Arke installiert nur mit seinem eigenen Schlüssel signierte Downloads und zeigt nur ebenso signierte Updatehinweise an. Wo GitHub langsam oder blockiert ist, leitet Einstellungen › Info › Updates › Downloadroute Updateprüfungen und Downloads über einen selbst gewählten Mirror oder HTTP-Proxy und meldet, wenn GitHub direkt verwendet werden musste (#249)
+- Die Registerkarten zeigen den Namen des gespeicherten Arbeitsbereichs, aus dem das Fenster geöffnet oder unter dem es zuletzt gespeichert wurde, neben der Überschrift „Registerkarten“ oder, bei Registerkarten oben, vor der Schaltfläche „Arbeitsbereiche“ (#269)
 
 ### Fehlerbehebungen
 
-- With "Open items with a single click" on, a new switch under it turns off selecting the item the pointer rests on, as File Explorer on Windows 11 does; a finger or pen no longer selects by hovering (#46)
-- Alt+double-click on an item opens its Properties, as in File Explorer (#337)
-- `--api run` brings Arke to the front for commands that move focus, such as the search boxes and the command palette
-- While a confirmation dialog is open, nothing behind it can be clicked, hovered or scrolled anymore, and it covers the whole window (#368)
-- The favorite tiles in the sidebar go four, three or two a row by the sidebar's width, so each has room for a readable name, instead of four a row once there are more than six (#371)
-- Recent files on Home now follow "Single click to open": one click selects, a double click opens (#308)
-- The first time "More options" opens, a line at its end says that the pin next to a command keeps it in the main menu
-- A drive or known folder in the favorites list is shown with its name and icon, as on the tiles ("Local Disk (C:)" instead of "C:\") (#371)
-- A pinned "Run as administrator" no longer shows up for a moment on files it doesn't apply to, such as zip files, before going away: a pinned command is drawn as the menu opens only for the kinds of items it showed on before (#325)
-- The Recycle Bin, once removed from the favorites, can be added back by right-clicking an empty spot in the sidebar (#308)
-- The Recycle Bin no longer closes when the drive of the folder under it is removed; only the folder behind it moves to your user folder
-- Names and the Type column sort the way File Explorer sorts them in your language, including Japanese, Chinese and other scripts, symbols and full-width characters (#331)
-- The "Tab position" settings card is now called "Tabs and sidebar"
+- Wenn „Elemente durch einfachen Klick öffnen“ aktiviert ist, deaktiviert ein neuer Schalter darunter die Auswahl des Elements, auf dem der Zeiger ruht, wie es der Datei-Explorer unter Windows 11 tut; Finger oder Stift wählen nicht mehr durch Zeigen aus (#46)
+- Alt+Doppelklick auf ein Element öffnet seine Eigenschaften wie im Datei-Explorer (#337)
+- `--api run` bringt Arke bei Befehlen, die den Fokus verschieben, in den Vordergrund, etwa bei den Suchfeldern und der Befehlspalette
+- Solange ein Bestätigungsdialog geöffnet ist, kann nichts dahinter mehr angeklickt, mit dem Zeiger überfahren oder gescrollt werden, und er deckt das gesamte Fenster ab (#368)
+- Die Favoriten-Kacheln in der Seitenleiste werden je nach Breite der Seitenleiste zu viert, zu dritt oder zu zweit pro Zeile angeordnet, damit jede Platz für einen lesbaren Namen hat, statt ab mehr als sechs Kacheln vier pro Zeile (#371)
+- Zuletzt verwendete Dateien unter Start folgen jetzt „Einfacher Klick zum Öffnen“: Ein Klick wählt aus, ein Doppelklick öffnet (#308)
+- Beim ersten Öffnen von „Weitere Optionen“ weist eine Zeile am Ende darauf hin, dass sich ein Befehl über den Pin daneben im Hauptmenü anheften lässt
+- Ein Laufwerk oder bekannter Ordner in der Favoritenliste wird wie auf den Kacheln mit seinem Namen und Symbol angezeigt („Lokaler Datenträger (C:)“ statt „C:\“) (#371)
+- Ein angehefteter Befehl „Als Administrator ausführen“ erscheint nicht mehr kurz bei Dateien, für die er nicht gilt, etwa Zip-Dateien, bevor er wieder verschwindet: Ein angehefteter Befehl wird beim Öffnen des Menüs nur für die Elementtypen dargestellt, bei denen er zuvor zu sehen war (#325)
+- Der Papierkorb kann, nachdem er aus den Favoriten entfernt wurde, durch Rechtsklick auf eine leere Stelle in der Seitenleiste wieder hinzugefügt werden (#308)
+- Der Papierkorb wird nicht mehr geschlossen, wenn das Laufwerk des zugrunde liegenden Ordners entfernt wird; nur der Ordner im Hintergrund wechselt in den Benutzerordner
+- Die Sortierung von Namen und der Spalte „Typ“ entspricht der des Datei-Explorers in der jeweiligen Sprache, einschließlich japanischer, chinesischer und anderer Schriftsysteme, Symbolen und Zeichen mit voller Breite (#331)
+- Die Einstellungskarte „Registerkartenposition“ heißt jetzt „Registerkarten und Seitenleiste“
 
 ## 0.8.1 (2026-11-23)
 
 ### Fehlerbehebungen
 
-- "Send to" is listed by Arke from its folder: pinned Send To commands show at once and never go missing, "Show more options" opens faster and its Send to submenu is always complete; a source read only in part no longer makes a pinned command disappear (#278)
-- Pinned Windows commands seen before, such as "Run as administrator", are in the context menu the moment it opens instead of a moment later, with their icons even in the first menu after Arke starts; an item's menu is read while the right button is still down (#325)
-- "Show more options" no longer waits for any submenu an extension is still filling: it opens with the rest, and such submenus are filled right after; how long it took, and what was left filling, goes in the log (#278)
-- Right after a command from "Show more options" runs, the next right-click no longer waits about a second for a new menu process: a spare one, kept at about 0.5 MB until needed, takes over at once (#278)
-- Grouped lists no longer show section headers in the wrong places after a file is renamed, such as a download finishing (#335)
-- Pressing Alt+Tab while dragging files no longer drops the drag: the files go on as a Windows drag, so they can be dropped in the window switched to, as in File Explorer (#326)
-- A file renamed only in case, or reported by its short name, no longer shows twice until F5; search finds it under its new name too (#310)
-- Search this PC uses less memory over a long session: temporary files made and deleted since the index was built no longer leave records behind. A new folder deleted with its contents no longer leaves those files in search results until the next index update. Tabs that never search no longer keep a search thread
-- PDF previews keep at most 96 MB of rendered pages across all tabs, instead of up to 12 pages in each tab
-- The preview pane no longer keeps every picture it has shown in video memory, which grew by about 7 MB per picture until Arke was restarted
-- A favorite with a long name stays on its tile, its name cut off and shown whole in the tooltip, instead of being drawn in the list below, where dragging it back to the tiles did nothing and new favorites with long names always landed. The list holds what you move there (#174)
-- "Pin to Start" no longer shows under "Show more options": Windows only lets File Explorer run it, so from Arke it always failed with "access denied" (#344)
-- The menu on a folder's empty space has Properties, which opens Arke's window for that folder (like Alt+Enter with nothing selected) instead of File Explorer's dialog from "Show more options"
-- Fonts named only in another language (some Chinese fonts) show in the font list instead of being left out (#343)
-- A failed update download says why (timed out, name not resolved, can't connect) instead of showing an empty reason (#343)
-- Updating or restarting the search service no longer rebuilds the whole index: once the service is back, search picks up changes from where it left off, including those made meanwhile (#343)
-- The Recycle Bin page shows what was deleted from exFAT and FAT drives (most portable drives), and can delete it for good; it only listed NTFS drives' items (#330)
-- A USB stick or portable drive plugged in while Arke runs shows in the sidebar right away, and leaves it when pulled out, instead of only after a restart (#330, #356, #359)
-- Removing Arke installed with Scoop hands folders back to File Explorer: Scoop runs the removal from the version folder while the registration points through its `current` link, so the two were taken for different copies and folders kept opening the deleted Arke
-- With UAC turned off (every program, File Explorer included, running as administrator), folders opened from other programs open in Arke again: only a File Explorer window running above Arke's level is left alone (#343)
-- Removing Arke keeps its settings folder when handing folders back to File Explorer failed, even when told to delete the settings: the backup of what to put back is in it, so running the removal again can finish instead of leaving folders pointing at the removed Arke (#360)
+- „Senden an“ wird von Arke aus dem zugehörigen Ordner aufgelistet: Angeheftete „Senden an“-Befehle erscheinen sofort und gehen nie verloren, „Weitere Optionen anzeigen“ öffnet sich schneller und sein „Senden an“-Untermenü ist immer vollständig; eine nur teilweise gelesene Quelle lässt einen angehefteten Befehl nicht mehr verschwinden (#278)
+- Bereits bekannte angeheftete Windows-Befehle wie „Als Administrator ausführen“ sind sofort beim Öffnen des Kontextmenüs statt einen Moment später darin, samt ihren Symbolen sogar im ersten Menü nach dem Start von Arke; das Menü eines Elements wird gelesen, während die rechte Maustaste noch gedrückt ist (#325)
+- „Weitere Optionen anzeigen“ wartet nicht mehr auf Untermenüs, die eine Erweiterung noch füllt: Es öffnet sich mit den übrigen Inhalten, und solche Untermenüs werden direkt danach gefüllt; wie lange es dauerte und welche Untermenüs noch befüllt wurden, wird im Protokoll vermerkt (#278)
+- Direkt nachdem ein Befehl aus „Weitere Optionen anzeigen“ ausgeführt wurde, wartet der nächste Rechtsklick nicht mehr etwa eine Sekunde auf einen neuen Menüprozess: Ein Reserveprozess, dessen Speicherbedarf bis zum Einsatz bei etwa 0.5 MB gehalten wird, übernimmt sofort (#278)
+- Gruppierte Listen zeigen Abschnittsüberschriften nach dem Umbenennen einer Datei, etwa wenn ein Download abgeschlossen wird, nicht mehr an den falschen Stellen an (#335)
+- Das Drücken von Alt+Tab während des Ziehens von Dateien bricht den Ziehvorgang nicht mehr ab: Er wird als Windows-Ziehvorgang fortgesetzt, sodass die Dateien in dem Fenster abgelegt werden können, zu dem gewechselt wurde, wie im Datei-Explorer (#326)
+- Eine Datei, deren Name nur in der Groß-/Kleinschreibung geändert oder die über ihren Kurznamen gemeldet wurde, wird nicht mehr bis zum Drücken von F5 doppelt angezeigt; die Suche findet sie auch unter ihrem neuen Namen (#310)
+- Die Suche auf diesem PC verbraucht über eine lange Sitzung weniger Arbeitsspeicher: Temporäre Dateien, die seit der Erstellung des Index erstellt und gelöscht wurden, hinterlassen keine Einträge mehr. Bei einem neuen Ordner, der mit seinem Inhalt gelöscht wurde, verbleiben diese Dateien nicht mehr bis zur nächsten Indexaktualisierung in den Suchergebnissen. Registerkarten, in denen nie gesucht wird, halten keinen Suchthread mehr vor
+- PDF-Vorschauen halten jetzt registerkartenübergreifend höchstens 96 MB gerenderter Seiten vor, statt bis zu 12 Seiten pro Registerkarte
+- Das Vorschaufenster hält nicht mehr jedes angezeigte Bild im Videospeicher vor, der bis zum Neustart von Arke um etwa 7 MB pro Bild anwuchs
+- Ein Favorit mit langem Namen bleibt auf seiner Kachel; sein Name wird abgeschnitten und in der QuickInfo vollständig angezeigt, statt den Favoriten in der Liste darunter darzustellen. Dort bewirkte das Zurückziehen auf die Kacheln nichts, und neue Favoriten mit langen Namen landeten stets dort. Die Liste enthält, was du dorthin verschiebst (#174)
+- „An Start anheften“ wird nicht mehr unter „Weitere Optionen anzeigen“ angezeigt: Windows erlaubt die Ausführung nur über den Datei-Explorer, sodass der Befehl aus Arke heraus immer mit „Zugriff verweigert“ fehlschlug (#344)
+- Das Menü im leeren Bereich eines Ordners enthält den Eintrag Eigenschaften, der das Fenster von Arke für diesen Ordner öffnet (wie Alt+Enter ohne Auswahl) anstelle des Dialogfelds des Datei-Explorers aus „Weitere Optionen anzeigen“
+- Schriftarten, deren Name nur in einer anderen Sprache vorliegt (einige chinesische Schriftarten), erscheinen jetzt in der Schriftartenliste, statt ausgelassen zu werden (#343)
+- Ein fehlgeschlagener Update-Download nennt jetzt den Grund (Zeitüberschreitung, Name nicht aufgelöst, Verbindung nicht möglich), statt ihn leer zu lassen (#343)
+- Das Aktualisieren oder Neustarten des Suchdiensts erstellt nicht mehr den gesamten Index neu: Sobald der Dienst wieder läuft, setzt die Suche die Erfassung von Änderungen an der Stelle fort, an der sie aufgehört hat, einschließlich der zwischenzeitlich vorgenommenen Änderungen (#343)
+- Die Seite „Papierkorb“ zeigt jetzt an, was von exFAT- und FAT-Laufwerken (den meisten tragbaren Laufwerken) gelöscht wurde, und kann es endgültig löschen; zuvor wurden nur Elemente von NTFS-Laufwerken aufgeführt (#330)
+- USB-Sticks oder tragbare Laufwerke, die bei laufendem Arke angeschlossen werden, erscheinen jetzt sofort in der Seitenleiste und verschwinden beim Abziehen wieder, statt erst nach einem Neustart (#330, #356, #359)
+- Beim Entfernen des mit Scoop installierten Arke werden Ordner wieder dem Datei-Explorer zugeordnet: Scoop führt die Deinstallation aus dem Versionsordner heraus aus, während die Registrierung über seinen `current`-Link verweist, sodass beide für unterschiedliche Kopien gehalten wurden und Ordner weiterhin mit dem gelöschten Arke geöffnet wurden
+- Bei deaktivierter UAC (alle Programme, auch der Datei-Explorer, laufen als Administrator) werden Ordner, die aus anderen Programmen geöffnet werden, wieder in Arke geöffnet: Nur ein Datei-Explorer-Fenster, das mit höheren Rechten als Arke läuft, bleibt davon ausgenommen (#343)
+- Beim Entfernen von Arke bleibt der Einstellungsordner erhalten, wenn die Rückgabe der Ordner an den Datei-Explorer fehlgeschlagen ist, selbst wenn das Löschen der Einstellungen angefordert wurde: Er enthält die Sicherung der wiederherzustellenden Daten, sodass die Entfernung durch erneutes Ausführen abgeschlossen werden kann, statt Ordner auf das entfernte Arke verweisen zu lassen (#360)
 
 ## 0.8.0 (2026-11-22)
 
 ### Neue Funktionen
 
-- Double-clicking a folder in the sidebar's tree expands or collapses it, as in File Explorer; the first click still opens it. (#242)
-- The folder tree under This PC follows the folder you're in: it opens down to it and marks it, scrolling it into view if needed, and closes again what it opened once you go elsewhere. Folders you expanded yourself stay open. (#241)
-- Favorite tiles move like app icons on a phone: a dragged tile lifts under the pointer, the others slide aside to make room, and it settles into its new place when you let go. To remove a favorite, drag it (a tile or an entry of the list) out of the sidebar and let go, like an app off the macOS Dock; a trash badge shows it will go, and the toast that follows has Undo.
-- A favorite whose name doesn't fit on a tile is listed as a row under the tiles instead of being cut off. It keeps its place among your favorites, so it goes back to its tile when the name fits again (a wider sidebar or a shorter name). (#174)
-- Favorites can be renamed: right-click a tile or a row in the favorites › Rename. The name shows only for the favorite (the folder keeps its own name everywhere else); an empty name brings the folder's name back. (#259)
-- Removing the Recycle Bin from the sidebar now says it's on the Home page, next to the drives. (#31)
-- Favorites, This PC and Network in the sidebar can each be collapsed by clicking their heading; Arke remembers which ones are collapsed.
-- Home shows your favorite tiles, the same ones in the same order and with the same names as at the top of the sidebar, instead of a fixed set of folders. (#173)
-- Icon views show the first page of a PDF as its thumbnail. (#33)
-- The preview pane and Quick Look draw SVG images, and show what a plain .gz file holds: the name and size of the file inside, and its text when it is small. (#174)
-- Drag the boundary between the preview and its details in the preview pane to resize it; double-click it to reset. (#174)
-- You can now sign in to a WebDAV server over plain http after allowing it for that one location; Arke warns that the password goes over the network unencrypted. (#252)
-- A setting chooses what closing the last tab does: close the window (the default) or show Home in that tab. (#253, #255)
-- With "Open items with a single click" on, resting the pointer on an item selects it, as in File Explorer. (#46)
-- Home hides its recent files when "Show recently used files" is off in Windows. (#92)
-- Launchers and scripts (ALTRun, Listary, AutoHotkey, PowerShell) can read Arke's windows, tabs, folders and selection, open a folder with items selected, and run commands, through one JSON interface: `WM_COPYDATA` to a window of class `ArkeWindow`, or `arke.exe --api`. Commands that change files are not available. See docs/integration.md. (#193)
-- Folders pinned to Quick Access in File Explorer now also appear in Arke's favorites. If you had already arranged your favorites, only folders you pin from now on are added. Arke doesn't change Windows' Quick Access. (#45)
-- Finished operations no longer pop up a notification; they are listed in the operation center. A progress notification appears only for operations that take more than a couple of seconds. Moving to the Recycle Bin still offers Undo, and failures still show. (#266)
-- Icons and thumbnails go up to 256 px with the size slider or Ctrl+mouse wheel, past extra large. (#267)
-- Right-clicking with Shift held adds the Windows commands that appear only then (such as Open PowerShell window here) to More options, as in File Explorer. (#272)
-- On Home, favorites can be dragged to reorder them (the sidebar follows) and have the same right-click menu as in the sidebar; drives and recent files get right-click menus too. (#173)
-- Drives in the sidebar and on Home get a drive menu: copy path, open in Terminal or File Explorer, eject, Format, Disk Cleanup and Properties.
-- The collapsed sidebar no longer opens on hover unless turned on (right-click the column, or in Settings); when on, it opens only once the pointer rests still on the column, so heading for a drive or tab and clicking it no longer opens it.
-- Arke is now available in Japanese, German, Spanish and Brazilian Portuguese. It follows the Windows display language, or pick one in Settings.
+- Ein Doppelklick auf einen Ordner in der Struktur der Seitenleiste erweitert oder reduziert ihn wie im Datei-Explorer; der erste Klick öffnet ihn weiterhin. (#242)
+- Die Ordnerstruktur unter „Dieser PC“ folgt dem Ordner, in dem du dich befindest: Sie erweitert den Pfad bis zu ihm und markiert ihn, scrollt ihn bei Bedarf in den sichtbaren Bereich und schließt beim Wechsel an einen anderen Ort wieder, was sie geöffnet hat. Manuell erweiterte Ordner bleiben geöffnet. (#241)
+- Favoritenkacheln bewegen sich wie App-Symbole auf einem Smartphone: Eine gezogene Kachel hebt sich unter dem Zeiger an, die anderen gleiten beiseite, um Platz zu machen, und beim Loslassen rastet sie an der neuen Position ein. Um einen Favoriten zu entfernen, ziehe ihn (eine Kachel oder einen Listeneintrag) aus der Seitenleiste und lasse ihn los, wie eine App aus dem macOS-Dock; ein Papierkorb-Symbol zeigt die Entfernung an, und die anschließende Toast-Benachrichtigung enthält Rückgängig.
+- Ein Favorit, dessen Name nicht auf die Kachel passt, wird als Zeile unter den Kacheln angezeigt, statt abgeschnitten zu werden. Er behält seinen Platz unter deinen Favoriten und kehrt auf seine Kachel zurück, sobald der Name wieder passt (breitere Seitenleiste oder kürzerer Name). (#174)
+- Favoriten lassen sich umbenennen: Rechtsklick auf eine Kachel oder eine Zeile in den Favoriten › Umbenennen. Der Name wird nur für den Favoriten angezeigt (der Ordner behält überall sonst seinen eigenen Namen); ein leerer Name stellt wieder den Ordnernamen her. (#259)
+- Beim Entfernen des Papierkorbs aus der Seitenleiste wird jetzt darauf hingewiesen, dass er sich auf der Seite „Start“ neben den Laufwerken befindet. (#31)
+- Favoriten, Dieser PC und Netzwerk lassen sich in der Seitenleiste jeweils durch Klicken auf ihre Überschrift reduzieren; Arke merkt sich, welche reduziert sind.
+- Start zeigt deine Favoritenkacheln an: dieselben Kacheln in derselben Reihenfolge und mit denselben Namen wie oben in der Seitenleiste, statt eines festen Satzes von Ordnern. (#173)
+- Symbolansichten zeigen die erste Seite einer PDF-Datei als Miniaturansicht. (#33)
+- Das Vorschaufenster und Quick Look stellen SVG-Bilder dar und zeigen, was eine einfache .gz-Datei enthält: den Namen und die Größe der Datei darin sowie, wenn diese klein ist, ihren Text. (#174)
+- Ziehe die Trennlinie zwischen der Vorschau und ihren Details im Vorschaufenster, um die Größe zu ändern; doppelklicke darauf, um sie zurückzusetzen. (#174)
+- Du kannst dich jetzt über http ohne Verschlüsselung an einem WebDAV-Server anmelden, nachdem du dies für den jeweiligen Speicherort erlaubt hast; Arke warnt, dass das Kennwort unverschlüsselt über das Netzwerk übertragen wird. (#252)
+- Eine Einstellung legt fest, was beim Schließen der letzten Registerkarte geschieht: das Fenster schließen (Standard) oder Start in dieser Registerkarte anzeigen. (#253, #255)
+- Bei aktiviertem „Öffnen von Elementen durch einfachen Klick“ wird ein Element ausgewählt, wenn der Mauszeiger darauf ruht, wie im Datei-Explorer. (#46)
+- Start blendet seine zuletzt verwendeten Dateien aus, wenn „Zuletzt verwendete Dateien anzeigen“ in Windows deaktiviert ist. (#92)
+- Launcher und Skripte (ALTRun, Listary, AutoHotkey, PowerShell) können über eine einzige JSON-Schnittstelle die Fenster, Registerkarten, Ordner und die Auswahl von Arke auslesen, einen Ordner mit ausgewählten Elementen öffnen und Befehle ausführen: `WM_COPYDATA` an ein Fenster der Klasse `ArkeWindow` oder `arke.exe --api`. Befehle, die Dateien ändern, sind nicht verfügbar. Siehe docs/integration.md. (#193)
+- Ordner, die im Datei-Explorer an den Schnellzugriff angeheftet sind, erscheinen jetzt auch in den Favoriten von Arke. Wenn du deine Favoriten bereits angeordnet hattest, werden nur noch Ordner hinzugefügt, die du ab jetzt anheftest. Arke ändert den Schnellzugriff von Windows nicht. (#45)
+- Abgeschlossene Vorgänge zeigen keine Pop-up-Benachrichtigung mehr an; sie werden im Vorgangscenter aufgeführt. Eine Fortschrittsbenachrichtigung erscheint nur bei Vorgängen, die länger als ein paar Sekunden dauern. Beim Verschieben in den Papierkorb steht weiterhin Rückgängig zur Verfügung, und Fehler werden weiterhin angezeigt. (#266)
+- Symbole und Miniaturansichten lassen sich mit dem Größenregler oder Ctrl+Mausrad über „Extra groß“ hinaus bis auf 256 px vergrößern. (#267)
+- Bei gedrückter Umschalttaste fügt ein Rechtsklick die Windows-Befehle, die nur dann angezeigt werden (z. B. „PowerShell-Fenster hier öffnen“), wie im Datei-Explorer zu „Weitere Optionen“ hinzu. (#272)
+- Auf „Start“ lassen sich Favoriten durch Ziehen neu anordnen (die Seitenleiste übernimmt die Reihenfolge) und verfügen über dasselbe Kontextmenü wie in der Seitenleiste; auch Laufwerke und zuletzt verwendete Dateien erhalten Kontextmenüs. (#173)
+- Laufwerke in der Seitenleiste und auf „Start“ erhalten ein Laufwerkmenü: Pfad kopieren, im Terminal oder Datei-Explorer öffnen, Auswerfen, Formatieren, Datenträgerbereinigung und Eigenschaften.
+- Die reduzierte Seitenleiste öffnet sich nicht mehr beim Daraufzeigen, sofern dies nicht aktiviert ist (Rechtsklick auf die Spalte oder in den Einstellungen); wenn aktiviert, öffnet sie sich erst, wenn der Mauszeiger still auf der Spalte ruht, sodass sie beim Ansteuern und Anklicken eines Laufwerks oder einer Registerkarte nicht mehr geöffnet wird.
+- Arke ist jetzt auf Japanisch, Deutsch, Spanisch und brasilianischem Portugiesisch verfügbar. Die Sprache richtet sich nach der Windows-Anzeigesprache; alternativ kannst du in den Einstellungen eine auswählen.
 
 ### Fehlerbehebungen
 
-- Deleting on a `subst` drive, or on a drive where the Recycle Bin is turned off, now asks in Arke before deleting permanently, instead of Windows asking behind the window.
-- Deleting something too big for the Recycle Bin now asks in Arke whether to delete it permanently, instead of Windows asking behind the window; the rest goes to the bin right away.
-- Grouped Details keeps its sections when a folder is expanded in the list; the folder's items stay under it, in its section. (#279)
-- Context menus and dropdowns have a smaller, softer shadow, closer to Windows' own menus. (#275)
-- Pinned Windows commands that come from the registry (such as Git Bash Here) or from apps like Windows Terminal, VS Code and Zed now show and run as soon as the menu opens, instead of waiting for the whole Windows menu. (#278)
-- Dragging favorites in the sidebar: a favorite takes the shape of where it is, a tile over the tiles and a row over the list, and both make room for it as it moves; while it is a tile, the list shows where it can go, and while it is a row, the tiles do. Let go where nothing takes it, it goes back where it was, and Undo after dragging it out puts it back there too. Clicking a favorite no longer scrolls the sidebar down to the folder tree.
-- Properties counts a folder's or drive's space much faster: from the search index in one pass when it follows that drive (a whole drive in well under a second), otherwise walking with four threads (about 2.6 times faster on a whole drive).
-- When the search index doesn't cover a drive, Properties counts the drive from its file table through the index service, the way WizTree does (C: drops from over a minute to seconds). For a big folder, the file table takes over a walk that has been running as long as reading the table took last time on that drive, and whichever is done first is shown; the other stops at once, so a small folder never waits for the table. On a hard disk the walk hands over to the table instead of both reading at once.
-- Extracting a password-protected ZIP says the archive has a password instead of calling it damaged. (#282)
-- In text boxes, including renaming, a double-click selects a word and a triple-click selects everything. (#284)
-- In Settings, the + and Browse button for adding a program to Open with line up with the text box. (#281)
-- The preview pane keeps a folder's or archive's details (type, dates, location) below its contents instead of showing them only until the contents load. (#290)
-- Ctrl+click a folder in the sidebar, on Home or in the address bar to open it in a new tab in the background, or Ctrl+Shift+click to switch to it; in the file list, where Ctrl+click selects, Ctrl+double-click does the same. Middle-click also works in the address bar now. (#291)
-- A pinned command from an app's own submenu in "Show more options", such as NanaZip's or WinRAR's "Extract here", now shows right away like other pinned commands instead of waiting for the whole Windows menu. (#283)
-- With "Open folders in Arke" on, a File Explorer window opened by another program (a launcher opening the Recycle Bin, `explorer.exe <folder>`) is taken over about half a second after it appears, instead of staying on screen for up to two seconds. (#285)
-- Sorting by size works out folder sizes from the top of the list down, instead of in a random order where one slow folder could hold up the rest.
-- A tab dragged onto another Arke window goes to the window under the pointer, also where windows overlap or screens use different scales; a window covered by another program no longer takes it.
-- Properties counts `C:\Users\Default` instead of showing 0, and a count that misses other people's profiles you can't read (a drive, `C:\Users`, someone else's profile) now says "at least". On a spinning disk, folders are counted from the drive's file table in one sweep instead of walking them first (walked only when the table can't count them), and folders the file table can't count are no longer read from it for nothing. "Where the space goes" is there from the moment Properties opens, filled in when the count is done, instead of appearing all at once.
-- A damaged PDF can no longer stall or crash Arke while a folder's thumbnails load. Extracting a zip with some password-protected files now fails up front instead of leaving a half-extracted folder. A file named just `.gz` shows a name in the preview, and the preview details show the modified date once instead of twice.
-- The menus of folders in the sidebar and on Home now match: favorites (tiles, list rows and Home cards), folders in the tree, drives and network places have the same rows in the same order, with Open in Terminal, Open in Windows File Explorer, Copy path and Properties for every folder. These menus also look like the file list's: an icon on each row, keys on the right (Ctrl+click for "Open in new tab"), and lines between groups. Drive names keep their letter when cut short, a drive's free space has a tooltip, and the "Add to favorites" spot is no longer cut off. Dragging a favorite between the tiles and the list shows where it can go only in the other part, and the spot it will land on stays put as it gets there; the part it left just closes up. Rows of the list slide aside to make room for it, as tiles do, and picking one up with the tiles scrolled out of sight no longer pushes the list down. When the sidebar scrolls to the current folder, it no longer leaves a row of tiles cut in half at the top.
-- Working in a folder inside a favorite or a pinned folder, the sidebar stays on the favorite instead of scrolling down to the folder under This PC (#307). A new switch in Settings, under "Tab position" with the other sidebar options, stops This PC from opening to the current folder (#299).
-- Names starting with a symbol such as `_` or `(` sort before names starting with a digit, as in File Explorer (#311).
-- Pinned commands from third-party menu extensions (such as 7-Zip) show as soon as the menu opens, where they showed for the same kind of item before, instead of waiting for the extension to load. One the extension doesn't add this time goes away once it answers. Pinned commands in a cascading menu made in the registry (as context menu managers make them) no longer wait for the whole Windows menu either: they show right away and run on their own, including ones an earlier version had left to the whole menu. A command learns where it comes from as soon as it is pinned, so it shows quickly from the very next menu. (#278)
-- In a narrow window, the column chips in Settings › Sorting and view wrap onto more lines instead of squeezing the card's title to a letter a line (#313).
-- Removable drives (USB disks and sticks) show their name, as in File Explorer, instead of "Removable Disk" (#315).
-- With tabs in the sidebar, drag the line between the folders and the tabs to give either more room, as with Firefox's vertical tabs; Arke remembers it, and double-clicking the line shares the room by itself again.
-- Dragging a favorite between the tiles and the list: it changes shape smoothly, with a little spring, a tile and a row now look alike, a tile taken to the list and brought back to its empty place turns into a tile again, and list rows no longer trade places back and forth under a pointer resting between them.
-- The preview no longer draws pictures an SVG points to outside itself when the tag has a namespace prefix; drive format errors are translated; a pinned registry command keeps working beside a cascading menu that has a command of the same name.
+- Beim Löschen auf einem `subst`-Laufwerk oder auf einem Laufwerk, bei dem der Papierkorb deaktiviert ist, fragt jetzt Arke vor dem endgültigen Löschen nach, anstatt dass Windows hinter dem Fenster nachfragt.
+- Beim Löschen eines Elements, das zu groß für den Papierkorb ist, fragt Arke jetzt, ob es endgültig gelöscht werden soll, statt dass Windows hinter dem Fenster nachfragt; der Rest wird sofort in den Papierkorb verschoben.
+- Die gruppierte Detailansicht behält ihre Abschnitte bei, wenn ein Ordner in der Liste erweitert wird; die Elemente des Ordners bleiben unter ihm in seinem Abschnitt. (#279)
+- Kontextmenüs und Dropdowns haben einen kleineren, weicheren Schatten, ähnlich den Menüs von Windows. (#275)
+- Angeheftete Windows-Befehle aus der Registrierung (z. B. Git Bash Here) oder von Apps wie Windows Terminal, VS Code und Zed werden jetzt sofort beim Öffnen des Menüs angezeigt und lassen sich ausführen, ohne auf das gesamte Windows-Menü zu warten. (#278)
+- Ziehen von Favoriten in der Seitenleiste: Ein Favorit nimmt die Form seines jeweiligen Bereichs an – eine Kachel über den Kacheln und eine Zeile über der Liste – und beide Bereiche machen Platz, während er bewegt wird. Solange er eine Kachel ist, zeigt die Liste an, wo er abgelegt werden kann, und solange er eine Zeile ist, zeigen es die Kacheln an. Wird er dort losgelassen, wo ihn nichts aufnimmt, kehrt er an seinen ursprünglichen Platz zurück; auch „Rückgängig“ setzt ihn nach dem Herausziehen wieder dorthin. Ein Klick auf einen Favoriten scrollt die Seitenleiste nicht mehr nach unten zur Ordnerstruktur.
+- Eigenschaften ermittelt den belegten Speicherplatz eines Ordners oder Laufwerks deutlich schneller: in einem Durchgang aus dem Suchindex, wenn dieser das Laufwerk erfasst (ein ganzes Laufwerk in deutlich unter einer Sekunde), andernfalls durch ein Durchlaufen mit vier Threads (bei einem ganzen Laufwerk etwa 2.6-mal schneller).
+- Wenn der Suchindex ein Laufwerk nicht abdeckt, ermittelt Eigenschaften dessen Belegung über den Indexdienst anhand seiner Dateitabelle, wie WizTree (bei C: sinkt die Zeit von über einer Minute auf Sekunden). Bei einem großen Ordner übernimmt die Dateitabelle einen Durchlauf, der bereits so lange läuft, wie das Lesen der Tabelle auf diesem Laufwerk beim letzten Mal gedauert hat, und das zuerst fertige Ergebnis wird angezeigt; das andere Verfahren wird sofort beendet, sodass ein kleiner Ordner nie auf die Tabelle warten muss. Auf einer Festplatte übergibt der Durchlauf an die Tabelle, statt dass beide gleichzeitig lesen.
+- Beim Entpacken eines kennwortgeschützten ZIP-Archivs wird jetzt gemeldet, dass das Archiv kennwortgeschützt ist, statt es als beschädigt zu bezeichnen. (#282)
+- In Textfeldern, auch beim Umbenennen, markiert ein Doppelklick ein Wort und ein Dreifachklick alles. (#284)
+- In den Einstellungen sind die Schaltflächen „+“ und „Durchsuchen“ zum Hinzufügen eines Programms zu „Öffnen mit“ jetzt bündig zum Textfeld ausgerichtet. (#281)
+- Das Vorschaufenster zeigt die Details eines Ordners oder Archivs (Typ, Datumsangaben, Speicherort) weiterhin unterhalb des Inhalts an, statt sie nur bis zum Laden des Inhalts anzuzeigen. (#290)
+- Ctrl+Klick auf einen Ordner in der Seitenleiste, auf Start oder in der Adressleiste öffnet ihn in einer neuen Registerkarte im Hintergrund, Ctrl+Shift+Klick wechselt zu ihr; in der Dateiliste, in der Ctrl+Klick Elemente markiert, bewirkt Ctrl+Doppelklick dasselbe. Der Mittelklick funktioniert jetzt auch in der Adressleiste. (#291)
+- Ein angehefteter Befehl aus dem eigenen Untermenü einer App unter „Weitere Optionen anzeigen“, z. B. „Hier entpacken“ von NanaZip oder WinRAR, wird jetzt wie andere angeheftete Befehle sofort angezeigt, statt auf das gesamte Windows-Menü zu warten. (#283)
+- Wenn „Ordner in Arke öffnen“ aktiviert ist, wird ein von einem anderen Programm geöffnetes Datei-Explorer-Fenster (ein Launcher, der den Papierkorb öffnet, `explorer.exe <folder>`) etwa eine halbe Sekunde nach seinem Erscheinen übernommen, statt bis zu zwei Sekunden lang auf dem Bildschirm zu bleiben. (#285)
+- Die Sortierung nach Größe ermittelt die Ordnergrößen von oben nach unten in der Liste, statt in zufälliger Reihenfolge, in der ein langsamer Ordner die übrigen aufhalten konnte.
+- Eine auf ein anderes Arke-Fenster gezogene Registerkarte landet in dem Fenster unter dem Zeiger, auch wenn sich Fenster überlappen oder Bildschirme unterschiedliche Skalierungen verwenden; ein von einem anderen Programm verdecktes Fenster nimmt sie nicht mehr an.
+- Eigenschaften berücksichtigt `C:\Users\Default` bei der Zählung, statt 0 anzuzeigen, und wenn bei einer Zählung nicht lesbare Profile anderer Personen fehlen (ein Laufwerk, `C:\Users`, das Profil einer anderen Person), wird jetzt „mindestens“ angezeigt. Auf einer HDD werden Ordner in einem Durchgang aus der Dateitabelle des Laufwerks gezählt, statt sie zuerst zu durchlaufen (ein Durchlauf erfolgt nur, wenn die Tabelle sie nicht zählen kann), und Ordner, die die Dateitabelle nicht zählen kann, werden nicht mehr unnötig aus ihr gelesen. „Wohin der Speicherplatz geht“ ist ab dem Öffnen von Eigenschaften sichtbar und wird nach Abschluss der Zählung ausgefüllt, statt erst dann vollständig zu erscheinen.
+- Eine beschädigte PDF-Datei kann Arke beim Laden der Miniaturansichten eines Ordners nicht mehr blockieren oder zum Absturz bringen. Das Entpacken eines ZIP-Archivs mit einigen kennwortgeschützten Dateien schlägt jetzt vorab fehl, statt einen halb entpackten Ordner zu hinterlassen. Bei einer Datei mit dem Namen `.gz` wird in der Vorschau ein Name angezeigt, und die Vorschaudetails zeigen das Änderungsdatum einmal statt zweimal.
+- Die Menüs von Ordnern in der Seitenleiste und auf Start stimmen jetzt überein: Favoriten (Kacheln, Listenzeilen und Karten auf Start), Ordner in der Ordnerstruktur, Laufwerke und Netzwerkorte haben dieselben Einträge in derselben Reihenfolge, mit „In Terminal öffnen“, „In Windows-Datei-Explorer öffnen“, „Pfad kopieren“ und „Eigenschaften“ für jeden Ordner. Diese Menüs sehen auch wie das der Dateiliste aus: ein Symbol in jeder Zeile, Tastenkürzel rechts (Ctrl+Klick für „In neuer Registerkarte öffnen“) und Trennlinien zwischen den Gruppen. Laufwerksnamen behalten auch abgekürzt ihren Laufwerksbuchstaben, der freie Speicherplatz eines Laufwerks wird in einer QuickInfo angezeigt, und der Bereich „Zu Favoriten hinzufügen“ wird nicht mehr abgeschnitten. Beim Ziehen eines Favoriten zwischen den Kacheln und der Liste wird nur im jeweils anderen Bereich angezeigt, wo er abgelegt werden kann, und die Zielposition bleibt auf dem Weg dorthin unverändert; der verlassene Bereich schließt einfach die Lücke. Die Zeilen der Liste gleiten wie die Kacheln zur Seite, um Platz für ihn zu machen, und das Aufnehmen eines Favoriten bei aus dem sichtbaren Bereich gescrollten Kacheln schiebt die Liste nicht mehr nach unten. Wenn die Seitenleiste zum aktuellen Ordner scrollt, bleibt oben keine Kachelzeile mehr zur Hälfte abgeschnitten.
+- Beim Arbeiten in einem Ordner innerhalb eines Favoriten oder eines angehefteten Ordners bleibt die Seitenleiste beim Favoriten, statt nach unten zum Ordner unter „Dieser PC“ zu scrollen (#307). Ein neuer Schalter in den Einstellungen unter „Registerkartenposition“ bei den anderen Seitenleistenoptionen verhindert, dass sich „Dieser PC“ bis zum aktuellen Ordner öffnet (#299).
+- Namen, die mit einem Symbol wie `_` oder `(` beginnen, werden wie im Datei-Explorer vor Namen sortiert, die mit einer Ziffer beginnen (#311).
+- Angeheftete Befehle von Menüerweiterungen Drittanbieter (z. B. 7-Zip) werden sofort beim Öffnen des Menüs angezeigt, wenn sie zuvor für dieselbe Art von Element angezeigt wurden, statt auf das Laden der Erweiterung zu warten. Ein Befehl, den die Erweiterung diesmal nicht hinzufügt, verschwindet, sobald sie antwortet. Angeheftete Befehle in einem kaskadierenden Menü, das in der Registrierung erstellt wurde (wie es Kontextmenü-Manager tun), warten ebenfalls nicht mehr auf das gesamte Windows-Menü: Sie werden sofort angezeigt und lassen sich unabhängig ausführen, einschließlich solcher, die eine frühere Version dem gesamten Menü überlassen hatte. Ein Befehl merkt sich direkt beim Anheften, woher er stammt, sodass er schon ab dem nächsten Menü schnell angezeigt wird. (#278)
+- In einem schmalen Fenster werden die Spalten-Chips unter Einstellungen › Sortierung und Ansicht auf mehrere Zeilen umgebrochen, statt den Titel der Karte auf einen Buchstaben pro Zeile zusammenzudrücken (#313).
+- Wechseldatenträger (USB-Laufwerke und -Sticks) werden wie im Datei-Explorer mit ihrem Namen angezeigt, statt mit „Wechseldatenträger“ (#315).
+- Bei Registerkarten in der Seitenleiste lässt sich die Trennlinie zwischen den Ordnern und den Registerkarten wie bei den vertikalen Registerkarten von Firefox ziehen, um einem der beiden Bereiche mehr Platz zu geben; Arke merkt sich die Aufteilung, und ein Doppelklick auf die Linie verteilt den Platz wieder automatisch gleichmäßig.
+- Beim Ziehen eines Favoriten zwischen den Kacheln und der Liste wechselt er jetzt mit einer leichten Federung weich die Form, Kachel und Zeile sehen jetzt gleich aus, eine zur Liste gezogene und an ihren leeren Platz zurückgeführte Kachel wird wieder zur Kachel, und Listenzeilen wechseln unter einem zwischen ihnen ruhenden Zeiger nicht mehr hin und her die Plätze.
+- Die Vorschau rendert keine Bilder mehr, auf die eine SVG-Datei außerhalb ihrer selbst verweist, wenn das Tag ein Namespacepräfix hat; Fehlermeldungen beim Formatieren von Laufwerken wurden übersetzt; ein angehefteter Befehl aus der Registrierung funktioniert weiterhin neben einem kaskadierenden Menü mit einem gleichnamigen Befehl.
 
 ## 0.7.3 (2026-11-20)
 
 ### Fehlerbehebungen
 
-- Network folders on a computer whose name isn't in English letters (Chinese, for example) open again instead of reporting "Can't find a server" and retrying. A server whose name Arke can't look up itself is no longer called unreachable before Windows has tried it. (#262)
-- With folders expanded in the list, dropping onto a file inside an expanded folder puts the items in that folder, not in the folder above it. (#260)
-- Two-finger scrolling on a touchpad works right away over an Arke window you haven't clicked, instead of only after a click. (#258)
+- Netzwerkordner auf einem Computer, dessen Name nicht aus englischen Buchstaben besteht (z. B. Chinesisch), werden wieder geöffnet, statt „Server wurde nicht gefunden“ zu melden und einen neuen Versuch zu starten. Ein Server, dessen Namen Arke nicht selbst auflösen kann, gilt nicht mehr als nicht erreichbar, bevor Windows versucht hat, ihn zu erreichen. (#262)
+- Wenn Ordner in der Liste erweitert sind, werden Elemente beim Ablegen auf einer Datei innerhalb eines erweiterten Ordners in diesem Ordner abgelegt, nicht im übergeordneten Ordner. (#260)
+- Das Scrollen mit zwei Fingern auf einem Touchpad funktioniert sofort über einem noch nicht angeklickten Arke-Fenster, statt erst nach einem Klick. (#258)
 
 ## 0.7.2 (2026-11-20)
 
 ### Fehlerbehebungen
 
-- When a network server can't be reached, the message no longer gets cut off: it now gives only the reason, which already names the server.
-- Show settings file (Settings › About), and saving a problem report as a file, now show the file in Arke instead of File Explorer.
-- Open with… works on Windows 10 again: it showed "No program is associated with the type of file" instead of the list of apps (#239).
-- The log no longer fills with harmless errors each time a menu or the Properties window closes, so problem reports show the errors that matter.
-- While a folder is loading, the bar below the path no longer shows the item count of the folder you came from.
-- Tooltips no longer start under the tip of the mouse pointer, where the arrow covered part of them; they show below it like in File Explorer. The sidebar button's tooltip sits under the button like Back's and Forward's. (#246)
-- Opening a network location Windows already knows is unreachable now says so with Retry, and opens it once the server is back, instead of showing an error number.
+- Wenn ein Netzwerkserver nicht erreichbar ist, wird die Meldung nicht mehr abgeschnitten: Sie nennt jetzt nur noch den Grund, in dem der Server bereits genannt wird.
+- „Einstellungsdatei anzeigen“ (Einstellungen › Info) und das Speichern eines Problemberichts als Datei zeigen die Datei jetzt in Arke statt im Datei-Explorer an.
+- „Öffnen mit…“ funktioniert unter Windows 10 wieder: Zuvor wurde „Diesem Dateityp ist kein Programm zugeordnet“ anstelle der Liste der Apps angezeigt (#239).
+- Das Protokoll füllt sich beim Schließen eines Menüs oder des Fensters „Eigenschaften“ nicht mehr mit harmlosen Fehlern, sodass Problemberichte die relevanten Fehler anzeigen.
+- Während ein Ordner geladen wird, zeigt die Leiste unter dem Pfad nicht mehr die Elementanzahl des Ordners an, aus dem gewechselt wurde.
+- QuickInfos beginnen nicht mehr unter der Spitze des Mauszeigers, wo der Pfeil einen Teil von ihnen verdeckte; sie werden wie im Datei-Explorer darunter angezeigt. Die QuickInfo der Schaltfläche für die Seitenleiste wird wie die von „Zurück“ und „Weiter“ unter der Schaltfläche angezeigt. (#246)
+- Beim Öffnen eines Netzwerkorts, der Windows bereits als nicht erreichbar bekannt ist, erscheint jetzt ein entsprechender Hinweis mit „Wiederholen“; der Ort wird geöffnet, sobald der Server wieder erreichbar ist, statt dass eine Fehlernummer angezeigt wird.
 
 ## 0.7.1 (2026-11-19)
 
 ### Fehlerbehebungen
 
-- Dropdowns in Settings open right under their button again, as wide as it, instead of a button's height lower, and open on the right monitor when the button sits across two monitors. A search filter's menu lines up with its button, and clicking anywhere on that button closes it. The › folder menus in the address bar open under the bar, or above it near the bottom of the screen. Menus and dropdowns opened with the mouse only highlight the option under the pointer; the arrow keys still start from the current one.
-- A file could get stuck to the pointer after opening it, when the program it opened in took the mouse button's release, and every click afterwards moved it. A drag now ends as soon as the button is no longer down, and Esc always cancels it.
-- Pasting files copied in a Remote Desktop session, an Outlook attachment or a file inside a zip folder now works instead of saying the clipboard has no files. (#221)
-- The preview pane now scrolls sideways for wide spreadsheets and CSV or TSV files, with Shift+wheel, a sideways swipe or a scrollbar along the bottom, while the normal wheel still scrolls up and down.
-- Files whose type has its own icon, such as AutoHotkey scripts, no longer show up with a tiny dot instead of the icon.
-- The release notes shown before updating now use the interface language, as What's new does after the update.
+- Dropdowns in den Einstellungen öffnen sich wieder direkt unter ihrer Schaltfläche und sind genauso breit wie diese, statt um eine Schaltflächenhöhe tiefer, und sie öffnen sich auf dem richtigen Monitor, wenn die Schaltfläche über zwei Monitore reicht. Das Menü eines Suchfilters ist an seiner Schaltfläche ausgerichtet, und ein Klick auf eine beliebige Stelle dieser Schaltfläche schließt es. Die Ordnermenüs hinter › in der Adressleiste öffnen sich unter der Leiste oder, nahe am unteren Bildschirmrand, darüber. Bei mit der Maus geöffneten Menüs und Dropdowns wird nur die Option unter dem Zeiger hervorgehoben; die Navigation mit den Pfeiltasten beginnt weiterhin bei der aktuellen Option.
+- Eine Datei konnte nach dem Öffnen am Zeiger haften bleiben, wenn das Programm, mit dem sie geöffnet wurde, das Loslassen der Maustaste abfing, und jeder weitere Klick sie verschob. Ein Ziehvorgang endet jetzt, sobald die Maustaste nicht mehr gedrückt ist, und Esc bricht ihn immer ab.
+- Das Einfügen von in einer Remotedesktopsitzung kopierten Dateien, einer Outlook-Anlage oder einer Datei aus einem ZIP-Ordner funktioniert jetzt, statt zu melden, dass die Zwischenablage keine Dateien enthält. (#221)
+- Das Vorschaufenster kann bei breiten Kalkulationstabellen sowie CSV- oder TSV-Dateien jetzt mit Shift+Mausrad, einer seitlichen Wischgeste oder einer Bildlaufleiste am unteren Rand seitlich scrollen, während das normale Scrollen mit dem Rad weiterhin nach oben und unten erfolgt.
+- Dateien, deren Typ ein eigenes Symbol hat, wie AutoHotkey-Skripte, werden nicht mehr mit einem winzigen Punkt anstelle des Symbols angezeigt.
+- Die vor dem Update angezeigten Versionshinweise verwenden jetzt die Sprache der Benutzeroberfläche, genau wie „Neuigkeiten“ nach dem Update.
 
 ## 0.7.0 (2026-11-19)
 
 ### Neue Funktionen
 
-- "Show more options" on a folder's empty space now lists "Give access to" with its items, as File Explorer does, and no longer waits about 1.5 seconds for it. Windows submenus that fill only when opened are kept and filled when you open them. (#129)
-- Files dragged in from programs that don't keep them on disk, such as Outlook attachments and messages, images from a browser, or files inside a zip folder, are now saved into the folder they are dropped on, with progress and Cancel in the operation center. (#206)
-- Network shares in This PC search are much faster to index and to search: folders are listed several at once in large batches, a daily rewalk lists again only the folders that may have changed, and searching names or file contents below an indexed share takes the files from the index instead of walking the share. Results show up while the first walk is still running. A NAS's snapshots are skipped wherever they show up, and a share opened both as a mapped drive and as `\\server\share` is indexed once.
-- Emptying the Recycle Bin and deleting items from it permanently now run as Arke's own operation, with no Windows dialogs: progress and Cancel in a toast and the operation center, and items that can't be deleted are named while the rest still go. Items Windows reported as "Item Not Found" (names ending in a period, data already gone) are now removed.
-- A pinned tab keeps its folder: opening another folder from it (a subfolder, the address bar, the sidebar) opens a new tab next to it instead, and Back from that tab returns to the pinned one
-- Opening a folder in a new tab switches to the tab already showing it instead of opening a second one; "One tab per folder" in Settings turns this off, and Duplicate tab still makes a copy
-- A tab's right-click menu can pin its folder to the sidebar, or unpin it when it's already there
-- A setting for what Ctrl+T does: the Go to folder box, a new tab with Home, or a new tab on the current folder (#90)
-- Right-click the Back or Forward button to list the folders behind or ahead, and pick one to go there in a single step (#152)
-- Mapped network drives, recent network places and saved remote locations can be renamed: right-click one in the sidebar or on Home and choose Rename (or press F2 while it is open). The name is kept in Arke only, so Windows' own drive label is never changed, and it shows in the sidebar, Home, the path bar, tab and window titles and the search scope. Leave the name empty to get the default one back.
-- Text boxes now have a right-click menu with Undo, Cut, Copy, Paste, Delete and Select all, in the rename box and while editing the address. Ctrl+Z undoes typing in a text box.
-- Single window mode, on by default: folders from other apps, Win+E and starting Arke again open as a tab in the window you used last ("Open in new window" still opens one). Last tabs now remembers every open window, not only the last one closed, and brings them all back.
-- The path bar now fills the title row up to the search box: click its empty part to type a path, drag it to move the window, or double-click it to maximize. The search box grows with long text instead of cutting it off, and with the preview pane open, the gap before it lines up with the preview's divider. (#120)
-- Updates now download quietly in the background and install the next time Arke restarts: when you quit it, when Windows restarts, or after half an hour in the background with no window open. Instead of a pop-up, the Settings entry in the sidebar shows "Restart to update"; nothing installs while files are being copied, and nothing downloads on a metered connection.
-- Add an interface scale (80% to 150%) in Settings under Appearance, and let you resize the sidebar by dragging its right edge (double-click the edge to reset). (#204)
-- Ctrl+Shift+P opens a command palette: search any Arke command by name, see its shortcut, and press Enter to run it (typing > in the Ctrl+T box does the same). Settings has a new Keyboard shortcuts page where you can record your own key for a command, swap it with a command that already uses it, and reset one or all.
-- Menus now open in windows of their own, like Windows menus: context menus and their submenus, the tab, sidebar and history menus, the edit menu of text boxes, the address bar's folder menu, the Recycle Bin menu and the dropdowns in Settings. Near the edge of the window they are no longer squeezed and can reach past it up to the edge of the screen, and a submenu that doesn't fit on the right opens left of its own menu instead of jumping past all open menus.
-- Properties is now Arke's own wide window (Alt+Enter, or Properties in the menus): a picture or icon with quick actions on top, and two columns of cards for the general facts, times, attributes and security (unblock, SHA-256 on demand), and for folders, drives and several items a bar showing where the space goes. Narrow windows fall back to one column. Everything applies at once, and a button opens Windows' own Properties for the rest.
-- Drag a tab out of the tab list or the tab bar to open it in a new window where you drop it, with its split view and back/forward history; drop it on another Arke window to move it there. This works with single window mode on too.
-- Drag files and folders onto a tab, in the sidebar or the tab bar: the tab comes forward after a short hover, and dropping on it moves or copies them into its folder, with the same keys and drop label as dropping on a folder. (#32)
-- Folders now go in the sidebar's favorites: "Add to favorites" in a folder's or a tab's right-click menu (the tiles first, then the list below), or drag a tab, or a folder from Arke or File Explorer, onto the tiles or the list, where a mark shows where it goes. The list below the tiles is now called Favorites, and "Pin" is only for tabs.
-- New top bar: the search box sits centered in the title row and searches the active pane, and each pane has its own row with Up, its path bar, its filter and its view buttons. Split view keeps a separate filter per side, shown on that side as a solid chip, and in a narrow pane the selection's buttons fold into a "⋯" menu. With tabs on top, the title row stays on top and the tabs go under it, as in VS Code. (#216)
+- „Weitere Optionen anzeigen“ im leeren Bereich eines Ordners listet jetzt wie im Datei-Explorer „Zugriff gewähren auf“ mit den zugehörigen Einträgen auf, ohne dafür noch etwa 1.5 Sekunden zu warten. Windows-Untermenüs, die erst beim Öffnen gefüllt werden, bleiben erhalten und werden dann gefüllt. (#129)
+- Dateien, die aus Programmen hereingezogen werden, ohne dort als Datei auf dem Datenträger vorzuliegen, z. B. Outlook-Anlagen und -nachrichten, Bilder aus einem Browser oder Dateien in einem ZIP-Ordner, werden jetzt in dem Ordner gespeichert, auf dem sie abgelegt werden, mit Fortschrittsanzeige und „Abbrechen“ im Vorgangscenter. (#206)
+- Netzwerkfreigaben in der Suche von „Dieser PC“ lassen sich jetzt viel schneller indizieren und durchsuchen: Ordner werden in großen Batches zu mehreren gleichzeitig aufgelistet, ein täglicher erneuter Durchlauf listet nur die Ordner erneut auf, die sich möglicherweise geändert haben, und bei der Suche nach Namen oder Dateiinhalten unterhalb einer indizierten Freigabe werden die Dateien aus dem Index herangezogen, statt die Freigabe zu durchlaufen. Ergebnisse erscheinen, während der erste Durchlauf noch läuft. Snapshots eines NAS werden unabhängig davon übersprungen, wo sie auftauchen, und eine Freigabe, die sowohl als Netzlaufwerk als auch als `\\server\share` geöffnet ist, wird nur einmal indiziert.
+- Das Leeren des Papierkorbs und das endgültige Löschen von Elementen daraus erfolgen jetzt als eigener Arke-Vorgang ohne Windows-Dialoge: mit Fortschrittsanzeige und „Abbrechen“ in einem Toast und im Vorgangscenter; nicht löschbare Elemente werden genannt, während die übrigen trotzdem gelöscht werden. Elemente, die Windows als „Element nicht gefunden“ gemeldet hat (Namen, die auf einen Punkt enden, Daten bereits nicht mehr vorhanden), werden jetzt entfernt.
+- Eine angeheftete Registerkarte behält ihren Ordner: Wird von ihr aus ein anderer Ordner geöffnet (ein Unterordner, über die Adressleiste oder die Seitenleiste), wird stattdessen daneben eine neue Registerkarte geöffnet, und „Zurück“ führt von dieser wieder zur angehefteten Registerkarte
+- Beim Öffnen eines Ordners in einer neuen Registerkarte wird zu der Registerkarte gewechselt, die ihn bereits anzeigt, statt eine zweite zu öffnen. „Eine Registerkarte pro Ordner“ in den Einstellungen deaktiviert dies, und „Registerkarte duplizieren“ erstellt weiterhin eine Kopie
+- Über das Kontextmenü einer Registerkarte lässt sich ihr Ordner an die Seitenleiste anheften oder wieder von ihr lösen, falls er bereits dort angeheftet ist
+- Eine Einstellung dafür, was Ctrl+T bewirkt: das Eingabefeld „Zu Ordner wechseln“, eine neue Registerkarte mit „Start“ oder eine neue Registerkarte für den aktuellen Ordner (#90)
+- Rechtsklick auf die Schaltfläche „Zurück“ oder „Vorwärts“, um die Ordner davor oder danach aufzulisten und durch Auswahl direkt dorthin zu wechseln (#152)
+- Netzlaufwerke, kürzlich verwendete Netzwerkorte und gespeicherte Remote-Speicherorte können umbenannt werden: Rechtsklick auf einen Eintrag in der Seitenleiste oder unter „Start“ und „Umbenennen“ wählen (oder F2 drücken, während er geöffnet ist). Der Name wird nur in Arke gespeichert, sodass die Laufwerksbezeichnung von Windows nie geändert wird. Er wird in der Seitenleiste, unter „Start“, in der Pfadleiste, in Registerkarten- und Fenstertiteln sowie im Suchbereich angezeigt. Durch Leerlassen des Namens wird der Standardname wiederhergestellt.
+- Textfelder haben jetzt ein Kontextmenü mit „Rückgängig“, „Ausschneiden“, „Kopieren“, „Einfügen“, „Löschen“ und „Alles auswählen“, sowohl im Feld beim Umbenennen als auch beim Bearbeiten der Adresse. Ctrl+Z macht Eingaben in einem Textfeld rückgängig.
+- Einzelfenstermodus, standardmäßig aktiviert: Ordner aus anderen Apps, Win+E und ein erneuter Start von Arke werden als Registerkarte im zuletzt verwendeten Fenster geöffnet („In neuem Fenster öffnen“ öffnet weiterhin eines). „Letzte Registerkarten“ merkt sich jetzt alle geöffneten Fenster, nicht nur das zuletzt geschlossene, und stellt sie alle wieder her.
+- Die Pfadleiste füllt jetzt die Titelzeile bis zum Suchfeld aus: Ein Klick auf ihren leeren Bereich ermöglicht die Eingabe eines Pfads, Ziehen bewegt das Fenster und ein Doppelklick maximiert es. Das Suchfeld wächst bei langen Texten mit, statt sie abzuschneiden, und bei geöffnetem Vorschaufenster ist die Lücke davor bündig mit der Trennlinie der Vorschau. (#120)
+- Updates werden jetzt still im Hintergrund heruntergeladen und beim nächsten Neustart von Arke installiert: beim Beenden von Arke, beim Neustart von Windows oder nach einer halben Stunde im Hintergrund ohne geöffnetes Fenster. Statt eines Pop-ups zeigt der Eintrag „Einstellungen“ in der Seitenleiste „Zum Aktualisieren neu starten“. Während Dateien kopiert werden, wird nichts installiert, und über eine getaktete Verbindung wird nichts heruntergeladen.
+- In den Einstellungen wurde unter „Darstellung“ eine Skalierung der Benutzeroberfläche (80% bis 150%) hinzugefügt; die Seitenleiste lässt sich durch Ziehen ihres rechten Rands in der Größe ändern (Doppelklick auf den Rand setzt sie zurück). (#204)
+- Ctrl+Shift+P öffnet eine Befehlspalette: beliebige Arke-Befehle nach Namen suchen, ihre Tastenkürzel ansehen und sie mit Enter ausführen (die Eingabe von > im Ctrl+T-Feld bewirkt dasselbe). Die Einstellungen haben eine neue Seite „Tastenkürzel“, auf der sich eigene Tastenkürzel für Befehle aufnehmen, bei Konflikten die Zuweisung mit dem Befehl tauschen, der das Kürzel bereits verwendet, und einzelne oder alle zurücksetzen lassen.
+- Menüs öffnen sich jetzt wie Windows-Menüs in eigenen Fenstern: Kontextmenüs und ihre Untermenüs, die Registerkarten-, Seitenleisten- und Verlaufsmenüs, das Bearbeitungsmenü von Textfeldern, das Ordnermenü der Adressleiste, das Papierkorbmenü und die Dropdownmenüs in den Einstellungen. In der Nähe des Fensterrands werden sie nicht mehr gestaucht und können über ihn hinaus bis zum Bildschirmrand reichen. Ein Untermenü, das rechts nicht passt, öffnet sich links von seinem eigenen Menü, statt über alle geöffneten Menüs hinauszuspringen.
+- Die Eigenschaften werden jetzt in einem eigenen breiten Arke-Fenster angezeigt (Alt+Enter oder „Eigenschaften“ in den Menüs): oben ein Bild oder Symbol mit Schnellaktionen, darunter zwei Spalten mit Karten für allgemeine Angaben, Zeitangaben, Attribute und Sicherheit (Zulassen, SHA-256 bei Bedarf) sowie bei Ordnern, Laufwerken und mehreren Elementen ein Balken, der die Speicherplatzbelegung anzeigt. Schmale Fenster verwenden stattdessen eine Spalte. Alle Änderungen werden sofort übernommen, und eine Schaltfläche öffnet die Windows-eigenen Eigenschaften für alles Weitere.
+- Eine Registerkarte lässt sich aus der Registerkartenliste oder der Registerkartenleiste ziehen, um sie am Ablegeort in einem neuen Fenster mit ihrer geteilten Ansicht und ihrem Zurück/Vorwärts-Verlauf zu öffnen. Beim Ablegen auf einem anderen Arke-Fenster wird sie dorthin verschoben. Funktioniert auch bei aktiviertem Einzelfenstermodus.
+- Dateien und Ordner lassen sich auf eine Registerkarte in der Seitenleiste oder der Registerkartenleiste ziehen: Nach kurzem Verweilen wechselt die Registerkarte in den Vordergrund, und beim Ablegen werden sie mit denselben Tasten und derselben Ablegebeschriftung wie beim Ablegen auf einem Ordner in den Ordner der Registerkarte verschoben oder kopiert. (#32)
+- Ordner können jetzt zu den Favoriten der Seitenleiste hinzugefügt werden: über „Zu Favoriten hinzufügen“ im Kontextmenü eines Ordners oder einer Registerkarte (zuerst die Kacheln, dann die Liste darunter) oder durch Ziehen einer Registerkarte oder eines Ordners aus Arke oder dem Datei-Explorer auf die Kacheln oder die Liste, wobei eine Markierung die Einfügeposition anzeigt. Die Liste unter den Kacheln heißt jetzt „Favoriten“, und „Anheften“ gilt nur für Registerkarten.
+- Neue obere Leiste: Das Suchfeld sitzt zentriert in der Titelzeile und durchsucht den aktiven Bereich, und jeder Bereich hat eine eigene Zeile mit „Nach oben“, seiner Pfadleiste, seinem Filter und seinen Ansichtsschaltflächen. In der geteilten Ansicht hat jede Seite einen eigenen Filter, der dort als gefüllter Chip angezeigt wird, und in einem schmalen Bereich werden die Schaltflächen der Auswahl in einem „⋯“-Menü zusammengefasst. Bei oben angeordneten Registerkarten bleibt die Titelzeile oben und die Registerkarten liegen darunter, wie in VS Code. (#216)
 
 ### Fehlerbehebungen
 
-- The active split pane is marked by a thin accent outline instead of a tint, the pane row no longer repeats the filter query, and a narrow search box shows a short placeholder.
-- Sorting by Type now follows the type name shown in the column, as in File Explorer, instead of the extension. Types Arke has no name for show the name Windows has for them (such as "AutoCAD Drawing"). Files whose registered icon is the file itself now show it.
-- While a video's preview frame loads, the preview pane and Quick Look now show the same pulsing picture placeholder as images, instead of text-like bars.
-- The window title now follows the active tab: switching back to a tab no longer leaves the other tab's folder name in the title and taskbar.
-- Sorting by size no longer keeps reordering the list while folder sizes are being worked out: rows stay put and the list reorders once, when every size is known.
-- Settings no longer go back to the defaults when the settings file is read slowly (such as `%APPDATA%` on a network drive) and a folder was opened meanwhile. Windows on a second screen reopen there instead of on the main screen.
-- Opening a saved workspace no longer opens a second copy of a pinned tab when the folder is spelled differently (another letter case or a trailing backslash).
-- The "Open folders in Arke" setting now says that it also makes "Show in folder" in other programs (browsers, editors) open Arke. (#215)
-- Text boxes now work by word with Ctrl: Ctrl+Left/Right moves, Ctrl+Shift+Left/Right selects, Ctrl+Backspace/Delete erases, and Shift+Home/End selects to either end. In a path each folder name is a word. (#219)
-- The outline of the current folder's tile in the sidebar is no longer cut off at the edge. (#220)
-- Extracting an archive that breaks off partway no longer leaves a damaged copy of the file it stopped in. On Windows 10 this happened with RAR archives that Windows' own reader can't fully decode; Arke now says so instead. Cancelling an extraction also removes the file it was writing. (#229)
-- In Settings › Appearance, interface scale and list density are now two named rows of their card instead of two unnamed dropdowns side by side. (#230)
-- With tabs on top, tabs that don't all fit now scroll sideways (with the mouse wheel too) and the active tab is scrolled into view, instead of the last ones being cut off and out of reach.
+- Der aktive Bereich einer geteilten Ansicht wird durch einen dünnen Akzentrahmen statt einer Einfärbung markiert, die Bereichszeile wiederholt die Filterabfrage nicht mehr, und ein schmales Suchfeld zeigt einen kurzen Platzhaltertext.
+- Die Sortierung nach „Typ“ folgt jetzt wie im Datei-Explorer dem in der Spalte angezeigten Typnamen statt der Erweiterung. Typen, für die Arke keinen Namen hat, zeigen den unter Windows verwendeten Namen (z. B. „AutoCAD Drawing“). Dateien, deren registriertes Symbol die Datei selbst ist, zeigen jetzt dieses an.
+- Während das Vorschaubild eines Videos geladen wird, zeigen das Vorschaufenster und Quick Look jetzt denselben pulsierenden Bildplatzhalter wie bei Bildern anstelle von textähnlichen Balken.
+- Der Fenstertitel folgt jetzt der aktiven Registerkarte: Beim Zurückwechseln zu einer Registerkarte bleibt nicht mehr der Ordnername der anderen Registerkarte im Titel und in der Taskleiste stehen.
+- Die Sortierung nach Größe ordnet die Liste nicht mehr ständig neu, während die Ordnergrößen berechnet werden: Die Zeilen bleiben an ihrem Platz, und die Liste wird einmalig neu geordnet, sobald alle Größen bekannt sind.
+- Die Einstellungen werden nicht mehr auf die Standardwerte zurückgesetzt, wenn die Einstellungsdatei langsam gelesen wird (z. B. `%APPDATA%` auf einem Netzlaufwerk) und zwischenzeitlich ein Ordner geöffnet wurde. Fenster auf einem zweiten Bildschirm werden beim erneuten Öffnen wieder dort statt auf dem Hauptbildschirm geöffnet.
+- Beim Öffnen eines gespeicherten Arbeitsbereichs wird keine zweite Kopie einer angehefteten Registerkarte mehr geöffnet, wenn sich die Schreibweise des Ordners unterscheidet (abweichende Groß-/Kleinschreibung oder ein umgekehrter Schrägstrich am Ende).
+- Die Einstellung „Ordner in Arke öffnen“ weist jetzt darauf hin, dass durch sie auch „In Ordner anzeigen“ in anderen Programmen (Browsern, Editoren) Arke öffnet. (#215)
+- Textfelder unterstützen jetzt die wortweise Bearbeitung mit Ctrl: Ctrl+Left/Right bewegt die Einfügemarke, Ctrl+Shift+Left/Right markiert wortweise, Ctrl+Backspace/Delete löscht wortweise, und Shift+Home/End markiert bis zum jeweiligen Ende. In einem Pfad gilt jeder Ordnername als Wort. (#219)
+- Der Rahmen der Kachel des aktuellen Ordners in der Seitenleiste wird am Rand nicht mehr abgeschnitten. (#220)
+- Bricht das Entpacken eines Archivs zwischendurch ab, bleibt keine beschädigte Kopie der Datei zurück, bei der es abgebrochen wurde. Unter Windows 10 kam dies bei RAR-Archiven vor, die das Windows-eigene Lesemodul nicht vollständig decodieren kann; Arke weist jetzt stattdessen darauf hin. Beim Abbrechen eines Entpackvorgangs wird auch die Datei entfernt, an der gerade geschrieben wurde. (#229)
+- Unter „Einstellungen“ › „Darstellung“ sind die Skalierung der Benutzeroberfläche und die Listendichte jetzt zwei beschriftete Zeilen in ihrer Karte statt zweier unbeschrifteter Dropdowns nebeneinander. (#230)
+- Bei oben angeordneten Registerkarten lässt sich jetzt seitlich scrollen, wenn nicht alle hineinpassen (auch mit dem Mausrad), und die aktive Registerkarte wird in den sichtbaren Bereich gescrollt, statt die letzten abzuschneiden und unerreichbar zu machen.
 
 ## 0.6.2 (2026-11-18)
 
 ### Fehlerbehebungen
 
-- Files of types Arke has no icon of its own for, such as CAD drawings (.dwg), show the icon of the program registered for them, as in File Explorer, also on network shares
-- Mapped network drives are named like File Explorer, "share (\\server)" or your own label, instead of all being "Network Drive".
-- Changed the file operations button icon to a history icon so it no longer looks like a pending checkmark
-- Open with… now opens the same Choose another app dialog as File Explorer, so you can pick Always to keep using that app for the file type
-- A folder name too long for the address bar is cut off with an ellipsis instead of running over the title bar next to it
-- Files dragged from one folder to chat apps such as WeChat carry the same shell data as a drag from File Explorer: the folder and its items, instead of full paths under the desktop
-- Settings now offers "Space opens QuickLook" whenever QuickLook is running, portable and Microsoft Store copies included, and finds QuickLook installed in a folder chosen during setup
-- Dragging a file out of an Arke window that is behind another program no longer brings Arke to the front, so a maximized Arke doesn't cover the chat window the file is dropped in; as in File Explorer, Arke comes forward when you click in it
-- Pictures opened from Arke in the Photos app can go to the previous and next picture of the folder with the arrows, in Arke's sort order, as when opened from File Explorer
+- Dateien von Typen, für die Arke kein eigenes Symbol hat, z. B. CAD-Zeichnungen (.dwg), zeigen wie im Datei-Explorer das Symbol des für sie registrierten Programms an, auch auf Netzwerkfreigaben
+- Netzlaufwerke erhalten wie im Datei-Explorer den Namen „share (\\server)“ oder die eigene Bezeichnung, statt alle „Netzlaufwerk“ zu heißen.
+- Das Symbol der Schaltfläche für Dateivorgänge wurde in ein Verlaufssymbol geändert, damit es nicht mehr wie ein ausstehendes Häkchen aussieht
+- „Öffnen mit…“ öffnet jetzt wie der Datei-Explorer den Dialog „Andere App auswählen“, sodass sich „Immer“ wählen lässt, um diesen Dateityp weiterhin mit der App zu öffnen
+- Zu lange Ordnernamen werden in der Adressleiste mit Auslassungspunkten abgeschnitten, statt in die danebenliegende Titelleiste hineinzulaufen.
+- Beim Ziehen von Dateien aus einem Ordner in Chat-Apps wie WeChat werden dieselben Shell-Daten übergeben wie beim Ziehen aus dem Datei-Explorer: der Ordner und seine Elemente statt vollständiger Pfade unter dem Desktop.
+- Die Einstellungen bieten jetzt „Leertaste öffnet QuickLook“ an, sobald QuickLook läuft, einschließlich portabler und Microsoft-Store-Versionen, und erkennen eine QuickLook-Installation in einem bei der Einrichtung ausgewählten Ordner.
+- Das Ziehen einer Datei aus einem Arke-Fenster hinter einem anderen Programm holt Arke nicht mehr in den Vordergrund, sodass ein maximiertes Arke nicht das Chatfenster verdeckt, in dem die Datei abgelegt wird. Wie im Datei-Explorer wird Arke durch einen Klick in das Fenster in den Vordergrund geholt.
+- Bei Bildern, die aus Arke in der Fotos-App geöffnet werden, kann mit den Pfeiltasten in der Arke-Sortierreihenfolge zum vorherigen und nächsten Bild des Ordners gewechselt werden, wie beim Öffnen aus dem Datei-Explorer.
 
 ## 0.6.1 (2026-11-18)
 
 ### Fehlerbehebungen
 
-- A command pinned to the top of the context menu from "Show more options" now shows right away instead of waiting for every extension in the Windows menu: its extension is read on its own. The first menu after pinning learns which extension that is. How long each extension takes is written to the log, to find a slow one. (#129)
-- The background process that reads the Windows context menu is replaced after 100 menus, so threads that some Windows extensions leave behind on every menu (Work Folders) no longer pile up while Arke runs for days.
-- Mapped network drives that Windows hadn't reconnected after a restart open again, like in File Explorer
-- With New windows open to set to Last tabs, a window opened while Arke is already open starts on Home instead of the user folder (#178)
-- Building the search index takes less memory at its peak, and memory held for changes is given back once they're folded into the index
-- Checking for updates works where many people share one address (school, office, café): when GitHub's limit for its API is used up, Arke reads the releases page's feed instead (#183)
-- Commands that apps add only to the menu of a folder's empty space, such as Everything's "Search Everything...", run again instead of saying no app is associated (#184)
+- Ein über „Weitere Optionen anzeigen“ oben im Kontextmenü angehefteter Befehl erscheint jetzt sofort, statt auf jede Erweiterung im Windows-Menü zu warten: Die zugehörige Erweiterung wird separat ausgelesen. Das erste Menü nach dem Anheften ermittelt, welche Erweiterung dies ist. Wie lange jede Erweiterung braucht, wird zur Suche nach langsamen Erweiterungen in das Protokoll geschrieben. (#129)
+- Der Hintergrundprozess, der das Windows-Kontextmenü ausliest, wird nach 100 Menüs ersetzt, sodass sich Threads, die einige Windows-Erweiterungen bei jedem Menü hinterlassen (Arbeitsordner), bei tagelangem Arke-Betrieb nicht mehr ansammeln.
+- Zugeordnete Netzlaufwerke, die Windows nach einem Neustart nicht wieder verbunden hatte, lassen sich wieder wie im Datei-Explorer öffnen.
+- Ist „Neue Fenster öffnen in“ auf „Letzte Registerkarten“ eingestellt, wird ein bei bereits laufendem Arke geöffnetes Fenster mit „Start“ statt mit dem Benutzerordner geöffnet. (#178)
+- Der Aufbau des Suchindex benötigt in der Spitze weniger Arbeitsspeicher, und für Änderungen vorgehaltener Speicher wird nach deren Übernahme in den Index freigegeben.
+- Die Updateprüfung funktioniert auch dort, wo sich viele Personen eine Adresse teilen (Schule, Büro, Café): Ist das GitHub-Limit für die API ausgeschöpft, liest Arke stattdessen den Feed der Releases-Seite. (#183)
+- Befehle, die Apps nur dem Menü des leeren Bereichs eines Ordners hinzufügen, wie „Search Everything...“ von Everything, werden wieder ausgeführt, statt zu melden, dass keine App zugeordnet ist. (#184)
 
 ## 0.6.0 (2026-11-17)
 
 ### Neue Funktionen
 
-- The sidebar collapses to a narrow column of icons with Ctrl+B or the button at its top: Home, quick access, the pinned folders, the Recycle Bin and the Shelf, the drives (as C:, D:...), back and forward, the vertical tabs and Settings stay one click away, with their names on hover. Resting the pointer on the column opens the full sidebar over the content until you move away; right click the column to turn that off. Arke remembers which way you left it. (#91) (#122)
-- Click the name of the selected item once more (not a double-click) to rename it, like File Explorer. (#89)
-- Videos show a frame as their thumbnail in the icon views, the same picture File Explorer shows (from Windows, so formats work as they do there). It is made in a separate background process, so a damaged video or a misbehaving codec can't slow down or crash Arke. (#36)
-- Thumbnails are kept small and compressed in memory and on disk, so a folder of pictures you've seen before fills at once, even after restarting Arke, and scrolling back never blinks. Big folders use far less memory: scrolling through 3,000 pictures now takes about half of what it did. Settings › Files and folders shows the cache's size next to Show thumbnails, with a button to clear it. (#95)
-- The preview pane shows a file's name, type and dates in full, wrapping them in a narrow pane instead of cutting them off, and also lists its size and creation date. In Quick Look (Space), a name too long for the title bar shows in full on hover.
-- In Quick Look (Space), Ctrl+wheel (or Ctrl+= and Ctrl+-, Ctrl+0 for 100%) makes text, Markdown, Word documents, sheets, slides, archive and folder listings and PDF pages larger or smaller; the zoom stays while you move between items. On a PDF or presentation the wheel turns the pages, scrolling a zoomed-in page to its end first. Images still zoom with the wheel.
-- With QuickLook installed, Settings offers "Space opens QuickLook" next to the preview pane switch: Space then previews the item in QuickLook instead of Arke's quick look, and Space again closes it.
-- Columns view columns can be resized: drag the divider on a column's right edge, or double-click it to fit the column to its longest name. The widths are remembered for every folder, and names cut off by a narrow column show in full on hover
-- The preview pane scrolls through every page of a PDF and lists every slide of a PowerPoint file, not just the first
-- In a split tab, the context menu of files and folders has "Copy to other pane" (Alt+C) and "Move to other pane" (Alt+M).
+- Die Seitenleiste lässt sich mit Ctrl+B oder der Schaltfläche an ihrem oberen Rand zu einer schmalen Symbolspalte reduzieren: Start, Schnellzugriff, die angehefteten Ordner, der Papierkorb und die Ablage, die Laufwerke (als C:, D:...), Zurück und Vorwärts, die vertikalen Registerkarten und die Einstellungen bleiben einen Klick entfernt; ihre Namen werden beim Daraufzeigen angezeigt. Ruht der Zeiger auf der Spalte, öffnet sich die vollständige Seitenleiste über dem Inhalt, bis er wieder wegbewegt wird. Ein Rechtsklick auf die Spalte deaktiviert dies. Arke merkt sich den zuletzt gewählten Zustand. (#91) (#122)
+- Zum Umbenennen den Namen des ausgewählten Elements erneut anklicken (kein Doppelklick), wie im Datei-Explorer. (#89)
+- Videos zeigen in den Symbolansichten ein Einzelbild als Miniaturansicht, dasselbe Bild wie im Datei-Explorer (von Windows, sodass Formate genauso funktionieren wie dort). Sie wird in einem separaten Hintergrundprozess erstellt, sodass ein beschädigtes Video oder ein fehlerhafter Codec Arke weder verlangsamen noch zum Absturz bringen kann. (#36)
+- Miniaturansichten werden im Arbeitsspeicher und auf dem Datenträger klein und komprimiert vorgehalten, sodass ein Ordner mit bereits angesehenen Bildern sofort gefüllt wird, auch nach einem Neustart von Arke, und beim Zurückscrollen kein Flackern auftritt. Große Ordner benötigen deutlich weniger Arbeitsspeicher: Das Scrollen durch 3,000 Bilder benötigt jetzt etwa halb so viel wie zuvor. Unter Einstellungen › Dateien und Ordner wird neben „Miniaturansichten anzeigen“ die Größe des Caches angezeigt, mit einer Schaltfläche zum Leeren. (#95)
+- Das Vorschaufenster zeigt Name, Typ und Datumsangaben einer Datei vollständig an, umbricht die Angaben in einem schmalen Fenster, statt sie abzuschneiden, und listet außerdem Größe und Erstellungsdatum auf. In Quick Look (Space) wird ein für die Titelleiste zu langer Name beim Daraufzeigen vollständig angezeigt.
+- In Quick Look (Space) lassen sich mit Ctrl+wheel (oder Ctrl+= und Ctrl+-, Ctrl+0 für 100%) Text, Markdown, Word-Dokumente, Tabellen, Folien, Archiv- und Ordnerlisten sowie PDF-Seiten vergrößern und verkleinern; der Zoom bleibt beim Wechsel zwischen Elementen erhalten. Bei einer PDF-Datei oder Präsentation blättert das Mausrad durch die Seiten, wobei bei einer vergrößerten Seite zuerst bis zu deren Ende gescrollt wird. Bilder lassen sich weiterhin mit dem Mausrad zoomen.
+- Wenn QuickLook installiert ist, bieten die Einstellungen neben dem Schalter für das Vorschaufenster „Leertaste öffnet QuickLook“ an: Die Leertaste zeigt dann eine Vorschau des Elements in QuickLook statt in der Quick-Look-Ansicht von Arke, und ein erneutes Drücken der Leertaste schließt sie.
+- Spalten der Spaltenansicht lassen sich in der Größe ändern: Die Trennlinie am rechten Rand einer Spalte ziehen oder darauf doppelklicken, um die Spaltenbreite an den längsten Namen anzupassen. Die Breiten werden für jeden Ordner gespeichert, und Namen, die in einer schmalen Spalte abgeschnitten werden, erscheinen beim Daraufzeigen vollständig.
+- Das Vorschaufenster ermöglicht das Scrollen durch alle Seiten einer PDF-Datei und listet alle Folien einer PowerPoint-Datei auf, nicht nur die erste.
+- In einer geteilten Registerkarte enthält das Kontextmenü für Dateien und Ordner „In den anderen Bereich kopieren“ (Alt+C) und „In den anderen Bereich verschieben“ (Alt+M).
 
 ### Fehlerbehebungen
 
-- The report text in Report a problem scrolls with the mouse wheel before the page does, and shows a scrollbar
-- Details columns fit beside the preview pane again: the Name column narrows to make room for the other columns, so the last column is no longer cut off at the preview pane's edge
-- Dragging files onto a window that sits on top of Arke, such as a launcher toolbar or an always-on-top window, now drops them there instead of moving them into the folder underneath in Arke. (#128)
-- Searching a network location no longer walks a NAS's snapshot, recycle bin and thumbnail folders (such as Synology's `#snapshot`, `#recycle` and `@eaDir`), and stops at 2 million items. On a share with snapshots, indexing could run for hours, keeping a CPU core busy and Arke's memory growing.
-- Arke stays quiet while nothing changes: an idle, minimized or tray-only Arke no longer redraws on every display refresh (it used to wake up more than a thousand times a second). With no window open it also frees its thumbnail memory and runs at background priority, and the progress ring of file operations costs less to draw.
-- Sending thousands of loose files to the Recycle Bin at once is much faster, and Cancel now stops it.
-- Rebuilding the search index also waits while Windows Energy Saver is on, including when plugged in, and follows it turning on and off.
-- Thumbnails of large photos use far less memory: JPEGs are decoded at a reduced size, and big images are decoded one at a time.
-- The helper process behind More options no longer wakes up 33 times a second while idle.
-- Searching this PC no longer indexes a subst drive, or a second letter for the same drive, a second time.
-- When many files change, the search index folds the changes in instead of reading the whole drive again, which on a busy drive used to take tens of seconds about every hour. The log now says why each full rebuild happens.
-- The search index saves its progress less often, cutting its disk writes on busy drives to about a quarter.
-- The background index service waits for changes instead of checking every 300 ms, and runs in efficiency mode with low memory priority.
-- Typing in this PC search no longer starts a thread per CPU core for every keystroke, and a query that was typed over stops instead of running to the end.
-- Folders that get thousands of new files at once, such as an extracted archive, now show them instead of keeping the old list
-- Folder sizes use far less CPU: only folders on screen are measured, recent results are reused when you go back or into a subfolder, and at most two folders are measured at once
-- Open tabs no longer wake up 20 times a second each to watch their folder
-- Large folders take many changes at once without listing the whole folder again
-- Settings › Search no longer has the change journal size: Windows can make a drive's journal larger but never smaller again, and Arke doesn't need a larger one. If you made one larger, docs/change-journal.md explains how to go back. (#150)
-- In Settings › Search, the mouse wheel now scrolls the page while the pointer is over the dimmed sections shown when whole-PC search is off.
-- Search no longer finds files from a folder that was deleted and made again, or replaced by another folder of the same name (as build tools and app updaters do).
-- Search no longer misses changes when its folder watch overflows soon after a rebuild, or when the search service loses its place while the index is being updated: the rebuild now follows instead of being skipped. When the change journal keeps getting deleted (some cleanup tools do this), rebuilds are spaced further apart.
-- When the search service was installed by an earlier version of Arke, Settings › Search offers to update it: Arke updates don't replace the service's own copy, so it kept running the old version.
-- In a short window, the preview pane gives the preview less height so the file's name and details below it stay inside the window instead of being cut off at the bottom.
-- Going back up to a folder sorted by size keeps the folder you came from in its place while its size is computed again, instead of moving it to the end. (#161)
-- Updating the search service from Settings no longer fails with "file in use" while the service is running.
-- The sidebar slides when it collapses or expands with Ctrl+B, and a row cut off at the bottom of the sidebar's places or tabs is dimmed so it reads as more below.
-- Polish for the new 0.6 features: the sidebar opened over the content slides in and fades out, and stays open when the pointer comes straight back; a flick into the top-right corner of a maximized window lights Close up; videos show a frame in the preview pane and Quick Look; in a short window a PDF's pages fit the preview and its details get a scrollbar; PDF pages still rendering pulse; the column view's parent column no longer squeezes the current one out in a smaller window; and the "more items" line follows Quick Look's zoom.
-- Moving items to the Recycle Bin no longer shows more items processed than were selected. When a folder had a file in use or Windows asked about deleting it permanently, the count could go past the selection.
-- Opening many vertical tabs no longer squeezes the sidebar's places (This PC, Network): the tab list gives way first, down to three tabs, and scrolls. Only when the window is too short for that do the places shrink too.
-- Collapsing and expanding the sidebar crossfades between the full sidebar and the column of icons while it slides, instead of switching from one to the other at the end.
-- Floppy disk drives (A:, and USB floppy drives) are listed under This PC and on Home like File Explorer does, with or without a disk in them, and are never read just to show the list. Removable drives left out for having no disk are now noted in the log. (#125)
-- Files dragged in from 7-Zip, NanaZip and other archive managers arrive: Arke asks the source for them again when they are dropped, which is when such an app extracts them, and takes them before it deletes its temp copies. (#168)
-- An archive's preview lists each folder right before its contents, folders before files and names in order, like File Explorer; folders an archive only names in paths are listed too.
-- When the window is maximized, the top-right corner of the screen and the top edge above the window buttons now hit those buttons, so flicking the mouse into the corner and clicking closes Arke, as in other Windows apps.
-- Context menus and submenus open faster: a short fade in place instead of sliding in.
+- Der Berichtstext in „Problem melden“ lässt sich mit dem Mausrad vor der Seite scrollen und zeigt eine Bildlaufleiste.
+- Die Spalten der Detailansicht passen wieder neben das Vorschaufenster: Die Spalte „Name“ wird schmaler, um Platz für die anderen Spalten zu schaffen, sodass die letzte Spalte nicht mehr am Rand des Vorschaufensters abgeschnitten wird.
+- Beim Ziehen von Dateien auf ein Fenster, das über Arke liegt, etwa eine Launcher-Symbolleiste oder ein stets im Vordergrund gehaltenes Fenster, werden sie jetzt dort abgelegt, statt in den darunterliegenden Ordner in Arke verschoben zu werden. (#128)
+- Beim Durchsuchen einer Netzwerkadresse werden die Snapshot-, Papierkorb- und Miniaturansichtsordner eines NAS (wie `#snapshot`, `#recycle` und `@eaDir` von Synology) nicht mehr durchlaufen, und die Suche stoppt bei 2 Millionen Elementen. Auf einer Freigabe mit Snapshots konnte die Indizierung stundenlang dauern, einen CPU-Kern auslasten und den Speicherbedarf von Arke ständig erhöhen.
+- Arke bleibt ruhig, solange sich nichts ändert: Im Leerlauf, minimiert oder nur im Infobereich zeichnet es nicht mehr bei jeder Bildschirmaktualisierung neu (zuvor wurde es über tausendmal pro Sekunde aufgeweckt). Ist kein Fenster geöffnet, gibt Arke außerdem den Speicher für Miniaturansichten frei und läuft mit Hintergrundpriorität; das Zeichnen des Fortschrittsrings für Dateivorgänge ist weniger aufwendig.
+- Das Verschieben von Tausenden einzelner Dateien in den Papierkorb auf einmal ist deutlich schneller, und „Abbrechen“ stoppt den Vorgang jetzt.
+- Auch das Neuerstellen des Suchindex wartet, solange der Windows-Energiesparmodus eingeschaltet ist, auch im Netzbetrieb, und reagiert auf dessen Ein- und Ausschalten.
+- Miniaturansichten großer Fotos benötigen deutlich weniger Arbeitsspeicher: JPEGs werden in reduzierter Größe decodiert, und große Bilder werden einzeln nacheinander decodiert.
+- Der Hilfsprozess hinter „Weitere Optionen“ wird im Leerlauf nicht mehr 33-mal pro Sekunde aufgeweckt.
+- Die Suche in „Dieser PC“ indiziert ein subst-Laufwerk oder einen zweiten Buchstaben für dasselbe Laufwerk nicht mehr ein zweites Mal.
+- Wenn sich viele Dateien ändern, arbeitet der Suchindex die Änderungen ein, statt das gesamte Laufwerk erneut einzulesen, was auf einem ausgelasteten Laufwerk zuvor etwa jede Stunde zig Sekunden dauerte. Das Protokoll gibt jetzt an, warum jeder vollständige Neuaufbau erfolgt.
+- Der Suchindex speichert seinen Fortschritt seltener und reduziert seine Schreibzugriffe auf ausgelasteten Laufwerken auf etwa ein Viertel.
+- Der Indizierungsdienst im Hintergrund wartet auf Änderungen, statt alle 300 ms zu prüfen, und läuft im Effizienzmodus mit niedriger Arbeitsspeicherpriorität.
+- Die Eingabe in der Suche von „Dieser PC“ startet nicht mehr bei jedem Tastendruck einen Thread pro CPU-Kern, und eine durch weitere Eingaben überholte Abfrage wird gestoppt, statt bis zum Ende zu laufen.
+- Ordner, die auf einmal Tausende neuer Dateien erhalten, etwa beim Entpacken eines Archivs, zeigen diese jetzt an, statt die alte Liste beizubehalten.
+- Ordnergrößen benötigen deutlich weniger CPU-Leistung: Es werden nur sichtbare Ordner gemessen, beim Zurückgehen oder beim Wechsel in einen Unterordner werden zuletzt ermittelte Ergebnisse wiederverwendet, und es werden höchstens zwei Ordner gleichzeitig gemessen.
+- Geöffnete Registerkarten werden nicht mehr jeweils 20-mal pro Sekunde aufgeweckt, um ihren Ordner zu überwachen.
+- Große Ordner verarbeiten viele Änderungen auf einmal, ohne den gesamten Ordner erneut aufzulisten.
+- Unter Einstellungen › Suche gibt es keine Einstellung mehr für die Größe des Änderungsjournals: Windows kann das Journal eines Laufwerks vergrößern, aber nie wieder verkleinern, und Arke benötigt kein größeres. Wurde es vergrößert, erklärt docs/change-journal.md, wie sich dies rückgängig machen lässt. (#150)
+- Unter Einstellungen › Suche scrollt das Mausrad jetzt auch dann die Seite, wenn sich der Zeiger über den ausgegrauten Abschnitten befindet, die angezeigt werden, wenn die PC-weite Suche deaktiviert ist.
+- Die Suche findet keine Dateien mehr aus einem Ordner, der gelöscht und neu erstellt oder durch einen anderen Ordner mit demselben Namen ersetzt wurde (wie es Buildtools und App-Updater tun).
+- Die Suche verpasst keine Änderungen mehr, wenn die Ordnerüberwachung kurz nach einem Neuaufbau überläuft oder der Suchdienst während der Indexaktualisierung seine Position verliert: Der Neuaufbau wird jetzt nachgeholt, statt übersprungen zu werden. Wird das Änderungsjournal wiederholt gelöscht (einige Bereinigungstools tun dies), erfolgen Neuaufbauten in größeren Abständen.
+- Wurde der Suchdienst von einer früheren Version von Arke installiert, wird unter Einstellungen › Suche eine Aktualisierung angeboten: Arke-Updates ersetzen die eigene Kopie des Dienstes nicht, sodass weiterhin die alte Version ausgeführt wurde.
+- In einem niedrigen Fenster erhält die Vorschau im Vorschaubereich weniger Höhe, damit der Name und die Details der Datei im Fenster bleiben und nicht unten abgeschnitten werden.
+- Beim Zurückwechseln zu einem nach Größe sortierten Ordner bleibt der Ordner, aus dem zurückgewechselt wurde, an seiner Position, während seine Größe neu berechnet wird, statt ans Ende verschoben zu werden. (#161)
+- Die Aktualisierung des Suchdienstes über die Einstellungen schlägt nicht mehr mit „Datei wird verwendet“ fehl, während der Dienst ausgeführt wird.
+- Die Seitenleiste gleitet beim Ein- und Ausklappen mit Ctrl+B, und eine am unteren Rand der Orte oder Registerkarten der Seitenleiste abgeschnittene Zeile wird abgeblendet, um weitere Inhalte darunter anzudeuten.
+- Feinschliff für die neuen Funktionen in 0.6: Die über dem Inhalt geöffnete Seitenleiste gleitet herein und blendet aus und bleibt geöffnet, wenn der Zeiger direkt zurückkehrt; eine schnelle Mausbewegung in die obere rechte Ecke eines maximierten Fensters lässt „Schließen“ aufleuchten; Videos zeigen im Vorschaubereich und in Quick Look ein Einzelbild; in einem niedrigen Fenster passen PDF-Seiten in die Vorschau, und die Details erhalten eine Bildlaufleiste; PDF-Seiten pulsieren, während sie noch gerendert werden; die übergeordnete Spalte der Spaltenansicht drängt die aktuelle in einem kleineren Fenster nicht mehr hinaus; und die Zeile „Weitere Elemente“ folgt der Zoomstufe von Quick Look.
+- Beim Verschieben von Elementen in den Papierkorb wird nicht mehr eine höhere Anzahl verarbeiteter Elemente angezeigt, als ausgewählt waren. Wenn in einem Ordner eine Datei verwendet wurde oder Windows wegen des endgültigen Löschens nachfragte, konnte der Zähler über die Auswahl hinausgehen.
+- Viele geöffnete vertikale Registerkarten stauchen die Orte der Seitenleiste (Dieser PC, Netzwerk) nicht mehr: Zuerst gibt die Registerkartenliste bis auf drei Registerkarten nach und kann gescrollt werden. Erst wenn das Fenster dafür zu niedrig ist, werden auch die Orte verkleinert.
+- Beim Ein- und Ausklappen der Seitenleiste wird während des Gleitens zwischen der vollständigen Seitenleiste und der Symbolspalte überblendet, statt erst am Ende umzuschalten.
+- Diskettenlaufwerke (A: und USB-Diskettenlaufwerke) werden wie im Datei-Explorer mit oder ohne eingelegte Diskette unter „Dieser PC“ und auf „Start“ aufgeführt und nie nur zur Anzeige der Liste ausgelesen. Wechseldatenträger, die wegen einer fehlenden Diskette ausgelassen werden, werden jetzt im Protokoll vermerkt. (#125)
+- Aus 7-Zip, NanaZip und anderen Archivmanagern hereingezogene Dateien kommen an: Arke fordert sie beim Ablegen erneut von der Quelle an – zu diesem Zeitpunkt extrahiert eine solche App sie – und übernimmt sie, bevor die App ihre temporären Kopien löscht. (#168)
+- Die Vorschau eines Archivs listet jeden Ordner wie der Datei-Explorer direkt vor seinem Inhalt auf, Ordner vor Dateien und Namen der Reihe nach; auch Ordner, die nur in Pfaden des Archivs genannt werden, werden aufgeführt.
+- Bei maximiertem Fenster werden die obere rechte Ecke des Bildschirms und die obere Kante über den Fensterschaltflächen jetzt diesen Schaltflächen zugeordnet, sodass sich Arke wie in anderen Windows-Apps schließen lässt, indem die Maus schnell in die Ecke bewegt und geklickt wird.
+- Kontextmenüs und Untermenüs öffnen sich schneller: Sie blenden kurz an Ort und Stelle ein, statt hereinzugleiten.
 
 ## 0.5.2 (2026-11-16)
 
 ### Fehlerbehebungen
 
-- Uses much less memory on integrated graphics: a maximized window no longer keeps about 70 MB of drawing buffers it rarely needs.
-- This PC lists cloud folders the way File Explorer's navigation pane does: a provider that registers a sync root for every synced folder (like Nutstore) shows only the folder it pins there. (#93)
-- Closing Settings, Home or another page that opened in its own tab goes back to the tab it was opened from, not to the tab next to it.
-- A filter menu in the search panel (Type, Size, Date modified) now closes when you click anywhere outside it, including blank space in the panel.
-- Files dragged out of Arke now carry the same item list as File Explorer's drags, so apps that read only that (such as shortcuts on launcher toolbars) receive them. (#109)
-- A context menu or submenu (such as More options) taller than the window is no longer cut off: it stays inside the window and scrolls, and the arrow keys scroll to the highlighted item. (#114)
-- Report a problem opens GitHub's bug form with your version, Windows build, settings and the latest log lines already in it, so there's nothing to paste. A new Show log file button opens the log itself.
-- Arke now always opens where Settings › Startup says (Home, last location or last tabs). Started with no folder, it could stay on the user folder when its settings were read faster or slower than usual. (#116)
+- Deutlich geringerer Speicherverbrauch bei integrierter Grafik: Ein maximiertes Fenster hält nicht mehr etwa 70 MB an Zeichenpuffern vor, die es nur selten benötigt.
+- Dieser PC führt Cloudordner so auf wie der Navigationsbereich des Datei-Explorers: Ein Anbieter, der für jeden synchronisierten Ordner einen Synchronisierungsstamm registriert (wie Nutstore), zeigt nur den Ordner an, den er dort anheftet. (#93)
+- Das Schließen von Einstellungen, Start oder einer anderen Seite, die in einer eigenen Registerkarte geöffnet wurde, führt zurück zur Registerkarte, von der aus sie geöffnet wurde, nicht zur benachbarten.
+- Ein Filtermenü im Suchbereich (Typ, Größe, Änderungsdatum) schließt sich jetzt bei einem Klick auf eine beliebige Stelle außerhalb, auch auf eine leere Stelle im Suchbereich.
+- Dateien, die aus Arke herausgezogen werden, enthalten jetzt dieselbe Elementliste wie Ziehvorgänge aus dem Datei-Explorer, sodass Apps, die nur diese auslesen (z. B. Verknüpfungen in Launcher-Symbolleisten), sie erhalten. (#109)
+- Ein Kontextmenü oder Untermenü (z. B. „Weitere Optionen“), das höher als das Fenster ist, wird nicht mehr abgeschnitten: Es bleibt im Fenster und lässt sich scrollen, und die Pfeiltasten scrollen zum hervorgehobenen Element. (#114)
+- „Problem melden“ öffnet das Fehlerformular von GitHub, in das Version, Windows-Build, Einstellungen und die neuesten Protokollzeilen bereits eingetragen sind, sodass nichts mehr eingefügt werden muss. Eine neue Schaltfläche „Protokolldatei anzeigen“ öffnet das Protokoll selbst.
+- Arke öffnet sich jetzt immer an dem unter Einstellungen › Start festgelegten Ort (Start, letzter Speicherort oder letzte Registerkarten). Beim Start ohne Ordner konnte Arke im Benutzerordner bleiben, wenn die Einstellungen schneller oder langsamer als üblich gelesen wurden. (#116)
 
 ## 0.5.1 (2026-11-16)
 
 ### Fehlerbehebungen
 
-- Ctrl+W on the last tab closes the window, like File Explorer, instead of showing Home first. A window closed on Home opens on Home again when its tabs are restored. (#98)
-- After Arke updates itself, it reopens with the tabs you had open.
-- On Home, Settings, the Recycle Bin and What's new, Ctrl+K, Ctrl+F, Ctrl+Shift+F, Ctrl+L, Alt+Up and Alt+Left/Right work: the page steps aside (a tab opened just for it closes) and the key acts on the folder. (#77)
-- Pressing Enter on a folder in the search results opens it with the cursor in the list, instead of leaving the search box focused with its options open. (#76)
-- A long file name no longer makes the context menu very wide: Compress to and Extract to shorten it in the middle and keep the extension. (#87)
-- The search options panel is tidier: everything lines up on one edge, the scope and filter sections are spaced apart, and Search file contents is lighter, clearly off when it can't be used.
-- With Home or Settings open, the sidebar no longer also marks the folder under it as the current location, and clicking that folder in the sidebar now opens it. (#98)
+- Ctrl+W schließt bei der letzten Registerkarte wie im Datei-Explorer das Fenster, statt zuerst Start anzuzeigen. Ein Fenster, das auf Start geschlossen wurde, wird beim Wiederherstellen seiner Registerkarten wieder mit Start geöffnet. (#98)
+- Nach einer Selbstaktualisierung öffnet sich Arke mit den zuvor geöffneten Registerkarten erneut.
+- Auf Start, unter Einstellungen, im Papierkorb und unter „Neuigkeiten“ funktionieren Ctrl+K, Ctrl+F, Ctrl+Shift+F, Ctrl+L, Alt+Up und Alt+Left/Right: Die Seite macht Platz (eine nur für sie geöffnete Registerkarte wird geschlossen), und die Tastenkombination gilt für den Ordner. (#77)
+- Enter öffnet einen Ordner in den Suchergebnissen und setzt den Cursor in die Liste, statt das Suchfeld mit geöffneten Optionen fokussiert zu lassen. (#76)
+- Ein langer Dateiname macht das Kontextmenü nicht mehr sehr breit: „Komprimieren in“ und „Extrahieren in“ kürzen ihn in der Mitte und behalten die Erweiterung bei. (#87)
+- Der Bereich mit den Suchoptionen ist aufgeräumter: Alles ist an einer Kante ausgerichtet, die Abschnitte für Suchbereich und Filter sind voneinander abgesetzt, und „Dateiinhalte durchsuchen“ ist dezenter und eindeutig als deaktiviert erkennbar, wenn es nicht verwendet werden kann.
+- Wenn Start oder Einstellungen geöffnet sind, markiert die Seitenleiste nicht mehr zusätzlich den darunterliegenden Ordner als aktuellen Speicherort, und ein Klick auf diesen Ordner in der Seitenleiste öffnet ihn jetzt. (#98)
 
 ## 0.5.0 (2026-11-15)
 
 ### Neue Funktionen
 
-- Markdown previews now look like a README on GitHub: bold, italic, code and links (Ctrl+click to open), headings, nested and task lists, quotes, tables and highlighted code blocks. In Quick Look, Markdown and Word documents sit on a page. The preview pane shows the item's type and size under its name, buttons to open it, choose the app, copy its path and see its properties, and the rest of its details below, each with an icon; long locations wrap. Tooltips are lighter.
-- The dark theme is calmer: a near-black background and softer text, also with Mica on. Selected rows stand out the same with every accent color.
-- Swipe left or right with two fingers on a precision touchpad to go back and forward, like in a browser. A mouse wheel tilted sideways doesn't, and Settings › Files and folders can turn it off. (#70)
-- Settings › Appearance › Theme has Dark gray, the dark theme of Arke 0.4, next to the new near-black Dark.
+- Markdown-Vorschauen sehen jetzt aus wie eine README-Datei auf GitHub: Fettdruck, Kursivdruck, Code und Links (Ctrl+Klick zum Öffnen), Überschriften, verschachtelte Listen und Aufgabenlisten, Zitate, Tabellen und hervorgehobene Codeblöcke. In Quick Look werden Markdown- und Word-Dokumente auf einer Seite dargestellt. Der Vorschaubereich zeigt unter dem Namen den Typ und die Größe des Elements, Schaltflächen zum Öffnen, zum Auswählen der App, zum Kopieren des Pfads und zum Anzeigen der Eigenschaften sowie die übrigen Details darunter, jeweils mit einem Symbol; lange Speicherorte werden umbrochen. QuickInfos sind dezenter.
+- Das dunkle Design ist ruhiger: ein fast schwarzer Hintergrund und weicherer Text, auch bei aktiviertem Mica. Ausgewählte Zeilen heben sich bei jeder Akzentfarbe gleichermaßen ab.
+- Mit zwei Fingern auf einem Präzisionstouchpad nach links oder rechts wischen, um wie in einem Browser zurück und vorwärts zu navigieren. Das seitliche Kippen des Mausrads löst dies nicht aus, und unter Einstellungen › Dateien und Ordner lässt sich dies deaktivieren. (#70)
+- Einstellungen › Darstellung › Design enthält neben dem neuen, fast schwarzen „Dunkel“ auch „Dunkelgrau“, das dunkle Design von Arke 0.4.
 
 ### Fehlerbehebungen
 
-- Clicking inside the rename box now moves the caret instead of ending the rename, and double-clicking there no longer opens the file. (#69)
-- Text and CSV previews no longer come up empty when the file breaks lines with a lone CR (like old Mac Excel exports), or has form feeds, vertical tabs or NEL characters in it. Those now start a new line.
-- Declining Windows' approval prompt while updating an Arke installed for all users no longer closes Arke. It stays open, the update notice says the update didn't happen and offers Try again, and Settings › About shows "Not updated".
-- Win+E now opens Arke the same way starting it does, following "New windows open to" (your last tabs when it is set to them), instead of always opening Home. (#73)
-- Fixed a rare crash: if the text in a box changed while you were selecting in it with the mouse (for example Tab completing the path bar during a drag), the next key you pressed could close Arke.
-- Markdown previews no longer come up empty for files saved with lone CR line breaks, and a paragraph with form feeds in it no longer disappears.
-- Search across the PC lists files added since indexing in a fixed order when they match equally well, so the same results stay on top.
-- In a short window, the vertical tab list no longer disappears below the places in the sidebar: both parts scroll on their own and at least three tabs stay in view.
-- Back from a folder opened from Home now returns to Home, like a browser, and back on Home shows the folder it was opened from. (#70)
-- Removing one copy of Arke while another is installed or running (say a portable copy next to an installed one) now removes only that copy. The search service, settings, saved passwords, index and the other copy's folder handling stay, and the other copy keeps running.
+- Ein Klick in das Umbenennungsfeld bewegt jetzt die Einfügemarke, statt die Umbenennung zu beenden, und ein Doppelklick dort öffnet die Datei nicht mehr. (#69)
+- Text- und CSV-Vorschauen bleiben nicht mehr leer, wenn die Datei Zeilen mit einem einzelnen CR umbricht (wie alte Excel-Exporte vom Mac) oder Seitenvorschubzeichen, vertikale Tabulatoren oder NEL-Zeichen enthält. Diese Zeichen beginnen jetzt eine neue Zeile.
+- Das Ablehnen der Windows-Genehmigungsaufforderung beim Aktualisieren einer für alle Benutzer installierten Version von Arke schließt Arke nicht mehr. Arke bleibt geöffnet, der Aktualisierungshinweis meldet, dass die Aktualisierung nicht stattgefunden hat, und bietet „Erneut versuchen“ an, und unter Einstellungen › Info wird „Nicht aktualisiert“ angezeigt.
+- Win+E öffnet Arke jetzt genauso wie beim direkten Start und berücksichtigt die Einstellung „Neue Fenster öffnen mit“ (die zuletzt geöffneten Registerkarten, wenn diese Option ausgewählt ist), statt immer Start zu öffnen. (#73)
+- Ein seltener Absturz wurde behoben: Änderte sich der Text in einem Textfeld während einer Auswahl mit der Maus (z. B. wenn die Pfadleiste während des Ziehens mit der Tab-Taste vervollständigt wurde), konnte der nächste Tastendruck Arke schließen.
+- Markdown-Vorschauen bleiben bei Dateien, die mit reinen CR-Zeilenumbrüchen gespeichert wurden, nicht mehr leer, und ein Absatz mit Seitenvorschubzeichen verschwindet nicht mehr.
+- Die PC-weite Suche listet seit der Indizierung hinzugefügte Dateien bei gleich guter Übereinstimmung in fester Reihenfolge auf, sodass dieselben Ergebnisse oben bleiben.
+- Bei geringer Fensterhöhe verschwindet die vertikale Registerkartenliste nicht mehr unterhalb der Orte in der Seitenleiste: Beide Bereiche lassen sich unabhängig voneinander scrollen, und mindestens drei Registerkarten bleiben sichtbar.
+- Zurück führt aus einem über Start geöffneten Ordner jetzt wie in einem Browser wieder zu Start, und auf Start führt Zurück zu dem Ordner, von dem aus Start geöffnet wurde. (#70)
+- Beim Entfernen einer Arke-Kopie, während eine andere installiert ist oder ausgeführt wird (z. B. eine portable Kopie neben einer installierten), wird jetzt nur diese Kopie entfernt. Der Suchdienst, die Einstellungen, gespeicherte Kennwörter, der Index und die Ordnerzuordnungen der anderen Kopie bleiben erhalten, und die andere Kopie läuft weiter.
 
 ## 0.4.0 (2026-11-14)
 
 ### Neue Funktionen
 
-- After an update, Arke opens a What's new tab once, in your language, and Settings › About shows it again; a found update gets a notice with its notes and Download, the tray menu offers it, and Arke checks again every hour while it keeps running
-- Ctrl+K searches the whole computer, like Ctrl+F for this folder and Ctrl+Shift+F for its subfolders
-- Arke now has an installer: arke-<version>-setup.exe installs it for your account without administrator approval (or for all users), adds it to the Start menu and Settings › Apps, and updates through the installer. (#56)
+- Nach einem Update öffnet Arke einmalig eine Registerkarte „Neuigkeiten“ in der jeweiligen Sprache, und über Einstellungen › Info kann sie erneut geöffnet werden; bei einem gefundenen Update erscheint ein Hinweis mit den Versionshinweisen und „Herunterladen“, das Infobereichsmenü bietet es an, und Arke prüft stündlich erneut, solange es ausgeführt wird
+- Ctrl+K durchsucht den gesamten Computer, so wie Ctrl+F den aktuellen Ordner und Ctrl+Shift+F dessen Unterordner
+- Arke verfügt jetzt über ein Installationsprogramm: arke-<version>-setup.exe installiert Arke ohne Administratorgenehmigung für das eigene Konto (oder für alle Benutzer), trägt es im Startmenü und unter Einstellungen › Apps ein, und Updates erfolgen über das Installationsprogramm. (#56)
 
 ### Fehlerbehebungen
 
-- Report a problem also says who handles folders and Win+E right now (Arke, File Explorer or another program), to find out why Win+E opens File Explorer on some PCs (#34)
-- The first-run card stays in the bottom right corner instead of covering the sidebar when animations are on
-- Switching the update channel in Settings now checks that channel right away, instead of showing the old channel's result until the next check.
-- Win+E opens Arke again on PCs where Windows now sends it straight to File Explorer: while Arke runs in the background it takes Win+E with a keyboard hook that only reacts to E with a Windows key held. (#34)
-- Quitting Arke no longer leaves its context menu helper running for another 20 seconds, and arke --quit now waits until Arke has exited.
-- When antivirus software stops the new version from starting after an update, Arke now puts the previous version back and says so, instead of leaving an exe that can't start.
-- Building on Linux or macOS now stops right away with a clear "Windows only for now" message instead of a proc-macro error. (#57)
+- „Problem melden“ zeigt jetzt auch an, welches Programm derzeit für Ordner und Win+E zuständig ist (Arke, Datei-Explorer oder ein anderes Programm), um herauszufinden, warum Win+E auf manchen PCs den Datei-Explorer öffnet (#34)
+- Die Karte beim ersten Start bleibt unten rechts, statt bei aktivierten Animationen die Seitenleiste zu überdecken
+- Nach dem Wechsel des Updatekanals in den Einstellungen wird dieser jetzt sofort geprüft, statt bis zur nächsten Prüfung das Ergebnis des alten Kanals anzuzeigen.
+- Win+E öffnet auf PCs, auf denen Windows die Tastenkombination jetzt direkt an den Datei-Explorer weiterleitet, wieder Arke: Solange Arke im Hintergrund läuft, übernimmt es Win+E mit einem Tastatur-Hook, der nur auf E bei gedrückter Windows-Taste reagiert. (#34)
+- Beim Beenden von Arke bleibt sein Kontextmenü-Hilfsprogramm nicht mehr für weitere 20 Sekunden aktiv, und `arke --quit` wartet jetzt, bis Arke beendet wurde.
+- Wenn Antivirensoftware nach einem Update verhindert, dass die neue Version startet, stellt Arke jetzt die vorherige Version wieder her und informiert darüber, statt eine EXE-Datei zu hinterlassen, die nicht gestartet werden kann.
+- Der Build unter Linux oder macOS bricht jetzt sofort mit der eindeutigen Meldung „Vorerst nur für Windows“ ab, statt mit einem proc-macro-Fehler. (#57)
 
 ## 0.3.0 (2026-11-13)
 
 ### Neue Funktionen
 
-- Back and forward cross tabs in the order you went: once a tab is back at its first folder, back returns to the tab you came from; a setting keeps them within the current tab
-- Fast Recycle Bin: on local drives a folder goes to the Recycle Bin at once (20,000 files in about 0.25 s instead of 40 s) and restores as usual; anything else is left to Windows, and it can be turned off in settings
+- Zurück und Vorwärts wechseln registerkartenübergreifend in der Reihenfolge des Navigationsverlaufs: Sobald eine Registerkarte wieder ihren ersten Ordner anzeigt, führt Zurück zu der Registerkarte, von der aus gewechselt wurde; eine Einstellung beschränkt beides auf die aktuelle Registerkarte
+- Schneller Papierkorb: Auf lokalen Laufwerken landen Ordner sofort im Papierkorb (20,000 Dateien in etwa 0.25 s statt 40 s) und lassen sich wie gewohnt wiederherstellen; alles andere übernimmt Windows, und die Funktion kann in den Einstellungen deaktiviert werden
 
 ### Fehlerbehebungen
 
-- Mouse back and forward buttons work anywhere in the window, not only over the file list
-- Going up or back selects the folder you came from also when its name differs in case or you go back more than one level
-- Renaming in the icon views shows the name again instead of an empty sliver
+- Die Zurück- und Vorwärtstasten der Maus funktionieren im gesamten Fenster, nicht nur über der Dateiliste
+- Beim Wechsel nach oben oder zurück wird nun auch dann der Ordner ausgewählt, aus dem gewechselt wurde, wenn sein Name in der Groß-/Kleinschreibung abweicht oder mehr als eine Ebene zurückgegangen wird.
+- Beim Umbenennen in den Symbolansichten wird wieder der Name anstelle eines leeren schmalen Streifens angezeigt.
 
 ## 0.2.0 (2026-11-13)
 
 ### Neue Funktionen
 
-- Folders opened from other apps open as a tab in the window you used last, with a setting to keep opening new windows
-- Win+E and the File Explorer icon keep opening File Explorer unless you turn on the new "Win+E and the File Explorer icon open Arke too"
+- Aus anderen Apps geöffnete Ordner werden als Registerkarte im zuletzt verwendeten Fenster geöffnet; eine Einstellung erlaubt weiterhin das Öffnen neuer Fenster.
+- Win+E und das Datei-Explorer-Symbol öffnen weiterhin den Datei-Explorer, sofern die neue Option „Win+E und das Datei-Explorer-Symbol öffnen auch Arke“ nicht aktiviert wird.
 
 ### Fehlerbehebungen
 
-- Long text in a text box scrolls to keep the caret in view instead of running past the edge
-- File Explorer started from the taskbar or Start is no longer moved to Arke by "Open folders in Arke"
-- "Show in folder" from Edge, Chrome and VS Code selects the item instead of hanging for 20 seconds, also in a folder that is already open
-- Clicking the notification area icon brings back the open window instead of opening another one
-- Closing the last tab leaves the window on Home; closing Home then closes the window
-- Turning off "Open folders in Arke" fully undoes the registration of a release exe (arke-<version>.exe); before, its values were left behind as another program's
+- In Textfeldern wird bei langem Text nun gescrollt, damit der Textcursor sichtbar bleibt und nicht über den Rand hinausläuft.
+- Ein über die Taskleiste oder das Startmenü gestarteter Datei-Explorer wird von „Ordner in Arke öffnen“ nicht mehr zu Arke umgeleitet.
+- „In Ordner anzeigen“ aus Edge, Chrome und VS Code wählt das Element nun aus, statt 20 Sekunden zu hängen – auch wenn der Ordner bereits geöffnet ist.
+- Ein Klick auf das Symbol im Infobereich bringt das geöffnete Fenster zurück, statt ein neues zu öffnen.
+- Das Schließen der letzten Registerkarte belässt das Fenster auf „Start“; das Schließen von „Start“ schließt anschließend das Fenster.
+- Das Deaktivieren von „Ordner in Arke öffnen“ macht die Registrierung einer Release-EXE (arke-<version>.exe) vollständig rückgängig; zuvor blieben ihre Werte als die eines anderen Programms zurück.
 
 ## 0.1.1 (2026-11-12)
 
 ### Fehlerbehebungen
 
-- Changing the NTFS change journal size no longer fails with exit 1
-- Release exes come with a build provenance attestation: check one with `gh attestation verify`
+- Das Ändern der Größe des NTFS-Änderungsjournals schlägt nicht mehr mit Exitcode 1 fehl.
+- Release-EXEs enthalten einen Herkunftsnachweis für den Build: Überprüfung mit `gh attestation verify`.
 
 ## 0.1.0
 
-First public release.
+Erste öffentliche Version.
 
-- **Never freezes.** Listing, sorting, thumbnails, folder sizes, search and file operations run
-  off the UI thread, so slow network shares and folders with 100,000 files stay smooth.
-- **Search everything as you type**: this folder, its subfolders or the whole computer, from an
-  NTFS index built in seconds (optional background service), with type, size and date filters
-  and search inside files, including PDF and Office documents.
-- **Many folders at once**: vertical tabs you can pin and save as workspaces, split view with
-  synchronized browsing and folder compare, spring-loaded folders and a shelf.
-- **Views and previews**: details (with folders that expand in place), icons at any size and
-  columns; a resizable preview pane and Quick Look for images, PDF, Word, Excel, PowerPoint,
-  code, Markdown and archives.
-- **Files**: Windows' own copy engine with undo and redo, a per-drive queue, batch rename and
-  archives (zip, 7z, tar, RAR). A delete that fails names the file and the program holding it,
-  with Retry, and the rest of the selection still goes.
-- **Places**: network shares that fail fast, OneDrive and other cloud folders with sync status.
-- **Clean to remove**: an optional Start menu shortcut, and Settings › About › Remove Arke from
-  this PC (or `arke --uninstall`) takes away the search service, shortcuts, saved passwords, the
-  jump list, Arke's data and the exe.
-- **Report a problem** hides your account, profile folder, computer and server names (and by
-  default file names), and shows the exact text before it is copied or saved.
-- Light and dark themes, accent colors, screen reader support, English, Simplified and
-  Traditional Chinese, x64 and ARM64. No telemetry, one exe, and apart from the optional search
-  service no registry writes unless you turn on "Open folders in Arke".
+- **Friert nie ein.** Auflistung, Sortierung, Miniaturansichten, Ordnergrößen, Suche und Dateivorgänge laufen außerhalb des UI-Threads, sodass langsame Netzwerkfreigaben und Ordner mit 100,000 Dateien flüssig bleiben.
+- **Alles während der Eingabe durchsuchen**: dieser Ordner, seine Unterordner oder der gesamte Computer, basierend auf einem in Sekunden erstellten NTFS-Index (optionaler Hintergrunddienst), mit Filtern für Typ, Größe und Datum sowie Suche in Dateiinhalten, einschließlich PDF- und Office-Dokumenten.
+- **Viele Ordner gleichzeitig**: vertikale Registerkarten, die angeheftet und als Arbeitsbereiche gespeichert werden können, geteilte Ansicht mit synchronisiertem Navigieren und Ordnervergleich, selbstöffnende Ordner und eine Ablage.
+- **Ansichten und Vorschauen**: Details (mit Ordnern, die an Ort und Stelle erweitert werden können), Symbole in beliebiger Größe und Spalten; ein in der Größe anpassbares Vorschaufenster und Quick Look für Bilder, PDF, Word, Excel, PowerPoint, Code, Markdown und Archive.
+- **Dateien**: die Windows-eigene Kopier-Engine mit Rückgängig und Wiederholen, eine Warteschlange pro Laufwerk, Stapelumbenennung und Archive (zip, 7z, tar, RAR). Bei einem fehlgeschlagenen Löschvorgang werden die Datei und das Programm, das sie sperrt, genannt, mit „Wiederholen“, und der Rest der Auswahl wird trotzdem verarbeitet.
+- **Orte**: Netzwerkfreigaben mit schnellem Fehlerabbruch, OneDrive und andere Cloudordner mit Synchronisierungsstatus.
+- **Sauber zu entfernen**: eine optionale Verknüpfung im Startmenü, und Einstellungen › Info › Arke von diesem PC entfernen (oder `arke --uninstall`) entfernt den Suchdienst, Verknüpfungen, gespeicherte Kennwörter, die Sprungliste, die Daten von Arke und die EXE.
+- **Problem melden** blendet Konto, Profilordner, Computer- und Servernamen (und standardmäßig Dateinamen) aus und zeigt den exakten Text an, bevor er kopiert oder gespeichert wird.
+- Helle und dunkle Designs, Akzentfarben, Unterstützung für Bildschirmleseprogramme, Englisch, vereinfachtes und traditionelles Chinesisch, x64 und ARM64. Keine Telemetrie, eine einzige EXE und abgesehen vom optionalen Suchdienst keine Schreibzugriffe auf die Registrierung, sofern „Ordner in Arke öffnen“ nicht aktiviert wird.
 
-Experimental in this release (tested with automated tests and local test servers, not yet widely
-in real use; feedback in issues is welcome):
+Experimentell in dieser Version (mit automatisierten Tests und lokalen Testservern getestet, noch nicht weit verbreitet im praktischen Einsatz; Feedback in Issues ist willkommen):
 
-- Opening folders in Arke instead of File Explorer (Settings › Startup)
-- SFTP and WebDAV locations
-- "Syncing" and "not synced" cloud badges
-- Handing copies and moves to TeraCopy
-- Releasing a drive when another app ejects it
-- The ARM64 build (cross-compiled, not yet tested on real ARM hardware)
+- Öffnen von Ordnern in Arke anstelle des Datei-Explorers (Einstellungen › Start)
+- SFTP- und WebDAV-Speicherorte
+- Cloud-Badges „Wird synchronisiert“ und „Nicht synchronisiert“
+- Übergabe von Kopier- und Verschiebevorgängen an TeraCopy
+- Freigabe eines Laufwerks, wenn eine andere App es auswirft
+- Der ARM64-Build (cross-kompiliert, noch nicht auf echter ARM-Hardware getestet)

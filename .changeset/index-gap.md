@@ -15,3 +15,18 @@ Search index reliability: when too many changes arrive at once or a folder can't
 
 <!-- zh-CN -->
 搜索索引可靠性：当一次涌入太多更改或文件夹无法完整列出时，Tetra 现在会跨重启记住需要重建，不再让检查点跳过遗漏的更改；部分文件夹列表也不再把没看到的文件标记为已删除。
+
+<!-- de -->
+Zuverlässigkeit des Suchindex: Treffen zu viele Änderungen gleichzeitig ein oder kann ein Ordner nicht vollständig aufgelistet werden, merkt sich Tetra jetzt über Neustarts hinweg, dass eine Neuerstellung erforderlich ist, statt zuzulassen, dass der Prüfpunkt über fehlende Änderungen hinwegspringt; eine unvollständige Ordnerauflistung markiert die nicht erfassten Dateien nicht mehr als gelöscht.
+
+<!-- es -->
+Fiabilidad del índice de búsqueda: cuando llegan demasiados cambios a la vez o no se puede enumerar una carpeta por completo, Tetra ahora recuerda entre reinicios que es necesario reconstruirlo, en lugar de permitir que el punto de control se salte los cambios que faltan; además, un listado parcial de una carpeta ya no marca como eliminados los archivos que no llegó a ver.
+
+<!-- fr -->
+Fiabilité de l’index de recherche : lorsque trop de modifications arrivent en même temps ou qu’un dossier ne peut pas être entièrement énuméré, Tetra mémorise désormais qu’une reconstruction est nécessaire, même après un redémarrage, au lieu de laisser le point de contrôle ignorer les modifications manquantes, et une liste partielle de dossier ne marque plus comme supprimés les fichiers qu’elle n’a pas vus.
+
+<!-- pt-BR -->
+Confiabilidade do índice de pesquisa: quando muitas alterações chegam de uma só vez ou uma pasta não pode ser listada por completo, o Tetra agora mantém registrada a necessidade de reconstrução após reinicializações, em vez de deixar o ponto de verificação avançar além das alterações ausentes, e uma listagem parcial de pasta não marca mais como excluídos os arquivos que não foram vistos.
+
+<!-- ru -->
+Надежность индекса поиска: если одновременно поступает слишком много изменений или папку не удается перечислить полностью, Tetra теперь сохраняет сведения о необходимости перестроения после перезапуска, не позволяя контрольной точке пропустить отсутствующие изменения; частичный список содержимого папки больше не помечает файлы, которые не были в нем обнаружены, как удаленные.

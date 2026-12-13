@@ -19,3 +19,21 @@ to screen readers, which can also adjust them directly.
 
 <!-- zh-CN -->
 精心制作的 Markdown 或 Office 文件不再能让预览卡死或崩溃：过深的引用与列表嵌套会在深度上限后展平，文档表格保留的列数与嵌套深度也有上限。将庞大的剪贴板内容粘贴到文本字段时，现在会在长度上限处停止，不再冻结窗口；图标大小与背景不透明度滑杆也会向屏幕阅读器报告数值，并可由其直接调整。
+
+<!-- de -->
+Eine manipulierte Markdown- oder Office-Datei kann die Vorschau nicht mehr blockieren oder zum Absturz bringen: Tief verschachtelte Zitate und Listen werden jenseits einer Tiefenbegrenzung reduziert, und Dokumenttabellen werden auf eine begrenzte Spaltenzahl und Verschachtelungstiefe beschränkt. Das Einfügen eines sehr großen Zwischenablageinhalts in ein Textfeld stoppt jetzt an einer Längenbegrenzung, statt das Fenster einzufrieren, und die Schieberegler für Symbolgröße und Hintergrunddeckkraft melden Bildschirmlesern ihren numerischen Wert und können von diesen auch direkt angepasst werden.
+
+<!-- es -->
+Un archivo de Markdown u Office manipulado ya no puede hacer que la vista previa deje de responder o se cierre: las citas
+y las listas con anidamiento profundo se aplanan al superar un límite de profundidad, y las tablas de los documentos mantienen un número limitado de columnas y de niveles de anidamiento. Pegar un contenido enorme del Portapapeles en un campo de texto ahora se detiene al alcanzar un límite de longitud, en lugar de
+bloquear la ventana, y los controles deslizantes del tamaño de los iconos y de la opacidad del fondo notifican su valor numérico
+a los lectores de pantalla, que también pueden ajustarlos directamente.
+
+<!-- fr -->
+Un fichier Markdown ou Office spécialement conçu ne peut plus bloquer ou faire planter l’aperçu : les citations et les listes profondément imbriquées sont aplaties au-delà d’une limite de profondeur, et les tableaux des documents conservent un nombre limité de colonnes et de niveaux d’imbrication. Le collage d’un contenu de Presse-papiers volumineux dans un champ de texte s’arrête désormais à une limite de longueur au lieu de bloquer la fenêtre, et les curseurs de taille des icônes et d’opacité de l’arrière-plan indiquent leur valeur numérique aux lecteurs d’écran, qui peuvent aussi les régler directement.
+
+<!-- pt-BR -->
+Um arquivo Markdown ou do Office especialmente criado não pode mais travar ou causar falha na visualização: citações e listas com aninhamento profundo são niveladas após um limite de profundidade, e as tabelas do documento mantêm um número limitado de colunas e de aninhamentos. Colar uma área de transferência enorme em um campo de texto agora para em um limite de comprimento, em vez de congelar a janela, e os controles deslizantes de tamanho do ícone e de opacidade do plano de fundo informam seu valor numérico aos leitores de tela, que também podem ajustá-los diretamente.
+
+<!-- ru -->
+Специально созданный файл Markdown или Office больше не может вызвать зависание или сбой предварительного просмотра: при превышении предельной глубины глубоко вложенные цитаты и списки преобразуются в плоскую структуру, а таблицы документов сохраняют ограниченное число столбцов и уровней вложенности. Вставка большого объема данных из буфера обмена в текстовое поле теперь останавливается при достижении предельной длины вместо зависания окна, а ползунки размера значков и непрозрачности фона сообщают экранным дикторам числовое значение, которое те также могут изменять напрямую.
