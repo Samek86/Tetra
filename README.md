@@ -50,7 +50,7 @@ Group your folders the way you actually work — Work, Media, Design, whatever f
 
 Press **Ctrl+Alt+D** and a small popup asks for a name and a group, just like bookmarking a page in Chrome. Enter confirms, Esc cancels. Already a favorite? The same popup moves it to another group or removes it. (**Ctrl+D** stays Delete, as in Explorer.)
 
-<p align="center"><img src="docs/images-v4/en/favorite-popup.png" alt="Add to favorites popup" width="760"></p>
+<p align="center"><img src="docs/images-v5/en/favorite-popup.png" alt="Add to favorites popup" width="760"></p>
 
 ### 4. Vertical tabs
 

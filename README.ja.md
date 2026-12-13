@@ -50,7 +50,7 @@ Work、Media、Design のように、実際の作業に合わせてフォルダ�
 
 **Ctrl+Alt+D** を押すと、Chrome でブックマークするような小さなポップアップで名前とグループを選べます。Enter で確定、Esc でキャンセル。すでにお気に入りなら、同じポップアップでグループ移動や削除もできます。（**Ctrl+D** はエクスプローラーと同じ削除のままです。）
 
-<p align="center"><img src="docs/images-v4/en/favorite-popup.png" alt="お気に入り追加ポップアップ" width="760"></p>
+<p align="center"><img src="docs/images-v5/en/favorite-popup.png" alt="お気に入り追加ポップアップ" width="760"></p>
 
 ### 4. 縦タブ
 

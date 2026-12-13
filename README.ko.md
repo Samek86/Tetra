@@ -50,7 +50,7 @@ Work, Media, Design처럼 실제 작업에 맞춰 폴더를 그룹으로 묶을 
 
 **Ctrl+Alt+D**를 누르면 크롬에서 북마크하듯 작은 팝업에서 이름과 그룹을 고를 수 있습니다. Enter 확정, Esc 취소. 이미 즐겨찾기라면 같은 팝업에서 그룹 이동이나 제거도 됩니다. (**Ctrl+D**는 탐색기와 같은 삭제 그대로입니다.)
 
-<p align="center"><img src="docs/images-v4/en/favorite-popup.png" alt="즐겨찾기 추가 팝업" width="760"></p>
+<p align="center"><img src="docs/images-v5/en/favorite-popup.png" alt="즐겨찾기 추가 팝업" width="760"></p>
 
 ### 4. 세로 탭
 
