@@ -58,35 +58,41 @@ Tabs run down the left edge, where folder names stay readable no matter how many
 
 <p align="center"><img src="docs/images-v3/en/photos.png" alt="Vertical tabs and photo wall" width="760"></p>
 
-### 5. A folder tree that follows you
+### 5. Tab colors and lock
+
+Right-click a tab to give it one of eight colors, so the tabs you live in stand out at a glance. The same menu locks a tab: a locked tab stays at the top of the list, keeps its folder (opening another folder goes beside it), and is spared by Ctrl+W, Close other tabs, and Close all tabs. Colors and locks are saved with the session.
+
+<p align="center"><img src="docs/images-v3/en/tab-colors.png" alt="Colored and locked tabs" width="760"></p>
+
+### 6. A folder tree that follows you
 
 Press **Ctrl+Shift+E** (or use the gear menu) to show one folder tree beside the tabs. There is only one tree, and it follows the active pane — switch panes and it re-expands to that folder. Click a folder in the tree and the active pane goes there. Off by default.
 
 <p align="center"><img src="docs/images-v2/en/tree.png" alt="Folder tree panel" width="760"></p>
 
-### 6. File basket
+### 7. File basket
 
 Collect files from anywhere into a small always-on-top basket, then copy or move them together into any pane. Drag files onto the basket window, or add the current selection from the menu. The basket stays above other windows while you work.
 
 <p align="center"><img src="docs/images-v2/en/basket.png" alt="File basket" width="760"></p>
 
-### 7. Folder compare
+### 8. Folder compare
 
 Press **Ctrl+Shift+D** to compare two folders side by side. Files are badged Newer, Older, or Only here, and the footer counts what differs so you can select and sync in one go.
 
 <p align="center"><img src="docs/images-v2/en/compare.png" alt="Folder compare" width="760"></p>
 
-### 8. Built for speed, on Arke
+### 9. Built for speed, on Arke
 
 Tetra is written in Rust on top of Arke, a fast GPUI file explorer with its own index service for instant search and Quick Look previews. The speed is Arke's; the four panes, favorite groups, tree, and basket are what Tetra adds.
 
-### 9. Dark theme and your accent color
+### 10. Dark theme and your accent color
 
 Light and dark themes with the Tetra teal accent (`#0F766E` light / `#2DD4BF` dark) — or pick your own accent color and the split buttons, selection, and highlights follow it.
 
 <p align="center"><img src="docs/images-v2/en/dark.png" alt="Dark theme" width="760"></p>
 
-### 10. Set up in seconds, in 11 languages
+### 11. Set up in seconds, in 11 languages
 
 First run asks a few things — which file manager you come from, appearance, folder opening, quick-access import — and shows what Tetra adds. Pick your language right there; the whole UI switches instantly.
 
