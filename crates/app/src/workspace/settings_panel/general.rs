@@ -13,21 +13,23 @@ use crate::assets::Icon;
 use crate::settings::Language;
 use crate::theme;
 
-/// The languages, the system's first. Language names are written in their own language, so every
-/// locale uses the same strings.
+/// The languages in the order every language picker shows them: the system's first, then
+/// English, Japanese, Korean and Chinese, then the rest. Language names are written in their
+/// own language, so every locale uses the same strings. The welcome page's tiles read this
+/// same list, so the two pickers cannot drift apart.
 pub(super) fn language_options() -> [(Language, Cow<'static, str>); 11] {
     [
         (Language::System, t!("settings.language_system")),
-        (Language::ZhTw, t!("settings.language_zh")),
-        (Language::ZhCn, t!("settings.language_zh_cn")),
         (Language::En, t!("settings.language_en")),
         (Language::Ja, t!("settings.language_ja")),
+        (Language::Ko, t!("settings.language_ko")),
+        (Language::ZhTw, t!("settings.language_zh")),
+        (Language::ZhCn, t!("settings.language_zh_cn")),
         (Language::De, t!("settings.language_de")),
         (Language::Es, t!("settings.language_es")),
         (Language::PtBr, t!("settings.language_pt_br")),
         (Language::Ru, t!("settings.language_ru")),
         (Language::Fr, t!("settings.language_fr")),
-        (Language::Ko, t!("settings.language_ko")),
     ]
 }
 
@@ -70,4 +72,32 @@ pub(super) fn backup(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElemen
         body,
         cx,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every picker (Settings, the welcome page) shows this order: the system first, then
+    /// English, Japanese, Korean, Chinese, then the rest.
+    #[test]
+    fn language_options_order() {
+        let order: Vec<Language> = language_options().into_iter().map(|(l, _)| l).collect();
+        assert_eq!(
+            order,
+            [
+                Language::System,
+                Language::En,
+                Language::Ja,
+                Language::Ko,
+                Language::ZhTw,
+                Language::ZhCn,
+                Language::De,
+                Language::Es,
+                Language::PtBr,
+                Language::Ru,
+                Language::Fr,
+            ]
+        );
+    }
 }

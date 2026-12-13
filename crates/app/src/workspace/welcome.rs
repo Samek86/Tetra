@@ -740,32 +740,9 @@ impl WelcomePage {
 
     /// Tetra's own features, and the language: shown on the first screen, not folded away.
     fn features(&self, s: &Settings, window: &Window) -> AnyElement {
-        let options = [
-            Language::System,
-            Language::ZhTw,
-            Language::ZhCn,
-            Language::En,
-            Language::Ja,
-            Language::De,
-            Language::Es,
-            Language::PtBr,
-            Language::Ru,
-            Language::Fr,
-            Language::Ko,
-        ];
-        let labels = [
-            t!("settings.language_system"),
-            t!("settings.language_zh"),
-            t!("settings.language_zh_cn"),
-            t!("settings.language_en"),
-            t!("settings.language_ja"),
-            t!("settings.language_de"),
-            t!("settings.language_es"),
-            t!("settings.language_pt_br"),
-            t!("settings.language_ru"),
-            t!("settings.language_fr"),
-            t!("settings.language_ko"),
-        ];
+        // The settings picker's list, so both show the languages in the same order.
+        let (options, labels): (Vec<Language>, Vec<Cow<'static, str>>) =
+            panel::language_options().into_iter().unzip();
         let language = labelled(
             t!("settings.language"),
             self.tiles(

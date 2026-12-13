@@ -62,6 +62,8 @@ mod tiles;
 use registry::{PAGES, PageDef};
 
 pub(crate) use rows::flyout_switch;
+// The welcome page's language tiles show the settings picker's list, in its order.
+pub(in crate::workspace) use general::language_options;
 // The About page's removal card is the only user outside; it is Windows-only.
 #[cfg(windows)]
 pub(in crate::workspace) use rows::card;
