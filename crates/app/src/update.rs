@@ -108,13 +108,13 @@ pub(crate) enum UpdateError {
     #[error("{}", t!("update.no_source"))]
     NoSource,
     /// This build's own version does not parse.
-    #[error("version")]
+    #[error("{}", t!("update.bad_version"))]
     BadVersion,
     /// `LOCALAPPDATA` is not set, so there is nowhere to download to.
-    #[error("LOCALAPPDATA")]
+    #[error("{}", t!("update.no_updates_dir"))]
     NoUpdatesDir,
     /// The release list or a file could not be fetched.
-    #[error(transparent)]
+    #[error("{}", http_error_text(.0))]
     Http(#[from] crate::platform::http::HttpError),
     /// A download file could not be created, read or moved.
     #[error("{0}")]
@@ -127,10 +127,10 @@ pub(crate) enum UpdateError {
     #[error("{}", t!("update.bad_signature"))]
     BadSignature,
     /// A release asset URL isn't one of GitHub's HTTPS download hosts on the direct path.
-    #[error("update download is not from GitHub")]
+    #[error("{}", t!("update.bad_asset_url"))]
     BadAssetUrl,
     /// The download passed the release's declared size, or the hard ceiling when it has none.
-    #[error("update download is too large")]
+    #[error("{}", t!("update.too_large"))]
     TooLarge,
     /// The running exe could not be swapped for the new one.
     #[error("{}", t!("update.cannot_replace", error = .0))]
@@ -138,6 +138,18 @@ pub(crate) enum UpdateError {
     /// The new exe didn't start, so the running version went back in place.
     #[error("{}", t!("update.rolled_back", error = .0))]
     NotStarted(#[source] std::io::Error),
+}
+
+/// The text shown for an HTTP failure: the platform's own words for the system stack's
+/// errors, Tetra's words (in the UI language) for the ones it decides itself.
+fn http_error_text(error: &crate::platform::http::HttpError) -> String {
+    use crate::platform::http::HttpError;
+    match error {
+        HttpError::NotHttps { url } => t!("update.http_not_https", url = url).into_owned(),
+        HttpError::BadUrl { url } => t!("update.http_bad_url", url = url).into_owned(),
+        HttpError::Stopped => t!("update.http_stopped").into_owned(),
+        other => other.to_string(),
+    }
 }
 
 /// Ceiling for an exe download whose size the release doesn't say (the Atom feed has no sizes).
@@ -1407,7 +1419,7 @@ pub(crate) fn roll_back(exe: &Path) -> std::io::Result<()> {
     if !old.is_file() {
         return Err(std::io::Error::new(
             std::io::ErrorKind::NotFound,
-            "the previous version is gone",
+            t!("update.previous_gone").into_owned(),
         ));
     }
     std::fs::remove_file(exe)?;

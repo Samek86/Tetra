@@ -548,6 +548,19 @@ fn after_restore(step: Step, restore_failed: bool) -> Step {
     }
 }
 
+/// The text shown when the elevated service removal could not run: the system's words for a
+/// launch failure (a declined approval prompt included), Tetra's words, in the UI language,
+/// for the rest.
+fn elevate_error_text(err: &crate::platform::windows::ElevateError) -> String {
+    use crate::platform::windows::ElevateError;
+    match err {
+        ElevateError::Launch(_) => err.to_string(),
+        ElevateError::NoProcess => t!("uninstall.elevate_no_process").into_owned(),
+        ElevateError::NoSystemDirectory => t!("uninstall.elevate_no_system_dir").into_owned(),
+        ElevateError::TimedOut => t!("uninstall.elevate_timed_out").into_owned(),
+    }
+}
+
 fn io_error(err: &std::io::Error) -> Outcome {
     Outcome::Failed(err.to_string())
 }
@@ -580,7 +593,7 @@ fn run_step(step: &Step, exe: &Path) -> Outcome {
             match crate::platform::windows::run_elevated(exe, "--indexd uninstall") {
                 Ok(0) => Outcome::Done(None),
                 Ok(code) => Outcome::Failed(t!("uninstall.exit_code", code = code).into_owned()),
-                Err(err) => Outcome::Failed(err.to_string()),
+                Err(err) => Outcome::Failed(elevate_error_text(&err)),
             }
         }
         Step::RestoreFolderHandler { settings } => {

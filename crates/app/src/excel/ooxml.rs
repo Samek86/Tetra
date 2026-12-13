@@ -11,6 +11,8 @@ use std::io::{Read, Write};
 
 use std::path::Path;
 
+use rust_i18n::t;
+
 /// What the tidy should change. Each flag is one checkbox.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct TidyOptions {
@@ -22,6 +24,91 @@ pub(crate) struct TidyOptions {
 impl TidyOptions {
     pub(crate) fn changes_files(self) -> bool {
         self.selection_a1 || self.zoom_100 || self.first_sheet
+    }
+}
+
+/// Why a workbook could not be tidied. The toast shows [`TidyError::message`], in the UI
+/// language; the variants keep the detail (a part name, the inflate error) untranslated.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum TidyError {
+    /// A part to rewrite is encrypted.
+    Encrypted(String),
+    /// The first local header starts past the end of the file.
+    LocalHeaderPastEnd,
+    /// An unchanged entry's bytes run past the end of the file.
+    EntryTruncated(String),
+    /// The rewritten package would not fit the zip fields.
+    TooLargeToRewrite,
+    /// A rewritten part would not fit the zip fields.
+    PartTooLarge(String),
+    /// A central directory entry is cut short.
+    CdEntryTruncated,
+    /// A central directory extra field is cut short.
+    CdExtraTruncated,
+    /// The zip64 offset in a central directory entry could not be patched.
+    Zip64Offset,
+    /// No end-of-central-directory record: not a zip archive.
+    NotZip,
+    /// The zip64 locator is missing.
+    Zip64LocatorMissing,
+    /// The zip64 record is missing.
+    Zip64RecordMissing,
+    /// The central directory is cut short.
+    CdTruncated,
+    /// Zip entries overlap each other.
+    EntriesOverlap,
+    /// A part's local header is cut short.
+    LocalHeaderTruncated(String),
+    /// A part does not start with a zip local header.
+    NotZipEntry(String),
+    /// A part's compressed bytes run past the end of the file.
+    PartTruncated(String),
+    /// A part uses a compression method other than store or deflate.
+    UnsupportedCompression,
+    /// Inflating a part failed, with the decoder's error.
+    InflateFailed(String),
+    /// Inflating a part passed the size limit.
+    InflateTooLarge,
+}
+
+impl TidyError {
+    /// The detail text for the tidy toast, in the UI language.
+    pub(crate) fn message(&self) -> String {
+        match self {
+            Self::Encrypted(name) => t!("excel.tidy_error.encrypted", name = name).into_owned(),
+            Self::LocalHeaderPastEnd => t!("excel.tidy_error.local_header_past_end").into_owned(),
+            Self::EntryTruncated(name) => {
+                t!("excel.tidy_error.entry_truncated", name = name).into_owned()
+            }
+            Self::TooLargeToRewrite => t!("excel.tidy_error.too_large_to_rewrite").into_owned(),
+            Self::PartTooLarge(name) => {
+                t!("excel.tidy_error.part_too_large", name = name).into_owned()
+            }
+            Self::CdEntryTruncated => t!("excel.tidy_error.cd_entry_truncated").into_owned(),
+            Self::CdExtraTruncated => t!("excel.tidy_error.cd_extra_truncated").into_owned(),
+            Self::Zip64Offset => t!("excel.tidy_error.zip64_offset").into_owned(),
+            Self::NotZip => t!("excel.tidy_error.not_zip").into_owned(),
+            Self::Zip64LocatorMissing => t!("excel.tidy_error.zip64_locator_missing").into_owned(),
+            Self::Zip64RecordMissing => t!("excel.tidy_error.zip64_record_missing").into_owned(),
+            Self::CdTruncated => t!("excel.tidy_error.cd_truncated").into_owned(),
+            Self::EntriesOverlap => t!("excel.tidy_error.entries_overlap").into_owned(),
+            Self::LocalHeaderTruncated(name) => {
+                t!("excel.tidy_error.local_header_truncated", name = name).into_owned()
+            }
+            Self::NotZipEntry(name) => {
+                t!("excel.tidy_error.not_zip_entry", name = name).into_owned()
+            }
+            Self::PartTruncated(name) => {
+                t!("excel.tidy_error.part_truncated", name = name).into_owned()
+            }
+            Self::UnsupportedCompression => {
+                t!("excel.tidy_error.unsupported_compression").into_owned()
+            }
+            Self::InflateFailed(error) => {
+                t!("excel.tidy_error.inflate_failed", error = error).into_owned()
+            }
+            Self::InflateTooLarge => t!("excel.tidy_error.inflate_failed_plain").into_owned(),
+        }
     }
 }
 
@@ -133,7 +220,7 @@ struct ZipFile {
 }
 
 /// Apply `opt` to an OOXML package. The bytes are a zip archive.
-pub(crate) fn tidy_package(input: &[u8], opt: TidyOptions) -> Result<Vec<u8>, String> {
+pub(crate) fn tidy_package(input: &[u8], opt: TidyOptions) -> Result<Vec<u8>, TidyError> {
     if !opt.changes_files() {
         return Ok(input.to_vec());
     }
@@ -150,7 +237,7 @@ pub(crate) fn tidy_package(input: &[u8], opt: TidyOptions) -> Result<Vec<u8>, St
             continue;
         };
         if entry.flags & 1 != 0 {
-            return Err(format!("{} is encrypted", entry.name));
+            return Err(TidyError::Encrypted(entry.name.clone()));
         }
         let raw = compressed(input, entry)?;
         let xml = inflate(entry.method, raw, entry.uncomp_size)?;
@@ -254,7 +341,7 @@ fn parts_equal(entry: &str, target: &str) -> bool {
     false
 }
 
-fn first_sheet_part(file: &[u8], zip: &ZipFile) -> Result<Option<String>, String> {
+fn first_sheet_part(file: &[u8], zip: &ZipFile) -> Result<Option<String>, TidyError> {
     let book = zip
         .entries
         .iter()
@@ -353,14 +440,14 @@ fn resolve_target(target: &str) -> String {
     parts.join("/")
 }
 
-fn rebuild(file: &[u8], zip: &ZipFile, changed: &[Option<Vec<u8>>]) -> Result<Vec<u8>, String> {
+fn rebuild(file: &[u8], zip: &ZipFile, changed: &[Option<Vec<u8>>]) -> Result<Vec<u8>, TidyError> {
     let mut order: Vec<usize> = (0..zip.entries.len()).collect();
     order.sort_by_key(|&i| zip.entries[i].local_off);
     let first_off = order
         .first()
         .map_or(zip.cd_off, |&i| zip.entries[i].local_off) as usize;
     if first_off > file.len() {
-        return Err("zip local header is past the end".into());
+        return Err(TidyError::LocalHeaderPastEnd);
     }
     let mut out = Vec::with_capacity(file.len());
     out.extend_from_slice(&file[..first_off]);
@@ -374,7 +461,7 @@ fn rebuild(file: &[u8], zip: &ZipFile, changed: &[Option<Vec<u8>>]) -> Result<Ve
             let start = entry.local_off as usize;
             let end = entry.span_end as usize;
             let Some(span) = file.get(start..end) else {
-                return Err(format!("zip entry {} is truncated", entry.name));
+                return Err(TidyError::EntryTruncated(entry.name.clone()));
             };
             out.extend_from_slice(span);
         }
@@ -392,7 +479,7 @@ fn rebuild(file: &[u8], zip: &ZipFile, changed: &[Option<Vec<u8>>]) -> Result<Ve
     }
     let cd_len = out.len() as u64 - cd_pos;
     if zip.entries.len() > 0xFFFF || cd_len > u64::from(u32::MAX) || cd_pos > u64::from(u32::MAX) {
-        return Err("workbook is too large to rewrite".into());
+        return Err(TidyError::TooLargeToRewrite);
     }
     out.extend(eocd(
         zip.entries.len() as u16,
@@ -403,10 +490,10 @@ fn rebuild(file: &[u8], zip: &ZipFile, changed: &[Option<Vec<u8>>]) -> Result<Ve
     Ok(out)
 }
 
-fn local_bytes(entry: &Entry, xml: &[u8]) -> Result<Vec<u8>, String> {
+fn local_bytes(entry: &Entry, xml: &[u8]) -> Result<Vec<u8>, TidyError> {
     let (method, data) = pack(xml);
     if data.len() > u32::MAX as usize || xml.len() > u32::MAX as usize {
-        return Err(format!("{} is too large", entry.name));
+        return Err(TidyError::PartTooLarge(entry.name.clone()));
     }
     let flags = entry.flags & !0x0001 & !0x0008;
     let need: u16 = if method == 0 { 10 } else { 20 };
@@ -427,13 +514,13 @@ fn local_bytes(entry: &Entry, xml: &[u8]) -> Result<Vec<u8>, String> {
     Ok(v)
 }
 
-fn cd_bytes(entry: &Entry, xml: &[u8], offset: u64) -> Result<Vec<u8>, String> {
+fn cd_bytes(entry: &Entry, xml: &[u8], offset: u64) -> Result<Vec<u8>, TidyError> {
     if offset > u64::from(u32::MAX) {
-        return Err("workbook is too large to rewrite".into());
+        return Err(TidyError::TooLargeToRewrite);
     }
     let (method, data) = pack(xml);
     if data.len() > u32::MAX as usize || xml.len() > u32::MAX as usize {
-        return Err(format!("{} is too large", entry.name));
+        return Err(TidyError::PartTooLarge(entry.name.clone()));
     }
     let flags = entry.flags & !0x0001 & !0x0008;
     let need: u16 = if method == 0 { 10 } else { 20 };
@@ -491,15 +578,15 @@ fn eocd(count: u16, cd_len: u32, cd_off: u32, comment: &[u8]) -> Vec<u8> {
     v
 }
 
-fn patch_cd_offset(raw: &[u8], offset: u64) -> Result<Vec<u8>, String> {
+fn patch_cd_offset(raw: &[u8], offset: u64) -> Result<Vec<u8>, TidyError> {
     if raw.len() < 46 || le_u32(&raw[0..4]) != 0x0201_4b50 {
-        return Err("central directory entry is truncated".into());
+        return Err(TidyError::CdEntryTruncated);
     }
     let mut out = raw.to_vec();
     let off32 = le_u32(&out[42..46]);
     if off32 != 0xFFFF_FFFF {
         if offset > u64::from(u32::MAX) {
-            return Err("workbook is too large to rewrite".into());
+            return Err(TidyError::TooLargeToRewrite);
         }
         out[42..46].copy_from_slice(&(offset as u32).to_le_bytes());
         return Ok(out);
@@ -509,7 +596,7 @@ fn patch_cd_offset(raw: &[u8], offset: u64) -> Result<Vec<u8>, String> {
     let extra_at = 46 + name_len;
     let extra_end = extra_at + extra_len;
     if extra_end > out.len() {
-        return Err("central directory extra field is truncated".into());
+        return Err(TidyError::CdExtraTruncated);
     }
     let uncomp32 = le_u32(&out[24..28]);
     let comp32 = le_u32(&out[20..24]);
@@ -537,16 +624,16 @@ fn patch_cd_offset(raw: &[u8], offset: u64) -> Result<Vec<u8>, String> {
         let _ = disk;
     }
     if !patched {
-        return Err("zip64 offset could not be updated".into());
+        return Err(TidyError::Zip64Offset);
     }
     Ok(out)
 }
 
-fn parse_zip(file: &[u8]) -> Result<ZipFile, String> {
-    let eocd_at = find_eocd(file).ok_or_else(|| "not a zip archive".to_string())?;
+fn parse_zip(file: &[u8]) -> Result<ZipFile, TidyError> {
+    let eocd_at = find_eocd(file).ok_or(TidyError::NotZip)?;
     let eocd = &file[eocd_at..];
     if eocd.len() < 22 {
-        return Err("not a zip archive".into());
+        return Err(TidyError::NotZip);
     }
     let mut count = u64::from(le_u16(&eocd[10..12]));
     let mut cd_len = u64::from(le_u32(&eocd[12..16]));
@@ -556,33 +643,31 @@ fn parse_zip(file: &[u8]) -> Result<ZipFile, String> {
     if count == 0xFFFF || cd_off == 0xFFFF_FFFF || cd_len == 0xFFFF_FFFF {
         let loc = eocd_at
             .checked_sub(20)
-            .ok_or_else(|| "zip64 locator is missing".to_string())?;
+            .ok_or(TidyError::Zip64LocatorMissing)?;
         let locb = file
             .get(loc..loc + 20)
-            .ok_or_else(|| "zip64 locator is missing".to_string())?;
+            .ok_or(TidyError::Zip64LocatorMissing)?;
         if le_u32(&locb[0..4]) != 0x0706_4b50 {
-            return Err("zip64 locator is missing".into());
+            return Err(TidyError::Zip64LocatorMissing);
         }
         let zoff = le_u64(&locb[8..16]) as usize;
-        let z = file
-            .get(zoff..)
-            .ok_or_else(|| "zip64 record is missing".to_string())?;
+        let z = file.get(zoff..).ok_or(TidyError::Zip64RecordMissing)?;
         if z.len() < 56 || le_u32(&z[0..4]) != 0x0606_4b50 {
-            return Err("zip64 record is missing".into());
+            return Err(TidyError::Zip64RecordMissing);
         }
         count = le_u64(&z[32..40]);
         cd_len = le_u64(&z[40..48]);
         cd_off = le_u64(&z[48..56]);
     }
     if cd_off as usize + cd_len as usize > file.len() {
-        return Err("central directory is truncated".into());
+        return Err(TidyError::CdTruncated);
     }
     let cd = &file[cd_off as usize..cd_off as usize + cd_len as usize];
     let mut entries = Vec::new();
     let mut p = 0usize;
     while entries.len() < count as usize {
         if p + 46 > cd.len() || le_u32(&cd[p..p + 4]) != 0x0201_4b50 {
-            return Err("central directory is truncated".into());
+            return Err(TidyError::CdTruncated);
         }
         let made = le_u16(&cd[p + 4..p + 6]);
         let flags = le_u16(&cd[p + 8..p + 10]);
@@ -599,7 +684,7 @@ fn parse_zip(file: &[u8]) -> Result<ZipFile, String> {
         let mut local_off = u64::from(le_u32(&cd[p + 42..p + 46]));
         let rec_len = 46 + name_len + extra_len + comment_len;
         if p + rec_len > cd.len() {
-            return Err("central directory is truncated".into());
+            return Err(TidyError::CdTruncated);
         }
         let name_bytes = cd[p + 46..p + 46 + name_len].to_vec();
         let extra = &cd[p + 46 + name_len..p + 46 + name_len + extra_len];
@@ -633,7 +718,7 @@ fn parse_zip(file: &[u8]) -> Result<ZipFile, String> {
     for (n, &i) in order.iter().enumerate() {
         let end = order.get(n + 1).map_or(cd_off, |&j| entries[j].local_off);
         if end < entries[i].local_off {
-            return Err("zip entries overlap".into());
+            return Err(TidyError::EntriesOverlap);
         }
         entries[i].span_end = end;
     }
@@ -688,44 +773,44 @@ fn find_eocd(file: &[u8]) -> Option<usize> {
     }
 }
 
-fn compressed<'a>(file: &'a [u8], entry: &Entry) -> Result<&'a [u8], String> {
+fn compressed<'a>(file: &'a [u8], entry: &Entry) -> Result<&'a [u8], TidyError> {
     let off = entry.local_off as usize;
     let h = file
         .get(off..off + 30)
-        .ok_or_else(|| format!("{} local header is truncated", entry.name))?;
+        .ok_or_else(|| TidyError::LocalHeaderTruncated(entry.name.clone()))?;
     if le_u32(&h[0..4]) != 0x0403_4b50 {
-        return Err(format!("{} is not a zip entry", entry.name));
+        return Err(TidyError::NotZipEntry(entry.name.clone()));
     }
     let name_len = le_u16(&h[26..28]) as usize;
     let extra_len = le_u16(&h[28..30]) as usize;
     let start = off + 30 + name_len + extra_len;
     let end = start + entry.comp_size as usize;
     file.get(start..end)
-        .ok_or_else(|| format!("{} is truncated", entry.name))
+        .ok_or_else(|| TidyError::PartTruncated(entry.name.clone()))
 }
 
-fn inflate(method: u16, data: &[u8], _uncomp: u64) -> Result<Vec<u8>, String> {
+fn inflate(method: u16, data: &[u8], _uncomp: u64) -> Result<Vec<u8>, TidyError> {
     match method {
         0 => Ok(data.to_vec()),
         8 => inflate_raw(data),
-        _ => Err("unsupported zip compression".into()),
+        _ => Err(TidyError::UnsupportedCompression),
     }
 }
 
 /// Inflate a zip method 8 block, refusing a part larger than [`MAX_PART`].
-fn inflate_raw(data: &[u8]) -> Result<Vec<u8>, String> {
+fn inflate_raw(data: &[u8]) -> Result<Vec<u8>, TidyError> {
     let mut dec = flate2::read::DeflateDecoder::new(data);
     let mut out = Vec::new();
     let mut buf = [0u8; 8192];
     loop {
         let n = dec
             .read(&mut buf)
-            .map_err(|err| format!("could not inflate a workbook part: {err}"))?;
+            .map_err(|err| TidyError::InflateFailed(err.to_string()))?;
         if n == 0 {
             break;
         }
         if out.len().saturating_add(n) > MAX_PART {
-            return Err("could not inflate a workbook part".into());
+            return Err(TidyError::InflateTooLarge);
         }
         out.extend_from_slice(&buf[..n]);
     }

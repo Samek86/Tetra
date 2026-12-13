@@ -80,6 +80,9 @@ pub enum PlatformError {
     /// Error text a helper process reported.
     #[error("{0}")]
     Host(String),
+    /// A helper process could not read the request it was sent.
+    #[error("bad request")]
+    BadRequest,
     /// A request to a helper process could not be encoded.
     #[error("{0}")]
     Encode(#[source] serde_json::Error),
