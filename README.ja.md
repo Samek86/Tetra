@@ -1,107 +1,125 @@
-<p align="center"><img src="crates/app/assets/brand/tetra.svg" width="112" alt="Tetra ロゴ"></p>
+<p align="center"><img src="crates/app/assets/brand/tetra.svg" width="96" alt="Tetra"></p>
 
 <h1 align="center">Tetra</h1>
 
-<p align="center"><b>最大4ペインの Windows ファイルエクスプローラー。</b><br>
-Rust、GPUI、実行ファイルひとつ。</p>
+<p align="center">Windows 向けの高速マルチペインファイルエクスプローラー。</p>
+
+<p align="center"><a href="https://github.com/Samek86/Tetra/releases"><img src="https://img.shields.io/badge/Windows%20版をダウンロード-0F766E?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 版をダウンロード"></a></p>
+
+> **Tetra は [Koimsurai](https://github.com/Koimsurai) さんの [Arke](https://github.com/Koimsurai/Arke) のフォークです。** オリジナルリポジトリ: **https://github.com/Koimsurai/Arke**
+
+高速で丁寧に作られたファイルエクスプローラーを AGPL-3.0 で公開してくださった Arke の作者と貢献者の皆さまに感謝します。Tetra は Arke があったからこそ生まれました。Arke の著作権表示、`LICENSE`、サードパーティ通知ファイルはそのまま維持しています。
 
 <p align="center">
-  <a href="https://github.com/Samek86/Tetra/releases"><img src="https://img.shields.io/github/v/release/Samek86/Tetra?include_prereleases&label=release&color=0F766E" alt="最新リリース"></a>
-  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-14343A" alt="Windows 10 / 11">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-14343A" alt="AGPL-3.0"></a>
+  <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-14343A" alt="Platform: Windows 10 | 11">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-14343A" alt="License: AGPL-3.0"></a>
+  <img src="https://img.shields.io/badge/language-Rust-14343A" alt="Language: Rust">
+  <a href="https://github.com/Samek86/Tetra/releases"><img src="https://img.shields.io/github/v/release/Samek86/Tetra?include_prereleases&label=release&color=0F766E" alt="Latest release"></a>
 </p>
+
+<p align="center">[English](README.md) | **日本語** | [한국어](README.ko.md)</p>
 
 <p align="center">
-  <a href="README.md">English</a> · <b>日本語</b> · <a href="README.ko.md">한국어</a>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images-v1/en/dark.webp">
+    <img src="docs/images-v1/en/hero.webp" alt="Tetra メインウィンドウ、4ペイン" width="860">
+  </picture>
 </p>
 
-> **Tetra は [Koimsurai](https://github.com/Koimsurai) さんの
-> [Arke](https://github.com/Koimsurai/Arke) のフォークです。**
-> オリジナルリポジトリ: **https://github.com/Koimsurai/Arke**
->
-> 高速で丁寧に作られたファイルエクスプローラーを AGPL-3.0 で公開して
-> くださった Arke の作者と貢献者の皆さまに感謝します。Tetra は Arke が
-> あったからこそ生まれました。Arke の著作権表示、`LICENSE`、サードパーティ
-> 通知ファイルはそのまま維持しています。
+Tetra は Arke の速さと完成度を保ちながら、マルチペインのパワーツールとして育てています。1タブに最大4フォルダ、ブラウザのブックマークのように整理できるお気に入り、そして作者の以前のエクスプローラー（Panegrid / Maguro）で便利だった機能を取り戻しました。
 
-<p align="center"><img src=".github/assets/tetra-hero.webp" alt="Tetra メインウィンドウ" width="860"></p>
+インストーラー不要、実行ファイルひとつ。設定は `%APPDATA%\Tetra` に置くので、インストール済みの Arke には触れません。更新はこのリポジトリのリリースから取得し、確認は1日最大1回、内蔵キーによる minisign 署名が有効な場合のみインストールされます。
 
-<p align="center"><a href=".github/assets/tetra-promo-ja.mp4"><img src=".github/assets/tetra-promo-ja.jpg" alt="60秒の紹介動画を見る" width="300"></a><br>
-<b>▶ 60秒の紹介動画を見る</b>（<a href=".github/assets/tetra-promo-en.mp4">英語版</a>もあります）</p>
+## 機能
 
-## Tetra が加えるもの
+### 1. 1タブに最大4ペイン
 
-Arke の速さと完成度を保ちながら、マルチペインのパワーツールとして育てています。
+タブを1、横2、縦2、2×2、3ペインに分割できます。タイトルバーの **→** と **↓** ボタンでアクティブなペインを右や下に複製でき、アクセントカラーで見つけやすくしています。各ペインがフォルダ・表示・選択を個別に保持します。
 
-- **最大4ペイン** — 1、横2、縦2、2×2、3ペインを1タブに
-- **自由なお気に入り** — 実際の作業に合わせて組めるグループ
-- **Panegrid/Maguro からの移植** — 作者の以前のエクスプローラーの機能をひとつに
-- **ティールのアイデンティティ** — Tetra ティール（ライト `#0F766E` / ダーク
-  `#2DD4BF`）と Pretendard JP
-- **署名付き自動アップデート** — このリポジトリのリリースから取得し、内蔵
-  キーの minisign 署名が有効な場合のみインストール
+<p align="center"><img src="docs/images-v1/en/hero.webp" alt="1タブに4ペイン" width="760"></p>
 
-専用インデックスサービスによる即時検索、Quick Look プレビュー、分割比較、
-テーマ、ポータブルな単一実行ファイルなど、Arke の良さはそのままです。
+<p align="center"><img src="docs/images-v1/en/panes.webp" alt="3ペインレイアウト" width="760"></p>
 
-<table>
-  <tr>
-    <td><img src=".github/assets/tetra-hero.webp" alt="4ペインを1タブに"></td>
-    <td><img src=".github/assets/tetra-photos.webp" alt="フォトウォール"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>4ペインを1タブに</sub></td>
-    <td align="center"><sub>フォトウォール</sub></td>
-  </tr>
-  <tr>
-    <td><img src=".github/assets/tetra-dark.webp" alt="ダークテーマの分割表示"></td>
-    <td><img src=".github/assets/tetra-design.webp" alt="アイコングリッド"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>ダークテーマの分割表示</sub></td>
-    <td align="center"><sub>アイコングリッド</sub></td>
-  </tr>
-</table>
+### 2. ブラウザのブックマークのようなお気に入り
 
-<sub>スクリーンショットはデモライブラリを使って Tetra 自身で撮影しました。</sub>
+Work、Media、Design のように、実際の作業に合わせてフォルダをグループ化できます。グループはペイン上のチップとして並び、クリックで移動。並べ替え・名前変更・入れ子も自由です。
+
+<p align="center"><img src="docs/images-v1/en/favorites.webp" alt="お気に入りグループ" width="760"></p>
+
+### 3. Ctrl+Alt+D でお気に入りに追加
+
+**Ctrl+Alt+D** を押すと、Chrome でブックマークするような小さなポップアップで名前とグループを選べます。Enter で確定、Esc でキャンセル。すでにお気に入りなら、同じポップアップでグループ移動や削除もできます。（**Ctrl+D** はエクスプローラーと同じ削除のままです。）
+
+<p align="center"><img src="docs/images-v1/en/favorite-popup.webp" alt="お気に入り追加ポップアップ" width="760"></p>
+
+### 4. 縦タブ
+
+タブは左端に縦に並ぶので、何枚開いてもフォルダ名が読めます。現在地はアクセントカラーのタブひとつだけが示し、他は静かにしています。
+
+<p align="center"><img src="docs/images-v1/en/photos.webp" alt="縦タブと写真ウォール" width="760"></p>
+
+### 5. ついてくるフォルダツリー
+
+**Ctrl+Shift+E**（または歯車メニュー）で、タブの横にフォルダツリーを表示します。ツリーはひとつだけで、アクティブなペインについてきます。ペインを切り替えるとそのフォルダまで展開し直します。ツリーでフォルダをクリックするとアクティブなペインが移動します。既定はオフです。
+
+<p align="center"><img src="docs/images-v1/en/tree.webp" alt="フォルダツリーパネル" width="760"></p>
+
+### 6. ファイルバスケット
+
+あちこちのファイルを小さな最前面バスケットに集めて、まとめて任意のペインへコピー・移動できます。バスケットウィンドウへドラッグ＆ドロップするか、メニューから選択中のファイルを追加します。作業中もバスケットは他のウィンドウの上に残ります。
+
+<p align="center"><img src="docs/images-v1/en/basket.webp" alt="ファイルバスケット" width="760"></p>
+
+### 7. フォルダ比較
+
+**Ctrl+Shift+D** で2つのフォルダを並べて比較できます。ファイルには Newer / Older / Only here のバッジが付き、フッターに差分の数が表示されるので、まとめて選択して同期できます。
+
+<p align="center"><img src="docs/images-v1/en/compare.webp" alt="フォルダ比較" width="760"></p>
+
+### 8. Arke ベースの速さ
+
+Tetra は Rust 製で、高速な GPUI ファイルエクスプローラー Arke の上に作られています。独自のインデックスサービスによる即時検索や Quick Look プレビューもそのまま。速さは Arke のもの、4ペイン・お気に入りグループ・ツリー・バスケットが Tetra の追加です。
+
+### 9. ダークテーマとアクセントカラー
+
+ライト／ダークテーマに Tetra ティール（ライト `#0F766E` / ダーク `#2DD4BF`）。アクセントカラーを自分で選べば、分割ボタン・選択・ハイライトもそれに従います。
+
+<p align="center"><img src="docs/images-v1/en/dark.webp" alt="ダークテーマ" width="760"></p>
+
+### 10. 11言語で、すぐ使える
+
+初回起動時に、以前のファイルマネージャー、外観、フォルダの開き方、クイックアクセスの取り込みをいくつか尋ね、Tetra の追加機能も紹介します。言語はその場で選べて、UI 全体が即座に切り替わります。
+
+<p align="center"><img src="docs/images-v1/en/onboarding.webp" alt="ウェルカム画面" width="760"></p>
+
+<sub>スクリーンショットはデモライブラリを使い、Tetra 自身から撮影しました。</sub>
 
 ## ダウンロード
 
-最新ビルドは [GitHub Releases](https://github.com/Samek86/Tetra/releases)
-からどうぞ。Tetra は単一の実行ファイルで、インストーラーは不要です。
+最新ビルドは [GitHub Releases](https://github.com/Samek86/Tetra/releases) からどうぞ。Tetra は実行ファイルひとつで、インストーラーは不要です。exe はまだ Authenticode 署名されていないため、初回起動時に Windows SmartScreen の警告が出る場合があります。
 
-Tetra は約1時間ごとにこのリポジトリのリリースを確認します。自動確認は
-既定で有効で、**設定 › Tetra について・アップデート › 自動アップデート**
-で無効化できます。アップデートは、内蔵リリースキーの minisign 署名が
-有効な場合にのみインストールされます。exe はまだ Authenticode 署名されて
-いないため、初回実行時に Windows SmartScreen の警告が出る場合があります。
+## キーボードショートカット
 
-設定とログは `%APPDATA%\Tetra` と `%LOCALAPPDATA%\Tetra` に保存され、
-インストール済みの Arke には影響しません。
+| Key | Action |
+| --- | --- |
+| `Ctrl+Alt+D` | お気に入りに追加（名前＋グループのポップアップ） |
+| `Ctrl+Shift+E` | フォルダツリーの表示／非表示 |
+| `Ctrl+Shift+D` | フォルダ比較 |
+| `Ctrl+D` | 削除（エクスプローラーと同じ） |
+
+全リストは [docs/keyboard.md](docs/keyboard.md) にあります。ショートカットはすべて設定で変更できます。
 
 ## ソースからビルド
 
-Tetra は Windows 専用です。Windows 10 / 11、MSVC ビルドツール、rustup が
-必要です。
+Tetra は Windows 専用です。Windows 10 / 11、MSVC ビルドツール、rustup が必要です。
 
 ```bash
 cargo tetra                    # 実行（cargo run --bin tetra のエイリアス）
 cargo nextest run --workspace  # テスト
 ```
 
-他の OS では `ARKE_UNPORTED=1` を設定しない限り app クレートはビルドを
-拒否します。これは共有コードのコンパイル確認用で、Linux / macOS で動く
-ビルドではありません。`tetra-indexd` は NTFS マスターファイルテーブルを
-読むため Windows 専用です。
-
-## 方向性
-
-4ペイン、自由なお気に入り、Panegrid/Maguro 移植など、このフォークの
-方向性は [docs/plan.md](docs/plan.md) に書かれています。
+他の OS では `ARKE_UNPORTED=1` を設定しない限り app クレートはビルドを拒否します。このスイッチは共有コードのコンパイル確認用で、動作する Linux / macOS ビルドではありません。
 
 ## ライセンス
 
-Arke と同じ [AGPL-3.0](LICENSE) です。Tetra は
-[https://github.com/Samek86/Tetra](https://github.com/Samek86/Tetra)
-で維持される個人フォークです。上流:
-[https://github.com/Koimsurai/Arke](https://github.com/Koimsurai/Arke)。
+[AGPL-3.0](LICENSE)、Arke と同じです。Tetra は [https://github.com/Samek86/Tetra](https://github.com/Samek86/Tetra) で維持している個人フォークです。アップストリーム: [https://github.com/Koimsurai/Arke](https://github.com/Koimsurai/Arke)。

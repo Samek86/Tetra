@@ -1,111 +1,125 @@
-<p align="center"><img src="crates/app/assets/brand/tetra.svg" width="112" alt="Tetra logo"></p>
+<p align="center"><img src="crates/app/assets/brand/tetra.svg" width="96" alt="Tetra"></p>
 
 <h1 align="center">Tetra</h1>
 
-<p align="center"><b>A Windows file explorer with up to four panes.</b><br>
-Rust, GPUI, one executable.</p>
+<p align="center">A fast multi-pane file explorer for Windows.</p>
+
+<p align="center"><a href="https://github.com/Samek86/Tetra/releases"><img src="https://img.shields.io/badge/Download%20for%20Windows-0F766E?style=for-the-badge&logo=windows&logoColor=white" alt="Download for Windows"></a></p>
+
+> **Tetra is a fork of [Arke](https://github.com/Koimsurai/Arke)** by [Koimsurai](https://github.com/Koimsurai) — original repository: **https://github.com/Koimsurai/Arke**
+
+Thank you to the Arke author and contributors for building such a fast, thoughtful file explorer and for releasing it under the AGPL-3.0. Tetra exists because Arke did. The Arke copyright notices, `LICENSE`, and the third-party notice files are kept as they are.
 
 <p align="center">
+  <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-14343A" alt="Platform: Windows 10 | 11">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-14343A" alt="License: AGPL-3.0"></a>
+  <img src="https://img.shields.io/badge/language-Rust-14343A" alt="Language: Rust">
   <a href="https://github.com/Samek86/Tetra/releases"><img src="https://img.shields.io/github/v/release/Samek86/Tetra?include_prereleases&label=release&color=0F766E" alt="Latest release"></a>
-  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-14343A" alt="Windows 10 and 11">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-14343A" alt="AGPL-3.0"></a>
 </p>
+
+<p align="center">**English** | [日本語](README.ja.md) | [한국어](README.ko.md)</p>
 
 <p align="center">
-  <b>English</b> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images-v1/en/dark.webp">
+    <img src="docs/images-v1/en/hero.webp" alt="Tetra main window, four panes" width="860">
+  </picture>
 </p>
 
-> **Tetra is a fork of [Arke](https://github.com/Koimsurai/Arke)** by
-> [Koimsurai](https://github.com/Koimsurai) — original repository:
-> **https://github.com/Koimsurai/Arke**
->
-> Thank you to the Arke author and contributors for building such a fast,
-> thoughtful file explorer and for releasing it under the AGPL-3.0. Tetra
-> exists because Arke did. The Arke copyright notices, `LICENSE`, and the
-> third-party notice files are kept as they are.
+Tetra keeps Arke's speed and polish, and grows it into a multi-pane power tool: up to four folders in one tab, favorites organized like browser bookmarks, and the features the author missed from earlier explorers (Panegrid and Maguro) folded back in.
 
-<p align="center"><img src=".github/assets/tetra-hero.webp" alt="Tetra main window" width="860"></p>
+One portable executable, no installer. Settings live under `%APPDATA%\Tetra`, so an installed Arke is left alone. Updates come from this repository's releases, are checked at most once a day, and install only with a valid minisign signature from Tetra's built-in key.
 
-<p align="center"><a href=".github/assets/tetra-promo-en.mp4"><img src=".github/assets/tetra-promo-en.jpg" alt="Watch the 60-second Tetra intro video" width="300"></a><br>
-<b>▶ Watch the 60-second intro</b> (also in <a href=".github/assets/tetra-promo-ja.mp4">Japanese</a>)</p>
+## Features
 
-## What Tetra adds
+### 1. Up to four panes in one tab
 
-Tetra keeps Arke's speed and polish, and grows it in the direction of a
-multi-pane power tool:
+Split the tab into 1, 2 side by side, 2 stacked, 2×2, or 3 panes. The **→** and **↓** buttons in the title bar duplicate the active pane to the right or below, in your accent color so they are easy to find. Each pane keeps its own folder, view, and selection.
 
-- **Up to four panes** — 1, 2 side by side, 2 stacked, 2×2, or 3 panes in one tab
-- **Freer favorites** — groups you can arrange the way you actually work
-- **Features ported from Panegrid/Maguro** — the author's earlier explorers,
-  folded into one app
-- **Teal identity** — the Tetra teal theme (`#0F766E` light / `#2DD4BF` dark)
-  with Pretendard JP
-- **Signed auto-updates** — updates come from this repository's releases and
-  install only with a valid minisign signature from Tetra's built-in key
+<p align="center"><img src="docs/images-v1/en/hero.webp" alt="Four panes in one tab" width="760"></p>
 
-Everything Arke already did well is still here: instant search backed by its
-own index service, Quick Look previews, split-view compare, themes, and a
-single portable executable.
+<p align="center"><img src="docs/images-v1/en/panes.webp" alt="Three-pane layout" width="760"></p>
 
-<table>
-  <tr>
-    <td><img src=".github/assets/tetra-hero.webp" alt="Four panes, one tab"></td>
-    <td><img src=".github/assets/tetra-photos.webp" alt="Photo wall"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>Four panes, one tab</sub></td>
-    <td align="center"><sub>Photo wall</sub></td>
-  </tr>
-  <tr>
-    <td><img src=".github/assets/tetra-dark.webp" alt="Dark theme, split view"></td>
-    <td><img src=".github/assets/tetra-design.webp" alt="Icon grid"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>Dark theme, split view</sub></td>
-    <td align="center"><sub>Icon grid</sub></td>
-  </tr>
-</table>
+### 2. Favorites, like browser bookmarks
+
+Group your folders the way you actually work — Work, Media, Design, whatever fits. Groups sit as chips above the panes; click one to jump. Arrange, rename, and nest them freely.
+
+<p align="center"><img src="docs/images-v1/en/favorites.webp" alt="Favorite groups" width="760"></p>
+
+### 3. Add to favorites with Ctrl+Alt+D
+
+Press **Ctrl+Alt+D** and a small popup asks for a name and a group, just like bookmarking a page in Chrome. Enter confirms, Esc cancels. Already a favorite? The same popup moves it to another group or removes it. (**Ctrl+D** stays Delete, as in Explorer.)
+
+<p align="center"><img src="docs/images-v1/en/favorite-popup.webp" alt="Add to favorites popup" width="760"></p>
+
+### 4. Vertical tabs
+
+Tabs run down the left edge, where folder names stay readable no matter how many you open. One accent-colored tab marks where you are; the rest stay quiet.
+
+<p align="center"><img src="docs/images-v1/en/photos.webp" alt="Vertical tabs and photo wall" width="760"></p>
+
+### 5. A folder tree that follows you
+
+Press **Ctrl+Shift+E** (or use the gear menu) to show one folder tree beside the tabs. There is only one tree, and it follows the active pane — switch panes and it re-expands to that folder. Click a folder in the tree and the active pane goes there. Off by default.
+
+<p align="center"><img src="docs/images-v1/en/tree.webp" alt="Folder tree panel" width="760"></p>
+
+### 6. File basket
+
+Collect files from anywhere into a small always-on-top basket, then copy or move them together into any pane. Drag files onto the basket window, or add the current selection from the menu. The basket stays above other windows while you work.
+
+<p align="center"><img src="docs/images-v1/en/basket.webp" alt="File basket" width="760"></p>
+
+### 7. Folder compare
+
+Press **Ctrl+Shift+D** to compare two folders side by side. Files are badged Newer, Older, or Only here, and the footer counts what differs so you can select and sync in one go.
+
+<p align="center"><img src="docs/images-v1/en/compare.webp" alt="Folder compare" width="760"></p>
+
+### 8. Built for speed, on Arke
+
+Tetra is written in Rust on top of Arke, a fast GPUI file explorer with its own index service for instant search and Quick Look previews. The speed is Arke's; the four panes, favorite groups, tree, and basket are what Tetra adds.
+
+### 9. Dark theme and your accent color
+
+Light and dark themes with the Tetra teal accent (`#0F766E` light / `#2DD4BF` dark) — or pick your own accent color and the split buttons, selection, and highlights follow it.
+
+<p align="center"><img src="docs/images-v1/en/dark.webp" alt="Dark theme" width="760"></p>
+
+### 10. Set up in seconds, in 11 languages
+
+First run asks a few things — which file manager you come from, appearance, folder opening, quick-access import — and shows what Tetra adds. Pick your language right there; the whole UI switches instantly.
+
+<p align="center"><img src="docs/images-v1/en/onboarding.webp" alt="Welcome screen" width="760"></p>
 
 <sub>Screenshots captured from Tetra itself with a demo library.</sub>
 
 ## Download
 
-Grab the latest build from
-[GitHub Releases](https://github.com/Samek86/Tetra/releases). Tetra is a
-single executable — no installer required.
+Grab the latest build from [GitHub Releases](https://github.com/Samek86/Tetra/releases). Tetra is a single executable — no installer required. The exe is not Authenticode-signed yet, so Windows SmartScreen may warn on first run.
 
-Tetra checks this repository's releases for updates at most once a day. The
-automatic check is on by default and can be turned off under
-**Settings › About and updates › Update automatically**. An update installs
-only when the downloaded file carries a valid minisign signature from
-Tetra's built-in release key. The exe is not Authenticode-signed yet, so
-Windows SmartScreen may warn on first run.
+## Keyboard shortcuts
 
-Settings and logs live under `%APPDATA%\Tetra` and `%LOCALAPPDATA%\Tetra`,
-so an installed Arke is left alone.
+| Key | Action |
+| --- | --- |
+| `Ctrl+Alt+D` | Add to favorites (name + group popup) |
+| `Ctrl+Shift+E` | Show / hide the folder tree |
+| `Ctrl+Shift+D` | Compare folders |
+| `Ctrl+D` | Delete (as in Explorer) |
+
+The full list is in [docs/keyboard.md](docs/keyboard.md). Every shortcut can be changed in Settings.
 
 ## Building from source
 
-Tetra builds for Windows only. You need Windows 10 or 11, the MSVC build
-tools, and rustup.
+Tetra builds for Windows only. You need Windows 10 or 11, the MSVC build tools, and rustup.
 
 ```bash
 cargo tetra                    # run (alias for cargo run --bin tetra)
 cargo nextest run --workspace  # tests
 ```
 
-On another operating system the app crate refuses to build unless
-`ARKE_UNPORTED=1` is set. That switch only checks that shared code compiles;
-it is not a working Linux or macOS build. `tetra-indexd` reads the NTFS
-master file table and builds on Windows only.
-
-## Direction
-
-Where this fork is headed — four panes, freer favorites, and the
-Panegrid/Maguro ports — is written in [docs/plan.md](docs/plan.md).
+On another operating system the app crate refuses to build unless `ARKE_UNPORTED=1` is set. That switch only checks that shared code compiles; it is not a working Linux or macOS build.
 
 ## License
 
-[AGPL-3.0](LICENSE), same as Arke. Tetra is a personal fork maintained at
-[https://github.com/Samek86/Tetra](https://github.com/Samek86/Tetra).
-Upstream: [https://github.com/Koimsurai/Arke](https://github.com/Koimsurai/Arke).
+[AGPL-3.0](LICENSE), same as Arke. Tetra is a personal fork maintained at [https://github.com/Samek86/Tetra](https://github.com/Samek86/Tetra). Upstream: [https://github.com/Koimsurai/Arke](https://github.com/Koimsurai/Arke).
