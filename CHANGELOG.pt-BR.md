@@ -2,6 +2,36 @@
 
 Gerado por `cargo xtask version` a partir dos arquivos em `.changeset/`. Itens ainda não traduzidos aparecem em inglês; a versão em inglês é [CHANGELOG.md](CHANGELOG.md).
 
+## 0.1.0 (2026-12-13)
+
+Tetra's first stable release. Tetra is a Windows file explorer built as a fork
+of [Koimsurai/Arke](https://github.com/Koimsurai/Arke) — thank you to the Arke
+author and contributors for the fast, solid base this stands on. Version
+numbering restarts at 0.1.0 for Tetra itself; the beta builds before it were
+numbered after Arke (0.13.0-beta.x).
+
+### Novos recursos
+
+- Up to four panes side by side (1, 2 horizontal, 2 vertical, 2x2, 3), each
+  with its own tabs
+- Favorite groups, freely organized, plus a browser-bookmark-style favorites
+  popup on Ctrl+Alt+D
+- Vertical tabs, tab colors and tab lock from the tab's right-click menu
+- Folder tree column (Ctrl+Shift+E) that follows the active pane
+- File basket: collect files from anywhere, drag and drop onto its window
+- Folder comparison (Ctrl+Shift+D) with Newer / Only here badges
+- First-run welcome with language choice; language pickers list English,
+  Japanese, Korean and Chinese first
+- Signed auto-updates: Tetra only installs updates carrying a valid minisign
+  signature from Tetra's own update key, checked at most once a day
+
+**Updating from a beta**
+
+Beta builds (0.13.0-beta.13 and earlier) trust a different signing key, so
+they cannot auto-update to 0.1.0. Download the exe from the release page and
+replace your current `tetra.exe` manually once. From 0.1.0 on, auto-update
+works again.
+
 ## 0.12.3 (2026-12-10)
 
 ### Correções
