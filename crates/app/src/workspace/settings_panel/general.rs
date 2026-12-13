@@ -17,7 +17,7 @@ use crate::theme;
 /// English, Japanese, Korean and Chinese, then the rest. Language names are written in their
 /// own language, so every locale uses the same strings. The welcome page's tiles read this
 /// same list, so the two pickers cannot drift apart.
-pub(super) fn language_options() -> [(Language, Cow<'static, str>); 11] {
+pub(in crate::workspace) fn language_options() -> [(Language, Cow<'static, str>); 11] {
     [
         (Language::System, t!("settings.language_system")),
         (Language::En, t!("settings.language_en")),
