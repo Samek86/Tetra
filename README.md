@@ -26,6 +26,9 @@ Rust, GPUI, one executable.</p>
 
 <p align="center"><img src=".github/assets/tetra-hero.webp" alt="Tetra main window" width="860"></p>
 
+<p align="center"><a href=".github/assets/tetra-promo-en.mp4"><img src=".github/assets/tetra-promo-en.jpg" alt="Watch the 60-second Tetra intro video" width="300"></a><br>
+<b>▶ Watch the 60-second intro</b> (also in <a href=".github/assets/tetra-promo-ja.mp4">Japanese</a>)</p>
+
 ## What Tetra adds
 
 Tetra keeps Arke's speed and polish, and grows it in the direction of a

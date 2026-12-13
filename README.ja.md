@@ -26,6 +26,9 @@ Rust、GPUI、実行ファイルひとつ。</p>
 
 <p align="center"><img src=".github/assets/tetra-hero.webp" alt="Tetra メインウィンドウ" width="860"></p>
 
+<p align="center"><a href=".github/assets/tetra-promo-ja.mp4"><img src=".github/assets/tetra-promo-ja.jpg" alt="60秒の紹介動画を見る" width="300"></a><br>
+<b>▶ 60秒の紹介動画を見る</b>（<a href=".github/assets/tetra-promo-en.mp4">英語版</a>もあります）</p>
+
 ## Tetra が加えるもの
 
 Arke の速さと完成度を保ちながら、マルチペインのパワーツールとして育てています。

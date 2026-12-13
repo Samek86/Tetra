@@ -26,6 +26,9 @@ Rust, GPUI, 실행 파일 하나.</p>
 
 <p align="center"><img src=".github/assets/tetra-hero.webp" alt="Tetra 메인 창" width="860"></p>
 
+<p align="center"><a href=".github/assets/tetra-promo-ja.mp4"><img src=".github/assets/tetra-promo-ja.jpg" alt="60초 소개 영상 보기" width="300"></a><br>
+<b>▶ 60초 소개 영상 보기</b> (일본어판, <a href=".github/assets/tetra-promo-en.mp4">영어판</a>도 있습니다)</p>
+
 ## Tetra가 더하는 것
 
 Arke의 속도와 완성도를 유지하면서, 다중 칸 파워 툴 방향으로 키우고 있습니다.
