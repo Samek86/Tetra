@@ -91,32 +91,61 @@ CloseApplications=force
 CloseApplicationsFilter=tetra.exe
 RestartApplications=no
 
-; Traditional and Simplified Chinese when this Inno Setup has them (they ship as unofficial
-; translations in some versions).
+; Tetra's ten UI languages. Japanese, Korean, German, Spanish, French, Brazilian Portuguese
+; and Russian are official Inno Setup translations, bundled with it since 6.5.0 (this script
+; needs 6.7.4 or later), so their .isl files are always there. Traditional and Simplified
+; Chinese ship as unofficial translations in some versions, so they are used when present.
 #define ZhTw FileExists(CompilerPath + "Languages\ChineseTraditional.isl")
 #define ZhCn FileExists(CompilerPath + "Languages\ChineseSimplified.isl")
 
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
+Name: "ja"; MessagesFile: "compiler:Languages\Japanese.isl"
+Name: "ko"; MessagesFile: "compiler:Languages\Korean.isl"
 #if ZhTw
 Name: "zhtw"; MessagesFile: "compiler:Languages\ChineseTraditional.isl"
 #endif
 #if ZhCn
 Name: "zhcn"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
 #endif
+Name: "de"; MessagesFile: "compiler:Languages\German.isl"
+Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
+Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
+Name: "ptbr"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
+Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [Messages]
 ; The tasks page starts the install (no Ready page), and its button says so.
 en.SelectTasksLabel2=Select the additional tasks you would like Setup to perform while installing [name], then click Install.
+ja.SelectTasksLabel2=[name] のインストール中に行う追加のタスクを選択し、[インストール] をクリックしてください。
+ko.SelectTasksLabel2=[name] 설치 중에 수행할 추가 작업을 선택한 다음 [설치]를 클릭하세요。
+#if ZhTw
+zhtw.SelectTasksLabel2=選取您希望安裝程式在安裝 [name] 時執行的其他工作，然後按一下 [安裝]。
+#endif
+#if ZhCn
+zhcn.SelectTasksLabel2=选择您希望安装程序在安装 [name] 时执行的其他任务，然后单击“安装”。
+#endif
+de.SelectTasksLabel2=Wählen Sie die zusätzlichen Aufgaben aus, die Setup während der Installation von [name] ausführen soll, und klicken Sie dann auf Installieren.
+es.SelectTasksLabel2=Seleccione las tareas adicionales que desea que el instalador realice durante la instalación de [name] y haga clic en Instalar.
+fr.SelectTasksLabel2=Sélectionnez les tâches supplémentaires que le programme d'installation doit effectuer pendant l'installation de [name], puis cliquez sur Installer.
+ptbr.SelectTasksLabel2=Selecione as tarefas adicionais que você deseja que o instalador execute ao instalar o [name] e clique em Instalar.
+ru.SelectTasksLabel2=Выберите дополнительные задачи, которые программа установки должна выполнить при установке [name], затем нажмите «Установить».
 
 [CustomMessages]
 en.KeepSettings=Keep your Tetra settings, pinned folders and workspaces for next time?
+ja.KeepSettings=Tetra の設定、ピン留めしたフォルダー、ワークスペースを次回のために保持しますか？
+ko.KeepSettings=다음 설치를 위해 Tetra 설정, 고정 폴더, 작업 영역을 유지하시겠습니까?
 #if ZhTw
 zhtw.KeepSettings=要保留 Tetra 的設定、釘選的資料夾和工作區，下次安裝時繼續使用嗎？
 #endif
 #if ZhCn
 zhcn.KeepSettings=要保留 Tetra 的设置、固定的文件夹和工作区，下次安装时继续使用吗？
 #endif
+de.KeepSettings=Möchten Sie Ihre Tetra-Einstellungen, angehefteten Ordner und Arbeitsbereiche für das nächste Mal behalten?
+es.KeepSettings=¿Desea conservar su configuración de Tetra, las carpetas fijadas y los espacios de trabajo para la próxima vez?
+fr.KeepSettings=Conserver vos paramètres Tetra, vos dossiers épinglés et vos espaces de travail pour la prochaine fois ?
+ptbr.KeepSettings=Manter suas configurações do Tetra, pastas fixadas e espaços de trabalho para a próxima vez?
+ru.KeepSettings=Сохранить настройки Tetra, закреплённые папки и рабочие области для следующего раза?
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked

@@ -1,7 +1,8 @@
 //! Arke release tool: `cargo xtask <command>`.
 //!
 //! ```text
-//! cargo xtask change <patch|minor|major> <text> --zh-TW <text> --zh-CN <text>
+//! cargo xtask change <patch|minor|major> <text> --ja <text> --ko <text> --zh-TW <text>
+//!                    --zh-CN <text> [--de <text> ...]
 //!                    [--highlight <1-4> [--media <name>]]
 //!                                                 record a change (.changeset/*.md, knope format,
 //!                                                 with the translations; see crates/notes); a
@@ -10,8 +11,8 @@
 //!                                                 <name>-dark.webp
 //! cargo xtask status                              next version, pending changes, and what the
 //!                                                 highlights still lack
-//! cargo xtask version                             bump version from changesets, write the three
-//!                                                 changelogs (CHANGELOG.md, .zh-TW.md, .zh-CN.md)
+//! cargo xtask version                             bump version from changesets, write the ten
+//!                                                 changelogs (CHANGELOG.md, CHANGELOG.<lang>.md)
 //!                                                 and move the highlights' pictures into
 //!                                                 crates/app/assets/whats_new
 //! cargo xtask release-version <stable|rc|nightly> [--number N]
@@ -65,7 +66,7 @@ use std::process::{Command, ExitCode};
 use anyhow::{Context as _, Result, anyhow, bail, ensure};
 use sha2::{Digest, Sha256};
 
-use notes::{Bump, ChangeText, LANGS};
+use notes::{Bump, ChangeText, LANGS, REQUIRED_LANGS};
 
 mod gpui_patches;
 mod i18n;
@@ -121,18 +122,33 @@ fn changesets_in(root: &Path) -> Vec<Change> {
         .collect()
 }
 
-/// Changesets missing a translation, as `file (languages)`.
+/// Changesets missing a required translation ([`REQUIRED_LANGS`]), as `file (languages)`:
+/// a release refuses them. The other languages fall back to English per change.
 fn untranslated(changes: &[Change]) -> Vec<String> {
     changes
         .iter()
         .filter_map(|c| {
-            let missing: Vec<&str> = LANGS[1..]
+            let missing: Vec<&str> = REQUIRED_LANGS
                 .iter()
                 .copied()
                 .filter(|l| !c.text.has(l))
                 .collect();
             let name = c.path.file_name()?.to_string_lossy().into_owned();
             (!missing.is_empty()).then(|| format!("{name} ({})", missing.join(", ")))
+        })
+        .collect()
+}
+
+/// How many changesets lack each optional language (they will read in English there), as
+/// `de 3, fr 3` for the ones missing any.
+fn optional_untranslated(changes: &[Change]) -> Vec<String> {
+    LANGS[1..]
+        .iter()
+        .copied()
+        .filter(|l| !REQUIRED_LANGS.contains(l))
+        .filter_map(|lang| {
+            let n = changes.iter().filter(|c| !c.text.has(lang)).count();
+            (n > 0).then(|| format!("{lang} {n}"))
         })
         .collect()
 }
@@ -166,7 +182,8 @@ fn valid_media_name(name: &str) -> bool {
 }
 
 /// What is wrong with the highlights of `changes` (a release refuses them) and what only looks
-/// wrong (`status` says so): at most four, each place once, a card title in every language,
+/// wrong (`status` says so): at most four, each place once, a card title in English and
+/// every required language,
 /// and each picture's two files in `root`'s `.changeset/media`, none over 500 KB. A feature
 /// release (`bump` minor or more) without any highlight is only a warning.
 fn highlight_report(root: &Path, changes: &[Change], bump: Bump) -> (Vec<String>, Vec<String>) {
@@ -202,9 +219,10 @@ fn highlight_report(root: &Path, changes: &[Change], bump: Bump) -> (Vec<String>
         } else if !places.insert(place) {
             problems.push(format!("{name}: another highlight is at place {place} too"));
         }
-        let untitled: Vec<&str> = LANGS
-            .iter()
-            .copied()
+        // English and the required languages need their own title; an optional language
+        // without one shows the English card title.
+        let untitled: Vec<&str> = std::iter::once("en")
+            .chain(REQUIRED_LANGS)
             .filter(|l| !c.text.has_title(l))
             .collect();
         if !untitled.is_empty() {
@@ -478,8 +496,10 @@ fn section(changes: &[Change], lang: &str) -> String {
 }
 
 fn cmd_change(args: &[String]) -> Result<()> {
-    const USAGE: &str = "usage: cargo xtask change <patch|minor|major> <summary> --zh-TW <text> \
-                         --zh-CN <text> [--highlight <1-4> [--media <name>]]";
+    const USAGE: &str = "usage: cargo xtask change <patch|minor|major> <summary> --ja <text> \
+                         --ko <text> --zh-TW <text> --zh-CN <text> [--de <text> --es <text> \
+                         --fr <text> --pt-BR <text> --ru <text>] \
+                         [--highlight <1-4> [--media <name>]]";
     let bump = args.first().and_then(|b| Bump::parse(b)).context(USAGE)?;
     // English words until the first --lang option; each option takes the next argument.
     let mut english = Vec::new();
@@ -567,7 +587,7 @@ fn cmd_change(args: &[String]) -> Result<()> {
              dark theme's), each at most 500 KB; .changeset/README.md has the sizes"
         );
     }
-    let missing: Vec<&str> = LANGS[1..]
+    let missing: Vec<&str> = REQUIRED_LANGS
         .iter()
         .copied()
         .filter(|l| !translations.iter().any(|(t, _)| t == l))
@@ -576,6 +596,18 @@ fn cmd_change(args: &[String]) -> Result<()> {
         println!(
             "still to add before the release: {} (a <!-- lang --> block in the file)",
             missing.join(", ")
+        );
+    }
+    let optional: Vec<&str> = LANGS[1..]
+        .iter()
+        .copied()
+        .filter(|l| !REQUIRED_LANGS.contains(l))
+        .filter(|l| !translations.iter().any(|(t, _)| t == l))
+        .collect();
+    if !optional.is_empty() {
+        println!(
+            "without {} it reads in English there (a <!-- lang --> block adds it)",
+            optional.join(", ")
         );
     }
     Ok(())
@@ -596,6 +628,13 @@ fn cmd_status() -> Result<()> {
     let missing = untranslated(&changes);
     if !missing.is_empty() {
         println!("\nnot translated yet:\n  {}", missing.join("\n  "));
+    }
+    let optional = optional_untranslated(&changes);
+    if !optional.is_empty() {
+        println!(
+            "\nreading in English until translated (changesets per language): {}",
+            optional.join(", ")
+        );
     }
     let (problems, warnings) = highlight_report(&root(), &changes, pending_bump(&changes));
     if !problems.is_empty() {
@@ -628,8 +667,8 @@ fn cmd_version() -> Result<()> {
     let missing = untranslated(&changes);
     ensure!(
         missing.is_empty(),
-        "every changeset needs its zh-TW and zh-CN text (Arke shows the notes in the user's \
-         language); missing:\n  {}",
+        "every changeset needs its ja, ko, zh-TW and zh-CN text (Tetra shows the notes in \
+         the user's language); missing:\n  {}",
         missing.join("\n  ")
     );
     let (problems, _) = highlight_report(&root(), &changes, pending_bump(&changes));
@@ -650,7 +689,7 @@ fn cmd_version() -> Result<()> {
 }
 
 /// Releases `changes` in `root` as version `next` on `date` (YYYYMMDD): the version in
-/// Cargo.toml, the three changelogs, the highlights' pictures in place of the last ones when it
+/// Cargo.toml, the ten changelogs, the highlights' pictures in place of the last ones when it
 /// has highlights ([`move_media`]), and the changesets deleted.
 fn write_version(
     root: &Path,
@@ -1465,7 +1504,7 @@ mod tests {
         assert!(with_entry("", entry, "zh-CN").starts_with("# 更新日志"));
     }
 
-    /// A checkout in a temporary folder: Cargo.toml at 0.11.2, the three changelogs with 0.11.2,
+    /// A checkout in a temporary folder: Cargo.toml at 0.11.2, the ten changelogs with 0.11.2,
     /// last version's pictures in the app, and `changesets` (file name, text) with `media`
     /// (file name, size in bytes) waiting in `.changeset/media`.
     fn checkout(changesets: &[(&str, &str)], media: &[(&str, usize)]) -> tempfile::TempDir {
@@ -1502,9 +1541,8 @@ mod tests {
         dir
     }
 
-    const CARDS: &str = "---\ndefault: minor\nhighlight: 1\nmedia: cards\n---\n\n# Cards\nWhat's new has cards\n\n<!-- zh-TW -->\n# 卡片\n新功能頁有卡片\n\n<!-- zh-CN -->\n# 卡片\n新功能页有卡片\n";
-    const FIX: &str =
-        "---\ndefault: patch\n---\n\nA fix\n\n<!-- zh-TW -->\n修正\n\n<!-- zh-CN -->\n修复\n";
+    const CARDS: &str = "---\ndefault: minor\nhighlight: 1\nmedia: cards\n---\n\n# Cards\nWhat's new has cards\n\n<!-- ja -->\n# カード\n新機能ページにカードが付きました\n\n<!-- ko -->\n# 카드\n새로운 기능 페이지에 카드가 생겼습니다\n\n<!-- zh-TW -->\n# 卡片\n新功能頁有卡片\n\n<!-- zh-CN -->\n# 卡片\n新功能页有卡片\n";
+    const FIX: &str = "---\ndefault: patch\n---\n\nA fix\n\n<!-- ja -->\n修正しました\n\n<!-- ko -->\n수정했습니다\n\n<!-- zh-TW -->\n修正\n\n<!-- zh-CN -->\n修复\n";
 
     #[test]
     fn ready_highlights_pass_the_checks() {
@@ -1524,7 +1562,7 @@ mod tests {
         let untitled = "---\ndefault: minor\nhighlight: 2\nmedia: big\n---\n\n# Big\nBig one\n\n<!-- zh-TW -->\n大的\n";
         let many = |place: u8| {
             format!(
-                "---\ndefault: minor\nhighlight: {place}\n---\n\n# T\nX\n<!-- zh-TW -->\n# T\nX\n<!-- zh-CN -->\n# T\nX\n"
+                "---\ndefault: minor\nhighlight: {place}\n---\n\n# T\nX\n<!-- ja -->\n# T\nX\n<!-- ko -->\n# T\nX\n<!-- zh-TW -->\n# T\nX\n<!-- zh-CN -->\n# T\nX\n"
             )
         };
         let (three, again, four) = (many(3), many(3), many(4));
@@ -1551,7 +1589,7 @@ mod tests {
             "{all}"
         );
         assert!(
-            all.contains("b.md: no card title") && all.contains("zh-TW, zh-CN"),
+            all.contains("b.md: no card title") && all.contains("ja, ko, zh-TW, zh-CN"),
             "{all}"
         );
         assert!(all.contains("cards-dark.webp not found"), "{all}");
@@ -1601,6 +1639,17 @@ mod tests {
         assert!(
             read("CHANGELOG.zh-TW.md")
                 .contains("### 重點\n\n- **卡片**：新功能頁有卡片 <!-- media: cards -->\n")
+        );
+        assert!(
+            read("CHANGELOG.ja.md").contains(
+                "### ハイライト\n\n- **カード**：新機能ページにカードが付きました <!-- media: cards -->\n"
+            )
+        );
+        // An optional language without a block: its own headings, the English items.
+        let de = read("CHANGELOG.de.md");
+        assert!(
+            de.contains("### Highlights\n\n- **Cards**: What's new has cards <!-- media: cards -->\n\n### Neue Funktionen\n\n- What's new has cards\n\n### Fehlerbehebungen\n\n- A fix\n"),
+            "{de}"
         );
         // The app's pictures are this version's alone; the changesets and their folder are gone.
         let app = root.join(APP_MEDIA);

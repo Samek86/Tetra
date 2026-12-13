@@ -104,14 +104,15 @@ prereleases. Its manual run is a no-op placeholder; build and publish nightlies 
 Record user-visible changes as changesets:
 
 ```bash
-cargo xtask change minor "Tabs can be reordered by dragging" --zh-TW "分頁可以拖曳排序" --zh-CN "标签页可以拖动排序"
+cargo xtask change minor "Tabs can be reordered by dragging" --ja "タブはドラッグで並べ替えられます" --ko "탭을 드래그하여 순서를 바꿀 수 있습니다" --zh-TW "分頁可以拖曳排序" --zh-CN "标签页可以拖动排序"
 cargo xtask status
 ```
 
 `patch` is a fix, `minor` a feature, `major` a breaking change. The files in `.changeset/` use
-the same format as changesets and knope, with the two translations added (see
-`.changeset/README.md`): Tetra shows each version's notes in the user's language, from the three
-changelogs built into the exe.
+the same format as changesets and knope, with the translations added (see
+`.changeset/README.md`): Tetra shows each version's notes in the user's language, from the ten
+changelogs built into the exe. Japanese, Korean and both Chinese translations are required;
+the other UI languages fall back to English until translated.
 
 Stable release:
 

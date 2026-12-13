@@ -4,6 +4,12 @@ default: minor
 
 The favorites bar has a Network group for mapped drives, shares, and saved remote places. This PC lists the user folder, cloud storage, local drives, WSL, phones, and the Recycle Bin. A group menu can grow twice as tall.
 
+<!-- ja -->
+お気に入りバーに、マップ済みドライブ、共有、保存済みのリモートの場所をまとめる「ネットワーク」グループが追加されました。「この PC」には、ユーザーフォルダー、クラウドストレージ、ローカルドライブ、WSL、携帯電話、ごみ箱が表示されます。グループメニューは 2 倍の高さまで拡張できます。
+
+<!-- ko -->
+즐겨찾기 표시줄에 네트워크 드라이브, 공유, 저장된 원격 위치를 위한 '네트워크' 그룹이 추가되었습니다. '내 PC'에는 사용자 폴더, 클라우드 스토리지, 로컬 드라이브, WSL, 휴대폰, 휴지통이 표시됩니다. 그룹 메뉴는 두 배 높이까지 늘릴 수 있습니다.
+
 <!-- zh-TW -->
 
 我的最愛列新增網路群組，放對應的磁碟機、共用資料夾和已儲存的遠端位置。本機則列出使用者資料夾、雲端、本機磁碟、WSL、手機和資源回收筒。群組選單可以拉到兩倍高。

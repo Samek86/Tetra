@@ -4,6 +4,12 @@ default: patch
 
 The whole-PC search index is stored next to the settings, in `%APPDATA%\Tetra`. An index left in the local folder moves there on the next start.
 
+<!-- ja -->
+PC 全体の検索インデックスは、設定と同じ `%APPDATA%\Tetra` に保存されるようになりました。ローカルフォルダーに残っているインデックスは、次回起動時にそこへ移動します。
+
+<!-- ko -->
+전체 PC 검색 인덱스가 설정과 같은 위치인 `%APPDATA%\Tetra`에 저장됩니다. 로컬 폴더에 남아 있는 인덱스는 다음 시작 시 그곳으로 이동합니다.
+
 <!-- zh-TW -->
 
 整台電腦的搜尋索引改放在設定旁邊，也就是 `%APPDATA%\Tetra`。留在本機資料夾的索引會在下次啟動時移過去。

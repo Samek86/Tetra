@@ -3,7 +3,9 @@
 //! changes to Arke as paths. Installing it is opt-in.
 //!
 //! ```text
-//! arke-indexd install --user <SID>   install, or add a user (admin)
+//! arke-indexd install --user <SID> [--lang <code>]   install, or add a user (admin); the
+//!                                     service description is written in <code> (Tetra's UI
+//!                                     language, e.g. ja), English without it
 //! arke-indexd uninstall              remove (admin)
 //! arke-indexd run --allow <SID>...   started by the service control manager, not by hand
 //! arke-indexd console --allow <SID> [--pipe <name>]   run in the foreground (development)
@@ -81,7 +83,8 @@ pub fn run(args: Vec<String>, prefix: Option<&'static str>) -> ExitCode {
             let Some(user) = values(&args, "--user").first().copied() else {
                 return fail("install needs --user <SID>");
             };
-            match install::install(user) {
+            let lang = values(&args, "--lang").first().copied().unwrap_or("en");
+            match install::install(user, lang) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(err) => fail(&format!("install failed: {err}")),
             }

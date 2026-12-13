@@ -657,7 +657,17 @@ impl GlobalSearch {
                     let _ = tx.send(false);
                     return;
                 };
-                format!("--indexd install --user {sid}")
+                // The service description in services.msc is written in the current UI
+                // language. Only a known code goes on the elevated command line.
+                let locale = rust_i18n::locale();
+                let lang = [
+                    "en", "ja", "ko", "zh-TW", "zh-CN", "de", "es", "fr", "pt-BR", "ru",
+                ]
+                .iter()
+                .copied()
+                .find(|code| *code == locale.as_ref())
+                .unwrap_or("en");
+                format!("--indexd install --user {sid} --lang {lang}")
             } else {
                 "--indexd uninstall".to_string()
             };

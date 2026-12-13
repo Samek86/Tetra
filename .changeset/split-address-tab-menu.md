@@ -4,6 +4,12 @@ default: patch
 
 Typing an address in one pane of a split tab moves that pane, including when the tab is locked. The empty space under the tabs closes every unlocked tab and no longer offers to expand the folder tree. Any tab can be given a name that stays when the folder changes.
 
+<!-- ja -->
+分割タブのいずれかのペインでアドレスを入力すると、タブがロックされていてもそのペインが移動します。タブの下の空白部分では、ロックされていないすべてのタブを閉じられます。フォルダーツリーを展開する項目は表示されなくなりました。どのタブにも、フォルダーが変わっても保持される名前を付けられます。
+
+<!-- ko -->
+분할 탭의 한 창에 주소를 입력하면 탭이 잠겨 있어도 해당 창이 이동합니다. 탭 아래 빈 공간에서는 잠기지 않은 모든 탭을 닫을 수 있으며 더 이상 폴더 트리 펼치기를 제공하지 않습니다. 모든 탭에 폴더가 바뀌어도 유지되는 이름을 지정할 수 있습니다.
+
 <!-- zh-TW -->
 
 在分割索引標籤的一個窗格輸入位址會移動該窗格，索引標籤已鎖定時也一樣。分頁下方的空白處可關閉所有未鎖定的分頁，不再提供展開到目前資料夾。任何分頁都可以取一個名稱，換資料夾後名稱仍在。

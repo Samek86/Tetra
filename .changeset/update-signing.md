@@ -4,6 +4,12 @@ default: patch
 
 Updates are now verified with Tetra's own signing key: a downloaded update installs only with a valid minisign signature from the key built into Tetra, checked again before it goes in however long it waited. Direct downloads must come from GitHub, and an update download stops at the size GitHub reported (512 MiB at most). The README and system-changes notes now describe the hourly update check accurately; it can be turned off in Settings.
 
+<!-- ja -->
+更新は Tetra 独自の署名鍵で検証されるようになりました。ダウンロードした更新は、Tetra に組み込まれた鍵による有効な minisign 署名がある場合にのみインストールされ、待機時間がどれだけ長くても、インストール直前にもう一度検証されます。直接ダウンロードは GitHub からのものである必要があり、更新のダウンロードは GitHub が報告したサイズ（最大 512 MiB）で停止します。README と system-changes の記述が、1 時間ごとの更新チェックについて正確になりました。このチェックは設定でオフにできます。
+
+<!-- ko -->
+이제 업데이트는 Tetra 자체 서명 키로 검증됩니다. 다운로드한 업데이트는 Tetra에 내장된 키의 유효한 minisign 서명이 있을 때만 설치되며, 아무리 오래 기다렸더라도 설치 직전에 다시 확인합니다. 직접 다운로드는 GitHub에서 와야 하며 업데이트 다운로드는 GitHub가 보고한 크기(최대 512 MiB)에서 멈춥니다. README와 system-changes 안내에 시간별 업데이트 확인이 정확하게 설명되며 설정에서 끌 수 있습니다.
+
 <!-- zh-TW -->
 更新現在以 Tetra 自己的簽署金鑰驗證：下載的更新只有具備 Tetra 內建金鑰的有效 minisign 簽章才會安裝，無論等待多久，安裝前都會再次驗證。直接下載必須來自 GitHub，更新下載會在 GitHub 回報的大小（上限 512 MiB）停止。README 與 system-changes 現在正確說明每小時的更新檢查；可在設定中關閉。
 
