@@ -332,6 +332,18 @@ fn pick_for_mode(
         if sha_url.is_none() {
             continue;
         }
+        // The signature is required the same way, and known here: a release published without
+        // one (the unsigned betas before signing was wired up) is not offered at all, rather
+        // than downloaded whole and only then refused, four background tries in a row.
+        let sig_url = assets
+            .iter()
+            .find(|a| a["name"].as_str() == Some(&format!("{exe_name}.minisig")))
+            .and_then(|a| a["browser_download_url"].as_str())
+            .map(str::to_string)
+            .filter(|url| url_ok(url));
+        let Some(sig_url) = sig_url else {
+            continue;
+        };
         let exe_url = exe["browser_download_url"]
             .as_str()
             .unwrap_or_default()
@@ -345,7 +357,7 @@ fn pick_for_mode(
                 .unwrap_or_default()
                 .trim_start_matches('v')
                 .to_string(),
-            sig_url: format!("{exe_url}.minisig"),
+            sig_url,
             exe_url,
             exe_name,
             size: exe["size"].as_u64().unwrap_or(0),
@@ -1609,15 +1621,18 @@ mod tests {
            "assets":[{"name":"tetra-0.4.0.exe","browser_download_url":"https://github.com/u4","size":4}]},
           {"tag_name":"v0.3.0-nightly.20261112","draft":false,"body":"n","html_url":"p3",
            "assets":[{"name":"tetra-0.3.0-nightly.20261112.exe","browser_download_url":"https://github.com/u3","size":3},
-                     {"name":"tetra-0.3.0-nightly.20261112.exe.sha256","browser_download_url":"https://github.com/s3"}]},
+                     {"name":"tetra-0.3.0-nightly.20261112.exe.sha256","browser_download_url":"https://github.com/s3"},
+                     {"name":"tetra-0.3.0-nightly.20261112.exe.minisig","browser_download_url":"https://github.com/s3.minisig"}]},
           {"tag_name":"v0.2.0-rc.1","draft":false,"body":"r","html_url":"p2",
            "assets":[{"name":"tetra-0.2.0-rc.1.exe","browser_download_url":"https://github.com/u2","size":2},
-                     {"name":"tetra-0.2.0-rc.1.exe.sha256","browser_download_url":"https://github.com/s2"}]},
+                     {"name":"tetra-0.2.0-rc.1.exe.sha256","browser_download_url":"https://github.com/s2"},
+                     {"name":"tetra-0.2.0-rc.1.exe.minisig","browser_download_url":"https://github.com/s2.minisig"}]},
           {"tag_name":"v0.2.0","draft":true,"body":"","html_url":"",
            "assets":[{"name":"tetra-0.2.0.exe","browser_download_url":"https://github.com/x","size":1}]},
           {"tag_name":"v0.1.5","draft":false,"body":"s","html_url":"p1",
            "assets":[{"name":"tetra-0.1.5.exe","browser_download_url":"https://github.com/u1","size":1},
-                     {"name":"tetra-0.1.5.exe.sha256","browser_download_url":"https://github.com/s1"}]}
+                     {"name":"tetra-0.1.5.exe.sha256","browser_download_url":"https://github.com/s1"},
+                     {"name":"tetra-0.1.5.exe.minisig","browser_download_url":"https://github.com/s1.minisig"}]}
         ]"#;
         let current = v("0.1.0");
         let nightly = pick(json, Channel::Nightly, &current).unwrap();
@@ -1639,7 +1654,8 @@ mod tests {
         assert!(pick("not json", Channel::Stable, &current).is_none());
     }
 
-    /// The exe this fork uploads, and a newer release that published no checksum.
+    /// The exe this fork uploads, and a newer release that published a checksum but no
+    /// signature: not offered, rather than downloaded and then refused.
     #[test]
     fn the_published_exe_name_is_chosen_and_an_unchecked_release_is_not() {
         let json = r#"[
@@ -1647,16 +1663,19 @@ mod tests {
            "assets":[
              {"name":"tetra-0.13.0-beta.10.exe","browser_download_url":"https://github.com/old","size":1},
              {"name":"tetra-0.13.0-beta.10-windows-x64.exe","browser_download_url":"https://github.com/u","size":2},
-             {"name":"tetra-0.13.0-beta.10-windows-x64.exe.sha256","browser_download_url":"https://github.com/s"}
+             {"name":"tetra-0.13.0-beta.10-windows-x64.exe.sha256","browser_download_url":"https://github.com/s"},
+                     {"name":"tetra-0.13.0-beta.10-windows-x64.exe.minisig","browser_download_url":"https://github.com/s.minisig"}
            ]},
           {"tag_name":"v0.13.0-beta.11","draft":false,"body":"","html_url":"p",
-           "assets":[{"name":"tetra-0.13.0-beta.11-windows-x64.exe","browser_download_url":"https://github.com/n","size":3}]}
+           "assets":[{"name":"tetra-0.13.0-beta.11-windows-x64.exe","browser_download_url":"https://github.com/n","size":3},
+                     {"name":"tetra-0.13.0-beta.11-windows-x64.exe.sha256","browser_download_url":"https://github.com/ns"}]}
         ]"#;
         let found = pick(json, Channel::Nightly, &v("0.13.0-beta.9")).unwrap();
         assert_eq!(found.version, "0.13.0-beta.10");
         assert_eq!(found.exe_name, "tetra-0.13.0-beta.10-windows-x64.exe");
         assert_eq!(found.exe_url, "https://github.com/u");
         assert_eq!(found.sha_url.as_deref(), Some("https://github.com/s"));
+        assert_eq!(found.sig_url, "https://github.com/s.minisig");
         assert!(pick(json, Channel::Stable, &v("0.12.1")).is_none());
         assert_eq!(
             downloaded_number("tetra-0.13.0-beta.10-windows-x64.exe", ""),
@@ -1857,8 +1876,10 @@ mod tests {
           {"tag_name":"v0.3.0","draft":false,"body":"","html_url":"p",
            "assets":[{"name":"tetra-0.3.0-arm64.exe","browser_download_url":"https://github.com/a","size":2},
                      {"name":"tetra-0.3.0-arm64.exe.sha256","browser_download_url":"https://github.com/as"},
+                     {"name":"tetra-0.3.0-arm64.exe.minisig","browser_download_url":"https://github.com/as.minisig"},
                      {"name":"tetra-0.3.0.exe","browser_download_url":"https://objects.githubusercontent.com/x","size":1},
-                     {"name":"tetra-0.3.0.exe.sha256","browser_download_url":"https://objects.githubusercontent.com/xs"}]},
+                     {"name":"tetra-0.3.0.exe.sha256","browser_download_url":"https://objects.githubusercontent.com/xs"},
+                     {"name":"tetra-0.3.0.exe.minisig","browser_download_url":"https://objects.githubusercontent.com/xs.minisig"}]},
           {"tag_name":"v0.2.0","draft":false,"body":"","html_url":"p",
            "assets":[{"name":"tetra-0.2.0.exe","browser_download_url":"https://github.com/old","size":1}]}
         ]"#;
@@ -1897,8 +1918,10 @@ mod tests {
            "assets":[{"name":"tetra-0.4.0.exe","browser_download_url":"https://github.com/x","size":1},
                      {"name":"tetra-0.4.0-setup.exe","browser_download_url":"https://github.com/s","size":3},
                      {"name":"tetra-0.4.0-setup.exe.sha256","browser_download_url":"https://github.com/ss"},
+                     {"name":"tetra-0.4.0-setup.exe.minisig","browser_download_url":"https://github.com/ss.minisig"},
                      {"name":"tetra-0.4.0-arm64-setup.exe","browser_download_url":"https://github.com/as","size":4},
-                     {"name":"tetra-0.4.0-arm64-setup.exe.sha256","browser_download_url":"https://github.com/ass"}]},
+                     {"name":"tetra-0.4.0-arm64-setup.exe.sha256","browser_download_url":"https://github.com/ass"},
+                     {"name":"tetra-0.4.0-arm64-setup.exe.minisig","browser_download_url":"https://github.com/ass.minisig"}]},
           {"tag_name":"v0.3.0","draft":false,"body":"","html_url":"p",
            "assets":[{"name":"tetra-0.3.0.exe","browser_download_url":"https://github.com/old","size":1}]}
         ]"#;
@@ -2131,7 +2154,8 @@ mod tests {
                   {{"tag_name":"v0.2.0","draft":false,"body":"","html_url":"p",
                    "assets":[
                      {{"name":"tetra-0.2.0.exe","browser_download_url":"{exe}","size":2}},
-                     {{"name":"tetra-0.2.0.exe.sha256","browser_download_url":"{sha}"}}
+                     {{"name":"tetra-0.2.0.exe.sha256","browser_download_url":"{sha}"},
+                     {"name":"tetra-0.2.0.exe.minisig","browser_download_url":"{sha}.minisig"}}
                    ]}}
                 ]"#
             )
