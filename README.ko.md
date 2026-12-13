@@ -21,8 +21,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images-v2/en/dark.png">
-    <img src="docs/images-v2/en/hero.png" alt="Tetra 메인 창, 4칸 분할" width="860">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images-v4/en/dark.png">
+    <img src="docs/images-v4/en/hero.png" alt="Tetra 메인 창, 4칸 분할" width="860">
   </picture>
 </p>
 
@@ -36,51 +36,51 @@ Tetra는 Arke의 속도와 완성도를 유지하면서 다중 패널 파워 도
 
 탭을 1칸, 좌우 2칸, 상하 2칸, 2×2, 3칸으로 나눌 수 있습니다. 제목표시줄의 **→**와 **↓** 버튼으로 활성 패널을 오른쪽이나 아래로 복제하고, 메인색이라 찾기 쉽습니다. 각 패널이 폴더·보기·선택을 따로 유지합니다.
 
-<p align="center"><img src="docs/images-v2/en/hero.png" alt="한 탭에 4칸" width="760"></p>
+<p align="center"><img src="docs/images-v4/en/hero.png" alt="한 탭에 4칸" width="760"></p>
 
-<p align="center"><img src="docs/images-v2/en/panes.png" alt="3칸 레이아웃" width="760"></p>
+<p align="center"><img src="docs/images-v4/en/panes.png" alt="3칸 레이아웃" width="760"></p>
 
 ### 2. 브라우저 북마크 같은 즐겨찾기
 
 Work, Media, Design처럼 실제 작업에 맞춰 폴더를 그룹으로 묶을 수 있습니다. 그룹은 패널 위 칩으로 나란히 있고 클릭하면 이동합니다. 순서 변경, 이름 변경, 중첩도 자유롭습니다.
 
-<p align="center"><img src="docs/images-v2/en/favorites.png" alt="즐겨찾기 그룹" width="760"></p>
+<p align="center"><img src="docs/images-v4/en/favorites.png" alt="즐겨찾기 그룹" width="760"></p>
 
 ### 3. Ctrl+Alt+D로 즐겨찾기 추가
 
 **Ctrl+Alt+D**를 누르면 크롬에서 북마크하듯 작은 팝업에서 이름과 그룹을 고를 수 있습니다. Enter 확정, Esc 취소. 이미 즐겨찾기라면 같은 팝업에서 그룹 이동이나 제거도 됩니다. (**Ctrl+D**는 탐색기와 같은 삭제 그대로입니다.)
 
-<p align="center"><img src="docs/images-v2/en/favorite-popup.png" alt="즐겨찾기 추가 팝업" width="760"></p>
+<p align="center"><img src="docs/images-v4/en/favorite-popup.png" alt="즐겨찾기 추가 팝업" width="760"></p>
 
 ### 4. 세로 탭
 
 탭이 왼쪽 끝에 세로로 나란히 있어 몇 개를 열어도 폴더명이 읽힙니다. 현재 위치는 메인색 탭 하나만 표시하고 나머지는 조용히 둡니다.
 
-<p align="center"><img src="docs/images-v3/en/photos.png" alt="세로 탭과 사진 월" width="760"></p>
+<p align="center"><img src="docs/images-v4/en/photos.png" alt="세로 탭과 사진 월" width="760"></p>
 
 ### 5. 탭 색상과 잠금
 
 탭을 우클릭하면 여덟 가지 색상 중 하나로 색을 입힐 수 있어 자주 쓰는 탭이 한눈에 들어옵니다. 같은 메뉴에서 탭을 잠글 수도 있습니다. 잠근 탭은 목록 맨 위에 남고 폴더가 고정되며(다른 폴더를 열면 옆에 열립니다), Ctrl+W와 다른 탭 닫기·모든 탭 닫기에서도 닫히지 않습니다. 색상과 잠금은 세션에 저장됩니다.
 
-<p align="center"><img src="docs/images-v3/en/tab-colors.png" alt="색상과 잠금이 적용된 탭" width="760"></p>
+<p align="center"><img src="docs/images-v4/en/tab-colors.png" alt="색상과 잠금이 적용된 탭" width="760"></p>
 
 ### 6. 따라다니는 폴더 트리
 
 **Ctrl+Shift+E**(또는 설정 메뉴)로 탭 옆에 폴더 트리를 표시합니다. 트리는 하나만 있고 활성 패널을 따라갑니다. 패널을 바꾸면 그 폴더까지 다시 펼쳐지고, 트리에서 폴더를 클릭하면 활성 패널이 이동합니다. 기본값은 꺼짐입니다.
 
-<p align="center"><img src="docs/images-v2/en/tree.png" alt="폴더 트리 패널" width="760"></p>
+<p align="center"><img src="docs/images-v4/en/tree.png" alt="폴더 트리 패널" width="760"></p>
 
 ### 7. 파일 바구니
 
 여기저기 파일을 작은 항상-위 바구니에 모아 한 번에 원하는 패널로 복사·이동할 수 있습니다. 바구니 창으로 드래그앤드롭하거나 메뉴에서 선택 항목을 추가합니다. 작업 중에도 바구니는 다른 창 위에 남아 있습니다.
 
-<p align="center"><img src="docs/images-v2/en/basket.png" alt="파일 바구니" width="760"></p>
+<p align="center"><img src="docs/images-v4/en/basket.png" alt="파일 바구니" width="760"></p>
 
 ### 8. 폴더 비교
 
 **Ctrl+Shift+D**로 두 폴더를 나란히 비교합니다. 파일마다 Newer/Older/Only here 배지가 붙고, 아래쪽에 차이 개수가 표시되어 한 번에 선택해 동기화할 수 있습니다.
 
-<p align="center"><img src="docs/images-v2/en/compare.png" alt="폴더 비교" width="760"></p>
+<p align="center"><img src="docs/images-v4/en/compare.png" alt="폴더 비교" width="760"></p>
 
 ### 9. Arke 기반의 속도
 
@@ -90,13 +90,13 @@ Tetra는 Rust로 만들었고, 빠른 GPUI 파일 탐색기 Arke 위에 서 있�
 
 라이트/다크 테마에 Tetra 청록(라이트 `#0F766E` / 다크 `#2DD4BF`)을 씁니다. 메인색을 직접 고르면 분할 버튼, 선택, 하이라이트가 함께 따라갑니다.
 
-<p align="center"><img src="docs/images-v2/en/dark.png" alt="다크 테마" width="760"></p>
+<p align="center"><img src="docs/images-v4/en/dark.png" alt="다크 테마" width="760"></p>
 
 ### 11. 11개 언어로 바로 시작
 
 첫 실행 때 이전 파일 관리자, 모양, 폴더 열기, 빠른 실행 가져오기를 몇 가지 묻고 Tetra가 더한 기능도 소개합니다. 언어는 그 자리에서 고를 수 있고 UI 전체가 즉시 바뀝니다.
 
-<p align="center"><img src="docs/images-v3/en/onboarding.png" alt="환영 화면" width="760"></p>
+<p align="center"><img src="docs/images-v4/en/onboarding.png" alt="환영 화면" width="760"></p>
 
 <sub>스크린샷은 데모 라이브러리로 Tetra 자체에서 촬영했습니다.</sub>
 
