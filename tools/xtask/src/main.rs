@@ -743,9 +743,15 @@ fn arches(args: &[String]) -> Result<Vec<Arch>> {
     }
 }
 
-/// Release asset name of the exe for `arch`.
+/// Release asset name of the exe for `arch`: x64 is plain `Tetra.exe` — one fixed name,
+/// no version or architecture in it (the updater's `PUBLISHED_EXE`); ARM64 keeps its
+/// versioned name until it ships too.
 fn exe_name(version: &str, arch: Arch) -> String {
-    format!("tetra-{version}{}.exe", arch.suffix)
+    if arch.suffix.is_empty() {
+        "Tetra.exe".to_owned()
+    } else {
+        format!("tetra-{version}{}.exe", arch.suffix)
+    }
 }
 
 /// Release asset name of the installer for `arch`.
@@ -753,25 +759,30 @@ fn setup_name(version: &str, arch: Arch) -> String {
     format!("tetra-{version}{}-setup.exe", arch.suffix)
 }
 
-/// The exes and installers of a stable release by the name without a version that the README's
-/// `https://github.com/<repo>/releases/latest/download/<name>` links use: (name with the version,
-/// name without it), `tetra-0.12.0-setup.exe` and `tetra-setup.exe`, `tetra-0.12.0-arm64.exe` and
-/// `tetra-arm64.exe`. GitHub's `latest` link needs one name that stays the same from release to
-/// release.
+/// The installers and ARM64 exe of a stable release by the name without a version that the
+/// README's `https://github.com/<repo>/releases/latest/download/<name>` links use: (name with
+/// the version, name without it), `tetra-0.12.0-setup.exe` and `tetra-setup.exe`,
+/// `tetra-0.12.0-arm64.exe` and `tetra-arm64.exe`. GitHub's `latest` link needs one name that
+/// stays the same from release to release; the x64 exe already has one (`Tetra.exe`).
 fn latest_names(version: &str) -> Vec<(String, String)> {
     ARCHES
         .iter()
         .flat_map(|arch| {
-            [
-                (
-                    setup_name(version, *arch),
-                    format!("tetra{}-setup.exe", arch.suffix),
-                ),
-                (
-                    exe_name(version, *arch),
-                    format!("tetra{}.exe", arch.suffix),
-                ),
-            ]
+            let setup = (
+                setup_name(version, *arch),
+                format!("tetra{}-setup.exe", arch.suffix),
+            );
+            if arch.suffix.is_empty() {
+                vec![setup]
+            } else {
+                vec![
+                    setup,
+                    (
+                        exe_name(version, *arch),
+                        format!("tetra{}.exe", arch.suffix),
+                    ),
+                ]
+            }
         })
         .collect()
 }
@@ -1049,11 +1060,12 @@ fn arke_keys() -> Result<Vec<minisign::PublicKey>> {
     Ok(keys)
 }
 
-/// Release asset name of the notes in `lang`: the English release notes, or the changelog in
-/// another language (Arke shows the new version's part of it before updating).
+/// Release asset name of the notes in `lang`: the English release notes under one fixed
+/// name (`notes.md`, like `Tetra.exe`), or the changelog in another language (Arke shows
+/// the new version's part of it before updating).
 fn notes_asset(version: &str, lang: &str) -> String {
     if lang == "en" {
-        format!("tetra-{version}-notes.md")
+        "notes.md".to_owned()
     } else {
         format!("tetra-{version}-changelog.{lang}.md")
     }
@@ -1076,7 +1088,8 @@ fn build_setup(iscc: &Path, version: &str, arch: Arch, exe: &Path, dist: &Path) 
     Ok(setup)
 }
 
-/// Packages release builds as dist/tetra-<version>[-arm64].exe and, with Inno Setup, the
+/// Packages release builds as dist/Tetra.exe (x64) and dist/tetra-<version>-arm64.exe and,
+/// with Inno Setup, the
 /// installers, each with a .sha256, plus release notes. Returns (version, file paths).
 fn cmd_build(args: &[String]) -> Result<(String, Vec<PathBuf>)> {
     let channel = args.first().map_or_default(String::as_str);
@@ -1381,10 +1394,7 @@ mod tests {
         let args = |a: &[&str]| a.iter().map(ToString::to_string).collect::<Vec<_>>();
         let all = arches(&args(&["nightly"])).unwrap();
         let names: Vec<String> = all.iter().map(|a| exe_name("0.3.0-rc.1", *a)).collect();
-        assert_eq!(
-            names,
-            ["tetra-0.3.0-rc.1.exe", "tetra-0.3.0-rc.1-arm64.exe"]
-        );
+        assert_eq!(names, ["Tetra.exe", "tetra-0.3.0-rc.1-arm64.exe"]);
         let arm = arches(&args(&["stable", "--arch", "arm64"])).unwrap();
         let targets: Vec<&str> = arm.iter().map(|a| a.target).collect();
         assert_eq!(targets, ["aarch64-pc-windows-msvc"]);
@@ -1402,7 +1412,6 @@ mod tests {
                     "tetra-0.12.0-setup.exe".to_owned(),
                     "tetra-setup.exe".to_owned()
                 ),
-                ("tetra-0.12.0.exe".to_owned(), "tetra.exe".to_owned()),
                 (
                     "tetra-0.12.0-arm64-setup.exe".to_owned(),
                     "tetra-arm64-setup.exe".to_owned()
@@ -1431,7 +1440,7 @@ mod tests {
             .collect();
         let copies = make_latest_copies(&packaged, "0.12.0");
         let copies = copies.unwrap();
-        assert_eq!(copies.len(), 4);
+        assert_eq!(copies.len(), 3);
         for ((versioned, fixed), copy) in latest_names("0.12.0").iter().zip(&copies) {
             assert_eq!(copy, &dir.join(fixed));
             assert_eq!(
@@ -1448,7 +1457,7 @@ mod tests {
             .filter(|f| !f.to_string_lossy().contains("setup"))
             .cloned()
             .collect();
-        assert_eq!(make_latest_copies(&exes, "0.12.0").unwrap().len(), 2);
+        assert_eq!(make_latest_copies(&exes, "0.12.0").unwrap().len(), 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1466,7 +1475,7 @@ mod tests {
                  [tetra-0.12.0-arm64-setup.exe]({base}/tetra-0.12.0-arm64-setup.exe) |"
             )
         );
-        assert!(lines[3].starts_with("| **Portable** | [tetra-0.12.0.exe]("));
+        assert!(lines[3].starts_with("| **Portable** | [Tetra.exe]("));
         assert!(lines[3].contains("[tetra-0.12.0-arm64.exe]("));
     }
 
@@ -1729,11 +1738,11 @@ mod tests {
         let pair = minisign::KeyPair::generate_unencrypted_keypair().unwrap();
         let file = std::env::temp_dir().join(format!("xtask-sign-{}.txt", std::process::id()));
         std::fs::write(&file, "notes").unwrap();
-        let signed = sign(&file, "tetra-0.0.1-notes.md", "0.0.1", &pair.sk);
+        let signed = sign(&file, "notes.md", "0.0.1", &pair.sk);
         let _ = std::fs::remove_file(&file);
         let err = signed.unwrap_err().to_string();
         assert!(err.contains("doesn't match"), "{err}");
-        assert!(!root().join("dist/tetra-0.0.1-notes.md.minisig").exists());
+        assert!(!root().join("dist/notes.md.minisig").exists());
     }
 
     /// An unencrypted key saved as text and read back (the repository secret) signs what its
@@ -1770,7 +1779,7 @@ mod tests {
 
     #[test]
     fn notes_have_an_asset_per_language() {
-        assert_eq!(notes_asset("0.9.0", "en"), "tetra-0.9.0-notes.md");
+        assert_eq!(notes_asset("0.9.0", "en"), "notes.md");
         assert_eq!(
             notes_asset("0.9.0", "zh-TW"),
             "tetra-0.9.0-changelog.zh-TW.md"

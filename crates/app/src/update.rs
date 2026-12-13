@@ -207,16 +207,17 @@ pub(crate) struct Release {
 }
 
 /// Suffix of an older release asset: `tetra-<version>.exe` is x64, `tetra-<version>-arm64.exe`
-/// is ARM64. This fork publishes x64 as `tetra-<version>-windows-x64.exe`.
+/// is ARM64. This fork publishes x64 as plain `Tetra.exe` (see [`PUBLISHED_EXE`]).
 pub(crate) const ARCH_SUFFIX: &str = if cfg!(target_arch = "aarch64") {
     "-arm64"
 } else {
     ""
 };
 
-/// Whether `name` is the exe for `version` built for the architecture with `suffix`.
-/// An empty suffix is x64: the published `tetra-<version>-windows-x64.exe`, or the older
-/// `tetra-<version>.exe`.
+/// Whether `name` is an older-named exe for `version` built for the architecture with
+/// `suffix`: `tetra-<version>.exe` (x64), `tetra-<version>-windows-x64.exe` (the name 0.1.0
+/// first shipped under), or `tetra-<version>-arm64.exe`. Kept so a release published under
+/// an old name is still found; new releases use [`PUBLISHED_EXE`].
 fn is_exe_for(name: &str, version: &str, suffix: &str) -> bool {
     let legacy = format!("tetra-{version}{suffix}.exe");
     if name.eq_ignore_ascii_case(&legacy) {
@@ -225,9 +226,14 @@ fn is_exe_for(name: &str, version: &str, suffix: &str) -> bool {
     suffix.is_empty() && name.eq_ignore_ascii_case(&format!("tetra-{version}-windows-x64.exe"))
 }
 
-/// The x64 asset this fork uploads, preferred over [`is_exe_for`]'s older name.
-fn is_published_x64(name: &str, version: &str) -> bool {
-    name.eq_ignore_ascii_case(&format!("tetra-{version}-windows-x64.exe"))
+/// The x64 asset this fork uploads: one fixed name, no version or architecture in it, so
+/// the download link never changes. The version lives in the release tag and in the
+/// signature's trusted comment, which is what the updater checks.
+pub(crate) const PUBLISHED_EXE: &str = "Tetra.exe";
+
+/// Whether `name` is [`PUBLISHED_EXE`], preferred over [`is_exe_for`]'s older names.
+fn is_published_x64(name: &str, _version: &str) -> bool {
+    name.eq_ignore_ascii_case(PUBLISHED_EXE)
 }
 
 /// Added to the asset name for the installer (`installer/arke.iss`): `tetra-<version>-setup.exe`,
@@ -400,9 +406,10 @@ pub(crate) fn check(channel: Channel) -> Result<Option<Release>, UpdateError> {
     Ok(found.map(|release| with_signed_notes(release, repo)))
 }
 
-/// Release asset name of the notes Tetra shows about `version` (`cargo xtask publish` signs it).
-fn notes_asset(version: &str) -> String {
-    format!("tetra-{version}-notes.md")
+/// Release asset name of the notes Tetra shows about a release (`cargo xtask publish`
+/// signs it): one fixed name, like [`PUBLISHED_EXE`].
+fn notes_asset(_version: &str) -> String {
+    "notes.md".to_owned()
 }
 
 /// `release` with the notes from the signed notes file instead of the release's text, which
@@ -515,7 +522,7 @@ fn pick_from_feed_for(
         }
         let number = tag.strip_prefix('v').unwrap_or(tag);
         let exe_name = if suffix.is_empty() {
-            format!("tetra-{number}-windows-x64.exe")
+            PUBLISHED_EXE.to_owned()
         } else {
             format!("tetra-{number}{suffix}.exe")
         };
@@ -610,6 +617,16 @@ pub(crate) fn download(
     })
 }
 
+/// The name a download of `release` is kept under in the updates folder:
+/// `tetra-<version>.exe` for the fixed-name asset, else the asset's own name.
+fn local_name(release: &Release) -> String {
+    if release.exe_name.eq_ignore_ascii_case(PUBLISHED_EXE) {
+        format!("tetra-{}.exe", release.version)
+    } else {
+        release.exe_name.clone()
+    }
+}
+
 /// One attempt at `url` into `part`, stopping (and removing `part`) as soon as it passes `cap`.
 /// The HTTP layer's progress callback returns `false` to stop mid-body ([`HttpError::Stopped`]).
 fn download_part(
@@ -656,7 +673,9 @@ pub(crate) fn download_to(
     progress: &mut dyn FnMut(u64, Option<u64>) -> bool,
 ) -> Result<PathBuf, UpdateError> {
     std::fs::create_dir_all(dir)?;
-    let target = dir.join(&release.exe_name);
+    // Kept under a name that says its version, whatever the asset is called on the release
+    // (`Tetra.exe`): the pending-download checks read the version back out of the name.
+    let target = dir.join(local_name(release));
     let part = target.with_extension("part");
     let cap = download_cap(release.size);
     for entry in std::fs::read_dir(dir)?.flatten() {
@@ -796,12 +815,17 @@ fn check_download_with(file: &Path, suffix: &str, verify: Verify) -> Result<Chec
         let mut held = open_held(file).ok()?;
         let mut bytes = Vec::new();
         held.read_to_end(&mut bytes).ok()?;
-        match verify(&bytes, &signature, name, version) {
-            Ok(()) => Some(held),
-            Err(err) => {
-                log::warn!("update: {name} kept for later isn't signed for it: {err}");
-                None
-            }
+        // The signature names the asset as published (`Tetra.exe`); the file here may be
+        // kept under its versioned local name, and older releases used older names.
+        let published = format!("tetra-{version}-windows-x64.exe");
+        let checked = [name, PUBLISHED_EXE, published.as_str()]
+            .iter()
+            .any(|asset| verify(&bytes, &signature, asset, version).is_ok());
+        if checked {
+            Some(held)
+        } else {
+            log::warn!("update: {name} kept for later isn't signed for it");
+            None
         }
     })();
     if let Some(held) = checked {
@@ -1662,17 +1686,18 @@ mod tests {
           {"tag_name":"v0.13.0-beta.10","draft":false,"body":"","html_url":"p",
            "assets":[
              {"name":"tetra-0.13.0-beta.10.exe","browser_download_url":"https://github.com/old","size":1},
-             {"name":"tetra-0.13.0-beta.10-windows-x64.exe","browser_download_url":"https://github.com/u","size":2},
-             {"name":"tetra-0.13.0-beta.10-windows-x64.exe.sha256","browser_download_url":"https://github.com/s"},
-                     {"name":"tetra-0.13.0-beta.10-windows-x64.exe.minisig","browser_download_url":"https://github.com/s.minisig"}
+             {"name":"tetra-0.13.0-beta.10-windows-x64.exe","browser_download_url":"https://github.com/older","size":2},
+             {"name":"Tetra.exe","browser_download_url":"https://github.com/u","size":2},
+             {"name":"Tetra.exe.sha256","browser_download_url":"https://github.com/s"},
+                     {"name":"Tetra.exe.minisig","browser_download_url":"https://github.com/s.minisig"}
            ]},
           {"tag_name":"v0.13.0-beta.11","draft":false,"body":"","html_url":"p",
-           "assets":[{"name":"tetra-0.13.0-beta.11-windows-x64.exe","browser_download_url":"https://github.com/n","size":3},
-                     {"name":"tetra-0.13.0-beta.11-windows-x64.exe.sha256","browser_download_url":"https://github.com/ns"}]}
+           "assets":[{"name":"Tetra.exe","browser_download_url":"https://github.com/n","size":3},
+                     {"name":"Tetra.exe.sha256","browser_download_url":"https://github.com/ns"}]}
         ]"#;
         let found = pick(json, Channel::Nightly, &v("0.13.0-beta.9")).unwrap();
         assert_eq!(found.version, "0.13.0-beta.10");
-        assert_eq!(found.exe_name, "tetra-0.13.0-beta.10-windows-x64.exe");
+        assert_eq!(found.exe_name, "Tetra.exe");
         assert_eq!(found.exe_url, "https://github.com/u");
         assert_eq!(found.sha_url.as_deref(), Some("https://github.com/s"));
         assert_eq!(found.sig_url, "https://github.com/s.minisig");
@@ -1710,16 +1735,14 @@ mod tests {
 
         let stable = pick_from_feed_for(&feed, "o/r", Channel::Stable, &current, "").unwrap();
         assert_eq!(stable.version, "0.6.1");
-        assert_eq!(stable.exe_name, "tetra-0.6.1-windows-x64.exe");
+        assert_eq!(stable.exe_name, "Tetra.exe");
         assert_eq!(
             stable.exe_url,
-            "https://github.com/o/r/releases/download/v0.6.1/tetra-0.6.1-windows-x64.exe"
+            "https://github.com/o/r/releases/download/v0.6.1/Tetra.exe"
         );
         assert_eq!(
             stable.sha_url.as_deref(),
-            Some(
-                "https://github.com/o/r/releases/download/v0.6.1/tetra-0.6.1-windows-x64.exe.sha256"
-            )
+            Some("https://github.com/o/r/releases/download/v0.6.1/Tetra.exe.sha256")
         );
         assert_eq!(stable.page, "https://github.com/o/r/releases/tag/v0.6.1");
         assert_eq!(
@@ -2077,6 +2100,9 @@ mod tests {
         // Others may still read it, as Windows does to run it.
         assert_eq!(std::fs::read(&good).unwrap(), b"new tetra");
         drop(held);
+        // Published as `Tetra.exe`, kept here under its versioned local name.
+        let fixed = signed("tetra-0.9.1.exe", b"fixed name", ("Tetra.exe", "0.9.1"));
+        assert!(check_download_with(&fixed, "", &verify).is_ok());
         let setup = signed(
             "tetra-0.9.0-setup.exe",
             b"installer",

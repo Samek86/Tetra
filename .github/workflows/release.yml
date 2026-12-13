@@ -43,12 +43,13 @@ jobs:
           for sha in *.sha256; do
             sha256sum -c "$sha"
           done
-          # The updater needs the exe, its checksum and signature, and signed notes.
-          test -f "tetra-$VERSION-windows-x64.exe"
-          test -f "tetra-$VERSION-windows-x64.exe.sha256"
-          test -f "tetra-$VERSION-windows-x64.exe.minisig"
-          test -f "tetra-$VERSION-notes.md"
-          test -f "tetra-$VERSION-notes.md.minisig"
+          # The updater needs the exe, its checksum and signature, and signed notes:
+          # fixed names, no version in them (the tag and the signatures carry it).
+          test -f "Tetra.exe"
+          test -f "Tetra.exe.sha256"
+          test -f "Tetra.exe.minisig"
+          test -f "notes.md"
+          test -f "notes.md.minisig"
       - name: create the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -70,7 +71,29 @@ jobs:
               *) assets+=("$file") ;;
             esac
           done
-          gh release create "v$VERSION" "${assets[@]}" "${args[@]}"
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            # The release already exists (republishing the same version, e.g. under new
+            # asset names): replace its assets with these verified ones and drop any
+            # asset that is not among them, then refresh the page text.
+            gh release upload "v$VERSION" "${assets[@]}" --clobber
+            keep=" ${assets[*]##*/} "
+            gh release view "v$VERSION" --json assets --jq '.assets[].name' |
+            while read -r name; do
+              case "$keep" in
+                *" $name "*) ;;
+                *) gh release delete-asset "v$VERSION" "$name" --yes ;;
+              esac
+            done
+            edit_args=(--title "Tetra $VERSION" --notes-file "release-assets/$NOTES")
+            if [ "$PRERELEASE" = "true" ]; then
+              edit_args+=(--prerelease)
+            else
+              edit_args+=(--prerelease=false)
+            fi
+            gh release edit "v$VERSION" "${edit_args[@]}"
+          else
+            gh release create "v$VERSION" "${assets[@]}" "${args[@]}"
+          fi
       - name: delete the upload branch
         if: success()
         run: git push origin --delete "$GITHUB_REF_NAME"

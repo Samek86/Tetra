@@ -102,7 +102,7 @@ Tetra は Rust 製で、高速な GPUI ファイルエクスプローラー Arke
 
 ## ダウンロード
 
-最新ビルドは [GitHub Releases](https://github.com/Samek86/Tetra/releases) からどうぞ。Tetra は実行ファイルひとつで、インストーラーは不要です。exe はまだ Authenticode 署名されていないため、初回起動時に Windows SmartScreen の警告が出る場合があります。
+最新ビルドは [GitHub Releases](https://github.com/Samek86/Tetra/releases) からどうぞ。Tetra は実行ファイルひとつ（`Tetra.exe`）で、インストーラーは不要です。exe はまだ Authenticode 署名されていないため、初回起動時に Windows SmartScreen の警告が出る場合があります。
 
 ## キーボードショートカット
 

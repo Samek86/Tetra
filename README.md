@@ -102,7 +102,7 @@ First run asks a few things — which file manager you come from, appearance, fo
 
 ## Download
 
-Grab the latest build from [GitHub Releases](https://github.com/Samek86/Tetra/releases). Tetra is a single executable — no installer required. The exe is not Authenticode-signed yet, so Windows SmartScreen may warn on first run.
+Grab the latest build from [GitHub Releases](https://github.com/Samek86/Tetra/releases). Tetra is a single executable, `Tetra.exe` — no installer required. The exe is not Authenticode-signed yet, so Windows SmartScreen may warn on first run.
 
 ## Keyboard shortcuts
 

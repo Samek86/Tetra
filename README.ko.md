@@ -102,7 +102,7 @@ Tetra는 Rust로 만들었고, 빠른 GPUI 파일 탐색기 Arke 위에 서 있�
 
 ## 다운로드
 
-최신 빌드는 [GitHub Releases](https://github.com/Samek86/Tetra/releases)에서 받으세요. Tetra는 실행 파일 하나라 설치 프로그램이 필요 없습니다. exe에 아직 Authenticode 서명이 없어 첫 실행 때 Windows SmartScreen 경고가 뜰 수 있습니다.
+최신 빌드는 [GitHub Releases](https://github.com/Samek86/Tetra/releases)에서 받으세요. Tetra는 실행 파일 하나(`Tetra.exe`)라 설치 프로그램이 필요 없습니다. exe에 아직 Authenticode 서명이 없어 첫 실행 때 Windows SmartScreen 경고가 뜰 수 있습니다.
 
 ## 키보드 단축키
 
