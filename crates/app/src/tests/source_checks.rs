@@ -405,11 +405,10 @@ const STAYS_LOCAL: &[&str] = &[
     // The tab's pane count: a small accent square with a plain digit beside the name. Not a
     // Chip (nothing to dismiss, no icon), and both tab lists draw this one.
     "workspace/sidebar/tabs.rs pane_count_chip",
-    // The title-bar editor's cards: a picture to drag, a lock or an ×, not a Button. The
-    // pointer, the keyboard and screen readers are the editor's.
+    // The title-bar editor's cards: a picture to drag, not a Button. The pointer, the
+    // keyboard and screen readers are the editor's.
     "workspace/toolbar_edit.rs bar_card",
     "workspace/toolbar_edit.rs sep_card",
-    "workspace/toolbar_edit.rs remove_button",
     "workspace/toolbar_edit.rs palette_card",
     "workspace/toolbar_edit.rs separator_card",
     // Not a switch control: a text field row for the message sent on a selection change (the

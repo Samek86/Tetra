@@ -1,8 +1,13 @@
-//! The title-bar section of the layout editor: the current button row, and the palette of
-//! buttons that can be added. Locked buttons can move but not leave the row.
+//! The title-bar editor's body, Maguro-style: the row itself drawn as the title bar draws it
+//! (icons in one line, separators as hairlines), one hint line, and the palette of buttons not
+//! on the row as a grid of equal cards. There are no × or + controls: a button joins the row
+//! by being dragged onto the band, moves by being dragged along it, and leaves by being
+//! dragged off it. Every edit lands on the editor's draft (`toolbar_editor.rs`); the stored
+//! layout changes only when Done is pressed.
 
 use gpui::{
-    App, ClickEvent, Context, IntoElement, MouseButton, SharedString, Window, div, prelude::*, svg,
+    ClickEvent, Context, CursorStyle, DragMoveEvent, IntoElement, ScrollHandle, SharedString,
+    Window, div, prelude::*, svg,
 };
 use rust_i18n::t;
 
@@ -11,18 +16,17 @@ use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::{Button, ButtonSize, ButtonVariant};
 use crate::key_reorder::{self, KeyMove};
-use crate::settings::{Settings, SettingsStore};
 use crate::theme::{self, UiFont as _};
 use crate::title_menu_layout::{self, TitleCmd, TitleItem};
 
-/// Which title-bar stop the keyboard is on.
+/// Which stop the keyboard is on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum TitleCursor {
-    /// A button or separator on the row, by its index.
+    /// A button or separator on the band, by its index.
     Item(usize),
     /// A palette card.
     Palette(TitleCmd),
-    /// The palette's separator.
+    /// The palette's separator card.
     Sep,
     /// "Use default".
     Reset,
@@ -30,13 +34,30 @@ pub(super) enum TitleCursor {
     Done,
 }
 
-/// What is being dragged: a button already on the row, a palette command, or a separator.
+/// What is being dragged: a button already on the band, a palette command, or a separator.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum TitleDrag {
     Bar(usize),
     Palette(TitleCmd),
     Separator,
 }
+
+/// The band's height, as the title bar's row sits in it.
+const BAND_H: f32 = 56.;
+/// A band button: square, icon only, as on the title bar.
+const ITEM_W: f32 = 36.;
+/// A separator's slot on the band: the hairline with room to grab it.
+const SEP_W: f32 = 20.;
+/// Between band items.
+const BAND_GAP: f32 = 4.;
+/// Inside the band's ends.
+const BAND_PAD: f32 = 12.;
+/// A palette card.
+const CARD_W: f32 = 88.;
+const CARD_H: f32 = 66.;
+/// Palette cards in a row at the panel's full width (800 less its padding): how far Up and
+/// Down move the keyboard in the palette.
+pub(super) const PALETTE_COLS: usize = 8;
 
 /// The ghost that follows the pointer.
 struct TitleGhost {
@@ -49,7 +70,7 @@ impl gpui::Render for TitleGhost {
             .flex()
             .items_center()
             .justify_center()
-            .size(theme::h_ctl())
+            .size(theme::scaled_px(ITEM_W))
             .rounded(theme::r_8())
             .bg(theme::overlay())
             .border_1()
@@ -59,16 +80,19 @@ impl gpui::Render for TitleGhost {
     }
 }
 
-/// The section: the row on top, the palette under it, then "Use default" and "Done".
+/// The editor's body: the band, the hint, the palette grid, then "Use default" and "Done".
+/// `caret` is the insertion slot a drag over the band would land in, drawn as a signal bar
+/// in the gap; `None` while nothing is dragged over it.
 pub(super) fn section(
-    title: &[TitleItem],
+    items: &[TitleItem],
     palette: &[TitleCmd],
     cursor: Option<TitleCursor>,
+    caret: Option<usize>,
+    scroll: &ScrollHandle,
     ring: bool,
     cx: &Context<Workspace>,
 ) -> gpui::Stateful<gpui::Div> {
-    let count = title.len();
-    let title_at = match cursor {
+    let item_at = match cursor {
         Some(TitleCursor::Item(ix)) => Some(ix),
         _ => None,
     };
@@ -82,13 +106,11 @@ pub(super) fn section(
         .a11y(gpui::Role::Group, t!("toolbar.section"))
         .flex()
         .flex_col()
-        .gap(theme::s_8())
+        .gap(theme::s_12())
         .w_full()
-        .child(heading(t!("toolbar.section")))
-        .child(t!("toolbar.hint"))
-        .child(bar(title, title_at, ring, count, cx))
-        .child(heading(t!("toolbar.palette")))
-        .child(palette_row(
+        .child(band(items, item_at, caret, scroll, ring, cx))
+        .child(hint(cx))
+        .child(palette_grid(
             palette,
             palette_at,
             matches!(cursor, Some(TitleCursor::Sep)),
@@ -103,45 +125,79 @@ pub(super) fn section(
         ))
 }
 
-fn heading(text: impl Into<SharedString>) -> gpui::Div {
+/// The one hint line. Dropping a band button on it takes the button off the row, as dropping
+/// it on the palette does: anywhere off the band removes.
+fn hint(cx: &Context<Workspace>) -> gpui::Stateful<gpui::Div> {
     div()
-        .text_size(theme::fs_13())
-        .text_color(theme::text())
+        .id("toolbar-hint")
+        .debug_selector(|| "toolbar-hint".to_owned())
+        .text_size(theme::fs_12())
+        .text_color(theme::text_muted())
         .ui_font()
-        .child(text.into())
+        .on_drop(cx.listener(|this, drag: &TitleDrag, _, cx| {
+            this.toolbar_drop_off(*drag, cx);
+        }))
+        .child(t!("toolbar.hint"))
 }
 
-fn bar(
-    title: &[TitleItem],
-    title_at: Option<usize>,
+/// The row as the title bar draws it: one line of icons that scrolls sideways instead of
+/// wrapping, separators as hairlines, names on the tooltip.
+fn band(
+    items: &[TitleItem],
+    item_at: Option<usize>,
+    caret: Option<usize>,
+    scroll: &ScrollHandle,
     ring: bool,
-    count: usize,
     cx: &Context<Workspace>,
 ) -> gpui::Stateful<gpui::Div> {
+    let widths: Vec<f32> = items.iter().copied().map(item_width).collect();
+    let scale = theme::scale_pct() as f32 / 100.;
+    let (gap, pad) = (BAND_GAP * scale, BAND_PAD * scale);
+    let widths: Vec<f32> = widths.iter().map(|w| w * scale).collect();
+    let handle = scroll.clone();
     let mut row = div()
         .id("toolbar-bar")
         .debug_selector(|| "toolbar-bar".to_owned())
         .a11y(gpui::Role::Toolbar, t!("toolbar.section"))
         .flex()
-        .flex_wrap()
         .items_center()
-        .gap(theme::s_8())
-        .p(theme::s_8())
+        .gap(theme::scaled_px(BAND_GAP))
+        .px(theme::scaled_px(BAND_PAD))
+        .h(theme::scaled_px(BAND_H))
         .rounded(theme::r_8())
-        .bg(theme::paper())
+        .bg(theme::card())
+        .border_1()
+        .border_color(theme::line())
+        .overflow_x_scroll()
+        .track_scroll(scroll)
+        .on_drag_move(
+            cx.listener(move |this, event: &DragMoveEvent<TitleDrag>, _, cx| {
+                // The slot under the pointer, or none once it leaves the band. The scroll
+                // offset is negative as the row slides left, so the content x is the pointer's
+                // x in the band less the offset.
+                let slot = event.bounds.contains(&event.event.position).then(|| {
+                    let x = f32::from(
+                        event.event.position.x - event.bounds.origin.x - handle.offset().x,
+                    );
+                    insert_slot(&widths, gap, pad, x)
+                });
+                this.toolbar_caret(slot, cx);
+            }),
+        )
         .on_drop(cx.listener(|this, drag: &TitleDrag, _, cx| {
-            let drag = *drag;
-            // A drop on the row's empty end appends, after the last button.
-            let at = title_menu_layout::resolve(&current(cx)).len();
-            commit(this, cx, |s| drop_at(s, drag, at));
+            this.toolbar_drop_on_band(*drag, cx);
         }));
+    let count = items.len();
     let mut sep_n = 0usize;
-    for (ix, item) in title.iter().copied().enumerate() {
-        let here = title_at == Some(ix);
+    for (ix, item) in items.iter().copied().enumerate() {
+        if caret == Some(ix) {
+            row = row.child(caret_bar());
+        }
+        let here = item_at == Some(ix);
         match item {
             TitleItem::Separator => {
-                row = row.child(sep_card(ix, sep_n, here, ring, cx));
-                // nth is the separator's own count, so its remove control's id stays unique.
+                row = row.child(sep_card(ix, sep_n, here, ring, count, cx));
+                // nth is the separator's own count, so its id stays unique.
                 sep_n += 1;
             }
             TitleItem::Cmd(cmd) => {
@@ -149,9 +205,25 @@ fn bar(
             }
         }
     }
+    if caret == Some(count) {
+        row = row.child(caret_bar());
+    }
     row
 }
 
+/// The signal bar in the gap a drop would land in.
+fn caret_bar() -> gpui::Stateful<gpui::Div> {
+    div()
+        .id("toolbar-caret")
+        .debug_selector(|| "toolbar-caret".to_owned())
+        .flex_none()
+        .w(theme::scaled_px(2.))
+        .h(theme::scaled_px(32.))
+        .rounded(theme::r_4())
+        .bg(theme::signal())
+}
+
+/// One band button: the icon alone, its name on the tooltip.
 fn bar_card(
     cmd: TitleCmd,
     index: usize,
@@ -163,172 +235,132 @@ fn bar_card(
     let name = cmd.label().into_owned();
     let position = key_reorder::position_text(index, count.max(1));
     let label: SharedString = t!("layout.moved", name = name.as_str(), position = position).into();
-    let card = div()
+    div()
         .id(cmd.editor_id())
         .debug_selector(move || cmd.editor_id().to_owned())
         .a11y(gpui::Role::Button, label)
-        .relative()
+        .flex_none()
+        .size(theme::scaled_px(ITEM_W))
         .flex()
-        .flex_col()
         .items_center()
-        .gap(theme::s_4())
-        .p(theme::s_8())
+        .justify_center()
         .rounded(theme::r_8())
-        .bg(theme::surface())
-        .border_1()
-        .border_color(if here { theme::signal() } else { theme::line() })
+        .cursor(CursorStyle::OpenHand)
+        .when(here, |d| d.bg(theme::signal_wash()))
         .when(here && ring, |d| d.shadow(theme::focus_ring()))
         .when(here, gpui::StatefulInteractiveElement::a11y_focus_override)
+        .hover(|s| s.bg(theme::wash()))
         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
             this.focus_title_at(index, cx);
         }))
-        .tooltip(crate::workspace::tooltip(name.clone()))
+        .tooltip(crate::workspace::tooltip(name))
         .on_drag(TitleDrag::Bar(index), move |_, _, _, cx| {
             cx.new(|_| TitleGhost { icon: cmd.icon() })
         })
-        .on_drop(cx.listener(move |this, drag: &TitleDrag, _, cx| {
-            let drag = *drag;
-            this.focus_title_at(index, cx);
-            commit(this, cx, |s| drop_at(s, drag, index));
-        }))
         .child(icon_svg(cmd.icon()))
-        .child(
-            div()
-                .text_size(theme::fs_11())
-                .text_color(theme::text())
-                .ui_font()
-                .child(name),
-        );
-    card.child(remove_button(cmd, index, cx))
 }
 
+/// A separator on the band: a hairline in a slot wide enough to grab.
 fn sep_card(
     index: usize,
     nth: usize,
     here: bool,
     ring: bool,
+    count: usize,
     cx: &Context<Workspace>,
 ) -> gpui::Stateful<gpui::Div> {
     let id = sep_id(nth);
+    let name = t!("toolbar.separator").into_owned();
+    let position = key_reorder::position_text(index, count.max(1));
+    let label: SharedString = t!("layout.moved", name = name.as_str(), position = position).into();
     div()
         .id(id)
         .debug_selector(move || id.to_owned())
-        .a11y(gpui::Role::Button, t!("toolbar.separator"))
+        .a11y(gpui::Role::Button, label)
+        .flex_none()
+        .w(theme::scaled_px(SEP_W))
+        .h(theme::scaled_px(ITEM_W))
         .flex()
-        .flex_col()
         .items_center()
-        .gap(theme::s_4())
-        .p(theme::s_8())
+        .justify_center()
         .rounded(theme::r_8())
-        .bg(theme::surface())
-        .border_1()
-        .border_color(if here { theme::signal() } else { theme::line() })
+        .cursor(CursorStyle::OpenHand)
+        .when(here, |d| d.bg(theme::signal_wash()))
         .when(here && ring, |d| d.shadow(theme::focus_ring()))
         .when(here, gpui::StatefulInteractiveElement::a11y_focus_override)
+        .hover(|s| s.bg(theme::wash()))
         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
             this.focus_title_at(index, cx);
         }))
+        .tooltip(crate::workspace::tooltip(name))
         .on_drag(TitleDrag::Bar(index), |_, _, _, cx| {
             cx.new(|_| TitleGhost { icon: Icon::More })
         })
-        .on_drop(cx.listener(move |this, drag: &TitleDrag, _, cx| {
-            let drag = *drag;
-            commit(this, cx, |s| drop_at(s, drag, index));
-        }))
         .child(
             div()
                 .w(theme::scaled_px(1.))
-                .h(theme::s_16())
-                .bg(theme::line()),
-        )
-        .child(remove_x(index, nth, cx))
-}
-
-fn remove_button(
-    cmd: TitleCmd,
-    index: usize,
-    cx: &Context<Workspace>,
-) -> gpui::Stateful<gpui::Div> {
-    let name = cmd.label().into_owned();
-    div()
-        .id(cmd.remove_id())
-        .debug_selector(move || cmd.remove_id().to_owned())
-        .a11y(
-            gpui::Role::Button,
-            t!("toolbar.remove", name = name).into_owned(),
-        )
-        .absolute()
-        .top(theme::s_4())
-        .right(theme::s_4())
-        .size(theme::s_16())
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(theme::r_4())
-        .text_color(theme::text_subtle())
-        .hover(|s| s.bg(theme::signal_wash()).text_color(theme::text()))
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-            cx.stop_propagation();
-            commit(this, cx, |s| remove_title(s, index));
-        }))
-        .child(
-            svg()
-                .path(Icon::Close.path())
-                .size(theme::s_8())
-                .text_color(theme::text_subtle()),
+                .h(theme::scaled_px(22.))
+                .bg(theme::line_strong()),
         )
 }
 
-fn remove_x(index: usize, nth: usize, cx: &Context<Workspace>) -> gpui::Stateful<gpui::Div> {
-    let id = remove_sep_id(nth);
-    div()
-        .id(id)
-        .debug_selector(move || id.to_owned())
-        .a11y(
-            gpui::Role::Button,
-            t!("toolbar.remove", name = t!("toolbar.separator")),
-        )
-        .size(theme::s_16())
-        .flex()
-        .items_center()
-        .justify_center()
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-            cx.stop_propagation();
-            commit(this, cx, |s| remove_title(s, index));
-        }))
-        .child(
-            svg()
-                .path(Icon::Close.path())
-                .size(theme::s_8())
-                .text_color(theme::text_subtle()),
-        )
-}
-
-fn palette_row(
+/// The palette: every button not on the band, and always a separator, as equal cards.
+/// Dropping a band button here takes it off the row.
+fn palette_grid(
     palette: &[TitleCmd],
     palette_at: Option<TitleCmd>,
     sep_on: bool,
     ring: bool,
     cx: &Context<Workspace>,
 ) -> gpui::Stateful<gpui::Div> {
-    let mut row = div()
+    let mut grid = div()
         .id("toolbar-palette")
         .debug_selector(|| "toolbar-palette".to_owned())
         .a11y(gpui::Role::Group, t!("toolbar.palette"))
         .flex()
         .flex_wrap()
-        .items_center()
         .gap(theme::s_8())
         .on_drop(cx.listener(|this, drag: &TitleDrag, _, cx| {
-            let drag = *drag;
-            commit(this, cx, |s| drop_off(s, drag));
+            this.toolbar_drop_off(*drag, cx);
         }));
     for cmd in palette.iter().copied() {
-        row = row.child(palette_card(cmd, palette_at == Some(cmd), ring, cx));
+        grid = grid.child(palette_card(cmd, palette_at == Some(cmd), ring, cx));
     }
-    row.child(separator_card(sep_on, ring, cx))
+    grid.child(separator_card(sep_on, ring, cx))
+}
+
+/// The shared shape of a palette card: icon over its name on one truncated line, the whole
+/// name on the tooltip. A click only puts the keyboard on it; dragging (or Enter) adds it.
+fn palette_shell(id: &'static str, here: bool, ring: bool) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(id)
+        .debug_selector(move || id.to_owned())
+        .flex_none()
+        .w(theme::scaled_px(CARD_W))
+        .h(theme::scaled_px(CARD_H))
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .gap(theme::s_4())
+        .rounded(theme::r_8())
+        .bg(theme::card())
+        .border_1()
+        .border_color(if here { theme::signal() } else { theme::line() })
+        .cursor(CursorStyle::OpenHand)
+        .when(here && ring, |d| d.shadow(theme::focus_ring()))
+        .when(here, gpui::StatefulInteractiveElement::a11y_focus_override)
+        .hover(|s| s.bg(theme::wash()).border_color(theme::signal_line()))
+}
+
+fn palette_name(name: &str) -> gpui::Div {
+    div()
+        .max_w(theme::scaled_px(CARD_W - 8.))
+        .truncate()
+        .text_size(theme::fs_12())
+        .text_color(theme::text())
+        .ui_font()
+        .child(name.to_owned())
 }
 
 fn palette_card(
@@ -338,80 +370,47 @@ fn palette_card(
     cx: &Context<Workspace>,
 ) -> gpui::Stateful<gpui::Div> {
     let name = cmd.label().into_owned();
-    div()
-        .id(cmd.palette_id())
-        .debug_selector(move || cmd.palette_id().to_owned())
+    palette_shell(cmd.palette_id(), here, ring)
         .a11y(gpui::Role::Button, t!("toolbar.add", name = name.as_str()))
-        .flex()
-        .items_center()
-        .gap(theme::s_8())
-        .p(theme::s_8())
-        .rounded(theme::r_8())
-        .bg(theme::surface())
-        .border_1()
-        .border_color(if here { theme::signal() } else { theme::line() })
-        .when(here && ring, |d| d.shadow(theme::focus_ring()))
-        .when(here, gpui::StatefulInteractiveElement::a11y_focus_override)
         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
             this.focus_palette_at(cmd, cx);
-            commit(this, cx, |s| add_title(s, cmd));
         }))
+        .tooltip(crate::workspace::tooltip(name.clone()))
         .on_drag(TitleDrag::Palette(cmd), move |_, _, _, cx| {
             cx.new(|_| TitleGhost { icon: cmd.icon() })
         })
         .child(icon_svg(cmd.icon()))
-        .child(plus())
-        .child(
-            div()
-                .text_size(theme::fs_13())
-                .text_color(theme::text())
-                .ui_font()
-                .child(name),
-        )
+        .child(palette_name(&name))
 }
 
 fn separator_card(here: bool, ring: bool, cx: &Context<Workspace>) -> gpui::Stateful<gpui::Div> {
-    div()
-        .id("toolbar-add-separator")
-        .debug_selector(|| "toolbar-add-separator".to_owned())
-        .a11y(
-            gpui::Role::Button,
-            t!("toolbar.add", name = t!("toolbar.separator")),
-        )
-        .flex()
-        .items_center()
-        .gap(theme::s_8())
-        .p(theme::s_8())
-        .rounded(theme::r_8())
-        .bg(theme::surface())
-        .border_1()
-        .border_color(if here { theme::signal() } else { theme::line() })
-        .when(here && ring, |d| d.shadow(theme::focus_ring()))
-        .when(here, gpui::StatefulInteractiveElement::a11y_focus_override)
+    let name = t!("toolbar.separator").into_owned();
+    palette_shell("toolbar-add-separator", here, ring)
+        .a11y(gpui::Role::Button, t!("toolbar.add", name = name.as_str()))
         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
             this.focus_title_sep(cx);
-            commit(this, cx, |s| Some(add_separator(s)));
         }))
+        .tooltip(crate::workspace::tooltip(name.clone()))
         .on_drag(TitleDrag::Separator, |_, _, _, cx| {
             cx.new(|_| TitleGhost { icon: Icon::More })
         })
-        .child(plus())
         .child(
             div()
-                .text_size(theme::fs_13())
-                .text_color(theme::text())
-                .ui_font()
-                .child(t!("toolbar.separator")),
+                .w(theme::scaled_px(1.))
+                .h(theme::scaled_px(18.))
+                .bg(theme::line_strong()),
         )
+        .child(palette_name(&name))
 }
 
+/// "Use default" on the left, "Done" on the right.
 fn actions(reset_on: bool, done_on: bool, ring: bool, cx: &Context<Workspace>) -> gpui::Div {
     let reset = Button::new("toolbar-reset", t!("toolbar.reset"))
         .size(ButtonSize::Regular)
         .variant(ButtonVariant::Subtle)
-        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
             this.focus_title_reset(cx);
-            commit(this, cx, reset_title);
+            this.ask_toolbar_reset(window, cx);
         }))
         .into_div()
         .when(reset_on && ring, |d| d.shadow(theme::focus_ring()))
@@ -435,23 +434,10 @@ fn actions(reset_on: bool, done_on: bool, ring: bool, cx: &Context<Workspace>) -
     div()
         .flex()
         .items_center()
-        .gap(theme::s_8())
+        .justify_between()
+        .w_full()
         .child(reset)
         .child(done)
-}
-
-fn plus() -> gpui::Div {
-    div()
-        .size(theme::s_16())
-        .flex()
-        .items_center()
-        .justify_center()
-        .child(
-            svg()
-                .path(Icon::Plus.path())
-                .size(theme::s_8())
-                .text_color(theme::signal()),
-        )
 }
 
 fn icon_svg(icon: Icon) -> gpui::Svg {
@@ -461,21 +447,27 @@ fn icon_svg(icon: Icon) -> gpui::Svg {
         .text_color(theme::text())
 }
 
-fn commit(
-    this: &mut Workspace,
-    cx: &mut Context<Workspace>,
-    f: impl FnOnce(&mut Settings) -> Option<String>,
-) {
-    let mut said = None;
-    SettingsStore::global(cx).update(cx, |store, cx| {
-        store.update(|s| said = f(s), cx);
-    });
-    this.announce_layout(said, cx);
+/// A band item's width at 100%: buttons are square, a separator's slot is narrower.
+fn item_width(item: TitleItem) -> f32 {
+    match item {
+        TitleItem::Cmd(_) => ITEM_W,
+        TitleItem::Separator => SEP_W,
+    }
 }
 
-fn current(cx: &App) -> Vec<String> {
-    SettingsStore::try_global(cx)
-        .map_or_else(Vec::new, |store| store.read(cx).settings.title_menu.clone())
+/// The insertion slot for a pointer at content x `x` on the band: the gap before the first
+/// item whose center is right of the pointer, or past the last item. `widths` are the items'
+/// widths in order, `gap` sits between them, and `pad` before the first. Dropping is by gap,
+/// never onto a card: left of a card's center inserts before it, right of it after it.
+pub(super) fn insert_slot(widths: &[f32], gap: f32, pad: f32, x: f32) -> usize {
+    let mut left = pad;
+    for (ix, width) in widths.iter().enumerate() {
+        if x < left + width / 2. {
+            return ix;
+        }
+        left += width + gap;
+    }
+    widths.len()
 }
 
 fn item_name(item: TitleItem) -> String {
@@ -485,94 +477,114 @@ fn item_name(item: TitleItem) -> String {
     }
 }
 
-/// Moves the title-bar item at `index`. The new index stays under the keyboard.
-#[expect(
-    dead_code,
-    reason = "drag and click move the row; keyboard shift stays on the model"
-)]
-pub(super) fn shift_title(s: &mut Settings, index: usize, to: KeyMove) -> Option<(usize, String)> {
-    let mut items = title_menu_layout::resolve(&s.title_menu);
-    let at = title_menu_layout::shift(&mut items, index, to)?;
-    let name = item_name(items[at]);
-    let position = key_reorder::position_text(at, items.len());
-    s.title_menu = title_menu_layout::store_keys(&items);
-    Some((
-        at,
-        t!("layout.moved", name = name, position = position).into_owned(),
-    ))
+/// What a draft edit did: where the keyboard lands, and what screen readers are told.
+pub(super) struct EditOutcome {
+    pub(super) cursor: Option<TitleCursor>,
+    pub(super) said: Option<String>,
 }
 
-/// Takes the item at `index` off the row. A locked button stays, and says why.
-pub(super) fn remove_title(s: &mut Settings, index: usize) -> Option<String> {
-    let mut items = title_menu_layout::resolve(&s.title_menu);
-    let name = items.get(index).copied().map(item_name)?;
-    if !title_menu_layout::remove_at(&mut items, index) {
-        return Some(t!("toolbar.cant_remove").into_owned());
+fn outcome(cursor: Option<TitleCursor>, said: String) -> EditOutcome {
+    EditOutcome {
+        cursor,
+        said: Some(said),
     }
-    s.title_menu = title_menu_layout::store_keys(&items);
-    Some(t!("toolbar.removed", name = name).into_owned())
 }
 
-/// Adds `cmd` at the end of the row.
-pub(super) fn add_title(s: &mut Settings, cmd: TitleCmd) -> Option<String> {
-    let mut items = title_menu_layout::resolve(&s.title_menu);
-    let end = items.len();
-    if !title_menu_layout::insert_cmd(&mut items, cmd, end) {
-        return None;
-    }
-    s.title_menu = title_menu_layout::store_keys(&items);
-    Some(t!("toolbar.added", name = cmd.label()).into_owned())
-}
-
-pub(super) fn add_separator(s: &mut Settings) -> String {
-    let mut items = title_menu_layout::resolve(&s.title_menu);
-    let end = items.len();
-    title_menu_layout::insert_sep(&mut items, end);
-    s.title_menu = title_menu_layout::store_keys(&items);
-    t!("toolbar.added", name = t!("toolbar.separator")).into_owned()
-}
-
-/// Puts the title bar menu back to the built-in row.
-pub(super) fn reset_title(s: &mut Settings) -> Option<String> {
-    if s.title_menu.is_empty() {
-        return None;
-    }
-    s.title_menu.clear();
-    Some(t!("toolbar.reset").into_owned())
-}
-
-fn drop_at(s: &mut Settings, drag: TitleDrag, at: usize) -> Option<String> {
-    let mut items = title_menu_layout::resolve(&s.title_menu);
-    let name = match drag {
+/// Drops `drag` in the gap at `at` on the band: a band button moves there, a palette button
+/// or separator joins there. `None` when nothing changed (its own gap, already on the row).
+pub(super) fn drop_at(
+    items: &mut Vec<TitleItem>,
+    drag: TitleDrag,
+    at: usize,
+) -> Option<EditOutcome> {
+    match drag {
         TitleDrag::Bar(from) => {
-            // Name it before the move: a drop on the row's empty end has `at == len`,
-            // which is a slot, not an item, so indexing after the move panics there.
             let name = items.get(from).copied().map(item_name)?;
-            if !title_menu_layout::move_to(&mut items, from, at) {
+            if !title_menu_layout::move_to(items, from, at) {
                 return None;
             }
-            name
+            let dest = if from < at { at - 1 } else { at };
+            let position = key_reorder::position_text(dest, items.len());
+            Some(outcome(
+                Some(TitleCursor::Item(dest)),
+                t!("layout.moved", name = name, position = position).into_owned(),
+            ))
         }
         TitleDrag::Palette(cmd) => {
-            if !title_menu_layout::insert_cmd(&mut items, cmd, at) {
+            let at = at.min(items.len());
+            if !title_menu_layout::insert_cmd(items, cmd, at) {
                 return None;
             }
-            cmd.label().into_owned()
+            Some(outcome(
+                Some(TitleCursor::Item(at)),
+                t!("toolbar.added", name = cmd.label()).into_owned(),
+            ))
         }
         TitleDrag::Separator => {
-            title_menu_layout::insert_sep(&mut items, at);
-            t!("toolbar.separator").into_owned()
+            let at = at.min(items.len());
+            title_menu_layout::insert_sep(items, at);
+            Some(outcome(
+                Some(TitleCursor::Item(at)),
+                t!("toolbar.added", name = t!("toolbar.separator")).into_owned(),
+            ))
         }
-    };
-    s.title_menu = title_menu_layout::store_keys(&items);
-    Some(t!("toolbar.added", name = name).into_owned())
+    }
 }
 
-fn drop_off(s: &mut Settings, drag: TitleDrag) -> Option<String> {
+/// Drops `drag` off the band: a band button leaves the row. A palette drag dropped back on
+/// the palette changes nothing.
+pub(super) fn drop_off(items: &mut Vec<TitleItem>, drag: TitleDrag) -> Option<EditOutcome> {
     let TitleDrag::Bar(index) = drag else {
         return None;
     };
-    remove_title(s, index)
+    remove_item(items, index)
+}
+
+/// Takes the item at `index` off the row (the keyboard's Delete, and a drop off the band).
+/// The keyboard lands on what took its place, or the new last item.
+pub(super) fn remove_item(items: &mut Vec<TitleItem>, index: usize) -> Option<EditOutcome> {
+    let name = items.get(index).copied().map(item_name)?;
+    if !title_menu_layout::remove_at(items, index) {
+        return None;
+    }
+    let cursor = (!items.is_empty()).then(|| TitleCursor::Item(index.min(items.len() - 1)));
+    Some(outcome(
+        cursor,
+        t!("toolbar.removed", name = name).into_owned(),
+    ))
+}
+
+/// Adds `cmd` at the end of the row (the keyboard's Enter on its palette card).
+pub(super) fn add_cmd(items: &mut Vec<TitleItem>, cmd: TitleCmd) -> Option<EditOutcome> {
+    let end = items.len();
+    drop_at(items, TitleDrag::Palette(cmd), end)
+}
+
+/// Adds a separator at the end of the row. The keyboard stays on the separator card, which
+/// is always offered, so another can follow.
+pub(super) fn add_separator(items: &mut Vec<TitleItem>) -> EditOutcome {
+    let end = items.len();
+    title_menu_layout::insert_sep(items, end);
+    outcome(
+        Some(TitleCursor::Sep),
+        t!("toolbar.added", name = t!("toolbar.separator")).into_owned(),
+    )
+}
+
+/// Moves the band item at `index` with the keyboard (Alt+Shift+arrow, as in the other
+/// reorderable lists). The keyboard stays on it.
+pub(super) fn shift_item(
+    items: &mut Vec<TitleItem>,
+    index: usize,
+    to: KeyMove,
+) -> Option<EditOutcome> {
+    let at = title_menu_layout::shift(items, index, to)?;
+    let name = item_name(items[at]);
+    let position = key_reorder::position_text(at, items.len());
+    Some(outcome(
+        Some(TitleCursor::Item(at)),
+        t!("layout.moved", name = name, position = position).into_owned(),
+    ))
 }
 
 const SEP_IDS: [&str; 8] = [
@@ -590,68 +602,121 @@ fn sep_id(nth: usize) -> &'static str {
     SEP_IDS.get(nth).copied().unwrap_or("toolbar-sep-7")
 }
 
-const REMOVE_SEP_IDS: [&str; 8] = [
-    "toolbar-remove-sep-0",
-    "toolbar-remove-sep-1",
-    "toolbar-remove-sep-2",
-    "toolbar-remove-sep-3",
-    "toolbar-remove-sep-4",
-    "toolbar-remove-sep-5",
-    "toolbar-remove-sep-6",
-    "toolbar-remove-sep-7",
-];
-
-fn remove_sep_id(index: usize) -> &'static str {
-    REMOVE_SEP_IDS
-        .get(index)
-        .copied()
-        .unwrap_or("toolbar-remove-sep-7")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn row(s: &Settings) -> Vec<TitleItem> {
-        title_menu_layout::resolve(&s.title_menu)
+    fn row() -> Vec<TitleItem> {
+        title_menu_layout::default_items()
     }
 
-    /// Dropping a row button on the empty space after the last card appends it.
-    /// `at == len` there, and reading the name back out of `items[at]` panicked.
     #[test]
-    fn a_drop_on_the_empty_end_appends_without_panicking() {
-        let mut s = Settings::default();
-        let end = row(&s).len();
-        assert!(drop_at(&mut s, TitleDrag::Bar(0), end).is_some());
+    fn the_slot_is_the_gap_beside_the_pointer() {
+        // Three 36-wide buttons, 4 apart, 12 of padding: centers at 30, 70, 110.
+        let widths = [36., 36., 36.];
+        assert_eq!(insert_slot(&widths, 4., 12., 0.), 0, "before the first");
+        assert_eq!(insert_slot(&widths, 4., 12., 29.), 0, "left of center");
+        assert_eq!(insert_slot(&widths, 4., 12., 31.), 1, "right of center");
+        assert_eq!(insert_slot(&widths, 4., 12., 50.), 1, "in the gap");
+        assert_eq!(insert_slot(&widths, 4., 12., 69.), 1);
+        assert_eq!(insert_slot(&widths, 4., 12., 71.), 2);
+        assert_eq!(insert_slot(&widths, 4., 12., 500.), 3, "past the end");
+        assert_eq!(insert_slot(&[], 4., 12., 0.), 0, "an empty band");
+    }
+
+    #[test]
+    fn a_separator_slot_is_narrower_than_a_button() {
+        // Button, separator, button: centers at 30, 62, 94.
+        let widths = [ITEM_W, SEP_W, ITEM_W];
+        assert_eq!(insert_slot(&widths, BAND_GAP, BAND_PAD, 61.), 1);
+        assert_eq!(insert_slot(&widths, BAND_GAP, BAND_PAD, 63.), 2);
+        assert_eq!(insert_slot(&widths, BAND_GAP, BAND_PAD, 93.), 2);
+        assert_eq!(insert_slot(&widths, BAND_GAP, BAND_PAD, 95.), 3);
+    }
+
+    /// Dropping a band button in the gap after the last one appends it.
+    #[test]
+    fn a_drop_in_the_last_gap_appends() {
+        let mut items = row();
+        let end = items.len();
+        let done = drop_at(&mut items, TitleDrag::Bar(0), end).expect("it moves");
+        assert_eq!(done.cursor, Some(TitleCursor::Item(end - 1)));
         assert_eq!(
-            row(&s).last().copied(),
+            items.last().copied(),
             Some(TitleItem::Cmd(TitleCmd::NewFolder))
         );
     }
 
     #[test]
     fn drops_at_the_other_edges_stay_in_range() {
-        // Onto the first card, onto itself, and past the end.
-        let mut s = Settings::default();
-        assert!(drop_at(&mut s, TitleDrag::Bar(2), 0).is_some());
+        let mut items = row();
+        // In the first gap: Paste (index 2) goes to the front.
+        assert!(drop_at(&mut items, TitleDrag::Bar(2), 0).is_some());
         assert_eq!(
-            row(&s).first().copied(),
+            items.first().copied(),
             Some(TitleItem::Cmd(TitleCmd::Paste))
         );
-        let before = s.title_menu.clone();
-        assert!(drop_at(&mut s, TitleDrag::Bar(0), 0).is_none());
-        assert_eq!(s.title_menu, before);
-        let end = row(&s).len();
-        assert!(drop_at(&mut s, TitleDrag::Bar(0), end + 5).is_none());
-        assert_eq!(s.title_menu, before);
-        // A palette button and a separator on the empty end append too.
-        assert!(drop_at(&mut s, TitleDrag::Palette(TitleCmd::CopyPath), end).is_some());
+        // Its own gaps (before and after itself) change nothing.
+        let before = items.clone();
+        assert!(drop_at(&mut items, TitleDrag::Bar(0), 0).is_none());
+        assert!(drop_at(&mut items, TitleDrag::Bar(0), 1).is_none());
+        assert_eq!(items, before);
+        // Past the end is refused for a move, clamped for an insert.
+        let end = items.len();
+        assert!(drop_at(&mut items, TitleDrag::Bar(0), end + 5).is_none());
+        assert_eq!(items, before);
+        assert!(drop_at(&mut items, TitleDrag::Palette(TitleCmd::CopyPath), end + 5).is_some());
         assert_eq!(
-            row(&s).last().copied(),
+            items.last().copied(),
             Some(TitleItem::Cmd(TitleCmd::CopyPath))
         );
-        let end = row(&s).len();
-        assert!(drop_at(&mut s, TitleDrag::Separator, end).is_some());
-        assert_eq!(row(&s).last().copied(), Some(TitleItem::Separator));
+        // Already on the row: not added again.
+        assert!(drop_at(&mut items, TitleDrag::Palette(TitleCmd::CopyPath), 0).is_none());
+        let end = items.len();
+        assert!(drop_at(&mut items, TitleDrag::Separator, end).is_some());
+        assert_eq!(items.last().copied(), Some(TitleItem::Separator));
+    }
+
+    #[test]
+    fn dropping_off_the_band_removes_only_band_buttons() {
+        let mut items = row();
+        let sort = items
+            .iter()
+            .position(|item| *item == TitleItem::Cmd(TitleCmd::Sort))
+            .unwrap();
+        let done = drop_off(&mut items, TitleDrag::Bar(sort)).expect("it leaves");
+        assert!(!items.contains(&TitleItem::Cmd(TitleCmd::Sort)));
+        assert_eq!(done.cursor, Some(TitleCursor::Item(sort)));
+        let before = items.clone();
+        assert!(drop_off(&mut items, TitleDrag::Palette(TitleCmd::Sort)).is_none());
+        assert!(drop_off(&mut items, TitleDrag::Separator).is_none());
+        assert_eq!(items, before);
+    }
+
+    #[test]
+    fn the_keyboard_adds_removes_and_moves() {
+        let mut items = row();
+        let done = add_cmd(&mut items, TitleCmd::CopyPath).expect("added at the end");
+        assert_eq!(
+            done.cursor,
+            Some(TitleCursor::Item(items.len() - 1)),
+            "the keyboard lands on the new button"
+        );
+        assert!(
+            add_cmd(&mut items, TitleCmd::CopyPath).is_none(),
+            "already on"
+        );
+        let done = add_separator(&mut items);
+        assert_eq!(done.cursor, Some(TitleCursor::Sep), "and stays offered");
+        let done = remove_item(&mut items, 0).expect("the first leaves");
+        assert_eq!(done.cursor, Some(TitleCursor::Item(0)));
+        let done = shift_item(&mut items, 0, KeyMove::Later).expect("it moves right");
+        assert_eq!(done.cursor, Some(TitleCursor::Item(1)));
+        assert!(shift_item(&mut items, 0, KeyMove::Earlier).is_none());
+        // Removing the last item leaves the keyboard nowhere on the band.
+        let mut only = vec![TitleItem::Cmd(TitleCmd::Paste)];
+        let done = remove_item(&mut only, 0).expect("it leaves");
+        assert_eq!(done.cursor, None);
+        assert!(only.is_empty());
     }
 }

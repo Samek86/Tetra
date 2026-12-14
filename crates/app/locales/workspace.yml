@@ -3479,17 +3479,28 @@ toolbar.reset:
   ru: "Вернуть набор по умолчанию"
   fr: "Ensemble par défaut"
   ko: "기본값으로"
+toolbar.reset_message:
+  en: The current arrangement is replaced with the default set. It applies when you press Done.
+  zh-TW: 目前的排列會換成預設組合，按下「完成」後生效。
+  zh-CN: 当前排列将换成默认组合，按下“完成”后生效。
+  ja: 現在の並びが既定の組み合わせに置き換わります。「完了」を押すと適用されます。
+  de: Die aktuelle Anordnung wird durch den Standardsatz ersetzt. Sie gilt, sobald Sie auf „Fertig“ klicken.
+  es: La disposición actual se reemplaza por el conjunto predeterminado. Se aplica al pulsar Listo.
+  pt-BR: A disposição atual é substituída pelo conjunto padrão. Ela vale ao clicar em Concluir.
+  ru: "Текущий набор будет заменён набором по умолчанию. Он применится после нажатия «Готово»."
+  fr: "La disposition actuelle est remplacée par l’ensemble par défaut. Elle s’applique lorsque vous cliquez sur Terminé."
+  ko: "현재 구성을 기본 버튼 구성으로 바꿉니다. 완료를 누르면 적용됩니다."
 toolbar.hint:
-  en: Drag a button to move it. Basic buttons stay on the row.
-  zh-TW: 拖曳按鈕即可移動。基本按鈕會留在列上。
-  zh-CN: 拖动按钮即可移动。基本按钮会留在这一行。
-  ja: ボタンをドラッグして移動します。基本ボタンは残ります。
-  de: Ziehen Sie eine Schaltfläche, um sie zu verschieben. Grundschaltflächen bleiben.
-  es: Arrastre un botón para moverlo. Los básicos se quedan.
-  pt-BR: Arraste um botão para movê-lo. Os básicos permanecem.
-  ru: "Перетащите кнопку, чтобы переместить её. Основные остаются."
-  fr: "Faites glisser un bouton pour le déplacer. Les boutons de base restent."
-  ko: "버튼을 끌어 옮기세요. 기본 버튼은 뺄 수 없어요."
+  en: Drag an icon onto the bar to add it. Drag it off the bar to remove it.
+  zh-TW: 將圖示拖到工具列上即可加入，拖離工具列即可移除。
+  zh-CN: 将图标拖到工具栏上即可添加，拖离工具栏即可移除。
+  ja: アイコンをバーにドラッグすると追加され、バーの外にドラッグすると外れます。
+  de: Ziehen Sie ein Symbol auf die Leiste, um es hinzuzufügen. Ziehen Sie es von der Leiste weg, um es zu entfernen.
+  es: Arrastre un icono a la barra para agregarlo. Arrastrelo fuera de la barra para quitarlo.
+  pt-BR: Arraste um ícone para a barra para adicioná-lo. Arraste-o para fora da barra para removê-lo.
+  ru: "Перетащите значок на панель, чтобы добавить его. Перетащите его с панели, чтобы убрать."
+  fr: "Faites glisser une icône sur la barre pour l’ajouter. Faites-la glisser hors de la barre pour la retirer."
+  ko: "아이콘을 막대로 끌어 넣습니다. 막대 밖으로 끌면 빠집니다."
 toolbar.palette:
   en: Add buttons
   zh-TW: 新增按鈕
@@ -3556,17 +3567,6 @@ toolbar.add:
   ru: "Добавить %{name}"
   fr: "Ajouter %{name}"
   ko: "%{name} 추가"
-toolbar.remove:
-  en: "Remove %{name}"
-  zh-TW: "移除%{name}"
-  zh-CN: "移除%{name}"
-  ja: "%{name}を削除"
-  de: "%{name} entfernen"
-  es: "Quitar %{name}"
-  pt-BR: "Remover %{name}"
-  ru: "Убрать %{name}"
-  fr: "Retirer %{name}"
-  ko: "%{name} 빼기"
 toolbar.separator:
   en: Separator
   zh-TW: 分隔線
