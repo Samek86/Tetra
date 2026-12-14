@@ -496,6 +496,10 @@ fn section(changes: &[Change], lang: &str) -> String {
     notes::section(&texts, lang)
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "one argument parser: bump, summary, ten languages, highlight and media"
+)]
 fn cmd_change(args: &[String]) -> Result<()> {
     const USAGE: &str = "usage: cargo xtask change <patch|minor|major> <summary> --ja <text> \
                          --ko <text> --zh-TW <text> --zh-CN <text> [--de <text> --es <text> \
