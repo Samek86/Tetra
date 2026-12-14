@@ -962,10 +962,15 @@ impl RecycleBin {
     /// list has it again, unless what ran put it somewhere else.
     fn sync_ask_keys(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let keys = &mut self.ask_keys;
-        if self.ask.is_some() {
+        if let Some(ask) = &self.ask {
             if !keys.taken {
                 keys.taken = true;
-                window.focus(&keys.keys.ok, cx);
+                // A permanent delete starts on Cancel, like a folder's (`confirm.rs`).
+                keys.keys.set_default(match ask.job {
+                    Job::Purge => ConfirmButton::Cancel,
+                    Job::Restore => ConfirmButton::Ok,
+                });
+                window.focus(keys.keys.default_focus(), cx);
             }
         } else if std::mem::take(&mut keys.taken)
             && (keys.keys.scope.contains_focused(window, cx) || window.focused(cx).is_none())

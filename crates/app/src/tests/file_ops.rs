@@ -242,7 +242,7 @@ fn delete_recycles_and_selects_next(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(shell.ops().len(), 1);
     view.update(cx, |v, _| assert_eq!(names(v), ["a.txt", "c.txt"]));
-    cx.simulate_keystrokes("shift-delete enter");
+    cx.simulate_keystrokes("shift-delete right enter");
     wait_until(cx, &view, "permanent delete", |v| names(v) == ["a.txt"]);
     assert!(matches!(
         shell.ops()[1],

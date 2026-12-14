@@ -840,7 +840,7 @@ fn click_menu_delete(view: &Entity<Explorer>, cx: &mut VisualTestContext, modifi
 }
 
 /// Shift+click on the menu's Delete button deletes permanently after asking, as in File Explorer:
-/// nothing is recycled. Space then confirms and the file is purged.
+/// nothing is recycled. Space on the confirm button then confirms and the file is purged.
 #[gpui::test]
 fn shift_click_on_the_menus_delete_button_asks_to_delete_permanently(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
@@ -864,9 +864,9 @@ fn shift_click_on_the_menus_delete_button_asks_to_delete_permanently(cx: &mut Te
     view.update(cx, |v, _| assert!(v.confirm_title().is_none()));
     assert!(shell.ops().is_empty());
 
-    // Space confirms, on its release.
+    // Space on the confirm button confirms, on its release.
     click_menu_delete(&view, cx, Modifiers::shift());
-    cx.simulate_keystrokes("space");
+    cx.simulate_keystrokes("right space");
     super::dialog_keys::release(cx, "space");
     wait_until(cx, &view, "purged", |v| {
         v.running.count() == 0 && names(v).is_empty()

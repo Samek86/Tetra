@@ -55,8 +55,8 @@ use arke_core::format::format_size;
 use arke_core::highlight::Token;
 use arke_core::text::TextEncoding;
 use gpui::{
-    AnyElement, Context, Entity, MouseDownEvent, MouseMoveEvent, Pixels, RenderImage, SharedString,
-    Window, div, prelude::*, px,
+    AnyElement, Context, Entity, Global, MouseDownEvent, MouseMoveEvent, Pixels, RenderImage,
+    SharedString, Window, div, prelude::*, px,
 };
 use rust_i18n::t;
 
@@ -389,26 +389,66 @@ const EXTERNAL_SWITCH_DELAY: Duration = Duration::from_millis(120);
 
 /// The external preview program's preview, as Arke believes it to be: it can't ask the program,
 /// and the program closes its own preview by Esc, so this is only what Arke sent (Space toggles).
+/// One program serves the whole app, so this is app-global, not per pane: Space in any pane or
+/// tab toggles the same preview, and only the pane that opened it (`owner`) tells the program
+/// about selection changes, so panes don't fight over it.
 #[derive(Default)]
 pub(crate) struct ExternalLook {
     /// Open: the item Arke last told the program about.
-    pub(crate) told: Option<PathBuf>,
+    told: Option<PathBuf>,
+    /// The pane (entity id) that opened the preview; only it follows selection changes.
+    owner: Option<u64>,
     /// The item the selection rests on now, once the pause is over (the timer sends it).
     wanted: Option<PathBuf>,
     /// Counts the selection changes, so that only the last pause sends.
     changes: u64,
+    /// Counts the Space toggles, so a program that failed to start only undoes its own toggle.
+    version: u64,
 }
 
+impl Global for ExternalLook {}
+
 impl ExternalLook {
-    /// Space went to the program: the toggle opens its preview, or closes the one it showed.
-    fn toggled(&mut self, item: PathBuf) {
+    /// Space went to the program from pane `owner`: the toggle opens its preview, or closes the
+    /// one it showed, whichever pane opened that. Returns the toggle's version and the state
+    /// before it, for [`restore`](Self::restore) when the program doesn't start.
+    fn toggled(&mut self, owner: u64, item: PathBuf) -> (u64, Option<(u64, PathBuf)>) {
+        let before = self.owner.zip(self.told.clone());
+        let version = self.version + 1;
         *self = if self.told.is_some() {
-            Self::default()
+            Self {
+                version,
+                ..Self::default()
+            }
         } else {
             Self {
                 told: Some(item),
+                owner: Some(owner),
+                version,
                 ..Self::default()
             }
+        };
+        (version, before)
+    }
+
+    /// The program didn't start for toggle `version`: back to `before`, unless a later toggle
+    /// has already replaced that state.
+    fn restore(&mut self, version: u64, before: Option<(u64, PathBuf)>) {
+        if self.version != version {
+            return;
+        }
+        let version = self.version + 1;
+        *self = match before {
+            Some((owner, told)) => Self {
+                told: Some(told),
+                owner: Some(owner),
+                version,
+                ..Self::default()
+            },
+            None => Self {
+                version,
+                ..Self::default()
+            },
         };
     }
 }
@@ -706,7 +746,10 @@ impl Explorer {
                 return;
             }
         };
-        self.external_look.toggled(item.clone());
+        let owner = cx.entity_id().as_u64();
+        let (version, before) = cx
+            .default_global::<ExternalLook>()
+            .toggled(owner, item.clone());
         let shell = Arc::clone(&self.services.shell);
         let (tx, rx) = flume::bounded(1);
         spawn_thread("external-preview", move || {
@@ -718,7 +761,7 @@ impl Explorer {
             };
             log::info!("the external preview program did not start, Quick Look: {err}");
             let _ = this.update(cx, |this, cx| {
-                this.external_look = ExternalLook::default();
+                cx.default_global::<ExternalLook>().restore(version, before);
                 if !this.quick_look.open {
                     this.toggle_quick_look(cx);
                 }
@@ -731,7 +774,15 @@ impl Explorer {
     /// program, once it rests (the "message on selection change" setting; empty: nothing is
     /// sent). Called on every render, so it costs nothing while the preview is closed.
     fn follow_external_preview(&mut self, cx: &mut Context<Self>) {
-        let Some(told) = self.external_look.told.as_ref() else {
+        // Only the pane that opened the preview follows its selection; another pane's render
+        // must not tell the program about its own selection instead.
+        let Some(look) = cx.try_global::<ExternalLook>() else {
+            return;
+        };
+        if look.owner != Some(cx.entity_id().as_u64()) {
+            return;
+        }
+        let Some(told) = look.told.clone() else {
             return;
         };
         let store = crate::settings::SettingsStore::global(cx).read(cx);
@@ -744,11 +795,11 @@ impl Explorer {
         else {
             return;
         };
-        let look = &self.external_look;
-        if look.wanted.as_ref().unwrap_or(told) == &path {
+        let look = cx.global::<ExternalLook>();
+        if look.wanted.as_ref().unwrap_or(&told) == &path {
             return;
         }
-        let look = &mut self.external_look;
+        let look = cx.global_mut::<ExternalLook>();
         look.wanted = Some(path);
         look.changes += 1;
         let change = look.changes;
@@ -762,8 +813,12 @@ impl Explorer {
     /// The pause after selection change number `change` is over: tells the external preview
     /// program, unless the selection moved again (a later pause sends) or the preview closed.
     fn send_external_switch(&mut self, change: u64, cx: &mut Context<Self>) {
-        let look = &mut self.external_look;
-        if look.changes != change || look.told.is_none() {
+        let owner = cx.entity_id().as_u64();
+        let look = cx.global_mut::<ExternalLook>();
+        if look.owner != Some(owner)
+            || look.changes != change
+            || look.told.is_none()
+        {
             return;
         }
         let Some(path) = look.wanted.take() else {
@@ -1318,5 +1373,33 @@ mod turn_tests {
         assert_eq!(turned(2, 3, PageTurn::Last), None);
         assert_eq!(turned(0, 1, PageTurn::Next), None);
         assert_eq!(turned(0, 0, PageTurn::Last), None);
+    }
+}
+
+#[cfg(test)]
+mod external_look_tests {
+    use super::*;
+
+    /// One preview for the whole app: Space in another pane closes the one the first pane
+    /// opened instead of opening a second, and a program that fails to start only undoes its
+    /// own toggle.
+    #[test]
+    fn space_in_another_pane_closes_the_open_preview() {
+        let mut look = ExternalLook::default();
+        let (v1, before) = look.toggled(1, PathBuf::from(r"C:\a.txt"));
+        assert_eq!(before, None);
+        assert_eq!(look.owner, Some(1));
+        // Another pane's Space closes it; it does not become the owner of a new preview.
+        let (v2, before) = look.toggled(2, PathBuf::from(r"C:\b.txt"));
+        assert_eq!(before, Some((1, PathBuf::from(r"C:\a.txt"))));
+        assert_eq!(look.told, None);
+        assert_eq!(look.owner, None);
+        // The first toggle failing late must not undo the second.
+        look.restore(v1, None);
+        assert_eq!(look.told, None);
+        // The closing toggle failing brings the open preview (and its owner) back.
+        look.restore(v2, before);
+        assert_eq!(look.told, Some(PathBuf::from(r"C:\a.txt")));
+        assert_eq!(look.owner, Some(1));
     }
 }

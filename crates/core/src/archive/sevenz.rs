@@ -61,12 +61,17 @@ pub(super) fn list(
             listing.complete = false;
             break;
         }
-        let item = ArchiveItem {
-            path: display_name(entry.name.as_bytes(), decode_legacy),
-            size: if entry.is_directory { 0 } else { entry.size },
-            is_dir: entry.is_directory,
-        };
-        listing.push(item, max);
+        let size = if entry.is_directory { 0 } else { entry.size };
+        if listing.kept_full(max) {
+            listing.count(entry.is_directory, size);
+        } else {
+            let item = ArchiveItem {
+                path: display_name(entry.name.as_bytes(), decode_legacy),
+                size,
+                is_dir: entry.is_directory,
+            };
+            listing.push(item, max);
+        }
     }
     Ok(listing)
 }

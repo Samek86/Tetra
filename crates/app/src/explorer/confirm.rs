@@ -4,9 +4,12 @@
 //! (`conflict_dialog.rs`) keeps its state here too, so either one open owns the keyboard.
 //!
 //! Covers the whole window like Quick Look. As in File Explorer's dialogs (#564) the keyboard
-//! starts on the confirm button; Left, Right, Tab and Shift+Tab move it between the buttons (with
-//! the focus ring), Enter presses the button it is on and Space does on the release (like a button
-//! in Windows). Y confirms and N cancels wherever it is (the access keys of Explorer's dialogs);
+//! starts on the confirm button — except a permanent delete, which can't be undone: there it
+//! starts on Cancel, so a stray Enter or Space right after Shift+Delete deletes nothing, and
+//! confirming takes moving to the button or the Y access key. Left, Right, Tab and Shift+Tab
+//! move it between the buttons (with the focus ring), Enter presses the button it is on and
+//! Space does on the release (like a button in Windows). Y confirms and N cancels wherever it
+//! is (the access keys of Explorer's dialogs);
 //! Esc or clicking outside cancels. The dialog owns the keyboard while it is open: nothing reaches
 //! the list behind it.
 //! Permanent delete always asks here, so the Windows copy engine never shows its own prompt.
@@ -56,8 +59,11 @@ pub(crate) enum ConfirmButton {
 /// focus handles, and the button Space is held down on.
 pub(crate) struct ConfirmKeys {
     /// The dialog's own focus, which keeps Tab inside; it has the keyboard after a click on the
-    /// panel, and then the confirm button acts as the default.
+    /// panel, and then the default button acts.
     pub(crate) scope: FocusHandle,
+    /// The button the keyboard starts on, and the one Enter and Space press while the panel
+    /// itself has the keyboard: Cancel for a permanent delete, the confirm button otherwise.
+    default: ConfirmButton,
     pub(crate) ok: FocusHandle,
     pub(crate) cancel: FocusHandle,
     /// Space went down on this button: drawn pressed, and its release presses it.
@@ -66,11 +72,29 @@ pub(crate) struct ConfirmKeys {
 
 impl ConfirmKeys {
     pub(crate) fn new(cx: &mut App) -> Self {
+        Self::with_default(cx, ConfirmButton::Ok)
+    }
+
+    pub(crate) fn with_default(cx: &mut App, default: ConfirmButton) -> Self {
         Self {
             scope: cx.focus_handle(),
             ok: cx.focus_handle(),
             cancel: cx.focus_handle(),
+            default,
             space_down: None,
+        }
+    }
+
+    /// Sets the default button (a confirmation whose keys are reused between asks).
+    pub(crate) fn set_default(&mut self, default: ConfirmButton) {
+        self.default = default;
+    }
+
+    /// The focus handle of the default button, for the keyboard to start on.
+    pub(crate) fn default_focus(&self) -> &FocusHandle {
+        match self.default {
+            ConfirmButton::Ok => &self.ok,
+            ConfirmButton::Cancel => &self.cancel,
         }
     }
 
@@ -78,8 +102,10 @@ impl ConfirmKeys {
     fn keyboard_on(&self, window: &Window) -> Option<ConfirmButton> {
         if self.cancel.is_focused(window) {
             Some(ConfirmButton::Cancel)
-        } else if self.ok.is_focused(window) || self.scope.is_focused(window) {
+        } else if self.ok.is_focused(window) {
             Some(ConfirmButton::Ok)
+        } else if self.scope.is_focused(window) {
+            Some(self.default)
         } else {
             None
         }
@@ -253,6 +279,17 @@ enum AdminWait {
 }
 
 impl ConfirmAction {
+    /// The button the keyboard starts on: Cancel when confirming deletes permanently (the
+    /// whole operation, or the part with no Recycle Bin), the confirm button otherwise.
+    fn default_button(&self) -> ConfirmButton {
+        match self {
+            Self::Op(FileOp::Delete { recycle: false, .. }, _) | Self::NoBin { .. } => {
+                ConfirmButton::Cancel
+            }
+            _ => ConfirmButton::Ok,
+        }
+    }
+
     /// What the button that doesn't confirm says: Skip for items left out, Cancel otherwise.
     fn cancel_label(&self) -> SharedString {
         match self {
@@ -321,9 +358,10 @@ impl Explorer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let keys = ConfirmKeys::new(cx);
-        // The keyboard starts on the confirm button, as in File Explorer.
-        window.focus(&keys.ok, cx);
+        let keys = ConfirmKeys::with_default(cx, action.default_button());
+        // The keyboard starts on the default button: the confirm button, as in File
+        // Explorer, or Cancel for a permanent delete.
+        window.focus(keys.default_focus(), cx);
         self.confirm_dialog.open = Some(Confirm {
             title: title.into(),
             body: body.into(),

@@ -71,7 +71,7 @@ fn too_big_for_the_bin_asks_then_deletes_just_that_permanently(cx: &mut TestAppC
         assert_eq!(v.error, None, "no error toast for it");
     });
 
-    cx.simulate_keystrokes("enter");
+    cx.simulate_keystrokes("right enter");
     wait_until(cx, &view, "deleted permanently", |v| {
         v.running.count() == 0 && names(v).is_empty()
     });
