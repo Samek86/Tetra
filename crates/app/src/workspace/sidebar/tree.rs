@@ -133,8 +133,7 @@ impl Tree {
     /// Whether `dir` must be listed to show `next` under it; if so it is marked as being listed.
     /// Listed before with `next` there, nothing needs reading.
     fn wants_listing(&mut self, dir: &Path, next: &Path) -> bool {
-        let listed =
-            matches!(self.children.get(dir), Some(Some(list)) if list.iter().any(|d| d == next));
+        let listed = matches!(self.children.get(dir), Some(Some(list)) if list.iter().any(|d| arke_core::path::same(d, next)));
         if !listed {
             self.children.entry(dir.to_path_buf()).or_insert(None);
         }
@@ -258,24 +257,34 @@ impl Sidebar {
         }
     }
 
-    /// Opens the tree under This PC down to `here` and closes what an earlier folder opened that
-    /// this one doesn't need. `mapped` says mapped drives are listed under This PC (Network is
-    /// hidden); `off` that following is off, or This PC is collapsed or hidden. Returns the
-    /// folders on the way still to be listed, in order, or `None` when nothing changed: following
-    /// is off, `here` was followed already with as many places, or it is a favorite shown as it
-    /// is (#424).
+    /// Opens the tree down to `here` and closes what an earlier folder opened that this one
+    /// doesn't need. The roots are This PC's places, the mapped drives, and `roots`: the
+    /// recently opened shares and saved remote locations of the Network section, so a folder
+    /// on a file server is followed there (and in the folder tree column) too. `mapped` says
+    /// mapped drives are listed under This PC (Network is hidden); `off` that following is off
+    /// for This PC's roots and for the Network ones, each when its section is collapsed or
+    /// hidden. Returns the folders on the way still to be listed, in order, or `None` when
+    /// nothing changed: following is off, `here` was followed already with as many roots, or
+    /// it is a favorite shown as it is (#424).
     pub(super) fn follow(
         &mut self,
         here: PathBuf,
         places: &[Place],
+        roots: &[PathBuf],
         mapped: bool,
-        off: bool,
+        off: (bool, bool),
         panel: bool,
     ) -> Option<Vec<PathBuf>> {
-        // Followed again when This PC's places change too: they load after the first frame.
-        let key = (here.clone(), this_pc_count(places, mapped));
-        // Turned off (#299), the tree is the user's alone.
-        if off || self.followed.as_ref() == Some(&key) {
+        // Followed again when the roots change too: places load after the first frame, and a
+        // share is remembered as it is opened.
+        let key = (here.clone(), root_count(places, roots, mapped));
+        if self.followed.as_ref() == Some(&key) {
+            return None;
+        }
+        let (chain, network) = follow_chain(places, roots, &here, mapped);
+        // Turned off (#299), the tree is the user's alone. Not marked as followed, so turning
+        // it back on (or unfolding the section) follows the folder then.
+        if if network { off.1 } else { off.0 } {
             return None;
         }
         // A favorite that is the current folder is selected as it is: nothing opens for it
@@ -288,7 +297,6 @@ impl Sidebar {
         if let Some(cancel) = self.follow_cancel.take() {
             cancel.store(true, Ordering::Relaxed);
         }
-        let chain = follow_chain(places, &here, mapped);
         let stale: Vec<PathBuf> = self
             .tree_auto
             .iter()
@@ -347,7 +355,8 @@ impl Sidebar {
             .map(crate::motion::Cue::serial);
         // A favorite that is the current folder is the selected row, not its twin under This PC.
         // The folder tree column has no favorites list, so its own row is always the selected one.
-        let here = current == Some(path) && (panel || favorite || !self.fav_here.get());
+        let here = current.is_some_and(|c| arke_core::path::same(c, path))
+            && (panel || favorite || !self.fav_here.get());
         if here {
             // Where the current folder's row is, for scrolling it into view (#241).
             self.here_row.set(Some(out.len()));
@@ -381,7 +390,7 @@ impl Sidebar {
         };
         if !here
             && let Some(current) = current
-            && current.starts_with(path)
+            && arke_core::path::is_within(current, path)
         {
             // F6 lands here when the current folder's own row isn't shown.
             keys.note_ancestor(path.components().count(), &key);
@@ -686,10 +695,13 @@ impl Sidebar {
         }
     }
 
-    /// The folder tree column's content: the tree under This PC, on its own scroll, with no
+    /// The folder tree column's content: the tree under This PC and the Network roots (mapped
+    /// drives, recently opened shares, saved remote locations), on its own scroll, with no
     /// heading (the tree says what it is; the name stays for screen readers). Its keyboard rows
     /// are the panel's own (`panel_keys`), so it can be a stop of its own even while the
-    /// sidebar's places are drawn too.
+    /// sidebar's places are drawn too. A folder on a file server has its share here even when
+    /// the sidebar's Network section is hidden or the share was removed from it: following the
+    /// active pane is the panel's point, so the current share is always a root.
     pub(in crate::workspace) fn folder_tree(&self, cx: &mut Context<Self>) -> AnyElement {
         if let Some((row, _)) = self.panel_keys.start_frame() {
             self.reveal_panel_row(row);
@@ -700,13 +712,54 @@ impl Sidebar {
             .view
             .as_ref()
             .map(|view| Arc::clone(&view.read(cx).places));
-        let mapped = SettingsStore::global(cx)
-            .read(cx)
-            .settings
-            .is_hidden(SidebarSection::Network);
         let mut items = Vec::new();
         if let Some(places) = &places {
-            self.render_this_pc_rows(places, current.as_deref(), mapped, true, &mut items, cx);
+            // Mapped drives are roots here wherever the sidebar lists them.
+            self.render_this_pc_rows(places, current.as_deref(), true, true, &mut items, cx);
+            let settings = &SettingsStore::global(cx).read(cx).settings;
+            let rows = network_rows(settings, places);
+            let mut roots: Vec<&Path> = places
+                .iter()
+                .filter(|p| in_this_pc(p.kind, true))
+                .map(|p| p.path.as_path())
+                .collect();
+            roots.extend(rows.iter().map(|(path, _)| path.as_path()));
+            for (path, label) in &rows {
+                self.render_tree(
+                    path,
+                    label.clone(),
+                    None,
+                    Some(Icon::NetDrive),
+                    0,
+                    None,
+                    current.as_deref(),
+                    false,
+                    true,
+                    &mut items,
+                    cx,
+                );
+            }
+            // The current folder's share (or server, or remote root) when no root above holds
+            // it: it was removed from the Network list, or reached in another form than the
+            // mapped drive that lists it.
+            if let Some((root, label)) = current
+                .as_deref()
+                .and_then(|here| uncovered_root(here, &roots))
+            {
+                self.render_tree(
+                    &root,
+                    label,
+                    None,
+                    Some(Icon::NetDrive),
+                    0,
+                    None,
+                    current.as_deref(),
+                    false,
+                    true,
+                    &mut items,
+                    cx,
+                );
+            }
         }
         // The tree just opened to the current folder: scroll its row into view if needed.
         if self.panel_reveal.replace(false)
@@ -812,56 +865,13 @@ impl Sidebar {
         }
         // Named first, with the names borrowed rather than copied on every frame: drawing the rows
         // needs `cx` to itself.
-        let (shares, remotes) = {
+        let rows = {
             let settings = &SettingsStore::global(cx).read(cx).settings;
-            let names = &settings.place_names;
-            // Stored newest first (for eviction) but listed by name, so rows don't jump around as
-            // shares are visited.
-            let mut shares: Vec<PathBuf> = settings
-                .net_places
-                .iter()
-                .filter(|s| !crate::place_names::listed_among(places, s))
-                .cloned()
-                .collect();
-            shares.sort_by_cached_key(|s| s.to_string_lossy().to_lowercase());
-            let shares: Vec<(PathBuf, String)> = shares
-                .into_iter()
-                .map(|share| {
-                    let label = crate::place_names::shown_name(names, &share)
-                        .unwrap_or_else(|| share_label(&share));
-                    (share, label)
-                })
-                .collect();
-            // Saved SFTP and WebDAV locations; not contacted until expanded or opened.
-            let remotes: Vec<(PathBuf, String)> = settings
-                .remote_places
-                .iter()
-                .map(|p| {
-                    let label = crate::place_names::shown_name(names, &p.url)
-                        .unwrap_or_else(|| remote_label(&p.url));
-                    (p.url.clone(), label)
-                })
-                .collect();
-            (shares, remotes)
+            network_rows(settings, places)
         };
-        for (share, label) in shares {
+        for (path, label) in rows {
             self.render_tree(
-                &share,
-                label,
-                None,
-                Some(Icon::NetDrive),
-                0,
-                None,
-                current,
-                false,
-                false,
-                out,
-                cx,
-            );
-        }
-        for (url, label) in remotes {
-            self.render_tree(
-                &url,
+                &path,
                 label,
                 None,
                 Some(Icon::NetDrive),
@@ -1027,31 +1037,141 @@ const fn in_this_pc(kind: PlaceKind, mapped: bool) -> bool {
     }
 }
 
-/// How many places This PC lists.
-fn this_pc_count(places: &[Place], mapped: bool) -> usize {
-    places.iter().filter(|p| in_this_pc(p.kind, mapped)).count()
+/// How many roots the tree follows from: This PC's places (mapped drives among them when
+/// Network is hidden) and the Network roots.
+fn root_count(places: &[Place], roots: &[PathBuf], mapped: bool) -> usize {
+    places.iter().filter(|p| in_this_pc(p.kind, mapped)).count() + roots.len()
 }
 
-/// The folders the tree opens to show `here` (#241): from the This PC root that holds it (the
-/// innermost one, so the user folder wins over its drive) down to its parent. Empty when `here`
-/// is a root itself or isn't under This PC.
-fn follow_chain(places: &[Place], here: &Path, mapped: bool) -> Vec<PathBuf> {
-    let Some(root) = places
+/// The Network section's rows beyond the mapped drives: recently opened shares (stored newest
+/// first for eviction, listed by name so rows don't jump around as shares are visited) and
+/// saved SFTP/WebDAV locations, which are not contacted until expanded or opened. A share a
+/// mapped drive already lists is left out.
+fn network_rows(settings: &crate::settings::Settings, places: &[Place]) -> Vec<(PathBuf, String)> {
+    let names = &settings.place_names;
+    let mut shares: Vec<PathBuf> = settings
+        .net_places
         .iter()
-        .filter(|p| in_this_pc(p.kind, mapped) && here.starts_with(&p.path))
-        .map(|p| p.path.as_path())
-        .max_by_key(|root| root.components().count())
-    else {
-        return Vec::new();
-    };
-    let mut chain: Vec<PathBuf> = here
-        .ancestors()
-        .skip(1)
-        .take_while(|dir| dir.starts_with(root))
-        .map(Path::to_path_buf)
+        .filter(|s| !crate::place_names::listed_among(places, s))
+        .cloned()
         .collect();
-    chain.reverse();
-    chain
+    shares.sort_by_cached_key(|s| s.to_string_lossy().to_lowercase());
+    let mut rows: Vec<(PathBuf, String)> = shares
+        .into_iter()
+        .map(|share| {
+            let label = crate::place_names::shown_name(names, &share)
+                .unwrap_or_else(|| share_label(&share));
+            (share, label)
+        })
+        .collect();
+    rows.extend(settings.remote_places.iter().map(|p| {
+        let label =
+            crate::place_names::shown_name(names, &p.url).unwrap_or_else(|| remote_label(&p.url));
+        (p.url.clone(), label)
+    }));
+    rows
+}
+
+/// The roots following opens from beyond `places`: the Network rows' paths.
+fn network_roots(settings: &crate::settings::Settings, places: &[Place]) -> Vec<PathBuf> {
+    network_rows(settings, places)
+        .into_iter()
+        .map(|(path, _)| path)
+        .collect()
+}
+
+/// The root of a network folder itself: its share (`\\nas\docs`), the server when `here` is
+/// one (`\\nas`), or a remote location's root. `None` for a local folder.
+fn own_root(here: &Path) -> Option<PathBuf> {
+    if let Some(share) = arke_core::net::share_root(here) {
+        return Some(share);
+    }
+    if arke_core::net::share_server(here).is_some() {
+        return Some(here.to_path_buf());
+    }
+    arke_core::remote::RemoteUrl::from_path(here).map(|url| url.with_path("/").to_path())
+}
+
+/// `here`'s own network root and its label, when none of `roots` holds it: the folder tree
+/// column still shows the share the active pane is on.
+fn uncovered_root(here: &Path, roots: &[&Path]) -> Option<(PathBuf, String)> {
+    if roots
+        .iter()
+        .any(|root| arke_core::path::is_within(here, root))
+    {
+        return None;
+    }
+    let root = own_root(here)?;
+    let label = if arke_core::remote::is_remote(&root) {
+        remote_label(&root)
+    } else if arke_core::net::share_server(&root).is_some() {
+        root.to_string_lossy().trim_start_matches('\\').to_owned()
+    } else {
+        share_label(&root)
+    };
+    Some((root, label))
+}
+
+/// The folders the tree opens to show `here` (#241): from the root that holds it (the innermost
+/// one, so the user folder wins over its drive, and a share over nothing) down to its parent,
+/// and whether that root is a Network one. The roots are This PC's places, the mapped drives
+/// wherever they are listed, the Network `roots`, and `here`'s own share when no root holds
+/// it, so a folder on a file server is followed like a local one. Empty when `here` is a root
+/// itself or under no root. The chain is built from the root's own spelling, so the rows it
+/// opens are the rows drawn.
+fn follow_chain(
+    places: &[Place],
+    roots: &[PathBuf],
+    here: &Path,
+    mapped: bool,
+) -> (Vec<PathBuf>, bool) {
+    // (root, is a Network root): This PC's places first, so a tie keeps the place's spelling.
+    let mut candidates: Vec<(&Path, bool)> = places
+        .iter()
+        .filter(|p| in_this_pc(p.kind, mapped))
+        .map(|p| (p.path.as_path(), false))
+        .collect();
+    if !mapped {
+        // Listed under Network in the sidebar; the folder tree column always shows them.
+        candidates.extend(
+            places
+                .iter()
+                .filter(|p| matches!(p.kind, PlaceKind::Drive { remote: true, .. }))
+                .map(|p| (p.path.as_path(), true)),
+        );
+    }
+    candidates.extend(roots.iter().map(|root| (root.as_path(), true)));
+    let own = own_root(here);
+    if let Some(own) = &own {
+        candidates.push((own.as_path(), true));
+    }
+    let mut best: Option<(&Path, bool)> = None;
+    for candidate in candidates {
+        if !arke_core::path::is_within(here, candidate.0) {
+            continue;
+        }
+        let deeper = best
+            .is_none_or(|(root, _)| candidate.0.components().count() > root.components().count());
+        if deeper {
+            best = Some(candidate);
+        }
+    }
+    let Some((root, network)) = best else {
+        return (Vec::new(), false);
+    };
+    // The names below the root, as `here` spells them, joined onto the root's spelling.
+    let below: Vec<std::ffi::OsString> = here
+        .components()
+        .skip(root.components().count())
+        .map(|c| c.as_os_str().to_os_string())
+        .collect();
+    let mut chain = Vec::with_capacity(below.len());
+    let mut dir = root.to_path_buf();
+    for name in &below {
+        chain.push(arke_core::remote::canonical(dir.clone()));
+        dir.push(name);
+    }
+    (chain, network)
 }
 
 /// Sidebar label of a saved remote location: the folder and its server, or just the server.
@@ -1269,10 +1389,11 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Opens the tree under This PC down to `here`, the active pane's folder, and marks it there
-    /// (#241). Folders opened for an earlier folder close again unless the new one needs them;
-    /// folders the user opened stay. Only the folders on the way are listed, one after another on
-    /// a background thread, and a newer folder stops an older listing.
+    /// Opens the tree down to `here`, the active pane's folder, and marks it there (#241):
+    /// under This PC for a local folder, under Network for one on a file server. Folders
+    /// opened for an earlier folder close again unless the new one needs them; folders the
+    /// user opened stay. Only the folders on the way are listed, one after another on a
+    /// background thread, and a newer folder stops an older listing.
     fn follow_tree(&mut self, here: Option<PathBuf>, cx: &mut Context<Self>) {
         let Some(here) = here else {
             // A page covers the folder: the tree stays as it is.
@@ -1281,33 +1402,36 @@ impl Workspace {
         let places = Arc::clone(&self.active_view().read(cx).places);
         let settings = &SettingsStore::global(cx).read(cx).settings;
         let mapped = settings.is_hidden(SidebarSection::Network);
-        let off = settings.is_collapsed(SidebarSection::ThisPc)
-            || settings.is_hidden(SidebarSection::ThisPc)
-            || !settings.sidebar_follow;
-        let Some(to_list) = self
-            .sidebar
-            .update(cx, |s, _| s.follow(here, &places, mapped, off, false))
-        else {
+        let roots = network_roots(settings, &places);
+        let off = (
+            settings.is_collapsed(SidebarSection::ThisPc)
+                || settings.is_hidden(SidebarSection::ThisPc)
+                || !settings.sidebar_follow,
+            settings.is_collapsed(SidebarSection::Network)
+                || settings.is_hidden(SidebarSection::Network)
+                || !settings.sidebar_follow,
+        );
+        let Some(to_list) = self.sidebar.update(cx, |s, _| {
+            s.follow(here, &places, &roots, mapped, off, false)
+        }) else {
             return;
         };
         self.list_followed(to_list, cx);
     }
 
     /// The folder tree column's following: on whenever the panel is, whatever `sidebar_follow`
-    /// says and whether This PC is collapsed or hidden in the sidebar.
+    /// says and whether This PC or Network is collapsed or hidden in the sidebar.
     fn follow_tree_panel(&mut self, here: Option<PathBuf>, cx: &mut Context<Self>) {
         let Some(here) = here else {
             return;
         };
         let places = Arc::clone(&self.active_view().read(cx).places);
-        let mapped = SettingsStore::global(cx)
-            .read(cx)
-            .settings
-            .is_hidden(SidebarSection::Network);
-        let Some(to_list) = self
-            .sidebar
-            .update(cx, |s, _| s.follow(here, &places, mapped, false, true))
-        else {
+        let settings = &SettingsStore::global(cx).read(cx).settings;
+        let mapped = settings.is_hidden(SidebarSection::Network);
+        let roots = network_roots(settings, &places);
+        let Some(to_list) = self.sidebar.update(cx, |s, _| {
+            s.follow(here, &places, &roots, mapped, (false, false), true)
+        }) else {
             return;
         };
         self.list_followed(to_list, cx);
@@ -1378,11 +1502,9 @@ impl Sidebar {
         let Some(here) = current.filter(|_| !self.fav_here.get()) else {
             return;
         };
-        let mapped = SettingsStore::global(cx)
-            .read(cx)
-            .settings
-            .is_hidden(SidebarSection::Network);
-        let count = this_pc_count(places, mapped);
+        let settings = &SettingsStore::global(cx).read(cx).settings;
+        let mapped = settings.is_hidden(SidebarSection::Network);
+        let count = root_count(places, &network_roots(settings, places), mapped);
         let followed = self
             .followed
             .as_ref()
@@ -1411,11 +1533,9 @@ impl Sidebar {
         places: &[Place],
         cx: &mut Context<Self>,
     ) {
-        let mapped = SettingsStore::global(cx)
-            .read(cx)
-            .settings
-            .is_hidden(SidebarSection::Network);
-        let count = this_pc_count(places, mapped);
+        let settings = &SettingsStore::global(cx).read(cx).settings;
+        let mapped = settings.is_hidden(SidebarSection::Network);
+        let count = root_count(places, &network_roots(settings, places), mapped);
         let followed = self
             .followed
             .as_ref()
@@ -1577,40 +1697,139 @@ mod tests {
             ),
             drive(r"Z:\", true),
         ];
-        let paths = |chain: Vec<PathBuf>| -> Vec<String> {
-            chain.iter().map(|p| p.display().to_string()).collect()
+        let roots = [PathBuf::from(r"\\nas\docs")];
+        let paths = |chain: (Vec<PathBuf>, bool)| -> (Vec<String>, bool) {
+            (
+                chain.0.iter().map(|p| p.display().to_string()).collect(),
+                chain.1,
+            )
         };
         assert_eq!(
             paths(follow_chain(
                 &places,
+                &roots,
                 Path::new(r"C:\work\reports\2026"),
                 false
             )),
-            [r"C:\", r"C:\work", r"C:\work\reports"]
+            (
+                vec![r"C:\".into(), r"C:\work".into(), r"C:\work\reports".into()],
+                false
+            )
         );
         // The user folder is under This PC as well, and nearer.
         assert_eq!(
             paths(follow_chain(
                 &places,
+                &roots,
                 Path::new(r"C:\Users\me\Desktop\a"),
                 false
             )),
-            [r"C:\Users\me", r"C:\Users\me\Desktop"]
+            (
+                vec![r"C:\Users\me".into(), r"C:\Users\me\Desktop".into()],
+                false
+            )
         );
-        assert!(
-            follow_chain(&places, Path::new(r"C:\"), false).is_empty(),
+        assert_eq!(
+            paths(follow_chain(&places, &roots, Path::new(r"C:\"), false)),
+            (Vec::new(), false),
             "a root"
         );
-        assert!(
-            follow_chain(&places, Path::new(r"Z:\docs"), false).is_empty(),
-            "network drives are under Network"
-        );
-        // With Network hidden they are listed under This PC, and the tree opens to them (#387).
+        // A mapped drive is a Network root while Network is shown, a This PC one while hidden;
+        // either way the tree opens to it.
         assert_eq!(
-            paths(follow_chain(&places, Path::new(r"Z:\docs\a"), true)),
-            [r"Z:\", r"Z:\docs"]
+            paths(follow_chain(
+                &places,
+                &roots,
+                Path::new(r"Z:\docs\a"),
+                false
+            )),
+            (vec![r"Z:\".into(), r"Z:\docs".into()], true)
         );
-        assert!(follow_chain(&places, Path::new(r"\nas\docs\a"), false).is_empty());
+        assert_eq!(
+            paths(follow_chain(&places, &roots, Path::new(r"Z:\docs\a"), true)),
+            (vec![r"Z:\".into(), r"Z:\docs".into()], false)
+        );
+        // A share from the Network list, and one no root lists (removed, or reached another
+        // way): its own share is the root, so a file server is followed like a local disk.
+        assert_eq!(
+            paths(follow_chain(
+                &places,
+                &roots,
+                Path::new(r"\\nas\docs\2026\a"),
+                false
+            )),
+            (vec![r"\\nas\docs".into(), r"\\nas\docs\2026".into()], true)
+        );
+        assert_eq!(
+            paths(follow_chain(
+                &places,
+                &[],
+                Path::new(r"\\files\team\a\b"),
+                false
+            )),
+            (vec![r"\\files\team".into(), r"\\files\team\a".into()], true)
+        );
+        // The share itself and the server itself are roots: nothing to open, the row is marked.
+        assert_eq!(
+            paths(follow_chain(
+                &places,
+                &roots,
+                Path::new(r"\\nas\docs"),
+                false
+            )),
+            (Vec::new(), true)
+        );
+        assert_eq!(
+            paths(follow_chain(&places, &roots, Path::new(r"\\nas"), false)),
+            (Vec::new(), true)
+        );
+        // Case doesn't matter, and the chain keeps the root's spelling for its rows.
+        assert_eq!(
+            paths(follow_chain(
+                &places,
+                &roots,
+                Path::new(r"\\NAS\DOCS\2026"),
+                false
+            )),
+            (vec![r"\\nas\docs".into()], true)
+        );
+        // A saved remote location, and one that isn't saved.
+        let remotes = [PathBuf::from("sftp://nas/home")];
+        assert_eq!(
+            paths(follow_chain(
+                &places,
+                &remotes,
+                Path::new("sftp://nas/home/docs/a"),
+                false
+            )),
+            (
+                vec!["sftp://nas/home".into(), "sftp://nas/home/docs".into()],
+                true
+            )
+        );
+        assert_eq!(
+            paths(follow_chain(
+                &places,
+                &[],
+                Path::new("sftp://other/docs/a"),
+                false
+            )),
+            (
+                vec!["sftp://other".into(), "sftp://other/docs".into()],
+                true
+            )
+        );
+    }
+
+    #[test]
+    fn an_uncovered_share_is_its_own_root() {
+        let roots: Vec<&Path> = vec![Path::new(r"C:\"), Path::new(r"\\nas\docs")];
+        assert!(uncovered_root(Path::new(r"C:\work"), &roots).is_none());
+        assert!(uncovered_root(Path::new(r"\\nas\docs\a"), &roots).is_none());
+        let (root, _) = uncovered_root(Path::new(r"\\files\team\a"), &roots).unwrap();
+        assert_eq!(root, PathBuf::from(r"\\files\team"));
+        let (root, label) = uncovered_root(Path::new(r"\\files"), &roots).unwrap();
+        assert_eq!((root, label.as_str()), (PathBuf::from(r"\\files"), "files"));
     }
 
     fn listed_tree() -> Tree {

@@ -148,3 +148,41 @@ fn the_width_setting_applies_and_clamps(cx: &mut TestAppContext) {
     set(cx, 0.);
     assert_eq!(crate::theme::folder_tree_width(), px(240.));
 }
+
+/// A folder on a file server: the panel shows its share as a root and opens down to it, even
+/// when the share was removed from the sidebar's Network list.
+#[gpui::test]
+fn the_panel_follows_a_folder_on_a_file_server(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"\\nas\docs", vec![dir("2026")]);
+    fs.insert_dir(r"\\nas\docs\2026", vec![dir("reports")]);
+    fs.insert_dir(r"\\nas\docs\2026\reports", Vec::new());
+    let shell = Arc::new(FakeShell::default());
+    cx.update(|cx| {
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| {
+                    st.tab_layout = TabLayout::Vertical;
+                    st.show_folder_tree = true;
+                    st.net_places_removed = vec![PathBuf::from(r"\\nas\docs")];
+                },
+                cx,
+            );
+        });
+    });
+    let (ws, cx) = setup_workspace_with(cx, fs, shell, r"\\nas\docs\2026");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"\\nas\docs\2026"));
+    cx.simulate_resize(gpui::size(px(1200.), px(800.)));
+    settle(cx, "the tree opens to the share's folder", |cx| {
+        cx.debug_bounds("folder-tree reports").is_some()
+    });
+    assert!(cx.debug_bounds("folder-tree 2026").is_some());
+    let opened = ws.update(cx, |ws, cx| {
+        ws.sidebar()
+            .read(cx)
+            .tree()
+            .is_open(std::path::Path::new(r"\\nas\docs"), false)
+    });
+    assert!(opened, "the share root opened");
+}
