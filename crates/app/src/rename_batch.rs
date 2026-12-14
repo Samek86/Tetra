@@ -19,8 +19,8 @@ pub(crate) use model::Source;
 use window::RenameWindow;
 
 const CONTEXT: &str = "BatchRename";
-const WIDTH: f32 = 960.;
-const HEIGHT: f32 = 560.;
+const WIDTH: f32 = 1024.;
+const HEIGHT: f32 = 600.;
 
 actions!(batch_rename, [CloseRename, ApplyRename]);
 
@@ -74,7 +74,7 @@ pub(crate) fn open(dir: PathBuf, items: Vec<Source>, existing: HashSet<String>, 
                 ..Default::default()
             }),
             focus: true,
-            window_min_size: Some(size(gpui::px(720.), gpui::px(420.))),
+            window_min_size: Some(size(gpui::px(820.), gpui::px(480.))),
             window_background: if crate::theme::mica() {
                 gpui::WindowBackgroundAppearance::MicaBackdrop
             } else {
