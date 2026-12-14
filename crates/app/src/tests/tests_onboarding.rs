@@ -397,6 +397,8 @@ fn keep_running_can_only_go_off_without_taking_over(cx: &mut TestAppContext) {
     click(cx, "welcome-takeover-1");
     click(cx, "welcome-keep-running");
     click(cx, "welcome-takeover-0");
+    // Off by default now: ticking it on and back off leaves it off.
+    click(cx, "welcome-keep-running");
     click(cx, "welcome-keep-running");
     click(cx, "welcome-start");
     let s = settings(cx);

@@ -791,12 +791,23 @@ impl Explorer {
             TitleCmd::Undo => self.undo_file_op(&UndoFileOp, window, cx),
             TitleCmd::Redo => self.redo_file_op(&RedoFileOp, window, cx),
             TitleCmd::DuplicateTab => cx.emit(ExplorerEvent::DuplicateTab),
+            TitleCmd::FolderTree => Self::toggle_folder_tree(cx),
             TitleCmd::TabColor => {
                 self.title_menu.color_open = !self.title_menu.color_open;
                 self.title_menu.menu_open = false;
                 cx.notify();
             }
         }
+    }
+
+    fn toggle_folder_tree(cx: &mut Context<Self>) {
+        let on = crate::settings::SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .show_folder_tree;
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(|st| st.show_folder_tree = !on, cx);
+        });
     }
 
     fn toggle_preview(&mut self, cx: &mut Context<Self>) {
@@ -836,7 +847,8 @@ impl Explorer {
             | TitleCmd::Terminal
             | TitleCmd::TerminalAdmin
             | TitleCmd::TabColor
-            | TitleCmd::DuplicateTab => true,
+            | TitleCmd::DuplicateTab
+            | TitleCmd::FolderTree => true,
             TitleCmd::ShowHidden => self.model.is_some(),
             TitleCmd::Undo => super::ops::UndoHistory::last(cx).is_some(),
             TitleCmd::Redo => super::ops::RedoStack::last(cx).is_some(),
@@ -853,6 +865,8 @@ impl Explorer {
             TitleCmd::ShowHidden => crate::settings::SettingsStore::try_global(cx)
                 .is_some_and(|store| store.read(cx).settings.show_hidden),
             TitleCmd::TabColor => self.title_menu.color_open,
+            TitleCmd::FolderTree => crate::settings::SettingsStore::try_global(cx)
+                .is_some_and(|store| store.read(cx).settings.show_folder_tree),
             _ => false,
         }
     }

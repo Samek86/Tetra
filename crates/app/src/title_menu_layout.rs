@@ -36,6 +36,7 @@ pub(crate) enum TitleCmd {
     Redo,
     TabColor,
     DuplicateTab,
+    FolderTree,
 }
 
 /// One place on the row: a button, or a separator.
@@ -46,7 +47,7 @@ pub(crate) enum TitleItem {
 }
 
 /// Commands that are not on the built-in row, in the order the editor lists them after those.
-const PALETTE: [TitleCmd; 10] = [
+const PALETTE: [TitleCmd; 11] = [
     TitleCmd::CopyPath,
     TitleCmd::Properties,
     TitleCmd::NewTextFile,
@@ -57,6 +58,7 @@ const PALETTE: [TitleCmd; 10] = [
     TitleCmd::Redo,
     TitleCmd::TabColor,
     TitleCmd::DuplicateTab,
+    TitleCmd::FolderTree,
 ];
 
 impl TitleCmd {
@@ -87,6 +89,7 @@ impl TitleCmd {
             Self::Redo => "redo",
             Self::TabColor => "tab_color",
             Self::DuplicateTab => "duplicate_tab",
+            Self::FolderTree => "folder_tree",
         }
     }
 
@@ -109,6 +112,7 @@ impl TitleCmd {
             Self::Terminal => Some("open_terminal"),
             Self::TerminalAdmin => Some("open_terminal_admin"),
             Self::DuplicateTab => Some("duplicate_tab"),
+            Self::FolderTree => Some("toggle_folder_tree"),
             Self::Properties => Some("properties"),
             Self::Sort
             | Self::View
@@ -147,6 +151,7 @@ impl TitleCmd {
             Self::Redo => "menu-redo",
             Self::TabColor => "menu-tab-color",
             Self::DuplicateTab => "menu-duplicate-tab",
+            Self::FolderTree => "toggle-folder-tree",
         }
     }
 
@@ -177,6 +182,7 @@ impl TitleCmd {
             Self::Redo => "toolbar-item-redo",
             Self::TabColor => "toolbar-item-tab-color",
             Self::DuplicateTab => "toolbar-item-duplicate-tab",
+            Self::FolderTree => "toolbar-item-folder-tree",
         }
     }
 
@@ -206,6 +212,7 @@ impl TitleCmd {
             Self::Redo => "toolbar-remove-redo",
             Self::TabColor => "toolbar-remove-tab-color",
             Self::DuplicateTab => "toolbar-remove-duplicate-tab",
+            Self::FolderTree => "toolbar-remove-folder-tree",
         }
     }
 
@@ -221,6 +228,7 @@ impl TitleCmd {
             Self::Redo => "toolbar-add-redo",
             Self::TabColor => "toolbar-add-tab-color",
             Self::DuplicateTab => "toolbar-add-duplicate-tab",
+            Self::FolderTree => "toolbar-add-folder-tree",
             _ => "toolbar-add",
         }
     }
@@ -251,6 +259,7 @@ impl TitleCmd {
             Self::Redo => t!("cmd.redo"),
             Self::TabColor => t!("toolbar.tab_color"),
             Self::DuplicateTab => t!("sidebar.duplicate_tab"),
+            Self::FolderTree => t!("settings.show_folder_tree"),
         }
     }
 
@@ -281,6 +290,7 @@ impl TitleCmd {
             Self::Redo => Icon::Redo,
             Self::TabColor => Icon::Accent,
             Self::DuplicateTab => Icon::TabNew,
+            Self::FolderTree => Icon::Subfolders,
         }
     }
 
@@ -310,6 +320,7 @@ impl TitleCmd {
             "redo" => Self::Redo,
             "tab_color" => Self::TabColor,
             "duplicate_tab" => Self::DuplicateTab,
+            "folder_tree" => Self::FolderTree,
             _ => return None,
         })
     }
@@ -666,6 +677,17 @@ mod tests {
             .unwrap();
         assert!(remove_at(&mut row, at));
         assert!(palette(&row).contains(&TitleCmd::CopyPath));
+    }
+
+    #[test]
+    fn folder_tree_is_offered_by_the_palette() {
+        // Not on the built-in row: the editor offers it, and a stored key brings it back.
+        let row = resolve(&[]);
+        assert!(!row.contains(&TitleItem::Cmd(TitleCmd::FolderTree)));
+        assert!(palette(&row).contains(&TitleCmd::FolderTree));
+        let row = resolve(&[String::from("folder_tree")]);
+        assert_eq!(keys(&row), ["folder_tree"]);
+        assert!(!palette(&row).contains(&TitleCmd::FolderTree));
     }
 
     #[test]

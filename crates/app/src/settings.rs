@@ -1432,7 +1432,7 @@ impl Default for Settings {
             default_view: ViewMode::default(),
             default_icon_size: IconSize::default(),
             remember_folder_views: true,
-            keep_running: true,
+            keep_running: false,
             open_folders_in_arke: false,
             win_e_opens_arke: false,
             single_window: true,
@@ -4000,7 +4000,7 @@ mod tests {
             !old.show_type
                 && old.show_extensions
                 && old.show_thumbnails
-                && old.keep_running
+                && !old.keep_running
                 && old.fast_recycle
                 && old.fast_copy,
             "the new defaults"
