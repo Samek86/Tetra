@@ -985,6 +985,17 @@ onboarding.takeover_folders_desc:
   ru: "Папки из других приложений открываются в Tetra"
   fr: "Les dossiers d'autres applications s'ouvrent dans Tetra"
   ko: "다른 앱의 폴더를 Tetra에서 엽니다"
+onboarding.recommended:
+  en: "Recommended"
+  zh-TW: "推薦"
+  zh-CN: "推荐"
+  de: "Empfohlen"
+  es: "Recomendado"
+  pt-BR: "Recomendado"
+  ja: "おすすめ"
+  ru: "Рекомендуется"
+  fr: "Recommandé"
+  ko: "추천"
 onboarding.takeover_all:
   en: "Also Win+E"
   zh-TW: "連 Win+E 也是"

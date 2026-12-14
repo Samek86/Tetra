@@ -1451,7 +1451,14 @@ fn option_row(
 ) -> AnyElement {
     let title = takeover_title(takeover);
     let desc = takeover_desc(takeover);
-    let label = title.to_string();
+    // The middle choice is the recommended one; the badge says so, but "nothing" stays picked
+    // until the user chooses (registering is never the silent default).
+    let recommended = takeover == Takeover::Folders;
+    let label = if recommended {
+        format!("{} ({})", title, t!("onboarding.recommended"))
+    } else {
+        title.to_string()
+    };
     let row = div()
         .id(("welcome-takeover", ix))
         .debug_selector(move || format!("welcome-takeover-{ix}"))
@@ -1492,8 +1499,30 @@ fn option_row(
                 .gap(theme::s_2())
                 .child(
                     div()
-                        .when(selected, |d| d.font_weight(theme::FW_STRONG))
-                        .child(title.into_owned()),
+                        .flex()
+                        .items_center()
+                        .gap(theme::s_8())
+                        .child(
+                            div()
+                                .when(selected, |d| d.font_weight(theme::FW_STRONG))
+                                .child(title.into_owned()),
+                        )
+                        .when(recommended, |d| {
+                            d.child(
+                                div()
+                                    .px(theme::s_6())
+                                    .h(theme::s_20())
+                                    .flex()
+                                    .items_center()
+                                    .flex_none()
+                                    .rounded(theme::R_FULL)
+                                    .bg(theme::signal())
+                                    .text_size(theme::fs_12())
+                                    .font_weight(theme::FW_STRONG)
+                                    .text_color(theme::on_signal())
+                                    .child(t!("onboarding.recommended").to_string()),
+                            )
+                        }),
                 )
                 .child(
                     div()
