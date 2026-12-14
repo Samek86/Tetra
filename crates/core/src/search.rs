@@ -836,7 +836,7 @@ fn walk_items(
     }
     let mut pending = start.len();
     for dir in start {
-        let _ = work_tx.send(dir);
+        let _ = work_tx.send((dir, false));
     }
     'walk: while pending > 0 {
         let (rel_dir, listed) = match done_rx.recv_timeout(CANCEL_POLL) {
@@ -870,7 +870,7 @@ fn walk_items(
                 && !(skip_snapshots && crate::index::is_skipped_dir(&entry.sort_key))
             {
                 pending += 1;
-                let _ = work_tx.send(rel_path.clone());
+                let _ = work_tx.send((rel_path.clone(), true));
             }
             if !filtered || entry_accepted(&spec.query, &entry) {
                 let rel: Arc<str> = Arc::from(rel_path.to_string_lossy().as_ref());
@@ -892,7 +892,7 @@ fn walk_items(
 /// What [`spawn_listers`] gives: where folders to list go, where their listings come back,
 /// and how many listers actually started.
 type Listers = (
-    flume::Sender<PathBuf>,
+    flume::Sender<(PathBuf, bool)>,
     flume::Receiver<(PathBuf, Option<Vec<io::Result<Entry>>>)>,
     usize,
 );
@@ -906,7 +906,7 @@ fn spawn_listers(
     stop: &Arc<AtomicBool>,
     cancel: &Arc<AtomicBool>,
 ) -> Listers {
-    let (work_tx, work_rx) = flume::unbounded::<PathBuf>();
+    let (work_tx, work_rx) = flume::unbounded::<(PathBuf, bool)>();
     // Bounded, so listers can't run ahead of the walk: while it is busy handing files to
     // content readers, an unbounded queue filled with whole folder listings far past the
     // item cap, which only the walk itself enforces. (The work queue stays unbounded: the
@@ -925,8 +925,17 @@ fn spawn_listers(
         let spawned = std::thread::Builder::new()
             .name("search-list".into())
             .spawn(move || {
-                while let Ok(rel_dir) = work_rx.recv() {
-                    let listed = if stop.load(Ordering::Relaxed) || cancel.load(Ordering::Relaxed) {
+                while let Ok((rel_dir, check_link)) = work_rx.recv() {
+                    // A folder swapped for a junction since its parent was listed is not
+                    // followed out of the tree (links found in a listing never are).
+                    let swapped = check_link
+                        && fs
+                            .stat(&root.join(&rel_dir))
+                            .is_ok_and(|e| matches!(e.kind, EntryKind::Link { .. }));
+                    let listed = if stop.load(Ordering::Relaxed)
+                        || cancel.load(Ordering::Relaxed)
+                        || swapped
+                    {
                         Some(Vec::new())
                     } else {
                         // One folder can hold more entries than the whole search may walk:
