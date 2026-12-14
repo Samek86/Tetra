@@ -475,6 +475,108 @@ impl Catalog {
         true
     }
 
+    /// Every tag, in menu order, as chips (the search panel's tag picker).
+    pub(crate) fn all_tags(&self) -> Vec<Chip> {
+        let mut tags: Vec<&Tag> = self.tags.iter().collect();
+        tags.sort_by_key(|t| (t.order, t.id));
+        tags.into_iter()
+            .map(|t| Chip {
+                id: t.id,
+                name: Arc::from(t.name.as_str()),
+                color: tint_of(&t.color),
+            })
+            .collect()
+    }
+
+    /// Back to the five starter tags, named in `locale` with their starter colors and order.
+    /// A tag that is one of the starters keeps its id, so the files carrying it keep it: the
+    /// starter is matched by name in any UI language, so a catalog seeded under another
+    /// language still keeps its links (and is renamed to `locale`). Every other tag is
+    /// deleted and taken off its files; a file left with no tag drops out of the catalog.
+    /// Returns whether anything changed.
+    pub(crate) fn reset_to_starters(&mut self, locale: &str) -> bool {
+        let starters = starter_names(locale);
+        // Each starter's name in every UI language, so seeded names match after a language
+        // change. A name shared by two starters in some language would match the first.
+        let aliases: Vec<Vec<String>> = (0..starters.len())
+            .map(|slot| {
+                STARTER_LOCALES
+                    .iter()
+                    .map(|other| starter_names(other)[slot].0.clone())
+                    .collect()
+            })
+            .collect();
+        let mut kept: Vec<Tag> = Vec::with_capacity(starters.len());
+        // Old id -> the starter id it becomes; ids not here are deleted from every file.
+        let mut remap: HashMap<u32, u32> = HashMap::new();
+        for (slot, (name, color)) in starters.iter().enumerate() {
+            let existing = self
+                .tags
+                .iter()
+                .filter(|tag| {
+                    aliases[slot]
+                        .iter()
+                        .any(|alias| tag.name.eq_ignore_ascii_case(alias))
+                })
+                .map(|tag| tag.id)
+                .collect::<Vec<_>>();
+            let id = if let Some(&id) = existing.first() {
+                id
+            } else {
+                let id = self.next_id.max(1);
+                self.next_id = id.saturating_add(1).max(1);
+                id
+            };
+            for old in existing {
+                remap.insert(old, id);
+            }
+            kept.push(Tag {
+                id,
+                name: name.clone(),
+                color: (*color).to_owned(),
+                order: u32::try_from(slot + 1).unwrap_or(u32::MAX),
+                other: Map::new(),
+            });
+        }
+        let same_tags = self.tags.len() == kept.len()
+            && self.tags.iter().zip(&kept).all(|(old, new)| {
+                old.id == new.id
+                    && old.name == new.name
+                    && old.color == new.color
+                    && old.order == new.order
+            });
+        let items_change = self.items.iter().any(|item| {
+            item.tags
+                .iter()
+                .any(|id| remap.get(id).is_none_or(|new| new != id))
+        });
+        if same_tags && !items_change {
+            return false;
+        }
+        self.tags = kept;
+        let mut index = 0;
+        while index < self.items.len() {
+            let mut tags: Vec<u32> = Vec::new();
+            for old in &self.items[index].tags {
+                if let Some(&new) = remap.get(old)
+                    && !tags.contains(&new)
+                {
+                    tags.push(new);
+                }
+            }
+            if tags.is_empty() {
+                self.items.remove(index);
+            } else {
+                self.items[index].tags = tags;
+                index += 1;
+            }
+        }
+        self.other
+            .insert("starter_seeded".into(), Value::Bool(true));
+        self.reindex();
+        true
+    }
+
     /// Take every tag off the eligible paths.
     pub(crate) fn clear(&mut self, paths: &[&str]) -> bool {
         let keys: Vec<String> = paths.iter().copied().filter_map(eligible_key).collect();
@@ -884,6 +986,11 @@ pub(crate) fn tint_of(name: &str) -> u32 {
         _ => theme::TAB_TINTS[5],
     }
 }
+
+/// The UI languages the starter names are written in (`reset_to_starters` matches them all).
+const STARTER_LOCALES: [&str; 10] = [
+    "en", "ja", "ko", "zh-TW", "zh-CN", "de", "es", "pt-BR", "ru", "fr",
+];
 
 fn starter_names(locale: &str) -> [(String, &'static str); 5] {
     [
@@ -1389,6 +1496,65 @@ mod tests {
         let left = cat.snapshot().of_path(r"C:\w\a.txt").unwrap();
         assert_eq!(left.len(), 1);
         assert_eq!(&*left[0].name, "Home");
+    }
+
+    #[test]
+    fn resetting_to_starters_keeps_starter_links_and_drops_the_rest() {
+        let mut cat = Catalog::starter("ko");
+        let work = cat.tags[1].id;
+        let custom = cat.create_tag("프로젝트", "pink").unwrap();
+        // A starter whose color was changed goes back to its starter color.
+        cat.tags[1].color = "pink".into();
+        assert!(cat.toggle(&[r"C:\w\both.txt"], work));
+        assert!(cat.toggle(&[r"C:\w\both.txt"], custom));
+        assert!(cat.toggle(&[r"C:\w\custom-only.txt"], custom));
+        // Two starters deleted: they come back, with fresh ids.
+        let done = cat.tags[3].id;
+        let archive = cat.tags[4].id;
+        assert!(cat.delete_tag(done));
+        assert!(cat.delete_tag(archive));
+
+        assert!(cat.reset_to_starters("ko"));
+        let names: Vec<(&str, &str)> = cat
+            .tags
+            .iter()
+            .map(|tag| (tag.name.as_str(), tag.color.as_str()))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                ("중요", "red"),
+                ("업무", "blue"),
+                ("개인", "green"),
+                ("완료", "teal"),
+                ("보관", "purple"),
+            ]
+        );
+        assert_eq!(cat.tags[1].id, work, "the kept starter keeps its id");
+        let left = cat.snapshot().of_path(r"C:\w\both.txt").unwrap();
+        assert_eq!(left.len(), 1);
+        assert_eq!(&*left[0].name, "업무");
+        assert!(
+            cat.snapshot().of_path(r"C:\w\custom-only.txt").is_none(),
+            "a file whose only tag was deleted drops out"
+        );
+        assert!(cat.matching_items(&["프로젝트".into()]).is_empty());
+        // Already the starters: nothing changes.
+        assert!(!cat.reset_to_starters("ko"));
+    }
+
+    #[test]
+    fn resetting_in_another_language_renames_starters_and_keeps_links() {
+        // Seeded in Japanese, reset while the UI is Korean: the same five starters, renamed,
+        // and the file keeps its tag instead of losing it to a name mismatch.
+        let mut cat = Catalog::starter("ja");
+        let work = cat.tags[1].id;
+        assert!(cat.toggle(&[r"C:\w\a.txt"], work));
+        assert!(cat.reset_to_starters("ko"));
+        assert_eq!(cat.tags[1].name, "업무");
+        assert_eq!(cat.tags[1].id, work);
+        let left = cat.snapshot().of_path(r"C:\w\a.txt").unwrap();
+        assert_eq!(&*left[0].name, "업무");
     }
 
     #[test]

@@ -57,6 +57,7 @@ mod shortcuts;
 mod sorting;
 mod startup;
 mod tabs_sidebar;
+mod tags_reset;
 mod tiles;
 
 use registry::{PAGES, PageDef};
@@ -108,6 +109,7 @@ pub(super) fn bind_keys(cx: &mut App) {
         KeyBinding::new("shift-f6", OtherArea, Some("SettingsPage")),
     ]);
     reset::bind_keys(cx);
+    tags_reset::bind_keys(cx);
 }
 
 /// The Settings page open in a tab: which tab owns it (it closes if that tab's folder changes)
@@ -242,6 +244,11 @@ pub(crate) struct SettingsPanel {
     reset_note: Option<reset::ResetNote>,
     /// "Customize toolbar…": the keyboard goes back to it when the control it was on goes away.
     layout_edit_focus: FocusHandle,
+    /// General › Settings data › "Tags": its button, and its confirmation when open (and one
+    /// cancelled, fading out).
+    tags_reset_focus: FocusHandle,
+    tags_reset_ask: Option<tags_reset::TagsResetAsk>,
+    tags_reset_closing: Option<crate::motion::Leaving<tags_reset::TagsResetAsk>>,
     /// The text boxes' events, and the settings, which the page redraws for.
     _subscriptions: Vec<Subscription>,
 }
@@ -747,6 +754,9 @@ impl SettingsPanel {
             reset_closing: None,
             reset_note: None,
             layout_edit_focus: stop_handle(cx),
+            tags_reset_focus: stop_handle(cx),
+            tags_reset_ask: None,
+            tags_reset_closing: None,
             _subscriptions: subscriptions,
         };
         this.sync_backdrop_thumb(cx);
@@ -1242,6 +1252,7 @@ impl Render for SettingsPanel {
         #[cfg(not(windows))]
         let uninstall_dialog: Option<AnyElement> = None;
         let reset_dialog = self.reset_dialog(cx);
+        let tags_reset_dialog = self.tags_reset_dialog(cx);
         let compact = window.viewport_size().width < nav_compact_below();
         // The control with the focus went (a row's button that closed with what it did): the page
         // takes the focus, so the keys keep working (#322).
@@ -1333,7 +1344,8 @@ impl Render for SettingsPanel {
                         Rc::clone(&self.scrollbar_drag),
                     ))
                     .children(uninstall_dialog)
-                    .children(reset_dialog),
+                    .children(reset_dialog)
+                    .children(tags_reset_dialog),
             )
     }
 }

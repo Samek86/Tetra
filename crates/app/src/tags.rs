@@ -385,6 +385,20 @@ pub(crate) fn delete(id: u32, cx: &mut App) {
     mutate(cx, |cat| cat.delete_tag(id));
 }
 
+/// Every tag, in menu order (the search panel's tag chips).
+pub(crate) fn all_tags(cx: &App) -> Vec<Chip> {
+    cx.try_global::<GlobalTags>()
+        .map_or_default(|tags| tags.0.read(cx).catalog.all_tags())
+}
+
+/// Back to the five starter tags in the UI language (Settings › General › Settings data).
+/// Files keep a starter tag they carry; every other tag is deleted and taken off its files
+/// (`Catalog::reset_to_starters`).
+pub(crate) fn reset_to_starters(cx: &mut App) {
+    let locale = rust_i18n::locale().to_owned();
+    mutate(cx, |cat| cat.reset_to_starters(&locale));
+}
+
 /// Paths that carry every name in `wants`, with whether each is a folder.
 pub(crate) fn tagged_paths(wants: &[String], cx: &App) -> Vec<(String, bool)> {
     cx.try_global::<GlobalTags>()
@@ -403,6 +417,50 @@ pub(crate) fn peel_terms(input: &str) -> (String, Vec<String>) {
         }
     }
     (rest.join(" "), tags)
+}
+
+/// The search-box term for `name`: quoted when the name has a space (`tag:"home notes"`).
+pub(crate) fn term_for(name: &str) -> String {
+    // A quote in a name can't be written in the box syntax; it is left out of the term.
+    let name = name.replace('"', "");
+    if name.chars().any(char::is_whitespace) {
+        format!("tag:\"{name}\"")
+    } else {
+        format!("tag:{name}")
+    }
+}
+
+/// `query` with `name`'s `tag:` term added, or taken out when it is already there (the
+/// search panel's chips). Other words and terms keep their order.
+pub(crate) fn toggle_term(query: &str, name: &str) -> String {
+    let mut tokens = search_tokens(query);
+    let before = tokens.len();
+    tokens.retain(|token| tag_name(token).is_none_or(|found| !found.eq_ignore_ascii_case(name)));
+    if tokens.len() == before {
+        tokens.push(term_for(name));
+    }
+    tokens.join(" ")
+}
+
+/// The `tag:` terms in `input`, in order, and the text left: the search box shows them as
+/// tokens beside the filter conditions (`explorer/search_tokens.rs`), so typing goes on after
+/// them instead of into the last term. `finished_only`: a term still being typed (the last
+/// one, with nothing after it) stays in the text.
+pub(crate) fn take_terms(input: &str, finished_only: bool) -> (Vec<String>, String) {
+    let tokens = search_tokens(input);
+    let count = tokens.len();
+    let typing = finished_only && !input.ends_with(char::is_whitespace);
+    let mut terms = Vec::new();
+    let mut rest = Vec::new();
+    for (ix, token) in tokens.into_iter().enumerate() {
+        let last = ix + 1 == count;
+        if tag_name(&token).is_some() && !(typing && last) {
+            terms.push(token);
+        } else {
+            rest.push(token);
+        }
+    }
+    (terms, rest.join(" "))
 }
 
 fn search_tokens(input: &str) -> Vec<String> {
@@ -543,7 +601,7 @@ pub(crate) fn eligible(path: &Path) -> bool {
 
 #[cfg(test)]
 mod peel_tests {
-    use super::peel_terms;
+    use super::{peel_terms, take_terms, toggle_term};
 
     #[test]
     fn tag_terms_leave_the_name_search() {
@@ -553,5 +611,42 @@ mod peel_tests {
         let (rest, tags) = peel_terms("tag:");
         assert_eq!(rest, "tag:");
         assert!(tags.is_empty());
+    }
+
+    #[test]
+    fn toggling_a_tag_term_adds_and_removes_it_beside_the_other_words() {
+        // Added at the end, quoted when the name has a space; several tags are an AND.
+        assert_eq!(toggle_term("report", "업무"), "report tag:업무");
+        assert_eq!(
+            toggle_term("report tag:업무", "home notes"),
+            "report tag:업무 tag:\"home notes\""
+        );
+        // Taken out again, whatever its case, leaving the rest in order.
+        assert_eq!(
+            toggle_term("report tag:업무 type:image", "업무"),
+            "report type:image"
+        );
+        assert_eq!(toggle_term(r#"tag:"Home Notes""#, "home notes"), "");
+        assert_eq!(toggle_term("", "업무"), "tag:업무");
+    }
+
+    #[test]
+    fn tag_terms_become_box_tokens_once_finished() {
+        assert_eq!(
+            take_terms(r#"report tag:업무 tag:"home notes""#, false),
+            (
+                vec!["tag:업무".into(), r#"tag:"home notes""#.into()],
+                "report".into()
+            )
+        );
+        // Still being typed: the last term stays in the text until a space ends it.
+        assert_eq!(
+            take_terms("report tag:업", true),
+            (Vec::new(), "report tag:업".into())
+        );
+        assert_eq!(
+            take_terms("report tag:업무 ", true),
+            (vec!["tag:업무".into()], "report".into())
+        );
     }
 }

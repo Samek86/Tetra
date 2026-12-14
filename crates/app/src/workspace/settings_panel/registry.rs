@@ -16,7 +16,7 @@ use rust_i18n::t;
 use super::rows::{group_with, needs};
 use super::{
     Page, SettingsPanel, about, appearance, arrangement, context_menu, files, general, reset,
-    search, search_page, shortcuts, sorting, startup, tabs_sidebar,
+    search, search_page, shortcuts, sorting, startup, tabs_sidebar, tags_reset,
 };
 use crate::assets::Icon;
 use crate::settings::Settings;
@@ -559,6 +559,13 @@ pub(super) static ROWS: &[Row] = &[
         general::backup,
     )
     .words(&["settings.words_backup"]),
+    Row::new(
+        (P::General, G::Data, 15),
+        "tags-reset",
+        "settings.tags_reset",
+        tags_reset::tags_reset_row,
+    )
+    .words(&["settings.words_tags_reset"]),
     Row::new(
         (P::General, G::Data, 20),
         "reset-all",

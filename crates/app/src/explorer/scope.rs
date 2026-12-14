@@ -100,6 +100,10 @@ pub(crate) enum PanelItem {
     Filter(Facet),
     ClearFilters,
     Contents,
+    /// A tag chip in the panel's Tags section (its tag id).
+    Tag(u32),
+    /// The tag chips' Clear, while a tag is picked.
+    ClearTags,
 }
 
 /// The search panel's own state: the filter menu open in it and its highlighted row, the
@@ -484,6 +488,14 @@ impl Explorer {
         }
         rows.push(filters);
         rows.push(vec![PanelItem::Contents]);
+        let tags = crate::tags::all_tags(cx);
+        if !tags.is_empty() {
+            let mut row: Vec<PanelItem> = tags.iter().map(|tag| PanelItem::Tag(tag.id)).collect();
+            if !crate::tags::peel_terms(&self.query).1.is_empty() {
+                row.push(PanelItem::ClearTags);
+            }
+            rows.push(row);
+        }
         rows
     }
 
@@ -496,6 +508,7 @@ impl Explorer {
         }
         match at {
             PanelItem::ClearFilters => PanelItem::Filter(Facet::Date),
+            PanelItem::Tag(_) | PanelItem::ClearTags => PanelItem::Contents,
             _ => PanelItem::Scope(self.scope()),
         }
     }
@@ -606,6 +619,18 @@ impl Explorer {
                     global.read(cx).rebuild();
                 }
             }
+            PanelItem::Tag(id) => {
+                if let Some(tag) = crate::tags::all_tags(cx).into_iter().find(|t| t.id == id) {
+                    let name = tag.name.to_string();
+                    self.toggle_tag_search(&name, window, cx);
+                }
+            }
+            PanelItem::ClearTags => {
+                self.clear_tag_search(window, cx);
+                if let Some(first) = crate::tags::all_tags(cx).first() {
+                    self.panel.cursor = PanelItem::Tag(first.id);
+                }
+            }
         }
         cx.notify();
     }
@@ -620,12 +645,25 @@ impl Explorer {
         self.keep_filter_focus(window, cx);
     }
 
-    /// Delete on a filter removes it.
+    /// Delete on a filter removes it; on a picked tag chip it unpicks the tag.
     fn panel_clear(&mut self, _: &PanelClear, window: &mut Window, cx: &mut Context<Self>) {
-        if self.panel.menu.is_none()
-            && let PanelItem::Filter(facet) = self.panel.cursor
-        {
-            self.set_facet(facet, None, window, cx);
+        if self.panel.menu.is_some() {
+            return;
+        }
+        match self.panel.cursor {
+            PanelItem::Filter(facet) => self.set_facet(facet, None, window, cx),
+            PanelItem::Tag(id) => {
+                if let Some(tag) = crate::tags::all_tags(cx).into_iter().find(|t| t.id == id)
+                    && crate::tags::peel_terms(&self.query)
+                        .1
+                        .iter()
+                        .any(|want| want.eq_ignore_ascii_case(&tag.name))
+                {
+                    let name = tag.name.to_string();
+                    self.toggle_tag_search(&name, window, cx);
+                }
+            }
+            _ => {}
         }
     }
 

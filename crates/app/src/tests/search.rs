@@ -132,6 +132,8 @@ pub(super) fn panel_name(item: crate::explorer::scope::PanelItem) -> String {
         PanelItem::IndexService | PanelItem::IndexRebuild => {
             panic!("the index buttons aren't named here")
         }
+        PanelItem::Tag(_) => panic!("a tag chip is named by its tag"),
+        PanelItem::ClearTags => t!("tags.clear").into_owned(),
     }
 }
 
@@ -1047,6 +1049,69 @@ fn no_filter_match_offers_wider_scopes(cx: &mut TestAppContext) {
         v.scope() == Scope::Subfolders && final_hits(v) == [r"sub\needle.txt"]
     });
     view.update(cx, |v, _| assert_eq!(v.query, "needle"));
+}
+
+/// The search panel's tag chips: picking one writes its `tag:` term (a token in the box),
+/// several chips are an AND, picking again takes the term out, and Clear takes them all out.
+#[gpui::test]
+fn tag_chips_search_by_tag(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        r"C:\k",
+        vec![file("a.txt", 1), file("b.txt", 1), file("c.txt", 1)],
+    );
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\k");
+    wait_until(cx, &view, "load", loaded(r"C:\k"));
+    cx.update(|_, cx| {
+        assert!(crate::tags::create_and_assign(
+            "Work",
+            "blue",
+            &[PathBuf::from(r"C:\k\a.txt"), PathBuf::from(r"C:\k\b.txt")],
+            cx,
+        ));
+        assert!(crate::tags::create_and_assign(
+            "Home",
+            "green",
+            &[PathBuf::from(r"C:\k\a.txt")],
+            cx,
+        ));
+    });
+    let chip = |cx: &mut VisualTestContext, name: &str| {
+        let id = cx.update(|_, cx| {
+            crate::tags::all_tags(cx)
+                .into_iter()
+                .find(|tag| &*tag.name == name)
+                .expect("the tag exists")
+                .id
+        });
+        cx.run_until_parked();
+        let selector: &'static str = Box::leak(format!("search-tag-{id}").into_boxed_str());
+        let bounds = cx.debug_bounds(selector).expect("the chip is drawn");
+        cx.simulate_click(bounds.center(), gpui::Modifiers::none());
+        cx.run_until_parked();
+    };
+    cx.dispatch_action(FocusFilter);
+    cx.run_until_parked();
+    assert!(panel_shown(cx));
+
+    chip(cx, "Work");
+    assert_eq!(view.update(cx, |v, _| v.query.clone()), "tag:Work");
+    wait_until(cx, &view, "Work files", |v| {
+        view_names(v) == ["a.txt", "b.txt"]
+    });
+    chip(cx, "Home");
+    assert_eq!(view.update(cx, |v, _| v.query.clone()), "tag:Work tag:Home");
+    wait_until(cx, &view, "Work and Home files", |v| {
+        view_names(v) == ["a.txt"]
+    });
+    chip(cx, "Work");
+    assert_eq!(view.update(cx, |v, _| v.query.clone()), "tag:Home");
+    // Clear takes the last tag out and the whole folder is back.
+    click_drawn(cx, "search-tag-clear");
+    assert!(view.update(cx, |v, _| v.query.is_empty()));
+    wait_until(cx, &view, "whole folder", |v| {
+        view_names(v) == ["a.txt", "b.txt", "c.txt"]
+    });
 }
 
 /// A filter's menu closes on a press anywhere outside it, like any menu: blank space in the

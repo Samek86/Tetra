@@ -234,6 +234,11 @@ fn state_label<T: Copy>(
 /// What a condition token in the search box says (`search_tokens.rs`): the preset's name
 /// ("Images", "This week"), or the term as typed.
 pub(super) fn condition_label(term: &str) -> String {
+    if let (_, tags) = crate::tags::peel_terms(term)
+        && let [name] = tags.as_slice()
+    {
+        return t!("tags.token", name = name).into_owned();
+    }
     state_label(&iq::type_state(term), type_label)
         .or_else(|| state_label(&iq::size_state(term), size_label))
         .or_else(|| {
@@ -307,8 +312,11 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) {
         // The conditions become the box's tokens, the rest its text (`search_tokens.rs`); a caret
-        // keeps its distance from the end, where `content:"…"` is.
-        let (terms, rest) = iq::take_conditions(&text, false);
+        // keeps its distance from the end, where `content:"…"` is. `tag:` terms are tokens too,
+        // so a picked tag chip leaves the box ready to type in.
+        let (mut terms, rest) = iq::take_conditions(&text, false);
+        let (tag_terms, rest) = crate::tags::take_terms(&rest, false);
+        terms.extend(tag_terms);
         let caret = caret.map(|at| rest.len().saturating_sub(text.len().saturating_sub(at)));
         self.filter_terms = terms;
         // Ctrl+Z in the box takes the filter back out.
@@ -507,6 +515,158 @@ impl Explorer {
                     .children(buttons),
             )
             .child(self.contents_row(cursor == Some(PanelItem::Contents), cx))
+            .child(self.render_tag_section(cursor, cx))
+            .into_any_element()
+    }
+
+    /// A tag chip was picked: its `tag:` term goes into the box (or out of it), so the chips
+    /// and the typed syntax are one state. Several chips are an AND, as several terms are.
+    pub(crate) fn toggle_tag_search(
+        &mut self,
+        name: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let text = crate::tags::toggle_term(&self.query, name);
+        self.panel.menu = None;
+        self.write_query(text, None, false, window, cx);
+    }
+
+    /// Every `tag:` term out of the box (the tag chips' Clear).
+    pub(crate) fn clear_tag_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // `peel_terms` drops the tag terms; the words and filters among the rest stay.
+        let (text, _) = crate::tags::peel_terms(&self.query);
+        self.panel.menu = None;
+        self.write_query(text, None, false, window, cx);
+    }
+
+    /// One tag chip in the panel: its color dot and name, a check while it is picked.
+    fn render_tag_chip(
+        &self,
+        chip: &crate::tags::Chip,
+        on: bool,
+        at: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let id = chip.id;
+        let name = chip.name.to_string();
+        div()
+            .id(("search-tag", chip.id as usize))
+            .debug_selector(move || format!("search-tag-{id}"))
+            .a11y(gpui::Role::CheckBox, name.clone())
+            .aria_toggled(crate::a11y::toggled(on))
+            .when(at, gpui::StatefulInteractiveElement::aria_active_descendant)
+            .flex_none()
+            .h(theme::s_24())
+            .px(theme::s_8())
+            .flex()
+            .items_center()
+            .gap(theme::s_6())
+            .rounded(theme::r_8())
+            .border_1()
+            .cursor_pointer()
+            .text_size(theme::fs_12())
+            .whitespace_nowrap()
+            .border_color(if on {
+                theme::tab_swatch(chip.color)
+            } else {
+                theme::line_strong()
+            })
+            .when(on, |d| {
+                d.bg(theme::tab_row_tint(chip.color))
+                    .text_color(theme::text())
+                    .font_weight(theme::FW_STRONG)
+            })
+            .when(!on, |d| {
+                d.bg(theme::wash())
+                    .text_color(theme::text_muted())
+                    .hover(|s| s.bg(theme::wash_strong()))
+            })
+            .when(at, |d| d.shadow(theme::focus_ring()))
+            .child(
+                div()
+                    .size(theme::s_8())
+                    .flex_none()
+                    .rounded(theme::r_4())
+                    .bg(theme::tab_swatch(chip.color)),
+            )
+            .child(name.clone())
+            .when(on, |d| {
+                d.child(
+                    svg()
+                        .path(Icon::Check.path())
+                        .size(theme::icon_sm())
+                        .flex_none()
+                        .text_color(theme::text()),
+                )
+            })
+            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                this.panel.cursor = PanelItem::Tag(id);
+                this.toggle_tag_search(&name, window, cx);
+            }))
+            .into_any_element()
+    }
+
+    /// The Tags section of the panel: one chip per tag, picked chips filtering by that tag.
+    fn render_tag_section(&self, cursor: Option<PanelItem>, cx: &mut Context<Self>) -> AnyElement {
+        let tags = crate::tags::all_tags(cx);
+        let (_, selected) = crate::tags::peel_terms(&self.query);
+        let is_selected = |name: &str| selected.iter().any(|want| want.eq_ignore_ascii_case(name));
+        let mut chips: Vec<AnyElement> = tags
+            .iter()
+            .map(|chip| {
+                self.render_tag_chip(
+                    chip,
+                    is_selected(&chip.name),
+                    cursor == Some(PanelItem::Tag(chip.id)),
+                    cx,
+                )
+            })
+            .collect();
+        if !selected.is_empty() {
+            let at = cursor == Some(PanelItem::ClearTags);
+            chips.push(
+                crate::components::Button::new("search-tag-clear", t!("tags.clear").into_owned())
+                    .variant(crate::components::ButtonVariant::Subtle)
+                    .into_div()
+                    .when(at, |d| {
+                        d.aria_active_descendant().shadow(theme::focus_ring())
+                    })
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                        this.clear_tag_search(window, cx);
+                    }))
+                    .into_any_element(),
+            );
+        }
+        div()
+            .flex()
+            .flex_col()
+            .gap(theme::s_8())
+            .child(super::scope::panel_heading(t!("tags.section"), None))
+            .child(
+                div()
+                    .text_size(theme::fs_12())
+                    .text_color(theme::text_subtle())
+                    .child(if tags.is_empty() {
+                        t!("tags.none").into_owned()
+                    } else {
+                        t!("tags.search_hint").into_owned()
+                    }),
+            )
+            .when(!tags.is_empty(), |d| {
+                d.child(
+                    div()
+                        .id("search-tag-group")
+                        .a11y(gpui::Role::Group, t!("tags.section"))
+                        .flex()
+                        .flex_wrap()
+                        .gap(theme::s_8())
+                        // Many tags scroll in place instead of pushing the panel off screen.
+                        .max_h(theme::scaled_px(104.))
+                        .overflow_y_scroll()
+                        .children(chips),
+                )
+            })
             .into_any_element()
     }
 
