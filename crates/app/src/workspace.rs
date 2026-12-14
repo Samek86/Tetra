@@ -777,6 +777,15 @@ impl Workspace {
         }
         // The first switch to another tab is a step back to this one.
         this.note_active(cx);
+        // Screenshots and manual checks: ARKE_DEBUG_OPEN=toolbar-editor opens the title-bar
+        // editor as soon as the window is up. Debug builds only, so release builds carry
+        // no trace of it (`toolbar_editor::debug_open_requested`).
+        #[cfg(debug_assertions)]
+        if toolbar_editor::debug_open_requested(std::env::var("ARKE_DEBUG_OPEN").ok().as_deref()) {
+            cx.defer_in(window, |this, window, cx| {
+                this.open_title_menu_editor(window, cx);
+            });
+        }
         this
     }
 
