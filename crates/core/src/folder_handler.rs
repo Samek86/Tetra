@@ -218,8 +218,11 @@ impl Pattern {
 }
 
 /// Whether an exe is Tetra by its file name: `tetra.exe`, or a release download as it comes
-/// (`tetra-0.1.1.exe`, `tetra-0.1.1-arm64.exe`). `tetra-indexd.exe` is the search service.
-/// `arke.exe` is not Tetra, so turning the setting off does not undo an installed Arke.
+/// (`tetra-0.1.1.exe`, `tetra-0.1.1-arm64.exe`). Only a version after the hyphen counts:
+/// `tetra-fork.exe` is somebody else's program, and matching it would record their handler
+/// as Tetra's own and delete it on restore instead of putting it back. `tetra-indexd.exe`
+/// is the search service. `arke.exe` is not Tetra, so turning the setting off does not undo
+/// an installed Arke.
 fn is_arke_exe(name: &str) -> bool {
     let path = Path::new(name);
     let exe = path
@@ -228,8 +231,11 @@ fn is_arke_exe(name: &str) -> bool {
     let stem = path
         .file_stem()
         .map_or_default(|s| s.to_string_lossy().to_ascii_lowercase());
+    let release = stem
+        .strip_prefix("tetra-")
+        .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()));
     // Tetra's own exe only. Matching `arke.exe` would undo an installed Arke.
-    exe && (stem == "tetra" || (stem.starts_with("tetra-") && stem != "tetra-indexd"))
+    exe && (stem == "tetra" || release)
 }
 
 /// An exe path's file name, split on `\` as Windows paths are written in the registry
@@ -760,6 +766,15 @@ enum PutBack {
 /// Puts one value back as it was before Arke, unless somebody else changed it since.
 fn put_back(reg: &dyn Registry, entry: &BackupEntry) -> Result<PutBack, Error> {
     let current = reg.read(&entry.key, &entry.value)?;
+    // An empty `DelegateExecute` on its own is not recognisably Tetra's: another handler
+    // may have set it deliberately since. It only counts as ours when the backup recorded
+    // a value Tetra overwrote there, which is then put back; with nothing recorded it is
+    // left alone rather than deleted.
+    let empty_delegate = matches!(entry.ours, Pattern::Delegate)
+        && current.as_ref().and_then(RegValue::as_sz).as_deref() == Some("");
+    if empty_delegate && entry.prior.is_none() {
+        return Ok(PutBack::LeftAlone);
+    }
     if !current.as_ref().is_none_or(|v| entry.ours.matches(v)) {
         return Ok(PutBack::LeftAlone);
     }
@@ -1323,6 +1338,8 @@ mod tests {
             "fm.exe",
             "arke.exe",
             "tetra-indexd.exe",
+            "tetra-fork.exe",
+            "tetra-tools.exe",
             "arkeology.exe",
             "tetra-0.1.1.txt",
         ] {

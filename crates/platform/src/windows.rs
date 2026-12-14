@@ -29,6 +29,7 @@ pub mod long_path;
 pub mod media_info;
 pub mod menu;
 pub mod menu_parts;
+pub mod named_lock;
 pub mod net;
 pub mod open_together;
 pub mod open_with;

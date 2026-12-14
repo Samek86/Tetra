@@ -23,6 +23,9 @@ pub(crate) struct Handler {
     /// Where the machine-wide class's jobs go when the setting changes (#451, #629); only the
     /// resident Arke has them.
     machine_jobs: Option<flume::Sender<machine_class::Job>>,
+    /// Serialise against other Tetra processes doing the same (the real registry and
+    /// backup only; tests drive fakes and take no lock).
+    lock: bool,
 }
 
 /// Whether the last attempt to make the registration follow the setting failed. The log has the
@@ -63,11 +66,14 @@ impl Handler {
         }
         let exe = std::env::current_exe().ok()?;
         let dir = settings_dir()?;
-        Some(Self::new(
-            Arc::new(super::registry::UserRegistry),
-            Arc::new(FileBackup(dir.join(folder_handler::BACKUP_FILE))),
-            exe,
-        ))
+        Some(
+            Self::new(
+                Arc::new(super::registry::UserRegistry),
+                Arc::new(FileBackup(dir.join(folder_handler::BACKUP_FILE))),
+                exe,
+            )
+            .with_lock(),
+        )
     }
 
     pub(crate) fn new(
@@ -80,7 +86,23 @@ impl Handler {
             backup,
             exe,
             machine_jobs: None,
+            lock: false,
         }
+    }
+
+    /// Takes the cross-process registration lock around sync and restore.
+    pub(crate) fn with_lock(mut self) -> Self {
+        self.lock = true;
+        self
+    }
+
+    /// The lock, when this handler needs one. `None` inside means it could not be taken
+    /// and the caller must not register or restore unlocked.
+    fn locked(&self) -> Option<Option<super::named_lock::FolderHandlerLock>> {
+        if !self.lock {
+            return Some(None);
+        }
+        super::named_lock::FolderHandlerLock::acquire().map(Some)
     }
 
     /// Sends the machine-wide class's jobs to `jobs` as the setting changes
@@ -94,6 +116,10 @@ impl Handler {
     /// only with `win_e`; off restores the previous values when Arke registered anything.
     /// Returns whether it succeeded; an unreadable backup fails closed and is logged.
     pub(crate) fn sync(&self, wanted: bool, win_e: bool) -> bool {
+        let Some(_lock) = self.locked() else {
+            log::warn!("folder handler: another Tetra is registering; not syncing now");
+            return false;
+        };
         if wanted {
             match folder_handler::apply_scoped(&*self.registry, &*self.backup, &self.exe, win_e) {
                 Ok(done) if done.dropped > 0 || done.migrated > 0 => {
@@ -146,6 +172,10 @@ impl Handler {
 
     /// Puts the registry back and removes the backup.
     pub(crate) fn restore(&self) -> bool {
+        let Some(_lock) = self.locked() else {
+            log::warn!("folder handler: another Tetra is registering; not restoring now");
+            return false;
+        };
         match folder_handler::restore(&*self.registry, &*self.backup) {
             Ok(done) => {
                 log::info!(
@@ -304,7 +334,7 @@ pub(crate) fn restore_cli() -> bool {
 /// turns the setting there off.
 fn restore_from(registry: Arc<dyn Registry>, dir: &Path, exe: PathBuf) -> bool {
     let backup = Arc::new(FileBackup(dir.join(folder_handler::BACKUP_FILE)));
-    let restored = Handler::new(registry, backup, exe).restore();
+    let restored = Handler::new(registry, backup, exe).with_lock().restore();
     restored && crate::settings::turn_off_takeover(&dir.join("settings.json"))
 }
 
