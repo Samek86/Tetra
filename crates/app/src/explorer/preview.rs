@@ -815,10 +815,7 @@ impl Explorer {
     fn send_external_switch(&mut self, change: u64, cx: &mut Context<Self>) {
         let owner = cx.entity_id().as_u64();
         let look = cx.global_mut::<ExternalLook>();
-        if look.owner != Some(owner)
-            || look.changes != change
-            || look.told.is_none()
-        {
+        if look.owner != Some(owner) || look.changes != change || look.told.is_none() {
             return;
         }
         let Some(path) = look.wanted.take() else {
