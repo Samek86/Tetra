@@ -1507,10 +1507,10 @@ fn run_curl(config: Option<String>, args: &[&str]) -> Result<String> {
         .context("curl")?;
     // The config is a few dozen bytes, far under the pipe buffer, so writing it before
     // reading the answer cannot deadlock.
-    if let Some(mut stdin) = child.stdin.take() {
-        if let Some(config) = &config {
-            stdin.write_all(config.as_bytes()).context("curl")?;
-        }
+    if let Some(mut stdin) = child.stdin.take()
+        && let Some(config) = &config
+    {
+        stdin.write_all(config.as_bytes()).context("curl")?;
     }
     let out = child.wait_with_output().context("curl")?;
     ensure!(
