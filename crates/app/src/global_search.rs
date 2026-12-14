@@ -652,6 +652,19 @@ impl GlobalSearch {
         cx.notify();
         let (tx, rx) = flume::bounded::<bool>(1);
         crate::explorer::spawn_thread("index-service-setup", move || {
+            // A per-user copy elevates its own exe for this. Tetra ships no DLLs, so one
+            // beside the exe was planted or left by something else, and the exe's folder
+            // is first in the DLL search order: elevating would load it as administrator.
+            if let Some(dll) = arke_core::fs::dll_beside(&exe) {
+                log::warn!(
+                    "background service {} not done: {} sits beside Tetra, which ships no \
+                     DLLs; not elevating past it",
+                    if install { "install" } else { "removal" },
+                    dll.display()
+                );
+                let _ = tx.send(false);
+                return;
+            }
             let args = if install {
                 let Some(sid) = crate::platform::sys::current_user_sid() else {
                     let _ = tx.send(false);

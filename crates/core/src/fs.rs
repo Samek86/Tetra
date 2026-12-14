@@ -203,6 +203,20 @@ pub fn is_network_path(path: &Path) -> bool {
     }
 }
 
+/// A DLL sitting beside `exe`, if any. Tetra ships as one exe with no DLLs of its own, so
+/// one beside it was put there by something else — and the exe's folder is first in the DLL
+/// search order, so an elevated run of a per-user copy would load it as administrator.
+/// Callers about to elevate refuse while one is there. Background threads only.
+pub fn dll_beside(exe: &Path) -> Option<PathBuf> {
+    let dir = exe.parent()?;
+    std::fs::read_dir(dir).ok()?.flatten().find_map(|entry| {
+        let path = entry.path();
+        path.extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("dll"))
+            .then_some(path)
+    })
+}
+
 /// Replaces `path` with `bytes` so that it is always either the old file or the whole new one:
 /// written to a temporary file beside `tmp`, flushed to the disk, then renamed over `path`.
 /// Without the flush a power cut right after the rename can leave `path` full of zeros (the
@@ -494,6 +508,17 @@ mod tests {
     use std::collections::HashSet;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn a_dll_beside_the_exe_is_found() {
+        let dir = tempfile::tempdir().unwrap();
+        let exe = dir.path().join("tetra.exe");
+        std::fs::write(&exe, b"").unwrap();
+        assert_eq!(dll_beside(&exe), None);
+        let dll = dir.path().join("planted.DLL");
+        std::fs::write(&dll, b"").unwrap();
+        assert_eq!(dll_beside(&exe), Some(dll));
+    }
 
     /// Hundreds of new items at once (an extracted archive) while the consumer is busy overflow
     /// the change buffer. That must ask for a relist, and watching must go on afterwards.
