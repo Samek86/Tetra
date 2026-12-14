@@ -2221,7 +2221,7 @@ impl gpui::Render for PaneHost {
         .into_any_element();
         let row = self
             .view
-            .update(cx, |e, cx| e.render_title_row(&title, gear, window, cx));
+            .update(cx, |e, cx| e.render_title_row(&title, Some(gear), window, cx));
         gpui::div()
             .size_full()
             .flex()
