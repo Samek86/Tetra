@@ -6,7 +6,7 @@ use gpui::{
     Transformation, Window, div, prelude::*, radians, svg,
 };
 
-use super::ClickHandler;
+use super::{ClickHandler, icon_element};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::theme;
@@ -283,11 +283,8 @@ fn quieter(color: gpui::Rgba, enabled: bool) -> gpui::Rgba {
 }
 
 /// An icon in the mark column.
-fn mark_glyph(icon: Icon, enabled: bool) -> gpui::Svg {
-    svg()
-        .path(icon.path())
-        .size(theme::icon())
-        .text_color(quieter(theme::text_muted(), enabled))
+fn mark_glyph(icon: Icon, enabled: bool) -> gpui::AnyElement {
+    icon_element(icon, theme::icon(), quieter(theme::text_muted(), enabled))
 }
 
 fn detail_text(detail: SharedString, enabled: bool) -> Div {

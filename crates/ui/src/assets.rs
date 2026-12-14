@@ -176,8 +176,11 @@ icons![
     Info => "info",
     // What only administrators may change (#586)
     Lock => "lock",
-    // The UAC shield on what runs as administrator, as Windows marks it (#586): a light edge,
-    // then its blue and gold quarters (see `components::uac_shield`)
+    // The UAC shield on what runs as administrator, as Windows marks it (#586). `UacShield` is
+    // the whole silhouette, for a command's icon; it is drawn in its own colors by
+    // `components::icon_element` (a light edge, then its blue and gold quarters), and the
+    // silhouette alone is what a plain one-color drawing of it falls back to.
+    UacShield => "uac-shield",
     UacShieldBase => "uac-shield-base",
     UacShieldBlue => "uac-shield-blue",
     UacShieldGold => "uac-shield-gold",

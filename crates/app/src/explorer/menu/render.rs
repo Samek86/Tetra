@@ -15,6 +15,7 @@ use super::access::{Cues, button_key, button_text_access, click_command, drawn_t
 use super::{ContextMenu, LEVEL_STRIDE, LevelPopup, MenuCommand, MenuEntry, MenuItem};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
+use crate::components::icon_element;
 use crate::explorer::Explorer;
 use crate::media::MenuIcon;
 use crate::settings::SettingsStore;
@@ -439,7 +440,9 @@ impl Explorer {
                             .relative()
                             .flex_none()
                             .size(theme::icon())
-                            .child(svg().path(glyph.path()).size(theme::icon()).text_color(
+                            .child(icon_element(
+                                glyph,
+                                theme::icon(),
                                 if enabled {
                                     theme::text()
                                 } else {
@@ -941,12 +944,11 @@ fn row_mark(icon: Option<MenuIcon>, glyph: Option<Icon>, checked: bool, mixed: b
         .items_center()
         .justify_center()
         .children(icon.map(|icon| img(icon.shown()).size(theme::icon())))
-        .children(glyph.filter(|_| !checked && !mixed).map(|glyph| {
-            svg()
-                .path(glyph.path())
-                .size(theme::icon())
-                .text_color(theme::text_muted())
-        }))
+        .children(
+            glyph
+                .filter(|_| !checked && !mixed)
+                .map(|glyph| icon_element(glyph, theme::icon(), theme::text_muted())),
+        )
         .when(checked, |d| {
             d.child(
                 svg()

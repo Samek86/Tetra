@@ -6,7 +6,7 @@ use gpui::{
     StyleRefinement, Transformation, Window, div, prelude::*, radians, svg,
 };
 
-use super::{ClickHandler, TooltipBuilder};
+use super::{ClickHandler, TooltipBuilder, icon_element};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::keynav::KeyStop;
@@ -268,8 +268,12 @@ impl IconButton {
                         d.on_click(move |event, window, cx| handler(event, window, cx))
                     })
             })
-            .child(
-                svg()
+            .when(icon == Icon::UacShield, |d| {
+                d.child(icon_element(icon, icon_size, color))
+            })
+            .when(icon != Icon::UacShield, |d| {
+                d.child(
+                    svg()
                     .path(icon.path())
                     .flex_none()
                     .size(icon_size)
@@ -285,7 +289,8 @@ impl IconButton {
                     .when_some(group, |s, group| {
                         s.group_active(group, move |s| s.text_color(lit))
                     }),
-            )
+                )
+            })
             .when_some(tooltip, |d, build| {
                 d.tooltip(move |window, cx| build(window, cx))
             });
@@ -338,6 +343,22 @@ mod tests {
         let cx = open(cx, counted(&count, true));
         click(cx, "refresh");
         assert_eq!(count.get(), 0);
+    }
+
+    #[gpui::test]
+    fn a_uac_shield_button_still_clicks(cx: &mut TestAppContext) {
+        let count = Count::default();
+        let cx = open(cx, {
+            let count = count.clone();
+            move || {
+                let count = count.clone();
+                IconButton::new("admin", Icon::UacShield, "Open in Terminal (Admin)")
+                    .on_click(move |_, _, _| count.hit())
+                    .into_any_element()
+            }
+        });
+        click(cx, "admin");
+        assert_eq!(count.get(), 1);
     }
 
     #[gpui::test]
