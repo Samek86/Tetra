@@ -25,10 +25,12 @@ jobs:
         run: |
           set -eu
           . ./release-assets/manifest.env
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "target=$target" >> "$GITHUB_OUTPUT"
-          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
-          echo "notes=$notes" >> "$GITHUB_OUTPUT"
+          {
+            echo "version=$version"
+            echo "target=$target"
+            echo "prerelease=$prerelease"
+            echo "notes=$notes"
+          } >> "$GITHUB_OUTPUT"
       - name: verify every signature and checksum
         env:
           VERSION: ${{ steps.manifest.outputs.version }}
