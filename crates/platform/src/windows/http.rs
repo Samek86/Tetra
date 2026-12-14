@@ -230,8 +230,8 @@ mod tests {
             body.start(200, Some(5)),
             Err(HttpError::TooLarge { limit: 4 })
         ));
-        body.start(200, None).unwrap();
-        body.write(b"ab").unwrap();
+        assert!(body.start(200, None).is_ok());
+        assert!(body.write(b"ab").is_ok());
         assert!(matches!(
             body.write(b"cde"),
             Err(HttpError::TooLarge { limit: 4 })
