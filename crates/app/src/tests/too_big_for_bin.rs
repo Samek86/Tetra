@@ -135,7 +135,8 @@ fn too_big_and_in_use_ask_for_one_and_report_the_other(cx: &mut TestAppContext) 
         );
     });
 
-    cx.simulate_keystrokes("enter");
+    // A permanent delete opens on Cancel; Right moves to the confirm button.
+    cx.simulate_keystrokes("right enter");
     wait_until(cx, &view, "big one deleted permanently", |v| {
         v.running.count() == 0 && names(v) == ["locked.docx"]
     });

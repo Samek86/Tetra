@@ -1001,15 +1001,20 @@ fn the_bin_confirmation_answers_a_folders_keys(cx: &mut TestAppContext) {
 
     cx.simulate_keystrokes("shift-delete");
     assert!(asking(cx), "Shift+Delete asks");
-    assert_eq!(bin_reads(cx), ("Button".to_owned(), ok.clone()));
+    // A permanent delete opens on Cancel, so a stray Enter deletes nothing.
+    assert_eq!(bin_reads(cx), ("Button".to_owned(), cancel.clone()));
     cx.simulate_keystrokes("right");
     assert_eq!(
         bin_reads(cx),
-        ("Button".to_owned(), cancel.clone()),
-        "Right goes to Cancel"
+        ("Button".to_owned(), ok.clone()),
+        "Right goes to the confirm button"
     );
     cx.simulate_keystrokes("left");
-    assert_eq!(bin_reads(cx), ("Button".to_owned(), ok), "Left goes back");
+    assert_eq!(
+        bin_reads(cx),
+        ("Button".to_owned(), cancel),
+        "Left goes back"
+    );
     cx.simulate_keystrokes("n");
     cx.run_until_parked();
     assert!(!asking(cx), "N cancels");
@@ -1018,7 +1023,6 @@ fn the_bin_confirmation_answers_a_folders_keys(cx: &mut TestAppContext) {
 
     cx.simulate_keystrokes("shift-delete");
     assert!(asking(cx));
-    cx.simulate_keystrokes("right");
     assert_eq!(bin_reads(cx), ("Button".to_owned(), cancel));
     cx.simulate_keystrokes("y");
     wait_screen(cx, "deleted", |cx| bin_rows(cx) == ["b.txt"]);

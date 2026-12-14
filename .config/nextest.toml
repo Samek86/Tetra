@@ -1,6 +1,13 @@
 [profile.ci]
 fail-fast = false
 retries = 1
+# The UI tests each run real worker threads (folder sizes, previews, drops, SFTP) beside
+# GPUI's test clock and wait on them with a 20 s wall-clock deadline. One test process per
+# CPU on a many-core machine oversubscribes it so far that even pure unit tests are killed
+# by the slow timeout and workers starve past their deadlines (a full run on a many-core
+# home PC failed 169 tests that way, most of them "timed out waiting"). Four processes
+# still saturate a CI runner.
+test-threads = 4
 
 [profile.ci.junit]
 path = "junit.xml"

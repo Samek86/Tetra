@@ -249,8 +249,16 @@ fn recent_commands_come_first_and_a_typed_greater_than_switches(cx: &mut TestApp
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
 
-    // Ctrl+T is the folder box; ">" in it turns it into the command box, and deleting the ">"
-    // turns it back.
+    // Ctrl+T set to the folder box (a new tab opens Home by default); ">" in it turns it into
+    // the command box, and deleting the ">" turns it back.
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| st.new_tab = crate::settings::NewTabAction::GoToFolder,
+                cx,
+            );
+        });
+    });
     cx.simulate_keystrokes("ctrl-t");
     cx.run_until_parked();
     assert!(!palette(&ws, cx).update(cx, |p, _| p.is_commands()));

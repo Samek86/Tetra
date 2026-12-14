@@ -33,15 +33,29 @@ pub(crate) fn fit_page(page_w: f32, page_h: f32, max: (u32, u32)) -> (u32, u32) 
 
 /// Renders one page. Opens the file through the Storage API, so it must be local content (the
 /// caller skips cloud placeholders).
+///
+/// On a thread of its own: the WinRT calls need a multithreaded apartment, and a caller
+/// already in a single-threaded one (the UI thread, a test thread that touched OLE) gets
+/// `RPC_E_CHANGED_MODE` from `CoInitializeEx` and then faults inside the runtime instead of
+/// failing cleanly. A fresh thread always initialises as asked.
 pub fn render_page(path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender, PlatformError> {
-    // SAFETY: this background thread's own COM init; CoUninitialize only on success.
-    let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-    let result = render(path, page, max);
-    if com.is_ok() {
-        // SAFETY: pairs with the successful CoInitializeEx above.
-        unsafe { CoUninitialize() };
-    }
-    result
+    let path = path.to_path_buf();
+    let worker = std::thread::Builder::new()
+        .name("pdf-render".into())
+        .spawn(move || {
+            // SAFETY: this thread's own COM init; CoUninitialize only on success.
+            let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+            let result = render(&path, page, max);
+            if com.is_ok() {
+                // SAFETY: pairs with the successful CoInitializeEx above.
+                unsafe { CoUninitialize() };
+            }
+            result
+        })
+        .map_err(PlatformError::Io)?;
+    worker
+        .join()
+        .map_err(|_| PlatformError::Io(std::io::Error::other("the PDF renderer stopped")))?
 }
 
 fn render(path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender, PlatformError> {
