@@ -830,7 +830,10 @@ fn walk_items(
         .any(|c| crate::index::is_skipped_dir(&c.as_os_str().to_string_lossy().to_lowercase()));
     // Set when this walk ends (cap reached, cancelled): queued folders aren't listed.
     let stop = Arc::new(AtomicBool::new(false));
-    let (work_tx, done_rx) = spawn_listers(fs, &spec.root, threads, &stop, cancel);
+    let (work_tx, done_rx, listers) = spawn_listers(fs, &spec.root, threads, &stop, cancel);
+    if listers == 0 {
+        return;
+    }
     let mut pending = start.len();
     for dir in start {
         let _ = work_tx.send(dir);
@@ -886,10 +889,12 @@ fn walk_items(
     stop.store(true, Ordering::Relaxed);
 }
 
-/// What [`spawn_listers`] gives: where folders to list go, and where their listings come back.
+/// What [`spawn_listers`] gives: where folders to list go, where their listings come back,
+/// and how many listers actually started.
 type Listers = (
     flume::Sender<PathBuf>,
     flume::Receiver<(PathBuf, Option<Vec<io::Result<Entry>>>)>,
+    usize,
 );
 
 /// Starts `threads` threads listing the folders (relative to `root`) sent to them. Once `stop` or
@@ -902,7 +907,13 @@ fn spawn_listers(
     cancel: &Arc<AtomicBool>,
 ) -> Listers {
     let (work_tx, work_rx) = flume::unbounded::<PathBuf>();
-    let (done_tx, done_rx) = flume::unbounded::<(PathBuf, Option<Vec<io::Result<Entry>>>)>();
+    // Bounded, so listers can't run ahead of the walk: while it is busy handing files to
+    // content readers, an unbounded queue filled with whole folder listings far past the
+    // item cap, which only the walk itself enforces. (The work queue stays unbounded: the
+    // walk sends to it while listers send back, and two bounded queues could deadlock.)
+    let (done_tx, done_rx) =
+        flume::bounded::<(PathBuf, Option<Vec<io::Result<Entry>>>)>(threads.max(1) * 2);
+    let mut started = 0;
     for _ in 0..threads.max(1) {
         let (work_rx, done_tx) = (work_rx.clone(), done_tx.clone());
         let (fs, root, stop, cancel) = (
@@ -918,21 +929,24 @@ fn spawn_listers(
                     let listed = if stop.load(Ordering::Relaxed) || cancel.load(Ordering::Relaxed) {
                         Some(Vec::new())
                     } else {
+                        // One folder can hold more entries than the whole search may walk:
+                        // collect no more than the cap (the walk stops there, truncated).
                         fs.read_dir(&root.join(&rel_dir))
                             .ok()
-                            .map(Iterator::collect)
+                            .map(|entries| entries.take(MAX_ITEMS as usize + 1).collect())
                     };
                     if done_tx.send((rel_dir, listed)).is_err() {
                         return;
                     }
                 }
             });
-        if let Err(err) = spawned {
-            log::error!("failed to spawn search lister thread: {err}");
+        match spawned {
+            Ok(_) => started += 1,
+            Err(err) => log::error!("failed to spawn search lister thread: {err}"),
         }
     }
     drop((work_rx, done_tx));
-    (work_tx, done_rx)
+    (work_tx, done_rx, started)
 }
 
 #[cfg(test)]
