@@ -310,19 +310,16 @@ impl<'a> Walker<'a, '_> {
             if self.full {
                 return;
             }
-            match encoding {
-                Some(encoding) => {
-                    if let Ok(text) = Document::decode_text(encoding, chunk) {
-                        let cleaned: String = text
-                            .chars()
-                            .map(|c| if c.is_control() && c != '\n' { ' ' } else { c })
-                            .collect();
-                        self.push_text(&cleaned);
-                    }
-                }
+            // Decoded into an owned string first: `encoding` borrows the font scopes.
+            let cleaned: Option<String> = match encoding {
+                Some(encoding) => Document::decode_text(encoding, chunk).ok().map(|text| {
+                    text.chars()
+                        .map(|c| if c.is_control() && c != '\n' { ' ' } else { c })
+                        .collect()
+                }),
                 // No usable font: plain bytes are most likely Latin text.
-                None => {
-                    let plain: String = chunk
+                None => Some(
+                    chunk
                         .iter()
                         .map(|&b| {
                             if b.is_ascii_graphic() {
@@ -331,9 +328,11 @@ impl<'a> Walker<'a, '_> {
                                 ' '
                             }
                         })
-                        .collect();
-                    self.push_text(&plain);
-                }
+                        .collect(),
+                ),
+            };
+            if let Some(cleaned) = cleaned {
+                self.push_text(&cleaned);
             }
         }
     }
