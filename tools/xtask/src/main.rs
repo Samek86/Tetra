@@ -30,7 +30,7 @@
 //!                                                 build (or with --prebuilt take what is in dist/),
 //!                                                 then upload to GitHub Releases (repo from
 //!                                                 release.toml; needs GITHUB_TOKEN; curl), each
-//!                                                 file Arke downloads signed with
+//!                                                 file Tetra downloads signed with
 //!                                                 MINISIGN_SECRET_KEY (.minisig)
 //! cargo xtask sign-check                          check that MINISIGN_SECRET_KEY is the key whose
 //!                                                 public half Tetra has, without releasing
@@ -61,8 +61,9 @@
 )]
 
 use std::fmt::Write as _;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::{Command, ExitCode, Stdio};
 
 use anyhow::{Context as _, Result, anyhow, bail, ensure};
 use sha2::{Digest, Sha256};
@@ -1293,7 +1294,7 @@ fn cmd_publish(args: &[String]) -> Result<()> {
     } else {
         Vec::new()
     };
-    // Every file Arke downloads, with its name on the release and its signature.
+    // Every file Tetra downloads, with its name on the release and its signature.
     let mut uploads: Vec<(PathBuf, String)> = Vec::new();
     for file in packaged.iter().chain(&fixed) {
         let name = file
@@ -1317,64 +1318,207 @@ fn cmd_publish(args: &[String]) -> Result<()> {
         uploads.push((sig, format!("{name}.minisig")));
     }
     uploads.push((root().join("dist").join(LICENSES), LICENSES.to_owned()));
-    // The release page opens on the download table; Arke's own notes file (above) stays the list.
+    // The release page opens on the download table; Tetra's own notes file (above) stays the list.
     let page = format!("{}\n\n{notes}", download_table(&repo, &version));
+    publish_release(&repo, &token, &version, &channel, &page, &uploads)
+}
+
+/// Creates the release as a draft, uploads every file, checks GitHub holds each one, and only
+/// then publishes. A failure anywhere leaves an unpublished draft (named in the error) instead
+/// of a live release missing its signature or checksum, which the updater would refuse anyway
+/// but a person downloading by hand would not know about.
+fn publish_release(
+    repo: &str,
+    token: &str,
+    version: &str,
+    channel: &str,
+    page: &str,
+    uploads: &[(PathBuf, String)],
+) -> Result<()> {
     let body = serde_json::json!({
         "tag_name": format!("v{version}"),
-        "name": format!("Arke {version}"),
+        "name": format!("Tetra {version}"),
         "body": page,
         "prerelease": channel != "stable",
+        "draft": true,
     });
-    let created = curl(&[
-        "-sS",
-        "-X",
-        "POST",
-        "-H",
-        &format!("Authorization: Bearer {token}"),
-        "-H",
-        "Accept: application/vnd.github+json",
-        &format!("https://api.github.com/repos/{repo}/releases"),
-        "-d",
-        &body.to_string(),
-    ])
-    .with_context(|| format!("creating release v{version} on {repo}"))?;
+    let created = curl_github(
+        token,
+        &[
+            "-X",
+            "POST",
+            "-H",
+            "Accept: application/vnd.github+json",
+            &format!("https://api.github.com/repos/{repo}/releases"),
+            "-d",
+            &body.to_string(),
+        ],
+    )
+    .with_context(|| format!("creating draft release v{version} on {repo}"))?;
     let release: serde_json::Value = serde_json::from_str(&created)
         .with_context(|| format!("parsing the GitHub response: {created}"))?;
     let id = release["id"]
         .as_u64()
-        .with_context(|| format!("creating the release failed: {created}"))?;
+        .with_context(|| format!("creating the draft release failed: {created}"))?;
+    let url = release["html_url"].as_str().unwrap_or_default().to_owned();
+    upload_and_publish(repo, token, id, uploads).with_context(|| {
+        format!(
+            "release v{version} is still an unpublished draft ({url}); delete the draft or finish it by hand, then publish again"
+        )
+    })?;
+    println!("published: {url}");
+    Ok(())
+}
+
+/// Uploads `uploads` to draft release `id`, verifies the asset list, and undrafts it.
+fn upload_and_publish(
+    repo: &str,
+    token: &str,
+    id: u64,
+    uploads: &[(PathBuf, String)],
+) -> Result<()> {
     for (file, name) in uploads {
-        curl(&[
-            "-sS",
-            "-X",
-            "POST",
-            "-H",
-            &format!("Authorization: Bearer {token}"),
-            "-H",
-            "Content-Type: application/octet-stream",
-            "--data-binary",
-            &format!("@{}", file.display()),
-            &format!("https://uploads.github.com/repos/{repo}/releases/{id}/assets?name={name}"),
-        ])
+        let size = std::fs::metadata(file)
+            .with_context(|| format!("reading {}", file.display()))?
+            .len();
+        let response = curl_github(
+            token,
+            &[
+                "-X",
+                "POST",
+                "-H",
+                "Content-Type: application/octet-stream",
+                "--data-binary",
+                &format!("@{}", file.display()),
+                &format!(
+                    "https://uploads.github.com/repos/{repo}/releases/{id}/assets?name={name}"
+                ),
+            ],
+        )
         .with_context(|| format!("uploading {}", file.display()))?;
+        check_uploaded_asset(&response, name, size)
+            .with_context(|| format!("GitHub did not confirm the upload of {name}"))?;
         println!("uploaded {name}");
     }
-    println!(
-        "published: {}",
-        release["html_url"].as_str().unwrap_or_default()
+    // One last look at what the release actually holds before it goes live: an upload answer
+    // per file plus this list agreeing is what "published" is allowed to mean.
+    let listed = curl_github(
+        token,
+        &[
+            "-H",
+            "Accept: application/vnd.github+json",
+            &format!("https://api.github.com/repos/{repo}/releases/{id}/assets?per_page=100"),
+        ],
+    )
+    .context("listing the draft release's assets")?;
+    let expected: Vec<&str> = uploads.iter().map(|(_, name)| name.as_str()).collect();
+    check_asset_list(&listed, &expected)?;
+    curl_github(
+        token,
+        &[
+            "-X",
+            "PATCH",
+            "-H",
+            "Accept: application/vnd.github+json",
+            &format!("https://api.github.com/repos/{repo}/releases/{id}"),
+            "-d",
+            "{\"draft\":false}",
+        ],
+    )
+    .context("publishing the draft release")?;
+    Ok(())
+}
+
+/// Whether GitHub's answer to one asset upload is that file, fully uploaded, at its size.
+fn check_uploaded_asset(response: &str, name: &str, size: u64) -> Result<()> {
+    let asset: serde_json::Value = serde_json::from_str(response)
+        .with_context(|| format!("parsing the GitHub response: {response}"))?;
+    ensure!(
+        asset["name"].as_str() == Some(name)
+            && asset["state"].as_str() == Some("uploaded")
+            && asset["size"].as_u64() == Some(size),
+        "expected {name} uploaded at {size} bytes, got: {response}"
     );
     Ok(())
 }
 
+/// Whether the release's asset list holds every expected name (and fits one page, so the
+/// list being checked is the whole list).
+fn check_asset_list(listed: &str, expected: &[&str]) -> Result<()> {
+    let assets: serde_json::Value = serde_json::from_str(listed)
+        .with_context(|| format!("parsing the GitHub response: {listed}"))?;
+    let assets = assets
+        .as_array()
+        .with_context(|| format!("the asset list is not a list: {listed}"))?;
+    ensure!(
+        assets.len() < 100,
+        "the draft has {} assets, more than the page that was checked",
+        assets.len()
+    );
+    for name in expected {
+        ensure!(
+            assets
+                .iter()
+                .any(|asset| asset["name"].as_str() == Some(name)
+                    && asset["state"].as_str() == Some("uploaded")),
+            "{name} is not among the draft release's uploaded assets"
+        );
+    }
+    Ok(())
+}
+
+/// The curl config that carries the token: fed on stdin (`-K -`), so the token never appears
+/// in curl's command line, where any process of the same user could read it while an upload
+/// runs. Quotes and backslashes are escaped for the config syntax; a token with a line break
+/// or another control character is refused rather than written.
+fn curl_config(token: &str) -> Result<String> {
+    ensure!(
+        !token.is_empty() && token.chars().all(|c| !c.is_control()),
+        "GITHUB_TOKEN is empty or contains control characters"
+    );
+    let escaped = token.replace('\\', "\\\\").replace('"', "\\\"");
+    Ok(format!("header = \"Authorization: Bearer {escaped}\"\n"))
+}
+
+/// One GitHub API call through curl. `--fail-with-body` makes an HTTP error a failure (curl
+/// otherwise exits 0 on a 4xx and prints the error as if it were the answer, which once read
+/// as "uploaded"); the body still comes back, in the error, so GitHub's reason is visible.
+fn curl_github(token: &str, args: &[&str]) -> Result<String> {
+    run_curl(Some(curl_config(token)?), args)
+}
+
+/// A plain download through curl, no credentials (`gpui-patches` fetching the pristine
+/// packages); the caller passes its own flags, `-f` included.
 fn curl(args: &[&str]) -> Result<String> {
-    let out = Command::new("curl.exe")
+    run_curl(None, args)
+}
+
+fn run_curl(config: Option<String>, args: &[&str]) -> Result<String> {
+    let mut command = Command::new("curl.exe");
+    if config.is_some() {
+        command.args(["-sS", "--fail-with-body", "-K", "-"]);
+    }
+    let mut child = command
         .args(args)
-        .output()
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .context("curl")?;
+    // The config is a few dozen bytes, far under the pipe buffer, so writing it before
+    // reading the answer cannot deadlock.
+    if let Some(mut stdin) = child.stdin.take()
+        && let Some(config) = &config
+    {
+        stdin.write_all(config.as_bytes()).context("curl")?;
+    }
+    let out = child.wait_with_output().context("curl")?;
     ensure!(
         out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stderr).trim_end()
+        "curl {}: {}{}",
+        out.status,
+        String::from_utf8_lossy(&out.stderr).trim_end(),
+        String::from_utf8_lossy(&out.stdout).trim()
     );
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
@@ -1842,5 +1986,48 @@ mod tests {
             trusted_comment("tetra-0.9.0.exe", "0.9.0"),
             "file:tetra-0.9.0.exe version:0.9.0"
         );
+    }
+
+    /// The token travels in curl's stdin config, escaped, never as an argument; a token
+    /// that could break out of the config line is refused.
+    #[test]
+    fn the_token_goes_in_curls_stdin_config() {
+        assert_eq!(
+            curl_config("ghp_abc123").unwrap(),
+            "header = \"Authorization: Bearer ghp_abc123\"\n"
+        );
+        assert_eq!(
+            curl_config(r#"a"b\c"#).unwrap(),
+            "header = \"Authorization: Bearer a\\\"b\\\\c\"\n"
+        );
+        assert!(curl_config("").is_err());
+        assert!(curl_config("abc\nurl = \"https://example.com\"").is_err());
+    }
+
+    /// An upload counts only when GitHub answers with that file, uploaded, at its size:
+    /// an error body (what a rejected upload returns) must not read as success.
+    #[test]
+    fn an_upload_must_be_confirmed_by_github() {
+        let ok = r#"{"name":"Tetra.exe","state":"uploaded","size":42}"#;
+        assert!(check_uploaded_asset(ok, "Tetra.exe", 42).is_ok());
+        assert!(check_uploaded_asset(ok, "Tetra.exe", 41).is_err());
+        assert!(check_uploaded_asset(ok, "other.exe", 42).is_err());
+        let rejected = r#"{"message":"Validation Failed","errors":[{"code":"already_exists"}]}"#;
+        assert!(check_uploaded_asset(rejected, "Tetra.exe", 42).is_err());
+        assert!(check_uploaded_asset("not json", "Tetra.exe", 42).is_err());
+    }
+
+    /// Before the draft goes live, its asset list must hold every file that was uploaded.
+    #[test]
+    fn the_draft_must_hold_every_asset_before_it_publishes() {
+        let listed = r#"[
+            {"name":"Tetra.exe","state":"uploaded"},
+            {"name":"Tetra.exe.minisig","state":"uploaded"},
+            {"name":"notes.md","state":"starter"}
+        ]"#;
+        assert!(check_asset_list(listed, &["Tetra.exe", "Tetra.exe.minisig"]).is_ok());
+        assert!(check_asset_list(listed, &["Tetra.exe", "notes.md"]).is_err());
+        assert!(check_asset_list(listed, &["missing.exe"]).is_err());
+        assert!(check_asset_list("{}", &[]).is_err());
     }
 }

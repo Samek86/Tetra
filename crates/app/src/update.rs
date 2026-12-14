@@ -148,6 +148,7 @@ fn http_error_text(error: &crate::platform::http::HttpError) -> String {
         HttpError::NotHttps { url } => t!("update.http_not_https", url = url).into_owned(),
         HttpError::BadUrl { url } => t!("update.http_bad_url", url = url).into_owned(),
         HttpError::Stopped => t!("update.http_stopped").into_owned(),
+        HttpError::TooLarge { .. } => t!("update.too_large").into_owned(),
         other => other.to_string(),
     }
 }

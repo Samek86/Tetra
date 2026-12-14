@@ -4,7 +4,7 @@
 name: release notice
 
 on:
-  workflow_run: # zizmor: ignore[dangerous-triggers] only our own release workflow triggers it, on a tag we pushed
+  workflow_run: # zizmor: ignore[dangerous-triggers] only our own release workflow triggers it, on a release-upload branch we pushed
     workflows: [release]
     types: [completed]
   workflow_dispatch:
@@ -23,8 +23,11 @@ permissions:
 
 jobs:
   notify:
-    # After a release run only if it published; its head branch is the tag it ran for.
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    # After a release run only if it published.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      startsWith(github.event.workflow_run.head_branch, 'release-upload/'))
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -32,11 +35,36 @@ jobs:
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GH_REPO: ${{ github.repository }}
-      TAG: ${{ inputs.tag || github.event.workflow_run.head_branch }}
       DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The release workflow runs on a release-upload/<version> branch and publishes tag
+      # v<version>; its head branch is that branch name, not the tag. A manual run names
+      # the tag directly.
+      - name: which release
+        id: release
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -eu
+          if [ "$EVENT" = workflow_dispatch ]; then
+            tag=$INPUT_TAG
+          else
+            case "$HEAD_BRANCH" in
+              release-upload/*) tag="v${HEAD_BRANCH#release-upload/}" ;;
+              *) echo "::error::unexpected release branch: $HEAD_BRANCH"; exit 1 ;;
+            esac
+          fi
+          case "$tag" in
+            v[0-9]*) ;;
+            *) echo "::error::not a release tag: $tag"; exit 1 ;;
+          esac
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - name: comment on the fixed issues
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
         run: bash .github/release-notice.sh ${DRY_RUN:+"$DRY_RUN"}
