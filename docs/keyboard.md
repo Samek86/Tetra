@@ -200,7 +200,7 @@ the keyboard on its first button: Retry, or Sign in.
 
 | Keys | Action |
 | --- | --- |
-| Ctrl+T | Go to folder: a box with recent places, known locations and open tabs; Enter opens the choice in a new tab (or switches to the tab that already has it) |
+| Ctrl+T | New tab on Home (favorites, drives and recent files); Settings can make it open the "Go to folder" box or a tab on the current folder instead |
 | Ctrl+N | New window |
 | Ctrl+W or Ctrl+F4 | Close the tab (in split view, the active side) |
 | Ctrl+Shift+T | Reopen the closed tab |
@@ -253,11 +253,11 @@ The search box shows the filters as tokens before the text and the scope on its 
 
 ## Go to folder and the command palette
 
-Both open the same box.
+Both open the same box. Ctrl+T opens it only when Settings › Tabs & sidebar sets a new tab to
+the "Go to folder" box; by default Ctrl+T opens a new tab on Home.
 
 | Keys | Action |
 | --- | --- |
-| Ctrl+T | Go to folder |
 | Ctrl+Shift+P | Commands: the box starts with ">" and lists commands |
 | Up, Down | Move through the rows |
 | Enter | Open the folder, or run the command |

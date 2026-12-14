@@ -100,7 +100,10 @@ fn remembered_view_follows_the_folder_into_new_tabs(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("ctrl-shift-2");
     assert_eq!(view_mode(&first, cx), ViewMode::Icons);
 
-    // Ctrl+T, Enter: a new tab in the current folder
+    // Ctrl+T set to the Go to folder box, Enter: a new tab in the current folder
+    change_settings(cx, |s| {
+        s.new_tab = crate::settings::NewTabAction::GoToFolder
+    });
     cx.simulate_keystrokes("ctrl-t");
     cx.run_until_parked();
     cx.simulate_keystrokes("enter");

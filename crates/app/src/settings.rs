@@ -242,9 +242,9 @@ pub(crate) enum TabStripPlace {
 #[serde(rename_all = "snake_case")]
 pub(crate) enum NewTabAction {
     /// The "Go to folder" box.
-    #[default]
     GoToFolder,
-    /// A new tab with Home.
+    /// A new tab with Home: favorites, drives and recent files to pick from.
+    #[default]
     Home,
     /// A new tab on the current folder, as in File Explorer.
     CurrentFolder,
@@ -2323,7 +2323,7 @@ fn parse_settings(bytes: &[u8], path: &Path) -> Option<Settings> {
 /// Schema version of the settings file, written in it as `version`. A file without one is version
 /// 0: written by 0.11.0 or earlier, or by any version that doesn't know the key and so drops it.
 /// Raising it means adding the step to [`MIGRATIONS`].
-const SETTINGS_VERSION: u32 = 8;
+const SETTINGS_VERSION: u32 = 9;
 
 /// The migrations, in order: `MIGRATIONS[n]` brings a version-n file to version n + 1. Each gets
 /// the file's bytes (without a BOM) for keys that are no longer fields.
@@ -2336,6 +2336,7 @@ const MIGRATIONS: [fn(&mut Settings, &[u8]); SETTINGS_VERSION as usize] = [
     Settings::migrate_to_6,
     Settings::migrate_to_7,
     Settings::migrate_to_8,
+    Settings::migrate_to_9,
 ];
 
 /// Reads a settings file's contents (without a BOM): the fields, leniently, then the migrations
@@ -2735,6 +2736,15 @@ impl Settings {
     /// version 8 keeps whatever the user chose.
     fn migrate_to_8(&mut self, _bytes: &[u8]) {
         self.full_dates = true;
+    }
+
+    /// Version 8 to 9: a new tab opens Home (favorites, drives, recent files) instead of the
+    /// "Go to folder" box, once. The box stays a choice in Settings, and a file already at
+    /// version 9 keeps whatever the user chose there.
+    fn migrate_to_9(&mut self, _bytes: &[u8]) {
+        if self.new_tab == NewTabAction::GoToFolder {
+            self.new_tab = NewTabAction::Home;
+        }
     }
 
     /// Settings from before 0.7 kept one window's tabs (`session`) and the last placement: they
@@ -5016,8 +5026,18 @@ mod tests {
         assert_eq!(current.menu_pin_owners["x"], "-");
         assert!(current.other.is_empty(), "the old key is still dropped");
         assert!(read(br#"{"version": 7, "full_dates": false}"#).full_dates);
-        assert_eq!(read(br#"{"version": 8}"#).version, 8);
+        assert_eq!(read(br#"{"version": 9}"#).version, 9);
         assert!(!read(br#"{"version": 8, "full_dates": false}"#).full_dates);
+        assert_eq!(
+            read(br#"{"version": 8, "new_tab": "go_to_folder"}"#).new_tab,
+            NewTabAction::Home,
+            "a new tab opens Home from version 9"
+        );
+        assert_eq!(
+            read(br#"{"version": 9, "new_tab": "go_to_folder"}"#).new_tab,
+            NewTabAction::GoToFolder,
+            "choosing the box again in Settings sticks"
+        );
         assert_eq!(
             Settings::default().version,
             SETTINGS_VERSION,

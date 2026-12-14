@@ -52,8 +52,8 @@ pub(super) fn one_tab_per_folder(p: &Page<'_>, _: &mut Context<SettingsPanel>) -
 /// What Ctrl+T does (#90).
 pub(super) fn new_tab_options() -> [(NewTabAction, Cow<'static, str>); 3] {
     [
-        (NewTabAction::GoToFolder, t!("settings.new_tab_box")),
         (NewTabAction::Home, t!("settings.new_tab_home")),
+        (NewTabAction::GoToFolder, t!("settings.new_tab_box")),
         (NewTabAction::CurrentFolder, t!("settings.new_tab_here")),
     ]
 }

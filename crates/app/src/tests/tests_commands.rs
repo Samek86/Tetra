@@ -578,7 +578,15 @@ fn a_key_another_command_has_can_be_swapped(cx: &mut TestAppContext) {
         ])
     );
 
-    // Both work in their new place.
+    // Both work in their new place (the box, as Settings asks for it on a new tab).
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| st.new_tab = crate::settings::NewTabAction::GoToFolder,
+                cx,
+            );
+        });
+    });
     cx.simulate_keystrokes("alt-up");
     cx.run_until_parked();
     assert!(

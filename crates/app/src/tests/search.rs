@@ -768,7 +768,15 @@ fn search_box_scopes_reach_the_whole_computer(cx: &mut TestAppContext) {
         assert!(v.query.is_empty());
     });
 
-    // Ctrl+T doesn't list files.
+    // The Go to folder box (Ctrl+T set to it) doesn't list files.
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| st.new_tab = crate::settings::NewTabAction::GoToFolder,
+                cx,
+            );
+        });
+    });
     cx.simulate_keystrokes("ctrl-t");
     cx.run_until_parked();
     cx.simulate_input("quarterly");

@@ -331,7 +331,7 @@ fn the_tabs_heading_shows_the_logo(cx: &mut TestAppContext) {
     );
 }
 
-/// The "+" sits under the last tab in the tab column and opens Ctrl+T's "go to".
+/// The "+" sits under the last tab in the tab column and opens a new tab on Home.
 #[gpui::test]
 fn new_tab_sits_under_the_last_tab(cx: &mut TestAppContext) {
     use gpui::{Modifiers, MouseButton};
@@ -357,9 +357,12 @@ fn new_tab_sits_under_the_last_tab(cx: &mut TestAppContext) {
     cx.simulate_mouse_down(plus.center(), MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_up(plus.center(), MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
-    assert!(
-        ws.update(cx, |ws, _| ws.palette.open.is_some()),
-        "the + opens the go-to box"
+    assert!(ws.update(cx, |ws, _| ws.palette.open.is_none()));
+    assert_eq!(tab_count(&ws, cx), 2, "the + opens a new tab");
+    assert_eq!(
+        shown_page(cx),
+        Some(t!("home.title").into_owned()),
+        "on Home, by default"
     );
 }
 
@@ -2589,6 +2592,9 @@ fn opening_a_folder_already_in_a_tab_switches_to_it(cx: &mut TestAppContext) {
     assert_eq!((tab_count(&ws, cx), active(&ws, cx)), (2, 0));
 
     // The Go to folder box switches to the tab already on that folder.
+    change(cx, |s| {
+        s.new_tab = crate::settings::NewTabAction::GoToFolder
+    });
     ws.update_in(cx, |ws, window, cx| ws.activate(0, window, cx));
     cx.simulate_keystrokes("ctrl-t");
     cx.run_until_parked();
@@ -2701,13 +2707,25 @@ fn ctrl_t_does_what_settings_say(cx: &mut TestAppContext) {
     let first = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &first, "load", loaded(r"C:\a"));
 
-    // Default: the Go to folder box.
+    // Default: a new tab with Home.
+    cx.simulate_keystrokes("ctrl-t");
+    cx.run_until_parked();
+    let home = t!("home.title").into_owned();
+    ws.update(cx, |ws, _| {
+        assert!(ws.palette.open.is_none());
+        assert_eq!(ws.tab_views().count(), 2);
+        assert_eq!(ws.active, 1);
+    });
+    assert_eq!(shown_page(cx), Some(home));
+
+    // The Go to folder box, when Settings asks for it.
+    change(cx, |s| s.new_tab = NewTabAction::GoToFolder);
     cx.simulate_keystrokes("ctrl-t");
     cx.run_until_parked();
     assert!(ws.update(cx, |ws, _| ws.palette.open.is_some()));
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
-    assert_eq!(tab_count(&ws, cx), 1);
+    assert_eq!(tab_count(&ws, cx), 2);
 
     // A new tab on the current folder, straight away.
     change(cx, |s| s.new_tab = NewTabAction::CurrentFolder);
@@ -2715,21 +2733,9 @@ fn ctrl_t_does_what_settings_say(cx: &mut TestAppContext) {
     cx.run_until_parked();
     ws.update(cx, |ws, cx| {
         assert!(ws.palette.open.is_none());
-        assert_eq!(tab_paths(ws, cx), [Some(p(r"C:\a")), Some(p(r"C:\a"))]);
-        assert_eq!(ws.active, 1);
-    });
-
-    // A new tab with Home.
-    change(cx, |s| s.new_tab = NewTabAction::Home);
-    cx.simulate_keystrokes("ctrl-t");
-    cx.run_until_parked();
-    let home = t!("home.title").into_owned();
-    ws.update(cx, |ws, _| {
-        assert!(ws.palette.open.is_none());
         assert_eq!(ws.tab_views().count(), 3);
         assert_eq!(ws.active, 2);
     });
-    assert_eq!(shown_page(cx), Some(home));
 }
 
 /// The window's title follows the active tab, also back to a tab that had the title before
