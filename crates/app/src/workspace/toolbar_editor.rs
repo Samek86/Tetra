@@ -18,6 +18,14 @@ use crate::settings::SettingsStore;
 use crate::theme::{self, UiFont as _};
 use crate::title_menu_layout::{self, TitleItem};
 
+/// Whether `ARKE_DEBUG_OPEN` asks for this panel at startup, so screenshots and manual
+/// checks can reach it without GUI input. Debug builds only: the call site is compiled
+/// out of release builds, so the variable does nothing there.
+#[cfg(any(debug_assertions, test))]
+pub(super) fn debug_open_requested(value: Option<&str>) -> bool {
+    value == Some("toolbar-editor")
+}
+
 /// The editor while it is open.
 pub(super) struct ToolbarEditor {
     focus: FocusHandle,
@@ -493,5 +501,18 @@ impl Workspace {
                 .children(confirm)
                 .into_any_element(),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::debug_open_requested;
+
+    #[test]
+    fn only_the_toolbar_editor_value_opens_the_panel() {
+        assert!(debug_open_requested(Some("toolbar-editor")));
+        assert!(!debug_open_requested(None));
+        assert!(!debug_open_requested(Some("")));
+        assert!(!debug_open_requested(Some("settings")));
     }
 }
