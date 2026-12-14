@@ -843,6 +843,48 @@ fn ctrl_w_closes_the_active_side_then_the_tab(cx: &mut TestAppContext) {
     });
 }
 
+/// The × fixed at the right end of a pane's address bar closes that pane while the tab is
+/// split, and the tab itself once it is the only pane.
+#[gpui::test]
+fn address_bar_close_closes_the_pane_then_the_tab(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    for dir in [r"C:\a", r"C:\b", r"C:\c"] {
+        fs.insert_many(dir, 1);
+    }
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\c");
+    let first = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &first, "load", loaded(r"C:\c"));
+    open_tabs(&ws, cx, &[r"C:\a"]);
+    split_to(&ws, cx, r"C:\b");
+    cx.run_until_parked();
+    assert_eq!(ws.update(cx, |ws, _| ws.pane_views().len()), 2);
+
+    let at = cx
+        .debug_bounds("pane-close")
+        .expect("the × is drawn")
+        .center();
+    cx.simulate_click(at, gpui::Modifiers::none());
+    cx.run_until_parked();
+    ws.update(cx, |ws, cx| {
+        assert_eq!(ws.pane_views().len(), 1, "one pane closed, the tab stays");
+        assert_eq!(tab_paths(ws, cx).len(), 2);
+    });
+
+    let at = cx
+        .debug_bounds("pane-close")
+        .expect("the × is drawn")
+        .center();
+    cx.simulate_click(at, gpui::Modifiers::none());
+    cx.run_until_parked();
+    ws.update(cx, |ws, cx| {
+        assert_eq!(
+            tab_paths(ws, cx),
+            [Some(p(r"C:\c"))],
+            "the last pane closes the tab"
+        );
+    });
+}
+
 #[gpui::test]
 fn a_folder_from_another_app_opens_as_a_tab_and_reuses_one_showing_it(cx: &mut TestAppContext) {
     use arke_core::takeover::Target;

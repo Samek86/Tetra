@@ -138,9 +138,6 @@ pub(crate) static COMMANDS: &[Command] = &[
         [],
         crate::workspace::DuplicateTab
     ),
-    // Closes the active pane of a split tab. No key: Ctrl+W already closes that pane, or the
-    // tab when it isn't split.
-    command!("close_pane", WORKSPACE, [], crate::workspace::ClosePane),
     command!(
         "open_terminal",
         WORKSPACE,
@@ -942,7 +939,6 @@ mod api_tests {
             "copy",
             "rename",
             "close_tab",
-            "close_pane",
             "open_clipboard_path",
             "dialog_jump",
         ] {

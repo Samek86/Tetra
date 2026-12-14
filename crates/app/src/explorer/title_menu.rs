@@ -790,7 +790,6 @@ impl Explorer {
             TitleCmd::ShowHidden => self.toggle_hidden(&ToggleHidden, window, cx),
             TitleCmd::Undo => self.undo_file_op(&UndoFileOp, window, cx),
             TitleCmd::Redo => self.redo_file_op(&RedoFileOp, window, cx),
-            TitleCmd::ClosePane => cx.emit(ExplorerEvent::ClosePane),
             TitleCmd::DuplicateTab => cx.emit(ExplorerEvent::DuplicateTab),
             TitleCmd::TabColor => {
                 self.title_menu.color_open = !self.title_menu.color_open;
@@ -841,7 +840,6 @@ impl Explorer {
             TitleCmd::ShowHidden => self.model.is_some(),
             TitleCmd::Undo => super::ops::UndoHistory::last(cx).is_some(),
             TitleCmd::Redo => super::ops::RedoStack::last(cx).is_some(),
-            TitleCmd::ClosePane => self.pane.split,
         }
     }
 

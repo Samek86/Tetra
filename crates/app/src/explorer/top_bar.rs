@@ -21,7 +21,8 @@
 //! While it holds a query it stays the search; Esc in the empty box or Ctrl+L goes back to the
 //! path. Each pane of a split has its own.
 //!
-//! Pane row (the first row of each pane's paper): the pane badge, Up, and the path bar. What the
+//! Pane row (the first row of each pane's paper): the pane badge, Up, the path bar, and the
+//! × at its right end that closes the pane (or the tab, when it is the only pane). What the
 //! pane is filtered or searched for shows in the search box (its tokens and scope,
 //! `explorer/search_tokens.rs`), not here. The commands that used to follow the path bar are the
 //! title bar's menu. The item count and the selection's summary are in the status row along the
@@ -692,6 +693,7 @@ impl Explorer {
             cx.listener(|this, _: &ClickEvent, w, cx| this.go_up(&GoUp, w, cx)),
         )
         .into_any_element();
+        let close = self.pane_close_button(cx);
         if self.toolbar.end() {
             window.request_animation_frame();
         }
@@ -737,7 +739,25 @@ impl Explorer {
                     .children(path_box.as_ref().map(measure))
                     .child(path),
             )
+            .child(close)
             .into_any_element()
+    }
+
+    /// The × fixed at the address bar's right end: closes this pane, or the tab when it
+    /// is the tab's only pane. A locked tab's last pane can't close, as with Ctrl+W.
+    fn pane_close_button(&self, cx: &mut Context<Self>) -> AnyElement {
+        super::ghost_button(
+            "pane-close",
+            Icon::Close,
+            self.pane.split || !self.pane.pinned,
+            if self.pane.split {
+                t!("pane.close")
+            } else {
+                t!("sidebar.close_tab")
+            },
+            cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(ExplorerEvent::ClosePane)),
+        )
+        .into_any_element()
     }
 
     /// The Home page's first row (#479), drawn by the workspace over this pane: the pane row's Up
@@ -790,6 +810,7 @@ impl Explorer {
             .children(row_lead)
             .child(up)
             .child(div().flex().flex_1().min_w(path_min()).h_full().child(path))
+            .child(self.pane_close_button(cx))
             .children(search.map(crate::page_filter::title_slot))
             .children(overlays);
         let row_slot = |row| div().flex_1().min_w_0().flex().flex_col().child(row);

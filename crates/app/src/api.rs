@@ -1410,7 +1410,6 @@ mod tests {
             "copy",
             "copy_as_path",
             "close_tab",
-            "close_pane",
             "open_clipboard_path",
             "dialog_jump",
             "edit_layout",
@@ -1446,7 +1445,6 @@ mod tests {
             "copy",
             "rename",
             "close_tab",
-            "close_pane",
             "open_clipboard_path",
             "dialog_jump",
         ] {

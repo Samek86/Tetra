@@ -241,7 +241,7 @@ set. Everything else replies `not_allowed`. In particular:
 - Executing something: `open_terminal`, `open_terminal_admin`, `open_location`,
   `open_clipboard_path`.
 - The clipboard: `copy`, `cut`, `copy_as_path`.
-- Closing things: `close_tab`, `close_pane`.
+- Closing things: `close_tab`.
 - Acting outside Arke's window: `dialog_jump`.
 - Changing the layout or other persistent state: `edit_layout`, `add_to_shelf`, `batch_rename`,
   `tag_menu`.

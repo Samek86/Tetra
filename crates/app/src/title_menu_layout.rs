@@ -34,7 +34,6 @@ pub(crate) enum TitleCmd {
     ShowHidden,
     Undo,
     Redo,
-    ClosePane,
     TabColor,
     DuplicateTab,
 }
@@ -47,7 +46,7 @@ pub(crate) enum TitleItem {
 }
 
 /// Commands that are not on the built-in row, in the order the editor lists them after those.
-const PALETTE: [TitleCmd; 11] = [
+const PALETTE: [TitleCmd; 10] = [
     TitleCmd::CopyPath,
     TitleCmd::Properties,
     TitleCmd::NewTextFile,
@@ -56,7 +55,6 @@ const PALETTE: [TitleCmd; 11] = [
     TitleCmd::ShowHidden,
     TitleCmd::Undo,
     TitleCmd::Redo,
-    TitleCmd::ClosePane,
     TitleCmd::TabColor,
     TitleCmd::DuplicateTab,
 ];
@@ -87,7 +85,6 @@ impl TitleCmd {
             Self::ShowHidden => "show_hidden",
             Self::Undo => "undo",
             Self::Redo => "redo",
-            Self::ClosePane => "close_pane",
             Self::TabColor => "tab_color",
             Self::DuplicateTab => "duplicate_tab",
         }
@@ -111,7 +108,6 @@ impl TitleCmd {
             Self::Redo => Some("redo"),
             Self::Terminal => Some("open_terminal"),
             Self::TerminalAdmin => Some("open_terminal_admin"),
-            Self::ClosePane => Some("close_pane"),
             Self::DuplicateTab => Some("duplicate_tab"),
             Self::Properties => Some("properties"),
             Self::Sort
@@ -149,7 +145,6 @@ impl TitleCmd {
             Self::ShowHidden => "menu-show-hidden",
             Self::Undo => "menu-undo",
             Self::Redo => "menu-redo",
-            Self::ClosePane => "menu-close-pane",
             Self::TabColor => "menu-tab-color",
             Self::DuplicateTab => "menu-duplicate-tab",
         }
@@ -180,7 +175,6 @@ impl TitleCmd {
             Self::ShowHidden => "toolbar-item-show-hidden",
             Self::Undo => "toolbar-item-undo",
             Self::Redo => "toolbar-item-redo",
-            Self::ClosePane => "toolbar-item-close-pane",
             Self::TabColor => "toolbar-item-tab-color",
             Self::DuplicateTab => "toolbar-item-duplicate-tab",
         }
@@ -210,7 +204,6 @@ impl TitleCmd {
             Self::ShowHidden => "toolbar-remove-show-hidden",
             Self::Undo => "toolbar-remove-undo",
             Self::Redo => "toolbar-remove-redo",
-            Self::ClosePane => "toolbar-remove-close-pane",
             Self::TabColor => "toolbar-remove-tab-color",
             Self::DuplicateTab => "toolbar-remove-duplicate-tab",
         }
@@ -226,7 +219,6 @@ impl TitleCmd {
             Self::ShowHidden => "toolbar-add-show-hidden",
             Self::Undo => "toolbar-add-undo",
             Self::Redo => "toolbar-add-redo",
-            Self::ClosePane => "toolbar-add-close-pane",
             Self::TabColor => "toolbar-add-tab-color",
             Self::DuplicateTab => "toolbar-add-duplicate-tab",
             _ => "toolbar-add",
@@ -257,7 +249,6 @@ impl TitleCmd {
             Self::ShowHidden => t!("toolbar.show_hidden"),
             Self::Undo => t!("cmd.undo"),
             Self::Redo => t!("cmd.redo"),
-            Self::ClosePane => t!("toolbar.close_pane"),
             Self::TabColor => t!("toolbar.tab_color"),
             Self::DuplicateTab => t!("sidebar.duplicate_tab"),
         }
@@ -288,7 +279,6 @@ impl TitleCmd {
             Self::ShowHidden => Icon::EyeOff,
             Self::Undo => Icon::Undo,
             Self::Redo => Icon::Redo,
-            Self::ClosePane => Icon::Close,
             Self::TabColor => Icon::Accent,
             Self::DuplicateTab => Icon::TabNew,
         }
@@ -318,7 +308,6 @@ impl TitleCmd {
             "show_hidden" => Self::ShowHidden,
             "undo" => Self::Undo,
             "redo" => Self::Redo,
-            "close_pane" => Self::ClosePane,
             "tab_color" => Self::TabColor,
             "duplicate_tab" => Self::DuplicateTab,
             _ => return None,
@@ -677,6 +666,18 @@ mod tests {
             .unwrap();
         assert!(remove_at(&mut row, at));
         assert!(palette(&row).contains(&TitleCmd::CopyPath));
+    }
+
+    #[test]
+    fn close_pane_is_not_a_toolbar_button() {
+        // The × lives at the address bar's right end now: a stored "close_pane" from an
+        // older layout is skipped, and the palette never offers it.
+        let row = resolve(&[String::from("paste"), String::from("close_pane")]);
+        assert_eq!(keys(&row), ["paste"]);
+        assert!(
+            palette(&row).iter().all(|cmd| cmd.key() != "close_pane"),
+            "the editor must not offer Close pane"
+        );
     }
 
     #[test]

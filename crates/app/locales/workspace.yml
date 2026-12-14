@@ -3556,17 +3556,6 @@ toolbar.show_hidden:
   ru: "Показывать скрытые файлы"
   fr: "Afficher les fichiers masqués"
   ko: "숨김 파일 표시"
-toolbar.close_pane:
-  en: Close pane
-  zh-TW: 關閉窗格
-  zh-CN: 关闭窗格
-  ja: ペインを閉じる
-  de: Bereich schließen
-  es: Cerrar panel
-  pt-BR: Fechar painel
-  ru: "Закрыть панель"
-  fr: "Fermer le volet"
-  ko: "칸 닫기"
 toolbar.tab_color:
   en: Tab color
   zh-TW: 索引標籤色彩
@@ -3611,14 +3600,3 @@ cmd.properties:
   ru: "Свойства"
   fr: "Propriétés"
   ko: "속성"
-cmd.close_pane:
-  en: Close pane
-  zh-TW: 關閉窗格
-  zh-CN: 关闭窗格
-  ja: ペインを閉じる
-  de: Bereich schließen
-  es: Cerrar panel
-  pt-BR: Fechar painel
-  ru: "Закрыть панель"
-  fr: "Fermer le volet"
-  ko: "칸 닫기"

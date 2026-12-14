@@ -739,7 +739,8 @@ pub(crate) enum ExplorerEvent {
     SplitRight,
     /// The ↓ button: open this pane's folder in a new row under it.
     SplitBelow,
-    /// The title bar's "Close pane": close the active pane of this split tab.
+    /// The × at the right end of this pane's address bar: close this pane, or the tab
+    /// when it is the tab's only pane.
     ClosePane,
     /// The title bar's "Duplicate tab".
     DuplicateTab,
@@ -794,6 +795,8 @@ pub(crate) struct PaneInfo {
     pub(crate) is_pair: bool,
     /// 1-based number drawn on this pane's badge.
     pub(crate) number: usize,
+    /// The tab is locked (pinned): its last pane's × is disabled, as Ctrl+W leaves it.
+    pub(crate) pinned: bool,
     /// The → button can add a column. False once the tab has four panes.
     pub(crate) can_split: bool,
     /// Which bar the layout editor follows. 0 is the active pane. 1, 2 and 3 are the others.
@@ -815,6 +818,7 @@ impl Default for PaneInfo {
             pair_toggles: false,
             is_pair: false,
             number: 1,
+            pinned: false,
             can_split: true,
             bar_slot: 0,
         }
