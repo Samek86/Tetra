@@ -12,7 +12,10 @@
 //!    they are picked, as in Settings.
 //! 3. Open folders in Tetra: nothing (picked), folders from other apps, or Win+E as well, with
 //!    keeping Tetra running, the Start menu shortcut and starting with Windows. Nothing outside
-//!    Tetra is ticked unless the user ticks it.
+//!    Tetra is ticked unless the user ticks it. On a first run this section is asked on the
+//!    first screen itself, above Get started, not folded away under Customize: whether Tetra
+//!    opens folders instead of File Explorer is always put to the user, with "nothing" picked
+//!    until they choose otherwise.
 //! 4. Folders pinned to File Explorer's Quick access that aren't favorites yet, read in the
 //!    background when the page opens, none ticked.
 //!
@@ -102,15 +105,19 @@ enum Section {
 impl Section {
     const ALL: [Self; 4] = [Self::Source, Self::Look, Self::Connect, Self::Pins];
 
-    /// Its place among the page's blocks (the heading, the summary and the buttons come first),
-    /// for scrolling to it.
-    const fn block(self) -> usize {
-        // The heading, summary, actions and the Tetra features come first.
-        match self {
-            Self::Source => 4,
-            Self::Look => 5,
-            Self::Connect => 6,
-            Self::Pins => 7,
+    /// Its place among the page's blocks, for scrolling to it. On a first run the
+    /// folder-opening question sits between the summary and the buttons, so the unfolded
+    /// sections start one block later and Connect is that question itself.
+    const fn block(self, first_run: bool) -> usize {
+        match (self, first_run) {
+            (Self::Connect, true) => 2,
+            (Self::Source, false) => 4,
+            (Self::Look, false) => 5,
+            (Self::Connect, false) => 6,
+            (Self::Pins, false) => 7,
+            (Self::Source, true) => 5,
+            (Self::Look, true) => 6,
+            (Self::Pins, true) => 7,
         }
     }
 }
@@ -131,7 +138,11 @@ pub(crate) struct WelcomePage {
     /// The favorites group ticked pins also go into.
     pins_group: PinsGroup,
     /// The tab position was picked here: it is set already, and the preset leaves it alone.
+    /// On a first run it starts picked, so the preset doesn't move the tabs: a new profile
+    /// starts with vertical tabs and the favorites bar on top, whatever preset is chosen.
     tabs_picked: bool,
+    /// The very first run: the folder-opening question is asked on the first screen.
+    first_run: bool,
     /// The folder handling; `None` until changed (the settings' values).
     connect: Option<Connect>,
     pins: Pins,
@@ -200,7 +211,8 @@ impl WelcomePage {
         Self {
             source: first_run.then_some(Source::Explorer),
             pins_group: PinsGroup::QuickAccess,
-            tabs_picked: false,
+            tabs_picked: first_run,
+            first_run,
             connect: None,
             pins: Pins::Reading,
             customize: false,
@@ -337,7 +349,8 @@ impl WelcomePage {
     /// A summary cell was clicked: the sections unfold, scrolled to its own.
     fn show_section(&mut self, section: Section, cx: &mut Context<Self>) {
         self.customize = true;
-        self.scroll.scroll_to_top_of_item(section.block());
+        self.scroll
+            .scroll_to_top_of_item(section.block(self.first_run));
         cx.notify();
     }
 
@@ -480,12 +493,18 @@ impl Render for WelcomePage {
         if let Some(s) = current(cx) {
             blocks.push(heading());
             blocks.push(self.summary(s, cx));
+            if self.first_run {
+                // Asked outright on the first screen: Get started below applies the answer.
+                blocks.push(self.connect_section(s, window, cx));
+            }
             blocks.push(self.actions(s, cx));
             blocks.push(self.features(s, window));
             if self.customize {
                 blocks.push(self.source_section(s, window, cx));
                 blocks.push(self.look_section(s, window, cx));
-                blocks.push(self.connect_section(s, window, cx));
+                if !self.first_run {
+                    blocks.push(self.connect_section(s, window, cx));
+                }
                 blocks.push(self.pins_section(s, cx));
                 blocks.push(
                     div()

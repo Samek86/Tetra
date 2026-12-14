@@ -150,9 +150,11 @@ fn a_first_run_starts_on_the_welcome_page_and_enter_gets_started(cx: &mut TestAp
         vec![t!("home.title").into_owned()],
         "the same tab is Home now"
     );
-    // The File Explorer preset is picked on a first run: Enter applies exactly it.
+    // The File Explorer preset is picked on a first run: Enter applies it, but the tabs
+    // stay vertical: a new profile starts with vertical tabs whatever preset is picked.
     let mut expected = done(before);
     Source::Explorer.apply(&mut expected);
+    expected.tab_layout = TabLayout::Vertical;
     assert_eq!(
         chosen(cx),
         expected,
@@ -164,6 +166,32 @@ fn a_first_run_starts_on_the_welcome_page_and_enter_gets_started(cx: &mut TestAp
     );
     click(cx, "welcome-tip-close");
     assert!(cx.debug_bounds("welcome-tip").is_none());
+}
+
+/// On a first run the folder-opening question is asked on the first screen itself, not
+/// folded away under Customize, with nothing picked until the user chooses; answering it
+/// there is what Get started applies, and the tabs stay vertical.
+#[gpui::test]
+fn a_first_run_asks_about_opening_folders_up_front(cx: &mut TestAppContext) {
+    let (_ws, cx) = start(cx);
+    first_run(cx);
+    assert!(
+        cx.debug_bounds("welcome-takeover-0").is_some(),
+        "asked without Customize"
+    );
+    assert!(
+        cx.debug_bounds("welcome-source-0").is_none(),
+        "still folded"
+    );
+    click(cx, "welcome-takeover-1");
+    click(cx, "welcome-start");
+    let s = settings(cx);
+    assert!(s.open_folders_in_arke, "the answer is applied");
+    assert_eq!(s.tab_layout, TabLayout::Vertical, "vertical by default");
+    assert!(
+        s.show_bookmarks_bar,
+        "the favorites bar is on top by default"
+    );
 }
 
 /// The recommended values change nothing outside Arke: folders stay with File Explorer, no
