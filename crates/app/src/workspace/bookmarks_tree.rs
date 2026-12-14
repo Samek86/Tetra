@@ -15,7 +15,7 @@ use crate::theme;
 use super::*;
 
 impl Workspace {
-    /// The vertical tree column (`render_body`). Full body height; the column scrolls itself.
+    /// The vertical tree column (`render_body`), under the title row; it scrolls itself.
     pub(crate) fn render_bookmarks_tree(
         &self,
         window: &Window,

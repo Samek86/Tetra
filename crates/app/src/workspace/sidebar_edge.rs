@@ -206,7 +206,7 @@ impl Workspace {
     }
 
     /// Drag handle on the bookmarks tree's outer edge: its right edge on the left, its left
-    /// edge on the right.
+    /// edge on the right. It starts under the title row, as the tree does.
     pub(super) fn render_bookmarks_bar_edge(
         &self,
         cx: &mut Context<Self>,
@@ -220,14 +220,14 @@ impl Workspace {
         let hit = if left > px(0.) {
             div()
                 .absolute()
-                .top_0()
+                .top(theme::h_bar())
                 .bottom_0()
                 .left(width - theme::s_4())
                 .w(theme::s_8())
         } else {
             div()
                 .absolute()
-                .top_0()
+                .top(theme::h_bar())
                 .bottom_0()
                 .right(width - theme::s_4())
                 .w(theme::s_8())
