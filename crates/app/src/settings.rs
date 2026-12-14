@@ -1064,7 +1064,7 @@ pub(crate) struct Settings {
     pub(crate) show_bookmarks_bar: bool,
     /// Where the bookmarks bar is drawn: the top bar or a tree column on either side.
     pub(crate) bookmarks_bar_place: BookmarksBarPlace,
-    /// Dragged bookmarks tree width at 100% scale; 0 is the default (220). Clamped to 140..=480
+    /// Dragged bookmarks tree width at 100% scale; 0 is the default (180). Clamped to 140..=480
     /// when applied.
     pub(crate) bookmarks_bar_width: f32,
     /// Quick access, This PC and Network expanded in the bookmarks tree column. The user
