@@ -31,6 +31,12 @@ pub enum HttpError {
     /// The caller stopped the download.
     #[error("stopped")]
     Stopped,
+    /// A text response passed the size the caller is willing to hold in memory.
+    #[error("response too large (over {limit} bytes)")]
+    TooLarge {
+        /// The cap that was passed, in bytes.
+        limit: u64,
+    },
 }
 
 /// A WinHTTP call failed (no network, TLS, proxy, timeout, ...): its text, which the system
