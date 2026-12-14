@@ -91,6 +91,10 @@ impl Shared {
         let mut bytes = Vec::new();
         bytes.extend_from_slice(CHECKPOINT_MAGIC);
         bytes.extend_from_slice(&crate::index::unix_secs(index.built_at()).to_le_bytes());
+        // Which index this belongs to, beyond its build second: two builds in the same second
+        // must not take each other's checkpoint (its cursor would skip changes).
+        bytes.extend_from_slice(&(index.len() as u64).to_le_bytes());
+        bytes.extend_from_slice(&(index.name_bytes() as u64).to_le_bytes());
         // One per root, `None` for one without the journal (and for every one before it follows).
         bytes.extend_from_slice(&(roots as u32).to_le_bytes());
         for cursor in (0..roots).map(|i| cursors.get(i).copied().flatten()) {
@@ -195,6 +199,13 @@ impl Shared {
             let built = u64::from_le_bytes(take(8)?.try_into().ok()?);
             if built != crate::index::unix_secs(index.built_at()) {
                 return None;
+            }
+            if version >= 4 {
+                let len = u64::from_le_bytes(take(8)?.try_into().ok()?);
+                let names = u64::from_le_bytes(take(8)?.try_into().ok()?);
+                if len != index.len() as u64 || names != index.name_bytes() as u64 {
+                    return None;
+                }
             }
             let count = u32::from_le_bytes(take(4)?.try_into().ok()?) as usize;
             if count != self.opts.roots.len() {
