@@ -273,7 +273,7 @@ fn ask(
     Ok(exchange(state, kind, path, max_side)?
         .and_then(|reply| reply.picture)
         .and_then(|hex| arke_core::format::from_hex(&hex))
-        .and_then(|bytes| arke_core::thumb_cache::decode(&bytes)))
+        .and_then(|bytes| arke_core::thumb_cache::decode(&bytes, max_side)))
 }
 
 /// Sends one request and waits for its reply; `Ok(None)` when the host stalled on it (and was

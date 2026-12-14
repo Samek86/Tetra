@@ -1321,7 +1321,7 @@ impl MediaStore {
             }
             if let Some(thumb) = thumb_cache()
                 .in_memory(&key.thumb_key())
-                .and_then(|bytes| arke_core::thumb_cache::decode(&bytes))
+                .and_then(|bytes| arke_core::thumb_cache::decode(&bytes, key.px))
             {
                 self.insert(key.clone(), Some(thumb));
                 self.decoded_in_frame = true;
