@@ -20,11 +20,38 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: read the manifest
         id: manifest
         run: |
           set -eu
-          . ./release-assets/manifest.env
+          # Parsed, never sourced: the manifest is data, and sourcing it would run whatever
+          # shell a line in it happened to contain, in a job that can write releases.
+          version='' target='' prerelease='' notes=''
+          while IFS='=' read -r key value || [ -n "$key" ]; do
+            case "$key" in
+              version) version=$value ;;
+              target) target=$value ;;
+              prerelease) prerelease=$value ;;
+              notes) notes=$value ;;
+              ''|'#'*) ;;
+              *) echo "::error::unknown manifest key: $key"; exit 1 ;;
+            esac
+          done < release-assets/manifest.env
+          case "$version" in
+            ''|*[!0-9A-Za-z.+-]*) echo "::error::bad version in manifest: $version"; exit 1 ;;
+          esac
+          case "$target" in
+            ''|*[!0-9A-Za-z._/-]*) echo "::error::bad target in manifest: $target"; exit 1 ;;
+          esac
+          case "$prerelease" in
+            true|false) ;;
+            *) echo "::error::prerelease must be true or false: $prerelease"; exit 1 ;;
+          esac
+          case "$notes" in
+            ''|*/*|*..*) echo "::error::notes must be a file name in release-assets: $notes"; exit 1 ;;
+          esac
           {
             echo "version=$version"
             echo "target=$target"
@@ -96,6 +123,10 @@ jobs:
           else
             gh release create "v$VERSION" "${assets[@]}" "${args[@]}"
           fi
+      # Through the API with the job token, not git: the checkout above keeps no
+      # credentials on disk for the steps that handle the uploaded files.
       - name: delete the upload branch
         if: success()
-        run: git push origin --delete "$GITHUB_REF_NAME"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$GITHUB_REF_NAME"
