@@ -26,6 +26,10 @@ pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(20);
 /// One SFTP request.
 const REQUEST_TIMEOUT_SECS: u64 = 30;
+/// Most items one folder listing may hold, as with WebDAV's PROPFIND cap.
+const MAX_LIST_ITEMS: usize = 100_000;
+/// Symlinks followed per listing to tell folders from files.
+const MAX_LINK_FOLLOWS: usize = 512;
 
 /// How to sign in.
 #[derive(Clone, Default)]
@@ -191,6 +195,30 @@ fn ssh_error(err: russh::Error) -> RemoteError {
 }
 
 /// SFTP status -> error.
+/// What a failed hardlink attempt in a rename means.
+#[derive(Debug, PartialEq, Eq)]
+enum LinkFailure {
+    /// The target is already there.
+    Exists,
+    /// The attempt may or may not have landed (the connection went, the reply never came):
+    /// renaming on top could replace the file just linked, so the error stands.
+    Refused,
+    /// The server or filesystem won't link this; a checked rename may still work.
+    FallBack,
+}
+
+fn link_failure(err: &SftpError) -> LinkFailure {
+    match err {
+        SftpError::Status(status) => match status.status_code {
+            StatusCode::ConnectionLost | StatusCode::NoConnection => LinkFailure::Refused,
+            _ if status.error_message.to_ascii_lowercase().contains("exist") => LinkFailure::Exists,
+            _ => LinkFailure::FallBack,
+        },
+        SftpError::Timeout | SftpError::IO(_) => LinkFailure::Refused,
+        _ => LinkFailure::FallBack,
+    }
+}
+
 pub(crate) fn sftp_error(err: SftpError) -> RemoteError {
     match err {
         SftpError::Status(status) => match status.status_code {
@@ -379,17 +407,25 @@ fn entry_of(
 }
 
 impl SftpConn {
-    /// Lists a folder. Symlinks are followed once to tell folders from files.
+    /// Lists a folder. Symlinks are followed once to tell folders from files, up to
+    /// [`MAX_LINK_FOLLOWS`] of them: each is a round trip, and a folder of nothing but
+    /// links on a slow connection would otherwise run into the operation timeout and
+    /// list nothing at all. Past that, links list as links.
     pub(crate) async fn list(&self, path: &str) -> RemoteResult<Vec<Entry>> {
         let dir = self.sftp.read_dir(path).await.map_err(sftp_error)?;
         let mut out = Vec::new();
+        let mut followed = 0;
         for item in dir {
             let name = item.file_name();
             if name == "." || name == ".." {
                 continue;
             }
+            if out.len() >= MAX_LIST_ITEMS {
+                return Err(RemoteError::Server(ServerReason::TooManyItems));
+            }
             let meta = item.metadata();
-            let link_is_dir = if meta.file_type().is_symlink() {
+            let link_is_dir = if meta.file_type().is_symlink() && followed < MAX_LINK_FOLLOWS {
+                followed += 1;
                 self.sftp
                     .metadata(item.path())
                     .await
@@ -441,12 +477,42 @@ impl SftpConn {
         self.sftp.create_dir(path).await.map_err(sftp_error)
     }
 
-    /// Renames without replacing: SFTP's rename overwrites an existing target on common
-    /// servers, so the target is checked first — and a check that fails (no permission, a
-    /// dropped connection) is an error, never "nothing there". The check and the rename are
-    /// still two requests, so a target created between them can be replaced; SFTP has no
-    /// rename-that-refuses to close that gap.
+    /// Renames without replacing. SFTP's rename overwrites an existing target on common
+    /// servers and there is no rename-that-refuses, so a regular file goes through the
+    /// `hardlink@openssh.com` extension where the server offers it: linking refuses an
+    /// existing target atomically, and removing the old name finishes the rename. Folders
+    /// and links (which can't be hard-linked) and servers without the extension fall back
+    /// to checking the target first — a check that fails (no permission, a dropped
+    /// connection) is an error, never "nothing there", but a target created between the
+    /// check and the rename can still be replaced on that path.
     pub(crate) async fn rename(&self, from: &str, to: &str) -> RemoteResult<()> {
+        let meta = self.sftp.symlink_metadata(from).await.map_err(sftp_error)?;
+        let kind = meta.file_type();
+        if !kind.is_dir() && !kind.is_symlink() {
+            match self.sftp.hardlink(from, to).await {
+                // Linked: the target didn't exist a moment ago and now holds the file.
+                Ok(true) => {
+                    if let Err(err) = self.sftp.remove_file(from).await {
+                        // Both names exist; take the new one back rather than leave a
+                        // duplicate the user didn't ask for. If that fails too, the
+                        // original error stands and nothing was lost either way.
+                        let _ = self.sftp.remove_file(to).await;
+                        return Err(sftp_error(err));
+                    }
+                    return Ok(());
+                }
+                // No hardlink extension: the checked rename below.
+                Ok(false) => {}
+                Err(err) => match link_failure(&err) {
+                    LinkFailure::Exists => return Err(RemoteError::Exists),
+                    LinkFailure::Refused => return Err(sftp_error(err)),
+                    // Cross-device, a filesystem without links, no permission to link:
+                    // the checked rename may still work, and its check catches a target
+                    // that turned out to exist after all.
+                    LinkFailure::FallBack => {}
+                },
+            }
+        }
         if self.sftp.try_exists(to).await.map_err(sftp_error)? {
             return Err(RemoteError::Exists);
         }
@@ -487,4 +553,40 @@ pub(crate) async fn read_chunk(
     buf: &mut [u8],
 ) -> RemoteResult<usize> {
     file.read(buf).await.map_err(lost)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use russh_sftp::protocol::Status;
+
+    fn status(code: StatusCode, message: &str) -> SftpError {
+        SftpError::Status(Status {
+            id: 0,
+            status_code: code,
+            error_message: message.to_owned(),
+            language_tag: String::new(),
+        })
+    }
+
+    #[test]
+    fn a_failed_hardlink_says_whether_to_fall_back() {
+        assert_eq!(
+            link_failure(&status(StatusCode::Failure, "File exists")),
+            LinkFailure::Exists
+        );
+        assert_eq!(
+            link_failure(&status(StatusCode::Failure, "Invalid cross-device link")),
+            LinkFailure::FallBack
+        );
+        assert_eq!(
+            link_failure(&status(StatusCode::OpUnsupported, "")),
+            LinkFailure::FallBack
+        );
+        assert_eq!(
+            link_failure(&status(StatusCode::ConnectionLost, "")),
+            LinkFailure::Refused
+        );
+        assert_eq!(link_failure(&SftpError::Timeout), LinkFailure::Refused);
+    }
 }
