@@ -412,7 +412,7 @@ pub fn folder_tree_width() -> Pixels {
 
 /// Bookmarks tree column width at 100% scale. `0` is the default
 /// ([`BOOKMARKS_BAR_DEFAULT`]).
-pub const BOOKMARKS_BAR_DEFAULT: f32 = 220.;
+pub const BOOKMARKS_BAR_DEFAULT: f32 = 180.;
 /// Narrowest bookmarks tree column, at 100% scale.
 pub const BOOKMARKS_BAR_MIN: f32 = 140.;
 /// Widest bookmarks tree column, at 100% scale.

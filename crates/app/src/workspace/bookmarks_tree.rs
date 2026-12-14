@@ -68,6 +68,8 @@ impl Workspace {
         for (index, node) in tree.iter().enumerate() {
             self.user_tree_rows(&mut rows, &[index], 0, node, &icons, cx);
         }
+        // A hairline on the side facing the panes, so the column's edge reads at a glance.
+        let place = Self::bookmarks_bar_place(cx);
         div()
             .id("bookmarks-tree")
             .debug_selector(|| "bookmarks-tree".to_owned())
@@ -80,6 +82,12 @@ impl Workspace {
             .size_full()
             .overflow_y_scroll()
             .bg(theme::frame())
+            .when(place == BookmarksBarPlace::Left, |tree| {
+                tree.border_r_1().border_color(theme::line())
+            })
+            .when(place == BookmarksBarPlace::Right, |tree| {
+                tree.border_l_1().border_color(theme::line())
+            })
             .pt(theme::s_4())
             .px(theme::s_4())
             .child(tree_header(cx))
