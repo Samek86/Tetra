@@ -11,7 +11,9 @@ use super::storage::{Column, NAME_CHUNK, Names, entry_name};
 use super::{FLAG_DIR, Index, MAX_ITEMS, NAME_MAX, NO_PARENT, Node, SKIPPED_WORDS};
 use crate::journal::Cursor;
 
-/// File format magic (a version mismatch fails to load and we just rebuild). 7 (0.10): 8-byte
+/// File format magic (a version mismatch fails to load and we just rebuild). 9: a CRC-32 of
+/// everything before it ends the file, so a torn write that keeps the magic and the length (a
+/// zeroed tail, say) is refused instead of trusted. 7 (0.10): 8-byte
 /// nodes with the flags in the parent's top bits, each distinct name once with its char mask and
 /// length, 4-byte sizes with the few of 4 GiB - 1 and more in a table of their own (see
 /// [`Index::write_to`]).
@@ -22,7 +24,7 @@ use crate::journal::Cursor;
 ///
 /// [`FLAG_CLOUD`]: super::FLAG_CLOUD
 /// [`SPELLED`]: super::storage::SPELLED
-pub(super) const MAGIC: &[u8; 8] = b"ARKEIDX8";
+pub(super) const MAGIC: &[u8; 8] = b"ARKEIDX9";
 
 /// Latest build time a saved file may claim (2100-01-01 UTC, in Unix seconds).
 const BUILT_AT_MAX: u64 = 4_102_444_800;
@@ -34,12 +36,16 @@ impl Index {
     /// distinct name once, with its char mask and length, see [`pool_entry`]), nodes (8 bytes,
     /// same as in-memory `Node`), sizes (4 bytes), mtimes, the ids and 8-byte sizes of the items
     /// of 4 GiB - 1 and more, the name marks, the attribute bytes, and the ids and totals of the
-    /// skipped folders ([`SKIPPED_WORDS`] 8-byte words each). That lets [`Index::open`] map the
+    /// skipped folders ([`SKIPPED_WORDS`] 8-byte words each), then a CRC-32 footer. That lets [`Index::open`] map the
     /// file without copying.
     ///
     /// [`pool_entry`]: super::storage::pool_entry
     pub fn write_to(&self, w: &mut impl Write) -> io::Result<()> {
-        let mut w = Counting { w, pos: 0 };
+        let mut w = Counting {
+            w,
+            pos: 0,
+            crc: crc32fast::Hasher::new(),
+        };
         w.put(MAGIC)?;
         w.put(&self.built_at.to_le_bytes())?;
         // Options: lowest bit is skip-build-folders, the rest is the exclusion fingerprint.
@@ -135,7 +141,10 @@ impl Index {
             buf.extend_from_slice(&v.to_le_bytes());
             flush(&mut buf, &mut w, false)?;
         }
-        flush(&mut buf, &mut w, true)
+        flush(&mut buf, &mut w, true)?;
+        // The checksum footer ([`MAGIC`]): not itself checksummed or counted.
+        let crc = w.crc.finalize();
+        w.w.write_all(&crc.to_le_bytes())
     }
 
     /// Reads from `r` into memory (a copy; used by tests and when mapping fails).
@@ -143,6 +152,9 @@ impl Index {
         let mut bytes = Vec::new();
         r.read_to_end(&mut bytes)?;
         let layout = Layout::parse(&bytes)?;
+        if !checksum_ok(&bytes) {
+            return Err(bad_format());
+        }
         let le32 = |at: usize| {
             u32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
         };
@@ -230,6 +242,9 @@ impl Index {
         // to the other file (see index_service), so the mapped one never changes underneath us.
         let map = Arc::new(unsafe { memmap2::Mmap::map(&file)? });
         let layout = Layout::parse(&map)?;
+        if !checksum_ok(&map) {
+            return Err(bad_format());
+        }
         ahead(Readahead(Arc::clone(&map)));
         // The mapping starts on a page boundary and columns are 8-aligned, so typed slices are
         // aligned.
@@ -610,16 +625,28 @@ pub(super) fn validate_big(ids: &[u32], count: usize) -> io::Result<()> {
     Ok(())
 }
 
-/// Counts bytes written (for alignment).
+/// Whether `bytes` (a whole saved file) ends with the CRC-32 of everything before it.
+/// [`Index::read_header`] doesn't check it: choosing between the two saved files must not read
+/// either whole, and the one chosen is checked when opened, with the other as fallback.
+fn checksum_ok(bytes: &[u8]) -> bool {
+    let Some((body, footer)) = bytes.split_last_chunk::<4>() else {
+        return false;
+    };
+    crc32fast::hash(body) == u32::from_le_bytes(*footer)
+}
+
+/// Counts bytes written (for alignment) and checksums them for the footer.
 struct Counting<'a, W: Write> {
     w: &'a mut W,
     pos: usize,
+    crc: crc32fast::Hasher,
 }
 
 impl<W: Write> Counting<'_, W> {
     fn put(&mut self, bytes: &[u8]) -> io::Result<()> {
         self.w.write_all(bytes)?;
         self.pos += bytes.len();
+        self.crc.update(bytes);
         Ok(())
     }
 
@@ -731,8 +758,9 @@ impl Layout {
                 .filter(|&e| e <= b.len())
                 .ok_or_else(bad_format)?;
         }
-        // Nothing after the last column: a file of another layout doesn't pass for this one.
-        if cur != b.len() {
+        // Nothing after the last column but the checksum footer: a file of another layout
+        // doesn't pass for this one.
+        if cur.checked_add(4) != Some(b.len()) {
             return Err(bad_format());
         }
         Ok(Self {
