@@ -47,7 +47,7 @@ fn purged_a() -> [FileOp; 1] {
 /// Space acts when it is released, not when it goes down (#564): held down, the dialog still asks;
 /// a Space that went down before the dialog was there and is released in it does nothing.
 #[gpui::test]
-fn space_confirms_the_permanent_delete_on_release(cx: &mut TestAppContext) {
+fn space_cancels_the_permanent_delete_on_release(cx: &mut TestAppContext) {
     let (view, shell, cx) = folder(cx);
     cx.simulate_keystrokes("down shift-delete");
     assert!(asking(&view, cx), "Shift+Delete asks first");
@@ -68,17 +68,32 @@ fn space_confirms_the_permanent_delete_on_release(cx: &mut TestAppContext) {
     assert!(shell.ops().is_empty(), "nothing is deleted on the press");
     assert!(!quick_look_open(&view, cx));
 
+    // The keyboard starts on Cancel: the release cancels, deleting nothing.
+    release(cx, "space");
+    wait_until(cx, &view, "closed", |v| v.confirm_title().is_none());
+    assert!(shell.ops().is_empty());
+    assert_eq!(view.update(cx, |v, _| names(v)), ["a.txt", "b.txt"]);
+
+    // On the confirm button, the release is what deletes.
+    cx.simulate_keystrokes("shift-delete right space");
+    cx.run_until_parked();
+    assert!(asking(&view, cx), "still asking while Space is down");
     release(cx, "space");
     wait_until(cx, &view, "purged", |v| names(v) == ["b.txt"]);
-    assert!(!asking(&view, cx));
     assert_eq!(shell.ops(), purged_a());
 }
 
-/// Enter still acts on the press, like a default button.
+/// Enter acts on the press, like a default button — and the default here is Cancel, so a
+/// stray Enter right after Shift+Delete deletes nothing.
 #[gpui::test]
-fn enter_still_confirms_on_the_press(cx: &mut TestAppContext) {
+fn enter_cancels_on_the_press(cx: &mut TestAppContext) {
     let (view, shell, cx) = folder(cx);
     cx.simulate_keystrokes("down shift-delete enter");
+    wait_until(cx, &view, "closed", |v| v.confirm_title().is_none());
+    assert!(shell.ops().is_empty());
+    assert_eq!(view.update(cx, |v, _| names(v)), ["a.txt", "b.txt"]);
+
+    cx.simulate_keystrokes("shift-delete right enter");
     wait_until(cx, &view, "purged", |v| names(v) == ["b.txt"]);
     assert_eq!(shell.ops(), purged_a());
 }
@@ -102,8 +117,8 @@ fn the_dialog_over_a_rename_owns_space(cx: &mut TestAppContext) {
     );
     assert!(asking(&view, cx));
     release(cx, "space");
-    wait_until(cx, &view, "purged", |v| names(v) == ["b.txt"]);
-    assert_eq!(shell.ops(), purged_a());
+    wait_until(cx, &view, "closed", |v| v.confirm_title().is_none());
+    assert!(shell.ops().is_empty(), "Space on Cancel deletes nothing");
     assert!(!quick_look_open(&view, cx));
 }
 
@@ -124,8 +139,8 @@ fn the_dialog_over_a_rename_owns_enter_and_escape(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert!(asking(&view, cx));
     cx.simulate_keystrokes("enter");
-    wait_until(cx, &view, "purged", |v| names(v) == ["b.txt"]);
-    assert_eq!(shell.ops(), purged_a());
+    wait_until(cx, &view, "closed", |v| v.confirm_title().is_none());
+    assert!(shell.ops().is_empty(), "Enter on Cancel deletes nothing");
     assert!(!quick_look_open(&view, cx));
 }
 
