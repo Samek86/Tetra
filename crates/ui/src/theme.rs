@@ -413,8 +413,11 @@ pub fn folder_tree_width() -> Pixels {
 /// Bookmarks tree column width at 100% scale. `0` is the default
 /// ([`BOOKMARKS_BAR_DEFAULT`]).
 pub const BOOKMARKS_BAR_DEFAULT: f32 = 180.;
-/// Narrowest bookmarks tree column, at 100% scale.
-pub const BOOKMARKS_BAR_MIN: f32 = 140.;
+/// Narrowest bookmarks tree column, at 100% scale. On the right, the title row over the
+/// tree holds the Settings gear and the three window buttons: 32 (gear) + 8 + 3×32
+/// (buttons) + 2×2 (gaps) + 8 (end margin) = 148, so the tree never gets narrower than
+/// the buttons above it.
+pub const BOOKMARKS_BAR_MIN: f32 = 148.;
 /// Widest bookmarks tree column, at 100% scale.
 pub const BOOKMARKS_BAR_MAX: f32 = 480.;
 
@@ -2414,6 +2417,17 @@ mod tests {
         assert_eq!(clamp_folder_tree(100.), FOLDER_TREE_MIN);
         assert_eq!(clamp_folder_tree(240.), FOLDER_TREE_DEFAULT);
         assert_eq!(clamp_folder_tree(600.), FOLDER_TREE_MAX);
+    }
+
+    /// The bookmarks tree's saved width stays inside 148..=480: the narrowest tree is
+    /// exactly as wide as the gear and window buttons over a right-hand tree.
+    #[test]
+    fn bookmarks_bar_width_clamps_to_its_range() {
+        assert_eq!(clamp_bookmarks_bar(0.), 0.);
+        assert_eq!(clamp_bookmarks_bar(140.), BOOKMARKS_BAR_MIN);
+        assert_eq!(BOOKMARKS_BAR_MIN, 32. + 8. + 3. * 32. + 2. * 2. + 8.);
+        assert_eq!(clamp_bookmarks_bar(180.), BOOKMARKS_BAR_DEFAULT);
+        assert_eq!(clamp_bookmarks_bar(600.), BOOKMARKS_BAR_MAX);
     }
 
     /// Inner corners follow the outer ones: a menu's rows, inset from its sides, round off with
