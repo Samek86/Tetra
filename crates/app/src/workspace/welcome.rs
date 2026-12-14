@@ -1440,6 +1440,24 @@ fn connect_checks(connect: Connect, page: &WeakEntity<WelcomePage>) -> AnyElemen
     .into_any_element()
 }
 
+/// The "Recommended" badge beside a choice's name: accent-filled so it is easy to spot, in
+/// either theme (`signal` with `on_signal` text is the theme's checked pair).
+fn recommended_badge() -> AnyElement {
+    div()
+        .px(theme::s_6())
+        .h(theme::s_20())
+        .flex()
+        .items_center()
+        .flex_none()
+        .rounded(theme::R_FULL)
+        .bg(theme::signal())
+        .text_size(theme::fs_12())
+        .font_weight(theme::FW_STRONG)
+        .text_color(theme::on_signal())
+        .child(t!("onboarding.recommended").to_string())
+        .into_any_element()
+}
+
 /// A folder handling choice: a small picture, its name and what it does, the whole row picked
 /// like a tile (accent border).
 fn option_row(
@@ -1507,22 +1525,7 @@ fn option_row(
                                 .when(selected, |d| d.font_weight(theme::FW_STRONG))
                                 .child(title.into_owned()),
                         )
-                        .when(recommended, |d| {
-                            d.child(
-                                div()
-                                    .px(theme::s_6())
-                                    .h(theme::s_20())
-                                    .flex()
-                                    .items_center()
-                                    .flex_none()
-                                    .rounded(theme::R_FULL)
-                                    .bg(theme::signal())
-                                    .text_size(theme::fs_12())
-                                    .font_weight(theme::FW_STRONG)
-                                    .text_color(theme::on_signal())
-                                    .child(t!("onboarding.recommended").to_string()),
-                            )
-                        }),
+                        .when(recommended, |d| d.child(recommended_badge())),
                 )
                 .child(
                     div()
