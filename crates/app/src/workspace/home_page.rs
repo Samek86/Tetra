@@ -1,9 +1,7 @@
 //! Home page. Opened from the top of the sidebar and replaces the panes, like the Recycle Bin page.
 //! The page itself is in `home.rs`; this handles open/close, the top bar, and yielding on navigation.
 
-use gpui::{
-    AnyElement, App, ClickEvent, Context, Entity, Subscription, Window, div, prelude::*, px,
-};
+use gpui::{App, ClickEvent, Context, Entity, Subscription, Window, div, prelude::*, px};
 use rust_i18n::t;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -595,7 +593,7 @@ impl Workspace {
         &self,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
+    ) -> Option<super::title_bar::ContentLayout> {
         let page = self.home_here()?;
         // The search box, where a folder's is (#559).
         let search = page.view.read(cx).search_box();
@@ -616,7 +614,9 @@ impl Workspace {
         // The pane's notices, which Home covers: one about a drive ejected from its card, a
         // favorite taken off, or anything else done from here shows on Home too.
         let toasts = view.update(cx, |e, cx| e.render_toast_stack(cx));
-        let top_bar = (!in_title).then(|| {
+        let (title, caption) = if in_title {
+            self.render_title_tabs(window, cx)
+        } else {
             let middle = Self::page_title_middle(
                 t!("home.title").into_owned(),
                 Icon::KfHome,
@@ -626,13 +626,14 @@ impl Workspace {
                 window,
                 cx,
             );
-            div()
-                .h(theme::h_bar())
+            let title = div()
+                .h_full()
+                .w_full()
                 .flex_none()
                 .flex()
                 .items_center()
                 .gap(theme::s_2())
-                .pr(theme::s_8())
+                .when(!Self::bookmarks_tree_right(cx), |d| d.pr(theme::s_8()))
                 .children(Self::page_lead(cx))
                 .child(
                     div()
@@ -645,38 +646,41 @@ impl Workspace {
                         .children(middle),
                 )
                 .children(self.page_caption(window, cx))
-        });
-        Some(
-            div()
-                .id("home-page")
-                .flex_1()
-                .min_w_0()
-                .h_full()
-                .flex()
-                .flex_col()
-                .children(top_bar)
-                .children(self.tab_strip_under_bar(window, cx))
-                .when(Self::bookmarks_bar_shown(cx), |page| {
-                    page.child(self.render_bookmarks_bar(window, cx))
-                })
-                .child(
-                    div()
-                        .relative()
-                        .flex()
-                        .flex_col()
-                        .flex_1()
-                        .min_h_0()
-                        .mr(theme::paper_gap())
-                        .mb(theme::paper_gap())
-                        .rounded(theme::r_paper())
-                        .bg(theme::paper())
-                        .shadow(theme::elev_2())
-                        .overflow_hidden()
-                        .child(path_row)
-                        .child(div().flex().flex_1().min_h_0().child(page.view.clone()))
-                        .children(toasts),
-                )
-                .into_any_element(),
-        )
+                .into_any_element();
+            (title, self.separate_caption(window, cx))
+        };
+        let body = div()
+            .id("home-page")
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .flex_col()
+            .when(in_title, |page| {
+                page.child(self.render_command_row(window, cx))
+            })
+            .children(self.tab_strip_under_bar(window, cx))
+            .when(Self::bookmarks_bar_shown(cx), |page| {
+                page.child(self.render_bookmarks_bar(window, cx))
+            })
+            .child(
+                div()
+                    .relative()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .mr(theme::paper_gap())
+                    .mb(theme::paper_gap())
+                    .rounded(theme::r_paper())
+                    .bg(theme::paper())
+                    .shadow(theme::elev_2())
+                    .overflow_hidden()
+                    .child(path_row)
+                    .child(div().flex().flex_1().min_h_0().child(page.view.clone()))
+                    .children(toasts),
+            )
+            .into_any_element();
+        Some(super::title_bar::ContentLayout::new(title, caption, body))
     }
 }

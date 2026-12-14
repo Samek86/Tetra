@@ -2280,16 +2280,18 @@ impl Workspace {
 
     pub(super) fn render_manager_page(
         &self,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
+    ) -> Option<super::title_bar::ContentLayout> {
         let page = self
             .pages
             .manager
             .as_ref()
             .filter(|page| self.shows(&page.owner))?;
         let in_title = Self::tabs_in_title(cx);
-        let top_bar = (!in_title).then(|| {
+        let (title, caption) = if in_title {
+            self.render_title_tabs(window, cx)
+        } else {
             let middle = Self::page_title_middle(
                 t!("bookmarks.manage").into_owned(),
                 Icon::Pin,
@@ -2299,13 +2301,14 @@ impl Workspace {
                 window,
                 cx,
             );
-            div()
-                .h(theme::h_bar())
+            let title = div()
+                .h_full()
+                .w_full()
                 .flex_none()
                 .flex()
                 .items_center()
                 .gap(theme::s_8())
-                .pr(theme::s_8())
+                .when(!Self::bookmarks_tree_right(cx), |d| d.pr(theme::s_8()))
                 .children(Self::page_lead(cx))
                 .child(
                     div()
@@ -2318,39 +2321,41 @@ impl Workspace {
                         .children(middle),
                 )
                 .children(self.page_caption(window, cx))
-                .into_any_element()
-        });
-        Some(
-            div()
-                .id("bookmark-manager-page")
-                .debug_selector(|| "bookmark-manager-page".to_owned())
-                .flex_1()
-                .min_w_0()
-                .h_full()
-                .flex()
-                .flex_col()
-                .children(top_bar)
-                .children(self.tab_strip_under_bar(window, cx))
-                .when(!in_title && Self::bookmarks_bar_shown(cx), |page| {
-                    page.child(self.render_bookmarks_bar(window, cx))
-                })
-                .child(
-                    div()
-                        .relative()
-                        .flex()
-                        .flex_col()
-                        .flex_1()
-                        .min_h_0()
-                        .mr(theme::paper_gap())
-                        .mb(theme::paper_gap())
-                        .rounded(theme::r_paper())
-                        .bg(theme::paper())
-                        .shadow(theme::elev_2())
-                        .overflow_hidden()
-                        .child(page.view.clone()),
-                )
-                .into_any_element(),
-        )
+                .into_any_element();
+            (title, self.separate_caption(window, cx))
+        };
+        let body = div()
+            .id("bookmark-manager-page")
+            .debug_selector(|| "bookmark-manager-page".to_owned())
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .flex_col()
+            .when(in_title, |page| {
+                page.child(self.render_command_row(window, cx))
+            })
+            .children(self.tab_strip_under_bar(window, cx))
+            .when(Self::bookmarks_bar_shown(cx), |page| {
+                page.child(self.render_bookmarks_bar(window, cx))
+            })
+            .child(
+                div()
+                    .relative()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .mr(theme::paper_gap())
+                    .mb(theme::paper_gap())
+                    .rounded(theme::r_paper())
+                    .bg(theme::paper())
+                    .shadow(theme::elev_2())
+                    .overflow_hidden()
+                    .child(page.view.clone()),
+            )
+            .into_any_element();
+        Some(super::title_bar::ContentLayout::new(title, caption, body))
     }
 }
 

@@ -313,7 +313,7 @@ fn the_tabs_heading_shows_the_logo(cx: &mut TestAppContext) {
         logo.size,
         gpui::size(crate::theme::icon(), crate::theme::icon())
     );
-    assert_eq!(logo.left(), header.left() + crate::theme::s_8());
+    assert_eq!(logo.left(), header.left() + crate::theme::s_12());
     assert!(
         logo.top() >= header.top() && logo.bottom() <= header.bottom(),
         "the logo sits in the heading: {logo:?} in {header:?}"

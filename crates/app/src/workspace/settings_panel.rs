@@ -506,15 +506,14 @@ impl Workspace {
         }
     }
 
-    /// The Settings view for the content area, or `None` when the active tab doesn't show it.
-    /// With the tabs on top, the window's tab strip sits under the page's title row, as on the
-    /// other pages: the workspace draws it there, over the room the page leaves for it (see
-    /// `SettingsPanel::strip_room`), so the page draws from its own state only.
+    /// The Settings view, split at the title row, or `None` when the active tab doesn't show
+    /// it. The panel draws its own title segment (name and search); the tab strip and the
+    /// bookmarks bar sit under the title row, over the paper, as on the other pages.
     pub(super) fn render_settings_page(
         &self,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
+    ) -> Option<super::title_bar::ContentLayout> {
         let panel = self
             .pages
             .settings
@@ -522,41 +521,28 @@ impl Workspace {
             .filter(|p| self.shows(&p.owner))?
             .panel
             .clone();
-        let strip = self.tab_strip_under_bar(window, cx);
-        let bookmarks =
-            Self::bookmarks_bar_shown(cx).then(|| self.render_bookmarks_bar(window, cx));
-        let mut chrome_h = gpui::px(0.);
-        if strip.is_some() {
-            chrome_h += theme::h_bar();
-        }
-        if bookmarks.is_some() {
-            chrome_h += theme::h_row();
-        }
-        // Only as tall as the strip and the bar. A full-height layer would sit on the title
-        // and take the gear's click.
-        let chrome = (chrome_h > gpui::px(0.)).then(|| {
-            div()
-                .absolute()
-                .top(theme::h_bar())
-                .left_0()
-                .right_0()
-                .h(chrome_h)
-                .flex()
-                .flex_col()
-                .children(strip)
-                .children(bookmarks)
-        });
-        Some(
-            div()
-                .relative()
-                .flex_1()
-                .min_w_0()
-                .h_full()
-                .flex()
-                .child(panel)
-                .children(chrome)
-                .into_any_element(),
-        )
+        let in_title = Self::tabs_in_title(cx);
+        let (title, caption) = if in_title {
+            self.render_title_tabs(window, cx)
+        } else {
+            panel.update(cx, |panel, cx| panel.render_title_segment(window, cx))
+        };
+        let body = div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .flex_col()
+            .when(in_title, |page| {
+                page.child(self.render_command_row(window, cx))
+            })
+            .children(self.tab_strip_under_bar(window, cx))
+            .when(Self::bookmarks_bar_shown(cx), |page| {
+                page.child(self.render_bookmarks_bar(window, cx))
+            })
+            .child(div().flex_1().min_h_0().flex().child(panel))
+            .into_any_element();
+        Some(super::title_bar::ContentLayout::new(title, caption, body))
     }
 }
 
@@ -970,27 +956,16 @@ impl SettingsPanel {
         true
     }
 
-    /// Room under the title row for the window's tab strip and the bookmarks bar: the workspace
-    /// draws both over it (`Workspace::render_settings_page`).
-    fn strip_room(cx: &App) -> Option<gpui::Div> {
-        let mut height = gpui::px(0.);
-        if Workspace::strip_own_row(cx) {
-            height += theme::h_bar();
-        }
-        if Workspace::bookmarks_bar_shown(cx) {
-            height += theme::h_row();
-        }
-        (height > gpui::px(0.)).then(|| div().h(height).flex_none())
-    }
-
-    /// Settings top bar: title, the search box between drag areas, caption buttons. With the tabs
-    /// in the title bar there is none: the search box is the paper's first row.
-    fn render_top_bar(
-        &self,
-        search_box: AnyElement,
+    /// Settings' segment of the window title row: title, the search box between drag areas,
+    /// and the gear and window buttons — apart from the segment while they sit over the
+    /// right-hand bookmarks tree. With the tabs in the title bar there is none: the search
+    /// box is the paper's first row, and the workspace draws the tabs segment instead.
+    fn render_title_segment(
+        &mut self,
         window: &Window,
-        cx: &App,
-    ) -> impl IntoElement + use<> {
+        cx: &mut Context<Self>,
+    ) -> (AnyElement, Option<AnyElement>) {
+        let search_box = search::search_box(&self.search, window, cx);
         let middle = Workspace::page_title_middle(
             t!("settings.title").into_owned(),
             Icon::Settings,
@@ -1000,17 +975,27 @@ impl SettingsPanel {
             window,
             cx,
         );
-        div()
-            .h(theme::h_bar())
+        let separate = Workspace::bookmarks_tree_right(cx);
+        let gear = Workspace::settings_gear_of(self.workspace.clone(), true, cx);
+        let (caption, gear) = if separate {
+            (Some(Workspace::caption_element(gear, window)), None)
+        } else {
+            (None, Some(gear))
+        };
+        let title = div()
+            .h_full()
+            .w_full()
             .flex_none()
             .flex()
             .items_center()
             .gap(theme::s_2())
-            .pr(theme::s_8())
-            // Without the sidebar's column, what its top row had, as on the other pages.
-            .when(theme::sidebar_gone(), |d| {
-                d.child(Workspace::window_lead_of(self.workspace.clone()))
-            })
+            .when(!separate, |d| d.pr(theme::s_8()))
+            // Without the sidebar's column, what its top row had, as on the other pages,
+            // unless the mark already starts the title row over the bookmarks tree.
+            .when(
+                theme::sidebar_gone() && !Workspace::bookmarks_tree_left(cx),
+                |d| d.child(Workspace::window_lead_of(self.workspace.clone())),
+            )
             // The name and search take the room that is left. They must not push the gear and
             // the window buttons past the window edge, or a click on the gear never lands.
             .child(
@@ -1023,14 +1008,18 @@ impl SettingsPanel {
                     .gap(theme::s_2())
                     .children(middle),
             )
-            .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .child(Workspace::settings_gear_of(self.workspace.clone(), true, cx))
-                    .child(crate::explorer::caption_buttons(window)),
-            )
+            .when_some(gear, |d, gear| {
+                d.child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .child(gear)
+                        .child(crate::explorer::caption_buttons(window)),
+                )
+            })
+            .into_any_element();
+        (title, caption)
     }
 
     /// The category list on the left of the paper.
@@ -1221,11 +1210,10 @@ impl Render for SettingsPanel {
         self.sync_dropdown_popup(window, cx);
         let s = SettingsStore::global(cx).read(cx).settings.clone();
         let tabs_in_title = Workspace::tabs_in_title(cx);
-        let search_box = search::search_box(&self.search, window, cx);
         // Tabs in the title bar: no title row of the page's own (the window's has the tabs and
         // the window buttons); the search box heads the settings' own column, as wide as the
         // cards under it, and the categories run the paper's full height beside it.
-        let (top_bar, search_row) = if tabs_in_title {
+        let search_row = if tabs_in_title {
             let row = div()
                 .flex_none()
                 .w_full()
@@ -1240,13 +1228,14 @@ impl Render for SettingsPanel {
                         .h(theme::h_ctx())
                         .flex()
                         .items_center()
-                        .child(search_box),
+                        .child(search::search_box(&self.search, window, cx)),
                 );
-            (None, Some(row))
+            Some(row)
         } else {
-            (Some(self.render_top_bar(search_box, window, cx)), None)
+            // The search box is in the title row's segment, drawn by the workspace
+            // (`render_title_segment`).
+            None
         };
-        let strip_room = Self::strip_room(cx);
         #[cfg(windows)]
         let uninstall_dialog = self.render_uninstall_dialog(cx);
         #[cfg(not(windows))]
@@ -1311,8 +1300,6 @@ impl Render for SettingsPanel {
             .h_full()
             .flex()
             .flex_col()
-            .children(top_bar)
-            .children(strip_room)
             .child(
                 // Same paper surface as the file list.
                 div()

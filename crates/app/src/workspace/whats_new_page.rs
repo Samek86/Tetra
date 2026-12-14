@@ -1324,72 +1324,81 @@ impl Workspace {
     /// What's new page for the content area, or `None` when closed.
     pub(super) fn render_whats_new_page(
         &self,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
+    ) -> Option<super::title_bar::ContentLayout> {
         let page = self
             .pages
             .whats_new
             .as_ref()
             .filter(|p| self.shows(&p.owner))?;
-        let top_bar = div()
-            .h(theme::h_bar())
-            .flex_none()
-            .flex()
-            .items_center()
-            .gap(theme::s_2())
-            .pr(theme::s_8())
-            .children(Self::page_lead(cx))
-            .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(theme::s_8())
-                    .px(theme::s_8())
-                    .child(
-                        svg()
-                            .path(Icon::Bolt.path())
-                            .size(theme::icon())
-                            .text_color(theme::text_muted()),
-                    )
-                    .child(
-                        div()
-                            .font_weight(theme::FW_STRONG)
-                            .child(t!("whats_new.title").into_owned()),
-                    ),
-            )
-            .child(super::drag_area("whats-new-drag", cx).flex_1().h_full())
-            .children(self.page_caption(window, cx));
-        Some(
-            div()
-                .id("whats-new-page")
-                .flex_1()
-                .min_w_0()
+        let in_title = Self::tabs_in_title(cx);
+        let (title, caption) = if in_title {
+            self.render_title_tabs(window, cx)
+        } else {
+            let title = div()
                 .h_full()
+                .w_full()
+                .flex_none()
                 .flex()
-                .flex_col()
-                .child(top_bar)
-                .children(self.tab_strip_under_bar(window, cx))
-                .when(Self::bookmarks_bar_shown(cx), |page| {
-                    page.child(self.render_bookmarks_bar(window, cx))
-                })
+                .items_center()
+                .gap(theme::s_2())
+                .when(!Self::bookmarks_tree_right(cx), |d| d.pr(theme::s_8()))
+                .children(Self::page_lead(cx))
                 .child(
                     div()
-                        .relative()
                         .flex()
-                        .flex_col()
-                        .flex_1()
-                        .min_h_0()
-                        .mr(theme::paper_gap())
-                        .mb(theme::paper_gap())
-                        .rounded(theme::r_paper())
-                        .bg(theme::paper())
-                        .shadow(theme::elev_2())
-                        .overflow_hidden()
-                        .child(page.view.clone()),
+                        .flex_none()
+                        .items_center()
+                        .gap(theme::s_8())
+                        .px(theme::s_8())
+                        .child(
+                            svg()
+                                .path(Icon::Bolt.path())
+                                .size(theme::icon())
+                                .text_color(theme::text_muted()),
+                        )
+                        .child(
+                            div()
+                                .font_weight(theme::FW_STRONG)
+                                .child(t!("whats_new.title").into_owned()),
+                        ),
                 )
-                .into_any_element(),
-        )
+                .child(super::drag_area("whats-new-drag", cx).flex_1().h_full())
+                .children(self.page_caption(window, cx))
+                .into_any_element();
+            (title, self.separate_caption(window, cx))
+        };
+        let body = div()
+            .id("whats-new-page")
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .flex_col()
+            .when(in_title, |page| {
+                page.child(self.render_command_row(window, cx))
+            })
+            .children(self.tab_strip_under_bar(window, cx))
+            .when(Self::bookmarks_bar_shown(cx), |page| {
+                page.child(self.render_bookmarks_bar(window, cx))
+            })
+            .child(
+                div()
+                    .relative()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .mr(theme::paper_gap())
+                    .mb(theme::paper_gap())
+                    .rounded(theme::r_paper())
+                    .bg(theme::paper())
+                    .shadow(theme::elev_2())
+                    .overflow_hidden()
+                    .child(page.view.clone()),
+            )
+            .into_any_element();
+        Some(super::title_bar::ContentLayout::new(title, caption, body))
     }
 }

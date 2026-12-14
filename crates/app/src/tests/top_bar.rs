@@ -143,7 +143,7 @@ const LONG_QUERY: &str = "quarterly budget review summary for the acme corporati
 #[gpui::test]
 fn the_search_box_sits_centered_in_the_title_row(cx: &mut TestAppContext) {
     let (_ws, _view, cx) = open_deep(cx, 1600.);
-    let title = bounds(cx, "title-row");
+    let title = bounds(cx, "title-content");
     let search = bounds(cx, "filter-box");
     let caption = bounds(cx, "caption-lead");
     let menu = bounds(cx, "menu-new-folder");
@@ -317,7 +317,7 @@ fn a_press_outside_the_path_input_ends_editing(cx: &mut TestAppContext) {
         let path = bounds(cx, "path-bar");
         let at = match target {
             "headers" => point(path.left() + px(40.), path.bottom() + px(25.)),
-            "title" => bounds(cx, "title-row").origin + point(px(4.), px(24.)),
+            "title" => bounds(cx, "caption-lead").center(),
             _ => bounds(cx, "filter-box").center(),
         };
         press(cx, at);

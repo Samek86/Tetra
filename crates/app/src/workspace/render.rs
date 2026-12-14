@@ -379,31 +379,19 @@ impl Render for Workspace {
 const STATUS_REACH: f32 = 24.;
 
 impl Workspace {
-    /// The window under its overlays: the sidebar's column and what the active tab shows (a
-    /// page, or the panes), with the tabs over it when they are in the title bar.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "the window layout in one place: columns, bars and the tab strip"
-    )]
+    /// The window under its overlays: one title row across the whole window, then the columns
+    /// under it — the bookmarks tree when it is on a side, the sidebar / vertical tab column,
+    /// the folder tree, and what the active tab shows (a page, or the panes). Every column
+    /// starts under the title row, so the first vertical tab lines up with the top of the
+    /// body beside it.
     fn render_body(
         &self,
         start_clock: crate::explorer::StartClock,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        // Left column: title row (window drag area) and sidebar, or the column of icons it
-        // collapses to. The sidebar draws itself, as a view of its own.
-        let left = div()
-            .id("sidebar-column")
-            .debug_selector(|| "sidebar-column".to_owned())
-            .w(theme::left_column_width())
-            .flex_none()
-            .h_full()
-            .relative()
-            .flex()
-            .flex_col()
-            .child(self.sidebar.clone());
-        // Settings and Recycle Bin pages replace the panes; the sidebar stays.
+        // Settings and Recycle Bin pages replace the panes; the sidebar stays. Each returns
+        // its title segment apart from its body (`title_bar::ContentLayout`).
         let content = match self.render_settings_page(window, cx) {
             Some(page) => page,
             None => match self.render_manager_page(window, cx) {
@@ -426,29 +414,31 @@ impl Workspace {
                 },
             },
         };
-        // Tabs in the title bar: the window's title row (tabs, window buttons) is over whatever
-        // the tab shows, which then has no title row of its own (`title_bar.rs`).
-        let content = if Self::tabs_in_title(cx) {
+        let gone = theme::sidebar_gone();
+        let title = self.render_window_title_row(content.title, content.caption, gone, window, cx);
+        // The left column under the title row: the sidebar, the vertical tab column, or the
+        // column of icons it collapses to. The sidebar draws itself, as a view of its own.
+        // With nothing to show it isn't drawn (`theme::sidebar_gone`): the window leaves the
+        // gap before the paper it leaves after it.
+        let left = if gone {
             div()
-                .flex()
-                .flex_col()
-                .flex_1()
-                .min_w_0()
+                .w(theme::left_column_width())
+                .flex_none()
                 .h_full()
-                .child(self.render_title_tabs(window, cx))
-                .child(self.render_command_row(window, cx))
-                .when(Self::bookmarks_bar_shown(cx), |row| {
-                    row.child(self.render_bookmarks_bar(window, cx))
-                })
-                .child(div().flex().flex_1().min_h_0().child(content))
                 .into_any_element()
         } else {
-            content
+            div()
+                .id("sidebar-column")
+                .debug_selector(|| "sidebar-column".to_owned())
+                .w(theme::left_column_width())
+                .flex_none()
+                .h_full()
+                .relative()
+                .flex()
+                .flex_col()
+                .child(self.sidebar.clone())
+                .into_any_element()
         };
-        // With nothing to show the sidebar's column isn't drawn (`theme::sidebar_gone`): the
-        // window leaves the gap before the paper it leaves after it, its top a drag area as the
-        // title row's.
-        let gone = theme::sidebar_gone();
         let folder_tree_open = theme::folder_tree_open();
         let folder_tree = folder_tree_open.then(|| {
             div()
@@ -458,10 +448,9 @@ impl Workspace {
                 .child(self.render_folder_tree(cx))
                 .into_any_element()
         });
-        // The bookmarks tree: left of the tab column / sidebar, or at the window's right edge.
-        // The horizontal bar is only for the Top placement (`bookmarks_bar_shown`). The tree
-        // starts under the title row — under the logo on the left, under the window buttons on
-        // the right — and the title row's drag area runs over it.
+        // The bookmarks tree: left of the tab column / sidebar, or at the window's right
+        // edge, under the title row either way. The horizontal bar is only for the Top
+        // placement (`bookmarks_bar_shown`), in the content's body.
         let bookmarks_place = Self::bookmarks_bar_place(cx);
         let bookmarks_open = Self::bookmarks_tree_shown(cx);
         let mut bookmarks_tree = bookmarks_open.then(|| {
@@ -469,51 +458,25 @@ impl Workspace {
                 .w(theme::bookmarks_bar_width())
                 .flex_none()
                 .h_full()
-                .flex()
-                .flex_col()
-                .child(
-                    drag_area("bookmarks-tree-title-gap", cx)
-                        .debug_selector(|| "bookmarks-tree-title-gap".to_owned())
-                        .w_full()
-                        .h(theme::h_bar())
-                        .flex_none(),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_h_0()
-                        .child(self.render_bookmarks_tree(window, cx)),
-                )
+                .child(self.render_bookmarks_tree(window, cx))
                 .into_any_element()
         });
-        let left = if gone {
-            div()
-                .w(theme::left_column_width())
-                .flex_none()
-                .h_full()
-                .child(
-                    drag_area("sidebar-gap", cx)
-                        .debug_selector(|| "sidebar-gap".to_owned())
-                        .w_full()
-                        .h(theme::h_bar()),
-                )
-                .into_any_element()
-        } else {
-            left.into_any_element()
-        };
-        let mut body = div().relative().flex().flex_1().min_h_0();
+        let mut columns = div().relative().flex().flex_1().min_h_0();
         if bookmarks_place == BookmarksBarPlace::Left {
-            body = body.children(bookmarks_tree.take());
+            columns = columns.children(bookmarks_tree.take());
         }
-        body = body
+        columns = columns
             .child(left)
-            // Between the left column (tab column or sidebar) and the panes, full body height.
+            // Between the left column (tab column or sidebar) and the panes, under the title
+            // row.
             .children(folder_tree)
-            .child(content);
+            .child(content.body);
         if bookmarks_place == BookmarksBarPlace::Right {
-            body = body.children(bookmarks_tree.take());
+            columns = columns.children(bookmarks_tree.take());
         }
-        body.when(!gone, |d| d.children(self.render_sidebar_edge(cx)))
+        // The resize edges are over the columns, so they start under the title row with them.
+        let columns = columns
+            .when(!gone, |d| d.children(self.render_sidebar_edge(cx)))
             .when(!gone, |d| d.children(self.render_tab_column_edge(cx)))
             .when(folder_tree_open, |d| {
                 d.children(self.render_folder_tree_edge(cx))
@@ -521,6 +484,131 @@ impl Workspace {
             .when(bookmarks_open, |d| {
                 d.children(self.render_bookmarks_bar_edge(cx))
             })
+            .into_any_element();
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .child(title)
+            .child(columns)
+            .into_any_element()
+    }
+
+    /// The window title row: one row across the whole window, in segments as wide as the
+    /// columns under them (`title_bar.rs`). The Tetra mark starts it, over the left-hand
+    /// bookmarks tree when there is one; the Settings gear and window buttons end it, over
+    /// the right-hand tree when there is one.
+    fn render_window_title_row(
+        &self,
+        content_title: AnyElement,
+        caption: Option<AnyElement>,
+        gone: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let left_tree = Self::bookmarks_tree_left(cx);
+        let right_tree = Self::bookmarks_tree_right(cx);
+        let sidebar_segment = if gone {
+            drag_area("sidebar-gap", cx)
+                .debug_selector(|| "sidebar-gap".to_owned())
+                .w_full()
+                .h_full()
+                .into_any_element()
+        } else {
+            self.sidebar
+                .update(cx, |sidebar, cx| sidebar.render_title_segment(cx))
+        };
+        // The gear and window buttons over the right-hand tree, with drag area before them.
+        // The segment is at least as wide as they are, so a narrow tree doesn't push them
+        // off the window edge; the content segment gives up the difference.
+        let caption_segment = right_tree.then(|| {
+            let caption =
+                caption.unwrap_or_else(|| Self::caption_element(self.settings_gear(cx), window));
+            let caption_min = theme::h_ctl()
+                + theme::s_8()
+                + theme::h_ctl() * 3.
+                + theme::s_2() * 2.
+                + theme::s_8();
+            div()
+                .id("bookmarks-title-right")
+                .debug_selector(|| "bookmarks-title-right".to_owned())
+                .w(theme::bookmarks_bar_width().max(caption_min))
+                .flex_none()
+                .h_full()
+                .flex()
+                .items_center()
+                .child(
+                    drag_area("caption-lead", cx)
+                        .debug_selector(|| "caption-lead".to_owned())
+                        .flex_1()
+                        .min_w_0()
+                        .h_full(),
+                )
+                .child(caption)
+                .child(
+                    drag_area("title-end", cx)
+                        .debug_selector(|| "title-end".to_owned())
+                        .w(theme::s_8())
+                        .h_full(),
+                )
+                .into_any_element()
+        });
+        div()
+            .id("title-row")
+            .debug_selector(|| "title-row".to_owned())
+            .relative()
+            .flex()
+            .flex_none()
+            .items_center()
+            .w_full()
+            .h(theme::h_bar())
+            .when(left_tree, |row| {
+                row.child(
+                    div()
+                        .id("bookmarks-title-left")
+                        .debug_selector(|| "bookmarks-title-left".to_owned())
+                        .w(theme::bookmarks_bar_width())
+                        .flex_none()
+                        .h_full()
+                        .flex()
+                        .items_center()
+                        .child(Self::title_logo("title-logo", cx.entity().downgrade()))
+                        .child(
+                            drag_area("bookmarks-title-drag", cx)
+                                .debug_selector(|| "bookmarks-title-drag".to_owned())
+                                .flex_1()
+                                .min_w_0()
+                                .h_full(),
+                        ),
+                )
+            })
+            .child(
+                div()
+                    .w(theme::left_column_width())
+                    .flex_none()
+                    .h_full()
+                    .child(sidebar_segment),
+            )
+            .when(theme::folder_tree_open(), |row| {
+                row.child(
+                    drag_area("folder-tree-title", cx)
+                        .debug_selector(|| "folder-tree-title".to_owned())
+                        .w(theme::folder_tree_width())
+                        .flex_none()
+                        .h_full(),
+                )
+            })
+            .child(
+                div()
+                    .id("title-content")
+                    .debug_selector(|| "title-content".to_owned())
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .child(content_title),
+            )
+            .children(caption_segment)
             .into_any_element()
     }
 
