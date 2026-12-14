@@ -381,6 +381,10 @@ const STATUS_REACH: f32 = 24.;
 impl Workspace {
     /// The window under its overlays: the sidebar's column and what the active tab shows (a
     /// page, or the panes), with the tabs over it when they are in the title bar.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the window layout in one place: columns, bars and the tab strip"
+    )]
     fn render_body(
         &self,
         start_clock: crate::explorer::StartClock,

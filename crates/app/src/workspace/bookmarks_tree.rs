@@ -48,7 +48,14 @@ impl Workspace {
         });
         let mut rows = Vec::new();
         for (index, (label, icon, links, unpin)) in fixed.iter().enumerate() {
-            rows.push(self.fixed_tree_row(index, label, *icon, links, fixed_open[index], cx));
+            rows.push(Self::fixed_tree_row(
+                index,
+                label,
+                *icon,
+                links,
+                fixed_open[index],
+                cx,
+            ));
             if fixed_open[index] {
                 rows.extend(
                     links
@@ -89,7 +96,6 @@ impl Workspace {
     }
 
     fn fixed_tree_row(
-        &self,
         index: usize,
         label: &str,
         icon: Icon,
@@ -171,7 +177,9 @@ impl Workspace {
     ) {
         let group = node.is_group();
         let expanded = group && node.open;
-        out.push(self.user_tree_row(id, depth, node, group, expanded, icons, cx));
+        out.push(Self::user_tree_row(
+            id, depth, node, group, expanded, icons, cx,
+        ));
         if !expanded {
             return;
         }
@@ -182,12 +190,7 @@ impl Workspace {
         }
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "a tree row needs its node, depth, icon set and expansion state"
-    )]
     fn user_tree_row(
-        &self,
         id: &[usize],
         depth: usize,
         node: &Bookmark,

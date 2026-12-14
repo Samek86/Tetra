@@ -192,7 +192,7 @@ impl Workspace {
         }
         let width = theme::bookmarks_bar_base();
         SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(|st| st.bookmarks_bar_width = width, cx)
+            s.update(|st| st.bookmarks_bar_width = width, cx);
         });
         cx.notify();
     }
