@@ -121,9 +121,11 @@ impl Privacy {
         if owner.eq_ignore_ascii_case("public") {
             return true;
         }
-        self.mine.as_ref().is_some_and(|mine| {
-            key_within(&path, &key(mine)) && mine.parent().is_some_and(|p| key(p) == profiles_key)
-        })
+        // The user's own profile is theirs wherever it lives: a redirected profile need not
+        // sit directly under the profiles folder, and denying it only broke their own files.
+        self.mine
+            .as_ref()
+            .is_some_and(|mine| key_within(&path, &key(mine)))
     }
 }
 
@@ -344,6 +346,14 @@ mod tests {
             !nobody.allows(Path::new(r"C:\Users\Me\a.txt")),
             "unknown user sees no profiles"
         );
+        // A redirected own profile, not directly under the profiles folder, is still one's own.
+        let redirected = Privacy {
+            profiles: Some(PathBuf::from(r"C:\Users")),
+            mine: Some(PathBuf::from(r"C:\Users\Redirected\Me")),
+            everything: false,
+        };
+        assert!(redirected.allows(Path::new(r"C:\Users\Redirected\Me\Desktop\a.txt")));
+        assert!(!redirected.allows(Path::new(r"C:\Users\Redirected\Bob\diary.txt")));
     }
 
     /// Not knowing where profiles live, only the user's own one is told about; not knowing the

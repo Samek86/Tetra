@@ -67,6 +67,17 @@ pub(crate) struct Config {
     pub(crate) owner_access: bool,
 }
 
+/// One counted client connection; dropping it frees the slot and restarts the idle clock,
+/// even when the client thread panics.
+struct ClientSlot(Arc<Server>);
+
+impl Drop for ClientSlot {
+    fn drop(&mut self) {
+        *self.0.last_active.lock() = Instant::now();
+        self.0.active.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 pub(crate) struct Server {
     config: Config,
     stop: AtomicBool,
@@ -226,6 +237,9 @@ impl Server {
             let spawned = std::thread::Builder::new()
                 .name("indexd-client".into())
                 .spawn(move || {
+                    // Released on drop, panic included: a leaked slot would count toward
+                    // MAX_CLIENTS forever and keep the idle exit from ever firing.
+                    let _slot = ClientSlot(Arc::clone(&server));
                     if let Err(err) = server.serve(&pipe) {
                         log::debug!("client ended: {err}");
                     }
@@ -241,8 +255,6 @@ impl Server {
                     if let Err(err) = disconnected {
                         log::debug!("pipe disconnect failed: {err}");
                     }
-                    *server.last_active.lock() = Instant::now();
-                    server.active.fetch_sub(1, Ordering::SeqCst);
                 });
             if spawned.is_err() {
                 self.active.fetch_sub(1, Ordering::SeqCst);
