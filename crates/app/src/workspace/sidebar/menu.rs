@@ -14,6 +14,7 @@ use super::tree::place_default_name;
 use super::{SidebarAction, SidebarRow, row};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
+use crate::components::icon_element;
 use crate::explorer::{
     Cues, MenuConfirm, MenuDismiss, MenuDown, MenuEnd, MenuHome, MenuLeft, MenuRight, MenuUp,
     access_key_text, access_text, assign_access, kind_icon,
@@ -47,7 +48,7 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::MoveToTiles(_) => Icon::ViewGrid,
         A::RenamePlace(_) | A::RenameFavorite(_) | A::RenameTab(_) => Icon::Rename,
         A::OpenTerminal(_) => Icon::Terminal,
-        A::OpenTerminalAdmin(_) => Icon::UacShieldBlue,
+        A::OpenTerminalAdmin(_) => Icon::UacShield,
         A::OpenInExplorer(_) => Icon::Explorer,
         A::CopyPath(_) => Icon::CopyPath,
         A::Properties(..) => Icon::Info,
@@ -1248,14 +1249,15 @@ impl Workspace {
                     d.child(div().size(theme::s_16()).rounded(theme::r_4()).bg(color))
                 })
                 .children(glyph.map(|glyph| {
-                    svg()
-                        .path(glyph.path())
-                        .size(theme::icon())
-                        .text_color(if enabled {
+                    icon_element(
+                        glyph,
+                        theme::icon(),
+                        if enabled {
                             theme::text_muted()
                         } else {
                             theme::text_disabled()
-                        })
+                        },
+                    )
                 }));
             let highlighted = menu.highlighted == Some(ix);
             let access = menu.access.get(ix).copied().flatten();

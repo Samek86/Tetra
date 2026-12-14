@@ -24,6 +24,7 @@ use rust_i18n::t;
 use super::settings_panel::{Browse, SettingsEvent, SettingsPanel};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
+use crate::components::icon_element;
 use crate::key_reorder::{KeyMove, MoveEarlier, MoveFirst, MoveLast, MoveLater};
 use crate::keynav::KeyStop as _;
 use crate::menu_order::{self, Slot};
@@ -1020,7 +1021,7 @@ fn preview_rows(s: &Settings) -> Vec<Option<PreviewRow>> {
         row("terminal", Icon::Terminal, "menu.open_terminal"),
         Some(preview_row(
             None,
-            Icon::UacShieldBlue,
+            Icon::UacShield,
             t!("menu.open_terminal_admin").into_owned(),
         )),
         None,
@@ -1118,15 +1119,10 @@ fn preview_item(row: Option<PreviewRow>) -> AnyElement {
             .into_any_element();
     };
     let key = row.key;
-    let mark = div()
-        .size(theme::icon_sm())
-        .flex_none()
-        .children(row.icon.map(|i| {
-            svg()
-                .path(i.path())
-                .size(theme::icon_sm())
-                .text_color(theme::text_muted())
-        }));
+    let mark = div().size(theme::icon_sm()).flex_none().children(
+        row.icon
+            .map(|i| icon_element(i, theme::icon_sm(), theme::text_muted())),
+    );
     div()
         .when_some(key, |d, key| {
             d.debug_selector(move || format!("menu-preview {key}"))

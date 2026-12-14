@@ -7,14 +7,14 @@
 
 use gpui::{
     ClickEvent, Context, CursorStyle, DragMoveEvent, IntoElement, ScrollHandle, SharedString,
-    Window, div, prelude::*, svg,
+    Window, div, prelude::*,
 };
 use rust_i18n::t;
 
 use super::Workspace;
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
-use crate::components::{Button, ButtonSize, ButtonVariant};
+use crate::components::{Button, ButtonSize, ButtonVariant, icon_element};
 use crate::key_reorder::{self, KeyMove};
 use crate::theme::{self, UiFont as _};
 use crate::title_menu_layout::{self, TitleCmd, TitleItem};
@@ -440,11 +440,8 @@ fn actions(reset_on: bool, done_on: bool, ring: bool, cx: &Context<Workspace>) -
         .child(done)
 }
 
-fn icon_svg(icon: Icon) -> gpui::Svg {
-    svg()
-        .path(icon.path())
-        .size(theme::icon())
-        .text_color(theme::text())
+fn icon_svg(icon: Icon) -> gpui::AnyElement {
+    icon_element(icon, theme::icon(), theme::text())
 }
 
 /// A band item's width at 100%: buttons are square, a separator's slot is narrower.

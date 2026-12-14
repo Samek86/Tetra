@@ -269,7 +269,7 @@ impl TitleCmd {
             Self::Properties => Icon::Info,
             Self::NewTextFile => Icon::PageLine,
             Self::Terminal => Icon::Terminal,
-            Self::TerminalAdmin => Icon::UacShieldBlue,
+            Self::TerminalAdmin => Icon::UacShield,
             Self::ShowHidden => Icon::EyeOff,
             Self::Undo => Icon::Undo,
             Self::Redo => Icon::Redo,
@@ -542,6 +542,12 @@ mod tests {
 
     fn keys(items: &[TitleItem]) -> Vec<&str> {
         items.iter().map(|item| item.key()).collect()
+    }
+
+    #[test]
+    fn the_admin_terminal_wears_the_whole_shield_not_its_blue_quarter() {
+        // Drawn in its own colors by `icon_element`; the blue quarter alone read as a bolt.
+        assert_eq!(TitleCmd::TerminalAdmin.icon(), Icon::UacShield);
     }
 
     #[test]
