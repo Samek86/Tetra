@@ -38,7 +38,7 @@ pub(crate) struct Args {
     pub(crate) new_window: bool,
     /// Search the whole computer for this text in the window that opens (`--search <text>`)
     pub(crate) search: Option<String>,
-    /// Started by COM for the folder verbs (`-Embedding`, `platform/windows/folder_com.rs`): like
+    /// Started by COM for the machine-wide class (`-Embedding`, `platform/windows/folder_com.rs`): like
     /// `--background`, and when another Arke is resident, pass the calls on to it
     pub(crate) embedding: bool,
     /// Started by the installer (`--from-setup`, or an update's `--after-update 0`): starts again

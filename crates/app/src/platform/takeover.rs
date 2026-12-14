@@ -3,10 +3,11 @@
 //!
 //! What shared code needs of it: [`OpenRequest`], a folder the system's file manager would have
 //! shown, and the entry points main.rs starts, follows the setting with and stops. On Windows
-//! (`platform/windows/`) these are the folder handler registration (`folder_handler.rs`), the COM
-//! class the folder verbs call (`folder_com.rs`), a watcher that takes over File Explorer's new
-//! windows (`takeover.rs`), a Win+E hook (`e_hook.rs`) and a stand-in shell window that collects
-//! what a "Show in folder" caller selects (`openinfolder.rs`).
+//! (`platform/windows/`) these are the folder handler registration (`folder_handler.rs`: Tetra's
+//! own `Directory`/`Drive` verb), the machine-wide COM class (`folder_com.rs`), a watcher that
+//! takes over File Explorer's new windows (`takeover.rs`), a Win+E hook (`e_hook.rs`) and a
+//! stand-in shell window that collects what a "Show in folder" caller selects
+//! (`openinfolder.rs`).
 
 pub(crate) use arke_platform::takeover::OpenRequest;
 
@@ -25,9 +26,9 @@ pub(crate) use super::windows::e_hook::{
     Hook as KeyHook, direct_launch_active as key_skips_handler,
 };
 
-// The system calling the resident Arke to open folders (Windows: the folder verbs' COM class):
-// answering while resident, passing calls on when started for them while another Arke is
-// resident, and the argument the system starts Arke with for that.
+// The system calling the resident Tetra to open folders (Windows: the machine-wide COM class):
+// answering while resident, passing calls on when started for them while another Tetra is
+// resident, and the argument the system starts Tetra with for that.
 #[cfg(not(windows))]
 pub(crate) use super::unported::takeover::{forward_until_idle, is_server_start_arg, serve};
 #[cfg(windows)]

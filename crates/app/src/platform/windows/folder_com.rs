@@ -1,26 +1,19 @@
-//! Arke's folder-open COM class (#340): the folder verbs' `DelegateExecute` once it was checked to
-//! work (`arke_core::folder_handler::ARKE_CLSID`).
+//! Tetra's folder-open COM class (`arke_core::folder_handler::ARKE_CLSID`).
 //!
-//! With an empty `DelegateExecute` the shell starts `"arke.exe" "%1"` from the calling program's
-//! process. Programs that block their own child processes (an "Open file location" command in
-//! some office suites) then fail. With Arke's class id the shell asks COM for the class instead:
-//! the resident Arke has registered it ([`serve`]), so the call reaches it over RPC and no process
-//! is started; with no Arke running, COM starts `arke.exe -Embedding`, which becomes the resident
-//! Arke.
+//! The per-user folder registration no longer names this class: Tetra registers its own
+//! `Directory`/`Drive` verb with a plain command instead (see
+//! `arke_core::folder_handler`). The class is registered machine-wide only — by an all-users
+//! install, or the explicit "Fix" button in Settings — for programs running as administrator,
+//! which don't read per-user registrations. When such a program's folder open reaches the
+//! class, the resident Tetra has registered it ([`serve`]), so the call arrives over RPC and
+//! no process is started; with no Tetra running, COM starts `tetra.exe -Embedding`, which
+//! becomes the resident Tetra. Tetra never runs as administrator for this: the machine-wide
+//! registration's `RunAs` is the signed-in user.
 //!
 //! `Execute` runs on an MTA thread of COM's and only queues the folders; a worker thread routes
-//! them the way `lib.rs` routes a folder argument and hands them to the resident Arke through
-//! its pipe, so the caller never waits for Arke's UI.
-//!
-//! Whether COM accepts the class is checked before the verbs rely on it ([`works`]). On some
-//! per-machine installs (the exe under Program Files, a per-user `HKCU` class) DCOM was seen to
-//! refuse it: the server starts and registers, but callers wait about a minute and get
-//! `CO_E_SERVER_EXEC_FAILURE`. That is why the check exists; it does not happen on every such
-//! install (a test machine passed the check in about 0.1 s, and started `-Embedding` cold, for an
-//! exe both in a user's folder and in a Program Files folder owned by Administrators). When the
-//! check fails the verbs keep running the command (`folder_handler::verbs_without_com` decides
-//! what they get instead). Only the class goes in before the check; the verbs are written after
-//! it, straight in the mode it found (#540).
+//! them the way `lib.rs` routes a folder argument and hands them to the resident Tetra through
+//! its pipe, so the caller never waits for Tetra's UI. Virtual folders Tetra can't show are
+//! handed to File Explorer there.
 #![expect(
     clippy::inline_always,
     clippy::ref_as_ptr,
@@ -33,8 +26,8 @@ use std::time::{Duration, Instant};
 use parking_lot::Mutex;
 use windows::Win32::Foundation::{CLASS_E_NOAGGREGATION, E_FAIL, POINT};
 use windows::Win32::System::Com::{
-    CLSCTX_LOCAL_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
-    CoRegisterClassObject, CoTaskMemFree, IClassFactory, IClassFactory_Impl, REGCLS_MULTIPLEUSE,
+    CLSCTX_LOCAL_SERVER, COINIT_MULTITHREADED, CoInitializeEx, CoRegisterClassObject,
+    CoTaskMemFree, IClassFactory, IClassFactory_Impl, REGCLS_MULTIPLEUSE,
 };
 use windows::Win32::UI::Shell::{
     IExecuteCommand, IExecuteCommand_Impl, IObjectWithSelection, IObjectWithSelection_Impl,
@@ -47,15 +40,8 @@ use arke_core::takeover::{Repeat, Route, Target};
 use crate::instance::{self, OpenRequest, Page, Request, SendOutcome};
 use crate::platform::windows::to_explorer::ItemId;
 
-/// `arke.exe --com-check`: asks COM for Arke's class and exits 0 when it got it ([`works`]).
-pub(crate) const CHECK_ARG: &str = "--com-check";
-
 /// The class id; the same as `arke_core::folder_handler::ARKE_CLSID`.
 const CLSID: GUID = GUID::from_u128(0xB7E4_A1C2_9D30_4F58_8A16_3C5E_7D90_B214);
-
-/// How long [`works`] waits for the check: a working class answers in milliseconds; a refused one
-/// makes the caller wait about a minute.
-const CHECK_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// How long a forwarding server ([`forward_until_idle`]) stays after its last call.
 const IDLE_EXIT: Duration = Duration::from_secs(10);
@@ -357,67 +343,6 @@ fn open(Asked { name, id }: Asked) {
     }
 }
 
-/// Whether the shell would reach Arke through COM: runs `arke.exe --com-check` and waits for it
-/// for a few seconds at most. Blocking; call from a background thread.
-pub(crate) fn works() -> bool {
-    use std::os::windows::process::CommandExt as _;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let Ok(exe) = std::env::current_exe() else {
-        return false;
-    };
-    let started = Instant::now();
-    let mut child = match std::process::Command::new(exe)
-        .arg(CHECK_ARG)
-        .creation_flags(CREATE_NO_WINDOW)
-        .spawn()
-    {
-        Ok(child) => child,
-        Err(err) => {
-            log::warn!("folder COM: cannot start the check: {err}");
-            return false;
-        }
-    };
-    let passed = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status.success(),
-            Ok(None) if started.elapsed() < CHECK_TIMEOUT => {
-                std::thread::sleep(Duration::from_millis(20));
-            }
-            Ok(None) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                log::info!("folder COM: the check timed out (COM does not accept the class here)");
-                break false;
-            }
-            Err(err) => {
-                log::warn!("folder COM: cannot wait for the check: {err}");
-                break false;
-            }
-        }
-    };
-    log::info!(
-        "folder COM: check {} in {} ms",
-        if passed { "passed" } else { "failed" },
-        started.elapsed().as_millis()
-    );
-    passed
-}
-
-/// `arke.exe --com-check`: what the shell does, short of calling `Execute`.
-pub(crate) fn check_cli() -> std::process::ExitCode {
-    // Ignored: without COM the activation below fails, and the check says so.
-    // SAFETY: first COM call of this short-lived process.
-    let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-    // SAFETY: plain activation; the object is released when dropped.
-    let made: windows::core::Result<IExecuteCommand> =
-        unsafe { CoCreateInstance(&CLSID, None, CLSCTX_LOCAL_SERVER) };
-    if made.is_ok() {
-        std::process::ExitCode::SUCCESS
-    } else {
-        std::process::ExitCode::FAILURE
-    }
-}
-
 /// `-Embedding`: how COM starts a local server.
 pub(crate) const fn is_embedding_arg(arg: &str) -> bool {
     arg.eq_ignore_ascii_case("-Embedding") || arg.eq_ignore_ascii_case("/Embedding")
@@ -434,7 +359,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_class_id_is_the_one_the_folder_verbs_name() {
+    fn the_class_id_is_the_one_the_machine_registration_names() {
         assert!(
             clsid_text().eq_ignore_ascii_case(arke_core::folder_handler::ARKE_CLSID),
             "{} vs {}",

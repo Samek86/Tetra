@@ -491,12 +491,11 @@ pub(crate) fn ask_for_clipboard_files() -> Option<virtual_drop::AskedFiles> {
     virtual_drop::ask_for_files()
 }
 
-/// The one-shot helper commands of arke.exe that only Windows has, run before anything else:
+/// The one-shot helper commands of tetra.exe that only Windows has, run before anything else:
 /// `--pick-file`, a Browse button's file dialog in its own process (`picker.rs`), and
-/// `--com-check`, whether the shell reaches Arke's folder-open COM class (`folder_com.rs`), and
-/// `--register-elevated` / `--unregister-elevated`, the short elevated run that registers that
-/// class for programs running as administrator (`machine_class.rs`). `None` for any other command
-/// line.
+/// `--register-elevated` / `--unregister-elevated`, the short elevated run that registers
+/// Tetra's COM class machine-wide for programs running as administrator (`machine_class.rs`).
+/// `None` for any other command line.
 pub(crate) fn run_helper(args: &[String]) -> Option<std::process::ExitCode> {
     if let Some(code) = machine_class::run_cli(args) {
         return Some(code);
@@ -506,7 +505,6 @@ pub(crate) fn run_helper(args: &[String]) -> Option<std::process::ExitCode> {
             picker::run();
             Some(std::process::ExitCode::SUCCESS)
         }
-        Some(folder_com::CHECK_ARG) => Some(folder_com::check_cli()),
         _ => None,
     }
 }

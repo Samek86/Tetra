@@ -14,9 +14,8 @@
 //!   ([`fix`]), shown while programs running as administrator still open File Explorer —
 //!   because an elevated self-registration is exactly the pattern endpoint protection
 //!   (Microsoft Defender) flags. Removing Arke likewise asks once to remove what Arke wrote
-//!   for this exe, when this copy may. Declined, it stays: on its own it opens nothing, as
-//!   only the folder verbs of an account with the setting on name the class, and [`run_job`]
-//!   copes with it next time. A
+//!   for this exe, when this copy may. Declined, it stays: on its own it opens nothing, and
+//!   [`run_job`] copes with it next time. A
 //!   registration an older Arke wrote for a per-user copy stays too, and is logged: removing it
 //!   would mean elevating the very exe a user can replace, so an administrator removes the keys
 //!   by hand, or an all-users install overwrites them.
@@ -135,7 +134,7 @@ pub(crate) enum Job {
 /// elevated self-registration is what endpoint protection flags. Turning it on (or
 /// starting with it on) only looks, so Settings can show whether the advanced action
 /// would change anything; turning it off leaves any machine-wide class where it is
-/// (harmless on its own: the per-user folder verbs that named it are restored).
+/// (harmless on its own).
 pub(crate) const fn job_after(last: Option<bool>, now: bool) -> Option<Job> {
     match (last, now) {
         (None | Some(false), true) => Some(Job::Check),

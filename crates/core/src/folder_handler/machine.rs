@@ -3,9 +3,10 @@
 //!
 //! COM doesn't read per-user classes (`HKCU\Software\Classes`) for a caller running as
 //! administrator, so such a program (Task Manager's "Open file location", an editor started as
-//! administrator) got "Class not registered" from the folder verbs, which name Arke's class. The
-//! class under `HKLM\Software\Classes` reaches those callers too; its AppID's `RunAs` "Interactive
-//! User" makes COM start `arke.exe` as the signed-in user, never as administrator.
+//! administrator) cannot use a per-user class. The class under `HKLM\Software\Classes` reaches
+//! those callers too; its AppID's `RunAs` "Interactive User" makes COM start `tetra.exe` as the
+//! signed-in user, never as administrator. The per-user folder registration itself is Tetra's
+//! own `Directory`/`Drive` verb with a plain command and does not name this class.
 //!
 //! The installer writes these values for an all-users install (`installer/arke.iss`), and they
 //! are its own. A copy whose exe and folder only administrators can write (an all-users install
@@ -23,8 +24,7 @@
 //! any local process (a sandboxed one included) activate the class.
 //!
 //! Keys here are relative to `HKEY_LOCAL_MACHINE`, through the same [`Registry`] trait as the
-//! per-user registration. On their own the values open nothing: only the folder verbs of an
-//! account with "Open folders in Arke" on name the class.
+//! per-user registration. On their own the values open nothing.
 
 use std::path::Path;
 

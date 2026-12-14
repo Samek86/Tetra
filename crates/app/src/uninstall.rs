@@ -100,7 +100,7 @@ pub(crate) struct Machine {
 /// Shared things that start this copy's exe (and not another copy's).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Ours {
-    /// The folder handler (folder verbs or Win+E).
+    /// The folder handler (Tetra's verb or Win+E).
     pub(crate) folder_handler: bool,
     /// The Start menu shortcut, or there is none.
     pub(crate) start_menu: bool,

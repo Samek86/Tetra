@@ -22,9 +22,8 @@
 //!   arke --thumb-host           (internal) hidden video thumbnail process, see `thumb_host.rs`
 //!   arke --video-host           (internal) hidden process playing Quick Look's videos, see `video_host.rs`
 //!   arke --pick-file            (internal) one file dialog for Settings, see `platform/src/windows/picker.rs`
-//!   arke -Embedding             (internal) COM starts Arke for the folder verbs, see
-//!                               `platform/windows/folder_com.rs`
-//!   arke --com-check            (internal) whether COM reaches that class
+//!   arke -Embedding             (internal) COM starts Tetra for its machine-wide folder-open
+//!                               class, see `platform/windows/folder_com.rs`
 //!   arke --register-elevated "<exe>" / --unregister-elevated "<exe>"
 //!                               (internal, run as administrator) that class for programs running
 //!                               as administrator, see `platform/windows/machine_class.rs`
@@ -227,8 +226,8 @@ pub fn run() -> std::process::ExitCode {
         };
         return run_api_cli(json.trim());
     }
-    // The platform's own one-shot helpers (on Windows a Browse button's file dialog, and whether
-    // the shell reaches Arke's folder-open COM class).
+    // The platform's own one-shot helpers (on Windows a Browse button's file dialog, and the
+    // elevated run that registers the COM class machine-wide).
     if let Some(code) = platform::sys::run_helper(&args) {
         return code;
     }
@@ -449,7 +448,7 @@ fn app_main(mut args: Args) {
     let start_page = args.page;
     let start_search = args.search;
     let resident = listener.is_some();
-    // The folder verbs may call the resident Arke over COM (#340).
+    // The machine-wide COM class may call the resident Tetra.
     if resident && bench.is_none() && platform::takeover::registration_allowed() {
         let _ = platform::takeover::serve();
     }
@@ -578,8 +577,8 @@ fn app_main(mut args: Args) {
             // while that dialog is in front (Maguro). Off in Settings › General.
             dialog_jump::follow(&store, cx);
         }
-        // The shell registration follows the setting in every process that is running, resident
-        // or not; only the resident Arke decides whether the folder verbs call it.
+        // The shell registration follows the setting in every process that is running,
+        // resident or not.
         if bench.is_none() {
             platform::takeover::follow_registration(&store, resident, cx);
         }

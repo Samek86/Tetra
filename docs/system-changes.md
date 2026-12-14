@@ -31,13 +31,18 @@ place. The service program is `tetra-indexd.exe`.
 
 The optional "Open folders in Tetra" setting makes Tetra the folder handler for your Windows account.
 
-**For your account**, under `HKEY_CURRENT_USER\Software\Classes`: the `open` and `explore` verbs of
-`Folder`, so every folder the shell opens ("Show in folder" of browsers and editors included) starts
-Tetra instead of File Explorer. Whatever Tetra can't show, such as Control Panel, is handed straight to
-File Explorer. Only with "Win+E and the File Explorer icon open Tetra too", the Win+E handler as well.
+**For your account**, under `HKEY_CURRENT_USER\Software\Classes`: Tetra adds its own `Tetra` verb to
+`Directory` and `Drive` and makes it each class's default verb, so folders and drives other programs
+open start Tetra instead of File Explorer. The `Folder` class and its `open`/`explore` verbs are not
+touched, and there is no per-user COM class, so virtual folders such as Control Panel and This PC stay
+with File Explorer; anything of that kind that still reaches Tetra is handed straight to File Explorer.
+A registration an older Tetra wrote the old way (the `Folder` verbs, the per-user COM class) is migrated
+the next time Tetra runs with the setting on: what was there before it is put back first, then the
+`Tetra` verb is registered. Only with "Win+E and the File Explorer icon open Tetra too", the Win+E
+handler as well.
 
 **For programs running as administrator**, such as Task Manager's "Open file location": they don't
-read per-user registrations, so they need Tetra's folder-open COM class under
+read per-user COM classes, so Tetra's folder-open COM class lives under
 `HKEY_LOCAL_MACHINE\Software\Classes` (`CLSID` and `AppID`
 `{B7E4A1C2-9D30-4F58-8A16-3C5E7D90B214}`, with "run as the signed-in user", so Tetra never runs as
 administrator, and permissions that let only administrators and the signed-in user start or call it,
