@@ -12,7 +12,7 @@
 
 use super::{
     ArchiveError, ArchiveItem, ArchiveKind, ArchiveListing, ExtractOptions, ExtractProgress,
-    ExtractSummary, Places, SystemReaderError, cancelled, display_name, rar_volumes,
+    ExtractSummary, Places, SystemReaderError, cancelled, display_name, make_dir, rar_volumes,
     write_new_file,
 };
 use std::ffi::{CStr, c_char, c_int, c_void};
@@ -111,6 +111,7 @@ api! {
     entry_pathname_w: fn(*mut RawEntry) -> *const u16 = "archive_entry_pathname_w";
     entry_pathname: fn(*mut RawEntry) -> *const c_char = "archive_entry_pathname";
     entry_size: fn(*mut RawEntry) -> i64 = "archive_entry_size";
+    entry_size_is_set: fn(*mut RawEntry) -> c_int = "archive_entry_size_is_set";
     entry_filetype: fn(*mut RawEntry) -> u16 = "archive_entry_filetype";
     entry_hardlink: fn(*mut RawEntry) -> *const c_char = "archive_entry_hardlink";
     entry_hardlink_w: fn(*mut RawEntry) -> *const u16 = "archive_entry_hardlink_w";
@@ -136,7 +137,8 @@ enum EntryType {
 struct Header {
     /// UTF-8 when libarchive had a Unicode name, otherwise its ANSI bytes.
     name: Vec<u8>,
-    size: u64,
+    /// The entry's stated size, when the format states one: extraction holds the data to it.
+    size: Option<u64>,
     kind: EntryType,
     encrypted: bool,
 }
@@ -345,10 +347,12 @@ impl<'a> Reader<'a> {
         // SAFETY: as above.
         let size = unsafe { (api.entry_size)(entry) };
         // SAFETY: as above.
+        let size_is_set = unsafe { (api.entry_size_is_set)(entry) } != 0;
+        // SAFETY: as above.
         let encrypted = unsafe { (api.entry_is_encrypted)(entry) } != 0;
         Header {
             name,
-            size: u64::try_from(size).unwrap_or(0),
+            size: size_is_set.then(|| u64::try_from(size).unwrap_or(0)),
             kind,
             encrypted,
         }
@@ -404,18 +408,20 @@ pub(super) fn list(
         complete: true,
         ..ArchiveListing::default()
     };
+    let mut seen = 0usize;
     while let Some(header) = reader.next(kind)? {
-        if header.kind == EntryType::Other {
-            continue;
-        }
-        if listing.is_full(max) {
+        seen += 1;
+        if listing.is_full(max) || seen > super::LIST_COUNT_MAX {
             listing.complete = false;
             break;
+        }
+        if header.kind == EntryType::Other {
+            continue;
         }
         let is_dir = header.kind == EntryType::Dir;
         let item = ArchiveItem {
             path: display_name(&header.name, decode_legacy),
-            size: if is_dir { 0 } else { header.size },
+            size: if is_dir { 0 } else { header.size.unwrap_or(0) },
             is_dir,
         };
         listing.push(item, max);
@@ -435,8 +441,7 @@ pub(super) fn extract(
     let total = volumes
         .iter()
         .filter_map(|p| fs::metadata(p).ok())
-        .map(|m| m.len())
-        .sum();
+        .fold(0u64, |total, m| total.saturating_add(m.len()));
     let mut reader = Reader::open(api, kind, &volumes, opts.decode_legacy)?;
     let places = Places::new(dest);
     let mut summary = ExtractSummary::default();
@@ -459,11 +464,11 @@ pub(super) fn extract(
         let target = dest.join(&rel);
         match header.kind {
             EntryType::Dir => {
-                fs::create_dir_all(&target).map_err(|source| ArchiveError::Create {
-                    path: target.clone(),
-                    source,
-                })?;
-                summary.dirs += 1;
+                if make_dir(dest, &rel)? {
+                    summary.dirs += 1;
+                } else {
+                    summary.skipped_unsafe += 1;
+                }
             }
             EntryType::File => {
                 if header.encrypted {
@@ -474,8 +479,16 @@ pub(super) fn extract(
                     progress.done = position.load(Ordering::Relaxed).min(total);
                     (opts.progress)(progress);
                 };
-                write_new_file(&target, &mut reader, None, &mut on_bytes, opts)?
-                    .count(&mut summary);
+                write_new_file(
+                    &target,
+                    dest,
+                    &rel,
+                    &mut reader,
+                    header.size,
+                    &mut on_bytes,
+                    opts,
+                )?
+                .count(&mut summary);
                 progress.files = summary.files;
             }
             EntryType::Other => summary.skipped_unsafe += 1,

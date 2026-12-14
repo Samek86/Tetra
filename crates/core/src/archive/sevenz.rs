@@ -6,10 +6,9 @@
 
 use super::{
     ArchiveError, ArchiveItem, ArchiveListing, ExtractOptions, ExtractProgress, ExtractSummary,
-    Places, Written, cancelled, display_name, write_new_file,
+    Places, Written, cancelled, display_name, make_dir, write_new_file,
 };
 use sevenz_rust2::{Archive, ArchiveEntry, ArchiveReader, EntryDecision, Password};
-use std::fs;
 use std::io::{BufReader, Read, Seek};
 use std::path::Path;
 
@@ -58,6 +57,10 @@ pub(super) fn list(
     };
     // Anti-items are deletion markers for update archives, not content.
     for entry in archive.files.iter().filter(|e| !e.is_anti_item) {
+        if listing.count_full() {
+            listing.complete = false;
+            break;
+        }
         let item = ArchiveItem {
             path: display_name(entry.name.as_bytes(), decode_legacy),
             size: if entry.is_directory { 0 } else { entry.size },
@@ -93,8 +96,7 @@ pub(super) fn extract(
             .files
             .iter()
             .filter(|e| !e.is_directory && !e.is_anti_item)
-            .map(|e| e.size)
-            .sum(),
+            .fold(0u64, |total, e| total.saturating_add(e.size)),
         ..ExtractProgress::default()
     };
     (opts.progress)(progress);
@@ -119,27 +121,36 @@ pub(super) fn extract(
         };
         let target = dest.join(&rel);
         if entry.is_directory {
-            if let Err(source) = fs::create_dir_all(&target) {
-                failure = Some(ArchiveError::Create {
-                    path: target,
-                    source,
-                });
-                return Ok(EntryDecision::Stop);
+            match make_dir(dest, &rel) {
+                Ok(true) => summary.dirs += 1,
+                Ok(false) => summary.skipped_unsafe += 1,
+                Err(e) => {
+                    failure = Some(e);
+                    return Ok(EntryDecision::Stop);
+                }
             }
-            summary.dirs += 1;
             return Ok(EntryDecision::Continue);
         }
         let mut on_bytes = |n: u64| {
             progress.done = progress.done.saturating_add(n);
             (opts.progress)(progress);
         };
-        match write_new_file(&target, data, None, &mut on_bytes, opts) {
+        match write_new_file(
+            &target,
+            dest,
+            &rel,
+            data,
+            Some(entry.size),
+            &mut on_bytes,
+            opts,
+        ) {
             Ok(Written::Done) => {
                 summary.files += 1;
                 progress.files = summary.files;
             }
             // Stops at the check below.
             Ok(Written::Cancelled) => {}
+            Ok(Written::Unsafe) => summary.skipped_unsafe += 1,
             Ok(Written::Exists) => {
                 summary.skipped_existing += 1;
                 // Unread data is still decoded (solid blocks need it), so it counts as progress.
