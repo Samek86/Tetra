@@ -1154,15 +1154,27 @@ pub struct ArchiveListing {
 impl ArchiveListing {
     /// Counts `item` and keeps it if fewer than `max` are kept.
     fn push(&mut self, item: ArchiveItem, max: usize) {
-        if item.is_dir {
-            self.dirs += 1;
-        } else {
-            self.files += 1;
-            self.size = self.size.saturating_add(item.size);
-        }
+        self.count(item.is_dir, item.size);
         if self.items.len() < max {
             self.items.push(item);
         }
+    }
+
+    /// Counts an item that isn't kept (past `max`): its name is never built for display, so
+    /// listing an archive with millions of entries allocates no names for the ones thrown
+    /// away, while the totals stay complete.
+    fn count(&mut self, is_dir: bool, size: u64) {
+        if is_dir {
+            self.dirs += 1;
+        } else {
+            self.files += 1;
+            self.size = self.size.saturating_add(size);
+        }
+    }
+
+    /// Whether `max` items are already kept, so the rest only need counting.
+    const fn kept_full(&self, max: usize) -> bool {
+        self.items.len() >= max
     }
 
     /// Whether streaming listers should stop (the totals are then incomplete).
@@ -1288,12 +1300,16 @@ pub fn list(
                 let entry = zip
                     .by_index_raw(i)
                     .map_err(|source| ArchiveError::CorruptZip { source })?;
-                let item = ArchiveItem {
-                    path: name(entry.name_raw()),
-                    size: entry.size(),
-                    is_dir: entry.is_dir(),
-                };
-                push(&mut listing, item);
+                if listing.kept_full(max) {
+                    listing.count(entry.is_dir(), entry.size());
+                } else {
+                    let item = ArchiveItem {
+                        path: name(entry.name_raw()),
+                        size: entry.size(),
+                        is_dir: entry.is_dir(),
+                    };
+                    push(&mut listing, item);
+                }
             }
             listing.complete = true;
         }

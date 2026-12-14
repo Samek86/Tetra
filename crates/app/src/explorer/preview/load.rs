@@ -162,14 +162,38 @@ pub(super) fn load_folder(
     let Ok(iter) = fs.read_dir(path) else {
         return PreviewData::Nothing;
     };
-    let mut entries: Vec<Entry> = iter
-        .filter_map(Result::ok)
-        .filter(|e| show_hidden || !e.is_hidden())
-        .collect();
-    sort.sort(&mut entries);
-    let total = entries.len();
-    entries.truncate(FOLDER_ITEMS);
+    let (entries, total) = first_sorted(
+        iter.filter_map(Result::ok)
+            .filter(|e| show_hidden || !e.is_hidden()),
+        sort,
+        FOLDER_ITEMS,
+    );
     PreviewData::Folder { entries, total }
+}
+
+/// The first `max` of `entries` in `sort` order and how many there were in all, keeping at
+/// most twice `max` in memory: a folder with millions of items (build output, a maildir) is
+/// counted as it streams past instead of being collected and sorted whole just to show its
+/// first page. The sort is a total order, so discarding everything past the first `max` of
+/// each batch can't lose one of the first `max` overall.
+fn first_sorted(
+    entries: impl Iterator<Item = Entry>,
+    sort: arke_core::SortSpec,
+    max: usize,
+) -> (Vec<Entry>, usize) {
+    let mut kept: Vec<Entry> = Vec::new();
+    let mut total = 0;
+    for entry in entries {
+        total += 1;
+        kept.push(entry);
+        if kept.len() > max.saturating_mul(2) {
+            kept.select_nth_unstable_by(max, |a, b| sort.compare(a, b));
+            kept.truncate(max);
+        }
+    }
+    sort.sort(&mut kept);
+    kept.truncate(max);
+    (kept, total)
 }
 
 /// An archive listing, or why it can't be read (shown instead of a blank preview).
@@ -1318,6 +1342,33 @@ mod svg_guard_tests {
         ));
         assert!(!ok(b"<svg><svg:feImage href=\"x.png\"/></svg>"));
         assert!(ok(b"<svg><imageset/><s:images href=\"x\"/></svg>"));
+    }
+
+    /// The bounded selection is the same first page a whole sort would show, folders first,
+    /// with the total counted over everything that streamed past.
+    #[test]
+    fn first_sorted_keeps_the_first_page_and_counts_the_rest() {
+        use arke_core::{EntryKind, SortColumn, SortSpec};
+        let sort = SortSpec::by(SortColumn::Name, true, false);
+        let entries: Vec<Entry> = (0..5000)
+            .rev()
+            .map(|i| {
+                let kind = if i % 1000 == 0 {
+                    EntryKind::Dir
+                } else {
+                    EntryKind::File
+                };
+                Entry::new(&format!("f{i:04}.txt"), kind, 1, None, 0)
+            })
+            .collect();
+        let mut whole = entries.clone();
+        sort.sort(&mut whole);
+        let (kept, total) = first_sorted(entries.into_iter(), sort, 500);
+        assert_eq!(total, 5000);
+        assert_eq!(
+            kept.iter().map(|e| &*e.name).collect::<Vec<_>>(),
+            whole[..500].iter().map(|e| &*e.name).collect::<Vec<_>>()
+        );
     }
 
     #[test]
