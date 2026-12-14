@@ -48,6 +48,9 @@ pub(crate) struct WorkbookView {
     widths: Arc<Vec<f32>>,
     /// Sheet being read to replace this one
     pub(crate) pending: Option<usize>,
+    /// Sheet reads still in flight, the pending one and any it superseded: a superseded
+    /// sheet landing late must not replace the sheet the user picked last.
+    loads: usize,
 }
 
 impl WorkbookView {
@@ -57,7 +60,26 @@ impl WorkbookView {
             book: Arc::new(book),
             widths: Arc::new(widths),
             pending: None,
+            loads: 0,
         }
+    }
+}
+
+/// What a sheet read landing means for the workbook on screen: `arrived` is the sheet it
+/// read (`None`: it failed), `pending` the sheet picked last, `loads` the reads still in
+/// flight counting this one. Returns whether to show it and what stays pending. A sheet
+/// that isn't the pending one was superseded and is dropped; a failure only clears the
+/// pending sheet once no read is left that could still be it.
+fn sheet_arrival(
+    pending: Option<usize>,
+    loads: usize,
+    arrived: Option<usize>,
+) -> (bool, Option<usize>) {
+    let left = loads.saturating_sub(1);
+    match arrived {
+        Some(index) if pending == Some(index) => (true, None),
+        _ if left == 0 => (false, None),
+        _ => (false, pending),
     }
 }
 
@@ -193,18 +215,28 @@ impl PreviewPane {
         let PreviewBody::Workbook(view) = &mut preview.body else {
             return Some(data);
         };
-        if view.pending.is_none() {
+        if view.pending.is_none() && view.loads == 0 {
             return Some(data);
         }
-        match data {
-            PreviewData::Workbook(book) => {
-                *view = WorkbookView::new(book);
-                self.previewer.scroll.set_offset(point(px(0.), px(0.)));
-                self.previewer.look_scroll.set_offset(point(px(0.), px(0.)));
-            }
-            // A sheet that failed to read: stay on the current one.
-            _ => view.pending = None,
+        let arrived = match &data {
+            PreviewData::Workbook(book) => Some(book.index),
+            _ => None,
+        };
+        let (show, pending) = sheet_arrival(view.pending, view.loads, arrived);
+        view.loads = view.loads.saturating_sub(1);
+        view.pending = pending;
+        if show {
+            let PreviewData::Workbook(book) = data else {
+                unreachable!("only a workbook is shown");
+            };
+            let loads = view.loads;
+            *view = WorkbookView::new(book);
+            // Superseded reads may still land; they are dropped, not shown as a new preview.
+            view.loads = loads;
+            self.previewer.scroll.set_offset(point(px(0.), px(0.)));
+            self.previewer.look_scroll.set_offset(point(px(0.), px(0.)));
         }
+        // A superseded sheet, or one that failed to read: stay on the current one.
         cx.notify();
         None
     }
@@ -223,6 +255,7 @@ impl PreviewPane {
             return;
         }
         view.pending = Some(index);
+        view.loads += 1;
         let (path, size) = (preview.path.clone(), preview.entry.size);
         let fs = Arc::clone(&self.services.fs);
         let tx = self.events_tx.clone();
@@ -1016,6 +1049,21 @@ fn slide_text(slide: &Slide, select: &TextSelect) -> AnyElement {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Sheet 2 then 3 picked quickly: whichever lands first, only 3 is shown, and a failure
+    /// clears the pending sheet only once it is the last read left.
+    #[test]
+    fn a_superseded_sheet_never_replaces_the_picked_one() {
+        // 3 lands first: shown; 2 landing after is dropped, nothing pending.
+        assert_eq!(sheet_arrival(Some(3), 2, Some(3)), (true, None));
+        assert_eq!(sheet_arrival(None, 1, Some(2)), (false, None));
+        // 2 lands first: dropped, 3 still pending.
+        assert_eq!(sheet_arrival(Some(3), 2, Some(2)), (false, Some(3)));
+        assert_eq!(sheet_arrival(Some(3), 1, Some(3)), (true, None));
+        // A failure while the other read is still out may not be the pending sheet's.
+        assert_eq!(sheet_arrival(Some(3), 2, None), (false, Some(3)));
+        assert_eq!(sheet_arrival(Some(3), 1, None), (false, None));
+    }
 
     #[test]
     fn columns_fit_their_widest_cell() {
