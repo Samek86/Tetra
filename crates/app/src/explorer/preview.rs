@@ -746,9 +746,10 @@ impl Explorer {
                 return;
             }
         };
+        let owner = cx.entity_id().as_u64();
         let (version, before) = cx
             .default_global::<ExternalLook>()
-            .toggled(cx.entity_id().as_u64(), item.clone());
+            .toggled(owner, item.clone());
         let shell = Arc::clone(&self.services.shell);
         let (tx, rx) = flume::bounded(1);
         spawn_thread("external-preview", move || {
@@ -812,8 +813,9 @@ impl Explorer {
     /// The pause after selection change number `change` is over: tells the external preview
     /// program, unless the selection moved again (a later pause sends) or the preview closed.
     fn send_external_switch(&mut self, change: u64, cx: &mut Context<Self>) {
+        let owner = cx.entity_id().as_u64();
         let look = cx.global_mut::<ExternalLook>();
-        if look.owner != Some(cx.entity_id().as_u64())
+        if look.owner != Some(owner)
             || look.changes != change
             || look.told.is_none()
         {
