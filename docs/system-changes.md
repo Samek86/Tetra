@@ -41,15 +41,17 @@ read per-user registrations, so they need Tetra's folder-open COM class under
 `HKEY_LOCAL_MACHINE\Software\Classes` (`CLSID` and `AppID`
 `{B7E4A1C2-9D30-4F58-8A16-3C5E7D90B214}`, with "run as the signed-in user", so Tetra never runs as
 administrator, and permissions that let only administrators and the signed-in user start or call it,
-from this PC). Only an all-users install has that: the installer writes it, and a copy whose exe and
-folder only administrators can write may ask once for administrator approval to write it itself. A
-per-user install never registers machine-wide and never asks: the class would point every account at
-an exe one user can replace, so those programs keep using File Explorer, and Settings says so.
-Declining the approval does the same.
+from this PC). Only an all-users install has that: the installer writes it. Turning the setting on or
+off never writes machine-wide and never asks for administrator approval; a copy whose exe and folder
+only administrators can write can register it only through the explicit "Fix" button Settings shows
+for those programs. A per-user install never registers machine-wide and never asks: the class would
+point every account at an exe one user can replace, so those programs keep using File Explorer, and
+Settings says so. Declining the approval does the same.
 
 **Undoing it.** Whatever was there before is saved to `%APPDATA%\Tetra\folder-handler-backup.json` and
-put back exactly when you turn the setting off or run `tetra --restore-explorer`. Turning it off or
-removing Tetra asks to remove the COM class again when this copy wrote it and may. A machine-wide
+put back exactly when you turn the setting off or run `tetra --restore-explorer`. Turning it off
+never asks for approval and leaves any machine-wide class where it is (on its own it opens nothing);
+removing Tetra asks to remove it when this copy wrote it and may. A machine-wide
 class an older Tetra wrote for a per-user copy is left where it is (removing it would mean running
 that replaceable exe as administrator); an administrator can delete the `CLSID` and `AppID` keys
 above by hand, or an all-users install overwrites them. Tetra does not restore or remove Arke's

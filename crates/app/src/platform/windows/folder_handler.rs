@@ -107,13 +107,25 @@ impl Handler {
     /// With one, only the COM class (and its backup entry) goes in first, since the check needs
     /// it; the folder verbs are written once, after the check, straight in the mode it found. So
     /// when COM works they never hold an empty `DelegateExecute` on the way, not even while
-    /// repairing a registration (#540). A check that passes again changes nothing.
+    /// repairing a registration (#540). The check itself starts a short-lived
+    /// `tetra.exe --com-check` child, a pattern endpoint protection notices, so it runs only
+    /// when the answer could have changed: when the verbs already call this exe over COM, an
+    /// earlier check passed for this very registration and is not repeated on every start.
     fn register(&self, win_e: bool) -> Result<folder_handler::Applied, folder_handler::Error> {
         let now = if folder_handler::uses_com(&*self.registry) {
             VerbMode::Com
         } else {
             verbs_without_com()
         };
+        if now == VerbMode::Com && self.com_server_is_this_exe() {
+            return folder_handler::apply_mode(
+                &*self.registry,
+                &*self.backup,
+                &self.exe,
+                win_e,
+                VerbMode::Com,
+            );
+        }
         let Some(check) = &self.com_check else {
             return folder_handler::apply_mode(
                 &*self.registry,
@@ -147,18 +159,31 @@ impl Handler {
         })
     }
 
+    /// Whether the per-user COM class already starts this exe.
+    fn com_server_is_this_exe(&self) -> bool {
+        let exists = |path: &Path| path.exists();
+        matches!(
+            folder_handler::com_server(&*self.registry, &self.exe, &exists),
+            Ok(folder_handler::ComServer::This)
+        )
+    }
+
     /// At startup with the setting on: deletes the per-user COM class and writes it again for
-    /// this exe, before [`Self::sync`] (#750, #793). Every time, not only when it looks wrong:
-    /// once COM failed to start an exe that was gone (a copy run from Downloads and deleted), it
-    /// keeps answering "Class not registered" even after the value names an exe that is there,
-    /// until the key is created anew, and no read tells that apart. One read for the log, a
-    /// delete and a write, on this thread. Arke's class object is registered by then, so a
-    /// request in between still reaches this Arke. Another copy of Arke that registered last
-    /// gives way to the copy that runs, as `sync` always did: the setting is the same for every
-    /// copy of this account (a portable copy never gets here).
+    /// this exe, before [`Self::sync`] (#750, #793) — but only when it does not already start
+    /// this exe. Rewriting the class on every launch is registry churn endpoint protection
+    /// notices, and a registration that already names this exe needs no repair; the
+    /// gone-exe case COM remembers (#750) has a value naming another (or no) exe, which is
+    /// still rewritten. Arke's class object is registered by then, so a request in between
+    /// still reaches this Arke. Another copy of Arke that registered last gives way to the
+    /// copy that runs, as `sync` always did: the setting is the same for every copy of this
+    /// account (a portable copy never gets here).
     pub(crate) fn repair_com_server(&self) {
         let exists = |path: &Path| path.exists();
-        let server = match folder_handler::com_server(&*self.registry, &self.exe, &exists) {
+        let found = folder_handler::com_server(&*self.registry, &self.exe, &exists);
+        if matches!(found, Ok(folder_handler::ComServer::This)) {
+            return;
+        }
+        let server = match found {
             Ok(server) => format!("{server:?}"),
             Err(err) => format!("unreadable: {err}"),
         };
@@ -572,6 +597,22 @@ mod tests {
         assert_eq!(delegate().as_deref(), Some(folder_handler::ARKE_CLSID));
         reaches.store(false, Ordering::SeqCst);
         handler(true).sync(true, false);
+        assert_eq!(
+            delegate().as_deref(),
+            Some(folder_handler::ARKE_CLSID),
+            "already registered for this exe: the check child is not started again"
+        );
+        // The exe moved: the answer could have changed, so the check runs and downgrades.
+        let moved = Handler::new(
+            Arc::clone(&reg) as Arc<dyn Registry>,
+            Arc::clone(&backup) as Arc<dyn BackupStore>,
+            PathBuf::from(r"E:\New\tetra.exe"),
+        )
+        .with_com_check({
+            let answer = Arc::clone(&reaches);
+            Arc::new(move || answer.load(Ordering::SeqCst))
+        });
+        moved.sync(true, false);
         assert_eq!(delegate().as_deref(), Some(""));
         handler(true).sync(false, false);
         assert!(
@@ -868,11 +909,11 @@ mod tests {
         });
     }
 
-    /// The machine-wide class follows the setting after the per-user registration: startup with
-    /// it on only looks, turning it off asks to remove, turning it on asks to register (#451,
-    /// #629). Changing only Win+E asks nothing.
+    /// The machine-wide class is only ever looked at after the per-user registration: startup
+    /// with the setting on and turning it on only check, turning it off asks nothing — no
+    /// approval prompt in the default flow (#451, #629). Changing only Win+E asks nothing.
     #[gpui::test]
-    fn the_machine_wide_class_follows_changes_made_while_running(cx: &mut TestAppContext) {
+    fn the_machine_wide_class_is_only_checked_while_running(cx: &mut TestAppContext) {
         use machine_class::Job;
 
         // The worker is a real thread; its statuses wake the app from outside the test executor.
@@ -919,17 +960,20 @@ mod tests {
         );
         set(cx, |st| st.win_e_opens_arke = true);
         set(cx, |st| st.open_folders_in_arke = false);
-        assert_eq!(next(cx), Job::Unregister, "Win+E alone asks nothing");
         set(cx, |st| st.open_folders_in_arke = true);
-        assert_eq!(next(cx), Job::Register);
+        assert_eq!(
+            next(cx),
+            Job::Check,
+            "Win+E and turning off ask nothing; turning on only checks"
+        );
         std::thread::sleep(Duration::from_millis(50));
         cx.run_until_parked();
         assert!(received.try_recv().is_err());
     }
 
-    /// At startup the COM class is written anew for this exe whatever it held: this exe (COM may
-    /// still remember an exe that was gone), an exe that is gone, a value Arke doesn't write, or
-    /// another copy that is still there (#750, #793).
+    /// At startup the COM class is written anew for this exe when it held something else: an
+    /// exe that is gone, a value Arke doesn't write, or another copy that is still there
+    /// (#750, #793). Already naming this exe, it is left alone: no registry churn per launch.
     #[test]
     fn the_com_class_is_written_anew_at_startup() {
         let reg = Arc::new(MemoryRegistry::default());
@@ -944,7 +988,7 @@ mod tests {
         let ours = r#""C:\Apps\Arke\tetra.exe""#;
         let writes = reg.writes();
         handler.repair_com_server();
-        assert_eq!(reg.writes(), writes + 1, "this exe: written anew");
+        assert_eq!(reg.writes(), writes, "this exe: left alone");
         assert_eq!(reg.text(COM_SERVER, "").as_deref(), Some(ours), "this exe");
 
         let tmp = tempfile::tempdir().unwrap();

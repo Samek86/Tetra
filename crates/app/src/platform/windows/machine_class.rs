@@ -8,13 +8,15 @@
 //! unaffected; only programs running as administrator keep opening File Explorer, and Settings
 //! says so, without a "Fix" that could not work.
 //!
-//! - Turning "Open folders in Arke" on asks once for approval (UAC) when the machine-wide class
-//!   doesn't reach this Arke and this copy may register it. Declined, the setting is on all the
-//!   same; only programs running as administrator keep opening File Explorer, and Settings says
-//!   so in the setting's row, with a "Fix" button that asks again ([`fix`]).
-//! - Turning it off, or removing Arke, asks once to remove what Arke wrote for this exe, when
-//!   this copy may. Declined, it stays: on its own it opens nothing, as only the folder verbs of
-//!   an account with the setting on name the class, and [`run_job`] copes with it next time. A
+//! - Turning "Open folders in Arke" on or off never asks for approval and never writes
+//!   machine-wide: the per-user (HKCU) registration is the whole default flow. Registering
+//!   machine-wide is an explicit advanced action only — the "Fix" button in Settings
+//!   ([`fix`]), shown while programs running as administrator still open File Explorer —
+//!   because an elevated self-registration is exactly the pattern endpoint protection
+//!   (Microsoft Defender) flags. Removing Arke likewise asks once to remove what Arke wrote
+//!   for this exe, when this copy may. Declined, it stays: on its own it opens nothing, as
+//!   only the folder verbs of an account with the setting on name the class, and [`run_job`]
+//!   copes with it next time. A
 //!   registration an older Arke wrote for a per-user copy stays too, and is logged: removing it
 //!   would mean elevating the very exe a user can replace, so an administrator removes the keys
 //!   by hand, or an all-users install overwrites them.
@@ -121,19 +123,22 @@ impl MachineClass for SystemMachine {
 pub(crate) enum Job {
     /// Find out what is there (startup with the setting on): never asks for approval.
     Check,
-    /// The setting was turned on, or "Fix" pressed: register when it doesn't reach this Arke.
+    /// "Fix" pressed (the explicit advanced action): register when it doesn't reach this Arke.
     Register,
-    /// The setting was turned off: remove what Arke wrote for this exe.
+    /// Removing Arke: remove what Arke wrote for this exe.
     Unregister,
 }
 
 /// The job after the folder handler went from `last` (`None`: this is the run's first, at
-/// startup) to `now`. Only a change made while Arke runs asks for approval; startup only looks.
+/// startup) to `now`. Toggling the setting never asks for approval and never writes
+/// machine-wide — that is the explicit "Fix" button's job alone ([`fix`]), since an
+/// elevated self-registration is what endpoint protection flags. Turning it on (or
+/// starting with it on) only looks, so Settings can show whether the advanced action
+/// would change anything; turning it off leaves any machine-wide class where it is
+/// (harmless on its own: the per-user folder verbs that named it are restored).
 pub(crate) const fn job_after(last: Option<bool>, now: bool) -> Option<Job> {
     match (last, now) {
-        (None, true) => Some(Job::Check),
-        (Some(false), true) => Some(Job::Register),
-        (Some(true), false) => Some(Job::Unregister),
+        (None | Some(false), true) => Some(Job::Check),
         _ => None,
     }
 }
@@ -457,12 +462,15 @@ pub(super) mod tests {
         assert_eq!(reg.text(SERVER, ""), None);
     }
 
+    /// Toggling the setting never registers or unregisters machine-wide (no approval
+    /// prompt in the default flow); turning it on only checks, so Settings can offer
+    /// the explicit "Fix" action.
     #[test]
-    fn only_changes_made_while_running_ask_for_approval() {
+    fn toggling_the_setting_never_asks_for_approval() {
         assert_eq!(job_after(None, true), Some(Job::Check));
         assert_eq!(job_after(None, false), None);
-        assert_eq!(job_after(Some(false), true), Some(Job::Register));
-        assert_eq!(job_after(Some(true), false), Some(Job::Unregister));
+        assert_eq!(job_after(Some(false), true), Some(Job::Check));
+        assert_eq!(job_after(Some(true), false), None);
         assert_eq!(job_after(Some(true), true), None);
         assert_eq!(job_after(Some(false), false), None);
     }
