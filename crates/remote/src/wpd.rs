@@ -9,6 +9,8 @@
 
 use std::collections::HashMap;
 use std::io::Write;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 use arke_core::wide;
@@ -55,7 +57,14 @@ const GONE: [HRESULT; 4] = [
     HRESULT(0x8007_0490_u32.cast_signed()),
 ];
 
-type Job = Box<dyn FnOnce(&mut State) + Send>;
+/// Jobs waiting for the WPD thread at once. The thread does one thing at a time and a
+/// stuck device can hold it for good, so the queue is bounded: past this, callers are
+/// refused at once instead of piling up behind a device that isn't answering. A job
+/// whose caller already gave up (timeout, cancel) is dropped before it runs, so stale
+/// work — a download nobody is waiting for — never executes late.
+const MAX_QUEUED_JOBS: usize = 8;
+
+type Job = (Arc<AtomicBool>, Box<dyn FnOnce(&mut State) + Send>);
 
 /// The WPD backend; cheap to share, the work happens on its thread.
 pub struct Wpd {
@@ -65,7 +74,7 @@ pub struct Wpd {
 impl Wpd {
     /// Starts the WPD thread. Touches no device until asked.
     pub fn new() -> Self {
-        let (jobs, rx) = flume::unbounded::<Job>();
+        let (jobs, rx) = flume::bounded::<Job>(MAX_QUEUED_JOBS);
         let spawned = std::thread::Builder::new()
             .name("wpd".into())
             .spawn(move || {
@@ -76,8 +85,10 @@ impl Wpd {
                     return;
                 }
                 let mut state = State::default();
-                for job in rx {
-                    job(&mut state);
+                for (abandoned, job) in rx {
+                    if !abandoned.load(Ordering::Acquire) {
+                        job(&mut state);
+                    }
                 }
             });
         if let Err(err) = spawned {
@@ -86,21 +97,37 @@ impl Wpd {
         Self { jobs }
     }
 
+    /// Queues `job` for the WPD thread, returning the flag that abandons it if the caller
+    /// stops waiting. A full queue is a timeout at once, not a longer wait; a closed one
+    /// means the thread couldn't start.
+    fn enqueue(
+        &self,
+        job: impl FnOnce(&mut State) + Send + 'static,
+    ) -> RemoteResult<Arc<AtomicBool>> {
+        let abandoned = Arc::new(AtomicBool::new(false));
+        match self.jobs.try_send((Arc::clone(&abandoned), Box::new(job))) {
+            Ok(()) => Ok(abandoned),
+            Err(flume::TrySendError::Full(_)) => Err(RemoteError::Timeout),
+            Err(flume::TrySendError::Disconnected(_)) => Err(RemoteError::DeviceGone),
+        }
+    }
+
     /// Runs `job` on the WPD thread and waits for it, [`STEP_TIMEOUT`] at most.
     fn run<T: Send + 'static>(
         &self,
         job: impl FnOnce(&mut State) -> RemoteResult<T> + Send + 'static,
     ) -> RemoteResult<T> {
         let (tx, rx) = flume::bounded(1);
-        let sent = self.jobs.send(Box::new(move |state| {
+        let abandoned = self.enqueue(move |state| {
             let _ = tx.send(job(state));
-        }));
-        if sent.is_err() {
-            // The WPD thread couldn't start.
-            return Err(RemoteError::DeviceGone);
+        })?;
+        match rx.recv_timeout(STEP_TIMEOUT) {
+            Ok(result) => result,
+            Err(_) => {
+                abandoned.store(true, Ordering::Release);
+                Err(RemoteError::Timeout)
+            }
         }
-        rx.recv_timeout(STEP_TIMEOUT)
-            .unwrap_or(Err(RemoteError::Timeout))
     }
 }
 
@@ -193,7 +220,7 @@ impl Portable for Wpd {
         // stops it at its next chunk.
         let (tx, rx) = flume::bounded::<RemoteResult<Vec<u8>>>(4);
         let (device, path) = (device.to_owned(), path.to_owned());
-        let sent = self.jobs.send(Box::new(move |state| {
+        let abandoned = self.enqueue(move |state| {
             let streamed = state.on(&device, |open| {
                 let id = open.resolve(&path)?;
                 open.stream(&id, &WPD_RESOURCE_DEFAULT, max, &mut |chunk| {
@@ -203,26 +230,31 @@ impl Portable for Wpd {
             if let Err(err) = streamed {
                 let _ = tx.send(Err(err));
             }
-        }));
-        if sent.is_err() {
-            return Err(RemoteError::DeviceGone);
-        }
+        })?;
         let mut copied = 0u64;
-        loop {
+        let result = loop {
             if sink.cancelled() {
-                return Err(RemoteError::Cancelled);
+                break Err(RemoteError::Cancelled);
             }
             match rx.recv_timeout(CHUNK_TIMEOUT) {
                 Ok(Ok(chunk)) => {
-                    out.write_all(&chunk)?;
+                    if let Err(err) = out.write_all(&chunk) {
+                        break Err(err.into());
+                    }
                     copied += chunk.len() as u64;
                     sink.add_bytes(chunk.len() as u64);
                 }
-                Ok(Err(err)) => return Err(err),
-                Err(flume::RecvTimeoutError::Disconnected) => return Ok(copied),
-                Err(flume::RecvTimeoutError::Timeout) => return Err(RemoteError::Timeout),
+                Ok(Err(err)) => break Err(err),
+                Err(flume::RecvTimeoutError::Disconnected) => break Ok(copied),
+                Err(flume::RecvTimeoutError::Timeout) => break Err(RemoteError::Timeout),
             }
+        };
+        if result.is_err() {
+            // Still queued behind other work: don't let it start. Already running: the
+            // dropped receiver stops it at its next chunk.
+            abandoned.store(true, Ordering::Release);
         }
+        result
     }
 }
 
@@ -705,6 +737,18 @@ mod tests {
             wpd_error(windows::core::Error::from(E_WPD_DEVICE_NOT_OPEN)),
             RemoteError::DeviceGone
         ));
+    }
+
+    #[test]
+    fn a_full_job_queue_refuses_at_once() {
+        // No thread draining it: the queue fills and the next caller is refused rather
+        // than queued behind a device that isn't answering.
+        let (jobs, _rx) = flume::bounded::<Job>(MAX_QUEUED_JOBS);
+        let wpd = Wpd { jobs };
+        for _ in 0..MAX_QUEUED_JOBS {
+            assert!(wpd.enqueue(|_| {}).is_ok());
+        }
+        assert!(matches!(wpd.enqueue(|_| {}), Err(RemoteError::Timeout)));
     }
 
     /// Lists whatever devices this PC has (none on CI); only checks the calls don't fail.
