@@ -747,9 +747,14 @@ const NOT_SURFACES: &[(&str, &str)] = &[
     ),
     (
         "dialog-role:workspace/toolbar_editor.rs",
-        "the title-bar menu editor. Esc closes it and the keyboard goes back. Its cards are \
-         drag targets read as buttons, so this walk does not treat them as key stops; Use \
-         default and Done are",
+        "the title-bar menu editor. Esc closes it and the keyboard goes back. Tab and the \
+         arrows walk its band, palette and buttons as one stop, so this walk does not treat \
+         its cards as key stops",
+    ),
+    (
+        "dialog:toolbar-reset-dialog",
+        "the toolbar editor's Use default confirmation, opened from the editor above: its \
+         buttons are Tab stops and Esc cancels it, so this walk does not open it",
     ),
 ];
 

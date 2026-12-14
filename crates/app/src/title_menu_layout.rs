@@ -186,38 +186,24 @@ impl TitleCmd {
         }
     }
 
-    pub(crate) const fn remove_id(self) -> &'static str {
-        match self {
-            Self::NewFolder => "toolbar-remove-new-folder",
-            Self::NewFile => "toolbar-remove-new-file",
-            Self::Paste => "toolbar-remove-paste",
-            Self::Cut => "toolbar-remove-cut",
-            Self::Copy => "toolbar-remove-copy",
-            Self::Rename => "toolbar-remove-rename",
-            Self::Delete => "toolbar-remove-delete",
-            Self::Sort => "toolbar-remove-sort",
-            Self::View => "toolbar-remove-view",
-            Self::Sync => "toolbar-remove-sync",
-            Self::Compare => "toolbar-remove-compare",
-            Self::Preview => "toolbar-remove-preview",
-            Self::SplitRight => "toolbar-remove-split-right",
-            Self::SplitBelow => "toolbar-remove-split-below",
-            Self::CopyPath => "toolbar-remove-copy-path",
-            Self::Properties => "toolbar-remove-properties",
-            Self::NewTextFile => "toolbar-remove-new-text",
-            Self::Terminal => "toolbar-remove-terminal",
-            Self::TerminalAdmin => "toolbar-remove-terminal-admin",
-            Self::ShowHidden => "toolbar-remove-show-hidden",
-            Self::Undo => "toolbar-remove-undo",
-            Self::Redo => "toolbar-remove-redo",
-            Self::TabColor => "toolbar-remove-tab-color",
-            Self::DuplicateTab => "toolbar-remove-duplicate-tab",
-            Self::FolderTree => "toolbar-remove-folder-tree",
-        }
-    }
-
+    /// The same button's card in the editor's palette. Every command has one: a built-in
+    /// button taken off the row is offered back there.
     pub(crate) const fn palette_id(self) -> &'static str {
         match self {
+            Self::NewFolder => "toolbar-add-new-folder",
+            Self::NewFile => "toolbar-add-new-file",
+            Self::Paste => "toolbar-add-paste",
+            Self::Cut => "toolbar-add-cut",
+            Self::Copy => "toolbar-add-copy",
+            Self::Rename => "toolbar-add-rename",
+            Self::Delete => "toolbar-add-delete",
+            Self::Sort => "toolbar-add-sort",
+            Self::View => "toolbar-add-view",
+            Self::Sync => "toolbar-add-sync",
+            Self::Compare => "toolbar-add-compare",
+            Self::Preview => "toolbar-add-preview",
+            Self::SplitRight => "toolbar-add-split-right",
+            Self::SplitBelow => "toolbar-add-split-below",
             Self::CopyPath => "toolbar-add-copy-path",
             Self::Properties => "toolbar-add-properties",
             Self::NewTextFile => "toolbar-add-new-text",
@@ -229,7 +215,6 @@ impl TitleCmd {
             Self::TabColor => "toolbar-add-tab-color",
             Self::DuplicateTab => "toolbar-add-duplicate-tab",
             Self::FolderTree => "toolbar-add-folder-tree",
-            _ => "toolbar-add",
         }
     }
 
@@ -459,10 +444,6 @@ pub(crate) fn collapse(items: &[TitleItem]) -> Vec<TitleItem> {
 
 /// Moves the item at `from` one step, or to an end. `None` when it cannot move that way.
 /// The returned index is where it sits afterwards.
-#[expect(
-    dead_code,
-    reason = "drag and click move the row; keyboard shift stays on the model"
-)]
 pub(crate) fn shift(items: &mut Vec<TitleItem>, from: usize, to: KeyMove) -> Option<usize> {
     let dest = crate::key_reorder::target(from, items.len(), to)?;
     let item = items.remove(from);
