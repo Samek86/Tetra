@@ -19,7 +19,8 @@
 ; desktop shell (crates/app/src/platform/windows/redirection_guard.rs). An update is per-user and
 ; silent, so the updater turns the mitigation off for it (/NOREDIRECTIONGUARD); an install started
 ; by hand keeps it.
-; Uninstalling runs `tetra.exe --uninstall --quiet` first, which undoes what Tetra changed itself
+; Uninstalling runs `tetra.exe --uninstall --quiet` first (except an all-users install outside
+; Program Files: see ExistingExeMayRun), which undoes what Tetra changed itself
 ; (the search service, "Open folders in Tetra", saved passwords, its data folders). Settings are
 ; kept or removed as asked; /KEEPSETTINGS or /REMOVESETTINGS answer for the in-app "Remove Tetra".
 
@@ -54,7 +55,7 @@ AppId={{6A1D4E83-0C57-4B92-A8F3-19E2C7D45B60}
 AppName=Tetra
 AppVersion={#AppVersion}
 AppVerName=Tetra {#AppVersion}
-AppPublisher=Arke contributors
+AppPublisher=Tetra contributors
 AppPublisherURL=https://github.com/Samek86/Tetra
 AppSupportURL=https://github.com/Samek86/Tetra/issues
 AppUpdatesURL=https://github.com/Samek86/Tetra
@@ -215,7 +216,12 @@ begin
     WizardForm.NextButton.Caption := SetupMessage(msgButtonInstall);
 end;
 
-{ Ask a running Tetra to quit before its exe is replaced. Nothing happens when none is running. }
+{ Ask a running Tetra to quit before its exe is replaced. Nothing happens when none is running.
+  The exe that is already there runs as the user who started Setup, never with Setup's own
+  (possibly elevated) credentials: in an all-users install into a folder a standard user can
+  write to, that exe could be one they planted, and running it elevated would hand them
+  administrator. As the original user it can only do what that user already could, and a
+  genuine Tetra runs as that user anyway, so --quit still reaches it. }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Code: Integer;
@@ -224,7 +230,27 @@ begin
   if FileExists(ExpandConstant('{app}\tetra.exe')) then
   begin
     { Returns once Tetra is gone (up to 10 s); whatever is left is closed by Windows. }
-    Exec(ExpandConstant('{app}\tetra.exe'), '--quit', '', SW_HIDE, ewWaitUntilTerminated, Code);
+    ExecAsOriginalUser(ExpandConstant('{app}\tetra.exe'), '--quit', '', SW_HIDE,
+      ewWaitUntilTerminated, Code);
+  end;
+end;
+
+{ Whether the exe already in {app} may be run by the uninstaller. ExecAsOriginalUser is not
+  supported at uninstall time, so an elevated uninstaller would run that exe elevated. That is
+  only safe where a standard user cannot have replaced it: a per-user install (the uninstaller
+  is not elevated at all), or an all-users install under Program Files. An all-users install
+  anywhere else skips the cleanup run; the files, shortcuts and registry entries are still
+  removed, and Tetra's own settings and data are left for the user to delete. }
+function ExistingExeMayRun: Boolean;
+var
+  AppDir: String;
+begin
+  Result := True;
+  if IsAdminInstallMode then
+  begin
+    AppDir := Lowercase(ExpandConstant('{app}')) + '\';
+    Result := (Pos(Lowercase(ExpandConstant('{commonpf}')) + '\', AppDir) = 1) or
+      (Pos(Lowercase(ExpandConstant('{commonpf32}')) + '\', AppDir) = 1);
   end;
 end;
 
@@ -246,7 +272,8 @@ begin
     Params := '--uninstall --quiet';
     if KeepSettings then
       Params := Params + ' --keep-settings';
-    Exec(ExpandConstant('{app}\tetra.exe'), Params, '', SW_HIDE, ewWaitUntilTerminated, Code);
+    if ExistingExeMayRun then
+      Exec(ExpandConstant('{app}\tetra.exe'), Params, '', SW_HIDE, ewWaitUntilTerminated, Code);
     { Tetra has quit, but Windows may hold its exe a moment longer: wait until it can go. }
     for I := 1 to 30 do
     begin
