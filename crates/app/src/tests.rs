@@ -2219,9 +2219,9 @@ impl gpui::Render for PaneHost {
             rust_i18n::t!("settings.title"),
         )
         .into_any_element();
-        let row = self
-            .view
-            .update(cx, |e, cx| e.render_title_row(&title, Some(gear), window, cx));
+        let row = self.view.update(cx, |e, cx| {
+            e.render_title_row(&title, Some(gear), window, cx)
+        });
         gpui::div()
             .size_full()
             .flex()
