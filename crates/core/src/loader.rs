@@ -27,6 +27,9 @@ struct State<K> {
     in_flight: HashSet<K>,
     /// Done, waiting for the UI to take it.
     delivered: HashSet<K>,
+    /// Panicked in `work`: not retried while continuously wanted (the UI asks every frame,
+    /// so a panicking item would otherwise spin), retried once it leaves and returns.
+    failed: HashSet<K>,
     /// Workers running, busy or waiting.
     workers: usize,
     /// Workers waiting for work.
@@ -71,6 +74,7 @@ where
                 wanted: HashSet::new(),
                 in_flight: HashSet::new(),
                 delivered: HashSet::new(),
+                failed: HashSet::new(),
                 workers: 0,
                 idle: 0,
                 shutdown: false,
@@ -88,9 +92,17 @@ where
     pub fn set_wanted(&self, keys: Vec<K>) {
         let mut state = self.shared.state.lock();
         state.wanted = keys.iter().cloned().collect();
+        // Records for items no longer wanted are dropped, so neither set grows without
+        // bound over a long session; wanting one again redoes it, as after an acknowledge.
+        state.delivered.retain(|k| state.wanted.contains(k));
+        state.failed.retain(|k| state.wanted.contains(k));
         let queue: VecDeque<K> = keys
             .into_iter()
-            .filter(|k| !state.in_flight.contains(k) && !state.delivered.contains(k))
+            .filter(|k| {
+                !state.in_flight.contains(k)
+                    && !state.delivered.contains(k)
+                    && !state.failed.contains(k)
+            })
             .collect();
         state.queue = queue;
         // Workers for the items no waiting worker will take, up to the limit. They count as
@@ -159,6 +171,7 @@ fn worker<K: Clone + Eq + Hash>(shared: &Shared<K>) {
                     if state.wanted.contains(&key)
                         && !state.in_flight.contains(&key)
                         && !state.delivered.contains(&key)
+                        && !state.failed.contains(&key)
                     {
                         state.in_flight.insert(key.clone());
                         drop(state);
@@ -184,6 +197,8 @@ fn worker<K: Clone + Eq + Hash>(shared: &Shared<K>) {
         state.in_flight.remove(&key);
         if ok {
             state.delivered.insert(key);
+        } else {
+            state.failed.insert(key);
         }
     }
 }
