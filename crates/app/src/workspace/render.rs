@@ -459,7 +459,9 @@ impl Workspace {
                 .into_any_element()
         });
         // The bookmarks tree: left of the tab column / sidebar, or at the window's right edge.
-        // The horizontal bar is only for the Top placement (`bookmarks_bar_shown`).
+        // The horizontal bar is only for the Top placement (`bookmarks_bar_shown`). The tree
+        // starts under the title row — under the logo on the left, under the window buttons on
+        // the right — and the title row's drag area runs over it.
         let bookmarks_place = Self::bookmarks_bar_place(cx);
         let bookmarks_open = Self::bookmarks_tree_shown(cx);
         let mut bookmarks_tree = bookmarks_open.then(|| {
@@ -467,7 +469,21 @@ impl Workspace {
                 .w(theme::bookmarks_bar_width())
                 .flex_none()
                 .h_full()
-                .child(self.render_bookmarks_tree(window, cx))
+                .flex()
+                .flex_col()
+                .child(
+                    drag_area("bookmarks-tree-title-gap", cx)
+                        .debug_selector(|| "bookmarks-tree-title-gap".to_owned())
+                        .w_full()
+                        .h(theme::h_bar())
+                        .flex_none(),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_h_0()
+                        .child(self.render_bookmarks_tree(window, cx)),
+                )
                 .into_any_element()
         });
         let left = if gone {
