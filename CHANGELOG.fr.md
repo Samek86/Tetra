@@ -2,6 +2,14 @@
 
 Généré par `cargo xtask version` à partir des fichiers de `.changeset/`. La version anglaise est [CHANGELOG.md](CHANGELOG.md).
 
+## 0.1.3 (2026-12-14)
+
+### Corrections
+
+- « Ouvrir les dossiers dans Tetra » s'enregistre désormais comme Maguro : Tetra ajoute son propre verbe aux dossiers et lecteurs de votre compte et en fait le verbe par défaut, au lieu d'écraser les verbes de dossier du shell et de déléguer à une classe COM. Un ancien enregistrement est migré automatiquement, en restaurant d'abord ce qui existait avant. Tetra ne lance plus non plus de processus de vérification, et les dossiers virtuels comme le Panneau de configuration et Ce PC restent dans l'Explorateur de fichiers. Win+E fonctionne comme avant, et l'enregistrement pour les programmes exécutés en tant qu'administrateur ne se fait toujours que via le bouton « Corriger ».
+- « Ouvrir les dossiers dans Tetra » ne s'enregistre désormais que pour votre compte. Activer ou désactiver ce réglage ne demande jamais d'approbation d'administrateur et n'écrit jamais pour tout l'ordinateur ; l'enregistrement pour les programmes exécutés en tant qu'administrateur ne se fait que via le bouton « Corriger » des réglages. Quand l'enregistrement existe déjà, Tetra ne réécrit plus sa classe COM et ne lance plus de processus de vérification à chaque démarrage, si bien que la protection des points de terminaison, comme Microsoft Defender, voit beaucoup moins d'activité de registre et de processus.
+- L’arborescence affiche désormais les dossiers d’un serveur de fichiers : les lecteurs réseau, les partages récemment ouverts et les emplacements distants enregistrés sont des racines dans la colonne de l’arborescence, qui s’ouvre jusqu’au dossier actuel comme sur un disque local. L’arborescence de la barre latérale suit aussi les dossiers réseau sous Réseau.
+
 ## 0.1.2 (2026-12-14)
 
 ### Corrections

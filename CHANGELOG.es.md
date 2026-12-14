@@ -2,6 +2,14 @@
 
 Generado por `cargo xtask version` a partir de los archivos de `.changeset/`. La versión en inglés es [CHANGELOG.md](CHANGELOG.md).
 
+## 0.1.3 (2026-12-14)
+
+### Correcciones
+
+- «Abrir carpetas en Tetra» ahora se registra como Maguro: Tetra añade su propio verbo a las carpetas y unidades de su cuenta y lo convierte en el predeterminado, en lugar de sobrescribir los verbos de carpeta del shell y delegar en una clase COM. Un registro anterior se migra automáticamente, restaurando primero lo que había antes. Tetra tampoco inicia ya un proceso de comprobación, y las carpetas virtuales como el Panel de control y Este equipo siguen en el Explorador de archivos. Win+E sigue funcionando como antes, y el registro para programas que se ejecutan como administrador sigue haciéndose solo con el botón «Corregir».
+- «Abrir carpetas en Tetra» ahora se registra solo para su cuenta. Activar o desactivar la opción nunca pide aprobación de administrador ni escribe para todo el equipo; el registro para programas que se ejecutan como administrador solo se hace con el botón «Corregir» de la configuración. Cuando el registro ya existe, Tetra ya no reescribe su clase COM ni inicia un proceso de comprobación en cada arranque, por lo que la protección de punto de conexión, como Microsoft Defender, ve mucha menos actividad de registro y de procesos.
+- El árbol de carpetas ahora muestra las carpetas de un servidor de archivos: las unidades de red, los recursos compartidos abiertos recientemente y las ubicaciones remotas guardadas son raíces en la columna del árbol, y el árbol se abre hasta la carpeta actual igual que en un disco local. El árbol de la barra lateral también sigue las carpetas de red en Red.
+
 ## 0.1.2 (2026-12-14)
 
 ### Correcciones

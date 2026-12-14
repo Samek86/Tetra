@@ -2,6 +2,14 @@
 
 Gerado por `cargo xtask version` a partir dos arquivos em `.changeset/`. A versão em inglês é [CHANGELOG.md](CHANGELOG.md).
 
+## 0.1.3 (2026-12-14)
+
+### Correções
+
+- "Abrir pastas no Tetra" agora se registra como o Maguro: o Tetra adiciona seu próprio verbo às pastas e unidades da sua conta e o torna o padrão, em vez de sobrescrever os verbos de pasta do shell e delegar a uma classe COM. Um registro antigo é migrado automaticamente, restaurando primeiro o que havia antes. O Tetra também não inicia mais um processo de verificação, e pastas virtuais como o Painel de Controle e Este Computador continuam no Explorador de Arquivos. O Win+E continua funcionando como antes, e o registro para programas executados como administrador continua sendo feito apenas pelo botão "Corrigir".
+- "Abrir pastas no Tetra" agora se registra apenas para a sua conta. Ativar ou desativar a opção nunca pede aprovação de administrador nem grava para todo o computador; o registro para programas executados como administrador só acontece pelo botão "Corrigir" nas configurações. Quando o registro já existe, o Tetra não reescreve mais sua classe COM nem inicia um processo de verificação a cada inicialização, então a proteção de endpoint, como o Microsoft Defender, vê muito menos atividade de registro e de processos.
+- A árvore de pastas agora mostra pastas em um servidor de arquivos: unidades de rede, compartilhamentos abertos recentemente e locais remotos salvos são raízes na coluna da árvore, e a árvore abre até a pasta atual como em um disco local. A árvore da barra lateral também acompanha pastas de rede em Rede.
+
 ## 0.1.2 (2026-12-14)
 
 ### Correções

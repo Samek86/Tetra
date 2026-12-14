@@ -2,6 +2,14 @@
 
 Wird von `cargo xtask version` aus den Dateien in `.changeset/` erzeugt. Die englische Fassung ist [CHANGELOG.md](CHANGELOG.md).
 
+## 0.1.3 (2026-12-14)
+
+### Fehlerbehebungen
+
+- „Ordner in Tetra öffnen“ registriert sich jetzt wie Maguro: Tetra fügt für Ihr Konto einen eigenen Befehl für Ordner und Laufwerke hinzu und macht ihn zum Standard, statt die Ordnerbefehle der Shell zu überschreiben und an eine COM-Klasse zu delegieren. Eine ältere Registrierung wird automatisch übernommen, wobei zuerst der Zustand davor wiederhergestellt wird. Tetra startet auch keinen Prüfprozess mehr, und virtuelle Ordner wie die Systemsteuerung und „Dieser PC“ bleiben beim Datei-Explorer. Win+E funktioniert wie bisher, und die Registrierung für als Administrator ausgeführte Programme erfolgt weiterhin nur über die Schaltfläche „Beheben“.
+- „Ordner in Tetra öffnen“ registriert sich jetzt nur für Ihr Konto. Das Ein- oder Ausschalten der Einstellung fragt nie nach Administratorgenehmigung und schreibt nie maschinenweit; die Registrierung für als Administrator ausgeführte Programme erfolgt nur über die Schaltfläche „Beheben“ in den Einstellungen. Ist die Registrierung bereits vorhanden, schreibt Tetra seine COM-Klasse nicht mehr bei jedem Start neu und startet auch keinen Prüfprozess mehr, sodass Endpunktschutz wie Microsoft Defender deutlich weniger Registrierungs- und Prozessaktivität sieht.
+- Der Ordnerbaum zeigt jetzt auch Ordner auf einem Dateiserver: Netzlaufwerke, zuletzt geöffnete Freigaben und gespeicherte Remote-Orte sind Wurzeln in der Baumspalte, und der Baum öffnet sich dort bis zum aktuellen Ordner wie auf einer lokalen Festplatte. Auch der Baum in der Seitenleiste folgt Netzwerkordnern unter „Netzwerk“.
+
 ## 0.1.2 (2026-12-14)
 
 ### Fehlerbehebungen
