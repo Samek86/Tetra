@@ -20,12 +20,23 @@ use crate::office::{attr, resolve};
 const MAX_XML: u64 = 4 * 1024 * 1024;
 /// Largest cover image read.
 pub const MAX_COVER: u64 = 20 * 1024 * 1024;
+/// Most entries a book may declare; more is a crafted directory, not a book. Checked from
+/// the end record before the directory is parsed ([`crate::zipdir`]), as is its size.
+const MAX_ENTRIES: u64 = 50_000;
 
 /// The cover of the EPUB in `r`; `None` when it isn't one, names no cover, or the cover is
 /// missing, over [`MAX_COVER`], or not a picture. The bytes are the image file as it is in the
 /// book (JPEG, PNG, GIF or WebP), for the thumbnail decoder.
-pub fn epub_cover(r: impl Read + Seek) -> Option<Embedded> {
+pub fn epub_cover(mut r: impl Read + Seek) -> Option<Embedded> {
+    if !crate::zipdir::directory_within(&mut r, MAX_ENTRIES, crate::office::MAX_DIRECTORY).ok()? {
+        return None;
+    }
+    r.seek(std::io::SeekFrom::Start(0)).ok()?;
     let mut zip = zip::ZipArchive::new(r).ok()?;
+    // The end record can lie about its directory; what was actually parsed is capped too.
+    if zip.len() as u64 > MAX_ENTRIES {
+        return None;
+    }
     let container = read_entry(&mut zip, "META-INF/container.xml", MAX_XML)?;
     let package = root_file(&container)?;
     let opf = read_entry(&mut zip, &package, MAX_XML)?;

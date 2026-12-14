@@ -27,3 +27,4 @@ pub mod photo_header;
 pub mod raw;
 pub mod text;
 pub mod text_lines;
+pub mod zipdir;

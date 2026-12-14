@@ -32,6 +32,9 @@ const MAX_SLIDES_TOTAL: u64 = 16 * 1024 * 1024;
 const MAX_THUMBNAIL: u64 = 4 * 1024 * 1024;
 /// More parts than this isn't an Office document worth listing.
 const MAX_PARTS: usize = 50_000;
+/// Largest zip central directory read to list those parts, checked from the end record
+/// before the directory is parsed ([`crate::zipdir`]).
+pub const MAX_DIRECTORY: u64 = 16 * 1024 * 1024;
 /// Blocks kept from a document.
 pub const MAX_BLOCKS: usize = 800;
 /// Characters of text kept from a document.
@@ -133,6 +136,11 @@ impl<R: Read + Seek> Package<R> {
         }
         if got == magic.len() && magic == OLE_MAGIC {
             return Err(OfficeError::Protected);
+        }
+        // The directory's declared size is checked before it is parsed whole: a crafted
+        // package can declare millions of parts in a file well under MAX_FILE.
+        if !crate::zipdir::directory_within(&mut reader, MAX_PARTS as u64, MAX_DIRECTORY)? {
+            return Err(OfficeError::Malformed);
         }
         reader.seek(SeekFrom::Start(0))?;
         let zip = zip::ZipArchive::new(reader).map_err(|e| {
