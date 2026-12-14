@@ -224,3 +224,13 @@ fn round_trips_through_bytes_and_rejects_garbage() {
     bytes.truncate(bytes.len() - 3);
     assert!(Index::read_from(&mut bytes.as_slice()).is_err());
 }
+
+/// A build time no clock produces is damage: refused from the header alone, without the
+/// `SystemTime` conversion overflowing.
+#[test]
+fn a_huge_build_time_is_refused() {
+    let mut bytes = Vec::new();
+    sample().write_to(&mut bytes).unwrap();
+    bytes[8..16].copy_from_slice(&u64::MAX.to_le_bytes());
+    assert!(Index::read_from(&mut bytes.as_slice()).is_err());
+}

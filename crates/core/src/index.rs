@@ -608,7 +608,10 @@ impl Index {
 
     /// When building this index started.
     pub fn built_at(&self) -> SystemTime {
-        UNIX_EPOCH + Duration::from_secs(self.built_at)
+        // Bounded when a saved file is parsed; checked anyway so no value can panic here.
+        UNIX_EPOCH
+            .checked_add(Duration::from_secs(self.built_at))
+            .unwrap_or(UNIX_EPOCH)
     }
 
     /// Whether build folders were skipped.
@@ -745,7 +748,12 @@ impl Index {
     pub fn path_of(&self, id: u32) -> PathBuf {
         let mut parts = Vec::new();
         let mut cur = id;
-        while let Some(node) = self.nodes.get(cur as usize) {
+        // A parent always comes before its children (checked on load), so the chain is shorter
+        // than the index; the bound keeps even a broken in-memory index from looping forever.
+        while parts.len() <= self.nodes.len() {
+            let Some(node) = self.nodes.get(cur as usize) else {
+                break;
+            };
             parts.push(self.name(node));
             if node.parent() == NO_PARENT {
                 break;

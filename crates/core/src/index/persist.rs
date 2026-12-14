@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use super::storage::{Column, NAME_CHUNK, Names, entry_name};
-use super::{Index, MAX_ITEMS, NO_PARENT, Node, SKIPPED_WORDS};
+use super::{FLAG_DIR, Index, MAX_ITEMS, NAME_MAX, NO_PARENT, Node, SKIPPED_WORDS};
 use crate::journal::Cursor;
 
 /// File format magic (a version mismatch fails to load and we just rebuild). 7 (0.10): 8-byte
@@ -23,6 +23,9 @@ use crate::journal::Cursor;
 /// [`FLAG_CLOUD`]: super::FLAG_CLOUD
 /// [`SPELLED`]: super::storage::SPELLED
 pub(super) const MAGIC: &[u8; 8] = b"ARKEIDX8";
+
+/// Latest build time a saved file may claim (2100-01-01 UTC, in Unix seconds).
+const BUILT_AT_MAX: u64 = 4_102_444_800;
 
 impl Index {
     /// Writes to `w`. Format (little-endian): header (version, build time, roots, journal
@@ -180,7 +183,13 @@ impl Index {
         let skipped: Vec<u64> = (0..layout.skipped_count * SKIPPED_WORDS)
             .map(|k| le64(layout.skipped + k * 8))
             .collect();
-        validate(&nodes, names.as_bytes(), &name_marks, layout.name_count)?;
+        validate(
+            &nodes,
+            names.as_bytes(),
+            &name_marks,
+            layout.name_count,
+            &layout.roots,
+        )?;
         validate_big(&big_ids, count)?;
         validate_big(&skipped_ids, count)?;
         Ok(Self {
@@ -281,7 +290,7 @@ impl Index {
         };
         // The pool's bytes: `names` can't be read as text before this checked them.
         let pool = &map[layout.names..layout.names + layout.names_len];
-        validate(&nodes, pool, &name_marks, layout.name_count)?;
+        validate(&nodes, pool, &name_marks, layout.name_count, &layout.roots)?;
         validate_big(&big_ids, layout.count)?;
         validate_big(&skipped_ids, layout.count)?;
         Ok(Self {
@@ -318,7 +327,9 @@ impl Index {
         let layout = Layout::parse(&map)?;
         Ok(IndexHeader {
             roots: layout.roots,
-            built_at: UNIX_EPOCH + Duration::from_secs(layout.built_at),
+            built_at: UNIX_EPOCH
+                .checked_add(Duration::from_secs(layout.built_at))
+                .ok_or_else(bad_format)?,
             skipped_build_dirs: layout.skipped_build_dirs,
             excluded_hash: layout.excluded_hash,
         })
@@ -401,14 +412,17 @@ pub(super) fn bad_format() -> io::Error {
 }
 
 /// Checks the name pool is a run of well-formed UTF-8 entries (`name_count` of them, `marks` at
-/// every [`NAME_CHUNK`]-th) and every node's parent and name are in bounds, so a corrupt file
-/// can't make queries go out of range or misread names. A big index is checked by a few threads
-/// at once (the work splits at the marks and into runs of nodes).
+/// every [`NAME_CHUNK`]-th) and every node keeps the tree invariants the builders maintain: a
+/// parent comes before its children (so parent chains can't cycle) and is a folder, a root is a
+/// folder named for one of `roots`, and any other name is one path component. A corrupt file is
+/// refused (and rebuilt) instead of hanging or misreading queries. A big index is checked by a
+/// few threads at once (the work splits at the marks and into runs of nodes).
 pub(super) fn validate(
     nodes: &[Node],
     pool: &[u8],
     marks: &[u32],
     name_count: usize,
+    roots: &[PathBuf],
 ) -> io::Result<()> {
     // Below a few MB, starting threads costs more than they save.
     let threads = if pool.len() + size_of_val(nodes) < 4 * 1024 * 1024 {
@@ -418,7 +432,7 @@ pub(super) fn validate(
             .map_or(1, std::num::NonZero::get)
             .min(VALIDATE_THREADS)
     };
-    validate_on(threads, nodes, pool, marks, name_count)
+    validate_on(threads, nodes, pool, marks, name_count, roots)
 }
 
 /// Most threads that validate an index on load.
@@ -433,6 +447,7 @@ pub(super) fn validate_on(
     pool: &[u8],
     marks: &[u32],
     name_count: usize,
+    roots: &[PathBuf],
 ) -> io::Result<()> {
     let count = nodes.len();
     let marks_ok = marks.len() == name_count.div_ceil(NAME_CHUNK)
@@ -472,14 +487,40 @@ pub(super) fn validate_on(
         return Err(bad_format());
     }
     let starts: Vec<u64> = starts.into_iter().map(AtomicU64::into_inner).collect();
-    let node_ok = |node: &Node| {
+    // The pool pieces were each checked as UTF-8 above.
+    let pool_text = std::str::from_utf8(pool).unwrap_or_default();
+    let root_names: Vec<String> = roots
+        .iter()
+        .map(|root| root.to_string_lossy().into_owned())
+        .collect();
+    let node_ok = |(i, node): (usize, &Node)| {
         let parent = node.parent();
         let at = node.name as usize;
-        (parent == NO_PARENT || (parent as usize) < count)
-            && at.is_multiple_of(4)
-            && starts
+        if !at.is_multiple_of(4)
+            || !starts
                 .get(at / 256)
                 .is_some_and(|w| w & (1 << ((at / 4) % 64)) != 0)
+        {
+            return false;
+        }
+        let Some((name, _)) = entry_name(pool_text, at) else {
+            return false;
+        };
+        if name.len() > NAME_MAX || name.contains('\0') {
+            return false;
+        }
+        if parent == NO_PARENT {
+            // A root: a folder named for one of the header's roots (its name is a whole path,
+            // separators and all).
+            node.flags() & FLAG_DIR != 0 && root_names.iter().any(|root| root == name)
+        } else {
+            // The parent is an earlier folder, and the name is a single component: a zeroed
+            // tail of nodes (parent 0, name 0) fails here instead of cycling `path_of`.
+            (parent as usize) < i
+                && nodes[parent as usize].flags() & FLAG_DIR != 0
+                && !name.is_empty()
+                && !name.contains(['\\', '/'])
+        }
     };
     let next = AtomicUsize::new(0);
     run_on(threads, || {
@@ -491,7 +532,11 @@ pub(super) fn validate_on(
             if run.is_empty() {
                 break;
             }
-            if !run.iter().all(&node_ok) {
+            if !run
+                .iter()
+                .enumerate()
+                .all(|(k, node)| node_ok((first + k, node)))
+            {
                 bad.store(true, Ordering::Relaxed);
             }
         }
@@ -636,6 +681,11 @@ impl Layout {
         };
         let u32_at = |s: &[u8]| u32::from_le_bytes([s[0], s[1], s[2], s[3]]) as usize;
         let built_at = u64_at(take(8)?);
+        // A build time past 2100 is damage, not a clock: refused here so converting it to a
+        // `SystemTime` can never overflow (the header is read before anything is validated).
+        if built_at > BUILT_AT_MAX {
+            return Err(bad_format());
+        }
         let options = u32_at(take(4)?);
         let root_count = u32_at(take(4)?);
         let mut roots = Vec::new();
