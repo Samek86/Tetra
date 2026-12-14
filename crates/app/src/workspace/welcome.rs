@@ -880,6 +880,7 @@ impl WelcomePage {
             .child(self.changes(s));
         section_frame(
             Section::Source,
+            self.first_run,
             (t!("onboarding.source_title"), t!("onboarding.source_desc")),
             body,
         )
@@ -1022,6 +1023,7 @@ impl WelcomePage {
         ));
         section_frame(
             Section::Look,
+            self.first_run,
             (t!("onboarding.look_title"), t!("onboarding.look_desc")),
             body,
         )
@@ -1129,6 +1131,7 @@ impl WelcomePage {
             .child(connect_checks(connect, &page));
         section_frame(
             Section::Connect,
+            self.first_run,
             (
                 t!("onboarding.connect_title"),
                 t!("onboarding.connect_desc"),
@@ -1171,6 +1174,7 @@ impl WelcomePage {
         };
         section_frame(
             Section::Pins,
+            self.first_run,
             (t!("onboarding.pins_title"), t!("onboarding.pins_desc")),
             body,
         )
@@ -1286,10 +1290,11 @@ fn summary_cell(
 /// A section that Customize unfolds: its heading, its line and its controls.
 fn section_frame(
     section: Section,
+    first_run: bool,
     (title, desc): (Cow<'static, str>, Cow<'static, str>),
     body: impl IntoElement,
 ) -> AnyElement {
-    let ix = section.block();
+    let ix = section.block(first_run);
     let title = title.into_owned();
     div()
         .p(theme::s_16())
