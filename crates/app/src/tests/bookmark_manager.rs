@@ -132,6 +132,53 @@ fn search_filters_the_list_by_name_and_path(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("bm-row-1").is_none());
 }
 
+/// A favorite folder or file shows its absolute path in a tooltip below it, and a
+/// manager row's right click opens the same menu as its … button.
+#[gpui::test]
+fn favorites_show_their_path_and_rows_open_the_menu_on_right_click(cx: &mut TestAppContext) {
+    let (_ws, cx) = window(cx);
+    set_bookmarks(
+        cx,
+        vec![crate::bookmarks::Bookmark::leaf(
+            r"F:\UTILS",
+            "UTILS",
+            false,
+        )],
+    );
+    let chip = cx
+        .debug_bounds("bookmark-0")
+        .expect("the favorite chip is drawn");
+    cx.simulate_mouse_move(chip.center(), None, Modifiers::none());
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(800));
+    for _ in 0..3 {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+    }
+    let card = cx
+        .debug_bounds("tooltip-card")
+        .expect("the path tooltip shows");
+    assert!(
+        card.top() >= chip.bottom(),
+        "below the chip: chip {:?}, tooltip {:?}",
+        chip.bottom(),
+        card.top()
+    );
+
+    cx.simulate_keystrokes("ctrl-shift-o");
+    let row = cx.debug_bounds("bm-row-0").expect("the manager row");
+    assert!(cx.debug_bounds("bm-menu").is_none());
+    cx.simulate_mouse_down(row.center(), gpui::MouseButton::Right, Modifiers::none());
+    cx.simulate_mouse_up(row.center(), gpui::MouseButton::Right, Modifiers::none());
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("bm-menu").is_some(),
+        "right click opens the row menu"
+    );
+    assert!(cx.debug_bounds("bm-open").is_some());
+    assert!(cx.debug_bounds("bm-delete").is_some());
+}
+
 /// Opens a bar chip's context menu.
 fn bar_menu(cx: &mut VisualTestContext, selector: &'static str) {
     cx.run_until_parked();

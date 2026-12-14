@@ -28,6 +28,7 @@ use crate::text_input::TextInput;
 use crate::theme;
 use crate::workspace::Workspace;
 
+use super::TooltipBelowExt as _;
 use super::bookmark_manager::ManagerRequest;
 
 #[derive(Clone)]
@@ -395,6 +396,14 @@ impl Workspace {
         let click = slot.clone();
         let middle = slot.clone();
         let right = slot.clone();
+        // A folder or file link says where it points, below the chip.
+        let tip = match slot {
+            Slot::User(index) => tree
+                .get(*index)
+                .filter(|node| !node.is_group())
+                .and_then(|node| path_tip(Path::new(&node.path))),
+            _ => None,
+        };
         let mut chip = div()
             .id(id.clone())
             .debug_selector({
@@ -437,6 +446,7 @@ impl Workspace {
                         .text_color(theme::text_subtle()),
                 )
             });
+        chip = chip.when_some(tip, |chip, tip| chip.tooltip_below(tip));
         if let Some(at) = slot_drop_at(slot, tree) {
             chip = chip.drop_target(bookmark_drop(at, format!("bookmark-drop-{id}"), ws));
         }
@@ -631,6 +641,7 @@ impl Workspace {
                     user_link_row(
                         row_id,
                         label,
+                        None,
                         mark,
                         true,
                         id.clone(),
@@ -683,6 +694,7 @@ impl Workspace {
                     user_link_row(
                         row_id,
                         label,
+                        path_tip(Path::new(&node.path)),
                         mark,
                         false,
                         id,
@@ -1040,10 +1052,18 @@ impl Workspace {
                         }),
                 };
                 let id = slot_id(slot);
+                let tip = match slot {
+                    Slot::User(index) => tree
+                        .get(*index)
+                        .filter(|node| !node.is_group())
+                        .and_then(|node| path_tip(Path::new(&node.path))),
+                    _ => None,
+                };
                 let slot = slot.clone();
                 visual_row(
                     format!("overflow-{id}"),
                     label,
+                    tip,
                     mark,
                     slot_is_group(&slot, tree),
                     ws.clone(),
@@ -2009,6 +2029,9 @@ fn link_rows(
                 });
             });
             row.into_div()
+                .when_some(path_tip(&menu_path), |row, tip| {
+                    row.tooltip(super::tooltip(tip))
+                })
                 .on_mouse_down(MouseButton::Right, move |event, _, cx| {
                     cx.stop_propagation();
                     let path = menu_path.clone();
@@ -2042,6 +2065,7 @@ fn empty_row(id: &str) -> AnyElement {
 fn user_link_row(
     id: impl Into<SharedString>,
     label: String,
+    tip: Option<SharedString>,
     mark: Mark,
     submenu: bool,
     node: Vec<usize>,
@@ -2069,6 +2093,7 @@ fn user_link_row(
         let _ = ws.update(cx, |this, cx| go(this, event, window, cx));
     })
     .into_div()
+    .when_some(tip, |row, tip| row.tooltip(super::tooltip(tip)))
     .drop_target(bookmark_drop(
         drop,
         format!("bookmark-row-{}", id_key(&node)),
@@ -2183,6 +2208,7 @@ fn link_row(
 fn visual_row(
     id: impl Into<SharedString>,
     label: String,
+    tip: Option<SharedString>,
     mark: Mark,
     submenu: bool,
     ws: gpui::WeakEntity<Workspace>,
@@ -2196,7 +2222,16 @@ fn visual_row(
     row.on_click(move |event, window, cx| {
         let _ = ws.update(cx, |this, cx| go(this, event, window, cx));
     })
+    .into_div()
+    .when_some(tip, |row, tip| row.tooltip(super::tooltip(tip)))
     .into_any_element()
+}
+
+/// The absolute path a favorite points at, for its tooltip. A shell namespace path
+/// (the Recycle Bin's `::{…}`) is not a place a person can read, so it gets none.
+fn path_tip(path: &Path) -> Option<SharedString> {
+    let text = path.to_string_lossy();
+    (!text.is_empty() && !text.starts_with("::{")).then(|| SharedString::from(text.into_owned()))
 }
 
 fn id_key(id: &[usize]) -> String {
@@ -2217,6 +2252,16 @@ mod tests {
         assert_eq!(fit_count(&widths, px(200.), px(8.), px(32.)), 3);
         assert_eq!(fit_count(&widths, px(100.), px(8.), px(32.)), 1);
         assert_eq!(fit_count(&widths, px(30.), px(8.), px(32.)), 0);
+    }
+
+    #[test]
+    fn a_favorites_tooltip_is_its_absolute_path() {
+        assert_eq!(
+            path_tip(Path::new(r"F:\UTILS")).as_deref(),
+            Some(r"F:\UTILS")
+        );
+        assert_eq!(path_tip(Path::new("")), None);
+        assert_eq!(path_tip(Path::new(RECYCLE)), None);
     }
 
     #[test]

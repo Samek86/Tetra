@@ -1408,6 +1408,10 @@ impl BookmarkManager {
         let pick = row.clone();
         let open = row.clone();
         let menu_row = row.clone();
+        let right_row = row.clone();
+        // A folder or file says where it points, below the pointer.
+        let tip = (!row.group && !row.path.is_empty() && !row.path.starts_with("::{"))
+            .then(|| SharedString::from(row.path.clone()));
         let renaming = self
             .rename
             .as_ref()
@@ -1436,6 +1440,15 @@ impl BookmarkManager {
             .cursor_pointer()
             .a11y(gpui::Role::ListBoxOption, SharedString::from(spoken))
             .aria_selected(selected)
+            .when_some(tip, |row, tip| row.tooltip(super::tooltip(tip)))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                    // The same menu the row's … button opens.
+                    cx.stop_propagation();
+                    this.open_menu(right_row.clone(), event.position, cx);
+                }),
+            )
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 cx.stop_propagation();
                 if let Some(index) = this.rows(cx).iter().position(|item| same_row(item, &pick)) {
