@@ -545,10 +545,13 @@ fn drop_at(s: &mut Settings, drag: TitleDrag, at: usize) -> Option<String> {
     let mut items = title_menu_layout::resolve(&s.title_menu);
     let name = match drag {
         TitleDrag::Bar(from) => {
+            // Name it before the move: a drop on the row's empty end has `at == len`,
+            // which is a slot, not an item, so indexing after the move panics there.
+            let name = items.get(from).copied().map(item_name)?;
             if !title_menu_layout::move_to(&mut items, from, at) {
                 return None;
             }
-            item_name(items[at])
+            name
         }
         TitleDrag::Palette(cmd) => {
             if !title_menu_layout::insert_cmd(&mut items, cmd, at) {
@@ -603,4 +606,52 @@ fn remove_sep_id(index: usize) -> &'static str {
         .get(index)
         .copied()
         .unwrap_or("toolbar-remove-sep-7")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(s: &Settings) -> Vec<TitleItem> {
+        title_menu_layout::resolve(&s.title_menu)
+    }
+
+    /// Dropping a row button on the empty space after the last card appends it.
+    /// `at == len` there, and reading the name back out of `items[at]` panicked.
+    #[test]
+    fn a_drop_on_the_empty_end_appends_without_panicking() {
+        let mut s = Settings::default();
+        let end = row(&s).len();
+        assert!(drop_at(&mut s, TitleDrag::Bar(0), end).is_some());
+        assert_eq!(
+            row(&s).last().copied(),
+            Some(TitleItem::Cmd(TitleCmd::NewFolder))
+        );
+    }
+
+    #[test]
+    fn drops_at_the_other_edges_stay_in_range() {
+        // Onto the first card, onto itself, and past the end.
+        let mut s = Settings::default();
+        assert!(drop_at(&mut s, TitleDrag::Bar(2), 0).is_some());
+        assert_eq!(
+            row(&s).first().copied(),
+            Some(TitleItem::Cmd(TitleCmd::Paste))
+        );
+        let before = s.title_menu.clone();
+        assert!(drop_at(&mut s, TitleDrag::Bar(0), 0).is_none());
+        assert_eq!(s.title_menu, before);
+        let end = row(&s).len();
+        assert!(drop_at(&mut s, TitleDrag::Bar(0), end + 5).is_none());
+        assert_eq!(s.title_menu, before);
+        // A palette button and a separator on the empty end append too.
+        assert!(drop_at(&mut s, TitleDrag::Palette(TitleCmd::CopyPath), end).is_some());
+        assert_eq!(
+            row(&s).last().copied(),
+            Some(TitleItem::Cmd(TitleCmd::CopyPath))
+        );
+        let end = row(&s).len();
+        assert!(drop_at(&mut s, TitleDrag::Separator, end).is_some());
+        assert_eq!(row(&s).last().copied(), Some(TitleItem::Separator));
+    }
 }
