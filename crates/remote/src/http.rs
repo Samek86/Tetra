@@ -289,18 +289,29 @@ impl Exchange {
         unsafe { WinHttpSendRequest(self.request.0, None, None, 0, total, 0) }
     }
 
-    /// Sends the next part of a streamed body.
+    /// Sends the next part of a streamed body, all of it: a partial write is followed up
+    /// with the rest rather than silently dropped.
     pub fn write(&self, chunk: &[u8]) -> windows::core::Result<()> {
-        let mut written = 0u32;
-        // SAFETY: valid request handle; the buffer is valid for the call.
-        unsafe {
-            WinHttpWriteData(
-                self.request.0,
-                Some(chunk.as_ptr().cast()),
-                u32::try_from(chunk.len()).unwrap_or(u32::MAX),
-                &raw mut written,
-            )
+        let mut rest = chunk;
+        while !rest.is_empty() {
+            let mut written = 0u32;
+            // SAFETY: valid request handle; the buffer is valid for the call.
+            unsafe {
+                WinHttpWriteData(
+                    self.request.0,
+                    Some(rest.as_ptr().cast()),
+                    u32::try_from(rest.len()).unwrap_or(u32::MAX),
+                    &raw mut written,
+                )?;
+            }
+            if written == 0 {
+                return Err(windows::core::Error::from_hresult(
+                    windows::Win32::Foundation::E_FAIL,
+                ));
+            }
+            rest = &rest[(written as usize).min(rest.len())..];
         }
+        Ok(())
     }
 
     /// Leaves redirects to the caller rather than WinHTTP following them itself.
@@ -512,7 +523,12 @@ impl WinHttp {
                 let mut buf = vec![0u8; CHUNK];
                 let mut sent = 0u64;
                 loop {
-                    let n = reader.read(&mut buf)?;
+                    // Never write past the declared length, however much the source grew.
+                    let room = usize::try_from((*len).saturating_sub(sent)).unwrap_or(usize::MAX);
+                    if room == 0 {
+                        break;
+                    }
+                    let n = reader.read(&mut buf[..room.min(CHUNK)])?;
                     if n == 0 {
                         break;
                     }
@@ -521,6 +537,13 @@ impl WinHttp {
                     if !progress(sent) {
                         return Err(RemoteError::Cancelled);
                     }
+                }
+                if sent != *len {
+                    // The source shrank under us: the server would wait for the rest until
+                    // its timeout, and the partial file must not pass for the whole one.
+                    return Err(RemoteError::Local(std::io::Error::from(
+                        std::io::ErrorKind::UnexpectedEof,
+                    )));
                 }
             }
         }

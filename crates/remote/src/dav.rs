@@ -6,7 +6,7 @@
 //! as plain base64.
 
 use std::io::{self, Read, Write};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use arke_core::remote::{RemoteUrl, Scheme};
 use arke_core::{Entry, EntryKind};
@@ -140,6 +140,10 @@ const DAV: &str = "DAV:";
 const PROPFIND_MAX: usize = 16 * 1024 * 1024;
 /// Most items one PROPFIND response may list.
 const PROPFIND_MAX_ITEMS: usize = 100_000;
+/// Longest one PROPFIND may take, redirects included. The transport's timeouts are per read,
+/// so a server dripping a byte at a time could otherwise hold the listing thread for as long
+/// as it likes; a real folder of [`PROPFIND_MAX`] bytes arrives far inside this.
+const PROPFIND_DEADLINE: Duration = Duration::from_secs(60);
 
 /// A `DAV:` element named `name`.
 fn is(n: &roxmltree::Node<'_, '_>, name: &str) -> bool {
@@ -311,6 +315,15 @@ impl DavClient {
     }
 
     fn propfind(&self, path: &str, depth: &str) -> RemoteResult<Vec<DavItem>> {
+        self.propfind_within(path, depth, PROPFIND_DEADLINE)
+    }
+
+    fn propfind_within(
+        &self,
+        path: &str,
+        depth: &str,
+        deadline: Duration,
+    ) -> RemoteResult<Vec<DavItem>> {
         let mut body = Vec::new();
         // One byte past the cap, so a body of exactly the cap still reads whole and anything
         // longer stops the transfer instead of growing without bound.
@@ -318,6 +331,9 @@ impl DavClient {
             out: &mut body,
             left: PROPFIND_MAX + 1,
         };
+        // The progress callback fires per chunk read, so refusing past the deadline cuts a
+        // slow drip off; a server that sends nothing at all is the transport's read timeout.
+        let started = Instant::now();
         let status = self.send(
             "PROPFIND",
             path,
@@ -328,7 +344,7 @@ impl DavClient {
             ],
             Body::Bytes(PROPFIND_BODY),
             &mut sink,
-            &mut |_| true,
+            &mut |_| started.elapsed() < deadline,
         );
         let status = match status {
             Ok(status) => status,
@@ -337,6 +353,8 @@ impl DavClient {
             {
                 return Err(RemoteError::Server(ServerReason::ReplyTooLarge));
             }
+            // Only the deadline above cancels a PROPFIND; the user never asked to.
+            Err(RemoteError::Cancelled) => return Err(RemoteError::Timeout),
             Err(e) => return Err(e),
         };
         self.status(status)?;
@@ -662,6 +680,32 @@ mod tests {
         assert!(matches!(
             dav.list("/"),
             Err(RemoteError::Server(ServerReason::ReplyTooLarge))
+        ));
+    }
+
+    #[test]
+    fn a_propfind_past_its_deadline_times_out() {
+        // A transport that drips one chunk and honours the progress callback, as WinHTTP does.
+        struct Drip;
+        impl Transport for Drip {
+            fn send(
+                &self,
+                _request: Request<'_>,
+                out: &mut dyn Write,
+                progress: Progress<'_>,
+            ) -> RemoteResult<u16> {
+                out.write_all(b"<multistatus")?;
+                if !progress(12) {
+                    return Err(RemoteError::Cancelled);
+                }
+                Ok(207)
+            }
+        }
+        let url = RemoteUrl::from_path(std::path::Path::new("https://h/")).unwrap();
+        let dav = DavClient::new(&url, None, Arc::new(Drip), false);
+        assert!(matches!(
+            dav.propfind_within("/", "1", Duration::ZERO),
+            Err(RemoteError::Timeout)
         ));
     }
 
