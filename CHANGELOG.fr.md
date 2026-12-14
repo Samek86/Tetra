@@ -2,6 +2,19 @@
 
 Généré par `cargo xtask version` à partir des fichiers de `.changeset/`. La version anglaise est [CHANGELOG.md](CHANGELOG.md).
 
+## 0.1.4 (2026-12-14)
+
+### Nouveautés
+
+- Les étiquettes peuvent être choisies sous forme de pastilles dans le panneau de recherche pour trouver les fichiers qui les portent toutes (comme `tag:nom`). Dans Paramètres › Général › Données des paramètres, les étiquettes peuvent être réinitialisées aux cinq valeurs par défaut ; une étiquette par défaut qu'un fichier porte déjà est conservée et toutes les autres sont supprimées.
+- Fermer un volet est plus simple : un × est fixe à l'extrémité droite de la barre d'adresse de chaque volet de dossier. Avec plusieurs volets, il ferme ce volet ; s'il est le seul de l'onglet, il ferme l'onglet. « Fermer le volet » a disparu de l'éditeur de barre d'outils.
+- La Corbeille du menu Ce PC de la barre des favoris propose désormais « Vider la Corbeille » dans son menu contextuel, avec confirmation préalable.
+
+### Corrections
+
+- Cinq étiquettes de départ (Important, Travail, Personnel, Terminé, Archive) sont créées la première fois, y compris pour un profil existant sans étiquette ; supprimées, elles ne reviennent pas. La zone de recherche trouve les fichiers étiquetés avec `tag:nom`, et un clic droit sur la marque Tetra dans la ligne de titre n'affiche plus de menu vide.
+- Faire glisser un bouton de la barre d'outils vers l'extrémité vide ne provoque plus de plantage.
+
 ## 0.1.3 (2026-12-14)
 
 ### Corrections

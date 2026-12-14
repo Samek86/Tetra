@@ -2,6 +2,19 @@
 
 Generado por `cargo xtask version` a partir de los archivos de `.changeset/`. La versión en inglés es [CHANGELOG.md](CHANGELOG.md).
 
+## 0.1.4 (2026-12-14)
+
+### Novedades
+
+- Las etiquetas se pueden elegir como chips en el panel de búsqueda para encontrar archivos que las tengan todas (igual que escribir `tag:nombre`). En Configuración › General › Datos de configuración se pueden restablecer las etiquetas a las cinco predeterminadas; una etiqueta predeterminada que un archivo ya tenga se conserva y las demás se eliminan.
+- Cerrar un panel es más fácil: hay una × fija en el extremo derecho de la barra de direcciones de cada panel de carpeta. Con varios paneles cierra ese panel; si es el único del tab, cierra el tab. «Cerrar panel» desapareció del editor de la barra de herramientas.
+- La Papelera de reciclaje del menú Este equipo de la barra de favoritos ahora ofrece «Vaciar la Papelera de reciclaje» en su menú contextual, pidiendo confirmación antes.
+
+### Correcciones
+
+- Se crean cinco etiquetas iniciales (Importante, Trabajo, Personal, Hecho, Archivo) la primera vez, también en un perfil existente sin etiquetas; si se borran no vuelven. El cuadro de búsqueda encuentra archivos etiquetados con `tag:nombre`, y hacer clic derecho en la marca de Tetra en la fila del título ya no muestra un menú vacío.
+- Arrastrar un botón de la barra de herramientas al extremo vacío ya no provoca un cierre inesperado.
+
 ## 0.1.3 (2026-12-14)
 
 ### Correcciones
