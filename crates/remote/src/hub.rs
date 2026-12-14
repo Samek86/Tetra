@@ -71,7 +71,7 @@ impl TransferSink for Capped {
         self.exceeded()
     }
     fn add_bytes(&self, n: u64) {
-        let _ = self.got.fetch_update(
+        let _ = self.got.try_update(
             std::sync::atomic::Ordering::Relaxed,
             std::sync::atomic::Ordering::Relaxed,
             |got| Some(got.saturating_add(n)),
