@@ -106,6 +106,7 @@ struct Commands {
     delete: bool,
     new_group: bool,
     move_to: bool,
+    empty_bin: bool,
 }
 
 impl Commands {
@@ -120,6 +121,7 @@ impl Commands {
             delete: false,
             new_group: false,
             move_to: false,
+            empty_bin: false,
         }
     }
 }
@@ -745,6 +747,7 @@ impl Workspace {
                     new_pane: true,
                     copy: true,
                     delete: *unpin,
+                    empty_bin: path_is_recycle(path),
                     ..Commands::none()
                 },
                 Some(ActOn::Path {
@@ -781,6 +784,7 @@ impl Workspace {
                         delete: true,
                         new_group: true,
                         move_to: true,
+                        empty_bin: path_is_recycle(&node.path_buf()),
                     }
                 };
                 self.command_rows(
@@ -904,6 +908,20 @@ impl Workspace {
                 commands.copy,
                 ws.clone(),
                 move |this, _, _, cx| this.copy_acted(act_copy.as_ref(), cx),
+            ));
+        }
+        if commands.empty_bin {
+            rows.push(cmd_row(
+                "bookmark-empty-bin",
+                t!("recycle.empty_bin").into_owned(),
+                Icon::Trash,
+                commands.empty_bin,
+                ws.clone(),
+                move |this, _, window, cx| {
+                    this.bookmarks.menu = None;
+                    // Asked first, exactly as the Recycle Bin page and the sidebar row do.
+                    this.ask_recycle_whole(crate::recycle_bin::Job::Purge, window, cx);
+                },
             ));
         }
         if commands.edit {
@@ -2199,5 +2217,18 @@ mod tests {
         assert_eq!(fit_count(&widths, px(200.), px(8.), px(32.)), 3);
         assert_eq!(fit_count(&widths, px(100.), px(8.), px(32.)), 1);
         assert_eq!(fit_count(&widths, px(30.), px(8.), px(32.)), 0);
+    }
+
+    #[test]
+    fn only_the_recycle_bin_offers_emptying() {
+        // The This PC menu's Recycle Bin row, whatever case the shell path arrives in.
+        assert!(path_is_recycle(Path::new(RECYCLE)));
+        assert!(path_is_recycle(Path::new(
+            "::{645ff040-5081-101b-9f08-00aa002f954e}"
+        )));
+        assert!(!path_is_recycle(Path::new(r"C:\")));
+        assert!(!path_is_recycle(Path::new(
+            "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}"
+        )));
     }
 }
