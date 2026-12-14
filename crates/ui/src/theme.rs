@@ -410,6 +410,84 @@ pub fn folder_tree_width() -> Pixels {
     })
 }
 
+/// Bookmarks tree column width at 100% scale. `0` is the default
+/// ([`BOOKMARKS_BAR_DEFAULT`]).
+pub const BOOKMARKS_BAR_DEFAULT: f32 = 220.;
+/// Narrowest bookmarks tree column, at 100% scale.
+pub const BOOKMARKS_BAR_MIN: f32 = 140.;
+/// Widest bookmarks tree column, at 100% scale.
+pub const BOOKMARKS_BAR_MAX: f32 = 480.;
+
+static BOOKMARKS_BAR_BASE: AtomicU32 = AtomicU32::new(0);
+static BOOKMARKS_BAR_LEFT: AtomicBool = AtomicBool::new(false);
+static BOOKMARKS_BAR_RIGHT: AtomicBool = AtomicBool::new(false);
+
+/// The dragged bookmarks-tree width at 100% (0 when it is the default), clamped to
+/// [`BOOKMARKS_BAR_MIN`]..=[`BOOKMARKS_BAR_MAX`]. A non-finite or non-positive value is the
+/// default.
+pub fn clamp_bookmarks_bar(dip: f32) -> f32 {
+    if !dip.is_finite() || dip <= 0. {
+        0.
+    } else {
+        dip.clamp(BOOKMARKS_BAR_MIN, BOOKMARKS_BAR_MAX)
+    }
+}
+
+/// Sets the dragged bookmarks-tree width (at 100%). Returns whether it changed.
+pub fn set_bookmarks_bar_base(base: f32) -> bool {
+    let bits = clamp_bookmarks_bar(base).to_bits();
+    if BOOKMARKS_BAR_BASE.swap(bits, Ordering::Relaxed) == bits {
+        return false;
+    }
+    LOOK.fetch_add(1, Ordering::Relaxed);
+    true
+}
+
+/// The dragged bookmarks-tree width at 100% (0 when it is the default).
+pub fn bookmarks_bar_base() -> f32 {
+    f32::from_bits(BOOKMARKS_BAR_BASE.load(Ordering::Relaxed))
+}
+
+/// Places the bookmarks tree on the left or right of the body, or neither for the top bar.
+/// Returns whether it changed.
+pub fn set_bookmarks_bar_sides(left: bool, right: bool) -> bool {
+    let was_left = BOOKMARKS_BAR_LEFT.swap(left, Ordering::Relaxed);
+    let was_right = BOOKMARKS_BAR_RIGHT.swap(right, Ordering::Relaxed);
+    if was_left == left && was_right == right {
+        return false;
+    }
+    LOOK.fetch_add(1, Ordering::Relaxed);
+    true
+}
+
+/// Width of the bookmarks tree column now, whatever side it is on.
+pub fn bookmarks_bar_width() -> Pixels {
+    let bits = BOOKMARKS_BAR_BASE.load(Ordering::Relaxed);
+    scaled_px(if bits == 0 {
+        BOOKMARKS_BAR_DEFAULT
+    } else {
+        f32::from_bits(bits)
+    })
+}
+
+/// The bookmarks tree's width when it is on the left, 0 otherwise: the panes start past it.
+pub fn bookmarks_bar_left_width() -> Pixels {
+    if BOOKMARKS_BAR_LEFT.load(Ordering::Relaxed) {
+        bookmarks_bar_width()
+    } else {
+        px(0.)
+    }
+}
+
+/// The bookmarks tree's width when it is on the right, 0 otherwise: the panes stop before it.
+pub fn bookmarks_bar_right_width() -> Pixels {
+    if BOOKMARKS_BAR_RIGHT.load(Ordering::Relaxed) {
+        bookmarks_bar_width()
+    } else {
+        px(0.)
+    }
+}
+
 /// Where the left column ends: the vertical tab column, or the sidebar / its rail or gap.
 pub fn left_column_width() -> Pixels {
     if tab_column_open() {
@@ -421,9 +499,10 @@ pub fn left_column_width() -> Pixels {
 
 /// Where the panes start. Vertical tabs: the tab column is the whole left side.
 /// Horizontal tabs or a collapsed sidebar: the favorites column or the rail. The folder tree
-/// column, when open, is between that and the panes.
+/// column, when open, is between that and the panes, and the bookmarks tree, when it is on the
+/// left, is before them all.
 pub fn columns_width() -> Pixels {
-    left_column_width() + folder_tree_width()
+    bookmarks_bar_left_width() + left_column_width() + folder_tree_width()
 }
 
 /// A tab preset as an opaque color.

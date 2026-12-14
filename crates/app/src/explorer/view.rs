@@ -196,8 +196,11 @@ impl Explorer {
         self.measured.screen = (window.viewport_size(), window.scale_factor());
         let window_w = window.viewport_size().width;
         // A split tab's shared preview takes its room first; the panes share the rest.
-        self.measured.paper_width =
-            (window_w - theme::columns_width() - self.pane.reserve) * self.pane.share;
+        self.measured.paper_width = (window_w
+            - theme::columns_width()
+            - theme::bookmarks_bar_right_width()
+            - self.pane.reserve)
+            * self.pane.share;
         self.measured.bar_width = self.measured.paper_width
             + if self.pane.trailing {
                 self.pane.reserve

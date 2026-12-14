@@ -13,7 +13,7 @@ use rust_i18n::t;
 use super::rows::{card, choice, switch};
 use super::{Page, SettingsPanel};
 use crate::assets::Icon;
-use crate::settings::{LastTabAction, NewTabAction, TabLayout};
+use crate::settings::{BookmarksBarPlace, LastTabAction, NewTabAction, TabLayout};
 
 /// Side or top.
 pub(super) fn tab_layout_options() -> [(TabLayout, Cow<'static, str>); 2] {
@@ -105,6 +105,30 @@ pub(super) fn show_bookmarks_bar(p: &Page<'_>, _: &mut Context<SettingsPanel>) -
         switch("show-bookmarks-bar", p.s.show_bookmarks_bar, |st| {
             st.show_bookmarks_bar = !st.show_bookmarks_bar;
         }),
+    )
+}
+
+/// Where the bookmarks bar sits: across the top, or as a tree column on either side.
+pub(super) fn bookmarks_bar_place_options() -> [(BookmarksBarPlace, Cow<'static, str>); 3] {
+    [
+        (BookmarksBarPlace::Top, t!("settings.bookmarks_bar_top")),
+        (BookmarksBarPlace::Left, t!("settings.bookmarks_bar_left")),
+        (BookmarksBarPlace::Right, t!("settings.bookmarks_bar_right")),
+    ]
+}
+
+pub(super) fn bookmarks_bar_place(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::Pin,
+        t!("settings.bookmarks_bar_place"),
+        None,
+        choice(
+            "bookmarks-bar-place",
+            &bookmarks_bar_place_options(),
+            p.s.bookmarks_bar_place,
+            |st, v| st.bookmarks_bar_place = v,
+            p.ui,
+        ),
     )
 }
 

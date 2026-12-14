@@ -213,6 +213,20 @@ pub(crate) enum TabLayout {
     Horizontal,
 }
 
+/// Where the favorites (bookmarks) bar is drawn. `Top` is the horizontal bar; the sidebar
+/// choices are a vertical tree column on that side of the window.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum BookmarksBarPlace {
+    /// The horizontal bar under the title bar.
+    #[default]
+    Top,
+    /// A tree column left of the vertical tab column.
+    Left,
+    /// A tree column at the window's right edge.
+    Right,
+}
+
 /// Where the navigation group (back, forward, refresh, edit layout) is drawn (#707). Not in the
 /// title bar: there it would take the tabs' room, and the sidebar's top row is in that band
 /// already.
@@ -1048,6 +1062,14 @@ pub(crate) struct Settings {
     pub(crate) bookmarks: Option<Vec<crate::bookmarks::Bookmark>>,
     /// The bookmarks bar is drawn. A file without the key keeps it on.
     pub(crate) show_bookmarks_bar: bool,
+    /// Where the bookmarks bar is drawn: the top bar or a tree column on either side.
+    pub(crate) bookmarks_bar_place: BookmarksBarPlace,
+    /// Dragged bookmarks tree width at 100% scale; 0 is the default (220). Clamped to 140..=480
+    /// when applied.
+    pub(crate) bookmarks_bar_width: f32,
+    /// Quick access, This PC and Network expanded in the bookmarks tree column. The user
+    /// groups keep their state in each bookmark's `open`.
+    pub(crate) bookmarks_tree_fixed_open: [bool; 3],
     pub(crate) theme: ThemeMode,
     /// Background of the dark theme.
     pub(crate) dark_shade: DarkShade,
@@ -1393,6 +1415,9 @@ impl Default for Settings {
             favorite_names: crate::place_names::Names::new(),
             bookmarks: None,
             show_bookmarks_bar: true,
+            bookmarks_bar_place: BookmarksBarPlace::default(),
+            bookmarks_bar_width: 0.,
+            bookmarks_tree_fixed_open: [false; 3],
             theme: ThemeMode::default(),
             accent: Accent::default(),
             tint: Tint::default(),
@@ -5268,5 +5293,24 @@ mod tests {
         let back: Settings = serde_json::from_value(saved).unwrap();
         assert!(back.show_folder_tree);
         assert!((back.folder_tree_width - 300.).abs() < 1e-3);
+    }
+
+    /// The bookmarks bar is on top at the default width until the user moves or resizes it.
+    #[test]
+    fn the_bookmarks_bar_place_round_trips() {
+        let old: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(old.bookmarks_bar_place, BookmarksBarPlace::Top);
+        assert_eq!(old.bookmarks_bar_width, 0.);
+        let settings = Settings {
+            bookmarks_bar_place: BookmarksBarPlace::Left,
+            bookmarks_bar_width: 300.,
+            ..Settings::default()
+        };
+        let saved = serde_json::to_value(&settings).unwrap();
+        assert_eq!(saved["bookmarks_bar_place"], "left");
+        assert_eq!(saved["bookmarks_bar_width"], 300.);
+        let back: Settings = serde_json::from_value(saved).unwrap();
+        assert_eq!(back.bookmarks_bar_place, BookmarksBarPlace::Left);
+        assert!((back.bookmarks_bar_width - 300.).abs() < 1e-3);
     }
 }

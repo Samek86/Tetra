@@ -54,6 +54,13 @@ pub(crate) fn apply_theme(window: &mut Window, cx: &mut App) {
     );
     theme::set_folder_tree_base(look.folder_tree_width);
     theme::set_folder_tree_open(look.show_folder_tree);
+    theme::set_bookmarks_bar_base(look.bookmarks_bar_width);
+    let tree = look.show_bookmarks_bar
+        && look.bookmarks_bar_place != crate::settings::BookmarksBarPlace::Top;
+    theme::set_bookmarks_bar_sides(
+        tree && look.bookmarks_bar_place == crate::settings::BookmarksBarPlace::Left,
+        tree && look.bookmarks_bar_place == crate::settings::BookmarksBarPlace::Right,
+    );
     theme::set_density(look.density);
     theme::set_backdrop(look.background_image.clone().map(|path| {
         (

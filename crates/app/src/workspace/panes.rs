@@ -604,7 +604,7 @@ impl Workspace {
 
     /// Content area width (right of the sidebar), from the last painted viewport width.
     fn panes_width_hint(&self) -> gpui::Pixels {
-        self.last_viewport_width - theme::columns_width()
+        self.last_viewport_width - theme::columns_width() - theme::bookmarks_bar_right_width()
     }
 
     /// Tab `tab_ix` is already open on `paths[0]`. Opens the rest, up to four, and sets `grid`.

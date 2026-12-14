@@ -293,6 +293,11 @@ impl Workspace {
                     s.update(|st| st.tab_layout = layout, cx);
                 });
             }
+            SidebarAction::SetBookmarksBarPlace { place, .. } => {
+                SettingsStore::global(cx).update(cx, |s, cx| {
+                    s.update(|st| st.bookmarks_bar_place = place, cx);
+                });
+            }
             SidebarAction::GearTakeover { .. } => {
                 SettingsStore::global(cx).update(cx, |s, cx| {
                     s.update(

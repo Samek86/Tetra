@@ -22,7 +22,7 @@ use crate::components::{IconButton, IconButtonSize, MenuRow};
 use crate::explorer::drop_policy::Target as DropTarget;
 use crate::explorer::{Added, DropPlace, TakesDrops as _};
 use crate::place_names::{self, Names};
-use crate::settings::SettingsStore;
+use crate::settings::{BookmarksBarPlace, SettingsStore};
 use crate::shell::PlaceKind;
 use crate::text_input::TextInput;
 use crate::theme;
@@ -30,6 +30,8 @@ use crate::workspace::Workspace;
 
 use super::bookmark_manager::ManagerRequest;
 
+#[path = "bookmarks_tree.rs"]
+mod bookmarks_tree;
 #[derive(Clone)]
 enum Slot {
     Quick,
@@ -189,8 +191,25 @@ impl Workspace {
         self.bookmarks.menu = None;
     }
 
-    pub(super) fn bookmarks_bar_shown(cx: &App) -> bool {
+    pub(super) fn bookmarks_bar_place(cx: &App) -> BookmarksBarPlace {
+        SettingsStore::try_global(cx).map_or(BookmarksBarPlace::Top, |store| {
+            store.read(cx).settings.bookmarks_bar_place
+        })
+    }
+
+    /// The Ctrl+Shift+B switch, whatever the placement.
+    fn bookmarks_enabled(cx: &App) -> bool {
         SettingsStore::try_global(cx).is_none_or(|store| store.read(cx).settings.show_bookmarks_bar)
+    }
+
+    /// The horizontal bar: only in the Top placement.
+    pub(super) fn bookmarks_bar_shown(cx: &App) -> bool {
+        Self::bookmarks_enabled(cx) && Self::bookmarks_bar_place(cx) == BookmarksBarPlace::Top
+    }
+
+    /// The tree column: in either sidebar placement, and hidden by Ctrl+Shift+B like the bar.
+    pub(super) fn bookmarks_tree_shown(cx: &App) -> bool {
+        Self::bookmarks_enabled(cx) && Self::bookmarks_bar_place(cx) != BookmarksBarPlace::Top
     }
 
     /// Fills the tree once from the old favorites, after the settings file has loaded.

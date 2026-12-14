@@ -1009,6 +1009,17 @@ pub(super) static ROWS: &[Row] = &[
     .words(&["settings.words_show_bookmarks_bar"])
     .holds(on_off!(show_bookmarks_bar)),
     Row::new(
+        (P::SidebarHome, G::Sidebar, 6),
+        "bookmarks-bar-place",
+        "settings.bookmarks_bar_place",
+        tabs_sidebar::bookmarks_bar_place,
+    )
+    .words(&["settings.words_bookmarks_bar_place"])
+    .holds(plain!(bookmarks_bar_place, |s| label_of(
+        &tabs_sidebar::bookmarks_bar_place_options(),
+        &s.bookmarks_bar_place
+    ))),
+    Row::new(
         (P::SidebarHome, G::Sidebar, 10),
         "sidebar-peek",
         "settings.sidebar_peek",

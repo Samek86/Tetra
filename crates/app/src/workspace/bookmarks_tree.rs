@@ -1,0 +1,413 @@
+//! The bookmarks bar as a tree column: the sidebar placements of `bookmarks_bar_place`.
+//!
+//! The roots are the bar's slots: Quick access, This PC, Network, then the user's groups and
+//! links. User groups expand and collapse through `Bookmark::open`, so the tree, the bar's
+//! menus and the bookmark manager all share one persisted state. The fixed roots have no
+//! bookmark node, so their expansion is kept in `bookmarks_tree_fixed_open` instead.
+
+use gpui::{
+    AnyElement, ClickEvent, Context, MouseButton, MouseDownEvent, SharedString, Window, div, svg,
+};
+
+use crate::bookmarks::{self, Bookmark};
+use crate::theme;
+
+use super::*;
+
+impl Workspace {
+    /// The vertical tree column (`render_body`). Full body height; the column scrolls itself.
+    pub(crate) fn render_bookmarks_tree(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let tree = tree_of(cx);
+        let icons = self.own_file_icons(&tree, window.scale_factor(), cx);
+        let fixed = [
+            (
+                t!("bookmarks.quick_access").into_owned(),
+                Icon::Pin,
+                quick_links(cx),
+                true,
+            ),
+            (
+                t!("sidebar.this_pc").into_owned(),
+                Icon::Drive,
+                self.pc_entries(cx),
+                false,
+            ),
+            (
+                t!("sidebar.network").into_owned(),
+                Icon::NetDrive,
+                self.network_entries(cx),
+                false,
+            ),
+        ];
+        let fixed_open = SettingsStore::try_global(cx).map_or([false; 3], |store| {
+            store.read(cx).settings.bookmarks_tree_fixed_open
+        });
+        let mut rows = Vec::new();
+        for (index, (label, icon, links, unpin)) in fixed.iter().enumerate() {
+            rows.push(self.fixed_tree_row(index, label, *icon, links, fixed_open[index], cx));
+            if fixed_open[index] {
+                rows.extend(
+                    links
+                        .iter()
+                        .enumerate()
+                        .map(|(child, link)| fixed_link_row(index, child, link, *unpin, cx)),
+                );
+            }
+        }
+        for (index, node) in tree.iter().enumerate() {
+            self.user_tree_rows(&mut rows, &[index], 0, node, &icons, cx);
+        }
+        div()
+            .id("bookmarks-tree")
+            .debug_selector(|| "bookmarks-tree".to_owned())
+            .a11y(
+                gpui::Role::Tree,
+                t!("bookmarks.manager_root").into_owned(),
+            )
+            .flex()
+            .flex_col()
+            .size_full()
+            .overflow_y_scroll()
+            .bg(theme::frame())
+            .pt(theme::s_4())
+            .px(theme::s_4())
+            .child(tree_header(cx))
+            .children(rows)
+            // Empty space keeps the bar's own menu.
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|this, event: &MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
+                    this.open_menu(PanelKind::Context(Target::Empty), event.position, cx);
+                }),
+            )
+            .into_any_element()
+    }
+
+    fn fixed_tree_row(
+        &self,
+        index: usize,
+        label: &str,
+        icon: Icon,
+        links: &[LinkItem],
+        expanded: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let key = SharedString::from(format!("bookmark-tree-fixed-{index}"));
+        let mut row = div()
+            .id(key.clone())
+            .debug_selector({
+                let key = key.clone();
+                move || key.to_string()
+            })
+            .a11y(gpui::Role::TreeItem, label.to_owned())
+            .aria_level(0)
+            .when(!links.is_empty(), |row| row.aria_expanded(expanded))
+            .a11y_tree_row(Some(&key), None)
+            .relative()
+            .h(theme::h_row_side())
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(theme::s_4())
+            .pl(theme::s_4())
+            .pr(theme::s_8())
+            .rounded(theme::r_8())
+            .cursor_pointer()
+            .hover(|style| style.bg(theme::wash()))
+            .child(if links.is_empty() {
+                tree_spacer()
+            } else {
+                tree_chevron(expanded)
+            })
+            .child(one_color(icon))
+            .child(tree_label(label.to_owned()))
+            .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
+                SettingsStore::global(cx).update(cx, |store, cx| {
+                    store.update(
+                        |settings| {
+                            settings.bookmarks_tree_fixed_open[index] =
+                                !settings.bookmarks_tree_fixed_open[index];
+                        },
+                        cx,
+                    );
+                });
+                cx.notify();
+            }))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
+                    this.open_menu(PanelKind::Context(fixed_target(index)), event.position, cx);
+                }),
+            );
+        if index == 0 {
+            // Quick access takes a dropped favorite, as the bar's Quick access chip does.
+            row = row
+                .drop_target(bookmark_drop(
+                    DropAt::Quick,
+                    "bookmark-tree-quick-drop",
+                    cx.weak_entity(),
+                ))
+                .on_drop(cx.listener(|this, drag: &NodeDrag, _, cx| {
+                    this.pin_bookmark(&drag.id, cx);
+                }));
+        }
+        row.into_any_element()
+    }
+
+    fn user_tree_rows(
+        &self,
+        out: &mut Vec<AnyElement>,
+        id: &[usize],
+        depth: usize,
+        node: &Bookmark,
+        icons: &std::collections::HashMap<String, std::sync::Arc<gpui::RenderImage>>,
+        cx: &mut Context<Self>,
+    ) {
+        let group = node.is_group();
+        let expanded = group && node.open;
+        out.push(self.user_tree_row(id, depth, node, group, expanded, icons, cx));
+        if !expanded {
+            return;
+        }
+        for (index, child) in node.children.iter().enumerate() {
+            let mut child_id = id.to_vec();
+            child_id.push(index);
+            self.user_tree_rows(out, &child_id, depth + 1, child, icons, cx);
+        }
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "a tree row needs its node, depth, icon set and expansion state"
+    )]
+    fn user_tree_row(
+        &self,
+        id: &[usize],
+        depth: usize,
+        node: &Bookmark,
+        group: bool,
+        expanded: bool,
+        icons: &std::collections::HashMap<String, std::sync::Arc<gpui::RenderImage>>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let label = node_label(node);
+        let key = SharedString::from(format!("bookmark-tree-node-{}", id_key(id)));
+        let parent = id.split_last().map(|(_, parent)| {
+            SharedString::from(format!("bookmark-tree-node-{}", id_key(parent)))
+        });
+        let indent = theme::scaled_px(16.) * depth as f32;
+        let click_id = id.to_vec();
+        let menu_id = id.to_vec();
+        let middle_id = id.to_vec();
+        let drag_id = id.to_vec();
+        let drop_id = id.to_vec();
+        let (drop_parent, drop_at) = if group {
+            (id.to_vec(), usize::MAX)
+        } else {
+            after_of(id)
+        };
+        let mut row = div()
+            .id(key.clone())
+            .debug_selector({
+                let key = key.clone();
+                move || key.to_string()
+            })
+            .a11y(gpui::Role::TreeItem, label.clone())
+            .aria_level(depth)
+            .when(group, |row| row.aria_expanded(expanded))
+            .a11y_tree_row(Some(&key), parent.as_ref())
+            .relative()
+            .h(theme::h_row_side())
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(theme::s_4())
+            .pl(indent + theme::s_4())
+            .pr(theme::s_8())
+            .rounded(theme::r_8())
+            .cursor_pointer()
+            .hover(|style| style.bg(theme::wash()))
+            .child(if group {
+                tree_chevron(expanded)
+            } else {
+                tree_spacer()
+            })
+            .child(bookmark_icons::node_icon(node, icon_of(icons, node)))
+            .child(tree_label(label))
+            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                cx.stop_propagation();
+                if group {
+                    toggle_user_group(this, &click_id, cx);
+                } else {
+                    this.open_id(&click_id, event.modifiers().control, window, cx);
+                }
+            }))
+            .on_mouse_down(
+                MouseButton::Middle,
+                cx.listener(move |this, _: &MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    if !group {
+                        this.open_id(&middle_id, true, window, cx);
+                    }
+                }),
+            )
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
+                    this.open_menu(
+                        PanelKind::Context(Target::User(menu_id.clone())),
+                        event.position,
+                        cx,
+                    );
+                }),
+            );
+        // The same drag and drop targets as the bar's chips and menu rows.
+        row = row
+            .drop_target(bookmark_drop(
+                DropAt::User {
+                    parent: drop_parent,
+                    at: drop_at,
+                },
+                format!("bookmark-tree-drop-{}", id_key(id)),
+                cx.weak_entity(),
+            ))
+            .on_drag(NodeDrag { id: drag_id }, |_, _, _, cx| cx.new(|_| DragChip))
+            .on_drop(cx.listener(move |this, drag: &NodeDrag, _, cx| {
+                let onto = drop_id.clone();
+                this.move_bookmark(&drag.id, &onto, if group { 1 } else { 2 }, cx);
+            }));
+        row.into_any_element()
+    }
+}
+
+/// The star at the top, as on the horizontal bar, with the tree's name beside it.
+fn tree_header(cx: &mut Context<Workspace>) -> AnyElement {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(theme::s_4())
+        .h(theme::h_row_side())
+        .px(theme::s_4())
+        .child(Workspace::manage_star(cx))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .text_size(theme::fs_14())
+                .text_color(theme::text_muted())
+                .child(t!("bookmarks.manager_root").into_owned()),
+        )
+        .into_any_element()
+}
+
+fn fixed_link_row(
+    parent: usize,
+    index: usize,
+    link: &LinkItem,
+    unpin: bool,
+    cx: &mut Context<Workspace>,
+) -> AnyElement {
+    let key = SharedString::from(format!("bookmark-tree-link-{parent}-{index}"));
+    let parent_key = SharedString::from(format!("bookmark-tree-fixed-{parent}"));
+    let path = link.path.clone();
+    let menu_path = link.path.clone();
+    let label = link.label.clone();
+    div()
+        .id(key.clone())
+        .debug_selector({
+            let key = key.clone();
+            move || key.to_string()
+        })
+        .a11y(gpui::Role::TreeItem, label.clone())
+        .aria_level(1)
+        .a11y_tree_row(Some(&key), Some(&parent_key))
+        .h(theme::h_row_side())
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(theme::s_4())
+        .pl(theme::scaled_px(16.) + theme::s_4())
+        .pr(theme::s_8())
+        .rounded(theme::r_8())
+        .cursor_pointer()
+        .hover(|style| style.bg(theme::wash()))
+        .child(tree_spacer())
+        .child(crate::assets::tinted(
+            link.icon,
+            theme::icon(),
+            theme::text_muted(),
+        ))
+        .child(tree_label(label))
+        .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+            cx.stop_propagation();
+            this.open_path(path.clone(), event.modifiers().control, window, cx);
+        }))
+        .on_mouse_down(
+            MouseButton::Right,
+            cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                cx.stop_propagation();
+                this.open_menu(
+                    PanelKind::Context(Target::Path {
+                        path: menu_path.clone(),
+                        unpin,
+                    }),
+                    event.position,
+                    cx,
+                );
+            }),
+        )
+        .into_any_element()
+}
+
+fn fixed_target(index: usize) -> Target {
+    match index {
+        0 => Target::Quick,
+        1 => Target::Pc,
+        _ => Target::Network,
+    }
+}
+
+fn toggle_user_group(ws: &mut Workspace, id: &[usize], cx: &mut Context<Workspace>) {
+    let open = bookmarks::node_ref(&bookmarks::load(cx), id).is_some_and(|node| !node.open);
+    ws.with_bookmarks(cx, |tree| {
+        bookmarks::set_open(tree, id, open);
+    });
+    cx.notify();
+}
+
+fn tree_chevron(expanded: bool) -> AnyElement {
+    svg()
+        .path(Icon::ChevronRight.path())
+        .size(theme::icon_sm())
+        .flex_none()
+        .text_color(theme::text_subtle())
+        .with_transformation(gpui::Transformation::rotate(gpui::percentage(
+            if expanded { 0.25 } else { 0. },
+        )))
+        .into_any_element()
+}
+
+fn tree_spacer() -> AnyElement {
+    div().w(theme::icon_sm()).flex_none().into_any_element()
+}
+
+fn tree_label(label: String) -> AnyElement {
+    div()
+        .flex_1()
+        .min_w_0()
+        .truncate()
+        .pl(theme::s_4())
+        .text_size(theme::fs_14())
+        .text_color(theme::text())
+        .child(label)
+        .into_any_element()
+}
