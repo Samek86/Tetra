@@ -103,6 +103,15 @@ pub(crate) fn answer_taken_over(
         let _ = request.reply.send(false);
         return;
     }
+    if request.early && request.reply.is_disconnected() {
+        // The takeover thread waited in vain and gave the folder back to File Explorer;
+        // opening it here too would show it twice.
+        log::info!(
+            "takeover: {:?} answered too late: File Explorer has it",
+            request.target
+        );
+        return;
+    }
     if !request.unchecked {
         let opened = open_taken_over(cx, services, &request);
         let _ = request.reply.send(opened);

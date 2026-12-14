@@ -41,7 +41,9 @@
 //! request says it is unchecked. Arke then looks at it off the UI thread and opens it only if it is
 //! a folder and the request is still awaited; anything else (missing, a file, an unreachable server,
 //! credentials needed) is answered `false`, and the folder goes back to File Explorer, which shows
-//! its own prompt or error. No answer within [`OPEN_TIMEOUT`] counts as a failure for these, too.
+//! its own prompt or error. No answer within [`OPEN_TIMEOUT`] counts as a failure for every
+//! early request, local or network: the launcher is already ended, so the folder is given
+//! back rather than dropped.
 //!
 //! Left alone: File Explorer opened on purpose (a window at Home or This PC: the taskbar, Start or a
 //! bare `explorer.exe`), windows opened while Shift is held, windows of elevated processes, windows Arke
@@ -54,7 +56,6 @@
 
 use std::cell::RefCell;
 use std::collections::HashSet;
-use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, LazyLock};
@@ -77,7 +78,9 @@ use windows::Win32::System::Com::{
     IServiceProvider,
 };
 use windows::Win32::System::Com::{DISPATCH_FLAGS, DISPPARAMS, EXCEPINFO, ITypeInfo};
-use windows::Win32::System::SystemInformation::GetSystemTimePreciseAsFileTime;
+use windows::Win32::System::SystemInformation::{
+    GetSystemTimePreciseAsFileTime, GetWindowsDirectoryW,
+};
 use windows::Win32::System::SystemServices::{SFGAO_FILESYSTEM, SFGAO_STREAM};
 use windows::Win32::System::Threading::{
     GetCurrentProcess, GetCurrentThreadId, GetExitCodeProcess, GetProcessTimes, INFINITE,
@@ -1002,9 +1005,6 @@ struct Pending {
     select: Vec<String>,
     reply: flume::Receiver<bool>,
     since: Instant,
-    /// A network folder nobody looked at ([`OpenRequest::unchecked`]): no answer in time gives it
-    /// back to File Explorer instead of leaving it to Arke.
-    unchecked: bool,
 }
 
 /// Unhooks and drops the state when the takeover thread ends: every exit wait is unregistered
@@ -1136,8 +1136,17 @@ fn start_early(tx: &flume::Sender<OpenRequest>, test_root: Option<PathBuf>) -> O
         log::info!("takeover: early path off (ARKE_EARLY_TAKEOVER=0)");
         return None;
     }
-    let root = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
-    let mut windows_dir: Vec<u16> = root.encode_wide().map(lower).collect();
+    // From the API, not the `SystemRoot` environment variable: whoever controls Arke's
+    // environment must not be able to redirect which `explorer.exe` is trusted (and ended).
+    let mut root = vec![0u16; 512];
+    // SAFETY: the buffer is valid for its whole length, which the wrapper passes as the size.
+    let len = unsafe { GetWindowsDirectoryW(Some(&mut root)) } as usize;
+    if len == 0 || len >= root.len() {
+        log::warn!("takeover: early path off: no Windows directory");
+        return None;
+    }
+    root.truncate(len);
+    let mut windows_dir: Vec<u16> = root.into_iter().map(lower).collect();
     while windows_dir.last() == Some(&u16::from(b'\\')) {
         windows_dir.pop();
     }
@@ -1441,15 +1450,14 @@ impl Early {
             select,
             reply: answer,
             since: Instant::now(),
-            unchecked,
         });
         true
     }
 
-    /// Takes Arke's answers; returns what Arke could not open. A request with no answer in time is
-    /// dropped (Arke is only slow to open a local folder), unless it is an unchecked network
-    /// folder: that goes back to File Explorer, and dropping its receiver tells Arke not to open
-    /// it any more.
+    /// Takes Arke's answers; returns what Arke could not open. A request with no answer in
+    /// time goes back to File Explorer, local or network: its launcher was already ended, so
+    /// dropping it would lose the folder entirely when Arke is hung, crashing or shutting
+    /// down. Dropping its receiver tells Arke not to open it any more.
     fn poll(&mut self, now: Instant) -> Vec<(Target, Vec<String>)> {
         let mut failed = Vec::new();
         self.pending.retain(|p| match p.reply.try_recv() {
@@ -1460,15 +1468,13 @@ impl Early {
             }
             Err(flume::TryRecvError::Empty) => {
                 let waiting = now.duration_since(p.since) <= OPEN_TIMEOUT;
-                if !waiting && p.unchecked {
+                if !waiting {
                     log::info!(
-                        "takeover: early: no answer from Arke in time for network folder {:?}, \
+                        "takeover: early: no answer from Arke in time for {:?}, \
                          giving it back to File Explorer",
                         p.target
                     );
                     failed.push((p.target.clone(), p.select.clone()));
-                } else if !waiting {
-                    log::info!("takeover: early: no answer from Arke for {:?}", p.target);
                 }
                 waiting
             }
@@ -2103,7 +2109,6 @@ mod tests {
             select: vec!["a.txt".to_owned()],
             reply: answer,
             since,
-            unchecked: false,
         };
         (pending, reply)
     }
@@ -2140,7 +2145,7 @@ mod tests {
     }
 
     #[test]
-    fn opened_or_unanswered_requests_are_not_given_back() {
+    fn opened_requests_are_not_given_back_but_unanswered_ones_are() {
         let (mut early, _rx) = early();
         let t0 = Instant::now();
         let opened = Target::RecycleBin;
@@ -2155,33 +2160,46 @@ mod tests {
         assert!(opened_reply.send(true).is_ok());
         drop(gone_reply);
         let failed = early.poll(t0 + OPEN_TIMEOUT + Duration::from_millis(1));
-        assert_eq!(failed, vec![(gone.clone(), vec!["a.txt".to_owned()])]);
+        assert_eq!(
+            failed,
+            vec![
+                (silent.clone(), vec!["a.txt".to_owned()]),
+                (gone.clone(), vec!["a.txt".to_owned()]),
+            ],
+            "unanswered in time is given back too: its launcher is already ended"
+        );
         assert!(early.pending.is_empty());
         assert!(!early.given_back.take(&opened));
-        assert!(!early.given_back.take(&silent));
+        assert!(early.given_back.take(&silent), "given back, not dropped");
         assert!(early.given_back.take(&gone), "Arke dropped it: given back");
     }
 
-    /// #285: a network folder nobody looked at that Arke doesn't answer in time goes back to File
-    /// Explorer (a sleeping server is then File Explorer's to wait on); a local one is only
-    /// dropped, as before. Dropping the pending request tells Arke not to open it any more.
+    /// #285: a folder Arke doesn't answer in time goes back to File Explorer, network or
+    /// local (a sleeping server is then File Explorer's to wait on; a hung Arke must not lose
+    /// a local folder whose launcher was ended). Dropping the pending request tells Arke not
+    /// to open it any more.
     #[test]
     fn an_unchecked_request_without_an_answer_in_time_is_given_back() {
         let (mut early, _rx) = early();
         let t0 = Instant::now();
         let network = Target::Folder(PathBuf::from(r"\\nas\share\pic"));
         let local = Target::Folder(PathBuf::from(r"C:\Slow"));
-        let (mut p, network_reply) = pending(&network, t0);
-        p.unchecked = true;
+        let (p, network_reply) = pending(&network, t0);
         early.pending.push(p);
         let (p, local_reply) = pending(&local, t0);
         early.pending.push(p);
         assert!(early.poll(t0 + OPEN_TIMEOUT).is_empty(), "still waiting");
         let failed = early.poll(t0 + OPEN_TIMEOUT + Duration::from_millis(1));
-        assert_eq!(failed, vec![(network.clone(), vec!["a.txt".to_owned()])]);
+        assert_eq!(
+            failed,
+            vec![
+                (network.clone(), vec!["a.txt".to_owned()]),
+                (local.clone(), vec!["a.txt".to_owned()]),
+            ]
+        );
         assert!(early.pending.is_empty());
         assert!(early.given_back.take(&network), "given back");
-        assert!(!early.given_back.take(&local), "only dropped");
+        assert!(early.given_back.take(&local), "given back, not dropped");
         assert!(network_reply.is_disconnected(), "Arke sees nobody waits");
         assert!(local_reply.is_disconnected());
     }
