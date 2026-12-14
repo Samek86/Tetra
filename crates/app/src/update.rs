@@ -2192,8 +2192,8 @@ mod tests {
                   {{"tag_name":"v0.2.0","draft":false,"body":"","html_url":"p",
                    "assets":[
                      {{"name":"tetra-0.2.0.exe","browser_download_url":"{exe}","size":2}},
-                     {{"name":"tetra-0.2.0.exe.sha256","browser_download_url":"{sha}"},
-                     {"name":"tetra-0.2.0.exe.minisig","browser_download_url":"{sha}.minisig"}}
+                     {{"name":"tetra-0.2.0.exe.sha256","browser_download_url":"{sha}"}},
+                     {{"name":"tetra-0.2.0.exe.minisig","browser_download_url":"{sha}.minisig"}}
                    ]}}
                 ]"#
             )
