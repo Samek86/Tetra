@@ -582,7 +582,7 @@ fn walker(fs: &dyn Fs, cluster: u64, cancel: &AtomicBool, walk: &Walk) {
                 .stat(&dir)
                 .is_ok_and(|e| matches!(e.kind, EntryKind::Link { .. }));
         match if swapped {
-            Err(io::Error::from(io::ErrorKind::InvalidInput))
+            Err(std::io::Error::from(std::io::ErrorKind::InvalidInput))
         } else {
             fs.read_dir(&dir)
         } {

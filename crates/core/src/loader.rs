@@ -94,8 +94,16 @@ where
         state.wanted = keys.iter().cloned().collect();
         // Records for items no longer wanted are dropped, so neither set grows without
         // bound over a long session; wanting one again redoes it, as after an acknowledge.
-        state.delivered.retain(|k| state.wanted.contains(k));
-        state.failed.retain(|k| state.wanted.contains(k));
+        {
+            let State {
+                delivered,
+                failed,
+                wanted,
+                ..
+            } = &mut *state;
+            delivered.retain(|k| wanted.contains(k));
+            failed.retain(|k| wanted.contains(k));
+        }
         let queue: VecDeque<K> = keys
             .into_iter()
             .filter(|k| {

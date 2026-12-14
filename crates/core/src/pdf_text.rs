@@ -299,17 +299,18 @@ impl<'a> Walker<'a, '_> {
     }
 
     fn decode(&mut self, bytes: &[u8]) {
-        let encoding = self
-            .state
-            .font
-            .as_ref()
-            .and_then(|name| self.fonts.iter().rev().find_map(|f| f.get(name)));
         // In chunks: one operator can carry megabytes, and a CMap can expand them further, so
-        // the cap is applied as the text is produced, not after it all exists.
+        // the cap is applied as the text is produced, not after it all exists. The encoding is
+        // looked up per chunk so its borrow of the font scopes ends before appending.
         for chunk in bytes.chunks(DECODE_CHUNK) {
             if self.full {
                 return;
             }
+            let encoding = self
+                .state
+                .font
+                .as_ref()
+                .and_then(|name| self.fonts.iter().rev().find_map(|f| f.get(name)));
             // Decoded into an owned string first: `encoding` borrows the font scopes.
             let cleaned: Option<String> = match encoding {
                 Some(encoding) => Document::decode_text(encoding, chunk).ok().map(|text| {

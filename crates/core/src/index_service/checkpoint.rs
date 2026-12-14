@@ -174,27 +174,25 @@ impl Shared {
             return;
         };
         let parsed = (|| -> Option<ParsedCheckpoint> {
-            let mut r = bytes.as_slice();
-            let mut take = |n: usize| -> Option<&[u8]> {
-                let (head, rest) = r.split_at_checked(n)?;
-                r = rest;
-                Some(head)
-            };
-            let magic = take(8)?;
-            let version = if magic == &CHECKPOINT_MAGIC[..] {
+            let magic = bytes.get(..8)?;
+            let (version, mut r) = if magic == &CHECKPOINT_MAGIC[..] {
                 // The checksum footer is verified before anything in the file is trusted.
                 let (body, footer) = bytes.split_last_chunk::<4>()?;
                 if crc32fast::hash(body) != u32::from_le_bytes(*footer) {
                     return None;
                 }
-                r = &body[8..];
-                4
+                (4, body.get(8..)?)
             } else if magic == &CHECKPOINT_MAGIC_V3[..] {
-                3
+                (3, &bytes[8..])
             } else if magic == &CHECKPOINT_MAGIC_V2[..] {
-                2
+                (2, &bytes[8..])
             } else {
                 return None;
+            };
+            let mut take = |n: usize| -> Option<&[u8]> {
+                let (head, rest) = r.split_at_checked(n)?;
+                r = rest;
+                Some(head)
             };
             let built = u64::from_le_bytes(take(8)?.try_into().ok()?);
             if built != crate::index::unix_secs(index.built_at()) {

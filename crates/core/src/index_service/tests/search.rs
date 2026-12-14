@@ -84,7 +84,7 @@ fn removed_hits_dont_eat_the_limit() {
     fs.insert_dir(
         r"C:\a",
         (0..8)
-            .map(|i| Entry::new(&format!("report{i}.txt"), EntryKind::File, 1, None, 0))
+            .map(|i| Entry::new(format!("report{i}.txt"), EntryKind::File, 1, None, 0))
             .collect(),
     );
     let svc = IndexService::start(fs, opts(None), || {});

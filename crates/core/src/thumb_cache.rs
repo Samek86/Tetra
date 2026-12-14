@@ -149,12 +149,12 @@ pub fn decode(bytes: &[u8], px: u32) -> Option<Thumbnail> {
         return None;
     }
     let mut reader = image::ImageReader::with_format(Cursor::new(bytes), format);
-    reader.set_limits(image::Limits {
-        max_image_width: Some(side),
-        max_image_height: Some(side),
-        // The RGBA output plus the decoder's own buffer of the same picture.
-        max_alloc: Some(u64::from(side) * u64::from(side) * 8),
-    });
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(side);
+    limits.max_image_height = Some(side);
+    // The RGBA output plus the decoder's own buffer of the same picture.
+    limits.max_alloc = Some(u64::from(side) * u64::from(side) * 8);
+    reader.limits(limits);
     let rgba = reader.decode().ok()?.to_rgba8();
     Some(Thumbnail {
         width: rgba.width(),
