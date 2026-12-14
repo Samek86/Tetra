@@ -1348,6 +1348,7 @@ mod svg_guard_tests {
     /// with the total counted over everything that streamed past.
     #[test]
     fn first_sorted_keeps_the_first_page_and_counts_the_rest() {
+        use super::{Entry, first_sorted};
         use arke_core::{EntryKind, SortColumn, SortSpec};
         let sort = SortSpec::by(SortColumn::Name, true, false);
         let entries: Vec<Entry> = (0..5000)
@@ -1358,7 +1359,7 @@ mod svg_guard_tests {
                 } else {
                     EntryKind::File
                 };
-                Entry::new(&format!("f{i:04}.txt"), kind, 1, None, 0)
+                Entry::new(format!("f{i:04}.txt"), kind, 1, None, 0)
             })
             .collect();
         let mut whole = entries.clone();
