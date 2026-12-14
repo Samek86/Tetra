@@ -176,6 +176,11 @@ pub(super) enum SidebarAction {
         layout: crate::settings::TabLayout,
         on: bool,
     },
+    /// Where the favorites bar sits. `on` is checked. The same setting the settings page edits.
+    SetBookmarksBarPlace {
+        place: crate::settings::BookmarksBarPlace,
+        on: bool,
+    },
     /// "Open folders in Tetra". `on` is checked.
     GearTakeover {
         on: bool,
@@ -245,6 +250,7 @@ pub(super) enum GearPage {
     Theme,
     Accent,
     Tabs,
+    Bookmarks,
 }
 
 /// One row of a sidebar or Home menu.

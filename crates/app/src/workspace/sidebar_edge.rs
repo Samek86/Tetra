@@ -40,7 +40,7 @@ impl Workspace {
             .absolute()
             .top_0()
             .bottom_0()
-            .left(theme::sidebar_full_width() - px(4.))
+            .left(theme::bookmarks_bar_left_width() + theme::sidebar_full_width() - px(4.))
             .w(px(8.));
         let line = div().h_full().w(px(2.)).mx_auto();
         Some(
@@ -55,7 +55,8 @@ impl Workspace {
                     Self::reset_sidebar_width(cx);
                 }))
                 .on_drag(cx.listener(|_, e: &MouseMoveEvent, _, cx| {
-                    let base = f32::from(e.position.x) * 100. / theme::scale_pct() as f32;
+                    let left = f32::from(theme::bookmarks_bar_left_width());
+                    let base = (f32::from(e.position.x) - left) * 100. / theme::scale_pct() as f32;
                     if theme::set_sidebar_base(base) {
                         cx.notify();
                     }
@@ -94,7 +95,7 @@ impl Workspace {
         if !theme::tab_column_open() || theme::tab_column_collapsed() {
             return None;
         }
-        let left = theme::tab_column_width() - theme::s_4();
+        let left = theme::bookmarks_bar_left_width() + theme::tab_column_width() - theme::s_4();
         let hit = div()
             .absolute()
             .top_0()
@@ -113,7 +114,8 @@ impl Workspace {
                     Self::reset_tab_column_width(cx);
                 }))
                 .on_drag(cx.listener(|_, e: &MouseMoveEvent, _, cx| {
-                    let base = f32::from(e.position.x) * 100. / theme::scale_pct() as f32;
+                    let left = f32::from(theme::bookmarks_bar_left_width());
+                    let base = (f32::from(e.position.x) - left) * 100. / theme::scale_pct() as f32;
                     if theme::set_tab_column_base(base) {
                         cx.notify();
                     }
@@ -169,13 +171,93 @@ impl Workspace {
                     Self::reset_folder_tree_width(cx);
                 }))
                 .on_drag(cx.listener(|_, e: &MouseMoveEvent, _, cx| {
-                    let left = f32::from(theme::left_column_width());
+                    let left =
+                        f32::from(theme::bookmarks_bar_left_width() + theme::left_column_width());
                     let base = (f32::from(e.position.x) - left) * 100. / theme::scale_pct() as f32;
                     if theme::set_folder_tree_base(base) {
                         cx.notify();
                     }
                 }))
                 .on_end(cx.listener(|this, _: &DragEnd, _, cx| this.finish_folder_tree_drag(cx)))
+                .render(hit, line)
+                .into_any_element(),
+        )
+    }
+}
+impl Workspace {
+    /// Saves the bookmarks tree width the drag ended on (if one was under way).
+    pub(crate) fn finish_bookmarks_bar_drag(&mut self, cx: &mut Context<Self>) {
+        if !std::mem::take(&mut self.dividers.bookmarks_bar) {
+            return;
+        }
+        let width = theme::bookmarks_bar_base();
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(|st| st.bookmarks_bar_width = width, cx);
+        });
+        cx.notify();
+    }
+
+    /// Double-click on the bookmarks tree's edge: back to the default width.
+    pub(crate) fn reset_bookmarks_bar_width(cx: &mut Context<Self>) {
+        theme::set_bookmarks_bar_base(0.);
+        SettingsStore::global(cx)
+            .update(cx, |s, cx| s.update(|st| st.bookmarks_bar_width = 0., cx));
+        cx.notify();
+    }
+
+    /// Drag handle on the bookmarks tree's outer edge: its right edge on the left, its left
+    /// edge on the right.
+    pub(super) fn render_bookmarks_bar_edge(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::AnyElement> {
+        let left = theme::bookmarks_bar_left_width();
+        let right = theme::bookmarks_bar_right_width();
+        if left <= px(0.) && right <= px(0.) {
+            return None;
+        }
+        let width = theme::bookmarks_bar_width();
+        let hit = if left > px(0.) {
+            div()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .left(width - theme::s_4())
+                .w(theme::s_8())
+        } else {
+            div()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .right(width - theme::s_4())
+                .w(theme::s_8())
+        };
+        let line = div().h_full().w(px(2.)).mx_auto();
+        Some(
+            Splitter::new("bookmarks-bar-edge", gpui::CursorStyle::ResizeColumn)
+                .dragging(self.dividers.bookmarks_bar)
+                .on_start(cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                    this.dividers.bookmarks_bar = true;
+                    cx.notify();
+                }))
+                .on_double_click(cx.listener(|_, _: &MouseDownEvent, _, cx| {
+                    Self::reset_bookmarks_bar_width(cx);
+                }))
+                .on_drag(cx.listener(move |_, e: &MouseMoveEvent, window, cx| {
+                    let x = f32::from(e.position.x);
+                    let base = if left > px(0.) {
+                        x * 100. / theme::scale_pct() as f32
+                    } else {
+                        (f32::from(window.viewport_size().width) - x) * 100.
+                            / theme::scale_pct() as f32
+                    };
+                    if theme::set_bookmarks_bar_base(base) {
+                        cx.notify();
+                    }
+                }))
+                .on_end(cx.listener(|this, _: &DragEnd, _, cx| {
+                    this.finish_bookmarks_bar_drag(cx);
+                }))
                 .render(hit, line)
                 .into_any_element(),
         )

@@ -14,6 +14,7 @@ use super::{
     Workspace, drag_area, sidebar, strip_drag_area, tabmove, tabstrip, update_page,
 };
 use crate::a11y::A11yExt as _;
+use crate::settings::BookmarksBarPlace;
 use crate::theme::{self, UiFont as _};
 
 impl Render for Workspace {
@@ -115,7 +116,8 @@ impl Render for Workspace {
                 self.dividers.panes
                     || self.dividers.sidebar
                     || self.dividers.tab_column
-                    || self.dividers.folder_tree,
+                    || self.dividers.folder_tree
+                    || self.dividers.bookmarks_bar,
                 gpui::Styled::cursor_col_resize,
             )
             .when(self.dividers.pane_rows, gpui::Styled::cursor_row_resize)
@@ -379,6 +381,10 @@ const STATUS_REACH: f32 = 24.;
 impl Workspace {
     /// The window under its overlays: the sidebar's column and what the active tab shows (a
     /// page, or the panes), with the tabs over it when they are in the title bar.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the window layout in one place: columns, bars and the tab strip"
+    )]
     fn render_body(
         &self,
         start_clock: crate::explorer::StartClock,
@@ -443,13 +449,25 @@ impl Workspace {
         // window leaves the gap before the paper it leaves after it, its top a drag area as the
         // title row's.
         let gone = theme::sidebar_gone();
-        let tree_open = theme::folder_tree_open();
-        let tree = tree_open.then(|| {
+        let folder_tree_open = theme::folder_tree_open();
+        let folder_tree = folder_tree_open.then(|| {
             div()
                 .w(theme::folder_tree_width())
                 .flex_none()
                 .h_full()
                 .child(self.render_folder_tree(cx))
+                .into_any_element()
+        });
+        // The bookmarks tree: left of the tab column / sidebar, or at the window's right edge.
+        // The horizontal bar is only for the Top placement (`bookmarks_bar_shown`).
+        let bookmarks_place = Self::bookmarks_bar_place(cx);
+        let bookmarks_open = Self::bookmarks_tree_shown(cx);
+        let mut bookmarks_tree = bookmarks_open.then(|| {
+            div()
+                .w(theme::bookmarks_bar_width())
+                .flex_none()
+                .h_full()
+                .child(self.render_bookmarks_tree(window, cx))
                 .into_any_element()
         });
         let left = if gone {
@@ -467,18 +485,26 @@ impl Workspace {
         } else {
             left.into_any_element()
         };
-        div()
-            .relative()
-            .flex()
-            .flex_1()
-            .min_h_0()
+        let mut body = div().relative().flex().flex_1().min_h_0();
+        if bookmarks_place == BookmarksBarPlace::Left {
+            body = body.children(bookmarks_tree.take());
+        }
+        body = body
             .child(left)
             // Between the left column (tab column or sidebar) and the panes, full body height.
-            .children(tree)
-            .child(content)
-            .when(!gone, |d| d.children(self.render_sidebar_edge(cx)))
+            .children(folder_tree)
+            .child(content);
+        if bookmarks_place == BookmarksBarPlace::Right {
+            body = body.children(bookmarks_tree.take());
+        }
+        body.when(!gone, |d| d.children(self.render_sidebar_edge(cx)))
             .when(!gone, |d| d.children(self.render_tab_column_edge(cx)))
-            .when(tree_open, |d| d.children(self.render_folder_tree_edge(cx)))
+            .when(folder_tree_open, |d| {
+                d.children(self.render_folder_tree_edge(cx))
+            })
+            .when(bookmarks_open, |d| {
+                d.children(self.render_bookmarks_bar_edge(cx))
+            })
             .into_any_element()
     }
 

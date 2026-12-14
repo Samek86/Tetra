@@ -394,6 +394,8 @@ pub(crate) struct Dividers {
     pub(crate) tab_column: bool,
     /// Dragging the folder tree column's right edge.
     pub(crate) folder_tree: bool,
+    /// Dragging the bookmarks tree column's outer edge.
+    pub(crate) bookmarks_bar: bool,
     /// Dragging a vertical divider between two columns.
     panes: bool,
     /// Dragging a horizontal divider between two rows of one column.

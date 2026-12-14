@@ -1533,6 +1533,50 @@ settings.show_bookmarks_bar:
   ru: "Показывать панель избранного"
   fr: "Afficher la barre des favoris"
   ko: "즐겨찾기 표시줄 표시"
+settings.bookmarks_bar_place:
+  en: Favorites bar position
+  zh-TW: 我的最愛列位置
+  zh-CN: 收藏夹栏位置
+  de: Position der Favoritenleiste
+  es: Posición de la barra de favoritos
+  pt-BR: Posição da barra de favoritos
+  ja: お気に入りバーの位置
+  ru: "Положение панели избранного"
+  fr: "Position de la barre des favoris"
+  ko: "즐겨찾기바 위치"
+settings.bookmarks_bar_top:
+  en: Top
+  zh-TW: 上方
+  zh-CN: 顶部
+  de: Oben
+  es: Arriba
+  pt-BR: Superior
+  ja: 上
+  ru: "Сверху"
+  fr: Haut
+  ko: "위쪽"
+settings.bookmarks_bar_left:
+  en: Sidebar (left)
+  zh-TW: 側邊欄（左）
+  zh-CN: 侧边栏（左）
+  de: Seitenleiste (links)
+  es: Barra lateral (izquierda)
+  pt-BR: Barra lateral (esquerda)
+  ja: サイドバー（左）
+  ru: "Боковая панель (слева)"
+  fr: Barre latérale (gauche)
+  ko: "사이드바(왼쪽)"
+settings.bookmarks_bar_right:
+  en: Sidebar (right)
+  zh-TW: 側邊欄（右）
+  zh-CN: 侧边栏（右）
+  de: Seitenleiste (rechts)
+  es: Barra lateral (derecha)
+  pt-BR: Barra lateral (direita)
+  ja: サイドバー（右）
+  ru: "Боковая панель (справа)"
+  fr: Barre latérale (droite)
+  ko: "사이드바(오른쪽)"
 settings.sidebar_peek:
   en: Open the collapsed sidebar when the pointer rests on it
   zh-TW: 收起的側邊欄在滑鼠停住時展開
@@ -4961,6 +5005,17 @@ settings.words_show_bookmarks_bar:
   ru: "закладки, панель избранного"
   fr: "favoris, barre de favoris"
   ko: "북마크, 즐겨찾기 표시줄"
+settings.words_bookmarks_bar_place:
+  en: "bookmarks, favorites, bar, position, placement, top, sidebar, left, right"
+  zh-TW: "書籤, 我的最愛, 位置, 上方, 側邊欄, 左, 右"
+  zh-CN: "书签, 收藏夹, 位置, 顶部, 侧边栏, 左, 右"
+  de: "Lesezeichen, Favoriten, Position, oben, Seitenleiste, links, rechts"
+  es: "marcadores, favoritos, posición, arriba, barra lateral, izquierda, derecha"
+  pt-BR: "favoritos, marcadores, posição, superior, barra lateral, esquerda, direita"
+  ja: "ブックマーク, お気に入り, 位置, 上, サイドバー, 左, 右"
+  ru: "закладки, избранное, положение, сверху, боковая панель, слева, справа"
+  fr: "favoris, signets, position, haut, barre latérale, gauche, droite"
+  ko: "북마크, 즐겨찾기, 위치, 위쪽, 사이드바, 왼쪽, 오른쪽"
 settings.words_sidebar_follow:
   en: "this pc, tree"
   zh-TW: "本機, 樹狀, 目前資料夾"

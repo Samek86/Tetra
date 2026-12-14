@@ -95,12 +95,18 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
             super::GearPage::Theme => Icon::Theme,
             super::GearPage::Accent => Icon::Accent,
             super::GearPage::Tabs => Icon::TabsSide,
+            super::GearPage::Bookmarks => Icon::Pin,
         },
         A::GearBack => Icon::ArrowLeft,
         A::SetAccent { .. } => Icon::Accent,
         A::SetTabLayout { layout, .. } => match layout {
             crate::settings::TabLayout::Vertical => Icon::TabsSide,
             crate::settings::TabLayout::Horizontal => Icon::TabsTop,
+        },
+        A::SetBookmarksBarPlace { place, .. } => match place {
+            crate::settings::BookmarksBarPlace::Top => Icon::TabsTop,
+            crate::settings::BookmarksBarPlace::Left
+            | crate::settings::BookmarksBarPlace::Right => Icon::TabsSide,
         },
         A::GearTakeover { .. } => Icon::Folder,
         A::GearHidden { .. } => Icon::EyeOff,
@@ -167,6 +173,7 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         | A::GearBack
         | A::SetAccent { .. }
         | A::SetTabLayout { .. }
+        | A::SetBookmarksBarPlace { .. }
         | A::GearTakeover { .. }
         | A::GearHidden { .. }
         | A::GearPreview { .. }
@@ -297,7 +304,8 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         | A::GearPage(_)
         | A::GearBack
         | A::SetAccent { .. }
-        | A::SetTabLayout { .. } => 30,
+        | A::SetTabLayout { .. }
+        | A::SetBookmarksBarPlace { .. } => 30,
         A::GearHidden { .. }
         | A::GearPreview { .. }
         | A::GearExtensions { .. }
@@ -382,6 +390,7 @@ fn row_checked(action: &SidebarAction) -> bool {
             | SidebarAction::SetTheme { on: true, .. }
             | SidebarAction::SetAccent { on: true, .. }
             | SidebarAction::SetTabLayout { on: true, .. }
+            | SidebarAction::SetBookmarksBarPlace { on: true, .. }
             | SidebarAction::GearTakeover { on: true }
             | SidebarAction::GearHidden { on: true }
             | SidebarAction::GearPreview { on: true }
@@ -708,13 +717,16 @@ impl Workspace {
     fn gear_page_rows(page: super::GearPage, cx: &App) -> Vec<SidebarRow> {
         use super::GearPage;
         use crate::settings::ThemeMode::{Dark, Light, System};
-        use crate::settings::{Accent, TabLayout};
+        use crate::settings::{Accent, BookmarksBarPlace, TabLayout};
         let settings = SettingsStore::try_global(cx).map(|store| store.read(cx).settings.clone());
         let theme = settings.as_ref().map_or_default(|s| s.theme);
         let accent = settings.as_ref().map_or(Accent::Arke, |s| s.accent);
         let tabs = settings
             .as_ref()
             .map_or(TabLayout::Vertical, |s| s.tab_layout);
+        let bookmarks = settings
+            .as_ref()
+            .map_or(BookmarksBarPlace::Top, |s| s.bookmarks_bar_place);
         let theme_row = |mode, label: std::borrow::Cow<'_, str>| {
             row(
                 label,
@@ -764,6 +776,21 @@ impl Workspace {
                         on: tabs == TabLayout::Horizontal,
                     },
                 ));
+            }
+            GearPage::Bookmarks => {
+                for (place, label) in [
+                    (BookmarksBarPlace::Top, t!("settings.bookmarks_bar_top")),
+                    (BookmarksBarPlace::Left, t!("settings.bookmarks_bar_left")),
+                    (BookmarksBarPlace::Right, t!("settings.bookmarks_bar_right")),
+                ] {
+                    rows.push(row(
+                        label,
+                        SidebarAction::SetBookmarksBarPlace {
+                            place,
+                            on: bookmarks == place,
+                        },
+                    ));
+                }
             }
         }
         rows
@@ -1431,6 +1458,10 @@ impl Workspace {
             (
                 t!("settings.tabs").into_owned().into(),
                 SidebarAction::GearPage(super::GearPage::Tabs),
+            ),
+            (
+                t!("settings.bookmarks_bar_place").into_owned().into(),
+                SidebarAction::GearPage(super::GearPage::Bookmarks),
             ),
             (
                 t!("settings.show_hidden").into_owned().into(),
