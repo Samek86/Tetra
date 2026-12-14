@@ -2411,6 +2411,28 @@ tags.starter_personal:
   ru: "Личное"
   fr: Personnel
   ko: "개인"
+tags.starter_done:
+  en: Done
+  zh-TW: 已完成
+  zh-CN: 已完成
+  de: Erledigt
+  es: Hecho
+  pt-BR: Concluído
+  ja: 完了
+  ru: "Готово"
+  fr: Terminé
+  ko: "완료"
+tags.starter_archive:
+  en: Archive
+  zh-TW: 封存
+  zh-CN: 归档
+  de: Archiv
+  es: Archivo
+  pt-BR: Arquivo
+  ja: 保管
+  ru: "Архив"
+  fr: Archives
+  ko: "보관"
 tags.empty:
   en: Enter a name.
   zh-TW: 請輸入名稱。

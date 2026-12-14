@@ -897,18 +897,52 @@ fn drag_area_of(id: &'static str, ws: gpui::WeakEntity<Workspace>) -> gpui::Stat
 }
 
 /// The logo in the title row: it still moves the window, and a right click opens nothing.
+/// Not a `WindowControlArea::Drag` area: that is `HTCAPTION`, and Windows answers a right
+/// click there with its own (empty) system menu no matter what the app does with the event.
+/// The drag is started by hand instead, and a double click still maximizes.
 fn drag_area_quiet(id: &'static str, ws: gpui::WeakEntity<Workspace>) -> gpui::Stateful<gpui::Div> {
-    let left = ws;
+    let press: Rc<std::cell::Cell<Option<gpui::Point<gpui::Pixels>>>> =
+        Rc::new(std::cell::Cell::new(None));
+    let down = Rc::clone(&press);
+    let moved = Rc::clone(&press);
+    let up = Rc::clone(&press);
     div()
         .id(id)
-        .window_control_area(WindowControlArea::Drag)
         .on_mouse_down(
             gpui::MouseButton::Left,
-            move |_: &gpui::MouseDownEvent, window: &mut Window, cx: &mut App| {
-                let _ = left.update(cx, |this, cx| {
+            move |e: &gpui::MouseDownEvent, window: &mut Window, cx: &mut App| {
+                down.set(Some(e.position));
+                let _ = ws.update(cx, |this, cx| {
                     let view = this.active_view().clone();
                     view.update(cx, |v, cx| v.cancel_path_edit(window, cx));
                 });
+            },
+        )
+        .on_mouse_move(
+            move |e: &gpui::MouseMoveEvent, window: &mut Window, cx: &mut App| {
+                if e.pressed_button != Some(gpui::MouseButton::Left) {
+                    moved.set(None);
+                    return;
+                }
+                let Some(start) = moved.get() else {
+                    return;
+                };
+                let delta = e.position - start;
+                let threshold = cx.drag_threshold();
+                if delta.x.abs() <= threshold.width && delta.y.abs() <= threshold.height {
+                    return;
+                }
+                moved.set(None);
+                window.start_window_move();
+            },
+        )
+        .on_mouse_up(
+            gpui::MouseButton::Left,
+            move |e: &gpui::MouseUpEvent, window: &mut Window, _: &mut App| {
+                up.set(None);
+                if e.click_count == 2 {
+                    window.zoom_window();
+                }
             },
         )
         .on_mouse_down(gpui::MouseButton::Right, |_, _, cx| cx.stop_propagation())

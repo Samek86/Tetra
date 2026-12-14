@@ -602,6 +602,12 @@ impl Workspace {
         items: Vec<(SharedString, SidebarAction)>,
         cx: &mut Context<Self>,
     ) {
+        // An empty menu is a blank box on screen; a right click that has nothing to
+        // offer opens nothing.
+        if items.is_empty() {
+            cx.stop_propagation();
+            return;
+        }
         let tabs = self.tab_ids();
         // As a Windows menu: the underlines come with the first key, unless it is set to show
         // them always or the menu was opened from the keyboard (`show_menu_cues`).

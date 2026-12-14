@@ -58,7 +58,11 @@ impl TagStore {
                     std::fs::read_to_string(&path)
                         .ok()
                         .and_then(|text| Catalog::load(&text))
-                        .map(|catalog| (catalog, false))
+                        .map(|mut catalog| {
+                            // A tags.json from before starter tags existed has none.
+                            let seeded = catalog.seed_starters_if_needed(&locale);
+                            (catalog, seeded)
+                        })
                 } else {
                     Some((Catalog::starter(&locale), true))
                 };

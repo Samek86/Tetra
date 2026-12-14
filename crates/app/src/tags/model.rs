@@ -152,16 +152,39 @@ pub(crate) struct Catalog {
 }
 
 impl Catalog {
-    /// The three tags a new catalog starts with, in the Windows UI language.
+    /// The tags a new catalog starts with, in the Windows UI language.
     pub(crate) fn starter(locale: &str) -> Self {
         let mut cat = Self::default();
-        for (name, color) in starter_names(locale) {
-            let _ = cat.create_tag(&name, color);
-        }
+        cat.seed_starters(locale);
         cat
     }
 
-    /// Items that carry every tag named in `wants`. The path is the stored key.
+    /// Put the starter tags in once. A catalog saved before they existed (or with every
+    /// tag deleted before the marker was written) has no marker and no tags, so it is
+    /// seeded here; after that the marker keeps deleted starters from coming back.
+    /// Returns whether anything changed and wants saving.
+    pub(crate) fn seed_starters_if_needed(&mut self, locale: &str) -> bool {
+        if self.other.get("starter_seeded").is_some() {
+            return false;
+        }
+        if self.tags.is_empty() {
+            self.seed_starters(locale);
+        } else {
+            self.other
+                .insert("starter_seeded".into(), Value::Bool(true));
+        }
+        true
+    }
+
+    fn seed_starters(&mut self, locale: &str) {
+        for (name, color) in starter_names(locale) {
+            let _ = self.create_tag(&name, color);
+        }
+        self.other
+            .insert("starter_seeded".into(), Value::Bool(true));
+    }
+
+    /// Items that carry every tag named in `wants`, by their stored display path.
     pub(crate) fn matching_items(&self, wants: &[String]) -> Vec<(String, bool)> {
         let ids: Vec<u32> = wants
             .iter()
@@ -178,7 +201,7 @@ impl Catalog {
         self.items
             .iter()
             .filter(|item| item.state == STATE_OK && ids.iter().all(|id| item.tags.contains(id)))
-            .map(|item| (item.key.clone(), item.dir))
+            .map(|item| (item.path.clone(), item.dir))
             .collect()
     }
 
@@ -862,7 +885,7 @@ pub(crate) fn tint_of(name: &str) -> u32 {
     }
 }
 
-fn starter_names(locale: &str) -> [(String, &'static str); 3] {
+fn starter_names(locale: &str) -> [(String, &'static str); 5] {
     [
         (
             t!("tags.starter_important", locale = locale).into_owned(),
@@ -875,6 +898,14 @@ fn starter_names(locale: &str) -> [(String, &'static str); 3] {
         (
             t!("tags.starter_personal", locale = locale).into_owned(),
             "green",
+        ),
+        (
+            t!("tags.starter_done", locale = locale).into_owned(),
+            "teal",
+        ),
+        (
+            t!("tags.starter_archive", locale = locale).into_owned(),
+            "purple",
         ),
     ]
 }
@@ -1251,7 +1282,7 @@ mod tests {
     }
 
     #[test]
-    fn a_new_catalog_starts_with_three_tags_in_the_ui_language() {
+    fn a_new_catalog_starts_with_five_tags_in_the_ui_language() {
         let names = |locale| {
             Catalog::starter(locale)
                 .tags
@@ -1265,6 +1296,8 @@ mod tests {
                 ("중요".into(), "red".into()),
                 ("업무".into(), "blue".into()),
                 ("개인".into(), "green".into()),
+                ("완료".into(), "teal".into()),
+                ("보관".into(), "purple".into()),
             ]
         );
         assert_eq!(
@@ -1273,11 +1306,30 @@ mod tests {
                 ("Important".into(), "red".into()),
                 ("Work".into(), "blue".into()),
                 ("Personal".into(), "green".into()),
+                ("Done".into(), "teal".into()),
+                ("Archive".into(), "purple".into()),
             ]
         );
         assert_eq!(names("zh-TW")[2].0, "個人");
         assert_eq!(names("zh-CN")[2].0, "个人");
         assert_eq!(names("ja")[1].0, "仕事");
+
+        // A catalog saved before starter tags existed is seeded once; deleting every
+        // starter afterwards does not bring them back.
+        let mut old = Catalog::load(r#"{"version":1,"next_tag_id":1,"tags":[],"items":[]}"#)
+            .expect("an empty legacy catalog loads");
+        assert!(old.seed_starters_if_needed("ko"));
+        assert_eq!(old.tags.len(), 5);
+        let ids: Vec<u32> = old.tags.iter().map(|tag| tag.id).collect();
+        for id in ids {
+            assert!(old.delete_tag(id));
+        }
+        assert!(!old.seed_starters_if_needed("ko"));
+        assert!(old.tags.is_empty());
+        let bytes = old.to_bytes();
+        let mut reloaded = Catalog::load(std::str::from_utf8(&bytes).unwrap()).unwrap();
+        assert!(!reloaded.seed_starters_if_needed("ko"));
+        assert!(reloaded.tags.is_empty());
     }
 
     #[test]
