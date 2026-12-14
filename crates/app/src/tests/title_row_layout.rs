@@ -117,10 +117,11 @@ fn the_logo_sits_over_the_left_bookmarks_tree(cx: &mut TestAppContext) {
         "logo still over the tree after collapsing"
     );
     let icon = bounds(cx, "tab-icon-0");
+    // The rail's own top padding (`s_8`) below the title row, as before the restructure.
     near(
         icon.top(),
-        title.bottom(),
-        "collapsed tab icon level with the body",
+        title.bottom() + px(8.),
+        "collapsed tab icon under the title row",
     );
     let toggle = bounds(cx, "tab-column-collapse");
     cx.simulate_click(toggle.center(), Default::default());

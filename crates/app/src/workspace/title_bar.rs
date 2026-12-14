@@ -458,12 +458,13 @@ impl Workspace {
         ws: gpui::WeakEntity<Self>,
     ) -> AnyElement {
         super::drag_area_quiet(id, ws)
+            .debug_selector(move || id.to_owned())
             .flex()
             .flex_none()
             .h_full()
             .items_center()
             .pl(inset)
-            .child(crate::brand::mark_image().debug_selector(move || id.to_owned()))
+            .child(crate::brand::mark_image())
             .into_any_element()
     }
 
