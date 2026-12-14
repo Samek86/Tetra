@@ -399,15 +399,16 @@ impl Sidebar {
         items
     }
 
-    /// The tabs' heading: the Tetra mark and the saved workspace's name, then the toggle that
-    /// narrows the column to its icons (the workspaces and tabs-on-top buttons moved to the
-    /// menus and the top strip). A section of its own, which Shift+Alt with Up and Down and its
-    /// menu move among the others (R-10).
-    pub(super) fn tabs_heading(&self) -> AnyElement {
+    /// The tabs' heading, as the tab column's segment of the window title row: the Tetra mark
+    /// (unless it already starts the title row over the left-hand bookmarks tree), then the
+    /// toggle that narrows the column to its icons (the workspaces and tabs-on-top buttons
+    /// moved to the menus and the top strip). A section of its own, which Shift+Alt with Up
+    /// and Down and its menu move among the others (R-10). The tab list under the title row
+    /// starts at the body's top, in line with the content beside it.
+    pub(in crate::workspace) fn tabs_heading(&self, cx: &App) -> AnyElement {
         let layout = &self.props.tabs.layout;
         let collapsed = crate::theme::tab_column_collapsed();
-        // The tabs don't collapse: they are what's open (hiding the whole sidebar makes room).
-        // New tab is a button in the heading, so the row it took goes to the tabs (#301).
+        let logo = !collapsed && !Workspace::bookmarks_tree_left(cx);
         let header = div()
             .id("tabs-header")
             .debug_selector(|| "tabs-header".to_owned())
@@ -421,10 +422,9 @@ impl Sidebar {
             .flex()
             .flex_none()
             .items_center()
-            // Fixed, so the pin zone taking its place doesn't move the tabs; a row tall in every
-            // density, like the other headings.
-            .h(theme::h_row_side())
-            .rounded(theme::r_8())
+            .w(theme::tab_column_width())
+            .h_full()
+            .px(theme::s_8())
             .child(super::super::tabmove::area_recorder(
                 layout,
                 super::super::tabmove::AreaPart::ListHead,
@@ -441,34 +441,45 @@ impl Sidebar {
                     // Narrowed to its icons: only the toggle, in the middle of the rail.
                     let d = if collapsed {
                         d.justify_center()
-                    } else {
-                        d
-                            // The line above is the split between the places and the tabs, so no
-                            // rule here. The mark is the row's title: dragging it moves the window.
+                    } else if logo {
+                        // The mark is the segment's title: dragging it moves the window, and a
+                        // right click on it opens nothing.
+                        d.child(
+                            super::super::drag_area_quiet(
+                                "tabs-header-logo-drag",
+                                self.workspace.clone(),
+                            )
+                            .debug_selector(|| "tabs-header-logo-drag".to_owned())
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .flex()
+                            .items_center()
                             .child(
                                 div()
-                                    .id("tabs-header-logo-drag")
-                                    .debug_selector(|| "tabs-header-logo-drag".to_owned())
-                                    .window_control_area(gpui::WindowControlArea::Drag)
-                                    .flex_1()
-                                    .min_w_0()
+                                    .flex_none()
+                                    .pl(theme::s_4())
+                                    .pr(theme::s_8())
                                     .flex()
                                     .items_center()
-                                    .child(
-                                        div()
-                                            .flex_none()
-                                            .h(theme::h_row_side())
-                                            .pl(theme::s_8())
-                                            .pr(theme::s_8())
-                                            .flex()
-                                            .items_center()
-                                            .child(
-                                                crate::brand::mark_image().debug_selector(|| {
-                                                    "tabs-header-logo".to_owned()
-                                                }),
-                                            ),
-                                    ),
+                                    .child(crate::brand::mark_image().debug_selector(|| {
+                                        "tabs-header-logo".to_owned()
+                                    })),
+                            ),
+                        )
+                    } else {
+                        // The mark is over the bookmarks tree; this segment is drag area and
+                        // the collapse toggle.
+                        d.child(
+                            super::super::drag_area_of(
+                                "tabs-header-drag",
+                                self.workspace.clone(),
                             )
+                            .debug_selector(|| "tabs-header-drag".to_owned())
+                            .flex_1()
+                            .min_w_0()
+                            .h_full(),
+                        )
                     };
                     return d.child(tab_column_collapse_button(self.workspace.clone()));
                 };

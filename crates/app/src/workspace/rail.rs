@@ -369,11 +369,41 @@ impl Workspace {
     }
 }
 
-/// The column of icons, the full sidebar opened over it, and the title row of the full sidebar:
-/// drawn by the sidebar, what they do to the window going through [`Sidebar::on_window`].
+/// The column of icons, the full sidebar opened over it, and the sidebar's segment of the
+/// window title row: drawn by the sidebar, what they do to the window going through
+/// [`Sidebar::on_window`]. The column itself starts under the title row.
 impl Sidebar {
-    /// Vertical tabs: the sidebar top row has the Arke mark, then back, forward and refresh for the
-    /// active pane (like Arc); the rest is window drag area. The mark sits on the sidebar's icon
+    /// This column's segment of the window title row (`Workspace::render_body`): the tabs
+    /// heading over the vertical tab column, the toggle over the collapsed rail, or the brand
+    /// row over the full sidebar. As wide as the column under it.
+    pub(super) fn render_title_segment(&self, cx: &mut Context<Self>) -> AnyElement {
+        if theme::tab_column_open() {
+            return self.tabs_heading(cx);
+        }
+        if theme::sidebar_collapsed() {
+            return div()
+                .w(theme::rail_w())
+                .h_full()
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(Workspace::sidebar_toggle(self.workspace.clone()))
+                .into_any_element();
+        }
+        match self.render_brand_row(cx) {
+            Some(row) => row.into_any_element(),
+            None => super::drag_area_of("sidebar-title", self.workspace.clone())
+                .w(theme::sidebar_full_width())
+                .h_full()
+                .flex_none()
+                .into_any_element(),
+        }
+    }
+
+    /// The full sidebar's title segment: the Tetra mark (unless it already starts the title
+    /// row over the left-hand bookmarks tree), then back, forward and refresh for the active
+    /// pane (like Arc); the rest is window drag area. The mark sits on the sidebar's icon
     /// column; no name, since the taskbar and Alt+Tab already show it.
     pub(super) fn render_brand_row(&self, cx: &App) -> Option<gpui::Div> {
         use crate::explorer::{GoForward, Refresh, ghost_button, ghost_button_signal};
@@ -411,7 +441,12 @@ impl Sidebar {
             },
         );
         here.retain(|(item, _)| *item != crate::layout::Item::EditLayout);
-        let here = if editing { here } else { Self::fitting(here) };
+        let logo = !Workspace::bookmarks_tree_left(cx);
+        let here = if editing {
+            here
+        } else {
+            Self::fitting(here, logo)
+        };
         // Where the layout editor finds the group's buttons and the row (`layout/marks.rs`).
         let mark = |item| marks::mark(div(), Mark::Item(item));
         let mut buttons: Vec<AnyElement> = Vec::new();
@@ -451,22 +486,17 @@ impl Sidebar {
         Some(
             marks::mark(div(), Mark::SidebarTop)
                 .w(theme::sidebar_full_width())
-                .h(theme::h_bar())
+                .h_full()
                 .flex_none()
                 .flex()
                 .items_center()
                 .gap(theme::s_2())
-                .child(
+                .when(logo, |d| {
                     // The mark, and the inset before it, move the window. The buttons stay
                     // clicks.
-                    super::drag_area_quiet("brand-mark", self.workspace.clone())
-                        .h_full()
-                        .flex()
-                        .items_center()
-                        // Same left edge as the sidebar items below.
-                        .pl(theme::s_12())
-                        .child(crate::brand::sidebar_mark()),
-                )
+                    d.child(Workspace::title_logo("brand-mark", self.workspace.clone()))
+                })
+                .when(!logo, |d| d.pl(theme::s_12()))
                 .children(buttons)
                 .child(
                     super::drag_area_quiet("brand", self.workspace.clone())
@@ -482,12 +512,20 @@ impl Sidebar {
         )
     }
 
-    /// The buttons of the sidebar's top row a narrow sidebar has room for, beside the mark and the
-    /// sidebar's own button, which they pushed out over the tabs (#985). The layout editor's goes
-    /// first (it is in the menus too), then Refresh (F5), then Forward.
-    fn fitting(mut here: Vec<(crate::layout::Item, bool)>) -> Vec<(crate::layout::Item, bool)> {
+    /// The buttons of the sidebar's title segment a narrow sidebar has room for, beside the
+    /// mark (when it is in this segment) and the sidebar's own button, which they pushed out
+    /// over the tabs (#985). The layout editor's goes first (it is in the menus too), then
+    /// Refresh (F5), then Forward.
+    fn fitting(
+        mut here: Vec<(crate::layout::Item, bool)>,
+        logo: bool,
+    ) -> Vec<(crate::layout::Item, bool)> {
         use crate::layout::Item;
-        let mark = theme::s_4() + theme::icon() + theme::s_8() + theme::s_2();
+        let mark = if logo {
+            theme::s_4() + theme::icon() + theme::s_8() + theme::s_2()
+        } else {
+            px(0.)
+        };
         let toggle = theme::s_2() + theme::h_ctl() + theme::s_8();
         let room = theme::sidebar_full_width() - theme::s_12() - mark - toggle;
         let button = theme::h_ctl() + theme::s_2();
@@ -640,16 +678,8 @@ impl Sidebar {
                     this.open_sidebar_menu(e.position, menu.clone(), cx);
                 }),
             )
-            // The toggle sits where the title row is.
-            .child(
-                div()
-                    .h(theme::h_bar())
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .child(Workspace::sidebar_toggle(self.workspace.clone())),
-            )
-            // Back and forward, which the full sidebar has in its title row.
+            // The toggle is in the title row over this rail. Back and forward, which the full
+            // sidebar has in its title segment, start the rail at the body's top.
             .children(self.rail_nav(cx))
             .when(runs.sticky_home && !home_hidden, |d| {
                 d.child(self.rail_home(home_open))
@@ -1069,12 +1099,14 @@ impl Sidebar {
         if !theme::sidebar_collapsed() {
             return None;
         }
+        // Over the rail and its title segment alike: the peek is the full sidebar, brand row
+        // included, so it reaches up over the title row's segment for this column.
         let frame = || {
             div()
                 .absolute()
-                .top_0()
+                .top(-theme::h_bar())
+                .bottom_0()
                 .left_0()
-                .h_full()
                 .w(theme::sidebar_full_width())
         };
         if self.peek.open {
@@ -1150,7 +1182,7 @@ impl Sidebar {
             .border_r_1()
             .border_color(theme::line())
             .shadow(theme::elev_float())
-            .children(self.render_brand_row(cx))
+            .children(self.render_brand_row(cx).map(|row| row.h(theme::h_bar())))
             .children(
                 Self::home_sticky(cx)
                     .then(|| self.render_home_button(false, cx))

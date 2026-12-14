@@ -201,9 +201,9 @@ impl Workspace {
     /// Recycle Bin page for the content area, or `None` when closed.
     pub(super) fn render_recycle_page(
         &self,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
+    ) -> Option<super::title_bar::ContentLayout> {
         let page = self
             .pages
             .recycle
@@ -232,7 +232,9 @@ impl Workspace {
                 cx,
             )
         });
-        let top_bar = (!in_title).then(|| {
+        let (title, caption) = if in_title {
+            self.render_title_tabs(window, cx)
+        } else {
             let middle = Self::page_title_middle(
                 t!("recycle.title").into_owned(),
                 Icon::Trash,
@@ -242,13 +244,14 @@ impl Workspace {
                 window,
                 cx,
             );
-            div()
-                .h(theme::h_bar())
+            let title = div()
+                .h_full()
+                .w_full()
                 .flex_none()
                 .flex()
                 .items_center()
                 .gap(theme::s_2())
-                .pr(theme::s_8())
+                .when(!Self::bookmarks_tree_right(cx), |d| d.pr(theme::s_8()))
                 .children(Self::page_lead(cx))
                 .child(
                     div()
@@ -262,38 +265,41 @@ impl Workspace {
                 )
                 .when(!pinned, |d| d.child(pin()))
                 .children(self.page_caption(window, cx))
-        });
-        Some(
-            div()
-                .id("recycle-page")
-                .flex_1()
-                .min_w_0()
-                .h_full()
-                .flex()
-                .flex_col()
-                .children(top_bar)
-                .children(self.tab_strip_under_bar(window, cx))
-                .when(Self::bookmarks_bar_shown(cx), |page| {
-                    page.child(self.render_bookmarks_bar(window, cx))
-                })
-                .child(
-                    // Same paper surface as the file list.
-                    div()
-                        .relative()
-                        .flex()
-                        .flex_col()
-                        .flex_1()
-                        .min_h_0()
-                        .mr(theme::paper_gap())
-                        .mb(theme::paper_gap())
-                        .rounded(theme::r_paper())
-                        .bg(theme::paper())
-                        .shadow(theme::elev_2())
-                        .overflow_hidden()
-                        .children(search_row)
-                        .child(div().flex().flex_1().min_h_0().child(page.view.clone())),
-                )
-                .into_any_element(),
-        )
+                .into_any_element();
+            (title, self.separate_caption(window, cx))
+        };
+        let body = div()
+            .id("recycle-page")
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .flex_col()
+            .when(in_title, |page| {
+                page.child(self.render_command_row(window, cx))
+            })
+            .children(self.tab_strip_under_bar(window, cx))
+            .when(Self::bookmarks_bar_shown(cx), |page| {
+                page.child(self.render_bookmarks_bar(window, cx))
+            })
+            .child(
+                // Same paper surface as the file list.
+                div()
+                    .relative()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .mr(theme::paper_gap())
+                    .mb(theme::paper_gap())
+                    .rounded(theme::r_paper())
+                    .bg(theme::paper())
+                    .shadow(theme::elev_2())
+                    .overflow_hidden()
+                    .children(search_row)
+                    .child(div().flex().flex_1().min_h_0().child(page.view.clone())),
+            )
+            .into_any_element();
+        Some(super::title_bar::ContentLayout::new(title, caption, body))
     }
 }

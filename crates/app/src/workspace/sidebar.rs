@@ -1065,7 +1065,8 @@ impl Sidebar {
             .w_full()
             .flex()
             .flex_col()
-            .children(self.render_brand_row(cx))
+            // The brand row is the title row's segment over this column; the places start at
+            // the body's top, under it.
             // Above the places while it is the first section (R-10); among them otherwise.
             .children(
                 Self::home_sticky(cx)

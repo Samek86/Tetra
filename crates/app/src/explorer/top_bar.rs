@@ -457,12 +457,18 @@ impl Explorer {
         self.top_row.placeholder_for = Some(key);
     }
 
-    /// The window's title row, drawn by the active pane (see the module docs). With tabs on top
-    /// it is the same; the tab strip goes under it.
+    /// The content's segment of the window title row, drawn by the active pane (see the module
+    /// docs). With tabs on top it is the same; the tab strip goes under it. `gear` is the
+    /// Settings gear ending the segment, with the window buttons after it; `None` while the
+    /// gear and buttons are the title row's last segment, over the right-hand bookmarks tree.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the title segment's plan, drag bands and caption in one place"
+    )]
     pub(crate) fn render_title_row(
         &mut self,
         title: &TitleLayout,
-        gear: AnyElement,
+        gear: Option<AnyElement>,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -476,7 +482,18 @@ impl Explorer {
             px(0.)
         };
         let admin = cx.has_global::<AdminAlone>();
-        let chrome = right_chrome(op) + if admin { theme::h_ctl() } else { px(0.) };
+        let chrome = if gear.is_some() {
+            right_chrome(op) + if admin { theme::h_ctl() } else { px(0.) }
+        } else {
+            // The gear and window buttons are over the bookmarks tree: what follows the search
+            // here is the operation button, the shield and the drag gap before that segment.
+            let op_room = if op > px(0.) {
+                theme::s_8() + op
+            } else {
+                px(0.)
+            };
+            op_room + if admin { theme::h_ctl() } else { px(0.) } + theme::s_8()
+        };
         let rest = (row_w * SEARCH_SHARE).clamp(search_rest_min(), search_rest_max());
         let items = super::title_menu::current_items(cx);
         let plan = super::title_menu::title_plan(
@@ -512,23 +529,28 @@ impl Explorer {
         }
         // The administrator's shield, the Settings gear, the gap before the window buttons,
         // the buttons and the space after them. The bands above and below the controls leave
-        // that alone (maximized, the buttons reach up to the screen edge).
-        let caption_w = theme::h_ctl()
-            + theme::s_8()
-            + theme::h_ctl() * 3.
-            + theme::s_2() * 2.
-            + theme::s_8()
-            + if admin { theme::h_ctl() } else { px(0.) };
+        // that alone (maximized, the buttons reach up to the screen edge). With the gear and
+        // buttons over the bookmarks tree, the bands run this segment's whole width.
+        let caption_w = if gear.is_some() {
+            theme::h_ctl()
+                + theme::s_8()
+                + theme::h_ctl() * 3.
+                + theme::s_2() * 2.
+                + theme::s_8()
+                + if admin { theme::h_ctl() } else { px(0.) }
+        } else {
+            px(0.)
+        };
         let mut bar = div()
-            .id("title-row")
-            .debug_selector(|| "title-row".to_owned())
+            .id("title-content-row")
+            .debug_selector(|| "title-content-row".to_owned())
             .relative()
             .flex()
             .flex_none()
             .w_full()
             .min_w_0()
             .items_center()
-            .h(theme::h_bar())
+            .h_full()
             .child(measure(&title.row))
             .child(measure(&title.middle))
             .children(Self::title_drag_bands(caption_w, cx))
@@ -544,20 +566,23 @@ impl Explorer {
         if admin {
             bar = bar.child(admin_mark());
         }
-        bar.child(
+        bar = bar.child(
             Self::title_drag("caption-lead", cx)
                 .debug_selector(|| "caption-lead".to_owned())
                 .w(theme::s_8()),
-        )
-        .child(gear)
-        .child(Self::title_drag("settings-gap", cx).w(theme::s_8()))
-        .child(super::view::buttons::caption_group(window))
-        .child(
-            Self::title_drag("title-end", cx)
-                .debug_selector(|| "title-end".to_owned())
-                .w(theme::s_8()),
-        )
-        .into_any_element()
+        );
+        if let Some(gear) = gear {
+            bar = bar
+                .child(gear)
+                .child(Self::title_drag("settings-gap", cx).w(theme::s_8()))
+                .child(super::view::buttons::caption_group(window))
+                .child(
+                    Self::title_drag("title-end", cx)
+                        .debug_selector(|| "title-end".to_owned())
+                        .w(theme::s_8()),
+                );
+        }
+        bar.into_any_element()
     }
 
     /// The operations button (the progress ring and its list) for the window's own title row,

@@ -213,6 +213,16 @@ impl Workspace {
         Self::bookmarks_enabled(cx) && Self::bookmarks_bar_place(cx) != BookmarksBarPlace::Top
     }
 
+    /// The tree column is drawn on the left, so the window title row starts over it.
+    pub(super) fn bookmarks_tree_left(cx: &App) -> bool {
+        Self::bookmarks_tree_shown(cx) && Self::bookmarks_bar_place(cx) == BookmarksBarPlace::Left
+    }
+
+    /// The tree column is drawn on the right, so the window title row ends over it.
+    pub(super) fn bookmarks_tree_right(cx: &App) -> bool {
+        Self::bookmarks_tree_shown(cx) && Self::bookmarks_bar_place(cx) == BookmarksBarPlace::Right
+    }
+
     /// Fills the tree once from the old favorites, after the settings file has loaded.
     pub(super) fn seed_bookmarks(&self, cx: &mut Context<Self>) {
         if self.bookmarks.seeded.get() || SettingsStore::try_global(cx).is_none() {

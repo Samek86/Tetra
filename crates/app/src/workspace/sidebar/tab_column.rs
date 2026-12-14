@@ -3,9 +3,10 @@
 //! Shown when tabs are vertical and the sidebar is expanded. A collapsed sidebar (the 52px rail)
 //! hides this column; the window draws the horizontal tab bar instead so the tabs stay reachable,
 //! and the layout toggle on that bar still switches to a permanent horizontal strip. Expanding
-//! the sidebar brings this column back when the setting is still vertical. The heading's toggle
-//! narrows the column to its icons (the same 52px rail width), names and buttons come back with
-//! it.
+//! the sidebar brings this column back when the setting is still vertical. The heading is the
+//! title row's segment over this column (`Sidebar::tabs_heading`); its toggle narrows the
+//! column to its icons (the same 52px rail width), names and buttons come back with it. The
+//! list itself starts at the body's top, under the title row.
 //!
 //! Spacing in this column is 4, 8 and 16 only.
 
@@ -22,7 +23,8 @@ use crate::theme;
 use crate::workspace::Workspace;
 
 impl Sidebar {
-    /// The tab column: heading, one row per tab, "+" under the last tab, then empty space.
+    /// The tab column under the title row: one row per tab, "+" under the last tab, then empty
+    /// space. The heading is in the title row over it.
     pub(super) fn render_tab_column(&self, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
         let tabs = &self.props.tabs;
         let active = tabs.rows.get(tabs.active).map(|t| t.id);
@@ -69,12 +71,12 @@ impl Sidebar {
                 .flex_col()
                 .flex_none()
                 .min_h_0()
-                .pt(theme::s_8())
+                // No top padding: the heading is the title row's segment over this column, so
+                // the first tab starts at the body's top, in line with the content beside it.
                 .pl(theme::s_8())
                 .pr(theme::s_8())
                 .pb(theme::s_8())
-                .gap(theme::s_4())
-                .child(self.tabs_heading());
+                .gap(theme::s_4());
         let column = column.child(
             scrolling_over(
                 Some(self.tabs_glide.layer(self.tabs_scroll.clone())),
