@@ -666,12 +666,20 @@ fn handle(request: Request, window: HWND) {
             let _ = unsafe { OleFlushClipboard() };
             let _ = done.send(());
         }
-        Request::Release(session) => CURRENT.with(|c| {
-            let mut c = c.borrow_mut();
-            if c.as_ref().is_some_and(|s| s.id == session) {
-                *c = None;
-            }
-        }),
+        Request::Release(session) => {
+            // Taken out and dropped after the borrow ends: releasing the session
+            // (`SetSite(None)`, menu teardown) can dispatch incoming calls that borrow
+            // `CURRENT` again and would panic across the vtable.
+            let released = CURRENT.with(|c| {
+                let mut c = c.borrow_mut();
+                if c.as_ref().is_some_and(|s| s.id == session) {
+                    c.take()
+                } else {
+                    None
+                }
+            });
+            drop(released);
+        }
     }
 }
 

@@ -225,6 +225,12 @@ fn bitmap_bgra(bitmap: HBITMAP) -> Option<(u32, u32, Vec<u8>)> {
     }
     let width = bm.bmWidth;
     let height = bm.bmHeight.abs();
+    // An icon or menu bitmap never needs to be this big, and the size is not trusted:
+    // `width * height * 4` in 32-bit could wrap small while `GetDIBits` (which takes no
+    // buffer size) writes the full bitmap over the heap.
+    if width > 4096 || height > 4096 {
+        return None;
+    }
     let mut info = BITMAPINFO {
         bmiHeader: BITMAPINFOHEADER {
             biSize: size_of::<BITMAPINFOHEADER>() as u32,
@@ -238,7 +244,10 @@ fn bitmap_bgra(bitmap: HBITMAP) -> Option<(u32, u32, Vec<u8>)> {
         },
         ..Default::default()
     };
-    let mut buf = vec![0u8; (width * height * 4) as usize];
+    let bytes = (width as usize)
+        .checked_mul(height as usize)?
+        .checked_mul(4)?;
+    let mut buf = vec![0u8; bytes];
     // SAFETY: the screen's device context, released below. Not an `Owned`: a DC from GetDC is
     // released with ReleaseDC, not deleted.
     let hdc = unsafe { GetDC(None) };
