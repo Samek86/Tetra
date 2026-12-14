@@ -342,7 +342,7 @@ pub fn usage(
     crate::fs::debug_assert_not_ui_thread("usage", root);
     let mut space = Space::default();
     // The folder itself: its files count here, its folders are the children the rest is split by.
-    let mut todo: Vec<(PathBuf, usize)> = Vec::new();
+    let mut todo: Vec<(PathBuf, usize, bool)> = Vec::new();
     match fs.read_dir(root) {
         Ok(entries) => {
             for entry in entries {
@@ -353,7 +353,7 @@ pub fn usage(
                             space.usage.folders += 1;
                             let path = root.join(&*e.name);
                             space.children.push((path.clone(), 0));
-                            todo.push((path, space.children.len() - 1));
+                            todo.push((path, space.children.len() - 1, false));
                         }
                         EntryKind::Link { .. } => {}
                     },
@@ -417,7 +417,10 @@ pub fn usage_of_many(
                 // The walkers add each group's bytes here, which nobody reads.
                 children: vec![(PathBuf::new(), 0); groups],
             },
-            todo: roots,
+            todo: roots
+                .into_iter()
+                .map(|(path, group)| (path, group, true))
+                .collect(),
             groups: vec![Usage::default(); groups],
             busy: 0,
             walkers: WALKERS,
@@ -469,7 +472,7 @@ fn run_walkers<T>(
         if !state.todo.is_empty() {
             state.space.usage.partial = true;
             let st = &mut *state;
-            for (_, group) in &st.todo {
+            for (_, group, _) in &st.todo {
                 if let Some(g) = st.groups.get_mut(*group) {
                     g.partial = true;
                 }
@@ -499,7 +502,10 @@ struct Walk {
 struct WalkState {
     space: Space,
     /// Folders still to list, each with the child of the root it is in.
-    todo: Vec<(PathBuf, usize)>,
+    /// Folders to list, their child/group, and whether the folder is a root the caller
+    /// named (a link there is followed; one found below a root is not, even if it was a
+    /// plain folder when its parent was listed and was swapped since).
+    todo: Vec<(PathBuf, usize, bool)>,
     /// With [`usage_of_many`]: each group's totals, by the number `todo` names it with. Empty
     /// for [`usage`].
     groups: Vec<Usage>,
@@ -555,7 +561,7 @@ fn walker(fs: &dyn Fs, cluster: u64, cancel: &AtomicBool, walk: &Walk) {
         if cancel.load(Ordering::Relaxed) {
             return;
         }
-        let Some((dir, child)) = state.todo.pop() else {
+        let Some((dir, child, is_root)) = state.todo.pop() else {
             if state.busy == 0 {
                 return;
             }
@@ -568,8 +574,18 @@ fn walker(fs: &dyn Fs, cluster: u64, cancel: &AtomicBool, walk: &Walk) {
         drop(state);
         let mut usage = Usage::default();
         let mut bytes = 0;
-        let mut found: Vec<(PathBuf, usize)> = Vec::new();
-        match fs.read_dir(&dir) {
+        let mut found: Vec<(PathBuf, usize, bool)> = Vec::new();
+        // A folder swapped for a junction since its parent was listed is not followed out
+        // of the tree (it could cycle, or count another drive).
+        let swapped = !is_root
+            && fs
+                .stat(&dir)
+                .is_ok_and(|e| matches!(e.kind, EntryKind::Link { .. }));
+        match if swapped {
+            Err(std::io::Error::from(std::io::ErrorKind::InvalidInput))
+        } else {
+            fs.read_dir(&dir)
+        } {
             Ok(entries) => {
                 for entry in entries {
                     match entry {
@@ -580,7 +596,7 @@ fn walker(fs: &dyn Fs, cluster: u64, cancel: &AtomicBool, walk: &Walk) {
                             }
                             EntryKind::Dir => {
                                 usage.folders += 1;
-                                found.push((dir.join(&*e.name), child));
+                                found.push((dir.join(&*e.name), child, false));
                             }
                             EntryKind::Link { .. } => {}
                         },

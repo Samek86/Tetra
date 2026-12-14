@@ -75,3 +75,30 @@ fn narrowing_only_follows_plain_extensions() {
     assert!(!can_narrow(r"src\main"));
     assert!(!can_narrow("!test"));
 }
+
+/// Hits the overlay removes don't eat the limit: with all but one match deleted since the
+/// build, a search for one still finds the one that is left.
+#[test]
+fn removed_hits_dont_eat_the_limit() {
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        r"C:\a",
+        (0..8)
+            .map(|i| Entry::new(format!("report{i}.txt"), EntryKind::File, 1, None, 0))
+            .collect(),
+    );
+    let svc = IndexService::start(fs, opts(None), || {});
+    wait("built", || ready(&svc));
+    let hits = svc.search("report", Clock::default(), 10, false);
+    assert_eq!(hits.len(), 8);
+    let (gone, left) = hits.split_at(7);
+    {
+        let mut overlay = svc.shared.overlay.lock();
+        for hit in gone {
+            overlay.record(hit.path.clone(), None);
+        }
+    }
+    let hits = svc.search("report", Clock::default(), 1, false);
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].path, left[0].path);
+}

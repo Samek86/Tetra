@@ -44,6 +44,8 @@ const SNIFF: usize = 8 * 1024;
 const MAX_LINE: usize = 64 * 1024;
 /// Snippet length in characters.
 const SNIPPET_CHARS: usize = 120;
+/// Longest needle searched for; a longer paste is searched by its first this many bytes.
+const MAX_NEEDLE: usize = 4096;
 /// Characters kept before the match when a long line is shortened.
 const SNIPPET_LEAD: usize = 40;
 
@@ -165,11 +167,16 @@ pub struct ContentMatcher {
 }
 
 impl ContentMatcher {
-    /// `None` for blank text.
+    /// `None` for blank text. A needle past [`MAX_NEEDLE`] is cut there: matching cost and
+    /// the line tail kept for matches across a cut both grow with it.
     pub fn new(text: &str) -> Option<Self> {
         let text = text.trim();
         (!text.is_empty()).then(|| {
-            let needle = text.to_lowercase();
+            let mut end = text.len().min(MAX_NEEDLE);
+            while !text.is_char_boundary(end) {
+                end -= 1;
+            }
+            let needle = text[..end].to_lowercase();
             Self {
                 prefilter: Prefilter::new(&needle),
                 needle,
@@ -231,11 +238,19 @@ impl ContentMatcher {
         let mut decoder: Option<Decoder> = None;
         // Reused for blocks that are decoded (UTF-16, a character split across blocks).
         let mut scratch = String::new();
+        // The size cap is enforced here, not only on the listing that chose the file: a file
+        // that grew (or was swapped) after listing is read no further than the cap.
+        let mut budget = MAX_CONTENT_FILE;
         loop {
             if cancel.load(Ordering::Relaxed) {
                 return Ok(None);
             }
-            let n = read_full(reader, &mut buf)?;
+            if budget == 0 {
+                return Ok(lines.finish());
+            }
+            let want = buf.len().min(usize::try_from(budget).unwrap_or(usize::MAX));
+            let n = read_full(reader, &mut buf[..want])?;
+            budget -= n as u64;
             let mut chunk = &buf[..n];
             if decoder.is_none() {
                 let Some((encoding, skip)) = sniff(chunk) else {
@@ -267,11 +282,19 @@ impl ContentMatcher {
     /// The snippet if `line` contains the needle.
     fn match_line(&self, line: &str) -> Option<String> {
         let at_char = if self.needle.is_ascii() {
-            let needle = self.needle.as_bytes();
-            let at = line
-                .as_bytes()
-                .windows(needle.len())
-                .position(|w| w.eq_ignore_ascii_case(needle))?;
+            // The prefilter automaton, not a window scan: a long line of near-matches
+            // (`aaaa…` against `aaa…b`) is quadratic for the naive scan, and the huge-line
+            // path in `Lines::feed` reaches here without the block prefilter having run.
+            let at = match &self.prefilter {
+                Prefilter::Ascii(ac) => ac.find(line.as_bytes()).map(|m| m.start()),
+                Prefilter::Literal(finder) => finder.find(line.as_bytes()),
+                Prefilter::Unfiltered => {
+                    let needle = self.needle.as_bytes();
+                    line.as_bytes()
+                        .windows(needle.len())
+                        .position(|w| w.eq_ignore_ascii_case(needle))
+                }
+            }?;
             line[..at].chars().count()
         } else {
             let lower = line.to_lowercase();
@@ -983,5 +1006,30 @@ mod tests {
             matcher.find_in(&RealFs, &docx, &AtomicBool::new(true)),
             None
         );
+    }
+
+    /// A stream that grew past the cap after listing (or never ends) is read no further
+    /// than the cap, and a needle of near-matches on a huge line stays fast.
+    #[test]
+    fn reading_stops_at_the_size_cap() {
+        struct Endless(u64);
+        impl Read for Endless {
+            fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+                buf.fill(b'a');
+                self.0 += buf.len() as u64;
+                Ok(buf.len())
+            }
+        }
+        let matcher = ContentMatcher::new("needle").unwrap();
+        let mut endless = Endless(0);
+        assert_eq!(
+            matcher.find(&mut endless, &AtomicBool::new(false)).unwrap(),
+            None
+        );
+        assert!(endless.0 <= MAX_CONTENT_FILE, "read {} bytes", endless.0);
+        // The quadratic case: a megabyte of `a` against `aaa…b`.
+        let matcher = ContentMatcher::new(&format!("{}b", "a".repeat(99))).unwrap();
+        assert_eq!(matcher.match_line(&"a".repeat(1_000_000)), None);
+        assert!(ContentMatcher::new(&"x".repeat(MAX_NEEDLE + 1)).is_some());
     }
 }

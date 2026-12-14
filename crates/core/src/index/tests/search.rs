@@ -754,3 +754,25 @@ fn queries_reuse_scan_threads() {
         "30 queries on {cpus} threads made {created} scratch spaces"
     );
 }
+
+/// A folder part filters during the scan: better matches outside the folder can't push the
+/// folder's only match past the limit.
+#[test]
+fn a_folder_part_keeps_the_folders_own_matches() {
+    let mut index = Index {
+        roots: vec![PathBuf::from(r"C:\")],
+        ..Index::default()
+    };
+    let root = index.push(NO_PARENT, r"C:\", FLAG_DIR, 0, 0).unwrap();
+    for i in 0..50 {
+        let dir = index
+            .push(root, &format!("other{i}"), FLAG_DIR, 0, 0)
+            .unwrap();
+        index.push(dir, "report.txt", 0, 1, 0);
+    }
+    let src = index.push(root, "src", FLAG_DIR, 0, 0).unwrap();
+    index.push(src, "the-quarterly-report-final.txt", 0, 1, 0);
+    let hits = find(&index, r"src\report", 5, false);
+    assert_eq!(hits.len(), 1, "{hits:?}");
+    assert!(hits[0].path.ends_with("the-quarterly-report-final.txt"));
+}

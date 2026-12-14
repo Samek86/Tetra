@@ -864,13 +864,12 @@ pub fn compress(
         summary.cancelled = true;
         return Ok(summary);
     }
-    let total: u64 = entries
-        .iter()
-        .map(|e| match e {
+    let total: u64 = entries.iter().fold(0u64, |total, e| {
+        total.saturating_add(match e {
             Entry::File { size, .. } => *size,
             Entry::Dir { .. } => 0,
         })
-        .sum();
+    });
     if dest.exists() {
         return Err(ArchiveError::Exists {
             path: dest.to_path_buf(),
@@ -888,14 +887,27 @@ pub fn compress(
     let result = write_zip(file, &entries, total, &mut summary, opts);
     match result {
         Ok(()) if !summary.cancelled => {
-            fs::rename(&partial, dest).map_err(|source| {
-                let _ = fs::remove_file(&partial);
-                ArchiveError::Create {
-                    path: dest.to_path_buf(),
-                    source,
+            // Published by hard link, not rename: a destination that appeared while the
+            // archive was being written is never replaced (rename would overwrite it).
+            match fs::hard_link(&partial, dest) {
+                Ok(()) => {
+                    let _ = fs::remove_file(&partial);
+                    Ok(summary)
                 }
-            })?;
-            Ok(summary)
+                Err(source) => {
+                    let _ = fs::remove_file(&partial);
+                    Err(if source.kind() == io::ErrorKind::AlreadyExists {
+                        ArchiveError::Exists {
+                            path: dest.to_path_buf(),
+                        }
+                    } else {
+                        ArchiveError::Create {
+                            path: dest.to_path_buf(),
+                            source,
+                        }
+                    })
+                }
+            }
         }
         Ok(()) => {
             let _ = fs::remove_file(&partial);
@@ -1151,6 +1163,37 @@ pub struct ArchiveListing {
     pub complete: bool,
 }
 
+/// Longest path a listing keeps, and deepest: a preview shows a few hundred items, and an
+/// entry name can be megabytes of `a/a/a/…` (highly compressible), whose implied parent
+/// folders would otherwise be materialized prefix by prefix in [`ArchiveListing::into_tree_order`].
+const LIST_PATH_MAX: usize = 1024;
+const LIST_DEPTH_MAX: usize = 64;
+/// Entries a listing counts before giving up on exact totals (`complete` goes false): the
+/// directory of a crafted archive can name millions.
+const LIST_COUNT_MAX: usize = 1_000_000;
+
+/// `path` cut to what a listing keeps ([`LIST_PATH_MAX`], [`LIST_DEPTH_MAX`]), marked with
+/// an ellipsis when cut.
+fn capped_list_path(path: String) -> String {
+    if path.len() <= LIST_PATH_MAX && path.matches('/').count() < LIST_DEPTH_MAX {
+        return path;
+    }
+    let mut kept: String = path
+        .split('/')
+        .take(LIST_DEPTH_MAX)
+        .collect::<Vec<_>>()
+        .join("/");
+    if kept.len() > LIST_PATH_MAX {
+        let mut end = LIST_PATH_MAX;
+        while !kept.is_char_boundary(end) {
+            end -= 1;
+        }
+        kept.truncate(end);
+    }
+    kept.push('…');
+    kept
+}
+
 impl ArchiveListing {
     /// Counts `item` and keeps it if fewer than `max` are kept.
     fn push(&mut self, item: ArchiveItem, max: usize) {
@@ -1161,8 +1204,16 @@ impl ArchiveListing {
             self.size = self.size.saturating_add(item.size);
         }
         if self.items.len() < max {
-            self.items.push(item);
+            self.items.push(ArchiveItem {
+                path: capped_list_path(item.path),
+                ..item
+            });
         }
+    }
+
+    /// Whether counting should stop ([`LIST_COUNT_MAX`]).
+    const fn count_full(&self) -> bool {
+        self.files + self.dirs >= LIST_COUNT_MAX
     }
 
     /// Whether streaming listers should stop (the totals are then incomplete).
@@ -1216,16 +1267,19 @@ impl ArchiveListing {
 
 /// Tree order of two archive items, given their lowercased path components.
 fn tree_cmp(a: &[String], x: &ArchiveItem, b: &[String], y: &ArchiveItem) -> std::cmp::Ordering {
-    let x_raw: Vec<&str> = x.path.split('/').collect();
-    let y_raw: Vec<&str> = y.path.split('/').collect();
     for (k, (pa, pb)) in a.iter().zip(b).enumerate() {
         // A component is a folder when more follow it, or when it ends a folder's own path.
         let a_dir = k + 1 < a.len() || x.is_dir;
         let b_dir = k + 1 < b.len() || y.is_dir;
-        let order = b_dir
-            .cmp(&a_dir)
-            .then_with(|| crate::sort::natural_cmp(pa, pb))
-            .then_with(|| x_raw[k].cmp(y_raw[k]));
+        let order = b_dir.cmp(&a_dir).then_with(|| {
+            crate::sort::natural_cmp(pa, pb).then_with(|| {
+                // The raw components as the tiebreak, found without allocating both paths'
+                // components on every comparison.
+                let x_raw = x.path.split('/').nth(k).unwrap_or_default();
+                let y_raw = y.path.split('/').nth(k).unwrap_or_default();
+                x_raw.cmp(y_raw)
+            })
+        });
         if order.is_ne() {
             return order;
         }
@@ -1285,6 +1339,9 @@ pub fn list(
             let mut zip =
                 zip::ZipArchive::new(reader).map_err(|source| ArchiveError::NotZip { source })?;
             for i in 0..zip.len() {
+                if listing.count_full() {
+                    break;
+                }
                 let entry = zip
                     .by_index_raw(i)
                     .map_err(|source| ArchiveError::CorruptZip { source })?;
@@ -1295,7 +1352,7 @@ pub fn list(
                 };
                 push(&mut listing, item);
             }
-            listing.complete = true;
+            listing.complete = !listing.count_full();
         }
         ArchiveKind::Tar => return list_tar(reader, max, decode_legacy),
         ArchiveKind::TarGz => {
@@ -1411,6 +1468,8 @@ pub(super) enum Written {
     Done,
     /// Something by that name was there already; it is left alone.
     Exists,
+    /// A link stood on the way there when the entry was about to be written.
+    Unsafe,
     /// The job was cancelled partway; the part written is gone again.
     Cancelled,
 }
@@ -1421,6 +1480,7 @@ impl Written {
         match self {
             Self::Done => summary.files += 1,
             Self::Exists => summary.skipped_existing += 1,
+            Self::Unsafe => summary.skipped_unsafe += 1,
             Self::Cancelled => {}
         }
     }
@@ -1430,60 +1490,51 @@ impl Written {
 /// is there. The destination itself may be one.
 struct Places<'a> {
     dest: &'a Path,
-    /// What the destination held at the start, ASCII lowercase: an entry under any other name
-    /// needs no look at the disk.
-    there: std::collections::HashSet<String>,
-    /// The last folder found to be no link, so its other entries only look at themselves.
-    plain: std::cell::RefCell<Option<PathBuf>>,
 }
 
 impl<'a> Places<'a> {
     fn new(dest: &'a Path) -> Self {
-        let there = fs::read_dir(dest).map_or_default(|items| {
-            items
-                .flatten()
-                .map(|item| item.file_name().to_string_lossy().to_ascii_lowercase())
-                .collect()
-        });
-        Self {
-            dest,
-            there,
-            plain: std::cell::RefCell::default(),
-        }
+        Self { dest }
     }
 
     /// [`safe_relative_path`] of an entry, unless something on the way there is a link.
     fn relative(&self, raw: &[u8], decode_legacy: &dyn Fn(&[u8]) -> String) -> Option<PathBuf> {
-        safe_relative_path(raw, decode_legacy).filter(|rel| self.clear(rel))
+        safe_relative_path(raw, decode_legacy).filter(|rel| Self::clear_at(self.dest, rel))
     }
 
-    fn clear(&self, rel: &Path) -> bool {
-        let Some(first) = rel.iter().next().map(|n| n.to_string_lossy()) else {
-            return true;
-        };
-        // Windows finds an item by its short name (`LONGNA~1`) too, and has case rules of its own
-        // for other letters: those are looked up.
-        let listed = first.is_ascii() && !first.contains('~');
-        if listed && !self.there.contains(&first.to_ascii_lowercase()) {
-            return true;
-        }
-        let link = |path: &Path| fs::symlink_metadata(path).map(|m| m.is_symlink());
-        let parent = rel.parent().unwrap_or(rel);
-        if self.plain.borrow().as_deref() != Some(parent) {
-            let mut at = self.dest.to_path_buf();
-            for name in parent {
-                at.push(name);
-                match link(&at) {
-                    Ok(true) => return false,
-                    Ok(false) => {}
-                    // Not there yet, so nothing below it is either.
-                    Err(_) => return true,
-                }
+    /// Whether nothing on the way from `dest` to `rel` (the entry itself included) is a
+    /// link, judged on the disk right now. Checked again at write time ([`write_new_file`],
+    /// [`make_dir`]), not only when the entry was listed: a junction that appears under a
+    /// name the destination didn't hold at the start (a sync client, another program) must
+    /// not be followed out of the destination. A component that isn't there yet means
+    /// nothing below it is either; any other metadata error fails closed.
+    fn clear_at(dest: &Path, rel: &Path) -> bool {
+        let mut at = dest.to_path_buf();
+        for name in rel {
+            at.push(name);
+            match fs::symlink_metadata(&at) {
+                Ok(meta) if meta.is_symlink() => return false,
+                Ok(_) => {}
+                Err(err) if err.kind() == io::ErrorKind::NotFound => return true,
+                Err(_) => return false,
             }
-            *self.plain.borrow_mut() = Some(parent.to_path_buf());
         }
-        !link(&self.dest.join(rel)).unwrap_or(false)
+        true
     }
+}
+
+/// Makes the folder `rel` under `dest` unless a link stands on the way, before or after
+/// creating it. `Ok(false)`: skipped as unsafe.
+fn make_dir(dest: &Path, rel: &Path) -> Result<bool, ArchiveError> {
+    if !Places::clear_at(dest, rel) {
+        return Ok(false);
+    }
+    let target = dest.join(rel);
+    fs::create_dir_all(&target).map_err(|source| ArchiveError::Create {
+        path: target,
+        source,
+    })?;
+    Ok(Places::clear_at(dest, rel))
 }
 
 /// How much room is left for the user on the drive holding an existing folder. Core can't ask the
@@ -1528,16 +1579,26 @@ fn disk_full() -> io::Error {
 /// Stops when the drive would be left without room ([`has_room`]).
 fn write_new_file(
     path: &Path,
+    dest: &Path,
+    rel: &Path,
     mut reader: impl Read,
     expected: Option<u64>,
     on_bytes: &mut dyn FnMut(u64),
     opts: &ExtractOptions<'_>,
 ) -> Result<Written, ArchiveError> {
+    // Judged again now, not only when the entry was listed: what stands on the way can
+    // change while a large archive extracts (see `Places::clear_at`).
+    if !Places::clear_at(dest, rel) {
+        return Ok(Written::Unsafe);
+    }
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|source| ArchiveError::Create {
             path: parent.to_path_buf(),
             source,
         })?;
+        if !Places::clear_at(dest, rel.parent().unwrap_or(rel)) {
+            return Ok(Written::Unsafe);
+        }
         // A big entry is asked about before it starts; smaller ones as they are written.
         if expected.is_some_and(|size| size >= SPACE_CHECK_EVERY)
             && !has_room(parent, expected.unwrap_or(0))
@@ -1765,24 +1826,26 @@ fn extract_zip_entry<R: Read + io::Seek>(
     }
     let target = dest.join(rel);
     if entry.is_dir() {
-        fs::create_dir_all(&target).map_err(|source| ArchiveError::Create {
-            path: target.clone(),
-            source,
-        })?;
-        return Ok(ZipOutcome::Dir);
+        return Ok(if make_dir(dest, rel)? {
+            ZipOutcome::Dir
+        } else {
+            ZipOutcome::Unsafe
+        });
     }
     let size = entry.size();
     let written = if zstd {
         let (packed, crc) = (entry.compressed_size(), entry.crc32());
         match zstd::ZstdEntry::new(&mut entry, packed, crc) {
-            Ok(mut decoded) => write_new_file(&target, &mut decoded, Some(size), on_bytes, opts),
+            Ok(mut decoded) => {
+                write_new_file(&target, dest, rel, &mut decoded, Some(size), on_bytes, opts)
+            }
             Err(source) => Err(ArchiveError::Read {
                 path: target.clone(),
                 source,
             }),
         }
     } else {
-        write_new_file(&target, &mut entry, Some(size), on_bytes, opts)
+        write_new_file(&target, dest, rel, &mut entry, Some(size), on_bytes, opts)
     };
     // ZipCrypto's check value is one byte: one wrong password in 256 passes it and decodes
     // to garbage, which fails here (bad data or CRC).
@@ -1881,11 +1944,11 @@ fn extract_tar_with_counter(
         let target = dest.join(&rel);
         match entry.header().entry_type() {
             tar::EntryType::Directory => {
-                fs::create_dir_all(&target).map_err(|source| ArchiveError::Create {
-                    path: target.clone(),
-                    source,
-                })?;
-                summary.dirs += 1;
+                if make_dir(dest, &rel)? {
+                    summary.dirs += 1;
+                } else {
+                    summary.skipped_unsafe += 1;
+                }
             }
             tar::EntryType::Regular | tar::EntryType::Continuous => {
                 let mut on_bytes = |_: u64| {
@@ -1893,8 +1956,16 @@ fn extract_tar_with_counter(
                     (opts.progress)(progress);
                 };
                 let size = entry.size();
-                write_new_file(&target, &mut entry, Some(size), &mut on_bytes, opts)?
-                    .count(&mut summary);
+                write_new_file(
+                    &target,
+                    dest,
+                    &rel,
+                    &mut entry,
+                    Some(size),
+                    &mut on_bytes,
+                    opts,
+                )?
+                .count(&mut summary);
                 progress.files = summary.files;
             }
             // pax / GNU long names are handled by the tar crate; links and device files are
@@ -2134,6 +2205,40 @@ mod tests {
                 "file10.txt",
                 "Z.txt",
             ]
+        );
+    }
+
+    #[test]
+    fn a_deep_entry_name_cannot_blow_up_the_preview() {
+        let mut listing = ArchiveListing::default();
+        listing.push(
+            ArchiveItem {
+                path: format!("{}f.txt", "a/".repeat(5000)),
+                size: 1,
+                is_dir: false,
+            },
+            300,
+        );
+        listing.push(
+            ArchiveItem {
+                path: "x".repeat(100_000),
+                size: 1,
+                is_dir: false,
+            },
+            300,
+        );
+        let ordered = listing.into_tree_order();
+        assert!(
+            ordered.items.len() <= LIST_DEPTH_MAX + 2,
+            "{}",
+            ordered.items.len()
+        );
+        assert!(
+            ordered
+                .items
+                .iter()
+                .all(|i| i.path.len() <= LIST_PATH_MAX + 3),
+            "paths are capped"
         );
     }
 

@@ -23,7 +23,7 @@
 
 use std::collections::HashMap;
 use std::fs::{self, File};
-use std::io::{self, BufReader, Read};
+use std::io::{self, BufReader, Cursor, Read};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -57,6 +57,15 @@ const SAVE_EVERY: usize = 1024;
 const RECORD_HEAD: usize = 16;
 /// Longest record read back (a thumbnail is a few KB; anything longer is damage).
 const RECORD_MAX: u32 = 16 << 20;
+/// A whole record's length as a slot stores it ([`RECORD_HEAD`] plus key and image).
+const RECORD_WHOLE_MAX: u32 = RECORD_MAX + 4;
+
+/// Whether a slot's record length is one [`record`] could have written. Checked wherever a
+/// slot from the index file is used, before anything is allocated for it: the index's own
+/// checksum is a plain FNV, so a planted slot must not be able to name a huge read.
+const fn slot_len_ok(len: u32) -> bool {
+    len >= RECORD_HEAD as u32 && len <= RECORD_WHOLE_MAX
+}
 
 /// Which thumbnail: the source file as listed, and the size it is decoded at.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -121,9 +130,32 @@ pub fn encode(thumb: &Thumbnail) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// Decodes what [`encode`] made.
-pub fn decode(bytes: &[u8]) -> Option<Thumbnail> {
-    let rgba = image::load_from_memory(bytes).ok()?.to_rgba8();
+/// Decodes what [`encode`] made, for a thumbnail decoded at `px` on its longest side. The
+/// cache is a file on disk, so its contents are not trusted: only the two formats [`encode`]
+/// writes are accepted, and the dimensions in the header are checked against the size asked
+/// for (with room for the fixed-size icons whose key carries no size) before any pixels are
+/// allocated, so a damaged or planted record can't turn opening a folder into a huge
+/// allocation. A record that fails is a miss and is regenerated.
+pub fn decode(bytes: &[u8], px: u32) -> Option<Thumbnail> {
+    let format = image::guess_format(bytes).ok()?;
+    if !matches!(format, image::ImageFormat::Jpeg | image::ImageFormat::WebP) {
+        return None;
+    }
+    let side = px.clamp(512, 4096);
+    let (width, height) = image::ImageReader::with_format(Cursor::new(bytes), format)
+        .into_dimensions()
+        .ok()?;
+    if width > side || height > side {
+        return None;
+    }
+    let mut reader = image::ImageReader::with_format(Cursor::new(bytes), format);
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(side);
+    limits.max_image_height = Some(side);
+    // The RGBA output plus the decoder's own buffer of the same picture.
+    limits.max_alloc = Some(u64::from(side) * u64::from(side) * 8);
+    reader.limits(limits);
+    let rgba = reader.decode().ok()?.to_rgba8();
     Some(Thumbnail {
         width: rgba.width(),
         height: rgba.height(),
@@ -338,6 +370,10 @@ fn parse_index(bytes: &[u8]) -> Option<SavedIndex> {
         );
         slots.push((u64_at(s, 0)?, slot));
     }
+    // Nothing after the slots: trailing bytes are a torn or foreign file.
+    if !r.is_empty() {
+        return None;
+    }
     Some(SavedIndex { covered, slots })
 }
 
@@ -519,9 +555,15 @@ impl Disk {
         }
         self.drop_old_layout();
         let _ = fs::remove_file(self.dir.join(INDEX_NAME).with_extension("index.tmp"));
-        let saved = fs::read(self.dir.join(INDEX_NAME))
+        // Bounded read: the index is about 30 bytes a thumbnail against a capped cache, so a
+        // far larger file is damage and is ignored without loading it whole.
+        const INDEX_MAX: u64 = 128 * 1024 * 1024;
+        let mut index_bytes = Vec::new();
+        let saved = File::open(self.dir.join(INDEX_NAME))
+            .and_then(|file| file.take(INDEX_MAX + 1).read_to_end(&mut index_bytes))
             .ok()
-            .and_then(|b| parse_index(&b));
+            .filter(|_| index_bytes.len() as u64 <= INDEX_MAX)
+            .and_then(|_| parse_index(&index_bytes));
         let mut seqs: Vec<u32> = fs::read_dir(&self.dir).map_or_else(
             |_| Vec::new(),
             |d| {
@@ -588,10 +630,11 @@ impl Disk {
         }
         // What the index has, where it is still there.
         for (hash, slot) in saved.map_or_default(|s| s.slots) {
-            let inside = pack.segment(slot.seq).is_some_and(|s| {
-                u64::from(slot.offset) >= SEGMENT_HEADER
-                    && u64::from(slot.offset) + u64::from(slot.len) <= s.len
-            });
+            let inside = slot_len_ok(slot.len)
+                && pack.segment(slot.seq).is_some_and(|s| {
+                    u64::from(slot.offset) >= SEGMENT_HEADER
+                        && u64::from(slot.offset) + u64::from(slot.len) <= s.len
+                });
             if inside {
                 tick = tick.max(slot.used.load(Ordering::Relaxed));
                 pack.place(hash, slot);
@@ -653,6 +696,9 @@ impl Disk {
             let segment = pack.segment(slot.seq)?;
             (Arc::clone(&segment.file), slot.seq, slot.offset, slot.len)
         };
+        if !slot_len_ok(len) {
+            return None;
+        }
         let file = segment_file(&cell, &self.dir, seq)?;
         let mut bytes = vec![0; len as usize];
         read_exact_at(&file, &mut bytes, u64::from(offset)).ok()?;
@@ -841,6 +887,9 @@ impl Disk {
             let mut kept: Vec<(u64, u32, Vec<u8>, u64)> = Vec::with_capacity(hot.len());
             if let Some(file) = &file {
                 for &(hash, offset, len, used) in &hot {
+                    if !slot_len_ok(len) {
+                        continue;
+                    }
                     let mut bytes = vec![0; len as usize];
                     if read_exact_at(file, &mut bytes, u64::from(offset)).is_ok()
                         && parse_record(&bytes).is_some()
@@ -986,12 +1035,12 @@ impl ThumbCache {
         key: &ThumbKey,
         source: impl FnOnce() -> Option<Thumbnail>,
     ) -> Option<Thumbnail> {
-        if let Some(thumb) = self.in_memory(key).and_then(|bytes| decode(&bytes)) {
+        if let Some(thumb) = self.in_memory(key).and_then(|bytes| decode(&bytes, key.px)) {
             return Some(thumb);
         }
         if let Some(disk) = &self.disk
             && let Some(bytes) = disk.read(key)
-            && let Some(thumb) = decode(&bytes)
+            && let Some(thumb) = decode(&bytes, key.px)
         {
             self.memory.lock().insert(key.clone(), bytes.into());
             return Some(thumb);
@@ -1193,7 +1242,7 @@ mod tests {
         let bytes = encode(&thumb).unwrap();
         assert!(bytes.starts_with(&[0xFF, 0xD8]), "JPEG");
         assert!(bytes.len() < thumb.rgba.len() / 10, "{} bytes", bytes.len());
-        let back = decode(&bytes).unwrap();
+        let back = decode(&bytes, 192).unwrap();
         assert_eq!((back.width, back.height), (192, 128));
         assert!(back.rgba.as_chunks::<4>().0.iter().all(|p| p[3] == 255));
     }
@@ -1203,7 +1252,24 @@ mod tests {
         let thumb = photo(64, 48, 100);
         let bytes = encode(&thumb).unwrap();
         assert!(bytes.starts_with(b"RIFF"), "WebP");
-        assert_eq!(decode(&bytes).unwrap(), thumb);
+        assert_eq!(decode(&bytes, 64).unwrap(), thumb);
+    }
+
+    #[test]
+    fn a_planted_record_cannot_decode_to_a_huge_picture() {
+        // Far larger than the size asked for: refused from the header, before allocating.
+        let big = encode(&photo(1024, 1024, 255)).unwrap();
+        assert!(decode(&big, 192).is_none(), "1024px for a 192px key");
+        assert!(decode(&big, 1024).is_some(), "the size it was made at");
+        // A format encode never writes, whatever its size.
+        let mut png = Vec::new();
+        image::codecs::png::PngEncoder::new(&mut png)
+            .write_image(&[0; 16], 2, 2, ExtendedColorType::Rgba8)
+            .unwrap();
+        assert!(decode(&png, 192).is_none(), "PNG is not a cached thumbnail");
+        assert!(!slot_len_ok(0));
+        assert!(!slot_len_ok(u32::MAX));
+        assert!(slot_len_ok(RECORD_HEAD as u32));
     }
 
     #[test]
@@ -1580,7 +1646,7 @@ mod tests {
         let encoding = t.elapsed();
         let t = std::time::Instant::now();
         for _ in 0..COUNT {
-            std::hint::black_box(decode(&encoded));
+            std::hint::black_box(decode(&encoded, 192));
         }
         let decoding = t.elapsed();
         println!(

@@ -137,10 +137,12 @@ const CHECKPOINTS: CheckpointPolicy = if cfg!(test) {
 } else {
     CheckpointPolicy::DEFAULT
 };
-/// Checkpoint file magic. 3: a gap flag follows the changes (2 had only the changed
-/// skipped folders).
-const CHECKPOINT_MAGIC: &[u8; 8] = b"ARKECKP3";
-/// Checkpoint version 2, still read: no gap flag.
+/// Checkpoint file magic. 4: a CRC-32 of everything before it ends the file (3: a gap flag
+/// follows the changes; 2 had only the changed skipped folders).
+const CHECKPOINT_MAGIC: &[u8; 8] = b"ARKECKP4";
+/// Checkpoint version 3, still read: no checksum.
+const CHECKPOINT_MAGIC_V3: &[u8; 8] = b"ARKECKP3";
+/// Checkpoint version 2, still read: no gap flag, no checksum.
 const CHECKPOINT_MAGIC_V2: &[u8; 8] = b"ARKECKP2";
 
 /// How often to ask again when a rebuild is deferred (low memory, power saving).

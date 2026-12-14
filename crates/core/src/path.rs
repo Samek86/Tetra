@@ -487,7 +487,11 @@ pub fn validate_file_name(name: &str) -> Result<(), NameError> {
     let numbered = (stem.starts_with("COM") || stem.starts_with("LPT"))
         && stem.len() == 4
         && matches!(stem.as_bytes()[3], b'1'..=b'9');
-    if matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL") || numbered {
+    if matches!(
+        stem.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) || numbered
+    {
         return Err(NameError::Reserved);
     }
     Ok(())
@@ -757,7 +761,15 @@ mod tests {
             Err(NameError::TooLong),
             "128 characters, 256 units"
         );
-        for reserved in ["CON", "con.txt", "Nul", "COM1", "lpt9.log"] {
+        for reserved in [
+            "CON",
+            "con.txt",
+            "Nul",
+            "COM1",
+            "lpt9.log",
+            "CONIN$",
+            "conout$.txt",
+        ] {
             assert_eq!(
                 validate_file_name(reserved),
                 Err(NameError::Reserved),

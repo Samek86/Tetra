@@ -231,10 +231,26 @@ fn an_item_stops_at_the_size_the_archive_gives() {
     let cancel = AtomicBool::new(false);
     let options = opts(&cancel, &|_| {});
     let path = sb.0.join("a.bin");
-    let err = write_new_file(&path, &[7u8; 100][..], Some(10), &mut |_| {}, &options);
+    let err = write_new_file(
+        &path,
+        &sb.0,
+        Path::new("a.bin"),
+        &[7u8; 100][..],
+        Some(10),
+        &mut |_| {},
+        &options,
+    );
     assert!(matches!(err, Err(ArchiveError::Read { .. })));
     assert!(!path.exists(), "nothing of it is left");
-    let done = write_new_file(&path, &[7u8; 10][..], Some(10), &mut |_| {}, &options);
+    let done = write_new_file(
+        &path,
+        &sb.0,
+        Path::new("a.bin"),
+        &[7u8; 10][..],
+        Some(10),
+        &mut |_| {},
+        &options,
+    );
     assert!(matches!(done, Ok(Written::Done)));
     assert_eq!(fs::read(&path).unwrap().len(), 10);
 }
@@ -263,6 +279,8 @@ fn extracting_stops_before_the_drive_fills() {
     let size = SPACE_CHECK_EVERY;
     let result = write_new_file(
         &big,
+        &sb.0,
+        Path::new("big.bin"),
         io::repeat(1).take(size),
         Some(size),
         &mut |_| {},
@@ -277,6 +295,8 @@ fn extracting_stops_before_the_drive_fills() {
         let path = sb.0.join(format!("small{i}.bin"));
         if disk_full(write_new_file(
             &path,
+            &sb.0,
+            Path::new(&format!("small{i}.bin")),
             io::repeat(1).take(4 << 20),
             None,
             &mut |_| {},
@@ -290,6 +310,14 @@ fn extracting_stops_before_the_drive_fills() {
     // Elsewhere, with room, nothing stops.
     let roomy = Sandbox::new("roomy");
     let path = roomy.0.join("a.bin");
-    let done = write_new_file(&path, &[1u8; 10][..], Some(10), &mut |_| {}, &options);
+    let done = write_new_file(
+        &path,
+        &roomy.0,
+        Path::new("a.bin"),
+        &[1u8; 10][..],
+        Some(10),
+        &mut |_| {},
+        &options,
+    );
     assert!(matches!(done, Ok(Written::Done)));
 }

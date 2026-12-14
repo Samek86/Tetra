@@ -263,7 +263,16 @@ impl Shared {
             self.forget_what_is_gone(&dirs, &listed);
             self.drop_needless_removals();
             let recorded = self.overlay.lock().len();
-            if recorded > OVERLAY_MAX {
+            if recorded > OVERLAY_MAX * 4 {
+                // The rebuild the overlay asked for is deferred (low memory, power saving)
+                // and changes keep coming: past a hard cap the records are dropped and the
+                // gap forces a rebuild before the journal position can pass them, instead
+                // of growing without bound for as long as the deferral lasts.
+                self.note_gap(Rebuild::OverlayFull(recorded));
+                let mut overlay = self.overlay.lock();
+                let seq = overlay.seq();
+                overlay.prune_before(seq + 1);
+            } else if recorded > OVERLAY_MAX {
                 self.request_build(Rebuild::OverlayFull(recorded));
             }
         }

@@ -165,7 +165,16 @@ impl Registry {
         if armed.is_some() {
             return Ok(false);
         }
-        *armed = Some((slot.arm)()?);
+        match (slot.arm)() {
+            Ok(opened) => *armed = Some(opened),
+            Err(err) => {
+                // The watch stays closed, but the owner still rescans: silently keeping the
+                // old listing with no watch and no rescan would go stale forever.
+                drop(armed);
+                (slot.rescan)();
+                return Err(err);
+            }
+        }
         drop(armed);
         if self.keeps_closed(slot) {
             let armed = slot.armed.lock().take();

@@ -127,7 +127,14 @@ fn name_marks_follow_the_pool() {
     assert_eq!(index.name_marks.len(), 4);
     assert_eq!(index.name_marks[0], 0);
     let check = |index: &Index, marks: &[u32], count: usize| {
-        validate_on(3, &index.nodes, index.names.as_bytes(), marks, count)
+        validate_on(
+            3,
+            &index.nodes,
+            index.names.as_bytes(),
+            marks,
+            count,
+            &index.roots,
+        )
     };
     check(&index, &index.name_marks, index.name_count).unwrap();
     same_both_ways(&index, &q("report_0004"), false);
@@ -171,12 +178,77 @@ fn name_marks_follow_the_pool() {
     // A node pointing inside an entry: refused.
     let mut nodes = index.nodes.to_vec();
     nodes[1].name += 4;
-    assert!(validate_on(3, &nodes, index.names.as_bytes(), &marks, index.name_count).is_err());
-    assert!(validate(&[], b"", &[], 0).is_ok());
+    assert!(
+        validate_on(
+            3,
+            &nodes,
+            index.names.as_bytes(),
+            &marks,
+            index.name_count,
+            &index.roots
+        )
+        .is_err()
+    );
+    assert!(validate(&[], b"", &[], 0, &[]).is_ok());
     // Not UTF-8 in a name: refused, whatever the threads.
     let mut pool = index.names.as_bytes().to_vec();
     pool[MASK_BYTES + 1] = 0xFF;
     for threads in [1, 3] {
-        assert!(validate_on(threads, &index.nodes, &pool, &marks, index.name_count).is_err());
+        assert!(
+            validate_on(
+                threads,
+                &index.nodes,
+                &pool,
+                &marks,
+                index.name_count,
+                &index.roots
+            )
+            .is_err()
+        );
     }
+}
+
+/// A structurally valid file whose tree is broken (a torn write zeroing a tail of nodes, say)
+/// is refused: parent chains must end at a root, not cycle, and names must be one component.
+#[test]
+fn validate_refuses_a_broken_tree() {
+    let index = sample();
+    let check = |nodes: &[Node]| {
+        validate_on(
+            1,
+            nodes,
+            index.names.as_bytes(),
+            &index.name_marks,
+            index.name_count,
+            &index.roots,
+        )
+    };
+    check(&index.nodes).unwrap();
+    // A node that is its own parent, and a two-node cycle.
+    let mut nodes = index.nodes.to_vec();
+    nodes[2] = Node::new(2, nodes[2].name, FLAG_DIR);
+    assert!(check(&nodes).is_err(), "self parent");
+    let mut nodes = index.nodes.to_vec();
+    nodes[1] = Node::new(2, nodes[1].name, FLAG_DIR);
+    assert!(check(&nodes).is_err(), "parent after child");
+    // A zeroed node: parent 0, the root's name (a whole path) as a child name.
+    let mut nodes = index.nodes.to_vec();
+    nodes[2] = Node { up: 0, name: 0 };
+    assert!(check(&nodes).is_err(), "zeroed node");
+    // A file as a parent.
+    let file = (0..index.len())
+        .find(|&i| index.nodes[i].flags() & FLAG_DIR == 0)
+        .unwrap();
+    let mut nodes = index.nodes.to_vec();
+    let last = nodes.len() - 1;
+    nodes[last] = Node::new(
+        u32::try_from(file).unwrap(),
+        nodes[last].name,
+        nodes[last].flags(),
+    );
+    assert!(check(&nodes).is_err(), "file parent");
+    // A root that is not one of the header's roots.
+    let mut nodes = index.nodes.to_vec();
+    nodes[0] = Node::new(NO_PARENT, nodes[1].name, FLAG_DIR);
+    assert!(check(&nodes).is_err(), "root name");
 }

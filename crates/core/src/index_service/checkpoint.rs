@@ -1,11 +1,12 @@
 //! Checkpoints: the latest journal positions and the changes since the build, saved now and
 //! then (and when quitting) so a restart resumes instead of rebuilding.
 
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
-use super::{CHECKPOINT_MAGIC, CHECKPOINT_MAGIC_V2, CHECKPOINTS, Shared};
+use super::{CHECKPOINT_MAGIC, CHECKPOINT_MAGIC_V2, CHECKPOINT_MAGIC_V3, CHECKPOINTS, Shared};
 use crate::index::Overlay;
 use crate::journal::Cursor;
 
@@ -90,6 +91,10 @@ impl Shared {
         let mut bytes = Vec::new();
         bytes.extend_from_slice(CHECKPOINT_MAGIC);
         bytes.extend_from_slice(&crate::index::unix_secs(index.built_at()).to_le_bytes());
+        // Which index this belongs to, beyond its build second: two builds in the same second
+        // must not take each other's checkpoint (its cursor would skip changes).
+        bytes.extend_from_slice(&(index.len() as u64).to_le_bytes());
+        bytes.extend_from_slice(&(index.name_bytes() as u64).to_le_bytes());
         // One per root, `None` for one without the journal (and for every one before it follows).
         bytes.extend_from_slice(&(roots as u32).to_le_bytes());
         for cursor in (0..roots).map(|i| cursors.get(i).copied().flatten()) {
@@ -122,11 +127,21 @@ impl Shared {
         // A gap means the changes above may be incomplete: startup must rebuild rather than
         // trust this checkpoint (its cursors are the pre-gap ones).
         bytes.push(u8::from(gap));
+        // A checksum ends the file: a torn write that keeps the magic and the length (a zeroed
+        // tail reads as an empty overlay under a fresh cursor) is refused, not resumed from.
+        let crc = crc32fast::hash(&bytes);
+        bytes.extend_from_slice(&crc.to_le_bytes());
         let path = checkpoint_path(cache);
-        // Not flushed to disk (`fs::replace_file`): checkpoints are frequent, and one cut short by a
-        // power loss fails its magic check on load and is rebuilt.
+        // Flushed to disk before the rename, unlike the index itself: a checkpoint is small,
+        // and it is the only copy of the journal position it carries.
         let tmp = path.with_extension("checkpoint.tmp");
-        let written = std::fs::write(&tmp, &bytes).and_then(|()| std::fs::rename(&tmp, &path));
+        let written = (|| -> std::io::Result<()> {
+            let mut file = std::fs::File::create(&tmp)?;
+            file.write_all(&bytes)?;
+            file.sync_all()?;
+            drop(file);
+            std::fs::rename(&tmp, &path)
+        })();
         match written {
             Ok(()) => {
                 *self.checkpointed.lock() = cursors;
@@ -146,30 +161,49 @@ impl Shared {
         let Some(cache) = &self.opts.cache else {
             return;
         };
-        let Ok(bytes) = std::fs::read(checkpoint_path(cache)) else {
+        // Bounded read: a checkpoint is a few MB of recorded changes; a far larger file is
+        // damage (or another file entirely) and is ignored without loading it whole.
+        const MAX_CHECKPOINT: u64 = 256 * 1024 * 1024;
+        let mut bytes = Vec::new();
+        let read = std::fs::File::open(checkpoint_path(cache))
+            .and_then(|file| file.take(MAX_CHECKPOINT + 1).read_to_end(&mut bytes));
+        if read.is_err() || bytes.len() as u64 > MAX_CHECKPOINT {
             return;
-        };
+        }
         let Some(index) = self.index.read().clone() else {
             return;
         };
         let parsed = (|| -> Option<ParsedCheckpoint> {
-            let mut r = bytes.as_slice();
+            let magic = bytes.get(..8)?;
+            let (version, mut r) = if magic == &CHECKPOINT_MAGIC[..] {
+                // The checksum footer is verified before anything in the file is trusted.
+                let (body, footer) = bytes.split_last_chunk::<4>()?;
+                if crc32fast::hash(body) != u32::from_le_bytes(*footer) {
+                    return None;
+                }
+                (4, body.get(8..)?)
+            } else if magic == &CHECKPOINT_MAGIC_V3[..] {
+                (3, &bytes[8..])
+            } else if magic == &CHECKPOINT_MAGIC_V2[..] {
+                (2, &bytes[8..])
+            } else {
+                return None;
+            };
             let mut take = |n: usize| -> Option<&[u8]> {
                 let (head, rest) = r.split_at_checked(n)?;
                 r = rest;
                 Some(head)
             };
-            let magic = take(8)?;
-            let version = if magic == &CHECKPOINT_MAGIC[..] {
-                3
-            } else if magic == &CHECKPOINT_MAGIC_V2[..] {
-                2
-            } else {
-                return None;
-            };
             let built = u64::from_le_bytes(take(8)?.try_into().ok()?);
             if built != crate::index::unix_secs(index.built_at()) {
                 return None;
+            }
+            if version >= 4 {
+                let len = u64::from_le_bytes(take(8)?.try_into().ok()?);
+                let names = u64::from_le_bytes(take(8)?.try_into().ok()?);
+                if len != index.len() as u64 || names != index.name_bytes() as u64 {
+                    return None;
+                }
             }
             let count = u32::from_le_bytes(take(4)?.try_into().ok()?) as usize;
             if count != self.opts.roots.len() {
@@ -193,6 +227,16 @@ impl Shared {
                 r = rest;
             }
             // Not `take`: the closure borrows `r`, which the overlay read above needs.
+            // Nothing may follow the gap flag (or, in version 2, the skipped folders): bytes
+            // past the end are a torn or foreign file, not a longer checkpoint.
+            let exact = if version >= 3 {
+                r.len() == 1
+            } else {
+                r.is_empty()
+            };
+            if !exact {
+                return None;
+            }
             let gap = version >= 3 && r.first().is_some_and(|b| *b != 0);
             Some((cursors, overlay, skipped, gap))
         })();
