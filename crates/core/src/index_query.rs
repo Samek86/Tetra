@@ -731,35 +731,56 @@ fn parse_date_span(s: &str, clock: Clock) -> Option<(i64, i64)> {
                 _ => return parse_calendar(other, start),
             };
             let n: i64 = other[..other.len() - 1].parse().ok()?;
-            (clock.now - n * unit, i64::MAX)
+            // A negative or absurd count is not a date filter (`dm:-7d` searched the future,
+            // a huge one overflowed into a wrapped range).
+            if n < 0 {
+                return None;
+            }
+            (clock.now.checked_sub(n.checked_mul(unit)?)?, i64::MAX)
         }
     };
     Some(span)
 }
 
-/// 2026, 2026-11, 2026-11-08 (`/` and `.` also accepted).
+/// 2026, 2026-11, 2026-11-08 (`/` and `.` also accepted). Years are the four-digit ones a
+/// file's time can fall in, and the day must exist in its month: anything else is not a date
+/// filter (`dm:2026-02-31` used to search March), and an unbounded year overflowed the
+/// day arithmetic.
 fn parse_calendar(s: &str, start: impl Fn(i64) -> i64) -> Option<(i64, i64)> {
     let parts: Vec<i64> = s
         .split(['-', '/', '.'])
         .map(|p| p.parse().ok())
         .collect::<Option<_>>()?;
+    let year_ok = |y: i64| (1970..=9999).contains(&y);
     match parts.as_slice() {
-        [y] if *y >= 1970 => Some((
+        [y] if year_ok(*y) => Some((
             start(days_from_civil(*y, 1, 1)),
             start(days_from_civil(y + 1, 1, 1)),
         )),
-        [y, m] if (1..=12).contains(m) => {
+        [y, m] if year_ok(*y) && (1..=12).contains(m) => {
             let (ny, nm) = if *m == 12 { (y + 1, 1) } else { (*y, m + 1) };
             Some((
                 start(days_from_civil(*y, *m, 1)),
                 start(days_from_civil(ny, nm, 1)),
             ))
         }
-        [y, m, d] if (1..=12).contains(m) && (1..=31).contains(d) => {
+        [y, m, d]
+            if year_ok(*y) && (1..=12).contains(m) && (1..=days_in_month(*y, *m)).contains(d) =>
+        {
             let day = days_from_civil(*y, *m, *d);
             Some((start(day), start(day + 1)))
         }
         _ => None,
+    }
+}
+
+/// Days in month `m` (1-12) of year `y`.
+fn days_in_month(y: i64, m: i64) -> i64 {
+    match m {
+        4 | 6 | 9 | 11 => 30,
+        2 if y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) => 29,
+        2 => 28,
+        _ => 31,
     }
 }
 
@@ -965,6 +986,14 @@ mod tests {
             Some((local(2026, 1, 31), local(2026, 2, 1)))
         );
         assert_eq!(dm("7d"), Some((tw().now - 7 * DAY, i64::MAX)));
+        // Not date filters: negative or overflowing counts, impossible days, absurd years.
+        assert_eq!(dm("-7d"), None);
+        assert_eq!(dm("999999999999999999d"), None);
+        assert_eq!(dm("2026-02-31"), None);
+        assert_eq!(dm("2026-02-29"), None, "2026 is not a leap year");
+        assert!(dm("2024-02-29").is_some());
+        assert_eq!(dm("999999999-01-01"), None);
+        assert_eq!(dm("1969-12-31"), None);
         assert_eq!(dm(">2026-01-01"), Some((local(2026, 1, 2), i64::MAX)));
         assert_eq!(
             dm("2026-01..2026-03"),
