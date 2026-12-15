@@ -67,17 +67,13 @@ pub fn render_page(path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender,
             Ok(()) => {
                 return answer.recv().unwrap_or_else(|_| {
                     *RENDERER.lock() = None;
-                    Err(PlatformError::Io(std::io::Error::other(
-                        "the PDF renderer stopped",
-                    )))
+                    Err(PlatformError::Io(std::io::ErrorKind::BrokenPipe.into()))
                 });
             }
             Err(_) => *RENDERER.lock() = None,
         }
     }
-    Err(PlatformError::Io(std::io::Error::other(
-        "the PDF renderer stopped",
-    )))
+    Err(PlatformError::Io(std::io::ErrorKind::BrokenPipe.into()))
 }
 
 /// The renderer thread's inbox, starting the thread when it isn't running.
