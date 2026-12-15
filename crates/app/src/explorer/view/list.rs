@@ -1561,11 +1561,7 @@ impl Explorer {
                     move || format!("date:{rel}")
                 }),
             )
-            .child(size_cell(
-                entry,
-                super::super::sizes::FolderSize::Unknown,
-                crate::prefs::size_width(),
-            ))
+            .child(size_cell(entry, self.hit_size(hit), crate::prefs::size_width()))
             .into_any_element()
     }
 
