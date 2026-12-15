@@ -1477,16 +1477,17 @@ pub(crate) fn remote_menu(entries: Vec<MenuEntry>) -> Vec<MenuEntry> {
     menu_without(entries, local_only)
 }
 
-/// Commands that change what is in an archive or copy out of it, or read a link there. None of
-/// them is there yet: each comes back off this list with what does it.
+/// Commands that change what is in an archive, or read a link there. None of them is there yet:
+/// each comes back off this list with what does it. Of those that need a file on this PC, the ones
+/// that are given a copy of it are there.
 const fn not_in_archive(command: &MenuCommand) -> bool {
     use MenuCommand as C;
     // Properties shows what the archive says, without asking the system.
-    (local_only(command) && !matches!(command, C::Properties))
+    let given_a_copy = matches!(command, C::Compress | C::ChooseApp | C::Properties);
+    (local_only(command) && !given_a_copy)
         || matches!(
             command,
             C::Cut
-                | C::Copy
                 | C::Paste
                 | C::Rename
                 | C::Delete
@@ -1496,7 +1497,6 @@ const fn not_in_archive(command: &MenuCommand) -> bool {
                 | C::NewFolderIn
                 | C::NewFileIn
                 | C::MoveToNewFolder
-                | C::CopyToPeer
                 | C::MoveToPeer
                 | C::GoToLinkTarget
         )
@@ -1516,12 +1516,16 @@ fn menu_without(entries: Vec<MenuEntry>, left_out: fn(&MenuCommand) -> bool) -> 
         .filter_map(|mut entry| {
             match &mut entry {
                 MenuEntry::Item(item) if left_out(&item.command) => return None,
-                // A file's "Open with": its apps are this PC's.
-                MenuEntry::Submenu { shell: true, .. }
-                | MenuEntry::Submenu {
+                MenuEntry::Submenu { shell: true, .. } => return None,
+                // A file's "Open with": its apps are this PC's, and come all or none.
+                MenuEntry::Submenu {
                     key: Some(super::open_with::OPEN_WITH),
                     ..
-                } => return None,
+                } => {
+                    if left_out(&MenuCommand::ChooseApp) {
+                        return None;
+                    }
+                }
                 MenuEntry::Submenu { children, .. } => {
                     *children = menu_without(std::mem::take(children), left_out);
                     if children.is_empty() {
