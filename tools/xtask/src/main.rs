@@ -1523,7 +1523,6 @@ fn prebuilt_linux(dist: &Path, version: &str) -> Result<Vec<PathBuf>> {
 /// page opens on the download table ([`download_table`]); a stable release also has the exes and
 /// installers under names without a version ([`make_latest_copies`]), each with its own .sha256
 /// and .minisig, for the README's links.
-#[expect(clippy::too_many_lines, reason = "one release, step by step")]
 fn cmd_publish(args: &[String]) -> Result<()> {
     let repo = releases_repo();
     ensure!(
