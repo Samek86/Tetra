@@ -2,12 +2,14 @@
 //! subfolders listed on a background thread, and the tree following the current folder
 //! (#241).
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use arke_core::archive_path::{holding_file, in_archive};
 use arke_core::filetype::FileKind;
 use gpui::{
     AnimationExt, AnyElement, App, ClickEvent, Context, MouseButton, MouseDownEvent, Pixels,
@@ -928,7 +930,8 @@ impl Sidebar {
         items: &mut Vec<AnyElement>,
         cx: &mut Context<Self>,
     ) {
-        self.render_this_pc_rows(places, current, mapped, false, items, cx);
+        let marked = current.map(marked_in_tree);
+        self.render_this_pc_rows(places, marked.as_deref(), mapped, false, items, cx);
         // The tree just opened to the current folder: scroll its row into view if needed.
         if self.reveal.replace(false)
             && let Some(ix) = self.here_row.get()
@@ -1227,6 +1230,20 @@ fn parse_tree_key(key: &str) -> Option<(bool, bool, usize, PathBuf)> {
     };
     let (depth, path) = rest.split_once('-')?;
     Some((favorite, panel, depth.parse().ok()?, PathBuf::from(path)))
+}
+
+/// The folder the tree marks while the pane shows `here`: for a place in an archive the one the
+/// archive is in. The tree has no rows for archives, as File Explorer's has: whether one has a
+/// chevron is only known once its whole index was read, so each folder expanded would read every
+/// archive in it, and a folder of downloads would show more archives than folders.
+fn marked_in_tree(here: &Path) -> Cow<'_, Path> {
+    if !in_archive(here) {
+        return Cow::Borrowed(here);
+    }
+    holding_file(here).parent().map_or_else(
+        || Cow::Borrowed(here),
+        |folder| Cow::Owned(folder.to_path_buf()),
+    )
 }
 
 /// Whether `dir` has at least one subfolder the file list would show. Stops at the first one.
@@ -1730,6 +1747,7 @@ impl Workspace {
             // A page covers the folder: the tree stays as it is.
             return;
         };
+        let here = marked_in_tree(&here).into_owned();
         let places = Arc::clone(&self.active_view().read(cx).places);
         let settings = &SettingsStore::global(cx).read(cx).settings;
         let mapped = settings.is_hidden(SidebarSection::Network);
@@ -2021,6 +2039,16 @@ fn row_look() -> crate::motion::Look {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// In an archive the tree stays on the folder the archive is in.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn the_tree_marks_the_folder_an_archive_is_in() {
+        let marked = |here: &str| marked_in_tree(Path::new(here)).into_owned();
+        assert_eq!(marked(r"C:\t\docs"), Path::new(r"C:\t\docs"));
+        assert_eq!(marked("archive://C:/t/pack.zip!"), Path::new(r"C:\t"));
+        assert_eq!(marked("archive://C:/t/pack.zip!/a/b"), Path::new(r"C:\t"));
+    }
 
     fn place(path: &str, kind: PlaceKind) -> Place {
         Place {

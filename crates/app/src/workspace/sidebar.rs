@@ -19,6 +19,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use arke_core::archive_path::is_archive_root;
 use gpui::{
     AnyElement, App, Bounds, Context, Div, Entity, Pixels, Point, ScrollHandle, SharedString,
     Subscription, Window, div, prelude::*,
@@ -365,6 +366,10 @@ pub(super) struct TabRow {
     pub(super) title: SharedString,
     /// How many panes the tab has. Two, three and four draw that digit beside the name.
     pub(super) panes: usize,
+    /// Which panes are on an archive opened as a folder, by pane order.
+    pub(super) archives: Vec<bool>,
+    /// The active pane, whose title and icon the tab shows.
+    pub(super) active_pane: usize,
     /// The page over the active pane, whose icon the tab shows instead of a folder's.
     pub(super) page: Option<Icon>,
     /// The icon of the active pane's folder if it is a drive or a server ([`root_icon`]);
@@ -384,6 +389,16 @@ pub(super) struct TabRow {
 }
 
 impl TabRow {
+    /// What the folder of pane `pane` is drawn as: a folder, or an archive opened as one.
+    pub(super) fn folder_icon(&self, pane: usize) -> AnyElement {
+        let kind = if self.archives.get(pane).copied().unwrap_or(false) {
+            FileKind::Archive
+        } else {
+            FileKind::Folder
+        };
+        kind_icon(kind, theme::icon())
+    }
+
     /// The tab's name, as the drag card, the "All tabs" list, the tooltip and a screen reader
     /// give it. The pane count is drawn beside this name, not written into it.
     pub(super) fn full_title(&self) -> SharedString {
@@ -1088,6 +1103,12 @@ impl Workspace {
                     .and_then(Option::as_ref)
                     .map(|&(_, icon)| icon),
                 tip: Self::tip_of(tab, &pages, cx),
+                archives: tab
+                    .panes
+                    .iter()
+                    .map(|p| p.view.read(cx).display_path().is_some_and(is_archive_root))
+                    .collect(),
+                active_pane: tab.active_pane,
                 pinned: tab.pinned,
                 color: tab.color,
                 flash: self.tab_flash(ix),
@@ -1287,6 +1308,8 @@ mod tab_row_tests {
             id: 1,
             title: SharedString::from(title.to_owned()),
             panes,
+            archives: Vec::new(),
+            active_pane: 0,
             page: None,
             root: None,
             pinned,

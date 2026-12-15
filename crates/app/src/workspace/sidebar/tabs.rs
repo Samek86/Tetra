@@ -534,6 +534,9 @@ fn tab_icon(tab: &TabRow, on_color: bool) -> AnyElement {
                 theme::text_muted()
             })
             .into_any_element(),
+        None if tab.archives.get(tab.active_pane).copied().unwrap_or(false) => {
+            tab.folder_icon(tab.active_pane)
+        }
         None => super::folder_or_root(tab.root),
     }
 }

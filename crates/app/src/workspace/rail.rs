@@ -64,11 +64,10 @@ impl Peek {
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::explorer::drop_policy::{Role, Target as DropTarget};
-use crate::explorer::{DropPlace, Explorer, TakesDrops as _, kind_icon, path_icon};
+use crate::explorer::{DropPlace, Explorer, TakesDrops as _, path_icon};
 use crate::settings::{SettingsStore, SidebarSection};
 use crate::shell::PlaceKind;
 use crate::theme;
-use arke_core::filetype::FileKind;
 
 /// Side of a rail button.
 const BUTTON: f32 = 36.;
@@ -1044,10 +1043,13 @@ impl Sidebar {
                         Some(icon),
                     )
                 }
-                (None, None) => (
-                    kind_icon(FileKind::Folder, theme::icon()),
-                    Some(Icon::Folder),
-                ),
+                (None, None) => {
+                    let icon = crate::assets::folder_glyph(&path);
+                    (
+                        crate::assets::tinted(icon, theme::icon(), color),
+                        Some(icon),
+                    )
+                }
             };
             // Named by what it shows (`None`: the folder's own picture), for the tests (#1400).
             let glyph = div()
@@ -1253,6 +1255,34 @@ impl Sidebar {
                     )
                 }),
         )
+    }
+
+    /// One vertical tab in the rail: its folder or page icon, its name on hover.
+    fn rail_tab(&self, ix: usize) -> AnyElement {
+        let tabs = &self.props.tabs;
+        let Some(tab) = tabs.rows.get(ix) else {
+            return div().into_any_element();
+        };
+        let active = ix == tabs.active;
+        let title = tab.title.clone();
+        let icon_el = match tab.page {
+            Some(page_icon) => icon(page_icon, active),
+            None => tab.folder_icon(tab.active_pane),
+        };
+        rail_button(("rail-tab", ix), icon_el, &title, active)
+            .on_click(self.on_window(move |this, _: &ClickEvent, window, cx| {
+                this.activate(ix, window, cx);
+            }))
+            .on_mouse_down(
+                MouseButton::Middle,
+                self.on_window(move |this, _: &MouseDownEvent, window, cx| {
+                    // Pinned tabs don't close by accident, as in the full sidebar.
+                    if !this.tabs.get(ix).is_some_and(|t| t.pinned) {
+                        this.close_tab(ix, window, cx);
+                    }
+                }),
+            )
+            .into_any_element()
     }
 
     /// The full sidebar over the content while the collapsed one is open (painted after the panes,
