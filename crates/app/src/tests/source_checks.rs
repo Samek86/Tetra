@@ -76,6 +76,7 @@ fn ui_text_comes_from_locales() {
     // with a reason of one of those kinds; UI text belongs in `locales/*.yml`.
     const ENGLISH_OK: &[&str] = &[
         "app/api.rs",
+        "app/bookmarks.rs", // the previous-favorites group name in every language
         "app/api_host.rs",
         "app/global_search.rs", // integration API protocol
         "app/crashlog.rs",
@@ -451,6 +452,10 @@ const STAYS_LOCAL: &[&str] = &[
     // The tab's pane count: a small accent square with a plain digit beside the name. Not a
     // Chip (nothing to dismiss, no icon), and both tab lists draw this one.
     "workspace/sidebar/tabs.rs pane_count_chip",
+    // Home's card glyph and label: parts of the card, drawn with the card's own ink.
+    "home.rs card_glyph",
+    "home.rs quick_card_glyph",
+    "home.rs quick_card_label",
     // The title-bar editor's cards: a picture to drag, not a Button. The pointer, the
     // keyboard and screen readers are the editor's.
     "workspace/toolbar_edit.rs bar_card",
@@ -1333,10 +1338,6 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "thumbnail helper process handle; never drawn",
     ),
     ("update.rs FOUND", "how Arke was installed, read once"),
-    (
-        "update.rs MISSING",
-        "whether a package install has Arke's repository, read once",
-    ),
     (
         "update.rs JUST_UPDATED",
         "this process is the new version; read at startup",

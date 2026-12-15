@@ -1579,21 +1579,6 @@ impl Workspace {
         self.list_followed(to_list, cx);
     }
 
-    /// Turns the tree's following of the current folder on or off (#416). Turned on, the tree
-    /// opens to the folder at once; turned off, it stays as it is.
-    pub(super) fn set_follow(&mut self, on: bool, cx: &mut Context<Self>) {
-        SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(|st| st.sidebar_follow = on, cx);
-        });
-        if on {
-            // The folder was followed before: forget it, so the tree opens to it again.
-            self.sidebar.update(cx, |s, _| s.followed = None);
-            let here = self.sidebar_here(cx);
-            self.follow_tree(here, cx);
-        }
-        cx.notify();
-    }
-
     /// The folder tree column's following: on whenever the panel is, whatever `sidebar_follow`
     /// says and whether This PC or Network is collapsed or hidden in the sidebar.
     fn follow_tree_panel(&mut self, here: Option<PathBuf>, cx: &mut Context<Self>) {

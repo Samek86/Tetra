@@ -230,9 +230,6 @@ pub(super) enum SidebarAction {
     RestoreAllRecycled,
     /// The Recycle Bin among the favorites, or off the sidebar (#308).
     SetRecyclePinned(bool),
-    /// The tree under This PC expands to the open folder (#416); the bool is whether it does
-    /// now, so the row is checked then.
-    ToggleFollow(bool),
     /// The collapsed sidebar opens over the content on hover (#122).
     SetSidebarPeek(bool),
     /// Copy or move the shelf's items into the active tab's folder.

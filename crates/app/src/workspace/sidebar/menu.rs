@@ -121,12 +121,11 @@ pub(super) const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::GearExtensions { .. } => Icon::FileExt,
         A::GearFolderTree { .. } => Icon::Subfolders,
         A::SetSidebarPeek(_) => Icon::Sidebar,
-        A::ToggleFollow(true) | A::FavoritesAsList(true) => Icon::Check,
+        A::FavoritesAsList(true) => Icon::Check,
         A::Layout(action) => return action.glyph(),
         // The saved workspaces under "Save tabs as workspace…" are a list of names, set in under
         // its icon.
-        A::ToggleFollow(false)
-        | A::FavoritesAsList(false)
+        A::FavoritesAsList(false)
         | A::CloseOtherTabs(_)
         | A::CloseAllTabs
         | A::CloseTabsAfter(_)
@@ -201,7 +200,6 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         A::MapDrive
         | A::RemoveRecent(_)
         | A::SetSidebarPeek(_)
-        | A::ToggleFollow(_)
         | A::FavoritesAsList(_)
         | A::ShelfToHere { .. }
         | A::ShelfClear
@@ -318,7 +316,6 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         A::ShelfClear | A::ShelfRemove(_) => 10,
         A::HistoryJump { .. } | A::TimelineStep { .. } => 11,
         A::SetSidebarPeek(_) => 12,
-        A::ToggleFollow(_) => 14,
         A::FavoritesAsList(_) => 15,
         // The "All tabs" list: the tabs, then what the title row had no room for.
         A::SwitchToTab(_) => 16,
@@ -461,7 +458,6 @@ fn row_checked(action: &SidebarAction) -> bool {
             | SidebarAction::GearPreview { on: true }
             | SidebarAction::GearExtensions { on: true }
             | SidebarAction::GearFolderTree { on: true }
-            | SidebarAction::ToggleFollow(true)
             | SidebarAction::FavoritesAsList(true)
     )
 }

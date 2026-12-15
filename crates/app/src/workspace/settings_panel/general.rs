@@ -98,6 +98,7 @@ mod tests {
                 Language::PtBr,
                 Language::Ru,
                 Language::Fr,
+                Language::Th,
             ]
         );
     }
