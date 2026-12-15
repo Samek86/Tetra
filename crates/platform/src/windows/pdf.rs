@@ -3,15 +3,14 @@
 //! in-memory stream and decoded with the `image` crate. Background threads only.
 
 use std::os::windows::ffi::OsStrExt as _;
-use std::path::{Path, PathBuf};
-use std::sync::mpsc::{Receiver, Sender};
+use std::path::Path;
 
 use arke_core::thumbs::Thumbnail;
 use windows::Data::Pdf::{PdfDocument, PdfPageRenderOptions};
 use windows::Storage::Streams::{DataReader, IRandomAccessStream, InMemoryRandomAccessStream};
 use windows::Win32::System::Com::STGM_READ;
 use windows::Win32::System::WinRT::{
-    CreateRandomAccessStreamOnFile, RO_INIT_MULTITHREADED, RoInitialize,
+    CreateRandomAccessStreamOnFile, RO_INIT_MULTITHREADED, RoInitialize, RoUninitialize,
 };
 use windows::core::PCWSTR;
 
@@ -35,77 +34,33 @@ pub(crate) fn fit_page(page_w: f32, page_h: f32, max: (u32, u32)) -> (u32, u32) 
     (side(pw), side(ph))
 }
 
-/// One render for the renderer thread, and where its answer goes.
-struct Job {
-    path: PathBuf,
-    page: u32,
-    max: (u32, u32),
-    reply: Sender<Result<PdfRender, PlatformError>>,
-}
-
-/// The renderer thread's inbox, once it runs. It lives for the process: its WinRT
-/// apartment and the PDF runtime loaded into it are never torn down between renders.
-static RENDERER: parking_lot::Mutex<Option<Sender<Job>>> = parking_lot::Mutex::new(None);
-
 /// Renders one page. Opens the file as a desktop stream (below), so it must be local content
 /// (the caller skips cloud placeholders).
 ///
-/// On the renderer thread, never the caller's: the WinRT calls need a multithreaded
+/// On a thread of its own, never the caller's: the WinRT calls need a multithreaded
 /// apartment, and a caller already in a single-threaded one (the UI thread, a test thread
-/// that touched OLE) faults inside the runtime instead of failing cleanly. One thread for
-/// the process, with a stack of its own: a fresh thread per page initialised and
-/// uninitialised the apartment every time, unloading the PDF runtime between renders,
-/// and that faulted too. Renders queue on it; a page is a moment's work.
+/// that touched OLE) faults inside the runtime instead of failing cleanly. The thread
+/// initialises, renders, drops every WinRT object, then uninitialises and is joined: a
+/// renderer thread left alive at process exit kept its GPU device into DLL teardown,
+/// which faulted in the graphics driver.
 pub fn render_page(path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender, PlatformError> {
-    // Once more if the thread died between renders (its inbox is gone): a fresh one.
-    for _ in 0..2 {
-        let (reply, answer) = std::sync::mpsc::channel();
-        let job = Job {
-            path: path.to_path_buf(),
-            page,
-            max,
-            reply,
-        };
-        match renderer()?.send(job) {
-            Ok(()) => {
-                return answer.recv().unwrap_or_else(|_| {
-                    *RENDERER.lock() = None;
-                    Err(PlatformError::Io(std::io::ErrorKind::BrokenPipe.into()))
-                });
-            }
-            Err(_) => *RENDERER.lock() = None,
-        }
-    }
-    Err(PlatformError::Io(std::io::ErrorKind::BrokenPipe.into()))
-}
-
-/// The renderer thread's inbox, starting the thread when it isn't running.
-fn renderer() -> Result<Sender<Job>, PlatformError> {
-    let mut slot = RENDERER.lock();
-    if let Some(inbox) = &*slot {
-        return Ok(inbox.clone());
-    }
-    let (inbox, jobs): (Sender<Job>, Receiver<Job>) = std::sync::mpsc::channel();
+    let path = path.to_path_buf();
     std::thread::Builder::new()
         .name("pdf-render".into())
         .stack_size(8 << 20)
         .spawn(move || {
-            // SAFETY: this thread's own WinRT init, kept for the thread's life: it never
-            // uninitialises, so the apartment outlives every render it serves. A failed init
-            // is answered, not ignored: calling into WinRT without an apartment faults
-            // inside the runtime instead of failing cleanly.
-            let init = unsafe { RoInitialize(RO_INIT_MULTITHREADED) }.map_err(|e| e.code().0);
-            while let Ok(job) = jobs.recv() {
-                let answer = match init {
-                    Ok(()) => render(&job.path, job.page, job.max),
-                    Err(_code) => Err(PlatformError::Io(std::io::ErrorKind::Unsupported.into())),
-                };
-                let _ = job.reply.send(answer);
-            }
+            // SAFETY: this thread's own WinRT init, uninitialised below on the same
+            // thread after `render` has dropped everything it created.
+            unsafe { RoInitialize(RO_INIT_MULTITHREADED) }
+                .map_err(|_| PlatformError::Io(std::io::ErrorKind::Unsupported.into()))?;
+            let answer = render(&path, page, max);
+            // SAFETY: balances the RoInitialize above; no WinRT object outlives it.
+            unsafe { RoUninitialize() };
+            answer
         })
-        .map_err(PlatformError::Io)?;
-    *slot = Some(inbox.clone());
-    Ok(inbox)
+        .map_err(PlatformError::Io)?
+        .join()
+        .unwrap_or_else(|_| Err(PlatformError::Io(std::io::ErrorKind::BrokenPipe.into())))
 }
 
 fn render(path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender, PlatformError> {
