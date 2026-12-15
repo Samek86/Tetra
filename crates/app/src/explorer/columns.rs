@@ -424,10 +424,8 @@ impl Explorer {
                 // Into a folder, or a zip (#1490).
                 let drop_to = if is_dir {
                     Some(path.clone())
-                } else if is_zip(&name) {
-                    into_zip(&path)
                 } else {
-                    None
+                    is_zip(&name).then(|| into_zip(&path)).flatten()
                 };
                 // Through a shortcut, into the folder it leads to (#1786).
                 let shortcut = (!is_dir)
