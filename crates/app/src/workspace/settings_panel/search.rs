@@ -497,6 +497,22 @@ pub(super) fn search_box(
     let typed = !search.input.read(cx).text().is_empty();
     crate::components::search_frame(focused, typed)
         .debug_selector(|| "settings-search".to_owned())
+        // The box sits in the window's title row, outside the page's own element, so it carries
+        // the page's key context and handlers itself (as a folder's search box carries the
+        // pane's, `explorer::top_bar::render_search`): Tab and Shift+Tab move on through the
+        // controls, Up and Down through the hits, F6 to the categories, Ctrl+F back here.
+        // Without them those keys have no binding while the cursor is in the box and Tab and
+        // the arrows go nowhere. Drawn inside the page instead (tabs in the title bar), the
+        // inner handlers run first and don't propagate, so nothing runs twice.
+        .key_context("SettingsPage")
+        .on_action(cx.listener(SettingsPanel::close))
+        .on_action(cx.listener(SettingsPanel::dropdown_up))
+        .on_action(cx.listener(SettingsPanel::dropdown_down))
+        .on_action(cx.listener(SettingsPanel::dropdown_accept))
+        .on_action(cx.listener(SettingsPanel::next_control))
+        .on_action(cx.listener(SettingsPanel::prev_control))
+        .on_action(cx.listener(SettingsPanel::other_area))
+        .on_action(cx.listener(SettingsPanel::focus_settings_search))
         // In the window's title row (the tabs not in the title bar), dragging the box moves the
         // window, as a folder's does there. Whether it was being typed in is read before the
         // press reaches the text box, which takes the keyboard on it.
