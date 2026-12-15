@@ -49,7 +49,12 @@ impl Explorer {
     ) {
         self.with_copies(
             vec![path],
-            move |shell, copies| copies.iter().try_for_each(|copy| shell.choose_app(copy, owner)),
+            false,
+            move |shell, copies| {
+                copies
+                    .iter()
+                    .try_for_each(|copy| shell.choose_app(copy, owner))
+            },
             cx,
         );
     }
