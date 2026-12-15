@@ -34,11 +34,12 @@ impl Render for Workspace {
         self.sync_window_title(window, cx);
         self.publish_api_state(window, cx);
         self.drop_stale_menu();
+        let place_menu = self.render_place_menu(cx);
         // Tooltips stay hidden under a menu and while the title-bar editor is open (its layer
         // takes the pointer, so a tooltip shown as it opened would never go).
-        note_menu_open(window, self.menu.is_some() || self.toolbar_editor.is_some());
+        let menu_open = self.menu.is_some() || place_menu.is_some();
+        note_menu_open(window, menu_open || self.toolbar_editor.is_some());
         let sidebar_menu = self.render_sidebar_menu(window, cx);
-        let whole_menu = self.render_whole_menu(cx);
         // After the menu: one that just closed gives the keyboard back to the sidebar this frame,
         // which has to hold it now, or nothing does (#795).
         {
@@ -315,7 +316,7 @@ impl Render for Workspace {
             .children(self.render_tab_drop_watch(cx))
             .children(editor)
             .children(sidebar_menu)
-            .children(whole_menu)
+            .children(place_menu)
             .children(self.render_welcome_tip(cx))
             .children(update_page::update_notice(cx))
             .children(self.render_updated_notice(cx))

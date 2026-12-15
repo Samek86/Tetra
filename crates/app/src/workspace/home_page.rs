@@ -10,7 +10,7 @@ use std::sync::Arc;
 use super::Workspace;
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
-use crate::home::{FavoriteGroup, FavoriteItem, HomeEvent, HomePage};
+use crate::home::{FavoriteGroup, FavoriteItem, HomeEvent, HomePage, MenuOf};
 use crate::page_filter::FilterPage as _;
 use crate::settings::SettingsStore;
 use crate::theme;
@@ -371,24 +371,6 @@ impl Workspace {
     ) {
         // Right click on a card or a recent file: its menu, Home stays.
         match event {
-            HomeEvent::PlaceMenu { path, position } => {
-                let items = self.tree_menu(path, 0, cx);
-                self.open_folder_menu(*position, items, false, window, cx);
-                return;
-            }
-            HomeEvent::FavoriteMenu {
-                path,
-                file,
-                position,
-            } => {
-                let items = if *file {
-                    super::sidebar::favorite_file_menu(path)
-                } else {
-                    self.folder_menu(path, super::sidebar::MenuFor::HomeFavorite, cx)
-                };
-                self.open_folder_menu(*position, items, false, window, cx);
-                return;
-            }
             HomeEvent::ToggleGroup(id) => {
                 SettingsStore::global(cx).update(cx, |store, cx| {
                     store.update(
@@ -411,9 +393,20 @@ impl Workspace {
                 self.run_sidebar_action(action, window, cx);
                 return;
             }
-            HomeEvent::FileMenu { path, position } => {
-                let items = super::sidebar::file_menu(path);
-                self.open_sidebar_menu(*position, items, cx);
+            HomeEvent::Menu {
+                of,
+                path,
+                position,
+                by_key,
+            } => {
+                use super::sidebar::MenuFor;
+                let items = match of {
+                    MenuOf::Place => self.tree_menu(path, 0, cx),
+                    MenuOf::Favorite => self.folder_menu(path, MenuFor::HomeFavorite, cx),
+                    MenuOf::FavoriteFile => super::sidebar::favorite_file_menu(path),
+                    MenuOf::File => super::sidebar::file_menu(path, false),
+                };
+                self.open_folder_menu(*position, items, *by_key, window, cx);
                 return;
             }
             HomeEvent::RenameFavorite(path) => {
@@ -489,9 +482,7 @@ impl Workspace {
             }
             HomeEvent::OpenRecycle => self.open_recycle(false, window, cx),
             HomeEvent::OpenInNewTab { .. }
-            | HomeEvent::PlaceMenu { .. }
-            | HomeEvent::FavoriteMenu { .. }
-            | HomeEvent::FileMenu { .. }
+            | HomeEvent::Menu { .. }
             | HomeEvent::RenameFavorite(_)
             | HomeEvent::RenameFavoriteTo { .. }
             | HomeEvent::ToggleGroup(_)
@@ -547,9 +538,7 @@ impl Workspace {
             },
             HomeEvent::OpenRecycle
             | HomeEvent::OpenInNewTab { .. }
-            | HomeEvent::PlaceMenu { .. }
-            | HomeEvent::FavoriteMenu { .. }
-            | HomeEvent::FileMenu { .. }
+            | HomeEvent::Menu { .. }
             | HomeEvent::RenameFavorite(_)
             | HomeEvent::RenameFavoriteTo { .. }
             | HomeEvent::ToggleGroup(_)
