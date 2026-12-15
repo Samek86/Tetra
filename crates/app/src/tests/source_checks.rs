@@ -223,8 +223,7 @@ fn ui_text_comes_from_locales() {
                     && trimmed.contains("test")
                     && lines[no + 1..].iter().take(3).any(|l| {
                         let l = l.trim_start();
-                        (l.starts_with("mod ") || l.contains(" mod "))
-                            && l.contains("test")
+                        (l.starts_with("mod ") || l.contains(" mod ")) && l.contains("test")
                     })
                 {
                     break;
