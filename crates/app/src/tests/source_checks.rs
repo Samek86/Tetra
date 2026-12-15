@@ -221,10 +221,11 @@ fn ui_text_comes_from_locales() {
                 // visibility may sit between the cfg and the `mod`).
                 if trimmed.starts_with("#[cfg(")
                     && trimmed.contains("test")
-                    && lines[no + 1..]
-                        .iter()
-                        .take(3)
-                        .any(|l| l.contains("mod tests"))
+                    && lines[no + 1..].iter().take(3).any(|l| {
+                        let l = l.trim_start();
+                        (l.starts_with("mod ") || l.contains(" mod "))
+                            && l.contains("test")
+                    })
                 {
                     break;
                 }
