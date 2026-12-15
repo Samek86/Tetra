@@ -1400,8 +1400,10 @@ const PAPER_TINT_CHROMA: f32 = 0.016;
 const MICA_PAPER_LIGHT: u32 = 0x00ff_ffff;
 /// The light theme's paper with "White files area" chosen: opaque, over any material.
 const WHITE: u32 = 0x00ff_ffff;
-/// Opacity of the paper over Mica: light, dark.
-const PAPER_OVER_MICA: [f32; 2] = [0.7, 0.45];
+/// Opacity of the paper over Mica: light, dark. The light paper is nearly the solid
+/// surface's white: at a lower opacity the material's gray showed through and the folder
+/// panel read darker than the Solid material's paper.
+const PAPER_OVER_MICA: [f32; 2] = [0.9, 0.45];
 /// Opacity of the frame over Mica in the light theme (dark: [`DarkShade`]).
 const FRAME_OVER_MICA_LIGHT: f32 = 0.35;
 /// Opacity of a tinted frame over Mica, in either theme: lighter, the material washes out the
@@ -2793,6 +2795,31 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The light paper over Mica reads as the Solid material's paper: white at
+    /// [`PAPER_OVER_MICA`] over the material's gray (the ground, or a darker wallpaper tint)
+    /// lands within a step of the solid surface, instead of the gray panel a lighter layer
+    /// gave. The dark paper keeps showing the material.
+    #[test]
+    fn light_paper_over_mica_matches_the_solid_paper() {
+        for backdrop in [LIGHT.ground, hex(0x00d8_d8d8)] {
+            let over = mix(backdrop, hex(MICA_PAPER_LIGHT), PAPER_OVER_MICA[0]);
+            for (channel, solid) in [
+                (over.r, LIGHT.surface.r),
+                (over.g, LIGHT.surface.g),
+                (over.b, LIGHT.surface.b),
+            ] {
+                assert!(
+                    (channel - solid).abs() <= 4. / 255.,
+                    "paper over {:06x}: {:06x} vs solid {:06x}",
+                    pack(backdrop),
+                    pack(over),
+                    pack(LIGHT.surface)
+                );
+            }
+        }
+        assert!(PAPER_OVER_MICA[1] < 0.5, "the dark paper stays translucent");
     }
 
     /// Acrylic's frame and paper are heavier than Mica's, and muted text on them keeps 4.5:1
