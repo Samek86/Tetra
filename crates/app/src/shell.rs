@@ -817,13 +817,6 @@ pub(crate) struct Place {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(
-    not(windows),
-    allow(
-        dead_code,
-        reason = "WSL and cloud sync roots are Windows'; tests use it"
-    )
-)]
 pub(crate) enum PlaceKind {
     Folder(KnownFolder),
     /// `space` is (free, total) bytes, queried only for fixed local disks.
@@ -832,8 +825,16 @@ pub(crate) enum PlaceKind {
         space: Option<(u64, u64)>,
     },
     /// A WSL distro (`\\wsl.localhost\<name>`). WSL only starts when it is opened.
+    #[cfg_attr(
+        all(not(windows), not(test)),
+        expect(dead_code, reason = "WSL distros are Windows'")
+    )]
     Wsl,
     /// Cloud sync folders such as OneDrive (sync roots registered with Windows).
+    #[cfg_attr(
+        all(not(windows), not(test)),
+        expect(dead_code, reason = "cloud sync roots are Windows'")
+    )]
     Cloud,
     /// A phone or other portable device (`mtp://`, #292).
     Phone,
