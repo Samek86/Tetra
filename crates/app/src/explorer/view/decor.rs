@@ -64,6 +64,8 @@ pub(in crate::explorer) struct Marks {
     pub(in crate::explorer) cloud: CloudMarks,
     /// Their Git/SVN states (`explorer/vcs.rs`); empty outside a working copy.
     pub(in crate::explorer) vcs: VcsStates,
+    /// Which of them need a password to be taken out of their archive (empty outside of one).
+    pub(in crate::explorer) locked: Vec<bool>,
 }
 
 /// Where the items' cloud states come from.
@@ -127,6 +129,7 @@ pub(in crate::explorer) struct Decoration {
     app: Option<Arc<RenderImage>>,
     cloud: Option<CloudStatus>,
     vcs: Option<(VcsKind, VcsStatus)>,
+    locked: bool,
     hidden: bool,
     cut: bool,
     tip: Option<SharedString>,
@@ -161,6 +164,7 @@ impl Explorer {
                 self.cloud.snapshot(),
             ),
             vcs: self.vcs.snapshot(),
+            locked: self.locked_flags(names),
         }
     }
 
@@ -273,6 +277,7 @@ impl Explorer {
             app: marks.apps.get(k).cloned().flatten(),
             cloud: marks.cloud.of(entry),
             vcs: marks.vcs.get(&entry.name).copied(),
+            locked: marks.locked.get(k).copied().unwrap_or(false),
             hidden: entry.dimmed(),
             cut: marks.cut.get(k).copied().unwrap_or(false),
             tip: cut_off.then(|| whole_name(entry)),
@@ -424,22 +429,29 @@ impl Decoration {
 
     /// The cloud state after the name, like Explorer: a cloud for online-only; inside sync roots a
     /// check for local files, a filled one for "Always keep on this device", arrows while syncing
-    /// and a warning for files that aren't synced. Hover names the state.
-    pub(super) fn cloud_badge(&self, ix: usize) -> Option<Stateful<Div>> {
+    /// and a warning for files that aren't synced. In an archive, which is in no cloud, a lock for
+    /// what needs the password. Hover names the state.
+    pub(super) fn state_badge(&self, ix: usize) -> Option<Stateful<Div>> {
         use CloudStatus as S;
-        let status = self.cloud?;
-        #[cfg(test)]
-        self.drew(format!("cloud: {status:?}"));
-        let (icon, color, tip) = match status {
-            S::OnlineOnly => (Icon::Cloud, theme::text_subtle(), t!("cloud.online_only")),
-            S::Local => (Icon::CloudLocal, theme::synced(), t!("cloud.local")),
-            S::Pinned => (Icon::CloudPinned, theme::synced(), t!("cloud.pinned")),
-            S::Syncing => (Icon::CloudSyncing, theme::syncing(), t!("cloud.syncing")),
-            S::NotSynced => (Icon::CloudError, theme::danger(), t!("cloud.not_synced")),
+        let (icon, color, tip) = if self.locked {
+            #[cfg(test)]
+            self.drew("locked");
+            (Icon::Lock, theme::text_subtle(), t!("archive.locked"))
+        } else {
+            let status = self.cloud?;
+            #[cfg(test)]
+            self.drew(format!("cloud: {status:?}"));
+            match status {
+                S::OnlineOnly => (Icon::Cloud, theme::text_subtle(), t!("cloud.online_only")),
+                S::Local => (Icon::CloudLocal, theme::synced(), t!("cloud.local")),
+                S::Pinned => (Icon::CloudPinned, theme::synced(), t!("cloud.pinned")),
+                S::Syncing => (Icon::CloudSyncing, theme::syncing(), t!("cloud.syncing")),
+                S::NotSynced => (Icon::CloudError, theme::danger(), t!("cloud.not_synced")),
+            }
         };
         Some(
             div()
-                .id(("cloud-badge", ix))
+                .id(("state-badge", ix))
                 .flex_none()
                 .tooltip(crate::workspace::tooltip(tip.into_owned()))
                 .child(
@@ -490,11 +502,11 @@ impl Decoration {
         )
     }
 
-    /// [`Self::cloud_badge`] for a tile, where a picture may lie under it: on a small round
+    /// [`Self::state_badge`] for a tile, where a picture may lie under it: on a small round
     /// surface of its own, as the play mark is, so it reads on any photo.
-    pub(super) fn cloud_on_tile(&self, ix: usize) -> Option<Stateful<Div>> {
+    pub(super) fn state_on_tile(&self, ix: usize) -> Option<Stateful<Div>> {
         Some(
-            self.cloud_badge(ix)?
+            self.state_badge(ix)?
                 .size(theme::s_20())
                 .flex()
                 .items_center()

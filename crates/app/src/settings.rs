@@ -898,6 +898,8 @@ pub(crate) struct ColumnWidths {
     pub(crate) dimensions: Option<u16>,
     pub(crate) location: Option<u16>,
     pub(crate) tags: Option<u16>,
+    pub(crate) packed: Option<u16>,
+    pub(crate) ratio: Option<u16>,
     /// Keys this version doesn't know, such as a later version's: kept and written back as they
     /// were, as [`Settings::other`] is.
     #[serde(flatten)]
@@ -919,6 +921,8 @@ impl ColumnWidths {
             Col::Dimensions => self.dimensions,
             Col::Location => self.location,
             Col::Tags => self.tags,
+            Col::Packed => self.packed,
+            Col::Ratio => self.ratio,
         }
     }
 
@@ -936,6 +940,8 @@ impl ColumnWidths {
             Col::Dimensions => &mut self.dimensions,
             Col::Location => &mut self.location,
             Col::Tags => &mut self.tags,
+            Col::Packed => &mut self.packed,
+            Col::Ratio => &mut self.ratio,
         };
         *slot = width;
     }
