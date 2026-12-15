@@ -49,7 +49,13 @@ impl Workspace {
         if self.toolbar_editor.is_some() {
             return;
         }
-        let previous = window.focused(cx);
+        // Opened from the title bar's menu, the keyboard is on the menu, which this closes:
+        // closing the panel gives it back to where it was before the menu, not to the menu
+        // that is no longer drawn.
+        let previous = match (window.focused(cx), &self.menu_return) {
+            (Some(now), Some((back, menu))) if now == *menu => Some(back.clone()),
+            (now, _) => now,
+        };
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         self.menu = None;

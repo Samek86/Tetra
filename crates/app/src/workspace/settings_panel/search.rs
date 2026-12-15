@@ -458,9 +458,11 @@ fn hit_row(
 }
 
 /// The pointer moved with a press on the box that may move the window: past the system's drag
-/// threshold it does, and the keyboard leaves the box the press put it in.
+/// threshold it does, and the keyboard leaves the box the press put it in, back to the page
+/// (`page_focus`), as a folder's goes back to its list.
 fn press_moved(
     search: &mut Search,
+    page_focus: &gpui::FocusHandle,
     e: &gpui::MouseMoveEvent,
     window: &mut Window,
     cx: &mut Context<SettingsPanel>,
@@ -478,7 +480,7 @@ fn press_moved(
         return;
     }
     search.press = None;
-    window.blur(cx);
+    window.focus(page_focus, cx);
     window.start_window_move();
 }
 
@@ -506,7 +508,8 @@ pub(super) fn search_box(
             }
         }))
         .on_mouse_move(cx.listener(|this, e: &gpui::MouseMoveEvent, window, cx| {
-            press_moved(&mut this.search, e, window, cx);
+            let page_focus = this.focus.clone();
+            press_moved(&mut this.search, &page_focus, e, window, cx);
         }))
         .on_mouse_up(
             gpui::MouseButton::Left,

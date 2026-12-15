@@ -2222,11 +2222,14 @@ impl gpui::Render for PaneHost {
         let row = self.view.update(cx, |e, cx| {
             e.render_title_row(&title, Some(gear), window, cx)
         });
+        // The title segment fills its row (`h_full`), as in the window's title row
+        // (`workspace/render.rs`), so the row's height is the bar's here too: without it the
+        // segment takes the whole window and the pane is squeezed below it, out of the frame.
         gpui::div()
             .size_full()
             .flex()
             .flex_col()
-            .child(row)
+            .child(gpui::div().flex_none().h(crate::theme::h_bar()).child(row))
             .child(gpui::div().flex_1().min_h_0().child(self.view.clone()))
     }
 }
