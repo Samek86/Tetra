@@ -177,6 +177,21 @@ fn favorites_show_their_path_and_rows_open_the_menu_on_right_click(cx: &mut Test
     );
     assert!(cx.debug_bounds("bm-open").is_some());
     assert!(cx.debug_bounds("bm-delete").is_some());
+
+    // A click on empty space closes the menu, as in the other menus: the scrim
+    // covers the whole viewport, not just the anchored layer's own (empty) size.
+    let scrim = cx.debug_bounds("bm-scrim").expect("the menu scrim");
+    assert!(
+        scrim.size.width >= gpui::px(1200.) && scrim.size.height >= gpui::px(900.),
+        "the scrim covers the viewport: {scrim:?}"
+    );
+    let empty = gpui::point(gpui::px(1100.), gpui::px(800.));
+    cx.simulate_click(empty, Modifiers::none());
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("bm-menu").is_none(),
+        "clicking empty space closes the row menu"
+    );
 }
 
 /// Opens a bar chip's context menu.
@@ -347,4 +362,58 @@ fn bar_has_no_inline_rename_input(cx: &mut TestAppContext) {
         focused_input_text(cx).is_some(),
         "the manager's rename field is the one shown"
     );
+}
+
+/// A This PC known folder hides from its right-click menu on the bar, stays in the
+/// manager (faint), and Show again there brings it back.
+#[gpui::test]
+fn a_pc_folder_hides_and_shows_again_from_the_manager(cx: &mut TestAppContext) {
+    let (_ws, cx) = window(cx);
+    let hidden = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            crate::settings::SettingsStore::global(cx)
+                .read(cx)
+                .settings
+                .hidden_pc_folders
+                .clone()
+        })
+    };
+    assert!(hidden(cx).is_empty());
+
+    // The PC dropdown's first row is Desktop; its menu offers Hide.
+    click_drawn(cx, "bookmark-pc");
+    bar_menu(cx, "bookmark-pc-0");
+    assert!(
+        cx.debug_bounds("bookmark-hide").is_some(),
+        "the PC row menu offers Hide"
+    );
+    click_drawn(cx, "bookmark-hide");
+    assert_eq!(hidden(cx), ["desktop"]);
+
+    // Hidden: the dropdown no longer lists it (only the Recycle Bin is left).
+    click_drawn(cx, "bookmark-pc");
+    assert!(cx.debug_bounds("bookmark-pc-0").is_some());
+    assert!(
+        cx.debug_bounds("bookmark-pc-1").is_none(),
+        "Desktop left the PC dropdown"
+    );
+    cx.simulate_click(
+        gpui::point(gpui::px(600.), gpui::px(500.)),
+        Modifiers::none(),
+    );
+    cx.run_until_parked();
+
+    // The manager still lists it; its menu offers Show again.
+    cx.simulate_keystrokes("ctrl-shift-o");
+    click_drawn(cx, "bm-pc");
+    let row = cx.debug_bounds("bm-row-0").expect("Desktop stays listed");
+    cx.simulate_mouse_down(row.center(), gpui::MouseButton::Right, Modifiers::none());
+    cx.simulate_mouse_up(row.center(), gpui::MouseButton::Right, Modifiers::none());
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("bm-show-again").is_some(),
+        "the manager row menu offers Show again"
+    );
+    click_drawn(cx, "bm-show-again");
+    assert!(hidden(cx).is_empty(), "shown again");
 }

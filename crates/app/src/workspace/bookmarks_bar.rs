@@ -23,7 +23,7 @@ use crate::explorer::drop_policy::Target as DropTarget;
 use crate::explorer::{Added, DropPlace, TakesDrops as _};
 use crate::place_names::{self, Names};
 use crate::settings::{BookmarksBarPlace, SettingsStore};
-use crate::shell::PlaceKind;
+use crate::shell::{KnownFolder, PlaceKind};
 use crate::text_input::TextInput;
 use crate::theme;
 use crate::workspace::Workspace;
@@ -53,7 +53,11 @@ enum Target {
     Quick,
     Pc,
     Network,
-    Path { path: PathBuf, unpin: bool },
+    Path {
+        path: PathBuf,
+        unpin: bool,
+        hideable: Option<KnownFolder>,
+    },
     User(Vec<usize>),
 }
 
@@ -109,6 +113,7 @@ struct Commands {
     new_group: bool,
     move_to: bool,
     empty_bin: bool,
+    hide: bool,
 }
 
 impl Commands {
@@ -124,6 +129,7 @@ impl Commands {
             new_group: false,
             move_to: false,
             empty_bin: false,
+            hide: false,
         }
     }
 }
@@ -133,6 +139,7 @@ enum ActOn {
     Path {
         path: PathBuf,
         unpin: bool,
+        hideable: Option<KnownFolder>,
     },
     /// A tree node, with what it was when the menu row was drawn: deleting resolves the
     /// id against the identity, so an edit in another window cannot shift the delete
@@ -184,6 +191,43 @@ pub(crate) struct LinkItem {
     pub(crate) path: PathBuf,
     pub(crate) label: String,
     pub(crate) icon: Icon,
+    /// A This PC known folder the user may hide from the favorites (Desktop, Downloads,
+    /// Documents, Pictures, Music, Videos). The user folder and the drives stay.
+    pub(crate) hideable: Option<KnownFolder>,
+    /// Hidden from the bar and the tree; the bookmark manager still lists it, faint.
+    pub(crate) hidden: bool,
+}
+
+/// The settings key of a hideable This PC folder. The folder itself can move; the kind
+/// is what the user hid.
+pub(crate) fn known_folder_key(kind: KnownFolder) -> Option<&'static str> {
+    match kind {
+        KnownFolder::Profile => None,
+        KnownFolder::Desktop => Some("desktop"),
+        KnownFolder::Downloads => Some("downloads"),
+        KnownFolder::Documents => Some("documents"),
+        KnownFolder::Pictures => Some("pictures"),
+        KnownFolder::Music => Some("music"),
+        KnownFolder::Videos => Some("videos"),
+    }
+}
+
+/// Hides or shows a This PC known folder in the favorites, saved in the settings.
+pub(crate) fn set_pc_folder_hidden(cx: &mut App, kind: KnownFolder, hidden: bool) {
+    let Some(key) = known_folder_key(kind) else {
+        return;
+    };
+    SettingsStore::global(cx).update(cx, |store, cx| {
+        store.update(
+            |settings| {
+                settings.hidden_pc_folders.retain(|saved| saved != key);
+                if hidden {
+                    settings.hidden_pc_folders.push(key.to_owned());
+                }
+            },
+            cx,
+        );
+    });
 }
 
 impl Workspace {
@@ -784,7 +828,11 @@ impl Workspace {
                     cx,
                 )
             }
-            Target::Path { path, unpin } => self.command_rows(
+            Target::Path {
+                path,
+                unpin,
+                hideable,
+            } => self.command_rows(
                 Commands {
                     open: true,
                     new_tab: true,
@@ -792,11 +840,13 @@ impl Workspace {
                     copy: true,
                     delete: *unpin,
                     empty_bin: path_is_recycle(path),
+                    hide: hideable.is_some(),
                     ..Commands::none()
                 },
                 Some(ActOn::Path {
                     path: path.clone(),
                     unpin: *unpin,
+                    hideable: *hideable,
                 }),
                 None,
                 tree,
@@ -829,6 +879,7 @@ impl Workspace {
                         new_group: true,
                         move_to: true,
                         empty_bin: path_is_recycle(&node.path_buf()),
+                        hide: false,
                     }
                 };
                 self.command_rows(
@@ -1004,6 +1055,17 @@ impl Workspace {
                 commands.delete,
                 ws.clone(),
                 move |this, _, _, cx| this.delete_acted(act_delete.as_ref(), cx),
+            ));
+        }
+        if commands.hide {
+            let act_hide = act.clone();
+            rows.push(cmd_row(
+                "bookmark-hide",
+                t!("sidebar.hide_section").into_owned(),
+                Icon::EyeOff,
+                commands.hide,
+                ws.clone(),
+                move |this, _, _, cx| this.hide_acted(act_hide.as_ref(), cx),
             ));
         }
         if commands.new_group {
@@ -1521,7 +1583,9 @@ impl Workspace {
 
     fn delete_acted(&mut self, act: Option<&ActOn>, cx: &mut Context<Self>) {
         match act {
-            Some(ActOn::Path { path, unpin: true }) => {
+            Some(ActOn::Path {
+                path, unpin: true, ..
+            }) => {
                 self.bookmarks.menu = None;
                 let places = self.active_view().read(cx).places.to_vec();
                 let shell = Arc::clone(&self.services.shell);
@@ -1530,6 +1594,19 @@ impl Workspace {
             Some(ActOn::Node { id, identity }) => self.delete_bookmark(id.clone(), identity, cx),
             _ => {}
         }
+    }
+
+    fn hide_acted(&mut self, act: Option<&ActOn>, cx: &mut Context<Self>) {
+        let Some(ActOn::Path {
+            hideable: Some(kind),
+            ..
+        }) = act
+        else {
+            return;
+        };
+        self.bookmarks.menu = None;
+        set_pc_folder_hidden(cx, *kind, true);
+        cx.notify();
     }
 
     fn group_acted(&mut self, act: Option<&ActOn>, window: &mut Window, cx: &mut Context<Self>) {
@@ -1914,6 +1991,8 @@ pub(super) fn quick_links(cx: &App) -> Vec<LinkItem> {
             label: path_label(&path, &names),
             icon: Icon::Folder,
             path,
+            hideable: None,
+            hidden: false,
         })
         .collect()
 }
@@ -1923,11 +2002,22 @@ impl Workspace {
     /// Pictures, Music, Videos, cloud roots, local drives, WSL, phones, and the Recycle
     /// Bin. Mapped drives stay in the Network group.
     pub(crate) fn pc_entries(&self, cx: &App) -> Vec<LinkItem> {
+        self.pc_entries_all(cx)
+            .into_iter()
+            .filter(|link| !link.hidden)
+            .collect()
+    }
+
+    /// This PC with the hidden known folders too, marked `hidden`: the bookmark
+    /// manager's list, where they show faint and can be shown again.
+    pub(crate) fn pc_entries_all(&self, cx: &App) -> Vec<LinkItem> {
         let mut links = self.device_links(cx, false);
         links.push(LinkItem {
             path: PathBuf::from(RECYCLE),
             label: t!("bookmarks.recycle").into_owned(),
             icon: Icon::Trash,
+            hideable: None,
+            hidden: false,
         });
         links
     }
@@ -1939,7 +2029,7 @@ impl Workspace {
 
     fn device_links(&self, cx: &App, network: bool) -> Vec<LinkItem> {
         let places = Arc::clone(&self.active_view().read(cx).places);
-        let (names, shares, remotes) = {
+        let (names, shares, remotes, hidden_pc) = {
             let Some(store) = SettingsStore::try_global(cx) else {
                 return Vec::new();
             };
@@ -1948,6 +2038,7 @@ impl Workspace {
                 settings.place_names.clone(),
                 settings.net_places.clone(),
                 settings.remote_places.clone(),
+                settings.hidden_pc_folders.clone(),
             )
         };
         let mut seen = HashSet::new();
@@ -1972,10 +2063,19 @@ impl Workspace {
             } else {
                 place.label.clone()
             };
+            let hideable = match place.kind {
+                PlaceKind::Folder(kind) if known_folder_key(kind).is_some() => Some(kind),
+                _ => None,
+            };
+            let hidden = hideable
+                .and_then(known_folder_key)
+                .is_some_and(|key| hidden_pc.iter().any(|saved| saved == key));
             links.push(LinkItem {
                 path: place.path.clone(),
                 label,
                 icon: place_icon(place.kind),
+                hideable,
+                hidden,
             });
         }
         if !network {
@@ -1992,6 +2092,8 @@ impl Workspace {
                 label: place_names::shown_name(&names, share)
                     .unwrap_or_else(|| place_names::share_label(share)),
                 icon: Icon::NetDrive,
+                hideable: None,
+                hidden: false,
             });
         }
         for remote in &remotes {
@@ -2003,6 +2105,8 @@ impl Workspace {
                 label: place_names::shown_name(&names, &remote.url)
                     .unwrap_or_else(|| remote.url.to_string_lossy().into_owned()),
                 icon: Icon::NetDrive,
+                hideable: None,
+                hidden: false,
             });
         }
         links
@@ -2046,6 +2150,7 @@ fn link_rows(
         .map(|(index, link)| {
             let path = link.path.clone();
             let menu_path = path.clone();
+            let hideable = link.hideable;
             let open = open.clone();
             let row_ws = ws.clone();
             let menu_ws = ws.clone();
@@ -2071,7 +2176,11 @@ fn link_rows(
                     let _ = menu_ws.update(cx, |this, cx| {
                         this.open_row_menu(
                             panel_index,
-                            PanelKind::Context(Target::Path { path, unpin }),
+                            PanelKind::Context(Target::Path {
+                                path,
+                                unpin,
+                                hideable,
+                            }),
                             event.position,
                             cx,
                         );

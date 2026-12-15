@@ -330,6 +330,7 @@ fn fixed_link_row(
     let parent_key = SharedString::from(format!("bookmark-tree-fixed-{parent}"));
     let path = link.path.clone();
     let menu_path = link.path.clone();
+    let hideable = link.hideable;
     let label = link.label.clone();
     div()
         .id(key.clone())
@@ -369,6 +370,7 @@ fn fixed_link_row(
                     PanelKind::Context(Target::Path {
                         path: menu_path.clone(),
                         unpin,
+                        hideable,
                     }),
                     event.position,
                     cx,
