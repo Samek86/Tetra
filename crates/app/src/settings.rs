@@ -5374,7 +5374,8 @@ mod tests {
         assert_eq!(current.menu_pin_owners["x"], "-");
         assert!(current.other.is_empty(), "the old key is still dropped");
         assert!(read(br#"{"version": 7, "full_dates": false}"#).full_dates);
-        assert_eq!(read(br#"{"version": 9}"#).version, 9);
+        assert_eq!(read(br#"{"version": 9}"#).version, SETTINGS_VERSION);
+        assert_eq!(read(br#"{"version": 10}"#).version, 10);
         assert!(!read(br#"{"version": 8, "full_dates": false}"#).full_dates);
         assert_eq!(
             read(br#"{"version": 8, "new_tab": "go_to_folder"}"#).new_tab,

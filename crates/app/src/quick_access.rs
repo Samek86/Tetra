@@ -237,6 +237,7 @@ mod tests {
             pinned: vec![p("listed")],
             ..Settings::default()
         };
+        st.unify_favorites();
         assert!(sync(&mut st, &[], &places()));
         let desktop = PathBuf::from(r"c:\USERS\me\desktop\");
         assert!(sync(&mut st, &[desktop, p("LISTED")], &places()));
