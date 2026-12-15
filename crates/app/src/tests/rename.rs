@@ -341,11 +341,11 @@ fn a_new_folder_shows_without_a_change_notice(cx: &mut TestAppContext) {
     wait_until(cx, &view, "load", loaded(r"C:\quiet"));
     wait_watcher(&fs, dir_path);
     cx.simulate_keystrokes("ctrl-shift-n");
-    cx.run_until_parked();
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(600));
+    // Ticking, not one fixed advance: the operation finishes on a real thread and the
+    // no-notice fallback timer starts when its completion lands, which can be after a
+    // fixed advance has already passed the point the timer would have fired at.
     let name = t!("ops.new_folder_name").into_owned();
-    wait_until(cx, &view, "the new folder shows, in rename mode", |v| {
+    wait_until_ticking(cx, &view, "the new folder shows, in rename mode", |v| {
         v.renaming.as_ref().is_some_and(|r| *r.name == *name)
     });
 }
