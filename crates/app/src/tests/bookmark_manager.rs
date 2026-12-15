@@ -177,6 +177,21 @@ fn favorites_show_their_path_and_rows_open_the_menu_on_right_click(cx: &mut Test
     );
     assert!(cx.debug_bounds("bm-open").is_some());
     assert!(cx.debug_bounds("bm-delete").is_some());
+
+    // A click on empty space closes the menu, as in the other menus: the scrim
+    // covers the whole viewport, not just the anchored layer's own (empty) size.
+    let scrim = cx.debug_bounds("bm-scrim").expect("the menu scrim");
+    assert!(
+        scrim.size.width >= gpui::px(1200.) && scrim.size.height >= gpui::px(900.),
+        "the scrim covers the viewport: {scrim:?}"
+    );
+    let empty = gpui::point(gpui::px(1100.), gpui::px(800.));
+    cx.simulate_click(empty, Modifiers::none());
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("bm-menu").is_none(),
+        "clicking empty space closes the row menu"
+    );
 }
 
 /// Opens a bar chip's context menu.
