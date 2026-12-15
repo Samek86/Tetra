@@ -17,8 +17,6 @@
 //! out of an archive does so in `unpack`.
 
 mod unpack;
-#[cfg(any(windows, test))]
-mod unpacking;
 
 pub(crate) use unpack::{Staged, changes_archive, start as start_archives};
 
@@ -2519,6 +2517,9 @@ pub(crate) fn phone_name(path: &Path) -> Option<String> {
         .map_or(key, |(name, _)| name);
     Some(name.to_owned())
 }
+// Only Windows takes virtual files.
+#[cfg(any(windows, test))]
+mod unpacking;
 
 #[cfg(test)]
 pub(crate) mod tests {
