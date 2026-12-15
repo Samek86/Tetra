@@ -22,10 +22,12 @@ struct OpeningList(Option<ListAhead>);
 
 impl Global for OpeningList {}
 
-/// Whether `path` is one to list ahead. String handling only. (Tetra has no archive paths,
-/// so Arke's `site::off_disk` is just a server or phone here.)
+/// Whether `path` is one to list ahead. String handling only. With `ARKE_OLD_LISTING` none is.
+/// (Tetra has no archive paths, so Arke's `site::off_disk` is just a server or phone here.)
 fn on_this_pc(path: &Path) -> bool {
-    !arke_core::remote::is_remote(path) && !arke_core::path::is_unc(path)
+    !arke_core::remote::is_remote(path)
+        && !arke_core::path::is_unc(path)
+        && !arke_core::fs::old_listing()
 }
 
 /// Dotfiles and protected system files are hidden as `settings` say. A pane sets this when the
