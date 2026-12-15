@@ -316,7 +316,7 @@ fn ui_text_comes_from_locales() {
                     // the registry table rather than through `t!`.
                     let dynamic = ["op.", "type.", "place.", "drive.", "settings.words_"]
                         .iter()
-                        .any(|p| literal.starts_with(p));
+                        .any(|p| literal.starts_with(p) && literal.len() > p.len());
                     if key_like && counted {
                         used.insert(format!("{literal}_one"));
                         used.insert(format!("{literal}_other"));
