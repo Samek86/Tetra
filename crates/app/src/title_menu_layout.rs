@@ -546,7 +546,7 @@ mod tests {
 
     #[test]
     fn the_admin_terminal_wears_the_whole_shield_not_its_blue_quarter() {
-        // Drawn in its own colors by `icon_element`; the blue quarter alone read as a bolt.
+        // The whole shield as a one-color glyph; the blue quarter alone read as a bolt.
         assert_eq!(TitleCmd::TerminalAdmin.icon(), Icon::UacShield);
     }
 
