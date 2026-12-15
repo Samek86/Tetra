@@ -11,7 +11,7 @@ use gpui::{
 };
 use rust_i18n::t;
 
-use super::Workspace;
+use super::{TooltipBelowExt as _, Workspace};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::{Button, ButtonSize, ButtonVariant, icon_element};
@@ -141,7 +141,7 @@ fn hint(cx: &Context<Workspace>) -> gpui::Stateful<gpui::Div> {
 }
 
 /// The row as the title bar draws it: one line of icons that scrolls sideways instead of
-/// wrapping, separators as hairlines, names on the tooltip.
+/// wrapping, separators as hairlines, names on the tooltip below each button.
 fn band(
     items: &[TitleItem],
     item_at: Option<usize>,
@@ -223,7 +223,7 @@ fn caret_bar() -> gpui::Stateful<gpui::Div> {
         .bg(theme::signal())
 }
 
-/// One band button: the icon alone, its name on the tooltip.
+/// One band button: the icon alone, its full name on the tooltip below it.
 fn bar_card(
     cmd: TitleCmd,
     index: usize,
@@ -253,7 +253,7 @@ fn bar_card(
         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
             this.focus_title_at(index, cx);
         }))
-        .tooltip(crate::workspace::tooltip(name))
+        .tooltip_below_over_editor(name)
         .on_drag(TitleDrag::Bar(index), move |_, _, _, cx| {
             cx.new(|_| TitleGhost { icon: cmd.icon() })
         })
@@ -292,7 +292,7 @@ fn sep_card(
         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
             this.focus_title_at(index, cx);
         }))
-        .tooltip(crate::workspace::tooltip(name))
+        .tooltip_below_over_editor(name)
         .on_drag(TitleDrag::Bar(index), |_, _, _, cx| {
             cx.new(|_| TitleGhost { icon: Icon::More })
         })
@@ -330,7 +330,7 @@ fn palette_grid(
 }
 
 /// The shared shape of a palette card: icon over its name on one truncated line, the whole
-/// name on the tooltip. A click only puts the keyboard on it; dragging (or Enter) adds it.
+/// name on the tooltip below the card. A click only puts the keyboard on it; dragging (or Enter) adds it.
 fn palette_shell(id: &'static str, here: bool, ring: bool) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
@@ -375,7 +375,7 @@ fn palette_card(
         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
             this.focus_palette_at(cmd, cx);
         }))
-        .tooltip(crate::workspace::tooltip(name.clone()))
+        .tooltip_below_over_editor(name.clone())
         .on_drag(TitleDrag::Palette(cmd), move |_, _, _, cx| {
             cx.new(|_| TitleGhost { icon: cmd.icon() })
         })
@@ -390,7 +390,7 @@ fn separator_card(here: bool, ring: bool, cx: &Context<Workspace>) -> gpui::Stat
         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
             this.focus_title_sep(cx);
         }))
-        .tooltip(crate::workspace::tooltip(name.clone()))
+        .tooltip_below_over_editor(name.clone())
         .on_drag(TitleDrag::Separator, |_, _, _, cx| {
             cx.new(|_| TitleGhost { icon: Icon::More })
         })

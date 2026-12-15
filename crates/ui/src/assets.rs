@@ -177,9 +177,9 @@ icons![
     // What only administrators may change (#586)
     Lock => "lock",
     // The UAC shield on what runs as administrator, as Windows marks it (#586). `UacShield` is
-    // the whole silhouette, for a command's icon; it is drawn in its own colors by
-    // `components::icon_element` (a light edge, then its blue and gold quarters), and the
-    // silhouette alone is what a plain one-color drawing of it falls back to.
+    // the shield as a one-color outline glyph, for a command's icon, drawn in the theme's
+    // foreground like every other command icon; the Base/Blue/Gold layers are only for the
+    // colored shield on buttons that ask for administrator permission.
     UacShield => "uac-shield",
     UacShieldBase => "uac-shield-base",
     UacShieldBlue => "uac-shield-blue",

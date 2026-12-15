@@ -1875,11 +1875,6 @@ pub fn signal_wash() -> Rgba {
     };
     alpha(signal(), strength)
 }
-/// The accent at rest on an icon that carries it (the split buttons): full [`signal`] under the
-/// pointer, a step quieter away from it so the bar doesn't shout.
-pub fn signal_soft() -> Rgba {
-    alpha(signal(), 0.8)
-}
 /// The keyboard cursor of the list and the tree, and a focused text box's edge. A control with
 /// the keyboard focus shows [`focus_ring`] instead.
 pub fn signal_line() -> Rgba {
