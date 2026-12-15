@@ -322,7 +322,7 @@ impl RenameWindow {
 
     fn controls(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
         let template = self.template.read(cx).text().to_owned();
-        let has_number = template.contains("{n");
+        let has_number = model::has_number_token(&template);
         div()
             .id("rename-controls")
             .w(theme::scaled_px(348.))
