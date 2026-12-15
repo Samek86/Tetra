@@ -1070,6 +1070,10 @@ pub(crate) struct Settings {
     /// Quick access, This PC and Network expanded in the bookmarks tree column. The user
     /// groups keep their state in each bookmark's `open`.
     pub(crate) bookmarks_tree_fixed_open: [bool; 3],
+    /// This PC known folders the user hid from the favorites (`desktop`, `downloads`, ...).
+    /// They stay in the bookmark manager, faint, where they can be shown again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) hidden_pc_folders: Vec<String>,
     pub(crate) theme: ThemeMode,
     /// Background of the dark theme.
     pub(crate) dark_shade: DarkShade,
@@ -1418,6 +1422,7 @@ impl Default for Settings {
             bookmarks_bar_place: BookmarksBarPlace::default(),
             bookmarks_bar_width: 0.,
             bookmarks_tree_fixed_open: [false; 3],
+            hidden_pc_folders: Vec::new(),
             theme: ThemeMode::default(),
             accent: Accent::default(),
             tint: Tint::default(),
@@ -5332,5 +5337,20 @@ mod tests {
         let back: Settings = serde_json::from_value(saved).unwrap();
         assert_eq!(back.bookmarks_bar_place, BookmarksBarPlace::Left);
         assert!((back.bookmarks_bar_width - 300.).abs() < 1e-3);
+    }
+
+    /// Hidden This PC folders are absent until the user hides one, then round-trip.
+    #[test]
+    fn hidden_pc_folders_round_trip() {
+        let old: Settings = serde_json::from_str("{}").unwrap();
+        assert!(old.hidden_pc_folders.is_empty());
+        let settings = Settings {
+            hidden_pc_folders: vec!["desktop".to_owned(), "music".to_owned()],
+            ..Settings::default()
+        };
+        let saved = serde_json::to_value(&settings).unwrap();
+        assert_eq!(saved["hidden_pc_folders"][0], "desktop");
+        let back: Settings = serde_json::from_value(saved).unwrap();
+        assert_eq!(back.hidden_pc_folders, ["desktop", "music"]);
     }
 }

@@ -792,6 +792,14 @@ impl Workspace {
                 this.open_title_menu_editor(window, cx);
             });
         }
+        #[cfg(debug_assertions)]
+        if bookmark_manager::debug_open_pc_requested(
+            std::env::var("ARKE_DEBUG_OPEN").ok().as_deref(),
+        ) {
+            cx.defer_in(window, |this, window, cx| {
+                this.debug_open_manager_pc(window, cx);
+            });
+        }
         this
     }
 
