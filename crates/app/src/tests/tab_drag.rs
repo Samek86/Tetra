@@ -11,11 +11,6 @@ fn p(path: &str) -> PathBuf {
     PathBuf::from(path)
 }
 
-/// `name` in `C:\f`, as the list there joins it.
-fn in_f(name: &str) -> PathBuf {
-    Path::new(r"C:\f").join(name)
-}
-
 fn workspaces(cx: &VisualTestContext) -> Vec<gpui::WindowHandle<Workspace>> {
     cx.windows()
         .into_iter()
