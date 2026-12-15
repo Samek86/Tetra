@@ -14,6 +14,8 @@ use crate::archive::{ArchiveKind, ArchiveTree, LeftOut, NodeId, Unchangeable};
 use crate::archive_path::ArchivePath;
 use crate::fs::{DirIter, ReadSeek};
 
+pub use crate::fs::Stale;
+
 /// What an archive says of one item, beyond what its folder's listing has ([`Entry`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ItemFacts {
@@ -140,6 +142,14 @@ pub trait ArchiveFs: Send + Sync + 'static {
     /// Asked again each time the folder is shown and each time the archive file changed, so an
     /// archive that was read already and hasn't changed since answers from memory.
     fn list(&self, folder: &ArchivePath) -> io::Result<DirIter>;
+
+    /// [`Self::list`] for somebody who looks at the folder: an archive that takes long to read
+    /// gives the items as they come, until `stale` says that they aren't wanted any more, and the
+    /// user may be asked for the password its names take.
+    fn list_until(&self, folder: &ArchivePath, stale: Stale) -> io::Result<DirIter> {
+        drop(stale);
+        self.list(folder)
+    }
 
     /// One item, as [`Self::list`] gives it. The archive itself is a folder with its name.
     fn stat(&self, item: &ArchivePath) -> io::Result<Entry>;
