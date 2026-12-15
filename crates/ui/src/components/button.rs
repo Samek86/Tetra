@@ -211,11 +211,10 @@ impl Button {
         let look = Look::of(style, size, disabled);
         // The icon lights up with the text under the pointer.
         let icon = match lead {
-            Some(Lead::Icon(icon)) if icon != Icon::UacShield => Some(icon),
+            Some(Lead::Icon(icon)) => Some(icon),
             _ => None,
         };
-        let uac =
-            lead == Some(Lead::UacShield) || matches!(lead, Some(Lead::Icon(Icon::UacShield)));
+        let uac = lead == Some(Lead::UacShield);
         let group = icon.map(|_| SharedString::from(format!("button-{selector}")));
         let mut el = div().id(id).debug_selector(move || selector);
         el = if in_row {
@@ -324,14 +323,12 @@ pub fn uac_shield(size: Pixels) -> impl IntoElement {
         .child(layer(Icon::UacShieldGold, theme::uac_gold()))
 }
 
-/// An icon at `size` in `color`, except the UAC shield, which is drawn in its own colors
-/// ([`uac_shield`]): its blue quarter alone reads as a lightning bolt, so no caller draws
-/// [`Icon::UacShield`] as a plain one-color glyph. Every place a command's icon can land
-/// (a menu row, an icon button, the toolbar editor) goes through here.
+/// An icon at `size` in `color`: every command icon, the UAC shield included, is a plain
+/// one-color glyph in the theme's foreground, so no single icon stands out in color among
+/// its neighbors. (The colored Windows shield, [`uac_shield`], is only for buttons that
+/// ask for administrator permission.) Every place a command's icon can land (a menu row,
+/// an icon button, the toolbar editor) goes through here.
 pub fn icon_element(icon: Icon, size: Pixels, color: Rgba) -> gpui::AnyElement {
-    if icon == Icon::UacShield {
-        return uac_shield(size).into_any_element();
-    }
     svg()
         .path(icon.path())
         .flex_none()
