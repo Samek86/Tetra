@@ -992,7 +992,8 @@ impl Render for BookmarkManager {
         let icons = Self::own_file_icons(&rows, window.scale_factor(), cx);
         let list = self.list(&rows, &icons, cx);
         let edit = self.edit_bar(cx);
-        let flyout = menu.map(|menu| Self::menu_layer(&menu, cx));
+        let viewport = window.viewport_size();
+        let flyout = menu.map(|menu| Self::menu_layer(&menu, viewport, cx));
         let menu_keys = self.menu_keys_layer(cx);
         div()
             .id("bookmark-manager")
@@ -1624,7 +1625,11 @@ impl BookmarkManager {
         )
     }
 
-    fn menu_layer(menu: &Menu, cx: &mut Context<Self>) -> AnyElement {
+    fn menu_layer(
+        menu: &Menu,
+        viewport: gpui::Size<gpui::Pixels>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let rows = if menu.moving {
             Self::move_rows(menu, cx)
         } else {
@@ -1652,7 +1657,11 @@ impl BookmarkManager {
                         div()
                             .id("bm-scrim")
                             .debug_selector(|| "bm-scrim".to_owned())
-                            .size_full()
+                            // The anchored layer has no size of its own, so the scrim
+                            // takes the viewport's, as the other menus' scrims do:
+                            // a click on empty space then lands on it and closes.
+                            .w(viewport.width)
+                            .h(viewport.height)
                             .occlude()
                             .on_mouse_down(
                                 MouseButton::Left,

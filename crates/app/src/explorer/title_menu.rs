@@ -399,7 +399,7 @@ impl Explorer {
         }
         if self.title_menu.overflow {
             let current = held && drawn == at;
-            row = row.child(self.overflow_button(current, ring, cx));
+            row = row.child(self.overflow_button(current, ring, window, cx));
         }
         row.into_any_element()
     }
@@ -451,12 +451,20 @@ impl Explorer {
         match cmd {
             TitleCmd::Sort => self.attach_sort_flyout(el, window, cx),
             TitleCmd::View => self.attach_view_flyout(el, window, cx),
-            TitleCmd::TabColor if self.title_menu.color_open => self.attach_color_panel(el, cx),
+            TitleCmd::TabColor if self.title_menu.color_open => {
+                self.attach_color_panel(el, window, cx)
+            }
             _ => el,
         }
     }
 
-    fn overflow_button(&mut self, current: bool, ring: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn overflow_button(
+        &mut self,
+        current: bool,
+        ring: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let open = self.title_menu.menu_open;
         let color_here = self.title_menu.color_open
             && self
@@ -487,14 +495,14 @@ impl Explorer {
             .when(current && ring, |d| d.shadow(theme::focus_ring()));
         let mut root = div().relative().flex_none().child(button);
         if open {
-            root = root.child(self.overflow_panel(cx));
+            root = root.child(self.overflow_panel(window, cx));
         } else if color_here {
-            root = root.child(self.color_panel(cx));
+            root = root.child(self.color_panel(window, cx));
         }
         root.into_any_element()
     }
 
-    fn overflow_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    fn overflow_panel(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let hidden = self.title_menu.hidden.clone();
         let at = self.title_menu.menu_at.min(hidden.len().saturating_sub(1));
         let mut panel = div()
@@ -527,17 +535,28 @@ impl Explorer {
             }
             panel = panel.child(row);
         }
-        flyout(panel, "title-menu-scrim", cx, |this, cx| {
-            this.title_menu.menu_open = false;
-            cx.notify();
-        })
+        flyout(
+            panel,
+            "title-menu-scrim",
+            window.viewport_size(),
+            cx,
+            |this, cx| {
+                this.title_menu.menu_open = false;
+                cx.notify();
+            },
+        )
     }
 
-    fn attach_color_panel(&mut self, button: AnyElement, cx: &mut Context<Self>) -> AnyElement {
+    fn attach_color_panel(
+        &mut self,
+        button: AnyElement,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         div()
             .relative()
             .child(button)
-            .child(self.color_panel(cx))
+            .child(self.color_panel(window, cx))
             .into_any_element()
     }
 
@@ -545,7 +564,7 @@ impl Explorer {
         clippy::unused_self,
         reason = "the click handler borrows the explorer, not this"
     )]
-    fn color_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    fn color_panel(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let colors: [(SharedString, Option<u32>); 9] = [
             (t!("sidebar.tab_color_none").into(), None),
             (
@@ -599,10 +618,16 @@ impl Explorer {
                 }));
             panel = panel.child(row);
         }
-        flyout(panel, "title-menu-color-scrim", cx, |this, cx| {
-            this.title_menu.color_open = false;
-            cx.notify();
-        })
+        flyout(
+            panel,
+            "title-menu-color-scrim",
+            window.viewport_size(),
+            cx,
+            |this, cx| {
+                this.title_menu.color_open = false;
+                cx.notify();
+            },
+        )
     }
 
     /// Arrows, Home and End move; Escape closes » or goes back to the list. Shift+F10 opens »
@@ -941,17 +966,25 @@ fn separator() -> impl IntoElement {
 fn flyout(
     panel: impl IntoElement,
     scrim_id: &'static str,
+    viewport: gpui::Size<gpui::Pixels>,
     cx: &mut Context<Explorer>,
     close: impl Fn(&mut Explorer, &mut Context<Explorer>) + 'static,
 ) -> AnyElement {
+    // The anchored layer has no size of its own, so the scrim takes the
+    // viewport's, as the other menus' scrims do.
     let scrim = deferred(anchored().position(gpui::point(px(0.), px(0.))).child(
-        div().id(scrim_id).size_full().occlude().on_mouse_down(
-            MouseButton::Left,
-            cx.listener(move |this, _: &MouseDownEvent, _, cx| {
-                cx.stop_propagation();
-                close(this, cx);
-            }),
-        ),
+        div()
+            .id(scrim_id)
+            .w(viewport.width)
+            .h(viewport.height)
+            .occlude()
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, _: &MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
+                    close(this, cx);
+                }),
+            ),
     ))
     .with_priority(1);
     div()
