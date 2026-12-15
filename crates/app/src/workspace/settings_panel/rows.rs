@@ -655,7 +655,8 @@ pub(in crate::workspace) fn choice_with<T: Copy + PartialEq + 'static>(
         };
         crate::components::Dropdown::new((id, usize::MAX - 1), count)
             .scrolls(!long)
-            .max_h(dropdown_max_h())
+            // A short list is whole: one row out of sight looks like it isn't there.
+            .when(long, |d| d.max_h(dropdown_max_h()))
             .min_w(min_w)
             .child(list)
             .into_any_element()
