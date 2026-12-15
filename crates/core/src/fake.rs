@@ -31,6 +31,8 @@ struct State {
     contents: HashMap<PathBuf, Vec<u8>>,
     links: HashMap<PathBuf, PathBuf>,
     watchers: Vec<(PathBuf, Weak<WatchCallback>)>,
+    /// How often each directory was listed ([`FakeFs::listings_of`]).
+    listings: HashMap<PathBuf, usize>,
     /// Whether names match whatever their case ([`Fs::folds_case`]); yes if unset, as the fake
     /// finds items whatever their case, the way Windows does.
     folds_case: Option<bool>,
@@ -212,6 +214,11 @@ impl FakeFs {
         self.statted.lock().clone()
     }
 
+    /// Number of `read_dir` calls on `path` so far, including ones still blocked.
+    pub fn listings_of(&self, path: &Path) -> usize {
+        self.state.lock().listings.get(path).copied().unwrap_or(0)
+    }
+
     /// Sends a change event to watchers of `dir`.
     pub fn emit_changed(&self, dir: &Path, names: &[&str]) {
         let paths: Vec<PathBuf> = names.iter().map(|n| dir.join(n)).collect();
@@ -316,6 +323,12 @@ impl Fs for FakeFs {
     fn read_dir(&self, path: &Path) -> io::Result<DirIter> {
         Self::guard("read_dir", path);
         self.read_dir_calls.fetch_add(1, Ordering::SeqCst);
+        *self
+            .state
+            .lock()
+            .listings
+            .entry(path.to_path_buf())
+            .or_default() += 1;
         self.block_on(path);
         let (listed, partial, unreadable) = {
             let state = self.state.lock();

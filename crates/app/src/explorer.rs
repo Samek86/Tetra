@@ -23,6 +23,7 @@ use gpui::{
 mod menu;
 #[cfg(test)]
 pub(crate) use menu::{ContextMenu as ContextMenuForTest, MenuEntry as MenuEntryForTest};
+pub(crate) mod ahead;
 mod asked_sizes;
 mod bar_layout;
 mod bin_ask;
@@ -975,7 +976,7 @@ pub(crate) struct Metrics {
     /// When its first full listing was taken in, to be drawn in the next frame.
     listed: Option<Instant>,
     /// Frames drawn so far, up to the one with that listing.
-    frames: u32,
+    pub(crate) frames: u32,
 }
 
 /// How a pane's first frame and first full listing are logged. A window hands its timing to the
@@ -1467,7 +1468,7 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) -> Self {
         let (events_tx, dir_service, search, event_loop, session_fallback) =
-            Self::start_services(&services, cx);
+            Self::start_services(&services, &start_path, cx);
 
         let path_input = cx.new(|cx| TextInput::new(t!("path.placeholder").to_string(), cx));
         let input_focus = path_input.read(cx).focus_handle(cx);
@@ -1666,9 +1667,11 @@ impl Explorer {
         this
     }
 
-    /// Starts background services and the foreground task that receives their results.
+    /// Starts background services and the foreground task that receives their results. The pane
+    /// opens on `start_path`, which may be being listed already (`ahead.rs`).
     fn start_services(
         services: &Services,
+        start_path: &Path,
         cx: &mut Context<Self>,
     ) -> (
         flume::Sender<AppEvent>,
@@ -1682,31 +1685,32 @@ impl Explorer {
         let session_fallback = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let probe = Arc::clone(&session_fallback);
         let fs = Arc::clone(&services.fs);
-        let mut dir_service = DirService::new(
-            Arc::clone(&services.fs),
-            Arc::new(move |event| {
-                // A restored folder is looked up here, on the listing thread, and comes back
-                // with the failure. A second hop never arrives in time for the window.
-                let event = match event {
-                    IoEvent::ListFailed {
+        let sink: arke_core::service::Sink = Arc::new(move |event| {
+            // A restored folder is looked up here, on the listing thread, and comes back
+            // with the failure. A second hop never arrives in time for the window.
+            let event = match event {
+                IoEvent::ListFailed {
+                    generation,
+                    path,
+                    error,
+                    kind: _,
+                } if probe.load(std::sync::atomic::Ordering::Acquire) => {
+                    let found = session_folder::resolve(&fs, &path);
+                    AppEvent::SessionFallback {
                         generation,
-                        path,
+                        missing: path,
                         error,
-                        kind: _,
-                    } if probe.load(std::sync::atomic::Ordering::Acquire) => {
-                        let found = session_folder::resolve(&fs, &path);
-                        AppEvent::SessionFallback {
-                            generation,
-                            missing: path,
-                            error,
-                            found,
-                        }
+                        found,
                     }
-                    other => AppEvent::Io(other),
-                };
-                let _ = io_tx.send(event);
-            }),
-        );
+                }
+                other => AppEvent::Io(other),
+            };
+            let _ = io_tx.send(event);
+        });
+        let mut dir_service = match ahead::take(start_path, cx) {
+            Some(ahead) => ahead.hand_over(Arc::clone(&services.fs), sink),
+            None => DirService::new(Arc::clone(&services.fs), sink),
+        };
         if let Some(probe) = services.shell.net_probe() {
             dir_service = dir_service.with_probe(probe);
         }
@@ -1723,6 +1727,8 @@ impl Explorer {
         // Background results are handled in order on this foreground task; awaiting doesn't block
         // the UI thread.
         let event_loop = cx.spawn(async move |this, cx| {
+            // First what came before there was a pane, unless its first frame has it already.
+            let _ = this.update(cx, Self::take_ahead);
             while let Ok(event) = events_rx.recv_async().await {
                 if this
                     .update(cx, |this, cx| this.handle_event(event, cx))
