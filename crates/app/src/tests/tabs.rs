@@ -1153,8 +1153,9 @@ fn start_on_home(ws: &Entity<Workspace>, cx: &mut VisualTestContext) {
     });
 }
 
-/// Opens `path` from its card on Home, as a screen reader's click on the card does. The folder
-/// becomes the one favorite first, so Home has a card for it.
+/// Opens `path` from its card on Home. The folder becomes the one favorite first, so Home has a
+/// card for it; the card is clicked by its drawn label, since the favorites bar now shows the
+/// same favorite as a chip with the same name.
 fn open_from_home(cx: &mut VisualTestContext, path: &Path) {
     let folder = path.to_path_buf();
     cx.update(|_, cx| {
@@ -1172,7 +1173,27 @@ fn open_from_home(cx: &mut VisualTestContext, path: &Path) {
     let name = path
         .file_name()
         .map_or_default(|n| n.to_string_lossy().into_owned());
-    press_as(cx, "Button", &name);
+    let selector: &'static str = Box::leak(format!("home-favorite {name}").into_boxed_str());
+    let bounds = cx
+        .debug_bounds(selector)
+        .unwrap_or_else(|| panic!("{selector} is drawn"));
+    // A card opens on a double click, as a folder in the list does.
+    let at = bounds.center();
+    cx.simulate_click(at, gpui::Modifiers::none());
+    cx.simulate_event(gpui::MouseDownEvent {
+        button: gpui::MouseButton::Left,
+        position: at,
+        modifiers: gpui::Modifiers::none(),
+        click_count: 2,
+        first_mouse: false,
+    });
+    cx.simulate_event(gpui::MouseUpEvent {
+        button: gpui::MouseButton::Left,
+        position: at,
+        modifiers: gpui::Modifiers::none(),
+        click_count: 2,
+    });
+    cx.run_until_parked();
 }
 
 /// #70: a folder opened from Home goes back to Home, like a browser. Home where the tab started
