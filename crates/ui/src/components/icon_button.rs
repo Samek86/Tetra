@@ -6,7 +6,7 @@ use gpui::{
     StyleRefinement, Transformation, Window, div, prelude::*, radians, svg,
 };
 
-use super::{ClickHandler, TooltipBuilder, icon_element};
+use super::{ClickHandler, TooltipBuilder};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::keynav::KeyStop;
@@ -268,12 +268,8 @@ impl IconButton {
                         d.on_click(move |event, window, cx| handler(event, window, cx))
                     })
             })
-            .when(icon == Icon::UacShield, |d| {
-                d.child(icon_element(icon, icon_size, color))
-            })
-            .when(icon != Icon::UacShield, |d| {
-                d.child(
-                    svg()
+            .child(
+                svg()
                     .path(icon.path())
                     .flex_none()
                     .size(icon_size)
@@ -289,8 +285,7 @@ impl IconButton {
                     .when_some(group, |s, group| {
                         s.group_active(group, move |s| s.text_color(lit))
                     }),
-                )
-            })
+            )
             .when_some(tooltip, |d, build| {
                 d.tooltip(move |window, cx| build(window, cx))
             });
