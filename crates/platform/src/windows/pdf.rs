@@ -98,9 +98,7 @@ fn renderer() -> Result<Sender<Job>, PlatformError> {
             while let Ok(job) = jobs.recv() {
                 let answer = match init {
                     Ok(()) => render(&job.path, job.page, job.max),
-                    Err(code) => Err(PlatformError::Io(std::io::Error::other(format!(
-                        "the PDF renderer's WinRT apartment failed to start ({code:#010x})"
-                    )))),
+                    Err(_code) => Err(PlatformError::Io(std::io::ErrorKind::Unsupported.into())),
                 };
                 let _ = job.reply.send(answer);
             }
@@ -119,10 +117,7 @@ fn render(path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender, Platform
     // stream is held to the end: the document reads from it as pages render.
     let wide: Vec<u16> = path.as_os_str().encode_wide().collect();
     if wide.contains(&0) {
-        return Err(PlatformError::Io(std::io::Error::new(
-            std::io::ErrorKind::InvalidInput,
-            "the PDF path contains a NUL",
-        )));
+        return Err(PlatformError::Io(std::io::ErrorKind::InvalidInput.into()));
     }
     let wide: Vec<u16> = wide.into_iter().chain([0]).collect();
     // SAFETY: `wide` is the NUL-terminated path, alive for the call; the stream it returns
@@ -161,10 +156,6 @@ fn render(path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender, Platform
     let mut png = vec![0; loaded as usize];
     reader.ReadBytes(&mut png)?;
     let _ = reader.DetachStream();
-    let _ = png_in.Close();
-    let _ = stream.Close();
-    let _ = pdf_page.Close();
-    let _ = input.Close();
     let decoded = arke_core::thumbs::load_image(&png, image::ImageFormat::Png)
         .map_err(|e| PlatformError::Io(std::io::Error::other(e)))?
         .into_rgba8();
