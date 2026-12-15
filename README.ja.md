@@ -21,8 +21,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images-v8/ja/dark.png">
-    <img src="docs/images-v8/ja/hero.png" alt="Tetra メインウィンドウ、4ペイン" width="860">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images-v9/ja/dark.png">
+    <img src="docs/images-v9/ja/hero.png" alt="Tetra メインウィンドウ、4ペイン" width="860">
   </picture>
 </p>
 
@@ -36,15 +36,27 @@ Tetra は Arke の速さと完成度を保ちながら、マルチペインの�
 
 タブを1、横2、縦2、2×2、3ペインに分割できます。タイトルバーの **→** と **↓** ボタンでアクティブなペインを右や下に複製でき、アクセントカラーで見つけやすくしています。各ペインがフォルダ・表示・選択を個別に保持します。
 
-<p align="center"><img src="docs/images-v8/ja/hero.png" alt="1タブに4ペイン" width="760"></p>
+<p align="center"><img src="docs/images-v9/ja/hero.png" alt="1タブに4ペイン" width="760"></p>
 
 <p align="center"><img src="docs/images-v8/ja/panes.png" alt="3ペインレイアウト" width="760"></p>
 
-### 2. ブラウザのブックマークのようなお気に入り
+### 2. ブラウザのブックマークのようなお気に入り — 1つのリスト、3つの置き場所
 
-Work、Media、Design のように、実際の作業に合わせてフォルダをグループ化できます。グループはペイン上のチップとして並び、クリックで移動。並べ替え・名前変更・入れ子も自由です。
+Work、Media、Design のように、実際の作業に合わせてフォルダをグループ化できます。並べ替え・名前変更・入れ子も自由です。お気に入りは1つだけです。タブ、ペイン、Ctrl+Alt+D ポップアップ、ドラッグのどこから追加しても、同じ場所に入ります。
 
-<p align="center"><img src="docs/images-v8/ja/favorites.png" alt="お気に入りグループ" width="760"></p>
+お気に入りバーは、上のチップ列、左側のツリー、右側のツリーから選べます。設定画面か歯車メニューで切り替えられます。サイドのツリーにはクイックアクセス、PC、ネットワーク、自分のグループが並び、端をドラッグして幅を変えられます（ダブルクリックで初期値）。使わないグループは折りたためます。ホバーするとフルパスが表示されます。
+
+<p align="center"><img src="docs/images-v9/ja/favorites-top.png" alt="上のお気に入りバー" width="760"></p>
+
+<p align="center"><img src="docs/images-v9/ja/favorites-left.png" alt="左のお気に入りツリー" width="760"></p>
+
+<p align="center"><img src="docs/images-v9/ja/favorites-right.png" alt="右のお気に入りツリー" width="760"></p>
+
+PC にはデスクトップ、ダウンロード、ドキュメント、ピクチャ、ミュージック、ビデオが最初から入っています。使わないものは右クリックで隠せます。隠した項目はお気に入り管理に薄く表示され、右クリックで戻せます。
+
+新しいタブのホームには、同じお気に入りがグループごとのセクションで表示されます。グループなしが先頭、次にグループ名の下にカードが並び、折りたたんだグループはタイトルだけになります。フォルダだけでなくファイルもお気に入りにできます。
+
+<p align="center"><img src="docs/images-v9/ja/favorites-home.png" alt="お気に入りグループのある新しいタブのホーム" width="760"></p>
 
 ### 3. Ctrl+Alt+D でお気に入りに追加
 
@@ -90,7 +102,7 @@ Tetra は Rust 製で、高速な GPUI ファイルエクスプローラー Arke
 
 ライト／ダークテーマに Tetra ティール（ライト `#0F766E` / ダーク `#2DD4BF`）。アクセントカラーを自分で選べば、分割ボタン・選択・ハイライトもそれに従います。
 
-<p align="center"><img src="docs/images-v8/ja/dark.png" alt="ダークテーマ" width="760"></p>
+<p align="center"><img src="docs/images-v9/ja/dark.png" alt="ダークテーマ" width="760"></p>
 
 ### 11. 11言語で、すぐ使える
 

@@ -21,8 +21,8 @@ Thank you to the Arke author and contributors for building such a fast, thoughtf
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images-v6/en/dark.png">
-    <img src="docs/images-v6/en/hero.png" alt="Tetra main window, four panes" width="860">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images-v9/en/dark.png">
+    <img src="docs/images-v9/en/hero.png" alt="Tetra main window, four panes" width="860">
   </picture>
 </p>
 
@@ -36,15 +36,27 @@ One portable executable, no installer. Settings live under `%APPDATA%\Tetra`, so
 
 Split the tab into 1, 2 side by side, 2 stacked, 2×2, or 3 panes. The **→** and **↓** buttons in the title bar duplicate the active pane to the right or below, in your accent color so they are easy to find. Each pane keeps its own folder, view, and selection.
 
-<p align="center"><img src="docs/images-v6/en/hero.png" alt="Four panes in one tab" width="760"></p>
+<p align="center"><img src="docs/images-v9/en/hero.png" alt="Four panes in one tab" width="760"></p>
 
 <p align="center"><img src="docs/images-v6/en/panes.png" alt="Three-pane layout" width="760"></p>
 
-### 2. Favorites, like browser bookmarks
+### 2. Favorites, like browser bookmarks — one list, three places
 
-Group your folders the way you actually work — Work, Media, Design, whatever fits. Groups sit as chips above the panes; click one to jump. Arrange, rename, and nest them freely.
+Group your folders the way you actually work — Work, Media, Design, whatever fits. Arrange, rename, and nest groups freely. There is exactly one favorites list: add from a tab, a pane, the Ctrl+Alt+D popup, or by dragging, and it lands in the same place everywhere.
 
-<p align="center"><img src="docs/images-v6/en/favorites.png" alt="Favorite groups" width="760"></p>
+Put the favorites bar where it suits you — across the top as chips, or as a tree down the left or right side. Switch in Settings or from the gear menu. The side tree shows Quick access, This PC, Network, and your groups; drag its edge to resize (double-click resets), and collapse groups you don't need right now. Hovering a favorite shows its full path.
+
+<p align="center"><img src="docs/images-v9/en/favorites-top.png" alt="Favorites bar across the top" width="760"></p>
+
+<p align="center"><img src="docs/images-v9/en/favorites-left.png" alt="Favorites tree on the left" width="760"></p>
+
+<p align="center"><img src="docs/images-v9/en/favorites-right.png" alt="Favorites tree on the right" width="760"></p>
+
+This PC comes with Desktop, Downloads, Documents, Pictures, Music, and Videos. Don't use some of them? Right-click to hide; hidden places stay dimmed in Favorites management, where a right-click brings them back.
+
+The new-tab home shows the same favorites as group sections — ungrouped items first, then each group under its name, collapsed groups as a title only. Files work as favorites too, not just folders.
+
+<p align="center"><img src="docs/images-v9/en/favorites-home.png" alt="New-tab home with favorite groups" width="760"></p>
 
 ### 3. Add to favorites with Ctrl+Alt+D
 
@@ -90,7 +102,7 @@ Tetra is written in Rust on top of Arke, a fast GPUI file explorer with its own 
 
 Light and dark themes with the Tetra teal accent (`#0F766E` light / `#2DD4BF` dark) — or pick your own accent color and the split buttons, selection, and highlights follow it.
 
-<p align="center"><img src="docs/images-v6/en/dark.png" alt="Dark theme" width="760"></p>
+<p align="center"><img src="docs/images-v9/en/dark.png" alt="Dark theme" width="760"></p>
 
 ### 11. Set up in seconds, in 11 languages
 

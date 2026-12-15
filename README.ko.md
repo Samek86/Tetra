@@ -21,8 +21,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images-v8/ko/dark.png">
-    <img src="docs/images-v8/ko/hero.png" alt="Tetra 메인 창, 4칸 분할" width="860">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images-v9/ko/dark.png">
+    <img src="docs/images-v9/ko/hero.png" alt="Tetra 메인 창, 4칸 분할" width="860">
   </picture>
 </p>
 
@@ -36,15 +36,27 @@ Tetra는 Arke의 속도와 완성도를 유지하면서 다중 패널 파워 도
 
 탭을 1칸, 좌우 2칸, 상하 2칸, 2×2, 3칸으로 나눌 수 있습니다. 제목표시줄의 **→**와 **↓** 버튼으로 활성 패널을 오른쪽이나 아래로 복제하고, 메인색이라 찾기 쉽습니다. 각 패널이 폴더·보기·선택을 따로 유지합니다.
 
-<p align="center"><img src="docs/images-v8/ko/hero.png" alt="한 탭에 4칸" width="760"></p>
+<p align="center"><img src="docs/images-v9/ko/hero.png" alt="한 탭에 4칸" width="760"></p>
 
 <p align="center"><img src="docs/images-v8/ko/panes.png" alt="3칸 레이아웃" width="760"></p>
 
-### 2. 브라우저 북마크 같은 즐겨찾기
+### 2. 브라우저 북마크 같은 즐겨찾기 — 목록은 하나, 자리는 세 곳
 
-Work, Media, Design처럼 실제 작업에 맞춰 폴더를 그룹으로 묶을 수 있습니다. 그룹은 패널 위 칩으로 나란히 있고 클릭하면 이동합니다. 순서 변경, 이름 변경, 중첩도 자유롭습니다.
+Work, Media, Design처럼 실제 작업에 맞춰 폴더를 그룹으로 묶을 수 있습니다. 순서 변경, 이름 변경, 중첩도 자유롭습니다. 즐겨찾기는 딱 하나입니다. 탭, 패널, Ctrl+Alt+D 팝업, 드래그 어디서 추가해도 같은 곳에 들어갑니다.
 
-<p align="center"><img src="docs/images-v8/ko/favorites.png" alt="즐겨찾기 그룹" width="760"></p>
+즐겨찾기바는 위쪽 칩 줄, 왼쪽 트리, 오른쪽 트리 중에서 고를 수 있습니다. 설정 화면이나 톱니 메뉴에서 바꿉니다. 사이드 트리에는 빠른 실행, 내 PC, 네트워크, 내 그룹이 나란히 있고, 가장자리를 끌어 너비를 바꿀 수 있습니다(더블클릭하면 기본값). 안 쓰는 그룹은 접어둘 수 있고, 마우스를 올리면 전체 경로가 표시됩니다.
+
+<p align="center"><img src="docs/images-v9/ko/favorites-top.png" alt="위쪽 즐겨찾기바" width="760"></p>
+
+<p align="center"><img src="docs/images-v9/ko/favorites-left.png" alt="왼쪽 즐겨찾기 트리" width="760"></p>
+
+<p align="center"><img src="docs/images-v9/ko/favorites-right.png" alt="오른쪽 즐겨찾기 트리" width="760"></p>
+
+내 PC에는 바탕화면, 다운로드, 문서, 사진, 음악, 동영상이 처음부터 들어 있습니다. 안 쓰는 항목은 우클릭으로 숨길 수 있고, 숨긴 항목은 즐겨찾기 관리에 연하게 표시되어 우클릭으로 다시 표시할 수 있습니다.
+
+새 탭 홈에는 같은 즐겨찾기가 그룹 섹션으로 표시됩니다. 그룹 없는 항목이 맨 위, 이어서 그룹 이름 아래에 카드가 나열되고, 접힌 그룹은 제목만 보입니다. 폴더뿐 아니라 파일도 즐겨찾기가 됩니다.
+
+<p align="center"><img src="docs/images-v9/ko/favorites-home.png" alt="즐겨찾기 그룹이 있는 새 탭 홈" width="760"></p>
 
 ### 3. Ctrl+Alt+D로 즐겨찾기 추가
 
@@ -90,7 +102,7 @@ Tetra는 Rust로 만들었고, 빠른 GPUI 파일 탐색기 Arke 위에 서 있�
 
 라이트/다크 테마에 Tetra 청록(라이트 `#0F766E` / 다크 `#2DD4BF`)을 씁니다. 메인색을 직접 고르면 분할 버튼, 선택, 하이라이트가 함께 따라갑니다.
 
-<p align="center"><img src="docs/images-v8/ko/dark.png" alt="다크 테마" width="760"></p>
+<p align="center"><img src="docs/images-v9/ko/dark.png" alt="다크 테마" width="760"></p>
 
 ### 11. 11개 언어로 바로 시작
 
