@@ -122,6 +122,8 @@ impl IconButton {
     /// Filled with the accent (the user's main color), its icon in the on-accent color (white
     /// in the light theme, near-black in the dark), deepening under the pointer and while
     /// pressed. For the one or two buttons a bar wants found first; disabled still greys it out.
+    /// The fill is inset from the button's square: the other buttons show only their icon until
+    /// hovered, so a fill over the whole square reads as a bigger button than its neighbours.
     pub fn accent(mut self, accent: bool) -> Self {
         self.accent = accent;
         self
@@ -225,7 +227,38 @@ impl IconButton {
         let group = enabled.then(|| SharedString::from(format!("icon-button-{selector}")));
         // An accent button is filled with the main color, so its icon takes the on-accent
         // color: white on the light theme's deep teal, near-black on the dark theme's bright
-        // teal, where a white arrow washed out.
+        // teal, where a white arrow washed out. The fill sits inside the square (see
+        // [`Self::accent`]); the square itself stays the button's size, so the row's spacing
+        // and the click target match the neighbouring buttons.
+        let fill_selector = format!("{selector}-fill");
+        let icon_el = svg()
+            .path(icon.path())
+            .flex_none()
+            .size(icon_size)
+            .text_color(color)
+            .when_some(turn, |s, turn| {
+                s.with_transformation(Transformation::rotate(radians(turn)))
+            })
+            // An id, so the icon can tell its button is pressed (`group_active`).
+            .id("icon")
+            .when_some(group.clone().filter(|_| quiet || danger || accent), |s, group| {
+                s.group_hover(group, move |s| s.text_color(lit))
+            })
+            .when_some(group.clone(), |s, group| {
+                s.group_active(group, move |s| s.text_color(lit))
+            });
+        let content = if accent {
+            Self::accent_fill(
+                fill_selector,
+                side,
+                radius,
+                disabled,
+                group.clone(),
+                icon_el,
+            )
+        } else {
+            icon_el.into_any_element()
+        };
         let mut el = div()
             .id(id)
             .debug_selector(move || selector)
@@ -233,7 +266,7 @@ impl IconButton {
             .a11y_disabled(disabled)
             .when_some(expanded, StatefulInteractiveElement::aria_expanded)
             .when(key_stop && enabled, KeyStop::key_stop)
-            .when_some(group.clone(), InteractiveElement::group)
+            .when_some(group, InteractiveElement::group)
             .size(side)
             .flex()
             .flex_none()
@@ -242,53 +275,23 @@ impl IconButton {
             .rounded(radius)
             .focus_visible(|s| s.shadow(theme::focus_ring()))
             .when(selected && !accent, |d| d.bg(theme::wash_strong()))
-            .when(accent, |d| {
-                d.bg(if disabled {
-                    theme::fill_disabled()
-                } else {
-                    theme::signal()
-                })
-            })
             .when(enabled, |d| {
                 d.cursor_pointer()
-                    .hover(move |s| {
-                        s.bg(if accent {
-                            theme::accent_hover()
-                        } else if quiet {
-                            theme::wash()
-                        } else {
-                            theme::wash_strong()
+                    .when(!accent, |d| {
+                        d.hover(move |s| {
+                            s.bg(if quiet {
+                                theme::wash()
+                            } else {
+                                theme::wash_strong()
+                            })
                         })
-                    })
-                    .active(move |s| {
-                        s.bg(if accent {
-                            theme::accent_pressed()
-                        } else {
-                            theme::wash_strong()
-                        })
+                        .active(|s| s.bg(theme::wash_strong()))
                     })
                     .when_some(on_click, |d, handler| {
                         d.on_click(move |event, window, cx| handler(event, window, cx))
                     })
             })
-            .child(
-                svg()
-                    .path(icon.path())
-                    .flex_none()
-                    .size(icon_size)
-                    .text_color(color)
-                    .when_some(turn, |s, turn| {
-                        s.with_transformation(Transformation::rotate(radians(turn)))
-                    })
-                    // An id, so the icon can tell its button is pressed (`group_active`).
-                    .id("icon")
-                    .when_some(group.clone().filter(|_| quiet || danger || accent), |s, group| {
-                        s.group_hover(group, move |s| s.text_color(lit))
-                    })
-                    .when_some(group, |s, group| {
-                        s.group_active(group, move |s| s.text_color(lit))
-                    }),
-            )
+            .child(content)
             .when_some(tooltip, |d, build| {
                 d.tooltip(move |window, cx| build(window, cx))
             });
@@ -298,6 +301,38 @@ impl IconButton {
 }
 
 impl IconButton {
+    /// The accent fill, inset from the button's square, around its icon.
+    fn accent_fill(
+        selector: String,
+        side: Pixels,
+        radius: Pixels,
+        disabled: bool,
+        group: Option<SharedString>,
+        icon_el: impl IntoElement,
+    ) -> gpui::AnyElement {
+        div()
+            // An id, so the fill can tell its button is pressed (`group_active`).
+            .id("fill")
+            .debug_selector(move || selector)
+            .size(side - theme::s_6())
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .rounded(radius)
+            .bg(if disabled {
+                theme::fill_disabled()
+            } else {
+                theme::signal()
+            })
+            .when_some(group, |d, group| {
+                d.group_hover(group.clone(), |s| s.bg(theme::accent_hover()))
+                    .group_active(group, |s| s.bg(theme::accent_pressed()))
+            })
+            .child(icon_el)
+            .into_any_element()
+    }
+
     /// The icon's color at rest and lit (hovered or pressed): an accent button is filled
     /// with the main color, so its icon takes the on-accent color — white on the light
     /// theme's deep teal, near-black on the dark theme's bright teal, where a white arrow
@@ -387,6 +422,26 @@ mod tests {
         });
         click(cx, "admin");
         assert_eq!(count.get(), 1);
+    }
+
+    #[gpui::test]
+    fn an_accent_buttons_fill_is_inset_from_its_square(cx: &mut TestAppContext) {
+        let cx = open(cx, || {
+            div()
+                .flex()
+                .child(IconButton::new("plain", Icon::Refresh, "Refresh"))
+                .child(IconButton::new("split", Icon::ArrowRight, "Split").accent(true))
+                .into_any_element()
+        });
+        let plain = cx.debug_bounds("plain").expect("plain drawn");
+        let split = cx.debug_bounds("split").expect("split drawn");
+        let fill = cx.debug_bounds("split-fill").expect("fill drawn");
+        // Same square as its neighbour; only the fill is smaller, so it doesn't read as a
+        // bigger button.
+        assert_eq!(split.size, plain.size);
+        assert_eq!(fill.size.width, split.size.width - theme::s_6());
+        assert_eq!(fill.size.height, split.size.height - theme::s_6());
+        assert_eq!(fill.center(), split.center());
     }
 
     #[gpui::test]
