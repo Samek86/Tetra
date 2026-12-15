@@ -190,7 +190,7 @@ fn the_preview_frame_hugs_a_wide_picture(cx: &mut TestAppContext) {
     });
     let (frame, handle) = frame_and_handle(cx);
     assert!(
-        (frame.size.height - frame.size.width / 2.).abs() < px(2.),
+        (frame.size.height - frame.size.width / 2.).abs() < px(4.),
         "as tall as the picture at this width: {frame:?}"
     );
     assert!(

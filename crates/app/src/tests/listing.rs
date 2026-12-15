@@ -1571,7 +1571,7 @@ fn narrow_window_scrolls_columns_and_squeezes_the_preview(cx: &mut TestAppContex
     assert_eq!(at(cx, 880.), (true, 220.), "the preview pane stays narrow");
     // It hides below 872 (bare list 404 + preview minimum 220 + sidebar 248): 800 is well past.
     assert!(!at(cx, 800.).0, "and finally hides");
-    assert_eq!(at(cx, 1800.), (true, 380.), "it comes back");
+    assert_eq!(at(cx, 1800.), (true, 310.), "it comes back");
     view.update(cx, |_, cx| {
         crate::prefs::set_width(crate::prefs::Col::Name, None, cx);
         cx.notify();

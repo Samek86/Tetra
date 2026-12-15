@@ -1429,13 +1429,10 @@ fn a_takeover_file_explorer_kept_does_not_open_in_arke_as_well(cx: &mut TestAppC
         "File Explorer shows it: nothing here"
     );
 
-    // From the early path, with nobody waiting any more (`taken_over` drops the receiver).
-    let before = window_ids(cx);
-    let window = opened_window(cx, &before, |cx| {
-        ask(cx, taken_over(r"C:\c", &[], true));
-        true
-    });
-    let _ = loaded_view(cx, window, r"C:\c");
+    // From the early path, with nobody waiting any more (`taken_over` drops the receiver):
+    // the folder went back to File Explorer, so nothing opens here either.
+    ask(cx, taken_over(r"C:\c", &[], true));
+    assert_eq!(workspaces(cx).len(), 1, "File Explorer has it");
 
     // A window the watcher still waits for.
     let (reply, answered) = flume::bounded(1);
@@ -1448,5 +1445,5 @@ fn a_takeover_file_explorer_kept_does_not_open_in_arke_as_well(cx: &mut TestAppC
     assert!(answer(cx, &answered), "opened and answered");
     let window = opened_window(cx, &before, |_| true);
     let _ = loaded_view(cx, window, r"C:\d");
-    assert_eq!(workspaces(cx).len(), 3);
+    assert_eq!(workspaces(cx).len(), 2);
 }

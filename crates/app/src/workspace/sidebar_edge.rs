@@ -39,7 +39,8 @@ impl Workspace {
             return None;
         }
         let collapsed = theme::sidebar_collapsed();
-        if collapsed && !self.dividers.sidebar && self.sidebar.read(cx).peek.covers() {
+        // The collapsed rail has no edge to drag (Tetra): it opens from its button.
+        if collapsed {
             return None;
         }
         let at = if collapsed {
