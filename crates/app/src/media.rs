@@ -1268,11 +1268,12 @@ impl MediaStore {
         if self.local_pending.insert(root.clone()) {
             let shell = Arc::clone(&self.services.shell);
             let tx = self.tx.clone();
+            let probe_root = root.clone();
             let spawned = std::thread::Builder::new()
                 .name("local-disk".into())
                 .spawn(move || {
-                    let local = shell.is_local_disk(&root);
-                    let _ = tx.send(MediaEvent::LocalDisk(root, local));
+                    let local = shell.is_local_disk(&probe_root);
+                    let _ = tx.send(MediaEvent::LocalDisk(probe_root, local));
                 });
             if let Err(err) = spawned {
                 log::error!("cannot spawn thread: {err}");

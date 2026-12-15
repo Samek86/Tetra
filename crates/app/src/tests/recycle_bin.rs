@@ -1012,7 +1012,7 @@ fn the_bin_confirmation_answers_a_folders_keys(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("left");
     assert_eq!(
         bin_reads(cx),
-        ("Button".to_owned(), cancel),
+        ("Button".to_owned(), cancel.clone()),
         "Left goes back"
     );
     cx.simulate_keystrokes("n");
