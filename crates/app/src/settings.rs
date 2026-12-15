@@ -5855,11 +5855,11 @@ mod tests {
             file_0_10.as_object_mut().unwrap().remove(added);
         }
         let file_0_11 = as_0_11_0_wrote(&v0_11);
-        let migrated = crate::bookmarks::from_legacy(
-            v0_11.favorites.as_deref().unwrap(),
-            &v0_11.pinned,
-            &v0_11.favorite_names,
-        );
+        // Unified into the one tree: root links, in their old order.
+        let migrated = vec![
+            crate::bookmarks::Bookmark::leaf(r"C:\Users\u\Desktop", "", false),
+            crate::bookmarks::Bookmark::leaf(r"D:\projects", "", false),
+        ];
         v0_11.bookmarks = Some(migrated.clone());
         v0_10.bookmarks = Some(migrated);
         // Unified: both favorites are tiles of the one sequence, the list mirror empty.

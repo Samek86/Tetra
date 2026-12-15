@@ -401,6 +401,7 @@ fn fitting_all_columns_at_once(cx: &mut TestAppContext) {
     wait_until(cx, &view, "load", loaded(r"C:\f"));
     cx.simulate_resize(gpui::size(px(1600.), px(800.)));
     app_wide_columns(cx);
+    change_settings(cx, |st| st.show_type = true);
     apply_prefs(cx);
     cx.dispatch_action(crate::explorer::FitColumns);
     cx.run_until_parked();
@@ -459,6 +460,7 @@ fn the_header_menu_sizes_the_column_clicked(cx: &mut TestAppContext) {
     wait_until(cx, &view, "load", loaded(r"C:\f"));
     cx.simulate_resize(gpui::size(px(1600.), px(800.)));
     app_wide_columns(cx);
+    change_settings(cx, |st| st.show_type = true);
     apply_prefs(cx);
     cx.run_until_parked();
     // The first three rows, as (label, enabled) and a separator as "-".
