@@ -69,17 +69,6 @@ fn ui_code_uses_theme_tokens() {
 #[expect(clippy::too_many_lines, reason = "checks every locale key in one pass")]
 fn ui_text_comes_from_locales() {
     use std::collections::{BTreeMap, BTreeSet};
-    let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let is_cjk = |c: char| matches!(c, '\u{3000}'..='\u{9fff}' | '\u{ff00}'..='\u{ffef}');
-    let dev_only = [
-        "log::",
-        "debug_assert",
-        "assert!",
-        "assert_eq!",
-        "panic!",
-        "unreachable!",
-        "expect(",
-    ];
     // Files whose English sentences are not UI text: wire protocols and CLI output (English
     // by design), diagnostics and bench reports, translation tables kept in code (notes'
     // section titles, the index service description), and `Display` impls that only reach
@@ -165,6 +154,17 @@ fn ui_text_comes_from_locales() {
         "indexd/mft.rs",
         "indexd/proto.rs",
         "indexd/server.rs",
+    ];
+    let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let is_cjk = |c: char| matches!(c, '\u{3000}'..='\u{9fff}' | '\u{ff00}'..='\u{ffef}');
+    let dev_only = [
+        "log::",
+        "debug_assert",
+        "assert!",
+        "assert_eq!",
+        "panic!",
+        "unreachable!",
+        "expect(",
     ];
     // An English sentence: at least three words once format placeholders are removed.
     // Paths, markup, headers, commands and all-caps names are not sentences.

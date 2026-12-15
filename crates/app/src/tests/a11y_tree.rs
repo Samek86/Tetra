@@ -1841,6 +1841,7 @@ fn tab_goes_round_the_view_options_flyout(cx: &mut TestAppContext) {
 /// Enter pick Icons; the slider's Right makes the icons bigger; Space flips a switch; Esc goes
 /// back to the button. Opened with the mouse, it leaves the focus in the list (#322).
 #[gpui::test]
+#[expect(clippy::too_many_lines, reason = "one scenario, asserted in order")]
 fn the_view_options_flyout_works_from_the_keyboard(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx);
     let options = t!("view.options").into_owned();

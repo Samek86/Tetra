@@ -1002,7 +1002,7 @@ fn the_bin_confirmation_answers_a_folders_keys(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("shift-delete");
     assert!(asking(cx), "Shift+Delete asks");
     // A permanent delete opens on Cancel, so a stray Enter deletes nothing.
-    assert_eq!(bin_reads(cx), ("Button".to_owned(), cancel.clone()));
+    assert_eq!(bin_reads(cx), ("Button".to_owned(), cancel));
     cx.simulate_keystrokes("right");
     assert_eq!(
         bin_reads(cx),

@@ -516,6 +516,18 @@ mod tests {
     fn the_machine_wide_class_is_only_checked_while_running(cx: &mut TestAppContext) {
         use machine_class::Job;
 
+        // Waits for the worker to have acted on a change, as `next` waits for a job.
+        fn acted(cx: &mut TestAppContext, what: &str, mut done: impl FnMut() -> bool) {
+            let deadline = Instant::now() + Duration::from_secs(20);
+            loop {
+                cx.run_until_parked();
+                if done() {
+                    return;
+                }
+                assert!(Instant::now() < deadline, "timed out waiting for {what}");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
         // The worker is a real thread; its statuses wake the app from outside the test executor.
         cx.executor().allow_parking();
         let reg = Arc::new(MemoryRegistry::default());
@@ -553,18 +565,6 @@ mod tests {
         let set = |cx: &mut TestAppContext, change: fn(&mut crate::settings::Settings)| {
             cx.update(|cx| store.update(cx, |s, cx| s.update(change, cx)));
         };
-        // Waits for the worker to have acted on a change, as `next` waits for a job.
-        fn acted(cx: &mut TestAppContext, what: &str, mut done: impl FnMut() -> bool) {
-            let deadline = Instant::now() + Duration::from_secs(20);
-            loop {
-                cx.run_until_parked();
-                if done() {
-                    return;
-                }
-                assert!(Instant::now() < deadline, "timed out waiting for {what}");
-                std::thread::sleep(Duration::from_millis(5));
-            }
-        }
         assert_eq!(next(cx), Job::Check);
         assert!(
             reg.text(DIR_CMD, "").is_some(),

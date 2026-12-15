@@ -1687,6 +1687,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::too_many_lines, reason = "one scenario, asserted in order")]
     fn the_tree_opens_from_the_innermost_root_down_to_the_parent() {
         let places = [
             drive(r"C:\", false),

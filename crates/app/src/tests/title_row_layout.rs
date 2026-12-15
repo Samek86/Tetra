@@ -3,7 +3,7 @@
 //! right-hand one, and every column — vertical tabs included — starts under the row, the
 //! first tab level with the top of the body beside it.
 
-use gpui::{Bounds, Pixels, px, size};
+use gpui::{Bounds, Modifiers, Pixels, px, size};
 
 use super::*;
 use crate::settings::{BookmarksBarPlace, Settings, SettingsStore};
@@ -109,7 +109,7 @@ fn the_logo_sits_over_the_left_bookmarks_tree(cx: &mut TestAppContext) {
         toggle.top() >= title.top() && toggle.bottom() <= title.bottom(),
         "collapse toggle in the title row: {toggle:?}"
     );
-    cx.simulate_click(toggle.center(), Default::default());
+    cx.simulate_click(toggle.center(), Modifiers::default());
     settle(cx);
     let logo = bounds(cx, "title-logo");
     assert!(
@@ -124,7 +124,7 @@ fn the_logo_sits_over_the_left_bookmarks_tree(cx: &mut TestAppContext) {
         "collapsed tab icon under the title row",
     );
     let toggle = bounds(cx, "tab-column-collapse");
-    cx.simulate_click(toggle.center(), Default::default());
+    cx.simulate_click(toggle.center(), Modifiers::default());
     settle(cx);
     assert_first_tab_level(cx, title);
 }

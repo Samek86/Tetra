@@ -2593,7 +2593,7 @@ fn opening_a_folder_already_in_a_tab_switches_to_it(cx: &mut TestAppContext) {
 
     // The Go to folder box switches to the tab already on that folder.
     change(cx, |s| {
-        s.new_tab = crate::settings::NewTabAction::GoToFolder
+        s.new_tab = crate::settings::NewTabAction::GoToFolder;
     });
     ws.update_in(cx, |ws, window, cx| ws.activate(0, window, cx));
     cx.simulate_keystrokes("ctrl-t");
