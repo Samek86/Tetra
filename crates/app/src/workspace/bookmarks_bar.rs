@@ -1919,8 +1919,9 @@ pub(super) fn quick_links(cx: &App) -> Vec<LinkItem> {
 }
 
 impl Workspace {
-    /// This PC on the bookmarks bar: the user folder, cloud roots, local drives, WSL, phones,
-    /// and the Recycle Bin. Mapped drives stay in the Network group.
+    /// This PC on the bookmarks bar: the user folder, Desktop, Downloads, Documents,
+    /// Pictures, Music, Videos, cloud roots, local drives, WSL, phones, and the Recycle
+    /// Bin. Mapped drives stay in the Network group.
     pub(crate) fn pc_entries(&self, cx: &App) -> Vec<LinkItem> {
         let mut links = self.device_links(cx, false);
         links.push(LinkItem {
@@ -1955,7 +1956,7 @@ impl Workspace {
             let remote = matches!(place.kind, PlaceKind::Drive { remote: true, .. });
             let on_pc = matches!(
                 place.kind,
-                PlaceKind::Folder(crate::shell::KnownFolder::Profile)
+                PlaceKind::Folder(_)
                     | PlaceKind::Cloud
                     | PlaceKind::Drive { remote: false, .. }
                     | PlaceKind::Wsl
@@ -2012,7 +2013,7 @@ fn place_icon(kind: PlaceKind) -> Icon {
     match kind {
         PlaceKind::Drive { remote: false, .. } => Icon::Drive,
         PlaceKind::Drive { remote: true, .. } => Icon::NetDrive,
-        PlaceKind::Folder(_) => Icon::Folder,
+        PlaceKind::Folder(kf) => super::sidebar::known_icon(kf),
         PlaceKind::Wsl => Icon::Terminal,
         PlaceKind::Cloud => Icon::Cloud,
         PlaceKind::Phone => Icon::Phone,
