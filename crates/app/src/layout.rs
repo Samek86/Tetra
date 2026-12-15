@@ -1229,10 +1229,13 @@ mod tests {
         let mut s = Settings::default();
         set_hidden(&mut s, Item::Back, true);
         set_hidden(&mut s, Item::SidebarToggle, true);
-        assert_eq!(s.nav_hidden, ["back", "sidebar_toggle"]);
+        assert_eq!(
+            s.nav_hidden,
+            [Item::EditLayout.key(), "back", "sidebar_toggle"]
+        );
         assert_eq!(
             hidden_items(Area::Nav, &s),
-            [Item::Back, Item::SidebarToggle]
+            [Item::Back, Item::EditLayout, Item::SidebarToggle]
         );
         assert_eq!(nav_at(NavPlace::SidebarTop, &s)[0], Item::Forward);
         assert!(!move_nav(

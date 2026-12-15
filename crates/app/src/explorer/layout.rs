@@ -984,8 +984,8 @@ mod tests {
         assert_eq!(fit(&[29., 72.], 101.), (None, false));
         assert_eq!(fit(&[29., 72.], 76.), (None, true), "both fit in its room");
         assert_eq!(fit(&[29., 72.], 60.), (Some(0..1), true));
-        // "… › Game" of a deep path fits without it.
-        assert_eq!(fit(&[29., 90., 90., 72.], 120.), (Some(0..3), false));
+        // A deep path keeps its drive and takes the blank end instead.
+        assert_eq!(fit(&[29., 90., 90., 72.], 120.), (Some(1..3), true));
         // A long name in a wide bar is cut short and the blank end stays.
         assert_eq!(fit(&[29., 900.], 400.), (Some(0..1), false));
     }

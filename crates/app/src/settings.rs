@@ -2994,6 +2994,10 @@ fn decode(bytes: &[u8]) -> serde_json::Result<Settings> {
     // are written as it understands them: a later version's migration must not change what an
     // existing key means, only move it to a new key.
     settings.version = settings.version.max(SETTINGS_VERSION);
+    // Whatever the file's version, the old favorites keys merge into the one tree:
+    // a downgrade may have edited them alone, and saving mirrors the tree back over
+    // them, which would otherwise drop a favorite only they held.
+    settings.unify_favorites();
     settings.cap_collections();
     Ok(settings)
 }
@@ -5186,6 +5190,9 @@ mod tests {
             show_hidden: true,
             accent: Accent::Color(0x0078d4),
             pinned: vec![PathBuf::from(r"D:\work")],
+            bookmarks: Some(vec![crate::bookmarks::Bookmark::leaf(
+                r"D:\work", "", false,
+            )]),
             hidden_sections: vec![SidebarSection::Shelf],
             column_widths: ColumnWidths {
                 name: Some(300),
@@ -5855,6 +5862,11 @@ mod tests {
         );
         v0_11.bookmarks = Some(migrated.clone());
         v0_10.bookmarks = Some(migrated);
+        // Unified: both favorites are tiles of the one sequence, the list mirror empty.
+        for expected in [&mut v0_11, &mut v0_10] {
+            expected.pinned = Vec::new();
+            expected.favorites = Some(vec![p(r"C:\Users\u\Desktop"), p(r"D:\projects")]);
+        }
         assert_eq!(file_0_11["material"], "mica");
         assert_eq!(file_0_11["backdrop"], "acrylic");
 
@@ -5986,7 +5998,7 @@ mod tests {
         );
         assert_eq!(current.place_name(Path::new(r"Z:\")), Some("Media"));
         assert_eq!(current.place_names["Y:/"], "Mixed", "not migrated again");
-        assert_eq!(current.pinned, [PathBuf::from("D:")]);
+        assert_eq!(current.pinned, [PathBuf::from(r"D:\")]);
 
         // Renaming a drive now writes the old key too.
         let mut renamed = Settings::default();

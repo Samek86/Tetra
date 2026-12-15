@@ -1826,26 +1826,26 @@ access.new:
   en: W
   zh-TW: W
   zh-CN: W
-  de: N
-  es: N
+  de: "N"
+  es: "N"
   pt-BR: V
   ja: W
   ru: А
-  fr: N
+  fr: "N"
   ko: W
   th: W
 access.new_folder:
-  en: N
-  zh-TW: N
-  zh-CN: N
+  en: "N"
+  zh-TW: "N"
+  zh-CN: "N"
   de: O
   es: T
   pt-BR: T
-  ja: N
+  ja: "N"
   ru: Н
-  fr: N
-  ko: N
-  th: N
+  fr: "N"
+  ko: "N"
+  th: "N"
 access.new_sub_folder:
   en: F
   zh-TW: F
@@ -1874,32 +1874,32 @@ access.new_text:
   en: T
   zh-TW: T
   zh-CN: T
-  de: N
+  de: "N"
   es: D
-  pt-BR: N
+  pt-BR: "N"
   ja: T
   ru: Т
-  fr: N
+  fr: "N"
   ko: T
   th: T
 access.new_file_in:
-  en: N
-  zh-TW: N
-  zh-CN: N
+  en: "N"
+  zh-TW: "N"
+  zh-CN: "N"
   de: D
   es: A
-  pt-BR: N
-  ja: N
+  pt-BR: "N"
+  ja: "N"
   ru: Ф
   fr: F
-  ko: N
-  th: N
+  ko: "N"
+  th: "N"
 access.new_folder_in:
   en: F
   zh-TW: F
   zh-CN: F
-  de: N
-  es: N
+  de: "N"
+  es: "N"
   pt-BR: P
   ja: F
   ru: П
@@ -1986,17 +1986,17 @@ access.terminal:
 # A letter no other row of the same menu uses. Western labels have no free letter left, so it
 # is written after the text; Russian underlines ы in "Открыть".
 access.terminal_admin:
-  en: Y
-  zh-TW: Y
-  zh-CN: Y
+  en: "Y"
+  zh-TW: "Y"
+  zh-CN: "Y"
   de: J
-  es: Y
-  pt-BR: Y
-  ja: Y
+  es: "Y"
+  pt-BR: "Y"
+  ja: "Y"
   ru: Ы
   fr: Z
-  ko: Y
-  th: Y
+  ko: "Y"
+  th: "Y"
 access.extract_to:
   en: T
   zh-TW: T
@@ -2075,7 +2075,7 @@ access.move_new:
   zh-CN: F
   de: V
   es: A
-  pt-BR: N
+  pt-BR: "N"
   ja: F
   ru: П
   fr: D
@@ -2109,7 +2109,7 @@ access.hide_place:
   en: H
   zh-TW: H
   zh-CN: H
-  de: N
+  de: "N"
   es: U
   pt-BR: U
   ja: H
@@ -2145,8 +2145,8 @@ access.choose_app:
   en: H
   zh-TW: H
   zh-CN: H
-  de: N
-  es: N
+  de: "N"
+  es: "N"
   pt-BR: A
   ja: H
   ru: М
@@ -2204,17 +2204,17 @@ access.tags:
   ko: J
   th: J
 access.tags_new:
-  en: N
-  zh-TW: N
-  zh-CN: N
-  de: N
-  es: N
-  pt-BR: N
-  ja: N
+  en: "N"
+  zh-TW: "N"
+  zh-CN: "N"
+  de: "N"
+  es: "N"
+  pt-BR: "N"
+  ja: "N"
   ru: Н
-  fr: N
-  ko: N
-  th: N
+  fr: "N"
+  ko: "N"
+  th: "N"
 access.tags_clear:
   en: R
   zh-TW: R
@@ -2480,7 +2480,7 @@ access.open_explorer:
   zh-CN: X
   de: I
   es: W
-  pt-BR: N
+  pt-BR: "N"
   ja: X
   ru: П
   fr: X
@@ -2494,7 +2494,7 @@ access.open_explorer_linux:
   zh-CN: X
   de: I
   es: G
-  pt-BR: N
+  pt-BR: "N"
   ja: X
   ru: Ы
   fr: H
@@ -2696,7 +2696,7 @@ access.drop_move:
   en: M
   zh-TW: M
   zh-CN: M
-  de: N
+  de: "N"
   es: M
   pt-BR: M
   ja: M
@@ -2757,7 +2757,7 @@ access.drop_cancel:
   zh-TW: A
   zh-CN: A
   de: A
-  es: N
+  es: "N"
   pt-BR: C
   ja: A
   ru: О
@@ -2765,17 +2765,17 @@ access.drop_cancel:
   ko: A
   th: A
 access.sync:
-  en: N
-  zh-TW: N
-  zh-CN: N
-  de: Y
+  en: "N"
+  zh-TW: "N"
+  zh-CN: "N"
+  de: "Y"
   es: Z
   pt-BR: Z
-  ja: N
+  ja: "N"
   ru: Х
-  fr: Y
-  ko: N
-  th: N
+  fr: "Y"
+  ko: "N"
+  th: "N"
 access.compare:
   en: M
   zh-TW: M
@@ -2816,7 +2816,7 @@ access.disconnect:
   en: D
   zh-TW: D
   zh-CN: D
-  de: N
+  de: "N"
   es: U
   pt-BR: D
   ja: D
@@ -2857,7 +2857,7 @@ access.cleanup:
   pt-BR: L
   ja: C
   ru: Ч
-  fr: N
+  fr: "N"
   ko: C
   th: C
 access.search_net:
@@ -2889,7 +2889,7 @@ access.secure:
   zh-TW: S
   zh-CN: S
   de: S
-  es: N
+  es: "N"
   pt-BR: S
   ja: S
   ru: Б
@@ -2909,17 +2909,17 @@ access.pin_tab:
   ko: P
   th: P
 access.tab_color_none:
-  en: N
-  zh-TW: N
-  zh-CN: N
+  en: "N"
+  zh-TW: "N"
+  zh-CN: "N"
   de: F
   es: B
   pt-BR: B
-  ja: N
+  ja: "N"
   ru: Б
   fr: B
-  ko: N
-  th: N
+  ko: "N"
+  th: "N"
 access.tab_color_red:
   en: E
   zh-TW: E
@@ -2945,17 +2945,17 @@ access.tab_color_orange:
   ko: I
   th: I
 access.tab_color_yellow:
-  en: Y
-  zh-TW: Y
-  zh-CN: Y
+  en: "Y"
+  zh-TW: "Y"
+  zh-CN: "Y"
   de: K
   es: J
   pt-BR: J
-  ja: Y
+  ja: "Y"
   ru: К
   fr: J
-  ko: Y
-  th: Y
+  ko: "Y"
+  th: "Y"
 access.tab_color_green:
   en: G
   zh-TW: G
@@ -2986,10 +2986,10 @@ access.tab_color_blue:
   zh-CN: H
   de: Q
   es: U
-  pt-BR: N
+  pt-BR: "N"
   ja: H
   ru: У
-  fr: N
+  fr: "N"
   ko: H
   th: H
 access.tab_color_purple:
@@ -3044,7 +3044,7 @@ access.close_others:
   en: O
   zh-TW: O
   zh-CN: O
-  de: N
+  de: "N"
   es: O
   pt-BR: O
   ja: O
@@ -3117,7 +3117,7 @@ access.unsplit:
   zh-TW: B
   zh-CN: B
   de: C
-  es: N
+  es: "N"
   pt-BR: C
   ja: B
   ru: Е
