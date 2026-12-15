@@ -2226,7 +2226,14 @@ impl gpui::Render for PaneHost {
             .size_full()
             .flex()
             .flex_col()
-            .child(row)
+            // The title row's height, as the window's title row gives its segments
+            // (`workspace/render.rs`): the segment itself fills the row it is put in.
+            .child(
+                gpui::div()
+                    .flex_none()
+                    .h(crate::theme::h_bar())
+                    .child(row),
+            )
             .child(gpui::div().flex_1().min_h_0().child(self.view.clone()))
     }
 }
