@@ -68,7 +68,9 @@ impl Workspace {
         for (index, node) in tree.iter().enumerate() {
             Self::user_tree_rows(&mut rows, &[index], 0, node, &icons, cx);
         }
-        // A hairline on the side facing the panes, so the column's edge reads at a glance.
+        // The edge facing the panes keeps the column's own background at rest, so no line
+        // shows; the resize handle over it (`render_bookmarks_bar_edge`) lights up under the
+        // pointer and while dragged, which is when the edge needs to read.
         let place = Self::bookmarks_bar_place(cx);
         div()
             .id("bookmarks-tree")
@@ -83,10 +85,10 @@ impl Workspace {
             .overflow_y_scroll()
             .bg(theme::frame())
             .when(place == BookmarksBarPlace::Left, |tree| {
-                tree.border_r_1().border_color(theme::line())
+                tree.border_r_1().border_color(theme::frame())
             })
             .when(place == BookmarksBarPlace::Right, |tree| {
-                tree.border_l_1().border_color(theme::line())
+                tree.border_l_1().border_color(theme::frame())
             })
             .pt(theme::s_4())
             .px(theme::s_4())
