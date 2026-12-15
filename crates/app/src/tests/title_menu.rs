@@ -227,6 +227,39 @@ fn the_title_bar_menu_opens_the_toolbar_editor(cx: &mut TestAppContext) {
     assert!(stored_menu(cx).is_empty(), "back to the built-in row");
 }
 
+/// Hovering a band button or a palette card in the editor shows its full name in a
+/// tooltip below the control, even though the editor layer hides the window's other
+/// tooltips.
+#[gpui::test]
+fn editor_hover_shows_the_full_name_below(cx: &mut TestAppContext) {
+    let (_ws, _shell, cx) = open(cx);
+    open_editor(cx);
+    for selector in ["toolbar-item-sort", "toolbar-add-copy-path"] {
+        let control = cx
+            .debug_bounds(selector)
+            .unwrap_or_else(|| panic!("{selector} should be drawn"));
+        cx.simulate_mouse_move(control.center(), None, gpui::Modifiers::none());
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(800));
+        settle(cx);
+        let card = cx
+            .debug_bounds("tooltip-card")
+            .unwrap_or_else(|| panic!("hovering {selector} shows its name"));
+        assert!(
+            card.top() >= control.bottom(),
+            "below {selector}: control {:?}, tooltip {:?}",
+            control.bottom(),
+            card.top()
+        );
+        cx.simulate_mouse_move(
+            gpui::point(px(80.), px(760.)),
+            None,
+            gpui::Modifiers::none(),
+        );
+        settle(cx);
+    }
+}
+
 /// Dragging is how buttons join, move and leave: a palette card onto the band (the caret
 /// shows the gap), a band button onto the palette, and a band button along the band. All
 /// of it edits the draft; Done applies it.

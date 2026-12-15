@@ -39,11 +39,14 @@ pub(crate) fn tooltips_hidden(window: &Window) -> bool {
 pub(crate) struct TooltipBelow {
     text: SharedString,
     pad: gpui::Pixels,
+    /// Shown even while a menu layer hides the window's other tooltips: the toolbar
+    /// editor's own controls, whose names are the point of hovering them.
+    over_editor: bool,
 }
 
 impl Render for TooltipBelow {
     fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().when(!tooltips_hidden(window), |d| {
+        div().when(self.over_editor || !tooltips_hidden(window), |d| {
             d.pt(self.pad).child(tooltip_card(&self.text))
         })
     }
@@ -58,6 +61,18 @@ pub(crate) trait TooltipBelowExt:
     /// a measurement yet it falls back to gpui's spot under the mouse.
     #[must_use]
     fn tooltip_below(self, text: impl Into<SharedString>) -> Self {
+        self.tooltip_below_shown(text, false)
+    }
+
+    /// Like [`Self::tooltip_below`], but shown while the toolbar editor layer is open,
+    /// which hides the window's other tooltips: the editor's band and palette names.
+    #[must_use]
+    fn tooltip_below_over_editor(self, text: impl Into<SharedString>) -> Self {
+        self.tooltip_below_shown(text, true)
+    }
+
+    #[must_use]
+    fn tooltip_below_shown(self, text: impl Into<SharedString>, over_editor: bool) -> Self {
         let text: SharedString = text.into();
         let anchor: std::rc::Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>> =
             std::rc::Rc::default();
@@ -81,7 +96,12 @@ pub(crate) trait TooltipBelowExt:
                 (b.bottom() + theme::tooltip_gap() - top).max(px(0.))
             });
             let text = text.clone();
-            cx.new(|_| TooltipBelow { text, pad }).into()
+            cx.new(|_| TooltipBelow {
+                text,
+                pad,
+                over_editor,
+            })
+            .into()
         })
     }
 }
