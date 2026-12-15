@@ -570,35 +570,7 @@ impl Workspace {
             .items_center()
             .w_full()
             .h(theme::h_bar())
-            .when(left_tree, |row| {
-                row.child(
-                    div()
-                        .id("bookmarks-title-left")
-                        .debug_selector(|| "bookmarks-title-left".to_owned())
-                        .w(theme::bookmarks_bar_width())
-                        .flex_none()
-                        .h_full()
-                        .flex()
-                        .items_center()
-                        // The mark and the empty room beside it are one quiet drag area, as
-                        // in the tab column's heading: a press on the mark itself must still
-                        // be over the area when the pointer has moved far enough to drag.
-                        .child(
-                            drag_area_quiet("title-logo", cx.entity().downgrade())
-                                .debug_selector(|| "title-logo".to_owned())
-                                .flex_1()
-                                .min_w_0()
-                                .h_full()
-                                .flex()
-                                .items_center()
-                                .pl(theme::s_12())
-                                .child(
-                                    crate::brand::mark_image()
-                                        .debug_selector(|| "title-logo-mark".to_owned()),
-                                ),
-                        ),
-                )
-            })
+            .when(left_tree, |row| row.child(Self::title_logo_segment(cx)))
             .child(
                 div()
                     .w(theme::left_column_width())
@@ -625,6 +597,35 @@ impl Workspace {
                     .child(content_title),
             )
             .children(caption_segment)
+            .into_any_element()
+    }
+
+    /// The title row's segment over the left-hand favorites tree: the Tetra mark in one
+    /// quiet drag area with the empty room beside it, as in the tab column's heading — a
+    /// press on the mark itself must still be over the area when the pointer has moved far
+    /// enough to drag.
+    fn title_logo_segment(cx: &mut Context<Self>) -> AnyElement {
+        div()
+            .id("bookmarks-title-left")
+            .debug_selector(|| "bookmarks-title-left".to_owned())
+            .w(theme::bookmarks_bar_width())
+            .flex_none()
+            .h_full()
+            .flex()
+            .items_center()
+            .child(
+                drag_area_quiet("title-logo", cx.entity().downgrade())
+                    .debug_selector(|| "title-logo".to_owned())
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .flex()
+                    .items_center()
+                    .pl(theme::s_12())
+                    .child(
+                        crate::brand::mark_image().debug_selector(|| "title-logo-mark".to_owned()),
+                    ),
+            )
             .into_any_element()
     }
 

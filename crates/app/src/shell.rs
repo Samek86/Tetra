@@ -819,7 +819,10 @@ pub(crate) struct Place {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(
     not(windows),
-    expect(dead_code, reason = "WSL and cloud sync roots are Windows'")
+    allow(
+        dead_code,
+        reason = "WSL and cloud sync roots are Windows'; tests use it"
+    )
 )]
 pub(crate) enum PlaceKind {
     Folder(KnownFolder),
