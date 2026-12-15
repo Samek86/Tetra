@@ -8,10 +8,10 @@ use std::path::Path;
 use arke_core::thumbs::Thumbnail;
 use windows::Data::Pdf::{PdfDocument, PdfPageRenderOptions};
 use windows::Storage::Streams::{DataReader, IRandomAccessStream, InMemoryRandomAccessStream};
-use windows::Win32::System::Com::STGM_READ;
-use windows::Win32::System::WinRT::{
-    CreateRandomAccessStreamOnFile, RO_INIT_MULTITHREADED, RoInitialize, RoUninitialize,
+use windows::Win32::System::Com::{
+    COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize, STGM_READ,
 };
+use windows::Win32::System::WinRT::CreateRandomAccessStreamOnFile;
 use windows::core::PCWSTR;
 
 use crate::types::PdfRender;
@@ -51,11 +51,11 @@ pub fn render_page(path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender,
         .spawn(move || {
             // SAFETY: this thread's own WinRT init, uninitialised below on the same
             // thread after `render` has dropped everything it created.
-            unsafe { RoInitialize(RO_INIT_MULTITHREADED) }
+            unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }
                 .map_err(|_| PlatformError::Io(std::io::ErrorKind::Unsupported.into()))?;
             let answer = render(&path, page, max);
-            // SAFETY: balances the RoInitialize above; no WinRT object outlives it.
-            unsafe { RoUninitialize() };
+            // SAFETY: balances the CoInitializeEx above; no WinRT object outlives it.
+            unsafe { CoUninitialize() };
             answer
         })
         .map_err(PlatformError::Io)?
@@ -206,6 +206,5 @@ mod tests {
         // Not a PDF: an error, not a panic
         std::fs::write(dir.join("bad.pdf"), b"not a pdf").unwrap();
         assert!(render_page(&dir.join("bad.pdf"), 0, (100, 100)).is_err());
-        std::thread::sleep(std::time::Duration::from_secs(5));
     }
 }
