@@ -1837,7 +1837,7 @@ impl Settings {
     const fn slot_index(slot: PinSlot) -> usize {
         match slot {
             PinSlot::Tile(at) => at,
-            PinSlot::List(at) => FAVORITES_MAX + at,
+            PinSlot::List(at) => FAVORITES_MAX.saturating_add(at),
         }
     }
 
@@ -1884,6 +1884,12 @@ impl Settings {
         places: &[crate::shell::Place],
     ) -> PinSlot {
         self.materialize_defaults(places, None);
+        // Where it sits in the sequence now: the insertion point is counted with
+        // the folder still there.
+        let from = self
+            .loose_favorites()
+            .iter()
+            .position(|p| arke_core::path::same(p, path));
         // Out of its group first, so the sequence holds it once; its node (name,
         // extra keys) is kept and put back at the new place.
         let kept = self.bookmarks.as_deref().and_then(|tree| {
@@ -1894,8 +1900,6 @@ impl Settings {
             crate::bookmarks::remove_path(tree, &path.to_string_lossy());
         }
         let mut sequence = self.loose_favorites();
-        // The insertion point is counted with the folder still there.
-        let from = sequence.iter().position(|p| arke_core::path::same(p, path));
         sequence.retain(|p| !arke_core::path::same(p, path));
         let mut at = Self::slot_index(slot);
         if let Some(from) = from
