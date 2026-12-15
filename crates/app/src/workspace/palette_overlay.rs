@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use arke_core::NavKind;
+use arke_core::path::shown_text;
 use gpui::{App, Context, Entity, Window, prelude::*};
 
 use super::{NewTab, OpenCommandPalette, OpenPalette, OpenTabSearch, Workspace, sidebar};
@@ -152,7 +153,7 @@ impl Workspace {
                 }
                 if let Some(path) = pane.view.read(cx).display_path() {
                     push(
-                        path.display().to_string(),
+                        shown_text(path),
                         None,
                         Target::Tab {
                             index: ix,
@@ -176,7 +177,7 @@ impl Workspace {
         };
         for path in recent.iter().filter(|p| **p != *current) {
             push(
-                path.display().to_string(),
+                shown_text(path),
                 None,
                 Target::Path(path.clone()),
                 Source::Recent,

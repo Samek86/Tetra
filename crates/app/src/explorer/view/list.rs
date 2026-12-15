@@ -1395,7 +1395,7 @@ impl Explorer {
                     .overflow_hidden()
                     .whitespace_nowrap()
                     .text_ellipsis_start()
-                    .child(failed.path.display().to_string()),
+                    .child(arke_core::path::shown_text(&failed.path)),
             )
             .child(self.failed_actions(first, has_parent, cx))
             .into_any_element()

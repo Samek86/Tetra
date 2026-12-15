@@ -261,7 +261,7 @@ impl LocationPalette {
         if query.is_empty() {
             rows.push(Row {
                 candidate: Candidate {
-                    label: self.current.display().to_string(),
+                    label: arke_core::path::shown_text(&self.current),
                     icon: None,
                     target: Target::Path(self.current.clone()),
                     source: Source::Current,
@@ -289,7 +289,7 @@ impl LocationPalette {
             if let Some(path) = arke_core::path::resolve_input(&self.current, &expanded) {
                 rows.push(Row {
                     candidate: Candidate {
-                        label: path.display().to_string(),
+                        label: arke_core::path::shown_text(&path),
                         icon: None,
                         target: Target::Path(path),
                         source: Source::Typed,
