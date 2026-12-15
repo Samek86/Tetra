@@ -778,8 +778,6 @@ pub(crate) enum ExplorerEvent {
     PathsGone(Vec<PathBuf>),
     /// The selection was put on the shelf: the workspace shows that list.
     ShowShelf,
-    /// An operation here renamed an item: the sidebar's tree follows, if it lists it.
-    Renamed { from: PathBuf, to: PathBuf },
     /// The watcher of the folder shown lost changes and the list reads it again: the sidebar's
     /// tree reads it again too (#914).
     FolderRescanned(PathBuf),
