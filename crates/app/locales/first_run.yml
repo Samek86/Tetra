@@ -13,53 +13,58 @@ update.title:
   es: Actualizaciones
   pt-BR: Atualizações
   ja: 更新
-  ru: "Обновления"
-  fr: "Mises à jour"
-  ko: "업데이트"
+  ru: Обновления
+  fr: Mises à jour
+  ko: 업데이트
+  th: การอัปเดต
 update.desc_short:
-  en: "Release channel, automatic checks and installing new versions"
-  zh-TW: "更新頻道、自動檢查與安裝新版本"
-  zh-CN: "更新渠道、自动检查与安装新版本"
+  en: Release channel, automatic checks and installing new versions
+  zh-TW: 更新頻道、自動檢查與安裝新版本
+  zh-CN: 更新渠道、自动检查与安装新版本
   de: Release-Kanal, automatische Suche und Installation neuer Versionen
   es: Canal de versiones, comprobación automática e instalación de versiones nuevas
   pt-BR: Canal de versões, verificações automáticas e instalação de novas versões
   ja: リリース チャネル、自動チェック、新しいバージョンのインストール
-  ru: "Канал выпусков, автоматическая проверка и установка новых версий"
-  fr: "Canal de publication, vérifications automatiques et installation des nouvelles versions"
-  ko: "릴리스 채널, 자동 확인, 새 버전 설치"
+  ru: Канал выпусков, автоматическая проверка и установка новых версий
+  fr: Canal de publication, vérifications automatiques et installation des nouvelles versions
+  ko: 릴리스 채널, 자동 확인, 새 버전 설치
+  th: ช่องทางรุ่น การตรวจสอบอัตโนมัติ และการติดตั้งรุ่นใหม่
 update.desc:
-  en: "Current version: Tetra %{version}"
-  zh-TW: "目前版本：Tetra %{version}"
-  zh-CN: "当前版本：Tetra %{version}"
-  de: "Aktuelle Version: Tetra %{version}"
-  es: "Versión actual: Tetra %{version}"
-  pt-BR: "Versão atual: Tetra %{version}"
-  ja: "現在のバージョン: Tetra %{version}"
-  ru: "Текущая версия: Tetra %{version}"
-  fr: "Version actuelle : Tetra %{version}"
-  ko: "현재 버전: Tetra %{version}"
+  en: 'Current version: Tetra %{version}'
+  zh-TW: 目前版本：Tetra %{version}
+  zh-CN: 当前版本：Tetra %{version}
+  de: 'Aktuelle Version: Tetra %{version}'
+  es: 'Versión actual: Tetra %{version}'
+  pt-BR: 'Versão atual: Tetra %{version}'
+  ja: '現在のバージョン: Tetra %{version}'
+  ru: 'Текущая версия: Tetra %{version}'
+  fr: 'Version actuelle : Tetra %{version}'
+  ko: '현재 버전: Tetra %{version}'
+  th: 'เวอร์ชันปัจจุบัน: Tetra %{version}'
 update.channel:
   en: Channel
-  zh-TW: "更新通道"
+  zh-TW: 更新通道
   zh-CN: 更新通道
   de: Kanal
   es: Canal
   pt-BR: Canal
   ja: チャネル
-  ru: "Канал"
-  fr: "Canal"
-  ko: "채널"
+  ru: Канал
+  fr: Canal
+  ko: 채널
+  th: ช่องทาง
 update.channel_desc:
-  en: "Stable is the safest; RC is the next release; Nightly updates daily"
-  zh-TW: "正式版最穩定；RC 是下一版的候選；Nightly 每天更新"
-  zh-CN: "正式版最稳定；RC 是下一版的候选；Nightly 每天更新"
+  en: Stable is the safest; RC is the next release; Nightly updates daily
+  zh-TW: 正式版最穩定；RC 是下一版的候選；Nightly 每天更新
+  zh-CN: 正式版最稳定；RC 是下一版的候选；Nightly 每天更新
   de: Stable ist am sichersten; RC ist das nächste Release; Nightly aktualisiert täglich
   es: Estable es el más seguro; RC es la próxima versión; Nightly se actualiza a diario
   pt-BR: Estável é o mais seguro; RC é a próxima versão; Nightly atualiza diariamente
   ja: Stable が最も安定、RC は次のリリース、Nightly は毎日更新されます
-  ru: "Stable — самый надежный; RC — следующий выпуск; Nightly обновляется ежедневно"
-  fr: "Stable est le plus sûr ; RC est la prochaine version ; Nightly se met à jour chaque jour"
-  ko: "Stable이 가장 안정적이고, RC는 다음 릴리스이며, Nightly는 매일 업데이트됩니다"
+  ru: Stable — самый надежный; RC — следующий выпуск; Nightly обновляется ежедневно
+  fr: Stable est le plus sûr ; RC est la prochaine version ; Nightly se met à jour chaque jour
+  ko: Stable이 가장 안정적이고, RC는 다음 릴리스이며, Nightly는 매일 업데이트됩니다
+  th: Stable ปลอดภัยที่สุด, RC คือรุ่นถัดไป, Nightly อัปเดตทุกวัน
 update.auto:
   en: Update automatically
   zh-TW: 自動更新
@@ -68,31 +73,34 @@ update.auto:
   es: Actualizar automáticamente
   pt-BR: Atualizar automaticamente
   ja: 自動的に更新
-  ru: "Обновлять автоматически"
-  fr: "Mettre à jour automatiquement"
-  ko: "자동으로 업데이트"
+  ru: Обновлять автоматически
+  fr: Mettre à jour automatiquement
+  ko: 자동으로 업데이트
+  th: อัปเดตอัตโนมัติ
 update.auto_desc:
-  en: "Checks at most once a day and downloads in the background; installs the next time Tetra restarts"
-  zh-TW: "每天最多檢查一次並在背景下載，下次 Tetra 重新啟動時安裝"
-  zh-CN: "每天最多检查一次并在后台下载，下次 Tetra 重启时安装"
+  en: Checks at most once a day and downloads in the background; installs the next time Tetra restarts
+  zh-TW: 每天最多檢查一次並在背景下載，下次 Tetra 重新啟動時安裝
+  zh-CN: 每天最多检查一次并在后台下载，下次 Tetra 重启时安装
   de: Sucht höchstens einmal täglich und lädt im Hintergrund herunter; installiert beim nächsten Neustart von Tetra
   es: Comprueba como máximo una vez al día y descarga en segundo plano; se instala al reiniciar Tetra
   pt-BR: Verifica no máximo uma vez por dia e baixa em segundo plano; instala na próxima vez que o Tetra reiniciar
   ja: 1 日に最大 1 回確認してバックグラウンドでダウンロードし、次回 Tetra の再起動時にインストールします
-  ru: "Проверяет не чаще раза в день и скачивает в фоне; устанавливает при следующем перезапуске Tetra"
-  fr: "Vérifie au maximum une fois par jour et télécharge en arrière-plan ; installe au prochain redémarrage d'Tetra"
-  ko: "하루에 최대 한 번 확인하고 백그라운드에서 다운로드하며, 다음에 Tetra를 다시 시작할 때 설치합니다"
+  ru: Проверяет не чаще раза в день и скачивает в фоне; устанавливает при следующем перезапуске Tetra
+  fr: Vérifie au maximum une fois par jour et télécharge en arrière-plan ; installe au prochain redémarrage de Tetra
+  ko: 하루에 최대 한 번 확인하고 백그라운드에서 다운로드하며, 다음에 Tetra를 다시 시작할 때 설치합니다
+  th: ตรวจสอบประมาณชั่วโมงละครั้งและดาวน์โหลดในพื้นหลัง แล้วติดตั้งเมื่อเริ่ม Tetra ใหม่ครั้งถัดไป
 update.check:
   en: Check now
-  zh-TW: "立即檢查"
+  zh-TW: 立即檢查
   zh-CN: 立即检查
   de: Jetzt suchen
   es: Comprobar ahora
   pt-BR: Verificar agora
   ja: 今すぐ確認
-  ru: "Проверить сейчас"
-  fr: "Vérifier maintenant"
-  ko: "지금 확인"
+  ru: Проверить сейчас
+  fr: Vérifier maintenant
+  ko: 지금 확인
+  th: ตรวจสอบเดี๋ยวนี้
 update.checking:
   en: Checking…
   zh-TW: 檢查中…
@@ -101,9 +109,10 @@ update.checking:
   es: Comprobando…
   pt-BR: Verificando…
   ja: 確認中…
-  ru: "Проверка…"
-  fr: "Vérification…"
-  ko: "확인 중…"
+  ru: Проверка…
+  fr: Vérification…
+  ko: 확인 중…
+  th: กำลังตรวจสอบ…
 update.never_checked:
   en: Not checked yet
   zh-TW: 還沒檢查過
@@ -112,42 +121,46 @@ update.never_checked:
   es: Aún no comprobado
   pt-BR: Ainda não verificado
   ja: まだ確認していません
-  ru: "Еще не проверялось"
-  fr: "Pas encore vérifié"
-  ko: "아직 확인하지 않았습니다"
+  ru: Еще не проверялось
+  fr: Pas encore vérifié
+  ko: 아직 확인하지 않았습니다
+  th: ยังไม่ได้ตรวจสอบ
 update.up_to_date:
-  en: "You're up to date"
+  en: You're up to date
   zh-TW: 已經是最新版
   zh-CN: 已是最新版本
   de: Sie sind auf dem neuesten Stand
   es: Está al día
   pt-BR: Você está atualizado
   ja: 最新の状態です
-  ru: "У вас последняя версия"
-  fr: "Vous êtes à jour"
-  ko: "최신 상태입니다"
+  ru: У вас последняя версия
+  fr: Vous êtes à jour
+  ko: 최신 상태입니다
+  th: คุณใช้รุ่นล่าสุดอยู่แล้ว
 update.available:
-  en: "Tetra %{version} is available"
+  en: Tetra %{version} is available
   zh-TW: 有新版：Tetra %{version}
   zh-CN: 有新版本：Tetra %{version}
   de: Tetra %{version} ist verfügbar
   es: Tetra %{version} está disponible
   pt-BR: O Tetra %{version} está disponível
   ja: Tetra %{version} が利用できます
-  ru: "Доступна версия Tetra %{version}"
-  fr: "Tetra %{version} est disponible"
-  ko: "Tetra %{version}을(를) 사용할 수 있습니다"
+  ru: Доступна версия Tetra %{version}
+  fr: Tetra %{version} est disponible
+  ko: Tetra %{version}을(를) 사용할 수 있습니다
+  th: มี Tetra %{version} พร้อมให้อัปเดต
 update.notes:
   en: What's new
-  zh-TW: "查看更新內容"
+  zh-TW: 查看更新內容
   zh-CN: 查看更新内容
   de: Neuigkeiten
   es: Novedades
   pt-BR: Novidades
   ja: 新機能
-  ru: "Что нового"
-  fr: "Nouveautés"
-  ko: "새로운 기능"
+  ru: Что нового
+  fr: Nouveautés
+  ko: 새로운 기능
+  th: มีอะไรใหม่
 update.install:
   en: Download and update
   zh-TW: 下載並更新
@@ -156,20 +169,22 @@ update.install:
   es: Descargar y actualizar
   pt-BR: Baixar e atualizar
   ja: ダウンロードして更新
-  ru: "Скачать и обновить"
-  fr: "Télécharger et mettre à jour"
-  ko: "다운로드 및 업데이트"
+  ru: Скачать и обновить
+  fr: Télécharger et mettre à jour
+  ko: 다운로드 및 업데이트
+  th: ดาวน์โหลดและอัปเดต
 update.downloading:
-  en: "Downloading %{version}: %{got} / %{total} MB"
+  en: 'Downloading %{version}: %{got} / %{total} MB'
   zh-TW: 下載 %{version} 中：%{got} / %{total} MB
   zh-CN: 正在下载 %{version}：%{got} / %{total} MB
-  de: "%{version} wird heruntergeladen: %{got} / %{total} MB"
-  es: "Descargando %{version}: %{got} / %{total} MB"
-  pt-BR: "Baixando %{version}: %{got} / %{total} MB"
-  ja: "%{version} をダウンロード中: %{got} / %{total} MB"
-  ru: "Скачивание %{version}: %{got} / %{total} МБ"
-  fr: "Téléchargement de %{version} : %{got} / %{total} Mo"
-  ko: "%{version} 다운로드 중: %{got} / %{total} MB"
+  de: '%{version} wird heruntergeladen: %{got} / %{total} MB'
+  es: 'Descargando %{version}: %{got} / %{total} MB'
+  pt-BR: 'Baixando %{version}: %{got} / %{total} MB'
+  ja: '%{version} をダウンロード中: %{got} / %{total} MB'
+  ru: 'Скачивание %{version}: %{got} / %{total} МБ'
+  fr: 'Téléchargement de %{version} : %{got} / %{total} Mo'
+  ko: '%{version} 다운로드 중: %{got} / %{total} MB'
+  th: 'กำลังดาวน์โหลด %{version}: %{got} / %{total} MB'
 update.downloading_short:
   en: Downloading…
   zh-TW: 下載中…
@@ -178,42 +193,46 @@ update.downloading_short:
   es: Descargando…
   pt-BR: Baixando…
   ja: ダウンロード中…
-  ru: "Скачивание…"
-  fr: "Téléchargement…"
-  ko: "다운로드 중…"
+  ru: Скачивание…
+  fr: Téléchargement…
+  ko: 다운로드 중…
+  th: กำลังดาวน์โหลด…
 update.ready:
-  en: "%{version} downloaded; restart Tetra to update"
-  zh-TW: "%{version} 已下載，重新啟動 Tetra 後套用"
-  zh-CN: "%{version} 已下载，重启 Tetra 后生效"
-  de: "%{version} heruntergeladen; Tetra neu starten, um zu aktualisieren"
-  es: "%{version} descargada; reinicie Tetra para actualizar"
-  pt-BR: "%{version} baixada; reinicie o Tetra para atualizar"
-  ja: "%{version} をダウンロードしました。更新するには Tetra を再起動してください"
-  ru: "Версия %{version} скачана; перезапустите Tetra, чтобы обновить"
-  fr: "%{version} téléchargée ; redémarrez Tetra pour mettre à jour"
-  ko: "%{version}을(를) 다운로드했습니다. 업데이트하려면 Tetra를 다시 시작하세요"
+  en: '%{version} downloaded; restart Tetra to update'
+  zh-TW: '%{version} 已下載，重新啟動 Tetra 後套用'
+  zh-CN: '%{version} 已下载，重启 Tetra 后生效'
+  de: '%{version} heruntergeladen; Tetra neu starten, um zu aktualisieren'
+  es: '%{version} descargada; reinicie Tetra para actualizar'
+  pt-BR: '%{version} baixada; reinicie o Tetra para atualizar'
+  ja: '%{version} をダウンロードしました。更新するには Tetra を再起動してください'
+  ru: Версия %{version} скачана; перезапустите Tetra, чтобы обновить
+  fr: '%{version} téléchargée ; redémarrez Tetra pour mettre à jour'
+  ko: '%{version}을(를) 다운로드했습니다. 업데이트하려면 Tetra를 다시 시작하세요'
+  th: ดาวน์โหลด %{version} แล้ว เริ่ม Tetra ใหม่เพื่ออัปเดต
 update.ready_short:
   en: Restart to update
-  zh-TW: "重新啟動以更新"
-  zh-CN: "重启以更新"
+  zh-TW: 重新啟動以更新
+  zh-CN: 重启以更新
   de: Zum Aktualisieren neu starten
   es: Reiniciar para actualizar
   pt-BR: Reiniciar para atualizar
   ja: 再起動して更新
-  ru: "Перезапустить для обновления"
-  fr: "Redémarrer pour mettre à jour"
-  ko: "다시 시작하여 업데이트"
+  ru: Перезапустить для обновления
+  fr: Redémarrer pour mettre à jour
+  ko: 다시 시작하여 업데이트
+  th: เริ่มใหม่เพื่ออัปเดต
 update.restart:
   en: Restart now
-  zh-TW: "立即重新啟動"
+  zh-TW: 立即重新啟動
   zh-CN: 立即重启
   de: Jetzt neu starten
   es: Reiniciar ahora
   pt-BR: Reiniciar agora
   ja: 今すぐ再起動
-  ru: "Перезапустить сейчас"
-  fr: "Redémarrer maintenant"
-  ko: "지금 다시 시작"
+  ru: Перезапустить сейчас
+  fr: Redémarrer maintenant
+  ko: 지금 다시 시작
+  th: เริ่มใหม่เดี๋ยวนี้
 update.restart_after_ops:
   en: Restarts when file tasks finish
   zh-TW: 檔案作業完成後重新啟動
@@ -222,86 +241,94 @@ update.restart_after_ops:
   es: Se reinicia al terminar las tareas de archivos
   pt-BR: Reinicia quando as tarefas de arquivos terminarem
   ja: ファイル操作の完了後に再起動します
-  ru: "Перезапуск после завершения файловых задач"
-  fr: "Redémarre à la fin des tâches sur les fichiers"
-  ko: "파일 작업이 끝나면 다시 시작합니다"
+  ru: Перезапуск после завершения файловых задач
+  fr: Redémarre à la fin des tâches sur les fichiers
+  ko: 파일 작업이 끝나면 다시 시작합니다
+  th: จะเริ่มใหม่เมื่องานไฟล์เสร็จสิ้น
 update.found_downloading:
-  en: "Found %{version}, downloading in the background %{percent}%"
+  en: Found %{version}, downloading in the background %{percent}%
   zh-TW: 找到 %{version}，背景下載中 %{percent}%
   zh-CN: 找到 %{version}，正在后台下载 %{percent}%
-  de: "%{version} gefunden, wird im Hintergrund heruntergeladen: %{percent} %"
-  es: "Se encontró %{version}; descargando en segundo plano: %{percent} %"
-  pt-BR: "%{version} encontrada; baixando em segundo plano: %{percent}%"
-  ja: "%{version} が見つかりました。バックグラウンドでダウンロード中: %{percent}%"
-  ru: "Найдена версия %{version}, скачивается в фоне: %{percent}%"
-  fr: "%{version} trouvée, téléchargement en arrière-plan %{percent} %"
-  ko: "%{version}을(를) 찾았습니다. 백그라운드에서 다운로드 중 %{percent}%"
+  de: '%{version} gefunden, wird im Hintergrund heruntergeladen: %{percent} %'
+  es: 'Se encontró %{version}; descargando en segundo plano: %{percent} %'
+  pt-BR: '%{version} encontrada; baixando em segundo plano: %{percent}%'
+  ja: '%{version} が見つかりました。バックグラウンドでダウンロード中: %{percent}%'
+  ru: 'Найдена версия %{version}, скачивается в фоне: %{percent}%'
+  fr: '%{version} trouvée, téléchargement en arrière-plan %{percent} %'
+  ko: '%{version}을(를) 찾았습니다. 백그라운드에서 다운로드 중 %{percent}%'
+  th: พบ %{version} กำลังดาวน์โหลดในพื้นหลัง %{percent}%
 update.found_downloading_start:
-  en: "Found %{version}, downloading in the background"
+  en: Found %{version}, downloading in the background
   zh-TW: 找到 %{version}，背景下載中
   zh-CN: 找到 %{version}，正在后台下载
-  de: "%{version} gefunden, wird im Hintergrund heruntergeladen"
-  es: "Se encontró %{version}; descargando en segundo plano"
-  pt-BR: "%{version} encontrada; baixando em segundo plano"
-  ja: "%{version} が見つかりました。バックグラウンドでダウンロード中"
-  ru: "Найдена версия %{version}, скачивается в фоне"
-  fr: "%{version} trouvée, téléchargement en arrière-plan"
-  ko: "%{version}을(를) 찾았습니다. 백그라운드에서 다운로드 중"
+  de: '%{version} gefunden, wird im Hintergrund heruntergeladen'
+  es: Se encontró %{version}; descargando en segundo plano
+  pt-BR: '%{version} encontrada; baixando em segundo plano'
+  ja: '%{version} が見つかりました。バックグラウンドでダウンロード中'
+  ru: Найдена версия %{version}, скачивается в фоне
+  fr: '%{version} trouvée, téléchargement en arrière-plan'
+  ko: '%{version}을(를) 찾았습니다. 백그라운드에서 다운로드 중'
+  th: พบ %{version} กำลังดาวน์โหลดในพื้นหลัง
 update.last_checked:
-  en: "Last checked: %{when}"
+  en: 'Last checked: %{when}'
   zh-TW: 上次檢查：%{when}
   zh-CN: 上次检查：%{when}
-  de: "Zuletzt geprüft: %{when}"
-  es: "Última comprobación: %{when}"
-  pt-BR: "Última verificação: %{when}"
-  ja: "前回の確認: %{when}"
-  ru: "Последняя проверка: %{when}"
-  fr: "Dernière vérification : %{when}"
-  ko: "마지막 확인: %{when}"
+  de: 'Zuletzt geprüft: %{when}'
+  es: 'Última comprobación: %{when}'
+  pt-BR: 'Última verificação: %{when}'
+  ja: '前回の確認: %{when}'
+  ru: 'Последняя проверка: %{when}'
+  fr: 'Dernière vérification : %{when}'
+  ko: '마지막 확인: %{when}'
+  th: 'ตรวจสอบล่าสุด: %{when}'
 update.ahead_of_stable:
-  en: "This test version is newer than the stable release; Tetra switches to the stable channel when %{version} is released"
+  en: This test version is newer than the stable release; Tetra switches to the stable channel when %{version} is released
   zh-TW: 這個測試版比正式版新；%{version} 正式版推出時，Tetra 會自動換到正式版通道
   zh-CN: 此测试版比正式版新；%{version} 正式版发布时，Tetra 会自动切换到正式版通道
-  de: "Diese Testversion ist neuer als die stabile Version; Tetra wechselt zum stabilen Kanal, sobald %{version} erscheint"
-  es: "Esta versión de prueba es más reciente que la estable; Tetra cambia al canal estable cuando se publique %{version}"
-  pt-BR: "Esta versão de teste é mais nova que a estável; o Tetra muda para o canal estável quando a %{version} for lançada"
-  ja: "このテスト版は安定版より新しいです。%{version} が公開されると、Tetra は安定版チャンネルに切り替わります"
-  ru: "Эта тестовая версия новее стабильного выпуска; Tetra перейдет на стабильный канал, когда выйдет %{version}"
-  fr: "Cette version de test est plus récente que la version stable ; Tetra passera au canal stable à la sortie de %{version}"
-  ko: "이 테스트 버전은 안정 버전보다 최신입니다. %{version}이(가) 릴리스되면 Tetra가 Stable 채널로 전환됩니다"
+  de: Diese Testversion ist neuer als die stabile Version; Tetra wechselt zum stabilen Kanal, sobald %{version} erscheint
+  es: Esta versión de prueba es más reciente que la estable; Tetra cambia al canal estable cuando se publique %{version}
+  pt-BR: Esta versão de teste é mais nova que a estável; o Tetra muda para o canal estável quando a %{version} for lançada
+  ja: このテスト版は安定版より新しいです。%{version} が公開されると、Tetra は安定版チャンネルに切り替わります
+  ru: Эта тестовая версия новее стабильного выпуска; Tetra перейдет на стабильный канал, когда выйдет %{version}
+  fr: Cette version de test est plus récente que la version stable ; Tetra passera au canal stable à la sortie de %{version}
+  ko: 이 테스트 버전은 안정 버전보다 최신입니다. %{version}이(가) 릴리스되면 Tetra가 Stable 채널로 전환됩니다
+  th: รุ่นทดสอบนี้ใหม่กว่ารุ่น Stable โดย Tetra จะสลับไปใช้ช่องทาง Stable เมื่อ %{version} เปิดตัว
 update.failed:
-  en: "Couldn't update: %{error}"
+  en: 'Couldn''t update: %{error}'
   zh-TW: 無法更新：%{error}
   zh-CN: 无法更新：%{error}
-  de: "Update fehlgeschlagen: %{error}"
-  es: "No se pudo actualizar: %{error}"
-  pt-BR: "Não foi possível atualizar: %{error}"
-  ja: "更新できませんでした: %{error}"
-  ru: "Не удалось обновить: %{error}"
-  fr: "Échec de la mise à jour : %{error}"
-  ko: "업데이트할 수 없습니다: %{error}"
+  de: 'Update fehlgeschlagen: %{error}'
+  es: 'No se pudo actualizar: %{error}'
+  pt-BR: 'Não foi possível atualizar: %{error}'
+  ja: '更新できませんでした: %{error}'
+  ru: 'Не удалось обновить: %{error}'
+  fr: 'Échec de la mise à jour : %{error}'
+  ko: '업데이트할 수 없습니다: %{error}'
+  th: 'อัปเดตไม่สำเร็จ: %{error}'
 update.rolled_back:
-  en: "the new version couldn't start (antivirus software may have blocked it), so Tetra stays on this version. Allow tetra.exe in your antivirus and update again. (%{error})"
+  en: the new version couldn't start (antivirus software may have blocked it), so Tetra stays on this version. Allow tetra.exe in your antivirus and update again. (%{error})
   zh-TW: 新版本無法啟動（可能被防毒軟體擋下），Tetra 維持在目前版本。請在防毒軟體中允許 tetra.exe 後再更新一次。（%{error}）
   zh-CN: 新版本无法启动（可能被杀毒软件拦截），Tetra 保持在当前版本。请在杀毒软件中允许 tetra.exe 后再更新一次。（%{error}）
   de: Die neue Version konnte nicht gestartet werden (möglicherweise von Antivirensoftware blockiert); Tetra bleibt auf dieser Version. Erlauben Sie tetra.exe in Ihrer Antivirensoftware und aktualisieren Sie erneut. (%{error})
   es: la nueva versión no pudo iniciarse (puede que el antivirus la haya bloqueado), por lo que Tetra se queda en esta versión. Permita tetra.exe en su antivirus y actualice de nuevo. (%{error})
   pt-BR: a nova versão não pôde iniciar (um antivírus pode tê-la bloqueado), então o Tetra permanece nesta versão. Permita o tetra.exe no seu antivírus e atualize novamente. (%{error})
   ja: 新しいバージョンを起動できませんでした（ウイルス対策ソフトがブロックした可能性があります）。Tetra はこのバージョンのままです。ウイルス対策ソフトで tetra.exe を許可してから、もう一度更新してください。(%{error})
-  ru: "новая версия не смогла запуститься (возможно, ее заблокировал антивирус), поэтому Tetra остается на этой версии. Разрешите tetra.exe в антивирусе и обновитесь снова. (%{error})"
-  fr: "la nouvelle version n'a pas pu démarrer (un antivirus l'a peut-être bloquée), Tetra reste donc sur cette version. Autorisez tetra.exe dans votre antivirus et relancez la mise à jour. (%{error})"
-  ko: "새 버전을 시작할 수 없어(바이러스 백신 소프트웨어가 차단했을 수 있습니다) Tetra는 현재 버전을 유지합니다. 바이러스 백신에서 tetra.exe를 허용한 다음 다시 업데이트하세요. (%{error})"
+  ru: новая версия не смогла запуститься (возможно, ее заблокировал антивирус), поэтому Tetra остается на этой версии. Разрешите tetra.exe в антивирусе и обновитесь снова. (%{error})
+  fr: la nouvelle version n'a pas pu démarrer (un antivirus l'a peut-être bloquée), Tetra reste donc sur cette version. Autorisez tetra.exe dans votre antivirus et relancez la mise à jour. (%{error})
+  ko: 새 버전을 시작할 수 없어(바이러스 백신 소프트웨어가 차단했을 수 있습니다) Tetra는 현재 버전을 유지합니다. 바이러스 백신에서 tetra.exe를 허용한 다음 다시 업데이트하세요. (%{error})
+  th: รุ่นใหม่เริ่มทำงานไม่ได้ (ซอฟต์แวร์ป้องกันไวรัสอาจบล็อกไว้) Tetra จึงยังคงใช้รุ่นนี้ ให้อนุญาต tetra.exe ในซอฟต์แวร์ป้องกันไวรัสแล้วอัปเดตอีกครั้ง (%{error})
 update.setup_canceled:
-  en: "the installer stopped before installing (for example, the Windows approval prompt was declined), so Tetra stays on this version. Update again to retry."
+  en: the installer stopped before installing (for example, the Windows approval prompt was declined), so Tetra stays on this version. Update again to retry.
   zh-TW: 安裝程式在安裝前就結束了（例如在 Windows 的權限確認視窗按了「否」），Tetra 維持在目前版本。再更新一次即可重試。
   zh-CN: 安装程序在安装前就退出了（例如在 Windows 的权限确认窗口点了“否”），Tetra 保持在当前版本。再更新一次即可重试。
   de: Das Installationsprogramm wurde vor der Installation beendet (z. B. weil die Windows-Bestätigung abgelehnt wurde); Tetra bleibt auf dieser Version. Aktualisieren Sie erneut, um es noch einmal zu versuchen.
   es: el instalador se detuvo antes de instalar (por ejemplo, se rechazó el aviso de aprobación de Windows), por lo que Tetra se queda en esta versión. Actualice de nuevo para reintentar.
   pt-BR: o instalador parou antes de instalar (por exemplo, a solicitação de aprovação do Windows foi recusada), então o Tetra permanece nesta versão. Atualize novamente para tentar de novo.
   ja: インストールの前にインストーラーが停止しました（Windows の承認画面が拒否された場合など）。Tetra はこのバージョンのままです。もう一度更新してください。
-  ru: "установщик остановился до установки (например, был отклонен запрос Windows на разрешение), поэтому Tetra остается на этой версии. Обновитесь снова, чтобы повторить."
-  fr: "le programme d'installation s'est arrêté avant d'installer (par exemple, la demande d'autorisation de Windows a été refusée), Tetra reste donc sur cette version. Relancez la mise à jour pour réessayer."
-  ko: "설치하기 전에 설치 프로그램이 중지되어(예: Windows 승인 창을 거부함) Tetra는 현재 버전을 유지합니다. 다시 시도하려면 한 번 더 업데이트하세요."
+  ru: установщик остановился до установки (например, был отклонен запрос Windows на разрешение), поэтому Tetra остается на этой версии. Обновитесь снова, чтобы повторить.
+  fr: le programme d'installation s'est arrêté avant d'installer (par exemple, la demande d'autorisation de Windows a été refusée), Tetra reste donc sur cette version. Relancez la mise à jour pour réessayer.
+  ko: '설치하기 전에 설치 프로그램이 중지되어(예: Windows 승인 창을 거부함) Tetra는 현재 버전을 유지합니다. 다시 시도하려면 한 번 더 업데이트하세요.'
+  th: ตัวติดตั้งหยุดก่อนติดตั้ง (เช่น ปฏิเสธข้อความขออนุมัติของ Windows) Tetra จึงยังคงใช้รุ่นนี้ อัปเดตอีกครั้งเพื่อลองใหม่
 update.canceled_short:
   en: Not updated
   zh-TW: 未更新
@@ -310,20 +337,22 @@ update.canceled_short:
   es: No actualizado
   pt-BR: Não atualizado
   ja: 未更新
-  ru: "Не обновлено"
-  fr: "Non mise à jour"
-  ko: "업데이트되지 않음"
+  ru: Не обновлено
+  fr: Non mise à jour
+  ko: 업데이트되지 않음
+  th: ไม่ได้อัปเดต
 update.canceled:
-  en: "%{version} wasn't installed: the installer stopped before installing (for example, the Windows approval prompt was declined). Tetra stays on this version."
+  en: '%{version} wasn''t installed: the installer stopped before installing (for example, the Windows approval prompt was declined). Tetra stays on this version.'
   zh-TW: 沒有安裝 %{version}：安裝程式在安裝前就結束了（例如在 Windows 的權限確認視窗按了「否」）。Tetra 維持在目前版本。
   zh-CN: 没有安装 %{version}：安装程序在安装前就退出了（例如在 Windows 的权限确认窗口点了“否”）。Tetra 保持在当前版本。
-  de: "%{version} wurde nicht installiert: Das Installationsprogramm wurde vor der Installation beendet (z. B. weil die Windows-Bestätigung abgelehnt wurde). Tetra bleibt auf dieser Version."
-  es: "%{version} no se instaló: el instalador se detuvo antes de instalar (por ejemplo, se rechazó el aviso de aprobación de Windows). Tetra se queda en esta versión."
-  pt-BR: "%{version} não foi instalada: o instalador parou antes de instalar (por exemplo, a solicitação de aprovação do Windows foi recusada). O Tetra permanece nesta versão."
-  ja: "%{version} はインストールされませんでした。インストールの前にインストーラーが停止しました（Windows の承認画面が拒否された場合など）。Tetra はこのバージョンのままです。"
-  ru: "Версия %{version} не установлена: установщик остановился до установки (например, был отклонен запрос Windows на разрешение). Tetra остается на этой версии."
-  fr: "%{version} n'a pas été installée : le programme d'installation s'est arrêté avant d'installer (par exemple, la demande d'autorisation de Windows a été refusée). Tetra reste sur cette version."
-  ko: "%{version}이(가) 설치되지 않았습니다. 설치하기 전에 설치 프로그램이 중지되었습니다(예: Windows 승인 창을 거부함). Tetra는 현재 버전을 유지합니다."
+  de: '%{version} wurde nicht installiert: Das Installationsprogramm wurde vor der Installation beendet (z. B. weil die Windows-Bestätigung abgelehnt wurde). Tetra bleibt auf dieser Version.'
+  es: '%{version} no se instaló: el instalador se detuvo antes de instalar (por ejemplo, se rechazó el aviso de aprobación de Windows). Tetra se queda en esta versión.'
+  pt-BR: '%{version} não foi instalada: o instalador parou antes de instalar (por exemplo, a solicitação de aprovação do Windows foi recusada). O Tetra permanece nesta versão.'
+  ja: '%{version} はインストールされませんでした。インストールの前にインストーラーが停止しました（Windows の承認画面が拒否された場合など）。Tetra はこのバージョンのままです。'
+  ru: 'Версия %{version} не установлена: установщик остановился до установки (например, был отклонен запрос Windows на разрешение). Tetra остается на этой версии.'
+  fr: '%{version} n''a pas été installée : le programme d''installation s''est arrêté avant d''installer (par exemple, la demande d''autorisation de Windows a été refusée). Tetra reste sur cette version.'
+  ko: '%{version}이(가) 설치되지 않았습니다. 설치하기 전에 설치 프로그램이 중지되었습니다(예: Windows 승인 창을 거부함). Tetra는 현재 버전을 유지합니다.'
+  th: 'ไม่ได้ติดตั้ง %{version}: ตัวติดตั้งหยุดก่อนติดตั้ง (เช่น ปฏิเสธข้อความขออนุมัติของ Windows) Tetra ยังคงใช้รุ่นนี้'
 update.retry:
   en: Try again
   zh-TW: 再試一次
@@ -332,9 +361,10 @@ update.retry:
   es: Reintentar
   pt-BR: Tentar novamente
   ja: 再試行
-  ru: "Повторить"
-  fr: "Réessayer"
-  ko: "다시 시도"
+  ru: Повторить
+  fr: Réessayer
+  ko: 다시 시도
+  th: ลองอีกครั้ง
 update.failed_short:
   en: Couldn't check
   zh-TW: 無法檢查
@@ -343,251 +373,274 @@ update.failed_short:
   es: No se pudo comprobar
   pt-BR: Não foi possível verificar
   ja: 確認できませんでした
-  ru: "Не удалось проверить"
-  fr: "Vérification impossible"
-  ko: "확인할 수 없음"
+  ru: Не удалось проверить
+  fr: Vérification impossible
+  ko: 확인할 수 없음
+  th: ตรวจสอบไม่สำเร็จ
 update.managed:
-  en: "Updates come through %{manager}. Run `%{command}` to update."
-  zh-TW: "更新由 %{manager} 管理，請執行「%{command}」更新。"
-  zh-CN: "更新由 %{manager} 管理，请运行“%{command}”更新。"
+  en: Updates come through %{manager}. Run `%{command}` to update.
+  zh-TW: 更新由 %{manager} 管理，請執行「%{command}」更新。
+  zh-CN: 更新由 %{manager} 管理，请运行“%{command}”更新。
   de: Updates kommen über %{manager}. Führen Sie `%{command}` aus, um zu aktualisieren.
   es: Las actualizaciones llegan a través de %{manager}. Ejecute `%{command}` para actualizar.
   pt-BR: As atualizações vêm pelo %{manager}. Execute `%{command}` para atualizar.
   ja: 更新は %{manager} 経由で行われます。更新するには `%{command}` を実行してください。
-  ru: "Обновления приходят через %{manager}. Выполните `%{command}`, чтобы обновить."
-  fr: "Les mises à jour passent par %{manager}. Exécutez `%{command}` pour mettre à jour."
-  ko: "업데이트는 %{manager}을(를) 통해 제공됩니다. 업데이트하려면 `%{command}`을(를) 실행하세요."
+  ru: Обновления приходят через %{manager}. Выполните `%{command}`, чтобы обновить.
+  fr: Les mises à jour passent par %{manager}. Exécutez `%{command}` pour mettre à jour.
+  ko: 업데이트는 %{manager}을(를) 통해 제공됩니다. 업데이트하려면 `%{command}`을(를) 실행하세요.
+  th: การอัปเดตมาจาก %{manager} เรียกใช้ `%{command}` เพื่ออัปเดต
 update.no_source:
-  en: "This build has no update source"
-  zh-TW: "這個版本沒有設定更新來源"
-  zh-CN: "此版本没有设置更新源"
+  en: This build has no update source
+  zh-TW: 這個版本沒有設定更新來源
+  zh-CN: 此版本没有设置更新源
   de: Dieser Build hat keine Updatequelle
   es: Esta compilación no tiene origen de actualización
   pt-BR: Esta compilação não tem fonte de atualização
   ja: このビルドには更新元がありません
-  ru: "В этой сборке нет источника обновлений"
-  fr: "Ce build n'a pas de source de mise à jour"
-  ko: "이 빌드에는 업데이트 소스가 없습니다"
+  ru: В этой сборке нет источника обновлений
+  fr: Ce build n'a pas de source de mise à jour
+  ko: 이 빌드에는 업데이트 소스가 없습니다
+  th: บิลด์นี้ไม่มีแหล่งอัปเดต
 update.bad_hash:
   en: the download doesn't match its checksum
-  zh-TW: "下載的檔案與檢查碼不符"
+  zh-TW: 下載的檔案與檢查碼不符
   zh-CN: 下载的文件与校验和不符
   de: Der Download stimmt nicht mit seiner Prüfsumme überein
   es: la descarga no coincide con su suma de comprobación
   pt-BR: o download não corresponde à soma de verificação
   ja: ダウンロードしたファイルがチェックサムと一致しません
-  ru: "скачанный файл не совпадает с контрольной суммой"
-  fr: "le téléchargement ne correspond pas à sa somme de contrôle"
-  ko: "다운로드한 파일이 체크섬과 일치하지 않습니다"
+  ru: скачанный файл не совпадает с контрольной суммой
+  fr: le téléchargement ne correspond pas à sa somme de contrôle
+  ko: 다운로드한 파일이 체크섬과 일치하지 않습니다
+  th: ไฟล์ที่ดาวน์โหลดไม่ตรงกับค่าตรวจสอบ
 update.bad_signature:
   en: the download isn't signed by Tetra, so it wasn't installed
-  zh-TW: "下載的檔案沒有 Tetra 的簽章，所以沒有安裝"
+  zh-TW: 下載的檔案沒有 Tetra 的簽章，所以沒有安裝
   zh-CN: 下载的文件没有 Tetra 的签名，所以没有安装
   de: Der Download ist nicht von Tetra signiert und wurde daher nicht installiert
   es: la descarga no está firmada por Tetra, así que no se instaló
   pt-BR: o download não está assinado pelo Tetra, por isso não foi instalado
   ja: ダウンロードしたファイルに Tetra の署名がないため、インストールしませんでした
-  ru: "скачанный файл не подписан Tetra, поэтому он не был установлен"
-  fr: "le téléchargement n'est pas signé par Tetra, il n'a donc pas été installé"
-  ko: "다운로드한 파일에 Tetra의 서명이 없어 설치하지 않았습니다"
+  ru: скачанный файл не подписан Tetra, поэтому он не был установлен
+  fr: le téléchargement n'est pas signé par Tetra, il n'a donc pas été installé
+  ko: 다운로드한 파일에 Tetra의 서명이 없어 설치하지 않았습니다
+  th: ไฟล์ที่ดาวน์โหลดไม่ได้ลงนามโดย Tetra จึงไม่ได้ติดตั้ง
 update.bad_version:
-  en: "this build's version can't be read"
-  zh-TW: "無法讀取這個版本的版本號"
-  zh-CN: "无法读取此版本的版本号"
-  de: "Die Version dieses Builds kann nicht gelesen werden"
-  es: "no se puede leer la versión de esta compilación"
-  pt-BR: "não foi possível ler a versão desta compilação"
-  ja: "このビルドのバージョンを読み取れません"
-  ru: "не удалось прочитать версию этой сборки"
-  fr: "impossible de lire la version de ce build"
-  ko: "이 빌드의 버전을 읽을 수 없습니다"
+  en: this build's version can't be read
+  zh-TW: 無法讀取這個版本的版本號
+  zh-CN: 无法读取此版本的版本号
+  de: Die Version dieses Builds kann nicht gelesen werden
+  es: no se puede leer la versión de esta compilación
+  pt-BR: não foi possível ler a versão desta compilação
+  ja: このビルドのバージョンを読み取れません
+  ru: не удалось прочитать версию этой сборки
+  fr: impossible de lire la version de ce build
+  ko: 이 빌드의 버전을 읽을 수 없습니다
+  th: อ่านเวอร์ชันของบิลด์นี้ไม่ได้
 update.no_updates_dir:
-  en: "there's nowhere to download the update to (LOCALAPPDATA is not set)"
-  zh-TW: "沒有可下載更新的位置（未設定 LOCALAPPDATA）"
-  zh-CN: "没有可下载更新的位置（未设置 LOCALAPPDATA）"
-  de: "Es gibt keinen Ort für den Update-Download (LOCALAPPDATA ist nicht gesetzt)"
-  es: "no hay dónde descargar la actualización (LOCALAPPDATA no está definido)"
-  pt-BR: "não há onde baixar a atualização (LOCALAPPDATA não está definido)"
-  ja: "更新のダウンロード先がありません（LOCALAPPDATA が設定されていません）"
-  ru: "некуда скачать обновление (LOCALAPPDATA не задана)"
-  fr: "aucun emplacement où télécharger la mise à jour (LOCALAPPDATA n'est pas défini)"
-  ko: "업데이트를 다운로드할 위치가 없습니다(LOCALAPPDATA가 설정되지 않음)"
+  en: there's nowhere to download the update to (LOCALAPPDATA is not set)
+  zh-TW: 沒有可下載更新的位置（未設定 LOCALAPPDATA）
+  zh-CN: 没有可下载更新的位置（未设置 LOCALAPPDATA）
+  de: Es gibt keinen Ort für den Update-Download (LOCALAPPDATA ist nicht gesetzt)
+  es: no hay dónde descargar la actualización (LOCALAPPDATA no está definido)
+  pt-BR: não há onde baixar a atualização (LOCALAPPDATA não está definido)
+  ja: 更新のダウンロード先がありません（LOCALAPPDATA が設定されていません）
+  ru: некуда скачать обновление (LOCALAPPDATA не задана)
+  fr: aucun emplacement où télécharger la mise à jour (LOCALAPPDATA n'est pas défini)
+  ko: 업데이트를 다운로드할 위치가 없습니다(LOCALAPPDATA가 설정되지 않음)
+  th: ไม่มีที่สำหรับดาวน์โหลดอัปเดต (ไม่ได้ตั้งค่า LOCALAPPDATA)
 update.bad_asset_url:
-  en: "the update download is not from GitHub"
-  zh-TW: "更新下載不是來自 GitHub"
-  zh-CN: "更新下载不是来自 GitHub"
-  de: "Der Update-Download stammt nicht von GitHub"
-  es: "la descarga de la actualización no es de GitHub"
-  pt-BR: "o download da atualização não é do GitHub"
-  ja: "更新のダウンロード元が GitHub ではありません"
-  ru: "обновление скачивается не с GitHub"
-  fr: "le téléchargement de la mise à jour ne vient pas de GitHub"
-  ko: "업데이트 다운로드가 GitHub에서 온 것이 아닙니다"
+  en: the update download is not from GitHub
+  zh-TW: 更新下載不是來自 GitHub
+  zh-CN: 更新下载不是来自 GitHub
+  de: Der Update-Download stammt nicht von GitHub
+  es: la descarga de la actualización no es de GitHub
+  pt-BR: o download da atualização não é do GitHub
+  ja: 更新のダウンロード元が GitHub ではありません
+  ru: обновление скачивается не с GitHub
+  fr: le téléchargement de la mise à jour ne vient pas de GitHub
+  ko: 업데이트 다운로드가 GitHub에서 온 것이 아닙니다
+  th: ไฟล์อัปเดตที่ดาวน์โหลดไม่ได้มาจาก GitHub
 update.too_large:
-  en: "the update download is too large"
-  zh-TW: "更新下載檔案太大"
-  zh-CN: "更新下载文件太大"
-  de: "Der Update-Download ist zu groß"
-  es: "la descarga de la actualización es demasiado grande"
-  pt-BR: "o download da atualização é grande demais"
-  ja: "更新のダウンロードが大きすぎます"
-  ru: "скачиваемое обновление слишком велико"
-  fr: "le téléchargement de la mise à jour est trop volumineux"
-  ko: "업데이트 다운로드가 너무 큽니다"
+  en: the update download is too large
+  zh-TW: 更新下載檔案太大
+  zh-CN: 更新下载文件太大
+  de: Der Update-Download ist zu groß
+  es: la descarga de la actualización es demasiado grande
+  pt-BR: o download da atualização é grande demais
+  ja: 更新のダウンロードが大きすぎます
+  ru: скачиваемое обновление слишком велико
+  fr: le téléchargement de la mise à jour est trop volumineux
+  ko: 업데이트 다운로드가 너무 큽니다
+  th: ไฟล์อัปเดตที่ดาวน์โหลดมีขนาดใหญ่เกินไป
 update.previous_gone:
-  en: "the previous version is gone"
-  zh-TW: "先前的版本已不存在"
-  zh-CN: "之前的版本已不存在"
-  de: "Die vorherige Version ist nicht mehr vorhanden"
-  es: "la versión anterior ya no está"
-  pt-BR: "a versão anterior não está mais lá"
-  ja: "以前のバージョンがありません"
-  ru: "предыдущей версии больше нет"
-  fr: "la version précédente n'est plus là"
-  ko: "이전 버전이 없습니다"
+  en: the previous version is gone
+  zh-TW: 先前的版本已不存在
+  zh-CN: 之前的版本已不存在
+  de: Die vorherige Version ist nicht mehr vorhanden
+  es: la versión anterior ya no está
+  pt-BR: a versão anterior não está mais lá
+  ja: 以前のバージョンがありません
+  ru: предыдущей версии больше нет
+  fr: la version précédente n'est plus là
+  ko: 이전 버전이 없습니다
+  th: ไม่มีเวอร์ชันก่อนหน้าแล้ว
 update.http_not_https:
-  en: "only https is supported: %{url}"
-  zh-TW: "僅支援 https：%{url}"
-  zh-CN: "仅支持 https：%{url}"
-  de: "Nur https wird unterstützt: %{url}"
-  es: "solo se admite https: %{url}"
-  pt-BR: "apenas https é suportado: %{url}"
-  ja: "https のみ対応しています: %{url}"
-  ru: "поддерживается только https: %{url}"
-  fr: "seul https est pris en charge : %{url}"
-  ko: "https만 지원됩니다: %{url}"
+  en: 'only https is supported: %{url}'
+  zh-TW: 僅支援 https：%{url}
+  zh-CN: 仅支持 https：%{url}
+  de: 'Nur https wird unterstützt: %{url}'
+  es: 'solo se admite https: %{url}'
+  pt-BR: 'apenas https é suportado: %{url}'
+  ja: 'https のみ対応しています: %{url}'
+  ru: 'поддерживается только https: %{url}'
+  fr: 'seul https est pris en charge : %{url}'
+  ko: 'https만 지원됩니다: %{url}'
+  th: 'รองรับเฉพาะ https: %{url}'
 update.http_bad_url:
-  en: "not a valid URL: %{url}"
-  zh-TW: "不是有效的 URL：%{url}"
-  zh-CN: "不是有效的 URL：%{url}"
-  de: "Keine gültige URL: %{url}"
-  es: "no es una URL válida: %{url}"
-  pt-BR: "não é um URL válido: %{url}"
-  ja: "有効な URL ではありません: %{url}"
-  ru: "недействительный URL: %{url}"
-  fr: "URL non valide : %{url}"
-  ko: "유효한 URL이 아닙니다: %{url}"
+  en: 'not a valid URL: %{url}'
+  zh-TW: 不是有效的 URL：%{url}
+  zh-CN: 不是有效的 URL：%{url}
+  de: 'Keine gültige URL: %{url}'
+  es: 'no es una URL válida: %{url}'
+  pt-BR: 'não é um URL válido: %{url}'
+  ja: '有効な URL ではありません: %{url}'
+  ru: 'недействительный URL: %{url}'
+  fr: 'URL non valide : %{url}'
+  ko: '유효한 URL이 아닙니다: %{url}'
+  th: 'URL ไม่ถูกต้อง: %{url}'
 update.http_stopped:
-  en: "the download was stopped"
-  zh-TW: "下載已停止"
-  zh-CN: "下载已停止"
-  de: "Der Download wurde gestoppt"
-  es: "la descarga se detuvo"
-  pt-BR: "o download foi interrompido"
-  ja: "ダウンロードが停止されました"
-  ru: "скачивание остановлено"
-  fr: "le téléchargement a été arrêté"
-  ko: "다운로드가 중단되었습니다"
+  en: the download was stopped
+  zh-TW: 下載已停止
+  zh-CN: 下载已停止
+  de: Der Download wurde gestoppt
+  es: la descarga se detuvo
+  pt-BR: o download foi interrompido
+  ja: ダウンロードが停止されました
+  ru: скачивание остановлено
+  fr: le téléchargement a été arrêté
+  ko: 다운로드가 중단되었습니다
+  th: การดาวน์โหลดถูกหยุด
 update.http_unsupported:
-  en: "HTTP is not supported on this system yet"
-  zh-TW: "這個系統尚不支援 HTTP"
-  zh-CN: "此系统尚不支持 HTTP"
-  de: "HTTP wird auf diesem System noch nicht unterstützt"
-  es: "HTTP aún no es compatible con este sistema"
-  pt-BR: "HTTP ainda não é suportado neste sistema"
-  ja: "このシステムでは HTTP はまだサポートされていません"
-  ru: "HTTP пока не поддерживается в этой системе"
-  fr: "HTTP n'est pas encore pris en charge sur ce système"
-  ko: "이 시스템에서는 아직 HTTP를 지원하지 않습니다"
+  en: HTTP is not supported on this system yet
+  zh-TW: 這個系統尚不支援 HTTP
+  zh-CN: 此系统尚不支持 HTTP
+  de: HTTP wird auf diesem System noch nicht unterstützt
+  es: HTTP aún no es compatible con este sistema
+  pt-BR: HTTP ainda não é suportado neste sistema
+  ja: このシステムでは HTTP はまだサポートされていません
+  ru: HTTP пока не поддерживается в этой системе
+  fr: HTTP n'est pas encore pris en charge sur ce système
+  ko: 이 시스템에서는 아직 HTTP를 지원하지 않습니다
+  th: ระบบนี้ยังไม่รองรับ HTTP
 update.route:
   en: Download route
-  zh-TW: "下載線路"
+  zh-TW: 下載線路
   zh-CN: 下载线路
   de: Download-Weg
   es: Ruta de descarga
   pt-BR: Rota de download
   ja: ダウンロード経路
-  ru: "Маршрут скачивания"
-  fr: "Route de téléchargement"
-  ko: "다운로드 경로"
+  ru: Маршрут скачивания
+  fr: Route de téléchargement
+  ko: 다운로드 경로
+  th: เส้นทางดาวน์โหลด
 update.route_desc:
   en: Only for updates. Empty uses GitHub directly
-  zh-TW: "只用在更新。留空就直接連 GitHub"
+  zh-TW: 只用在更新。留空就直接連 GitHub
   zh-CN: 只用于更新。留空就直接连接 GitHub
   de: Nur für Updates. Leer verbindet direkt mit GitHub
   es: Solo para actualizaciones. Vacío usa GitHub directamente
   pt-BR: Só para atualizações. Vazio usa o GitHub diretamente
   ja: 更新にだけ使います。空欄なら GitHub に直接接続します
-  ru: "Только для обновлений. Если пусто, используется GitHub напрямую"
-  fr: "Uniquement pour les mises à jour. Vide : GitHub est utilisé directement"
-  ko: "업데이트에만 사용됩니다. 비워 두면 GitHub에 직접 연결합니다"
+  ru: Только для обновлений. Если пусто, используется GitHub напрямую
+  fr: 'Uniquement pour les mises à jour. Vide : GitHub est utilisé directement'
+  ko: 업데이트에만 사용됩니다. 비워 두면 GitHub에 직접 연결합니다
+  th: ใช้กับการอัปเดตเท่านั้น หากเว้นว่างจะใช้ GitHub โดยตรง
 update.route_placeholder:
-  en: "https://mirror/ or host:port"
-  zh-TW: "https://鏡像/ 或 主機:埠"
-  zh-CN: "https://镜像/ 或 主机:端口"
-  de: "https://mirror/ oder Host:Port"
-  es: "https://espejo/ o host:puerto"
-  pt-BR: "https://espelho/ ou host:porta"
-  ja: "https://ミラー/ または ホスト:ポート"
-  ru: "https://mirror/ или host:port"
-  fr: "https://miroir/ ou hôte:port"
-  ko: "https://mirror/ 또는 host:port"
+  en: https://mirror/ or host:port
+  zh-TW: https://鏡像/ 或 主機:埠
+  zh-CN: https://镜像/ 或 主机:端口
+  de: https://mirror/ oder Host:Port
+  es: https://espejo/ o host:puerto
+  pt-BR: https://espelho/ ou host:porta
+  ja: https://ミラー/ または ホスト:ポート
+  ru: https://mirror/ или host:port
+  fr: https://miroir/ ou hôte:port
+  ko: https://mirror/ 또는 host:port
+  th: https://mirror/ หรือ host:port
 update.route_not_https:
-  en: "Use an https:// address, or a proxy as host:port"
-  zh-TW: "請用 https:// 開頭的網址，或「主機:埠」格式的代理"
-  zh-CN: "请使用 https:// 开头的网址，或“主机:端口”格式的代理"
-  de: "Eine https://-Adresse oder einen Proxy als Host:Port angeben"
-  es: "Usa una dirección https:// o un proxy como host:puerto"
-  pt-BR: "Use um endereço https:// ou um proxy como host:porta"
-  ja: "https:// で始まるアドレスか、「ホスト:ポート」形式のプロキシを入力してください"
-  ru: "Используйте адрес https:// или прокси в виде host:port"
-  fr: "Utilisez une adresse https:// ou un proxy sous la forme hôte:port"
-  ko: "https:// 주소 또는 host:port 형식의 프록시를 사용하세요"
+  en: Use an https:// address, or a proxy as host:port
+  zh-TW: 請用 https:// 開頭的網址，或「主機:埠」格式的代理
+  zh-CN: 请使用 https:// 开头的网址，或“主机:端口”格式的代理
+  de: Eine https://-Adresse oder einen Proxy als Host:Port angeben
+  es: Usa una dirección https:// o un proxy como host:puerto
+  pt-BR: Use um endereço https:// ou um proxy como host:porta
+  ja: https:// で始まるアドレスか、「ホスト:ポート」形式のプロキシを入力してください
+  ru: Используйте адрес https:// или прокси в виде host:port
+  fr: Utilisez une adresse https:// ou un proxy sous la forme hôte:port
+  ko: https:// 주소 또는 host:port 형식의 프록시를 사용하세요
+  th: ใช้ที่อยู่ https:// หรือพร็อกซีในรูปแบบ host:port
 update.route_socks:
   en: SOCKS isn't supported. Use the proxy's HTTP or mixed port
-  zh-TW: "不支援 SOCKS，請改用代理程式的 HTTP 或混合埠"
+  zh-TW: 不支援 SOCKS，請改用代理程式的 HTTP 或混合埠
   zh-CN: 不支持 SOCKS，请改用代理程序的 HTTP 或混合端口
   de: SOCKS wird nicht unterstützt. Den HTTP- oder Mixed-Port des Proxys verwenden
   es: SOCKS no es compatible. Usa el puerto HTTP o mixto del proxy
   pt-BR: SOCKS não é compatível. Use a porta HTTP ou mista do proxy
   ja: SOCKS には対応していません。プロキシの HTTP ポートまたは混合ポートを使ってください
-  ru: "SOCKS не поддерживается. Используйте HTTP- или смешанный порт прокси"
-  fr: "SOCKS n'est pas pris en charge. Utilisez le port HTTP ou mixte du proxy"
-  ko: "SOCKS는 지원되지 않습니다. 프록시의 HTTP 포트 또는 혼합 포트를 사용하세요"
+  ru: SOCKS не поддерживается. Используйте HTTP- или смешанный порт прокси
+  fr: SOCKS n'est pas pris en charge. Utilisez le port HTTP ou mixte du proxy
+  ko: SOCKS는 지원되지 않습니다. 프록시의 HTTP 포트 또는 혼합 포트를 사용하세요
+  th: ไม่รองรับ SOCKS ให้ใช้พอร์ต HTTP หรือพอร์ตแบบผสมของพร็อกซี
 update.route_bad:
-  en: "Not an https:// address or a host:port"
-  zh-TW: "不是 https:// 網址，也不是「主機:埠」"
-  zh-CN: "不是 https:// 网址，也不是“主机:端口”"
-  de: "Weder eine https://-Adresse noch Host:Port"
-  es: "No es una dirección https:// ni un host:puerto"
-  pt-BR: "Não é um endereço https:// nem host:porta"
-  ja: "https:// のアドレスでも「ホスト:ポート」でもありません"
-  ru: "Это не адрес https:// и не host:port"
-  fr: "Ni une adresse https:// ni un hôte:port"
-  ko: "https:// 주소도 host:port도 아닙니다"
+  en: Not an https:// address or a host:port
+  zh-TW: 不是 https:// 網址，也不是「主機:埠」
+  zh-CN: 不是 https:// 网址，也不是“主机:端口”
+  de: Weder eine https://-Adresse noch Host:Port
+  es: No es una dirección https:// ni un host:puerto
+  pt-BR: Não é um endereço https:// nem host:porta
+  ja: https:// のアドレスでも「ホスト:ポート」でもありません
+  ru: Это не адрес https:// и не host:port
+  fr: Ni une adresse https:// ni un hôte:port
+  ko: https:// 주소도 host:port도 아닙니다
+  th: ไม่ใช่ที่อยู่ https:// หรือ host:port
 update.route_used:
-  en: "Last update request went through %{host}"
-  zh-TW: "上次更新連線經由 %{host}"
-  zh-CN: "上次更新连接经由 %{host}"
-  de: "Die letzte Update-Anfrage lief über %{host}"
-  es: "La última solicitud de actualización pasó por %{host}"
-  pt-BR: "A última solicitação de atualização passou por %{host}"
-  ja: "前回の更新の接続は %{host} を経由しました"
-  ru: "Последний запрос обновления шел через %{host}"
-  fr: "La dernière requête de mise à jour est passée par %{host}"
-  ko: "마지막 업데이트 요청은 %{host}을(를) 거쳤습니다"
+  en: Last update request went through %{host}
+  zh-TW: 上次更新連線經由 %{host}
+  zh-CN: 上次更新连接经由 %{host}
+  de: Die letzte Update-Anfrage lief über %{host}
+  es: La última solicitud de actualización pasó por %{host}
+  pt-BR: A última solicitação de atualização passou por %{host}
+  ja: 前回の更新の接続は %{host} を経由しました
+  ru: Последний запрос обновления шел через %{host}
+  fr: La dernière requête de mise à jour est passée par %{host}
+  ko: 마지막 업데이트 요청은 %{host}을(를) 거쳤습니다
+  th: คำขออัปเดตครั้งล่าสุดผ่าน %{host}
 update.route_fell_back:
-  en: "%{host} didn't work (%{error}), so GitHub was used directly"
-  zh-TW: "%{host} 連不上（%{error}），已改直接連 GitHub"
-  zh-CN: "%{host} 连不上（%{error}），已改为直接连接 GitHub"
-  de: "%{host} hat nicht funktioniert (%{error}), daher wurde GitHub direkt verwendet"
-  es: "%{host} no funcionó (%{error}), así que se usó GitHub directamente"
-  pt-BR: "%{host} não funcionou (%{error}), então o GitHub foi usado diretamente"
-  ja: "%{host} に接続できなかったため（%{error}）、GitHub に直接接続しました"
-  ru: "%{host} не сработал (%{error}), поэтому использован GitHub напрямую"
-  fr: "%{host} n'a pas fonctionné (%{error}), GitHub a donc été utilisé directement"
-  ko: "%{host}이(가) 작동하지 않아(%{error}) GitHub에 직접 연결했습니다"
+  en: '%{host} didn''t work (%{error}), so GitHub was used directly'
+  zh-TW: '%{host} 連不上（%{error}），已改直接連 GitHub'
+  zh-CN: '%{host} 连不上（%{error}），已改为直接连接 GitHub'
+  de: '%{host} hat nicht funktioniert (%{error}), daher wurde GitHub direkt verwendet'
+  es: '%{host} no funcionó (%{error}), así que se usó GitHub directamente'
+  pt-BR: '%{host} não funcionou (%{error}), então o GitHub foi usado diretamente'
+  ja: '%{host} に接続できなかったため（%{error}）、GitHub に直接接続しました'
+  ru: '%{host} не сработал (%{error}), поэтому использован GitHub напрямую'
+  fr: '%{host} n''a pas fonctionné (%{error}), GitHub a donc été utilisé directement'
+  ko: '%{host}이(가) 작동하지 않아(%{error}) GitHub에 직접 연결했습니다'
+  th: '%{host} ใช้งานไม่ได้ (%{error}) จึงใช้ GitHub โดยตรง'
 update.cannot_replace:
-  en: "couldn't replace tetra.exe (%{error}); download it from the release page instead"
-  zh-TW: "無法取代 tetra.exe（%{error}）；請從發行頁面手動下載"
+  en: couldn't replace tetra.exe (%{error}); download it from the release page instead
+  zh-TW: 無法取代 tetra.exe（%{error}）；請從發行頁面手動下載
   zh-CN: 无法替换 tetra.exe（%{error}）；请从发布页面手动下载
   de: tetra.exe konnte nicht ersetzt werden (%{error}); laden Sie sie stattdessen von der Release-Seite herunter
   es: no se pudo reemplazar tetra.exe (%{error}); descárguelo desde la página de versiones
   pt-BR: não foi possível substituir o tetra.exe (%{error}); baixe-o na página de versões
   ja: tetra.exe を置き換えられませんでした (%{error})。代わりにリリース ページからダウンロードしてください
-  ru: "не удалось заменить tetra.exe (%{error}); скачайте его со страницы выпуска"
-  fr: "impossible de remplacer tetra.exe (%{error}) ; téléchargez-le plutôt depuis la page de la version"
-  ko: "tetra.exe를 바꿀 수 없습니다(%{error}). 대신 릴리스 페이지에서 다운로드하세요"
+  ru: не удалось заменить tetra.exe (%{error}); скачайте его со страницы выпуска
+  fr: impossible de remplacer tetra.exe (%{error}) ; téléchargez-le plutôt depuis la page de la version
+  ko: tetra.exe를 바꿀 수 없습니다(%{error}). 대신 릴리스 페이지에서 다운로드하세요
+  th: แทนที่ tetra.exe ไม่ได้ (%{error}) ให้ดาวน์โหลดจากหน้ารุ่นแทน
 update.badge:
   en: Update
   zh-TW: 有更新
@@ -596,858 +649,1028 @@ update.badge:
   es: Actualizar
   pt-BR: Atualizar
   ja: 更新
-  ru: "Обновление"
-  fr: "Mise à jour"
-  ko: "업데이트"
+  ru: Обновление
+  fr: Mise à jour
+  ko: 업데이트
+  th: อัปเดต
 update.notice_body:
-  en: "Nothing changes until you choose to update; the new version starts when Tetra restarts"
-  zh-TW: "按下更新之前不會有任何變動；Tetra 重新啟動後才會換成新版本"
-  zh-CN: "点击更新之前不会有任何变化；Tetra 重启后才会换成新版本"
+  en: Nothing changes until you choose to update; the new version starts when Tetra restarts
+  zh-TW: 按下更新之前不會有任何變動；Tetra 重新啟動後才會換成新版本
+  zh-CN: 点击更新之前不会有任何变化；Tetra 重启后才会换成新版本
   de: Es ändert sich nichts, bis Sie aktualisieren; die neue Version startet beim Neustart von Tetra
   es: No cambia nada hasta que decida actualizar; la nueva versión se inicia al reiniciar Tetra
   pt-BR: Nada muda até você escolher atualizar; a nova versão inicia quando o Tetra reiniciar
   ja: 更新を選ぶまで何も変わりません。新しいバージョンは Tetra の再起動時に開始されます
-  ru: "Ничего не изменится, пока вы не решите обновиться; новая версия запустится при перезапуске Tetra"
-  fr: "Rien ne change tant que vous ne choisissez pas de mettre à jour ; la nouvelle version démarre au redémarrage d'Tetra"
-  ko: "업데이트를 선택하기 전까지는 아무것도 바뀌지 않습니다. 새 버전은 Tetra를 다시 시작할 때 시작됩니다"
+  ru: Ничего не изменится, пока вы не решите обновиться; новая версия запустится при перезапуске Tetra
+  fr: Rien ne change tant que vous ne choisissez pas de mettre à jour ; la nouvelle version démarre au redémarrage de Tetra
+  ko: 업데이트를 선택하기 전까지는 아무것도 바뀌지 않습니다. 새 버전은 Tetra를 다시 시작할 때 시작됩니다
+  th: จะไม่มีอะไรเปลี่ยนแปลงจนกว่าคุณจะเลือกอัปเดต รุ่นใหม่จะเริ่มทำงานเมื่อเริ่ม Tetra ใหม่
 whats_new.title:
-  en: "What's new"
-  zh-TW: "新功能"
-  zh-CN: "新功能"
+  en: What's new
+  zh-TW: 新功能
+  zh-CN: 新功能
   de: Neuigkeiten
   es: Novedades
   pt-BR: Novidades
   ja: 新機能
-  ru: "Что нового"
-  fr: "Nouveautés"
-  ko: "새로운 기능"
+  ru: Что нового
+  fr: Nouveautés
+  ko: 새로운 기능
+  th: มีอะไรใหม่
 whats_new.link:
-  en: "What's new in this version"
-  zh-TW: "這版新功能"
-  zh-CN: "此版新功能"
+  en: What's new in this version
+  zh-TW: 這版新功能
+  zh-CN: 此版新功能
   de: Neuigkeiten in dieser Version
   es: Novedades de esta versión
   pt-BR: Novidades desta versão
   ja: このバージョンの新機能
-  ru: "Что нового в этой версии"
-  fr: "Nouveautés de cette version"
-  ko: "이 버전의 새로운 기능"
+  ru: Что нового в этой версии
+  fr: Nouveautés de cette version
+  ko: 이 버전의 새로운 기능
+  th: มีอะไรใหม่ในรุ่นนี้
 whats_new.auto:
-  en: "Show what's new after updating"
-  zh-TW: "更新後顯示新功能"
-  zh-CN: "更新后显示新功能"
+  en: Show what's new after updating
+  zh-TW: 更新後顯示新功能
+  zh-CN: 更新后显示新功能
   de: Neuigkeiten nach dem Update anzeigen
   es: Mostrar las novedades tras actualizar
   pt-BR: Mostrar novidades após atualizar
   ja: 更新後に新機能を表示
-  ru: "Показывать, что нового, после обновления"
-  fr: "Afficher les nouveautés après la mise à jour"
-  ko: "업데이트 후 새로운 기능 표시"
+  ru: Показывать, что нового, после обновления
+  fr: Afficher les nouveautés après la mise à jour
+  ko: 업데이트 후 새로운 기능 표시
+  th: แสดงรายการใหม่หลังอัปเดต
 whats_new.auto_desc:
-  en: "After an update, opens a tab once if the new version has highlights; other updates only show a notice"
-  zh-TW: "更新後若新版本有亮點，第一次啟動時開一個分頁（只開一次）；其他更新只顯示通知"
-  zh-CN: "更新后若新版本有亮点，第一次启动时打开一个标签页（只打开一次）；其他更新只显示通知"
+  en: After an update, opens a tab once if the new version has highlights; other updates only show a notice
+  zh-TW: 更新後若新版本有亮點，第一次啟動時開一個分頁（只開一次）；其他更新只顯示通知
+  zh-CN: 更新后若新版本有亮点，第一次启动时打开一个标签页（只打开一次）；其他更新只显示通知
   de: Öffnet nach einem Update einmalig eine Registerkarte, wenn die neue Version Highlights hat; andere Updates zeigen nur einen Hinweis
   es: Tras una actualización abre una pestaña una sola vez si la nueva versión tiene novedades destacadas; las demás actualizaciones solo muestran un aviso
   pt-BR: Após uma atualização, abre uma guia uma vez se a nova versão tiver destaques; as outras atualizações só mostram um aviso
   ja: 更新後、新しいバージョンにハイライトがあれば初回起動時にタブを一度だけ開きます。それ以外の更新では通知のみ表示します
-  ru: "После обновления один раз открывает вкладку, если в новой версии есть главные изменения; для остальных обновлений показывается только уведомление"
-  fr: "Après une mise à jour, ouvre un onglet une fois si la nouvelle version a des points forts ; les autres mises à jour n'affichent qu'une notification"
-  ko: "업데이트 후 새 버전에 주요 변경 사항이 있으면 탭을 한 번 엽니다. 그 밖의 업데이트는 알림만 표시합니다"
+  ru: После обновления один раз открывает вкладку, если в новой версии есть главные изменения; для остальных обновлений показывается только уведомление
+  fr: Après une mise à jour, ouvre un onglet une fois si la nouvelle version a des points forts ; les autres mises à jour n'affichent qu'une notification
+  ko: 업데이트 후 새 버전에 주요 변경 사항이 있으면 탭을 한 번 엽니다. 그 밖의 업데이트는 알림만 표시합니다
+  th: หลังอัปเดต จะเปิดแท็บหนึ่งครั้งหากรุ่นใหม่มีไฮไลต์ การอัปเดตอื่นจะแสดงเพียงการแจ้งเตือน
 whats_new.updated:
-  en: "Tetra is now %{version}"
-  zh-TW: "Tetra 已更新到 %{version}"
-  zh-CN: "Tetra 已更新到 %{version}"
+  en: Tetra is now %{version}
+  zh-TW: Tetra 已更新到 %{version}
+  zh-CN: Tetra 已更新到 %{version}
   de: Tetra ist jetzt %{version}
   es: Tetra ahora es %{version}
   pt-BR: O Tetra agora é %{version}
   ja: Tetra は %{version} になりました
-  ru: "Теперь Tetra версии %{version}"
-  fr: "Tetra est maintenant en version %{version}"
-  ko: "Tetra가 %{version}이(가) 되었습니다"
+  ru: Теперь Tetra версии %{version}
+  fr: Tetra est maintenant en version %{version}
+  ko: Tetra가 %{version}이(가) 되었습니다
+  th: Tetra เป็นรุ่น %{version} แล้ว
 whats_new.since:
-  en: "What changed since %{version}"
-  zh-TW: "自 %{version} 以來的改動"
-  zh-CN: "自 %{version} 以来的改动"
+  en: What changed since %{version}
+  zh-TW: 自 %{version} 以來的改動
+  zh-CN: 自 %{version} 以来的改动
   de: Änderungen seit %{version}
   es: Qué cambió desde %{version}
   pt-BR: O que mudou desde %{version}
-  ja: "%{version} からの変更点"
-  ru: "Что изменилось с версии %{version}"
-  fr: "Changements depuis %{version}"
-  ko: "%{version} 이후 변경 사항"
+  ja: '%{version} からの変更点'
+  ru: Что изменилось с версии %{version}
+  fr: Changements depuis %{version}
+  ko: '%{version} 이후 변경 사항'
+  th: มีอะไรเปลี่ยนแปลงตั้งแต่ %{version}
 whats_new.not_installed:
-  en: "Not installed yet. The notes come from the release page, in English"
-  zh-TW: "還沒安裝。說明來自發行頁面（英文）"
-  zh-CN: "尚未安装。说明来自发布页面（英文）"
+  en: Not installed yet. The notes come from the release page, in English
+  zh-TW: 還沒安裝。說明來自發行頁面（英文）
+  zh-CN: 尚未安装。说明来自发布页面（英文）
   de: Noch nicht installiert. Die Hinweise stammen von der Release-Seite, auf Englisch
   es: Aún no instalada. Las notas proceden de la página de versiones, en inglés
   pt-BR: Ainda não instalada. As notas vêm da página de versões, em inglês
   ja: まだインストールされていません。ノートはリリース ページの内容で、英語です
-  ru: "Еще не установлено. Заметки берутся со страницы выпуска, на английском"
-  fr: "Pas encore installée. Les notes viennent de la page de la version, en anglais"
-  ko: "아직 설치되지 않았습니다. 노트는 릴리스 페이지의 내용이며 영어입니다"
+  ru: Еще не установлено. Заметки берутся со страницы выпуска, на английском
+  fr: Pas encore installée. Les notes viennent de la page de la version, en anglais
+  ko: 아직 설치되지 않았습니다. 노트는 릴리스 페이지의 내용이며 영어입니다
+  th: ยังไม่ได้ติดตั้ง บันทึกมาจากหน้ารุ่นและเป็นภาษาอังกฤษ
 whats_new.not_installed_tag:
-  en: "Available"
-  zh-TW: "可以更新"
-  zh-CN: "可以更新"
+  en: Available
+  zh-TW: 可以更新
+  zh-CN: 可以更新
   de: Verfügbar
   es: Disponible
   pt-BR: Disponível
   ja: 利用可能
-  ru: "Доступно"
-  fr: "Disponible"
-  ko: "사용 가능"
+  ru: Доступно
+  fr: Disponible
+  ko: 사용 가능
+  th: พร้อมใช้งาน
 whats_new.testing:
-  en: "In testing"
-  zh-TW: "測試中"
-  zh-CN: "测试中"
+  en: In testing
+  zh-TW: 測試中
+  zh-CN: 测试中
   de: In Erprobung
   es: En pruebas
   pt-BR: Em teste
   ja: テスト中
-  ru: "Тестируется"
-  fr: "En test"
-  ko: "테스트 중"
+  ru: Тестируется
+  fr: En test
+  ko: 테스트 중
+  th: กำลังทดสอบ
 whats_new.no_notes:
-  en: "No notes for this version"
-  zh-TW: "這個版本沒有說明"
-  zh-CN: "此版本没有说明"
+  en: No notes for this version
+  zh-TW: 這個版本沒有說明
+  zh-CN: 此版本没有说明
   de: Keine Hinweise zu dieser Version
   es: No hay notas para esta versión
   pt-BR: Sem notas para esta versão
   ja: このバージョンのノートはありません
-  ru: "Для этой версии нет заметок"
-  fr: "Aucune note pour cette version"
-  ko: "이 버전에 대한 노트가 없습니다"
+  ru: Для этой версии нет заметок
+  fr: Aucune note pour cette version
+  ko: 이 버전에 대한 노트가 없습니다
+  th: ไม่มีบันทึกสำหรับรุ่นนี้
 whats_new.reopen:
-  en: "You can open this page again from Settings › About and updates"
-  zh-TW: "之後可以從「設定 › 關於與更新」再打開這頁"
-  zh-CN: "之后可以从“设置 › 关于与更新”再打开这页"
-  de: "Sie können diese Seite erneut unter Einstellungen › Info und Updates öffnen"
-  es: "Puede abrir esta página de nuevo desde Configuración › Acerca de y actualizaciones"
-  pt-BR: "Você pode abrir esta página novamente em Configurações › Sobre e atualizações"
-  ja: "このページは [設定] › [バージョン情報と更新] からもう一度開けます"
-  ru: "Эту страницу можно открыть снова: Параметры › О программе и обновления"
-  fr: "Vous pouvez rouvrir cette page depuis Paramètres › À propos et mises à jour"
-  ko: "이 페이지는 설정 › 정보 및 업데이트에서 다시 열 수 있습니다"
+  en: You can open this page again from Settings › About and updates
+  zh-TW: 之後可以從「設定 › 關於與更新」再打開這頁
+  zh-CN: 之后可以从“设置 › 关于与更新”再打开这页
+  de: Sie können diese Seite erneut unter Einstellungen › Info und Updates öffnen
+  es: Puede abrir esta página de nuevo desde Configuración › Acerca de y actualizaciones
+  pt-BR: Você pode abrir esta página novamente em Configurações › Sobre e atualizações
+  ja: このページは [設定] › [バージョン情報と更新] からもう一度開けます
+  ru: 'Эту страницу можно открыть снова: Параметры › О программе и обновления'
+  fr: Vous pouvez rouvrir cette page depuis Paramètres › À propos et mises à jour
+  ko: 이 페이지는 설정 › 정보 및 업데이트에서 다시 열 수 있습니다
+  th: คุณเปิดหน้านี้อีกครั้งได้จาก การตั้งค่า › เกี่ยวกับและการอัปเดต
 whats_new.changelog:
-  en: "Full changelog"
-  zh-TW: "完整更新紀錄"
-  zh-CN: "完整更新日志"
+  en: Full changelog
+  zh-TW: 完整更新紀錄
+  zh-CN: 完整更新日志
   de: Vollständiges Änderungsprotokoll
   es: Registro de cambios completo
   pt-BR: Histórico de alterações completo
   ja: 変更履歴の全文
-  ru: "Полный список изменений"
-  fr: "Historique complet des modifications"
-  ko: "전체 변경 내역"
+  ru: Полный список изменений
+  fr: Historique complet des modifications
+  ko: 전체 변경 내역
+  th: บันทึกการเปลี่ยนแปลงทั้งหมด
 whats_new.star:
-  en: "If Tetra is useful to you, a ⭐ on GitHub helps other people find it."
-  zh-TW: "覺得 Tetra 好用的話，到 GitHub 點個 ⭐，能讓更多人找到它。"
-  zh-CN: "觉得 Tetra 好用的话，到 GitHub 点个 ⭐，能让更多人找到它。"
-  de: "Wenn Tetra Ihnen nützlich ist, hilft ein ⭐ auf GitHub anderen, es zu finden."
-  es: "Si Tetra le resulta útil, una ⭐ en GitHub ayuda a que otras personas lo encuentren."
-  pt-BR: "Se o Tetra for útil para você, uma ⭐ no GitHub ajuda outras pessoas a encontrá-lo."
-  ja: "Tetra が役に立ったら、GitHub で ⭐ を付けると、ほかの人が見つけやすくなります。"
-  ru: "Если Tetra вам полезен, звезда ⭐ на GitHub поможет другим найти его."
-  fr: "Si Tetra vous est utile, une ⭐ sur GitHub aide d'autres personnes à le trouver."
-  ko: "Tetra가 도움이 되었다면 GitHub에서 ⭐를 눌러 다른 사람들이 찾을 수 있게 도와주세요."
+  en: If Tetra is useful to you, a ⭐ on GitHub helps other people find it.
+  zh-TW: 覺得 Tetra 好用的話，到 GitHub 點個 ⭐，能讓更多人找到它。
+  zh-CN: 觉得 Tetra 好用的话，到 GitHub 点个 ⭐，能让更多人找到它。
+  de: Wenn Tetra Ihnen nützlich ist, hilft ein ⭐ auf GitHub anderen, es zu finden.
+  es: Si Tetra le resulta útil, una ⭐ en GitHub ayuda a que otras personas lo encuentren.
+  pt-BR: Se o Tetra for útil para você, uma ⭐ no GitHub ajuda outras pessoas a encontrá-lo.
+  ja: Tetra が役に立ったら、GitHub で ⭐ を付けると、ほかの人が見つけやすくなります。
+  ru: Если Tetra вам полезен, звезда ⭐ на GitHub поможет другим найти его.
+  fr: Si Tetra vous est utile, une ⭐ sur GitHub aide d'autres personnes à le trouver.
+  ko: Tetra가 도움이 되었다면 GitHub에서 ⭐를 눌러 다른 사람들이 찾을 수 있게 도와주세요.
+  th: หาก Tetra มีประโยชน์กับคุณ การกด ⭐ บน GitHub ช่วยให้คนอื่นพบ Tetra ได้ง่ายขึ้น
 whats_new.others:
-  en: "Other new features and fixes"
-  zh-TW: "其他新功能與修正"
-  zh-CN: "其他新功能与修复"
+  en: Other new features and fixes
+  zh-TW: 其他新功能與修正
+  zh-CN: 其他新功能与修复
   de: Weitere Neuerungen und Korrekturen
   es: Otras novedades y correcciones
   pt-BR: Outras novidades e correções
   ja: その他の新機能と修正
-  ru: "Другие новые возможности и исправления"
-  fr: "Autres nouveautés et corrections"
-  ko: "그 밖의 새로운 기능 및 수정 사항"
+  ru: Другие новые возможности и исправления
+  fr: Autres nouveautés et corrections
+  ko: 그 밖의 새로운 기능 및 수정 사항
+  th: ฟีเจอร์ใหม่และการแก้ไขอื่น ๆ
 whats_new.group_count:
-  en: "%{heading} %{count}"
-  zh-TW: "%{heading} %{count} 項"
-  zh-CN: "%{heading} %{count} 项"
-  de: "%{heading}: %{count}"
-  es: "%{heading}: %{count}"
-  pt-BR: "%{heading}: %{count}"
-  ja: "%{heading} %{count} 件"
-  ru: "%{heading} %{count}"
-  fr: "%{heading} %{count}"
-  ko: "%{heading} %{count}개"
+  en: '%{heading} %{count}'
+  zh-TW: '%{heading} %{count} 項'
+  zh-CN: '%{heading} %{count} 项'
+  de: '%{heading}: %{count}'
+  es: '%{heading}: %{count}'
+  pt-BR: '%{heading}: %{count}'
+  ja: '%{heading} %{count} 件'
+  ru: '%{heading} %{count}'
+  fr: '%{heading} %{count}'
+  ko: '%{heading} %{count}개'
+  th: '%{heading} %{count}'
 whats_new.notice_title:
-  en: "Updated to %{version}"
-  zh-TW: "已更新到 %{version}"
-  zh-CN: "已更新到 %{version}"
+  en: Updated to %{version}
+  zh-TW: 已更新到 %{version}
+  zh-CN: 已更新到 %{version}
   de: Auf %{version} aktualisiert
   es: Actualizado a %{version}
   pt-BR: Atualizado para %{version}
-  ja: "%{version} に更新しました"
-  ru: "Обновлено до %{version}"
-  fr: "Mis à jour vers %{version}"
-  ko: "%{version}(으)로 업데이트되었습니다"
+  ja: '%{version} に更新しました'
+  ru: Обновлено до %{version}
+  fr: Mis à jour vers %{version}
+  ko: '%{version}(으)로 업데이트되었습니다'
+  th: อัปเดตเป็น %{version} แล้ว
 whats_new.notice_open:
-  en: "See what changed"
-  zh-TW: "看改了什麼"
-  zh-CN: "看改了什么"
+  en: See what changed
+  zh-TW: 看改了什麼
+  zh-CN: 看改了什么
   de: Änderungen ansehen
   es: Ver qué cambió
   pt-BR: Ver o que mudou
   ja: 変更点を見る
-  ru: "Посмотреть, что изменилось"
-  fr: "Voir ce qui a changé"
-  ko: "변경 사항 보기"
+  ru: Посмотреть, что изменилось
+  fr: Voir ce qui a changé
+  ko: 변경 사항 보기
+  th: ดูสิ่งที่เปลี่ยนแปลง
 welcome.later_hint:
-  en: "You can change these later in Settings › General and Settings › Integration"
-  zh-TW: "之後可以在 設定 › 一般 與 設定 › 整合 更改"
-  zh-CN: "之后可以在 设置 › 常规 和 设置 › 集成 中更改"
-  de: "Sie können dies später unter Einstellungen › Allgemein und Einstellungen › Integration ändern"
-  es: "Puede cambiarlo más tarde en Configuración › General y Configuración › Integración"
-  pt-BR: "Você pode mudar isso depois em Configurações › Geral e Configurações › Integração"
-  ja: "後から [設定] › [全般] と [設定] › [統合] で変更できます"
-  ru: "Позже это можно изменить в разделах Параметры › Общие и Параметры › Интеграция"
-  fr: "Vous pourrez les modifier plus tard dans Paramètres › Général et Paramètres › Intégration"
-  ko: "나중에 설정 › 일반 및 설정 › 통합에서 변경할 수 있습니다"
+  en: You can change these later in Settings › General and Settings › Integration
+  zh-TW: 之後可以在 設定 › 一般 與 設定 › 整合 更改
+  zh-CN: 之后可以在 设置 › 常规 和 设置 › 集成 中更改
+  de: Sie können dies später unter Einstellungen › Allgemein und Einstellungen › Integration ändern
+  es: Puede cambiarlo más tarde en Configuración › General y Configuración › Integración
+  pt-BR: Você pode mudar isso depois em Configurações › Geral e Configurações › Integração
+  ja: 後から [設定] › [全般] と [設定] › [統合] で変更できます
+  ru: Позже это можно изменить в разделах Параметры › Общие и Параметры › Интеграция
+  fr: Vous pourrez les modifier plus tard dans Paramètres › Général et Paramètres › Intégration
+  ko: 나중에 설정 › 일반 및 설정 › 통합에서 변경할 수 있습니다
+  th: คุณเปลี่ยนค่าเหล่านี้ภายหลังได้ใน การตั้งค่า › ทั่วไป และ การตั้งค่า › การผสานรวม
+
 # ─── Welcome page sections (first run, Settings > About, command palette)
 onboarding.welcome:
-  en: "Welcome to Tetra"
-  zh-TW: "歡迎使用 Tetra"
-  zh-CN: "欢迎使用 Tetra"
-  de: "Willkommen bei Tetra"
-  es: "Le damos la bienvenida a Tetra"
-  pt-BR: "Boas-vindas ao Tetra"
-  ja: "Tetra へようこそ"
-  ru: "Добро пожаловать в Tetra"
-  fr: "Bienvenue dans Tetra"
-  ko: "Tetra에 오신 것을 환영합니다"
+  en: Welcome to Tetra
+  zh-TW: 歡迎使用 Tetra
+  zh-CN: 欢迎使用 Tetra
+  de: Willkommen bei Tetra
+  es: Le damos la bienvenida a Tetra
+  pt-BR: Boas-vindas ao Tetra
+  ja: Tetra へようこそ
+  ru: Добро пожаловать в Tetra
+  fr: Bienvenue dans Tetra
+  ko: Tetra에 오신 것을 환영합니다
+  th: ยินดีต้อนรับสู่ Tetra
 onboarding.source_title:
-  en: "Where are you coming from?"
-  zh-TW: "你之前用哪個檔案管理工具？"
-  zh-CN: "你之前用哪个文件管理器？"
-  de: "Welchen Dateimanager haben Sie bisher benutzt?"
-  es: "¿Qué administrador de archivos usaba?"
-  pt-BR: "Qual gerenciador de arquivos você usava?"
-  ja: "これまで使っていたファイル マネージャーは?"
-  ru: "Чем вы пользовались раньше?"
-  fr: "D'où venez-vous ?"
-  ko: "이전에 어떤 파일 관리자를 사용하셨나요?"
+  en: Where are you coming from?
+  zh-TW: 你之前用哪個檔案管理工具？
+  zh-CN: 你之前用哪个文件管理器？
+  de: Welchen Dateimanager haben Sie bisher benutzt?
+  es: ¿Qué administrador de archivos usaba?
+  pt-BR: Qual gerenciador de arquivos você usava?
+  ja: これまで使っていたファイル マネージャーは?
+  ru: Чем вы пользовались раньше?
+  fr: D'où venez-vous ?
+  ko: 이전에 어떤 파일 관리자를 사용하셨나요?
+  th: คุณย้ายมาจากโปรแกรมใด
 onboarding.source_desc:
-  en: "Tetra can work the way you're used to. Everything can be changed later in Settings."
-  zh-TW: "Tetra 可以照你習慣的方式運作。之後都能在設定裡更改。"
-  zh-CN: "Tetra 可以按你习惯的方式工作。之后都能在设置中更改。"
-  de: "Tetra kann so arbeiten, wie Sie es gewohnt sind. Alles lässt sich später in den Einstellungen ändern."
-  es: "Tetra puede funcionar como está acostumbrado. Puede cambiarlo todo más tarde en Configuración."
-  pt-BR: "O Tetra pode funcionar do jeito que você está acostumado. Tudo pode ser mudado depois em Configurações."
-  ja: "使い慣れた動作に合わせられます。あとから [設定] ですべて変更できます。"
-  ru: "Tetra может работать так, как вы привыкли. Все можно изменить позже в параметрах."
-  fr: "Tetra peut fonctionner comme vous en avez l'habitude. Tout peut être modifié plus tard dans les paramètres."
-  ko: "Tetra는 익숙한 방식대로 동작할 수 있습니다. 모든 항목은 나중에 설정에서 변경할 수 있습니다."
+  en: Tetra can work the way you're used to. Everything can be changed later in Settings.
+  zh-TW: Tetra 可以照你習慣的方式運作。之後都能在設定裡更改。
+  zh-CN: Tetra 可以按你习惯的方式工作。之后都能在设置中更改。
+  de: Tetra kann so arbeiten, wie Sie es gewohnt sind. Alles lässt sich später in den Einstellungen ändern.
+  es: Tetra puede funcionar como está acostumbrado. Puede cambiarlo todo más tarde en Configuración.
+  pt-BR: O Tetra pode funcionar do jeito que você está acostumado. Tudo pode ser mudado depois em Configurações.
+  ja: 使い慣れた動作に合わせられます。あとから [設定] ですべて変更できます。
+  ru: Tetra может работать так, как вы привыкли. Все можно изменить позже в параметрах.
+  fr: Tetra peut fonctionner comme vous en avez l'habitude. Tout peut être modifié plus tard dans les paramètres.
+  ko: Tetra는 익숙한 방식대로 동작할 수 있습니다. 모든 항목은 나중에 설정에서 변경할 수 있습니다.
+  th: Tetra ทำงานได้ตามแบบที่คุณคุ้นเคย เปลี่ยนทุกอย่างได้ภายหลังในการตั้งค่า
 onboarding.from_explorer:
-  en: "Windows File Explorer"
-  zh-TW: "Windows 檔案總管"
-  zh-CN: "Windows 文件资源管理器"
-  de: "Windows-Datei-Explorer"
-  es: "Explorador de archivos"
-  pt-BR: "Explorador de Arquivos"
-  ja: "Windows エクスプローラー"
-  ru: "Проводник Windows"
-  fr: "Explorateur de fichiers Windows"
-  ko: "Windows 파일 탐색기"
+  en: Windows File Explorer
+  zh-TW: Windows 檔案總管
+  zh-CN: Windows 文件资源管理器
+  de: Windows-Datei-Explorer
+  es: Explorador de archivos
+  pt-BR: Explorador de Arquivos
+  ja: Windows エクスプローラー
+  ru: Проводник Windows
+  fr: Explorateur de fichiers Windows
+  ko: Windows 파일 탐색기
+  th: File Explorer ของ Windows
 onboarding.changes:
-  en: "Get started changes:"
-  zh-TW: "按「開始使用」後會變更："
-  zh-CN: "点击“开始使用”后会更改："
-  de: "Mit „Los geht’s“ ändert sich:"
-  es: "Al pulsar Empezar cambia:"
-  pt-BR: "Ao clicar em Começar, muda:"
-  ja: "[始める] で変わる設定:"
-  ru: "Что изменится при начале работы:"
-  fr: "Ce que « Commencer » modifie :"
-  ko: "시작하기로 바뀌는 설정:"
+  en: 'Get started changes:'
+  zh-TW: 按「開始使用」後會變更：
+  zh-CN: 点击“开始使用”后会更改：
+  de: 'Mit „Los geht’s“ ändert sich:'
+  es: 'Al pulsar Empezar cambia:'
+  pt-BR: 'Ao clicar em Começar, muda:'
+  ja: '[始める] で変わる設定:'
+  ru: 'Что изменится при начале работы:'
+  fr: 'Ce que « Commencer » modifie :'
+  ko: '시작하기로 바뀌는 설정:'
+  th: 'สิ่งที่จะเปลี่ยนเมื่อเริ่มต้นใช้งาน:'
 onboarding.no_changes:
-  en: "Tetra already works this way."
-  zh-TW: "Tetra 已經是這樣設定了。"
-  zh-CN: "Tetra 已经是这样设置的。"
-  de: "Tetra ist bereits so eingestellt."
-  es: "Tetra ya funciona así."
-  pt-BR: "O Tetra já funciona assim."
-  ja: "Tetra はすでにこの設定です。"
-  ru: "Tetra уже работает так."
-  fr: "Tetra fonctionne déjà ainsi."
-  ko: "Tetra는 이미 이렇게 동작합니다."
+  en: Tetra already works this way.
+  zh-TW: Tetra 已經是這樣設定了。
+  zh-CN: Tetra 已经是这样设置的。
+  de: Tetra ist bereits so eingestellt.
+  es: Tetra ya funciona así.
+  pt-BR: O Tetra já funciona assim.
+  ja: Tetra はすでにこの設定です。
+  ru: Tetra уже работает так.
+  fr: Tetra fonctionne déjà ainsi.
+  ko: Tetra는 이미 이렇게 동작합니다.
+  th: Tetra ทำงานแบบนี้อยู่แล้ว
 onboarding.column:
-  en: "%{name} column"
-  zh-TW: "「%{name}」欄"
-  zh-CN: "“%{name}”列"
-  de: "Spalte „%{name}“"
-  es: "Columna %{name}"
-  pt-BR: "Coluna %{name}"
-  ja: "[%{name}] 列"
-  ru: "Столбец «%{name}»"
-  fr: "Colonne %{name}"
-  ko: "'%{name}' 열"
+  en: '%{name} column'
+  zh-TW: 「%{name}」欄
+  zh-CN: “%{name}”列
+  de: Spalte „%{name}“
+  es: Columna %{name}
+  pt-BR: Coluna %{name}
+  ja: '[%{name}] 列'
+  ru: Столбец «%{name}»
+  fr: Colonne %{name}
+  ko: '''%{name}'' 열'
+  th: คอลัมน์%{name}
 onboarding.on:
-  en: "On"
-  zh-TW: "開啟"
-  zh-CN: "开启"
-  de: "Ein"
-  es: "Activado"
-  pt-BR: "Ativado"
-  ja: "オン"
-  ru: "Вкл."
-  fr: "Activé"
-  ko: "켜짐"
+  en: 'On'
+  zh-TW: 開啟
+  zh-CN: 开启
+  de: Ein
+  es: Activado
+  pt-BR: Ativado
+  ja: オン
+  ru: Вкл.
+  fr: Activé
+  ko: 켜짐
+  th: เปิด
 onboarding.off:
-  en: "Off"
-  zh-TW: "關閉"
-  zh-CN: "关闭"
-  de: "Aus"
-  es: "Desactivado"
-  pt-BR: "Desativado"
-  ja: "オフ"
-  ru: "Выкл."
-  fr: "Désactivé"
-  ko: "꺼짐"
+  en: 'Off'
+  zh-TW: 關閉
+  zh-CN: 关闭
+  de: Aus
+  es: Desactivado
+  pt-BR: Desativado
+  ja: オフ
+  ru: Выкл.
+  fr: Désactivé
+  ko: 꺼짐
+  th: ปิด
 onboarding.look_title:
-  en: "Pick a look"
-  zh-TW: "選擇外觀"
-  zh-CN: "选择外观"
-  de: "Aussehen wählen"
-  es: "Elija una apariencia"
-  pt-BR: "Escolha a aparência"
-  ja: "外観を選ぶ"
-  ru: "Выберите оформление"
-  fr: "Choisissez une apparence"
-  ko: "모양 선택"
+  en: Pick a look
+  zh-TW: 選擇外觀
+  zh-CN: 选择外观
+  de: Aussehen wählen
+  es: Elija una apariencia
+  pt-BR: Escolha a aparência
+  ja: 外観を選ぶ
+  ru: Выберите оформление
+  fr: Choisissez une apparence
+  ko: 모양 선택
+  th: เลือกรูปลักษณ์
 onboarding.look_desc:
-  en: "Changes show right away."
-  zh-TW: "選了馬上套用。"
-  zh-CN: "选择后立即生效。"
-  de: "Änderungen sind sofort zu sehen."
-  es: "Los cambios se ven al instante."
-  pt-BR: "As mudanças aparecem na hora."
-  ja: "選ぶとすぐに反映されます。"
-  ru: "Изменения видны сразу."
-  fr: "Les changements s'appliquent tout de suite."
-  ko: "변경 사항이 바로 표시됩니다."
+  en: Changes show right away.
+  zh-TW: 選了馬上套用。
+  zh-CN: 选择后立即生效。
+  de: Änderungen sind sofort zu sehen.
+  es: Los cambios se ven al instante.
+  pt-BR: As mudanças aparecem na hora.
+  ja: 選ぶとすぐに反映されます。
+  ru: Изменения видны сразу.
+  fr: Les changements s'appliquent tout de suite.
+  ko: 변경 사항이 바로 표시됩니다.
+  th: การเปลี่ยนแปลงจะแสดงทันที
 onboarding.connect_title:
-  en: "Open folders in Tetra?"
-  zh-TW: "要用 Tetra 開啟資料夾嗎？"
-  zh-CN: "要用 Tetra 打开文件夹吗？"
-  de: "Ordner in Tetra öffnen?"
-  es: "¿Abrir carpetas en Tetra?"
-  pt-BR: "Abrir pastas no Tetra?"
-  ja: "フォルダーを Tetra で開きますか?"
-  ru: "Открывать папки в Tetra?"
-  fr: "Ouvrir les dossiers dans Tetra ?"
-  ko: "Tetra에서 폴더를 여시겠습니까?"
+  en: Open folders in Tetra?
+  zh-TW: 要用 Tetra 開啟資料夾嗎？
+  zh-CN: 要用 Tetra 打开文件夹吗？
+  de: Ordner in Tetra öffnen?
+  es: ¿Abrir carpetas en Tetra?
+  pt-BR: Abrir pastas no Tetra?
+  ja: フォルダーを Tetra で開きますか?
+  ru: Открывать папки в Tetra?
+  fr: Ouvrir les dossiers dans Tetra ?
+  ko: Tetra에서 폴더를 여시겠습니까?
+  th: เปิดโฟลเดอร์ใน Tetra ไหม
 onboarding.connect_desc:
-  en: "Choose how much of File Explorer's work Tetra takes on."
-  zh-TW: "選擇要讓 Tetra 接手多少檔案總管的工作。"
-  zh-CN: "选择让 Tetra 接手多少文件资源管理器的工作。"
-  de: "Wählen Sie, wie viel Tetra vom Datei-Explorer übernimmt."
-  es: "Elija cuánto del trabajo del Explorador de archivos asume Tetra."
-  pt-BR: "Escolha quanto do trabalho do Explorador de Arquivos o Tetra assume."
-  ja: "エクスプローラーの役割をどこまで Tetra に任せるかを選びます。"
-  ru: "Выберите, какую часть работы Проводника возьмет на себя Tetra."
-  fr: "Choisissez la part du travail de l'Explorateur de fichiers qu'Tetra reprend."
-  ko: "파일 탐색기의 역할을 Tetra가 어디까지 맡을지 선택하세요."
+  en: Choose how much of File Explorer's work Tetra takes on.
+  zh-TW: 選擇要讓 Tetra 接手多少檔案總管的工作。
+  zh-CN: 选择让 Tetra 接手多少文件资源管理器的工作。
+  de: Wählen Sie, wie viel Tetra vom Datei-Explorer übernimmt.
+  es: Elija cuánto del trabajo del Explorador de archivos asume Tetra.
+  pt-BR: Escolha quanto do trabalho do Explorador de Arquivos o Tetra assume.
+  ja: エクスプローラーの役割をどこまで Tetra に任せるかを選びます。
+  ru: Выберите, какую часть работы Проводника возьмет на себя Tetra.
+  fr: Choisissez la part du travail de l'Explorateur de fichiers qu'Tetra reprend.
+  ko: 파일 탐색기의 역할을 Tetra가 어디까지 맡을지 선택하세요.
+  th: เลือกว่าจะให้ Tetra รับช่วงงานของ File Explorer มากน้อยเพียงใด
 onboarding.takeover_off:
-  en: "Keep File Explorer"
-  zh-TW: "繼續用檔案總管"
-  zh-CN: "继续使用文件资源管理器"
-  de: "Datei-Explorer behalten"
-  es: "Seguir con el Explorador de archivos"
-  pt-BR: "Manter o Explorador de Arquivos"
-  ja: "エクスプローラーのまま"
-  ru: "Оставить Проводник"
-  fr: "Garder l'Explorateur de fichiers"
-  ko: "파일 탐색기 유지"
+  en: Keep File Explorer
+  zh-TW: 繼續用檔案總管
+  zh-CN: 继续使用文件资源管理器
+  de: Datei-Explorer behalten
+  es: Seguir con el Explorador de archivos
+  pt-BR: Manter o Explorador de Arquivos
+  ja: エクスプローラーのまま
+  ru: Оставить Проводник
+  fr: Garder l'Explorateur de fichiers
+  ko: 파일 탐색기 유지
+  th: ใช้ File Explorer ต่อไป
+
+# The same choice on Linux, where the desktop's own file manager (GNOME Files, Dolphin...) opens
+# folders until Tetra does.
+onboarding.takeover_off_linux:
+  en: Keep the current file manager
+  zh-TW: 繼續用目前的檔案管理員
+  zh-CN: 继续使用当前的文件管理器
+  de: Bisherigen Dateimanager behalten
+  es: Seguir con el gestor de archivos actual
+  pt-BR: Manter o gerenciador de arquivos atual
+  ja: 今のファイル マネージャーのまま
+  ru: Оставить текущий файловый менеджер
+  fr: Garder le gestionnaire de fichiers actuel
+  ko: 현재 파일 관리자 유지
+  th: ใช้ตัวจัดการไฟล์ปัจจุบันต่อไป
 onboarding.takeover_off_desc:
-  en: "Tetra opens only when you start it"
-  zh-TW: "只有你自己啟動時才開 Tetra"
-  zh-CN: "只有你自己启动时才打开 Tetra"
-  de: "Tetra öffnet sich nur, wenn Sie es starten"
-  es: "Tetra solo se abre cuando usted lo inicia"
-  pt-BR: "O Tetra só abre quando você o inicia"
-  ja: "Tetra は自分で起動したときだけ開きます"
-  ru: "Tetra открывается только когда вы его запускаете"
-  fr: "Tetra ne s'ouvre que lorsque vous le lancez"
-  ko: "Tetra는 직접 실행할 때만 열립니다"
+  en: Tetra opens only when you start it
+  zh-TW: 只有你自己啟動時才開 Tetra
+  zh-CN: 只有你自己启动时才打开 Tetra
+  de: Tetra öffnet sich nur, wenn Sie es starten
+  es: Tetra solo se abre cuando usted lo inicia
+  pt-BR: O Tetra só abre quando você o inicia
+  ja: Tetra は自分で起動したときだけ開きます
+  ru: Tetra открывается только когда вы его запускаете
+  fr: Tetra ne s'ouvre que lorsque vous le lancez
+  ko: Tetra는 직접 실행할 때만 열립니다
+  th: Tetra จะเปิดเมื่อคุณเริ่มใช้งานเองเท่านั้น
 onboarding.takeover_folders_desc:
-  en: "Folders from other apps open in Tetra"
-  zh-TW: "其他程式開的資料夾改用 Tetra 開啟"
-  zh-CN: "其他程序打开的文件夹改用 Tetra 打开"
-  de: "Ordner aus anderen Apps öffnen sich in Tetra"
-  es: "Las carpetas de otras aplicaciones se abren en Tetra"
-  pt-BR: "Pastas de outros apps abrem no Tetra"
-  ja: "ほかのアプリのフォルダーを Tetra で開きます"
-  ru: "Папки из других приложений открываются в Tetra"
-  fr: "Les dossiers d'autres applications s'ouvrent dans Tetra"
-  ko: "다른 앱의 폴더를 Tetra에서 엽니다"
+  en: Folders from other apps open in Tetra
+  zh-TW: 其他程式開的資料夾改用 Tetra 開啟
+  zh-CN: 其他程序打开的文件夹改用 Tetra 打开
+  de: Ordner aus anderen Apps öffnen sich in Tetra
+  es: Las carpetas de otras aplicaciones se abren en Tetra
+  pt-BR: Pastas de outros apps abrem no Tetra
+  ja: ほかのアプリのフォルダーを Tetra で開きます
+  ru: Папки из других приложений открываются в Tetra
+  fr: Les dossiers d'autres applications s'ouvrent dans Tetra
+  ko: 다른 앱의 폴더를 Tetra에서 엽니다
+  th: โฟลเดอร์จากแอปอื่นจะเปิดใน Tetra
 onboarding.recommended:
-  en: "Recommended"
-  zh-TW: "推薦"
-  zh-CN: "推荐"
-  de: "Empfohlen"
-  es: "Recomendado"
-  pt-BR: "Recomendado"
-  ja: "おすすめ"
-  ru: "Рекомендуется"
-  fr: "Recommandé"
-  ko: "추천"
+  en: Recommended
+  zh-TW: 推薦
+  zh-CN: 推荐
+  de: Empfohlen
+  es: Recomendado
+  pt-BR: Recomendado
+  ja: おすすめ
+  ru: Рекомендуется
+  fr: Recommandé
+  ko: 추천
+  th: แนะนำ
 onboarding.takeover_all:
-  en: "Also Win+E"
-  zh-TW: "連 Win+E 也是"
-  zh-CN: "包括 Win+E"
-  de: "Auch Win+E"
-  es: "También Win+E"
-  pt-BR: "Também Win+E"
-  ja: "Win+E も"
-  ru: "И Win+E"
-  fr: "Win+E aussi"
-  ko: "Win+E도"
+  en: Also Win+E
+  zh-TW: 連 Win+E 也是
+  zh-CN: 包括 Win+E
+  de: Auch Win+E
+  es: También Win+E
+  pt-BR: Também Win+E
+  ja: Win+E も
+  ru: И Win+E
+  fr: Win+E aussi
+  ko: Win+E도
+  th: รวมถึง Win+E
 onboarding.takeover_all_desc:
-  en: "Win+E and the File Explorer icon open Tetra too"
-  zh-TW: "Win+E 和檔案總管圖示也開 Tetra"
-  zh-CN: "Win+E 和文件资源管理器图标也打开 Tetra"
-  de: "Win+E und das Datei-Explorer-Symbol öffnen ebenfalls Tetra"
-  es: "Win+E y el icono del Explorador también abren Tetra"
-  pt-BR: "Win+E e o ícone do Explorador também abrem o Tetra"
-  ja: "Win+E とエクスプローラーのアイコンでも Tetra を開きます"
-  ru: "Win+E и значок Проводника тоже открывают Tetra"
-  fr: "Win+E et l'icône de l'Explorateur de fichiers ouvrent aussi Tetra"
-  ko: "Win+E와 파일 탐색기 아이콘으로도 Tetra를 엽니다"
+  en: Win+E and the File Explorer icon open Tetra too
+  zh-TW: Win+E 和檔案總管圖示也開 Tetra
+  zh-CN: Win+E 和文件资源管理器图标也打开 Tetra
+  de: Win+E und das Datei-Explorer-Symbol öffnen ebenfalls Tetra
+  es: Win+E y el icono del Explorador también abren Tetra
+  pt-BR: Win+E e o ícone do Explorador também abrem o Tetra
+  ja: Win+E とエクスプローラーのアイコンでも Tetra を開きます
+  ru: Win+E и значок Проводника тоже открывают Tetra
+  fr: Win+E et l'icône de l'Explorateur de fichiers ouvrent aussi Tetra
+  ko: Win+E와 파일 탐색기 아이콘으로도 Tetra를 엽니다
+  th: Win+E และไอคอน File Explorer จะเปิด Tetra ด้วย
 onboarding.registry_note:
-  en: "Tetra registers itself for your account only, under HKEY_CURRENT_USER\\Software\\Classes. Turning it off puts back exactly what was there."
-  zh-TW: "Tetra 只為你的帳戶登錄，位置在 HKEY_CURRENT_USER\\Software\\Classes。關閉時會原樣還原。"
-  zh-CN: "Tetra 只为你的账户注册，位置在 HKEY_CURRENT_USER\\Software\\Classes。关闭时会原样还原。"
-  de: "Tetra registriert sich nur für Ihr Konto unter HKEY_CURRENT_USER\\Software\\Classes. Beim Ausschalten wird genau der vorherige Zustand wiederhergestellt."
-  es: "Tetra se registra solo para su cuenta, en HKEY_CURRENT_USER\\Software\\Classes. Al desactivarlo se restaura exactamente lo que había."
-  pt-BR: "O Tetra se registra só para a sua conta, em HKEY_CURRENT_USER\\Software\\Classes. Ao desativar, tudo volta exatamente como estava."
-  ja: "Tetra は HKEY_CURRENT_USER\\Software\\Classes に、このアカウントだけを対象に登録します。オフにすると元の状態にそのまま戻ります。"
-  ru: "Tetra регистрируется только для вашей учетной записи, в HKEY_CURRENT_USER\\Software\\Classes. Если отключить, все возвращается точно как было."
-  fr: "Tetra s'enregistre uniquement pour votre compte, sous HKEY_CURRENT_USER\\Software\\Classes. Le désactiver remet exactement ce qui était là."
-  ko: "Tetra는 HKEY_CURRENT_USER\\Software\\Classes 아래에 현재 계정에 대해서만 등록됩니다. 끄면 원래 상태 그대로 되돌립니다."
+  en: Tetra registers itself for your account only, under HKEY_CURRENT_USER\Software\Classes. Turning it off puts back exactly what was there.
+  zh-TW: Tetra 只為你的帳戶登錄，位置在 HKEY_CURRENT_USER\Software\Classes。關閉時會原樣還原。
+  zh-CN: Tetra 只为你的账户注册，位置在 HKEY_CURRENT_USER\Software\Classes。关闭时会原样还原。
+  de: Tetra registriert sich nur für Ihr Konto unter HKEY_CURRENT_USER\Software\Classes. Beim Ausschalten wird genau der vorherige Zustand wiederhergestellt.
+  es: Tetra se registra solo para su cuenta, en HKEY_CURRENT_USER\Software\Classes. Al desactivarlo se restaura exactamente lo que había.
+  pt-BR: O Tetra se registra só para a sua conta, em HKEY_CURRENT_USER\Software\Classes. Ao desativar, tudo volta exatamente como estava.
+  ja: Tetra は HKEY_CURRENT_USER\Software\Classes に、このアカウントだけを対象に登録します。オフにすると元の状態にそのまま戻ります。
+  ru: Tetra регистрируется только для вашей учетной записи, в HKEY_CURRENT_USER\Software\Classes. Если отключить, все возвращается точно как было.
+  fr: Tetra s'enregistre uniquement pour votre compte, sous HKEY_CURRENT_USER\Software\Classes. Le désactiver remet exactement ce qui était là.
+  ko: Tetra는 HKEY_CURRENT_USER\Software\Classes 아래에 현재 계정에 대해서만 등록됩니다. 끄면 원래 상태 그대로 되돌립니다.
+  th: Tetra ลงทะเบียนเฉพาะบัญชีของคุณ ภายใต้ HKEY_CURRENT_USER\Software\Classes เมื่อปิดใช้งาน ระบบจะคืนค่าเดิมทุกประการ
 onboarding.registry_none:
-  en: "Nothing changes in Windows."
-  zh-TW: "不會變更 Windows 的任何設定。"
-  zh-CN: "不会更改 Windows 的任何设置。"
-  de: "An Windows wird nichts geändert."
-  es: "No se cambia nada en Windows."
-  pt-BR: "Nada muda no Windows."
-  ja: "Windows の設定は何も変わりません。"
-  ru: "В Windows ничего не меняется."
-  fr: "Rien ne change dans Windows."
-  ko: "Windows에서는 아무것도 바뀌지 않습니다."
+  en: Nothing changes in Windows.
+  zh-TW: 不會變更 Windows 的任何設定。
+  zh-CN: 不会更改 Windows 的任何设置。
+  de: An Windows wird nichts geändert.
+  es: No se cambia nada en Windows.
+  pt-BR: Nada muda no Windows.
+  ja: Windows の設定は何も変わりません。
+  ru: В Windows ничего не меняется.
+  fr: Rien ne change dans Windows.
+  ko: Windows에서는 아무것도 바뀌지 않습니다.
+  th: ไม่มีการเปลี่ยนแปลงใน Windows
 onboarding.background_needed:
-  en: "Needed to open folders in Tetra"
-  zh-TW: "用 Tetra 開啟資料夾時必須開著"
-  zh-CN: "用 Tetra 打开文件夹时必须开启"
-  de: "Nötig, um Ordner in Tetra zu öffnen"
-  es: "Necesario para abrir carpetas en Tetra"
-  pt-BR: "Necessário para abrir pastas no Tetra"
-  ja: "フォルダーを Tetra で開くには必要です"
-  ru: "Нужно, чтобы открывать папки в Tetra"
-  fr: "Nécessaire pour ouvrir les dossiers dans Tetra"
-  ko: "Tetra에서 폴더를 열려면 필요합니다"
+  en: Needed to open folders in Tetra
+  zh-TW: 用 Tetra 開啟資料夾時必須開著
+  zh-CN: 用 Tetra 打开文件夹时必须开启
+  de: Nötig, um Ordner in Tetra zu öffnen
+  es: Necesario para abrir carpetas en Tetra
+  pt-BR: Necessário para abrir pastas no Tetra
+  ja: フォルダーを Tetra で開くには必要です
+  ru: Нужно, чтобы открывать папки в Tetra
+  fr: Nécessaire pour ouvrir les dossiers dans Tetra
+  ko: Tetra에서 폴더를 열려면 필요합니다
+  th: จำเป็นสำหรับการเปิดโฟลเดอร์ใน Tetra
 onboarding.pins_title:
-  en: "Bring your Quick access folders"
-  zh-TW: "帶入快速存取的資料夾"
-  zh-CN: "导入快速访问中的文件夹"
-  de: "Ordner aus dem Schnellzugriff übernehmen"
-  es: "Traiga sus carpetas de Acceso rápido"
-  pt-BR: "Traga suas pastas do Acesso rápido"
-  ja: "クイック アクセスのフォルダーを取り込む"
-  ru: "Перенести папки быстрого доступа"
-  fr: "Importer vos dossiers de l'Accès rapide"
-  ko: "빠른 실행 폴더 가져오기"
+  en: Bring your Quick access folders
+  zh-TW: 帶入快速存取的資料夾
+  zh-CN: 导入快速访问中的文件夹
+  de: Ordner aus dem Schnellzugriff übernehmen
+  es: Traiga sus carpetas de Acceso rápido
+  pt-BR: Traga suas pastas do Acesso rápido
+  ja: クイック アクセスのフォルダーを取り込む
+  ru: Перенести папки быстрого доступа
+  fr: Importer vos dossiers de l'Accès rapide
+  ko: 빠른 실행 폴더 가져오기
+  th: นำโฟลเดอร์เข้าถึงด่วนของคุณมาด้วย
 onboarding.pins_desc:
-  en: "Folders pinned in File Explorer, added to your favorites. File Explorer stays as it is."
-  zh-TW: "把檔案總管裡釘選的資料夾加到最愛。檔案總管不會被更動。"
-  zh-CN: "把文件资源管理器中固定的文件夹添加到收藏夹。文件资源管理器不会被改动。"
-  de: "In Datei-Explorer angeheftete Ordner werden zu Ihren Favoriten. Datei-Explorer bleibt, wie er ist."
-  es: "Las carpetas ancladas en el Explorador de archivos se agregan a sus favoritos. El Explorador no cambia."
-  pt-BR: "Pastas fixadas no Explorador de Arquivos entram nos seus favoritos. O Explorador fica como está."
-  ja: "エクスプローラーでピン留めしたフォルダーをお気に入りに追加します。エクスプローラーは変更しません。"
-  ru: "Папки, закрепленные в Проводнике, добавляются в избранное. Проводник остается как есть."
-  fr: "Les dossiers épinglés dans l'Explorateur de fichiers, ajoutés à vos favoris. L'Explorateur de fichiers reste tel quel."
-  ko: "파일 탐색기에 고정한 폴더를 즐겨찾기에 추가합니다. 파일 탐색기는 그대로 유지됩니다."
+  en: Folders pinned in File Explorer, added to your favorites. File Explorer stays as it is.
+  zh-TW: 把檔案總管裡釘選的資料夾加到最愛。檔案總管不會被更動。
+  zh-CN: 把文件资源管理器中固定的文件夹添加到收藏夹。文件资源管理器不会被改动。
+  de: In Datei-Explorer angeheftete Ordner werden zu Ihren Favoriten. Datei-Explorer bleibt, wie er ist.
+  es: Las carpetas ancladas en el Explorador de archivos se agregan a sus favoritos. El Explorador no cambia.
+  pt-BR: Pastas fixadas no Explorador de Arquivos entram nos seus favoritos. O Explorador fica como está.
+  ja: エクスプローラーでピン留めしたフォルダーをお気に入りに追加します。エクスプローラーは変更しません。
+  ru: Папки, закрепленные в Проводнике, добавляются в избранное. Проводник остается как есть.
+  fr: Les dossiers épinglés dans l'Explorateur de fichiers, ajoutés à vos favoris. L'Explorateur de fichiers reste tel quel.
+  ko: 파일 탐색기에 고정한 폴더를 즐겨찾기에 추가합니다. 파일 탐색기는 그대로 유지됩니다.
+  th: โฟลเดอร์ที่ปักหมุดใน File Explorer จะถูกเพิ่มในรายการโปรดของคุณ File Explorer จะไม่เปลี่ยนแปลง
 onboarding.pins_reading:
-  en: "Reading Quick access…"
-  zh-TW: "正在讀取快速存取…"
-  zh-CN: "正在读取快速访问…"
-  de: "Schnellzugriff wird gelesen…"
-  es: "Leyendo Acceso rápido…"
-  pt-BR: "Lendo o Acesso rápido…"
-  ja: "クイック アクセスを読み込んでいます…"
-  ru: "Чтение быстрого доступа…"
-  fr: "Lecture de l'Accès rapide…"
-  ko: "빠른 실행을 읽는 중…"
+  en: Reading Quick access…
+  zh-TW: 正在讀取快速存取…
+  zh-CN: 正在读取快速访问…
+  de: Schnellzugriff wird gelesen…
+  es: Leyendo Acceso rápido…
+  pt-BR: Lendo o Acesso rápido…
+  ja: クイック アクセスを読み込んでいます…
+  ru: Чтение быстрого доступа…
+  fr: Lecture de l'Accès rapide…
+  ko: 빠른 실행을 읽는 중…
+  th: กำลังอ่านเข้าถึงด่วน…
 onboarding.pins_failed:
-  en: "File Explorer's Quick access couldn't be read."
-  zh-TW: "無法讀取檔案總管的快速存取。"
-  zh-CN: "无法读取文件资源管理器的快速访问。"
-  de: "Der Schnellzugriff von Datei-Explorer konnte nicht gelesen werden."
-  es: "No se pudo leer el Acceso rápido del Explorador de archivos."
-  pt-BR: "Não foi possível ler o Acesso rápido do Explorador de Arquivos."
-  ja: "エクスプローラーのクイック アクセスを読み込めませんでした。"
-  ru: "Не удалось прочитать быстрый доступ Проводника."
-  fr: "L'Accès rapide de l'Explorateur de fichiers n'a pas pu être lu."
-  ko: "파일 탐색기의 빠른 실행을 읽을 수 없습니다."
+  en: File Explorer's Quick access couldn't be read.
+  zh-TW: 無法讀取檔案總管的快速存取。
+  zh-CN: 无法读取文件资源管理器的快速访问。
+  de: Der Schnellzugriff von Datei-Explorer konnte nicht gelesen werden.
+  es: No se pudo leer el Acceso rápido del Explorador de archivos.
+  pt-BR: Não foi possível ler o Acesso rápido do Explorador de Arquivos.
+  ja: エクスプローラーのクイック アクセスを読み込めませんでした。
+  ru: Не удалось прочитать быстрый доступ Проводника.
+  fr: L'Accès rapide de l'Explorateur de fichiers n'a pas pu être lu.
+  ko: 파일 탐색기의 빠른 실행을 읽을 수 없습니다.
+  th: อ่านเข้าถึงด่วนของ File Explorer ไม่ได้
+
+# The same section on Linux: the folders bookmarked in the file manager (GTK's bookmarks, shared by
+# GNOME Files, Caja, Nemo and Thunar).
+onboarding.pins_title_linux:
+  en: Bring your bookmarked folders
+  zh-TW: 帶入書籤中的資料夾
+  zh-CN: 导入书签中的文件夹
+  de: Ordner aus den Lesezeichen übernehmen
+  es: Traiga sus carpetas de marcadores
+  pt-BR: Traga as pastas dos seus marcadores
+  ja: ブックマークのフォルダーを取り込む
+  ru: Перенести папки из закладок
+  fr: Importer vos dossiers des signets
+  ko: 북마크한 폴더 가져오기
+  th: นำโฟลเดอร์ที่บุ๊กมาร์กไว้มาด้วย
+onboarding.pins_desc_linux:
+  en: Folders bookmarked in your file manager, added to your favorites. The file manager stays as it is.
+  zh-TW: 把檔案管理員書籤裡的資料夾加到最愛。檔案管理員不會被更動。
+  zh-CN: 把文件管理器书签中的文件夹添加到收藏夹。文件管理器不会被改动。
+  de: Im Dateimanager mit Lesezeichen versehene Ordner werden zu Ihren Favoriten. Der Dateimanager bleibt, wie er ist.
+  es: Las carpetas de los marcadores de su gestor de archivos se agregan a sus favoritos. El gestor no cambia.
+  pt-BR: As pastas dos marcadores do seu gerenciador de arquivos entram nos seus favoritos. O gerenciador fica como está.
+  ja: ファイル マネージャーのブックマークにあるフォルダーをお気に入りに追加します。ファイル マネージャーは変更しません。
+  ru: Папки из закладок файлового менеджера добавляются в избранное. Файловый менеджер остается как есть.
+  fr: Les dossiers des signets de votre gestionnaire de fichiers, ajoutés à vos favoris. Le gestionnaire de fichiers reste tel quel.
+  ko: 파일 관리자 북마크의 폴더를 즐겨찾기에 추가합니다. 파일 관리자는 그대로 유지됩니다.
+  th: โฟลเดอร์ที่บุ๊กมาร์กไว้ในตัวจัดการไฟล์ของคุณจะถูกเพิ่มในรายการโปรด ตัวจัดการไฟล์จะยังคงเหมือนเดิม
+onboarding.pins_reading_linux:
+  en: Reading bookmarks…
+  zh-TW: 正在讀取書籤…
+  zh-CN: 正在读取书签…
+  de: Lesezeichen werden gelesen…
+  es: Leyendo marcadores…
+  pt-BR: Lendo os marcadores…
+  ja: ブックマークを読み込んでいます…
+  ru: Чтение закладок…
+  fr: Lecture des signets…
+  ko: 북마크를 읽는 중…
+  th: กำลังอ่านบุ๊กมาร์ก…
+onboarding.pins_failed_linux:
+  en: The file manager's bookmarks couldn't be read.
+  zh-TW: 無法讀取檔案管理員的書籤。
+  zh-CN: 无法读取文件管理器的书签。
+  de: Die Lesezeichen des Dateimanagers konnten nicht gelesen werden.
+  es: No se pudieron leer los marcadores del gestor de archivos.
+  pt-BR: Não foi possível ler os marcadores do gerenciador de arquivos.
+  ja: ファイル マネージャーのブックマークを読み込めませんでした。
+  ru: Не удалось прочитать закладки файлового менеджера.
+  fr: Les signets du gestionnaire de fichiers n'ont pas pu être lus.
+  ko: 파일 관리자의 북마크를 읽을 수 없습니다.
+  th: ไม่สามารถอ่านบุ๊กมาร์กของตัวจัดการไฟล์ได้
 onboarding.pins_none:
-  en: "Everything pinned there is already in your favorites."
-  zh-TW: "那裡釘選的資料夾都已經在最愛裡了。"
-  zh-CN: "那里固定的文件夹都已经在收藏夹中了。"
-  de: "Alles, was dort angeheftet ist, ist bereits in Ihren Favoriten."
-  es: "Todo lo anclado allí ya está en sus favoritos."
-  pt-BR: "Tudo o que está fixado lá já está nos seus favoritos."
-  ja: "そこにピン留めされたフォルダーはすべてお気に入りにあります。"
-  ru: "Все закрепленное там уже есть в вашем избранном."
-  fr: "Tout ce qui y est épinglé est déjà dans vos favoris."
-  ko: "고정된 폴더는 모두 이미 즐겨찾기에 있습니다."
+  en: Everything pinned there is already in your favorites.
+  zh-TW: 那裡釘選的資料夾都已經在最愛裡了。
+  zh-CN: 那里固定的文件夹都已经在收藏夹中了。
+  de: Alles, was dort angeheftet ist, ist bereits in Ihren Favoriten.
+  es: Todo lo anclado allí ya está en sus favoritos.
+  pt-BR: Tudo o que está fixado lá já está nos seus favoritos.
+  ja: そこにピン留めされたフォルダーはすべてお気に入りにあります。
+  ru: Все закрепленное там уже есть в вашем избранном.
+  fr: Tout ce qui y est épinglé est déjà dans vos favoris.
+  ko: 고정된 폴더는 모두 이미 즐겨찾기에 있습니다.
+  th: ทุกอย่างที่ปักหมุดไว้ที่นั่นอยู่ในรายการโปรดของคุณแล้ว
 onboarding.whats_new_title:
-  en: "New: the welcome page"
-  zh-TW: "新功能：歡迎頁"
-  zh-CN: "新功能：欢迎页"
-  de: "Neu: die Willkommensseite"
-  es: "Novedad: la página de bienvenida"
-  pt-BR: "Novo: a página de boas-vindas"
-  ja: "新機能: ようこそページ"
-  ru: "Новое: страница приветствия"
-  fr: "Nouveau : la page de bienvenue"
-  ko: "새로운 기능: 시작 페이지"
+  en: 'New: the welcome page'
+  zh-TW: 新功能：歡迎頁
+  zh-CN: 新功能：欢迎页
+  de: 'Neu: die Willkommensseite'
+  es: 'Novedad: la página de bienvenida'
+  pt-BR: 'Novo: a página de boas-vindas'
+  ja: '新機能: ようこそページ'
+  ru: 'Новое: страница приветствия'
+  fr: 'Nouveau : la page de bienvenue'
+  ko: '새로운 기능: 시작 페이지'
+  th: 'ใหม่: หน้าต้อนรับ'
 onboarding.whats_new_body:
-  en: "Tell Tetra which file manager you used before, pick a look and where the tabs go, and choose whether Tetra opens your folders."
-  zh-TW: "告訴 Tetra 你之前用的檔案管理工具、選擇外觀與分頁位置，並決定是否用 Tetra 開啟資料夾。"
-  zh-CN: "告诉 Tetra 你之前用的文件管理器、选择外观与标签页位置，并决定是否用 Tetra 打开文件夹。"
-  de: "Sagen Sie Tetra, welchen Dateimanager Sie bisher benutzt haben, wählen Sie das Aussehen und die Position der Registerkarten und ob Tetra Ihre Ordner öffnet."
-  es: "Indique a Tetra qué administrador de archivos usaba, elija una apariencia y dónde van las pestañas, y decida si Tetra abre sus carpetas."
-  pt-BR: "Diga ao Tetra qual gerenciador de arquivos você usava, escolha a aparência e onde ficam as guias, e decida se o Tetra abre suas pastas."
-  ja: "これまでのファイル マネージャーを選び、外観とタブの位置を決めて、フォルダーを Tetra で開くかどうかを選べます。"
-  ru: "Укажите Tetra, каким файловым менеджером вы пользовались раньше, выберите оформление и расположение вкладок и решите, будет ли Tetra открывать ваши папки."
-  fr: "Indiquez à Tetra quel gestionnaire de fichiers vous utilisiez, choisissez une apparence et l'emplacement des onglets, puis décidez si Tetra ouvre vos dossiers."
-  ko: "이전에 사용하던 파일 관리자를 알려 주고, 모양과 탭 위치를 고르고, Tetra에서 폴더를 열지 선택하세요."
+  en: Tell Tetra which file manager you used before, pick a look and where the tabs go, and choose whether Tetra opens your folders.
+  zh-TW: 告訴 Tetra 你之前用的檔案管理工具、選擇外觀與分頁位置，並決定是否用 Tetra 開啟資料夾。
+  zh-CN: 告诉 Tetra 你之前用的文件管理器、选择外观与标签页位置，并决定是否用 Tetra 打开文件夹。
+  de: Sagen Sie Tetra, welchen Dateimanager Sie bisher benutzt haben, wählen Sie das Aussehen und die Position der Registerkarten und ob Tetra Ihre Ordner öffnet.
+  es: Indique a Tetra qué administrador de archivos usaba, elija una apariencia y dónde van las pestañas, y decida si Tetra abre sus carpetas.
+  pt-BR: Diga ao Tetra qual gerenciador de arquivos você usava, escolha a aparência e onde ficam as guias, e decida se o Tetra abre suas pastas.
+  ja: これまでのファイル マネージャーを選び、外観とタブの位置を決めて、フォルダーを Tetra で開くかどうかを選べます。
+  ru: Укажите Tetra, каким файловым менеджером вы пользовались раньше, выберите оформление и расположение вкладок и решите, будет ли Tetra открывать ваши папки.
+  fr: Indiquez à Tetra quel gestionnaire de fichiers vous utilisiez, choisissez une apparence et l'emplacement des onglets, puis décidez si Tetra ouvre vos dossiers.
+  ko: 이전에 사용하던 파일 관리자를 알려 주고, 모양과 탭 위치를 고르고, Tetra에서 폴더를 열지 선택하세요.
+  th: บอก Tetra ว่าก่อนหน้านี้คุณใช้โปรแกรมจัดการไฟล์ใด เลือกรูปลักษณ์และตำแหน่งของแท็บ และเลือกว่าจะให้ Tetra เปิดโฟลเดอร์ของคุณหรือไม่
 onboarding.whats_new_open:
-  en: "Open the welcome page"
-  zh-TW: "開啟歡迎頁"
-  zh-CN: "打开欢迎页"
-  de: "Willkommensseite öffnen"
-  es: "Abrir la página de bienvenida"
-  pt-BR: "Abrir a página de boas-vindas"
-  ja: "ようこそページを開く"
-  ru: "Открыть страницу приветствия"
-  fr: "Ouvrir la page de bienvenue"
-  ko: "시작 페이지 열기"
+  en: Open the welcome page
+  zh-TW: 開啟歡迎頁
+  zh-CN: 打开欢迎页
+  de: Willkommensseite öffnen
+  es: Abrir la página de bienvenida
+  pt-BR: Abrir a página de boas-vindas
+  ja: ようこそページを開く
+  ru: Открыть страницу приветствия
+  fr: Ouvrir la page de bienvenue
+  ko: 시작 페이지 열기
+  th: เปิดหน้าต้อนรับ
 onboarding.settings_title:
-  en: "Welcome page"
-  zh-TW: "歡迎頁"
-  zh-CN: "欢迎页"
-  de: "Willkommensseite"
-  es: "Página de bienvenida"
-  pt-BR: "Página de boas-vindas"
-  ja: "ようこそページ"
-  ru: "Страница приветствия"
-  fr: "Page de bienvenue"
-  ko: "시작 페이지"
+  en: Welcome page
+  zh-TW: 歡迎頁
+  zh-CN: 欢迎页
+  de: Willkommensseite
+  es: Página de bienvenida
+  pt-BR: Página de boas-vindas
+  ja: ようこそページ
+  ru: Страница приветствия
+  fr: Page de bienvenue
+  ko: 시작 페이지
+  th: หน้าต้อนรับ
 onboarding.settings_desc:
-  en: "Where you're coming from, the look, and how Tetra opens folders"
-  zh-TW: "之前用的工具、外觀，以及 Tetra 如何開啟資料夾"
-  zh-CN: "之前用的工具、外观，以及 Tetra 如何打开文件夹"
-  de: "Bisheriger Dateimanager, Aussehen und wie Tetra Ordner öffnet"
-  es: "De dónde viene, la apariencia y cómo abre Tetra las carpetas"
-  pt-BR: "De onde você vem, a aparência e como o Tetra abre pastas"
-  ja: "以前のツール、外観、Tetra でフォルダーを開く方法"
-  ru: "Чем вы пользовались раньше, оформление и способ открытия папок в Tetra"
-  fr: "D'où vous venez, l'apparence et la façon dont Tetra ouvre les dossiers"
-  ko: "이전에 사용하던 도구, 모양, Tetra에서 폴더를 여는 방법"
+  en: Where you're coming from, the look, and how Tetra opens folders
+  zh-TW: 之前用的工具、外觀，以及 Tetra 如何開啟資料夾
+  zh-CN: 之前用的工具、外观，以及 Tetra 如何打开文件夹
+  de: Bisheriger Dateimanager, Aussehen und wie Tetra Ordner öffnet
+  es: De dónde viene, la apariencia y cómo abre Tetra las carpetas
+  pt-BR: De onde você vem, a aparência e como o Tetra abre pastas
+  ja: 以前のツール、外観、Tetra でフォルダーを開く方法
+  ru: Чем вы пользовались раньше, оформление и способ открытия папок в Tetra
+  fr: D'où vous venez, l'apparence et la façon dont Tetra ouvre les dossiers
+  ko: 이전에 사용하던 도구, 모양, Tetra에서 폴더를 여는 방법
+  th: โปรแกรมที่คุณย้ายมา รูปลักษณ์ และวิธีที่ Tetra เปิดโฟลเดอร์
 onboarding.settings_open:
-  en: "Reopen"
-  zh-TW: "重新開啟"
-  zh-CN: "重新打开"
-  de: "Erneut öffnen"
-  es: "Volver a abrir"
-  pt-BR: "Reabrir"
-  ja: "もう一度開く"
-  ru: "Открыть снова"
-  fr: "Rouvrir"
-  ko: "다시 열기"
+  en: Reopen
+  zh-TW: 重新開啟
+  zh-CN: 重新打开
+  de: Erneut öffnen
+  es: Volver a abrir
+  pt-BR: Reabrir
+  ja: もう一度開く
+  ru: Открыть снова
+  fr: Rouvrir
+  ko: 다시 열기
+  th: เปิดอีกครั้ง
+
 # ─── Welcome page (first run's first tab; `onboarding.*` above are its sections)
 welcome.lead:
-  en: "Already set the way most people like it: press Get started. You can change any of it later in Settings."
-  zh-TW: "已經照多數人的習慣選好了，按「開始使用」就好。之後都能在「設定」裡改。"
-  zh-CN: "已经按多数人的习惯选好了，点“开始使用”就好。之后都能在“设置”里改。"
-  de: "Schon so eingestellt, wie es die meisten mögen: Klicken Sie auf „Los geht’s“. Alles lässt sich später in den Einstellungen ändern."
-  es: "Ya está configurado como lo prefiere la mayoría: pulse Empezar. Puede cambiarlo todo más tarde en Configuración."
-  pt-BR: "Já está configurado como a maioria prefere: clique em Começar. Tudo pode ser mudado depois em Configurações."
-  ja: "多くの人に合う設定を選んであります。[始める] を押すだけです。あとから [設定] でいつでも変更できます。"
-  ru: "Уже настроено так, как нравится большинству: нажмите «Начать». Все это можно изменить позже в параметрах."
-  fr: "Déjà réglé comme la plupart des gens l'aiment : appuyez sur Commencer. Vous pourrez tout modifier plus tard dans les Paramètres."
-  ko: "대부분의 사람들이 선호하는 방식으로 이미 설정되어 있습니다. 시작하기를 누르세요. 나중에 설정에서 언제든지 변경할 수 있습니다."
+  en: 'Already set the way most people like it: press Get started. You can change any of it later in Settings.'
+  zh-TW: 已經照多數人的習慣選好了，按「開始使用」就好。之後都能在「設定」裡改。
+  zh-CN: 已经按多数人的习惯选好了，点“开始使用”就好。之后都能在“设置”里改。
+  de: 'Schon so eingestellt, wie es die meisten mögen: Klicken Sie auf „Los geht’s“. Alles lässt sich später in den Einstellungen ändern.'
+  es: 'Ya está configurado como lo prefiere la mayoría: pulse Empezar. Puede cambiarlo todo más tarde en Configuración.'
+  pt-BR: 'Já está configurado como a maioria prefere: clique em Começar. Tudo pode ser mudado depois em Configurações.'
+  ja: 多くの人に合う設定を選んであります。[始める] を押すだけです。あとから [設定] でいつでも変更できます。
+  ru: 'Уже настроено так, как нравится большинству: нажмите «Начать». Все это можно изменить позже в параметрах.'
+  fr: 'Déjà réglé comme la plupart des gens l''aiment : appuyez sur Commencer. Vous pourrez tout modifier plus tard dans les Paramètres.'
+  ko: 대부분의 사람들이 선호하는 방식으로 이미 설정되어 있습니다. 시작하기를 누르세요. 나중에 설정에서 언제든지 변경할 수 있습니다.
+  th: 'ตั้งค่าตามที่คนส่วนใหญ่ชอบไว้แล้ว: กด เริ่มต้นใช้งาน คุณเปลี่ยนค่าใดก็ได้ภายหลังในการตั้งค่า'
 welcome.start:
-  en: "Get started"
-  zh-TW: "開始使用"
-  zh-CN: "开始使用"
-  de: "Los geht’s"
-  es: "Empezar"
-  pt-BR: "Começar"
-  ja: "始める"
-  ru: "Начать"
-  fr: "Commencer"
-  ko: "시작하기"
+  en: Get started
+  zh-TW: 開始使用
+  zh-CN: 开始使用
+  de: Los geht’s
+  es: Empezar
+  pt-BR: Começar
+  ja: 始める
+  ru: Начать
+  fr: Commencer
+  ko: 시작하기
+  th: เริ่มต้นใช้งาน
 welcome.customize:
-  en: "Customize"
-  zh-TW: "自訂"
-  zh-CN: "自定义"
-  de: "Anpassen"
-  es: "Personalizar"
-  pt-BR: "Personalizar"
-  ja: "カスタマイズ"
-  ru: "Настроить"
-  fr: "Personnaliser"
-  ko: "사용자 지정"
+  en: Customize
+  zh-TW: 自訂
+  zh-CN: 自定义
+  de: Anpassen
+  es: Personalizar
+  pt-BR: Personalizar
+  ja: カスタマイズ
+  ru: Настроить
+  fr: Personnaliser
+  ko: 사용자 지정
+  th: กำหนดเอง
 welcome.sum_source:
-  en: "Coming from"
-  zh-TW: "之前用的工具"
-  zh-CN: "之前用的工具"
-  de: "Bisher benutzt"
-  es: "Viene de"
-  pt-BR: "Vindo de"
-  ja: "以前のツール"
-  ru: "Вы пришли из"
-  fr: "Vous venez de"
-  ko: "이전 도구"
+  en: Coming from
+  zh-TW: 之前用的工具
+  zh-CN: 之前用的工具
+  de: Bisher benutzt
+  es: Viene de
+  pt-BR: Vindo de
+  ja: 以前のツール
+  ru: Вы пришли из
+  fr: Vous venez de
+  ko: 이전 도구
+  th: ย้ายมาจาก
 welcome.sum_look:
-  en: "Look"
-  zh-TW: "外觀"
-  zh-CN: "外观"
-  de: "Aussehen"
-  es: "Apariencia"
-  pt-BR: "Aparência"
-  ja: "外観"
-  ru: "Оформление"
-  fr: "Apparence"
-  ko: "모양"
+  en: Look
+  zh-TW: 外觀
+  zh-CN: 外观
+  de: Aussehen
+  es: Apariencia
+  pt-BR: Aparência
+  ja: 外観
+  ru: Оформление
+  fr: Apparence
+  ko: 모양
+  th: รูปลักษณ์
 welcome.sum_connect:
-  en: "Opening folders"
-  zh-TW: "開啟資料夾"
-  zh-CN: "打开文件夹"
-  de: "Ordner öffnen"
-  es: "Abrir carpetas"
-  pt-BR: "Abrir pastas"
-  ja: "フォルダーを開く"
-  ru: "Открытие папок"
-  fr: "Ouverture des dossiers"
-  ko: "폴더 열기"
+  en: Opening folders
+  zh-TW: 開啟資料夾
+  zh-CN: 打开文件夹
+  de: Ordner öffnen
+  es: Abrir carpetas
+  pt-BR: Abrir pastas
+  ja: フォルダーを開く
+  ru: Открытие папок
+  fr: Ouverture des dossiers
+  ko: 폴더 열기
+  th: การเปิดโฟลเดอร์
 welcome.sum_pins:
-  en: "Quick access"
-  zh-TW: "快速存取"
-  zh-CN: "快速访问"
-  de: "Schnellzugriff"
-  es: "Acceso rápido"
-  pt-BR: "Acesso rápido"
-  ja: "クイック アクセス"
-  ru: "Быстрый доступ"
-  fr: "Accès rapide"
-  ko: "빠른 실행"
+  en: Quick access
+  zh-TW: 快速存取
+  zh-CN: 快速访问
+  de: Schnellzugriff
+  es: Acceso rápido
+  pt-BR: Acesso rápido
+  ja: クイック アクセス
+  ru: Быстрый доступ
+  fr: Accès rapide
+  ko: 빠른 실행
+  th: เข้าถึงด่วน
 welcome.source_arke:
-  en: "Tetra as it is"
-  zh-TW: "維持 Tetra 的設定"
-  zh-CN: "保持 Tetra 的设置"
-  de: "Tetra, wie es ist"
-  es: "Tetra tal como está"
-  pt-BR: "O Tetra como está"
-  ja: "Tetra のまま"
-  ru: "Tetra как есть"
-  fr: "Tetra tel quel"
-  ko: "Tetra 그대로"
+  en: Tetra as it is
+  zh-TW: 維持 Tetra 的設定
+  zh-CN: 保持 Tetra 的设置
+  de: Tetra, wie es ist
+  es: Tetra tal como está
+  pt-BR: O Tetra como está
+  ja: Tetra のまま
+  ru: Tetra как есть
+  fr: Tetra tel quel
+  ko: Tetra 그대로
+  th: Tetra ตามค่าเดิม
 welcome.source_keep:
-  en: "Tetra's settings stay as they are."
-  zh-TW: "Tetra 的設定維持不變。"
-  zh-CN: "Tetra 的设置保持不变。"
-  de: "Die Einstellungen von Tetra bleiben, wie sie sind."
-  es: "La configuración de Tetra se queda como está."
-  pt-BR: "As configurações do Tetra ficam como estão."
-  ja: "Tetra の設定はそのままです。"
-  ru: "Параметры Tetra остаются как есть."
-  fr: "Les paramètres d'Tetra restent inchangés."
-  ko: "Tetra의 설정은 그대로 유지됩니다."
+  en: Tetra's settings stay as they are.
+  zh-TW: Tetra 的設定維持不變。
+  zh-CN: Tetra 的设置保持不变。
+  de: Die Einstellungen von Tetra bleiben, wie sie sind.
+  es: La configuración de Tetra se queda como está.
+  pt-BR: As configurações do Tetra ficam como estão.
+  ja: Tetra の設定はそのままです。
+  ru: Параметры Tetra остаются как есть.
+  fr: Les paramètres de Tetra restent inchangés.
+  ko: Tetra의 설정은 그대로 유지됩니다.
+  th: การตั้งค่าของ Tetra จะไม่เปลี่ยนแปลง
 welcome.source_sub_one:
-  en: "1 setting is set the way it works there"
-  zh-TW: "%{count} 項設定改成那邊的習慣"
-  zh-CN: "%{count} 项设置改为那边的习惯"
-  de: "1 Einstellung wird so gesetzt, wie es dort funktioniert"
-  es: "1 ajuste se configura como funciona allí"
-  pt-BR: "1 configuração fica como funciona lá"
-  ja: "%{count} 個の設定をそのツールに合わせます"
-  ru: "1 параметр настроен так, как это работает там"
-  fr: "1 paramètre est réglé comme dans ce programme"
-  ko: "설정 1개를 해당 도구에 맞춥니다"
+  en: 1 setting is set the way it works there
+  zh-TW: '%{count} 項設定改成那邊的習慣'
+  zh-CN: '%{count} 项设置改为那边的习惯'
+  de: 1 Einstellung wird so gesetzt, wie es dort funktioniert
+  es: 1 ajuste se configura como funciona allí
+  pt-BR: 1 configuração fica como funciona lá
+  ja: '%{count} 個の設定をそのツールに合わせます'
+  ru: 1 параметр настроен так, как это работает там
+  fr: 1 paramètre est réglé comme dans ce programme
+  ko: 설정 1개를 해당 도구에 맞춥니다
+  th: ตั้งค่า 1 รายการให้ทำงานแบบเดียวกับที่นั่น
 welcome.source_sub_other:
-  en: "%{count} settings are set the way it works there"
-  zh-TW: "%{count} 項設定改成那邊的習慣"
-  zh-CN: "%{count} 项设置改为那边的习惯"
-  de: "%{count} Einstellungen werden so gesetzt, wie es dort funktioniert"
-  es: "%{count} ajustes se configuran como funciona allí"
-  pt-BR: "%{count} configurações ficam como funciona lá"
-  ja: "%{count} 個の設定をそのツールに合わせます"
-  ru: "Параметров, настроенных так, как это работает там: %{count}"
-  fr: "%{count} paramètres sont réglés comme dans ce programme"
-  ko: "설정 %{count}개를 해당 도구에 맞춥니다"
+  en: '%{count} settings are set the way it works there'
+  zh-TW: '%{count} 項設定改成那邊的習慣'
+  zh-CN: '%{count} 项设置改为那边的习惯'
+  de: '%{count} Einstellungen werden so gesetzt, wie es dort funktioniert'
+  es: '%{count} ajustes se configuran como funciona allí'
+  pt-BR: '%{count} configurações ficam como funciona lá'
+  ja: '%{count} 個の設定をそのツールに合わせます'
+  ru: 'Параметров, настроенных так, как это работает там: %{count}'
+  fr: '%{count} paramètres sont réglés comme dans ce programme'
+  ko: 설정 %{count}개를 해당 도구에 맞춥니다
+  th: ตั้งค่า %{count} รายการให้ทำงานแบบเดียวกับที่นั่น
 welcome.pins_nothing:
-  en: "No folders to bring in"
-  zh-TW: "沒有要帶入的資料夾"
-  zh-CN: "没有要导入的文件夹"
-  de: "Keine Ordner zu übernehmen"
-  es: "No hay carpetas que traer"
-  pt-BR: "Nenhuma pasta para trazer"
-  ja: "取り込むフォルダーはありません"
-  ru: "Нет папок для переноса"
-  fr: "Aucun dossier à importer"
-  ko: "가져올 폴더가 없습니다"
+  en: No folders to bring in
+  zh-TW: 沒有要帶入的資料夾
+  zh-CN: 没有要导入的文件夹
+  de: Keine Ordner zu übernehmen
+  es: No hay carpetas que traer
+  pt-BR: Nenhuma pasta para trazer
+  ja: 取り込むフォルダーはありません
+  ru: Нет папок для переноса
+  fr: Aucun dossier à importer
+  ko: 가져올 폴더가 없습니다
+  th: ไม่มีโฟลเดอร์ให้นำเข้า
 welcome.pins_value_one:
-  en: "Bring 1 pinned folder to your favorites"
-  zh-TW: "帶入 %{count} 個釘選資料夾到最愛"
-  zh-CN: "导入 %{count} 个固定的文件夹到收藏夹"
-  de: "1 angehefteten Ordner zu den Favoriten übernehmen"
-  es: "Traer 1 carpeta anclada a sus favoritos"
-  pt-BR: "Trazer 1 pasta fixada para os favoritos"
-  ja: "ピン留めしたフォルダー %{count} 個をお気に入りに取り込む"
-  ru: "Перенести 1 закрепленную папку в избранное"
-  fr: "Importer 1 dossier épinglé dans vos favoris"
-  ko: "고정된 폴더 1개를 즐겨찾기로 가져오기"
+  en: Bring 1 pinned folder to your favorites
+  zh-TW: 帶入 %{count} 個釘選資料夾到最愛
+  zh-CN: 导入 %{count} 个固定的文件夹到收藏夹
+  de: 1 angehefteten Ordner zu den Favoriten übernehmen
+  es: Traer 1 carpeta anclada a sus favoritos
+  pt-BR: Trazer 1 pasta fixada para os favoritos
+  ja: ピン留めしたフォルダー %{count} 個をお気に入りに取り込む
+  ru: Перенести 1 закрепленную папку в избранное
+  fr: Importer 1 dossier épinglé dans vos favoris
+  ko: 고정된 폴더 1개를 즐겨찾기로 가져오기
+  th: นำโฟลเดอร์ที่ปักหมุด 1 โฟลเดอร์เข้าสู่รายการโปรด
 welcome.pins_value_other:
-  en: "Bring %{count} pinned folders to your favorites"
-  zh-TW: "帶入 %{count} 個釘選資料夾到最愛"
-  zh-CN: "导入 %{count} 个固定的文件夹到收藏夹"
-  de: "%{count} angeheftete Ordner zu den Favoriten übernehmen"
-  es: "Traer %{count} carpetas ancladas a sus favoritos"
-  pt-BR: "Trazer %{count} pastas fixadas para os favoritos"
-  ja: "ピン留めしたフォルダー %{count} 個をお気に入りに取り込む"
-  ru: "Перенести закрепленные папки в избранное: %{count}"
-  fr: "Importer %{count} dossiers épinglés dans vos favoris"
-  ko: "고정된 폴더 %{count}개를 즐겨찾기로 가져오기"
+  en: Bring %{count} pinned folders to your favorites
+  zh-TW: 帶入 %{count} 個釘選資料夾到最愛
+  zh-CN: 导入 %{count} 个固定的文件夹到收藏夹
+  de: '%{count} angeheftete Ordner zu den Favoriten übernehmen'
+  es: Traer %{count} carpetas ancladas a sus favoritos
+  pt-BR: Trazer %{count} pastas fixadas para os favoritos
+  ja: ピン留めしたフォルダー %{count} 個をお気に入りに取り込む
+  ru: 'Перенести закрепленные папки в избранное: %{count}'
+  fr: Importer %{count} dossiers épinglés dans vos favoris
+  ko: 고정된 폴더 %{count}개를 즐겨찾기로 가져오기
+  th: นำโฟลเดอร์ที่ปักหมุด %{count} โฟลเดอร์เข้าสู่รายการโปรด
 welcome.pins_sub:
-  en: "%{names}. File Explorer stays as it is."
-  zh-TW: "%{names}；檔案總管不會被更動。"
-  zh-CN: "%{names}；文件资源管理器不会被改动。"
-  de: "%{names}. Datei-Explorer bleibt, wie er ist."
-  es: "%{names}. El Explorador no cambia."
-  pt-BR: "%{names}. O Explorador fica como está."
-  ja: "%{names}。エクスプローラーは変更しません。"
-  ru: "%{names}. Проводник остается как есть."
-  fr: "%{names}. L'Explorateur de fichiers reste tel quel."
-  ko: "%{names}. 파일 탐색기는 그대로 유지됩니다."
+  en: '%{names}. File Explorer stays as it is.'
+  zh-TW: '%{names}；檔案總管不會被更動。'
+  zh-CN: '%{names}；文件资源管理器不会被改动。'
+  de: '%{names}. Datei-Explorer bleibt, wie er ist.'
+  es: '%{names}. El Explorador no cambia.'
+  pt-BR: '%{names}. O Explorador fica como está.'
+  ja: '%{names}。エクスプローラーは変更しません。'
+  ru: '%{names}. Проводник остается как есть.'
+  fr: '%{names}. L''Explorateur de fichiers reste tel quel.'
+  ko: '%{names}. 파일 탐색기는 그대로 유지됩니다.'
+  th: '%{names} File Explorer จะไม่เปลี่ยนแปลง'
+welcome.pins_sub_linux:
+  en: '%{names}. The file manager stays as it is.'
+  zh-TW: '%{names}；檔案管理員不會被更動。'
+  zh-CN: '%{names}；文件管理器不会被改动。'
+  de: '%{names}. Der Dateimanager bleibt, wie er ist.'
+  es: '%{names}. El gestor de archivos no cambia.'
+  pt-BR: '%{names}. O gerenciador de arquivos fica como está.'
+  ja: '%{names}。ファイル マネージャーは変更しません。'
+  ru: '%{names}. Файловый менеджер остается как есть.'
+  fr: '%{names}. Le gestionnaire de fichiers reste tel quel.'
+  ko: '%{names}. 파일 관리자는 그대로 유지됩니다.'
+  th: '%{names} ตัวจัดการไฟล์จะยังคงเหมือนเดิม'
+welcome.sum_pins_linux:
+  en: Bookmarks
+  zh-TW: 書籤
+  zh-CN: 书签
+  de: Lesezeichen
+  es: Marcadores
+  pt-BR: Marcadores
+  ja: ブックマーク
+  ru: Закладки
+  fr: Signets
+  ko: 북마크
+  th: บุ๊กมาร์ก
 welcome.will_title:
-  en: "Get started will:"
-  zh-TW: "按「開始使用」會："
-  zh-CN: "点击“开始使用”会："
-  de: "„Los geht’s“ wird:"
-  es: "Empezar hará lo siguiente:"
-  pt-BR: "Começar vai:"
-  ja: "[始める] で次のようになります:"
-  ru: "При нажатии «Начать»:"
-  fr: "« Commencer » va :"
-  ko: "시작하기를 누르면:"
+  en: 'Get started will:'
+  zh-TW: 按「開始使用」會：
+  zh-CN: 点击“开始使用”会：
+  de: '„Los geht’s“ wird:'
+  es: 'Empezar hará lo siguiente:'
+  pt-BR: 'Começar vai:'
+  ja: '[始める] で次のようになります:'
+  ru: 'При нажатии «Начать»:'
+  fr: '« Commencer » va :'
+  ko: '시작하기를 누르면:'
+  th: 'เมื่อกด เริ่มต้นใช้งาน จะ:'
 welcome.will_nothing:
-  en: "Get started changes nothing: every setting stays as it is."
-  zh-TW: "按「開始使用」不會變更任何設定。"
-  zh-CN: "点击“开始使用”不会更改任何设置。"
-  de: "„Los geht’s“ ändert nichts: Alle Einstellungen bleiben, wie sie sind."
-  es: "Empezar no cambia nada: toda la configuración se queda como está."
-  pt-BR: "Começar não muda nada: todas as configurações ficam como estão."
-  ja: "[始める] を押しても設定は何も変わりません。"
-  ru: "«Начать» ничего не изменит: все параметры остаются как есть."
-  fr: "« Commencer » ne change rien : chaque paramètre reste tel quel."
-  ko: "시작하기를 눌러도 아무것도 바뀌지 않습니다. 모든 설정이 그대로 유지됩니다."
+  en: 'Get started changes nothing: every setting stays as it is.'
+  zh-TW: 按「開始使用」不會變更任何設定。
+  zh-CN: 点击“开始使用”不会更改任何设置。
+  de: '„Los geht’s“ ändert nichts: Alle Einstellungen bleiben, wie sie sind.'
+  es: 'Empezar no cambia nada: toda la configuración se queda como está.'
+  pt-BR: 'Começar não muda nada: todas as configurações ficam como estão.'
+  ja: '[始める] を押しても設定は何も変わりません。'
+  ru: '«Начать» ничего не изменит: все параметры остаются как есть.'
+  fr: '« Commencer » ne change rien : chaque paramètre reste tel quel.'
+  ko: 시작하기를 눌러도 아무것도 바뀌지 않습니다. 모든 설정이 그대로 유지됩니다.
+  th: 'เริ่มต้นใช้งานไม่เปลี่ยนแปลงอะไร: ทุกการตั้งค่าจะคงเดิม'
 welcome.will_preset_one:
-  en: "Set 1 setting the way %{program} works"
-  zh-TW: "把 %{count} 項設定改成 %{program} 的習慣"
-  zh-CN: "把 %{count} 项设置改为 %{program} 的习惯"
-  de: "1 Einstellung so setzen, wie %{program} arbeitet"
-  es: "Configurar 1 ajuste como funciona %{program}"
-  pt-BR: "Ajustar 1 configuração como o %{program} funciona"
-  ja: "%{count} 個の設定を %{program} に合わせる"
-  ru: "Будет настроен 1 параметр так, как работает %{program}"
-  fr: "Régler 1 paramètre comme le fait %{program}"
-  ko: "설정 1개를 %{program}에 맞추기"
+  en: Set 1 setting the way %{program} works
+  zh-TW: 把 %{count} 項設定改成 %{program} 的習慣
+  zh-CN: 把 %{count} 项设置改为 %{program} 的习惯
+  de: 1 Einstellung so setzen, wie %{program} arbeitet
+  es: Configurar 1 ajuste como funciona %{program}
+  pt-BR: Ajustar 1 configuração como o %{program} funciona
+  ja: '%{count} 個の設定を %{program} に合わせる'
+  ru: Будет настроен 1 параметр так, как работает %{program}
+  fr: Régler 1 paramètre comme le fait %{program}
+  ko: 설정 1개를 %{program}에 맞추기
+  th: ตั้งค่า 1 รายการให้ทำงานแบบ %{program}
 welcome.will_preset_other:
-  en: "Set %{count} settings the way %{program} works"
-  zh-TW: "把 %{count} 項設定改成 %{program} 的習慣"
-  zh-CN: "把 %{count} 项设置改为 %{program} 的习惯"
-  de: "%{count} Einstellungen so setzen, wie %{program} arbeitet"
-  es: "Configurar %{count} ajustes como funciona %{program}"
-  pt-BR: "Ajustar %{count} configurações como o %{program} funciona"
-  ja: "%{count} 個の設定を %{program} に合わせる"
-  ru: "Будут настроены параметры (%{count}) так, как работает %{program}"
-  fr: "Régler %{count} paramètres comme le fait %{program}"
-  ko: "설정 %{count}개를 %{program}에 맞추기"
+  en: Set %{count} settings the way %{program} works
+  zh-TW: 把 %{count} 項設定改成 %{program} 的習慣
+  zh-CN: 把 %{count} 项设置改为 %{program} 的习惯
+  de: '%{count} Einstellungen so setzen, wie %{program} arbeitet'
+  es: Configurar %{count} ajustes como funciona %{program}
+  pt-BR: Ajustar %{count} configurações como o %{program} funciona
+  ja: '%{count} 個の設定を %{program} に合わせる'
+  ru: Будут настроены параметры (%{count}) так, как работает %{program}
+  fr: Régler %{count} paramètres comme le fait %{program}
+  ko: 설정 %{count}개를 %{program}에 맞추기
+  th: ตั้งค่า %{count} รายการให้ทำงานแบบ %{program}
 welcome.will_setting:
-  en: "%{name}: %{value}"
-  zh-TW: "%{name}：%{value}"
-  zh-CN: "%{name}：%{value}"
-  de: "%{name}: %{value}"
-  es: "%{name}: %{value}"
-  pt-BR: "%{name}: %{value}"
-  ja: "%{name}: %{value}"
-  ru: "%{name}: %{value}"
-  fr: "%{name} : %{value}"
-  ko: "%{name}: %{value}"
+  en: '%{name}: %{value}'
+  zh-TW: '%{name}：%{value}'
+  zh-CN: '%{name}：%{value}'
+  de: '%{name}: %{value}'
+  es: '%{name}: %{value}'
+  pt-BR: '%{name}: %{value}'
+  ja: '%{name}: %{value}'
+  ru: '%{name}: %{value}'
+  fr: '%{name} : %{value}'
+  ko: '%{name}: %{value}'
+  th: '%{name}: %{value}'
 welcome.will_pins_one:
-  en: "Add 1 folder to your favorites"
-  zh-TW: "把 %{count} 個資料夾加到最愛"
-  zh-CN: "把 %{count} 个文件夹添加到收藏夹"
-  de: "1 Ordner zu den Favoriten hinzufügen"
-  es: "Agregar 1 carpeta a sus favoritos"
-  pt-BR: "Adicionar 1 pasta aos favoritos"
-  ja: "%{count} 個のフォルダーをお気に入りに追加する"
-  ru: "В избранное будет добавлена 1 папка"
-  fr: "Ajouter 1 dossier à vos favoris"
-  ko: "폴더 1개를 즐겨찾기에 추가"
+  en: Add 1 folder to your favorites
+  zh-TW: 把 %{count} 個資料夾加到最愛
+  zh-CN: 把 %{count} 个文件夹添加到收藏夹
+  de: 1 Ordner zu den Favoriten hinzufügen
+  es: Agregar 1 carpeta a sus favoritos
+  pt-BR: Adicionar 1 pasta aos favoritos
+  ja: '%{count} 個のフォルダーをお気に入りに追加する'
+  ru: В избранное будет добавлена 1 папка
+  fr: Ajouter 1 dossier à vos favoris
+  ko: 폴더 1개를 즐겨찾기에 추가
+  th: เพิ่ม 1 โฟลเดอร์ในรายการโปรดของคุณ
 welcome.will_pins_other:
-  en: "Add %{count} folders to your favorites"
-  zh-TW: "把 %{count} 個資料夾加到最愛"
-  zh-CN: "把 %{count} 个文件夹添加到收藏夹"
-  de: "%{count} Ordner zu den Favoriten hinzufügen"
-  es: "Agregar %{count} carpetas a sus favoritos"
-  pt-BR: "Adicionar %{count} pastas aos favoritos"
-  ja: "%{count} 個のフォルダーをお気に入りに追加する"
-  ru: "В избранное будут добавлены папки: %{count}"
-  fr: "Ajouter %{count} dossiers à vos favoris"
-  ko: "폴더 %{count}개를 즐겨찾기에 추가"
+  en: Add %{count} folders to your favorites
+  zh-TW: 把 %{count} 個資料夾加到最愛
+  zh-CN: 把 %{count} 个文件夹添加到收藏夹
+  de: '%{count} Ordner zu den Favoriten hinzufügen'
+  es: Agregar %{count} carpetas a sus favoritos
+  pt-BR: Adicionar %{count} pastas aos favoritos
+  ja: '%{count} 個のフォルダーをお気に入りに追加する'
+  ru: 'В избранное будут добавлены папки: %{count}'
+  fr: Ajouter %{count} dossiers à vos favoris
+  ko: 폴더 %{count}개를 즐겨찾기에 추가
+  th: เพิ่ม %{count} โฟลเดอร์ในรายการโปรดของคุณ
 welcome.tip:
-  en: "You can open the welcome page again in Settings › About and updates."
-  zh-TW: "之後可以在 設定 › 關於與更新 重新開啟歡迎頁。"
-  zh-CN: "之后可以在 设置 › 关于与更新 重新打开欢迎页。"
-  de: "Sie können die Willkommensseite unter Einstellungen › Info und Updates erneut öffnen."
-  es: "Puede volver a abrir la página de bienvenida en Configuración › Acerca de y actualizaciones."
-  pt-BR: "Você pode abrir a página de boas-vindas de novo em Configurações › Sobre e atualizações."
-  ja: "ようこそページは [設定] › [バージョン情報と更新] からもう一度開けます。"
-  ru: "Страницу приветствия можно открыть снова: Параметры › О программе и обновления."
-  fr: "Vous pouvez rouvrir la page de bienvenue dans Paramètres › À propos et mises à jour."
-  ko: "시작 페이지는 설정 › 정보 및 업데이트에서 다시 열 수 있습니다."
+  en: You can open the welcome page again in Settings › About and updates.
+  zh-TW: 之後可以在 設定 › 關於與更新 重新開啟歡迎頁。
+  zh-CN: 之后可以在 设置 › 关于与更新 重新打开欢迎页。
+  de: Sie können die Willkommensseite unter Einstellungen › Info und Updates erneut öffnen.
+  es: Puede volver a abrir la página de bienvenida en Configuración › Acerca de y actualizaciones.
+  pt-BR: Você pode abrir a página de boas-vindas de novo em Configurações › Sobre e atualizações.
+  ja: ようこそページは [設定] › [バージョン情報と更新] からもう一度開けます。
+  ru: 'Страницу приветствия можно открыть снова: Параметры › О программе и обновления.'
+  fr: Vous pouvez rouvrir la page de bienvenue dans Paramètres › À propos et mises à jour.
+  ko: 시작 페이지는 설정 › 정보 및 업데이트에서 다시 열 수 있습니다.
+  th: คุณเปิดหน้าต้อนรับอีกครั้งได้ใน การตั้งค่า › เกี่ยวกับและการอัปเดต
 welcome.pins_available_one:
-  en: "1 pinned folder can be brought in"
-  zh-TW: "有 %{count} 個釘選資料夾可以帶入"
-  zh-CN: "有 %{count} 个固定的文件夹可以导入"
-  de: "1 angehefteter Ordner kann übernommen werden"
-  es: "Se puede traer 1 carpeta anclada"
-  pt-BR: "1 pasta fixada pode ser trazida"
-  ja: "取り込めるピン留めフォルダーが %{count} 個あります"
-  ru: "Можно перенести 1 закрепленную папку"
-  fr: "1 dossier épinglé peut être importé"
-  ko: "가져올 수 있는 고정 폴더가 1개 있습니다"
+  en: 1 pinned folder can be brought in
+  zh-TW: 有 %{count} 個釘選資料夾可以帶入
+  zh-CN: 有 %{count} 个固定的文件夹可以导入
+  de: 1 angehefteter Ordner kann übernommen werden
+  es: Se puede traer 1 carpeta anclada
+  pt-BR: 1 pasta fixada pode ser trazida
+  ja: 取り込めるピン留めフォルダーが %{count} 個あります
+  ru: Можно перенести 1 закрепленную папку
+  fr: 1 dossier épinglé peut être importé
+  ko: 가져올 수 있는 고정 폴더가 1개 있습니다
+  th: มีโฟลเดอร์ที่ปักหมุด 1 โฟลเดอร์ที่นำเข้าได้
 welcome.pins_available_other:
-  en: "%{count} pinned folders can be brought in"
-  zh-TW: "有 %{count} 個釘選資料夾可以帶入"
-  zh-CN: "有 %{count} 个固定的文件夹可以导入"
-  de: "%{count} angeheftete Ordner können übernommen werden"
-  es: "Se pueden traer %{count} carpetas ancladas"
-  pt-BR: "%{count} pastas fixadas podem ser trazidas"
-  ja: "取り込めるピン留めフォルダーが %{count} 個あります"
-  ru: "Можно перенести закрепленные папки: %{count}"
-  fr: "%{count} dossiers épinglés peuvent être importés"
-  ko: "가져올 수 있는 고정 폴더가 %{count}개 있습니다"
+  en: '%{count} pinned folders can be brought in'
+  zh-TW: 有 %{count} 個釘選資料夾可以帶入
+  zh-CN: 有 %{count} 个固定的文件夹可以导入
+  de: '%{count} angeheftete Ordner können übernommen werden'
+  es: Se pueden traer %{count} carpetas ancladas
+  pt-BR: '%{count} pastas fixadas podem ser trazidas'
+  ja: 取り込めるピン留めフォルダーが %{count} 個あります
+  ru: 'Можно перенести закрепленные папки: %{count}'
+  fr: '%{count} dossiers épinglés peuvent être importés'
+  ko: 가져올 수 있는 고정 폴더가 %{count}개 있습니다
+  th: มีโฟลเดอร์ที่ปักหมุด %{count} โฟลเดอร์ที่นำเข้าได้
 welcome.pins_group:
   en: "Put the ticked folders in this favorites group"
   zh-TW: "把勾選的資料夾放進這個最愛群組"
@@ -1459,124 +1682,136 @@ welcome.pins_group:
   ru: "Отмеченные папки поместить в эту группу избранного"
   fr: "Mettre les dossiers cochés dans ce groupe de favoris"
   ko: "체크한 폴더를 이 즐겨찾기 그룹에 넣기"
+  th: ใส่โฟลเดอร์ที่ติ๊กไว้ในกลุ่มรายการโปรดนี้
 welcome.pins_group_none:
-  en: "No group"
-  zh-TW: "不分組"
-  zh-CN: "不分组"
-  de: "Keine Gruppe"
-  es: "Sin grupo"
-  pt-BR: "Sem grupo"
-  ja: "グループなし"
-  ru: "Без группы"
-  fr: "Aucun groupe"
-  ko: "그룹 없음"
+  en: No group
+  zh-TW: 不分組
+  zh-CN: 不分组
+  de: Keine Gruppe
+  es: Sin grupo
+  pt-BR: Sem grupo
+  ja: グループなし
+  ru: Без группы
+  fr: Aucun groupe
+  ko: 그룹 없음
+  th: ไม่มีกลุ่ม
 welcome.features_title:
-  en: "What Tetra adds"
-  zh-TW: "Tetra 的特色"
-  zh-CN: "Tetra 的特色"
-  de: "Was Tetra hinzufügt"
-  es: "Lo que añade Tetra"
-  pt-BR: "O que o Tetra adiciona"
-  ja: "Tetra が加えるもの"
-  ru: "Что добавляет Tetra"
-  fr: "Ce que Tetra ajoute"
-  ko: "Tetra가 더하는 것"
+  en: What Tetra adds
+  zh-TW: Tetra 的特色
+  zh-CN: Tetra 的特色
+  de: Was Tetra hinzufügt
+  es: Lo que añade Tetra
+  pt-BR: O que o Tetra adiciona
+  ja: Tetra が加えるもの
+  ru: Что добавляет Tetra
+  fr: Ce que Tetra ajoute
+  ko: Tetra가 더하는 것
+  th: สิ่งที่ Tetra เพิ่มเข้ามา
 welcome.feature_panes:
-  en: "Up to four panes"
-  zh-TW: "最多四個窗格"
-  zh-CN: "最多四个窗格"
-  de: "Bis zu vier Bereiche"
-  es: "Hasta cuatro paneles"
-  pt-BR: "Até quatro painéis"
-  ja: "最大4ペイン"
-  ru: "До четырех панелей"
-  fr: "Jusqu'à quatre volets"
-  ko: "최대 4칸 분할"
+  en: Up to four panes
+  zh-TW: 最多四個窗格
+  zh-CN: 最多四个窗格
+  de: Bis zu vier Bereiche
+  es: Hasta cuatro paneles
+  pt-BR: Até quatro painéis
+  ja: 最大4ペイン
+  ru: До четырех панелей
+  fr: Jusqu'à quatre volets
+  ko: 최대 4칸 분할
+  th: สูงสุดสี่บานหน้าต่าง
 welcome.feature_panes_desc:
-  en: "One tab can hold 1, 2 side by side, 2 stacked, 2×2 or 3 panes, each with its own folder."
-  zh-TW: "一個分頁可放 1、左右 2、上下 2、2×2 或 3 個窗格，各自顯示不同資料夾。"
-  zh-CN: "一个标签页可放 1、左右 2、上下 2、2×2 或 3 个窗格，各自显示不同文件夹。"
-  de: "Ein Tab kann 1, 2 nebeneinander, 2 übereinander, 2×2 oder 3 Bereiche halten, jeder mit eigenem Ordner."
-  es: "Una pestaña puede tener 1, 2 lado a lado, 2 apilados, 2×2 o 3 paneles, cada uno con su carpeta."
-  pt-BR: "Uma guia pode ter 1, 2 lado a lado, 2 empilhados, 2×2 ou 3 painéis, cada um com sua pasta."
-  ja: "1タブに1、横2、縦2、2×2、3ペインを置け、それぞれ別のフォルダーを表示できます。"
-  ru: "Одна вкладка может держать 1, 2 рядом, 2 друг над другом, 2×2 или 3 панели, каждая со своей папкой."
-  fr: "Un onglet peut contenir 1, 2 côte à côte, 2 empilés, 2×2 ou 3 volets, chacun avec son dossier."
-  ko: "한 탭에 1칸, 가로 2칸, 세로 2칸, 2×2, 3칸을 두고 각각 다른 폴더를 볼 수 있습니다."
+  en: One tab can hold 1, 2 side by side, 2 stacked, 2×2 or 3 panes, each with its own folder.
+  zh-TW: 一個分頁可放 1、左右 2、上下 2、2×2 或 3 個窗格，各自顯示不同資料夾。
+  zh-CN: 一个标签页可放 1、左右 2、上下 2、2×2 或 3 个窗格，各自显示不同文件夹。
+  de: Ein Tab kann 1, 2 nebeneinander, 2 übereinander, 2×2 oder 3 Bereiche halten, jeder mit eigenem Ordner.
+  es: Una pestaña puede tener 1, 2 lado a lado, 2 apilados, 2×2 o 3 paneles, cada uno con su carpeta.
+  pt-BR: Uma guia pode ter 1, 2 lado a lado, 2 empilhados, 2×2 ou 3 painéis, cada um com sua pasta.
+  ja: 1タブに1、横2、縦2、2×2、3ペインを置け、それぞれ別のフォルダーを表示できます。
+  ru: Одна вкладка может держать 1, 2 рядом, 2 друг над другом, 2×2 или 3 панели, каждая со своей папкой.
+  fr: Un onglet peut contenir 1, 2 côte à côte, 2 empilés, 2×2 ou 3 volets, chacun avec son dossier.
+  ko: 한 탭에 1칸, 가로 2칸, 세로 2칸, 2×2, 3칸을 두고 각각 다른 폴더를 볼 수 있습니다.
+  th: แท็บเดียวมีได้ 1 บาน, 2 บานข้างกัน, 2 บานซ้อนกัน, 2×2 หรือ 3 บาน โดยแต่ละบานมีโฟลเดอร์ของตัวเอง
 welcome.feature_favorites:
-  en: "Favorite groups"
-  zh-TW: "最愛群組"
-  zh-CN: "收藏夹分组"
-  de: "Favoritengruppen"
-  es: "Grupos de favoritos"
-  pt-BR: "Grupos de favoritos"
-  ja: "お気に入りグループ"
-  ru: "Группы избранного"
-  fr: "Groupes de favoris"
-  ko: "즐겨찾기 그룹"
+  en: Favorite groups
+  zh-TW: 最愛群組
+  zh-CN: 收藏夹分组
+  de: Favoritengruppen
+  es: Grupos de favoritos
+  pt-BR: Grupos de favoritos
+  ja: お気に入りグループ
+  ru: Группы избранного
+  fr: Groupes de favoris
+  ko: 즐겨찾기 그룹
+  th: กลุ่มรายการโปรด
 welcome.feature_favorites_desc:
-  en: "Arrange favorites in groups the way you work, and color tabs to tell them apart."
-  zh-TW: "照工作方式把最愛分組，並用分頁顏色區分。"
-  zh-CN: "按工作方式把收藏夹分组，并用标签页颜色区分。"
-  de: "Favoriten in Gruppen ordnen, wie Sie arbeiten, und Tabs zur Unterscheidung färben."
-  es: "Organice los favoritos en grupos según su forma de trabajar y coloree las pestañas para distinguirlas."
-  pt-BR: "Organize os favoritos em grupos do seu jeito e colore as guias para diferenciá-las."
-  ja: "作業に合わせてお気に入りをグループ化し、タブに色を付けて見分けられます。"
-  ru: "Группируйте избранное под свою работу и раскрашивайте вкладки, чтобы различать их."
-  fr: "Rangez les favoris en groupes selon votre façon de travailler et colorez les onglets pour les distinguer."
-  ko: "작업 방식대로 즐겨찾기를 그룹으로 꾸리고, 탭에 색을 입혀 구분할 수 있습니다."
+  en: Arrange favorites in groups the way you work, and color tabs to tell them apart.
+  zh-TW: 照工作方式把最愛分組，並用分頁顏色區分。
+  zh-CN: 按工作方式把收藏夹分组，并用标签页颜色区分。
+  de: Favoriten in Gruppen ordnen, wie Sie arbeiten, und Tabs zur Unterscheidung färben.
+  es: Organice los favoritos en grupos según su forma de trabajar y coloree las pestañas para distinguirlas.
+  pt-BR: Organize os favoritos em grupos do seu jeito e colore as guias para diferenciá-las.
+  ja: 作業に合わせてお気に入りをグループ化し、タブに色を付けて見分けられます。
+  ru: Группируйте избранное под свою работу и раскрашивайте вкладки, чтобы различать их.
+  fr: Rangez les favoris en groupes selon votre façon de travailler et colorez les onglets pour les distinguer.
+  ko: 작업 방식대로 즐겨찾기를 그룹으로 꾸리고, 탭에 색을 입혀 구분할 수 있습니다.
+  th: จัดรายการโปรดเป็นกลุ่มตามวิธีทำงานของคุณ และใส่สีแท็บเพื่อแยกแยะ
 welcome.feature_basket:
-  en: "File basket"
-  zh-TW: "檔案籃"
-  zh-CN: "文件篮"
-  de: "Dateikorb"
-  es: "Cesta de archivos"
-  pt-BR: "Cesta de arquivos"
-  ja: "ファイルバスケット"
-  ru: "Корзина файлов"
-  fr: "Panier de fichiers"
-  ko: "파일 바구니"
+  en: File basket
+  zh-TW: 檔案籃
+  zh-CN: 文件篮
+  de: Dateikorb
+  es: Cesta de archivos
+  pt-BR: Cesta de arquivos
+  ja: ファイルバスケット
+  ru: Корзина файлов
+  fr: Panier de fichiers
+  ko: 파일 바구니
+  th: ตะกร้าไฟล์
 welcome.feature_basket_desc:
-  en: "A small always-on-top window that collects files and folders: drop them in from anywhere, then use them together."
-  zh-TW: "常駐最上層的小視窗，用來收集檔案和資料夾：從任何地方拖進來，再一起使用。"
-  zh-CN: "常驻最上层的小窗口，用来收集文件和文件夹：从任何地方拖进来，再一起使用。"
-  de: "Ein kleines Fenster, immer im Vordergrund, das Dateien und Ordner sammelt: von überall hineinziehen und gemeinsam verwenden."
-  es: "Una ventana pequeña siempre visible que reúne archivos y carpetas: suéltelos desde cualquier sitio y úselos juntos."
-  pt-BR: "Uma janelinha sempre no topo que reúne arquivos e pastas: solte de qualquer lugar e use tudo junto."
-  ja: "常に手前に表示される小さな窓に、ファイルやフォルダーをどこからでもドロップして集め、まとめて使えます。"
-  ru: "Небольшое окно поверх всех, собирающее файлы и папки: бросайте их откуда угодно и используйте вместе."
-  fr: "Une petite fenêtre toujours au premier plan qui rassemble fichiers et dossiers : déposez-les de partout, puis utilisez-les ensemble."
-  ko: "항상 위에 떠 있는 작은 창에 파일과 폴더를 어디서든 끌어다 모아 한꺼번에 쓸 수 있습니다."
+  en: 'A small always-on-top window that collects files and folders: drop them in from anywhere, then use them together.'
+  zh-TW: 常駐最上層的小視窗，用來收集檔案和資料夾：從任何地方拖進來，再一起使用。
+  zh-CN: 常驻最上层的小窗口，用来收集文件和文件夹：从任何地方拖进来，再一起使用。
+  de: 'Ein kleines Fenster, immer im Vordergrund, das Dateien und Ordner sammelt: von überall hineinziehen und gemeinsam verwenden.'
+  es: 'Una ventana pequeña siempre visible que reúne archivos y carpetas: suéltelos desde cualquier sitio y úselos juntos.'
+  pt-BR: 'Uma janelinha sempre no topo que reúne arquivos e pastas: solte de qualquer lugar e use tudo junto.'
+  ja: 常に手前に表示される小さな窓に、ファイルやフォルダーをどこからでもドロップして集め、まとめて使えます。
+  ru: 'Небольшое окно поверх всех, собирающее файлы и папки: бросайте их откуда угодно и используйте вместе.'
+  fr: 'Une petite fenêtre toujours au premier plan qui rassemble fichiers et dossiers : déposez-les de partout, puis utilisez-les ensemble.'
+  ko: 항상 위에 떠 있는 작은 창에 파일과 폴더를 어디서든 끌어다 모아 한꺼번에 쓸 수 있습니다.
+  th: 'หน้าต่างเล็กที่อยู่บนสุดเสมอสำหรับเก็บไฟล์และโฟลเดอร์: วางลงไปได้จากทุกที่ แล้วใช้ร่วมกัน'
 welcome.feature_shortcut:
-  en: "Ctrl+Alt+D favorites"
-  zh-TW: "Ctrl+Alt+D 加入最愛"
-  zh-CN: "Ctrl+Alt+D 加入收藏夹"
-  de: "Favoriten mit Strg+Umschalt+D"
-  es: "Favoritos con Ctrl+Mayús+D"
-  pt-BR: "Favoritos com Ctrl+Alt+D"
-  ja: "Ctrl+Alt+D でお気に入り"
-  ru: "Избранное по Ctrl+Alt+D"
-  fr: "Favoris avec Ctrl+Maj+D"
-  ko: "Ctrl+Alt+D 즐겨찾기"
+  en: Ctrl+Alt+D favorites
+  zh-TW: Ctrl+Alt+D 加入最愛
+  zh-CN: Ctrl+Alt+D 加入收藏夹
+  de: Favoriten mit Strg+Umschalt+D
+  es: Favoritos con Ctrl+Mayús+D
+  pt-BR: Favoritos com Ctrl+Alt+D
+  ja: Ctrl+Alt+D でお気に入り
+  ru: Избранное по Ctrl+Alt+D
+  fr: Favoris avec Ctrl+Maj+D
+  ko: Ctrl+Alt+D 즐겨찾기
+  th: รายการโปรดด้วย Ctrl+Alt+D
 welcome.feature_shortcut_desc:
-  en: "Like a browser bookmark: press Ctrl+Alt+D and pick the name and group in a small popup."
-  zh-TW: "像瀏覽器書籤一樣：按 Ctrl+Alt+D，在小彈窗裡選名稱和群組。"
-  zh-CN: "像浏览器书签一样：按 Ctrl+Alt+D，在小弹窗里选名称和分组。"
-  de: "Wie ein Browser-Lesezeichen: Strg+Umschalt+D drücken und Name und Gruppe in einem kleinen Popup wählen."
-  es: "Como un marcador del navegador: pulse Ctrl+Mayús+D y elija nombre y grupo en una pequeña ventana."
-  pt-BR: "Como um favorito do navegador: pressione Ctrl+Alt+D e escolha nome e grupo numa janelinha."
-  ja: "ブラウザのブックマークのように、Ctrl+Alt+D で小さなポップアップから名前とグループを選べます。"
-  ru: "Как закладка в браузере: Ctrl+Alt+D — и имя с группой выбираются в небольшом окне."
-  fr: "Comme un favori de navigateur : Ctrl+Maj+D, puis le nom et le groupe dans une petite fenêtre."
-  ko: "브라우저 북마크처럼 Ctrl+Alt+D를 누르면 작은 창에서 이름과 그룹을 고를 수 있습니다."
+  en: 'Like a browser bookmark: press Ctrl+Alt+D and pick the name and group in a small popup.'
+  zh-TW: 像瀏覽器書籤一樣：按 Ctrl+Alt+D，在小彈窗裡選名稱和群組。
+  zh-CN: 像浏览器书签一样：按 Ctrl+Alt+D，在小弹窗里选名称和分组。
+  de: 'Wie ein Browser-Lesezeichen: Strg+Umschalt+D drücken und Name und Gruppe in einem kleinen Popup wählen.'
+  es: 'Como un marcador del navegador: pulse Ctrl+Mayús+D y elija nombre y grupo en una pequeña ventana.'
+  pt-BR: 'Como um favorito do navegador: pressione Ctrl+Alt+D e escolha nome e grupo numa janelinha.'
+  ja: ブラウザのブックマークのように、Ctrl+Alt+D で小さなポップアップから名前とグループを選べます。
+  ru: 'Как закладка в браузере: Ctrl+Alt+D — и имя с группой выбираются в небольшом окне.'
+  fr: 'Comme un favori de navigateur : Ctrl+Maj+D, puis le nom et le groupe dans une petite fenêtre.'
+  ko: 브라우저 북마크처럼 Ctrl+Alt+D를 누르면 작은 창에서 이름과 그룹을 고를 수 있습니다.
+  th: 'เหมือนบุ๊กมาร์กของเบราว์เซอร์: กด Ctrl+Alt+D แล้วเลือกชื่อและกลุ่มในป๊อปอัปเล็ก ๆ'
 welcome.update_note:
-  en: "Tetra updates itself from its GitHub releases, and only installs an update whose signature checks out."
-  zh-TW: "Tetra 會從 GitHub 發行版自動更新，且只安裝簽章驗證通過的更新。"
-  zh-CN: "Tetra 会从 GitHub 发行版自动更新，且只安装签名验证通过的更新。"
-  de: "Tetra aktualisiert sich aus seinen GitHub-Releases und installiert nur Updates mit gültiger Signatur."
-  es: "Tetra se actualiza desde sus versiones de GitHub y solo instala actualizaciones con firma válida."
-  pt-BR: "O Tetra se atualiza pelos lançamentos do GitHub e só instala atualizações com assinatura válida."
-  ja: "Tetra は GitHub リリースから自動更新し、署名が検証できた更新だけをインストールします。"
-  ru: "Tetra обновляется из своих релизов на GitHub и устанавливает только обновления с проверенной подписью."
-  fr: "Tetra se met à jour depuis ses versions GitHub et n'installe que les mises à jour dont la signature est valide."
-  ko: "Tetra는 GitHub 릴리스에서 자동 업데이트되며, 서명이 검증된 업데이트만 설치합니다."
+  en: Tetra updates itself from its GitHub releases, and only installs an update whose signature checks out.
+  zh-TW: Tetra 會從 GitHub 發行版自動更新，且只安裝簽章驗證通過的更新。
+  zh-CN: Tetra 会从 GitHub 发行版自动更新，且只安装签名验证通过的更新。
+  de: Tetra aktualisiert sich aus seinen GitHub-Releases und installiert nur Updates mit gültiger Signatur.
+  es: Tetra se actualiza desde sus versiones de GitHub y solo instala actualizaciones con firma válida.
+  pt-BR: O Tetra se atualiza pelos lançamentos do GitHub e só instala atualizações com assinatura válida.
+  ja: Tetra は GitHub リリースから自動更新し、署名が検証できた更新だけをインストールします。
+  ru: Tetra обновляется из своих релизов на GitHub и устанавливает только обновления с проверенной подписью.
+  fr: Tetra se met à jour depuis ses versions GitHub et n'installe que les mises à jour dont la signature est valide.
+  ko: Tetra는 GitHub 릴리스에서 자동 업데이트되며, 서명이 검증된 업데이트만 설치합니다.
+  th: Tetra อัปเดตตัวเองจาก GitHub releases และติดตั้งเฉพาะอัปเดตที่ลายเซ็นตรวจสอบผ่านเท่านั้น

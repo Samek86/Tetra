@@ -1,10 +1,10 @@
 # Features
 
-What Arke does, in more detail than the [README](../README.md). What changed when is in the
+What Tetra does, in more detail than the [README](../README.md). What changed when is in the
 [changelog](../CHANGELOG.md), every shortcut in the [keyboard guide](keyboard.md).
 
 *Experimental* features are covered by automated tests and local test servers but not yet widely
-used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
+used. Feedback in [issues](https://github.com/Samek86/Tetra/issues) is welcome.
 
 ## Browse
 
@@ -28,7 +28,7 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   right-click menu (drives get eject, Format, Disk Cleanup and Properties).
 - Spring-loaded folders, and a shelf for collecting files from different folders.
 - One window by default. Ctrl+N, Open in new window, the jump list, `--new-window` and folders
-  from other apps, Win+E and starting Arke again add a tab to the window you used last and bring
+  from other apps, Win+E and starting Tetra again add a tab to the window you used last and bring
   it forward. Turn on "Allow multiple windows" in Settings for a window each.
 - New windows open to the last session unless you chose otherwise. An older settings file that
   still says home, the previous default, is switched to the last session once; a choice after that
@@ -78,7 +78,7 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   such as TeraCopy (experimental). Many small files between local SSDs are copied several at a time,
   much faster than one by one.
 - Big folders go to the Recycle Bin at once on local drives, since Windows doesn't check every file
-  first. Restore works as usual, and anything Arke can't vouch for (network drives, OneDrive, files
+  first. Restore works as usual, and anything Tetra can't vouch for (network drives, OneDrive, files
   in use, policies) is left to Windows. It can be turned off in Settings. Loose files take a few
   milliseconds each, still two to six times faster than Windows.
 - Batch rename, "Move to new folder", and a move/copy/shortcut menu when you drag with the right mouse
@@ -94,7 +94,7 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 - Network shares that fail fast when a server is offline and show the last known contents;
   `\\server` lists its shares. SFTP and WebDAV locations (experimental; plain http only after you
   allow it for that location). Mapped drives and network places can get names of their own, kept in
-  Arke only.
+  Tetra only.
 - OneDrive and other cloud folders with sync status. Previews never download online-only files.
 - Phones and other devices connected by USB show under This PC: browse them, open files and copy them
   to the PC (read-only for now, so nothing on the device changes).
@@ -107,30 +107,30 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 - A context menu of its own, with the full Windows menu under "More options" or, if you like, in the
   main menu. Windows commands you pin (Git Bash, Windows Terminal, VS Code, 7-Zip, NanaZip...) show as
   soon as the menu opens, and Shift+right-click adds the extended ones, as in File Explorer.
-- Optionally (experimental) open folders in Arke instead of File Explorer (folders and drives opened
+- Optionally (experimental) open folders in Tetra instead of File Explorer (folders and drives opened
   from other apps included). File
   Explorer you start yourself (Win+E, the taskbar, Start) stays File Explorer unless you also turn on
-  "Win+E and the File Explorer icon open Arke too". See
+  "Win+E and the File Explorer icon open Tetra too". See
   [what it changes](system-changes.md#open-folders-in-arke).
-- Launchers and scripts (Listary, ALTRun, AutoHotkey, PowerShell) can read Arke's windows, tabs and
+- Launchers and scripts (Listary, ALTRun, AutoHotkey, PowerShell) can read Tetra's windows, tabs and
   selection, search the whole computer and open folders through one JSON interface
   ([integration](integration.md)).
-- Updates download quietly in the background and install the next time Arke restarts, never while
+- Updates download quietly in the background and install the next time Tetra restarts, never while
   files are being copied and never over a metered connection.
 - Quiet when idle: nothing on screen changing means nothing redrawn, minimized included. Folder sizes,
   indexing and the search service run at low priority in Windows' efficiency mode, and with only the
-  tray icon left Arke frees its caches.
+  tray icon left Tetra frees its caches.
 - Taskbar jump list, safe USB eject, system tray, settings backup. x64 and ARM64 builds, both tested
   on real hardware.
 
 ## Accessibility
 
-Arke works with Windows screen readers through UI Automation, the interface Narrator and NVDA use;
+Tetra works with Windows screen readers through UI Automation, the interface Narrator and NVDA use;
 JAWS should work too. It has been checked with NVDA and with UI Automation tools. Feedback from people
 who use a screen reader every day is very welcome, other screen readers included.
 
 What works, from the keyboard and with a screen reader: the file list, the sidebar, tabs, the path
 bar, the toolbar, search, Settings, menus and the Properties window. F6 and Shift+F6 move between the
 areas. Some dialogs haven't been checked yet. If something can't be reached or isn't announced, please
-[open an issue](https://github.com/Koimsurai/Arke/issues) and mention your screen reader and its
+[open an issue](https://github.com/Samek86/Tetra/issues) and mention your screen reader and its
 version.

@@ -348,15 +348,33 @@ impl Workspace {
             return;
         };
         let moved = self.tabs.remove(from);
-        let into = if from < self.active {
+        let mut into = if from < self.active {
             self.active - 1
         } else {
             self.active
         };
+        // A locked tab dragged into a split keeps its lock, name and color (#1300): the
+        // merged tab takes them and returns to the locked group, where `from` was.
+        let carries_pin = moved.pinned && !self.tabs[into].pinned;
+        if carries_pin {
+            self.tabs[into].pinned = true;
+            self.tabs[into].name.clone_from(&moved.name);
+            if self.tabs[into].color.is_none() {
+                self.tabs[into].color = moved.color;
+            }
+        }
         let pane = moved.panes.into_iter().next();
         self.tabs[into].synced = false;
         self.apply_rearrange(into, plan, pane);
         self.drop_pair_tools(into, cx);
+        if carries_pin {
+            let pinned = self.tabs.iter().filter(|t| t.pinned).count();
+            let to = from.min(pinned - 1);
+            let merged = self.tabs.remove(into);
+            self.tabs.insert(to, merged);
+            into = to;
+            self.sync_locks(cx);
+        }
         self.active = into;
         self.focus_active(window, cx);
         cx.notify();

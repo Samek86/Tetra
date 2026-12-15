@@ -196,6 +196,7 @@ impl IconButton {
     /// The button as the `div` it draws, for what the app adds itself (a tooltip below it, a
     /// toolbar's key handling). A click handler added to it runs even while disabled.
     pub fn into_div(self) -> Stateful<Div> {
+        let (color, lit) = self.icon_colors();
         let Self {
             id,
             icon,
@@ -209,8 +210,8 @@ impl IconButton {
             disabled,
             key_stop,
             turn,
-            icon_color,
-            lit_color,
+            icon_color: _,
+            lit_color: _,
             selector,
             on_click,
             tooltip,
@@ -225,23 +226,6 @@ impl IconButton {
         // An accent button is filled with the main color, so its icon takes the on-accent
         // color: white on the light theme's deep teal, near-black on the dark theme's bright
         // teal, where a white arrow washed out.
-        let on_accent = theme::on_signal();
-        let lit = if danger {
-            theme::danger()
-        } else if accent {
-            on_accent
-        } else {
-            lit_color.unwrap_or_else(theme::text)
-        };
-        let color = if disabled {
-            theme::text_disabled()
-        } else if accent {
-            on_accent
-        } else if selected {
-            theme::text()
-        } else {
-            icon_color.unwrap_or_else(theme::text_muted)
-        };
         let mut el = div()
             .id(id)
             .debug_selector(move || selector)
@@ -310,6 +294,36 @@ impl IconButton {
             });
         el.style().refine(&refine);
         el
+    }
+}
+
+impl IconButton {
+    /// The icon's color at rest and lit (hovered or pressed): an accent button is filled
+    /// with the main color, so its icon takes the on-accent color — white on the light
+    /// theme's deep teal, near-black on the dark theme's bright teal, where a white arrow
+    /// washed out.
+    fn icon_colors(&self) -> (Rgba, Rgba) {
+        let (disabled, accent, danger, selected) =
+            (self.disabled, self.accent, self.danger, self.selected);
+        let (icon_color, lit_color) = (self.icon_color, self.lit_color);
+        let on_accent = theme::on_signal();
+        let lit = if danger {
+            theme::danger()
+        } else if accent {
+            on_accent
+        } else {
+            lit_color.unwrap_or_else(theme::text)
+        };
+        let color = if disabled {
+            theme::text_disabled()
+        } else if accent {
+            on_accent
+        } else if selected {
+            theme::text()
+        } else {
+            icon_color.unwrap_or_else(theme::text_muted)
+        };
+        (color, lit)
     }
 }
 

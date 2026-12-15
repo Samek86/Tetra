@@ -39,11 +39,19 @@ fn window_with(
     cx: &mut TestAppContext,
     more: Vec<Place>,
 ) -> (Entity<Workspace>, &mut VisualTestContext) {
+    window_on(cx, Arc::new(FakeShell::default()), more)
+}
+
+/// [`window_with`] on `shell`.
+fn window_on(
+    cx: &mut TestAppContext,
+    shell: Arc<FakeShell>,
+    more: Vec<Place>,
+) -> (Entity<Workspace>, &mut VisualTestContext) {
     let fs = FakeFs::new();
     fs.insert_many(r"C:\a", 1);
     fs.insert_dir(DRIVE, Vec::new());
     fs.insert_dir(SHARE, Vec::new());
-    let shell = Arc::new(FakeShell::default());
     shell.extra_places.lock().extend([
         Place {
             label: "Local Disk (C:)".into(),
@@ -91,9 +99,33 @@ fn open_menu(cx: &mut VisualTestContext, selector: &str) {
     }
 }
 
+/// The labels of the menu of the sidebar row named `row`.
+fn row_menu(cx: &mut VisualTestContext, row: &str) -> Vec<String> {
+    open_menu(cx, &format!("sidebar {row}"));
+    side_menus::labels(cx).expect("the row's menu opens")
+}
+
+/// Whether the sidebar draws a row named `label`.
+fn sidebar_shows(cx: &mut VisualTestContext, label: &str) -> bool {
+    refresh(cx);
+    let id: &'static str = Box::leak(format!("sidebar {label}").into_boxed_str());
+    cx.debug_bounds(id).is_some()
+}
+
+/// Opens This PC's drive `C:` with its chevron, so its folders have rows.
+fn open_drive_c(cx: &mut VisualTestContext) {
+    click_drawn(cx, r"chev-0-C:\");
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !sidebar_shows(cx, "a") {
+        assert!(Instant::now() < deadline, "C: never listed its folders");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 /// F2 with nothing to rename in the list renames the mapped drive that is open; in an ordinary
 /// folder it does nothing.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
 fn f2_renames_the_open_mapped_drive(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx);
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
@@ -130,6 +162,7 @@ fn f2_renames_the_open_mapped_drive(cx: &mut TestAppContext) {
 
 /// On Home the drive's card is the box, and it shows the new name afterwards.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
 fn a_mapped_drive_is_renamed_on_home(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx);
     open_home(cx, false);
@@ -153,6 +186,163 @@ fn a_mapped_drive_is_renamed_on_home(cx: &mut TestAppContext) {
     refresh(cx);
     assert!(cx.debug_bounds("home-card Backup (Z:)").is_some());
     assert!(cx.debug_bounds("place-rename-box").is_none());
+}
+
+/// What the submenu of a place's menu shows once Windows' menu is in, waiting for it.
+fn windows_rows(cx: &mut VisualTestContext) -> Vec<String> {
+    let loading = t!("menu.loading").to_string();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    loop {
+        cx.executor().advance_clock(Duration::from_millis(500));
+        refresh(cx);
+        let rows = side_menus::labels(cx).expect("the submenu is open");
+        if !rows.contains(&loading) {
+            return rows;
+        }
+        assert!(Instant::now() < deadline, "never read: {rows:?}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// A drive's menu ends with "More options", a submenu with Windows' items for the drive (#1056),
+/// which the keys walk: Right opens it on its first row, Left goes back. It has none of the rows
+/// the menu has, nor the ones that would act on the files picked in the list (Delete took those,
+/// not the drive).
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_drives_more_options_opens_the_windows_menu(cx: &mut TestAppContext) {
+    let (ws, cx) = window(cx);
+    open_drive_c(cx);
+    let more = t!("menu.more_options").to_string();
+    let drive = row_menu(cx, "Local Disk (C:)");
+    assert_eq!(drive.last(), Some(&more), "{drive:?}");
+    side_menus::pick(cx, &more);
+    let rows = windows_rows(cx);
+    assert!(!rows.is_empty() && !rows.contains(&more), "{rows:?}");
+    for key in [
+        "menu.open",
+        "menu.copy_path",
+        "menu.delete",
+        "menu.rename",
+        "menu.cut",
+    ] {
+        assert!(!rows.contains(&t!(key).to_string()), "{key}: {rows:?}");
+    }
+    assert_eq!(side_menus::first_level_labels(cx), Some(drive.clone()));
+
+    cx.simulate_keystrokes("left");
+    cx.executor().advance_clock(Duration::from_millis(500));
+    assert_eq!(
+        side_menus::labels(cx),
+        Some(drive.clone()),
+        "back to the menu"
+    );
+    assert_eq!(
+        ws.update(cx, |ws, _| ws.menu_highlighted()),
+        Some(drive.len() - 1),
+        "on the row it came from"
+    );
+    cx.simulate_keystrokes("right");
+    assert_eq!(windows_rows(cx), rows, "and in again");
+    cx.simulate_keystrokes("escape");
+    cx.simulate_keystrokes("escape");
+    cx.executor().advance_clock(Duration::from_millis(500));
+    refresh(cx);
+    assert_eq!(side_menus::labels(cx), None, "both closed");
+}
+
+/// The submenu works over a page too, which covers the file list (Settings): its windows are the
+/// window's.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn more_options_opens_over_the_settings_page(cx: &mut TestAppContext) {
+    let (_ws, cx) = window(cx);
+    open_drive_c(cx);
+    cx.dispatch_action(crate::workspace::OpenSettings);
+    refresh(cx);
+    let more = t!("menu.more_options").to_string();
+    let drive = row_menu(cx, "Local Disk (C:)");
+    assert_eq!(drive.last(), Some(&more), "{drive:?}");
+    side_menus::pick(cx, &more);
+    assert!(!windows_rows(cx).contains(&more));
+}
+
+/// "Copy path" in the sidebar writes the path in the style set in Settings › Context menu, as the
+/// file list's does: in quotes unless changed.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn copy_path_in_the_sidebar_follows_the_setting(cx: &mut TestAppContext) {
+    use crate::settings::CopyPathStyle;
+    let shell = Arc::new(FakeShell::default());
+    let (_ws, cx) = window_on(cx, Arc::clone(&shell), Vec::new());
+    open_drive_c(cx);
+    for (style, text) in [
+        (CopyPathStyle::Quoted, r#""C:\a""#),
+        (CopyPathStyle::Plain, r"C:\a"),
+        (CopyPathStyle::Slash, "C:/a"),
+    ] {
+        change(cx, move |st| st.copy_path_style = style);
+        *shell.clipboard_text.lock() = None;
+        row_menu(cx, "a");
+        side_menus::pick(cx, &t!("menu.copy_path"));
+        wait_shell("copy path", || shell.clipboard_text.lock().is_some());
+        assert_eq!(shell.clipboard_text.lock().as_deref(), Some(text));
+    }
+}
+
+/// A folder of the tree ends with "More options" too, as a drive does, with Windows' items for that
+/// folder, with no need to open its parent first; a row picked there runs for it, and both menus
+/// close.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_tree_folders_more_options_opens_the_windows_menu(cx: &mut TestAppContext) {
+    let shell = Arc::new(FakeShell::default());
+    let (_ws, cx) = window_on(cx, Arc::clone(&shell), Vec::new());
+    open_drive_c(cx);
+    let more = t!("menu.more_options").to_string();
+    let folder = row_menu(cx, "a");
+    assert_eq!(folder.last(), Some(&more), "{folder:?}");
+    side_menus::pick(cx, &more);
+    let rows = windows_rows(cx);
+    let zip = "Compress with 7-Zip";
+    assert!(rows.iter().any(|r| r == zip), "{rows:?}");
+    assert_eq!(
+        shell.system_menus.lock().last(),
+        Some(&vec![PathBuf::from(r"C:\a")])
+    );
+    side_menus::pick(cx, zip);
+    cx.executor().advance_clock(Duration::from_millis(500));
+    refresh(cx);
+    assert_eq!(side_menus::labels(cx), None, "both closed");
+}
+
+/// The user's folder under This PC has the Windows menu too, as drives and the folders in the
+/// tree do: it is a folder of this PC, not a share.
+#[gpui::test]
+fn the_users_folder_has_more_options(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_many(r"C:\a", 1);
+    fs.insert_dir(r"C:\Users\me", Vec::new());
+    let shell = Arc::new(FakeShell::default());
+    shell.extra_places.lock().push(Place {
+        label: "me".into(),
+        path: PathBuf::from(r"C:\Users\me"),
+        kind: PlaceKind::Folder(crate::shell::KnownFolder::Profile),
+    });
+    let (ws, cx) = setup_workspace_with(cx, fs, shell, r"C:\a");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", |v| {
+        loaded(r"C:\a")(v) && v.places.len() > 1
+    });
+    places_sidebar(cx);
+    cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(900.)));
+    refresh(cx);
+    let menu = row_menu(cx, "me");
+    assert_eq!(
+        menu.last(),
+        Some(&t!("menu.more_options").to_string()),
+        "{menu:?}"
+    );
 }
 
 /// Hiding the sidebar's Network section takes Home's "Network locations" block with it (#584): the
@@ -182,4 +372,34 @@ fn home_follows_hidden_network(cx: &mut TestAppContext) {
     change(cx, |st| st.set_hidden(SidebarSection::Network, false));
     refresh(cx);
     assert!(share_drawn(cx), "shown again: the share is back");
+}
+
+/// #795: F2 on a mapped drive in the sidebar opens the same rename box as its menu's Rename.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
+fn f2_renames_a_mapped_drive_in_the_sidebar(cx: &mut TestAppContext) {
+    let (ws, cx) = window(cx);
+    let at = |cx: &mut VisualTestContext| ws.update(cx, |ws, cx| ws.sidebar().read(cx).cursor());
+    cx.simulate_keystrokes("f6 home");
+    cx.run_until_parked();
+    let row = r"tree-0-Z:\";
+    for _ in 0..40 {
+        if at(cx).as_deref() == Some(row) {
+            break;
+        }
+        cx.simulate_keystrokes("down");
+        cx.run_until_parked();
+    }
+    assert_eq!(at(cx).as_deref(), Some(row));
+    cx.simulate_keystrokes("f2");
+    cx.run_until_parked();
+    let input = ws
+        .update(cx, |ws, cx| {
+            ws.sidebar().read(cx).place_rename_input(Path::new(DRIVE))
+        })
+        .expect("F2 opened the rename box");
+    input.update(cx, |input, cx| input.set_text("Backup".to_owned(), cx));
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert!(sidebar_shows(cx, "Backup (Z:)"), "renamed");
 }

@@ -31,6 +31,7 @@ fn this_pc_is_a_bookmarks_group(cx: &mut TestAppContext) {
 /// PC lists the user folder, the known folders, cloud, local drives and WSL. Mapped
 /// drives are Network.
 #[gpui::test]
+#[expect(clippy::too_many_lines, reason = "one scenario, start to finish")]
 fn pc_and_network_split_the_places(cx: &mut TestAppContext) {
     use std::sync::Arc;
 

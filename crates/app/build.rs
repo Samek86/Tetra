@@ -7,7 +7,7 @@
 //!   - `ARKE_CHANNEL`: `stable`, `rc`, `nightly`; defaults to `dev`
 //!   - `ARKE_COMMIT`: short commit hash; defaults to asking git
 //!   - `ARKE_RELEASES_REPO`: GitHub repo with releases (`owner/name`); empty disables update checks
-//! - Icon and file version info (`arke.rc` template). The icon is generated from SVG by
+//! - Icon and file version info (`tetra.rc` template). The icon is generated from SVG by
 //!   `cargo run -p genicon`.
 
 #![expect(
@@ -347,7 +347,7 @@ fn main() {
     pack_interface_texts(&manifest);
     delay_load();
 
-    println!("cargo:rerun-if-changed=arke.rc");
+    println!("cargo:rerun-if-changed=tetra.rc");
     println!("cargo:rerun-if-changed=assets/brand/tetra.ico");
     // `rust_i18n::i18n!` reads the translations at compile time.
     println!("cargo:rerun-if-changed=locales");
@@ -370,15 +370,15 @@ fn main() {
         .collect::<Vec<_>>()
         .join(",");
     let icon = manifest.join("assets/brand/tetra.ico");
-    let template = std::fs::read_to_string(manifest.join("arke.rc"))
-        .unwrap_or_else(|err| panic!("cannot read arke.rc: {err}"));
+    let template = std::fs::read_to_string(manifest.join("tetra.rc"))
+        .unwrap_or_else(|err| panic!("cannot read tetra.rc: {err}"));
     let rc = template
         .replace("@ICON@", &icon.display().to_string().replace('\\', "/"))
         .replace("@FILEVERSION@", &file_version)
         .replace("@VERSION@", &version);
-    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap_or_default()).join("arke.rc");
+    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap_or_default()).join("tetra.rc");
     std::fs::write(&out, rc).unwrap_or_else(|err| panic!("cannot write {}: {err}", out.display()));
     embed_resource::compile(&out, embed_resource::NONE)
         .manifest_optional()
-        .unwrap_or_else(|err| panic!("cannot compile Windows resource arke.rc: {err}"));
+        .unwrap_or_else(|err| panic!("cannot compile Windows resource tetra.rc: {err}"));
 }

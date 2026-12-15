@@ -1,6 +1,6 @@
 # Keyboard guide
 
-Everything in Arke can be reached from the keyboard. This page lists the default keys, grouped by
+Everything in Tetra can be reached from the keyboard. This page lists the default keys, grouped by
 the part of the window you are in. It is written to be read with a screen reader.
 
 - Every shortcut below can be changed in **Settings › Keyboard shortcuts**. The page also lets you
@@ -13,12 +13,12 @@ the part of the window you are in. It is written to be read with a screen reader
 
 ## Screen readers
 
-Arke exposes its window through Windows UI Automation, which is what Narrator and NVDA use (JAWS
+Tetra exposes its window through Windows UI Automation, which is what Narrator and NVDA use (JAWS
 reads the same interface). So far it has been checked with UI Automation tools only; nobody has
 used it with a screen reader day to day yet. If you try it, please tell us what works and what
 does not (see the end of this page).
 
-Arke's default shortcuts do not use Insert or Caps Lock, the modifier keys of NVDA and JAWS.
+Tetra's default shortcuts do not use Insert or Caps Lock, the modifier keys of NVDA and JAWS.
 
 ## Moving between areas
 
@@ -46,6 +46,7 @@ Moving and selecting:
 | Shift+Up, Down, Page Up, Page Down, Home, End | Extend the selection |
 | Ctrl+Up, Ctrl+Down, Ctrl+Home, Ctrl+End | Move the cursor only, without changing what is selected. Then Ctrl+Space adds or removes the item under it, so items that aren't next to each other can be picked from the keyboard. In icon views Ctrl+Left and Ctrl+Right move sideways too. A screen reader announces the item under the cursor and whether it is selected |
 | Ctrl+A | Select all |
+| Ctrl+numpad plus | Size every column of the Details view to fit its content |
 | Ctrl+Space or Ctrl+Alt+Space | Add or remove the item under the cursor from the selection. Use Ctrl+Alt+Space where Ctrl+Space turns a Chinese input method on and off |
 | Type letters | Jump to the next item whose name starts with what you typed (type-to-jump). Space is part of the name while you are typing. With a Chinese, Japanese or Korean input method, the jump comes when you commit what you composed; the composition shows in a small box under the selected item |
 | Esc | Close Quick look if it is open, otherwise clear the filter, otherwise clear the selection |
@@ -95,7 +96,7 @@ keyboard starts on the confirm button:
 | Y | Confirm |
 | N · Esc | Cancel |
 
-When a copy or move meets names that are already taken, Arke lists them in one dialog. The
+When a copy or move meets names that are already taken, Tetra lists them in one dialog. The
 keyboard starts on Continue:
 
 | Keys | Action |
@@ -114,6 +115,7 @@ keyboard starts on Continue:
 | --- | --- |
 | Ctrl+Shift+6 | Details view |
 | Ctrl+Shift+1, 2, 3, 4 | Icons: extra large, large, medium, small |
+| Ctrl+Shift+5 | List view |
 | Ctrl+Shift+9 | Photos: the photo wall |
 | Ctrl+= , Ctrl+- , Ctrl+0 | Zoom the list in, out, reset |
 
@@ -121,8 +123,12 @@ On the photo wall, Up and Down move within a column of pictures, Left and Right 
 and next item in the folder's order, Page Up and Page Down a screen within the column, and
 Ctrl+mouse wheel changes the pictures' size.
 
-Columns view and "Expand folders in the list" have no key by default; use the command palette or
-assign a key in Settings.
+In the List view, Up and Down move to the previous and next item (on into the next column), Left
+and Right to the item beside in the column before or after, and Page Up and Page Down a screen of
+columns. The mouse wheel scrolls the columns sideways.
+
+Columns view, "Expand folders in the list", "Collapse all groups" and "Expand all groups" have no
+key by default; use the command palette or assign a key in Settings.
 
 ## Sidebar
 
@@ -233,7 +239,7 @@ opens the path in the same tab, and Esc goes back to Home.
 | Ctrl+F | Filter or search this folder |
 | Ctrl+Shift+F | Search this folder and its subfolders |
 | Ctrl+K | Search this PC |
-| (none by default) | Bring Arke forward from any program, with the cursor in Search this PC: set it in Settings › Keyboard shortcuts (needs Ctrl, Alt or Win in the key) |
+| (none by default) | Bring Tetra forward from any program, with the cursor in Search this PC: set it in Settings › Keyboard shortcuts (needs Ctrl, Alt or Win in the key) |
 | Alt+Z | Open the folder or file path on the clipboard, from any program, while Tetra is running. A folder opens in a new tab and Tetra comes forward; a file opens with its default app. Turn it off in Settings › General. The key can be changed under Keyboard shortcuts |
 | Ctrl+Alt+G | While another app's Open or Save dialog is in front, list the folders open in Tetra. Pick one and that dialog opens it. The key is registered only then. Turn it off in Settings › General. The key can be changed under Keyboard shortcuts |
 | Alt+S | Switch search mode |
@@ -339,5 +345,5 @@ Esc cancels.
 ## Reporting a problem
 
 If something cannot be reached or is not announced, open an
-[issue](https://github.com/Koimsurai/Arke/issues) and say which screen reader and which version you
+[issue](https://github.com/Samek86/Tetra/issues) and say which screen reader and which version you
 use, what you pressed and what you expected.

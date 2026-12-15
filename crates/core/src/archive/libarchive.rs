@@ -12,8 +12,8 @@
 
 use super::{
     ArchiveError, ArchiveItem, ArchiveKind, ArchiveListing, ExtractOptions, ExtractProgress,
-    ExtractSummary, Places, SystemReaderError, cancelled, display_name, make_dir, rar_volumes,
-    write_new_file,
+    ExtractSummary, Places, SystemReaderError, Verified, cancelled, display_name, make_dir,
+    rar_sums, rar_volumes, write_new_file,
 };
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::fs;
@@ -443,6 +443,11 @@ pub(super) fn extract(
         .filter_map(|p| fs::metadata(p).ok())
         .fold(0u64, |total, m| total.saturating_add(m.len()));
     let mut reader = Reader::open(api, kind, &volumes, opts.decode_legacy)?;
+    // The DLL passes on a file that doesn't match its checksum without a word.
+    let sums = (kind == ArchiveKind::Rar)
+        .then(|| rar_sums::read(&volumes))
+        .flatten();
+    let known = sums.as_ref().map(|sums| |size, crc| sums.has(size, crc));
     let places = Places::new(dest);
     let mut summary = ExtractSummary::default();
     let mut progress = ExtractProgress {
@@ -479,15 +484,21 @@ pub(super) fn extract(
                     progress.done = position.load(Ordering::Relaxed).min(total);
                     (opts.progress)(progress);
                 };
-                write_new_file(
-                    &target,
-                    dest,
-                    &rel,
-                    &mut reader,
-                    header.size,
-                    &mut on_bytes,
-                    opts,
-                )?
+                match &known {
+                    Some(known) => {
+                        let file = Verified::new(&mut reader, known);
+                        write_new_file(&target, dest, &rel, file, header.size, &mut on_bytes, opts)
+                    }
+                    None => write_new_file(
+                        &target,
+                        dest,
+                        &rel,
+                        &mut reader,
+                        header.size,
+                        &mut on_bytes,
+                        opts,
+                    ),
+                }?
                 .count(&mut summary);
                 progress.files = summary.files;
             }

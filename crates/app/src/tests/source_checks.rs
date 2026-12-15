@@ -76,6 +76,7 @@ fn ui_text_comes_from_locales() {
     // with a reason of one of those kinds; UI text belongs in `locales/*.yml`.
     const ENGLISH_OK: &[&str] = &[
         "app/api.rs",
+        "app/bookmarks.rs", // the previous-favorites group name in every language
         "app/api_host.rs",
         "app/global_search.rs", // integration API protocol
         "app/crashlog.rs",
@@ -154,6 +155,47 @@ fn ui_text_comes_from_locales() {
         "indexd/mft.rs",
         "indexd/proto.rs",
         "indexd/server.rs",
+        // Arke 0.13: the Linux port's logs, CLI and diagnostics, and new Windows
+        // diagnostic/log text, are English by design like the files above.
+        "app/explorer/preview/load.rs",
+        "app/platform/linux/admin.rs",
+        "app/platform/linux/shell.rs",
+        "app/platform/linux/takeover.rs",
+        "app/platform/unported.rs",
+        "app/platform/windows/folder_continue.rs",
+        "app/resident_service.rs",
+        "app/tray.rs",
+        "app/ui_stall.rs",
+        "app/workspace/report_page/diagnostics.rs",
+        "app/workspace/settings_panel/registry.rs", // settings search keywords
+        "formats/text.rs",
+        "indexd/linux/cli.rs",
+        "indexd/linux/client.rs",
+        "indexd/linux/install.rs",
+        "indexd/linux/privacy.rs",
+        "indexd/linux/server.rs",
+        "indexd/linux/service.rs",
+        "platform/linux/admin.rs",
+        "platform/linux/desktop_entry.rs",
+        "platform/linux/file_manager_service.rs",
+        "platform/linux/folder_handler.rs",
+        "platform/linux/http.rs",
+        "platform/linux/instance.rs",
+        "platform/linux/pdf.rs",
+        "platform/linux/secrets.rs",
+        "platform/linux/templates.rs",
+        "platform/linux/thumbnailer.rs",
+        "platform/linux/trash.rs",
+        "platform/op_summary.rs",
+        "platform/windows/app_id.rs",
+        "platform/windows/diagnostics.rs",
+        "platform/windows/fileops/drag.rs",
+        "platform/windows/fileops/engine.rs",
+        "platform/windows/folder_access.rs",
+        "platform/windows/icons.rs",
+        "platform/windows/pdf.rs",
+        "platform/windows/takeover.rs",
+        "platform/windows/virtual_drop.rs",
     ];
     let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let is_cjk = |c: char| matches!(c, '\u{3000}'..='\u{9fff}' | '\u{ff00}'..='\u{ffef}');
@@ -299,7 +341,7 @@ fn ui_text_comes_from_locales() {
         hardcoded.join("\n")
     );
     let languages: BTreeSet<String> = [
-        "en", "zh-TW", "zh-CN", "ja", "de", "es", "pt-BR", "ru", "fr", "ko",
+        "en", "zh-TW", "zh-CN", "ja", "de", "es", "pt-BR", "ru", "fr", "ko", "th",
     ]
     .iter()
     .map(|s| (*s).to_owned())
@@ -410,6 +452,10 @@ const STAYS_LOCAL: &[&str] = &[
     // The tab's pane count: a small accent square with a plain digit beside the name. Not a
     // Chip (nothing to dismiss, no icon), and both tab lists draw this one.
     "workspace/sidebar/tabs.rs pane_count_chip",
+    // Home's card glyph and label: parts of the card, drawn with the card's own ink.
+    "home.rs card_glyph",
+    "home.rs quick_card_glyph",
+    "home.rs quick_card_label",
     // The title-bar editor's cards: a picture to drag, not a Button. The pointer, the
     // keyboard and screen readers are the editor's.
     "workspace/toolbar_edit.rs bar_card",
@@ -455,6 +501,7 @@ const STAYS_LOCAL: &[&str] = &[
     "explorer/op_view.rs undo_button",
     "explorer/op_view.rs redo_button",
     "explorer/op_view.rs pause_button",
+    "explorer/op_view.rs pause_job_button",
     // Names the › for screen readers and hands it to `chevron`, which draws an IconButton.
     "explorer/path_bar.rs chevron_button",
     // A slide of a presentation, not a control.
@@ -472,6 +519,8 @@ const STAYS_LOCAL: &[&str] = &[
     "page_filter.rs scope_chip",
     // A list of failures in a toast, not a card component.
     "explorer/view/toasts.rs failure_list_card",
+    // Lays a toast's buttons out in a row; each is a components Button (`toast_button`).
+    "explorer/view/toasts.rs toast_buttons",
     // The window's buttons: the system takes their clicks (for maximize's snap layouts),
     // and maximized they reach the screen's edge and corner (`caption.rs`).
     "explorer/view/buttons.rs caption_buttons",
@@ -892,6 +941,16 @@ const SHARED_STATE: &[(&str, &str)] = &[
     ),
     ("external.rs NEXT", "id counter for list files; never drawn"),
     (
+        "locked_drives.rs LOCKED",
+        "drawn as the lock on drive icons; every change is followed by cx.notify() \
+         (LockedDrivesChanged, DriveLocked, DriveUnlocked)",
+    ),
+    (
+        "net_space.rs SLOW",
+        "network drives whose free-space read is still running, so it isn't started twice; \
+         never drawn (the spaces reach the sidebar through the pane's events)",
+    ),
+    (
         "layout/marks.rs MARKS",
         "kept so the layout-editor check stays a runtime read; nothing sets it now that the \
          editor is gone",
@@ -926,6 +985,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "known folders for ranking, read once",
     ),
     (
+        "global_search.rs FROM_CONFIG",
+        "whether this is NixOS, read once; doesn't change while Arke runs",
+    ),
+    (
         "global_search.rs LOCAL_SERVICE",
         "index handle for background searches; views draw the GlobalSearch store",
     ),
@@ -946,12 +1009,21 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "images and PDFs Windows makes the thumbnail of; the failed load that adds one redraws",
     ),
     (
+        "media.rs CLOUD_NONE",
+        "online-only files with no cloud thumbnail; the failed load that adds one redraws",
+    ),
+    (
         "media.rs PER_FILE_ICONS",
         "icon lookup cache; an answer calls the probe's `changed`, which redraws",
     ),
     (
         "media.rs PROBE",
         "the icon probe thread's queue; never drawn",
+    ),
+    (
+        "media.rs PREVIEW_IMAGES",
+        "which decoded images are a photo's EXIF preview; changes with the media store's images, \
+         whose events redraw the views that draw them",
     ),
     (
         "layout.rs ORDERS",
@@ -979,10 +1051,79 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "file operation queues; views draw the OpCenter global",
     ),
     (
+        "platform/linux/clipboard.rs JOBS",
+        "the clipboard's channel to the UI thread; set once, never drawn",
+    ),
+    (
+        "platform/linux/clipboard.rs LOOK_ASKED",
+        "a look at the clipboard is queued; never drawn",
+    ),
+    (
+        "platform/linux/clipboard.rs SNAPSHOT",
+        "what the clipboard offers, for Paste rows; a change refreshes the windows \
+         (`platform/linux/clipboard.rs`)",
+    ),
+    (
+        "platform/linux/clipboard.rs UI_THREAD",
+        "the UI thread's id; set once, never drawn",
+    ),
+    (
+        "platform/linux/icons.rs MENU_ICON_PX",
+        "the size More options' icons are made at, read when they are made; never drawn",
+    ),
+    (
+        "platform/linux/instance.rs ACTIVATION_TOKEN",
+        "the token of the request being served, handed to GPUI; never drawn",
+    ),
+    (
+        "platform/linux/shell.rs ACTIONS",
+        "other file managers' actions, read when a menu is built; never drawn",
+    ),
+    (
+        "platform/linux/shell.rs NEXT_SESSION",
+        "id counter; never drawn",
+    ),
+    (
+        "platform/linux/shell.rs SESSIONS",
+        "what More options' rows start; never drawn",
+    ),
+    (
+        "platform/linux/shell.rs STARTED",
+        "start-once guard; never drawn",
+    ),
+    (
+        "platform/linux/sys.rs HANDLER",
+        "the crash handler, set once at start; never drawn",
+    ),
+    (
+        "platform/linux/sys.rs POINTS",
+        "the mount table a drag compares volumes by, read again every two seconds; never drawn",
+    ),
+    (
+        "platform/linux/sys.rs READING",
+        "a read of the desktop's settings is under way; never drawn",
+    ),
+    (
+        "platform/linux/sys.rs READ",
+        "the desktop's fonts were read once; never drawn",
+    ),
+    (
+        "platform/linux/takeover.rs LAST_CALL",
+        "idle timer of an Arke that only passes calls on; never drawn",
+    ),
+    (
+        "platform/linux/takeover.rs OWN_NAME",
+        "the channel to the thread that holds the bus name; set once, never drawn",
+    ),
+    (
         "platform/windows.rs IDENTITY",
         "the taskbar identity, read once",
     ),
     ("platform/windows.rs LAST", "log-once guard; never drawn"),
+    (
+        "platform/windows.rs ROOTS",
+        "OneDrive's sync roots for the thumbnail thread, read again every five minutes; never drawn",
+    ),
     ("platform/windows.rs LOGGED", "log-once guard; never drawn"),
     (
         "platform/windows.rs UNELEVATED",
@@ -1173,6 +1314,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "shell helper process: what open menus were read from; never drawn",
     ),
     (
+        "texts.rs LINUX",
+        "which keys have a Linux wording, worked out once; never changes",
+    ),
+    (
         "texts.rs PLACES",
         "where each text is, unpacked once; never changes",
     ),
@@ -1230,12 +1375,22 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "video helper process: retry back-off; never drawn",
     ),
     (
+        "video_host.rs INSTALLED",
+        "whether Linux's video host program is installed, read once; never drawn (Quick Look \
+         asks when it opens a video)",
+    ),
+    (
         "video_host.rs NEXT_SESSION",
         "video helper process: id counter; never drawn",
     ),
     (
         "video_host.rs SPARE",
         "video helper process handle; never drawn",
+    ),
+    (
+        "video_host.rs UNAVAILABLE",
+        "a video host found GStreamer missing; never drawn (Quick Look asks when it opens a \
+         video)",
     ),
     (
         "workspace/requests.rs EARLY_MARKS",
@@ -1284,6 +1439,11 @@ const SHARED_STATE: &[(&str, &str)] = &[
     (
         "workspace/settings_panel/search.rs REVEAL",
         "set by the Settings page's own handlers, which notify it",
+    ),
+    (
+        "workspace/grain.rs TILE_CACHE",
+        "the frame's grain tile for the frame color drawn; the color comes from the theme, which \
+         redraws the window, and the tile is only made again for it",
     ),
     ("workspace/tabdrag.rs NEXT", "id counter; never drawn"),
     (
@@ -1334,6 +1494,15 @@ fn shared_state_is_listed() {
 /// GPUI globals no view follows, each with why: not drawn, or drawn only when the window is
 /// refreshed anyway. Keys are `path Type`.
 const NOT_DRAWN: &[(&str, &str)] = &[
+    (
+        "file_icons.rs Drawn",
+        "type icons already drawn, filled in as a view draws; the same look always gives the \
+         same picture",
+    ),
+    (
+        "quick_access.rs DefaultFolders",
+        "set as the places are read and read by the Favorites heading's menu as it opens",
+    ),
     (
         "finish_first.rs Waiting",
         "a quit waiting for file operations; nothing draws from it",
@@ -1968,6 +2137,12 @@ const WINDOW_REFRESHES: &[(&str, usize, &str)] = &[
         "follow_settings.rs",
         2,
         "the language, and Windows' names for file types: every text drawn can change",
+    ),
+    (
+        "platform/linux/clipboard.rs",
+        1,
+        "another program's copy: GPUI tells no one, so a changed clipboard redraws the Paste rows \
+         of every window (SNAPSHOT, listed in SHARED_STATE)",
     ),
     (
         "workspace/pindrop.rs",

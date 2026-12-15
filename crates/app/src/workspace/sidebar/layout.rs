@@ -279,6 +279,7 @@ impl Sidebar {
         let network_collapsed = settings.is_collapsed(SidebarSection::Network);
         let network_hidden = settings.is_hidden(SidebarSection::Network);
         let shelf_hidden = settings.is_hidden(SidebarSection::Shelf);
+        let recycle_hidden = settings.is_hidden(SidebarSection::RecycleBin);
         let favorites_hidden = settings.is_hidden(SidebarSection::Favorites);
         // While the layout editor is open, a hidden section keeps its place, faded.
         let editing = crate::layout::marks::on();
@@ -286,9 +287,15 @@ impl Sidebar {
         let mut pins_end = None;
         // Where each section's rows start, for the layout editor's slides.
         let mut starts: Vec<(Item, usize)> = Vec::new();
+        // The section drawn last: the Recycle Bin and the Shelf right under the favorites read as
+        // theirs, without a rule between, as before they were sections of their own (#1026).
+        let mut last: Option<Item> = None;
         for section in sections {
             starts.push((*section, items.len()));
+            let drawn_before = items.len();
             let rule = !items.is_empty() || below_tabs;
+            let under_favorites =
+                matches!(last, Some(Item::Favorites | Item::RecycleBin | Item::Shelf));
             match section {
                 Item::Home => {
                     if let Some(row) = self.render_home_button(true, cx) {
@@ -303,27 +310,39 @@ impl Sidebar {
                 Item::Favorites => {
                     if favorites_hidden && editing {
                         items.push(hidden_section_row(Item::Favorites));
-                        if shelf_hidden {
-                            items.push(hidden_section_row(Item::Shelf));
-                        }
                     }
                     let offset = items.len();
                     let (pins, start) = self.render_pins(current, rule || home_above, offset, cx);
                     items.extend(pins);
-                    // The Shelf's rows, under the favorites unless they are folded (#648) or it
-                    // is hidden (#323).
                     if let Some(start) = start {
-                        if !shelf_hidden {
-                            let shelf_rows = self.render_shelf(cx);
-                            items.extend(shelf_rows.into_iter().enumerate().map(|(ix, row)| {
-                                self.favorite_drag.rows.item(PlaceRow::Shelf(ix), row)
-                            }));
-                        } else if editing && !favorites_hidden {
-                            items.push(hidden_section_row(Item::Shelf));
-                        }
                         self.drop_in(SidebarSection::Favorites, &mut items, offset + start);
                     }
                     pins_end = Some(items.len());
+                }
+                Item::RecycleBin => {
+                    if recycle_hidden {
+                        if editing {
+                            items.push(hidden_section_row(Item::RecycleBin));
+                        }
+                    } else {
+                        if rule && !under_favorites {
+                            items.push(section_rule("open-recycle"));
+                        }
+                        items.push(self.render_recycle_section(cx));
+                    }
+                }
+                // The Shelf's rows (#323, #1028).
+                Item::Shelf => {
+                    if shelf_hidden {
+                        if editing {
+                            items.push(hidden_section_row(Item::Shelf));
+                        }
+                    } else {
+                        if rule && !under_favorites {
+                            items.push(section_rule("shelf-row"));
+                        }
+                        items.extend(self.render_shelf(cx));
+                    }
                 }
                 Item::ThisPc => {
                     // Hidden (#323): no row of the current folder to scroll to.
@@ -367,6 +386,9 @@ impl Sidebar {
                     }
                 }
                 _ => {}
+            }
+            if items.len() > drawn_before {
+                last = Some(*section);
             }
         }
         // Under the favorites, rows move with them: a row more or less in the list moves them all.

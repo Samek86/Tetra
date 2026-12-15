@@ -536,6 +536,7 @@ fn the_path_bar_is_a_field_in_each_pane(cx: &mut TestAppContext) {
 
 /// A search box too narrow for "Search <folder> (Ctrl+F)" shows the short placeholder.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_narrow_search_box_shows_the_short_placeholder(cx: &mut TestAppContext) {
     // A screen reader names the box by the placeholder it shows.
     let placeholder = super::search::search_box_name;
@@ -615,6 +616,7 @@ fn the_selection_actions_share_the_pane_row(cx: &mut TestAppContext) {
 
 /// Selecting files does not squeeze the path bar: the commands are not on the pane row.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_selection_never_squeezes_the_path_bar(cx: &mut TestAppContext) {
     let (_ws, view, cx) = open_deep(cx, 1400.);
     let before = bounds(cx, "path-bar").size.width;
@@ -628,6 +630,7 @@ fn the_selection_never_squeezes_the_path_bar(cx: &mut TestAppContext) {
 /// The title menu keeps the same buttons in a deep folder and a shallow one, at a wide window
 /// and a narrow one. The pane row does not fold them into "⋯".
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_buttons_fold_by_the_width_alone(cx: &mut TestAppContext) {
     let (_ws, view, cx) = open_pair(cx, 1800.);
     for width in [1800., 1100., 800.] {
@@ -681,6 +684,55 @@ fn the_view_tools_fold_in_order(cx: &mut TestAppContext) {
         "{sort:?} before {options:?}"
     );
     assert!(cx.debug_bounds("view-switcher").is_none());
+}
+
+/// A folder right under a drive keeps its name in a split pane with the tabs in the title bar,
+/// where the path bar is at its narrowest: "C: › …" said nothing (D#620). The blank end for
+/// clicking gives way first, whatever the width.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
+fn a_folder_under_the_drive_keeps_its_name(cx: &mut TestAppContext) {
+    let (ws, left, cx) = open_deep(cx, 2400.);
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| st.tab_layout = crate::settings::TabLayout::Horizontal,
+                cx,
+            );
+        });
+    });
+    // C: › other
+    split(&ws, &left, cx);
+    settle(cx);
+    let whole = bounds(cx, "crumb-1").size.width;
+    let mut narrowest = px(f32::MAX);
+    for width in (700..=2400_u16).rev().step_by(20) {
+        cx.simulate_resize(size(px(f32::from(width)), px(650.)));
+        settle(cx);
+        let bar = bounds(cx, "path-bar");
+        // Not even the name alone fits from there on.
+        if bar.size.width < px(80.) {
+            break;
+        }
+        let name = bounds(cx, "crumb-1");
+        // Alone in the bar it has no › before it.
+        let alone = cx.debug_bounds("crumb-0").is_none() && cx.debug_bounds("crumb-more").is_none();
+        let needs = if alone { whole - theme::s_20() } else { whole };
+        assert!(
+            near(name.size.width, needs, 0.5),
+            "{width} px: the name is {name:?} of {needs:?}, in {bar:?}"
+        );
+        assert!(
+            name.right() <= bar.right(),
+            "{width} px: {name:?} in {bar:?}"
+        );
+        assert!(
+            bounds(cx, "path-blank").size.width >= px(8.),
+            "{width} px: somewhere to click stays"
+        );
+        narrowest = narrowest.min(bar.size.width);
+    }
+    assert!(narrowest < px(215.), "as narrow as reported: {narrowest:?}");
 }
 
 /// Sort opens its flyout from the title menu.
@@ -898,6 +950,7 @@ fn tooltips_clear_the_pointer(cx: &mut TestAppContext) {
 /// The search box's placeholder always starts with the same verb, whatever the scope (#388): the
 /// folder shown, the subfolders of it, the whole PC. The shortcut hint stays on the folder one.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_search_placeholder_follows_the_scope(cx: &mut TestAppContext) {
     use crate::explorer::scope::Scope;
     rust_i18n::set_locale("en");
@@ -980,6 +1033,7 @@ fn the_window_moves_once_per_press(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn dragging_in_the_search_box_while_typing_selects_text(cx: &mut TestAppContext) {
     let (_ws, view, cx) = open_deep(cx, 1600.);
     cx.dispatch_action(FocusFilter);

@@ -36,7 +36,7 @@ use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::explorer::drop_policy::Role;
 use crate::explorer::scope::Scope;
-use crate::explorer::{DropPlace, TakesDrops as _, kind_icon, spawn_thread};
+use crate::explorer::{DropPlace, TakesDrops as _, kind_icon, path_icon, spawn_thread};
 use crate::key_reorder::KeyMove;
 use crate::page_filter::{FilterPage, FilterTarget, SearchBox, SearchBoxEvent};
 use crate::press_guard::is_double_click;
@@ -331,6 +331,16 @@ impl FavoriteGroup {
 /// otherwise on the second click of a double click.
 const fn recent_click_opens(single_click: bool, click_count: usize) -> bool {
     single_click || is_double_click(click_count)
+}
+
+/// The pointer over a recent file or a card: a hand where one click opens it, otherwise the arrow
+/// the file list has (#1448).
+fn card_cursor() -> gpui::CursorStyle {
+    if crate::prefs::single_click() {
+        gpui::CursorStyle::PointingHand
+    } else {
+        gpui::CursorStyle::Arrow
+    }
 }
 
 /// A card's background: the picked one wears the accent wash of a selected file row.
@@ -882,10 +892,15 @@ impl HomePage {
     /// Reload recent files (when the home page opens or Arke regains focus).
     pub(crate) fn reload(&mut self, cx: &mut Context<Self>) {
         let shell = Arc::clone(&self.shell);
+        // Hidden in Settings (#710 #1021): the list isn't read either.
+        let wanted = SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .home_recent_files;
         let (tx, rx) = flume::bounded::<(bool, Vec<RecentFile>)>(1);
         spawn_thread("home-recent", move || {
             // Off in Windows: the list isn't even read.
-            let enabled = shell.recent_files_enabled();
+            let enabled = wanted && shell.recent_files_enabled();
             let files = if enabled {
                 shell.recent_files(RECENT_MAX)
             } else {
@@ -1082,10 +1097,6 @@ impl HomePage {
                 .path
                 .parent()
                 .map_or_default(|p| short_folder(p, &self.named_places()));
-            let ext = file
-                .path
-                .extension()
-                .map_or_default(|e| e.to_string_lossy().to_lowercase());
             let open = file.path.clone();
             let reveal = file.path.clone();
             let menu_path = file.path.clone();
@@ -1103,12 +1114,12 @@ impl HomePage {
                 .items_center()
                 .gap(theme::s_12())
                 .when(ix > 0, |d| d.border_t_1().border_color(theme::line()))
-                .cursor_pointer()
+                .cursor(card_cursor())
                 .when(self.selected_recent.as_ref() == Some(&file.path), |d| {
                     d.bg(theme::selection())
                 })
                 .hover(|s| s.bg(theme::wash()))
-                .child(kind_icon(kind_for_extension(&ext), theme::icon()))
+                .child(path_icon(&file.path, theme::icon()))
                 .child(
                     div()
                         .flex_1()
@@ -1345,7 +1356,6 @@ impl HomePage {
             .bg(card_bg(selected))
             .border_1()
             .border_color(theme::line())
-            .cursor_pointer()
             .when(!selected, |d| d.hover(|s| s.bg(theme::wash())))
             .child(self.quick_card_glyph(card))
             .child(Self::quick_card_label(label, renaming))
@@ -1401,7 +1411,9 @@ impl HomePage {
             },
             cx,
         );
-        self.quick_cell(ix, crate::reorder::draggable(el, dragged), drag, cx)
+        // The cursor says how the card opens, over the hand of what drags to reorder.
+        let el = crate::reorder::draggable(el, dragged).cursor(card_cursor());
+        self.quick_cell(ix, el, drag, cx)
     }
 
     /// A favorite card's glyph: its folder's own icon from desktop.ini when it has
@@ -1525,6 +1537,13 @@ impl HomePage {
                 1. - free as f32 / total as f32
             }
         });
+        // A locked BitLocker drive wears a lock (#623).
+        let visual = match (&menu_path, icon) {
+            (Some(root), Icon::Drive) => {
+                crate::assets::drive_icon(icon, card_icon(), theme::text_muted(), root)
+            }
+            _ => crate::assets::tinted(icon, card_icon(), theme::text_muted()),
+        };
         let card = div()
             .id(id)
             .a11y_lazy(gpui::Role::Button, || {
@@ -1540,13 +1559,9 @@ impl HomePage {
             .bg(card_bg(selected))
             .border_1()
             .border_color(theme::line())
-            .cursor_pointer()
+            .cursor(card_cursor())
             .when(!selected, |d| d.hover(|s| s.bg(theme::wash())))
-            .child(crate::assets::tinted(
-                icon,
-                card_icon(),
-                theme::text_muted(),
-            ))
+            .child(visual)
             .child(
                 div()
                     .flex_1()
@@ -2155,6 +2170,12 @@ impl Render for HomePage {
             self.reveal.set(true);
         }
         self.spots.borrow_mut().clear();
+        // The recent files, unless Windows' own list is off or Settings hides them (#710 #1021).
+        let show_recent = self.show_recent
+            && SettingsStore::global(cx)
+                .read(cx)
+                .settings
+                .home_recent_files;
         // Favorites hidden in the sidebar (#323) are hidden here too (#539); collapsed is not.
         let favorites_hidden = SettingsStore::global(cx)
             .read(cx)
@@ -2353,7 +2374,7 @@ impl Render for HomePage {
                             .when(has_net, |d| {
                                 d.child(Self::section(t!("home.network"))).child(cards(net))
                             })
-                            .when(self.show_recent, |d| {
+                            .when(show_recent, |d| {
                                 d.child(Self::section(t!("home.recent")))
                                     .child(self.render_recent(cx))
                             }),
@@ -2492,6 +2513,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn recent_folders_are_shortened_to_places() {
         let places = vec![
             place(

@@ -183,11 +183,15 @@ impl Workspace {
         let active = tab.view().read(cx);
         let shared = if split && active.display.preview_pane && !active.columns_active() {
             let mut mins = vec![px(0.); heights.len().max(1)];
+            let mut wants = vec![px(0.); heights.len().max(1)];
             for (i, pane) in tab.panes.iter().enumerate() {
                 let (column, _) = super::grid::slot(&heights, i);
-                let bare = pane.view.read(cx).bare_list_width();
+                let view = pane.view.read(cx);
                 if let Some(min) = mins.get_mut(column) {
-                    *min = (*min).max(bare);
+                    *min = (*min).max(view.bare_list_width());
+                }
+                if let Some(want) = wants.get_mut(column) {
+                    *want = (*want).max(view.comfy_list_width());
                 }
             }
             crate::explorer::shared_preview(
@@ -195,6 +199,7 @@ impl Workspace {
                 self.panes_width_hint(),
                 &colr,
                 &mins,
+                &wants,
                 crate::prefs::preview_width(),
             )
         } else {

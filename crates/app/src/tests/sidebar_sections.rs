@@ -92,6 +92,7 @@ fn tabs_scroll(ws: &Entity<Workspace>, cx: &mut VisualTestContext) -> (Pixels, P
 /// The vertical tabs get a scrollbar once they don't fit. The active tab is scrolled into view
 /// each time it changes.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_tab_list_has_a_scrollbar_once_full(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx);
     let at = tab_track(cx);

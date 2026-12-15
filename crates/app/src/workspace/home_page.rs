@@ -346,6 +346,13 @@ impl Workspace {
             .settings
             .favorite_sequence(&places)
             .iter()
+            .chain(
+                SettingsStore::global(cx)
+                    .read(cx)
+                    .settings
+                    .list_favorites(&places)
+                    .iter(),
+            )
             .any(|have| have == path);
         if on_sidebar {
             self.start_favorite_rename(path, window, cx);

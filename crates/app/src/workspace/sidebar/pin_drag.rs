@@ -326,6 +326,8 @@ pub(super) struct RemovedFavorite {
     slot: PinSlot,
     /// The name the user gave it (#259), which removing forgets.
     name: Option<String>,
+    /// A file favorite (#348), which Undo puts back as a file, in the list.
+    file: bool,
 }
 
 impl Workspace {
@@ -541,21 +543,31 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Takes `path` off the favorites (tiles or list) and offers Undo on a toast for a while.
-    fn remove_favorite(&mut self, path: &Path, cx: &mut Context<Self>) {
+    /// Takes `path` off the favorites (tiles or list) and offers Undo on a toast for a while: a
+    /// drag off the sidebar, or "Remove from favorites" in a menu.
+    pub(in crate::workspace) fn remove_favorite(&mut self, path: &Path, cx: &mut Context<Self>) {
         let places = Arc::clone(&self.active_view().read(cx).places);
-        let (slot, name) = {
+        let (slot, name, file) = {
             let settings = &SettingsStore::global(cx).read(cx).settings;
-            let sequence = settings.favorite_sequence(&places);
-            let slot = sequence.iter().position(|p| p == path).map(|at| {
-                if at < crate::settings::FAVORITES_MAX {
-                    PinSlot::Tile(at)
-                } else {
-                    PinSlot::List(at - crate::settings::FAVORITES_MAX)
-                }
-            });
+            let file = settings.is_favorite_file(path);
+            let slot = if file || settings.favorites_in_list() {
+                settings
+                    .list_favorites(&places)
+                    .iter()
+                    .position(|p| p == path)
+                    .map(PinSlot::List)
+            } else {
+                let sequence = settings.favorite_sequence(&places);
+                sequence.iter().position(|p| p == path).map(|at| {
+                    if at < crate::settings::FAVORITES_MAX {
+                        PinSlot::Tile(at)
+                    } else {
+                        PinSlot::List(at - crate::settings::FAVORITES_MAX)
+                    }
+                })
+            };
             let name = settings.favorite_name(path);
-            (slot, name)
+            (slot, name, file)
         };
         let Some(slot) = slot else {
             return;
@@ -568,6 +580,7 @@ impl Workspace {
             path: path.to_path_buf(),
             slot,
             name,
+            file,
         };
         let workspace = cx.entity().downgrade();
         let text = t!("sidebar.favorite_removed").into_owned();
@@ -591,7 +604,12 @@ impl Workspace {
         SettingsStore::global(cx).update(cx, |s, cx| {
             s.update(
                 |st| {
-                    st.insert_pin(&removed.path, removed.slot, &places);
+                    if removed.file {
+                        st.pin_file(&removed.path);
+                        st.place_pin(&removed.path, removed.slot, &places);
+                    } else {
+                        st.insert_pin(&removed.path, removed.slot, &places);
+                    }
                     if let Some(name) = removed.name.clone() {
                         let default = removed
                             .path

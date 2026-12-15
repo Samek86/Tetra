@@ -1,43 +1,111 @@
-//! Where Tetra keeps its files: the one place that reads `%APPDATA%`, `%LOCALAPPDATA%` and
-//! `%TEMP%` and adds the `Tetra` folder.
+//! Where Tetra keeps its files: the one place that reads the variables naming the user's folders
+//! for programs, and adds Tetra's own folder to them.
 //!
-//! - **Roaming** (`%APPDATA%\Tetra`): settings, the search index, the shelf, folder views, search
-//!   history, trusted host keys. The index sits with the settings so one folder holds what the
-//!   user manages.
-//! - **Local** (`%LOCALAPPDATA%\Tetra`): what Tetra rebuilds or that belongs to this PC: the log,
-//!   thumbnails, downloaded updates, recycle bin usage records.
-//! - **Temp** (`%TEMP%\Tetra`): downloads from remote places.
+//! - **Roaming**: what the user would want on another PC: settings, saved workspaces, the shelf,
+//!   folder views, search history, trusted host keys, and the search index, so one folder holds
+//!   what the user manages. `%APPDATA%\Tetra` on Windows, `$XDG_CONFIG_HOME/tetra`
+//!   (`~/.config/tetra`) elsewhere.
+//! - **Local**: what belongs to this PC: the log, recycle bin usage records.
+//!   `%LOCALAPPDATA%\Tetra` on Windows, `$XDG_STATE_HOME/tetra` (`~/.local/state/tetra`)
+//!   elsewhere.
+//! - **Cache**: what Tetra rebuilds: thumbnails, menu pictures, downloaded updates. The local
+//!   folder on Windows, `$XDG_CACHE_HOME/tetra` (`~/.cache/tetra`) elsewhere. (The search index
+//!   is the exception above: it stays with the settings.)
+//! - **Temp** (`%TEMP%\Tetra`, `$TMPDIR/tetra`): downloads from remote places.
 //!
-//! The variables are read on every call, never cached, so a process started with `APPDATA` and
-//! `LOCALAPPDATA` pointing at a temp profile (the live checks and the crash log test do this)
-//! keeps all of its files there. The path functions give `None` when the variable isn't set, and
-//! do no file system access after the first call (see below), so they are safe to call from any
-//! thread. [`adopt_search_index`] is the exception: it renames an old index once, at startup.
-//! Callers that must stay out of the real profile in tests (`cfg!(test)`) check that themselves.
+//! The variables are read on every call, never cached, so a process started with them pointing at
+//! a temp profile (the live checks and the crash log test do this) keeps all of its files there.
+//! Every function gives `None` when the variable isn't set (elsewhere than on Windows: when
+//! neither it nor `$HOME` is, as the XDG spec falls back to `$HOME`), and does no file system
+//! access after the first call (see below), so it is safe to call from any thread.
+//! [`adopt_search_index`] is the exception: it renames an old index once, at startup. Callers
+//! that must stay out of the real profile in tests (`cfg!(test)`) check that themselves.
 //!
 //! **Portable mode** (#345): when a file named `portable` or a folder named `data` sits next to
-//! `tetra.exe`, every file above (the roaming and the local ones) goes in that `data` folder
-//! instead, side by side, and the variables are not looked at. That is found once per process (a
-//! look at two names in the exe's folder, on the first call), since the exe doesn't move while
-//! it runs. [`portable_dir`] says whether it is on; what else portable mode turns off is the
-//! app's to decide.
+//! Tetra's executable, every file above (the roaming, local and cache ones) goes in that `data`
+//! folder instead, side by side, and the variables are not looked at. That is found once per
+//! process (a look at two names in the executable's folder, on the first call), since it doesn't
+//! move while it runs. [`portable_dir`] says whether it is on; what else portable mode turns off
+//! is the app's to decide.
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 /// The folder name under each root.
+#[cfg(windows)]
 pub const APP_DIR: &str = "Tetra";
+/// The folder name under each root.
+#[cfg(not(windows))]
+pub const APP_DIR: &str = "tetra";
 
-/// `%APPDATA%` itself (the roaming profile), for what lives outside Tetra's folder, like the
-/// Start menu shortcuts.
+/// The roaming root itself (`%APPDATA%`, `$XDG_CONFIG_HOME`), for what lives outside Tetra's
+/// folder, like the Start menu shortcuts.
 pub fn roaming_root() -> Option<PathBuf> {
-    std::env::var_os("APPDATA").map(PathBuf::from)
+    #[cfg(windows)]
+    {
+        std::env::var_os("APPDATA").map(PathBuf::from)
+    }
+    #[cfg(not(windows))]
+    {
+        xdg_root("XDG_CONFIG_HOME", ".config")
+    }
 }
 
-/// `%LOCALAPPDATA%` itself, for what lives outside Tetra's folder, like other programs'
-/// install folders.
+/// The local root itself (`%LOCALAPPDATA%`, `$XDG_STATE_HOME`), for what lives outside Tetra's
+/// folder, like other programs' install folders.
 pub(crate) fn local_root() -> Option<PathBuf> {
-    std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
+    #[cfg(windows)]
+    {
+        std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
+    }
+    #[cfg(not(windows))]
+    {
+        xdg_root("XDG_STATE_HOME", ".local/state")
+    }
+}
+
+/// The cache root itself: the local root on Windows, `$XDG_CACHE_HOME` elsewhere.
+fn cache_root() -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        local_root()
+    }
+    #[cfg(not(windows))]
+    {
+        xdg_root("XDG_CACHE_HOME", ".cache")
+    }
+}
+
+/// An XDG base directory: `$var`, or `fallback` in the home folder when it isn't set.
+#[cfg(not(windows))]
+fn xdg_root(var: &str, fallback: &str) -> Option<PathBuf> {
+    xdg_root_of(std::env::var_os(var), std::env::var_os("HOME"), fallback)
+}
+
+/// [`xdg_root`] from the values read. A relative `value` counts as unset, as the spec says.
+#[cfg(not(windows))]
+fn xdg_root_of(
+    value: Option<std::ffi::OsString>,
+    home: Option<std::ffi::OsString>,
+    fallback: &str,
+) -> Option<PathBuf> {
+    value
+        .map(PathBuf::from)
+        .filter(|dir| dir.is_absolute())
+        .or_else(|| {
+            home.filter(|home| !home.is_empty())
+                .map(|home| PathBuf::from(home).join(fallback))
+        })
+}
+
+/// The user's home folder: `%USERPROFILE%` on Windows, `$HOME` elsewhere. The root of the system
+/// drive (or of the file system) when the variable isn't set.
+pub fn home() -> PathBuf {
+    #[cfg(windows)]
+    let (var, root) = ("USERPROFILE", "C:\\");
+    #[cfg(not(windows))]
+    let (var, root) = ("HOME", "/");
+    std::env::var_os(var).map_or_else(|| PathBuf::from(root), PathBuf::from)
 }
 
 /// The folder next to `tetra.exe` that holds everything in portable mode.
@@ -59,7 +127,7 @@ pub fn portable_dir() -> Option<&'static Path> {
         .as_deref()
 }
 
-/// Whether this copy of Arke keeps its files next to its exe.
+/// Whether this copy of Tetra keeps its files next to its exe.
 pub fn is_portable() -> bool {
     portable_dir().is_some()
 }
@@ -71,14 +139,22 @@ pub fn detect_portable(exe_dir: &Path) -> Option<PathBuf> {
     marked.then_some(data)
 }
 
-/// `%APPDATA%\Tetra`, or the portable `data` folder.
+/// Tetra's roaming folder, or the portable `data` folder.
 pub(crate) fn roaming_dir() -> Option<PathBuf> {
     roaming_dir_in(portable_dir())
 }
 
-/// `%LOCALAPPDATA%\Tetra`, or the portable `data` folder.
+/// Tetra's local folder, or the portable `data` folder.
 pub fn local_dir() -> Option<PathBuf> {
     local_dir_in(portable_dir())
+}
+
+/// Tetra's cache folder, or the portable `data` folder.
+fn cache_dir() -> Option<PathBuf> {
+    match portable_dir() {
+        Some(data) => Some(data.to_path_buf()),
+        None => cache_root().map(|root| root.join(APP_DIR)),
+    }
 }
 
 fn roaming_dir_in(portable: Option<&Path>) -> Option<PathBuf> {
@@ -95,37 +171,43 @@ fn local_dir_in(portable: Option<&Path>) -> Option<PathBuf> {
     }
 }
 
-/// `%APPDATA%\Tetra\<name>`: a file next to the settings.
+/// `<name>` in the roaming folder: a file next to the settings.
 pub fn roaming_file(name: &str) -> Option<PathBuf> {
     roaming_dir().map(|dir| dir.join(name))
 }
 
-/// `%LOCALAPPDATA%\Tetra\<name>`.
+/// `<name>` in the local folder.
 pub(crate) fn local_file(name: &str) -> Option<PathBuf> {
     local_dir().map(|dir| dir.join(name))
 }
 
-/// `%APPDATA%\Tetra\settings.json`.
+/// `<name>` in the cache folder.
+fn cache_file(name: &str) -> Option<PathBuf> {
+    cache_dir().map(|dir| dir.join(name))
+}
+
+/// `settings.json` in the roaming folder.
 pub fn settings_file() -> Option<PathBuf> {
     roaming_file("settings.json")
 }
 
-/// `%APPDATA%\Tetra\known_hosts`: the SFTP host keys the user trusted.
+/// `known_hosts` in the roaming folder: the SFTP host keys the user trusted.
 pub fn known_hosts_file() -> Option<PathBuf> {
     roaming_file("known_hosts")
 }
 
-/// `%LOCALAPPDATA%\Tetra\arke.log`.
+/// `tetra.log` in the local folder.
 pub fn log_file() -> Option<PathBuf> {
     local_file("tetra.log")
 }
 
-/// `%APPDATA%\Tetra\index.bin`: the search index, in the same folder as the settings.
+/// `index.bin` in the roaming folder: the search index, in the same folder as the settings.
 pub fn index_cache_file() -> Option<PathBuf> {
     roaming_file("index.bin")
 }
 
-/// Moves a search index left in `%LOCALAPPDATA%\Tetra` next to the settings.
+/// Moves a search index left in the local folder (`%LOCALAPPDATA%\Tetra` on Windows, where
+/// older Tetra kept it) next to the settings.
 ///
 /// Called once at startup, before the index is opened. `index.bin`, a network
 /// location's `index-net-*.bin`, and their alternate, checkpoint and walk files
@@ -181,28 +263,32 @@ fn is_index_file(name: &str) -> bool {
     name.starts_with("index.") || name.starts_with("index-net-")
 }
 
-/// `%LOCALAPPDATA%\Tetra\menu-icons.bin`: the pinned menu commands' pictures.
+/// `menu-icons.bin` in the cache folder: the pinned menu commands' pictures.
 pub fn menu_icons_file() -> Option<PathBuf> {
-    local_file("menu-icons.bin")
+    cache_file("menu-icons.bin")
 }
 
-/// `%LOCALAPPDATA%\Tetra\thumbs`: the thumbnail disk cache.
+/// `thumbs` in the cache folder: the thumbnail disk cache.
 pub fn thumbs_dir() -> Option<PathBuf> {
-    local_file("thumbs")
+    cache_file("thumbs")
 }
 
-/// `%LOCALAPPDATA%\Tetra\updates`: downloaded updates.
+/// `updates` in the cache folder: downloaded updates.
 pub fn updates_dir() -> Option<PathBuf> {
-    local_file("updates")
+    cache_file("updates")
 }
 
-/// `%LOCALAPPDATA%\Tetra\bin-usage`: the recycle bin usage records.
+/// `bin-usage` in the local folder: the recycle bin usage records.
+#[cfg_attr(
+    all(not(windows), not(test)),
+    expect(dead_code, reason = "the usage records are Windows' Recycle Bin's")
+)]
 pub(crate) fn bin_usage_dir() -> Option<PathBuf> {
     local_file("bin-usage")
 }
 
-/// `%TEMP%\Tetra\remote`: where remote files are downloaded to. Always has a value (the temp
-/// folder falls back to the Windows folder).
+/// `remote` in Tetra's temp folder: where remote files are downloaded to. Always has a value
+/// (the temp folder falls back to the Windows folder, or to `/tmp`).
 pub fn remote_cache_dir() -> PathBuf {
     std::env::temp_dir().join(APP_DIR).join("remote")
 }
@@ -228,12 +314,23 @@ mod tests {
         }
         if let Some(dir) = local_dir() {
             assert_eq!(log_file(), Some(dir.join("tetra.log")));
-            assert_eq!(menu_icons_file(), Some(dir.join("menu-icons.bin")));
-            assert_eq!(thumbs_dir(), Some(dir.join("thumbs")));
-            assert_eq!(updates_dir(), Some(dir.join("updates")));
             assert_eq!(bin_usage_dir(), Some(dir.join("bin-usage")));
         } else {
             assert_eq!(log_file(), None);
+        }
+        if let Some(dir) = cache_dir() {
+            assert_eq!(dir.file_name().and_then(|n| n.to_str()), Some(APP_DIR));
+            assert_eq!(menu_icons_file(), Some(dir.join("menu-icons.bin")));
+            assert_eq!(thumbs_dir(), Some(dir.join("thumbs")));
+            assert_eq!(updates_dir(), Some(dir.join("updates")));
+        } else {
+            assert_eq!(menu_icons_file(), None);
+            assert_eq!(thumbs_dir(), None);
+            assert_eq!(updates_dir(), None);
+        }
+        // Windows keeps the cache with the local files.
+        if cfg!(windows) {
+            assert_eq!(cache_dir(), local_dir());
         }
     }
 
@@ -322,6 +419,29 @@ mod tests {
 
     #[test]
     fn remote_downloads_go_to_the_temp_folder() {
-        assert!(remote_cache_dir().ends_with(r"Tetra\remote"));
+        assert!(remote_cache_dir().ends_with(Path::new(APP_DIR).join("remote")));
+    }
+
+    /// An XDG variable wins when it is an absolute path; otherwise the folder is in the home
+    /// folder, and without one there is none.
+    #[cfg(not(windows))]
+    #[test]
+    fn xdg_roots_fall_back_to_the_home_folder() {
+        let os = |s: &str| Some(std::ffi::OsString::from(s));
+        assert_eq!(
+            xdg_root_of(os("/srv/conf"), os("/home/me"), ".config"),
+            Some(PathBuf::from("/srv/conf"))
+        );
+        assert_eq!(
+            xdg_root_of(None, os("/home/me"), ".config"),
+            Some(PathBuf::from("/home/me/.config"))
+        );
+        assert_eq!(
+            xdg_root_of(os("conf"), os("/home/me"), ".local/state"),
+            Some(PathBuf::from("/home/me/.local/state")),
+            "a relative value is ignored"
+        );
+        assert_eq!(xdg_root_of(None, os(""), ".cache"), None);
+        assert_eq!(xdg_root_of(None, None, ".cache"), None);
     }
 }

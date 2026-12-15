@@ -1,16 +1,16 @@
-//! Command line for the background service: `arke-indexd.exe <command>`, or
-//! `arke.exe --indexd <command>` in the single-exe build. Reads the NTFS USN journal and hands
-//! changes to Arke as paths. Installing it is opt-in.
+//! Command line for the background service: `tetra-indexd.exe <command>`, or
+//! `tetra.exe --indexd <command>` in the single-exe build. Reads the NTFS USN journal and hands
+//! changes to Tetra as paths. Installing it is opt-in.
 //!
 //! ```text
-//! arke-indexd install --user <SID> [--lang <code>]   install, or add a user (admin); the
+//! tetra-indexd install --user <SID> [--lang <code>]   install, or add a user (admin); the
 //!                                     service description is written in <code> (Tetra's UI
 //!                                     language, e.g. ja), English without it
-//! arke-indexd uninstall              remove (admin)
-//! arke-indexd run --allow <SID>...   started by the service control manager, not by hand
-//! arke-indexd console --allow <SID> [--pipe <name>]   run in the foreground (development)
-//! arke-indexd probe C:\ [seconds]    show journal state and print new changes (development, admin)
-//! arke-indexd mft C:\                read the MFT, print entry count and timing (read-only; admin)
+//! tetra-indexd uninstall              remove (admin)
+//! tetra-indexd run --allow <SID>...   started by the service control manager, not by hand
+//! tetra-indexd console --allow <SID> [--pipe <name>]   run in the foreground (development)
+//! tetra-indexd probe C:\ [seconds]    show journal state and print new changes (development, admin)
+//! tetra-indexd mft C:\                read the MFT, print entry count and timing (read-only; admin)
 //! ```
 
 use std::io::Write;
@@ -28,7 +28,7 @@ fn out(line: &str) {
 }
 
 fn fail(msg: &str) -> ExitCode {
-    let _ = writeln!(std::io::stderr(), "arke-indexd: {msg}");
+    let _ = writeln!(std::io::stderr(), "tetra-indexd: {msg}");
     log::error!("{msg}");
     ExitCode::FAILURE
 }
@@ -42,7 +42,7 @@ fn values<'a>(args: &'a [String], name: &str) -> Vec<&'a str> {
 }
 
 /// Arguments placed before the command in the service command line for the single-exe build
-/// (`arke.exe --indexd run ...`).
+/// (`tetra.exe --indexd run ...`).
 static PREFIX: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
 
 pub(crate) fn prefix() -> Option<&'static str> {
@@ -50,14 +50,14 @@ pub(crate) fn prefix() -> Option<&'static str> {
 }
 
 /// Runs one command. `prefix` is `--indexd` for the single exe (written into the service command
-/// line on install), `None` for the standalone `arke-indexd.exe`.
+/// line on install), `None` for the standalone `tetra-indexd.exe`.
 pub fn run(args: Vec<String>, prefix: Option<&'static str>) -> ExitCode {
     if let Some(prefix) = prefix {
         let _ = PREFIX.set(prefix);
     }
     let Some(command) = args.first() else {
         return fail(
-            "usage: arke-indexd install --user <SID> | uninstall | console | probe <drive>",
+            "usage: tetra-indexd install --user <SID> | uninstall | console | probe <drive>",
         );
     };
     match command.as_str() {
@@ -123,7 +123,7 @@ pub fn run(args: Vec<String>, prefix: Option<&'static str>) -> ExitCode {
     }
 }
 
-/// Reads the MFT once, builds the listing with Arke's rules and prints stats only (writes nothing).
+/// Reads the MFT once, builds the listing with Tetra's rules and prints stats only (writes nothing).
 fn mft_probe(args: &[String]) -> ExitCode {
     let root = args.get(1).filter(|a| !a.starts_with("--"));
     let root = PathBuf::from(root.map_or(r"C:\", String::as_str));

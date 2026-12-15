@@ -275,9 +275,14 @@ fn dropping_a_tab_on_another_windows_tabs_moves_it_there(cx: &mut TestAppContext
         .expect("the other window's tab should be drawn");
     assert!(origin.x > px(800.), "beside the first window: {origin:?}");
 
-    // b dropped on the upper half of c over there: before it.
+    // b dropped on the left half of c over there: before it. A quarter in, not the middle, where
+    // the side is decided and a fraction of a pixel between the windows' coordinates tips it.
     start_tab_drag(cx, "tab-1");
-    let over = origin + point(slot.center().x, slot.top() + px(3.));
+    // The release is in this window's coordinates, read from its place on the screen now.
+    let here = source
+        .update(cx, |_, window, _| window.bounds().origin)
+        .unwrap();
+    let over = origin - here + point(slot.left() + slot.size.width / 4., slot.top() + px(3.));
     release_at(cx, over, Modifiers::none());
     assert_eq!(workspaces(cx).len(), 2);
     assert_eq!(tabs_in(source, cx), [Some(p(r"C:\a"))]);
@@ -356,11 +361,13 @@ fn drop_files_on_a_tab(cx: &mut TestAppContext, layout: TabLayout) {
 }
 
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
 fn files_dropped_on_a_vertical_tab_go_into_its_folder(cx: &mut TestAppContext) {
     drop_files_on_a_tab(cx, TabLayout::Vertical);
 }
 
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
 fn files_dropped_on_a_horizontal_tab_go_into_its_folder(cx: &mut TestAppContext) {
     drop_files_on_a_tab(cx, TabLayout::Horizontal);
 }

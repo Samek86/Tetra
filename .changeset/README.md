@@ -29,6 +29,9 @@ Tabs can be reordered by dragging
 Registerkarten lassen sich durch Ziehen neu anordnen
 ```
 
+A change that only Linux users see starts with `Linux: ` (`Linux：` in the translations), so
+Windows users can pass over it in What's new.
+
 `default` is `patch` (fix), `minor` (feature) or `major` (breaking). Create one with
 `cargo xtask change minor "..." --ja "..." --ko "..." --zh-TW "..." --zh-CN "..." --de "..."
 --es "..." --fr "..." --pt-BR "..." --ru "..."`; `cargo xtask status` lists the ones still

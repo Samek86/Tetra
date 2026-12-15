@@ -51,7 +51,7 @@ use super::settings_panel::{self as panel, OnPick, TileLook};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::keynav::KeyStop as _;
-use crate::onboarding::{Connect, Item, Source, Takeover};
+use crate::onboarding::{self, Connect, Item, Source, Takeover};
 use crate::settings::{
     DarkShade, Density, Language, Material, Settings, SettingsStore, TabLayout, ThemeMode,
 };
@@ -388,10 +388,16 @@ impl WelcomePage {
         if let Some(on) = connect.start_menu
             && on != s.start_menu
         {
-            lines.push(setting(t!("settings.start_menu"), on_off(on)));
+            lines.push(setting(
+                t!(super::settings_panel::START_MENU_TITLE),
+                on_off(on),
+            ));
         }
         if connect.autostart != s.autostart {
-            lines.push(setting(t!("settings.autostart"), on_off(connect.autostart)));
+            lines.push(setting(
+                t!(super::settings_panel::AUTOSTART_TITLE),
+                on_off(connect.autostart),
+            ));
         }
         let pins = match &self.pins {
             Pins::Read(list) => list.iter().filter(|(_, on)| *on).count(),
@@ -450,7 +456,7 @@ fn on_off(on: bool) -> Cow<'static, str> {
 
 fn takeover_title(takeover: Takeover) -> Cow<'static, str> {
     match takeover {
-        Takeover::Off => t!("onboarding.takeover_off"),
+        Takeover::Off => t!(crate::onboarding::KEEP_TITLE),
         Takeover::Folders => t!("settings.takeover"),
         Takeover::FoldersAndWinE => t!("onboarding.takeover_all"),
     }
@@ -648,12 +654,12 @@ impl WelcomePage {
         );
         let pins = match &self.pins {
             Pins::Reading => (
-                t!("onboarding.pins_reading").into_owned(),
-                t!("onboarding.pins_desc").into_owned(),
+                t!(onboarding::PINS_READING).into_owned(),
+                t!(onboarding::PINS_DESC).into_owned(),
             ),
             Pins::Failed => (
                 t!("welcome.pins_nothing").into_owned(),
-                t!("onboarding.pins_failed").into_owned(),
+                t!(onboarding::PINS_FAILED).into_owned(),
             ),
             Pins::Read(list) => {
                 let names: Vec<String> = list
@@ -664,7 +670,7 @@ impl WelcomePage {
                 if names.is_empty() && list.is_empty() {
                     (
                         t!("welcome.pins_nothing").into_owned(),
-                        t!("onboarding.pins_desc").into_owned(),
+                        t!(onboarding::PINS_DESC).into_owned(),
                     )
                 } else if names.is_empty() {
                     // Folders are there to bring in; none is ticked yet, which is not "none".
@@ -675,7 +681,7 @@ impl WelcomePage {
                 } else {
                     (
                         tn!("welcome.pins_value", names.len()).into_owned(),
-                        t!("welcome.pins_sub", names = names.join(", ")).into_owned(),
+                        t!(onboarding::PINS_SUB, names = names.join(", ")).into_owned(),
                     )
                 }
             }
@@ -684,7 +690,7 @@ impl WelcomePage {
             t!("welcome.sum_source"),
             t!("welcome.sum_look"),
             t!("welcome.sum_connect"),
-            t!("welcome.sum_pins"),
+            t!(onboarding::SUM_PINS),
         ];
         let cells = Section::ALL
             .into_iter()
@@ -1077,7 +1083,7 @@ impl WelcomePage {
         let connect = self.connect_now(s);
         let (focus, (focused, keys)) = self.held(Group::Takeover, window);
         let page = cx.weak_entity();
-        let options = Takeover::ALL;
+        let options = Takeover::OFFERED;
         let on_pick: Vec<OnPick> = options
             .iter()
             .map(|&takeover| -> OnPick {
@@ -1163,8 +1169,8 @@ impl WelcomePage {
                 .into_any_element()
         };
         let body = match &self.pins {
-            Pins::Reading => note("welcome-pins-reading", t!("onboarding.pins_reading")),
-            Pins::Failed => note("welcome-pins-failed", t!("onboarding.pins_failed")),
+            Pins::Reading => note("welcome-pins-reading", t!(onboarding::PINS_READING)),
+            Pins::Failed => note("welcome-pins-failed", t!(onboarding::PINS_FAILED)),
             Pins::Read(list) if list.is_empty() => {
                 note("welcome-pins-none", t!("onboarding.pins_none"))
             }
@@ -1186,7 +1192,7 @@ impl WelcomePage {
         section_frame(
             Section::Pins,
             self.first_run,
-            (t!("onboarding.pins_title"), t!("onboarding.pins_desc")),
+            (t!(onboarding::PINS_TITLE), t!(onboarding::PINS_DESC)),
             body,
         )
     }
@@ -1431,14 +1437,14 @@ fn connect_checks(connect: Connect, page: &WeakEntity<WelcomePage>) -> AnyElemen
     if let Some(start_menu) = connect.start_menu {
         rows = rows.child(super::report_page::check_row(
             "welcome-start-menu",
-            t!("settings.start_menu"),
+            t!(super::settings_panel::START_MENU_TITLE),
             start_menu,
             toggle(|c| c.start_menu = c.start_menu.map(|on| !on)),
         ));
     }
     rows.child(super::report_page::check_row(
         "welcome-autostart",
-        t!("settings.autostart"),
+        t!(super::settings_panel::AUTOSTART_TITLE),
         connect.autostart,
         toggle(|c| c.autostart = !c.autostart),
     ))
@@ -1806,7 +1812,8 @@ impl Workspace {
     }
 
     /// Once per run, as soon as the settings are loaded: on a first run (no settings file yet),
-    /// the page opens over the first tab.
+    /// the page opens over the first tab, or in a tab of its own beside a folder the window was
+    /// opened on, so Get started doesn't turn the folder asked for into Home.
     pub(super) fn welcome_on_startup(window: &Window, cx: &mut Context<Self>) {
         if cx.try_global::<WelcomeDecided>().is_some() {
             return;
@@ -1828,7 +1835,8 @@ impl Workspace {
         if due {
             // After this frame, so the start tab is in place first.
             cx.defer_in(window, |this, window, cx| {
-                this.open_welcome(true, None, window, cx);
+                let over_start_tab = !this.opened_on_folder;
+                this.open_welcome(over_start_tab, None, window, cx);
             });
         }
     }

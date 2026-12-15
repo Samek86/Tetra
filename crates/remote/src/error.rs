@@ -13,13 +13,13 @@ use rust_i18n::t;
 pub enum ServerReason {
     /// The server's reply could not be read (a malformed PROPFIND response).
     InvalidReply,
-    /// The server's reply listed more items than Tetra reads.
+    /// The server's reply listed more items tha Tetra reads.
     TooManyItems,
     /// The server has no room left (HTTP 507).
     InsufficientStorage,
     /// An HTTP status with no closer meaning.
     HttpStatus(u16),
-    /// The server's reply was larger than Tetra reads.
+    /// The server's reply was larger tha Tetra reads.
     ReplyTooLarge,
     /// The HTTP transport failed; the WinHTTP error code.
     Transport(u32),
@@ -160,6 +160,11 @@ pub enum RemoteError {
     /// The HTTPS certificate is not trusted by Windows.
     #[error("{}", t!("remote.cert"))]
     Certificate,
+    /// The server sent the request on to another server (`https://host:port`, see
+    /// [`crate::redirect::server_of`]), which the user hasn't allowed for the location: they are
+    /// asked first, and the sign-in never goes along (#381).
+    #[error("{}", t!("remote.elsewhere", host = crate::redirect::shown_server(.0)))]
+    Elsewhere(String),
     /// The key file could not be read or is not a supported private key.
     #[error("{}", t!("remote.bad_key", reason = .0))]
     BadKey(BadKeyReason),
@@ -209,8 +214,10 @@ impl RemoteError {
             | Self::LoginFailed
             | Self::HostKeyUnknown(_)
             | Self::HostKeyChanged(_)
-            // The sign-in dialog is where the user can allow plain http for the location.
+            // The sign-in dialog is where the user can allow plain http for the location, and
+            // being sent on to another server.
             | Self::Insecure
+            | Self::Elsewhere(_)
             | Self::BadKey(_) => FailKind::NeedsLogin,
             _ => FailKind::Other,
         }

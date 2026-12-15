@@ -175,6 +175,7 @@ fn cursor(ws: &Entity<Workspace>, cx: &mut VisualTestContext) -> Option<String> 
 /// F6 goes from the list to the sidebar, the path bar, the pane row, the title menu, the search
 /// box and back; Shift+F6 the other way. In the sidebar the cursor starts on the current folder.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn f6_goes_round_the_window(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx);
     assert_eq!(region(&ws, cx), "list");
@@ -209,6 +210,7 @@ fn f6_goes_round_the_window(cx: &mut TestAppContext) {
 
 /// Drives and favorites are on the bookmarks bar, not in the sidebar.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn f6_lands_on_the_current_folder_when_the_tree_does_not_follow(cx: &mut TestAppContext) {
     let (_ws, cx) = window(cx);
     // Horizontal tabs keep the places column. Vertical tabs are the left side, and these
@@ -266,6 +268,7 @@ fn the_keyboard_walk_skips_the_hidden_favorites_not_the_hidden_home(cx: &mut Tes
 
 /// Drives and favorites are on the bookmarks bar, not in the sidebar.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_keyboard_walk_meets_the_favorites_heading_before_its_tiles(cx: &mut TestAppContext) {
     let (_ws, cx) = window(cx);
     // Horizontal tabs keep the places column. Vertical tabs are the left side, and these
@@ -285,6 +288,7 @@ fn the_keyboard_walk_meets_the_favorites_heading_before_its_tiles(cx: &mut TestA
 
 /// Drives and favorites are on the bookmarks bar, not in the sidebar.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
 fn the_arrow_keys_switch_drives(cx: &mut TestAppContext) {
     let (_ws, cx) = window(cx);
     // Horizontal tabs keep the places column. Vertical tabs are the left side, and these
@@ -305,6 +309,7 @@ fn the_arrow_keys_switch_drives(cx: &mut TestAppContext) {
 /// A click in the sidebar leaves the keyboard in the list, as before: the sidebar takes it only
 /// through F6.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_click_in_the_sidebar_leaves_the_keyboard_in_the_list(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx);
     cx.update(|_, cx| {
@@ -343,6 +348,7 @@ fn a_click_in_the_sidebar_leaves_the_keyboard_in_the_list(cx: &mut TestAppContex
 /// drive's (Disk Cleanup, Properties), on `work` the folder's; the empty end of the bar keeps the
 /// bar's own menu (#257).
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_path_bar_folders_have_the_sidebar_menu(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx);
     let labels =
@@ -452,6 +458,7 @@ fn buttons(went: &[String]) -> Vec<&str> {
 /// Tab goes list, sidebar, path bar, the pane row (one stop), the title menu (one stop), the
 /// search box and its panel, and round to the list; Shift+Tab goes the other way (#322).
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn tab_walks_every_stop_and_shift_tab_walks_back(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx);
     assert_eq!(stop(&ws, cx), "list0");
@@ -490,6 +497,7 @@ fn tab_walks_every_stop_and_shift_tab_walks_back(cx: &mut TestAppContext) {
 
 /// Tab and Shift+Tab from the search box, the path bar and the sidebar tree.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn tab_goes_on_from_the_search_box_the_path_bar_and_the_tree(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx);
     key(cx, "ctrl-f");
@@ -527,6 +535,7 @@ fn tab_goes_on_from_the_search_box_the_path_bar_and_the_tree(cx: &mut TestAppCon
 
 /// Tab in the list leaves the list: it never moves between items.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn tab_in_the_list_does_not_move_between_items(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx);
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
@@ -539,6 +548,7 @@ fn tab_in_the_list_does_not_move_between_items(cx: &mut TestAppContext) {
 
 /// Dual pane: the other pane's list is the next stop after this one's, and Shift+Tab comes back.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn tab_reaches_the_other_pane_and_shift_tab_comes_back(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx);
     let left = ws.update(cx, |ws, _| ws.active_view().clone());
@@ -599,6 +609,7 @@ fn until_sidebar(
 /// The Home page is a stop of its own (its sections are more, see `tests/tests_home_keys.rs`), and the
 /// rest of the round is the same.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn tab_walks_the_stops_from_the_home_page(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx);
     open_home(cx, false);
@@ -625,6 +636,7 @@ fn tab_walks_the_stops_from_the_home_page(cx: &mut TestAppContext) {
 /// The Recycle Bin page is a stop like the Home page: Tab takes the keyboard off it to the
 /// sidebar and back (it went nowhere before), Shift+Tab the other way (#322).
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn tab_walks_the_stops_from_the_recycle_bin(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx);
     open_recycle(cx);
@@ -646,6 +658,7 @@ fn tab_walks_the_stops_from_the_recycle_bin(cx: &mut TestAppContext) {
 
 /// With a context menu open, or while renaming, Tab doesn't walk to another region.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn tab_stays_put_in_a_menu_and_in_a_rename_box(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx);
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
@@ -680,6 +693,7 @@ fn tab_stays_put_in_a_menu_and_in_a_rename_box(cx: &mut TestAppContext) {
 /// Tab in the path bar completes only what was typed, and moves on once there is nothing more
 /// to complete: it never traps the keyboard.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn tab_in_the_path_bar_completes_typed_text_then_moves_on(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx);
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
@@ -706,6 +720,7 @@ fn tab_in_the_path_bar_completes_typed_text_then_moves_on(cx: &mut TestAppContex
 
 /// Drives and favorites are on the bookmarks bar, not in the sidebar.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn shift_alt_arrows_move_a_favorite_in_the_sidebar(cx: &mut TestAppContext) {
     let (_ws, cx) = window(cx);
     // Horizontal tabs keep the places column. Vertical tabs are the left side, and these
@@ -726,6 +741,7 @@ fn shift_alt_arrows_move_a_favorite_in_the_sidebar(cx: &mut TestAppContext) {
 /// The sidebar's rows follow the density like the file list (#438): compact rows in compact
 /// density, the standard height otherwise (comfortable keeps it, as before).
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn sidebar_rows_follow_the_density(cx: &mut TestAppContext) {
     use crate::settings::Density;
     let (ws, cx) = window(cx);
@@ -767,6 +783,7 @@ fn sidebar_rows_follow_the_density(cx: &mut TestAppContext) {
 
 /// Drives and favorites are on the bookmarks bar, not in the sidebar.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn f2_renames_a_favorite_in_the_sidebar(cx: &mut TestAppContext) {
     let (_ws, cx) = window(cx);
     // Horizontal tabs keep the places column. Vertical tabs are the left side, and these

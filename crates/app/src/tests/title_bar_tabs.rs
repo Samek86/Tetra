@@ -387,6 +387,7 @@ fn the_tabs_take_their_width_before_the_drag_area_does(cx: &mut TestAppContext) 
 /// A narrow window keeps the strip's drag area and the title row's window buttons. Tabs that
 /// do not fit scroll in the strip.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_narrow_window_keeps_the_drag_area(cx: &mut TestAppContext) {
     let (ws, _view, cx) = open_in_title(cx, 720., NavPlace::SidebarTop);
     open_tabs(&ws, cx, 7);
@@ -402,7 +403,8 @@ fn a_narrow_window_keeps_the_drag_area(cx: &mut TestAppContext) {
         "the title row ends at the window edge: end {end:?}, row {row:?}, window {width:?}"
     );
     assert!(drawn(cx, "tab-0"), "the tabs stay on the strip");
-    assert!(!drawn(cx, "all-tabs"));
+    // The tabs that don't fit are listed from the "All tabs" button (0.13).
+    assert!(drawn(cx, "all-tabs"));
     assert_eq!(ws.update(cx, |ws, _| ws.tab_views().count()), 8);
 }
 
@@ -432,6 +434,7 @@ fn the_empty_title_bar_is_left_to_the_system(cx: &mut TestAppContext) {
 /// The title row keeps the search and the path box stays the address. Focusing the search does
 /// not turn the path into a search field.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn screen_readers_hear_the_switch(cx: &mut TestAppContext) {
     let (_ws, view, cx) = open_in_title(cx, 1500., NavPlace::SidebarTop);
     cx.dispatch_action(FocusFilter);
@@ -481,12 +484,14 @@ fn the_plus_follows_the_new_tab_setting(cx: &mut TestAppContext) {
 /// #873: a pinned tab is drawn narrow, so hovering it shows a tooltip, and a screen reader reads
 /// its full title and that it is pinned. Checked on the strip in its own row and in the title bar.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_pinned_tab_shows_its_full_name_on_hover_in_its_own_row(cx: &mut TestAppContext) {
     pinned_tab_names(cx, TabStripPlace::OwnRow);
 }
 
 /// [`a_pinned_tab_shows_its_full_name_on_hover_in_its_own_row`], with the strip in the title bar.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_pinned_tab_shows_its_full_name_on_hover_in_the_title_bar(cx: &mut TestAppContext) {
     pinned_tab_names(cx, TabStripPlace::TitleBar);
 }
