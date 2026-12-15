@@ -290,6 +290,10 @@ impl Explorer {
 
     /// Icons: label with the current size, and the slider between a small and a large grid glyph.
     /// `(claim, ring)`: the keyboard is on the slider.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the slider, its label and its accessible value, in one block"
+    )]
     fn icon_size_block(&self, (claim, ring): Mark, cx: &mut Context<Self>) -> AnyElement {
         let this = cx.entity().downgrade();
         let on_slide: crate::slider::OnSlide = Rc::new(move |fraction, _, cx: &mut App| {

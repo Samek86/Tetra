@@ -66,7 +66,7 @@ impl Workspace {
             }
         }
         for (index, node) in tree.iter().enumerate() {
-            self.user_tree_rows(&mut rows, &[index], 0, node, &icons, cx);
+            Self::user_tree_rows(&mut rows, &[index], 0, node, &icons, cx);
         }
         // A hairline on the side facing the panes, so the column's edge reads at a glance.
         let place = Self::bookmarks_bar_place(cx);
@@ -175,7 +175,6 @@ impl Workspace {
     }
 
     fn user_tree_rows(
-        &self,
         out: &mut Vec<AnyElement>,
         id: &[usize],
         depth: usize,
@@ -194,7 +193,7 @@ impl Workspace {
         for (index, child) in node.children.iter().enumerate() {
             let mut child_id = id.to_vec();
             child_id.push(index);
-            self.user_tree_rows(out, &child_id, depth + 1, child, icons, cx);
+            Self::user_tree_rows(out, &child_id, depth + 1, child, icons, cx);
         }
     }
 

@@ -112,12 +112,9 @@ impl Section {
         match (self, first_run) {
             (Self::Connect, true) => 2,
             (Self::Source, false) => 4,
-            (Self::Look, false) => 5,
-            (Self::Connect, false) => 6,
-            (Self::Pins, false) => 7,
-            (Self::Source, true) => 5,
-            (Self::Look, true) => 6,
-            (Self::Pins, true) => 7,
+            (Self::Look, false) | (Self::Source, true) => 5,
+            (Self::Connect, false) | (Self::Look, true) => 6,
+            (Self::Pins, _) => 7,
         }
     }
 }

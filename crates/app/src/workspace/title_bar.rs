@@ -203,7 +203,7 @@ impl Workspace {
         // that page shows it carries the page's keys itself, as its search box does: Tab
         // reaches the gear as one of the page's controls and must move on from it, not stop.
         div()
-            .when_some(panel, |d, panel| SettingsPanel::page_keys(d, panel))
+            .when_some(panel, SettingsPanel::page_keys)
             .flex()
             .flex_none()
             .items_center()

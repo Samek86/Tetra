@@ -98,6 +98,10 @@ impl Handler {
 
     /// The lock, when this handler needs one. `None` inside means it could not be taken
     /// and the caller must not register or restore unlocked.
+    #[expect(
+        clippy::option_option,
+        reason = "outer None: the lock could not be taken; inner None: no lock needed"
+    )]
     fn locked(&self) -> Option<Option<super::named_lock::FolderHandlerLock>> {
         if !self.lock {
             return Some(None);

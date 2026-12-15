@@ -28,7 +28,7 @@ use crate::text_input::TextInput;
 use crate::theme;
 use crate::workspace::Workspace;
 
-use super::TooltipBelowExt as _;
+use super::TooltipBelowExt;
 use super::bookmark_manager::ManagerRequest;
 
 mod tree;
@@ -409,6 +409,10 @@ impl Workspace {
             .into_any_element()
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one chip: its look, tooltip, drag, drop and clicks"
+    )]
     fn bar_chip(
         &self,
         slot: &Slot,
@@ -474,7 +478,7 @@ impl Workspace {
                         .text_color(theme::text_subtle()),
                 )
             });
-        chip = chip.when_some(tip, |chip, tip| chip.tooltip_below(tip));
+        chip = chip.when_some(tip, TooltipBelowExt::tooltip_below);
         if let Some(at) = slot_drop_at(slot, tree) {
             chip = chip.drop_target(bookmark_drop(at, format!("bookmark-drop-{id}"), ws));
         }
