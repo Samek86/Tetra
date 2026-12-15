@@ -4,13 +4,14 @@
 use rust_i18n::t;
 use std::path::{Path, PathBuf};
 
-use arke_core::archive_path::in_archive;
 use arke_core::format::format_count;
 use arke_core::search::MAX_HITS;
 use gpui::{App, ClickEvent, Context, Pixels, SharedString, Window, div, prelude::*, svg};
 
 use super::super::DropPlace;
 use super::super::Explorer;
+use super::super::enter::{into_zip, is_zip};
+use super::super::fold::{self, Info, RowLayout, RowParts, SelectionLayout, SelectionParts};
 use super::super::layout;
 use super::cells::lists_shares;
 use crate::a11y::A11yExt as _;
@@ -197,12 +198,20 @@ impl Explorer {
     /// The folder's item count is in the status row under the list (#528).
     /// Whether paste (the clipboard holds files) and new folder are drawn with nothing selected:
     /// a folder is loaded, not a server's share list (it takes no new items), and not searched.
-    /// Nothing new is made in an archive yet.
+    /// An archive that can't be changed takes nothing.
     pub(in crate::explorer) fn folder_buttons(&self) -> (bool, bool) {
         let here = self.current_path();
         let loaded = self.model.is_some() && !lists_shares(here) && !self.search.mode;
-        let archived = here.is_some_and(in_archive);
-        (loaded && self.can_paste_here(), loaded && !archived)
+        (
+            loaded && self.can_paste_here(),
+            loaded && !self.in_fixed_archive(),
+        )
+    }
+
+    /// The folder shown is in an archive that can't be changed.
+    fn in_fixed_archive(&self) -> bool {
+        self.current_path()
+            .is_some_and(|here| self.fixed_archive(here).is_some())
     }
 
     /// "Extract" in an archive, where File Explorer has "Extract all".
@@ -220,7 +229,7 @@ impl Explorer {
     }
 
     /// Whether Paste has something for this folder: files, or a picture or text to make a file of
-    /// (#675), which a remote folder can't take, and an archive takes neither yet.
+    /// (#675), which a remote folder can't take. An archive that can't be changed takes neither.
     pub(in crate::explorer) fn can_paste_here(&self) -> bool {
         match self.display_path() {
             Some(dir) => self.can_paste_into(dir),
@@ -232,11 +241,7 @@ impl Explorer {
     /// selection's, or paste and new folder.
     pub(in crate::explorer) fn actions_present(&self) -> Vec<Item> {
         if !self.search.mode && !self.selection.is_empty() {
-            let peer = self.peer_target().is_some();
-            let mut items: Vec<Item> = hide_order(peer, self.selection.len())
-                .iter()
-                .map(|act| act.item())
-                .collect();
+            let mut items: Vec<Item> = self.selection_acts().map(Act::item).collect();
             items.dedup();
             return items;
         }
@@ -255,18 +260,31 @@ impl Explorer {
     }
 
     /// Where a drop on item `ix` goes, and whether the item itself is that target (drawn as
-    /// one). A folder takes drops itself. A file inside a folder expanded in the list passes them
-    /// to that folder, which is where it sits (#260): dropped on the folder's own file, a file
-    /// stays put instead of moving up a level. Other files take none (the list's folder does).
-    /// Among search results only a folder found takes them; nothing else there does.
+    /// one). A folder takes drops itself, and so does a zip, into it (#1490). A file inside a
+    /// folder expanded in the list passes them to that folder, which is where it sits (#260):
+    /// dropped on the folder's own file, a file stays put instead of moving up a level. Other
+    /// files take none (the list's folder does). Among search results only a folder or a zip
+    /// found takes them; nothing else there does.
     pub(in crate::explorer) fn drop_dir(&self, ix: usize) -> Option<(PathBuf, bool)> {
         if self.search.mode {
-            return self.path_at(ix).filter(|(_, is_dir)| *is_dir);
+            let (path, is_dir) = self.path_at(ix)?;
+            let dir = if is_dir {
+                Some(path)
+            } else {
+                into_zip(&path)
+            };
+            return dir.map(|dir| (dir, true));
         }
         let model = self.model.as_ref()?;
         let entry = self.view()?.get(ix)?.clone();
         if entry.is_dir_like() {
             return Some((model.path.join(&*entry.name), true));
+        }
+        // By the name first: this is asked for each row drawn.
+        if is_zip(&entry.name)
+            && let Some(zip) = into_zip(&model.path.join(&*entry.name))
+        {
+            return Some((zip, true));
         }
         arke_core::tree::parent(&entry.name).map(|parent| (model.path.join(parent), false))
     }

@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use arke_core::NavKind;
+use arke_core::archive::Unchangeable;
 use arke_core::archive_path::{ArchivePath, in_archive};
 use gpui::Context;
 
@@ -33,6 +34,16 @@ pub(crate) fn as_folder(path: &Path) -> Option<PathBuf> {
     arke_core::archive::archive_kind(path.file_name()?.to_str()?)?;
     ArchivePath::new(path, "").map(|place| place.to_path())
 }
+
+/// Whether a file named `name` is a zip that may be changed, as far as its name tells.
+pub(super) fn is_zip(name: &str) -> bool {
+    Unchangeable::by_name(name).is_none()
+}
+
+/// The zip at `path` as the folder that takes what is dropped on it (#1490). `None` for any other
+/// file, and for a zip that can't be changed where it is.
+pub(super) fn into_zip(path: &Path) -> Option<PathBuf> {
+    as_folder(path).filter(|folder| super::facts::fixed_by_path(folder).is_none())
 
 /// Whether `typed`, which means `target`, is the path of an archive on the disk with a separator
 /// behind it. By the name alone: a folder may be called like one.

@@ -450,7 +450,8 @@ impl Explorer {
             .map_or_else(|| self.display_path(), |(p, _)| Some(p.as_path()));
         let off_disk = place.is_some_and(arke_core::site::off_disk);
         let mut entries = if place.is_some_and(arke_core::archive_path::in_archive) {
-            archive_menu(entries)
+            let fixed = place.is_some_and(|place| self.fixed_archive(place).is_some());
+            archive_menu(entries, fixed)
         } else if off_disk {
             remote_menu(entries)
         } else {
@@ -476,7 +477,7 @@ impl Explorer {
         // Shift held, as File Explorer: the Windows menu includes commands registered to show
         // only then (#272).
         menu.extended = extended;
-        // A server's "New" has Arke's own rows only, and keeps them; an archive has none.
+        // A server's "New" and a zip's have Arke's own rows only, and keep them.
         menu.new_list = new_list.filter(|_| !off_disk);
         self.add_windows_menu(&mut menu, cx);
         menu
@@ -1477,14 +1478,19 @@ pub(crate) fn remote_menu(entries: Vec<MenuEntry>) -> Vec<MenuEntry> {
     menu_without(entries, local_only)
 }
 
-/// Commands that change what is in an archive, or read a link there. None of them is there yet:
-/// each comes back off this list with what does it. Of those that need a file on this PC, the ones
-/// that are given a copy of it are there.
+/// What no archive has.
 const fn not_in_archive(command: &MenuCommand) -> bool {
     use MenuCommand as C;
-    // Properties shows what the archive says, without asking the system.
-    let given_a_copy = matches!(command, C::Compress | C::ChooseApp | C::Properties);
-    (local_only(command) && !given_a_copy)
+    // Properties shows what the archive says, without asking the system; the others are given a
+    // copy on the disk.
+    let there = matches!(command, C::Properties | C::Compress | C::ChooseApp);
+    (local_only(command) && !there) || matches!(command, C::GoToLinkTarget)
+}
+
+/// What an archive that can't be changed doesn't have, either: the commands that would.
+const fn not_in_fixed_archive(command: &MenuCommand) -> bool {
+    use MenuCommand as C;
+    not_in_archive(command)
         || matches!(
             command,
             C::Cut
@@ -1498,13 +1504,18 @@ const fn not_in_archive(command: &MenuCommand) -> bool {
                 | C::NewFileIn
                 | C::MoveToNewFolder
                 | C::MoveToPeer
-                | C::GoToLinkTarget
         )
 }
 
-/// The menu for items in an archive: [`remote_menu`] without what can't be done there.
-fn archive_menu(entries: Vec<MenuEntry>) -> Vec<MenuEntry> {
-    menu_without(entries, not_in_archive)
+/// The menu for items in an archive, which is `fixed` when it can't be changed: [`remote_menu`]
+/// without what can't be done there.
+fn archive_menu(entries: Vec<MenuEntry>, fixed: bool) -> Vec<MenuEntry> {
+    let left_out = if fixed {
+        not_in_fixed_archive
+    } else {
+        not_in_archive
+    };
+    menu_without(entries, left_out)
 }
 
 /// `entries` for items Windows doesn't have: without the commands `left_out` names, in submenus
