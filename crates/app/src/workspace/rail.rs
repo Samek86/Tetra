@@ -877,15 +877,13 @@ impl Sidebar {
             } else {
                 // A favorite's own name (#259) shows here too.
                 let named = settings
-                    .pinned
-                    .iter()
+                    .list_favorites(self.places(cx))
+                    .into_iter()
                     .map(|path| {
                         let label = settings
-                            .favorite_names
-                            .get(&crate::place_names::key(path))
-                            .cloned()
-                            .unwrap_or_else(|| display_name(path));
-                        (path.clone(), label)
+                            .favorite_name(&path)
+                            .unwrap_or_else(|| display_name(&path));
+                        (path, label)
                     })
                     .collect();
                 (named, settings.recycle_pinned)

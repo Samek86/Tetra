@@ -406,10 +406,10 @@ impl Explorer {
                 None => self.current_path().map(PathBuf::from),
             };
             path.is_some_and(|path| {
-                crate::bookmarks::contains_path(
-                    &crate::bookmarks::load(cx),
-                    &path.to_string_lossy(),
-                )
+                crate::settings::SettingsStore::global(cx)
+                    .read(cx)
+                    .settings
+                    .is_pinned(&path, &self.places)
             })
         };
         // Background menu: "Undo <operation>" names the operation it would undo.

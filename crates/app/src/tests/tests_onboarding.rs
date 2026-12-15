@@ -455,10 +455,10 @@ fn a_ticked_pin_is_added_an_untouched_one_is_not(cx: &mut TestAppContext) {
     click(cx, "welcome-pin-0");
     click(cx, "welcome-start");
     let s = settings(cx);
-    assert_eq!(s.favorites, Some(vec![a.clone()]));
+    assert!(s.loose_favorites().is_empty(), "not also at the root");
     assert!(!s.pinned.contains(&b));
     assert!(s.onboarding_done);
-    // The ticked pin also lands in the Quick access favorites group.
+    // The ticked pin lands in the Quick access favorites group.
     let tree = s.bookmarks.expect("the group was made");
     let group = tree
         .iter()
@@ -478,6 +478,7 @@ fn favorites_already_pinned_are_not_offered(cx: &mut TestAppContext) {
     let (_ws, cx) = start_with(cx, shell);
     change(cx, |s| {
         s.favorites = Some(vec![a.clone()]);
+        s.unify_favorites();
         s.quick_access_seen = Some(vec![a.clone()]);
     });
     first_run(cx);

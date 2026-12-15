@@ -20,14 +20,10 @@ use crate::shell::{Place, Shell};
 /// Reads are skipped when the last one ended less than this long ago.
 const MIN_GAP: Duration = Duration::from_secs(2);
 
-/// Whether the folder is already a favorite (on the tiles or in the list), ignoring case.
+/// Whether the folder is already a favorite, in the one tree or among the derived
+/// known folders, ignoring case.
 pub(crate) fn is_favorite(settings: &Settings, path: &std::path::Path, places: &[Place]) -> bool {
-    let wanted = key(path);
-    settings
-        .tiles(places)
-        .iter()
-        .chain(&settings.pinned)
-        .any(|p| key(p) == wanted)
+    settings.is_pinned(path, places)
 }
 
 /// Adds the folders newly pinned in Windows to the favorites, and remembers what Windows has
@@ -317,6 +313,7 @@ mod tests {
             quick_access_seen: Some(Vec::new()),
             ..Settings::default()
         };
+        st.unify_favorites();
         assert!(sync(&mut st, &[p("extra")], &places()));
         assert_eq!(st.pinned, vec![p("extra")]);
         assert_eq!(st.tiles(&places()).len(), FAVORITES_MAX);

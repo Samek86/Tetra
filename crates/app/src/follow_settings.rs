@@ -335,13 +335,7 @@ pub(crate) fn follow_jump_list(store: &gpui::Entity<settings::SettingsStore>, cx
             return;
         }
         let s = &store.settings;
-        let pinned: Vec<_> = s
-            .favorites
-            .iter()
-            .flatten()
-            .chain(&s.pinned)
-            .cloned()
-            .collect();
+        let pinned: Vec<_> = s.loose_favorites();
         let recent: Vec<_> = s.recent.iter().take(12).cloned().collect();
         let lists = (pinned, recent);
         if applied.as_ref() == Some(&lists) {

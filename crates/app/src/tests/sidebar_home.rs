@@ -38,8 +38,15 @@ fn pin_folders_favorites_and_expand_the_tree(cx: &mut TestAppContext) {
     assert_eq!(tree.len(), 1);
     assert_eq!(tree[0].path, r"C:\p\b");
     assert!(!tree[0].file);
-    assert!(settings(cx).favorites.is_none());
-    assert!(settings(cx).pinned.is_empty());
+    assert!(
+        settings(cx).favorites.is_none(),
+        "known folders stay derived"
+    );
+    assert_eq!(
+        settings(cx).pinned,
+        [PathBuf::from(r"C:\p\b")],
+        "the old keys mirror the root link"
+    );
     // Already on the bar: the menu shows "Remove from favorites", which takes it off.
     right_click(&view, cx, Some(1));
     let labels = menu_labels(&view, cx).unwrap();

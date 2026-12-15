@@ -368,7 +368,7 @@ impl Workspace {
                 crate::global_search::toggle_network(path, cx);
             }
             SidebarAction::RenamePlace(path) => self.start_place_rename(&path, window, cx),
-            SidebarAction::RenameFavorite(path) => self.start_favorite_rename(&path, window, cx),
+            SidebarAction::RenameFavorite(path) => self.rename_favorite_anywhere(&path, window, cx),
             SidebarAction::ForgetShare(share) => {
                 SettingsStore::global(cx).update(cx, |s, cx| {
                     s.update(|st| st.forget_share(&share), cx);

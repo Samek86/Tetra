@@ -118,6 +118,7 @@ fn window(cx: &mut TestAppContext) -> (Entity<Workspace>, Arc<FakeShell>, &mut V
                         PathBuf::from(r"C:\work"),
                         PathBuf::from(r"D:\games"),
                     ]);
+                    st.unify_favorites();
                 },
                 cx,
             );

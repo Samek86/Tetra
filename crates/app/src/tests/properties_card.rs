@@ -385,9 +385,7 @@ fn quick_actions_for_a_folder_and_a_drive(cx: &mut TestAppContext) {
             SettingsStore::global(cx)
                 .read(cx)
                 .settings
-                .favorites
-                .clone()
-                .unwrap_or_default()
+                .loose_favorites()
         })
     };
     click(cx, "props-act-fav");

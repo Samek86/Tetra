@@ -348,15 +348,11 @@ impl Explorer {
                     None => self.current_path().map(|path| (PathBuf::from(path), true)),
                 };
                 if let Some((path, is_dir)) = target {
+                    let places = self.places.clone();
                     SettingsStore::global(cx).update(cx, |store, cx| {
                         store.update(
                             |settings| {
-                                let tree = settings.bookmarks.get_or_insert_with(Vec::new);
-                                crate::bookmarks::toggle_on_bar(
-                                    tree,
-                                    &path.to_string_lossy(),
-                                    !is_dir,
-                                );
+                                settings.toggle_favorite(&path, !is_dir, &places);
                             },
                             cx,
                         );
