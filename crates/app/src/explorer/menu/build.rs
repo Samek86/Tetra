@@ -18,6 +18,7 @@ use super::{
 };
 use crate::assets::Icon;
 use crate::explorer::drop_policy::{Choice, Offers, Transfer};
+use crate::explorer::enter::as_folder;
 use crate::explorer::{Explorer, PendingDrop, ViewMode};
 use crate::settings::SettingsStore;
 
@@ -850,6 +851,13 @@ impl Explorer {
         // One folder or several, without a file among them: what opens each on its own.
         let all_folders = targets.iter().all(|(_, dir)| *dir);
         let mut entries = vec![item(lab("open", t!("menu.open")), Some("Enter"), C::Open)];
+        // Open may hand them to a program; this always goes in.
+        if targets
+            .iter()
+            .all(|(path, dir)| !dir && as_folder(path).is_some())
+        {
+            entries.push(item(t!("menu.open_as_folder"), None, C::OpenAsFolder));
+        }
         // Every selected item has to match. A mixed selection hides the row, as Maguro does.
         if crate::excel::readonly_targets(targets).is_some() {
             entries.push(item(t!("menu.excel_readonly"), None, C::ExcelReadOnly));

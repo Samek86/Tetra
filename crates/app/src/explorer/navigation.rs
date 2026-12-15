@@ -126,7 +126,7 @@ impl Explorer {
         self.go_to(path, kind, Vec::new(), cx);
     }
 
-    fn go_to(
+    pub(super) fn go_to(
         &mut self,
         path: PathBuf,
         kind: NavKind,

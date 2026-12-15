@@ -155,6 +155,8 @@ pub(crate) enum MenuCommand {
     ExcelReadOnly,
     /// `.xlsx` or `.xlsm`: move the selection to A1, set zoom to 100%, and select the first sheet.
     ExcelTidy,
+    /// Archives: into them here, or several each in a tab, whatever their program is (#515).
+    OpenAsFolder,
     OpenInNewTab,
     /// Folder: open it in the other side of a split tab, splitting the tab when it isn't.
     OpenInSplit,
@@ -341,6 +343,7 @@ pub(crate) const fn glyph_for(command: MenuCommand) -> Option<Icon> {
     use MenuCommand as C;
     Some(match command {
         C::Open | C::ExcelReadOnly => Icon::Open,
+        C::OpenAsFolder => Icon::Folder,
         C::ExcelTidy => Icon::Check,
         C::OpenInNewTab | C::OpenHitLocationInNewTab => Icon::TabOpen,
         C::OpenInSplit => Icon::Split,
