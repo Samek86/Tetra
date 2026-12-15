@@ -13,13 +13,13 @@ use rust_i18n::t;
 pub enum ServerReason {
     /// The server's reply could not be read (a malformed PROPFIND response).
     InvalidReply,
-    /// The server's reply listed more items tha Tetra reads.
+    /// The server's reply listed more items than Tetra reads.
     TooManyItems,
     /// The server has no room left (HTTP 507).
     InsufficientStorage,
     /// An HTTP status with no closer meaning.
     HttpStatus(u16),
-    /// The server's reply was larger tha Tetra reads.
+    /// The server's reply was larger than Tetra reads.
     ReplyTooLarge,
     /// The HTTP transport failed; the WinHTTP error code.
     Transport(u32),

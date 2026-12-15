@@ -204,7 +204,7 @@ fn dragging_the_logo_moves_the_window_in_every_bookmarks_placement(cx: &mut Test
     for (place, selector) in [
         (BookmarksBarPlace::Top, "tabs-header-logo"),
         (BookmarksBarPlace::Right, "tabs-header-logo"),
-        (BookmarksBarPlace::Left, "title-logo"),
+        (BookmarksBarPlace::Left, "title-logo-mark"),
     ] {
         change(cx, move |s| {
             s.show_bookmarks_bar = true;

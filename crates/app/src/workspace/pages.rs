@@ -175,6 +175,10 @@ impl Pages {
 impl Workspace {
     /// Folders open in this window, for the file-dialog jump list. A page covering any pane of
     /// a tab marks that whole tab covered: the folder under the page is not what is open.
+    #[cfg_attr(
+        not(windows),
+        expect(dead_code, reason = "the file-dialog jump is Windows only")
+    )]
     pub(crate) fn folders_for_dialog_jump(&self, cx: &App) -> crate::dialog_jump::JumpWindow {
         let tabs = self
             .tabs

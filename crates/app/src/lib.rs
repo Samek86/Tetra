@@ -80,6 +80,13 @@ mod clippath;
 mod cloud_places;
 mod commands;
 mod crashlog;
+#[cfg_attr(
+    not(windows),
+    expect(
+        dead_code,
+        reason = "the file-dialog jump watcher is Windows only; the decision code stays compiled"
+    )
+)]
 mod dialog_jump;
 mod disk_turns;
 mod excel;
@@ -152,6 +159,13 @@ mod update_quiet;
 mod update_route;
 mod update_sig;
 mod video_host;
+#[cfg_attr(
+    not(windows),
+    expect(
+        dead_code,
+        reason = "folder-watch balloons and toasts are shown through Windows' shell"
+    )
+)]
 mod watch;
 mod whats_new;
 mod window_place;

@@ -297,10 +297,6 @@ pub(crate) fn open_groups<K: Eq>(
 /// Whether opening `path` runs it (a program, a script, an installer, a shortcut) rather than
 /// handing it to a viewer: these are never opened together with others (#747), each starts on its
 /// own as before. By extension, case-insensitive; no extension counts too. Pure.
-#[cfg_attr(
-    all(not(windows), not(test)),
-    expect(dead_code, reason = "files open together only through Windows' shell")
-)]
 pub(crate) fn runs_itself(path: &Path) -> bool {
     path.extension().is_none_or(|ext| {
         [

@@ -365,6 +365,10 @@ pub(crate) fn expand_environment(src: &str) -> String {
 }
 
 /// No clipboard to read here.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the Windows clipboard read can fail; this stand-in matches its signature"
+)]
 pub(crate) fn clipboard_drop_and_text() -> Result<(Option<String>, Option<String>), PlatformError> {
     Ok((None, None))
 }

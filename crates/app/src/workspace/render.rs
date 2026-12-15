@@ -11,7 +11,8 @@ use super::tooltips::note_menu_open;
 use super::{
     AddFavorite, CompareFolders, DuplicateTab, GoHome, OpenFolderWatch, OpenPalette,
     OpenSetupGuide, OpenTerminal, OpenTerminalAdmin, SelectDifferences, ToggleSyncBrowsing,
-    Workspace, drag_area, sidebar, strip_drag_area, tabmove, tabstrip, update_page,
+    Workspace, drag_area, drag_area_quiet, sidebar, strip_drag_area, tabmove, tabstrip,
+    update_page,
 };
 use crate::a11y::A11yExt as _;
 use crate::settings::BookmarksBarPlace;
@@ -579,13 +580,22 @@ impl Workspace {
                         .h_full()
                         .flex()
                         .items_center()
-                        .child(Self::title_logo("title-logo", cx.entity().downgrade()))
+                        // The mark and the empty room beside it are one quiet drag area, as
+                        // in the tab column's heading: a press on the mark itself must still
+                        // be over the area when the pointer has moved far enough to drag.
                         .child(
-                            drag_area("bookmarks-title-drag", cx)
-                                .debug_selector(|| "bookmarks-title-drag".to_owned())
+                            drag_area_quiet("title-logo", cx.entity().downgrade())
+                                .debug_selector(|| "title-logo".to_owned())
                                 .flex_1()
                                 .min_w_0()
-                                .h_full(),
+                                .h_full()
+                                .flex()
+                                .items_center()
+                                .pl(theme::s_12())
+                                .child(
+                                    crate::brand::mark_image()
+                                        .debug_selector(|| "title-logo-mark".to_owned()),
+                                ),
                         ),
                 )
             })
