@@ -403,7 +403,8 @@ fn a_narrow_window_keeps_the_drag_area(cx: &mut TestAppContext) {
         "the title row ends at the window edge: end {end:?}, row {row:?}, window {width:?}"
     );
     assert!(drawn(cx, "tab-0"), "the tabs stay on the strip");
-    assert!(!drawn(cx, "all-tabs"));
+    // The tabs that don't fit are listed from the "All tabs" button (0.13).
+    assert!(drawn(cx, "all-tabs"));
     assert_eq!(ws.update(cx, |ws, _| ws.tab_views().count()), 8);
 }
 
