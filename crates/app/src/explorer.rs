@@ -41,6 +41,7 @@ pub(crate) mod drop_policy;
 pub(crate) mod elevate;
 mod events;
 mod excel;
+mod favorite_ops;
 mod filters;
 mod flow;
 mod fold;

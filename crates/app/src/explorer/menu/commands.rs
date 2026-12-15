@@ -388,32 +388,7 @@ impl Explorer {
             C::ShellPart { session, id } => {
                 self.invoke_shell_menu(session, id, others, menu.position, window);
             }
-            C::TogglePin => {
-                let target = match targets.first() {
-                    Some((path, is_dir)) => Some((path.clone(), *is_dir)),
-                    None => self.current_path().map(|path| (PathBuf::from(path), true)),
-                };
-                if let Some((path, is_dir)) = target {
-                    // One tree for the bar, the sidebar and Home: a file favorite
-                    // lives in the sidebar's list (#348), a folder on the tiles or
-                    // in the list. A file just added flashes in the list.
-                    let places = std::sync::Arc::clone(&self.places);
-                    let mut went = None;
-                    SettingsStore::global(cx).update(cx, |store, cx| {
-                        store.update(
-                            |settings| {
-                                if settings.toggle_favorite(&path, !is_dir, &places) && !is_dir {
-                                    went = Some(crate::settings::PinPlace::AsList);
-                                }
-                            },
-                            cx,
-                        );
-                    });
-                    if went.is_some() {
-                        crate::workspace::flash_pin(path);
-                    }
-                }
-            }
+            C::TogglePin => self.toggle_favorite(&targets, cx),
         }
         cx.notify();
     }

@@ -1,7 +1,7 @@
 //! A favorite being dragged: its copy under the pointer, where it is let go, and letting it
 //! go outside the sidebar, which takes it off the favorites with Undo on a toast.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -9,7 +9,6 @@ use gpui::{
     AnimationExt, AnyElement, App, Bounds, Context, DispatchPhase, DragMoveEvent, Entity,
     MouseButton, MouseMoveEvent, MouseUpEvent, Pixels, Point, Window, canvas, div, prelude::*, px,
 };
-use rust_i18n::t;
 
 use super::tiles::{TILE_LIFT, tile_height};
 use super::{DraggedPin, Sidebar, TileLook};
@@ -318,18 +317,6 @@ fn pin_removed(
     pin_outside(sidebar, at, window) && !tabs.is_some_and(|tabs| tabs.contains(&at))
 }
 
-/// A favorite dragged out of the sidebar and let go: what Undo puts back.
-#[derive(Clone)]
-pub(super) struct RemovedFavorite {
-    path: PathBuf,
-    /// Its slot on the tiles or in the list.
-    slot: PinSlot,
-    /// The name the user gave it (#259), which removing forgets.
-    name: Option<String>,
-    /// A file favorite (#348), which Undo puts back as a file, in the list.
-    file: bool,
-}
-
 impl Workspace {
     /// Drops a dragged pin: reorders or moves it between tiles and list depending on the slot.
     pub(super) fn place_pin(
@@ -545,82 +532,10 @@ impl Workspace {
 
     /// Takes `path` off the favorites (tiles or list) and offers Undo on a toast for a while: a
     /// drag off the sidebar, or "Remove from favorites" in a menu.
-    pub(in crate::workspace) fn remove_favorite(&mut self, path: &Path, cx: &mut Context<Self>) {
-        let places = Arc::clone(&self.active_view().read(cx).places);
-        let (slot, name, file) = {
-            let settings = &SettingsStore::global(cx).read(cx).settings;
-            let file = settings.is_favorite_file(path);
-            let slot = if file || settings.favorites_in_list() {
-                settings
-                    .list_favorites(&places)
-                    .iter()
-                    .position(|p| p == path)
-                    .map(PinSlot::List)
-            } else {
-                let sequence = settings.favorite_sequence(&places);
-                sequence.iter().position(|p| p == path).map(|at| {
-                    if at < crate::settings::FAVORITES_MAX {
-                        PinSlot::Tile(at)
-                    } else {
-                        PinSlot::List(at - crate::settings::FAVORITES_MAX)
-                    }
-                })
-            };
-            let name = settings.favorite_name(path);
-            (slot, name, file)
-        };
-        let Some(slot) = slot else {
-            return;
-        };
-        SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(|st| st.unpin(path, &places), cx);
-        });
-        // The toast shows where all the others do, with Undo (the file list's notice).
-        let removed = RemovedFavorite {
-            path: path.to_path_buf(),
-            slot,
-            name,
-            file,
-        };
-        let workspace = cx.entity().downgrade();
-        let text = t!("sidebar.favorite_removed").into_owned();
-        self.active_view().update(cx, |view, cx| {
-            view.notice.text = Some(text.clone());
-            view.notice.actions = vec![crate::explorer::NoticeAction {
-                text,
-                label: t!("toast.undo").into_owned().into(),
-                run: std::rc::Rc::new(move |cx| {
-                    let _ = workspace.update(cx, |ws, cx| ws.undo_favorite_removal(&removed, cx));
-                }),
-            }];
-            cx.notify();
-        });
-        cx.notify();
-    }
-
-    /// Undo on the toast: the favorite goes back to its slot, with its name.
-    fn undo_favorite_removal(&mut self, removed: &RemovedFavorite, cx: &mut Context<Self>) {
-        let places = Arc::clone(&self.active_view().read(cx).places);
-        SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(
-                |st| {
-                    if removed.file {
-                        st.pin_file(&removed.path);
-                        st.place_pin(&removed.path, removed.slot, &places);
-                    } else {
-                        st.insert_pin(&removed.path, removed.slot, &places);
-                    }
-                    if let Some(name) = removed.name.clone() {
-                        let default = removed
-                            .path
-                            .file_name()
-                            .map_or_default(|n| n.to_string_lossy().into_owned());
-                        st.rename_favorite(&removed.path, &name, &default);
-                    }
-                },
-                cx,
-            );
-        });
+    pub(in crate::workspace) fn remove_favorite(&self, path: &Path, cx: &mut Context<Self>) {
+        // The toast shows where all the others do (the file list's notice).
+        self.active_view()
+            .update(cx, |view, cx| view.remove_favorite(path, cx));
         cx.notify();
     }
 }
