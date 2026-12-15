@@ -918,7 +918,9 @@ fn folders_arke_watches_inside_move_and_come_back() {
     });
     assert_eq!(result.map_err(|e| e.to_string()), Ok(OpOutcome::Done));
     assert_eq!(sb.names("Done"), ["FolderA"]);
-    assert_eq!(rescans.load(Ordering::SeqCst), 0, "gone: not watched there");
+    // Gone: the watch doesn't reopen there, but its owner is told to rescan once rather
+    // than keep the old listing unwatched.
+    assert_eq!(rescans.load(Ordering::SeqCst), 1, "gone: told to rescan");
 
     let step = undo_step.expect("a move has an undo step");
     assert_eq!(
@@ -926,7 +928,7 @@ fn folders_arke_watches_inside_move_and_come_back() {
         Ok(OpOutcome::Done)
     );
     assert!(dev.join("a.txt").is_file());
-    assert_eq!(rescans.load(Ordering::SeqCst), 1, "back: watched again");
+    assert_eq!(rescans.load(Ordering::SeqCst), 2, "back: watched again");
 
     run(&FileOp::Rename {
         path: sb.0.join(r"src\FolderA"),

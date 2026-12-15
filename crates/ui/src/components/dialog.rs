@@ -130,15 +130,19 @@ pub struct Dialog {
 }
 
 impl Dialog {
-    /// A dialog titled `title`. `id` is the panel's element id; the veil's is `"{id}-veil"`.
+    /// A dialog titled `title`. `id` is the panel's element id (and its debug selector, as
+    /// on the other components); the veil's is `"{id}-veil"`.
     pub fn new(id: &str, title: impl Into<SharedString>) -> Self {
+        let selector = id.to_owned();
         Self {
             title: title.into(),
             alert: false,
             message: None,
             width: DialogWidth::default(),
             scope: None,
-            panel: div().id(SharedString::from(id.to_owned())),
+            panel: div()
+                .id(SharedString::from(id.to_owned()))
+                .debug_selector(move || selector),
             children: Vec::new(),
             buttons: None,
             on_dismiss: None,
@@ -436,6 +440,7 @@ mod tests {
     fn the_buttons_answer_and_a_press_outside_cancels(cx: &mut TestAppContext) {
         let (cancels, oks) = (Count::default(), Count::default());
         let cx = open(cx, ask(&cancels, &oks, None));
+        assert!(cx.debug_bounds("ask").is_some(), "the panel's id is drawn");
         click(cx, "ask-ok");
         assert_eq!((cancels.get(), oks.get()), (0, 1));
         // The window's corner is on the veil, outside the panel.

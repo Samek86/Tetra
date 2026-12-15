@@ -1163,7 +1163,10 @@ fn new_name_cell(row: &Row) -> gpui::AnyElement {
 }
 
 /// The byte range of `new` that differs from `old`: common prefix and suffix trimmed by
-/// character, so the highlight lands on whole characters.
+/// character, so the highlight lands on whole characters. When nothing at the front is
+/// shared the stem was replaced wholesale, so the suffix stops at the extension they share:
+/// `IMG_2041.jpg` becoming `여행 001.jpg` lights the whole new stem, not all but the `1`
+/// the two names happen to end their stems with.
 fn changed_range(old: &str, new: &str) -> std::ops::Range<usize> {
     let mut start = 0;
     for (a, b) in old.chars().zip(new.chars()) {
@@ -1172,9 +1175,26 @@ fn changed_range(old: &str, new: &str) -> std::ops::Range<usize> {
         }
         start += a.len_utf8();
     }
+    // How far back the suffix may trim: to `start`, or only over a shared extension when
+    // the front shares nothing.
+    let (old_floor, new_floor) = if start == 0 {
+        match (old.rsplit_once('.'), new.rsplit_once('.')) {
+            (Some((old_stem, old_ext)), Some((new_stem, new_ext)))
+                if !old_stem.is_empty()
+                    && !new_stem.is_empty()
+                    && !old_ext.is_empty()
+                    && old_ext.eq_ignore_ascii_case(new_ext) =>
+            {
+                (old.len() - old_ext.len() - 1, new.len() - new_ext.len() - 1)
+            }
+            _ => (old.len(), new.len()),
+        }
+    } else {
+        (start, start)
+    };
     let mut old_end = old.len();
     let mut new_end = new.len();
-    while old_end > start && new_end > start {
+    while old_end > old_floor && new_end > new_floor {
         let a = old[..old_end].chars().next_back().unwrap_or('\0');
         let b = new[..new_end].chars().next_back().unwrap_or('\0');
         if a != b {
@@ -1229,5 +1249,9 @@ mod tests {
         assert_eq!(changed_range("a.txt", "a (1).txt"), 1..5);
         assert_eq!(changed_range("same.txt", "same.txt"), 8..8);
         assert_eq!(changed_range("메모.txt", "메모 (2).txt"), 6..10);
+        // A replaced stem lights whole; only the shared extension stays plain.
+        assert_eq!(changed_range("a001.jpg", "b001.jpg"), 0..4);
+        assert_eq!(changed_range("a.jpg", "b.png"), 0..5);
+        assert_eq!(changed_range("ab", "cb"), 0..2);
     }
 }

@@ -170,9 +170,11 @@ fn the_panel_follows_a_folder_on_a_file_server(cx: &mut TestAppContext) {
             );
         });
     });
-    let (ws, cx) = setup_workspace_with(cx, fs, shell, r"\\nas\docs\2026");
+    // Following opens the ancestors down to the current folder's row; the folder itself
+    // stays closed, as a local one does, so start one level below the share's folder.
+    let (ws, cx) = setup_workspace_with(cx, fs, shell, r"\\nas\docs\2026\reports");
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
-    wait_until(cx, &view, "load", loaded(r"\\nas\docs\2026"));
+    wait_until(cx, &view, "load", loaded(r"\\nas\docs\2026\reports"));
     cx.simulate_resize(gpui::size(px(1200.), px(800.)));
     settle(cx, "the tree opens to the share's folder", |cx| {
         cx.debug_bounds("folder-tree reports").is_some()

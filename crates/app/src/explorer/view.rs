@@ -497,13 +497,17 @@ impl Explorer {
                 .id("preview-pane")
                 .debug_selector(|| "preview-pane".to_owned())
                 // A click here leaves the search box (and the path being edited), as one on the
-                // list does; the preview itself takes no focus.
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|this, _: &MouseDownEvent, window, cx| {
-                        this.cancel_path_edit(window, cx);
-                    }),
-                )
+                // list does; the preview itself takes no focus. In the capture phase, before
+                // the preview's own content (its text, rows, dividers and scrollbars, which
+                // stop the press from bubbling): wherever in the pane the press lands, the
+                // keyboard leaves the box, and the content then handles the press as before.
+                .capture_any_mouse_down(cx.listener(
+                    |this, e: &MouseDownEvent, window, cx| {
+                        if e.button == MouseButton::Left {
+                            this.cancel_path_edit(window, cx);
+                        }
+                    },
+                ))
                 .a11y(gpui::Role::Region, t!("settings.preview"))
                 .when_some(
                     description,
@@ -569,13 +573,15 @@ impl Explorer {
                     div()
                 .id("shared-preview")
                 .debug_selector(|| "shared-preview".to_owned())
-                // A click here leaves the search box, as one in the single-pane preview does.
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|this, _: &MouseDownEvent, window, cx| {
-                        this.cancel_path_edit(window, cx);
-                    }),
-                )
+                // A click here leaves the search box, as one in the single-pane preview does
+                // (in the capture phase, for the same reason).
+                .capture_any_mouse_down(cx.listener(
+                    |this, e: &MouseDownEvent, window, cx| {
+                        if e.button == MouseButton::Left {
+                            this.cancel_path_edit(window, cx);
+                        }
+                    },
+                ))
                 .a11y(gpui::Role::Region, t!("settings.preview"))
                 .when_some(
                     description,

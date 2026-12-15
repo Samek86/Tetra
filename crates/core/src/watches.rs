@@ -526,8 +526,10 @@ mod tests {
         assert_eq!(registry.open_on("C:"), 0, "the outer hold still lasts");
         counts.gone.store(true, Ordering::SeqCst);
         drop(outer);
-        assert_eq!(registry.open_on("C:"), 0);
-        assert_eq!(counts.rescans.load(Ordering::SeqCst), 0);
+        assert_eq!(registry.open_on("C:"), 0, "not watched again there");
+        // The owner is still told to rescan once: keeping the old listing with no watch
+        // would go stale forever.
+        assert_eq!(counts.rescans.load(Ordering::SeqCst), 1);
         assert_eq!(counts.opened.load(Ordering::SeqCst), 1);
     }
 
