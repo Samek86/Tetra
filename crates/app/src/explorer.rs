@@ -41,6 +41,7 @@ pub(crate) mod drop_policy;
 pub(crate) mod elevate;
 mod events;
 mod excel;
+mod extract_undo;
 mod favorite_ops;
 mod filters;
 mod flow;
@@ -523,6 +524,7 @@ pub(crate) enum AppEvent {
         job: u64,
         result: Result<arke_core::archive::ExtractSummary, arke_core::archive::ArchiveError>,
         folder: Option<String>,
+        undo: extract_undo::ExtractUndo,
     },
     /// The queued extraction or compression with this id was cancelled before it started.
     ArchiveJobDropped(u64),

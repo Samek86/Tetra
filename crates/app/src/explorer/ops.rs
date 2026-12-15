@@ -19,6 +19,7 @@ use gpui::{
 };
 
 use super::dnd::Writable;
+use super::extract_undo::Made;
 use super::{AppEvent, Explorer, spawn_thread};
 use crate::finish_first::deliver;
 use crate::shell::WindowRef;
@@ -100,6 +101,25 @@ pub(crate) struct UndoEntry {
     /// Ctrl+Z is running this entry. It stays in the history until the result is known, so a
     /// cancel or failure can put back what is left, but is not offered again meanwhile.
     running: bool,
+    /// An extraction: undone only while what it made is as it left it.
+    made: Option<Arc<Made>>,
+    /// It can't be undone. It stays in the history so that Ctrl+Z says so, instead of undoing
+    /// the operation before it.
+    blocked: bool,
+}
+
+impl UndoEntry {
+    const fn blocked(id: u64, verb: &'static str) -> Self {
+        Self {
+            id,
+            verb,
+            undo: Undo::Remove(Vec::new()),
+            redo: None,
+            running: false,
+            made: None,
+            blocked: true,
+        }
+    }
 }
 
 const UNDO_MAX: usize = 30;
@@ -119,16 +139,56 @@ impl UndoHistory {
         if fresh {
             RedoStack::clear(cx);
         }
+        Self::add(
+            cx,
+            UndoEntry {
+                id: 0,
+                verb,
+                undo,
+                redo,
+                running: false,
+                made: None,
+                blocked: false,
+            },
+        )
+    }
+
+    /// [`Self::push`] for an operation undone only while what it `made` is as it left it.
+    pub(super) fn push_checked(
+        cx: &mut App,
+        verb: &'static str,
+        undo: Undo,
+        made: Arc<Made>,
+    ) -> u64 {
+        let id = Self::push(cx, verb, undo, None, true);
+        if let Some(entry) = cx.global_mut::<Self>().entries.last_mut() {
+            entry.made = Some(made);
+        }
+        id
+    }
+
+    /// Records an operation that can't be undone: until a newer one is recorded, Ctrl+Z says so
+    /// and undoes nothing older.
+    pub(super) fn push_blocked(cx: &mut App, verb: &'static str) {
+        RedoStack::clear(cx);
+        Self::add(cx, UndoEntry::blocked(0, verb));
+    }
+
+    /// The operation `id`, taken to be undone, turned out not to be: it is back in its place, as
+    /// one that can't be.
+    fn block(cx: &mut App, id: u64, verb: &'static str) {
+        let entries = &mut cx.default_global::<Self>().entries;
+        let at = entries.partition_point(|e| e.id < id);
+        entries.insert(at, UndoEntry::blocked(id, verb));
+    }
+
+    /// Adds `entry` as the newest, with an id of its own.
+    fn add(cx: &mut App, mut entry: UndoEntry) -> u64 {
         let history = cx.default_global::<Self>();
         history.next_id += 1;
         let id = history.next_id;
-        history.entries.push(UndoEntry {
-            id,
-            verb,
-            undo,
-            redo,
-            running: false,
-        });
+        entry.id = id;
+        history.entries.push(entry);
         if history.entries.len() > UNDO_MAX {
             history.entries.remove(0);
         }
@@ -139,7 +199,13 @@ impl UndoHistory {
     /// too old).
     pub(crate) fn has(cx: &App, id: u64) -> bool {
         cx.try_global::<Self>()
-            .is_some_and(|h| h.entries.iter().any(|e| e.id == id && !e.running))
+            .is_some_and(|h| h.entries.iter().any(|e| e.id == id && !e.running && !e.blocked))
+    }
+
+    /// Whether this operation is there only to say that it can't be undone.
+    fn is_blocked(cx: &App, id: u64) -> bool {
+        cx.try_global::<Self>()
+            .is_some_and(|h| h.entries.iter().any(|e| e.id == id && e.blocked))
     }
 
     /// Marks the entry `id` as running and returns a copy for the job. `None` when it is gone or
@@ -454,6 +520,8 @@ pub(crate) struct OpFollowUp {
     fill: Option<crate::shell::NewFill>,
     /// This undoes a rename: what it renames back ([`renames_undone`]).
     renamed_back: Vec<(PathBuf, PathBuf)>,
+    /// This undoes the operation with this id in [`UndoHistory`], and its verb.
+    undoing: Option<(u64, &'static str)>,
 }
 
 impl OpFollowUp {
@@ -3172,6 +3240,11 @@ impl Explorer {
     }
 
     fn undo_by_id(&mut self, id: Option<u64>, cx: &mut Context<Self>) {
+        if id.is_some_and(|id| UndoHistory::is_blocked(cx, id)) {
+            self.notice.text = Some(t!("undo.extract_blocked").into_owned());
+            cx.notify();
+            return;
+        }
         let Some(entry) = id.and_then(|id| UndoHistory::start(cx, id)) else {
             self.notice.text = Some(t!("undo.nothing").into_owned());
             cx.notify();
@@ -3197,7 +3270,13 @@ impl Explorer {
         let (job, progress) = self.track_op("op.undo", undo_subject(&undo), true, cx);
         let follow = OpFollowUp { job, ..follow };
         spawn_thread("undo", move || {
-            let (result, done) = env.undo(&undo, &progress);
+            let (result, done) = match &entry.made {
+                Some(made) if !made.untouched() => (
+                    Err(ShellError::ChangedSince { name: made.name() }),
+                    None,
+                ),
+                _ => env.undo(&undo, &progress),
+            };
             deliver(
                 &tx,
                 AppEvent::OpFinished {
@@ -3982,7 +4061,14 @@ pub(crate) fn settle_op(
                 // is gone. (Re-removing created items is harmless: gone counts as undone.)
                 None => Some(entry.undo.clone()),
             };
-            UndoHistory::restore(cx, entry.id, remaining);
+            if matches!(result, Err(ShellError::ChangedSince { .. })) {
+                // What an extraction made has changed: it can't be undone, and Ctrl+Z
+                // says so instead of undoing the operation before it.
+                UndoHistory::finish(cx, entry.id);
+                UndoHistory::block(cx, entry.id, entry.verb);
+            } else {
+                UndoHistory::restore(cx, entry.id, remaining);
+            }
             if let (Some(op), Some(done)) = (&entry.redo, &completed)
                 && let Some(done_op) = redo_of_completed(op, done)
             {
