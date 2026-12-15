@@ -5435,7 +5435,10 @@ mod tests {
         assert_eq!(old.place_name(Path::new("sftp://nas/Home")), Some("Home"));
         assert_eq!(old.place_name(Path::new("sftp://nas/home")), None);
         assert_eq!(old.place_names.len(), 4);
-        assert_eq!(old.favorite_name(Path::new(r"c:\work\")), Some("Work"));
+        assert_eq!(
+            old.favorite_name(Path::new(r"c:\work\")).as_deref(),
+            Some("Work")
+        );
         assert_eq!(
             old.pinned,
             [PathBuf::from(r"D:\"), PathBuf::from(r"C:\Work")]

@@ -316,7 +316,10 @@ mod tests {
         let mut s = Settings::default();
         let folder = PathBuf::from(r"C:\Work\Reports");
         s.rename_favorite(&folder, " Q4 ", "Reports");
-        assert_eq!(s.favorite_name(Path::new(r"c:\work\reports\")), Some("Q4"));
+        assert_eq!(
+            s.favorite_name(Path::new(r"c:\work\reports\")).as_deref(),
+            Some("Q4")
+        );
         assert!(
             s.place_names.is_empty(),
             "tab titles and the path bar keep the folder's name"
