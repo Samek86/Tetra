@@ -540,6 +540,11 @@ pub(crate) struct Workspace {
     session: session_save::SessionSave,
     /// While a restored session's panes are created, a missing folder falls back.
     restoring: std::cell::Cell<bool>,
+    /// Where a press on the logo's manual drag area (`drag_area_quiet`) began, until it
+    /// moves far enough to move the window or is released. Kept on the window, not in
+    /// the element: the press itself can cause a re-render, and a press position kept in
+    /// the element's closures would be lost with the old element.
+    title_drag_press: Option<gpui::Point<gpui::Pixels>>,
     /// Look version this window last rendered ([`theme::look`]).
     look_seen: u32,
     /// How this window's start is timed; handed to the pane its first frame shows.
@@ -754,6 +759,7 @@ impl Workspace {
             nav: nav::NavState::default(),
             session: session_save::SessionSave::new(bounds),
             restoring: std::cell::Cell::new(false),
+            title_drag_press: None,
             look_seen: theme::look(),
             start_clock: StartClock::for_window(started_at),
         };
@@ -908,20 +914,20 @@ fn drag_area_of(id: &'static str, ws: gpui::WeakEntity<Workspace>) -> gpui::Stat
 /// The logo in the title row: it still moves the window, and a right click opens nothing.
 /// Not a `WindowControlArea::Drag` area: that is `HTCAPTION`, and Windows answers a right
 /// click there with its own (empty) system menu no matter what the app does with the event.
-/// The drag is started by hand instead, and a double click still maximizes.
+/// The drag is started by hand instead, and a double click still maximizes. Where the
+/// press began is kept on the window (`Workspace::title_drag_press`): the press itself
+/// re-renders (the element's active state), so a position kept in these closures would
+/// be gone before the first move arrives, and the drag would never start.
 fn drag_area_quiet(id: &'static str, ws: gpui::WeakEntity<Workspace>) -> gpui::Stateful<gpui::Div> {
-    let press: Rc<std::cell::Cell<Option<gpui::Point<gpui::Pixels>>>> =
-        Rc::new(std::cell::Cell::new(None));
-    let down = Rc::clone(&press);
-    let moved = Rc::clone(&press);
-    let up = Rc::clone(&press);
+    let down = ws.clone();
+    let moved = ws.clone();
     div()
         .id(id)
         .on_mouse_down(
             gpui::MouseButton::Left,
             move |e: &gpui::MouseDownEvent, window: &mut Window, cx: &mut App| {
-                down.set(Some(e.position));
-                let _ = ws.update(cx, |this, cx| {
+                let _ = down.update(cx, |this, cx| {
+                    this.title_drag_press = Some(e.position);
                     let view = this.active_view().clone();
                     view.update(cx, |v, cx| v.cancel_path_edit(window, cx));
                 });
@@ -929,11 +935,16 @@ fn drag_area_quiet(id: &'static str, ws: gpui::WeakEntity<Workspace>) -> gpui::S
         )
         .on_mouse_move(
             move |e: &gpui::MouseMoveEvent, window: &mut Window, cx: &mut App| {
-                if e.pressed_button != Some(gpui::MouseButton::Left) {
-                    moved.set(None);
-                    return;
-                }
-                let Some(start) = moved.get() else {
+                let start = moved
+                    .update(cx, |this, _| {
+                        if e.pressed_button != Some(gpui::MouseButton::Left) {
+                            this.title_drag_press = None;
+                        }
+                        this.title_drag_press
+                    })
+                    .ok()
+                    .flatten();
+                let Some(start) = start else {
                     return;
                 };
                 let delta = e.position - start;
@@ -941,14 +952,14 @@ fn drag_area_quiet(id: &'static str, ws: gpui::WeakEntity<Workspace>) -> gpui::S
                 if delta.x.abs() <= threshold.width && delta.y.abs() <= threshold.height {
                     return;
                 }
-                moved.set(None);
+                let _ = moved.update(cx, |this, _| this.title_drag_press = None);
                 window.start_window_move();
             },
         )
         .on_mouse_up(
             gpui::MouseButton::Left,
-            move |e: &gpui::MouseUpEvent, window: &mut Window, _: &mut App| {
-                up.set(None);
+            move |e: &gpui::MouseUpEvent, window: &mut Window, cx: &mut App| {
+                let _ = ws.update(cx, |this, _| this.title_drag_press = None);
                 if e.click_count == 2 {
                     window.zoom_window();
                 }

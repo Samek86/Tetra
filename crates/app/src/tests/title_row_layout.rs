@@ -3,7 +3,7 @@
 //! right-hand one, and every column — vertical tabs included — starts under the row, the
 //! first tab level with the top of the body beside it.
 
-use gpui::{Bounds, Modifiers, Pixels, px, size};
+use gpui::{Bounds, Modifiers, MouseButton, Pixels, point, px, size};
 
 use super::*;
 use crate::settings::{BookmarksBarPlace, Settings, SettingsStore};
@@ -191,6 +191,48 @@ fn the_top_bookmarks_bar_keeps_the_title_row(cx: &mut TestAppContext) {
         "close button at the window edge",
     );
     assert_first_tab_level(cx, title);
+}
+
+/// Dragging the Tetra mark itself moves the window, in every bookmarks placement: over
+/// the left-hand tree the mark is the title row's first element, and with the bar on top
+/// or the tree on the right it sits in the tab column's heading, whose empty room is the
+/// same manual drag area. A re-render between the press and the move (the press itself
+/// can cause one) must not lose where the press began.
+#[gpui::test]
+fn dragging_the_logo_moves_the_window_in_every_bookmarks_placement(cx: &mut TestAppContext) {
+    let cx = open(cx);
+    for (place, selector) in [
+        (BookmarksBarPlace::Top, "tabs-header-logo"),
+        (BookmarksBarPlace::Right, "tabs-header-logo"),
+        (BookmarksBarPlace::Left, "title-logo"),
+    ] {
+        change(cx, move |s| {
+            s.show_bookmarks_bar = true;
+            s.bookmarks_bar_place = place;
+            s.bookmarks_bar_width = 300.;
+        });
+        let logo = bounds(cx, selector);
+        // On the mark picture itself, not just the room around it.
+        let at = point(logo.right() - px(8.), logo.center().y);
+        let before = cx.window_moves();
+        cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+        settle(cx);
+        cx.simulate_mouse_move(
+            point(at.x + px(40.), at.y),
+            MouseButton::Left,
+            Modifiers::none(),
+        );
+        cx.simulate_mouse_up(
+            point(at.x + px(40.), at.y),
+            MouseButton::Left,
+            Modifiers::none(),
+        );
+        assert_eq!(
+            cx.window_moves(),
+            before + 1,
+            "dragging the logo with the bookmarks bar {place:?} moves the window"
+        );
+    }
 }
 
 #[gpui::test]
