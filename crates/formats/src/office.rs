@@ -2684,7 +2684,7 @@ mod tests {
         let before = r#"<sheetFormatPr defaultRowHeight="15"/><cols><col min="1" max="1" width="4.5" customWidth="1"/><col min="3" max="4" width="20" customWidth="1"/><col min="9000" max="9100" width="50"/></cols>"#;
         let data = r#"<row r="1" ht="30" customHeight="1"><c r="A1"><v>1</v></c><c r="E1"><v>2</v></c></row><row r="2"><c r="A2"><v>3</v></c></row><row r="3" ht="12.75"><c r="A3"><v>4</v></c></row>"#;
         let bytes = fixtures::xlsx_with(&[("S", data)], &[], "", before);
-        let sheet = read_workbook(Cursor::new(bytes), 0).unwrap().sheet;
+        let sheet = read_workbook(Cursor::new(bytes), 0, "en").unwrap().sheet;
         assert_eq!(sheet.columns(), 5);
         assert_eq!(sheet.col_width(0), Some(450));
         // Not set: the default column
@@ -2704,9 +2704,13 @@ mod tests {
     #[test]
     fn a_sheet_without_sizes_leaves_them_to_the_reader() {
         let data = r#"<row r="1"><c r="A1"><v>1</v></c></row>"#;
-        let sheet = read_workbook(Cursor::new(fixtures::xlsx(&[("S", data)], &[], "")), 0)
-            .unwrap()
-            .sheet;
+        let sheet = read_workbook(
+            Cursor::new(fixtures::xlsx(&[("S", data)], &[], "")),
+            0,
+            "en",
+        )
+        .unwrap()
+        .sheet;
         assert_eq!(sheet.col_width(0), None);
         assert_eq!(sheet.row_height(0), None);
         // A default column width alone is a width for every column.
@@ -2716,7 +2720,7 @@ mod tests {
             "",
             r#"<sheetFormatPr defaultColWidth="12.5" defaultRowHeight="18"/>"#,
         );
-        let sheet = read_workbook(Cursor::new(bytes), 0).unwrap().sheet;
+        let sheet = read_workbook(Cursor::new(bytes), 0, "en").unwrap().sheet;
         assert_eq!(sheet.col_width(7), Some(1250));
         assert_eq!(sheet.row_height(0), Some(1800));
         // Nonsense sizes are ignored or capped.
@@ -2726,7 +2730,7 @@ mod tests {
             "",
             r#"<cols><col min="1" max="1" width="99999"/><col min="2" max="2" width="x"/></cols>"#,
         );
-        let sheet = read_workbook(Cursor::new(bytes), 0).unwrap().sheet;
+        let sheet = read_workbook(Cursor::new(bytes), 0, "en").unwrap().sheet;
         assert_eq!(sheet.col_width(0), Some(MAX_COL_WIDTH));
         assert_eq!(sheet.row_height(0), None);
     }
@@ -2736,7 +2740,10 @@ mod tests {
         let styles = r#"<fonts><font><sz val="11"/></font><font><b/></font><font><b val="0"/></font></fonts><cellXfs><xf numFmtId="0" fontId="0"/><xf numFmtId="0" fontId="1"/><xf numFmtId="0" fontId="2"/></cellXfs>"#;
         let data = r#"<row r="1"><c r="A1" s="0"><v>1</v></c><c r="B1" s="1"><v>2</v></c><c r="C1" s="2"><v>3</v></c><c r="D1"><v>4</v></c></row>"#;
         let bytes = fixtures::xlsx(&[("S", data)], &[], styles);
-        let row = read_workbook(Cursor::new(bytes), 0).unwrap().sheet.rows;
+        let row = read_workbook(Cursor::new(bytes), 0, "en")
+            .unwrap()
+            .sheet
+            .rows;
         let bold: Vec<bool> = row[0].iter().map(|c| c.bold).collect();
         assert_eq!(bold, [false, true, false, false]);
     }

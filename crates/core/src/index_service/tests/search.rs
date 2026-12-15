@@ -81,6 +81,7 @@ fn narrowing_only_follows_plain_extensions() {
 /// Hits the overlay removes don't eat the limit: with all but one match deleted since the
 /// build, a search for one still finds the one that is left.
 #[test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn removed_hits_dont_eat_the_limit() {
     let fs = FakeFs::new();
     fs.insert_dir(

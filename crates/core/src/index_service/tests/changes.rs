@@ -332,6 +332,7 @@ fn a_folder_changing_all_the_time_is_listed_once_per_wait() {
 /// A folder whose listing failed partway (or couldn't be listed) says nothing about what
 /// left it: only a complete listing may record deletions.
 #[test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn partial_listings_do_not_record_deletions() {
     let fs = FakeFs::new();
     let dir = Path::new(r"C:\a");
@@ -375,6 +376,7 @@ fn partial_listings_do_not_record_deletions() {
 
 /// A folder that can't be listed at all is left as it is, and forces a rebuild.
 #[test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn an_unreadable_changed_folder_is_not_treated_as_empty() {
     let fs = FakeFs::new();
     let dir = Path::new(r"C:\a");
@@ -403,6 +405,7 @@ fn an_unreadable_changed_folder_is_not_treated_as_empty() {
 /// A moved-in tree cut off at [`MOVED_IN_MAX`] is only partly recorded: its partial name set
 /// must not make the forget pass delete what it never got to.
 #[test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_truncated_moved_in_tree_does_not_record_deletions() {
     let fs = FakeFs::new();
     let moved = Path::new(r"C:\moved");

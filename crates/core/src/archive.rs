@@ -1534,7 +1534,9 @@ impl<'a> Places<'a> {
     /// [`make_dir`]), not only when the entry was listed: a junction that appears under a
     /// name the destination didn't hold at the start (a sync client, another program) must
     /// not be followed out of the destination. A component that isn't there yet means
-    /// nothing below it is either; any other metadata error fails closed.
+    /// nothing below it is either, and neither is there below a plain file standing where a
+    /// folder is needed (`NotADirectory`): that is no link, so the entry is left to fail
+    /// creating its folder, as it does entry by entry. Any other metadata error fails closed.
     fn clear_at(dest: &Path, rel: &Path) -> bool {
         let mut at = dest.to_path_buf();
         for name in rel {
@@ -1542,7 +1544,14 @@ impl<'a> Places<'a> {
             match fs::symlink_metadata(&at) {
                 Ok(meta) if meta.is_symlink() => return false,
                 Ok(_) => {}
-                Err(err) if err.kind() == io::ErrorKind::NotFound => return true,
+                Err(err)
+                    if matches!(
+                        err.kind(),
+                        io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+                    ) =>
+                {
+                    return true;
+                }
                 Err(_) => return false,
             }
         }

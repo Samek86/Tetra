@@ -335,6 +335,7 @@ fn checkpoint_policy_cuts_daily_writes() {
 /// it: the checkpoint keeps the pre-gap position, and the gap marker makes the next start
 /// rebuild instead of trusting the saved index.
 #[test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_gap_keeps_the_checkpoint_before_it_and_rebuilds_after_restart() {
     let (_, cache, _tmp) = temp_cache("gap-cursor");
     let fs = FakeFs::new();
@@ -407,6 +408,7 @@ fn a_gap_keeps_the_checkpoint_before_it_and_rebuilds_after_restart() {
 /// Watched roots have no journal to replay: the checkpoint's gap marker is what makes a
 /// restart rebuild instead of trusting a saved index that missed a dropped batch.
 #[test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_watched_roots_gap_forces_a_rebuild_after_restart() {
     let (_, cache, _tmp) = temp_cache("watched-gap");
     let fs = FakeFs::new();
