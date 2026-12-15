@@ -264,8 +264,9 @@ fn the_folder_tree_starts_under_the_title_row(cx: &mut TestAppContext) {
     assert_first_tab_level(cx, title);
 }
 
-/// The bookmarks tree's edge toward the panes shows no line at rest, on either side: the
-/// resize handle over it lights up only under the pointer (and while dragged).
+/// The bookmarks tree's resize handle paints nothing at rest, on either side, and lights
+/// up only under the pointer (and while dragged). The resting hairline itself is the tree
+/// column's border: light gray on the left, the column background on the right.
 #[gpui::test]
 fn the_bookmarks_tree_edge_shows_only_under_the_pointer(cx: &mut TestAppContext) {
     let cx = open(cx);
