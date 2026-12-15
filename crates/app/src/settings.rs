@@ -4164,12 +4164,12 @@ mod tests {
             s.pin(&p(n), &places);
         }
         assert_eq!(s.tiles(&places).len(), FAVORITES_MAX);
-        assert!(s.pinned.is_empty());
+        assert!(s.list_favorites(&places).is_empty());
         // Tiles full: further pins go to the list; pinning twice changes nothing.
         s.pin(&p(100), &places);
         s.pin(&p(100), &places);
         s.pin(&p(1), &places);
-        assert_eq!(s.pinned, [p(100)]);
+        assert_eq!(s.list_favorites(&places), [p(100)]);
         assert_eq!(s.tiles(&places).len(), FAVORITES_MAX);
         assert!(s.is_pinned(&p(100), &places));
 
@@ -4177,10 +4177,9 @@ mod tests {
         // tile into its place, and moving a tile down puts it at the list's front.
         assert!(s.move_to_tiles(&p(100), &places));
         assert_eq!(s.tiles(&places).last(), Some(&p(100)));
-        assert_eq!(s.pinned.len(), 1);
-        let bumped = s.pinned[0].clone();
+        assert_eq!(s.list_favorites(&places).len(), 1);
         s.move_to_list(&p(3), &places);
-        assert_eq!(s.pinned, [p(3), bumped]);
+        assert_eq!(s.list_favorites(&places), [p(3)]);
         assert!(s.move_to_tiles(&p(3), &places));
         assert_eq!(s.tiles(&places).last(), Some(&p(3)));
 
@@ -4191,8 +4190,8 @@ mod tests {
         assert!(s.pinned.is_empty());
         assert!(!s.is_pinned(&p(100), &places));
         assert!(!s.is_pinned(Path::new(r"C:\home\Desktop"), &places));
-        // Three favorites went: p3, p100 and Desktop.
-        assert_eq!(s.tiles(&places).len(), FAVORITES_MAX - 3);
+        // Three favorites went: p3, p100 and Desktop; the list entry came up.
+        assert_eq!(s.tiles(&places).len(), FAVORITES_MAX - 2);
     }
 
     /// Dragging reorders within an area and moves across areas; onto full tiles a list entry swaps.
@@ -4207,11 +4206,10 @@ mod tests {
         s.unify_favorites();
         // Dragging forward within the tiles lands on that slot.
         s.place_pin(&p(0), PinSlot::Tile(2), &[]);
-        assert_eq!(s.favorites, Some(vec![p(1), p(2), p(0)]));
-        // List entry onto tiles with room: inserted before that slot.
+        assert_eq!(s.loose_favorites(), [p(1), p(2), p(0), p(10), p(11)]);
+        // An entry from below the tiles onto them: inserted before that slot.
         s.place_pin(&p(11), PinSlot::Tile(0), &[]);
-        assert_eq!(s.favorites, Some(vec![p(11), p(1), p(2), p(0)]));
-        assert_eq!(s.pinned, [p(10)]);
+        assert_eq!(s.loose_favorites(), [p(11), p(1), p(2), p(0), p(10)]);
         // Tile to the end of the sequence: with room on the tiles it stays a tile,
         // last; the list is only the tiles' overflow.
         s.place_pin(&p(1), PinSlot::List(usize::MAX), &[]);
@@ -4247,10 +4245,10 @@ mod tests {
         s.unify_favorites();
         // A new folder between the first two tiles.
         assert_eq!(s.insert_pin(&p(5), PinSlot::Tile(1), &[]), PinSlot::Tile(1));
-        assert_eq!(s.favorites, Some(vec![p(0), p(5), p(1), p(2)]));
+        assert_eq!(s.loose_favorites(), [p(0), p(5), p(1), p(2), p(10)]);
         // A tile moved forward: the point is counted with it still there.
         assert_eq!(s.insert_pin(&p(0), PinSlot::Tile(3), &[]), PinSlot::Tile(2));
-        assert_eq!(s.favorites, Some(vec![p(5), p(1), p(0), p(2)]));
+        assert_eq!(s.loose_favorites(), [p(5), p(1), p(0), p(2), p(10)]);
         // A list entry onto the tiles leaves the list; a tile into the list leaves the tiles.
         s.insert_pin(&p(10), PinSlot::Tile(0), &[]);
         assert_eq!(s.favorites, Some(vec![p(10), p(5), p(1), p(0), p(2)]));
