@@ -77,6 +77,7 @@ fn ui_text_comes_from_locales() {
         "assert!",
         "assert_eq!",
         "panic!",
+        "unreachable!",
         "expect(",
     ];
     // Files whose English sentences are not UI text: wire protocols and CLI output (English
@@ -207,6 +208,7 @@ fn ui_text_comes_from_locales() {
             // includes a module's own `tests.rs` and `tests/` folder.
             let test_code = name.starts_with("tests/")
                 || name.ends_with("/tests.rs")
+                || name.ends_with("_tests.rs")
                 || name.contains("/tests/");
             let source = std::fs::read_to_string(&path).unwrap();
             let lines: Vec<&str> = source.lines().collect();
@@ -215,12 +217,14 @@ fn ui_text_comes_from_locales() {
             let mut counted_key_next = false;
             for (no, line) in lines.iter().enumerate() {
                 let trimmed = line.trim_start();
-                // A trailing `#[cfg(test)] mod tests` counts as test code.
+                // A trailing `#[cfg(test)] mod tests` counts as test code (attributes and
+                // visibility may sit between the cfg and the `mod`).
                 if trimmed.starts_with("#[cfg(")
                     && trimmed.contains("test")
-                    && lines
-                        .get(no + 1)
-                        .is_some_and(|l| l.trim_start().starts_with("mod "))
+                    && lines[no + 1..]
+                        .iter()
+                        .take(3)
+                        .any(|l| l.contains("mod tests"))
                 {
                     break;
                 }
@@ -242,12 +246,13 @@ fn ui_text_comes_from_locales() {
                     let after = &rest[start + 1..];
                     let Some(end) = after.find('"') else { break };
                     let literal = &after[..end];
-                    if !test_code && literal.chars().any(is_cjk) {
-                        hardcoded.push(format!("{krate}/{name}:{} {literal}", no + 1));
-                    }
                     let english_ok = ENGLISH_OK.contains(&format!("{krate}/{name}").as_str())
                         || name.starts_with("bench")
                         || line.contains("debug_selector");
+                    // The allow-listed files keep translation tables in code, CJK included.
+                    if !test_code && !english_ok && literal.chars().any(is_cjk) {
+                        hardcoded.push(format!("{krate}/{name}:{} {literal}", no + 1));
+                    }
                     if !test_code && !english_ok && english_sentence(literal) {
                         hardcoded.push(format!(
                             "{krate}/{name}:{} hard-coded English: {literal}",
@@ -518,6 +523,16 @@ const STAYS_LOCAL: &[&str] = &[
     "workspace/tabstrip.rs strip_scroll_button",
     // The bubble every tooltip draws in: a tooltip, not a control.
     "workspace/tooltips.rs tooltip_card",
+    // The search panel's tag chips: a color dot, the tag's name and a check, read as a
+    // checkbox in the panel's own cursor model; no component carries a tag's color.
+    "explorer/filters.rs render_tag_chip",
+    // The pane's fixed close button at the address bar's right end: a plain × whose
+    // tooltip and enabled state follow the pane count, drawn in the bar's own row.
+    "explorer/top_bar.rs pane_close_button",
+    // A slice of the full-width title row (logo, drag area, gear and caption buttons
+    // placed over the column below), not a segmented control.
+    "workspace/rail.rs render_title_segment",
+    "workspace/settings_panel.rs render_title_segment",
 ];
 /// What drawing through a component looks like in a function's body.
 const COMPONENTS: &[&str] = &[
@@ -1345,6 +1360,11 @@ const NOT_DRAWN: &[(&str, &str)] = &[
         "recycle_bin.rs BinCut",
         "the bin items cut to the clipboard; the page that cut them notifies when it changes, \
          and the clipboard sequence decides whether it still holds",
+    ),
+    (
+        "explorer/preview.rs ExternalLook",
+        "what the external preview program was last told; no view draws from it, the panes \
+         read it only when Space or a selection change sends the next word",
     ),
     (
         "explorer/top_bar.rs PathBoxSlot",

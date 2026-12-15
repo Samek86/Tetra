@@ -501,6 +501,23 @@ const SURFACES: &[Surface] = &[
         sources: &["dialog:settings-reset-dialog"],
     },
     Surface {
+        name: "reset tags",
+        kind: Kind::Dialog,
+        // Settings › General › Settings data › Tags, asked first.
+        open: |_, cx| {
+            cx.dispatch_action(crate::workspace::OpenSettings);
+            cx.run_until_parked();
+            cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(2400.)));
+            cx.run_until_parked();
+            let at = cx
+                .debug_bounds("settings-tags-reset")
+                .expect("General shows the tags reset")
+                .center();
+            cx.simulate_click(at, gpui::Modifiers::none());
+        },
+        sources: &["dialog:settings-tags-reset-dialog"],
+    },
+    Surface {
         name: "command palette",
         kind: Kind::Dialog,
         open: |ws, cx| {

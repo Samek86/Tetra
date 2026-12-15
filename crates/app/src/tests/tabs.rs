@@ -2731,7 +2731,7 @@ fn ctrl_t_does_what_settings_say(cx: &mut TestAppContext) {
     change(cx, |s| s.new_tab = NewTabAction::CurrentFolder);
     cx.simulate_keystrokes("ctrl-t");
     cx.run_until_parked();
-    ws.update(cx, |ws, cx| {
+    ws.update(cx, |ws, _| {
         assert!(ws.palette.open.is_none());
         assert_eq!(ws.tab_views().count(), 3);
         assert_eq!(ws.active, 2);

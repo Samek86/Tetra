@@ -10,7 +10,7 @@ Wird von `cargo xtask version` aus den Dateien in `.changeset/` erzeugt. Die eng
 - Ein Bereich lässt sich leichter schließen: Am rechten Ende der Adressleiste jedes Ordnerbereichs ist ein × fest angebracht. Bei mehreren Bereichen schließt es diesen Bereich, beim einzigen Bereich des Tabs den Tab. „Bereich schließen“ ist aus dem Toolbar-Editor verschwunden.
 - Der Papierkorb im Menü „Dieser PC“ der Favoritenleiste bietet im Kontextmenü nun „Papierkorb leeren“ an und fragt vorher nach.
 
-### Korrekturen
+### Fehlerbehebungen
 
 - Fünf Starter-Tags (Wichtig, Arbeit, Persönlich, Erledigt, Archiv) werden beim ersten Mal angelegt, auch für ein vorhandenes Profil ohne Tags; gelöschte kommen nicht zurück. Das Suchfeld findet markierte Dateien mit `tag:Name`, und ein Rechtsklick auf das Tetra-Zeichen in der Titelleiste zeigt kein leeres Menü mehr.
 - Das Ziehen einer Toolbar-Schaltfläche ans leere Ende stürzt nicht mehr ab.

@@ -4,7 +4,7 @@ Generado por `cargo xtask version` a partir de los archivos de `.changeset/`. La
 
 ## 0.1.4 (2026-12-14)
 
-### Novedades
+### Funciones nuevas
 
 - Las etiquetas se pueden elegir como chips en el panel de búsqueda para encontrar archivos que las tengan todas (igual que escribir `tag:nombre`). En Configuración › General › Datos de configuración se pueden restablecer las etiquetas a las cinco predeterminadas; una etiqueta predeterminada que un archivo ya tenga se conserva y las demás se eliminan.
 - Cerrar un panel es más fácil: hay una × fija en el extremo derecho de la barra de direcciones de cada panel de carpeta. Con varios paneles cierra ese panel; si es el único del tab, cierra el tab. «Cerrar panel» desapareció del editor de la barra de herramientas.

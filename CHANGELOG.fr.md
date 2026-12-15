@@ -4,7 +4,7 @@ Généré par `cargo xtask version` à partir des fichiers de `.changeset/`. La 
 
 ## 0.1.4 (2026-12-14)
 
-### Nouveautés
+### Nouvelles fonctionnalités
 
 - Les étiquettes peuvent être choisies sous forme de pastilles dans le panneau de recherche pour trouver les fichiers qui les portent toutes (comme `tag:nom`). Dans Paramètres › Général › Données des paramètres, les étiquettes peuvent être réinitialisées aux cinq valeurs par défaut ; une étiquette par défaut qu'un fichier porte déjà est conservée et toutes les autres sont supprimées.
 - Fermer un volet est plus simple : un × est fixe à l'extrémité droite de la barre d'adresse de chaque volet de dossier. Avec plusieurs volets, il ferme ce volet ; s'il est le seul de l'onglet, il ferme l'onglet. « Fermer le volet » a disparu de l'éditeur de barre d'outils.

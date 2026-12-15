@@ -833,7 +833,6 @@ mod tests {
             out: &mut dyn std::io::Write,
             progress: crate::dav::Progress<'_>,
         ) -> RemoteResult<u16> {
-            use std::io::Write as _;
             if request.method == "PROPFIND" {
                 out.write_all(
                     br#"<d:multistatus xmlns:d="DAV:"><d:response><d:href>/file.txt</d:href>

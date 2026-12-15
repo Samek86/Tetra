@@ -31,8 +31,7 @@ use crate::workspace::Workspace;
 use super::TooltipBelowExt as _;
 use super::bookmark_manager::ManagerRequest;
 
-#[path = "bookmarks_tree.rs"]
-mod bookmarks_tree;
+mod tree;
 #[derive(Clone)]
 enum Slot {
     Quick,

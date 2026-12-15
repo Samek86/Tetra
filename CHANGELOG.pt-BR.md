@@ -4,7 +4,7 @@ Gerado por `cargo xtask version` a partir dos arquivos em `.changeset/`. A vers�
 
 ## 0.1.4 (2026-12-14)
 
-### Novidades
+### Novos recursos
 
 - As tags podem ser escolhidas como chips no painel de pesquisa para encontrar arquivos que tenham todas elas (o mesmo que digitar `tag:nome`). Em Configurações › Geral › Dados de configuração, as tags podem ser redefinidas para as cinco padrão; uma tag padrão que um arquivo já tenha é mantida e todas as outras são excluídas.
 - Fechar um painel ficou mais fácil: um × fica fixo na extremidade direita da barra de endereços de cada painel de pasta. Com vários painéis, ele fecha esse painel; sendo o único da guia, fecha a guia. "Fechar painel" saiu do editor da barra de ferramentas.
