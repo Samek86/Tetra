@@ -3654,6 +3654,11 @@ impl Explorer {
             {
                 log::warn!("new {name}: not filled: {e}");
             }
+            // Windows asked whether to delete them for good: not "moved to the Recycle Bin".
+            let for_good = &progress.deleted_for_good;
+            let announce = follow
+                .announce
+                .filter(|_| !for_good.load(std::sync::atomic::Ordering::Relaxed));
             deliver(
                 &tx,
                 AppEvent::OpFinished {
@@ -3664,6 +3669,7 @@ impl Explorer {
                         job,
                         op: Some(Box::new(op)),
                         lossy,
+                        announce,
                         ..follow
                     }),
                 },
