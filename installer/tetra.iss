@@ -23,6 +23,14 @@
 ; Program Files: see ExistingExeMayRun), which undoes what Tetra changed itself
 ; (the search service, "Open folders in Tetra", saved passwords, its data folders). Settings are
 ; kept or removed as asked; /KEEPSETTINGS or /REMOVESETTINGS answer for the in-app "Remove Tetra".
+;
+; When an update fails (#1723): Setup deletes the old tetra.exe before the new one takes its name,
+; and rolling back doesn't bring it back. So the old one is kept as tetra.exe.kept until the new one is
+; in place and starts; otherwise it goes back and is started again. If no tetra.exe can be had at
+; all, folders are handed back to File Explorer. Setup's log is kept as setup-failed.log beside
+; Tetra's own log, and the download's signature is renamed to .failed: no Tetra runs a download
+; without its signature, and one that knows the mark doesn't put that version in by itself again
+; (crates/app/src/update.rs, `failed_setups`).
 
 ; 6.7.0 to 6.7.3 pass RedirectionGuard on to the programs [Run] starts (see above).
 #if Ver < EncodeVer(6,7,4)
@@ -91,6 +99,8 @@ SolidCompression=yes
 CloseApplications=force
 CloseApplicationsFilter=tetra.exe
 RestartApplications=no
+; A log in the temp folder every time: an update runs unseen, and its log says why it failed.
+SetupLogging=yes
 
 ; Tetra's ten UI languages. Japanese, Korean, German, Spanish, French, Brazilian Portuguese
 ; and Russian are official Inno Setup translations, bundled with it since 6.5.0 (this script
@@ -163,7 +173,11 @@ ru.KeepSettings=Сохранить настройки Tetra, закреплён�
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "{#SourceExe}"; DestDir: "{app}"; DestName: "tetra.exe"; Flags: ignoreversion
+Source: "{#SourceExe}"; DestDir: "{app}"; DestName: "tetra.exe"; Flags: ignoreversion; AfterInstall: CheckNew
+
+[UninstallDelete]
+; Left by a failed update whose files couldn't be put back.
+Type: files; Name: "{app}\tetra.exe.kept"
 
 [Icons]
 ; The installed copy's AppUserModelID (`crates/platform/src/windows/app_id.rs`): pinned from
@@ -200,8 +214,23 @@ Filename: "{app}\tetra.exe"; Parameters: "--after-update 0"; Check: LaunchAfterU
 Filename: "{app}\tetra.exe"; Parameters: "--from-setup --background"; Check: LaunchInBackground; Flags: nowait runasoriginaluser
 
 [Code]
+const
+  UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{6A1D4E83-0C57-4B92-A8F3-19E2C7D45B60}_is1';
+  { Setup's exit code when the old version is back although the files went in. }
+  ExitPutBack = 100;
+
 var
   KeepSettings: Boolean;
+  { The program file, the copy kept of it while it is replaced ('' without one), and the version
+    Windows lists for it. }
+  Exe, Kept, KeptVersion: String;
+  { The new program file is in place and starts. }
+  Installed: Boolean;
+  { [Run] starts whatever tetra.exe is there, the old one too. }
+  StartedByRun: Boolean;
+
+function CreateHardLink(Name, Existing: String; Security: UINT_PTR): Boolean;
+  external 'CreateHardLinkW@kernel32.dll stdcall setuponly';
 
 function HasParam(Name: String): Boolean;
 begin
@@ -227,22 +256,131 @@ begin
     WizardForm.NextButton.Caption := SetupMessage(msgButtonInstall);
 end;
 
-{ Ask a running Tetra to quit before its exe is replaced. Nothing happens when none is running.
-  The exe that is already there runs as the user who started Setup, never with Setup's own
+{ The exe that is already there runs as the user who started Setup, never with Setup's own
   (possibly elevated) credentials: in an all-users install into a folder a standard user can
   write to, that exe could be one they planted, and running it elevated would hand them
   administrator. As the original user it can only do what that user already could, and a
   genuine Tetra runs as that user anyway, so --quit still reaches it. }
+
+{ Keeps the program file there is as tetra.exe.kept: a second name for the same file where the disk
+  has them (nothing is copied, and the program may be running), else a copy. Not tetra.exe.old:
+  every Tetra that starts deletes that one, and opening a folder can start one meanwhile. False
+  when there is a program file and it couldn't be kept. }
+function KeepOld: Boolean;
+var
+  Old: String;
+begin
+  Result := True;
+  Old := Exe + '.kept';
+  if FileExists(Exe) then
+  begin
+    DeleteFile(Old);
+    Result := CreateHardLink(Old, Exe, 0);
+    if not Result then
+      Result := FileCopy(Exe, Old, False);
+  end;
+  { Without a program file: what an earlier failed update left, if anything. }
+  if FileExists(Old) then
+    Kept := Old;
+  Log(Format('The old version is kept: %d (%s)', [Ord(Result), Kept]));
+end;
+
+{ Puts the old program file back when there is none. The name can stay taken for a moment after the
+  old file was deleted (a program that still has it open), so this tries for a while. Returns
+  whether there is a program file now. }
+function PutOldBack: Boolean;
+var
+  I: Integer;
+begin
+  Result := FileExists(Exe);
+  if Result or (Kept = '') then
+    Exit;
+  for I := 1 to 20 do
+  begin
+    Result := RenameFile(Kept, Exe) or FileCopy(Kept, Exe, True);
+    if Result then
+      Break;
+    Sleep(500);
+  end;
+  Log(Format('The old version is back: %d', [Ord(Result)]));
+end;
+
+{ Deletes `Key`\command when it starts this program file, and the keys above it once they are
+  empty (an empty one hides Windows' own), up to but not including `Top`. }
+procedure HandBack(Key, Top: String);
+var
+  Command: String;
+begin
+  if not RegQueryStringValue(HKCU, Key + '\command', '', Command) then
+    Exit;
+  if Pos(Lowercase('"' + Exe + '"'), Lowercase(Command)) <> 1 then
+    Exit;
+  RegDeleteKeyIncludingSubkeys(HKCU, Key + '\command');
+  while (CompareText(Key, Top) <> 0) and RegDeleteKeyIfEmpty(HKCU, Key) do
+    Key := ExtractFileDir(Key);
+  Log('Handed back to File Explorer: ' + Key);
+end;
+
+{ No Tetra is left to open folders with: File Explorer opens them again, and Win+E. What
+  `tetra --restore-explorer` does, for when there is no program to run
+  (crates/core/src/folder_handler.rs). The setting and Tetra's own record of what was there before
+  stay, so a Tetra installed later takes folders over again. }
+procedure HandFoldersBack;
+begin
+  HandBack('Software\Classes\Folder\shell\open', 'Software\Classes\Folder');
+  HandBack('Software\Classes\Folder\shell\explore', 'Software\Classes\Folder');
+  HandBack('Software\Classes\CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\shell\opennewwindow',
+    'Software\Classes\CLSID');
+end;
+
+{ Keep the old version, then ask a running Tetra to quit before its exe is replaced. Nothing
+  happens when none is running. }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Code: Integer;
 begin
   Result := '';
-  if FileExists(ExpandConstant('{app}\tetra.exe')) then
+  Exe := ExpandConstant('{app}\tetra.exe');
+  if not RegQueryStringValue(HKA, UninstallKey, 'DisplayVersion', KeptVersion) then
+    KeptVersion := '';
+  { An update without a way back doesn't start: the Tetra that runs stays as it is. Someone
+    installing by hand sees what happens and goes on. }
+  if not KeepOld and WizardSilent then
   begin
-    { Returns once Tetra is gone (up to 10 s); whatever is left is closed by Windows. }
-    ExecAsOriginalUser(ExpandConstant('{app}\tetra.exe'), '--quit', '', SW_HIDE,
-      ewWaitUntilTerminated, Code);
+    Result := 'The installed version could not be kept.';
+    Exe := '';
+    Exit;
+  end;
+  if FileExists(Exe) then
+  begin
+    { Returns once Tetra is gone (up to 10 s); whatever is left is closed by Windows. As the
+      original user, never elevated (see above). }
+    ExecAsOriginalUser(Exe, '--quit', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  end;
+end;
+
+{ The new program file is in (before [Run]). The old one goes only when the new one is there and
+  starts: security software may delete it or keep it from starting. }
+procedure CheckNew;
+var
+  Code: Integer;
+begin
+  StartedByRun := True;
+  if Kept = '' then
+  begin
+    Installed := FileExists(Exe);
+    Exit;
+  end;
+  Installed := ExecAsOriginalUser(Exe, '--version', '', SW_HIDE, ewWaitUntilTerminated, Code) and
+    (Code = 0);
+  if not Installed then
+  begin
+    Log(Format('The new version does not start: %d', [Code]));
+    DeleteFile(Exe);
+    PutOldBack;
+    { By hand: the last page says Tetra was installed. }
+    if not WizardSilent then
+      MsgBox(SetupMessage(msgSetupAborted), mbError, MB_OK);
   end;
 end;
 
@@ -263,6 +401,64 @@ begin
     Result := (Pos(Lowercase(ExpandConstant('{commonpf}')) + '\', AppDir) = 1) or
       (Pos(Lowercase(ExpandConstant('{commonpf32}')) + '\', AppDir) = 1);
   end;
+end;
+
+{ What is done after a failure, with the old version back or not. }
+procedure AfterFailure(Back: Boolean);
+var
+  Code: Integer;
+  Source, Arguments: String;
+begin
+  { Tetra would find the download again and put it in by itself, over and over. The file itself is
+    in use while Setup runs. }
+  Source := ExpandConstant('{srcexe}');
+  if Pos('\tetra\updates\', Lowercase(Source)) > 0 then
+  begin
+    DeleteFile(Source + '.failed');
+    RenameFile(Source + '.minisig', Source + '.failed');
+  end;
+  { Windows' list of apps got the new version's number when the files went in. }
+  if Back and (KeptVersion <> '') then
+    RegWriteStringValue(HKA, UninstallKey, 'DisplayVersion', KeptVersion);
+  if not Back then
+    HandFoldersBack
+  else if not StartedByRun and WizardSilent and HasParam('/LAUNCH') then
+  begin
+    Arguments := '--after-update 0';
+    if HasParam('/BACKGROUND') then
+      Arguments := '--from-setup --background';
+    ExecAsOriginalUser(Exe, Arguments, '', SW_SHOWNORMAL, ewNoWait, Code);
+  end;
+  Log(Format('Tetra was not installed. The version from before is there: %d', [Ord(Back)]));
+  if DirExists(ExpandConstant('{localappdata}\Tetra')) then
+    FileCopy(ExpandConstant('{log}'), ExpandConstant('{localappdata}\Tetra\setup-failed.log'), False);
+end;
+
+{ The last thing Setup does, after a failure and a cancel too. }
+procedure DeinitializeSetup;
+var
+  Back: Boolean;
+begin
+  if Exe = '' then
+    Exit;
+  { Looked at again: the new one may be gone by now, before or after [Run] tried to start it. }
+  if not FileExists(Exe) then
+  begin
+    Installed := False;
+    StartedByRun := False;
+  end;
+  Back := PutOldBack;
+  if Installed and Back and FileExists(Kept) then
+    DeleteFile(Kept);
+  if not Installed or not Back then
+    AfterFailure(Back);
+end;
+
+function GetCustomSetupExitCode: Integer;
+begin
+  Result := 0;
+  if not Installed then
+    Result := ExitPutBack;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
@@ -294,5 +490,12 @@ begin
         Break;
       Sleep(500);
     end;
+  end;
+  { There was no tetra.exe to undo it (#1723): folders would stay with a program that is gone. }
+  if CurUninstallStep = usPostUninstall then
+  begin
+    Exe := ExpandConstant('{app}\tetra.exe');
+    if not FileExists(Exe) then
+      HandFoldersBack;
   end;
 end;
