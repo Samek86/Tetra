@@ -12,6 +12,7 @@ watch.title:
   ru: "Наблюдение за папками"
   fr: "Surveillance de dossiers"
   ko: "폴더 감시"
+  th: การเฝ้าดูโฟลเดอร์
 watch.hint:
   en: Folders and files are watched only while Tetra is running. There is no tray icon.
   zh-TW: 只有 Tetra 執行時才會監看資料夾和檔案。不會建立工作列圖示。
@@ -23,6 +24,7 @@ watch.hint:
   ru: "Папки и файлы наблюдаются, только пока Tetra запущен. Значка в области уведомлений нет."
   fr: "Les dossiers et les fichiers ne sont surveillés que pendant que Tetra est ouvert. Il n'y a pas d'icône de barre des tâches."
   ko: "Tetra가 실행 중일 때만 감시해요. 트레이 아이콘은 만들지 않아요."
+  th: โฟลเดอร์และไฟล์จะถูกเฝ้าดูเฉพาะขณะ Tetra กำลังทำงานอยู่ ไม่มีไอคอนในถาดระบบ
 watch.add_folder:
   en: Add folder
   zh-TW: 新增資料夾
@@ -34,6 +36,7 @@ watch.add_folder:
   ru: "Добавить папку"
   fr: "Ajouter un dossier"
   ko: "폴더 추가"
+  th: เพิ่มโฟลเดอร์
 watch.add_file:
   en: Add file
   zh-TW: 新增檔案
@@ -45,6 +48,7 @@ watch.add_file:
   ru: "Добавить файл"
   fr: "Ajouter un fichier"
   ko: "파일 추가"
+  th: เพิ่มไฟล์
 watch.add_pane:
   en: Add current pane
   zh-TW: 新增目前窗格
@@ -56,6 +60,7 @@ watch.add_pane:
   ru: "Добавить текущую панель"
   fr: "Ajouter le volet actuel"
   ko: "현재 칸 추가"
+  th: เพิ่มบานหน้าต่างปัจจุบัน
 watch.path:
   en: Path
   zh-TW: 路徑
@@ -67,6 +72,7 @@ watch.path:
   ru: "Путь"
   fr: "Chemin"
   ko: "경로"
+  th: เส้นทาง
 watch.sub:
   en: Subfolders
   zh-TW: 子資料夾
@@ -78,6 +84,7 @@ watch.sub:
   ru: "Вложенные папки"
   fr: "Sous-dossiers"
   ko: "하위 폴더"
+  th: โฟลเดอร์ย่อย
 watch.include:
   en: Include
   zh-TW: 包含
@@ -89,6 +96,7 @@ watch.include:
   ru: "Включать"
   fr: "Inclure"
   ko: "포함"
+  th: รวม
 watch.status:
   en: Status
   zh-TW: 狀態
@@ -100,6 +108,7 @@ watch.status:
   ru: "Состояние"
   fr: "État"
   ko: "상태"
+  th: สถานะ
 watch.last:
   en: Last change
   zh-TW: 上次變更
@@ -111,6 +120,7 @@ watch.last:
   ru: "Последнее изменение"
   fr: "Dernier changement"
   ko: "마지막 변경"
+  th: การเปลี่ยนแปลงล่าสุด
 watch.actions:
   en: Actions
   zh-TW: 動作
@@ -122,6 +132,7 @@ watch.actions:
   ru: "Действия"
   fr: "Actions"
   ko: "동작"
+  th: การดำเนินการ
 watch.watching:
   en: Watching
   zh-TW: 監看中
@@ -133,6 +144,7 @@ watch.watching:
   ru: "Наблюдение"
   fr: "Surveillance"
   ko: "감시 중"
+  th: กำลังเฝ้าดู
 watch.paused:
   en: Stopped
   zh-TW: 已停止
@@ -144,6 +156,7 @@ watch.paused:
   ru: "Остановлено"
   fr: "Arrêté"
   ko: "멈춤"
+  th: หยุดแล้ว
 watch.missing:
   en: Missing
   zh-TW: 找不到
@@ -155,6 +168,7 @@ watch.missing:
   ru: "Нет"
   fr: "Absent"
   ko: "없음"
+  th: ไม่พบ
 watch.failed:
   en: Could not watch
   zh-TW: 無法監看
@@ -166,6 +180,7 @@ watch.failed:
   ru: "Не удалось наблюдать"
   fr: "Surveillance impossible"
   ko: "감시할 수 없음"
+  th: เฝ้าดูไม่ได้
 watch.stop:
   en: Stop
   zh-TW: 停止
@@ -177,6 +192,7 @@ watch.stop:
   ru: "Стоп"
   fr: "Arrêter"
   ko: "멈춤"
+  th: หยุด
 watch.resume:
   en: Resume
   zh-TW: 繼續
@@ -188,6 +204,7 @@ watch.resume:
   ru: "Продолжить"
   fr: "Reprendre"
   ko: "다시 시작"
+  th: ทำต่อ
 watch.empty:
   en: Add a folder or a file with the buttons above.
   zh-TW: 用上方的按鈕新增資料夾或檔案。
@@ -199,6 +216,7 @@ watch.empty:
   ru: "Добавьте папку или файл кнопками выше."
   fr: "Ajoutez un dossier ou un fichier avec les boutons ci-dessus."
   ko: "위 버튼으로 폴더나 파일을 추가하세요."
+  th: เพิ่มโฟลเดอร์หรือไฟล์ด้วยปุ่มด้านบน
 watch.notify:
   en: "%{kind}: %{name}"
   zh-TW: "%{kind}：%{name}"
@@ -210,6 +228,7 @@ watch.notify:
   ru: "%{kind}: %{name}"
   fr: "%{kind} : %{name}"
   ko: "%{name} — %{kind}"
+  th: '%{kind}: %{name}'
 watch.not_folder:
   en: That is not a folder.
   zh-TW: 這不是資料夾。
@@ -221,6 +240,7 @@ watch.not_folder:
   ru: "Это не папка."
   fr: "Ce n'est pas un dossier."
   ko: "폴더가 아니에요."
+  th: นั่นไม่ใช่โฟลเดอร์
 watch.missing_folder:
   en: Folder not found.
   zh-TW: 找不到資料夾。
@@ -232,6 +252,7 @@ watch.missing_folder:
   ru: "Папка не найдена."
   fr: "Dossier introuvable."
   ko: "폴더를 찾을 수 없어요."
+  th: ไม่พบโฟลเดอร์
 watch.already:
   en: That folder is already being watched.
   zh-TW: 已經在監看這個資料夾。
@@ -243,6 +264,7 @@ watch.already:
   ru: "Эта папка уже наблюдается."
   fr: "Ce dossier est déjà surveillé."
   ko: "이미 감시 중인 폴더예요."
+  th: โฟลเดอร์นั้นกำลังถูกเฝ้าดูอยู่แล้ว
 watch.limit:
   en: Tetra can watch up to %{n} folders and files.
   zh-TW: Tetra 最多可監看 %{n} 個資料夾和檔案。
@@ -254,6 +276,7 @@ watch.limit:
   ru: "Tetra может наблюдать не больше %{n} папок и файлов."
   fr: "Tetra peut surveiller jusqu'à %{n} dossiers et fichiers."
   ko: "Tetra는 폴더와 파일을 최대 %{n}개까지 감시할 수 있어요."
+  th: Tetra เฝ้าดูโฟลเดอร์และไฟล์ได้สูงสุด %{n} รายการ
 watch.no_change:
   en: No changes yet
   zh-TW: 尚未變更
@@ -265,6 +288,7 @@ watch.no_change:
   ru: "Изменений пока нет"
   fr: "Aucun changement pour l'instant"
   ko: "아직 변경 없음"
+  th: ยังไม่มีการเปลี่ยนแปลง
 watch.file_missing:
   en: File not found.
   zh-TW: 找不到檔案。
@@ -276,6 +300,7 @@ watch.file_missing:
   ru: "Файл не найден."
   fr: "Fichier introuvable."
   ko: "파일을 찾을 수 없어요."
+  th: ไม่พบไฟล์
 watch.not_file:
   en: That is not a file.
   zh-TW: 這不是檔案。
@@ -287,6 +312,7 @@ watch.not_file:
   ru: "Это не файл."
   fr: "Ce n'est pas un fichier."
   ko: "파일이 아니에요."
+  th: นั่นไม่ใช่ไฟล์
 watch.already_file:
   en: That file is already being watched.
   zh-TW: 已經在監看這個檔案。
@@ -298,6 +324,7 @@ watch.already_file:
   ru: "Этот файл уже наблюдается."
   fr: "Ce fichier est déjà surveillé."
   ko: "이미 감시 중인 파일이에요."
+  th: ไฟล์นั้นกำลังถูกเฝ้าดูอยู่แล้ว
 watch.summary:
   en: "%{n} · %{w} watching"
   zh-TW: "%{n} 個 · %{w} 個監看中"
@@ -309,6 +336,7 @@ watch.summary:
   ru: "%{n} · %{w} под наблюдением"
   fr: "%{n} · %{w} surveillés"
   ko: "%{n}개 · %{w}개 감시 중"
+  th: '%{n} รายการ · กำลังเฝ้าดู %{w} รายการ'
 watch.while_open:
   en: Notifications only while the app is open
   zh-TW: 只有應用程式開啟時才會通知
@@ -320,6 +348,7 @@ watch.while_open:
   ru: "Уведомления только пока приложение открыто"
   fr: "Notifications seulement quand l'application est ouverte"
   ko: "앱이 켜져 있을 때만 알림"
+  th: การแจ้งเตือนเฉพาะขณะแอปเปิดอยู่
 watch.changed:
   en: Folder change
   zh-TW: 資料夾變更
@@ -331,6 +360,7 @@ watch.changed:
   ru: "Изменение папки"
   fr: "Dossier modifié"
   ko: "폴더 변경"
+  th: การเปลี่ยนแปลงโฟลเดอร์
 watch.file_changed:
   en: File change
   zh-TW: 檔案變更
@@ -342,6 +372,7 @@ watch.file_changed:
   ru: "Изменение файла"
   fr: "Fichier modifié"
   ko: "파일 변경"
+  th: การเปลี่ยนแปลงไฟล์
 watch.added:
   en: Added
   zh-TW: 已新增
@@ -353,6 +384,7 @@ watch.added:
   ru: "Добавлено"
   fr: "Ajouté"
   ko: "추가됨"
+  th: เพิ่มแล้ว
 watch.removed:
   en: Removed
   zh-TW: 已刪除
@@ -364,6 +396,7 @@ watch.removed:
   ru: "Удалено"
   fr: "Supprimé"
   ko: "삭제됨"
+  th: นำออกแล้ว
 watch.modified:
   en: Modified
   zh-TW: 已修改
@@ -375,6 +408,7 @@ watch.modified:
   ru: "Изменено"
   fr: "Modifié"
   ko: "수정됨"
+  th: แก้ไขแล้ว
 watch.renamed:
   en: Renamed
   zh-TW: 已重新命名
@@ -386,6 +420,7 @@ watch.renamed:
   ru: "Переименовано"
   fr: "Renommé"
   ko: "이름 변경"
+  th: เปลี่ยนชื่อแล้ว
 watch.toast_hint:
   en: Click to open in a new tab
   zh-TW: 按一下即可在新索引標籤開啟
@@ -397,6 +432,7 @@ watch.toast_hint:
   ru: "Нажмите, чтобы открыть в новой вкладке"
   fr: "Cliquer ouvre un nouvel onglet"
   ko: "클릭하면 새 탭으로 열어요"
+  th: คลิกเพื่อเปิดในแท็บใหม่
 watch.pick_folder:
   en: Choose a folder
   zh-TW: 選擇資料夾
@@ -408,6 +444,7 @@ watch.pick_folder:
   ru: "Выберите папку"
   fr: "Choisir un dossier"
   ko: "폴더 선택"
+  th: เลือกโฟลเดอร์
 watch.pick_file:
   en: Choose files
   zh-TW: 選擇檔案
@@ -419,3 +456,4 @@ watch.pick_file:
   ru: "Выберите файлы"
   fr: "Choisir des fichiers"
   ko: "파일 선택"
+  th: เลือกไฟล์

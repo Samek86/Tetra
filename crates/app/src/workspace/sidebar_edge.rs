@@ -1,8 +1,9 @@
-//! The sidebar's dividers: the favorites column's right edge, and the tab column's right edge.
-//! Each is dragged to resize that column, or double-clicked back to its default width. The drag
-//! moves the column as the pointer moves.
+//! The sidebar's dividers: the favorites column's right edge, dragged to resize it, to
+//! collapse it to its column of icons and open it again (#772), or double-clicked back to its
+//! default width, and the tab, folder tree and bookmarks tree columns' edges. Each drag moves
+//! its column as the pointer moves.
 
-use gpui::{Context, MouseDownEvent, MouseMoveEvent, div, prelude::*, px};
+use gpui::{Context, MouseDownEvent, MouseMoveEvent, Pixels, Window, div, prelude::*, px};
 
 use super::Workspace;
 use crate::settings::SettingsStore;
@@ -29,18 +30,28 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Drag handle on the full sidebar's right edge (not drawn for the collapsed rail or while it
-    /// peeks).
+    /// Drag handle on the sidebar's right edge: the full sidebar's, or the column of icons' it
+    /// collapses to (#772), which is dragged open; not while the full sidebar is open over the
+    /// column.
     pub(super) fn render_sidebar_edge(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
         // Vertical tabs replace this column with the tab column, which has its own edge.
-        if theme::sidebar_collapsed() || theme::tab_column_open() {
+        if theme::tab_column_open() {
             return None;
         }
+        let collapsed = theme::sidebar_collapsed();
+        if collapsed && !self.dividers.sidebar && self.sidebar.read(cx).peek.covers() {
+            return None;
+        }
+        let at = if collapsed {
+            theme::rail_w()
+        } else {
+            theme::sidebar_full_width()
+        };
         let hit = div()
             .absolute()
             .top_0()
             .bottom_0()
-            .left(theme::bookmarks_bar_left_width() + theme::sidebar_full_width() - px(4.))
+            .left(theme::bookmarks_bar_left_width() + at - px(4.))
             .w(px(8.));
         let line = div().h_full().w(px(2.)).mx_auto();
         Some(
@@ -48,18 +59,15 @@ impl Workspace {
                 .dragging(self.dividers.sidebar)
                 .on_start(cx.listener(|this, _: &MouseDownEvent, _, cx| {
                     this.dividers.sidebar = true;
+                    this.dividers.sidebar_from = theme::sidebar_base();
                     log::debug!(target: "arke::splitter", "sidebar-edge: dragging");
                     cx.notify();
                 }))
                 .on_double_click(cx.listener(|_, _: &MouseDownEvent, _, cx| {
                     Self::reset_sidebar_width(cx);
                 }))
-                .on_drag(cx.listener(|_, e: &MouseMoveEvent, _, cx| {
-                    let left = f32::from(theme::bookmarks_bar_left_width());
-                    let base = (f32::from(e.position.x) - left) * 100. / theme::scale_pct() as f32;
-                    if theme::set_sidebar_base(base) {
-                        cx.notify();
-                    }
+                .on_drag(cx.listener(|this, e: &MouseMoveEvent, window, cx| {
+                    this.drag_sidebar_edge(e.position.x, window, cx);
                 }))
                 .on_end(cx.listener(|this, _: &DragEnd, _, cx| this.finish_sidebar_drag(cx)))
                 .render(hit, line)
@@ -262,5 +270,39 @@ impl Workspace {
                 .render(hit, line)
                 .into_any_element(),
         )
+    }
+
+    /// The sidebar's edge dragged to `x`: the sidebar takes that width, within its limits.
+    /// Past halfway down to the column of icons it collapses to the column, keeping the width
+    /// it had when the drag began; the column's edge dragged past the same point expands it
+    /// again, as wide as the pointer is (#772). `x` is measured from the bookmarks tree's
+    /// right edge when that tree is on the left.
+    fn drag_sidebar_edge(&mut self, x: Pixels, window: &mut Window, cx: &mut Context<Self>) {
+        let left = f32::from(theme::bookmarks_bar_left_width());
+        let base = (f32::from(x) - left) * 100. / theme::scale_pct() as f32;
+        let collapse = base < theme::SIDEBAR_COLLAPSE_BELOW;
+        if collapse != theme::sidebar_collapsed() {
+            log::debug!(
+                target: "arke::splitter",
+                "sidebar-edge: {} at {base}",
+                if collapse { "collapses" } else { "expands" }
+            );
+            if collapse {
+                theme::set_sidebar_base(self.dividers.sidebar_from);
+            }
+            self.collapse_sidebar(collapse, false, window, cx);
+            if !collapse {
+                // The setting just changed applies the saved width again: give it the
+                // pointer's, which the drag's end saves anyway.
+                theme::set_sidebar_base(base);
+                let width = theme::sidebar_base();
+                SettingsStore::global(cx).update(cx, |s, cx| {
+                    s.update(|st| st.sidebar_width = width, cx);
+                });
+            }
+        }
+        if !collapse && theme::set_sidebar_base(base) {
+            cx.notify();
+        }
     }
 }

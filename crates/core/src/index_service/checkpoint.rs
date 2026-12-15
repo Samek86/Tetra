@@ -21,33 +21,18 @@ fn take_u32(r: &mut &[u8]) -> Option<usize> {
 }
 
 impl Shared {
-    /// The journal positions a checkpoint should carry, whether a gap needs recording, and
-    /// whether the checkpoint on disk already has one. With a gap, the positions stay at the
-    /// last checkpoint's (pre-gap) ones.
-    fn checkpoint_cursors(&self) -> (Vec<Option<Cursor>>, bool, bool) {
-        let gap = self.gap.lock().needed;
-        let checkpoint_gap = self.checkpoint_gap.load(Ordering::Acquire);
-        // Take positions before checking the queue: anything arriving later has a newer position
-        // and is replayed on restart, never lost.
-        let mut cursors = self.latest.lock().clone();
-        if gap {
-            // Never let the checkpoint pass the gap: keep the position from before it (the
-            // last one written; none falls back to the build-time position on load).
-            cursors.clone_from(&self.checkpointed.lock());
-            if cursors.len() != self.opts.roots.len() {
-                cursors = vec![None; self.opts.roots.len()];
-            }
-        }
-        (cursors, gap, checkpoint_gap)
-    }
-
     /// Saves a checkpoint: the latest journal position per root plus changes recorded since the
     /// build. After a reboot the journal has usually overwritten the build-time position; with this
     /// we resume from the latest one instead of rebuilding. Roots without the journal are watched,
     /// and what the watcher saw can't be seen again after a restart: saved here too, it is found
-    /// after one (until then a fresh saved index was loaded without it). Skipped while changes are
-    /// pending or a rebuild runs, unless a gap must be recorded for the next start. `now`:
-    /// whenever anything changed since the last one, not when [`CHECKPOINTS`] says (quitting).
+    /// after one (until then a fresh saved index was loaded without it). Skipped while a rebuild
+    /// runs, unless a gap must be recorded for the next start. While changes are waiting to be
+    /// stat'ed it saves the positions up to which they are in the overlay (`Shared::applied`):
+    /// waiting for an empty queue instead, which a busy system drive hardly ever has, left the
+    /// checkpoint where it was, and every start replayed from the same old position (#1389).
+    /// With a gap the positions stay at the last checkpoint's (pre-gap) ones, and the gap flag
+    /// tells the next start to rebuild rather than trust the overlay. `now`: whenever anything
+    /// changed since the last one, not when [`CHECKPOINTS`] says (quitting).
     pub(super) fn save_checkpoint(&self, now: bool) {
         let Some(cache) = &self.opts.cache else {
             return;
@@ -56,10 +41,37 @@ impl Shared {
         let _saving = self.saving.lock();
         let watched = !self.opts.passive && self.has_unjournaled();
         let roots = self.opts.roots.len();
-        let (cursors, gap, checkpoint_gap) = self.checkpoint_cursors();
-        if !watched && !gap && !checkpoint_gap && cursors.iter().all(Option::is_none) {
+        let gap = self.gap.lock().needed;
+        let checkpoint_gap = self.checkpoint_gap.load(Ordering::Acquire);
+        // Take positions before checking the queue: anything arriving later has a newer position
+        // and is replayed on restart, never lost.
+        let latest = self.latest.lock().clone();
+        if !watched && !gap && !checkpoint_gap && latest.iter().all(Option::is_none) {
             return;
         }
+        // With a gap the checkpoint is a marker for a rebuild at startup, so it is written even
+        // while a rebuild runs (quitting mid-rebuild must not lose it); otherwise a rebuild's
+        // own checkpoint follows its index.
+        if !gap && self.building.load(Ordering::Acquire) {
+            return;
+        }
+        let quiet = self.pending.lock().is_empty() && !self.draining.load(Ordering::Acquire);
+        // Changes still waiting (or being stat'ed) may be before `latest`: save the positions
+        // whose changes are all in the overlay instead; the rest are replayed after a restart.
+        // What the watcher saw of the roots without the journal is in the next checkpoint.
+        let cursors = if gap {
+            // Never let the checkpoint pass the gap: keep the position from before it (the
+            // last one written; none falls back to the build-time position on load).
+            let mut cursors = self.checkpointed.lock().clone();
+            if cursors.len() != roots {
+                cursors = vec![None; roots];
+            }
+            cursors
+        } else if quiet {
+            latest
+        } else {
+            self.applied.lock().1.clone()
+        };
         let moved = cursors != *self.checkpointed.lock();
         let gap_changed = gap != checkpoint_gap;
         let last = *self.last_checkpoint.lock();
@@ -76,13 +88,9 @@ impl Shared {
         if !due {
             return;
         }
-        // With a gap the checkpoint is a marker for a rebuild at startup, so it must be
-        // written even while changes are being applied or a (deferred) build is pending.
-        if !gap
-            && (!self.pending.lock().is_empty()
-                || self.draining.load(Ordering::Acquire)
-                || self.building.load(Ordering::Acquire))
-        {
+        // A rebuild that started since the check above: its index replaces this one, so a
+        // checkpoint for this one would only be ignored. A gap is still recorded (above).
+        if !gap && self.building.load(Ordering::Acquire) {
             return;
         }
         let Some(index) = self.index.read().clone() else {
@@ -242,9 +250,14 @@ impl Shared {
         })();
         match parsed {
             Some((cursors, overlay, skipped, gap)) => {
+                // How many roots have a position tells a report whether the journal was followed
+                // when it was written (none: the roots were watched).
                 log::info!(
-                    "resuming index from checkpoint ({} changes{})",
+                    "resuming index from checkpoint ({} changes, journal positions for {} of {} \
+                     roots{})",
                     overlay.len(),
+                    cursors.iter().flatten().count(),
+                    cursors.len(),
                     if gap { ", rebuild needed" } else { "" }
                 );
                 *self.overlay.lock() = overlay;

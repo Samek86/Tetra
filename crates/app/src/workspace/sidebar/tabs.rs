@@ -101,7 +101,9 @@ pub(in crate::workspace) fn tab_layout_button(horizontal: bool) -> Stateful<Div>
 }
 
 impl Workspace {
-    /// Height the vertical tab list keeps when the sidebar runs out of room: up to three tabs.
+    /// Height the vertical tab list keeps when the window runs out of room: three tabs stay
+    /// shown even in a short window, and the list scrolls past them. Fewer tabs keep just
+    /// their rows.
     pub(super) fn tab_list_min_height(tabs: usize) -> Pixels {
         let shown = tabs.min(3) as f32;
         (theme::h_row_side() + theme::s_4()) * shown

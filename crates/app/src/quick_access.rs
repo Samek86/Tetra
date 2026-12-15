@@ -14,11 +14,51 @@ use std::time::{Duration, Instant};
 use arke_core::path::key;
 use gpui::{App, Global};
 
-use crate::settings::{PinPlace, Settings, SettingsStore};
+use crate::settings::{Settings, SettingsStore};
 use crate::shell::{Place, Shell};
 
 /// Reads are skipped when the last one ended less than this long ago.
 const MIN_GAP: Duration = Duration::from_secs(2);
+
+/// Windows' own folders as last read with the places (Desktop, Downloads, Documents, Pictures,
+/// Music, Videos, where Windows has them), for the Favorites heading's "Add back default
+/// folders" (#1081), whose menu is built without a window's places.
+pub(crate) struct DefaultFolders(Vec<Place>);
+
+impl Global for DefaultFolders {}
+
+/// Notes Windows' own folders among `places`, just read.
+pub(crate) fn note_default_folders(places: &[Place], cx: &mut App) {
+    use crate::shell::{KnownFolder, PlaceKind};
+    let folders: Vec<Place> = places
+        .iter()
+        .filter(|p| matches!(p.kind, PlaceKind::Folder(kf) if kf != KnownFolder::Profile))
+        .cloned()
+        .collect();
+    if folders.is_empty()
+        || cx
+            .try_global::<DefaultFolders>()
+            .is_some_and(|d| d.0 == folders)
+    {
+        return;
+    }
+    cx.set_global(DefaultFolders(folders));
+}
+
+/// The default folders that aren't favorites now, which "Add back default folders" lists: none
+/// with the default tiles, which are those folders.
+pub(crate) fn default_folders_missing(settings: &Settings, cx: &App) -> Vec<Place> {
+    if settings.favorites.is_none() {
+        return Vec::new();
+    }
+    cx.try_global::<DefaultFolders>()
+        .map_or_else(Vec::new, |d| {
+            d.0.iter()
+                .filter(|p| !is_favorite(settings, &p.path, &d.0))
+                .cloned()
+                .collect()
+        })
+}
 
 /// Whether the folder is already a favorite (on the tiles or in the list), ignoring case.
 pub(crate) fn is_favorite(settings: &Settings, path: &std::path::Path, places: &[Place]) -> bool {
@@ -35,8 +75,10 @@ pub(crate) fn is_favorite(settings: &Settings, path: &std::path::Path, places: &
 ///
 /// The first sync only records the pins and adds none: a fresh profile starts with the bar's
 /// Quick access group, not a copy of it in the favorites. After that, a folder is added when
-/// Windows has it pinned, the last sync did not know about it and it is not a favorite yet.
-/// Nothing is ever removed.
+/// Windows has it pinned, the last sync did not know about it and it is not a favorite yet. It
+/// goes to the end of the list under the tiles, not onto them: a dozen pins from File Explorer
+/// filled the tiles with rows of folders the user never chose for them (#486). Nothing is ever
+/// removed.
 pub(crate) fn sync(settings: &mut Settings, windows_pinned: &[PathBuf], places: &[Place]) -> bool {
     if settings.quick_access_seen.is_none() {
         settings.quick_access_seen = Some(windows_pinned.to_vec());
@@ -53,9 +95,8 @@ pub(crate) fn sync(settings: &mut Settings, windows_pinned: &[PathBuf], places: 
         if seen.contains(&key(path)) || is_favorite(settings, path, places) {
             continue;
         }
-        if settings.pin(path, places) != PinPlace::Already {
-            changed = true;
-        }
+        settings.pinned.push(path.clone());
+        changed = true;
     }
     if settings.quick_access_seen.as_deref() != Some(windows_pinned) {
         settings.quick_access_seen = Some(windows_pinned.to_vec());
@@ -148,6 +189,12 @@ fn begin(shell: &Arc<dyn Shell>, places: Vec<Place>, force: bool, cx: &mut App) 
     if !SettingsStore::global(cx).read(cx).loaded {
         return;
     }
+    // Before the places are read the default tiles (Desktop, Downloads...) aren't known, and
+    // Windows' pins of them would be listed again under their tiles. The read that follows the
+    // places (`explorer/events.rs`) does it.
+    if places.is_empty() {
+        return;
+    }
     let state = cx.default_global::<State>();
     if state.running {
         if force {
@@ -222,6 +269,7 @@ mod tests {
         .collect()
     }
 
+    /// The first sync only notes the pins; the tiles and the list stay as they were.
     #[test]
     fn first_sync_only_notes_the_pins() {
         let mut st = Settings::default();
@@ -310,7 +358,7 @@ mod tests {
     }
 
     #[test]
-    fn full_tiles_send_it_to_the_list() {
+    fn it_goes_to_the_list_with_full_tiles_too() {
         let mut st = Settings {
             favorites: Some((0..FAVORITES_MAX).map(|i| p(&format!("t{i}"))).collect()),
             // Synced before, with nothing pinned in Windows then: "extra" is new.

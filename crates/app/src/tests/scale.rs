@@ -129,7 +129,8 @@ fn sidebar_edge_drag_resizes_and_double_click_resets(cx: &mut TestAppContext) {
     assert!(saved(cx).abs() < 1e-3);
 }
 
-/// The collapsed rail has no drag handle and keeps its width.
+/// The collapsed rail has no drag handle and keeps its width. (Arke v0.13's drag-the-edge-to-
+/// collapse test is dropped: Tetra's collapsed tab column has no sidebar edge to drag.)
 #[gpui::test]
 fn collapsed_rail_has_no_edge_handle(cx: &mut TestAppContext) {
     let fs = FakeFs::new();

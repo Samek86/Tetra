@@ -11,6 +11,7 @@ rename.title:
   ru: "Переименовать несколько"
   fr: "Renommer par lot"
   ko: "일괄 이름 바꾸기"
+  th: เปลี่ยนชื่อหลายรายการ
 rename.find:
   en: Find
   zh-TW: 尋找
@@ -22,6 +23,7 @@ rename.find:
   ru: "Найти"
   fr: Chercher
   ko: "찾기"
+  th: ค้นหา
 rename.replace:
   en: Replace
   zh-TW: 取代
@@ -33,6 +35,7 @@ rename.replace:
   ru: "Заменить"
   fr: Remplacer
   ko: "바꾸기"
+  th: แทนที่
 rename.case_sensitive:
   en: Match case
   zh-TW: 區分大小寫
@@ -44,6 +47,7 @@ rename.case_sensitive:
   ru: "Учитывать регистр"
   fr: Respecter la casse
   ko: "대소문자 구분"
+  th: ตรงตัวพิมพ์เล็ก-ใหญ่
 rename.case:
   en: Case
   zh-TW: 大小寫
@@ -55,6 +59,7 @@ rename.case:
   ru: "Регистр"
   fr: Casse
   ko: "대소문자"
+  th: ตัวพิมพ์เล็ก-ใหญ่
 rename.case_keep:
   en: Keep
   zh-TW: 維持
@@ -66,6 +71,7 @@ rename.case_keep:
   ru: "Как есть"
   fr: Garder
   ko: "그대로"
+  th: คงเดิม
 rename.case_lower:
   en: lower
   zh-TW: 小寫
@@ -77,6 +83,7 @@ rename.case_lower:
   ru: "строчные"
   fr: minuscules
   ko: "소문자"
+  th: ตัวพิมพ์เล็ก
 rename.case_upper:
   en: UPPER
   zh-TW: 大寫
@@ -88,6 +95,7 @@ rename.case_upper:
   ru: "ПРОПИСНЫЕ"
   fr: MAJUSCULES
   ko: "대문자"
+  th: ตัวพิมพ์ใหญ่
 rename.case_title:
   en: Title
   zh-TW: 字首大寫
@@ -99,6 +107,7 @@ rename.case_title:
   ru: "Как в заголовке"
   fr: Titre
   ko: "단어 첫 글자"
+  th: ตัวพิมพ์ใหญ่ต้นคำ
 rename.keep_ext:
   en: Keep the extension
   zh-TW: 保留副檔名
@@ -110,6 +119,7 @@ rename.keep_ext:
   ru: "Оставить расширение"
   fr: "Garder l'extension"
   ko: "확장자 유지"
+  th: เก็บนามสกุลไฟล์ไว้
 rename.start:
   en: Start
   zh-TW: 開始
@@ -121,6 +131,7 @@ rename.start:
   ru: "С"
   fr: Début
   ko: "시작"
+  th: เริ่มที่
 rename.step:
   en: Step
   zh-TW: 間隔
@@ -132,6 +143,7 @@ rename.step:
   ru: "Шаг"
   fr: Pas
   ko: "간격"
+  th: ช่วงห่าง
 rename.pad:
   en: Digits
   zh-TW: 位數
@@ -143,6 +155,7 @@ rename.pad:
   ru: "Цифр"
   fr: Chiffres
   ko: "자릿수"
+  th: จำนวนหลัก
 rename.prefix:
   en: In front
   zh-TW: 前面
@@ -154,6 +167,7 @@ rename.prefix:
   ru: "Спереди"
   fr: Devant
   ko: "앞에"
+  th: ด้านหน้า
 rename.suffix:
   en: After
   zh-TW: 後面
@@ -165,6 +179,7 @@ rename.suffix:
   ru: "Сзади"
   fr: Après
   ko: "뒤에"
+  th: ด้านหลัง
 rename.skip_taken:
   en: Skip a number that is already taken
   zh-TW: 已被使用的編號就跳過
@@ -176,6 +191,7 @@ rename.skip_taken:
   ru: "Пропускать уже занятый номер"
   fr: "Sauter un numéro déjà pris"
   ko: "이미 있는 번호는 건너뛰기"
+  th: ข้ามหมายเลขที่มีอยู่แล้ว
 rename.filter:
   en: Filter the preview
   zh-TW: 篩選預覽
@@ -187,6 +203,7 @@ rename.filter:
   ru: "Фильтр предпросмотра"
   fr: "Filtrer l'aperçu"
   ko: "미리보기 걸러내기"
+  th: กรองตัวอย่าง
 rename.apply:
   en: Apply
   zh-TW: 套用
@@ -198,6 +215,7 @@ rename.apply:
   ru: "Применить"
   fr: Appliquer
   ko: "적용"
+  th: นำไปใช้
 rename.apply_clean:
   en: Apply the rows without a problem
   zh-TW: 只套用沒有問題的列
@@ -209,6 +227,7 @@ rename.apply_clean:
   ru: "Применить строки без ошибки"
   fr: "Appliquer les lignes sans problème"
   ko: "문제 없는 항목만 적용"
+  th: นำไปใช้เฉพาะแถวที่ไม่มีปัญหา
 rename.summary:
   en: "%{ready} will change, %{problems} have a problem"
   zh-TW: "%{ready} 個會改名，%{problems} 個有問題"
@@ -220,6 +239,7 @@ rename.summary:
   ru: "Изменится: %{ready}, с ошибкой: %{problems}"
   fr: "%{ready} vont changer, %{problems} ont un problème"
   ko: "%{ready}개 변경, %{problems}개 문제"
+  th: '%{ready} รายการจะเปลี่ยน, %{problems} รายการมีปัญหา'
 rename.issue_empty:
   en: The name is empty
   zh-TW: 名稱是空的
@@ -231,6 +251,7 @@ rename.issue_empty:
   ru: "Имя пустое"
   fr: "Le nom est vide"
   ko: "이름이 비어 있습니다"
+  th: ชื่อว่างเปล่า
 rename.issue_invalid:
   en: The name has a character Windows rejects
   zh-TW: 名稱含有 Windows 不接受的字元
@@ -242,6 +263,7 @@ rename.issue_invalid:
   ru: "В имени есть знак, который Windows не принимает"
   fr: "Le nom contient un caractère refusé par Windows"
   ko: "Windows가 거부하는 문자가 있습니다"
+  th: ชื่อมีอักขระที่ Windows ไม่ยอมรับ
 rename.issue_reserved:
   en: That name is reserved by Windows
   zh-TW: 這是 Windows 保留的名稱
@@ -253,6 +275,7 @@ rename.issue_reserved:
   ru: "Это имя зарезервировано Windows"
   fr: "Ce nom est réservé par Windows"
   ko: "Windows가 예약해 둔 이름입니다"
+  th: ชื่อนั้นถูกสงวนไว้โดย Windows
 rename.issue_trailing:
   en: A name cannot end with a space or a dot
   zh-TW: 名稱不能以空白或句點結尾
@@ -264,6 +287,7 @@ rename.issue_trailing:
   ru: "Имя не может заканчиваться пробелом или точкой"
   fr: "Un nom ne peut pas finir par une espace ou un point"
   ko: "이름 끝에 공백이나 마침표를 둘 수 없습니다"
+  th: ชื่อลงท้ายด้วยช่องว่างหรือจุดไม่ได้
 rename.issue_long:
   en: The name is too long
   zh-TW: 名稱太長
@@ -275,6 +299,7 @@ rename.issue_long:
   ru: "Имя слишком длинное"
   fr: "Le nom est trop long"
   ko: "이름이 너무 깁니다"
+  th: ชื่อยาวเกินไป
 rename.issue_duplicate:
   en: Two items would get the same name
   zh-TW: 兩個項目會得到同一個名稱
@@ -286,6 +311,7 @@ rename.issue_duplicate:
   ru: "Два элемента получили бы одно имя"
   fr: "Deux éléments auraient le même nom"
   ko: "두 항목의 새 이름이 같습니다"
+  th: สองรายการจะมีชื่อเดียวกัน
 rename.issue_exists:
   en: A file that is not in this batch already has that name
   zh-TW: 這批以外的檔案已經用了這個名稱
@@ -297,6 +323,7 @@ rename.issue_exists:
   ru: "Файл вне этого списка уже так называется"
   fr: "Un fichier hors de ce lot porte déjà ce nom"
   ko: "이 목록에 없는 파일이 이미 그 이름입니다"
+  th: ไฟล์ที่ไม่อยู่ในชุดนี้มีชื่อนั้นอยู่แล้ว
 rename.issue_cycle:
   en: These items would have to trade names
   zh-TW: 這些項目必須互換名稱
@@ -308,6 +335,7 @@ rename.issue_cycle:
   ru: "Этим элементам пришлось бы обменяться именами"
   fr: "Ces éléments devraient échanger leur nom"
   ko: "이 항목들은 이름을 서로 바꿔야 합니다"
+  th: รายการเหล่านี้จะต้องสลับชื่อกัน
 rename.step_pattern:
   en: "Name pattern"
   zh-TW: "名稱樣式"
@@ -319,6 +347,7 @@ rename.step_pattern:
   ru: "Шаблон имени"
   fr: "Motif de nom"
   ko: "이름 규칙"
+  th: รูปแบบชื่อ
 rename.step_find:
   en: "Find and replace"
   zh-TW: "尋找與取代"
@@ -330,6 +359,7 @@ rename.step_find:
   ru: "Найти и заменить"
   fr: "Chercher et remplacer"
   ko: "찾기 / 바꾸기"
+  th: ค้นหาและแทนที่
 rename.step_number:
   en: "Numbering"
   zh-TW: "編號"
@@ -341,6 +371,7 @@ rename.step_number:
   ru: "Нумерация"
   fr: "Numérotation"
   ko: "번호"
+  th: การใส่หมายเลข
 rename.step_options:
   en: "Options"
   zh-TW: "選項"
@@ -352,6 +383,7 @@ rename.step_options:
   ru: "Параметры"
   fr: "Options"
   ko: "옵션"
+  th: ตัวเลือก
 rename.token_name:
   en: "original name"
   zh-TW: "原始名稱"
@@ -363,6 +395,7 @@ rename.token_name:
   ru: "исходное имя"
   fr: "nom d'origine"
   ko: "원래 이름"
+  th: ชื่อเดิม
 rename.token_number:
   en: "number"
   zh-TW: "編號"
@@ -374,6 +407,7 @@ rename.token_number:
   ru: "номер"
   fr: "numéro"
   ko: "번호"
+  th: หมายเลข
 rename.token_date:
   en: "modified date"
   zh-TW: "修改日期"
@@ -385,6 +419,7 @@ rename.token_date:
   ru: "дата изменения"
   fr: "date de modification"
   ko: "수정일"
+  th: วันที่แก้ไข
 rename.token_ext:
   en: "extension"
   zh-TW: "副檔名"
@@ -396,6 +431,7 @@ rename.token_ext:
   ru: "расширение"
   fr: "extension"
   ko: "확장자"
+  th: นามสกุลไฟล์
 rename.date_hint:
   en: "{date} is yyyy-MM-dd in UTC"
   zh-TW: "{date} 是 UTC 的 yyyy-MM-dd"
@@ -407,6 +443,7 @@ rename.date_hint:
   ru: "{date} — это yyyy-MM-dd по UTC"
   fr: "{date} est yyyy-MM-dd en UTC"
   ko: "{date}는 UTC의 yyyy-MM-dd"
+  th: '{date} คือ yyyy-MM-dd ในเวลา UTC'
 rename.preset_keep:
   en: "Keep as is"
   zh-TW: "維持原名"
@@ -418,6 +455,7 @@ rename.preset_keep:
   ru: "Без изменений"
   fr: "Inchangé"
   ko: "원본 유지"
+  th: คงเดิม
 rename.preset_name_number:
   en: "Name (number)"
   zh-TW: "名稱 (編號)"
@@ -429,6 +467,7 @@ rename.preset_name_number:
   ru: "Имя (номер)"
   fr: "Nom (numéro)"
   ko: "이름 (번호)"
+  th: ชื่อ (หมายเลข)
 rename.preset_date_name:
   en: "Date_name"
   zh-TW: "日期_名稱"
@@ -440,6 +479,7 @@ rename.preset_date_name:
   ru: "Дата_имя"
   fr: "Date_nom"
   ko: "날짜_이름"
+  th: วันที่_ชื่อ
 rename.fold:
   en: "Collapse"
   zh-TW: "收起"
@@ -451,6 +491,7 @@ rename.fold:
   ru: "Свернуть"
   fr: "Replier"
   ko: "접기"
+  th: ย่อ
 rename.unfold:
   en: "Expand"
   zh-TW: "展開"
@@ -462,6 +503,7 @@ rename.unfold:
   ru: "Развернуть"
   fr: "Déplier"
   ko: "펼치기"
+  th: ขยาย
 rename.number_switch:
   en: "Add a number"
   zh-TW: "加上編號"
@@ -473,6 +515,7 @@ rename.number_switch:
   ru: "Добавить номер"
   fr: "Ajouter un numéro"
   ko: "번호 붙이기"
+  th: เพิ่มหมายเลข
 rename.number_switch_desc:
   en: "Only when the pattern has no {n}"
   zh-TW: "樣式沒有 {n} 時才加上"
@@ -484,6 +527,7 @@ rename.number_switch_desc:
   ru: "Только если в шаблоне нет {n}"
   fr: "Seulement si le motif n'a pas {n}"
   ko: "규칙에 {n}이 없을 때만"
+  th: เฉพาะเมื่อรูปแบบไม่มี {n}
 rename.number_note:
   en: "The pattern already has a number, so start, step and digits below control it."
   zh-TW: "樣式已經有編號，由下面的開始、間隔、位數控制。"
@@ -495,6 +539,7 @@ rename.number_note:
   ru: "В шаблоне уже есть номер; им управляют начало, шаг и цифры ниже."
   fr: "Le motif a déjà un numéro ; début, pas et chiffres ci-dessous le règlent."
   ko: "지금 규칙에는 번호가 들어 있어 시작·간격·자릿수로 조절합니다."
+  th: รูปแบบมีหมายเลขอยู่แล้ว ดังนั้นค่าเริ่มที่ ช่วงห่าง และจำนวนหลักด้านล่างจะเป็นตัวควบคุม
 rename.where:
   en: "Position"
   zh-TW: "位置"
@@ -506,6 +551,7 @@ rename.where:
   ru: "Положение"
   fr: "Position"
   ko: "위치"
+  th: ตำแหน่ง
 rename.keep_ext_desc:
   en: "Off: the extension is part of the pattern too"
   zh-TW: "關閉時副檔名也算在樣式內"
@@ -517,6 +563,7 @@ rename.keep_ext_desc:
   ru: "Выкл.: расширение тоже часть шаблона"
   fr: "Désactivé : l'extension fait aussi partie du motif"
   ko: "끄면 확장자도 규칙 대상"
+  th: 'ปิด: นามสกุลไฟล์เป็นส่วนหนึ่งของรูปแบบด้วย'
 rename.skip_taken_desc:
   en: "Move to the next number when the name is taken"
   zh-TW: "名稱被占用時改用下一個編號"
@@ -528,6 +575,7 @@ rename.skip_taken_desc:
   ru: "Если имя занято, взять следующий номер"
   fr: "Passer au numéro suivant si le nom est pris"
   ko: "이미 있는 이름이면 다음 번호로"
+  th: เลื่อนไปหมายเลขถัดไปเมื่อชื่อถูกใช้แล้ว
 rename.preview:
   en: "Preview"
   zh-TW: "預覽"
@@ -539,6 +587,7 @@ rename.preview:
   ru: "Предпросмотр"
   fr: "Aperçu"
   ko: "미리보기"
+  th: ตัวอย่าง
 rename.count_changed:
   en: "%{count} changing"
   zh-TW: "%{count} 個變更"
@@ -550,6 +599,7 @@ rename.count_changed:
   ru: "Изменяется: %{count}"
   fr: "%{count} en changement"
   ko: "변경 %{count}개"
+  th: เปลี่ยน %{count} รายการ
 rename.count_same:
   en: "%{count} unchanged"
   zh-TW: "%{count} 個不變"
@@ -561,6 +611,7 @@ rename.count_same:
   ru: "Без изменений: %{count}"
   fr: "%{count} inchangés"
   ko: "그대로 %{count}개"
+  th: ไม่เปลี่ยน %{count} รายการ
 rename.count_problem:
   en: "%{count} with a problem"
   zh-TW: "%{count} 個有問題"
@@ -572,6 +623,7 @@ rename.count_problem:
   ru: "С ошибкой: %{count}"
   fr: "%{count} avec un problème"
   ko: "문제 %{count}개"
+  th: มีปัญหา %{count} รายการ
 rename.only_problems:
   en: "Problems only"
   zh-TW: "只看問題"
@@ -583,6 +635,7 @@ rename.only_problems:
   ru: "Только ошибки"
   fr: "Problèmes seulement"
   ko: "문제만 보기"
+  th: เฉพาะที่มีปัญหา
 rename.col_old:
   en: "Current name"
   zh-TW: "目前名稱"
@@ -594,6 +647,7 @@ rename.col_old:
   ru: "Текущее имя"
   fr: "Nom actuel"
   ko: "기존 이름"
+  th: ชื่อปัจจุบัน
 rename.col_new:
   en: "New name"
   zh-TW: "新名稱"
@@ -605,6 +659,7 @@ rename.col_new:
   ru: "Новое имя"
   fr: "Nouveau nom"
   ko: "새 이름"
+  th: ชื่อใหม่
 rename.col_status:
   en: "Status"
   zh-TW: "狀態"
@@ -616,6 +671,7 @@ rename.col_status:
   ru: "Статус"
   fr: "Statut"
   ko: "상태"
+  th: สถานะ
 rename.badge_changed:
   en: "Changing"
   zh-TW: "變更"
@@ -627,6 +683,7 @@ rename.badge_changed:
   ru: "Изменяется"
   fr: "Change"
   ko: "변경"
+  th: กำลังเปลี่ยน
 rename.badge_same:
   en: "Unchanged"
   zh-TW: "不變"
@@ -638,6 +695,7 @@ rename.badge_same:
   ru: "Без изменений"
   fr: "Inchangé"
   ko: "그대로"
+  th: ไม่เปลี่ยนแปลง
 rename.selected:
   en: "%{count} selected"
   zh-TW: "已選 %{count} 個"
@@ -649,6 +707,7 @@ rename.selected:
   ru: "Выбрано: %{count}"
   fr: "%{count} sélectionnés"
   ko: "선택한 %{count}개"
+  th: เลือก %{count} รายการ
 rename.summary_ready:
   en: "%{ready} names will change. Undo with Ctrl+Z."
   zh-TW: "將變更 %{ready} 個名稱，可用 Ctrl+Z 復原。"
@@ -660,6 +719,7 @@ rename.summary_ready:
   ru: "Изменится имён: %{ready}. Отмена — Ctrl+Z."
   fr: "%{ready} noms vont changer. Annuler avec Ctrl+Z."
   ko: "%{ready}개의 이름을 바꿉니다. 되돌리기는 Ctrl+Z로 할 수 있습니다."
+  th: ชื่อ %{ready} ชื่อจะเปลี่ยน เลิกทำด้วย Ctrl+Z
 rename.summary_none:
   en: "No name changes yet. Adjust the pattern."
   zh-TW: "還沒有名稱變更，請調整樣式。"
@@ -671,6 +731,7 @@ rename.summary_none:
   ru: "Пока ни одно имя не меняется. Измените шаблон."
   fr: "Aucun nom ne change pour l'instant. Ajustez le motif."
   ko: "바뀌는 이름이 없습니다. 규칙을 바꿔 보세요."
+  th: ยังไม่มีชื่อที่เปลี่ยน ปรับรูปแบบดู
 rename.issue_short_empty:
   en: "Empty"
   zh-TW: "空白"
@@ -682,6 +743,7 @@ rename.issue_short_empty:
   ru: "Пусто"
   fr: "Vide"
   ko: "비어 있음"
+  th: ว่างเปล่า
 rename.issue_short_invalid:
   en: "Bad character"
   zh-TW: "不接受的字元"
@@ -693,6 +755,7 @@ rename.issue_short_invalid:
   ru: "Недопустимый знак"
   fr: "Caractère refusé"
   ko: "쓸 수 없는 문자"
+  th: อักขระที่ใช้ไม่ได้
 rename.issue_short_reserved:
   en: "Reserved"
   zh-TW: "保留名稱"
@@ -704,6 +767,7 @@ rename.issue_short_reserved:
   ru: "Зарезервировано"
   fr: "Réservé"
   ko: "예약 이름"
+  th: ชื่อสงวน
 rename.issue_short_trailing:
   en: "Ends badly"
   zh-TW: "結尾不當"
@@ -715,6 +779,7 @@ rename.issue_short_trailing:
   ru: "Плохой конец"
   fr: "Fin invalide"
   ko: "끝 문자 확인"
+  th: ลงท้ายไม่ถูกต้อง
 rename.issue_short_long:
   en: "Too long"
   zh-TW: "太長"
@@ -726,6 +791,7 @@ rename.issue_short_long:
   ru: "Слишком длинно"
   fr: "Trop long"
   ko: "너무 김"
+  th: ยาวเกินไป
 rename.issue_short_duplicate:
   en: "Duplicate"
   zh-TW: "重複"
@@ -737,6 +803,7 @@ rename.issue_short_duplicate:
   ru: "Дубликат"
   fr: "Doublon"
   ko: "중복"
+  th: ซ้ำ
 rename.issue_short_exists:
   en: "Already exists"
   zh-TW: "已經存在"
@@ -748,6 +815,7 @@ rename.issue_short_exists:
   ru: "Уже существует"
   fr: "Existe déjà"
   ko: "이미 있음"
+  th: มีอยู่แล้ว
 rename.issue_short_cycle:
   en: "Would swap"
   zh-TW: "必須互換"
@@ -759,3 +827,4 @@ rename.issue_short_cycle:
   ru: "Обмен именами"
   fr: "Échange requis"
   ko: "이름 교환 필요"
+  th: จะต้องสลับชื่อ
