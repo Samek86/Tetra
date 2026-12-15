@@ -379,7 +379,9 @@ pub(crate) const fn glyph_for(command: MenuCommand) -> Option<Icon> {
         C::ImportSettings => Icon::Settings,
         C::SetBackground => Icon::Image,
         C::KeepOnDevice => Icon::Drive,
-        C::OpenFileLocation | C::OpenHitLocation | C::GoToLinkTarget => Icon::Folder,
+        C::OpenAsFolder | C::OpenFileLocation | C::OpenHitLocation | C::GoToLinkTarget => {
+            Icon::Folder
+        }
         C::ToggleSearchNetwork | C::SearchInFolder => Icon::Search,
         C::FreeUpSpace => Icon::Cloud,
         C::AddToShelf => Icon::Shelf,
