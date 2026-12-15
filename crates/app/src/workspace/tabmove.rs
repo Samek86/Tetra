@@ -26,6 +26,10 @@ use super::Workspace;
 use crate::explorer::Explorer;
 
 /// A tab on its way to another window: each pane's folder and history, and how the tab was set up.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each flag is how the tab was set up in the window it came from"
+)]
 pub(crate) struct MovedTab {
     panes: Vec<(PathBuf, History)>,
     active_pane: usize,
@@ -33,7 +37,11 @@ pub(crate) struct MovedTab {
     pinned: bool,
     /// The name a pinned tab was given.
     name: Option<String>,
+    /// The tab's soft row tint, as in the window it came from.
+    color: Option<u32>,
     synced: bool,
+    /// Folder comparison was on; it starts again on the moved pair.
+    compare: bool,
     home: bool,
 }
 
@@ -319,7 +327,7 @@ impl Workspace {
             .iter()
             .find(|d| d.bounds().contains(&screen))
             .map(|d| d.visible_bounds())
-            .or_else(|| cx.primary_display().map(|d| d.visible_bounds()));
+            .or_else(|| crate::window_place::main_display(cx).map(|d| d.visible_bounds()));
         Bounds::new(torn_window_origin(screen, grab, size, screen_bounds), size)
     }
 
@@ -344,25 +352,25 @@ impl Workspace {
     /// Tab `ix` as it would move to another window. `None` when no pane shows a folder.
     fn moved_tab(&self, ix: usize, cx: &App) -> Option<MovedTab> {
         let tab = self.tabs.get(ix)?;
-        let panes: Vec<(PathBuf, History)> = tab
+        let shown: Vec<Option<(PathBuf, History)>> = tab
             .panes
             .iter()
-            .filter_map(|p| {
+            .map(|p| {
                 let e = p.view.read(cx);
                 Some((e.display_path()?.to_path_buf(), e.history.clone()))
             })
             .collect();
-        let grid = if panes.len() == tab.grid.panes() {
-            tab.grid.clone()
-        } else {
-            super::grid::from_saved(panes.len(), tab.pair_ratio(), &[], &[], &[])
-        };
+        let kept: Vec<bool> = shown.iter().map(Option::is_some).collect();
+        let panes: Vec<(PathBuf, History)> = shown.into_iter().flatten().collect();
+        let grid = super::grid::kept_layout(&tab.grid, &kept);
         (!panes.is_empty()).then(|| MovedTab {
-            active_pane: tab.active_pane.min(panes.len() - 1),
+            active_pane: super::grid::remapped_active(&kept, tab.active_pane),
             grid,
             pinned: tab.pinned,
-            name: tab.name.clone().filter(|_| tab.pinned),
+            name: tab.name.clone(),
+            color: tab.color,
             synced: tab.synced && panes.len() > 1,
+            compare: tab.compare.is_some() && panes.len() == 2,
             home: self.tab_has_home(ix),
             panes,
         })
@@ -387,9 +395,9 @@ impl Workspace {
         };
         let ix = self.insert_tab(first, at, true, window, cx);
         let id = self.tabs[ix].id;
+        self.tabs[ix].name.clone_from(&moved.name);
         if moved.pinned {
             self.tabs[ix].pinned = true;
-            self.tabs[ix].name.clone_from(&moved.name);
             self.keep_pins_first();
         }
         if let Some(ix) = self.tabs.iter().position(|t| t.id == id) {
@@ -437,7 +445,13 @@ impl Workspace {
             });
         }
         tab.synced = moved.synced && tab.is_pair();
+        tab.color = moved.color;
+        let compare = moved.compare && tab.is_pair() && tab.compare.is_none();
         self.active = ix;
+        if compare {
+            // The marks are recomputed on the moved pair, as when it is turned on here.
+            self.toggle_compare(ix, cx);
+        }
         if moved.home {
             // Its history already holds the page as the place it was left from.
             self.active_view()

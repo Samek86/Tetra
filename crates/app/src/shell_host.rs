@@ -67,6 +67,8 @@ use crate::shell::MenuHandler;
 use crate::shell::WindowRef;
 use crate::shell::{AssocApp, ShellError, ShellMenu, ShellMenuEntry};
 
+mod again;
+
 /// Starts arke.exe as a menu host only: no window, no tray, no settings.
 pub(crate) const HOST_ARG: &str = "--shell-host";
 /// Second argument of a spare host, one waiting to take over.
@@ -79,6 +81,8 @@ const WARM_REPLY: u64 = 0;
 /// Id of the line a host sends, unasked, about a whole menu it has been reading for
 /// [`STUCK_AFTER`] ([`Reply::Stuck`]).
 const STUCK_REPLY: u64 = u64::MAX;
+/// Id of the line a host sends, unasked, right before it runs a menu item ([`Reply::Begun`]).
+const BEGUN_REPLY: u64 = u64::MAX - 1;
 /// A whole menu read this long is described while it goes on, before it is given up on at
 /// [`QUERY_TIMEOUT`]: where it is and the modules on its stack, for the log (#726).
 const STUCK_AFTER: Duration = Duration::from_secs(5);
@@ -170,12 +174,20 @@ enum HostRequest {
         keys: u32,
         allowed: u32,
     },
-    /// Ejecting an optical drive with the shell's `eject` verb on its root (a mounted image can't
-    /// be released from a standard user's process otherwise). The host retires after it, as
-    /// after a command.
-    Eject {
+    /// The clipboard dropped on `folder`'s drop target to have a virtual machine's tools bring over
+    /// the files it lists (#678, `platform/src/windows/shell_drop.rs`). Answered once they are
+    /// there; the host retires after it, as after a command.
+    BringOver {
+        id: u64,
+        folder: PathBuf,
+    },
+    /// A shell verb on a drive's root: `eject` for an optical drive (a mounted image can't be
+    /// released from a standard user's process otherwise), `unlock-bde` for a locked BitLocker
+    /// drive (#623). The host retires after it, as after a command.
+    DriveVerb {
         id: u64,
         root: PathBuf,
+        verb: String,
     },
     /// The apps Windows offers for `path`'s type, for a file's "Open with" submenu (#821;
     /// answered when ready, beside a whole menu being read).
@@ -211,8 +223,11 @@ enum Reply {
     Submenu(Vec<ShellMenuEntry>),
     /// A drop for the shell was taken.
     Dropped,
-    /// The drive was ejected.
-    Ejected,
+    /// The verb was run on the drive.
+    DriveVerbRan,
+    /// Where the files a virtual machine's tools brought over are ([`HostRequest::BringOver`]);
+    /// `None` when the shell copied them itself.
+    BroughtOver(Option<Vec<PathBuf>>),
     /// The apps for a file's type ([`HostRequest::OpenWithApps`]).
     OpenWithApps(Vec<AssocApp>),
     /// Whether the file was handed to the app ([`HostRequest::OpenWithInvoke`]): `false` when
@@ -220,6 +235,9 @@ enum Reply {
     OpenedWith(bool),
     /// The host has warmed up (sent as [`WARM_REPLY`], unasked).
     Warm,
+    /// A menu item is about to run (sent as [`BEGUN_REPLY`], unasked). A host gone without it
+    /// never ran the item, so it can be run in another one (#949).
+    Begun,
     /// A whole menu has been read for [`STUCK_AFTER`] (sent as [`STUCK_REPLY`], unasked): where it
     /// is, and the modules on the reading thread's stack, innermost first.
     Stuck {
@@ -312,6 +330,11 @@ where
                     owner,
                 } => {
                     invoked = true;
+                    send_reply(&HostReply {
+                        id: BEGUN_REPLY,
+                        result: Ok(Reply::Begun),
+                    });
+                    wait_written(&out_tx);
                     HostReply {
                         id,
                         result: crate::platform::context_menu::invoke(
@@ -340,10 +363,15 @@ where
                         crate::platform::sys::drop_marshaled_on_folder(data, folder, keys, allowed);
                     host_reply(id, dropped.map(|()| Reply::Dropped))
                 }
-                HostRequest::Eject { id, root } => {
+                HostRequest::BringOver { id, folder } => {
                     invoked = true;
-                    let ejected = crate::platform::sys::eject_with_shell_verb(root);
-                    host_reply(id, ejected.map(|()| Reply::Ejected))
+                    let brought = crate::platform::sys::bring_over_clipboard(folder);
+                    host_reply(id, brought.map(Reply::BroughtOver))
+                }
+                HostRequest::DriveVerb { id, root, verb } => {
+                    invoked = true;
+                    let ran = crate::platform::sys::run_shell_verb(root, verb);
+                    host_reply(id, ran.map(|()| Reply::DriveVerbRan))
                 }
                 HostRequest::OpenWithInvoke { id, path, app } => {
                     invoked = true;
@@ -363,7 +391,7 @@ where
         }
     }
     // Write what is queued, then stop the writer (extension threads still running are dropped).
-    let _ = out_tx.send(None);
+    let _ = out_tx.send(Out::End);
     if let Some(writer) = writer {
         let _ = writer.join();
     }
@@ -418,36 +446,58 @@ fn watch_whole_reads(send_reply: impl Fn(&HostReply) + Send + 'static) -> flume:
     tx
 }
 
+/// What the thread that owns the output is sent.
+enum Out {
+    /// A line to write.
+    Line(String),
+    /// Answered once everything sent before is written.
+    Written(flume::Sender<()>),
+    /// Ends the thread once everything sent before is written.
+    End,
+}
+
 /// The thread that owns the output: replies come from the request loop and from extension
-/// threads. Sending `None` ends it once everything sent before is written.
+/// threads.
 fn start_writer<W: Write + Send + 'static>(
     output: W,
-) -> (
-    flume::Sender<Option<String>>,
-    Option<std::thread::JoinHandle<()>>,
-) {
-    let (out_tx, out_rx) = flume::unbounded::<Option<String>>();
+) -> (flume::Sender<Out>, Option<std::thread::JoinHandle<()>>) {
+    let (out_tx, out_rx) = flume::unbounded::<Out>();
     let writer = std::thread::Builder::new()
         .name("shell-host-out".into())
         .spawn(move || {
             let mut output = output;
-            while let Ok(Some(line)) = out_rx.recv() {
-                let _ = output
-                    .write_all(line.as_bytes())
-                    .and_then(|()| output.flush());
+            for out in out_rx {
+                match out {
+                    Out::Line(line) => {
+                        let _ = output
+                            .write_all(line.as_bytes())
+                            .and_then(|()| output.flush());
+                    }
+                    Out::Written(done) => {
+                        let _ = done.send(());
+                    }
+                    Out::End => break,
+                }
             }
         })
         .ok();
     (out_tx, writer)
 }
 
-fn reply_sender(
-    out_tx: flume::Sender<Option<String>>,
-) -> impl Fn(&HostReply) + Clone + Send + 'static {
+/// Waits until everything sent so far is written, so Arke gets it even if this process ends now.
+fn wait_written(out_tx: &flume::Sender<Out>) {
+    let (done, written) = flume::bounded(1);
+    if out_tx.send(Out::Written(done)).is_ok() {
+        // An error means the writer is gone, and Arke with it.
+        let _ = written.recv();
+    }
+}
+
+fn reply_sender(out_tx: flume::Sender<Out>) -> impl Fn(&HostReply) + Clone + Send + 'static {
     move |reply: &HostReply| {
         if let Ok(mut line) = serde_json::to_string(reply) {
             line.push('\n');
-            let _ = out_tx.send(Some(line));
+            let _ = out_tx.send(Out::Line(line));
         }
     }
 }
@@ -984,6 +1034,8 @@ struct Host {
     whole: Arc<Mutex<WholeReads>>,
     /// It has warmed up (said so with [`WARM_REPLY`]).
     warm: Arc<AtomicBool>,
+    /// A menu item began to run in it (said so with [`BEGUN_REPLY`]).
+    begun: Arc<AtomicBool>,
     /// What has been learned of this PC's menus, handed on to the host that takes its place.
     learned: Learned,
     /// What a spare was told to warm up with.
@@ -991,8 +1043,10 @@ struct Host {
 }
 
 impl Host {
+    /// Still running and answering: one that crashed may take a moment to end after its output
+    /// has (#949).
     fn alive(&mut self) -> bool {
-        matches!(self.child.try_wait(), Ok(None))
+        self.pending.lock().is_some() && matches!(self.child.try_wait(), Ok(None))
     }
 }
 
@@ -1136,6 +1190,17 @@ enum SpawnError {
     Thread(#[source] std::io::Error),
 }
 
+impl SpawnError {
+    /// The system's error code behind it, for the log line a host that fails to start leaves
+    /// ("5" for access denied): the message the user sees names the failure, not the code.
+    fn code(&self) -> String {
+        match self {
+            Self::Exe(e) | Self::Spawn(e) | Self::Thread(e) => crate::platform::os_code(e),
+            Self::TestBlocked | Self::Stdio => "none".to_owned(),
+        }
+    }
+}
+
 /// The reply on a line of the host's output. What an extension printed without ending its line
 /// comes before it; a line with only such output has none.
 fn parse_reply(line: &[u8]) -> Option<HostReply> {
@@ -1144,20 +1209,38 @@ fn parse_reply(line: &[u8]) -> Option<HostReply> {
     serde_json::from_slice(&line[at..]).ok()
 }
 
+/// The command that starts a host: this exe with [`HOST_ARG`]; in tests the test binary running
+/// only `again::tests::host_child`, a stand-in.
+fn host_command(spare: bool) -> std::io::Result<Command> {
+    let mut command = Command::new(std::env::current_exe()?);
+    if cfg!(test) {
+        command
+            .args([
+                "shell_host::again::tests::host_child",
+                "--exact",
+                "--ignored",
+                "--nocapture",
+                "--test-threads",
+                "1",
+            ])
+            .env("ARKE_SHELL_HOST_CHILD", "1");
+    } else {
+        command.arg(HOST_ARG).args(spare.then_some(SPARE_ARG));
+    }
+    command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    Ok(command)
+}
+
 /// Starts a host. A `spare` warms up with the kinds of items in `learned`.
 fn spawn_host(spare: bool, learned: Learned) -> Result<Host, SpawnError> {
     // ARKE_TEST_HOST_BLOCKED simulates a machine that blocks child processes.
     if std::env::var_os("ARKE_TEST_HOST_BLOCKED").is_some() {
         return Err(SpawnError::TestBlocked);
     }
-    let exe = std::env::current_exe().map_err(SpawnError::Exe)?;
-    let mut command = Command::new(exe);
-    command
-        .arg(HOST_ARG)
-        .args(spare.then_some(SPARE_ARG))
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
+    let mut command = host_command(spare).map_err(SpawnError::Exe)?;
     let mut child = crate::platform::sys::without_console(&mut command)
         .spawn()
         .map_err(SpawnError::Spawn)?;
@@ -1169,6 +1252,7 @@ fn spawn_host(spare: bool, learned: Learned) -> Result<Host, SpawnError> {
     let pending: Pending = Arc::new(Mutex::new(Some(HashMap::new())));
     let whole = Arc::new(Mutex::new(WholeReads::default()));
     let warm = Arc::new(AtomicBool::new(false));
+    let begun = Arc::new(AtomicBool::new(false));
     let spawned = std::thread::Builder::new()
         .name("shell-host-write".into())
         .spawn(move || {
@@ -1186,6 +1270,7 @@ fn spawn_host(spare: bool, learned: Learned) -> Result<Host, SpawnError> {
             let pending = Arc::clone(&pending);
             let whole = Arc::clone(&whole);
             let warm = Arc::clone(&warm);
+            let begun = Arc::clone(&begun);
             std::thread::Builder::new()
                 .name("shell-host-read".into())
                 .spawn(move || {
@@ -1198,6 +1283,10 @@ fn spawn_host(spare: bool, learned: Learned) -> Result<Host, SpawnError> {
                         };
                         if reply.id == WARM_REPLY {
                             warm.store(true, Ordering::Release);
+                            continue;
+                        }
+                        if reply.id == BEGUN_REPLY {
+                            begun.store(true, Ordering::Release);
                             continue;
                         }
                         if reply.id == STUCK_REPLY {
@@ -1247,6 +1336,7 @@ fn spawn_host(spare: bool, learned: Learned) -> Result<Host, SpawnError> {
         reads: 0,
         whole,
         warm,
+        begun,
         learned,
         warming,
     })
@@ -1324,7 +1414,9 @@ fn ensure_spare() {
                         *next = Some(host);
                     }
                 }
-                Err(e) => log::warn!("spare menu host failed to start: {e}"),
+                Err(e) => {
+                    log::warn!("spare menu host failed to start: {e} (code {})", e.code());
+                }
             }
             SPARE_STARTING.store(false, Ordering::Release);
         });
@@ -1382,7 +1474,7 @@ fn with_host<T>(f: impl FnOnce(&mut Host) -> Result<T, ShellError>) -> Result<T,
                 *slot = Some(host);
             }
             Err(e) => {
-                log::warn!("menu host failed to start: {e}");
+                log::warn!("menu host failed to start: {e} (code {})", e.code());
                 // The menu has room for one line; details go to the log.
                 *SPAWN_FAILED.lock() = Some(std::time::Instant::now());
                 return Err(ShellError::HostBlocked);
@@ -1588,13 +1680,18 @@ pub(crate) fn query(
         return crate::platform::context_menu::query(paths, background, extended)
             .map_err(ShellError::from);
     }
-    query_host(paths, background, extended)
+    query_host(paths, background, extended, true)
 }
 
+/// Reads a whole menu in the host. `retry`: once more if the host was gone before it answered and
+/// had served menus before, so it was most likely on its way out already (an extension crashed in
+/// it after an earlier menu, #949). A host gone on its first menu isn't tried again: reading it is
+/// what crashes.
 fn query_host(
     paths: &[PathBuf],
     background: bool,
     extended: bool,
+    retry: bool,
 ) -> Result<ShellMenu, ShellError> {
     // A spare warms up with this kind of item. Not one on the network: a share gone meanwhile
     // would hold the spare's warm-up up.
@@ -1604,7 +1701,7 @@ fn query_host(
     recycle_if_due();
     hand_over_if_busy();
     let asked = Instant::now();
-    let (generation, wait, whole) = with_host(|h| {
+    let (generation, wait, whole, served) = with_host(|h| {
         if let Some(first) = kind {
             remember(&mut h.learned.recent, first, background);
         }
@@ -1617,13 +1714,18 @@ fn query_host(
             defer,
         })?;
         h.reads += 1;
-        Ok((h.generation, wait, Arc::clone(&h.whole)))
+        Ok((h.generation, wait, Arc::clone(&h.whole), h.reads > 1))
     })?;
     ensure_spare();
     match wait_for_whole(&wait, &whole, asked) {
         Ok(Ok(Reply::Menu { mut menu, timing })) => {
             note_read(asked.elapsed(), &timing);
             menu.session = (generation << 32) | (menu.session & 0xFFFF_FFFF);
+            let source = again::Source::Whole {
+                background,
+                extended,
+            };
+            again::note(paths, source, &menu);
             Ok(menu)
         }
         Ok(Err(e)) => {
@@ -1663,6 +1765,9 @@ fn query_host(
         }
         Ok(Ok(_)) | Err(flume::RecvTimeoutError::Disconnected) => {
             log::warn!("menu host: gone before the menu was read");
+            if retry && served {
+                return query_host(paths, background, extended, false);
+            }
             Err(ShellError::HostGone)
         }
     }
@@ -1709,25 +1814,47 @@ pub(crate) fn query_handler(
         )?;
         return Ok((menu, started.elapsed()));
     }
-    let (generation, wait) = with_host(|h| {
-        let wait = submit(h, |id| HostRequest::QueryHandler {
-            id,
-            paths: paths.to_vec(),
-            background,
-            extended,
-            handler: handler.clone(),
-            group,
-        })?;
-        Ok((h.generation, wait))
-    })?;
-    match wait.recv_timeout(QUERY_TIMEOUT) {
-        Ok(Ok(Reply::Part { mut menu, ms })) => {
-            menu.session = (generation << 32) | (menu.session & 0xFFFF_FFFF);
-            Ok((menu, Duration::from_millis(ms)))
-        }
-        Ok(Err(e)) => Err(e),
-        Err(flume::RecvTimeoutError::Timeout) => Err(ShellError::HostTimeout),
-        Ok(Ok(_)) | Err(flume::RecvTimeoutError::Disconnected) => Err(ShellError::HostGone),
+    let source = again::Source::Handler {
+        background,
+        extended,
+        handler: handler.clone(),
+        group,
+    };
+    read_part(paths, source, |id| HostRequest::QueryHandler {
+        id,
+        paths: paths.to_vec(),
+        background,
+        extended,
+        handler: handler.clone(),
+        group,
+    })
+}
+
+/// Reads a single extension's menu for `paths` with the request `make` gives. Once more if the
+/// host was gone before it answered, as for a whole menu ([`query_host`]).
+fn read_part(
+    paths: &[PathBuf],
+    source: again::Source,
+    make: impl Fn(u64) -> HostRequest,
+) -> Result<(ShellMenu, Duration), ShellError> {
+    let mut retry = true;
+    loop {
+        let (generation, wait, served) =
+            with_host(|h| Ok((h.generation, submit(h, &make)?, h.reads > 1)))?;
+        return match wait.recv_timeout(QUERY_TIMEOUT) {
+            Ok(Ok(Reply::Part { mut menu, ms })) => {
+                menu.session = (generation << 32) | (menu.session & 0xFFFF_FFFF);
+                again::note(paths, source, &menu);
+                Ok((menu, Duration::from_millis(ms)))
+            }
+            Ok(Err(e)) => Err(e),
+            Err(flume::RecvTimeoutError::Timeout) => Err(ShellError::HostTimeout),
+            Err(flume::RecvTimeoutError::Disconnected) if retry && served => {
+                retry = false;
+                continue;
+            }
+            Ok(Ok(_)) | Err(flume::RecvTimeoutError::Disconnected) => Err(ShellError::HostGone),
+        };
     }
 }
 
@@ -1766,25 +1893,18 @@ pub(crate) fn query_drop_handler(
             crate::platform::context_menu::query_drop_handler(paths, folder, handler, group)?;
         return Ok((menu, started.elapsed()));
     }
-    let (generation, wait) = with_host(|h| {
-        let wait = submit(h, |id| HostRequest::QueryDropHandler {
-            id,
-            paths: paths.to_vec(),
-            folder: folder.to_path_buf(),
-            handler: handler.clone(),
-            group,
-        })?;
-        Ok((h.generation, wait))
-    })?;
-    match wait.recv_timeout(QUERY_TIMEOUT) {
-        Ok(Ok(Reply::Part { mut menu, ms })) => {
-            menu.session = (generation << 32) | (menu.session & 0xFFFF_FFFF);
-            Ok((menu, Duration::from_millis(ms)))
-        }
-        Ok(Err(e)) => Err(e),
-        Err(flume::RecvTimeoutError::Timeout) => Err(ShellError::HostTimeout),
-        Ok(Ok(_)) | Err(flume::RecvTimeoutError::Disconnected) => Err(ShellError::HostGone),
-    }
+    let source = again::Source::Drop {
+        folder: folder.to_path_buf(),
+        handler: handler.clone(),
+        group,
+    };
+    read_part(paths, source, |id| HostRequest::QueryDropHandler {
+        id,
+        paths: paths.to_vec(),
+        folder: folder.to_path_buf(),
+        handler: handler.clone(),
+        group,
+    })
 }
 
 /// Fills a submenu of menu `session` as it is opened, in the host that read the menu. Call from a
@@ -1817,24 +1937,57 @@ pub(crate) fn fill_submenu(session: u64, index: u32) -> Result<Vec<ShellMenuEntr
     }
 }
 
+/// Why a menu item didn't run.
+enum NotRun {
+    /// Its host was gone before the item began, so running it elsewhere can't run it twice.
+    NeverBegan(ShellError),
+    /// It failed, or its host ended after it began: it may have done something already.
+    Failed(ShellError),
+}
+
 /// Invokes a menu item in the host that read it. That host then retires and the spare takes its
-/// place. Call from a background thread.
+/// place. If the host was gone before the item began (an extension crashed in it while the menu
+/// was open), the menu is read again in the next one and the item runs there (#949). Call from a
+/// background thread.
 pub(crate) fn invoke(
     session: u64,
     item: u32,
     client_point: (i32, i32),
     owner: Option<WindowRef>,
 ) -> Result<(), ShellError> {
-    let generation = session >> 32;
-    if generation == IN_PROCESS {
+    if session >> 32 == IN_PROCESS {
         return crate::platform::context_menu::invoke(session, item, client_point, owner)
             .map_err(ShellError::from);
     }
+    let read = again::take(session);
+    let gone = match invoke_once(session, item, client_point, owner) {
+        Ok(()) => return Ok(()),
+        Err(NotRun::Failed(e)) => return Err(e),
+        Err(NotRun::NeverBegan(e)) => e,
+    };
+    let Some((session, item)) = read.and_then(|read| read.again(item)) else {
+        log::warn!("menu host: gone before a command began, not run");
+        return Err(gone);
+    };
+    log::warn!("menu host: gone before a command began, running it in the next one");
+    again::take(session);
+    invoke_once(session, item, client_point, owner).map_err(|e| match e {
+        NotRun::NeverBegan(e) | NotRun::Failed(e) => e,
+    })
+}
+
+fn invoke_once(
+    session: u64,
+    item: u32,
+    client_point: (i32, i32),
+    owner: Option<WindowRef>,
+) -> Result<(), NotRun> {
+    let generation = session >> 32;
     let current = HOST.lock().take_if(|h| h.generation == generation);
     let was_current = current.is_some();
     let mut host = current
         .or_else(|| RETIRED.lock().take_if(|h| h.generation == generation))
-        .ok_or(ShellError::MenuExpired)?;
+        .ok_or(NotRun::NeverBegan(ShellError::MenuExpired))?;
     // Arke owns the foreground; let the host bring any dialog the command opens to the front.
     crate::platform::sys::allow_foreground(host.child.id());
     let wait = submit(&host, |id| HostRequest::Invoke {
@@ -1843,7 +1996,7 @@ pub(crate) fn invoke(
         item,
         client_point,
         owner,
-    })?;
+    });
     // The host taking its place goes on from what this one learned.
     let learned = was_current.then(|| host.learned.clone());
     if let Err(e) = with_host(|next| {
@@ -1855,17 +2008,28 @@ pub(crate) fn invoke(
         log::warn!("menu host did not start: {e}");
     }
     ensure_spare();
-    let result = match wait.recv() {
+    let result = match wait.map_err(NotRun::NeverBegan)?.recv() {
         Ok(Ok(_)) => Ok(()),
-        Ok(Err(e)) => Err(e),
+        Ok(Err(e)) => Err(NotRun::Failed(e)),
         Err(_) => {
             // Its output ends a moment before the process does.
             std::thread::sleep(Duration::from_millis(200));
-            match host.child.try_wait() {
-                Ok(Some(status)) => log::warn!("menu host: ended during a command, {status}"),
-                _ => log::warn!("menu host: no answer to a command, still running"),
+            let ended = host.child.try_wait().ok().flatten();
+            match ended {
+                // Its output was read to the end, so it would have said so.
+                Some(status) if !host.begun.load(Ordering::Acquire) => {
+                    log::warn!("menu host: ended before a command, {status}");
+                    Err(NotRun::NeverBegan(ShellError::HostGone))
+                }
+                Some(status) => {
+                    log::warn!("menu host: ended during a command, {status}");
+                    Err(NotRun::Failed(ShellError::HostGone))
+                }
+                None => {
+                    log::warn!("menu host: no answer to a command, still running");
+                    Err(NotRun::Failed(ShellError::HostGone))
+                }
             }
-            Err(ShellError::HostGone)
         }
     };
     // Closing stdin retires the host; it exits once its windows are gone.
@@ -1923,20 +2087,66 @@ pub(crate) fn drop_on_folder(
     result
 }
 
+/// Has a virtual machine's tools bring over the files the clipboard lists, through `folder`'s drop
+/// target in the shell, in the host (#678, `platform/src/windows/shell_drop.rs`): the folder's
+/// drag-and-drop handlers run there, not in Arke. Where they are now; `None` when the shell copied
+/// them itself. Waits until they are there, however long it takes; the host is out of service
+/// from the start, so menus meanwhile go to the next one. Background thread.
+pub(crate) fn bring_over_clipboard(folder: &Path) -> Result<Option<Vec<PathBuf>>, ShellError> {
+    if !isolated() {
+        return crate::platform::sys::bring_over_clipboard(folder.to_path_buf())
+            .map_err(ShellError::from);
+    }
+    let (generation, wait) = with_host(|h| {
+        // Should the shell copy after all, its errors are in a window of its own; let it come to
+        // the front.
+        crate::platform::sys::allow_foreground(h.child.id());
+        let wait = submit(h, |id| HostRequest::BringOver {
+            id,
+            folder: folder.to_path_buf(),
+        })?;
+        Ok((h.generation, wait))
+    })?;
+    // Kept until it answers; closing its stdin then retires it.
+    let host = HOST.lock().take_if(|h| h.generation == generation);
+    let _ = std::thread::Builder::new()
+        .name("shell-host-next".into())
+        .spawn(|| {
+            prewarm();
+            ensure_spare();
+        });
+    let result = match wait.recv() {
+        Ok(Ok(Reply::BroughtOver(paths))) => Ok(paths),
+        Ok(Err(e)) => Err(e),
+        Ok(Ok(_)) | Err(_) => Err(ShellError::HostGone),
+    };
+    drop(host);
+    result
+}
+
 /// Runs the shell's `eject` verb on optical drive `root` in the host, as File Explorer does for
 /// a mounted image (`platform/src/windows/eject.rs`). `None` when there is no host to run it in
 /// (the caller ejects the device instead); otherwise the outcome, with the reason on failure.
 /// The host then retires, as after a command, and the spare takes its place. Background thread.
 pub(crate) fn eject_with_verb(root: &std::path::Path) -> Option<Result<(), String>> {
+    run_drive_verb(root, "eject")
+}
+
+/// Runs the shell's verb `verb` on drive `root` in the host, as [`eject_with_verb`] does for
+/// `eject`: `unlock-bde` shows Windows' dialog for a locked BitLocker drive (#623). Returns once
+/// the verb was started, not once the dialog it opens is closed. `None` when there is no host to
+/// run it in. Background thread.
+pub(crate) fn run_drive_verb(root: &std::path::Path, verb: &str) -> Option<Result<(), String>> {
     if !isolated() {
         return None;
     }
     let started = with_host(|h| {
         // The verb may show a window of its own; let it come to the front.
         crate::platform::sys::allow_foreground(h.child.id());
-        let wait = submit(h, |id| HostRequest::Eject {
+        let wait = submit(h, |id| HostRequest::DriveVerb {
             id,
             root: root.to_path_buf(),
+            verb: verb.to_owned(),
         })?;
         Ok((h.generation, wait))
     });
@@ -2034,6 +2244,7 @@ pub(crate) fn release(session: u64) {
     let _ = std::thread::Builder::new()
         .name("shell-host-release".into())
         .spawn(move || {
+            drop(again::take(session));
             let Ok(mut line) = serde_json::to_string(&request) else {
                 return;
             };

@@ -1,6 +1,12 @@
 //! Horizontal slider: a thin track, filled in the accent color up to a round knob. Press anywhere on
 //! it to jump there, drag to adjust; the value follows while dragging. Used by the background
 //! opacity setting and the icon size in the view options flyout.
+//!
+//! This is only the track and the pointer. The caller wraps it in the element that takes the
+//! keyboard (a tab stop, or a flyout's choice) and tells screen readers about it: `Role::Slider`
+//! with its name and [`crate::a11y::A11yExt::a11y_slider_value`], and arrow keys that move the
+//! same value the pointer does. A slider drawn without that wrapper can't be used without a
+//! mouse.
 
 use std::cell::Cell;
 use std::rc::Rc;

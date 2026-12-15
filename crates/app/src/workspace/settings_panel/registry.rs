@@ -9,13 +9,14 @@
 
 use std::borrow::Cow;
 
+use arke_core::format::format_percent;
 use gpui::{AnyElement, Context, div, prelude::*};
 use rust_i18n::t;
 
 use super::rows::{group_with, needs};
 use super::{
     Page, SettingsPanel, about, appearance, arrangement, context_menu, files, general, reset,
-    search, search_page, shortcuts, sorting, startup, tabs_sidebar,
+    search, search_page, shortcuts, sorting, startup, tabs_sidebar, tags_reset,
 };
 use crate::assets::Icon;
 use crate::settings::Settings;
@@ -286,7 +287,6 @@ pub(super) static GROUPS: &[GroupDef] = &[
         PageId::Search,
         Some("settings.search_scope"),
     )
-    .note("settings.search_scope_desc")
     .needs(global_search_on),
     GroupDef::boxed(
         GroupId::Network,
@@ -295,19 +295,25 @@ pub(super) static GROUPS: &[GroupDef] = &[
     )
     .note("settings.search_network_desc")
     .needs(global_search_on),
+    // Not behind "Search this PC": the history is kept, and can be turned off, whether or not
+    // the whole-PC search is on (#977).
     GroupDef::boxed(
         GroupId::Ranking,
         PageId::Search,
         Some("settings.search_ranking"),
-    )
-    .needs(global_search_on),
+    ),
     GroupDef::bare(GroupId::Menu, PageId::ContextMenu),
     GroupDef::bare(GroupId::Keys, PageId::Shortcuts),
     GroupDef::bare(GroupId::IntegrationNote, PageId::Integration),
     GroupDef::boxed(
         GroupId::WindowsShell,
         PageId::Integration,
-        Some("settings.group_windows_shell"),
+        // Opening folders and the application menu: Windows' there, the desktop's on Linux.
+        Some(if cfg!(windows) {
+            "settings.group_windows_shell"
+        } else {
+            "settings.group_desktop_linux"
+        }),
     ),
     GroupDef::boxed(
         GroupId::Programs,
@@ -367,7 +373,8 @@ pub(super) struct Row {
     pub(super) sub: bool,
     /// Its name (a locale key), for the resets' words.
     pub(super) title: &'static str,
-    /// More words the search finds it by, besides its name and second line.
+    /// More words the search finds it by, besides its name and second line; one that is a locale
+    /// key (`settings.…`) stands for its words in the UI language.
     pub(super) keywords: &'static [&'static str],
     pub(super) holds: Holds,
     /// Changes Windows itself (registry, shortcuts, what runs at sign-in): "Reset all" leaves it
@@ -503,7 +510,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.language",
         general::language,
     )
-    .words(&["locale", "translation"])
+    .words(&["settings.words_language"])
     .holds(plain!(language, |s| label_of(
         &general::language_options(),
         &s.language
@@ -511,7 +518,7 @@ pub(super) static ROWS: &[Row] = &[
     Row::new(
         (P::General, G::Startup, 10),
         "autostart",
-        "settings.autostart",
+        startup::AUTOSTART_TITLE,
         startup::autostart,
     )
     .windows()
@@ -522,7 +529,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.tray",
         startup::tray_icon,
     )
-    .words(&["notification area", "system tray"])
+    .words(&["settings.words_tray_icon"])
     .holds(on_off!(tray_icon)),
     Row::new(
         (P::General, G::Startup, 30),
@@ -530,23 +537,48 @@ pub(super) static ROWS: &[Row] = &[
         "settings.keep_running",
         startup::keep_running,
     )
-    .words(&["background"])
+    .words(&["settings.words_keep_running"])
     .windows()
     .holds(on_off!(keep_running)),
+    Row::new(
+        (P::General, G::Startup, 40),
+        "clipboard-hotkey",
+        "settings.clipboard_hotkey",
+        startup::clipboard_hotkey,
+    )
+    .words(&["alt+z", "settings.words_clipboard_hotkey"])
+    .when(|_| cfg!(windows))
+    .holds(on_off!(clipboard_hotkey)),
+    Row::new(
+        (P::General, G::Startup, 50),
+        "dialog-jump",
+        "settings.dialog_jump",
+        startup::dialog_jump,
+    )
+    .words(&["ctrl+alt+g", "settings.words_dialog_jump"])
+    .when(|_| cfg!(windows))
+    .holds(on_off!(dialog_jump)),
     Row::new(
         (P::General, G::Data, 10),
         "backup",
         "backup.title",
         general::backup,
     )
-    .words(&["export", "import"]),
+    .words(&["settings.words_backup"]),
+    Row::new(
+        (P::General, G::Data, 15),
+        "tags-reset",
+        "settings.tags_reset",
+        tags_reset::tags_reset_row,
+    )
+    .words(&["settings.words_tags_reset"]),
     Row::new(
         (P::General, G::Data, 20),
         "reset-all",
         "settings.reset_all",
         reset::reset_all_row,
     )
-    .words(&["defaults", "factory"]),
+    .words(&["settings.words_reset_all"]),
     // Appearance.
     Row::new(
         (P::Appearance, G::Colors, 10),
@@ -554,7 +586,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.theme",
         appearance::theme,
     )
-    .words(&["dark mode", "light mode"])
+    .words(&["settings.words_theme"])
     .holds(plain!(theme, |s| appearance::theme_label(s.theme))),
     // Which dark theme Dark and System use; a setting of its own, reset on its own.
     Row::new(
@@ -564,7 +596,7 @@ pub(super) static ROWS: &[Row] = &[
         appearance::dark_style,
     )
     .sub()
-    .words(&["dark gray", "black"])
+    .words(&["settings.words_dark_style"])
     .holds(plain!(dark_shade, |s| label_of(
         &appearance::dark_style_options(),
         &s.dark_shade
@@ -575,7 +607,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.accent",
         appearance::accent,
     )
-    .words(&["color", "colour", "custom"])
+    .words(&["settings.words_accent"])
     .holds(plain!(accent, |s| Cow::Owned(appearance::accent_label(
         s.accent
     )))),
@@ -588,7 +620,7 @@ pub(super) static ROWS: &[Row] = &[
         appearance::material,
     )
     .when(appearance::material_shown)
-    .words(&["mica", "acrylic", "material", "transparency"])
+    .words(&["settings.words_material"])
     .holds(plain!(material, |s| label_of(
         &appearance::material_options(),
         &s.material
@@ -600,7 +632,7 @@ pub(super) static ROWS: &[Row] = &[
         appearance::tint,
     )
     .sub()
-    .words(&["sidebar color"])
+    .words(&["settings.words_tint"])
     .holds(plain!(tint, |s| Cow::Owned(appearance::tint_label(s.tint)))),
     Row::new(
         (P::Appearance, G::Colors, 60),
@@ -608,7 +640,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.background",
         appearance::background,
     )
-    .words(&["wallpaper", "opacity"])
+    .words(&["settings.words_background"])
     .holds(Holds::Value(Value {
         differs: |s, d| {
             s.background_image != d.background_image || s.background_opacity != d.background_opacity
@@ -644,8 +676,11 @@ pub(super) static ROWS: &[Row] = &[
         "settings.ui_scale",
         appearance::ui_scale,
     )
-    .words(&["zoom", "size"])
-    .holds(plain!(ui_scale, |s| Cow::Owned(format!("{}%", s.ui_scale)))),
+    .words(&["settings.words_ui_scale"])
+    .holds(plain!(ui_scale, |s| Cow::Owned(format_percent(
+        f64::from(s.ui_scale),
+        0
+    )))),
     Row::new(
         (P::Appearance, G::Type, 30),
         "density",
@@ -657,22 +692,15 @@ pub(super) static ROWS: &[Row] = &[
         &appearance::density_options(),
         &s.density
     ))),
-    // Where the layout editor and the way back to the built-in arrangement can always be found,
-    // whatever was hidden; the arrangement itself isn't a setting of any row (`layout.rs`).
+    // The title-bar menu editor. The window's regions are not arranged from Settings.
     Row::new(
         (P::Appearance, G::Type, 40),
         "layout",
-        "settings.layout",
+        "toolbar.section",
         arrangement::layout_row,
     )
     .sub()
-    .words(&[
-        "edit layout",
-        "reset layout",
-        "hidden items",
-        "arrange",
-        "customize",
-    ]),
+    .words(&["settings.words_layout"]),
     // Browsing.
     Row::new(
         (P::Browsing, G::Shown, 10),
@@ -696,7 +724,7 @@ pub(super) static ROWS: &[Row] = &[
         files::show_protected,
     )
     .sub()
-    .words(&["system files"])
+    .words(&["settings.words_show_protected"])
     .holds(on_off!(show_protected)),
     Row::new(
         (P::Browsing, G::Shown, 40),
@@ -711,7 +739,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.show_thumbnails",
         files::thumbnails,
     )
-    .words(&["cache"])
+    .words(&["settings.words_show_thumbnails"])
     .holds(on_off!(show_thumbnails)),
     Row::new(
         (P::Browsing, G::Shown, 60),
@@ -720,6 +748,7 @@ pub(super) static ROWS: &[Row] = &[
         files::network_thumbnails,
     )
     .sub()
+    .words(&["settings.network_thumbnails_words"])
     .holds(on_off!(network_thumbnails)),
     Row::new(
         (P::Browsing, G::Shown, 70),
@@ -771,7 +800,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.nav_scope",
         files::nav_scope,
     )
-    .words(&["back", "forward", "history"])
+    .words(&["settings.words_nav_scope"])
     .holds(plain!(nav_scope, |s| label_of(
         &files::nav_scope_options(),
         &s.nav_scope
@@ -783,7 +812,7 @@ pub(super) static ROWS: &[Row] = &[
         files::swipe_nav,
     )
     .sub()
-    .words(&["touchpad", "gesture"])
+    .words(&["settings.words_swipe_nav"])
     .holds(on_off!(swipe_nav)),
     Row::new(
         (P::Browsing, G::Clicking, 80),
@@ -798,14 +827,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.default_view",
         sorting::default_view,
     )
-    .words(&[
-        "details",
-        "icons",
-        "columns",
-        "extra large",
-        "medium",
-        "small",
-    ])
+    .words(&["settings.words_default_view"])
     .holds(Holds::Value(Value {
         // The size only counts with icons: Details leaves it where it was.
         differs: |s, d| sorting::DefaultView::of(s) != sorting::DefaultView::of(d),
@@ -906,11 +928,19 @@ pub(super) static ROWS: &[Row] = &[
         "settings.size_units",
         sorting::size_units,
     )
-    .words(&["kb", "bytes"])
+    .words(&["settings.words_size_units"])
     .holds(plain!(decimal_sizes, |s| label_of(
         &sorting::size_units_options(),
         &s.decimal_sizes
     ))),
+    Row::new(
+        (P::Browsing, G::Details, 35),
+        "kb-sizes",
+        "settings.kb_sizes",
+        sorting::kb_sizes,
+    )
+    .words(&["kb", "kilobytes", "explorer"])
+    .holds(on_off!(kb_sizes)),
     Row::new(
         (P::Browsing, G::Details, 40),
         "group-rows",
@@ -924,7 +954,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.details_tree",
         sorting::details_tree,
     )
-    .words(&["expand", "tree"])
+    .words(&["settings.words_details_tree"])
     .holds(on_off!(details_tree)),
     // Tabs and windows.
     Row::new(
@@ -933,7 +963,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.tabs",
         tabs_sidebar::tab_layout,
     )
-    .words(&["vertical", "horizontal", "top", "side"])
+    .words(&["settings.words_tabs"])
     .holds(plain!(tab_layout, |s| label_of(
         &tabs_sidebar::tab_layout_options(),
         &s.tab_layout
@@ -972,7 +1002,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.start",
         startup::start_location,
     )
-    .words(&["startup", "session"])
+    .words(&["startup", "session", "settings.start_words"])
     .holds(plain!(start_location, |s| label_of(
         &startup::start_options(),
         &s.start_location
@@ -983,8 +1013,27 @@ pub(super) static ROWS: &[Row] = &[
         "settings.single_window",
         startup::single_window,
     )
-    .holds(on_off!(single_window)),
+    .holds(plain!(single_window, |s| on_off(!s.single_window))),
     // Sidebar and Home.
+    Row::new(
+        (P::SidebarHome, G::Sidebar, 5),
+        "show-bookmarks-bar",
+        "settings.show_bookmarks_bar",
+        tabs_sidebar::show_bookmarks_bar,
+    )
+    .words(&["settings.words_show_bookmarks_bar"])
+    .holds(on_off!(show_bookmarks_bar)),
+    Row::new(
+        (P::SidebarHome, G::Sidebar, 6),
+        "bookmarks-bar-place",
+        "settings.bookmarks_bar_place",
+        tabs_sidebar::bookmarks_bar_place,
+    )
+    .words(&["settings.words_bookmarks_bar_place"])
+    .holds(plain!(bookmarks_bar_place, |s| label_of(
+        &tabs_sidebar::bookmarks_bar_place_options(),
+        &s.bookmarks_bar_place
+    ))),
     Row::new(
         (P::SidebarHome, G::Sidebar, 10),
         "sidebar-peek",
@@ -998,8 +1047,16 @@ pub(super) static ROWS: &[Row] = &[
         "settings.sidebar_follow",
         tabs_sidebar::sidebar_follow,
     )
-    .words(&["this pc", "tree"])
+    .words(&["settings.words_sidebar_follow"])
     .holds(on_off!(sidebar_follow)),
+    Row::new(
+        (P::SidebarHome, G::Sidebar, 30),
+        "show-folder-tree",
+        "settings.show_folder_tree",
+        tabs_sidebar::show_folder_tree,
+    )
+    .words(&["settings.words_show_folder_tree"])
+    .holds(on_off!(show_folder_tree)),
     // The sections shown and their order are arranged in the sidebar itself (`layout.rs`,
     // R-10): hidden ones come back from its menus, and "Reset all" keeps them as the user's own.
     Row::new(
@@ -1008,8 +1065,16 @@ pub(super) static ROWS: &[Row] = &[
         "settings.recycle_pinned",
         tabs_sidebar::recycle_pinned,
     )
-    .words(&["recycle bin", "favorites"])
+    .words(&["settings.words_recycle_pinned"])
     .holds(on_off!(recycle_pinned)),
+    Row::new(
+        (P::SidebarHome, G::Sidebar, 50),
+        "home-recent-files",
+        "settings.home_recent_files",
+        tabs_sidebar::home_recent_files,
+    )
+    .words(&["home", "recent", "history", "privacy"])
+    .holds(on_off!(home_recent_files)),
     // File operations.
     Row::new(
         (P::FileOps, G::Copy, 10),
@@ -1017,7 +1082,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.drag_default",
         files::drag_default,
     )
-    .words(&["drag", "drop", "move"])
+    .words(&["settings.words_drag_default"])
     .holds(plain!(drag_default, |s| label_of(
         &files::drag_default_options(),
         &s.drag_default
@@ -1028,6 +1093,8 @@ pub(super) static ROWS: &[Row] = &[
         "settings.fast_copy",
         files::fast_copy,
     )
+    // Windows' own copy engine is what it stands in for; elsewhere Arke always copies itself.
+    .when(|_| cfg!(windows))
     .holds(on_off!(fast_copy)),
     Row::new(
         (P::FileOps, G::Copy, 30),
@@ -1049,7 +1116,9 @@ pub(super) static ROWS: &[Row] = &[
         "settings.fast_recycle",
         files::fast_recycle,
     )
-    .words(&["recycle bin", "delete"])
+    .words(&["settings.words_fast_recycle"])
+    // Stands in for the Recycle Bin's slow shell path; the desktop trash has none to skip.
+    .when(|_| cfg!(windows))
     .holds(on_off!(fast_recycle)),
     Row::new(
         (P::FileOps, G::Delete, 20),
@@ -1057,7 +1126,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.confirm_recycle",
         files::confirm_recycle,
     )
-    .words(&["delete"])
+    .words(&["settings.words_confirm_recycle"])
     .holds(on_off!(confirm_recycle)),
     Row::new(
         (P::FileOps, G::Delete, 30),
@@ -1065,7 +1134,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.warn_extension",
         files::warn_extension,
     )
-    .words(&["rename"])
+    .words(&["settings.words_warn_extension"])
     .holds(on_off!(warn_extension_change)),
     // Search.
     Row::new(
@@ -1074,7 +1143,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.global_search",
         search_page::global_search,
     )
-    .words(&["index", "this pc"])
+    .words(&["settings.words_global_search"])
     .holds(on_off!(global_search)),
     Row::new(
         (P::Search, G::SearchTop, 20),
@@ -1091,14 +1160,14 @@ pub(super) static ROWS: &[Row] = &[
         "settings.index_status",
         search_page::index_status,
     )
-    .words(&["items", "busy", "changes", "folders", "exclude", "hot"]),
+    .words(&["settings.words_index_status"]),
     Row::new(
         (P::Search, G::Index, 10),
         "search-skip-build",
         "settings.skip_build_dirs",
         search_page::skip_build,
     )
-    .words(&["node_modules", "target"])
+    .words(&["settings.words_search_skip_build"])
     .holds(on_off!(search_skip_build_dirs)),
     Row::new(
         (P::Search, G::Index, 20),
@@ -1106,14 +1175,16 @@ pub(super) static ROWS: &[Row] = &[
         "settings.service",
         search_page::service,
     )
-    .words(&["live updates", "usn"]),
+    // Windows: a service reading the NTFS journal; Linux: one following the disks with fanotify.
+    .when(|_| cfg!(windows) || cfg!(target_os = "linux"))
+    .words(&["settings.words_search_service", "fanotify"]),
     Row::new(
         (P::Search, G::Scope, 10),
         "search-drives",
         "settings.search_scope",
         search_page::drives,
     )
-    .words(&["exclude", "drives"])
+    .words(&["settings.words_search_drives"])
     .holds(Holds::UserData),
     Row::new(
         (P::Search, G::Network, 10),
@@ -1136,6 +1207,25 @@ pub(super) static ROWS: &[Row] = &[
         search_page::history,
     )
     .holds(on_off!(search_history)),
+    // The other kinds of history Arke keeps, each with a switch of its own (#977).
+    Row::new(
+        (P::Search, G::Ranking, 20),
+        "remember-folders",
+        "settings.remember_folders",
+        search_page::remember_folders,
+    )
+    .sub()
+    .words(&["history", "recent", "privacy"])
+    .holds(on_off!(remember_folders)),
+    Row::new(
+        (P::Search, G::Ranking, 30),
+        "remember-commands",
+        "settings.remember_commands",
+        search_page::remember_commands,
+    )
+    .sub()
+    .words(&["history", "recent", "palette", "privacy"])
+    .holds(on_off!(remember_commands)),
     // Context menu and keyboard shortcuts: the user's own lists.
     Row::new(
         (P::ContextMenu, G::Menu, 5),
@@ -1143,10 +1233,21 @@ pub(super) static ROWS: &[Row] = &[
         "settings.expand_more_options",
         context_menu::expand_more,
     )
-    .words(&["more options", "show more options", "windows menu", "third party"])
+    .words(&["settings.words_expand_more_options"])
     // Nothing to show in the menu while "More options" is hidden from it.
     .when(|p| !p.s.menu_hidden.iter().any(|k| k == "more_options"))
     .holds(on_off!(expand_more_options)),
+    Row::new(
+        (P::ContextMenu, G::Menu, 7),
+        "copy-path-style",
+        "settings.copy_path_style",
+        context_menu::copy_path_style,
+    )
+    .words(&["copy as path", "quotes", "slash", "backslash"])
+    .holds(plain!(copy_path_style, |s| label_of(
+        &context_menu::copy_path_options(),
+        &s.copy_path_style
+    ))),
     Row::new(
         (P::ContextMenu, G::Menu, 10),
         "context-menu",
@@ -1175,7 +1276,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.takeover",
         startup::takeover,
     )
-    .words(&["file explorer", "default"])
+    .words(&["settings.words_takeover"])
     .windows()
     .holds(on_off!(open_folders_in_arke)),
     Row::new(
@@ -1186,11 +1287,13 @@ pub(super) static ROWS: &[Row] = &[
     )
     .sub()
     .windows()
+    // A key and an icon only Windows has.
+    .when(|_| cfg!(windows))
     .holds(on_off!(win_e_opens_arke)),
     Row::new(
         (P::Integration, G::WindowsShell, 30),
         "start-menu",
-        "settings.start_menu",
+        startup::START_MENU_TITLE,
         startup::start_menu,
     )
     // The installer made its own shortcut; Arke's would only duplicate it.
@@ -1203,7 +1306,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.external_preview",
         files::external_preview,
     )
-    .words(&["space", "quick look", "quicklook", "peek"])
+    .words(&["settings.words_external_preview"])
     .holds(plain!(external_preview, |s| command_words(
         &s.external_preview
     ))),
@@ -1214,6 +1317,8 @@ pub(super) static ROWS: &[Row] = &[
         files::external_preview_switch,
     )
     .sub()
+    // Sent through a Windows named pipe (`external.rs`), which only Windows has.
+    .when(|_| cfg!(windows))
     .holds(plain!(external_preview_switch, |s| command_words(
         &s.external_preview_switch
     ))),

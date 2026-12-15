@@ -1,11 +1,13 @@
 //! Tests of checkpoints: resuming from them, and how often they are written.
 
 use super::*;
+use crate::fs::WatchEvent;
 
 /// Checkpoints are saved periodically while running. If the journal overwrites the build-time
 /// position while closed, the next start resumes from the checkpoint instead of rebuilding,
 /// and earlier recorded changes are kept.
 #[test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn checkpoints_avoid_rebuilding_after_the_journal_wraps() {
     let (dir, cache, _tmp) = temp_cache("checkpoint");
     let fs = FakeFs::new();
@@ -57,6 +59,7 @@ fn checkpoints_avoid_rebuilding_after_the_journal_wraps() {
 /// With the journal: a merge saves an index that already holds the changes, a checkpoint for
 /// it follows, and a restart after the journal wrapped picks both up without a rewalk.
 #[test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn merged_changes_survive_a_restart() {
     let (_, cache, _tmp) = temp_cache("merge");
     let a = Path::new(r"C:\a");
@@ -110,6 +113,7 @@ fn merged_changes_survive_a_restart() {
 /// checkpoint at every tick: it is written once enough changed or the last one is old
 /// enough, and the final state still makes it to disk.
 #[test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn checkpoints_are_spaced_out_under_steady_churn() {
     let (_, cache, _tmp) = temp_cache("churn");
     let a = Path::new(r"C:\a");
@@ -166,6 +170,122 @@ fn checkpoints_are_spaced_out_under_steady_churn() {
     drop(svc);
 }
 
+/// Changes to a few files in `dir`, one every few ms (faster than they settle), until dropped:
+/// a busy system drive, where the queue of changes to stat is hardly ever empty.
+struct Churn {
+    stop: Arc<AtomicBool>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Churn {
+    fn start(fs: &Arc<FakeFs>, journal: &Arc<FakeJournal>, dir: &Path) -> Self {
+        let stop = Arc::new(AtomicBool::new(false));
+        let (fs, journal, dir, stopped) = (
+            Arc::clone(fs),
+            Arc::clone(journal),
+            dir.to_path_buf(),
+            Arc::clone(&stop),
+        );
+        let thread = std::thread::spawn(move || {
+            let mut i = 0u64;
+            while !stopped.load(Ordering::Relaxed) {
+                let name = format!("tmp-{}.obj", i % 5);
+                fs.add_file(&dir, &name, i);
+                journal.push(dir.join(&name), false);
+                i += 1;
+                std::thread::sleep(Duration::from_millis(4));
+            }
+        });
+        Self {
+            stop,
+            thread: Some(thread),
+        }
+    }
+}
+
+impl Drop for Churn {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+/// #1389: with changes coming faster than they settle, the queue was never empty when a
+/// checkpoint was due, so none was written: the one on disk kept its old position, and every
+/// start replayed from there. Now the checkpoint moves on while changes keep coming, a restart
+/// resumes from it and finds what changed while closed (even after the journal wrapped past the
+/// build-time position), and the checkpoint moves on again.
+#[test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn checkpoints_move_on_while_changes_keep_coming() {
+    let (_, cache, _tmp) = temp_cache("busy");
+    let root = Path::new(r"C:\");
+    let a = Path::new(r"C:\a");
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        a,
+        vec![Entry::new("old-report.txt", EntryKind::File, 1, None, 0)],
+    );
+    let journal = FakeJournal::new(6);
+    {
+        let svc = IndexService::start(
+            Arc::clone(&fs) as Arc<dyn Fs>,
+            journal_opts(&cache, &journal),
+            || {},
+        );
+        wait("first build", || ready(&svc) && svc.status().live);
+        let churn = Churn::start(&fs, &journal, a);
+        fs.add_file(a, "kept-report.txt", 1);
+        journal.push(a.join("kept-report.txt"), false);
+        let after_kept = journal.cursor(root).expect("position");
+        wait("followed", || found(&svc, "kept-report").len() == 1);
+        wait(
+            "checkpoint past the change while changes keep coming",
+            || svc.checkpointed(0).is_some_and(|c| c.usn >= after_kept.usn),
+        );
+        drop(churn);
+        wait("checkpoint with the last change", || {
+            svc.checkpoint_is_current()
+        });
+    }
+    // While closed: the journal wraps past the build-time position, and a file is added.
+    journal.forget_all();
+    fs.add_file(a, "closed-report.txt", 1);
+    journal.push(a.join("closed-report.txt"), false);
+    let after_closed = journal.cursor(root).expect("position");
+
+    let svc = IndexService::start(
+        Arc::clone(&fs) as Arc<dyn Fs>,
+        journal_opts(&cache, &journal),
+        || {},
+    );
+    wait("resumed from the checkpoint", || {
+        ready(&svc) && svc.status().live
+    });
+    wait("the change made while closed replayed", || {
+        found(&svc, "closed-report").len() == 1
+    });
+    assert_eq!(found(&svc, "closed-report"), [r"C:\a\closed-report.txt"]);
+    assert_eq!(found(&svc, "kept-report"), [r"C:\a\kept-report.txt"]);
+    assert_eq!(svc.last_rebuild(), None, "no rebuild");
+    let churn = Churn::start(&fs, &journal, a);
+    fs.add_file(a, "later-report.txt", 1);
+    journal.push(a.join("later-report.txt"), false);
+    let after_later = journal.cursor(root).expect("position");
+    assert!(after_later.usn > after_closed.usn);
+    wait("followed after the restart", || {
+        found(&svc, "later-report").len() == 1
+    });
+    wait("checkpoint moves on after the restart", || {
+        svc.checkpointed(0)
+            .is_some_and(|c| c.usn >= after_later.usn)
+    });
+    drop(churn);
+    drop(svc);
+}
+
 /// Write volume of checkpoints over a day on a busy developer disk, old rule against new.
 /// Model from the field log: about 37 changes/s, rebuilt at 100k changes (every ~45 min), a
 /// checkpoint costing ~100 bytes per recorded change.
@@ -210,4 +330,132 @@ fn checkpoint_policy_cuts_daily_writes() {
     assert!(policy.due(1, true, Some(policy.max_age)));
     assert!(!policy.due(0, true, Some(policy.max_age)));
     assert!(policy.due(0, true, Some(policy.position_age)));
+}
+/// A batch dropped for being too large must not let the checkpoint's journal position pass
+/// it: the checkpoint keeps the pre-gap position, and the gap marker makes the next start
+/// rebuild instead of trusting the saved index.
+#[test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_gap_keeps_the_checkpoint_before_it_and_rebuilds_after_restart() {
+    let (_, cache, _tmp) = temp_cache("gap-cursor");
+    let fs = FakeFs::new();
+    let a = Path::new(r"C:\a");
+    fs.insert_dir(a, vec![Entry::new("old.txt", EntryKind::File, 1, None, 0)]);
+    let journal = FakeJournal::new(1);
+    let can = Arc::new(AtomicBool::new(true));
+    let mut o = journal_opts(&cache, &journal);
+    o.can_build = {
+        let can = Arc::clone(&can);
+        Arc::new(move || can.load(Ordering::Relaxed))
+    };
+    let before;
+    {
+        let svc = IndexService::start(Arc::clone(&fs) as Arc<dyn Fs>, o, || {});
+        wait("first build", || ready(&svc) && svc.status().live);
+        wait("checkpoint", || svc.checkpoint_is_current());
+        before = svc.shared.checkpointed.lock().clone();
+        assert!(before.iter().any(Option::is_some));
+        can.store(false, Ordering::Relaxed);
+
+        // More than OVERLAY_MAX at once: dropped, not recorded.
+        svc.shared
+            .enqueue((0..=OVERLAY_MAX).map(|i| (a.join(format!("dropped-{i}.txt")), false)));
+        wait("gap recorded", || svc.shared.gap.lock().needed);
+
+        // The journal moves on; the checkpoint must not.
+        fs.add_file(a, "after.txt", 1);
+        journal.push(a.join("after.txt"), false);
+        wait("journal advanced", || *svc.shared.latest.lock() != before);
+        wait("drain done", || {
+            !svc.shared.draining.load(Ordering::Acquire) && svc.shared.pending.lock().is_empty()
+        });
+        svc.save_changes();
+        assert_eq!(
+            *svc.shared.checkpointed.lock(),
+            before,
+            "the checkpoint stays before the gap"
+        );
+        assert!(
+            svc.shared
+                .checkpoint_gap
+                .load(std::sync::atomic::Ordering::Acquire),
+            "gap marker saved"
+        );
+    }
+
+    let walked = fs.read_dir_calls();
+    let mut o = journal_opts(&cache, &journal);
+    o.can_build = Arc::new(|| true);
+    let svc = IndexService::start(Arc::clone(&fs) as Arc<dyn Fs>, o, || {});
+    wait("rebuilt", || ready(&svc));
+    assert_eq!(svc.last_rebuild(), Some(Rebuild::RecordingGap));
+    assert!(
+        fs.read_dir_calls() > walked,
+        "a full walk, not just a journal replay"
+    );
+    assert_eq!(
+        *svc.shared.resumed_from.lock(),
+        before,
+        "the pre-gap cursor was persisted"
+    );
+    assert_eq!(
+        found(&svc, "after"),
+        [a.join("after.txt").display().to_string()]
+    );
+    drop(svc);
+}
+
+/// Watched roots have no journal to replay: the checkpoint's gap marker is what makes a
+/// restart rebuild instead of trusting a saved index that missed a dropped batch.
+#[test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_watched_roots_gap_forces_a_rebuild_after_restart() {
+    let (_, cache, _tmp) = temp_cache("watched-gap");
+    let fs = FakeFs::new();
+    let me = Path::new(r"C:\Users\me");
+    fs.insert_dir(
+        me,
+        vec![Entry::new("report.txt", EntryKind::File, 1, None, 0)],
+    );
+    let can = Arc::new(AtomicBool::new(true));
+    let fresh = || {
+        let can = Arc::clone(&can);
+        IndexOptions {
+            refresh_after: Duration::from_hours(24),
+            can_build: Arc::new(move || can.load(Ordering::Relaxed)),
+            ..opts(Some(cache.clone()))
+        }
+    };
+    {
+        let svc = IndexService::start(Arc::clone(&fs) as Arc<dyn Fs>, fresh(), || {});
+        wait("index built", || ready(&svc));
+        fs.add_file(me, "note.txt", 1);
+        fs.emit(
+            Path::new(r"C:\"),
+            &WatchEvent::Changed(vec![me.join("note.txt")]),
+        );
+        wait("change recorded", || found(&svc, "note").len() == 1);
+        svc.save_changes();
+        wait("checkpoint", || svc.checkpoint_is_current());
+        can.store(false, Ordering::Relaxed);
+
+        svc.shared
+            .enqueue((0..=OVERLAY_MAX).map(|i| (me.join(format!("dropped-{i}.txt")), false)));
+        wait("gap recorded", || svc.shared.gap.lock().needed);
+        svc.save_changes();
+        wait("gap checkpoint", || {
+            svc.shared
+                .checkpoint_gap
+                .load(std::sync::atomic::Ordering::Acquire)
+        });
+    }
+
+    // Fresh enough to be used as is without the gap marker. Give the dropped service's
+    // periodic thread a moment to notice it stopped before builds are allowed again.
+    std::thread::sleep(Duration::from_millis(100));
+    can.store(true, Ordering::Relaxed);
+    let svc = IndexService::start(Arc::clone(&fs) as Arc<dyn Fs>, fresh(), || {});
+    wait("rebuilt", || ready(&svc));
+    assert_eq!(svc.last_rebuild(), Some(Rebuild::RecordingGap));
+    drop(svc);
 }

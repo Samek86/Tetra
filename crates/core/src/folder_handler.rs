@@ -1,20 +1,22 @@
 //! "Open folders in Arke" at the shell level: registers Arke as the folder handler for the current
 //! Windows account, and undoes it exactly.
 //!
-//! The per-user way the Files app uses (`HKCU` only, nothing outside `Software\Classes`):
-//! - `Folder\shell\open\command` and `Folder\shell\explore\command` run `"<arke.exe>" "%1"`, with
-//!   `DelegateExecute` set to Tetra's COM class once it was checked to work ([`VerbMode::Com`]), or
-//!   empty so the shell runs the command line instead of its stock handler ([`VerbMode::Command`]).
-//!   Every way the shell opens a folder, including `SHOpenFolderAndSelectItems` ("Show in folder" of
-//!   browsers and editors), goes through these verbs, so no File Explorer window is created.
-//!   The COM class can be registered on its own first ([`register_com_class`]), so the verbs go
-//!   straight to COM mode without ever holding an empty `DelegateExecute` on the way (#540).
+//! The per-user way Maguro uses (`HKCU` only, nothing outside `Software\Classes`): Tetra adds its
+//! own verb instead of overwriting the shell's.
+//! - `Directory\shell\Tetra\command` runs `"<tetra.exe>" "%1"` and `Drive\shell\Tetra\command`
+//!   runs `"<tetra.exe>" "%1\\"` (a drive's `%1` is `C:\`, whose trailing backslash would escape
+//!   the closing quote), and each class's `shell` default value names `Tetra`, so the verb is the
+//!   default for file-system folders and drives. The `Folder` class and its `open`/`explore`
+//!   verbs are never touched, there is no `DelegateExecute` and no per-user COM class, so virtual
+//!   folders (Control Panel, This PC, `shell:` paths) stay with File Explorer; anything of that
+//!   kind that still reaches `tetra.exe` is handed to `explorer.exe` (see
+//!   `takeover::route_argument`). A registration an older Tetra wrote the old way (the `Folder`
+//!   verbs, the per-user COM class) is migrated: what was there before it is put back from the
+//!   backup first, then the verb above is registered.
 //! - Win+E: `CLSID\{52205fd8-...}\shell\opennewwindow\command` with an empty `DelegateExecute`
-//!   runs `"<arke.exe>" --home`. Only on request ([`apply_scoped`]): File Explorer started from the
-//!   taskbar or Start runs the same verb, so this also replaces File Explorer started on purpose.
-//!
-//! `Folder` also covers Control Panel and other virtual folders, so `arke.exe` hands everything it
-//! cannot show to `explorer.exe` (see `takeover::route_argument`).
+//!   runs `"<tetra.exe>" --home`. Only on request ([`apply_scoped`]): File Explorer started from
+//!   the taskbar or Start runs the same verb, so this also replaces File Explorer started on
+//!   purpose. This is separate from the folder registration and does not depend on it.
 //!
 //! Everything goes through the [`Registry`] trait (the app implements it with the Win32 registry
 //! API; tests use [`MemoryRegistry`]) and the [`BackupStore`] trait (the previous values are saved
@@ -36,26 +38,23 @@ pub const CLASSES: &str = r"Software\Classes";
 pub const BACKUP_FILE: &str = "folder-handler-backup.json";
 /// `REG_SZ`.
 pub const REG_SZ: u32 = 1;
+/// `REG_BINARY`.
+pub const REG_BINARY: u32 = 3;
 
 /// The Win+E handler's class id.
 const WIN_E_CLSID: &str = "{52205fd8-5dfb-447d-801a-d0b52f2e83e1}";
-/// Arke's own folder-open COM class: the folder verbs' `DelegateExecute` when it works (#340).
-/// The shell then calls the running Arke over COM, or COM starts `arke.exe -Embedding`, instead of
-/// the caller starting `arke.exe "%1"` itself, which some programs can't (they block every
-/// program they would start).
+/// Tetra's own folder-open COM class. The per-user registration no longer names it; it is
+/// registered machine-wide only, by an all-users install or the explicit "Fix" button
+/// ([`machine`]), for programs running as administrator.
 pub const ARKE_CLSID: &str = "{B7E4A1C2-9D30-4F58-8A16-3C5E7D90B214}";
-/// Verbs of the `Folder` class that open a folder.
-const FOLDER_VERBS: [&str; 2] = ["open", "explore"];
-
-/// How the folder verbs reach Arke: what their `DelegateExecute` says.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum VerbMode {
-    /// Arke's class id ([`ARKE_CLSID`]): the shell calls Arke over COM. Only once it was checked
-    /// to work.
-    Com,
-    /// Empty: the shell runs the command line instead of its stock handler.
-    Command,
-}
+/// Tetra's own verb, added under each class in [`VERB_CLASSES`].
+const VERB: &str = "Tetra";
+/// The classes Tetra's verb is added to: file-system folders and drives. Never `Folder`, which
+/// also covers virtual folders.
+const VERB_CLASSES: [&str; 2] = ["Directory", "Drive"];
+/// Verbs of the `Folder` class an older Tetra overwrote; only read to migrate or undo that
+/// registration, never written now.
+const LEGACY_FOLDER_VERBS: [&str; 2] = ["open", "explore"];
 
 /// Why registering or restoring failed.
 #[derive(Debug, thiserror::Error)]
@@ -94,6 +93,15 @@ impl RegValue {
             .flat_map(u16::to_le_bytes)
             .collect();
         Self { kind: REG_SZ, data }
+    }
+
+    /// A `REG_BINARY` value.
+    #[must_use]
+    pub fn binary(data: Vec<u8>) -> Self {
+        Self {
+            kind: REG_BINARY,
+            data,
+        }
     }
 
     /// The text of a `REG_SZ` value (without the terminator).
@@ -161,10 +169,11 @@ pub trait Registry: Send + Sync {
 
 /// Where the backup of the previous values is kept.
 pub trait BackupStore: Send + Sync {
-    /// The saved backup, `None` when there is none (or it was unreadable and set aside).
+    /// The saved backup, `None` only when there is no backup file.
     ///
     /// # Errors
-    /// The store failed.
+    /// The store failed, including when a backup file exists but cannot be parsed. Callers must
+    /// not treat that as no backup: the originals are unknown and must not be overwritten.
     fn load(&self) -> Result<Option<Backup>, Error>;
     /// Saves the backup, replacing the old one.
     ///
@@ -185,9 +194,9 @@ pub enum Pattern {
     Literal(String),
     /// `"<some arke.exe>"` followed by this suffix.
     Command(String),
-    /// A folder verb's `DelegateExecute` as Arke writes it: empty (the shell runs the command) or
-    /// Arke's class id (the shell calls Arke over COM). Both are Arke's, so switching between them
-    /// never takes the other for the value that was there before.
+    /// A `DelegateExecute` as an older Tetra wrote it on the `Folder` verbs: empty (the shell
+    /// runs the command) or Tetra's class id (the shell calls Tetra over COM). Kept so a backup
+    /// from that registration still parses and can be migrated or put back.
     Delegate,
 }
 
@@ -200,17 +209,20 @@ impl Pattern {
         };
         match self {
             Self::Literal(expected) => text == *expected,
-            Self::Command(suffix) => command_exe(&text, suffix)
-                .and_then(|exe| exe.file_name().map(|n| n.to_string_lossy().into_owned()))
-                .is_some_and(|name| is_arke_exe(&name)),
+            Self::Command(suffix) => {
+                command_exe(&text, suffix).is_some_and(|exe| is_arke_exe(&exe_file_name(&exe)))
+            }
             Self::Delegate => text.is_empty() || text.eq_ignore_ascii_case(ARKE_CLSID),
         }
     }
 }
 
 /// Whether an exe is Tetra by its file name: `tetra.exe`, or a release download as it comes
-/// (`tetra-0.1.1.exe`, `tetra-0.1.1-arm64.exe`). `tetra-indexd.exe` is the search service.
-/// `arke.exe` is not Tetra, so turning the setting off does not undo an installed Arke.
+/// (`tetra-0.1.1.exe`, `tetra-0.1.1-arm64.exe`). Only a version after the hyphen counts:
+/// `tetra-fork.exe` is somebody else's program, and matching it would record their handler
+/// as Tetra's own and delete it on restore instead of putting it back. `tetra-indexd.exe`
+/// is the search service. `arke.exe` is not Tetra, so turning the setting off does not undo
+/// an installed Arke.
 fn is_arke_exe(name: &str) -> bool {
     let path = Path::new(name);
     let exe = path
@@ -219,8 +231,21 @@ fn is_arke_exe(name: &str) -> bool {
     let stem = path
         .file_stem()
         .map_or_default(|s| s.to_string_lossy().to_ascii_lowercase());
+    let release = stem
+        .strip_prefix("tetra-")
+        .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()));
     // Tetra's own exe only. Matching `arke.exe` would undo an installed Arke.
-    exe && (stem == "tetra" || (stem.starts_with("tetra-") && stem != "tetra-indexd"))
+    exe && (stem == "tetra" || release)
+}
+
+/// An exe path's file name, split on `\` as Windows paths are written in the registry
+/// (not on the host's separator, so this also reads them correctly in tests off Windows).
+fn exe_file_name(exe: &Path) -> String {
+    let text = exe.as_os_str().to_string_lossy();
+    text.rsplit(['\\', '/'])
+        .next()
+        .unwrap_or_default()
+        .to_owned()
 }
 
 /// The exe path inside `"<exe>"<suffix>`.
@@ -233,7 +258,7 @@ fn command_exe(text: &str, suffix: &str) -> Option<PathBuf> {
 /// The exe a registered command points at, if `text` is a command Arke wrote.
 #[must_use]
 pub fn registered_exe(text: &str) -> Option<PathBuf> {
-    [r#" "%1""#, " --home"]
+    [r#" "%1""#, r#" "%1\\""#, " --home"]
         .iter()
         .find_map(|suffix| command_exe(text, suffix))
 }
@@ -251,45 +276,103 @@ fn classes_key(rest: &str) -> String {
     format!(r"{CLASSES}\{rest}")
 }
 
-/// Every value Arke writes for the exe at `exe`; the Win+E class only with `win_e`. `mode` says
-/// how the folder verbs reach Arke; the COM class's registration is written either way, so
-/// whether COM works can be checked before the verbs rely on it. The values are written in this
-/// order: in COM mode each verb's `DelegateExecute` comes before its command, so no moment has
-/// Arke's command under the verb without Arke's class id next to it (#540).
-fn specs(exe: &Path, win_e: bool, mode: VerbMode) -> Vec<Spec> {
+/// Every value Tetra writes for the exe at `exe`; the Win+E class only with `win_e`. Per class
+/// the verb (its label, then its command) goes in before the `shell` default value names it, so
+/// the default verb never points at a verb that is not there yet.
+fn specs(exe: &Path, win_e: bool) -> Vec<Spec> {
     let mut out = Vec::new();
-    for verb in FOLDER_VERBS {
-        let key = classes_key(&format!(r"Folder\shell\{verb}\command"));
-        let command = Spec {
-            key: key.clone(),
-            value: "",
-            data: format!(r#""{}" "%1""#, exe.display()),
-            pattern: Pattern::Command(r#" "%1""#.into()),
-        };
-        // Empty: the shell runs the default value instead of the stock handler. Arke's class id:
-        // the shell calls Arke over COM; the command stays for callers that ignore it.
-        let delegate = Spec {
-            key,
-            value: "DelegateExecute",
-            data: match mode {
-                VerbMode::Com => ARKE_CLSID.to_owned(),
-                VerbMode::Command => String::new(),
-            },
-            pattern: Pattern::Delegate,
-        };
-        match mode {
-            VerbMode::Com => out.extend([delegate, command]),
-            VerbMode::Command => out.extend([command, delegate]),
-        }
+    for class in VERB_CLASSES {
+        out.extend(verb_specs(exe, class));
     }
-    out.push(com_class_spec(exe));
     if win_e {
         out.extend(win_e_specs(exe));
     }
     out
 }
 
-/// The registration of Tetra's COM class. COM appends `-Embedding` when it starts this.
+/// Tetra's verb under `class` (`Directory` or `Drive`) and the `shell` default value naming it.
+/// A drive's `%1` ends in a backslash (`C:\`), which inside quotes would escape the closing
+/// quote when the command line is parsed, so the drive command doubles it: `"%1\\"` reaches
+/// Tetra as `C:\`. A folder's `%1` has no trailing backslash and is quoted plainly.
+fn verb_specs(exe: &Path, class: &str) -> Vec<Spec> {
+    let suffix = if class == "Drive" {
+        r#" "%1\\""#
+    } else {
+        r#" "%1""#
+    };
+    vec![
+        Spec {
+            key: verb_key(class),
+            value: "",
+            data: VERB.to_owned(),
+            pattern: Pattern::Literal(VERB.to_owned()),
+        },
+        Spec {
+            key: verb_command_key(class),
+            value: "",
+            data: format!(r#""{}"{suffix}"#, exe.display()),
+            pattern: Pattern::Command(suffix.into()),
+        },
+        Spec {
+            key: shell_key(class),
+            value: "",
+            data: VERB.to_owned(),
+            pattern: Pattern::Literal(VERB.to_owned()),
+        },
+    ]
+}
+
+/// `Software\Classes\<class>\shell`.
+fn shell_key(class: &str) -> String {
+    classes_key(&format!(r"{class}\shell"))
+}
+
+/// `Software\Classes\<class>\shell\Tetra`.
+fn verb_key(class: &str) -> String {
+    classes_key(&format!(r"{class}\shell\{VERB}"))
+}
+
+/// `Software\Classes\<class>\shell\Tetra\command`.
+fn verb_command_key(class: &str) -> String {
+    classes_key(&format!(r"{class}\shell\{VERB}\command"))
+}
+
+/// What an older Tetra wrote per-user: the `Folder` verbs' commands and `DelegateExecute`
+/// values, and Tetra's COM class. Never written now; only recognised so that registration can
+/// be migrated or undone.
+fn legacy_specs(exe: &Path) -> Vec<Spec> {
+    let mut out = Vec::new();
+    for verb in LEGACY_FOLDER_VERBS {
+        let key = classes_key(&format!(r"Folder\shell\{verb}\command"));
+        out.push(Spec {
+            key: key.clone(),
+            value: "",
+            data: format!(r#""{}" "%1""#, exe.display()),
+            pattern: Pattern::Command(r#" "%1""#.into()),
+        });
+        out.push(Spec {
+            key,
+            value: "DelegateExecute",
+            data: String::new(),
+            pattern: Pattern::Delegate,
+        });
+    }
+    out.push(com_class_spec(exe));
+    out
+}
+
+/// Whether a backup entry is part of the old registration ([`legacy_specs`]).
+fn is_legacy(entry: &BackupEntry) -> bool {
+    let folder = classes_key(r"Folder\shell");
+    entry.key.eq_ignore_ascii_case(&com_class_key())
+        || entry
+            .key
+            .get(..folder.len())
+            .is_some_and(|head| head.eq_ignore_ascii_case(&folder))
+}
+
+/// The per-user registration of Tetra's COM class an older Tetra wrote. COM appends
+/// `-Embedding` when it starts this.
 fn com_class_spec(exe: &Path) -> Spec {
     Spec {
         key: com_class_key(),
@@ -299,24 +382,27 @@ fn com_class_spec(exe: &Path) -> Spec {
     }
 }
 
-/// The key of Tetra's COM class registration.
+/// The key of Tetra's per-user COM class registration (legacy; see [`legacy_specs`]).
 fn com_class_key() -> String {
     classes_key(&format!(r"CLSID\{ARKE_CLSID}\LocalServer32"))
 }
 
 /// Sorts backup entries into the order they are put back in, whatever order the backup lists
-/// them in (each build writes it in its own order): every verb's command before its
-/// `DelegateExecute`, so no moment has Arke's command without the `DelegateExecute` that goes
-/// with it, and the COM class last, after every verb that may name it (#540). The sort is stable,
-/// so entries of the same kind keep their order.
+/// them in (each build writes it in its own order): a class's `shell` default value first, so
+/// the default verb stops naming Tetra before its verb goes; then commands and labels; then
+/// `DelegateExecute` values, after the commands they belong to; the legacy COM class last,
+/// after every verb that may name it. The sort is stable, so entries of the same kind keep
+/// their order.
 fn in_put_back_order(entries: &mut [BackupEntry]) {
     let class = com_class_key();
+    let shells: Vec<String> = VERB_CLASSES.iter().map(|c| shell_key(c)).collect();
     entries.sort_by_key(|entry| {
-        // 0: a command (the default value), 1: anything else (`DelegateExecute`), 2: the class.
-        if entry.key.eq_ignore_ascii_case(&class) {
-            2
+        if shells.iter().any(|k| entry.key.eq_ignore_ascii_case(k)) {
+            0
+        } else if entry.key.eq_ignore_ascii_case(&class) {
+            3
         } else {
-            u8::from(!entry.value.is_empty())
+            1 + u8::from(!entry.value.is_empty())
         }
     });
 }
@@ -401,6 +487,8 @@ pub struct Applied {
     pub repaired: usize,
     /// Win+E values put back because Win+E no longer opens Arke.
     pub dropped: usize,
+    /// Values of an older Tetra's registration put back while migrating to Tetra's own verb.
+    pub migrated: usize,
 }
 
 /// What [`restore`] did.
@@ -414,7 +502,7 @@ pub struct Restored {
     pub had_backup: bool,
 }
 
-/// Registers Arke (at `exe`) as the folder handler. Safe to call again: only what differs is
+/// Registers Tetra (at `exe`) as the folder handler. Safe to call again: only what differs is
 /// written, which also repairs a moved exe.
 ///
 /// # Errors
@@ -424,9 +512,10 @@ pub fn apply(reg: &dyn Registry, store: &dyn BackupStore, exe: &Path) -> Result<
     apply_scoped(reg, store, exe, true)
 }
 
-/// [`apply`], with Win+E (and File Explorer started from the taskbar or Start, which runs the same
-/// verb) opening Arke only when `win_e` is set. Without it, Win+E values Arke wrote earlier are put
-/// back as they were, so File Explorer started on purpose is File Explorer again.
+/// [`apply`], with Win+E (and File Explorer started from the taskbar or Start, which runs the
+/// same verb) opening Tetra only when `win_e` is set. Without it, Win+E values Tetra wrote
+/// earlier are put back as they were, so File Explorer started on purpose is File Explorer
+/// again. An older Tetra's registration is migrated first either way ([`migrate_legacy`]).
 ///
 /// # Errors
 /// As [`apply`].
@@ -436,104 +525,116 @@ pub fn apply_scoped(
     exe: &Path,
     win_e: bool,
 ) -> Result<Applied, Error> {
-    apply_mode(reg, store, exe, win_e, VerbMode::Command)
-}
-
-/// [`apply_scoped`], with the folder verbs reaching Arke as `mode` says ([`VerbMode::Com`] only
-/// once it was checked to work, see [`ARKE_CLSID`]). The class's registration is written either
-/// way. Each value is written straight to what `mode` wants, so going to COM mode after
-/// [`register_com_class`] never passes through an empty `DelegateExecute`.
-///
-/// # Errors
-/// As [`apply`].
-pub fn apply_mode(
-    reg: &dyn Registry,
-    store: &dyn BackupStore,
-    exe: &Path,
-    win_e: bool,
-    mode: VerbMode,
-) -> Result<Applied, Error> {
-    let mut applied = apply_specs(reg, store, &specs(exe, win_e, mode))?;
+    let migrated = migrate_legacy(reg, store, exe)?;
+    let mut applied = apply_specs(reg, store, &specs(exe, win_e))?;
+    applied.migrated = migrated;
     if !win_e {
         applied.dropped = drop_win_e(reg, store)?;
     }
     Ok(applied)
 }
 
-/// Registers only Tetra's COM class (for the exe at `exe`), with its backup entry, and leaves the
-/// folder verbs alone: what has to be in place before checking whether COM reaches Arke. Turning
-/// the setting off removes it with the rest.
+/// Undoes an older Tetra's per-user registration (the `Folder` verbs and the COM class,
+/// [`legacy_specs`]) so [`apply_scoped`] can register Tetra's own verb instead. Values the
+/// backup records are put back exactly as they were before that registration; values with no
+/// backup entry are removed only when they are recognisably Tetra's (a Tetra command, a
+/// `DelegateExecute` naming Tetra's class, the class itself), so another program's handler —
+/// including its empty `DelegateExecute` — is left alone. The backup keeps only the entries
+/// that are still Tetra's to undo. Returns how many values changed.
 ///
 /// # Errors
-/// As [`apply`].
-pub fn register_com_class(
-    reg: &dyn Registry,
-    store: &dyn BackupStore,
-    exe: &Path,
-) -> Result<Applied, Error> {
-    apply_specs(reg, store, &[com_class_spec(exe)])
+/// A registry or backup call failed; the backup is left as it was, so it can be retried.
+fn migrate_legacy(reg: &dyn Registry, store: &dyn BackupStore, exe: &Path) -> Result<usize, Error> {
+    let loaded = store.load()?;
+    let had_backup = loaded.is_some();
+    let mut backup = loaded.unwrap_or_default();
+    let (mut legacy, rest): (Vec<BackupEntry>, Vec<BackupEntry>) =
+        backup.entries.drain(..).partition(is_legacy);
+    in_put_back_order(&mut legacy);
+    let mut changed = 0;
+    for entry in &legacy {
+        check_allowed(&entry.key)?;
+        if put_back(reg, entry)? == PutBack::Changed {
+            changed += 1;
+        }
+    }
+    changed += remove_legacy_ours(reg, exe)?;
+    // Keys the old registration created, and its keys left empty, go; the rest stay recorded.
+    let (legacy_keys, keep_keys): (Vec<String>, Vec<String>) = backup
+        .created_keys
+        .drain(..)
+        .partition(|key| is_legacy_key(key));
+    // Only when there was something to migrate: this runs at every start, and a clean
+    // registration should not touch the old keys or rewrite the backup at all.
+    let recorded = !legacy.is_empty() || !legacy_keys.is_empty();
+    if recorded || changed > 0 {
+        let mut keys = legacy_keys;
+        keys.extend(legacy.iter().flat_map(|e| managed_chain(&e.key)));
+        keys.extend(
+            legacy_specs(exe)
+                .iter()
+                .flat_map(|spec| managed_chain(&spec.key)),
+        );
+        delete_empty(reg, keys)?;
+    }
+    if had_backup && recorded {
+        backup.entries = rest;
+        backup.created_keys = keep_keys;
+        store.save(&backup)?;
+    }
+    Ok(changed)
 }
 
-/// What the per-user registration of Tetra's COM class starts, as [`com_server`] finds it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ComServer {
-    /// This exe.
-    This,
-    /// Another copy of Arke that is still there (the copy that registered last).
-    Other(PathBuf),
-    /// Nothing is registered.
-    Missing,
-    /// An exe that is gone: moved, renamed or deleted.
-    Gone(PathBuf),
-    /// A value Arke doesn't write (another form or type), which COM may not start.
-    Broken,
-}
-
-/// What the per-user registration of Tetra's COM class starts, compared with `exe` (#750, #793).
-/// One registry read; `exists` is only asked about an exe other than `exe`.
-///
-/// # Errors
-/// The registry call failed.
-pub fn com_server(
-    reg: &dyn Registry,
-    exe: &Path,
-    exists: &dyn Fn(&Path) -> bool,
-) -> Result<ComServer, Error> {
-    let Some(value) = reg.read(&com_class_key(), "")? else {
-        return Ok(ComServer::Missing);
-    };
-    let pattern = com_class_spec(exe).pattern;
-    let server = value
-        .as_sz()
-        .filter(|_| pattern.matches(&value))
-        .and_then(|text| command_exe(&text, ""));
-    Ok(match server {
-        None => ComServer::Broken,
-        Some(path) if same_exe(&path, exe) => ComServer::This,
-        Some(path) if exists(&path) => ComServer::Other(path),
-        Some(path) => ComServer::Gone(path),
+/// Whether a created key belongs to the old registration.
+fn is_legacy_key(key: &str) -> bool {
+    let folder = classes_key("Folder");
+    let class = classes_key(&format!(r"CLSID\{ARKE_CLSID}"));
+    [folder, class].iter().any(|root| {
+        key.get(..root.len())
+            .is_some_and(|head| head.eq_ignore_ascii_case(root))
     })
 }
 
-/// Deletes the per-user registration of Tetra's COM class and writes it again for `exe`, with
-/// its backup entry. Deleting the key, not only writing the value, is what makes COM read it
-/// again: once COM failed to start an exe that was gone, it keeps answering "Class not
-/// registered" for the class, even after the value names an exe that is there, until the key
-/// is created anew (ARM 12-04, #750, #793). Deleting first also drops a value of another type;
-/// the backup never takes the old value for one to put back.
-///
-/// # Errors
-/// As [`apply`].
-pub fn repair_com_class(
-    reg: &dyn Registry,
-    store: &dyn BackupStore,
-    exe: &Path,
-) -> Result<Applied, Error> {
-    let key = com_class_key();
-    check_allowed(&key)?;
-    reg.delete_value(&key, "")?;
-    reg.delete_key_if_empty(&key)?;
-    register_com_class(reg, store, exe)
+/// Removes the old registration's values that are recognisably Tetra's and have no backup
+/// entry to put back (a lost backup, a partial registration): each `Folder` verb's command
+/// when it starts a Tetra exe, its `DelegateExecute` when it is empty next to such a command
+/// or names Tetra's class, and the per-user COM class when it starts a Tetra exe. Commands
+/// first, the class last. Returns how many values were removed.
+fn remove_legacy_ours(reg: &dyn Registry, exe: &Path) -> Result<usize, Error> {
+    let mut removed = 0;
+    let mut delegates = Vec::new();
+    for verb in LEGACY_FOLDER_VERBS {
+        let key = classes_key(&format!(r"Folder\shell\{verb}\command"));
+        let command = reg.read(&key, "")?;
+        let ours = command
+            .as_ref()
+            .is_some_and(|v| Pattern::Command(r#" "%1""#.into()).matches(v));
+        if ours {
+            reg.delete_value(&key, "")?;
+            removed += 1;
+        }
+        let delegate = reg.read(&key, "DelegateExecute")?.and_then(|v| v.as_sz());
+        let delegate_ours = delegate
+            .as_deref()
+            .is_some_and(|text| text.eq_ignore_ascii_case(ARKE_CLSID) || (ours && text.is_empty()));
+        if delegate_ours {
+            delegates.push(key);
+        }
+    }
+    for key in delegates {
+        reg.delete_value(&key, "DelegateExecute")?;
+        removed += 1;
+    }
+    let class = com_class_spec(exe);
+    if reg
+        .read(&class.key, "")?
+        .as_ref()
+        .is_some_and(|v| class.pattern.matches(v))
+    {
+        reg.delete_value(&class.key, "")?;
+        removed += 1;
+    }
+    Ok(removed)
 }
 
 /// Saves what is there before each of `specs` to the backup (before the first write), then writes
@@ -553,8 +654,18 @@ fn apply_specs(
     let mut dirty = false;
     for spec in specs {
         let current = reg.read(&spec.key, spec.value)?;
-        // What to put back later: whatever is there that Arke didn't write.
-        let foreign = current.filter(|v| !spec.pattern.matches(v));
+        // What to put back later: whatever is there that Tetra didn't write. A `shell`
+        // default naming Tetra is only Tetra's when the verb's command is: another
+        // program's verb of the same name keeps its default to put back.
+        let foreign_default = VERB_CLASSES.iter().any(|class| {
+            spec.key.eq_ignore_ascii_case(&shell_key(class))
+                && current
+                    .as_ref()
+                    .and_then(RegValue::as_sz)
+                    .is_some_and(|text| text == VERB)
+                && !command_is_ours(reg, &verb_command_key(class))
+        });
+        let foreign = current.filter(|v| foreign_default || !spec.pattern.matches(v));
         let known = backup
             .entries
             .iter_mut()
@@ -655,12 +766,30 @@ enum PutBack {
 /// Puts one value back as it was before Arke, unless somebody else changed it since.
 fn put_back(reg: &dyn Registry, entry: &BackupEntry) -> Result<PutBack, Error> {
     let current = reg.read(&entry.key, &entry.value)?;
+    // An empty `DelegateExecute` on its own is not recognisably Tetra's: another handler
+    // may have set it deliberately since. It only counts as ours when the backup recorded
+    // a value Tetra overwrote there, which is then put back; with nothing recorded it is
+    // left alone rather than deleted.
+    let empty_delegate = matches!(entry.ours, Pattern::Delegate)
+        && current.as_ref().and_then(RegValue::as_sz).as_deref() == Some("");
+    if empty_delegate && entry.prior.is_none() {
+        return Ok(PutBack::LeftAlone);
+    }
     if !current.as_ref().is_none_or(|v| entry.ours.matches(v)) {
         return Ok(PutBack::LeftAlone);
     }
-    // A backup from an older build may hold another Arke's command as the value before Arke:
-    // that is Arke's too, so it goes away instead of coming back.
-    let prior = entry.prior.as_ref().filter(|p| !entry.ours.matches(p));
+    // A backup from an older build may hold another Tetra's command as the value before
+    // Tetra: that is Tetra's too, so it goes away instead of coming back. A `shell` default
+    // or verb label naming Tetra is the exception: another program's verb of the same name
+    // had it there first, and it goes back.
+    let verb_name = VERB_CLASSES.iter().any(|class| {
+        entry.key.eq_ignore_ascii_case(&shell_key(class))
+            || entry.key.eq_ignore_ascii_case(&verb_key(class))
+    });
+    let prior = entry
+        .prior
+        .as_ref()
+        .filter(|p| verb_name || !entry.ours.matches(p));
     match (prior, current) {
         (Some(prior), current) if current.as_ref() != Some(prior) => {
             reg.write(&entry.key, &entry.value, prior)?;
@@ -674,8 +803,11 @@ fn put_back(reg: &dyn Registry, entry: &BackupEntry) -> Result<PutBack, Error> {
     }
 }
 
-/// Puts everything back as it was before [`apply`] and removes the backup. Values somebody else
-/// changed after Arke are left alone. Without a backup, only Arke's own values are removed.
+/// Puts everything back as it was before [`apply`] and removes the backup. Values somebody
+/// else changed after Tetra are left alone. Without a backup, only Tetra's own values are
+/// removed — Tetra's verb and the default naming it, Win+E, and an older Tetra's registration
+/// ([`remove_legacy_ours`]) — and the previous default verb, if there was one, is not known, so
+/// the shell falls back to its own.
 ///
 /// # Errors
 /// A registry or backup call failed; the backup is kept so it can be retried.
@@ -686,16 +818,28 @@ pub fn restore(reg: &dyn Registry, store: &dyn BackupStore) -> Result<Restored, 
     let (mut entries, created) = if let Some(b) = backup {
         (b.entries, b.created_keys)
     } else {
-        // No record of the originals: assume there were none.
-        let entries: Vec<BackupEntry> = specs(Path::new("arke.exe"), true, VerbMode::Command)
-            .into_iter()
-            .map(|s| BackupEntry {
-                key: s.key,
-                value: s.value.to_owned(),
-                ours: s.pattern,
-                prior: None,
-            })
-            .collect();
+        // No record of the originals: assume there were none. The `shell` default and the
+        // verb's label only go when the verb's command is Tetra's, so a foreign verb that
+        // happens to be named Tetra keeps both.
+        let exe = Path::new("tetra.exe");
+        let mut entries: Vec<BackupEntry> = Vec::new();
+        for class in VERB_CLASSES {
+            let verb = verb_specs(exe, class);
+            if command_is_ours(reg, &verb_command_key(class)) {
+                entries.extend(verb.into_iter().map(|s| BackupEntry {
+                    key: s.key,
+                    value: s.value.to_owned(),
+                    ours: s.pattern,
+                    prior: None,
+                }));
+            }
+        }
+        entries.extend(win_e_specs(exe).into_iter().map(|s| BackupEntry {
+            key: s.key,
+            value: s.value.to_owned(),
+            ours: s.pattern,
+            prior: None,
+        }));
         let created = entries.iter().flat_map(|e| chain(&e.key)).collect();
         (entries, created)
     };
@@ -708,11 +852,60 @@ pub fn restore(reg: &dyn Registry, store: &dyn BackupStore) -> Result<Restored, 
             PutBack::Same => {}
         }
     }
+    if !done.had_backup {
+        done.values += remove_legacy_ours(reg, Path::new("tetra.exe"))?;
+    }
     let mut keys: Vec<String> = created;
     keys.extend(entries.iter().flat_map(|e| managed_chain(&e.key)));
+    if !done.had_backup {
+        keys.extend(
+            legacy_specs(Path::new("tetra.exe"))
+                .iter()
+                .flat_map(|spec| managed_chain(&spec.key)),
+        );
+    }
     delete_empty(reg, keys)?;
     store.remove()?;
     Ok(done)
+}
+
+/// Whether the command at `key` starts a Tetra exe (any copy).
+fn command_is_ours(reg: &dyn Registry, key: &str) -> bool {
+    reg.read(key, "")
+        .ok()
+        .flatten()
+        .and_then(|v| v.as_sz())
+        .and_then(|text| registered_exe(&text))
+        .is_some_and(|exe| is_arke_exe(&exe_file_name(&exe)))
+}
+
+/// Whether a registration Tetra wrote is still there, new or old: Tetra's verb on a class,
+/// Win+E, or an older Tetra's `Folder` verbs or per-user COM class. Lets turning the setting
+/// off clean up even when the backup file is gone.
+pub fn leftover(reg: &dyn Registry) -> bool {
+    let verb = VERB_CLASSES
+        .iter()
+        .any(|class| command_is_ours(reg, &verb_command_key(class)));
+    let win_e = command_is_ours(
+        reg,
+        &classes_key(&format!(r"CLSID\{WIN_E_CLSID}\shell\opennewwindow\command")),
+    );
+    let legacy_folder = LEGACY_FOLDER_VERBS.iter().any(|verb| {
+        let key = classes_key(&format!(r"Folder\shell\{verb}\command"));
+        command_is_ours(reg, &key)
+            || reg
+                .read(&key, "DelegateExecute")
+                .ok()
+                .flatten()
+                .and_then(|v| v.as_sz())
+                .is_some_and(|id| id.eq_ignore_ascii_case(ARKE_CLSID))
+    });
+    let legacy_class = reg
+        .read(&com_class_key(), "")
+        .ok()
+        .flatten()
+        .is_some_and(|v| com_class_spec(Path::new("tetra.exe")).pattern.matches(&v));
+    verb || win_e || legacy_folder || legacy_class
 }
 
 /// The keys of a value Arke manages that may go once empty: from the value's key up to, but not
@@ -738,28 +931,24 @@ fn delete_empty(reg: &dyn Registry, mut keys: Vec<String>) -> Result<(), Error> 
     Ok(())
 }
 
-/// Whether any folder verb or Win+E is registered to start `exe`. Removing one copy of Arke hands
-/// folders back only when they are this copy's: another copy keeps what it registered.
+/// Whether Tetra's verb, an older Tetra's folder verbs, or Win+E is registered to start
+/// `exe`. Removing one copy of Tetra hands folders back only when they are this copy's:
+/// another copy keeps what it registered.
 pub fn handled_by(reg: &dyn Registry, exe: &Path) -> bool {
-    FOLDER_VERBS
+    VERB_CLASSES
         .iter()
-        .map(|verb| classes_key(&format!(r"Folder\shell\{verb}\command")))
+        .map(|class| verb_command_key(class))
+        .chain(
+            LEGACY_FOLDER_VERBS
+                .iter()
+                .map(|verb| classes_key(&format!(r"Folder\shell\{verb}\command"))),
+        )
         .chain(std::iter::once(classes_key(&format!(
             r"CLSID\{WIN_E_CLSID}\shell\opennewwindow\command"
         ))))
         .filter_map(|key| reg.read(&key, "").ok().flatten().and_then(|v| v.as_sz()))
         .filter_map(|command| registered_exe(&command))
         .any(|path| same_exe(&path, exe))
-}
-
-/// Whether the folder verbs call Arke over COM now (`DelegateExecute` is Arke's class id).
-pub fn uses_com(reg: &dyn Registry) -> bool {
-    let key = classes_key(&format!(r"Folder\shell\{}\command", FOLDER_VERBS[0]));
-    reg.read(&key, "DelegateExecute")
-        .ok()
-        .flatten()
-        .and_then(|v| v.as_sz())
-        .is_some_and(|id| id.eq_ignore_ascii_case(ARKE_CLSID))
 }
 
 /// The same exe: the same path without case, or the same file through a link. Scoop registers
@@ -775,69 +964,47 @@ fn same_exe(a: &Path, b: &Path) -> bool {
         )
 }
 
-/// Who handles each command Arke can register, one line each, for problem reports: Win+E and the
-/// folder verbs, whether the command is this exe's, another Arke's or another program's, and whether
-/// `DelegateExecute` is empty (otherwise the shell's own handler wins over the command). Only reads.
-/// Gives exe file names, never paths.
+/// Who handles folders, drives and Win+E, one line each, for problem reports: each class's
+/// default verb and who Tetra's verb there starts, Win+E, and whether an older Tetra's
+/// per-user COM class is still registered. Only reads. Gives exe file names, never paths.
 pub fn describe(reg: &dyn Registry, exe: &Path) -> Vec<String> {
     let read = |key: &str, value: &str| reg.read(key, value).ok().flatten().and_then(|v| v.as_sz());
-    let mut keys: Vec<(String, String)> = FOLDER_VERBS
+    let who = |command: Option<String>| match (
+        command.as_deref(),
+        command.as_deref().and_then(registered_exe),
+    ) {
+        (None, _) => "not set".to_string(),
+        (_, Some(path)) if path == exe => "this Tetra".to_string(),
+        (_, Some(path)) => format!("another exe ({})", exe_file_name(&path)),
+        (Some(_), None) => "another program".to_string(),
+    };
+    let mut lines: Vec<String> = VERB_CLASSES
         .iter()
-        .map(|verb| {
-            (
-                format!("folder {verb}"),
-                classes_key(&format!(r"Folder\shell\{verb}\command")),
+        .map(|class| {
+            let default = read(&shell_key(class), "");
+            let default = default.as_deref().unwrap_or("not set (File Explorer)");
+            format!(
+                "- {class}: default verb {default}, Tetra verb {}",
+                who(read(&verb_command_key(class), ""))
             )
         })
         .collect();
-    keys.push((
-        "Win+E".into(),
-        classes_key(&format!(r"CLSID\{WIN_E_CLSID}\shell\opennewwindow\command")),
+    lines.push(format!(
+        "- Win+E: {}",
+        who(read(
+            &classes_key(&format!(r"CLSID\{WIN_E_CLSID}\shell\opennewwindow\command")),
+            ""
+        ))
     ));
-    keys.into_iter()
-        .map(|(label, key)| {
-            let command = read(&key, "");
-            let who = match (
-                command.as_deref(),
-                command.as_deref().and_then(registered_exe),
-            ) {
-                (None, _) => "not set (File Explorer)".to_string(),
-                (_, Some(path)) if path == exe => "this Tetra".to_string(),
-                (_, Some(path)) => format!(
-                    "another exe ({})",
-                    path.file_name()
-                        .map_or_default(|n| n.to_string_lossy().into_owned())
-                ),
-                (Some(_), None) => "another program".to_string(),
-            };
-            let delegate = match read(&key, "DelegateExecute").as_deref() {
-                None => "no DelegateExecute",
-                Some("") => "DelegateExecute empty",
-                Some(id) if id.eq_ignore_ascii_case(ARKE_CLSID) => {
-                    "DelegateExecute Tetra's COM class"
-                }
-                Some(_) => "DelegateExecute set (the shell's own handler runs)",
-            };
-            format!("- {label}: {who}, {delegate}")
-        })
-        .chain(std::iter::once({
-            let server = read(
-                &classes_key(&format!(r"CLSID\{ARKE_CLSID}\LocalServer32")),
-                "",
-            );
-            let who = match server.as_deref().and_then(|text| command_exe(text, "")) {
-                None if server.is_none() => "not registered".to_string(),
-                None => "another program".to_string(),
-                Some(path) if path == exe => "this Tetra".to_string(),
-                Some(path) => format!(
-                    "another exe ({})",
-                    path.file_name()
-                        .map_or_default(|n| n.to_string_lossy().into_owned())
-                ),
-            };
-            format!("- COM class: {who}")
-        }))
-        .collect()
+    let server = read(&com_class_key(), "");
+    let who = match server.as_deref().and_then(|text| command_exe(text, "")) {
+        None if server.is_none() => "not registered".to_string(),
+        None => "another program".to_string(),
+        Some(path) if path == exe => "this Tetra".to_string(),
+        Some(path) => format!("another exe ({})", exe_file_name(&path)),
+    };
+    lines.push(format!("- per-user COM class (legacy): {who}"));
+    lines
 }
 
 /// A [`Registry`] in memory, for tests.
@@ -985,17 +1152,16 @@ impl BackupStore for FileBackup {
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(err) => return Err(Error::Backup(err.to_string())),
         };
-        if let Ok(backup) = serde_json::from_slice::<Backup>(&bytes) {
-            return Ok(Some(backup));
+        match serde_json::from_slice::<Backup>(&bytes) {
+            Ok(backup) => Ok(Some(backup)),
+            Err(err) => {
+                // The originals are unknown. Keep the file where it is: apply and restore refuse
+                // on this error, so neither can overwrite it or the values it describes.
+                let message = format!("{}: {err}", self.0.display());
+                log::warn!("unreadable folder handler backup left in place: {message}");
+                Err(Error::Backup(message))
+            }
         }
-        // Unreadable: keep it for the user and carry on as if there were none.
-        let aside = self.0.with_extension("json.bad");
-        log::warn!(
-            "unreadable folder handler backup, moved to {}",
-            aside.display()
-        );
-        let _ = std::fs::rename(&self.0, aside);
-        Ok(None)
     }
 
     fn save(&self, backup: &Backup) -> Result<(), Error> {
@@ -1018,14 +1184,21 @@ impl BackupStore for FileBackup {
     }
 }
 
-#[cfg(test)]
+// Registry keys, `C:\` commands and junctions: only Windows has what these tests describe.
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
 
     const EXE: &str = r"C:\Apps\Tetra\tetra.exe";
+    const DIR_SHELL: &str = r"Software\Classes\Directory\shell";
+    const DIR_VERB: &str = r"Software\Classes\Directory\shell\Tetra";
+    const DIR_CMD: &str = r"Software\Classes\Directory\shell\Tetra\command";
+    const DRIVE_SHELL: &str = r"Software\Classes\Drive\shell";
+    const DRIVE_CMD: &str = r"Software\Classes\Drive\shell\Tetra\command";
+    const WIN_E_CMD: &str = r"Software\Classes\CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\shell\opennewwindow\command";
+    // The old registration, for migration tests.
     const OPEN_CMD: &str = r"Software\Classes\Folder\shell\open\command";
     const EXPLORE_CMD: &str = r"Software\Classes\Folder\shell\explore\command";
-    const WIN_E_CMD: &str = r"Software\Classes\CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\shell\opennewwindow\command";
     const STOCK_DELEGATE: &str = "{11dbb47c-a525-400b-9e80-a54615a090c0}";
     const COM_SERVER: &str =
         r"Software\Classes\CLSID\{B7E4A1C2-9D30-4F58-8A16-3C5E7D90B214}\LocalServer32";
@@ -1034,193 +1207,64 @@ mod tests {
         Path::new(EXE)
     }
 
-    /// Problem reports say who handles Win+E and the folder verbs, by exe name only.
-    #[test]
-    fn describes_who_handles_each_command() {
-        let reg = MemoryRegistry::default();
-        assert_eq!(
-            describe(&reg, exe()),
-            [
-                "- folder open: not set (File Explorer), no DelegateExecute",
-                "- folder explore: not set (File Explorer), no DelegateExecute",
-                "- Win+E: not set (File Explorer), no DelegateExecute",
-                "- COM class: not registered",
-            ]
-        );
-        reg.put(OPEN_CMD, "", &format!(r#""{EXE}" "%1""#));
-        reg.put(OPEN_CMD, "DelegateExecute", "");
-        reg.put(
-            EXPLORE_CMD,
-            "",
-            r#""C:\Users\me\Downloads\arke-0.2.0.exe" "%1""#,
-        );
-        reg.put(EXPLORE_CMD, "DelegateExecute", STOCK_DELEGATE);
-        reg.put(WIN_E_CMD, "", r#""C:\Files\Files.App.Launcher.exe""#);
-        reg.put(WIN_E_CMD, "DelegateExecute", "");
-        reg.put(COM_SERVER, "", &format!(r#""{EXE}""#));
-        assert_eq!(
-            describe(&reg, exe()),
-            [
-                "- folder open: this Tetra, DelegateExecute empty",
-                "- folder explore: another exe (arke-0.2.0.exe), DelegateExecute set (the shell's own handler runs)",
-                "- Win+E: another program, DelegateExecute empty",
-                "- COM class: this Tetra",
-            ]
-        );
-    }
-
-    /// What the COM class starts is told with one read (for the startup log): this exe, another
-    /// copy that is still there, nothing, an exe that is gone, or a value Arke doesn't write
-    /// (#750, #793). Whether a file exists is only asked about another exe.
-    #[test]
-    fn tells_what_the_com_registration_starts() {
-        let reg = MemoryRegistry::default();
-        let asked = Mutex::new(Vec::new());
-        let exists = |present: bool| {
-            let asked = &asked;
-            move |path: &Path| {
-                asked.lock().push(path.to_path_buf());
-                present
-            }
-        };
-        let check = |present: bool| com_server(&reg, exe(), &exists(present)).unwrap();
-
-        assert_eq!(check(true), ComServer::Missing);
-        reg.put(COM_SERVER, "", &format!(r#""{}""#, EXE.to_uppercase()));
-        assert_eq!(check(false), ComServer::This);
-        assert!(asked.lock().is_empty(), "this exe needs no file check");
-
-        let other = r"D:\Tools\tetra-0.11.0.exe";
-        reg.put(COM_SERVER, "", &format!(r#""{other}""#));
-        assert_eq!(check(true), ComServer::Other(PathBuf::from(other)));
-        assert_eq!(check(false), ComServer::Gone(PathBuf::from(other)));
-
-        for broken in [
-            RegValue::sz(EXE),
-            RegValue::sz(r#""C:\Apps\Other\other.exe""#),
-            RegValue {
-                kind: 2,
-                ..RegValue::sz(&format!(r#""{EXE}""#))
-            },
-        ] {
-            reg.put_raw(COM_SERVER, "", broken);
-            assert_eq!(check(true), ComServer::Broken);
-        }
-    }
-
-    /// The repair deletes the broken value and writes the class again for this exe; the backup
-    /// doesn't keep the broken value as the one to put back, so turning off still leaves nothing.
-    #[test]
-    fn repairs_a_broken_com_registration_without_backing_it_up() {
-        let reg = MemoryRegistry::default();
-        let backup = MemoryBackup::default();
-        apply(&reg, &backup, Path::new(r"D:\Gone\tetra.exe")).unwrap();
-        reg.put_raw(
-            COM_SERVER,
-            "",
-            RegValue {
-                kind: 2,
-                ..RegValue::sz(r"%LOCALAPPDATA%\Gone\arke.exe")
-            },
-        );
-        reg.put(COM_SERVER, "Leftover", "x");
-
-        let done = repair_com_class(&reg, &backup, exe()).unwrap();
-        assert_eq!(done.written, 1);
-        assert_eq!(reg.text(COM_SERVER, "").unwrap(), format!(r#""{EXE}""#));
-        let entry = backup
-            .load()
-            .unwrap()
-            .unwrap()
-            .entries
-            .into_iter()
-            .find(|e| e.key == COM_SERVER)
-            .unwrap();
-        assert_eq!(entry.prior, None, "the broken value is not one to put back");
-
-        reg.delete_value(COM_SERVER, "Leftover").unwrap();
-        restore(&reg, &backup).unwrap();
-        assert!(reg.snapshot().is_empty(), "{:?}", reg.snapshot());
-    }
-
-    #[test]
-    fn knows_whose_folder_handler_it_is() {
-        let reg = MemoryRegistry::default();
-        assert!(!handled_by(&reg, exe()));
-        // Another copy of Arke registered itself.
-        reg.put(OPEN_CMD, "", r#""C:\Users\me\Tools\arke.exe" "%1""#);
-        assert!(!handled_by(&reg, exe()));
-        // Win+E alone is enough, and case doesn't matter.
-        reg.put(WIN_E_CMD, "", &format!("\"{}\" --home", EXE.to_uppercase()));
-        assert!(handled_by(&reg, exe()));
-    }
-
-    /// Scoop registers through its `current` junction and runs the uninstall from the version
-    /// folder: the same exe, so "Remove Arke" hands folders back to File Explorer.
-    #[test]
-    fn a_registration_through_a_junction_is_this_exe() {
-        let tmp_dir = tempfile::tempdir().unwrap();
-        let base = tmp_dir.path().to_path_buf();
-        let version = base.join("0.8.0");
-        std::fs::create_dir_all(&version).unwrap();
-        std::fs::write(version.join("arke.exe"), b"x").unwrap();
-        let current = base.join("current");
-        let linked = std::process::Command::new("cmd")
-            .args(["/c", "mklink", "/J"])
-            .arg(&current)
-            .arg(&version)
-            .output()
-            .is_ok_and(|o| o.status.success());
-        assert!(linked, "junction");
-        let reg = MemoryRegistry::default();
-        reg.put(
-            OPEN_CMD,
-            "",
-            &cmd(&current.join("arke.exe").display().to_string()),
-        );
-        let mine = handled_by(&reg, &version.join("arke.exe"));
-        let other = handled_by(&reg, &base.join("other").join("arke.exe"));
-        let _ = std::fs::remove_dir(&current);
-        assert!(mine);
-        assert!(!other);
-    }
-
     fn cmd(exe: &str) -> String {
         format!(r#""{exe}" "%1""#)
     }
 
+    fn drive_cmd(exe: &str) -> String {
+        format!(r#""{exe}" "%1\\""#)
+    }
+
+    /// What an older Tetra registered, with its backup: the `Folder` verbs (in COM mode) and
+    /// the per-user COM class, over whatever was there before.
+    fn apply_legacy(reg: &MemoryRegistry, backup: &MemoryBackup, exe: &Path) {
+        apply_specs(reg, backup, &legacy_specs(exe)).unwrap();
+        reg.put(OPEN_CMD, "DelegateExecute", ARKE_CLSID);
+        reg.put(EXPLORE_CMD, "DelegateExecute", ARKE_CLSID);
+        // The backup the old build saved names the delegate pattern, as this one does.
+        let mut saved = backup.load().unwrap().unwrap();
+        for entry in &mut saved.entries {
+            if entry.value == "DelegateExecute" {
+                entry.ours = Pattern::Delegate;
+            }
+        }
+        backup.save(&saved).unwrap();
+    }
+
     #[test]
-    fn writes_the_folder_verbs_and_win_e_and_nothing_else() {
+    fn writes_tetras_own_verb_and_nothing_else() {
         let reg = MemoryRegistry::default();
         let backup = MemoryBackup::default();
         let applied = apply(&reg, &backup, exe()).unwrap();
         assert_eq!(
             applied,
             Applied {
-                written: 7,
+                written: 8,
                 repaired: 0,
-                dropped: 0
+                dropped: 0,
+                migrated: 0
             }
         );
-        for key in [OPEN_CMD, EXPLORE_CMD] {
-            assert_eq!(reg.text(key, "").unwrap(), cmd(EXE));
-            assert_eq!(reg.text(key, "DelegateExecute").as_deref(), Some(""));
-        }
+        assert_eq!(reg.text(DIR_SHELL, "").as_deref(), Some("Tetra"));
+        assert_eq!(reg.text(DIR_VERB, "").as_deref(), Some("Tetra"));
+        assert_eq!(reg.text(DIR_CMD, "").unwrap(), cmd(EXE));
+        assert_eq!(reg.text(DRIVE_SHELL, "").as_deref(), Some("Tetra"));
+        // A drive's %1 is C:\ — the doubled backslash keeps the closing quote a quote.
+        assert_eq!(reg.text(DRIVE_CMD, "").unwrap(), drive_cmd(EXE));
         assert_eq!(
             reg.text(WIN_E_CMD, "").as_deref(),
             Some(r#""C:\Apps\Tetra\tetra.exe" --home"#)
         );
-        assert_eq!(reg.text(WIN_E_CMD, "DelegateExecute").as_deref(), Some(""));
-        for (key, _, _) in reg.snapshot() {
+        for (key, name, _) in reg.snapshot() {
             assert!(
-                key.starts_with(r"software\classes\folder")
-                    || key.starts_with(r"software\classes\clsid"),
-                "{key} is outside the Folder verbs and the Win+E class"
+                !key.contains(r"\folder"),
+                "the Folder class is never touched: {key}"
             );
             assert!(
-                !key.contains(r"\directory") && !key.contains(r"\drive"),
-                "Directory and Drive stay untouched"
+                name != "delegateexecute" || key.contains("52205fd8"),
+                "no DelegateExecute outside Win+E: {key} {name}"
             );
+            assert!(!key.contains("b7e4a1c2"), "no per-user COM class: {key}");
         }
     }
 
@@ -1228,20 +1272,17 @@ mod tests {
     fn win_e_is_left_to_file_explorer_unless_asked_for() {
         let reg = MemoryRegistry::default();
         let backup = MemoryBackup::default();
-        // Someone had their own Win+E command before Arke.
+        // Someone had their own Win+E command before Tetra.
         reg.put(WIN_E_CMD, "", r#""D:\Other\fm.exe""#);
         let applied = apply_scoped(&reg, &backup, exe(), false).unwrap();
-        assert_eq!(
-            applied.written, 5,
-            "only the folder verbs and the COM class"
-        );
+        assert_eq!(applied.written, 6, "only Tetra's verb on both classes");
         assert_eq!(
             reg.text(WIN_E_CMD, "").as_deref(),
             Some(r#""D:\Other\fm.exe""#)
         );
         assert_eq!(reg.text(WIN_E_CMD, "DelegateExecute"), None);
 
-        // Turned on, then off again: the other program's Win+E is back, the folder verbs stay.
+        // Turned on, then off again: the other program's Win+E is back, the verb stays.
         apply_scoped(&reg, &backup, exe(), true).unwrap();
         assert_eq!(
             reg.text(WIN_E_CMD, "").as_deref(),
@@ -1255,19 +1296,19 @@ mod tests {
             Some(r#""D:\Other\fm.exe""#)
         );
         assert_eq!(reg.text(WIN_E_CMD, "DelegateExecute"), None);
-        assert_eq!(reg.text(OPEN_CMD, "").unwrap(), cmd(EXE));
+        assert_eq!(reg.text(DIR_CMD, "").unwrap(), cmd(EXE));
 
-        // Turning "Open folders in Arke" off afterwards still puts everything back.
+        // Turning "Open folders in Tetra" off afterwards still puts everything back.
         restore(&reg, &backup).unwrap();
         assert_eq!(
             reg.text(WIN_E_CMD, "").as_deref(),
             Some(r#""D:\Other\fm.exe""#)
         );
-        assert_eq!(reg.text(OPEN_CMD, ""), None);
+        assert_eq!(reg.text(DIR_CMD, ""), None);
     }
 
     #[test]
-    fn win_e_keys_arke_created_are_removed_when_it_is_turned_off() {
+    fn win_e_keys_tetra_created_are_removed_when_it_is_turned_off() {
         let reg = MemoryRegistry::default();
         let backup = MemoryBackup::default();
         apply(&reg, &backup, exe()).unwrap();
@@ -1284,7 +1325,7 @@ mod tests {
     }
 
     #[test]
-    fn release_file_names_count_as_arke() {
+    fn release_file_names_count_as_tetra() {
         for name in [
             "tetra.exe",
             "Tetra.exe",
@@ -1298,6 +1339,8 @@ mod tests {
             "fm.exe",
             "arke.exe",
             "tetra-indexd.exe",
+            "tetra-fork.exe",
+            "tetra-tools.exe",
             "arkeology.exe",
             "tetra-0.1.1.txt",
         ] {
@@ -1317,16 +1360,16 @@ mod tests {
     }
 
     #[test]
-    fn an_older_arke_saved_as_the_previous_value_is_not_put_back() {
+    fn an_older_tetra_saved_as_the_previous_value_is_not_put_back() {
         let reg = MemoryRegistry::default();
         let backup = MemoryBackup::default();
-        // What an older build left: its own command recorded as the value before Arke.
+        // What an older build left: its own command recorded as the value before Tetra.
         let old = r#""D:\dist\tetra-0.2.0-nightly.20261112.exe" "%1""#;
         backup
             .save(&Backup {
                 version: 1,
                 entries: vec![BackupEntry {
-                    key: OPEN_CMD.into(),
+                    key: DIR_CMD.into(),
                     value: String::new(),
                     ours: Pattern::Command(r#" "%1""#.into()),
                     prior: Some(RegValue::sz(old)),
@@ -1334,51 +1377,9 @@ mod tests {
                 created_keys: Vec::new(),
             })
             .unwrap();
-        reg.put(OPEN_CMD, "", &cmd(r"C:\Apps\tetra-0.1.1.exe"));
+        reg.put(DIR_CMD, "", &cmd(r"C:\Apps\tetra-0.1.1.exe"));
         restore(&reg, &backup).unwrap();
-        assert_eq!(
-            reg.text(OPEN_CMD, ""),
-            None,
-            "neither Arke's command is left"
-        );
-    }
-
-    #[test]
-    fn keys_left_empty_are_removed_even_without_a_record_of_creating_them() {
-        let reg = MemoryRegistry::default();
-        let backup = MemoryBackup::default();
-        // An older build created the keys; the backup it left only knows another Arke's values.
-        let old_home = r#""D:\dist\tetra-test.exe" --home"#;
-        reg.put(WIN_E_CMD, "", old_home);
-        reg.put(OPEN_CMD, "", &cmd(r"D:\dist\tetra-test.exe"));
-        reg.put(OPEN_CMD, "DelegateExecute", STOCK_DELEGATE);
-        reg.put(
-            r"Software\Classes\Folder\shell\open",
-            "MultiSelectModel",
-            "Document",
-        );
-        apply_scoped(&reg, &backup, exe(), true).unwrap();
-        apply_scoped(&reg, &backup, exe(), false).unwrap();
-        assert!(
-            reg.snapshot()
-                .iter()
-                .all(|(key, _, _)| !key.contains("52205fd8")),
-            "no empty Win+E key hides the one Windows ships: {:?}",
-            reg.snapshot()
-        );
-        restore(&reg, &backup).unwrap();
-        assert_eq!(reg.text(OPEN_CMD, ""), None);
-        assert_eq!(
-            reg.text(OPEN_CMD, "DelegateExecute").as_deref(),
-            Some(STOCK_DELEGATE),
-            "the value from before Arke is back"
-        );
-        assert_eq!(
-            reg.text(r"Software\Classes\Folder\shell\open", "MultiSelectModel")
-                .as_deref(),
-            Some("Document"),
-            "other values and their keys stay"
-        );
+        assert_eq!(reg.text(DIR_CMD, ""), None, "neither Tetra command is left");
     }
 
     #[test]
@@ -1394,19 +1395,21 @@ mod tests {
         assert!(backup.load().unwrap().is_none(), "backup removed");
     }
 
+    /// The previous default verbs and a foreign verb named Tetra come back exactly; keys
+    /// Tetra created go, keys that were there stay.
     #[test]
-    fn restore_puts_back_what_another_file_manager_had_set() {
+    fn restore_puts_back_the_previous_default_verbs() {
         let reg = MemoryRegistry::default();
         let backup = MemoryBackup::default();
-        // Another file manager registered the same verbs (with a non-empty delegate on one).
-        reg.put(OPEN_CMD, "", &cmd(r"D:\Other\fm.exe"));
-        reg.put(OPEN_CMD, "DelegateExecute", STOCK_DELEGATE);
-        reg.put(EXPLORE_CMD, "", &cmd(r"D:\Other\fm.exe"));
+        // Another program's verb named Tetra is the Directory default already.
+        reg.put(DIR_SHELL, "", "Tetra");
+        reg.put(DRIVE_SHELL, "", "explore");
+        reg.put(DIR_CMD, "", &cmd(r"D:\Other\fm.exe"));
         reg.put(WIN_E_CMD, "", r#""D:\Other\fm.exe""#);
-        reg.make_key(r"Software\Classes\Folder");
         let before = reg.snapshot();
         apply(&reg, &backup, exe()).unwrap();
-        assert_ne!(reg.snapshot(), before);
+        assert_eq!(reg.text(DIR_SHELL, "").as_deref(), Some("Tetra"));
+        assert_eq!(reg.text(DIR_CMD, "").unwrap(), cmd(EXE));
         restore(&reg, &backup).unwrap();
         assert_eq!(reg.snapshot(), before, "exactly the state before");
     }
@@ -1419,17 +1422,17 @@ mod tests {
         };
         let reg = MemoryRegistry::default();
         let backup = MemoryBackup::default();
-        reg.put_raw(OPEN_CMD, "DelegateExecute", dword.clone());
+        reg.put_raw(DIR_SHELL, "", dword.clone());
         apply(&reg, &backup, exe()).unwrap();
         restore(&reg, &backup).unwrap();
-        assert_eq!(reg.read(OPEN_CMD, "DelegateExecute").unwrap(), Some(dword));
+        assert_eq!(reg.read(DIR_SHELL, "").unwrap(), Some(dword));
     }
 
     #[test]
     fn applying_twice_writes_nothing_the_second_time() {
         let reg = MemoryRegistry::default();
         let backup = MemoryBackup::default();
-        reg.put(OPEN_CMD, "DelegateExecute", STOCK_DELEGATE);
+        reg.put(DIR_SHELL, "", "open");
         apply(&reg, &backup, exe()).unwrap();
         let first = backup.load().unwrap();
         let writes = reg.writes();
@@ -1437,12 +1440,8 @@ mod tests {
         assert_eq!(again, Applied::default());
         assert_eq!(reg.writes(), writes, "no registry writes");
         assert_eq!(backup.load().unwrap(), first, "the originals are kept");
-        // The original survives any number of applies.
         restore(&reg, &backup).unwrap();
-        assert_eq!(
-            reg.text(OPEN_CMD, "DelegateExecute").as_deref(),
-            Some(STOCK_DELEGATE)
-        );
+        assert_eq!(reg.text(DIR_SHELL, "").as_deref(), Some("open"));
     }
 
     #[test]
@@ -1455,20 +1454,25 @@ mod tests {
         assert_eq!(
             applied,
             Applied {
-                written: 4,
-                repaired: 4,
-                dropped: 0
+                written: 3,
+                repaired: 3,
+                dropped: 0,
+                migrated: 0
             }
         );
         assert_eq!(
-            reg.text(EXPLORE_CMD, "").unwrap(),
+            reg.text(DIR_CMD, "").unwrap(),
             cmd(r"E:\Portable\tetra.exe")
+        );
+        assert_eq!(
+            reg.text(DRIVE_CMD, "").unwrap(),
+            drive_cmd(r"E:\Portable\tetra.exe")
         );
         assert_eq!(
             reg.text(WIN_E_CMD, "").as_deref(),
             Some(r#""E:\Portable\tetra.exe" --home"#)
         );
-        // The repair did not turn Arke's old command into the "original".
+        // The repair did not turn Tetra's old command into the "original".
         restore(&reg, &backup).unwrap();
         assert!(reg.snapshot().is_empty(), "{:?}", reg.snapshot());
     }
@@ -1477,123 +1481,193 @@ mod tests {
     fn a_partial_state_is_completed_and_still_restores() {
         let reg = MemoryRegistry::default();
         let backup = MemoryBackup::default();
-        reg.put(EXPLORE_CMD, "", &cmd(r"D:\Other\fm.exe"));
+        reg.put(DIR_SHELL, "", "open");
         let before = reg.snapshot();
         apply(&reg, &backup, exe()).unwrap();
         // Some of it went missing again (an interrupted run, a cleanup tool).
         reg.delete_value(WIN_E_CMD, "DelegateExecute").unwrap();
-        reg.delete_value(OPEN_CMD, "").unwrap();
+        reg.delete_value(DIR_SHELL, "").unwrap();
         let fixed = apply(&reg, &backup, exe()).unwrap();
         assert_eq!(fixed.written, 2);
-        assert_eq!(reg.text(WIN_E_CMD, "DelegateExecute").as_deref(), Some(""));
-        assert_eq!(reg.text(OPEN_CMD, "").unwrap(), cmd(EXE));
+        assert_eq!(reg.text(DIR_SHELL, "").as_deref(), Some("Tetra"));
         restore(&reg, &backup).unwrap();
         assert_eq!(reg.snapshot(), before);
     }
 
-    /// COM mode points the folder verbs at Arke's class; switching modes either way never takes
-    /// Arke's own empty value or class id for what was there before, and turning off removes the
-    /// class with the rest (#340).
+    /// Migration: an older Tetra's registration, with its backup, is put back to what was
+    /// there before it and Tetra's own verb is registered instead; turning off afterwards
+    /// restores the state from before either registration.
     #[test]
-    fn com_mode_delegates_to_arkes_class_and_restores_cleanly() {
+    fn an_older_registration_is_migrated_from_its_backup() {
         let reg = MemoryRegistry::default();
         let backup = MemoryBackup::default();
+        // Before any Tetra: another file manager held the Folder verbs and the class.
+        reg.put(OPEN_CMD, "", &cmd(r"D:\Other\fm.exe"));
         reg.put(OPEN_CMD, "DelegateExecute", STOCK_DELEGATE);
+        reg.put(EXPLORE_CMD, "", &cmd(r"D:\Other\fm.exe"));
+        reg.put(COM_SERVER, "", r#""D:\Other\fm.exe""#);
+        reg.put(DIR_SHELL, "", "open");
         let before = reg.snapshot();
-        apply_mode(&reg, &backup, exe(), true, VerbMode::Command).unwrap();
-        assert_eq!(reg.text(COM_SERVER, "").unwrap(), format!(r#""{EXE}""#));
-        assert!(!uses_com(&reg));
-        let applied = apply_mode(&reg, &backup, exe(), true, VerbMode::Com).unwrap();
-        assert!(uses_com(&reg));
-        assert_eq!(applied.written, 2, "only the two DelegateExecute values");
-        assert_eq!(applied.repaired, 0);
-        for key in [OPEN_CMD, EXPLORE_CMD] {
-            assert_eq!(
-                reg.text(key, "DelegateExecute").as_deref(),
-                Some(ARKE_CLSID)
-            );
-            assert_eq!(reg.text(key, "").unwrap(), cmd(EXE));
-        }
-        assert_eq!(reg.text(WIN_E_CMD, "DelegateExecute").as_deref(), Some(""));
-        apply_mode(&reg, &backup, exe(), true, VerbMode::Command).unwrap();
-        apply_mode(&reg, &backup, exe(), true, VerbMode::Com).unwrap();
-        let saved = backup.load().unwrap().unwrap();
-        let open = saved
-            .entries
-            .iter()
-            .find(|e| e.key == OPEN_CMD && e.value == "DelegateExecute")
-            .unwrap();
-        assert_eq!(open.prior, Some(RegValue::sz(STOCK_DELEGATE)));
-        restore(&reg, &backup).unwrap();
-        assert_eq!(reg.snapshot(), before);
-    }
+        apply_legacy(&reg, &backup, Path::new(r"C:\Old\tetra.exe"));
+        assert_eq!(reg.text(OPEN_CMD, "").unwrap(), cmd(r"C:\Old\tetra.exe"));
 
-    /// The COM class goes in on its own, backed up, without touching the folder verbs; COM mode
-    /// then writes the verbs straight to Arke's class id, and turning off restores it all (#540).
-    #[test]
-    fn the_com_class_is_registered_before_the_folder_verbs() {
-        let reg = MemoryRegistry::default();
-        let backup = MemoryBackup::default();
-        reg.put(OPEN_CMD, "DelegateExecute", STOCK_DELEGATE);
-        let before = reg.snapshot();
-        let class = register_com_class(&reg, &backup, exe()).unwrap();
-        assert_eq!(class.written, 1);
-        assert_eq!(reg.text(COM_SERVER, "").unwrap(), format!(r#""{EXE}""#));
+        let applied = apply_scoped(&reg, &backup, exe(), false).unwrap();
+        assert!(applied.migrated > 0, "the old registration was undone");
+        assert_eq!(
+            reg.text(OPEN_CMD, "").as_deref(),
+            Some(cmd(r"D:\Other\fm.exe").as_str()),
+            "the Folder verb is the other program's again"
+        );
         assert_eq!(
             reg.text(OPEN_CMD, "DelegateExecute").as_deref(),
-            Some(STOCK_DELEGATE),
-            "the folder verbs are not touched"
+            Some(STOCK_DELEGATE)
         );
-        assert_eq!(reg.text(OPEN_CMD, ""), None);
-        assert_eq!(reg.text(EXPLORE_CMD, "DelegateExecute"), None);
+        assert_eq!(
+            reg.text(COM_SERVER, "").as_deref(),
+            Some(r#""D:\Other\fm.exe""#),
+            "the per-user COM class is put back, not Tetra's"
+        );
+        assert_eq!(reg.text(DIR_SHELL, "").as_deref(), Some("Tetra"));
+        assert_eq!(reg.text(DIR_CMD, "").unwrap(), cmd(EXE));
         let saved = backup.load().unwrap().unwrap();
         assert!(
-            saved.entries.iter().all(|e| e.key == COM_SERVER),
-            "only the class is backed up so far: {saved:?}"
+            saved.entries.iter().all(|e| !is_legacy(e)),
+            "the backup no longer records the old registration: {saved:?}"
         );
 
-        let writes = reg.writes();
-        let verbs = apply_mode(&reg, &backup, exe(), false, VerbMode::Com).unwrap();
-        assert_eq!(
-            verbs.written, 4,
-            "two commands and two DelegateExecute values"
-        );
-        assert_eq!(reg.writes() - writes, 4, "the class is not written again");
-        for key in [OPEN_CMD, EXPLORE_CMD] {
-            assert_eq!(
-                reg.text(key, "DelegateExecute").as_deref(),
-                Some(ARKE_CLSID)
-            );
-        }
         restore(&reg, &backup).unwrap();
-        assert_eq!(reg.snapshot(), before);
-
-        // The class alone, as left when the setting goes off right after it.
-        let reg = MemoryRegistry::default();
-        register_com_class(&reg, &backup, exe()).unwrap();
-        restore(&reg, &backup).unwrap();
-        assert!(reg.snapshot().is_empty(), "{:?}", reg.snapshot());
+        assert_eq!(reg.snapshot(), before, "exactly the state before either");
     }
 
-    /// Restore puts the commands back first and the class last, whatever the backup's order
-    /// (#540).
+    /// Migration without a backup (it was lost): only values recognisably Tetra's are
+    /// removed; another program's Folder handler, empty `DelegateExecute` included, stays.
     #[test]
-    fn values_are_put_back_commands_first_and_the_class_last() {
+    fn an_older_registration_without_a_backup_loses_only_tetras_values() {
+        let reg = MemoryRegistry::default();
+        let backup = MemoryBackup::default();
+        reg.put(OPEN_CMD, "", &cmd(r"C:\Old\tetra.exe"));
+        reg.put(OPEN_CMD, "DelegateExecute", ARKE_CLSID);
+        // Another program's explore verb, in the empty-delegate shape.
+        reg.put(EXPLORE_CMD, "", &cmd(r"D:\Other\fm.exe"));
+        reg.put(EXPLORE_CMD, "DelegateExecute", "");
+        reg.put(COM_SERVER, "", r#""C:\Old\tetra.exe""#);
+
+        let applied = apply_scoped(&reg, &backup, exe(), false).unwrap();
+        assert_eq!(applied.migrated, 3, "open command, its delegate, the class");
+        assert_eq!(reg.text(OPEN_CMD, ""), None);
+        assert_eq!(reg.text(OPEN_CMD, "DelegateExecute"), None);
+        assert_eq!(
+            reg.text(EXPLORE_CMD, "").as_deref(),
+            Some(cmd(r"D:\Other\fm.exe").as_str())
+        );
+        assert_eq!(
+            reg.text(EXPLORE_CMD, "DelegateExecute").as_deref(),
+            Some(""),
+            "the other program's empty DelegateExecute stays"
+        );
+        assert_eq!(reg.text(COM_SERVER, ""), None);
+        assert_eq!(reg.text(DIR_CMD, "").unwrap(), cmd(EXE));
+    }
+
+    /// Turning the setting off with an older registration still in place (migration never
+    /// ran) puts back what its backup recorded.
+    #[test]
+    fn restore_undoes_an_older_registration_from_its_backup() {
+        let reg = MemoryRegistry::default();
+        let backup = MemoryBackup::default();
+        reg.put(OPEN_CMD, "DelegateExecute", STOCK_DELEGATE);
+        let before = reg.snapshot();
+        apply_legacy(&reg, &backup, exe());
+        restore(&reg, &backup).unwrap();
+        assert_eq!(reg.snapshot(), before);
+    }
+
+    #[test]
+    fn restore_without_a_backup_removes_only_tetras_own_values() {
+        let reg = MemoryRegistry::default();
+        let backup = MemoryBackup::default();
+        apply(&reg, &backup, exe()).unwrap();
+        *backup.0.lock() = None;
+        // Someone else's verb in the same class is untouched.
+        reg.put(r"Software\Classes\Directory\shell\other\command", "", "x");
+        assert!(leftover(&reg));
+        let done = restore(&reg, &backup).unwrap();
+        assert!(!done.had_backup);
+        assert_eq!(reg.text(DIR_CMD, ""), None);
+        assert_eq!(
+            reg.text(DIR_SHELL, ""),
+            None,
+            "the default naming Tetra goes"
+        );
+        assert_eq!(reg.text(DRIVE_CMD, ""), None);
+        assert_eq!(
+            reg.text(r"Software\Classes\Directory\shell\other\command", "")
+                .as_deref(),
+            Some("x")
+        );
+        assert!(!leftover(&reg));
+        // Nothing to do at all is fine too.
+        restore(&MemoryRegistry::default(), &MemoryBackup::default()).unwrap();
+    }
+
+    /// Without a backup, a foreign verb named Tetra is not Tetra's: its command, label and
+    /// the default naming it stay.
+    #[test]
+    fn restore_without_a_backup_keeps_a_foreign_verb_named_tetra() {
+        let reg = MemoryRegistry::default();
+        reg.put(DIR_SHELL, "", "Tetra");
+        reg.put(DIR_VERB, "", "Tetra");
+        reg.put(DIR_CMD, "", &cmd(r"D:\Other\fm.exe"));
+        let before = reg.snapshot();
+        assert!(!leftover(&reg));
+        restore(&reg, &MemoryBackup::default()).unwrap();
+        assert_eq!(reg.snapshot(), before);
+    }
+
+    #[test]
+    fn something_changed_by_another_program_is_not_clobbered_on_restore() {
+        let reg = MemoryRegistry::default();
+        let backup = MemoryBackup::default();
+        apply(&reg, &backup, exe()).unwrap();
+        reg.put(DIR_CMD, "", &cmd(r"D:\Newer\fm.exe"));
+        let done = restore(&reg, &backup).unwrap();
+        assert_eq!(done.left_alone, 1);
+        assert_eq!(reg.text(DIR_CMD, "").unwrap(), cmd(r"D:\Newer\fm.exe"));
+        assert!(
+            reg.text(DRIVE_CMD, "").is_none(),
+            "the rest is still undone"
+        );
+    }
+
+    #[test]
+    fn a_foreign_change_after_apply_becomes_the_new_original() {
+        let reg = MemoryRegistry::default();
+        let backup = MemoryBackup::default();
+        apply(&reg, &backup, exe()).unwrap();
+        reg.put(DIR_SHELL, "", "open");
+        apply(&reg, &backup, exe()).unwrap();
+        assert_eq!(reg.text(DIR_SHELL, "").as_deref(), Some("Tetra"));
+        restore(&reg, &backup).unwrap();
+        assert_eq!(reg.text(DIR_SHELL, "").as_deref(), Some("open"));
+    }
+
+    /// Restore puts a class's `shell` default back before Tetra's verb goes, whatever order
+    /// the backup lists the entries in.
+    #[test]
+    fn values_are_put_back_shell_default_first_and_the_class_last() {
         let entry = |key: &str, value: &str| BackupEntry {
             key: key.into(),
             value: value.into(),
             ours: Pattern::Delegate,
             prior: None,
         };
-        // As this build saves them: the class first, each DelegateExecute before its command.
         let mut entries = vec![
             entry(COM_SERVER, ""),
+            entry(DIR_CMD, ""),
             entry(OPEN_CMD, "DelegateExecute"),
+            entry(DIR_SHELL, ""),
             entry(OPEN_CMD, ""),
-            entry(EXPLORE_CMD, "DelegateExecute"),
-            entry(EXPLORE_CMD, ""),
-            entry(WIN_E_CMD, "DelegateExecute"),
-            entry(WIN_E_CMD, ""),
+            entry(DRIVE_SHELL, ""),
         ];
         in_put_back_order(&mut entries);
         let order: Vec<(&str, &str)> = entries
@@ -1603,31 +1677,87 @@ mod tests {
         assert_eq!(
             order,
             [
+                (DIR_SHELL, ""),
+                (DRIVE_SHELL, ""),
+                (DIR_CMD, ""),
                 (OPEN_CMD, ""),
-                (EXPLORE_CMD, ""),
-                (WIN_E_CMD, ""),
                 (OPEN_CMD, "DelegateExecute"),
-                (EXPLORE_CMD, "DelegateExecute"),
-                (WIN_E_CMD, "DelegateExecute"),
                 (COM_SERVER, ""),
             ]
         );
     }
 
     #[test]
-    fn describes_the_com_class() {
+    fn knows_whose_folder_handler_it_is() {
         let reg = MemoryRegistry::default();
-        apply_mode(&reg, &MemoryBackup::default(), exe(), false, VerbMode::Com).unwrap();
-        let lines = describe(&reg, exe());
-        assert_eq!(
-            lines[0],
-            "- folder open: this Tetra, DelegateExecute Tetra's COM class"
+        assert!(!handled_by(&reg, exe()));
+        assert!(!leftover(&reg));
+        // Another copy of Tetra registered itself.
+        reg.put(DIR_CMD, "", &cmd(r"C:\Users\me\Tools\tetra.exe"));
+        assert!(!handled_by(&reg, exe()));
+        assert!(leftover(&reg));
+        // The drive verb alone is enough, and case doesn't matter.
+        reg.put(DRIVE_CMD, "", &drive_cmd(&EXE.to_uppercase()));
+        assert!(handled_by(&reg, exe()));
+    }
+
+    /// Scoop registers through its `current` junction and runs the uninstall from the version
+    /// folder: the same exe, so "Remove Tetra" hands folders back to File Explorer.
+    #[test]
+    fn a_registration_through_a_junction_is_this_exe() {
+        let tmp_dir = tempfile::tempdir().unwrap();
+        let base = tmp_dir.path().to_path_buf();
+        let version = base.join("0.8.0");
+        std::fs::create_dir_all(&version).unwrap();
+        std::fs::write(version.join("tetra.exe"), b"x").unwrap();
+        let current = base.join("current");
+        let linked = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .arg(&current)
+            .arg(&version)
+            .output()
+            .is_ok_and(|o| o.status.success());
+        assert!(linked, "junction");
+        let reg = MemoryRegistry::default();
+        reg.put(
+            DIR_CMD,
+            "",
+            &cmd(&current.join("tetra.exe").display().to_string()),
         );
-        assert_eq!(lines[3], "- COM class: this Tetra");
+        let mine = handled_by(&reg, &version.join("tetra.exe"));
+        let other = handled_by(&reg, &base.join("other").join("tetra.exe"));
+        let _ = std::fs::remove_dir(&current);
+        assert!(mine);
+        assert!(!other);
+    }
+
+    /// Problem reports say who handles folders, drives and Win+E, by exe name only.
+    #[test]
+    fn describes_who_handles_folders_and_drives() {
+        let reg = MemoryRegistry::default();
+        assert_eq!(
+            describe(&reg, exe()),
+            [
+                "- Directory: default verb not set (File Explorer), Tetra verb not set",
+                "- Drive: default verb not set (File Explorer), Tetra verb not set",
+                "- Win+E: not set",
+                "- per-user COM class (legacy): not registered",
+            ]
+        );
+        apply_scoped(&reg, &MemoryBackup::default(), exe(), true).unwrap();
+        assert_eq!(
+            describe(&reg, exe()),
+            [
+                "- Directory: default verb Tetra, Tetra verb this Tetra",
+                "- Drive: default verb Tetra, Tetra verb this Tetra",
+                "- Win+E: this Tetra",
+                "- per-user COM class (legacy): not registered",
+            ]
+        );
         reg.put(COM_SERVER, "", r#""D:\Old\tetra.exe""#);
         assert_eq!(
             describe(&reg, exe())[3],
-            "- COM class: another exe (tetra.exe)"
+            "- per-user COM class (legacy): another exe (tetra.exe)"
         );
     }
 
@@ -1635,13 +1765,13 @@ mod tests {
     fn a_backup_with_no_writes_after_it_restores_cleanly() {
         let reg = MemoryRegistry::default();
         let backup = MemoryBackup::default();
-        reg.put(OPEN_CMD, "DelegateExecute", STOCK_DELEGATE);
+        reg.put(DIR_SHELL, "", "open");
         let before = reg.snapshot();
         apply(&reg, &backup, exe()).unwrap();
         // As if the process died right after saving the backup: undo every write.
-        for spec in specs(exe(), true, VerbMode::Command) {
-            if spec.key == OPEN_CMD && spec.value == "DelegateExecute" {
-                reg.put(OPEN_CMD, "DelegateExecute", STOCK_DELEGATE);
+        for spec in specs(exe(), true) {
+            if spec.key == DIR_SHELL {
+                reg.put(DIR_SHELL, "", "open");
             } else {
                 reg.delete_value(&spec.key, spec.value).unwrap();
             }
@@ -1651,67 +1781,29 @@ mod tests {
     }
 
     #[test]
-    fn something_changed_by_another_program_is_not_clobbered_on_restore() {
-        let reg = MemoryRegistry::default();
-        let backup = MemoryBackup::default();
-        apply(&reg, &backup, exe()).unwrap();
-        reg.put(EXPLORE_CMD, "", &cmd(r"D:\Newer\fm.exe"));
-        let done = restore(&reg, &backup).unwrap();
-        assert_eq!(done.left_alone, 1);
-        assert_eq!(reg.text(EXPLORE_CMD, "").unwrap(), cmd(r"D:\Newer\fm.exe"));
-        assert!(reg.text(OPEN_CMD, "").is_none(), "the rest is still undone");
-    }
-
-    #[test]
-    fn a_foreign_change_after_apply_becomes_the_new_original() {
-        let reg = MemoryRegistry::default();
-        let backup = MemoryBackup::default();
-        apply(&reg, &backup, exe()).unwrap();
-        reg.put(OPEN_CMD, "", &cmd(r"D:\Newer\fm.exe"));
-        apply(&reg, &backup, exe()).unwrap();
-        restore(&reg, &backup).unwrap();
-        assert_eq!(reg.text(OPEN_CMD, "").unwrap(), cmd(r"D:\Newer\fm.exe"));
-    }
-
-    #[test]
-    fn restore_without_a_backup_removes_only_arkes_own_values() {
-        let reg = MemoryRegistry::default();
-        let backup = MemoryBackup::default();
-        apply(&reg, &backup, exe()).unwrap();
-        *backup.0.lock() = None;
-        // Someone else's verb in the same class is untouched.
-        reg.put(r"Software\Classes\Folder\shell\other\command", "", "x");
-        let done = restore(&reg, &backup).unwrap();
-        assert!(!done.had_backup);
-        let keys: Vec<String> = reg.snapshot().into_iter().map(|(k, _, _)| k).collect();
-        assert!(
-            keys.iter()
-                .all(|k| k.starts_with(r"software\classes\folder"))
-        );
-        assert!(keys.contains(&r"software\classes\folder\shell\other\command".into()));
-        assert!(reg.text(OPEN_CMD, "DelegateExecute").is_none());
-        assert!(reg.text(OPEN_CMD, "").is_none());
-        // Nothing to do at all is fine too.
-        restore(&MemoryRegistry::default(), &MemoryBackup::default()).unwrap();
-    }
-
-    #[test]
-    fn patterns_recognise_only_arke_commands() {
+    fn patterns_recognise_only_tetra_commands() {
         let cmd_pattern = Pattern::Command(r#" "%1""#.into());
         assert!(cmd_pattern.matches(&RegValue::sz(&cmd(r"C:\x y\Tetra.EXE"))));
         assert!(!cmd_pattern.matches(&RegValue::sz(&cmd(r"C:\x y\Arke.EXE"))));
         assert!(!cmd_pattern.matches(&RegValue::sz(&cmd(r"C:\x\other.exe"))));
-        assert!(!cmd_pattern.matches(&RegValue::sz(r#""C:\x\arke.exe" --home"#)));
-        assert!(!cmd_pattern.matches(&RegValue::sz(r"C:\x\arke.exe %1")));
+        assert!(!cmd_pattern.matches(&RegValue::sz(r#""C:\x\tetra.exe" --home"#)));
+        assert!(!cmd_pattern.matches(&RegValue::sz(r"C:\x\tetra.exe %1")));
+        let drive_pattern = Pattern::Command(r#" "%1\\""#.into());
+        assert!(drive_pattern.matches(&RegValue::sz(&drive_cmd(r"C:\x\Tetra.EXE"))));
+        assert!(!drive_pattern.matches(&RegValue::sz(&cmd(r"C:\x\Tetra.EXE"))));
         assert_eq!(
-            registered_exe(r#""C:\a\arke.exe" --home"#),
-            Some(PathBuf::from(r"C:\a\arke.exe"))
+            registered_exe(&drive_cmd(r"C:\a\tetra.exe")),
+            Some(PathBuf::from(r"C:\a\tetra.exe"))
+        );
+        assert_eq!(
+            registered_exe(r#""C:\a\tetra.exe" --home"#),
+            Some(PathBuf::from(r"C:\a\tetra.exe"))
         );
     }
 
     #[test]
     fn keys_outside_classes_are_refused() {
-        assert!(check_allowed(r"Software\Classes\Folder\shell").is_ok());
+        assert!(check_allowed(r"Software\Classes\Directory\shell").is_ok());
         assert!(check_allowed(r"Software\Microsoft\Windows\Run").is_err());
         assert!(check_allowed(r"Software\Classes").is_err());
         assert!(check_allowed(r"Software\ClassesEvil\x").is_err());
@@ -1719,23 +1811,83 @@ mod tests {
     }
 
     #[test]
-    fn the_backup_file_round_trips_and_a_broken_one_is_set_aside() {
+    fn the_backup_file_round_trips() {
         let tmp_dir = tempfile::tempdir().unwrap();
         let dir = tmp_dir.path().to_path_buf();
         let file = FileBackup(dir.join(BACKUP_FILE));
-        assert!(file.load().unwrap().is_none());
         let reg = MemoryRegistry::default();
-        reg.put(OPEN_CMD, "DelegateExecute", STOCK_DELEGATE);
+        reg.put(DIR_SHELL, "", "open");
         apply(&reg, &file, exe()).unwrap();
         let saved = file.load().unwrap().unwrap();
         assert_eq!(saved.version, 1);
-        assert!(saved.entries.iter().any(|e| e.key == OPEN_CMD
-            && e.value == "DelegateExecute"
-            && e.prior == Some(RegValue::sz(STOCK_DELEGATE))));
+        assert!(saved.entries.iter().any(|e| e.key == DIR_SHELL
+            && e.value.is_empty()
+            && e.prior == Some(RegValue::sz("open"))));
         restore(&reg, &file).unwrap();
         assert!(!dir.join(BACKUP_FILE).exists());
-        std::fs::write(dir.join(BACKUP_FILE), b"{ not json").unwrap();
+    }
+
+    /// A backup an older Tetra wrote (the `Folder` verbs, the COM class) still parses, so it
+    /// can be migrated or put back.
+    #[test]
+    fn an_older_backup_still_parses() {
+        let tmp_dir = tempfile::tempdir().unwrap();
+        let file = FileBackup(tmp_dir.path().join(BACKUP_FILE));
+        let json = format!(
+            r#"{{"version":1,"entries":[
+                {{"key":"{OPEN_CMD}","value":"DelegateExecute","ours":"Delegate","prior":null}},
+                {{"key":"{COM_SERVER}","value":"","ours":{{"Command":""}},"prior":null}}
+            ],"created_keys":[]}}"#
+        );
+        std::fs::write(&file.0, json.replace('\\', "\\\\")).unwrap();
+        let saved = file.load().unwrap().unwrap();
+        assert_eq!(saved.entries.len(), 2);
+        assert!(saved.entries.iter().all(is_legacy));
+    }
+
+    #[test]
+    fn a_missing_backup_file_is_no_backup() {
+        let tmp_dir = tempfile::tempdir().unwrap();
+        let file = FileBackup(tmp_dir.path().join(BACKUP_FILE));
         assert!(file.load().unwrap().is_none());
-        assert!(dir.join("folder-handler-backup.json.bad").exists());
+    }
+
+    #[test]
+    fn a_corrupt_backup_is_an_error_and_is_left_in_place() {
+        let tmp_dir = tempfile::tempdir().unwrap();
+        let dir = tmp_dir.path().to_path_buf();
+        let file = FileBackup(dir.join(BACKUP_FILE));
+        let corrupt = b"{ not json";
+        std::fs::write(&file.0, corrupt).unwrap();
+        // Reading it again must not move or replace it (and there is no .bad to overwrite).
+        for _ in 0..2 {
+            assert!(matches!(file.load(), Err(Error::Backup(_))));
+            assert_eq!(std::fs::read(&file.0).unwrap(), corrupt.as_slice());
+        }
+        assert!(!dir.join("folder-handler-backup.json.bad").exists());
+    }
+
+    #[test]
+    fn a_corrupt_backup_stops_apply_and_restore() {
+        let tmp_dir = tempfile::tempdir().unwrap();
+        let file = FileBackup(tmp_dir.path().join(BACKUP_FILE));
+        let corrupt = b"{ not json";
+        std::fs::write(&file.0, corrupt).unwrap();
+        let reg = MemoryRegistry::default();
+        reg.put(OPEN_CMD, "", &cmd(r"D:\Other\fm.exe"));
+        reg.put(COM_SERVER, "", r#""C:\Old\tetra.exe""#);
+        let before = reg.snapshot();
+        let writes = reg.writes();
+
+        assert!(apply(&reg, &file, exe()).is_err());
+        assert_eq!(reg.snapshot(), before, "apply wrote to the registry");
+        assert!(restore(&reg, &file).is_err());
+        assert_eq!(reg.snapshot(), before, "restore wrote to the registry");
+        assert_eq!(reg.writes(), writes, "no value was written");
+        assert_eq!(
+            std::fs::read(&file.0).unwrap(),
+            corrupt.as_slice(),
+            "the corrupt backup was not replaced"
+        );
     }
 }

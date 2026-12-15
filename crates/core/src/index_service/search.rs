@@ -46,7 +46,8 @@ pub(super) struct Narrows {
 /// Plain name query (no filters, folders, exclusions or other syntax): can search within the
 /// previous results.
 pub(super) fn can_narrow(input: &str) -> bool {
-    !input.trim().is_empty() && !input.contains(['!', '^', '$', '\'', '\\', '/', ':', '*', '|'])
+    !input.trim().is_empty()
+        && !input.contains(['!', '^', '$', '\'', '\\', '/', ':', '*', '?', '|'])
 }
 
 /// Whether results can be kept for narrowing: every alphanumeric term has at least 3 chars
@@ -135,38 +136,53 @@ impl IndexService {
             None
         };
         let threads = std::thread::available_parallelism().map_or(4, std::num::NonZero::get);
-        let result = index.search(&Search {
-            query: &query,
-            limit,
-            show_hidden,
-            threads,
-            within: within.as_deref().map(Vec::as_slice),
-            collect_matched: can_store(input),
-            cancel: Some(cancel),
-        });
-        if result.cancelled {
-            return None;
-        }
-        if let Some(ids) = result.matched {
-            let kept = Some(Narrow {
-                index: Arc::downgrade(&index),
-                input: input.trim().to_string(),
+        // The overlay drops hits deleted or replaced since the build, so asking the index for
+        // exactly `limit` loses the next match whenever one of the top ones is gone. Ask for
+        // the removals on top (bounded), and if that still comes back short while the index
+        // had more, ask for more: the common case is one scan, a mass deletion a few.
+        let removed = self.shared.overlay.lock().removed_count();
+        let mut fetch = limit.saturating_add(removed.min(limit));
+        loop {
+            let result = index.search(&Search {
+                query: &query,
+                limit: fetch,
                 show_hidden,
-                ids: Arc::new(ids),
+                threads,
+                within: within.as_deref().map(Vec::as_slice),
+                collect_matched: can_store(input),
+                cancel: Some(cancel),
             });
-            let mut narrows = self.shared.narrow.lock();
-            if names == NameMatch::Exact {
-                narrows.exact = kept;
-            } else {
-                narrows.fuzzy = kept;
+            if result.cancelled {
+                return None;
             }
-        }
-        Some(
-            self.shared
+            if let Some(ids) = result.matched {
+                let kept = Some(Narrow {
+                    index: Arc::downgrade(&index),
+                    input: input.trim().to_string(),
+                    show_hidden,
+                    ids: Arc::new(ids),
+                });
+                let mut narrows = self.shared.narrow.lock();
+                if names == NameMatch::Exact {
+                    narrows.exact = kept;
+                } else {
+                    narrows.fuzzy = kept;
+                }
+            }
+            let fetched = result.hits.len();
+            let applied = self
+                .shared
                 .overlay
                 .lock()
-                .apply(result.hits, &query, limit, show_hidden),
-        )
+                .apply(result.hits, &query, limit, show_hidden);
+            if applied.len() >= limit || fetched < fetch || fetch >= index.len() {
+                return Some(applied);
+            }
+            fetch = fetch
+                .saturating_mul(2)
+                .max(fetch.saturating_add(limit))
+                .min(index.len().max(limit));
+        }
     }
 
     /// Visited items matching `input` that this index covers, read from disk: the index's top hits
@@ -186,12 +202,13 @@ impl IndexService {
             ..Query::parse(input, clock)
         };
         let shared = &self.shared;
+        let rules = shared.rules();
         crate::rank::frecent_hits(
             snapshot,
             &query,
             show_hidden,
             max,
-            |path| is_indexable(&shared.opts.roots, path) && !shared.rules.is_inside_excluded(path),
+            |path| is_indexable(&shared.opts.roots, path) && !rules.is_inside_excluded(path),
             |path| {
                 shared.fs.stat(path).ok().map(|e| Stat {
                     is_dir: e.is_dir_like(),

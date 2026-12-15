@@ -46,7 +46,7 @@ pub(crate) struct SearchPick {
 impl Explorer {
     /// The hits as entries named by `rel`, which `Selection`'s index arguments refer to. Made
     /// again only when the hits changed (Arc clones: a few ms for 100k hits).
-    fn search_keys(&mut self) -> Option<Arc<Vec<Entry>>> {
+    pub(super) fn search_keys(&mut self) -> Option<Arc<Vec<Entry>>> {
         let hits = &self.search.results.as_ref()?.hits;
         if let Some((of, keys)) = &self.search_pick.keys
             && Arc::ptr_eq(of, hits)
@@ -187,6 +187,19 @@ impl Explorer {
         };
         self.search_pick.picked = true;
         self.search_pick.selection.select_only(&keys, ix);
+        self.search.cursor = Some(ix);
+        self.similar.unfocus();
+    }
+
+    /// Ctrl+arrows: the cursor goes to hit `ix`, and what is selected stays as it is. The hit the
+    /// cursor was on, which counted as selected until the user chose, becomes the real selection
+    /// first.
+    pub(super) fn search_move_cursor(&mut self, ix: usize) {
+        let Some(keys) = self.search_keys() else {
+            return;
+        };
+        self.adopt_implicit(&keys);
+        self.search_pick.selection.move_cursor(&keys, ix);
         self.search.cursor = Some(ix);
         self.similar.unfocus();
     }

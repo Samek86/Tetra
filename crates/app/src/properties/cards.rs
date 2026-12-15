@@ -3,7 +3,7 @@
 
 use arke_core::dirsize::Category;
 use arke_core::filetype::FileKind;
-use arke_core::format::format_size;
+use arke_core::format::{format_percent, format_size};
 use gpui::{
     AnyElement, App, ClickEvent, Context, SharedString, Window, div, prelude::*, px, relative, svg,
 };
@@ -243,7 +243,7 @@ fn category_color(category: Category) -> gpui::Rgba {
         Category::Archives => FileKind::Archive,
         Category::Other => return theme::text_subtle(),
     };
-    theme::file_glyph(kind).map_or_else(theme::text_subtle, |(_, color)| color)
+    theme::kind_color(kind)
 }
 
 fn category_name(category: Category) -> String {
@@ -488,7 +488,10 @@ impl Properties {
                 .flex()
                 .items_center()
                 .gap(theme::s_12())
-                .child(text_value("props-hash-progress", format!("{percent}%")))
+                .child(text_value(
+                    "props-hash-progress",
+                    format_percent(f64::from(*percent), 0),
+                ))
                 .child(link(
                     "props-hash-cancel",
                     t!("props.cancel").to_string(),

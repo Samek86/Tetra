@@ -26,8 +26,6 @@ impl Stores {
     pub(crate) const PREFS: Self = Self(1 << 1);
     /// The shelf (`ShelfStore`).
     pub(crate) const SHELF: Self = Self(1 << 2);
-    /// The saved workspaces (`WorkspaceStore`).
-    pub(crate) const WORKSPACES: Self = Self(1 << 3);
     /// The views remembered per folder (`FolderViewStore`).
     pub(crate) const FOLDER_VIEWS: Self = Self(1 << 4);
     /// The folders and files searched for (`SearchHistory`).
@@ -81,10 +79,6 @@ pub(crate) fn follow<V: 'static>(stores: Stores, cx: &mut Context<V>) -> Vec<Sub
         let shelf = crate::shelf::ShelfStore::global(cx);
         watch.push(cx.observe(&shelf, |_, _, cx| cx.notify()));
     }
-    if stores.has(Stores::WORKSPACES) {
-        let saved = crate::saved_workspaces::WorkspaceStore::global(cx);
-        watch.push(cx.observe(&saved, |_, _, cx| cx.notify()));
-    }
     if stores.has(Stores::FOLDER_VIEWS) {
         let views = crate::folder_views::FolderViewStore::global(cx);
         watch.push(cx.observe(&views, |_, _, cx| cx.notify()));
@@ -116,6 +110,7 @@ pub(crate) fn follow<V: 'static>(stores: Stores, cx: &mut Context<V>) -> Vec<Sub
     }
     if stores.has(Stores::HOTKEY) {
         watch.push(cx.observe_global::<crate::global_hotkey::State>(|_, cx| cx.notify()));
+        watch.push(cx.observe_global::<crate::clipboard_hotkey::State>(|_, cx| cx.notify()));
     }
     if stores.has(Stores::REPORT) {
         watch.push(cx.observe_global::<crate::workspace::ReportDraft>(|_, cx| cx.notify()));

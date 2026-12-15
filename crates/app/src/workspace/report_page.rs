@@ -1,7 +1,10 @@
-//! Settings > About > Report a problem: collects version, Windows build, main settings and recent log
-//! lines into text that can be copied, saved, or used to open a prefilled GitHub issue.
+//! Settings > About > Report a problem: collects version, Windows build, how Tetra is installed, its
+//! memory, main settings, the security software, the drives and recent log lines into text that
+//! can be copied, saved, or used to open a prefilled GitHub issue.
 //!
-//! - Opening an issue needs a GitHub account; without one, copy or save and send it another way.
+//! - What describes the PC (install, memory, security software, drives) is read only while the
+//!   report is prepared, see `diagnostics`.
+//! - Opening an issue needs a GitHub account; without one, copy or save the report.
 //! - Personal details are taken out first (`arke_core::scrub`): the profile folder becomes
 //!   `%USERPROFILE%`, the account and computer names `<user>` and `<pc>`, servers `<server>`, and
 //!   by default the names of files and folders `***`. The card shows the exact text that is copied
@@ -24,12 +27,11 @@ use crate::build_info;
 use crate::settings::{Settings, SettingsStore};
 use crate::theme;
 
+mod diagnostics;
+
 /// Most bytes of recent log to include (a few minutes of a busy session; the issue URL keeps
 /// fewer, see `issue_url`). The log files hold 512 KB each.
 const LOG_BYTES: usize = 128 * 1024;
-
-/// Where a report can also be sent, for people without a GitHub account.
-const SUPPORT_EMAIL: &str = "service@koimsurai.com";
 
 /// Result of the last action, shown in the card: a message or the error text.
 #[derive(Clone, Default)]
@@ -78,7 +80,11 @@ fn identity() -> arke_core::scrub::Identity {
 
 /// The report as sent: composed, then scrubbed. Runs on a background thread.
 fn prepare(s: &Settings, with_log: bool, mask_names: bool) -> String {
-    arke_core::scrub::scrub(&compose(s, with_log, true), &identity(), mask_names)
+    arke_core::scrub::scrub(
+        &compose(s, with_log, true, mask_names),
+        &identity(),
+        mask_names,
+    )
 }
 
 /// Why copying or saving the report failed.
@@ -97,15 +103,43 @@ enum ReportError {
 
 impl gpui::Global for ReportNote {}
 
-/// Version, Windows build and language.
+/// Version, system and language.
 fn environment() -> String {
-    let windows = crate::platform::sys::windows_version()
-        .map_or_else(String::new, |(a, b, c)| format!("{a}.{b} (build {c})"));
+    let label = if cfg!(target_os = "linux") {
+        "System"
+    } else {
+        "Windows"
+    };
     format!(
-        "- Tetra: {}\n- Windows: {windows}\n- Locale: {}\n",
+        "- Tetra: {}\n- {label}: {}\n- Installed from: {}\n- Locale: {}\n",
         build_info::describe(),
+        system_version(),
+        installed_from(crate::update::package_manager()),
         &*rust_i18n::locale()
     )
+}
+
+/// Where this copy came from, so a report about a package made elsewhere can be told apart: the
+/// package manager that owns it, or Arke's own download, which updates itself.
+fn installed_from(manager: Option<crate::update::PackageManager>) -> &'static str {
+    manager.map_or("Tetra's download (updates itself)", |manager| {
+        manager.name()
+    })
+}
+
+/// The system's version for the report and the issue form's version field: Windows' build, or on
+/// Linux the distribution, kernel, desktop and session (`Ubuntu 24.04.1 LTS, kernel
+/// 6.8.0-45-generic, GNOME on Wayland`). Reads files on Linux: background thread.
+fn system_version() -> String {
+    #[cfg(target_os = "linux")]
+    {
+        arke_platform::linux::os_release::describe()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        crate::platform::sys::windows_version()
+            .map_or_else(String::new, |(a, b, c)| format!("{a}.{b} (build {c})"))
+    }
 }
 
 /// Main settings, excluding paths, recent folders and accounts.
@@ -196,20 +230,35 @@ fn recent_log() -> String {
     log_tail(&previous, &current, LOG_BYTES)
 }
 
-/// Full report text. Runs on a background thread, except for the issue URL, which leaves out what
-/// needs reading (`with_registry`).
-fn compose(s: &Settings, with_log: bool, with_registry: bool) -> String {
+/// Full report text. Runs on a background thread; `with_registry` false leaves out what needs
+/// reading the system (the registry, the drives, the security software), as the tests do.
+/// `mask_names` hides volume labels, as the scrub that follows hides file names.
+fn compose(s: &Settings, with_log: bool, with_registry: bool, mask_names: bool) -> String {
+    use std::fmt::Write as _;
+    let mut environment = environment();
+    if with_registry {
+        environment.push_str(&diagnostics::environment_lines());
+    }
     let mut out = format!(
         "## {}\n\n{}\n## {}\n\n{}\n## {}\n\n{}",
         t!("report.environment"),
-        environment(),
+        environment,
         t!("report.settings"),
         settings_summary(s),
         t!("report.shell"),
         shell_integration(s, with_registry)
     );
+    if with_registry {
+        let _ = write!(
+            out,
+            "\n## {}\n\n{}\n## {}\n\n{}",
+            t!("report.security"),
+            diagnostics::security_section(),
+            t!("report.disks"),
+            diagnostics::disks_section(mask_names)
+        );
+    }
     if with_log {
-        use std::fmt::Write as _;
         let _ = write!(
             out,
             "\n## {}\n\n```\n{}\n```\n",
@@ -235,21 +284,21 @@ fn encode(text: &str) -> String {
 /// GitHub turns away longer new-issue URLs.
 const MAX_URL: usize = 7_500;
 
-/// New-issue URL on the bug report form, filled in: version, Windows and build in their fields,
-/// and in Log the report itself (already scrubbed) with as many of the latest log lines as the URL
-/// can hold. The whole report is on the clipboard as well.
+/// New-issue URL on the bug report form, filled in: version, system (the form's Windows field) and
+/// build in their fields, and in Log the report itself (already scrubbed) with as many of the
+/// latest log lines as the URL can hold. The whole report is on the clipboard as well. Reads files
+/// on Linux: background thread.
 pub(super) fn issue_url(repo: &str, report: &str) -> String {
-    let windows = crate::platform::sys::windows_version()
-        .map_or_else(String::new, |(a, b, c)| format!("{a}.{b} (build {c})"));
+    let windows = system_version();
     let arch = if cfg!(target_arch = "aarch64") {
         "ARM64"
     } else {
         "x64"
     };
+    // No title: the reporter names the problem (a prefix made every report read as a bug).
     let url = |log: &str| {
         format!(
-            "https://github.com/{repo}/issues/new?template=bug_report.yml&title={}&version={}&windows={}&arch={}&log={}",
-            encode(&t!("report.default_title")),
+            "https://github.com/{repo}/issues/new?template=bug_report.yml&version={}&windows={}&arch={}&log={}",
             encode(build_info::VERSION),
             encode(&windows),
             arch,
@@ -293,6 +342,12 @@ pub(super) fn issue_url(repo: &str, report: &str) -> String {
     }
 }
 
+/// New-issue URL on the idea form: an idea needs no version, log or settings, so nothing is filled
+/// in or copied.
+pub(super) fn idea_url(repo: &str) -> String {
+    format!("https://github.com/{repo}/issues/new?template=feature_request.yml")
+}
+
 /// Prepares the report again in the background (card opened, an option changed, Refresh).
 fn refresh_draft(cx: &mut App) {
     let mut d = draft(cx);
@@ -332,8 +387,8 @@ fn text_to_send(cx: &App) -> (Option<String>, bool, bool) {
 pub(super) enum ReportAction {
     /// Copy the report; with a repository, also open a new issue there.
     Copy(Option<&'static str>),
-    /// Copy the support address.
-    CopyEmail,
+    /// Open the idea form in the repository (no report).
+    Suggest(&'static str),
     /// Save the report to Downloads.
     Save,
 }
@@ -343,7 +398,7 @@ impl Workspace {
     pub(super) fn report(&mut self, action: ReportAction, cx: &mut Context<Self>) {
         match action {
             ReportAction::Copy(repo) => self.copy_report(repo, cx),
-            ReportAction::CopyEmail => self.copy_support_email(cx),
+            ReportAction::Suggest(repo) => open_url(&idea_url(repo), cx),
             ReportAction::Save => self.save_report(cx),
         }
     }
@@ -378,28 +433,7 @@ impl Workspace {
         .detach();
     }
 
-    /// Copies [`SUPPORT_EMAIL`] to the clipboard.
-    fn copy_support_email(&mut self, cx: &mut Context<Self>) {
-        let shell = Arc::clone(&self.active_view().read(cx).services.shell);
-        let (tx, rx) = flume::bounded::<Result<String, ReportError>>(1);
-        crate::explorer::spawn_thread("report-email", move || {
-            let result = shell
-                .set_clipboard_text(SUPPORT_EMAIL)
-                .map(|()| t!("report.email_copied").into_owned())
-                .map_err(ReportError::from);
-            let _ = tx.send(result);
-        });
-        cx.spawn(async move |_, cx| {
-            if let Ok(result) = rx.recv_async().await {
-                cx.update(|cx| {
-                    cx.set_global(ReportNote(Some(result.map_err(|e| e.to_string()))));
-                });
-            }
-        })
-        .detach();
-    }
-
-    /// Saves a timestamped report `.txt` to Downloads and selects it in the file list (in Arke,
+    /// Saves a timestamped report `.txt` to Downloads and selects it in the file list (in Tetra,
     /// not File Explorer).
     fn save_report(&mut self, cx: &mut Context<Self>) {
         let settings = SettingsStore::global(cx).read(cx).settings.clone();
@@ -483,6 +517,14 @@ pub(super) fn report_card(
                 cx.emit(SettingsEvent::Report(ReportAction::Copy(Some(repo))));
             }),
         ));
+        actions = actions.child(button(
+            "report-idea",
+            t!("report.github_idea"),
+            false,
+            cx.listener(move |_, _: &gpui::ClickEvent, _, cx| {
+                cx.emit(SettingsEvent::Report(ReportAction::Suggest(repo)));
+            }),
+        ));
     }
     actions = actions.child(button(
         "report-copy",
@@ -514,25 +556,6 @@ pub(super) fn report_card(
             }),
         ));
     }
-    let email = div()
-        .flex()
-        .flex_wrap()
-        .items_center()
-        .gap(theme::s_8())
-        .child(
-            div()
-                .text_size(theme::fs_12())
-                .text_color(theme::text_subtle())
-                .child(t!("report.email", address = SUPPORT_EMAIL).into_owned()),
-        )
-        .child(button(
-            "report-email-copy",
-            t!("menu.copy"),
-            false,
-            cx.listener(|_, _: &gpui::ClickEvent, _, cx| {
-                cx.emit(SettingsEvent::Report(ReportAction::CopyEmail));
-            }),
-        ));
     let d = draft(cx);
     // Prepared when the card is first opened; Refresh picks up newer log lines.
     if open && d.text.is_none() && !d.loading {
@@ -599,7 +622,7 @@ pub(super) fn report_card(
                 .py(theme::s_8())
                 .rounded(theme::r_8())
                 .bg(theme::wash())
-                .font_family(theme::MONO_FONT)
+                .font_family(theme::mono_font())
                 .text_size(theme::fs_12())
                 .text_color(theme::text_muted())
                 .child(SharedString::from(preview)),
@@ -607,7 +630,6 @@ pub(super) fn report_card(
             Rc::clone(scrollbar),
         ))
         .child(actions)
-        .child(email)
         .children(note.map(|note| {
             let (icon, color, text) = match note {
                 Ok(text) => (Icon::Check, theme::signal(), text),
@@ -668,26 +690,46 @@ pub(super) fn check_row(
 
 #[cfg(test)]
 mod tests {
-    use super::{MAX_URL, compose, encode, issue_url, log_tail};
+    use super::{MAX_URL, compose, encode, installed_from, issue_url, log_tail};
+    use crate::update::PackageManager;
     use rust_i18n::t;
+
+    #[test]
+    fn a_report_names_where_arke_was_installed_from() {
+        assert_eq!(installed_from(Some(PackageManager::Aur)), "AUR");
+        assert_eq!(installed_from(Some(PackageManager::Apt)), "APT");
+        assert_eq!(installed_from(None), "Tetra's download (updates itself)");
+    }
 
     #[test]
     fn issue_urls_are_encoded_and_short_enough() {
         // Multi-byte UTF-8 is percent-encoded byte by byte.
         assert_eq!(encode("a b/中"), "a%20b%2F%E4%B8%AD");
-        let report = compose(&crate::settings::Settings::default(), false, false);
+        let report = compose(&crate::settings::Settings::default(), false, false, true);
         assert!(
-            report.contains(", start Home\n"),
+            report.contains(", start LastSession\n"),
             "the start location (#116)"
         );
         assert!(
             report.contains(", per-folder views true\n"),
             "whether folders remember their views (#124)"
         );
+        assert!(
+            report.contains("\n- Installed from: "),
+            "where Arke came from"
+        );
         let url = issue_url("me/arke-releases", &report);
-        assert!(url.starts_with(
-            "https://github.com/me/arke-releases/issues/new?template=bug_report.yml&title="
-        ));
+        assert!(
+            url.starts_with(
+                "https://github.com/me/arke-releases/issues/new?template=bug_report.yml&version="
+            ),
+            "the bug form, with no title: {url}"
+        );
+        assert_eq!(
+            super::idea_url("me/arke-releases"),
+            "https://github.com/me/arke-releases/issues/new?template=feature_request.yml",
+            "an idea carries no report"
+        );
         assert!(url.contains(&format!("&version={}", encode(crate::build_info::VERSION))));
         assert!(url.contains("&arch=x64") || url.contains("&arch=ARM64"));
         assert!(

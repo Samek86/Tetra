@@ -8,7 +8,6 @@ use std::rc::Rc;
 use gpui::px;
 
 use super::*;
-use crate::saved_workspaces::WorkspaceStore;
 use crate::settings::SettingsStore;
 use crate::shelf::ShelfStore;
 
@@ -195,23 +194,4 @@ fn changing_the_shelf_redraws_every_window(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     assert_redrawn(&views, "the shelf changes");
-}
-
-/// A workspace saved in one window shows in every window's sidebar.
-#[gpui::test]
-fn saving_a_workspace_redraws_every_window(cx: &mut TestAppContext) {
-    let (ws, second, cx) = two_windows(cx);
-    let views = watch_both(&ws, second, false, cx);
-    cx.update(|_, cx| {
-        WorkspaceStore::global(cx).update(cx, |s, cx| {
-            s.update(
-                |w| {
-                    let _ = w.save("Redraw", vec![saved_tab(r"C:\a", false)], 0);
-                },
-                cx,
-            );
-        });
-    });
-    cx.run_until_parked();
-    assert_redrawn(&views, "a workspace is saved");
 }

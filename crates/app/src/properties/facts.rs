@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use arke_core::dirsize::{Category, Usage};
-use arke_core::format::{format_count, format_size, type_label};
+use arke_core::format::{format_count, format_size, locale_format, type_label};
 use rust_i18n::t;
 
 use super::{Counting, InfoRow, Properties, Row, SpaceView, count_usize, leaf, on_disk_of};
@@ -194,12 +194,12 @@ impl Properties {
             }
         }
         if let Some(row) = single {
-            let time = |t: Option<std::time::SystemTime>| t.map(|t| shell.format_time(t));
+            let time = |t: Option<std::time::SystemTime>| t.map(|t| shell.format_time_long(t));
             if let Some(photo) = loaded
                 .photo
                 .as_ref()
                 .and_then(|p| p.info.as_ref())
-                .and_then(|i| i.taken.clone())
+                .and_then(|i| i.taken.as_ref().map(|t| t.display(&locale_format())))
             {
                 out.push(InfoRow::time("props-taken", t!("props.taken"), photo));
             }

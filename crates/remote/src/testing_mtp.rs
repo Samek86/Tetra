@@ -10,7 +10,7 @@ use std::time::SystemTime;
 
 use parking_lot::Mutex;
 
-use crate::error::{RemoteError, RemoteResult};
+use crate::error::{RemoteError, RemoteResult, ServerReason};
 use crate::hub::TransferSink;
 use crate::mtp::{Device, Object, Portable, segments};
 
@@ -119,7 +119,7 @@ impl Portable for FakeDevices {
             Some(Node::Folder(items)) => {
                 Ok(items.iter().map(|(k, v)| Node::object(k, v)).collect())
             }
-            Some(Node::File(_)) => Err(RemoteError::Server("not a folder".into())),
+            Some(Node::File(_)) => Err(RemoteError::Server(ServerReason::NotAFolder)),
             None => Err(RemoteError::NotFound),
         })
     }
@@ -142,7 +142,7 @@ impl Portable for FakeDevices {
     ) -> RemoteResult<u64> {
         let bytes = self.with(device, |root| match root.at(path) {
             Some(Node::File(bytes)) => Ok(bytes.clone()),
-            Some(Node::Folder(_)) => Err(RemoteError::Server("not a file".into())),
+            Some(Node::Folder(_)) => Err(RemoteError::Server(ServerReason::NotAFile)),
             None => Err(RemoteError::NotFound),
         })?;
         let n = bytes.len().min(usize::try_from(max).unwrap_or(usize::MAX));
@@ -177,7 +177,7 @@ mod tests {
             _: &mut dyn Write,
             _: crate::dav::Progress<'_>,
         ) -> RemoteResult<u16> {
-            Err(RemoteError::Server("no http".into()))
+            Err(RemoteError::Server(ServerReason::HttpUnavailable))
         }
     }
 
@@ -228,6 +228,42 @@ mod tests {
         let dest = tmp_dir.path().join("copy.jpg");
         remotes.download_file(&photo, &dest, &NoProgress).unwrap();
         assert_eq!(std::fs::read(&dest).unwrap(), b"jpeg bytes");
+    }
+
+    /// A listing keeps only names of items in the folder; ones that would be a path, or empty,
+    /// are left out.
+    #[test]
+    fn a_listing_leaves_out_names_that_are_not_names() {
+        let devices = Arc::new(FakeDevices::default());
+        devices.plug(
+            "odd",
+            "Odd",
+            Node::folder([(
+                "Storage",
+                Node::folder([
+                    ("ok.txt", Node::file(b"x")),
+                    ("..", Node::file(b"x")),
+                    ("", Node::file(b"x")),
+                    ("a/b", Node::file(b"x")),
+                    (r"..\..\c", Node::file(b"x")),
+                    ("d\0e", Node::file(b"x")),
+                ]),
+            )]),
+        );
+        let remotes = Remotes::new(RemotesConfig {
+            known_hosts: None,
+            cache_dir: std::env::temp_dir().join(format!("arke-mtp-odd-{}", std::process::id())),
+            secrets: Arc::new(crate::creds::NoSecrets),
+            transport: Arc::new(NoHttp),
+            portable: Arc::clone(&devices) as Arc<dyn Portable>,
+        });
+        let names: Vec<String> = remotes
+            .list(&url("mtp://odd/Storage"))
+            .unwrap()
+            .iter()
+            .map(|e| e.name.to_string())
+            .collect();
+        assert_eq!(names, ["ok.txt"]);
     }
 
     /// Nothing on the phone changes in this version.

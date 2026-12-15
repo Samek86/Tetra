@@ -29,6 +29,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 mod bsdtar;
 #[cfg(windows)]
 mod libarchive;
+#[cfg(windows)]
+mod rar_sums;
 mod sevenz;
 mod split;
 mod system;
@@ -36,6 +38,206 @@ mod zip_parallel;
 mod zstd;
 
 use split::Source;
+
+/// The detail inside an archive failure message, in the user's language (`archive.detail.*`
+/// keys). Tetra's own parsers name the exact problem; a library's English text is classified
+/// into the closest detail (or a general one) and the original goes to the log, so no English
+/// detail leaks into the message. Also carried as an `io::Error` payload where a reader can
+/// only fail with `io::Error` (see [`io_detail`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArchiveDetail {
+    /// A split zip claims more disks than Tetra reads.
+    TooManyDisks,
+    /// A split zip's zip64 end record points at a disk that isn't there.
+    Zip64EndOnMissingDisk,
+    /// A split zip's zip64 end record isn't where its locator says.
+    Zip64EndNotFound,
+    /// A split zip's central directory points at a disk that isn't there.
+    CentralDirectoryOnMissingDisk,
+    /// A split zip's central directory is larger than the archive.
+    CentralDirectoryTooLarge,
+    /// A split zip's central directory ends early.
+    CentralDirectoryCutShort,
+    /// A zip64 extra field ends early.
+    Zip64FieldCutShort,
+    /// An extra field ends early.
+    ExtraFieldCutShort,
+    /// A central directory entry doesn't parse.
+    BadCentralDirectoryEntry,
+    /// An entry points at a disk of a split zip that isn't there.
+    EntryOnMissingDisk,
+    /// Seeking before the start of a split archive.
+    SeekBeforeStart,
+    /// A gzip file too short to be one.
+    GzipTooShort,
+    /// A gzip stream without its header.
+    GzipNoHeader,
+    /// A zstd entry whose CRC-32 doesn't match.
+    ZstdCrcMismatch,
+    /// A zstd entry that doesn't decode.
+    ZstdDamaged,
+    /// An entry holds more data than the archive says.
+    ItemBiggerThanStated,
+    /// tar.exe could not be given its pipes.
+    TarPipes,
+    /// The archive's structure doesn't parse (a library said so in its own words).
+    InvalidStructure,
+    /// The archive uses something the reader doesn't support.
+    UnsupportedFeature,
+    /// An entry the archive lists isn't in it.
+    EntryNotFound,
+    /// An entry's compression method, by its zip method id.
+    MethodNotSupported(u16),
+    /// The unpacked size is over the limit, or can't be told.
+    TooLarge,
+    /// The file doesn't start with the format's signature.
+    BadSignature,
+    /// The archive's format version, major and minor.
+    UnsupportedVersion(u8, u8),
+    /// A checksum doesn't match.
+    ChecksumMismatch,
+    /// A header ends early or doesn't parse.
+    DamagedHeader,
+    /// The header is stored in a separate stream.
+    ExternalHeader,
+    /// Unpacking would need more memory than allowed.
+    MemoryLimit,
+    /// The compressed data is damaged (a library said so in its own words).
+    DamagedData,
+    /// Windows' libarchive or tar.exe failed; its error or exit code.
+    SystemCode(i32),
+}
+
+impl std::fmt::Display for ArchiveDetail {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let text = match self {
+            Self::TooManyDisks => t!("archive.detail.too_many_disks"),
+            Self::Zip64EndOnMissingDisk => t!("archive.detail.zip64_end_on_missing_disk"),
+            Self::Zip64EndNotFound => t!("archive.detail.zip64_end_not_found"),
+            Self::CentralDirectoryOnMissingDisk => {
+                t!("archive.detail.central_directory_on_missing_disk")
+            }
+            Self::CentralDirectoryTooLarge => t!("archive.detail.central_directory_too_large"),
+            Self::CentralDirectoryCutShort => t!("archive.detail.central_directory_cut_short"),
+            Self::Zip64FieldCutShort => t!("archive.detail.zip64_field_cut_short"),
+            Self::ExtraFieldCutShort => t!("archive.detail.extra_field_cut_short"),
+            Self::BadCentralDirectoryEntry => t!("archive.detail.bad_central_directory_entry"),
+            Self::EntryOnMissingDisk => t!("archive.detail.entry_on_missing_disk"),
+            Self::SeekBeforeStart => t!("archive.detail.seek_before_start"),
+            Self::GzipTooShort => t!("archive.detail.gzip_too_short"),
+            Self::GzipNoHeader => t!("archive.detail.gzip_no_header"),
+            Self::ZstdCrcMismatch => t!("archive.detail.zstd_crc_mismatch"),
+            Self::ZstdDamaged => t!("archive.detail.zstd_damaged"),
+            Self::ItemBiggerThanStated => t!("archive.detail.item_bigger_than_stated"),
+            Self::TarPipes => t!("archive.detail.tar_pipes"),
+            Self::InvalidStructure => t!("archive.detail.invalid_structure"),
+            Self::UnsupportedFeature => t!("archive.detail.unsupported_feature"),
+            Self::EntryNotFound => t!("archive.detail.entry_not_found"),
+            Self::MethodNotSupported(method) => {
+                t!("archive.detail.method_not_supported", method = method)
+            }
+            Self::TooLarge => t!("archive.detail.too_large"),
+            Self::BadSignature => t!("archive.detail.bad_signature"),
+            Self::UnsupportedVersion(major, minor) => t!(
+                "archive.detail.unsupported_version",
+                major = major,
+                minor = minor
+            ),
+            Self::ChecksumMismatch => t!("archive.detail.checksum_mismatch"),
+            Self::DamagedHeader => t!("archive.detail.damaged_header"),
+            Self::ExternalHeader => t!("archive.detail.external_header"),
+            Self::MemoryLimit => t!("archive.detail.memory_limit"),
+            Self::DamagedData => t!("archive.detail.damaged_data"),
+            Self::SystemCode(code) => t!("archive.detail.system_code", code = code),
+        };
+        f.write_str(&text)
+    }
+}
+
+impl std::error::Error for ArchiveDetail {}
+
+/// An `io::Error` as the detail of an archive message: Tetra's own detail payload as it is,
+/// damaged-data failures (a decoder's English text) as the general detail with the original
+/// logged, and anything else (an OS error, in the OS language) as it is.
+fn io_detail(error: &io::Error) -> String {
+    if let Some(detail) = error
+        .get_ref()
+        .and_then(|inner| inner.downcast_ref::<ArchiveDetail>())
+    {
+        return detail.to_string();
+    }
+    if let Some(system) = error
+        .get_ref()
+        .and_then(|inner| inner.downcast_ref::<SystemReaderError>())
+    {
+        return system_detail(system);
+    }
+    match error.kind() {
+        io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof => {
+            log::debug!("archive data could not be read: {error}");
+            ArchiveDetail::DamagedData.to_string()
+        }
+        _ => error.to_string(),
+    }
+}
+
+/// A zip library error as the detail of an archive message (see [`ArchiveDetail`]).
+fn zip_detail(error: &zip::result::ZipError) -> String {
+    use zip::result::ZipError;
+    let detail = match error {
+        ZipError::Io(inner) => return io_detail(inner),
+        ZipError::UnsupportedArchive(_) => ArchiveDetail::UnsupportedFeature,
+        ZipError::FileNotFound => ArchiveDetail::EntryNotFound,
+        ZipError::InvalidPassword => return t!("archive.wrong_password").into_owned(),
+        ZipError::CompressionMethodNotSupported(method) => {
+            ArchiveDetail::MethodNotSupported(*method)
+        }
+        ZipError::DecompressedSizeLimitExceeded { .. } | ZipError::DecompressedSizeUnknown => {
+            ArchiveDetail::TooLarge
+        }
+        // InvalidArchive, and any future variant (ZipError is non-exhaustive).
+        _ => ArchiveDetail::InvalidStructure,
+    };
+    log::debug!("zip reader failed: {error}");
+    detail.to_string()
+}
+
+/// A 7z library error as the detail of an archive message (see [`ArchiveDetail`]).
+fn sevenz_detail(error: &sevenz_rust2::Error) -> String {
+    use sevenz_rust2::Error as E;
+    let detail = match error {
+        E::BadSignature(_) => ArchiveDetail::BadSignature,
+        E::UnsupportedVersion { major, minor } => ArchiveDetail::UnsupportedVersion(*major, *minor),
+        E::ChecksumVerificationFailed | E::NextHeaderCrcMismatch => ArchiveDetail::ChecksumMismatch,
+        E::Io(inner, _) | E::FileOpen(inner, _) | E::MaybeBadPassword(inner) => {
+            return io_detail(inner);
+        }
+        E::Other(_) => ArchiveDetail::InvalidStructure,
+        E::BadTerminatedStreamsInfo(_)
+        | E::BadTerminatedUnpackInfo
+        | E::BadTerminatedPackInfo(_)
+        | E::BadTerminatedSubStreamsInfo
+        | E::BadTerminatedHeader(_) => ArchiveDetail::DamagedHeader,
+        E::ExternalUnsupported => ArchiveDetail::ExternalHeader,
+        E::UnsupportedCompressionMethod(_) | E::Unsupported(_) => ArchiveDetail::UnsupportedFeature,
+        E::MaxMemLimited { .. } => ArchiveDetail::MemoryLimit,
+        E::PasswordRequired => return t!("archive.encrypted").into_owned(),
+        E::FileNotFound => ArchiveDetail::EntryNotFound,
+    };
+    log::debug!("7z reader failed: {error}");
+    detail.to_string()
+}
+
+/// A libarchive/tar.exe failure as the detail of an archive message: its code, with the
+/// English text it reported in the log (see [`ArchiveDetail`]).
+fn system_detail(error: &SystemReaderError) -> String {
+    log::debug!(
+        "system archive reader failed ({}): {}",
+        error.code,
+        error.message
+    );
+    ArchiveDetail::SystemCode(error.code).to_string()
+}
 
 /// Why an archive could not be extracted, compressed or listed.
 ///
@@ -83,7 +285,7 @@ pub enum ArchiveError {
         source: io::Error,
     },
     /// An entry's data could not be read from the archive.
-    #[error("{}", t!("archive.read_failed", name = .path.display(), error = .source))]
+    #[error("{}", t!("archive.read_failed", name = .path.display(), error = io_detail(.source)))]
     Read {
         /// Where the entry was being extracted to.
         path: PathBuf,
@@ -92,35 +294,35 @@ pub enum ArchiveError {
         source: io::Error,
     },
     /// The file is not a valid zip.
-    #[error("{}", t!("archive.not_zip", error = .source))]
+    #[error("{}", t!("archive.not_zip", error = zip_detail(.source)))]
     NotZip {
         /// Underlying error.
         #[source]
         source: zip::result::ZipError,
     },
     /// The file is not a valid tar.
-    #[error("{}", t!("archive.not_tar", error = .source))]
+    #[error("{}", t!("archive.not_tar", error = io_detail(.source)))]
     NotTar {
         /// Underlying error.
         #[source]
         source: io::Error,
     },
     /// A zip entry is damaged.
-    #[error("{}", t!("archive.corrupt", error = .source))]
+    #[error("{}", t!("archive.corrupt", error = zip_detail(.source)))]
     CorruptZip {
         /// Underlying error.
         #[source]
         source: zip::result::ZipError,
     },
     /// A tar entry is damaged.
-    #[error("{}", t!("archive.corrupt", error = .source))]
+    #[error("{}", t!("archive.corrupt", error = io_detail(.source)))]
     CorruptTar {
         /// Underlying error.
         #[source]
         source: io::Error,
     },
     /// The zip writer failed while compressing.
-    #[error("{}", t!("archive.zip_failed", error = .source))]
+    #[error("{}", t!("archive.zip_failed", error = zip_detail(.source)))]
     Zip {
         /// Underlying error.
         #[source]
@@ -143,14 +345,14 @@ pub enum ArchiveError {
         source: io::Error,
     },
     /// The file is not a valid 7z archive.
-    #[error("{}", t!("archive.not_format", format = "7z", error = .source))]
+    #[error("{}", t!("archive.not_format", format = "7z", error = sevenz_detail(.source)))]
     NotSevenZip {
         /// Underlying error.
         #[source]
         source: sevenz_rust2::Error,
     },
     /// A 7z entry is damaged (bad CRC, truncated stream...).
-    #[error("{}", t!("archive.corrupt", error = .source))]
+    #[error("{}", t!("archive.corrupt", error = sevenz_detail(.source)))]
     CorruptSevenZip {
         /// Underlying error.
         #[source]
@@ -170,7 +372,7 @@ pub enum ArchiveError {
         method: String,
     },
     /// Windows' libarchive doesn't recognize the file as the expected format.
-    #[error("{}", t!("archive.not_format", format = .format, error = .source))]
+    #[error("{}", t!("archive.not_format", format = .format, error = system_detail(.source)))]
     NotSystemFormat {
         /// Format label (`RAR`, `tar.xz`...).
         format: &'static str,
@@ -179,11 +381,17 @@ pub enum ArchiveError {
         source: SystemReaderError,
     },
     /// Windows' libarchive failed in the middle of the archive.
-    #[error("{}", t!("archive.corrupt", error = .source))]
+    #[error("{}", t!("archive.corrupt", error = system_detail(.source)))]
     CorruptSystem {
         /// What libarchive reported.
         #[source]
         source: SystemReaderError,
+    },
+    /// Tetra's own parser found the archive damaged, in a way it can name exactly.
+    #[error("{}", t!("archive.corrupt", error = .detail))]
+    CorruptDetail {
+        /// What is wrong with the archive.
+        detail: ArchiveDetail,
     },
     /// Neither archiveint.dll nor tar.exe is available, so this format can't be read at all.
     #[error("{}", t!("archive.system_missing", format = .format))]
@@ -193,7 +401,7 @@ pub enum ArchiveError {
     },
     /// Only the older tar.exe is available and it can't read this file: either the file is damaged
     /// or that tar.exe predates support for the format (Windows 10's has no RAR5, xz or zstd).
-    #[error("{}", t!("archive.system_unsupported", format = .format, error = .source))]
+    #[error("{}", t!("archive.system_unsupported", format = .format, error = system_detail(.source)))]
     SystemUnsupported {
         /// Format label (`RAR`, `tar.xz`...).
         format: &'static str,
@@ -210,7 +418,7 @@ pub enum ArchiveError {
         source: SystemReaderError,
     },
     /// tar.exe failed for another reason.
-    #[error("{}", t!("archive.tar_failed", error = .source))]
+    #[error("{}", t!("archive.tar_failed", error = system_detail(.source)))]
     TarFailed {
         /// Exit code and what tar.exe printed.
         #[source]
@@ -234,13 +442,15 @@ pub enum ArchiveError {
     },
 }
 
-/// An error reported by Windows' libarchive (archiveint.dll) or by tar.exe.
+/// An error reported by Windows' libarchive (archiveint.dll) or by tar.exe. Display is the
+/// localized detail (its code); the reported text is diagnostic only and goes to the log.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("{message}")]
+#[error("{}", ArchiveDetail::SystemCode(*.code))]
 pub struct SystemReaderError {
     /// libarchive's status code, or tar.exe's exit code.
     pub code: i32,
-    /// The message as reported (libarchive's text is English, decoded from the ANSI code page).
+    /// The message as reported (libarchive's text is English, decoded from the ANSI code page);
+    /// logged, never shown as it is.
     pub message: String,
 }
 
@@ -398,6 +608,10 @@ fn rar_part(stem: &str) -> Option<RarPart> {
 }
 
 /// Byte range of the last run of ASCII digits in `stem` (at most 9 digits, so it fits a `u64`).
+#[cfg_attr(
+    all(not(windows), not(test)),
+    expect(dead_code, reason = "RAR sets open through libarchive, Windows only")
+)]
 fn last_digit_run(stem: &str) -> Option<(usize, usize)> {
     let bytes = stem.as_bytes();
     let end = bytes.iter().rposition(u8::is_ascii_digit)? + 1;
@@ -411,6 +625,10 @@ fn last_digit_run(stem: &str) -> Option<(usize, usize)> {
 /// Every volume of the RAR set starting at `first` (`x.part1.rar`, `x.part2.rar`... or the older
 /// `x.rar`, `x.r00`, `x.r01`...), in order and stopping at the first missing one. Just `first` for a
 /// single-volume archive.
+#[cfg_attr(
+    all(not(windows), not(test)),
+    expect(dead_code, reason = "RAR sets open through libarchive, Windows only")
+)]
 fn rar_volumes(first: &Path) -> Vec<PathBuf> {
     let mut out = vec![first.to_path_buf()];
     let Some(name) = first.file_name().and_then(|n| n.to_str()) else {
@@ -540,7 +758,8 @@ pub fn extract(
             let counting = CountingReader::new(file);
             let read = counting.read_counter();
             let gz = flate2::read::GzDecoder::new(counting);
-            extract_tar_with_counter(gz, &|| read.load(Ordering::Relaxed), total, dest, opts)
+            let read = || read.load(Ordering::Relaxed);
+            extract_tar_with_counter(gz, &read, total, None, dest, opts)
         }
         ArchiveKind::SevenZip => sevenz::extract(Source::open(file, archive, kind)?, dest, opts),
         ArchiveKind::TarXz | ArchiveKind::TarBz2 | ArchiveKind::TarZst | ArchiveKind::Rar => {
@@ -656,13 +875,12 @@ pub fn compress(
         summary.cancelled = true;
         return Ok(summary);
     }
-    let total: u64 = entries
-        .iter()
-        .map(|e| match e {
+    let total: u64 = entries.iter().fold(0u64, |total, e| {
+        total.saturating_add(match e {
             Entry::File { size, .. } => *size,
             Entry::Dir { .. } => 0,
         })
-        .sum();
+    });
     if dest.exists() {
         return Err(ArchiveError::Exists {
             path: dest.to_path_buf(),
@@ -680,14 +898,27 @@ pub fn compress(
     let result = write_zip(file, &entries, total, &mut summary, opts);
     match result {
         Ok(()) if !summary.cancelled => {
-            fs::rename(&partial, dest).map_err(|source| {
-                let _ = fs::remove_file(&partial);
-                ArchiveError::Create {
-                    path: dest.to_path_buf(),
-                    source,
+            // Published by hard link, not rename: a destination that appeared while the
+            // archive was being written is never replaced (rename would overwrite it).
+            match fs::hard_link(&partial, dest) {
+                Ok(()) => {
+                    let _ = fs::remove_file(&partial);
+                    Ok(summary)
                 }
-            })?;
-            Ok(summary)
+                Err(source) => {
+                    let _ = fs::remove_file(&partial);
+                    Err(if source.kind() == io::ErrorKind::AlreadyExists {
+                        ArchiveError::Exists {
+                            path: dest.to_path_buf(),
+                        }
+                    } else {
+                        ArchiveError::Create {
+                            path: dest.to_path_buf(),
+                            source,
+                        }
+                    })
+                }
+            }
         }
         Ok(()) => {
             let _ = fs::remove_file(&partial);
@@ -943,18 +1174,69 @@ pub struct ArchiveListing {
     pub complete: bool,
 }
 
+/// Longest path a listing keeps, and deepest: a preview shows a few hundred items, and an
+/// entry name can be megabytes of `a/a/a/…` (highly compressible), whose implied parent
+/// folders would otherwise be materialized prefix by prefix in [`ArchiveListing::into_tree_order`].
+const LIST_PATH_MAX: usize = 1024;
+const LIST_DEPTH_MAX: usize = 64;
+/// Entries a listing counts before giving up on exact totals (`complete` goes false): the
+/// directory of a crafted archive can name millions.
+const LIST_COUNT_MAX: usize = 1_000_000;
+
+/// `path` cut to what a listing keeps ([`LIST_PATH_MAX`], [`LIST_DEPTH_MAX`]), marked with
+/// an ellipsis when cut.
+fn capped_list_path(path: String) -> String {
+    if path.len() <= LIST_PATH_MAX && path.matches('/').count() < LIST_DEPTH_MAX {
+        return path;
+    }
+    let mut kept: String = path
+        .split('/')
+        .take(LIST_DEPTH_MAX)
+        .collect::<Vec<_>>()
+        .join("/");
+    if kept.len() > LIST_PATH_MAX {
+        let mut end = LIST_PATH_MAX;
+        while !kept.is_char_boundary(end) {
+            end -= 1;
+        }
+        kept.truncate(end);
+    }
+    kept.push('…');
+    kept
+}
+
 impl ArchiveListing {
     /// Counts `item` and keeps it if fewer than `max` are kept.
     fn push(&mut self, item: ArchiveItem, max: usize) {
-        if item.is_dir {
+        self.count(item.is_dir, item.size);
+        if self.items.len() < max {
+            self.items.push(ArchiveItem {
+                path: capped_list_path(item.path),
+                ..item
+            });
+        }
+    }
+
+    /// Whether counting should stop ([`LIST_COUNT_MAX`]).
+    const fn count_full(&self) -> bool {
+        self.files + self.dirs >= LIST_COUNT_MAX
+    }
+
+    /// Counts an item that isn't kept (past `max`): its name is never built for display, so
+    /// listing an archive with millions of entries allocates no names for the ones thrown
+    /// away, while the totals stay complete.
+    fn count(&mut self, is_dir: bool, size: u64) {
+        if is_dir {
             self.dirs += 1;
         } else {
             self.files += 1;
-            self.size = self.size.saturating_add(item.size);
+            self.size = self.size.saturating_add(size);
         }
-        if self.items.len() < max {
-            self.items.push(item);
-        }
+    }
+
+    /// Whether `max` items are already kept, so the rest only need counting.
+    const fn kept_full(&self, max: usize) -> bool {
+        self.items.len() >= max
     }
 
     /// Whether streaming listers should stop (the totals are then incomplete).
@@ -1008,16 +1290,19 @@ impl ArchiveListing {
 
 /// Tree order of two archive items, given their lowercased path components.
 fn tree_cmp(a: &[String], x: &ArchiveItem, b: &[String], y: &ArchiveItem) -> std::cmp::Ordering {
-    let x_raw: Vec<&str> = x.path.split('/').collect();
-    let y_raw: Vec<&str> = y.path.split('/').collect();
     for (k, (pa, pb)) in a.iter().zip(b).enumerate() {
         // A component is a folder when more follow it, or when it ends a folder's own path.
         let a_dir = k + 1 < a.len() || x.is_dir;
         let b_dir = k + 1 < b.len() || y.is_dir;
-        let order = b_dir
-            .cmp(&a_dir)
-            .then_with(|| crate::sort::natural_cmp(pa, pb))
-            .then_with(|| x_raw[k].cmp(y_raw[k]));
+        let order = b_dir.cmp(&a_dir).then_with(|| {
+            crate::sort::natural_cmp(pa, pb).then_with(|| {
+                // The raw components as the tiebreak, found without allocating both paths'
+                // components on every comparison.
+                let x_raw = x.path.split('/').nth(k).unwrap_or_default();
+                let y_raw = y.path.split('/').nth(k).unwrap_or_default();
+                x_raw.cmp(y_raw)
+            })
+        });
         if order.is_ne() {
             return order;
         }
@@ -1077,17 +1362,24 @@ pub fn list(
             let mut zip =
                 zip::ZipArchive::new(reader).map_err(|source| ArchiveError::NotZip { source })?;
             for i in 0..zip.len() {
+                if listing.count_full() {
+                    break;
+                }
                 let entry = zip
                     .by_index_raw(i)
                     .map_err(|source| ArchiveError::CorruptZip { source })?;
-                let item = ArchiveItem {
-                    path: name(entry.name_raw()),
-                    size: entry.size(),
-                    is_dir: entry.is_dir(),
-                };
-                push(&mut listing, item);
+                if listing.kept_full(max) {
+                    listing.count(entry.is_dir(), entry.size());
+                } else {
+                    let item = ArchiveItem {
+                        path: name(entry.name_raw()),
+                        size: entry.size(),
+                        is_dir: entry.is_dir(),
+                    };
+                    push(&mut listing, item);
+                }
             }
-            listing.complete = true;
+            listing.complete = !listing.count_full();
         }
         ArchiveKind::Tar => return list_tar(reader, max, decode_legacy),
         ArchiveKind::TarGz => {
@@ -1203,6 +1495,8 @@ pub(super) enum Written {
     Done,
     /// Something by that name was there already; it is left alone.
     Exists,
+    /// A link stood on the way there when the entry was about to be written.
+    Unsafe,
     /// The job was cancelled partway; the part written is gone again.
     Cancelled,
 }
@@ -1213,6 +1507,7 @@ impl Written {
         match self {
             Self::Done => summary.files += 1,
             Self::Exists => summary.skipped_existing += 1,
+            Self::Unsafe => summary.skipped_unsafe += 1,
             Self::Cancelled => {}
         }
     }
@@ -1222,76 +1517,133 @@ impl Written {
 /// is there. The destination itself may be one.
 struct Places<'a> {
     dest: &'a Path,
-    /// What the destination held at the start, ASCII lowercase: an entry under any other name
-    /// needs no look at the disk.
-    there: std::collections::HashSet<String>,
-    /// The last folder found to be no link, so its other entries only look at themselves.
-    plain: std::cell::RefCell<Option<PathBuf>>,
 }
 
 impl<'a> Places<'a> {
     fn new(dest: &'a Path) -> Self {
-        let there = fs::read_dir(dest).map_or_default(|items| {
-            items
-                .flatten()
-                .map(|item| item.file_name().to_string_lossy().to_ascii_lowercase())
-                .collect()
-        });
-        Self {
-            dest,
-            there,
-            plain: std::cell::RefCell::default(),
-        }
+        Self { dest }
     }
 
     /// [`safe_relative_path`] of an entry, unless something on the way there is a link.
     fn relative(&self, raw: &[u8], decode_legacy: &dyn Fn(&[u8]) -> String) -> Option<PathBuf> {
-        safe_relative_path(raw, decode_legacy).filter(|rel| self.clear(rel))
+        safe_relative_path(raw, decode_legacy).filter(|rel| Self::clear_at(self.dest, rel))
     }
 
-    fn clear(&self, rel: &Path) -> bool {
-        let Some(first) = rel.iter().next().map(|n| n.to_string_lossy()) else {
-            return true;
-        };
-        // Windows finds an item by its short name (`LONGNA~1`) too, and has case rules of its own
-        // for other letters: those are looked up.
-        let listed = first.is_ascii() && !first.contains('~');
-        if listed && !self.there.contains(&first.to_ascii_lowercase()) {
-            return true;
-        }
-        let link = |path: &Path| fs::symlink_metadata(path).map(|m| m.is_symlink());
-        let parent = rel.parent().unwrap_or(rel);
-        if self.plain.borrow().as_deref() != Some(parent) {
-            let mut at = self.dest.to_path_buf();
-            for name in parent {
-                at.push(name);
-                match link(&at) {
-                    Ok(true) => return false,
-                    Ok(false) => {}
-                    // Not there yet, so nothing below it is either.
-                    Err(_) => return true,
+    /// Whether nothing on the way from `dest` to `rel` (the entry itself included) is a
+    /// link, judged on the disk right now. Checked again at write time ([`write_new_file`],
+    /// [`make_dir`]), not only when the entry was listed: a junction that appears under a
+    /// name the destination didn't hold at the start (a sync client, another program) must
+    /// not be followed out of the destination. A component that isn't there yet means
+    /// nothing below it is either, and neither is there below a plain file standing where a
+    /// folder is needed (`NotADirectory`): that is no link, so the entry is left to fail
+    /// creating its folder, as it does entry by entry. Any other metadata error fails closed.
+    fn clear_at(dest: &Path, rel: &Path) -> bool {
+        let mut at = dest.to_path_buf();
+        for name in rel {
+            at.push(name);
+            match fs::symlink_metadata(&at) {
+                Ok(meta) if meta.is_symlink() => return false,
+                Ok(_) => {}
+                Err(err)
+                    if matches!(
+                        err.kind(),
+                        io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+                    ) =>
+                {
+                    return true;
                 }
+                Err(_) => return false,
             }
-            *self.plain.borrow_mut() = Some(parent.to_path_buf());
         }
-        !link(&self.dest.join(rel)).unwrap_or(false)
+        true
     }
 }
 
+/// Makes the folder `rel` under `dest` unless a link stands on the way, before or after
+/// creating it. `Ok(false)`: skipped as unsafe.
+fn make_dir(dest: &Path, rel: &Path) -> Result<bool, ArchiveError> {
+    if !Places::clear_at(dest, rel) {
+        return Ok(false);
+    }
+    let target = dest.join(rel);
+    fs::create_dir_all(&target).map_err(|source| ArchiveError::Create {
+        path: target,
+        source,
+    })?;
+    Ok(Places::clear_at(dest, rel))
+}
+
+/// How much room is left for the user on the drive holding an existing folder. Core can't ask the
+/// system, so the app says how ([`set_free_space`]); not knowing never stops an extraction.
+static FREE_SPACE: std::sync::OnceLock<fn(&Path) -> Option<u64>> = std::sync::OnceLock::new();
+
+/// Tells extraction how to learn the room left on a drive (the app, once at startup).
+pub fn set_free_space(free_space: fn(&Path) -> Option<u64>) {
+    let _ = FREE_SPACE.set(free_space);
+}
+
+/// Room an extraction leaves on its drive: it stops rather than fill the drive, which would leave
+/// Windows and every other program without room.
+const SPACE_RESERVE: u64 = 256 * 1024 * 1024;
+/// How often the room left is asked about while writing: each thread after this many bytes,
+/// whichever entries they went to. Asking for every one of many small files would slow them down.
+const SPACE_CHECK_EVERY: u64 = 64 * 1024 * 1024;
+
+thread_local! {
+    /// Bytes this thread wrote since it last asked about the room left.
+    static SINCE_SPACE_CHECK: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// Whether the drive holding `dir` has room for `more` bytes and [`SPACE_RESERVE`] besides;
+/// `true` when that isn't known.
+fn has_room(dir: &Path, more: u64) -> bool {
+    FREE_SPACE
+        .get()
+        .and_then(|free_space| free_space(dir))
+        .is_none_or(|free| free >= more.saturating_add(SPACE_RESERVE))
+}
+
+/// The system's "disk full" error, in the system's words.
+fn disk_full() -> io::Error {
+    /// `ERROR_DISK_FULL` on Windows, `ENOSPC` elsewhere.
+    const DISK_FULL: i32 = if cfg!(windows) { 112 } else { 28 };
+    io::Error::from_raw_os_error(DISK_FULL)
+}
+
 /// Writes a file, skipping it if the destination exists. `expected`: the entry's size, when the
-/// archive states it reliably; fewer bytes means it broke off.
+/// archive states it reliably; fewer bytes means it broke off, more that it isn't what it says.
+/// Stops when the drive would be left without room ([`has_room`]).
 fn write_new_file(
     path: &Path,
+    dest: &Path,
+    rel: &Path,
     mut reader: impl Read,
     expected: Option<u64>,
     on_bytes: &mut dyn FnMut(u64),
     opts: &ExtractOptions<'_>,
 ) -> Result<Written, ArchiveError> {
+    // Judged again now, not only when the entry was listed: what stands on the way can
+    // change while a large archive extracts (see `Places::clear_at`).
+    if !Places::clear_at(dest, rel) {
+        return Ok(Written::Unsafe);
+    }
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|source| ArchiveError::Create {
             path: parent.to_path_buf(),
             source,
         })?;
+        if !Places::clear_at(dest, rel.parent().unwrap_or(rel)) {
+            return Ok(Written::Unsafe);
+        }
+        // A big entry is asked about before it starts; smaller ones as they are written.
+        if expected.is_some_and(|size| size >= SPACE_CHECK_EVERY)
+            && !has_room(parent, expected.unwrap_or(0))
+        {
+            return Err(ArchiveError::Write {
+                path: path.to_path_buf(),
+                source: disk_full(),
+            });
+        }
     }
     // create_new: atomic create-if-absent, never overwrites the user's file.
     let file = match File::options().write(true).create_new(true).open(path) {
@@ -1332,6 +1684,7 @@ fn copy_entry(
     let mut out = BufWriter::new(file);
     let mut buf = vec![0u8; 256 * 1024];
     let mut written = 0u64;
+    let dir = path.parent().unwrap_or(path);
     loop {
         if cancelled(opts) {
             return Ok(false);
@@ -1342,6 +1695,27 @@ fn copy_entry(
         })?;
         if n == 0 {
             break;
+        }
+        if expected.is_some_and(|size| written + n as u64 > size) {
+            return Err(ArchiveError::Read {
+                path: path.to_path_buf(),
+                source: io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    ArchiveDetail::ItemBiggerThanStated,
+                ),
+            });
+        }
+        let since = SINCE_SPACE_CHECK.get() + n as u64;
+        if since >= SPACE_CHECK_EVERY {
+            SINCE_SPACE_CHECK.set(0);
+            if !has_room(dir, 0) {
+                return Err(ArchiveError::Write {
+                    path: path.to_path_buf(),
+                    source: disk_full(),
+                });
+            }
+        } else {
+            SINCE_SPACE_CHECK.set(since);
         }
         out.write_all(&buf[..n])
             .map_err(|source| ArchiveError::Write {
@@ -1488,24 +1862,26 @@ fn extract_zip_entry<R: Read + io::Seek>(
     }
     let target = dest.join(rel);
     if entry.is_dir() {
-        fs::create_dir_all(&target).map_err(|source| ArchiveError::Create {
-            path: target.clone(),
-            source,
-        })?;
-        return Ok(ZipOutcome::Dir);
+        return Ok(if make_dir(dest, rel)? {
+            ZipOutcome::Dir
+        } else {
+            ZipOutcome::Unsafe
+        });
     }
     let size = entry.size();
     let written = if zstd {
         let (packed, crc) = (entry.compressed_size(), entry.crc32());
         match zstd::ZstdEntry::new(&mut entry, packed, crc) {
-            Ok(mut decoded) => write_new_file(&target, &mut decoded, Some(size), on_bytes, opts),
+            Ok(mut decoded) => {
+                write_new_file(&target, dest, rel, &mut decoded, Some(size), on_bytes, opts)
+            }
             Err(source) => Err(ArchiveError::Read {
                 path: target.clone(),
                 source,
             }),
         }
     } else {
-        write_new_file(&target, &mut entry, Some(size), on_bytes, opts)
+        write_new_file(&target, dest, rel, &mut entry, Some(size), on_bytes, opts)
     };
     // ZipCrypto's check value is one byte: one wrong password in 256 passes it and decodes
     // to garbage, which fails here (bad data or CRC).
@@ -1567,8 +1943,52 @@ fn extract_tar(
         reader,
         &|| counter.load(Ordering::Relaxed),
         total,
+        None,
         dest,
         opts,
+    )
+}
+
+/// Says whether a file of this size and CRC-32 is one the archive has.
+type KnownFile<'a> = &'a dyn Fn(u64, u32) -> bool;
+
+/// Reads an entry through, and fails at its end if what came isn't a file the archive has. The
+/// writer then takes the file away again, as for any other entry that can't be read.
+struct Verified<'a, R> {
+    inner: R,
+    size: u64,
+    crc: crc32fast::Hasher,
+    known: KnownFile<'a>,
+}
+
+impl<'a, R> Verified<'a, R> {
+    fn new(inner: R, known: KnownFile<'a>) -> Self {
+        Self {
+            inner,
+            size: 0,
+            crc: crc32fast::Hasher::new(),
+            known,
+        }
+    }
+}
+
+impl<R: Read> Read for Verified<'_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let n = self.inner.read(buf)?;
+        self.size += n as u64;
+        self.crc.update(&buf[..n]);
+        if n == 0 && !buf.is_empty() && !(self.known)(self.size, self.crc.clone().finalize()) {
+            return Err(damaged());
+        }
+        Ok(n)
+    }
+}
+
+/// A file came out of an archive other than the archive says it is.
+fn damaged() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::InvalidData,
+        "it doesn't match the archive's checksum",
     )
 }
 
@@ -1577,6 +1997,8 @@ fn extract_tar_with_counter(
     // Compressed position so far, the progress unit for tar streams.
     read: &dyn Fn() -> u64,
     total: u64,
+    // Every file is held against this, where the archive behind the stream states its sums.
+    known: Option<KnownFile<'_>>,
     dest: &Path,
     opts: &ExtractOptions<'_>,
 ) -> Result<ExtractSummary, ArchiveError> {
@@ -1604,20 +2026,28 @@ fn extract_tar_with_counter(
         let target = dest.join(&rel);
         match entry.header().entry_type() {
             tar::EntryType::Directory => {
-                fs::create_dir_all(&target).map_err(|source| ArchiveError::Create {
-                    path: target.clone(),
-                    source,
-                })?;
-                summary.dirs += 1;
+                if make_dir(dest, &rel)? {
+                    summary.dirs += 1;
+                } else {
+                    summary.skipped_unsafe += 1;
+                }
             }
             tar::EntryType::Regular | tar::EntryType::Continuous => {
                 let mut on_bytes = |_: u64| {
                     progress.done = read();
                     (opts.progress)(progress);
                 };
-                let size = entry.size();
-                write_new_file(&target, &mut entry, Some(size), &mut on_bytes, opts)?
-                    .count(&mut summary);
+                let size = Some(entry.size());
+                match known {
+                    Some(known) => {
+                        let entry = Verified::new(&mut entry, known);
+                        write_new_file(&target, dest, &rel, entry, size, &mut on_bytes, opts)
+                    }
+                    None => {
+                        write_new_file(&target, dest, &rel, &mut entry, size, &mut on_bytes, opts)
+                    }
+                }?
+                .count(&mut summary);
                 progress.files = summary.files;
             }
             // pax / GNU long names are handled by the tar crate; links and device files are
@@ -1857,6 +2287,40 @@ mod tests {
                 "file10.txt",
                 "Z.txt",
             ]
+        );
+    }
+
+    #[test]
+    fn a_deep_entry_name_cannot_blow_up_the_preview() {
+        let mut listing = ArchiveListing::default();
+        listing.push(
+            ArchiveItem {
+                path: format!("{}f.txt", "a/".repeat(5000)),
+                size: 1,
+                is_dir: false,
+            },
+            300,
+        );
+        listing.push(
+            ArchiveItem {
+                path: "x".repeat(100_000),
+                size: 1,
+                is_dir: false,
+            },
+            300,
+        );
+        let ordered = listing.into_tree_order();
+        assert!(
+            ordered.items.len() <= LIST_DEPTH_MAX + 2,
+            "{}",
+            ordered.items.len()
+        );
+        assert!(
+            ordered
+                .items
+                .iter()
+                .all(|i| i.path.len() <= LIST_PATH_MAX + 3),
+            "paths are capped"
         );
     }
 
@@ -2515,6 +2979,7 @@ mod tests {
     }
 
     /// One pax record (`LEN key=value\n`, where LEN counts the whole record).
+    #[cfg(windows)]
     fn pax_record(key: &str, value: &str) -> Vec<u8> {
         let body = format!(" {key}={value}\n");
         let mut len = body.len() + 1;
@@ -2527,6 +2992,7 @@ mod tests {
         }
     }
 
+    #[cfg(windows)]
     enum Item<'a> {
         Dir(&'a str),
         File(&'a str, &'a [u8]),
@@ -2534,6 +3000,7 @@ mod tests {
     }
 
     /// A pax tar whose names are UTF-8 pax records (what tar.exe and libarchive read as Unicode).
+    #[cfg(windows)]
     fn write_pax_tar(path: &Path, items: &[Item<'_>]) {
         let mut builder = tar::Builder::new(File::create(path).unwrap());
         for item in items {
@@ -2569,6 +3036,7 @@ mod tests {
         builder.into_inner().unwrap().flush().unwrap();
     }
 
+    #[cfg(windows)]
     fn sample_pax_tar(path: &Path, extra_files: usize) {
         let bodies: Vec<(String, Vec<u8>)> = (0..extra_files)
             .map(|i| (format!("bulk/file_{i}.txt"), vec![b'x'; 10_000]))
@@ -2814,6 +3282,55 @@ mod tests {
             matches!(err, ArchiveError::SystemUnsupported { format: "RAR", .. }),
             "{err:?}"
         );
+    }
+
+    /// The second try for a RAR whose pax stream breaks: tar.exe extracts itself into a folder
+    /// inside the destination, the result is moved into place, files already there stay and the
+    /// folder is gone again.
+    #[cfg(windows)]
+    #[test]
+    fn tar_exe_own_extraction_fills_in_what_the_stream_left() {
+        let Some(tar) = system_tar() else {
+            return;
+        };
+        let sb = Sandbox::new("bsdtar-staged");
+        let path = sb.0.join("in.tar");
+        write_pax_tar(
+            &path,
+            &[
+                Item::Dir("dir"),
+                Item::File("dir/a.txt", b"hello"),
+                Item::File("b.txt", b"from archive"),
+                Item::File("c.txt", b"third"),
+            ],
+        );
+        let dest = sb.0.join("out");
+        fs::create_dir_all(dest.join("dir")).unwrap();
+        // The user's own files, one of them as big as the archive's.
+        fs::write(dest.join("dir").join("a.txt"), "mine!").unwrap();
+        fs::write(dest.join("b.txt"), "user data").unwrap();
+        let cancel = AtomicBool::new(false);
+        let summary = bsdtar::extract_staged(
+            &tar,
+            ArchiveKind::Rar,
+            &path,
+            None,
+            &dest,
+            &opts(&cancel, &|_| {}),
+        )
+        .unwrap();
+        assert_eq!(
+            (summary.files, summary.skipped_existing),
+            (1, 2),
+            "{summary:?}"
+        );
+        assert_eq!(fs::read_to_string(dest.join("b.txt")).unwrap(), "user data");
+        assert_eq!(fs::read_to_string(dest.join("c.txt")).unwrap(), "third");
+        let left: Vec<_> = fs::read_dir(&dest)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert!(left.iter().all(|n| !n.starts_with(".arke-tar")), "{left:?}");
     }
 
     #[cfg(windows)]

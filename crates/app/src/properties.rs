@@ -161,14 +161,19 @@ enum Msg {
     Loaded(Box<Loaded>),
     Space(Space, Counting),
     Attribute {
+        /// Which toggle this answers: an older one's result (it was cancelled when the newer
+        /// toggle started) must not roll the check boxes back over the newer state.
+        generation: u64,
         /// The attributes the items had before, to put back when it failed.
         before: Vec<u32>,
-        result: Result<(), String>,
+        /// `Ok(false)`: stopped before everything was done (a newer toggle, the window closing).
+        result: Result<bool, String>,
     },
     Renamed {
         op: FileOp,
         to: PathBuf,
-        result: Result<Option<crate::shell::Undo>, String>,
+        /// `None`: cancelled in Windows' own dialog; nothing changed.
+        result: Option<Result<Option<crate::shell::Undo>, String>>,
     },
     App(Result<Option<String>, String>),
     Native(Result<(), String>),
@@ -204,6 +209,17 @@ pub(crate) struct Properties {
     hash_focus: FocusHandle,
     /// Attribute changes on a folder reach what is inside too.
     recursive: bool,
+    /// A rename from the name box is under way: Enter and the blur that follows it (or a second
+    /// edit) must not start another one from the same old path, which by then may be a
+    /// different file. Cleared when the rename reports back.
+    renaming: bool,
+    /// The latest attribute toggle; older ones are cancelled and their results dropped.
+    attr_generation: u64,
+    /// Stops the attribute change under way (a newer toggle, the window closing).
+    attr_cancel: Arc<AtomicBool>,
+    /// Held by the attribute change under way, so a cancelled one's last batch cannot land
+    /// after the newer toggle has already passed those items.
+    attr_lock: Arc<parking_lot::Mutex<()>>,
     tx: flume::Sender<Msg>,
     name_error: Option<String>,
     attr_error: Option<String>,
@@ -226,9 +242,11 @@ pub(crate) struct Properties {
 
 impl Drop for Properties {
     fn drop(&mut self) {
-        // A folder still being counted, or a checksum under way, stops with the window.
+        // A folder still being counted, a checksum or an attribute change under way stops with
+        // the window.
         self.cancel.store(true, Ordering::Relaxed);
         self.hash_cancel.store(true, Ordering::Relaxed);
+        self.attr_cancel.store(true, Ordering::Relaxed);
     }
 }
 
@@ -340,6 +358,10 @@ impl Properties {
             hash_cancel: Arc::new(AtomicBool::new(false)),
             hash_focus: cx.focus_handle(),
             recursive: false,
+            renaming: false,
+            attr_generation: 0,
+            attr_cancel: Arc::new(AtomicBool::new(false)),
+            attr_lock: Arc::new(parking_lot::Mutex::new(())),
             tx,
             name_error: None,
             attr_error: None,
@@ -440,35 +462,64 @@ impl Properties {
                 self.space = Some(space);
                 self.counting = counting;
             }
-            Msg::Attribute { before, result } => match result {
-                Ok(()) => self.attr_error = None,
-                Err(error) => {
-                    // Put the check box back: what is shown is what is on disk.
-                    if let Some(loaded) = self.loaded.as_mut() {
-                        for (row, old) in loaded.rows.iter_mut().zip(before) {
-                            row.entry.attributes = old;
+            Msg::Attribute {
+                generation,
+                before,
+                result,
+            } => {
+                // A toggle a newer one superseded: its result says nothing about what the
+                // check boxes show now, and must not roll them back.
+                if generation != self.attr_generation {
+                    return;
+                }
+                match result {
+                    Ok(true) => self.attr_error = None,
+                    // Stopped partway (the window is closing): nothing to put back or report.
+                    Ok(false) => {}
+                    Err(error) => {
+                        // Put the check box back: what is shown is what is on disk.
+                        if let Some(loaded) = self.loaded.as_mut() {
+                            for (row, old) in loaded.rows.iter_mut().zip(before) {
+                                row.entry.attributes = old;
+                            }
+                        }
+                        self.attr_error = Some(t!("props.attr_failed", error = error).into_owned());
+                    }
+                }
+            }
+            Msg::Renamed { op, to, result } => {
+                self.renaming = false;
+                match result {
+                    Some(Ok(undo)) => {
+                        self.name_error = None;
+                        if let FileOp::Rename { path, new_name } = &op {
+                            // Tabs showing the folder (or one under it) follow it (#690).
+                            crate::workspace::follow_rename_everywhere(path, &to, cx);
+                            // Esc while the rename ran put the old name back in the box; the
+                            // file has the new one now, and a blur must not rename it back.
+                            // Anything else typed meanwhile is the user's next edit: kept.
+                            let typed = self.name_input.read(cx).text().trim().to_owned();
+                            if typed == self.name {
+                                let new_name = new_name.clone();
+                                self.name_input
+                                    .update(cx, |input, cx| input.set_text(new_name, cx));
+                            }
+                            self.renamed(to, new_name);
+                        }
+                        if let Some(undo) = undo {
+                            let redo = crate::shell::redo_of(&op, &undo);
+                            crate::explorer::UndoHistory::push(cx, op.verb(), undo, redo, true);
                         }
                     }
-                    self.attr_error = Some(t!("props.attr_failed", error = error).into_owned());
-                }
-            },
-            Msg::Renamed { op, to, result } => match result {
-                Ok(undo) => {
-                    self.name_error = None;
-                    if let FileOp::Rename { path, new_name } = &op {
-                        // Tabs showing the folder (or one under it) follow it (#690).
-                        crate::workspace::follow_rename_everywhere(path, &to, cx);
-                        self.renamed(to, new_name);
+                    Some(Err(error)) => {
+                        self.name_error =
+                            Some(t!("props.rename_failed", error = error).into_owned());
                     }
-                    if let Some(undo) = undo {
-                        let redo = crate::shell::redo_of(&op, &undo);
-                        crate::explorer::UndoHistory::push(cx, op.verb(), undo, redo, true);
-                    }
+                    // Cancelled in Windows' own dialog: nothing changed, the typed name stays
+                    // for another try.
+                    None => {}
                 }
-                Err(error) => {
-                    self.name_error = Some(t!("props.rename_failed", error = error).into_owned());
-                }
-            },
+            }
             Msg::App(result) => match result {
                 Ok(app) => {
                     self.app_error = None;

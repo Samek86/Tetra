@@ -416,8 +416,8 @@ fn a_settings_dropdown_opened_with_the_mouse_shows_no_keyboard_cursor(cx: &mut T
             .flatten()
             .expect("open")
     };
-    // The current choice is Home, the second row (Home page is first).
-    assert_eq!(cursor(cx), (1, false), "no keyboard cursor shown");
+    // The current choice is Last tabs, the last row (Home page is first).
+    assert_eq!(cursor(cx), (3, false), "no keyboard cursor shown");
     let popup = popups(cx)[0];
     let mut popup_cx = VisualTestContext::from_window(popup, &cx.cx);
     let row = popup_cx
@@ -427,21 +427,74 @@ fn a_settings_dropdown_opened_with_the_mouse_shows_no_keyboard_cursor(cx: &mut T
     popup_cx.run_until_parked();
     assert_eq!(
         cursor(cx),
-        (1, false),
+        (3, false),
         "hovering lights only the hovered row"
     );
     cx.simulate_keystrokes("down");
     assert_eq!(
         cursor(cx),
-        (2, true),
+        (3, true),
         "arrow keys start from the current choice"
     );
+}
+
+/// The font list, which is longer than the other dropdowns' lists, has the scrollbar of the other
+/// long lists (#1136): 120 fonts don't fit, so it scrolls, building only the rows in view.
+#[gpui::test]
+fn the_font_list_has_a_scrollbar(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\o");
+    let scale = cx.update(|window, _| window.scale_factor());
+    crate::popup::set_test_monitors(vec![Monitor {
+        bounds: ScreenRect::new(0, 0, 8000, 6000),
+        work: ScreenRect::new(0, 0, 8000, 6000),
+        scale,
+    }]);
+    // Tall enough that the whole Appearance page is in view.
+    cx.simulate_resize(size(px(1200.), px(3000.)));
+    cx.dispatch_action(crate::workspace::OpenSettings);
+    cx.run_until_parked();
+    settings_category(cx, &t!("settings.appearance"));
+    let panel = ws
+        .read_with(cx, |ws, _| ws.settings_panel_for_test())
+        .expect("Settings is open");
+    let names: Vec<String> = (0..120).map(|i| format!("Font {i:03}")).collect();
+    panel.update(cx, |p, cx| {
+        p.set_fonts_for_test(&names);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let button = cx.debug_bounds("font").expect("the font dropdown is drawn");
+    cx.simulate_click(button.center(), Modifiers::none());
+    cx.run_until_parked();
+    let scrolled = |cx: &mut VisualTestContext| {
+        read_settings(&ws, cx, |p, _| p.list_scroll_for_test()).expect("Settings is open")
+    };
+    let (top, max) = scrolled(cx);
+    assert_eq!(top, px(0.), "starts at the top");
+    assert!(max > px(0.), "120 fonts don't fit: {max:?}");
+
+    // Only the rows in view are built, in the list's own window. (A press on the track can't be
+    // tried here: in tests a press makes the list's window the active one, and Settings closes
+    // its dropdowns when its window stops being active; Windows doesn't activate the list.)
+    let popup = popups(cx).pop().expect("the list has a window");
+    let mut popup_cx = VisualTestContext::from_window(popup, &cx.cx);
+    popup_cx.run_until_parked();
+    let drawn = (0..names.len())
+        .filter(|ix| {
+            let selector: &'static str = Box::leak(format!("font-{ix}").into_boxed_str());
+            popup_cx.debug_bounds(selector).is_some()
+        })
+        .count();
+    assert!(drawn > 0 && drawn < names.len(), "{drawn} rows drawn");
 }
 
 /// The › menu in the path bar opens under the bar at the › pressed, and above the bar when there
 /// is no room below, not over it. Opened with the mouse, it lights no row (the current folder is
 /// in bold); an arrow key lights the next one.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_path_bar_folder_menu_opens_under_the_bar_or_above_it(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\a", vec![dir("b"), dir("c"), dir("d")]);
@@ -588,6 +641,7 @@ fn a_dropdown_across_two_monitors_takes_the_monitor_of_its_aligned_edge(cx: &mut
 /// Pressing the › that opened the path bar's folder menu again closes it, as a menu's button does,
 /// rather than closing it on the press and opening it again on the release.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_path_bar_folder_menu_closes_when_its_chevron_is_pressed_again(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\a", vec![dir("b"), dir("c")]);
@@ -614,6 +668,7 @@ fn the_path_bar_folder_menu_closes_when_its_chevron_is_pressed_again(cx: &mut Te
 /// sidebar has it, nothing is read) and the network shares opened before. The drive the path is
 /// on is in bold and the keys start there; Enter opens the row, Home opens the Home page.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
 fn the_path_bar_lists_the_drives_before_the_first_segment(cx: &mut TestAppContext) {
     use arke_core::format::format_size;
     let fs = FakeFs::new();
@@ -712,7 +767,8 @@ fn a_menu_opened_with_the_mouse_shows_its_access_keys_once_a_key_is_pressed(
     wait_until(cx, &view, "load", loaded(r"C:\m"));
     open_menu_at(&view, cx, point(px(300.), px(200.)));
     assert_eq!(cues_and_depth(&view, cx), Some((false, 0)));
-    cx.simulate_keystrokes("z");
+    // 1 is not an access key. Z is batch rename.
+    cx.simulate_keystrokes("1");
     assert_eq!(cues_and_depth(&view, cx), Some((true, 0)));
     // "New" is the one with W.
     cx.simulate_keystrokes("w");
@@ -787,8 +843,9 @@ fn click_menu_delete(view: &Entity<Explorer>, cx: &mut VisualTestContext, modifi
 }
 
 /// Shift+click on the menu's Delete button deletes permanently after asking, as in File Explorer:
-/// nothing is recycled. Space then confirms and the file is purged.
+/// nothing is recycled. Space on the confirm button then confirms and the file is purged.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn shift_click_on_the_menus_delete_button_asks_to_delete_permanently(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\m", vec![file("a.txt", 1)]);
@@ -811,9 +868,9 @@ fn shift_click_on_the_menus_delete_button_asks_to_delete_permanently(cx: &mut Te
     view.update(cx, |v, _| assert!(v.confirm_title().is_none()));
     assert!(shell.ops().is_empty());
 
-    // Space confirms, on its release.
+    // Space on the confirm button confirms, on its release.
     click_menu_delete(&view, cx, Modifiers::shift());
-    cx.simulate_keystrokes("space");
+    cx.simulate_keystrokes("right space");
     super::dialog_keys::release(cx, "space");
     wait_until(cx, &view, "purged", |v| {
         v.running.count() == 0 && names(v).is_empty()
@@ -888,6 +945,7 @@ fn a_long_path_bar_folder_menu_has_a_scrollbar(cx: &mut TestAppContext) {
 
 /// A plain click on the menu's Delete button still recycles, without asking.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_plain_click_on_the_menus_delete_button_recycles(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\m", vec![file("a.txt", 1)]);
@@ -1021,8 +1079,8 @@ fn icon_buttons_show_their_key_beside_the_icon_only_with_the_underlines(cx: &mut
     assert!(drawn_in(&mut popup_cx, "menu-action-key-Cut").is_none());
 
     // A key pressed shows the underlines: the keys come beside the icons, the text stays the label
-    // and the button doesn't move or change size.
-    cx.simulate_keystrokes("z");
+    // and the button doesn't move or change size. 1 is not an access key. Z is batch rename.
+    cx.simulate_keystrokes("1");
     assert_eq!(
         icon_row(&view, cx),
         with([Some('T'), Some('C'), Some('M'), Some('D')])

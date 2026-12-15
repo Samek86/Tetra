@@ -132,6 +132,8 @@ pub(super) fn panel_name(item: crate::explorer::scope::PanelItem) -> String {
         PanelItem::IndexService | PanelItem::IndexRebuild => {
             panic!("the index buttons aren't named here")
         }
+        PanelItem::Tag(_) => panic!("a tag chip is named by its tag"),
+        PanelItem::ClearTags => t!("tags.clear").into_owned(),
     }
 }
 
@@ -148,6 +150,7 @@ pub(super) fn filter_name(facet: arke_core::index_query::Facet) -> String {
 }
 
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn live_filter_small_and_large_directories(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(
@@ -223,6 +226,7 @@ fn live_filter_ignores_case(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn search_subfolders_and_open_location(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(
@@ -269,9 +273,62 @@ fn search_subfolders_and_open_location(cx: &mut TestAppContext) {
     });
 }
 
+/// "Select an item when the pointer rests on it" works in the results of "Search subfolders" as it
+/// does in a folder's list (#1275): resting on a hit selects only that hit.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn resting_the_pointer_selects_a_search_hit(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\proj", vec![dir("docs"), dir("src")]);
+    fs.insert_dir(r"C:\proj\docs", vec![file("a_report.md", 1)]);
+    fs.insert_dir(r"C:\proj\src", vec![file("b_report.rs", 1)]);
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\proj");
+    wait_until(cx, &view, "load", loaded(r"C:\proj"));
+    cx.dispatch_action(FocusSearch);
+    cx.simulate_input("report");
+    wait_until(cx, &view, "search results", |v| final_hits(v).len() == 2);
+    view.update(cx, |v, _| assert!(v.search.mode, "a subfolder search"));
+    cx.update(|_, cx| {
+        crate::prefs::apply(
+            &crate::settings::Settings {
+                single_click: true,
+                point_to_select: true,
+                ..crate::settings::Settings::default()
+            },
+            cx,
+        );
+    });
+    let hits = view.update(cx, |v, _| final_hits(v));
+    for ix in [1, 0, 1] {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        let row = format!("row-{ix}");
+        let bounds = cx
+            .debug_bounds(Box::leak(row.into_boxed_str()))
+            .expect("the hit's row is drawn");
+        cx.simulate_mouse_move(
+            bounds.center(),
+            None::<gpui::MouseButton>,
+            gpui::Modifiers::none(),
+        );
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(1000));
+        cx.run_until_parked();
+        let selected: Vec<String> = view.update(cx, |v, _| {
+            v.selected_hits()
+                .iter()
+                .map(|(_, hit)| hit.rel.to_string())
+                .collect()
+        });
+        assert_eq!(selected, [hits[ix].clone()], "resting on hit {ix}");
+    }
+    cx.update(|_, cx| crate::prefs::apply(&crate::settings::Settings::default(), cx));
+}
+
 /// With a permanently hung subfolder, search still streams the results found so far and the UI
 /// stays responsive.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn search_with_hung_subfolder_streams_partial_results(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\h", vec![dir("mnt"), file("target_here.txt", 1)]);
@@ -299,6 +356,7 @@ fn search_with_hung_subfolder_streams_partial_results(cx: &mut TestAppContext) {
 /// Filter chips write the box text (and read it back); "Contents" searches this folder's files in
 /// the background and in subfolders through the search service, with the matching line.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn filter_chips_and_content_search(cx: &mut TestAppContext) {
     use arke_core::index_query::Facet;
     let fs = FakeFs::new();
@@ -368,6 +426,7 @@ fn filter_chips_and_content_search(cx: &mut TestAppContext) {
 /// In a network folder the content search reads several files at once: one slow file doesn't hold
 /// up the others, and matches still show in the folder's order.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "UNC paths")]
 fn network_content_search_reads_files_at_once(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     let names = ["a.txt", "b.txt", "c.txt", "d.txt"];
@@ -396,6 +455,7 @@ fn network_content_search_reads_files_at_once(cx: &mut TestAppContext) {
 
 /// Content search reads the text inside Word documents and PDFs, in this folder and subfolders.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn content_search_finds_text_inside_documents(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(
@@ -459,6 +519,25 @@ fn content_search_finds_text_inside_documents(cx: &mut TestAppContext) {
             (r"sub\scan.pdf".to_string(), "發票 invoice 13".to_string()),
         ]
     );
+}
+
+/// The search panel shows the keys that choose each scope under its segments (#1033).
+#[gpui::test]
+fn the_search_panel_shows_the_scope_keys(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\", vec![file("a.txt", 1)]);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\"));
+    cx.dispatch_action(FocusFilter);
+    cx.simulate_keystrokes("alt-down");
+    cx.run_until_parked();
+    let group = cx
+        .debug_bounds("scope-group")
+        .expect("the scopes are drawn");
+    let keys = cx.debug_bounds("scope-keys").expect("their keys are drawn");
+    assert!(keys.top() >= group.bottom(), "under the segments");
+    assert!(keys.size.width > gpui::px(0.), "{keys:?}");
 }
 
 /// Ctrl+K goes straight to whole-computer search from anywhere, the cursor in the search box and
@@ -538,6 +617,7 @@ fn ctrl_f_in_the_box_returns_to_this_folder(cx: &mut TestAppContext) {
 /// Searching file contents below a network location that "this PC" search indexes takes the files
 /// from its index: the share isn't walked again, only the files that qualify are read.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "UNC paths")]
 fn content_search_on_an_indexed_share_uses_the_index(cx: &mut TestAppContext) {
     use crate::global_search::{GlobalSearch, Roots};
     let fs = FakeFs::new();
@@ -600,6 +680,7 @@ fn content_search_on_an_indexed_share_uses_the_index(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn whole_computer_search_includes_chosen_network_locations(cx: &mut TestAppContext) {
     use crate::explorer::scope::Scope;
     use crate::global_search::{GlobalSearch, Roots};
@@ -682,6 +763,7 @@ fn whole_computer_search_includes_chosen_network_locations(cx: &mut TestAppConte
 /// Whole-PC results open with Enter in the default app; Shift+Enter opens the containing folder
 /// and selects the item. Ctrl+T lists only locations, not files.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn search_box_scopes_reach_the_whole_computer(cx: &mut TestAppContext) {
     use crate::explorer::scope::Scope;
     use crate::global_search::{GlobalSearch, Roots};
@@ -766,7 +848,15 @@ fn search_box_scopes_reach_the_whole_computer(cx: &mut TestAppContext) {
         assert!(v.query.is_empty());
     });
 
-    // Ctrl+T doesn't list files.
+    // The Go to folder box (Ctrl+T set to it) doesn't list files.
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| st.new_tab = crate::settings::NewTabAction::GoToFolder,
+                cx,
+            );
+        });
+    });
     cx.simulate_keystrokes("ctrl-t");
     cx.run_until_parked();
     cx.simulate_input("quarterly");
@@ -851,6 +941,7 @@ fn search_panel_keyboard(cx: &mut TestAppContext) {
 /// "This PC" puts the copy the user opens first among same-name results, until the history is
 /// cleared or turned off.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn whole_pc_results_put_what_you_open_first(cx: &mut TestAppContext) {
     use crate::explorer::scope::Scope;
     use crate::global_search::{GlobalSearch, Roots};
@@ -931,6 +1022,7 @@ fn whole_pc_results_put_what_you_open_first(cx: &mut TestAppContext) {
 /// its format), results found so far say they may be incomplete, and a search that finds
 /// nothing yet shows the indexing state rather than "no matches". Both go once it is built.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn whole_pc_results_say_when_the_index_is_still_being_built(cx: &mut TestAppContext) {
     use crate::explorer::scope::Scope;
     use crate::global_search::{GlobalSearch, Roots};
@@ -1028,6 +1120,7 @@ fn whole_pc_results_say_when_the_index_is_still_being_built(cx: &mut TestAppCont
 
 /// When nothing in this folder matches, the empty state offers wider scopes; the query is kept.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn no_filter_match_offers_wider_scopes(cx: &mut TestAppContext) {
     use crate::explorer::scope::Scope;
     let fs = FakeFs::new();
@@ -1047,6 +1140,69 @@ fn no_filter_match_offers_wider_scopes(cx: &mut TestAppContext) {
         v.scope() == Scope::Subfolders && final_hits(v) == [r"sub\needle.txt"]
     });
     view.update(cx, |v, _| assert_eq!(v.query, "needle"));
+}
+
+/// The search panel's tag chips: picking one writes its `tag:` term (a token in the box),
+/// several chips are an AND, picking again takes the term out, and Clear takes them all out.
+#[gpui::test]
+fn tag_chips_search_by_tag(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        r"C:\k",
+        vec![file("a.txt", 1), file("b.txt", 1), file("c.txt", 1)],
+    );
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\k");
+    wait_until(cx, &view, "load", loaded(r"C:\k"));
+    cx.update(|_, cx| {
+        assert!(crate::tags::create_and_assign(
+            "Work",
+            "blue",
+            &[PathBuf::from(r"C:\k\a.txt"), PathBuf::from(r"C:\k\b.txt")],
+            cx,
+        ));
+        assert!(crate::tags::create_and_assign(
+            "Home",
+            "green",
+            &[PathBuf::from(r"C:\k\a.txt")],
+            cx,
+        ));
+    });
+    let chip = |cx: &mut VisualTestContext, name: &str| {
+        let id = cx.update(|_, cx| {
+            crate::tags::all_tags(cx)
+                .into_iter()
+                .find(|tag| &*tag.name == name)
+                .expect("the tag exists")
+                .id
+        });
+        cx.run_until_parked();
+        let selector: &'static str = Box::leak(format!("search-tag-{id}").into_boxed_str());
+        let bounds = cx.debug_bounds(selector).expect("the chip is drawn");
+        cx.simulate_click(bounds.center(), gpui::Modifiers::none());
+        cx.run_until_parked();
+    };
+    cx.dispatch_action(FocusFilter);
+    cx.run_until_parked();
+    assert!(panel_shown(cx));
+
+    chip(cx, "Work");
+    assert_eq!(view.update(cx, |v, _| v.query.clone()), "tag:Work");
+    wait_until(cx, &view, "Work files", |v| {
+        view_names(v) == ["a.txt", "b.txt"]
+    });
+    chip(cx, "Home");
+    assert_eq!(view.update(cx, |v, _| v.query.clone()), "tag:Work tag:Home");
+    wait_until(cx, &view, "Work and Home files", |v| {
+        view_names(v) == ["a.txt"]
+    });
+    chip(cx, "Work");
+    assert_eq!(view.update(cx, |v, _| v.query.clone()), "tag:Home");
+    // Clear takes the last tag out and the whole folder is back.
+    click_drawn(cx, "search-tag-clear");
+    assert!(view.update(cx, |v, _| v.query.is_empty()));
+    wait_until(cx, &view, "whole folder", |v| {
+        view_names(v) == ["a.txt", "b.txt", "c.txt"]
+    });
 }
 
 /// A filter's menu closes on a press anywhere outside it, like any menu: blank space in the

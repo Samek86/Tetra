@@ -1,15 +1,19 @@
-//! The vertical tab column, to the right of the favorites column.
+//! The vertical tab column. With vertical tabs it is the whole left side.
 //!
 //! Shown when tabs are vertical and the sidebar is expanded. A collapsed sidebar (the 52px rail)
 //! hides this column; the window draws the horizontal tab bar instead so the tabs stay reachable,
 //! and the layout toggle on that bar still switches to a permanent horizontal strip. Expanding
-//! the sidebar brings this column back when the setting is still vertical.
+//! the sidebar brings this column back when the setting is still vertical. The heading is the
+//! title row's segment over this column (`Sidebar::tabs_heading`); its toggle narrows the
+//! column to its icons (the same 52px rail width), names and buttons come back with it. The
+//! list itself starts at the body's top, under the title row.
 //!
 //! Spacing in this column is 4, 8 and 16 only.
 
 use std::rc::Rc;
 
 use gpui::{AnyElement, Context, MouseButton, MouseDownEvent, div, prelude::*};
+use rust_i18n::t;
 
 use super::Sidebar;
 use super::layout::{TABS_GIVE_WAY, scrolling_over};
@@ -19,36 +23,60 @@ use crate::theme;
 use crate::workspace::Workspace;
 
 impl Sidebar {
-    /// The tab column: heading, one row per tab, "+" under the last tab, then empty space.
+    /// The tab column under the title row: one row per tab, "+" under the last tab, then empty
+    /// space. The heading is in the title row over it.
     pub(super) fn render_tab_column(&self, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
         let tabs = &self.props.tabs;
         let active = tabs.rows.get(tabs.active).map(|t| t.id);
         self.tabs_glide.target(active.as_ref());
-        let rows: Vec<AnyElement> = (0..tabs.rows.len())
-            .map(|ix| self.render_tab(ix, false, false, cx))
+        let collapsed = theme::tab_column_collapsed();
+        let mut rows: Vec<AnyElement> = (0..tabs.rows.len())
+            .map(|ix| {
+                if collapsed {
+                    self.render_tab_icon(ix, cx)
+                } else {
+                    self.render_tab(ix, false, false, cx)
+                }
+            })
             .collect();
+        rows.push(self.new_tab_button());
         let tab_count = rows.len();
         self.reveal_tab(tabs.active);
-        let column =
-            crate::explorer::report_nothing(div().id("tab-column"), DropTarget::SidebarSpace)
+        // The keyboard lands here on Tab and F6, the same stop the places sidebar is. The handle
+        // is tracked only while it is focused, so a click in the column leaves the list focused.
+        let keys_here = self.keys.focused.get();
+        let column = crate::explorer::report_nothing(div().id("tab-column"), DropTarget::SidebarSpace)
                 .debug_selector(|| "tab-column".to_owned())
+                .when(keys_here, |d| d.track_focus(&self.focus))
+                // Tab and Shift+Tab are bound on the places sidebar's context. This column is
+                // that stop when the tabs are vertical, so the same keys leave it. The actions
+                // are handled here too: a key binding only reaches an element that listens.
+                .key_context("Sidebar")
+                .on_action(self.on_window(Workspace::sidebar_up))
+                .on_action(self.on_window(Workspace::sidebar_down))
+                .on_action(self.on_window(Workspace::sidebar_first))
+                .on_action(self.on_window(Workspace::sidebar_last))
+                .on_action(self.on_window(Workspace::sidebar_in))
+                .on_action(self.on_window(Workspace::sidebar_out))
+                .on_action(self.on_window(Workspace::sidebar_open))
+                .on_action(self.on_window(Workspace::sidebar_leave))
+                .on_action(self.on_window(Workspace::sidebar_menu))
+                .on_action(self.on_window(Workspace::sidebar_rename))
                 .a11y(
                     gpui::Role::TabList,
-                    super::super::saved::tabs_label_of(self.props.workspace_name.clone()),
+                    t!("sidebar.tabs").into_owned(),
                 )
                 .size_full()
                 .flex()
                 .flex_col()
                 .flex_none()
                 .min_h_0()
-                .pt(theme::s_8())
+                // No top padding: the heading is the title row's segment over this column, so
+                // the first tab starts at the body's top, in line with the content beside it.
                 .pl(theme::s_8())
                 .pr(theme::s_8())
                 .pb(theme::s_8())
-                .gap(theme::s_4())
-                .border_l_1()
-                .border_color(theme::line())
-                .child(self.tabs_heading());
+                .gap(theme::s_4());
         let column = column.child(
             scrolling_over(
                 Some(self.tabs_glide.layer(self.tabs_scroll.clone())),
@@ -77,18 +105,7 @@ impl Sidebar {
                     .right(theme::s_4() - theme::s_8()),
             ),
         );
-        // "+" sits under the last tab (under the scrolling list, so it stays put when the list
-        // scrolls). It opens the same go-to box as Ctrl+T.
         let column = column.child(
-            div()
-                .flex_none()
-                .h(theme::h_row_side())
-                .flex()
-                .items_center()
-                .pl(theme::s_4())
-                .child(self.new_tab_button()),
-        );
-        column.child(
             div()
                 .id("tab-list-end")
                 .debug_selector(|| "tab-list-end".to_owned())
@@ -103,11 +120,15 @@ impl Sidebar {
                 .on_mouse_down(
                     MouseButton::Right,
                     self.on_window(|this, e: &MouseDownEvent, _, cx| {
-                        let mut items = Workspace::sidebar_space_menu(cx);
-                        items.push(crate::workspace::arrange::edit_row());
+                        let items = this.tab_space_menu(cx);
+                        if items.is_empty() {
+                            return;
+                        }
                         this.open_sidebar_menu(e.position, items, cx);
                     }),
                 ),
-        )
+        );
+        // The layout editor's sidebar outline reaches the tab rows.
+        crate::layout::marks::mark(column, crate::layout::marks::Mark::SidebarPlaces)
     }
 }

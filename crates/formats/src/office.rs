@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
 use std::io::{self, Read, Seek, SeekFrom};
 
+use crate::locale_format::{LocaleFormat, for_locale};
 use quick_xml::events::{BytesRef, BytesStart, Event};
 use quick_xml::{Reader, XmlVersion};
 
@@ -31,12 +32,20 @@ const MAX_SLIDES_TOTAL: u64 = 16 * 1024 * 1024;
 const MAX_THUMBNAIL: u64 = 4 * 1024 * 1024;
 /// More parts than this isn't an Office document worth listing.
 const MAX_PARTS: usize = 50_000;
+/// Largest zip central directory read to list those parts, checked from the end record
+/// before the directory is parsed ([`crate::zipdir`]).
+pub const MAX_DIRECTORY: u64 = 16 * 1024 * 1024;
 /// Blocks kept from a document.
 pub const MAX_BLOCKS: usize = 800;
 /// Characters of text kept from a document.
 const MAX_TEXT: usize = 200_000;
 /// Rows kept from a document table.
 const MAX_TABLE_ROWS: usize = 300;
+/// Columns kept from a document table row (Word itself stops at 63).
+const MAX_TABLE_COLS: usize = 64;
+/// Tables nested in tables kept as tables; deeper ones flatten into the cell around them, so a
+/// crafted document can't stack table builders (and their row joins) without bound.
+const MAX_TABLE_DEPTH: usize = 16;
 /// Characters kept per table or sheet cell.
 const MAX_CELL: usize = 500;
 /// Rows of a sheet shown.
@@ -127,6 +136,11 @@ impl<R: Read + Seek> Package<R> {
         }
         if got == magic.len() && magic == OLE_MAGIC {
             return Err(OfficeError::Protected);
+        }
+        // The directory's declared size is checked before it is parsed whole: a crafted
+        // package can declare millions of parts in a file well under MAX_FILE.
+        if !crate::zipdir::directory_within(&mut reader, MAX_PARTS as u64, MAX_DIRECTORY)? {
+            return Err(OfficeError::Malformed);
         }
         reader.seek(SeekFrom::Start(0))?;
         let zip = zip::ZipArchive::new(reader).map_err(|e| {
@@ -314,11 +328,43 @@ fn event_text(event: &Event) -> Option<String> {
     }
 }
 
-/// Appends up to `max` characters in total.
-fn push_capped(out: &mut String, text: &str, max: usize) {
-    let have = out.chars().count();
-    if have < max {
-        out.extend(text.chars().take(max - have));
+/// Text kept up to a character cap, counting as it grows. The count is carried along instead of
+/// recounting the whole string on every append: a part full of tiny text or character-reference
+/// events (`&#x41;` every few bytes) otherwise makes each append cost the cap again, which is
+/// quadratic in the number of events.
+#[derive(Default)]
+struct Capped {
+    text: String,
+    chars: usize,
+}
+
+impl Capped {
+    /// Appends up to `max` characters in total.
+    fn push(&mut self, text: &str, max: usize) {
+        if self.chars >= max {
+            return;
+        }
+        // Bytes bound characters, so a short enough append fits whole.
+        if self.text.len() + text.len() <= max {
+            self.chars += text.chars().count();
+            self.text.push_str(text);
+            return;
+        }
+        for ch in text.chars() {
+            if self.chars >= max {
+                break;
+            }
+            self.text.push(ch);
+            self.chars += 1;
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.text.is_empty()
+    }
+
+    fn is_full(&self, max: usize) -> bool {
+        self.chars >= max
     }
 }
 
@@ -500,7 +546,7 @@ struct Para {
 struct TableBuild {
     rows: Vec<Vec<String>>,
     row: Option<Vec<String>>,
-    cell: Option<String>,
+    cell: Option<Capped>,
 }
 
 #[expect(
@@ -512,8 +558,13 @@ struct DocParser<'s> {
     blocks: Vec<Block>,
     text_len: usize,
     full: bool,
+    /// Something was dropped to a cap but reading went on (a table row's extra columns).
+    truncated: bool,
     para: Option<Para>,
     tables: Vec<TableBuild>,
+    /// Tables past [`MAX_TABLE_DEPTH`], flattened into the cell around them: their rows and
+    /// cells don't act on the table that is really open, only their paragraph text lands there.
+    suppressed_tables: usize,
     in_ppr: bool,
     in_rpr: bool,
     in_numpr: bool,
@@ -594,15 +645,21 @@ impl DocParser<'_> {
                 }
             }
             "Fallback" | "sectPr" | "txbxContent" if !empty => self.skip = 1,
-            "tbl" => self.tables.push(TableBuild::default()),
-            "tr" => {
+            "tbl" => {
+                if self.tables.len() >= MAX_TABLE_DEPTH {
+                    self.suppressed_tables += 1;
+                } else {
+                    self.tables.push(TableBuild::default());
+                }
+            }
+            "tr" if self.suppressed_tables == 0 => {
                 if let Some(table) = self.tables.last_mut() {
                     table.row = Some(Vec::new());
                 }
             }
-            "tc" => {
+            "tc" if self.suppressed_tables == 0 => {
                 if let Some(table) = self.tables.last_mut() {
-                    table.cell = Some(String::new());
+                    table.cell = Some(Capped::default());
                 }
             }
             _ => {}
@@ -616,14 +673,19 @@ impl DocParser<'_> {
             "numPr" => self.in_numpr = false,
             "t" => self.in_t = false,
             "p" => self.finish_para(),
-            "tc" => {
+            "tc" if self.suppressed_tables == 0 => {
                 if let Some(table) = self.tables.last_mut()
                     && let Some(cell) = table.cell.take()
                 {
-                    table.row.get_or_insert_default().push(cell);
+                    let row = table.row.get_or_insert_default();
+                    if row.len() < MAX_TABLE_COLS {
+                        row.push(cell.text);
+                    } else {
+                        self.truncated = true;
+                    }
                 }
             }
-            "tr" => {
+            "tr" if self.suppressed_tables == 0 => {
                 if let Some(table) = self.tables.last_mut()
                     && let Some(row) = table.row.take()
                 {
@@ -635,17 +697,35 @@ impl DocParser<'_> {
                 }
             }
             "tbl" => {
+                if self.suppressed_tables > 0 {
+                    self.suppressed_tables -= 1;
+                    return;
+                }
                 let Some(table) = self.tables.pop() else {
                     return;
                 };
                 if let Some(outer) = self.tables.last_mut() {
-                    // A table in a cell: its text goes into the outer cell.
-                    let text: Vec<String> = table.rows.iter().map(|r| r.join(" ")).collect();
+                    // A table in a cell: its text goes into the outer cell, rows on their own
+                    // lines and cells spaced, stopping at the cell's cap instead of joining
+                    // the whole table first.
                     let cell = outer.cell.get_or_insert_default();
                     if !cell.is_empty() {
-                        cell.push('\n');
+                        cell.push("\n", MAX_CELL);
                     }
-                    push_capped(cell, &text.join("\n"), MAX_CELL);
+                    for (at, row) in table.rows.iter().enumerate() {
+                        if cell.is_full(MAX_CELL) {
+                            break;
+                        }
+                        if at > 0 {
+                            cell.push("\n", MAX_CELL);
+                        }
+                        for (at, text) in row.iter().enumerate() {
+                            if at > 0 {
+                                cell.push(" ", MAX_CELL);
+                            }
+                            cell.push(text, MAX_CELL);
+                        }
+                    }
                 } else if !table.rows.is_empty() {
                     self.push(Block::Table(table.rows));
                 }
@@ -728,9 +808,9 @@ impl DocParser<'_> {
             let cell = table.cell.get_or_insert_default();
             let text: String = spans.iter().map(|s| s.text.as_str()).collect();
             if !cell.is_empty() {
-                cell.push('\n');
+                cell.push("\n", MAX_CELL);
             }
-            push_capped(cell, text.trim_end(), MAX_CELL);
+            cell.push(text.trim_end(), MAX_CELL);
             return;
         }
         if para.break_before && self.blocks.last().is_some_and(|b| *b != Block::PageBreak) {
@@ -784,8 +864,10 @@ fn parse_document(
         blocks: Vec::new(),
         text_len: 0,
         full: false,
+        truncated: false,
         para: None,
         tables: Vec::new(),
+        suppressed_tables: 0,
         in_ppr: false,
         in_rpr: false,
         in_numpr: false,
@@ -827,7 +909,7 @@ fn parse_document(
     }
     Ok(Document {
         blocks: p.blocks,
-        truncated: p.full,
+        truncated: p.full || p.truncated,
     })
 }
 
@@ -840,7 +922,18 @@ pub struct Cell {
     pub text: String,
     /// A number (shown right-aligned)
     pub numeric: bool,
+    /// The cell's font is bold
+    pub bold: bool,
 }
+
+/// Excel's default column width in hundredths of a character (9.140625, the 64 px column).
+const DEFAULT_COL_WIDTH: u32 = 914;
+/// Excel's default row height in hundredths of a point (15 pt, the 20 px row).
+const DEFAULT_ROW_HEIGHT: u32 = 1500;
+/// Widest column or tallest row read, so a corrupt value can't push everything off the screen
+/// (255 characters and 409 points are Excel's own limits).
+const MAX_COL_WIDTH: u32 = 25_500;
+const MAX_ROW_HEIGHT: u32 = 40_900;
 
 /// The top-left part of a sheet.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -856,6 +949,16 @@ pub struct Sheet {
     pub total_rows: Option<u32>,
     /// A part was larger than the preview reads (cells may be missing)
     pub truncated: bool,
+    /// Widths the sheet sets for its columns from A, in hundredths of a character (0: not set;
+    /// at most [`SHEET_COLS`] entries)
+    pub col_widths: Vec<u32>,
+    /// The width of the columns it sets none for, in hundredths of a character (0: not set)
+    pub default_col_width: u32,
+    /// Heights the sheet sets for its rows from 1, in hundredths of a point (0: not set; at most
+    /// one per row shown)
+    pub row_heights: Vec<u32>,
+    /// The height of the rows it sets none for, in hundredths of a point (0: not set)
+    pub default_row_height: u32,
 }
 
 impl Sheet {
@@ -863,6 +966,40 @@ impl Sheet {
     pub fn columns(&self) -> usize {
         self.rows.iter().map(Vec::len).max().unwrap_or(0)
     }
+
+    /// Width of 0-based column `col` in hundredths of a character, as the sheet sets it. `None`
+    /// when the sheet says nothing about widths at all (made by a tool that leaves them to the
+    /// reader), so the caller can size columns by their text.
+    pub fn col_width(&self, col: usize) -> Option<u32> {
+        let set = self.col_widths.get(col).copied().filter(|&w| w > 0);
+        set.or_else(|| (self.default_col_width > 0).then_some(self.default_col_width))
+            .or_else(|| {
+                self.col_widths
+                    .iter()
+                    .any(|&w| w > 0)
+                    .then_some(DEFAULT_COL_WIDTH)
+            })
+    }
+
+    /// Height of 0-based row `row` in hundredths of a point, as the sheet sets it. `None` when
+    /// the sheet sets no heights at all.
+    pub fn row_height(&self, row: usize) -> Option<u32> {
+        let set = self.row_heights.get(row).copied().filter(|&h| h > 0);
+        set.or_else(|| (self.default_row_height > 0).then_some(self.default_row_height))
+            .or_else(|| {
+                self.row_heights
+                    .iter()
+                    .any(|&h| h > 0)
+                    .then_some(DEFAULT_ROW_HEIGHT)
+            })
+    }
+}
+
+/// An Excel size attribute ("12.75") in hundredths, capped at `max`. `None` for what isn't a
+/// positive number.
+fn hundredths(value: &str, max: u32) -> Option<u32> {
+    let v: f64 = value.trim().parse().ok()?;
+    (v.is_finite() && v > 0.).then(|| ((v * 100.).round() as u32).min(max))
 }
 
 /// A workbook's sheet names and one sheet's cells.
@@ -1004,11 +1141,21 @@ fn classify_format(code: &str) -> Format {
     Format::General
 }
 
-/// Number format per cell style index, from `styles.xml`.
-fn parse_number_formats(part: &Part) -> Result<Vec<Format>, OfficeError> {
+/// What a cell style (an index into `cellXfs`) changes about a cell.
+#[derive(Clone, Copy, Debug)]
+struct CellStyle {
+    format: Format,
+    bold: bool,
+}
+
+/// Number format and boldness per cell style index, from `styles.xml`.
+fn parse_cell_styles(part: &Part) -> Result<Vec<CellStyle>, OfficeError> {
     let mut custom: HashMap<u32, String> = HashMap::new();
-    let mut xf_ids: Vec<u32> = Vec::new();
-    let mut in_xfs = false;
+    // Per `cellXfs` entry: number format id and font index
+    let mut xfs: Vec<(u32, usize)> = Vec::new();
+    // Per font: bold
+    let mut fonts: Vec<bool> = Vec::new();
+    let (mut in_xfs, mut in_fonts) = (false, false);
     let mut xml = Xml::new(part);
     while let Some(event) = xml.next()? {
         match event {
@@ -1021,24 +1168,37 @@ fn parse_number_formats(part: &Part) -> Result<Vec<Format>, OfficeError> {
                         custom.insert(id, code);
                     }
                 }
+                "fonts" => in_fonts = true,
+                "font" if in_fonts => fonts.push(false),
+                "b" if in_fonts => {
+                    if let Some(bold) = fonts.last_mut() {
+                        *bold = toggle(&e);
+                    }
+                }
                 "cellXfs" => in_xfs = true,
-                "xf" if in_xfs => xf_ids.push(
+                "xf" if in_xfs => xfs.push((
                     attr(&e, "numFmtId")
                         .and_then(|v| v.parse().ok())
                         .unwrap_or(0),
-                ),
+                    attr(&e, "fontId").and_then(|v| v.parse().ok()).unwrap_or(0),
+                )),
                 _ => {}
             },
-            Event::End(e) if e.local_name().as_ref() == "cellXfs" => in_xfs = false,
+            Event::End(e) => match e.local_name().as_ref() {
+                "cellXfs" => in_xfs = false,
+                "fonts" => in_fonts = false,
+                _ => {}
+            },
             _ => {}
         }
     }
-    Ok(xf_ids
+    Ok(xfs
         .into_iter()
-        .map(|id| {
-            custom
+        .map(|(id, font)| CellStyle {
+            format: custom
                 .get(&id)
-                .map_or_else(|| builtin_format(id), |c| classify_format(c))
+                .map_or_else(|| builtin_format(id), |c| classify_format(c)),
+            bold: fonts.get(font).copied().unwrap_or(false),
         })
         .collect())
 }
@@ -1049,11 +1209,13 @@ fn serial_date(base: jiff::civil::Date, days: i64) -> Option<jiff::civil::Date> 
         .ok()
 }
 
-/// A date serial as "2024-03-15", "13:45" or both. `None` for values no date format shows.
+/// A date serial as "2024/03/15" (the UI language's order), "13:45" or both. `None` for
+/// values no date format shows.
 fn format_date(
     value: f64,
     date1904: bool,
     (date, time, seconds): (bool, bool, bool),
+    format: &LocaleFormat,
 ) -> Option<String> {
     // Excel shows #### for negative dates and anything past 9999-12-31.
     if !value.is_finite() || !(0.0..2_958_466.0).contains(&value) {
@@ -1085,7 +1247,11 @@ fn format_date(
             let date = serial_date(base, days)?;
             (i32::from(date.year()), date.month(), date.day())
         };
-        let _ = write!(out, "{y:04}-{m:02}-{d:02}");
+        out.push_str(&format.date(
+            y,
+            u32::try_from(m).unwrap_or(0),
+            u32::try_from(d).unwrap_or(0),
+        ));
     }
     if time {
         if !out.is_empty() {
@@ -1099,27 +1265,34 @@ fn format_date(
     Some(out)
 }
 
-/// A stored number shown with its cell's format.
-fn format_number(raw: &str, format: Format, date1904: bool) -> String {
+/// A stored number shown with its cell's format, in the UI language's conventions
+/// (`locale`): percent and general decimals, date order. Display only — the stored value
+/// is never written back or copied from here.
+fn format_number(raw: &str, format: Format, date1904: bool, locale: &LocaleFormat) -> String {
     let Ok(value) = raw.trim().parse::<f64>() else {
         return raw.to_owned();
     };
     match format {
-        Format::General => raw.to_owned(),
-        Format::Percent(decimals) => format!("{:.decimals$}%", value * 100.0),
+        Format::General => locale.stored_number(raw.trim()),
+        Format::Percent(decimals) => locale.percent(value * 100.0, decimals),
         Format::Date {
             date,
             time,
             seconds,
-        } => format_date(value, date1904, (date, time, seconds)).unwrap_or_else(|| raw.to_owned()),
+        } => format_date(value, date1904, (date, time, seconds), locale)
+            .unwrap_or_else(|| locale.stored_number(raw.trim())),
     }
 }
 
-/// A cell as stored.
+/// A cell as stored. Booleans and ISO dates keep their kind so the preview can write
+/// them the UI language's way; a text cell that happens to read "TRUE" stays text.
 enum RawValue {
     Number(String),
     Shared(usize),
     Text(String),
+    Bool(bool),
+    /// An ISO date cell (`t="d"`), as (year, month, day).
+    Date(i32, u32, u32),
 }
 
 struct RawCell {
@@ -1127,6 +1300,16 @@ struct RawCell {
     col: u32,
     value: RawValue,
     style: usize,
+}
+
+/// `2024-03-15` as (year, month, day); `None` for anything else.
+fn parse_iso_date(text: &str) -> Option<(i32, u32, u32)> {
+    let mut parts = text.trim().split('-');
+    let year: i32 = parts.next()?.parse().ok()?;
+    let month: u32 = parts.next()?.parse().ok()?;
+    let day: u32 = parts.next()?.parse().ok()?;
+    (parts.next().is_none() && (1..=12).contains(&month) && (1..=31).contains(&day))
+        .then_some((year, month, day))
 }
 
 /// Cells of a sheet part in the first [`SHEET_ROWS`] × [`SHEET_COLS`].
@@ -1137,8 +1320,8 @@ fn parse_sheet(part: &Part, sheet: &mut Sheet) -> Result<Vec<RawCell>, OfficeErr
         col: u32,
         kind: Option<String>,
         style: usize,
-        value: String,
-        inline: String,
+        value: Capped,
+        inline: Capped,
     }
     let mut cells = Vec::new();
     let mut row = 0_u32;
@@ -1149,23 +1332,22 @@ fn parse_sheet(part: &Part, sheet: &mut Sheet) -> Result<Vec<RawCell>, OfficeErr
     let mut xml = Xml::new(part);
     let finish = |cell: Pending, cells: &mut Vec<RawCell>| {
         let value = match cell.kind.as_deref() {
-            Some("s") => match cell.value.trim().parse() {
+            Some("s") => match cell.value.text.trim().parse() {
                 Ok(ix) => RawValue::Shared(ix),
                 Err(_) => return,
             },
-            Some("inlineStr") => RawValue::Text(cell.inline),
-            Some("b") => RawValue::Text(
-                if cell.value.trim() == "1" {
-                    "TRUE"
-                } else {
-                    "FALSE"
+            Some("inlineStr") => RawValue::Text(cell.inline.text),
+            Some("b") => RawValue::Bool(cell.value.text.trim() == "1"),
+            Some("str" | "e") => RawValue::Text(cell.value.text),
+            Some("d") => {
+                let text = cell.value.text.trim_end_matches("T00:00:00");
+                match parse_iso_date(text) {
+                    Some((y, m, d)) => RawValue::Date(y, m, d),
+                    None => RawValue::Text(text.to_owned()),
                 }
-                .to_owned(),
-            ),
-            Some("str" | "e") => RawValue::Text(cell.value),
-            Some("d") => RawValue::Text(cell.value.trim_end_matches("T00:00:00").to_owned()),
-            _ if cell.value.trim().is_empty() => return,
-            _ => RawValue::Number(cell.value),
+            }
+            _ if cell.value.text.trim().is_empty() => return,
+            _ => RawValue::Number(cell.value.text),
         };
         if matches!(&value, RawValue::Text(t) if t.is_empty()) {
             return;
@@ -1196,12 +1378,46 @@ fn parse_sheet(part: &Part, sheet: &mut Sheet) -> Result<Vec<RawCell>, OfficeErr
                             sheet.total_rows = parse_ref(last).1;
                         }
                     }
+                    "sheetFormatPr" => {
+                        sheet.default_col_width = attr(e, "defaultColWidth")
+                            .and_then(|w| hundredths(&w, MAX_COL_WIDTH))
+                            .unwrap_or(0);
+                        sheet.default_row_height = attr(e, "defaultRowHeight")
+                            .and_then(|h| hundredths(&h, MAX_ROW_HEIGHT))
+                            .unwrap_or(0);
+                    }
+                    // `<col min="2" max="4" width="12.7"/>`: one entry for a run of columns.
+                    "col" => {
+                        let first = attr(e, "min").and_then(|v| v.parse::<u32>().ok());
+                        let last = attr(e, "max").and_then(|v| v.parse::<u32>().ok());
+                        if let (Some(first), Some(width)) = (
+                            first.filter(|&c| c >= 1),
+                            attr(e, "width").and_then(|w| hundredths(&w, MAX_COL_WIDTH)),
+                        ) {
+                            let last = last.unwrap_or(first).min(SHEET_COLS);
+                            if sheet.col_widths.len() < last as usize {
+                                sheet.col_widths.resize(last as usize, 0);
+                            }
+                            for c in first..=last {
+                                sheet.col_widths[c as usize - 1] = width;
+                            }
+                        }
+                    }
                     "row" => {
                         row = attr(e, "r").and_then(|r| r.parse().ok()).unwrap_or(row + 1);
                         col = 0;
                         if row > SHEET_ROWS {
                             sheet.more_rows = true;
                             break;
+                        }
+                        if let Some(height) =
+                            attr(e, "ht").and_then(|h| hundredths(&h, MAX_ROW_HEIGHT))
+                            && row >= 1
+                        {
+                            if sheet.row_heights.len() < row as usize {
+                                sheet.row_heights.resize(row as usize, 0);
+                            }
+                            sheet.row_heights[row as usize - 1] = height;
                         }
                     }
                     "c" => {
@@ -1217,8 +1433,8 @@ fn parse_sheet(part: &Part, sheet: &mut Sheet) -> Result<Vec<RawCell>, OfficeErr
                                 col,
                                 kind: attr(e, "t"),
                                 style: attr(e, "s").and_then(|s| s.parse().ok()).unwrap_or(0),
-                                value: String::new(),
-                                inline: String::new(),
+                                value: Capped::default(),
+                                inline: Capped::default(),
                             };
                             if empty {
                                 finish(pending, &mut cells);
@@ -1256,7 +1472,7 @@ fn parse_sheet(part: &Part, sheet: &mut Sheet) -> Result<Vec<RawCell>, OfficeErr
                     } else {
                         &mut pending.value
                     };
-                    push_capped(target, &text, MAX_CELL);
+                    target.push(&text, MAX_CELL);
                 }
             }
         }
@@ -1274,7 +1490,7 @@ fn parse_shared_strings(
         return Ok(found);
     };
     let mut ix = 0_usize;
-    let mut current: Option<String> = None;
+    let mut current: Option<Capped> = None;
     let mut in_t = false;
     let mut skip = 0_usize;
     let mut xml = Xml::new(part);
@@ -1289,7 +1505,7 @@ fn parse_shared_strings(
         }
         match &event {
             Event::Start(e) => match e.local_name().as_ref() {
-                "si" => current = Some(String::new()),
+                "si" => current = Some(Capped::default()),
                 "t" => in_t = current.is_some(),
                 "rPh" => skip = 1,
                 _ => {}
@@ -1303,7 +1519,7 @@ fn parse_shared_strings(
                     if let Some(text) = current.take()
                         && wanted.contains(&ix)
                     {
-                        found.insert(ix, text);
+                        found.insert(ix, text.text);
                     }
                     if ix >= last {
                         break;
@@ -1314,7 +1530,7 @@ fn parse_shared_strings(
             },
             _ if in_t => {
                 if let (Some(current), Some(text)) = (current.as_mut(), event_text(&event)) {
-                    push_capped(current, &text, MAX_CELL);
+                    current.push(&text, MAX_CELL);
                 }
             }
             _ => {}
@@ -1331,12 +1547,18 @@ struct SheetRef {
 }
 
 /// Reads a workbook's sheet names and the cells of visible sheet `index` (the first if out of
-/// range).
+/// range). Cell texts are display forms in `locale`'s conventions (date order, decimal
+/// separator, boolean words, as that language's Excel writes them).
 #[expect(
     clippy::too_many_lines,
     reason = "One pass: sheet list, the sheet's cells, then only the styles and shared strings it uses"
 )]
-pub fn read_workbook(reader: impl Read + Seek, index: usize) -> Result<Workbook, OfficeError> {
+pub fn read_workbook(
+    reader: impl Read + Seek,
+    index: usize,
+    locale: &str,
+) -> Result<Workbook, OfficeError> {
+    let locale = for_locale(locale);
     let mut pkg = Package::open(reader)?;
     let main = pkg.main_part("xl/workbook.xml")?;
     let part = pkg.read(&main, MAX_META)?.ok_or(OfficeError::Malformed)?;
@@ -1388,7 +1610,7 @@ pub fn read_workbook(reader: impl Read + Seek, index: usize) -> Result<Workbook,
     let formats = match rel_of(&rels, "/styles") {
         Some(styles) => pkg
             .read(&styles, MAX_STYLES)?
-            .and_then(|part| parse_number_formats(&part).ok())
+            .and_then(|part| parse_cell_styles(&part).ok())
             .unwrap_or_default(),
         None => Vec::new(),
     };
@@ -1410,21 +1632,31 @@ pub fn read_workbook(reader: impl Read + Seek, index: usize) -> Result<Workbook,
     // Dense grid up to the last used row and column.
     let mut grid: BTreeMap<u32, BTreeMap<u32, Cell>> = BTreeMap::new();
     for cell in cells {
+        let style = formats.get(cell.style).copied();
+        let bold = style.is_some_and(|s| s.bold);
         let (text, numeric) = match cell.value {
             RawValue::Number(raw) => {
-                let format = formats.get(cell.style).copied().unwrap_or(Format::General);
-                (format_number(&raw, format, date1904), true)
+                let format = style.map_or(Format::General, |s| s.format);
+                (format_number(&raw, format, date1904, &locale), true)
             }
             RawValue::Shared(ix) => (shared.get(&ix).cloned().unwrap_or_default(), false),
             RawValue::Text(text) => (text, false),
+            RawValue::Bool(value) => (locale.boolean(value).to_owned(), false),
+            RawValue::Date(y, m, d) => (locale.date(y, m, d), false),
         };
         let text = text.replace(['\r', '\n', '\t'], " ");
         if text.is_empty() {
             continue;
         }
-        grid.entry(cell.row)
-            .or_default()
-            .insert(cell.col, Cell { text, numeric });
+        let cell_at = grid.entry(cell.row).or_default();
+        cell_at.insert(
+            cell.col,
+            Cell {
+                text,
+                numeric,
+                bold,
+            },
+        );
     }
     let last_row = grid.keys().next_back().copied().unwrap_or(0);
     let last_col = grid
@@ -1446,6 +1678,7 @@ pub fn read_workbook(reader: impl Read + Seek, index: usize) -> Result<Workbook,
             row
         })
         .collect();
+    sheet.row_heights.resize(sheet.rows.len(), 0);
     book.sheet = sheet;
     Ok(book)
 }
@@ -1482,7 +1715,7 @@ fn parse_slide(part: &Part) -> Result<(Slide, bool), OfficeError> {
     }
     let mut slide = Slide::default();
     let mut shape: Option<Shape> = None;
-    let mut paragraph: Option<(u8, String)> = None;
+    let mut paragraph: Option<(u8, Capped)> = None;
     let mut in_t = false;
     let mut skip = 0_usize;
     let mut full = false;
@@ -1526,7 +1759,7 @@ fn parse_slide(part: &Part) -> Result<(Slide, bool), OfficeError> {
                                 matches!(attr(e, "type").as_deref(), Some("title" | "ctrTitle"));
                         }
                     }
-                    "p" if !empty => paragraph = Some((0, String::new())),
+                    "p" if !empty => paragraph = Some((0, Capped::default())),
                     "pPr" => {
                         if let Some(paragraph) = paragraph.as_mut() {
                             paragraph.0 = attr(e, "lvl")
@@ -1538,7 +1771,7 @@ fn parse_slide(part: &Part) -> Result<(Slide, bool), OfficeError> {
                     "t" if !empty => in_t = paragraph.is_some(),
                     "br" => {
                         if let Some(paragraph) = paragraph.as_mut() {
-                            paragraph.1.push('\n');
+                            paragraph.1.push("\n", MAX_CELL * 4);
                         }
                     }
                     "Fallback" if !empty => skip = 1,
@@ -1549,7 +1782,7 @@ fn parse_slide(part: &Part) -> Result<(Slide, bool), OfficeError> {
                 "t" => in_t = false,
                 "p" => {
                     if let Some((level, text)) = paragraph.take() {
-                        let text = text.trim().to_owned();
+                        let text = text.text.trim().to_owned();
                         if !text.is_empty() {
                             match shape.as_mut() {
                                 Some(shape) => shape.paras.push((level, text)),
@@ -1567,7 +1800,7 @@ fn parse_slide(part: &Part) -> Result<(Slide, bool), OfficeError> {
             },
             _ if in_t => {
                 if let (Some(paragraph), Some(text)) = (paragraph.as_mut(), event_text(&event)) {
-                    push_capped(&mut paragraph.1, &text, MAX_CELL * 4);
+                    paragraph.1.push(&text, MAX_CELL * 4);
                 }
             }
             _ => {}
@@ -1959,6 +2192,16 @@ pub mod fixtures {
     /// An `.xlsx` with these sheets (name, `<sheetData>` contents), shared strings and extra
     /// `styles.xml` content (`<numFmts>` and `<cellXfs>`).
     pub fn xlsx(sheets: &[(&str, &str)], shared: &[&str], styles: &str) -> Vec<u8> {
+        xlsx_with(sheets, shared, styles, "")
+    }
+
+    /// [`xlsx`] with `before_data` (`<sheetFormatPr>`, `<cols>`) ahead of every `<sheetData>`.
+    pub fn xlsx_with(
+        sheets: &[(&str, &str)],
+        shared: &[&str],
+        styles: &str,
+        before_data: &str,
+    ) -> Vec<u8> {
         const S: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
         let mut book = format!(
             r#"<?xml version="1.0"?><workbook xmlns="{S}" xmlns:r="{REL}"><workbookPr/><sheets>"#
@@ -1986,7 +2229,7 @@ pub mod fixtures {
             parts.push((
                 format!("xl/worksheets/sheet{n}.xml"),
                 format!(
-                    r#"<?xml version="1.0"?><worksheet xmlns="{S}"><sheetData>{data}</sheetData></worksheet>"#
+                    r#"<?xml version="1.0"?><worksheet xmlns="{S}">{before_data}<sheetData>{data}</sheetData></worksheet>"#
                 )
                 .into_bytes(),
             ));
@@ -2259,6 +2502,59 @@ mod tests {
     }
 
     #[test]
+    fn wide_and_deeply_nested_tables_are_capped() {
+        let cell = |t: &str| format!("<w:tc><w:p>{}</w:p></w:tc>", run(t));
+        // A row far wider than any real table keeps the first columns and reports truncation.
+        let wide = format!("<w:tbl><w:tr>{}</w:tr></w:tbl>", cell("x").repeat(5_000));
+        let parsed = doc(&wide);
+        let Block::Table(rows) = &parsed.blocks[0] else {
+            panic!("{:?}", parsed.blocks[0]);
+        };
+        assert_eq!(rows[0].len(), MAX_TABLE_COLS);
+        assert!(parsed.truncated);
+        // Tables nested thousands deep flatten into the innermost kept cell instead of
+        // stacking builders; the text at the bottom still shows, capped.
+        let mut deep = cell("bottom");
+        for _ in 0..5_000 {
+            deep = format!("<w:tbl><w:tr><w:tc>{deep}</w:tc></w:tr></w:tbl>");
+        }
+        let parsed = doc(&deep);
+        let Block::Table(rows) = &parsed.blocks[0] else {
+            panic!("{:?}", parsed.blocks[0]);
+        };
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0][0].contains("bottom"), "{:?}", rows[0][0]);
+        assert!(rows[0][0].chars().count() <= MAX_CELL);
+        // A nested table's rows and cells join into the outer cell, as before.
+        let nested = format!(
+            "<w:tbl><w:tr><w:tc><w:p>{}</w:p><w:tbl><w:tr>{}{}</w:tr><w:tr>{}</w:tr></w:tbl></w:tc></w:tr></w:tbl>",
+            run("outer"),
+            cell("a"),
+            cell("b"),
+            cell("c")
+        );
+        let parsed = doc(&nested);
+        assert_eq!(
+            parsed.blocks[0],
+            Block::Table(vec![vec!["outer\na b\nc".into()]])
+        );
+    }
+
+    #[test]
+    fn capped_text_counts_as_it_grows() {
+        let mut capped = Capped::default();
+        // Many tiny appends, multibyte included: the cap is in characters, exactly.
+        for _ in 0..10_000 {
+            capped.push("中", MAX_CELL);
+        }
+        assert_eq!(capped.text.chars().count(), MAX_CELL);
+        assert!(capped.is_full(MAX_CELL));
+        let mut capped = Capped::default();
+        capped.push(&"x".repeat(10_000), MAX_CELL);
+        assert_eq!(capped.text.len(), MAX_CELL);
+    }
+
+    #[test]
     fn long_documents_are_truncated() {
         let body = para("Normal", &run("line")).repeat(MAX_BLOCKS + 10);
         let doc = doc(&body);
@@ -2277,7 +2573,7 @@ mod tests {
         let mut ole = OLE_MAGIC.to_vec();
         ole.resize(4096, 0);
         assert!(matches!(
-            read_workbook(Cursor::new(ole), 0),
+            read_workbook(Cursor::new(ole), 0, "en"),
             Err(OfficeError::Protected)
         ));
         // Broken XML in a complete part
@@ -2311,7 +2607,7 @@ mod tests {
     fn workbook_names_and_strings_are_unescaped() {
         let data = r#"<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="inlineStr"><is><t>&#x4E2D;&amp;文</t></is></c></row>"#;
         let bytes = fixtures::xlsx(&[("R&amp;D &#x4E2D;文", data)], &["売上 &lt;合計&gt;"], "");
-        let book = read_workbook(Cursor::new(bytes), 0).unwrap();
+        let book = read_workbook(Cursor::new(bytes), 0, "en").unwrap();
         assert_eq!(book.names, ["R&D 中文"]);
         let row: Vec<&str> = book.sheet.rows[0].iter().map(|c| c.text.as_str()).collect();
         assert_eq!(row, ["売上 <合計>", "中&文"]);
@@ -2329,7 +2625,7 @@ mod tests {
             &["hello", "x&lt;y"],
             styles,
         );
-        let book = read_workbook(Cursor::new(bytes.clone()), 0).unwrap();
+        let book = read_workbook(Cursor::new(bytes.clone()), 0, "en").unwrap();
         assert_eq!(book.names, ["First", "Second"]);
         let rows: Vec<Vec<&str>> = book
             .sheet
@@ -2341,11 +2637,11 @@ mod tests {
             rows,
             [
                 vec!["hello", "", "inline", "", "", ""],
-                vec!["2024-03-15", "12.5%", "1234.5", "50%", "", ""],
+                vec!["2024/03/15", "12.5%", "1234.5", "50%", "", ""],
                 vec![""; 6],
                 vec![
-                    "1900-02-29",
-                    "2024-03-15 12:00",
+                    "1900/02/29",
+                    "2024/03/15 12:00",
                     "18:00:00",
                     "TRUE",
                     "#DIV/0!",
@@ -2356,7 +2652,18 @@ mod tests {
         assert!(book.sheet.rows[1][2].numeric);
         assert!(!book.sheet.rows[0][0].numeric);
         assert!(!book.sheet.more_rows && !book.sheet.more_cols);
-        let second = read_workbook(Cursor::new(bytes), 1).unwrap();
+        // The same cells in German: day-first dates, comma decimals, WAHR.
+        let german = read_workbook(Cursor::new(bytes.clone()), 0, "de").unwrap();
+        let rows: Vec<Vec<&str>> = german
+            .sheet
+            .rows
+            .iter()
+            .map(|r| r.iter().map(|c| c.text.as_str()).collect())
+            .collect();
+        assert_eq!(rows[1], ["15.03.2024", "12,5%", "1234,5", "50%", "", ""]);
+        assert_eq!(rows[3][0], "29.02.1900");
+        assert_eq!(rows[3][3], "WAHR");
+        let second = read_workbook(Cursor::new(bytes), 1, "en").unwrap();
         assert_eq!(second.index, 1);
         assert_eq!(
             second.sheet.rows,
@@ -2364,10 +2671,81 @@ mod tests {
                 Cell::default(),
                 Cell {
                     text: "7".into(),
-                    numeric: true
+                    numeric: true,
+                    bold: false
                 }
             ]]
         );
+    }
+
+    /// #1402: the widths and heights a sheet sets reach the preview, with the default for the rest.
+    #[test]
+    fn workbook_column_widths_and_row_heights() {
+        let before = r#"<sheetFormatPr defaultRowHeight="15"/><cols><col min="1" max="1" width="4.5" customWidth="1"/><col min="3" max="4" width="20" customWidth="1"/><col min="9000" max="9100" width="50"/></cols>"#;
+        let data = r#"<row r="1" ht="30" customHeight="1"><c r="A1"><v>1</v></c><c r="E1"><v>2</v></c></row><row r="2"><c r="A2"><v>3</v></c></row><row r="3" ht="12.75"><c r="A3"><v>4</v></c></row>"#;
+        let bytes = fixtures::xlsx_with(&[("S", data)], &[], "", before);
+        let sheet = read_workbook(Cursor::new(bytes), 0, "en").unwrap().sheet;
+        assert_eq!(sheet.columns(), 5);
+        assert_eq!(sheet.col_width(0), Some(450));
+        // Not set: the default column
+        assert_eq!(sheet.col_width(1), Some(DEFAULT_COL_WIDTH));
+        assert_eq!(sheet.col_width(2), Some(2000));
+        assert_eq!(sheet.col_width(3), Some(2000));
+        assert_eq!(sheet.col_width(4), Some(DEFAULT_COL_WIDTH));
+        // A run far past the columns shown is cut, not stored
+        assert!(sheet.col_widths.len() <= SHEET_COLS as usize);
+        assert_eq!(sheet.row_heights, [3000, 0, 1275]);
+        assert_eq!(sheet.row_height(0), Some(3000));
+        // Not set: `defaultRowHeight`
+        assert_eq!(sheet.row_height(1), Some(1500));
+        assert_eq!(sheet.row_height(2), Some(1275));
+    }
+
+    #[test]
+    fn a_sheet_without_sizes_leaves_them_to_the_reader() {
+        let data = r#"<row r="1"><c r="A1"><v>1</v></c></row>"#;
+        let sheet = read_workbook(
+            Cursor::new(fixtures::xlsx(&[("S", data)], &[], "")),
+            0,
+            "en",
+        )
+        .unwrap()
+        .sheet;
+        assert_eq!(sheet.col_width(0), None);
+        assert_eq!(sheet.row_height(0), None);
+        // A default column width alone is a width for every column.
+        let bytes = fixtures::xlsx_with(
+            &[("S", data)],
+            &[],
+            "",
+            r#"<sheetFormatPr defaultColWidth="12.5" defaultRowHeight="18"/>"#,
+        );
+        let sheet = read_workbook(Cursor::new(bytes), 0, "en").unwrap().sheet;
+        assert_eq!(sheet.col_width(7), Some(1250));
+        assert_eq!(sheet.row_height(0), Some(1800));
+        // Nonsense sizes are ignored or capped.
+        let bytes = fixtures::xlsx_with(
+            &[("S", r#"<row r="1" ht="-3"><c r="A1"><v>1</v></c></row>"#)],
+            &[],
+            "",
+            r#"<cols><col min="1" max="1" width="99999"/><col min="2" max="2" width="x"/></cols>"#,
+        );
+        let sheet = read_workbook(Cursor::new(bytes), 0, "en").unwrap().sheet;
+        assert_eq!(sheet.col_width(0), Some(MAX_COL_WIDTH));
+        assert_eq!(sheet.row_height(0), None);
+    }
+
+    #[test]
+    fn bold_cells_follow_their_font() {
+        let styles = r#"<fonts><font><sz val="11"/></font><font><b/></font><font><b val="0"/></font></fonts><cellXfs><xf numFmtId="0" fontId="0"/><xf numFmtId="0" fontId="1"/><xf numFmtId="0" fontId="2"/></cellXfs>"#;
+        let data = r#"<row r="1"><c r="A1" s="0"><v>1</v></c><c r="B1" s="1"><v>2</v></c><c r="C1" s="2"><v>3</v></c><c r="D1"><v>4</v></c></row>"#;
+        let bytes = fixtures::xlsx(&[("S", data)], &[], styles);
+        let row = read_workbook(Cursor::new(bytes), 0, "en")
+            .unwrap()
+            .sheet
+            .rows;
+        let bold: Vec<bool> = row[0].iter().map(|c| c.bold).collect();
+        assert_eq!(bold, [false, true, false, false]);
     }
 
     #[test]
@@ -2379,7 +2757,12 @@ mod tests {
                 r#"<row r="{r}"><c r="A{r}"><v>{r}</v></c><c r="AZ{r}"><v>1</v></c></row>"#
             );
         }
-        let book = read_workbook(Cursor::new(fixtures::xlsx(&[("S", &data)], &[], "")), 0).unwrap();
+        let book = read_workbook(
+            Cursor::new(fixtures::xlsx(&[("S", &data)], &[], "")),
+            0,
+            "en",
+        )
+        .unwrap();
         assert_eq!(book.sheet.rows.len(), SHEET_ROWS as usize);
         assert_eq!(book.sheet.columns(), 1);
         assert!(book.sheet.more_rows);
@@ -2428,19 +2811,25 @@ mod tests {
         );
         // 1904 date system and out-of-range serials
         assert_eq!(
-            format_date(0.0, true, (true, false, false)).as_deref(),
-            Some("1904-01-01")
+            format_date(0.0, true, (true, false, false), &for_locale("en")).as_deref(),
+            Some("1904/01/01")
         );
         assert_eq!(
-            format_date(1.0, false, (true, false, false)).as_deref(),
-            Some("1900-01-01")
+            format_date(1.0, false, (true, false, false), &for_locale("en")).as_deref(),
+            Some("1900/01/01")
         );
         assert_eq!(
-            format_date(61.0, false, (true, false, false)).as_deref(),
-            Some("1900-03-01")
+            format_date(61.0, false, (true, false, false), &for_locale("en")).as_deref(),
+            Some("1900/03/01")
         );
-        assert_eq!(format_date(-1.0, false, (true, false, false)), None);
-        assert_eq!(format_number("abc", Format::Percent(1), false), "abc");
+        assert_eq!(
+            format_date(-1.0, false, (true, false, false), &for_locale("en")),
+            None
+        );
+        assert_eq!(
+            format_number("abc", Format::Percent(1), false, &for_locale("en")),
+            "abc"
+        );
     }
 
     #[test]

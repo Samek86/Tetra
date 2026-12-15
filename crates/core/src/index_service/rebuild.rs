@@ -8,11 +8,18 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant, SystemTime};
 
 use super::cache::walked_path;
-use super::{FULL_WALK_EVERY, PROGRESS_TICK, ROOT_RETRY, Rebuild, Shared, spawn};
-use crate::index::Index;
+use super::{
+    FULL_WALK_EVERY, OVER_BUDGET_RETRY, PROGRESS_TICK, ROOT_RETRY, Rebuild, Shared, spawn,
+};
+use crate::index::{BuildRules, Index};
 use crate::journal::Cursor;
 
 impl Shared {
+    /// What the current index leaves out.
+    pub(super) fn rules(&self) -> Arc<BuildRules> {
+        Arc::clone(&self.rules.read())
+    }
+
     /// Age of the current index; `None` if there is none yet.
     pub(super) fn age(&self) -> Option<Duration> {
         let built = self.index.read().as_ref()?.built_at();
@@ -93,10 +100,23 @@ impl Shared {
         }
         self.deferred.store(false, Ordering::Relaxed);
         *self.deferred_reason.lock() = None;
-        // Too many changes since the build: fold them in, no need to walk again.
-        if matches!(reason, Rebuild::OverlayFull(_)) && self.merge() {
+        // This build heals a gap only if it started after it: a gap recorded while it runs
+        // needs a build of its own.
+        let gap_epoch = {
+            let gap = self.gap.lock();
+            gap.needed.then_some(gap.epoch)
+        };
+        // Too many changes since the build: fold them in, no need to walk again. Not with a
+        // gap: a merge only folds what was recorded, so it can't recover dropped changes.
+        if matches!(reason, Rebuild::OverlayFull(_)) && !self.gap.lock().needed && self.merge() {
             return;
         }
+        // Held for the whole build: a change of the exclusions meanwhile gets a build of its own.
+        let next = self.next_rules.lock().take();
+        if let Some(next) = next {
+            *self.rules.write() = next;
+        }
+        let rules = self.rules();
         *self.last_rebuild.lock() = Some(reason);
         self.rebuilds.fetch_add(1, Ordering::Relaxed);
         log::info!(
@@ -120,6 +140,13 @@ impl Shared {
             .expected
             .1
             .store(expected.1, Ordering::Relaxed);
+        // What it may hold at most, from free memory now and the size of the index it replaces
+        // (#1242).
+        let replaced = self.index.read().as_ref().map_or(0, |old| old.size_bytes());
+        self.progress
+            .memory_budget
+            .store(crate::index::build_budget(replaced), Ordering::Relaxed);
+        self.progress.over_budget.store(false, Ordering::Relaxed);
         (self.on_change)();
         // Periodic progress while building (ends when done or stopped).
         let weak = Arc::downgrade(self);
@@ -174,11 +201,16 @@ impl Shared {
                 _ => Err(io::ErrorKind::Unsupported.into()),
             }
         };
-        // Watch again first if the watcher broke: changes during the walk are then caught, and
-        // the index this walk makes counts as current only if it was watched all along.
-        if !self.opts.passive && !self.watch_alive.load(Ordering::Acquire) && self.has_unjournaled()
+        // Watch again first if the watcher broke or covered only part (folders may have gone,
+        // or the limit grown): changes during the walk are then caught, and the index this walk
+        // makes counts as current only if it was watched all along.
+        let partial = self.watch_partial.load(Ordering::Acquire);
+        if !self.opts.passive
+            && (!self.watch_alive.load(Ordering::Acquire) || partial)
+            && self.has_unjournaled()
         {
             self.watchers.lock().clear();
+            self.watch_partial.store(false, Ordering::Release);
             self.watch_roots(&Arc::downgrade(self));
         }
         let watched_from = if self.watch_alive.load(Ordering::Acquire) {
@@ -205,23 +237,49 @@ impl Shared {
                 &self.stopped,
                 &self.progress,
                 &move || init(),
-                &self.rules,
+                &rules,
             ),
-            None => Index::build_listed(
+            None => Index::build_on_drives(
                 self.fs.as_ref(),
                 &self.opts.roots,
+                &self.opts.drives,
                 self.opts.threads,
                 &self.stopped,
                 &self.progress,
                 &move || init(),
-                &self.rules,
+                &rules,
                 &lister,
             ),
-        }
-        .with_cursors(cursors.clone());
+        };
+        // A gap recorded while this walk ran may name changes it never saw: leave the
+        // positions empty so a restart rebuilds instead of resuming past them. A gap this
+        // build started after is healed by the walk (it clears the gap below).
+        let index_cursors = {
+            let gap = self.gap.lock();
+            if gap.needed && Some(gap.epoch) != gap_epoch {
+                Vec::new()
+            } else {
+                cursors.clone()
+            }
+        };
+        let index = index.with_cursors(index_cursors);
         drop(base);
         self.progress.want_partial.store(false, Ordering::Relaxed);
         if self.stopped.load(Ordering::Relaxed) {
+            return;
+        }
+        if self.progress.over_budget.swap(false, Ordering::Relaxed) {
+            // Incomplete: the index it was to replace keeps serving (#1242).
+            drop(index);
+            log::warn!(
+                "global search: rebuilding {} needs more memory than there is to spare, keeping \
+                 the current index and trying again in {} min ({reason})",
+                crate::index::roots_label(&self.opts.roots),
+                OVER_BUDGET_RETRY.as_secs() / 60
+            );
+            self.schedule(reason, Instant::now() + OVER_BUDGET_RETRY);
+            self.building.store(false, Ordering::Release);
+            (self.on_change)();
             return;
         }
         if Index::roots_failed(&self.progress) {
@@ -265,6 +323,9 @@ impl Shared {
             let _ = std::fs::remove_file(old);
         }
         self.follow_all(&cursors);
+        if let Some(epoch) = gap_epoch {
+            self.clear_gap(epoch);
+        }
     }
 
     /// The index an incremental rewalk starts from ([`IndexOptions::incremental`]): the current
@@ -286,21 +347,25 @@ impl Shared {
             .last_full_walk
             .lock()
             .is_some_and(|at| now.saturating_sub(at) < FULL_WALK_EVERY.as_secs());
+        let rules = self.rules();
         let old = current.filter(|old| {
             self.opts.incremental
                 && walked_lately
                 && !matches!(reason, Rebuild::Requested)
+                // A refresh takes over folders it doesn't list again; a gap means the
+                // missing changes may be in exactly those, so only a full walk heals it.
+                && !self.gap.lock().needed
                 && old.roots() == self.opts.roots.as_slice()
-                && old.skipped_build_dirs() == self.rules.skip_build_dirs
-                && old.excluded_hash() == self.rules.fingerprint()
-                && self.rules.max_items.is_none_or(|max| old.len() < max)
+                && old.skipped_build_dirs() == rules.skip_build_dirs
+                && old.excluded_hash() == rules.fingerprint()
+                && rules.max_items.is_none_or(|max| old.len() < max)
         })?;
         let overlay = self.overlay.lock().clone();
         if overlay.is_empty() {
             return Some((Arc::clone(old), Vec::new()));
         }
         let relist = overlay.folders_touched();
-        old.merged(&overlay, &self.rules, &self.stopped)
+        old.merged(&overlay, &rules, &self.stopped)
             .map(|merged| (Arc::new(merged.index), relist))
     }
 
@@ -312,6 +377,15 @@ impl Shared {
             return false;
         };
         let started = Instant::now();
+        // A merge only folds recorded changes: it can't recover a dropped batch, so a gap
+        // needs a real walk.
+        let gap_epoch = {
+            let gap = self.gap.lock();
+            if gap.needed {
+                return false;
+            }
+            gap.epoch
+        };
         // Positions first, then check that every change up to them is applied (like checkpoints).
         // Not quiet: the merged index keeps the old positions and the journal replays a little
         // more after a restart.
@@ -323,7 +397,7 @@ impl Shared {
         };
         self.merging.store(true, Ordering::Release);
         (self.on_change)();
-        let merged = index.merged(&overlay, &self.rules, &self.stopped);
+        let merged = index.merged(&overlay, &self.rules(), &self.stopped);
         let recorded = overlay.len();
         drop(overlay);
         let Some(crate::index::Merged {
@@ -334,7 +408,13 @@ impl Shared {
             self.merging.store(false, Ordering::Release);
             return false;
         };
-        if quiet && unplaced.is_empty() && cursors.iter().any(Option::is_some) {
+        // A gap recorded during the merge may name changes this index doesn't have: keep the
+        // old (pre-gap) positions so a restart replays them.
+        let gap_unchanged = {
+            let gap = self.gap.lock();
+            !gap.needed && gap.epoch == gap_epoch
+        };
+        if quiet && unplaced.is_empty() && gap_unchanged && cursors.iter().any(Option::is_some) {
             merged = merged.with_cursors(cursors);
         }
         let items = merged.len();

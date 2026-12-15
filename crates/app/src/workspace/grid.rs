@@ -239,6 +239,52 @@ pub(crate) fn close_focus(heights: &[usize], pane: usize) -> Option<usize> {
     kept.iter().position(|&old| old == neighbour)
 }
 
+/// Where `active` lands when only the slots marked in `kept` survive, in their old order:
+/// its own new index when it survives, else the next surviving slot's, else the last one's.
+/// A session snapshot skips panes and tabs without a path, so clamping the old index would
+/// point at a different pane or tab whenever a skipped one sat before the active one.
+/// `0` when nothing survives.
+pub(crate) fn remapped_active(kept: &[bool], active: usize) -> usize {
+    let mut new_index = 0;
+    for (old, &keep) in kept.iter().enumerate() {
+        if !keep {
+            continue;
+        }
+        if old >= active {
+            return new_index;
+        }
+        new_index += 1;
+    }
+    new_index.saturating_sub(1)
+}
+
+/// The layout of only the panes marked in `kept`, the rest removed as [`close_pane`] removes
+/// them, so the surviving columns and rows keep their relative shares instead of collapsing
+/// to even columns. All kept is the grid as it is; a `kept` that does not address the grid's
+/// panes falls back to even columns of the kept count, as a saved tab without a layout does.
+pub(crate) fn kept_layout(grid: &Grid, kept: &[bool]) -> Grid {
+    let count = kept.iter().filter(|&&keep| keep).count();
+    if count == 0 {
+        return Grid::single();
+    }
+    if kept.len() != grid.panes() {
+        return from_saved(count, legacy_ratio(grid).unwrap_or(0.5), &[], &[], &[]);
+    }
+    if count == grid.panes() {
+        return grid.clone();
+    }
+    let mut layout = grid.clone();
+    // Highest first, so each removal leaves the lower slots where they were.
+    for pane in (0..kept.len()).rev() {
+        if !kept[pane]
+            && let Some(change) = close_pane(&layout, pane)
+        {
+            layout = change.grid;
+        }
+    }
+    layout
+}
+
 /// Quarter-bands of a pane `width` by `height`. `x` and `y` are relative to its top-left.
 /// Outside the pane is no target.
 pub(crate) fn pane_zone(width: f32, height: f32, x: f32, y: f32) -> Option<Zone> {
@@ -1142,6 +1188,44 @@ mod tests {
         assert_eq!(pane_count(3), Some(3));
         assert_eq!(pane_count(4), Some(4));
         assert_eq!(pane_count(5), None);
+    }
+
+    /// A snapshot that skips a pathless pane or tab before the active one must move the
+    /// active index with it, not clamp it onto the next one.
+    #[test]
+    fn remapped_active_follows_the_surviving_slots() {
+        // [pathless, A, B] with A active restores A, now first.
+        assert_eq!(remapped_active(&[false, true, true], 1), 0);
+        assert_eq!(remapped_active(&[false, true, true], 2), 1);
+        // The active one itself is skipped: the next survivor, else the last.
+        assert_eq!(remapped_active(&[true, false, true], 1), 1);
+        assert_eq!(remapped_active(&[true, true, false], 2), 1);
+        assert_eq!(remapped_active(&[false, false, true], 0), 0);
+        // Nothing skipped is the identity; nothing kept is 0.
+        assert_eq!(remapped_active(&[true, true, true], 2), 2);
+        assert_eq!(remapped_active(&[false, false], 1), 0);
+        assert_eq!(remapped_active(&[], 0), 0);
+    }
+
+    /// Removing the pathless panes of a 2x2 keeps the surviving arrangement and shares
+    /// instead of rebuilding even columns.
+    #[test]
+    fn kept_layout_removes_slots_and_keeps_the_shares() {
+        // 1 | 3, 2 | 4; pane 2 (index 1) has no path.
+        let start = grid(&[2, 2], &[0.6, 0.4], &[&[0.25, 0.75], &[0.3, 0.7]]);
+        let layout = kept_layout(&start, &[true, false, true, true]);
+        assert_eq!(layout.heights, vec![1, 2]);
+        assert!(near_slice(&layout.colr, &[0.6, 0.4]), "{:?}", layout.colr);
+        assert!(near_slice(&layout.rowr[1], &[0.3, 0.7]));
+        sums_to_one(&layout);
+        // A whole column without paths goes, and the rest keep their relative widths.
+        let layout = kept_layout(&start, &[false, false, true, true]);
+        assert_eq!(layout.heights, vec![2]);
+        assert!(near_slice(&layout.rowr[0], &[0.3, 0.7]));
+        // All kept is the grid itself; a mismatched `kept` falls back to even columns.
+        assert_eq!(kept_layout(&start, &[true; 4]), start);
+        assert_eq!(kept_layout(&start, &[true, true]).heights, vec![1, 1]);
+        assert_eq!(kept_layout(&start, &[false; 4]), Grid::single());
     }
 
     impl Grid {

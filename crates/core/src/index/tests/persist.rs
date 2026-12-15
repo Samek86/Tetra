@@ -37,17 +37,17 @@ fn opens_the_saved_file_without_copying_it() {
     assert!(Index::open(&path).is_err(), "truncated");
 }
 
-/// The file format version changed (8: cloud placeholders marked): a file of the previous one
+/// The file format version changed (9: a checksum footer): a file of the previous one
 /// is refused, so the service rebuilds it.
 #[test]
 fn files_of_the_previous_format_are_refused() {
     let mut bytes = Vec::new();
     sample().write_to(&mut bytes).unwrap();
     assert_eq!(&bytes[..8], MAGIC);
-    bytes[..8].copy_from_slice(b"ARKEIDX7");
+    bytes[..8].copy_from_slice(b"ARKEIDX8");
     let err = Index::read_from(&mut bytes.as_slice()).unwrap_err();
     assert_eq!(err.kind(), io::ErrorKind::InvalidData);
-    let dir = std::env::temp_dir().join(format!("arke-index-v7-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("arke-index-v8-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("index.bin");
     std::fs::write(&path, &bytes).unwrap();
@@ -130,6 +130,7 @@ fn reads_ahead_only_with_memory_to_spare() {
 /// Sizes take 4 bytes; 4 GiB - 1 and more go to a table of their own and come back exact,
 /// in memory, read back and mapped, for searches and size filters alike.
 #[test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn big_sizes_round_trip() {
     const GIB4: u64 = 1 << 32;
     let edge = [0, 1, GIB4 - 2, GIB4 - 1, GIB4, GIB4 + 1, 5 << 40, u64::MAX];
@@ -223,4 +224,37 @@ fn round_trips_through_bytes_and_rejects_garbage() {
     assert!(Index::read_from(&mut &b"garbage!"[..]).is_err());
     bytes.truncate(bytes.len() - 3);
     assert!(Index::read_from(&mut bytes.as_slice()).is_err());
+}
+
+/// A build time no clock produces is damage: refused from the header alone, without the
+/// `SystemTime` conversion overflowing.
+#[test]
+fn a_huge_build_time_is_refused() {
+    let mut bytes = Vec::new();
+    sample().write_to(&mut bytes).unwrap();
+    bytes[8..16].copy_from_slice(&u64::MAX.to_le_bytes());
+    assert!(Index::read_from(&mut bytes.as_slice()).is_err());
+}
+
+/// A torn write that keeps the magic and the length (the tail zeroed by a power loss) is
+/// refused by the checksum, not trusted as a smaller index.
+#[test]
+fn a_torn_tail_is_refused_by_the_checksum() {
+    let mut bytes = Vec::new();
+    sample().write_to(&mut bytes).unwrap();
+    Index::read_from(&mut bytes.as_slice()).unwrap();
+    let tail = bytes.len() / 2;
+    bytes[tail..].fill(0);
+    assert!(
+        Index::read_from(&mut bytes.as_slice()).is_err(),
+        "zeroed tail"
+    );
+    // One flipped byte anywhere is caught too.
+    let mut bytes = Vec::new();
+    sample().write_to(&mut bytes).unwrap();
+    bytes[tail] ^= 1;
+    assert!(
+        Index::read_from(&mut bytes.as_slice()).is_err(),
+        "flipped byte"
+    );
 }

@@ -1,5 +1,5 @@
-//! The tab list's rows (the strip on top draws them too): a tab, its halves and buttons,
-//! the buttons of the Tabs heading, and a tab dropped past the last.
+//! The tab list's rows (the strip on top draws them too): a tab, its halves and buttons, the
+//! toggle of the Tabs heading, and a tab dropped past the last.
 
 use arke_core::filetype::FileKind;
 use gpui::{
@@ -8,7 +8,7 @@ use gpui::{
 };
 use rust_i18n::t;
 
-use super::{Sidebar, here_layer, here_look};
+use super::{Sidebar, TabRow, here_layer, here_look};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::{IconButton, IconButtonSize};
@@ -36,6 +36,36 @@ impl Sidebar {
             self.frame_wanted.set(true);
         }
     }
+}
+
+/// The heading's toggle: narrows the vertical tab column to its icons, or brings the names back.
+/// The setting is kept, so the next window opens the same way.
+pub(in crate::workspace) fn tab_column_collapse_button(
+    workspace: gpui::WeakEntity<Workspace>,
+) -> Stateful<Div> {
+    let collapsed = crate::theme::tab_column_collapsed();
+    let label = if collapsed {
+        t!("sidebar.tab_column_expand")
+    } else {
+        t!("sidebar.tab_column_collapse")
+    }
+    .to_string();
+    IconButton::new(
+        "tab-column-collapse",
+        Icon::ChevronRight,
+        label.clone(),
+    )
+    .size(IconButtonSize::Compact)
+    .icon_color(theme::text_subtle())
+    // A chevron points the way the column goes: left to narrow it, right to open it again.
+    .turn(if collapsed { 0. } else { std::f32::consts::PI })
+    .into_div()
+    .on_click(move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+        let _ = workspace.update(cx, |this, cx| {
+            this.toggle_tab_column_collapsed(window, cx);
+        });
+    })
+    .tooltip_below(label)
 }
 
 /// Toggles tabs between the sidebar and the top. `horizontal` is the current layout.
@@ -71,7 +101,9 @@ pub(in crate::workspace) fn tab_layout_button(horizontal: bool) -> Stateful<Div>
 }
 
 impl Workspace {
-    /// Height the vertical tab list keeps when the sidebar runs out of room: up to three tabs.
+    /// Height the vertical tab list keeps when the window runs out of room: three tabs stay
+    /// shown even in a short window, and the list scrolls past them. Fewer tabs keep just
+    /// their rows.
     pub(super) fn tab_list_min_height(tabs: usize) -> Pixels {
         let shown = tabs.min(3) as f32;
         (theme::h_row_side() + theme::s_4()) * shown
@@ -99,29 +131,132 @@ impl Workspace {
 }
 
 impl Sidebar {
-    /// "+" in the Tabs heading, beside the workspaces and layout buttons: Ctrl+T's "go to" (#301).
-    /// It used to be a row of its own above the tabs.
-    pub(super) fn new_tab_button(&self) -> Stateful<Div> {
+    /// A tab of the narrowed column: its folder or page icon and a small pin mark. The name,
+    /// paths and pin state are on hover and for screen readers.
+    pub(super) fn render_tab_icon(&self, ix: usize, _cx: &mut Context<Self>) -> AnyElement {
+        let tabs = &self.props.tabs;
+        let Some(tab) = tabs.rows.get(ix) else {
+            return div().into_any_element();
+        };
+        let active = ix == tabs.active;
+        let row_h = theme::h_row_side();
+        div()
+            .id(gpui::ElementId::from(("tab-icon", tab.id)))
+            .debug_selector(|| format!("tab-{ix}"))
+            .h(if tab.pinned {
+                theme::h_row_tight().min(row_h)
+            } else {
+                row_h
+            })
+            .w_full()
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .rounded(theme::r_8())
+            .cursor_pointer()
+            .relative()
+            .when_some(tab.color.filter(|_| !active), |d, color| {
+                d.bg(theme::tab_row_tint(color))
+            })
+            .when(active && tab.color.is_some(), |d| {
+                d.bg(theme::tab_row_selected(tab.color.unwrap_or_default()))
+                    .text_color(theme::tab_on_color())
+            })
+            .when(active && tab.color.is_none(), |d| {
+                let glide = &self.tabs_glide;
+                d.when(!glide.moving(), |d| d.child(here_layer()))
+                    .child(glide.mark(here_look()))
+                    .text_color(theme::text())
+            })
+            .when(!active, |d| {
+                d.text_color(theme::text_muted())
+                    .hover(|s| s.bg(theme::wash()).text_color(theme::text()))
+            })
+            .on_click(self.on_window(move |this, _: &ClickEvent, window, cx| {
+                this.activate(ix, window, cx);
+            }))
+            .on_mouse_down(
+                MouseButton::Right,
+                self.on_window(move |this, e: &MouseDownEvent, _, cx| {
+                    let items = this.tab_menu(ix, cx);
+                    this.open_sidebar_menu(e.position, items, cx);
+                }),
+            )
+            .a11y(gpui::Role::Tab, tab.full_title())
+            .aria_selected(active)
+            .when_some(
+                tab.description(),
+                gpui::StatefulInteractiveElement::aria_description,
+            )
+            .tooltip(crate::workspace::tooltip(tab.icon_hover_text()))
+            .child(
+                div()
+                    .debug_selector(|| format!("tab-icon-{ix}"))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(tab_icon(tab, active && tab.color.is_some())),
+            )
+            // Pinned tabs are locked: a small pin says so where the name would have.
+            .when(tab.pinned, |d| {
+                d.child(
+                    div().absolute().right_0().bottom_0().child(
+                        gpui::svg()
+                            .path(Icon::Pin.path())
+                            .size(theme::icon_sm())
+                            .text_color(if active && tab.color.is_some() {
+                            theme::tab_on_color()
+                        } else {
+                            theme::text_subtle()
+                        }),
+                    ),
+                )
+            })
+            .into_any_element()
+    }
+
+    /// "+" after the last tab: a full-width pill that opens Ctrl+T's "go to" (#301).
+    pub(super) fn new_tab_button(&self) -> AnyElement {
         let tip = format!("{} (Ctrl+T)", t!("sidebar.new_tab"));
-        IconButton::new("new-tab", Icon::Plus, t!("sidebar.new_tab").into_owned())
-            .size(IconButtonSize::Compact)
-            .icon_color(theme::text_subtle())
-            .into_div()
+        div()
+            .id("new-tab")
+            .debug_selector(|| "new-tab".to_owned())
+            .mt(theme::s_4())
+            .h(theme::h_row_side())
+            .w_full()
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .rounded(theme::h_row_side() / 2.)
+            .bg(theme::wash())
+            .hover(|style| style.bg(theme::wash_strong()))
+            .cursor_pointer()
+            .a11y(gpui::Role::Button, t!("sidebar.new_tab").into_owned())
             .aria_keyshortcuts("Ctrl+T")
+            .child(
+                svg()
+                    .path(Icon::Plus.path())
+                    .size(theme::icon())
+                    .text_color(theme::text_subtle()),
+            )
             .on_click(self.on_window(|this, _: &ClickEvent, window, cx| {
                 this.open_palette(&super::super::OpenPalette, window, cx);
             }))
             .tooltip_below(tip)
+            .into_any_element()
     }
 
-    fn tab_pin_button(&self, ix: usize) -> IconButton {
+    fn tab_pin_button(&self, ix: usize, on_color: bool) -> IconButton {
         IconButton::new(
             ("tab-pin", ix),
             Icon::Lock,
             t!("sidebar.unpin_tab").into_owned(),
         )
         .size(IconButtonSize::Small)
-        .icon_color(theme::text_subtle())
+        .icon_color(tab_button_ink(on_color))
+        .lit_color(tab_button_ink(on_color))
         .tooltip(crate::workspace::tooltip(
             t!("sidebar.unpin_tab").to_string(),
         ))
@@ -131,10 +266,11 @@ impl Sidebar {
         }))
     }
 
-    fn tab_close_button(&self, ix: usize) -> IconButton {
+    fn tab_close_button(&self, ix: usize, on_color: bool) -> IconButton {
         IconButton::new(("tab-close", ix), Icon::Close, t!("sidebar.close_tab").into_owned())
             .size(IconButtonSize::Small)
-            .icon_color(theme::text_subtle())
+            .icon_color(tab_button_ink(on_color))
+            .lit_color(tab_button_ink(on_color))
             // Every icon-only button says what it does, as the pin beside it does.
             .tooltip(crate::workspace::tooltip(
                 t!("sidebar.close_tab").to_string(),
@@ -164,10 +300,13 @@ impl Sidebar {
             return div().into_any_element();
         };
         let active = ix == tabs.active;
+        // A selected colored tab sits on a dark fill: everything on it (name, count, lock,
+        // close) takes the white foreground, not the usual subtle ink.
+        let on_color = active && tab.color.is_some();
         let group = SharedString::from(format!("tab-{ix}"));
         let title = tab.title.clone();
         let count = super::super::grid::pane_count(tab.panes);
-        let close_button = self.tab_close_button(ix);
+        let close_button = self.tab_close_button(ix, on_color);
         // The strip (horizontal layout, or the bar shown while the sidebar is collapsed) and the
         // vertical column share this row. `in_strip` is the strip's look.
         let horizontal = in_strip;
@@ -211,23 +350,17 @@ impl Sidebar {
             .cursor_pointer()
             // Slides from the old position after a reorder (the offset is relative).
             .relative()
-            .when_some(tab.color, |d, color| d.bg(theme::tab_row_tint(color)))
-            // The active tab in the column: a bar on the left. A tinted tab uses its own color.
-            .when(!horizontal && active, |d| {
-                let bar = tab.color.map_or_else(theme::signal, theme::tab_swatch);
-                d.child(
-                    div()
-                        .absolute()
-                        .left_0()
-                        .top(theme::s_4())
-                        .bottom(theme::s_4())
-                        .w(theme::s_4())
-                        .rounded(theme::r_4())
-                        .bg(bar),
-                )
+            .when_some(tab.color.filter(|_| !active), |d, color| {
+                d.bg(theme::tab_row_tint(color))
             })
-            // The active tab shares the paper surface with the list.
-            .when(active, |d| {
+            // A colored tab, when it is the current one, keeps a darker fill and white text.
+            // The paper highlight would wash that color out.
+            .when(active && tab.color.is_some(), |d| {
+                d.bg(theme::tab_row_selected(tab.color.unwrap_or_default()))
+                    .text_color(theme::tab_on_color())
+            })
+            // The active tab shares the paper surface with the list; no colored bar on its left.
+            .when(active && tab.color.is_none(), |d| {
                 // Drawn by the tab once its highlight has travelled here (#605).
                 let glide = &self.tabs_glide;
                 d.when(!glide.moving(), |d| d.child(here_layer()))
@@ -311,15 +444,7 @@ impl Sidebar {
                 cx.new(|_| dragged.clone())
             },
         );
-        let icon = match tab.page {
-            Some(icon) => svg()
-                .path(icon.path())
-                .size(theme::icon())
-                .flex_none()
-                .text_color(theme::text_muted())
-                .into_any_element(),
-            None => kind_icon(FileKind::Folder, theme::icon()),
-        };
+        let icon = tab_icon(tab, on_color);
         // A pinned tab being renamed: the title is the box it is typed in. A tab of several
         // panes keeps the count beside the name.
         let title = match self.tab_rename_input(tab.id) {
@@ -338,11 +463,11 @@ impl Sidebar {
             .items_center()
             .gap(theme::s_4())
             .child(title)
-            .when_some(count, |row, n| row.child(pane_count_chip(n)));
+            .when_some(count, |row, n| row.child(pane_count_chip(n, on_color)));
         let row = row.gap(theme::s_8()).child(icon).child(label);
         let row = if tab.pinned {
             // Pinned: a pin instead of the close button, always shown; clicking it unpins.
-            row.child(self.tab_pin_button(ix))
+            row.child(self.tab_pin_button(ix, on_color))
         } else if floating_close {
             row.child(
                 div()
@@ -393,9 +518,53 @@ impl Sidebar {
     }
 }
 
-/// The pane count beside a tab's name: a small rounded rectangle in the accent, with the plain
-/// digit (2, 3 or 4) in a color that stays readable on it.
-fn pane_count_chip(n: u8) -> Div {
+/// The folder icon a tab's row shows: its page's icon, or the folder kind's.
+fn tab_icon(tab: &TabRow, on_color: bool) -> AnyElement {
+    match tab.page {
+        Some(icon) => svg()
+            .path(icon.path())
+            .size(theme::icon())
+            .flex_none()
+            .text_color(if on_color {
+                theme::tab_on_color()
+            } else {
+                theme::text_muted()
+            })
+            .into_any_element(),
+        None => kind_icon(FileKind::Folder, theme::icon()),
+    }
+}
+
+impl TabRow {
+    /// What hovering a tab of the narrowed column shows: its name, then the paths the expanded
+    /// row's tooltip shows. A pinned row's own hover text already starts with its name.
+    fn icon_hover_text(&self) -> String {
+        if self.pinned {
+            return self
+                .hover_text()
+                .unwrap_or_else(|| self.full_title().to_string());
+        }
+        let title = self.full_title();
+        match &self.tip {
+            Some(tip) if tip.as_str() != title.as_ref() => format!("{title}\n{tip}"),
+            _ => title.to_string(),
+        }
+    }
+}
+
+/// The pane count beside a tab's name: the favorites bar's group chip, a quiet gray rounded
+/// rectangle with the digit in the normal text color (2, 3 or 4).
+/// Ink for a tab's pin and close buttons: white on a selected colored tab's dark fill, the
+/// usual subtle ink otherwise.
+fn tab_button_ink(on_color: bool) -> gpui::Rgba {
+    if on_color {
+        theme::tab_on_color()
+    } else {
+        theme::text_subtle()
+    }
+}
+
+fn pane_count_chip(n: u8, on_color: bool) -> Div {
     div()
         .debug_selector(move || format!("tab-count-{n}"))
         .flex()
@@ -405,9 +574,31 @@ fn pane_count_chip(n: u8) -> Div {
         .h(theme::s_16())
         .min_w(theme::s_16())
         .px(theme::s_4())
-        .rounded(theme::r_4())
-        .bg(theme::signal())
+        .rounded(theme::r_8())
+        .bg(if on_color {
+            theme::blend(theme::tab_on_color(), theme::clear(), 0.75)
+        } else {
+            theme::wash()
+        })
         .text_size(theme::fs_12())
-        .text_color(theme::on_signal())
+        .text_color(if on_color {
+            theme::tab_on_color()
+        } else {
+            theme::text()
+        })
         .child(n.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tab_button_ink;
+    use crate::theme;
+
+    /// On a selected colored tab the pin and close buttons take the white foreground the tab
+    /// name uses; anywhere else they keep the subtle ink.
+    #[test]
+    fn tab_buttons_on_a_selected_colored_tab_are_white() {
+        assert_eq!(tab_button_ink(true), theme::tab_on_color());
+        assert_eq!(tab_button_ink(false), theme::text_subtle());
+    }
 }

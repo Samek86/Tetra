@@ -133,6 +133,19 @@ fn normalize_path(raw: &str) -> String {
     out
 }
 
+/// Whether `host` may name a server: letters, digits, `-`, `.` and `_` (a name, an IPv4
+/// address, a phone's device key), plus `:` and `%` for an IPv6 address and its zone. Anything
+/// else — whitespace, a comma, `*`, a newline pasted into the address — is refused here, so a
+/// host can never smuggle extra entries into `known_hosts` (where a comma lists several hosts
+/// and `*` matches every one) when its key is trusted. An internationalized name is typed in
+/// its punycode (`xn--…`) form, as browsers show it.
+fn valid_host(host: &str) -> bool {
+    !host.is_empty()
+        && host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b':' | b'%'))
+}
+
 impl RemoteUrl {
     /// Parses a path that holds a remote URL (canonical or joined with `\`). Names are taken
     /// literally; `None` for local paths and malformed URLs.
@@ -173,7 +186,7 @@ impl RemoteUrl {
                 None => (host_port, None),
             }
         };
-        if host.is_empty() || host.contains(['/', '\\', '@', ' ']) {
+        if !valid_host(host) {
             return None;
         }
         let port = match port {
@@ -372,6 +385,13 @@ mod tests {
         let u = url("sftp://me@corp.com@host/x");
         assert_eq!(u.user.as_deref(), Some("me@corp.com"));
         assert_eq!(u.host, "host");
+        // Names as LANs and browsers write them.
+        assert_eq!(url("sftp://my_nas.local./x").host, "my_nas.local.");
+        assert_eq!(
+            url("https://xn--bcher-kva.example/x").host,
+            "xn--bcher-kva.example"
+        );
+        assert_eq!(url("sftp://[fe80::1%eth0]/x").host, "fe80::1%eth0");
     }
 
     #[test]
@@ -385,6 +405,15 @@ mod tests {
             "sftp://h:99999/x",
             "sftp://h:0/x",
             "sftp://bad host/x",
+            // A host is written into known_hosts when its key is trusted: nothing that could
+            // add another host, a wildcard or a whole line there may pass as one.
+            "sftp://victim,evil/x",
+            "sftp://*/x",
+            "sftp://na?s/x",
+            "sftp://nas\t/x",
+            "sftp://nas\nevil ssh-ed25519 AAAA/x",
+            "sftp://#nas/x",
+            "https://bücher.example/x",
         ] {
             assert!(RemoteUrl::from_path(Path::new(bad)).is_none(), "{bad}");
         }

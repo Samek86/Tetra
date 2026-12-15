@@ -4,11 +4,14 @@
 //! - Channels: stable sees stable only; RC sees RC and stable; nightly sees everything. Versions
 //!   compare by SemVer (`0.2.0-nightly.20261110` < `0.2.0-rc.1` < `0.2.0`).
 //! - Downloads go to `%LOCALAPPDATA%\Tetra\updates` and are installed only with a valid signature
-//!   from Arke's update key (`update_sig.rs`); the notes shown about an update are signed too.
+//!   from Tetra's update key (`update_sig.rs`); the notes shown about an update are signed too.
 //! - Swap: a running exe can be renamed on Windows, so `arke.exe` -> `arke.exe.old` and the new one
 //!   becomes `arke.exe`, rolled back on failure. Then start the new one
 //!   (`--after-update <old pid>`, which waits for this process to exit before taking over
 //!   residency) and exit; `.old` is deleted on next start.
+//! - Linux: the release has a tarball per architecture (`packaging/linux/bundle.sh`); the program
+//!   is taken out of it and swapped in the same way. A copy a distribution package installed
+//!   ([`package_manager`]) leaves updates to that package manager.
 //! - Network and file work run on background threads; the UI only reads [`UpdateState`].
 //! - With automatic updates on, a found version downloads in the background and goes in at the
 //!   next restart (`update_quiet.rs`); this file is the manual flow and the pieces both share.
@@ -108,13 +111,13 @@ pub(crate) enum UpdateError {
     #[error("{}", t!("update.no_source"))]
     NoSource,
     /// This build's own version does not parse.
-    #[error("version")]
+    #[error("{}", t!("update.bad_version"))]
     BadVersion,
     /// `LOCALAPPDATA` is not set, so there is nowhere to download to.
-    #[error("LOCALAPPDATA")]
+    #[error("{}", t!("update.no_updates_dir"))]
     NoUpdatesDir,
     /// The release list or a file could not be fetched.
-    #[error(transparent)]
+    #[error("{}", http_error_text(.0))]
     Http(#[from] crate::platform::http::HttpError),
     /// A download file could not be created, read or moved.
     #[error("{0}")]
@@ -122,16 +125,84 @@ pub(crate) enum UpdateError {
     /// The download does not match its published SHA-256.
     #[error("{}", t!("update.bad_hash"))]
     BadHash,
-    /// The download has no signature from Arke's update key, or one for another file or version
+    /// The download has no signature from Tetra's update key, or one for another file or version
     /// (`update_sig.rs`): not installed.
     #[error("{}", t!("update.bad_signature"))]
     BadSignature,
+    /// A release asset URL isn't one of GitHub's HTTPS download hosts on the direct path.
+    #[error("{}", t!("update.bad_asset_url"))]
+    BadAssetUrl,
+    /// The download passed the release's declared size, or the hard ceiling when it has none.
+    #[error("{}", t!("update.too_large"))]
+    TooLarge,
     /// The running exe could not be swapped for the new one.
     #[error("{}", t!("update.cannot_replace", error = .0))]
     Replace(#[source] std::io::Error),
     /// The new exe didn't start, so the running version went back in place.
     #[error("{}", t!("update.rolled_back", error = .0))]
     NotStarted(#[source] std::io::Error),
+}
+
+/// The text shown for an HTTP failure: the platform's own words for the system stack's
+/// errors, Tetra's words (in the UI language) for the ones it decides itself.
+fn http_error_text(error: &crate::platform::http::HttpError) -> String {
+    use crate::platform::http::HttpError;
+    match error {
+        HttpError::NotHttps { url } => t!("update.http_not_https", url = url).into_owned(),
+        HttpError::BadUrl { url } => t!("update.http_bad_url", url = url).into_owned(),
+        HttpError::Stopped => t!("update.http_stopped").into_owned(),
+        HttpError::TooLarge { .. } => t!("update.too_large").into_owned(),
+        other => other.to_string(),
+    }
+}
+
+/// Ceiling for an exe download whose size the release doesn't say (the Atom feed has no sizes).
+const MAX_DOWNLOAD_BYTES: u64 = 512 * 1024 * 1024;
+
+/// The most `release.size` bytes to download: GitHub's asset `size` is the file's size in bytes;
+/// `0` means unknown (the feed), so use [`MAX_DOWNLOAD_BYTES`].
+fn download_cap(size: u64) -> u64 {
+    if size == 0 { MAX_DOWNLOAD_BYTES } else { size }
+}
+
+/// Whether a progress report means the download passed `cap`. `total` is the whole file size
+/// (the HTTP layer adds the bytes a resumed `.part` already had), so a server that announces a
+/// larger file is stopped before it gets there.
+fn over_download_cap(done: u64, total: Option<u64>, cap: u64) -> bool {
+    done > cap || total.is_some_and(|total| total > cap)
+}
+
+/// Whether `url` is an HTTPS GitHub release-asset URL. The direct update path only downloads from
+/// these hosts. A user route/mirror may serve its own URLs, but `download_to` only uses them
+/// through that route (and only falls back directly when this check passes).
+fn is_direct_asset_url(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("https://") else {
+        return false;
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    // The host is after any userinfo, as the HTTP layer reads it; a URL that only looks like
+    // `github.com@evil.example` must not pass.
+    let host_port = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
+    let (host, port) = match host_port.rsplit_once(':') {
+        Some((host, port)) => (host, Some(port)),
+        None => (host_port, None),
+    };
+    if port.is_some_and(|port| port.parse::<u16>().ok().is_none_or(|port| port == 0)) {
+        return false;
+    }
+    host.eq_ignore_ascii_case("github.com")
+        || host.eq_ignore_ascii_case("objects.githubusercontent.com")
+}
+
+/// [`is_direct_asset_url`] as an error for a direct download.
+fn ensure_direct_asset_url(url: &str) -> Result<(), UpdateError> {
+    if is_direct_asset_url(url) {
+        Ok(())
+    } else {
+        Err(UpdateError::BadAssetUrl)
+    }
 }
 
 /// A newer release on GitHub.
@@ -151,26 +222,64 @@ pub(crate) struct Release {
     pub(crate) page: String,
 }
 
-/// Suffix of this build's release asset: `tetra-<version>.exe` is x64, `tetra-<version>-arm64.exe`
-/// is ARM64 (the names `cargo xtask build` gives them).
+/// Suffix of an older release asset: `tetra-<version>.exe` is x64, `tetra-<version>-arm64.exe`
+/// is ARM64. This fork publishes x64 as plain `Tetra.exe` (see [`PUBLISHED_EXE`]).
 pub(crate) const ARCH_SUFFIX: &str = if cfg!(target_arch = "aarch64") {
     "-arm64"
 } else {
     ""
 };
 
-/// Whether `name` is the exe for `version` built for the architecture with `suffix`.
-fn is_exe_for(name: &str, version: &str, suffix: &str) -> bool {
-    name.eq_ignore_ascii_case(&format!("tetra-{version}{suffix}.exe"))
+/// The name before `-<version>` in a release asset: Tetra's own, on every platform
+/// (`tetra-<version>.exe`, `tetra-<version>-linux-x86_64.tar.gz`).
+fn asset_prefix(_suffix: &str) -> &'static str {
+    "tetra"
 }
 
-/// Added to the asset name for the installer (`installer/arke.iss`): `tetra-<version>-setup.exe`,
+/// Whether `name` is the release asset for `version` that ends in `suffix` (what follows
+/// `<prefix>-<version>`: `.exe`, `-arm64-setup.exe`, `-linux-x86_64.tar.gz`, see
+/// [`asset_suffix`]), or the name 0.1.0 first shipped the x64 exe under
+/// (`tetra-<version>-windows-x64.exe`), kept so a release published under it is still found; new
+/// x64 releases use [`PUBLISHED_EXE`].
+fn is_exe_for(name: &str, version: &str, suffix: &str) -> bool {
+    name.eq_ignore_ascii_case(&format!("{}-{version}{suffix}", asset_prefix(suffix)))
+        || (suffix == ".exe"
+            && name.eq_ignore_ascii_case(&format!("tetra-{version}-windows-x64.exe")))
+}
+
+/// The end of a Linux release tarball's name; the program in it is [`TARBALL_PROGRAM`].
+const TARBALL_EXTENSION: &str = ".tar.gz";
+
+/// The program inside a release tarball (`packaging/linux/bundle.sh` lays it out).
+const TARBALL_PROGRAM: &str = "tetra.app/bin/tetra";
+
+/// The video host inside a release tarball, which goes beside the program (`video_host.rs`).
+const TARBALL_VIDEO_HOST: &str = "tetra.app/bin/tetra-video-host";
+
+/// Whether a downloaded update is a release tarball rather than the program itself.
+pub(crate) fn is_tarball(path: &Path) -> bool {
+    path.file_name()
+        .is_some_and(|name| name.to_string_lossy().ends_with(TARBALL_EXTENSION))
+}
+
+/// The x64 asset this fork uploads: one fixed name, no version or architecture in it, so
+/// the download link never changes. The version lives in the release tag and in the
+/// signature's trusted comment, which is what the updater checks.
+pub(crate) const PUBLISHED_EXE: &str = "Tetra.exe";
+
+/// Whether `name` is [`PUBLISHED_EXE`], preferred over [`is_exe_for`]'s older names.
+fn is_published_x64(name: &str, _version: &str) -> bool {
+    name.eq_ignore_ascii_case(PUBLISHED_EXE)
+}
+
+/// Added to the asset name for the installer (`installer/tetra.iss`): `tetra-<version>-setup.exe`,
 /// `tetra-<version>-arm64-setup.exe`.
 const SETUP_SUFFIX: &str = "-setup";
 
 /// Pick from the GitHub releases list the newest one visible on this channel, newer than `current`,
 /// with an exe for this architecture: the installer when the installer put this copy here (it
 /// keeps Settings > Apps up to date and can write to Program Files), else the single exe.
+#[cfg(test)]
 pub(crate) fn pick(json: &str, channel: Channel, current: &Version) -> Option<Release> {
     pick_for(json, channel, current, &asset_suffix())
 }
@@ -196,8 +305,29 @@ pub(crate) fn is_setup(path: &Path) -> bool {
         .is_some_and(|stem| stem.to_string_lossy().ends_with(SETUP_SUFFIX))
 }
 
-/// [`pick`] for the architecture whose assets end in `suffix`.
+/// `pick` for the architecture whose assets end in `suffix` on the direct GitHub path.
+#[cfg(test)]
 fn pick_for(json: &str, channel: Channel, current: &Version, suffix: &str) -> Option<Release> {
+    pick_for_mode(json, channel, current, suffix, true)
+}
+
+/// Picking with `direct_only` deciding whether asset URLs must be GitHub's HTTPS hosts.
+/// With a user route configured (`direct_only` false), a mirror's own URLs are accepted for the
+/// routed request; `download_to` still won't use them as a direct fallback.
+fn pick_for_mode(
+    json: &str,
+    channel: Channel,
+    current: &Version,
+    suffix: &str,
+    direct_only: bool,
+) -> Option<Release> {
+    let url_ok = |url: &str| {
+        if direct_only {
+            is_direct_asset_url(url)
+        } else {
+            !url.is_empty()
+        }
+    };
     let list: serde_json::Value = serde_json::from_str(json).ok()?;
     let mut best: Option<(Version, Release)> = None;
     for item in list.as_array()? {
@@ -216,11 +346,18 @@ fn pick_for(json: &str, channel: Channel, current: &Version, suffix: &str) -> Op
         let assets = item["assets"].as_array().cloned().unwrap_or_default();
         let tag = item["tag_name"].as_str().unwrap_or_default();
         let tag = tag.strip_prefix('v').unwrap_or(tag);
-        let exe = assets.iter().find(|a| {
-            a["name"]
-                .as_str()
-                .is_some_and(|n| is_exe_for(n, tag, suffix))
-        });
+        let exe = assets
+            .iter()
+            .find(|a| {
+                suffix == ".exe" && a["name"].as_str().is_some_and(|n| is_published_x64(n, tag))
+            })
+            .or_else(|| {
+                assets.iter().find(|a| {
+                    a["name"]
+                        .as_str()
+                        .is_some_and(|n| is_exe_for(n, tag, suffix))
+                })
+            });
         let Some(exe) = exe else {
             continue;
         };
@@ -229,18 +366,40 @@ fn pick_for(json: &str, channel: Channel, current: &Version, suffix: &str) -> Op
             .iter()
             .find(|a| a["name"].as_str() == Some(&format!("{exe_name}.sha256")))
             .and_then(|a| a["browser_download_url"].as_str())
-            .map(str::to_string);
+            .map(str::to_string)
+            .filter(|url| url_ok(url));
+        // Nothing is installed without the published checksum (Maguro's rule). On the direct
+        // path its URL has to be GitHub's too, or a tampered releases JSON could point the
+        // checksum request at another host.
+        if sha_url.is_none() {
+            continue;
+        }
+        // The signature is required the same way, and known here: a release published without
+        // one (the unsigned betas before signing was wired up) is not offered at all, rather
+        // than downloaded whole and only then refused, four background tries in a row.
+        let sig_url = assets
+            .iter()
+            .find(|a| a["name"].as_str() == Some(&format!("{exe_name}.minisig")))
+            .and_then(|a| a["browser_download_url"].as_str())
+            .map(str::to_string)
+            .filter(|url| url_ok(url));
+        let Some(sig_url) = sig_url else {
+            continue;
+        };
         let exe_url = exe["browser_download_url"]
             .as_str()
             .unwrap_or_default()
             .to_string();
+        if !url_ok(&exe_url) {
+            continue;
+        }
         let release = Release {
             version: item["tag_name"]
                 .as_str()
                 .unwrap_or_default()
                 .trim_start_matches('v')
                 .to_string(),
-            sig_url: format!("{exe_url}.minisig"),
+            sig_url,
             exe_url,
             exe_name,
             size: exe["size"].as_u64().unwrap_or(0),
@@ -260,11 +419,17 @@ pub(crate) fn check(channel: Channel) -> Result<Option<Release>, UpdateError> {
         return Err(UpdateError::NoSource);
     }
     let current = Version::parse(build_info::VERSION).ok_or(UpdateError::BadVersion)?;
+    // A route/mirror may legitimately answer with its own asset URLs. Without one, the JSON is
+    // GitHub's, so a tampered response must not be able to point downloads at another host.
+    let direct_only = matches!(
+        crate::update_route::current(),
+        crate::update_route::Route::Direct
+    );
     let found = match routed_text(
         &format!("https://api.github.com/repos/{repo}/releases?per_page=30"),
         &["Accept: application/vnd.github+json"],
     ) {
-        Ok(json) => pick(&json, channel, &current),
+        Ok(json) => pick_for_mode(&json, channel, &current, &asset_suffix(), direct_only),
         // The API allows 60 requests an hour per address without signing in, soon used up
         // where many people share one (a school, an office, a café) (#183).
         Err(crate::platform::http::HttpError::Status(403 | 429)) => {
@@ -277,9 +442,10 @@ pub(crate) fn check(channel: Channel) -> Result<Option<Release>, UpdateError> {
     Ok(found.map(|release| with_signed_notes(release, repo)))
 }
 
-/// Release asset name of the notes Arke shows about `version` (`cargo xtask publish` signs it).
-fn notes_asset(version: &str) -> String {
-    format!("tetra-{version}-notes.md")
+/// Release asset name of the notes Tetra shows about a release (`cargo xtask publish`
+/// signs it): one fixed name, like [`PUBLISHED_EXE`].
+fn notes_asset(_version: &str) -> String {
+    "notes.md".to_owned()
 }
 
 /// `release` with the notes from the signed notes file instead of the release's text, which
@@ -303,7 +469,7 @@ fn with_signed_notes(mut release: Release, repo: &str) -> Release {
 /// The text at `url` (release asset `asset` of `version`), once its signature (`<url>.minisig`)
 /// checks out. Blocks on the network: background thread.
 pub(crate) fn signed_text(url: &str, asset: &str, version: &str) -> Result<String, UpdateError> {
-    let text = routed_text(url, &[])?;
+    let text = routed_asset_text(url)?;
     let signature = signature_at(&format!("{url}.minisig"))?;
     if let Err(err) = crate::update_sig::verify(text.as_bytes(), &signature, asset, version) {
         log::warn!("{asset}: {err}");
@@ -320,13 +486,32 @@ fn routed_text(url: &str, headers: &[&str]) -> Result<String, crate::platform::h
     })
 }
 
+/// [`routed_text`] for a release asset: through the route when one is set, but a direct fallback
+/// only to a GitHub asset URL (a mirror's own URL is never contacted behind the route's back).
+fn routed_asset_text(url: &str) -> Result<String, crate::platform::http::HttpError> {
+    let direct = is_direct_asset_url(url).then_some(url);
+    let refused = crate::platform::http::HttpError::BadUrl {
+        url: url.to_owned(),
+    };
+    crate::update_route::fetch_with_fallback(url, direct, refused, |url, proxy| {
+        crate::platform::http::get_text_via(url, &[], proxy)
+    })
+}
+
 /// A `.minisig` file's text; a missing one is an unsigned file.
 fn signature_at(url: &str) -> Result<String, UpdateError> {
-    signature_from(routed_text(url, &[]))
+    if matches!(
+        crate::update_route::current(),
+        crate::update_route::Route::Direct
+    ) {
+        ensure_direct_asset_url(url)?;
+    }
+    signature_from(routed_asset_text(url))
 }
 
 /// [`signature_at`] straight from GitHub.
 fn signature_direct(url: &str) -> Result<String, UpdateError> {
+    ensure_direct_asset_url(url)?;
     signature_from(crate::platform::http::get_text(url, &[]))
 }
 
@@ -340,7 +525,7 @@ fn signature_from(
     }
 }
 
-/// [`pick`] from the releases feed (`releases.atom`): a web page, not the API, so the API's
+/// Picking from the releases feed (`releases.atom`): a web page, not the API, so the API's
 /// limit doesn't apply. It lists the newest releases, prereleases too, without their files; the
 /// files' addresses follow from the tag and the names `cargo xtask build` gives them.
 fn pick_from_feed(feed: &str, repo: &str, channel: Channel, current: &Version) -> Option<Release> {
@@ -372,12 +557,21 @@ fn pick_from_feed_for(
             continue;
         }
         let number = tag.strip_prefix('v').unwrap_or(tag);
-        let exe_name = format!("tetra-{number}{suffix}.exe");
+        let exe_name = if suffix == ".exe" {
+            PUBLISHED_EXE.to_owned()
+        } else {
+            format!("{}-{number}{suffix}", asset_prefix(suffix))
+        };
         let exe_url = format!("https://github.com/{repo}/releases/download/{tag}/{exe_name}");
         let content = entry
             .split_once("<content type=\"html\">")
             .and_then(|(_, rest)| rest.split_once("</content>"))
             .map_or("", |(content, _)| content);
+        // A release can ship for Windows alone (Linux is in RCs only until it leaves preview):
+        // a tarball is there only when the page's download table links it.
+        if suffix.ends_with(TARBALL_EXTENSION) && !content.contains(&exe_name) {
+            continue;
+        }
         let release = Release {
             version: number.to_owned(),
             sha_url: Some(format!("{exe_url}.sha256")),
@@ -452,6 +646,26 @@ pub(crate) fn updates_dir() -> Option<PathBuf> {
     crate::paths::updates_dir()
 }
 
+/// The extension of the release asset `name` (or of the assets ending in `name`): what `.part`
+/// stands in for while it downloads.
+fn asset_extension(name: &str) -> &'static str {
+    if name.ends_with(TARBALL_EXTENSION) {
+        TARBALL_EXTENSION
+    } else {
+        ".exe"
+    }
+}
+
+/// Where `target` downloads to until it is complete: `tetra-0.5.0.part` for `tetra-0.5.0.exe`,
+/// `tetra-0.5.0-linux-x86_64.part` for `tetra-0.5.0-linux-x86_64.tar.gz`.
+fn part_path(target: &Path) -> PathBuf {
+    let name = target
+        .file_name()
+        .map_or_default(|n| n.to_string_lossy().into_owned());
+    let stem = name.strip_suffix(asset_extension(&name)).unwrap_or(&name);
+    target.with_file_name(format!("{stem}.part"))
+}
+
 /// Download the new version (background thread) and verify SHA-256. `progress(downloaded, total)`.
 pub(crate) fn download(
     release: &Release,
@@ -464,6 +678,54 @@ pub(crate) fn download(
     })
 }
 
+/// The name a download of `release` is kept under in the updates folder:
+/// `tetra-<version>.exe` for the fixed-name asset, else the asset's own name.
+fn local_name(release: &Release) -> String {
+    if release.exe_name.eq_ignore_ascii_case(PUBLISHED_EXE) {
+        format!("tetra-{}.exe", release.version)
+    } else {
+        release.exe_name.clone()
+    }
+}
+
+/// One attempt at `url` into `part`, stopping (and removing `part`) as soon as it passes `cap`.
+/// The HTTP layer's progress callback returns `false` to stop mid-body ([`HttpError::Stopped`]).
+fn download_part(
+    url: &str,
+    proxy: Option<&str>,
+    part: &Path,
+    cap: u64,
+    progress: &mut dyn FnMut(u64, Option<u64>) -> bool,
+) -> Result<(), UpdateError> {
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(part)?;
+    let mut too_large = false;
+    let result = crate::platform::http::get_resumed_via(
+        url,
+        &mut file,
+        &mut |done, total| {
+            if over_download_cap(done, total, cap) {
+                too_large = true;
+                false
+            } else {
+                progress(done, total)
+            }
+        },
+        proxy,
+    );
+    drop(file);
+    if too_large {
+        let _ = std::fs::remove_file(part);
+        return Err(UpdateError::TooLarge);
+    }
+    result?;
+    Ok(())
+}
+
 /// [`download`] into `dir`, continuing the partial download (`.part`) an earlier try left;
 /// partial downloads of other versions are stale and go. `progress` returns `false` to stop.
 pub(crate) fn download_to(
@@ -472,47 +734,68 @@ pub(crate) fn download_to(
     progress: &mut dyn FnMut(u64, Option<u64>) -> bool,
 ) -> Result<PathBuf, UpdateError> {
     std::fs::create_dir_all(dir)?;
-    let target = dir.join(&release.exe_name);
-    let part = target.with_extension("part");
+    // Kept under a name that says its version, whatever the asset is called on the release
+    // (`Tetra.exe`): the pending-download checks read the version back out of the name.
+    let target = dir.join(local_name(release));
+    let part = part_path(&target);
+    let cap = download_cap(release.size);
     for entry in std::fs::read_dir(dir)?.flatten() {
         let path = entry.path();
         if path.extension().is_some_and(|e| e == "part") && path != part {
             let _ = std::fs::remove_file(path);
         }
     }
+    // A partial file already past the cap is never resumed, let alone read whole below.
+    if part.metadata().is_ok_and(|meta| meta.len() > cap) {
+        let _ = std::fs::remove_file(&part);
+        return Err(UpdateError::TooLarge);
+    }
+    // Without a user route this is the direct GitHub path: every URL the download will touch
+    // must be GitHub's HTTPS one. With a route, a mirror's own URLs are allowed through the
+    // route; `fetch_with_fallback` only falls back directly when `is_direct_asset_url` passes.
+    let direct_route = matches!(
+        crate::update_route::current(),
+        crate::update_route::Route::Direct
+    );
+    if direct_route {
+        ensure_direct_asset_url(&release.exe_url)?;
+        ensure_direct_asset_url(&release.sig_url)?;
+        if let Some(sha_url) = &release.sha_url {
+            ensure_direct_asset_url(sha_url)?;
+        }
+    }
     // Through the route first; a route that hands out something else (a mirror's error page
     // with status 200) gets one more try straight from GitHub.
     let mut direct = false;
-    let bytes = loop {
-        {
-            let mut file = std::fs::OpenOptions::new()
-                .create(true)
-                .truncate(false)
-                .read(true)
-                .write(true)
-                .open(&part)?;
-            if direct {
-                crate::platform::http::get_resumed_via(
-                    &release.exe_url,
-                    &mut file,
-                    progress,
-                    None,
-                )?;
-            } else {
-                crate::update_route::fetch(&release.exe_url, |url, proxy| {
-                    crate::platform::http::get_resumed_via(url, &mut file, progress, proxy)
-                })?;
-            }
+    let (bytes, signature) = loop {
+        if direct {
+            ensure_direct_asset_url(&release.exe_url)?;
+            download_part(&release.exe_url, None, &part, cap, &mut *progress)?;
+        } else {
+            let direct_url =
+                is_direct_asset_url(&release.exe_url).then_some(release.exe_url.as_str());
+            crate::update_route::fetch_with_fallback(
+                &release.exe_url,
+                direct_url,
+                UpdateError::BadAssetUrl,
+                |url, proxy| download_part(url, proxy, &part, cap, &mut *progress),
+            )?;
         }
-        // Nothing is installed without Arke's signature for this very file and version.
+        // Nothing is installed without Tetra's signature for this very file and version.
         let signature = if direct {
             signature_direct(&release.sig_url)?
         } else {
             signature_at(&release.sig_url)?
         };
+        // The HTTP layer stops past `cap`; this also covers a resumed `.part` the server called
+        // complete (416) without a progress callback.
+        if part.metadata().is_ok_and(|meta| meta.len() > cap) {
+            let _ = std::fs::remove_file(&part);
+            return Err(UpdateError::TooLarge);
+        }
         let bytes = std::fs::read(&part)?;
         match crate::update_sig::verify(&bytes, &signature, &release.exe_name, &release.version) {
-            Ok(()) => break bytes,
+            Ok(()) => break (bytes, signature),
             Err(err) => {
                 log::warn!("{}: {err}", release.exe_name);
                 let _ = std::fs::remove_file(&part);
@@ -527,7 +810,12 @@ pub(crate) fn download_to(
         }
     };
     if let Some(sha_url) = &release.sha_url {
-        let expected = routed_text(sha_url, &[])?;
+        let expected = if direct {
+            ensure_direct_asset_url(sha_url)?;
+            crate::platform::http::get_text(sha_url, &[])?
+        } else {
+            routed_asset_text(sha_url)?
+        };
         let expected = expected
             .split_whitespace()
             .next()
@@ -539,31 +827,124 @@ pub(crate) fn download_to(
             return Err(UpdateError::BadHash);
         }
     }
+    // The signature stays with the file: it is checked again before the file goes in or runs
+    // ([`check_download`]), however long it waits here.
     let _ = std::fs::remove_file(&target);
+    std::fs::write(signature_path(&target), signature)?;
     std::fs::rename(&part, &target)?;
     Ok(target)
+}
+
+/// Where a download's signature is kept with it: `<file>.minisig`.
+pub(crate) fn signature_path(file: &Path) -> PathBuf {
+    let mut name = file.as_os_str().to_owned();
+    name.push(".minisig");
+    PathBuf::from(name)
+}
+
+/// Deletes a download and the signature kept with it.
+pub(crate) fn remove_download(file: &Path) {
+    let _ = std::fs::remove_file(file);
+    let _ = std::fs::remove_file(signature_path(file));
+}
+
+/// A download that passed [`check_download`], held open until this is dropped: while it is,
+/// nothing can write, rename or delete the file, so what goes in or runs is what was checked.
+pub(crate) struct Checked {
+    _file: std::fs::File,
+}
+
+/// Checks the download `file` against the signature kept with it, right before it goes in or runs
+/// (and at startup, for one kept from before), as when it was downloaded: Tetra's own, for the
+/// version its name says. A file that doesn't pass is deleted. Reads the whole file: background
+/// thread.
+pub(crate) fn check_download(file: &Path) -> Result<Checked, UpdateError> {
+    check_download_with(file, &asset_suffix(), &crate::update_sig::verify)
+}
+
+/// What [`crate::update_sig::verify`] does: whether a signature is for these bytes, asset and
+/// version.
+type Verify<'a> = &'a dyn Fn(&[u8], &str, &str, &str) -> Result<(), crate::update_sig::SigError>;
+
+/// [`check_download`] for downloads named with `suffix`, signatures checked by `verify`.
+fn check_download_with(file: &Path, suffix: &str, verify: Verify) -> Result<Checked, UpdateError> {
+    use std::io::Read as _;
+    let checked = (|| {
+        let name = file.file_name().and_then(|n| n.to_str())?;
+        let version = downloaded_number(name, suffix)?;
+        let signature = std::fs::read_to_string(signature_path(file)).ok()?;
+        let mut held = open_held(file).ok()?;
+        let mut bytes = Vec::new();
+        held.read_to_end(&mut bytes).ok()?;
+        // The signature names the asset as published (`Tetra.exe`); the file here may be
+        // kept under its versioned local name, and older releases used older names.
+        let published = format!("tetra-{version}-windows-x64.exe");
+        let checked = [name, PUBLISHED_EXE, published.as_str()]
+            .iter()
+            .any(|asset| verify(&bytes, &signature, asset, version).is_ok());
+        if checked {
+            Some(held)
+        } else {
+            log::warn!("update: {name} kept for later isn't signed for it");
+            None
+        }
+    })();
+    if let Some(held) = checked {
+        Ok(Checked { _file: held })
+    } else {
+        remove_download(file);
+        Err(UpdateError::BadSignature)
+    }
+}
+
+/// `file` open for reading, which others may do too (Windows does to run it), but not write,
+/// rename or delete it while it is open.
+fn open_held(file: &Path) -> std::io::Result<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        /// `FILE_SHARE_READ`, and no other sharing.
+        const SHARE_READ: u32 = 1;
+        options.share_mode(SHARE_READ);
+    }
+    options.open(file)
 }
 
 /// Replace the running exe (background thread): `arke.exe` -> `arke.exe.old`, the new one becomes
 /// `arke.exe`. Returns the new exe's path.
 pub(crate) fn install(new_exe: &Path) -> Result<PathBuf, UpdateError> {
-    // The installer replaces the exe itself when it runs (`restart`).
+    // The installer replaces the exe itself when it runs (`restart`), checked then.
     if is_setup(new_exe) {
         return Ok(new_exe.to_path_buf());
     }
     let me = std::env::current_exe()?;
+    let checked = check_download(new_exe)?;
     swap_in(new_exe, &me)?;
+    drop(checked);
+    remove_download(new_exe);
     Ok(me)
 }
 
 /// Puts `new_exe` where `exe` is, keeping the old one as `.old`. The slow copy goes to a file next
 /// to it first, so what's left between the two renames is a moment, not the copy: this also runs
-/// while Windows shuts down, which may end Arke at any point.
+/// while Windows shuts down, which may end Tetra at any point. A release tarball gives its
+/// program ([`TARBALL_PROGRAM`]) and the video host beside it ([`TARBALL_VIDEO_HOST`]); the rest
+/// of it (icons, menu entry, license texts) is install.sh's.
 fn swap_in(new_exe: &Path, exe: &Path) -> Result<(), UpdateError> {
     let mut staged = exe.as_os_str().to_owned();
     staged.push(".new");
     let staged = PathBuf::from(staged);
-    std::fs::copy(new_exe, &staged).map_err(UpdateError::Replace)?;
+    let copied = if is_tarball(new_exe) {
+        extract_program(new_exe, TARBALL_PROGRAM, &staged)
+    } else {
+        std::fs::copy(new_exe, &staged).map(|_| ())
+    };
+    if let Err(e) = copied {
+        let _ = std::fs::remove_file(&staged);
+        return Err(UpdateError::Replace(e));
+    }
     let old = old_path(exe);
     let _ = std::fs::remove_file(&old);
     if let Err(e) = std::fs::rename(exe, &old) {
@@ -576,8 +957,57 @@ fn swap_in(new_exe: &Path, exe: &Path) -> Result<(), UpdateError> {
         let _ = std::fs::remove_file(&staged);
         return Err(UpdateError::Replace(e));
     }
-    let _ = std::fs::remove_file(new_exe);
+    if is_tarball(new_exe) {
+        swap_in_video_host(new_exe, exe);
+    }
     Ok(())
+}
+
+/// Puts the tarball's video host beside the program `exe` just put in place, so the two speak
+/// the same protocol. A host running meanwhile keeps the file it started from. A tarball without
+/// one leaves things as they are, and a failure costs only videos (logged).
+fn swap_in_video_host(tarball: &Path, exe: &Path) {
+    let host = exe.with_file_name("tetra-video-host");
+    let staged = exe.with_file_name("tetra-video-host.new");
+    let placed = extract_program(tarball, TARBALL_VIDEO_HOST, &staged)
+        .and_then(|()| std::fs::rename(&staged, &host));
+    match placed {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => log::warn!("update: can't put the new video host in place: {e}"),
+    }
+    let _ = std::fs::remove_file(&staged);
+}
+
+/// Writes the program `member` of the release tarball `tarball` to `to`, executable.
+fn extract_program(tarball: &Path, member: &str, to: &Path) -> std::io::Result<()> {
+    let file = std::fs::File::open(tarball)?;
+    let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(file));
+    for entry in archive.entries()? {
+        let mut entry = entry?;
+        // `tar` run as `tar -C dir -czf x .` names it `./tetra.app/bin/tetra`.
+        let is_program = entry.header().entry_type().is_file()
+            && entry
+                .path()?
+                .components()
+                .filter(|c| *c != std::path::Component::CurDir)
+                .eq(Path::new(member).components());
+        if !is_program {
+            continue;
+        }
+        let mut out = std::fs::File::create(to)?;
+        std::io::copy(&mut entry, &mut out)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            out.set_permissions(std::fs::Permissions::from_mode(0o755))?;
+        }
+        return out.sync_all();
+    }
+    Err(std::io::Error::new(
+        std::io::ErrorKind::NotFound,
+        format!("{member} is not in the download"),
+    ))
 }
 
 fn old_path(exe: &Path) -> PathBuf {
@@ -594,20 +1024,28 @@ pub(crate) fn clean_up_old() -> Option<PathBuf> {
         let _ = std::fs::remove_file(old_path(&me));
     }
     let current = Version::parse(build_info::VERSION)?;
-    keep_pending(&updates_dir()?, &current, &asset_suffix())
+    let pending = keep_pending(&updates_dir()?, &current, &asset_suffix())?;
+    // Waits for a restart only if it is still what was downloaded.
+    check_download(&pending).ok().map(|_| pending)
 }
 
-/// The asset name suffix this copy updates from: the installer's when the installer put it here.
+/// What follows `tetra-<version>` (Linux: `arke-<version>`) in the name of the asset this copy
+/// updates from: on Windows the
+/// exe (`.exe`, `-arm64.exe`), or the installer's (`-setup.exe`) when the installer put it here;
+/// elsewhere the tarball for this system and processor (`-linux-x86_64.tar.gz`).
 pub(crate) fn asset_suffix() -> String {
-    if installed_by_setup() {
-        format!("{ARCH_SUFFIX}{SETUP_SUFFIX}")
+    if !cfg!(windows) {
+        let (os, arch) = (std::env::consts::OS, std::env::consts::ARCH);
+        format!("-{os}-{arch}{TARBALL_EXTENSION}")
+    } else if installed_by_setup() {
+        format!("{ARCH_SUFFIX}{SETUP_SUFFIX}.exe")
     } else {
-        ARCH_SUFFIX.to_owned()
+        format!("{ARCH_SUFFIX}.exe")
     }
 }
 
 /// The version a finished download in the updates folder is for, if it is one for this copy
-/// (`tetra-<version><suffix>.exe`).
+/// (`tetra-<version><suffix>`, Linux: `arke-<version><suffix>`).
 pub(crate) fn downloaded_version(name: &str, suffix: &str) -> Option<Version> {
     downloaded_number(name, suffix).and_then(Version::parse)
 }
@@ -615,9 +1053,15 @@ pub(crate) fn downloaded_version(name: &str, suffix: &str) -> Option<Version> {
 /// [`downloaded_version`] as written in the name (`0.4.0-rc.2`).
 pub(crate) fn downloaded_number<'a>(name: &'a str, suffix: &str) -> Option<&'a str> {
     let version = name
-        .strip_prefix("tetra-")?
-        .strip_suffix(".exe")?
+        .strip_prefix(asset_prefix(suffix))?
+        .strip_prefix('-')?
         .strip_suffix(suffix)?;
+    // The name 0.1.0 shipped under, as in [`is_exe_for`].
+    let version = if suffix == ".exe" {
+        version.strip_suffix("-windows-x64").unwrap_or(version)
+    } else {
+        version
+    };
     // `tetra-0.4.0-setup.exe` is no single exe of a version `0.4.0-setup`.
     if version.ends_with(SETUP_SUFFIX) || version.ends_with("-arm64") {
         return None;
@@ -649,9 +1093,12 @@ fn keep_pending(dir: &Path, current: &Version, suffix: &str) -> Option<PathBuf> 
             && path
                 .file_stem()
                 .and_then(|s| s.to_str())
-                .and_then(|s| downloaded_version(&format!("{s}.exe"), suffix))
+                .and_then(|s| {
+                    downloaded_version(&format!("{s}{}", asset_extension(suffix)), suffix)
+                })
                 .is_some_and(|v| v > *current);
-        if newest.as_ref() != Some(path) && !partial_newer {
+        let kept_signature = newest.as_ref().is_some_and(|n| *path == signature_path(n));
+        if newest.as_ref() != Some(path) && !partial_newer && !kept_signature {
             let _ = std::fs::remove_file(path);
         }
     }
@@ -698,11 +1145,26 @@ pub(crate) fn wait_for_previous(args: &[String]) {
 
 // ───────────────────────── Package managers ─────────────────────────
 
-/// Package manager that installed this copy. It owns the exe, so Arke must not replace it.
+/// Package manager that installed this copy. It owns the exe, so Tetra must not replace it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PackageManager {
     Scoop,
     Winget,
+    /// A `.deb` (Debian, Ubuntu)
+    Apt,
+    /// An `.rpm` on Fedora, AlmaLinux and their kin
+    Dnf,
+    /// An `.rpm` on openSUSE
+    Zypper,
+    /// An Arch Linux package (`.pkg.tar.zst`, or the AUR's `tetra-bin`)
+    Pacman,
+    /// A Nix package in a user's profile (`nix profile`, NixOS or Nix elsewhere): its program is
+    /// in the read-only Nix store
+    Nix,
+    /// A Nix package of NixOS's system configuration
+    NixOs,
+    /// The AUR's `tetra-bin`, which an AUR helper updates
+    Aur,
 }
 
 impl PackageManager {
@@ -710,37 +1172,144 @@ impl PackageManager {
         match self {
             Self::Scoop => "Scoop",
             Self::Winget => "winget",
+            Self::Apt => "APT",
+            Self::Dnf => "DNF",
+            Self::Zypper => "zypper",
+            Self::Pacman => "pacman",
+            Self::Nix => "Nix",
+            Self::NixOs => "NixOS",
+            Self::Aur => "AUR",
         }
     }
 
-    /// Command that updates Arke through this package manager.
+    /// Command that updates Tetra through this package manager.
     pub(crate) const fn update_command(self) -> &'static str {
         match self {
             Self::Scoop => "scoop update tetra",
             Self::Winget => "winget upgrade Samek86.Tetra",
+            Self::Apt => "sudo apt install --only-upgrade tetra",
+            Self::Dnf => "sudo dnf upgrade tetra",
+            Self::Zypper => "sudo zypper update tetra",
+            Self::Pacman => "sudo pacman -Syu",
+            Self::Nix => "nix profile upgrade tetra",
+            Self::NixOs => "sudo nixos-rebuild switch --upgrade",
+            // The usual AUR helpers (yay, paru) take pacman's options.
+            Self::Aur => "yay -Syu",
         }
     }
 
-    /// Command that removes Arke through this package manager.
+    /// Command that removes Tetra through this package manager.
+    #[cfg_attr(
+        not(windows),
+        expect(dead_code, reason = "only Windows' uninstall page shows it")
+    )]
     pub(crate) const fn uninstall_command(self) -> &'static str {
         match self {
             Self::Scoop => "scoop uninstall tetra",
             Self::Winget => "winget uninstall Samek86.Tetra",
+            Self::Apt => "sudo apt remove tetra",
+            Self::Dnf => "sudo dnf remove tetra",
+            Self::Zypper => "sudo zypper remove tetra",
+            Self::Pacman => "sudo pacman -R tetra",
+            Self::Nix => "nix profile remove tetra",
+            Self::NixOs => "sudo nixos-rebuild switch",
+            Self::Aur => "sudo pacman -R tetra-bin",
         }
     }
 }
 
-/// Whether Scoop or winget manages the running exe, judged by where it lives.
+/// Whether a package manager owns the running exe: on Windows Scoop or winget, judged by where it
+/// lives; elsewhere a distribution package ([`packaged_by`]). Cached; the first call reads a file,
+/// so `app_main` makes it before the UI thread needs the answer.
 pub(crate) fn package_manager() -> Option<PackageManager> {
     static FOUND: std::sync::OnceLock<Option<PackageManager>> = std::sync::OnceLock::new();
     *FOUND.get_or_init(|| {
         let exe = std::env::current_exe().ok()?;
+        if !cfg!(windows) {
+            let found = packaged_by(&exe, PACKAGED_BY, Path::new("/usr/bin/zypper").exists());
+            if found == Some(PackageManager::Nix) {
+                let home = std::env::var_os("HOME").map(PathBuf::from);
+                return Some(nix_install(
+                    &exe,
+                    Path::new("/etc/NIXOS").exists(),
+                    &nix_profiles(home.as_deref()),
+                ));
+            }
+            return found;
+        }
         let scoop_roots = ["SCOOP", "SCOOP_GLOBAL"]
             .iter()
             .filter_map(|var| std::env::var_os(var).map(PathBuf::from))
             .collect::<Vec<_>>();
         package_manager_for(&exe, &scoop_roots)
     })
+}
+
+/// The user's Nix profiles under `home`, where `nix profile` (and `nix-env`) install.
+fn nix_profiles(home: Option<&Path>) -> Vec<PathBuf> {
+    let Some(home) = home else {
+        return Vec::new();
+    };
+    vec![
+        home.join(".nix-profile"),
+        home.join(".local/state/nix/profile"),
+    ]
+}
+
+/// Who updates an Arke from the Nix store: NixOS's configuration, unless the program is the one
+/// a user's profile (`profiles`) runs, or the system isn't NixOS (`nixos`).
+fn nix_install(exe: &Path, nixos: bool, profiles: &[PathBuf]) -> PackageManager {
+    let exe = std::fs::canonicalize(exe).unwrap_or_else(|_| exe.to_path_buf());
+    let in_profile = profiles.iter().any(|profile| {
+        std::fs::canonicalize(profile.join("bin/tetra")).is_ok_and(|program| program == exe)
+    });
+    if nixos && !in_profile {
+        PackageManager::NixOs
+    } else {
+        PackageManager::Nix
+    }
+}
+
+/// Set when Arke is compiled for a distribution's own package (`TETRA_PACKAGED_BY=rpm cargo build
+/// ...`): its updates come from that package manager, never from Arke. The packages Arke's
+/// releases have carry the same program as the tarball and say so with [`PACKAGED_BY_FILE`]
+/// instead. One of the words [`package_manager_named`] reads.
+const PACKAGED_BY: Option<&str> = option_env!("TETRA_PACKAGED_BY");
+
+/// The file a package puts next to its program's `share` folder to name its kind
+/// (`/usr/share/tetra/packaged-by` for `/usr/bin/tetra`; `packaging/linux/nfpm.yaml` writes it).
+/// A tarball install has none and updates itself.
+const PACKAGED_BY_FILE: &str = "share/tetra/packaged-by";
+
+/// The package manager for `exe` on Linux: the one Arke was compiled for (`built`), else the one
+/// named in the [`PACKAGED_BY_FILE`] of its prefix. `zypper` tells openSUSE's `.rpm` from
+/// Fedora's.
+fn packaged_by(exe: &Path, built: Option<&str>, zypper: bool) -> Option<PackageManager> {
+    if let Some(word) = built {
+        return package_manager_named(word, zypper);
+    }
+    // Nothing in the Nix store can be replaced, whoever packaged it and whatever it says.
+    if exe.starts_with("/nix/store") {
+        return Some(PackageManager::Nix);
+    }
+    let prefix = exe.parent()?.parent()?;
+    let word = std::fs::read_to_string(prefix.join(PACKAGED_BY_FILE)).ok()?;
+    package_manager_named(&word, zypper)
+}
+
+/// The package manager a package kind (`deb`, `rpm`, `archlinux`, as nFPM names them) or a tool
+/// (`apt`, `dnf`, `zypper`, `pacman`) stands for.
+fn package_manager_named(word: &str, zypper: bool) -> Option<PackageManager> {
+    match word.trim() {
+        "deb" | "apt" => Some(PackageManager::Apt),
+        "rpm" if zypper => Some(PackageManager::Zypper),
+        "rpm" | "dnf" => Some(PackageManager::Dnf),
+        "zypper" => Some(PackageManager::Zypper),
+        "archlinux" | "pacman" => Some(PackageManager::Pacman),
+        "aur" => Some(PackageManager::Aur),
+        "nix" => Some(PackageManager::Nix),
+        _ => None,
+    }
 }
 
 /// `scoop_roots`: custom Scoop install folders from the SCOOP / SCOOP_GLOBAL variables.
@@ -917,23 +1486,57 @@ pub(crate) fn start_download(release: Release, cx: &mut App) {
 }
 
 /// Restart into the new version: launch the new exe (it waits for this process to exit), then quit.
-/// An installer is handled by [`run_setup`], a background download by `update_quiet.rs`.
+/// An installer is handled by [`run_setup`], a background download by `update_quiet.rs`. Waits
+/// for the running file operations.
 pub(crate) fn restart(exe: &Path, cx: &mut App) {
     if crate::update_quiet::owns(exe, cx) {
         crate::update_quiet::restart_now(cx);
         return;
     }
+    let exe = exe.to_path_buf();
+    crate::update_quiet::restart_when_done(move |cx| restart_into(&exe, cx), cx);
+}
+
+/// Whether `exe` starts with a PE header (`MZ`, then `PE\0\0` where the DOS header points):
+/// enough to know Windows could run it. A file that can't be opened (locked, gone) counts
+/// as a program, so starting it gives the real error; a short or headerless one doesn't.
+fn looks_like_a_program(exe: &Path) -> bool {
+    use std::io::{Read, Seek, SeekFrom};
+    let Ok(mut file) = std::fs::File::open(exe) else {
+        return true;
+    };
+    let mut dos = [0u8; 64];
+    if file.read_exact(&mut dos).is_err() || &dos[..2] != b"MZ" {
+        return false;
+    }
+    let pe_at = u32::from_le_bytes([dos[0x3c], dos[0x3d], dos[0x3e], dos[0x3f]]);
+    if file.seek(SeekFrom::Start(u64::from(pe_at))).is_err() {
+        return false;
+    }
+    let mut signature = [0u8; 4];
+    file.read_exact(&mut signature).is_ok() && &signature == b"PE\0\0"
+}
+
+fn restart_into(exe: &Path, cx: &mut App) {
     if is_setup(exe) {
         run_setup(exe, cx);
         return;
     }
-    let spawned = std::process::Command::new(exe)
-        .arg(AFTER_UPDATE_ARG)
-        .arg(std::process::id().to_string())
-        .spawn();
+    // A swapped-in file that isn't a Windows program at all (truncated, mangled by
+    // antivirus) rolls back at once: asking Windows to run it only stalls in the
+    // antivirus scan of a fresh exe before failing the same way.
+    let spawned = if looks_like_a_program(exe) {
+        std::process::Command::new(exe)
+            .arg(AFTER_UPDATE_ARG)
+            .arg(std::process::id().to_string())
+            .spawn()
+    } else {
+        // ERROR_BAD_EXE_FORMAT, what CreateProcess would have said.
+        Err(std::io::Error::from_raw_os_error(193))
+    };
     match spawned {
         Ok(_) => crate::update_quiet::quit(crate::update_quiet::QuitReason::Update, cx),
-        // The exe was already swapped: put the old one back, or Arke's next start (or the next
+        // The exe was already swapped: put the old one back, or Tetra's next start (or the next
         // folder opened) would run what can't start.
         Err(e) => {
             let message = match roll_back(exe) {
@@ -960,11 +1563,11 @@ pub(crate) fn release_setup() {
     SETUP_RUNNING.store(false, std::sync::atomic::Ordering::SeqCst);
 }
 
-/// Run the installer without its wizard. Arke stays open: the installer closes it once it starts
+/// Run the installer without its wizard. Tetra stays open: the installer closes it once it starts
 /// installing (`arke --quit`, then Windows) and starts the new version when done. Windows first
-/// asks for approval when Arke is installed for all users; if that's declined the installer exits
-/// without changing anything, and Arke, still open, says the update didn't happen. Quitting right
-/// away would leave the user with no Arke and nothing to say why.
+/// asks for approval when Tetra is installed for all users; if that's declined the installer exits
+/// without changing anything, and Tetra, still open, says the update didn't happen. Quitting right
+/// away would leave the user with no Tetra and nothing to say why.
 fn run_setup(exe: &Path, cx: &mut App) {
     use crate::update_quiet::Host as _;
     use std::sync::atomic::Ordering;
@@ -972,30 +1575,45 @@ fn run_setup(exe: &Path, cx: &mut App) {
         return;
     }
     let per_user = crate::update_quiet::RealHost.installs_silently();
-    match std::process::Command::new(exe)
-        .args(setup_flags(per_user))
-        .arg(SETUP_LAUNCH)
-        .spawn()
-    {
-        Ok(child) => watch_setup(child, cx),
-        Err(e) => {
-            SETUP_RUNNING.store(false, Ordering::SeqCst);
-            UpdateState::set(cx, UpdateState::Failed(e.to_string()));
-        }
-    }
+    let exe = exe.to_path_buf();
+    // Checking reads the whole installer: not on the UI thread.
+    let (tx, rx) = flume::bounded(1);
+    crate::explorer::spawn_thread("update-setup-start", move || {
+        let started = check_download(&exe).and_then(|checked| {
+            let child = std::process::Command::new(&exe)
+                .args(setup_flags(per_user))
+                .arg(SETUP_LAUNCH)
+                .spawn()?;
+            Ok((child, checked))
+        });
+        let _ = tx.send(started);
+    });
+    cx.spawn(async move |cx| {
+        let Ok(started) = rx.recv_async().await else {
+            return;
+        };
+        cx.update(|cx| match started {
+            Ok((child, checked)) => watch_setup(child, Some(checked), cx),
+            Err(e) => {
+                SETUP_RUNNING.store(false, Ordering::SeqCst);
+                UpdateState::set(cx, UpdateState::Failed(e.to_string()));
+            }
+        });
+    })
+    .detach();
 }
 
-/// The installer's flags for an update: no wizard, no questions (`installer/arke.iss`).
+/// The installer's flags for an update: no wizard, no questions (`installer/tetra.iss`).
 pub(crate) const SETUP_SILENT: [&str; 3] = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"];
 /// With [`SETUP_SILENT`] for a per-user install: no RedirectionGuard. Inno Setup would pass it on
-/// to the Arke it starts, which then couldn't open junctions a standard user made (#406), and a
+/// to the Tetra it starts, which then couldn't open junctions a standard user made (#406), and a
 /// Setup that runs as the user without approval has nothing for it to guard. An all-users install's
-/// Setup runs elevated and keeps it (Inno Setup 6.7.4 doesn't pass it on to the Arke it starts as
+/// Setup runs elevated and keeps it (Inno Setup 6.7.4 doesn't pass it on to the Tetra it starts as
 /// the user).
 pub(crate) const SETUP_NO_REDIRECTION_GUARD: &str = "/NOREDIRECTIONGUARD";
 
 /// What [`run_setup`] and a background update pass the installer: [`SETUP_SILENT`], and
-/// [`SETUP_NO_REDIRECTION_GUARD`] when Arke is installed for this user (`per_user`).
+/// [`SETUP_NO_REDIRECTION_GUARD`] when Tetra is installed for this user (`per_user`).
 pub(crate) fn setup_flags(per_user: bool) -> Vec<&'static str> {
     let mut flags = SETUP_SILENT.to_vec();
     if per_user {
@@ -1003,7 +1621,7 @@ pub(crate) fn setup_flags(per_user: bool) -> Vec<&'static str> {
     }
     flags
 }
-/// The installer starts Arke again when it is done, with the tabs that were open.
+/// The installer starts Tetra again when it is done, with the tabs that were open.
 pub(crate) const SETUP_LAUNCH: &str = "/LAUNCH";
 /// With [`SETUP_LAUNCH`]: in the background instead, no window (`--background`).
 pub(crate) const SETUP_BACKGROUND: &str = "/BACKGROUND";
@@ -1011,18 +1629,25 @@ pub(crate) const SETUP_BACKGROUND: &str = "/BACKGROUND";
 /// An installer's exit code once it ends, from a background thread.
 pub(crate) type SetupExit = flume::Receiver<std::io::Result<Option<i32>>>;
 
-/// Waits for `child` on a background thread.
-pub(crate) fn wait_for_setup(mut child: std::process::Child) -> SetupExit {
+/// Waits for `child` on a background thread, holding its file (`checked`, none in tests) until it
+/// ends: the installer reads itself while it runs.
+pub(crate) fn wait_for_setup(
+    mut child: std::process::Child,
+    checked: Option<Checked>,
+) -> SetupExit {
     let (tx, rx) = flume::bounded(1);
     crate::explorer::spawn_thread("update-setup", move || {
-        let _ = tx.send(child.wait().map(|status| status.code()));
+        let exit = child.wait().map(|status| status.code());
+        drop(checked);
+        let _ = tx.send(exit);
     });
     rx
 }
 
-/// Waits for the installer [`run_setup`] started. Normally this copy is closed before it exits.
-pub(crate) fn watch_setup(child: std::process::Child, cx: &mut App) {
-    watch_installer(wait_for_setup(child), cx);
+/// Waits for the installer [`run_setup`] started, holding its file. Normally this copy is closed
+/// before it exits.
+pub(crate) fn watch_setup(child: std::process::Child, checked: Option<Checked>, cx: &mut App) {
+    watch_installer(wait_for_setup(child, checked), cx);
 }
 
 /// [`watch_setup`] for an installer that reports on `rx`.
@@ -1065,7 +1690,7 @@ pub(crate) fn roll_back(exe: &Path) -> std::io::Result<()> {
     if !old.is_file() {
         return Err(std::io::Error::new(
             std::io::ErrorKind::NotFound,
-            "the previous version is gone",
+            t!("update.previous_gone").into_owned(),
         ));
     }
     std::fs::remove_file(exe)?;
@@ -1117,7 +1742,7 @@ pub(crate) fn channel_changed(channel: Channel, cx: &mut App) {
 }
 
 /// "Update automatically" was just flipped in Settings. Turning it on looks for an update right
-/// away (not at the next hourly round), so the card shows what there is: found, then
+/// away (not at the next scheduled check), so the card shows what there is: found, then
 /// downloading in the background.
 pub(crate) fn auto_changed(cx: &mut App) {
     let settings = crate::settings::SettingsStore::global(cx)
@@ -1132,7 +1757,7 @@ pub(crate) fn auto_changed(cx: &mut App) {
 
 /// The version a pre-release will become (`0.12.0` for `0.12.0-rc.2`), when `current` is a
 /// pre-release and `channel` is Stable: a stable check found nothing newer, so this test version
-/// is ahead of the stable releases, and Arke has no downgrade to offer (it follows the stable
+/// is ahead of the stable releases, and Tetra has no downgrade to offer (it follows the stable
 /// channel again once that release is out).
 pub(crate) fn ahead_of_stable(channel: Channel, current: &str) -> Option<String> {
     let version = Version::parse(current)?;
@@ -1143,11 +1768,12 @@ pub(crate) fn ahead_of_stable(channel: Channel, current: &str) -> Option<String>
     Some(format!("{a}.{b}.{c}"))
 }
 
-/// Least time between two automatic checks. A release can follow another within hours (0.10.0
-/// and 0.10.1 came out the same day), so Arke looks about once an hour, as VS Code does; just
-/// under the hour, so the hourly timer in `lib.rs` isn't skipped by a few seconds' drift. When
-/// many people share one address the API limit falls back to the releases feed (`check`).
-const CHECK_EVERY_SECS: u64 = 50 * 60;
+/// Least time between two automatic checks: at most once a day, whether the moment comes at
+/// startup or while Tetra keeps running in the notification area for days. Just under the
+/// day, so the hourly timer tick in `lib.rs` that evaluates it isn't skipped by a few
+/// seconds' drift. When many people share one address the API limit falls back to the
+/// releases feed (`check`).
+const CHECK_EVERY_SECS: u64 = 24 * 3600 - 300;
 
 /// Automatic check after startup and on the hourly timer: when enabled and at least
 /// [`CHECK_EVERY_SECS`] since the last check.
@@ -1185,16 +1811,27 @@ fn unix_now() -> u64 {
 mod tests {
     use super::*;
 
-    /// The hourly timer checks on every tick, even one a little early, and never twice in a row
-    /// right after a check (a restart soon after starting doesn't ask GitHub again).
+    /// At most one automatic check a day: a restart within the day doesn't ask GitHub again,
+    /// and a copy left running comes due about a day after the last check, even on a tick a
+    /// little early.
     #[test]
-    fn automatic_checks_come_about_hourly() {
+    fn automatic_checks_come_at_most_daily() {
         let at = 1_000_000;
         assert!(check_due(None, at), "never checked");
-        assert!(!check_due(Some(at), at + 60), "a minute later");
-        assert!(check_due(Some(at), at + 3600), "an hour later");
-        assert!(check_due(Some(at), at + 3590), "a tick a few seconds early");
-        assert!(check_due(Some(at), at + 20 * 3600), "after a day away");
+        assert!(!check_due(Some(at), at + 60), "restarted a minute later");
+        assert!(!check_due(Some(at), at + 3600), "restarted an hour later");
+        assert!(
+            !check_due(Some(at), at + 23 * 3600),
+            "23 hours after the last check"
+        );
+        assert!(
+            check_due(Some(at), at + 24 * 3600),
+            "a day after the last check"
+        );
+        assert!(
+            check_due(Some(at), at + 24 * 3600 - 240),
+            "a tick a few minutes early"
+        );
         // A clock set back doesn't hold checks until it catches up.
         assert!(
             check_due(Some(at), at - 3 * 86_400),
@@ -1274,6 +1911,9 @@ mod tests {
         assert!(v("0.2.0-rc.1") < v("0.2.0-rc.2"));
         assert!(v("0.2.0-rc.2") < v("0.2.0"));
         assert!(v("0.2.0") < v("0.2.1-nightly.20261101"));
+        assert!(v("0.13.0-beta.9") < v("0.13.0-beta.10"));
+        assert!(v("0.13.0-beta.10") < v("0.13.0"));
+        assert_eq!(v("0.13.0-beta.9").channel(), Channel::Nightly);
         assert!(v("v1.0.0") > v("0.9.9"));
         assert_eq!(v("0.2.0-rc.1").channel(), Channel::Rc);
         assert_eq!(v("0.2.0").channel(), Channel::Stable);
@@ -1284,20 +1924,30 @@ mod tests {
     #[test]
     fn picks_the_newest_release_the_channel_can_see() {
         let json = r#"[
+          {"tag_name":"v0.4.0","draft":false,"body":"","html_url":"p4",
+           "assets":[{"name":"tetra-0.4.0.exe","browser_download_url":"https://github.com/u4","size":4}]},
           {"tag_name":"v0.3.0-nightly.20261112","draft":false,"body":"n","html_url":"p3",
-           "assets":[{"name":"tetra-0.3.0-nightly.20261112.exe","browser_download_url":"u3","size":3},
-                     {"name":"tetra-0.3.0-nightly.20261112.exe.sha256","browser_download_url":"s3"}]},
+           "assets":[{"name":"tetra-0.3.0-nightly.20261112.exe","browser_download_url":"https://github.com/u3","size":3},
+                     {"name":"tetra-0.3.0-nightly.20261112.exe.sha256","browser_download_url":"https://github.com/s3"},
+                     {"name":"tetra-0.3.0-nightly.20261112.exe.minisig","browser_download_url":"https://github.com/s3.minisig"}]},
           {"tag_name":"v0.2.0-rc.1","draft":false,"body":"r","html_url":"p2",
-           "assets":[{"name":"tetra-0.2.0-rc.1.exe","browser_download_url":"u2","size":2}]},
+           "assets":[{"name":"tetra-0.2.0-rc.1.exe","browser_download_url":"https://github.com/u2","size":2},
+                     {"name":"tetra-0.2.0-rc.1.exe.sha256","browser_download_url":"https://github.com/s2"},
+                     {"name":"tetra-0.2.0-rc.1.exe.minisig","browser_download_url":"https://github.com/s2.minisig"}]},
           {"tag_name":"v0.2.0","draft":true,"body":"","html_url":"",
-           "assets":[{"name":"tetra-0.2.0.exe","browser_download_url":"x","size":1}]},
+           "assets":[{"name":"tetra-0.2.0.exe","browser_download_url":"https://github.com/x","size":1}]},
           {"tag_name":"v0.1.5","draft":false,"body":"s","html_url":"p1",
-           "assets":[{"name":"tetra-0.1.5.exe","browser_download_url":"u1","size":1}]}
+           "assets":[{"name":"tetra-0.1.5.exe","browser_download_url":"https://github.com/u1","size":1},
+                     {"name":"tetra-0.1.5.exe.sha256","browser_download_url":"https://github.com/s1"},
+                     {"name":"tetra-0.1.5.exe.minisig","browser_download_url":"https://github.com/s1.minisig"}]}
         ]"#;
+        // The x64 exe's assets, whatever system the test runs on.
+        let pick =
+            |json: &str, channel, current: &Version| pick_for(json, channel, current, ".exe");
         let current = v("0.1.0");
         let nightly = pick(json, Channel::Nightly, &current).unwrap();
         assert_eq!(nightly.version, "0.3.0-nightly.20261112");
-        assert_eq!(nightly.sha_url.as_deref(), Some("s3"));
+        assert_eq!(nightly.sha_url.as_deref(), Some("https://github.com/s3"));
         assert_eq!(
             pick(json, Channel::Rc, &current).unwrap().version,
             "0.2.0-rc.1"
@@ -1312,6 +1962,36 @@ mod tests {
             "already up to date"
         );
         assert!(pick("not json", Channel::Stable, &current).is_none());
+    }
+
+    /// The exe this fork uploads, and a newer release that published a checksum but no
+    /// signature: not offered, rather than downloaded and then refused.
+    #[test]
+    fn the_published_exe_name_is_chosen_and_an_unchecked_release_is_not() {
+        let json = r#"[
+          {"tag_name":"v0.13.0-beta.10","draft":false,"body":"","html_url":"p",
+           "assets":[
+             {"name":"tetra-0.13.0-beta.10.exe","browser_download_url":"https://github.com/old","size":1},
+             {"name":"tetra-0.13.0-beta.10-windows-x64.exe","browser_download_url":"https://github.com/older","size":2},
+             {"name":"Tetra.exe","browser_download_url":"https://github.com/u","size":2},
+             {"name":"Tetra.exe.sha256","browser_download_url":"https://github.com/s"},
+                     {"name":"Tetra.exe.minisig","browser_download_url":"https://github.com/s.minisig"}
+           ]},
+          {"tag_name":"v0.13.0-beta.11","draft":false,"body":"","html_url":"p",
+           "assets":[{"name":"Tetra.exe","browser_download_url":"https://github.com/n","size":3},
+                     {"name":"Tetra.exe.sha256","browser_download_url":"https://github.com/ns"}]}
+        ]"#;
+        let found = pick(json, Channel::Nightly, &v("0.13.0-beta.9")).unwrap();
+        assert_eq!(found.version, "0.13.0-beta.10");
+        assert_eq!(found.exe_name, "Tetra.exe");
+        assert_eq!(found.exe_url, "https://github.com/u");
+        assert_eq!(found.sha_url.as_deref(), Some("https://github.com/s"));
+        assert_eq!(found.sig_url, "https://github.com/s.minisig");
+        assert!(pick(json, Channel::Stable, &v("0.12.1")).is_none());
+        assert_eq!(
+            downloaded_number("tetra-0.13.0-beta.10-windows-x64.exe", ".exe"),
+            Some("0.13.0-beta.10")
+        );
     }
 
     /// With the API's hourly limit used up, the releases feed gives the same choice; the files'
@@ -1339,16 +2019,16 @@ mod tests {
         );
         let current = v("0.6.0");
 
-        let stable = pick_from_feed_for(&feed, "o/r", Channel::Stable, &current, "").unwrap();
+        let stable = pick_from_feed_for(&feed, "o/r", Channel::Stable, &current, ".exe").unwrap();
         assert_eq!(stable.version, "0.6.1");
-        assert_eq!(stable.exe_name, "tetra-0.6.1.exe");
+        assert_eq!(stable.exe_name, "Tetra.exe");
         assert_eq!(
             stable.exe_url,
-            "https://github.com/o/r/releases/download/v0.6.1/tetra-0.6.1.exe"
+            "https://github.com/o/r/releases/download/v0.6.1/Tetra.exe"
         );
         assert_eq!(
             stable.sha_url.as_deref(),
-            Some("https://github.com/o/r/releases/download/v0.6.1/tetra-0.6.1.exe.sha256")
+            Some("https://github.com/o/r/releases/download/v0.6.1/Tetra.exe.sha256")
         );
         assert_eq!(stable.page, "https://github.com/o/r/releases/tag/v0.6.1");
         assert_eq!(
@@ -1356,14 +2036,36 @@ mod tests {
             "### Fixes\n\n- Updates work behind a shared address (#183)\n- Tom & Jerry <3\n"
         );
 
-        let rc = pick_from_feed_for(&feed, "o/r", Channel::Rc, &current, "-arm64-setup").unwrap();
+        let rc =
+            pick_from_feed_for(&feed, "o/r", Channel::Rc, &current, "-arm64-setup.exe").unwrap();
         assert_eq!(rc.version, "0.6.2-rc.1");
         assert_eq!(
             rc.exe_url,
             "https://github.com/o/r/releases/download/v0.6.2-rc.1/tetra-0.6.2-rc.1-arm64-setup.exe"
         );
-        assert!(pick_from_feed_for(&feed, "o/r", Channel::Stable, &v("0.6.1"), "").is_none());
-        assert!(pick_from_feed_for("<html>", "o/r", Channel::Stable, &current, "").is_none());
+        // A tarball only where the page's download table links it: 0.6.1 shipped for Windows
+        // alone, 0.6.2-rc.1 for Linux too.
+        let linux = "-linux-x86_64.tar.gz";
+        let feed = format!(
+            "<feed>\n{}{}</feed>",
+            entry(
+                "v0.6.2-rc.1",
+                "&lt;a href=&quot;https://github.com/o/r/releases/download/v0.6.2-rc.1/\
+                 tetra-0.6.2-rc.1-linux-x86_64.tar.gz&quot;&gt;tar.gz&lt;/a&gt;"
+            ),
+            entry("v0.6.1", notes),
+        );
+        assert!(pick_from_feed_for(&feed, "o/r", Channel::Stable, &current, linux).is_none());
+        let tarball = pick_from_feed_for(&feed, "o/r", Channel::Rc, &current, linux).unwrap();
+        assert_eq!(
+            (tarball.exe_name.as_str(), tarball.sig_url.as_str()),
+            (
+                "tetra-0.6.2-rc.1-linux-x86_64.tar.gz",
+                "https://github.com/o/r/releases/download/v0.6.2-rc.1/tetra-0.6.2-rc.1-linux-x86_64.tar.gz.minisig"
+            )
+        );
+        assert!(pick_from_feed_for(&feed, "o/r", Channel::Stable, &v("0.6.1"), ".exe").is_none());
+        assert!(pick_from_feed_for("<html>", "o/r", Channel::Stable, &current, ".exe").is_none());
     }
 
     #[test]
@@ -1438,9 +2140,10 @@ mod tests {
             (v("0.3.0"), Channel::Rc),
             (v("0.5.2"), Channel::Stable),
         ] {
-            let api = pick_for(&json, channel, &current, "-setup").unwrap();
+            let api = pick_for(&json, channel, &current, "-setup.exe").unwrap();
             let from_feed =
-                pick_from_feed_for(&feed, "Koimsurai/Arke", channel, &current, "-setup").unwrap();
+                pick_from_feed_for(&feed, "Koimsurai/Arke", channel, &current, "-setup.exe")
+                    .unwrap();
             assert_eq!(
                 (&from_feed.version, &from_feed.exe_url, &from_feed.sha_url),
                 (&api.version, &api.exe_url, &api.sha_url),
@@ -1449,8 +2152,14 @@ mod tests {
             assert!(!from_feed.notes.is_empty());
         }
         assert!(pick(&json, Channel::Stable, &v("0.3.0")).is_none_or(|r| !r.version.contains('-')));
-        let latest =
-            pick_from_feed_for(&feed, "Koimsurai/Arke", Channel::Stable, &v("0.5.2"), "").unwrap();
+        let latest = pick_from_feed_for(
+            &feed,
+            "Koimsurai/Arke",
+            Channel::Stable,
+            &v("0.5.2"),
+            ".exe",
+        )
+        .unwrap();
         let sha = crate::platform::http::get_text(latest.sha_url.as_deref().unwrap(), &[]).unwrap();
         assert_eq!(sha.split_whitespace().next().map(str::len), Some(64));
         assert!(latest.notes.starts_with("### ") && latest.notes.contains("\n\n### "));
@@ -1503,32 +2212,37 @@ mod tests {
     fn picks_the_exe_for_this_architecture() {
         let json = r#"[
           {"tag_name":"v0.3.0","draft":false,"body":"","html_url":"p",
-           "assets":[{"name":"tetra-0.3.0-arm64.exe","browser_download_url":"a","size":2},
-                     {"name":"tetra-0.3.0-arm64.exe.sha256","browser_download_url":"as"},
-                     {"name":"tetra-0.3.0.exe","browser_download_url":"x","size":1},
-                     {"name":"tetra-0.3.0.exe.sha256","browser_download_url":"xs"}]},
+           "assets":[{"name":"tetra-0.3.0-arm64.exe","browser_download_url":"https://github.com/a","size":2},
+                     {"name":"tetra-0.3.0-arm64.exe.sha256","browser_download_url":"https://github.com/as"},
+                     {"name":"tetra-0.3.0-arm64.exe.minisig","browser_download_url":"https://github.com/as.minisig"},
+                     {"name":"tetra-0.3.0.exe","browser_download_url":"https://objects.githubusercontent.com/x","size":1},
+                     {"name":"tetra-0.3.0.exe.sha256","browser_download_url":"https://objects.githubusercontent.com/xs"},
+                     {"name":"tetra-0.3.0.exe.minisig","browser_download_url":"https://objects.githubusercontent.com/xs.minisig"}]},
           {"tag_name":"v0.2.0","draft":false,"body":"","html_url":"p",
-           "assets":[{"name":"tetra-0.2.0.exe","browser_download_url":"old","size":1}]}
+           "assets":[{"name":"tetra-0.2.0.exe","browser_download_url":"https://github.com/old","size":1}]}
         ]"#;
         let current = v("0.1.0");
-        let x64 = pick_for(json, Channel::Stable, &current, "").unwrap();
+        let x64 = pick_for(json, Channel::Stable, &current, ".exe").unwrap();
         assert_eq!(
             (x64.exe_url.as_str(), x64.sha_url.as_deref()),
-            ("x", Some("xs"))
+            (
+                "https://objects.githubusercontent.com/x",
+                Some("https://objects.githubusercontent.com/xs")
+            )
         );
-        let arm = pick_for(json, Channel::Stable, &current, "-arm64").unwrap();
+        let arm = pick_for(json, Channel::Stable, &current, "-arm64.exe").unwrap();
         assert_eq!(
             (arm.exe_url.as_str(), arm.sha_url.as_deref()),
-            ("a", Some("as"))
+            ("https://github.com/a", Some("https://github.com/as"))
         );
         // An ARM64 build skips releases that only have the x64 exe.
-        assert!(pick_for(json, Channel::Stable, &v("0.3.0"), "-arm64").is_none());
+        assert!(pick_for(json, Channel::Stable, &v("0.3.0"), "-arm64.exe").is_none());
         assert_eq!(
             pick_for(
                 &json.replace("tetra-0.3.0-arm64", "gone"),
                 Channel::Stable,
                 &current,
-                "-arm64"
+                "-arm64.exe"
             ),
             None,
             "no ARM64 exe in either release"
@@ -1539,27 +2253,34 @@ mod tests {
     fn an_installed_copy_updates_through_the_installer() {
         let json = r#"[
           {"tag_name":"v0.4.0","draft":false,"body":"","html_url":"p",
-           "assets":[{"name":"tetra-0.4.0.exe","browser_download_url":"x","size":1},
-                     {"name":"tetra-0.4.0-setup.exe","browser_download_url":"s","size":3},
-                     {"name":"tetra-0.4.0-setup.exe.sha256","browser_download_url":"ss"},
-                     {"name":"tetra-0.4.0-arm64-setup.exe","browser_download_url":"as","size":4}]},
+           "assets":[{"name":"tetra-0.4.0.exe","browser_download_url":"https://github.com/x","size":1},
+                     {"name":"tetra-0.4.0-setup.exe","browser_download_url":"https://github.com/s","size":3},
+                     {"name":"tetra-0.4.0-setup.exe.sha256","browser_download_url":"https://github.com/ss"},
+                     {"name":"tetra-0.4.0-setup.exe.minisig","browser_download_url":"https://github.com/ss.minisig"},
+                     {"name":"tetra-0.4.0-arm64-setup.exe","browser_download_url":"https://github.com/as","size":4},
+                     {"name":"tetra-0.4.0-arm64-setup.exe.sha256","browser_download_url":"https://github.com/ass"},
+                     {"name":"tetra-0.4.0-arm64-setup.exe.minisig","browser_download_url":"https://github.com/ass.minisig"}]},
           {"tag_name":"v0.3.0","draft":false,"body":"","html_url":"p",
-           "assets":[{"name":"tetra-0.3.0.exe","browser_download_url":"old","size":1}]}
+           "assets":[{"name":"tetra-0.3.0.exe","browser_download_url":"https://github.com/old","size":1}]}
         ]"#;
         let current = v("0.2.0");
-        let setup = pick_for(json, Channel::Stable, &current, "-setup").unwrap();
+        let setup = pick_for(json, Channel::Stable, &current, "-setup.exe").unwrap();
         assert_eq!(
             (
                 setup.exe_url.as_str(),
                 setup.sha_url.as_deref(),
                 setup.exe_name.as_str()
             ),
-            ("s", Some("ss"), "tetra-0.4.0-setup.exe")
+            (
+                "https://github.com/s",
+                Some("https://github.com/ss"),
+                "tetra-0.4.0-setup.exe"
+            )
         );
-        let arm = pick_for(json, Channel::Stable, &current, "-arm64-setup").unwrap();
-        assert_eq!(arm.exe_url, "as");
+        let arm = pick_for(json, Channel::Stable, &current, "-arm64-setup.exe").unwrap();
+        assert_eq!(arm.exe_url, "https://github.com/as");
         // Releases from before the installer have none: an installed copy waits for one.
-        assert!(pick_for(json, Channel::Stable, &v("0.4.0"), "-setup").is_none());
+        assert!(pick_for(json, Channel::Stable, &v("0.4.0"), "-setup.exe").is_none());
         assert!(is_setup(Path::new(r"C:\u\tetra-0.4.0-setup.exe")));
         assert!(is_setup(Path::new(r"C:\u\tetra-0.4.0-arm64-setup.exe")));
         assert!(!is_setup(Path::new(r"C:\u\tetra-0.4.0.exe")));
@@ -1583,23 +2304,258 @@ mod tests {
     }
 
     #[test]
+    fn only_a_pe_header_looks_like_a_program() {
+        let tmp_dir = tempfile::tempdir().unwrap();
+        let dir = tmp_dir.path();
+        let text = dir.join("tetra.exe");
+        std::fs::write(&text, b"not a program").unwrap();
+        assert!(!looks_like_a_program(&text));
+        // A DOS header pointing at a PE signature is enough.
+        let mut pe = vec![0u8; 128];
+        pe[..2].copy_from_slice(b"MZ");
+        pe[0x3c..0x40].copy_from_slice(&64u32.to_le_bytes());
+        pe[64..68].copy_from_slice(b"PE\0\0");
+        let program = dir.join("program.exe");
+        std::fs::write(&program, &pe).unwrap();
+        assert!(looks_like_a_program(&program));
+        // Truncated after the MZ, and a missing file (starting it says why).
+        std::fs::write(&program, b"MZ").unwrap();
+        assert!(!looks_like_a_program(&program));
+        assert!(looks_like_a_program(&dir.join("gone.exe")));
+    }
+
+    #[test]
     fn reads_the_version_of_a_finished_download() {
         let at = |name: &str, suffix: &str| downloaded_version(name, suffix).map(|v| v.core);
-        assert_eq!(at("tetra-0.4.0.exe", ""), Some((0, 4, 0)));
+        assert_eq!(at("tetra-0.4.0.exe", ".exe"), Some((0, 4, 0)));
         assert_eq!(
-            at("tetra-0.4.0-rc.2-arm64-setup.exe", "-arm64-setup"),
+            at("tetra-0.4.0-rc.2-arm64-setup.exe", "-arm64-setup.exe"),
             Some((0, 4, 0))
         );
         assert_eq!(
-            downloaded_version("tetra-0.4.0-rc.2.exe", "").map(|v| v.channel()),
+            downloaded_version("tetra-0.4.0-rc.2.exe", ".exe").map(|v| v.channel()),
             Some(Channel::Rc)
         );
+        let linux = "-linux-x86_64.tar.gz";
+        assert_eq!(
+            at("tetra-0.4.0-rc.2-linux-x86_64.tar.gz", linux),
+            Some((0, 4, 0))
+        );
         // Another copy's kind of download isn't this one's.
-        assert_eq!(at("tetra-0.4.0-setup.exe", ""), None);
-        assert_eq!(at("tetra-0.4.0-arm64.exe", ""), None);
-        assert_eq!(at("tetra-0.4.0.exe", "-setup"), None);
-        assert_eq!(at("tetra-0.4.0.part", ""), None);
-        assert_eq!(at("notes.txt", ""), None);
+        assert_eq!(at("tetra-0.4.0-setup.exe", ".exe"), None);
+        assert_eq!(at("tetra-0.4.0-arm64.exe", ".exe"), None);
+        assert_eq!(at("tetra-0.4.0.exe", "-setup.exe"), None);
+        assert_eq!(at("tetra-0.4.0.part", ".exe"), None);
+        assert_eq!(at("notes.txt", ".exe"), None);
+        assert_eq!(at("tetra-0.4.0-linux-aarch64.tar.gz", linux), None);
+        assert_eq!(at("tetra-0.4.0-linux-x86_64.tar.gz", ".exe"), None);
+    }
+
+    /// Each system updates from its own kind of file: Linux from the tarball for its processor.
+    #[test]
+    fn this_copy_updates_from_its_own_kind_of_file() {
+        let suffix = asset_suffix();
+        if cfg!(windows) {
+            // As a whole name: the x64 exe's suffix is `.exe` alone, which Path reads as a hidden
+            // name without an extension.
+            assert_eq!(
+                Path::new(&format!("tetra-0.14.0{suffix}")).extension(),
+                Some("exe".as_ref()),
+                "{suffix}"
+            );
+        } else {
+            assert_eq!(
+                suffix,
+                format!(
+                    "-{}-{}.tar.gz",
+                    std::env::consts::OS,
+                    std::env::consts::ARCH
+                )
+            );
+        }
+        let json = r#"[
+          {"tag_name":"v0.14.0","draft":false,"body":"","html_url":"p",
+           "assets":[{"name":"tetra-0.14.0.exe","browser_download_url":"https://github.com/x","size":1},
+                     {"name":"tetra-0.14.0-linux-aarch64.tar.gz","browser_download_url":"https://github.com/a","size":2},
+                     {"name":"tetra-0.14.0-linux-x86_64.tar.gz","browser_download_url":"https://github.com/t","size":3},
+                     {"name":"tetra-0.14.0-linux-x86_64.tar.gz.sha256","browser_download_url":"https://github.com/ts"},
+                     {"name":"tetra-0.14.0-linux-x86_64.tar.gz.minisig","browser_download_url":"https://github.com/t.minisig"},
+                     {"name":"tetra-0.14.0-linux-x86_64.deb","browser_download_url":"https://github.com/d","size":4}]}
+        ]"#;
+        let tarball =
+            pick_for(json, Channel::Stable, &v("0.13.0"), "-linux-x86_64.tar.gz").unwrap();
+        assert_eq!(
+            (
+                tarball.exe_url.as_str(),
+                tarball.sha_url.as_deref(),
+                tarball.sig_url.as_str()
+            ),
+            (
+                "https://github.com/t",
+                Some("https://github.com/ts"),
+                "https://github.com/t.minisig"
+            )
+        );
+        // A release from before the Linux tarballs has nothing for a Linux copy.
+        let windows_only = r#"[{"tag_name":"v0.14.0","draft":false,"body":"","html_url":"p",
+           "assets":[{"name":"tetra-0.14.0.exe","browser_download_url":"https://github.com/x","size":1}]}]"#;
+        assert!(
+            pick_for(
+                windows_only,
+                Channel::Stable,
+                &v("0.13.0"),
+                "-linux-x86_64.tar.gz"
+            )
+            .is_none()
+        );
+        assert!(is_tarball(Path::new("/u/tetra-0.14.0-linux-x86_64.tar.gz")));
+        assert!(!is_tarball(Path::new(r"C:\u\tetra-0.14.0.exe")));
+        assert!(!is_setup(Path::new("/u/tetra-0.14.0-linux-x86_64.tar.gz")));
+    }
+
+    /// A Linux copy that a distribution package put in place leaves updates to the package
+    /// manager: the package says which with a file under its prefix, or the build said so.
+    #[test]
+    fn packages_name_their_package_manager() {
+        let tmp_dir = tempfile::tempdir().unwrap();
+        let usr = tmp_dir.path().join("usr");
+        let exe = usr.join("bin").join("arke");
+        std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
+        std::fs::write(&exe, b"").unwrap();
+        // A tarball install has no such file: it updates itself.
+        assert_eq!(packaged_by(&exe, None, false), None);
+        let marker = usr.join(PACKAGED_BY_FILE);
+        std::fs::create_dir_all(marker.parent().unwrap()).unwrap();
+        for (word, zypper, manager) in [
+            ("deb\n", false, PackageManager::Apt),
+            ("rpm\n", false, PackageManager::Dnf),
+            ("rpm\n", true, PackageManager::Zypper),
+            ("archlinux\n", false, PackageManager::Pacman),
+            ("aur\n", false, PackageManager::Aur),
+        ] {
+            std::fs::write(&marker, word).unwrap();
+            assert_eq!(packaged_by(&exe, None, zypper), Some(manager), "{word}");
+        }
+        std::fs::write(&marker, "something else").unwrap();
+        assert_eq!(packaged_by(&exe, None, false), None);
+        // Compiled for a distribution's package: no file needed.
+        let elsewhere = tmp_dir.path().join("opt").join("bin").join("arke");
+        assert_eq!(
+            packaged_by(&elsewhere, Some("pacman"), false),
+            Some(PackageManager::Pacman)
+        );
+        assert_eq!(
+            packaged_by(&elsewhere, Some("zypper"), false),
+            Some(PackageManager::Zypper)
+        );
+        // In the Nix store: read-only, so Nix's even with no file saying so.
+        assert_eq!(
+            packaged_by(
+                Path::new("/nix/store/0abc-tetra-0.13.0/bin/arke"),
+                None,
+                false
+            ),
+            Some(PackageManager::Nix)
+        );
+        assert_eq!(
+            packaged_by(&elsewhere, Some("nix"), false),
+            Some(PackageManager::Nix)
+        );
+    }
+
+    /// On NixOS an Arke from the store is the system configuration's, unless a user's profile
+    /// runs it; elsewhere Nix installs only into profiles.
+    #[cfg(unix)]
+    #[test]
+    fn nixos_tells_a_profile_from_the_system() {
+        let tmp_dir = tempfile::tempdir().unwrap();
+        let store = tmp_dir.path().join("store").join("0abc-arke").join("bin");
+        std::fs::create_dir_all(&store).unwrap();
+        let exe = store.join("arke");
+        std::fs::write(&exe, b"").unwrap();
+        let profile = tmp_dir.path().join("profile");
+        let profiles = [profile.clone()];
+        assert_eq!(nix_install(&exe, true, &profiles), PackageManager::NixOs);
+        assert_eq!(nix_install(&exe, false, &profiles), PackageManager::Nix);
+        std::fs::create_dir_all(profile.join("bin")).unwrap();
+        std::os::unix::fs::symlink(&exe, profile.join("bin/tetra")).unwrap();
+        assert_eq!(nix_install(&exe, true, &profiles), PackageManager::Nix);
+        assert_eq!(nix_profiles(None), Vec::<PathBuf>::new());
+    }
+
+    /// A tarball update puts only its program and video host in place, executable, keeping the
+    /// old program as `.old` like the exe swap.
+    #[test]
+    fn swaps_in_the_program_of_a_release_tarball() {
+        let tmp_dir = tempfile::tempdir().unwrap();
+        let dir = tmp_dir.path().to_path_buf();
+        let tarball = dir.join("tetra-0.14.0-linux-x86_64.tar.gz");
+        {
+            let file = std::fs::File::create(&tarball).unwrap();
+            let gz = flate2::write::GzEncoder::new(file, flate2::Compression::fast());
+            let mut builder = tar::Builder::new(gz);
+            for (path, data) in [
+                ("./tetra.app/share/doc/tetra/LICENSE", &b"license"[..]),
+                ("./tetra.app/bin/tetra", &b"new program"[..]),
+                ("./tetra.app/bin/tetra-video-host", &b"new host"[..]),
+            ] {
+                let mut header = tar::Header::new_gnu();
+                header.set_size(data.len() as u64);
+                header.set_mode(0o644);
+                header.set_cksum();
+                builder.append_data(&mut header, path, data).unwrap();
+            }
+            builder.into_inner().unwrap().finish().unwrap();
+        }
+        let exe = dir.join("arke");
+        let host = dir.join("tetra-video-host");
+        std::fs::write(&exe, b"old program").unwrap();
+        std::fs::write(&host, b"old host").unwrap();
+        swap_in(&tarball, &exe).unwrap();
+        assert_eq!(std::fs::read(&exe).unwrap(), b"new program");
+        assert_eq!(std::fs::read(old_path(&exe)).unwrap(), b"old program");
+        assert_eq!(std::fs::read(&host).unwrap(), b"new host");
+        assert!(!dir.join("tetra-video-host.new").exists());
+        // The download goes once it is in (`install`), not here.
+        assert!(tarball.exists());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            for program in [&exe, &host] {
+                let mode = std::fs::metadata(program).unwrap().permissions().mode();
+                assert_eq!(mode & 0o777, 0o755);
+            }
+        }
+        // A tarball without the program changes nothing.
+        let empty = dir.join("tetra-0.15.0-linux-x86_64.tar.gz");
+        {
+            let file = std::fs::File::create(&empty).unwrap();
+            let gz = flate2::write::GzEncoder::new(file, flate2::Compression::fast());
+            tar::Builder::new(gz)
+                .into_inner()
+                .unwrap()
+                .finish()
+                .unwrap();
+        }
+        assert!(matches!(
+            swap_in(&empty, &exe),
+            Err(UpdateError::Replace(_))
+        ));
+        assert_eq!(std::fs::read(&exe).unwrap(), b"new program");
+        assert!(!dir.join("arke.new").exists());
+    }
+
+    #[test]
+    fn a_download_continues_from_a_part_file_named_after_it() {
+        let dir = Path::new("/u");
+        assert_eq!(
+            part_path(&dir.join("tetra-0.5.0.exe")),
+            dir.join("tetra-0.5.0.part")
+        );
+        assert_eq!(
+            part_path(&dir.join("tetra-0.5.0-linux-x86_64.tar.gz")),
+            dir.join("tetra-0.5.0-linux-x86_64.part")
+        );
     }
 
     /// At startup the newest download newer than this version stays for the next restart (and a
@@ -1613,22 +2569,59 @@ mod tests {
             "tetra-0.4.0.exe",
             "tetra-0.5.0.exe",
             "tetra-0.6.0.exe",
+            "tetra-0.6.0.exe.minisig",
+            "tetra-0.5.0.exe.minisig",
             "tetra-0.7.0.part",
             "tetra-0.2.0.part",
             "tetra-0.6.0-setup.exe",
         ] {
             std::fs::write(dir.join(name), b"x").unwrap();
         }
-        let kept = keep_pending(&dir, &v("0.4.0"), "");
+        let kept = keep_pending(&dir, &v("0.4.0"), ".exe");
         assert_eq!(kept, Some(dir.join("tetra-0.6.0.exe")));
         let mut left: Vec<String> = std::fs::read_dir(&dir)
             .unwrap()
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
             .collect();
         left.sort();
-        assert_eq!(left, ["tetra-0.6.0.exe", "tetra-0.7.0.part"]);
-        assert_eq!(keep_pending(&dir, &v("0.7.0"), ""), None, "all went in");
+        assert_eq!(
+            left,
+            [
+                "tetra-0.6.0.exe",
+                "tetra-0.6.0.exe.minisig",
+                "tetra-0.7.0.part"
+            ]
+        );
+        assert_eq!(keep_pending(&dir, &v("0.7.0"), ".exe"), None, "all went in");
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+        // The same for Linux's tarballs.
+        let linux = "-linux-x86_64.tar.gz";
+        for name in [
+            "tetra-0.5.0-linux-x86_64.tar.gz",
+            "tetra-0.5.0-linux-x86_64.tar.gz.minisig",
+            "tetra-0.3.0-linux-x86_64.tar.gz.minisig",
+            "tetra-0.6.0-linux-x86_64.part",
+            "tetra-0.3.0-linux-x86_64.part",
+        ] {
+            std::fs::write(dir.join(name), b"x").unwrap();
+        }
+        assert_eq!(
+            keep_pending(&dir, &v("0.4.0"), linux),
+            Some(dir.join("tetra-0.5.0-linux-x86_64.tar.gz"))
+        );
+        let mut left: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        left.sort();
+        assert_eq!(
+            left,
+            [
+                "tetra-0.5.0-linux-x86_64.tar.gz",
+                "tetra-0.5.0-linux-x86_64.tar.gz.minisig",
+                "tetra-0.6.0-linux-x86_64.part"
+            ]
+        );
     }
 
     /// The new exe goes in by two renames after the copy, the old one stays as `.old`.
@@ -1643,7 +2636,91 @@ mod tests {
         swap_in(&new, &exe).unwrap();
         assert_eq!(std::fs::read(&exe).unwrap(), b"new");
         assert_eq!(std::fs::read(old_path(&exe)).unwrap(), b"old");
-        assert!(!new.exists() && !dir.join("arke.exe.new").exists());
+        assert!(!dir.join("arke.exe.new").exists());
+    }
+
+    /// A download kept for later goes in or runs only while it is still what was downloaded:
+    /// signed for the version its name says, with the signature kept beside it. While it goes in
+    /// it can't be changed, moved or deleted. Anything else is deleted, signature and all.
+    #[test]
+    fn a_download_is_checked_again_before_it_goes_in() {
+        let key = crate::update_sig::tests::TestKey::new();
+        let public = key.public();
+        let verify = |data: &[u8], sig: &str, asset: &str, version: &str| {
+            crate::update_sig::verify_with(&[&public], data, sig, asset, version)
+        };
+        let tmp_dir = tempfile::tempdir().unwrap();
+        let dir = tmp_dir.path();
+        let signed = |name: &str, data: &[u8], signed_as: (&str, &str)| {
+            let file = dir.join(name);
+            std::fs::write(&file, data).unwrap();
+            std::fs::write(
+                signature_path(&file),
+                key.sign(data, signed_as.0, signed_as.1),
+            )
+            .unwrap();
+            file
+        };
+        let gone = |file: &Path| !file.exists() && !signature_path(file).exists();
+
+        let good = signed(
+            "tetra-0.9.0.exe",
+            b"new tetra",
+            ("tetra-0.9.0.exe", "0.9.0"),
+        );
+        let held = check_download_with(&good, ".exe", &verify).unwrap();
+        #[cfg(windows)]
+        {
+            assert!(std::fs::OpenOptions::new().write(true).open(&good).is_err());
+            assert!(std::fs::rename(&good, dir.join("moved.exe")).is_err());
+            assert!(std::fs::remove_file(&good).is_err());
+        }
+        // Others may still read it, as Windows does to run it.
+        assert_eq!(std::fs::read(&good).unwrap(), b"new tetra");
+        drop(held);
+        // Published as `Tetra.exe`, kept here under its versioned local name.
+        let fixed = signed("tetra-0.9.1.exe", b"fixed name", ("Tetra.exe", "0.9.1"));
+        assert!(check_download_with(&fixed, ".exe", &verify).is_ok());
+        let setup = signed(
+            "tetra-0.9.0-setup.exe",
+            b"installer",
+            ("tetra-0.9.0-setup.exe", "0.9.0"),
+        );
+        assert!(check_download_with(&setup, "-setup.exe", &verify).is_ok());
+        let tarball = signed(
+            "tetra-0.9.0-linux-x86_64.tar.gz",
+            b"tarball",
+            ("tetra-0.9.0-linux-x86_64.tar.gz", "0.9.0"),
+        );
+        assert!(check_download_with(&tarball, "-linux-x86_64.tar.gz", &verify).is_ok());
+
+        // Without its signature.
+        let bare = dir.join("tetra-1.0.0.exe");
+        std::fs::write(&bare, b"x").unwrap();
+        assert!(matches!(
+            check_download_with(&bare, ".exe", &verify),
+            Err(UpdateError::BadSignature)
+        ));
+        assert!(gone(&bare));
+        // Changed after it was downloaded.
+        std::fs::write(&good, b"other").unwrap();
+        assert!(check_download_with(&good, ".exe", &verify).is_err());
+        assert!(gone(&good));
+        // Signed, but for another version than its name says.
+        let renamed = signed(
+            "tetra-2.0.0.exe",
+            b"new tetra",
+            ("tetra-0.9.0.exe", "0.9.0"),
+        );
+        assert!(check_download_with(&renamed, ".exe", &verify).is_err());
+        assert!(gone(&renamed));
+        // Not a download of this copy's kind.
+        let other = signed(
+            "tetra-0.9.0-arm64.exe",
+            b"arm",
+            ("tetra-0.9.0-arm64.exe", "0.9.0"),
+        );
+        assert!(check_download_with(&other, ".exe", &verify).is_err());
     }
 
     #[test]
@@ -1655,5 +2732,91 @@ mod tests {
         assert!(!setup_install_at(&exe));
         std::fs::write(dir.join(SETUP_UNINSTALLER), b"").unwrap();
         assert!(setup_install_at(&exe));
+    }
+
+    #[test]
+    fn direct_asset_urls_are_github_https_only() {
+        for url in [
+            "https://github.com/Samek86/Tetra/releases/download/v0.2.0/tetra-0.2.0.exe",
+            "https://objects.githubusercontent.com/github-production-release-asset/asset",
+            "https://github.com:443/Samek86/Tetra/releases/download/v0.2.0/tetra-0.2.0.exe",
+        ] {
+            assert!(is_direct_asset_url(url), "{url}");
+        }
+        for url in [
+            "http://github.com/Samek86/Tetra/releases/download/v0.2.0/tetra-0.2.0.exe",
+            "https://example.com/tetra-0.2.0.exe",
+            "https://github.com.evil.example/tetra-0.2.0.exe",
+            "https://github.com@evil.example/tetra-0.2.0.exe",
+            "https://github.com:bad/tetra-0.2.0.exe",
+            "u4",
+            "",
+        ] {
+            assert!(!is_direct_asset_url(url), "{url}");
+        }
+    }
+
+    #[test]
+    fn direct_release_json_cannot_point_downloads_elsewhere() {
+        let json = |exe: &str, sha: &str| {
+            format!(
+                r#"[
+                  {{"tag_name":"v0.2.0","draft":false,"body":"","html_url":"p",
+                   "assets":[
+                     {{"name":"tetra-0.2.0.exe","browser_download_url":"{exe}","size":2}},
+                     {{"name":"tetra-0.2.0.exe.sha256","browser_download_url":"{sha}"}},
+                     {{"name":"tetra-0.2.0.exe.minisig","browser_download_url":"{sha}.minisig"}}
+                   ]}}
+                ]"#
+            )
+        };
+        let current = v("0.1.0");
+        let github = "https://github.com/Samek86/Tetra/releases/download/v0.2.0/tetra-0.2.0.exe";
+        let sha =
+            "https://github.com/Samek86/Tetra/releases/download/v0.2.0/tetra-0.2.0.exe.sha256";
+        assert!(pick(&json(github, sha), Channel::Stable, &current).is_some());
+
+        // A tampered direct response can't send the exe or checksum request to another host.
+        assert!(
+            pick(
+                &json("https://evil.example/tetra-0.2.0.exe", sha),
+                Channel::Stable,
+                &current
+            )
+            .is_none()
+        );
+        assert!(
+            pick(
+                &json(github, "https://evil.example/tetra-0.2.0.exe.sha256"),
+                Channel::Stable,
+                &current
+            )
+            .is_none()
+        );
+
+        // Through a user-configured mirror those same URLs are allowed: that is what the route
+        // is for. `download_to` only refuses to use them as a direct fallback.
+        let mirror = "https://mirror.example/tetra-0.2.0.exe";
+        let mirror_sha = "https://mirror.example/tetra-0.2.0.exe.sha256";
+        assert!(
+            pick_for_mode(
+                &json(mirror, mirror_sha),
+                Channel::Stable,
+                &current,
+                ".exe",
+                false
+            )
+            .is_some()
+        );
+    }
+
+    #[test]
+    fn download_cap_uses_the_release_size_or_the_hard_ceiling() {
+        assert_eq!(download_cap(0), 512 * 1024 * 1024);
+        assert_eq!(download_cap(123), 123);
+        assert!(!over_download_cap(123, Some(123), 123));
+        assert!(!over_download_cap(0, None, 123));
+        assert!(over_download_cap(124, Some(124), 123));
+        assert!(over_download_cap(0, Some(124), 123));
     }
 }

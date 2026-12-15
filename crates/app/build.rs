@@ -7,7 +7,7 @@
 //!   - `ARKE_CHANNEL`: `stable`, `rc`, `nightly`; defaults to `dev`
 //!   - `ARKE_COMMIT`: short commit hash; defaults to asking git
 //!   - `ARKE_RELEASES_REPO`: GitHub repo with releases (`owner/name`); empty disables update checks
-//! - Icon and file version info (`arke.rc` template). The icon is generated from SVG by
+//! - Icon and file version info (`tetra.rc` template). The icon is generated from SVG by
 //!   `cargo run -p genicon`.
 
 #![expect(
@@ -61,6 +61,86 @@ fn pending_changesets(manifest: &std::path::Path, channel: &str) {
         joined.join("\n\u{1e}\n"),
     ) {
         panic!("writing pending_changesets.txt: {e}");
+    }
+}
+
+/// Writes `text`, compressed, to `OUT_DIR/name` for `texts.rs` to unpack.
+fn pack(name: &str, text: &str) {
+    use std::io::Write as _;
+    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap_or_default()).join(name);
+    let packed = std::fs::File::create(&out).and_then(|file| {
+        let mut encoder = flate2::write::ZlibEncoder::new(file, flate2::Compression::best());
+        encoder.write_all(text.as_bytes())?;
+        encoder.finish()
+    });
+    if let Err(e) = packed {
+        panic!("writing {}: {e}", out.display());
+    }
+}
+
+/// The changelogs and license texts, each compressed as its file name with `.z`.
+fn pack_documents(root: &Path) {
+    // One changelog per UI language (`notes::LANGS` in crates/notes, which build.rs can't
+    // depend on without a cycle through the app's own dependencies).
+    for name in [
+        "CHANGELOG.md",
+        "CHANGELOG.ja.md",
+        "CHANGELOG.ko.md",
+        "CHANGELOG.zh-TW.md",
+        "CHANGELOG.zh-CN.md",
+        "CHANGELOG.de.md",
+        "CHANGELOG.es.md",
+        "CHANGELOG.fr.md",
+        "CHANGELOG.pt-BR.md",
+        "CHANGELOG.ru.md",
+        "THIRD_PARTY_LICENSES.md",
+    ] {
+        let path = root.join(name);
+        println!("cargo:rerun-if-changed={}", path.display());
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|err| panic!("cannot read {}: {err}", path.display()));
+        pack(&format!("{name}.z"), &text);
+    }
+}
+
+/// The interface texts of `locales/*.yml` for `texts.rs`: `keys.z` with every key, and for each
+/// language a file with its texts in the same order (U+0001 for one it doesn't have), listed in
+/// `languages.rs`. NUL separates them.
+fn pack_interface_texts(manifest: &Path) {
+    let dir = manifest.join("locales");
+    println!("cargo:rerun-if-changed={}", dir.display());
+    let languages = rust_i18n_support::load_locales(&dir.display().to_string(), |_| false);
+    let keys: std::collections::BTreeSet<&str> = languages
+        .values()
+        .flat_map(|texts| texts.keys().map(String::as_str))
+        .collect();
+    assert!(!keys.is_empty(), "no texts in {}", dir.display());
+    let joined = |texts: &mut dyn Iterator<Item = &str>| {
+        let texts: Vec<&str> = texts.collect();
+        assert!(
+            texts.iter().all(|text| !text.contains('\0')),
+            "a text in {} has a NUL in it",
+            dir.display()
+        );
+        texts.join("\0")
+    };
+    pack("keys.z", &joined(&mut keys.iter().copied()));
+    let mut code = String::from("&[\n");
+    for (language, texts) in &languages {
+        let name = format!("{language}.z");
+        let mut texts = keys
+            .iter()
+            .map(|key| texts.get(*key).map_or("\u{1}", String::as_str));
+        pack(&name, &joined(&mut texts));
+        let _ = writeln!(
+            code,
+            "    ({language:?}, include_bytes!(concat!(env!(\"OUT_DIR\"), \"/{name}\")) as &[u8]),"
+        );
+    }
+    code.push_str("]\n");
+    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap_or_default());
+    if let Err(e) = std::fs::write(out.join("languages.rs"), code) {
+        panic!("writing languages.rs: {e}");
     }
 }
 
@@ -216,6 +296,8 @@ fn main() {
     // stand-ins that answer "unsupported" (`platform/unported.rs`), enough for CI to check that
     // shared code builds there, not for an app that works. `ARKE_UNPORTED=1` builds it anyway.
     println!("cargo:rerun-if-env-changed=ARKE_UNPORTED");
+    println!("cargo:rerun-if-env-changed=ARKE_VERSION");
+    println!("cargo:rerun-if-env-changed=ARKE_CHANNEL");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows")
         && std::env::var_os("ARKE_UNPORTED").is_none()
     {
@@ -231,14 +313,13 @@ fn main() {
     });
     let channel = env_or("ARKE_CHANNEL", || "dev".into());
     let commit = env_or("ARKE_COMMIT", git_commit);
-    // Tetra does not check for updates. The variable is still read so a stray
-    // `ARKE_RELEASES_REPO` (xtask, a release build) cannot point the binary at
-    // Koimsurai/Arke or at this fork. Empty is the existing inert path.
+    // Updates come from this fork's GitHub releases. A stray `ARKE_RELEASES_REPO`
+    // (xtask, an old release script) must not point the binary at Koimsurai/Arke.
     let _ignored_releases_repo = env_or("ARKE_RELEASES_REPO", String::new);
     println!("cargo:rustc-env=ARKE_VERSION={version}");
     println!("cargo:rustc-env=ARKE_CHANNEL={channel}");
     println!("cargo:rustc-env=ARKE_COMMIT={commit}");
-    println!("cargo:rustc-env=ARKE_RELEASES_REPO=");
+    println!("cargo:rustc-env=ARKE_RELEASES_REPO=Samek86/Tetra");
     // Rerun on a new commit so dev builds don't show a stale hash. A path that doesn't exist would
     // rerun the script on every build, so outside a checkout nothing is watched.
     if let Some(git) = git_dir(&manifest.join("../..")) {
@@ -262,9 +343,11 @@ fn main() {
 
     pending_changesets(&manifest, &channel);
     whats_new_media(&manifest, &channel);
+    pack_documents(&manifest.join("../.."));
+    pack_interface_texts(&manifest);
     delay_load();
 
-    println!("cargo:rerun-if-changed=arke.rc");
+    println!("cargo:rerun-if-changed=tetra.rc");
     println!("cargo:rerun-if-changed=assets/brand/tetra.ico");
     // `rust_i18n::i18n!` reads the translations at compile time.
     println!("cargo:rerun-if-changed=locales");
@@ -287,15 +370,15 @@ fn main() {
         .collect::<Vec<_>>()
         .join(",");
     let icon = manifest.join("assets/brand/tetra.ico");
-    let template = std::fs::read_to_string(manifest.join("arke.rc"))
-        .unwrap_or_else(|err| panic!("cannot read arke.rc: {err}"));
+    let template = std::fs::read_to_string(manifest.join("tetra.rc"))
+        .unwrap_or_else(|err| panic!("cannot read tetra.rc: {err}"));
     let rc = template
         .replace("@ICON@", &icon.display().to_string().replace('\\', "/"))
         .replace("@FILEVERSION@", &file_version)
         .replace("@VERSION@", &version);
-    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap_or_default()).join("arke.rc");
+    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap_or_default()).join("tetra.rc");
     std::fs::write(&out, rc).unwrap_or_else(|err| panic!("cannot write {}: {err}", out.display()));
     embed_resource::compile(&out, embed_resource::NONE)
         .manifest_optional()
-        .unwrap_or_else(|err| panic!("cannot compile Windows resource arke.rc: {err}"));
+        .unwrap_or_else(|err| panic!("cannot compile Windows resource tetra.rc: {err}"));
 }

@@ -8,6 +8,18 @@ fn p(name: &str) -> PathBuf {
     PathBuf::from(r"C:\w").join(name)
 }
 
+/// The root favorites, as the one tree holds them.
+fn set_favorites(st: &mut Settings, paths: Vec<PathBuf>) {
+    st.favorites = Some(Vec::new());
+    st.bookmarks = Some(
+        paths
+            .iter()
+            .map(|path| crate::bookmarks::Bookmark::leaf(&path.to_string_lossy(), "", false))
+            .collect(),
+    );
+    st.sync_legacy_mirror();
+}
+
 fn change(cx: &mut VisualTestContext, f: impl FnOnce(&mut Settings) + 'static) {
     cx.update(|_, cx| SettingsStore::global(cx).update(cx, |s, cx| s.update(f, cx)));
     cx.run_until_parked();
@@ -63,7 +75,7 @@ fn home_lists_the_sidebar_favorites(cx: &mut TestAppContext) {
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\w"));
     change(cx, |st| {
-        st.favorites = Some(vec![p("c"), p("a")]);
+        set_favorites(st, vec![p("c"), p("a")]);
         st.favorite_names
             .insert(crate::place_names::key(&p("a")), "Alpha".to_owned());
     });
@@ -76,13 +88,82 @@ fn home_lists_the_sidebar_favorites(cx: &mut TestAppContext) {
     );
 
     // Editing the favorites (as the sidebar does) shows on the open page.
-    change(cx, |st| st.favorites = Some(vec![p("b")]));
+    change(cx, |st| set_favorites(st, vec![p("b")]));
     refresh(cx);
     assert_eq!(listed(&ws, cx), [(p("b"), "b".to_owned())]);
 
-    change(cx, |st| st.favorites = Some(Vec::new()));
+    change(cx, |st| set_favorites(st, Vec::new()));
     refresh(cx);
     assert!(listed(&ws, cx).is_empty(), "no favorites, no cards");
+}
+
+/// Home shows the favorites as sections: root links first under "Favorites", then
+/// each group under its name, a closed group showing only its heading. Clicking a
+/// heading opens or closes the group in the tree, as the favorites bar does.
+#[gpui::test]
+fn home_shows_favorite_groups_as_sections(cx: &mut TestAppContext) {
+    use gpui::{Modifiers, MouseButton};
+    let fs = FakeFs::new();
+    let names = ["a", "b", "c"];
+    fs.insert_dir(r"C:\w", names.iter().map(|n| dir(n)).collect());
+    for name in names {
+        fs.insert_dir(p(name), Vec::new());
+    }
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\w");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\w"));
+    change(cx, |st| {
+        st.favorites = Some(Vec::new());
+        let mut work = crate::bookmarks::Bookmark::group("Work");
+        work.children = vec![crate::bookmarks::Bookmark::leaf(
+            &p("b").to_string_lossy(),
+            "",
+            false,
+        )];
+        let mut shut = crate::bookmarks::Bookmark::group("Shut");
+        shut.open = false;
+        shut.children = vec![crate::bookmarks::Bookmark::leaf(
+            &p("c").to_string_lossy(),
+            "",
+            false,
+        )];
+        st.bookmarks = Some(vec![
+            crate::bookmarks::Bookmark::leaf(&p("a").to_string_lossy(), "", false),
+            work,
+            shut,
+        ]);
+        st.sync_legacy_mirror();
+    });
+    open_home(cx, false);
+    refresh(cx);
+    let shown: Vec<PathBuf> = listed(&ws, cx).into_iter().map(|(path, _)| path).collect();
+    assert_eq!(shown, [p("a"), p("b")], "root first, then the open group");
+    assert!(cx.debug_bounds("home-group Work").is_some());
+    assert!(
+        cx.debug_bounds("home-group Shut").is_some(),
+        "closed: heading only"
+    );
+
+    // Opening the closed group on Home opens it in the tree.
+    let at = cx
+        .debug_bounds("home-group Shut")
+        .expect("heading")
+        .center();
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    refresh(cx);
+    let shown: Vec<PathBuf> = listed(&ws, cx).into_iter().map(|(path, _)| path).collect();
+    assert_eq!(shown, [p("a"), p("b"), p("c")]);
+    let open = cx.update(|_, cx| {
+        SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .bookmarks
+            .as_ref()
+            .unwrap()[2]
+            .open
+    });
+    assert!(open, "the tree's open state is shared");
 }
 
 /// A favorite card dragged over another on Home takes its place, saved as the sidebar's order.
@@ -98,7 +179,7 @@ fn home_favorites_reorder_by_drag(cx: &mut TestAppContext) {
     let (ws, cx) = setup_workspace(cx, fs, r"C:\w");
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\w"));
-    change(cx, |st| st.favorites = Some(vec![p("a"), p("b"), p("c")]));
+    change(cx, |st| set_favorites(st, vec![p("a"), p("b"), p("c")]));
     open_home(cx, false);
     refresh(cx);
     let card = |cx: &mut VisualTestContext, name: &str| {
@@ -133,6 +214,7 @@ fn home_favorites_reorder_by_drag(cx: &mut TestAppContext) {
 /// A click on a Home card follows "Single click to open" like the recent files: with it off, one
 /// click only picks the card and a double click opens it; with it on, one click opens (#426).
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn home_cards_follow_the_single_click_setting(cx: &mut TestAppContext) {
     use gpui::{Modifiers, MouseButton, MouseDownEvent, MouseUpEvent};
     let fs = FakeFs::new();
@@ -141,7 +223,7 @@ fn home_cards_follow_the_single_click_setting(cx: &mut TestAppContext) {
     let (ws, cx) = setup_workspace(cx, fs, r"C:\w");
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\w"));
-    change(cx, |st| st.favorites = Some(vec![p("a")]));
+    change(cx, |st| set_favorites(st, vec![p("a")]));
     let click = |cx: &mut VisualTestContext, click_count: usize| {
         let at = cx
             .debug_bounds("home-favorite a")
@@ -214,7 +296,7 @@ fn home_follows_hidden_favorites(cx: &mut TestAppContext) {
     let (ws, cx) = setup_workspace(cx, fs, r"C:\w");
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\w"));
-    change(cx, |st| st.favorites = Some(vec![p("a")]));
+    change(cx, |st| set_favorites(st, vec![p("a")]));
     open_home(cx, false);
     refresh(cx);
     let card_drawn = |cx: &mut VisualTestContext| cx.debug_bounds("home-favorite a").is_some();
@@ -247,7 +329,7 @@ fn home_cards_reorder_like_the_tiles(cx: &mut TestAppContext) {
     let (ws, cx) = setup_workspace(cx, fs, r"C:\w");
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\w"));
-    change(cx, |st| st.favorites = Some(vec![p("a"), p("b")]));
+    change(cx, |st| set_favorites(st, vec![p("a"), p("b")]));
     open_home(cx, false);
     refresh(cx);
     let a = cx.debug_bounds("home-favorite a").expect("card a");
@@ -297,6 +379,7 @@ fn home_cards_reorder_like_the_tiles(cx: &mut TestAppContext) {
 /// A favorite that has a custom folder icon (#274) shows it on its Home card, as its sidebar tile
 /// does: the icon is asked for at the size the card draws it, not left to the plain folder glyph.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "desktop.ini folder icons")]
 fn home_cards_show_a_favorites_custom_icon(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(
@@ -317,7 +400,7 @@ fn home_cards_show_a_favorites_custom_icon(cx: &mut TestAppContext) {
     let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\w");
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\w"));
-    change(cx, |st| st.favorites = Some(vec![p("a"), p("b")]));
+    change(cx, |st| set_favorites(st, vec![p("a"), p("b")]));
     open_home(cx, true);
     refresh(cx);
     let scale = cx.update(|window, _| window.scale_factor());
@@ -348,9 +431,11 @@ fn home_cards_show_a_favorites_custom_icon(cx: &mut TestAppContext) {
     );
 }
 
-/// #808: with the sidebar collapsed, a favorite with a custom folder icon (#274) shows it in the
-/// column of icons too, asked for at the size drawn there, as on its tile.
+/// #808 asked the collapsed rail for a favorite's custom icon. Favorites now live on the
+/// bookmarks bar, and a second copy on the rail repeats an accessibility node, so the rail
+/// does not ask for that icon.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "desktop.ini folder icons")]
 fn the_collapsed_sidebar_shows_a_favorites_custom_icon(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(
@@ -372,28 +457,136 @@ fn the_collapsed_sidebar_shows_a_favorites_custom_icon(cx: &mut TestAppContext) 
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\w\b"));
     change(cx, |st| {
-        st.favorites = Some(vec![p("a"), p("b")]);
+        set_favorites(st, vec![p("a"), p("b")]);
         st.sidebar_collapsed = true;
     });
     refresh(cx);
+    assert!(
+        cx.debug_bounds("bookmarks-bar").is_some(),
+        "the favorites are on the bar"
+    );
     let scale = cx.update(|window, _| window.scale_factor());
     let rail = crate::media::icon_source_px(f32::from(crate::theme::icon()), scale);
     let cover = PathBuf::from(r"C:\w\a\cover.ico");
-    let asked = |shell: &FakeShell| {
+    assert!(
         shell
             .resource_icons
             .lock()
             .iter()
-            .any(|(file, _, px)| *file == cover && *px == rail)
+            .all(|(file, _, px)| { !(*file == cover && *px == rail) }),
+        "the collapsed rail does not ask for the favorite's icon at {rail}"
+    );
+}
+
+/// Ejecting a USB drive from its card on Home: when the drive is in use the notice says so on
+/// Home itself, which covers the folder's list where notices otherwise show. It offers Retry, by
+/// Arke again, and "Eject with Windows", by the shell's own eject, which asks Windows whether to
+/// force it: Arke never does.
+#[gpui::test]
+fn a_failed_eject_from_home_is_said_on_home(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\w", vec![dir("a")]);
+    fs.insert_dir(r"E:\", Vec::new());
+    let shell = Arc::new(FakeShell::default());
+    shell.extra_places.lock().push(Place {
+        label: "USB Drive (E:)".into(),
+        path: PathBuf::from(r"E:\"),
+        kind: PlaceKind::Drive {
+            remote: false,
+            space: Some((1, 2)),
+        },
+    });
+    shell.ejectable.lock().push(PathBuf::from(r"E:\"));
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\w");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", |v| {
+        loaded(r"C:\w")(v) && v.places.len() > 1
+    });
+    open_home(cx, false);
+    refresh(cx);
+    side_menus::right_click(cx, "home-card USB Drive (E:)");
+    side_menus::pick(cx, &t!("sidebar.eject"));
+    let wait_for = |cx: &mut VisualTestContext, done: &dyn Fn(&mut VisualTestContext) -> bool| {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !done(cx) {
+            if Instant::now() >= deadline {
+                let text = view.read_with(cx, |v, _| v.notice.text.clone());
+                panic!("not as expected; the pane's notice: {text:?}");
+            }
+            refresh(cx);
+            std::thread::sleep(Duration::from_millis(20));
+        }
     };
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while !asked(&shell) {
-        assert!(
-            Instant::now() < deadline,
-            "the column never asked for the icon at its size {rail}: {:?}",
-            shell.resource_icons.lock()
-        );
+    wait_for(cx, &|cx| cx.debug_bounds("toast-notice-action-1").is_some());
+    let labels = view.read_with(cx, |v, _| {
+        v.notice
+            .actions
+            .iter()
+            .map(|a| a.label.to_string())
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(
+        labels,
+        [
+            t!("toast.retry").into_owned(),
+            t!("eject.with_windows").into_owned()
+        ]
+    );
+    let press = |cx: &mut VisualTestContext, selector: &'static str| {
+        let at = cx.debug_bounds(selector).expect("drawn").center();
+        cx.simulate_click(at, gpui::Modifiers::none());
+        cx.run_until_parked();
+    };
+    press(cx, "toast-notice-action-0");
+    wait_for(cx, &|_| shell.ejects.lock().len() == 2);
+    wait_for(cx, &|cx| cx.debug_bounds("toast-notice-action-1").is_some());
+    press(cx, "toast-notice-action-1");
+    wait_for(cx, &|_| !shell.windows_ejects.lock().is_empty());
+    assert_eq!(*shell.windows_ejects.lock(), [PathBuf::from(r"E:\")]);
+    assert_eq!(shell.ejects.lock().len(), 2, "Arke didn't try again itself");
+}
+
+/// Where the shell has no eject of its own to hand a drive in use over to (Linux: udisks only
+/// says it is busy), the notice offers Retry alone, never "Eject with Windows".
+#[gpui::test]
+fn a_drive_in_use_offers_only_retry_without_a_system_eject(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\w", vec![dir("a")]);
+    fs.insert_dir(r"E:\", Vec::new());
+    let shell = Arc::new(FakeShell::default());
+    shell
+        .no_windows_eject
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    shell.extra_places.lock().push(Place {
+        label: "USB Drive (E:)".into(),
+        path: PathBuf::from(r"E:\"),
+        kind: PlaceKind::Drive {
+            remote: false,
+            space: Some((1, 2)),
+        },
+    });
+    shell.ejectable.lock().push(PathBuf::from(r"E:\"));
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\w");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", |v| {
+        loaded(r"C:\w")(v) && v.places.len() > 1
+    });
+    open_home(cx, false);
+    refresh(cx);
+    side_menus::right_click(cx, "home-card USB Drive (E:)");
+    side_menus::pick(cx, &t!("sidebar.eject"));
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while cx.debug_bounds("toast-notice-action-0").is_none() {
+        assert!(Instant::now() < deadline, "the notice offers Retry");
         refresh(cx);
-        std::thread::sleep(Duration::from_millis(5));
+        std::thread::sleep(Duration::from_millis(20));
     }
+    let labels = view.read_with(cx, |v, _| {
+        v.notice
+            .actions
+            .iter()
+            .map(|a| a.label.to_string())
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(labels, [t!("toast.retry").into_owned()]);
 }

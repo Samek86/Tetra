@@ -185,6 +185,7 @@ fn reset_all_asks_keeps_the_users_lists_and_can_be_undone(cx: &mut TestAppContex
         s.sort_by = SortBy::Size;
         s.theme = ThemeMode::Dark;
         s.favorites = kept;
+        s.unify_favorites();
         s.shortcuts
             .insert("go_up".to_owned(), vec!["alt-u".to_owned()]);
     });
@@ -210,6 +211,7 @@ fn reset_all_asks_keeps_the_users_lists_and_can_be_undone(cx: &mut TestAppContex
         "every setting is back to its default"
     );
     assert_eq!(s.favorites, favorites, "the favorites stay");
+    assert_eq!(s.loose_favorites(), [PathBuf::from(r"C:\r")]);
     assert_eq!(s.shortcuts, shortcuts, "so do the shortcuts");
     assert_eq!(
         focused(cx),

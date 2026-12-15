@@ -1,17 +1,132 @@
-# Tetra does not publish signed releases. Upstream Arke used this workflow to minisign
-# binaries and publish GitHub artifact attestations. It does not run on tags or pushes,
-# and a manual run does not sign or upload anything.
+# Tetra releases are signed on the maintainer's machine, where the minisign secret key
+# lives; it never enters CI. To publish: build the exe, sign every asset with
+# `cargo xtask sign <file> <asset> <version>`, put the assets plus a manifest
+# (version=, target=, prerelease=, notes=) in release-assets/ on a
+# release-upload/<version> branch, and push it. This workflow verifies each
+# signature against the update key built into Tetra (the same check the updater
+# makes), creates the GitHub release from those exact files, and deletes the branch.
+# An unsigned or wrongly signed asset fails verification and nothing is published.
 name: release
 
 on:
-  workflow_dispatch:
+  push:
+    branches: ["release-upload/**"]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
-  unsigned:
+  publish-signed-assets:
     runs-on: ubuntu-latest
     steps:
-      - name: releases stay unsigned
-        run: echo "Tetra does not sign or publish from this workflow."
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: read the manifest
+        id: manifest
+        run: |
+          set -eu
+          # Parsed, never sourced: the manifest is data, and sourcing it would run whatever
+          # shell a line in it happened to contain, in a job that can write releases.
+          version='' target='' prerelease='' notes=''
+          while IFS='=' read -r key value || [ -n "$key" ]; do
+            case "$key" in
+              version) version=$value ;;
+              target) target=$value ;;
+              prerelease) prerelease=$value ;;
+              notes) notes=$value ;;
+              ''|'#'*) ;;
+              *) echo "::error::unknown manifest key: $key"; exit 1 ;;
+            esac
+          done < release-assets/manifest.env
+          case "$version" in
+            ''|*[!0-9A-Za-z.+-]*) echo "::error::bad version in manifest: $version"; exit 1 ;;
+          esac
+          case "$target" in
+            ''|*[!0-9A-Za-z._/-]*) echo "::error::bad target in manifest: $target"; exit 1 ;;
+          esac
+          case "$prerelease" in
+            true|false) ;;
+            *) echo "::error::prerelease must be true or false: $prerelease"; exit 1 ;;
+          esac
+          case "$notes" in
+            ''|*/*|*..*) echo "::error::notes must be a file name in release-assets: $notes"; exit 1 ;;
+          esac
+          {
+            echo "version=$version"
+            echo "target=$target"
+            echo "prerelease=$prerelease"
+            echo "notes=$notes"
+          } >> "$GITHUB_OUTPUT"
+      - name: verify every signature and checksum
+        env:
+          VERSION: ${{ steps.manifest.outputs.version }}
+        run: |
+          set -eu
+          cd release-assets
+          for sig in *.minisig; do
+            file="${sig%.minisig}"
+            cargo run -q -p xtask --manifest-path ../Cargo.toml -- \
+              verify "$PWD/$file" "$file" "$VERSION"
+          done
+          for sha in *.sha256; do
+            sha256sum -c "$sha"
+          done
+          # The updater needs the exe, its checksum and signature, and signed notes:
+          # fixed names, no version in them (the tag and the signatures carry it).
+          test -f "Tetra.exe"
+          test -f "Tetra.exe.sha256"
+          test -f "Tetra.exe.minisig"
+          test -f "notes.md"
+          test -f "notes.md.minisig"
+      - name: create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.manifest.outputs.version }}
+          TARGET: ${{ steps.manifest.outputs.target }}
+          PRERELEASE: ${{ steps.manifest.outputs.prerelease }}
+          NOTES: ${{ steps.manifest.outputs.notes }}
+        run: |
+          set -eu
+          args=(--title "Tetra $VERSION" --target "$TARGET"
+                --notes-file "release-assets/$NOTES")
+          if [ "$PRERELEASE" = "true" ]; then
+            args+=(--prerelease)
+          fi
+          assets=()
+          for file in release-assets/*; do
+            case "$file" in
+              */manifest.env|*/"$NOTES") ;;
+              *) assets+=("$file") ;;
+            esac
+          done
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            # The release already exists (republishing the same version, e.g. under new
+            # asset names): replace its assets with these verified ones and drop any
+            # asset that is not among them, then refresh the page text.
+            gh release upload "v$VERSION" "${assets[@]}" --clobber
+            keep=" ${assets[*]##*/} "
+            gh release view "v$VERSION" --json assets --jq '.assets[].name' |
+            while read -r name; do
+              case "$keep" in
+                *" $name "*) ;;
+                *) gh release delete-asset "v$VERSION" "$name" --yes ;;
+              esac
+            done
+            edit_args=(--title "Tetra $VERSION" --notes-file "release-assets/$NOTES")
+            if [ "$PRERELEASE" = "true" ]; then
+              edit_args+=(--prerelease)
+            else
+              edit_args+=(--prerelease=false)
+            fi
+            gh release edit "v$VERSION" "${edit_args[@]}"
+          else
+            gh release create "v$VERSION" "${assets[@]}" "${args[@]}"
+          fi
+      # Through the API with the job token, not git: the checkout above keeps no
+      # credentials on disk for the steps that handle the uploaded files.
+      - name: delete the upload branch
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$GITHUB_REF_NAME"

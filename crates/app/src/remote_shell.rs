@@ -21,7 +21,7 @@ use std::time::{Duration, SystemTime};
 use arke_core::failure::FailReason;
 use arke_core::remote::RemoteUrl;
 use arke_core::{Entry, EntryKind};
-use arke_remote::{RemoteError, Remotes, TransferSink};
+use arke_remote::{RemoteError, Remotes, ServerReason, TransferSink};
 use parking_lot::Mutex;
 use rust_i18n::t;
 
@@ -46,7 +46,9 @@ fn remote(path: &Path) -> Option<RemoteUrl> {
 struct Sink<'a>(&'a OpProgress);
 
 impl TransferSink for Sink<'_> {
+    /// Asked before each item and between the pieces of a transfer: a paused job waits here.
     fn cancelled(&self) -> bool {
+        self.0.wait_if_paused();
         self.0.cancel.load(Ordering::Relaxed)
     }
     fn add_bytes(&self, n: u64) {
@@ -317,6 +319,13 @@ impl VirtualItem {
 
 /// An item given, and the part of [`Listing::items`] it is.
 #[derive(Debug)]
+#[cfg_attr(
+    all(not(windows), not(test)),
+    expect(
+        dead_code,
+        reason = "virtual files for other programs are Windows only (#529)"
+    )
+)]
 pub(crate) struct Top {
     pub(crate) url: RemoteUrl,
     /// The item as it was given (the path the panes show it under).
@@ -334,11 +343,25 @@ pub(crate) struct Listing {
     /// Per item: a program read all of its bytes (folders: from the start).
     read: Vec<std::sync::atomic::AtomicBool>,
     /// A program said it moved the items (a cut): each original goes once it is read in full.
+    #[cfg_attr(
+        all(not(windows), not(test)),
+        expect(
+            dead_code,
+            reason = "virtual files for other programs are Windows only (#529)"
+        )
+    )]
     moved_out: std::sync::atomic::AtomicBool,
     /// Per top: its original was handed over for deletion already.
     taken: Vec<std::sync::atomic::AtomicBool>,
 }
 
+#[cfg_attr(
+    all(not(windows), not(test)),
+    expect(
+        dead_code,
+        reason = "virtual files for other programs are Windows only (#529)"
+    )
+)]
 impl Listing {
     /// A program read all of item `index`.
     pub(crate) fn mark_read(&self, index: usize) {
@@ -482,6 +505,13 @@ pub(crate) struct RemoteItems {
     /// The items given (remote paths), in order.
     pub(crate) sources: Vec<PathBuf>,
     /// Cut: a program that moves them may have the originals deleted.
+    #[cfg_attr(
+        all(not(windows), not(test)),
+        expect(
+            dead_code,
+            reason = "virtual files for other programs are Windows only (#529)"
+        )
+    )]
     pub(crate) cut: bool,
     listing: Mutex<Option<Arc<Listing>>>,
 }
@@ -513,8 +543,93 @@ impl RemoteItems {
     }
 
     /// The listing if it is made already; never waits.
+    #[cfg_attr(
+        all(not(windows), not(test)),
+        expect(
+            dead_code,
+            reason = "virtual files for other programs are Windows only (#529)"
+        )
+    )]
     pub(crate) fn listed(&self) -> Option<Arc<Listing>> {
         self.listing.try_lock().and_then(|slot| slot.clone())
+    }
+}
+
+/// What is said about remote items downloaded for a program they were dropped on, which only
+/// takes files with a path (#1433).
+#[cfg_attr(
+    not(windows),
+    expect(dead_code, reason = "drags of remote items are Windows only (#529)")
+)]
+pub(crate) enum DropCopy {
+    /// The download started; the progress can cancel it.
+    Started(Arc<OpProgress>),
+    Ended(Result<OpOutcome, ShellError>),
+}
+
+#[cfg_attr(
+    not(windows),
+    expect(dead_code, reason = "drags of remote items are Windows only (#529)")
+)]
+impl RemoteItems {
+    /// A new staging folder and where the items' copies go in it; `None` without a listing or the
+    /// folder.
+    pub(crate) fn drop_places(&self) -> Option<(PathBuf, Vec<PathBuf>)> {
+        let listing = self.listed()?;
+        let dir = stage_dir(&self.remotes)
+            .inspect_err(|err| log::warn!("no staging folder for a drop: {err}"))
+            .ok()?;
+        let paths = listing
+            .tops
+            .iter()
+            .filter(|top| !top.range.is_empty())
+            .filter_map(|top| listing.items.get(top.range.start))
+            .map(|item| dir.join(&item.rel))
+            .collect();
+        Some((dir, paths))
+    }
+
+    /// Whether the items can be downloaded for a program that wants files: something is there,
+    /// and no more than a file opened from a server may have.
+    pub(crate) fn fit_a_drop(&self) -> bool {
+        self.listed().is_some_and(|listing| {
+            let bytes: u64 = listing.items.iter().filter_map(|item| item.size).sum();
+            !listing.items.is_empty() && bytes <= OPEN_MAX
+        })
+    }
+
+    /// Downloads the items to `paths` (from [`Self::drop_places`]). Background thread.
+    pub(crate) fn download_for_drop(
+        &self,
+        paths: &[PathBuf],
+        progress: &OpProgress,
+    ) -> Result<(), RemoteError> {
+        let listing = self.listed().ok_or(RemoteError::NotFound)?;
+        let sink = Sink(progress);
+        let bytes = listing.items.iter().filter_map(|item| item.size).sum();
+        sink.add_total(bytes);
+        let tops = listing.tops.iter().filter(|top| !top.range.is_empty());
+        for (top, path) in tops.zip(paths) {
+            for index in top.range.clone() {
+                let item = &listing.items[index];
+                if sink.cancelled() {
+                    return Err(RemoteError::Cancelled);
+                }
+                // `rel` starts with the name `path` ends with.
+                let below = item.rel.split_once('\\').map_or("", |(_, below)| below);
+                let place = if below.is_empty() {
+                    path.clone()
+                } else {
+                    path.join(below)
+                };
+                match &item.url {
+                    None => std::fs::create_dir_all(&place)?,
+                    Some(url) => self.remotes.download_file(url, &place, &sink)?,
+                }
+                sink.item_done();
+            }
+        }
+        Ok(())
     }
 }
 
@@ -704,7 +819,7 @@ impl arke_remote::dav::Transport for NoHttp {
         _: &mut dyn std::io::Write,
         _: arke_remote::dav::Progress<'_>,
     ) -> Result<u16, RemoteError> {
-        Err(RemoteError::Server("HTTP is unavailable".into()))
+        Err(RemoteError::Server(ServerReason::HttpUnavailable))
     }
 }
 
@@ -728,14 +843,28 @@ pub(crate) fn start(
         transport,
         portable: Arc::new(crate::platform::sys::SystemPortable::new()),
     });
+    let mut places = Vec::new();
     for place in &store.read(cx).settings.remote_places {
         if let Some(url) = remote(&place.url) {
             remotes.set_key_file(&url, place.key_file.clone());
+            places.push(url);
         }
     }
+    // Passwords saved by host alone, before 0.12.3, go under their location's name.
+    crate::explorer::spawn_thread("remote-saved-passwords", move || {
+        use arke_remote::creds::SecretStore as _;
+        crate::platform::sys::SystemSecrets.adopt_host_passwords(&places);
+    });
     for origin in &store.read(cx).settings.insecure_http {
         if let Some(url) = remote(Path::new(origin)) {
             remotes.set_insecure_allowed(&url, true);
+        }
+    }
+    for (origin, servers) in &store.read(cx).settings.dav_redirects {
+        if let Some(url) = remote(Path::new(origin)) {
+            for server in servers {
+                remotes.set_redirect_allowed(&url, server, true);
+            }
         }
     }
     let cache = remotes.cache_dir().to_path_buf();
@@ -760,6 +889,13 @@ static CHANGED: std::sync::OnceLock<flume::Sender<PathBuf>> = std::sync::OnceLoc
 /// A remote folder changed outside Arke's own operations: a program moved cut items out of it
 /// (#529). Servers send no change notifications, so the panes showing it relist, as after an
 /// operation of Arke's. Any thread.
+#[cfg_attr(
+    not(windows),
+    expect(
+        dead_code,
+        reason = "virtual files for other programs are Windows only (#529)"
+    )
+)]
 pub(crate) fn changed_elsewhere(folder: PathBuf) {
     if let Some(changed) = CHANGED.get() {
         let _ = changed.send(folder);
@@ -782,6 +918,23 @@ pub(crate) fn revoke_insecure_http(remotes: &Remotes, path: &Path, cx: &mut gpui
     let origin = url.origin();
     crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
         s.update(|st| st.set_insecure_http(&origin, false), cx);
+    });
+}
+
+/// Lets the location of `path` be sent on to `server` from now on, as the user agreed (#381):
+/// followed without the sign-in, and remembered in the settings.
+pub(crate) fn allow_redirect(remotes: &Remotes, path: &Path, server: &str, cx: &mut gpui::App) {
+    let Some(url) = remote(path) else {
+        return;
+    };
+    remotes.set_redirect_allowed(&url, server, true);
+    let origin = url.origin();
+    log::info!(
+        "redirects from {} allowed to {server}",
+        arke_remote::redirect::shown_server(&origin)
+    );
+    crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+        s.update(|st| st.set_dav_redirect(&origin, server, true), cx);
     });
 }
 
@@ -1165,7 +1318,11 @@ impl Shell for RemoteShell {
         match remote(path) {
             // A downloaded copy has no folder to step through.
             Some(url) => {
-                let local = self.remotes.fetch(&url, OPEN_MAX)?;
+                let local = self.remotes.fetch(&url, OPEN_MAX).map_err(|e| match e {
+                    // The user is asked before it goes on there (#381, #1404).
+                    RemoteError::Elsewhere(server) => ShellError::Elsewhere(server),
+                    other => ShellError::from(std::io::Error::from(other)),
+                })?;
                 self.inner.open(&local, None)
             }
             None => self.inner.open(path, sort),
@@ -1180,6 +1337,9 @@ impl Shell for RemoteShell {
     }
     fn format_time(&self, time: SystemTime) -> String {
         self.inner.format_time(time)
+    }
+    fn format_time_long(&self, time: SystemTime) -> String {
+        self.inner.format_time_long(time)
     }
     fn format_time_short(&self, time: SystemTime) -> String {
         self.inner.format_time_short(time)
@@ -1253,13 +1413,30 @@ impl Shell for RemoteShell {
         }
         self.inner.drag_out(paths, offers, image, after_lost_press)
     }
+    fn start_drag_out(
+        &self,
+        paths: &[PathBuf],
+        offers: crate::shell::DragOffers,
+        after_lost_press: bool,
+        window: &mut gpui::Window,
+        cx: &mut gpui::App,
+    ) -> Option<flume::Receiver<DragOutEnd>> {
+        // As `drag_out`: remote items go as virtual files, which only `drag_out_remote` has.
+        if paths.iter().any(|p| remote(p).is_some()) {
+            return None;
+        }
+        self.inner
+            .start_drag_out(paths, offers, after_lost_press, window, cx)
+    }
     fn drag_out_remote(
         &self,
         items: &Arc<RemoteItems>,
         image: Option<&DragImage>,
         after_lost_press: bool,
+        copies: &flume::Sender<DropCopy>,
     ) -> Result<DragOutEnd, ShellError> {
-        self.inner.drag_out_remote(items, image, after_lost_press)
+        self.inner
+            .drag_out_remote(items, image, after_lost_press, copies)
     }
     fn escape_pressed(&self) -> bool {
         self.inner.escape_pressed()
@@ -1289,7 +1466,7 @@ impl Shell for RemoteShell {
         undo: &Undo,
         owner: Option<WindowRef>,
         progress: &Arc<OpProgress>,
-    ) -> Result<OpOutcome, ShellError> {
+    ) -> (Result<OpOutcome, ShellError>, Option<Undo>) {
         self.inner.undo_tracked(undo, owner, progress)
     }
     fn recycle_bin(
@@ -1408,6 +1585,9 @@ impl Shell for RemoteShell {
     fn type_icon(&self, ext: &str, px: u32) -> Option<arke_core::thumbs::Thumbnail> {
         self.inner.type_icon(ext, px)
     }
+    fn app_icon(&self, ext: &str, px: u32) -> Option<arke_core::thumbs::Thumbnail> {
+        self.inner.app_icon(ext, px)
+    }
     fn video_thumbnail(
         &self,
         path: &Path,
@@ -1417,6 +1597,9 @@ impl Shell for RemoteShell {
             return Ok(None);
         }
         self.inner.video_thumbnail(path, max_side)
+    }
+    fn device_thumbnail(&self, path: &Path) -> Result<Option<Vec<u8>>, ShellError> {
+        remote(path).map_or(Ok(None), |url| Ok(self.remotes.thumbnail(&url)?))
     }
     fn media_details(
         &self,
@@ -1454,6 +1637,10 @@ impl Shell for RemoteShell {
             return Err(ShellError::NotOnRemote);
         }
         self.inner.shell_menu(paths, background, extended)
+    }
+    fn has_shell_menu(&self, items: &[(PathBuf, bool)], background: bool) -> bool {
+        items.iter().all(|(p, _)| remote(p).is_none())
+            && self.inner.has_shell_menu(items, background)
     }
     fn shell_menu_prefetch(&self) -> bool {
         self.inner.shell_menu_prefetch()
@@ -1651,6 +1838,34 @@ impl Shell for RemoteShell {
     fn eject_drive(&self, root: &Path) -> Result<(), ShellError> {
         self.inner.eject_drive(root)
     }
+    fn eject_with_windows(&self, root: &Path) -> Result<(), ShellError> {
+        self.inner.eject_with_windows(root)
+    }
+    fn is_drive_locked(&self, root: &Path) -> bool {
+        remote(root).is_none() && self.inner.is_drive_locked(root)
+    }
+    fn unlock_drive(&self, root: &Path) -> Result<bool, ShellError> {
+        if remote(root).is_some() {
+            return Err(ShellError::NotOnRemote);
+        }
+        self.inner.unlock_drive(root)
+    }
+    fn folder_access(&self, path: &Path) -> crate::shell::FolderAccess {
+        // Servers and phones have permissions of their own.
+        if remote(path).is_some() {
+            return crate::shell::FolderAccess::NotDenied;
+        }
+        self.inner.folder_access(path)
+    }
+    fn grant_folder_access(&self, path: &Path) -> Result<crate::shell::AccessGrant, ShellError> {
+        if remote(path).is_some() {
+            return Err(ShellError::NotOnRemote);
+        }
+        self.inner.grant_folder_access(path)
+    }
+    fn ejects_with_windows(&self) -> bool {
+        self.inner.ejects_with_windows()
+    }
     fn format_drive(&self, root: &Path, owner: Option<WindowRef>) -> Result<(), ShellError> {
         if remote(root).is_some() {
             return Err(ShellError::NotOnRemote);
@@ -1692,6 +1907,12 @@ impl Shell for RemoteShell {
             return Err(ShellError::NotOnRemote);
         }
         self.inner.open_terminal(dir)
+    }
+    fn open_terminal_admin(&self, dir: &Path) -> Result<(), ShellError> {
+        if remote(dir).is_some() {
+            return Err(ShellError::NotOnRemote);
+        }
+        self.inner.open_terminal_admin(dir)
     }
     fn run_in(&self, command_line: &str, dir: &Path) -> Result<(), ShellError> {
         if remote(dir).is_some() {
@@ -2100,6 +2321,7 @@ pub(crate) mod tests {
     /// At start, old staging folders and old downloads go; recent ones, a download open in a
     /// program and folders Arke doesn't make stay (#529).
     #[test]
+    #[cfg_attr(not(windows), ignore = "Windows creation times and sharing modes")]
     fn old_copies_are_pruned_and_recent_or_open_ones_kept() {
         let dir = tempfile::Builder::new()
             .prefix("arke-prune-test-")

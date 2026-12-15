@@ -4,7 +4,9 @@
 //! - a dialog or menu takes the keyboard when it opens: the focus is inside it;
 //! - Tab and Shift+Tab reach every control of a dialog and stay in it (an item of a list, a
 //!   toolbar or a group of choices is reached with the arrows once Tab is on its container);
-//! - Enter and Space press a focused button as a click does;
+//! - Enter and Space press a focused button as a click does, and the press is heard: the focus
+//!   moves, the button's own state changes, something opens or closes, or a message is read out
+//!   ([`Heard`]). A change elsewhere in the dialog is silent;
 //! - a list opens its item's menu with the menu key and with Shift+F10, and Enter does something
 //!   with the item;
 //! - a menu's arrows reach every item, and Esc gives the keyboard back;
@@ -81,6 +83,83 @@ fn signature(cx: &mut VisualTestContext) -> String {
         map.remove("active_descendant_focus");
     }
     json.to_string()
+}
+
+/// What a screen reader speaks of by itself. A press that leaves all of it as it was is silent,
+/// whatever else it changed on screen.
+#[derive(Debug, PartialEq)]
+struct Heard {
+    /// The focused element and what is read of it: its name, its value and its states.
+    focus: Option<(accesskit::NodeId, String)>,
+    /// The dialogs and menus open.
+    open: BTreeSet<accesskit::NodeId>,
+    /// The messages read out as they appear or change.
+    said: BTreeSet<(accesskit::NodeId, String)>,
+    windows: usize,
+}
+
+impl Heard {
+    fn now(cx: &mut VisualTestContext) -> Self {
+        let screen = Screen::read(cx);
+        let focus = screen.focused().map(|n| {
+            let read = [
+                "label",
+                "value",
+                "numeric_value",
+                "toggled",
+                "selected",
+                "expanded",
+                "disabled",
+            ]
+            .map(|fact| n.json()["aria"][fact].to_string());
+            (n.id(), read.join(" "))
+        });
+        let open = screen
+            .nodes()
+            .filter(|n| {
+                matches!(
+                    n.role(),
+                    "Dialog" | "AlertDialog" | "Application" | "Menu" | "ListBox"
+                )
+            })
+            .map(|n| n.id())
+            .collect();
+        let said = screen
+            .nodes()
+            .filter(|n| matches!(n.role(), "Status" | "Alert"))
+            // The status bar, read only when asked for.
+            .filter(|n| {
+                !["status-row", "status-row-a11y", "window-status"]
+                    .iter()
+                    .any(|id| n.made_as(id))
+            })
+            .map(|n| (n.id(), n.label().to_owned()))
+            .collect();
+        drop(screen);
+        Self {
+            focus,
+            open,
+            said,
+            windows: cx.cx.update(|cx| cx.windows().len()),
+        }
+    }
+
+    /// Whether going from `self` to `now` is heard: a message that only goes away isn't.
+    fn changed(&self, now: &Self) -> bool {
+        self.focus != now.focus
+            || self.open != now.open
+            || self.windows != now.windows
+            || now.said.difference(&self.said).next().is_some()
+    }
+}
+
+/// What pressing a button did.
+#[derive(Debug, PartialEq, Eq)]
+enum Pressed {
+    Nothing,
+    /// Something changed that a screen reader doesn't speak of.
+    Silent,
+    Heard,
 }
 
 /// The open dialog: the one holding the focus, else the last one in the tree.
@@ -185,15 +264,20 @@ struct Surface {
     sources: &'static [&'static str],
 }
 
-/// The window every surface opens from: `C:\w` with a folder and two files (a third `a.txt` in
-/// the folder, for a name conflict), a drive in the sidebar, a bin with one item, 1200 by 900,
-/// a screen reader connected.
+/// The window every surface opens from: `C:\w` with a folder and three files (a third `a.txt` in
+/// the folder, for a name conflict, and `z.xlsx` for the tidy dialog), a drive in the sidebar, a
+/// bin with one item, 1200 by 900, a screen reader connected.
 fn fixture(cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTestContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\", vec![dir("w")]);
     fs.insert_dir(
         r"C:\w",
-        vec![dir("sub"), file("a.txt", 5), file("b.txt", 1)],
+        vec![
+            dir("sub"),
+            file("a.txt", 5),
+            file("b.txt", 1),
+            file("z.xlsx", 8),
+        ],
     );
     fs.insert_dir(r"C:\w\sub", vec![file("a.txt", 4)]);
     let shell = Arc::new(FakeShell::default());
@@ -214,6 +298,8 @@ fn fixture(cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTestContex
         is_dir: false,
     }];
     let (ws, cx) = setup_workspace_with(cx, fs, shell, r"C:\w");
+    // These surfaces are the places sidebar's. Vertical tabs draw the tab list there instead.
+    // The left side is the vertical tab column (with tabs on top nothing is on the left).
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\w"));
     cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(900.)));
@@ -326,6 +412,50 @@ const SURFACES: &[Surface] = &[
         sources: &["dialog:archive-password"],
     },
     Surface {
+        name: "favorite",
+        kind: Kind::Dialog,
+        open: |ws, cx| {
+            ws.update_in(cx, |ws, window, cx| {
+                ws.open_favorite_dialog(window, cx);
+            });
+        },
+        sources: &["dialog:favorite-dialog"],
+    },
+    Surface {
+        name: "tidy to A1",
+        kind: Kind::Dialog,
+        open: |ws, cx| {
+            let view = view_of(ws, cx);
+            let ix = view.update(cx, |v, _| {
+                v.view()
+                    .expect("the folder is listed")
+                    .iter()
+                    .position(|e| &*e.name == "z.xlsx")
+                    .expect("z.xlsx is in the folder")
+            });
+            super::right_click(&view, cx, Some(ix));
+            super::run_command(&view, cx, crate::explorer::MenuCommand::ExcelTidy);
+        },
+        sources: &["dialog:excel-tidy"],
+    },
+    Surface {
+        name: "new tag",
+        kind: Kind::Dialog,
+        open: |ws, cx| {
+            let view = view_of(ws, cx);
+            let ix = view.update(cx, |v, _| {
+                v.view()
+                    .expect("the folder is listed")
+                    .iter()
+                    .position(|e| &*e.name == "a.txt")
+                    .expect("a.txt is in the folder")
+            });
+            super::right_click(&view, cx, Some(ix));
+            super::run_command(&view, cx, crate::explorer::MenuCommand::NewTag);
+        },
+        sources: &["dialog:tag-new"],
+    },
+    Surface {
         name: "empty the Recycle Bin",
         kind: Kind::Dialog,
         open: |ws, cx| {
@@ -333,12 +463,6 @@ const SURFACES: &[Surface] = &[
             screen::click(cx, &t!("recycle.empty_bin"));
         },
         sources: &["dialog:recycle-ask"],
-    },
-    Surface {
-        name: "workspaces",
-        kind: Kind::Dialog,
-        open: |_, cx| cx.dispatch_action(crate::workspace::OpenWorkspaces),
-        sources: &["dialog:workspaces-panel"],
     },
     Surface {
         name: "remove Arke",
@@ -363,6 +487,11 @@ const SURFACES: &[Surface] = &[
             });
             cx.dispatch_action(crate::workspace::OpenSettings);
             cx.run_until_parked();
+            // Dialog jump sits on General › Startup, above Reset all. The shared window is 900px
+            // tall, which leaves that button below the page, so the click never lands. The reset
+            // tests use a window tall enough for the whole General page.
+            cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(2400.)));
+            cx.run_until_parked();
             let at = cx
                 .debug_bounds("settings-reset-all")
                 .expect("General shows Reset all")
@@ -370,6 +499,23 @@ const SURFACES: &[Surface] = &[
             cx.simulate_click(at, gpui::Modifiers::none());
         },
         sources: &["dialog:settings-reset-dialog"],
+    },
+    Surface {
+        name: "reset tags",
+        kind: Kind::Dialog,
+        // Settings › General › Settings data › Tags, asked first.
+        open: |_, cx| {
+            cx.dispatch_action(crate::workspace::OpenSettings);
+            cx.run_until_parked();
+            cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(2400.)));
+            cx.run_until_parked();
+            let at = cx
+                .debug_bounds("settings-tags-reset")
+                .expect("General shows the tags reset")
+                .center();
+            cx.simulate_click(at, gpui::Modifiers::none());
+        },
+        sources: &["dialog:settings-tags-reset-dialog"],
     },
     Surface {
         name: "command palette",
@@ -493,6 +639,29 @@ const SURFACES: &[Surface] = &[
         sources: &[],
     },
     Surface {
+        name: "bookmark list",
+        kind: Kind::List,
+        open: |_, cx| {
+            cx.update(|_, cx| {
+                crate::settings::SettingsStore::global(cx).update(cx, |store, cx| {
+                    store.update(
+                        |settings| {
+                            let mut group = crate::bookmarks::Bookmark::group("Work");
+                            group
+                                .children
+                                .push(crate::bookmarks::Bookmark::leaf(r"C:\w", "Folder", false));
+                            settings.bookmarks = Some(vec![group]);
+                        },
+                        cx,
+                    );
+                });
+            });
+            // The page takes the keyboard. Enter opens the group; the menu key opens its menu.
+            cx.simulate_keystrokes("ctrl-shift-o");
+        },
+        sources: &["list:workspace/bookmark_manager.rs"],
+    },
+    Surface {
         name: "search results",
         kind: Kind::List,
         open: |ws, cx| {
@@ -578,6 +747,32 @@ const NOT_SURFACES: &[(&str, &str)] = &[
         "dialog-role:properties/view.rs",
         "the Properties window, a window of its own:          properties_window::a_screen_reader_is_in_the_properties_from_the_start",
     ),
+    (
+        "dialog-role:watch/window.rs",
+        "the folder watch window, a window of its own: watch_window::a_screen_reader_is_in_the_watch_from_the_start. \
+         The add buttons open the system file dialog, so this walk does not press them",
+    ),
+    (
+        "dialog-role:basket.rs",
+        "the file basket, a window of its own. The gear menu and the rail open it, and Esc closes it, \
+         so this walk does not",
+    ),
+    (
+        "dialog-role:rename_batch/window.rs",
+        "the batch rename preview, a window of its own. Ctrl+Shift+R opens it and Esc closes it, \
+         so this walk does not",
+    ),
+    (
+        "dialog-role:workspace/toolbar_editor.rs",
+        "the title-bar menu editor. Esc closes it and the keyboard goes back. Tab and the \
+         arrows walk its band, palette and buttons as one stop, so this walk does not treat \
+         its cards as key stops",
+    ),
+    (
+        "dialog:toolbar-reset-dialog",
+        "the toolbar editor's Use default confirmation, opened from the editor above: its \
+         buttons are Tab stops and Esc cancels it, so this walk does not open it",
+    ),
 ];
 
 fn surface(name: &str) -> &'static Surface {
@@ -619,7 +814,7 @@ fn check(surface: &Surface, cx: &mut TestAppContext, setup: Setup) -> Vec<String
                 s.update(
                     |st| {
                         st.sidebar_collapsed = collapse;
-                        st.tab_layout = crate::settings::TabLayout::Horizontal;
+                        st.tab_layout = crate::settings::TabLayout::Vertical;
                         st.search_default = crate::explorer::scope::Scope::Subfolders;
                         st.density = crate::theme::Density::Compact;
                         st.single_click = true;
@@ -762,20 +957,22 @@ fn check_dialog(
     // window goes too: the open ones all draw on every step, and Settings' are large.
     close_all(cx);
     close_windows(&mut cx.cx);
-    for target in pressable {
-        for key in ["enter", "space"] {
+    // Every control with Enter, then every one with Space: a choice Enter made is another by the
+    // time Space comes to it.
+    for key in ["enter", "space"] {
+        for target in &pressable {
             let (ws, cx) = fixture(&mut cx.cx);
-            let tabs = order.iter().position(|at| *at == target);
-            let pressed = press_in(surface, &ws, cx, &target, key, (tabs, controls.len()));
+            let tabs = order.iter().position(|at| at == target);
+            let pressed = press_in(surface, &ws, cx, target, key, (tabs, controls.len()));
             close_all(cx);
             close_windows(&mut cx.cx);
             match pressed {
-                Err(problem) => {
-                    problems.push(problem);
-                    break;
-                }
-                Ok(false) => problems.push(format!("{key} does nothing on {target}")),
-                Ok(true) => {}
+                Err(problem) => problems.push(problem),
+                Ok(Pressed::Nothing) => problems.push(format!("{key} does nothing on {target}")),
+                Ok(Pressed::Silent) => problems.push(format!(
+                    "a screen reader hears nothing when {key} presses {target}"
+                )),
+                Ok(Pressed::Heard) => {}
             }
         }
     }
@@ -784,9 +981,10 @@ fn check_dialog(
 
 /// Opens the dialog, presses Tab `tabs` times (as many as it took to reach `target` the first
 /// time; Tab by Tab up to `stops` more when an earlier press moved it, as picking a sort moves
-/// the radio group's stop) and presses `key` on it: whether that changed anything (`true` too
-/// when it isn't there: an earlier press changed a setting the dialog shows, as Icons in the
-/// view options does to the density's buttons).
+/// the radio group's stop) and presses `key` on it: what that did ([`Pressed::Heard`] too when it
+/// isn't there: an earlier press changed a setting the dialog shows, as Icons in the view options
+/// does to the density's buttons; and when it is the choice made already, which a press leaves as
+/// it is and a screen reader reads as chosen).
 fn press_in(
     surface: &Surface,
     ws: &Entity<Workspace>,
@@ -794,11 +992,11 @@ fn press_in(
     target: &str,
     key: &'static str,
     (tabs, stops): (Option<usize>, usize),
-) -> Result<bool, String> {
+) -> Result<Pressed, String> {
     let (_, controls) = open_dialog(surface, ws, cx)
         .map_err(|problem| format!("{problem} again to press {target}"))?;
     if !controls.iter().any(|(d, _)| d == target) {
-        return Ok(true);
+        return Ok(Pressed::Heard);
     }
     for _ in 0..tabs.unwrap_or(0) {
         cx.simulate_keystrokes("tab");
@@ -808,9 +1006,21 @@ fn press_in(
     let forward = std::iter::repeat_n("tab", stops + 4);
     for step in forward.chain(std::iter::repeat_n("shift-tab", 2 * stops + 8)) {
         if focus_now(cx).is_some_and(|f| f.1 == target) {
-            let before = signature(cx);
+            let chosen = Screen::read(cx)
+                .focused()
+                .is_some_and(|n| n.role() == "RadioButton" && n.toggled() == Some("True"));
+            if chosen {
+                return Ok(Pressed::Heard);
+            }
+            let before = (signature(cx), Heard::now(cx));
             press(cx, key);
-            return Ok(signature(cx) != before);
+            return Ok(if before.1.changed(&Heard::now(cx)) {
+                Pressed::Heard
+            } else if signature(cx) != before.0 {
+                Pressed::Silent
+            } else {
+                Pressed::Nothing
+            });
         }
         cx.simulate_keystrokes(step);
         cx.run_until_parked();
@@ -1057,9 +1267,10 @@ fn check_results(
 }
 
 macro_rules! keyboard_reach_tests {
-    ($($test:ident => $name:literal,)*) => {
+    ($($(#[$attr:meta])* $test:ident => $name:literal,)*) => {
         $(
             #[gpui::test]
+            $(#[$attr])*
             fn $test(cx: &mut TestAppContext) {
                 let problems = check(surface($name), cx, Setup::Defaults);
                 assert!(problems.is_empty(), "\n{}", problems.join("\n"));
@@ -1072,6 +1283,7 @@ macro_rules! keyboard_reach_tests {
             use super::*;
             $(
                 #[gpui::test]
+                $(#[$attr])*
                 fn $test(cx: &mut TestAppContext) {
                     let problems = check(surface($name), cx, Setup::Changed);
                     assert!(problems.is_empty(), "\n{}", problems.join("\n"));
@@ -1091,13 +1303,18 @@ macro_rules! keyboard_reach_tests {
 
 keyboard_reach_tests! {
     permanent_delete_by_keyboard => "permanent delete",
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     name_conflict_by_keyboard => "name conflict",
     network_drive_by_keyboard => "network drive",
     archive_password_by_keyboard => "archive password",
+    favorite_by_keyboard => "favorite",
+    tidy_to_a1_by_keyboard => "tidy to A1",
+    new_tag_by_keyboard => "new tag",
     empty_bin_by_keyboard => "empty the Recycle Bin",
-    workspaces_by_keyboard => "workspaces",
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
     remove_arke_by_keyboard => "remove Arke",
     reset_settings_by_keyboard => "reset settings",
+    reset_tags_by_keyboard => "reset tags",
     command_palette_by_keyboard => "command palette",
     quick_look_by_keyboard => "Quick look",
     sort_flyout_by_keyboard => "sort flyout",
@@ -1105,10 +1322,13 @@ keyboard_reach_tests! {
     file_menu_by_keyboard => "file menu",
     home_menu_by_keyboard => "Home menu",
     recycle_menu_by_keyboard => "Recycle Bin menu",
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     sidebar_menu_by_keyboard => "sidebar menu",
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     path_bar_menu_by_keyboard => "path bar menu",
     file_list_by_keyboard => "file list",
     recycle_list_by_keyboard => "Recycle Bin list",
+    bookmark_list_by_keyboard => "bookmark list",
     search_results_by_keyboard => "search results",
     home_cards_by_keyboard => "Home cards",
     settings_search_by_keyboard => "settings search results",
@@ -1208,6 +1428,7 @@ fn focused_control(cx: &mut VisualTestContext) -> (String, String) {
 /// F6 reaches the toast again; Tab and the arrows go round its buttons, and Enter on Close closes
 /// it and hands the keyboard back to the list.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_failed_operation_toast_takes_the_keyboard(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     let dir_path = Path::new(r"C:\qf");

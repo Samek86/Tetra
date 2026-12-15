@@ -10,11 +10,54 @@
 //! [`jpeg_candidates`]). Camera raw files are TIFF files with their own signatures (Olympus `IIRO`,
 //! Panasonic `IIU`), which are read the same way.
 
+/// When a photo was taken, as EXIF wrote it; displayed in the UI language's date order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TakenAt {
+    /// The day, when it parses as one.
+    pub date: Option<CaptureDate>,
+    /// Hour and minute, when written and in range.
+    pub time: Option<(u8, u8)>,
+    /// The raw text, shown only when nothing parses.
+    pub raw: String,
+}
+
+impl TakenAt {
+    fn parse(raw: &str) -> Self {
+        let date = CaptureDate::parse(raw);
+        let time = (|| {
+            let hour: u8 = raw.get(11..13)?.parse().ok()?;
+            let minute: u8 = raw.get(14..16)?.parse().ok()?;
+            (hour < 24 && minute < 60).then_some((hour, minute))
+        })();
+        Self {
+            date,
+            time,
+            raw: raw.trim().to_owned(),
+        }
+    }
+
+    /// `2026/05/01 13:22` in English/Japanese/Korean/Chinese, `01.05.2026 13:22` in
+    /// German/Russian, `01/05/2026 13:22` in Spanish/French/Portuguese.
+    #[must_use]
+    pub fn display(&self, format: &crate::locale_format::LocaleFormat) -> String {
+        match (self.date, self.time) {
+            (Some(d), Some((h, m))) => {
+                format!(
+                    "{} {h:02}:{m:02}",
+                    format.date(i32::from(d.year), u32::from(d.month), u32::from(d.day))
+                )
+            }
+            (Some(d), None) => format.date(i32::from(d.year), u32::from(d.month), u32::from(d.day)),
+            _ => self.raw.clone(),
+        }
+    }
+}
+
 /// Formatted capture info for the preview.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PhotoInfo {
-    /// "2026-05-01 13:22"
-    pub taken: Option<String>,
+    /// When it was taken; call `display` with the UI language's conventions.
+    pub taken: Option<TakenAt>,
     /// "Apple iPhone 15 Pro"
     pub camera: Option<String>,
     /// Lens model, e.g. "iPhone 15 Pro back camera 6.86mm f/1.78".
@@ -285,7 +328,7 @@ pub fn parse(raw: &[u8]) -> Option<PhotoInfo> {
     };
     let taken = find(&exif, DATE_TAKEN)
         .and_then(|f| tiff.ascii(f))
-        .map(|d| format_date(&d));
+        .map(|d| TakenAt::parse(&d));
     let lens = find(&exif, LENS_MODEL).and_then(|f| tiff.ascii(f));
 
     let mut parts: Vec<String> = Vec::new();
@@ -399,17 +442,23 @@ pub fn jpeg_candidates(head: &[u8]) -> Vec<(u64, u64)> {
     out
 }
 
-/// "2026:05:01 13:22:10" -> "2026-05-01 13:22"
-fn format_date(raw: &str) -> String {
-    let mut out = raw.to_owned();
-    if raw.len() >= 10 && raw.as_bytes()[4] == b':' && raw.as_bytes()[7] == b':' {
-        out.replace_range(4..5, "-");
-        out.replace_range(7..8, "-");
-    }
-    if out.len() >= 16 && out.is_char_boundary(16) {
-        out.truncate(16);
-    }
-    out
+/// The small JPEG a photo's EXIF block carries as its thumbnail (IFD1's `JPEGInterchangeFormat`
+/// and its length, about 160 px on its long side from cameras and phones), as bytes of `raw` (the
+/// block, its `Exif\0\0` prefix skipped or not). Only the directory after IFD0 is looked at, as
+/// EXIF has it. `None` when there is none, or its place lies outside `raw` (a damaged block, or
+/// one cut short) or doesn't start like a JPEG.
+pub fn preview_jpeg(raw: &[u8]) -> Option<&[u8]> {
+    let tiff = Tiff::open(raw)?;
+    let ifd1 = tiff.next_ifd(tiff.first_ifd()?)?;
+    let fields = tiff.ifd(ifd1);
+    let value = |tag: u16| {
+        find(&fields, tag)
+            .and_then(|f| tiff.short(f))
+            .and_then(|v| usize::try_from(v).ok())
+    };
+    let (at, len) = (value(JPEG_OFFSET)?, value(JPEG_LENGTH)?);
+    let jpeg = tiff.data.get(at..at.checked_add(len)?)?;
+    jpeg.starts_with(&[0xFF, 0xD8]).then_some(jpeg)
 }
 
 /// 1/125 s, 0.5 s, 2 s
@@ -521,7 +570,19 @@ mod tests {
     #[test]
     fn reads_the_fields_we_show() {
         let info = parse(&sample()).unwrap();
-        assert_eq!(info.taken.as_deref(), Some("2026-05-01 13:22"));
+        let taken = info.taken.as_ref().unwrap();
+        assert_eq!(
+            taken.display(&crate::locale_format::for_locale("en")),
+            "2026/05/01 13:22"
+        );
+        assert_eq!(
+            taken.display(&crate::locale_format::for_locale("de")),
+            "01.05.2026 13:22"
+        );
+        assert_eq!(
+            taken.display(&crate::locale_format::for_locale("fr")),
+            "01/05/2026 13:22"
+        );
         assert_eq!(info.camera.as_deref(), Some("Canon EOS R6"));
         assert_eq!(info.lens.as_deref(), Some("RF24-105mm"));
         assert_eq!(
@@ -553,6 +614,72 @@ mod tests {
         assert!(Tiff::open(b"IIRO\x08\0\0\0").is_some());
         assert!(Tiff::open(b"IIU\0\x08\0\0\0").is_some());
         assert!(jpeg_candidates(b"nothing").is_empty());
+    }
+
+    /// A TIFF block (with the `Exif\0\0` prefix) whose IFD0 holds one orientation field and whose
+    /// IFD1 says the preview is `len` bytes at `at`, followed by `preview`.
+    fn with_preview(little: bool, at: u32, len: u32, preview: &[u8]) -> Vec<u8> {
+        let u16b = |v: u16| {
+            if little {
+                v.to_le_bytes()
+            } else {
+                v.to_be_bytes()
+            }
+        };
+        let u32b = |v: u32| {
+            if little {
+                v.to_le_bytes()
+            } else {
+                v.to_be_bytes()
+            }
+        };
+        let mut w = b"Exif\0\0".to_vec();
+        w.extend_from_slice(if little { b"II*\0" } else { b"MM\0*" });
+        w.extend_from_slice(&u32b(8));
+        // IFD0 at 8: one field, then IFD1 at 8 + 2 + 12 + 4 = 26.
+        w.extend_from_slice(&u16b(1));
+        w.extend_from_slice(&u16b(ORIENTATION));
+        w.extend_from_slice(&u16b(3));
+        w.extend_from_slice(&u32b(1));
+        w.extend_from_slice(&u16b(6));
+        w.extend_from_slice(&[0, 0]);
+        w.extend_from_slice(&u32b(26));
+        // IFD1: the JPEG's offset and length, as LONGs; the data follows at 26 + 2 + 24 + 4 = 56.
+        w.extend_from_slice(&u16b(2));
+        for (tag, value) in [(JPEG_OFFSET, at), (JPEG_LENGTH, len)] {
+            w.extend_from_slice(&u16b(tag));
+            w.extend_from_slice(&u16b(4));
+            w.extend_from_slice(&u32b(1));
+            w.extend_from_slice(&u32b(value));
+        }
+        w.extend_from_slice(&u32b(0));
+        w.extend_from_slice(preview);
+        w
+    }
+
+    /// IFD1's JPEG is found in either byte order, and nothing past the block is taken.
+    #[test]
+    fn the_preview_in_ifd1_is_found() {
+        let preview = [0xFF, 0xD8, 1, 2, 3, 0xFF, 0xD9];
+        for little in [true, false] {
+            let block = with_preview(little, 56, 7, &preview);
+            assert_eq!(preview_jpeg(&block), Some(&preview[..]), "little: {little}");
+            assert_eq!(summary(&block).unwrap().orientation, Some(6));
+            // Longer than the block, past its end, or not a JPEG: none.
+            assert_eq!(preview_jpeg(&with_preview(little, 56, 8, &preview)), None);
+            assert_eq!(
+                preview_jpeg(&with_preview(little, u32::MAX, 7, &preview)),
+                None
+            );
+            assert_eq!(preview_jpeg(&with_preview(little, 57, 6, &preview)), None);
+            // Cut anywhere: none, and no panic.
+            for end in 0..block.len() {
+                assert_eq!(preview_jpeg(&block[..end]), None, "cut at {end}");
+            }
+        }
+        // No IFD1 at all.
+        assert_eq!(preview_jpeg(&sample()), None);
+        assert_eq!(preview_jpeg(b"not a tiff"), None);
     }
 
     #[test]

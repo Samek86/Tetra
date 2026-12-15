@@ -110,21 +110,21 @@ pub(super) struct FavoriteDrag {
 }
 
 /// A row of the sidebar's places list, as [`FavoriteDrag::rows`] knows it across a change: a pinned
-/// folder (`n`-th row of it, its folders under it when it is expanded), the Recycle Bin, the
-/// Shelf's rows and the rows after the favorites, by their place.
+/// folder (`n`-th row of it, its folders under it when it is expanded), and the rows after the
+/// favorites (the Recycle Bin and the Shelf as built, sections of their own since 0.13), by their
+/// place.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(super) enum PlaceRow {
     Pinned(PathBuf, usize),
-    Recycle,
-    Shelf(usize),
     After(usize),
 }
 
-/// Both favorites lists, as saved (`Settings::favorites`, `Settings::pinned`).
+/// The favorites as they were: the one tree, and whether the known folders were
+/// still derived (`Settings::favorites`).
 #[derive(Clone, Debug)]
 pub(super) struct PinSnapshot {
+    pub(super) bookmarks: Option<Vec<crate::bookmarks::Bookmark>>,
     pub(super) favorites: Option<Vec<std::path::PathBuf>>,
-    pub(super) pinned: Vec<std::path::PathBuf>,
 }
 
 impl TabDrag {
@@ -327,7 +327,6 @@ impl Workspace {
             && self.tabs.get(to).is_some_and(|t| !t.pinned);
         if unpin {
             self.tabs[from].pinned = false;
-            self.tabs[from].name = None;
             cx.notify();
         }
         let to = self.clamp_move(from, to);

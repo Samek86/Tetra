@@ -23,9 +23,16 @@ struct State {
     delays: HashMap<PathBuf, Duration>,
     hung: HashSet<PathBuf>,
     crashing: HashSet<PathBuf>,
+    /// Listing yields an error in place of the entry at this index.
+    partial: HashMap<PathBuf, usize>,
+    /// Listing fails outright.
+    unreadable: HashSet<PathBuf>,
     contents: HashMap<PathBuf, Vec<u8>>,
     links: HashMap<PathBuf, PathBuf>,
     watchers: Vec<(PathBuf, Weak<WatchCallback>)>,
+    /// Whether names match whatever their case ([`Fs::folds_case`]); yes if unset, as the fake
+    /// finds items whatever their case, the way Windows does.
+    folds_case: Option<bool>,
 }
 
 /// In-memory [`Fs`] with configurable delays, hangs and manual watch events.
@@ -40,6 +47,12 @@ impl FakeFs {
     /// Creates an empty file system (no directories).
     pub fn new() -> Arc<Self> {
         Arc::new(Self::default())
+    }
+
+    /// Sets whether every folder matches names whatever their case ([`Fs::folds_case`]), as on
+    /// Windows, or as written, as on Linux.
+    pub fn set_folds_case(&self, folds: bool) {
+        self.state.lock().folds_case = Some(folds);
     }
 
     #[track_caller]
@@ -89,6 +102,23 @@ impl FakeFs {
             })
             .collect();
         self.insert_dir(path, entries);
+    }
+    /// Makes `read_dir` on `path` yield an error in place of the entry at `index`, like a
+    /// connection dropping partway through a listing.
+    pub fn list_partially(&self, path: impl Into<PathBuf>, index: usize) {
+        self.state.lock().partial.insert(path.into(), index);
+    }
+
+    /// Makes `read_dir` on `path` fail outright.
+    pub fn fail_listing(&self, path: impl Into<PathBuf>) {
+        self.state.lock().unreadable.insert(path.into());
+    }
+
+    /// Undoes [`Self::list_partially`] and [`Self::fail_listing`].
+    pub fn list_completely(&self, path: &Path) {
+        let mut state = self.state.lock();
+        state.partial.remove(path);
+        state.unreadable.remove(path);
     }
 
     /// Adds or replaces a file entry of `size` bytes in `dir`; no watch event.
@@ -263,9 +293,27 @@ impl Fs for FakeFs {
         Self::guard("read_dir", path);
         self.read_dir_calls.fetch_add(1, Ordering::SeqCst);
         self.block_on(path);
-        let listed = self.state.lock().dirs.get(path).cloned();
+        let (listed, partial, unreadable) = {
+            let state = self.state.lock();
+            (
+                state.dirs.get(path).cloned(),
+                state.partial.get(path).copied(),
+                state.unreadable.contains(path),
+            )
+        };
+        if unreadable {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
         if let Some(entries) = listed {
-            return Ok(Box::new(entries.into_iter().map(Ok)));
+            return Ok(Box::new(entries.into_iter().enumerate().map(
+                move |(i, entry)| {
+                    if partial == Some(i) {
+                        Err(io::Error::other("partial listing"))
+                    } else {
+                        Ok(entry)
+                    }
+                },
+            )));
         }
         // Listing a file fails like on Windows (ERROR_DIRECTORY).
         let is_file = self.stat(path).is_ok_and(|e| !e.is_dir_like());
@@ -308,6 +356,10 @@ impl Fs for FakeFs {
             .find(|e| e.name.eq_ignore_ascii_case(&name))
             .map(|e| Arc::clone(&e.name))?;
         (*listed != *name).then(|| listed.to_string())
+    }
+
+    fn folds_case(&self, _folder: &Path) -> bool {
+        self.state.lock().folds_case.unwrap_or(true)
     }
 
     fn watch(&self, path: &Path, on_event: WatchCallback) -> io::Result<Box<dyn Send>> {

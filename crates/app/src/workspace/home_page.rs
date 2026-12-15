@@ -1,9 +1,7 @@
 //! Home page. Opened from the top of the sidebar and replaces the panes, like the Recycle Bin page.
 //! The page itself is in `home.rs`; this handles open/close, the top bar, and yielding on navigation.
 
-use gpui::{
-    AnyElement, App, ClickEvent, Context, Entity, Subscription, Window, div, prelude::*, px,
-};
+use gpui::{App, ClickEvent, Context, Entity, Subscription, Window, div, prelude::*, px};
 use rust_i18n::t;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -12,7 +10,7 @@ use std::sync::Arc;
 use super::Workspace;
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
-use crate::home::{Favorite, HomeEvent, HomePage};
+use crate::home::{FavoriteGroup, FavoriteItem, HomeEvent, HomePage};
 use crate::page_filter::FilterPage as _;
 use crate::settings::SettingsStore;
 use crate::theme;
@@ -24,10 +22,27 @@ pub(super) struct HomeView {
     _events: Subscription,
 }
 
-/// The favorites as the sidebar's tiles show them: same list and order, a name of its own first
-/// (#259), otherwise the place's (mapped drives keep their custom name) or the folder's; same icons.
-fn sidebar_favorites(places: &[crate::shell::Place], cx: &mut App) -> Vec<Favorite> {
-    super::sidebar::favorite_tiles(places, cx)
+/// The favorites as Home shows them: root links first, then each group as a section.
+fn home_favorites(places: &[crate::shell::Place], cx: &mut App) -> Vec<FavoriteGroup> {
+    super::sidebar::home_favorites(places, cx)
+}
+
+/// Every folder card in the sections, nested groups included, for their custom icons.
+fn favorite_folders(groups: &[FavoriteGroup]) -> Vec<PathBuf> {
+    fn walk(group: &FavoriteGroup, out: &mut Vec<PathBuf>) {
+        for item in &group.items {
+            match item {
+                FavoriteItem::Card(card) if !card.file => out.push(card.path.clone()),
+                FavoriteItem::Card(_) => {}
+                FavoriteItem::Group(group) => walk(group, out),
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for group in groups {
+        walk(group, &mut out);
+    }
+    out
 }
 
 /// The Home row at the top of the sidebar.
@@ -208,7 +223,7 @@ impl Workspace {
     }
 
     /// Switches to the tab that already has it open, otherwise opens it in a new or the current tab.
-    pub(super) fn open_home(&mut self, new_tab: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn open_home(&mut self, new_tab: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.open_home_as(new_tab, new_tab, window, cx);
     }
 
@@ -291,7 +306,7 @@ impl Workspace {
             .settings
             .net_places
             .clone();
-        let favorites = sidebar_favorites(&places, cx);
+        let favorites = home_favorites(&places, cx);
         let under = crate::spring::Target::Explorer(self.active_view().downgrade());
         let view = cx.new(|cx| {
             let mut page = HomePage::new(shell, places, favorites, shares, window, cx);
@@ -317,6 +332,36 @@ impl Workspace {
         }
     }
 
+    /// Renames a favorite where it is shown: on the sidebar's tiles or list there,
+    /// as before; one only in a group (or a file) on its Home card.
+    pub(super) fn rename_favorite_anywhere(
+        &mut self,
+        path: &std::path::Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let places = Arc::clone(&self.active_view().read(cx).places);
+        let on_sidebar = SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .favorite_sequence(&places)
+            .iter()
+            .chain(
+                SettingsStore::global(cx)
+                    .read(cx)
+                    .settings
+                    .list_favorites(&places)
+                    .iter(),
+            )
+            .any(|have| have == path);
+        if on_sidebar {
+            self.start_favorite_rename(path, window, cx);
+        } else if let Some(page) = self.home_here() {
+            let view = page.view.clone();
+            view.update(cx, |home, cx| home.start_favorite_rename(path, window, cx));
+        }
+    }
+
     fn on_home_event(
         &mut self,
         _: &Entity<HomePage>,
@@ -331,9 +376,39 @@ impl Workspace {
                 self.open_sidebar_menu(*position, items, cx);
                 return;
             }
-            HomeEvent::FavoriteMenu { path, position } => {
-                let items = self.folder_menu(path, super::sidebar::MenuFor::HomeFavorite, cx);
+            HomeEvent::FavoriteMenu {
+                path,
+                file,
+                position,
+            } => {
+                let items = if *file {
+                    super::sidebar::favorite_file_menu(path)
+                } else {
+                    self.folder_menu(path, super::sidebar::MenuFor::HomeFavorite, cx)
+                };
                 self.open_sidebar_menu(*position, items, cx);
+                return;
+            }
+            HomeEvent::ToggleGroup(id) => {
+                SettingsStore::global(cx).update(cx, |store, cx| {
+                    store.update(
+                        |settings| {
+                            if let Some(tree) = settings.bookmarks.as_mut()
+                                && let Some(node) = crate::bookmarks::node_ref(tree, id)
+                            {
+                                let open = !node.open;
+                                crate::bookmarks::set_open(tree, id, open);
+                            }
+                        },
+                        cx,
+                    );
+                });
+                cx.notify();
+                return;
+            }
+            HomeEvent::OpenFile(path) => {
+                let action = super::sidebar::SidebarAction::OpenFile(path.clone());
+                self.run_sidebar_action(action, window, cx);
                 return;
             }
             HomeEvent::FileMenu { path, position } => {
@@ -342,13 +417,39 @@ impl Workspace {
                 return;
             }
             HomeEvent::RenameFavorite(path) => {
-                let action = super::sidebar::SidebarAction::RenameFavorite(path.clone());
-                self.run_sidebar_action(action, window, cx);
+                self.rename_favorite_anywhere(path, window, cx);
                 return;
             }
-            // Home's favorites are the sidebar's: reordering them on Home saves the same order.
-            HomeEvent::MoveFavorite { path, to } => {
-                self.move_pin(path, crate::settings::PinSlot::Tile(*to), cx);
+            HomeEvent::RenameFavoriteTo { path, name } => {
+                let places = Arc::clone(&self.active_view().read(cx).places);
+                let default = places.iter().find(|place| place.path == *path).map_or_else(
+                    || {
+                        path.file_name().map_or_else(
+                            || path.display().to_string(),
+                            |name| name.to_string_lossy().into_owned(),
+                        )
+                    },
+                    |place| place.label.clone(),
+                );
+                SettingsStore::global(cx).update(cx, |store, cx| {
+                    store.update(
+                        |settings| settings.rename_favorite(path, name, &default),
+                        cx,
+                    );
+                });
+                cx.notify();
+                return;
+            }
+            // Reordering a card on Home saves the tree's order, as the bar shows it.
+            HomeEvent::MoveFavorite { path, parent, to } => {
+                let places = Arc::clone(&self.active_view().read(cx).places);
+                SettingsStore::global(cx).update(cx, |store, cx| {
+                    store.update(
+                        |settings| settings.move_favorite_card(path, parent, *to, &places),
+                        cx,
+                    );
+                });
+                cx.notify();
                 return;
             }
             HomeEvent::Search { scope, text } => {
@@ -392,6 +493,9 @@ impl Workspace {
             | HomeEvent::FavoriteMenu { .. }
             | HomeEvent::FileMenu { .. }
             | HomeEvent::RenameFavorite(_)
+            | HomeEvent::RenameFavoriteTo { .. }
+            | HomeEvent::ToggleGroup(_)
+            | HomeEvent::OpenFile(_)
             | HomeEvent::MoveFavorite { .. }
             | HomeEvent::Search { .. } => {}
             HomeEvent::Reveal(path) => {
@@ -447,6 +551,9 @@ impl Workspace {
             | HomeEvent::FavoriteMenu { .. }
             | HomeEvent::FileMenu { .. }
             | HomeEvent::RenameFavorite(_)
+            | HomeEvent::RenameFavoriteTo { .. }
+            | HomeEvent::ToggleGroup(_)
+            | HomeEvent::OpenFile(_)
             | HomeEvent::MoveFavorite { .. }
             | HomeEvent::Search { .. } => {
                 return false;
@@ -505,7 +612,7 @@ impl Workspace {
             .place_rename
             .as_ref()
             .map(|r| (r.path.clone(), r.input.clone()));
-        let favorites = sidebar_favorites(&places, cx);
+        let favorites = home_favorites(&places, cx);
         // This runs on every frame Home is shown: the settings are lent, not copied.
         page.view.update(cx, |home, cx| {
             let settings = &SettingsStore::global(cx).read(cx).settings;
@@ -523,7 +630,7 @@ impl Workspace {
             return;
         };
         let places = Arc::clone(&self.active_view().read(cx).places);
-        let favorites = sidebar_favorites(&places, cx);
+        let favorites = home_favorites(&places, cx);
         let images = self.home_favorite_images(&favorites, window.scale_factor(), cx);
         page.view
             .update(cx, |home, cx| home.set_favorite_images(images, cx));
@@ -531,7 +638,7 @@ impl Workspace {
 
     fn home_favorite_images(
         &self,
-        favorites: &[Favorite],
+        favorites: &[FavoriteGroup],
         scale: f32,
         cx: &mut Context<Self>,
     ) -> HashMap<PathBuf, Arc<gpui::RenderImage>> {
@@ -543,12 +650,13 @@ impl Workspace {
         }
         let media = self.active_view().read(cx).media.clone();
         let px = crate::media::icon_source_px(f32::from(crate::home::card_icon()), scale);
+        let folders = favorite_folders(favorites);
         let keys: Vec<(PathBuf, MediaKey)> = media.update(cx, |m, _| {
-            favorites
+            folders
                 .iter()
                 // Drive roots have no desktop.ini of their own to show.
-                .filter(|(path, ..)| path.parent().is_some() && m.media_allowed(path))
-                .map(|(path, ..)| (path.clone(), MediaKey::favorite_icon(path.clone(), px)))
+                .filter(|path| path.parent().is_some() && m.media_allowed(path))
+                .map(|path| (path.clone(), MediaKey::favorite_icon(path.clone(), px)))
                 .collect()
         });
         let workspace = cx.entity_id();
@@ -595,7 +703,7 @@ impl Workspace {
         &self,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
+    ) -> Option<super::title_bar::ContentLayout> {
         let page = self.home_here()?;
         // The search box, where a folder's is (#559).
         let search = page.view.read(cx).search_box();
@@ -613,7 +721,12 @@ impl Workspace {
         let path_row = view.update(cx, |e, cx| {
             e.render_home_path_row(focus, in_row, window, cx)
         });
-        let top_bar = (!in_title).then(|| {
+        // The pane's notices, which Home covers: one about a drive ejected from its card, a
+        // favorite taken off, or anything else done from here shows on Home too.
+        let toasts = view.update(cx, |e, cx| e.render_toast_stack(cx));
+        let (title, caption) = if in_title {
+            self.render_title_tabs(window, cx)
+        } else {
             let middle = Self::page_title_middle(
                 t!("home.title").into_owned(),
                 Icon::KfHome,
@@ -623,44 +736,61 @@ impl Workspace {
                 window,
                 cx,
             );
-            div()
-                .h(theme::h_bar())
+            let title = div()
+                .h_full()
+                .w_full()
                 .flex_none()
                 .flex()
                 .items_center()
                 .gap(theme::s_2())
-                .pr(theme::s_8())
+                .when(!Self::bookmarks_tree_right(cx), |d| d.pr(theme::s_8()))
                 .children(Self::page_lead(cx))
-                .children(middle)
-                .children(Self::page_caption(window, cx))
-        });
-        Some(
-            div()
-                .id("home-page")
-                .flex_1()
-                .min_w_0()
-                .h_full()
-                .flex()
-                .flex_col()
-                .children(top_bar)
-                .children(self.tab_strip_under_bar(window, cx))
                 .child(
                     div()
-                        .relative()
-                        .flex()
-                        .flex_col()
                         .flex_1()
-                        .min_h_0()
-                        .mr(theme::paper_gap())
-                        .mb(theme::paper_gap())
-                        .rounded(theme::r_paper())
-                        .bg(theme::paper())
-                        .shadow(theme::elev_2())
+                        .min_w_0()
                         .overflow_hidden()
-                        .child(path_row)
-                        .child(div().flex().flex_1().min_h_0().child(page.view.clone())),
+                        .flex()
+                        .items_center()
+                        .gap(theme::s_2())
+                        .children(middle),
                 )
-                .into_any_element(),
-        )
+                .children(self.page_caption(window, cx))
+                .into_any_element();
+            (title, self.separate_caption(window, cx))
+        };
+        let body = div()
+            .id("home-page")
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .flex_col()
+            .when(in_title, |page| {
+                page.child(self.render_command_row(window, cx))
+            })
+            .children(self.tab_strip_under_bar(window, cx))
+            .when(Self::bookmarks_bar_shown(cx), |page| {
+                page.child(self.render_bookmarks_bar(window, cx))
+            })
+            .child(
+                div()
+                    .relative()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .mr(theme::paper_gap())
+                    .mb(theme::paper_gap())
+                    .rounded(theme::r_paper())
+                    .bg(theme::paper())
+                    .shadow(theme::elev_2())
+                    .overflow_hidden()
+                    .child(path_row)
+                    .child(div().flex().flex_1().min_h_0().child(page.view.clone()))
+                    .children(toasts),
+            )
+            .into_any_element();
+        Some(super::title_bar::ContentLayout::new(title, caption, body))
     }
 }

@@ -150,8 +150,16 @@ fn a_first_run_starts_on_the_welcome_page_and_enter_gets_started(cx: &mut TestAp
         vec![t!("home.title").into_owned()],
         "the same tab is Home now"
     );
-    // No preset is picked: Arke's settings stay as they are.
-    assert_eq!(chosen(cx), done(before), "nothing but the page being done");
+    // The File Explorer preset is picked on a first run: Enter applies it, but the tabs
+    // stay vertical: a new profile starts with vertical tabs whatever preset is picked.
+    let mut expected = done(before);
+    Source::Explorer.apply(&mut expected);
+    expected.tab_layout = TabLayout::Vertical;
+    assert_eq!(
+        chosen(cx),
+        expected,
+        "the Explorer preset, and the page done"
+    );
     assert!(
         cx.debug_bounds("welcome-tip").is_some(),
         "where to find it again"
@@ -160,8 +168,60 @@ fn a_first_run_starts_on_the_welcome_page_and_enter_gets_started(cx: &mut TestAp
     assert!(cx.debug_bounds("welcome-tip").is_none());
 }
 
+/// On a first run the folder-opening question is asked on the first screen itself, not
+/// folded away under Customize, with nothing picked until the user chooses; answering it
+/// there is what Get started applies, and the tabs stay vertical.
+#[gpui::test]
+fn a_first_run_asks_about_opening_folders_up_front(cx: &mut TestAppContext) {
+    let (_ws, cx) = start(cx);
+    first_run(cx);
+    assert!(
+        cx.debug_bounds("welcome-takeover-0").is_some(),
+        "asked without Customize"
+    );
+    assert!(
+        cx.debug_bounds("welcome-source-0").is_none(),
+        "still folded"
+    );
+    click(cx, "welcome-takeover-1");
+    click(cx, "welcome-start");
+    let s = settings(cx);
+    assert!(s.open_folders_in_arke, "the answer is applied");
+    assert_eq!(s.tab_layout, TabLayout::Vertical, "vertical by default");
+    assert!(
+        s.show_bookmarks_bar,
+        "the favorites bar is on top by default"
+    );
+}
+
+/// A first run opened on a folder (`arke <folder>`, another program's request) keeps that
+/// folder: the welcome page opens in a tab of its own beside it, and Get started closes that tab
+/// instead of turning the folder's into Home.
+#[gpui::test]
+fn a_first_run_on_a_folder_keeps_the_folder(cx: &mut TestAppContext) {
+    let (ws, cx) = start(cx);
+    // What `open_explorer_window` does for a window opened on a folder asked for.
+    cx.update(|_, cx| ws.update(cx, |ws, _| ws.mark_opened_on_folder()));
+    let folder_tab = tab_names(cx);
+    assert_eq!(folder_tab.len(), 1);
+    first_run(cx);
+    assert!(shown(cx), "the welcome page still opens");
+    assert_eq!(
+        tab_names(cx),
+        [
+            folder_tab.clone(),
+            vec![t!("onboarding.welcome").into_owned()]
+        ]
+        .concat(),
+        "in a tab beside the folder"
+    );
+    press(cx, "enter");
+    assert!(!shown(cx));
+    assert_eq!(tab_names(cx), folder_tab, "the folder is still there");
+}
+
 /// The recommended values change nothing outside Arke: folders stay with File Explorer, no
-/// Start menu shortcut and no start at sign-in unless ticked; Quick access pins are all ticked.
+/// Start menu shortcut and no start at sign-in unless ticked; Quick access pins stay unticked.
 #[gpui::test]
 fn the_recommended_values_leave_windows_alone(cx: &mut TestAppContext) {
     let a = PathBuf::from(r"C:\w\a");
@@ -187,7 +247,7 @@ fn the_recommended_values_leave_windows_alone(cx: &mut TestAppContext) {
         t!("welcome.sum_source"),
         t!("welcome.sum_look"),
         t!("welcome.sum_connect"),
-        t!("welcome.sum_pins"),
+        t!(crate::onboarding::SUM_PINS),
     ] {
         assert!(
             cells.iter().any(|c| c.starts_with(&format!("{title}: "))),
@@ -196,7 +256,7 @@ fn the_recommended_values_leave_windows_alone(cx: &mut TestAppContext) {
     }
     let takeover = screen
         .with_role("RadioButton")
-        .find(|n| n.label() == t!("onboarding.takeover_off"))
+        .find(|n| n.label() == t!(crate::onboarding::KEEP_TITLE))
         .expect("the folder handling choices are read");
     assert_eq!(
         takeover.toggled(),
@@ -209,9 +269,35 @@ fn the_recommended_values_leave_windows_alone(cx: &mut TestAppContext) {
     assert!(!s.start_menu && !s.autostart);
     assert_eq!(
         s.favorites,
-        Some(vec![a, b]),
-        "every pin, ticked from the start"
+        Some(Vec::new()),
+        "nothing was ticked, so no pin is imported"
     );
+    assert!(!s.pinned.contains(&a) && !s.pinned.contains(&b));
+}
+
+/// Get started without touching the Quick access rows leaves them all in Windows: neither the
+/// tiles nor the list gain a pin.
+#[gpui::test]
+fn fresh_start_screen_imports_no_quick_access_pins_by_default(cx: &mut TestAppContext) {
+    let a = PathBuf::from(r"C:\w\a");
+    let b = PathBuf::from(r"C:\w\b");
+    let shell = Arc::new(FakeShell::default());
+    *shell.quick_access.lock() = Some(vec![a.clone(), b.clone()]);
+    let (_ws, cx) = start_with(cx, shell);
+    change(cx, |s| {
+        s.favorites = Some(Vec::new());
+        s.quick_access_seen = Some(vec![a.clone(), b.clone()]);
+    });
+    first_run(cx);
+    click(cx, "welcome-customize");
+    wait_for(cx, "the pins", |cx| {
+        cx.debug_bounds("welcome-pin-1").is_some()
+    });
+    click(cx, "welcome-start");
+    let s = settings(cx);
+    assert_eq!(s.favorites, Some(Vec::new()));
+    assert!(s.pinned.is_empty());
+    assert!(s.onboarding_done);
 }
 
 /// Esc leaves the page changing nothing: the tab shows its folder, and the page isn't offered
@@ -246,12 +332,15 @@ fn tab_goes_down_the_page(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("welcome-source-0").is_some(), "unfolded");
     cx.simulate_keystrokes("tab");
     let (_, at) = focused(cx).expect("something has the keyboard");
-    // The tiles are one stop, on the picked one: "Arke as it is" (no preset) on a first run.
+    // The tiles are one stop, on the picked one: File Explorer on a first run. The language
+    // tiles sit between Customize and the sections, so Tab may land there first.
     assert!(
-        at == t!("onboarding.source_title")
+        at == t!("settings.language")
+            || at == t!("settings.language_system")
+            || at == t!("onboarding.source_title")
             || at == Source::Explorer.label()
             || at == t!("welcome.source_arke"),
-        "the first section's choices come next: {at:?}"
+        "the language choices come next: {at:?}"
     );
     cx.simulate_keystrokes("shift-tab");
     assert_eq!(focused(cx), button(&customize));
@@ -336,7 +425,13 @@ fn folder_handling_waits_for_get_started(cx: &mut TestAppContext) {
     first_run(cx);
     click(cx, "welcome-customize");
     let before = chosen(cx);
-    click(cx, "welcome-takeover-2");
+    // The most it offers: with Win+E on Windows, folders alone elsewhere.
+    if cfg!(windows) {
+        click(cx, "welcome-takeover-2");
+    } else {
+        assert!(cx.debug_bounds("welcome-takeover-2").is_none(), "no Win+E");
+        click(cx, "welcome-takeover-1");
+    }
     click(cx, "welcome-autostart");
     click(cx, "welcome-start-menu");
     assert_eq!(chosen(cx), before, "nothing until Get started");
@@ -348,7 +443,8 @@ fn folder_handling_waits_for_get_started(cx: &mut TestAppContext) {
 
     click(cx, "welcome-start-bottom");
     let s = settings(cx);
-    assert!(s.open_folders_in_arke && s.win_e_opens_arke && s.keep_running);
+    assert!(s.open_folders_in_arke && s.keep_running);
+    assert_eq!(s.win_e_opens_arke, cfg!(windows));
     assert!(s.autostart && s.start_menu && s.start_menu_offered);
 }
 
@@ -362,6 +458,8 @@ fn keep_running_can_only_go_off_without_taking_over(cx: &mut TestAppContext) {
     click(cx, "welcome-takeover-1");
     click(cx, "welcome-keep-running");
     click(cx, "welcome-takeover-0");
+    // Off by default now: ticking it on and back off leaves it off.
+    click(cx, "welcome-keep-running");
     click(cx, "welcome-keep-running");
     click(cx, "welcome-start");
     let s = settings(cx);
@@ -369,9 +467,9 @@ fn keep_running_can_only_go_off_without_taking_over(cx: &mut TestAppContext) {
     assert!(!s.start_menu && s.start_menu_offered);
 }
 
-/// A pin unticked isn't added.
+/// A pin ticked on the page is added by Get started; one left untouched is not.
 #[gpui::test]
-fn an_unticked_pin_is_left_out(cx: &mut TestAppContext) {
+fn a_ticked_pin_is_added_an_untouched_one_is_not(cx: &mut TestAppContext) {
     let a = PathBuf::from(r"C:\w\a");
     let b = PathBuf::from(r"C:\w\b");
     let shell = Arc::new(FakeShell::default());
@@ -386,13 +484,22 @@ fn an_unticked_pin_is_left_out(cx: &mut TestAppContext) {
     wait_for(cx, "the pins", |cx| {
         cx.debug_bounds("welcome-pin-1").is_some()
     });
-    assert!(settings(cx).favorites == Some(Vec::new()), "nothing yet");
-    click(cx, "welcome-pin-1");
+    assert_eq!(settings(cx).favorites, Some(Vec::new()), "nothing yet");
+    click(cx, "welcome-pin-0");
     click(cx, "welcome-start");
     let s = settings(cx);
-    assert_eq!(s.favorites, Some(vec![a]));
+    assert!(s.loose_favorites().is_empty(), "not also at the root");
     assert!(!s.pinned.contains(&b));
     assert!(s.onboarding_done);
+    // The ticked pin lands in the Quick access favorites group.
+    let tree = s.bookmarks.expect("the group was made");
+    let group = tree
+        .iter()
+        .find(|node| node.is_group())
+        .expect("a favorites group");
+    assert_eq!(group.name, t!("welcome.sum_pins").into_owned());
+    assert_eq!(group.children.len(), 1);
+    assert_eq!(group.children[0].path_buf(), a);
 }
 
 /// Pins already in the favorites aren't offered again.
@@ -404,6 +511,7 @@ fn favorites_already_pinned_are_not_offered(cx: &mut TestAppContext) {
     let (_ws, cx) = start_with(cx, shell);
     change(cx, |s| {
         s.favorites = Some(vec![a.clone()]);
+        s.unify_favorites();
         s.quick_access_seen = Some(vec![a.clone()]);
     });
     first_run(cx);

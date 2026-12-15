@@ -6,14 +6,14 @@
 //! as plain base64.
 
 use std::io::{self, Read, Write};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use arke_core::remote::{RemoteUrl, Scheme};
 use arke_core::{Entry, EntryKind};
 use base64::Engine as _;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 
-use crate::error::{RemoteError, RemoteResult};
+use crate::error::{RemoteError, RemoteResult, ServerReason};
 
 /// Request body.
 pub enum Body<'a> {
@@ -40,6 +40,9 @@ pub struct Request<'a> {
     pub headers: Vec<(&'static str, String)>,
     /// Body.
     pub body: Body<'a>,
+    /// Other servers the user allowed this location's requests to be redirected to
+    /// ([`crate::redirect::server_of`] form), followed without the sign-in (#381).
+    pub elsewhere: Vec<String>,
 }
 
 /// Progress callback: bytes moved so far in this request (sent or received); return `false`
@@ -134,6 +137,17 @@ impl DavItem {
 
 const DAV: &str = "DAV:";
 
+/// Largest PROPFIND response read into memory. A folder of tens of thousands of items is a
+/// few MB of XML; past this the server is broken or hostile, and the listing is refused
+/// rather than held in memory whole.
+const PROPFIND_MAX: usize = 16 * 1024 * 1024;
+/// Most items one PROPFIND response may list.
+const PROPFIND_MAX_ITEMS: usize = 100_000;
+/// Longest one PROPFIND may take, redirects included. The transport's timeouts are per read,
+/// so a server dripping a byte at a time could otherwise hold the listing thread for as long
+/// as it likes; a real folder of [`PROPFIND_MAX`] bytes arrives far inside this.
+const PROPFIND_DEADLINE: Duration = Duration::from_secs(60);
+
 /// A `DAV:` element named `name`.
 fn is(n: &roxmltree::Node<'_, '_>, name: &str) -> bool {
     n.is_element() && n.tag_name().name() == name && n.tag_name().namespace() == Some(DAV)
@@ -144,10 +158,17 @@ fn child<'a, 'i>(n: roxmltree::Node<'a, 'i>, name: &str) -> Option<roxmltree::No
     n.children().find(|c| is(c, name))
 }
 
-/// Parses a PROPFIND multistatus body. Responses without a successful propstat are skipped.
+/// Parses a PROPFIND multistatus body. Responses without a successful propstat are skipped;
+/// more than [`PROPFIND_MAX_ITEMS`] items is an error, not a longer list.
 pub fn parse_multistatus(xml: &str) -> RemoteResult<Vec<DavItem>> {
-    let doc = roxmltree::Document::parse(xml)
-        .map_err(|e| RemoteError::Server(format!("invalid PROPFIND response: {e}")))?;
+    parse_multistatus_capped(xml, PROPFIND_MAX_ITEMS)
+}
+
+fn parse_multistatus_capped(xml: &str, max_items: usize) -> RemoteResult<Vec<DavItem>> {
+    let doc = roxmltree::Document::parse(xml).map_err(|e| {
+        log::warn!("invalid PROPFIND response: {e}");
+        RemoteError::Server(ServerReason::InvalidReply)
+    })?;
     let mut items = Vec::new();
     for response in doc.descendants().filter(|n| is(n, "response")) {
         let Some(href) = child(response, "href").and_then(|h| h.text()) else {
@@ -165,6 +186,9 @@ pub fn parse_multistatus(xml: &str) -> RemoteResult<Vec<DavItem>> {
             continue;
         };
         let text = |name: &str| child(prop, name).and_then(|n| n.text()).map(str::trim);
+        if items.len() >= max_items {
+            return Err(RemoteError::Server(ServerReason::TooManyItems));
+        }
         items.push(DavItem {
             path: href_path(href),
             is_dir: child(prop, "resourcetype").is_some_and(|rt| child(rt, "collection").is_some()),
@@ -195,6 +219,8 @@ pub struct DavClient {
     transport: std::sync::Arc<dyn Transport>,
     /// The user allowed Basic sign-in over plain http for this location.
     allow_insecure: bool,
+    /// Other servers the user allowed redirects to ([`Request::elsewhere`]).
+    elsewhere: Vec<String>,
 }
 
 /// Writes at most `left` bytes and then reports "full" by returning a short write of 0, which
@@ -235,7 +261,16 @@ impl DavClient {
             password,
             transport,
             allow_insecure,
+            elsewhere: Vec::new(),
         }
+    }
+
+    /// Follows redirects to these other servers too, without the sign-in: the ones the user
+    /// allowed for this location ([`crate::redirect::server_of`] form, #381).
+    #[must_use]
+    pub fn following(mut self, servers: Vec<String>) -> Self {
+        self.elsewhere = servers;
+        self
     }
 
     fn headers(&self) -> RemoteResult<Vec<(&'static str, String)>> {
@@ -264,8 +299,8 @@ impl DavClient {
             403 => Err(RemoteError::Denied),
             404 | 410 => Err(RemoteError::NotFound),
             405 | 412 => Err(RemoteError::Exists),
-            507 => Err(RemoteError::Server("insufficient storage".into())),
-            other => Err(RemoteError::Server(format!("HTTP {other}"))),
+            507 => Err(RemoteError::Server(ServerReason::InsufficientStorage)),
+            other => Err(RemoteError::Server(ServerReason::HttpStatus(other))),
         }
     }
 
@@ -287,6 +322,7 @@ impl DavClient {
                 url,
                 headers,
                 body,
+                elsewhere: self.elsewhere.clone(),
             },
             out,
             progress,
@@ -294,7 +330,25 @@ impl DavClient {
     }
 
     fn propfind(&self, path: &str, depth: &str) -> RemoteResult<Vec<DavItem>> {
+        self.propfind_within(path, depth, PROPFIND_DEADLINE)
+    }
+
+    fn propfind_within(
+        &self,
+        path: &str,
+        depth: &str,
+        deadline: Duration,
+    ) -> RemoteResult<Vec<DavItem>> {
         let mut body = Vec::new();
+        // One byte past the cap, so a body of exactly the cap still reads whole and anything
+        // longer stops the transfer instead of growing without bound.
+        let mut sink = Limited {
+            out: &mut body,
+            left: PROPFIND_MAX + 1,
+        };
+        // The progress callback fires per chunk read, so refusing past the deadline cuts a
+        // slow drip off; a server that sends nothing at all is the transport's read timeout.
+        let started = Instant::now();
         let status = self.send(
             "PROPFIND",
             path,
@@ -304,9 +358,20 @@ impl DavClient {
                 ("Content-Type", "application/xml; charset=utf-8".to_owned()),
             ],
             Body::Bytes(PROPFIND_BODY),
-            &mut body,
-            &mut |_| true,
-        )?;
+            &mut sink,
+            &mut |_| started.elapsed() < deadline,
+        );
+        let status = match status {
+            Ok(status) => status,
+            Err(RemoteError::Local(e))
+                if e.kind() == io::ErrorKind::WriteZero && body.len() > PROPFIND_MAX =>
+            {
+                return Err(RemoteError::Server(ServerReason::ReplyTooLarge));
+            }
+            // Only the deadline above cancels a PROPFIND; the user never asked to.
+            Err(RemoteError::Cancelled) => return Err(RemoteError::Timeout),
+            Err(e) => return Err(e),
+        };
         self.status(status)?;
         parse_multistatus(&String::from_utf8_lossy(&body))
     }
@@ -498,6 +563,21 @@ mod tests {
     }
 
     #[test]
+    fn a_multistatus_listing_too_many_items_is_refused() {
+        let one = "<response><href>/a</href><propstat><prop/></propstat></response>";
+        // No successful propstat: skipped, however many.
+        let xml = format!(
+            "<multistatus xmlns=\"DAV:\">{}</multistatus>",
+            one.repeat(5)
+        );
+        assert_eq!(parse_multistatus_capped(&xml, 2).unwrap().len(), 0);
+        let ok = "<response><href>/a</href><propstat><prop/><status>HTTP/1.1 200 OK</status></propstat></response>";
+        let xml = format!("<multistatus xmlns=\"DAV:\">{}</multistatus>", ok.repeat(3));
+        assert_eq!(parse_multistatus_capped(&xml, 3).unwrap().len(), 3);
+        assert!(parse_multistatus_capped(&xml, 2).is_err());
+    }
+
+    #[test]
     fn http_dates() {
         assert_eq!(
             parse_http_date("Thu, 01 Jan 1970 00:00:00 GMT"),
@@ -604,6 +684,44 @@ mod tests {
         );
         assert!(matches!(dav.list("/x"), Err(RemoteError::LoginFailed)));
         assert!(matches!(dav.stat("/x"), Err(RemoteError::NotFound)));
+    }
+
+    #[test]
+    fn an_oversized_propfind_body_is_refused_not_buffered() {
+        let huge = vec![b'x'; PROPFIND_MAX + 1];
+        let t = script(vec![(207, &huge)]);
+        let url = RemoteUrl::from_path(std::path::Path::new("https://h/")).unwrap();
+        let dav = DavClient::new(&url, None, t, false);
+        assert!(matches!(
+            dav.list("/"),
+            Err(RemoteError::Server(ServerReason::ReplyTooLarge))
+        ));
+    }
+
+    #[test]
+    fn a_propfind_past_its_deadline_times_out() {
+        // A transport that drips one chunk and honours the progress callback, as WinHTTP does.
+        struct Drip;
+        impl Transport for Drip {
+            fn send(
+                &self,
+                _request: Request<'_>,
+                out: &mut dyn Write,
+                progress: Progress<'_>,
+            ) -> RemoteResult<u16> {
+                out.write_all(b"<multistatus")?;
+                if !progress(12) {
+                    return Err(RemoteError::Cancelled);
+                }
+                Ok(207)
+            }
+        }
+        let url = RemoteUrl::from_path(std::path::Path::new("https://h/")).unwrap();
+        let dav = DavClient::new(&url, None, Arc::new(Drip), false);
+        assert!(matches!(
+            dav.propfind_within("/", "1", Duration::ZERO),
+            Err(RemoteError::Timeout)
+        ));
     }
 
     #[test]

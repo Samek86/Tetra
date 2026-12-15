@@ -8,7 +8,7 @@ use crate::explorer::Explorer;
 use crate::settings::SettingsStore;
 use crate::theme;
 
-/// Actual accent color for the setting; `None` is the default Arke orange.
+/// Actual accent color for the setting; `None` is the default Tetra teal.
 pub(crate) fn chosen_accent(accent: crate::settings::Accent) -> Option<u32> {
     match accent {
         crate::settings::Accent::Arke => None,
@@ -35,21 +35,35 @@ pub(crate) fn apply_theme(window: &mut Window, cx: &mut App) {
     theme::set_sidebar_collapsed(look.sidebar_collapsed);
     theme::set_accent(accent);
     theme::set_tint(match look.tint {
-        crate::settings::Tint::None | crate::settings::Tint::Paper => None,
+        crate::settings::Tint::None
+        | crate::settings::Tint::Paper
+        | crate::settings::Tint::White => None,
         crate::settings::Tint::Accent => Some(accent.unwrap_or(theme::ARKE_ACCENT)),
         crate::settings::Tint::Color(color) => Some(color),
     });
     // The sidebar and top bar in the file list's color (#576).
     theme::set_frame_paper(look.tint == crate::settings::Tint::Paper);
+    // The file list in pure white in the light theme.
+    theme::set_white_paper(look.tint == crate::settings::Tint::White);
     crate::prefs::apply(&look, cx);
     theme::set_font(&look.font);
     theme::set_scale(look.ui_scale);
     theme::set_sidebar_base(look.sidebar_width);
     theme::set_tab_column_base(look.tab_column_width);
+    theme::set_tab_column_collapsed(look.tab_column_collapsed);
     // The column is the vertical-tab layout with the sidebar open. A collapsed sidebar hides it
     // and the window draws the horizontal bar instead (`title_bar::strip_own_row`).
     theme::set_tab_column_open(
         look.tab_layout == crate::settings::TabLayout::Vertical && !look.sidebar_collapsed,
+    );
+    theme::set_folder_tree_base(look.folder_tree_width);
+    theme::set_folder_tree_open(look.show_folder_tree);
+    theme::set_bookmarks_bar_base(look.bookmarks_bar_width);
+    let tree = look.show_bookmarks_bar
+        && look.bookmarks_bar_place != crate::settings::BookmarksBarPlace::Top;
+    theme::set_bookmarks_bar_sides(
+        tree && look.bookmarks_bar_place == crate::settings::BookmarksBarPlace::Left,
+        tree && look.bookmarks_bar_place == crate::settings::BookmarksBarPlace::Right,
     );
     theme::set_density(look.density);
     theme::set_backdrop(look.background_image.clone().map(|path| {
@@ -77,8 +91,10 @@ pub(crate) fn apply_theme(window: &mut Window, cx: &mut App) {
         crate::settings::ThemeMode::Dark => Some(true),
         crate::settings::ThemeMode::System => None,
     };
+    // Run as another account than the desktop's, "System" is the desktop's (#1118).
     let dark = forced
         .or(chosen)
+        .or_else(|| crate::platform::sys::desktop_user_light_theme().map(|light| !light))
         .unwrap_or_else(|| is_dark(window.appearance()));
     if dark != theme::is_dark() {
         theme::set_dark(dark);

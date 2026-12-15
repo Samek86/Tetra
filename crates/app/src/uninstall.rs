@@ -9,8 +9,8 @@
 //! 4. Delete the Start menu and "Start with Windows" shortcuts.
 //! 5. Delete saved SFTP/WebDAV passwords (Credential Manager, `Tetra:<host>`).
 //! 6. Clear the taskbar jump list.
-//! 7. Delete `%LOCALAPPDATA%\Tetra` (index, log, downloaded updates) and, unless settings are
-//!    kept, `%APPDATA%\Tetra` (settings, workspaces, trusted host keys).
+//! 7. Delete `%LOCALAPPDATA%\Tetra` (log, downloaded updates) and, unless settings are
+//!    kept, `%APPDATA%\Tetra` (settings, the search index, trusted host keys).
 //! 8. Delete the exe once this process has exited (a hidden `cmd` that retries until the file is
 //!    free), unless Scoop or winget installed it: then the package manager owns it. A copy the
 //!    installer put in place is left to its uninstaller, which runs this with `--quiet` first and
@@ -85,7 +85,7 @@ pub(crate) struct Machine {
     pub(crate) local_appdata: Option<PathBuf>,
     /// The package manager that owns the exe.
     pub(crate) manager: Option<PackageManager>,
-    /// The installer put the exe here (`installer/arke.iss`); its uninstaller removes it.
+    /// The installer put the exe here (`installer/tetra.iss`); its uninstaller removes it.
     pub(crate) setup: bool,
     /// The search service is installed.
     pub(crate) service: bool,
@@ -100,7 +100,7 @@ pub(crate) struct Machine {
 /// Shared things that start this copy's exe (and not another copy's).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Ours {
-    /// The folder handler (folder verbs or Win+E).
+    /// The folder handler (Tetra's verb or Win+E).
     pub(crate) folder_handler: bool,
     /// The Start menu shortcut, or there is none.
     pub(crate) start_menu: bool,
@@ -150,7 +150,7 @@ impl Machine {
     }
 }
 
-/// The installer's entry in Settings > Apps (`AppId` in `installer/arke.iss`).
+/// The installer's entry in Settings > Apps (`AppId` in `installer/tetra.iss`).
 const SETUP_UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{6A1D4E83-0C57-4B92-A8F3-19E2C7D45B60}_is1";
 
 /// Other copies of Arke this user has: installed by the installer (for this user or for all
@@ -266,9 +266,9 @@ pub(crate) enum Step {
     DeleteShortcut(Shortcut, PathBuf),
     ForgetPasswords,
     ClearJumpList,
-    /// `%LOCALAPPDATA%\Tetra`: rebuilt by Tetra, nothing of the user's.
+    /// `%LOCALAPPDATA%\Tetra`: the log, thumbnails and downloaded updates.
     DeleteData(PathBuf),
-    /// `%APPDATA%\Tetra`: settings, workspaces, trusted host keys.
+    /// `%APPDATA%\Tetra`: settings, the search index, trusted host keys.
     DeleteSettings(PathBuf),
     KeepSettings(PathBuf),
     /// `%APPDATA%\Tetra` kept although it was to be deleted: handing folders back failed, and the
@@ -548,6 +548,19 @@ fn after_restore(step: Step, restore_failed: bool) -> Step {
     }
 }
 
+/// The text shown when the elevated service removal could not run: the system's words for a
+/// launch failure (a declined approval prompt included), Tetra's words, in the UI language,
+/// for the rest.
+fn elevate_error_text(err: &crate::platform::windows::ElevateError) -> String {
+    use crate::platform::windows::ElevateError;
+    match err {
+        ElevateError::Launch(_) => err.to_string(),
+        ElevateError::NoProcess => t!("uninstall.elevate_no_process").into_owned(),
+        ElevateError::NoSystemDirectory => t!("uninstall.elevate_no_system_dir").into_owned(),
+        ElevateError::TimedOut => t!("uninstall.elevate_timed_out").into_owned(),
+    }
+}
+
 fn io_error(err: &std::io::Error) -> Outcome {
     Outcome::Failed(err.to_string())
 }
@@ -580,7 +593,7 @@ fn run_step(step: &Step, exe: &Path) -> Outcome {
             match crate::platform::windows::run_elevated(exe, "--indexd uninstall") {
                 Ok(0) => Outcome::Done(None),
                 Ok(code) => Outcome::Failed(t!("uninstall.exit_code", code = code).into_owned()),
-                Err(err) => Outcome::Failed(err.to_string()),
+                Err(err) => Outcome::Failed(elevate_error_text(&err)),
             }
         }
         Step::RestoreFolderHandler { settings } => {

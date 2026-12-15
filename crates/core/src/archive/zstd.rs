@@ -7,6 +7,8 @@ use std::io::{self, Read};
 
 use ruzstd::decoding::{FrameDecoder, StreamingDecoder};
 
+use super::ArchiveDetail;
+
 /// The zip method id of zstd (APPNOTE 4.4.5).
 pub(super) const ZIP_ZSTD: u16 = 93;
 
@@ -40,7 +42,10 @@ impl<R: Read> ZstdEntry<R> {
             inner: raw,
             read: 0,
         })
-        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+        .map_err(|e| {
+            log::debug!("zstd entry could not be decoded: {e}");
+            io::Error::new(io::ErrorKind::InvalidData, ArchiveDetail::ZstdDamaged)
+        })?;
         Ok(Self {
             decoder: Some(decoder),
             packed,
@@ -67,15 +72,17 @@ impl<R: Read> Read for ZstdEntry<R> {
             };
             let (source, frame) = decoder.into_parts();
             if source.read < self.packed {
-                let next = StreamingDecoder::new_with_decoder(source, frame)
-                    .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+                let next = StreamingDecoder::new_with_decoder(source, frame).map_err(|e| {
+                    log::debug!("zstd entry could not be decoded: {e}");
+                    io::Error::new(io::ErrorKind::InvalidData, ArchiveDetail::ZstdDamaged)
+                })?;
                 self.decoder = Some(next);
                 continue;
             }
             if self.crc.clone().finalize() != self.expected {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
-                    "zstd entry: CRC-32 mismatch",
+                    ArchiveDetail::ZstdCrcMismatch,
                 ));
             }
             return Ok(0);

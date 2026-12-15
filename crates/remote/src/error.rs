@@ -1,9 +1,118 @@
 //! Remote failures and how they look to the user.
 
+use std::fmt;
 use std::io;
 
 use arke_core::net::{FailKind, LocationError};
 use rust_i18n::t;
+
+/// Why the server (or the transport to it) reported a failure, in the user's language
+/// (`remote.reason.*` keys). Library and server texts are never shown as they are: callers log
+/// them and pick the closest reason here, so no English detail leaks into the message.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ServerReason {
+    /// The server's reply could not be read (a malformed PROPFIND response).
+    InvalidReply,
+    /// The server's reply listed more items than Tetra reads.
+    TooManyItems,
+    /// The server has no room left (HTTP 507).
+    InsufficientStorage,
+    /// An HTTP status with no closer meaning.
+    HttpStatus(u16),
+    /// The server's reply was larger than Tetra reads.
+    ReplyTooLarge,
+    /// The HTTP transport failed; the WinHTTP error code.
+    Transport(u32),
+    /// The address could not be used as a URL.
+    BadUrl(String),
+    /// The file is over the 4 GB a WebDAV upload can carry.
+    UploadTooLarge,
+    /// SSH could not be started at all.
+    SshUnavailable,
+    /// The server listed an item under a name that can't be used.
+    UnexpectedName(String),
+    /// The item is a folder where a file was expected.
+    NotAFile,
+    /// The item is a file where a folder was expected.
+    NotAFolder,
+    /// HTTP is not available in this build or session.
+    HttpUnavailable,
+    /// The server presented a host certificate, which Tetra doesn't accept.
+    HostCertificatesUnsupported,
+    /// The SSH connection failed (the library's text is logged).
+    SshFailed,
+    /// The SFTP operation failed (the library's text is logged).
+    SftpFailed,
+    /// The server answered with an SFTP status code and no message.
+    SftpStatus(u32),
+    /// The server doesn't support the operation.
+    UnsupportedOperation,
+    /// The phone reported a failure; the Windows error code.
+    DeviceFailed(i32),
+    /// Connecting failed, with nothing closer known.
+    Failed,
+}
+
+impl fmt::Display for ServerReason {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let text = match self {
+            Self::InvalidReply => t!("remote.reason.invalid_reply"),
+            Self::TooManyItems => t!("remote.reason.too_many_items"),
+            Self::InsufficientStorage => t!("remote.reason.insufficient_storage"),
+            Self::HttpStatus(code) => t!("remote.reason.http_status", code = code),
+            Self::ReplyTooLarge => t!("remote.reason.reply_too_large"),
+            Self::Transport(code) => t!("remote.reason.transport", code = code),
+            Self::BadUrl(url) => t!("remote.reason.bad_url", url = url),
+            Self::UploadTooLarge => t!("remote.reason.upload_too_large"),
+            Self::SshUnavailable => t!("remote.reason.ssh_unavailable"),
+            Self::UnexpectedName(name) => t!("remote.reason.unexpected_name", name = name),
+            Self::NotAFile => t!("remote.reason.not_a_file"),
+            Self::NotAFolder => t!("remote.reason.not_a_folder"),
+            Self::HttpUnavailable => t!("remote.reason.http_unavailable"),
+            Self::HostCertificatesUnsupported => {
+                t!("remote.reason.host_certificates_unsupported")
+            }
+            Self::SshFailed => t!("remote.reason.ssh_failed"),
+            Self::SftpFailed => t!("remote.reason.sftp_failed"),
+            Self::SftpStatus(code) => t!("remote.reason.sftp_status", code = code),
+            Self::UnsupportedOperation => t!("remote.reason.unsupported_operation"),
+            Self::DeviceFailed(code) => {
+                t!(
+                    "remote.reason.device_failed",
+                    code = format!("{code:#010x}")
+                )
+            }
+            Self::Failed => t!("remote.reason.failed"),
+        };
+        f.write_str(&text)
+    }
+}
+
+/// Why a key file could not be used, in the user's language (`remote.key_reason.*` keys).
+/// The library's own text is logged by the caller, never shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BadKeyReason {
+    /// The file isn't a readable private key.
+    Invalid,
+    /// The RSA key in the file is not a valid key.
+    RsaInvalid,
+    /// Signing with the RSA key failed.
+    RsaSigningFailed,
+    /// The RSA key could not be used (the library's text is logged).
+    RsaFailed,
+}
+
+impl fmt::Display for BadKeyReason {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let text = match self {
+            Self::Invalid => t!("remote.key_reason.invalid"),
+            Self::RsaInvalid => t!("remote.key_reason.rsa_invalid"),
+            Self::RsaSigningFailed => t!("remote.key_reason.rsa_signing_failed"),
+            Self::RsaFailed => t!("remote.key_reason.rsa_failed"),
+        };
+        f.write_str(&text)
+    }
+}
 
 /// A server's host key as seen during connect.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -51,9 +160,14 @@ pub enum RemoteError {
     /// The HTTPS certificate is not trusted by Windows.
     #[error("{}", t!("remote.cert"))]
     Certificate,
+    /// The server sent the request on to another server (`https://host:port`, see
+    /// [`crate::redirect::server_of`]), which the user hasn't allowed for the location: they are
+    /// asked first, and the sign-in never goes along (#381).
+    #[error("{}", t!("remote.elsewhere", host = crate::redirect::shown_server(.0)))]
+    Elsewhere(String),
     /// The key file could not be read or is not a supported private key.
     #[error("{}", t!("remote.bad_key", reason = .0))]
-    BadKey(String),
+    BadKey(BadKeyReason),
     /// No such file or folder.
     #[error("{}", t!("remote.not_found"))]
     NotFound,
@@ -80,7 +194,7 @@ pub enum RemoteError {
     DeviceGone,
     /// The server answered with an error of its own.
     #[error("{}", t!("remote.server", reason = .0))]
-    Server(String),
+    Server(ServerReason),
     /// Reading or writing the local side failed.
     #[error("{0}")]
     Local(#[from] io::Error),
@@ -100,8 +214,10 @@ impl RemoteError {
             | Self::LoginFailed
             | Self::HostKeyUnknown(_)
             | Self::HostKeyChanged(_)
-            // The sign-in dialog is where the user can allow plain http for the location.
+            // The sign-in dialog is where the user can allow plain http for the location, and
+            // being sent on to another server.
             | Self::Insecure
+            | Self::Elsewhere(_)
             | Self::BadKey(_) => FailKind::NeedsLogin,
             _ => FailKind::Other,
         }

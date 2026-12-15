@@ -1,5 +1,6 @@
 //! Settings > About > Updates: channel, auto-check, current state and the next action.
-//! Also the "update available" badge on the sidebar Settings entry. Logic lives in `update.rs`.
+//! Also the "update available" badge just left of the title bar's Settings gear. Logic lives
+//! in `update.rs`.
 
 use std::borrow::Cow;
 
@@ -88,6 +89,9 @@ fn body(
     // Scoop or winget owns the exe: channels and checks don't apply, point at its command instead.
     if let Some(manager) = update::package_manager() {
         return div()
+            .flex()
+            .flex_col()
+            .gap(theme::s_12())
             .child(status_line(
                 Icon::Info,
                 theme::text_muted(),
@@ -120,7 +124,7 @@ fn body(
         None,
         ui,
     );
-    // Turning it on looks for an update right away, not at the next hourly round.
+    // Turning it on looks for an update right away, not at the next scheduled check.
     let auto = crate::components::Switch::new("update-auto", s.update_auto)
         .key_stop()
         .on_toggle(|_, _, cx| {
@@ -366,8 +370,8 @@ pub(super) fn downloading_text(version: &str, got: u64, total: u64) -> String {
     t!(
         "update.downloading",
         version = version,
-        got = format!("{:.1}", mb(got)),
-        total = format!("{:.1}", mb(total))
+        got = arke_core::format::format_fixed(mb(got), 1),
+        total = arke_core::format::format_fixed(mb(total), 1)
     )
     .into_owned()
 }
@@ -443,7 +447,7 @@ pub(crate) fn open_url(url: &str, cx: &mut App) {
     }
     #[cfg(test)]
     cx.default_global::<OpenedUrls>().0.push(url.to_owned());
-    #[cfg(not(test))]
+    #[cfg(all(not(test), windows))]
     {
         let _ = cx;
         let url = url.to_string();
@@ -453,6 +457,9 @@ pub(crate) fn open_url(url: &str, cx: &mut App) {
                 .spawn();
         });
     }
+    // Elsewhere the platform's own way: on Linux the desktop portal's OpenURI, else xdg-open.
+    #[cfg(all(not(test), not(windows)))]
+    cx.open_url(url);
 }
 
 /// The URLs [`open_url`] was asked to open, in order (tests open no browser).
@@ -568,8 +575,8 @@ pub(super) fn button(
         .into_any_element()
 }
 
-/// "Update available" badge next to the sidebar Settings entry. For an update downloaded in the
-/// background it is the one place that says so: "Restart to update", which restarts on click.
+/// "Update available" badge just left of the title bar's Settings gear. For an update downloaded
+/// in the background it is the one place that says so: "Restart to update", which restarts on click.
 pub(super) fn sidebar_badge(cx: &App) -> Option<AnyElement> {
     if !UpdateState::has_news(cx) {
         return None;

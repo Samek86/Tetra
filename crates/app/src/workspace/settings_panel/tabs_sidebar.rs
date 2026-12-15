@@ -13,7 +13,7 @@ use rust_i18n::t;
 use super::rows::{card, choice, switch};
 use super::{Page, SettingsPanel};
 use crate::assets::Icon;
-use crate::settings::{LastTabAction, NewTabAction, TabLayout};
+use crate::settings::{BookmarksBarPlace, LastTabAction, NewTabAction, TabLayout};
 
 /// Side or top.
 pub(super) fn tab_layout_options() -> [(TabLayout, Cow<'static, str>); 2] {
@@ -52,8 +52,8 @@ pub(super) fn one_tab_per_folder(p: &Page<'_>, _: &mut Context<SettingsPanel>) -
 /// What Ctrl+T does (#90).
 pub(super) fn new_tab_options() -> [(NewTabAction, Cow<'static, str>); 3] {
     [
-        (NewTabAction::GoToFolder, t!("settings.new_tab_box")),
         (NewTabAction::Home, t!("settings.new_tab_home")),
+        (NewTabAction::GoToFolder, t!("settings.new_tab_box")),
         (NewTabAction::CurrentFolder, t!("settings.new_tab_here")),
     ]
 }
@@ -96,6 +96,42 @@ pub(super) fn last_tab(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyEleme
     )
 }
 
+/// The bookmarks bar under the title menu (Ctrl+Shift+B). On by default.
+pub(super) fn show_bookmarks_bar(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::Pin,
+        t!("settings.show_bookmarks_bar"),
+        None,
+        switch("show-bookmarks-bar", p.s.show_bookmarks_bar, |st| {
+            st.show_bookmarks_bar = !st.show_bookmarks_bar;
+        }),
+    )
+}
+
+/// Where the bookmarks bar sits: across the top, or as a tree column on either side.
+pub(super) fn bookmarks_bar_place_options() -> [(BookmarksBarPlace, Cow<'static, str>); 3] {
+    [
+        (BookmarksBarPlace::Top, t!("settings.bookmarks_bar_top")),
+        (BookmarksBarPlace::Left, t!("settings.bookmarks_bar_left")),
+        (BookmarksBarPlace::Right, t!("settings.bookmarks_bar_right")),
+    ]
+}
+
+pub(super) fn bookmarks_bar_place(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::Pin,
+        t!("settings.bookmarks_bar_place"),
+        None,
+        choice(
+            "bookmarks-bar-place",
+            &bookmarks_bar_place_options(),
+            p.s.bookmarks_bar_place,
+            |st, v| st.bookmarks_bar_place = v,
+            p.ui,
+        ),
+    )
+}
+
 /// Also on the right-click menu of the collapsed sidebar; off by default.
 pub(super) fn sidebar_peek(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
     card(
@@ -115,6 +151,31 @@ pub(super) fn sidebar_follow(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> An
         None,
         switch("sidebar-follow", p.s.sidebar_follow, |st| {
             st.sidebar_follow = !st.sidebar_follow;
+        }),
+    )
+}
+
+/// The folder tree column beside the panes (Ctrl+Shift+E), following the active folder.
+pub(super) fn show_folder_tree(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::Subfolders,
+        t!("settings.show_folder_tree"),
+        None,
+        switch("show-folder-tree", p.s.show_folder_tree, |st| {
+            st.show_folder_tree = !st.show_folder_tree;
+        }),
+    )
+}
+
+/// The files recently used, on Home (#710 #1021); Windows' own "show recently used files" still
+/// turns the list off for every program.
+pub(super) fn home_recent_files(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::History,
+        t!("settings.home_recent_files"),
+        None,
+        switch("home-recent-files", p.s.home_recent_files, |st| {
+            st.home_recent_files = !st.home_recent_files;
         }),
     )
 }

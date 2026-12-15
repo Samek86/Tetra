@@ -188,8 +188,8 @@ impl Explorer {
 
     /// Left: closes the innermost submenu and returns to the row that opened it; on the icon row,
     /// the button before.
-    pub(super) fn menu_left(&mut self, _: &MenuLeft, _: &mut Window, cx: &mut Context<Self>) {
-        if self.step_action(false, cx) {
+    pub(super) fn menu_left(&mut self, _: &MenuLeft, window: &mut Window, cx: &mut Context<Self>) {
+        if self.step_action(false, cx) || self.leave_side_menu(window, cx) {
             return;
         }
         if let Some(menu) = self.context_menu.open.as_mut()
@@ -295,30 +295,31 @@ impl Explorer {
         if let Some(mut menu) = self.context_menu.open.take() {
             menu.hover_task = None;
             menu.watch.clear();
+            self.give_back_keys(&menu, window, cx);
             crate::motion::Leaving::start(self, menu, |this| &mut this.context_menu.closing, cx);
-            window.focus(&self.list_focus, cx);
             cx.notify();
         }
     }
 
     /// Menu closed without a choice: release the background Windows menus too (fire and forget).
     pub(super) fn release_shell_menu(&mut self) {
-        self.release_shell_menus_but(None);
+        for session in self.take_shell_menus_but(None) {
+            self.services.shell.release_shell_menu(session);
+        }
     }
 
-    /// Releases the menu's Windows menus (whole and single extensions) except session `keep`,
-    /// which is about to run a command.
-    pub(super) fn release_shell_menus_but(&mut self, keep: Option<u64>) {
+    /// Takes the menu's Windows menus (whole and single extensions) out of it, to be released,
+    /// except session `keep`, which is about to run a command.
+    pub(super) fn take_shell_menus_but(&mut self, keep: Option<u64>) -> Vec<u64> {
         let Some(menu) = self.context_menu.open.as_mut() else {
-            return;
+            return Vec::new();
         };
         let mut sessions: Vec<u64> = menu.parts.drain(..).map(|(s, _)| s).collect();
         if menu.shell_session.is_some_and(|s| Some(s) != keep) {
             sessions.extend(menu.shell_session.take());
         }
-        for session in sessions.into_iter().filter(|s| Some(*s) != keep) {
-            self.services.shell.release_shell_menu(session);
-        }
+        sessions.retain(|s| Some(*s) != keep);
+        sessions
     }
 
     /// The pointer is at `screen` (physical pixels) over a row. `true` once it has moved from the
@@ -345,6 +346,9 @@ impl Explorer {
         let Some(menu) = self.context_menu.open.as_mut() else {
             return;
         };
+        if let Some(side) = &menu.side {
+            side.entered.set(true);
+        }
         let want: Vec<usize> = menu
             .open
             .iter()

@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, LazyLock, OnceLock};
 
 use crate::entry::{Entry, EntryKind};
+use crate::locale_format::{LocaleFormat, for_locale};
 use parking_lot::Mutex;
 use rust_i18n::t;
 
@@ -24,8 +25,71 @@ pub fn format_size(bytes: u64) -> String {
     )
 }
 
+/// The UI language's number conventions (separators, date order, boolean words).
+#[must_use]
+pub fn locale_format() -> LocaleFormat {
+    for_locale(&rust_i18n::locale())
+}
+
+/// `value` with `decimals` places and the UI language's decimal separator, for display
+/// (`12.3` in English, `12,3` in German). Never parsed back.
+#[must_use]
+pub fn format_fixed(value: f64, decimals: usize) -> String {
+    locale_format().fixed(value, decimals)
+}
+
+/// `value` as a percentage in the UI language (`38%`, French `38 %`), for display.
+#[must_use]
+pub fn format_percent(value: f64, decimals: usize) -> String {
+    locale_format().percent(value, decimals)
+}
+
+/// The Size column shows every size in KB, as File Explorer does (#1049). Process-wide.
+static KB_COLUMN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Turns the all-KB Size column on or off; returns whether it changed.
+pub fn set_kb_column(on: bool) -> bool {
+    KB_COLUMN.swap(on, std::sync::atomic::Ordering::Relaxed) != on
+}
+
+/// A size for the Size column: like [`format_size`], or while the all-KB setting is on, whole KB
+/// rounded up with the UI language's thousands separator (`1,234 KB` in English; a file with
+/// content is never `0 KB`).
+pub fn format_size_column(bytes: u64) -> String {
+    if !KB_COLUMN.load(std::sync::atomic::Ordering::Relaxed) {
+        return format_size(bytes);
+    }
+    let step = if DECIMAL_SIZES.load(std::sync::atomic::Ordering::Relaxed) {
+        1000
+    } else {
+        1024
+    };
+    format_kb(bytes, step, &locale_format())
+}
+
+/// `bytes` in whole KB (`step` bytes each), rounded up, grouped as `format` groups.
+fn format_kb(bytes: u64, step: u64, format: &LocaleFormat) -> String {
+    let kb = bytes.div_ceil(step);
+    let digits = kb.to_string();
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3 + 3);
+    for (i, ch) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(format.group);
+        }
+        out.push(ch);
+    }
+    out.push_str(" KB");
+    out
+}
+
 /// File size in base 1000 if `decimal`, otherwise 1024.
 pub fn format_size_base(bytes: u64, decimal: bool) -> String {
+    format_size_in(bytes, decimal, &locale_format())
+}
+
+/// [`format_size_base`] in `format`'s conventions: the unit stays `KB`/`MB` in every
+/// language, the decimal separator follows it.
+fn format_size_in(bytes: u64, decimal: bool, format: &LocaleFormat) -> String {
     const UNITS: [&str; 6] = ["B", "KB", "MB", "GB", "TB", "PB"];
     let step = if decimal { 1000.0 } else { 1024.0 };
     if (bytes as f64) < step {
@@ -38,23 +102,16 @@ pub fn format_size_base(bytes: u64, decimal: bool) -> String {
         unit += 1;
     }
     if value < 10.0 {
-        format!("{value:.1} {}", UNITS[unit])
+        format!("{} {}", format.fixed(value, 1), UNITS[unit])
     } else {
-        format!("{value:.0} {}", UNITS[unit])
+        format!("{} {}", format.fixed(value, 0), UNITS[unit])
     }
 }
 
-/// Integer with thousands separators, for the item count in the status bar.
+/// Integer with the UI language's thousands separator, for the item count in the status
+/// bar (`50,000` in English, `50.000` in German). Display only; nothing parses it back.
 pub fn format_count(n: usize) -> String {
-    let s = n.to_string();
-    let mut out = String::with_capacity(s.len() + s.len() / 3);
-    for (i, ch) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(ch);
-    }
-    out
+    locale_format().count(n)
 }
 
 /// `bytes` as lowercase hex, two digits per byte (`[0x0f, 0xa0]` is `"0fa0"`).
@@ -470,6 +527,7 @@ mod tests {
 
     #[test]
     fn sizes() {
+        rust_i18n::set_locale("en");
         // Base 1000: the same byte count gives a larger number.
         assert_eq!(format_size_base(999, true), "999 B");
         assert_eq!(format_size_base(1000, true), "1.0 KB");
@@ -483,10 +541,43 @@ mod tests {
     }
 
     #[test]
+    fn kb_column_rounds_up_like_file_explorer() {
+        assert_eq!(format_kb(0, 1024, &for_locale("en")), "0 KB");
+        assert_eq!(format_kb(1, 1024, &for_locale("en")), "1 KB");
+        assert_eq!(format_kb(1024, 1024, &for_locale("en")), "1 KB");
+        assert_eq!(format_kb(1025, 1024, &for_locale("en")), "2 KB");
+        assert_eq!(format_kb(1_500_000, 1000, &for_locale("en")), "1,500 KB");
+        assert_eq!(
+            format_kb(50 * 1024 * 1024, 1024, &for_locale("en")),
+            "51,200 KB"
+        );
+    }
+
+    #[test]
     fn counts() {
+        rust_i18n::set_locale("en");
         assert_eq!(format_count(5), "5");
         assert_eq!(format_count(50000), "50,000");
         assert_eq!(format_count(1234567), "1,234,567");
+        // The separator follows the language (checked through the table itself, so the
+        // process-wide locale other tests move cannot race this).
+        assert_eq!(for_locale("de").count(1_234_567), "1.234.567");
+        assert_eq!(for_locale("ru").count(50_000), "50\u{00a0}000");
+    }
+
+    #[test]
+    fn sizes_follow_the_decimal_separator() {
+        assert_eq!(
+            format_size_in(1536, false, &for_locale("de")),
+            "1,5 KB",
+            "unit stays, separator follows"
+        );
+        assert_eq!(format_size_in(1536, false, &for_locale("fr")), "1,5 KB");
+        assert_eq!(format_size_in(1536, false, &for_locale("ja")), "1.5 KB");
+        assert_eq!(
+            format_size_in(50 * 1024 * 1024, false, &for_locale("de")),
+            "50 MB"
+        );
     }
 
     #[test]

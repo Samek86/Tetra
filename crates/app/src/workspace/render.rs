@@ -9,11 +9,13 @@ use rust_i18n::t;
 
 use super::tooltips::note_menu_open;
 use super::{
-    CompareFolders, DuplicateTab, GoHome, OpenPalette, OpenSetupGuide, OpenTerminal,
-    OpenWorkspaces, SelectDifferences, ToggleSyncBrowsing, Workspace, drag_area, sidebar,
-    strip_drag_area, tabmove, tabstrip, update_page,
+    AddFavorite, CompareFolders, DuplicateTab, GoHome, OpenFolderWatch, OpenPalette,
+    OpenSetupGuide, OpenTerminal, OpenTerminalAdmin, SelectDifferences, ToggleSyncBrowsing,
+    Workspace, drag_area, drag_area_quiet, sidebar, strip_drag_area, tabmove, tabstrip,
+    update_page,
 };
 use crate::a11y::A11yExt as _;
+use crate::settings::BookmarksBarPlace;
 use crate::theme::{self, UiFont as _};
 
 impl Render for Workspace {
@@ -23,6 +25,7 @@ impl Render for Workspace {
     )]
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         crate::redraw::drawing(cx.entity_id());
+        self.seed_bookmarks(cx);
         crate::frame_probe::frame_started();
         crate::a11y::sync(window);
         // Only the first frame times the start.
@@ -31,15 +34,19 @@ impl Render for Workspace {
         self.sync_window_title(window, cx);
         self.publish_api_state(window, cx);
         self.drop_stale_menu();
-        // Tooltips stay hidden under a menu and while the layout editor is open (its layer
+        // Tooltips stay hidden under a menu and while the title-bar editor is open (its layer
         // takes the pointer, so a tooltip shown as it opened would never go).
-        note_menu_open(window, self.menu.is_some() || self.edit.is_some());
+        note_menu_open(window, self.menu.is_some() || self.toolbar_editor.is_some());
         let sidebar_menu = self.render_sidebar_menu(window, cx);
         // After the menu: one that just closed gives the keyboard back to the sidebar this frame,
         // which has to hold it now, or nothing does (#795).
         {
             let sidebar = self.sidebar.read(cx);
             sidebar.keys.focused.set(sidebar.focus.is_focused(window));
+            sidebar
+                .panel_keys
+                .focused
+                .set(sidebar.panel_focus.is_focused(window));
         }
         // The settings dropdown's list shown last frame draws again after this one: with the rows
         // the page draws now, or not at all once its dropdown (or the page) closed, and its window
@@ -59,6 +66,7 @@ impl Render for Workspace {
         self.sync_locks(cx);
         self.sync_panes(cx);
         self.settings_follow_navigation(cx);
+        self.manager_follow_navigation(cx);
         self.recycle_follow_navigation(cx);
         self.home_follow_navigation(cx);
         self.home_sync_favorite_images(window, cx);
@@ -71,13 +79,11 @@ impl Render for Workspace {
         Self::welcome_on_startup(window, cx);
         self.save_session_if_changed(window, cx);
         self.refresh_compare(cx);
+        // The tabs on top: the sidebar's column is not drawn (a test can ask for it). Its
+        // navigation group is at the start of the panes' bars (`Bar::nav_drawn`), and the title
+        // row starts with the window lead.
         let horizontal = Self::horizontal_tabs(cx);
-        // The tabs on top and every section hidden: the sidebar has nothing to show, and its
-        // column goes (the layout editor brings it back while open, the hidden ones faded).
-        let gone = horizontal && self.edit.is_none() && !theme::sidebar_collapsed() && {
-            let runs = super::sidebar::SectionRuns::of(true, cx);
-            !runs.sticky_home && !runs.above_drawn && !runs.below_drawn
-        };
+        let gone = horizontal && !theme::show_places_column();
         if theme::set_sidebar_gone(gone) {
             for pane in &self.tabs[self.active].panes {
                 pane.view.update(cx, |_, cx| cx.notify());
@@ -88,11 +94,10 @@ impl Render for Workspace {
         // changed.
         let props = self.sidebar_props(cx);
         self.sidebar.update(cx, |s, cx| s.set_props(props, cx));
-        self.begin_layout_frame(cx);
+        self.schedule_folder_tree_follow(cx);
         let body = self.render_body(start_clock, window, cx);
-        // The layout editor, while it is open, over the window as it is drawn (`edit_layout.rs`);
-        // nothing of it is built otherwise.
-        let editor = self.render_layout_editor(window, cx);
+        // The title-bar editor, while it is open, over the window (`toolbar_editor.rs`).
+        let editor = self.render_toolbar_editor(window, cx);
         let root = div().id("workspace").key_context("Workspace");
         // Where no place under the pointer takes a drop, the drag card and the cursor of a drag
         // from another program say so.
@@ -101,15 +106,23 @@ impl Render for Workspace {
             .size_full()
             .flex()
             .flex_col()
-            .bg(theme::frame())
+            // Under a translucent material the frame is drawn with a grain instead, which keeps
+            // the material's gradient from showing as bands (`grain.rs`, #1164).
+            .when(!theme::mica(), |d| d.bg(theme::frame()))
             .text_color(theme::text())
             .ui_font()
             .text_size(theme::fs_14())
             // First, so it hears every mouse event before the elements do.
             .child(self.held_buttons.watch())
             .child(self.touch_hold.watch())
+            // Under everything else.
+            .children(super::grain::frame_layer())
             .when(
-                self.dividers.panes || self.dividers.sidebar || self.dividers.tab_column,
+                self.dividers.panes
+                    || self.dividers.sidebar
+                    || self.dividers.tab_column
+                    || self.dividers.folder_tree
+                    || self.dividers.bookmarks_bar,
                 gpui::Styled::cursor_col_resize,
             )
             .when(self.dividers.pane_rows, gpui::Styled::cursor_row_resize)
@@ -121,8 +134,14 @@ impl Render for Workspace {
                 let view = this.active_view().clone();
                 view.update(cx, |e, _| e.open_terminal(&[]));
             }))
+            .on_action(cx.listener(|this, _: &OpenTerminalAdmin, _, cx| {
+                let view = this.active_view().clone();
+                view.update(cx, |e, _| e.open_terminal_admin(&[]));
+            }))
             .on_action(cx.listener(Self::new_window))
             .on_action(cx.listener(Self::toggle_sidebar))
+            .on_action(cx.listener(Self::toggle_bookmarks_bar))
+            .on_action(cx.listener(Self::toggle_folder_tree))
             .on_action(cx.listener(Self::edit_layout))
             .on_action(cx.listener(Self::focus_next_region))
             .on_action(cx.listener(Self::focus_prev_region))
@@ -134,6 +153,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::open_palette))
             .on_action(cx.listener(Self::open_command_palette))
             .on_action(cx.listener(Self::open_settings))
+            .on_action(cx.listener(Self::open_bookmark_manager))
             .on_action(cx.listener(Self::close_active))
             .on_action(cx.listener(Self::reopen_closed_tab))
             .on_action(cx.listener(Self::next_tab))
@@ -144,16 +164,26 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &CompareFolders, _, cx| {
                 this.toggle_compare(this.active, cx);
             }))
+            .on_action(cx.listener(|this, _: &AddFavorite, window, cx| {
+                this.open_favorite_dialog(window, cx);
+            }))
+            .on_action(cx.listener(|_, _: &OpenFolderWatch, _, cx| {
+                crate::watch::open(cx);
+            }))
             .on_action(cx.listener(|this, _: &SelectDifferences, _, cx| {
                 this.select_differences(this.active, cx);
-            }))
-            .on_action(cx.listener(|this, _: &OpenWorkspaces, window, cx| {
-                this.open_workspaces(window, cx);
             }))
             .on_action(cx.listener(|this, _: &OpenSetupGuide, window, cx| {
                 this.open_welcome(false, None, window, cx);
             }))
             .on_key_down(cx.listener(Self::on_key_down))
+            .on_action(cx.listener(|this, _: &crate::clipboard_hotkey::OpenClipboardPath, _, cx| {
+                let services = this.services.clone();
+                crate::clipboard_hotkey::open(cx, &services);
+            }))
+            .on_action(cx.listener(|_, _: &crate::dialog_jump::JumpToFolder, _, _| {
+                crate::dialog_jump::jump_now();
+            }))
             .on_action(cx.listener(|this, a: &crate::explorer::FocusComputerSearch, window, cx| {
                 this.page_key(window, cx, |e, window, cx| e.focus_computer_search(a, window, cx));
             }))
@@ -163,6 +193,9 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, a: &crate::explorer::FocusFilter, window, cx| {
                 // A page with a search box of its own (the Recycle Bin, Home) keeps the key
                 // (#559); otherwise the page steps aside for the folder under it (#77).
+                if this.focus_manager_search(window, cx) {
+                    return;
+                }
                 if !this.focus_page_search(window, cx) {
                     this.page_key(window, cx, |e, window, cx| e.focus_filter(a, window, cx));
                 }
@@ -284,9 +317,10 @@ impl Render for Workspace {
             .children(self.render_welcome_tip(cx))
             .children(update_page::update_notice(cx))
             .children(self.render_updated_notice(cx))
+            .children(self.render_recycle_ask())
             .children(self.dialogs.net())
             .children(self.dialogs.archive_password())
-            .children(self.saved.panel())
+            .children(self.dialogs.favorite())
             .children(self.palette.open.as_ref().map(|(palette, _)| {
                 // Ctrl+T: clicking the backdrop closes it.
                 let veil = div()
@@ -338,7 +372,10 @@ impl Render for Workspace {
                         )
                     }),
             )
+            .children(self.render_bookmarks_overlay(window, cx))
             .children(crate::frame_probe::marker())
+            // Over everything else: the edges that resize the window where the system doesn't.
+            .children(crate::chrome::resize_frame(window))
             // Last, so it is what a screen reader finds at the window's bottom edge.
             .children(self.render_status_line(cx))
     }
@@ -349,99 +386,246 @@ impl Render for Workspace {
 const STATUS_REACH: f32 = 24.;
 
 impl Workspace {
-    /// The window under its overlays: the sidebar's column and what the active tab shows (a
-    /// page, or the panes), with the tabs over it when they are in the title bar.
+    /// The window under its overlays: one title row across the whole window, then the columns
+    /// under it — the bookmarks tree when it is on a side, the sidebar / vertical tab column,
+    /// the folder tree, and what the active tab shows (a page, or the panes). Every column
+    /// starts under the title row, so the first vertical tab lines up with the top of the
+    /// body beside it.
     fn render_body(
         &self,
         start_clock: crate::explorer::StartClock,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        // Left column: title row (window drag area) and sidebar, or the column of icons it
-        // collapses to. The sidebar draws itself, as a view of its own.
-        let left = div()
-            .id("sidebar-column")
-            .debug_selector(|| "sidebar-column".to_owned())
-            .w(theme::columns_width())
-            .flex_none()
-            .h_full()
-            .relative()
-            .flex()
-            .flex_col()
-            .child(self.sidebar.clone());
-        // Settings and Recycle Bin pages replace the panes; the sidebar stays.
+        // Settings and Recycle Bin pages replace the panes; the sidebar stays. Each returns
+        // its title segment apart from its body (`title_bar::ContentLayout`).
         let content = match self.render_settings_page(window, cx) {
             Some(page) => page,
-            None => match self.render_recycle_page(window, cx) {
+            None => match self.render_manager_page(window, cx) {
                 Some(page) => page,
-                None => match self.render_home_page(window, cx) {
+                None => match self.render_recycle_page(window, cx) {
                     Some(page) => page,
-                    None => {
-                        if let Some(page) = self.render_whats_new_page(window, cx) {
-                            page
-                        } else if let Some(page) = self.render_welcome_page(window, cx) {
-                            page
-                        } else {
-                            self.hand_start_clock(start_clock, cx);
-                            self.render_panes(window, cx)
+                    None => match self.render_home_page(window, cx) {
+                        Some(page) => page,
+                        None => {
+                            if let Some(page) = self.render_whats_new_page(window, cx) {
+                                page
+                            } else if let Some(page) = self.render_welcome_page(window, cx) {
+                                page
+                            } else {
+                                self.hand_start_clock(start_clock, cx);
+                                self.render_panes(window, cx)
+                            }
                         }
-                    }
+                    },
                 },
             },
         };
-        // Tabs in the title bar: the window's title row (tabs, window buttons) is over whatever
-        // the tab shows, which then has no title row of its own (`title_bar.rs`).
-        let content = if Self::tabs_in_title(cx) {
-            div()
-                .flex()
-                .flex_col()
-                .flex_1()
-                .min_w_0()
-                .h_full()
-                .child(self.render_title_tabs(window, cx))
-                .child(self.render_command_row(window, cx))
-                .child(div().flex().flex_1().min_h_0().child(content))
-                .into_any_element()
-        } else {
-            content
-        };
-        // While the layout editor is open, its dock under the content, which it pushes up
-        // (`edit_layout.rs`).
-        let content = match self.render_layout_dock(window, cx) {
-            Some(dock) => div()
-                .flex()
-                .flex_col()
-                .flex_1()
-                .min_w_0()
-                .h_full()
-                .child(div().flex().flex_1().min_h_0().min_w_0().child(content))
-                .child(dock)
-                .into_any_element(),
-            None => content,
-        };
-        // With nothing to show the sidebar's column isn't drawn (`theme::sidebar_gone`): the
-        // window leaves the gap before the paper it leaves after it, its top a drag area as the
-        // title row's.
         let gone = theme::sidebar_gone();
+        let title = self.render_window_title_row(content.title, content.caption, gone, window, cx);
+        // The left column under the title row: the sidebar, the vertical tab column, or the
+        // column of icons it collapses to. The sidebar draws itself, as a view of its own.
+        // With nothing to show it isn't drawn (`theme::sidebar_gone`): the window leaves the
+        // gap before the paper it leaves after it.
         let left = if gone {
             div()
-                .w(theme::columns_width())
+                .w(theme::left_column_width())
                 .flex_none()
                 .h_full()
-                .child(drag_area("sidebar-gap", cx).w_full().h(theme::h_bar()))
                 .into_any_element()
         } else {
-            left.into_any_element()
+            div()
+                .id("sidebar-column")
+                .debug_selector(|| "sidebar-column".to_owned())
+                .w(theme::left_column_width())
+                .flex_none()
+                .h_full()
+                .relative()
+                .flex()
+                .flex_col()
+                .child(self.sidebar.clone())
+                .into_any_element()
         };
-        div()
-            .relative()
-            .flex()
-            .flex_1()
-            .min_h_0()
+        let folder_tree_open = theme::folder_tree_open();
+        let folder_tree = folder_tree_open.then(|| {
+            div()
+                .w(theme::folder_tree_width())
+                .flex_none()
+                .h_full()
+                .child(self.render_folder_tree(cx))
+                .into_any_element()
+        });
+        // The bookmarks tree: left of the tab column / sidebar, or at the window's right
+        // edge, under the title row either way. The horizontal bar is only for the Top
+        // placement (`bookmarks_bar_shown`), in the content's body.
+        let bookmarks_place = Self::bookmarks_bar_place(cx);
+        let bookmarks_open = Self::bookmarks_tree_shown(cx);
+        let mut bookmarks_tree = bookmarks_open.then(|| {
+            div()
+                .w(theme::bookmarks_bar_width())
+                .flex_none()
+                .h_full()
+                .child(self.render_bookmarks_tree(window, cx))
+                .into_any_element()
+        });
+        let mut columns = div().relative().flex().flex_1().min_h_0();
+        if bookmarks_place == BookmarksBarPlace::Left {
+            columns = columns.children(bookmarks_tree.take());
+        }
+        columns = columns
             .child(left)
-            .child(content)
+            // Between the left column (tab column or sidebar) and the panes, under the title
+            // row.
+            .children(folder_tree)
+            .child(content.body);
+        if bookmarks_place == BookmarksBarPlace::Right {
+            columns = columns.children(bookmarks_tree.take());
+        }
+        // The resize edges are over the columns, so they start under the title row with them.
+        let columns = columns
             .when(!gone, |d| d.children(self.render_sidebar_edge(cx)))
             .when(!gone, |d| d.children(self.render_tab_column_edge(cx)))
+            .when(folder_tree_open, |d| {
+                d.children(self.render_folder_tree_edge(cx))
+            })
+            .when(bookmarks_open, |d| {
+                d.children(self.render_bookmarks_bar_edge(cx))
+            })
+            .into_any_element();
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .child(title)
+            .child(columns)
+            .into_any_element()
+    }
+
+    /// The window title row: one row across the whole window, in segments as wide as the
+    /// columns under them (`title_bar.rs`). The Tetra mark starts it, over the left-hand
+    /// bookmarks tree when there is one; the Settings gear and window buttons end it, over
+    /// the right-hand tree when there is one.
+    fn render_window_title_row(
+        &self,
+        content_title: AnyElement,
+        caption: Option<AnyElement>,
+        gone: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let left_tree = Self::bookmarks_tree_left(cx);
+        let right_tree = Self::bookmarks_tree_right(cx);
+        let sidebar_segment = if gone {
+            drag_area("sidebar-gap", cx)
+                .debug_selector(|| "sidebar-gap".to_owned())
+                .w_full()
+                .h_full()
+                .into_any_element()
+        } else {
+            self.sidebar
+                .update(cx, |sidebar, cx| sidebar.render_title_segment(cx))
+        };
+        // The gear and window buttons over the right-hand tree, with drag area before them.
+        // The segment is at least as wide as they are, so a narrow tree doesn't push them
+        // off the window edge; the content segment gives up the difference.
+        let caption_segment = right_tree.then(|| {
+            let caption =
+                caption.unwrap_or_else(|| Self::caption_element(self.settings_gear(cx), window));
+            let caption_min = theme::h_ctl()
+                + theme::s_8()
+                + theme::h_ctl() * 3.
+                + theme::s_2() * 2.
+                + theme::s_8();
+            div()
+                .id("bookmarks-title-right")
+                .debug_selector(|| "bookmarks-title-right".to_owned())
+                .w(theme::bookmarks_bar_width().max(caption_min))
+                .flex_none()
+                .h_full()
+                .flex()
+                .items_center()
+                .child(
+                    drag_area("caption-lead", cx)
+                        .debug_selector(|| "caption-lead".to_owned())
+                        .flex_1()
+                        .min_w_0()
+                        .h_full(),
+                )
+                .child(caption)
+                .child(
+                    drag_area("title-end", cx)
+                        .debug_selector(|| "title-end".to_owned())
+                        .w(theme::s_8())
+                        .h_full(),
+                )
+                .into_any_element()
+        });
+        div()
+            .id("title-row")
+            .debug_selector(|| "title-row".to_owned())
+            .relative()
+            .flex()
+            .flex_none()
+            .items_center()
+            .w_full()
+            .h(theme::h_bar())
+            .when(left_tree, |row| row.child(Self::title_logo_segment(cx)))
+            .child(
+                div()
+                    .w(theme::left_column_width())
+                    .flex_none()
+                    .h_full()
+                    .child(sidebar_segment),
+            )
+            .when(theme::folder_tree_open(), |row| {
+                row.child(
+                    drag_area("folder-tree-title", cx)
+                        .debug_selector(|| "folder-tree-title".to_owned())
+                        .w(theme::folder_tree_width())
+                        .flex_none()
+                        .h_full(),
+                )
+            })
+            .child(
+                div()
+                    .id("title-content")
+                    .debug_selector(|| "title-content".to_owned())
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .child(content_title),
+            )
+            .children(caption_segment)
+            .into_any_element()
+    }
+
+    /// The title row's segment over the left-hand favorites tree: the Tetra mark in one
+    /// quiet drag area with the empty room beside it, as in the tab column's heading — a
+    /// press on the mark itself must still be over the area when the pointer has moved far
+    /// enough to drag.
+    fn title_logo_segment(cx: &mut Context<Self>) -> AnyElement {
+        div()
+            .id("bookmarks-title-left")
+            .debug_selector(|| "bookmarks-title-left".to_owned())
+            .w(theme::bookmarks_bar_width())
+            .flex_none()
+            .h_full()
+            .flex()
+            .items_center()
+            .child(
+                drag_area_quiet("title-logo", cx.entity().downgrade())
+                    .debug_selector(|| "title-logo".to_owned())
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .flex()
+                    .items_center()
+                    .pl(theme::s_12())
+                    .child(
+                        crate::brand::mark_image().debug_selector(|| "title-logo-mark".to_owned()),
+                    ),
+            )
             .into_any_element()
     }
 
@@ -512,10 +696,14 @@ impl Workspace {
     /// Workspaces button and the tab layout button; or (`in_title`) just the tabs, for the title
     /// row that has the rest (`title_bar.rs`), where they shrink further before the "All tabs"
     /// list takes over from the scroll buttons.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the strip's parts left to right, as on screen"
+    )]
     pub(super) fn render_tab_strip(
         &self,
         in_title: bool,
-        _window: &Window,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         // The active tab's highlight travels to the new one when it changes (#605).
@@ -579,7 +767,7 @@ impl Workspace {
             .debug_selector(|| "tab-strip".to_owned())
             .relative()
             .child(self.tab_area_recorder(tabmove::AreaPart::Strip))
-            .a11y(gpui::Role::TabList, self.tabs_label(cx))
+            .a11y(gpui::Role::TabList, t!("sidebar.tabs").into_owned())
             // Dropping a tab between tabs or on the empty space to the right moves it to the end.
             .on_drop(cx.listener(Self::drop_tab_at_end))
             // Tabs closed with the mouse keep their widths until the pointer leaves (#488).
@@ -629,9 +817,31 @@ impl Workspace {
             )
             .when(edges.overflow && !in_title, |d| {
                 d.child(Self::strip_scroll_button(true, edges.forward, cx))
+                    // Every tab, to pick one without scrolling to it: as in the title bar.
+                    .child(Self::all_tabs_list(tabstrip::TitleFold::KEPT, cx))
             })
             // After the tabs, so it reads their layout of this frame.
             .when(in_title, |d| d.child(self.strip_watch(edges)))
+            // Maximized, the screen's top edge is the pointer's stop: the tabs reach it, where the
+            // title row's drag area would take the click and start moving the window (#1095).
+            .when(in_title && window.is_maximized(), |d| {
+                d.child(
+                    div()
+                        .id("tab-strip-edge")
+                        .debug_selector(|| "tab-strip-edge".to_owned())
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .right_0()
+                        .h(tabstrip::top_edge_reach())
+                        .cursor_pointer()
+                        // Under the pointer the drag area behind it isn't asked: not a caption.
+                        .occlude()
+                        .on_click(cx.listener(|this, e: &ClickEvent, window, cx| {
+                            this.click_tab_column(e.position().x, window, cx);
+                        })),
+                )
+            })
             .when(!in_title, |d| d.children(self.strip_row_end(edges, cx)))
             .into_any_element()
     }
@@ -646,6 +856,7 @@ impl Workspace {
         let mut end = vec![
             div()
                 .id("strip-new-tab")
+                .debug_selector(|| "strip-new-tab".to_owned())
                 .a11y_button(t!("sidebar.new_tab"))
                 .aria_keyshortcuts("Ctrl+T")
                 .size(theme::h_ctl())
@@ -673,13 +884,6 @@ impl Workspace {
                 .h_full()
                 .into_any_element(),
         ];
-        // The saved workspace this window shows, muted before its button (#269).
-        end.extend(self.workspace_label(cx).map(|label| {
-            label
-                .max_w(crate::theme::scaled_px(160.))
-                .into_any_element()
-        }));
-        end.push(Self::workspaces_button(cx.entity().downgrade()).into_any_element());
         end.push(sidebar::tab_layout_button(true).into_any_element());
         // After the tabs, so it reads their layout of this frame.
         end.push(self.strip_watch(edges));

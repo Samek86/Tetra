@@ -194,8 +194,9 @@ impl Explorer {
                     s.update(|st| st.unforget_share(&target), cx);
                 });
             }
-            // Typed in a pinned tab: it may be a file, which shouldn't get a tab of its own.
-            if self.locked_elsewhere(&target) {
+            // Typed in a locked tab: it may be a file, which shouldn't get a tab of its own.
+            // A split tab's bar moves that pane instead; the other panes stay.
+            if self.locked_elsewhere(&target) && !self.in_split {
                 self.locked_nav(target, Vec::new(), cx);
             } else {
                 self.open_from_path_bar(target, cx);

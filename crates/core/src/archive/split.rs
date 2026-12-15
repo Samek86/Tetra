@@ -12,7 +12,7 @@
 //! An ordinary zip only costs a read of its end record here, to see that it spans one disk. The
 //! sibling files are looked for only when that record says otherwise.
 
-use super::{ArchiveError, ArchiveKind, ByteSplit, MAX_VOLUMES};
+use super::{ArchiveDetail, ArchiveError, ArchiveKind, ByteSplit, MAX_VOLUMES};
 use std::borrow::Cow;
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom};
@@ -59,10 +59,8 @@ fn le64(bytes: &[u8], at: usize) -> u64 {
     array_at(bytes, at).map_or(0, u64::from_le_bytes)
 }
 
-fn corrupt(why: &'static str) -> ArchiveError {
-    ArchiveError::CorruptZip {
-        source: zip::result::ZipError::InvalidArchive(Cow::Borrowed(why)),
-    }
+fn corrupt(detail: ArchiveDetail) -> ArchiveError {
+    ArchiveError::CorruptDetail { detail }
 }
 
 /// The files of a set, with where each begins in the one file they make.
@@ -212,9 +210,9 @@ impl Seek for SplitFile {
             SeekFrom::End(delta) => (self.len(), delta),
             SeekFrom::Current(delta) => (self.pos, delta),
         };
-        self.pos = base
-            .checked_add_signed(delta)
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "seek before the start"))?;
+        self.pos = base.checked_add_signed(delta).ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, ArchiveDetail::SeekBeforeStart)
+        })?;
         Ok(self.pos)
     }
 }
@@ -460,7 +458,7 @@ fn disk_paths(archive: &Path, disks: u32) -> Vec<PathBuf> {
 fn spanned_zip(archive: &Path, end: &EndRecord) -> Result<SplitFile, ArchiveError> {
     let disks = end.disks();
     if disks > MAX_VOLUMES {
-        return Err(corrupt("too many disks"));
+        return Err(corrupt(ArchiveDetail::TooManyDisks));
     }
     let parts = Arc::new(Parts::measure(disk_paths(archive, disks))?);
     let mut raw = SplitFile::new(Arc::clone(&parts), Arc::default());
@@ -473,12 +471,12 @@ fn spanned_zip(archive: &Path, end: &EndRecord) -> Result<SplitFile, ArchiveErro
             let at = parts
                 .start_of(locator.disk)
                 .and_then(|start| start.checked_add(locator.offset))
-                .ok_or_else(|| corrupt("zip64 end record is on a disk that isn't there"))?;
+                .ok_or_else(|| corrupt(ArchiveDetail::Zip64EndOnMissingDisk))?;
             let mut record = [0u8; EOCD64_LEN];
             raw.seek(SeekFrom::Start(at)).map_err(read_failed)?;
             raw.read_exact(&mut record).map_err(read_failed)?;
             if le32(&record, 0) != EOCD64_SIG {
-                return Err(corrupt("zip64 end record not found"));
+                return Err(corrupt(ArchiveDetail::Zip64EndNotFound));
             }
             (le32(&record, 20), le64(&record, 48), le64(&record, 40))
         }
@@ -494,9 +492,9 @@ fn spanned_zip(archive: &Path, end: &EndRecord) -> Result<SplitFile, ArchiveErro
         .start_of(cd_disk)
         .and_then(|start| start.checked_add(cd_offset))
         .filter(|start| *start <= parts.end())
-        .ok_or_else(|| corrupt("central directory is on a disk that isn't there"))?;
+        .ok_or_else(|| corrupt(ArchiveDetail::CentralDirectoryOnMissingDisk))?;
     if cd_size > parts.end() {
-        return Err(corrupt("central directory is larger than the archive"));
+        return Err(corrupt(ArchiveDetail::CentralDirectoryTooLarge));
     }
     let mut cd = Vec::new();
     raw.seek(SeekFrom::Start(start)).map_err(read_failed)?;
@@ -505,7 +503,7 @@ fn spanned_zip(archive: &Path, end: &EndRecord) -> Result<SplitFile, ArchiveErro
         .read_to_end(&mut cd)
         .map_err(read_failed)?;
     if cd.len() as u64 != cd_size {
-        return Err(corrupt("central directory cut short"));
+        return Err(corrupt(ArchiveDetail::CentralDirectoryCutShort));
     }
     // Some writers count the 4 byte spanning marker in the offsets of disk 0, some don't.
     let mut marker = [0u8; 4];
@@ -552,7 +550,7 @@ impl<'a> Fields<'a> {
         let (head, rest) = self
             .0
             .split_at_checked(n)
-            .ok_or_else(|| corrupt("zip64 field cut short"))?;
+            .ok_or_else(|| corrupt(ArchiveDetail::Zip64FieldCutShort))?;
         self.0 = rest;
         Ok(head)
     }
@@ -568,7 +566,7 @@ fn split_extra(extra: &[u8]) -> Result<(Option<&[u8]>, Vec<u8>), ArchiveError> {
         let size = usize::from(le16(extra, at + 2));
         let field = extra
             .get(at..at + 4 + size)
-            .ok_or_else(|| corrupt("extra field cut short"))?;
+            .ok_or_else(|| corrupt(ArchiveDetail::ExtraFieldCutShort))?;
         if le16(field, 0) == ZIP64_EXTRA_ID && zip64.is_none() {
             zip64 = field.get(4..);
         } else {
@@ -588,7 +586,7 @@ pub(super) fn rewrite_central_directory(
     starts: &[u64],
     first_shift: u64,
 ) -> Result<(Vec<u8>, u64), ArchiveError> {
-    let bad = || corrupt("bad central directory entry");
+    let bad = || corrupt(ArchiveDetail::BadCentralDirectoryEntry);
     let mut out = Vec::with_capacity(cd.len());
     let mut count = 0u64;
     let mut at = 0;
@@ -635,7 +633,7 @@ pub(super) fn rewrite_central_directory(
             .ok()
             .filter(|&d| d + 1 < starts.len())
             .and_then(|d| starts.get(d))
-            .ok_or_else(|| corrupt("entry on a disk that isn't there"))?;
+            .ok_or_else(|| corrupt(ArchiveDetail::EntryOnMissingDisk))?;
         let shift = if disk == 0 { first_shift } else { 0 };
         let absolute = base
             .checked_add(offset)

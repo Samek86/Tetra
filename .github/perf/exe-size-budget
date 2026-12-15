@@ -2,6 +2,21 @@
 # workflow checks its own thin-LTO build against exe-size-budget-thin. First set to the size of
 # the 0.9.2 nightly (45,480,448 bytes) plus about 4%; the shipped 0.10.2 is 47,745,536 bytes, a
 # 0.11 release build 50,803,200 and a 0.12 one 54,644,224.
+# Session restore adds the same code as the thin budget; raised by 200,000 ahead of the next
+# release build. The bookmarks bar, two-way Quick Access, and the 내 PC group add the same
+# code as the thin budget's later raise.
+# Folder and file watch adds the same code. The thin build measured 62,428,160 (490,496 over
+# the bookmarks build), so this budget rises by the same 560,000 as the thin one.
+# The editable title-bar toolbar adds the same code. The thin build grew by 226,304 on the
+# bookmarks exe, so this budget rises by the same 500,000 as the thin one (57,060,000 to
+# 57,560,000).
+# The bookmark manager tab adds the same code. The thin build measured 372,736 for it on the
+# pre-watch base, so this budget rises by the same 450,000 as the thin one (57,560,000 to
+# 58,010,000).
+# File tags add the same code. The thin build grew by 463,872, so this budget rises by the
+# same 500,000 as the thin one (58,010,000 to 58,510,000).
+# Pretendard JP Variable is embedded as the UI font. The thin build grew by 12,140,272,
+# so this budget rises by the same 12,640,000 as the thin one (58,510,000 to 71,150,000).
 # Raising it is a deliberate change: do it in the pull request that adds the weight, with a reason
 # in the commit message.
-55700000
+71150000

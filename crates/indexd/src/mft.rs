@@ -212,12 +212,36 @@ pub(crate) struct NameRef {
 }
 
 /// Parsed MFT: info for every record plus all names.
-#[derive(Default, Debug)]
+#[derive(Debug)]
 pub(crate) struct Table {
     pub(crate) files: Vec<FileInfo>,
     pub(crate) names: Vec<NameRef>,
     pool: String,
+    /// Records the MFT actually has: an extension record naming a base at or past this is
+    /// crafted or corrupt, and must not size `files` (one record could otherwise force a
+    /// multi-gigabyte resize and abort the service). `read_mft` sets it; tests leave it open.
+    limit: u32,
 }
+
+impl Default for Table {
+    fn default() -> Self {
+        Self {
+            files: Vec::new(),
+            names: Vec::new(),
+            pool: String::new(),
+            limit: u32::MAX,
+        }
+    }
+}
+
+/// Most records one MFT listing will hold. A crafted volume can claim any valid length, so
+/// this bounds the table before a byte is read; a real volume past it fails the listing and
+/// the caller falls back to walking, rather than the service dying on allocation.
+const MAX_RECORDS: usize = 16 << 20;
+
+/// Largest non-resident `$ATTRIBUTE_LIST` read for the $MFT itself. Real ones are kilobytes;
+/// the on-disk size is not trusted to size an allocation.
+const MAX_ATTRIBUTE_LIST: usize = 16 << 20;
 
 fn le16(b: &[u8], at: usize) -> Option<u16> {
     Some(u16::from_le_bytes(*b.get(at..)?.first_chunk()?))
@@ -417,12 +441,15 @@ impl Table {
         info.is_link() && !(info.reparse_tag == 0 && info.is_dir() && self.has_children(file))
     }
 
-    fn slot(&mut self, recno: u32) -> &mut FileInfo {
+    fn slot(&mut self, recno: u32) -> Option<&mut FileInfo> {
+        if recno >= self.limit {
+            return None;
+        }
         let ix = recno as usize;
         if self.files.len() <= ix {
             self.files.resize(ix + 1, FileInfo::default());
         }
-        &mut self.files[ix]
+        Some(&mut self.files[ix])
     }
 
     /// Adds one record (`rec` gets its fixups applied). Extension records count toward their base.
@@ -441,7 +468,9 @@ impl Table {
             return;
         };
         if base == 0 {
-            let info = self.slot(target);
+            let Some(info) = self.slot(target) else {
+                return;
+            };
             info.flags |= INFO_IN_USE;
             if flags & RECORD_IS_DIRECTORY != 0 {
                 info.flags |= INFO_DIR;
@@ -456,7 +485,9 @@ impl Table {
                     let (Some(mtime), Some(attrs)) = (le64(v, 8), le32(v, 0x20)) else {
                         continue;
                     };
-                    let info = self.slot(target);
+                    let Some(info) = self.slot(target) else {
+                        continue;
+                    };
                     info.mtime = unix_secs(mtime);
                     info.attributes |= attrs;
                 }
@@ -470,14 +501,18 @@ impl Table {
                         continue;
                     }
                     if let Some(size) = attr.size() {
-                        let info = self.slot(target);
+                        let Some(info) = self.slot(target) else {
+                            continue;
+                        };
                         info.size = size;
                         info.flags |= INFO_HAS_SIZE;
                     }
                 }
                 ATTR_REPARSE_POINT => {
-                    if let Some(tag) = attr.value().and_then(|v| le32(v, 0)) {
-                        self.slot(target).reparse_tag = tag;
+                    if let Some(tag) = attr.value().and_then(|v| le32(v, 0))
+                        && let Some(info) = self.slot(target)
+                    {
+                        info.reparse_tag = tag;
                     }
                 }
                 _ => {}
@@ -509,7 +544,9 @@ impl Table {
         // With no tag in `$STANDARD_INFORMATION`, `$FILE_NAME` keeps a copy (reparse points only).
         let fallback_tag = le32(v, 0x3C).unwrap_or(0);
         let fn_attrs = le32(v, 0x38).unwrap_or(0);
-        let info = self.slot(file);
+        let Some(info) = self.slot(file) else {
+            return;
+        };
         if info.reparse_tag == 0 && fn_attrs & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
             info.reparse_tag = fallback_tag;
         }
@@ -563,19 +600,32 @@ fn read_stream(
 ) -> bool {
     let mut done = 0usize;
     while done < buf.len() {
-        let pos = offset + done as u64;
+        let Some(pos) = offset.checked_add(done as u64) else {
+            return false;
+        };
         let vcn = pos / geo.cluster;
-        let ix = runs.partition_point(|r| r.vcn + r.len <= vcn);
+        let ix = runs.partition_point(|r| r.vcn.saturating_add(r.len) <= vcn);
         let Some(run) = runs.get(ix).filter(|r| r.vcn <= vcn) else {
             return false;
         };
-        let run_end = (run.vcn + run.len) * geo.cluster;
+        let Some(run_end) = run
+            .vcn
+            .checked_add(run.len)
+            .and_then(|end| end.checked_mul(geo.cluster))
+        else {
+            return false;
+        };
         let n = (buf.len() - done).min(usize::try_from(run_end - pos).unwrap_or(usize::MAX));
         let out = &mut buf[done..done + n];
         match run.lcn {
             None => out.fill(0),
             Some(lcn) => {
-                let at = lcn * geo.cluster + (pos - run.vcn * geo.cluster);
+                let Some(at) = lcn
+                    .checked_mul(geo.cluster)
+                    .and_then(|base| base.checked_add(pos - run.vcn * geo.cluster))
+                else {
+                    return false;
+                };
                 if !disk.read(at, out) {
                     return false;
                 }
@@ -591,9 +641,8 @@ fn read_stream(
 /// $ATTRIBUTE_LIST); those are read too.
 fn mft_runs(disk: &mut impl Disk, geo: &Geometry) -> Option<(Vec<Run>, u64)> {
     let mut rec0 = vec![0u8; geo.record];
-    if !disk.read(geo.mft_start_lcn * geo.cluster, &mut rec0)
-        || !apply_fixups(&mut rec0, geo.sector)
-    {
+    let mft_at = geo.mft_start_lcn.checked_mul(geo.cluster)?;
+    if !disk.read(mft_at, &mut rec0) || !apply_fixups(&mut rec0, geo.sector) {
         return None;
     }
     let mut runs = Vec::new();
@@ -620,6 +669,9 @@ fn mft_runs(disk: &mut impl Disk, geo: &Geometry) -> Option<(Vec<Run>, u64)> {
             v
         } else {
             let (list_runs, len) = (list_runs?, usize::try_from(list_size?).ok()?);
+            if len > MAX_ATTRIBUTE_LIST {
+                return None;
+            }
             let mut buf = vec![0u8; len.div_ceil(geo.sector) * geo.sector];
             if !read_stream(disk, geo, &list_runs, 0, &mut buf) {
                 return None;
@@ -637,7 +689,7 @@ fn mft_runs(disk: &mut impl Disk, geo: &Geometry) -> Option<(Vec<Run>, u64)> {
             let segment = le64(&bytes, at + 0x10).unwrap_or(0) & 0xFFFF_FFFF_FFFF;
             if kind == ATTR_DATA && !named && segment != 0 {
                 let mut rec = vec![0u8; geo.record];
-                let at_byte = segment * geo.record as u64;
+                let at_byte = segment.checked_mul(geo.record as u64)?;
                 if !read_stream(disk, geo, &runs, at_byte, &mut rec)
                     || !apply_fixups(&mut rec, geo.sector)
                 {
@@ -663,13 +715,20 @@ fn mft_runs(disk: &mut impl Disk, geo: &Geometry) -> Option<(Vec<Run>, u64)> {
 /// Where a byte of the stream lies on disk (`u64::MAX` if sparse or unmapped, read last).
 fn disk_position(geo: &Geometry, runs: &[Run], pos: u64) -> u64 {
     let vcn = pos / geo.cluster;
-    let ix = runs.partition_point(|r| r.vcn + r.len <= vcn);
+    let ix = runs.partition_point(|r| r.vcn.saturating_add(r.len) <= vcn);
     match runs.get(ix) {
         Some(&Run {
             vcn: first,
             lcn: Some(lcn),
             ..
-        }) if first <= vcn => lcn * geo.cluster + (pos - first * geo.cluster),
+        }) if first <= vcn => lcn
+            .checked_mul(geo.cluster)
+            .and_then(|base| {
+                first
+                    .checked_mul(geo.cluster)
+                    .and_then(|start| base.checked_add(pos - start))
+            })
+            .unwrap_or(u64::MAX),
         _ => u64::MAX,
     }
 }
@@ -765,8 +824,13 @@ pub(crate) fn read_mft(
     let (runs, size) = mft_runs(disk, geo)?;
     let total = size.min(geo.valid);
     let records = usize::try_from(total / geo.record as u64).ok()?;
+    if records > MAX_RECORDS {
+        return None;
+    }
     let mut table = Table {
-        files: Vec::with_capacity(records),
+        // Grown by `slot` as records actually arrive, so a claimed size alone allocates little.
+        files: Vec::with_capacity(records.min(1 << 20)),
+        limit: u32::try_from(records).unwrap_or(u32::MAX),
         ..Table::default()
     };
     // No bigger than the MFT itself, so a small one doesn't allocate a full chunk per buffer.
@@ -1267,6 +1331,26 @@ pub(crate) mod tests {
         assert!(t.files.get(41).is_none_or(|f| !f.in_use()));
     }
 
+    #[test]
+    fn a_crafted_extension_record_cannot_size_the_table() {
+        let mut t = Table {
+            limit: 64,
+            ..Table::default()
+        };
+        // Base record near u32::MAX: without the limit this resized `files` to billions.
+        t.add(
+            40,
+            &mut record(
+                IN_USE,
+                0xFFFF_FFFE,
+                &[file_name(5, "evil.txt", 1), resident(ATTR_DATA, b"x")],
+            ),
+            SECTOR,
+        );
+        assert!(t.files.len() <= 64, "{}", t.files.len());
+        assert!(t.names.is_empty());
+    }
+
     /// Fake disk backed by memory.
     struct Memory(Vec<u8>);
 
@@ -1341,6 +1425,7 @@ pub(crate) mod tests {
         Privacy {
             profiles: Some(PathBuf::from(r"C:\Users")),
             mine: Some(PathBuf::from(r"C:\Users\Me")),
+            everything: false,
         }
     }
 

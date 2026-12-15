@@ -4,9 +4,12 @@
 //! (`conflict_dialog.rs`) keeps its state here too, so either one open owns the keyboard.
 //!
 //! Covers the whole window like Quick Look. As in File Explorer's dialogs (#564) the keyboard
-//! starts on the confirm button; Left, Right, Tab and Shift+Tab move it between the buttons (with
-//! the focus ring), Enter presses the button it is on and Space does on the release (like a button
-//! in Windows). Y confirms and N cancels wherever it is (the access keys of Explorer's dialogs);
+//! starts on the confirm button — except a permanent delete, which can't be undone: there it
+//! starts on Cancel, so a stray Enter or Space right after Shift+Delete deletes nothing, and
+//! confirming takes moving to the button or the Y access key. Left, Right, Tab and Shift+Tab
+//! move it between the buttons (with the focus ring), Enter presses the button it is on and
+//! Space does on the release (like a button in Windows). Y confirms and N cancels wherever it
+//! is (the access keys of Explorer's dialogs);
 //! Esc or clicking outside cancels. The dialog owns the keyboard while it is open: nothing reaches
 //! the list behind it.
 //! Permanent delete always asks here, so the Windows copy engine never shows its own prompt.
@@ -56,8 +59,11 @@ pub(crate) enum ConfirmButton {
 /// focus handles, and the button Space is held down on.
 pub(crate) struct ConfirmKeys {
     /// The dialog's own focus, which keeps Tab inside; it has the keyboard after a click on the
-    /// panel, and then the confirm button acts as the default.
+    /// panel, and then the default button acts.
     pub(crate) scope: FocusHandle,
+    /// The button the keyboard starts on, and the one Enter and Space press while the panel
+    /// itself has the keyboard: Cancel for a permanent delete, the confirm button otherwise.
+    default: ConfirmButton,
     pub(crate) ok: FocusHandle,
     pub(crate) cancel: FocusHandle,
     /// Space went down on this button: drawn pressed, and its release presses it.
@@ -66,11 +72,29 @@ pub(crate) struct ConfirmKeys {
 
 impl ConfirmKeys {
     pub(crate) fn new(cx: &mut App) -> Self {
+        Self::with_default(cx, ConfirmButton::Ok)
+    }
+
+    pub(crate) fn with_default(cx: &mut App, default: ConfirmButton) -> Self {
         Self {
             scope: cx.focus_handle(),
             ok: cx.focus_handle(),
             cancel: cx.focus_handle(),
+            default,
             space_down: None,
+        }
+    }
+
+    /// Sets the default button (a confirmation whose keys are reused between asks).
+    pub(crate) fn set_default(&mut self, default: ConfirmButton) {
+        self.default = default;
+    }
+
+    /// The focus handle of the default button, for the keyboard to start on.
+    pub(crate) fn default_focus(&self) -> &FocusHandle {
+        match self.default {
+            ConfirmButton::Ok => &self.ok,
+            ConfirmButton::Cancel => &self.cancel,
         }
     }
 
@@ -78,8 +102,10 @@ impl ConfirmKeys {
     fn keyboard_on(&self, window: &Window) -> Option<ConfirmButton> {
         if self.cancel.is_focused(window) {
             Some(ConfirmButton::Cancel)
-        } else if self.ok.is_focused(window) || self.scope.is_focused(window) {
+        } else if self.ok.is_focused(window) {
             Some(ConfirmButton::Ok)
+        } else if self.scope.is_focused(window) {
+            Some(self.default)
         } else {
             None
         }
@@ -231,6 +257,9 @@ pub(crate) enum ConfirmAction {
     /// Confirming keeps the dialog up while the system's prompt is: a "no" there comes back to
     /// it, anything else closes it.
     Elevate(Box<AdminDialog>),
+    /// Let the location of the remote file `path` send it on to `server` from now on, without
+    /// the sign-in, and open it again (#381, #1404).
+    Redirect { path: PathBuf, server: String },
 }
 
 /// The dialog asking to run a rename or a new item as administrator (#586).
@@ -253,11 +282,24 @@ enum AdminWait {
 }
 
 impl ConfirmAction {
+    /// The button the keyboard starts on: Cancel when confirming deletes permanently (the
+    /// whole operation, or the part with no Recycle Bin), the confirm button otherwise.
+    fn default_button(&self) -> ConfirmButton {
+        match self {
+            Self::Op(FileOp::Delete { recycle: false, .. }, _) | Self::NoBin { .. } => {
+                ConfirmButton::Cancel
+            }
+            _ => ConfirmButton::Ok,
+        }
+    }
+
     /// What the button that doesn't confirm says: Skip for items left out, Cancel otherwise.
     fn cancel_label(&self) -> SharedString {
         match self {
             Self::DropProperties(_) => t!("conflict.skip"),
-            Self::Op(..) | Self::NoBin { .. } | Self::Elevate(_) => t!("confirm.cancel"),
+            Self::Op(..) | Self::NoBin { .. } | Self::Elevate(_) | Self::Redirect { .. } => {
+                t!("confirm.cancel")
+            }
         }
         .into_owned()
         .into()
@@ -321,9 +363,10 @@ impl Explorer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let keys = ConfirmKeys::new(cx);
-        // The keyboard starts on the confirm button, as in File Explorer.
-        window.focus(&keys.ok, cx);
+        let keys = ConfirmKeys::with_default(cx, action.default_button());
+        // The keyboard starts on the default button: the confirm button, as in File
+        // Explorer, or Cancel for a permanent delete.
+        window.focus(keys.default_focus(), cx);
         self.confirm_dialog.open = Some(Confirm {
             title: title.into(),
             body: body.into(),
@@ -418,17 +461,44 @@ impl Explorer {
         );
     }
 
-    /// Asks about the items a recycle kept back as too big for the Recycle Bin (`too_big_ask`):
-    /// Delete removes exactly those, permanently; Cancel leaves them. Called during render, since
-    /// the dialog takes focus, and only once no other dialog is open.
+    /// Asks about the items a recycle kept back as too big for the Recycle Bin, or (off Windows)
+    /// because their file system has no trash (`too_big_ask`): Delete removes exactly those,
+    /// permanently; Cancel leaves them. Called during render, since the dialog takes focus, and
+    /// only once no other dialog is open.
     pub(super) fn poll_too_big_ask(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.confirm_dialog.is_open() {
             return;
         }
-        let Some((purge, follow)) = self.too_big_ask.take() else {
+        let Some((purge, follow, why)) = self.too_big_ask.take() else {
             return;
         };
-        self.ask_no_recycle_bin(Vec::new(), purge, NoBinWhy::TooBig, follow, window, cx);
+        self.ask_no_recycle_bin(Vec::new(), purge, why, follow, window, cx);
+    }
+
+    /// Asks whether to get the remote file a server sent on to another server from there
+    /// (`redirect_ask`, #381, #1404): Go allows that server for the location from now on, without
+    /// the sign-in, and opens the file again; Cancel leaves it. Called during render, since the
+    /// dialog takes focus, and only once no other dialog is open.
+    pub(super) fn poll_redirect_ask(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.confirm_dialog.is_open() {
+            return;
+        }
+        let Some((path, server)) = self.redirect_ask.take() else {
+            return;
+        };
+        let name = path
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        let host = arke_remote::redirect::shown_server(&server);
+        self.ask(
+            t!("redirect.title").into_owned(),
+            t!("redirect.body", name = name, host = host).into_owned(),
+            t!("redirect.go").into_owned(),
+            false,
+            ConfirmAction::Redirect { path, server },
+            window,
+            cx,
+        );
     }
 
     /// Asks about the items copies and moves kept back because the destination can't keep some of
@@ -679,6 +749,10 @@ impl Explorer {
             }
             ConfirmAction::DropProperties(ask) => self.run_without_properties(*ask, cx),
             ConfirmAction::Elevate(_) => {}
+            ConfirmAction::Redirect { path, server } => {
+                crate::remote_shell::allow_redirect(&self.services.remotes, &path, &server, cx);
+                self.open_file(path, cx);
+            }
         }
         cx.notify();
     }
@@ -721,9 +795,10 @@ impl Explorer {
         if let Some(mut confirm) = self.confirm_dialog.open.take() {
             let skipped = match &mut confirm.action {
                 ConfirmAction::DropProperties(ask) => Some(std::mem::take(&mut ask.failed)),
-                ConfirmAction::Op(..) | ConfirmAction::NoBin { .. } | ConfirmAction::Elevate(_) => {
-                    None
-                }
+                ConfirmAction::Op(..)
+                | ConfirmAction::NoBin { .. }
+                | ConfirmAction::Elevate(_)
+                | ConfirmAction::Redirect { .. } => None,
             };
             crate::motion::Leaving::start(
                 self,

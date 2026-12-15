@@ -170,7 +170,7 @@ fn add_icon(hwnd: HWND) -> bool {
     let size = unsafe { GetSystemMetrics(SM_CXSMICON) };
     // SAFETY: the module handle of this exe; nothing is passed.
     let module = unsafe { GetModuleHandleW(None) }.ok();
-    // Resource id 1 is the icon arke.rc compiles into the exe; MAKEINTRESOURCE passes the id as
+    // Resource id 1 is the icon tetra.rc compiles into the exe; MAKEINTRESOURCE passes the id as
     // a pointer. LoadImageW without LR_SHARED makes a new icon each time (every re-add after an
     // Explorer restart too), so it is owned here; the shell keeps its own copy on NIM_ADD, so
     // it is destroyed once that call returns.

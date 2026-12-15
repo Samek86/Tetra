@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use arke_core::archive::{archive_kind, folder_name_for};
-use gpui::{Context, MouseDownEvent, Pixels, Point, Window, point};
+use gpui::{App, Context, MouseDownEvent, Pixels, Point, Window, point};
 use rust_i18n::t;
 
 use super::access::{Cues, add_rows, own_access};
@@ -102,6 +102,132 @@ impl Explorer {
         self.open_menu_from_keyboard(true, window, cx);
     }
 
+    /// Ctrl+Alt+S: the tag menu for the selection, where the keyboard context menu opens.
+    pub(in crate::explorer) fn open_tag_menu(
+        &mut self,
+        _: &super::super::TagMenu,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let targets = self.menu_targets();
+        let entries = Self::tag_rows(&targets, cx);
+        if entries.is_empty() {
+            return;
+        }
+        let size = window.viewport_size();
+        let at = point(size.width / 2., size.height / 3.);
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        let mut menu = ContextMenu::new(at, entries, focus, targets);
+        menu.cues = Cues::opened(true, menu.cues.shown());
+        self.show_menu(menu, window, cx);
+    }
+
+    /// "Tags" on the item menu. Hidden when nothing selected can take a tag.
+    fn tags_submenu(targets: &[(PathBuf, bool)], cx: &App) -> Option<MenuEntry> {
+        let mut children = Self::tag_rows(targets, cx);
+        if children.is_empty() {
+            return None;
+        }
+        super::decorate(&mut children);
+        let label = t!("menu.tags");
+        let access = own_access("tags", &label, None);
+        Some(MenuEntry::Submenu {
+            label: label.into(),
+            access,
+            enabled: true,
+            icon: None,
+            glyph: Some(Icon::Pin),
+            children,
+            shell: false,
+            lazy: None,
+            key: Some("tags"),
+            pin: None,
+        })
+    }
+
+    /// The tag menu's rows: one check per tag, then new and clear.
+    fn tag_rows(targets: &[(PathBuf, bool)], cx: &App) -> Vec<MenuEntry> {
+        use MenuCommand as C;
+        let paths: Vec<PathBuf> = targets
+            .iter()
+            .filter(|(path, _)| crate::tags::eligible(path))
+            .map(|(path, _)| path.clone())
+            .collect();
+        if paths.is_empty() {
+            return Vec::new();
+        }
+        let (choices, any) = crate::tags::menu_state(&paths, cx);
+        let mut entries = Vec::new();
+        for choice in &choices {
+            entries.push(MenuEntry::Item(MenuItem {
+                label: choice.name.clone().into(),
+                access: None,
+                shortcut: None,
+                command: C::ToggleTag(choice.id),
+                enabled: true,
+                icon: None,
+                glyph: None,
+                checked: choice.checked,
+                mixed: choice.mixed,
+                swatch: Some(choice.color),
+                bold: false,
+                danger: false,
+                pin: None,
+                verb: None,
+            }));
+        }
+        if !entries.is_empty() {
+            entries.push(MenuEntry::Separator);
+        }
+        entries.push(item(lab("tags_new", t!("menu.tags_new")), None, C::NewTag));
+        if any {
+            entries.push(item(
+                lab("tags_clear", t!("menu.tags_clear")),
+                None,
+                C::ClearTags,
+            ));
+        }
+        if !choices.is_empty() {
+            let label = t!("menu.tags_delete");
+            let access = own_access("tags_delete", &label, None);
+            let children = choices
+                .iter()
+                .map(|choice| {
+                    MenuEntry::Item(MenuItem {
+                        label: choice.name.clone().into(),
+                        access: None,
+                        shortcut: None,
+                        command: C::DeleteTag(choice.id),
+                        enabled: true,
+                        icon: None,
+                        glyph: Some(Icon::Trash),
+                        checked: false,
+                        mixed: false,
+                        swatch: Some(choice.color),
+                        bold: false,
+                        danger: true,
+                        pin: None,
+                        verb: None,
+                    })
+                })
+                .collect();
+            entries.push(MenuEntry::Submenu {
+                label: label.into(),
+                access,
+                enabled: true,
+                icon: None,
+                glyph: Some(Icon::Trash),
+                children,
+                shell: false,
+                lazy: None,
+                key: Some("tags_delete"),
+                pin: None,
+            });
+        }
+        entries
+    }
+
     fn open_menu_from_keyboard(
         &mut self,
         extended: bool,
@@ -134,6 +260,15 @@ impl Explorer {
                 .filter(|e| self.selection.contains(&e.name))
                 .all(arke_core::Entry::is_cloud_pinned),
         )
+    }
+
+    /// What Ctrl+Alt+D favorites: the first selected item, or the folder shown when nothing
+    /// is selected — the same target the menu's Add to favorites takes.
+    pub(crate) fn favorite_target(&self) -> Option<(PathBuf, bool)> {
+        self.menu_targets()
+            .into_iter()
+            .next()
+            .or_else(|| self.current_path().map(|path| (path.to_path_buf(), true)))
     }
 
     pub(in crate::explorer) fn menu_targets(&self) -> Vec<(PathBuf, bool)> {
@@ -254,6 +389,11 @@ impl Explorer {
 
     /// The menu for the selected items (or the folder background), with its Windows menu and
     /// pinned commands' sources asked for.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the menu's steps in order: rows, the Windows menu's slot, its prefetch; \
+                  the tag submenu reads the catalog, so the builder takes the app as well"
+    )]
     fn make_context_menu(
         &mut self,
         position: Point<Pixels>,
@@ -262,14 +402,16 @@ impl Explorer {
     ) -> ContextMenu {
         let targets = self.menu_targets();
         let pinned = {
-            let store = SettingsStore::global(cx);
-            let settings = &store.read(cx).settings;
-            match targets.first() {
-                Some((path, _)) => settings.is_pinned(path, &self.places),
-                None => self
-                    .current_path()
-                    .is_some_and(|p| settings.is_pinned(p, &self.places)),
-            }
+            let path = match targets.first() {
+                Some((path, _)) => Some(path.clone()),
+                None => self.current_path().map(PathBuf::from),
+            };
+            path.is_some_and(|path| {
+                crate::settings::SettingsStore::global(cx)
+                    .read(cx)
+                    .settings
+                    .is_pinned(&path, &self.places)
+            })
         };
         // Background menu: "Undo <operation>" names the operation it would undo.
         let undo = crate::explorer::UndoHistory::last(cx)
@@ -307,6 +449,7 @@ impl Explorer {
             &apps,
             net_search,
             new_list.as_ref(),
+            cx,
         );
         if let Some(kept) = cloud {
             add_cloud_items(&mut entries, kept);
@@ -316,6 +459,11 @@ impl Explorer {
             entries =
                 crate::menu_order::arrange(entries, ranks, order_slot, || MenuEntry::Separator);
         }
+        // Shift asks for the Windows menu (#885): "More options" stays even where it was hidden.
+        let hidden: Vec<String> = hidden
+            .into_iter()
+            .filter(|key| !extended || key.as_str() != "more_options")
+            .collect();
         let entries = hide_entries(entries, &hidden);
         let on_server = targets.first().map_or_else(
             || self.on_remote(),
@@ -324,7 +472,7 @@ impl Explorer {
         let mut entries = if on_server {
             remote_menu(entries)
         } else {
-            entries
+            self.without_empty_more_options(entries, &targets)
         };
         // Opened from the pane row's "⋯" with Sort folded into it (#474): its choices come along.
         // The background menu has them anyway.
@@ -354,11 +502,13 @@ impl Explorer {
             .position(|e| matches!(e, MenuEntry::Submenu { shell: true, .. }));
         // The items of "More options" in the main menu, asked for as the menu opens whatever the
         // prefetch setting says: there is no submenu to open them from. Empty rows hold their
-        // place until they are read.
-        let expand = menu.shell_slot.is_some() && {
-            let settings = &SettingsStore::global(cx).read(cx).settings;
-            settings.expand_more_options
-        };
+        // place until they are read. With Shift held it is always so, as File Explorer shows its
+        // whole menu at once (#885).
+        let expand = menu.shell_slot.is_some()
+            && (extended || {
+                let settings = &SettingsStore::global(cx).read(cx).settings;
+                settings.expand_more_options
+            });
         if expand {
             let settings = &SettingsStore::global(cx).read(cx).settings;
             let rows = settings
@@ -379,10 +529,38 @@ impl Explorer {
         menu
     }
 
+    /// `entries` without "More options" when the system can have nothing for it: on Linux, when
+    /// no other file manager's actions that apply to `targets` (or the folder) are installed.
+    fn without_empty_more_options(
+        &self,
+        mut entries: Vec<MenuEntry>,
+        targets: &[(PathBuf, bool)],
+    ) -> Vec<MenuEntry> {
+        let background = targets.is_empty();
+        let asked: Vec<(PathBuf, bool)> = if background {
+            self.current_path()
+                .map(|p| (p.to_path_buf(), true))
+                .into_iter()
+                .collect()
+        } else {
+            targets.to_vec()
+        };
+        if self.services.shell.has_shell_menu(&asked, background) {
+            return entries;
+        }
+        entries.retain(|e| !matches!(e, MenuEntry::Submenu { shell: true, .. }));
+        hide_entries(entries, &[])
+    }
+
     /// Shows `menu`, opened in `window`: its levels open in windows of their own owned by it
     /// (`render_context_menu`). Like a Windows menu, it closes when `window` stops being the active
     /// window (a click in another program, on the taskbar, Alt+Tab) or moves.
-    fn show_menu(&mut self, mut menu: ContextMenu, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn show_menu(
+        &mut self,
+        mut menu: ContextMenu,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         menu.owner = Some(window.window_handle());
         // Asked once, as the menu opens.
         if crate::platform::sys::keyboard_cues_always() {
@@ -391,11 +569,13 @@ impl Explorer {
         menu.at = crate::popup::to_screen(window, menu.position);
         menu.watch = crate::popup::close_with_window(window, cx, Self::close_menu);
         self.context_menu.open = Some(menu);
+        // Icons of the apps added in Settings come in after the menu is shown.
+        self.request_added_app_icons(cx);
         cx.notify();
     }
 
-    /// Background menu "View" submenu: the three layouts, the current one checked, as in
-    /// Explorer's and Files' menus.
+    /// Background menu "View" submenu: the layouts, the current one checked, as in Explorer's and
+    /// Files' menus.
     fn view_submenu(&self) -> MenuEntry {
         use MenuCommand as C;
         let mode = self.view_mode;
@@ -413,6 +593,12 @@ impl Explorer {
                     Some("Ctrl+Shift+6"),
                     C::ViewDetails,
                     mode == ViewMode::Details,
+                ),
+                checked_item(
+                    lab("view_list", t!("view.list")),
+                    Some("Ctrl+Shift+5"),
+                    C::ViewList,
+                    mode == ViewMode::List,
                 ),
                 checked_item(
                     lab("view_icons", t!("view.icons")),
@@ -513,7 +699,14 @@ impl Explorer {
                 C::SortDirection(false),
                 !sort.ascending,
             ),
+            MenuEntry::Separator,
         ]);
+        // Where folders go, for this folder (#309).
+        let order = self.folder_order();
+        children.extend(crate::explorer::sortopts::folder_orders().into_iter().map(
+            |(value, label)| checked_item(label, None, C::FolderOrder(value), order == value),
+        ));
+        children.extend([MenuEntry::Separator, self.group_submenu()]);
         let label = t!("settings.sort_by");
         let access = own_access("sort_by", &label, None);
         MenuEntry::Submenu {
@@ -531,6 +724,56 @@ impl Explorer {
         }
     }
 
+    /// "Group by" (#402), under "Sort by" and on a group's header: not grouped, by the sort's
+    /// column, or by another; and folders as a group of their own (#995). For this folder.
+    fn group_submenu(&self) -> MenuEntry {
+        use MenuCommand as C;
+        let grouping = self.group_choice();
+        let mut children = vec![
+            checked_item(t!("menu.group_none"), None, C::GroupOff, !grouping.on),
+            checked_item(
+                t!("menu.group_same_as_sort"),
+                None,
+                C::GroupBy(None),
+                grouping.on && grouping.by.is_none(),
+            ),
+            MenuEntry::Separator,
+        ];
+        children.extend(
+            crate::explorer::sortopts::SORT_COLUMNS
+                .into_iter()
+                .map(|column| {
+                    checked_item(
+                        crate::explorer::sortopts::column_label(column),
+                        None,
+                        C::GroupBy(Some(column)),
+                        grouping.on && grouping.by == Some(column),
+                    )
+                }),
+        );
+        children.extend([
+            MenuEntry::Separator,
+            checked_item(
+                t!("menu.folders_own_group"),
+                None,
+                C::FoldersOwnGroup,
+                grouping.folders_own,
+            ),
+        ]);
+        MenuEntry::Submenu {
+            label: t!("menu.group_by").into(),
+            access: None,
+            enabled: true,
+            icon: None,
+            glyph: None,
+            children,
+            shell: false,
+            lazy: None,
+            key: None,
+            pin: None,
+        }
+    }
+
     #[expect(
         clippy::too_many_lines,
         reason = "One section per menu kind (background, single, multi), listed top to bottom as on screen"
@@ -543,6 +786,7 @@ impl Explorer {
         apps: &[OpenWithApp],
         net_search: Option<bool>,
         new_list: Option<&NewList>,
+        cx: &App,
     ) -> Vec<MenuEntry> {
         use MenuCommand as C;
         if targets.is_empty() {
@@ -579,7 +823,7 @@ impl Explorer {
                 MenuEntry::Separator,
                 item(lab("copy_path", t!("menu.copy_path")), None, C::CopyPath),
                 item(
-                    lab("open_explorer", t!("menu.open_in_explorer")),
+                    lab("open_explorer", super::open_in_file_manager_label()),
                     None,
                     C::RevealInExplorer,
                 ),
@@ -587,6 +831,11 @@ impl Explorer {
                     lab("terminal", t!("menu.open_terminal")),
                     None,
                     C::OpenTerminal,
+                ),
+                item(
+                    lab("terminal_admin", t!("menu.open_terminal_admin")),
+                    None,
+                    C::OpenTerminalAdmin,
                 ),
                 MenuEntry::Separator,
                 item(pin_label(pinned), None, C::TogglePin),
@@ -617,6 +866,13 @@ impl Explorer {
         // only listed, so nothing can be made in `\\server` itself.
         let new_in = single && *is_dir && arke_core::net::bare_server(path).is_none();
         let mut entries = vec![item(lab("open", t!("menu.open")), Some("Enter"), C::Open)];
+        // Every selected item has to match. A mixed selection hides the row, as Maguro does.
+        if crate::excel::readonly_targets(targets).is_some() {
+            entries.push(item(t!("menu.excel_readonly"), None, C::ExcelReadOnly));
+        }
+        if crate::excel::tidy_targets(targets).is_some() {
+            entries.push(item(t!("menu.excel_tidy"), None, C::ExcelTidy));
+        }
         if single && *is_dir {
             entries.push(item(
                 lab("open_tab", t!("menu.open_in_new_tab")),
@@ -662,6 +918,11 @@ impl Explorer {
                 lab("terminal", t!("menu.open_terminal")),
                 None,
                 C::OpenTerminal,
+            ));
+            entries.push(item(
+                lab("terminal_admin", t!("menu.open_terminal_admin")),
+                None,
+                C::OpenTerminalAdmin,
             ));
         }
         let name = path
@@ -753,6 +1014,11 @@ impl Explorer {
             ));
             entries.push(item(t!("menu.open_in_split"), None, C::OpenInSplit));
         }
+        // Into this folder, when the clipboard has something to paste (a format check only). It
+        // has no key of its own on the right: Ctrl+V pastes into the folder shown (#1087).
+        if new_in && self.can_paste_here() {
+            entries.push(item(t!("menu.paste"), None, C::Paste));
+        }
         // Apps the user added, single selection only: a folder's as rows of their own, a file's
         // in its "Open with" submenu (#821).
         if single && *is_dir {
@@ -799,12 +1065,24 @@ impl Explorer {
                 ));
             }
             entries.push(super::open_with::open_with_submenu(apps));
+            // A file can be a favorite too (#348), a row of the sidebar's list that opens it.
+            entries.push(item(file_pin_label(pinned), None, C::TogglePin));
         }
         entries.push(item(
             lab("shelf", t!("menu.add_to_shelf")),
             Some("Ctrl+Shift+A"),
             C::AddToShelf,
         ));
+        if !targets.is_empty() {
+            entries.push(item(
+                lab("batch_rename", t!("menu.batch_rename")),
+                Some("Ctrl+Shift+R"),
+                C::BatchRename,
+            ));
+        }
+        if let Some(tags) = Self::tags_submenu(targets, cx) {
+            entries.push(tags);
+        }
         entries.push(item(
             lab("copy_path", t!("menu.copy_path")),
             None,
@@ -829,7 +1107,7 @@ impl Explorer {
         });
         entries.extend([
             item(
-                lab("reveal", t!("menu.reveal_in_explorer")),
+                lab("reveal", super::reveal_in_file_manager_label()),
                 None,
                 C::RevealInExplorer,
             ),
@@ -951,8 +1229,9 @@ impl Explorer {
             .is_some_and(arke_core::Entry::is_link)
     }
 
-    /// Right-click on the Details header: every optional column with a check mark when shown (the
-    /// same switches as Settings), and putting the order back.
+    /// Right-click on the Details header: as File Explorer, sizing the column clicked or all of
+    /// them to fit first (#1398), then every optional column with a check mark when shown (the
+    /// folder's own columns, or the same switches as Settings), and putting the order back.
     pub(crate) fn open_header_menu(
         &mut self,
         position: Point<Pixels>,
@@ -960,23 +1239,72 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) {
         use crate::prefs::Col;
-        let mut entries: Vec<MenuEntry> = Col::ALL
-            .into_iter()
-            .filter(|col| Col::MOVABLE.contains(col))
-            .map(|col| {
-                MenuEntry::Item(MenuItem {
-                    checked: col.shown(),
-                    ..action(col.label(), MenuCommand::ToggleColumn(col), true)
-                })
-            })
-            .collect();
+        // Past the last column there is none to size: the item stays, greyed, as in Explorer.
+        let clicked = self.header_column_at(position.x);
+        let mut entries = vec![
+            item_if(
+                clicked.is_some(),
+                lab("fit_col", t!("menu.fit_column")),
+                None,
+                MenuCommand::FitColumn(clicked.unwrap_or(Col::Name)),
+            ),
+            item(
+                lab("fit_cols", t!("menu.fit_columns")),
+                None,
+                MenuCommand::FitColumns,
+            ),
+            MenuEntry::Separator,
+        ];
+        entries.extend(
+            Col::ALL
+                .into_iter()
+                .filter(|col| Col::MOVABLE.contains(col))
+                .map(|col| {
+                    MenuEntry::Item(MenuItem {
+                        checked: self.col_shown(col),
+                        ..action(col.label(), MenuCommand::ToggleColumn(col), true)
+                    })
+                }),
+        );
         entries.push(MenuEntry::Separator);
         entries.push(item_if(
-            crate::prefs::order() != Col::MOVABLE,
+            self.col_order() != Col::MOVABLE,
             lab("reset_cols", t!("menu.reset_column_order")),
             None,
             MenuCommand::ResetColumnOrder,
         ));
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        self.release_shell_menu();
+        let menu = ContextMenu::new(position, entries, focus, Vec::new());
+        self.show_menu(menu, window, cx);
+    }
+
+    /// Right-click on a group's header: collapse or expand every group at once (#489), and what
+    /// the list is grouped by.
+    pub(crate) fn open_group_menu(
+        &mut self,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use MenuCommand as C;
+        let entries = vec![
+            item_if(
+                self.any_group_expanded(),
+                t!("menu.collapse_all_groups"),
+                None,
+                C::CollapseAllGroups,
+            ),
+            item_if(
+                self.any_group_collapsed(),
+                t!("menu.expand_all_groups"),
+                None,
+                C::ExpandAllGroups,
+            ),
+            MenuEntry::Separator,
+            self.group_submenu(),
+        ];
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         self.release_shell_menu();
@@ -1084,11 +1412,16 @@ fn pref_key(entry: &MenuEntry) -> Option<&'static str> {
             C::SetBackground => Some("set_background"),
             C::ImportSettings => Some("import_settings"),
             C::ViewDetails
+            | C::ViewList
             | C::ViewIcons
             | C::ViewColumns
             | C::ViewPhotos
             | C::SortBy(_)
             | C::SortDirection(_)
+            | C::FolderOrder(_)
+            | C::GroupOff
+            | C::GroupBy(_)
+            | C::FoldersOwnGroup
             | C::Refresh => Some("view"),
             C::KeepOnDevice | C::FreeUpSpace => Some("cloud"),
             C::AddToShelf => Some("shelf"),
@@ -1122,6 +1455,9 @@ const fn local_only(command: &MenuCommand) -> bool {
     matches!(
         command,
         C::OpenTerminal
+            | C::OpenTerminalAdmin
+            | C::ExcelReadOnly
+            | C::ExcelTidy
             | C::Compress
             | C::ExtractToFolder
             | C::ExtractHere
@@ -1259,6 +1595,16 @@ fn pin_label(pinned: bool) -> Label {
         lab("fav_remove", t!("sidebar.remove_favorite"))
     } else {
         lab("fav_add", t!("sidebar.add_favorite"))
+    }
+}
+
+/// [`pin_label`] for a file (#348): the same words, with letters clear of a file's own rows
+/// (setting a picture as the background, extracting an archive).
+fn file_pin_label(pinned: bool) -> Label {
+    if pinned {
+        lab("fav_file_remove", t!("sidebar.remove_favorite"))
+    } else {
+        lab("fav_file_add", t!("sidebar.add_favorite"))
     }
 }
 

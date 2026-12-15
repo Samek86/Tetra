@@ -100,6 +100,10 @@ pub(crate) enum PanelItem {
     Filter(Facet),
     ClearFilters,
     Contents,
+    /// A tag chip in the panel's Tags section (its tag id).
+    Tag(u32),
+    /// The tag chips' Clear, while a tag is picked.
+    ClearTags,
 }
 
 /// The search panel's own state: the filter menu open in it and its highlighted row, the
@@ -484,6 +488,14 @@ impl Explorer {
         }
         rows.push(filters);
         rows.push(vec![PanelItem::Contents]);
+        let tags = crate::tags::all_tags(cx);
+        if !tags.is_empty() {
+            let mut row: Vec<PanelItem> = tags.iter().map(|tag| PanelItem::Tag(tag.id)).collect();
+            if !crate::tags::peel_terms(&self.query).1.is_empty() {
+                row.push(PanelItem::ClearTags);
+            }
+            rows.push(row);
+        }
         rows
     }
 
@@ -496,6 +508,7 @@ impl Explorer {
         }
         match at {
             PanelItem::ClearFilters => PanelItem::Filter(Facet::Date),
+            PanelItem::Tag(_) | PanelItem::ClearTags => PanelItem::Contents,
             _ => PanelItem::Scope(self.scope()),
         }
     }
@@ -606,6 +619,18 @@ impl Explorer {
                     global.read(cx).rebuild();
                 }
             }
+            PanelItem::Tag(id) => {
+                if let Some(tag) = crate::tags::all_tags(cx).into_iter().find(|t| t.id == id) {
+                    let name = tag.name.to_string();
+                    self.toggle_tag_search(&name, window, cx);
+                }
+            }
+            PanelItem::ClearTags => {
+                self.clear_tag_search(window, cx);
+                if let Some(first) = crate::tags::all_tags(cx).first() {
+                    self.panel.cursor = PanelItem::Tag(first.id);
+                }
+            }
         }
         cx.notify();
     }
@@ -620,12 +645,25 @@ impl Explorer {
         self.keep_filter_focus(window, cx);
     }
 
-    /// Delete on a filter removes it.
+    /// Delete on a filter removes it; on a picked tag chip it unpicks the tag.
     fn panel_clear(&mut self, _: &PanelClear, window: &mut Window, cx: &mut Context<Self>) {
-        if self.panel.menu.is_none()
-            && let PanelItem::Filter(facet) = self.panel.cursor
-        {
-            self.set_facet(facet, None, window, cx);
+        if self.panel.menu.is_some() {
+            return;
+        }
+        match self.panel.cursor {
+            PanelItem::Filter(facet) => self.set_facet(facet, None, window, cx),
+            PanelItem::Tag(id) => {
+                if let Some(tag) = crate::tags::all_tags(cx).into_iter().find(|t| t.id == id)
+                    && crate::tags::peel_terms(&self.query)
+                        .1
+                        .iter()
+                        .any(|want| want.eq_ignore_ascii_case(&tag.name))
+                {
+                    let name = tag.name.to_string();
+                    self.toggle_tag_search(&name, window, cx);
+                }
+            }
+            _ => {}
         }
     }
 
@@ -697,7 +735,20 @@ impl Explorer {
         self.pc_query.serial += 1;
         let serial = self.pc_query.serial;
         // The index has names only: `content:` is left out (the result area says so).
-        let query = iq::without_content(&self.query).trim().to_string();
+        let (rest, tags) = crate::tags::peel_terms(&self.query);
+        if rest.trim().is_empty() {
+            if tags.is_empty() {
+                self.pc_query.task = None;
+                self.search.results = None;
+                self.search.cursor = None;
+                self.reset_search_pick();
+                cx.notify();
+            } else {
+                self.show_tagged(cx);
+            }
+            return;
+        }
+        let query = iq::without_content(&rest).trim().to_string();
         let search = GlobalSearch::global(cx).and_then(|g| {
             let g = g.read(cx);
             self.pc_query.count = g.total_count();
@@ -724,6 +775,7 @@ impl Explorer {
                 }
                 let results =
                     this.without_gone(to_results(found, this.search.service.current_gen()));
+                let results = this.keep_tagged(results, cx);
                 let results = this.arrange_results(results);
                 this.show_search_results(results);
                 cx.notify();
@@ -1149,6 +1201,32 @@ impl Explorer {
             .into_any_element()
     }
 
+    /// The keys that choose each scope, under its segment, as they are set in Settings (#1033): a
+    /// segment is too narrow to hold its name and "Ctrl+Shift+F" side by side. A scope whose key
+    /// was cleared leaves its place empty, so the others stay under their segments.
+    fn scope_keys_row(cx: &App) -> AnyElement {
+        let overrides = crate::settings::SettingsStore::try_global(cx)
+            .map_or_else(Default::default, |s| s.read(cx).settings.shortcuts.clone());
+        let cells = ["focus_filter", "focus_search", "focus_computer_search"].map(|id| {
+            let key = crate::commands::find(id)
+                .and_then(|command| crate::commands::shown_key(command, &overrides, cx));
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .justify_center()
+                .children(key.map(crate::components::Keycap::new))
+        });
+        // The track's padding and gap, so each key is centered under its segment.
+        div()
+            .debug_selector(|| "scope-keys".to_owned())
+            .flex()
+            .gap(theme::s_2())
+            .px(theme::s_2())
+            .children(cells)
+            .into_any_element()
+    }
+
     /// The search panel below the focused box (floats over the content): where to search, what
     /// that scope does (index status for "this PC"), the filters, and a keyboard hint.
     pub(super) fn render_scope_strip(
@@ -1202,6 +1280,7 @@ impl Explorer {
             });
         let panel = div()
             .id("search-panel")
+            .debug_selector(|| "search-panel".to_owned())
             .key_context(PANEL_CONTEXT)
             .track_focus(&self.panel.focus)
             .a11y(gpui::Role::Group, t!("search.panel"))
@@ -1234,9 +1313,11 @@ impl Explorer {
                         crate::components::Segmented::new()
                             .into_div()
                             .id("scope-group")
+                            .debug_selector(|| "scope-group".to_owned())
                             .a11y(gpui::Role::RadioGroup, t!("scope.section"))
                             .children(segments),
                     )
+                    .child(Self::scope_keys_row(cx))
                     .child(status),
             )
             .child(self.render_filter_section(cursor, cx))
@@ -1353,6 +1434,11 @@ fn index_status_text(cx: &App) -> Option<String> {
     if status.waiting {
         text.push_str(&t!("search.index_waiting"));
     }
+    // Live but not everywhere: Linux without the background service, more folders than inotify
+    // can watch. Not while building, when the walk is what's being shown.
+    if status.partial && status.scanning.is_none() {
+        text.push_str(&t!("search.index_partial"));
+    }
     // Network locations: total count; unreachable ones are named (results are from last time).
     let count: usize = global.net.iter().filter_map(|n| n.status.count).sum();
     // No network results yet (none added or never opened): don't write "0 network items".
@@ -1392,10 +1478,14 @@ fn index_controls(cursor: Option<PanelItem>, cx: &mut Context<Explorer>) -> Vec<
     };
     let (service, rebuild) = index_control_state(cx);
     let status = global.read(cx).status;
+    // NixOS: the button can't install it; it says how to.
+    let from_config = crate::global_search::service_from_config();
     let mut out = Vec::new();
     if let Some((installed, busy)) = service {
         let tip = if busy {
             t!("search.service_busy")
+        } else if !installed && from_config {
+            t!("settings.service_from_config")
         } else if !installed {
             t!("search.service_install")
         } else if status.live {

@@ -33,52 +33,6 @@ trait Body {
     fn write(&mut self, chunk: &[u8]) -> Result<(), HttpError>;
 }
 
-/// GETs `url` into `out`, calling `progress(read, total)` after each chunk. Any status
-/// other than 200 is an error.
-/// Through the HTTP proxy `proxy` (`host:port`) when given; `agent` is the User-Agent.
-fn get_via(
-    agent: &str,
-    url: &str,
-    headers: &[&str],
-    out: &mut dyn Write,
-    progress: &mut dyn FnMut(u64, Option<u64>),
-    proxy: Option<&str>,
-) -> Result<(), HttpError> {
-    struct Plain<'a> {
-        out: &'a mut dyn Write,
-        progress: &'a mut dyn FnMut(u64, Option<u64>),
-        done: u64,
-        total: Option<u64>,
-    }
-    impl Body for Plain<'_> {
-        fn start(&mut self, status: u32, length: Option<u64>) -> Result<(), HttpError> {
-            if status != 200 {
-                return Err(HttpError::Status(status));
-            }
-            self.total = length;
-            Ok(())
-        }
-        fn write(&mut self, chunk: &[u8]) -> Result<(), HttpError> {
-            self.out.write_all(chunk).map_err(HttpError::Write)?;
-            self.done += chunk.len() as u64;
-            (self.progress)(self.done, self.total);
-            Ok(())
-        }
-    }
-    fetch(
-        agent,
-        url,
-        headers,
-        &mut Plain {
-            out,
-            progress,
-            done: 0,
-            total: None,
-        },
-        proxy,
-    )
-}
-
 /// GETs `url` into `file`, continuing after what the file already holds (a download stopped
 /// earlier): asks for the rest and appends it when the server sends only that (206), starts the
 /// file over when it sends everything (200). `progress(done, total)` counts the whole file and
@@ -194,7 +148,39 @@ fn fetch(
     Ok(())
 }
 
-/// GETs `url` and returns the body as text; `agent` is the User-Agent.
+/// The most a text response may be: the releases list, the Atom feed, release notes, a
+/// checksum or a signature are all far under this, and the route they come through (a mirror
+/// or proxy the user configured) must not be able to grow the buffer without bound.
+const MAX_TEXT_BYTES: u64 = 16 * 1024 * 1024;
+
+/// A text body being collected, up to `limit` bytes.
+struct TextBody {
+    buf: Vec<u8>,
+    limit: u64,
+}
+
+impl Body for TextBody {
+    fn start(&mut self, status: u32, length: Option<u64>) -> Result<(), HttpError> {
+        if status != 200 {
+            return Err(HttpError::Status(status));
+        }
+        if length.is_some_and(|length| length > self.limit) {
+            return Err(HttpError::TooLarge { limit: self.limit });
+        }
+        Ok(())
+    }
+
+    fn write(&mut self, chunk: &[u8]) -> Result<(), HttpError> {
+        if self.buf.len() as u64 + chunk.len() as u64 > self.limit {
+            return Err(HttpError::TooLarge { limit: self.limit });
+        }
+        self.buf.extend_from_slice(chunk);
+        Ok(())
+    }
+}
+
+/// GETs `url` and returns the body as text (at most [`MAX_TEXT_BYTES`]); `agent` is the
+/// User-Agent.
 pub fn get_text(agent: &str, url: &str, headers: &[&str]) -> Result<String, HttpError> {
     get_text_via(agent, url, headers, None)
 }
@@ -206,14 +192,17 @@ pub fn get_text_via(
     headers: &[&str],
     proxy: Option<&str>,
 ) -> Result<String, HttpError> {
-    let mut body = Vec::new();
-    get_via(agent, url, headers, &mut body, &mut |_, _| {}, proxy)?;
-    Ok(String::from_utf8(body)?)
+    let mut body = TextBody {
+        buf: Vec::new(),
+        limit: MAX_TEXT_BYTES,
+    };
+    fetch(agent, url, headers, &mut body, proxy)?;
+    Ok(String::from_utf8(body.buf)?)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{HttpError, https_url};
+    use super::{Body, HttpError, TextBody, https_url};
 
     /// Only `https://` URLs are fetched, and the ones that can't be taken apart are refused.
     #[test]
@@ -228,6 +217,26 @@ mod tests {
             https_url("https://example.com:port/x"),
             Err(HttpError::BadUrl { .. })
         ));
+    }
+
+    /// A text body stops at its cap, whether the length was announced or only arrives.
+    #[test]
+    fn a_text_body_stops_at_its_cap() {
+        let mut body = TextBody {
+            buf: Vec::new(),
+            limit: 4,
+        };
+        assert!(matches!(
+            body.start(200, Some(5)),
+            Err(HttpError::TooLarge { limit: 4 })
+        ));
+        assert!(body.start(200, None).is_ok());
+        assert!(body.write(b"ab").is_ok());
+        assert!(matches!(
+            body.write(b"cde"),
+            Err(HttpError::TooLarge { limit: 4 })
+        ));
+        assert_eq!(body.buf, b"ab");
     }
 
     /// Without `winhttp.dll` a request fails with an error, before anything calls into the DLL.

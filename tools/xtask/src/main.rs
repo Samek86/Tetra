@@ -1,7 +1,9 @@
 //! Arke release tool: `cargo xtask <command>`.
 //!
 //! ```text
-//! cargo xtask change <patch|minor|major> <text> --zh-TW <text> --zh-CN <text>
+//! cargo xtask change <patch|minor|major> <text> --ja <text> --ko <text> --zh-TW <text>
+//!                    --zh-CN <text> --de <text> --es <text> --fr <text> --pt-BR <text>
+//!                    --ru <text>
 //!                    [--highlight <1-4> [--media <name>]]
 //!                                                 record a change (.changeset/*.md, knope format,
 //!                                                 with the translations; see crates/notes); a
@@ -10,8 +12,8 @@
 //!                                                 <name>-dark.webp
 //! cargo xtask status                              next version, pending changes, and what the
 //!                                                 highlights still lack
-//! cargo xtask version                             bump version from changesets, write the three
-//!                                                 changelogs (CHANGELOG.md, .zh-TW.md, .zh-CN.md)
+//! cargo xtask version                             bump version from changesets, write the ten
+//!                                                 changelogs (CHANGELOG.md, CHANGELOG.<lang>.md)
 //!                                                 and move the highlights' pictures into
 //!                                                 crates/app/assets/whats_new
 //! cargo xtask release-version <stable|rc|nightly> [--number N]
@@ -20,7 +22,7 @@
 //! cargo xtask licenses                            regenerate THIRD_PARTY_LICENSES.md (cargo-about)
 //! cargo xtask build <stable|rc|nightly> [--number N] [--arch x64|arm64] [--fast]
 //!                                                 package the exes into dist/ (exe, installer,
-//!                                                 each with a .sha256, notes,
+//!                                                 each with a .sha256, the exe's .pdb, notes,
 //!                                                 THIRD_PARTY_LICENSES.md); --fast builds the
 //!                                                 `release-fast` profile into dist-fast/, for
 //!                                                 trying a build on a device, never published
@@ -28,19 +30,31 @@
 //!                                                 build (or with --prebuilt take what is in dist/),
 //!                                                 then upload to GitHub Releases (repo from
 //!                                                 release.toml; needs GITHUB_TOKEN; curl), each
-//!                                                 file Arke downloads signed with
+//!                                                 file Tetra downloads signed with
 //!                                                 MINISIGN_SECRET_KEY (.minisig)
 //! cargo xtask sign-check                          check that MINISIGN_SECRET_KEY is the key whose
-//!                                                 public half Arke has, without releasing
+//!                                                 public half Tetra has, without releasing
+//! cargo xtask keygen <secret-path>                make a new update signing key pair: the secret
+//!                                                 key goes to <secret-path> (never overwritten,
+//!                                                 owner-only on Unix), the public key is printed
+//!                                                 for crates/app/src/update_sig.rs
 //! cargo xtask gpui-patches <export|apply|check> ...
 //!                                                 keep the GPUI changes in third_party as patch
 //!                                                 files against the crates.io packages
 //!                                                 (gpui_patches.rs)
 //! ```
 //!
-//! Both architectures are built unless `--arch` picks one: `tetra-<version>.exe` (x64) and
-//! `tetra-<version>-arm64.exe`, and with Inno Setup 6.7.4+ installed (or `ISCC` pointing at
-//! `ISCC.exe`) their installers `tetra-<version>[-arm64]-setup.exe` (`installer/arke.iss`).
+//! On Linux `build` makes this machine's architecture (`--arch x86_64|aarch64`):
+//! `tetra-<version>-linux-<arch>.tar.gz` and, with nFPM, the .deb, .rpm and Arch packages of the
+//! same program (`packaging/linux/bundle.sh`, see `packaging/linux/README.md`) with its video
+//! host `tetra-video-host` beside it, and copies install.sh next to them; `publish --prebuilt`
+//! uploads the Linux files it finds in dist/. The Linux files keep Arke's names for now, as
+//! `packaging/linux/` does.
+//!
+//! On Windows both architectures are built unless `--arch` picks one: `Tetra.exe` (x64, the
+//! fixed name the updater takes) and `tetra-<version>-arm64.exe`, and with Inno Setup 6.7.4+
+//! installed (or `ISCC` pointing at `ISCC.exe`) their installers
+//! `tetra-<version>[-arm64]-setup.exe` (`installer/tetra.iss`).
 //! `ARKE_REQUIRE_SETUP` makes a missing Inno Setup an error, as the release workflow wants. ARM64 needs the MSVC ARM64 build tools (Visual Studio component
 //! "MSVC ARM64/ARM64EC build tools") and `rustup target add aarch64-pc-windows-msvc`.
 //!
@@ -55,13 +69,14 @@
 )]
 
 use std::fmt::Write as _;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::{Command, ExitCode, Stdio};
 
 use anyhow::{Context as _, Result, anyhow, bail, ensure};
 use sha2::{Digest, Sha256};
 
-use notes::{Bump, ChangeText, LANGS};
+use notes::{Bump, ChangeText, LANGS, REQUIRED_LANGS};
 
 mod gpui_patches;
 mod i18n;
@@ -117,18 +132,33 @@ fn changesets_in(root: &Path) -> Vec<Change> {
         .collect()
 }
 
-/// Changesets missing a translation, as `file (languages)`.
+/// Changesets missing a required translation ([`REQUIRED_LANGS`]), as `file (languages)`:
+/// a release refuses them. The other languages fall back to English per change.
 fn untranslated(changes: &[Change]) -> Vec<String> {
     changes
         .iter()
         .filter_map(|c| {
-            let missing: Vec<&str> = LANGS[1..]
+            let missing: Vec<&str> = REQUIRED_LANGS
                 .iter()
                 .copied()
                 .filter(|l| !c.text.has(l))
                 .collect();
             let name = c.path.file_name()?.to_string_lossy().into_owned();
             (!missing.is_empty()).then(|| format!("{name} ({})", missing.join(", ")))
+        })
+        .collect()
+}
+
+/// How many changesets lack each optional language (they will read in English there), as
+/// `de 3, fr 3` for the ones missing any.
+fn optional_untranslated(changes: &[Change]) -> Vec<String> {
+    LANGS[1..]
+        .iter()
+        .copied()
+        .filter(|l| !REQUIRED_LANGS.contains(l))
+        .filter_map(|lang| {
+            let n = changes.iter().filter(|c| !c.text.has(lang)).count();
+            (n > 0).then(|| format!("{lang} {n}"))
         })
         .collect()
 }
@@ -162,7 +192,8 @@ fn valid_media_name(name: &str) -> bool {
 }
 
 /// What is wrong with the highlights of `changes` (a release refuses them) and what only looks
-/// wrong (`status` says so): at most four, each place once, a card title in every language,
+/// wrong (`status` says so): at most four, each place once, a card title in English and
+/// every required language,
 /// and each picture's two files in `root`'s `.changeset/media`, none over 500 KB. A feature
 /// release (`bump` minor or more) without any highlight is only a warning.
 fn highlight_report(root: &Path, changes: &[Change], bump: Bump) -> (Vec<String>, Vec<String>) {
@@ -198,9 +229,10 @@ fn highlight_report(root: &Path, changes: &[Change], bump: Bump) -> (Vec<String>
         } else if !places.insert(place) {
             problems.push(format!("{name}: another highlight is at place {place} too"));
         }
-        let untitled: Vec<&str> = LANGS
-            .iter()
-            .copied()
+        // English and the required languages need their own title; an optional language
+        // without one shows the English card title.
+        let untitled: Vec<&str> = std::iter::once("en")
+            .chain(REQUIRED_LANGS)
             .filter(|l| !c.text.has_title(l))
             .collect();
         if !untitled.is_empty() {
@@ -376,8 +408,9 @@ fn value_of(args: &[String], name: &str) -> Option<String> {
 /// `about.hbs`. The exe embeds it (Settings › About › Licenses) and each release carries it.
 const LICENSES: &str = "THIRD_PARTY_LICENSES.md";
 
-/// Regenerates `THIRD_PARTY_LICENSES.md` for the crates in tetra.exe (offline: only the license
-/// files in the local registry, so the output depends on nothing but `Cargo.lock`).
+/// Regenerates `THIRD_PARTY_LICENSES.md` for the crates in tetra.exe, and after them those only
+/// Linux's video host `tetra-video-host` has (offline: only the license files in the local
+/// registry, so the output depends on nothing but `Cargo.lock`).
 fn cmd_licenses() -> Result<()> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     // cargo-about reads `cargo metadata` for every platform, so crates a Windows build never
@@ -388,30 +421,98 @@ fn cmd_licenses() -> Result<()> {
         .status()
         .with_context(|| format!("running {cargo} fetch"))?;
     ensure!(fetched.success(), "cargo fetch failed");
-    let status = Command::new(&cargo)
-        .args([
-            "about",
-            "generate",
-            "--locked",
-            "--offline",
-            "--fail",
-            "-c",
-            "about.toml",
-            "-m",
-            "crates/app/Cargo.toml",
-            "-o",
-            LICENSES,
-            "about.hbs",
-        ])
-        .current_dir(root())
-        .status()
-        .with_context(|| format!("running {cargo} about"))?;
-    ensure!(
-        status.success(),
-        "cargo about failed; install it with: cargo install cargo-about --locked --features cli"
-    );
+    let about = |manifest: &str, out: &[&str]| -> Result<()> {
+        let status = Command::new(&cargo)
+            .args([
+                "about",
+                "generate",
+                "--locked",
+                "--offline",
+                "--fail",
+                "-c",
+                "about.toml",
+                "-m",
+                manifest,
+            ])
+            .args(out)
+            .current_dir(root())
+            .status()
+            .with_context(|| format!("running {cargo} about"))?;
+        ensure!(
+            status.success(),
+            "cargo about failed; install it with: cargo install cargo-about --locked --features cli"
+        );
+        Ok(())
+    };
+    about("crates/app/Cargo.toml", &["-o", LICENSES, "about.hbs"])?;
+    let json = |manifest: &str| -> Result<serde_json::Value> {
+        let dir = std::env::temp_dir().join(format!("tetra-about-{}", std::process::id()));
+        std::fs::create_dir_all(&dir)?;
+        let out = dir.join("about.json");
+        let path = out.to_string_lossy().into_owned();
+        let ran = about(manifest, &["--format", "json", "-o", &path]);
+        let text = ran.and_then(|()| Ok(std::fs::read_to_string(&out)?));
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(serde_json::from_str(&text?)?)
+    };
+    let app = json("crates/app/Cargo.toml")?;
+    let host = json("crates/video-host/Cargo.toml")?;
+    let mut text = std::fs::read_to_string(root().join(LICENSES))?;
+    text.push_str(&host_only_licenses(&app, &host));
+    std::fs::write(root().join(LICENSES), text)?;
     println!("wrote {LICENSES}");
     Ok(())
+}
+
+/// The section of `THIRD_PARTY_LICENSES.md` for the crates in cargo-about's `host` listing
+/// (`--format json`) that `app`'s hasn't, laid out as `about.hbs` lays out the others.
+fn host_only_licenses(app: &serde_json::Value, host: &serde_json::Value) -> String {
+    use std::fmt::Write as _;
+
+    let crate_of = |user: &serde_json::Value| {
+        let c = &user["crate"];
+        (
+            c["name"].as_str().unwrap_or_default().to_owned(),
+            c["version"].as_str().unwrap_or_default().to_owned(),
+        )
+    };
+    let licenses =
+        |about: &serde_json::Value| about["licenses"].as_array().cloned().unwrap_or_default();
+    let in_app: std::collections::HashSet<_> = licenses(app)
+        .iter()
+        .flat_map(|l| l["used_by"].as_array().cloned().unwrap_or_default())
+        .map(|u| crate_of(&u))
+        .collect();
+    let mut out = String::from(
+        "\n# Also in tetra-video-host\n\nLinux's video player (`tetra-video-host`, beside `tetra`) \
+         also includes these crates.\n",
+    );
+    let mut any = false;
+    for license in licenses(host) {
+        let users: Vec<_> = license["used_by"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|u| !in_app.contains(&crate_of(u)))
+            .collect();
+        if users.is_empty() {
+            continue;
+        }
+        any = true;
+        let name = license["name"].as_str().unwrap_or_default();
+        let _ = write!(out, "\n## {name}\n\nUsed by:\n\n");
+        for user in &users {
+            let (crate_name, version) = crate_of(user);
+            let _ = match user["crate"]["repository"].as_str() {
+                Some(repo) => writeln!(out, "- {crate_name} {version} ({repo})"),
+                None => writeln!(out, "- {crate_name} {version}"),
+            };
+        }
+        let text = license["text"].as_str().unwrap_or_default();
+        let _ = write!(out, "\n````text\n{text}\n````\n");
+    }
+    if any { out } else { String::new() }
 }
 
 /// Full version for this build.
@@ -473,9 +574,15 @@ fn section(changes: &[Change], lang: &str) -> String {
     notes::section(&texts, lang)
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "one argument parser: bump, summary, ten languages, highlight and media"
+)]
 fn cmd_change(args: &[String]) -> Result<()> {
-    const USAGE: &str = "usage: cargo xtask change <patch|minor|major> <summary> --zh-TW <text> \
-                         --zh-CN <text> [--highlight <1-4> [--media <name>]]";
+    const USAGE: &str = "usage: cargo xtask change <patch|minor|major> <summary> --ja <text> \
+                         --ko <text> --zh-TW <text> --zh-CN <text> [--de <text> --es <text> \
+                         --fr <text> --pt-BR <text> --ru <text>] \
+                         [--highlight <1-4> [--media <name>]]";
     let bump = args.first().and_then(|b| Bump::parse(b)).context(USAGE)?;
     // English words until the first --lang option; each option takes the next argument.
     let mut english = Vec::new();
@@ -563,7 +670,7 @@ fn cmd_change(args: &[String]) -> Result<()> {
              dark theme's), each at most 500 KB; .changeset/README.md has the sizes"
         );
     }
-    let missing: Vec<&str> = LANGS[1..]
+    let missing: Vec<&str> = REQUIRED_LANGS
         .iter()
         .copied()
         .filter(|l| !translations.iter().any(|(t, _)| t == l))
@@ -572,6 +679,18 @@ fn cmd_change(args: &[String]) -> Result<()> {
         println!(
             "still to add before the release: {} (a <!-- lang --> block in the file)",
             missing.join(", ")
+        );
+    }
+    let optional: Vec<&str> = LANGS[1..]
+        .iter()
+        .copied()
+        .filter(|l| !REQUIRED_LANGS.contains(l))
+        .filter(|l| !translations.iter().any(|(t, _)| t == l))
+        .collect();
+    if !optional.is_empty() {
+        println!(
+            "without {} it reads in English there (a <!-- lang --> block adds it)",
+            optional.join(", ")
         );
     }
     Ok(())
@@ -592,6 +711,13 @@ fn cmd_status() -> Result<()> {
     let missing = untranslated(&changes);
     if !missing.is_empty() {
         println!("\nnot translated yet:\n  {}", missing.join("\n  "));
+    }
+    let optional = optional_untranslated(&changes);
+    if !optional.is_empty() {
+        println!(
+            "\nreading in English until translated (changesets per language): {}",
+            optional.join(", ")
+        );
     }
     let (problems, warnings) = highlight_report(&root(), &changes, pending_bump(&changes));
     if !problems.is_empty() {
@@ -624,8 +750,8 @@ fn cmd_version() -> Result<()> {
     let missing = untranslated(&changes);
     ensure!(
         missing.is_empty(),
-        "every changeset needs its zh-TW and zh-CN text (Arke shows the notes in the user's \
-         language); missing:\n  {}",
+        "every changeset needs its text in all nine other languages (Tetra shows the notes \
+         in the user's language); missing:\n  {}",
         missing.join("\n  ")
     );
     let (problems, _) = highlight_report(&root(), &changes, pending_bump(&changes));
@@ -646,7 +772,7 @@ fn cmd_version() -> Result<()> {
 }
 
 /// Releases `changes` in `root` as version `next` on `date` (YYYYMMDD): the version in
-/// Cargo.toml, the three changelogs, the highlights' pictures in place of the last ones when it
+/// Cargo.toml, the ten changelogs, the highlights' pictures in place of the last ones when it
 /// has highlights ([`move_media`]), and the changesets deleted.
 fn write_version(
     root: &Path,
@@ -739,9 +865,107 @@ fn arches(args: &[String]) -> Result<Vec<Arch>> {
     }
 }
 
-/// Release asset name of the exe for `arch`.
+/// The Linux architectures Arke ships for: a tarball and packages each
+/// (`packaging/linux/bundle.sh`). The updater looks for its own tarball (`update::asset_suffix`).
+const LINUX_ARCHES: [Arch; 2] = [
+    Arch {
+        name: "x86_64",
+        target: "x86_64-unknown-linux-gnu",
+        suffix: "-linux-x86_64",
+    },
+    Arch {
+        name: "aarch64",
+        target: "aarch64-unknown-linux-gnu",
+        suffix: "-linux-aarch64",
+    },
+];
+
+/// The Linux architecture `--arch` asks for, by default this machine's: bundle.sh runs the
+/// program it packages, so each is built on its own kind of machine.
+fn linux_arch(args: &[String]) -> Result<Arch> {
+    let name = value_of(args, "--arch").unwrap_or_else(|| std::env::consts::ARCH.to_owned());
+    LINUX_ARCHES
+        .iter()
+        .find(|a| a.name == name)
+        .copied()
+        .with_context(|| format!("unknown --arch {name} on Linux (x86_64 or aarch64)"))
+}
+
+/// What a Linux release has per architecture, by the end of its name: the tarball install.sh
+/// installs and Arke updates from, then the .deb, .rpm and Arch packages (with nFPM).
+const LINUX_FILES: [&str; 4] = [".tar.gz", ".deb", ".rpm", ".pkg.tar.zst"];
+
+/// Release asset names of the Linux files for `arch`, the tarball first.
+fn linux_names(version: &str, arch: Arch) -> Vec<String> {
+    LINUX_FILES
+        .iter()
+        .map(|ext| format!("tetra-{version}{}{ext}", arch.suffix))
+        .collect()
+}
+
+/// The per-user Linux installer (`packaging/linux/install.sh`), published with each release, so
+/// `releases/latest/download/install.sh` is the latest one.
+const INSTALL_SCRIPT: &str = "install.sh";
+
+/// Packages the Linux `program` for `arch` into `dist` with `packaging/linux/bundle.sh`, each file
+/// with a .sha256, and puts install.sh next to them. Returns the files, the tarball first.
+fn package_linux(version: &str, arch: Arch, program: &Path, dist: &Path) -> Result<Vec<PathBuf>> {
+    let status = Command::new("sh")
+        .arg(root().join("packaging").join("linux").join("bundle.sh"))
+        .args([version, arch.name])
+        .arg(program)
+        .arg(dist)
+        .status()
+        .context("running packaging/linux/bundle.sh")?;
+    ensure!(status.success(), "bundle.sh failed");
+    let mut made = Vec::new();
+    for name in linux_names(version, arch) {
+        let file = dist.join(&name);
+        // Without nFPM there are no packages, only the tarball (checked below).
+        if !file.is_file() {
+            continue;
+        }
+        let (hash, len) = write_sha256(&file)?;
+        println!(
+            "done: {} ({:.1} MB, SHA-256 {hash})",
+            file.display(),
+            len as f64 / 1_048_576.0
+        );
+        made.push(file);
+    }
+    let tarball = dist.join(&linux_names(version, arch)[0]);
+    ensure!(
+        made.first() == Some(&tarball),
+        "{} was not made",
+        tarball.display()
+    );
+    let script = dist.join(INSTALL_SCRIPT);
+    std::fs::copy(
+        root().join("packaging").join("linux").join(INSTALL_SCRIPT),
+        &script,
+    )
+    .with_context(|| format!("copying install.sh to {}", script.display()))?;
+    write_sha256(&script)?;
+    made.push(script);
+    Ok(made)
+}
+
+/// Release asset name of the exe for `arch`: x64 is plain `Tetra.exe` — one fixed name,
+/// no version or architecture in it (the updater's `PUBLISHED_EXE`); ARM64 keeps its
+/// versioned name until it ships too.
 fn exe_name(version: &str, arch: Arch) -> String {
-    format!("tetra-{version}{}.exe", arch.suffix)
+    if arch.suffix.is_empty() {
+        "Tetra.exe".to_owned()
+    } else {
+        format!("tetra-{version}{}.exe", arch.suffix)
+    }
+}
+
+/// Release asset name of the symbols (PDB) of the exe for `arch`: the function names that turn a
+/// crash log's `tetra.exe+0x…` offsets into code (#1356). Public symbols only (`strip =
+/// "debuginfo"`): names, no source lines.
+fn pdb_name(version: &str, arch: Arch) -> String {
+    format!("tetra-{version}{}.pdb", arch.suffix)
 }
 
 /// Release asset name of the installer for `arch`.
@@ -749,27 +973,38 @@ fn setup_name(version: &str, arch: Arch) -> String {
     format!("tetra-{version}{}-setup.exe", arch.suffix)
 }
 
-/// The exes and installers of a stable release by the name without a version that the README's
-/// `https://github.com/<repo>/releases/latest/download/<name>` links use: (name with the version,
-/// name without it), `tetra-0.12.0-setup.exe` and `tetra-setup.exe`, `tetra-0.12.0-arm64.exe` and
-/// `tetra-arm64.exe`. GitHub's `latest` link needs one name that stays the same from release to
-/// release.
+/// The installers, the ARM64 exe and the Linux tarballs of a stable release by the name without
+/// a version that the README's `https://github.com/<repo>/releases/latest/download/<name>`
+/// links use: (name with the version, name without it), `tetra-0.12.0-setup.exe` and
+/// `tetra-setup.exe`, `tetra-0.12.0-arm64.exe` and `tetra-arm64.exe`,
+/// `tetra-0.12.0-linux-x86_64.tar.gz` and `tetra-linux-x86_64.tar.gz` (for install.sh). GitHub's
+/// `latest` link needs one name that stays the same from release to release; the x64 exe
+/// already has one (`Tetra.exe`).
 fn latest_names(version: &str) -> Vec<(String, String)> {
-    ARCHES
-        .iter()
-        .flat_map(|arch| {
-            [
-                (
-                    setup_name(version, *arch),
-                    format!("tetra{}-setup.exe", arch.suffix),
-                ),
+    let windows = ARCHES.iter().flat_map(|arch| {
+        let setup = (
+            setup_name(version, *arch),
+            format!("tetra{}-setup.exe", arch.suffix),
+        );
+        if arch.suffix.is_empty() {
+            vec![setup]
+        } else {
+            vec![
+                setup,
                 (
                     exe_name(version, *arch),
                     format!("tetra{}.exe", arch.suffix),
                 ),
             ]
-        })
-        .collect()
+        }
+    });
+    let linux = LINUX_ARCHES.iter().map(|arch| {
+        (
+            linux_names(version, *arch).swap_remove(0),
+            format!("tetra{}.tar.gz", arch.suffix),
+        )
+    });
+    windows.chain(linux).collect()
 }
 
 /// Makes the fixed-name copies ([`latest_names`]) of a stable release's files next to them, each
@@ -794,24 +1029,54 @@ fn make_latest_copies(packaged: &[PathBuf], version: &str) -> Result<Vec<PathBuf
     Ok(copies)
 }
 
+/// The release page: the download table, then the notes. Tetra's own notes file stays the list.
+/// The Linux row is there when the release has Linux files.
+fn release_page(repo: &str, version: &str, packaged: &[PathBuf], notes: &str) -> String {
+    let linux = packaged
+        .iter()
+        .any(|f| f.to_string_lossy().ends_with(LINUX_FILES[0]));
+    format!("{}\n\n{notes}", download_table(repo, version, linux))
+}
+
 /// The table that opens the release page: the installer and the portable exe for each
-/// architecture, linked to this release's files (`repo` is `owner/name`).
-fn download_table(repo: &str, version: &str) -> String {
+/// architecture, linked to this release's files (`repo` is `owner/name`); with `linux`, a row
+/// with the Linux tarball and packages too (x86_64 under x64, aarch64 under ARM64).
+fn download_table(repo: &str, version: &str, linux: bool) -> String {
+    let link = |file: &str, label: &str| {
+        format!("[{label}](https://github.com/{repo}/releases/download/v{version}/{file})")
+    };
     let row = |label: &str, name: fn(&str, Arch) -> String| {
         let cells: Vec<String> = ARCHES
             .iter()
             .map(|arch| {
                 let file = name(version, *arch);
-                format!("[{file}](https://github.com/{repo}/releases/download/v{version}/{file})")
+                link(&file, &file)
             })
             .collect();
         format!("| **{label}** | {} |", cells.join(" | "))
     };
-    format!(
+    let mut table = format!(
         "| | x64 | ARM64 |\n| --- | --- | --- |\n{}\n{}",
         row("Installer", setup_name),
         row("Portable", exe_name)
-    )
+    );
+    if linux {
+        let cells: Vec<String> = LINUX_ARCHES
+            .iter()
+            .map(|arch| {
+                let names = linux_names(version, *arch);
+                let labels = ["tar.gz", ".deb", ".rpm", "Arch"];
+                let links: Vec<String> = names
+                    .iter()
+                    .zip(labels)
+                    .map(|(file, label)| link(file, label))
+                    .collect();
+                links.join(" · ")
+            })
+            .collect();
+        let _ = write!(table, "\n| **Linux** | {} |", cells.join(" | "));
+    }
+    table
 }
 
 /// Inno Setup's compiler: `ISCC`, or where its installer puts it.
@@ -894,7 +1159,7 @@ fn sign(file: &Path, asset: &str, version: &str, key: &minisign::SecretKey) -> R
         key,
         data,
         Some(&trusted_comment(asset, version)),
-        Some("arke update signature"),
+        Some("tetra update signature"),
     )
     .map_err(|e| anyhow!("signing {}: {e}", file.display()))?;
     // A key that isn't the one built into Arke would publish a release no Arke can update to.
@@ -916,12 +1181,12 @@ fn sign(file: &Path, asset: &str, version: &str, key: &minisign::SecretKey) -> R
 /// Whether `key` signs what Arke's update keys accept: signs a few bytes in memory and checks
 /// them. The release checks every file it signs too ([`sign`]); this answers before a release.
 fn check_key(key: &minisign::SecretKey) -> Result<()> {
-    const PROBE: &[u8] = b"arke update key check";
+    const PROBE: &[u8] = b"tetra update key check";
     let signature = minisign::sign(
         None,
         key,
         std::io::Cursor::new(PROBE),
-        Some("arke key check"),
+        Some("tetra key check"),
         None,
     )
     .map_err(|e| anyhow!("signing: {e}"))?;
@@ -943,10 +1208,86 @@ fn check_key(key: &minisign::SecretKey) -> Result<()> {
     Ok(())
 }
 
-/// `cargo xtask sign-check`: the CI secret against the keys built into Arke.
+/// `cargo xtask sign-check`: the CI secret against the keys built into Tetra.
 fn cmd_sign_check() -> Result<()> {
     check_key(&signing_key()?)?;
-    println!("MINISIGN_SECRET_KEY matches the update key built into Arke");
+    println!("MINISIGN_SECRET_KEY matches the update key built into Tetra");
+    Ok(())
+}
+
+/// `cargo xtask sign <file> <asset> <version>`: sign one already-built file for
+/// publishing under `asset`, writing `dist/<asset>.minisig`. Lets the secret key stay
+/// on the signing machine while CI only uploads the signed assets.
+fn cmd_sign(args: &[String]) -> Result<()> {
+    let [file, asset, version] = args else {
+        bail!("usage: cargo xtask sign <file> <asset> <version>")
+    };
+    let dist = root().join("dist");
+    std::fs::create_dir_all(&dist).with_context(|| format!("creating {}", dist.display()))?;
+    let sig = sign(Path::new(file), asset, version, &signing_key()?)?;
+    println!("signed {asset} -> {}", sig.display());
+    Ok(())
+}
+
+/// `cargo xtask verify <file> <asset> <version>`: check `<file>.minisig` is Tetra's
+/// signature over `file` for `asset`/`version`, as the updater checks it. The release
+/// workflow runs this before publishing, so only signed assets can go out.
+fn cmd_verify(args: &[String]) -> Result<()> {
+    let [file, asset, version] = args else {
+        bail!("usage: cargo xtask verify <file> <asset> <version>")
+    };
+    let sig_path = format!("{file}.minisig");
+    let text = std::fs::read_to_string(&sig_path).with_context(|| format!("reading {sig_path}"))?;
+    let signature = minisign::SignatureBox::from_string(&text)
+        .map_err(|e| anyhow!("{sig_path} isn't a minisign signature: {e}"))?;
+    ensure!(
+        signature
+            .trusted_comment()
+            .is_ok_and(|comment| comment == trusted_comment(asset, version)),
+        "{sig_path} was signed for another file or version"
+    );
+    let keys = arke_keys()?;
+    let checks = keys.iter().any(|key| {
+        std::fs::File::open(file)
+            .is_ok_and(|data| minisign::verify(key, &signature, data, true, false, false).is_ok())
+    });
+    ensure!(checks, "{file} isn't signed by Tetra's update key");
+    println!("verified {asset} {version}");
+    Ok(())
+}
+
+/// `cargo xtask keygen <secret-path>`: a new update signing key pair. The secret key is written
+/// create-new (an existing key is never overwritten) and owner-only where the OS allows; only
+/// the public key is printed. Rotating the key means shipping a release that trusts both keys
+/// first (see `KEYS` in update_sig.rs), then signing with the new one.
+fn cmd_keygen(args: &[String]) -> Result<()> {
+    use std::io::Write as _;
+
+    let path = args
+        .first()
+        .context("usage: cargo xtask keygen <secret-path>")?;
+    let pair = minisign::KeyPair::generate_unencrypted_keypair()
+        .map_err(|e| anyhow!("generating a key pair: {e}"))?;
+    let secret = pair
+        .sk
+        .to_box(None)
+        .map_err(|e| anyhow!("encoding the secret key: {e}"))?
+        .to_string();
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        options.mode(0o600);
+    }
+    let mut file = options
+        .open(path)
+        .with_context(|| format!("creating {path} (it must not exist yet)"))?;
+    file.write_all(secret.as_bytes())
+        .with_context(|| format!("writing {path}"))?;
+    println!("secret key written to {path} - keep it out of the repository");
+    println!("public key for crates/app/src/update_sig.rs KEYS:");
+    println!("{}", pair.pk.to_base64());
     Ok(())
 }
 
@@ -969,11 +1310,12 @@ fn arke_keys() -> Result<Vec<minisign::PublicKey>> {
     Ok(keys)
 }
 
-/// Release asset name of the notes in `lang`: the English release notes, or the changelog in
-/// another language (Arke shows the new version's part of it before updating).
+/// Release asset name of the notes in `lang`: the English release notes under one fixed
+/// name (`notes.md`, like `Tetra.exe`), or the changelog in another language (Arke shows
+/// the new version's part of it before updating).
 fn notes_asset(version: &str, lang: &str) -> String {
     if lang == "en" {
-        format!("tetra-{version}-notes.md")
+        "notes.md".to_owned()
     } else {
         format!("tetra-{version}-changelog.{lang}.md")
     }
@@ -987,7 +1329,7 @@ fn build_setup(iscc: &Path, version: &str, arch: Arch, exe: &Path, dist: &Path) 
         .arg(format!("/DArch={}", arch.name))
         .arg(format!("/DSourceExe={}", exe.display()))
         .arg(format!("/O{}", dist.display()))
-        .arg(root().join("installer").join("arke.iss"))
+        .arg(root().join("installer").join("tetra.iss"))
         .status()
         .with_context(|| format!("running {}", iscc.display()))?;
     ensure!(status.success(), "Inno Setup failed");
@@ -996,8 +1338,10 @@ fn build_setup(iscc: &Path, version: &str, arch: Arch, exe: &Path, dist: &Path) 
     Ok(setup)
 }
 
-/// Packages release builds as dist/tetra-<version>[-arm64].exe and, with Inno Setup, the
-/// installers, each with a .sha256, plus release notes. Returns (version, file paths).
+/// Packages release builds as dist/Tetra.exe (x64) and dist/tetra-<version>-arm64.exe and,
+/// with Inno Setup, the installers, each with a .sha256, plus release notes. Returns (version,
+/// file paths). On Linux it builds for this machine's architecture and packages with
+/// [`package_linux`] instead.
 fn cmd_build(args: &[String]) -> Result<(String, Vec<PathBuf>)> {
     let channel = args.first().map_or_default(String::as_str);
     let version = release_version(channel, args)?;
@@ -1005,8 +1349,13 @@ fn cmd_build(args: &[String]) -> Result<(String, Vec<PathBuf>)> {
     cmd_licenses()?;
     let commit = git(&["rev-parse", "--short=8", "HEAD"]).unwrap_or_default();
     let repo = releases_repo();
-    println!("building Arke {version} ({channel})...");
-    let arches = arches(args)?;
+    println!("building Tetra {version} ({channel})...");
+    let linux = cfg!(target_os = "linux");
+    let arches = if linux {
+        vec![linux_arch(args)?]
+    } else {
+        arches(args)?
+    };
     let target_dir = root().join("target").join("dist");
     // `--fast`: no LTO, incremental (`release-fast` in Cargo.toml), many minutes less
     // than the fat-LTO release. Its exes go to dist-fast/, so `publish --prebuilt` never finds
@@ -1024,6 +1373,11 @@ fn cmd_build(args: &[String]) -> Result<(String, Vec<PathBuf>)> {
         "--bin",
         "tetra",
     ]);
+    // Linux plays Quick Look's videos in a program of its own, which links GStreamer and goes
+    // next to the program (crates/video-host; bundle.sh puts both in the tarball).
+    if linux {
+        command.args(["-p", "arke-video-host", "--bin", "tetra-video-host"]);
+    }
     for arch in &arches {
         command.args(["--target", arch.target]);
     }
@@ -1041,6 +1395,11 @@ fn cmd_build(args: &[String]) -> Result<(String, Vec<PathBuf>)> {
     std::fs::create_dir_all(&dist).with_context(|| format!("creating {}", dist.display()))?;
     let mut packaged = Vec::new();
     for arch in arches {
+        if linux {
+            let program = target_dir.join(arch.target).join(profile).join("tetra");
+            packaged.extend(package_linux(&version, arch, &program, &dist)?);
+            continue;
+        }
         let file_name = exe_name(&version, arch);
         let exe = dist.join(&file_name);
         let built = target_dir.join(arch.target).join(profile).join("tetra.exe");
@@ -1053,6 +1412,11 @@ fn cmd_build(args: &[String]) -> Result<(String, Vec<PathBuf>)> {
             len as f64 / 1_048_576.0
         );
         packaged.push(exe.clone());
+        // Its symbols, from the same link: only these match this exe's offsets.
+        let pdb = dist.join(pdb_name(&version, arch));
+        let built_pdb = built.with_extension("pdb");
+        std::fs::copy(&built_pdb, &pdb)
+            .with_context(|| format!("copying {} to {}", built_pdb.display(), pdb.display()))?;
         match iscc() {
             Some(iscc) => {
                 let setup = build_setup(&iscc, &version, arch, &exe, &dist)?;
@@ -1081,8 +1445,9 @@ fn cmd_build(args: &[String]) -> Result<(String, Vec<PathBuf>)> {
     Ok((version, packaged))
 }
 
-/// What `cargo xtask build` left in dist/ for this version: the exes `--arch` asks for. Lets CI
-/// build and test without write access and publish in a separate job.
+/// What `cargo xtask build` left in dist/ for this version: the exes `--arch` asks for, and the
+/// Linux files the Linux build jobs made (`ARKE_REQUIRE_LINUX` makes a missing architecture an
+/// error). Lets CI build and test without write access and publish in a separate job.
 fn prebuilt(args: &[String]) -> Result<(String, Vec<PathBuf>)> {
     let channel = args.first().map_or_default(String::as_str);
     let version = release_version(channel, args)?;
@@ -1107,12 +1472,50 @@ fn prebuilt(args: &[String]) -> Result<(String, Vec<PathBuf>)> {
             );
         }
     }
+    // After the exes: older x64 builds take the first `tetra-*.exe` asset.
+    packaged.extend(prebuilt_linux(&dist, &version)?);
     ensure!(
         dist.join(LICENSES).is_file(),
         "{LICENSES} not found in {}",
         dist.display()
     );
     Ok((version, packaged))
+}
+
+/// The Linux files in `dist` for `version`, and install.sh (the repo's when there are none).
+fn prebuilt_linux(dist: &Path, version: &str) -> Result<Vec<PathBuf>> {
+    let required = std::env::var_os("ARKE_REQUIRE_LINUX").is_some();
+    let mut found = Vec::new();
+    for arch in LINUX_ARCHES {
+        let names = linux_names(version, arch);
+        let tarball = dist.join(&names[0]);
+        if !tarball.is_file() {
+            ensure!(!required, "{} not found", tarball.display());
+            continue;
+        }
+        for name in names {
+            let file = dist.join(name);
+            if file.is_file() {
+                found.push(file);
+            } else {
+                ensure!(!required, "{} not found", file.display());
+            }
+        }
+    }
+    // In every release, Linux files or not: `releases/latest/download/install.sh` must work while
+    // the stable releases are for Windows alone (it then installs the newest RC). Taken from the
+    // repo when no Linux job packaged it, copied into dist with its checksum like the packaged
+    // one, so signing and uploading treat both the same.
+    let script = dist.join(INSTALL_SCRIPT);
+    if found.is_empty() {
+        let source = root().join("packaging").join("linux").join(INSTALL_SCRIPT);
+        std::fs::copy(&source, &script)
+            .with_context(|| format!("copying {} to {}", source.display(), script.display()))?;
+        write_sha256(&script)?;
+    }
+    ensure!(script.is_file(), "{} not found", script.display());
+    found.push(script);
+    Ok(found)
 }
 
 /// Publishes to GitHub Releases: creates the v<version> release (RC and nightly marked as
@@ -1149,14 +1552,14 @@ fn cmd_publish(args: &[String]) -> Result<()> {
         notes
     });
     // The README's `latest/download` links: the same files under names without the version. Only
-    // a stable release is "latest". Arke itself takes the files with the version in their name;
+    // a stable release is "latest". Tetra itself takes the files with the version in their name;
     // these get a checksum and a signature too, so a download through the links can be verified.
     let fixed = if channel == "stable" {
         make_latest_copies(&packaged, &version)?
     } else {
         Vec::new()
     };
-    // Every file Arke downloads, with its name on the release and its signature.
+    // Every file Tetra downloads, with its name on the release and its signature.
     let mut uploads: Vec<(PathBuf, String)> = Vec::new();
     for file in packaged.iter().chain(&fixed) {
         let name = file
@@ -1180,64 +1583,221 @@ fn cmd_publish(args: &[String]) -> Result<()> {
         uploads.push((sig, format!("{name}.minisig")));
     }
     uploads.push((root().join("dist").join(LICENSES), LICENSES.to_owned()));
-    // The release page opens on the download table; Arke's own notes file (above) stays the list.
-    let page = format!("{}\n\n{notes}", download_table(&repo, &version));
+    // Each Windows exe's symbols, for reading crash logs (#1356). Not signed: Tetra never
+    // downloads them, and a PDB that doesn't belong to the exe simply matches nothing.
+    for arch in arches(args)? {
+        let exe = root().join("dist").join(exe_name(&version, arch));
+        if !packaged.contains(&exe) {
+            continue;
+        }
+        let name = pdb_name(&version, arch);
+        let pdb = root().join("dist").join(&name);
+        ensure!(pdb.is_file(), "{} not found", pdb.display());
+        uploads.push((pdb, name));
+    }
+    // The release page opens on the download table; Tetra's own notes file (above) stays the list.
+    let page = release_page(&repo, &version, &packaged, &notes);
+    publish_release(&repo, &token, &version, &channel, &page, &uploads)
+}
+
+/// Creates the release as a draft, uploads every file, checks GitHub holds each one, and only
+/// then publishes. A failure anywhere leaves an unpublished draft (named in the error) instead
+/// of a live release missing its signature or checksum, which the updater would refuse anyway
+/// but a person downloading by hand would not know about.
+fn publish_release(
+    repo: &str,
+    token: &str,
+    version: &str,
+    channel: &str,
+    page: &str,
+    uploads: &[(PathBuf, String)],
+) -> Result<()> {
     let body = serde_json::json!({
         "tag_name": format!("v{version}"),
-        "name": format!("Arke {version}"),
+        "name": format!("Tetra {version}"),
         "body": page,
         "prerelease": channel != "stable",
+        "draft": true,
     });
-    let created = curl(&[
-        "-sS",
-        "-X",
-        "POST",
-        "-H",
-        &format!("Authorization: Bearer {token}"),
-        "-H",
-        "Accept: application/vnd.github+json",
-        &format!("https://api.github.com/repos/{repo}/releases"),
-        "-d",
-        &body.to_string(),
-    ])
-    .with_context(|| format!("creating release v{version} on {repo}"))?;
+    let created = curl_github(
+        token,
+        &[
+            "-X",
+            "POST",
+            "-H",
+            "Accept: application/vnd.github+json",
+            &format!("https://api.github.com/repos/{repo}/releases"),
+            "-d",
+            &body.to_string(),
+        ],
+    )
+    .with_context(|| format!("creating draft release v{version} on {repo}"))?;
     let release: serde_json::Value = serde_json::from_str(&created)
         .with_context(|| format!("parsing the GitHub response: {created}"))?;
     let id = release["id"]
         .as_u64()
-        .with_context(|| format!("creating the release failed: {created}"))?;
+        .with_context(|| format!("creating the draft release failed: {created}"))?;
+    let url = release["html_url"].as_str().unwrap_or_default().to_owned();
+    upload_and_publish(repo, token, id, uploads).with_context(|| {
+        format!(
+            "release v{version} is still an unpublished draft ({url}); delete the draft or finish it by hand, then publish again"
+        )
+    })?;
+    println!("published: {url}");
+    Ok(())
+}
+
+/// Uploads `uploads` to draft release `id`, verifies the asset list, and undrafts it.
+fn upload_and_publish(
+    repo: &str,
+    token: &str,
+    id: u64,
+    uploads: &[(PathBuf, String)],
+) -> Result<()> {
     for (file, name) in uploads {
-        curl(&[
-            "-sS",
-            "-X",
-            "POST",
-            "-H",
-            &format!("Authorization: Bearer {token}"),
-            "-H",
-            "Content-Type: application/octet-stream",
-            "--data-binary",
-            &format!("@{}", file.display()),
-            &format!("https://uploads.github.com/repos/{repo}/releases/{id}/assets?name={name}"),
-        ])
+        let size = std::fs::metadata(file)
+            .with_context(|| format!("reading {}", file.display()))?
+            .len();
+        let response = curl_github(
+            token,
+            &[
+                "-X",
+                "POST",
+                "-H",
+                "Content-Type: application/octet-stream",
+                "--data-binary",
+                &format!("@{}", file.display()),
+                &format!(
+                    "https://uploads.github.com/repos/{repo}/releases/{id}/assets?name={name}"
+                ),
+            ],
+        )
         .with_context(|| format!("uploading {}", file.display()))?;
+        check_uploaded_asset(&response, name, size)
+            .with_context(|| format!("GitHub did not confirm the upload of {name}"))?;
         println!("uploaded {name}");
     }
-    println!(
-        "published: {}",
-        release["html_url"].as_str().unwrap_or_default()
+    // One last look at what the release actually holds before it goes live: an upload answer
+    // per file plus this list agreeing is what "published" is allowed to mean.
+    let listed = curl_github(
+        token,
+        &[
+            "-H",
+            "Accept: application/vnd.github+json",
+            &format!("https://api.github.com/repos/{repo}/releases/{id}/assets?per_page=100"),
+        ],
+    )
+    .context("listing the draft release's assets")?;
+    let expected: Vec<&str> = uploads.iter().map(|(_, name)| name.as_str()).collect();
+    check_asset_list(&listed, &expected)?;
+    curl_github(
+        token,
+        &[
+            "-X",
+            "PATCH",
+            "-H",
+            "Accept: application/vnd.github+json",
+            &format!("https://api.github.com/repos/{repo}/releases/{id}"),
+            "-d",
+            "{\"draft\":false}",
+        ],
+    )
+    .context("publishing the draft release")?;
+    Ok(())
+}
+
+/// Whether GitHub's answer to one asset upload is that file, fully uploaded, at its size.
+fn check_uploaded_asset(response: &str, name: &str, size: u64) -> Result<()> {
+    let asset: serde_json::Value = serde_json::from_str(response)
+        .with_context(|| format!("parsing the GitHub response: {response}"))?;
+    ensure!(
+        asset["name"].as_str() == Some(name)
+            && asset["state"].as_str() == Some("uploaded")
+            && asset["size"].as_u64() == Some(size),
+        "expected {name} uploaded at {size} bytes, got: {response}"
     );
     Ok(())
 }
 
+/// Whether the release's asset list holds every expected name (and fits one page, so the
+/// list being checked is the whole list).
+fn check_asset_list(listed: &str, expected: &[&str]) -> Result<()> {
+    let assets: serde_json::Value = serde_json::from_str(listed)
+        .with_context(|| format!("parsing the GitHub response: {listed}"))?;
+    let assets = assets
+        .as_array()
+        .with_context(|| format!("the asset list is not a list: {listed}"))?;
+    ensure!(
+        assets.len() < 100,
+        "the draft has {} assets, more than the page that was checked",
+        assets.len()
+    );
+    for name in expected {
+        ensure!(
+            assets
+                .iter()
+                .any(|asset| asset["name"].as_str() == Some(name)
+                    && asset["state"].as_str() == Some("uploaded")),
+            "{name} is not among the draft release's uploaded assets"
+        );
+    }
+    Ok(())
+}
+
+/// The curl config that carries the token: fed on stdin (`-K -`), so the token never appears
+/// in curl's command line, where any process of the same user could read it while an upload
+/// runs. Quotes and backslashes are escaped for the config syntax; a token with a line break
+/// or another control character is refused rather than written.
+fn curl_config(token: &str) -> Result<String> {
+    ensure!(
+        !token.is_empty() && token.chars().all(|c| !c.is_control()),
+        "GITHUB_TOKEN is empty or contains control characters"
+    );
+    let escaped = token.replace('\\', "\\\\").replace('"', "\\\"");
+    Ok(format!("header = \"Authorization: Bearer {escaped}\"\n"))
+}
+
+/// One GitHub API call through curl. `--fail-with-body` makes an HTTP error a failure (curl
+/// otherwise exits 0 on a 4xx and prints the error as if it were the answer, which once read
+/// as "uploaded"); the body still comes back, in the error, so GitHub's reason is visible.
+fn curl_github(token: &str, args: &[&str]) -> Result<String> {
+    run_curl(Some(curl_config(token)?), args)
+}
+
+/// A plain download through curl, no credentials (`gpui-patches` fetching the pristine
+/// packages); the caller passes its own flags, `-f` included.
 fn curl(args: &[&str]) -> Result<String> {
-    let out = Command::new("curl.exe")
+    run_curl(None, args)
+}
+
+fn run_curl(config: Option<String>, args: &[&str]) -> Result<String> {
+    // Windows ships curl.exe; PowerShell's `curl` is an alias for Invoke-WebRequest.
+    let program = if cfg!(windows) { "curl.exe" } else { "curl" };
+    let mut command = Command::new(program);
+    if config.is_some() {
+        command.args(["-sS", "--fail-with-body", "-K", "-"]);
+    }
+    let mut child = command
         .args(args)
-        .output()
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .context("curl")?;
+    // The config is a few dozen bytes, far under the pipe buffer, so writing it before
+    // reading the answer cannot deadlock.
+    if let Some(mut stdin) = child.stdin.take()
+        && let Some(config) = &config
+    {
+        stdin.write_all(config.as_bytes()).context("curl")?;
+    }
+    let out = child.wait_with_output().context("curl")?;
     ensure!(
         out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stderr).trim_end()
+        "curl {}: {}{}",
+        out.status,
+        String::from_utf8_lossy(&out.stderr).trim_end(),
+        String::from_utf8_lossy(&out.stdout).trim()
     );
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
@@ -1258,9 +1818,12 @@ fn main() -> ExitCode {
         Some("build") => cmd_build(rest).map(|_| ()),
         Some("publish") => cmd_publish(rest),
         Some("sign-check") => cmd_sign_check(),
+        Some("sign") => cmd_sign(rest),
+        Some("verify") => cmd_verify(rest),
+        Some("keygen") => cmd_keygen(rest),
         Some("gpui-patches") => gpui_patches::run(&root(), rest),
         _ => Err(anyhow!(
-            "usage: cargo xtask <change|status|version|release-version|i18n|licenses|build|publish|sign-check|gpui-patches> ..."
+            "usage: cargo xtask <change|status|version|release-version|i18n|licenses|build|publish|sign-check|sign|verify|keygen|gpui-patches> ..."
         )),
     };
     match result {
@@ -1298,10 +1861,7 @@ mod tests {
         let args = |a: &[&str]| a.iter().map(ToString::to_string).collect::<Vec<_>>();
         let all = arches(&args(&["nightly"])).unwrap();
         let names: Vec<String> = all.iter().map(|a| exe_name("0.3.0-rc.1", *a)).collect();
-        assert_eq!(
-            names,
-            ["tetra-0.3.0-rc.1.exe", "tetra-0.3.0-rc.1-arm64.exe"]
-        );
+        assert_eq!(names, ["Tetra.exe", "tetra-0.3.0-rc.1-arm64.exe"]);
         let arm = arches(&args(&["stable", "--arch", "arm64"])).unwrap();
         let targets: Vec<&str> = arm.iter().map(|a| a.target).collect();
         assert_eq!(targets, ["aarch64-pc-windows-msvc"]);
@@ -1319,7 +1879,6 @@ mod tests {
                     "tetra-0.12.0-setup.exe".to_owned(),
                     "tetra-setup.exe".to_owned()
                 ),
-                ("tetra-0.12.0.exe".to_owned(), "tetra.exe".to_owned()),
                 (
                     "tetra-0.12.0-arm64-setup.exe".to_owned(),
                     "tetra-arm64-setup.exe".to_owned()
@@ -1328,6 +1887,66 @@ mod tests {
                     "tetra-0.12.0-arm64.exe".to_owned(),
                     "tetra-arm64.exe".to_owned()
                 ),
+                (
+                    "tetra-0.12.0-linux-x86_64.tar.gz".to_owned(),
+                    "tetra-linux-x86_64.tar.gz".to_owned()
+                ),
+                (
+                    "tetra-0.12.0-linux-aarch64.tar.gz".to_owned(),
+                    "tetra-linux-aarch64.tar.gz".to_owned()
+                ),
+            ]
+        );
+    }
+
+    /// A Linux build has a tarball and three packages per architecture, all named after it.
+    #[test]
+    fn names_the_linux_files_per_architecture() {
+        let args = |a: &[&str]| a.iter().map(ToString::to_string).collect::<Vec<_>>();
+        let arm = linux_arch(&args(&["stable", "--arch", "aarch64"])).unwrap();
+        assert_eq!(arm.target, "aarch64-unknown-linux-gnu");
+        assert_eq!(
+            linux_names("0.13.0-rc.1", arm),
+            [
+                "tetra-0.13.0-rc.1-linux-aarch64.tar.gz",
+                "tetra-0.13.0-rc.1-linux-aarch64.deb",
+                "tetra-0.13.0-rc.1-linux-aarch64.rpm",
+                "tetra-0.13.0-rc.1-linux-aarch64.pkg.tar.zst",
+            ]
+        );
+        assert!(linux_arch(&args(&["stable", "--arch", "x64"])).is_err());
+    }
+
+    /// `publish --prebuilt` takes the Linux files the Linux jobs left in dist/, and install.sh.
+    #[test]
+    fn prebuilt_linux_files_are_published_with_install_sh() {
+        let dir = tempfile::tempdir().unwrap();
+        // A release for Windows alone still has install.sh: the repo's, copied into dist with
+        // its checksum.
+        assert_eq!(
+            prebuilt_linux(dir.path(), "0.13.0").unwrap(),
+            [dir.path().join(INSTALL_SCRIPT)]
+        );
+        assert!(dir.path().join("install.sh.sha256").is_file());
+        for name in linux_names("0.13.0", LINUX_ARCHES[0])
+            .into_iter()
+            .chain([INSTALL_SCRIPT.to_owned()])
+        {
+            std::fs::write(dir.path().join(name), b"x").unwrap();
+        }
+        let found = prebuilt_linux(dir.path(), "0.13.0").unwrap();
+        let names: Vec<String> = found
+            .iter()
+            .map(|f| f.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "tetra-0.13.0-linux-x86_64.tar.gz",
+                "tetra-0.13.0-linux-x86_64.deb",
+                "tetra-0.13.0-linux-x86_64.rpm",
+                "tetra-0.13.0-linux-x86_64.pkg.tar.zst",
+                "install.sh",
             ]
         );
     }
@@ -1348,7 +1967,7 @@ mod tests {
             .collect();
         let copies = make_latest_copies(&packaged, "0.12.0");
         let copies = copies.unwrap();
-        assert_eq!(copies.len(), 4);
+        assert_eq!(copies.len(), 5);
         for ((versioned, fixed), copy) in latest_names("0.12.0").iter().zip(&copies) {
             assert_eq!(copy, &dir.join(fixed));
             assert_eq!(
@@ -1359,19 +1978,21 @@ mod tests {
             let sha = std::fs::read_to_string(dir.join(format!("{fixed}.sha256"))).unwrap();
             assert_eq!(sha, format!("{hash}  {fixed}\n"));
         }
-        // An installer that wasn't built (no Inno Setup) has no fixed copy either.
+        // An installer that wasn't built (no Inno Setup) has no fixed copy either, nor does a
+        // Linux tarball a release doesn't have.
         let exes: Vec<PathBuf> = packaged
             .iter()
             .filter(|f| !f.to_string_lossy().contains("setup"))
+            .filter(|f| !f.to_string_lossy().contains("linux"))
             .cloned()
             .collect();
-        assert_eq!(make_latest_copies(&exes, "0.12.0").unwrap().len(), 2);
+        assert_eq!(make_latest_copies(&exes, "0.12.0").unwrap().len(), 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn the_release_page_opens_on_a_download_table() {
-        let table = download_table("Samek86/Tetra", "0.12.0");
+        let table = download_table("Samek86/Tetra", "0.12.0", false);
         let lines: Vec<&str> = table.lines().collect();
         assert_eq!(lines.len(), 4);
         assert_eq!(lines[0], "| | x64 | ARM64 |");
@@ -1383,8 +2004,24 @@ mod tests {
                  [tetra-0.12.0-arm64-setup.exe]({base}/tetra-0.12.0-arm64-setup.exe) |"
             )
         );
-        assert!(lines[3].starts_with("| **Portable** | [tetra-0.12.0.exe]("));
+        assert!(lines[3].starts_with("| **Portable** | [Tetra.exe]("));
         assert!(lines[3].contains("[tetra-0.12.0-arm64.exe]("));
+        // A release with Linux files has a row for them.
+        let table = download_table("Samek86/Tetra", "0.12.0", true);
+        let linux = table.lines().nth(4).unwrap();
+        assert_eq!(
+            linux,
+            format!(
+                "| **Linux** | [tar.gz]({base}/tetra-0.12.0-linux-x86_64.tar.gz) · \
+                 [.deb]({base}/tetra-0.12.0-linux-x86_64.deb) · \
+                 [.rpm]({base}/tetra-0.12.0-linux-x86_64.rpm) · \
+                 [Arch]({base}/tetra-0.12.0-linux-x86_64.pkg.tar.zst) | \
+                 [tar.gz]({base}/tetra-0.12.0-linux-aarch64.tar.gz) · \
+                 [.deb]({base}/tetra-0.12.0-linux-aarch64.deb) · \
+                 [.rpm]({base}/tetra-0.12.0-linux-aarch64.rpm) · \
+                 [Arch]({base}/tetra-0.12.0-linux-aarch64.pkg.tar.zst) |"
+            )
+        );
     }
 
     #[test]
@@ -1425,7 +2062,7 @@ mod tests {
         assert!(with_entry("", entry, "zh-CN").starts_with("# 更新日志"));
     }
 
-    /// A checkout in a temporary folder: Cargo.toml at 0.11.2, the three changelogs with 0.11.2,
+    /// A checkout in a temporary folder: Cargo.toml at 0.11.2, the ten changelogs with 0.11.2,
     /// last version's pictures in the app, and `changesets` (file name, text) with `media`
     /// (file name, size in bytes) waiting in `.changeset/media`.
     fn checkout(changesets: &[(&str, &str)], media: &[(&str, usize)]) -> tempfile::TempDir {
@@ -1462,9 +2099,8 @@ mod tests {
         dir
     }
 
-    const CARDS: &str = "---\ndefault: minor\nhighlight: 1\nmedia: cards\n---\n\n# Cards\nWhat's new has cards\n\n<!-- zh-TW -->\n# 卡片\n新功能頁有卡片\n\n<!-- zh-CN -->\n# 卡片\n新功能页有卡片\n";
-    const FIX: &str =
-        "---\ndefault: patch\n---\n\nA fix\n\n<!-- zh-TW -->\n修正\n\n<!-- zh-CN -->\n修复\n";
+    const CARDS: &str = "---\ndefault: minor\nhighlight: 1\nmedia: cards\n---\n\n# Cards\nWhat's new has cards\n\n<!-- ja -->\n# カード\n新機能ページにカードが付きました\n\n<!-- ko -->\n# 카드\n새로운 기능 페이지에 카드가 생겼습니다\n\n<!-- zh-TW -->\n# 卡片\n新功能頁有卡片\n\n<!-- zh-CN -->\n# 卡片\n新功能页有卡片\n\n<!-- de -->\n# Karten\nDie Neuigkeiten haben Karten\n\n<!-- es -->\n# Tarjetas\nLas novedades tienen tarjetas\n\n<!-- fr -->\n# Cartes\nLes nouveautés ont des cartes\n\n<!-- pt-BR -->\n# Cartões\nAs novidades têm cartões\n\n<!-- ru -->\n# Карточки\nВ новостях есть карточки\n";
+    const FIX: &str = "---\ndefault: patch\n---\n\nA fix\n\n<!-- ja -->\n修正しました\n\n<!-- ko -->\n수정했습니다\n\n<!-- zh-TW -->\n修正\n\n<!-- zh-CN -->\n修复\n\n<!-- de -->\nEin Fix\n\n<!-- es -->\nUna corrección\n\n<!-- fr -->\nUne correction\n\n<!-- pt-BR -->\nUma correção\n\n<!-- ru -->\nИсправление\n";
 
     #[test]
     fn ready_highlights_pass_the_checks() {
@@ -1484,7 +2120,7 @@ mod tests {
         let untitled = "---\ndefault: minor\nhighlight: 2\nmedia: big\n---\n\n# Big\nBig one\n\n<!-- zh-TW -->\n大的\n";
         let many = |place: u8| {
             format!(
-                "---\ndefault: minor\nhighlight: {place}\n---\n\n# T\nX\n<!-- zh-TW -->\n# T\nX\n<!-- zh-CN -->\n# T\nX\n"
+                "---\ndefault: minor\nhighlight: {place}\n---\n\n# T\nX\n<!-- ja -->\n# T\nX\n<!-- ko -->\n# T\nX\n<!-- zh-TW -->\n# T\nX\n<!-- zh-CN -->\n# T\nX\n<!-- de -->\n# T\nX\n<!-- es -->\n# T\nX\n<!-- fr -->\n# T\nX\n<!-- pt-BR -->\n# T\nX\n<!-- ru -->\n# T\nX\n"
             )
         };
         let (three, again, four) = (many(3), many(3), many(4));
@@ -1511,7 +2147,8 @@ mod tests {
             "{all}"
         );
         assert!(
-            all.contains("b.md: no card title") && all.contains("zh-TW, zh-CN"),
+            all.contains("b.md: no card title")
+                && all.contains("ja, ko, zh-TW, zh-CN, de, es, fr, pt-BR, ru"),
             "{all}"
         );
         assert!(all.contains("cards-dark.webp not found"), "{all}");
@@ -1561,6 +2198,16 @@ mod tests {
         assert!(
             read("CHANGELOG.zh-TW.md")
                 .contains("### 重點\n\n- **卡片**：新功能頁有卡片 <!-- media: cards -->\n")
+        );
+        assert!(
+            read("CHANGELOG.ja.md").contains(
+                "### ハイライト\n\n- **カード**：新機能ページにカードが付きました <!-- media: cards -->\n"
+            )
+        );
+        let de = read("CHANGELOG.de.md");
+        assert!(
+            de.contains("### Highlights\n\n- **Karten**: Die Neuigkeiten haben Karten <!-- media: cards -->\n\n### Neue Funktionen\n\n- Die Neuigkeiten haben Karten\n\n### Fehlerbehebungen\n\n- Ein Fix\n"),
+            "{de}"
         );
         // The app's pictures are this version's alone; the changesets and their folder are gone.
         let app = root.join(APP_MEDIA);
@@ -1646,11 +2293,11 @@ mod tests {
         let pair = minisign::KeyPair::generate_unencrypted_keypair().unwrap();
         let file = std::env::temp_dir().join(format!("xtask-sign-{}.txt", std::process::id()));
         std::fs::write(&file, "notes").unwrap();
-        let signed = sign(&file, "tetra-0.0.1-notes.md", "0.0.1", &pair.sk);
+        let signed = sign(&file, "notes.md", "0.0.1", &pair.sk);
         let _ = std::fs::remove_file(&file);
         let err = signed.unwrap_err().to_string();
         assert!(err.contains("doesn't match"), "{err}");
-        assert!(!root().join("dist/tetra-0.0.1-notes.md.minisig").exists());
+        assert!(!root().join("dist/notes.md.minisig").exists());
     }
 
     /// An unencrypted key saved as text and read back (the repository secret) signs what its
@@ -1687,7 +2334,7 @@ mod tests {
 
     #[test]
     fn notes_have_an_asset_per_language() {
-        assert_eq!(notes_asset("0.9.0", "en"), "tetra-0.9.0-notes.md");
+        assert_eq!(notes_asset("0.9.0", "en"), "notes.md");
         assert_eq!(
             notes_asset("0.9.0", "zh-TW"),
             "tetra-0.9.0-changelog.zh-TW.md"
@@ -1696,5 +2343,48 @@ mod tests {
             trusted_comment("tetra-0.9.0.exe", "0.9.0"),
             "file:tetra-0.9.0.exe version:0.9.0"
         );
+    }
+
+    /// The token travels in curl's stdin config, escaped, never as an argument; a token
+    /// that could break out of the config line is refused.
+    #[test]
+    fn the_token_goes_in_curls_stdin_config() {
+        assert_eq!(
+            curl_config("ghp_abc123").unwrap(),
+            "header = \"Authorization: Bearer ghp_abc123\"\n"
+        );
+        assert_eq!(
+            curl_config(r#"a"b\c"#).unwrap(),
+            "header = \"Authorization: Bearer a\\\"b\\\\c\"\n"
+        );
+        assert!(curl_config("").is_err());
+        assert!(curl_config("abc\nurl = \"https://example.com\"").is_err());
+    }
+
+    /// An upload counts only when GitHub answers with that file, uploaded, at its size:
+    /// an error body (what a rejected upload returns) must not read as success.
+    #[test]
+    fn an_upload_must_be_confirmed_by_github() {
+        let ok = r#"{"name":"Tetra.exe","state":"uploaded","size":42}"#;
+        assert!(check_uploaded_asset(ok, "Tetra.exe", 42).is_ok());
+        assert!(check_uploaded_asset(ok, "Tetra.exe", 41).is_err());
+        assert!(check_uploaded_asset(ok, "other.exe", 42).is_err());
+        let rejected = r#"{"message":"Validation Failed","errors":[{"code":"already_exists"}]}"#;
+        assert!(check_uploaded_asset(rejected, "Tetra.exe", 42).is_err());
+        assert!(check_uploaded_asset("not json", "Tetra.exe", 42).is_err());
+    }
+
+    /// Before the draft goes live, its asset list must hold every file that was uploaded.
+    #[test]
+    fn the_draft_must_hold_every_asset_before_it_publishes() {
+        let listed = r#"[
+            {"name":"Tetra.exe","state":"uploaded"},
+            {"name":"Tetra.exe.minisig","state":"uploaded"},
+            {"name":"notes.md","state":"starter"}
+        ]"#;
+        assert!(check_asset_list(listed, &["Tetra.exe", "Tetra.exe.minisig"]).is_ok());
+        assert!(check_asset_list(listed, &["Tetra.exe", "notes.md"]).is_err());
+        assert!(check_asset_list(listed, &["missing.exe"]).is_err());
+        assert!(check_asset_list("{}", &[]).is_err());
     }
 }

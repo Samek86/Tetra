@@ -80,6 +80,9 @@ pub enum PlatformError {
     /// Error text a helper process reported.
     #[error("{0}")]
     Host(String),
+    /// A helper process could not read the request it was sent.
+    #[error("bad request")]
+    BadRequest,
     /// A request to a helper process could not be encoded.
     #[error("{0}")]
     Encode(#[source] serde_json::Error),
@@ -183,4 +186,8 @@ pub enum EjectError {
     /// The shell's own eject verb failed; the reason it gave.
     #[error("{0}")]
     Shell(String),
+    /// The shell's eject verb started but the drive is still there: what it asked (the
+    /// administrator prompt for a mounted VHD) was cancelled or not answered. Nothing to say.
+    #[error("the drive is still there")]
+    StillThere,
 }

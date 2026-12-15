@@ -24,9 +24,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    AnimationExt as _, AnyElement, App, Bounds, ClickEvent, Context, Entity, FocusHandle,
-    Focusable as _, KeyBinding, Pixels, ScrollHandle, SharedString, Subscription,
-    UniformListScrollHandle, WeakEntity, Window, actions, div, point, prelude::*, px, svg,
+    AnimationExt as _, AnyElement, App, Bounds, Context, Entity, FocusHandle, Focusable as _,
+    KeyBinding, Pixels, ScrollHandle, SharedString, Subscription, UniformListScrollHandle,
+    WeakEntity, Window, actions, div, point, prelude::*, px, svg,
 };
 use rust_i18n::t;
 
@@ -45,6 +45,7 @@ mod appearance;
 mod arrangement;
 mod backup;
 mod context_menu;
+mod exclude_box;
 mod files;
 mod general;
 mod registry;
@@ -56,11 +57,14 @@ mod shortcuts;
 mod sorting;
 mod startup;
 mod tabs_sidebar;
+mod tags_reset;
 mod tiles;
 
 use registry::{PAGES, PageDef};
 
 pub(crate) use rows::flyout_switch;
+// The welcome page's language tiles show the settings picker's list, in its order.
+pub(in crate::workspace) use general::language_options;
 // The About page's removal card is the only user outside; it is Windows-only.
 #[cfg(windows)]
 pub(in crate::workspace) use rows::card;
@@ -68,6 +72,7 @@ pub(in crate::workspace) use rows::{
     Ui, card_min_h, choice_with, expander, expander_spoken, group, group_with, row, row_icon,
     row_text, set, switch, text_button,
 };
+pub(in crate::workspace) use startup::{AUTOSTART_TITLE, START_MENU_TITLE};
 pub(in crate::workspace) use tiles::{
     Held, OnPick, TileLook, radio_group_with, theme_tiles, tile_with,
 };
@@ -105,6 +110,7 @@ pub(super) fn bind_keys(cx: &mut App) {
         KeyBinding::new("shift-f6", OtherArea, Some("SettingsPage")),
     ]);
     reset::bind_keys(cx);
+    tags_reset::bind_keys(cx);
 }
 
 /// The Settings page open in a tab: which tab owns it (it closes if that tab's folder changes)
@@ -135,8 +141,7 @@ pub(super) enum SettingsEvent {
     Export,
     /// A "Report a problem" button: copying and saving use the active tab's shell and folders.
     Report(super::report_page::ReportAction),
-    /// Appearance › Layout › "Edit layout": leave the page, so a folder's panes and bars are
-    /// drawn, and open the layout editor over them.
+    /// Appearance › Layout › "Customize toolbar…": the title-bar menu editor.
     EditLayout,
 }
 
@@ -153,6 +158,9 @@ pub(crate) struct SettingsPanel {
     pub(super) focus: FocusHandle,
     /// The categories, one tab stop: Up and Down pick the category (#322).
     nav_focus: FocusHandle,
+    /// The categories with their names open over the page while the pointer rests on them as
+    /// icons (#772), as the collapsed sidebar opens over the content.
+    nav_flyout: NavFlyout,
     /// The theme tiles and the accent swatches, one tab stop each (#322).
     radios: [FocusHandle; 2],
     scroll: ScrollHandle,
@@ -173,6 +181,11 @@ pub(crate) struct SettingsPanel {
     /// Redraws the Search page now and then while it is open, so the index status follows the
     /// index (`search_page::index_status`). Dropped when another category is shown.
     index_watch: Option<gpui::Task<()>>,
+    /// The busiest folders as the Search page lists them, until another category is shown
+    /// (`search_page::keep_in_place`).
+    hot_shown: RefCell<Vec<(std::path::PathBuf, u32)>>,
+    /// The Search page's box that finds a folder to leave out.
+    exclude_box: exclude_box::ExcludeBox,
     /// Settings import path input; the last export/import result is in `backup`.
     import_input: Entity<TextInput>,
     /// Path input for adding an "Open with" app.
@@ -193,6 +206,8 @@ pub(crate) struct SettingsPanel {
     dropdown: Option<rows::Dropdown>,
     /// Scroll position of a long dropdown list (fonts), so the open list can show the selection.
     list_scroll: UniformListScrollHandle,
+    /// The scrollbar of that list.
+    list_scrollbar: ScrollbarDrag,
     /// The open dropdown's list, as last drawn, for the window it is shown in.
     dropdown_panel: Rc<RefCell<Option<rows::PanelBuilder>>>,
     /// Which dropdown it is (`Single::serial`), 0 while none is open.
@@ -213,6 +228,9 @@ pub(crate) struct SettingsPanel {
     #[cfg(windows)]
     pub(super) uninstall_closing:
         Option<crate::motion::Leaving<super::uninstall_page::UninstallAsk>>,
+    /// Whether Windows sends the taskbar's File Explorer icon straight to File Explorer, read once
+    /// when the page opens (#1281); Integration says so under "Open folders in Arke".
+    pub(super) direct_launch: bool,
     /// The search box in the title bar and what it found (#400).
     search: search::Search,
     /// Each modified row's "↺" focus, made the first time the row is modified (`reset.rs`).
@@ -231,13 +249,13 @@ pub(crate) struct SettingsPanel {
     reset_closing: Option<crate::motion::Leaving<reset::ResetAsk>>,
     /// The reset just done, for its "Undo".
     reset_note: Option<reset::ResetNote>,
-    /// Appearance › Layout: the arrangement before "Reset layout", for its "Undo".
-    layout_undo: Option<crate::layout::Snapshot>,
-    /// "Edit layout", "Reset layout" and the "Undo" after it: the keyboard goes back to them when
-    /// the control it was on goes away.
+    /// "Customize toolbar…": the keyboard goes back to it when the control it was on goes away.
     layout_edit_focus: FocusHandle,
-    layout_reset_focus: FocusHandle,
-    layout_undo_focus: FocusHandle,
+    /// General › Settings data › "Tags": its button, and its confirmation when open (and one
+    /// cancelled, fading out).
+    tags_reset_focus: FocusHandle,
+    tags_reset_ask: Option<tags_reset::TagsResetAsk>,
+    tags_reset_closing: Option<crate::motion::Leaving<tags_reset::TagsResetAsk>>,
     /// The text boxes' events, and the settings, which the page redraws for.
     _subscriptions: Vec<Subscription>,
 }
@@ -281,6 +299,8 @@ impl Browse {
             filter_name: filter_name.into_owned(),
             patterns: patterns.to_owned(),
             folder,
+            folders: false,
+            many: false,
         }
     }
 }
@@ -307,6 +327,128 @@ fn nav_line() -> AnyElement {
         .into_any_element()
 }
 
+/// The categories' names open over the page while the pointer rests on their icons (#772).
+#[derive(Default)]
+struct NavFlyout {
+    /// Shown over the page.
+    open: bool,
+    /// Bumped by every move over the icons and by leaving them, so a pending open no longer
+    /// wanted drops.
+    rest: u64,
+    /// A close is pending (the pointer is outside the open names).
+    closing: bool,
+    /// Bumped when a close is asked for or the pointer comes back, so a pending close no longer
+    /// wanted drops.
+    close: u64,
+}
+
+/// How the categories are drawn.
+#[derive(Clone, Copy)]
+enum NavLook {
+    /// The list itself: icons only (`compact`); `held` while it has the keyboard, `ring` with
+    /// its focus ring shown.
+    List {
+        compact: bool,
+        held: bool,
+        ring: bool,
+    },
+    /// The names' flyout over the page.
+    Flyout,
+}
+
+/// The categories' column: the list, or its flyout over the page laid out the same way, so each
+/// name's row is where its icon is.
+fn nav_column(column: gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div> {
+    column
+        .h_full()
+        .p(theme::s_8())
+        .flex()
+        .flex_col()
+        .gap(theme::s_2())
+}
+
+/// One category's row: its icon, and its name unless the list is icons only. As tall as the
+/// sidebar's rows, with the same gap between icon and name and the same plain selection, so the
+/// two lists read as one design (#772).
+fn nav_category(
+    ix: usize,
+    def: &PageDef,
+    on: bool,
+    look: NavLook,
+    cx: &mut Context<SettingsPanel>,
+) -> AnyElement {
+    let title = page_title(def);
+    let (compact, flyout, held, ring) = match look {
+        NavLook::List {
+            compact,
+            held,
+            ring,
+        } => (compact, false, held, ring),
+        NavLook::Flyout => (false, true, false, false),
+    };
+    let id = if flyout {
+        ("settings-category-flyout", ix)
+    } else {
+        ("settings-category", ix)
+    };
+    div()
+        .id(id)
+        // The flyout repeats the list for the pointer; a screen reader has the list itself.
+        .when(!flyout, |d| {
+            d.a11y_lazy(gpui::Role::Tab, {
+                let title = title.clone();
+                move || title.to_string()
+            })
+            .aria_selected(on)
+            // Read as focused while the categories have the focus, not while a control on the
+            // page under them does.
+            .when(
+                on && held,
+                gpui::StatefulInteractiveElement::aria_active_descendant,
+            )
+        })
+        .when(on && ring, |d| d.shadow(theme::focus_ring()))
+        .relative()
+        .h(theme::h_row_side())
+        .px(theme::s_12())
+        .flex()
+        .items_center()
+        .gap(theme::s_8())
+        .rounded(theme::r_8())
+        .cursor_pointer()
+        .when(on, |d| d.bg(theme::selection()).text_color(theme::text()))
+        .when(!on, |d| {
+            d.text_color(theme::text_muted())
+                .hover(|s| s.bg(theme::wash()).text_color(theme::text()))
+        })
+        .when(compact, |d| d.tooltip(super::tooltip(title.clone())))
+        .child(
+            svg()
+                .path(def.icon.path())
+                .flex_none()
+                .size(theme::icon())
+                .text_color(if on {
+                    theme::text()
+                } else {
+                    theme::text_subtle()
+                }),
+        )
+        .when(!compact, |d| {
+            d.child(
+                div()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_ellipsis()
+                    .child(title),
+            )
+        })
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.show_category(ix, cx);
+        }))
+        .into_any_element()
+}
+
 /// A focus handle Tab stops at (#322): a tracked handle is a tab stop by its own setting, not
 /// the element's.
 fn stop_handle(cx: &mut App) -> FocusHandle {
@@ -329,73 +471,6 @@ pub(super) const GENERAL: usize = 0;
 /// A category's name in the UI language.
 fn page_title(def: &PageDef) -> SharedString {
     SharedString::from(t!(def.title).into_owned())
-}
-
-/// The Settings row at the bottom of the sidebar.
-impl super::sidebar::Sidebar {
-    /// Sidebar Settings button at the bottom; clicking it again closes Settings. While open its
-    /// text darkens but it gets no accent bar: the category list on the page is the one place
-    /// that shows where you are, and the tab already says Settings.
-    pub(super) fn render_settings_button(&self, cx: &App) -> gpui::Stateful<gpui::Div> {
-        let open = self.props.settings_open;
-        div()
-            .id("open-settings")
-            .debug_selector(|| "open-settings".to_owned())
-            .a11y(gpui::Role::Link, t!("settings.title"))
-            .relative()
-            .flex_none()
-            .h(theme::h_row_side())
-            // The places and tabs' left edge, so its icon and text line up with theirs (#686).
-            .ml(theme::s_12())
-            .mr(theme::s_8())
-            // Its bottom lines up with the paper's.
-            .mb(theme::paper_gap())
-            .pl(theme::s_8())
-            .flex()
-            .items_center()
-            .gap(theme::s_8())
-            .rounded(theme::r_8())
-            .cursor_pointer()
-            .when(open, |d| {
-                d.text_color(theme::text())
-                    .hover(|s| s.bg(theme::wash()))
-            })
-            .when(!open, |d| {
-                d.text_color(theme::text_muted())
-                    .hover(|s| s.bg(theme::wash()).text_color(theme::text()))
-            })
-            .child(
-                svg()
-                    .path(Icon::Settings.path())
-                    .size(theme::icon())
-                    .text_color(if open {
-                        theme::text()
-                    } else {
-                        theme::text_subtle()
-                    }),
-            )
-            .child(t!("settings.title").into_owned())
-            // Update badge when a new version is available.
-            .children(super::update_page::sidebar_badge(cx))
-            .on_click(self.on_window(move |this, e: &ClickEvent, window, cx| {
-                // Ctrl: a new tab behind, as for a folder (#591), and never closes it.
-                if this.ctrl_clicked_page(super::pages::PageKind::Settings, e.modifiers(), window, cx) {
-                    return;
-                }
-                if open {
-                    this.close_settings(&CloseSettings, window, cx);
-                } else {
-                    this.open_settings(&OpenSettings, window, cx);
-                }
-            }))
-            // Middle click opens it in a new tab behind (#599).
-            .on_mouse_down(
-                gpui::MouseButton::Middle,
-                self.on_window(|this, e: &gpui::MouseDownEvent, window, cx| {
-                    this.open_page_in_background(super::pages::PageKind::Settings, e.modifiers.control, window, cx);
-                }),
-            )
-    }
 }
 
 impl Workspace {
@@ -451,13 +526,7 @@ impl Workspace {
             SettingsEvent::WhatsNew(mode) => self.open_whats_new(mode.clone(), window, cx),
             SettingsEvent::Export => self.export_settings(cx),
             SettingsEvent::Report(action) => self.report(*action, cx),
-            SettingsEvent::EditLayout => {
-                // Left as Esc leaves it; the editor needs the pane bar drawn to find its places.
-                if let Some(page) = self.pages.settings.take() {
-                    self.dismiss_page(&page.owner, window, cx);
-                }
-                self.open_layout_editor(window, cx);
-            }
+            SettingsEvent::EditLayout => self.open_title_menu_editor(window, cx),
         }
     }
 
@@ -513,7 +582,7 @@ impl Workspace {
         self.pages.settings.as_ref().map(|p| p.panel.downgrade())
     }
 
-    pub(super) fn close_settings(
+    pub(crate) fn close_settings(
         &mut self,
         _: &CloseSettings,
         window: &mut Window,
@@ -526,6 +595,9 @@ impl Workspace {
             return;
         }
         if let Some(page) = self.pages.settings.take() {
+            // Recording may still be holding Alt+Z. The page is going, so the key comes back.
+            crate::clipboard_hotkey::set_capturing(false, cx);
+            crate::dialog_jump::set_capturing(false, cx);
             self.dismiss_page(&page.owner, window, cx);
         }
     }
@@ -563,15 +635,14 @@ impl Workspace {
         }
     }
 
-    /// The Settings view for the content area, or `None` when the active tab doesn't show it.
-    /// With the tabs on top, the window's tab strip sits under the page's title row, as on the
-    /// other pages: the workspace draws it there, over the room the page leaves for it (see
-    /// `SettingsPanel::strip_room`), so the page draws from its own state only.
+    /// The Settings view, split at the title row, or `None` when the active tab doesn't show
+    /// it. The panel draws its own title segment (name and search); the tab strip and the
+    /// bookmarks bar sit under the title row, over the paper, as on the other pages.
     pub(super) fn render_settings_page(
         &self,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
+    ) -> Option<super::title_bar::ContentLayout> {
         let panel = self
             .pages
             .settings
@@ -579,25 +650,28 @@ impl Workspace {
             .filter(|p| self.shows(&p.owner))?
             .panel
             .clone();
-        let strip = self.tab_strip_under_bar(window, cx).map(|strip| {
-            div()
-                .absolute()
-                .top(theme::h_bar())
-                .left_0()
-                .right_0()
-                .child(strip)
-        });
-        Some(
-            div()
-                .relative()
-                .flex_1()
-                .min_w_0()
-                .h_full()
-                .flex()
-                .child(panel)
-                .children(strip)
-                .into_any_element(),
-        )
+        let in_title = Self::tabs_in_title(cx);
+        let (title, caption) = if in_title {
+            self.render_title_tabs(window, cx)
+        } else {
+            panel.update(cx, |panel, cx| panel.render_title_segment(window, cx))
+        };
+        let body = div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .flex_col()
+            .when(in_title, |page| {
+                page.child(self.render_command_row(window, cx))
+            })
+            .children(self.tab_strip_under_bar(window, cx))
+            .when(Self::bookmarks_bar_shown(cx), |page| {
+                page.child(self.render_bookmarks_bar(window, cx))
+            })
+            .child(div().flex_1().min_h_0().flex().child(panel))
+            .into_any_element();
+        Some(super::title_bar::ContentLayout::new(title, caption, body))
     }
 }
 
@@ -698,8 +772,12 @@ impl SettingsPanel {
         subscriptions.push(cx.observe_in(&store, window, |this, _, window, cx| {
             this.sync_accent_input(window, cx);
             this.sync_text_boxes(window, cx);
+            this.sync_exclude_box(window, cx);
             cx.notify();
         }));
+        // The folder handler's last registration attempt, shown under its setting when it failed.
+        #[cfg(windows)]
+        subscriptions.push(crate::platform::takeover::observe_folder_handler_status(cx));
         // What the pages show of the rest of the app: the update and the problem report (About),
         // why the global shortcut isn't registered (Shortcuts), the search history and the index
         // (Search), the views remembered per folder (Sorting).
@@ -739,6 +817,7 @@ impl SettingsPanel {
             shell,
             focus: cx.focus_handle(),
             nav_focus: stop_handle(cx),
+            nav_flyout: NavFlyout::default(),
             radios: std::array::from_fn(|_| stop_handle(cx)),
             scroll: ScrollHandle::new(),
             scrollbar_drag: ScrollbarDrag::default(),
@@ -756,6 +835,8 @@ impl SettingsPanel {
             fonts: Rc::default(),
             category: 0,
             index_watch: None,
+            hot_shown: RefCell::default(),
+            exclude_box: exclude_box::ExcludeBox::new(window, cx),
             import_input,
             app_input,
             menu_rows: super::menuprefs::RowKeys::default(),
@@ -767,6 +848,7 @@ impl SettingsPanel {
             backup: None,
             dropdown: None,
             list_scroll: UniformListScrollHandle::new(),
+            list_scrollbar: ScrollbarDrag::default(),
             dropdown_panel: Rc::default(),
             dropdown_shown: Rc::default(),
             dropdown_buttons: Rc::default(),
@@ -777,6 +859,7 @@ impl SettingsPanel {
             uninstall: None,
             #[cfg(windows)]
             uninstall_closing: None,
+            direct_launch: crate::platform::takeover::icon_skips_handler(cx),
             search,
             reset_keys: RefCell::default(),
             row_bounds: Rc::default(),
@@ -787,10 +870,10 @@ impl SettingsPanel {
             reset_ask: None,
             reset_closing: None,
             reset_note: None,
-            layout_undo: None,
             layout_edit_focus: stop_handle(cx),
-            layout_reset_focus: stop_handle(cx),
-            layout_undo_focus: stop_handle(cx),
+            tags_reset_focus: stop_handle(cx),
+            tags_reset_ask: None,
+            tags_reset_closing: None,
             _subscriptions: subscriptions,
         };
         this.sync_backdrop_thumb(cx);
@@ -803,6 +886,34 @@ impl SettingsPanel {
             self.expanded.insert(id);
         }
         cx.notify();
+    }
+
+    /// The page's keys on one element of it: the `SettingsPage` context and the handlers its
+    /// bindings name. The page body carries them, and so does every part of the page drawn
+    /// outside it — the search box and the gear in the title row — or Tab stops on that part
+    /// (the bindings match no context there, so nothing moves the focus on) and Esc and the
+    /// arrows do nothing while it holds the focus.
+    pub(super) fn page_keys<E: gpui::InteractiveElement>(
+        el: E,
+        panel: gpui::WeakEntity<Self>,
+    ) -> E {
+        macro_rules! on {
+            ($action:ty, $method:ident) => {{
+                let panel = panel.clone();
+                move |action: &$action, window: &mut Window, cx: &mut App| {
+                    let _ = panel.update(cx, |this, cx| this.$method(action, window, cx));
+                }
+            }};
+        }
+        el.key_context("SettingsPage")
+            .on_action(on!(CloseSettings, close))
+            .on_action(on!(DropdownUp, dropdown_up))
+            .on_action(on!(DropdownDown, dropdown_down))
+            .on_action(on!(DropdownAccept, dropdown_accept))
+            .on_action(on!(NextControl, next_control))
+            .on_action(on!(PrevControl, prev_control))
+            .on_action(on!(OtherArea, other_area))
+            .on_action(on!(crate::explorer::FocusFilter, focus_settings_search))
     }
 
     /// Esc: an open dropdown closes first, then the page is left.
@@ -945,7 +1056,6 @@ impl SettingsPanel {
             self.dropdown = None;
             // "Undo" belongs to the page the reset was done on.
             self.reset_note = None;
-            self.layout_undo = None;
             crate::components::Switch::settle();
             // Start at the top when switching category.
             self.scroll.set_offset(point(px(0.), px(0.)));
@@ -964,6 +1074,7 @@ impl SettingsPanel {
         let on_search = PAGES[self.category.min(PAGES.len() - 1)].id == registry::PageId::Search;
         if !on_search {
             self.index_watch = None;
+            self.hot_shown.borrow_mut().clear();
             return;
         }
         if self.index_watch.is_some() {
@@ -1004,21 +1115,16 @@ impl SettingsPanel {
         true
     }
 
-    /// Room under the title row for the window's tab strip, while the tabs are on top: the
-    /// workspace draws the strip over it (`Workspace::render_settings_page`), as tall as the
-    /// title row.
-    fn strip_room(cx: &App) -> Option<gpui::Div> {
-        Workspace::strip_own_row(cx).then(|| div().h(theme::h_bar()).flex_none())
-    }
-
-    /// Settings top bar: title, the search box between drag areas, caption buttons. With the tabs
-    /// in the title bar there is none: the search box is the paper's first row.
-    fn render_top_bar(
-        &self,
-        search_box: AnyElement,
+    /// Settings' segment of the window title row: title, the search box between drag areas,
+    /// and the gear and window buttons — apart from the segment while they sit over the
+    /// right-hand bookmarks tree. With the tabs in the title bar there is none: the search
+    /// box is the paper's first row, and the workspace draws the tabs segment instead.
+    fn render_title_segment(
+        &mut self,
         window: &Window,
-        cx: &App,
-    ) -> impl IntoElement + use<> {
+        cx: &mut Context<Self>,
+    ) -> (AnyElement, Option<AnyElement>) {
+        let search_box = search::search_box(&self.search, window, cx);
         let middle = Workspace::page_title_middle(
             t!("settings.title").into_owned(),
             Icon::Settings,
@@ -1028,111 +1134,220 @@ impl SettingsPanel {
             window,
             cx,
         );
-        div()
-            .h(theme::h_bar())
+        let separate = Workspace::bookmarks_tree_right(cx);
+        let gear =
+            Workspace::settings_gear_of(self.workspace.clone(), Some(cx.entity().downgrade()), cx);
+        let (caption, gear) = if separate {
+            (Some(Workspace::caption_element(gear, window)), None)
+        } else {
+            (None, Some(gear))
+        };
+        let title = div()
+            .h_full()
+            .w_full()
             .flex_none()
             .flex()
             .items_center()
             .gap(theme::s_2())
-            .pr(theme::s_8())
-            // Without the sidebar's column, what its top row had, as on the other pages.
-            .when(theme::sidebar_gone(), |d| {
-                d.child(Workspace::window_lead_of(self.workspace.clone()))
+            .when(!separate, |d| d.pr(theme::s_8()))
+            // Without the sidebar's column, what its top row had, as on the other pages,
+            // unless the mark already starts the title row over the bookmarks tree.
+            .when(
+                theme::sidebar_gone() && !Workspace::bookmarks_tree_left(cx),
+                |d| d.child(Workspace::window_lead_of(self.workspace.clone())),
+            )
+            // The name and search take the room that is left. They must not push the gear and
+            // the window buttons past the window edge, or a click on the gear never lands.
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .flex()
+                    .items_center()
+                    .gap(theme::s_2())
+                    .children(middle),
+            )
+            .when_some(gear, |d, gear| {
+                d.child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .child(gear)
+                        .child(crate::explorer::caption_buttons(window)),
+                )
             })
-            .children(middle)
-            .child(crate::explorer::caption_buttons(window))
+            .into_any_element();
+        (title, caption)
     }
 
-    /// The category list on the left of the paper.
+    /// The category list on the left of the paper. As icons (`compact`), resting the pointer on
+    /// it opens the list with the names over the page (#772).
     fn render_nav(&self, compact: bool, window: &Window, cx: &mut Context<Self>) -> AnyElement {
-        let selected = self.category.min(PAGES.len() - 1);
         let nav_held = self.nav_focus.is_focused(window);
         // The ring goes on the selected category rather than round the whole column.
         let nav_ring = nav_held && window.last_input_was_keyboard();
-        div()
-            .id("settings-nav")
+        let look = NavLook::List {
+            compact,
+            held: nav_held,
+            ring: nav_ring,
+        };
+        let flyout = (compact && self.nav_flyout.open).then(|| self.render_nav_flyout(cx));
+        nav_column(div().id("settings-nav"))
+            .debug_selector(|| "settings-nav".to_owned())
             .a11y(gpui::Role::TabList, t!("settings.title"))
             .track_focus(&self.nav_focus)
             .key_stop_plain()
             .on_key_down(cx.listener(move |this, event: &gpui::KeyDownEvent, _, cx| {
-                if !event.keystroke.modifiers.modified() && this.nav_key(&event.keystroke.key, cx)
-                {
+                if !event.keystroke.modifiers.modified() && this.nav_key(&event.keystroke.key, cx) {
                     cx.stop_propagation();
                 }
             }))
             .flex_none()
             .w(if compact { nav_w_compact() } else { nav_w() })
-            .h_full()
-            .p(theme::s_8())
-            .flex()
-            .flex_col()
-            .gap(theme::s_2())
+            .relative()
             .border_r_1()
             .border_color(theme::line())
-            .children(
-                PAGES
-                    .iter()
-                    .enumerate()
-                    .flat_map(|(ix, def)| {
-                        let title = page_title(def);
-                        let on = ix == selected;
-                        let line = (ix + 1 == PAGES.len()).then(nav_line);
-                        let category = div()
-                            .id(("settings-category", ix))
-                            .a11y_lazy(gpui::Role::Tab, {
-                                let title = title.clone();
-                                move || title.to_string()
-                            })
-                            .aria_selected(on)
-                            // Read as focused while the categories have the focus, not while a
-                            // control on the page under them does.
-                            .when(on && nav_held, gpui::StatefulInteractiveElement::aria_active_descendant)
-                            .when(on && nav_ring, |d| d.shadow(crate::theme::focus_ring()))
-                            .relative()
-                            .h(theme::h_row() + theme::s_4())
-                            .px(theme::s_12())
-                            .flex()
-                            .items_center()
-                            .gap(theme::s_12())
-                            .rounded(theme::r_8())
-                            .cursor_pointer()
-                            .when(on, |d| d.bg(theme::selection()))
-                            .when(!on, |d| {
-                                d.text_color(theme::text_muted())
-                                    .hover(|s| s.bg(theme::wash()).text_color(theme::text()))
-                            })
-                            .when(compact, |d| d.tooltip(super::tooltip(title.clone())))
-                            .child(
-                                svg()
-                                    .path(def.icon.path())
-                                    .flex_none()
-                                    .size(theme::icon())
-                                    .text_color(if on {
-                                        theme::text()
-                                    } else {
-                                        theme::text_subtle()
-                                    }),
-                            )
-                            .when(!compact, |d| {
-                                d.child(
-                                    div()
-                                        .min_w_0()
-                                        .overflow_hidden()
-                                        .whitespace_nowrap()
-                                        .text_ellipsis()
-                                        .when(on, |d| d.font_weight(theme::FW_STRONG))
-                                        .child(title),
-                                )
-                            })
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.show_category(ix, cx);
-                            }))
-                            .into_any_element();
-                        line.into_iter().chain(std::iter::once(category))
-                    })
-                    .collect::<Vec<_>>(),
-            )
+            .when(compact, |d| {
+                // Leaving cancels a rest under way; each move starts it over.
+                d.on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                    if !*hovered {
+                        this.nav_hovered(false, cx);
+                    }
+                }))
+                .on_mouse_move(cx.listener(
+                    |this, _: &gpui::MouseMoveEvent, _, cx| {
+                        this.nav_hovered(true, cx);
+                    },
+                ))
+            })
+            .children(self.nav_categories(look, cx))
+            .children(flyout)
             .into_any_element()
+    }
+
+    /// The categories with their names, over the page and over their icons, each name's row
+    /// where its icon is (#772): a click lands on the category it was aimed at whether or not it
+    /// opened. It closes a moment after the pointer leaves it, as the collapsed sidebar does.
+    fn render_nav_flyout(&self, cx: &mut Context<Self>) -> AnyElement {
+        let look = NavLook::Flyout;
+        gpui::deferred(
+            nav_column(div().id("settings-nav-flyout"))
+                .debug_selector(|| "settings-nav-flyout".to_owned())
+                .absolute()
+                .top_0()
+                .left_0()
+                .w(nav_w())
+                .occlude()
+                // On the paper's own color, solid: the page under it doesn't show through.
+                .bg(theme::surface())
+                .rounded(theme::r_paper())
+                .border_r_1()
+                .border_color(theme::line())
+                .shadow(theme::elev_float())
+                .child(Self::flyout_watch(cx))
+                .children(self.nav_categories(look, cx)),
+        )
+        .with_priority(1)
+        .into_any_element()
+    }
+
+    /// While the names are open, every move in the window says whether the pointer is still over
+    /// them, and the pointer leaving the window closes them: a move straight out of them can be
+    /// the first one they see, which their own hover wouldn't report.
+    fn flyout_watch(cx: &mut Context<Self>) -> AnyElement {
+        let this = cx.weak_entity();
+        gpui::canvas(
+            |_, _, _| (),
+            move |bounds, (), window, _| {
+                let moved = this.clone();
+                window.on_mouse_event(move |e: &gpui::MouseMoveEvent, phase, _, cx| {
+                    if phase == gpui::DispatchPhase::Capture {
+                        let inside = bounds.contains(&e.position);
+                        let _ = moved.update(cx, |this, cx| this.nav_flyout_moved(inside, cx));
+                    }
+                });
+                window.on_mouse_event(move |_: &gpui::MouseExitEvent, phase, _, cx| {
+                    if phase == gpui::DispatchPhase::Bubble {
+                        let _ = this.update(cx, |this, cx| this.nav_flyout_moved(false, cx));
+                    }
+                });
+            },
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+        .into_any_element()
+    }
+
+    /// The categories' rows, with the line before the last one.
+    fn nav_categories(&self, look: NavLook, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let selected = self.category.min(PAGES.len() - 1);
+        PAGES
+            .iter()
+            .enumerate()
+            .flat_map(|(ix, def)| {
+                let line = (ix + 1 == PAGES.len()).then(nav_line);
+                let category = nav_category(ix, def, ix == selected, look, cx);
+                line.into_iter().chain(std::iter::once(category))
+            })
+            .collect()
+    }
+
+    /// The pointer moved over or left the categories drawn as icons (`rest`: moved over them):
+    /// their names open over the page once it has rested there, still, for a moment, as the
+    /// collapsed sidebar opens over the content (`rail.rs`). Moving again or leaving cancels it.
+    fn nav_hovered(&mut self, rest: bool, cx: &mut Context<Self>) {
+        self.nav_flyout.rest += 1;
+        let ticket = self.nav_flyout.rest;
+        if !rest || self.nav_flyout.open {
+            return;
+        }
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(super::rail::PEEK_OPEN).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.nav_flyout.rest == ticket {
+                    this.nav_flyout.open = true;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// The pointer moved while the names are open (`inside` them or not): out, they close after
+    /// a moment, unless it comes back first.
+    fn nav_flyout_moved(&mut self, inside: bool, cx: &mut Context<Self>) {
+        let flyout = &mut self.nav_flyout;
+        if inside {
+            if flyout.closing {
+                flyout.closing = false;
+                flyout.close += 1;
+            }
+            return;
+        }
+        if flyout.closing || !flyout.open {
+            return;
+        }
+        flyout.closing = true;
+        flyout.close += 1;
+        let ticket = flyout.close;
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(super::rail::PEEK_CLOSE)
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                let flyout = &mut this.nav_flyout;
+                if flyout.close == ticket {
+                    flyout.closing = false;
+                    flyout.open = false;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
     /// The selected category, or the search's hits while a query is typed. Every row notes itself
@@ -1151,6 +1366,7 @@ impl SettingsPanel {
             view: cx.entity().downgrade(),
             viewport: window.viewport_size(),
             list_scroll: self.list_scroll.clone(),
+            list_scrollbar: Rc::clone(&self.list_scrollbar),
             panel: Rc::clone(&self.dropdown_panel),
             buttons: Rc::clone(&self.dropdown_buttons),
         };
@@ -1230,11 +1446,10 @@ impl Render for SettingsPanel {
         self.sync_dropdown_popup(window, cx);
         let s = SettingsStore::global(cx).read(cx).settings.clone();
         let tabs_in_title = Workspace::tabs_in_title(cx);
-        let search_box = search::search_box(&self.search, window, cx);
         // Tabs in the title bar: no title row of the page's own (the window's has the tabs and
         // the window buttons); the search box heads the settings' own column, as wide as the
         // cards under it, and the categories run the paper's full height beside it.
-        let (top_bar, search_row) = if tabs_in_title {
+        let search_row = if tabs_in_title {
             let row = div()
                 .flex_none()
                 .w_full()
@@ -1249,19 +1464,25 @@ impl Render for SettingsPanel {
                         .h(theme::h_ctx())
                         .flex()
                         .items_center()
-                        .child(search_box),
+                        .child(search::search_box(&self.search, window, cx)),
                 );
-            (None, Some(row))
+            Some(row)
         } else {
-            (Some(self.render_top_bar(search_box, window, cx)), None)
+            // The search box is in the title row's segment, drawn by the workspace
+            // (`render_title_segment`).
+            None
         };
-        let strip_room = Self::strip_room(cx);
         #[cfg(windows)]
         let uninstall_dialog = self.render_uninstall_dialog(cx);
         #[cfg(not(windows))]
         let uninstall_dialog: Option<AnyElement> = None;
         let reset_dialog = self.reset_dialog(cx);
+        let tags_reset_dialog = self.tags_reset_dialog(cx);
         let compact = window.viewport_size().width < nav_compact_below();
+        // The window grew past the icons: the names are in the list again.
+        if !compact {
+            self.nav_flyout.open = false;
+        }
         // The control with the focus went (a row's button that closed with what it did): the page
         // takes the focus, so the keys keep working (#322).
         if window.focused(cx).is_none() {
@@ -1301,59 +1522,52 @@ impl Render for SettingsPanel {
                             .children(content),
                     ),
             );
-        div()
-            .id("settings-page")
-            .a11y(gpui::Role::Group, t!("settings.title"))
-            .key_context("SettingsPage")
-            .track_focus(&self.focus)
-            .on_action(cx.listener(Self::close))
-            .on_action(cx.listener(Self::dropdown_up))
-            .on_action(cx.listener(Self::dropdown_down))
-            .on_action(cx.listener(Self::dropdown_accept))
-            .on_action(cx.listener(Self::next_control))
-            .on_action(cx.listener(Self::prev_control))
-            .on_action(cx.listener(Self::other_area))
-            .on_action(cx.listener(Self::focus_settings_search))
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .flex()
-            .flex_col()
-            .children(top_bar)
-            .children(strip_room)
-            .child(
-                // Same paper surface as the file list.
-                div()
-                    .relative()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_h_0()
-                    .mr(theme::paper_gap())
-                    .mb(theme::paper_gap())
-                    .rounded(theme::r_paper())
-                    .bg(theme::paper())
-                    .shadow(theme::elev_2())
-                    .overflow_hidden()
-                    .child(
-                        div().w_full().flex_1().min_h_0().flex().child(nav).child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .h_full()
-                                .flex()
-                                .flex_col()
-                                .children(search_row)
-                                .child(div().flex_1().min_h_0().child(body)),
-                        ),
-                    )
-                    .child(crate::scrollbar::scrollbar(
-                        self.scroll.clone(),
-                        Rc::clone(&self.scrollbar_drag),
-                    ))
-                    .children(uninstall_dialog)
-                    .children(reset_dialog),
-            )
+        Self::page_keys(
+            div()
+                .id("settings-page")
+                .a11y(gpui::Role::Group, t!("settings.title")),
+            cx.entity().downgrade(),
+        )
+        .track_focus(&self.focus)
+        .flex_1()
+        .min_w_0()
+        .h_full()
+        .flex()
+        .flex_col()
+        .child(
+            // Same paper surface as the file list.
+            div()
+                .relative()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .mr(theme::paper_gap())
+                .mb(theme::paper_gap())
+                .rounded(theme::r_paper())
+                .bg(theme::paper())
+                .shadow(theme::elev_2())
+                .overflow_hidden()
+                .child(
+                    div().w_full().flex_1().min_h_0().flex().child(nav).child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .flex()
+                            .flex_col()
+                            .children(search_row)
+                            .child(div().flex_1().min_h_0().child(body)),
+                    ),
+                )
+                .child(crate::scrollbar::scrollbar(
+                    self.scroll.clone(),
+                    Rc::clone(&self.scrollbar_drag),
+                ))
+                .children(uninstall_dialog)
+                .children(reset_dialog)
+                .children(tags_reset_dialog),
+        )
     }
 }
 
@@ -1377,6 +1591,17 @@ impl SettingsPanel {
     /// The open dropdown's list as last drawn on the screen (physical pixels).
     pub(crate) fn dropdown_drawn_for_test(&self) -> Option<crate::popup::ScreenRect> {
         self.dropdown.as_ref()?.popup.drawn_on_screen()
+    }
+
+    /// Lists these as the installed fonts (the real list comes from the system).
+    pub(crate) fn set_fonts_for_test(&mut self, names: &[String]) {
+        self.fonts = Rc::new(names.iter().cloned().map(SharedString::from).collect());
+    }
+
+    /// Scroll offset and the most it can scroll, of the long dropdown list (fonts).
+    pub(crate) fn list_scroll_for_test(&self) -> (Pixels, Pixels) {
+        let handle = self.list_scroll.0.borrow().base_handle.clone();
+        (-handle.offset().y, handle.max_offset().y)
     }
 
     /// The open dropdown's keyboard cursor and whether it is shown.

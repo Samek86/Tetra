@@ -303,22 +303,33 @@ fn add_images(text: &Inline, found: &mut Vec<String>) {
 }
 
 fn collect_images(block: &Block, found: &mut Vec<String>) {
-    match block {
-        Block::Heading { text, .. } | Block::Paragraph(text) => add_images(text, found),
-        Block::Table { head, rows, .. } => {
-            for cell in head.iter().chain(rows.iter().flatten()) {
-                add_images(cell, found);
+    // An explicit stack, in document order: the tree's depth is capped when it is built
+    // ([`MAX_DEPTH`]), but nothing here needs to recurse either way.
+    let mut stack = vec![block];
+    while let Some(block) = stack.pop() {
+        match block {
+            Block::Heading { text, .. } | Block::Paragraph(text) => add_images(text, found),
+            Block::Table { head, rows, .. } => {
+                for cell in head.iter().chain(rows.iter().flatten()) {
+                    add_images(cell, found);
+                }
             }
-        }
-        Block::Quote(blocks) => blocks.iter().for_each(|b| collect_images(b, found)),
-        Block::List { items, .. } => {
-            for item in items {
-                item.blocks.iter().for_each(|b| collect_images(b, found));
+            Block::Quote(blocks) => stack.extend(blocks.iter().rev()),
+            Block::List { items, .. } => {
+                for item in items.iter().rev() {
+                    stack.extend(item.blocks.iter().rev());
+                }
             }
+            Block::Code { .. } | Block::Rule => {}
         }
-        Block::Code { .. } | Block::Rule => {}
     }
 }
+
+/// Deepest container nesting kept (quotes, lists and their items together). Past it, containers
+/// are flattened into the one around them: a crafted `> > > …` line nests tens of thousands deep
+/// inside the preview's size cap, and the tree is walked, cloned and dropped recursively in
+/// places, so an unbounded depth overflows the stack and takes the app with it.
+const MAX_DEPTH: usize = 64;
 
 /// What an image without a description shows, when the caller has no localized text.
 const DEFAULT_IMAGE_PLACEHOLDER: &str = "[image]";
@@ -388,6 +399,12 @@ struct Builder {
     /// Text length where each open Markdown image began, to tell whether it had a description,
     /// and where it comes from.
     image_starts: Vec<(usize, String)>,
+    /// Containers past [`MAX_DEPTH`] that were flattened instead of opened, by kind, so their
+    /// end events don't close a container that is really open. Their contents land in the
+    /// innermost open container, as if the extra markers weren't there.
+    suppressed_quotes: usize,
+    suppressed_lists: usize,
+    suppressed_items: usize,
     /// Open HTML `<a>` tags: whether each one started a link.
     html_links: Vec<bool>,
     /// The start of an HTML tag cut off by the end of its line, finished by the next HTML event.
@@ -404,6 +421,11 @@ impl Builder {
             image: self.image > 0,
             link: self.link.last().copied(),
         }
+    }
+
+    /// Open containers, the document itself not counted.
+    fn depth(&self) -> usize {
+        self.stack.len().saturating_sub(1) + self.lists.len()
     }
 
     fn push_block(&mut self, block: Block) {
@@ -472,7 +494,10 @@ impl Builder {
                 self.push_block(Block::Rule);
             }
             Event::TaskListMarker(done) => {
-                if let Some(Container::Item(item)) = self.stack.last_mut() {
+                // A flattened item's marker isn't the enclosing item's.
+                if self.suppressed_items == 0
+                    && let Some(Container::Item(item)) = self.stack.last_mut()
+                {
                     item.task = Some(done);
                 }
             }
@@ -495,7 +520,11 @@ impl Builder {
             }
             Tag::BlockQuote(_) => {
                 self.close_loose();
-                self.stack.push(Container::Quote(Vec::new()));
+                if self.depth() >= MAX_DEPTH {
+                    self.suppressed_quotes += 1;
+                } else {
+                    self.stack.push(Container::Quote(Vec::new()));
+                }
             }
             Tag::CodeBlock(kind) => {
                 self.close_loose();
@@ -509,9 +538,19 @@ impl Builder {
             }
             Tag::List(start) => {
                 self.close_loose();
-                self.lists.push((start, Vec::new()));
+                if self.depth() >= MAX_DEPTH {
+                    self.suppressed_lists += 1;
+                } else {
+                    self.lists.push((start, Vec::new()));
+                }
             }
-            Tag::Item => self.stack.push(Container::Item(Item::default())),
+            Tag::Item => {
+                if self.suppressed_lists > 0 || self.depth() >= MAX_DEPTH {
+                    self.suppressed_items += 1;
+                } else {
+                    self.stack.push(Container::Item(Item::default()));
+                }
+            }
             Tag::Table(aligns) => {
                 self.close_loose();
                 self.table = Some(Table {
@@ -562,7 +601,9 @@ impl Builder {
             }
             TagEnd::BlockQuote(_) => {
                 self.close_loose();
-                if let Some(Container::Quote(blocks)) = self.stack.pop() {
+                if self.suppressed_quotes > 0 {
+                    self.suppressed_quotes -= 1;
+                } else if let Some(Container::Quote(blocks)) = self.stack.pop() {
                     self.push_block(Block::Quote(blocks));
                 }
             }
@@ -577,13 +618,17 @@ impl Builder {
                 }
             }
             TagEnd::List(_) => {
-                if let Some((start, items)) = self.lists.pop() {
+                if self.suppressed_lists > 0 {
+                    self.suppressed_lists -= 1;
+                } else if let Some((start, items)) = self.lists.pop() {
                     self.push_block(Block::List { start, items });
                 }
             }
             TagEnd::Item => {
                 self.close_loose();
-                if let Some(Container::Item(item)) = self.stack.pop()
+                if self.suppressed_items > 0 {
+                    self.suppressed_items -= 1;
+                } else if let Some(Container::Item(item)) = self.stack.pop()
                     && let Some((_, items)) = self.lists.last_mut()
                 {
                     items.push(item);
@@ -1213,12 +1258,88 @@ Extra text.
         assert!(matches!(&doc.blocks[1], Block::Code { text, .. } if text == "open code"));
     }
 
+    /// Deepest container nesting in `doc`, counted without recursing.
+    fn max_depth(doc: &Doc) -> usize {
+        let mut deepest = 0;
+        let mut stack: Vec<(&Block, usize)> = doc.blocks.iter().map(|b| (b, 1)).collect();
+        while let Some((block, depth)) = stack.pop() {
+            deepest = deepest.max(depth);
+            match block {
+                Block::Quote(blocks) => stack.extend(blocks.iter().map(|b| (b, depth + 1))),
+                Block::List { items, .. } => {
+                    for item in items {
+                        stack.extend(item.blocks.iter().map(|b| (b, depth + 1)));
+                    }
+                }
+                _ => {}
+            }
+        }
+        deepest
+    }
+
+    /// Every paragraph's text, in order, without recursing.
+    fn all_text(doc: &Doc) -> String {
+        let mut out = String::new();
+        let mut stack: Vec<&Block> = doc.blocks.iter().rev().collect();
+        while let Some(block) = stack.pop() {
+            match block {
+                Block::Paragraph(text) | Block::Heading { text, .. } => out.push_str(&text.text),
+                Block::Quote(blocks) => stack.extend(blocks.iter().rev()),
+                Block::List { items, .. } => {
+                    for item in items.iter().rev() {
+                        stack.extend(item.blocks.iter().rev());
+                    }
+                }
+                _ => {}
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn nesting_past_the_cap_flattens_instead_of_overflowing() {
+        // Tens of thousands of containers in one line, as a crafted preview file would hold.
+        // Parsed, walked and dropped on a small stack: none of it may recurse with the input.
+        for source in [
+            format!("{}deep ![x](a.png)", "> ".repeat(20_000)),
+            format!("{}deep ![x](a.png)", "- ".repeat(20_000)),
+            format!("{}deep ![x](a.png)", "> - ".repeat(10_000)),
+        ] {
+            let (depth, text, images) = std::thread::Builder::new()
+                .stack_size(256 * 1024)
+                .spawn(move || {
+                    let doc = parse(&source);
+                    let found = (max_depth(&doc), all_text(&doc), doc.local_images());
+                    drop(doc);
+                    found
+                })
+                .expect("spawn")
+                .join()
+                .expect("no stack overflow");
+            // Containers are capped at MAX_DEPTH; the paragraph inside them is one more.
+            assert!(depth <= MAX_DEPTH + 1, "depth {depth}");
+            assert!(text.contains("deep"), "{text:?}");
+            assert_eq!(images, ["a.png"]);
+        }
+        // Ordinary nesting is kept as written.
+        let doc = parse("> > > hi\n\n- a\n  - b\n    - c\n");
+        assert_eq!(max_depth(&doc), 4);
+        assert_eq!(all_text(&doc), "hiabc");
+    }
+
     #[test]
     fn only_paths_inside_the_folder_are_local_images() {
         let local = |src: &str| local_image_path(src).map(|p| p.to_string_lossy().into_owned());
+        // Joined with this system's separator: `img\a.png` on Windows, `img/a.png` elsewhere.
+        let in_img = |name: &str| {
+            std::path::Path::new("img")
+                .join(name)
+                .to_string_lossy()
+                .into_owned()
+        };
         assert_eq!(local("a.png").as_deref(), Some("a.png"));
-        assert_eq!(local("./img/a.png").as_deref(), Some(r"img\a.png"));
-        assert_eq!(local(r"img\a b.png").as_deref(), Some(r"img\a b.png"));
+        assert_eq!(local("./img/a.png"), Some(in_img("a.png")));
+        assert_eq!(local(r"img\a b.png"), Some(in_img("a b.png")));
         assert_eq!(local("my%20pic.png").as_deref(), Some("my pic.png"));
         assert_eq!(local("a.png?raw=true").as_deref(), Some("a.png"));
         for outside in [

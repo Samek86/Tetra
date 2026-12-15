@@ -1,26 +1,119 @@
-<p align="center"><img src="crates/app/assets/brand/tetra.svg" width="96" alt="Tetra logo"></p>
+<p align="center"><img src="crates/app/assets/brand/tetra.svg" width="96" alt="Tetra"></p>
 
 <h1 align="center">Tetra</h1>
 
-<p align="center"><b>A Windows file explorer, forked from Arke.</b><br>
-Rust, GPUI, one executable.</p>
+<p align="center">A fast multi-pane file explorer for Windows.</p>
+
+<p align="center"><a href="https://github.com/Samek86/Tetra/releases"><img src="https://img.shields.io/badge/Download%20for%20Windows-0F766E?style=for-the-badge&logo=windows&logoColor=white" alt="Download for Windows"></a></p>
+
+> **Tetra is a fork of [Arke](https://github.com/Koimsurai/Arke)** by [Koimsurai](https://github.com/Koimsurai) — original repository: **https://github.com/Koimsurai/Arke**
+
+Thank you to the Arke author and contributors for building such a fast, thoughtful file explorer and for releasing it under the AGPL-3.0. Tetra exists because Arke did. The Arke copyright notices, `LICENSE`, and the third-party notice files are kept as they are.
 
 <p align="center">
-  <a href="https://github.com/Samek86/Tetra"><img src="https://img.shields.io/badge/source-Samek86%2FTetra-14343A" alt="Source"></a>
-  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-14343A" alt="Windows 10 and 11">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-14343A" alt="AGPL-3.0"></a>
+  <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-14343A" alt="Platform: Windows 10 | 11">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-14343A" alt="License: AGPL-3.0"></a>
+  <img src="https://img.shields.io/badge/language-Rust-14343A" alt="Language: Rust">
+  <a href="https://github.com/Samek86/Tetra/releases"><img src="https://img.shields.io/github/v/release/Samek86/Tetra?include_prereleases&label=release&color=0F766E" alt="Latest release"></a>
 </p>
 
-Tetra is a personal fork of [Arke](https://github.com/Koimsurai/Arke) (AGPL-3.0).
-The Arke copyright notices, `LICENSE`, and the third-party notice files stay as they are.
-This repository is [https://github.com/Samek86/Tetra](https://github.com/Samek86/Tetra).
+<p align="center"><strong>English</strong> | <a href="README.ja.md">日本語</a> | <a href="README.ko.md">한국어</a></p>
 
-Tetra does not check GitHub for a new version, and it does not download updates from Arke
-or from this repository. Releases, when they exist, are unsigned. Settings and logs live
-under `%APPDATA%\Tetra` and `%LOCALAPPDATA%\Tetra`, so an installed Arke is left alone.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images-v6/en/dark.png">
+    <img src="docs/images-v6/en/hero.png" alt="Tetra main window, four panes" width="860">
+  </picture>
+</p>
 
-Where this fork is headed (up to four panes, freer favorites, and features to port from
-Panegrid/Maguro) is written in [docs/plan.md](docs/plan.md).
+Tetra keeps Arke's speed and polish, and grows it into a multi-pane power tool: up to four folders in one tab, favorites organized like browser bookmarks, and the features the author missed from earlier explorers (Panegrid and Maguro) folded back in.
+
+One portable executable, no installer. Settings live under `%APPDATA%\Tetra`, so an installed Arke is left alone. Updates come from this repository's releases, are checked at most once a day, and install only with a valid minisign signature from Tetra's built-in key.
+
+## Features
+
+### 1. Up to four panes in one tab
+
+Split the tab into 1, 2 side by side, 2 stacked, 2×2, or 3 panes. The **→** and **↓** buttons in the title bar duplicate the active pane to the right or below, in your accent color so they are easy to find. Each pane keeps its own folder, view, and selection.
+
+<p align="center"><img src="docs/images-v6/en/hero.png" alt="Four panes in one tab" width="760"></p>
+
+<p align="center"><img src="docs/images-v6/en/panes.png" alt="Three-pane layout" width="760"></p>
+
+### 2. Favorites, like browser bookmarks
+
+Group your folders the way you actually work — Work, Media, Design, whatever fits. Groups sit as chips above the panes; click one to jump. Arrange, rename, and nest them freely.
+
+<p align="center"><img src="docs/images-v6/en/favorites.png" alt="Favorite groups" width="760"></p>
+
+### 3. Add to favorites with Ctrl+Alt+D
+
+Press **Ctrl+Alt+D** and a small popup asks for a name and a group, just like bookmarking a page in Chrome. Enter confirms, Esc cancels. Already a favorite? The same popup moves it to another group or removes it. (**Ctrl+D** stays Delete, as in Explorer.)
+
+<p align="center"><img src="docs/images-v6/en/favorite-popup.png" alt="Add to favorites popup" width="760"></p>
+
+### 4. Vertical tabs
+
+Tabs run down the left edge, where folder names stay readable no matter how many you open. One accent-colored tab marks where you are; the rest stay quiet.
+
+<p align="center"><img src="docs/images-v6/en/photos.png" alt="Vertical tabs and photo wall" width="760"></p>
+
+### 5. Tab colors and lock
+
+Right-click a tab to give it one of eight colors, so the tabs you live in stand out at a glance. The same menu locks a tab: a locked tab stays at the top of the list, keeps its folder (opening another folder goes beside it), and is spared by Ctrl+W, Close other tabs, and Close all tabs. Colors and locks are saved with the session.
+
+<p align="center"><img src="docs/images-v6/en/tab-colors.png" alt="Colored and locked tabs" width="760"></p>
+
+### 6. A folder tree that follows you
+
+Press **Ctrl+Shift+E** (or use the gear menu) to show one folder tree beside the tabs. There is only one tree, and it follows the active pane — switch panes and it re-expands to that folder. Click a folder in the tree and the active pane goes there. Off by default.
+
+<p align="center"><img src="docs/images-v6/en/tree.png" alt="Folder tree panel" width="760"></p>
+
+### 7. File basket
+
+Collect files from anywhere into a small always-on-top basket, then copy or move them together into any pane. Drag files onto the basket window, or add the current selection from the menu. The basket stays above other windows while you work.
+
+<p align="center"><img src="docs/images-v6/en/basket.png" alt="File basket" width="760"></p>
+
+### 8. Folder compare
+
+Press **Ctrl+Shift+D** to compare two folders side by side. Files are badged Newer, Older, or Only here, and the footer counts what differs so you can select and sync in one go.
+
+<p align="center"><img src="docs/images-v6/en/compare.png" alt="Folder compare" width="760"></p>
+
+### 9. Built for speed, on Arke
+
+Tetra is written in Rust on top of Arke, a fast GPUI file explorer with its own index service for instant search and Quick Look previews. The speed is Arke's; the four panes, favorite groups, tree, and basket are what Tetra adds.
+
+### 10. Dark theme and your accent color
+
+Light and dark themes with the Tetra teal accent (`#0F766E` light / `#2DD4BF` dark) — or pick your own accent color and the split buttons, selection, and highlights follow it.
+
+<p align="center"><img src="docs/images-v6/en/dark.png" alt="Dark theme" width="760"></p>
+
+### 11. Set up in seconds, in 11 languages
+
+First run asks a few things — which file manager you come from, appearance, folder opening, quick-access import — and shows what Tetra adds. Pick your language right there; the whole UI switches instantly.
+
+<p align="center"><img src="docs/images-v7/en/onboarding.png" alt="Welcome screen" width="760"></p>
+
+<sub>Screenshots captured from Tetra itself with a demo library.</sub>
+
+## Download
+
+Grab the latest build from [GitHub Releases](https://github.com/Samek86/Tetra/releases). Tetra is a single executable, `Tetra.exe` — no installer required. The exe is not Authenticode-signed yet, so Windows SmartScreen may warn on first run.
+
+## Keyboard shortcuts
+
+| Key | Action |
+| --- | --- |
+| `Ctrl+Alt+D` | Add to favorites (name + group popup) |
+| `Ctrl+Shift+E` | Show / hide the folder tree |
+| `Ctrl+Shift+D` | Compare folders |
+| `Ctrl+D` | Delete (as in Explorer) |
+
+The full list is in [docs/keyboard.md](docs/keyboard.md). Every shortcut can be changed in Settings.
 
 ## Building from source
 
@@ -31,24 +124,8 @@ cargo tetra                    # run (alias for cargo run --bin tetra)
 cargo nextest run --workspace  # tests
 ```
 
-On another operating system the app crate refuses to build unless `ARKE_UNPORTED=1` is set.
-That switch only checks that shared code compiles. It is not a working Linux or macOS build.
-`tetra-indexd` reads the NTFS master file table and builds on Windows only.
+On another operating system the app crate refuses to build unless `ARKE_UNPORTED=1` is set. That switch only checks that shared code compiles; it is not a working Linux or macOS build.
 
-[CONTRIBUTING.md](CONTRIBUTING.md) has the conventions,
-[docs/architecture.md](docs/architecture.md) how the code is laid out.
-Those notes still use the upstream name in places. The crate names (`arke-app`, `arke-core`, …)
-are unchanged. The programs you run are `tetra.exe` and `tetra-indexd.exe`.
+## License
 
-## Privacy
-
-Tetra does not collect or send data about you or your files. It does not check GitHub for a
-new version. It goes online only to reach the network locations you open yourself
-([details](docs/system-changes.md#network-access)).
-
-## Acknowledgements
-
-Tetra is built on [Arke](https://github.com/Koimsurai/Arke) by its contributors, and on
-[GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui), the UI framework of the
-Zed editor. The search syntax follows [Everything](https://www.voidtools.com/), the look owes a
-lot to the [Files](https://files.community/) app, and the tab sidebar is a nod to the Arc browser.
+[AGPL-3.0](LICENSE), same as Arke. Tetra is a personal fork maintained at [https://github.com/Samek86/Tetra](https://github.com/Samek86/Tetra). Upstream: [https://github.com/Koimsurai/Arke](https://github.com/Koimsurai/Arke).

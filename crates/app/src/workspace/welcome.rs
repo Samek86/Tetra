@@ -6,15 +6,18 @@
 //! that "Customize" unfolds on the same page (a summary cell unfolds them at its section):
 //!
 //! 1. Where you're coming from: File Explorer (picked on a first run), Total/Double Commander,
-//!    Directory Opus/XYplorer, Finder, or Arke as it is; each a preset of existing settings
+//!    Directory Opus/XYplorer, Finder, or Tetra as it is; each a preset of existing settings
 //!    (`onboarding.rs`).
 //! 2. The look: theme, background material, list density and where the tabs go, which change as
 //!    they are picked, as in Settings.
-//! 3. Open folders in Arke: nothing (picked), folders from other apps, or Win+E as well, with
-//!    keeping Arke running, the Start menu shortcut and starting with Windows. Nothing outside
-//!    Arke is ticked unless the user ticks it.
+//! 3. Open folders in Tetra: nothing (picked), folders from other apps, or Win+E as well, with
+//!    keeping Tetra running, the Start menu shortcut and starting with Windows. Nothing outside
+//!    Tetra is ticked unless the user ticks it. On a first run this section is asked on the
+//!    first screen itself, above Get started, not folded away under Customize: whether Tetra
+//!    opens folders instead of File Explorer is always put to the user, with "nothing" picked
+//!    until they choose otherwise.
 //! 4. Folders pinned to File Explorer's Quick access that aren't favorites yet, read in the
-//!    background when the page opens, all ticked.
+//!    background when the page opens, none ticked.
 //!
 //! Every choice is a value Settings has. Only the look applies as it is picked; the preset, the
 //! folder handling and the pins wait for Get started, which writes them in one go through the
@@ -48,9 +51,9 @@ use super::settings_panel::{self as panel, OnPick, TileLook};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::keynav::KeyStop as _;
-use crate::onboarding::{Connect, Item, Source, Takeover};
+use crate::onboarding::{self, Connect, Item, Source, Takeover};
 use crate::settings::{
-    DarkShade, Density, Material, Settings, SettingsStore, TabLayout, ThemeMode,
+    DarkShade, Density, Language, Material, Settings, SettingsStore, TabLayout, ThemeMode,
 };
 use crate::shell::{Place, Shell};
 use crate::theme;
@@ -60,7 +63,8 @@ use crate::theme;
 enum Pins {
     Reading,
     Failed,
-    /// The pinned folders that aren't favorites yet, and whether each is ticked.
+    /// The pinned folders that aren't favorites yet, and whether each is ticked. None starts
+    /// ticked, so Get started leaves the Quick access list in Windows.
     Read(Vec<(PathBuf, bool)>),
 }
 
@@ -73,9 +77,21 @@ enum Group {
     Density,
     Tabs,
     Takeover,
+    Language,
 }
 
-const GROUPS: usize = 6;
+const GROUPS: usize = 7;
+
+/// Where ticked Quick access pins go, besides the favorites themselves.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum PinsGroup {
+    /// No group: the favorites only, as before.
+    None,
+    /// A group named for Quick access, made if it isn't there.
+    QuickAccess,
+    /// An existing top-level favorites group, by name.
+    Existing(String),
+}
 
 /// The sections "Customize" unfolds, in the order of the summary's cells.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -89,19 +105,21 @@ enum Section {
 impl Section {
     const ALL: [Self; 4] = [Self::Source, Self::Look, Self::Connect, Self::Pins];
 
-    /// Its place among the page's blocks (the heading, the summary and the buttons come first),
-    /// for scrolling to it.
-    const fn block(self) -> usize {
-        match self {
-            Self::Source => 3,
-            Self::Look => 4,
-            Self::Connect => 5,
-            Self::Pins => 6,
+    /// Its place among the page's blocks, for scrolling to it. On a first run the
+    /// folder-opening question sits between the summary and the buttons, so the unfolded
+    /// sections start one block later and Connect is that question itself.
+    const fn block(self, first_run: bool) -> usize {
+        match (self, first_run) {
+            (Self::Connect, true) => 2,
+            (Self::Source, false) => 4,
+            (Self::Look, false) | (Self::Source, true) => 5,
+            (Self::Connect, false) | (Self::Look, true) => 6,
+            (Self::Pins, _) => 7,
         }
     }
 }
 
-/// The source tiles: the four programs, then Arke as it is (no preset).
+/// The source tiles: the four programs, then Tetra as it is (no preset).
 const SOURCES: [Option<Source>; 5] = [
     Some(Source::Explorer),
     Some(Source::Commander),
@@ -112,10 +130,16 @@ const SOURCES: [Option<Source>; 5] = [
 
 /// The page's state: what is picked, held until Get started.
 pub(crate) struct WelcomePage {
-    /// The preset Get started applies; `None`: Arke's settings stay as they are.
+    /// The preset Get started applies; `None`: Tetra's settings stay as they are.
     source: Option<Source>,
+    /// The favorites group ticked pins also go into.
+    pins_group: PinsGroup,
     /// The tab position was picked here: it is set already, and the preset leaves it alone.
+    /// On a first run it starts picked, so the preset doesn't move the tabs: a new profile
+    /// starts with vertical tabs and the favorites bar on top, whatever preset is chosen.
     tabs_picked: bool,
+    /// The very first run: the folder-opening question is asked on the first screen.
+    first_run: bool,
     /// The folder handling; `None` until changed (the settings' values).
     connect: Option<Connect>,
     pins: Pins,
@@ -171,13 +195,21 @@ fn mark_done(cx: &mut App) {
 }
 
 impl WelcomePage {
-    /// No preset is picked, on the first run too: Get started keeps Arke's settings as they are,
-    /// and someone used to another program picks it under Customize.
-    fn new(shell: Arc<dyn Shell>, places: Arc<[Place]>, cx: &mut Context<Self>) -> Self {
+    /// On a first run the File Explorer preset is picked, as most people come from it and the
+    /// lead promises the way most people like it; opened again by hand, no preset is picked, so
+    /// Get started changes nothing unless one is chosen under Customize.
+    fn new(
+        first_run: bool,
+        shell: Arc<dyn Shell>,
+        places: Arc<[Place]>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         Self::read_pins(shell, Arc::clone(&places), cx);
         Self {
-            source: None,
-            tabs_picked: false,
+            source: first_run.then_some(Source::Explorer),
+            pins_group: PinsGroup::QuickAccess,
+            tabs_picked: first_run,
+            first_run,
             connect: None,
             pins: Pins::Reading,
             customize: false,
@@ -192,7 +224,7 @@ impl WelcomePage {
     }
 
     /// Reads Quick access in the background, keeping the folders that aren't favorites yet, all
-    /// ticked.
+    /// unticked.
     fn read_pins(shell: Arc<dyn Shell>, places: Arc<[Place]>, cx: &mut Context<Self>) {
         let (tx, rx) = flume::bounded(1);
         crate::explorer::spawn_thread("welcome-pins", move || {
@@ -210,7 +242,7 @@ impl WelcomePage {
                             pinned
                                 .into_iter()
                                 .filter(|p| !crate::quick_access::is_favorite(settings, p, &places))
-                                .map(|p| (p, true))
+                                .map(|p| (p, false))
                                 .collect(),
                         )
                     }
@@ -291,6 +323,7 @@ impl WelcomePage {
             None => self.connect_now(&Settings::default()),
         };
         let pins = self.ticked_pins();
+        let pins_group = self.pins_group.clone();
         let places = Arc::clone(&self.places);
         set(cx, move |s| {
             for item in &items {
@@ -299,6 +332,9 @@ impl WelcomePage {
             connect.apply(s);
             for path in &pins {
                 s.pin(path, &places);
+            }
+            if !pins.is_empty() {
+                add_pins_to_group(s, &pins_group, &pins);
             }
             s.onboarding_done = true;
             // As "Not now" on the old first-run card: the shortcut was offered.
@@ -310,7 +346,8 @@ impl WelcomePage {
     /// A summary cell was clicked: the sections unfold, scrolled to its own.
     fn show_section(&mut self, section: Section, cx: &mut Context<Self>) {
         self.customize = true;
-        self.scroll.scroll_to_top_of_item(section.block());
+        self.scroll
+            .scroll_to_top_of_item(section.block(self.first_run));
         cx.notify();
     }
 
@@ -351,10 +388,16 @@ impl WelcomePage {
         if let Some(on) = connect.start_menu
             && on != s.start_menu
         {
-            lines.push(setting(t!("settings.start_menu"), on_off(on)));
+            lines.push(setting(
+                t!(super::settings_panel::START_MENU_TITLE),
+                on_off(on),
+            ));
         }
         if connect.autostart != s.autostart {
-            lines.push(setting(t!("settings.autostart"), on_off(connect.autostart)));
+            lines.push(setting(
+                t!(super::settings_panel::AUTOSTART_TITLE),
+                on_off(connect.autostart),
+            ));
         }
         let pins = match &self.pins {
             Pins::Read(list) => list.iter().filter(|(_, on)| *on).count(),
@@ -367,6 +410,42 @@ impl WelcomePage {
     }
 }
 
+/// Puts the ticked pins into their favorites group, making the group when it isn't
+/// there. The pins are already favorites at the root; one tree holds each once, so
+/// they move into the group, which is how Tetra keeps them together.
+fn add_pins_to_group(s: &mut Settings, group: &PinsGroup, pins: &[PathBuf]) {
+    let name = match group {
+        PinsGroup::None => return,
+        PinsGroup::QuickAccess => t!("welcome.sum_pins").into_owned(),
+        PinsGroup::Existing(name) => name.clone(),
+    };
+    let tree = s.tree_mut();
+    let mut at = if let Some(at) = tree
+        .iter()
+        .position(|node| node.is_group() && node.name == name)
+    {
+        at
+    } else {
+        tree.push(crate::bookmarks::Bookmark::group(&name));
+        tree.len() - 1
+    };
+    for pin in pins {
+        if let Some(id) = crate::bookmarks::find_id(tree, &pin.to_string_lossy())
+            && id.len() == 1
+        {
+            crate::bookmarks::move_into(tree, &id, &[at]);
+            // The group may have shifted while a pin before it moved out of the root.
+            if let Some(now) = tree
+                .iter()
+                .position(|node| node.is_group() && node.name == name)
+            {
+                at = now;
+            }
+        }
+    }
+    s.sync_legacy_mirror();
+}
+
 fn on_off(on: bool) -> Cow<'static, str> {
     if on {
         t!("onboarding.on")
@@ -377,7 +456,7 @@ fn on_off(on: bool) -> Cow<'static, str> {
 
 fn takeover_title(takeover: Takeover) -> Cow<'static, str> {
     match takeover {
-        Takeover::Off => t!("onboarding.takeover_off"),
+        Takeover::Off => t!(crate::onboarding::KEEP_TITLE),
         Takeover::Folders => t!("settings.takeover"),
         Takeover::FoldersAndWinE => t!("onboarding.takeover_all"),
     }
@@ -415,7 +494,7 @@ fn tabs_name(layout: TabLayout) -> Cow<'static, str> {
     }
 }
 
-/// The source tile's name: the program, or Arke as it is.
+/// The source tile's name: the program, or Tetra as it is.
 fn source_name(source: Option<Source>) -> Cow<'static, str> {
     source.map_or_else(|| t!("welcome.source_arke"), Source::label)
 }
@@ -431,12 +510,19 @@ impl Render for WelcomePage {
         if let Some(s) = current(cx) {
             blocks.push(heading());
             blocks.push(self.summary(s, cx));
+            if self.first_run {
+                // Asked outright on the first screen: Get started below applies the answer.
+                blocks.push(self.connect_section(s, window, cx));
+            }
             blocks.push(self.actions(s, cx));
+            blocks.push(self.features(s, window));
             if self.customize {
                 blocks.push(self.source_section(s, window, cx));
                 blocks.push(self.look_section(s, window, cx));
-                blocks.push(self.connect_section(s, window, cx));
-                blocks.push(self.pins_section(cx));
+                if !self.first_run {
+                    blocks.push(self.connect_section(s, window, cx));
+                }
+                blocks.push(self.pins_section(s, cx));
                 blocks.push(
                     div()
                         .pt(theme::s_4())
@@ -568,12 +654,12 @@ impl WelcomePage {
         );
         let pins = match &self.pins {
             Pins::Reading => (
-                t!("onboarding.pins_reading").into_owned(),
-                t!("onboarding.pins_desc").into_owned(),
+                t!(onboarding::PINS_READING).into_owned(),
+                t!(onboarding::PINS_DESC).into_owned(),
             ),
             Pins::Failed => (
                 t!("welcome.pins_nothing").into_owned(),
-                t!("onboarding.pins_failed").into_owned(),
+                t!(onboarding::PINS_FAILED).into_owned(),
             ),
             Pins::Read(list) => {
                 let names: Vec<String> = list
@@ -581,15 +667,21 @@ impl WelcomePage {
                     .filter(|(_, on)| *on)
                     .map(|(path, _)| folder_name(path))
                     .collect();
-                if names.is_empty() {
+                if names.is_empty() && list.is_empty() {
                     (
                         t!("welcome.pins_nothing").into_owned(),
+                        t!(onboarding::PINS_DESC).into_owned(),
+                    )
+                } else if names.is_empty() {
+                    // Folders are there to bring in; none is ticked yet, which is not "none".
+                    (
+                        tn!("welcome.pins_available", list.len()).into_owned(),
                         t!("onboarding.pins_desc").into_owned(),
                     )
                 } else {
                     (
                         tn!("welcome.pins_value", names.len()).into_owned(),
-                        t!("welcome.pins_sub", names = names.join(", ")).into_owned(),
+                        t!(onboarding::PINS_SUB, names = names.join(", ")).into_owned(),
                     )
                 }
             }
@@ -598,7 +690,7 @@ impl WelcomePage {
             t!("welcome.sum_source"),
             t!("welcome.sum_look"),
             t!("welcome.sum_connect"),
-            t!("welcome.sum_pins"),
+            t!(onboarding::SUM_PINS),
         ];
         let cells = Section::ALL
             .into_iter()
@@ -673,6 +765,92 @@ impl WelcomePage {
                     .child(customize),
             )
             .child(will)
+            .child(
+                div()
+                    .text_size(theme::fs_12())
+                    .text_color(theme::text_muted())
+                    .child(t!("welcome.update_note").into_owned()),
+            )
+            .into_any_element()
+    }
+
+    /// Tetra's own features, and the language: shown on the first screen, not folded away.
+    fn features(&self, s: &Settings, window: &Window) -> AnyElement {
+        // The settings picker's list, so both show the languages in the same order.
+        let (options, labels): (Vec<Language>, Vec<Cow<'static, str>>) =
+            panel::language_options().into_iter().unzip();
+        let language = labelled(
+            t!("settings.language"),
+            self.tiles(
+                ("welcome-language", Group::Language, t!("settings.language")),
+                (&options[..], &labels[..]),
+                s.language,
+                live(&options, |language, s| s.language = language),
+                language_preview,
+                window,
+            ),
+        );
+        let cards = [
+            (
+                t!("welcome.feature_panes"),
+                t!("welcome.feature_panes_desc"),
+            ),
+            (
+                t!("welcome.feature_favorites"),
+                t!("welcome.feature_favorites_desc"),
+            ),
+            (
+                t!("welcome.feature_basket"),
+                t!("welcome.feature_basket_desc"),
+            ),
+            (
+                t!("welcome.feature_shortcut"),
+                t!("welcome.feature_shortcut_desc"),
+            ),
+        ];
+        div()
+            .flex()
+            .flex_col()
+            .gap(theme::s_12())
+            .child(language)
+            .child(
+                div()
+                    .id("welcome-features-title")
+                    .a11y(gpui::Role::Heading, t!("welcome.features_title"))
+                    .aria_level(2)
+                    .text_size(theme::fs_14())
+                    .font_weight(theme::FW_STRONG)
+                    .child(t!("welcome.features_title").into_owned()),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap(theme::s_8())
+                    .children(cards.into_iter().map(|(title, desc)| {
+                        div()
+                            .flex_1()
+                            .min_w(theme::scaled_px(300.))
+                            .p(theme::s_12())
+                            .flex()
+                            .flex_col()
+                            .gap(theme::s_2())
+                            .rounded(theme::r_8())
+                            .border_1()
+                            .border_color(theme::line())
+                            .child(
+                                div()
+                                    .font_weight(theme::FW_STRONG)
+                                    .child(title.into_owned()),
+                            )
+                            .child(
+                                div()
+                                    .text_size(theme::fs_12())
+                                    .text_color(theme::text_muted())
+                                    .child(desc.into_owned()),
+                            )
+                    })),
+            )
             .into_any_element()
     }
 
@@ -719,6 +897,7 @@ impl WelcomePage {
             .child(self.changes(s));
         section_frame(
             Section::Source,
+            self.first_run,
             (t!("onboarding.source_title"), t!("onboarding.source_desc")),
             body,
         )
@@ -861,6 +1040,7 @@ impl WelcomePage {
         ));
         section_frame(
             Section::Look,
+            self.first_run,
             (t!("onboarding.look_title"), t!("onboarding.look_desc")),
             body,
         )
@@ -898,12 +1078,12 @@ impl WelcomePage {
         panel::radio_group_with(id, label, &focus, on_pick, at, tiles).into_any_element()
     }
 
-    /// Open folders in Arke, and keeping Arke running, the Start menu and starting with Windows.
+    /// Open folders in Tetra, and keeping Tetra running, the Start menu and starting with Windows.
     fn connect_section(&self, s: &Settings, window: &Window, cx: &Context<Self>) -> AnyElement {
         let connect = self.connect_now(s);
         let (focus, (focused, keys)) = self.held(Group::Takeover, window);
         let page = cx.weak_entity();
-        let options = Takeover::ALL;
+        let options = Takeover::OFFERED;
         let on_pick: Vec<OnPick> = options
             .iter()
             .map(|&takeover| -> OnPick {
@@ -968,6 +1148,7 @@ impl WelcomePage {
             .child(connect_checks(connect, &page));
         section_frame(
             Section::Connect,
+            self.first_run,
             (
                 t!("onboarding.connect_title"),
                 t!("onboarding.connect_desc"),
@@ -976,8 +1157,9 @@ impl WelcomePage {
         )
     }
 
-    /// The Quick access folders to bring in, each with its box.
-    fn pins_section(&self, cx: &Context<Self>) -> AnyElement {
+    /// The Quick access folders to bring in, each with its box, and the favorites group the
+    /// ticked ones also go into.
+    fn pins_section(&self, s: &Settings, cx: &Context<Self>) -> AnyElement {
         let note = |id: &'static str, text: Cow<'static, str>| {
             div()
                 .id(id)
@@ -987,8 +1169,8 @@ impl WelcomePage {
                 .into_any_element()
         };
         let body = match &self.pins {
-            Pins::Reading => note("welcome-pins-reading", t!("onboarding.pins_reading")),
-            Pins::Failed => note("welcome-pins-failed", t!("onboarding.pins_failed")),
+            Pins::Reading => note("welcome-pins-reading", t!(onboarding::PINS_READING)),
+            Pins::Failed => note("welcome-pins-failed", t!(onboarding::PINS_FAILED)),
             Pins::Read(list) if list.is_empty() => {
                 note("welcome-pins-none", t!("onboarding.pins_none"))
             }
@@ -1003,14 +1185,72 @@ impl WelcomePage {
                             .enumerate()
                             .map(|(ix, (path, on))| pin_row(ix, path, *on, &page)),
                     )
+                    .child(self.pins_group_picker(s, cx))
                     .into_any_element()
             }
         };
         section_frame(
             Section::Pins,
-            (t!("onboarding.pins_title"), t!("onboarding.pins_desc")),
+            self.first_run,
+            (t!(onboarding::PINS_TITLE), t!(onboarding::PINS_DESC)),
             body,
         )
+    }
+}
+
+impl WelcomePage {
+    /// Which favorites group the ticked pins also go into: none, a Quick access group, or one
+    /// that is already there.
+    fn pins_group_picker(&self, s: &Settings, cx: &Context<Self>) -> AnyElement {
+        use crate::components::{Button, ButtonSize, ButtonVariant};
+        let mut choices: Vec<(PinsGroup, String)> = vec![
+            (PinsGroup::None, t!("welcome.pins_group_none").into_owned()),
+            (PinsGroup::QuickAccess, t!("welcome.sum_pins").into_owned()),
+        ];
+        if let Some(tree) = &s.bookmarks {
+            for node in tree.iter().filter(|node| node.is_group()) {
+                let choice = PinsGroup::Existing(node.name.clone());
+                if !choices.iter().any(|(c, _)| *c == choice) {
+                    choices.push((choice, node.name.clone()));
+                }
+            }
+        }
+        div()
+            .flex()
+            .flex_col()
+            .gap(theme::s_8())
+            .pt(theme::s_8())
+            .child(
+                div()
+                    .text_size(theme::fs_12())
+                    .font_weight(theme::FW_STRONG)
+                    .text_color(theme::text_muted())
+                    .child(t!("welcome.pins_group").into_owned()),
+            )
+            .child(
+                div().flex().flex_wrap().gap(theme::s_8()).children(
+                    choices
+                        .into_iter()
+                        .enumerate()
+                        .map(|(ix, (choice, label))| {
+                            let selected = self.pins_group == choice;
+                            Button::new(("welcome-pins-group", ix), label)
+                                .variant(if selected {
+                                    ButtonVariant::Primary
+                                } else {
+                                    ButtonVariant::Standard
+                                })
+                                .size(ButtonSize::Small)
+                                .key_stop()
+                                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                    this.pins_group = choice.clone();
+                                    cx.notify();
+                                }))
+                                .into_any_element()
+                        }),
+                ),
+            )
+            .into_any_element()
     }
 }
 
@@ -1067,10 +1307,11 @@ fn summary_cell(
 /// A section that Customize unfolds: its heading, its line and its controls.
 fn section_frame(
     section: Section,
+    first_run: bool,
     (title, desc): (Cow<'static, str>, Cow<'static, str>),
     body: impl IntoElement,
 ) -> AnyElement {
-    let ix = section.block();
+    let ix = section.block(first_run);
     let title = title.into_owned();
     div()
         .p(theme::s_16())
@@ -1177,7 +1418,7 @@ fn connect_checks(connect: Connect, page: &WeakEntity<WelcomePage>) -> AnyElemen
                 t!("settings.keep_running"),
                 connect.background(),
                 move |cx| {
-                    // Opening folders in Arke needs it running: the box stays ticked.
+                    // Opening folders in Tetra needs it running: the box stays ticked.
                     if !needed {
                         keep_running(cx);
                     }
@@ -1196,14 +1437,14 @@ fn connect_checks(connect: Connect, page: &WeakEntity<WelcomePage>) -> AnyElemen
     if let Some(start_menu) = connect.start_menu {
         rows = rows.child(super::report_page::check_row(
             "welcome-start-menu",
-            t!("settings.start_menu"),
+            t!(super::settings_panel::START_MENU_TITLE),
             start_menu,
             toggle(|c| c.start_menu = c.start_menu.map(|on| !on)),
         ));
     }
     rows.child(super::report_page::check_row(
         "welcome-autostart",
-        t!("settings.autostart"),
+        t!(super::settings_panel::AUTOSTART_TITLE),
         connect.autostart,
         toggle(|c| c.autostart = !c.autostart),
     ))
@@ -1214,6 +1455,24 @@ fn connect_checks(connect: Connect, page: &WeakEntity<WelcomePage>) -> AnyElemen
             .child(t!("welcome.later_hint").into_owned()),
     )
     .into_any_element()
+}
+
+/// The "Recommended" badge beside a choice's name: accent-filled so it is easy to spot, in
+/// either theme (`signal` with `on_signal` text is the theme's checked pair).
+fn recommended_badge() -> AnyElement {
+    div()
+        .px(theme::s_6())
+        .h(theme::s_20())
+        .flex()
+        .items_center()
+        .flex_none()
+        .rounded(theme::R_FULL)
+        .bg(theme::signal())
+        .text_size(theme::fs_12())
+        .font_weight(theme::FW_STRONG)
+        .text_color(theme::on_signal())
+        .child(t!("onboarding.recommended").to_string())
+        .into_any_element()
 }
 
 /// A folder handling choice: a small picture, its name and what it does, the whole row picked
@@ -1227,7 +1486,14 @@ fn option_row(
 ) -> AnyElement {
     let title = takeover_title(takeover);
     let desc = takeover_desc(takeover);
-    let label = title.to_string();
+    // The middle choice is the recommended one; the badge says so, but "nothing" stays picked
+    // until the user chooses (registering is never the silent default).
+    let recommended = takeover == Takeover::Folders;
+    let label = if recommended {
+        format!("{} ({})", title, t!("onboarding.recommended"))
+    } else {
+        title.to_string()
+    };
     let row = div()
         .id(("welcome-takeover", ix))
         .debug_selector(move || format!("welcome-takeover-{ix}"))
@@ -1268,8 +1534,15 @@ fn option_row(
                 .gap(theme::s_2())
                 .child(
                     div()
-                        .when(selected, |d| d.font_weight(theme::FW_STRONG))
-                        .child(title.into_owned()),
+                        .flex()
+                        .items_center()
+                        .gap(theme::s_8())
+                        .child(
+                            div()
+                                .when(selected, |d| d.font_weight(theme::FW_STRONG))
+                                .child(title.into_owned()),
+                        )
+                        .when(recommended, |d| d.child(recommended_badge())),
                 )
                 .child(
                     div()
@@ -1450,7 +1723,7 @@ impl Workspace {
         }
         let shell = Arc::clone(&self.services.shell);
         let places = Arc::clone(&self.active_view().read(cx).places);
-        let view = cx.new(|cx| WelcomePage::new(shell, places, cx));
+        let view = cx.new(|cx| WelcomePage::new(first_run, shell, places, cx));
         let events = cx.subscribe_in(&view, window, Self::on_welcome_event);
         if first_run {
             self.clear_pages_here();
@@ -1539,7 +1812,8 @@ impl Workspace {
     }
 
     /// Once per run, as soon as the settings are loaded: on a first run (no settings file yet),
-    /// the page opens over the first tab.
+    /// the page opens over the first tab, or in a tab of its own beside a folder the window was
+    /// opened on, so Get started doesn't turn the folder asked for into Home.
     pub(super) fn welcome_on_startup(window: &Window, cx: &mut Context<Self>) {
         if cx.try_global::<WelcomeDecided>().is_some() {
             return;
@@ -1561,7 +1835,8 @@ impl Workspace {
         if due {
             // After this frame, so the start tab is in place first.
             cx.defer_in(window, |this, window, cx| {
-                this.open_welcome(true, None, window, cx);
+                let over_start_tab = !this.opened_on_folder;
+                this.open_welcome(over_start_tab, None, window, cx);
             });
         }
     }
@@ -1569,69 +1844,82 @@ impl Workspace {
     /// The welcome page for the content area, or `None` when the active tab doesn't show it.
     pub(super) fn render_welcome_page(
         &self,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
+    ) -> Option<super::title_bar::ContentLayout> {
         let page = self
             .pages
             .welcome
             .as_ref()
             .filter(|p| self.shows(&p.owner))?;
-        let top_bar = div()
-            .h(theme::h_bar())
-            .flex_none()
-            .flex()
-            .items_center()
-            .gap(theme::s_2())
-            .pr(theme::s_8())
-            .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(theme::s_8())
-                    .px(theme::s_8())
-                    .child(
-                        svg()
-                            .path(Icon::Explorer.path())
-                            .size(theme::icon())
-                            .text_color(theme::text_muted()),
-                    )
-                    .child(
-                        div()
-                            .font_weight(theme::FW_STRONG)
-                            .child(t!("onboarding.welcome").into_owned()),
-                    ),
-            )
-            .child(super::drag_area("welcome-drag", cx).flex_1().h_full())
-            .child(crate::explorer::caption_buttons(window));
-        Some(
-            div()
-                .id("welcome-tab")
-                .flex_1()
-                .min_w_0()
+        let in_title = Self::tabs_in_title(cx);
+        let (title, caption) = if in_title {
+            self.render_title_tabs(window, cx)
+        } else {
+            let title = div()
                 .h_full()
+                .w_full()
+                .flex_none()
                 .flex()
-                .flex_col()
-                .child(top_bar)
-                .children(self.tab_strip_under_bar(window, cx))
+                .items_center()
+                .gap(theme::s_2())
+                .when(!Self::bookmarks_tree_right(cx), |d| d.pr(theme::s_8()))
+                .children(Self::page_lead(cx))
                 .child(
                     div()
-                        .relative()
                         .flex()
-                        .flex_col()
-                        .flex_1()
-                        .min_h_0()
-                        .mr(theme::paper_gap())
-                        .mb(theme::paper_gap())
-                        .rounded(theme::r_paper())
-                        .bg(theme::paper())
-                        .shadow(theme::elev_2())
-                        .overflow_hidden()
-                        .child(page.view.clone()),
+                        .flex_none()
+                        .items_center()
+                        .gap(theme::s_8())
+                        .px(theme::s_8())
+                        .child(
+                            svg()
+                                .path(Icon::Explorer.path())
+                                .size(theme::icon())
+                                .text_color(theme::text_muted()),
+                        )
+                        .child(
+                            div()
+                                .font_weight(theme::FW_STRONG)
+                                .child(t!("onboarding.welcome").into_owned()),
+                        ),
                 )
-                .into_any_element(),
-        )
+                .child(super::drag_area("welcome-drag", cx).flex_1().h_full())
+                .children(self.page_caption(window, cx))
+                .into_any_element();
+            (title, self.separate_caption(window, cx))
+        };
+        let body = div()
+            .id("welcome-tab")
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .flex_col()
+            .when(in_title, |page| {
+                page.child(self.render_command_row(window, cx))
+            })
+            .children(self.tab_strip_under_bar(window, cx))
+            .when(Self::bookmarks_bar_shown(cx), |page| {
+                page.child(self.render_bookmarks_bar(window, cx))
+            })
+            .child(
+                div()
+                    .relative()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .mr(theme::paper_gap())
+                    .mb(theme::paper_gap())
+                    .rounded(theme::r_paper())
+                    .bg(theme::paper())
+                    .shadow(theme::elev_2())
+                    .overflow_hidden()
+                    .child(page.view.clone()),
+            )
+            .into_any_element();
+        Some(super::title_bar::ContentLayout::new(title, caption, body))
     }
 
     /// After a first run's Get started: a note in the corner saying where the page is found
@@ -1964,6 +2252,21 @@ fn icon_grid(c: TileLook) -> gpui::Div {
     )
 }
 
+/// A language tile's preview: a globe-ish ring over paper, the same for every language.
+fn language_preview(_: Language, (width, height): (f32, f32)) -> gpui::Div {
+    paper(colors())
+        .w(px(width))
+        .h(px(height))
+        .items_center()
+        .justify_center()
+        .child(
+            svg()
+                .path(Icon::Globe.path())
+                .size(theme::icon())
+                .text_color(theme::text_muted()),
+        )
+}
+
 fn density_preview(density: Density, (width, height): (f32, f32)) -> gpui::Div {
     let c = colors();
     let (rows, gap) = match density {
@@ -2031,7 +2334,7 @@ fn material_preview(material: Material, (width, height): (f32, f32)) -> gpui::Di
         )
 }
 
-/// File Explorer alone; a folder opening in Arke; Win+E opening Arke.
+/// File Explorer alone; a folder opening in Tetra; Win+E opening Tetra.
 fn takeover_preview(takeover: Takeover, (width, height): (f32, f32)) -> gpui::Div {
     let c = colors();
     let glyph = |icon: Icon| {
@@ -2046,7 +2349,7 @@ fn takeover_preview(takeover: Takeover, (width, height): (f32, f32)) -> gpui::Di
         .flex_none()
         .size(px(10.))
         .text_color(c.accent);
-    // A small Arke window: frame, paper and a selected row.
+    // A small Tetra window: frame, paper and a selected row.
     let arke = div()
         .w(px(26.))
         .h(px(20.))
@@ -2092,7 +2395,7 @@ fn takeover_preview(takeover: Takeover, (width, height): (f32, f32)) -> gpui::Di
     }
 }
 
-/// Tabs in the sidebar (Arke's own) or on top (like a browser), beside or over a list.
+/// Tabs in the sidebar (Tetra's own) or on top (like a browser), beside or over a list.
 fn tabs_preview(layout: TabLayout, (width, height): (f32, f32)) -> gpui::Div {
     let c = colors();
     let frame = div()

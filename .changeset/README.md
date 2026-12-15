@@ -1,8 +1,10 @@
 # Changesets
 
 One file per user-visible change (the changesets and knope format), in English with a
-Traditional and a Simplified Chinese translation, since Arke shows the notes in the user's
-language (Settings › About › What's new):
+translation into every other UI language (Japanese, Korean, Traditional Chinese, Simplified
+Chinese, German, Spanish, French, Brazilian Portuguese, Russian), since Tetra shows the notes
+in the user's language (Settings › About › What's new). A release refuses a changeset that is
+missing any of them:
 
 ```md
 ---
@@ -11,17 +13,30 @@ default: minor
 
 Tabs can be reordered by dragging
 
+<!-- ja -->
+タブはドラッグで並べ替えられます
+
+<!-- ko -->
+탭을 드래그하여 순서를 바꿀 수 있습니다
+
 <!-- zh-TW -->
 分頁可以拖曳排序
 
 <!-- zh-CN -->
 标签页可以拖动排序
+
+<!-- de -->
+Registerkarten lassen sich durch Ziehen neu anordnen
 ```
 
+A change that only Linux users see starts with `Linux: ` (`Linux：` in the translations), so
+Windows users can pass over it in What's new.
+
 `default` is `patch` (fix), `minor` (feature) or `major` (breaking). Create one with
-`cargo xtask change minor "..." --zh-TW "..." --zh-CN "..."`; `cargo xtask status` lists the ones
-still missing a translation, and `cargo xtask version` (which needs them all) writes them into
-`CHANGELOG.md`, `CHANGELOG.zh-TW.md` and `CHANGELOG.zh-CN.md` and deletes them.
+`cargo xtask change minor "..." --ja "..." --ko "..." --zh-TW "..." --zh-CN "..." --de "..."
+--es "..." --fr "..." --pt-BR "..." --ru "..."`; `cargo xtask status` lists the ones still
+missing a translation, and `cargo xtask version` (which needs them all) writes
+them into `CHANGELOG.md` and one `CHANGELOG.<lang>.md` per UI language and deletes them.
 
 ## Highlights
 
@@ -39,15 +54,23 @@ media: top-layout
 ---
 
 # Top layouts
-Choose how the top of the window looks: Arke's own, like File Explorer, or compact (#388)
+Choose how the top of the window looks: Tetra's own, like File Explorer, or compact (#388)
+
+<!-- ja -->
+# トップレイアウト
+ウィンドウ上部の見た目を選べます：Tetra 標準、エクスプローラー風、コンパクト (#388)
+
+<!-- ko -->
+# 상단 레이아웃
+창 상단의 모양을 선택할 수 있습니다: Tetra 기본, 파일 탐색기 스타일, 컴팩트 (#388)
 
 <!-- zh-TW -->
 # 三種頂部版面
-視窗頂部可以選三種排法：Arke 預設、像檔案總管、精簡 (#388)
+視窗頂部可以選三種排法：Tetra 預設、像檔案總管、精簡 (#388)
 
 <!-- zh-CN -->
 # 三种顶部布局
-窗口顶部可以选三种排法：Arke 默认、像文件资源管理器、精简 (#388)
+窗口顶部可以选三种排法：Tetra 默认、像文件资源管理器、精简 (#388)
 ```
 
 The picture is two files in `.changeset/media/`, `top-layout.webp` for the light theme and
@@ -57,7 +80,7 @@ fourth. The card's text goes on the left 34% of the first and 41% of the third a
 that calm, and on a plate along the bottom of the second. In a small window the left side is cut
 off and the text goes under the picture. `media` is optional. `cargo xtask change minor "..." --highlight 1 --media top-layout` writes the front
 matter; `cargo xtask status` checks the titles, the pictures and that there are at most four,
-and `cargo xtask version` adds a `### Highlights` section to the version in the changelogs and
+and `cargo xtask version` adds a highlights section (### Highlights and its translations) to the version in the changelogs and
 moves the pictures into `crates/app/assets/whats_new/` in place of the last ones. A version
 without highlights keeps them: someone who updates past the feature release to a fix release
 still gets its cards.

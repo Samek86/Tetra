@@ -323,6 +323,20 @@ pub fn uac_shield(size: Pixels) -> impl IntoElement {
         .child(layer(Icon::UacShieldGold, theme::uac_gold()))
 }
 
+/// An icon at `size` in `color`: every command icon, the UAC shield included, is a plain
+/// one-color glyph in the theme's foreground, so no single icon stands out in color among
+/// its neighbors. (The colored Windows shield, [`uac_shield`], is only for buttons that
+/// ask for administrator permission.) Every place a command's icon can land (a menu row,
+/// an icon button, the toolbar editor) goes through here.
+pub fn icon_element(icon: Icon, size: Pixels, color: Rgba) -> gpui::AnyElement {
+    svg()
+        .path(icon.path())
+        .flex_none()
+        .size(size)
+        .text_color(color)
+        .into_any_element()
+}
+
 /// What a [`Button`] shows before its text.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Lead {

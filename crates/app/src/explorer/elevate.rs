@@ -57,11 +57,51 @@ fn roots_with(op: &FileOp, failed: &[&Path]) -> Option<FileOp> {
         return None;
     }
     let denied = failed;
-    // A failure reported by name alone (the engine gave no path) still finds its item.
+    // The paths a failure can name, one group per item: itself, and where it was going.
+    let groups: Vec<Vec<PathBuf>> = match op {
+        FileOp::Copy { sources, dest } | FileOp::Move { sources, dest } => sources
+            .iter()
+            .map(|s| {
+                let mut group = vec![s.clone()];
+                if let Some(name) = s.file_name() {
+                    group.push(dest.join(name));
+                }
+                group
+            })
+            .collect(),
+        FileOp::Delete { paths, .. } => paths.iter().map(|p| vec![p.clone()]).collect(),
+        FileOp::RenameMany { items } => items
+            .iter()
+            .map(|(path, name)| vec![path.clone(), path.with_file_name(name)])
+            .collect(),
+        FileOp::Rename { .. } | FileOp::NewFolder { .. } | FileOp::NewFile { .. } => Vec::new(),
+    };
+    // A failure reported by name alone (the engine gave no path) still finds its item, but
+    // only when one item has that name: with same-named items from different folders (a
+    // multi-selected search result) the name doesn't say which was refused, and running the
+    // others again as administrator could redo one that already succeeded.
+    let unambiguous: Vec<&Path> = denied
+        .iter()
+        .copied()
+        .filter(|d| {
+            d.parent().is_none_or(|p| p.as_os_str().is_empty())
+                && groups
+                    .iter()
+                    .filter(|group| {
+                        group.iter().any(|path| {
+                            path.file_name()
+                                .is_some_and(|n| n.eq_ignore_ascii_case(d.as_os_str()))
+                        })
+                    })
+                    .count()
+                    == 1
+        })
+        .collect();
+    let by_name = |d: &Path| unambiguous.contains(&d);
     let hit = |path: &Path| {
         denied.iter().any(|d| {
             arke_core::path::is_within(d, path)
-                || (d.parent().is_none_or(|p| p.as_os_str().is_empty())
+                || (by_name(d)
                     && path
                         .file_name()
                         .is_some_and(|n| n.eq_ignore_ascii_case(d.as_os_str())))
@@ -256,6 +296,7 @@ mod tests {
     /// the selected items holding a refused path. Items in use, gone or with a path too long
     /// aren't offered: permission doesn't fix them.
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn only_access_denied_is_offered_to_run_as_administrator() {
         let op = copy(
             &[r"C:\s\a.txt", r"C:\s\b", r"C:\s\c.txt"],
@@ -320,6 +361,26 @@ mod tests {
         assert_eq!(
             elevation_of(&op, &by_name),
             Some(copy(&[r"C:\s\c.txt"], r"C:\Program Files\X"))
+        );
+        // By name alone with same-named items from different folders: which one was refused
+        // is unknown, so none of them is offered again as administrator.
+        let twins = copy(&[r"C:\a\x.txt", r"C:\b\x.txt"], r"C:\Program Files\X");
+        let by_name = ShellError::Items {
+            failed: vec![failure("x.txt", FailReason::AccessDenied)],
+        };
+        assert_eq!(elevation_of(&twins, &by_name), None);
+        let delete_twins = FileOp::Delete {
+            paths: vec![PathBuf::from(r"C:\a\x.txt"), PathBuf::from(r"C:\b\x.txt")],
+            recycle: false,
+        };
+        assert_eq!(elevation_of(&delete_twins, &by_name), None);
+        // A full path still picks its own twin out.
+        let by_path = ShellError::Items {
+            failed: vec![failure(r"C:\b\x.txt", FailReason::AccessDenied)],
+        };
+        assert_eq!(
+            elevation_of(&twins, &by_path),
+            Some(copy(&[r"C:\b\x.txt"], r"C:\Program Files\X"))
         );
     }
 }

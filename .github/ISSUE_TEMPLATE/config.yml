@@ -5,7 +5,7 @@ contact_links:
     url: https://github.com/Samek86/Tetra/issues
     about: Ask how to do something in Tetra. Answers stay searchable for others.
   - name: Interface and design ideas
-    url: https://github.com/Samek86/Tetra/blob/main/docs/what-arke-wont-do.md
+    url: https://github.com/Samek86/Tetra/blob/main/docs/what-tetra-wont-do.md
     about: How suggestions about Tetra's interface are weighed. Worth a read before suggesting a design change.
   - name: Scripts and integrations
     url: https://github.com/Samek86/Tetra/issues

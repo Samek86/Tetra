@@ -33,6 +33,16 @@ const MAX_STREAM: usize = 16 * 1024 * 1024;
 const MAX_PAGE_CONTENT: usize = 32 * 1024 * 1024;
 /// Nesting of form XObjects followed.
 const MAX_FORM_DEPTH: usize = 4;
+/// Text kept from one page. A form can be invoked any number of times and a `ToUnicode` CMap
+/// can expand a few bytes into many characters, so the stream caps alone don't bound the
+/// output: past this, the rest of the page is not read (the search still sees what was kept).
+const MAX_PAGE_TEXT: usize = 8 * 1024 * 1024;
+/// Form invocations followed on one page (each decompresses its stream again).
+const MAX_FORMS: usize = 4096;
+/// Bytes decoded at a time, so one huge string (or an expanding CMap) is truncated against
+/// [`MAX_PAGE_TEXT`] as it goes instead of allocating its whole expansion first. Even, so a
+/// two-byte CID is never split.
+const DECODE_CHUNK: usize = 16 * 1024;
 /// Operators between two polls of the stop check.
 const STOP_EVERY: usize = 4096;
 /// A gap in a `TJ` array wider than this (thousandths of a text space unit) is a word break.
@@ -136,6 +146,8 @@ fn page_text(doc: &Document, page: ObjectId, stop: &mut dyn FnMut() -> bool) -> 
         text: String::new(),
         state: TextState::default(),
         ops: 0,
+        forms: 0,
+        full: false,
         stop,
         stopped: false,
     };
@@ -166,6 +178,10 @@ struct Walker<'a, 's> {
     text: String,
     state: TextState,
     ops: usize,
+    /// Form invocations followed so far ([`MAX_FORMS`]).
+    forms: usize,
+    /// [`MAX_PAGE_TEXT`] reached: nothing more is read from this page.
+    full: bool,
     stop: &'s mut dyn FnMut() -> bool,
     stopped: bool,
 }
@@ -177,7 +193,7 @@ impl<'a> Walker<'a, '_> {
             if self.ops.is_multiple_of(STOP_EVERY) && (self.stop)() {
                 self.stopped = true;
             }
-            if self.stopped {
+            if self.stopped || self.full {
                 return;
             }
             let float = |i: usize| op.operands.get(i).and_then(|o| o.as_float().ok());
@@ -236,9 +252,25 @@ impl<'a> Walker<'a, '_> {
 
     fn line_break(&mut self) {
         if !self.text.is_empty() && !self.text.ends_with('\n') {
-            self.text.push('\n');
+            self.push_text("\n");
         }
         self.state.shown_y = None;
+    }
+
+    /// Appends `text`, truncated at [`MAX_PAGE_TEXT`] (on a character boundary); reaching the
+    /// cap ends the page.
+    fn push_text(&mut self, text: &str) {
+        let room = MAX_PAGE_TEXT.saturating_sub(self.text.len());
+        if text.len() <= room {
+            self.text.push_str(text);
+            return;
+        }
+        let mut end = room.min(text.len());
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        self.text.push_str(&text[..end]);
+        self.full = true;
     }
 
     /// Appends the strings among `items` (and word gaps between them) in the current font.
@@ -259,7 +291,7 @@ impl<'a> Walker<'a, '_> {
                     if item.as_float().is_ok_and(|gap| -gap > TJ_SPACE)
                         && !self.text.ends_with(char::is_whitespace) =>
                 {
-                    self.text.push(' ');
+                    self.push_text(" ");
                 }
                 _ => {}
             }
@@ -267,33 +299,57 @@ impl<'a> Walker<'a, '_> {
     }
 
     fn decode(&mut self, bytes: &[u8]) {
-        let encoding = self
-            .state
-            .font
-            .as_ref()
-            .and_then(|name| self.fonts.iter().rev().find_map(|f| f.get(name)));
-        match encoding {
-            Some(encoding) => {
-                if let Ok(text) = Document::decode_text(encoding, bytes) {
-                    self.text.extend(
-                        text.chars()
-                            .map(|c| if c.is_control() && c != '\n' { ' ' } else { c }),
-                    );
-                }
+        // In chunks: one operator can carry megabytes, and a CMap can expand them further, so
+        // the cap is applied as the text is produced, not after it all exists. The encoding is
+        // looked up per chunk so its borrow of the font scopes ends before appending.
+        for chunk in bytes.chunks(DECODE_CHUNK) {
+            if self.full {
+                return;
             }
-            // No usable font: plain bytes are most likely Latin text.
-            None => self.text.extend(bytes.iter().map(|&b| {
-                if b.is_ascii_graphic() {
-                    char::from(b)
-                } else {
-                    ' '
-                }
-            })),
+            let encoding = self
+                .state
+                .font
+                .as_ref()
+                .and_then(|name| self.fonts.iter().rev().find_map(|f| f.get(name)));
+            // Decoded into an owned string first: `encoding` borrows the font scopes.
+            let cleaned: Option<String> = match encoding {
+                Some(encoding) => Document::decode_text(encoding, chunk).ok().map(|text| {
+                    text.chars()
+                        .map(|c| if c.is_control() && c != '\n' { ' ' } else { c })
+                        .collect()
+                }),
+                // No usable font: plain bytes are most likely Latin text.
+                None => Some(
+                    chunk
+                        .iter()
+                        .map(|&b| {
+                            if b.is_ascii_graphic() {
+                                char::from(b)
+                            } else {
+                                ' '
+                            }
+                        })
+                        .collect(),
+                ),
+            };
+            if let Some(cleaned) = cleaned {
+                self.push_text(&cleaned);
+            }
         }
     }
 
     /// Walks the form XObject `name` with its own resources over the current ones.
     fn form(&mut self, name: &[u8], resources: &[&'a Dictionary], depth: usize) {
+        // One operator can start a whole stream's decompression: the deadline and the caps are
+        // checked here, not only every few thousand operators.
+        if self.full || self.forms >= MAX_FORMS {
+            return;
+        }
+        if (self.stop)() {
+            self.stopped = true;
+            return;
+        }
+        self.forms += 1;
         let Some(stream) = resources
             .iter()
             .find_map(|res| form_named(self.doc, res, name))
@@ -660,5 +716,49 @@ mod tests {
         let mut bytes = Vec::new();
         doc.save_to(&mut bytes).unwrap();
         assert_eq!(lines(&bytes), ["HelloWorld again", "inside a form"]);
+    }
+    #[test]
+    fn a_form_invoked_over_and_over_cannot_grow_the_page_without_bound() {
+        // A form holding 100 KB of text, invoked 200 times: 20 MB if every invocation were
+        // kept, capped at MAX_PAGE_TEXT instead.
+        let form_text = "a".repeat(100_000);
+        let page = format!("{} ", "/X1 Do".repeat(200));
+        let mut doc = Document::with_version("1.7");
+        let font = doc.add_object(dictionary! {
+            "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica",
+            "Encoding" => "WinAnsiEncoding",
+        });
+        let form = doc.add_object(Stream::new(
+            dictionary! {
+                "Type" => "XObject", "Subtype" => "Form",
+                "Resources" => dictionary! { "Font" => dictionary! { "F1" => font } },
+            },
+            format!("BT /F1 12 Tf ({form_text}) Tj ET").into_bytes(),
+        ));
+        let content = doc.add_object(Stream::new(Dictionary::new(), page.into_bytes()));
+        let pages = doc.new_object_id();
+        let page = doc.add_object(dictionary! {
+            "Type" => "Page", "Parent" => pages, "Contents" => content,
+            "Resources" => dictionary! {
+                "Font" => dictionary! { "F1" => font },
+                "XObject" => dictionary! { "X1" => form },
+            },
+        });
+        doc.objects.insert(
+            pages,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1,
+            }),
+        );
+        let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages });
+        doc.trailer.set("Root", catalog);
+        let mut bytes = Vec::new();
+        doc.save_to(&mut bytes).unwrap();
+        let total: usize = lines(&bytes).iter().map(String::len).sum();
+        assert!(total <= MAX_PAGE_TEXT, "kept {total} bytes");
+        assert!(
+            total > MAX_PAGE_TEXT / 2,
+            "the cap, not an early stop: {total}"
+        );
     }
 }

@@ -4,4 +4,23 @@
 # that adds the weight, with a reason in the commit message.
 # Set from this build as CI makes it: 0.9.2 is 50,441,728 bytes, 0.10 52,287,488, 0.10.3
 # 53,026,304, 0.11 55,000,064, 0.12 60,237,312 and 0.12.1 up to 60,984,832.
-61200000
+# Session restore (pane view state and the missing-folder fallback) measured 61,268,992.
+# The bookmarks bar, two-way Quick Access pin and unpin, and the 내 PC group measured 61,676,544.
+# Folder and file watch on top of that (ReadDirectoryChangesW, the balloon, and the watch window)
+# measured 62,428,160, 490,496 over the bookmarks build. Raised by 560,000 over the 62,000,000
+# bookmarks budget (about 132 KB of room above the measurement).
+# The editable title-bar toolbar measured 226,304 over that same bookmarks build (62,163,968).
+# Added to the watch build, that is about 62,654,464. This budget is the watch budget 62,560,000
+# plus 500,000: the measured growth, and about 405 KB of room above the sum.
+# The bookmark manager tab (group tree, item list, search, and the row menu) measured 62,310,400
+# on the pre-watch build, 372,736 over that base (61,937,664). Added to the toolbar-and-watch
+# sum of 62,654,464, that is about 63,027,200. This budget is the toolbar budget 63,060,000
+# plus 450,000: the measured growth, and about 483 KB of room above the sum.
+# File tags (tags.json, the Tags column, the tag menu, and NTFS file-id repair) measured
+# 63,784,448, 463,872 over this PR's base (63,320,576) and 274,448 over the 63,510,000 budget.
+# This budget is 63,510,000 plus 500,000: the measured growth, and about 220 KB of room above
+# the measurement.
+# Pretendard JP Variable is embedded as the UI font (13,087,888 bytes). The thin build
+# measured 76,150,272, 12,140,272 over the 64,010,000 budget. This budget is 64,010,000
+# plus 12,640,000: the measured growth, and about 488 KB of room above the measurement.
+76650000

@@ -643,11 +643,14 @@ fn handle(request: Request, window: HWND) {
             done,
         } => {
             let current = CURRENT.with(|c| c.borrow_mut().take());
-            let result = match current {
-                Some(s) if s.id == session => invoke_in(&s, id, client_point, owner),
+            let result = match &current {
+                Some(s) if s.id == session => invoke_in(s, id, client_point, owner),
                 _ => Err(PlatformError::MenuExpired),
             };
             let _ = done.send(result);
+            // Let go of after the answer: an extension that crashes as it is released doesn't
+            // make a command that ran look failed (#949).
+            drop(current);
         }
         Request::FillSubmenu {
             session,
@@ -663,12 +666,20 @@ fn handle(request: Request, window: HWND) {
             let _ = unsafe { OleFlushClipboard() };
             let _ = done.send(());
         }
-        Request::Release(session) => CURRENT.with(|c| {
-            let mut c = c.borrow_mut();
-            if c.as_ref().is_some_and(|s| s.id == session) {
-                *c = None;
-            }
-        }),
+        Request::Release(session) => {
+            // Taken out and dropped after the borrow ends: releasing the session
+            // (`SetSite(None)`, menu teardown) can dispatch incoming calls that borrow
+            // `CURRENT` again and would panic across the vtable.
+            let released = CURRENT.with(|c| {
+                let mut c = c.borrow_mut();
+                if c.as_ref().is_some_and(|s| s.id == session) {
+                    c.take()
+                } else {
+                    None
+                }
+            });
+            drop(released);
+        }
     }
 }
 

@@ -59,10 +59,10 @@ pub(crate) struct Command {
     /// Default keys, the first one is shown.
     keys: &'static [&'static str],
     /// Keys bound only in the list, left as they are when `keys` change.
-    #[cfg_attr(not(test), expect(dead_code, reason = "only the list test reads it"))]
     also: &'static [&'static str],
     /// Changes files (paste, delete, new folder, undo...): never run through the integration API
-    /// (`api.rs`), which only lists and runs the others. Mark new commands that change files too.
+    /// (`api.rs`). The API's allowlist (`API_ALLOWLIST`) is narrower still. Mark new commands
+    /// that change files too.
     pub(crate) changes_files: bool,
     /// Works in every program, not only in Arke's windows (`global_hotkey.rs`): its keys are
     /// registered with the system instead of bound in the key map, and it has none by default.
@@ -144,6 +144,12 @@ pub(crate) static COMMANDS: &[Command] = &[
         crate::workspace::OpenTerminal
     ),
     command!(
+        "open_terminal_admin",
+        WORKSPACE,
+        [],
+        crate::workspace::OpenTerminalAdmin
+    ),
+    command!(
         "new_window",
         WORKSPACE,
         ["ctrl-n"],
@@ -185,11 +191,42 @@ pub(crate) static COMMANDS: &[Command] = &[
         ["ctrl-shift-d"],
         crate::workspace::CompareFolders
     ),
+    // Ctrl+Alt+D, not Chrome's Ctrl+D (delete here) nor Ctrl+Shift+D (compare folders).
+    command!(
+        "add_favorite",
+        WORKSPACE,
+        ["ctrl-alt-d"],
+        crate::workspace::AddFavorite
+    ),
+    command!(
+        "folder_watch",
+        WORKSPACE,
+        ["ctrl-shift-w"],
+        crate::workspace::OpenFolderWatch
+    ),
     command!(
         "toggle_sidebar",
         WORKSPACE,
         ["ctrl-b"],
         crate::workspace::ToggleSidebar
+    ),
+    command!(
+        "toggle_bookmarks_bar",
+        WORKSPACE,
+        ["ctrl-shift-b"],
+        crate::workspace::ToggleBookmarksBar
+    ),
+    command!(
+        "toggle_folder_tree",
+        WORKSPACE,
+        ["ctrl-shift-e"],
+        crate::workspace::ToggleFolderTree
+    ),
+    command!(
+        "open_bookmark_manager",
+        WORKSPACE,
+        ["ctrl-shift-o"],
+        crate::workspace::OpenBookmarkManager
     ),
     command!(
         "focus_next_region",
@@ -202,12 +239,6 @@ pub(crate) static COMMANDS: &[Command] = &[
         WORKSPACE,
         ["shift-f6"],
         crate::workspace::sidebar_keys::FocusPrevRegion
-    ),
-    command!(
-        "open_workspaces",
-        WORKSPACE,
-        [],
-        crate::workspace::OpenWorkspaces
     ),
     command!(
         "open_settings",
@@ -282,6 +313,30 @@ pub(crate) static COMMANDS: &[Command] = &[
         global: true,
         make: || Box::new(crate::explorer::FocusComputerSearch),
     },
+    // From any program, while Tetra is running: Alt+Z (`clipboard_hotkey.rs`). A folder opens
+    // in a new tab and Tetra comes forward; a file opens with its default app.
+    Command {
+        id: crate::clipboard_hotkey::COMMAND_ID,
+        name: "cmd.open_clipboard_path",
+        contexts: &[],
+        keys: &["alt-z"],
+        also: &[],
+        changes_files: false,
+        global: true,
+        make: || Box::new(crate::clipboard_hotkey::OpenClipboardPath),
+    },
+    // From any program, and only while its Open or Save dialog is in front: Ctrl+Alt+G
+    // (`dialog_jump.rs`). The key is not registered the rest of the time.
+    Command {
+        id: crate::dialog_jump::COMMAND_ID,
+        name: "cmd.dialog_jump",
+        contexts: &[],
+        keys: &["ctrl-alt-g"],
+        also: &[],
+        changes_files: false,
+        global: true,
+        make: || Box::new(crate::dialog_jump::JumpToFolder),
+    },
     command!(
         "refresh",
         EXPLORER,
@@ -314,6 +369,19 @@ pub(crate) static COMMANDS: &[Command] = &[
         [],
         crate::explorer::TogglePreviewDetails
     ),
+    // No key by default (#489): a group header's menu does the same.
+    command!(
+        "collapse_all_groups",
+        EXPLORER,
+        [],
+        crate::explorer::CollapseAllGroups
+    ),
+    command!(
+        "expand_all_groups",
+        EXPLORER,
+        [],
+        crate::explorer::ExpandAllGroups
+    ),
     command!(
         "copy_as_path",
         EXPLORER,
@@ -321,10 +389,28 @@ pub(crate) static COMMANDS: &[Command] = &[
         crate::explorer::CopyAsPath
     ),
     command!(
+        "properties",
+        LIST,
+        ["alt-enter"],
+        crate::explorer::ShowProperties
+    ),
+    command!(
         "add_to_shelf",
         EXPLORER,
         ["ctrl-shift-a"],
         crate::explorer::AddToShelf
+    ),
+    command!(
+        "batch_rename",
+        EXPLORER,
+        ["ctrl-shift-r"],
+        crate::explorer::BatchRename
+    ),
+    command!(
+        "tag_menu",
+        EXPLORER,
+        ["ctrl-alt-s"],
+        crate::explorer::TagMenu
     ),
     command!(
         "copy",
@@ -358,6 +444,13 @@ pub(crate) static COMMANDS: &[Command] = &[
         EXPLORER,
         ["ctrl-shift-n"],
         crate::explorer::ops::NewFolder
+    ),
+    // Stable id `new_file` for the title-bar toolbar's locked new-file button.
+    command!(
+        files "new_file",
+        EXPLORER,
+        ["ctrl-alt-n"],
+        crate::explorer::ops::NewFile
     ),
     command!(
         files "undo",
@@ -401,6 +494,12 @@ pub(crate) static COMMANDS: &[Command] = &[
         ["ctrl-shift-4"],
         crate::explorer::ViewIconsSmall
     ),
+    command!(
+        "view_list",
+        EXPLORER,
+        ["ctrl-shift-5"],
+        crate::explorer::ViewList
+    ),
     command!("view_columns", EXPLORER, [], crate::explorer::ViewColumns),
     command!(
         "view_photos",
@@ -410,6 +509,14 @@ pub(crate) static COMMANDS: &[Command] = &[
     ),
     command!("toggle_tree", EXPLORER, [], crate::explorer::ToggleTree),
     command!("select_all", LIST, ["ctrl-a"], crate::explorer::SelectAll),
+    // Ctrl+numpad plus, as in Explorer: every Details column to fit its content.
+    command!("fit_columns", LIST, ["ctrl-+"], crate::explorer::FitColumns),
+    command!(
+        "invert_selection",
+        LIST,
+        [],
+        crate::explorer::InvertSelection
+    ),
     command!(
         "quick_look",
         LIST,
@@ -472,8 +579,8 @@ pub(crate) fn find(id: &str) -> Option<&'static Command> {
 const MOVES_FOCUS: &[&str] = &[
     "command_palette",
     "go_to_folder",
-    "open_workspaces",
     "open_settings",
+    "open_bookmark_manager",
     "edit_layout",
     "focus_next_region",
     "focus_prev_region",
@@ -483,6 +590,7 @@ const MOVES_FOCUS: &[&str] = &[
     "focus_computer_search",
     "global_search",
     "focus_other_pane",
+    "folder_watch",
 ];
 
 /// Whether running command `id` moves keyboard focus into Arke's window.
@@ -490,9 +598,73 @@ pub(crate) fn moves_focus(id: &str) -> bool {
     MOVES_FOCUS.contains(&id)
 }
 
-/// The commands the integration API may run (`api.rs`): all but the ones that change files.
+/// The commands the integration API may run (`api.rs`): navigation and view only.
+///
+/// `changes_files` is not enough on its own: a terminal, a shell open, the clipboard, or closing
+/// a tab changes nothing on disk but is not a launcher's business either. So the API takes this
+/// list, and a command added later is not in it until it is added here.
+const API_ALLOWLIST: &[&str] = &[
+    // Tabs, panes and windows.
+    "new_tab",
+    "duplicate_tab",
+    "new_window",
+    "reopen_closed_tab",
+    "next_tab",
+    "prev_tab",
+    "focus_other_pane",
+    "focus_next_stop",
+    "focus_prev_stop",
+    "focus_next_region",
+    "focus_prev_region",
+    // Navigation, and the boxes that take a path or a query.
+    "go_to_folder",
+    "go_up",
+    "go_home",
+    "go_back",
+    "go_forward",
+    "focus_path_bar",
+    "focus_filter",
+    "focus_search",
+    "focus_computer_search",
+    "global_search",
+    "command_palette",
+    // Views and view modes.
+    "refresh",
+    "toggle_search_mode",
+    "toggle_hidden",
+    "toggle_extensions",
+    "toggle_preview_details",
+    "toggle_tree",
+    "toggle_sidebar",
+    "toggle_folder_tree",
+    "toggle_bookmarks_bar",
+    "toggle_sync_browsing",
+    "compare_folders",
+    "folder_watch",
+    "view_details",
+    "view_icons_extra_large",
+    "view_icons",
+    "view_icons_medium",
+    "view_icons_small",
+    "view_columns",
+    "view_photos",
+    "open_in_new_tab",
+    "open_in_split",
+    // Pages.
+    "open_bookmark_manager",
+    "open_settings",
+    "open_setup_guide",
+];
+
+/// Whether the integration API may run command `id`: on [`API_ALLOWLIST`] and not a command that
+/// changes files.
+pub(crate) fn api_runnable(id: &str) -> bool {
+    API_ALLOWLIST.contains(&id) && find(id).is_some_and(|c| !c.changes_files)
+}
+
+/// The commands the integration API may run (`api.rs`), in table order.
 pub(crate) fn runnable() -> impl Iterator<Item = &'static Command> {
-    COMMANDS.iter().filter(|c| !c.changes_files)
+    COMMANDS.iter().filter(|c| api_runnable(c.id))
 }
 
 /// Stored shortcut changes: command id to keys.
@@ -566,7 +738,8 @@ pub(crate) fn chord_of(key: &Keystroke) -> Option<String> {
 }
 
 /// Whether a recorded keystroke can be a shortcut: not a bare key that a text box would take as
-/// typing. Control, Alt or Win with a key, a function key, or Delete.
+/// typing. Control, Alt or Win with a key, a function key, or Delete or Backspace (#881 #891; text
+/// boxes bind both deeper, so they keep deleting).
 pub(crate) fn assignable(key: &Keystroke) -> bool {
     if key.is_modifier_key() {
         return false;
@@ -576,7 +749,24 @@ pub(crate) fn assignable(key: &Keystroke) -> bool {
         .key
         .strip_prefix('f')
         .is_some_and(|n| n.parse::<u8>().is_ok_and(|n| (1..=24).contains(&n)));
-    m.control || m.alt || m.platform || function_key || key.key == "delete"
+    let deleting = key.key == "delete" || (key.key == "backspace" && !m.shift);
+    m.control || m.alt || m.platform || function_key || deleting
+}
+
+/// Whether `binding` is a list-only key (`Command::also`) that another command has been given in
+/// Settings: Backspace goes up in the list unless it was given to something else (#881 #891).
+fn shadowed_also(binding: &KeyBinding, overrides: &Overrides) -> bool {
+    let [key] = binding.keystrokes() else {
+        return false;
+    };
+    let chord = key.unparse(OS);
+    COMMANDS.iter().any(|c| {
+        c.also
+            .iter()
+            .any(|a| canonical(a).as_deref() == Some(chord.as_str()))
+            && binding.action().partial_eq(&*c.action())
+            && holder(&chord, c.id, overrides).is_some()
+    })
 }
 
 /// [`assignable`], and for a command that works in every program also a key the system can
@@ -693,7 +883,7 @@ fn rebuild(overrides: &Overrides, cx: &mut App) {
     let kept: Vec<KeyBinding> = map
         .borrow()
         .bindings()
-        .filter(|b| !changed.iter().any(|c| replaces(c, b)))
+        .filter(|b| !changed.iter().any(|c| replaces(c, b)) && !shadowed_also(b, overrides))
         .cloned()
         .collect();
     let mut bindings = Vec::new();
@@ -751,7 +941,7 @@ mod focus_tests {
     use super::*;
 
     #[test]
-    fn focus_moving_commands_are_real_and_runnable() {
+    fn focus_moving_commands_are_real_and_do_not_change_files() {
         for id in MOVES_FOCUS {
             let command = find(id).unwrap_or_else(|| panic!("no command {id}"));
             assert!(!command.changes_files, "{id} changes files");
@@ -764,6 +954,55 @@ mod focus_tests {
 }
 
 #[cfg(test)]
+mod api_tests {
+    use super::*;
+
+    #[test]
+    fn allowlist_has_navigation_and_view_commands() {
+        for id in [
+            "new_tab",
+            "next_tab",
+            "prev_tab",
+            "go_back",
+            "go_forward",
+            "go_up",
+            "focus_search",
+            "refresh",
+        ] {
+            assert!(api_runnable(id), "{id} should be API-runnable");
+        }
+    }
+
+    #[test]
+    fn allowlist_leaves_out_commands_with_side_effects() {
+        for id in [
+            "open_terminal_admin",
+            "open_terminal",
+            "open_location",
+            "cut",
+            "copy",
+            "rename",
+            "close_tab",
+            "open_clipboard_path",
+            "dialog_jump",
+        ] {
+            assert!(!api_runnable(id), "{id} must not be API-runnable");
+        }
+    }
+
+    #[test]
+    fn allowlist_entries_are_real_commands_that_change_no_files() {
+        for id in API_ALLOWLIST {
+            let command = find(id).unwrap_or_else(|| panic!("no command {id}"));
+            assert!(!command.changes_files, "{id} changes files");
+        }
+        for command in COMMANDS.iter().filter(|c| c.changes_files) {
+            assert!(!api_runnable(command.id), "{}", command.id);
+        }
+    }
+}
+
+#[cfg(test)]
 mod global_tests {
     use super::*;
 
@@ -772,22 +1011,33 @@ mod global_tests {
     }
 
     #[test]
-    fn the_global_command_has_no_key_and_needs_a_modifier() {
+    fn the_global_commands_need_a_modifier() {
         let global = find("global_search").unwrap();
         assert!(global.global && global.keys.is_empty());
-        assert_eq!(COMMANDS.iter().filter(|c| c.global).count(), 1);
+        let clipboard = find("open_clipboard_path").unwrap();
+        assert!(clipboard.global);
+        assert_eq!(clipboard.keys, &["alt-z"]);
+        let jump = find("dialog_jump").unwrap();
+        assert!(jump.global);
+        assert_eq!(jump.keys, &["ctrl-alt-g"]);
+        assert_eq!(COMMANDS.iter().filter(|c| c.global).count(), 3);
         // A function key is a fine shortcut in Arke, but not for every program.
         let refresh = find("refresh").unwrap();
         assert!(assignable_to(refresh, &key("f9")));
         assert!(!assignable_to(global, &key("f9")));
+        assert!(!assignable_to(clipboard, &key("f9")));
         assert!(!assignable_to(global, &key("shift-delete")));
         assert!(assignable_to(global, &key("ctrl-alt-f")));
+        assert!(assignable_to(clipboard, &key("alt-z")));
+        assert!(assignable_to(jump, &key("ctrl-alt-g")));
+        assert!(!assignable_to(jump, &key("f9")));
         assert!(assignable_to(global, &key("win-space")));
     }
 }
 
 /// #883: Shift with a symbol key is shown as the keys pressed, not as the symbol Windows reports.
-#[cfg(test)]
+/// Windows only: GPUI makes a keystroke shown apart from the one pressed only there.
+#[cfg(all(test, windows))]
 mod shifted_symbol_tests {
     use super::*;
 
@@ -829,7 +1079,7 @@ mod shifted_symbol_tests {
             && let Some((symbol, base)) = US_ROW.iter().find(|(_, base)| *base == key.key)
         {
             let base = (*base).to_owned();
-            key.key = (*symbol).to_owned();
+            (*symbol).clone_into(&mut key.key);
             key.modifiers.shift = false;
             return KeybindingKeystroke::new(key, shown, base);
         }

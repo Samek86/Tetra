@@ -1,6 +1,13 @@
 [profile.ci]
 fail-fast = false
 retries = 1
+# The UI tests each run real worker threads (folder sizes, previews, drops, SFTP) beside
+# GPUI's test clock and wait on them with a 20 s wall-clock deadline. One test process per
+# CPU on a many-core machine oversubscribes it so far that even pure unit tests are killed
+# by the slow timeout and workers starve past their deadlines (a full run on a many-core
+# home PC failed 169 tests that way, most of them "timed out waiting"). Four processes
+# still saturate a CI runner.
+test-threads = 4
 
 [profile.ci.junit]
 path = "junit.xml"
@@ -23,6 +30,12 @@ filter = 'package(arke-core) & test(overflowing_watch_asks_for_a_rescan_and_keep
 test-group = 'heavy'
 slow-timeout = { period = "30s", terminate-after = 4 }
 
+# Opens every Settings page and searches each of its words: ~12 s alone, near 30 s under the full
+# suite, where it isn't stuck but waiting for a CPU.
+[[profile.default.overrides]]
+filter = 'test(=tests::settings_search::every_page_is_searched)'
+slow-timeout = { period = "30s", terminate-after = 3 }
+
 
 # The UI tests (`tests::`) run real threads beside GPUI's test clock; on a slow, busy CI runner one
 # now and then misses a step. Retry them more before calling the run red.
@@ -40,4 +53,10 @@ slow-timeout = { period = "30s", terminate-after = 4 }
 # and reads the whole accessibility tree at every step; over Settings that adds up.
 [[profile.default.overrides]]
 filter = 'test(/^tests::keyboard_reach::/)'
+slow-timeout = { period = "30s", terminate-after = 3 }
+
+# Types the title of every row of every page into the search box, a key at a time, and searches
+# again at each key: some 80 searches of a few dozen keys each.
+[[profile.default.overrides]]
+filter = 'test(=tests::settings_search::every_page_is_searched)'
 slow-timeout = { period = "30s", terminate-after = 3 }

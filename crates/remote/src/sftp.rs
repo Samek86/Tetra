@@ -16,8 +16,9 @@ use russh_sftp::client::error::Error as SftpError;
 use russh_sftp::protocol::StatusCode;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
-use crate::error::{HostKey, RemoteError, RemoteResult};
+use crate::error::{BadKeyReason, HostKey, RemoteError, RemoteResult, ServerReason};
 use crate::known_hosts::{KnownHosts, Verdict, host_pattern};
+use crate::rsa_key::{self, RsaKey};
 
 /// Name resolution and TCP connect.
 pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -25,6 +26,10 @@ pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(20);
 /// One SFTP request.
 const REQUEST_TIMEOUT_SECS: u64 = 30;
+/// Most items one folder listing may hold, as with WebDAV's PROPFIND cap.
+const MAX_LIST_ITEMS: usize = 100_000;
+/// Symlinks followed per listing to tell folders from files.
+const MAX_LINK_FOLLOWS: usize = 512;
 
 /// How to sign in.
 #[derive(Clone, Default)]
@@ -77,7 +82,7 @@ impl client::Handler for Client {
     ) -> Result<bool, Self::Error> {
         let PublicKeyOrCertificate::PublicKey { key, .. } = key else {
             *self.refused.lock() = Some(RemoteError::Server(
-                "host certificates are not supported".into(),
+                ServerReason::HostCertificatesUnsupported,
             ));
             return Ok(false);
         };
@@ -158,10 +163,10 @@ pub(crate) async fn connect(
         let mut handle = match client::connect_stream(config, stream, handler).await {
             Ok(handle) => handle,
             Err(err) => {
-                return Err(refused
-                    .lock()
-                    .take()
-                    .unwrap_or_else(|| RemoteError::Server(err.to_string())));
+                return Err(refused.lock().take().unwrap_or_else(|| {
+                    log::warn!("ssh connect failed: {err}");
+                    RemoteError::Server(ServerReason::SshFailed)
+                }));
             }
         };
         sign_in(&mut handle, &user, auth).await?;
@@ -182,11 +187,38 @@ pub(crate) async fn connect(
 fn ssh_error(err: russh::Error) -> RemoteError {
     match err {
         russh::Error::Disconnect | russh::Error::HUP | russh::Error::SendError => RemoteError::Lost,
-        other => RemoteError::Server(other.to_string()),
+        other => {
+            log::warn!("ssh failed: {other}");
+            RemoteError::Server(ServerReason::SshFailed)
+        }
     }
 }
 
 /// SFTP status -> error.
+/// What a failed hardlink attempt in a rename means.
+#[derive(Debug, PartialEq, Eq)]
+enum LinkFailure {
+    /// The target is already there.
+    Exists,
+    /// The attempt may or may not have landed (the connection went, the reply never came):
+    /// renaming on top could replace the file just linked, so the error stands.
+    Refused,
+    /// The server or filesystem won't link this; a checked rename may still work.
+    FallBack,
+}
+
+fn link_failure(err: &SftpError) -> LinkFailure {
+    match err {
+        SftpError::Status(status) => match status.status_code {
+            StatusCode::ConnectionLost | StatusCode::NoConnection => LinkFailure::Refused,
+            _ if status.error_message.to_ascii_lowercase().contains("exist") => LinkFailure::Exists,
+            _ => LinkFailure::FallBack,
+        },
+        SftpError::Timeout | SftpError::IO(_) => LinkFailure::Refused,
+        _ => LinkFailure::FallBack,
+    }
+}
+
 pub(crate) fn sftp_error(err: SftpError) -> RemoteError {
     match err {
         SftpError::Status(status) => match status.status_code {
@@ -194,29 +226,50 @@ pub(crate) fn sftp_error(err: SftpError) -> RemoteError {
             StatusCode::PermissionDenied => RemoteError::Denied,
             StatusCode::ConnectionLost | StatusCode::NoConnection => RemoteError::Lost,
             _ if status.error_message.to_ascii_lowercase().contains("exist") => RemoteError::Exists,
+            StatusCode::OpUnsupported => RemoteError::Server(ServerReason::UnsupportedOperation),
             _ if status.error_message.is_empty() => {
-                RemoteError::Server(status.status_code.to_string())
+                RemoteError::Server(ServerReason::SftpStatus(status.status_code as u32))
             }
-            _ => RemoteError::Server(status.error_message),
+            _ => {
+                // The server's own words (usually English) go to the log, not the user.
+                log::warn!(
+                    "sftp status {}: {}",
+                    status.status_code as u32,
+                    status.error_message
+                );
+                RemoteError::Server(ServerReason::SftpFailed)
+            }
         },
         SftpError::Timeout => RemoteError::Timeout,
         SftpError::IO(_) => RemoteError::Lost,
-        other => RemoteError::Server(other.to_string()),
+        other => {
+            log::warn!("sftp failed: {other}");
+            RemoteError::Server(ServerReason::SftpFailed)
+        }
     }
 }
 
 async fn sign_in(handle: &mut Handle<Client>, user: &str, auth: &SshAuth) -> RemoteResult<()> {
     if let Some(path) = &auth.key_file {
+        let text = std::fs::read_to_string(path).unwrap_or_default();
+        if let Some(rsa) = RsaKey::from_pem(&text) {
+            return rsa_sign_in(handle, user, &rsa?).await;
+        }
         let key = match russh::keys::load_secret_key(path, auth.secret.as_deref()) {
             Ok(key) => key,
             Err(russh::keys::Error::KeyIsEncrypted) if auth.secret.is_none() => {
                 return Err(RemoteError::NeedsLogin);
             }
             Err(russh::keys::Error::KeyIsEncrypted) => return Err(RemoteError::LoginFailed),
-            Err(err) => return Err(RemoteError::BadKey(err.to_string())),
+            Err(err) => {
+                log::warn!("key file could not be read: {err}");
+                return Err(RemoteError::BadKey(BadKeyReason::Invalid));
+            }
         };
-        let hash = handle_rsa_hash(handle).await;
-        let key = PrivateKeyWithHashAlg::new(Arc::new(key), hash);
+        if let Some(rsa) = RsaKey::from_openssh(&key) {
+            return rsa_sign_in(handle, user, &rsa?).await;
+        }
+        let key = PrivateKeyWithHashAlg::new(Arc::new(key), None);
         let result = handle
             .authenticate_publickey(user, key)
             .await
@@ -244,13 +297,22 @@ async fn sign_in(handle: &mut Handle<Client>, user: &str, auth: &SshAuth) -> Rem
     Err(RemoteError::NeedsLogin)
 }
 
-async fn handle_rsa_hash(handle: &Handle<Client>) -> Option<HashAlg> {
-    handle
-        .best_supported_rsa_hash()
-        .await
-        .ok()
-        .flatten()
-        .flatten()
+/// Signs in with an RSA key file, with each hash the server may take.
+async fn rsa_sign_in(handle: &mut Handle<Client>, user: &str, key: &RsaKey) -> RemoteResult<()> {
+    // SHA-1 (`None`) isn't signed with: a server that takes nothing newer refuses the key.
+    for hash in rsa_hashes(handle).await.iter().flatten() {
+        let result = handle
+            .authenticate_publickey_with(user, key.public().clone(), Some(*hash), &mut &*key)
+            .await?;
+        if result.success() {
+            return Ok(());
+        }
+    }
+    Err(RemoteError::LoginFailed)
+}
+
+async fn rsa_hashes(handle: &Handle<Client>) -> &'static [Option<HashAlg>] {
+    rsa_key::hashes(handle.best_supported_rsa_hash().await.ok().flatten())
 }
 
 /// Most keys tried from an agent (servers drop the connection after a few failures).
@@ -274,12 +336,17 @@ async fn agent_sign_in(handle: &mut Handle<Client>, user: &str) -> bool {
     false
 }
 
+/// Tries the keys of the SSH agent `SSH_AUTH_SOCK` names (ssh-agent, GNOME Keyring, KeePassXC...).
 #[cfg(not(windows))]
-async fn agent_sign_in(_: &mut Handle<Client>, _: &str) -> bool {
-    false
+async fn agent_sign_in(handle: &mut Handle<Client>, user: &str) -> bool {
+    use russh::keys::agent::client::AgentClient;
+    let connect = tokio::time::timeout(Duration::from_secs(3), AgentClient::connect_env());
+    match connect.await {
+        Ok(Ok(mut agent)) => try_agent(handle, user, &mut agent).await,
+        _ => false,
+    }
 }
 
-#[cfg(windows)]
 async fn try_agent<S>(
     handle: &mut Handle<Client>,
     user: &str,
@@ -294,11 +361,21 @@ where
     else {
         return false;
     };
-    let hash = handle_rsa_hash(handle).await;
-    for identity in identities.into_iter().take(AGENT_MAX_KEYS) {
-        let AgentIdentity::PublicKey { key, .. } = identity else {
-            continue;
-        };
+    let keys: Vec<PublicKey> = identities
+        .into_iter()
+        .filter_map(|identity| match identity {
+            AgentIdentity::PublicKey { key, .. } => Some(key),
+            AgentIdentity::Certificate { .. } => None,
+        })
+        .collect();
+    // Every key once, then the RSA ones with what else the server may take.
+    let hashes = rsa_hashes(handle).await;
+    let tries = hashes.iter().enumerate().flat_map(|(ix, &hash)| {
+        keys.iter()
+            .filter(move |key| ix == 0 || rsa_key::is_rsa(key))
+            .map(move |key| (key.clone(), hash))
+    });
+    for (key, hash) in tries.take(AGENT_MAX_KEYS) {
         if let Ok(result) = handle
             .authenticate_publickey_with(user, key, hash, agent)
             .await
@@ -335,17 +412,25 @@ fn entry_of(
 }
 
 impl SftpConn {
-    /// Lists a folder. Symlinks are followed once to tell folders from files.
+    /// Lists a folder. Symlinks are followed once to tell folders from files, up to
+    /// [`MAX_LINK_FOLLOWS`] of them: each is a round trip, and a folder of nothing but
+    /// links on a slow connection would otherwise run into the operation timeout and
+    /// list nothing at all. Past that, links list as links.
     pub(crate) async fn list(&self, path: &str) -> RemoteResult<Vec<Entry>> {
         let dir = self.sftp.read_dir(path).await.map_err(sftp_error)?;
         let mut out = Vec::new();
+        let mut followed = 0;
         for item in dir {
             let name = item.file_name();
             if name == "." || name == ".." {
                 continue;
             }
+            if out.len() >= MAX_LIST_ITEMS {
+                return Err(RemoteError::Server(ServerReason::TooManyItems));
+            }
             let meta = item.metadata();
-            let link_is_dir = if meta.file_type().is_symlink() {
+            let link_is_dir = if meta.file_type().is_symlink() && followed < MAX_LINK_FOLLOWS {
+                followed += 1;
                 self.sftp
                     .metadata(item.path())
                     .await
@@ -397,8 +482,43 @@ impl SftpConn {
         self.sftp.create_dir(path).await.map_err(sftp_error)
     }
 
+    /// Renames without replacing. SFTP's rename overwrites an existing target on common
+    /// servers and there is no rename-that-refuses, so a regular file goes through the
+    /// `hardlink@openssh.com` extension where the server offers it: linking refuses an
+    /// existing target atomically, and removing the old name finishes the rename. Folders
+    /// and links (which can't be hard-linked) and servers without the extension fall back
+    /// to checking the target first — a check that fails (no permission, a dropped
+    /// connection) is an error, never "nothing there", but a target created between the
+    /// check and the rename can still be replaced on that path.
     pub(crate) async fn rename(&self, from: &str, to: &str) -> RemoteResult<()> {
-        if self.sftp.try_exists(to).await.unwrap_or(false) {
+        let meta = self.sftp.symlink_metadata(from).await.map_err(sftp_error)?;
+        let kind = meta.file_type();
+        if !kind.is_dir() && !kind.is_symlink() {
+            match self.sftp.hardlink(from, to).await {
+                // Linked: the target didn't exist a moment ago and now holds the file.
+                Ok(true) => {
+                    if let Err(err) = self.sftp.remove_file(from).await {
+                        // Both names exist; take the new one back rather than leave a
+                        // duplicate the user didn't ask for. If that fails too, the
+                        // original error stands and nothing was lost either way.
+                        let _ = self.sftp.remove_file(to).await;
+                        return Err(sftp_error(err));
+                    }
+                    return Ok(());
+                }
+                // No hardlink extension: the checked rename below.
+                Ok(false) => {}
+                Err(err) => match link_failure(&err) {
+                    LinkFailure::Exists => return Err(RemoteError::Exists),
+                    LinkFailure::Refused => return Err(sftp_error(err)),
+                    // Cross-device, a filesystem without links, no permission to link:
+                    // the checked rename may still work, and its check catches a target
+                    // that turned out to exist after all.
+                    LinkFailure::FallBack => {}
+                },
+            }
+        }
+        if self.sftp.try_exists(to).await.map_err(sftp_error)? {
             return Err(RemoteError::Exists);
         }
         self.sftp.rename(from, to).await.map_err(sftp_error)
@@ -438,4 +558,40 @@ pub(crate) async fn read_chunk(
     buf: &mut [u8],
 ) -> RemoteResult<usize> {
     file.read(buf).await.map_err(lost)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use russh_sftp::protocol::Status;
+
+    fn status(code: StatusCode, message: &str) -> SftpError {
+        SftpError::Status(Status {
+            id: 0,
+            status_code: code,
+            error_message: message.to_owned(),
+            language_tag: String::new(),
+        })
+    }
+
+    #[test]
+    fn a_failed_hardlink_says_whether_to_fall_back() {
+        assert_eq!(
+            link_failure(&status(StatusCode::Failure, "File exists")),
+            LinkFailure::Exists
+        );
+        assert_eq!(
+            link_failure(&status(StatusCode::Failure, "Invalid cross-device link")),
+            LinkFailure::FallBack
+        );
+        assert_eq!(
+            link_failure(&status(StatusCode::OpUnsupported, "")),
+            LinkFailure::FallBack
+        );
+        assert_eq!(
+            link_failure(&status(StatusCode::ConnectionLost, "")),
+            LinkFailure::Refused
+        );
+        assert_eq!(link_failure(&SftpError::Timeout), LinkFailure::Refused);
+    }
 }

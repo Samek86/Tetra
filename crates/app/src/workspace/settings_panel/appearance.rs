@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use arke_core::format::format_percent;
 use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, FocusHandle, Focusable as _, SharedString,
     Window, div, prelude::*, px, svg,
@@ -56,6 +57,7 @@ pub(super) fn theme(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement 
     row_over(
         Icon::Theme,
         t!("settings.theme"),
+        None,
         None,
         mode_tiles(p.s, focus, held(focus, p.window), THEME_TILE),
     )
@@ -139,7 +141,7 @@ pub(super) fn tint(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
     }
 }
 
-/// The tints: none, the accent's, the file list's, and each swatch color; a color set some other
+/// The tints: none, the accent's, the file list's, a white file list, and each swatch color; a color set some other
 /// way (the settings file) is listed too, so the current one always is.
 pub(super) fn tint_options(current: Tint) -> Vec<(Tint, Cow<'static, str>)> {
     let mut options = vec![
@@ -147,6 +149,9 @@ pub(super) fn tint_options(current: Tint) -> Vec<(Tint, Cow<'static, str>)> {
         (Tint::Accent, t!("tint.accent")),
         // The sidebar and top bar as the file list, for whoever reads best on it (#576).
         (Tint::Paper, t!("tint.paper")),
+        // The files area in pure white in the light theme, for whoever finds the near-white
+        // over the material gray.
+        (Tint::White, t!("tint.white")),
     ];
     options.extend(
         theme::ACCENT_PRESETS
@@ -162,12 +167,14 @@ pub(super) fn tint_options(current: Tint) -> Vec<(Tint, Cow<'static, str>)> {
 }
 
 /// Accent: a round swatch per color and Windows' own, as one radio group, then "Custom", which
-/// opens the hue strip and the code under them.
+/// opens the hue strip and the code under them. The current color's name is beside the title: at
+/// the end of the swatches it read as the name of the last one, "Custom" (#957).
 pub(super) fn accent(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
     row_over(
         Icon::Accent,
         t!("settings.accent"),
         Some(t!("settings.accent_desc")),
+        Some(accent_label(p.s.accent)),
         accent_body(p, cx),
     )
 }
@@ -198,7 +205,7 @@ pub(super) fn ui_scale(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyEleme
         None,
         choice(
             "ui-scale",
-            &theme::SCALES.map(|pct| (pct, Cow::Owned(format!("{pct}%")))),
+            &theme::SCALES.map(|pct| (pct, Cow::Owned(format_percent(f64::from(pct), 0)))),
             p.s.ui_scale,
             |st, v: u32| st.ui_scale = v,
             p.ui,
@@ -249,7 +256,7 @@ fn slider_w() -> gpui::Pixels {
 const HUE_STEP: f32 = 10.;
 const HUE_STEPS: usize = 36;
 
-/// Accent color for the hex input; defaults to Arke orange.
+/// Accent color for the hex input; defaults to Tetra teal.
 pub(super) fn accent_color(accent: Accent) -> u32 {
     chosen_accent(accent).unwrap_or(theme::ARKE_ACCENT)
 }
@@ -287,13 +294,13 @@ pub(super) fn tint_label(tint: Tint) -> String {
         Tint::None => t!("tint.none").into_owned(),
         Tint::Accent => t!("tint.accent").into_owned(),
         Tint::Paper => t!("tint.paper").into_owned(),
+        Tint::White => t!("tint.white").into_owned(),
         Tint::Color(color) => color_label(color),
     }
 }
 
-/// The accent's swatches (Arke orange, each preset, Windows' own) as one radio group, "Custom"
-/// beside them and the current color's name; the hue strip and code under them while "Custom"
-/// is open.
+/// The accent's swatches (Tetra teal, each preset, Windows' own) as one radio group, "Custom"
+/// beside them; the hue strip and code under them while "Custom" is open.
 fn accent_body(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
     let (page, window) = (p.panel, p.window);
     let current = p.s.accent;
@@ -359,14 +366,7 @@ fn accent_body(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
                 .items_center()
                 .gap(theme::s_8())
                 .child(swatches)
-                .child(custom_swatch(open, custom_accent(current), cx))
-                .child(
-                    div()
-                        .pl(theme::s_4())
-                        .text_size(theme::fs_12())
-                        .text_color(theme::text_muted())
-                        .child(accent_label(current)),
-                ),
+                .child(custom_swatch(open, custom_accent(current), cx)),
         )
         .when(open, |d| {
             d.child(custom_editor(&page.accent_input, window, cx))
@@ -453,7 +453,7 @@ fn font_card(s: &Settings, fonts: &std::rc::Rc<Vec<SharedString>>, ui: &Ui) -> A
             .enumerate()
             .map(|(ix, (_, name))| {
                 if ix == 0 {
-                    SharedString::from(theme::DEFAULT_UI_FONT)
+                    theme::default_ui_font()
                 } else {
                     SharedString::from(name.to_string())
                 }
@@ -737,7 +737,7 @@ fn background_body(
                             div()
                                 .w(crate::theme::scaled_px(40.))
                                 .text_color(theme::text_muted())
-                                .child(format!("{opacity}%")),
+                                .child(format_percent(f64::from(opacity), 0)),
                         ),
                 )
                 .child(
@@ -778,11 +778,18 @@ fn opacity_slider(value: u8, dragging: std::rc::Rc<std::cell::Cell<bool>>) -> An
             gpui::Role::Slider,
             t!("settings.background_opacity").into_owned(),
         )
-        .a11y_node(move |node| {
-            node.set_numeric_value(f64::from(value));
-            node.set_min_numeric_value(0.);
-            node.set_max_numeric_value(100.);
-            node.set_numeric_value_step(5.);
+        .a11y_slider_value(f64::from(value), 0., 100., 5., move |adjust, _, cx| {
+            let to = match adjust {
+                crate::a11y::SliderAdjust::Increment => value.saturating_add(5).min(100),
+                crate::a11y::SliderAdjust::Decrement => value.saturating_sub(5),
+                // A value a screen reader sets, clamped as the keys clamp theirs; NaN keeps
+                // the current value rather than jumping to an end.
+                crate::a11y::SliderAdjust::Set(set) if set.is_finite() => {
+                    set.round().clamp(0., 100.) as u8
+                }
+                crate::a11y::SliderAdjust::Set(_) => return,
+            };
+            set_backdrop_opacity(to, cx);
         })
         .key_stop()
         .rounded(theme::r_8())

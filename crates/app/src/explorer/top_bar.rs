@@ -21,7 +21,8 @@
 //! While it holds a query it stays the search; Esc in the empty box or Ctrl+L goes back to the
 //! path. Each pane of a split has its own.
 //!
-//! Pane row (the first row of each pane's paper): the pane badge, Up, and the path bar. What the
+//! Pane row (the first row of each pane's paper): the pane badge, Up, the path bar, and the
+//! × at its right end that closes the pane (or the tab, when it is the only pane). What the
 //! pane is filtered or searched for shows in the search box (its tokens and scope,
 //! `explorer/search_tokens.rs`), not here. The commands that used to follow the path bar are the
 //! title bar's menu. The item count and the selection's summary are in the status row along the
@@ -43,20 +44,49 @@ use super::scope::Scope;
 use super::{Explorer, ExplorerEvent, FocusFilter, GoUp};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
+use crate::chrome::ChromeExt as _;
 use crate::theme;
 use crate::workspace::TooltipBelowExt as _;
 
-/// The tab strip is drawn in the title bar (tabs on top, placed there): the window draws the
-/// title row, and the search is in each pane's path box.
+/// Set while this Tetra runs as administrator beside a desktop that doesn't (#955). It never
+/// becomes the resident Tetra, so every folder another program opens as administrator gets a window
+/// of its own: [`admin_mark`] says so.
+pub(crate) struct AdminAlone;
+
+impl gpui::Global for AdminAlone {}
+
+/// Windows' shield in the title row, which says on hover that Tetra runs as administrator and what
+/// that means.
+fn admin_mark() -> AnyElement {
+    let text = t!("title.admin");
+    div()
+        .id("admin-mark")
+        .debug_selector(|| "admin-mark".to_owned())
+        .a11y(gpui::Role::Image, text.to_string())
+        .relative()
+        .flex_none()
+        .size(theme::h_ctl())
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(crate::components::uac_shield(theme::icon()))
+        .tooltip_below(text.into_owned())
+        .into_any_element()
+}
+
+/// Tabs used to be drawn inside the title bar. Both horizontal places now use the same rows:
+/// the title bar, then the tab strip as its own row, then the bookmarks bar. The search stays
+/// in the title row.
 pub(crate) fn tabs_in_title_bar(cx: &gpui::App) -> bool {
     cx.try_global::<crate::settings::GlobalSettings>()
         .is_some_and(|g| tabs_in_title_bar_of(&g.0.read(cx).settings))
 }
 
-/// [`tabs_in_title_bar`] for `settings`.
+/// [`tabs_in_title_bar`] for `settings`. Always false: `TabStripPlace::TitleBar` renders as the
+/// own-row strip under the title, so the title bar stays a drag target.
 pub(crate) fn tabs_in_title_bar_of(settings: &crate::settings::Settings) -> bool {
-    settings.tab_layout == crate::settings::TabLayout::Horizontal
-        && settings.tab_strip_place == crate::settings::TabStripPlace::TitleBar
+    let _ = settings;
+    false
 }
 
 /// Where the active pane's path box was drawn last, and its pane bar. The pages with a search box
@@ -70,16 +100,48 @@ pub(crate) fn tabs_in_title_bar_of(settings: &crate::settings::Settings) -> bool
 pub(super) struct PathBoxSlot {
     pub(super) path: Rc<Cell<Bounds<Pixels>>>,
     bar: Rc<Cell<Bounds<Pixels>>>,
-    title: Rc<Cell<Option<(Pixels, Pixels)>>>,
+    title: Rc<Cell<Option<TitlePlace>>>,
 }
 
 impl gpui::Global for PathBoxSlot {}
 
+/// Where a folder tab drew its search box in the title row, and how wide the row and the window
+/// were then.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct TitlePlace {
+    /// From the row's start.
+    inset: Pixels,
+    width: Pixels,
+    row: Pixels,
+    window: Pixels,
+}
+
 /// Where a page's own title row puts its search box: as far into the row (from where the page's
 /// name starts) and as wide as a folder tab's search box was drawn last, so switching between
 /// them leaves it in place. `None` before a folder's title row was drawn.
-pub(crate) fn title_search_place(cx: &gpui::App) -> Option<(Pixels, Pixels)> {
-    cx.try_global::<PathBoxSlot>()?.title.get()
+///
+/// A window resized on a page since (maximized there) has a wider or narrower row than the
+/// folder's was: the box keeps to the right as the folder's would, at the width the folder's
+/// would have at rest, rather than stay where the old row had it.
+pub(crate) fn title_search_place(window: &Window, cx: &gpui::App) -> Option<(Pixels, Pixels)> {
+    let place = cx.try_global::<PathBoxSlot>()?.title.get()?;
+    Some(place.resized(window.viewport_size().width))
+}
+
+impl TitlePlace {
+    /// The place in a window `window` wide, the row wider or narrower by as much.
+    fn resized(self, window: Pixels) -> (Pixels, Pixels) {
+        let grown = window - self.window;
+        if grown == px(0.) {
+            return (self.inset, self.width);
+        }
+        let rest = |row: Pixels| (row * SEARCH_SHARE).clamp(search_rest_min(), search_rest_max());
+        let row = (self.row + grown).max(px(0.));
+        let at_rest = (self.width - rest(self.row)).abs() < px(0.5);
+        let width = if at_rest { rest(row) } else { self.width };
+        let inset = self.inset + grown - (width - self.width);
+        (inset.max(px(0.)), width)
+    }
 }
 
 /// How wide a page's name is drawn in its title row (strong, at the row's text size).
@@ -134,14 +196,14 @@ pub(crate) fn page_search_row(
         .children(end)
 }
 
-/// Share of the title row the search box takes at rest.
-const SEARCH_SHARE: f32 = 0.45;
-/// Narrowest and widest the search box rests at.
+/// Share of the title row the search box takes at rest. Half of the width it opens to.
+const SEARCH_SHARE: f32 = 0.225;
+/// Narrowest and widest the search box rests at, half of the size it opens to.
 fn search_rest_min() -> gpui::Pixels {
-    crate::theme::scaled_px(280.)
+    crate::theme::scaled_px(140.)
 }
 fn search_rest_max() -> gpui::Pixels {
-    crate::theme::scaled_px(600.)
+    crate::theme::scaled_px(300.)
 }
 /// A path bar narrower than this shows only "… › current folder" (no trailing ›, little blank
 /// end), so the current folder's name keeps some room. The selection's buttons fold into "⋯"
@@ -206,16 +268,19 @@ impl Explorer {
     }
 }
 
-/// What sits to the right of the search box: the gap before the window buttons, the operation
-/// button when `op` is its width, the buttons, and the gap after them.
+/// What sits to the right of the search box: the gap before the Settings gear, the gear, the
+/// gap before the window buttons, the operation button when `op` is its width, the buttons,
+/// and the gap after them.
 fn right_chrome(op: Pixels) -> Pixels {
     let buttons = theme::h_ctl() * 3. + theme::s_2() * 2.;
+    let gear = theme::h_ctl();
     let end = theme::s_8();
     let gap = theme::s_8();
+    let tail = gear + gap + buttons + end;
     if op > px(0.) {
-        gap + op + gap + buttons + end
+        gap + op + gap + tail
     } else {
-        gap + buttons + end
+        gap + tail
     }
 }
 
@@ -393,11 +458,18 @@ impl Explorer {
         self.top_row.placeholder_for = Some(key);
     }
 
-    /// The window's title row, drawn by the active pane (see the module docs). With tabs on top
-    /// it is the same; the tab strip goes under it.
+    /// The content's segment of the window title row, drawn by the active pane (see the module
+    /// docs). With tabs on top it is the same; the tab strip goes under it. `gear` is the
+    /// Settings gear ending the segment, with the window buttons after it; `None` while the
+    /// gear and buttons are the title row's last segment, over the right-hand bookmarks tree.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the title segment's plan, drag bands and caption in one place"
+    )]
     pub(crate) fn render_title_row(
         &mut self,
         title: &TitleLayout,
+        gear: Option<AnyElement>,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -410,11 +482,31 @@ impl Explorer {
         } else {
             px(0.)
         };
-        let chrome = right_chrome(op);
+        let admin = cx.has_global::<AdminAlone>();
+        let chrome = if gear.is_some() {
+            right_chrome(op) + if admin { theme::h_ctl() } else { px(0.) }
+        } else {
+            // The gear and window buttons are over the bookmarks tree: what follows the search
+            // here is the operation button, the shield and the drag gap before that segment.
+            let op_room = if op > px(0.) {
+                theme::s_8() + op
+            } else {
+                px(0.)
+            };
+            op_room + if admin { theme::h_ctl() } else { px(0.) } + theme::s_8()
+        };
         let rest = (row_w * SEARCH_SHARE).clamp(search_rest_min(), search_rest_max());
-        let plan =
-            super::title_menu::title_plan(row_w, chrome, state, rest, content, search_rest_min());
-        let menu_w = super::title_menu::menu_span(plan.shown, plan.overflow);
+        let items = super::title_menu::current_items(cx);
+        let plan = super::title_menu::title_plan(
+            &items,
+            row_w,
+            chrome,
+            state,
+            rest,
+            content,
+            search_rest_min(),
+        );
+        let menu_w = super::title_menu::menu_span(&items, plan.shown, plan.overflow);
         let room = if row_w > px(0.) {
             (row_w - chrome - menu_w).max(px(0.))
         } else {
@@ -428,21 +520,38 @@ impl Explorer {
         // the box's left, measured from this row's left, and its width.
         if row_w > px(0.) {
             let inset = (row_w - chrome - width).max(px(0.));
-            cx.default_global::<PathBoxSlot>()
-                .title
-                .set(Some((inset, width)));
+            let place = TitlePlace {
+                inset,
+                width,
+                row: row_w,
+                window: window.viewport_size().width,
+            };
+            cx.default_global::<PathBoxSlot>().title.set(Some(place));
         }
-        // The window buttons and the space after them, which the bands above and below the
-        // controls leave alone (maximized, the buttons reach up to the screen edge).
-        let caption_w = theme::h_ctl() * 3. + theme::s_2() * 2. + theme::s_8();
+        // The administrator's shield, the Settings gear, the gap before the window buttons,
+        // the buttons and the space after them. The bands above and below the controls leave
+        // that alone (maximized, the buttons reach up to the screen edge). With the gear and
+        // buttons over the bookmarks tree, the bands run this segment's whole width.
+        let caption_w = if gear.is_some() {
+            theme::h_ctl()
+                + theme::s_8()
+                + theme::h_ctl() * 3.
+                + theme::s_2() * 2.
+                + theme::s_8()
+                + if admin { theme::h_ctl() } else { px(0.) }
+        } else {
+            px(0.)
+        };
         let mut bar = div()
-            .id("title-row")
-            .debug_selector(|| "title-row".to_owned())
+            .id("title-content-row")
+            .debug_selector(|| "title-content-row".to_owned())
             .relative()
             .flex()
             .flex_none()
+            .w_full()
+            .min_w_0()
             .items_center()
-            .h(theme::h_bar())
+            .h_full()
             .child(measure(&title.row))
             .child(measure(&title.middle))
             .children(Self::title_drag_bands(caption_w, cx))
@@ -455,24 +564,42 @@ impl Explorer {
                 .child(Self::title_drag("search-gap", cx).w(theme::s_8()))
                 .child(measured(cell, op.into_any_element()));
         }
-        bar.child(
+        if admin {
+            bar = bar.child(admin_mark());
+        }
+        bar = bar.child(
             Self::title_drag("caption-lead", cx)
                 .debug_selector(|| "caption-lead".to_owned())
                 .w(theme::s_8()),
-        )
-        .child(super::view::buttons::caption_group(window))
-        .child(Self::title_drag("title-end", cx).w(theme::s_8()))
-        .into_any_element()
+        );
+        if let Some(gear) = gear {
+            bar = bar
+                .child(gear)
+                .child(Self::title_drag("settings-gap", cx).w(theme::s_8()))
+                .child(super::view::buttons::caption_group(window))
+                .child(
+                    Self::title_drag("title-end", cx)
+                        .debug_selector(|| "title-end".to_owned())
+                        .w(theme::s_8()),
+                );
+        }
+        bar.into_any_element()
     }
 
     /// The operations button (the progress ring and its list) for the window's own title row,
-    /// with the tab strip in the title bar (`workspace/title_bar.rs`); none without jobs.
+    /// with the tab strip in the title bar (`workspace/title_bar.rs`), and [`admin_mark`]; none
+    /// without jobs or the mark.
     pub(crate) fn render_title_ops(
         &self,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        self.render_op_center(window, cx)
+        let ops = self.render_op_center(window, cx);
+        if !cx.has_global::<AdminAlone>() {
+            return ops;
+        }
+        let both = div().flex().flex_none().items_center().gap(theme::s_2());
+        Some(both.children(ops).child(admin_mark()).into_any_element())
     }
 
     /// The search box with the pane's commands (it's drawn in the title row, outside the pane).
@@ -492,8 +619,8 @@ impl Explorer {
             .into_any_element()
     }
 
-    /// Empty title bar between controls: drags the window and maximizes on double click (the
-    /// system handles both through the caption hit test); right click opens the window menu.
+    /// Empty title bar between controls: drags the window and maximizes on double click
+    /// (`chrome::ChromeExt::caption_area`); right click opens the window menu.
     ///
     /// Only ever a sibling of controls: the system asks GPUI about the topmost window control
     /// area under the pointer, so a drag area around a control would take its clicks.
@@ -505,7 +632,7 @@ impl Explorer {
             .id(id)
             .flex_none()
             .h_full()
-            .window_control_area(gpui::WindowControlArea::Drag)
+            .caption_area(gpui::WindowControlArea::Drag)
             // Click on empty title bar space ends path editing (not consumed, so the window still
             // drags).
             .on_mouse_down(
@@ -529,6 +656,7 @@ impl Explorer {
         let band = (theme::h_bar() - theme::h_ctl()) / 2.;
         [
             Self::title_drag("title-band-top", cx)
+                .debug_selector(|| "title-band-top".to_owned())
                 .absolute()
                 .top_0()
                 .left_0()
@@ -591,6 +719,7 @@ impl Explorer {
             cx.listener(|this, _: &ClickEvent, w, cx| this.go_up(&GoUp, w, cx)),
         )
         .into_any_element();
+        let close = self.pane_close_button(cx);
         if self.toolbar.end() {
             window.request_animation_frame();
         }
@@ -636,7 +765,25 @@ impl Explorer {
                     .children(path_box.as_ref().map(measure))
                     .child(path),
             )
+            .child(close)
             .into_any_element()
+    }
+
+    /// The × fixed at the address bar's right end: closes this pane, or the tab when it
+    /// is the tab's only pane. A locked tab's last pane can't close, as with Ctrl+W.
+    fn pane_close_button(&self, cx: &mut Context<Self>) -> AnyElement {
+        super::ghost_button(
+            "pane-close",
+            Icon::Close,
+            self.pane.split || !self.pane.pinned,
+            if self.pane.split {
+                t!("pane.close")
+            } else {
+                t!("sidebar.close_tab")
+            },
+            cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(ExplorerEvent::ClosePane)),
+        )
+        .into_any_element()
     }
 
     /// The Home page's first row (#479), drawn by the workspace over this pane: the pane row's Up
@@ -689,6 +836,7 @@ impl Explorer {
             .children(row_lead)
             .child(up)
             .child(div().flex().flex_1().min_w(path_min()).h_full().child(path))
+            .child(self.pane_close_button(cx))
             .children(search.map(crate::page_filter::title_slot))
             .children(overlays);
         let row_slot = |row| div().flex_1().min_w_0().flex().flex_col().child(row);

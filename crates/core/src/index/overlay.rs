@@ -180,6 +180,9 @@ impl Overlay {
 
     /// Reads what [`Overlay::write_to`] saved (sequence numbers are reassigned).
     pub fn read_from(r: &mut impl Read) -> io::Result<Self> {
+        // A checkpoint holds at most a merge's worth of records (the service rebuilds past
+        // 100,000); far more than that is damage, refused before it is allocated path by path.
+        const MAX_RECORDS: usize = 1_000_000;
         fn u32_of(r: &mut impl Read) -> io::Result<usize> {
             let mut b = [0u8; 4];
             r.read_exact(&mut b)?;
@@ -202,7 +205,11 @@ impl Overlay {
             ))
         }
         let mut overlay = Self::default();
-        for _ in 0..u32_of(r)? {
+        let added = u32_of(r)?;
+        if added > MAX_RECORDS {
+            return Err(bad_format());
+        }
+        for _ in 0..added {
             let path = path_of(r)?;
             let mut flags = [0u8; 2];
             r.read_exact(&mut flags)?;
@@ -216,7 +223,11 @@ impl Overlay {
             };
             overlay.record(path, Some(seen));
         }
-        for _ in 0..u32_of(r)? {
+        let removed = u32_of(r)?;
+        if removed > MAX_RECORDS {
+            return Err(bad_format());
+        }
+        for _ in 0..removed {
             let path = path_of(r)?;
             overlay.record(path, None);
         }
@@ -352,8 +363,11 @@ impl Overlay {
                     path: path.clone(),
                     is_dir: info.is_dir,
                     size: info.size,
+                    // A recorded time is file data (a checkpoint's, a stat's): one too large
+                    // to represent reads as unknown instead of panicking the search.
                     modified: (info.modified != 0)
-                        .then(|| UNIX_EPOCH + Duration::from_secs(info.modified)),
+                        .then(|| UNIX_EPOCH.checked_add(Duration::from_secs(info.modified)))
+                        .flatten(),
                     score,
                     cloud: info.cloud,
                     attrs: info.attrs,

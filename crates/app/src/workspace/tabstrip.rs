@@ -66,41 +66,31 @@ pub(super) struct TitleCells {
 /// into the "All tabs" list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct TitleFold {
-    /// The Workspaces button, left of the tabs.
-    pub(super) workspaces: bool,
     /// "+", right after the tabs.
     pub(super) new_tab: bool,
 }
 
+impl TitleFold {
+    /// Both buttons keep their place: the "All tabs" list has the tabs alone (the strip on a
+    /// row of its own, the stack in the sidebar).
+    pub(super) const KEPT: Self = Self { new_tab: true };
+}
+
 /// What the title row keeps (`row` wide; `fixed`: its controls that always stay, the navigation
 /// group and the operations and window buttons, with the spaces between). The tabs give way
-/// first, down to nothing beside the "All tabs" button (`list`); then the Workspaces button
-/// (`workspaces`) and then "+" (`new_tab`) go into that list, so the drag area keeps `drag`.
-/// Before the row was laid out (`row` zero) everything stays.
+/// first, down to nothing beside the "All tabs" button (`list`); then "+" (`new_tab`) goes into
+/// that list, so the drag area keeps `drag`. Before the row was laid out (`row` zero) everything
+/// stays.
 pub(super) fn title_fold(
     row: Pixels,
     fixed: Pixels,
-    workspaces: Pixels,
     new_tab: Pixels,
     list: Pixels,
     drag: Pixels,
 ) -> TitleFold {
     let fits = |extra: Pixels| row <= Pixels::ZERO || fixed + list + drag + extra <= row;
-    if fits(workspaces + new_tab) {
-        TitleFold {
-            workspaces: true,
-            new_tab: true,
-        }
-    } else if fits(new_tab) {
-        TitleFold {
-            workspaces: false,
-            new_tab: true,
-        }
-    } else {
-        TitleFold {
-            workspaces: false,
-            new_tab: false,
-        }
+    TitleFold {
+        new_tab: fits(new_tab),
     }
 }
 
@@ -362,6 +352,42 @@ impl Workspace {
     pub(super) fn strip_close_shown(&self, ix: usize) -> bool {
         ix == self.active || self.strip.hovered.get() == Some(ix)
     }
+
+    /// A click on the strip's top edge (maximized, tabs in the title bar): the tab under the
+    /// pointer's column is opened, as a click on the tab itself (#1095).
+    pub(super) fn click_tab_column(
+        &mut self,
+        x: Pixels,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let places: Vec<(Pixels, Pixels)> = (0..self.tabs.len())
+            .map(|ix| {
+                self.strip
+                    .scroll
+                    .bounds_for_item(ix)
+                    .map_or((Pixels::ZERO, Pixels::ZERO), |b| (b.left(), b.right()))
+            })
+            .collect();
+        if let Some(ix) = tab_in_column(&places, x) {
+            self.activate(ix, window, cx);
+        }
+    }
+}
+
+/// How far the strip's tabs are stretched up to the screen's top edge when the window is
+/// maximized: the room above the tabs in the title row, which is the window's drag area otherwise
+/// (`title_bar.rs`). A tab on top is `h_row` tall, centered in the row.
+pub(super) fn top_edge_reach() -> Pixels {
+    ((theme::h_bar() - theme::h_row()) / 2.).max(Pixels::ZERO)
+}
+
+/// The tab whose column (its left and right, in the order of the tabs) holds `x`. A tab with no
+/// place yet (empty) holds nothing.
+fn tab_in_column(places: &[(Pixels, Pixels)], x: Pixels) -> Option<usize> {
+    places
+        .iter()
+        .position(|&(left, right)| left < right && left <= x && x < right)
 }
 
 #[cfg(test)]
@@ -399,6 +425,27 @@ mod tests {
     }
 
     #[test]
+    fn the_edge_click_finds_the_tab_in_its_column() {
+        let items = tabs(3, 100.);
+        assert_eq!(tab_in_column(&items, px(0.)), Some(0));
+        assert_eq!(tab_in_column(&items, px(99.)), Some(0));
+        assert_eq!(tab_in_column(&items, px(100.)), Some(1));
+        assert_eq!(tab_in_column(&items, px(299.)), Some(2));
+        assert_eq!(tab_in_column(&items, px(300.)), None, "after the last");
+        assert_eq!(tab_in_column(&items, px(-1.)), None, "before the first");
+        // A tab not laid out yet holds no column.
+        let unplaced = [(px(0.), px(0.)), (px(0.), px(80.))];
+        assert_eq!(tab_in_column(&unplaced, px(10.)), Some(1));
+    }
+
+    #[test]
+    fn the_tabs_reach_up_through_the_room_above_them() {
+        let reach = top_edge_reach();
+        assert!(reach > Pixels::ZERO, "the row is taller than a tab");
+        assert!(reach * 2. + theme::h_row() <= theme::h_bar() + px(0.5));
+    }
+
+    #[test]
     fn forward_brings_the_next_cut_off_tab_into_view() {
         // Ten 100 px tabs in a 350 px strip: 650 px of scroll.
         let items = tabs(10, 100.);
@@ -431,31 +478,15 @@ mod tests {
     /// the space around them (132), the list button (32) and the drag area (160).
     #[test]
     fn the_title_row_keeps_its_drag_area() {
-        let fold = |row: f32, nav: f32| {
-            title_fold(px(row), px(132. + nav), px(24.), px(32.), px(32.), px(160.))
-        };
-        let all = TitleFold {
-            workspaces: true,
-            new_tab: true,
-        };
+        let fold =
+            |row: f32, nav: f32| title_fold(px(row), px(132. + nav), px(32.), px(32.), px(160.));
+        let all = TitleFold { new_tab: true };
         // Navigation in the sidebar: room for everything (the tabs shrink beside them).
         assert_eq!(fold(472., 0.), all);
-        // The navigation group in the title bar too (three buttons, 100 px): the Workspaces
-        // button goes into the list first, then "+".
-        assert_eq!(
-            fold(472., 100.),
-            TitleFold {
-                workspaces: false,
-                new_tab: true,
-            }
-        );
-        assert_eq!(
-            fold(472., 134.),
-            TitleFold {
-                workspaces: false,
-                new_tab: false,
-            }
-        );
+        // The navigation group in the title bar too (three buttons, 100 px): "+" still fits.
+        assert_eq!(fold(472., 100.), all);
+        // Another 34 px and "+" goes into the list.
+        assert_eq!(fold(472., 134.), TitleFold { new_tab: false });
         // A wide window keeps them; one not laid out yet too.
         assert_eq!(fold(1252., 134.), all);
         assert_eq!(fold(0., 134.), all);

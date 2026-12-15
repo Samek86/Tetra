@@ -60,14 +60,143 @@ fn ui_code_uses_theme_tokens() {
 }
 
 /// i18n checks:
-/// 1. No hard-coded UI text (string literals with CJK characters); it belongs in `locales/*.yml`.
-///    Developer-facing text (comments, logs, assertions, panic messages) and tests are exempt.
+/// 1. No hard-coded UI text (string literals with CJK characters, or English sentences);
+///    it belongs in `locales/*.yml`. Developer-facing text (comments, logs, assertions,
+///    panic messages), tests, and the allow-listed protocol/diagnostic files are exempt.
 /// 2. Every locale key used in code, tests in `tests/` included, exists in the yml for every
 ///    language.
 #[test]
 #[expect(clippy::too_many_lines, reason = "checks every locale key in one pass")]
 fn ui_text_comes_from_locales() {
     use std::collections::{BTreeMap, BTreeSet};
+    // Files whose English sentences are not UI text: wire protocols and CLI output (English
+    // by design), diagnostics and bench reports, translation tables kept in code (notes'
+    // section titles, the index service description), and `Display` impls that only reach
+    // logs because the app re-words every variant with `t!()`. A new file belongs here only
+    // with a reason of one of those kinds; UI text belongs in `locales/*.yml`.
+    const ENGLISH_OK: &[&str] = &[
+        "app/api.rs",
+        "app/bookmarks.rs", // the previous-favorites group name in every language
+        "app/api_host.rs",
+        "app/global_search.rs", // integration API protocol
+        "app/crashlog.rs",
+        "app/legacy_tools.rs",
+        "app/workspace/report_page.rs",
+        "app/platform/windows/machine_class.rs",
+        "app/explorer/frame.rs",
+        "indexd/cli.rs",
+        "notes/lib.rs",
+        "indexd/install.rs", // translation tables in code
+        "platform/error.rs",
+        "platform/hotkey.rs",
+        "platform/http.rs",
+        "platform/windows.rs",
+        "formats/office.rs",
+        "app/external.rs",
+        "app/folder_views.rs",
+        "app/search_history.rs",
+        "app/shelf.rs",
+        "app/settings.rs",
+        "core/index_service.rs",
+        "core/folder_handler.rs",
+        "core/folder_handler/machine.rs",
+        "app/platform/windows/folder_handler.rs",
+        "app/thumb_host.rs",
+        "app/video_host.rs",
+        "app/update_route.rs",
+        "app/update_sig.rs",
+        "app/open_request.rs",
+        "app/onboarding.rs",
+        "app/uninstall.rs",
+        "app/update.rs",
+        "app/explorer/cloud.rs",
+        "app/explorer/fold.rs",
+        "app/explorer/sizes.rs",
+        "app/properties/count.rs",
+        "app/remote_shell.rs",
+        "core/dirsize.rs",
+        "core/index.rs",
+        "core/net.rs",
+        "core/pdf_text.rs",
+        "core/thumb_cache.rs",
+        "core/thumbs.rs",
+        "core/watches.rs",
+        "core/winfs.rs",
+        "core/archive.rs",
+        "core/archive/bsdtar.rs",
+        "core/archive/libarchive.rs",
+        "formats/raw.rs",
+        "ui/theme.rs",
+        "platform/shell_new.rs",
+        "platform/windows/devnotify.rs",
+        "platform/windows/e_hook.rs",
+        "platform/windows/external_pipe.rs",
+        "platform/windows/fast_recycle.rs",
+        "platform/windows/folder_visit.rs",
+        "platform/windows/hotkey.rs",
+        "platform/windows/inuse.rs",
+        "platform/windows/menu_parts.rs",
+        "platform/windows/net.rs",
+        "platform/windows/packaged.rs",
+        "platform/windows/redirection_guard.rs",
+        "platform/windows/registry.rs",
+        "platform/windows/shell_new.rs",
+        "platform/windows/video.rs",
+        "platform/windows/fileops/lazy_clipboard.rs",
+        "platform/windows/menu/stuck.rs",
+        "platform/windows/virtual_drop/reader.rs",
+        "app/platform/windows.rs",
+        "app/platform/windows/remote_clip.rs",
+        "remote/dav.rs",
+        "remote/rsa_key.rs",
+        "remote/live_tests.rs",
+        "remote/testing_dav.rs",
+        "indexd/client.rs",
+        "indexd/mft.rs",
+        "indexd/proto.rs",
+        "indexd/server.rs",
+        // Arke 0.13: the Linux port's logs, CLI and diagnostics, and new Windows
+        // diagnostic/log text, are English by design like the files above.
+        "app/explorer/preview/load.rs",
+        "app/platform/linux/admin.rs",
+        "app/platform/linux/shell.rs",
+        "app/platform/linux/takeover.rs",
+        "app/platform/unported.rs",
+        "app/platform/windows/folder_continue.rs",
+        "app/resident_service.rs",
+        "app/tray.rs",
+        "app/ui_stall.rs",
+        "app/workspace/report_page/diagnostics.rs",
+        "app/workspace/settings_panel/registry.rs", // settings search keywords
+        "formats/text.rs",
+        "indexd/linux/cli.rs",
+        "indexd/linux/client.rs",
+        "indexd/linux/install.rs",
+        "indexd/linux/privacy.rs",
+        "indexd/linux/server.rs",
+        "indexd/linux/service.rs",
+        "platform/linux/admin.rs",
+        "platform/linux/desktop_entry.rs",
+        "platform/linux/file_manager_service.rs",
+        "platform/linux/folder_handler.rs",
+        "platform/linux/http.rs",
+        "platform/linux/instance.rs",
+        "platform/linux/pdf.rs",
+        "platform/linux/secrets.rs",
+        "platform/linux/templates.rs",
+        "platform/linux/thumbnailer.rs",
+        "platform/linux/trash.rs",
+        "platform/op_summary.rs",
+        "platform/windows/app_id.rs",
+        "platform/windows/diagnostics.rs",
+        "platform/windows/fileops/drag.rs",
+        "platform/windows/fileops/engine.rs",
+        "platform/windows/folder_access.rs",
+        "platform/windows/icons.rs",
+        "platform/windows/pdf.rs",
+        "platform/windows/takeover.rs",
+        "platform/windows/virtual_drop.rs",
+    ];
     let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let is_cjk = |c: char| matches!(c, '\u{3000}'..='\u{9fff}' | '\u{ff00}'..='\u{ffef}');
     let dev_only = [
@@ -76,13 +205,42 @@ fn ui_text_comes_from_locales() {
         "assert!",
         "assert_eq!",
         "panic!",
+        "unreachable!",
         "expect(",
     ];
+    // An English sentence: at least three words once format placeholders are removed.
+    // Paths, markup, headers, commands and all-caps names are not sentences.
+    let english_sentence = |literal: &str| {
+        if literal.contains('\\')
+            || literal.starts_with(['<', '/', '%'])
+            || !literal.chars().any(|c| c.is_ascii_lowercase())
+        {
+            return false;
+        }
+        let mut plain = String::new();
+        let mut rest = literal;
+        while let Some(open) = rest.find('{') {
+            plain.push_str(&rest[..open]);
+            match rest[open..].find('}') {
+                Some(close) => rest = &rest[open + close + 1..],
+                None => break,
+            }
+        }
+        plain.push_str(rest);
+        plain
+            .split(|c: char| !c.is_ascii_alphabetic())
+            .filter(|w| w.len() >= 2)
+            .count()
+            >= 3
+            && plain.trim().contains(' ')
+    };
     let mut hardcoded = Vec::new();
     let mut used: BTreeSet<String> = BTreeSet::new();
     let mut defined: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
 
-    for krate in ["app", "core", "formats", "platform", "ui"] {
+    for krate in [
+        "app", "core", "formats", "platform", "ui", "remote", "indexd", "notes",
+    ] {
         let dir = crates.join(krate);
         for (name, path) in rust_sources(&dir.join("src")) {
             if name == "tests.rs" {
@@ -92,6 +250,7 @@ fn ui_text_comes_from_locales() {
             // includes a module's own `tests.rs` and `tests/` folder.
             let test_code = name.starts_with("tests/")
                 || name.ends_with("/tests.rs")
+                || name.ends_with("_tests.rs")
                 || name.contains("/tests/");
             let source = std::fs::read_to_string(&path).unwrap();
             let lines: Vec<&str> = source.lines().collect();
@@ -100,12 +259,14 @@ fn ui_text_comes_from_locales() {
             let mut counted_key_next = false;
             for (no, line) in lines.iter().enumerate() {
                 let trimmed = line.trim_start();
-                // A trailing `#[cfg(test)] mod tests` counts as test code.
+                // A trailing `#[cfg(test)] mod tests` counts as test code (attributes and
+                // visibility may sit between the cfg and the `mod`).
                 if trimmed.starts_with("#[cfg(")
                     && trimmed.contains("test")
-                    && lines
-                        .get(no + 1)
-                        .is_some_and(|l| l.trim_start().starts_with("mod "))
+                    && lines[no + 1..].iter().take(3).any(|l| {
+                        let l = l.trim_start();
+                        (l.starts_with("mod ") || l.contains(" mod ")) && l.contains("test")
+                    })
                 {
                     break;
                 }
@@ -127,8 +288,18 @@ fn ui_text_comes_from_locales() {
                     let after = &rest[start + 1..];
                     let Some(end) = after.find('"') else { break };
                     let literal = &after[..end];
-                    if !test_code && literal.chars().any(is_cjk) {
+                    let english_ok = ENGLISH_OK.contains(&format!("{krate}/{name}").as_str())
+                        || name.starts_with("bench")
+                        || line.contains("debug_selector");
+                    // The allow-listed files keep translation tables in code, CJK included.
+                    if !test_code && !english_ok && literal.chars().any(is_cjk) {
                         hardcoded.push(format!("{krate}/{name}:{} {literal}", no + 1));
+                    }
+                    if !test_code && !english_ok && english_sentence(literal) {
+                        hardcoded.push(format!(
+                            "{krate}/{name}:{} hard-coded English: {literal}",
+                            no + 1
+                        ));
                     }
                     // A key prefix ("op.", to match keys by) is no key.
                     let key_like = literal.contains('.')
@@ -142,9 +313,11 @@ fn ui_text_comes_from_locales() {
                     let counted = before.ends_with("tn!(")
                         || (counted_key_next && before.is_empty() && rest.len() == code.len());
                     let in_t = before.ends_with("t!(");
-                    let dynamic = ["op.", "type.", "place.", "drive."]
+                    // `settings.words_…` are the settings search's synonym keys, named in
+                    // the registry table rather than through `t!`.
+                    let dynamic = ["op.", "type.", "place.", "drive.", "settings.words_"]
                         .iter()
-                        .any(|p| literal.starts_with(p));
+                        .any(|p| literal.starts_with(p) && literal.len() > p.len());
                     if key_like && counted {
                         used.insert(format!("{literal}_one"));
                         used.insert(format!("{literal}_other"));
@@ -168,7 +341,7 @@ fn ui_text_comes_from_locales() {
         hardcoded.join("\n")
     );
     let languages: BTreeSet<String> = [
-        "en", "zh-TW", "zh-CN", "ja", "de", "es", "pt-BR", "ru", "fr", "ko",
+        "en", "zh-TW", "zh-CN", "ja", "de", "es", "pt-BR", "ru", "fr", "ko", "th",
     ]
     .iter()
     .map(|s| (*s).to_owned())
@@ -186,9 +359,11 @@ fn ui_text_comes_from_locales() {
         missing.is_empty(),
         "keys missing from the locale files (or missing a language): {missing:?}"
     );
+    // A counted message's Russian `_few` form is Russian-only by design (`plural.rs`):
+    // the other languages' `_other` already covers those counts.
     let incomplete: Vec<&String> = defined
         .iter()
-        .filter(|(_, langs)| !languages.is_subset(langs))
+        .filter(|(k, langs)| !k.ends_with("_few") && !languages.is_subset(langs))
         .map(|(k, _)| k)
         .collect();
     assert!(
@@ -274,15 +449,22 @@ fn code_stays_in_its_layer() {
 
 /// The controls that stay local ("file function"), each with why it isn't a component.
 const STAYS_LOCAL: &[&str] = &[
-    // The layout editor's choices of the pane bar's states: one stop of its own keyboard walk
-    // each (the editor takes every key), lit by its cursor, not focusable controls.
-    "workspace/edit_layout.rs chip",
+    // The title row's logo segment over the left favorites tree: a drag area with the mark
+    // in it, not a control.
+    "workspace/render.rs title_logo_segment",
     // The tab's pane count: a small accent square with a plain digit beside the name. Not a
     // Chip (nothing to dismiss, no icon), and both tab lists draw this one.
     "workspace/sidebar/tabs.rs pane_count_chip",
-    // A pane bar button as the layout editor draws it, a picture to drag (its handle is the
-    // editor's), never pressed.
-    "workspace/edit_layout.rs bar_button",
+    // Home's card glyph and label: parts of the card, drawn with the card's own ink.
+    "home.rs card_glyph",
+    "home.rs quick_card_glyph",
+    "home.rs quick_card_label",
+    // The title-bar editor's cards: a picture to drag, not a Button. The pointer, the
+    // keyboard and screen readers are the editor's.
+    "workspace/toolbar_edit.rs bar_card",
+    "workspace/toolbar_edit.rs sep_card",
+    "workspace/toolbar_edit.rs palette_card",
+    "workspace/toolbar_edit.rs separator_card",
     // Not a switch control: a text field row for the message sent on a selection change (the
     // external previewer's "Switch" line), drawn with the same command field as its neighbours.
     "workspace/settings_panel/files.rs external_preview_switch",
@@ -300,7 +482,6 @@ const STAYS_LOCAL: &[&str] = &[
     // folder's and the selection's buttons): the controls inside are Button, Toggle and
     // IconButton.
     "explorer/compare.rs render_compare_chip",
-    "explorer/bar_layout.rs edit_layout_button",
     // Named like a control, but only lays out a version's highlight cards in What's new (one
     // large, the others under it); `highlight_view` draws each card.
     "workspace/whats_new_page.rs cards",
@@ -323,6 +504,7 @@ const STAYS_LOCAL: &[&str] = &[
     "explorer/op_view.rs undo_button",
     "explorer/op_view.rs redo_button",
     "explorer/op_view.rs pause_button",
+    "explorer/op_view.rs pause_job_button",
     // Names the › for screen readers and hands it to `chevron`, which draws an IconButton.
     "explorer/path_bar.rs chevron_button",
     // A slide of a presentation, not a control.
@@ -340,6 +522,8 @@ const STAYS_LOCAL: &[&str] = &[
     "page_filter.rs scope_chip",
     // A list of failures in a toast, not a card component.
     "explorer/view/toasts.rs failure_list_card",
+    // Lays a toast's buttons out in a row; each is a components Button (`toast_button`).
+    "explorer/view/toasts.rs toast_buttons",
     // The window's buttons: the system takes their clicks (for maximize's snap layouts),
     // and maximized they reach the screen's edge and corner (`caption.rs`).
     "explorer/view/buttons.rs caption_buttons",
@@ -359,10 +543,16 @@ const STAYS_LOCAL: &[&str] = &[
     "properties/cards.rs security_card",
     "properties/cards.rs space_card",
     "properties/cards.rs space_card_counting",
-    // Navigation rows at the sidebar's foot (Home, Settings): a sidebar row's look, with the
-    // current place's selection.
+    // Navigation row at the sidebar's top (Home): a sidebar row's look, with the current
+    // place's selection. Settings is the title bar's gear.
     "workspace/home_page.rs render_home_button",
-    "workspace/settings_panel.rs render_settings_button",
+    // The bookmarks bar's chips are that bar's own row, not a chip control used elsewhere.
+    "workspace/bookmarks_bar.rs bar_chip",
+    "workspace/bookmarks_bar.rs overflow_chip",
+    // The icon inside a bookmarks chip: the chip is the control, this is its svg.
+    "workspace/bookmarks_bar.rs chip_icon",
+    // "+" under the last vertical tab: a full-width pill, not an icon button.
+    "workspace/sidebar/tabs.rs new_tab_button",
     // The collapsed sidebar's rail: square buttons the rail's width, named on hover.
     "workspace/rail.rs rail_button",
     "workspace/rail.rs sidebar_toggle",
@@ -385,6 +575,16 @@ const STAYS_LOCAL: &[&str] = &[
     "workspace/tabstrip.rs strip_scroll_button",
     // The bubble every tooltip draws in: a tooltip, not a control.
     "workspace/tooltips.rs tooltip_card",
+    // The search panel's tag chips: a color dot, the tag's name and a check, read as a
+    // checkbox in the panel's own cursor model; no component carries a tag's color.
+    "explorer/filters.rs render_tag_chip",
+    // The pane's fixed close button at the address bar's right end: a plain × whose
+    // tooltip and enabled state follow the pane count, drawn in the bar's own row.
+    "explorer/top_bar.rs pane_close_button",
+    // A slice of the full-width title row (logo, drag area, gear and caption buttons
+    // placed over the column below), not a segmented control.
+    "workspace/rail.rs render_title_segment",
+    "workspace/settings_panel.rs render_title_segment",
 ];
 /// What drawing through a component looks like in a function's body.
 const COMPONENTS: &[&str] = &[
@@ -687,6 +887,19 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "the crash log writer's queue; never drawn",
     ),
     (
+        "dialog_jump.rs CAPTURING",
+        "shortcut recording asks the watcher to drop Ctrl+Alt+G; nothing draws it",
+    ),
+    (
+        "dialog_jump.rs SESSION",
+        "the dialog-jump watcher; nothing draws it",
+    ),
+    (
+        "excel.rs CHOICES",
+        "the tidy dialog's four checkboxes for this process; the dialog copies them when it \
+         opens and writes them when it is confirmed, and nothing draws from the static",
+    ),
+    (
         "explorer.rs CLAIMED",
         "cold-start timing logged once; never drawn",
     ),
@@ -701,6 +914,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
     ("explorer/dnd.rs DRAG_ID", "id counter; never drawn"),
     ("explorer/dnd/hold.rs NEXT", "id counter; never drawn"),
     ("explorer/menu/archive.rs NEXT", "id counter; never drawn"),
+    (
+        "explorer/menu/windows_menu.rs EVERY_FILE",
+        "which packaged commands the classic menu brings, learned from each; never drawn",
+    ),
     (
         "explorer/menu/windows_menu.rs WINDOWS_OWN",
         "what Windows calls its \"New\" and \"Open with\", learned to filter the Windows menu; \
@@ -727,9 +944,19 @@ const SHARED_STATE: &[(&str, &str)] = &[
     ),
     ("external.rs NEXT", "id counter for list files; never drawn"),
     (
+        "locked_drives.rs LOCKED",
+        "drawn as the lock on drive icons; every change is followed by cx.notify() \
+         (LockedDrivesChanged, DriveLocked, DriveUnlocked)",
+    ),
+    (
+        "net_space.rs SLOW",
+        "network drives whose free-space read is still running, so it isn't started twice; \
+         never drawn (the spaces reach the sidebar through the pane's events)",
+    ),
+    (
         "layout/marks.rs MARKS",
-        "where the layout editor's items were drawn, set only while it is open; a change \
-         redraws the window it is open in",
+        "kept so the layout-editor check stays a runtime read; nothing sets it now that the \
+         editor is gone",
     ),
     (
         "explorer/ops.rs NEXT_FLASH",
@@ -754,16 +981,15 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "whether the visit history ranks searches, for the integration API's search (#432); \
          never drawn",
     ),
-    (
-        "layout/marks.rs BAR_ROOM",
-        "how tall the layout editor's own pane bar was drawn, read only while it is open; a \
-         change redraws the window",
-    ),
     ("external.rs SID", "the user's SID, read once; never drawn"),
     ("frame_probe.rs PROBE", "frame timing log; never drawn"),
     (
         "global_search.rs FOLDERS",
         "known folders for ranking, read once",
+    ),
+    (
+        "global_search.rs FROM_CONFIG",
+        "whether this is NixOS, read once; doesn't change while Arke runs",
     ),
     (
         "global_search.rs LOCAL_SERVICE",
@@ -782,12 +1008,25 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "design files without a thumbnail; read when loading, not while drawing",
     ),
     (
+        "media.rs ASK_WINDOWS",
+        "images and PDFs Windows makes the thumbnail of; the failed load that adds one redraws",
+    ),
+    (
+        "media.rs CLOUD_NONE",
+        "online-only files with no cloud thumbnail; the failed load that adds one redraws",
+    ),
+    (
         "media.rs PER_FILE_ICONS",
         "icon lookup cache; an answer calls the probe's `changed`, which redraws",
     ),
     (
         "media.rs PROBE",
         "the icon probe thread's queue; never drawn",
+    ),
+    (
+        "media.rs PREVIEW_IMAGES",
+        "which decoded images are a photo's EXIF preview; changes with the media store's images, \
+         whose events redraw the views that draw them",
     ),
     (
         "layout.rs ORDERS",
@@ -807,18 +1046,95 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "a write in progress; never drawn",
     ),
     (
+        "finish_first.rs TABLESS",
+        "where operations report once their tab closed; set once, never drawn",
+    ),
+    (
         "op_queue.rs QUEUE",
         "file operation queues; views draw the OpCenter global",
+    ),
+    (
+        "platform/linux/clipboard.rs JOBS",
+        "the clipboard's channel to the UI thread; set once, never drawn",
+    ),
+    (
+        "platform/linux/clipboard.rs LOOK_ASKED",
+        "a look at the clipboard is queued; never drawn",
+    ),
+    (
+        "platform/linux/clipboard.rs SNAPSHOT",
+        "what the clipboard offers, for Paste rows; a change refreshes the windows \
+         (`platform/linux/clipboard.rs`)",
+    ),
+    (
+        "platform/linux/clipboard.rs UI_THREAD",
+        "the UI thread's id; set once, never drawn",
+    ),
+    (
+        "platform/linux/icons.rs MENU_ICON_PX",
+        "the size More options' icons are made at, read when they are made; never drawn",
+    ),
+    (
+        "platform/linux/instance.rs ACTIVATION_TOKEN",
+        "the token of the request being served, handed to GPUI; never drawn",
+    ),
+    (
+        "platform/linux/shell.rs ACTIONS",
+        "other file managers' actions, read when a menu is built; never drawn",
+    ),
+    (
+        "platform/linux/shell.rs NEXT_SESSION",
+        "id counter; never drawn",
+    ),
+    (
+        "platform/linux/shell.rs SESSIONS",
+        "what More options' rows start; never drawn",
+    ),
+    (
+        "platform/linux/shell.rs STARTED",
+        "start-once guard; never drawn",
+    ),
+    (
+        "platform/linux/sys.rs HANDLER",
+        "the crash handler, set once at start; never drawn",
+    ),
+    (
+        "platform/linux/sys.rs POINTS",
+        "the mount table a drag compares volumes by, read again every two seconds; never drawn",
+    ),
+    (
+        "platform/linux/sys.rs READING",
+        "a read of the desktop's settings is under way; never drawn",
+    ),
+    (
+        "platform/linux/sys.rs READ",
+        "the desktop's fonts were read once; never drawn",
+    ),
+    (
+        "platform/linux/takeover.rs LAST_CALL",
+        "idle timer of an Arke that only passes calls on; never drawn",
+    ),
+    (
+        "platform/linux/takeover.rs OWN_NAME",
+        "the channel to the thread that holds the bus name; set once, never drawn",
     ),
     (
         "platform/windows.rs IDENTITY",
         "the taskbar identity, read once",
     ),
     ("platform/windows.rs LAST", "log-once guard; never drawn"),
+    (
+        "platform/windows.rs ROOTS",
+        "OneDrive's sync roots for the thumbnail thread, read again every five minutes; never drawn",
+    ),
     ("platform/windows.rs LOGGED", "log-once guard; never drawn"),
     (
         "platform/windows.rs UNELEVATED",
         "whether Arke runs elevated, read once",
+    ),
+    (
+        "platform/windows/dialog_jump.rs STATE",
+        "the watcher thread's foreground hook and hotkey; never drawn",
     ),
     (
         "platform/windows/folder_com.rs LAST_CALL_MS",
@@ -851,6 +1167,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
     (
         "platform/windows/remote_clip.rs PLACED",
         "clipboard ownership check; never drawn",
+    ),
+    (
+        "ui_font.rs DONE",
+        "the bundled font is registered once; nothing draws this flag",
     ),
     (
         "prefs.rs FULL_DATES",
@@ -910,6 +1230,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
     ),
     (
         "prefs.rs SHOW_SIZE",
+        "display preference: set only in prefs::apply, which bumps prefs::Revision",
+    ),
+    (
+        "prefs.rs SHOW_TAGS",
         "display preference: set only in prefs::apply, which bumps prefs::Revision",
     ),
     (
@@ -989,6 +1313,22 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "shell helper process: who serves menus; never drawn",
     ),
     (
+        "shell_host/again.rs READ",
+        "shell helper process: what open menus were read from; never drawn",
+    ),
+    (
+        "texts.rs LINUX",
+        "which keys have a Linux wording, worked out once; never changes",
+    ),
+    (
+        "texts.rs PLACES",
+        "where each text is, unpacked once; never changes",
+    ),
+    (
+        "texts.rs TABLES",
+        "a language's texts, unpacked once; never change",
+    ),
+    (
         "thumb_host.rs PDF_NEXT",
         "thumbnail helper process: which to wait for; never drawn",
     ),
@@ -1038,12 +1378,22 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "video helper process: retry back-off; never drawn",
     ),
     (
+        "video_host.rs INSTALLED",
+        "whether Linux's video host program is installed, read once; never drawn (Quick Look \
+         asks when it opens a video)",
+    ),
+    (
         "video_host.rs NEXT_SESSION",
         "video helper process: id counter; never drawn",
     ),
     (
         "video_host.rs SPARE",
         "video helper process handle; never drawn",
+    ),
+    (
+        "video_host.rs UNAVAILABLE",
+        "a video host found GStreamer missing; never drawn (Quick Look asks when it opens a \
+         video)",
     ),
     (
         "workspace/requests.rs EARLY_MARKS",
@@ -1092,6 +1442,11 @@ const SHARED_STATE: &[(&str, &str)] = &[
     (
         "workspace/settings_panel/search.rs REVEAL",
         "set by the Settings page's own handlers, which notify it",
+    ),
+    (
+        "workspace/grain.rs TILE_CACHE",
+        "the frame's grain tile for the frame color drawn; the color comes from the theme, which \
+         redraws the window, and the tile is only made again for it",
     ),
     ("workspace/tabdrag.rs NEXT", "id counter; never drawn"),
     (
@@ -1143,6 +1498,23 @@ fn shared_state_is_listed() {
 /// refreshed anyway. Keys are `path Type`.
 const NOT_DRAWN: &[(&str, &str)] = &[
     (
+        "file_icons.rs Drawn",
+        "type icons already drawn, filled in as a view draws; the same look always gives the \
+         same picture",
+    ),
+    (
+        "quick_access.rs DefaultFolders",
+        "set as the places are read and read by the Favorites heading's menu as it opens",
+    ),
+    (
+        "finish_first.rs Waiting",
+        "a quit waiting for file operations; nothing draws from it",
+    ),
+    (
+        "explorer/top_bar.rs AdminAlone",
+        "set before the first window opens, if at all, and never changed",
+    ),
+    (
         "open_request.rs RecentRequests",
         "counts open requests that keep coming back (#913); nothing draws from it",
     ),
@@ -1160,6 +1532,11 @@ const NOT_DRAWN: &[(&str, &str)] = &[
         "recycle_bin.rs BinCut",
         "the bin items cut to the clipboard; the page that cut them notifies when it changes, \
          and the clipboard sequence decides whether it still holds",
+    ),
+    (
+        "explorer/preview.rs ExternalLook",
+        "what the external preview program was last told; no view draws from it, the panes \
+         read it only when Space or a selection change sends the next word",
     ),
     (
         "explorer/top_bar.rs PathBoxSlot",
@@ -1181,6 +1558,14 @@ const NOT_DRAWN: &[(&str, &str)] = &[
     (
         "explorer/dnd.rs EdgeScrolling",
         "an edge scroll running; never drawn",
+    ),
+    (
+        "basket.rs OpenBasket",
+        "which basket window is open; the window draws the shelf store, not this handle",
+    ),
+    (
+        "rename_batch.rs OpenRename",
+        "which rename window is open; the window draws its own rows, not this handle",
     ),
     (
         "explorer/dnd.rs ListDragStart",
@@ -1224,10 +1609,6 @@ const NOT_DRAWN: &[(&str, &str)] = &[
         "when Quick Access was last read; never drawn",
     ),
     (
-        "saved_workspaces.rs GlobalWorkspaces",
-        "holds the WorkspaceStore entity, which views follow",
-    ),
-    (
         "search_history.rs GlobalHistory",
         "holds the SearchHistory entity, which views follow",
     ),
@@ -1242,6 +1623,14 @@ const NOT_DRAWN: &[(&str, &str)] = &[
     (
         "shelf.rs GlobalShelf",
         "holds the ShelfStore entity, which views follow",
+    ),
+    (
+        "tags.rs GlobalTags",
+        "holds the TagStore entity; panes copy its snapshot when redraw_explorers notifies them",
+    ),
+    (
+        "watch/store.rs GlobalWatch",
+        "holds the WatchStore entity, which the watch window follows",
     ),
     (
         "spring.rs SpringState",
@@ -1509,6 +1898,7 @@ const TEST_HOOKS: &[(&str, &str)] = &[
     ("app/explorer/dnd.rs drop_hover_for_test", INSIDE),
     ("app/explorer/dnd.rs on_row_mouse_down_for_test", OUTSIDE),
     ("app/explorer/filters.rs panel_geometry_for_test", DRAWN),
+    ("app/explorer/marquee.rs grid_left_for_test", DRAWN),
     ("app/explorer/marquee.rs header_offset_for_test", DRAWN),
     ("app/explorer/marquee.rs list_bounds_for_test", DRAWN),
     ("app/explorer/marquee.rs list_scroll_for_test", DRAWN),
@@ -1599,6 +1989,7 @@ const TEST_HOOKS: &[(&str, &str)] = &[
         REACHES,
     ),
     ("app/workspace/dialogs.rs net_dialog_for_test", REACHES),
+    ("app/workspace/dialogs.rs favorite_dialog_for_test", REACHES),
     // Asks as an extraction does, without a real encrypted archive to extract.
     ("app/workspace/dialogs.rs ask_password_for_test", REACHES),
     ("app/workspace/home_page.rs home_card_drag_for_test", MOTION),
@@ -1626,7 +2017,15 @@ const TEST_HOOKS: &[(&str, &str)] = &[
         "app/workspace/settings_panel.rs dropdown_placed_for_test",
         DRAWN,
     ),
+    (
+        "app/workspace/settings_panel.rs list_scroll_for_test",
+        DRAWN,
+    ),
     ("app/workspace/settings_panel.rs scroll_for_test", DRAWN),
+    (
+        "app/workspace/settings_panel.rs set_fonts_for_test",
+        SETS_UP,
+    ),
     (
         "app/workspace/settings_panel.rs settings_panel_for_test",
         REACHES,
@@ -1741,6 +2140,12 @@ const WINDOW_REFRESHES: &[(&str, usize, &str)] = &[
         "follow_settings.rs",
         2,
         "the language, and Windows' names for file types: every text drawn can change",
+    ),
+    (
+        "platform/linux/clipboard.rs",
+        1,
+        "another program's copy: GPUI tells no one, so a changed clipboard redraws the Paste rows \
+         of every window (SNAPSHOT, listed in SHARED_STATE)",
     ),
     (
         "workspace/pindrop.rs",

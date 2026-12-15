@@ -60,6 +60,8 @@ use crate::shell::WindowRef;
 use crate::shell::{Access, ItemFailure, OpOutcome, OpProgress, RecycledItem, Shell, ShellError};
 use crate::theme::{self, UiFont as _};
 
+mod admin;
+
 /// Permanent delete's name in the operation center and its toast (locale key)
 const PURGE_VERB: &str = "op.delete_permanently";
 
@@ -134,6 +136,9 @@ pub(crate) enum RecycleEvent {
     OpenFolder(PathBuf),
     /// Restore or permanent delete finished (drive capacity changed)
     Changed,
+    /// A question asked without the page (`RecycleBin::only_asks`) is over: what to say, if
+    /// anything, or what went wrong.
+    Asked(Result<Option<SharedString>, SharedString>),
 }
 
 /// A row of the context menu.
@@ -267,10 +272,16 @@ pub(crate) struct RecycleBin {
     list_bounds: Rc<Cell<Bounds<Pixels>>>,
     /// A row took the left press that is going to the list next: it starts no rectangle.
     row_pressed: bool,
+    /// A column divider being dragged: the column, where the pointer pressed and the column's
+    /// width then.
+    col_drag: Option<(crate::prefs::Col, Pixels, Pixels)>,
     ask: Option<Ask>,
     /// Empty or Restore all asked for from outside the page (the sidebar's row menu, #679) before
     /// the whole bin was listed: asked once it is, as the page's own buttons do.
     queued_ask: Option<Job>,
+    /// Not a page, only its question, over whatever the window shows (the sidebar's row menu,
+    /// #1057): nothing else is drawn, and it goes once that is over ([`RecycleEvent::Asked`]).
+    only_asks: bool,
     /// The tab the page is in: what a drag out of the page names as its source, so drops of the
     /// items are heard like any other file drag (#739).
     runner: Option<WeakEntity<Explorer>>,
@@ -299,6 +310,9 @@ pub(crate) struct RecycleBin {
     failure: Option<SharedString>,
     /// The keyboard's way to the error message (#795).
     failure_keys: FailureKeys,
+    /// Items a permanent delete was refused for lack of permission, asking to go on as
+    /// administrator (#1218).
+    admin: Option<admin::AdminAsk>,
     /// Listing request counter; what an older listing still sends is dropped
     serial: u32,
     /// The search box in the page's title row, and the filter it drives (#559).
@@ -486,12 +500,16 @@ impl RecycleBin {
         });
         let running = cx.observe_global::<Running>(|this: &mut Self, cx| {
             // Finished: show what is left.
-            if Self::busy(cx).is_none() {
+            if Self::busy(cx).is_none() && !this.only_asks {
                 this.reload(cx);
             }
             cx.notify();
         });
-        let changed = cx.observe_global::<BinChanged>(|this: &mut Self, cx| this.refresh(cx));
+        let changed = cx.observe_global::<BinChanged>(|this: &mut Self, cx| {
+            if !this.only_asks {
+                this.refresh(cx);
+            }
+        });
         let media = crate::media::MediaStore::existing(cx);
         let mut redraw = crate::redraw::follow(crate::redraw::Stores::PREFS, cx);
         if let Some(media) = &media {
@@ -518,8 +536,10 @@ impl RecycleBin {
             marquee: None,
             list_bounds: Rc::default(),
             row_pressed: false,
+            col_drag: None,
             ask: None,
             queued_ask: None,
+            only_asks: false,
             runner: None,
             ask_keys: AskKeys {
                 keys: ConfirmKeys::new(cx),
@@ -538,6 +558,7 @@ impl RecycleBin {
                 close: cx.focus_handle(),
                 take: false,
             },
+            admin: None,
             serial: 0,
             search,
             filter: ItemFilter::default(),
@@ -680,7 +701,9 @@ impl RecycleBin {
                 };
                 // What was listed stays, with the error in a toast; with nothing to show, the
                 // error shows in its place.
-                if self.items.is_empty() {
+                if self.only_asks {
+                    cx.emit(RecycleEvent::Asked(Err(why)));
+                } else if self.items.is_empty() {
                     self.error = Some(why);
                 } else {
                     self.failure = Some(why);
@@ -949,10 +972,15 @@ impl RecycleBin {
     /// list has it again, unless what ran put it somewhere else.
     fn sync_ask_keys(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let keys = &mut self.ask_keys;
-        if self.ask.is_some() {
+        if let Some(ask) = &self.ask {
             if !keys.taken {
                 keys.taken = true;
-                window.focus(&keys.keys.ok, cx);
+                // A permanent delete starts on Cancel, like a folder's (`confirm.rs`).
+                keys.keys.set_default(match ask.job {
+                    Job::Purge => ConfirmButton::Cancel,
+                    Job::Restore => ConfirmButton::Ok,
+                });
+                window.focus(keys.keys.default_focus(), cx);
             }
         } else if std::mem::take(&mut keys.taken)
             && (keys.keys.scope.contains_focused(window, cx) || window.focused(cx).is_none())
@@ -1225,19 +1253,11 @@ impl RecycleBin {
             let offset = self.scroll.0.borrow().base_handle.offset();
             let start = marquee.start + offset - origin;
             let end = marquee.current - origin;
-            out.push(
-                div()
-                    .absolute()
-                    .left(start.x.min(end.x))
-                    .top(start.y.min(end.y))
-                    .w((start.x - end.x).abs())
-                    .h((start.y - end.y).abs())
-                    .rounded(theme::r_4())
-                    .bg(theme::signal_wash())
-                    .border_1()
-                    .border_color(theme::signal_line())
-                    .into_any_element(),
-            );
+            out.extend(crate::explorer::marquee_box(
+                start,
+                end,
+                self.list_bounds.get().size,
+            ));
         }
         out
     }
@@ -1338,6 +1358,23 @@ impl RecycleBin {
         cx.notify();
     }
 
+    /// Asks about the whole bin without showing the page ([`Self::only_asks`]); the keyboard is in
+    /// `back`, what the window shows, until the question is up and after it.
+    pub(crate) fn ask_only(
+        shell: Arc<dyn Shell>,
+        job: Job,
+        back: FocusHandle,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let mut this = Self::new(shell, window, cx);
+        window.focus(&back, cx);
+        this.focus = back;
+        this.only_asks = true;
+        this.ask_whole(job, cx);
+        this
+    }
+
     /// Empty Recycle Bin or Restore all, asked for from outside the page (the sidebar's row
     /// menu, #679): asks as the page's own buttons do, once the whole bin is listed (those
     /// buttons wait for it too, since they act on all of it).
@@ -1354,6 +1391,10 @@ impl RecycleBin {
     fn ask_all(&mut self, job: Job, cx: &mut Context<Self>) {
         if self.whole_bin_offered(cx) {
             self.ask(job, self.items.clone(), true, cx);
+        } else if self.only_asks {
+            let empty = self.items.is_empty();
+            let empty = empty.then(|| t!("recycle.empty").into_owned().into());
+            cx.emit(RecycleEvent::Asked(Ok(empty)));
         }
     }
 
@@ -1432,11 +1473,20 @@ impl RecycleBin {
         }
         self.notice = None;
         self.failure = None;
+        self.admin = None;
+        // A permanent delete refused for lack of permission asks to go on as administrator
+        // (#1218); not when the page only asks for another one.
+        let asked = (job == Job::Purge && !self.only_asks).then(|| items.clone());
         let shell = Arc::clone(&self.shell);
         let owner = self.owner;
         let count = items.len();
         // Where each item was deleted from, to tell which of them a failed purge still holds.
         let origins: Vec<PathBuf> = items.iter().map(|i| i.from.join(&i.name)).collect();
+        let tag_items: Vec<(PathBuf, String)> = items
+            .iter()
+            .map(|i| (i.from.clone(), i.name.clone()))
+            .collect();
+        let tag_to = to.clone();
         let (center_job, progress) = if job == Job::Purge {
             let subject = items.first().map(|item| (item.name.clone(), count));
             let (id, progress) = OpCenter::begin(cx, PURGE_VERB, subject);
@@ -1466,6 +1516,12 @@ impl RecycleBin {
                 }
                 _ => None,
             };
+            let refused = match (&result, &asked) {
+                (Ok(Err(ShellError::Items { failed })), Some(asked)) => {
+                    Some((admin::refused(asked, failed), admin::only_refused(failed)))
+                }
+                _ => None,
+            };
             let result = match result {
                 Ok(result) => result.map_err(|e| e.to_string()),
                 // The thread died without an answer.
@@ -1477,35 +1533,12 @@ impl RecycleBin {
                 if let Some(id) = center_job {
                     OpCenter::finish(cx, id, PURGE_VERB, &result);
                 }
+                if matches!(result, Ok(OpOutcome::Done)) {
+                    crate::tags::note_bin(job == Job::Restore, &tag_items, tag_to.as_deref(), cx);
+                }
             });
             let _ = this.update(cx, |this, cx| {
-                this.notice = match &result {
-                    Ok(OpOutcome::Done) => Some(
-                        match job {
-                            Job::Restore => tn!("recycle.restored", count),
-                            Job::Purge => tn!("recycle.purged", count),
-                        }
-                        .into_owned()
-                        .into(),
-                    ),
-                    Ok(OpOutcome::Cancelled) => match job {
-                        Job::Purge => {
-                            Some(t!("ops.cancelled", op = t!(PURGE_VERB)).into_owned().into())
-                        }
-                        // The user canceled in the Windows dialog; no need to say it again.
-                        Job::Restore => None,
-                    },
-                    Err(_) if stopped => {
-                        Some(t!("ops.cancelled", op = t!(PURGE_VERB)).into_owned().into())
-                    }
-                    Err(_) => tally
-                        .filter(|&(deleted, _)| deleted > 0)
-                        .map(|(deleted, failed)| {
-                            tn!("recycle.purged_partial", deleted, failed = failed)
-                                .into_owned()
-                                .into()
-                        }),
-                };
+                this.notice = job_notice(job, count, &result, stopped, tally);
                 this.failure_keys.take = result.is_err();
                 this.failure = result.err().map(|why| {
                     if stopped {
@@ -1517,14 +1550,62 @@ impl RecycleBin {
                     };
                     t!("ops.failed", op = op, error = why).into_owned().into()
                 });
+                if let Some((refused, only)) = refused {
+                    this.ask_admin(refused, only);
+                }
                 this.selected.clear();
                 this.cursor = None;
-                this.reload(cx);
+                if this.only_asks {
+                    let said = match this.failure.take() {
+                        Some(why) => Err(why),
+                        None => Ok(this.notice.take()),
+                    };
+                    cx.emit(RecycleEvent::Asked(said));
+                } else {
+                    this.reload(cx);
+                }
                 cx.emit(RecycleEvent::Changed);
                 cx.notify();
             });
         })
         .detach();
+    }
+}
+
+/// What the page says once a restore or permanent delete of `count` items ended with `result`:
+/// done, cancelled (`stopped`: after some items failed), or how many went when some failed
+/// (`tally`, #899). `None` when the failure says it all, or a restore was cancelled in Windows'
+/// own dialog.
+fn job_notice(
+    job: Job,
+    count: usize,
+    result: &Result<OpOutcome, String>,
+    stopped: bool,
+    tally: Option<(usize, usize)>,
+) -> Option<SharedString> {
+    let cancelled = || Some(t!("ops.cancelled", op = t!(PURGE_VERB)).into_owned().into());
+    match result {
+        Ok(OpOutcome::Done) => Some(
+            match job {
+                Job::Restore => tn!("recycle.restored", count),
+                Job::Purge => tn!("recycle.purged", count),
+            }
+            .into_owned()
+            .into(),
+        ),
+        Ok(OpOutcome::Cancelled) => match job {
+            Job::Purge => cancelled(),
+            // The user canceled in the Windows dialog; no need to say it again.
+            Job::Restore => None,
+        },
+        Err(_) if stopped => cancelled(),
+        Err(_) => tally
+            .filter(|&(deleted, _)| deleted > 0)
+            .map(|(deleted, failed)| {
+                tn!("recycle.purged_partial", deleted, failed = failed)
+                    .into_owned()
+                    .into()
+            }),
     }
 }
 
@@ -1546,6 +1627,21 @@ fn purge_tally(origins: &[PathBuf], failed: &[ItemFailure]) -> (usize, usize) {
 impl Render for RecycleBin {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         crate::redraw::drawing(cx.entity_id());
+        if self.only_asks {
+            self.sync_ask_keys(window, cx);
+            // As big as the window, which the question is centered in.
+            return div()
+                .absolute()
+                .inset_0()
+                .children(self.render_ask(cx))
+                .into_any_element();
+        }
+        self.render_page(window, cx)
+    }
+}
+
+impl RecycleBin {
+    fn render_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         self.scale = window.scale_factor();
         // What the rows ask of the media cache this frame replaces what they asked before.
         if let Some(media) = &self.media {
@@ -1643,6 +1739,7 @@ impl Render for RecycleBin {
             .children(self.render_menu(window, cx))
             .children(self.render_menu_keys(cx))
             .children(self.render_ask(cx))
+            .into_any_element()
     }
 }
 
@@ -1721,6 +1818,7 @@ impl RecycleBin {
         } else {
             crate::op_center::ToastDelays::track(cx, "purge", false);
         }
+        toasts.extend(self.admin_card(cx));
         if let Some(failure) = &self.failure {
             toasts.push(
                 div()
@@ -1751,7 +1849,7 @@ impl RecycleBin {
                 .absolute()
                 .right(theme::s_16())
                 .bottom(theme::s_16())
-                .w(crate::theme::scaled_px(360.))
+                .w(crate::explorer::toast_width())
                 .flex()
                 .flex_col()
                 .gap(theme::s_8())
@@ -1872,7 +1970,7 @@ impl RecycleBin {
                 d.child(self.header_cell(
                     t!("recycle.col_from"),
                     Column::From,
-                    Some(theme::col_location()),
+                    Some(crate::prefs::width(crate::prefs::Col::Location)),
                     cx,
                 ))
             })
@@ -1915,6 +2013,7 @@ impl RecycleBin {
         let label: SharedString = label.to_string().into();
         let cell = div()
             .id(SharedString::from(format!("recycle-header-{column:?}")))
+            .debug_selector(move || format!("recycle-header-{column:?}"))
             .a11y_column_header(label.clone(), active.then_some(self.sort.1))
             .flex()
             .h_full()
@@ -1932,10 +2031,80 @@ impl RecycleBin {
                 this.set_sort(column, cx);
             }));
         match width {
-            Some(w) if column == Column::Size => cell.w(w).flex_none().justify_end(),
-            Some(w) => cell.w(w).flex_none(),
-            None => cell.flex_1().min_w_0(),
+            Some(w) => {
+                let cell = if column == Column::Size {
+                    cell.w(w).flex_none().justify_end()
+                } else {
+                    cell.w(w).flex_none()
+                };
+                // The same widths the Details view and the search results keep.
+                let resize = match column {
+                    Column::From => crate::prefs::Col::Location,
+                    Column::Deleted => crate::prefs::Col::Modified,
+                    Column::Size => crate::prefs::Col::Size,
+                    Column::Name => return cell.into_any_element(),
+                };
+                cell.relative()
+                    .child(self.column_resize_handle(resize, cx))
+                    .into_any_element()
+            }
+            None => cell.flex_1().min_w_0().into_any_element(),
         }
+    }
+
+    /// Divider in the gap before a column, on its left edge: the name takes what is left, so the
+    /// columns sit against the right edge and dragging it left widens the column. Like the Details
+    /// view's dividers; a double-click gives the column its default width back.
+    fn column_resize_handle(
+        &self,
+        col: crate::prefs::Col,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        use crate::splitter::{DragEnd, Look, Splitter};
+        // Columns are 12 px apart: the divider sits in the middle, 8 px wide for an easy grab.
+        let hit = div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .left(px(-10.))
+            .w(theme::scaled_px(8.))
+            .flex()
+            .justify_center();
+        let line = div()
+            .w(px(1.))
+            .h(theme::scaled_px(14.))
+            .my_auto()
+            .bg(theme::line());
+        let dragging = self.col_drag.is_some_and(|d| d.0 == col);
+        Splitter::new(
+            ("recycle-col-resize", col as usize),
+            gpui::CursorStyle::ResizeLeftRight,
+        )
+        .look(Look::Subtle)
+        .dragging(dragging)
+        .on_start(cx.listener(move |this, e: &MouseDownEvent, _, _| {
+            this.col_drag = Some((col, e.position.x, crate::prefs::width(col)));
+        }))
+        .on_double_click(cx.listener(move |_, _: &MouseDownEvent, _, cx| {
+            crate::prefs::set_width(col, None, cx);
+            crate::prefs::save_widths(cx);
+        }))
+        // The column's right edge stays put, its left edge follows the pointer.
+        .on_drag(cx.listener(move |this, e: &MouseMoveEvent, _, cx| {
+            if let Some((c, from, start)) = this.col_drag
+                && c == col
+            {
+                crate::prefs::set_width(col, Some(start + from - e.position.x), cx);
+                cx.notify();
+            }
+        }))
+        .on_end(cx.listener(|this, _: &DragEnd, _, cx| {
+            if this.col_drag.take().is_some() {
+                crate::prefs::save_widths(cx);
+                cx.notify();
+            }
+        }))
+        .render(hit, line)
     }
 
     #[expect(
@@ -2030,23 +2199,19 @@ impl RecycleBin {
                     )
                     .when(wide, |d| {
                         d.child(
-                            div()
-                                .w(theme::col_location())
-                                .flex_none()
-                                .overflow_hidden()
-                                .whitespace_nowrap()
-                                // Elide the start of long paths; the last folder is what matters.
-                                .text_ellipsis_start()
-                                .text_color(theme::text_muted())
-                                .child(SharedString::from(item.from.display().to_string())),
+                            // A long path loses its middle, as search results' Location does
+                            // (#625): the drive stays, and so does the folder it was in (#1218).
+                            crate::explorer::location_box(crate::prefs::width(
+                                crate::prefs::Col::Location,
+                            ))
+                            .text_color(theme::text_muted())
+                            .child(SharedString::from(item.from.display().to_string())),
                         )
                     })
                     .child(
-                        div()
-                            .w(crate::prefs::modified_width())
-                            .flex_none()
-                            .text_color(theme::text_muted())
-                            .child(deleted),
+                        // The file list's date cell: one line, ending in "…" when the column is
+                        // narrower than the date (#1304: it wrapped to two lines).
+                        crate::explorer::date_cell(deleted.into(), crate::prefs::modified_width()),
                     )
                     .child(
                         div()
@@ -2318,6 +2483,15 @@ impl RecycleBin {
     fn dismiss_ask(&mut self, cx: &mut Context<Self>) {
         if let Some(ask) = self.ask.take() {
             crate::motion::Leaving::start(self, ask, |this| &mut this.ask_closing, cx);
+            if self.only_asks {
+                // Once it has faded out.
+                cx.spawn(async move |this, cx| {
+                    let faded = Duration::from_millis(400);
+                    cx.background_executor().timer(faded).await;
+                    let _ = this.update(cx, |_, cx| cx.emit(RecycleEvent::Asked(Ok(None))));
+                })
+                .detach();
+            }
         }
         cx.notify();
     }
@@ -2502,17 +2676,20 @@ mod tests {
             .iter()
             .map(|n| PathBuf::from(r"C:\o").join(n))
             .collect();
-        let failure = |path: &str| {
+        // Joined rather than spelled out, so the separator is the system's.
+        let failure = |names: &[&str]| {
             ItemFailure::new(
-                PathBuf::from(path),
+                names
+                    .iter()
+                    .fold(PathBuf::from(r"C:\o"), |path, name| path.join(name)),
                 arke_core::failure::FailReason::StillBusy,
                 String::new(),
             )
         };
         let failed = [
-            failure(r"C:\o\b.txt"),
-            failure(r"C:\o\dir\x.txt"),
-            failure(r"C:\o\dir\y.txt"),
+            failure(&["b.txt"]),
+            failure(&["dir", "x.txt"]),
+            failure(&["dir", "y.txt"]),
         ];
         assert_eq!(purge_tally(&origins, &failed), (2, 2));
         assert_eq!(purge_tally(&origins, &[]), (4, 0));

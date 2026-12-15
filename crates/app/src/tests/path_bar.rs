@@ -17,6 +17,10 @@ pub(super) fn editing_path(cx: &mut VisualTestContext) -> bool {
 
 /// The folder levels the address bar shows, left to right, as a screen reader reads them (the
 /// links in it; the levels folded into "…" aren't among them).
+#[expect(
+    dead_code,
+    reason = "the title-bar path search no longer reads the crumbs"
+)]
 pub(super) fn crumbs(cx: &mut VisualTestContext) -> Vec<String> {
     screen::connect(cx);
     let screen = screen::Screen::read(cx);
@@ -32,6 +36,7 @@ pub(super) fn crumbs(cx: &mut VisualTestContext) -> Vec<String> {
 }
 
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn path_bar_expands_environment_variables(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_many(r"C:\home", 1);
@@ -51,6 +56,7 @@ fn path_bar_expands_environment_variables(cx: &mut TestAppContext) {
 /// Path bar autocomplete lists matching folders (not files); Down selects, Tab completes, Enter
 /// goes.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn path_bar_suggests_folders(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(
@@ -82,6 +88,7 @@ fn path_bar_suggests_folders(cx: &mut TestAppContext) {
 /// selected (network locations start with \). The path bar menu has copy address (unquoted), copy
 /// as path, edit address and clear history.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "UNC paths")]
 fn copy_as_path_and_the_path_bar_menu(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"\\nas\share", vec![file("a.txt", 1), file("b.txt", 1)]);
@@ -165,6 +172,7 @@ fn copy_as_path_and_the_path_bar_menu(cx: &mut TestAppContext) {
 /// Commands like cmd, powershell or `code .` typed in the path bar run in the current folder (like
 /// Explorer). A name matching a subfolder navigates into it instead.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn typing_a_command_in_the_path_bar_runs_it_here(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\p", vec![dir("docs"), file("a.txt", 1)]);
@@ -199,6 +207,7 @@ fn typing_a_command_in_the_path_bar_runs_it_here(cx: &mut TestAppContext) {
 /// `shell:` folder, a `::{CLSID}` object) is handed to File Explorer as typed; the folder stays.
 /// Names that are in this folder never ask the shell.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn shell_places_typed_in_the_path_bar_open_in_file_explorer(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\p", vec![dir("docs")]);
@@ -243,6 +252,7 @@ fn shell_places_typed_in_the_path_bar_open_in_file_explorer(cx: &mut TestAppCont
 /// opens the folders visited or typed lately, newest first and each once, the keyboard on the
 /// list; Enter on one goes there; its last row forgets them all.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows folder names ignore case")]
 fn the_path_bar_lists_recent_locations(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     for dir in [r"C:\a", r"C:\b", r"C:\c"] {
@@ -317,6 +327,7 @@ fn the_path_bar_lists_recent_locations(cx: &mut TestAppContext) {
 /// blank end edits it as on a folder; a path typed there and Enter opens it in this tab, Home
 /// giving way, and Back comes back to Home.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn home_has_the_path_bar(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_many(r"C:\t", 1);
@@ -405,6 +416,7 @@ fn home_has_the_path_bar(cx: &mut TestAppContext) {
 /// A full path to a file typed or pasted in the path bar (with the quotes "Copy as path" adds)
 /// opens the file with its default app and shows its folder with it selected, like Explorer.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn path_bar_file_path_opens_file_and_selects_it(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_many(r"C:\home", 1);
@@ -443,6 +455,80 @@ fn path_bar_file_path_opens_file_and_selects_it(cx: &mut TestAppContext) {
                 .back_target()
                 .and_then(arke_core::Location::as_folder),
             Some(Path::new(r"C:\home"))
+        );
+    });
+}
+
+/// Types `path` in the active pane's address bar and presses Enter.
+fn type_address(cx: &mut VisualTestContext, path: &str) {
+    cx.simulate_keystrokes("ctrl-l");
+    cx.simulate_input(path);
+    cx.simulate_keystrokes("enter");
+}
+
+/// A split tab: an address typed in a pane's bar moves that pane. It does not open a tab.
+#[gpui::test]
+fn a_typed_address_moves_the_pane_of_a_split_tab(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\left", vec![file("a.txt", 1)]);
+    fs.insert_dir(r"C:\right", vec![file("b.txt", 1)]);
+    fs.insert_dir(r"C:\typed", vec![file("c.txt", 1)]);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\left");
+    let left = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &left, "left", loaded(r"C:\left"));
+    left.update(cx, |_, cx| cx.emit(ExplorerEvent::SplitRight));
+    cx.run_until_parked();
+    let right = ws.update(cx, |ws, _| ws.pane_views()[1].clone());
+    right.update(cx, |e, cx| {
+        e.navigate(PathBuf::from(r"C:\right"), NavKind::New, cx);
+    });
+    wait_until(cx, &right, "right", loaded(r"C:\right"));
+    type_address(cx, r"C:\typed");
+    wait_until(cx, &right, "typed", loaded(r"C:\typed"));
+    ws.update(cx, |ws, cx| {
+        assert_eq!(ws.tab_views().count(), 1, "the address stays in this tab");
+        assert_eq!(
+            right.read(cx).display_path().map(Path::to_path_buf),
+            Some(PathBuf::from(r"C:\typed"))
+        );
+        assert_eq!(
+            left.read(cx).display_path().map(Path::to_path_buf),
+            Some(PathBuf::from(r"C:\left"))
+        );
+    });
+}
+
+/// A locked split tab keeps both folders when a folder is opened from the list. An address
+/// typed in one pane's bar still moves that pane.
+#[gpui::test]
+fn a_typed_address_moves_a_locked_split_pane(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\left", vec![file("a.txt", 1)]);
+    fs.insert_dir(r"C:\right", vec![file("b.txt", 1)]);
+    fs.insert_dir(r"C:\typed", vec![file("c.txt", 1)]);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\left");
+    let left = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &left, "left", loaded(r"C:\left"));
+    left.update(cx, |_, cx| cx.emit(ExplorerEvent::SplitRight));
+    cx.run_until_parked();
+    let right = ws.update(cx, |ws, _| ws.pane_views()[1].clone());
+    right.update(cx, |e, cx| {
+        e.navigate(PathBuf::from(r"C:\right"), NavKind::New, cx);
+    });
+    wait_until(cx, &right, "right", loaded(r"C:\right"));
+    ws.update(cx, |ws, cx| ws.toggle_pin(0, cx));
+    cx.run_until_parked();
+    type_address(cx, r"C:\typed");
+    wait_until(cx, &right, "typed", loaded(r"C:\typed"));
+    ws.update(cx, |ws, cx| {
+        assert_eq!(ws.tab_views().count(), 1, "the address stays in this tab");
+        assert_eq!(
+            right.read(cx).display_path().map(Path::to_path_buf),
+            Some(PathBuf::from(r"C:\typed"))
+        );
+        assert_eq!(
+            left.read(cx).display_path().map(Path::to_path_buf),
+            Some(PathBuf::from(r"C:\left"))
         );
     });
 }

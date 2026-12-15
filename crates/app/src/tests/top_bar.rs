@@ -21,6 +21,21 @@ fn settle(cx: &mut VisualTestContext) {
     }
 }
 
+/// The title row has Windows' shield only while Arke runs as administrator on its own (#955).
+#[gpui::test]
+fn the_title_row_marks_an_administrators_arke(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
+    let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");
+    settle(cx);
+    assert!(cx.debug_bounds("admin-mark").is_none());
+    cx.update(|_, cx| cx.set_global(crate::explorer::AdminAlone));
+    settle(cx);
+    let mark = cx.debug_bounds("admin-mark").expect("the shield");
+    let row = cx.debug_bounds("title-row").expect("the title row");
+    assert!(mark.left() > row.center().x && mark.right() <= row.right());
+}
+
 /// Whether a screen reader reads the pane row's button `id` as focused: the one the keyboard is
 /// on. The two "⋯" buttons have one name, so the element tells them apart.
 fn keyboard_on(cx: &mut VisualTestContext, id: &str) -> bool {
@@ -128,7 +143,7 @@ const LONG_QUERY: &str = "quarterly budget review summary for the acme corporati
 #[gpui::test]
 fn the_search_box_sits_centered_in_the_title_row(cx: &mut TestAppContext) {
     let (_ws, _view, cx) = open_deep(cx, 1600.);
-    let title = bounds(cx, "title-row");
+    let title = bounds(cx, "title-content");
     let search = bounds(cx, "filter-box");
     let caption = bounds(cx, "caption-lead");
     let menu = bounds(cx, "menu-new-folder");
@@ -137,18 +152,19 @@ fn the_search_box_sits_centered_in_the_title_row(cx: &mut TestAppContext) {
         "the search box sits against the window buttons: {search:?} {caption:?}"
     );
     assert!(
-        (px(280.)..=px(600.)).contains(&search.size.width),
-        "rests between 280 and 600: {search:?}"
+        (px(140.)..=px(300.)).contains(&search.size.width),
+        "rests between 140 and 300: {search:?}"
     );
     assert!(
         near(menu.left(), title.left() + px(8.), 1.),
         "the menu starts 8 px in: {menu:?} {title:?}"
     );
     assert!(near(menu.size.width, px(32.), 1.), "{menu:?}");
-    let paste = bounds(cx, "menu-paste");
+    // New file sits between New folder and Paste.
+    let new_file = bounds(cx, "menu-new-file");
     assert!(
-        near(paste.left(), menu.right() + px(4.), 1.),
-        "buttons are 4 px apart: {menu:?} {paste:?}"
+        near(new_file.left(), menu.right() + px(4.), 1.),
+        "buttons are 4 px apart: {menu:?} {new_file:?}"
     );
     // The pane's own row, below: Up and the path bar. The commands are the menu.
     let row = bounds(cx, "pane-row");
@@ -283,8 +299,16 @@ fn a_click_in_the_preview_pane_leaves_the_search_box(cx: &mut TestAppContext) {
     cx.dispatch_action(FocusFilter);
     settle(cx);
     assert!(searching(cx, &view));
-    let preview = bounds(cx, "preview-pane").center();
-    press(cx, preview);
+    // Near the pane's foot, not its center: the search panel floats under the focused box
+    // over the pane's upper half, and a press on the panel rightly stays in the box.
+    let preview = bounds(cx, "preview-pane");
+    let at = point(preview.center().x, preview.bottom() - px(16.));
+    let panel = bounds(cx, "search-panel");
+    assert!(
+        !panel.contains(&at),
+        "the press lands on the preview, not the search panel over it"
+    );
+    press(cx, at);
     assert!(!searching(cx, &view));
 }
 
@@ -301,7 +325,7 @@ fn a_press_outside_the_path_input_ends_editing(cx: &mut TestAppContext) {
         let path = bounds(cx, "path-bar");
         let at = match target {
             "headers" => point(path.left() + px(40.), path.bottom() + px(25.)),
-            "title" => bounds(cx, "title-row").origin + point(px(4.), px(24.)),
+            "title" => bounds(cx, "caption-lead").center(),
             _ => bounds(cx, "filter-box").center(),
         };
         press(cx, at);
@@ -512,20 +536,18 @@ fn the_path_bar_is_a_field_in_each_pane(cx: &mut TestAppContext) {
 
 /// A search box too narrow for "Search <folder> (Ctrl+F)" shows the short placeholder.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_narrow_search_box_shows_the_short_placeholder(cx: &mut TestAppContext) {
     // A screen reader names the box by the placeholder it shows.
     let placeholder = super::search::search_box_name;
     let (_ws, _view, cx) = open_deep(cx, 1600.);
-    let wide = placeholder(cx);
-    assert!(wide.contains("reports"), "{wide}");
+    // The resting box is half its old width, so the folder name does not fit.
+    let shown = placeholder(cx);
+    assert_eq!(shown, t!("filter.placeholder").into_owned());
+    assert!(!shown.contains("reports"));
     cx.simulate_resize(size(px(800.), px(650.)));
     settle(cx);
-    let narrow = placeholder(cx);
-    assert_eq!(narrow, t!("filter.placeholder").into_owned());
-    assert!(!narrow.contains("reports"));
-    cx.simulate_resize(size(px(1600.), px(650.)));
-    settle(cx);
-    assert_eq!(placeholder(cx), wide);
+    assert_eq!(placeholder(cx), t!("filter.placeholder").into_owned());
 }
 
 /// A click in the split tab's shared preview leaves the search box too.
@@ -594,6 +616,7 @@ fn the_selection_actions_share_the_pane_row(cx: &mut TestAppContext) {
 
 /// Selecting files does not squeeze the path bar: the commands are not on the pane row.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_selection_never_squeezes_the_path_bar(cx: &mut TestAppContext) {
     let (_ws, view, cx) = open_deep(cx, 1400.);
     let before = bounds(cx, "path-bar").size.width;
@@ -607,6 +630,7 @@ fn the_selection_never_squeezes_the_path_bar(cx: &mut TestAppContext) {
 /// The title menu keeps the same buttons in a deep folder and a shallow one, at a wide window
 /// and a narrow one. The pane row does not fold them into "⋯".
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_buttons_fold_by_the_width_alone(cx: &mut TestAppContext) {
     let (_ws, view, cx) = open_pair(cx, 1800.);
     for width in [1800., 1100., 800.] {
@@ -660,6 +684,55 @@ fn the_view_tools_fold_in_order(cx: &mut TestAppContext) {
         "{sort:?} before {options:?}"
     );
     assert!(cx.debug_bounds("view-switcher").is_none());
+}
+
+/// A folder right under a drive keeps its name in a split pane with the tabs in the title bar,
+/// where the path bar is at its narrowest: "C: › …" said nothing (D#620). The blank end for
+/// clicking gives way first, whatever the width.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
+fn a_folder_under_the_drive_keeps_its_name(cx: &mut TestAppContext) {
+    let (ws, left, cx) = open_deep(cx, 2400.);
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| st.tab_layout = crate::settings::TabLayout::Horizontal,
+                cx,
+            );
+        });
+    });
+    // C: › other
+    split(&ws, &left, cx);
+    settle(cx);
+    let whole = bounds(cx, "crumb-1").size.width;
+    let mut narrowest = px(f32::MAX);
+    for width in (700..=2400_u16).rev().step_by(20) {
+        cx.simulate_resize(size(px(f32::from(width)), px(650.)));
+        settle(cx);
+        let bar = bounds(cx, "path-bar");
+        // Not even the name alone fits from there on.
+        if bar.size.width < px(80.) {
+            break;
+        }
+        let name = bounds(cx, "crumb-1");
+        // Alone in the bar it has no › before it.
+        let alone = cx.debug_bounds("crumb-0").is_none() && cx.debug_bounds("crumb-more").is_none();
+        let needs = if alone { whole - theme::s_20() } else { whole };
+        assert!(
+            near(name.size.width, needs, 0.5),
+            "{width} px: the name is {name:?} of {needs:?}, in {bar:?}"
+        );
+        assert!(
+            name.right() <= bar.right(),
+            "{width} px: {name:?} in {bar:?}"
+        );
+        assert!(
+            bounds(cx, "path-blank").size.width >= px(8.),
+            "{width} px: somewhere to click stays"
+        );
+        narrowest = narrowest.min(bar.size.width);
+    }
+    assert!(narrowest < px(215.), "as narrow as reported: {narrowest:?}");
 }
 
 /// Sort opens its flyout from the title menu.
@@ -780,10 +853,22 @@ fn horizontal_tabs_go_under_the_title_row(cx: &mut TestAppContext) {
     let search = bounds(cx, "filter-box");
     assert_eq!(title.top(), px(0.), "the title row is on top");
     assert!(strip.top() >= title.bottom() - px(0.5), "the tabs under it");
-    assert!(
-        strip.left() >= title.left() - px(0.5),
-        "over the panes, not the sidebar"
-    );
+    // The title-row id starts after the window mark when the sidebar column is gone, so the
+    // strip (the full column) begins to the left of that id. It still sits under the title band.
+    if crate::theme::sidebar_gone() {
+        let lead = bounds(cx, "window-lead");
+        assert!(
+            (strip.left() - lead.left()).abs() <= px(1.),
+            "the strip starts with the mark, not in a sidebar: strip {:?} lead {:?}",
+            strip.left(),
+            lead.left()
+        );
+    } else {
+        assert!(
+            strip.left() >= title.left() - px(0.5),
+            "over the panes, not the sidebar"
+        );
+    }
     assert!(search.right() <= title.right());
     assert!(
         cx.debug_bounds("caption-lead").is_some(),
@@ -823,6 +908,8 @@ fn hover_for_tooltip(cx: &mut VisualTestContext, at: Point<Pixels>) {
 #[gpui::test]
 fn tooltips_clear_the_pointer(cx: &mut TestAppContext) {
     let (_ws, _view, cx) = open_deep(cx, 1200.);
+    // The collapse button is on the places column's title row.
+    places_sidebar(cx);
     // The path bar's blank part: a tooltip at the mouse.
     let blank = bounds(cx, "path-blank");
     let at = point(blank.center().x, blank.top() + px(4.));
@@ -837,8 +924,12 @@ fn tooltips_clear_the_pointer(cx: &mut TestAppContext) {
     cx.simulate_mouse_move(point(px(600.), px(500.)), None, Modifiers::none());
     settle(cx);
 
-    // The sidebar button: under the button wherever the mouse is on it.
-    let button = bounds(cx, "sidebar-toggle");
+    // The collapse button: the places column's, or the tab column's when that column is the left side.
+    let button = if cx.debug_bounds("sidebar-toggle").is_some() {
+        bounds(cx, "sidebar-toggle")
+    } else {
+        bounds(cx, "tab-column-collapse")
+    };
     for at in [
         point(button.center().x, button.top() + px(2.)),
         point(button.right() - px(2.), button.bottom() - px(2.)),
@@ -859,6 +950,7 @@ fn tooltips_clear_the_pointer(cx: &mut TestAppContext) {
 /// The search box's placeholder always starts with the same verb, whatever the scope (#388): the
 /// folder shown, the subfolders of it, the whole PC. The shortcut hint stays on the folder one.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_search_placeholder_follows_the_scope(cx: &mut TestAppContext) {
     use crate::explorer::scope::Scope;
     rust_i18n::set_locale("en");
@@ -868,13 +960,18 @@ fn the_search_placeholder_follows_the_scope(cx: &mut TestAppContext) {
         settle(cx);
         super::search::search_box_name(cx)
     };
-    assert_eq!(shown(cx), "Search reports (Ctrl+F)");
+    // The resting box is too narrow for the folder's name, so the screen reader hears the
+    // short form. The full wording still follows the scope.
+    assert_eq!(shown(cx), "Search (Ctrl+F)");
+    let wording =
+        |cx: &mut VisualTestContext| view.update(cx, |v, _| v.filter_placeholder("en", false));
+    assert_eq!(wording(cx), "Search reports (Ctrl+F)");
     view.update(cx, |v, cx| v.set_scope(Scope::Subfolders, cx));
-    assert_eq!(shown(cx), "Search subfolders of reports");
+    assert_eq!(wording(cx), "Search subfolders of reports");
     view.update(cx, |v, cx| v.set_scope(Scope::Computer, cx));
-    assert_eq!(shown(cx), "Search this PC");
+    assert_eq!(wording(cx), "Search this PC");
     view.update(cx, |v, cx| v.set_scope(Scope::Here, cx));
-    assert_eq!(shown(cx), "Search reports (Ctrl+F)");
+    assert_eq!(wording(cx), "Search reports (Ctrl+F)");
 
     // Other languages go through the same function; only the verb and the wording differ.
     let in_zh = |cx: &mut VisualTestContext, scope: Scope, locale: &str| {
@@ -936,6 +1033,7 @@ fn the_window_moves_once_per_press(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn dragging_in_the_search_box_while_typing_selects_text(cx: &mut TestAppContext) {
     let (_ws, view, cx) = open_deep(cx, 1600.);
     cx.dispatch_action(FocusFilter);

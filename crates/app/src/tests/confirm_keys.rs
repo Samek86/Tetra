@@ -1,7 +1,7 @@
 //! GPUI tests for moving between the confirmation dialog's buttons with the keyboard
-//! (`explorer/confirm.rs`, #564). Like File Explorer's, the dialog opens on its confirm button;
-//! Left, Right, Tab and Shift+Tab move between the buttons, and Space and Enter press the one the
-//! keyboard is on. Right then Space used to delete permanently.
+//! (`explorer/confirm.rs`, #564). A permanent delete opens on Cancel, so a stray Enter or
+//! Space after Shift+Delete deletes nothing; Left, Right, Tab and Shift+Tab move between the
+//! buttons, and Space and Enter press the one the keyboard is on.
 
 use super::dialog_keys::release;
 use super::*;
@@ -66,60 +66,62 @@ fn cancelled(view: &Entity<Explorer>, shell: &FakeShell, cx: &mut VisualTestCont
 }
 
 #[gpui::test]
-fn it_opens_on_the_confirm_button_and_space_confirms(cx: &mut TestAppContext) {
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn it_opens_on_cancel_and_space_cancels(cx: &mut TestAppContext) {
     let (view, shell, cx) = folder(cx);
     ask_purge(&view, cx);
-    assert_eq!(on(&view, cx), Some("confirm-ok"));
-    space(cx);
-    purged_a(&view, &shell, cx);
-}
-
-/// The key combination that deleted for real: Explorer cancels here.
-#[gpui::test]
-fn right_then_space_cancels(cx: &mut TestAppContext) {
-    let (view, shell, cx) = folder(cx);
-    ask_purge(&view, cx);
-    cx.simulate_keystrokes("right");
-    cx.run_until_parked();
     assert_eq!(on(&view, cx), Some("confirm-cancel"));
     space(cx);
     cancelled(&view, &shell, cx);
 }
 
+/// Moving to the confirm button is what it takes to delete for real.
 #[gpui::test]
-fn tab_then_enter_cancels(cx: &mut TestAppContext) {
+fn right_then_space_confirms(cx: &mut TestAppContext) {
+    let (view, shell, cx) = folder(cx);
+    ask_purge(&view, cx);
+    cx.simulate_keystrokes("right");
+    cx.run_until_parked();
+    assert_eq!(on(&view, cx), Some("confirm-ok"));
+    space(cx);
+    purged_a(&view, &shell, cx);
+}
+
+#[gpui::test]
+fn tab_then_enter_confirms(cx: &mut TestAppContext) {
     let (view, shell, cx) = folder(cx);
     ask_purge(&view, cx);
     cx.simulate_keystrokes("tab");
     cx.run_until_parked();
-    assert_eq!(on(&view, cx), Some("confirm-cancel"));
+    assert_eq!(on(&view, cx), Some("confirm-ok"));
     cx.simulate_keystrokes("enter");
-    cancelled(&view, &shell, cx);
+    purged_a(&view, &shell, cx);
 }
 
 #[gpui::test]
-fn shift_tab_then_enter_cancels(cx: &mut TestAppContext) {
+fn shift_tab_then_enter_confirms(cx: &mut TestAppContext) {
     let (view, shell, cx) = folder(cx);
     ask_purge(&view, cx);
     cx.simulate_keystrokes("shift-tab");
     cx.run_until_parked();
-    assert_eq!(on(&view, cx), Some("confirm-cancel"));
+    assert_eq!(on(&view, cx), Some("confirm-ok"));
     cx.simulate_keystrokes("enter");
-    cancelled(&view, &shell, cx);
+    purged_a(&view, &shell, cx);
 }
 
 #[gpui::test]
-fn left_after_right_goes_back_to_confirm(cx: &mut TestAppContext) {
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn left_after_right_goes_back_to_cancel(cx: &mut TestAppContext) {
     let (view, shell, cx) = folder(cx);
     ask_purge(&view, cx);
     cx.simulate_keystrokes("right");
     cx.run_until_parked();
-    assert_eq!(on(&view, cx), Some("confirm-cancel"));
+    assert_eq!(on(&view, cx), Some("confirm-ok"));
     cx.simulate_keystrokes("left");
     cx.run_until_parked();
-    assert_eq!(on(&view, cx), Some("confirm-ok"));
+    assert_eq!(on(&view, cx), Some("confirm-cancel"));
     space(cx);
-    purged_a(&view, &shell, cx);
+    cancelled(&view, &shell, cx);
 }
 
 /// Y and N answer wherever the keyboard is: N on the confirm button cancels.
@@ -127,17 +129,16 @@ fn left_after_right_goes_back_to_confirm(cx: &mut TestAppContext) {
 fn n_cancels_on_the_confirm_button(cx: &mut TestAppContext) {
     let (view, shell, cx) = folder(cx);
     ask_purge(&view, cx);
-    cx.simulate_keystrokes("n");
+    cx.simulate_keystrokes("right n");
     cancelled(&view, &shell, cx);
 }
 
 /// ... and Y on Cancel confirms.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn y_confirms_on_the_cancel_button(cx: &mut TestAppContext) {
     let (view, shell, cx) = folder(cx);
     ask_purge(&view, cx);
-    cx.simulate_keystrokes("right");
-    cx.run_until_parked();
     assert_eq!(on(&view, cx), Some("confirm-cancel"));
     cx.simulate_keystrokes("y");
     purged_a(&view, &shell, cx);

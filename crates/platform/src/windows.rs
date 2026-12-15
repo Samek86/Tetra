@@ -2,11 +2,14 @@
 //! module wraps one part of the system (the Recycle Bin, the shell's menus, network shares...);
 //! the plain system queries are here.
 
+pub mod admin_writable;
 pub mod app_id;
 pub(crate) mod bin_evict;
 pub(crate) mod bin_usage;
+pub mod bitlocker;
 pub mod cloud;
 pub mod devnotify;
+pub mod diagnostics;
 pub mod dll;
 pub mod dragimage;
 pub mod e_hook;
@@ -16,7 +19,9 @@ pub mod external_pipe;
 pub mod fast_copy;
 pub(crate) mod fast_move;
 pub mod fast_recycle;
+pub mod file_id;
 pub mod fileops;
+pub mod folder_access;
 pub mod folder_visit;
 pub mod hotkey;
 pub mod http;
@@ -27,6 +32,7 @@ pub mod long_path;
 pub mod media_info;
 pub mod menu;
 pub mod menu_parts;
+pub mod named_lock;
 pub mod net;
 pub mod open_together;
 pub mod open_with;
@@ -46,8 +52,11 @@ pub mod registry;
 pub mod shell_drop;
 pub mod shell_new;
 pub mod shell_notify;
+pub(crate) mod stuck_io;
 pub mod takeover;
+pub mod taskbar_progress;
 pub mod text;
+pub mod to_explorer;
 pub mod tray;
 pub mod video;
 pub mod viewsite;
@@ -71,6 +80,8 @@ use windows::Win32::System::Threading::{
 use windows::Win32::UI::Shell::{SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW};
 use windows::core::PCWSTR;
 
+use crate::locale::display_locale_for;
+pub use crate::locale::text_locale;
 use crate::types::WindowRef;
 
 /// `GetDriveTypeW`: a fixed disk.
@@ -155,6 +166,9 @@ pub enum ElevateError {
     /// Windows started it but returned no process handle.
     #[error("no process")]
     NoProcess,
+    /// System32 could not be found to start it in, so it was not started at all.
+    #[error("no system directory")]
+    NoSystemDirectory,
     /// It did not exit within two minutes.
     #[error("timed out")]
     TimedOut,
@@ -162,8 +176,13 @@ pub enum ElevateError {
 
 /// Runs `exe` elevated (UAC prompt) and waits for it to exit.
 /// Returns the exit code; a cancelled prompt is `Err`. Call from a background thread.
+///
+/// The elevated run starts in System32, never in this process's working folder or the exe's:
+/// the working folder is first in the DLL search order, and an elevated run must not load a
+/// DLL a standard user planted where the caller happened to stand.
 pub fn run_elevated(exe: &Path, args: &str) -> Result<u32, ElevateError> {
     use windows::Win32::Foundation::WAIT_OBJECT_0;
+    use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
     use windows::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
     use windows::Win32::UI::Shell::SEE_MASK_NOCLOSEPROCESS;
     use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
@@ -172,6 +191,14 @@ pub fn run_elevated(exe: &Path, args: &str) -> Result<u32, ElevateError> {
     let verb = wide("runas");
     let file = wide(exe.as_os_str());
     let params = wide(args);
+    let mut system = vec![0u16; 512];
+    // SAFETY: the buffer is valid for its whole length, which the wrapper passes as the size.
+    let len = unsafe { GetSystemDirectoryW(Some(&mut system)) } as usize;
+    if len == 0 || len >= system.len() {
+        return Err(ElevateError::NoSystemDirectory);
+    }
+    system.truncate(len);
+    system.push(0);
     // SAFETY: initializes STA on this background thread; ShellExecuteEx needs COM.
     let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
     let mut info = SHELLEXECUTEINFOW {
@@ -180,6 +207,7 @@ pub fn run_elevated(exe: &Path, args: &str) -> Result<u32, ElevateError> {
         lpVerb: PCWSTR(verb.as_ptr()),
         lpFile: PCWSTR(file.as_ptr()),
         lpParameters: PCWSTR(params.as_ptr()),
+        lpDirectory: PCWSTR(system.as_ptr()),
         nShow: SW_HIDE.0,
         ..Default::default()
     };
@@ -222,6 +250,34 @@ pub fn animations_enabled() -> bool {
         )
     };
     asked.is_err() || on.as_bool()
+}
+
+/// Whether Windows moves the pointer to a dialog's default button as it opens (Control Panel >
+/// Mouse > Pointer Options > "Automatically move pointer to the default button in a dialog box";
+/// `SPI_GETSNAPTODEFBUTTON`). Off if the query fails. Reads one system parameter, fine on the UI
+/// thread; ask it each time, the user can change it while Arke runs.
+pub fn snap_to_default_button() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SPI_GETSNAPTODEFBUTTON, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
+    };
+    let mut on = windows::core::BOOL::from(false);
+    // SAFETY: on is a correctly sized out param.
+    let asked = unsafe {
+        SystemParametersInfoW(
+            SPI_GETSNAPTODEFBUTTON,
+            0,
+            Some((&raw mut on).cast()),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        )
+    };
+    asked.is_ok() && on.as_bool()
+}
+
+/// Puts the pointer at (`x`, `y`) on the screen, in physical pixels. A failure (a locked desktop)
+/// is ignored: the pointer just stays where it is.
+pub fn move_cursor_to(x: i32, y: i32) {
+    // SAFETY: no pointers; the call only moves the cursor.
+    let _ = unsafe { windows::Win32::UI::WindowsAndMessaging::SetCursorPos(x, y) };
 }
 
 /// The system double-click time (Settings > Bluetooth & devices > Mouse); 500 ms by default.
@@ -446,10 +502,10 @@ pub fn supports_mica() -> bool {
     status.is_ok() && info.dwMajorVersion >= 10 && info.dwBuildNumber >= 22000
 }
 
-/// UI language: `ARKE_LANG` wins, otherwise the user locale. Traditional Chinese locales
+/// UI language: `ARKE_LANG` wins, otherwise Windows' display language. Traditional Chinese locales
 /// (TW, HK, MO, Hant) map to zh-TW, other Chinese ones (CN, SG, Hans, plain zh) to zh-CN,
-/// Japanese, German, Spanish and Portuguese ones to ja, de, es and pt-BR, Russian, French and
-/// Korean ones to ru, fr and ko, everything else to English.
+/// Japanese, German, Spanish and Portuguese ones to ja, de, es and pt-BR, Russian, French,
+/// Korean and Thai ones to ru, fr, ko and th, everything else to English.
 pub fn ui_locale() -> String {
     if let Ok(lang) = std::env::var("ARKE_LANG") {
         return lang;
@@ -457,10 +513,11 @@ pub fn ui_locale() -> String {
     system_locale().to_owned()
 }
 
-/// UI language Windows itself is set to (`zh-TW`, `zh-CN`, `ja`, `de`, `es`, `pt-BR`, `ru`, `fr`, `ko` or `en`), ignoring
-/// `ARKE_LANG` and the Language setting.
+/// The language Windows itself is shown in, or English when Arke has no translation for it,
+/// ignoring `ARKE_LANG` and the Language setting. Not the regional format: an English Windows with
+/// German dates is English (#1076).
 pub(crate) fn system_locale() -> &'static str {
-    locale_for(&user_locale_name())
+    system_display_locale().unwrap_or("en")
 }
 
 /// The user's locale name as Windows reports it (`zh-HK`, `en-US`), empty if it can't be read.
@@ -474,31 +531,9 @@ pub fn user_locale_name() -> String {
         .map_or_default(|n| String::from_utf16_lossy(&buf[..n - 1]))
 }
 
-/// Locale text is laid out in for UI language `ui` on a system whose user locale is `system`
-/// (as [`user_locale_name`] reports it), or `None` to keep the system's.
-///
-/// DirectWrite picks the font for characters the UI font lacks by this locale, and Han characters
-/// shared by Chinese, Japanese and Korean take its shapes (U+7F29 in 「压缩」 is drawn
-/// Traditional under `zh-TW`). A CJK UI language sets its own locale unless the system's is
-/// already of that language and script, which keeps its region (`zh-HK` for a Traditional UI on
-/// a Hong Kong system). Other UI languages keep the system's: the file names on it are most
-/// likely written in its language.
-pub fn text_locale(ui: &str, system: &str) -> Option<&'static str> {
-    let lower = system.to_ascii_lowercase();
-    let (own, same) = match ui {
-        "zh-TW" => ("zh-TW", locale_for(system) == "zh-TW"),
-        // A bare `zh` names no script, so it doesn't count as Simplified here.
-        "zh-CN" => ("zh-CN", locale_for(system) == "zh-CN" && lower != "zh"),
-        "ja" => ("ja-JP", is_language(&lower, "ja")),
-        "ko" => ("ko-KR", is_language(&lower, "ko")),
-        _ => return None,
-    };
-    (!same).then_some(own)
-}
-
 /// The language Windows shows its own texts in (File Explorer's type names), as one of Arke's
-/// locales; `None` when Arke has no translation for it. Not the regional format of
-/// [`system_locale`].
+/// locales; `None` when Arke has no translation for it. Not the regional format
+/// ([`user_locale_name`]).
 pub fn system_display_locale() -> Option<&'static str> {
     let mut buf = [0u16; 85];
     // SAFETY: no arguments.
@@ -507,12 +542,6 @@ pub fn system_display_locale() -> Option<&'static str> {
     let len = unsafe { LCIDToLocaleName(lcid, Some(&mut buf), 0) };
     let len = usize::try_from(len).ok().filter(|&n| n > 0)?;
     display_locale_for(&String::from_utf16_lossy(&buf[..len - 1]))
-}
-
-/// [`locale_for`], but `None` for a language Arke has no locale for (it would read as English).
-fn display_locale_for(name: &str) -> Option<&'static str> {
-    let locale = locale_for(name);
-    (locale != "en" || is_language(&name.to_ascii_lowercase(), "en")).then_some(locale)
 }
 
 /// The temp folder under its long name. Some machines (CI runners) report it as 8.3 short names
@@ -546,46 +575,6 @@ pub fn long_tempdir(prefix: &str) -> tempfile::TempDir {
         .unwrap()
 }
 
-fn locale_for(system: &str) -> &'static str {
-    let lower = system.to_ascii_lowercase();
-    // Traditional first: "zh-Hant-CN" style names would otherwise look Simplified.
-    if lower.starts_with("zh-tw")
-        || lower.starts_with("zh-hk")
-        || lower.starts_with("zh-mo")
-        || lower.contains("hant")
-    {
-        "zh-TW"
-    } else if lower == "zh" || lower.starts_with("zh-") || lower.starts_with("zh_") {
-        // zh-CN, zh-SG, zh-Hans-*, and plain zh default to Simplified.
-        "zh-CN"
-    } else if is_language(&lower, "ja") {
-        "ja"
-    } else if is_language(&lower, "de") {
-        "de"
-    } else if is_language(&lower, "es") {
-        "es"
-    } else if is_language(&lower, "pt") {
-        // Portugal's Portuguese reads Brazilian text far better than English.
-        "pt-BR"
-    } else if is_language(&lower, "ru") {
-        "ru"
-    } else if is_language(&lower, "fr") {
-        // fr-CA, fr-BE, fr-CH and the other regions read the same French.
-        "fr"
-    } else if is_language(&lower, "ko") {
-        "ko"
-    } else {
-        "en"
-    }
-}
-
-/// Whether the lower-case locale name is `code` itself or one of its regions (`de`, `de-AT`).
-fn is_language(lower: &str, code: &str) -> bool {
-    lower
-        .strip_prefix(code)
-        .is_some_and(|rest| rest.is_empty() || rest.starts_with(['-', '_']))
-}
-
 /// The device behind a drive letter (`\Device\Floppy0`, `\Device\HarddiskVolume3`...), from the
 /// DOS device table only: no drive is touched. A `subst` drive maps to `\??\` plus its folder.
 pub fn dos_device(letter: char) -> Option<String> {
@@ -598,10 +587,20 @@ pub fn dos_device(letter: char) -> Option<String> {
     (!first.is_empty()).then(|| String::from_utf16_lossy(first))
 }
 
+/// The drives to list, a bit per letter (A: first): every drive but those the policy "Hide these
+/// specified drives in My Computer" (`NoDrives`) hides, as in File Explorer (#1088). Their folders
+/// still open when asked for.
+pub fn listed_drives() -> u32 {
+    use windows::Win32::UI::Shell::{REST_NODRIVES, SHRestricted};
+    // SAFETY: no arguments; reads the current drive letter bitmask.
+    let drives = unsafe { GetLogicalDrives() };
+    // SAFETY: plain query; the shell reads the policy, the machine's before the user's.
+    drives & !unsafe { SHRestricted(REST_NODRIVES) }
+}
+
 /// Fixed drive roots (`C:\`). Only asks for the drive type, no disk access; fine on the UI thread.
 pub fn fixed_drive_roots() -> Vec<PathBuf> {
-    // SAFETY: no arguments; reads the current drive letter bitmask.
-    let mask = unsafe { GetLogicalDrives() };
+    let mask = listed_drives();
     (0..26u8)
         .filter(|i| mask & (1 << i) != 0)
         .map(|i| format!("{}:\\", char::from(b'A' + i)))
@@ -616,8 +615,7 @@ pub fn fixed_drive_roots() -> Vec<PathBuf> {
 
 /// Network drive roots (`X:\`). Only asks for the drive type, no network; fine on the UI thread.
 pub fn network_drive_roots() -> Vec<PathBuf> {
-    // SAFETY: no arguments; reads the current drive letter bitmask.
-    let mask = unsafe { GetLogicalDrives() };
+    let mask = listed_drives();
     (0..26u8)
         .filter(|i| mask & (1 << i) != 0)
         .map(|i| format!("{}:\\", char::from(b'A' + i)))
@@ -845,105 +843,4 @@ pub fn reg_value_names(root: windows::Win32::System::Registry::HKEY, key: &str) 
         out.push(String::from_utf16_lossy(&buf[..len as usize]));
     }
     out
-}
-
-#[cfg(test)]
-mod locale_tests {
-    use super::{display_locale_for, locale_for, text_locale};
-
-    #[test]
-    fn display_language_without_a_translation_is_none() {
-        assert_eq!(display_locale_for("en-US"), Some("en"));
-        assert_eq!(display_locale_for("zh-TW"), Some("zh-TW"));
-        assert_eq!(display_locale_for("fr-FR"), Some("fr"));
-        assert_eq!(display_locale_for("it-IT"), None);
-    }
-
-    /// A CJK UI language lays text out in its own locale, unless the system's is already of that
-    /// language and script; other UI languages keep the system's.
-    #[test]
-    fn maps_ui_languages_to_text_locales() {
-        for system in ["en-US", "zh-CN", "ja-JP", "ko-KR", "de-DE", ""] {
-            assert_eq!(text_locale("zh-TW", system), Some("zh-TW"), "{system}");
-        }
-        for system in ["en-US", "zh-TW", "zh-HK", "ja-JP", "ko-KR", "zh", ""] {
-            assert_eq!(text_locale("zh-CN", system), Some("zh-CN"), "{system}");
-        }
-        for system in ["en-US", "zh-TW", "zh-CN", "ko-KR", "jav"] {
-            assert_eq!(text_locale("ja", system), Some("ja-JP"), "{system}");
-        }
-        for system in ["en-US", "zh-TW", "zh-CN", "ja-JP", "kok-IN"] {
-            assert_eq!(text_locale("ko", system), Some("ko-KR"), "{system}");
-        }
-        // The system's own region stays (Hong Kong, Macao, Singapore glyph conventions).
-        for (ui, system) in [
-            ("zh-TW", "zh-TW"),
-            ("zh-TW", "zh-HK"),
-            ("zh-TW", "zh-MO"),
-            ("zh-TW", "zh-Hant-TW"),
-            ("zh-CN", "zh-CN"),
-            ("zh-CN", "zh-SG"),
-            ("zh-CN", "zh-Hans-HK"),
-            ("ja", "ja-JP"),
-            ("ja", "JA"),
-            ("ko", "ko-KR"),
-        ] {
-            assert_eq!(text_locale(ui, system), None, "{ui} on {system}");
-        }
-        for ui in ["en", "de", "es", "pt-BR", "ru", "fr", ""] {
-            for system in ["en-US", "zh-TW", "zh-CN", "ja-JP", "ko-KR"] {
-                assert_eq!(text_locale(ui, system), None, "{ui} on {system}");
-            }
-        }
-    }
-
-    #[test]
-    fn maps_system_locales_to_ui_languages() {
-        for tw in [
-            "zh-TW",
-            "zh-HK",
-            "zh-MO",
-            "zh-Hant",
-            "zh-Hant-TW",
-            "zh-Hant-CN",
-        ] {
-            assert_eq!(locale_for(tw), "zh-TW", "{tw}");
-        }
-        for cn in [
-            "zh-CN",
-            "zh-SG",
-            "zh-Hans",
-            "zh-Hans-CN",
-            "zh-Hans-HK",
-            "zh",
-            "ZH-cn",
-        ] {
-            assert_eq!(locale_for(cn), "zh-CN", "{cn}");
-        }
-        for (system, ui) in [
-            ("ja-JP", "ja"),
-            ("de-DE", "de"),
-            ("de-AT", "de"),
-            ("es-ES", "es"),
-            ("es-MX", "es"),
-            ("pt-BR", "pt-BR"),
-            ("pt-PT", "pt-BR"),
-            ("DE", "de"),
-            ("ru-RU", "ru"),
-            ("ru", "ru"),
-            ("ru-UA", "ru"),
-            ("fr-FR", "fr"),
-            ("fr-CA", "fr"),
-            ("fr-BE", "fr"),
-            ("fr-CH", "fr"),
-            ("FR", "fr"),
-            ("ko-KR", "ko"),
-            ("ko", "ko"),
-        ] {
-            assert_eq!(locale_for(system), ui, "{system}");
-        }
-        for en in ["en-US", "", "zhx", "dex", "jav", "frx", "rus", "kok-IN"] {
-            assert_eq!(locale_for(en), "en", "{en}");
-        }
-    }
 }

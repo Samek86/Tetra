@@ -29,8 +29,13 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let settings = &SettingsStore::global(cx).read(cx).settings;
-        // The box is drawn in the sidebar or on Home, so one of them has to show.
-        if settings.sidebar_collapsed && !self.home_open() {
+        // The box is drawn in the places column or on Home. That column is absent with the tabs
+        // on top, and with vertical tabs the places live on the bookmarks bar. Focusing a box
+        // that isn't on screen drops the keyboard (#795).
+        let column = settings.tab_layout == crate::settings::TabLayout::Horizontal
+            && !settings.sidebar_collapsed
+            && !crate::theme::sidebar_gone();
+        if !column && !self.home_open() {
             return;
         }
         let places = std::sync::Arc::clone(&self.active_view().read(cx).places);

@@ -23,7 +23,8 @@
 //! - `windows_menu.rs`: the Windows menu under "Show more options" and pinned commands;
 //! - `new_types.rs`: the file types under a folder's "New";
 //! - `open_with.rs`: a file's "Open with" submenu and the apps it lists;
-//! - `archive.rs`: compressing and extracting.
+//! - `archive.rs`: compressing and extracting;
+//! - `side.rs`: the submenus of the sidebar's and Home's own menus.
 
 use rust_i18n::t;
 use std::cell::RefCell;
@@ -52,6 +53,7 @@ mod new_types;
 mod open_with;
 mod parts;
 mod render;
+mod side;
 mod windows_menu;
 use access::own_access;
 pub(crate) use access::{Cues, assign_access};
@@ -60,7 +62,8 @@ use access::{button_key, button_text_access, drawn_text};
 pub(crate) use archive::Archives;
 pub(crate) use parts::ShellMenuEvent;
 use render::footer_start;
-pub(crate) use render::{access_key_text, access_text};
+pub(crate) use render::{access_key_text, access_text, submenu_chevron};
+pub(crate) use side::{SideMenu, SideRow, SideRows};
 #[cfg(test)]
 use windows_menu::entry_pin;
 pub(crate) use windows_menu::pin_is_submenu;
@@ -116,6 +119,26 @@ fn next_request() -> u64 {
     NEXT_REQUEST.fetch_add(1, Ordering::Relaxed)
 }
 
+/// The row that opens a folder in the system's file manager: File Explorer on Windows, the
+/// desktop's own on Linux. Its access key stays File Explorer's (`access.open_explorer`).
+pub(crate) fn open_in_file_manager_label() -> std::borrow::Cow<'static, str> {
+    if cfg!(target_os = "linux") {
+        t!("menu.open_in_file_manager")
+    } else {
+        t!("menu.open_in_explorer")
+    }
+}
+
+/// The row that shows an item in the system's file manager, as
+/// [`open_in_file_manager_label`].
+pub(crate) fn reveal_in_file_manager_label() -> std::borrow::Cow<'static, str> {
+    if cfg!(target_os = "linux") {
+        t!("menu.reveal_in_file_manager")
+    } else {
+        t!("menu.reveal_in_explorer")
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum MenuCommand {
     /// The drop menu (Alt, or a right drag): on a folder move, copy, create shortcut; on the
@@ -127,6 +150,10 @@ pub(crate) enum MenuCommand {
     DropDelete,
     DropCancel,
     Open,
+    /// `.xls`, `.xlsx`, `.xlsm`, or `.csv`: open in Excel without locking the file (`excel.exe /r`).
+    ExcelReadOnly,
+    /// `.xlsx` or `.xlsm`: move the selection to A1, set zoom to 100%, and select the first sheet.
+    ExcelTidy,
     OpenInNewTab,
     /// Folder: open it in the other side of a split tab, splitting the tab when it isn't.
     OpenInSplit,
@@ -160,6 +187,8 @@ pub(crate) enum MenuCommand {
     Redo,
     /// Open in terminal (the selected folder, or the current one).
     OpenTerminal,
+    /// The same terminal, with administrator rights.
+    OpenTerminalAdmin,
     /// Compress the selection into one zip.
     Compress,
     /// Move the selection into a new folder.
@@ -180,6 +209,8 @@ pub(crate) enum MenuCommand {
     ClearHistory,
     Refresh,
     ViewDetails,
+    /// The List view (#364).
+    ViewList,
     /// Icons view at the folder's icon size.
     ViewIcons,
     ViewColumns,
@@ -189,6 +220,18 @@ pub(crate) enum MenuCommand {
     SortBy(arke_core::SortColumn),
     /// Background menu "Sort by": ascending (`true`) or descending.
     SortDirection(bool),
+    /// "Sort by": where folders go in this folder (#309).
+    FolderOrder(crate::settings::FolderOrder),
+    /// "Group by": not grouped.
+    GroupOff,
+    /// "Group by": grouped by this column, or by the sort's (`None`, #402).
+    GroupBy(Option<arke_core::SortColumn>),
+    /// "Group by": folders as a group of their own, on or off (#995).
+    FoldersOwnGroup,
+    /// A group's header: collapse every group (#489).
+    CollapseAllGroups,
+    /// A group's header: expand every group (#489).
+    ExpandAllGroups,
     RevealInExplorer,
     MoreOptions,
     /// Pin or unpin (the current folder if nothing is selected). Goes to the tiles if one is free,
@@ -229,6 +272,10 @@ pub(crate) enum MenuCommand {
     GoToLinkTarget,
     /// Column header menu: show or hide a Details column.
     ToggleColumn(crate::prefs::Col),
+    /// Column header menu: size the column right-clicked to fit its content (#1398).
+    FitColumn(crate::prefs::Col),
+    /// Column header menu: size every column to fit its content.
+    FitColumns,
     /// Column header menu: put the columns back in their default order.
     ResetColumnOrder,
     /// Folder on the network: add to or remove from whole-PC search. Local folder: exclude or
@@ -236,8 +283,18 @@ pub(crate) enum MenuCommand {
     ToggleSearchNetwork,
     /// Cloud files: free up space (online-only).
     FreeUpSpace,
-    /// Put the targets on the shelf.
+    /// Put the targets on the file basket.
     AddToShelf,
+    /// Rename the selection with a live preview.
+    BatchRename,
+    /// Put this tag on the selection, or take it off when every file already has it.
+    ToggleTag(u32),
+    /// Ask for a new tag and put it on the selection.
+    NewTag,
+    /// Take every tag off the selection.
+    ClearTags,
+    /// Delete this tag from the catalog and from every file.
+    DeleteTag(u32),
     /// Split view, from the pane row's "⋯": synchronized browsing on or off.
     ToggleSync,
     /// Split view, from the pane row's "⋯": compare the two folders, or stop.
@@ -246,6 +303,8 @@ pub(crate) enum MenuCommand {
     CopyText,
     /// The preview's text menu: select all of the text.
     SelectAllText,
+    /// Row of a submenu of the sidebar's or Home's own menu, which the window runs (`side.rs`).
+    Side(usize),
 }
 
 /// An app listed under "Open with": one the user added in Settings › Context menu.
@@ -278,14 +337,15 @@ pub(crate) fn app_name(exe: &std::path::Path) -> String {
 const fn glyph_for(command: MenuCommand) -> Option<Icon> {
     use MenuCommand as C;
     Some(match command {
-        C::Open => Icon::Open,
+        C::Open | C::ExcelReadOnly => Icon::Open,
+        C::ExcelTidy => Icon::Check,
         C::OpenInNewTab | C::OpenHitLocationInNewTab => Icon::TabOpen,
         C::OpenInSplit => Icon::Split,
         C::OpenInNewWindow | C::DropShortcut | C::NewShortcut => Icon::External,
         C::Cut | C::DropMove | C::MoveToPeer => Icon::Cut,
         C::Copy | C::CopyAddress | C::DropCopy | C::CopyToPeer | C::CopyText => Icon::Copy,
         C::Paste => Icon::Paste,
-        C::Rename | C::EditAddress => Icon::Rename,
+        C::Rename | C::EditAddress | C::BatchRename => Icon::Rename,
         C::Delete | C::DeleteForever | C::ClearHistory | C::DropRecycle | C::DropDelete => {
             Icon::Trash
         }
@@ -294,15 +354,17 @@ const fn glyph_for(command: MenuCommand) -> Option<Icon> {
         C::Undo => Icon::Undo,
         C::Redo => Icon::Redo,
         C::OpenTerminal => Icon::Terminal,
+        C::OpenTerminalAdmin => Icon::UacShield,
         C::Compress => Icon::Zip,
         C::Refresh => Icon::Refresh,
         C::ViewDetails => Icon::ViewList,
+        C::ViewList => Icon::ViewFlow,
         C::ViewIcons => Icon::ViewGrid,
         C::ViewColumns => Icon::ViewColumns,
         C::ViewPhotos => Icon::ViewPhotos,
         C::RevealInExplorer => Icon::Explorer,
         C::TogglePin => Icon::Pin,
-        C::NewTextFile | C::NewFileIn => Icon::Plus,
+        C::NewTextFile | C::NewFileIn | C::NewTag => Icon::Plus,
         C::Properties => Icon::Info,
         C::OpenWith(_) | C::OpenWithType(_) | C::ChooseApp => Icon::OpenWith,
         C::ImportSettings => Icon::Settings,
@@ -312,6 +374,7 @@ const fn glyph_for(command: MenuCommand) -> Option<Icon> {
         C::ToggleSearchNetwork | C::SearchInFolder => Icon::Search,
         C::FreeUpSpace => Icon::Cloud,
         C::AddToShelf => Icon::Shelf,
+        C::ClearTags | C::DeleteTag(_) => Icon::Trash,
         C::ToggleSync => Icon::Link,
         C::ToggleCompare => Icon::Compare,
         _ => return None,
@@ -379,6 +442,10 @@ pub(crate) struct MenuItem {
     /// Arke's own icon (`icon` is the one carried by Windows menu items).
     glyph: Option<Icon>,
     checked: bool,
+    /// Some of the selection has it: a dash, where a check would mean all of them.
+    mixed: bool,
+    /// Preset color drawn beside the label (a tag).
+    swatch: Option<u32>,
     /// Default command, drawn bold.
     bold: bool,
     /// Error message, drawn in the danger color rather than the faint disabled gray.
@@ -431,7 +498,9 @@ impl MenuEntry {
 
     const fn has_mark(&self) -> bool {
         match self {
-            Self::Item(i) => i.icon.is_some() || i.glyph.is_some() || i.checked,
+            Self::Item(i) => {
+                i.icon.is_some() || i.glyph.is_some() || i.checked || i.mixed || i.swatch.is_some()
+            }
             Self::Submenu { icon, glyph, .. } => icon.is_some() || glyph.is_some(),
             Self::Actions(_) | Self::Separator => false,
         }
@@ -471,6 +540,8 @@ impl MenuEntry {
                     icon: icon(i),
                     glyph: None,
                     checked,
+                    mixed: false,
+                    swatch: None,
                     bold: default,
                     danger: false,
                     pin,
@@ -587,6 +658,8 @@ const fn text_row(
         icon: None,
         glyph: None,
         checked: false,
+        mixed: false,
+        swatch: None,
         bold: false,
         danger: false,
         pin: None,
@@ -783,6 +856,9 @@ pub(crate) struct ContextMenu {
     /// the Windows menu comes in) is told of a hover that nobody made, and "More options" opened
     /// by itself (#601).
     pointer_moved: bool,
+    /// A submenu of the sidebar's or Home's own menu, whose first level is drawn there
+    /// (`side.rs`).
+    side: Option<SideMenu>,
 }
 
 /// A pane's context menu through its life: made on a right press, shown on the release, and
@@ -880,6 +956,7 @@ impl ContextMenu {
             scrolls: RefCell::default(),
             hover_task: None,
             pointer_moved: false,
+            side: None,
         }
     }
 

@@ -18,7 +18,7 @@ impl Shared {
         let Some(path) = &self.opts.cache else {
             return;
         };
-        let fingerprint = self.rules.fingerprint();
+        let fingerprint = self.rules().fingerprint();
         // Roots or the skip-build-dirs setting changed: the old index is unusable.
         let (candidates, mut missing) = usable_caches(path, |header| {
             header.roots == self.opts.roots
@@ -157,8 +157,9 @@ pub(super) fn usable_caches(
     (usable.into_iter().map(|(_, path)| path).collect(), missing)
 }
 
-/// Not flushed to disk like settings (`fs::replace_file`): the index is large and rebuilt when a
-/// power loss leaves it unreadable (its magic check fails on load).
+/// Not flushed to disk like settings (`fs::replace_file`): the index is large, and a power loss
+/// that tears the write is caught by its checksum on load, falling back to the alternate file
+/// or a rebuild rather than trusting a half-written index.
 pub(super) fn save(path: &Path, index: &Index) -> io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;

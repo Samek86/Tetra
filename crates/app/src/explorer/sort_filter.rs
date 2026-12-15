@@ -2,13 +2,14 @@
 //! folders) and the filter box and search on top of it.
 
 use rust_i18n::t;
+use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
 
 use arke_core::filter::filter_by_query;
 use arke_core::index_query::{Clock, Query};
 use arke_core::service::resort;
-use arke_core::{Entry, SortColumn, SortSpec};
+use arke_core::{Entry, GroupKey, SortColumn, SortSpec};
 use gpui::{Context, Entity, Focusable, ScrollStrategy, Window};
 
 use super::filters::{FilterKey, Filtered};
@@ -29,15 +30,46 @@ const INLINE_SORT_MAX: usize = 1_000;
 struct SortExtras {
     dir_sizes: Option<Arc<std::collections::HashMap<Arc<str>, u64>>>,
     pixels: Option<std::collections::HashMap<Arc<str>, u64>>,
+    tags: Option<std::collections::HashMap<Arc<str>, Arc<str>>>,
 }
 
 /// Returns a sorted copy. When sorting by size, `extras` supplies folder sizes; by Dimensions,
 /// pixel counts.
+fn finish_filter(
+    entries: &[Entry],
+    query: &Query,
+    allowed: Option<&HashSet<Arc<str>>>,
+) -> Vec<Entry> {
+    let mut out = filter_by_query(entries, query).unwrap_or_else(|| entries.to_vec());
+    if let Some(allowed) = allowed {
+        out.retain(|entry| allowed.contains(&entry.name));
+    }
+    out
+}
+
+fn keep_named(entries: Arc<Vec<Entry>>, allowed: Option<&HashSet<Arc<str>>>) -> Arc<Vec<Entry>> {
+    let Some(allowed) = allowed else {
+        return entries;
+    };
+    Arc::new(
+        entries
+            .iter()
+            .filter(|entry| allowed.contains(&entry.name))
+            .cloned()
+            .collect(),
+    )
+}
+
 fn sort_entries(entries: &[Entry], spec: SortSpec, extras: &SortExtras) -> Vec<Entry> {
-    if extras.dir_sizes.is_none() && extras.pixels.is_none() {
+    if extras.dir_sizes.is_none() && extras.pixels.is_none() && extras.tags.is_none() {
         return resort(entries, spec);
     }
-    spec.sorted_with_extras(entries, extras.dir_sizes.as_deref(), extras.pixels.as_ref())
+    spec.sorted_with_extras(
+        entries,
+        extras.dir_sizes.as_deref(),
+        extras.pixels.as_ref(),
+        extras.tags.as_ref(),
+    )
 }
 
 impl Explorer {
@@ -47,21 +79,55 @@ impl Explorer {
         self.remember_folder_view(cx);
     }
 
-    /// The order the list is kept in: the chosen sort, plus the date sections while the list is
-    /// grouped by a date with folders kept apart, so folders go into their date's section (#286).
+    /// The order the list is kept in: the chosen sort, plus what grouping needs of it. Grouped by
+    /// the sort's own date column with folders kept apart, the date sections, so folders go into
+    /// their date's section (#286); grouped by another column, the groups (#402). Folders as a
+    /// group of their own keep them apart from files (#995). Not grouped, the sort as it is.
     pub(crate) fn list_sort(&self) -> SortSpec {
-        // The photo wall has no sections: its timeline runs over the list instead (#289).
-        let grouped = self.display.group_rows
-            && !matches!(self.view_mode, ViewMode::Columns | ViewMode::Photos);
-        let spec = SortSpec {
-            sections: grouped.then(|| groups::day_buckets(self.services.shell.as_ref())),
-            ..self.sort
-        };
-        if spec.date_sections().is_some() {
-            spec
-        } else {
-            self.sort
+        let grouping = self.group_choice();
+        // The photo wall has no sections: its timeline runs over the list instead (#289). Nor
+        // does the List view, whose columns run through the list's order (#364).
+        if !grouping.on
+            || matches!(
+                self.view_mode,
+                ViewMode::Columns | ViewMode::Photos | ViewMode::List
+            )
+        {
+            return self.sort;
         }
+        let mut spec = self.sort;
+        if grouping.folders_own {
+            spec.mixed = false;
+        }
+        let days = groups::day_buckets(self.services.shell.as_ref());
+        if let Some(column) = grouping.by.filter(|c| *c != self.sort.column) {
+            spec.group = Some(GroupKey {
+                column,
+                ascending: column.starts_ascending(),
+                folders_own: grouping.folders_own,
+                days,
+            });
+            return spec;
+        }
+        // By name, the sort's own column: the letter groups still lead, then the names within
+        // each. A Chinese name files under its pinyin initial (#1403), which the name order
+        // (Windows' sort keys) doesn't put beside the Latin names of that letter.
+        if self.sort.column == arke_core::SortColumn::Name {
+            spec.group = Some(GroupKey {
+                column: arke_core::SortColumn::Name,
+                ascending: self.sort.ascending,
+                folders_own: grouping.folders_own,
+                days,
+            });
+            return spec;
+        }
+        if !grouping.folders_own {
+            spec.sections = Some(days);
+            if spec.date_sections().is_none() {
+                spec.sections = None;
+            }
+        }
+        spec
     }
 
     /// Shows the list in `sort` without recording it anywhere (defaults, remembered views).
@@ -111,6 +177,10 @@ impl Explorer {
             .filter(|o| (o.0, o.1) == (model.generation, model.version))
             .map(|o| o.2);
         let list_sort = self.list_sort();
+        let tag_stamp = self
+            .sort
+            .uses(SortColumn::Tags)
+            .then(|| Arc::as_ptr(&crate::tags::snapshot(cx)) as usize);
         let key = (
             model.generation,
             model.version,
@@ -118,6 +188,7 @@ impl Explorer {
             want,
             want_type,
             want_pixels,
+            tag_stamp,
         );
         // Column and direction already match; only folder sizes (or type names, or picture sizes)
         // are out of date.
@@ -151,6 +222,7 @@ impl Explorer {
         let extras = SortExtras {
             dir_sizes: want.map(|_| self.folder_sizes.snapshot()),
             pixels: want_pixels.map(|_| self.dimensions.pixel_counts()),
+            tags: tag_stamp.map(|_| crate::tags::sort_keys(&model.path, &model.entries, cx)),
         };
         let revs = (want, want_type, want_pixels);
         let (generation, version) = (model.generation, model.version);
@@ -265,7 +337,8 @@ impl Explorer {
     /// No name and no filters to search for (blank, or `content:""` still being typed).
     pub(crate) fn nothing_to_search(&self) -> bool {
         // The clock only shifts date ranges, which doesn't change whether there are any.
-        Query::parse(&self.query, Clock::default()).is_empty()
+        let (rest, tags) = crate::tags::peel_terms(&self.query);
+        tags.is_empty() && Query::parse(&rest, Clock::default()).is_empty()
     }
 
     pub(super) fn is_filtering(&self) -> bool {
@@ -278,11 +351,18 @@ impl Explorer {
             return;
         }
         let Some(model) = &self.model else { return };
+        let (rest, tag_names) = crate::tags::peel_terms(&self.query);
+        let tag_stamp = if tag_names.is_empty() {
+            0
+        } else {
+            Arc::as_ptr(&crate::tags::snapshot(cx)) as usize
+        };
         let key: FilterKey = (
             model.generation,
             model.version,
             model.sorted_by,
             self.query.clone(),
+            tag_stamp,
         );
         if self.filter.result.as_ref().is_some_and(|f| f.key == key)
             || self.filter.inflight.as_ref() == Some(&key)
@@ -290,14 +370,21 @@ impl Explorer {
             return;
         }
         let entries = Arc::clone(&model.entries);
-        let query = Query::parse(&self.query, crate::platform::sys::clock());
+        let folder = model.path.clone();
+        let query = Query::parse(&rest, crate::platform::sys::clock());
+        let allowed = (!tag_names.is_empty()).then(|| {
+            Arc::new(crate::tags::names_with_tags(
+                &folder, &entries, &tag_names, cx,
+            ))
+        });
         if query.content_needle().is_some() {
+            let entries = keep_named(entries, allowed.as_deref());
             self.start_content_filter(key, entries, query, cx);
             return;
         }
         self.filter.content = None;
         if entries.len() <= INLINE_FILTER_MAX {
-            let result = filter_by_query(&entries, &query).unwrap_or_default();
+            let result = finish_filter(&entries, &query, allowed.as_deref());
             self.filter.result = Some(Filtered {
                 key,
                 entries: Arc::new(result),
@@ -311,14 +398,24 @@ impl Explorer {
         self.filter.task = Some(cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
-                .spawn(async move { filter_by_query(&entries, &query).unwrap_or_default() })
+                .spawn(async move { finish_filter(&entries, &query, allowed.as_deref()) })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 this.filter.inflight = None;
-                let current = this
-                    .model
-                    .as_ref()
-                    .map(|m| (m.generation, m.version, m.sorted_by, this.query.clone()));
+                let current = this.model.as_ref().map(|m| {
+                    let stamp = if crate::tags::peel_terms(&this.query).1.is_empty() {
+                        0
+                    } else {
+                        Arc::as_ptr(&crate::tags::snapshot(cx)) as usize
+                    };
+                    (
+                        m.generation,
+                        m.version,
+                        m.sorted_by,
+                        this.query.clone(),
+                        stamp,
+                    )
+                });
                 if this.is_filtering() && current.as_ref() == Some(&key) {
                     this.filter.result = Some(Filtered {
                         key,
@@ -429,7 +526,7 @@ impl Explorer {
         } else {
             self.ensure_filtered(cx);
             self.resolve_cursor();
-            self.scroll.scroll_to_item(0, ScrollStrategy::Top);
+            self.scroll_to_top();
         }
         cx.notify();
     }

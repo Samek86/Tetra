@@ -560,7 +560,7 @@ fn cards_with_pictures_follow_the_width(cx: &mut TestAppContext) {
     assert_eq!(group.as_deref(), Some("First"), "no issue numbers");
 
     cx.simulate_resize(gpui::size(
-        gpui::px(1080.) + crate::theme::tab_column_width(),
+        gpui::px(800.) + crate::theme::tab_column_width(),
         gpui::px(3000.),
     ));
     cx.run_until_parked();
@@ -571,7 +571,7 @@ fn cards_with_pictures_follow_the_width(cx: &mut TestAppContext) {
     assert!(two.size.height > second.size.height + gpui::px(20.));
 
     cx.simulate_resize(gpui::size(
-        gpui::px(720.) + crate::theme::tab_column_width(),
+        gpui::px(560.) + crate::theme::tab_column_width(),
         gpui::px(3000.),
     ));
     cx.run_until_parked();
@@ -583,13 +583,12 @@ fn cards_with_pictures_follow_the_width(cx: &mut TestAppContext) {
         "{four:?}"
     );
 
-    press_as(cx, "Button", &t!("layout.edit"));
+    press_as(cx, "Button", &t!("toolbar.edit"));
     cx.run_until_parked();
     assert!(
-        cx.debug_bounds("layout-editor").is_some(),
-        "the layout editor is open"
+        cx.debug_bounds("toolbar-editor").is_some(),
+        "the toolbar editor is open"
     );
-    assert_eq!(shown_page(cx), None, "over the folder, with its pane bar");
     assert_eq!(tab_names(cx).len(), 2, "What's new stays open");
     crate::whats_new::set_changelog_for_test(None);
 }
@@ -714,12 +713,24 @@ fn the_whats_new_star_line_only_opens_github(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
     let (ws, cx) = setup_workspace(cx, fs, r"C:\o");
+    // Recent is written when the listing thread reports the folder, which can be a turn after
+    // the window is up. What's new opens another tab on that same folder, so that arrival can
+    // land even later. Settle both before the snapshot: the star line itself writes nothing.
+    let first = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &first, "folder", loaded(r"C:\o"));
     cx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(3000.)));
     ws.update_in(cx, |ws, window, cx| {
         ws.open_whats_new(crate::workspace::whats_new_page::Mode::Browse, window, cx);
     });
-    cx.run_until_parked();
+    for pane in ws.update(cx, |ws, _| ws.tab_views().cloned().collect::<Vec<_>>()) {
+        wait_until(cx, &pane, "tab folder", loaded(r"C:\o"));
+    }
     let before = settings(cx);
+    assert_eq!(
+        before.recent,
+        [std::path::PathBuf::from(r"C:\o")],
+        "the open folder is recent once it has arrived"
+    );
     assert_eq!(opened_urls(cx), Vec::<String>::new());
 
     // The notes can be longer than the window: the line is pressed as a screen reader does,
@@ -947,7 +958,7 @@ fn switching_the_channel_drops_the_old_answer(cx: &mut TestAppContext) {
 
 /// A screen reader hears the update state (#322): the Updates card says it with its name, and
 /// the state line under it is a status that is read when it changes and that Tab reaches.
-/// (Test builds have no releases repo, so the line says there is nothing to check.)
+/// Test builds have no release repo, so the line says there is nothing to check.
 #[gpui::test]
 fn a_screen_reader_hears_the_update_state(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
@@ -985,6 +996,7 @@ fn a_screen_reader_hears_the_update_state(cx: &mut TestAppContext) {
 /// An installer that exits before installing (Windows' approval prompt declined, for an all-users
 /// install) leaves Arke open and saying the update didn't happen, instead of Arke being gone.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "the Windows installer and its exit codes")]
 fn an_installer_that_stops_early_leaves_arke_open(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
@@ -993,7 +1005,7 @@ fn an_installer_that_stops_early_leaves_arke_open(cx: &mut TestAppContext) {
         .args(["/c", "exit 1223"])
         .spawn()
         .unwrap();
-    cx.update(|_, cx| crate::update::watch_setup(child, cx));
+    cx.update(|_, cx| crate::update::watch_setup(child, None, cx));
     let deadline = Instant::now() + Duration::from_secs(20);
     while !matches!(
         cx.update(|_, cx| UpdateState::get(cx)),
@@ -1015,6 +1027,7 @@ fn an_installer_that_stops_early_leaves_arke_open(cx: &mut TestAppContext) {
 /// Declining the approval prompt for a downloaded installer keeps the corner notice up with the
 /// reason and Try again, and the sidebar badge; the installer is kept for the retry.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "the Windows installer and its exit codes")]
 fn a_declined_installer_keeps_the_notice_with_a_retry(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
@@ -1029,7 +1042,7 @@ fn a_declined_installer_keeps_the_notice_with_a_retry(cx: &mut TestAppContext) {
         .args(["/c", "exit 1223"])
         .spawn()
         .unwrap();
-    cx.update(|_, cx| crate::update::watch_setup(child, cx));
+    cx.update(|_, cx| crate::update::watch_setup(child, None, cx));
     let deadline = Instant::now() + Duration::from_secs(20);
     while !matches!(
         cx.update(|_, cx| UpdateState::get(cx)),
@@ -1074,8 +1087,19 @@ fn a_new_version_that_cant_start_is_rolled_back(cx: &mut TestAppContext) {
     std::fs::write(&exe, b"not a program").unwrap();
     std::fs::write(dir.join("tetra.exe.old"), b"the version that runs").unwrap();
     cx.update(|_, cx| crate::update::restart(&exe, cx));
+    // Restart waits for any file operation still running, checking on a timer the test
+    // clock only moves when asked: tick it while waiting for the rollback.
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while std::fs::read(&exe).unwrap() != b"the version that runs" {
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for the rollback"
+        );
+        cx.run_until_parked();
+        cx.executor().advance_clock(Duration::from_millis(100));
+        std::thread::sleep(Duration::from_millis(5));
+    }
     cx.run_until_parked();
-    assert_eq!(std::fs::read(&exe).unwrap(), b"the version that runs");
     assert!(!dir.join("tetra.exe.old").exists());
     match cx.update(|_, cx| UpdateState::get(cx)) {
         UpdateState::Failed(message) => {

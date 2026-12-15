@@ -33,7 +33,7 @@ impl Workspace {
     }
 
     /// Switches to the tab that already has it open, otherwise opens it in a new or the current tab.
-    pub(super) fn open_recycle(
+    pub(crate) fn open_recycle(
         &mut self,
         new_tab: bool,
         window: &mut Window,
@@ -57,18 +57,37 @@ impl Workspace {
         }
     }
 
-    /// "Empty Recycle Bin" or "Restore all" from the sidebar row's menu (#679): opens the page (or
-    /// goes to it), which asks as its own buttons do, once the whole bin is listed.
+    /// "Empty Recycle Bin" or "Restore all" from the sidebar row's menu (#679): asks as the page's
+    /// own buttons do, once the whole bin is listed. The page asks when it is the one shown;
+    /// otherwise the question comes over what is, which stays (#1057).
     pub(super) fn ask_recycle_whole(
         &mut self,
         job: crate::recycle_bin::Job,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.open_recycle(false, window, cx);
-        if let Some(page) = &self.pages.recycle {
+        if let Some(page) = self.pages.recycle.as_ref().filter(|p| self.shows(&p.owner)) {
             page.view.update(cx, |bin, cx| bin.ask_whole(job, cx));
+            return;
         }
+        // One at a time: the bin is being listed for it, or emptied.
+        if self.pages.recycle_ask.is_some() {
+            return;
+        }
+        let shell = Arc::clone(&self.services.shell);
+        let back = self
+            .page_focus(cx)
+            .unwrap_or_else(|| gpui::Focusable::focus_handle(self.active_view().read(cx), cx));
+        let view = cx.new(|cx| RecycleBin::ask_only(shell, job, back, window, cx));
+        let events = cx.subscribe_in(&view, window, Self::on_recycle_event);
+        self.pages.recycle_ask = Some((view, events));
+        cx.notify();
+    }
+
+    /// The question asked without the Recycle Bin page, if one is open.
+    pub(super) fn render_recycle_ask(&self) -> Option<AnyElement> {
+        let (view, _) = self.pages.recycle_ask.as_ref()?;
+        Some(view.clone().into_any_element())
     }
 
     /// Shows the Recycle Bin page over the active tab (`new_tab`: the tab was opened for it).
@@ -115,6 +134,18 @@ impl Workspace {
         match event {
             RecycleEvent::Close => self.close_recycle(window, cx),
             RecycleEvent::Changed => self.refresh_disk_space(cx),
+            RecycleEvent::Asked(said) => {
+                self.pages.recycle_ask = None;
+                self.active_view().update(cx, |explorer, cx| {
+                    match said {
+                        Ok(Some(text)) => explorer.notice.text = Some(text.to_string()),
+                        Ok(None) => {}
+                        Err(why) => explorer.error = Some(why.to_string()),
+                    }
+                    cx.notify();
+                });
+                cx.notify();
+            }
             RecycleEvent::OpenFolder(path) => {
                 self.close_recycle(window, cx);
                 let path = path.clone();
@@ -170,9 +201,9 @@ impl Workspace {
     /// Recycle Bin page for the content area, or `None` when closed.
     pub(super) fn render_recycle_page(
         &self,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
+    ) -> Option<super::title_bar::ContentLayout> {
         let page = self
             .pages
             .recycle
@@ -201,7 +232,9 @@ impl Workspace {
                 cx,
             )
         });
-        let top_bar = (!in_title).then(|| {
+        let (title, caption) = if in_title {
+            self.render_title_tabs(window, cx)
+        } else {
             let middle = Self::page_title_middle(
                 t!("recycle.title").into_owned(),
                 Icon::Trash,
@@ -211,46 +244,62 @@ impl Workspace {
                 window,
                 cx,
             );
-            div()
-                .h(theme::h_bar())
+            let title = div()
+                .h_full()
+                .w_full()
                 .flex_none()
                 .flex()
                 .items_center()
                 .gap(theme::s_2())
-                .pr(theme::s_8())
+                .when(!Self::bookmarks_tree_right(cx), |d| d.pr(theme::s_8()))
                 .children(Self::page_lead(cx))
-                .children(middle)
-                .when(!pinned, |d| d.child(pin()))
-                .children(Self::page_caption(window, cx))
-        });
-        Some(
-            div()
-                .id("recycle-page")
-                .flex_1()
-                .min_w_0()
-                .h_full()
-                .flex()
-                .flex_col()
-                .children(top_bar)
-                .children(self.tab_strip_under_bar(window, cx))
                 .child(
-                    // Same paper surface as the file list.
                     div()
-                        .relative()
-                        .flex()
-                        .flex_col()
                         .flex_1()
-                        .min_h_0()
-                        .mr(theme::paper_gap())
-                        .mb(theme::paper_gap())
-                        .rounded(theme::r_paper())
-                        .bg(theme::paper())
-                        .shadow(theme::elev_2())
+                        .min_w_0()
                         .overflow_hidden()
-                        .children(search_row)
-                        .child(div().flex().flex_1().min_h_0().child(page.view.clone())),
+                        .flex()
+                        .items_center()
+                        .gap(theme::s_2())
+                        .children(middle),
                 )
-                .into_any_element(),
-        )
+                .when(!pinned, |d| d.child(pin()))
+                .children(self.page_caption(window, cx))
+                .into_any_element();
+            (title, self.separate_caption(window, cx))
+        };
+        let body = div()
+            .id("recycle-page")
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .flex_col()
+            .when(in_title, |page| {
+                page.child(self.render_command_row(window, cx))
+            })
+            .children(self.tab_strip_under_bar(window, cx))
+            .when(Self::bookmarks_bar_shown(cx), |page| {
+                page.child(self.render_bookmarks_bar(window, cx))
+            })
+            .child(
+                // Same paper surface as the file list.
+                div()
+                    .relative()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .mr(theme::paper_gap())
+                    .mb(theme::paper_gap())
+                    .rounded(theme::r_paper())
+                    .bg(theme::paper())
+                    .shadow(theme::elev_2())
+                    .overflow_hidden()
+                    .children(search_row)
+                    .child(div().flex().flex_1().min_h_0().child(page.view.clone())),
+            )
+            .into_any_element();
+        Some(super::title_bar::ContentLayout::new(title, caption, body))
     }
 }

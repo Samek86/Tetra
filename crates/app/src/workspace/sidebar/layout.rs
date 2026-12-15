@@ -12,10 +12,9 @@ use gpui::{
 use rust_i18n::t;
 
 use super::Sidebar;
-use super::sections::{section_id, section_label, section_rule};
-use super::tabs::tab_layout_button;
+use super::sections::{section_id, section_rule};
+use super::tabs::tab_column_collapse_button;
 use crate::a11y::A11yExt as _;
-use crate::assets::Icon;
 use crate::explorer::drop_policy::Target as DropTarget;
 use crate::layout::Item;
 use crate::settings::{SettingsStore, SidebarSection};
@@ -52,10 +51,16 @@ pub(super) fn scrolling_over(
     // Row positions are laid out unscrolled (from the last frame); the edges in those terms follow
     // the current scroll. A row cut off at either edge fades by how much of it is hidden, so the
     // top reads like the bottom instead of a hard cut.
-    let top = scroll.bounds().top() - scroll.offset().y;
-    let edge = scroll.bounds().bottom() - scroll.offset().y;
+    // The wheel may have pushed the offset past the ends; it is only brought back as the list is
+    // laid out, after this, and nothing draws again then (#1055).
+    let offset = scroll.offset().y.clamp(-scroll.max_offset().y, px(0.));
+    let top = scroll.bounds().top() - offset;
+    let edge = scroll.bounds().bottom() - offset;
+    // Only rows: the tiles are one item, which would fade whole with a sliver of it cut off.
+    let tallest = theme::h_row_side() * 1.6;
     let items = items.into_iter().enumerate().map(|(ix, item)| {
-        let cut = scroll.bounds_for_item(ix).and_then(|b| {
+        let row = scroll.bounds_for_item(ix);
+        let cut = row.filter(|b| b.size.height <= tallest).and_then(|b| {
             if b.top() < edge && b.bottom() > edge + px(0.5) {
                 Some((b.bottom() - edge) / b.size.height)
             } else if b.bottom() > top && b.top() < top - px(0.5) {
@@ -128,24 +133,36 @@ pub(in crate::workspace) struct SectionRuns {
     /// either while the layout editor is open (the list keeps its place for a section dragged
     /// back). Otherwise, with nothing in it, it isn't: no empty room above the tabs.
     pub(in crate::workspace) above_drawn: bool,
-    /// The list below the tabs is drawn: something there is shown.
-    pub(in crate::workspace) below_drawn: bool,
 }
 
 impl SectionRuns {
     /// The runs as arranged now, with the tabs on top (`horizontal`) or in the sidebar.
     pub(in crate::workspace) fn of(horizontal: bool, cx: &App) -> Self {
+        Self::showing(horizontal, false, cx)
+    }
+
+    /// [`Self::of`], drawing Favorites, This PC and Network even while they live on the
+    /// bookmarks bar. The rename peek opens the full sidebar over the rail, and the rename box
+    /// is a row of that column.
+    fn showing(horizontal: bool, show_places: bool, cx: &App) -> Self {
         let Some(store) = SettingsStore::try_global(cx) else {
             return Self {
                 sticky_home: true,
-                above: crate::layout::Region::Sidebar.items().to_vec(),
+                above: crate::layout::Region::Sidebar
+                    .items()
+                    .iter()
+                    .copied()
+                    .filter(|item| show_places || !on_the_bookmarks_bar(*item, cx))
+                    .collect(),
                 below: Vec::new(),
                 above_drawn: true,
-                below_drawn: false,
             };
         };
         let s = &store.read(cx).settings;
-        let order = crate::layout::order(crate::layout::Region::Sidebar, s);
+        let order = crate::layout::order(crate::layout::Region::Sidebar, s)
+            .into_iter()
+            .filter(|item| show_places || !on_the_bookmarks_bar(*item, cx))
+            .collect::<Vec<_>>();
         let shown = |item: &Item| !crate::layout::is_hidden(*item, s);
         let tabs_at = if horizontal {
             None
@@ -172,16 +189,33 @@ impl SectionRuns {
         }
         // With every section hidden the lists aren't drawn (no empty room above the tabs); while
         // the layout editor is open the hidden sections are drawn too, faded, where they are.
-        let below_drawn = below.iter().any(shown) || (editing && !below.is_empty());
         let above_drawn = above.iter().any(shown) || (editing && !above.is_empty());
         Self {
             sticky_home,
             above,
             below,
             above_drawn,
-            below_drawn,
         }
     }
+}
+
+/// Favorites, This PC and Network stay on the bookmarks bar, and on the places column when the
+/// tabs are on top and that column is open. The vertical tab list and the collapsed rail do not
+/// draw them.
+fn on_the_bookmarks_bar(item: Item, cx: &App) -> bool {
+    let (horizontal, collapsed) = SettingsStore::try_global(cx).map_or((false, false), |store| {
+        let settings = &store.read(cx).settings;
+        (
+            settings.tab_layout == crate::settings::TabLayout::Horizontal,
+            settings.sidebar_collapsed,
+        )
+    });
+    // Tabs on top, sidebar open: the places column draws all three. The collapsed rail leaves
+    // them on the bookmarks bar (a second copy of a favorite there repeats an accessibility node).
+    if horizontal && !collapsed {
+        return false;
+    }
+    matches!(item, Item::Favorites | Item::ThisPc | Item::Network)
 }
 
 /// A hidden section's place while the layout editor is open: its icon and name, faded, where
@@ -201,7 +235,7 @@ fn hidden_section_row(item: Item) -> AnyElement {
         .opacity(0.4)
         .child(
             gpui::svg()
-                .path(super::super::edit_layout::item_icon(item).path())
+                .path(crate::layout::item_icon(item).path())
                 .flex_none()
                 .size(theme::icon())
                 .text_color(theme::text_muted()),
@@ -245,6 +279,7 @@ impl Sidebar {
         let network_collapsed = settings.is_collapsed(SidebarSection::Network);
         let network_hidden = settings.is_hidden(SidebarSection::Network);
         let shelf_hidden = settings.is_hidden(SidebarSection::Shelf);
+        let recycle_hidden = settings.is_hidden(SidebarSection::RecycleBin);
         let favorites_hidden = settings.is_hidden(SidebarSection::Favorites);
         // While the layout editor is open, a hidden section keeps its place, faded.
         let editing = crate::layout::marks::on();
@@ -252,9 +287,15 @@ impl Sidebar {
         let mut pins_end = None;
         // Where each section's rows start, for the layout editor's slides.
         let mut starts: Vec<(Item, usize)> = Vec::new();
+        // The section drawn last: the Recycle Bin and the Shelf right under the favorites read as
+        // theirs, without a rule between, as before they were sections of their own (#1026).
+        let mut last: Option<Item> = None;
         for section in sections {
             starts.push((*section, items.len()));
+            let drawn_before = items.len();
             let rule = !items.is_empty() || below_tabs;
+            let under_favorites =
+                matches!(last, Some(Item::Favorites | Item::RecycleBin | Item::Shelf));
             match section {
                 Item::Home => {
                     if let Some(row) = self.render_home_button(true, cx) {
@@ -269,27 +310,39 @@ impl Sidebar {
                 Item::Favorites => {
                     if favorites_hidden && editing {
                         items.push(hidden_section_row(Item::Favorites));
-                        if shelf_hidden {
-                            items.push(hidden_section_row(Item::Shelf));
-                        }
                     }
                     let offset = items.len();
                     let (pins, start) = self.render_pins(current, rule || home_above, offset, cx);
                     items.extend(pins);
-                    // The Shelf's rows, under the favorites unless they are folded (#648) or it
-                    // is hidden (#323).
                     if let Some(start) = start {
-                        if !shelf_hidden {
-                            let shelf_rows = self.render_shelf(cx);
-                            items.extend(shelf_rows.into_iter().enumerate().map(|(ix, row)| {
-                                self.favorite_drag.rows.item(PlaceRow::Shelf(ix), row)
-                            }));
-                        } else if editing && !favorites_hidden {
-                            items.push(hidden_section_row(Item::Shelf));
-                        }
                         self.drop_in(SidebarSection::Favorites, &mut items, offset + start);
                     }
                     pins_end = Some(items.len());
+                }
+                Item::RecycleBin => {
+                    if recycle_hidden {
+                        if editing {
+                            items.push(hidden_section_row(Item::RecycleBin));
+                        }
+                    } else {
+                        if rule && !under_favorites {
+                            items.push(section_rule("open-recycle"));
+                        }
+                        items.push(self.render_recycle_section(cx));
+                    }
+                }
+                // The Shelf's rows (#323, #1028).
+                Item::Shelf => {
+                    if shelf_hidden {
+                        if editing {
+                            items.push(hidden_section_row(Item::Shelf));
+                        }
+                    } else {
+                        if rule && !under_favorites {
+                            items.push(section_rule("shelf-row"));
+                        }
+                        items.extend(self.render_shelf(cx));
+                    }
                 }
                 Item::ThisPc => {
                     // Hidden (#323): no row of the current folder to scroll to.
@@ -334,6 +387,9 @@ impl Sidebar {
                 }
                 _ => {}
             }
+            if items.len() > drawn_before {
+                last = Some(*section);
+            }
         }
         // Under the favorites, rows move with them: a row more or less in the list moves them all.
         if let Some(end) = pins_end
@@ -365,13 +421,16 @@ impl Sidebar {
         items
     }
 
-    /// The tabs' heading: its title and the saved workspace's name, New tab, the workspaces and
-    /// the button that puts the tabs on top. A section of its own, which Shift+Alt with Up and
-    /// Down and its menu move among the others (R-10).
-    pub(super) fn tabs_heading(&self) -> AnyElement {
+    /// The tabs' heading, as the tab column's segment of the window title row: the Tetra mark
+    /// (unless it already starts the title row over the left-hand bookmarks tree), then the
+    /// toggle that narrows the column to its icons (the workspaces and tabs-on-top buttons
+    /// moved to the menus and the top strip). A section of its own, which Shift+Alt with Up
+    /// and Down and its menu move among the others (R-10). The tab list under the title row
+    /// starts at the body's top, in line with the content beside it.
+    pub(in crate::workspace) fn tabs_heading(&self, cx: &App) -> AnyElement {
         let layout = &self.props.tabs.layout;
-        // The tabs don't collapse: they are what's open (hiding the whole sidebar makes room).
-        // New tab is a button in the heading, so the row it took goes to the tabs (#301).
+        let collapsed = crate::theme::tab_column_collapsed();
+        let logo = !collapsed && !Workspace::bookmarks_tree_left(cx);
         let header = div()
             .id("tabs-header")
             .debug_selector(|| "tabs-header".to_owned())
@@ -385,10 +444,9 @@ impl Sidebar {
             .flex()
             .flex_none()
             .items_center()
-            // Fixed, so the pin zone taking its place doesn't move the tabs; a row tall in every
-            // density, like the other headings.
-            .h(theme::h_row_side())
-            .rounded(theme::r_8())
+            .w(theme::tab_column_width())
+            .h_full()
+            .px(theme::s_8())
             .child(super::super::tabmove::area_recorder(
                 layout,
                 super::super::tabmove::AreaPart::ListHead,
@@ -400,34 +458,58 @@ impl Sidebar {
                     this.open_sidebar_menu(e.position, items, cx);
                 }),
             )
-            .map(|d| match self.pin_drop_zone() {
-                // Dragging an unpinned tab: the heading turns into the pin zone.
-                Some(zone) => d.child(zone.flex_1().min_w_0()),
-                None => d
-                    // The saved workspace this window shows, muted after the heading (#269). The
-                    // line above is the split between the places and the tabs, so no rule here.
-                    .child(
-                        div()
+            .map(|d| {
+                let Some(zone) = self.pin_drop_zone() else {
+                    // Narrowed to its icons: only the toggle, in the middle of the rail.
+                    let d = if collapsed {
+                        d.justify_center()
+                    } else if logo {
+                        // The mark is the segment's title: dragging it moves the window, and a
+                        // right click on it opens nothing.
+                        d.child(
+                            super::super::drag_area_quiet(
+                                "tabs-header-logo-drag",
+                                self.workspace.clone(),
+                            )
+                            .debug_selector(|| "tabs-header-logo-drag".to_owned())
                             .flex_1()
                             .min_w_0()
+                            .h_full()
                             .flex()
                             .items_center()
-                            .child(section_label(
-                                "tabs-header",
-                                Icon::TabsSide,
-                                t!("sidebar.tabs"),
-                            ))
-                            .children(
-                                super::super::saved::workspace_label_of(
-                                    self.props.workspace_name.clone(),
-                                )
-                                .map(|label| label.pr(theme::s_8())),
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .pl(theme::s_4())
+                                    .pr(theme::s_8())
+                                    .flex()
+                                    .items_center()
+                                    .child(crate::brand::mark_image().debug_selector(|| {
+                                        "tabs-header-logo".to_owned()
+                                    })),
                             ),
-                    )
-                    .child(Workspace::workspaces_button(self.workspace.clone()))
-                    .child(tab_layout_button(false)),
+                        )
+                    } else {
+                        // The mark is over the bookmarks tree; this segment is drag area and
+                        // the collapse toggle.
+                        d.child(
+                            super::super::drag_area_of(
+                                "tabs-header-drag",
+                                self.workspace.clone(),
+                            )
+                            .debug_selector(|| "tabs-header-drag".to_owned())
+                            .flex_1()
+                            .min_w_0()
+                            .h_full(),
+                        )
+                    };
+                    return d.child(tab_column_collapse_button(self.workspace.clone()));
+                };
+                // Dragging an unpinned tab: the heading turns into the pin zone.
+                d.child(zone.flex_1().min_w_0())
             });
-        self.nav_row(
+        Self::nav_row(
+            &self.keys,
             header,
             SharedString::from("section-tabs-header"),
             false,
@@ -474,7 +556,8 @@ impl Sidebar {
         // The tab list is its own column. A saved `tabs` key in the section order is kept and
         // does not split this column (`SectionRuns::of(true)`).
         let horizontal = true;
-        let runs = SectionRuns::of(horizontal, cx);
+        // The peek is the full places column over the rail, including the favorite being renamed.
+        let runs = SectionRuns::showing(horizontal, self.peek.is_open(), cx);
         // The favorites, their list and the Shelf.
         self.favorite_drag
             .tiles
@@ -586,8 +669,10 @@ impl Sidebar {
             .on_mouse_down(
                 MouseButton::Right,
                 self.on_window(|this, e: &MouseDownEvent, _, cx| {
-                    let mut items = Workspace::sidebar_space_menu(cx);
-                    items.push(crate::workspace::arrange::edit_row());
+                    let items = this.tab_space_menu(cx);
+                    if items.is_empty() {
+                        return;
+                    }
                     this.open_sidebar_menu(e.position, items, cx);
                 }),
             )

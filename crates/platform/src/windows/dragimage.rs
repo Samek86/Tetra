@@ -197,7 +197,7 @@ pub fn registered_type_icon(ext: &str, px: u32) -> Option<Thumbnail> {
             .map(|side| list_icon(list_of_size(side), index)),
     )?;
     if crate::windows::icons::is_link_extension(std::ffi::OsStr::new(ext)) {
-        crate::windows::icons::add_link_arrow(&mut icon);
+        crate::windows::icons::add_link_arrow(&mut icon, px);
     }
     Some(icon)
 }
@@ -579,12 +579,14 @@ impl Canvas {
         let extra = if with_badge { BADGE_OVERHANG } else { 0 };
         // Leave room for the badge even on tiny images.
         let min = if with_badge { BADGE_H * 2 } else { 1 };
-        let width = (base.width + extra).max(min);
-        let height = (base.height + extra).max(min);
+        // Capped: a drag image is icon-sized, and the base size is not trusted to size
+        // the allocation (`width * height * 4` in 32-bit could wrap).
+        let width = base.width.saturating_add(extra).max(min).min(2048);
+        let height = base.height.saturating_add(extra).max(min).min(2048);
         Self {
             width,
             height,
-            rgba: vec![0; (width * height * 4) as usize],
+            rgba: vec![0; width as usize * height as usize * 4],
         }
     }
 
@@ -674,7 +676,11 @@ fn badge_pixels(count: usize, color: [u8; 3]) -> Option<Thumbnail> {
     let mut extent = SIZE::default();
     // SAFETY: text and extent outlive the call.
     let _ = unsafe { GetTextExtentPoint32W(dc, &text, &raw mut extent) };
-    let width = (u32::try_from(extent.cx).unwrap_or(0) + BADGE_PAD * 2).max(BADGE_H);
+    // Capped so `width * height * 4` below cannot wrap: a badge is a short count.
+    let width = (u32::try_from(extent.cx)
+        .unwrap_or(0)
+        .saturating_add(BADGE_PAD * 2))
+    .clamp(BADGE_H, 4096);
     let height = BADGE_H;
     let mut bits: *mut std::ffi::c_void = std::ptr::null_mut();
     // No early return here: a size that doesn't fit an i32 leaves no bitmap, and the font
@@ -731,7 +737,7 @@ fn badge_pixels(count: usize, color: [u8; 3]) -> Option<Thumbnail> {
         };
         // SAFETY: no arguments; makes GDI finish drawing before the bits are read.
         let _ = unsafe { windows::Win32::Graphics::Gdi::GdiFlush() };
-        let len = (width * height * 4) as usize;
+        let len = width as usize * height as usize * 4;
         // SAFETY: bits points to the DIB's width*height*4 bytes, still alive (the bitmap is
         // deleted below) and no longer written now that GDI is flushed.
         let bgr = unsafe { std::slice::from_raw_parts(bits.cast::<u8>(), len) }.to_vec();

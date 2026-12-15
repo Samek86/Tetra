@@ -20,6 +20,7 @@ use gpui::{
 };
 
 use crate::bench::Bench;
+use crate::chrome::ChromeExt as _;
 use crate::explorer::{Explorer, Services, StartClock, kind_icon};
 use crate::palette::LocationPalette;
 use crate::redraw::Stores;
@@ -27,11 +28,14 @@ use crate::settings::{SettingsStore, TabLayout};
 use crate::theme::{self, UiFont as _};
 
 mod arrange;
+mod bookmark_manager;
+mod bookmarks_bar;
 mod dialogs;
 mod drag_watch;
-mod edit_layout;
 mod events;
+mod folder_tree;
 mod follow_rename;
+mod grain;
 mod grid;
 mod home_page;
 mod look;
@@ -63,6 +67,8 @@ mod tabmove;
 mod tabs;
 mod tabstrip;
 mod title_bar;
+mod toolbar_edit;
+mod toolbar_editor;
 mod tooltips;
 // The uninstaller is Windows-only (`crate::uninstall`).
 #[cfg(windows)]
@@ -70,10 +76,12 @@ mod uninstall_page;
 pub(crate) mod update_page;
 mod welcome;
 pub(crate) mod whats_new_page;
-pub(crate) use follow_rename::follow_rename_everywhere;
+pub(crate) use follow_rename::{follow_rename_everywhere, redraw_explorers};
 pub(crate) use look::{apply_theme, chosen_accent};
 pub(crate) use report_page::{ReportDraft, ReportNote};
 // Tests read the Settings page's own state.
+#[cfg(test)]
+pub(crate) use settings_panel::CloseSettings;
 #[cfg(test)]
 pub(crate) use settings_panel::SettingsPanel;
 pub(crate) use settings_panel::{OpenSettings, flyout_switch};
@@ -102,6 +110,8 @@ actions!(
         /// A terminal in the current folder, as the menu's "Open in Terminal" with nothing
         /// selected (#632).
         OpenTerminal,
+        /// A terminal in the current folder, with administrator rights.
+        OpenTerminalAdmin,
         /// Ctrl+N: another Arke window, on the folder of this tab.
         NewWindow,
         OpenPalette,
@@ -113,14 +123,22 @@ actions!(
         ReopenClosedTab,
         /// Dual pane: browsing in one side repeats in the other (Ctrl+Shift+S).
         ToggleSyncBrowsing,
-        /// Dual pane: mark what differs between the two folders (Ctrl+Shift+D).
+        /// Dual pane: mark what differs between the two folders.
         CompareFolders,
+        /// Favorite the selection or the folder shown, choosing its group (Ctrl+Alt+D).
+        AddFavorite,
+        /// The folder and file watch (Ctrl+Shift+W).
+        OpenFolderWatch,
         /// Dual pane: select the items the comparison marked, in both panes.
         SelectDifferences,
-        /// The saved workspaces panel.
-        OpenWorkspaces,
         /// Collapses the sidebar to a column of icons, or expands it (Ctrl+B, #91).
         ToggleSidebar,
+        /// Shows or hides the bookmarks bar (Ctrl+Shift+B).
+        ToggleBookmarksBar,
+        /// Shows or hides the folder tree column (Ctrl+Shift+E).
+        ToggleFolderTree,
+        /// The bookmark manager, as a tab (Ctrl+Shift+O). A tab already showing it is focused.
+        OpenBookmarkManager,
         /// The welcome page (`workspace/welcome.rs`), again, in a tab of its own.
         OpenSetupGuide,
         /// Shows Home in this tab (#878; no key by default, as in File Explorer).
@@ -135,6 +153,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
     uninstall_page::bind_keys(cx);
     crate::net_dialog::bind_keys(cx);
     crate::archive_password::bind_keys(cx);
+    crate::favorite_dialog::bind_keys(cx);
     crate::recycle_bin::bind_keys(cx);
     crate::home::bind_keys(cx);
     crate::page_filter::bind_keys(cx);
@@ -152,7 +171,17 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-pageup", PrevTab, ctx),
         KeyBinding::new("ctrl-shift-s", ToggleSyncBrowsing, ctx),
         KeyBinding::new("ctrl-shift-d", CompareFolders, ctx),
+        KeyBinding::new("ctrl-alt-d", AddFavorite, ctx),
+        KeyBinding::new("ctrl-shift-w", OpenFolderWatch, ctx),
+    ]);
+    crate::watch::bind_keys(cx);
+    crate::basket::bind_keys(cx);
+    crate::rename_batch::bind_keys(cx);
+    cx.bind_keys([
         KeyBinding::new("ctrl-b", ToggleSidebar, ctx),
+        KeyBinding::new("ctrl-shift-b", ToggleBookmarksBar, ctx),
+        KeyBinding::new("ctrl-shift-e", ToggleFolderTree, ctx),
+        KeyBinding::new("ctrl-shift-o", OpenBookmarkManager, ctx),
         KeyBinding::new("f6", sidebar_keys::FocusNextRegion, ctx),
         KeyBinding::new("shift-f6", sidebar_keys::FocusPrevRegion, ctx),
     ]);
@@ -182,6 +211,13 @@ pub(crate) fn bind_keys(cx: &mut App) {
             KeyBinding::new("ctrl-k", crate::explorer::FocusComputerSearch, page),
         ]);
     }
+    // The manager keeps Ctrl+F for its own search box. The other folder keys stay on the folder.
+    cx.bind_keys([KeyBinding::new(
+        "ctrl-f",
+        crate::explorer::FocusFilter,
+        Some("BookmarkManager"),
+    )]);
+    bookmark_manager::bind_keys(cx);
 }
 
 struct Pane {
@@ -211,8 +247,8 @@ struct Tab {
     pinned: bool,
     /// Soft row tint, `0xRRGGBB`, or none.
     color: Option<u32>,
-    /// A pinned tab's own name, shown instead of its folder's and saved with the pin. Only
-    /// meaningful while `pinned`; `None` shows the folder's name.
+    /// The tab's own name, shown instead of its folder's. Kept when the folder changes, when
+    /// the tab is split, and when the lock is cleared. `None` shows the folder's name.
     name: Option<String>,
     /// Dual pane: synchronized browsing.
     synced: bool,
@@ -356,8 +392,15 @@ enum Startup {
 pub(crate) struct Dividers {
     /// Dragging the sidebar edge: the live width is kept in the theme and saved on release.
     pub(crate) sidebar: bool,
+    /// The sidebar's dragged width (at 100%, 0 for the default) when the drag of its edge began:
+    /// a drag that collapses it keeps that width for when it expands again (#772).
+    pub(crate) sidebar_from: f32,
     /// Dragging the tab column's right edge.
     pub(crate) tab_column: bool,
+    /// Dragging the folder tree column's right edge.
+    pub(crate) folder_tree: bool,
+    /// Dragging the bookmarks tree column's outer edge.
+    pub(crate) bookmarks_bar: bool,
     /// Dragging a vertical divider between two columns.
     panes: bool,
     /// Dragging a horizontal divider between two rows of one column.
@@ -414,9 +457,13 @@ pub(crate) struct Workspace {
     closed: Vec<tabs::ClosedTab>,
     /// The sidebar's own state: trees, menu, scrolling, keyboard, peek (`sidebar.rs` keeps it).
     sidebar: Entity<sidebar::Sidebar>,
+    /// The bookmarks bar's menus and edit box (`bookmarks_bar.rs`).
+    bookmarks: bookmarks_bar::BookmarksUi,
     /// The window's small menu while open: a place's or heading's in the sidebar, a tab's, or the
     /// back or forward history. Drawn in a window of its own, which finds it here (`popup.rs`).
     menu: Option<sidebar::SidebarMenu>,
+    /// The submenu open beside one of its rows.
+    sub_menu: Option<sidebar::SubMenu>,
     /// Where the keyboard was when that menu took it, given back once it closes (#795), and the
     /// menu's own focus, which the keyboard may still be on then.
     menu_return: Option<(gpui::FocusHandle, gpui::FocusHandle)>,
@@ -447,13 +494,16 @@ pub(crate) struct Workspace {
     pub(crate) palette: PaletteOverlay,
     /// The network sign-in dialog and the archive password dialog (`dialogs.rs` keeps them).
     dialogs: dialogs::Dialogs,
-    /// The Workspaces panel and the saved workspace this window shows (`saved.rs` keeps it).
-    saved: saved::Saved,
     /// The pages open in this window's tabs: Home, Settings, Recycle Bin, What's new
     /// (`pages.rs` keeps them).
     pages: pages::Pages,
     /// What this window does once settings load.
     startup: Startup,
+    /// Opened at the default place, before the settings were read: they say where it goes.
+    opened_before_settings: bool,
+    /// Opened on a folder asked for (on the command line, by another program): a first run's
+    /// welcome page opens in a tab beside it instead of over it.
+    opened_on_folder: bool,
     /// Where the title row above the panes was laid out (the active pane draws it).
     title_layout: crate::explorer::TitleLayout,
     /// Mouse buttons pressed in this window, to end presses whose release went elsewhere.
@@ -469,8 +519,8 @@ pub(crate) struct Workspace {
     tab_layout: Rc<std::cell::RefCell<tabmove::TabLayoutCache>>,
     /// Tabs on top: the strip's scroll and hover (`tabstrip.rs` keeps it).
     strip: tabstrip::Strip,
-    /// The layout editor while it is open (`edit_layout.rs`).
-    edit: Option<edit_layout::Editor>,
+    /// The title-bar menu editor while it is open (`toolbar_editor.rs`).
+    toolbar_editor: Option<toolbar_editor::ToolbarEditor>,
     /// Redraws when the shared state the window draws from changes (any window may change it):
     /// the shelf, the saved workspaces (the sidebar and Ctrl+T), the preview's width, the update
     /// notice.
@@ -500,6 +550,13 @@ pub(crate) struct Workspace {
     /// What this window last saved of its tabs and place (`save_session_if_changed`,
     /// `remember_bounds`).
     session: session_save::SessionSave,
+    /// While a restored session's panes are created, a missing folder falls back.
+    restoring: std::cell::Cell<bool>,
+    /// Where a press on the logo's manual drag area (`drag_area_quiet`) began, until it
+    /// moves far enough to move the window or is released. Kept on the window, not in
+    /// the element: the press itself can cause a re-render, and a press position kept in
+    /// the element's closures would be lost with the old element.
+    title_drag_press: Option<gpui::Point<gpui::Pixels>>,
     /// Look version this window last rendered ([`theme::look`]).
     look_seen: u32,
     /// How this window's start is timed; handed to the pane its first frame shows.
@@ -582,12 +639,12 @@ impl Workspace {
             let own_key =
                 (MENU_KEYS.contains(&key) || letter) && !event.keystroke.modifiers.modified();
             let _ = weak.update(cx, |this, cx| {
-                // The layout editor takes the keys while it is open (`edit_layout.rs`).
-                if this.layout_editor_key(&event.keystroke, window, cx) {
+                // The title-bar editor takes Escape while it is open (`toolbar_editor.rs`).
+                if this.toolbar_editor_key(&event.keystroke, window, cx) {
                     cx.stop_propagation();
                     return;
                 }
-                if own_key && this.menu_has_keys(window) {
+                if own_key && this.menu_has_keys(window, cx) {
                     return;
                 }
                 if this.menu.take().is_some() {
@@ -652,14 +709,12 @@ impl Workspace {
             this.sync_nav_buttons(cx);
             cx.notify();
         });
-        let redraw = crate::redraw::follow(
-            Stores::SHELF
-                | Stores::WORKSPACES
-                | Stores::PREFS
-                | Stores::UPDATE
-                | Stores::ADMIN_PROGRAMS,
+        let mut redraw = crate::redraw::follow(
+            Stores::SHELF | Stores::PREFS | Stores::UPDATE | Stores::ADMIN_PROGRAMS,
             cx,
         );
+        // Quick Access pins arrive after the window is up; the bookmarks bar draws them.
+        redraw.push(cx.observe_global::<crate::quick_access::Pins>(|_, cx| cx.notify()));
         // Remember window position and size once moving or resizing settles.
         let bounds = cx.observe_window_bounds(window, |this: &mut Self, window, cx| {
             this.remember_bounds(window, cx);
@@ -674,7 +729,9 @@ impl Workspace {
             tabs: Vec::new(),
             active: 0,
             sidebar,
+            bookmarks: bookmarks_bar::BookmarksUi::default(),
             menu: None,
+            sub_menu: None,
             menu_return: None,
             split_cue: (None, crate::motion::Cue::default()),
             dropdown_window: Rc::default(),
@@ -682,13 +739,14 @@ impl Workspace {
             opener_run: None,
             palette: PaletteOverlay::default(),
             dialogs: dialogs::Dialogs::default(),
-            saved: saved::Saved::new(),
             pages: pages::Pages::default(),
             startup: if start_default {
                 Startup::Default
             } else {
                 Startup::Done
             },
+            opened_before_settings: bench.is_none() && !store.read(cx).loaded,
+            opened_on_folder: false,
             dividers: Dividers::default(),
             pane_drag_at: None,
             pane_slots: Rc::default(),
@@ -701,7 +759,7 @@ impl Workspace {
             tab_drag: tabdrag::TabDrag::default(),
             tab_layout: Rc::default(),
             strip: tabstrip::Strip::default(),
-            edit: None,
+            toolbar_editor: None,
             _redraw: redraw,
             last_viewport_width: crate::theme::scaled_px(1200.),
             window_title: String::new(),
@@ -715,14 +773,20 @@ impl Workspace {
             _sidebar_events: sidebar_events,
             nav: nav::NavState::default(),
             session: session_save::SessionSave::new(bounds),
+            restoring: std::cell::Cell::new(false),
+            title_drag_press: None,
             look_seen: theme::look(),
             start_clock: StartClock::for_window(started_at),
         };
+        if restore.is_some() {
+            this.restoring.set(true);
+        }
         let pane = this.make_pane(start_path, bench, started_at, window, cx);
         this.tabs.push(Tab::new(pane));
         if let Some(session) = restore {
             this.restore_session(&session, window, cx);
         }
+        this.restoring.set(false);
         // Settings may already be read (a resident Arke), or finish reading before the observer
         // above was in place: then no notification comes, and the window would stay on the user
         // folder whatever Startup says (#116). Check once now; the observer covers a later read.
@@ -734,6 +798,23 @@ impl Workspace {
         }
         // The first switch to another tab is a step back to this one.
         this.note_active(cx);
+        // Screenshots and manual checks: ARKE_DEBUG_OPEN=toolbar-editor opens the title-bar
+        // editor as soon as the window is up. Debug builds only, so release builds carry
+        // no trace of it (`toolbar_editor::debug_open_requested`).
+        #[cfg(debug_assertions)]
+        if toolbar_editor::debug_open_requested(std::env::var("ARKE_DEBUG_OPEN").ok().as_deref()) {
+            cx.defer_in(window, |this, window, cx| {
+                this.open_title_menu_editor(window, cx);
+            });
+        }
+        #[cfg(debug_assertions)]
+        if bookmark_manager::debug_open_pc_requested(
+            std::env::var("ARKE_DEBUG_OPEN").ok().as_deref(),
+        ) {
+            cx.defer_in(window, |this, window, cx| {
+                this.debug_open_manager_pc(window, cx);
+            });
+        }
         this
     }
 
@@ -759,13 +840,30 @@ impl Workspace {
             .collect()
     }
 
-    #[cfg(test)]
     pub(crate) fn active_pane(&self) -> usize {
         self.tabs[self.active].active_pane
     }
 
     pub(crate) fn active_view(&self) -> &Entity<Explorer> {
         self.tabs[self.active].view()
+    }
+
+    /// The folder the active pane is showing, when it is a real folder. A page (Home, Settings,
+    /// the Recycle Bin), a search, a shell place and a remote path are not.
+    pub(crate) fn watchable_folder(&self, cx: &App) -> Option<PathBuf> {
+        let view = self.active_view();
+        if self.page_icon(view.entity_id()).is_some() {
+            return None;
+        }
+        let explorer = view.read(cx);
+        if explorer.search_place().is_some() {
+            return None;
+        }
+        let path = explorer.current_path()?;
+        if arke_core::remote::is_remote(path) {
+            return None;
+        }
+        crate::watch::is_watchable(path).then(|| path.to_path_buf())
     }
 
     /// Tab and pane index of this `Explorer`.
@@ -795,8 +893,10 @@ impl Workspace {
             .get(self.active)
             .and_then(|tab| tab.panes.get(tab.active_pane))
             .map(|pane| Arc::clone(&pane.view.read(cx).places));
+        let restore = self.restoring.get();
         let view = cx.new(|cx| {
-            let mut explorer = Explorer::new(services, path, bench, started_at, window, cx);
+            let mut explorer =
+                Explorer::new(services, path, bench, started_at, restore, window, cx);
             if let Some(known) = known {
                 explorer.places = known;
             }
@@ -821,7 +921,7 @@ impl Workspace {
 }
 
 fn home() -> PathBuf {
-    std::env::var_os("USERPROFILE").map_or_else(|| PathBuf::from("C:\\"), PathBuf::from)
+    crate::platform::paths::home()
 }
 
 /// Window drag area (the system handles double click to maximize); right click opens Arke's window menu.
@@ -832,6 +932,64 @@ fn drag_area(id: &'static str, cx: &mut Context<Workspace>) -> gpui::Stateful<gp
 /// [`drag_area`] of window `ws`, for what draws itself apart from the window (the sidebar).
 fn drag_area_of(id: &'static str, ws: gpui::WeakEntity<Workspace>) -> gpui::Stateful<gpui::Div> {
     drag_area_opening(id, ws, Workspace::open_window_menu)
+}
+
+/// The logo in the title row: it still moves the window, and a right click opens nothing.
+/// Not a `WindowControlArea::Drag` area: that is `HTCAPTION`, and Windows answers a right
+/// click there with its own (empty) system menu no matter what the app does with the event.
+/// The drag is started by hand instead, and a double click still maximizes. Where the
+/// press began is kept on the window (`Workspace::title_drag_press`): the press itself
+/// re-renders (the element's active state), so a position kept in these closures would
+/// be gone before the first move arrives, and the drag would never start.
+fn drag_area_quiet(id: &'static str, ws: gpui::WeakEntity<Workspace>) -> gpui::Stateful<gpui::Div> {
+    let down = ws.clone();
+    let moved = ws.clone();
+    div()
+        .id(id)
+        .on_mouse_down(
+            gpui::MouseButton::Left,
+            move |e: &gpui::MouseDownEvent, window: &mut Window, cx: &mut App| {
+                let _ = down.update(cx, |this, cx| {
+                    this.title_drag_press = Some(e.position);
+                    let view = this.active_view().clone();
+                    view.update(cx, |v, cx| v.cancel_path_edit(window, cx));
+                });
+            },
+        )
+        .on_mouse_move(
+            move |e: &gpui::MouseMoveEvent, window: &mut Window, cx: &mut App| {
+                let start = moved
+                    .update(cx, |this, _| {
+                        if e.pressed_button != Some(gpui::MouseButton::Left) {
+                            this.title_drag_press = None;
+                        }
+                        this.title_drag_press
+                    })
+                    .ok()
+                    .flatten();
+                let Some(start) = start else {
+                    return;
+                };
+                let delta = e.position - start;
+                let threshold = cx.drag_threshold();
+                if delta.x.abs() <= threshold.width && delta.y.abs() <= threshold.height {
+                    return;
+                }
+                let _ = moved.update(cx, |this, _| this.title_drag_press = None);
+                window.start_window_move();
+            },
+        )
+        .on_mouse_up(
+            gpui::MouseButton::Left,
+            move |e: &gpui::MouseUpEvent, window: &mut Window, cx: &mut App| {
+                let _ = ws.update(cx, |this, _| this.title_drag_press = None);
+                if e.click_count == 2 {
+                    window.zoom_window();
+                }
+            },
+        )
+        .on_mouse_down(gpui::MouseButton::Right, |_, _, cx| cx.stop_propagation())
+        .on_mouse_up(gpui::MouseButton::Right, |_, _, cx| cx.stop_propagation())
 }
 
 /// The tab strip's own row after its tabs: a drag area whose right click is the window menu with
@@ -856,7 +1014,7 @@ fn drag_area_opening(
     let up = ws.clone();
     div()
         .id(id)
-        .window_control_area(WindowControlArea::Drag)
+        .caption_area(WindowControlArea::Drag)
         // Clicking empty title bar space ends path editing without blocking the window drag.
         .on_mouse_down(
             gpui::MouseButton::Left,

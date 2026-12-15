@@ -1,5 +1,6 @@
 //! The search box's conditions as tokens: the Type, Size and Date terms (`type:image`,
-//! `size:>1mb`, `dm:thisweek`, `ext:pdf`...) sit in the box before the text typed, so the box
+//! `size:>1mb`, `dm:thisweek`, `ext:pdf`...) and the `tag:` terms sit in the box before the
+//! text typed, so the box
 //! alone says what the pane is searched for, with its scope on the right. The pane row has
 //! nothing of its own for it.
 //!
@@ -60,7 +61,11 @@ impl Explorer {
         if typed != input.text() {
             return;
         }
-        let (terms, rest) = iq::take_conditions(&typed, true);
+        let (mut terms, rest) = iq::take_conditions(&typed, true);
+        // A finished `tag:` term becomes a token too, like the panel's chips write.
+        let (tag_terms, tag_rest) = crate::tags::take_terms(&rest, true);
+        let rest = if tag_terms.is_empty() { rest } else { tag_rest };
+        terms.extend(tag_terms);
         if terms.is_empty() {
             return;
         }

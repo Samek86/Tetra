@@ -73,14 +73,14 @@ fn click_named(cx: &mut VisualTestContext, selector: String) {
     cx.run_until_parked();
 }
 
-/// The command whose new keys are awaited, as a screen reader reads its key button ("Go up, press
-/// the keys"), and whether the keys pressed are taken (Swap is offered).
+/// The command whose new keys are awaited, as a screen reader reads its row ("Go up, press the
+/// keys"), and whether the keys pressed are taken (Swap is offered).
 fn recording(cx: &mut VisualTestContext) -> Option<(&'static str, bool)> {
     screen::connect(cx);
     let screen = screen::Screen::read(cx);
     let waiting = format!(", {}", t!("shortcuts.press"));
     let name = screen
-        .with_role("Button")
+        .with_role("ListItem")
         .find_map(|n| n.label().strip_suffix(waiting.as_str()))?;
     let id = COMMANDS
         .iter()
@@ -102,13 +102,28 @@ fn the_list_agrees_with_the_keys_bound_by_default(cx: &mut TestAppContext) {
         let mut ids = BTreeSet::new();
         for command in COMMANDS {
             assert!(ids.insert(command.id), "{} is listed twice", command.id);
-            // Registered with the system, not bound in the key map (`global_hotkey.rs`).
+            // Registered with the system, not bound in the key map (`global_hotkey.rs`,
+            // `clipboard_hotkey.rs`). The action may still have a window binding of its own
+            // (Search this PC is Ctrl+K in the window and a separate global key). A default
+            // key of the global command itself must not be one of those window bindings.
             if command.global {
-                assert!(
-                    command.default_keys().is_empty(),
-                    "{} has a key",
-                    command.id
-                );
+                let bound: BTreeSet<String> = map
+                    .bindings_for_action(&*command.action())
+                    .map(|b| b.keystrokes()[0].unparse(gpui::OperatingSystem::Windows))
+                    .collect();
+                for key in command.default_keys() {
+                    assert!(
+                        !bound.contains(*key),
+                        "{key} of {} is bound in the window",
+                        command.id
+                    );
+                    assert_eq!(
+                        crate::commands::canonical(key).as_deref(),
+                        Some(*key),
+                        "{key} is not written the way keys are stored"
+                    );
+                    assert!(seen.insert(*key), "{key} is the default of two commands");
+                }
                 continue;
             }
             let bound: BTreeSet<String> = map
@@ -139,7 +154,7 @@ fn every_command_is_named_in_every_language() {
     for command in COMMANDS {
         let key = format!("cmd.{}", command.id);
         for locale in [
-            "en", "zh-TW", "zh-CN", "ja", "de", "es", "pt-BR", "ru", "fr", "ko",
+            "en", "zh-TW", "zh-CN", "ja", "de", "es", "pt-BR", "ru", "fr", "ko", "th",
         ] {
             let name = t!(&key, locale = locale).into_owned();
             assert_ne!(name, key, "{key} has no {locale} name");
@@ -185,6 +200,7 @@ fn ctrl_shift_p_searches_commands_and_enter_runs_one(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn commands_run_in_the_active_pane(cx: &mut TestAppContext) {
     let (ws, cx) = start(cx);
     assert!(!cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.show_hidden));
@@ -234,8 +250,16 @@ fn recent_commands_come_first_and_a_typed_greater_than_switches(cx: &mut TestApp
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
 
-    // Ctrl+T is the folder box; ">" in it turns it into the command box, and deleting the ">"
-    // turns it back.
+    // Ctrl+T set to the folder box (a new tab opens Home by default); ">" in it turns it into
+    // the command box, and deleting the ">" turns it back.
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| st.new_tab = crate::settings::NewTabAction::GoToFolder,
+                cx,
+            );
+        });
+    });
     cx.simulate_keystrokes("ctrl-t");
     cx.run_until_parked();
     assert!(!palette(&ws, cx).update(cx, |p, _| p.is_commands()));
@@ -257,6 +281,7 @@ fn recent_commands_come_first_and_a_typed_greater_than_switches(cx: &mut TestApp
 }
 
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_recorded_key_is_stored_and_works_at_once(cx: &mut TestAppContext) {
     let (ws, cx) = start(cx);
     open_shortcuts(cx, "up one");
@@ -330,6 +355,7 @@ fn wait_for_folder(ws: &Entity<Workspace>, cx: &mut VisualTestContext, path: &st
 /// #883: Windows reports Ctrl+Shift+- as the key `_` with no Shift. That is what is stored (the
 /// key map matches it that way) and it fires; what is shown is the keys pressed.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_recorded_shifted_symbol_is_stored_as_the_keyboard_reports_it_and_fires(
     cx: &mut TestAppContext,
 ) {
@@ -367,6 +393,7 @@ fn a_recorded_shifted_letter_is_unchanged(cx: &mut TestAppContext) {
 
 /// #883: a key saved before the fix, `ctrl-_`, is read as it was and still fires.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_saved_shifted_symbol_key_still_loads_and_fires(cx: &mut TestAppContext) {
     let (ws, cx) = start(cx);
     cx.update(|_, cx| {
@@ -423,17 +450,16 @@ fn go_up_keys(cx: &mut VisualTestContext) -> usize {
     })
 }
 
-/// #604: Backspace while recording clears the command's key; Reset and Reset all bring it back.
+/// #604: the "×" of a row clears the command's key; Reset and Reset all bring it back. (Backspace
+/// used to do it while recording; it is a key to record now, #881 #891.)
 #[gpui::test]
-fn backspace_clears_a_key_and_reset_brings_it_back(cx: &mut TestAppContext) {
+fn the_cross_clears_a_key_and_reset_brings_it_back(cx: &mut TestAppContext) {
     let (ws, cx) = start(cx);
     // The default key, once for each page it works on.
     let default = go_up_keys(cx);
     assert!(default > 0);
     open_shortcuts(cx, "up one");
-    click(cx, "shortcut-key-go_up");
-    cx.simulate_keystrokes("backspace");
-    cx.run_until_parked();
+    click(cx, "shortcut-clear-go_up");
     assert_eq!(recording(cx), None);
     assert_eq!(
         shortcuts(cx),
@@ -463,9 +489,7 @@ fn backspace_clears_a_key_and_reset_brings_it_back(cx: &mut TestAppContext) {
     assert_eq!(go_up_keys(cx), default);
 
     // Clear again, then Reset all.
-    click(cx, "shortcut-key-go_up");
-    cx.simulate_keystrokes("backspace");
-    cx.run_until_parked();
+    click(cx, "shortcut-clear-go_up");
     assert_eq!(go_up_keys(cx), 0);
     click(cx, "shortcuts-reset-all");
     assert!(shortcuts(cx).is_empty());
@@ -513,27 +537,126 @@ fn clearing_the_quick_look_key_stops_space_opening_it(cx: &mut TestAppContext) {
     assert!(open(cx), "the default key is back");
 }
 
-/// #604: only a lone Backspace clears; with a modifier it is an ordinary key to record or ignore.
+/// #881 #891: Backspace is recorded like any other key (Shift+Backspace is not one); given to
+/// another command it is no longer Go up's key in the list.
 #[gpui::test]
-fn backspace_with_a_modifier_does_not_clear(cx: &mut TestAppContext) {
+fn backspace_is_recorded_as_a_key(cx: &mut TestAppContext) {
     let (_ws, cx) = start(cx);
-    open_shortcuts(cx, "up one");
-    click(cx, "shortcut-key-go_up");
+    open_shortcuts(cx, "Back");
+    click(cx, "shortcut-key-go_back");
     // Shift+Backspace cannot be a shortcut, so it is ignored and recording goes on.
     cx.simulate_keystrokes("shift-backspace");
-    assert_eq!(recording(cx), Some(("go_up", false)));
+    assert_eq!(recording(cx), Some(("go_back", false)));
     assert!(shortcuts(cx).is_empty());
-    // Ctrl+Backspace can be one: it records like any other key.
-    cx.simulate_keystrokes("ctrl-backspace");
+    cx.simulate_keystrokes("backspace");
     cx.run_until_parked();
     assert_eq!(recording(cx), None);
     assert_eq!(
         shortcuts(cx),
-        Overrides::from([("go_up".to_owned(), vec!["ctrl-backspace".to_owned()])])
+        Overrides::from([("go_back".to_owned(), vec!["backspace".to_owned()])])
+    );
+    cx.update(|_, cx| {
+        let map = cx.key_bindings();
+        let keys: BTreeSet<String> = map
+            .borrow()
+            .bindings_for_action(&crate::explorer::GoUp)
+            .map(|b| b.keystrokes()[0].unparse(gpui::OperatingSystem::Windows))
+            .collect();
+        assert_eq!(keys, BTreeSet::from(["alt-up".to_owned()]));
+    });
+}
+
+/// The rows of the shortcuts list as a screen reader meets them: the node and name of each item
+/// of the list, in order; `None` when the page has no such list.
+fn shortcut_items(cx: &mut VisualTestContext) -> Option<Vec<(accesskit::NodeId, String)>> {
+    screen::connect(cx);
+    let screen = screen::Screen::read(cx);
+    let list = screen
+        .with_role("List")
+        .find(|n| n.label() == t!("settings.shortcuts"))?;
+    Some(
+        list.children()
+            .into_iter()
+            .filter(|n| n.role() == "ListItem")
+            .map(|n| (n.id(), n.label().to_owned()))
+            .collect(),
+    )
+}
+
+/// What a screen reader reads as the one with the keyboard now.
+fn read_focus(cx: &mut VisualTestContext) -> Option<String> {
+    screen::connect(cx);
+    screen::Screen::read(cx)
+        .focused()
+        .map(|n| n.label().to_owned())
+}
+
+/// #881: the commands are a list for a screen reader, each item named by the command and its keys
+/// (or that it has none), and it follows the keys as they change.
+#[gpui::test]
+fn the_shortcuts_are_a_list_of_commands_and_their_keys(cx: &mut TestAppContext) {
+    let (_ws, cx) = start(cx);
+    open_shortcuts(cx, "up one");
+    let items = shortcut_items(cx).expect("the page is a list");
+    let go_up = COMMANDS.iter().find(|c| c.id == "go_up").unwrap();
+    let name = |keys: &str| format!("{}, {keys}", go_up.label());
+    let (_, label) = items
+        .iter()
+        .find(|(_, label)| label.starts_with(&format!("{}, ", go_up.label())))
+        .unwrap_or_else(|| panic!("Go up is an item of the list: {items:?}"));
+    assert_ne!(label, &name(&t!("shortcuts.none")), "its keys are told");
+    assert_ne!(label, &name(&t!("shortcuts.press")));
+
+    click(cx, "shortcut-clear-go_up");
+    let items = shortcut_items(cx).expect("the list is still there");
+    assert!(
+        items
+            .iter()
+            .any(|(_, label)| *label == name(&t!("shortcuts.none"))),
+        "no keys now: {items:?}"
     );
 }
 
+/// #881: Up and Down move the keyboard between the rows, a screen reader reading each; Enter on a
+/// row starts recording its keys, and the keys go on working as before (Backspace is recorded).
 #[gpui::test]
+fn arrows_move_between_the_rows_and_enter_records(cx: &mut TestAppContext) {
+    let (_ws, cx) = start(cx);
+    open_shortcuts(cx, "tab");
+    let items = shortcut_items(cx).expect("the page is a list");
+    assert!(items.len() >= 3, "{items:?}");
+    cx.simulate_a11y_action(items[0].0, gpui::AccessibleAction::Focus);
+    cx.run_until_parked();
+    assert_eq!(read_focus(cx), Some(items[0].1.clone()));
+
+    cx.simulate_keystrokes("down");
+    cx.run_until_parked();
+    assert_eq!(read_focus(cx), Some(items[1].1.clone()), "down");
+    cx.simulate_keystrokes("down up up up");
+    cx.run_until_parked();
+    assert_eq!(
+        read_focus(cx),
+        Some(items[0].1.clone()),
+        "up, and it stays on the first row at the top"
+    );
+
+    cx.simulate_keystrokes("down enter");
+    cx.run_until_parked();
+    let second = items[1].1.split(", ").next().unwrap();
+    let id = COMMANDS.iter().find(|c| c.label() == second).unwrap().id;
+    assert_eq!(
+        recording(cx),
+        Some((id, false)),
+        "Enter records the row's keys"
+    );
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert_eq!(recording(cx), None);
+    assert!(shortcuts(cx).is_empty());
+}
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_key_another_command_has_can_be_swapped(cx: &mut TestAppContext) {
     let (ws, cx) = start(cx);
     open_shortcuts(cx, "up one");
@@ -563,7 +686,15 @@ fn a_key_another_command_has_can_be_swapped(cx: &mut TestAppContext) {
         ])
     );
 
-    // Both work in their new place.
+    // Both work in their new place (the box, as Settings asks for it on a new tab).
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| st.new_tab = crate::settings::NewTabAction::GoToFolder,
+                cx,
+            );
+        });
+    });
     cx.simulate_keystrokes("alt-up");
     cx.run_until_parked();
     assert!(
@@ -729,6 +860,13 @@ fn recent_commands_are_kept_newest_first_and_bounded() {
 #[gpui::test]
 fn ctrl_n_opens_a_new_window_on_the_folder_and_without_one_on_a_page(cx: &mut TestAppContext) {
     let (ws, cx) = start(cx);
+    // Several windows are allowed here: the default opens a tab (`ctrl_n_with_one_window_opens_a_tab`).
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |store, cx| {
+            store.settings.single_window = false;
+            store.mark_loaded(cx);
+        });
+    });
     // Nothing left over from other tests on this thread.
     crate::instance::take_new_windows();
 
@@ -764,6 +902,34 @@ fn ctrl_n_opens_a_new_window_on_the_folder_and_without_one_on_a_page(cx: &mut Te
     cx.dispatch_action(crate::workspace::NewWindow);
     cx.run_until_parked();
     assert_eq!(crate::instance::take_new_windows(), [None]);
+}
+
+/// Allow multiple windows is off: Ctrl+N adds a tab in this window and does not open another.
+#[gpui::test]
+fn ctrl_n_with_one_window_opens_a_tab(cx: &mut TestAppContext) {
+    let (ws, cx) = start(cx);
+    crate::instance::take_new_windows();
+    assert!(
+        cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.single_window),
+        "one window is the default"
+    );
+
+    cx.simulate_keystrokes("ctrl-n");
+    cx.run_until_parked();
+    assert!(
+        crate::instance::take_new_windows().is_empty(),
+        "no new window"
+    );
+    assert_eq!(ws.update(cx, |ws, _| ws.tab_views().count()), 2);
+
+    cx.dispatch_action(crate::workspace::OpenSettings);
+    cx.run_until_parked();
+    assert!(shown_page(cx).is_some());
+    cx.dispatch_action(crate::workspace::NewWindow);
+    cx.run_until_parked();
+    assert!(crate::instance::take_new_windows().is_empty());
+    // Settings opened a tab of its own, then Ctrl+N added the folder tab.
+    assert_eq!(ws.update(cx, |ws, _| ws.tab_views().count()), 4);
 }
 
 /// A window on `C:\a\sub` whose fake shell the test can read back.

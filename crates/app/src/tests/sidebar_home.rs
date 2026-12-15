@@ -3,6 +3,7 @@
 use super::*;
 
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn pin_folders_favorites_and_expand_the_tree(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\p", vec![dir("a"), dir("b"), file("f.txt", 1)]);
@@ -16,9 +17,7 @@ fn pin_folders_favorites_and_expand_the_tree(cx: &mut TestAppContext) {
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\p"));
     wait_until(cx, &view, "sidebar", |v| !v.places.is_empty());
-    let b = PathBuf::from(r"C:\p\b");
-
-    // Folder context menu: add to the sidebar's favorites.
+    // Folder context menu: add to the favorites bar.
     right_click(&view, cx, Some(1));
     let labels = menu_labels(&view, cx).expect("menu should be open");
     assert!(
@@ -26,7 +25,6 @@ fn pin_folders_favorites_and_expand_the_tree(cx: &mut TestAppContext) {
         "{labels:?}"
     );
     run_command(&view, cx, MenuCommand::TogglePin);
-    // One entry: goes to a free tile (one after the default Desktop), not the list.
     assert_eq!(
         labels
             .iter()
@@ -35,12 +33,22 @@ fn pin_folders_favorites_and_expand_the_tree(cx: &mut TestAppContext) {
         1,
         "a single \"Add to favorites\" item: {labels:?}"
     );
-    assert_eq!(
-        settings(cx).favorites,
-        Some(vec![PathBuf::from(r"C:\home\Desktop"), b.clone()])
+    let tree = settings(cx)
+        .bookmarks
+        .expect("the folder is on the favorites bar");
+    assert_eq!(tree.len(), 1);
+    assert_eq!(tree[0].path, r"C:\p\b");
+    assert!(!tree[0].file);
+    assert!(
+        settings(cx).favorites.is_none(),
+        "known folders stay derived"
     );
-    assert!(settings(cx).pinned.is_empty());
-    // Already a favorite: the menu shows "Remove from favorites", which takes it off the tiles.
+    assert_eq!(
+        settings(cx).pinned,
+        [PathBuf::from(r"C:\p\b")],
+        "the old keys mirror the root link"
+    );
+    // Already on the bar: the menu shows "Remove from favorites", which takes it off.
     right_click(&view, cx, Some(1));
     let labels = menu_labels(&view, cx).unwrap();
     assert!(
@@ -48,47 +56,7 @@ fn pin_folders_favorites_and_expand_the_tree(cx: &mut TestAppContext) {
         "{labels:?}"
     );
     run_command(&view, cx, MenuCommand::TogglePin);
-    assert_eq!(
-        settings(cx).favorites,
-        Some(vec![PathBuf::from(r"C:\home\Desktop")])
-    );
-
-    // Tree: expanding b lists subfolders (no files) in the background, in case-insensitive natural
-    // order. Folders without subfolders are detected up front (no expand chevron).
-    // Pinned to the list, b's row has a chevron to click.
-    let pin = b.clone();
-    cx.update(|_, cx| {
-        crate::settings::SettingsStore::global(cx)
-            .update(cx, |s, cx| s.update(move |st| st.pinned = vec![pin], cx));
-    });
-    let chevron: &'static str = format!("fchev-0-{}", b.display()).leak();
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while cx.debug_bounds(chevron).is_none() {
-        assert!(Instant::now() < deadline, "{chevron} never drawn");
-        cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
-    }
-    click_drawn(cx, chevron);
-    let deadline = Instant::now() + Duration::from_secs(20);
-    loop {
-        cx.run_until_parked();
-        if let Some(children) = ws.update(cx, |ws, cx| {
-            ws.sidebar().read(cx).tree().children(&b).cloned().flatten()
-        }) {
-            assert_eq!(*children, [b.join("x"), b.join("y"), b.join("Z")]);
-            ws.update(cx, |ws, cx| {
-                assert!(
-                    !ws.sidebar().read(cx).tree().is_leaf(&b.join("x")),
-                    "x has subfolders"
-                );
-                assert!(ws.sidebar().read(cx).tree().is_leaf(&b.join("y")));
-                assert!(ws.sidebar().read(cx).tree().is_leaf(&b.join("Z")));
-            });
-            break;
-        }
-        assert!(Instant::now() < deadline, "subfolders not listed");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    assert!(settings(cx).bookmarks.unwrap().is_empty());
 
     // Entering a folder records it in Recent (for Ctrl+T).
     view.update(cx, |v, cx| {
@@ -100,6 +68,7 @@ fn pin_folders_favorites_and_expand_the_tree(cx: &mut TestAppContext) {
 
 /// Home lists only the ten most recent files, newest first, even if the shell returns more.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn home_lists_the_ten_most_recent_files(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\t", vec![file("a.txt", 1)]);

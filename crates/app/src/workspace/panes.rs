@@ -8,6 +8,7 @@ use gpui::{
     AnyElement, Context, DragMoveEvent, MouseDownEvent, MouseMoveEvent, Window, div, prelude::*, px,
 };
 
+use super::title_bar::ContentLayout;
 use super::{DraggedTab, Workspace};
 use crate::explorer::PaneInfo;
 use crate::splitter::{DragEnd, Splitter};
@@ -182,11 +183,15 @@ impl Workspace {
         let active = tab.view().read(cx);
         let shared = if split && active.display.preview_pane && !active.columns_active() {
             let mut mins = vec![px(0.); heights.len().max(1)];
+            let mut wants = vec![px(0.); heights.len().max(1)];
             for (i, pane) in tab.panes.iter().enumerate() {
                 let (column, _) = super::grid::slot(&heights, i);
-                let bare = pane.view.read(cx).bare_list_width();
+                let view = pane.view.read(cx);
                 if let Some(min) = mins.get_mut(column) {
-                    *min = (*min).max(bare);
+                    *min = (*min).max(view.bare_list_width());
+                }
+                if let Some(want) = wants.get_mut(column) {
+                    *want = (*want).max(view.comfy_list_width());
                 }
             }
             crate::explorer::shared_preview(
@@ -194,6 +199,7 @@ impl Workspace {
                 self.panes_width_hint(),
                 &colr,
                 &mins,
+                &wants,
                 crate::prefs::preview_width(),
             )
         } else {
@@ -220,6 +226,7 @@ impl Workspace {
                 pair_toggles: pair && i == last,
                 is_pair: pair,
                 number: i + 1,
+                pinned: tab.pinned,
                 can_split: last + 1 < super::grid::MAX_PANES,
                 bar_slot: match i.cmp(&active_pane) {
                     std::cmp::Ordering::Equal => 0,
@@ -301,39 +308,57 @@ impl Workspace {
         cx.notify();
     }
 
-    /// The title row (search box, window buttons) over the tab's panes. The active pane draws it,
-    /// with its own search box; it spans both panes of a split, so splitting doesn't move it.
-    /// With the tabs in the title bar the window draws the title row (`title_bar.rs`), and the
-    /// search is in each pane's path box.
-    pub(super) fn render_panes(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
-        let title_row = (!Self::tabs_in_title(cx)).then(|| {
+    /// The tab's panes, split at the title row: the active pane draws the content's title
+    /// segment (toolbar, search box), with its own search box; it spans both panes of a split,
+    /// so splitting doesn't move it. With the tabs in the title bar the segment has the tabs
+    /// (`title_bar.rs`), and the search is in each pane's path box.
+    pub(super) fn render_panes(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> ContentLayout {
+        let (title, caption) = if Self::tabs_in_title(cx) {
+            self.render_title_tabs(window, cx)
+        } else {
+            let caption = self.separate_caption(window, cx);
+            let gear = caption.is_none().then(|| self.settings_gear(cx));
             let view = self.active_view().clone();
-            let title = self.title_layout.clone();
-            let row = view.update(cx, |e, cx| e.render_title_row(&title, window, cx));
-            // Without the sidebar's column (`theme::sidebar_gone`), the row starts with what its
-            // top row had: the mark and Settings.
-            if theme::sidebar_gone() {
+            let layout = self.title_layout.clone();
+            let row = view.update(cx, |e, cx| e.render_title_row(&layout, gear, window, cx));
+            // Without the sidebar's column (`theme::sidebar_gone`), the segment starts with
+            // the mark, unless it already starts the title row over the left-hand bookmarks
+            // tree.
+            let title = if theme::sidebar_gone() && !Self::bookmarks_tree_left(cx) {
                 div()
                     .flex()
                     .flex_none()
                     .items_center()
+                    .h_full()
+                    .w_full()
                     .child(Self::window_lead(cx))
-                    .child(div().flex_1().min_w_0().child(row))
+                    .child(div().flex_1().min_w_0().h_full().child(row))
                     .into_any_element()
             } else {
                 row
-            }
-        });
-        div()
+            };
+            (title, caption)
+        };
+        let body = div()
             .flex()
             .flex_col()
             .flex_1()
             .min_w_0()
             .h_full()
-            .children(title_row)
+            .when(Self::tabs_in_title(cx), |column| {
+                column.child(self.render_command_row(window, cx))
+            })
             .children(self.tab_strip_under_bar(window, cx))
+            .when(Self::bookmarks_bar_shown(cx), |column| {
+                column.child(self.render_bookmarks_bar(window, cx))
+            })
             .child(self.render_pane_area(window, cx))
-            .into_any_element()
+            .into_any_element();
+        ContentLayout::new(title, caption, body)
     }
 
     fn render_pane_area(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
@@ -583,7 +608,7 @@ impl Workspace {
                 .top(Self::top_rows_height(cx))
                 .bottom_0()
                 .left(theme::columns_width())
-                .right_0()
+                .right(theme::bookmarks_bar_right_width())
                 .on_drag_move(cx.listener(
                     move |this, e: &DragMoveEvent<DraggedTab>, _: &mut Window, cx| {
                         this.move_tab_merge(from, e.event.position, cx);
@@ -599,7 +624,7 @@ impl Workspace {
 
     /// Content area width (right of the sidebar), from the last painted viewport width.
     fn panes_width_hint(&self) -> gpui::Pixels {
-        self.last_viewport_width - theme::columns_width()
+        self.last_viewport_width - theme::columns_width() - theme::bookmarks_bar_right_width()
     }
 
     /// Tab `tab_ix` is already open on `paths[0]`. Opens the rest, up to four, and sets `grid`.

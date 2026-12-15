@@ -1,30 +1,56 @@
-//! The window's title row when the tab strip is placed in the title bar (tabs on top,
-//! `Settings::tab_strip_place`).
+//! The window's title row: one row across the whole window, above every column.
 //!
-//! Tabs in the title bar, the row reads, left to right: the Workspaces button, the tabs, "All tabs" once they don't fit, "+" right after them, the
-//! empty drag area (what the tabs at their own widths leave, never narrower than
-//! [`tabstrip::drag_min`]), the button that moves the tabs to the sidebar, the operations button
-//! and the window buttons. The tab strip's own row goes away, and the search moves into each
-//! pane's path box (`explorer/top_bar.rs`). The command palette (Ctrl+Shift+P) is in a tab's menu
-//! instead of on the row.
+//! `Workspace::render_body` assembles it from segments as wide as the columns under them: the
+//! bookmarks tree when it is on the left (the Tetra mark over it), the sidebar / vertical tab
+//! column (its brand row, rail toggle or tabs heading), the folder tree (empty drag area), the
+//! content's own title segment (the pane toolbar and search, or a page's name and search), and
+//! the bookmarks tree when it is on the right (the Settings gear and window buttons over it).
+//! The columns themselves start under this row, so the first vertical tab lines up with the top
+//! of the body beside it and no column reaches into the title row.
+//!
+//! With the tab strip placed in the title bar (tabs on top, `Settings::tab_strip_place`), the
+//! content segment reads, left to right: the Workspaces button, the tabs, "All tabs" once they
+//! don't fit, "+" right after them, the empty drag area (what the tabs at their own widths
+//! leave, never narrower than [`tabstrip::drag_min`]), the button that moves the tabs to the
+//! sidebar and the operations button. The tab strip's own row goes away, and the search moves
+//! into each pane's path box (`explorer/top_bar.rs`). The command palette (Ctrl+Shift+P) is in
+//! a tab's menu instead of on the row.
 //!
 //! - Too narrow for the tabs: they shrink to their icon ([`tabstrip::TITLE_TAB_MIN_W`]), then
 //!   the "All tabs" button lists them all. Narrower still, the Workspaces button and then "+"
 //!   go into that list too ([`tabstrip::title_fold`]), so the drag area keeps its room.
 //! - Every empty part of the row drags the window, and a double click there maximizes it (the
 //!   system's title bar, through the drag areas); right click opens the window menu.
-//!
-//! The navigation group (back, forward, refresh) stays in the sidebar's top row or the panes'
-//! bars (`Settings::nav_place`): in the title bar it would take the tabs' room.
 
 use gpui::{AnyElement, App, ClickEvent, Context, Window, div, prelude::*};
 use rust_i18n::t;
 
+use super::settings_panel::SettingsPanel;
 use super::sidebar::SidebarAction;
 use super::{OpenPalette, Workspace, drag_area, tabstrip};
 use crate::assets::Icon;
 use crate::theme;
 use crate::workspace::TooltipBelowExt as _;
+
+/// What the active tab shows, split at the title row: `title` is the content's segment of the
+/// window title row, `body` everything under it. `caption` is the Settings gear and window
+/// buttons when they belong over the right-hand bookmarks tree instead of at the end of
+/// `title`; the title row assembly puts them there.
+pub(super) struct ContentLayout {
+    pub(super) title: AnyElement,
+    pub(super) caption: Option<AnyElement>,
+    pub(super) body: AnyElement,
+}
+
+impl ContentLayout {
+    pub(super) fn new(title: AnyElement, caption: Option<AnyElement>, body: AnyElement) -> Self {
+        Self {
+            title,
+            caption,
+            body,
+        }
+    }
+}
 
 impl Workspace {
     /// The tab strip is in the title bar (tabs on top, placed there).
@@ -67,21 +93,130 @@ impl Workspace {
         if Self::tabs_in_title(cx) {
             rows += 1.;
         }
-        theme::h_bar() * rows
+        let mut height = theme::h_bar() * rows;
+        if Self::bookmarks_bar_shown(cx) {
+            height += theme::h_row();
+        }
+        height
     }
 
-    /// The window buttons at the end of a page's own title row; none with the tabs in the title
-    /// bar, whose row has them.
-    pub(super) fn page_caption(window: &Window, cx: &App) -> Option<AnyElement> {
-        (!Self::tabs_in_title(cx))
-            .then(|| crate::explorer::caption_buttons(window).into_any_element())
+    /// The gear and the window buttons at the end of a page's title segment. None with the tabs
+    /// in the title bar, whose segment has both, and none while the bookmarks tree is on the
+    /// right: then they are the title row's last segment, over the tree
+    /// ([`Self::separate_caption`]).
+    pub(super) fn page_caption(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        (!Self::tabs_in_title(cx) && !Self::bookmarks_tree_right(cx))
+            .then(|| Self::caption_element(self.settings_gear(cx), window))
     }
 
-    /// The start of a page's own title row (tabs on top in a row of their own): the mark and
-    /// Settings while the sidebar's column isn't drawn ([`Self::window_lead`]), as a folder
-    /// tab's title row has them.
+    /// The gear and window buttons as their own title-row segment, over the right-hand
+    /// bookmarks tree. `None` while the tree is elsewhere: then they end the content's title
+    /// segment instead.
+    pub(super) fn separate_caption(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        Self::bookmarks_tree_right(cx)
+            .then(|| Self::caption_element(self.settings_gear(cx), window))
+    }
+
+    /// The Settings gear and the window buttons, as one piece of the title row.
+    pub(super) fn caption_element(gear: AnyElement, window: &Window) -> AnyElement {
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .child(gear)
+            .child(crate::explorer::caption_buttons(window))
+            .into_any_element()
+    }
+
+    /// The Settings gear: one icon, the same size as the title bar's menu buttons, with no
+    /// label. A click opens a short menu (theme, a few switches, then Settings…). Ctrl and a
+    /// middle click open Settings in a tab. An update that is ready to restart sits just to its
+    /// left.
+    pub(super) fn settings_gear(&self, cx: &mut Context<Self>) -> AnyElement {
+        let panel = self
+            .pages
+            .settings
+            .as_ref()
+            .filter(|p| self.shows(&p.owner))
+            .map(|p| p.panel.downgrade());
+        Self::settings_gear_of(cx.entity().downgrade(), panel, cx)
+    }
+
+    /// [`Self::settings_gear`] for a view of the window other than the workspace (Settings).
+    /// `panel` is the Settings page while it is the one showing: the gear is then one of its
+    /// controls and carries its keys.
+    pub(super) fn settings_gear_of(
+        ws: gpui::WeakEntity<Self>,
+        panel: Option<gpui::WeakEntity<SettingsPanel>>,
+        cx: &App,
+    ) -> AnyElement {
+        let open = panel.is_some();
+        let click = ws.clone();
+        let middle = ws;
+        let mut gear =
+            crate::components::IconButton::new("open-settings", Icon::Settings, t!("gear.menu"))
+                .size(crate::components::IconButtonSize::Large)
+                .selected(open);
+        // While Settings is open the gear is one of that page's controls, so Tab reaches it.
+        if open {
+            gear = gear.key_stop();
+        }
+        let gear = gear
+            .on_click(move |e: &ClickEvent, window, cx| {
+                let _ = click.update(cx, |this, cx| {
+                    if this.ctrl_clicked_page(
+                        super::pages::PageKind::Settings,
+                        e.modifiers(),
+                        window,
+                        cx,
+                    ) {
+                        return;
+                    }
+                    this.open_settings_menu(e.position(), cx);
+                });
+            })
+            .into_div()
+            .aria_keyshortcuts("Ctrl+,")
+            .tooltip_below(t!("gear.menu").into_owned())
+            .on_mouse_down(
+                gpui::MouseButton::Middle,
+                move |e: &gpui::MouseDownEvent, window, cx| {
+                    let _ = middle.update(cx, |this, cx| {
+                        this.open_page_in_background(
+                            super::pages::PageKind::Settings,
+                            e.modifiers.control,
+                            window,
+                            cx,
+                        );
+                    });
+                },
+            );
+        // The gear sits in the title row, outside the Settings page's own element, so while
+        // that page shows it carries the page's keys itself, as its search box does: Tab
+        // reaches the gear as one of the page's controls and must move on from it, not stop.
+        div()
+            .when_some(panel, SettingsPanel::page_keys)
+            .flex()
+            .flex_none()
+            .items_center()
+            .children(super::update_page::sidebar_badge(cx))
+            .child(gear)
+            .into_any_element()
+    }
+
+    /// The start of a page's title segment (tabs on top in a row of their own): the mark while
+    /// the sidebar's column isn't drawn ([`Self::window_lead`]), unless the bookmarks tree is
+    /// on the left and the mark already starts the title row over it.
     pub(super) fn page_lead(cx: &mut Context<Self>) -> Option<AnyElement> {
-        theme::sidebar_gone().then(|| Self::window_lead(cx))
+        (theme::sidebar_gone() && !Self::bookmarks_tree_left(cx)).then(|| Self::window_lead(cx))
     }
 
     /// The middle of a page's own title row (the tabs not in the title bar): the page's `name`
@@ -99,7 +234,7 @@ impl Workspace {
         window: &Window,
         cx: &App,
     ) -> Vec<AnyElement> {
-        let place = crate::explorer::title_search_place(cx);
+        let place = crate::explorer::title_search_place(window, cx);
         // The name's room: its padding, the icon, the gap and the text.
         let name_w =
             theme::s_8() * 3. + theme::icon() + crate::explorer::title_name_width(&name, window);
@@ -122,7 +257,11 @@ impl Workspace {
         let Some(search) = search else {
             return vec![label, lead.flex_1().into_any_element()];
         };
-        let gaps = if theme::sidebar_gone() { 3. } else { 2. };
+        let gaps = if theme::sidebar_gone() && !Self::bookmarks_tree_left(cx) {
+            3.
+        } else {
+            2.
+        };
         match place {
             Some((inset, width)) => vec![
                 label,
@@ -154,7 +293,6 @@ impl Workspace {
         tabstrip::title_fold(
             cells.row.get(),
             cells.tail.get() + tabstrip::title_chrome(),
-            theme::h_ctl_xs(),
             theme::h_ctl(),
             theme::h_ctl(),
             tabstrip::drag_min(),
@@ -177,9 +315,6 @@ impl Workspace {
         // The row's other parts, as `title_fold` counts them: the list button is always counted.
         let mut other =
             cells.tail.get() + tabstrip::title_chrome() + theme::h_ctl() + tabstrip::drag_min();
-        if fold.workspaces {
-            other += theme::h_ctl_xs();
-        }
         if fold.new_tab {
             other += theme::h_ctl();
         }
@@ -198,40 +333,57 @@ impl Workspace {
         Some(natural.min((row - other).max(gpui::Pixels::ZERO)))
     }
 
-    /// The window's title row with the tab strip in it (see the module docs), over the panes or
-    /// the page the active tab shows.
-    pub(super) fn render_title_tabs(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    /// The content's title segment with the tab strip in it (see the module docs), and the
+    /// gear and window buttons apart from it while they sit over the right-hand bookmarks
+    /// tree.
+    pub(super) fn render_title_tabs(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> (AnyElement, Option<AnyElement>) {
         let cells = self.strip.title.clone();
         let fold = self.title_fold();
         let edges = tabstrip::StripEdges::of(&self.strip.scroll);
         // The list shows the tabs that don't fit, and what the row had no room for.
-        let list = edges.overflow || !fold.workspaces || !fold.new_tab;
+        let list = edges.overflow || !fold.new_tab;
         let ops = self
             .active_view()
             .clone()
             .update(cx, |e, cx| e.render_title_ops(window, cx));
-        // The window buttons and the space after them, which the bands above and below the
-        // controls leave alone (maximized, the buttons reach up to the screen edge).
-        let caption_w = theme::h_ctl() * 3. + theme::s_2() * 2. + theme::s_8() * 2.;
-        div()
-            .id("title-row")
-            .debug_selector(|| "title-row".to_owned())
+        let caption = self.separate_caption(window, cx);
+        // The Settings gear, the window buttons and the space after them, which the bands
+        // above and below the controls leave alone (maximized, the buttons reach the screen
+        // edge). Over the right-hand bookmarks tree they are not in this segment, and the
+        // bands run its whole width.
+        let caption_w = if caption.is_some() {
+            gpui::Pixels::ZERO
+        } else {
+            theme::h_ctl()
+                + theme::s_8()
+                + theme::h_ctl() * 3.
+                + theme::s_2() * 2.
+                + theme::s_8() * 2.
+        };
+        let title = div()
+            .id("title-tabs")
+            .debug_selector(|| "title-tabs".to_owned())
             .relative()
             .flex()
             .flex_none()
             .items_center()
-            .h(theme::h_bar())
+            .h_full()
+            .w_full()
             .child(tabstrip::measure_width(&cells.row))
             .children(Self::title_bands(caption_w, cx))
             // Dropping a tab on the row past the tabs moves it to the end, as on the strip.
             .on_drop(cx.listener(Self::drop_tab_at_end))
-            // Without the sidebar's column, what its top row had first: the mark and Settings.
-            .when(theme::sidebar_gone(), |d| d.child(Self::window_lead(cx)))
+            // Without the sidebar's column, what its top row had first: the mark, unless it
+            // already starts the title row over the left-hand bookmarks tree.
+            .when(
+                theme::sidebar_gone() && !Self::bookmarks_tree_left(cx),
+                |d| d.child(Self::window_lead(cx)),
+            )
             .child(drag_area("title-start", cx).flex_none().w(theme::s_8()).h_full())
-            .when(fold.workspaces, |d| {
-                d.child(Self::workspaces_button(cx.entity().downgrade()))
-                    .child(drag_area("title-ws-end", cx).flex_none().w(theme::s_4()).h_full())
-            })
             .child(self.render_tab_strip(true, window, cx))
             .when(list, |d| d.child(Self::all_tabs_list(fold, cx)))
             .when(fold.new_tab, |d| d.child(Self::title_new_tab(cx)))
@@ -254,15 +406,24 @@ impl Workspace {
                     // Back to the sidebar, as at the end of the strip's own row.
                     .child(super::sidebar::tab_layout_button(true))
                     .children(ops)
-                    .child(crate::explorer::caption_buttons(window))
-                    .child(
-                        drag_area("title-end", cx)
-                            .debug_selector(|| "title-end".to_owned())
-                            .w(theme::s_8())
-                            .h_full(),
-                    ),
+                    .when(caption.is_none(), |d| {
+                        d.child(
+                            div()
+                                .ml(theme::s_8())
+                                .flex_none()
+                                .child(self.settings_gear(cx)),
+                        )
+                        .child(crate::explorer::caption_buttons(window))
+                        .child(
+                            drag_area("title-end", cx)
+                                .debug_selector(|| "title-end".to_owned())
+                                .w(theme::s_8())
+                                .h_full(),
+                        )
+                    }),
             )
-            .into_any_element()
+            .into_any_element();
+        (title, caption)
     }
 
     /// Empty title bar above and below the controls (they're shorter than the row), as drag
@@ -289,38 +450,39 @@ impl Workspace {
     }
 
     /// The start of the title row while the sidebar's column isn't drawn (`theme::sidebar_gone`,
-    /// every section hidden with the tabs on top): the Arke mark and Settings, which its top row
-    /// and its foot had.
+    /// every section hidden with the tabs on top): the Tetra mark, which the sidebar's top row
+    /// had.
     pub(super) fn window_lead(cx: &mut Context<Self>) -> AnyElement {
         Self::window_lead_of(cx.entity().downgrade())
     }
 
     /// [`Self::window_lead`] for a view of the window other than the workspace (Settings).
     pub(super) fn window_lead_of(ws: gpui::WeakEntity<Self>) -> AnyElement {
-        div()
-            .debug_selector(|| "window-lead".to_owned())
+        // After the window's gap before the paper (`theme::sidebar_width`).
+        Self::title_logo_inset("window-lead", theme::s_8(), ws)
+    }
+
+    /// The Tetra mark at the start of a title-row segment, over the column under it. Dragging
+    /// it moves the window, like the empty title bar beside it, and a right click opens
+    /// nothing (the logo's own rule, `drag_area_quiet`).
+    pub(super) fn title_logo(id: &'static str, ws: gpui::WeakEntity<Self>) -> AnyElement {
+        // The same left edge as the sidebar's brand row and the tab column's heading.
+        Self::title_logo_inset(id, theme::s_12(), ws)
+    }
+
+    fn title_logo_inset(
+        id: &'static str,
+        inset: gpui::Pixels,
+        ws: gpui::WeakEntity<Self>,
+    ) -> AnyElement {
+        super::drag_area_quiet(id, ws)
+            .debug_selector(move || id.to_owned())
             .flex()
             .flex_none()
+            .h_full()
             .items_center()
-            .gap(theme::s_4())
-            // After the window's gap before the paper (`theme::sidebar_width`).
-            .pl(theme::s_8())
-            .child(crate::brand::sidebar_mark())
-            .child(
-                crate::components::IconButton::new(
-                    "title-settings",
-                    Icon::Settings,
-                    t!("settings.title"),
-                )
-                .into_div()
-                .aria_keyshortcuts("Ctrl+,")
-                .tooltip_below(t!("settings.title").into_owned())
-                .on_click(move |_: &ClickEvent, window, cx| {
-                    let _ = ws.update(cx, |this, cx| {
-                        this.open_settings(&super::OpenSettings, window, cx);
-                    });
-                }),
-            )
+            .pl(inset)
+            .child(crate::brand::mark_image())
             .into_any_element()
     }
 
@@ -337,7 +499,7 @@ impl Workspace {
     }
 
     /// "All tabs": lists every tab to switch to, with what the row had no room for (`fold`).
-    fn all_tabs_list(fold: tabstrip::TitleFold, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn all_tabs_list(fold: tabstrip::TitleFold, cx: &mut Context<Self>) -> AnyElement {
         crate::components::IconButton::new("all-tabs", Icon::ChevronRight, t!("tabs.all"))
             .turn(std::f32::consts::FRAC_PI_2)
             .into_div()
@@ -351,7 +513,7 @@ impl Workspace {
 
     /// The rows of the "All tabs" list: each tab by its title, then a new tab and the workspaces
     /// when the row had no room for their buttons.
-    fn all_tabs_menu(
+    pub(super) fn all_tabs_menu(
         &self,
         fold: tabstrip::TitleFold,
         cx: &App,
@@ -366,12 +528,6 @@ impl Workspace {
             items.push((
                 t!("sidebar.new_tab").into_owned().into(),
                 SidebarAction::NewTab,
-            ));
-        }
-        if !fold.workspaces {
-            items.push((
-                t!("workspaces.title").into_owned().into(),
-                SidebarAction::OpenWorkspaces,
             ));
         }
         items

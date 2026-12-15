@@ -25,8 +25,8 @@ mod menu;
 pub(crate) use menu::{
     ContextMenu as ContextMenuForTest, MenuCommand, MenuEntry as MenuEntryForTest,
 };
+mod asked_sizes;
 mod bar_layout;
-pub(crate) use bar_layout::pane_badge_gap;
 mod checks;
 mod cloud;
 mod columns;
@@ -41,18 +41,23 @@ mod dnd;
 pub(crate) mod drop_policy;
 pub(crate) mod elevate;
 mod events;
+mod excel;
 mod filters;
+mod flow;
 mod fold;
 mod folder_view;
 mod frame;
+mod get_access;
 pub(crate) mod groups;
 mod icons;
+mod late_files;
 mod layout;
 mod list_ime;
 mod localized_names;
 mod markdown_view;
 mod marquee;
 mod navigation;
+mod new_file;
 mod op_view;
 pub(crate) mod ops;
 mod paste_data;
@@ -61,6 +66,10 @@ mod path_edit;
 pub(crate) mod photos;
 mod preview;
 mod refresh_flash;
+mod session_folder;
+mod session_view;
+mod tag_dialog;
+mod tags_column;
 #[cfg(test)]
 pub(crate) use refresh_flash::TINT as REFRESH_TINT;
 pub(crate) mod scope;
@@ -95,13 +104,15 @@ pub(crate) use dnd::{
 pub(crate) use dnd::{ListDragStart, decide_for_test, drop_for_test, drop_hover_for_test};
 pub(crate) use icons::IconSize;
 pub(crate) use layout::{SharedPreview, shared_preview};
-pub(crate) use menu::{app_name, open_with_list, pin_is_submenu};
+pub(crate) use menu::{app_name, open_in_file_manager_label, open_with_list, pin_is_submenu};
 // The keys of a menu, which the window's own menus (`workspace/sidebar/menu.rs`) answer too.
 pub(crate) use menu::{
     MenuConfirm, MenuDismiss, MenuDown, MenuEnd, MenuHome, MenuLeft, MenuRight, MenuUp,
 };
 // The access keys of those menus, drawn and told as the file list's menu does.
 pub(crate) use menu::{Cues, access_key_text, access_text, assign_access};
+// Their submenus, which are the file list's menu's.
+pub(crate) use menu::{SideMenu, SideRow, SideRows, submenu_chevron};
 #[cfg(test)]
 pub(crate) use preview::VideoShown;
 #[cfg(test)]
@@ -109,15 +120,16 @@ pub(crate) use preview::{PreviewBody, PreviewData};
 #[cfg(test)]
 pub(crate) use preview::{Saved, saved_since, take_built_rows_for_test};
 pub(crate) use top_bar::{
-    TitleLayout, page_search_row, tabs_in_title_bar, title_name_width, title_search_place,
+    AdminAlone, TitleLayout, page_search_row, tabs_in_title_bar, title_name_width,
+    title_search_place,
 };
 
 // The confirmation's keys, which the Recycle Bin's confirmation uses too (#844).
-pub(crate) use bar_layout::edit_layout_button;
 pub(crate) use confirm::{ConfirmButton, ConfirmKeys, confirm_keys};
 pub(crate) use conflicts::Answers;
 #[cfg(test)]
 pub(crate) use conflicts::Choice;
+pub(crate) use marquee::marquee_box;
 pub(crate) use ops::commit_problem;
 pub(crate) use ops::{
     CopyFiles, CutFiles, DeleteFiles, NewFolder, PasteFiles, RedoFileOp, RedoStack, RenameFile,
@@ -126,10 +138,13 @@ pub(crate) use ops::{
 #[cfg(test)]
 pub(crate) use ops::{changes_share_list, typing_problem};
 pub(crate) use view::buttons::{caption_buttons, ghost_button, ghost_button_signal};
+pub(crate) use view::cells::RENAME_MAX_LINES;
+pub(crate) use view::cells::date_cell;
+pub(crate) use view::cells::location_box;
+pub(crate) use view::cells::{entry_icon, entry_visual, kind_icon, path_icon, typed_icon};
 #[cfg(test)]
-pub(crate) use view::cells::{date_cell, location_box};
-pub(crate) use view::cells::{entry_visual, kind_icon};
-pub(crate) use view::toasts::error_toast_keyed;
+pub(crate) use view::list::grid_columns;
+pub(crate) use view::toasts::{error_toast_keyed, toast_width};
 
 use crate::bench::Bench;
 use crate::media::MediaStore;
@@ -158,7 +173,17 @@ actions!(
         ExtendPageDown,
         ExtendFirst,
         ExtendLast,
+        /// Ctrl+arrows, Ctrl+Home and Ctrl+End: move the cursor and leave the selection as it is,
+        /// to pick items that aren't next to each other with Ctrl+Space (D#1160).
+        CursorPrev,
+        CursorNext,
+        CursorLeft,
+        CursorRight,
+        CursorFirst,
+        CursorLast,
         SelectAll,
+        /// Selects what isn't selected and deselects what is (no key by default, #879).
+        InvertSelection,
         ToggleCursor,
         /// Space: Quick Look (or the external preview program), a command like the others so its
         /// key can be changed or cleared.
@@ -189,6 +214,13 @@ actions!(
         /// Folds the preview pane's details away or brings them back, as the button over them
         /// does (no key by default, #180).
         TogglePreviewDetails,
+        /// Collapses every group of the list, as a group header's menu does (no key by default,
+        /// #489).
+        CollapseAllGroups,
+        /// Expands every group of the list (no key by default, #489).
+        ExpandAllGroups,
+        /// Ctrl+numpad plus: sizes every Details column to fit what it shows, as Explorer does.
+        FitColumns,
         /// Ctrl+Shift+C: quoted paths of the selection, one per line, or the current folder if
         /// nothing is selected.
         CopyAsPath,
@@ -206,13 +238,19 @@ actions!(
         ViewColumns,
         /// The photo wall (Ctrl+Shift+9, #289).
         ViewPhotos,
+        /// List (Ctrl+Shift+5, as in File Explorer, #364).
+        ViewList,
         /// Details view: folders expand in the list (setting, also in the view options flyout).
         ToggleTree,
         CopyToPeer,
         MoveToPeer,
         FocusOtherPane,
-        /// Ctrl+Shift+A: put the selection on the shelf.
+        /// Ctrl+Shift+A: put the selection on the file basket.
         AddToShelf,
+        /// Ctrl+Shift+R: rename the selection with a live preview.
+        BatchRename,
+        /// Ctrl+Alt+S: the tag menu for the selection.
+        TagMenu,
         /// Ctrl+= / Ctrl+- / Ctrl+0 in Quick Look: zoom the preview in, out, back to normal.
         LookZoomIn,
         LookZoomOut,
@@ -247,6 +285,13 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("shift-pagedown", ExtendPageDown, list),
         KeyBinding::new("shift-home", ExtendFirst, list),
         KeyBinding::new("shift-end", ExtendLast, list),
+        // Ctrl+PageUp and Ctrl+PageDown stay the tab switch.
+        KeyBinding::new("ctrl-up", CursorPrev, list),
+        KeyBinding::new("ctrl-down", CursorNext, list),
+        KeyBinding::new("ctrl-left", CursorLeft, list),
+        KeyBinding::new("ctrl-right", CursorRight, list),
+        KeyBinding::new("ctrl-home", CursorFirst, list),
+        KeyBinding::new("ctrl-end", CursorLast, list),
         KeyBinding::new("ctrl-a", SelectAll, list),
         KeyBinding::new("ctrl-space", ToggleCursor, list),
         // Where Ctrl+Space turns the Chinese input method on and off (#944).
@@ -275,6 +320,9 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-=", LookZoomIn, list),
         KeyBinding::new("ctrl--", LookZoomOut, list),
         KeyBinding::new("ctrl-0", LookZoomReset, list),
+        // Explorer's Ctrl+numpad plus: the numpad key reports "+", and so does Ctrl+Shift+= (the
+        // shift is taken up by producing the character).
+        KeyBinding::new("ctrl-+", FitColumns, list),
         KeyBinding::new("ctrl-shift-enter", LookOpenWith, list),
         // Down in the filter box moves focus to the list.
         KeyBinding::new("down", SelectNext, filter),
@@ -295,10 +343,13 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-h", ToggleHidden, root),
         KeyBinding::new("ctrl-shift-c", CopyAsPath, root),
         KeyBinding::new("ctrl-shift-a", AddToShelf, root),
+        KeyBinding::new("ctrl-shift-r", BatchRename, root),
+        KeyBinding::new("ctrl-alt-s", TagMenu, root),
     ]);
     // Same as Explorer: Ctrl+Shift+6 details, Ctrl+Shift+1/2/3/4 extra large, large, medium and
-    // small icons. The photo wall takes Ctrl+Shift+9, which Explorer leaves free (its 5, 7 and 8
-    // are views Arke doesn't have, and a press there shouldn't land on the wall).
+    // small icons, Ctrl+Shift+5 list. The photo wall takes Ctrl+Shift+9, which Explorer leaves
+    // free (its 7 and 8 are views Arke doesn't have, and a press there shouldn't land on the
+    // wall).
     // On Windows Shift+digit produces a symbol (Shift+2 = @). KeyBinding::new doesn't map that, so
     // KeyBinding::load is needed to apply the platform keyboard mapping or the keys never match.
     let platform_bindings: Vec<KeyBinding> = [
@@ -310,6 +361,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
         ("ctrl-shift-2", Box::new(ViewIcons)),
         ("ctrl-shift-3", Box::new(ViewIconsMedium)),
         ("ctrl-shift-4", Box::new(ViewIconsSmall)),
+        ("ctrl-shift-5", Box::new(ViewList)),
         ("ctrl-shift-9", Box::new(ViewPhotos)),
     ]
     .into_iter()
@@ -324,6 +376,8 @@ pub(crate) fn bind_keys(cx: &mut App) {
     scope::bind_keys(cx);
     ops::bind_keys(cx);
     confirm::bind_keys(cx);
+    excel::bind_keys(cx);
+    tag_dialog::bind_keys(cx);
     conflict_dialog::bind_keys(cx);
     menu::bind_keys(cx);
 }
@@ -345,6 +399,12 @@ pub(crate) enum ErrorAction {
     /// Open this archive with the app Windows has for it: Arke can't read how it is compressed
     /// (#341).
     OpenDefault(PathBuf),
+    /// Windows' dialog that unlocks this BitLocker drive, then open it (#623).
+    Unlock(PathBuf),
+    /// "Get access permanently" to this folder, whose permissions refuse the user, as File
+    /// Explorer's Continue does (#1085), then open it. `asking` while the system's permission
+    /// prompt is up and the permissions change.
+    GetAccess { path: PathBuf, asking: bool },
 }
 
 #[derive(Clone)]
@@ -362,6 +422,31 @@ pub(crate) enum AppEvent {
     Places(Vec<Place>),
     /// Refreshed disk capacity: (root, (free, total)).
     DiskSpace(Vec<(PathBuf, (u64, u64))>),
+    /// The drive that failed to open is a locked BitLocker drive (#623).
+    DriveLocked(PathBuf),
+    /// The drive that failed to open is not locked: the folder the pane stayed on is listed again.
+    DriveNotLocked,
+    /// A drive was found locked, or not any more: the icons are drawn again.
+    LockedDrivesChanged,
+    /// The locked drive can be listed now: it is opened, if it is still what failed.
+    DriveUnlocked(PathBuf),
+    /// How the folder that failed to list stands: refused by its permissions, and whether
+    /// "Get access permanently" can help (#1085).
+    FolderAccess {
+        path: PathBuf,
+        access: crate::shell::FolderAccess,
+    },
+    /// "Get access permanently" for this folder ended.
+    AccessAsked {
+        path: PathBuf,
+        result: Result<crate::shell::AccessGrant, crate::shell::ShellError>,
+    },
+    /// The folder shown (`gone`) no longer exists: `to` is the nearest folder above it that does,
+    /// which the pane goes to if it still shows `gone`.
+    FolderGone {
+        gone: PathBuf,
+        to: PathBuf,
+    },
     OpenFailed {
         path: PathBuf,
         error: crate::shell::ShellError,
@@ -384,6 +469,8 @@ pub(crate) enum AppEvent {
     ConflictAsk(Box<conflicts::Ask>),
     /// Status bar message (Ok) or error (Err), already as display text.
     Notice(Result<String, String>),
+    /// A tidy of the selected workbooks finished (`excel/apply.rs`).
+    ExcelTidyDone(crate::excel::TidyReport),
     /// Open this folder in Arke (e.g. a shortcut to a folder).
     OpenFolder(PathBuf),
     /// Where the folder shortcut just opened leads; `token` is the pane's `retry_token` when it was
@@ -394,6 +481,14 @@ pub(crate) enum AppEvent {
     },
     /// Go to the item's folder and select it ("Open file location" on a shortcut).
     RevealPath(PathBuf),
+    /// A missing session folder, looked up on the listing thread before the failure was reported.
+    SessionFallback {
+        /// Request that failed.
+        generation: Gen,
+        missing: PathBuf,
+        error: String,
+        found: session_folder::Resolved,
+    },
     /// Progress of the extraction or compression with this progress center id.
     ExtractProgress {
         job: u64,
@@ -401,6 +496,13 @@ pub(crate) enum AppEvent {
     },
     /// One subfolder's size finished (None if unreadable).
     FolderSize {
+        dir: PathBuf,
+        name: Arc<str>,
+        bytes: Option<u64>,
+    },
+    /// The size of a selected folder the status row was asked to work out (#991; `None` if
+    /// unreadable).
+    AskedFolderSize {
         dir: PathBuf,
         name: Arc<str>,
         bytes: Option<u64>,
@@ -444,11 +546,11 @@ pub(crate) enum AppEvent {
         generation: u64,
         images: Vec<(String, preview::MdImage)>,
     },
-    /// The total size of the previewed folder (`None`: it couldn't be read), worked out in the
-    /// background (`explorer/preview/folder_total.rs`).
+    /// The total size of the previewed folder, worked out or looked up in the background
+    /// (`explorer/preview/folder_total.rs`).
     PreviewFolderTotal {
         generation: u64,
-        bytes: Option<u64>,
+        total: sizes::Total,
     },
     /// The total size of the folder the status row asked about, with everything below it (`None`:
     /// it couldn't be read); `request` tells it from an earlier ask's.
@@ -551,6 +653,9 @@ pub(crate) enum ViewMode {
     Columns,
     /// The photo wall (#289): pictures at their own shapes in a masonry, with a timeline.
     Photos,
+    /// List (#364): small icons and names running down a column and on into the next, the list
+    /// scrolling sideways, as File Explorer's List.
+    List,
 }
 
 /// Events handled by the tab strip (`Workspace`).
@@ -634,6 +739,9 @@ pub(crate) enum ExplorerEvent {
     },
     /// Home picked from the path bar's drive menu: the workspace shows the Home page.
     OpenHome,
+    /// The folder restored from the last session is gone, and so is every parent. The workspace
+    /// shows a sibling pane's folder, or Home when this tab has no other folder.
+    SessionFolderGone,
     /// Up from a drive's root (#878): the workspace shows Home in this tab with the keyboard on
     /// this drive's card.
     UpToHome(PathBuf),
@@ -653,6 +761,8 @@ pub(crate) enum ExplorerEvent {
     /// An operation here took these paths away (deleted, or moved elsewhere): the sidebar's tree
     /// drops them (#914).
     PathsGone(Vec<PathBuf>),
+    /// The selection was put on the shelf: the workspace shows that list.
+    ShowShelf,
     /// The watcher of the folder shown lost changes and the list reads it again: the sidebar's
     /// tree reads it again too (#914).
     FolderRescanned(PathBuf),
@@ -695,6 +805,15 @@ pub(crate) enum ExplorerEvent {
     SplitRight,
     /// The ↓ button: open this pane's folder in a new row under it.
     SplitBelow,
+    /// The × at the right end of this pane's address bar: close this pane, or the tab
+    /// when it is the tab's only pane.
+    ClosePane,
+    /// The title bar's "Duplicate tab".
+    DuplicateTab,
+    /// The title bar's tab-color list picked `color` (`None` clears it).
+    SetTabColor(Option<u32>),
+    /// Right-click on the title bar menu: open the layout editor on the title-bar section.
+    EditTitleMenu,
     /// A press on the pane number. A short one focuses the pane; a drag moves it.
     BadgePress {
         position: gpui::Point<Pixels>,
@@ -707,6 +826,8 @@ pub(crate) enum ExplorerEvent {
     BadgeMenu {
         position: gpui::Point<Pixels>,
     },
+    /// This row of a submenu of the window's own menu was picked (`menu/side.rs`).
+    SideMenu(usize),
 }
 
 /// Where this `Explorer` sits in its tab. Set by `Workspace` before every render.
@@ -742,6 +863,8 @@ pub(crate) struct PaneInfo {
     pub(crate) is_pair: bool,
     /// 1-based number drawn on this pane's badge.
     pub(crate) number: usize,
+    /// The tab is locked (pinned): its last pane's × is disabled, as Ctrl+W leaves it.
+    pub(crate) pinned: bool,
     /// The → button can add a column. False once the tab has four panes.
     pub(crate) can_split: bool,
     /// Which bar the layout editor follows. 0 is the active pane. 1, 2 and 3 are the others.
@@ -763,6 +886,7 @@ impl Default for PaneInfo {
             pair_toggles: false,
             is_pair: false,
             number: 1,
+            pinned: false,
             can_split: true,
             bar_slot: 0,
         }
@@ -858,7 +982,15 @@ pub(crate) fn claim_cold_start(started_at: Instant) -> bool {
 
 /// A sort running in the background: (folder, content version, sort, folder size version, system
 /// type name version, picture size version) it was started with.
-type SortJob = (Gen, u64, SortSpec, Option<u64>, Option<u32>, Option<u64>);
+type SortJob = (
+    Gen,
+    u64,
+    SortSpec,
+    Option<u64>,
+    Option<u32>,
+    Option<u64>,
+    Option<usize>,
+);
 
 /// What the list's current order was made with, and the background sort making the next one
 /// ([`Explorer::ensure_sorted`]).
@@ -887,6 +1019,10 @@ pub(crate) struct RowFold {
     menu_from_more: bool,
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent facts about the pane, including a folder restored from the session"
+)]
 pub(crate) struct Explorer {
     pub(crate) services: Services,
     events_tx: flume::Sender<AppEvent>,
@@ -905,8 +1041,11 @@ pub(crate) struct Explorer {
     pub(crate) global_nav: Option<(bool, bool)>,
     /// The pane is in a pinned tab, which keeps its folder: going anywhere else opens a new tab
     /// instead ([`ExplorerEvent::LockedNav`]), and its own back and forward are off. Set by the
-    /// workspace.
+    /// workspace. A split tab's address bar still moves this pane ([`Self::in_split`]).
     pub(crate) locked: bool,
+    /// This pane shares its tab with other panes. An address typed in its bar moves this pane
+    /// even when the tab is locked. A click in the list still opens beside the lock.
+    pub(crate) in_split: bool,
     pub(crate) sort: SortSpec,
     /// Per-folder view memory as this tab sees it (`explorer/folder_view.rs`).
     folder_view: folder_view::State,
@@ -939,6 +1078,15 @@ pub(crate) struct Explorer {
     /// re-sort the list under it: each re-sort scrolls it back into view (#161).
     arrival_focus: Option<Arc<str>>,
     scroll: UniformListScrollHandle,
+    /// How this pane was showing its folder in the last session, applied once that folder lists.
+    saved_view: Option<crate::settings::PaneView>,
+    /// Opened from the last session: a folder that cannot be listed falls back to a parent or
+    /// Home instead of an error page.
+    fallback_missing: bool,
+    /// The navigation about to start is that fallback, so it must not clear `fallback_missing`.
+    keep_fallback: bool,
+    /// The listing thread reads this before it reports a failure, and looks the folder up there.
+    session_fallback: Arc<std::sync::atomic::AtomicBool>,
     list_focus: FocusHandle,
     /// The path bar: its text box, folder menus and autocomplete (`path_bar.rs` keeps it).
     path_bar: path_bar::PathBar,
@@ -983,6 +1131,8 @@ pub(crate) struct Explorer {
     pub(crate) icons: icons::IconZoom,
     /// The photo wall: its layout, the pictures' headers and its timeline (`photos.rs`).
     photos: photos::PhotoWall,
+    /// The List view: its geometry as last laid out and its column width (`flow.rs`).
+    list_flow: flow::FlowState,
     /// The view options flyout (`viewopts.rs` keeps it).
     pub(crate) view_options: viewopts::ViewOptions,
     /// The sort flyout (`sortopts.rs` keeps it).
@@ -1029,16 +1179,28 @@ pub(crate) struct Explorer {
     pub(crate) view_cue: crate::motion::Cue,
     /// Space-bar Quick Look, open or fading out (`preview.rs` keeps it).
     pub(crate) quick_look: preview::QuickLook,
-    /// The external preview program's preview, as Arke believes it to be (`preview.rs` keeps it).
-    pub(crate) external_look: preview::ExternalLook,
     /// Tests: how many times the pane rendered (a playing video's frames must not add to it).
     #[cfg(test)]
     pub(crate) renders: u64,
     /// The confirmation dialog, open or fading out (`confirm.rs` keeps it).
     pub(crate) confirm_dialog: confirm::ConfirmDialog,
-    /// Items a recycle left because they are too big for the Recycle Bin, waiting to be asked
-    /// about (the dialog needs a Window; asked during render, once no other dialog is open).
-    pub(crate) too_big_ask: Option<(Vec<PathBuf>, ops::OpFollowUp)>,
+    /// Tidy to A1 · 100%, open until OK or Cancel (`excel.rs` keeps it).
+    pub(crate) excel_tidy: Option<excel::ExcelTidy>,
+    /// New tag, open until Create or Cancel (`tag_dialog.rs` keeps it).
+    pub(crate) tag_dialog: Option<tag_dialog::NewTag>,
+    /// Chips for the folder on screen, copied from the tag store before the rows paint.
+    tag_snap: std::sync::Arc<crate::tags::Snap>,
+    tag_folder: String,
+    tag_here:
+        std::sync::Arc<std::collections::HashMap<String, std::sync::Arc<[crate::tags::Chip]>>>,
+    /// Items a recycle left because they are too big for the Recycle Bin (or, off Windows, have
+    /// no trash where they are), waiting to be asked about with why (the dialog needs a Window;
+    /// asked during render, once no other dialog is open).
+    pub(crate) too_big_ask: Option<(Vec<PathBuf>, ops::OpFollowUp, confirm::NoBinWhy)>,
+    /// A remote file whose server sent it on to another server not allowed for its location yet
+    /// (the file, and that server), waiting to ask whether to get it from there (#381, #1404;
+    /// asked like `too_big_ask`).
+    pub(crate) redirect_ask: Option<(PathBuf, String)>,
     /// A rename or new item refused for lack of permission, waiting to ask in its dialog whether
     /// to run it as administrator (#586).
     pub(crate) admin_ask: Option<crate::shell::FileOp>,
@@ -1049,6 +1211,8 @@ pub(crate) struct Explorer {
     folder_sizes: sizes::FolderSizes,
     /// The folder's own size in the status row, once the item count was clicked (#775).
     status_total: status_total::StatusTotal,
+    /// Sizes of selected folders the status row was asked to work out (#991).
+    asked_sizes: asked_sizes::AskedSizes,
     /// The selection's totals, kept until the list or the selection changes
     /// (`selection_totals.rs`).
     sel_totals: selection_totals::TotalsCache,
@@ -1086,8 +1250,9 @@ pub(crate) struct Explorer {
     /// The error toast's buttons for the keyboard (`view/toasts.rs`, #795).
     error_keys: view::toasts::ErrorKeys,
     /// The buttons of the page shown when a folder can't be opened, for the keyboard
-    /// (`view/list.rs`, #795): Retry or Sign in, Up, Edit path.
-    failed_keys: [FocusHandle; 3],
+    /// (`view/list.rs`, #795): Retry or Sign in (or Get access), Up, Edit path, and Retry beside
+    /// Get access (#1085).
+    failed_keys: [FocusHandle; 4],
     /// Showing the last cached contents of a network folder (fresh listing pending, or the server
     /// is unreachable).
     pub(crate) showing_cached: bool,
@@ -1121,7 +1286,8 @@ pub(crate) struct DisplayPrefs {
     pub(crate) show_checkboxes: bool,
     /// The status row at the paper's bottom, with the item count (settings, #528).
     pub(crate) status_chip: bool,
-    /// Group details view by sort column (settings).
+    /// Group items (settings): the grouping of folders that never picked their own
+    /// ([`Explorer::group_choice`]).
     pub(crate) group_rows: bool,
     /// Show thumbnails in the grid (settings).
     pub(crate) show_thumbnails: bool,
@@ -1240,10 +1406,13 @@ impl Explorer {
         start_path: PathBuf,
         bench: Option<Bench>,
         started_at: Instant,
+        // This pane is opening a folder from the last session: a missing one falls back.
+        restore: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let (events_tx, dir_service, search, event_loop) = Self::start_services(&services, cx);
+        let (events_tx, dir_service, search, event_loop, session_fallback) =
+            Self::start_services(&services, cx);
 
         let path_input = cx.new(|cx| TextInput::new(t!("path.placeholder").to_string(), cx));
         let input_focus = path_input.read(cx).focus_handle(cx);
@@ -1311,6 +1480,7 @@ impl Explorer {
             page: None,
             global_nav: None,
             locked: false,
+            in_split: false,
             sort: defaults.0,
             // A benchmark measures a fixed view, never one saved by the user
             folder_view: folder_view::State::new(
@@ -1333,6 +1503,10 @@ impl Explorer {
             scroll_to_cursor: None,
             arrival_focus: None,
             scroll: UniformListScrollHandle::new(),
+            saved_view: None,
+            fallback_missing: false,
+            keep_fallback: false,
+            session_fallback,
             list_focus,
             path_bar: path_bar::PathBar::new(path_input),
             marquee: None,
@@ -1360,6 +1534,7 @@ impl Explorer {
             },
             icons: icons::IconZoom::at(defaults.2),
             photos: photos::PhotoWall::default(),
+            list_flow: flow::FlowState::default(),
             view_options: viewopts::ViewOptions::new(),
             sort_options: sortopts::SortOptions::new(),
             tree: tree::Tree::new(settings.read(cx).settings.details_tree),
@@ -1381,15 +1556,21 @@ impl Explorer {
             preview_cue: crate::motion::Cue::default(),
             view_cue: crate::motion::Cue::default(),
             quick_look: preview::QuickLook::default(),
-            external_look: preview::ExternalLook::default(),
             #[cfg(test)]
             renders: 0,
             confirm_dialog: confirm::ConfirmDialog::new(),
+            excel_tidy: None,
+            tag_dialog: None,
+            tag_snap: std::sync::Arc::new(crate::tags::Snap::default()),
+            tag_folder: String::new(),
+            tag_here: std::sync::Arc::new(std::collections::HashMap::new()),
             too_big_ask: None,
+            redirect_ask: None,
             admin_ask: None,
             properties_ask: Vec::new(),
             folder_sizes: sizes::FolderSizes::default(),
             status_total: status_total::StatusTotal::default(),
+            asked_sizes: asked_sizes::AskedSizes::default(),
             sel_totals: selection_totals::TotalsCache::default(),
             preview,
             preview_edge: preview::PaneEdge::default(),
@@ -1406,7 +1587,7 @@ impl Explorer {
             error_action: None,
             error_failures: None,
             error_keys: view::toasts::ErrorKeys::new(cx),
-            failed_keys: [cx.focus_handle(), cx.focus_handle(), cx.focus_handle()],
+            failed_keys: std::array::from_fn(|_| cx.focus_handle()),
             showing_cached: false,
             retry_token: 0,
             shortcut_targets: Vec::new(),
@@ -1419,6 +1600,10 @@ impl Explorer {
             _event_loop: event_loop,
             _subscriptions: subscriptions,
         };
+        if restore {
+            // Before the listing starts, so its thread still sees the flag if the folder is gone.
+            this.arm_session_fallback();
+        }
         this.navigate(start_path, NavKind::New, cx);
         this
     }
@@ -1427,13 +1612,41 @@ impl Explorer {
     fn start_services(
         services: &Services,
         cx: &mut Context<Self>,
-    ) -> (flume::Sender<AppEvent>, DirService, SearchService, Task<()>) {
+    ) -> (
+        flume::Sender<AppEvent>,
+        DirService,
+        SearchService,
+        Task<()>,
+        Arc<std::sync::atomic::AtomicBool>,
+    ) {
         let (events_tx, events_rx) = flume::unbounded::<AppEvent>();
         let io_tx = events_tx.clone();
+        let session_fallback = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let probe = Arc::clone(&session_fallback);
+        let fs = Arc::clone(&services.fs);
         let mut dir_service = DirService::new(
             Arc::clone(&services.fs),
             Arc::new(move |event| {
-                let _ = io_tx.send(AppEvent::Io(event));
+                // A restored folder is looked up here, on the listing thread, and comes back
+                // with the failure. A second hop never arrives in time for the window.
+                let event = match event {
+                    IoEvent::ListFailed {
+                        generation,
+                        path,
+                        error,
+                        kind: _,
+                    } if probe.load(std::sync::atomic::Ordering::Acquire) => {
+                        let found = session_folder::resolve(&fs, &path);
+                        AppEvent::SessionFallback {
+                            generation,
+                            missing: path,
+                            error,
+                            found,
+                        }
+                    }
+                    other => AppEvent::Io(other),
+                };
+                let _ = io_tx.send(event);
             }),
         );
         if let Some(probe) = services.shell.net_probe() {
@@ -1470,7 +1683,7 @@ impl Explorer {
             });
         }
 
-        (events_tx, dir_service, search, event_loop)
+        (events_tx, dir_service, search, event_loop, session_fallback)
     }
 
     fn on_settings_changed(&mut self, settings: Entity<SettingsStore>, cx: &mut Context<Self>) {
@@ -1514,7 +1727,7 @@ impl Explorer {
         // New default sort/view: with per-folder memory on, folders without a remembered view
         // show the defaults and remembered ones keep theirs. With it off, tabs still on the old
         // defaults follow and tabs changed by hand keep theirs.
-        // Folder placement always follows the setting.
+        // Folder placement follows the setting unless the folder (or the tab) picked its own.
         let policy = self.folder_view_settings(settings.remember_folder_views);
         let defaults = (
             settings.default_sort(),
@@ -1524,7 +1737,7 @@ impl Explorer {
         if let Some((old_sort, old_view, old_icons)) = self.folder_view.new_defaults(defaults) {
             use folder_view::DefaultsPolicy;
             let follow_sort = match policy {
-                DefaultsPolicy::Follow => true,
+                DefaultsPolicy::Follow | DefaultsPolicy::KeepView => true,
                 DefaultsPolicy::FollowUnchanged => self.sort.same_order(&old_sort),
                 DefaultsPolicy::Keep | DefaultsPolicy::KeepSort => false,
             };
@@ -1535,11 +1748,16 @@ impl Explorer {
                     self.view_mode == old_view
                         && (old_view != ViewMode::Icons || self.icons.size == old_icons)
                 }
-                DefaultsPolicy::Keep => false,
+                DefaultsPolicy::Keep | DefaultsPolicy::KeepView => false,
             };
             let mut sort = if follow_sort { defaults.0 } else { self.sort };
-            sort.mixed = defaults.0.mixed;
-            sort.always_first = defaults.0.always_first;
+            if self.folder_view.folders_follow_setting() {
+                sort.mixed = defaults.0.mixed;
+                sort.always_first = defaults.0.always_first;
+            } else {
+                sort.mixed = self.sort.mixed;
+                sort.always_first = self.sort.always_first;
+            }
             if sort != self.sort {
                 self.apply_sort(sort, cx);
             }
@@ -1587,6 +1805,16 @@ impl Explorer {
         self.media.update(cx, |m, _| {
             m.media_allowed(dir) || (network && m.known_remote(dir))
         })
+    }
+
+    /// Whether `dir` is a network location left unread because "Thumbnails on network locations"
+    /// is off: its pictures will never get a thumbnail, so a view that leaves a blank tile for a
+    /// picture still to load shows the type's icon and the name instead. Not for a drive that
+    /// isn't probed yet (a local disk is one for a moment: its pictures are loading).
+    pub(super) fn network_unread(&self, dir: &Path, cx: &mut Context<Self>) -> bool {
+        !self.display.network_thumbnails
+            && !arke_core::remote::is_remote(dir)
+            && self.media.update(cx, |m, _| m.known_remote(dir))
     }
 }
 

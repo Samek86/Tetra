@@ -24,7 +24,9 @@
 //!   (Quick Look switches sheets), PowerPoint's embedded thumbnail and every slide's text in the
 //!   pane, slide text cards in Quick Look (page keys turn slides). Parsed by Arke itself; no
 //!   Office or preview handlers.
-//! - Anything else: large icon and details.
+//! - Anything else: large icon and details. The icon is the list's for it, as in File Explorer
+//!   (#1138): a program's own, or Windows' for a type Arke has no icon for, asked of the shared
+//!   media cache at the preview's size.
 //!
 //! Quick Look is a card over the dimmed window, sized from the window: a title bar (name, details,
 //! Open, Open with, Close), the content on a stage (images and PDF pages edge to edge, text like an
@@ -43,7 +45,7 @@
 //! lands. This file is the pane's side: which item to show, Quick Look opening and closing, the
 //! pane's edge, and a multiple selection's summary.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
@@ -55,8 +57,8 @@ use arke_core::format::format_size;
 use arke_core::highlight::Token;
 use arke_core::text::TextEncoding;
 use gpui::{
-    AnyElement, Context, Entity, MouseDownEvent, MouseMoveEvent, Pixels, RenderImage, SharedString,
-    Window, div, prelude::*, px,
+    AnyElement, Context, Entity, Global, MouseDownEvent, MouseMoveEvent, Pixels, RenderImage,
+    SharedString, Window, div, prelude::*, px,
 };
 use rust_i18n::t;
 
@@ -76,7 +78,7 @@ mod zoom;
 use crate::splitter::{DragEnd, Splitter};
 use crate::theme;
 pub(super) use pane::preview_frame;
-pub(crate) use pane::{PreviewEvent, PreviewPane, PreviewProps};
+pub(crate) use pane::{PreviewEvent, PreviewIcon, PreviewPane, PreviewProps};
 pub(crate) use pdf_pane::RenderedPage;
 pub(super) use select::{TextSelect, select_runs, text_piece};
 use text::TextHead;
@@ -389,26 +391,66 @@ const EXTERNAL_SWITCH_DELAY: Duration = Duration::from_millis(120);
 
 /// The external preview program's preview, as Arke believes it to be: it can't ask the program,
 /// and the program closes its own preview by Esc, so this is only what Arke sent (Space toggles).
+/// One program serves the whole app, so this is app-global, not per pane: Space in any pane or
+/// tab toggles the same preview, and only the pane that opened it (`owner`) tells the program
+/// about selection changes, so panes don't fight over it.
 #[derive(Default)]
 pub(crate) struct ExternalLook {
     /// Open: the item Arke last told the program about.
-    pub(crate) told: Option<PathBuf>,
+    told: Option<PathBuf>,
+    /// The pane (entity id) that opened the preview; only it follows selection changes.
+    owner: Option<u64>,
     /// The item the selection rests on now, once the pause is over (the timer sends it).
     wanted: Option<PathBuf>,
     /// Counts the selection changes, so that only the last pause sends.
     changes: u64,
+    /// Counts the Space toggles, so a program that failed to start only undoes its own toggle.
+    version: u64,
 }
 
+impl Global for ExternalLook {}
+
 impl ExternalLook {
-    /// Space went to the program: the toggle opens its preview, or closes the one it showed.
-    fn toggled(&mut self, item: PathBuf) {
+    /// Space went to the program from pane `owner`: the toggle opens its preview, or closes the
+    /// one it showed, whichever pane opened that. Returns the toggle's version and the state
+    /// before it, for [`restore`](Self::restore) when the program doesn't start.
+    fn toggled(&mut self, owner: u64, item: PathBuf) -> (u64, Option<(u64, PathBuf)>) {
+        let before = self.owner.zip(self.told.clone());
+        let version = self.version + 1;
         *self = if self.told.is_some() {
-            Self::default()
+            Self {
+                version,
+                ..Self::default()
+            }
         } else {
             Self {
                 told: Some(item),
+                owner: Some(owner),
+                version,
                 ..Self::default()
             }
+        };
+        (version, before)
+    }
+
+    /// The program didn't start for toggle `version`: back to `before`, unless a later toggle
+    /// has already replaced that state.
+    fn restore(&mut self, version: u64, before: Option<(u64, PathBuf)>) {
+        if self.version != version {
+            return;
+        }
+        let version = self.version + 1;
+        *self = match before {
+            Some((owner, told)) => Self {
+                told: Some(told),
+                owner: Some(owner),
+                version,
+                ..Self::default()
+            },
+            None => Self {
+                version,
+                ..Self::default()
+            },
         };
     }
 }
@@ -476,19 +518,76 @@ impl Explorer {
             show_hidden: self.display.show_hidden,
             sort: self.sort,
             position: (self.current_cursor(), self.list_len()),
+            icon: PreviewIcon::default(),
         }
     }
 
-    /// Hands the preview this pane's state; it redraws only if that changed.
+    /// Hands the preview this pane's state; it redraws only if that changed. The item's icon is
+    /// asked for while drawing ([`Self::sync_preview`]): here the one handed over last stays.
     pub(super) fn push_preview_props(&mut self, cx: &mut Context<Self>) {
-        let props = self.preview_props();
+        let mut props = self.preview_props();
+        props.icon = self.preview.read(cx).props.icon.clone();
         self.preview.update(cx, |p, cx| p.set_props(props, cx));
+    }
+
+    /// The icon the side preview shows for an item it has nothing to preview of (#1138): what the
+    /// list draws for it, at the preview's size. A program shows its own icon as in File
+    /// Explorer, a file Arke's icon for its type, which wears the default app's. Asked of the
+    /// shared media cache after the list's own pictures (read on the icon thread, kept by size),
+    /// only while such an item is shown.
+    fn preview_icon(&mut self, cx: &mut Context<Self>) -> PreviewIcon {
+        if self.quick_look.open || !(self.preview_shown() || self.hosts_shared_preview()) {
+            return PreviewIcon::default();
+        }
+        let Some((path, entry)) = self
+            .preview
+            .read(cx)
+            .preview
+            .as_ref()
+            .filter(|p| matches!(p.body, PreviewBody::Nothing) && !p.entry.is_dir_like())
+            .map(|p| (p.path.clone(), p.entry.clone()))
+        else {
+            return PreviewIcon::default();
+        };
+        let Some(dir) = path.parent().map(Path::to_path_buf) else {
+            return PreviewIcon::default();
+        };
+        let px = crate::media::icon_source_px(
+            f32::from(pane::preview_icon_size()),
+            self.measured.ui_scale,
+        );
+        let key = if self.media_ok(&dir, cx) {
+            crate::media::MediaKey::at(path.clone(), &entry, None)
+        } else {
+            crate::media::MediaKey::unread(&dir, &entry, false)
+        };
+        let key = key.map(|k| k.with_icon_px(px));
+        let badge_px = super::view::cells::app_badge_side(pane::nothing_icon_size())
+            .map(|side| crate::media::icon_source_px(f32::from(side), self.measured.ui_scale));
+        let badge = badge_px
+            .filter(|_| key.is_none())
+            .and_then(|px| crate::media::MediaKey::app_badge(&entry, px));
+        let wanted: Vec<crate::media::MediaKey> = key.iter().chain(&badge).cloned().collect();
+        if wanted.is_empty() {
+            return PreviewIcon::default();
+        }
+        let view = cx.entity_id();
+        self.media.update(cx, |m, cx| m.want_side(view, wanted, cx));
+        let media = self.media.read(cx);
+        PreviewIcon {
+            image: key.as_ref().and_then(|k| media.get(k)),
+            badge: badge.as_ref().and_then(|k| media.get(k)),
+            path: Some(path),
+        }
     }
 
     /// Called on every render: when the preview is open and the cursor moved to another item,
     /// the preview reads it.
     pub(super) fn sync_preview(&mut self, cx: &mut Context<Self>) {
-        self.push_preview_props(cx);
+        let mut props = self.preview_props();
+        // Asked of the media cache while drawing, with the list's own pictures.
+        props.icon = self.preview_icon(cx);
+        self.preview.update(cx, |p, cx| p.set_props(props, cx));
         self.follow_external_preview(cx);
         if !(self.quick_look.open || self.preview_shown() || self.hosts_shared_preview()) {
             return;
@@ -528,7 +627,7 @@ impl Explorer {
             }
             PreviewEvent::OpenWith(path) => self.choose_app(path.clone(), window),
             PreviewEvent::CopyPath { path, is_dir } => {
-                self.copy_paths(&[(path.clone(), *is_dir)]);
+                self.copy_paths(&[(path.clone(), *is_dir)], cx);
             }
             PreviewEvent::Properties { path, is_dir } => {
                 self.open_properties(vec![(path.clone(), *is_dir)], cx);
@@ -594,6 +693,7 @@ impl Explorer {
     /// Results of the preview's background reads, which come to this pane's channel: handed on
     /// to the preview, which redraws on its own (this pane doesn't).
     pub(super) fn preview_result(&mut self, event: AppEvent, cx: &mut Context<Self>) {
+        let folder_total = matches!(event, AppEvent::PreviewFolderTotal { .. });
         self.preview.update(cx, |p, cx| match event {
             AppEvent::Preview { generation, data } => p.handle_preview(generation, data, cx),
             AppEvent::PanePdfPage(page) => p.handle_pane_pdf_page(page, cx),
@@ -614,11 +714,14 @@ impl Explorer {
             AppEvent::ZoomImage { generation, image } => {
                 p.handle_zoom_image(generation, image, cx);
             }
-            AppEvent::PreviewFolderTotal { generation, bytes } => {
-                p.handle_folder_total(generation, bytes, cx);
+            AppEvent::PreviewFolderTotal { generation, total } => {
+                p.handle_folder_total(generation, total, cx);
             }
             _ => {}
         });
+        if folder_total && let Some((path, bytes)) = self.preview.read(cx).known_folder_total() {
+            self.keep_asked_size(&path, bytes, cx);
+        }
     }
 
     /// Tests: a read of the preview lands with `data`, as one from its thread would.
@@ -706,7 +809,10 @@ impl Explorer {
                 return;
             }
         };
-        self.external_look.toggled(item.clone());
+        let owner = cx.entity_id().as_u64();
+        let (version, before) = cx
+            .default_global::<ExternalLook>()
+            .toggled(owner, item.clone());
         let shell = Arc::clone(&self.services.shell);
         let (tx, rx) = flume::bounded(1);
         spawn_thread("external-preview", move || {
@@ -718,7 +824,7 @@ impl Explorer {
             };
             log::info!("the external preview program did not start, Quick Look: {err}");
             let _ = this.update(cx, |this, cx| {
-                this.external_look = ExternalLook::default();
+                cx.default_global::<ExternalLook>().restore(version, before);
                 if !this.quick_look.open {
                     this.toggle_quick_look(cx);
                 }
@@ -731,7 +837,15 @@ impl Explorer {
     /// program, once it rests (the "message on selection change" setting; empty: nothing is
     /// sent). Called on every render, so it costs nothing while the preview is closed.
     fn follow_external_preview(&mut self, cx: &mut Context<Self>) {
-        let Some(told) = self.external_look.told.as_ref() else {
+        // Only the pane that opened the preview follows its selection; another pane's render
+        // must not tell the program about its own selection instead.
+        let Some(look) = cx.try_global::<ExternalLook>() else {
+            return;
+        };
+        if look.owner != Some(cx.entity_id().as_u64()) {
+            return;
+        }
+        let Some(told) = look.told.clone() else {
             return;
         };
         let store = crate::settings::SettingsStore::global(cx).read(cx);
@@ -744,11 +858,11 @@ impl Explorer {
         else {
             return;
         };
-        let look = &self.external_look;
-        if look.wanted.as_ref().unwrap_or(told) == &path {
+        let look = cx.global::<ExternalLook>();
+        if look.wanted.as_ref().unwrap_or(&told) == &path {
             return;
         }
-        let look = &mut self.external_look;
+        let look = cx.global_mut::<ExternalLook>();
         look.wanted = Some(path);
         look.changes += 1;
         let change = look.changes;
@@ -762,8 +876,9 @@ impl Explorer {
     /// The pause after selection change number `change` is over: tells the external preview
     /// program, unless the selection moved again (a later pause sends) or the preview closed.
     fn send_external_switch(&mut self, change: u64, cx: &mut Context<Self>) {
-        let look = &mut self.external_look;
-        if look.changes != change || look.told.is_none() {
+        let owner = cx.entity_id().as_u64();
+        let look = cx.global_mut::<ExternalLook>();
+        if look.owner != Some(owner) || look.changes != change || look.told.is_none() {
             return;
         }
         let Some(path) = look.wanted.take() else {
@@ -1075,16 +1190,13 @@ impl Explorer {
         };
         let (files, dirs) = (totals.files, totals.dirs);
         let mut rows: Vec<(String, String)> = Vec::new();
-        if files > 0 {
-            let size = format_size(totals.size.unwrap_or(0));
-            rows.push((
-                t!("preview.total_size").into_owned(),
-                if dirs > 0 {
-                    t!("preview.total_size_files", size = size).into_owned()
-                } else {
-                    size
-                },
-            ));
+        if let Some(size) = totals.size {
+            let mut size = format_size(size);
+            // Folders count once their size is known: how many aren't in it.
+            if totals.uncounted_dirs > 0 {
+                size.push_str(&tn!("sel.left_out", totals.uncounted_dirs));
+            }
+            rows.push((t!("preview.total_size").into_owned(), size));
         }
         if let Some(range) = self.modified_range(totals.modified) {
             rows.push((t!("preview.modified_range").into_owned(), range));
@@ -1225,13 +1337,15 @@ mod code_tests {
     #[test]
     fn markdown_pictures_come_from_the_folder_and_are_limited() {
         let fs = arke_core::fake::FakeFs::new();
-        fs.set_content(r"C:\docs\img\a.png", png(8, 6));
-        fs.set_content(r"C:\docs\b.png", png(4, 4));
-        fs.set_content(r"C:\up.png", png(4, 4));
+        // Joined with this system's separator, as the preview joins what the document names.
+        let docs = Path::new("docs");
+        fs.set_content(docs.join("img").join("a.png"), png(8, 6));
+        fs.set_content(docs.join("b.png"), png(4, 4));
+        fs.set_content("up.png", png(4, 4));
         fs.set_content(r"C:\abs.png", png(4, 4));
-        fs.set_content(r"C:\docs\broken.png", b"not a picture".to_vec());
+        fs.set_content(docs.join("broken.png"), b"not a picture".to_vec());
         fs.set_content(
-            r"C:\docs\huge.png",
+            docs.join("huge.png"),
             vec![0; arke_core::filetype::MAX_THUMBNAIL_SOURCE as usize + 1],
         );
         let sources: Vec<String> = [
@@ -1247,7 +1361,7 @@ mod code_tests {
         ]
         .map(String::from)
         .to_vec();
-        let found = load::load_markdown_images(&*fs, Path::new(r"C:\docs"), &sources);
+        let found = load::load_markdown_images(&*fs, docs, &sources);
         let names: Vec<&str> = found.iter().map(|(src, _)| src.as_str()).collect();
         assert_eq!(names, ["img/a.png", "b.png"]);
         assert_eq!((found[0].1.width, found[0].1.height), (8, 6));
@@ -1257,13 +1371,14 @@ mod code_tests {
     #[test]
     fn markdown_pictures_are_capped() {
         let fs = arke_core::fake::FakeFs::new();
+        let docs = Path::new("docs");
         let sources: Vec<String> = (0..load::MD_IMAGES_MAX + 10)
             .map(|i| {
-                fs.set_content(format!(r"C:\docs\{i}.png"), png(2, 2));
+                fs.set_content(docs.join(format!("{i}.png")), png(2, 2));
                 format!("{i}.png")
             })
             .collect();
-        let found = load::load_markdown_images(&*fs, Path::new(r"C:\docs"), &sources);
+        let found = load::load_markdown_images(&*fs, docs, &sources);
         assert_eq!(found.len(), load::MD_IMAGES_MAX);
     }
 
@@ -1318,5 +1433,33 @@ mod turn_tests {
         assert_eq!(turned(2, 3, PageTurn::Last), None);
         assert_eq!(turned(0, 1, PageTurn::Next), None);
         assert_eq!(turned(0, 0, PageTurn::Last), None);
+    }
+}
+
+#[cfg(test)]
+mod external_look_tests {
+    use super::*;
+
+    /// One preview for the whole app: Space in another pane closes the one the first pane
+    /// opened instead of opening a second, and a program that fails to start only undoes its
+    /// own toggle.
+    #[test]
+    fn space_in_another_pane_closes_the_open_preview() {
+        let mut look = ExternalLook::default();
+        let (v1, before) = look.toggled(1, PathBuf::from(r"C:\a.txt"));
+        assert_eq!(before, None);
+        assert_eq!(look.owner, Some(1));
+        // Another pane's Space closes it; it does not become the owner of a new preview.
+        let (v2, before) = look.toggled(2, PathBuf::from(r"C:\b.txt"));
+        assert_eq!(before, Some((1, PathBuf::from(r"C:\a.txt"))));
+        assert_eq!(look.told, None);
+        assert_eq!(look.owner, None);
+        // The first toggle failing late must not undo the second.
+        look.restore(v1, None);
+        assert_eq!(look.told, None);
+        // The closing toggle failing brings the open preview (and its owner) back.
+        look.restore(v2, before);
+        assert_eq!(look.told, Some(PathBuf::from(r"C:\a.txt")));
+        assert_eq!(look.owner, Some(1));
     }
 }

@@ -3,9 +3,11 @@
 //! drives (as their letters), the vertical tabs and Settings stay one click away, with their names
 //! on hover.
 //!
-//! Resting the pointer on the column opens the full sidebar over the content until the pointer
-//! leaves it, like a browser's collapsed vertical tabs (right click the column to turn that off).
-//! Clicking the Shelf opens it the same way, since its items need the full width.
+//! Resting the pointer at the window's left edge, beside the column's buttons, opens the full
+//! sidebar over the content until the pointer leaves it, like a browser's collapsed vertical tabs
+//! (right click the column to turn that off). Only the edge: resting on the buttons, on the way
+//! to one of them, opened it by accident (#1154). Clicking the Shelf opens it the same way, since
+//! its items need the full width.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -16,7 +18,7 @@ use gpui::{
 };
 use rust_i18n::t;
 
-use super::sidebar::{Sidebar, SidebarAction, display_name};
+use super::sidebar::{Sidebar, SidebarAction, display_name, place_icon};
 use super::{ToggleSidebar, TooltipBelowExt as _, Workspace};
 use crate::layout::marks::{self, Mark};
 
@@ -62,7 +64,7 @@ impl Peek {
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::explorer::drop_policy::{Role, Target as DropTarget};
-use crate::explorer::{DropPlace, Explorer, TakesDrops as _, kind_icon};
+use crate::explorer::{DropPlace, Explorer, TakesDrops as _, kind_icon, path_icon};
 use crate::settings::{SettingsStore, SidebarSection};
 use crate::shell::PlaceKind;
 use crate::theme;
@@ -77,11 +79,16 @@ fn buttons_h(n: f32) -> gpui::Pixels {
 }
 /// How long the pointer must rest, still, on the column before the full sidebar opens over the
 /// content. Moving restarts it and a click cancels it: someone heading for a drive or a tab gets
-/// there and clicks without the sidebar opening under the pointer.
-const PEEK_OPEN: Duration = Duration::from_millis(500);
+/// there and clicks without the sidebar opening under the pointer. A quarter of a second: half a
+/// second felt like waiting for it (#511, #520).
+pub(super) const PEEK_OPEN: Duration = Duration::from_millis(250);
+/// The strip along the window's left edge where resting opens the sidebar (#1154), at 100%:
+/// narrower than the margin left of the column's buttons (8 px), so it never takes a pointer
+/// heading for one of them. Maximized, the screen's edge stops the pointer in it.
+const PEEK_EDGE: f32 = 6.;
 /// How long the pointer can be outside the open sidebar before it closes (a slip past its edge
 /// doesn't close it).
-const PEEK_CLOSE: Duration = Duration::from_millis(200);
+pub(super) const PEEK_CLOSE: Duration = Duration::from_millis(200);
 
 /// One square button of the rail: an icon, its name on hover.
 fn rail_button(
@@ -150,17 +157,36 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let collapsing = !theme::sidebar_collapsed();
+        self.collapse_sidebar(collapsing, true, window, cx);
+    }
+
+    /// Collapses the sidebar to its column of icons or expands it (`collapse`), keeping the
+    /// setting. `slide`: expanding, the full sidebar slides out of the column, as for Ctrl+B; a
+    /// drag of its edge (#772) has it follow the pointer instead.
+    pub(super) fn collapse_sidebar(
+        &mut self,
+        collapse: bool,
+        slide: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let peeking = self.sidebar.update(cx, |s, _| {
             s.peek.held = false;
             std::mem::take(&mut s.peek.open)
         });
-        let collapsing = !theme::sidebar_collapsed();
         // The keyboard in the sidebar would go with it: it moves to the folder (#795).
-        let had_keys = collapsing && self.sidebar.read(cx).focus.contains_focused(window, cx);
+        let had_keys = collapse && self.sidebar.read(cx).focus.contains_focused(window, cx);
         SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(|st| st.sidebar_collapsed = collapsing, cx);
+            s.update(|st| st.sidebar_collapsed = collapse, cx);
         });
-        self.slide_sidebar(collapsing, peeking, cx);
+        if slide {
+            self.slide_sidebar(collapse, peeking, cx);
+        } else {
+            // Now rather than when the settings are next applied: a drag's next move reads it.
+            theme::set_sidebar_collapsed(collapse);
+            cx.notify();
+        }
         if had_keys {
             self.focus_active(window, cx);
         }
@@ -194,16 +220,15 @@ impl Workspace {
     }
 
     /// The column takes its new width at once, so the panes beside it are laid out once, in their
-    /// final size, and nothing waits on the motion. Only the full sidebar moves: collapsing, it
-    /// slides back into the column of icons as it fades (drawn over the content, inert, for
-    /// `motion::EXIT`); expanding, it slides out from there (`motion::ease_out_soft` over
-    /// `motion::BASE`, styled in place, so it takes clicks throughout). Expanding the
-    /// sidebar that was already open over the content leaves it where it is. Instant with Windows
-    /// animations off.
+    /// final size, and nothing waits on the motion. Collapsing, the full sidebar goes at once, as
+    /// a command closes what it chose to: sliding its rows over the column of icons and the
+    /// content as it faded left an afterimage of them there (#1046). Only the one open over the
+    /// content fades away (`fade_out_peek`), as a dismissed surface does. Expanding, it slides
+    /// out from the column (`motion::ease_out_soft` over `motion::BASE`, styled in place, so it
+    /// takes clicks throughout); the sidebar that was already open over the content stays where
+    /// it is. Instant with Windows animations off.
     fn slide_sidebar(&mut self, collapsing: bool, peeking: bool, cx: &mut Context<Self>) {
-        if collapsing {
-            self.fade_out_peek(cx);
-        } else if !peeking {
+        if !collapsing && !peeking {
             self.sidebar.update(cx, |s, _| s.expand_cue.fire());
         }
         cx.notify();
@@ -239,6 +264,22 @@ impl Workspace {
             .child(icon(Icon::Sidebar, false))
             // Below the button like Back and Forward beside it, not at the mouse (#246).
             .tooltip_below(format!("{label} (Ctrl+B)"))
+            // Where the layout editor finds it (`layout/marks.rs`).
+            .map(|d| marks::mark(d, Mark::Item(crate::layout::Item::SidebarToggle)))
+            // Hide it (#948), Ctrl+B staying; the navigation group's "Show hidden items" and the
+            // layout editor bring it back.
+            .on_mouse_down(MouseButton::Right, {
+                let ws = ws.clone();
+                move |e: &MouseDownEvent, _: &mut Window, cx: &mut App| {
+                    let _ = ws.update(cx, |this, cx| {
+                        let mut items =
+                            super::arrange::item_rows(crate::layout::Item::SidebarToggle, &[]);
+                        items.extend(super::arrange::area_rows(crate::layout::Area::Nav, cx));
+                        items.push(super::arrange::edit_row());
+                        this.open_sidebar_menu(e.position, items, cx);
+                    });
+                }
+            })
             .on_click(move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
                 let _ = ws.update(cx, |this, cx| {
                     this.toggle_sidebar(&ToggleSidebar, window, cx);
@@ -246,12 +287,27 @@ impl Workspace {
             })
     }
 
-    /// The pointer entered, moved over or left the column: open the full sidebar over the content
-    /// once it has rested there, still, for a moment (when that is on). Moving again, clicking or
-    /// leaving before then cancels it.
-    fn rail_hovered(&mut self, hovered: bool, cx: &mut Context<Self>) {
+    /// Whether the sidebar's button was hidden (#948): it isn't drawn then, but while the layout
+    /// editor is open, faded, so it can be shown again.
+    pub(super) fn sidebar_toggle_hidden(cx: &App) -> bool {
+        SettingsStore::try_global(cx).is_some_and(|s| {
+            crate::layout::is_hidden(crate::layout::Item::SidebarToggle, &s.read(cx).settings)
+        })
+    }
+
+    /// Whether `x` (in the window) is in the strip along the window's left edge where resting
+    /// opens the collapsed sidebar ([`PEEK_EDGE`]).
+    fn at_peek_edge(x: gpui::Pixels) -> bool {
+        // The rail starts after the bookmarks tree when that is on the left.
+        x - theme::bookmarks_bar_left_width() < theme::scaled_px(PEEK_EDGE)
+    }
+
+    /// The pointer moved over or left the column: open the full sidebar over the content once it
+    /// has rested, still, at the window's edge (`at_edge`) for a moment (when that is on). Moving
+    /// again, moving off the edge, clicking or leaving before then cancels it.
+    fn rail_hovered(&mut self, at_edge: bool, cx: &mut Context<Self>) {
         let ticket = self.sidebar.update(cx, |s, _| s.peek.bump());
-        if !hovered
+        if !at_edge
             || self.sidebar.read(cx).peek.open
             || !SettingsStore::global(cx).read(cx).settings.sidebar_peek
         {
@@ -369,31 +425,49 @@ impl Workspace {
     }
 }
 
-/// The column of icons, the full sidebar opened over it, and the title row of the full sidebar:
-/// drawn by the sidebar, what they do to the window going through [`Sidebar::on_window`].
+/// The column of icons, the full sidebar opened over it, and the sidebar's segment of the
+/// window title row: drawn by the sidebar, what they do to the window going through
+/// [`Sidebar::on_window`]. The column itself starts under the title row.
 impl Sidebar {
-    /// Vertical tabs: the sidebar top row has the Arke mark, then back, forward and refresh for the
-    /// active pane (like Arc); the rest is window drag area. The mark sits on the sidebar's icon
-    /// column; no name, since the taskbar and Alt+Tab already show it.
-    pub(super) fn render_brand_row(&self, cx: &App) -> Option<gpui::Div> {
-        use crate::explorer::{GoForward, Refresh, ghost_button, ghost_button_signal};
-        let view = self.props.view.clone()?;
-        let (can_back, can_forward, can_refresh) = view.read(cx).nav_state();
-        // With animations off, a refresh that just landed tints the button instead (#612).
-        let refreshed = view.read(cx).refresh_tinted();
-        let nav = move |run: fn(&mut Explorer, &mut Window, &mut Context<Explorer>)| {
-            let view = view.clone();
-            move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
-                view.update(cx, |e, cx| run(e, window, cx));
-            }
-        };
-        let props = &self.props;
-        let (back_tip, forward_tip) = props.nav_tips.clone();
-        // The navigation group's buttons put here (#707), in their order, each unless hidden
-        // (while the layout editor is open, the hidden ones too, faded). Whatever is in the
-        // panes' bars leaves the row the mark, the drag area and the sidebar's button.
-        let editing = marks::on();
-        let here: Vec<(crate::layout::Item, bool)> = SettingsStore::try_global(cx).map_or_else(
+    /// This column's segment of the window title row (`Workspace::render_body`): the tabs
+    /// heading over the vertical tab column, the toggle over the collapsed rail, or the brand
+    /// row over the full sidebar. As wide as the column under it.
+    pub(super) fn render_title_segment(&self, cx: &mut Context<Self>) -> AnyElement {
+        if theme::tab_column_open() {
+            return self.tabs_heading(cx);
+        }
+        if theme::sidebar_collapsed() {
+            // Hidden (#948), the toggle isn't drawn; Ctrl+B, resting at the window's edge, or
+            // dragging the rail's edge expands the sidebar.
+            let toggle = (marks::on() || !Workspace::sidebar_toggle_hidden(cx))
+                .then(|| Workspace::sidebar_toggle(self.workspace.clone()));
+            return div()
+                .w(theme::rail_w())
+                .h_full()
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .children(toggle)
+                .into_any_element();
+        }
+        match self.render_brand_row(cx) {
+            Some(row) => row.into_any_element(),
+            None => super::drag_area_of("sidebar-title", self.workspace.clone())
+                .w(theme::sidebar_full_width())
+                .h_full()
+                .flex_none()
+                .into_any_element(),
+        }
+    }
+
+    /// The navigation group's buttons put in the sidebar's title segment (#707), in their
+    /// order, each with whether it is hidden: the hidden ones only while editing, drawn faded.
+    /// Whatever is in the panes' bars leaves the row the mark, the drag area and the sidebar's
+    /// button. The layout editor's own button is never among them: Tetra edits the toolbar in
+    /// its own editor, reached from the menus.
+    fn brand_row_items(editing: bool, cx: &App) -> Vec<(crate::layout::Item, bool)> {
+        let mut here: Vec<(crate::layout::Item, bool)> = SettingsStore::try_global(cx).map_or_else(
             || {
                 crate::layout::Region::Nav
                     .items()
@@ -410,7 +484,36 @@ impl Sidebar {
                     .collect()
             },
         );
-        let here = if editing { here } else { Self::fitting(here) };
+        here.retain(|(item, _)| *item != crate::layout::Item::EditLayout);
+        let logo = !Workspace::bookmarks_tree_left(cx);
+        if editing {
+            here
+        } else {
+            Self::fitting(here, logo)
+        }
+    }
+
+    /// The full sidebar's title segment: the Tetra mark (unless it already starts the title
+    /// row over the left-hand bookmarks tree), then back, forward and refresh for the active
+    /// pane (like Arc); the rest is window drag area. The mark sits on the sidebar's icon
+    /// column; no name, since the taskbar and Alt+Tab already show it.
+    pub(super) fn render_brand_row(&self, cx: &App) -> Option<gpui::Div> {
+        use crate::explorer::{GoForward, Refresh, ghost_button, ghost_button_signal};
+        let view = self.props.view.clone()?;
+        let (can_back, can_forward, can_refresh) = view.read(cx).nav_state();
+        // With animations off, a refresh that just landed tints the button instead (#612).
+        let refreshed = view.read(cx).refresh_tinted();
+        let nav = move |run: fn(&mut Explorer, &mut Window, &mut Context<Explorer>)| {
+            let view = view.clone();
+            move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+                view.update(cx, |e, cx| run(e, window, cx));
+            }
+        };
+        let props = &self.props;
+        let (back_tip, forward_tip) = props.nav_tips.clone();
+        let editing = marks::on();
+        let logo = !Workspace::bookmarks_tree_left(cx);
+        let here = Self::brand_row_items(editing, cx);
         // Where the layout editor finds the group's buttons and the row (`layout/marks.rs`).
         let mark = |item| marks::mark(div(), Mark::Item(item));
         let mut buttons: Vec<AnyElement> = Vec::new();
@@ -439,10 +542,7 @@ impl Sidebar {
                         nav(|e, w, cx| e.refresh(&Refresh, w, cx)),
                     ))
                     .into_any_element(),
-                _ => mark(Item::EditLayout)
-                    .on_mouse_down(MouseButton::Right, self.nav_item_menu(Item::EditLayout))
-                    .child(crate::explorer::edit_layout_button())
-                    .into_any_element(),
+                _ => div().into_any_element(),
             };
             buttons.push(if hidden {
                 div().opacity(0.35).child(el).into_any_element()
@@ -450,38 +550,61 @@ impl Sidebar {
                 el
             });
         }
+        // The sidebar's button, unless it was hidden (#948); faded while the layout editor is
+        // open, as the hidden buttons beside it are.
+        let toggle_hidden = Workspace::sidebar_toggle_hidden(cx);
+        let toggle = (editing || !toggle_hidden).then(|| {
+            let toggle = Workspace::sidebar_toggle(self.workspace.clone());
+            div()
+                .pr(theme::s_8())
+                .when(toggle_hidden, |d| d.opacity(0.35))
+                .child(toggle)
+        });
+        // Nothing left in the row but the mark (every button hidden or in the panes' bars): it
+        // isn't drawn, so no empty strip stays above the sections (#937). The window is still
+        // moved by the panes' bars.
+        if buttons.is_empty() && toggle.is_none() {
+            return None;
+        }
         Some(
             marks::mark(div(), Mark::SidebarTop)
                 .w(theme::sidebar_full_width())
-                .h(theme::h_bar())
+                .h_full()
                 .flex_none()
                 .flex()
                 .items_center()
                 .gap(theme::s_2())
-                // Same left edge as the sidebar items below.
-                .pl(theme::s_12())
-                .child(crate::brand::sidebar_mark())
+                .when(logo, |d| {
+                    // The mark, and the inset before it, move the window. The buttons stay
+                    // clicks.
+                    d.child(Workspace::title_logo("brand-mark", self.workspace.clone()))
+                })
+                .when(!logo, |d| d.pl(theme::s_12()))
                 .children(buttons)
                 .child(
-                    super::drag_area_of("brand", self.workspace.clone())
+                    super::drag_area_quiet("brand", self.workspace.clone())
                         .h_full()
                         .flex_1()
                         .min_w_0(),
                 )
-                .child(
-                    div()
-                        .pr(theme::s_8())
-                        .child(Workspace::sidebar_toggle(self.workspace.clone())),
-                ),
+                .children(toggle),
         )
     }
 
-    /// The buttons of the sidebar's top row a narrow sidebar has room for, beside the mark and the
-    /// sidebar's own button, which they pushed out over the tabs (#985). The layout editor's goes
-    /// first (it is in the menus too), then Refresh (F5), then Forward.
-    fn fitting(mut here: Vec<(crate::layout::Item, bool)>) -> Vec<(crate::layout::Item, bool)> {
+    /// The buttons of the sidebar's title segment a narrow sidebar has room for, beside the
+    /// mark (when it is in this segment) and the sidebar's own button, which they pushed out
+    /// over the tabs (#985). The layout editor's goes first (it is in the menus too), then
+    /// Refresh (F5), then Forward.
+    fn fitting(
+        mut here: Vec<(crate::layout::Item, bool)>,
+        logo: bool,
+    ) -> Vec<(crate::layout::Item, bool)> {
         use crate::layout::Item;
-        let mark = theme::s_4() + theme::icon() + theme::s_8() + theme::s_2();
+        let mark = if logo {
+            theme::s_4() + theme::icon() + theme::s_8() + theme::s_2()
+        } else {
+            px(0.)
+        };
         let toggle = theme::s_2() + theme::h_ctl() + theme::s_8();
         let room = theme::sidebar_full_width() - theme::s_12() - mark - toggle;
         let button = theme::h_ctl() + theme::s_2();
@@ -563,6 +686,9 @@ impl Sidebar {
     ) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static {
         self.on_window(move |this, e: &MouseDownEvent, _, cx| {
             let items = super::arrange::nav_item_menu(item, cx);
+            if items.is_empty() {
+                return;
+            }
             this.open_sidebar_menu(e.position, items, cx);
         })
     }
@@ -582,7 +708,6 @@ impl Sidebar {
     /// The collapsed sidebar.
     pub(super) fn render_rail(&self, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
         let home_open = self.props.home_open;
-        let settings_open = self.props.settings_open;
         let peek = SettingsStore::global(cx).read(cx).settings.sidebar_peek;
         // The sections in the order arranged, as in the full sidebar (R-10): the tabs part them
         // into the buttons above the tabs and the ones below. Hidden sections (#323) leave the
@@ -615,12 +740,16 @@ impl Sidebar {
             .gap(theme::s_2())
             // The last button's bottom lines up with the paper's.
             .pb(theme::paper_gap())
+            // Leaving cancels a rest under way; coming in, the move says where the pointer is.
             .on_hover(self.on_window(|this, hovered: &bool, _, cx| {
-                this.rail_hovered(*hovered, cx);
+                if !*hovered {
+                    this.rail_hovered(false, cx);
+                }
             }))
-            // The rest starts over with every move; a press is a pick, not a rest.
-            .on_mouse_move(self.on_window(|this, _: &gpui::MouseMoveEvent, _, cx| {
-                this.rail_hovered(true, cx);
+            // The rest starts over with every move, and only counts at the window's edge (#1154);
+            // a press is a pick, not a rest.
+            .on_mouse_move(self.on_window(|this, e: &gpui::MouseMoveEvent, _, cx| {
+                this.rail_hovered(Workspace::at_peek_edge(e.position.x), cx);
             }))
             // Heard before the button under the pointer takes the press.
             .capture_any_mouse_down(cx.listener(|this, _: &MouseDownEvent, _, _| {
@@ -632,16 +761,9 @@ impl Sidebar {
                     this.open_sidebar_menu(e.position, menu.clone(), cx);
                 }),
             )
-            // The toggle sits where the title row is.
-            .child(
-                div()
-                    .h(theme::h_bar())
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .child(Workspace::sidebar_toggle(self.workspace.clone())),
-            )
-            // Back and forward, which the full sidebar has in its title row.
+            // The toggle is in the title row over this rail (hidden, it isn't drawn there
+            // either, #948). Back and forward, which the full sidebar has in its title
+            // segment, start the rail at the body's top.
             .children(self.rail_nav(cx))
             .when(runs.sticky_home && !home_hidden, |d| {
                 d.child(self.rail_home(home_open))
@@ -674,7 +796,6 @@ impl Sidebar {
                 ))
             })
             .child(div().flex_1().min_h(theme::s_8()))
-            .child(self.rail_settings(settings_open, cx))
     }
 
     /// The buttons of `sections`, in their order: Home where it was moved among them, the
@@ -705,6 +826,15 @@ impl Sidebar {
                         places.push(divider());
                     }
                     places.extend(pins);
+                }
+                // Sections of their own since 0.13 (#1026, #1028), each where it was put.
+                Item::RecycleBin
+                    if !super::sidebar::section_hidden(SidebarSection::RecycleBin, cx) =>
+                {
+                    places.push(self.rail_recycle());
+                }
+                Item::Shelf if !super::sidebar::section_hidden(SidebarSection::Shelf, cx) => {
+                    places.push(self.rail_shelf(cx));
                 }
                 Item::ThisPc if !super::sidebar::section_hidden(SidebarSection::ThisPc, cx) => {
                     let drives = self.rail_drives(cx);
@@ -746,39 +876,6 @@ impl Sidebar {
         .into_any_element()
     }
 
-    /// Settings, with a dot for a new version where the full sidebar shows "Update available".
-    fn rail_settings(&self, settings_open: bool, cx: &App) -> AnyElement {
-        rail_button(
-            "rail-settings",
-            icon(Icon::Settings, settings_open),
-            &t!("settings.title"),
-            settings_open,
-        )
-        .children(update_dot(cx))
-        .on_click(self.on_window(move |this, e: &ClickEvent, window, cx| {
-            if this.ctrl_clicked_page(super::pages::PageKind::Settings, e.modifiers(), window, cx) {
-                return;
-            }
-            if settings_open {
-                this.close_settings(&super::settings_panel::CloseSettings, window, cx);
-            } else {
-                this.open_settings(&super::settings_panel::OpenSettings, window, cx);
-            }
-        }))
-        .on_mouse_down(
-            MouseButton::Middle,
-            self.on_window(|this, e: &MouseDownEvent, window, cx| {
-                this.open_page_in_background(
-                    super::pages::PageKind::Settings,
-                    e.modifiers.control,
-                    window,
-                    cx,
-                );
-            }),
-        )
-        .into_any_element()
-    }
-
     /// The quick access folders, the current one lit. Those the full sidebar draws as tiles go
     /// with Favorites when it is hidden (#323, #463); hiding Home leaves them.
     fn rail_tiles(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
@@ -790,7 +887,11 @@ impl Sidebar {
             self.favorites(cx)
         };
         // A folder's own icon (#274) here too, as on its tile (#808).
-        let custom = self.favorite_icons(&favorites, theme::icon(), cx);
+        let custom = self.favorite_icons(
+            favorites.iter().map(|(path, ..)| path.as_path()),
+            theme::icon(),
+            cx,
+        );
         favorites
             .into_iter()
             .zip(custom)
@@ -852,82 +953,140 @@ impl Sidebar {
             .into_any_element()
     }
 
-    /// The pinned list: pinned folders, then the Recycle Bin (when pinned) and the Shelf. With
-    /// Favorites hidden (#323) only the Shelf stays, as in the full sidebar, unless it is hidden
-    /// too.
+    /// The pinned list: pinned folders and files. None with Favorites hidden (#323), as in the
+    /// full sidebar. The Recycle Bin and the Shelf are sections of their own (#1026).
     fn rail_pins(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         // Named first, with the settings borrowed rather than the names copied on every frame:
         // drawing the buttons needs `cx` to itself.
-        let hidden_shelf = SettingsStore::global(cx)
-            .read(cx)
-            .settings
-            .is_hidden(SidebarSection::Shelf);
-        let (pinned, recycle_pinned): (Vec<(PathBuf, String)>, bool) = {
+        let pinned: Vec<(PathBuf, String, bool, Option<PlaceKind>)> = {
             let settings = &SettingsStore::global(cx).read(cx).settings;
+            let places = self.places(cx);
             if settings.is_hidden(SidebarSection::Favorites) {
-                (Vec::new(), false)
+                Vec::new()
             } else {
-                // A favorite's own name (#259) shows here too.
-                let named = settings
-                    .pinned
-                    .iter()
+                // A favorite's own name (#259) shows here too, and its place's icon: Downloads
+                // keeps its own, as in the list (#1400).
+                settings
+                    .list_favorites(places)
+                    .into_iter()
                     .map(|path| {
                         let label = settings
-                            .favorite_names
-                            .get(&crate::place_names::key(path))
-                            .cloned()
-                            .unwrap_or_else(|| display_name(path));
-                        (path.clone(), label)
+                            .favorite_name(&path)
+                            .unwrap_or_else(|| display_name(&path));
+                        let kind = places.iter().find(|p| p.path == path).map(|p| p.kind);
+                        let file = settings.is_favorite_file(&path);
+                        (path, label, file, kind)
                     })
-                    .collect();
-                (named, settings.recycle_pinned)
+                    .collect()
             }
         };
+        // A folder's own icon (#274) here too, as in the list (#1162). Files have none.
+        let mut custom = self
+            .favorite_icons(
+                pinned
+                    .iter()
+                    .filter(|(_, _, file, _)| !file)
+                    .map(|(path, ..)| path.as_path()),
+                theme::icon(),
+                cx,
+            )
+            .into_iter();
         let current = self.here(cx);
         let mut out = Vec::new();
-        for (ix, (path, label)) in pinned.into_iter().enumerate() {
+        for (ix, (path, label, file, kind)) in pinned.into_iter().enumerate() {
+            if file {
+                // A file (#348): its type's icon; a click opens it (`open_clicked`), and nothing
+                // is dropped into it.
+                out.push(
+                    rail_button(
+                        ("rail-pin", ix),
+                        path_icon(&path, theme::icon()),
+                        &label,
+                        false,
+                    )
+                    .on_click(self.on_window(move |this, e: &ClickEvent, window, cx| {
+                        this.open_clicked(path.clone(), e.modifiers(), window, cx);
+                    }))
+                    .into_any_element(),
+                );
+                continue;
+            }
             let here = current.as_deref() == Some(path.as_path());
-            out.push(self.rail_folder(
-                ("rail-pin", ix),
-                kind_icon(FileKind::Folder, theme::icon()),
-                &label,
-                path,
-                here,
-                cx,
-            ));
-        }
-        if recycle_pinned {
-            let open = self.props.recycle_open;
-            out.push(
-                rail_button(
-                    "rail-recycle",
-                    icon(Icon::Trash, open),
-                    &t!("recycle.title"),
-                    open,
-                )
-                // Files dropped on it are recycled (Shift: deleted permanently).
-                .drop_target(DropPlace::new(
-                    DropTarget::RecycleBin,
-                    Workspace::tab_target(&self.workspace),
-                ))
-                .on_click(self.on_window(|this, e: &ClickEvent, window, cx| {
-                    if !this.ctrl_clicked_page(super::pages::PageKind::Recycle, e.modifiers(), window, cx) {
-                        this.open_recycle(false, window, cx);
-                    }
-                }))
-                .on_mouse_down(
-                    MouseButton::Middle,
-                    self.on_window(|this, e: &MouseDownEvent, window, cx| {
-                        this.open_page_in_background(super::pages::PageKind::Recycle, e.modifiers.control, window, cx);
-                    }),
-                )
-                .into_any_element(),
-            );
-        }
-        if !hidden_shelf {
-            out.push(self.rail_shelf(cx));
+            let color = if here {
+                theme::signal()
+            } else {
+                theme::text_muted()
+            };
+            let (glyph, tag) = match (custom.next().flatten(), kind) {
+                (Some(image), _) => (
+                    gpui::img(image)
+                        .size(theme::icon())
+                        .flex_none()
+                        .object_fit(gpui::ObjectFit::Contain)
+                        .into_any_element(),
+                    None,
+                ),
+                (None, Some(PlaceKind::Drive { .. })) => (
+                    crate::assets::drive_icon(Icon::Drive, theme::icon(), color, &path),
+                    Some(Icon::Drive),
+                ),
+                (None, Some(kind)) => {
+                    let icon = place_icon(kind);
+                    (
+                        crate::assets::tinted(icon, theme::icon(), color),
+                        Some(icon),
+                    )
+                }
+                (None, None) => (
+                    kind_icon(FileKind::Folder, theme::icon()),
+                    Some(Icon::Folder),
+                ),
+            };
+            // Named by what it shows (`None`: the folder's own picture), for the tests (#1400).
+            let glyph = div()
+                .flex_none()
+                .debug_selector({
+                    let label = label.clone();
+                    move || format!("rail-pin-icon {label} {tag:?}")
+                })
+                .child(glyph)
+                .into_any_element();
+            out.push(self.rail_folder(("rail-pin", ix), glyph, &label, path, here, cx));
         }
         out
+    }
+
+    /// The Recycle Bin: opens it (Ctrl or middle click: a new tab); files dropped on it are
+    /// recycled (Shift: deleted permanently).
+    fn rail_recycle(&self) -> AnyElement {
+        let open = self.props.recycle_open;
+        rail_button(
+            "rail-recycle",
+            icon(Icon::Trash, open),
+            &t!("recycle.title"),
+            open,
+        )
+        .drop_target(DropPlace::new(
+            DropTarget::RecycleBin,
+            Workspace::tab_target(&self.workspace),
+        ))
+        .on_click(self.on_window(|this, e: &ClickEvent, window, cx| {
+            if !this.ctrl_clicked_page(super::pages::PageKind::Recycle, e.modifiers(), window, cx) {
+                this.open_recycle(false, window, cx);
+            }
+        }))
+        .on_mouse_down(
+            MouseButton::Middle,
+            self.on_window(|this, e: &MouseDownEvent, window, cx| {
+                this.open_page_in_background(
+                    super::pages::PageKind::Recycle,
+                    e.modifiers.control,
+                    window,
+                    cx,
+                );
+            }),
+        )
+        .into_any_element()
     }
 
     /// The Shelf: files dropped on it join the shelf; a click opens the full sidebar with the
@@ -965,12 +1124,7 @@ impl Sidebar {
             self.workspace.clone(),
         ))
         .on_click(self.on_window(|this, _: &ClickEvent, _, cx| {
-            if !this.sidebar.read(cx).shelf_open {
-                this.toggle_shelf(cx);
-            }
-            this.sidebar.update(cx, |s, _| s.peek.bump());
-            this.sidebar.update(cx, |s, _| s.peek.open = true);
-            cx.notify();
+            this.open_file_basket(cx);
         }))
         .into_any_element()
     }
@@ -984,11 +1138,15 @@ impl Sidebar {
         // Named first, with the places and the names borrowed rather than copied on every frame:
         // drawing the buttons needs `cx` to itself.
         let drives: Vec<(PathBuf, String)> = {
-            let names = &SettingsStore::global(cx).read(cx).settings.place_names;
+            let settings = &SettingsStore::global(cx).read(cx).settings;
+            let names = &settings.place_names;
             view.read(cx)
                 .places
                 .iter()
-                .filter(|p| matches!(p.kind, PlaceKind::Drive { .. }))
+                // Not one taken off the sidebar on its own (#670).
+                .filter(|p| {
+                    matches!(p.kind, PlaceKind::Drive { .. }) && !settings.is_place_hidden(&p.path)
+                })
                 .map(|place| {
                     let label = crate::place_names::place_label(names, place);
                     (place.path.clone(), label)
@@ -1019,11 +1177,12 @@ impl Sidebar {
     fn rail_nav(&self, cx: &App) -> Option<gpui::Div> {
         use crate::explorer::{GoBack, GoForward};
         // Each where it was put in the sidebar's top row (#707), not where it is in the panes'
-        // bars.
+        // bars, and not when it was hidden (#948).
         let (back_here, forward_here) = SettingsStore::try_global(cx).map_or((true, true), |s| {
             let s = &s.read(cx).settings;
             let at = |item| {
                 crate::layout::nav_item_place(item, s) == crate::settings::NavPlace::SidebarTop
+                    && !crate::layout::is_hidden(item, s)
             };
             (
                 at(crate::layout::Item::Back),
@@ -1096,12 +1255,14 @@ impl Sidebar {
         if !theme::sidebar_collapsed() {
             return None;
         }
+        // Over the rail and its title segment alike: the peek is the full sidebar, brand row
+        // included, so it reaches up over the title row's segment for this column.
         let frame = || {
             div()
                 .absolute()
-                .top_0()
+                .top(-theme::h_bar())
+                .bottom_0()
                 .left_0()
-                .h_full()
                 .w(theme::sidebar_full_width())
         };
         if self.peek.open {
@@ -1177,27 +1338,12 @@ impl Sidebar {
             .border_r_1()
             .border_color(theme::line())
             .shadow(theme::elev_float())
-            .children(self.render_brand_row(cx))
+            .children(self.render_brand_row(cx).map(|row| row.h(theme::h_bar())))
             .children(
                 Self::home_sticky(cx)
                     .then(|| self.render_home_button(false, cx))
                     .flatten(),
             )
             .child(self.render_places_and_tabs(cx))
-            .child(self.render_sidebar_footer(cx))
     }
-}
-
-/// The new-version dot on the Settings button.
-fn update_dot(cx: &App) -> Option<AnyElement> {
-    crate::update::UpdateState::has_news(cx).then(|| {
-        div()
-            .absolute()
-            .top(crate::theme::scaled_px(6.))
-            .right(crate::theme::scaled_px(6.))
-            .size(crate::theme::scaled_px(7.))
-            .rounded(theme::R_FULL)
-            .bg(theme::signal())
-            .into_any_element()
-    })
 }

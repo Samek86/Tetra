@@ -367,11 +367,13 @@ impl Workspace {
         let Some(tab) = self.tabs.get(ix) else {
             return;
         };
-        let paths: Vec<PathBuf> = tab
+        let shown: Vec<Option<PathBuf>> = tab
             .panes
             .iter()
-            .filter_map(|p| p.view.read(cx).display_path().map(Path::to_path_buf))
+            .map(|p| p.view.read(cx).display_path().map(Path::to_path_buf))
             .collect();
+        let kept: Vec<bool> = shown.iter().map(Option::is_some).collect();
+        let paths: Vec<PathBuf> = shown.into_iter().flatten().collect();
         if paths.is_empty() {
             return;
         }
@@ -383,18 +385,14 @@ impl Workspace {
         if self.closed.len() >= CLOSED_TABS_MAX {
             self.closed.remove(0);
         }
-        let grid = if paths.len() == tab.grid.panes() {
-            tab.grid.clone()
-        } else {
-            super::grid::from_saved(paths.len(), tab.pair_ratio(), &[], &[], &[])
-        };
+        let grid = super::grid::kept_layout(&tab.grid, &kept);
         self.closed.push(ClosedTab {
             page,
-            active_pane: tab.active_pane.min(paths.len() - 1),
+            active_pane: super::grid::remapped_active(&kept, tab.active_pane),
             grid,
             pinned: tab.pinned,
             color: tab.color,
-            name: tab.name.clone().filter(|_| tab.pinned),
+            name: tab.name.clone(),
             synced: tab.synced,
             paths,
             at: ix,
@@ -430,11 +428,11 @@ impl Workspace {
         let mut at = self.insert_tab(first, closed.at, true, window, cx);
         if let Some(tab) = self.tabs.get_mut(at) {
             tab.color = closed.color;
+            tab.name.clone_from(&closed.name);
         }
         if closed.pinned {
             // Back among the pinned tabs, where it was.
             self.tabs[at].pinned = true;
-            self.tabs[at].name = closed.name;
             at = self.move_tab(at, closed.at, cx);
             self.active = at;
         }
@@ -634,8 +632,6 @@ impl Workspace {
             return;
         };
         tab.pinned = !tab.pinned;
-        // The name goes with the pin.
-        tab.name = None;
         // The flag is already flipped: the count now includes (or leaves out) this tab.
         let pinned = self.tabs.iter().filter(|t| t.pinned).count();
         let to = if self.tabs[ix].pinned {
@@ -663,14 +659,19 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Pinned tabs keep their folder: their panes send moves elsewhere to a new tab. Run on
-    /// pinning and before every paint (sessions, workspaces and Ctrl+Shift+T bring pins back).
+    /// Pinned tabs keep their folder: their panes send moves elsewhere to a new tab. A split
+    /// tab's panes are told they share the tab, so an address typed in one bar moves that pane.
+    /// Run on pinning and before every paint (sessions, workspaces and Ctrl+Shift+T bring pins
+    /// back).
     pub(super) fn sync_locks(&self, cx: &mut Context<Self>) {
         for tab in &self.tabs {
+            let split = tab.is_split();
             for pane in &tab.panes {
-                if pane.view.read(cx).locked != tab.pinned {
+                let view = pane.view.read(cx);
+                if view.locked != tab.pinned || view.in_split != split {
                     pane.view.update(cx, |e, cx| {
                         e.locked = tab.pinned;
+                        e.in_split = split;
                         cx.notify();
                     });
                 }
@@ -697,9 +698,21 @@ impl Workspace {
         self.open_tab(path, at, true, window, cx);
     }
 
-    /// Ctrl+N: opens another window on this tab's folder. On a page (Home, Settings...) there is
-    /// no folder to show, so the new window starts where any new window does.
-    pub(super) fn new_window(&mut self, _: &NewWindow, _: &mut Window, cx: &mut Context<Self>) {
+    /// Ctrl+N. With one window allowed, a new tab in this window (on a page, on the folder under
+    /// it, or Home when the page has none). Otherwise another window, which on a page starts
+    /// where any new window does.
+    pub(super) fn new_window(
+        &mut self,
+        _: &NewWindow,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if SettingsStore::global(cx).read(cx).settings.single_window {
+            let path = self.current_dir(cx);
+            let at = self.tabs.len();
+            self.open_tab(path, at, true, window, cx);
+            return;
+        }
         crate::instance::open_new_window(self.new_window_folder(cx));
     }
 
@@ -729,6 +742,25 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.close_side(self.active, window, cx);
+    }
+
+    /// The × at the right end of a pane's address bar: that pane when the tab is split,
+    /// the tab itself when it is the tab's only pane. A locked tab stays, as with Ctrl+W.
+    pub(super) fn close_pane_or_tab(
+        &mut self,
+        tab_ix: usize,
+        pane_ix: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(tab) = self.tabs.get(tab_ix) else {
+            return;
+        };
+        if tab.panes.len() > 1 {
+            self.close_pane(tab_ix, pane_ix, window, cx);
+        } else if !tab.pinned {
+            self.close_tab(tab_ix, window, cx);
+        }
     }
 
     /// Closes the active side of a split tab (Ctrl+Shift+T brings it back as a tab of its own),
@@ -924,8 +956,30 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.open_favorite_file(&path, cx) {
+            return;
+        }
         let at = self.tabs.len();
         self.open_folder_tab(path, at, modifiers.control, window, cx);
+    }
+
+    /// A favorite that is a file (#348): opened with its program, as a double-click in the list
+    /// opens it, from its row, the column of icons or the keyboard. Returns whether `path` was
+    /// one.
+    pub(super) fn open_favorite_file(
+        &self,
+        path: &std::path::Path,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if !crate::settings::SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .is_favorite_file(path)
+        {
+            return false;
+        }
+        self.open_with_shell(path.to_path_buf(), cx);
+        true
     }
 
     /// A click on a folder in the sidebar: opens it here, or with Ctrl in a new tab, in the
@@ -937,6 +991,9 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.open_favorite_file(&path, cx) {
+            return;
+        }
         if modifiers.control {
             let at = self.tabs.len();
             self.open_folder_tab(path, at, modifiers.shift, window, cx);

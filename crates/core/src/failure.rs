@@ -32,6 +32,8 @@ pub enum FailReason {
     BadNameInside,
     /// Not enough free space.
     DiskFull,
+    /// The file is bigger than the destination's file system can hold: over 4 GB on FAT32 (#1015).
+    TooBigForDrive,
     /// The network location can't be reached.
     Offline,
     /// The item no longer exists. Deleting it counts as done.
@@ -142,6 +144,9 @@ pub const fn from_hresult(hr: i32) -> FailReason {
         0x8027_0036 | 0x8027_0037 | 0x8027_003A => FailReason::NoRecycleBin,
         // COPYENGINE_E_DISK_FULL, _DISK_FULL_CLEAN, _REMOVABLE_FULL
         0x8027_0032 | 0x8027_0033 | 0x8027_000E => FailReason::DiskFull,
+        // COPYENGINE_E_FILE_TOO_LARGE. Not Win32's ERROR_FILE_TOO_LARGE, which is WebDAV's own
+        // limit on downloads.
+        0x8027_000D => FailReason::TooBigForDrive,
         // COPYENGINE_E_NET_DISCONNECT_SRC / _DEST
         0x8027_0025 | 0x8027_0026 => FailReason::Offline,
         // COPYENGINE_E_PATH_NOT_FOUND_SRC
@@ -156,7 +161,15 @@ pub const fn from_hresult(hr: i32) -> FailReason {
 #[must_use]
 pub fn from_io(e: &std::io::Error) -> FailReason {
     if let Some(code) = e.raw_os_error() {
-        return from_win32(code.cast_unsigned());
+        let code = code.cast_unsigned();
+        // A Win32 error as an HRESULT (`0x8007xxxx`), as errors from the `windows` crate carry it:
+        // a folder that can't be listed for lack of permission was "other" (#1218).
+        let code = if code & 0xFFFF_0000 == 0x8007_0000 {
+            code & 0xFFFF
+        } else {
+            code
+        };
+        return from_win32(code);
     }
     match e.kind() {
         std::io::ErrorKind::NotFound => FailReason::Gone,
@@ -227,6 +240,18 @@ mod tests {
         assert!(!is_transient_win32(2) && !is_transient_win32(19) && !is_transient_win32(206));
     }
 
+    /// #1218: a Win32 error carried as an HRESULT (the `windows` crate's) has the same reason as
+    /// the error itself.
+    #[test]
+    fn a_win32_error_as_an_hresult_keeps_its_reason() {
+        let io = |code: u32| std::io::Error::from_raw_os_error(code.cast_signed());
+        assert_eq!(from_io(&io(0x8007_0005)), FailReason::AccessDenied);
+        assert_eq!(from_io(&io(5)), FailReason::AccessDenied);
+        assert_eq!(from_io(&io(0x8007_0020)), FailReason::InUse);
+        assert_eq!(from_io(&io(0x8007_0002)), FailReason::Gone);
+        assert_eq!(from_io(&io(0x8000_4005)), FailReason::Other);
+    }
+
     #[test]
     fn copy_engine_errors_have_reasons() {
         let hr = |v: u32| from_hresult(v.cast_signed());
@@ -239,6 +264,8 @@ mod tests {
         assert_eq!(hr(0x8027_0036), FailReason::NoRecycleBin);
         assert_eq!(hr(0x8027_0037), FailReason::NoRecycleBin);
         assert_eq!(hr(0x8027_0023), FailReason::Gone);
+        assert_eq!(hr(0x8027_000D), FailReason::TooBigForDrive);
+        assert_eq!(hr(0x8007_00DF), FailReason::Other);
         // What the destination can't keep (an exFAT drive): streams, extended attributes,
         // properties.
         assert_eq!(hr(0x8027_002D), FailReason::PropertiesLost);
@@ -263,6 +290,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn retry_picks_the_selected_items_that_hold_failures() {
         let sel = [
             PathBuf::from(r"C:\t\a.txt"),

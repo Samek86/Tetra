@@ -28,6 +28,7 @@ use crate::theme::{self, UiFont as _};
 pub(super) mod buttons;
 pub(super) mod cells;
 mod context_bar;
+mod flow;
 pub(super) mod list;
 mod photo_scrubber;
 mod photos;
@@ -97,9 +98,15 @@ pub(crate) struct Measured {
     pub(super) ui_scale: f32,
     /// The grid's column count, from its width.
     pub(crate) grid_cols: usize,
-    /// Space left of the grid's first column: half of what the columns leave over, so the grid
-    /// sits centered in the list (#854). Drawing, the marquee and tests all read this one value.
+    /// Space left of the grid's first column ([`list::grid_columns`], the same on the right,
+    /// #854). Drawing, the marquee and tests all read this one value.
     pub(crate) grid_left: Pixels,
+    /// Extra space between two of the grid's columns: what they leave over, spread between them.
+    pub(crate) grid_gap: Pixels,
+    /// How many items the list shown was given on its last render (rows, or the icon grid's rows
+    /// or slots, plus the tail). Its laid-out height over it is the pitch it really draws at
+    /// (`laid_out_item_height`, #1270, #1449).
+    pub(crate) laid_items: usize,
 }
 
 impl Measured {
@@ -118,6 +125,8 @@ impl Measured {
             ui_scale: 1.,
             grid_cols: 1,
             grid_left: theme::s_8(),
+            grid_gap: Pixels::ZERO,
+            laid_items: 0,
         }
     }
 }
@@ -143,6 +152,8 @@ impl Explorer {
             self.preview
                 .update(cx, |p, cx| p.render_quick_look(window, cx)),
             self.render_confirm(window, cx),
+            self.render_excel_tidy(window, cx),
+            self.render_tag_dialog(window, cx),
             self.render_conflicts(window, cx),
         ]
         .into_iter()
@@ -160,9 +171,25 @@ impl Explorer {
         }
     }
 
+    /// Chips for the folder on screen. Replaced only when the catalog or the folder changes, so
+    /// a row looks up a name and does not read the disk.
+    fn sync_tags(&mut self, cx: &mut Context<Self>) {
+        let snap = crate::tags::snapshot(cx);
+        let folder = self
+            .current_path()
+            .map_or_else(String::new, crate::tags::folder_key);
+        if std::sync::Arc::ptr_eq(&self.tag_snap, &snap) && self.tag_folder == folder {
+            return;
+        }
+        self.tag_here = snap.in_folder(&folder);
+        self.tag_snap = snap;
+        self.tag_folder = folder;
+    }
+
     /// Before each render: measure widths, collect background results, start background work as
     /// needed (preview, parent, folder sizes).
     fn before_render(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.sync_tags(cx);
         self.on_frame(window, cx);
         self.follow_localized(cx);
         // Windows' type names arrive after the first sort: order by what the column shows.
@@ -178,8 +205,11 @@ impl Explorer {
         self.measured.screen = (window.viewport_size(), window.scale_factor());
         let window_w = window.viewport_size().width;
         // A split tab's shared preview takes its room first; the panes share the rest.
-        self.measured.paper_width =
-            (window_w - theme::columns_width() - self.pane.reserve) * self.pane.share;
+        self.measured.paper_width = (window_w
+            - theme::columns_width()
+            - theme::bookmarks_bar_right_width()
+            - self.pane.reserve)
+            * self.pane.share;
         self.measured.bar_width = self.measured.paper_width
             + if self.pane.trailing {
                 self.pane.reserve
@@ -206,6 +236,7 @@ impl Explorer {
         self.poll_pending_create(cx);
         self.poll_pending_rename(window, cx);
         self.poll_too_big_ask(window, cx);
+        self.poll_redirect_ask(window, cx);
         self.poll_admin_ask(window, cx);
         self.poll_properties_ask(window, cx);
         self.poll_conflict_ask(window, cx);
@@ -217,6 +248,7 @@ impl Explorer {
         self.sync_dimensions(cx);
         self.sync_folder_sizes(cx);
         self.sync_status_total();
+        self.sync_asked_sizes();
         self.sync_cloud_states(window, cx);
     }
 }
@@ -329,9 +361,14 @@ impl Explorer {
             .on_action(cx.listener(Self::toggle_search_mode))
             .on_action(cx.listener(Self::copy_as_path))
             .on_action(cx.listener(Self::add_to_shelf))
+            .on_action(cx.listener(Self::start_batch_rename))
+            .on_action(cx.listener(Self::open_tag_menu))
             .on_action(cx.listener(Self::toggle_hidden))
             .on_action(cx.listener(Self::toggle_extensions))
             .on_action(cx.listener(Self::toggle_preview_details))
+            .on_action(cx.listener(Self::collapse_all_groups_action))
+            .on_action(cx.listener(Self::expand_all_groups_action))
+            .on_action(cx.listener(Self::fit_columns))
             .on_action(cx.listener(Self::copy_files))
             .on_action(cx.listener(Self::cut_files))
             .on_action(cx.listener(Self::paste_files))
@@ -343,6 +380,7 @@ impl Explorer {
             .on_action(cx.listener(Self::rename_next))
             .on_action(cx.listener(Self::rename_prev))
             .on_action(cx.listener(Self::new_folder))
+            .on_action(cx.listener(Self::new_file))
             .map(|d| Self::view_actions(d, cx))
             .on_action(cx.listener(Self::copy_to_peer))
             .on_action(cx.listener(Self::move_to_peer))
@@ -401,6 +439,12 @@ impl Explorer {
         layout::bare_list(&self.fit_input(self.measured.paper_width, self.measured.screen.0.width))
     }
 
+    /// This pane's list at the width that shows all its columns: a split tab's shared preview
+    /// narrows to its minimum to leave the panes this much before they shrink (#1006).
+    pub(crate) fn comfy_list_width(&self) -> Pixels {
+        layout::comfy_list(&self.fit_input(self.measured.paper_width, self.measured.screen.0.width))
+    }
+
     /// What [`layout::fit`] needs to know about this pane.
     pub(super) fn fit_input(&self, bar: Pixels, window: Pixels) -> layout::FitInput {
         let mut input = layout::FitInput {
@@ -420,13 +464,14 @@ impl Explorer {
                 // Search results always show modified and size.
                 let on = match col {
                     crate::prefs::Col::Modified | crate::prefs::Col::Size => {
-                        col.shown() || self.search.mode
+                        self.col_shown(col) || self.search.mode
                     }
-                    crate::prefs::Col::Created => col.shown() && !self.search.mode,
-                    _ => col.shown(),
+                    crate::prefs::Col::Created => self.col_shown(col) && !self.search.mode,
+                    _ => self.col_shown(col),
                 };
-                on.then(|| crate::prefs::width(col))
+                on.then(|| self.col_width(col))
             }),
+            name_w: self.col_user_width(crate::prefs::Col::Name),
         };
         // The parent column's width is shared by all panes: never more than this one leaves it.
         input.parent_w = input.parent_w.min(layout::parent_room(&input));
@@ -452,13 +497,17 @@ impl Explorer {
                 .id("preview-pane")
                 .debug_selector(|| "preview-pane".to_owned())
                 // A click here leaves the search box (and the path being edited), as one on the
-                // list does; the preview itself takes no focus.
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|this, _: &MouseDownEvent, window, cx| {
-                        this.cancel_path_edit(window, cx);
-                    }),
-                )
+                // list does; the preview itself takes no focus. In the capture phase, before
+                // the preview's own content (its text, rows, dividers and scrollbars, which
+                // stop the press from bubbling): wherever in the pane the press lands, the
+                // keyboard leaves the box, and the content then handles the press as before.
+                .capture_any_mouse_down(cx.listener(
+                    |this, e: &MouseDownEvent, window, cx| {
+                        if e.button == MouseButton::Left {
+                            this.cancel_path_edit(window, cx);
+                        }
+                    },
+                ))
                 .a11y(gpui::Role::Region, t!("settings.preview"))
                 .when_some(
                     description,
@@ -524,13 +573,15 @@ impl Explorer {
                     div()
                 .id("shared-preview")
                 .debug_selector(|| "shared-preview".to_owned())
-                // A click here leaves the search box, as one in the single-pane preview does.
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|this, _: &MouseDownEvent, window, cx| {
-                        this.cancel_path_edit(window, cx);
-                    }),
-                )
+                // A click here leaves the search box, as one in the single-pane preview does
+                // (in the capture phase, for the same reason).
+                .capture_any_mouse_down(cx.listener(
+                    |this, e: &MouseDownEvent, window, cx| {
+                        if e.button == MouseButton::Left {
+                            this.cancel_path_edit(window, cx);
+                        }
+                    },
+                ))
                 .a11y(gpui::Role::Region, t!("settings.preview"))
                 .when_some(
                     description,

@@ -54,6 +54,7 @@ pub(super) fn start_paste<'a>(
 
 /// A copy that finishes within the delay never shows a toast: not while it runs, not after.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_quick_copy_shows_no_toast_at_any_point(cx: &mut TestAppContext) {
     let shell = Arc::new(FakeShell::default());
     let release = hold_operations(&shell);
@@ -85,6 +86,7 @@ fn a_quick_copy_shows_no_toast_at_any_point(cx: &mut TestAppContext) {
 /// An operation still running after the delay gets the progress toast, with Cancel, which goes
 /// when it ends. Finishing says nothing.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_long_operation_shows_the_progress_toast_after_two_seconds(cx: &mut TestAppContext) {
     let shell = Arc::new(FakeShell::default());
     let release = hold_operations(&shell);
@@ -150,7 +152,7 @@ fn a_permanent_delete_shows_no_toast(cx: &mut TestAppContext) {
     wait_until(cx, &view, "load", loaded(r"C:\qp"));
     wait_watcher(&fs, dir_path);
 
-    cx.simulate_keystrokes("down shift-delete enter");
+    cx.simulate_keystrokes("down shift-delete right enter");
     wait_until(cx, &view, "deleted", |v| {
         v.running.count() == 0 && names(v).is_empty()
     });
@@ -167,7 +169,8 @@ fn a_failed_operation_still_shows_its_error(cx: &mut TestAppContext) {
     let shell = Arc::new(FakeShell::default());
     apply_to_fake_fs(&fs, &shell);
     shell.fail_delete.lock().push((
-        PathBuf::from(r"C:\qf\locked.docx"),
+        // Joined as the list joins it: on Linux `C:\qf` is a folder name of its own.
+        dir_path.join("locked.docx"),
         FailReason::InUse,
         Vec::new(),
     ));

@@ -10,6 +10,7 @@
 //! | `dm:today`, `dm:yesterday`, `dm:thisweek`, `dm:thismonth`, `dm:thisyear` | modified date (local time; UI-language words also work, see `locales/core.yml`) |
 //! | `dm:7d`, `dm:24h`, `dm:2w` | last N days / hours / weeks |
 //! | `dm:2026`, `dm:2026-11`, `dm:2026-11-08`, `dm:>2026-01-01`, `dm:2026-01..2026-03` | date range |
+//! | `*.*`, `report*`, `a*b`, `??.txt` | name patterns as in File Explorer: `*` any run of characters, `?` one character, the whole name ([`Wildcard`]) |
 //! | `file:`, `folder:` | files only / folders only |
 //! | `type:image`, `type:document;video` | file type ([`TypeFilter`]; `type:folder` is folders only) |
 //! | `content:invoice`, `content:"due date"` | text inside files (this folder and subfolders only) |
@@ -23,6 +24,7 @@
 
 use crate::filetype::{EXT_MAX, FileKind, ext_lowercase, kind_for_extension};
 use crate::time::{civil_from_days, days_from_civil};
+use crate::wildcard::{Wildcard, has_wildcard};
 
 /// Clock for date parsing: current time and time zone (from the system in the app, fixed in tests).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -154,6 +156,9 @@ pub struct Query {
     pub types: Vec<TypeFilter>,
     /// Text to find inside files (`content:`); may be empty while still being typed.
     pub content: Option<String>,
+    /// Explorer-style name patterns (`*.*`, `a*b`, `x?`), compiled once by [`Self::parse`]; a
+    /// name must match all of them. Filters like the rest: a walk applies them as it goes.
+    pub globs: Vec<Wildcard>,
     /// How the name text matches (not part of the typed text; [`Self::parse`] gives
     /// [`NameMatch::Any`]).
     pub names: NameMatch,
@@ -194,14 +199,15 @@ impl Query {
         q
     }
 
-    /// Whether any filter (extension, size, date, kind, type) is set. Content search
-    /// (`content:`) is not one of them; see [`Self::content_needle`].
+    /// Whether any filter (extension, size, date, kind, type, wildcard name) is set. Content
+    /// search (`content:`) is not one of them; see [`Self::content_needle`].
     pub const fn has_filters(&self) -> bool {
         !self.ext.is_empty()
             || self.size.is_some()
             || self.modified.is_some()
             || self.kind.is_some()
             || !self.types.is_empty()
+            || !self.globs.is_empty()
     }
 
     /// Text to search for inside files: `content:` with something after it.
@@ -221,6 +227,7 @@ impl Query {
             && self.modified == other.modified
             && self.kind == other.kind
             && self.types == other.types
+            && self.globs == other.globs
             && self.content_needle() == other.content_needle()
     }
 
@@ -231,6 +238,9 @@ impl Query {
             Some(Kind::File) if is_dir => return false,
             Some(Kind::Folder) if !is_dir => return false,
             _ => {}
+        }
+        if !self.globs.iter().all(|g| g.is_match(name)) {
+            return false;
         }
         if !self.ext.is_empty() {
             let ext = match name.rfind('.') {
@@ -265,6 +275,12 @@ impl Query {
             && !ext.contains(['*', '?', '.', '\\', '/'])
         {
             self.ext.push(ext.to_lowercase());
+            return true;
+        }
+        // Other wildcard names as File Explorer has them (`*.*`, `report*`, `a*b`, `??.txt`),
+        // not paths, quoted terms or `key:value` terms.
+        if has_wildcard(token) && !token.contains([':', '\\', '/', '"']) {
+            self.globs.push(Wildcard::new(token));
             return true;
         }
         let Some((key, value)) = token.split_once(':') else {
@@ -366,7 +382,8 @@ pub enum Facet {
 /// The facet of one term, `None` for name text (anything not recognized as a filter).
 fn facet_of(token: &str) -> Option<Facet> {
     let mut q = Query::default();
-    if !q.apply_filter(token, Clock::default()) {
+    if !q.apply_filter(token, Clock::default()) || !q.globs.is_empty() {
+        // A wildcard name has no chip: it stays in the text, where it is typed.
         return None;
     }
     Some(if q.size.is_some() {
@@ -683,9 +700,13 @@ fn parse_size_filter(value: &str) -> Option<(u64, u64)> {
 /// `locales/core.yml` are accepted too (comma-separated alternatives).
 fn date_word(s: &str) -> String {
     const WORDS: [&str; 5] = ["today", "yesterday", "thisweek", "thismonth", "thisyear"];
+    // Apostrophes don't matter: French `aujourd'hui` (either apostrophe) and
+    // `aujourdhui` are the same word here.
+    let bare = |w: &str| w.replace(['\'', '\u{2019}'], "");
+    let wanted = bare(s);
     for word in WORDS {
         let local = rust_i18n::t!(format!("query.dm.{word}"));
-        if local.split(',').any(|w| w.trim() == s) {
+        if local.split(',').any(|w| bare(w.trim()) == wanted) {
             return word.to_string();
         }
     }
@@ -727,35 +748,56 @@ fn parse_date_span(s: &str, clock: Clock) -> Option<(i64, i64)> {
                 _ => return parse_calendar(other, start),
             };
             let n: i64 = other[..other.len() - 1].parse().ok()?;
-            (clock.now - n * unit, i64::MAX)
+            // A negative or absurd count is not a date filter (`dm:-7d` searched the future,
+            // a huge one overflowed into a wrapped range).
+            if n < 0 {
+                return None;
+            }
+            (clock.now.checked_sub(n.checked_mul(unit)?)?, i64::MAX)
         }
     };
     Some(span)
 }
 
-/// 2026, 2026-11, 2026-11-08 (`/` and `.` also accepted).
+/// 2026, 2026-11, 2026-11-08 (`/` and `.` also accepted). Years are the four-digit ones a
+/// file's time can fall in, and the day must exist in its month: anything else is not a date
+/// filter (`dm:2026-02-31` used to search March), and an unbounded year overflowed the
+/// day arithmetic.
 fn parse_calendar(s: &str, start: impl Fn(i64) -> i64) -> Option<(i64, i64)> {
     let parts: Vec<i64> = s
         .split(['-', '/', '.'])
         .map(|p| p.parse().ok())
         .collect::<Option<_>>()?;
+    let year_ok = |y: i64| (1970..=9999).contains(&y);
     match parts.as_slice() {
-        [y] if *y >= 1970 => Some((
+        [y] if year_ok(*y) => Some((
             start(days_from_civil(*y, 1, 1)),
             start(days_from_civil(y + 1, 1, 1)),
         )),
-        [y, m] if (1..=12).contains(m) => {
+        [y, m] if year_ok(*y) && (1..=12).contains(m) => {
             let (ny, nm) = if *m == 12 { (y + 1, 1) } else { (*y, m + 1) };
             Some((
                 start(days_from_civil(*y, *m, 1)),
                 start(days_from_civil(ny, nm, 1)),
             ))
         }
-        [y, m, d] if (1..=12).contains(m) && (1..=31).contains(d) => {
+        [y, m, d]
+            if year_ok(*y) && (1..=12).contains(m) && (1..=days_in_month(*y, *m)).contains(d) =>
+        {
             let day = days_from_civil(*y, *m, *d);
             Some((start(day), start(day + 1)))
         }
         _ => None,
+    }
+}
+
+/// Days in month `m` (1-12) of year `y`.
+fn days_in_month(y: i64, m: i64) -> i64 {
+    match m {
+        4 | 6 | 9 | 11 => 30,
+        2 if y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) => 29,
+        2 => 28,
+        _ => 31,
     }
 }
 
@@ -904,6 +946,45 @@ mod tests {
         );
     }
 
+    /// #1254: File Explorer wildcards are name filters, not fuzzy text.
+    #[test]
+    fn wildcard_names_are_filters() {
+        let q = Query::parse("*.*", tw());
+        assert!(q.text.is_empty() && q.ext.is_empty());
+        assert!(q.has_filters() && !q.is_empty());
+        assert!(q.accepts("README", false, 1, 0));
+        assert!(q.accepts("src", true, 0, 0));
+
+        // `*.png` stays an extension match.
+        let q = Query::parse("*.png", tw());
+        assert_eq!(q.ext, ["png"]);
+        assert!(q.globs.is_empty());
+
+        let q = Query::parse("a* ??.txt", tw());
+        assert_eq!(q.globs.len(), 2);
+        assert!(q.accepts("ab.txt", false, 1, 0));
+        assert!(!q.accepts("axb", false, 1, 0), "the second pattern fails");
+        assert!(!q.accepts("xb.txt", false, 1, 0), "the first fails");
+        assert!(!q.accepts("a.txt", false, 1, 0), "`??` is two characters");
+        let q = Query::parse("report* ext:docx foo", tw());
+        assert_eq!(q.text, "foo");
+        assert!(q.accepts("Report_1.docx", false, 1, 0));
+        assert!(!q.accepts("my report.docx", false, 1, 0));
+        assert!(!q.accepts("Report_1.txt", false, 1, 0));
+
+        // Paths, quoted terms and `key:value` terms are left alone.
+        assert_eq!(Query::parse(r"docs\a*", tw()).text, r"docs\a*");
+        assert_eq!(Query::parse("foo:b*", tw()).text, "foo:b*");
+        assert!(Query::parse(r#""a*b""#, tw()).globs.is_empty());
+        // Changing the pattern changes the filters (a walk restarts).
+        assert!(!Query::parse("a*", tw()).same_filters(&Query::parse("b*", tw())));
+        // No chip for a pattern: it stays in the text.
+        assert_eq!(
+            take_conditions("*.* foo", false),
+            (vec![], "*.* foo".into())
+        );
+    }
+
     #[test]
     fn parses_names_and_filters() {
         let q = Query::parse("report ext:pdf;DOCX size:>10mb dm:today", tw());
@@ -961,12 +1042,32 @@ mod tests {
             Some((local(2026, 1, 31), local(2026, 2, 1)))
         );
         assert_eq!(dm("7d"), Some((tw().now - 7 * DAY, i64::MAX)));
+        // Not date filters: negative or overflowing counts, impossible days, absurd years.
+        assert_eq!(dm("-7d"), None);
+        assert_eq!(dm("999999999999999999d"), None);
+        assert_eq!(dm("2026-02-31"), None);
+        assert_eq!(dm("2026-02-29"), None, "2026 is not a leap year");
+        assert!(dm("2024-02-29").is_some());
+        assert_eq!(dm("999999999-01-01"), None);
+        assert_eq!(dm("1969-12-31"), None);
         assert_eq!(dm(">2026-01-01"), Some((local(2026, 1, 2), i64::MAX)));
         assert_eq!(
             dm("2026-01..2026-03"),
             Some((local(2026, 1, 1), local(2026, 4, 1)))
         );
         assert_eq!(dm("13/40"), None);
+        // German words, and French with either apostrophe (or none).
+        rust_i18n::set_locale("de");
+        assert_eq!(dm("heute"), dm("today"));
+        assert_eq!(dm("gestern"), dm("yesterday"));
+        assert_eq!(dm("diesewoche"), dm("thisweek"));
+        assert_eq!(dm("diesermonat"), dm("thismonth"));
+        assert_eq!(dm("diesesjahr"), dm("thisyear"));
+        rust_i18n::set_locale("fr");
+        assert_eq!(dm("aujourd'hui"), dm("today"));
+        assert_eq!(dm("aujourd\u{2019}hui"), dm("today"));
+        assert_eq!(dm("aujourdhui"), dm("today"));
+        rust_i18n::set_locale("en");
     }
 
     #[test]

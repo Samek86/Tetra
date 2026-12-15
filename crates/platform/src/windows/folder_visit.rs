@@ -1418,12 +1418,16 @@ mod com {
         }
         fn Unadvise(&self, cookie: u32) -> Res<()> {
             self.state.note_call("Events.Unadvise");
-            let mut sinks = self.state.sinks.borrow_mut();
-            let before = sinks.len();
-            sinks.retain(|s| s.cookie != cookie);
-            let removed = sinks.len() != before;
-            drop(sinks);
-            if removed {
+            // Taken out first and dropped after the borrow ends: releasing a sink can wait
+            // on RPC while the STA dispatches incoming calls, and a reentrant `Advise`
+            // borrowing `sinks` again would panic across the vtable.
+            let removed: Vec<Sink> = {
+                let mut sinks = self.state.sinks.borrow_mut();
+                sinks.extract_if(.., |s| s.cookie == cookie).collect()
+            };
+            let was_removed = !removed.is_empty();
+            drop(removed);
+            if was_removed {
                 Ok(())
             } else {
                 Err(CONNECT_E_NOCONNECTION.into())
@@ -2132,8 +2136,12 @@ fn announce(hwnd: HWND, visit: FolderVisit, running: &Arc<Running>) -> windows::
             state.journal.borrow().summary()
         );
     }
-    CURRENT.with(|c| *c.borrow_mut() = None);
-    state.sinks.borrow_mut().clear();
+    // Dropped outside their borrows, as in `Unadvise`: releasing listeners can dispatch
+    // incoming calls that borrow these again.
+    let current = CURRENT.with(|c| c.borrow_mut().take());
+    drop(current);
+    let sinks = std::mem::take(&mut *state.sinks.borrow_mut());
+    drop(sinks);
     // A message-only window with no state; if it can't be destroyed it goes with the thread.
     // SAFETY: our own window, on this thread.
     let _ = unsafe { DestroyWindow(messages) };
@@ -2222,7 +2230,9 @@ fn navigate_and_wait(
     }
     // Taken first: nothing publishes the folder again from here on.
     state.published.set(false);
-    drop(state.registration.borrow_mut().take());
+    // Bound first so the borrow ends before the drop, which can dispatch incoming calls.
+    let registration = state.registration.borrow_mut().take();
+    drop(registration);
     // SAFETY: undoes the registration made above.
     let revoked = unsafe { windows.Revoke(cookie) };
     // A registration left behind points the shell's window list at a window that is gone.

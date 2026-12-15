@@ -24,6 +24,7 @@ use rust_i18n::t;
 use super::settings_panel::{Browse, SettingsEvent, SettingsPanel};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
+use crate::components::icon_element;
 use crate::key_reorder::{KeyMove, MoveEarlier, MoveFirst, MoveLast, MoveLater};
 use crate::keynav::KeyStop as _;
 use crate::menu_order::{self, Slot};
@@ -243,6 +244,14 @@ pub(crate) struct MenuPref {
     note: Option<&'static str>,
 }
 
+/// The locale key of the menu's row that shows an item in the system's file manager, as
+/// `explorer::menu::reveal_in_file_manager_label` picks it: File Explorer's name on Windows.
+const REVEAL: &str = if cfg!(target_os = "linux") {
+    "menu.reveal_in_file_manager"
+} else {
+    "menu.reveal_in_explorer"
+};
+
 /// The entries, in the built-in order (`menu_order::DEFAULT`).
 pub(crate) const MENU_PREFS: &[MenuPref] = &[
     MenuPref {
@@ -344,6 +353,13 @@ pub(crate) const MENU_PREFS: &[MenuPref] = &[
         note: None,
     },
     MenuPref {
+        key: "tags",
+        switch_id: Some("menu-pref-tags"),
+        icon: Icon::Pin,
+        label: &["menu.tags"],
+        note: None,
+    },
+    MenuPref {
         key: "cloud",
         switch_id: Some("menu-pref-cloud"),
         icon: Icon::Cloud,
@@ -368,7 +384,7 @@ pub(crate) const MENU_PREFS: &[MenuPref] = &[
         key: "reveal",
         switch_id: Some("menu-pref-reveal"),
         icon: Icon::Explorer,
-        label: &["menu.reveal_in_explorer"],
+        label: &[REVEAL],
         note: None,
     },
     MenuPref {
@@ -1011,6 +1027,11 @@ fn preview_rows(s: &Settings) -> Vec<Option<PreviewRow>> {
         None,
         row("pin", Icon::Pin, "sidebar.add_favorite"),
         row("terminal", Icon::Terminal, "menu.open_terminal"),
+        Some(preview_row(
+            None,
+            Icon::UacShield,
+            t!("menu.open_terminal_admin").into_owned(),
+        )),
         None,
         Some(preview_row(
             Some("archive"),
@@ -1026,9 +1047,10 @@ fn preview_rows(s: &Settings) -> Vec<Option<PreviewRow>> {
         row("new_window", Icon::External, "menu.open_new_window"),
         Some(preview_row(Some("open_with"), Icon::OpenWith, open_with)),
         row("shelf", Icon::Shelf, "menu.add_to_shelf"),
+        row("tags", Icon::Pin, "menu.tags"),
         row("copy_path", Icon::CopyPath, "menu.copy_path"),
         row("relative_path", Icon::CopyPath, "menu.copy_relative_path"),
-        row("reveal", Icon::Explorer, "menu.reveal_in_explorer"),
+        row("reveal", Icon::Explorer, REVEAL),
         row("properties", Icon::Info, "menu.properties"),
         None,
         Some(PreviewRow {
@@ -1105,15 +1127,10 @@ fn preview_item(row: Option<PreviewRow>) -> AnyElement {
             .into_any_element();
     };
     let key = row.key;
-    let mark = div()
-        .size(theme::icon_sm())
-        .flex_none()
-        .children(row.icon.map(|i| {
-            svg()
-                .path(i.path())
-                .size(theme::icon_sm())
-                .text_color(theme::text_muted())
-        }));
+    let mark = div().size(theme::icon_sm()).flex_none().children(
+        row.icon
+            .map(|i| icon_element(i, theme::icon_sm(), theme::text_muted())),
+    );
     div()
         .when_some(key, |d, key| {
             d.debug_selector(move || format!("menu-preview {key}"))
@@ -1184,18 +1201,20 @@ mod tests {
     use crate::menu_order::{CORE, DEFAULT};
 
     /// Every language in the locale file.
-    const LOCALES: [&str; 10] = [
-        "en", "zh-TW", "zh-CN", "de", "es", "pt-BR", "ja", "ru", "fr", "ko",
+    const LOCALES: [&str; 11] = [
+        "en", "zh-TW", "zh-CN", "de", "es", "pt-BR", "ja", "ru", "fr", "ko", "th",
     ];
 
     /// Each row of the list is made of labels the real menu builds with the same keys, so the
     /// list and the menu can't drift apart (#655), and reads as them in every language.
     #[test]
     fn rows_are_named_as_the_menu_names_them() {
-        // The menu's rows, and its "Open with" submenu's row (#821).
+        // The menu's rows, its "Open with" submenu's row (#821), and the rows named in each
+        // system's words (`menu.rs`: File Explorer or the file manager).
         let menu = [
             include_str!("../explorer/menu/build.rs"),
             include_str!("../explorer/menu/open_with.rs"),
+            include_str!("../explorer/menu.rs"),
         ]
         .concat();
         for pref in super::MENU_PREFS {

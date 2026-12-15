@@ -28,7 +28,9 @@ pub mod known_hosts;
 #[cfg(test)]
 mod live_tests;
 pub mod mtp;
+pub mod redirect;
 pub mod routing;
+mod rsa_key;
 mod sftp;
 #[cfg(any(test, feature = "test-support"))]
 pub mod testing;
@@ -39,6 +41,6 @@ pub mod testing_mtp;
 #[cfg(windows)]
 pub mod wpd;
 
-pub use error::{HostKey, RemoteError, RemoteResult};
+pub use error::{BadKeyReason, HostKey, RemoteError, RemoteResult, ServerReason};
 pub use hub::{NoProgress, Remotes, RemotesConfig, TransferSink};
 pub use routing::RoutingFs;

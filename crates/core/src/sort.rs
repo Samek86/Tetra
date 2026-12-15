@@ -29,6 +29,9 @@ pub enum SortColumn {
     /// Pixel count (width times height) of pictures, which the caller reads from their headers
     /// ([`SortSpec::sorted_with_extras`]); anything else counts as 0.
     Dimensions,
+    /// Tag names joined in catalog order. A file with no tags sorts last when ascending.
+    /// The names come from the caller ([`SortSpec::sorted_with_extras`]).
+    Tags,
 }
 
 impl SortColumn {
@@ -38,7 +41,7 @@ impl SortColumn {
     pub const fn starts_ascending(self) -> bool {
         matches!(
             self,
-            Self::Name | Self::Type | Self::Extension | Self::Attributes
+            Self::Name | Self::Type | Self::Extension | Self::Attributes | Self::Tags
         )
     }
 }
@@ -78,6 +81,133 @@ pub struct SortSpec {
     /// the section of their date, as in File Explorer, so the sections come first and the folder
     /// block applies within each. `None` when not grouping by a date.
     pub sections: Option<DayBuckets>,
+    /// The list is grouped by a column other than its primary one (#402): the groups come in that
+    /// column's order and the keys above order the items within each. `None` when not grouping,
+    /// or grouping by the primary column (which needs no more than the sort, and `sections`).
+    pub group: Option<GroupKey>,
+}
+
+/// Grouping by a column other than the sort's (#402).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct GroupKey {
+    /// The column the groups follow.
+    pub column: SortColumn,
+    /// The groups' own direction (the items within each keep the sort's).
+    pub ascending: bool,
+    /// Folders form a group of their own even by a date, where they would otherwise go into the
+    /// group of their date (#995; #286 is the other way).
+    pub folders_own: bool,
+    /// The day date groups are counted from.
+    pub days: DayBuckets,
+}
+
+impl GroupKey {
+    /// Whether folders go into the groups, each into the one of its date (#286), rather than
+    /// forming a group of their own: by a date, unless [`Self::folders_own`].
+    #[must_use]
+    pub const fn folders_join(&self) -> bool {
+        !self.folders_own && matches!(self.column, SortColumn::Modified | SortColumn::Created)
+    }
+
+    /// What orders `e`'s group, for the columns whose groups aren't the column's own values (the
+    /// others compare the entries themselves, see [`Self::order`]).
+    fn rank(&self, e: &Entry) -> GroupRank {
+        match self.column {
+            SortColumn::Name => GroupRank::Small(name_bucket(&e.name)),
+            SortColumn::Size => GroupRank::Small(size_bucket(e.size)),
+            SortColumn::Modified => GroupRank::Date(self.days.section(e.modified)),
+            SortColumn::Created => GroupRank::Date(self.days.section(e.created)),
+            SortColumn::Type
+            | SortColumn::Extension
+            | SortColumn::Attributes
+            | SortColumn::Dimensions
+            | SortColumn::Tags => GroupRank::Small(0),
+        }
+    }
+
+    /// The order of `a`'s and `b`'s groups, `Equal` when they share one. By Type, Extension and
+    /// Attributes the group is the value itself; by Dimensions it is the type, since pixel counts
+    /// arrive in the background and groups can't wait for them.
+    fn order(
+        &self,
+        a: &Entry,
+        b: &Entry,
+        ranks: (GroupRank, GroupRank),
+        types: &TypeKeys,
+    ) -> Ordering {
+        let ord = match self.column {
+            SortColumn::Type | SortColumn::Dimensions => type_cmp(a, b, types),
+            SortColumn::Extension => a.extension().cmp(b.extension()),
+            SortColumn::Attributes => a.attribute_letters().cmp(b.attribute_letters()),
+            SortColumn::Name
+            | SortColumn::Size
+            | SortColumn::Modified
+            | SortColumn::Created
+            | SortColumn::Tags => ranks.0.cmp(&ranks.1),
+        };
+        if self.ascending { ord } else { ord.reverse() }
+    }
+}
+
+/// What orders an item's group (see [`GroupKey::rank`]). All items of one list have the same
+/// variant.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum GroupRank {
+    Small(u8),
+    Date(DateSection),
+}
+
+/// The group a name falls in when grouped by name (#402): 0 for a digit, 1 to 26 for the letters
+/// A to Z (either case), 27 for anything else. The app names them. Full-width digits and letters
+/// count as theirs, and a Chinese name goes by its first character's pinyin initial, the letter
+/// its initials search for (报告 under B, #1403): without, every Chinese name fell in "Other".
+#[must_use]
+pub fn name_bucket(name: &str) -> u8 {
+    const OTHER: u8 = 27;
+    let Some(first) = name.chars().next() else {
+        return OTHER;
+    };
+    // Full-width (U+FF10-FF19, U+FF21-FF3A, U+FF41-FF5A) as their ASCII forms.
+    let c = match u32::from(first) {
+        cp @ (0xFF10..=0xFF19 | 0xFF21..=0xFF3A | 0xFF41..=0xFF5A) => {
+            char::from_u32(cp - 0xFEE0).unwrap_or(first)
+        }
+        _ => first,
+    };
+    let letter = if c.is_ascii() {
+        c
+    } else {
+        match crate::pinyin::initial(c) {
+            Some(initial) => initial,
+            None => return OTHER,
+        }
+    };
+    if letter.is_ascii_digit() {
+        0
+    } else if letter.is_ascii_alphabetic() {
+        u8::try_from(letter.to_ascii_uppercase()).map_or(OTHER, |b| b - b'A' + 1)
+    } else {
+        OTHER
+    }
+}
+
+/// The group a size falls in when grouped by size, Windows' groups: 0 empty, 1 tiny (under
+/// 16 KB), 2 small (under 1 MB), 3 medium (under 128 MB), 4 large (under 1 GB), 5 huge (under
+/// 4 GB), 6 gigantic.
+#[must_use]
+pub const fn size_bucket(size: u64) -> u8 {
+    const KB: u64 = 1024;
+    const MB: u64 = 1024 * KB;
+    const GB: u64 = 1024 * MB;
+    match size {
+        0 => 0,
+        s if s < 16 * KB => 1,
+        s if s < MB => 2,
+        s if s < 128 * MB => 3,
+        s if s < GB => 4,
+        s if s < 4 * GB => 5,
+        _ => 6,
+    }
 }
 
 /// The day the date sections (today, yesterday, ..., years) are counted from: the local day
@@ -175,6 +305,7 @@ impl SortSpec {
             always_first: false,
             then: [None; MAX_SORT_KEYS - 1],
             sections: None,
+            group: None,
         }
     }
 
@@ -296,7 +427,7 @@ impl SortSpec {
 
     /// [`Self::compare`] with type texts frozen in `types`.
     pub fn compare_with(&self, a: &Entry, b: &Entry, types: &TypeKeys) -> Ordering {
-        self.compare_sized(a, b, (a.size, b.size), (0, 0), types)
+        self.compare_sized(a, b, (a.size, b.size), (0, 0), ("", ""), types)
     }
 
     /// Like `compare`, but the caller supplies sizes (folder sizes are computed separately, not in
@@ -307,8 +438,13 @@ impl SortSpec {
         b: &Entry,
         sizes: (u64, u64),
         pixels: (u64, u64),
+        tags: (&str, &str),
         types: &TypeKeys,
     ) -> Ordering {
+        if let Some(group) = self.group {
+            let ranks = (group.rank(a), group.rank(b));
+            return self.compare_grouped(a, b, (sizes, pixels), tags, ranks, types);
+        }
         if let Some(days) = self.date_sections() {
             let ord = days
                 .section(self.date_of(a))
@@ -317,6 +453,66 @@ impl SortSpec {
                 return if self.ascending { ord } else { ord.reverse() };
             }
         }
+        self.compare_keys(a, b, sizes, pixels, tags, types)
+    }
+
+    /// Grouped by another column ([`Self::group`], #402): the groups in that column's order, then
+    /// the usual order within each. Folders form a group of their own, where the folder block goes
+    /// (first, when mixed with files), unless they go into the groups ([`GroupKey::folders_join`]):
+    /// then, kept apart, they lead or trail within each group as in date sections. `ranks` are
+    /// the items' [`GroupKey::rank`]s, worked out once per item when a whole list is sorted.
+    fn compare_grouped(
+        &self,
+        a: &Entry,
+        b: &Entry,
+        (sizes, pixels): ((u64, u64), (u64, u64)),
+        tags: (&str, &str),
+        ranks: (GroupRank, GroupRank),
+        types: &TypeKeys,
+    ) -> Ordering {
+        let Some(group) = self.group else {
+            return self.compare_keys(a, b, sizes, pixels, tags, types);
+        };
+        if !group.folders_join() {
+            let first = self.mixed || self.folders_lead();
+            match (a.is_dir_like(), b.is_dir_like()) {
+                (true, false) => {
+                    return if first {
+                        Ordering::Less
+                    } else {
+                        Ordering::Greater
+                    };
+                }
+                (false, true) => {
+                    return if first {
+                        Ordering::Greater
+                    } else {
+                        Ordering::Less
+                    };
+                }
+                // The folders' group: in the usual order.
+                (true, true) => return self.compare_keys(a, b, sizes, pixels, tags, types),
+                (false, false) => {}
+            }
+        }
+        let ord = group.order(a, b, ranks, types);
+        if ord != Ordering::Equal {
+            return ord;
+        }
+        self.compare_keys(a, b, sizes, pixels, tags, types)
+    }
+
+    /// The order without groups or sections: the folder block (unless mixed with files), then
+    /// each key in turn, then name (in the primary direction) as a tiebreaker.
+    fn compare_keys(
+        &self,
+        a: &Entry,
+        b: &Entry,
+        sizes: (u64, u64),
+        pixels: (u64, u64),
+        tags: (&str, &str),
+        types: &TypeKeys,
+    ) -> Ordering {
         if self.folders_apart() {
             let lead = self.folders_lead();
             match (a.is_dir_like(), b.is_dir_like()) {
@@ -337,12 +533,12 @@ impl SortSpec {
                 _ => {}
             }
         }
-        let ord = column_cmp(self.column, a, b, (sizes, pixels), types);
+        let ord = column_cmp(self.column, a, b, (sizes, pixels), tags, types);
         if ord != Ordering::Equal {
             return if self.ascending { ord } else { ord.reverse() };
         }
         for key in self.then.iter().flatten() {
-            let ord = column_cmp(key.column, a, b, (sizes, pixels), types);
+            let ord = column_cmp(key.column, a, b, (sizes, pixels), tags, types);
             if ord != Ordering::Equal {
                 return if key.ascending { ord } else { ord.reverse() };
             }
@@ -369,6 +565,25 @@ impl SortSpec {
         // Other columns only need them to break ties, made as they come.
         if matches_column(self.column, SortColumn::Name) {
             crate::collate::prepare(entries);
+        }
+        if let Some(group) = self.group {
+            // Each item's group is worked out once, not in every comparison; the order is found
+            // on indexes and the items moved into it once.
+            let ranks: Vec<GroupRank> = entries.iter().map(|e| group.rank(e)).collect();
+            let mut from: Vec<usize> = (0..entries.len()).collect();
+            from.sort_unstable_by(|&i, &j| {
+                let (a, b) = (&entries[i], &entries[j]);
+                self.compare_grouped(
+                    a,
+                    b,
+                    ((a.size, b.size), (0, 0)),
+                    ("", ""),
+                    (ranks[i], ranks[j]),
+                    &types,
+                )
+            });
+            permute(entries, from);
+            return;
         }
         if let Some(days) = self.date_sections() {
             // Sorted as usual, the folder block and the file block are each in date order, so
@@ -403,17 +618,7 @@ impl SortSpec {
                     j += 1;
                 }
             }
-            // Into place by following the permutation's cycles: swaps, no copies.
-            for start in 0..from.len() {
-                let mut at = start;
-                while from[at] != start {
-                    let next = from[at];
-                    entries.swap(at, next);
-                    from[at] = at;
-                    at = next;
-                }
-                from[at] = at;
-            }
+            permute(entries, from);
             return;
         }
         entries.sort_unstable_by(|a, b| self.compare_with(a, b, &types));
@@ -427,7 +632,7 @@ impl SortSpec {
         entries: &[Entry],
         dir_sizes: &HashMap<Arc<str>, u64>,
     ) -> Vec<Entry> {
-        self.sorted_with_extras(entries, Some(dir_sizes), None)
+        self.sorted_with_extras(entries, Some(dir_sizes), None, None)
     }
 
     /// Returns a sorted copy with the values `Entry` doesn't hold: folder sizes (`dir_sizes`: name
@@ -440,16 +645,18 @@ impl SortSpec {
         entries: &[Entry],
         dir_sizes: Option<&HashMap<Arc<str>, u64>>,
         pixels: Option<&HashMap<Arc<str>, u64>>,
+        tags: Option<&HashMap<Arc<str>, Arc<str>>>,
     ) -> Vec<Entry> {
         let by_size = dir_sizes.filter(|_| self.uses(SortColumn::Size));
         let by_pixels = pixels.filter(|_| self.uses(SortColumn::Dimensions));
-        if by_size.is_none() && by_pixels.is_none() {
+        let by_tags = tags.filter(|_| self.uses(SortColumn::Tags));
+        if by_size.is_none() && by_pixels.is_none() && by_tags.is_none() {
             let mut v = entries.to_vec();
             self.sort(&mut v);
             return v;
         }
         // Look values up once up front instead of in every comparison.
-        let mut keyed: Vec<((u64, u64), &Entry)> = entries
+        let mut keyed: Vec<((u64, u64, &str), &Entry)> = entries
             .iter()
             .map(|e| {
                 let size = match by_size {
@@ -457,14 +664,56 @@ impl SortSpec {
                     _ => e.size,
                 };
                 let px = by_pixels.map_or(0, |p| p.get(&e.name).copied().unwrap_or(0));
-                ((size, px), e)
+                let tag = by_tags.map_or("", |names| {
+                    names.get(&e.name).map_or("", |name| name.as_ref())
+                });
+                ((size, px, tag), e)
             })
             .collect();
         let types = TypeKeys::for_entries(self, entries);
+        if let Some(group) = self.group {
+            let mut ranked: Vec<(GroupRank, (u64, u64, &str), &Entry)> = keyed
+                .into_iter()
+                .map(|(values, e)| (group.rank(e), values, e))
+                .collect();
+            ranked.sort_unstable_by(|a, b| {
+                self.compare_grouped(
+                    a.2,
+                    b.2,
+                    ((a.1.0, b.1.0), (a.1.1, b.1.1)),
+                    (a.1.2, b.1.2),
+                    (a.0, b.0),
+                    &types,
+                )
+            });
+            return ranked.into_iter().map(|(_, _, e)| e.clone()).collect();
+        }
         keyed.sort_unstable_by(|a, b| {
-            self.compare_sized(a.1, b.1, (a.0.0, b.0.0), (a.0.1, b.0.1), &types)
+            self.compare_sized(
+                a.1,
+                b.1,
+                (a.0.0, b.0.0),
+                (a.0.1, b.0.1),
+                (a.0.2, b.0.2),
+                &types,
+            )
         });
         keyed.into_iter().map(|(_, e)| e.clone()).collect()
+    }
+}
+
+/// Moves `entries` into the order `from` gives (`from[k]` is where the item now at `k` comes
+/// from), following the permutation's cycles: swaps, no copies.
+fn permute(entries: &mut [Entry], mut from: Vec<usize>) {
+    for start in 0..from.len() {
+        let mut at = start;
+        while from[at] != start {
+            let next = from[at];
+            entries.swap(at, next);
+            from[at] = at;
+            at = next;
+        }
+        from[at] = at;
     }
 }
 
@@ -479,6 +728,7 @@ fn column_cmp(
     a: &Entry,
     b: &Entry,
     ((size_a, size_b), (pixels_a, pixels_b)): ((u64, u64), (u64, u64)),
+    (tag_a, tag_b): (&str, &str),
     types: &TypeKeys,
 ) -> Ordering {
     match column {
@@ -489,8 +739,18 @@ fn column_cmp(
         SortColumn::Extension => a.extension().cmp(b.extension()),
         SortColumn::Size => size_a.cmp(&size_b),
         SortColumn::Created => a.created.cmp(&b.created),
-        SortColumn::Attributes => a.attribute_letters().cmp(b.attribute_letters()),
+        // Permissions by their number (`0600` before `0755`), as the column shows them.
+        SortColumn::Attributes => (a.mode & 0o7777)
+            .cmp(&(b.mode & 0o7777))
+            .then_with(|| a.attributes_shown().cmp(b.attributes_shown())),
         SortColumn::Dimensions => pixels_a.cmp(&pixels_b),
+        // An empty key is a file with no tags: it sorts after every tagged file when ascending.
+        SortColumn::Tags => match (tag_a.is_empty(), tag_b.is_empty()) {
+            (true, true) => Ordering::Equal,
+            (true, false) => Ordering::Greater,
+            (false, true) => Ordering::Less,
+            (false, false) => tag_a.cmp(tag_b),
+        },
     }
 }
 
@@ -532,11 +792,14 @@ fn type_text(e: &Entry) -> Arc<str> {
 }
 
 impl TypeKeys {
-    /// The texts of `entries` as they are now, when `spec` sorts by type (otherwise none are
-    /// needed). Takes one text per distinct extension.
+    /// The texts of `entries` as they are now, when `spec` sorts or groups by type (otherwise
+    /// none are needed). Takes one text per distinct extension.
     pub fn for_entries<'a>(spec: &SortSpec, entries: impl IntoIterator<Item = &'a Entry>) -> Self {
         let mut keys = HashMap::new();
-        if spec.uses(SortColumn::Type) {
+        let grouped_by_type = spec
+            .group
+            .is_some_and(|g| matches!(g.column, SortColumn::Type | SortColumn::Dimensions));
+        if spec.uses(SortColumn::Type) || grouped_by_type {
             for e in entries {
                 let id = type_id(e);
                 if !keys.contains_key(id) {
@@ -846,6 +1109,21 @@ mod tests {
         }
     }
 
+    #[test]
+    fn tags_sort_after_untagged_files_when_ascending() {
+        use std::collections::HashMap;
+        let a = Entry::new("a.txt", EntryKind::File, 1, None, 0);
+        let b = Entry::new("b.txt", EntryKind::File, 1, None, 0);
+        let c = Entry::new("c.txt", EntryKind::File, 1, None, 0);
+        let mut tags = HashMap::new();
+        tags.insert(Arc::clone(&b.name), Arc::<str>::from("work"));
+        tags.insert(Arc::clone(&c.name), Arc::<str>::from("home"));
+        let spec = SortSpec::by(SortColumn::Tags, true, true);
+        let sorted = spec.sorted_with_extras(&[a, b, c], None, None, Some(&tags));
+        let names: Vec<&str> = sorted.iter().map(|e| e.name.as_ref()).collect();
+        assert_eq!(names, ["c.txt", "b.txt", "a.txt"]);
+    }
+
     /// #177, #435, #499: kept apart, folders lead an ascending sort and trail a descending one
     /// like File Explorer (but lead by Type either way); "always first" keeps them on top in
     /// both directions; mixed, they sort among the files.
@@ -1132,6 +1410,143 @@ mod tests {
         }
     }
 
+    /// #402: grouped by another column, the groups come in that column's order and the sort orders
+    /// the items within each. Folders are a group of their own, where the folder block goes; by a
+    /// date they go into the group of their date (#286), unless they form their own (#995).
+    #[test]
+    #[expect(clippy::too_many_lines, reason = "one table of cases")]
+    fn groups_by_another_column() {
+        use std::time::{Duration, UNIX_EPOCH};
+        let days = DayBuckets {
+            day: days_from_civil(2026, 11, 10),
+            offset: 0,
+        };
+        let at = |name: &str, kind, size: u64, ago: u64| {
+            let today = u64::try_from(days.day).unwrap() * 86_400 + 12 * 3600;
+            Entry::new(
+                name,
+                kind,
+                size,
+                Some(UNIX_EPOCH + Duration::from_secs(today - ago * 86_400)),
+                0,
+            )
+        };
+        let entries = vec![
+            at("b-big.txt", EntryKind::File, 5_000_000, 400),
+            at("a-tiny.txt", EntryKind::File, 10, 0),
+            at("c-tiny.txt", EntryKind::File, 20, 400),
+            at("z-dir", EntryKind::Dir, 0, 0),
+            at("a-big.txt", EntryKind::File, 6_000_000, 0),
+            at("m-dir", EntryKind::Dir, 0, 400),
+        ];
+        let order = |spec: SortSpec| {
+            let mut v = entries.clone();
+            spec.sort(&mut v);
+            v.iter().map(|e| e.name.to_string()).collect::<Vec<_>>()
+        };
+        let group = |column: SortColumn| GroupKey {
+            column,
+            ascending: column.starts_ascending(),
+            folders_own: false,
+            days,
+        };
+        let by_name = SortSpec::default();
+        // Largest group first, A to Z within each; the folders' group first.
+        let sized = SortSpec {
+            group: Some(group(SortColumn::Size)),
+            ..by_name
+        };
+        assert_eq!(
+            order(sized),
+            [
+                "m-dir",
+                "z-dir",
+                "a-big.txt",
+                "b-big.txt",
+                "a-tiny.txt",
+                "c-tiny.txt"
+            ]
+        );
+        // Newest group first; the folders go into theirs and lead it (A to Z, before files).
+        let dated = SortSpec {
+            group: Some(group(SortColumn::Modified)),
+            ..by_name
+        };
+        assert_eq!(
+            order(dated),
+            [
+                "z-dir",
+                "a-big.txt",
+                "a-tiny.txt",
+                "m-dir",
+                "b-big.txt",
+                "c-tiny.txt"
+            ]
+        );
+        // Folders as their own group (#995).
+        let own = SortSpec {
+            group: Some(GroupKey {
+                folders_own: true,
+                ..group(SortColumn::Modified)
+            }),
+            ..by_name
+        };
+        assert_eq!(
+            order(own),
+            [
+                "m-dir",
+                "z-dir",
+                "a-big.txt",
+                "a-tiny.txt",
+                "b-big.txt",
+                "c-tiny.txt"
+            ]
+        );
+        // Mixed with files, the folders still make one group, first.
+        let mixed = SortSpec {
+            mixed: true,
+            ..sized
+        };
+        assert_eq!(order(mixed)[..2], ["m-dir", "z-dir"]);
+        // Sorting a whole list gives what comparing pairs does, with folder sizes supplied too.
+        let by_size_in_names = SortSpec {
+            group: Some(group(SortColumn::Name)),
+            ..SortSpec::by(SortColumn::Size, false, false)
+        };
+        for spec in [sized, dated, own, mixed, by_size_in_names] {
+            let mut sorted = entries.clone();
+            spec.sort(&mut sorted);
+            let mut compared = entries.clone();
+            compared.sort_by(|a, b| spec.compare(a, b));
+            assert_eq!(names(&sorted), names(&compared), "{spec:?}");
+            let with_sizes = spec.sorted_with_dir_sizes(&entries, &HashMap::new());
+            assert_eq!(names(&with_sizes), names(&compared), "{spec:?}");
+        }
+    }
+
+    #[test]
+    fn name_and_size_buckets() {
+        assert_eq!(name_bucket("7up"), 0);
+        assert_eq!(name_bucket("apple"), 1);
+        assert_eq!(name_bucket("Zebra"), 26);
+        // Chinese by the first character's pinyin initial, Simplified and Traditional alike
+        // (#1403); full-width letters and digits as theirs.
+        assert_eq!(name_bucket("報告"), 2);
+        assert_eq!(name_bucket("报告.docx"), 2);
+        assert_eq!(name_bucket("中文"), 26);
+        assert_eq!(name_bucket("Ａ計畫"), 1);
+        assert_eq!(name_bucket("１月"), 0);
+        // Other scripts and symbols stay in Other.
+        assert_eq!(name_bucket("ファイル"), 27);
+        assert_eq!(name_bucket("Ébauche"), 27);
+        assert_eq!(name_bucket("_notes"), 27);
+        assert_eq!(name_bucket(""), 27);
+        assert_eq!(
+            [0, 1, 16 * 1024, 1 << 20, 128 << 20, 1 << 30, 4 << 30].map(size_bucket),
+            [0, 1, 2, 3, 4, 5, 6]
+        );
+    }
+
     #[test]
     fn mixed_sorts_folders_with_files() {
         let d = Entry::new("b", EntryKind::Dir, 0, None, 0);
@@ -1163,7 +1578,7 @@ mod tests {
         .into_iter()
         .collect();
         let names = |spec: SortSpec| -> Vec<String> {
-            spec.sorted_with_extras(&entries, None, Some(&pixels))
+            spec.sorted_with_extras(&entries, None, Some(&pixels), None)
                 .iter()
                 .map(|e| e.name.to_string())
                 .collect()
@@ -1175,13 +1590,13 @@ mod tests {
         assert!(!SortColumn::Dimensions.starts_ascending(), "largest first");
         // Without pixel counts everything ties and the name decides.
         let plain = SortSpec::by(SortColumn::Dimensions, true, false)
-            .sorted_with_extras(&entries, None, None);
+            .sorted_with_extras(&entries, None, None, None);
         let plain: Vec<_> = plain.iter().map(|e| e.name.to_string()).collect();
         assert_eq!(plain, ["a.png", "b.png", "c.png", "d.txt"]);
         // Size next to it still uses file sizes.
         let both = SortSpec::by(SortColumn::Size, true, false)
             .shift_toggled(SortColumn::Dimensions)
-            .sorted_with_extras(&entries, None, Some(&pixels));
+            .sorted_with_extras(&entries, None, Some(&pixels), None);
         let both: Vec<_> = both.iter().map(|e| e.name.to_string()).collect();
         assert_eq!(both, ["d.txt", "b.png", "c.png", "a.png"]);
     }

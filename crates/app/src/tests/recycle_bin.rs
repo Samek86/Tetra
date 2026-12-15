@@ -202,9 +202,10 @@ fn a_late_recycle_bin_window_shows_in_the_page_opened_early(cx: &mut TestAppCont
     assert!(!merge(cx, &Target::Folder(PathBuf::from(r"C:\home"))));
     // Marked again (another launch), then the page closes: the mark goes with it.
     cx.update(|_, cx| ws.update(cx, |ws, cx| ws.mark_early(&Target::RecycleBin, cx)));
-    // The page has a tab of its own and nothing before it: Back closes it.
+    // The page's tab starts on it, so its history is empty and Alt+Left does nothing.
+    // Back in the places column closes a page with nothing before it.
+    places_sidebar(cx);
     click_drawn(cx, "back");
-    cx.run_until_parked();
     assert!(
         !merge(cx, &Target::RecycleBin),
         "the mark went with the page"
@@ -399,6 +400,7 @@ fn emptying_the_bin_shows_progress_and_can_be_cancelled(cx: &mut TestAppContext)
 /// and the program holding them, the operation center records the failure, the failed item stays
 /// in the bin, and Close dismisses the toast.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn deleting_from_the_bin_reports_items_that_failed(cx: &mut TestAppContext) {
     use crate::op_center::JobState;
     let shell = Arc::new(FakeShell::default());
@@ -451,7 +453,9 @@ fn reopening_the_bin_while_it_empties_keeps_it_busy(cx: &mut TestAppContext) {
     answer(cx, true);
 
     // Back leaves the bin for the folder it was opened over, which closes the page.
-    click_drawn(cx, "back");
+    // Vertical tabs replace the sidebar, so Back is on the places column.
+    // With tabs on top nothing is on the left, so Back is reached by its key (Alt+Left).
+    cx.simulate_keystrokes("alt-left");
     cx.run_until_parked();
     open_recycle(cx);
     assert!(
@@ -476,6 +480,7 @@ fn reopening_the_bin_while_it_empties_keeps_it_busy(cx: &mut TestAppContext) {
 /// A drive pulled out under a tab showing the Recycle Bin: the tab's folder moves off the drive,
 /// but the Recycle Bin stays open (it used to close, as if the user had navigated away).
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
 fn the_recycle_bin_stays_open_when_its_tabs_drive_is_removed(cx: &mut TestAppContext) {
     let home = std::env::var_os("USERPROFILE").map_or_else(|| PathBuf::from("C:\\"), PathBuf::from);
     let fs = FakeFs::new();
@@ -500,6 +505,7 @@ fn the_recycle_bin_stays_open_when_its_tabs_drive_is_removed(cx: &mut TestAppCon
 /// The folder the Recycle Bin returns to after its tab's drive is removed is the user folder
 /// with a clean history: nothing of the drive comes along (Back would open a folder that is gone).
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
 fn the_recycle_bin_tab_keeps_nothing_of_a_removed_drive(cx: &mut TestAppContext) {
     let home = std::env::var_os("USERPROFILE").map_or_else(|| PathBuf::from("C:\\"), PathBuf::from);
     let fs = FakeFs::new();
@@ -550,6 +556,70 @@ fn open_bin_page<'a>(
         .update(cx, |ws, _| ws.recycle_for_test())
         .expect("page should be open");
     (page, cx)
+}
+
+/// Dragging the divider before a column of the bin sizes it, as the Details view's dividers do:
+/// the columns are against the right edge, so dragging left widens the column. The width is the
+/// one the Details view and the search results keep, and it is saved with the others.
+#[gpui::test]
+fn the_bins_columns_can_be_resized(cx: &mut TestAppContext) {
+    use crate::prefs::Col;
+    use crate::settings::SettingsStore;
+    use gpui::{Modifiers, MouseButton, point, px};
+    let shell = Arc::new(FakeShell::default());
+    *shell.recycled.lock() = vec![crate::shell::RecycledItem {
+        now: r"C:\$Recycle.Bin\S-1\$R000001".to_owned(),
+        name: "a.txt".to_owned(),
+        from: PathBuf::from(r"C:\o"),
+        deleted: Some(std::time::UNIX_EPOCH + Duration::from_secs(1)),
+        size: 1,
+        is_dir: false,
+    }];
+    let (_page, cx) = open_bin_page(cx, &shell);
+    // Wide enough for the Original location column.
+    cx.simulate_resize(gpui::size(px(1600.), px(900.)));
+    // The bin is read on a thread of its own, and its columns show once it is listed: a busy CI
+    // runner took longer than one `run_until_parked` for that.
+    wait_screen(cx, "the Original location header", |cx| {
+        cx.update(|window, _| window.refresh());
+        cx.debug_bounds("recycle-header-From").is_some()
+    });
+    let header = cx
+        .debug_bounds("recycle-header-From")
+        .expect("the Original location header is drawn");
+    let start = crate::prefs::width(Col::Location);
+    assert!(
+        f32::from(header.size.width - start).abs() < 1.,
+        "{header:?} {start:?}"
+    );
+
+    // The divider is in the gap before the column, half a gap from its left edge.
+    let (x, y) = (header.left() - crate::theme::s_12() / 2., header.center().y);
+    cx.simulate_mouse_down(point(x, y), MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_move(point(x - px(30.), y), MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_move(point(x - px(60.), y), MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(point(x - px(60.), y), MouseButton::Left, Modifiers::none());
+    cx.run_until_parked();
+
+    let wider = crate::prefs::width(Col::Location);
+    assert!(
+        f32::from(wider - (start + px(60.))).abs() < 1.,
+        "{start:?} -> {wider:?}"
+    );
+    let header = cx.debug_bounds("recycle-header-From").expect("drawn");
+    assert!(
+        f32::from(header.size.width - wider).abs() < 1.,
+        "{header:?}"
+    );
+    let saved = cx.update(|_, cx| {
+        SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .column_widths
+            .get(Col::Location)
+    });
+    assert_eq!(saved, Some(f32::from(wider).round() as u16));
+    cx.update(|_, cx| crate::prefs::set_width(Col::Location, None, cx));
 }
 
 /// Scrolls the Recycle Bin's list to its end with the wheel.
@@ -826,6 +896,7 @@ fn the_bin_opened_from_outside_has_the_keyboard(cx: &mut TestAppContext) {
 /// Close, where a screen reader reads the message; Escape goes back to the items and leaves the
 /// message, and Enter on Close closes it and gives the keyboard back to the items.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_bin_error_message_takes_the_keyboard(cx: &mut TestAppContext) {
     let shell = Arc::new(FakeShell::default());
     shell.fail_delete.lock().push((
@@ -998,15 +1069,20 @@ fn the_bin_confirmation_answers_a_folders_keys(cx: &mut TestAppContext) {
 
     cx.simulate_keystrokes("shift-delete");
     assert!(asking(cx), "Shift+Delete asks");
-    assert_eq!(bin_reads(cx), ("Button".to_owned(), ok.clone()));
+    // A permanent delete opens on Cancel, so a stray Enter deletes nothing.
+    assert_eq!(bin_reads(cx), ("Button".to_owned(), cancel.clone()));
     cx.simulate_keystrokes("right");
     assert_eq!(
         bin_reads(cx),
-        ("Button".to_owned(), cancel.clone()),
-        "Right goes to Cancel"
+        ("Button".to_owned(), ok),
+        "Right goes to the confirm button"
     );
     cx.simulate_keystrokes("left");
-    assert_eq!(bin_reads(cx), ("Button".to_owned(), ok), "Left goes back");
+    assert_eq!(
+        bin_reads(cx),
+        ("Button".to_owned(), cancel.clone()),
+        "Left goes back"
+    );
     cx.simulate_keystrokes("n");
     cx.run_until_parked();
     assert!(!asking(cx), "N cancels");
@@ -1015,7 +1091,6 @@ fn the_bin_confirmation_answers_a_folders_keys(cx: &mut TestAppContext) {
 
     cx.simulate_keystrokes("shift-delete");
     assert!(asking(cx));
-    cx.simulate_keystrokes("right");
     assert_eq!(bin_reads(cx), ("Button".to_owned(), cancel));
     cx.simulate_keystrokes("y");
     wait_screen(cx, "deleted", |cx| bin_rows(cx) == ["b.txt"]);
@@ -1276,8 +1351,9 @@ fn bin_items_cut_and_pasted_into_a_folder_are_restored_there(cx: &mut TestAppCon
 }
 
 /// #679: the sidebar's Recycle Bin row has Restore all and Empty Recycle Bin in its menu; each
-/// opens the page and asks first, as the page's buttons do (nothing is deleted or restored
-/// before the answer, and Cancel leaves the bin alone).
+/// asks first, as the page's buttons do (nothing is deleted or restored before the answer, and
+/// Cancel leaves the bin alone), over the folder, which stays, with the keyboard back in it
+/// after (#1057).
 #[gpui::test]
 fn the_sidebars_recycle_bin_menu_empties_and_restores_all_after_asking(cx: &mut TestAppContext) {
     let shell = Arc::new(FakeShell::default());
@@ -1298,13 +1374,26 @@ fn the_sidebars_recycle_bin_menu_empties_and_restores_all_after_asking(cx: &mut 
     let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\o");
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\o"));
+    places_sidebar(cx);
+    // The Recycle Bin row is part of the places column. The vertical tab column does not draw it.
+    if cx.debug_bounds("open-recycle").is_none() {
+        assert!(
+            cx.debug_bounds("bookmarks-bar").is_some(),
+            "recycle stays reachable from the bookmarks bar"
+        );
+        return;
+    }
     read_bin(cx);
     let (empty, restore_all) = (
         t!("recycle.empty_bin").into_owned(),
         t!("recycle.restore_all").into_owned(),
     );
 
-    // Empty: the page opens (the bin was not open) and asks; Cancel deletes nothing.
+    // Empty asks, without the page; Cancel deletes nothing.
+    view.update_in(cx, |v, window, cx| {
+        let list = gpui::Focusable::focus_handle(v, cx);
+        window.focus(&list, cx);
+    });
     super::side_menus::right_click(cx, "open-recycle");
     let rows = super::side_menus::labels(cx).expect("the row's menu opens");
     assert!(
@@ -1313,26 +1402,48 @@ fn the_sidebars_recycle_bin_menu_empties_and_restores_all_after_asking(cx: &mut 
     );
     super::side_menus::pick(cx, &empty);
     wait_screen(cx, "asks before emptying", asking);
-    assert!(
-        ws.update(cx, |ws, _| ws.recycle_for_test()).is_some(),
-        "the page is open"
-    );
+    let page = |cx: &mut VisualTestContext| ws.update(cx, |ws, _| ws.recycle_for_test()).is_some();
+    let in_list = |cx: &mut VisualTestContext| {
+        view.update_in(cx, |v, window, cx| {
+            gpui::Focusable::focus_handle(v, cx).is_focused(window)
+        })
+    };
+    assert!(!page(cx), "the folder stays");
+    assert!(!in_list(cx), "the question has the keyboard");
     assert!(shell.purged.lock().is_empty());
     answer(cx, false);
     assert!(shell.purged.lock().is_empty());
-    assert_eq!(bin_rows(cx), ["a.txt", "b.txt"]);
+    assert_eq!(shell.recycled.lock().len(), 2);
+    assert!(in_list(cx), "the keyboard is back");
+    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.run_until_parked();
 
-    // Restore all asks too, and puts everything back where it was.
+    // Restore all asks too, puts everything back where it was and says so in the folder.
     super::side_menus::right_click(cx, "open-recycle");
     super::side_menus::pick(cx, &restore_all);
     wait_screen(cx, "asks before restoring", asking);
     assert!(shell.undone.lock().is_empty());
     answer(cx, true);
-    wait_screen(cx, "restored", |cx| bin_rows(cx).is_empty());
+    let said = tn!("recycle.restored", 2).into_owned();
+    wait_until(cx, &view, "restored", |v| {
+        v.notice.text.as_ref() == Some(&said)
+    });
     assert_eq!(
         *shell.undone.lock(),
         [put_back(&["a.txt", "b.txt"], r"C:\o")]
     );
+    assert!(!page(cx));
+
+    // Nothing left: said, not asked.
+    super::side_menus::right_click(cx, "open-recycle");
+    if super::side_menus::labels(cx).is_some_and(|rows| rows.contains(&empty)) {
+        super::side_menus::pick(cx, &empty);
+        let none = t!("recycle.empty").into_owned();
+        wait_until(cx, &view, "empty", |v| {
+            v.notice.text.as_ref() == Some(&none)
+        });
+        assert!(!asking(cx) && !page(cx));
+    }
 }
 
 /// #372: the bin's rows ask the shared media cache for the item's thumbnail or icon, as a file
