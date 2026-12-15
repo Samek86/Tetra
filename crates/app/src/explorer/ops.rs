@@ -416,7 +416,7 @@ pub(crate) struct OpFollowUp {
     /// Subject known only later (paste has to read the clipboard first).
     subject: Option<(String, usize)>,
     /// The operation that ran, so its undo knows how to redo it (boxed: events stay small).
-    op: Option<Box<FileOp>>,
+    pub(super) op: Option<Box<FileOp>>,
     /// This is an undo: the history entry it runs, kept until the result is known so a cancel
     /// or failure can put back what is left.
     undo_entry: Option<UndoEntry>,
@@ -1765,7 +1765,7 @@ impl Explorer {
 
     /// Pastes the clipboard's files (or a picture or text, as a new file) into `dest`: the folder
     /// shown, or one of its folders from that folder's menu (#1087).
-    pub(super) fn paste_into(&mut self, dest: PathBuf, cx: &mut Context<Self>) {
+    pub(crate) fn paste_into(&mut self, dest: PathBuf, cx: &mut Context<Self>) {
         if Self::paste_after_copying(&dest, cx) {
             return;
         }

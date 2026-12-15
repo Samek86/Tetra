@@ -76,7 +76,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let depth = usize::from(path.parent().is_some());
-        let items = self.folder_menu(path, sidebar::MenuFor::Tree { depth }, cx);
+        let items = self.folder_menu(path, sidebar::MenuFor::PathBar { depth }, cx);
         self.open_folder_menu(position, items, false, window, cx);
     }
 
@@ -296,6 +296,7 @@ impl Workspace {
                 self.tree_folders_changed(paths, &[], cx);
                 self.relist_gone_folders(paths, cx);
             }
+            ExplorerEvent::Renamed { from, to } => self.tree_folder_renamed(from, to, cx),
             ExplorerEvent::FolderRescanned(dir) => self.tree_folder_rescanned(dir, cx),
             ExplorerEvent::ShowShelf => self.open_file_basket(cx),
             ExplorerEvent::WindowMenu(position) => self.open_window_menu(*position, window, cx),
