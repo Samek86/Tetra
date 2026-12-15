@@ -7,10 +7,9 @@ use std::path::Path;
 
 use arke_core::thumbs::Thumbnail;
 use windows::Data::Pdf::{PdfDocument, PdfPageRenderOptions};
+use windows::Foundation::IClosable;
 use windows::Storage::Streams::{DataReader, IRandomAccessStream, InMemoryRandomAccessStream};
-use windows::Win32::System::Com::{
-    COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize, STGM_READ,
-};
+use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, STGM_READ};
 use windows::Win32::System::WinRT::CreateRandomAccessStreamOnFile;
 use windows::core::PCWSTR;
 
@@ -40,26 +39,23 @@ pub(crate) fn fit_page(page_w: f32, page_h: f32, max: (u32, u32)) -> (u32, u32) 
 /// On a thread of its own, never the caller's: the WinRT calls need a multithreaded
 /// apartment, and a caller already in a single-threaded one (the UI thread, a test thread
 /// that touched OLE) faults inside the runtime instead of failing cleanly. The thread
-/// initialises, renders, drops every WinRT object, then uninitialises and is joined: a
-/// renderer thread left alive at process exit kept its GPU device into DLL teardown,
-/// which faulted in the graphics driver.
+/// initialises, renders, closes every WinRT object and is joined, so nothing of the
+/// renderer's is alive at process exit. The apartment itself is left initialised: the
+/// thread exits with it, and uninitialising here unloaded the PDF runtime and its GPU
+/// device under the process, which faulted in the graphics driver at exit.
 pub fn render_page(path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender, PlatformError> {
     let path = path.to_path_buf();
     std::thread::Builder::new()
         .name("pdf-render".into())
         .stack_size(8 << 20)
         .spawn(move || {
-            // SAFETY: this thread's own WinRT init, uninitialised below on the same
-            // thread after `render` has dropped everything it created.
+            // SAFETY: this thread's own COM init; deliberately not balanced (above).
             unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }
                 .ok()
                 .map_err(|_init_failed| {
                     PlatformError::Io(std::io::ErrorKind::Unsupported.into())
                 })?;
-            let answer = render(&path, page, max);
-            // SAFETY: balances the CoInitializeEx above; no WinRT object outlives it.
-            unsafe { CoUninitialize() };
-            answer
+            render(&path, page, max)
         })
         .map_err(PlatformError::Io)?
         .join()
@@ -114,6 +110,13 @@ fn render(path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender, Platform
     let mut png = vec![0; loaded as usize];
     reader.ReadBytes(&mut png)?;
     let _ = reader.DetachStream();
+    // Closed in order, while this thread and its apartment are still here: left to drop
+    // alone, the page and streams outlived the render into process teardown.
+    let _ = reader.Close();
+    let _ = png_in.Close();
+    let _ = stream.Close();
+    let _ = pdf_page.Close();
+    let _ = input.Close();
     let decoded = arke_core::thumbs::load_image(&png, image::ImageFormat::Png)
         .map_err(|e| PlatformError::Io(std::io::Error::other(e)))?
         .into_rgba8();
