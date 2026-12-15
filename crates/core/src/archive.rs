@@ -38,15 +38,18 @@ mod records;
 mod sevenz;
 mod split;
 mod system;
+mod take;
 mod zip_parallel;
 mod zstd;
 
 pub use contents::{
     ArchiveNode, ArchiveStamp, ArchiveTotals, ArchiveTree, LeftOut, NodeId, TreeOptions, read_tree,
 };
+pub use take::{ItemStart, extract_items, read_item};
 
 use contents::{Each, Found, FoundKind};
 use split::Source;
+use take::Wanted;
 
 /// The detail inside an archive failure message, in the user's language (`archive.detail.*`
 /// keys). Tetra's own parsers name the exact problem; a library's English text is classified
@@ -449,6 +452,18 @@ pub enum ArchiveError {
         /// Format label.
         format: &'static str,
     },
+    /// The archive isn't the one its tree was read from any more: something changed it since.
+    #[error("{}", t!("archive.changed", name = .path.display()))]
+    Changed {
+        /// The archive.
+        path: PathBuf,
+    },
+    /// The archive has no such item.
+    #[error("{}", t!("archive.not_there", name = .name))]
+    NotThere {
+        /// What was asked for.
+        name: String,
+    },
 }
 
 /// An error reported by Windows' libarchive (archiveint.dll) or by tar.exe. Display is the
@@ -794,7 +809,14 @@ pub struct ExtractSummary {
     pub cancelled: bool,
 }
 
-/// Callbacks and cancellation for [`extract`].
+impl ExtractSummary {
+    /// How many entries of the archive this is about.
+    const fn met(&self) -> u64 {
+        self.files + self.dirs + self.skipped_existing + self.skipped_unsafe
+    }
+}
+
+/// Callbacks and cancellation for [`extract`] and [`extract_items`].
 pub struct ExtractOptions<'a> {
     /// Set from another thread to stop as soon as possible.
     pub cancel: &'a AtomicBool,
@@ -825,37 +847,73 @@ pub fn extract(
         path: dest.to_path_buf(),
         source,
     })?;
-    let mut file = File::open(archive).map_err(|source| ArchiveError::Open {
+    take_out(archive, kind, &Places::everything(dest), opts)
+}
+
+/// One pass over an archive, in which every entry that `places` has a place for goes there. This
+/// is how everything is extracted and how single items are taken out ([`extract_items`]).
+fn take_out(
+    archive: &Path,
+    kind: ArchiveKind,
+    places: &Places<'_>,
+    opts: &ExtractOptions<'_>,
+) -> Result<ExtractSummary, ArchiveError> {
+    let open_error = |source| ArchiveError::Open {
         path: archive.to_path_buf(),
         source,
-    })?;
+    };
+    let mut file = File::open(archive).map_err(open_error)?;
     // `kind` is the name's; the bytes decide (a compressed tar called `x.tar`).
     let kind = kind_of_file(&mut file, archive, kind)?;
+    let meta = file.metadata().map_err(open_error)?;
+    // Entries are asked for by their number, which means nothing in any other archive.
+    let changed = || ArchiveError::Changed {
+        path: archive.to_path_buf(),
+    };
+    let (stamp, total) = (ArchiveStamp::of_metadata(&meta), meta.len());
+    if places.wanted.is_some_and(|wanted| !wanted.is_of(stamp)) {
+        return Err(changed());
+    }
     let watch = Watch {
         cancel: opts.cancel,
         tick: &|_| {},
     };
-    match kind {
-        ArchiveKind::Zip => extract_zip(Source::open(file, archive, kind)?, archive, dest, opts),
-        ArchiveKind::Tar => {
-            let total = file.metadata().map_or(0, |m| m.len());
-            extract_tar(CountingReader::new(file, watch), total, dest, opts)
+    let summary = match kind {
+        ArchiveKind::Zip => {
+            let source = Source::open(file, archive, kind)?;
+            extract_zip(source, archive, places, opts)
         }
-        ArchiveKind::TarGz => {
-            let total = file.metadata().map_or(0, |m| m.len());
+        ArchiveKind::Tar => {
             let counting = CountingReader::new(file, watch);
             let read = counting.read_counter();
-            let gz = flate2::read::GzDecoder::new(counting);
             let read = || read.load(Ordering::Relaxed);
-            extract_tar_with_counter(gz, &read, total, None, dest, opts)
+            // What isn't taken out is skipped over, not read.
+            let mut tar = tar::Archive::new(counting);
+            extract_tar(tar.entries_with_seek(), &read, total, None, places, opts)
         }
-        ArchiveKind::SevenZip => sevenz::extract(Source::open(file, archive, kind)?, dest, opts),
+        ArchiveKind::TarGz => {
+            let counting = CountingReader::new(file, watch);
+            let read = counting.read_counter();
+            let read = || read.load(Ordering::Relaxed);
+            let mut tar = tar::Archive::new(flate2::read::GzDecoder::new(counting));
+            extract_tar(tar.entries(), &read, total, None, places, opts)
+        }
+        ArchiveKind::SevenZip => {
+            let source = Source::open(file, archive, kind)?;
+            sevenz::extract(CountingReader::new(source, watch), places, opts)
+        }
         ArchiveKind::TarXz | ArchiveKind::TarBz2 | ArchiveKind::TarZst | ArchiveKind::Rar => {
             // Opened above only to report a missing or locked file the same way for every kind.
             drop(file);
-            system::extract(kind, archive, dest, opts)
+            system::extract(kind, archive, places, opts)
         }
+    }?;
+    // Every entry asked for comes up once, or this isn't the archive they were listed from.
+    let asked = places.wanted.map_or(0, Wanted::count);
+    if !summary.cancelled && summary.met() < asked {
+        return Err(changed());
     }
+    Ok(summary)
 }
 
 /// After extracting into a new folder: when the folder holds exactly one item and it is a folder
@@ -1664,35 +1722,124 @@ impl Written {
     }
 }
 
+/// Where what is taken out of an archive goes.
+#[derive(Clone, Copy)]
+enum Dest<'a> {
+    /// Into this folder.
+    Folder(&'a Path),
+    /// The start of one file, kept in memory.
+    Memory(&'a take::Head),
+}
+
+impl Dest<'_> {
+    /// What messages call the item that goes to `rel`.
+    fn path(self, rel: &Path) -> PathBuf {
+        match self {
+            Self::Folder(dest) => dest.join(rel),
+            Self::Memory(_) => rel.to_path_buf(),
+        }
+    }
+
+    /// `Ok(false)`: a link stands on the way, so the folder was not made ([`make_dir`]).
+    fn make_folder(self, rel: &Path) -> Result<bool, ArchiveError> {
+        let Self::Folder(dest) = self else {
+            return Ok(true);
+        };
+        make_dir(dest, rel)
+    }
+
+    /// Puts a file there; see [`write_new_file`].
+    fn write(
+        self,
+        rel: &Path,
+        reader: impl Read,
+        expected: Option<u64>,
+        modified: Option<std::time::SystemTime>,
+        on_bytes: &mut dyn FnMut(u64),
+        opts: &ExtractOptions<'_>,
+    ) -> Result<Written, ArchiveError> {
+        match self {
+            Self::Folder(dest) => {
+                let path = dest.join(rel);
+                write_new_file(&path, dest, rel, reader, expected, modified, on_bytes, opts)
+            }
+            Self::Memory(head) => head.fill(rel, reader, expected, on_bytes, opts),
+        }
+    }
+
+    /// Call once everything is taken out.
+    fn set_folder_dates(self, folders: &[(PathBuf, std::time::SystemTime)]) {
+        if let Self::Folder(dest) = self {
+            dates::set_folders(dest, folders);
+        }
+    }
+}
+
+/// What a pass over an archive does with one of its entries.
+enum Place {
+    /// It goes here, below the destination.
+    At(PathBuf),
+    /// It wasn't asked for.
+    Skip,
+    /// It has no safe name, or a link is in the way.
+    Unsafe,
+}
+
 /// Where entries go in a destination that may hold things already: never into or over a link that
 /// is there. The destination itself may be one.
 struct Places<'a> {
-    dest: &'a Path,
-    /// What the destination held at the start, ASCII lowercase: which folders the extraction makes
-    /// ([`Places::makes`]).
+    dest: Dest<'a>,
+    /// The entries to take out, and where to; every one, by its own name, when `None`.
+    wanted: Option<&'a Wanted<'a>>,
+    /// What the destination held at the start, ASCII lowercase: an entry under any other name
+    /// needs no look at the disk.
     there: std::collections::HashSet<String>,
     /// The folders made, with the dates they are to get.
     folders: std::cell::RefCell<Vec<(PathBuf, std::time::SystemTime)>>,
 }
 
 impl<'a> Places<'a> {
-    fn new(dest: &'a Path) -> Self {
-        let there = fs::read_dir(dest).map_or_default(|items| {
-            items
-                .flatten()
-                .map(|item| item.file_name().to_string_lossy().to_ascii_lowercase())
-                .collect()
-        });
+    fn new(dest: Dest<'a>, wanted: Option<&'a Wanted<'a>>) -> Self {
+        let there = match dest {
+            Dest::Folder(dest) => fs::read_dir(dest).map_or_default(|items| {
+                items
+                    .flatten()
+                    .map(|item| item.file_name().to_string_lossy().to_ascii_lowercase())
+                    .collect()
+            }),
+            Dest::Memory(_) => std::collections::HashSet::new(),
+        };
         Self {
             dest,
+            wanted,
             there,
             folders: std::cell::RefCell::default(),
         }
     }
 
-    /// [`safe_relative_path`] of an entry, unless something on the way there is a link.
-    fn relative(&self, raw: &[u8], decode_legacy: &dyn Fn(&[u8]) -> String) -> Option<PathBuf> {
-        safe_relative_path(raw, decode_legacy).filter(|rel| Self::clear_at(self.dest, rel))
+    /// Everything goes into the folder `dest`.
+    fn everything(dest: &'a Path) -> Self {
+        Self::new(Dest::Folder(dest), None)
+    }
+
+    /// Where entry `index` goes, whose name is `raw`: where it was asked to, or to its
+    /// [`safe_relative_path`].
+    fn place(&self, index: usize, raw: &[u8], decode_legacy: &dyn Fn(&[u8]) -> String) -> Place {
+        let rel = match self.wanted {
+            None => safe_relative_path(raw, decode_legacy),
+            Some(wanted) => match wanted.place(index) {
+                Some(rel) => Some(rel.to_path_buf()),
+                None => return Place::Skip,
+            },
+        };
+        rel.filter(|rel| self.clear(rel))
+            .map_or(Place::Unsafe, Place::At)
+    }
+
+    /// One past the last entry that is asked for: an archive read from front to back isn't read
+    /// any further.
+    fn end(&self) -> usize {
+        self.wanted.map_or(usize::MAX, Wanted::end)
     }
 
     /// Whether nothing on the way from `dest` to `rel` (the entry itself included) is a
@@ -1724,6 +1871,16 @@ impl<'a> Places<'a> {
         true
     }
 
+    /// Whether nothing on the way to `rel` is a link, judged on the disk right now (no
+    /// shortcut for names the destination didn't hold at the start: a junction can appear
+    /// under one while a large archive extracts).
+    fn clear(&self, rel: &Path) -> bool {
+        match self.dest {
+            Dest::Folder(dest) => Self::clear_at(dest, rel),
+            Dest::Memory(_) => true,
+        }
+    }
+
     /// Whether the folder `rel` is one the extraction makes: nothing was there by the name of the
     /// topmost folder it is in (or it is itself).
     fn makes(&self, rel: &Path) -> bool {
@@ -1743,7 +1900,7 @@ impl<'a> Places<'a> {
 
     /// Call once everything is extracted.
     fn set_folder_dates(&self) {
-        dates::set_folders(self.dest, &self.folders.borrow());
+        self.dest.set_folder_dates(&self.folders.borrow());
     }
 }
 
@@ -1943,6 +2100,8 @@ fn copy_entry(
 /// What the first pass learns about a zip entry, from the central directory alone.
 #[derive(Default)]
 struct ZipEntryInfo {
+    /// Its number in the zip.
+    index: usize,
     /// Needs the password (folders never do).
     encrypted: bool,
     /// Its compression method's id, to name one Arke can't read.
@@ -1986,48 +2145,58 @@ impl ZipOutcome {
 fn extract_zip(
     source: Source,
     archive: &Path,
-    dest: &Path,
+    places: &Places<'_>,
     opts: &ExtractOptions<'_>,
 ) -> Result<ExtractSummary, ArchiveError> {
     let reopen = source.reopen_handle(archive);
     let mut zip = zip::ZipArchive::new(BufReader::new(source))
         .map_err(|source| ArchiveError::NotZip { source })?;
     let mut progress = ExtractProgress::default();
-    let places = Places::new(dest);
-    let entries: Vec<ZipEntryInfo> = (0..zip.len())
-        .map(|i| {
-            let Ok(entry) = zip.by_index_data(i) else {
-                return ZipEntryInfo::default();
+    let info = |index: usize| {
+        let Ok(entry) = zip.by_index_data(index) else {
+            return ZipEntryInfo {
+                index,
+                ..ZipEntryInfo::default()
             };
-            progress.total = progress.total.saturating_add(entry.size());
-            let rel = places.relative(entry.name_raw(), opts.decode_legacy);
-            ZipEntryInfo {
-                encrypted: entry.encrypted() && !entry.is_dir(),
-                method: zip_method(&entry),
-                dir: entry.is_dir(),
-                makes: entry.is_dir() && rel.as_ref().is_some_and(|rel| places.makes(rel)),
-                rel,
-            }
-        })
-        .collect();
+        };
+        progress.total = progress.total.saturating_add(entry.size());
+        let rel = match places.place(index, entry.name_raw(), opts.decode_legacy) {
+            Place::At(rel) => Some(rel),
+            Place::Skip | Place::Unsafe => None,
+        };
+        ZipEntryInfo {
+            index,
+            encrypted: entry.encrypted() && !entry.is_dir(),
+            method: zip_method(&entry),
+            dir: entry.is_dir(),
+            makes: entry.is_dir() && rel.as_ref().is_some_and(|rel| places.makes(rel)),
+            rel,
+        }
+    };
+    // Any entry can be gone to at once, so the ones not asked for aren't even looked at.
+    let entries: Vec<ZipEntryInfo> = match places.wanted {
+        None => (0..zip.len()).map(info).collect(),
+        Some(wanted) => wanted.entries().map(info).collect(),
+    };
     // A password-protected entry: ask for the password instead of calling the archive damaged
     // (#282), and check it against every such entry (each has its own check value, read without
     // decoding anything) before anything is written, so a mixed archive isn't left half extracted.
     if entries.iter().any(|e| e.encrypted) {
         let password = opts.password.ok_or(ArchiveError::Encrypted)?;
-        for (i, entry) in entries.iter().enumerate().filter(|(_, e)| e.encrypted) {
-            zip.by_index_decrypt(i, password.as_bytes())
+        for entry in entries.iter().filter(|e| e.encrypted) {
+            zip.by_index_decrypt(entry.index, password.as_bytes())
                 .map_err(|source| zip_error(source, true, entry.method))?;
         }
     }
     (opts.progress)(progress);
+    let dest = places.dest;
     let workers = zip_parallel::workers(&entries, opts.workers);
     if workers > 1 {
         return zip_parallel::extract(zip, &reopen, &entries, dest, opts, progress, workers);
     }
     let mut summary = ExtractSummary::default();
     let mut folders = Vec::new();
-    for (i, info) in entries.iter().enumerate() {
+    for info in &entries {
         if cancelled(opts) {
             summary.cancelled = true;
             return Ok(summary);
@@ -2036,27 +2205,26 @@ fn extract_zip(
             progress.done = progress.done.saturating_add(n);
             (opts.progress)(progress);
         };
-        let outcome = extract_zip_entry(&mut zip, i, info, dest, opts, &mut on_bytes)?;
+        let outcome = extract_zip_entry(&mut zip, info, dest, opts, &mut on_bytes)?;
         outcome.count(&mut summary);
         folders.extend(outcome.folder_date(info));
         progress.files = summary.files;
     }
-    dates::set_folders(dest, &folders);
+    dest.set_folder_dates(&folders);
     summary.cancelled = cancelled(opts);
     Ok(summary)
 }
 
-/// Extracts entry `i` of `zip` (described by `info`) under `dest`. The same for one thread and
-/// for several (`zip_parallel`).
+/// Extracts the entry of `zip` described by `info` under `dest`. The same for one thread and for
+/// several (`zip_parallel`).
 fn extract_zip_entry<R: Read + io::Seek>(
     zip: &mut zip::ZipArchive<R>,
-    i: usize,
     info: &ZipEntryInfo,
-    dest: &Path,
+    dest: Dest<'_>,
     opts: &ExtractOptions<'_>,
     on_bytes: &mut dyn FnMut(u64),
 ) -> Result<ZipOutcome, ArchiveError> {
-    let encrypted = info.encrypted;
+    let (i, encrypted) = (info.index, info.encrypted);
     // zstd is decoded here, from the raw bytes (`zstd.rs`); encrypted, it is left to the
     // zip crate, which says it can't.
     let zstd = info.method == zstd::ZIP_ZSTD && !encrypted;
@@ -2072,38 +2240,25 @@ fn extract_zip_entry<R: Read + io::Seek>(
     if entry.is_symlink() {
         return Ok(ZipOutcome::Unsafe);
     }
-    let target = dest.join(rel);
     let modified = dates::of_zip(&entry, opts.local_time);
     if entry.is_dir() {
-        return Ok(if make_dir(dest, rel)? {
-            ZipOutcome::Dir(modified.filter(|_| info.makes))
-        } else {
-            ZipOutcome::Unsafe
-        });
+        if !dest.make_folder(rel)? {
+            return Ok(ZipOutcome::Unsafe);
+        }
+        return Ok(ZipOutcome::Dir(modified.filter(|_| info.makes)));
     }
     let size = Some(entry.size());
     let written = if zstd {
         let (packed, crc) = (entry.compressed_size(), entry.crc32());
         match zstd::ZstdEntry::new(&mut entry, packed, crc) {
-            Ok(mut decoded) => write_new_file(
-                &target,
-                dest,
-                rel,
-                &mut decoded,
-                size,
-                modified,
-                on_bytes,
-                opts,
-            ),
+            Ok(mut file) => dest.write(rel, &mut file, size, modified, on_bytes, opts),
             Err(source) => Err(ArchiveError::Read {
-                path: target.clone(),
+                path: dest.path(rel),
                 source,
             }),
         }
     } else {
-        write_new_file(
-            &target, dest, rel, &mut entry, size, modified, on_bytes, opts,
-        )
+        dest.write(rel, &mut entry, size, modified, on_bytes, opts)
     };
     // ZipCrypto's check value is one byte: one wrong password in 256 passes it and decodes
     // to garbage, which fails here (bad data or CRC).
@@ -2170,23 +2325,6 @@ pub fn zip_method_name(id: u16) -> String {
     }
 }
 
-fn extract_tar(
-    reader: CountingReader<'_, File>,
-    total: u64,
-    dest: &Path,
-    opts: &ExtractOptions<'_>,
-) -> Result<ExtractSummary, ArchiveError> {
-    let counter = reader.read_counter();
-    extract_tar_with_counter(
-        reader,
-        &|| counter.load(Ordering::Relaxed),
-        total,
-        None,
-        dest,
-        opts,
-    )
-}
-
 /// Says whether a file of this size and CRC-32 is one the archive has.
 type KnownFile<'a> = &'a dyn Fn(u64, u32) -> bool;
 
@@ -2230,42 +2368,41 @@ fn damaged() -> io::Error {
     )
 }
 
-fn extract_tar_with_counter(
-    reader: impl Read,
+fn extract_tar<R: Read>(
+    entries: io::Result<tar::Entries<'_, R>>,
     // Compressed position so far, the progress unit for tar streams.
     read: &dyn Fn() -> u64,
     total: u64,
     // Every file is held against this, where the archive behind the stream states its sums.
     known: Option<KnownFile<'_>>,
-    dest: &Path,
+    places: &Places<'_>,
     opts: &ExtractOptions<'_>,
 ) -> Result<ExtractSummary, ArchiveError> {
-    let mut archive = tar::Archive::new(reader);
     let mut summary = ExtractSummary::default();
     let mut progress = ExtractProgress {
         total,
         ..ExtractProgress::default()
     };
     (opts.progress)(progress);
-    let entries = archive
-        .entries()
-        .map_err(|source| ArchiveError::NotTar { source })?;
-    let places = Places::new(dest);
-    for entry in entries {
+    let entries = entries.map_err(|source| ArchiveError::NotTar { source })?;
+    for (index, entry) in entries.enumerate().take(places.end()) {
         if cancelled(opts) {
             summary.cancelled = true;
             return Ok(summary);
         }
         let mut entry = entry.map_err(|source| ArchiveError::CorruptTar { source })?;
-        let Some(rel) = places.relative(&entry.path_bytes(), opts.decode_legacy) else {
-            summary.skipped_unsafe += 1;
-            continue;
+        let rel = match places.place(index, &entry.path_bytes(), opts.decode_legacy) {
+            Place::At(rel) => rel,
+            Place::Skip => continue,
+            Place::Unsafe => {
+                summary.skipped_unsafe += 1;
+                continue;
+            }
         };
-        let target = dest.join(&rel);
         let modified = tar_date(entry.header());
         match entry.header().entry_type() {
             tar::EntryType::Directory => {
-                if make_dir(dest, &rel)? {
+                if places.dest.make_folder(&rel)? {
                     places.date_folder(rel, modified);
                     summary.dirs += 1;
                 } else {
@@ -2277,31 +2414,13 @@ fn extract_tar_with_counter(
                     progress.done = read();
                     (opts.progress)(progress);
                 };
-                let size = Some(entry.size());
+                let (size, dest) = (Some(entry.size()), places.dest);
                 match known {
                     Some(known) => {
                         let entry = Verified::new(&mut entry, known);
-                        write_new_file(
-                            &target,
-                            dest,
-                            &rel,
-                            entry,
-                            size,
-                            modified,
-                            &mut on_bytes,
-                            opts,
-                        )
+                        dest.write(&rel, entry, size, modified, &mut on_bytes, opts)
                     }
-                    None => write_new_file(
-                        &target,
-                        dest,
-                        &rel,
-                        &mut entry,
-                        size,
-                        modified,
-                        &mut on_bytes,
-                        opts,
-                    ),
+                    None => dest.write(&rel, &mut entry, size, modified, &mut on_bytes, opts),
                 }?
                 .count(&mut summary);
                 progress.files = summary.files;
@@ -2314,6 +2433,11 @@ fn extract_tar_with_counter(
     }
     places.set_folder_dates();
     summary.cancelled = cancelled(opts);
+    if places.wanted.is_some() && !summary.cancelled {
+        // Nothing after the last one asked for was read.
+        progress.done = total;
+        (opts.progress)(progress);
+    }
     Ok(summary)
 }
 
@@ -2380,6 +2504,7 @@ mod tests {
     mod formats;
     mod parallel;
     mod split_sets;
+    mod take;
     mod tree;
 
     /// Tests run only in their own folder under %TEMP%, deleted afterwards (also when a test
@@ -3399,7 +3524,7 @@ mod tests {
             api,
             ArchiveKind::TarXz,
             &path,
-            &dest,
+            &Places::everything(&dest),
             &opts(&cancel, &progress),
         )
         .unwrap();
@@ -3488,7 +3613,7 @@ mod tests {
             api,
             ArchiveKind::TarXz,
             &path,
-            &dest,
+            &Places::everything(&dest),
             &opts(&cancel, &progress),
         )
         .unwrap();
@@ -3531,7 +3656,7 @@ mod tests {
             &tar,
             ArchiveKind::TarXz,
             &path,
-            &dest,
+            &Places::everything(&dest),
             &opts(&cancel, &progress),
         )
         .unwrap();
@@ -3565,7 +3690,7 @@ mod tests {
             &tar,
             ArchiveKind::Rar,
             &wide,
-            &dest,
+            &Places::everything(&dest),
             &opts(&cancel, &progress),
         ) {
             Ok(summary) => {
@@ -3588,7 +3713,7 @@ mod tests {
             &tar,
             ArchiveKind::TarXz,
             &many,
-            &sb.0.join("partial"),
+            &Places::everything(&sb.0.join("partial")),
             &opts(&cancel, &progress),
         )
         .unwrap();
@@ -3635,7 +3760,7 @@ mod tests {
             ArchiveKind::Rar,
             &path,
             None,
-            &dest,
+            &Places::everything(&dest),
             &opts(&cancel, &|_| {}),
         )
         .unwrap();
