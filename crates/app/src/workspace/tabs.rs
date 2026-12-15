@@ -701,8 +701,9 @@ impl Workspace {
     }
 
     /// Ctrl+N. With one window allowed, a new tab in this window (on a page, on the folder under
-    /// it, or Home when the page has none). Otherwise another window, which on a page starts
-    /// where any new window does.
+    /// it, or Home when the page has none). Otherwise another window on this tab's folder. On a
+    /// page there is no folder to show, and none on a server (the menu offers no new window for
+    /// one there), so that window starts where any new window does.
     pub(super) fn new_window(
         &mut self,
         _: &NewWindow,
@@ -725,6 +726,7 @@ impl Workspace {
         self.active_view()
             .read(cx)
             .display_path()
+            .filter(|path| !arke_core::remote::is_remote(path))
             .map(Path::to_path_buf)
     }
 
