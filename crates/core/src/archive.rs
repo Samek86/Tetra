@@ -818,14 +818,14 @@ pub fn flatten_single_folder(dest: &Path) -> io::Result<bool> {
 // ───────────────────────── Compress ─────────────────────────
 
 /// Result of compressing.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CompressSummary {
     /// Files added.
     pub files: u64,
     /// Folders added.
     pub dirs: u64,
-    /// Skipped links and unreadable items.
-    pub skipped: u64,
+    /// Skipped links and unreadable items, by path, so they can be named.
+    pub skipped: Vec<PathBuf>,
     /// Cancelled by the user (no partial archive is left).
     pub cancelled: bool,
 }
@@ -948,11 +948,11 @@ fn collect(
     }
     // symlink_metadata: don't follow links (junctions and symlinks both count as links).
     let Ok(meta) = fs::symlink_metadata(path) else {
-        summary.skipped += 1;
+        summary.skipped.push(path.to_path_buf());
         return;
     };
     if meta.file_type().is_symlink() || is_reparse_point(&meta) {
-        summary.skipped += 1;
+        summary.skipped.push(path.to_path_buf());
         return;
     }
     if meta.is_dir() {
@@ -961,10 +961,17 @@ fn collect(
             modified: meta.modified().ok(),
         });
         let Ok(read) = fs::read_dir(path) else {
-            summary.skipped += 1;
+            summary.skipped.push(path.to_path_buf());
             return;
         };
-        let mut children: Vec<_> = read.filter_map(Result::ok).collect();
+        let mut children = Vec::new();
+        for child in read {
+            match child {
+                Ok(child) => children.push(child),
+                // Not all of it is known, so it isn't all there.
+                Err(_) => summary.skipped.push(path.to_path_buf()),
+            }
+        }
         children.sort_by_key(fs::DirEntry::file_name);
         for child in children {
             let child_name = format!("{name}/{}", child.file_name().to_string_lossy());
@@ -1103,7 +1110,7 @@ fn write_zip(
                 modified,
             } => {
                 let Ok(mut src) = File::open(path) else {
-                    summary.skipped += 1;
+                    summary.skipped.push(path.clone());
                     continue;
                 };
                 let method = if is_precompressed(name)

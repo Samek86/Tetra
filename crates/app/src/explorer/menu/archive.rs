@@ -394,8 +394,27 @@ impl Explorer {
                 )
                 .into_owned();
                 // A clean run is in the operation center only (#266); skipped files are worth a toast.
-                if s.skipped > 0 {
-                    msg.push_str(&t!("compress.skipped", count = s.skipped));
+                if !s.skipped.is_empty() {
+                    // Name them, not just the count: which file was left out is the point.
+                    let mut names: Vec<String> = s
+                        .skipped
+                        .iter()
+                        .take(5)
+                        .map(|path| {
+                            path.file_name().map_or_else(
+                                || path.display().to_string(),
+                                |name| name.to_string_lossy().into_owned(),
+                            )
+                        })
+                        .collect();
+                    if s.skipped.len() > names.len() {
+                        names.push("…".to_owned());
+                    }
+                    msg.push_str(&t!(
+                        "compress.skipped",
+                        count = s.skipped.len(),
+                        names = names.join(", ")
+                    ));
                     self.notice.text = Some(msg);
                 }
                 // Ctrl+Z moves the new archive to the recycle bin.

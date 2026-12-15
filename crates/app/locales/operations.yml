@@ -2176,17 +2176,17 @@ compress.cancelled:
   ko: 압축이 취소되었습니다. 만들던 파일은 삭제되었습니다
   th: ยกเลิกการบีบอัดแล้ว ลบไฟล์ที่ทำค้างไว้แล้ว
 compress.skipped:
-  en: ' (skipped %{count}: links or unreadable)'
-  zh-TW: （略過 %{count} 項：連結或讀不到）
-  zh-CN: （跳过 %{count} 项：链接或无法读取）
-  de: ' (%{count} übersprungen: Links oder nicht lesbar)'
-  es: ' (%{count} omitidos: vínculos o ilegibles)'
-  pt-BR: ' (%{count} ignorados: links ou ilegíveis)'
-  ja: '（%{count} 個スキップ: リンクまたは読み取り不可）'
-  ru: ' (пропущено: %{count} — ссылки или нечитаемые)'
-  fr: ' (%{count} ignoré(s) : liens ou illisibles)'
-  ko: ' (%{count}개 건너뜀: 링크이거나 읽을 수 없음)'
-  th: ' (ข้าม %{count}: เป็นลิงก์หรืออ่านไม่ได้)'
+  en: ' (skipped %{count}: %{names})'
+  zh-TW: （略過 %{count} 項：%{names}）
+  zh-CN: （跳过 %{count} 项：%{names}）
+  de: ' (%{count} übersprungen: %{names})'
+  es: ' (%{count} omitidos: %{names})'
+  pt-BR: ' (%{count} ignorados: %{names})'
+  ja: '（%{count} 個スキップ: %{names}）'
+  ru: ' (пропущено: %{count} — %{names})'
+  fr: ' (%{count} ignoré(s) : %{names})'
+  ko: ' (%{count}개 건너뜀: %{names})'
+  th: ' (ข้าม %{count}: %{names})'
 compress.failed:
   en: 'Couldn''t compress %{name}: %{error}'
   zh-TW: 無法壓縮 %{name}：%{error}
