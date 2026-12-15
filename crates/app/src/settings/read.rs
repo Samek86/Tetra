@@ -125,5 +125,5 @@ settings! {
         collapsed_sections hidden_sections;
     keys:
         sidebar_order pane_bar_order pane_bar_hidden title_menu nav_hidden nav_sidebar_top
-        nav_pane_bar;
+        nav_pane_bar hidden_pc_folders;
 }
