@@ -513,9 +513,16 @@ pub fn tab_swatch(color: u32) -> Rgba {
     hex(color & 0x00ff_ffff)
 }
 
-/// A tab row's soft wash: the frame mixed with 18% of `color`.
+/// How much of a tab preset shows on an unselected row. The dark frame is near-black, so the
+/// light theme's 18% all but vanishes there; 32% reads as the preset's color while muted text
+/// on it stays above 4.5:1 for every preset, and the selected fill stays clearly stronger.
+fn tab_row_tint_strength(dark: bool) -> f32 {
+    if dark { 0.32 } else { 0.18 }
+}
+
+/// A tab row's soft wash: the frame mixed with some of `color` (see [`tab_row_tint_strength`]).
 pub fn tab_row_tint(color: u32) -> Rgba {
-    mix(frame(), tab_swatch(color), 0.18)
+    mix(frame(), tab_swatch(color), tab_row_tint_strength(is_dark()))
 }
 
 /// A selected tab row: the same preset, darkened so it reads as chosen and white text stays
@@ -1612,9 +1619,29 @@ pub fn frame_solid() -> Rgba {
 /// already and the paper wouldn't show on it.
 pub fn here_fill() -> Rgba {
     if frame_is_paper() {
-        selection()
+        if is_dark() {
+            // A step stronger than the neutral selection, so the current place still reads
+            // on the paper in the dark theme.
+            alpha(p().ink, dark_shade().selection + 0.05)
+        } else {
+            selection()
+        }
+    } else if is_dark() {
+        // The paper is barely a step above the near-black frame; lift it a touch toward the
+        // ink so the current tab or tile shows at a glance.
+        blend(paper(), p().ink, 0.06)
     } else {
         paper()
+    }
+}
+
+/// The outline of [`here_fill`]. The hairline [`line`] all but disappears on the dark frame,
+/// so the dark theme draws this edge brighter; the light theme keeps the hairline.
+pub fn here_line() -> Rgba {
+    if is_dark() {
+        alpha(p().ink, 0.30)
+    } else {
+        line()
     }
 }
 
@@ -2513,6 +2540,32 @@ mod tests {
             Icon::Copy,
         ] {
             assert!(folder_glyph_color(other).is_none(), "{other:?}");
+        }
+    }
+
+    /// An unselected colored tab shows its color in the dark theme too, without its muted
+    /// name dropping below 4.5:1 or catching up with the selected fill.
+    #[test]
+    fn dark_tab_tint_shows_and_stays_readable() {
+        assert!(tab_row_tint_strength(true) > tab_row_tint_strength(false));
+        for palette in [&DARK, &GRAY] {
+            for color in TAB_TINTS {
+                let wash = mix(
+                    palette.ground,
+                    tab_swatch(color),
+                    tab_row_tint_strength(true),
+                );
+                assert!(
+                    contrast(alpha(palette.ink, palette.a_muted), wash) >= 4.5,
+                    "{color:06x}: {:.2}",
+                    contrast(alpha(palette.ink, palette.a_muted), wash)
+                );
+                // The selected fill is still the stronger of the two.
+                assert!(
+                    luminance(tab_row_selected(color)) > luminance(wash),
+                    "{color:06x}"
+                );
+            }
         }
     }
 
