@@ -65,9 +65,11 @@ pub fn render_page(path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender,
         };
         match renderer()?.send(job) {
             Ok(()) => {
-                return answer.recv().map_err(|_| {
+                return answer.recv().unwrap_or_else(|_| {
                     *RENDERER.lock() = None;
-                    PlatformError::Io(std::io::Error::other("the PDF renderer stopped"))
+                    Err(PlatformError::Io(std::io::Error::other(
+                        "the PDF renderer stopped",
+                    )))
                 });
             }
             Err(_) => *RENDERER.lock() = None,
