@@ -119,9 +119,9 @@ impl IconButton {
         self
     }
 
-    /// Its icon carries the accent (the user's main color): softened at rest, full
-    /// [`theme::signal`] under the pointer and while pressed. For the one or two buttons a bar
-    /// wants found first; disabled still greys it out.
+    /// Filled with the accent (the user's main color) with a white icon, deepening under the
+    /// pointer and while pressed. For the one or two buttons a bar wants found first; disabled
+    /// still greys it out.
     pub fn accent(mut self, accent: bool) -> Self {
         self.accent = accent;
         self
@@ -222,19 +222,26 @@ impl IconButton {
         // The icon follows the button's pointer state: it lights up while the button is pressed,
         // and a quiet one's under the pointer too; a danger one's turns red instead.
         let group = enabled.then(|| SharedString::from(format!("icon-button-{selector}")));
+        // An accent button is filled with the main color, so its icon is white on it.
+        let white = Rgba {
+            r: 1.,
+            g: 1.,
+            b: 1.,
+            a: 1.,
+        };
         let lit = if danger {
             theme::danger()
         } else if accent {
-            theme::signal()
+            white
         } else {
             lit_color.unwrap_or_else(theme::text)
         };
         let color = if disabled {
             theme::text_disabled()
+        } else if accent {
+            white
         } else if selected {
             theme::text()
-        } else if accent {
-            theme::signal_soft()
         } else {
             icon_color.unwrap_or_else(theme::text_muted)
         };
@@ -253,17 +260,32 @@ impl IconButton {
             .justify_center()
             .rounded(radius)
             .focus_visible(|s| s.shadow(theme::focus_ring()))
-            .when(selected, |d| d.bg(theme::wash_strong()))
+            .when(selected && !accent, |d| d.bg(theme::wash_strong()))
+            .when(accent, |d| {
+                d.bg(if disabled {
+                    theme::fill_disabled()
+                } else {
+                    theme::signal()
+                })
+            })
             .when(enabled, |d| {
                 d.cursor_pointer()
                     .hover(move |s| {
-                        s.bg(if quiet {
+                        s.bg(if accent {
+                            theme::accent_hover()
+                        } else if quiet {
                             theme::wash()
                         } else {
                             theme::wash_strong()
                         })
                     })
-                    .active(|s| s.bg(theme::wash_strong()))
+                    .active(move |s| {
+                        s.bg(if accent {
+                            theme::accent_pressed()
+                        } else {
+                            theme::wash_strong()
+                        })
+                    })
                     .when_some(on_click, |d, handler| {
                         d.on_click(move |event, window, cx| handler(event, window, cx))
                     })
