@@ -180,6 +180,9 @@ impl Overlay {
 
     /// Reads what [`Overlay::write_to`] saved (sequence numbers are reassigned).
     pub fn read_from(r: &mut impl Read) -> io::Result<Self> {
+        // A checkpoint holds at most a merge's worth of records (the service rebuilds past
+        // 100,000); far more than that is damage, refused before it is allocated path by path.
+        const MAX_RECORDS: usize = 1_000_000;
         fn u32_of(r: &mut impl Read) -> io::Result<usize> {
             let mut b = [0u8; 4];
             r.read_exact(&mut b)?;
@@ -202,9 +205,6 @@ impl Overlay {
             ))
         }
         let mut overlay = Self::default();
-        // A checkpoint holds at most a merge's worth of records (the service rebuilds past
-        // 100,000); far more than that is damage, refused before it is allocated path by path.
-        const MAX_RECORDS: usize = 1_000_000;
         let added = u32_of(r)?;
         if added > MAX_RECORDS {
             return Err(bad_format());

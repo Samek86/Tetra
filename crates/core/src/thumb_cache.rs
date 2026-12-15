@@ -538,7 +538,14 @@ impl Disk {
     /// Takes the folder and reads where everything is: the index (about 30 bytes per thumbnail),
     /// then the records appended after it was saved (at most [`SAVE_EVERY`]). Segment files the
     /// index knows aren't opened until read from.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one open, checked in order; splitting it would scatter the validation"
+    )]
     fn open(&self) -> Option<Pack> {
+        // Bounded read: the index is about 30 bytes a thumbnail against a capped cache, so a
+        // far larger file is damage and is ignored without loading it whole.
+        const INDEX_MAX: u64 = 128 * 1024 * 1024;
         if let Err(err) = fs::create_dir_all(&self.dir) {
             log::warn!("thumbnail cache {}: {err}", self.dir.display());
             return None;
@@ -555,9 +562,6 @@ impl Disk {
         }
         self.drop_old_layout();
         let _ = fs::remove_file(self.dir.join(INDEX_NAME).with_extension("index.tmp"));
-        // Bounded read: the index is about 30 bytes a thumbnail against a capped cache, so a
-        // far larger file is damage and is ignored without loading it whole.
-        const INDEX_MAX: u64 = 128 * 1024 * 1024;
         let mut index_bytes = Vec::new();
         let saved = File::open(self.dir.join(INDEX_NAME))
             .and_then(|file| file.take(INDEX_MAX + 1).read_to_end(&mut index_bytes))

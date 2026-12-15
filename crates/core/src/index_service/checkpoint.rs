@@ -157,13 +157,17 @@ impl Shared {
 
     /// Loads the checkpoint (after the saved index): if it belongs to the same index, puts its
     /// changes back in the overlay and records the latest positions for `choose_sources`.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one load, checked in order; splitting it would scatter the validation"
+    )]
     pub(super) fn load_checkpoint(&self) {
-        let Some(cache) = &self.opts.cache else {
-            return;
-        };
         // Bounded read: a checkpoint is a few MB of recorded changes; a far larger file is
         // damage (or another file entirely) and is ignored without loading it whole.
         const MAX_CHECKPOINT: u64 = 256 * 1024 * 1024;
+        let Some(cache) = &self.opts.cache else {
+            return;
+        };
         let mut bytes = Vec::new();
         let read = std::fs::File::open(checkpoint_path(cache))
             .and_then(|file| file.take(MAX_CHECKPOINT + 1).read_to_end(&mut bytes));
