@@ -105,6 +105,8 @@ features = [
     "Win32_System_Threading",
     "Win32_System_SystemInformation",
     "Win32_System_Variant",
+    # RoInitialize for the PDF renderer's WinRT apartment (windows/pdf.rs)
+    "Win32_System_WinRT",
     # Drive types (DRIVE_REMOTE, DRIVE_REMOVABLE) for the Send to menu's drives
     "Win32_System_WindowsProgramming",
     # Which programs have a folder open (NtQueryInformationFile, FileProcessIdsUsingFileInformation)

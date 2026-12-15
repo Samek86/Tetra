@@ -194,6 +194,10 @@ fn adds_an_sftp_location_and_works_in_it(cx: &mut TestAppContext) {
         "no confirmation before a permanent delete"
     );
     assert!(root.join("hello.txt").exists());
+    // A permanent delete opens on Cancel, so Enter alone would keep the file: move to
+    // the confirm button first.
+    cx.simulate_keystrokes("tab");
+    cx.run_until_parked();
     cx.simulate_keystrokes("enter");
     wait(cx, "deleted on the server", &|_| {
         !root.join("hello.txt").exists()

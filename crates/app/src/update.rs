@@ -1255,15 +1255,43 @@ pub(crate) fn restart(exe: &Path, cx: &mut App) {
     crate::update_quiet::restart_when_done(move |cx| restart_into(&exe, cx), cx);
 }
 
+/// Whether `exe` starts with a PE header (`MZ`, then `PE\0\0` where the DOS header points):
+/// enough to know Windows could run it. A file that can't be opened (locked, gone) counts
+/// as a program, so starting it gives the real error; a short or headerless one doesn't.
+fn looks_like_a_program(exe: &Path) -> bool {
+    use std::io::{Read, Seek, SeekFrom};
+    let Ok(mut file) = std::fs::File::open(exe) else {
+        return true;
+    };
+    let mut dos = [0u8; 64];
+    if file.read_exact(&mut dos).is_err() || &dos[..2] != b"MZ" {
+        return false;
+    }
+    let pe_at = u32::from_le_bytes([dos[0x3c], dos[0x3d], dos[0x3e], dos[0x3f]]);
+    if file.seek(SeekFrom::Start(u64::from(pe_at))).is_err() {
+        return false;
+    }
+    let mut signature = [0u8; 4];
+    file.read_exact(&mut signature).is_ok() && &signature == b"PE\0\0"
+}
+
 fn restart_into(exe: &Path, cx: &mut App) {
     if is_setup(exe) {
         run_setup(exe, cx);
         return;
     }
-    let spawned = std::process::Command::new(exe)
-        .arg(AFTER_UPDATE_ARG)
-        .arg(std::process::id().to_string())
-        .spawn();
+    // A swapped-in file that isn't a Windows program at all (truncated, mangled by
+    // antivirus) rolls back at once: asking Windows to run it only stalls in the
+    // antivirus scan of a fresh exe before failing the same way.
+    let spawned = if looks_like_a_program(exe) {
+        std::process::Command::new(exe)
+            .arg(AFTER_UPDATE_ARG)
+            .arg(std::process::id().to_string())
+            .spawn()
+    } else {
+        // ERROR_BAD_EXE_FORMAT, what CreateProcess would have said.
+        Err(std::io::Error::from_raw_os_error(193))
+    };
     match spawned {
         Ok(_) => crate::update_quiet::quit(crate::update_quiet::QuitReason::Update, cx),
         // The exe was already swapped: put the old one back, or Tetra's next start (or the next
@@ -1999,6 +2027,27 @@ mod tests {
         std::fs::write(&exe, b"new").unwrap();
         assert!(roll_back(&exe).is_err());
         assert_eq!(std::fs::read(&exe).unwrap(), b"new");
+    }
+
+    #[test]
+    fn only_a_pe_header_looks_like_a_program() {
+        let tmp_dir = tempfile::tempdir().unwrap();
+        let dir = tmp_dir.path();
+        let text = dir.join("tetra.exe");
+        std::fs::write(&text, b"not a program").unwrap();
+        assert!(!looks_like_a_program(&text));
+        // A DOS header pointing at a PE signature is enough.
+        let mut pe = vec![0u8; 128];
+        pe[..2].copy_from_slice(b"MZ");
+        pe[0x3c..0x40].copy_from_slice(&64u32.to_le_bytes());
+        pe[64..68].copy_from_slice(b"PE\0\0");
+        let program = dir.join("program.exe");
+        std::fs::write(&program, &pe).unwrap();
+        assert!(looks_like_a_program(&program));
+        // Truncated after the MZ, and a missing file (starting it says why).
+        std::fs::write(&program, b"MZ").unwrap();
+        assert!(!looks_like_a_program(&program));
+        assert!(looks_like_a_program(&dir.join("gone.exe")));
     }
 
     #[test]
