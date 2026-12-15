@@ -203,13 +203,11 @@ impl Explorer {
     }
 
     /// Whether Paste has something for this folder: files, or a picture or text to make a file of
-    /// (#675), which a remote folder can't take.
+    /// (#675), which a remote folder can't take, and an archive takes neither yet.
     pub(in crate::explorer) fn can_paste_here(&self) -> bool {
-        let shell = &self.services.shell;
-        if self.on_remote() {
-            shell.clipboard_has_files()
-        } else {
-            shell.clipboard_can_paste()
+        match self.display_path() {
+            Some(dir) => self.can_paste_into(dir),
+            None => self.services.shell.clipboard_can_paste(),
         }
     }
 
@@ -351,6 +349,10 @@ impl Explorer {
 }
 
 /// The other pane's folder as Copy to/Move to name it.
+fn peer_name(peer: &Path) -> String {
+    crate::place_names::folder_name(peer)
+}
+
 /// The selection's buttons, as [`hide_order`] lists them.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Act {

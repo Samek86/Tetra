@@ -12,7 +12,9 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 use arke_core::Selection;
+use arke_core::archive_path::in_archive;
 use arke_core::path::NameError;
+use arke_core::site::off_disk;
 use gpui::{
     App, AppContext, Context, Entity, Focusable, Global, KeyBinding, ScrollStrategy, Subscription,
     Window, actions,
@@ -1045,9 +1047,14 @@ impl JobEnv {
         if !failed.is_empty() {
             return (Err(ShellError::Items { failed }), None, false, None, None);
         }
+        // Before anything is asked or waited for: archives can't be changed or copied out of yet.
+        let paths = op_paths(op);
+        if paths.iter().any(|p| in_archive(p)) {
+            return (Err(ShellError::NotInArchive), None, false, None, None);
+        }
         // Servers (SFTP, WebDAV) are Arke's own: the external copy program and verify-after-copy
         // only see local and network-share paths.
-        let remote = op_paths(op).iter().any(|p| arke_core::remote::is_remote(p));
+        let remote = paths.iter().any(|p| off_disk(p));
         if let Some(program) = &self.external_copy
             && !remote
             && program.takes(op)
@@ -1182,9 +1189,7 @@ impl JobEnv {
                 Err(outcome) => return (Ok(outcome), None),
             };
             turn.makes(settled);
-            let remote = op_paths(&settled.op)
-                .iter()
-                .any(|p| arke_core::remote::is_remote(p));
+            let remote = op_paths(&settled.op).iter().any(|p| off_disk(p));
             let (result, undo) = self.shell.file_op_settled(settled, self.owner, progress);
             let result = self.verified(settled, remote, result, undo.as_ref(), progress);
             (result, undo)
@@ -1572,7 +1577,8 @@ impl Explorer {
 }
 
 /// Folders whose changes never reach the watcher: SFTP/WebDAV servers and WSL's 9P share. After
-/// an operation of Arke's own the list is read again (local disks and SMB deliver events).
+/// an operation of Arke's own the list is read again (local disks and SMB deliver events, and so
+/// does the folder an archive file is in).
 fn sends_no_changes(path: &Path) -> bool {
     arke_core::remote::is_remote(path) || arke_core::net::is_wsl(path)
 }
@@ -1897,7 +1903,7 @@ impl Explorer {
     /// Puts the selected files on the clipboard, to be moved (`cut`) or copied.
     pub(super) fn put_on_clipboard(&mut self, cut: bool, cx: &mut Context<Self>) {
         let targets = self.selected_targets();
-        if targets.is_empty() {
+        if targets.is_empty() || self.refused_in_archive(&targets[0].0, cx) {
             return;
         }
         // Marked against the folder shown (where the names come from), so items inside expanded
@@ -2019,6 +2025,9 @@ impl Explorer {
     /// Pastes the clipboard's files (or a picture or text, as a new file) into `dest`: the folder
     /// shown, or one of its folders from that folder's menu (#1087).
     pub(crate) fn paste_into(&mut self, dest: PathBuf, cx: &mut Context<Self>) {
+        if self.refused_in_archive(&dest, cx) {
+            return;
+        }
         if Self::paste_after_copying(&dest, cx) {
             return;
         }
@@ -2027,7 +2036,7 @@ impl Explorer {
         let cut = cx
             .try_global::<crate::recycle_bin::BinCut>()
             .filter(|cut| cut.seq == self.services.shell.clipboard_seq())
-            .filter(|_| !arke_core::remote::is_remote(&dest))
+            .filter(|_| !off_disk(&dest))
             .map(|cut| Arc::clone(&cut.items));
         if let Some(items) = cut {
             self.paste_recycled(items, dest, cx);
@@ -2037,7 +2046,7 @@ impl Explorer {
         // decide it; a server's folder is left out (it can't be filled in).
         if !self.services.shell.clipboard_has_files()
             && self.services.shell.clipboard_has_data()
-            && !arke_core::remote::is_remote(&dest)
+            && !off_disk(&dest)
         {
             self.paste_data_as_file(&dest, cx);
             return;
@@ -2515,8 +2524,11 @@ impl Explorer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if paths.iter().any(|p| self.refused_in_archive(p, cx)) {
+            return;
+        }
         // Servers have no Recycle Bin: deleting there is permanent, so it always asks.
-        let recycle = recycle && !paths.iter().any(|p| arke_core::remote::is_remote(p));
+        let recycle = recycle && !paths.iter().any(|p| off_disk(p));
         let follow = OpFollowUp {
             dest: self.current_path().map(PathBuf::from),
             deleted: reselect,
@@ -2650,6 +2662,11 @@ impl Explorer {
         else {
             return;
         };
+        if let Some(folder) = self.current_path().map(Path::to_path_buf)
+            && self.refused_in_archive(&folder, cx)
+        {
+            return;
+        }
         // Nested tree rows are named by their relative path; only the file name is edited. A
         // folder named by its desktop.ini is renamed by that name, as in File Explorer (#370).
         let leaf = entry
@@ -3042,6 +3059,9 @@ impl Explorer {
         let Some(shown) = self.current_path().map(Path::to_path_buf) else {
             return;
         };
+        if self.refused_in_archive(&shown, cx) {
+            return;
+        }
         let listing = match row {
             None => self.model.as_ref(),
             Some(row) => self.tree_folder(row),
@@ -3085,7 +3105,7 @@ impl Explorer {
     /// first, like Explorer's new items. Waits for the folder's listing so the name is free.
     pub(super) fn new_item_in(&mut self, kind: NewItem, dir: &Path, cx: &mut Context<Self>) {
         // A server's shares are only listed (see `changes_share_list`).
-        if arke_core::net::bare_server(dir).is_some() {
+        if arke_core::net::bare_server(dir).is_some() || self.refused_in_archive(dir, cx) {
             return;
         }
         let Some(shown) = self.current_path().map(Path::to_path_buf) else {
@@ -3110,7 +3130,7 @@ impl Explorer {
             self.create_new(kind, None, cx);
             return;
         } else {
-            let dir = arke_core::remote::canonical(dir.to_path_buf());
+            let dir = arke_core::site::canonical(dir.to_path_buf());
             self.navigate(dir.clone(), arke_core::NavKind::New, cx);
             self.awaited.create = Some(PendingCreate {
                 kind,
@@ -3266,6 +3286,9 @@ impl Explorer {
         let Some(shown) = self.current_path().map(Path::to_path_buf) else {
             return;
         };
+        if self.refused_in_archive(&shown, cx) {
+            return;
+        }
         let Some(listing) = self.model.as_ref() else {
             return;
         };
