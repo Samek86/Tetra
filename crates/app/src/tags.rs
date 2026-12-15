@@ -399,13 +399,14 @@ pub(crate) fn reset_to_starters(cx: &mut App) {
     mutate(cx, |cat| cat.reset_to_starters(&locale));
 }
 
-/// Paths that carry every name in `wants`, with whether each is a folder.
+/// Paths that carry any name in `wants` (several names are ORed), with whether each is a folder.
 pub(crate) fn tagged_paths(wants: &[String], cx: &App) -> Vec<(String, bool)> {
     cx.try_global::<GlobalTags>()
         .map_or_default(|tags| tags.0.read(cx).catalog.matching_items(wants))
 }
 
-/// Split `tag:name` terms out of a search box. Several names all have to be on the file.
+/// Split `tag:name` terms out of a search box. Several names are ORed: any one of them
+/// on the file is enough.
 /// `tag:` with nothing after it stays in the text.
 pub(crate) fn peel_terms(input: &str) -> (String, Vec<String>) {
     let mut rest = Vec::new();

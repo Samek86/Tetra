@@ -172,7 +172,8 @@ impl Explorer {
         cx.notify();
     }
 
-    /// Drops hits that lack a `tag:` name from the box. No names means the results stay.
+    /// Drops hits that carry none of the `tag:` names in the box (several names are ORed:
+    /// any one of them keeps the hit). No names means the results stay.
     pub(super) fn keep_tagged(&self, mut results: SearchResults, cx: &App) -> SearchResults {
         let (_, tags) = crate::tags::peel_terms(&self.query);
         if tags.is_empty() {
@@ -193,7 +194,7 @@ impl Explorer {
                 let Some(chips) = snap.of_path(&path.display().to_string()) else {
                     return false;
                 };
-                tags.iter().all(|want| {
+                tags.iter().any(|want| {
                     chips
                         .iter()
                         .any(|chip| chip.name.eq_ignore_ascii_case(want))

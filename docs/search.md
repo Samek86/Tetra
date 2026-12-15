@@ -15,7 +15,7 @@ also be typed and combined:
 | `dm:` | `dm:today`, `dm:7d`, `dm:2026-11`, `dm:>2026-01-01` | Date modified: a keyword, the last N hours/days/weeks, or a date range |
 | `file:` / `folder:` | `folder: photos` | Only files or only folders |
 | `folder\name` | `docs\report` | Name inside a folder whose name matches `docs` |
-| `tag:` | `tag:Work`, `tag:"home notes"` | Files carrying that tag (several `tag:` terms all have to match; alone it lists every tagged file in scope) |
+| `tag:` | `tag:Work`, `tag:"home notes"` | Files carrying that tag (several `tag:` terms match files carrying any of them; alone it lists every tagged file in scope) |
 | `content:` | `content:"due date"` | Text inside files, including PDF and Office documents (this folder and subfolders) |
 
 With filters but no name (`ext:pdf dm:7d`), results are listed newest first. Date keywords also work

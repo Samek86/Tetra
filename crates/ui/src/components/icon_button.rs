@@ -119,9 +119,9 @@ impl IconButton {
         self
     }
 
-    /// Filled with the accent (the user's main color) with a white icon, deepening under the
-    /// pointer and while pressed. For the one or two buttons a bar wants found first; disabled
-    /// still greys it out.
+    /// Filled with the accent (the user's main color), its icon in the on-accent color (white
+    /// in the light theme, near-black in the dark), deepening under the pointer and while
+    /// pressed. For the one or two buttons a bar wants found first; disabled still greys it out.
     pub fn accent(mut self, accent: bool) -> Self {
         self.accent = accent;
         self
@@ -222,24 +222,21 @@ impl IconButton {
         // The icon follows the button's pointer state: it lights up while the button is pressed,
         // and a quiet one's under the pointer too; a danger one's turns red instead.
         let group = enabled.then(|| SharedString::from(format!("icon-button-{selector}")));
-        // An accent button is filled with the main color, so its icon is white on it.
-        let white = Rgba {
-            r: 1.,
-            g: 1.,
-            b: 1.,
-            a: 1.,
-        };
+        // An accent button is filled with the main color, so its icon takes the on-accent
+        // color: white on the light theme's deep teal, near-black on the dark theme's bright
+        // teal, where a white arrow washed out.
+        let on_accent = theme::on_signal();
         let lit = if danger {
             theme::danger()
         } else if accent {
-            white
+            on_accent
         } else {
             lit_color.unwrap_or_else(theme::text)
         };
         let color = if disabled {
             theme::text_disabled()
         } else if accent {
-            white
+            on_accent
         } else if selected {
             theme::text()
         } else {

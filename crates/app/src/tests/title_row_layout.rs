@@ -263,3 +263,43 @@ fn the_folder_tree_starts_under_the_title_row(cx: &mut TestAppContext) {
     near(segment.size.width, tree.size.width, "title segment width");
     assert_first_tab_level(cx, title);
 }
+
+/// The bookmarks tree's resize handle paints nothing at rest, on either side, and lights
+/// up only under the pointer (and while dragged). The resting hairline itself is the tree
+/// column's border: light gray on the left, the column background on the right.
+#[gpui::test]
+fn the_bookmarks_tree_edge_shows_only_under_the_pointer(cx: &mut TestAppContext) {
+    let cx = open(cx);
+    for place in [BookmarksBarPlace::Left, BookmarksBarPlace::Right] {
+        change(cx, move |s| {
+            s.show_bookmarks_bar = true;
+            s.bookmarks_bar_place = place;
+            s.bookmarks_bar_width = 300.;
+        });
+        let edge = bounds(cx, "bookmarks-bar-edge");
+        // Pointer away from the edge: nothing painted over the line.
+        cx.simulate_mouse_move(
+            point(px(700.), px(400.)),
+            None::<MouseButton>,
+            Modifiers::none(),
+        );
+        settle(cx);
+        assert_eq!(
+            crate::splitter::painted_for_test("bookmarks-bar-edge"),
+            Some(None),
+            "no line at rest with the bookmarks bar {place:?}"
+        );
+        // Pointer on the edge: the hover color.
+        cx.simulate_mouse_move(
+            point(edge.center().x, px(400.)),
+            None::<MouseButton>,
+            Modifiers::none(),
+        );
+        settle(cx);
+        assert_eq!(
+            crate::splitter::painted_for_test("bookmarks-bar-edge"),
+            Some(Some(crate::theme::signal_line())),
+            "the edge lights up under the pointer with the bookmarks bar {place:?}"
+        );
+    }
+}
