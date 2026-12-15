@@ -67,6 +67,7 @@ mod path_edit;
 pub(crate) mod photos;
 mod preview;
 mod refresh_flash;
+pub(crate) mod restore_undo;
 mod session_folder;
 mod session_view;
 mod tag_dialog;
@@ -478,6 +479,12 @@ pub(crate) enum AppEvent {
     Notice(Result<String, String>),
     /// A tidy of the selected workbooks finished (`excel/apply.rs`).
     ExcelTidyDone(crate::excel::TidyReport),
+    /// Items made by something other than a file operation (its name's locale key), recorded for
+    /// Ctrl+Z.
+    Made {
+        verb: &'static str,
+        items: Vec<PathBuf>,
+    },
     /// Open this folder in Arke (e.g. a shortcut to a folder).
     OpenFolder(PathBuf),
     /// Where the folder shortcut just opened leads; `token` is the pane's `retry_token` when it was
