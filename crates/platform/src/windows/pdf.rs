@@ -52,6 +52,7 @@ pub fn render_page(path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender,
             // SAFETY: this thread's own WinRT init, uninitialised below on the same
             // thread after `render` has dropped everything it created.
             unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }
+                .ok()
                 .map_err(|_| PlatformError::Io(std::io::ErrorKind::Unsupported.into()))?;
             let answer = render(&path, page, max);
             // SAFETY: balances the CoInitializeEx above; no WinRT object outlives it.
