@@ -45,13 +45,11 @@ pub(super) const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
     Some(match action {
         A::OpenInNewTab(_) | A::OpenRecycleInNewTab | A::SwitchToTab(_) => Icon::TabOpen,
         A::OpenInNewWindow(_) => Icon::External,
-        A::OpenInSplit(_) => Icon::Split,
         A::MoreOptions(_) => Icon::Menu,
         A::TogglePin(_) | A::SetRecyclePinned(_) | A::OpenBookmarkManager => Icon::Pin,
         A::TogglePinTab(_) => Icon::Lock,
         A::MoveToList(_) => Icon::ViewList,
         A::MoveToTiles(_) => Icon::ViewGrid,
-        A::HidePlace(_) => Icon::EyeOff,
         A::RenamePlace(_) | A::RenameFavorite(_) | A::RenameTab(_) => Icon::Rename,
         A::OpenTerminal(_) => Icon::Terminal,
         A::OpenTerminalAdmin(_) => Icon::UacShield,
@@ -83,7 +81,7 @@ pub(super) const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::OpenCommandPalette => Icon::Bolt,
         A::TabsToSide => Icon::TabsSide,
         A::ReopenClosedTab | A::RestoreAllRecycled => Icon::Restore,
-        A::Unsplit(_) | A::SplitBelow { .. } => Icon::Split,
+        A::OpenInSplit(_) | A::Unsplit(_) | A::SplitBelow { .. } => Icon::Split,
         A::SplitRight { .. } => Icon::ArrowRight,
         A::ShelfToHere { is_move: true } => Icon::Cut,
         A::WindowMinimize => Icon::WinMin,
@@ -116,7 +114,7 @@ pub(super) const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
             | crate::settings::BookmarksBarPlace::Right => Icon::TabsSide,
         },
         A::GearTakeover { .. } => Icon::Folder,
-        A::GearHidden { .. } => Icon::EyeOff,
+        A::HidePlace(_) | A::GearHidden { .. } => Icon::EyeOff,
         A::GearPreview { .. } => Icon::Preview,
         A::GearExtensions { .. } => Icon::FileExt,
         A::GearFolderTree { .. } => Icon::Subfolders,
@@ -1208,16 +1206,15 @@ impl Workspace {
                             .and_then(|ix| m.items.get(ix))
                             .map(|(_, action)| action.clone())
                     });
-                    match action {
-                        Some(SidebarAction::GearPage(page)) => this.open_gear_page(page, cx),
-                        _ => {
-                            let row = this.menu.as_ref().and_then(|m| {
-                                let ix = m.highlighted?;
-                                opens_submenu(&m.items.get(ix)?.1).then_some(ix)
-                            });
-                            if let Some(ix) = row {
-                                this.open_sub_menu(ix, true, window, cx);
-                            }
+                    if let Some(SidebarAction::GearPage(page)) = action {
+                        this.open_gear_page(page, cx);
+                    } else {
+                        let row = this.menu.as_ref().and_then(|m| {
+                            let ix = m.highlighted?;
+                            opens_submenu(&m.items.get(ix)?.1).then_some(ix)
+                        });
+                        if let Some(ix) = row {
+                            this.open_sub_menu(ix, true, window, cx);
                         }
                     }
                 }))

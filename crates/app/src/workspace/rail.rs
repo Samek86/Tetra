@@ -48,11 +48,6 @@ impl Peek {
         self.open
     }
 
-    /// The full sidebar is over the column, open or fading out.
-    pub(super) const fn covers(&self) -> bool {
-        self.open || self.ghost.is_some()
-    }
-
     /// A hover change: a pending open or close from before it drops. Returns the change's
     /// ticket, which a pending open or close checks with [`Self::is_current`].
     const fn bump(&mut self) -> u64 {
@@ -847,10 +842,6 @@ impl Sidebar {
                         places.push(divider());
                         places.extend(drives);
                     }
-                }
-                // Favorites, drives and network live on the bookmarks bar. The Shelf stays.
-                Item::Shelf if !super::sidebar::section_hidden(SidebarSection::Shelf, cx) => {
-                    places.push(self.rail_shelf(cx));
                 }
                 _ => {}
             }

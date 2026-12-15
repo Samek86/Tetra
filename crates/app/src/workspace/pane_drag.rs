@@ -358,7 +358,7 @@ impl Workspace {
         let carries_pin = moved.pinned && !self.tabs[into].pinned;
         if carries_pin {
             self.tabs[into].pinned = true;
-            self.tabs[into].name = moved.name.clone();
+            self.tabs[into].name.clone_from(&moved.name);
             if self.tabs[into].color.is_none() {
                 self.tabs[into].color = moved.color;
             }

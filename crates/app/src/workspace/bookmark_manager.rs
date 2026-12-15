@@ -189,6 +189,10 @@ impl Render for DragChip {
 }
 
 #[derive(Clone)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "one row's flags, read together"
+)]
 struct Shown {
     icon: Icon,
     name: String,

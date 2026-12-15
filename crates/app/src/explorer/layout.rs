@@ -327,7 +327,7 @@ pub(crate) fn shared_preview(
                 };
                 *width / share
             })
-            .fold(px(0.), |a, b| a.max(b))
+            .fold(px(0.), std::cmp::Ord::max)
     };
     let hard = content - shared_gap() - needed(column_mins);
     if hard < preview_min() {

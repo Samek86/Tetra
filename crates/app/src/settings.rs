@@ -2229,7 +2229,7 @@ impl Settings {
             || self.bookmarks.as_deref().is_some_and(|tree| {
                 crate::bookmarks::find_id(tree, &path.to_string_lossy())
                     .and_then(|id| crate::bookmarks::node_ref(tree, &id))
-                    .is_some_and(|node| node.is_file())
+                    .is_some_and(crate::bookmarks::Bookmark::is_file)
             })
     }
 

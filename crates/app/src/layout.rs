@@ -127,7 +127,6 @@ pub(crate) const fn item_icon(item: Item) -> crate::assets::Icon {
         Item::Peer | Item::Copy => Icon::Copy,
         Item::Open => Icon::Open,
         Item::Cut => Icon::Cut,
-        Item::Delete => Icon::Trash,
         Item::Sort => Icon::Sort,
         Item::View => Icon::ViewList,
         Item::Sync => Icon::Link,
@@ -141,7 +140,7 @@ pub(crate) const fn item_icon(item: Item) -> crate::assets::Icon {
         Item::Network => Icon::NetDrive,
         Item::Tabs => Icon::TabsSide,
         Item::SidebarToggle => Icon::Sidebar,
-        Item::RecycleBin => Icon::Trash,
+        Item::Delete | Item::RecycleBin => Icon::Trash,
     }
 }
 
