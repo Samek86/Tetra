@@ -866,19 +866,16 @@ pub(crate) fn unify_legacy(tree: &mut Vec<Bookmark>, legacy: &[PathBuf], names: 
             tree.push(node);
             continue;
         }
-        match find_id(tree, &text) {
-            Some(id) => {
-                if let Some(node) = node_mut(tree, &id)
-                    && node.name.trim().is_empty()
-                    && let Some(name) = place_names::shown_name(names, path)
-                {
-                    node.name = name;
-                }
+        if let Some(id) = find_id(tree, &text) {
+            if let Some(node) = node_mut(tree, &id)
+                && node.name.trim().is_empty()
+                && let Some(name) = place_names::shown_name(names, path)
+            {
+                node.name = name;
             }
-            None => {
-                let name = place_names::shown_name(names, path).unwrap_or_default();
-                add_named(tree, &text, &name, false);
-            }
+        } else {
+            let name = place_names::shown_name(names, path).unwrap_or_default();
+            add_named(tree, &text, &name, false);
         }
     }
     // Rescued links the legacy list no longer names (removed there since) go back to the

@@ -584,48 +584,19 @@ pub(in crate::workspace) fn home_favorites(
     places: &[Place],
     cx: &mut App,
 ) -> Vec<crate::home::FavoriteGroup> {
-    use crate::home::{FavoriteCard, FavoriteGroup, FavoriteItem};
+    use crate::home::{FavoriteGroup, FavoriteItem};
     let store = SettingsStore::global(cx);
     let settings = &store.read(cx).settings;
     let mut seen = std::collections::HashSet::new();
-    fn card(
-        seen: &mut std::collections::HashSet<String>,
-        places: &[Place],
-        path: PathBuf,
-        label: String,
-        file: bool,
-        parent: Vec<usize>,
-    ) -> Option<FavoriteCard> {
-        if !seen.insert(arke_core::path::key(&path)) {
-            return None;
-        }
-        let icon = match places.iter().find(|p| p.path == path) {
-            Some(place) => place_icon(place.kind),
-            None if path.parent().is_none() => Icon::Drive,
-            None => Icon::Folder,
-        };
-        Some(FavoriteCard {
-            path,
-            label,
-            icon,
-            file,
-            parent,
-        })
-    }
-    let label_of = |settings: &crate::settings::Settings, path: &Path| {
-        settings
-            .favorite_name(path)
-            .unwrap_or_else(|| favorite_default(&settings.place_names, places, path))
-    };
     let mut loose = Vec::new();
     if settings.favorites.is_none() {
         for path in crate::settings::Settings::default_tiles(places) {
             if !settings.in_tree(&path)
-                && let Some(card) = card(
+                && let Some(card) = home_card(
                     &mut seen,
                     places,
                     path.clone(),
-                    label_of(settings, &path),
+                    home_label(settings, places, &path),
                     false,
                     Vec::new(),
                 )
@@ -633,55 +604,6 @@ pub(in crate::workspace) fn home_favorites(
                 loose.push(FavoriteItem::Card(card));
             }
         }
-    }
-    fn group_items(
-        settings: &crate::settings::Settings,
-        places: &[Place],
-        nodes: &[crate::bookmarks::Bookmark],
-        parent: &[usize],
-        depth: usize,
-        seen: &mut std::collections::HashSet<String>,
-    ) -> Vec<crate::home::FavoriteItem> {
-        use crate::home::{FavoriteCard, FavoriteGroup, FavoriteItem};
-        let mut items = Vec::new();
-        for (index, node) in nodes.iter().enumerate() {
-            let mut id = parent.to_vec();
-            id.push(index);
-            if node.is_group() {
-                items.push(FavoriteItem::Group(FavoriteGroup {
-                    title: Some(crate::bookmarks::label_of(node)),
-                    open: node.open,
-                    depth,
-                    items: group_items(settings, places, &node.children, &id, depth + 1, seen),
-                    id,
-                }));
-            } else if !node.launches() && !node.path.is_empty() {
-                let path = node.path_buf();
-                if !seen.insert(arke_core::path::key(&path)) {
-                    continue;
-                }
-                let label = if node.name.trim().is_empty() {
-                    settings
-                        .favorite_name(&path)
-                        .unwrap_or_else(|| favorite_default(&settings.place_names, places, &path))
-                } else {
-                    node.name.clone()
-                };
-                let icon = match places.iter().find(|p| p.path == path) {
-                    Some(place) => place_icon(place.kind),
-                    None if path.parent().is_none() => Icon::Drive,
-                    None => Icon::Folder,
-                };
-                items.push(FavoriteItem::Card(FavoriteCard {
-                    path,
-                    label,
-                    icon,
-                    file: node.is_file(),
-                    parent: parent.to_vec(),
-                }));
-            }
-        }
-        items
     }
     let tree = settings.bookmarks.clone().unwrap_or_default();
     // Root links join the loose section; root groups are sections of their own,
@@ -694,17 +616,19 @@ pub(in crate::workspace) fn home_favorites(
                 title: Some(crate::bookmarks::label_of(node)),
                 open: node.open,
                 depth: 0,
-                items: group_items(settings, places, &node.children, &id, 1, &mut seen),
+                items: home_group_items(settings, places, &node.children, &id, 1, &mut seen),
                 id,
             });
         } else if !node.launches() && !node.path.is_empty() {
             let path = node.path_buf();
             let label = if node.name.trim().is_empty() {
-                label_of(settings, &path)
+                home_label(settings, places, &path)
             } else {
                 node.name.clone()
             };
-            if let Some(card) = card(&mut seen, places, path, label, node.is_file(), Vec::new()) {
+            if let Some(card) =
+                home_card(&mut seen, places, path, label, node.is_file(), Vec::new())
+            {
                 loose.push(FavoriteItem::Card(card));
             }
         }
@@ -721,6 +645,78 @@ pub(in crate::workspace) fn home_favorites(
     }
     out.extend(groups);
     out
+}
+
+/// A Home card's name without one of its own in the tree.
+fn home_label(settings: &crate::settings::Settings, places: &[Place], path: &Path) -> String {
+    settings
+        .favorite_name(path)
+        .unwrap_or_else(|| favorite_default(&settings.place_names, places, path))
+}
+
+/// One Home card, or `None` when the path already shows on an earlier card.
+fn home_card(
+    seen: &mut std::collections::HashSet<String>,
+    places: &[Place],
+    path: PathBuf,
+    label: String,
+    file: bool,
+    parent: Vec<usize>,
+) -> Option<crate::home::FavoriteCard> {
+    if !seen.insert(arke_core::path::key(&path)) {
+        return None;
+    }
+    let icon = match places.iter().find(|p| p.path == path) {
+        Some(place) => place_icon(place.kind),
+        None if path.parent().is_none() => Icon::Drive,
+        None => Icon::Folder,
+    };
+    Some(crate::home::FavoriteCard {
+        path,
+        label,
+        icon,
+        file,
+        parent,
+    })
+}
+
+/// The cards and nested groups of one favorites group, as Home sections.
+fn home_group_items(
+    settings: &crate::settings::Settings,
+    places: &[Place],
+    nodes: &[crate::bookmarks::Bookmark],
+    parent: &[usize],
+    depth: usize,
+    seen: &mut std::collections::HashSet<String>,
+) -> Vec<crate::home::FavoriteItem> {
+    use crate::home::{FavoriteGroup, FavoriteItem};
+    let mut items = Vec::new();
+    for (index, node) in nodes.iter().enumerate() {
+        let mut id = parent.to_vec();
+        id.push(index);
+        if node.is_group() {
+            items.push(FavoriteItem::Group(FavoriteGroup {
+                title: Some(crate::bookmarks::label_of(node)),
+                open: node.open,
+                depth,
+                items: home_group_items(settings, places, &node.children, &id, depth + 1, seen),
+                id,
+            }));
+        } else if !node.launches() && !node.path.is_empty() {
+            let path = node.path_buf();
+            let label = if node.name.trim().is_empty() {
+                home_label(settings, places, &path)
+            } else {
+                node.name.clone()
+            };
+            if let Some(card) =
+                home_card(seen, places, path, label, node.is_file(), parent.to_vec())
+            {
+                items.push(FavoriteItem::Card(card));
+            }
+        }
+    }
+    items
 }
 
 /// The tile favorites with their names and icons, in order.

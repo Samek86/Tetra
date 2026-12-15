@@ -972,20 +972,22 @@ fn flyout(
 ) -> AnyElement {
     // The anchored layer has no size of its own, so the scrim takes the
     // viewport's, as the other menus' scrims do.
-    let scrim = deferred(anchored().position(gpui::point(px(0.), px(0.))).child(
-        div()
-            .id(scrim_id)
-            .w(viewport.width)
-            .h(viewport.height)
-            .occlude()
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, _: &MouseDownEvent, _, cx| {
-                    cx.stop_propagation();
-                    close(this, cx);
-                }),
-            ),
-    ))
+    let scrim = deferred(
+        anchored().position(gpui::point(px(0.), px(0.))).child(
+            div()
+                .id(scrim_id)
+                .w(viewport.width)
+                .h(viewport.height)
+                .occlude()
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _: &MouseDownEvent, _, cx| {
+                        cx.stop_propagation();
+                        close(this, cx);
+                    }),
+                ),
+        ),
+    )
     .with_priority(1);
     div()
         .child(scrim)

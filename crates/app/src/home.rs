@@ -537,7 +537,7 @@ pub(crate) struct HomePage {
     /// The favorite card being renamed here and its box, for one the sidebar has no
     /// tile or row for (in a group, or a file).
     fav_rename: Option<(PathBuf, Entity<TextInput>)>,
-    _fav_rename: Vec<gpui::Subscription>,
+    fav_rename_subs: Vec<gpui::Subscription>,
     /// The custom icons of the favorites that have one (#274), as the sidebar's tiles show them;
     /// the other cards keep their glyph.
     favorite_images: HashMap<PathBuf, Arc<gpui::RenderImage>>,
@@ -721,7 +721,7 @@ impl HomePage {
             places,
             favorites,
             fav_rename: None,
-            _fav_rename: Vec::new(),
+            fav_rename_subs: Vec::new(),
             favorite_images: HashMap::new(),
             shares,
             names: crate::place_names::Names::new(),
@@ -1347,33 +1347,8 @@ impl HomePage {
             .border_color(theme::line())
             .cursor_pointer()
             .when(!selected, |d| d.hover(|s| s.bg(theme::wash())))
-            .child(match self.favorite_images.get(path) {
-                // The folder's own icon from its desktop.ini, in its own colors.
-                Some(image) => gpui::img(Arc::clone(image))
-                    .size(card_icon())
-                    .flex_none()
-                    .object_fit(gpui::ObjectFit::Contain)
-                    .into_any_element(),
-                None => card_glyph(path, card.icon, card.file, card_icon()),
-            })
-            .child(match renaming {
-                Some(input) => div()
-                    .max_w_full()
-                    .px(theme::s_8())
-                    .child(crate::place_names::rename_box(input))
-                    .into_any_element(),
-                None => div()
-                    .max_w_full()
-                    .px(theme::s_8())
-                    .truncate()
-                    .text_size(theme::fs_13())
-                    .debug_selector({
-                        let label = label.clone();
-                        move || format!("home-favorite {label}")
-                    })
-                    .child(label.clone())
-                    .into_any_element(),
-            })
+            .child(self.quick_card_glyph(card))
+            .child(Self::quick_card_label(label, renaming))
             .tooltip(crate::workspace::tooltip(label.clone()));
         // Files dropped on a folder card go into its folder, as on any folder (the
         // drop policy). A file card takes no drop.
@@ -1427,6 +1402,41 @@ impl HomePage {
             cx,
         );
         self.quick_cell(ix, crate::reorder::draggable(el, dragged), drag, cx)
+    }
+
+    /// A favorite card's glyph: its folder's own icon from desktop.ini when it has
+    /// one, in its own colors, otherwise the folder or file-type glyph.
+    fn quick_card_glyph(&self, card: &FavoriteCard) -> AnyElement {
+        match self.favorite_images.get(&card.path) {
+            Some(image) => gpui::img(Arc::clone(image))
+                .size(card_icon())
+                .flex_none()
+                .object_fit(gpui::ObjectFit::Contain)
+                .into_any_element(),
+            None => card_glyph(&card.path, card.icon, card.file, card_icon()),
+        }
+    }
+
+    /// A favorite card's name, or its rename box while it is being renamed here.
+    fn quick_card_label(label: &str, renaming: Option<Entity<TextInput>>) -> AnyElement {
+        match renaming {
+            Some(input) => div()
+                .max_w_full()
+                .px(theme::s_8())
+                .child(crate::place_names::rename_box(input))
+                .into_any_element(),
+            None => div()
+                .max_w_full()
+                .px(theme::s_8())
+                .truncate()
+                .text_size(theme::fs_13())
+                .debug_selector({
+                    let label = label.to_owned();
+                    move || format!("home-favorite {label}")
+                })
+                .child(label.to_owned())
+                .into_any_element(),
+        }
     }
 
     /// The cell a favorite card sits in, which is what is dragged to reorder the favorites.
@@ -1976,7 +1986,7 @@ impl HomePage {
             input
         });
         let focus = input.read(cx).focus_handle(cx);
-        self._fav_rename = vec![
+        self.fav_rename_subs = vec![
             cx.subscribe_in(
                 &input,
                 window,

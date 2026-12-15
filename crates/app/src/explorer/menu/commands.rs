@@ -348,7 +348,7 @@ impl Explorer {
                     None => self.current_path().map(|path| (PathBuf::from(path), true)),
                 };
                 if let Some((path, is_dir)) = target {
-                    let places = self.places.clone();
+                    let places = std::sync::Arc::clone(&self.places);
                     SettingsStore::global(cx).update(cx, |store, cx| {
                         store.update(
                             |settings| {

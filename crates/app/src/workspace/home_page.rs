@@ -415,16 +415,15 @@ impl Workspace {
             }
             HomeEvent::RenameFavoriteTo { path, name } => {
                 let places = Arc::clone(&self.active_view().read(cx).places);
-                let default = places
-                    .iter()
-                    .find(|place| place.path == *path)
-                    .map(|place| place.label.clone())
-                    .unwrap_or_else(|| {
+                let default = places.iter().find(|place| place.path == *path).map_or_else(
+                    || {
                         path.file_name().map_or_else(
                             || path.display().to_string(),
                             |name| name.to_string_lossy().into_owned(),
                         )
-                    });
+                    },
+                    |place| place.label.clone(),
+                );
                 SettingsStore::global(cx).update(cx, |store, cx| {
                     store.update(
                         |settings| settings.rename_favorite(path, name, &default),
