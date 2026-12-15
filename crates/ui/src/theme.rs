@@ -3069,6 +3069,27 @@ mod tests {
         }
     }
 
+    /// What sits on the accent fill (a filled button's text, the split buttons' arrows) is
+    /// white on the light theme's deep teal and near-black on the dark themes' bright teal,
+    /// where white washed out.
+    #[test]
+    fn on_the_accent_is_white_in_light_and_near_black_in_dark() {
+        assert_eq!(pack(LIGHT.on_signal), 0xffffff);
+        for (name, p) in [("dark", &DARK), ("gray", &GRAY)] {
+            let on = p.on_signal;
+            assert!(
+                on.r.max(on.g).max(on.b) < 0.2,
+                "{name}: on-accent {:06x} is not near-black",
+                pack(on)
+            );
+            assert!(
+                contrast(on, p.signal) >= 4.5,
+                "{name}: on-accent reads {:.2} on the accent",
+                contrast(on, p.signal)
+            );
+        }
+    }
+
     /// A filled control that can't be used is a neutral fill that still shows on the paper, and
     /// the disabled ink on it reads about as it does on the paper (2:1), in every theme.
     #[test]
