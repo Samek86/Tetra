@@ -10,7 +10,7 @@ service name and COM class, so an installed Arke is left alone.
 - Settings and the search index live in `%APPDATA%\Tetra`. The log lives in `%LOCALAPPDATA%\Tetra`.
 - "Start when I sign in to Windows" is a shortcut in your Startup folder, and "Show Tetra in the Start
   menu" one in your Start menu folder. Both are named `Tetra.lnk`.
-- Passwords for SFTP and WebDAV locations go to Windows Credential Manager as `Tetra:<host>`, and
+- Passwords for SFTP, WebDAV and FTP locations go to Windows Credential Manager as `Tetra:<host>`, and
   only when you tick "Remember".
 
 ## The installer
@@ -111,13 +111,13 @@ Tetra contacts `github.com/Samek86/Tetra` to check for new versions: at most onc
 and installs them only when the file's minisign signature verifies against the Tetra key built
 into the app. The exe and installer are not Authenticode-signed.
 
-Tetra also goes online for the network shares, SFTP and WebDAV locations you open yourself.
+Tetra also goes online for the network shares, SFTP, WebDAV and FTP locations you open yourself.
 
 ## Removing Tetra
 
 Settings › About and updates › **Remove Tetra from this PC**. It turns off "Open folders in Tetra" and
 puts the previous folder handler back, removes the search service if you installed it (Windows asks
-for administrator approval for that part), the shortcuts, saved SFTP and WebDAV passwords (only
+for administrator approval for that part), the shortcuts, saved SFTP, WebDAV and FTP passwords (only
 targets named `Tetra:`), the jump list, `%LOCALAPPDATA%\Tetra`, `%APPDATA%\Tetra` (unless you tick
 "Keep my settings") and finally the exe itself, then shows what it removed. `%APPDATA%\Tetra` and
 Tetra's passwords are not touched.
