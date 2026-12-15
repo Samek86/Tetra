@@ -18,18 +18,18 @@ dist=$(cd "$1" && pwd)
 version=${2:-}
 arch=${3:-$(uname -m)}
 here=$(cd "$(dirname "$0")" && pwd)
-app_id=io.github.koimsurai.Arke
+app_id=io.github.samek86.Tetra
 if [ -z "$version" ]; then
-    for tarball in "$dist"/arke-*-linux-"$arch".tar.gz; do
+    for tarball in "$dist"/tetra-*-linux-"$arch".tar.gz; do
         [ -z "$version" ] || {
             echo "smoke-test: more than one tarball for $arch in $dist; name the version" >&2
             exit 2
         }
-        version=${tarball##*/arke-}
+        version=${tarball##*/tetra-}
         version=${version%-linux-"$arch".tar.gz}
     done
 fi
-name="arke-$version-linux-$arch"
+name="tetra-$version-linux-$arch"
 [ -f "$dist/$name.tar.gz" ] || {
     echo "smoke-test: no $name.tar.gz in $dist" >&2
     exit 2
@@ -41,7 +41,7 @@ fail() {
     exit 1
 }
 # The video host is there, and starts (it says how it's used: 2), or can't for want of GStreamer,
-# which the packages only recommend (the loader's 127). Arke runs either way.
+# which the packages only recommend (the loader's 127). Tetra runs either way.
 check_video_host() {
     [ -x "$1" ] || fail "no $1"
     status=0
@@ -52,13 +52,13 @@ check_video_host() {
         *) fail "$1 ended with $status" ;;
     esac
 }
-# `arke --version` starts and names this build.
+# `tetra --version` starts and names this build.
 check_version() {
     out=$("$@" --version) || fail "$* --version failed"
     echo "$out"
     case "$out" in
-        "arke $version" | "arke $version "*) ;;
-        *) fail "$* --version said '$out', not arke $version" ;;
+        "tetra $version" | "tetra $version "*) ;;
+        *) fail "$* --version said '$out', not tetra $version" ;;
     esac
 }
 
@@ -77,28 +77,28 @@ case "$family" in
     deb)
         apt-get update -qq
         DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$dist/$name.deb"
-        marker=deb
+        mtetrar=deb
         ;;
     dnf)
         dnf -y -q install "$dist/$name.rpm"
-        marker=rpm
+        mtetrar=rpm
         ;;
     zypper)
         zypper -n -q --no-gpg-checks install --allow-unsigned-rpm "$dist/$name.rpm"
-        marker=rpm
+        mtetrar=rpm
         ;;
     archlinux)
         pacman -Syu --noconfirm --needed >/dev/null
         pacman -U --noconfirm "$dist/$name.pkg.tar.zst"
-        marker=archlinux
+        mtetrar=archlinux
         ;;
 esac
-check_version arke
-check_video_host /usr/bin/arke-video-host
+check_version tetra
+check_video_host /usr/bin/tetra-video-host
 # Through /usr/sbin where that is a link to /usr/bin (Arch, Fedora).
-[ "$(readlink -f "$(command -v arke)")" = "$(readlink -f /usr/bin/arke)" ] ||
-    fail "arke is $(command -v arke), not /usr/bin/arke"
-[ "$(cat /usr/share/arke/packaged-by)" = "$marker" ] || fail "packaged-by isn't $marker"
+[ "$(readlink -f "$(command -v tetra)")" = "$(readlink -f /usr/bin/tetra)" ] ||
+    fail "tetra is $(command -v tetra), not /usr/bin/tetra"
+[ "$(cat /usr/share/tetra/packaged-by)" = "$mtetrar" ] || fail "packaged-by isn't $mtetrar"
 for file in "/usr/share/applications/$app_id.desktop" \
     "/usr/share/icons/hicolor/256x256/apps/$app_id.png" \
     "/usr/share/icons/hicolor/scalable/apps/$app_id.svg" \
@@ -106,8 +106,8 @@ for file in "/usr/share/applications/$app_id.desktop" \
     "/usr/share/metainfo/$app_id.metainfo.xml"; do
     [ -f "$file" ] || fail "the package has no $file"
 done
-grep -q '^Exec=arke %U$' "/usr/share/applications/$app_id.desktop" ||
-    fail "the package's menu entry doesn't start arke"
+grep -q '^Exec=tetra %U$' "/usr/share/applications/$app_id.desktop" ||
+    fail "the package's menu entry doesn't start tetra"
 
 step "install the tarball for a user"
 # Every desktop has tar and gzip; the smallest container images may not.
@@ -125,24 +125,24 @@ if command -v setpriv >/dev/null 2>&1 && [ "$(id -u)" = 0 ]; then
     chown 65534:65534 "$home"
     as_user() { setpriv --reuid=65534 --regid=65534 --clear-groups env "$@"; }
 fi
-user_env="HOME=$home PATH=/usr/local/bin:/usr/bin:/bin ARKE_BUNDLE_PATH=$dist/$name.tar.gz"
+user_env="HOME=$home PATH=/usr/local/bin:/usr/bin:/bin TETRA_BUNDLE_PATH=$dist/$name.tar.gz"
 # shellcheck disable=SC2086 # the words of user_env are separate on purpose
 as_user $user_env sh "$here/install.sh"
 # Again: an update or repair over the copy that is there.
 # shellcheck disable=SC2086
 as_user $user_env sh "$here/install.sh"
 # shellcheck disable=SC2086
-check_version as_user $user_env "$home/.local/bin/arke"
-[ -x "$home/.local/arke.app/bin/arke" ] || fail "no ~/.local/arke.app/bin/arke"
-check_video_host "$home/.local/arke.app/bin/arke-video-host"
-[ ! -e "$home/.local/arke.app/share/arke/packaged-by" ] || fail "the tarball says it is a package"
+check_version as_user $user_env "$home/.local/bin/tetra"
+[ -x "$home/.local/tetra.app/bin/tetra" ] || fail "no ~/.local/tetra.app/bin/tetra"
+check_video_host "$home/.local/tetra.app/bin/tetra-video-host"
+[ ! -e "$home/.local/tetra.app/share/tetra/packaged-by" ] || fail "the tarball says it is a package"
 entry="$home/.local/share/applications/$app_id.desktop"
-grep -q "^Exec=$home/.local/arke.app/bin/arke %U\$" "$entry" ||
-    fail "the menu entry doesn't start ~/.local/arke.app/bin/arke: $(grep '^Exec=' "$entry")"
+grep -q "^Exec=$home/.local/tetra.app/bin/tetra %U\$" "$entry" ||
+    fail "the menu entry doesn't start ~/.local/tetra.app/bin/tetra: $(grep '^Exec=' "$entry")"
 [ -f "$home/.local/share/icons/hicolor/256x256/apps/$app_id.png" ] || fail "no icon"
 # shellcheck disable=SC2086
 as_user $user_env sh "$here/install.sh" --uninstall
-for gone in "$home/.local/arke.app" "$home/.local/bin/arke" "$entry" \
+for gone in "$home/.local/tetra.app" "$home/.local/bin/tetra" "$entry" \
     "$home/.local/share/icons/hicolor/256x256/apps/$app_id.png"; do
     [ ! -e "$gone" ] || fail "--uninstall left $gone"
 done
@@ -150,12 +150,12 @@ rm -rf "$home"
 
 step "remove the package"
 case "$family" in
-    deb) DEBIAN_FRONTEND=noninteractive apt-get remove -y -qq arke ;;
-    dnf) dnf -y -q remove arke ;;
-    zypper) zypper -n -q remove arke ;;
-    archlinux) pacman -R --noconfirm arke ;;
+    deb) DEBIAN_FRONTEND=noninteractive apt-get remove -y -qq tetra ;;
+    dnf) dnf -y -q remove tetra ;;
+    zypper) zypper -n -q remove tetra ;;
+    archlinux) pacman -R --noconfirm tetra ;;
 esac
-[ ! -e /usr/bin/arke ] || fail "/usr/bin/arke is still there"
-[ ! -e /usr/bin/arke-video-host ] || fail "/usr/bin/arke-video-host is still there"
-[ ! -e /usr/share/arke/packaged-by ] || fail "/usr/share/arke/packaged-by is still there"
+[ ! -e /usr/bin/tetra ] || fail "/usr/bin/tetra is still there"
+[ ! -e /usr/bin/tetra-video-host ] || fail "/usr/bin/tetra-video-host is still there"
+[ ! -e /usr/share/tetra/packaged-by ] || fail "/usr/share/tetra/packaged-by is still there"
 step "passed"

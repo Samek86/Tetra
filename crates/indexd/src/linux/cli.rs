@@ -1,12 +1,12 @@
-//! Command line for the background service on Linux: `arke --indexd <command>`, or the
-//! standalone `arke-indexd <command>` in development.
+//! Command line for the background service on Linux: `tetra --indexd <command>`, or the
+//! standalone `tetra-indexd <command>` in development.
 //!
 //! ```text
-//! arke-indexd install --user <uid>   install, or add a user (root)
-//! arke-indexd uninstall              remove (root)
-//! arke-indexd run                    started by systemd, not by hand
-//! arke-indexd console [--state <dir>] [--runtime <dir>]   run in the foreground (development, root)
-//! arke-indexd unit                   print the systemd unit install writes
+//! tetra-indexd install --user <uid>   install, or add a user (root)
+//! tetra-indexd uninstall              remove (root)
+//! tetra-indexd run                    started by systemd, not by hand
+//! tetra-indexd console [--state <dir>] [--runtime <dir>]   run in the foreground (development, root)
+//! tetra-indexd unit                   print the systemd unit install writes
 //! ```
 
 use std::io::Write as _;
@@ -17,7 +17,7 @@ use super::service::{self, Config, Service};
 use super::{install, server};
 
 fn fail(msg: &str) -> ExitCode {
-    let _ = writeln!(std::io::stderr(), "arke-indexd: {msg}");
+    let _ = writeln!(std::io::stderr(), "tetra-indexd: {msg}");
     log::error!("{msg}");
     ExitCode::FAILURE
 }
@@ -29,11 +29,11 @@ fn value<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
         .map(|w| w[1].as_str())
 }
 
-/// Runs one command. `prefix` is `--indexd` in Arke's own program (written into the unit on
-/// install), `None` for the standalone `arke-indexd`.
+/// Runs one command. `prefix` is `--indexd` in Tetra's own program (written into the unit on
+/// install), `None` for the standalone `tetra-indexd`.
 pub fn run(args: Vec<String>, prefix: Option<&'static str>) -> ExitCode {
     let Some(command) = args.first() else {
-        return fail("usage: arke-indexd install --user <uid> | uninstall | console | unit");
+        return fail("usage: tetra-indexd install --user <uid> | uninstall | console | unit");
     };
     // systemd's journal keeps the time and the program's name.
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info"))
@@ -100,7 +100,7 @@ fn serve(config: Config) -> ExitCode {
             config.socket().display()
         ));
     }
-    // What Arke compares with its own version.
+    // What Tetra compares with its own version.
     if let Err(err) = std::fs::write(config.state.join("version"), env!("CARGO_PKG_VERSION")) {
         log::warn!("can't write the version down: {err}");
     }

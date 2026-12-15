@@ -85,7 +85,7 @@ pub(crate) struct Machine {
     pub(crate) local_appdata: Option<PathBuf>,
     /// The package manager that owns the exe.
     pub(crate) manager: Option<PackageManager>,
-    /// The installer put the exe here (`installer/arke.iss`); its uninstaller removes it.
+    /// The installer put the exe here (`installer/tetra.iss`); its uninstaller removes it.
     pub(crate) setup: bool,
     /// The search service is installed.
     pub(crate) service: bool,
@@ -150,7 +150,7 @@ impl Machine {
     }
 }
 
-/// The installer's entry in Settings > Apps (`AppId` in `installer/arke.iss`).
+/// The installer's entry in Settings > Apps (`AppId` in `installer/tetra.iss`).
 const SETUP_UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{6A1D4E83-0C57-4B92-A8F3-19E2C7D45B60}_is1";
 
 /// Other copies of Arke this user has: installed by the installer (for this user or for all

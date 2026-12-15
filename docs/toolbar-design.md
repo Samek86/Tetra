@@ -91,4 +91,4 @@ T1은 설정 스키마를 바꾸지 않는다. `pane_bar_order` 와 `pane_bar_hi
 | T2 | 레이아웃 편집기로 추가·제거·순서·구분선, `pane_bar_*` 이전 |
 | T3 | 새 텍스트 파일, 속성, 경로 복사, 터미널, 칸 닫기, 숨김 파일, 열기 대상 |
 
-라이선스: Maguro 코드는 복사하지 않았다. `LICENSE`, `THIRD_PARTY_NOTICES.md`, `THIRD_PARTY_LICENSES.md` 와 Arke 고지는 유지한다.
+라이선스: Maguro 코드는 복사하지 않았다. `LICENSE`, `THIRD_PARTY_NOTICES.md`, `THIRD_PARTY_LICENSES.md` 와 Tetra 고지는 유지한다.

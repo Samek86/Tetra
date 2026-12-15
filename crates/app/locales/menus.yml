@@ -221,9 +221,9 @@ menu.set_background:
   pt-BR: Definir como plano de fundo do Tetra
   ja: Tetra の背景に設定
   ru: Сделать фоном Tetra
-  fr: Définir comme arrière-plan d'Tetra
+  fr: Définir comme arrière-plan de Tetra
   ko: Tetra 배경으로 설정
-  th: ตั้งเป็นพื้นหลังของ Arke
+  th: ตั้งเป็นพื้นหลังของ Tetra
 menu.import_settings:
   en: Import as Tetra settings
   zh-TW: 匯入 Tetra 設定
@@ -233,9 +233,9 @@ menu.import_settings:
   pt-BR: Importar como configurações do Tetra
   ja: Tetra の設定としてインポート
   ru: Импортировать как параметры Tetra
-  fr: Importer comme paramètres d'Tetra
+  fr: Importer comme paramètres de Tetra
   ko: Tetra 설정으로 가져오기
-  th: นำเข้าเป็นการตั้งค่าของ Arke
+  th: นำเข้าเป็นการตั้งค่าของ Tetra
 openwith.title:
   en: Open with
   zh-TW: 「以…開啟」的程式
@@ -1168,7 +1168,7 @@ tray.takeover:
   ru: Открывать папки в Tetra
   fr: Ouvrir les dossiers dans Tetra
   ko: Tetra에서 폴더 열기
-  th: เปิดโฟลเดอร์ใน Arke
+  th: เปิดโฟลเดอร์ใน Tetra
 tray.quit:
   en: Quit Tetra
   zh-TW: 結束 Tetra
@@ -1180,7 +1180,7 @@ tray.quit:
   ru: Выйти из Tetra
   fr: Quitter Tetra
   ko: Tetra 종료
-  th: ออกจาก Arke
+  th: ออกจาก Tetra
 tray.update:
   en: Update to Tetra %{version}
   zh-TW: 更新到 Tetra %{version}
@@ -1192,7 +1192,7 @@ tray.update:
   ru: Обновить до Tetra %{version}
   fr: Mettre à jour vers Tetra %{version}
   ko: Tetra %{version}(으)로 업데이트
-  th: อัปเดตเป็น Arke %{version}
+  th: อัปเดตเป็น Tetra %{version}
 menu.host_blocked:
   en: The Windows menu was blocked (usually by antivirus)
   zh-TW: Windows 選單遭到封鎖（通常是防毒軟體）

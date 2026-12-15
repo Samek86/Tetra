@@ -230,15 +230,10 @@ pub(crate) const ARCH_SUFFIX: &str = if cfg!(target_arch = "aarch64") {
     ""
 };
 
-/// The name before `-<version>` in a release asset ending in `suffix`: Tetra's own assets on
-/// Windows (`tetra-<version>.exe`, `tetra-<version>-arm64-setup.exe`), Arke's tarball on Linux
-/// (`arke-<version>-linux-x86_64.tar.gz`), which is the name the Linux packaging gives it.
-fn asset_prefix(suffix: &str) -> &'static str {
-    if suffix.ends_with(TARBALL_EXTENSION) {
-        "arke"
-    } else {
-        "tetra"
-    }
+/// The name before `-<version>` in a release asset: Tetra's own, on every platform
+/// (`tetra-<version>.exe`, `tetra-<version>-linux-x86_64.tar.gz`).
+fn asset_prefix(_suffix: &str) -> &'static str {
+    "tetra"
 }
 
 /// Whether `name` is the release asset for `version` that ends in `suffix` (what follows
@@ -256,10 +251,10 @@ fn is_exe_for(name: &str, version: &str, suffix: &str) -> bool {
 const TARBALL_EXTENSION: &str = ".tar.gz";
 
 /// The program inside a release tarball (`packaging/linux/bundle.sh` lays it out).
-const TARBALL_PROGRAM: &str = "arke.app/bin/arke";
+const TARBALL_PROGRAM: &str = "tetra.app/bin/tetra";
 
 /// The video host inside a release tarball, which goes beside the program (`video_host.rs`).
-const TARBALL_VIDEO_HOST: &str = "arke.app/bin/arke-video-host";
+const TARBALL_VIDEO_HOST: &str = "tetra.app/bin/tetra-video-host";
 
 /// Whether a downloaded update is a release tarball rather than the program itself.
 pub(crate) fn is_tarball(path: &Path) -> bool {
@@ -277,7 +272,7 @@ fn is_published_x64(name: &str, _version: &str) -> bool {
     name.eq_ignore_ascii_case(PUBLISHED_EXE)
 }
 
-/// Added to the asset name for the installer (`installer/arke.iss`): `tetra-<version>-setup.exe`,
+/// Added to the asset name for the installer (`installer/tetra.iss`): `tetra-<version>-setup.exe`,
 /// `tetra-<version>-arm64-setup.exe`.
 const SETUP_SUFFIX: &str = "-setup";
 
@@ -661,8 +656,8 @@ fn asset_extension(name: &str) -> &'static str {
     }
 }
 
-/// Where `target` downloads to until it is complete: `arke-0.5.0.part` for `arke-0.5.0.exe`,
-/// `arke-0.5.0-linux-x86_64.part` for `arke-0.5.0-linux-x86_64.tar.gz`.
+/// Where `target` downloads to until it is complete: `tetra-0.5.0.part` for `tetra-0.5.0.exe`,
+/// `tetra-0.5.0-linux-x86_64.part` for `tetra-0.5.0-linux-x86_64.tar.gz`.
 fn part_path(target: &Path) -> PathBuf {
     let name = target
         .file_name()
@@ -972,8 +967,8 @@ fn swap_in(new_exe: &Path, exe: &Path) -> Result<(), UpdateError> {
 /// the same protocol. A host running meanwhile keeps the file it started from. A tarball without
 /// one leaves things as they are, and a failure costs only videos (logged).
 fn swap_in_video_host(tarball: &Path, exe: &Path) {
-    let host = exe.with_file_name("arke-video-host");
-    let staged = exe.with_file_name("arke-video-host.new");
+    let host = exe.with_file_name("tetra-video-host");
+    let staged = exe.with_file_name("tetra-video-host.new");
     let placed = extract_program(tarball, TARBALL_VIDEO_HOST, &staged)
         .and_then(|()| std::fs::rename(&staged, &host));
     match placed {
@@ -990,7 +985,7 @@ fn extract_program(tarball: &Path, member: &str, to: &Path) -> std::io::Result<(
     let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(file));
     for entry in archive.entries()? {
         let mut entry = entry?;
-        // `tar` run as `tar -C dir -czf x .` names it `./arke.app/bin/arke`.
+        // `tar` run as `tar -C dir -czf x .` names it `./tetra.app/bin/tetra`.
         let is_program = entry.header().entry_type().is_file()
             && entry
                 .path()?
@@ -1161,14 +1156,14 @@ pub(crate) enum PackageManager {
     Dnf,
     /// An `.rpm` on openSUSE
     Zypper,
-    /// An Arch Linux package (`.pkg.tar.zst`, or the AUR's `arke-bin`)
+    /// An Arch Linux package (`.pkg.tar.zst`, or the AUR's `tetra-bin`)
     Pacman,
     /// A Nix package in a user's profile (`nix profile`, NixOS or Nix elsewhere): its program is
     /// in the read-only Nix store
     Nix,
     /// A Nix package of NixOS's system configuration
     NixOs,
-    /// The AUR's `arke-bin`, which an AUR helper updates
+    /// The AUR's `tetra-bin`, which an AUR helper updates
     Aur,
 }
 
@@ -1192,11 +1187,11 @@ impl PackageManager {
         match self {
             Self::Scoop => "scoop update tetra",
             Self::Winget => "winget upgrade Samek86.Tetra",
-            Self::Apt => "sudo apt install --only-upgrade arke",
-            Self::Dnf => "sudo dnf upgrade arke",
-            Self::Zypper => "sudo zypper update arke",
+            Self::Apt => "sudo apt install --only-upgrade tetra",
+            Self::Dnf => "sudo dnf upgrade tetra",
+            Self::Zypper => "sudo zypper update tetra",
             Self::Pacman => "sudo pacman -Syu",
-            Self::Nix => "nix profile upgrade arke",
+            Self::Nix => "nix profile upgrade tetra",
             Self::NixOs => "sudo nixos-rebuild switch --upgrade",
             // The usual AUR helpers (yay, paru) take pacman's options.
             Self::Aur => "yay -Syu",
@@ -1212,13 +1207,13 @@ impl PackageManager {
         match self {
             Self::Scoop => "scoop uninstall tetra",
             Self::Winget => "winget uninstall Samek86.Tetra",
-            Self::Apt => "sudo apt remove arke",
-            Self::Dnf => "sudo dnf remove arke",
-            Self::Zypper => "sudo zypper remove arke",
-            Self::Pacman => "sudo pacman -R arke",
-            Self::Nix => "nix profile remove arke",
+            Self::Apt => "sudo apt remove tetra",
+            Self::Dnf => "sudo dnf remove tetra",
+            Self::Zypper => "sudo zypper remove tetra",
+            Self::Pacman => "sudo pacman -R tetra",
+            Self::Nix => "nix profile remove tetra",
             Self::NixOs => "sudo nixos-rebuild switch",
-            Self::Aur => "sudo pacman -R arke-bin",
+            Self::Aur => "sudo pacman -R tetra-bin",
         }
     }
 }
@@ -1250,48 +1245,6 @@ pub(crate) fn package_manager() -> Option<PackageManager> {
     })
 }
 
-/// Arke's own package repositories (github.com/Koimsurai/arke-packages): how to add them.
-pub(crate) const REPOSITORY_URL: &str = "https://github.com/Koimsurai/arke-packages#readme";
-
-/// Whether this Arke is one of its releases' own packages, installed with no Arke package
-/// repository set up: its package manager then never sees a new version. A distribution's own
-/// package (built with `ARKE_PACKAGED_BY`) comes from that distribution's repository. Cached.
-pub(crate) fn repository_missing() -> bool {
-    static MISSING: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *MISSING.get_or_init(|| {
-        PACKAGED_BY.is_none()
-            && package_manager().is_some_and(|manager| !has_repository(manager, Path::new("/")))
-    })
-}
-
-/// Whether `manager`'s configuration under `root` names Arke's package repositories, as their
-/// instructions add them. `true` for a manager they don't serve.
-fn has_repository(manager: PackageManager, root: &Path) -> bool {
-    let names = |file: &Path| {
-        std::fs::read_to_string(file).is_ok_and(|text| text.contains("arke-packages"))
-    };
-    let any_in = |dir: &str| {
-        std::fs::read_dir(root.join(dir))
-            .into_iter()
-            .flatten()
-            .flatten()
-            .any(|entry| names(&entry.path()))
-    };
-    match manager {
-        PackageManager::Apt => {
-            any_in("etc/apt/sources.list.d") || names(&root.join("etc/apt/sources.list"))
-        }
-        PackageManager::Dnf => any_in("etc/yum.repos.d"),
-        PackageManager::Zypper => any_in("etc/zypp/repos.d"),
-        PackageManager::Pacman => names(&root.join("etc/pacman.conf")),
-        PackageManager::Scoop
-        | PackageManager::Winget
-        | PackageManager::Nix
-        | PackageManager::NixOs
-        | PackageManager::Aur => true,
-    }
-}
-
 /// The user's Nix profiles under `home`, where `nix profile` (and `nix-env`) install.
 fn nix_profiles(home: Option<&Path>) -> Vec<PathBuf> {
     let Some(home) = home else {
@@ -1308,7 +1261,7 @@ fn nix_profiles(home: Option<&Path>) -> Vec<PathBuf> {
 fn nix_install(exe: &Path, nixos: bool, profiles: &[PathBuf]) -> PackageManager {
     let exe = std::fs::canonicalize(exe).unwrap_or_else(|_| exe.to_path_buf());
     let in_profile = profiles.iter().any(|profile| {
-        std::fs::canonicalize(profile.join("bin/arke")).is_ok_and(|program| program == exe)
+        std::fs::canonicalize(profile.join("bin/tetra")).is_ok_and(|program| program == exe)
     });
     if nixos && !in_profile {
         PackageManager::NixOs
@@ -1317,16 +1270,16 @@ fn nix_install(exe: &Path, nixos: bool, profiles: &[PathBuf]) -> PackageManager 
     }
 }
 
-/// Set when Arke is compiled for a distribution's own package (`ARKE_PACKAGED_BY=rpm cargo build
+/// Set when Arke is compiled for a distribution's own package (`TETRA_PACKAGED_BY=rpm cargo build
 /// ...`): its updates come from that package manager, never from Arke. The packages Arke's
 /// releases have carry the same program as the tarball and say so with [`PACKAGED_BY_FILE`]
 /// instead. One of the words [`package_manager_named`] reads.
-const PACKAGED_BY: Option<&str> = option_env!("ARKE_PACKAGED_BY");
+const PACKAGED_BY: Option<&str> = option_env!("TETRA_PACKAGED_BY");
 
 /// The file a package puts next to its program's `share` folder to name its kind
-/// (`/usr/share/arke/packaged-by` for `/usr/bin/arke`; `packaging/linux/nfpm.yaml` writes it).
+/// (`/usr/share/tetra/packaged-by` for `/usr/bin/tetra`; `packaging/linux/nfpm.yaml` writes it).
 /// A tarball install has none and updates itself.
-const PACKAGED_BY_FILE: &str = "share/arke/packaged-by";
+const PACKAGED_BY_FILE: &str = "share/tetra/packaged-by";
 
 /// The package manager for `exe` on Linux: the one Arke was compiled for (`built`), else the one
 /// named in the [`PACKAGED_BY_FILE`] of its prefix. `zypper` tells openSUSE's `.rpm` from
@@ -1650,7 +1603,7 @@ fn run_setup(exe: &Path, cx: &mut App) {
     .detach();
 }
 
-/// The installer's flags for an update: no wizard, no questions (`installer/arke.iss`).
+/// The installer's flags for an update: no wizard, no questions (`installer/tetra.iss`).
 pub(crate) const SETUP_SILENT: [&str; 3] = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"];
 /// With [`SETUP_SILENT`] for a per-user install: no RedirectionGuard. Inno Setup would pass it on
 /// to the Tetra it starts, which then couldn't open junctions a standard user made (#406), and a
@@ -2098,7 +2051,7 @@ mod tests {
             entry(
                 "v0.6.2-rc.1",
                 "&lt;a href=&quot;https://github.com/o/r/releases/download/v0.6.2-rc.1/\
-                 arke-0.6.2-rc.1-linux-x86_64.tar.gz&quot;&gt;tar.gz&lt;/a&gt;"
+                 tetra-0.6.2-rc.1-linux-x86_64.tar.gz&quot;&gt;tar.gz&lt;/a&gt;"
             ),
             entry("v0.6.1", notes),
         );
@@ -2107,8 +2060,8 @@ mod tests {
         assert_eq!(
             (tarball.exe_name.as_str(), tarball.sig_url.as_str()),
             (
-                "arke-0.6.2-rc.1-linux-x86_64.tar.gz",
-                "https://github.com/o/r/releases/download/v0.6.2-rc.1/arke-0.6.2-rc.1-linux-x86_64.tar.gz.minisig"
+                "tetra-0.6.2-rc.1-linux-x86_64.tar.gz",
+                "https://github.com/o/r/releases/download/v0.6.2-rc.1/tetra-0.6.2-rc.1-linux-x86_64.tar.gz.minisig"
             )
         );
         assert!(pick_from_feed_for(&feed, "o/r", Channel::Stable, &v("0.6.1"), ".exe").is_none());
@@ -2220,7 +2173,8 @@ mod tests {
     fn live_download_through_a_proxy() {
         let proxy = std::env::var("ARKE_TEST_PROXY").expect("ARKE_TEST_PROXY=host:port");
         crate::update_route::set(&proxy);
-        let url = "https://github.com/Koimsurai/Arke/releases/download/v0.8.1/arke-0.8.1-setup.exe";
+        let url =
+            "https://github.com/Koimsurai/Arke/releases/download/v0.8.1/arke-0.8.1-setup.exe";
         let tmp_dir = tempfile::tempdir().unwrap();
         let path = tmp_dir.path().join("arke-live-route.exe");
         let mut file = std::fs::OpenOptions::new()
@@ -2385,7 +2339,7 @@ mod tests {
         );
         let linux = "-linux-x86_64.tar.gz";
         assert_eq!(
-            at("arke-0.4.0-rc.2-linux-x86_64.tar.gz", linux),
+            at("tetra-0.4.0-rc.2-linux-x86_64.tar.gz", linux),
             Some((0, 4, 0))
         );
         // Another copy's kind of download isn't this one's.
@@ -2394,8 +2348,8 @@ mod tests {
         assert_eq!(at("tetra-0.4.0.exe", "-setup.exe"), None);
         assert_eq!(at("tetra-0.4.0.part", ".exe"), None);
         assert_eq!(at("notes.txt", ".exe"), None);
-        assert_eq!(at("arke-0.4.0-linux-aarch64.tar.gz", linux), None);
-        assert_eq!(at("arke-0.4.0-linux-x86_64.tar.gz", ".exe"), None);
+        assert_eq!(at("tetra-0.4.0-linux-aarch64.tar.gz", linux), None);
+        assert_eq!(at("tetra-0.4.0-linux-x86_64.tar.gz", ".exe"), None);
     }
 
     /// Each system updates from its own kind of file: Linux from the tarball for its processor.
@@ -2406,7 +2360,7 @@ mod tests {
             // As a whole name: the x64 exe's suffix is `.exe` alone, which Path reads as a hidden
             // name without an extension.
             assert_eq!(
-                Path::new(&format!("arke-0.14.0{suffix}")).extension(),
+                Path::new(&format!("tetra-0.14.0{suffix}")).extension(),
                 Some("exe".as_ref()),
                 "{suffix}"
             );
@@ -2423,11 +2377,11 @@ mod tests {
         let json = r#"[
           {"tag_name":"v0.14.0","draft":false,"body":"","html_url":"p",
            "assets":[{"name":"tetra-0.14.0.exe","browser_download_url":"https://github.com/x","size":1},
-                     {"name":"arke-0.14.0-linux-aarch64.tar.gz","browser_download_url":"https://github.com/a","size":2},
-                     {"name":"arke-0.14.0-linux-x86_64.tar.gz","browser_download_url":"https://github.com/t","size":3},
-                     {"name":"arke-0.14.0-linux-x86_64.tar.gz.sha256","browser_download_url":"https://github.com/ts"},
-                     {"name":"arke-0.14.0-linux-x86_64.tar.gz.minisig","browser_download_url":"https://github.com/t.minisig"},
-                     {"name":"arke-0.14.0-linux-x86_64.deb","browser_download_url":"https://github.com/d","size":4}]}
+                     {"name":"tetra-0.14.0-linux-aarch64.tar.gz","browser_download_url":"https://github.com/a","size":2},
+                     {"name":"tetra-0.14.0-linux-x86_64.tar.gz","browser_download_url":"https://github.com/t","size":3},
+                     {"name":"tetra-0.14.0-linux-x86_64.tar.gz.sha256","browser_download_url":"https://github.com/ts"},
+                     {"name":"tetra-0.14.0-linux-x86_64.tar.gz.minisig","browser_download_url":"https://github.com/t.minisig"},
+                     {"name":"tetra-0.14.0-linux-x86_64.deb","browser_download_url":"https://github.com/d","size":4}]}
         ]"#;
         let tarball =
             pick_for(json, Channel::Stable, &v("0.13.0"), "-linux-x86_64.tar.gz").unwrap();
@@ -2455,9 +2409,9 @@ mod tests {
             )
             .is_none()
         );
-        assert!(is_tarball(Path::new("/u/arke-0.14.0-linux-x86_64.tar.gz")));
-        assert!(!is_tarball(Path::new(r"C:\u\arke-0.14.0.exe")));
-        assert!(!is_setup(Path::new("/u/arke-0.14.0-linux-x86_64.tar.gz")));
+        assert!(is_tarball(Path::new("/u/tetra-0.14.0-linux-x86_64.tar.gz")));
+        assert!(!is_tarball(Path::new(r"C:\u\tetra-0.14.0.exe")));
+        assert!(!is_setup(Path::new("/u/tetra-0.14.0-linux-x86_64.tar.gz")));
     }
 
     /// A Linux copy that a distribution package put in place leaves updates to the package
@@ -2498,7 +2452,7 @@ mod tests {
         // In the Nix store: read-only, so Nix's even with no file saying so.
         assert_eq!(
             packaged_by(
-                Path::new("/nix/store/0abc-arke-0.13.0/bin/arke"),
+                Path::new("/nix/store/0abc-tetra-0.13.0/bin/arke"),
                 None,
                 false
             ),
@@ -2508,61 +2462,6 @@ mod tests {
             packaged_by(&elsewhere, Some("nix"), false),
             Some(PackageManager::Nix)
         );
-    }
-
-    /// Arke's repositories are found where their instructions put them, for each package manager.
-    #[test]
-    fn a_set_up_repository_is_found() {
-        let tmp_dir = tempfile::tempdir().unwrap();
-        let root = tmp_dir.path();
-        let managers = [
-            PackageManager::Apt,
-            PackageManager::Dnf,
-            PackageManager::Zypper,
-            PackageManager::Pacman,
-        ];
-        for manager in managers {
-            assert!(
-                !has_repository(manager, root),
-                "{manager:?} with nothing set up"
-            );
-        }
-        let write = |file: &str, text: &str| {
-            let path = root.join(file);
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(path, text).unwrap();
-        };
-        write(
-            "etc/pacman.conf",
-            "[core]\nInclude = /etc/pacman.d/mirrorlist\n",
-        );
-        write(
-            "etc/apt/sources.list.d/debian.sources",
-            "URIs: http://deb.debian.org/debian\n",
-        );
-        assert!(!has_repository(PackageManager::Pacman, root));
-        assert!(!has_repository(PackageManager::Apt, root));
-        let site = "https://koimsurai.github.io/arke-packages";
-        write(
-            "etc/apt/sources.list.d/arke.sources",
-            &format!("URIs: {site}/deb\n"),
-        );
-        write(
-            "etc/yum.repos.d/arke-rc.repo",
-            &format!("baseurl={site}/rpm/rc\n"),
-        );
-        write(
-            "etc/zypp/repos.d/arke-rc.repo",
-            &format!("baseurl={site}/rpm/rc\n"),
-        );
-        write(
-            "etc/pacman.conf",
-            &format!("[arke]\nServer = {site}/arch/rc/$arch\n"),
-        );
-        for manager in managers {
-            assert!(has_repository(manager, root), "{manager:?} set up");
-        }
-        assert!(has_repository(PackageManager::Nix, root));
     }
 
     /// On NixOS an Arke from the store is the system configuration's, unless a user's profile
@@ -2580,7 +2479,7 @@ mod tests {
         assert_eq!(nix_install(&exe, true, &profiles), PackageManager::NixOs);
         assert_eq!(nix_install(&exe, false, &profiles), PackageManager::Nix);
         std::fs::create_dir_all(profile.join("bin")).unwrap();
-        std::os::unix::fs::symlink(&exe, profile.join("bin/arke")).unwrap();
+        std::os::unix::fs::symlink(&exe, profile.join("bin/tetra")).unwrap();
         assert_eq!(nix_install(&exe, true, &profiles), PackageManager::Nix);
         assert_eq!(nix_profiles(None), Vec::<PathBuf>::new());
     }
@@ -2591,15 +2490,15 @@ mod tests {
     fn swaps_in_the_program_of_a_release_tarball() {
         let tmp_dir = tempfile::tempdir().unwrap();
         let dir = tmp_dir.path().to_path_buf();
-        let tarball = dir.join("arke-0.14.0-linux-x86_64.tar.gz");
+        let tarball = dir.join("tetra-0.14.0-linux-x86_64.tar.gz");
         {
             let file = std::fs::File::create(&tarball).unwrap();
             let gz = flate2::write::GzEncoder::new(file, flate2::Compression::fast());
             let mut builder = tar::Builder::new(gz);
             for (path, data) in [
-                ("./arke.app/share/doc/arke/LICENSE", &b"license"[..]),
-                ("./arke.app/bin/arke", &b"new program"[..]),
-                ("./arke.app/bin/arke-video-host", &b"new host"[..]),
+                ("./tetra.app/share/doc/tetra/LICENSE", &b"license"[..]),
+                ("./tetra.app/bin/tetra", &b"new program"[..]),
+                ("./tetra.app/bin/tetra-video-host", &b"new host"[..]),
             ] {
                 let mut header = tar::Header::new_gnu();
                 header.set_size(data.len() as u64);
@@ -2610,14 +2509,14 @@ mod tests {
             builder.into_inner().unwrap().finish().unwrap();
         }
         let exe = dir.join("arke");
-        let host = dir.join("arke-video-host");
+        let host = dir.join("tetra-video-host");
         std::fs::write(&exe, b"old program").unwrap();
         std::fs::write(&host, b"old host").unwrap();
         swap_in(&tarball, &exe).unwrap();
         assert_eq!(std::fs::read(&exe).unwrap(), b"new program");
         assert_eq!(std::fs::read(old_path(&exe)).unwrap(), b"old program");
         assert_eq!(std::fs::read(&host).unwrap(), b"new host");
-        assert!(!dir.join("arke-video-host.new").exists());
+        assert!(!dir.join("tetra-video-host.new").exists());
         // The download goes once it is in (`install`), not here.
         assert!(tarball.exists());
         #[cfg(unix)]
@@ -2629,7 +2528,7 @@ mod tests {
             }
         }
         // A tarball without the program changes nothing.
-        let empty = dir.join("arke-0.15.0-linux-x86_64.tar.gz");
+        let empty = dir.join("tetra-0.15.0-linux-x86_64.tar.gz");
         {
             let file = std::fs::File::create(&empty).unwrap();
             let gz = flate2::write::GzEncoder::new(file, flate2::Compression::fast());
@@ -2651,12 +2550,12 @@ mod tests {
     fn a_download_continues_from_a_part_file_named_after_it() {
         let dir = Path::new("/u");
         assert_eq!(
-            part_path(&dir.join("arke-0.5.0.exe")),
-            dir.join("arke-0.5.0.part")
+            part_path(&dir.join("tetra-0.5.0.exe")),
+            dir.join("tetra-0.5.0.part")
         );
         assert_eq!(
-            part_path(&dir.join("arke-0.5.0-linux-x86_64.tar.gz")),
-            dir.join("arke-0.5.0-linux-x86_64.part")
+            part_path(&dir.join("tetra-0.5.0-linux-x86_64.tar.gz")),
+            dir.join("tetra-0.5.0-linux-x86_64.part")
         );
     }
 
@@ -2699,17 +2598,17 @@ mod tests {
         // The same for Linux's tarballs.
         let linux = "-linux-x86_64.tar.gz";
         for name in [
-            "arke-0.5.0-linux-x86_64.tar.gz",
-            "arke-0.5.0-linux-x86_64.tar.gz.minisig",
-            "arke-0.3.0-linux-x86_64.tar.gz.minisig",
-            "arke-0.6.0-linux-x86_64.part",
-            "arke-0.3.0-linux-x86_64.part",
+            "tetra-0.5.0-linux-x86_64.tar.gz",
+            "tetra-0.5.0-linux-x86_64.tar.gz.minisig",
+            "tetra-0.3.0-linux-x86_64.tar.gz.minisig",
+            "tetra-0.6.0-linux-x86_64.part",
+            "tetra-0.3.0-linux-x86_64.part",
         ] {
             std::fs::write(dir.join(name), b"x").unwrap();
         }
         assert_eq!(
             keep_pending(&dir, &v("0.4.0"), linux),
-            Some(dir.join("arke-0.5.0-linux-x86_64.tar.gz"))
+            Some(dir.join("tetra-0.5.0-linux-x86_64.tar.gz"))
         );
         let mut left: Vec<String> = std::fs::read_dir(&dir)
             .unwrap()
@@ -2719,9 +2618,9 @@ mod tests {
         assert_eq!(
             left,
             [
-                "arke-0.5.0-linux-x86_64.tar.gz",
-                "arke-0.5.0-linux-x86_64.tar.gz.minisig",
-                "arke-0.6.0-linux-x86_64.part"
+                "tetra-0.5.0-linux-x86_64.tar.gz",
+                "tetra-0.5.0-linux-x86_64.tar.gz.minisig",
+                "tetra-0.6.0-linux-x86_64.part"
             ]
         );
     }
@@ -2790,9 +2689,9 @@ mod tests {
         );
         assert!(check_download_with(&setup, "-setup.exe", &verify).is_ok());
         let tarball = signed(
-            "arke-0.9.0-linux-x86_64.tar.gz",
+            "tetra-0.9.0-linux-x86_64.tar.gz",
             b"tarball",
-            ("arke-0.9.0-linux-x86_64.tar.gz", "0.9.0"),
+            ("tetra-0.9.0-linux-x86_64.tar.gz", "0.9.0"),
         );
         assert!(check_download_with(&tarball, "-linux-x86_64.tar.gz", &verify).is_ok());
 

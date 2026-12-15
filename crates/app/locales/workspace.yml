@@ -2472,7 +2472,7 @@ cmd.global_search:
   ru: Вывести Tetra на передний план и искать на этом компьютере
   fr: Mettre Tetra au premier plan et rechercher dans ce PC
   ko: Tetra를 앞으로 가져와 내 PC 검색
-  th: นำ Arke มาด้านหน้าและค้นหาพีซีเครื่องนี้
+  th: นำ Tetra มาด้านหน้าและค้นหาพีซีเครื่องนี้
 cmd.open_clipboard_path:
   en: Open clipboard path
   zh-TW: 開啟剪貼簿路徑

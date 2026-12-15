@@ -8,9 +8,9 @@
 //! - `crates/app/assets/brand/tetra.ico`: the exe icon (taskbar, title bar, Explorer), multi-size
 //! - `crates/app/assets/brand/tetra-32.png`: the sidebar mark (16 px at 2x, small design)
 //! - `crates/app/assets/brand/tetra-96.png`: the About page mark (48 px at 2x)
-//! - `installer/wizard-*.bmp`: the installer's images (`installer/arke.iss`) at 100%-200% scaling,
+//! - `installer/wizard-*.bmp`: the installer's images (`installer/tetra.iss`) at 100%-200% scaling,
 //!   32-bit with transparency so the wizard's light and dark backgrounds show through
-//! - `packaging/linux/icons/arke-<size>.png`: the Linux tarball's and packages' icons
+//! - `packaging/linux/icons/tetra-<size>.png`: the Linux tarball's and packages' icons
 //!
 //! The outputs are committed; rerun only after changing the SVGs.
 
@@ -99,18 +99,18 @@ fn main() {
 }
 
 /// The icon theme sizes of the Linux tarball and packages (`packaging/linux/bundle.sh`), next to
-/// the scalable `arke.svg`; the same sizes Arke's own menu entry writes
+/// the scalable `tetra.svg`; the same sizes Tetra's own menu entry writes
 /// (`arke_platform::linux::desktop_entry::ICON_SIZES`).
 const LINUX_ICON_SIZES: [u32; 3] = [48, 128, 256];
 
-/// `packaging/linux/icons/arke-<size>.png`.
+/// `packaging/linux/icons/tetra-<size>.png`.
 fn linux_icons(tree: &usvg::Tree) {
     let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packaging/linux/icons");
     std::fs::create_dir_all(&out).expect("create packaging/linux/icons/");
     for size in LINUX_ICON_SIZES {
         let png = render(tree, size);
         let image = ico::IconImage::from_rgba_data(size, size, straight_rgba(&png));
-        let file = std::fs::File::create(out.join(format!("arke-{size}.png"))).expect("write PNG");
+        let file = std::fs::File::create(out.join(format!("tetra-{size}.png"))).expect("write PNG");
         image.write_png(file).expect("write PNG");
     }
 }

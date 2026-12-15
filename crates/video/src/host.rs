@@ -1,5 +1,5 @@
 //! The host's side: plays what Arke asks, one video at a time, with a [`Player`] (Media
-//! Foundation's on Windows, GStreamer's in `arke-video-host` on Linux, a fake one in tests), and
+//! Foundation's on Windows, GStreamer's in `tetra-video-host` on Linux, a fake one in tests), and
 //! reports what happens. It reads commands from its input until Arke closes it, or until it has
 //! had nothing open for the idle time it is given.
 

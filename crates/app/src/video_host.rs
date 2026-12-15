@@ -7,11 +7,11 @@
 //!   into a ring of textures shared with Arke, which GPUI draws as a surface
 //!   (`gpui::SharedTexture`). Decoders Windows picks (Store codec extensions, codec packs) never
 //!   load into Arke.
-//! - Linux: `arke-video-host`, a program of its own next to `arke` (`crates/video-host`), plays
+//! - Linux: `tetra-video-host`, a program of its own next to `tetra` (`crates/video-host`), plays
 //!   with GStreamer and its sound sink; each new frame is copied into a ring of NV12 pictures in
 //!   shared memory (`arke_video::ring`), whose descriptor comes over the host's output, a socket,
 //!   with the `opened` report. GPUI draws it as a surface too (`gpui::SharedFrames`,
-//!   `platform/linux/video.rs`). Arke itself never links GStreamer, so it starts where it isn't
+//!   `platform/linux/video.rs`). Tetra itself never links GStreamer, so it starts where it isn't
 //!   installed: without the program, or when it can't start for want of GStreamer, Quick Look
 //!   shows videos as it does without a player ([`available`]).
 //!
@@ -66,7 +66,7 @@ const SPAWN_COOLDOWN: Duration = Duration::from_secs(60);
 const CLOSE_WAIT: Duration = Duration::from_secs(2);
 /// Linux's host program, next to Arke's.
 #[cfg(target_os = "linux")]
-const HOST_PROGRAM: &str = "arke-video-host";
+const HOST_PROGRAM: &str = "tetra-video-host";
 
 // ───────────────────────── Host side ─────────────────────────
 
@@ -149,7 +149,7 @@ impl arke_video::host::Player for WindowsPlayer {
 
 /// Entry point of `arke.exe --video-host`: plays what Arke asks until Arke closes its input, or
 /// for [`IDLE`] nothing is open. Test builds play with a fake player; on Linux the host is
-/// `arke-video-host`, and Arke itself plays nothing.
+/// `tetra-video-host`, and Tetra itself plays nothing.
 pub(crate) fn run() {
     crate::platform::sys::precise_video_timer();
     #[cfg(all(windows, not(test)))]
@@ -320,7 +320,7 @@ pub(crate) fn available() -> bool {
     installed && !UNAVAILABLE.load(Ordering::Relaxed)
 }
 
-/// Linux's host program: `arke-video-host` next to the running program.
+/// Linux's host program: `tetra-video-host` next to the running program.
 #[cfg(target_os = "linux")]
 fn host_program() -> Option<std::path::PathBuf> {
     Some(std::env::current_exe().ok()?.with_file_name(HOST_PROGRAM))

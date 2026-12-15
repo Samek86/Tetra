@@ -1,12 +1,12 @@
 //! The system's mounts (`/proc/self/mountinfo`) and what the service makes of them: which file
-//! system a root is on, whether it can follow it, and the path a changed item has where Arke sees
+//! system a root is on, whether it can follow it, and the path a changed item has where Tetra sees
 //! it.
 //!
 //! fanotify names a changed item by its folder's handle; the service opens that handle through
 //! the mount it marked and reads the folder's path there. That path is turned into the item's
-//! place inside the file system ([`Mount::inner`]), then into its path under the mount Arke sees
+//! place inside the file system ([`Mount::inner`]), then into its path under the mount Tetra sees
 //! it through ([`Mounts::visible`]): with btrfs the mark is on the top level, mounted by the
-//! service, while Arke sees subvolumes mounted elsewhere (`/` is the subvolume `/root`).
+//! service, while Tetra sees subvolumes mounted elsewhere (`/` is the subvolume `/root`).
 
 use std::ffi::OsString;
 use std::io;
@@ -86,9 +86,9 @@ impl Mounts {
             .map(|(_, m)| m)
     }
 
-    /// Where Arke sees the item at `inner` inside the file system of `fs`: under the mount of that
+    /// Where Tetra sees the item at `inner` inside the file system of `fs`: under the mount of that
     /// file system whose root holds it most closely. `None` when no mount shows it (a btrfs
-    /// snapshot nobody mounted). `ours` holds the service's own mounts, which Arke doesn't see.
+    /// snapshot nobody mounted). `ours` holds the service's own mounts, which Tetra doesn't see.
     pub(crate) fn visible(
         &self,
         fs: &Mount,
@@ -199,10 +199,10 @@ mod tests {
 40 22 0:31 /home /home rw,relatime shared:2 - btrfs /dev/nvme0n1p3 rw,subvol=/home
 45 22 259:5 / /mnt/data\\040disk rw - ext4 /dev/sdb1 rw
 46 22 0:44 / /proc rw - proc proc rw
-50 22 0:52 / /run/arke-indexd/top/0 ro - btrfs /dev/nvme0n1p3 ro,subvolid=5
+50 22 0:52 / /run/tetra-indexd/top/0 ro - btrfs /dev/nvme0n1p3 ro,subvolid=5
 ";
 
-    const OURS: &str = "/run/arke-indexd/top";
+    const OURS: &str = "/run/tetra-indexd/top";
 
     fn mounts() -> Mounts {
         Mounts::parse(FEDORA)
@@ -235,7 +235,7 @@ mod tests {
         let top = &m.0[4];
         // The folder's path through the service's mount, as readlink gives it.
         let inner = top
-            .inner(Path::new("/run/arke-indexd/top/0/home/me/docs"))
+            .inner(Path::new("/run/tetra-indexd/top/0/home/me/docs"))
             .unwrap();
         assert_eq!(inner, Path::new("/home/me/docs"));
         assert_eq!(
@@ -244,13 +244,13 @@ mod tests {
             "under /home, the subvolume /home"
         );
         let inner = top
-            .inner(Path::new("/run/arke-indexd/top/0/root/etc"))
+            .inner(Path::new("/run/tetra-indexd/top/0/root/etc"))
             .unwrap();
         assert_eq!(m.visible(top, &inner, OURS).unwrap(), Path::new("/etc"));
-        // A snapshot no one mounted isn't anywhere Arke looks.
+        // A snapshot no one mounted isn't anywhere Tetra looks.
         let inner = top
             .inner(Path::new(
-                "/run/arke-indexd/top/0/.snapshots/1/snapshot/etc",
+                "/run/tetra-indexd/top/0/.snapshots/1/snapshot/etc",
             ))
             .unwrap();
         assert_eq!(m.visible(top, &inner, OURS), None);

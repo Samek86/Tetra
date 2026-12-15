@@ -39,7 +39,7 @@ use windows::core::PCWSTR;
 
 use crate::types::WindowRef;
 
-/// The installed copy's ID (the installer's shortcuts carry it too, `installer/arke.iss`).
+/// The installed copy's ID (the installer's shortcuts carry it too, `installer/tetra.iss`).
 pub const INSTALLED: &str = "Samek86.Tetra";
 
 /// What a relaunch shows: Arke's name.

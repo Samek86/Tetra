@@ -45,16 +45,16 @@
 //! ```
 //!
 //! On Linux `build` makes this machine's architecture (`--arch x86_64|aarch64`):
-//! `arke-<version>-linux-<arch>.tar.gz` and, with nFPM, the .deb, .rpm and Arch packages of the
+//! `tetra-<version>-linux-<arch>.tar.gz` and, with nFPM, the .deb, .rpm and Arch packages of the
 //! same program (`packaging/linux/bundle.sh`, see `packaging/linux/README.md`) with its video
-//! host `arke-video-host` beside it, and copies install.sh next to them; `publish --prebuilt`
+//! host `tetra-video-host` beside it, and copies install.sh next to them; `publish --prebuilt`
 //! uploads the Linux files it finds in dist/. The Linux files keep Arke's names for now, as
 //! `packaging/linux/` does.
 //!
 //! On Windows both architectures are built unless `--arch` picks one: `Tetra.exe` (x64, the
 //! fixed name the updater takes) and `tetra-<version>-arm64.exe`, and with Inno Setup 6.7.4+
 //! installed (or `ISCC` pointing at `ISCC.exe`) their installers
-//! `tetra-<version>[-arm64]-setup.exe` (`installer/arke.iss`).
+//! `tetra-<version>[-arm64]-setup.exe` (`installer/tetra.iss`).
 //! `ARKE_REQUIRE_SETUP` makes a missing Inno Setup an error, as the release workflow wants. ARM64 needs the MSVC ARM64 build tools (Visual Studio component
 //! "MSVC ARM64/ARM64EC build tools") and `rustup target add aarch64-pc-windows-msvc`.
 //!
@@ -409,7 +409,7 @@ fn value_of(args: &[String], name: &str) -> Option<String> {
 const LICENSES: &str = "THIRD_PARTY_LICENSES.md";
 
 /// Regenerates `THIRD_PARTY_LICENSES.md` for the crates in tetra.exe, and after them those only
-/// Linux's video host `arke-video-host` has (offline: only the license files in the local
+/// Linux's video host `tetra-video-host` has (offline: only the license files in the local
 /// registry, so the output depends on nothing but `Cargo.lock`).
 fn cmd_licenses() -> Result<()> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
@@ -446,7 +446,7 @@ fn cmd_licenses() -> Result<()> {
     };
     about("crates/app/Cargo.toml", &["-o", LICENSES, "about.hbs"])?;
     let json = |manifest: &str| -> Result<serde_json::Value> {
-        let dir = std::env::temp_dir().join(format!("arke-about-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("tetra-about-{}", std::process::id()));
         std::fs::create_dir_all(&dir)?;
         let out = dir.join("about.json");
         let path = out.to_string_lossy().into_owned();
@@ -484,7 +484,7 @@ fn host_only_licenses(app: &serde_json::Value, host: &serde_json::Value) -> Stri
         .map(|u| crate_of(&u))
         .collect();
     let mut out = String::from(
-        "\n# Also in arke-video-host\n\nLinux's video player (`arke-video-host`, beside `arke`) \
+        "\n# Also in tetra-video-host\n\nLinux's video player (`tetra-video-host`, beside `tetra`) \
          also includes these crates.\n",
     );
     let mut any = false;
@@ -899,7 +899,7 @@ const LINUX_FILES: [&str; 4] = [".tar.gz", ".deb", ".rpm", ".pkg.tar.zst"];
 fn linux_names(version: &str, arch: Arch) -> Vec<String> {
     LINUX_FILES
         .iter()
-        .map(|ext| format!("arke-{version}{}{ext}", arch.suffix))
+        .map(|ext| format!("tetra-{version}{}{ext}", arch.suffix))
         .collect()
 }
 
@@ -977,7 +977,7 @@ fn setup_name(version: &str, arch: Arch) -> String {
 /// a version that the README's `https://github.com/<repo>/releases/latest/download/<name>`
 /// links use: (name with the version, name without it), `tetra-0.12.0-setup.exe` and
 /// `tetra-setup.exe`, `tetra-0.12.0-arm64.exe` and `tetra-arm64.exe`,
-/// `arke-0.12.0-linux-x86_64.tar.gz` and `arke-linux-x86_64.tar.gz` (for install.sh). GitHub's
+/// `tetra-0.12.0-linux-x86_64.tar.gz` and `tetra-linux-x86_64.tar.gz` (for install.sh). GitHub's
 /// `latest` link needs one name that stays the same from release to release; the x64 exe
 /// already has one (`Tetra.exe`).
 fn latest_names(version: &str) -> Vec<(String, String)> {
@@ -1001,7 +1001,7 @@ fn latest_names(version: &str) -> Vec<(String, String)> {
     let linux = LINUX_ARCHES.iter().map(|arch| {
         (
             linux_names(version, *arch).swap_remove(0),
-            format!("arke{}.tar.gz", arch.suffix),
+            format!("tetra{}.tar.gz", arch.suffix),
         )
     });
     windows.chain(linux).collect()
@@ -1159,7 +1159,7 @@ fn sign(file: &Path, asset: &str, version: &str, key: &minisign::SecretKey) -> R
         key,
         data,
         Some(&trusted_comment(asset, version)),
-        Some("arke update signature"),
+        Some("tetra update signature"),
     )
     .map_err(|e| anyhow!("signing {}: {e}", file.display()))?;
     // A key that isn't the one built into Arke would publish a release no Arke can update to.
@@ -1181,12 +1181,12 @@ fn sign(file: &Path, asset: &str, version: &str, key: &minisign::SecretKey) -> R
 /// Whether `key` signs what Arke's update keys accept: signs a few bytes in memory and checks
 /// them. The release checks every file it signs too ([`sign`]); this answers before a release.
 fn check_key(key: &minisign::SecretKey) -> Result<()> {
-    const PROBE: &[u8] = b"arke update key check";
+    const PROBE: &[u8] = b"tetra update key check";
     let signature = minisign::sign(
         None,
         key,
         std::io::Cursor::new(PROBE),
-        Some("arke key check"),
+        Some("tetra key check"),
         None,
     )
     .map_err(|e| anyhow!("signing: {e}"))?;
@@ -1329,7 +1329,7 @@ fn build_setup(iscc: &Path, version: &str, arch: Arch, exe: &Path, dist: &Path) 
         .arg(format!("/DArch={}", arch.name))
         .arg(format!("/DSourceExe={}", exe.display()))
         .arg(format!("/O{}", dist.display()))
-        .arg(root().join("installer").join("arke.iss"))
+        .arg(root().join("installer").join("tetra.iss"))
         .status()
         .with_context(|| format!("running {}", iscc.display()))?;
     ensure!(status.success(), "Inno Setup failed");
@@ -1376,7 +1376,7 @@ fn cmd_build(args: &[String]) -> Result<(String, Vec<PathBuf>)> {
     // Linux plays Quick Look's videos in a program of its own, which links GStreamer and goes
     // next to the program (crates/video-host; bundle.sh puts both in the tarball).
     if linux {
-        command.args(["-p", "arke-video-host", "--bin", "arke-video-host"]);
+        command.args(["-p", "arke-video-host", "--bin", "tetra-video-host"]);
     }
     for arch in &arches {
         command.args(["--target", arch.target]);
@@ -1889,12 +1889,12 @@ mod tests {
                     "tetra-arm64.exe".to_owned()
                 ),
                 (
-                    "arke-0.12.0-linux-x86_64.tar.gz".to_owned(),
-                    "arke-linux-x86_64.tar.gz".to_owned()
+                    "tetra-0.12.0-linux-x86_64.tar.gz".to_owned(),
+                    "tetra-linux-x86_64.tar.gz".to_owned()
                 ),
                 (
-                    "arke-0.12.0-linux-aarch64.tar.gz".to_owned(),
-                    "arke-linux-aarch64.tar.gz".to_owned()
+                    "tetra-0.12.0-linux-aarch64.tar.gz".to_owned(),
+                    "tetra-linux-aarch64.tar.gz".to_owned()
                 ),
             ]
         );
@@ -1909,10 +1909,10 @@ mod tests {
         assert_eq!(
             linux_names("0.13.0-rc.1", arm),
             [
-                "arke-0.13.0-rc.1-linux-aarch64.tar.gz",
-                "arke-0.13.0-rc.1-linux-aarch64.deb",
-                "arke-0.13.0-rc.1-linux-aarch64.rpm",
-                "arke-0.13.0-rc.1-linux-aarch64.pkg.tar.zst",
+                "tetra-0.13.0-rc.1-linux-aarch64.tar.gz",
+                "tetra-0.13.0-rc.1-linux-aarch64.deb",
+                "tetra-0.13.0-rc.1-linux-aarch64.rpm",
+                "tetra-0.13.0-rc.1-linux-aarch64.pkg.tar.zst",
             ]
         );
         assert!(linux_arch(&args(&["stable", "--arch", "x64"])).is_err());
@@ -1943,10 +1943,10 @@ mod tests {
         assert_eq!(
             names,
             [
-                "arke-0.13.0-linux-x86_64.tar.gz",
-                "arke-0.13.0-linux-x86_64.deb",
-                "arke-0.13.0-linux-x86_64.rpm",
-                "arke-0.13.0-linux-x86_64.pkg.tar.zst",
+                "tetra-0.13.0-linux-x86_64.tar.gz",
+                "tetra-0.13.0-linux-x86_64.deb",
+                "tetra-0.13.0-linux-x86_64.rpm",
+                "tetra-0.13.0-linux-x86_64.pkg.tar.zst",
                 "install.sh",
             ]
         );
@@ -2013,14 +2013,14 @@ mod tests {
         assert_eq!(
             linux,
             format!(
-                "| **Linux** | [tar.gz]({base}/arke-0.12.0-linux-x86_64.tar.gz) · \
-                 [.deb]({base}/arke-0.12.0-linux-x86_64.deb) · \
-                 [.rpm]({base}/arke-0.12.0-linux-x86_64.rpm) · \
-                 [Arch]({base}/arke-0.12.0-linux-x86_64.pkg.tar.zst) | \
-                 [tar.gz]({base}/arke-0.12.0-linux-aarch64.tar.gz) · \
-                 [.deb]({base}/arke-0.12.0-linux-aarch64.deb) · \
-                 [.rpm]({base}/arke-0.12.0-linux-aarch64.rpm) · \
-                 [Arch]({base}/arke-0.12.0-linux-aarch64.pkg.tar.zst) |"
+                "| **Linux** | [tar.gz]({base}/tetra-0.12.0-linux-x86_64.tar.gz) · \
+                 [.deb]({base}/tetra-0.12.0-linux-x86_64.deb) · \
+                 [.rpm]({base}/tetra-0.12.0-linux-x86_64.rpm) · \
+                 [Arch]({base}/tetra-0.12.0-linux-x86_64.pkg.tar.zst) | \
+                 [tar.gz]({base}/tetra-0.12.0-linux-aarch64.tar.gz) · \
+                 [.deb]({base}/tetra-0.12.0-linux-aarch64.deb) · \
+                 [.rpm]({base}/tetra-0.12.0-linux-aarch64.rpm) · \
+                 [Arch]({base}/tetra-0.12.0-linux-aarch64.pkg.tar.zst) |"
             )
         );
     }

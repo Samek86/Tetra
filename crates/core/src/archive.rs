@@ -46,7 +46,7 @@ use split::Source;
 /// only fail with `io::Error` (see [`io_detail`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ArchiveDetail {
-    /// A split zip claims more disks than Tetra reads.
+    /// A split zip claims more disks tha Tetra reads.
     TooManyDisks,
     /// A split zip's zip64 end record points at a disk that isn't there.
     Zip64EndOnMissingDisk,

@@ -8,7 +8,7 @@ use crate::platform::tray::TrayCommand;
 
 pub(crate) use icon::{available, remove, set_takeover, set_update, set_visible};
 
-/// The icon as a PNG, for a desktop that has none of Arke's in its icon theme (a portable
+/// The icon as a PNG, for a desktop that has none of Tetra's in its icon theme (a portable
 /// copy, an install not yet run through the icon cache).
 const ICON: &[u8] = include_bytes!("../../../assets/brand/tetra-96.png");
 

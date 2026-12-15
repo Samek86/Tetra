@@ -8,7 +8,7 @@
 //! signed-in user, never as administrator. The per-user folder registration itself is Tetra's
 //! own `Directory`/`Drive` verb with a plain command and does not name this class.
 //!
-//! The installer writes these values for an all-users install (`installer/arke.iss`), and they
+//! The installer writes these values for an all-users install (`installer/tetra.iss`), and they
 //! are its own. A copy whose exe and folder only administrators can write (an all-users install
 //! whose registration is missing, say) may write the same values itself, from a short run of its
 //! exe with administrator approval, marked as its own ([`MARK_VALUE`]): turning the setting off
@@ -243,7 +243,7 @@ const COM_ACTIVATE_LOCAL: u32 = 0x8;
 
 /// The AppID's `LaunchPermission`: administrators and the interactive user may start the
 /// server, locally only. A self-relative security descriptor, built here so the bytes are the
-/// same whoever writes them (the installer writes the same value from `installer/arke.iss`).
+/// same whoever writes them (the installer writes the same value from `installer/tetra.iss`).
 #[must_use]
 pub fn launch_permission() -> RegValue {
     permission(COM_EXECUTE | COM_EXECUTE_LOCAL | COM_ACTIVATE_LOCAL)
@@ -426,7 +426,7 @@ mod tests {
         reg
     }
 
-    /// What `installer/arke.iss` writes for an all-users install at `exe`.
+    /// What `installer/tetra.iss` writes for an all-users install at `exe`.
     fn installer(reg: &MemoryRegistry, exe: &str) {
         reg.put(CLASS, "", "Tetra");
         reg.put(CLASS, "AppID", ARKE_CLSID);
@@ -619,7 +619,7 @@ mod tests {
         }
     }
 
-    /// The permission values are pinned byte for byte: `installer/arke.iss` writes the same
+    /// The permission values are pinned byte for byte: `installer/tetra.iss` writes the same
     /// bytes for an all-users install, so a change here must change it there too. Local rights
     /// only (no remote execute or activation), for administrators and the interactive user.
     #[test]

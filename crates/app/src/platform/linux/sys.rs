@@ -13,8 +13,8 @@ pub(crate) use arke_platform::linux::secrets::SecretService as SystemSecrets;
 /// Closes the descriptor of a ring of frames a video host handed over (`video_host.rs`).
 pub(crate) use arke_video::ring::close as close_shared_handle;
 
-/// Linux's one-shot helpers: `arke --desktop-entry` ([`super::shell::DESKTOP_ENTRY_ARG`]) and
-/// `arke --polkit-policy` ([`super::admin::POLICY_ARG`]).
+/// Linux's one-shot helpers: `tetra --desktop-entry` ([`super::shell::DESKTOP_ENTRY_ARG`]) and
+/// `tetra --polkit-policy` ([`super::admin::POLICY_ARG`]).
 pub(crate) fn run_helper(args: &[String]) -> Option<std::process::ExitCode> {
     match args.get(1).map(String::as_str) {
         Some(super::shell::DESKTOP_ENTRY_ARG) => Some(super::shell::print_desktop_entry()),
@@ -23,7 +23,7 @@ pub(crate) fn run_helper(args: &[String]) -> Option<std::process::ExitCode> {
     }
 }
 
-/// Hands `target`, a place Arke doesn't show (`smb://`, `network:///`), to the desktop's other file
+/// Hands `target`, a place Tetra doesn't show (`smb://`, `network:///`), to the desktop's other file
 /// manager, as Windows hands such places to File Explorer (`lib.rs`, `hand_to_explorer`).
 pub(crate) fn open_in_explorer(target: &str) -> bool {
     super::shell::open_in_other_file_manager(target)
@@ -38,15 +38,15 @@ pub(crate) fn search_service_user() -> Option<String> {
     Some(arke_platform::linux::admin::current_uid().to_string())
 }
 
-/// Runs Arke's program with `args` as root, asking through `pkexec`, and waits for it: its exit
-/// code. A "no" or a closed prompt is `PermissionDenied`. `exe` must be Arke's own program: only
+/// Runs Tetra's program with `args` as root, asking through `pkexec`, and waits for it: its exit
+/// code. A "no" or a closed prompt is `PermissionDenied`. `exe` must be Tetra's own program: only
 /// it is run, and only if it is safe to (`admin.rs`).
 pub(crate) fn run_elevated(exe: &std::path::Path, args: &str) -> std::io::Result<u32> {
     super::admin::run_program(exe, args)
 }
 
-/// `arke --admin-helper`, started by `pkexec` to run an operation as administrator
-/// (`admin.rs`); started by `pkexec` for anything else, Arke's program refuses to run.
+/// `tetra --admin-helper`, started by `pkexec` to run an operation as administrator
+/// (`admin.rs`); started by `pkexec` for anything else, Tetra's program refuses to run.
 pub(crate) fn admin_helper(args: &[String]) -> Option<std::process::ExitCode> {
     super::admin::helper(args)
 }
@@ -73,12 +73,12 @@ pub(crate) fn clock() -> arke_core::index_query::Clock {
     }
 }
 
-// ─── Arke's windows under X11 (`arke_platform::linux::x11_windows`). Under Wayland the protocol
+// ─── Tetra's windows under X11 (`arke_platform::linux::x11_windows`). Under Wayland the protocol
 // gives a client no way to place a window, restore it for itself or see the others', and
 // `shell::window_ref` finds no handle there, so nothing asks for these: the stand-ins of
 // `unported/sys.rs` (`bring_to_front` too: GPUI raises its windows itself) stay.
 
-/// Arke's windows front to back, as the window manager stacks them (`WindowRef`s of X11 windows).
+/// Tetra's windows front to back, as the window manager stacks them (`WindowRef`s of X11 windows).
 pub(crate) fn windows_front_to_back() -> Vec<isize> {
     arke_platform::linux::x11_windows::front_to_back()
         .into_iter()
@@ -124,7 +124,7 @@ pub(crate) fn restore_window(window: WindowRef) {
     }
 }
 
-/// Re-reads the desktop's settings Arke follows: its UI and monospace fonts, through the desktop
+/// Re-reads the desktop's settings Tetra follows: its UI and monospace fonts, through the desktop
 /// portal (`arke_platform::linux::desktop`). On a thread of its own, as the portal may be slow to
 /// start or missing; a change shows when each window next syncs its look (on activation). The
 /// first read starts with fontconfig's own fonts, ready before the first window draws, so it never
@@ -270,7 +270,7 @@ pub(crate) fn system_accent() -> Option<u32> {
     arke_platform::linux::system::system_accent()
 }
 
-// Arke's own socket: the resident process serves it, later launches send it what to open
+// Tetra's own socket: the resident process serves it, later launches send it what to open
 // (`linux/instance.rs`); and the processes it deals with
 pub(crate) use super::instance::{
     Listener, apply_activation_token, ask, listen, quit_resident_of, resident_exists, send, serve,
@@ -282,7 +282,7 @@ pub(crate) use super::icons::{
     has_thumbnail_handler, registered_default_icon, registered_type_name,
 };
 
-/// Runs `f` for a file operation: Arke's own (`file_ops.rs`) need no thread set up for them, so
+/// Runs `f` for a file operation: Tetra's own (`file_ops.rs`) need no thread set up for them, so
 /// it runs on this one.
 #[expect(
     clippy::unnecessary_wraps,

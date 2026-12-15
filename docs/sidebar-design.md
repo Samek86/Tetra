@@ -129,7 +129,7 @@ pub(crate) struct FavNode {
 
 1. `favorites_tree`가 이미 있으면 아무것도 안 합니다.
 2. 없으면 루트 목록을 이 순서로 만듭니다: `tiles()`(사용자가 정한 `favorites`, 없으면 기본 6개 폴더) → `pinned`(목록) → `recycle_pinned`이면 특수 항목(휴지통). 그룹 없이 평면. 이름은 `favorite_names`에서 옮김.
-3. 옛 키(`favorites`, `pinned`, `recycle_pinned`, `favorite_names`)는 **지우지 않고 한 버전 동안 그대로 둡니다**(다운그레이드/롤백 대비, Arke의 "키를 바꾸면 이 포크의 이후 버전만 깨진다"는 원칙). 새 코드는 읽지 않고 쓰지도 않습니다. 정리는 다음 버전에서.
+3. 옛 키(`favorites`, `pinned`, `recycle_pinned`, `favorite_names`)는 **지우지 않고 한 버전 동안 그대로 둡니다**(다운그레이드/롤백 대비, Tetra의 "키를 바꾸면 이 포크의 이후 버전만 깨진다"는 원칙). 새 코드는 읽지 않고 쓰지도 않습니다. 정리는 다음 버전에서.
 4. `quick_access_seen`: 새 모델에서는 Windows 핀을 가져오지 않으므로(아래) 의미를 잃습니다. 마이그레이션 시 이미 가져와 합쳐진 핀은 그대로 사용자 항목으로 남아 **핀 그룹과 중복**될 수 있습니다. 중복 처리는 질문 4.
 5. 단위 테스트: ① 옛 파일 → 평면 트리 ② 새 파일 왕복(저장·읽기) ③ 모르는 `kind` 보존 ④ 옛 키 그대로 남음.
 
@@ -183,7 +183,7 @@ UI는 GPUI가 아니라 복사할 수 없습니다. 복사(이식) 후보는 아
 | `src/session/favseed.rs` | 기본 그룹 시드 아이디어(드라이브 종류, 휴지통) | 마이그레이션이 아닌 "빈 트리" 첫 실행 시드가 필요할 때만 |
 | `src/session/favtree.rs` 테스트들 | 동작 사양(경계 사례) | 동등한 Tetra 테스트로 다시 씀 |
 
-- **MIT 고지:** MIT는 사본 또는 상당 부분에 저작권 고지와 허가문을 남기도록 요구합니다. 복사하는 파일의 머리 주석에 `Derived from Samek86/grids (Maguro), MIT License, Copyright (c) 2026 efww` + 원본 파일 경로와 커밋(`c4279ab`)을 적고, `THIRD_PARTY_NOTICES.md`에 "Panegrid/Maguro (MIT)" 항목을 추가합니다(전문은 `THIRD_PARTY_LICENSES.md`). Maguro LICENSE의 저작권자는 `efww`이고, 포크 저작권 표기(Samek86)가 필요한지는 plan.md의 기존 표기를 따릅니다. 저장소 전체는 AGPL-3.0 유지, Arke 저작권 고지·LICENSE·`THIRD_PARTY_*`는 건드리지 않습니다.
+- **MIT 고지:** MIT는 사본 또는 상당 부분에 저작권 고지와 허가문을 남기도록 요구합니다. 복사하는 파일의 머리 주석에 `Derived from Samek86/grids (Maguro), MIT License, Copyright (c) 2026 efww` + 원본 파일 경로와 커밋(`c4279ab`)을 적고, `THIRD_PARTY_NOTICES.md`에 "Panegrid/Maguro (MIT)" 항목을 추가합니다(전문은 `THIRD_PARTY_LICENSES.md`). Maguro LICENSE의 저작권자는 `efww`이고, 포크 저작권 표기(Samek86)가 필요한지는 plan.md의 기존 표기를 따릅니다. 저장소 전체는 AGPL-3.0 유지, Tetra 저작권 고지·LICENSE·`THIRD_PARTY_*`는 건드리지 않습니다.
 - **반대 방향 금지:** Tetra의 AGPL 코드를 Panegrid에 복사하지 않습니다. 이번 설계에서도 Maguro 저장소는 읽기만 했습니다.
 - 복사 없이 **아이디어만** 쓰는 것(색 8개 값, 4 DIP 막대, 18% 섞기, 덩어리 구분)은 저작권 대상이 아니지만, 색 상수 8개는 Tetra 쪽 팔레트로 새로 정하는 것을 권합니다(`ui_code_uses_theme_tokens` 가드도 토큰만 허용).
 

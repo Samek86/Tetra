@@ -1,15 +1,15 @@
 //! "Continue as administrator" on Linux (#586): the helper that runs an operation as root, and
-//! what Arke and it say to each other. The app starts it through `pkexec` (polkit asks for the
-//! password, `crates/app/src/platform/linux/admin.rs`); it is Arke's own program started with
+//! what Tetra and it say to each other. The app starts it through `pkexec` (polkit asks for the
+//! password, `crates/app/src/platform/linux/admin.rs`); it is Tetra's own program started with
 //! [`HELPER_ARG`], which runs nothing else as root.
 //!
 //! # Protocol
 //!
 //! One JSON object per line over the helper's stdin and stdout ([`ToHelper`], [`FromHelper`]).
-//! The helper says `ready` once it runs (polkit said yes); Arke sends one `run` with the
+//! The helper says `ready` once it runs (polkit said yes); Tetra sends one `run` with the
 //! operation, settled with the user before (names taken, permanent delete confirmed); the helper
 //! sends `progress` while it works and `done` with how it ended, and exits. A `cancel`, or its
-//! stdin closing (Arke gone), stops the operation before its next item. Paths go as the hex of
+//! stdin closing (Tetra gone), stops the operation before its next item. Paths go as the hex of
 //! their bytes, so names that aren't UTF-8 arrive as they are.
 //!
 //! # As root, every request is hostile
@@ -60,12 +60,12 @@ use crate::types::{
     FileOp, Holder, ItemFailure, Landing, OpOutcome, OpProgress, Placed, Seen, SettledOp,
 };
 
-/// The argument that starts Arke's program as the helper (and as nothing else, under `pkexec`).
+/// The argument that starts Tetra's program as the helper (and as nothing else, under `pkexec`).
 pub const HELPER_ARG: &str = "--admin-helper";
 /// The polkit action the packages install for the helper ([`policy`]).
-pub const ACTION_ID: &str = "io.github.koimsurai.Arke.file-operations";
+pub const ACTION_ID: &str = "io.github.samek86.Tetra.file-operations";
 /// Where the packages put the program, which the polkit action names.
-pub const PACKAGED_PROGRAM: &str = "/usr/bin/arke";
+pub const PACKAGED_PROGRAM: &str = "/usr/bin/tetra";
 
 /// The longest request line the helper reads: room for a copy of a large selection.
 pub const MAX_REQUEST: usize = 64 * 1024 * 1024;
@@ -73,7 +73,7 @@ pub const MAX_REQUEST: usize = 64 * 1024 * 1024;
 pub const MAX_ITEMS: usize = 1_000_000;
 /// The longest line after the request (`cancel`).
 const MAX_COMMAND: usize = 4096;
-/// The longest line Arke reads from the helper: a `done` listing many failures.
+/// The longest line Tetra reads from the helper: a `done` listing many failures.
 pub const MAX_REPORT: usize = 256 * 1024 * 1024;
 /// The longest path the kernel takes, and the longest name.
 const PATH_MAX: usize = 4096;
@@ -86,7 +86,7 @@ const EXIT_BROKEN: u8 = 3;
 
 // ───────────────────────── Protocol ─────────────────────────
 
-/// What Arke sends the helper.
+/// What Tetra sends the helper.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ToHelper {
@@ -96,7 +96,7 @@ pub enum ToHelper {
     Cancel,
 }
 
-/// What the helper sends Arke.
+/// What the helper sends Tetra.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FromHelper {
@@ -229,7 +229,7 @@ impl Progress {
         }
     }
 
-    /// Puts it in `progress`, which Arke draws.
+    /// Puts it in `progress`, which Tetra draws.
     pub fn store(&self, progress: &OpProgress) {
         progress.done.store(self.done, Ordering::Relaxed);
         progress.work_done.store(self.work_done, Ordering::Relaxed);
@@ -1209,7 +1209,7 @@ pub fn requester(euid: u32, pkexec_uid: Option<&OsStr>) -> Option<u32> {
     pkexec_uid?.to_str()?.parse().ok()
 }
 
-/// Whether this process runs as root (Arke started as root has nothing more to ask for).
+/// Whether this process runs as root (Tetra started as root has nothing more to ask for).
 pub fn is_root() -> bool {
     // SAFETY: `geteuid` has no preconditions and can't fail.
     unsafe { libc::geteuid() == 0 }
@@ -1221,13 +1221,14 @@ pub fn current_uid() -> u32 {
     unsafe { libc::getuid() }
 }
 
-/// `arke --admin-helper`, run by `pkexec` as root: serves one request over stdin and stdout and
+/// `tetra --admin-helper`, run by `pkexec` as root: serves one request over stdin and stdout and
 /// exits. Refuses to run unless it is root and `pkexec` started it.
 pub fn run_helper() -> ExitCode {
     // SAFETY: `geteuid` has no preconditions and can't fail.
     let euid = unsafe { libc::geteuid() };
     let Some(requester) = requester(euid, std::env::var_os("PKEXEC_UID").as_deref()) else {
-        let _ = io::stderr().write_all(b"arke: --admin-helper runs only as root, through pkexec\n");
+        let _ =
+            io::stderr().write_all(b"tetra: --admin-helper runs only as root, through pkexec\n");
         return ExitCode::from(EXIT_REFUSED);
     };
     serve_stdio(requester)
@@ -1243,7 +1244,7 @@ pub fn serve_stdio(requester: u32) -> ExitCode {
     match serve(io::stdin(), io::stdout().lock(), requester) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            let _ = writeln!(io::stderr(), "arke: admin helper: {error}");
+            let _ = writeln!(io::stderr(), "tetra: admin helper: {error}");
             ExitCode::from(EXIT_BROKEN)
         }
     }
@@ -1276,7 +1277,7 @@ fn perform(op: &SettledOp, progress: &Arc<OpProgress>, words: &Words) -> Outcome
 /// Serves one request from `input` to `output` as user `requester` asked it: says it is ready,
 /// reads the request, checks it, runs it while sending progress, and says how it ended. A
 /// `cancel` or the end of `input` stops the operation before its next item. Errors only when
-/// `output` can't be written (Arke is gone).
+/// `output` can't be written (Tetra is gone).
 pub fn serve(
     input: impl Read + Send + 'static,
     mut output: impl Write,
@@ -1286,7 +1287,7 @@ pub fn serve(
     let mut input = BufReader::new(input);
     let line = match read_line(&mut input, MAX_REQUEST) {
         Ok(Some(line)) => line,
-        // Arke went away without asking anything.
+        // Tetra went away without asking anything.
         Ok(None) => return Ok(()),
         Err(error) => {
             let why = format!("unreadable request: {error}");
@@ -1298,7 +1299,7 @@ pub fn serve(
         // From here a cancel counts, while the request is looked at too.
         let progress = Arc::clone(&progress);
         crate::spawn_thread("admin-input", move || {
-            // Anything but a cancel is ignored; the end of the input (Arke gone) cancels too.
+            // Anything but a cancel is ignored; the end of the input (Tetra gone) cancels too.
             while let Ok(Some(line)) = read_line(&mut input, MAX_COMMAND) {
                 if decode::<ToHelper>(&line) == Some(ToHelper::Cancel) {
                     break;
@@ -1343,7 +1344,7 @@ pub fn serve(
                 if writing && last != Some(now) {
                     last = Some(now);
                     if send(&mut output, &FromHelper::Progress(now)).is_err() {
-                        // Arke is gone: stop, and let the operation finish its item cleanly.
+                        // Tetra is gone: stop, and let the operation finish its item cleanly.
                         progress.cancel.store(true, Ordering::Relaxed);
                         writing = false;
                     }
@@ -1378,7 +1379,7 @@ fn xml(text: &str) -> String {
 }
 
 /// The polkit action file the packages install
-/// (`/usr/share/polkit-1/actions/io.github.koimsurai.Arke.policy`): running the helper of
+/// (`/usr/share/polkit-1/actions/io.github.samek86.Tetra.policy`): running the helper of
 /// [`PACKAGED_PROGRAM`] needs an administrator's password, which the session keeps for a few
 /// minutes (`auth_admin_keep`), and the prompt says why in the user's language. Without it (a
 /// copy installed in the home folder), `pkexec` asks with its own words, every time.
@@ -1387,8 +1388,8 @@ pub fn policy(words: &[PolicyWords]) -> String {
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
          <!DOCTYPE policyconfig PUBLIC \"-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN\"\n \
          \"http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd\">\n\
-         <policyconfig>\n  <vendor>Arke</vendor>\n  \
-         <vendor_url>https://github.com/Koimsurai/Arke</vendor_url>\n",
+         <policyconfig>\n  <vendor>Tetra</vendor>\n  \
+         <vendor_url>https://github.com/Samek86/Tetra</vendor_url>\n",
     );
     let _ = writeln!(out, "  <icon_name>{}</icon_name>", super::APP_ID);
     let _ = writeln!(out, "  <action id=\"{ACTION_ID}\">");
@@ -1908,7 +1909,7 @@ mod tests {
         let me = current_uid();
         let tmp = tempfile::tempdir().unwrap();
         fs::set_permissions(tmp.path(), fs::Permissions::from_mode(0o700)).unwrap();
-        let program = tmp.path().join("arke");
+        let program = tmp.path().join("tetra");
         fs::write(&program, b"#!/bin/sh\n").unwrap();
         fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
         assert!(trusted_program(&program, me));
@@ -1922,7 +1923,7 @@ mod tests {
 
         let open = tmp.path().join("open");
         fs::create_dir(&open).unwrap();
-        let inside = open.join("arke");
+        let inside = open.join("tetra");
         fs::copy(&program, &inside).unwrap();
         fs::set_permissions(&inside, fs::Permissions::from_mode(0o755)).unwrap();
         fs::set_permissions(&open, fs::Permissions::from_mode(0o777)).unwrap();
@@ -2042,7 +2043,7 @@ mod tests {
             PolicyWords {
                 locale: String::new(),
                 description: "Change files".into(),
-                message: "Arke needs <permission> & more".into(),
+                message: "Tetra needs <permission> & more".into(),
             },
             PolicyWords {
                 locale: "zh_TW".into(),
@@ -2051,9 +2052,9 @@ mod tests {
             },
         ]);
         assert!(text.contains("<allow_active>auth_admin_keep</allow_active>"));
-        assert!(text.contains(">/usr/bin/arke</annotate>"));
+        assert!(text.contains(">/usr/bin/tetra</annotate>"));
         assert!(text.contains(">--admin-helper</annotate>"));
-        assert!(text.contains("<message>Arke needs &lt;permission&gt; &amp; more</message>"));
+        assert!(text.contains("<message>Tetra needs &lt;permission&gt; &amp; more</message>"));
         assert!(text.contains("<description xml:lang=\"zh_TW\">"));
     }
 
@@ -2074,12 +2075,12 @@ mod tests {
             dest: root.join("dest"),
         });
         let line = encode(&ToHelper::Run(Box::new(request(&op, "").unwrap()))).unwrap();
-        // Arke's end stays open while the helper works: its end of input would cancel.
-        let (input, mut arke) = io::pipe().unwrap();
-        writeln!(arke, "{line}").unwrap();
+        // Tetra's end stays open while the helper works: its end of input would cancel.
+        let (input, mut tetra) = io::pipe().unwrap();
+        writeln!(tetra, "{line}").unwrap();
         let mut output = Vec::new();
         serve(input, &mut output, current_uid()).unwrap();
-        drop(arke);
+        drop(tetra);
         let reports: Vec<FromHelper> = String::from_utf8(output)
             .unwrap()
             .lines()

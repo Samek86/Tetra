@@ -423,7 +423,7 @@ accent.arke:
   ru: Бирюзовый Tetra
   fr: Turquoise Tetra
   ko: Tetra 청록
-  th: ส้ม Arke
+  th: เทอร์ควอยซ์ Tetra
 accent.blue:
   en: Blue
   zh-TW: 藍色
@@ -555,7 +555,7 @@ settings.font_sample:
   ru: Tetra Проводник Aa 123
   fr: Tetra Explorateur de fichiers Aa 123
   ko: Tetra 파일 탐색기 Aa 123
-  th: Arke File Explorer Aa 123
+  th: Tetra File Explorer Aa 123
 settings.font_default:
   en: Default
   zh-TW: 預設
@@ -709,9 +709,9 @@ settings.background_hint:
   pt-BR: Você também pode clicar com o botão direito em uma imagem › Definir como plano de fundo do Tetra
   ja: 画像を右クリック › Tetra の背景に設定 でも設定できます
   ru: Можно также щелкнуть изображение правой кнопкой › Сделать фоном Tetra
-  fr: Vous pouvez aussi faire un clic droit sur une image › Définir comme arrière-plan d'Tetra
+  fr: Vous pouvez aussi faire un clic droit sur une image › Définir comme arrière-plan de Tetra
   ko: 이미지를 마우스 오른쪽 단추로 클릭하고 'Tetra 배경으로 설정'을 선택해도 됩니다
-  th: คุณยังสามารถคลิกขวาที่รูปภาพ › ตั้งเป็นพื้นหลัง Arke
+  th: คุณยังสามารถคลิกขวาที่รูปภาพ › ตั้งเป็นพื้นหลัง Tetra
 settings.checkboxes:
   en: Item check boxes
   zh-TW: 顯示核取方塊
@@ -1095,7 +1095,7 @@ report.file_stem:
   ru: Отчет о проблеме Tetra
   fr: Rapport de problème Tetra
   ko: Tetra 문제 보고서
-  th: รายงานปัญหา Arke
+  th: รายงานปัญหา Tetra
 report.environment:
   en: Environment
   zh-TW: 環境
@@ -1131,7 +1131,7 @@ report.shell:
   ru: Открывать папки в Tetra и Win+E
   fr: Ouvrir les dossiers dans Tetra et Win+E
   ko: Tetra로 폴더 열기 / Win+E
-  th: เปิดโฟลเดอร์ใน Arke และ Win+E
+  th: เปิดโฟลเดอร์ใน Tetra และ Win+E
 report.security:
   en: Security software
   zh-TW: 安全性軟體
@@ -1321,11 +1321,11 @@ backup.import_desc:
   pt-BR: Procure um arquivo .json ou cole o caminho e pressione Enter. Você também pode clicar com o botão direito no arquivo › Importar como configurações do Tetra
   ja: .json ファイルを参照するか、パスを貼り付けて Enter を押してください。ファイルを右クリック › Tetra の設定としてインポート でも可能です
   ru: Выберите файл .json или вставьте путь к нему и нажмите Enter. Можно также щелкнуть файл правой кнопкой › Импортировать как параметры Tetra
-  fr: Parcourez pour choisir un fichier .json ou collez son chemin et appuyez sur Entrée. Vous pouvez aussi faire un clic droit sur le fichier › Importer comme paramètres d'Tetra
+  fr: Parcourez pour choisir un fichier .json ou collez son chemin et appuyez sur Entrée. Vous pouvez aussi faire un clic droit sur le fichier › Importer comme paramètres de Tetra
   ko: .json 파일을 찾아보거나 경로를 붙여넣고 Enter 키를 누르세요. 파일을 마우스 오른쪽 단추로 클릭하고 'Tetra 설정으로 가져오기'를 선택해도 됩니다
-  th: เรียกดูไฟล์ .json หรือวางพาธแล้วกด Enter คุณยังสามารถคลิกขวาที่ไฟล์ › นำเข้าเป็นการตั้งค่า Arke
+  th: เรียกดูไฟล์ .json หรือวางพาธแล้วกด Enter คุณยังสามารถคลิกขวาที่ไฟล์ › นำเข้าเป็นการตั้งค่า Tetra
 backup.pick_title:
-  en: Choose an Tetra settings file
+  en: Choose a Tetra settings file
   zh-TW: 選擇 Tetra 設定檔
   zh-CN: 选择 Tetra 设置文件
   de: Tetra-Einstellungsdatei auswählen
@@ -1335,7 +1335,7 @@ backup.pick_title:
   ru: Выберите файл параметров Tetra
   fr: Choisir un fichier de paramètres Tetra
   ko: Tetra 설정 파일 선택
-  th: เลือกไฟล์การตั้งค่า Arke
+  th: เลือกไฟล์การตั้งค่า Tetra
 backup.filter:
   en: Tetra settings (JSON)
   zh-TW: Tetra 設定（JSON）
@@ -1347,7 +1347,7 @@ backup.filter:
   ru: Параметры Tetra (JSON)
   fr: Paramètres Tetra (JSON)
   ko: Tetra 설정 (JSON)
-  th: การตั้งค่า Arke (JSON)
+  th: การตั้งค่า Tetra (JSON)
 backup.import_placeholder:
   en: Path to the .json file
   zh-TW: .json 檔的路徑
@@ -1371,7 +1371,7 @@ backup.file_stem:
   ru: Параметры Tetra
   fr: Paramètres Tetra
   ko: Tetra 설정
-  th: การตั้งค่า Arke
+  th: การตั้งค่า Tetra
 backup.file_stem_dated:
   en: Tetra settings %{date}
   zh-TW: Tetra 設定 %{date}
@@ -1383,7 +1383,7 @@ backup.file_stem_dated:
   ru: Параметры Tetra %{date}
   fr: Paramètres Tetra %{date}
   ko: Tetra 설정 %{date}
-  th: การตั้งค่า Arke %{date}
+  th: การตั้งค่า Tetra %{date}
 backup.exported:
   en: 'Exported: %{path}'
   zh-TW: 已匯出：%{path}
@@ -1407,7 +1407,7 @@ backup.reveal:
   ru: Показать в Tetra
   fr: Afficher dans Tetra
   ko: Tetra에서 표시
-  th: แสดงใน Arke
+  th: แสดงใน Tetra
 backup.imported:
   en: Imported settings from “%{name}”
   zh-TW: 已從「%{name}」匯入設定
@@ -1505,7 +1505,7 @@ backup.not_json:
   ko: JSON 파일이 아닙니다
   th: นี่ไม่ใช่ไฟล์ JSON
 backup.not_arke:
-  en: this isn't an Tetra settings backup
+  en: this isn't a Tetra settings backup
   zh-TW: 這不是 Tetra 的設定備份
   zh-CN: 这不是 Tetra 的设置备份
   de: Dies ist keine Tetra-Einstellungssicherung
@@ -1515,7 +1515,7 @@ backup.not_arke:
   ru: это не резервная копия параметров Tetra
   fr: ce n'est pas une sauvegarde de paramètres Tetra
   ko: Tetra 설정 백업이 아닙니다
-  th: นี่ไม่ใช่ไฟล์สำรองการตั้งค่า Arke
+  th: นี่ไม่ใช่ไฟล์สำรองการตั้งค่า Tetra
 backup.broken:
   en: the backup is damaged (%{error})
   zh-TW: 備份的內容有問題（%{error}）
@@ -1695,7 +1695,7 @@ settings.portable:
   ru: 'Переносной режим: все хранится в папке данных рядом с tetra.exe, поэтому параметры, которые записывали бы данные в Windows (меню «Пуск», автозапуск, обработка папок, служба поиска), отключены.'
   fr: 'Mode portable : tout reste dans le dossier de données à côté d''tetra.exe ; les options qui écriraient dans Windows (menu Démarrer, démarrage, gestion des dossiers, service de recherche) sont donc désactivées.'
   ko: '포터블 모드: 모든 파일이 tetra.exe 옆의 data 폴더에 저장되므로 Windows에 기록하는 옵션(시작 메뉴, 시작 프로그램, 폴더 처리, 검색 서비스)은 꺼져 있습니다.'
-  th: 'โหมดพกพา: ทุกอย่างอยู่ในโฟลเดอร์ข้อมูลข้าง arke.exe ดังนั้นตัวเลือกที่จะเขียนลง Windows (เมนูเริ่ม การเริ่มต้นระบบ การจัดการโฟลเดอร์ บริการค้นหา) จึงปิดอยู่'
+  th: 'โหมดพกพา: ทุกอย่างอยู่ในโฟลเดอร์ข้อมูลข้าง tetra.exe ดังนั้นตัวเลือกที่จะเขียนลง Windows (เมนูเริ่ม การเริ่มต้นระบบ การจัดการโฟลเดอร์ บริการค้นหา) จึงปิดอยู่'
 settings.show_bookmarks_bar:
   en: Show favorites bar
   zh-TW: 顯示我的最愛列
@@ -1995,7 +1995,7 @@ settings.keep_running_alone:
   ru: 'Не работает, пока Tetra запущен от имени администратора или другой учётной записи: он закрывается вместе с последним окном'
   fr: 'Pas tant qu''Tetra s''exécute en tant qu''administrateur ou sous un autre compte : il se ferme alors avec sa dernière fenêtre'
   ko: 관리자나 다른 계정으로 실행 중일 때는 적용되지 않습니다. 마지막 창을 닫으면 종료됩니다
-  th: 'ไม่ใช้ขณะที่ Arke ทำงานในฐานะผู้ดูแลระบบหรือบัญชีอื่น: Arke จะออกพร้อมหน้าต่างสุดท้าย'
+  th: 'ไม่ใช้ขณะที่ Tetra ทำงานในฐานะผู้ดูแลระบบหรือบัญชีอื่น: Tetra จะออกพร้อมหน้าต่างสุดท้าย'
 settings.start_words:
   en: startup, session, restore, reopen, previous tabs, last tabs
   zh-TW: 啟動, 開啟時, 工作階段, 還原, 恢復, 上次的分頁
@@ -2705,19 +2705,19 @@ settings.autostart_linux:
   ko: 로그인할 때 시작
   th: เริ่มทำงานเมื่อฉันลงชื่อเข้าใช้
 settings.start_menu_linux:
-  en: Show Arke in the application menu
-  zh-TW: 在應用程式選單顯示 Arke
-  zh-CN: 在应用程序菜单中显示 Arke
-  de: Arke im Anwendungsmenü anzeigen
-  es: Mostrar Arke en el menú de aplicaciones
-  pt-BR: Mostrar o Arke no menu de aplicativos
-  ja: アプリケーション メニューに Arke を表示
-  ru: Показывать Arke в меню приложений
-  fr: Afficher Arke dans le menu des applications
-  ko: 애플리케이션 메뉴에 Arke 표시
-  th: แสดง Arke ในเมนูแอปพลิเคชัน
+  en: Show Tetra in the application menu
+  zh-TW: 在應用程式選單顯示 Tetra
+  zh-CN: 在应用程序菜单中显示 Tetra
+  de: Tetra im Anwendungsmenü anzeigen
+  es: Mostrar Tetra en el menú de aplicaciones
+  pt-BR: Mostrar o Tetra no menu de aplicativos
+  ja: アプリケーション メニューに Tetra を表示
+  ru: Показывать Tetra в меню приложений
+  fr: Afficher Tetra dans le menu des applications
+  ko: 애플리케이션 메뉴에 Tetra 표시
+  th: แสดง Tetra ในเมนูแอปพลิเคชัน
 
-# Arke's entry in the Linux application menu (its desktop file): what kind of program it is, what
+# Tetra's entry in the Linux application menu (its desktop file): what kind of program it is, what
 # it does, and the action that opens a new window.
 settings.menu_entry_kind:
   en: File Manager
@@ -2850,7 +2850,7 @@ settings.keep_running_takeover:
   ru: Если выключить, папки также перестанут открываться в Tetra
   fr: Si vous désactivez cette option, les dossiers ne s'ouvriront plus dans Tetra
   ko: 끄면 폴더를 Tetra에서 여는 기능도 꺼집니다
-  th: การปิดตัวเลือกนี้จะหยุดการเปิดโฟลเดอร์ใน Arke ด้วย
+  th: การปิดตัวเลือกนี้จะหยุดการเปิดโฟลเดอร์ใน Tetra ด้วย
 settings.keep_running_desc:
   en: Opens faster next time
   zh-TW: 下次開啟更快
@@ -2874,7 +2874,7 @@ settings.takeover:
   ru: Открывать папки в Tetra
   fr: Ouvrir les dossiers dans Tetra
   ko: Tetra에서 폴더 열기
-  th: เปิดโฟลเดอร์ใน Arke
+  th: เปิดโฟลเดอร์ใน Tetra
 settings.takeover_desc:
   en: Folders and drives other apps open open in Tetra; "Show in folder" still opens File Explorer. Turn it off to undo it
   zh-TW: 其他程式開的資料夾和磁碟機也用 Tetra 開；「在資料夾中顯示」仍用檔案總管開。關閉即還原
@@ -2886,7 +2886,7 @@ settings.takeover_desc:
   ru: Папки и диски, которые открывают другие приложения, открываются в Tetra; «Показать в папке» по-прежнему открывает Проводник. Отключите, чтобы отменить
   fr: Les dossiers et lecteurs ouverts par d'autres applications s'ouvrent dans Tetra ; « Afficher dans le dossier » ouvre toujours l'Explorateur. Désactivez l'option pour annuler
   ko: 다른 앱이 여는 폴더와 드라이브를 Tetra에서 엽니다. "폴더에서 보기"는 파일 탐색기로 열립니다. 끄면 원래대로 돌아갑니다
-  th: โฟลเดอร์ที่แอปอื่นเปิด รวมถึง "แสดงในโฟลเดอร์" จะเปิดใน Arke ปิดตัวเลือกนี้เพื่อยกเลิก
+  th: โฟลเดอร์ที่แอปอื่นเปิด รวมถึง "แสดงในโฟลเดอร์" จะเปิดใน Tetra ปิดตัวเลือกนี้เพื่อยกเลิก
 settings.takeover_sync_failed:
   en: Tetra could not change how folders open, so this switch may not match Windows. The log explains why; if the backup is damaged, it is left untouched.
   zh-TW: Tetra 無法變更資料夾的開啟方式，因此這個開關可能與 Windows 的實際狀態不符。記錄檔會說明原因；若備份檔損毀，會保留不動。
@@ -2936,17 +2936,17 @@ settings.takeover_admin_fix:
   ko: 해결
   th: แก้ไข
 settings.takeover_icon:
-  en: On this PC the taskbar's File Explorer icon still opens File Explorer; unpin it and pin Arke instead
-  zh-TW: 這台電腦工作列上的檔案總管圖示仍會開啟檔案總管；可取消釘選它，改把 Arke 釘選到工作列
-  zh-CN: 这台电脑任务栏上的文件资源管理器图标仍会打开文件资源管理器；可取消固定它，改把 Arke 固定到任务栏
-  de: Auf diesem PC öffnet das Datei-Explorer-Symbol der Taskleiste weiterhin den Datei-Explorer; lösen Sie es und heften Sie stattdessen Arke an
-  es: En este equipo el icono del Explorador de archivos de la barra de tareas sigue abriendo el Explorador de archivos; desancle ese icono y ancle Arke en su lugar
-  pt-BR: Neste PC, o ícone do Explorador de Arquivos na barra de tarefas ainda abre o Explorador de Arquivos; desafixe-o e fixe o Arke no lugar
-  ja: この PC では、タスク バーのエクスプローラーのアイコンは引き続きエクスプローラーを開きます。ピン留めを外し、代わりに Arke をピン留めしてください
-  ru: На этом ПК значок Проводника на панели задач по-прежнему открывает Проводник; открепите его и закрепите вместо него Arke
-  fr: Sur ce PC, l'icône de l'Explorateur de fichiers de la barre des tâches ouvre toujours l'Explorateur de fichiers ; détachez-la et épinglez Arke à la place
-  ko: 이 PC에서는 작업 표시줄의 파일 탐색기 아이콘이 여전히 파일 탐색기를 엽니다. 고정을 해제하고 대신 Arke를 고정하세요
-  th: บนเครื่องนี้ ไอคอน File Explorer บนแถบงานยังเปิด File Explorer อยู่ ให้เลิกปักหมุดแล้วปักหมุด Arke แทน
+  en: On this PC the taskbar's File Explorer icon still opens File Explorer; unpin it and pin Tetra instead
+  zh-TW: 這台電腦工作列上的檔案總管圖示仍會開啟檔案總管；可取消釘選它，改把 Tetra 釘選到工作列
+  zh-CN: 这台电脑任务栏上的文件资源管理器图标仍会打开文件资源管理器；可取消固定它，改把 Tetra 固定到任务栏
+  de: Auf diesem PC öffnet das Datei-Explorer-Symbol der Taskleiste weiterhin den Datei-Explorer; lösen Sie es und heften Sie stattdessen Tetra an
+  es: En este equipo el icono del Explorador de archivos de la barra de tareas sigue abriendo el Explorador de archivos; desancle ese icono y ancle Tetra en su lugar
+  pt-BR: Neste PC, o ícone do Explorador de Arquivos na barra de tarefas ainda abre o Explorador de Arquivos; desafixe-o e fixe o Tetra no lugar
+  ja: この PC では、タスク バーのエクスプローラーのアイコンは引き続きエクスプローラーを開きます。ピン留めを外し、代わりに Tetra をピン留めしてください
+  ru: На этом ПК значок Проводника на панели задач по-прежнему открывает Проводник; открепите его и закрепите вместо него Tetra
+  fr: Sur ce PC, l'icône de l'Explorateur de fichiers de la barre des tâches ouvre toujours l'Explorateur de fichiers ; détachez-la et épinglez Tetra à la place
+  ko: 이 PC에서는 작업 표시줄의 파일 탐색기 아이콘이 여전히 파일 탐색기를 엽니다. 고정을 해제하고 대신 Tetra를 고정하세요
+  th: บนเครื่องนี้ ไอคอน File Explorer บนแถบงานยังเปิด File Explorer อยู่ ให้เลิกปักหมุดแล้วปักหมุด Tetra แทน
 settings.single_window:
   en: Allow multiple windows
   zh-TW: 允許多個視窗
@@ -2982,7 +2982,7 @@ settings.win_e:
   ru: Win+E и значок Проводника тоже открывают Tetra
   fr: Win+E et l'icône de l'Explorateur de fichiers ouvrent aussi Tetra
   ko: Win+E와 파일 탐색기 아이콘으로도 Tetra 열기
-  th: Win+E และไอคอน File Explorer จะเปิด Arke ด้วย
+  th: Win+E และไอคอน File Explorer จะเปิด Tetra ด้วย
 settings.win_e_desc:
   en: 'Off: File Explorer you start yourself stays File Explorer'
   zh-TW: 關閉時，自己開的檔案總管仍是檔案總管
@@ -3440,7 +3440,7 @@ settings.about_legal:
   ru: Tetra — свободное программное обеспечение по лицензии AGPL-3.0, поставляется без гарантий.
   fr: Tetra est un logiciel libre sous licence AGPL-3.0 et est fourni sans aucune garantie.
   ko: Tetra는 AGPL-3.0에 따른 자유 소프트웨어이며 어떠한 보증도 제공하지 않습니다.
-  th: Arke เป็นซอฟต์แวร์เสรีภายใต้ AGPL-3.0 และไม่มีการรับประกันใด ๆ
+  th: Tetra เป็นซอฟต์แวร์เสรีภายใต้ AGPL-3.0 และไม่มีการรับประกันใด ๆ
 settings.source_code:
   en: Source code
   zh-TW: 原始碼
@@ -3476,7 +3476,7 @@ settings.star_on_github:
   ru: Поставить звезду Tetra на GitHub
   fr: Mettre une étoile à Tetra sur GitHub
   ko: GitHub에서 Tetra에 별 달기
-  th: ติดดาว Arke บน GitHub
+  th: ติดดาว Tetra บน GitHub
 settings.settings_file:
   en: Settings file
   zh-TW: 設定檔
@@ -3500,7 +3500,7 @@ settings.version:
   ru: Tetra %{version}
   fr: Tetra %{version}
   ko: Tetra %{version}
-  th: Arke %{version}
+  th: Tetra %{version}
 settings.open_folder:
   en: Show settings file
   zh-TW: 開啟設定檔位置
@@ -3536,7 +3536,7 @@ settings.service_desc:
   ru: Изменения, сделанные при закрытом Tetra, тоже учитываются; требуется разрешение администратора
   fr: Les modifications effectuées pendant qu'Tetra est fermé sont aussi rattrapées ; nécessite l'approbation d'un administrateur
   ko: Tetra가 닫혀 있는 동안의 변경 사항도 반영합니다. 관리자 승인이 필요합니다
-  th: การเปลี่ยนแปลงที่เกิดขึ้นขณะปิด Arke จะถูกตามให้ทันด้วย ต้องได้รับอนุมัติจากผู้ดูแลระบบ
+  th: การเปลี่ยนแปลงที่เกิดขึ้นขณะปิด Tetra จะถูกตามให้ทันด้วย ต้องได้รับอนุมัติจากผู้ดูแลระบบ
 settings.service_outdated:
   en: Installed with another version of Tetra, so it misses this version's improvements. Update it to match; needs administrator approval.
   zh-TW: 是用另一個版本的 Tetra 安裝的，沒有這個版本的改進。請更新成相同版本；需要系統管理員同意。
@@ -3546,21 +3546,21 @@ settings.service_outdated:
   pt-BR: Instalado com outra versão do Tetra, por isso não tem as melhorias desta versão. Atualize para corresponder; requer aprovação de administrador.
   ja: 別のバージョンの Tetra でインストールされているため、このバージョンの改善が反映されません。更新して合わせてください。管理者の承認が必要です。
   ru: Установлена с другой версией Tetra, поэтому в ней нет улучшений этой версии. Обновите ее; требуется разрешение администратора.
-  fr: Installé avec une autre version d'Tetra, il ne bénéficie donc pas des améliorations de cette version. Mettez-le à jour pour qu'il corresponde ; nécessite l'approbation d'un administrateur.
+  fr: Installé avec une autre version de Tetra, il ne bénéficie donc pas des améliorations de cette version. Mettez-le à jour pour qu'il corresponde ; nécessite l'approbation d'un administrateur.
   ko: 다른 버전의 Tetra로 설치되어 이 버전의 개선 사항이 반영되지 않습니다. 업데이트하여 맞추세요. 관리자 승인이 필요합니다.
-  th: ติดตั้งไว้กับ Arke คนละเวอร์ชัน จึงไม่ได้รับการปรับปรุงของเวอร์ชันนี้ อัปเดตให้ตรงกัน ต้องได้รับอนุมัติจากผู้ดูแลระบบ
+  th: ติดตั้งไว้กับ Tetra คนละเวอร์ชัน จึงไม่ได้รับการปรับปรุงของเวอร์ชันนี้ อัปเดตให้ตรงกัน ต้องได้รับอนุมัติจากผู้ดูแลระบบ
 settings.service_from_config:
-  en: 'On NixOS, your system''s configuration turns this on: import the NixOS module of Arke''s flake (github:Koimsurai/arke-packages) and set programs.arke.searchService.enable = true.'
-  zh-TW: 在 NixOS 上，這要在系統設定裡開啟：匯入 Arke 的 flake（github:Koimsurai/arke-packages）的 NixOS 模組，並設定 programs.arke.searchService.enable = true。
-  zh-CN: 在 NixOS 上，这要在系统配置里开启：导入 Arke 的 flake（github:Koimsurai/arke-packages）的 NixOS 模块，并设置 programs.arke.searchService.enable = true。
-  de: 'Unter NixOS schaltet die Systemkonfiguration dies ein: Importieren Sie das NixOS-Modul von Arkes Flake (github:Koimsurai/arke-packages) und setzen Sie programs.arke.searchService.enable = true.'
-  es: 'En NixOS, esto se activa en la configuración del sistema: importe el módulo de NixOS del flake de Arke (github:Koimsurai/arke-packages) y establezca programs.arke.searchService.enable = true.'
-  pt-BR: 'No NixOS, isto é ativado na configuração do sistema: importe o módulo NixOS do flake do Arke (github:Koimsurai/arke-packages) e defina programs.arke.searchService.enable = true.'
-  ja: NixOS では、システムの設定でオンにします。Arke の flake（github:Koimsurai/arke-packages）の NixOS モジュールをインポートし、programs.arke.searchService.enable = true を設定してください。
-  ru: 'В NixOS это включается в конфигурации системы: импортируйте модуль NixOS из flake Arke (github:Koimsurai/arke-packages) и задайте programs.arke.searchService.enable = true.'
-  fr: 'Sous NixOS, cela s''active dans la configuration du système : importez le module NixOS du flake d''Arke (github:Koimsurai/arke-packages) et définissez programs.arke.searchService.enable = true.'
-  ko: NixOS에서는 시스템 구성에서 켭니다. Arke flake(github:Koimsurai/arke-packages)의 NixOS 모듈을 가져오고 programs.arke.searchService.enable = true로 설정하세요.
-  th: 'บน NixOS การตั้งค่าระบบของคุณเป็นตัวเปิดใช้สิ่งนี้: นำเข้าโมดูล NixOS จาก flake ของ Arke (github:Koimsurai/arke-packages) และตั้งค่า programs.arke.searchService.enable = true'
+  en: 'On NixOS, your system''s configuration turns this on.'
+  zh-TW: 在 NixOS 上，這要在系統設定裡開啟。
+  zh-CN: 在 NixOS 上，这要在系统配置里开启。
+  de: 'Unter NixOS schaltet die Systemkonfiguration dies ein.'
+  es: En NixOS, esto se activa en la configuración del sistema.
+  pt-BR: No NixOS, isto é ativado na configuração do sistema.
+  ja: NixOS では、システムの設定でオンにします。
+  ru: В NixOS это включается в конфигурации системы.
+  fr: Sous NixOS, cela s'active dans la configuration du système.
+  ko: NixOS에서는 시스템 구성에서 켭니다.
+  th: บน NixOS การตั้งค่าระบบของคุณเป็นตัวเปิดใช้สิ่งนี้
 settings.service_by_config:
   en: Set in your system's configuration
   zh-TW: 由系統設定決定
@@ -4152,7 +4152,7 @@ settings.start_menu:
   ru: Показывать Tetra в меню «Пуск»
   fr: Afficher Tetra dans le menu Démarrer
   ko: 시작 메뉴에 Tetra 표시
-  th: แสดง Arke ในเมนูเริ่ม
+  th: แสดง Tetra ในเมนูเริ่ม
 
 # ─── Uninstall (Settings > About, arke --uninstall)
 uninstall.title:
@@ -4166,7 +4166,7 @@ uninstall.title:
   ru: Удалить Tetra с этого компьютера
   fr: Supprimer Tetra de ce PC
   ko: 이 PC에서 Tetra 제거
-  th: ถอด Arke ออกจากพีซีเครื่องนี้
+  th: ถอด Tetra ออกจากพีซีเครื่องนี้
 uninstall.desc:
   en: Removes the program, its shortcuts and everything it saved
   zh-TW: 移除程式、捷徑和它存下的所有資料
@@ -4202,7 +4202,7 @@ uninstall.confirm_title:
   ru: Удалить Tetra с этого компьютера?
   fr: Supprimer Tetra de ce PC ?
   ko: 이 PC에서 Tetra를 제거하시겠습니까?
-  th: ถอด Arke ออกจากพีซีเครื่องนี้ไหม
+  th: ถอด Tetra ออกจากพีซีเครื่องนี้ไหม
 uninstall.intro:
   en: 'This removes:'
   zh-TW: 會移除：
@@ -4262,7 +4262,7 @@ uninstall.closes_note:
   ru: Tetra закроется, завершит удаление в фоне и затем покажет, что было удалено.
   fr: Tetra se ferme maintenant, termine en arrière-plan puis affiche ce qui a été supprimé.
   ko: Tetra가 지금 닫히고 백그라운드에서 작업을 마친 다음 제거된 항목을 표시합니다.
-  th: Arke จะปิดตอนนี้ ดำเนินการต่อให้เสร็จในเบื้องหลัง แล้วแสดงสิ่งที่ถูกลบ
+  th: Tetra จะปิดตอนนี้ ดำเนินการต่อให้เสร็จในเบื้องหลัง แล้วแสดงสิ่งที่ถูกลบ
 uninstall.ok:
   en: Remove Tetra
   zh-TW: 移除 Tetra
@@ -4274,7 +4274,7 @@ uninstall.ok:
   ru: Удалить Tetra
   fr: Supprimer Tetra
   ko: Tetra 제거
-  th: ถอด Arke ออก
+  th: ถอด Tetra ออก
 uninstall.start_failed:
   en: 'Couldn''t start the removal: %{error}'
   zh-TW: 無法開始移除：%{error}
@@ -4298,7 +4298,7 @@ uninstall.step_quit:
   ru: Закрытие Tetra
   fr: Fermer Tetra
   ko: Tetra 닫기
-  th: ปิด Arke
+  th: ปิด Tetra
 uninstall.step_service:
   en: The search service
   zh-TW: 搜尋服務
@@ -4322,7 +4322,7 @@ uninstall.step_takeover:
   ru: «Открывать папки в Tetra» (папки снова будут открываться в Проводнике)
   fr: « Ouvrir les dossiers dans Tetra » (les dossiers s'ouvrent à nouveau dans l'Explorateur de fichiers)
   ko: '''Tetra에서 폴더 열기''(폴더가 다시 파일 탐색기에서 열립니다)'
-  th: '"เปิดโฟลเดอร์ใน Arke" (โฟลเดอร์จะเปิดใน File Explorer เหมือนเดิม)'
+  th: '"เปิดโฟลเดอร์ใน Tetra" (โฟลเดอร์จะเปิดใน File Explorer เหมือนเดิม)'
 uninstall.step_start_menu:
   en: The Start menu shortcut
   zh-TW: 開始功能表的捷徑
@@ -4346,7 +4346,7 @@ uninstall.step_startup:
   ru: Ярлык, запускающий Tetra при входе в систему
   fr: Le raccourci qui lance Tetra à l'ouverture de session
   ko: 로그인할 때 Tetra를 시작하는 바로 가기
-  th: ทางลัดที่เริ่ม Arke เมื่อคุณลงชื่อเข้าใช้
+  th: ทางลัดที่เริ่ม Tetra เมื่อคุณลงชื่อเข้าใช้
 uninstall.step_passwords:
   en: Saved SFTP and WebDAV passwords
   zh-TW: 記住的 SFTP 與 WebDAV 密碼
@@ -4464,9 +4464,9 @@ uninstall.step_leave_to_setup:
   pt-BR: Os arquivos do programa, o atalho do menu Iniciar e a entrada em Configurações › Aplicativos saem com o desinstalador do Tetra
   ja: プログラム ファイル、スタート メニューのショートカット、[設定] › [アプリ] の項目は、Tetra のアンインストーラーで削除されます
   ru: Файлы программы, ярлык в меню «Пуск» и запись в Параметры › Приложения удаляются деинсталлятором Tetra
-  fr: Les fichiers du programme, le raccourci du menu Démarrer et l'entrée dans Paramètres › Applications sont supprimés avec le désinstallateur d'Tetra
+  fr: Les fichiers du programme, le raccourci du menu Démarrer et l'entrée dans Paramètres › Applications sont supprimés avec le désinstallateur de Tetra
   ko: 프로그램 파일, 시작 메뉴 바로 가기, 설정 › 앱의 항목은 Tetra 제거 프로그램에서 제거됩니다
-  th: ไฟล์โปรแกรม ทางลัดในเมนูเริ่ม และรายการในการตั้งค่า › แอป จะถูกลบไปพร้อมกับตัวถอนการติดตั้งของ Arke
+  th: ไฟล์โปรแกรม ทางลัดในเมนูเริ่ม และรายการในการตั้งค่า › แอป จะถูกลบไปพร้อมกับตัวถอนการติดตั้งของ Tetra
 uninstall.step_keep_shared:
   en: Another Tetra stays at %{path}, so the search service, settings, saved passwords and index are kept for it
   zh-TW: 另一份 Tetra 還在（%{path}），所以搜尋服務、設定、儲存的密碼和索引都留給它
@@ -4478,7 +4478,7 @@ uninstall.step_keep_shared:
   ru: Другая копия Tetra остается в %{path}, поэтому служба поиска, параметры, сохраненные пароли и индекс сохраняются для нее
   fr: Un autre Tetra reste dans %{path} ; le service de recherche, les paramètres, les mots de passe enregistrés et l'index sont donc conservés pour lui
   ko: 다른 Tetra가 %{path}에 남아 있으므로 검색 서비스, 설정, 저장된 암호, 인덱스는 그쪽을 위해 남겨 둡니다
-  th: มี Arke อีกชุดอยู่ที่ %{path} จึงเก็บบริการค้นหา การตั้งค่า รหัสผ่านที่บันทึกไว้ และดัชนีไว้ให้ชุดนั้น
+  th: มี Tetra อีกชุดอยู่ที่ %{path} จึงเก็บบริการค้นหา การตั้งค่า รหัสผ่านที่บันทึกไว้ และดัชนีไว้ให้ชุดนั้น
 uninstall.other_running:
   en: the Tetra running now is another copy (%{path}), left open
   zh-TW: 正在執行的是另一份 Tetra（%{path}），保持開著
@@ -4488,9 +4488,9 @@ uninstall.other_running:
   pt-BR: o Tetra em execução agora é outra cópia (%{path}), deixada aberta
   ja: 現在実行中の Tetra は別のコピー (%{path}) のため、開いたままにします
   ru: сейчас запущена другая копия Tetra (%{path}), она оставлена открытой
-  fr: l'Tetra en cours d'exécution est une autre copie (%{path}), laissée ouverte
+  fr: le Tetra en cours d'exécution est une autre copie (%{path}), laissée ouverte
   ko: 현재 실행 중인 Tetra는 다른 복사본(%{path})이므로 열어 둡니다
-  th: Arke ที่กำลังทำงานอยู่ตอนนี้เป็นอีกสำเนาหนึ่ง (%{path}) จึงปล่อยให้เปิดอยู่
+  th: Tetra ที่กำลังทำงานอยู่ตอนนี้เป็นอีกสำเนาหนึ่ง (%{path}) จึงปล่อยให้เปิดอยู่
 uninstall.none:
   en: nothing to remove
   zh-TW: 沒有需要移除的
@@ -4538,7 +4538,7 @@ uninstall.exe_later:
   ru: будет удалено сразу после закрытия Tetra
   fr: supprimé dès qu'Tetra sera fermé
   ko: Tetra를 닫는 즉시 삭제됩니다
-  th: จะลบทันทีที่ Arke ปิด
+  th: จะลบทันทีที่ Tetra ปิด
 uninstall.still_running:
   en: Tetra is still running; close it and try again
   zh-TW: Tetra 還在執行，請關閉後再試一次
@@ -4550,7 +4550,7 @@ uninstall.still_running:
   ru: Tetra еще работает; закройте его и повторите попытку
   fr: Tetra est toujours en cours d'exécution ; fermez-le et réessayez
   ko: Tetra가 아직 실행 중입니다. 닫은 다음 다시 시도하세요
-  th: Arke ยังทำงานอยู่ ปิดแล้วลองอีกครั้ง
+  th: Tetra ยังทำงานอยู่ ปิดแล้วลองอีกครั้ง
 uninstall.exit_code:
   en: not removed (exit code %{code})
   zh-TW: 沒有移除（結束代碼 %{code}）
@@ -4632,9 +4632,9 @@ uninstall.refused:
   pt-BR: não excluído, %{path} não é a pasta própria do Tetra
   ja: '%{path} は Tetra 自身のフォルダーではないため、削除しませんでした'
   ru: не удалено, %{path} — не собственная папка Tetra
-  fr: non supprimé, %{path} n'est pas le dossier d'Tetra
+  fr: non supprimé, %{path} n'est pas le dossier de Tetra
   ko: '%{path}은(는) Tetra 자체의 폴더가 아니므로 삭제하지 않았습니다'
-  th: ไม่ได้ลบ เพราะ %{path} ไม่ใช่โฟลเดอร์ของ Arke
+  th: ไม่ได้ลบ เพราะ %{path} ไม่ใช่โฟลเดอร์ของ Tetra
 uninstall.summary_ok:
   en: Tetra was removed from this PC.
   zh-TW: 已從這台電腦移除 Tetra。
@@ -4646,7 +4646,7 @@ uninstall.summary_ok:
   ru: Tetra удален с этого компьютера.
   fr: Tetra a été supprimé de ce PC.
   ko: 이 PC에서 Tetra를 제거했습니다.
-  th: ถอด Arke ออกจากพีซีเครื่องนี้แล้ว
+  th: ถอด Tetra ออกจากพีซีเครื่องนี้แล้ว
 uninstall.summary_failed:
   en: 'Tetra was removed, but some steps didn''t go through:'
   zh-TW: Tetra 已移除，但有些步驟沒有完成：
@@ -4658,7 +4658,7 @@ uninstall.summary_failed:
   ru: 'Tetra удален, но некоторые шаги не выполнены:'
   fr: 'Tetra a été supprimé, mais certaines étapes n''ont pas abouti :'
   ko: 'Tetra를 제거했지만 일부 단계는 완료되지 않았습니다:'
-  th: 'ถอด Arke ออกแล้ว แต่บางขั้นตอนไม่สำเร็จ:'
+  th: 'ถอด Tetra ออกแล้ว แต่บางขั้นตอนไม่สำเร็จ:'
 
 # ─── Report a problem: privacy
 report.mask_names:
@@ -4709,30 +4709,6 @@ report.refresh:
   fr: Actualiser
   ko: 새로 고침
   th: รีเฟรช
-report.email:
-  en: Problems can also be sent to %{address}
-  zh-TW: 也可以把問題寄到 %{address}
-  zh-CN: 也可以把问题发送到 %{address}
-  de: Probleme können auch an %{address} gesendet werden
-  es: También puede enviar los problemas a %{address}
-  pt-BR: Também é possível enviar problemas para %{address}
-  ja: 問題は %{address} に送ることもできます
-  ru: О проблемах можно также сообщить на %{address}
-  fr: Les problèmes peuvent aussi être envoyés à %{address}
-  ko: 문제는 %{address}(으)로 보낼 수도 있습니다
-  th: สามารถส่งปัญหาไปที่ %{address} ได้เช่นกัน
-report.email_copied:
-  en: Address copied
-  zh-TW: 已複製地址
-  zh-CN: 已复制地址
-  de: Adresse kopiert
-  es: Dirección copiada
-  pt-BR: Endereço copiado
-  ja: アドレスをコピーしました
-  ru: Адрес скопирован
-  fr: Adresse copiée
-  ko: 주소를 복사했습니다
-  th: คัดลอกที่อยู่แล้ว
 settings.shortcuts:
   en: Keyboard shortcuts
   zh-TW: 鍵盤快速鍵
@@ -5120,7 +5096,7 @@ settings.group_windows_shell:
   ko: Windows
   th: Windows
 
-# The same group on Linux: opening folders in Arke and its entry in the application menu.
+# The same group on Linux: opening folders in Tetra and its entry in the application menu.
 settings.group_desktop_linux:
   en: Desktop
   zh-TW: 桌面環境
@@ -5288,7 +5264,7 @@ settings.reset_all_message:
   ru: Оформление, просмотр, вкладки и остальные параметры вернутся к значениям по умолчанию. Избранное, контекстное меню, сочетания клавиш, папки, исключенные из поиска, и способ работы Tetra с Windows (открытие папок, Win+E, меню «Пуск», запуск при входе, работа в фоне) останутся как есть.
   fr: L'apparence, la navigation, les onglets et les autres paramètres reviennent à leurs valeurs par défaut. Vos favoris, le menu contextuel, les raccourcis clavier, les dossiers exclus de la recherche et la façon dont Tetra fonctionne avec Windows (ouverture des dossiers, Win+E, menu Démarrer, démarrage à l'ouverture de session, exécution en arrière-plan) restent tels quels.
   ko: 모양, 탐색, 탭 등의 설정이 기본값으로 돌아갑니다. 즐겨찾기, 바로 가기 메뉴, 키보드 바로 가기, 검색에서 제외한 폴더, Windows와의 연동 방식(폴더 열기, Win+E, 시작 메뉴, 로그인할 때 시작, 백그라운드 실행)은 그대로 유지됩니다.
-  th: รูปลักษณ์ การเรียกดู แท็บ และการตั้งค่าอื่น ๆ จะกลับเป็นค่าเริ่มต้น รายการโปรด เมนูบริบท แป้นพิมพ์ลัด โฟลเดอร์ที่ยกเว้นจากการค้นหา และวิธีที่ Arke ทำงานร่วมกับ Windows (การเปิดโฟลเดอร์ Win+E เมนูเริ่ม การเริ่มทำงานเมื่อลงชื่อเข้าใช้ การทำงานเบื้องหลัง) จะคงไว้ตามเดิม
+  th: รูปลักษณ์ การเรียกดู แท็บ และการตั้งค่าอื่น ๆ จะกลับเป็นค่าเริ่มต้น รายการโปรด เมนูบริบท แป้นพิมพ์ลัด โฟลเดอร์ที่ยกเว้นจากการค้นหา และวิธีที่ Tetra ทำงานร่วมกับ Windows (การเปิดโฟลเดอร์ Win+E เมนูเริ่ม การเริ่มทำงานเมื่อลงชื่อเข้าใช้ การทำงานเบื้องหลัง) จะคงไว้ตามเดิม
 settings.reset_page_one:
   en: Reset this page (1 changed)
   zh-TW: 重設這頁（%{count} 項已變更）
