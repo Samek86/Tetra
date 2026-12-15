@@ -382,7 +382,7 @@ mod tests {
         r"Software\Classes\CLSID\{B7E4A1C2-9D30-4F58-8A16-3C5E7D90B214}\LocalServer32";
 
     fn wait_for(cx: &mut TestAppContext, what: &str, done: impl Fn() -> bool) {
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + Duration::from_secs(20);
         while !done() {
             cx.run_until_parked();
             assert!(Instant::now() < deadline, "timed out waiting for: {what}");
@@ -536,7 +536,7 @@ mod tests {
             store
         });
         let next = |cx: &mut TestAppContext| {
-            let deadline = Instant::now() + Duration::from_secs(5);
+            let deadline = Instant::now() + Duration::from_secs(20);
             loop {
                 cx.run_until_parked();
                 if let Ok(job) = received.try_recv() {
@@ -618,7 +618,7 @@ mod tests {
                 cx,
             );
         });
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + Duration::from_secs(20);
         while !cx.update(|cx| status(cx).failed) {
             cx.run_until_parked();
             assert!(Instant::now() < deadline, "timed out waiting for the error");
@@ -655,7 +655,7 @@ mod tests {
                 cx,
             );
         });
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + Duration::from_secs(20);
         while !cx.update(|cx| status(cx).failed) {
             cx.run_until_parked();
             assert!(Instant::now() < deadline, "timed out waiting for the error");

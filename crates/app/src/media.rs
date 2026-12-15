@@ -1276,6 +1276,9 @@ impl MediaStore {
                 });
             if let Err(err) = spawned {
                 log::error!("cannot spawn thread: {err}");
+                // Not pending after all: the next render probes again, instead of folder
+                // sizes and thumbnails waiting on a thread that never started.
+                self.local_pending.remove(&root);
             }
         }
         false

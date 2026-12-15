@@ -11,6 +11,15 @@ fn tabs_open_switch_and_close(cx: &mut TestAppContext) {
     let (ws, cx) = setup_workspace(cx, fs, r"C:\t");
     let first = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &first, "load", loaded(r"C:\t"));
+    // Ctrl+T set to the Go to folder box (a new tab opens Home by default).
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| st.new_tab = crate::settings::NewTabAction::GoToFolder,
+                cx,
+            );
+        });
+    });
 
     // Ctrl+T then Enter: the first item opens a new tab on the current folder.
     cx.simulate_keystrokes("ctrl-t");
@@ -71,6 +80,15 @@ fn ctrl_t_opens_typed_paths_recent_folders_and_splits(cx: &mut TestAppContext) {
     let (ws, cx) = setup_workspace(cx, fs, r"C:\t");
     let first = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &first, "load", loaded(r"C:\t"));
+    // Ctrl+T set to the Go to folder box (a new tab opens Home by default).
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| st.new_tab = crate::settings::NewTabAction::GoToFolder,
+                cx,
+            );
+        });
+    });
 
     // Full path + Enter opens in a new tab.
     cx.simulate_keystrokes("ctrl-t");

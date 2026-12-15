@@ -1085,8 +1085,19 @@ fn a_new_version_that_cant_start_is_rolled_back(cx: &mut TestAppContext) {
     std::fs::write(&exe, b"not a program").unwrap();
     std::fs::write(dir.join("tetra.exe.old"), b"the version that runs").unwrap();
     cx.update(|_, cx| crate::update::restart(&exe, cx));
+    // Restart waits for any file operation still running, checking on a timer the test
+    // clock only moves when asked: tick it while waiting for the rollback.
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while std::fs::read(&exe).unwrap() != b"the version that runs" {
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for the rollback"
+        );
+        cx.run_until_parked();
+        cx.executor().advance_clock(Duration::from_millis(100));
+        std::thread::sleep(Duration::from_millis(5));
+    }
     cx.run_until_parked();
-    assert_eq!(std::fs::read(&exe).unwrap(), b"the version that runs");
     assert!(!dir.join("tetra.exe.old").exists());
     match cx.update(|_, cx| UpdateState::get(cx)) {
         UpdateState::Failed(message) => {
