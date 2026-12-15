@@ -206,5 +206,6 @@ mod tests {
         // Not a PDF: an error, not a panic
         std::fs::write(dir.join("bad.pdf"), b"not a pdf").unwrap();
         assert!(render_page(&dir.join("bad.pdf"), 0, (100, 100)).is_err());
+        std::thread::sleep(std::time::Duration::from_secs(5));
     }
 }
