@@ -21,6 +21,45 @@ fn take_u32(r: &mut &[u8]) -> Option<usize> {
 }
 
 impl Shared {
+    /// The journal positions a checkpoint should carry, whether a gap needs recording, and
+    /// whether the checkpoint on disk already has one; `None` when no checkpoint is due to
+    /// be written at all. With a gap, the positions stay at the last checkpoint's
+    /// (pre-gap) ones.
+    fn checkpoint_cursors(&self, watched: bool) -> Option<(Vec<Option<Cursor>>, bool, bool)> {
+        let gap = self.gap.lock().needed;
+        let checkpoint_gap = self.checkpoint_gap.load(Ordering::Acquire);
+        // Take positions before checking the queue: anything arriving later has a newer position
+        // and is replayed on restart, never lost.
+        let latest = self.latest.lock().clone();
+        if !watched && !gap && !checkpoint_gap && latest.iter().all(Option::is_none) {
+            return None;
+        }
+        // With a gap the checkpoint is a marker for a rebuild at startup, so it is written even
+        // while a rebuild runs (quitting mid-rebuild must not lose it); otherwise a rebuild's
+        // own checkpoint follows its index.
+        if !gap && self.building.load(Ordering::Acquire) {
+            return None;
+        }
+        let quiet = self.pending.lock().is_empty() && !self.draining.load(Ordering::Acquire);
+        // Changes still waiting (or being stat'ed) may be before `latest`: save the positions
+        // whose changes are all in the overlay instead; the rest are replayed after a restart.
+        // What the watcher saw of the roots without the journal is in the next checkpoint.
+        let cursors = if gap {
+            // Never let the checkpoint pass the gap: keep the position from before it (the
+            // last one written; none falls back to the build-time position on load).
+            let mut cursors = self.checkpointed.lock().clone();
+            if cursors.len() != self.opts.roots.len() {
+                cursors = vec![None; self.opts.roots.len()];
+            }
+            cursors
+        } else if quiet {
+            latest
+        } else {
+            self.applied.lock().1.clone()
+        };
+        Some((cursors, gap, checkpoint_gap))
+    }
+
     /// Saves a checkpoint: the latest journal position per root plus changes recorded since the
     /// build. After a reboot the journal has usually overwritten the build-time position; with this
     /// we resume from the latest one instead of rebuilding. Roots without the journal are watched,
@@ -41,36 +80,8 @@ impl Shared {
         let _saving = self.saving.lock();
         let watched = !self.opts.passive && self.has_unjournaled();
         let roots = self.opts.roots.len();
-        let gap = self.gap.lock().needed;
-        let checkpoint_gap = self.checkpoint_gap.load(Ordering::Acquire);
-        // Take positions before checking the queue: anything arriving later has a newer position
-        // and is replayed on restart, never lost.
-        let latest = self.latest.lock().clone();
-        if !watched && !gap && !checkpoint_gap && latest.iter().all(Option::is_none) {
+        let Some((cursors, gap, checkpoint_gap)) = self.checkpoint_cursors(watched) else {
             return;
-        }
-        // With a gap the checkpoint is a marker for a rebuild at startup, so it is written even
-        // while a rebuild runs (quitting mid-rebuild must not lose it); otherwise a rebuild's
-        // own checkpoint follows its index.
-        if !gap && self.building.load(Ordering::Acquire) {
-            return;
-        }
-        let quiet = self.pending.lock().is_empty() && !self.draining.load(Ordering::Acquire);
-        // Changes still waiting (or being stat'ed) may be before `latest`: save the positions
-        // whose changes are all in the overlay instead; the rest are replayed after a restart.
-        // What the watcher saw of the roots without the journal is in the next checkpoint.
-        let cursors = if gap {
-            // Never let the checkpoint pass the gap: keep the position from before it (the
-            // last one written; none falls back to the build-time position on load).
-            let mut cursors = self.checkpointed.lock().clone();
-            if cursors.len() != roots {
-                cursors = vec![None; roots];
-            }
-            cursors
-        } else if quiet {
-            latest
-        } else {
-            self.applied.lock().1.clone()
         };
         let moved = cursors != *self.checkpointed.lock();
         let gap_changed = gap != checkpoint_gap;
