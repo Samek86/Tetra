@@ -3,7 +3,7 @@
 //! right-hand one, and every column — vertical tabs included — starts under the row, the
 //! first tab level with the top of the body beside it.
 
-use gpui::{Bounds, Pixels, px, size};
+use gpui::{Bounds, Modifiers, MouseButton, Pixels, point, px, size};
 
 use super::*;
 use crate::settings::{BookmarksBarPlace, Settings, SettingsStore};
@@ -109,7 +109,7 @@ fn the_logo_sits_over_the_left_bookmarks_tree(cx: &mut TestAppContext) {
         toggle.top() >= title.top() && toggle.bottom() <= title.bottom(),
         "collapse toggle in the title row: {toggle:?}"
     );
-    cx.simulate_click(toggle.center(), Default::default());
+    cx.simulate_click(toggle.center(), Modifiers::default());
     settle(cx);
     let logo = bounds(cx, "title-logo");
     assert!(
@@ -124,7 +124,7 @@ fn the_logo_sits_over_the_left_bookmarks_tree(cx: &mut TestAppContext) {
         "collapsed tab icon under the title row",
     );
     let toggle = bounds(cx, "tab-column-collapse");
-    cx.simulate_click(toggle.center(), Default::default());
+    cx.simulate_click(toggle.center(), Modifiers::default());
     settle(cx);
     assert_first_tab_level(cx, title);
 }
@@ -193,6 +193,48 @@ fn the_top_bookmarks_bar_keeps_the_title_row(cx: &mut TestAppContext) {
     assert_first_tab_level(cx, title);
 }
 
+/// Dragging the Tetra mark itself moves the window, in every bookmarks placement: over
+/// the left-hand tree the mark is the title row's first element, and with the bar on top
+/// or the tree on the right it sits in the tab column's heading, whose empty room is the
+/// same manual drag area. A re-render between the press and the move (the press itself
+/// can cause one) must not lose where the press began.
+#[gpui::test]
+fn dragging_the_logo_moves_the_window_in_every_bookmarks_placement(cx: &mut TestAppContext) {
+    let cx = open(cx);
+    for (place, selector) in [
+        (BookmarksBarPlace::Top, "tabs-header-logo"),
+        (BookmarksBarPlace::Right, "tabs-header-logo"),
+        (BookmarksBarPlace::Left, "title-logo"),
+    ] {
+        change(cx, move |s| {
+            s.show_bookmarks_bar = true;
+            s.bookmarks_bar_place = place;
+            s.bookmarks_bar_width = 300.;
+        });
+        let logo = bounds(cx, selector);
+        // On the mark picture itself, not just the room around it.
+        let at = point(logo.right() - px(8.), logo.center().y);
+        let before = cx.window_moves();
+        cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+        settle(cx);
+        cx.simulate_mouse_move(
+            point(at.x + px(40.), at.y),
+            MouseButton::Left,
+            Modifiers::none(),
+        );
+        cx.simulate_mouse_up(
+            point(at.x + px(40.), at.y),
+            MouseButton::Left,
+            Modifiers::none(),
+        );
+        assert_eq!(
+            cx.window_moves(),
+            before + 1,
+            "dragging the logo with the bookmarks bar {place:?} moves the window"
+        );
+    }
+}
+
 #[gpui::test]
 fn the_folder_tree_starts_under_the_title_row(cx: &mut TestAppContext) {
     let cx = open(cx);
@@ -220,4 +262,44 @@ fn the_folder_tree_starts_under_the_title_row(cx: &mut TestAppContext) {
     );
     near(segment.size.width, tree.size.width, "title segment width");
     assert_first_tab_level(cx, title);
+}
+
+/// The bookmarks tree's resize handle paints nothing at rest, on either side, and lights
+/// up only under the pointer (and while dragged). The resting hairline itself is the tree
+/// column's border: light gray on the left, the column background on the right.
+#[gpui::test]
+fn the_bookmarks_tree_edge_shows_only_under_the_pointer(cx: &mut TestAppContext) {
+    let cx = open(cx);
+    for place in [BookmarksBarPlace::Left, BookmarksBarPlace::Right] {
+        change(cx, move |s| {
+            s.show_bookmarks_bar = true;
+            s.bookmarks_bar_place = place;
+            s.bookmarks_bar_width = 300.;
+        });
+        let edge = bounds(cx, "bookmarks-bar-edge");
+        // Pointer away from the edge: nothing painted over the line.
+        cx.simulate_mouse_move(
+            point(px(700.), px(400.)),
+            None::<MouseButton>,
+            Modifiers::none(),
+        );
+        settle(cx);
+        assert_eq!(
+            crate::splitter::painted_for_test("bookmarks-bar-edge"),
+            Some(None),
+            "no line at rest with the bookmarks bar {place:?}"
+        );
+        // Pointer on the edge: the hover color.
+        cx.simulate_mouse_move(
+            point(edge.center().x, px(400.)),
+            None::<MouseButton>,
+            Modifiers::none(),
+        );
+        settle(cx);
+        assert_eq!(
+            crate::splitter::painted_for_test("bookmarks-bar-edge"),
+            Some(Some(crate::theme::signal_line())),
+            "the edge lights up under the pointer with the bookmarks bar {place:?}"
+        );
+    }
 }

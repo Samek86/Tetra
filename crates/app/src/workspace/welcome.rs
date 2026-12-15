@@ -112,12 +112,9 @@ impl Section {
         match (self, first_run) {
             (Self::Connect, true) => 2,
             (Self::Source, false) => 4,
-            (Self::Look, false) => 5,
-            (Self::Connect, false) => 6,
-            (Self::Pins, false) => 7,
-            (Self::Source, true) => 5,
-            (Self::Look, true) => 6,
-            (Self::Pins, true) => 7,
+            (Self::Look, false) | (Self::Source, true) => 5,
+            (Self::Connect, false) | (Self::Look, true) => 6,
+            (Self::Pins, _) => 7,
         }
     }
 }
@@ -413,16 +410,17 @@ impl WelcomePage {
     }
 }
 
-/// Puts the ticked pins into their favorites group as well, making the group when it isn't
-/// there. The pins are already favorites; the group is how Tetra keeps them together.
+/// Puts the ticked pins into their favorites group, making the group when it isn't
+/// there. The pins are already favorites at the root; one tree holds each once, so
+/// they move into the group, which is how Tetra keeps them together.
 fn add_pins_to_group(s: &mut Settings, group: &PinsGroup, pins: &[PathBuf]) {
     let name = match group {
         PinsGroup::None => return,
         PinsGroup::QuickAccess => t!("welcome.sum_pins").into_owned(),
         PinsGroup::Existing(name) => name.clone(),
     };
-    let tree = s.bookmarks.get_or_insert_with(Vec::new);
-    let at = if let Some(at) = tree
+    let tree = s.tree_mut();
+    let mut at = if let Some(at) = tree
         .iter()
         .position(|node| node.is_group() && node.name == name)
     {
@@ -431,8 +429,21 @@ fn add_pins_to_group(s: &mut Settings, group: &PinsGroup, pins: &[PathBuf]) {
         tree.push(crate::bookmarks::Bookmark::group(&name));
         tree.len() - 1
     };
-    let end = tree[at].children.len();
-    crate::bookmarks::add_links(tree, &[at], end, pins);
+    for pin in pins {
+        if let Some(id) = crate::bookmarks::find_id(tree, &pin.to_string_lossy())
+            && id.len() == 1
+        {
+            crate::bookmarks::move_into(tree, &id, &[at]);
+            // The group may have shifted while a pin before it moved out of the root.
+            if let Some(now) = tree
+                .iter()
+                .position(|node| node.is_group() && node.name == name)
+            {
+                at = now;
+            }
+        }
+    }
+    s.sync_legacy_mirror();
 }
 
 fn on_off(on: bool) -> Cow<'static, str> {

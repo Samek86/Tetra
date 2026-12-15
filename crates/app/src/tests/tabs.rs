@@ -25,7 +25,13 @@ fn favorite_tiles(cx: &mut VisualTestContext, paths: &[&str]) {
     let paths: Vec<PathBuf> = paths.iter().map(|path| p(path)).collect();
     cx.update(|_, cx| {
         crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(move |st| st.favorites = Some(paths), cx);
+            s.update(
+                move |st| {
+                    st.favorites = Some(paths);
+                    st.unify_favorites();
+                },
+                cx,
+            );
         });
     });
     cx.run_until_parked();
@@ -1153,7 +1159,13 @@ fn open_from_home(cx: &mut VisualTestContext, path: &Path) {
     let folder = path.to_path_buf();
     cx.update(|_, cx| {
         crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(|st| st.favorites = Some(vec![folder]), cx);
+            s.update(
+                |st| {
+                    st.favorites = Some(vec![folder]);
+                    st.unify_favorites();
+                },
+                cx,
+            );
         });
     });
     cx.run_until_parked();
@@ -1803,7 +1815,10 @@ fn a_page_over_a_folder_does_not_mark_the_folder_in_the_sidebar(cx: &mut TestApp
     cx.update(|_, cx| {
         crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
             s.update(
-                |st| st.favorites = Some(vec![p(r"C:\Users\me\Downloads")]),
+                |st| {
+                    st.favorites = Some(vec![p(r"C:\Users\me\Downloads")]);
+                    st.unify_favorites();
+                },
                 cx,
             );
         });
@@ -2648,7 +2663,7 @@ fn opening_a_folder_already_in_a_tab_switches_to_it(cx: &mut TestAppContext) {
 
     // The Go to folder box switches to the tab already on that folder.
     change(cx, |s| {
-        s.new_tab = crate::settings::NewTabAction::GoToFolder
+        s.new_tab = crate::settings::NewTabAction::GoToFolder;
     });
     ws.update_in(cx, |ws, window, cx| ws.activate(0, window, cx));
     cx.simulate_keystrokes("ctrl-t");

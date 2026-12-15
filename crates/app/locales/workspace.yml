@@ -2293,6 +2293,30 @@ bookmarks.list:
   fr: Éléments des favoris
   ko: 즐겨찾기 항목
   th: รายการโปรด
+bookmarks.hidden:
+  en: Hidden
+  zh-TW: 已隱藏
+  zh-CN: 已隐藏
+  de: Ausgeblendet
+  es: Oculto
+  pt-BR: Oculto
+  ja: 非表示
+  ru: "Скрыто"
+  fr: "Masqué"
+  ko: "숨김"
+  th: ซ่อนอยู่
+bookmarks.show_again:
+  en: Show again
+  zh-TW: 再次顯示
+  zh-CN: 再次显示
+  de: Wieder anzeigen
+  es: Mostrar de nuevo
+  pt-BR: Mostrar novamente
+  ja: 再表示
+  ru: "Показать снова"
+  fr: "Afficher à nouveau"
+  ko: "다시 표시"
+  th: แสดงอีกครั้ง
 cmd.focus_next_region:
   en: Move to the next part of the window
   zh-TW: 移到視窗的下一個區域

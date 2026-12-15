@@ -1047,15 +1047,25 @@ pub(crate) struct Settings {
     /// Schema version of the file (see [`SETTINGS_VERSION`]); 0 when the file has none, while
     /// new settings are of this version.
     pub(crate) version: u32,
-    /// Pinned folders that do not fit on the tiles: the list under the tiles, in user order.
+    /// The old favorites list under the tiles. Since version 10 the favorites live in
+    /// `bookmarks` alone; this mirrors its root folder links past the tiles (all of
+    /// them while the known folders are derived) so a downgrade still shows them.
     pub(crate) pinned: Vec<PathBuf>,
-    /// Favorites that are files (#348, #375), in `pinned` with the folders: their rows open the
-    /// file instead of listing a folder, and they stay in the list, off the tiles. Kept apart so
-    /// the sidebar never asks the disk which favorite is a file.
+    /// Favorites that are files (#348, #375): root file links of `bookmarks`, mirrored
+    /// here for a downgrade (and read back in from a file written before the
+    /// unification). Their rows open the file instead of listing a folder, and they
+    /// stay in the list, off the tiles.
     pub(crate) favorite_files: Vec<PathBuf>,
-    /// Pinned folders on the tiles (at most [`FAVORITES_MAX`]). `None` means the defaults
-    /// (Desktop, Downloads, Documents, Pictures, Music, Videos).
+    /// `None` while the known folders (Desktop, Downloads, Documents, Pictures,
+    /// Music, Videos) are derived as the favorites; `Some` once the list is the
+    /// user's own, mirroring the first [`FAVORITES_MAX`] root folder links of
+    /// `bookmarks` for a downgrade (empty while [`Self::favorites_as_list`], as the
+    /// version before the unification wrote it).
     pub(crate) favorites: Option<Vec<PathBuf>>,
+    /// Every favorite is a row of the sidebar's list, none a tile ("Show all as
+    /// list", #924). The order is the one tree's, as with the tiles.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) favorites_as_list: bool,
     /// Folders pinned to Quick Access in File Explorer as of the last sync into the favorites
     /// (#45). `None` until the first sync. Kept so a folder removed from the favorites here is not
     /// added back while it stays pinned in Windows.
@@ -1127,10 +1137,13 @@ pub(crate) struct Settings {
     /// Names the user gave mapped drives, network places and saved remote locations, shown
     /// instead of the default ones (`place_names.rs`). Windows' own labels are never changed.
     pub(crate) place_names: crate::place_names::Names,
-    /// Names the user gave favorites (#259), shown on their tile or row in the sidebar only.
+    /// Names the user gave favorites (#259). A stored favorite carries its name in
+    /// `bookmarks`; this mirrors the root links' names for a downgrade and holds a
+    /// derived known folder's name until it is stored.
     pub(crate) favorite_names: crate::place_names::Names,
-    /// The bookmarks bar. Absent until the old favorites are copied across (`migrate_to_4`,
-    /// then `bookmarks::ensure` for a file that still used the default tiles).
+    /// The favorites, one tree for the bar, the sidebar and Home: groups, folder
+    /// links and file links. Absent until the user favorites something or the old
+    /// favorites are merged in (`migrate_to_10`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) bookmarks: Option<Vec<crate::bookmarks::Bookmark>>,
     /// The bookmarks bar is drawn. A file without the key keeps it on.
@@ -1143,6 +1156,10 @@ pub(crate) struct Settings {
     /// Quick access, This PC and Network expanded in the bookmarks tree column. The user
     /// groups keep their state in each bookmark's `open`.
     pub(crate) bookmarks_tree_fixed_open: [bool; 3],
+    /// This PC known folders the user hid from the favorites (`desktop`, `downloads`, ...).
+    /// They stay in the bookmark manager, faint, where they can be shown again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) hidden_pc_folders: Vec<String>,
     pub(crate) theme: ThemeMode,
     /// Background of the dark theme.
     pub(crate) dark_shade: DarkShade,
@@ -1471,6 +1488,7 @@ impl Default for Settings {
             version: SETTINGS_VERSION,
             pinned: Vec::new(),
             favorites: None,
+            favorites_as_list: false,
             quick_access_seen: None,
             recycle_pinned: true,
             recent: Vec::new(),
@@ -1508,6 +1526,7 @@ impl Default for Settings {
             bookmarks_bar_place: BookmarksBarPlace::default(),
             bookmarks_bar_width: 0.,
             bookmarks_tree_fixed_open: [false; 3],
+            hidden_pc_folders: Vec::new(),
             theme: ThemeMode::default(),
             accent: Accent::default(),
             tint: Tint::default(),
@@ -1758,153 +1777,360 @@ impl Settings {
         }
     }
 
-    /// Folders on the tiles: the custom list, or the known folders (excluding the profile folder itself).
-    pub(crate) fn tiles(&self, places: &[crate::shell::Place]) -> Vec<PathBuf> {
+    /// The known folders shown as favorites until the user makes the list their own
+    /// (`favorites` still `None`): derived, never stored, and not on the favorites bar.
+    pub(crate) fn default_tiles(places: &[crate::shell::Place]) -> Vec<PathBuf> {
         use crate::shell::{KnownFolder, PlaceKind};
-        match &self.favorites {
-            Some(list) => list.clone(),
-            None => places
-                .iter()
-                .filter(|p| matches!(p.kind, PlaceKind::Folder(kf) if kf != KnownFolder::Profile))
-                .map(|p| p.path.clone())
-                .take(FAVORITES_MAX)
-                .collect(),
+        places
+            .iter()
+            .filter(|p| matches!(p.kind, PlaceKind::Folder(kf) if kf != KnownFolder::Profile))
+            .map(|p| p.path.clone())
+            .take(FAVORITES_MAX)
+            .collect()
+    }
+
+    /// The stored root folder links, in tree order: the one favorites list behind the
+    /// sidebar's tiles and list and Home's top section.
+    pub(crate) fn loose_favorites(&self) -> Vec<PathBuf> {
+        self.bookmarks
+            .as_deref()
+            .map_or_else(Vec::new, crate::bookmarks::loose_folders)
+    }
+
+    /// The favorites sequence the sidebar shows: the derived known folders while the
+    /// list was never made the user's own (skipping any already stored in the tree,
+    /// wherever they sit), then the stored root folder links. The first
+    /// [`FAVORITES_MAX`] are the tiles, the rest the list under them.
+    pub(crate) fn favorite_sequence(&self, places: &[crate::shell::Place]) -> Vec<PathBuf> {
+        let mut out = Vec::new();
+        if self.favorites.is_none() {
+            for path in Self::default_tiles(places) {
+                if !self.in_tree(&path) {
+                    out.push(path);
+                }
+            }
         }
+        out.extend(self.loose_favorites());
+        out
     }
 
-    /// Whether the folder is pinned, on the tiles or in the list.
+    /// Folders on the tiles: the head of [`Self::favorite_sequence`], or none
+    /// while every favorite is shown as a list ([`Self::favorites_in_list`]).
+    pub(crate) fn tiles(&self, places: &[crate::shell::Place]) -> Vec<PathBuf> {
+        if self.favorites_in_list() {
+            return Vec::new();
+        }
+        self.favorite_sequence(places)
+            .into_iter()
+            .take(FAVORITES_MAX)
+            .collect()
+    }
+
+    /// The root file links, in tree order: file favorites, which live in the
+    /// sidebar's list and on Home, never on the tiles (#348).
+    pub(crate) fn file_favorites(&self) -> Vec<PathBuf> {
+        let mut out: Vec<PathBuf> = self.bookmarks.as_deref().map_or_else(Vec::new, |tree| {
+            tree.iter()
+                .filter(|node| node.is_file() && !node.launches() && !node.path.is_empty())
+                .map(crate::bookmarks::Bookmark::path_buf)
+                .collect()
+        });
+        // A file favorite a pre-unification file left in `favorite_files` alone
+        // still shows, until `unify_favorites` puts it in the tree.
+        for path in &self.favorite_files {
+            if !out.iter().any(|have| arke_core::path::same(have, path)) {
+                out.push(path.clone());
+            }
+        }
+        out
+    }
+
+    /// The list under the tiles: the rest of [`Self::favorite_sequence`] (all of
+    /// it while every favorite is shown as a list), then the file favorites.
+    pub(crate) fn list_favorites(&self, places: &[crate::shell::Place]) -> Vec<PathBuf> {
+        let sequence = self.favorite_sequence(places);
+        let mut out: Vec<PathBuf> = if self.favorites_in_list() {
+            sequence
+        } else {
+            sequence.into_iter().skip(FAVORITES_MAX).collect()
+        };
+        for path in self.file_favorites() {
+            if !out.iter().any(|have| arke_core::path::same(have, &path)) {
+                out.push(path);
+            }
+        }
+        out
+    }
+
+    /// Whether the tree holds a link to `path`, in a group or at the root.
+    pub(crate) fn in_tree(&self, path: &Path) -> bool {
+        self.bookmarks
+            .as_deref()
+            .is_some_and(|tree| crate::bookmarks::contains_path(tree, &path.to_string_lossy()))
+    }
+
+    /// Whether `path` is a favorite anywhere: in the tree (a group counts), or one of
+    /// the derived known folders while those are shown.
     pub(crate) fn is_pinned(&self, path: &Path, places: &[crate::shell::Place]) -> bool {
-        self.pinned.iter().any(|p| p == path) || self.tiles(places).iter().any(|p| p == path)
+        self.in_tree(path)
+            || (self.favorites.is_none()
+                && Self::default_tiles(places)
+                    .iter()
+                    .any(|p| arke_core::path::same(p, path)))
     }
 
-    /// Pins to the tiles if there is room, otherwise to the list. Already pinned folders stay put. Returns where it went.
-    /// With every favorite shown as a list ([`Self::favorites_in_list`]) it joins the list, which
-    /// stays the way the user chose.
+    /// The tree, made when absent. Every favorite the user adds lands in it, wherever
+    /// it was added from.
+    pub(crate) fn tree_mut(&mut self) -> &mut Vec<crate::bookmarks::Bookmark> {
+        self.bookmarks.get_or_insert_with(Vec::new)
+    }
+
+    /// Makes the derived known folders stored root links and ends the derivation, so
+    /// they can be reordered, renamed or removed one by one. `except` is left out
+    /// (the one being removed). Nothing happens once the list is the user's own.
+    pub(crate) fn materialize_defaults(
+        &mut self,
+        places: &[crate::shell::Place],
+        except: Option<&Path>,
+    ) {
+        if self.favorites.is_some() {
+            return;
+        }
+        let defaults: Vec<PathBuf> = Self::default_tiles(places)
+            .into_iter()
+            .filter(|path| except.is_none_or(|skip| !arke_core::path::same(path, skip)))
+            .filter(|path| !self.in_tree(path))
+            .collect();
+        self.favorites = Some(Vec::new());
+        let names = self.favorite_names.clone();
+        let tree = self.tree_mut();
+        // The derived folders stood before the stored root links; keep that order by
+        // putting them in front of the first root folder link.
+        let at = tree
+            .iter()
+            .position(crate::bookmarks::is_loose_folder)
+            .unwrap_or(tree.len());
+        for (offset, path) in defaults.into_iter().enumerate() {
+            let name = crate::place_names::shown_name(&names, &path).unwrap_or_default();
+            tree.insert(
+                at + offset,
+                crate::bookmarks::Bookmark::leaf(&path.to_string_lossy(), &name, false),
+            );
+        }
+        self.sync_legacy_mirror();
+    }
+
+    /// Rewrites the root folder links to `sequence` (paths), keeping each link's node
+    /// (its name and extra keys) and leaving groups, file links and launchers where
+    /// they are: the new links take the old links' places, and any beyond those go at
+    /// the end. A path not stored yet becomes a plain link.
+    fn set_loose_sequence(&mut self, sequence: &[PathBuf]) {
+        let tree = self.tree_mut();
+        let mut nodes: Vec<crate::bookmarks::Bookmark> = Vec::new();
+        let mut slots: Vec<usize> = Vec::new();
+        for (ix, node) in tree.iter().enumerate() {
+            if crate::bookmarks::is_loose_folder(node) {
+                slots.push(ix);
+                nodes.push(node.clone());
+            }
+        }
+        let mut ordered: Vec<crate::bookmarks::Bookmark> = Vec::new();
+        for path in sequence {
+            match nodes
+                .iter()
+                .position(|node| arke_core::path::same(&node.path_buf(), path))
+            {
+                Some(at) => ordered.push(nodes.remove(at)),
+                None => ordered.push(crate::bookmarks::Bookmark::leaf(
+                    &path.to_string_lossy(),
+                    "",
+                    false,
+                )),
+            }
+        }
+        let mut ordered = ordered.into_iter();
+        let mut surplus = Vec::new();
+        for slot in slots {
+            match ordered.next() {
+                Some(node) => tree[slot] = node,
+                None => surplus.push(slot),
+            }
+        }
+        for slot in surplus.into_iter().rev() {
+            tree.remove(slot);
+        }
+        tree.extend(ordered);
+        self.sync_legacy_mirror();
+    }
+
+    /// Adds `path` as a root folder link. Already a favorite (in the tree, or a
+    /// derived known folder) stays put. Returns where it went in the sequence;
+    /// with every favorite shown as a list it joins the list, as the user chose.
     pub(crate) fn pin(&mut self, path: &Path, places: &[crate::shell::Place]) -> PinPlace {
         if self.is_pinned(path, places) {
             return PinPlace::Already;
         }
+        let at = self.favorite_sequence(places).len();
+        let tree = self.tree_mut();
+        crate::bookmarks::add_named(tree, &path.to_string_lossy(), "", false);
+        self.sync_legacy_mirror();
         if self.favorites_in_list() {
-            self.pinned.push(path.to_path_buf());
-            return PinPlace::AsList;
-        }
-        let mut tiles = self.tiles(places);
-        if tiles.len() < FAVORITES_MAX {
-            tiles.push(path.to_path_buf());
-            self.favorites = Some(tiles);
+            PinPlace::AsList
+        } else if at < FAVORITES_MAX {
             PinPlace::Tiles
         } else {
-            self.pinned.push(path.to_path_buf());
             PinPlace::List
         }
     }
 
-    /// Drags a pinned folder to `slot`: reorders within an area, moves across areas.
-    /// Dropping a list entry on full tiles swaps it with that tile (the displaced tile takes its list slot).
-    pub(crate) fn place_pin(&mut self, path: &Path, slot: PinSlot, places: &[crate::shell::Place]) {
-        // A file stays in the list (#348).
-        if matches!(slot, PinSlot::Tile(_)) && self.is_favorite_file(path) {
-            return;
+    /// The sequence index a slot names. While every favorite is a list row, the
+    /// list's indexes are the sequence's own.
+    fn slot_index(&self, slot: PinSlot) -> usize {
+        match slot {
+            PinSlot::Tile(at) => at,
+            PinSlot::List(at) if self.favorites_in_list() => at,
+            PinSlot::List(at) => FAVORITES_MAX.saturating_add(at),
         }
-        let mut tiles = self.tiles(places);
-        let mut list = self.pinned.clone();
-        let in_tiles = tiles.iter().position(|p| p == path);
-        let in_list = list.iter().position(|p| p == path);
-        match (slot, in_tiles, in_list) {
-            (PinSlot::Tile(to), Some(from), _) => {
-                let moved = tiles.remove(from);
-                tiles.insert(to.min(tiles.len()), moved);
-            }
-            (PinSlot::Tile(to), None, Some(from)) => {
-                let moved = list.remove(from);
-                if tiles.len() >= FAVORITES_MAX {
-                    let to = to.min(tiles.len() - 1);
-                    let bumped = std::mem::replace(&mut tiles[to], moved);
-                    list.insert(from, bumped);
-                } else {
-                    tiles.insert(to.min(tiles.len()), moved);
-                }
-            }
-            (PinSlot::List(to), _, Some(from)) => {
-                let moved = list.remove(from);
-                list.insert(to.min(list.len()), moved);
-            }
-            (PinSlot::List(to), Some(from), None) => {
-                let moved = tiles.remove(from);
-                list.insert(to.min(list.len()), moved);
-            }
-            // Unpinned folders cannot be added by dragging.
-            _ => return,
-        }
-        self.favorites = Some(tiles);
-        self.pinned = list;
     }
 
-    /// Puts a folder in at `slot`, an insertion point (a tile or list index, past the end means
-    /// last), whether or not it was pinned: one already on the tiles or in the list moves there.
-    /// On full tiles the last other tile makes room, going to the top of the list. Returns where
-    /// the folder ended up.
+    /// Drags a favorite to `slot` in the sequence, reordering it. A favorite that is
+    /// only in a group, or not a favorite at all, is not added by dragging.
+    pub(crate) fn place_pin(&mut self, path: &Path, slot: PinSlot, places: &[crate::shell::Place]) {
+        // A file stays in the list (#348): it reorders among the file favorites,
+        // and a tile slot leaves it where it is.
+        if self.is_favorite_file(path) {
+            if let PinSlot::List(at) = slot {
+                self.place_file_favorite(path, at, places);
+            }
+            return;
+        }
+        if !self
+            .favorite_sequence(places)
+            .iter()
+            .any(|p| arke_core::path::same(p, path))
+        {
+            return;
+        }
+        self.materialize_defaults(places, None);
+        let mut sequence = self.loose_favorites();
+        let Some(from) = sequence.iter().position(|p| arke_core::path::same(p, path)) else {
+            return;
+        };
+        // A list entry dropped on full tiles swaps with that tile, as before:
+        // the tile takes its place in the list instead of everything shifting.
+        if !self.favorites_in_list()
+            && from >= FAVORITES_MAX
+            && let PinSlot::Tile(to) = slot
+            && sequence.len() > FAVORITES_MAX
+        {
+            let to = to.min(FAVORITES_MAX - 1);
+            sequence.swap(from, to);
+            self.set_loose_sequence(&sequence);
+            return;
+        }
+        let moved = sequence.remove(from);
+        let at = self.slot_index(slot).min(sequence.len());
+        sequence.insert(at, moved);
+        self.set_loose_sequence(&sequence);
+    }
+
+    /// Puts a folder in at `slot`, an insertion point in the sequence (past the end
+    /// means last), whether or not it was a favorite: one already in the sequence
+    /// moves there, and one in a group moves out to the root. Returns where the
+    /// folder ended up.
     pub(crate) fn insert_pin(
         &mut self,
         path: &Path,
         slot: PinSlot,
         places: &[crate::shell::Place],
     ) -> PinSlot {
-        // A file stays where it is in the list (#348): a tile is a folder's.
-        if matches!(slot, PinSlot::Tile(_))
-            && self.is_favorite_file(path)
-            && let Some(at) = self.pinned.iter().position(|p| p == path)
+        // A file stays in the list (#348): a tile slot puts it back where it
+        // sits there (or adds it at the list's end, for Undo of its removal).
+        if self.is_favorite_file(path)
+            || !self.in_tree(path)
+                && self
+                    .favorite_files
+                    .iter()
+                    .any(|p| arke_core::path::same(p, path))
         {
-            return PinSlot::List(at);
+            let at = match slot {
+                PinSlot::List(at) => at,
+                PinSlot::Tile(_) => usize::MAX,
+            };
+            return PinSlot::List(self.place_file_favorite(path, at, places));
         }
-        let mut tiles = self.tiles(places);
-        let mut list = self.pinned.clone();
-        // Takes the folder out of `items`; `at` counted with it still there.
-        let take = |items: &mut Vec<PathBuf>, at: usize| -> usize {
-            match items.iter().position(|p| p == path) {
-                Some(from) => {
-                    items.remove(from);
-                    if from < at { at - 1 } else { at }
-                }
-                None => at,
-            }
-        };
-        let landed = match slot {
-            PinSlot::Tile(at) => {
-                let at = take(&mut tiles, at).min(tiles.len());
-                list.retain(|p| p != path);
-                tiles.insert(at, path.to_path_buf());
-                if tiles.len() > FAVORITES_MAX
-                    && let Some(last) = tiles.iter().rposition(|p| p != path)
-                {
-                    list.insert(0, tiles.remove(last));
-                }
-                PinSlot::Tile(tiles.iter().position(|p| p == path).unwrap_or(at))
-            }
-            PinSlot::List(at) => {
-                let at = take(&mut list, at).min(list.len());
-                tiles.retain(|p| p != path);
-                list.insert(at, path.to_path_buf());
-                PinSlot::List(at)
-            }
-        };
-        self.favorites = Some(tiles);
-        self.pinned = list;
-        landed
+        self.materialize_defaults(places, None);
+        // Where it sits in the sequence now: the insertion point is counted with
+        // the folder still there.
+        let from = self
+            .loose_favorites()
+            .iter()
+            .position(|p| arke_core::path::same(p, path));
+        // Out of its group first, so the sequence holds it once; its node (name,
+        // extra keys) is kept and put back at the new place.
+        let kept = self.bookmarks.as_deref().and_then(|tree| {
+            crate::bookmarks::find_id(tree, &path.to_string_lossy())
+                .and_then(|id| crate::bookmarks::node_ref(tree, &id).cloned())
+        });
+        if let Some(tree) = self.bookmarks.as_mut() {
+            crate::bookmarks::remove_path(tree, &path.to_string_lossy());
+        }
+        let mut sequence = self.loose_favorites();
+        sequence.retain(|p| !arke_core::path::same(p, path));
+        let mut at = self.slot_index(slot);
+        if let Some(from) = from
+            && from < at
+        {
+            at -= 1;
+        }
+        // Onto the tiles means onto them even when they are full: the last other
+        // tile makes room at the top of the list.
+        if !self.favorites_in_list()
+            && matches!(slot, PinSlot::Tile(_))
+            && sequence.len() >= FAVORITES_MAX
+        {
+            at = at.min(FAVORITES_MAX - 1);
+        }
+        let at = at.min(sequence.len());
+        sequence.insert(at, path.to_path_buf());
+        self.set_loose_sequence(&sequence);
+        if let Some(node) = kept
+            && let Some(tree) = self.bookmarks.as_mut()
+            && let Some(id) = crate::bookmarks::find_id(tree, &path.to_string_lossy())
+            && id.len() == 1
+        {
+            tree[id[0]] = node;
+            self.sync_legacy_mirror();
+        }
+        if self.favorites_in_list() {
+            PinSlot::List(at)
+        } else if at < FAVORITES_MAX {
+            PinSlot::Tile(at)
+        } else {
+            PinSlot::List(at - FAVORITES_MAX)
+        }
     }
 
-    /// Unpins, from the tiles or the list. The name the user gave it goes with it.
+    /// Takes `path` out of the favorites, from a group or the root. A derived known
+    /// folder is removed by making the rest stored. Its given name goes with it.
     pub(crate) fn unpin(&mut self, path: &Path, places: &[crate::shell::Place]) {
-        let tiles = self.tiles(places);
-        if tiles.iter().any(|p| p == path) {
-            self.favorites = Some(tiles.into_iter().filter(|p| p != path).collect());
+        if self.favorites.is_none()
+            && Self::default_tiles(places)
+                .iter()
+                .any(|p| arke_core::path::same(p, path))
+        {
+            self.materialize_defaults(places, Some(path));
         }
-        self.pinned.retain(|p| p != path);
-        self.favorite_files.retain(|p| p != path);
+        if let Some(tree) = self.bookmarks.as_mut() {
+            crate::bookmarks::remove_path(tree, &path.to_string_lossy());
+        }
+        self.favorite_files
+            .retain(|p| !arke_core::path::same(p, path));
         self.favorite_names.remove(&crate::place_names::key(path));
+        self.sync_legacy_mirror();
     }
 
-    /// Pins or unpins. Returns where the pin went, or `None` when unpinned.
+    /// Pins or unpins a folder. Returns where the pin went, or `None` when unpinned.
     pub(crate) fn toggle_pin(
         &mut self,
         path: &Path,
@@ -1918,80 +2144,276 @@ impl Settings {
         }
     }
 
-    /// Moves a tile to the front of the list below.
-    pub(crate) fn move_to_list(&mut self, path: &Path, places: &[crate::shell::Place]) {
-        let tiles = self.tiles(places);
-        if !tiles.iter().any(|p| p == path) {
-            return;
+    /// Pins or unpins a folder or file, as the folder panel's menu does: the same
+    /// tree the tab menu and Home use. Returns whether it is a favorite afterwards.
+    pub(crate) fn toggle_favorite(
+        &mut self,
+        path: &Path,
+        file: bool,
+        places: &[crate::shell::Place],
+    ) -> bool {
+        if self.is_pinned(path, places) {
+            self.unpin(path, places);
+            false
+        } else if file {
+            self.pin_file(path) != PinPlace::Already
+        } else {
+            self.pin(path, places) != PinPlace::Already
         }
-        self.favorites = Some(tiles.into_iter().filter(|p| p != path).collect());
-        self.pinned.retain(|p| p != path);
-        self.pinned.insert(0, path.to_path_buf());
     }
 
-    /// Moves a list entry to the last tile. Returns `false` and does nothing if the tiles are full.
-    pub(crate) fn move_to_tiles(&mut self, path: &Path, places: &[crate::shell::Place]) -> bool {
-        let mut tiles = self.tiles(places);
-        if tiles.iter().any(|p| p == path) {
-            return true;
+    /// Moves a tile to the front of the list below it. With no list yet (the tiles
+    /// are not full) it goes last on the tiles: the list is only their overflow.
+    pub(crate) fn move_to_list(&mut self, path: &Path, places: &[crate::shell::Place]) {
+        if self.favorites_in_list() {
+            return;
         }
-        // A file has no tile (#348).
-        if tiles.len() >= FAVORITES_MAX || self.is_favorite_file(path) {
+        let sequence = self.favorite_sequence(places);
+        if !sequence
+            .iter()
+            .take(FAVORITES_MAX)
+            .any(|p| arke_core::path::same(p, path))
+        {
+            return;
+        }
+        let at = FAVORITES_MAX.min(sequence.len().saturating_sub(1));
+        self.place_pin(path, PinSlot::Tile(at), places);
+    }
+
+    /// Moves a list entry onto the tiles, last. Returns `false` when it is not in
+    /// the list.
+    pub(crate) fn move_to_tiles(&mut self, path: &Path, places: &[crate::shell::Place]) -> bool {
+        // A file has no tile (#348), and neither does anything while every
+        // favorite is shown as a list.
+        if self.favorites_in_list() || self.is_favorite_file(path) {
             return false;
         }
-        self.pinned.retain(|p| p != path);
-        tiles.push(path.to_path_buf());
-        self.favorites = Some(tiles);
+        let sequence = self.favorite_sequence(places);
+        if !sequence
+            .iter()
+            .skip(FAVORITES_MAX)
+            .any(|p| arke_core::path::same(p, path))
+        {
+            return false;
+        }
+        self.place_pin(path, PinSlot::Tile(FAVORITES_MAX - 1), places);
         true
     }
 
-    /// Every favorite is a row of the list, none a tile: "Show all as list" in the Favorites
-    /// heading's menu (#924, #522), the compact look that was there all along but hard to find.
-    /// The default tiles (`favorites` unset) are tiles, whatever places they are made of.
+    /// Every favorite is a row of the list, none a tile: "Show all as list" in the
+    /// Favorites heading's menu (#924, #522), the compact look that was there all
+    /// along but hard to find.
     pub(crate) fn favorites_in_list(&self) -> bool {
-        !self.pinned.is_empty() && self.favorites.as_ref().is_some_and(Vec::is_empty)
+        self.favorites_as_list
     }
 
-    /// "Show all as list": the tiles go to the top of the list, in their order; picked again, the
-    /// first of the list go back to the tiles, as many as they hold. Names and order are kept.
+    /// "Show all as list": the tiles become the top rows of the list, in their
+    /// order; picked again, the first rows go back to the tiles. The one tree's
+    /// order and names are kept either way; the derived known folders are stored
+    /// first, so they can be rows like the rest.
     pub(crate) fn set_favorites_in_list(&mut self, list: bool, places: &[crate::shell::Place]) {
-        let mut tiles = self.tiles(places);
+        self.unify_favorites();
         if list {
-            tiles.retain(|p| !self.pinned.contains(p));
-            tiles.append(&mut self.pinned);
-            self.pinned = tiles;
-            self.favorites = Some(Vec::new());
-        } else {
-            // Files stay in the list: a tile is a folder's.
-            let mut room = FAVORITES_MAX.saturating_sub(tiles.len());
-            let files = &self.favorite_files;
-            self.pinned.retain(|p| {
-                if room == 0 || files.contains(p) {
-                    return true;
-                }
-                room -= 1;
-                tiles.push(p.clone());
-                false
-            });
-            self.favorites = Some(tiles);
+            self.materialize_defaults(places, None);
         }
+        self.favorites_as_list = list;
+        self.sync_legacy_mirror();
     }
 
-    /// Whether the favorite at `path` is a file (#348).
+    /// Whether the favorite at `path` is a file (#348): a file link in the tree,
+    /// or one a pre-unification file left in `favorite_files`.
     pub(crate) fn is_favorite_file(&self, path: &Path) -> bool {
-        self.favorite_files.iter().any(|p| p == path)
+        self.favorite_files
+            .iter()
+            .any(|p| arke_core::path::same(p, path))
+            || self.bookmarks.as_deref().is_some_and(|tree| {
+                crate::bookmarks::find_id(tree, &path.to_string_lossy())
+                    .and_then(|id| crate::bookmarks::node_ref(tree, &id))
+                    .is_some_and(|node| node.is_file())
+            })
     }
 
-    /// Adds a file to the favorites (#348): at the end of the list, never on the tiles.
+    /// Adds a file to the favorites (#348): a root file link, shown at the end
+    /// of the sidebar's list and on Home, never on the tiles.
     pub(crate) fn pin_file(&mut self, path: &Path) -> PinPlace {
-        if self.pinned.iter().any(|p| p == path) {
+        if self.in_tree(path) {
             return PinPlace::Already;
         }
-        self.pinned.push(path.to_path_buf());
-        if !self.is_favorite_file(path) {
-            self.favorite_files.push(path.to_path_buf());
-        }
+        let name = self
+            .favorite_names
+            .get(&crate::place_names::key(path))
+            .cloned()
+            .unwrap_or_default();
+        let tree = self.tree_mut();
+        crate::bookmarks::add_named(tree, &path.to_string_lossy(), &name, true);
+        self.sync_legacy_mirror();
         PinPlace::AsList
+    }
+
+    /// Moves a file favorite to row `at` of the sidebar's list, among the file
+    /// favorites at its end (a row among the folders puts it first of the
+    /// files). Adds it when it is not one yet (Undo of its removal). Returns
+    /// the row it landed on.
+    fn place_file_favorite(
+        &mut self,
+        path: &Path,
+        at: usize,
+        places: &[crate::shell::Place],
+    ) -> usize {
+        if !self.in_tree(path) {
+            self.pin_file(path);
+        }
+        let folders = self.list_favorites(places).len() - self.file_favorites().len();
+        let mut files = self.file_favorites();
+        let Some(from) = files.iter().position(|p| arke_core::path::same(p, path)) else {
+            return folders + files.len().saturating_sub(1);
+        };
+        let moved = files.remove(from);
+        let to = at.saturating_sub(folders).min(files.len());
+        files.insert(to, moved);
+        // Rewrite the root file links in that order, keeping each node.
+        if let Some(tree) = self.bookmarks.as_mut() {
+            let mut nodes: Vec<crate::bookmarks::Bookmark> = Vec::new();
+            let mut slots: Vec<usize> = Vec::new();
+            for (ix, node) in tree.iter().enumerate() {
+                if node.is_file() && !node.launches() && !node.path.is_empty() {
+                    slots.push(ix);
+                    nodes.push(node.clone());
+                }
+            }
+            let mut ordered = files.iter().filter_map(|want| {
+                nodes
+                    .iter()
+                    .position(|node| arke_core::path::same(&node.path_buf(), want))
+                    .map(|at| nodes.remove(at))
+            });
+            for slot in slots {
+                if let Some(node) = ordered.next() {
+                    tree[slot] = node;
+                }
+            }
+        }
+        self.sync_legacy_mirror();
+        folders + to
+    }
+
+    /// Moves a favorite card to card `to` of its group (`parent`, empty at the
+    /// root), as Home's drag and keyboard reorder do. A derived known folder is
+    /// stored first, with the others, so the order can be kept.
+    pub(crate) fn move_favorite_card(
+        &mut self,
+        path: &Path,
+        parent: &[usize],
+        to: usize,
+        places: &[crate::shell::Place],
+    ) {
+        if !self.in_tree(path) {
+            self.materialize_defaults(places, None);
+        }
+        let Some(tree) = self.bookmarks.as_mut() else {
+            return;
+        };
+        let Some(id) = crate::bookmarks::find_id(tree, &path.to_string_lossy()) else {
+            return;
+        };
+        if id[..id.len().saturating_sub(1)] != *parent {
+            return;
+        }
+        crate::bookmarks::move_leaf_to_card(tree, &id, to);
+        self.sync_legacy_mirror();
+    }
+
+    /// Merges the old home/sidebar favorites (`favorites` and `pinned`, as a file
+    /// from before the unification or a pre-load change left them) into the tree,
+    /// then mirrors the root links back into those keys for a downgrade. The
+    /// derived known folders (`favorites` still `None`) stay derived.
+    pub(crate) fn unify_favorites(&mut self) {
+        // Before the unification, "show all as list" was written as no tiles and
+        // every favorite in `pinned`.
+        if self.favorites.as_ref().is_some_and(Vec::is_empty) && !self.pinned.is_empty() {
+            self.favorites_as_list = true;
+        }
+        let files = self.favorite_files.clone();
+        let mut legacy: Vec<PathBuf> = Vec::new();
+        for path in self.favorites.iter().flatten().chain(&self.pinned) {
+            if files.iter().any(|file| arke_core::path::same(file, path)) {
+                continue;
+            }
+            if !legacy.iter().any(|have| arke_core::path::same(have, path)) {
+                legacy.push(path.clone());
+            }
+        }
+        if !legacy.is_empty() || self.favorites.is_some() {
+            let names = self.favorite_names.clone();
+            let tree = self.tree_mut();
+            crate::bookmarks::unify_legacy(tree, &legacy, &names);
+        }
+        // File favorites join the tree as root file links, in their old order.
+        for path in &files {
+            if !self.in_tree(path) {
+                let name = self
+                    .favorite_names
+                    .get(&crate::place_names::key(path))
+                    .cloned()
+                    .unwrap_or_default();
+                let tree = self.tree_mut();
+                crate::bookmarks::add_named(tree, &path.to_string_lossy(), &name, true);
+            }
+        }
+        self.sync_legacy_mirror();
+    }
+
+    /// Writes the root folder links into the old `favorites`/`pinned` keys (and
+    /// their names into `favorite_names`), so an older version still shows them on
+    /// Home and the sidebar. While the known folders are derived (`favorites`
+    /// `None`) that stays, and the root links mirror into `pinned`, where the old
+    /// version showed them under its derived tiles.
+    pub(crate) fn sync_legacy_mirror(&mut self) {
+        let loose = self.loose_favorites();
+        let files: Vec<PathBuf> = self.bookmarks.as_deref().map_or_else(Vec::new, |tree| {
+            tree.iter()
+                .filter(|node| node.is_file() && !node.launches() && !node.path.is_empty())
+                .map(crate::bookmarks::Bookmark::path_buf)
+                .collect()
+        });
+        if self.favorites_as_list {
+            // As the version before the unification wrote "show all as list":
+            // no tiles, every favorite (files among them) in `pinned`.
+            self.favorites = Some(Vec::new());
+            self.pinned = loose.into_iter().chain(files.iter().cloned()).collect();
+        } else {
+            match &mut self.favorites {
+                None => self.pinned = loose,
+                Some(tiles) => {
+                    *tiles = loose.iter().take(FAVORITES_MAX).cloned().collect();
+                    self.pinned = loose.into_iter().skip(FAVORITES_MAX).collect();
+                }
+            }
+            // A downgrade shows file favorites in its list, as it did.
+            for file in &files {
+                if !self
+                    .pinned
+                    .iter()
+                    .any(|have| arke_core::path::same(have, file))
+                {
+                    self.pinned.push(file.clone());
+                }
+            }
+        }
+        self.favorite_files = files;
+        if let Some(tree) = &self.bookmarks {
+            for node in tree
+                .iter()
+                .filter(|node| crate::bookmarks::is_loose_folder(node))
+            {
+                let key = crate::place_names::key(&node.path_buf());
+                if node.name.trim().is_empty() {
+                    self.favorite_names.remove(&key);
+                } else {
+                    self.favorite_names.insert(key, node.name.clone());
+                }
+            }
+        }
     }
 }
 
@@ -2303,6 +2725,14 @@ fn reapply_pre_load(loaded: Settings, current: &Settings, dirty: &[String]) -> S
             None => settings.bookmarks = Some(src.clone()),
         }
     }
+    // A favorite added before the file was read may sit in the old keys alone
+    // (a mirror written by the change itself): fold it into the one tree.
+    if dirty
+        .iter()
+        .any(|key| key == "pinned" || key == "favorites" || key == "bookmarks")
+    {
+        settings.unify_favorites();
+    }
     settings
 }
 
@@ -2524,7 +2954,7 @@ fn parse_settings(bytes: &[u8], path: &Path) -> Option<Settings> {
 /// Schema version of the settings file, written in it as `version`. A file without one is version
 /// 0: written by 0.11.0 or earlier, or by any version that doesn't know the key and so drops it.
 /// Raising it means adding the step to [`MIGRATIONS`].
-const SETTINGS_VERSION: u32 = 9;
+const SETTINGS_VERSION: u32 = 10;
 
 /// The migrations, in order: `MIGRATIONS[n]` brings a version-n file to version n + 1. Each gets
 /// the file's bytes (without a BOM) for keys that are no longer fields.
@@ -2538,6 +2968,7 @@ const MIGRATIONS: [fn(&mut Settings, &[u8]); SETTINGS_VERSION as usize] = [
     Settings::migrate_to_7,
     Settings::migrate_to_8,
     Settings::migrate_to_9,
+    Settings::migrate_to_10,
 ];
 
 /// Reads a settings file's contents (without a BOM): the fields, leniently, then the migrations
@@ -2764,7 +3195,10 @@ fn save(path: &Path, settings: &Settings) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let mut value = serde_json::to_value(settings).map_err(std::io::Error::other)?;
+    // The old favorites keys mirror the tree's root links, whatever edited it.
+    let mut settings = settings.clone();
+    settings.sync_legacy_mirror();
+    let mut value = serde_json::to_value(&settings).map_err(std::io::Error::other)?;
     downgrade_material(&mut value);
     let json = serde_json::to_vec_pretty(&value).map_err(std::io::Error::other)?;
     let tmp = path.with_extension("json.tmp");
@@ -2946,6 +3380,18 @@ impl Settings {
         if self.new_tab == NewTabAction::GoToFolder {
             self.new_tab = NewTabAction::Home;
         }
+    }
+
+    /// Version 9 to 10: the favorites are one tree. The old home/sidebar favorites
+    /// (`favorites` and `pinned`) merge into `bookmarks`: one already in a group the
+    /// user made stays there, one only in the auto-made "Previous favorites" group
+    /// comes back to the root, and the rest are appended at the root, in their old
+    /// order and with their names, without duplicates. Wherever a favorite is added
+    /// from now on — a tab, a folder, Home — it lands in this tree. The old keys
+    /// stay as a mirror of the root links for a downgrade, and a file that never
+    /// made the list its own keeps deriving the known folders.
+    fn migrate_to_10(&mut self, _bytes: &[u8]) {
+        self.unify_favorites();
     }
 
     /// Settings from before 0.7 kept one window's tabs (`session`) and the last placement: they
@@ -3239,6 +3685,7 @@ impl Settings {
         out.recent.clear();
         out.redirection_guard_by_policy = false;
         out.taskbar_pins_id = None;
+        out.sync_legacy_mirror();
         out
     }
 
@@ -3646,8 +4093,9 @@ mod tests {
         assert_eq!(load(&path).unwrap().nav_hidden, [pen]);
     }
 
-    /// Version 3 to 4 copies the old favorites into one group on the bookmarks bar, keeping
-    /// their order and names, with the old keys left for Home and a downgrade.
+    /// A version 3 file's old favorites end up as root links of the one tree
+    /// (copied into a group at version 4, unified back to the root at version 10),
+    /// keeping their order and names, with the old keys mirroring them.
     #[test]
     fn migration_to_4_wraps_old_favorites_in_one_group() {
         let read = |json: &[u8]| parse_settings(json, Path::new("settings.json")).unwrap();
@@ -3660,22 +4108,68 @@ mod tests {
             }"#,
         );
         let tree = old.bookmarks.as_ref().expect("migrated");
-        assert_eq!(tree.len(), 1, "one group, no loose links");
-        assert!(tree[0].is_group());
-        assert_eq!(
-            tree[0].name,
-            rust_i18n::t!("bookmarks.previous_favorites").as_ref()
-        );
-        let paths: Vec<&str> = tree[0].children.iter().map(|n| n.path.as_str()).collect();
+        let paths: Vec<&str> = tree.iter().map(|n| n.path.as_str()).collect();
         assert_eq!(paths, [r"C:\Users\u\Desktop", r"D:\work"]);
-        assert_eq!(tree[0].children[1].name, "Work");
+        assert!(tree.iter().all(|n| !n.is_group()));
+        assert_eq!(tree[1].name, "Work");
         assert_eq!(
-            old.pinned,
-            [
-                PathBuf::from(r"D:\work"),
-                PathBuf::from(r"C:\Users\u\Desktop")
-            ]
+            old.favorites,
+            Some(vec![
+                PathBuf::from(r"C:\Users\u\Desktop"),
+                PathBuf::from(r"D:\work")
+            ]),
+            "the old keys mirror the root links"
         );
+        assert!(old.pinned.is_empty());
+    }
+
+    /// Version 9 to 10: the old home favorites merge into the tree. One already in
+    /// a group the user made stays there, the auto-made group gives its links back
+    /// to the root, and a file whose known folders were still derived keeps them
+    /// derived.
+    #[test]
+    fn migration_to_10_unifies_the_favorites() {
+        let read = |json: &[u8]| parse_settings(json, Path::new("settings.json")).unwrap();
+        let old = read(
+            br#"{
+                "version": 9,
+                "favorites": ["C:\\tile", "C:\\grouped"],
+                "pinned": ["C:\\listed"],
+                "bookmarks": [
+                    {"name": "Work", "children": [{"path": "C:\\grouped"}]},
+                    {"name": "Previous favorites", "children": [{"path": "C:\\tile"}]}
+                ]
+            }"#,
+        );
+        let tree = old.bookmarks.as_ref().expect("migrated");
+        assert_eq!(tree.len(), 3, "Work group, then the root links: {tree:?}");
+        assert_eq!(tree[0].children[0].path, r"C:\grouped");
+        let root: Vec<&str> = tree[1..].iter().map(|n| n.path.as_str()).collect();
+        assert_eq!(root, [r"C:\tile", r"C:\listed"]);
+
+        let derived = read(br#"{"version": 9, "pinned": ["C:\\listed"], "bookmarks": []}"#);
+        assert_eq!(derived.favorites, None, "known folders stay derived");
+        assert_eq!(derived.loose_favorites(), [PathBuf::from(r"C:\listed")]);
+        assert_eq!(derived.pinned, [PathBuf::from(r"C:\listed")]);
+
+        // "Show all as list" with a file favorite, as 0.13 wrote them: no tiles,
+        // the folder and the file in `pinned`, the file named in `favorite_files`.
+        let listed = read(
+            br#"{
+                "version": 9,
+                "favorites": [],
+                "pinned": ["C:\\folder", "C:\\notes.txt"],
+                "favorite_files": ["C:\\notes.txt"],
+                "bookmarks": []
+            }"#,
+        );
+        assert!(listed.favorites_in_list());
+        assert!(listed.tiles(&[]).is_empty());
+        assert_eq!(
+            listed.list_favorites(&[]),
+            [PathBuf::from(r"C:\folder"), PathBuf::from(r"C:\notes.txt")]
+        );
+        assert!(listed.is_favorite_file(Path::new(r"C:\notes.txt")));
     }
 
     /// One window (the default) restores every saved window's tabs into the window used last,
@@ -4085,24 +4579,24 @@ mod tests {
             s.pin(&p(n), &places);
         }
         assert_eq!(s.tiles(&places).len(), FAVORITES_MAX);
-        assert!(s.pinned.is_empty());
+        assert!(s.list_favorites(&places).is_empty());
         // Tiles full: further pins go to the list; pinning twice changes nothing.
         s.pin(&p(100), &places);
         s.pin(&p(100), &places);
         s.pin(&p(1), &places);
-        assert_eq!(s.pinned, [p(100)]);
+        assert_eq!(s.list_favorites(&places), [p(100)]);
         assert_eq!(s.tiles(&places).len(), FAVORITES_MAX);
         assert!(s.is_pinned(&p(100), &places));
 
-        // Tiles full, so a list entry cannot move up.
-        assert!(!s.move_to_tiles(&p(100), &places));
-        assert_eq!(s.pinned, [p(100)]);
-        // Moving a tile down (to the front of the list) frees a slot, then the list entry can move up.
-        s.move_to_list(&p(3), &places);
-        assert_eq!(s.pinned, [p(3), p(100)]);
+        // The list is the tiles' overflow: moving a list entry up swaps the last
+        // tile into its place, and moving a tile down puts it at the list's front.
         assert!(s.move_to_tiles(&p(100), &places));
-        assert_eq!(s.pinned, [p(3)]);
         assert_eq!(s.tiles(&places).last(), Some(&p(100)));
+        assert_eq!(s.list_favorites(&places).len(), 1);
+        s.move_to_list(&p(3), &places);
+        assert_eq!(s.list_favorites(&places), [p(3)]);
+        assert!(s.move_to_tiles(&p(3), &places));
+        assert_eq!(s.tiles(&places).last(), Some(&p(3)));
 
         // Unpinning works for tiles, list entries and defaults.
         s.toggle_pin(&p(3), &places);
@@ -4111,7 +4605,7 @@ mod tests {
         assert!(s.pinned.is_empty());
         assert!(!s.is_pinned(&p(100), &places));
         assert!(!s.is_pinned(Path::new(r"C:\home\Desktop"), &places));
-        // Removed from the tiles: p100 and Desktop (p3 was in the list at that point).
+        // Three favorites went: p3, p100 and Desktop; the list entry came up.
         assert_eq!(s.tiles(&places).len(), FAVORITES_MAX - 2);
     }
 
@@ -4131,12 +4625,19 @@ mod tests {
         assert_eq!(s.pinned, [p(1), p(2), p(3)]);
         assert_eq!(s.favorites, Some(Vec::new()));
         assert!(s.favorites_in_list());
+        assert!(s.tiles(&[]).is_empty());
+        assert_eq!(s.list_favorites(&[]), [p(1), p(2), p(3)]);
         assert_eq!(s.pin(&p(4), &[]), PinPlace::AsList);
         assert_eq!(s.pinned, [p(1), p(2), p(3), p(4)]);
+        assert_eq!(s.list_favorites(&[]), [p(1), p(2), p(3), p(4)]);
+        // Reordering in the list reorders the one sequence.
+        s.place_pin(&p(4), PinSlot::List(0), &[]);
+        assert_eq!(s.list_favorites(&[]), [p(4), p(1), p(2), p(3)]);
         s.set_favorites_in_list(false, &[]);
-        assert_eq!(s.favorites, Some(vec![p(1), p(2), p(3), p(4)]));
+        assert_eq!(s.favorites, Some(vec![p(4), p(1), p(2), p(3)]));
         assert!(s.pinned.is_empty());
         assert!(!s.favorites_in_list());
+        assert_eq!(s.tiles(&[]), [p(4), p(1), p(2), p(3)]);
         // The default tiles are tiles, whatever places they come from.
         let s = Settings {
             pinned: vec![p(1)],
@@ -4154,9 +4655,11 @@ mod tests {
             favorites: Some(vec![p("a")]),
             ..Settings::default()
         };
+        s.unify_favorites();
         assert_eq!(s.pin_file(&p("notes.txt")), PinPlace::AsList);
         assert_eq!(s.pin_file(&p("notes.txt")), PinPlace::Already);
         assert_eq!(s.pinned, [p("notes.txt")]);
+        assert_eq!(s.list_favorites(&[]), [p("notes.txt")]);
         assert!(s.is_favorite_file(&p("notes.txt")));
         assert!(!s.move_to_tiles(&p("notes.txt"), &[]));
         s.place_pin(&p("notes.txt"), PinSlot::Tile(0), &[]);
@@ -4201,20 +4704,18 @@ mod tests {
             pinned: vec![p(10), p(11)],
             ..Settings::default()
         };
+        s.unify_favorites();
         // Dragging forward within the tiles lands on that slot.
         s.place_pin(&p(0), PinSlot::Tile(2), &[]);
-        assert_eq!(s.favorites, Some(vec![p(1), p(2), p(0)]));
-        // List entry onto tiles with room: inserted before that slot.
+        assert_eq!(s.loose_favorites(), [p(1), p(2), p(0), p(10), p(11)]);
+        // An entry from below the tiles onto them: inserted before that slot.
         s.place_pin(&p(11), PinSlot::Tile(0), &[]);
-        assert_eq!(s.favorites, Some(vec![p(11), p(1), p(2), p(0)]));
-        assert_eq!(s.pinned, [p(10)]);
-        // Tile to the end of the list.
+        assert_eq!(s.loose_favorites(), [p(11), p(1), p(2), p(0), p(10)]);
+        // Tile to the end of the sequence: with room on the tiles it stays a tile,
+        // last; the list is only the tiles' overflow.
         s.place_pin(&p(1), PinSlot::List(usize::MAX), &[]);
-        assert_eq!(s.favorites, Some(vec![p(11), p(2), p(0)]));
-        assert_eq!(s.pinned, [p(10), p(1)]);
-        // Reorder within the list.
-        s.place_pin(&p(1), PinSlot::List(0), &[]);
-        assert_eq!(s.pinned, [p(1), p(10)]);
+        assert_eq!(s.favorites, Some(vec![p(11), p(2), p(0), p(10), p(1)]));
+        assert!(s.pinned.is_empty());
         // Dragging does not add unpinned folders.
         s.place_pin(&p(99), PinSlot::Tile(0), &[]);
         assert!(!s.is_pinned(&p(99), &[]));
@@ -4225,6 +4726,7 @@ mod tests {
             pinned: vec![p(50), p(51)],
             ..Settings::default()
         };
+        full.unify_favorites();
         full.place_pin(&p(51), PinSlot::Tile(3), &[]);
         let tiles = full.favorites.clone().unwrap();
         assert_eq!(tiles.len(), FAVORITES_MAX);
@@ -4241,18 +4743,20 @@ mod tests {
             pinned: vec![p(10)],
             ..Settings::default()
         };
+        s.unify_favorites();
         // A new folder between the first two tiles.
         assert_eq!(s.insert_pin(&p(5), PinSlot::Tile(1), &[]), PinSlot::Tile(1));
-        assert_eq!(s.favorites, Some(vec![p(0), p(5), p(1), p(2)]));
+        assert_eq!(s.loose_favorites(), [p(0), p(5), p(1), p(2), p(10)]);
         // A tile moved forward: the point is counted with it still there.
         assert_eq!(s.insert_pin(&p(0), PinSlot::Tile(3), &[]), PinSlot::Tile(2));
-        assert_eq!(s.favorites, Some(vec![p(5), p(1), p(0), p(2)]));
+        assert_eq!(s.loose_favorites(), [p(5), p(1), p(0), p(2), p(10)]);
         // A list entry onto the tiles leaves the list; a tile into the list leaves the tiles.
         s.insert_pin(&p(10), PinSlot::Tile(0), &[]);
         assert_eq!(s.favorites, Some(vec![p(10), p(5), p(1), p(0), p(2)]));
         assert!(s.pinned.is_empty());
         s.insert_pin(&p(1), PinSlot::List(usize::MAX), &[]);
-        assert_eq!(s.pinned, [p(1)]);
+        assert_eq!(s.favorites, Some(vec![p(10), p(5), p(0), p(2), p(1)]));
+        assert!(s.pinned.is_empty());
 
         // Full tiles: the last other tile makes room, to the top of the list.
         let mut full = Settings {
@@ -4260,6 +4764,7 @@ mod tests {
             pinned: vec![p(50)],
             ..Settings::default()
         };
+        full.unify_favorites();
         full.insert_pin(&p(99), PinSlot::Tile(usize::MAX), &[]);
         let tiles = full.favorites.clone().unwrap();
         assert_eq!(tiles.len(), FAVORITES_MAX);
@@ -5398,7 +5903,8 @@ mod tests {
         assert_eq!(current.menu_pin_owners["x"], "-");
         assert!(current.other.is_empty(), "the old key is still dropped");
         assert!(read(br#"{"version": 7, "full_dates": false}"#).full_dates);
-        assert_eq!(read(br#"{"version": 9}"#).version, 9);
+        assert_eq!(read(br#"{"version": 9}"#).version, SETTINGS_VERSION);
+        assert_eq!(read(br#"{"version": 10}"#).version, 10);
         assert!(!read(br#"{"version": 8, "full_dates": false}"#).full_dates);
         assert_eq!(
             read(br#"{"version": 8, "new_tab": "go_to_folder"}"#).new_tab,
@@ -5461,7 +5967,10 @@ mod tests {
         assert_eq!(old.place_name(Path::new("sftp://nas/Home")), Some("Home"));
         assert_eq!(old.place_name(Path::new("sftp://nas/home")), None);
         assert_eq!(old.place_names.len(), 4);
-        assert_eq!(old.favorite_name(Path::new(r"c:\work\")), Some("Work"));
+        assert_eq!(
+            old.favorite_name(Path::new(r"c:\work\")).as_deref(),
+            Some("Work")
+        );
         assert_eq!(
             old.pinned,
             [PathBuf::from(r"D:\"), PathBuf::from(r"C:\Work")]
@@ -5679,5 +6188,20 @@ mod tests {
         let back: Settings = serde_json::from_value(saved).unwrap();
         assert_eq!(back.bookmarks_bar_place, BookmarksBarPlace::Left);
         assert!((back.bookmarks_bar_width - 300.).abs() < 1e-3);
+    }
+
+    /// Hidden This PC folders are absent until the user hides one, then round-trip.
+    #[test]
+    fn hidden_pc_folders_round_trip() {
+        let old: Settings = serde_json::from_str("{}").unwrap();
+        assert!(old.hidden_pc_folders.is_empty());
+        let settings = Settings {
+            hidden_pc_folders: vec!["desktop".to_owned(), "music".to_owned()],
+            ..Settings::default()
+        };
+        let saved = serde_json::to_value(&settings).unwrap();
+        assert_eq!(saved["hidden_pc_folders"][0], "desktop");
+        let back: Settings = serde_json::from_value(saved).unwrap();
+        assert_eq!(back.hidden_pc_folders, ["desktop", "music"]);
     }
 }

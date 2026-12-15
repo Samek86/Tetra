@@ -23,13 +23,22 @@ use crate::bookmarks::{self, Bookmark};
 use crate::components::{Button, IconButton, IconButtonSize, MenuRow};
 use crate::quick_access::{self, Pins};
 use crate::settings::SettingsStore;
+use crate::shell::KnownFolder;
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
-use crate::workspace::bookmarks_bar::LinkItem;
+use crate::workspace::bookmarks_bar::{LinkItem, set_pc_folder_hidden};
 
 use super::{OpenBookmarkManager, Workspace};
 
 actions!(bookmark_manager, [BookmarkRowMenu]);
+
+/// Whether `ARKE_DEBUG_OPEN` asks for the manager on its This PC list at startup, so
+/// screenshots can reach it without GUI input. Debug builds only, like the toolbar
+/// editor's path: the call site is compiled out of release builds.
+#[cfg(any(debug_assertions, test))]
+pub(super) fn debug_open_pc_requested(value: Option<&str>) -> bool {
+    value == Some("bookmark-manager-pc")
+}
 
 /// Shift+F10 and the Menu key open the selected row's menu and move the keyboard into it.
 pub(crate) fn bind_keys(cx: &mut App) {
@@ -191,6 +200,10 @@ struct Shown {
     launches: bool,
     id: Option<Vec<usize>>,
     path_buf: PathBuf,
+    /// A This PC known folder that can be hidden from the favorites.
+    hideable: Option<KnownFolder>,
+    /// Hidden from the favorites bar and tree; listed here faint, to show again.
+    hidden: bool,
 }
 
 impl Shown {
@@ -349,7 +362,7 @@ impl BookmarkManager {
             return Vec::new();
         };
         ws.read(cx)
-            .pc_entries(cx)
+            .pc_entries_all(cx)
             .into_iter()
             .filter(|link| hits(&link.label, &link.path.to_string_lossy(), query))
             .map(shown_link(Place::Pc))
@@ -677,6 +690,15 @@ impl BookmarkManager {
         cx.notify();
     }
 
+    fn toggle_pc_hidden(&mut self, row: &Shown, cx: &mut Context<Self>) {
+        let Some(kind) = row.hideable else {
+            return;
+        };
+        self.menu = None;
+        set_pc_folder_hidden(cx, kind, !row.hidden);
+        cx.notify();
+    }
+
     fn unpin(&self, path: &Path, cx: &mut Context<Self>) {
         let Some(ws) = self.ws.upgrade() else {
             return;
@@ -970,7 +992,8 @@ impl Render for BookmarkManager {
         let icons = Self::own_file_icons(&rows, window.scale_factor(), cx);
         let list = self.list(&rows, &icons, cx);
         let edit = self.edit_bar(cx);
-        let flyout = menu.map(|menu| Self::menu_layer(&menu, cx));
+        let viewport = window.viewport_size();
+        let flyout = menu.map(|menu| Self::menu_layer(&menu, viewport, cx));
         let menu_keys = self.menu_keys_layer(cx);
         div()
             .id("bookmark-manager")
@@ -1400,11 +1423,14 @@ impl BookmarkManager {
                 .as_ref()
                 .is_some_and(|(target, _)| target == &DropOn::List(id.clone()))
         });
-        let spoken = if row.path.is_empty() {
+        let mut spoken = if row.path.is_empty() {
             format!("{}, {}", row.name, row.kind)
         } else {
             format!("{}, {}, {}", row.name, row.path, row.kind)
         };
+        if row.hidden {
+            spoken = format!("{spoken}, {}", t!("bookmarks.hidden"));
+        }
         let pick = row.clone();
         let open = row.clone();
         let menu_row = row.clone();
@@ -1436,6 +1462,7 @@ impl BookmarkManager {
             .mx(theme::s_4())
             .rounded(theme::r_8())
             .when(selected || hot, |row| row.bg(theme::wash_strong()))
+            .when(row.hidden, |row| row.opacity(0.45))
             .hover(|style| style.bg(theme::wash()))
             .cursor_pointer()
             .a11y(gpui::Role::ListBoxOption, SharedString::from(spoken))
@@ -1539,15 +1566,24 @@ fn menu_key_items(menu: &Menu, cx: &App) -> Vec<(String, bool)> {
     } else {
         t!("menu.delete").into_owned()
     };
-    vec![
+    let mut items = vec![
         (t!("menu.open").into_owned(), actions.open),
         (t!("sidebar.open_in_new_tab").into_owned(), actions.new_tab),
         (t!("menu.copy_path").into_owned(), actions.copy),
         (t!("bookmarks.edit_place").into_owned(), actions.edit),
         (t!("menu.rename").into_owned(), actions.rename),
         (t!("bookmarks.move_pick").into_owned(), can_move),
-        (delete, actions.delete),
-    ]
+    ];
+    if menu.row.hideable.is_some() {
+        let label = if menu.row.hidden {
+            t!("bookmarks.show_again").into_owned()
+        } else {
+            t!("sidebar.hide_section").into_owned()
+        };
+        items.push((label, true));
+    }
+    items.push((delete, actions.delete));
+    items
 }
 
 impl BookmarkManager {
@@ -1589,7 +1625,11 @@ impl BookmarkManager {
         )
     }
 
-    fn menu_layer(menu: &Menu, cx: &mut Context<Self>) -> AnyElement {
+    fn menu_layer(
+        menu: &Menu,
+        viewport: gpui::Size<gpui::Pixels>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let rows = if menu.moving {
             Self::move_rows(menu, cx)
         } else {
@@ -1617,7 +1657,11 @@ impl BookmarkManager {
                         div()
                             .id("bm-scrim")
                             .debug_selector(|| "bm-scrim".to_owned())
-                            .size_full()
+                            // The anchored layer has no size of its own, so the scrim
+                            // takes the viewport's, as the other menus' scrims do:
+                            // a click on empty space then lands on it and closes.
+                            .w(viewport.width)
+                            .h(viewport.height)
                             .occlude()
                             .on_mouse_down(
                                 MouseButton::Left,
@@ -1723,6 +1767,21 @@ impl BookmarkManager {
                 cx.notify();
             },
         ));
+        if row.hideable.is_some() {
+            let (id, label) = if row.hidden {
+                ("bm-show-again", t!("bookmarks.show_again").into_owned())
+            } else {
+                ("bm-hide", t!("sidebar.hide_section").into_owned())
+            };
+            let toggle_row = row.clone();
+            rows.push(command(
+                id,
+                label,
+                Icon::EyeOff,
+                true,
+                move |this, _, cx| this.toggle_pc_hidden(&toggle_row, cx),
+            ));
+        }
         let delete_label = if row.place == Place::Quick {
             t!("bookmarks.unpin").into_owned()
         } else {
@@ -2057,6 +2116,8 @@ fn shown_node(node: &Bookmark, name: String, id: Vec<usize>) -> Shown {
         path_buf: node.path_buf(),
         name,
         id: Some(id),
+        hideable: None,
+        hidden: false,
     }
 }
 
@@ -2072,6 +2133,8 @@ fn shown_link(place: Place) -> impl Fn(LinkItem) -> Shown {
         launches: false,
         id: None,
         path_buf: link.path,
+        hideable: link.hideable,
+        hidden: link.hidden,
     }
 }
 
@@ -2166,6 +2229,16 @@ pub(super) struct ManagerPage {
 }
 
 impl Workspace {
+    /// Debug builds: the manager open on This PC (`ARKE_DEBUG_OPEN=bookmark-manager-pc`).
+    #[cfg(debug_assertions)]
+    pub(super) fn debug_open_manager_pc(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_bookmark_manager(&OpenBookmarkManager, window, cx);
+        if let Some(page) = self.pages.manager.as_ref() {
+            page.view
+                .update(cx, |manager, cx| manager.select_group(GroupSel::Pc, cx));
+        }
+    }
+
     pub(super) fn manager_open(&self) -> bool {
         self.pages
             .manager

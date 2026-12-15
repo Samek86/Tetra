@@ -60,14 +60,10 @@ pub(crate) fn default_folders_missing(settings: &Settings, cx: &App) -> Vec<Plac
         })
 }
 
-/// Whether the folder is already a favorite (on the tiles or in the list), ignoring case.
+/// Whether the folder is already a favorite, in the one tree or among the derived
+/// known folders, ignoring case.
 pub(crate) fn is_favorite(settings: &Settings, path: &std::path::Path, places: &[Place]) -> bool {
-    let wanted = key(path);
-    settings
-        .tiles(places)
-        .iter()
-        .chain(&settings.pinned)
-        .any(|p| key(p) == wanted)
+    settings.is_pinned(path, places)
 }
 
 /// Adds the folders newly pinned in Windows to the favorites, and remembers what Windows has
@@ -76,9 +72,7 @@ pub(crate) fn is_favorite(settings: &Settings, path: &std::path::Path, places: &
 /// The first sync only records the pins and adds none: a fresh profile starts with the bar's
 /// Quick access group, not a copy of it in the favorites. After that, a folder is added when
 /// Windows has it pinned, the last sync did not know about it and it is not a favorite yet. It
-/// goes to the end of the list under the tiles, not onto them: a dozen pins from File Explorer
-/// filled the tiles with rows of folders the user never chose for them (#486). Nothing is ever
-/// removed.
+/// Nothing is ever removed.
 pub(crate) fn sync(settings: &mut Settings, windows_pinned: &[PathBuf], places: &[Place]) -> bool {
     if settings.quick_access_seen.is_none() {
         settings.quick_access_seen = Some(windows_pinned.to_vec());
@@ -95,8 +89,9 @@ pub(crate) fn sync(settings: &mut Settings, windows_pinned: &[PathBuf], places: 
         if seen.contains(&key(path)) || is_favorite(settings, path, places) {
             continue;
         }
-        settings.pinned.push(path.clone());
-        changed = true;
+        if settings.pin(path, places) != crate::settings::PinPlace::Already {
+            changed = true;
+        }
     }
     if settings.quick_access_seen.as_deref() != Some(windows_pinned) {
         settings.quick_access_seen = Some(windows_pinned.to_vec());
@@ -289,6 +284,7 @@ mod tests {
             pinned: vec![p("listed")],
             ..Settings::default()
         };
+        st.unify_favorites();
         assert!(sync(&mut st, &[], &places()));
         let desktop = PathBuf::from(r"c:\USERS\me\desktop\");
         assert!(sync(&mut st, &[desktop, p("LISTED")], &places()));
@@ -365,6 +361,7 @@ mod tests {
             quick_access_seen: Some(Vec::new()),
             ..Settings::default()
         };
+        st.unify_favorites();
         assert!(sync(&mut st, &[p("extra")], &places()));
         assert_eq!(st.pinned, vec![p("extra")]);
         assert_eq!(st.tiles(&places()).len(), FAVORITES_MAX);

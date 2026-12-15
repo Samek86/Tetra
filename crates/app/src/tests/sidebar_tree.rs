@@ -28,7 +28,8 @@ fn this_pc_is_a_bookmarks_group(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("sidebar work").is_none());
 }
 
-/// PC lists the user folder, cloud, local drives and WSL. Mapped drives are Network.
+/// PC lists the user folder, the known folders, cloud, local drives and WSL. Mapped
+/// drives are Network.
 #[gpui::test]
 fn pc_and_network_split_the_places(cx: &mut TestAppContext) {
     use std::sync::Arc;
@@ -45,6 +46,36 @@ fn pc_and_network_split_the_places(cx: &mut TestAppContext) {
             label: "Jun".into(),
             path: PathBuf::from(r"C:\Users\me"),
             kind: PlaceKind::Folder(KnownFolder::Profile),
+        },
+        Place {
+            label: "Desktop".into(),
+            path: PathBuf::from(r"C:\Users\me\Desktop"),
+            kind: PlaceKind::Folder(KnownFolder::Desktop),
+        },
+        Place {
+            label: "Downloads".into(),
+            path: PathBuf::from(r"C:\Users\me\Downloads"),
+            kind: PlaceKind::Folder(KnownFolder::Downloads),
+        },
+        Place {
+            label: "Documents".into(),
+            path: PathBuf::from(r"C:\Users\me\Documents"),
+            kind: PlaceKind::Folder(KnownFolder::Documents),
+        },
+        Place {
+            label: "Pictures".into(),
+            path: PathBuf::from(r"C:\Users\me\Pictures"),
+            kind: PlaceKind::Folder(KnownFolder::Pictures),
+        },
+        Place {
+            label: "Music".into(),
+            path: PathBuf::from(r"C:\Users\me\Music"),
+            kind: PlaceKind::Folder(KnownFolder::Music),
+        },
+        Place {
+            label: "Videos".into(),
+            path: PathBuf::from(r"C:\Users\me\Videos"),
+            kind: PlaceKind::Folder(KnownFolder::Videos),
         },
         Place {
             label: "Local Disk (C:)".into(),
@@ -97,6 +128,12 @@ fn pc_and_network_split_the_places(cx: &mut TestAppContext) {
     let network: Vec<String> = network.iter().map(|p| p.display().to_string()).collect();
     for want in [
         r"C:\Users\me",
+        r"C:\Users\me\Desktop",
+        r"C:\Users\me\Downloads",
+        r"C:\Users\me\Documents",
+        r"C:\Users\me\Pictures",
+        r"C:\Users\me\Music",
+        r"C:\Users\me\Videos",
         r"C:\",
         r"C:\Users\me\OneDrive",
         r"\\wsl.localhost\Ubuntu",

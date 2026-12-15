@@ -1,5 +1,6 @@
-//! Home page: a page title, then the favorites (the sidebar's, as large cards), drives with
-//! capacity, network locations, and the most recent files (Windows' own recent list).
+//! Home page: a page title, then the favorites as large cards — the root links first,
+//! then each favorites group as its own section, a folded group folded here too — drives
+//! with capacity, network locations, and the most recent files (Windows' own recent list).
 //!
 //! Recent files load in the background from the shortcut targets without touching the targets, so
 //! network files can't stall it.
@@ -28,13 +29,14 @@ use gpui::{
 };
 use rust_i18n::t;
 
+use arke_core::filetype::kind_for_extension;
 use arke_core::format::format_size;
 
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::explorer::drop_policy::Role;
 use crate::explorer::scope::Scope;
-use crate::explorer::{DropPlace, TakesDrops as _, path_icon, spawn_thread};
+use crate::explorer::{DropPlace, TakesDrops as _, kind_icon, path_icon, spawn_thread};
 use crate::key_reorder::KeyMove;
 use crate::page_filter::{FilterPage, FilterTarget, SearchBox, SearchBoxEvent};
 use crate::press_guard::is_double_click;
@@ -116,6 +118,7 @@ enum Open {
 #[derive(Clone, Copy)]
 enum MenuOf {
     Favorite,
+    FavoriteFile,
     Place,
     File,
 }
@@ -268,8 +271,61 @@ fn usage_h() -> gpui::Pixels {
 fn recent_row_h() -> gpui::Pixels {
     crate::theme::scaled_px(48.)
 }
-/// A favorite as the sidebar shows it: folder, its name (a name of its own first) and icon.
-pub(crate) type Favorite = (PathBuf, String, Icon);
+/// A favorite card: its folder or file, its name (a name of its own first), its icon,
+/// and the group it sits in (empty at the root), which is where a drag reorders it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct FavoriteCard {
+    pub(crate) path: PathBuf,
+    pub(crate) label: String,
+    pub(crate) icon: Icon,
+    pub(crate) file: bool,
+    pub(crate) parent: Vec<usize>,
+}
+
+/// One favorites section on Home: the root links (no title of their own; the section
+/// is headed "Favorites") or a group, whose heading is its name and whose folded
+/// state is the favorites bar tree's own. Groups nest as they do in the tree.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct FavoriteGroup {
+    pub(crate) title: Option<String>,
+    /// The group's place in the tree; empty for the root section.
+    pub(crate) id: Vec<usize>,
+    pub(crate) open: bool,
+    pub(crate) depth: usize,
+    pub(crate) items: Vec<FavoriteItem>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum FavoriteItem {
+    Card(FavoriteCard),
+    Group(FavoriteGroup),
+}
+
+impl FavoriteGroup {
+    /// Its own cards, in order (a nested group's are its own).
+    fn cards(&self) -> Vec<&FavoriteCard> {
+        self.items
+            .iter()
+            .filter_map(|item| match item {
+                FavoriteItem::Card(card) => Some(card),
+                FavoriteItem::Group(_) => None,
+            })
+            .collect()
+    }
+
+    /// Every card shown under it, nested groups included, while it is open.
+    fn shown_cards(&self, out: &mut Vec<FavoriteCard>) {
+        if !self.open {
+            return;
+        }
+        for item in &self.items {
+            match item {
+                FavoriteItem::Card(card) => out.push(card.clone()),
+                FavoriteItem::Group(group) => group.shown_cards(out),
+            }
+        }
+    }
+}
 
 /// Whether a click on a recent file or a card opens it: always with "Single click to open",
 /// otherwise on the second click of a double click.
@@ -293,6 +349,18 @@ fn card_bg(selected: bool) -> gpui::Rgba {
         theme::list_selection(true)
     } else {
         theme::card()
+    }
+}
+
+/// A favorite card's glyph: a folder's icon, or a file's type icon at the same size.
+fn card_glyph(path: &Path, icon: Icon, file: bool, size: Pixels) -> AnyElement {
+    if file {
+        let ext = path
+            .extension()
+            .map_or_default(|e| e.to_string_lossy().to_lowercase());
+        kind_icon(kind_for_extension(&ext), size)
+    } else {
+        crate::assets::tinted(icon, size, theme::text_muted())
     }
 }
 
@@ -354,11 +422,17 @@ pub(crate) enum HomeEvent {
         path: PathBuf,
         position: gpui::Point<gpui::Pixels>,
     },
-    /// Right click on a favorite: the same menu as its tile in the sidebar.
+    /// Right click on a favorite: the same menu as its tile in the sidebar, or a
+    /// file favorite's own menu.
     FavoriteMenu {
         path: PathBuf,
+        file: bool,
         position: gpui::Point<gpui::Pixels>,
     },
+    /// Open a file favorite, as a recent file opens; Home stays.
+    OpenFile(PathBuf),
+    /// A group heading was clicked: fold or unfold it, as in the favorites tree.
+    ToggleGroup(Vec<usize>),
     /// Right click on a recent file: open it, go to it, copy its path, its properties.
     FileMenu {
         path: PathBuf,
@@ -366,9 +440,15 @@ pub(crate) enum HomeEvent {
     },
     /// F2 on a favorite: its rename box, as Rename in its menu opens (#795).
     RenameFavorite(PathBuf),
-    /// A favorite card dragged over another: the favorite goes to slot `to` of the favorites, as
-    /// a tile dragged in the sidebar (Home shows the same favorites).
-    MoveFavorite { path: PathBuf, to: usize },
+    /// A favorite card's rename box was confirmed with this name.
+    RenameFavoriteTo { path: PathBuf, name: String },
+    /// A favorite card dragged over another in its group: it goes to card `to` of
+    /// that group (`parent`, empty at the root).
+    MoveFavorite {
+        path: PathBuf,
+        parent: Vec<usize>,
+        to: usize,
+    },
     /// Something was typed in Home's search box: the tab searches `scope` for it (#559).
     Search { scope: Scope, text: String },
 }
@@ -383,6 +463,7 @@ pub(crate) struct DraggedCard {
     path: PathBuf,
     label: String,
     icon: Icon,
+    file: bool,
 }
 
 /// What follows the pointer: the card itself, a little bigger, with a soft shadow, held where it
@@ -409,10 +490,11 @@ impl Render for CardPreview {
             .ui_font()
             .text_size(theme::fs_13() * lift)
             .text_color(theme::text())
-            .child(crate::assets::tinted(
+            .child(card_glyph(
+                &self.card.path,
                 self.card.icon,
+                self.card.file,
                 card_icon() * lift,
-                theme::text_muted(),
             ))
             .child(
                 div()
@@ -460,8 +542,12 @@ pub(crate) struct HomePage {
     show_recent: bool,
     /// The sidebar's places, shared with the pane they come from (see `Explorer::places`).
     places: Arc<[Place]>,
-    /// The sidebar's favorites, in its order with its names (edited there, not here).
-    favorites: Vec<Favorite>,
+    /// The favorites as sections: root links, then groups (edited in the tree, not here).
+    favorites: Vec<FavoriteGroup>,
+    /// The favorite card being renamed here and its box, for one the sidebar has no
+    /// tile or row for (in a group, or a file).
+    fav_rename: Option<(PathBuf, Entity<TextInput>)>,
+    fav_rename_subs: Vec<gpui::Subscription>,
     /// The custom icons of the favorites that have one (#274), as the sidebar's tiles show them;
     /// the other cards keep their glyph.
     favorite_images: HashMap<PathBuf, Arc<gpui::RenderImage>>,
@@ -504,9 +590,9 @@ pub(crate) struct HomePage {
     _redraw: Vec<gpui::Subscription>,
     /// The tab the page covers, which runs drops on the favorite cards and their countdowns.
     drop_tab: Option<crate::spring::Target>,
-    /// The favorites' order when a card drag started: the drag reorders them live, and Esc puts
-    /// them back. Dropped when the drag ends.
-    cards_origin: Option<Vec<PathBuf>>,
+    /// The favorites as they were when a card drag started: the drag reorders them
+    /// live, and Esc puts them back. Dropped when the drag ends.
+    cards_origin: Option<Vec<FavoriteGroup>>,
     /// Where the favorite card under the ring was just moved with the keyboard, as screen
     /// readers are told it ("2 of 6", #836), until the ring moves.
     said: Option<String>,
@@ -630,7 +716,7 @@ impl HomePage {
     pub(crate) fn new(
         shell: Arc<dyn Shell>,
         places: Arc<[Place]>,
-        favorites: Vec<Favorite>,
+        favorites: Vec<FavoriteGroup>,
         shares: Vec<PathBuf>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -644,6 +730,8 @@ impl HomePage {
             show_recent: true,
             places,
             favorites,
+            fav_rename: None,
+            fav_rename_subs: Vec::new(),
             favorite_images: HashMap::new(),
             shares,
             names: crate::place_names::Names::new(),
@@ -676,12 +764,97 @@ impl HomePage {
             return;
         };
         self.cards.moving();
-        self.favorites
-            .sort_by_key(|(p, ..)| origin.iter().position(|o| o == p).unwrap_or(usize::MAX));
-        for (to, path) in origin.into_iter().enumerate() {
-            cx.emit(HomeEvent::MoveFavorite { path, to });
+        self.favorites = origin;
+        for card in self.shown_cards() {
+            let to = self
+                .parent_cards(&card.parent)
+                .iter()
+                .position(|have| have.path == card.path)
+                .unwrap_or(0);
+            cx.emit(HomeEvent::MoveFavorite {
+                path: card.path,
+                parent: card.parent,
+                to,
+            });
         }
         cx.notify();
+    }
+
+    /// Every favorite card shown, in reading order.
+    fn shown_cards(&self) -> Vec<FavoriteCard> {
+        let mut out = Vec::new();
+        for group in &self.favorites {
+            group.shown_cards(&mut out);
+        }
+        out
+    }
+
+    /// The cards of the group at `parent` (empty is the root section), in order.
+    fn parent_cards(&self, parent: &[usize]) -> Vec<FavoriteCard> {
+        fn find<'a>(groups: &'a [FavoriteGroup], id: &[usize]) -> Option<&'a FavoriteGroup> {
+            for group in groups {
+                if group.id == id {
+                    return Some(group);
+                }
+                let nested: Vec<&FavoriteGroup> = group
+                    .items
+                    .iter()
+                    .filter_map(|item| match item {
+                        FavoriteItem::Group(group) => Some(group),
+                        FavoriteItem::Card(_) => None,
+                    })
+                    .collect();
+                for group in nested {
+                    if let Some(found) = find(std::slice::from_ref(group), id) {
+                        return Some(found);
+                    }
+                }
+            }
+            None
+        }
+        find(&self.favorites, parent).map_or_else(Vec::new, |group| {
+            group.cards().into_iter().cloned().collect()
+        })
+    }
+
+    /// Reorders the cards of `parent` locally so `path` sits at card `to`, the other
+    /// cards sliding over; nested groups keep their places among the cards.
+    fn reorder_card(&mut self, parent: &[usize], path: &Path, to: usize) {
+        fn group_mut<'a>(
+            groups: &'a mut [FavoriteGroup],
+            id: &[usize],
+        ) -> Option<&'a mut FavoriteGroup> {
+            for group in groups {
+                if group.id == id {
+                    return Some(group);
+                }
+                for item in &mut group.items {
+                    if let FavoriteItem::Group(nested) = item
+                        && let Some(found) = group_mut(std::slice::from_mut(nested), id)
+                    {
+                        return Some(found);
+                    }
+                }
+            }
+            None
+        }
+        let Some(group) = group_mut(&mut self.favorites, parent) else {
+            return;
+        };
+        let mut cards: Vec<FavoriteCard> = group.cards().into_iter().cloned().collect();
+        let Some(from) = cards.iter().position(|card| card.path == path) else {
+            return;
+        };
+        let moved = cards.remove(from);
+        cards.insert(to.min(cards.len()), moved);
+        let mut cards = cards.into_iter();
+        for item in &mut group.items {
+            if let FavoriteItem::Card(card) = item
+                && let Some(next) = cards.next()
+            {
+                *card = next;
+            }
+        }
     }
 
     /// The tab the page covers: files dropped on a favorite card are moved or copied by its
@@ -788,8 +961,8 @@ impl HomePage {
         }
     }
 
-    /// The sidebar's favorites changed (reordered, renamed, added, removed).
-    pub(crate) fn set_favorites(&mut self, favorites: Vec<Favorite>) {
+    /// The favorites changed (reordered, renamed, added, removed, folded).
+    pub(crate) fn set_favorites(&mut self, favorites: Vec<FavoriteGroup>) {
         self.favorites = favorites;
     }
 
@@ -1113,18 +1286,34 @@ impl HomePage {
         if dragged == path || !e.bounds.contains(&e.event.position) {
             return;
         }
-        let old: Vec<PathBuf> = self.favorites.iter().map(|(p, ..)| p.clone()).collect();
-        let (Some(from), Some(to)) = (
-            old.iter().position(|p| *p == dragged),
-            old.iter().position(|p| p == path),
+        // Cards reorder inside their own group only: a drag over another group's
+        // card leaves both groups as they are.
+        let shown = self.shown_cards();
+        let (Some(from), Some(target)) = (
+            shown.iter().find(|card| card.path == dragged),
+            shown.iter().find(|card| card.path == path),
         ) else {
+            return;
+        };
+        if from.parent != target.parent {
+            return;
+        }
+        let parent = target.parent.clone();
+        let Some(to) = self
+            .parent_cards(&parent)
+            .iter()
+            .position(|card| card.path == path)
+        else {
             return;
         };
         // The cards in between slide over from where they are drawn.
         self.cards.moving();
-        let moving = self.favorites.remove(from);
-        self.favorites.insert(to, moving);
-        cx.emit(HomeEvent::MoveFavorite { path: dragged, to });
+        self.reorder_card(&parent, &dragged, to);
+        cx.emit(HomeEvent::MoveFavorite {
+            path: dragged,
+            parent,
+            to,
+        });
         cx.notify();
     }
 
@@ -1133,28 +1322,29 @@ impl HomePage {
         self.selected_card.as_deref() == Some(card_key(id).as_str())
     }
 
-    fn quick_card(
-        &self,
-        ix: usize,
-        path: &Path,
-        label: &str,
-        icon: Icon,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    fn quick_card(&self, ix: usize, card: &FavoriteCard, cx: &mut Context<Self>) -> AnyElement {
+        let path = &card.path;
+        let label = &card.label;
         let dragged = self.cards.is_lifted(path) && cx.has_active_drag();
         let drag = DraggedCard {
-            path: path.to_path_buf(),
-            label: label.to_owned(),
-            icon,
+            path: path.clone(),
+            label: label.clone(),
+            icon: card.icon,
+            file: card.file,
         };
         let card_id = format!("home-quick-{}", path.display());
         let selected = self.selected_card.as_deref() == Some(card_id.as_str());
+        let renaming = self
+            .fav_rename
+            .as_ref()
+            .filter(|(renaming, _)| renaming == path)
+            .map(|(_, input)| input.clone());
         // Known by its folder, not its place: after a reorder the card under the pointer is
         // another one, and its hover and tooltip must not carry over.
-        let card = div()
+        let el = div()
             .id(SharedString::from(card_id.clone()))
             .relative()
-            .a11y_lazy(gpui::Role::Button, || label.to_owned())
+            .a11y_lazy(gpui::Role::Button, || label.clone())
             .w(quick_w())
             .h(quick_h())
             .flex()
@@ -1167,69 +1357,98 @@ impl HomePage {
             .border_1()
             .border_color(theme::line())
             .when(!selected, |d| d.hover(|s| s.bg(theme::wash())))
-            .child(match self.favorite_images.get(path) {
-                // The folder's own icon from its desktop.ini, in its own colors.
-                Some(image) => gpui::img(Arc::clone(image))
-                    .size(card_icon())
-                    .flex_none()
-                    .object_fit(gpui::ObjectFit::Contain)
-                    .into_any_element(),
-                None => crate::assets::tinted(icon, card_icon(), theme::text_muted()),
-            })
-            .child(
-                div()
-                    .max_w_full()
-                    .px(theme::s_8())
-                    .truncate()
-                    .text_size(theme::fs_13())
-                    .debug_selector({
-                        let label = label.to_owned();
-                        move || format!("home-favorite {label}")
-                    })
-                    .child(label.to_owned()),
-            )
-            .tooltip(crate::workspace::tooltip(label.to_owned()));
-        // Files dropped on a card go into its folder, as on any folder (the drop policy).
-        let card = match &self.drop_tab {
-            Some(tab) => {
-                let place = DropPlace::folder(path, Role::HomeCard, tab.clone())
+            .child(self.quick_card_glyph(card))
+            .child(Self::quick_card_label(label, renaming))
+            .tooltip(crate::workspace::tooltip(label.clone()));
+        // Files dropped on a folder card go into its folder, as on any folder (the
+        // drop policy). A file card takes no drop.
+        let el = match (&self.drop_tab, card.file) {
+            (Some(tab), false) => {
+                let place = DropPlace::folder(path.as_path(), Role::HomeCard, tab.clone())
                     .key(format!("home-card:{}", path.display()));
-                card.children(place.spring_bar(cx)).drop_target(place)
+                el.children(place.spring_bar(cx)).drop_target(place)
             }
-            None => card,
+            _ => el,
         };
-        let menu_path = path.to_path_buf();
-        let card = Self::card_actions(
-            card,
-            card_id.clone(),
-            HomeEvent::OpenFolder(path.to_path_buf()),
-            Some(path.to_path_buf()),
-            cx,
-        )
-        .on_mouse_down(
+        let menu_path = path.clone();
+        let file = card.file;
+        let open = if file {
+            HomeEvent::OpenFile(path.clone())
+        } else {
+            HomeEvent::OpenFolder(path.clone())
+        };
+        let new_tab = if file {
+            path.parent().map(Path::to_path_buf)
+        } else {
+            Some(path.clone())
+        };
+        let el = Self::card_actions(el, card_id.clone(), open.clone(), new_tab, cx).on_mouse_down(
             MouseButton::Right,
             cx.listener(move |_, e: &MouseDownEvent, _, cx| {
                 cx.emit(HomeEvent::FavoriteMenu {
                     path: menu_path.clone(),
+                    file,
                     position: e.position,
                 });
             }),
         );
-        let card = self.key_spot(
-            card,
+        let el = self.key_spot(
+            el,
             || {
                 KeySpot::new(
                     Spot::Card(card_id),
                     Section::Favorites,
-                    Open::Event(HomeEvent::OpenFolder(path.to_path_buf())),
-                    Some((MenuOf::Favorite, path.to_path_buf())),
+                    Open::Event(open),
+                    Some((
+                        if file {
+                            MenuOf::FavoriteFile
+                        } else {
+                            MenuOf::Favorite
+                        },
+                        path.clone(),
+                    )),
                 )
             },
             cx,
         );
         // The cursor says how the card opens, over the hand of what drags to reorder.
-        let card = crate::reorder::draggable(card, dragged).cursor(card_cursor());
-        self.quick_cell(ix, card, drag, cx)
+        let el = crate::reorder::draggable(el, dragged).cursor(card_cursor());
+        self.quick_cell(ix, el, drag, cx)
+    }
+
+    /// A favorite card's glyph: its folder's own icon from desktop.ini when it has
+    /// one, in its own colors, otherwise the folder or file-type glyph.
+    fn quick_card_glyph(&self, card: &FavoriteCard) -> AnyElement {
+        match self.favorite_images.get(&card.path) {
+            Some(image) => gpui::img(Arc::clone(image))
+                .size(card_icon())
+                .flex_none()
+                .object_fit(gpui::ObjectFit::Contain)
+                .into_any_element(),
+            None => card_glyph(&card.path, card.icon, card.file, card_icon()),
+        }
+    }
+
+    /// A favorite card's name, or its rename box while it is being renamed here.
+    fn quick_card_label(label: &str, renaming: Option<Entity<TextInput>>) -> AnyElement {
+        match renaming {
+            Some(input) => div()
+                .max_w_full()
+                .px(theme::s_8())
+                .child(crate::place_names::rename_box(input))
+                .into_any_element(),
+            None => div()
+                .max_w_full()
+                .px(theme::s_8())
+                .truncate()
+                .text_size(theme::fs_13())
+                .debug_selector({
+                    let label = label.to_owned();
+                    move || format!("home-favorite {label}")
+                })
+                .child(label.to_owned())
+                .into_any_element(),
+        }
     }
 
     /// The cell a favorite card sits in, which is what is dragged to reorder the favorites.
@@ -1252,8 +1471,7 @@ impl HomePage {
             .child(self.cards.item(key.clone(), card.into_any_element()))
             .on_drag(drag, move |card, grab, _, cx| {
                 let _ = home.update(cx, |home, cx| {
-                    let origin = home.favorites.iter().map(|(p, ..)| p.clone()).collect();
-                    home.cards_origin = Some(origin);
+                    home.cards_origin = Some(home.favorites.clone());
                     home.cards.lift(card.path.clone(), grab);
                     cx.notify();
                 });
@@ -1531,17 +1749,30 @@ impl HomePage {
             return;
         };
         let Some((spot, path)) = self.spots.borrow().get(ix).and_then(|s| match &s.menu {
-            Some((MenuOf::Favorite, path)) => Some((s.spot.clone(), path.clone())),
+            Some((MenuOf::Favorite | MenuOf::FavoriteFile, path)) => {
+                Some((s.spot.clone(), path.clone()))
+            }
             _ => None,
         }) else {
             return;
         };
-        let count = self.favorites.len();
-        let Some(at) = self.favorites.iter().position(|(p, ..)| *p == path) else {
+        // Cards move inside their own group only, as in a drag.
+        let Some(parent) = self
+            .shown_cards()
+            .into_iter()
+            .find(|card| card.path == path)
+            .map(|card| card.parent)
+        else {
+            return;
+        };
+        let siblings = self.parent_cards(&parent);
+        let count = siblings.len();
+        let Some(at) = siblings.iter().position(|card| card.path == path) else {
             return;
         };
         let place = match to {
-            // A row up or down: where Up or Down takes the keyboard, when that is a favorite too.
+            // A row up or down: where Up or Down takes the keyboard, when that is a
+            // card of the same group too.
             KeyMove::Above | KeyMove::Below => {
                 let step = if to == KeyMove::Above {
                     Step::Up
@@ -1556,11 +1787,11 @@ impl HomePage {
                     .collect();
                 let onto = step_to(&shapes, ix, step).and_then(|to| {
                     match &self.spots.borrow().get(to)?.menu {
-                        Some((MenuOf::Favorite, onto)) => Some(onto.clone()),
+                        Some((MenuOf::Favorite | MenuOf::FavoriteFile, onto)) => Some(onto.clone()),
                         _ => None,
                     }
                 });
-                onto.and_then(|onto| self.favorites.iter().position(|(p, ..)| *p == onto))
+                onto.and_then(|onto| siblings.iter().position(|card| card.path == onto))
             }
             _ => crate::key_reorder::target(at, count, to),
         };
@@ -1569,9 +1800,12 @@ impl HomePage {
         };
         // The cards in between slide over, as in a drag.
         self.cards.moving();
-        let moving = self.favorites.remove(at);
-        self.favorites.insert(place, moving);
-        cx.emit(HomeEvent::MoveFavorite { path, to: place });
+        self.reorder_card(&parent, &path, place);
+        cx.emit(HomeEvent::MoveFavorite {
+            path,
+            parent,
+            to: place,
+        });
         // The ring stays on the card moved, also when it was on the first card unpicked.
         self.pick(&spot);
         self.said = Some(crate::key_reorder::position_text(place, count));
@@ -1718,7 +1952,16 @@ impl HomePage {
         cx.notify();
         let position = at.center();
         cx.emit(match of {
-            MenuOf::Favorite => HomeEvent::FavoriteMenu { path, position },
+            MenuOf::Favorite => HomeEvent::FavoriteMenu {
+                path,
+                file: false,
+                position,
+            },
+            MenuOf::FavoriteFile => HomeEvent::FavoriteMenu {
+                path,
+                file: true,
+                position,
+            },
             MenuOf::Place => HomeEvent::PlaceMenu { path, position },
             MenuOf::File => HomeEvent::FileMenu { path, position },
         });
@@ -1731,9 +1974,171 @@ impl HomePage {
             return;
         };
         let menu = self.spots.borrow().get(ix).and_then(|s| s.menu.clone());
-        if let Some((MenuOf::Favorite, path)) = menu {
+        if let Some((MenuOf::Favorite | MenuOf::FavoriteFile, path)) = menu {
             cx.emit(HomeEvent::RenameFavorite(path));
         }
+    }
+    /// Renames a favorite card in place, for one the sidebar has no tile or row for.
+    /// Confirming (Enter, or clicking away) keeps what was typed; Esc keeps the name.
+    pub(crate) fn start_favorite_rename(
+        &mut self,
+        path: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(label) = self
+            .shown_cards()
+            .into_iter()
+            .find(|card| card.path == path)
+            .map(|card| card.label)
+        else {
+            return;
+        };
+        let input = cx.new(|cx| {
+            let mut input = TextInput::new("", cx);
+            input.set_text(label, cx);
+            input.select_all_text(cx);
+            input
+        });
+        let focus = input.read(cx).focus_handle(cx);
+        self.fav_rename_subs = vec![
+            cx.subscribe_in(
+                &input,
+                window,
+                |this, input, event: &crate::text_input::InputEvent, window, cx| match event {
+                    crate::text_input::InputEvent::Confirm => {
+                        if let Some((path, _)) = this.fav_rename.take() {
+                            let name = input.read(cx).committed_text();
+                            cx.emit(HomeEvent::RenameFavoriteTo { path, name });
+                        }
+                        window.focus(&this.focus, cx);
+                        cx.notify();
+                    }
+                    crate::text_input::InputEvent::Cancel => {
+                        this.fav_rename = None;
+                        window.focus(&this.focus, cx);
+                        cx.notify();
+                    }
+                    crate::text_input::InputEvent::Changed => {}
+                },
+            ),
+            cx.on_blur(&focus, window, |this, window, cx| {
+                if let Some((path, input)) = this.fav_rename.take() {
+                    let name = input.read(cx).committed_text();
+                    cx.emit(HomeEvent::RenameFavoriteTo { path, name });
+                    window.focus(&this.focus, cx);
+                    cx.notify();
+                }
+            }),
+        ];
+        self.fav_rename = Some((path.to_path_buf(), input));
+        window.focus(&focus, cx);
+        cx.notify();
+    }
+}
+
+impl HomePage {
+    /// One favorites section and, while it is open, its cards and nested groups, in
+    /// tree order. The whole page scrolls; a section never scrolls on its own. A
+    /// group's heading folds and unfolds it, the same state the favorites tree
+    /// shows. `cell` counts the cards drawn, for their element ids.
+    fn render_favorite_group(
+        &self,
+        group: &FavoriteGroup,
+        cell: &mut usize,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let mut out = Vec::new();
+        match &group.title {
+            None => {
+                if group.cards().is_empty() {
+                    return out;
+                }
+                out.push(Self::section(t!("sidebar.favorites")).into_any_element());
+            }
+            Some(title) => {
+                let id = group.id.clone();
+                let open = group.open;
+                out.push(
+                    div()
+                        .id(SharedString::from(format!(
+                            "home-group-{}",
+                            id.iter()
+                                .map(usize::to_string)
+                                .collect::<Vec<_>>()
+                                .join("-")
+                        )))
+                        .debug_selector({
+                            let title = title.clone();
+                            move || format!("home-group {title}")
+                        })
+                        .a11y(gpui::Role::Heading, title.clone())
+                        .aria_level(2 + group.depth)
+                        .aria_expanded(open)
+                        .pt(theme::s_24())
+                        .pb(theme::s_8())
+                        .px(theme::s_4())
+                        .pl(theme::s_4() + theme::scaled_px(16.) * group.depth as f32)
+                        .flex()
+                        .items_center()
+                        .gap(theme::s_4())
+                        .cursor_pointer()
+                        .text_size(theme::fs_15())
+                        .font_weight(theme::FW_STRONG)
+                        .child(
+                            svg()
+                                .path(Icon::ChevronRight.path())
+                                .size(theme::icon_sm())
+                                .flex_none()
+                                .text_color(theme::text_subtle())
+                                .with_transformation(gpui::Transformation::rotate(
+                                    gpui::percentage(if open { 0.25 } else { 0. }),
+                                )),
+                        )
+                        .child(title.clone())
+                        .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
+                            cx.emit(HomeEvent::ToggleGroup(id.clone()));
+                        }))
+                        .into_any_element(),
+                );
+                if !open {
+                    return out;
+                }
+            }
+        }
+        let mut run: Vec<AnyElement> = Vec::new();
+        for item in &group.items {
+            match item {
+                FavoriteItem::Card(card) => {
+                    run.push(self.quick_card(*cell, card, cx));
+                    *cell += 1;
+                }
+                FavoriteItem::Group(nested) => {
+                    if !run.is_empty() {
+                        out.push(
+                            div()
+                                .flex()
+                                .flex_wrap()
+                                .gap(theme::s_12())
+                                .children(std::mem::take(&mut run))
+                                .into_any_element(),
+                        );
+                    }
+                    out.extend(self.render_favorite_group(nested, cell, cx));
+                }
+            }
+        }
+        if !run.is_empty() {
+            out.push(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap(theme::s_12())
+                    .children(run)
+                    .into_any_element(),
+            );
+        }
+        out
     }
 }
 
@@ -1779,10 +2184,10 @@ impl Render for HomePage {
         let quick: Vec<AnyElement> = if favorites_hidden {
             Vec::new()
         } else {
+            let mut cell = 0;
             self.favorites
                 .iter()
-                .enumerate()
-                .map(|(ix, (path, label, icon))| self.quick_card(ix, path, label, *icon, cx))
+                .flat_map(|group| self.render_favorite_group(group, &mut cell, cx))
                 .collect()
         };
         // Network hidden in the sidebar (#584) hides the block here too, as for Favorites (#539);
@@ -1963,10 +2368,7 @@ impl Render for HomePage {
                             .flex()
                             .flex_col()
                             // No heading: the path bar above the page already says "Home" (#479).
-                            .when(has_quick, |d| {
-                                d.child(Self::section(t!("sidebar.favorites")))
-                                    .child(cards(quick))
-                            })
+                            .when(has_quick, |d| d.children(quick))
                             .child(Self::section(t!("home.drives")))
                             .child(cards(drives))
                             .when(has_net, |d| {

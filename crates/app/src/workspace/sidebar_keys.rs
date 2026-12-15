@@ -660,7 +660,7 @@ impl Workspace {
             let settings = &SettingsStore::global(cx).read(cx).settings;
             match slot {
                 PinSlot::Tile(_) => settings.tiles(&places).len(),
-                PinSlot::List(_) => settings.pinned.len(),
+                PinSlot::List(_) => settings.list_favorites(&places).len(),
             }
         };
         let (PinSlot::Tile(at) | PinSlot::List(at)) = slot;

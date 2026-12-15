@@ -66,9 +66,12 @@ impl Workspace {
             }
         }
         for (index, node) in tree.iter().enumerate() {
-            self.user_tree_rows(&mut rows, &[index], 0, node, &icons, cx);
+            Self::user_tree_rows(&mut rows, &[index], 0, node, &icons, cx);
         }
-        // A hairline on the side facing the panes, so the column's edge reads at a glance.
+        // On the left, a light hairline marks the edge toward the panes. On the right, the
+        // edge keeps the column's own background at rest, so no line shows; the resize
+        // handle over it (`render_bookmarks_bar_edge`) lights up under the pointer and
+        // while dragged, which is when the edge needs to read.
         let place = Self::bookmarks_bar_place(cx);
         div()
             .id("bookmarks-tree")
@@ -86,7 +89,7 @@ impl Workspace {
                 tree.border_r_1().border_color(theme::line())
             })
             .when(place == BookmarksBarPlace::Right, |tree| {
-                tree.border_l_1().border_color(theme::line())
+                tree.border_l_1().border_color(theme::frame())
             })
             .pt(theme::s_4())
             .px(theme::s_4())
@@ -175,7 +178,6 @@ impl Workspace {
     }
 
     fn user_tree_rows(
-        &self,
         out: &mut Vec<AnyElement>,
         id: &[usize],
         depth: usize,
@@ -194,7 +196,7 @@ impl Workspace {
         for (index, child) in node.children.iter().enumerate() {
             let mut child_id = id.to_vec();
             child_id.push(index);
-            self.user_tree_rows(out, &child_id, depth + 1, child, icons, cx);
+            Self::user_tree_rows(out, &child_id, depth + 1, child, icons, cx);
         }
     }
 
@@ -331,6 +333,7 @@ fn fixed_link_row(
     let parent_key = SharedString::from(format!("bookmark-tree-fixed-{parent}"));
     let path = link.path.clone();
     let menu_path = link.path.clone();
+    let hideable = link.hideable;
     let label = link.label.clone();
     div()
         .id(key.clone())
@@ -370,6 +373,7 @@ fn fixed_link_row(
                     PanelKind::Context(Target::Path {
                         path: menu_path.clone(),
                         unpin,
+                        hideable,
                     }),
                     event.position,
                     cx,

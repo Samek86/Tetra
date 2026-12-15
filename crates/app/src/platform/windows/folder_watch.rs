@@ -166,7 +166,7 @@ pub(crate) fn format_local(ms: i64) -> String {
     let Some(time) = UNIX_EPOCH.checked_add(Duration::from_millis(ms)) else {
         return String::new();
     };
-    super::format_local_time(time).unwrap_or_default()
+    super::format_local_time(time, false).unwrap_or_default()
 }
 
 /// The system folder or file dialog. Blocks until it closes; a background thread.

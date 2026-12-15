@@ -200,16 +200,41 @@ impl Settings {
         set_name(&mut self.place_names, path, name, default);
     }
 
-    /// The name the user gave a favorite (#259), shown only where the favorite is: its tile or
-    /// row in the sidebar. Kept apart from [`Self::place_names`], which also renames the folder in
-    /// tab titles and the path bar.
-    pub(crate) fn favorite_name(&self, path: &Path) -> Option<&str> {
-        self.favorite_names.get(&key(path)).map(String::as_str)
+    /// The name the user gave a favorite (#259), shown only where the favorite is.
+    /// A stored favorite carries it in the tree; a derived known folder keeps it in
+    /// `favorite_names` until it is stored. Kept apart from [`Self::place_names`],
+    /// which also renames the folder in tab titles and the path bar.
+    pub(crate) fn favorite_name(&self, path: &Path) -> Option<String> {
+        if let Some(tree) = &self.bookmarks
+            && let Some(id) = crate::bookmarks::find_id(tree, &path.to_string_lossy())
+            && let Some(node) = crate::bookmarks::node_ref(tree, &id)
+            && !node.name.trim().is_empty()
+        {
+            return Some(node.name.clone());
+        }
+        self.favorite_names.get(&key(path)).cloned()
     }
 
     /// Gives a favorite a name. Empty, or the default name, brings the default back.
     pub(crate) fn rename_favorite(&mut self, path: &Path, name: &str, default: &str) {
         set_name(&mut self.favorite_names, path, name, default);
+        let stored = self.favorite_names.get(&key(path)).cloned();
+        if let Some(tree) = self.bookmarks.as_mut()
+            && let Some(id) = crate::bookmarks::find_id(tree, &path.to_string_lossy())
+        {
+            match &stored {
+                Some(name) => {
+                    crate::bookmarks::rename_at(tree, &id, name);
+                }
+                None => {
+                    // Back to the folder's own name: the node carries no name.
+                    if let Some(node) = crate::bookmarks::node_mut(tree, &id) {
+                        node.name.clear();
+                    }
+                }
+            }
+        }
+        self.sync_legacy_mirror();
     }
 }
 
@@ -295,7 +320,10 @@ mod tests {
         let mut s = Settings::default();
         let folder = PathBuf::from(r"C:\Work\Reports");
         s.rename_favorite(&folder, " Q4 ", "Reports");
-        assert_eq!(s.favorite_name(Path::new(r"c:\work\reports\")), Some("Q4"));
+        assert_eq!(
+            s.favorite_name(Path::new(r"c:\work\reports\")).as_deref(),
+            Some("Q4")
+        );
         assert!(
             s.place_names.is_empty(),
             "tab titles and the path bar keep the folder's name"

@@ -542,7 +542,6 @@ impl Explorer {
 
     /// One tag chip in the panel: its color dot and name, a check while it is picked.
     fn render_tag_chip(
-        &self,
         chip: &crate::tags::Chip,
         on: bool,
         at: bool,
@@ -615,7 +614,7 @@ impl Explorer {
         let mut chips: Vec<AnyElement> = tags
             .iter()
             .map(|chip| {
-                self.render_tag_chip(
+                Self::render_tag_chip(
                     chip,
                     is_selected(&chip.name),
                     cursor == Some(PanelItem::Tag(chip.id)),

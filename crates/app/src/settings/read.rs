@@ -95,7 +95,7 @@ macro_rules! settings {
 
 settings! {
     plain:
-        pinned favorites quick_access_seen recycle_pinned recent one_tab_per_folder preview_pane
+        pinned favorites favorites_as_list quick_access_seen recycle_pinned recent one_tab_per_folder preview_pane
         external_preview external_preview_switch global_search search_skip_build_dirs
         search_history remember_folders remember_commands home_recent_files search_network
         search_network_auto search_network_excluded
@@ -128,5 +128,5 @@ settings! {
         collapsed_sections hidden_sections;
     keys:
         sidebar_order pane_bar_order pane_bar_hidden title_menu nav_hidden nav_sidebar_top
-        nav_pane_bar;
+        nav_pane_bar hidden_pc_folders;
 }

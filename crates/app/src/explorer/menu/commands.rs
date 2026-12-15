@@ -380,27 +380,16 @@ impl Explorer {
                     None => self.current_path().map(|path| (PathBuf::from(path), true)),
                 };
                 if let Some((path, is_dir)) = target {
-                    // The favorites bar is what the menu's label read (`bookmarks`), so it
-                    // decides the direction. A single file also goes into (or out of) the
-                    // sidebar's favorites list, where a file favorite lives (#348); a folder
-                    // stays the bar's alone, as before.
+                    // One tree for the bar, the sidebar and Home: a file favorite
+                    // lives in the sidebar's list (#348), a folder on the tiles or
+                    // in the list. A file just added flashes in the list.
+                    let places = std::sync::Arc::clone(&self.places);
                     let mut went = None;
                     SettingsStore::global(cx).update(cx, |store, cx| {
                         store.update(
                             |settings| {
-                                let tree = settings.bookmarks.get_or_insert_with(Vec::new);
-                                let on_bar = crate::bookmarks::toggle_on_bar(
-                                    tree,
-                                    &path.to_string_lossy(),
-                                    !is_dir,
-                                );
-                                if !is_dir {
-                                    went = if on_bar {
-                                        Some(settings.pin_file(&path))
-                                    } else {
-                                        settings.unpin(&path, &[]);
-                                        None
-                                    };
+                                if settings.toggle_favorite(&path, !is_dir, &places) && !is_dir {
+                                    went = Some(crate::settings::PinPlace::AsList);
                                 }
                             },
                             cx,

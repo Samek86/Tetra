@@ -132,7 +132,7 @@ pub(crate) fn node_ref<'a>(tree: &'a [Bookmark], id: &[usize]) -> Option<&'a Boo
     }
 }
 
-fn node_mut<'a>(tree: &'a mut [Bookmark], id: &[usize]) -> Option<&'a mut Bookmark> {
+pub(crate) fn node_mut<'a>(tree: &'a mut [Bookmark], id: &[usize]) -> Option<&'a mut Bookmark> {
     let (&index, rest) = id.split_first()?;
     let node = tree.get_mut(index)?;
     if rest.is_empty() {
@@ -384,8 +384,10 @@ fn walk_remove(nodes: &mut Vec<Bookmark>, path: &str) -> bool {
     removed
 }
 
-/// Adds `path` to the bar's root, or removes it when it is already there. `file` marks a file.
-/// Returns whether it is on the bar afterwards.
+/// Adds `path` to the tree's root, or removes it when it is already there. `file`
+/// marks a file. Returns whether it is there afterwards. The menus toggle through
+/// `Settings::toggle_favorite`, which also knows the derived known folders.
+#[cfg(test)]
 pub(crate) fn toggle_on_bar(tree: &mut Vec<Bookmark>, path: &str, file: bool) -> bool {
     if contains_path(tree, path) {
         remove_path(tree, path);
@@ -793,6 +795,129 @@ pub(crate) fn from_legacy(tiles: &[PathBuf], pinned: &[PathBuf], names: &Names) 
     vec![group]
 }
 
+/// The name the one-time copy of the old favorites was given, in every UI language
+/// (`bookmarks.previous_favorites`): a root group still called that is that copy, not a
+/// group the user made, so unifying the favorites may take its old-favorite links back out.
+const PREVIOUS_FAVORITES: [&str; 10] = [
+    "Previous favorites",
+    "以前のお気に入り",
+    "이전 즐겨찾기",
+    "先前的最愛",
+    "以前的收藏夹",
+    "Frühere Favoriten",
+    "Favoritos anteriores",
+    "Anciens favoris",
+    "Favoritos anteriores",
+    "Прежнее избранное",
+];
+
+/// A root link to a folder: what the sidebar's tiles and list and Home's top section show.
+/// File links and launchers at the root are favorites too, but they are not folder tiles.
+pub(crate) fn is_loose_folder(node: &Bookmark) -> bool {
+    !node.is_group() && !node.is_file() && !node.launches() && !node.path.is_empty()
+}
+
+/// The root folder links, in tree order.
+pub(crate) fn loose_folders(tree: &[Bookmark]) -> Vec<PathBuf> {
+    tree.iter()
+        .filter(|node| is_loose_folder(node))
+        .map(Bookmark::path_buf)
+        .collect()
+}
+
+/// Merges the old home/sidebar favorites (`legacy`, in their order, with their names) into
+/// the one tree: a folder already in the tree stays where the user put it (a name it lacks
+/// is filled in), a folder only in the auto-made "Previous favorites" group comes back to
+/// the root, and any other old favorite is appended at the root. Nothing is duplicated.
+pub(crate) fn unify_legacy(tree: &mut Vec<Bookmark>, legacy: &[PathBuf], names: &Names) {
+    // Take the old favorites out of the auto-made group first, keeping their nodes (and
+    // any name or extra keys they carry); what else the user put in it stays.
+    let mut rescued: Vec<Bookmark> = Vec::new();
+    if let Some(at) = tree
+        .iter()
+        .position(|node| node.is_group() && PREVIOUS_FAVORITES.contains(&node.name.trim()))
+    {
+        let mut kept = Vec::new();
+        for child in std::mem::take(&mut tree[at].children) {
+            if !child.is_group()
+                && legacy
+                    .iter()
+                    .any(|path| same_path(&child.path, &path.to_string_lossy()))
+            {
+                rescued.push(child);
+            } else {
+                kept.push(child);
+            }
+        }
+        tree[at].children = kept;
+        if tree[at].children.is_empty() {
+            tree.remove(at);
+        }
+    }
+    for path in legacy {
+        let text = path.to_string_lossy();
+        if let Some(at) = rescued.iter().position(|node| same_path(&node.path, &text)) {
+            let mut node = rescued.remove(at);
+            if node.name.trim().is_empty()
+                && let Some(name) = place_names::shown_name(names, path)
+            {
+                node.name = name;
+            }
+            tree.push(node);
+            continue;
+        }
+        if let Some(id) = find_id(tree, &text) {
+            if let Some(node) = node_mut(tree, &id)
+                && node.name.trim().is_empty()
+                && let Some(name) = place_names::shown_name(names, path)
+            {
+                node.name = name;
+            }
+        } else {
+            let name = place_names::shown_name(names, path).unwrap_or_default();
+            add_named(tree, &text, &name, false);
+        }
+    }
+    // Rescued links the legacy list no longer names (removed there since) go back to the
+    // root rather than being lost.
+    tree.extend(rescued);
+}
+
+/// Moves the leaf at `id` to card `to` among its parent's leaf cards (folder and file
+/// links, in order; groups and launchers between them keep their places as far as the
+/// move allows). For Home's cards, which reorder inside their group only.
+pub(crate) fn move_leaf_to_card(tree: &mut Vec<Bookmark>, id: &[usize], to: usize) -> bool {
+    let Some((&index, parent)) = id.split_last() else {
+        return false;
+    };
+    let parent = parent.to_vec();
+    let cards: Vec<usize> = match group_children(tree, &parent) {
+        Some(children) => children
+            .iter()
+            .enumerate()
+            .filter(|(_, node)| !node.is_group() && !node.launches() && !node.path.is_empty())
+            .map(|(ix, _)| ix)
+            .collect(),
+        None => return false,
+    };
+    let Some(from_card) = cards.iter().position(|&ix| ix == index) else {
+        return false;
+    };
+    let to = to.min(cards.len().saturating_sub(1));
+    if from_card == to {
+        return true;
+    }
+    // The child index the leaf ends at: the card it takes the place of, counted after
+    // the leaf itself is taken out.
+    let target = cards[to];
+    let Some(node) = take_node(tree, id) else {
+        return false;
+    };
+    // Inserting at the target card's old index puts the leaf in its card place,
+    // whether it came from before it (the target shifted down) or after it.
+    insert_child(tree, &parent, target, node).is_some()
+}
+
 /// Fills `bookmarks` once, from the favorites the sidebar was showing, when a loaded file has
 /// none. An explicit list (including an empty one) is left alone. Called again does nothing.
 pub(crate) fn ensure(cx: &mut gpui::App, places: &[Place]) {
@@ -814,21 +939,17 @@ pub(crate) fn ensure(cx: &mut gpui::App, places: &[Place]) {
     });
 }
 
-fn seed_if_absent(settings: &mut Settings, places: &[Place]) {
+fn seed_if_absent(settings: &mut Settings, _places: &[Place]) {
     if settings.bookmarks.is_some() {
         return;
     }
-    // Known folders the sidebar derives (favorites still None) are not a stored choice.
-    let tiles = if settings.favorites.is_some() {
-        settings.tiles(places)
-    } else {
-        Vec::new()
-    };
-    settings.bookmarks = Some(from_legacy(
-        &tiles,
-        &settings.pinned,
-        &settings.favorite_names,
-    ));
+    // The old favorites merge into the one tree at the root, in their order. Known
+    // folders the sidebar derives (favorites still None) are not a stored choice
+    // and stay derived.
+    settings.unify_favorites();
+    if settings.bookmarks.is_none() && settings.favorites.is_some() {
+        settings.bookmarks = Some(Vec::new());
+    }
 }
 
 /// The node's children when `parent` is a group. The root when `parent` is empty.
@@ -1101,7 +1222,7 @@ mod tests {
     }
 
     #[test]
-    fn seeding_wraps_legacy_favorites_in_the_group() {
+    fn seeding_puts_legacy_favorites_at_the_root() {
         let mut settings = Settings {
             favorites: Some(vec![PathBuf::from(r"D:\projects")]),
             pinned: vec![PathBuf::from(r"C:\Work")],
@@ -1109,10 +1230,44 @@ mod tests {
         };
         seed_if_absent(&mut settings, &[]);
         let tree = settings.bookmarks.as_ref().expect("seeded");
-        assert_eq!(tree.len(), 1);
-        assert!(tree[0].is_group());
-        assert_eq!(tree[0].name, t!("bookmarks.previous_favorites").as_ref());
-        let paths: Vec<&str> = tree[0].children.iter().map(|n| n.path.as_str()).collect();
+        let paths: Vec<&str> = tree.iter().map(|n| n.path.as_str()).collect();
         assert_eq!(paths, [r"D:\projects", r"C:\Work"]);
+        assert!(tree.iter().all(|n| !n.is_group() && !n.file));
+    }
+
+    /// Unifying: a legacy favorite already in a user group stays there, one only in
+    /// the auto-made group returns to the root, the rest append at the root, and
+    /// nothing is duplicated.
+    #[test]
+    fn unify_legacy_merges_without_duplicates() {
+        let mut work = Bookmark::group("Work");
+        work.children = vec![Bookmark::leaf(r"C:\kept", "", false)];
+        let mut previous = Bookmark::group("Previous favorites");
+        previous.children = vec![
+            Bookmark::leaf(r"C:\rescued", "Rescued", false),
+            Bookmark::leaf(r"C:\mine", "", false),
+        ];
+        let mut tree = vec![work, previous, Bookmark::leaf(r"C:\root", "", false)];
+        let legacy = vec![
+            PathBuf::from(r"C:\kept"),
+            PathBuf::from(r"C:\rescued"),
+            PathBuf::from(r"C:\new"),
+            PathBuf::from(r"c:\KEPT"),
+        ];
+        let mut names = Names::new();
+        names.insert(
+            place_names::key(std::path::Path::new(r"C:\kept")),
+            "Kept".into(),
+        );
+        unify_legacy(&mut tree, &legacy, &names);
+        // Work group (kept, named), Previous favorites (only the user's own link),
+        // then root, rescued and new in legacy order.
+        assert_eq!(tree.len(), 5);
+        assert_eq!(tree[0].children[0].name, "Kept");
+        assert_eq!(tree[1].children.len(), 1);
+        assert_eq!(tree[1].children[0].path, r"C:\mine");
+        let root: Vec<&str> = tree[2..].iter().map(|n| n.path.as_str()).collect();
+        assert_eq!(root, [r"C:\root", r"C:\rescued", r"C:\new"]);
+        assert_eq!(tree[3].name, "Rescued");
     }
 }

@@ -278,7 +278,20 @@ impl Workspace {
         let Some((path, is_dir)) = self.active_view().read(cx).favorite_target() else {
             return;
         };
-        let tree = bookmarks::load(cx);
+        let mut tree = bookmarks::load(cx);
+        // A derived known folder is already a favorite at the root, though it is
+        // not stored yet: show it so, without storing anything until the popup
+        // is confirmed.
+        let places = std::sync::Arc::clone(&self.active_view().read(cx).places);
+        let settings = &SettingsStore::global(cx).read(cx).settings;
+        if !settings.in_tree(&path) && settings.is_pinned(&path, &places) {
+            let name = settings.favorite_name(&path).unwrap_or_default();
+            tree.push(bookmarks::Bookmark::leaf(
+                &path.to_string_lossy(),
+                &name,
+                !is_dir,
+            ));
+        }
         let dialog = cx.new(|cx| FavoriteDialog::new(path.clone(), &tree, window, cx));
         let events = cx.subscribe_in(&dialog, window, Self::on_favorite_dialog);
         self.dialogs.favorite = Some(FavoriteSlot {
@@ -303,19 +316,13 @@ impl Workspace {
         self.focus_active(window, cx);
         match event {
             FavoriteDialogEvent::Submit(choice) => {
-                apply_favorite(&slot.path, slot.is_dir, choice, cx);
+                let places = std::sync::Arc::clone(&self.active_view().read(cx).places);
+                apply_favorite(&slot.path, slot.is_dir, choice, &places, cx);
             }
             FavoriteDialogEvent::Remove => {
-                let path = slot.path.to_string_lossy().into_owned();
+                let places = std::sync::Arc::clone(&self.active_view().read(cx).places);
                 SettingsStore::global(cx).update(cx, |store, cx| {
-                    store.update(
-                        |settings| {
-                            if let Some(tree) = settings.bookmarks.as_mut() {
-                                bookmarks::remove_path(tree, &path);
-                            }
-                        },
-                        cx,
-                    );
+                    store.update(|settings| settings.unpin(&slot.path, &places), cx);
                 });
             }
             FavoriteDialogEvent::Closed => {
@@ -350,6 +357,7 @@ fn apply_favorite(
     path: &std::path::Path,
     is_dir: bool,
     choice: &FavoriteChoice,
+    places: &[crate::shell::Place],
     cx: &mut gpui::App,
 ) {
     let path = path.to_string_lossy().into_owned();
@@ -357,7 +365,10 @@ fn apply_favorite(
     SettingsStore::global(cx).update(cx, |store, cx| {
         store.update(
             |settings| {
-                let tree = settings.bookmarks.get_or_insert_with(Vec::new);
+                // A derived known folder becomes stored first, with the others, so
+                // the popup moves or renames the one favorite instead of doubling it.
+                settings.materialize_defaults(places, None);
+                let tree = settings.tree_mut();
                 let mut group = choice.group.clone();
                 if let Some(name) = &choice.new_group
                     && let Some(created) = bookmarks::insert_group(tree, &group, usize::MAX, name)

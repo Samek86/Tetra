@@ -552,9 +552,16 @@ pub fn tab_swatch(color: u32) -> Rgba {
     hex(color & 0x00ff_ffff)
 }
 
-/// A tab row's soft wash: the frame mixed with 18% of `color`.
+/// How much of a tab preset shows on an unselected row. The dark frame is near-black, so the
+/// light theme's 18% all but vanishes there; 32% reads as the preset's color while muted text
+/// on it stays above 4.5:1 for every preset, and the selected fill stays clearly stronger.
+fn tab_row_tint_strength(dark: bool) -> f32 {
+    if dark { 0.32 } else { 0.18 }
+}
+
+/// A tab row's soft wash: the frame mixed with some of `color` (see [`tab_row_tint_strength`]).
 pub fn tab_row_tint(color: u32) -> Rgba {
-    mix(frame(), tab_swatch(color), 0.18)
+    mix(frame(), tab_swatch(color), tab_row_tint_strength(is_dark()))
 }
 
 /// A selected tab row: the same preset, darkened so it reads as chosen and white text stays
@@ -1683,27 +1690,27 @@ pub fn frame_solid() -> Rgba {
 /// toward the ink ([`HERE_LIFT_DARK`]), about as far as the selection is from the paper.
 pub fn here_fill() -> Rgba {
     if frame_is_paper() {
-        return selection();
-    }
-    let paper = paper();
-    if !is_dark() {
-        return paper;
-    }
-    Rgba {
-        a: paper.a,
-        ..mix(paper, p().ink, HERE_LIFT_DARK)
+        if is_dark() {
+            // A step stronger than the neutral selection, so the current place still reads
+            // on the paper in the dark theme.
+            alpha(p().ink, dark_shade().selection + 0.05)
+        } else {
+            selection()
+        }
+    } else if is_dark() {
+        // The paper is barely a step above the near-black frame; lift it a touch toward the
+        // ink so the current tab or tile shows at a glance.
+        blend(paper(), p().ink, 0.06)
+    } else {
+        paper()
     }
 }
 
-/// How far [`here_fill`] moves from the paper toward the ink in the dark theme: the near-black
-/// paper #18191b becomes #252628, the gray one's #272727 #353535 (the overlay's gray).
-const HERE_LIFT_DARK: f32 = 0.07;
-
-/// The edge of [`here_fill`]: the hairline in the light theme; a little stronger in the dark one
-/// (12% ink, the hairline's 8%), so the active tab's outline shows on the dark frame (#1150).
+/// The outline of [`here_fill`]. The hairline [`line`] all but disappears on the dark frame,
+/// so the dark theme draws this edge brighter; the light theme keeps the hairline.
 pub fn here_line() -> Rgba {
     if is_dark() {
-        alpha(p().ink, 0.12)
+        alpha(p().ink, 0.30)
     } else {
         line()
     }
@@ -1941,11 +1948,6 @@ pub fn signal_wash() -> Rgba {
         f32::from_bits(value)
     };
     alpha(signal(), strength)
-}
-/// The accent at rest on an icon that carries it (the split buttons): full [`signal`] under the
-/// pointer, a step quieter away from it so the bar doesn't shout.
-pub fn signal_soft() -> Rgba {
-    alpha(signal(), 0.8)
 }
 /// The keyboard cursor of the list and the tree, and a focused text box's edge. A control with
 /// the keyboard focus shows [`focus_ring`] instead.
@@ -2604,6 +2606,32 @@ mod tests {
         }
     }
 
+    /// An unselected colored tab shows its color in the dark theme too, without its muted
+    /// name dropping below 4.5:1 or catching up with the selected fill.
+    #[test]
+    fn dark_tab_tint_shows_and_stays_readable() {
+        assert!(tab_row_tint_strength(true) > tab_row_tint_strength(false));
+        for palette in [&DARK, &GRAY] {
+            for color in TAB_TINTS {
+                let wash = mix(
+                    palette.ground,
+                    tab_swatch(color),
+                    tab_row_tint_strength(true),
+                );
+                assert!(
+                    contrast(alpha(palette.ink, palette.a_muted), wash) >= 4.5,
+                    "{color:06x}: {:.2}",
+                    contrast(alpha(palette.ink, palette.a_muted), wash)
+                );
+                // The selected fill is still the stronger of the two.
+                assert!(
+                    luminance(tab_row_selected(color)) > luminance(wash),
+                    "{color:06x}"
+                );
+            }
+        }
+    }
+
     /// Every text role meets its contrast target in both themes on both backgrounds.
     #[test]
     fn text_roles_meet_contrast_targets() {
@@ -3066,6 +3094,27 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    /// What sits on the accent fill (a filled button's text, the split buttons' arrows) is
+    /// white on the light theme's deep teal and near-black on the dark themes' bright teal,
+    /// where white washed out.
+    #[test]
+    fn on_the_accent_is_white_in_light_and_near_black_in_dark() {
+        assert_eq!(pack(LIGHT.on_signal), 0xffffff);
+        for (name, p) in [("dark", &DARK), ("gray", &GRAY)] {
+            let on = p.on_signal;
+            assert!(
+                on.r.max(on.g).max(on.b) < 0.2,
+                "{name}: on-accent {:06x} is not near-black",
+                pack(on)
+            );
+            assert!(
+                contrast(on, p.signal) >= 4.5,
+                "{name}: on-accent reads {:.2} on the accent",
+                contrast(on, p.signal)
+            );
         }
     }
 

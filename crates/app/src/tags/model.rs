@@ -184,7 +184,8 @@ impl Catalog {
             .insert("starter_seeded".into(), Value::Bool(true));
     }
 
-    /// Items that carry every tag named in `wants`, by their stored display path.
+    /// Items that carry any tag named in `wants` (several names are ORed; a name with no
+    /// such tag simply matches nothing), by their stored display path.
     pub(crate) fn matching_items(&self, wants: &[String]) -> Vec<(String, bool)> {
         let ids: Vec<u32> = wants
             .iter()
@@ -195,12 +196,12 @@ impl Catalog {
                     .map(|tag| tag.id)
             })
             .collect();
-        if ids.len() != wants.len() {
+        if ids.is_empty() {
             return Vec::new();
         }
         self.items
             .iter()
-            .filter(|item| item.state == STATE_OK && ids.iter().all(|id| item.tags.contains(id)))
+            .filter(|item| item.state == STATE_OK && ids.iter().any(|id| item.tags.contains(id)))
             .map(|item| (item.path.clone(), item.dir))
             .collect()
     }
@@ -1440,18 +1441,24 @@ mod tests {
     }
 
     #[test]
-    fn matching_items_keeps_paths_that_have_every_named_tag() {
+    fn matching_items_keeps_paths_that_have_any_named_tag() {
         let mut cat = Catalog::default();
         let work = cat.create_tag("Work", "blue").unwrap();
         let home = cat.create_tag("Home", "green").unwrap();
         assert!(cat.toggle(&[r"C:\a\one.txt"], work));
         assert!(cat.toggle(&[r"C:\a\both.txt"], work));
         assert!(cat.toggle(&[r"C:\a\both.txt"], home));
+        assert!(cat.toggle(&[r"C:\a\home-only.txt"], home));
         let one = cat.matching_items(&["work".into()]);
         assert_eq!(one.len(), 2);
-        let both = cat.matching_items(&["Work".into(), "home".into()]);
-        assert_eq!(both.len(), 1);
-        assert!(both[0].0.ends_with("both.txt"));
+        // Several names are ORed: a file with either tag is kept, not only both.
+        let either = cat.matching_items(&["Work".into(), "home".into()]);
+        assert_eq!(either.len(), 3);
+        // An unknown name matches nothing but does not empty the rest.
+        assert_eq!(
+            cat.matching_items(&["Work".into(), "missing".into()]).len(),
+            2
+        );
         assert!(cat.matching_items(&["missing".into()]).is_empty());
     }
 

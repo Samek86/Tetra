@@ -119,11 +119,12 @@ pub(super) enum PlaceRow {
     After(usize),
 }
 
-/// Both favorites lists, as saved (`Settings::favorites`, `Settings::pinned`).
+/// The favorites as they were: the one tree, and whether the known folders were
+/// still derived (`Settings::favorites`).
 #[derive(Clone, Debug)]
 pub(super) struct PinSnapshot {
+    pub(super) bookmarks: Option<Vec<crate::bookmarks::Bookmark>>,
     pub(super) favorites: Option<Vec<std::path::PathBuf>>,
-    pub(super) pinned: Vec<std::path::PathBuf>,
 }
 
 impl TabDrag {

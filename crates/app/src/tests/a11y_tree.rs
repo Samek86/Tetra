@@ -577,7 +577,19 @@ fn a_pinned_drive_is_named_like_the_drive(cx: &mut TestAppContext) {
     show_places_column(cx);
     cx.update(|_, cx| {
         crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(|st| st.pinned = vec![PathBuf::from(r"C:\")], cx);
+            s.update(
+                |st| {
+                    // Twelve tiles, so the drive is in the list under them.
+                    st.favorites = Some(
+                        (0..12)
+                            .map(|n| PathBuf::from(format!(r"C:\t{n}")))
+                            .collect(),
+                    );
+                    st.pinned = vec![PathBuf::from(r"C:\")];
+                    st.unify_favorites();
+                },
+                cx,
+            );
         });
     });
     let t = tree(cx);
@@ -1419,7 +1431,18 @@ fn a_favorite_that_is_the_current_folder_is_the_selected_row(cx: &mut TestAppCon
     show_places_column(cx);
     cx.update(|_, cx| {
         crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(|st| st.pinned = vec![PathBuf::from(r"C:\w")], cx);
+            s.update(
+                |st| {
+                    st.favorites = Some(
+                        (0..12)
+                            .map(|n| PathBuf::from(format!(r"C:\t{n}")))
+                            .collect(),
+                    );
+                    st.pinned = vec![PathBuf::from(r"C:\w")];
+                    st.unify_favorites();
+                },
+                cx,
+            );
         });
     });
     cx.run_until_parked();
@@ -1472,7 +1495,13 @@ fn home_cards_are_named_and_read_as_the_keyboard_moves(cx: &mut TestAppContext) 
     let (_ws, cx) = window(cx);
     cx.update(|_, cx| {
         crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(|st| st.favorites = Some(vec![PathBuf::from(r"C:\w")]), cx);
+            s.update(
+                |st| {
+                    st.favorites = Some(vec![PathBuf::from(r"C:\w")]);
+                    st.unify_favorites();
+                },
+                cx,
+            );
         });
     });
     open_home(cx, false);
@@ -1503,7 +1532,13 @@ fn tab_from_the_first_home_card_walks_on(cx: &mut TestAppContext) {
     let (_ws, cx) = window(cx);
     cx.update(|_, cx| {
         crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(|st| st.favorites = Some(vec![PathBuf::from(r"C:\w")]), cx);
+            s.update(
+                |st| {
+                    st.favorites = Some(vec![PathBuf::from(r"C:\w")]);
+                    st.unify_favorites();
+                },
+                cx,
+            );
         });
     });
     open_home(cx, false);
@@ -1859,6 +1894,7 @@ fn tab_goes_round_the_view_options_flyout(cx: &mut TestAppContext) {
 /// and Enter pick Icons; the slider's Right makes the icons bigger; Space flips a switch; Esc goes
 /// back to the button. Opened with the mouse, it leaves the focus in the list (#322).
 #[gpui::test]
+#[expect(clippy::too_many_lines, reason = "one scenario, asserted in order")]
 fn the_view_options_flyout_works_from_the_keyboard(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx);
     let options = t!("view.options").into_owned();
@@ -1996,7 +2032,13 @@ fn the_view_options_flyout_works_from_the_keyboard(cx: &mut TestAppContext) {
 fn home_on_the_first_card(cx: &mut VisualTestContext) {
     cx.update(|_, cx| {
         crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(|st| st.favorites = Some(vec![PathBuf::from(r"C:\w")]), cx);
+            s.update(
+                |st| {
+                    st.favorites = Some(vec![PathBuf::from(r"C:\w")]);
+                    st.unify_favorites();
+                },
+                cx,
+            );
         });
     });
     open_home(cx, false);
@@ -2134,7 +2176,6 @@ fn a_favorite_on_home_is_renamed_with_the_sidebar_collapsed(cx: &mut TestAppCont
             .read(cx)
             .settings
             .favorite_name(Path::new(r"C:\w"))
-            .map(str::to_owned)
     });
     assert_eq!(name.as_deref(), Some("work"));
     let t = tree(cx);
@@ -2175,7 +2216,7 @@ fn a_favorite_on_home_is_renamed_with_the_sidebar_collapsed(cx: &mut TestAppCont
     let (name, folded) = cx.update(|_, cx| {
         let st = &crate::settings::SettingsStore::global(cx).read(cx).settings;
         (
-            st.favorite_name(Path::new(r"C:\w")).map(str::to_owned),
+            st.favorite_name(Path::new(r"C:\w")),
             st.is_collapsed(crate::settings::SidebarSection::Favorites),
         )
     });

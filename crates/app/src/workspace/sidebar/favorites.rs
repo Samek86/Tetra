@@ -198,7 +198,7 @@ impl Sidebar {
     ) -> (Vec<AnyElement>, Option<usize>) {
         let renaming = self.favorite_rename.is_some();
         let settings = &SettingsStore::global(cx).read(cx).settings;
-        let pinned = settings.pinned.clone();
+        let pinned = settings.list_favorites(self.places(cx));
         // Collapsed, Favorites keeps only its heading: the tiles go with the list (#648). While a
         // favorite is renamed it is drawn open, so the box shows (Rename from Home, #795).
         let collapsed = settings.is_collapsed(SidebarSection::Favorites) && !renaming;
@@ -264,9 +264,7 @@ impl Sidebar {
                 .iter()
                 .map(|path| {
                     let label = settings
-                        .favorite_names
-                        .get(&crate::place_names::key(path))
-                        .cloned()
+                        .favorite_name(path)
                         .unwrap_or_else(|| favorite_default(&settings.place_names, places, path));
                     let icon = places
                         .iter()
@@ -609,17 +607,150 @@ pub(in crate::workspace) struct FavoriteRename {
     _subscriptions: [Subscription; 2],
 }
 
-/// The favorites with their names and icons, in order: the sidebar's tiles and Home's cards
-/// (#173) show the same list.
-pub(in crate::workspace) fn favorite_tiles(
+/// The favorites as Home shows them: the root links first (the derived known
+/// folders among them while those are shown), then each group as its own section,
+/// folded as the favorites tree folds it. A folder stored twice by hand shows
+/// once, where it first sits.
+pub(in crate::workspace) fn home_favorites(
     places: &[Place],
     cx: &mut App,
-) -> Vec<(PathBuf, String, Icon)> {
+) -> Vec<crate::home::FavoriteGroup> {
+    use crate::home::{FavoriteGroup, FavoriteItem};
     let store = SettingsStore::global(cx);
-    tiles_of(&store.read(cx).settings, places)
+    let settings = &store.read(cx).settings;
+    let mut seen = std::collections::HashSet::new();
+    let mut loose = Vec::new();
+    if settings.favorites.is_none() {
+        for path in crate::settings::Settings::default_tiles(places) {
+            if !settings.in_tree(&path)
+                && let Some(card) = home_card(
+                    &mut seen,
+                    places,
+                    path.clone(),
+                    home_label(settings, places, &path),
+                    false,
+                    Vec::new(),
+                )
+            {
+                loose.push(FavoriteItem::Card(card));
+            }
+        }
+    }
+    let tree = settings.bookmarks.clone().unwrap_or_default();
+    // Root links join the loose section; root groups are sections of their own,
+    // after it, in tree order.
+    let mut groups = Vec::new();
+    for (index, node) in tree.iter().enumerate() {
+        if node.is_group() {
+            let id = vec![index];
+            groups.push(FavoriteGroup {
+                title: Some(crate::bookmarks::label_of(node)),
+                open: node.open,
+                depth: 0,
+                items: home_group_items(settings, places, &node.children, &id, 1, &mut seen),
+                id,
+            });
+        } else if !node.launches() && !node.path.is_empty() {
+            let path = node.path_buf();
+            let label = if node.name.trim().is_empty() {
+                home_label(settings, places, &path)
+            } else {
+                node.name.clone()
+            };
+            if let Some(card) =
+                home_card(&mut seen, places, path, label, node.is_file(), Vec::new())
+            {
+                loose.push(FavoriteItem::Card(card));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    if !loose.is_empty() {
+        out.push(FavoriteGroup {
+            title: None,
+            id: Vec::new(),
+            open: true,
+            depth: 0,
+            items: loose,
+        });
+    }
+    out.extend(groups);
+    out
 }
 
-/// [`favorite_tiles`] from the settings, for a caller that holds the places borrowed.
+/// A Home card's name without one of its own in the tree.
+fn home_label(settings: &crate::settings::Settings, places: &[Place], path: &Path) -> String {
+    settings
+        .favorite_name(path)
+        .unwrap_or_else(|| favorite_default(&settings.place_names, places, path))
+}
+
+/// One Home card, or `None` when the path already shows on an earlier card.
+fn home_card(
+    seen: &mut std::collections::HashSet<String>,
+    places: &[Place],
+    path: PathBuf,
+    label: String,
+    file: bool,
+    parent: Vec<usize>,
+) -> Option<crate::home::FavoriteCard> {
+    if !seen.insert(arke_core::path::key(&path)) {
+        return None;
+    }
+    let icon = match places.iter().find(|p| p.path == path) {
+        Some(place) => place_icon(place.kind),
+        None if path.parent().is_none() => Icon::Drive,
+        None => Icon::Folder,
+    };
+    Some(crate::home::FavoriteCard {
+        path,
+        label,
+        icon,
+        file,
+        parent,
+    })
+}
+
+/// The cards and nested groups of one favorites group, as Home sections.
+fn home_group_items(
+    settings: &crate::settings::Settings,
+    places: &[Place],
+    nodes: &[crate::bookmarks::Bookmark],
+    parent: &[usize],
+    depth: usize,
+    seen: &mut std::collections::HashSet<String>,
+) -> Vec<crate::home::FavoriteItem> {
+    use crate::home::{FavoriteGroup, FavoriteItem};
+    let mut items = Vec::new();
+    for (index, node) in nodes.iter().enumerate() {
+        let mut id = parent.to_vec();
+        id.push(index);
+        if node.is_group() {
+            items.push(FavoriteItem::Group(FavoriteGroup {
+                title: Some(crate::bookmarks::label_of(node)),
+                open: node.open,
+                depth,
+                items: home_group_items(settings, places, &node.children, &id, depth + 1, seen),
+                id,
+            }));
+        } else if !node.launches() && !node.path.is_empty() {
+            let path = node.path_buf();
+            let label = if node.name.trim().is_empty() {
+                home_label(settings, places, &path)
+            } else {
+                node.name.clone()
+            };
+            if let Some(card) =
+                home_card(seen, places, path, label, node.is_file(), parent.to_vec())
+            {
+                items.push(FavoriteItem::Card(card));
+            }
+        }
+    }
+    items
+}
+
+/// The tile favorites with their names and icons, in order.
 fn tiles_of(
     settings: &crate::settings::Settings,
     places: &[Place],
@@ -630,9 +761,7 @@ fn tiles_of(
         .map(|path| {
             // A name the user gave the favorite (#259) comes first.
             let label = settings
-                .favorite_names
-                .get(&crate::place_names::key(&path))
-                .cloned()
+                .favorite_name(&path)
                 .unwrap_or_else(|| favorite_default(&settings.place_names, places, &path));
             let icon = match places.iter().find(|p| p.path == path) {
                 Some(p) => place_icon(p.kind),
@@ -727,7 +856,7 @@ impl Workspace {
 
     /// Starts renaming a favorite in its tile or row. The name is Arke's own and shows only for
     /// the favorite; the folder keeps its name everywhere else.
-    pub(super) fn start_favorite_rename(
+    pub(in crate::workspace) fn start_favorite_rename(
         &mut self,
         path: &Path,
         window: &mut Window,
@@ -738,17 +867,18 @@ impl Workspace {
         // The box is drawn in the full sidebar, so it has to show: collapsed, it opens over the
         // content for the rename (Rename in Home's menu, #795).
         let peek = settings.sidebar_collapsed && !self.sidebar.read(cx).peek.is_open();
-        let on_tiles = settings.tiles(&places).iter().any(|p| p == path);
-        let default = if on_tiles {
-            favorite_default(&settings.place_names, &places, path)
-        } else if settings.pinned.iter().any(|p| p == path) {
-            display_name(path)
-        } else {
+        if !settings
+            .favorite_sequence(&places)
+            .iter()
+            .chain(settings.list_favorites(&places).iter())
+            .any(|p| p == path)
+        {
             return;
-        };
+        }
+        let default = favorite_default(&settings.place_names, &places, path);
         let text = settings
             .favorite_name(path)
-            .map_or_else(|| default.clone(), str::to_owned);
+            .unwrap_or_else(|| default.clone());
         let input = cx.new(|cx| {
             let mut input = TextInput::new("", cx);
             input.set_text(text, cx);

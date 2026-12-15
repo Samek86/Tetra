@@ -8,6 +8,18 @@ fn p(name: &str) -> PathBuf {
     PathBuf::from(r"C:\w").join(name)
 }
 
+/// The root favorites, as the one tree holds them.
+fn set_favorites(st: &mut Settings, paths: Vec<PathBuf>) {
+    st.favorites = Some(Vec::new());
+    st.bookmarks = Some(
+        paths
+            .iter()
+            .map(|path| crate::bookmarks::Bookmark::leaf(&path.to_string_lossy(), "", false))
+            .collect(),
+    );
+    st.sync_legacy_mirror();
+}
+
 fn change(cx: &mut VisualTestContext, f: impl FnOnce(&mut Settings) + 'static) {
     cx.update(|_, cx| SettingsStore::global(cx).update(cx, |s, cx| s.update(f, cx)));
     cx.run_until_parked();
@@ -63,7 +75,7 @@ fn home_lists_the_sidebar_favorites(cx: &mut TestAppContext) {
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\w"));
     change(cx, |st| {
-        st.favorites = Some(vec![p("c"), p("a")]);
+        set_favorites(st, vec![p("c"), p("a")]);
         st.favorite_names
             .insert(crate::place_names::key(&p("a")), "Alpha".to_owned());
     });
@@ -76,13 +88,82 @@ fn home_lists_the_sidebar_favorites(cx: &mut TestAppContext) {
     );
 
     // Editing the favorites (as the sidebar does) shows on the open page.
-    change(cx, |st| st.favorites = Some(vec![p("b")]));
+    change(cx, |st| set_favorites(st, vec![p("b")]));
     refresh(cx);
     assert_eq!(listed(&ws, cx), [(p("b"), "b".to_owned())]);
 
-    change(cx, |st| st.favorites = Some(Vec::new()));
+    change(cx, |st| set_favorites(st, Vec::new()));
     refresh(cx);
     assert!(listed(&ws, cx).is_empty(), "no favorites, no cards");
+}
+
+/// Home shows the favorites as sections: root links first under "Favorites", then
+/// each group under its name, a closed group showing only its heading. Clicking a
+/// heading opens or closes the group in the tree, as the favorites bar does.
+#[gpui::test]
+fn home_shows_favorite_groups_as_sections(cx: &mut TestAppContext) {
+    use gpui::{Modifiers, MouseButton};
+    let fs = FakeFs::new();
+    let names = ["a", "b", "c"];
+    fs.insert_dir(r"C:\w", names.iter().map(|n| dir(n)).collect());
+    for name in names {
+        fs.insert_dir(p(name), Vec::new());
+    }
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\w");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\w"));
+    change(cx, |st| {
+        st.favorites = Some(Vec::new());
+        let mut work = crate::bookmarks::Bookmark::group("Work");
+        work.children = vec![crate::bookmarks::Bookmark::leaf(
+            &p("b").to_string_lossy(),
+            "",
+            false,
+        )];
+        let mut shut = crate::bookmarks::Bookmark::group("Shut");
+        shut.open = false;
+        shut.children = vec![crate::bookmarks::Bookmark::leaf(
+            &p("c").to_string_lossy(),
+            "",
+            false,
+        )];
+        st.bookmarks = Some(vec![
+            crate::bookmarks::Bookmark::leaf(&p("a").to_string_lossy(), "", false),
+            work,
+            shut,
+        ]);
+        st.sync_legacy_mirror();
+    });
+    open_home(cx, false);
+    refresh(cx);
+    let shown: Vec<PathBuf> = listed(&ws, cx).into_iter().map(|(path, _)| path).collect();
+    assert_eq!(shown, [p("a"), p("b")], "root first, then the open group");
+    assert!(cx.debug_bounds("home-group Work").is_some());
+    assert!(
+        cx.debug_bounds("home-group Shut").is_some(),
+        "closed: heading only"
+    );
+
+    // Opening the closed group on Home opens it in the tree.
+    let at = cx
+        .debug_bounds("home-group Shut")
+        .expect("heading")
+        .center();
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    refresh(cx);
+    let shown: Vec<PathBuf> = listed(&ws, cx).into_iter().map(|(path, _)| path).collect();
+    assert_eq!(shown, [p("a"), p("b"), p("c")]);
+    let open = cx.update(|_, cx| {
+        SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .bookmarks
+            .as_ref()
+            .unwrap()[2]
+            .open
+    });
+    assert!(open, "the tree's open state is shared");
 }
 
 /// A favorite card dragged over another on Home takes its place, saved as the sidebar's order.
@@ -98,7 +179,7 @@ fn home_favorites_reorder_by_drag(cx: &mut TestAppContext) {
     let (ws, cx) = setup_workspace(cx, fs, r"C:\w");
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\w"));
-    change(cx, |st| st.favorites = Some(vec![p("a"), p("b"), p("c")]));
+    change(cx, |st| set_favorites(st, vec![p("a"), p("b"), p("c")]));
     open_home(cx, false);
     refresh(cx);
     let card = |cx: &mut VisualTestContext, name: &str| {
@@ -142,7 +223,7 @@ fn home_cards_follow_the_single_click_setting(cx: &mut TestAppContext) {
     let (ws, cx) = setup_workspace(cx, fs, r"C:\w");
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\w"));
-    change(cx, |st| st.favorites = Some(vec![p("a")]));
+    change(cx, |st| set_favorites(st, vec![p("a")]));
     let click = |cx: &mut VisualTestContext, click_count: usize| {
         let at = cx
             .debug_bounds("home-favorite a")
@@ -215,7 +296,7 @@ fn home_follows_hidden_favorites(cx: &mut TestAppContext) {
     let (ws, cx) = setup_workspace(cx, fs, r"C:\w");
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\w"));
-    change(cx, |st| st.favorites = Some(vec![p("a")]));
+    change(cx, |st| set_favorites(st, vec![p("a")]));
     open_home(cx, false);
     refresh(cx);
     let card_drawn = |cx: &mut VisualTestContext| cx.debug_bounds("home-favorite a").is_some();
@@ -248,7 +329,7 @@ fn home_cards_reorder_like_the_tiles(cx: &mut TestAppContext) {
     let (ws, cx) = setup_workspace(cx, fs, r"C:\w");
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\w"));
-    change(cx, |st| st.favorites = Some(vec![p("a"), p("b")]));
+    change(cx, |st| set_favorites(st, vec![p("a"), p("b")]));
     open_home(cx, false);
     refresh(cx);
     let a = cx.debug_bounds("home-favorite a").expect("card a");
@@ -319,7 +400,7 @@ fn home_cards_show_a_favorites_custom_icon(cx: &mut TestAppContext) {
     let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\w");
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\w"));
-    change(cx, |st| st.favorites = Some(vec![p("a"), p("b")]));
+    change(cx, |st| set_favorites(st, vec![p("a"), p("b")]));
     open_home(cx, true);
     refresh(cx);
     let scale = cx.update(|window, _| window.scale_factor());
@@ -376,7 +457,7 @@ fn the_collapsed_sidebar_shows_a_favorites_custom_icon(cx: &mut TestAppContext) 
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\w\b"));
     change(cx, |st| {
-        st.favorites = Some(vec![p("a"), p("b")]);
+        set_favorites(st, vec![p("a"), p("b")]);
         st.sidebar_collapsed = true;
     });
     refresh(cx);

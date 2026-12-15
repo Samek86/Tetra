@@ -976,16 +976,15 @@ impl Sidebar {
                 // A favorite's own name (#259) shows here too, and its place's icon: Downloads
                 // keeps its own, as in the list (#1400).
                 settings
-                    .pinned
-                    .iter()
+                    .list_favorites(places)
+                    .into_iter()
                     .map(|path| {
                         let label = settings
-                            .favorite_names
-                            .get(&crate::place_names::key(path))
-                            .cloned()
-                            .unwrap_or_else(|| display_name(path));
-                        let kind = places.iter().find(|p| p.path == *path).map(|p| p.kind);
-                        (path.clone(), label, settings.is_favorite_file(path), kind)
+                            .favorite_name(&path)
+                            .unwrap_or_else(|| display_name(&path));
+                        let kind = places.iter().find(|p| p.path == path).map(|p| p.kind);
+                        let file = settings.is_favorite_file(&path);
+                        (path, label, file, kind)
                     })
                     .collect()
             }

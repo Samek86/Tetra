@@ -385,9 +385,10 @@ pub(in crate::workspace) fn file_menu(path: &Path) -> Vec<SidebarRow> {
     ]
 }
 
-/// The menu of a favorite that is a file (#348): a file's rows, as a recent file's on Home has
-/// them, with the favorite's own (remove, rename) and Copy beside Copy path.
-fn favorite_file_menu(path: &Path) -> Vec<SidebarRow> {
+/// The menu of a favorite that is a file (#348), in the sidebar or on Home: a file's
+/// rows, as a recent file's on Home has them, with the favorite's own (rename, remove)
+/// and Copy beside Copy path.
+pub(in crate::workspace) fn favorite_file_menu(path: &Path) -> Vec<SidebarRow> {
     let path = path.to_path_buf();
     vec![
         row(t!("menu.open"), SidebarAction::OpenFile(path.clone())),
@@ -395,16 +396,16 @@ fn favorite_file_menu(path: &Path) -> Vec<SidebarRow> {
             t!("menu.open_file_location"),
             SidebarAction::RevealFile(path.clone()),
         ),
-        row(
-            t!("sidebar.remove_favorite"),
-            SidebarAction::TogglePin(path.clone()),
-        ),
+        row(t!("menu.copy"), SidebarAction::CopyItem(path.clone())),
+        row(t!("menu.copy_path"), SidebarAction::CopyPath(path.clone())),
         row(
             t!("menu.rename"),
             SidebarAction::RenameFavorite(path.clone()),
         ),
-        row(t!("menu.copy"), SidebarAction::CopyItem(path.clone())),
-        row(t!("menu.copy_path"), SidebarAction::CopyPath(path.clone())),
+        row(
+            t!("sidebar.remove_favorite"),
+            SidebarAction::TogglePin(path.clone()),
+        ),
         row(
             t!("menu.properties"),
             SidebarAction::Properties(path, false),
@@ -535,11 +536,16 @@ impl Workspace {
             },
             SidebarAction::TogglePin(place.clone()),
         ));
-        let on_tiles = settings.tiles(places).iter().any(|p| p == path);
-        let in_list = settings.pinned.iter().any(|p| p == path);
-        if on_tiles && favorite {
+        let sequence = settings.favorite_sequence(places);
+        let at_sequence = sequence.iter().position(|p| p == path);
+        let on_tiles =
+            !settings.favorites_in_list() && at_sequence.is_some_and(|at| at < FAVORITES_MAX);
+        let in_list =
+            !settings.favorites_in_list() && at_sequence.is_some_and(|at| at >= FAVORITES_MAX);
+        // The list is the tiles' overflow: moving to it only shows once there is one.
+        if on_tiles && favorite && sequence.len() > FAVORITES_MAX {
             items.push(row(
-                // Home shows the tiles only: there is no list below them there.
+                // Home shows the root links: the list is the sidebar's overflow.
                 if at == MenuFor::HomeFavorite {
                     t!("home.move_to_sidebar_list")
                 } else {
@@ -547,7 +553,7 @@ impl Workspace {
                 },
                 SidebarAction::MoveToList(place.clone()),
             ));
-        } else if in_list && top && settings.tiles(places).len() < FAVORITES_MAX {
+        } else if in_list && top {
             items.push(row(
                 t!("sidebar.move_to_tiles"),
                 SidebarAction::MoveToTiles(place.clone()),

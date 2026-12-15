@@ -1672,17 +1672,17 @@ welcome.pins_available_other:
   ko: 가져올 수 있는 고정 폴더가 %{count}개 있습니다
   th: มีโฟลเดอร์ที่ปักหมุด %{count} โฟลเดอร์ที่นำเข้าได้
 welcome.pins_group:
-  en: Put the ticked folders in this favorites group too
-  zh-TW: 也把勾選的資料夾放進這個最愛群組
-  zh-CN: 也把勾选的文件夹放进这个收藏夹分组
-  de: Die markierten Ordner auch in diese Favoritengruppe legen
-  es: Poner también las carpetas marcadas en este grupo de favoritos
-  pt-BR: Colocar as pastas marcadas também neste grupo de favoritos
-  ja: チェックしたフォルダーをこのお気に入りグループにも入れる
-  ru: Отмеченные папки также поместить в эту группу избранного
-  fr: Mettre aussi les dossiers cochés dans ce groupe de favoris
-  ko: 체크한 폴더를 이 즐겨찾기 그룹에도 넣기
-  th: ใส่โฟลเดอร์ที่ติ๊กไว้ในกลุ่มรายการโปรดนี้ด้วย
+  en: "Put the ticked folders in this favorites group"
+  zh-TW: "把勾選的資料夾放進這個最愛群組"
+  zh-CN: "把勾选的文件夹放进这个收藏夹分组"
+  de: "Die markierten Ordner in diese Favoritengruppe legen"
+  es: "Poner las carpetas marcadas en este grupo de favoritos"
+  pt-BR: "Colocar as pastas marcadas neste grupo de favoritos"
+  ja: "チェックしたフォルダーをこのお気に入りグループに入れる"
+  ru: "Отмеченные папки поместить в эту группу избранного"
+  fr: "Mettre les dossiers cochés dans ce groupe de favoris"
+  ko: "체크한 폴더를 이 즐겨찾기 그룹에 넣기"
+  th: ใส่โฟลเดอร์ที่ติ๊กไว้ในกลุ่มรายการโปรดนี้
 welcome.pins_group_none:
   en: No group
   zh-TW: 不分組
