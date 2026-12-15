@@ -130,12 +130,11 @@ impl Wpd {
         let abandoned = self.enqueue(move |state| {
             let _ = tx.send(job(state));
         })?;
-        match rx.recv_timeout(STEP_TIMEOUT) {
-            Ok(result) => result,
-            Err(_) => {
-                abandoned.store(true, Ordering::Release);
-                Err(RemoteError::Timeout)
-            }
+        if let Ok(result) = rx.recv_timeout(STEP_TIMEOUT) {
+            result
+        } else {
+            abandoned.store(true, Ordering::Release);
+            Err(RemoteError::Timeout)
         }
     }
 }

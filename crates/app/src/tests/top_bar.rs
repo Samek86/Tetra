@@ -299,8 +299,16 @@ fn a_click_in_the_preview_pane_leaves_the_search_box(cx: &mut TestAppContext) {
     cx.dispatch_action(FocusFilter);
     settle(cx);
     assert!(searching(cx, &view));
-    let preview = bounds(cx, "preview-pane").center();
-    press(cx, preview);
+    // Near the pane's foot, not its center: the search panel floats under the focused box
+    // over the pane's upper half, and a press on the panel rightly stays in the box.
+    let preview = bounds(cx, "preview-pane");
+    let at = point(preview.center().x, preview.bottom() - px(16.));
+    let panel = bounds(cx, "search-panel");
+    assert!(
+        !panel.contains(&at),
+        "the press lands on the preview, not the search panel over it"
+    );
+    press(cx, at);
     assert!(!searching(cx, &view));
 }
 

@@ -40,6 +40,10 @@ impl Index {
     /// file without copying.
     ///
     /// [`pool_entry`]: super::storage::pool_entry
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one format, written in order; splitting it would scatter the layout"
+    )]
     pub fn write_to(&self, w: &mut impl Write) -> io::Result<()> {
         let mut w = Counting {
             w,
@@ -515,11 +519,10 @@ pub(super) fn validate_on(
     let node_ok = |(i, node): (usize, &Node)| {
         let parent = node.parent();
         let at = node.name as usize;
-        if !at.is_multiple_of(4)
-            || !starts
-                .get(at / 256)
-                .is_some_and(|w| w & (1 << ((at / 4) % 64)) != 0)
-        {
+        let marked = starts
+            .get(at / 256)
+            .is_some_and(|w| w & (1 << ((at / 4) % 64)) != 0);
+        if !at.is_multiple_of(4) || !marked {
             return false;
         }
         let Some((name, _)) = entry_name(pool_text, at) else {

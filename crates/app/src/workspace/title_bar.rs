@@ -25,6 +25,7 @@
 use gpui::{AnyElement, App, ClickEvent, Context, Window, div, prelude::*};
 use rust_i18n::t;
 
+use super::settings_panel::SettingsPanel;
 use super::sidebar::SidebarAction;
 use super::{OpenPalette, Workspace, drag_area, tabstrip};
 use crate::assets::Icon;
@@ -140,11 +141,24 @@ impl Workspace {
     /// middle click open Settings in a tab. An update that is ready to restart sits just to its
     /// left.
     pub(super) fn settings_gear(&self, cx: &mut Context<Self>) -> AnyElement {
-        Self::settings_gear_of(cx.entity().downgrade(), self.settings_open(), cx)
+        let panel = self
+            .pages
+            .settings
+            .as_ref()
+            .filter(|p| self.shows(&p.owner))
+            .map(|p| p.panel.downgrade());
+        Self::settings_gear_of(cx.entity().downgrade(), panel, cx)
     }
 
     /// [`Self::settings_gear`] for a view of the window other than the workspace (Settings).
-    pub(super) fn settings_gear_of(ws: gpui::WeakEntity<Self>, open: bool, cx: &App) -> AnyElement {
+    /// `panel` is the Settings page while it is the one showing: the gear is then one of its
+    /// controls and carries its keys.
+    pub(super) fn settings_gear_of(
+        ws: gpui::WeakEntity<Self>,
+        panel: Option<gpui::WeakEntity<SettingsPanel>>,
+        cx: &App,
+    ) -> AnyElement {
+        let open = panel.is_some();
         let click = ws.clone();
         let middle = ws;
         let mut gear =
@@ -185,7 +199,11 @@ impl Workspace {
                     });
                 },
             );
+        // The gear sits in the title row, outside the Settings page's own element, so while
+        // that page shows it carries the page's keys itself, as its search box does: Tab
+        // reaches the gear as one of the page's controls and must move on from it, not stop.
         div()
+            .when_some(panel, |d, panel| SettingsPanel::page_keys(d, panel))
             .flex()
             .flex_none()
             .items_center()

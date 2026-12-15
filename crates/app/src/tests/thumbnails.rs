@@ -1319,8 +1319,6 @@ fn network_folders_are_not_read_for_pictures(cx: &mut TestAppContext) {
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn only_visible_folders_are_read_and_scrolling_cancels_the_rest(cx: &mut TestAppContext) {
-    // The screens at either end with a page around them are some 430 folders: a machine too slow
-    // to scroll on before the first ones are read reads them all.
     const COUNT: usize = 1000;
     let fs = FakeFs::new();
     let folders: Vec<Entry> = (0..COUNT)
@@ -1331,11 +1329,14 @@ fn only_visible_folders_are_read_and_scrolling_cancels_the_rest(cx: &mut TestApp
         let dir = format!(r"C:\many324\f{i:03}");
         fs.insert_dir(&dir, vec![file("a.png", 100)]);
         fs.set_content(format!(r"{dir}\a.png"), png_bytes(8, 8));
-        // Slow enough that the queue is still full when the view scrolls on.
-        fs.set_delay(&dir, Duration::from_millis(20));
+        // Every read blocks until released below: the first screen's queue is then still
+        // unstarted when the view scrolls on, however slow the machine — a mere delay let a
+        // slow one read the first screen (some 430 folders with the page around it) before
+        // the scroll landed, and the count below failed on timing, not on behaviour.
+        fs.hang(&dir);
     }
     let shell = Arc::new(FakeShell::default());
-    let (view, cx) = setup(cx, fs, shell, r"C:\many324");
+    let (view, cx) = setup(cx, Arc::clone(&fs), shell, r"C:\many324");
     wait_until(cx, &view, "load", loaded(r"C:\many324"));
 
     cx.simulate_keystrokes("ctrl-shift-2");
@@ -1343,6 +1344,10 @@ fn only_visible_folders_are_read_and_scrolling_cancels_the_rest(cx: &mut TestApp
         !picture_reads("C:\\many324").is_empty()
     });
     cx.simulate_keystrokes("end");
+    // Let the scroll draw and the wanted set be replaced while the readers are still
+    // blocked, then let them go: only the last screen's folders may follow.
+    draw_frames(cx, 20);
+    fs.release_all();
     let last = PathBuf::from(format!(r"C:\many324\f{:03}", COUNT - 1));
     draw_until(cx, "the last folder", |_| {
         picture_reads("C:\\many324").contains(&last)

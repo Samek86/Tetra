@@ -551,13 +551,33 @@ mod tests {
         let set = |cx: &mut TestAppContext, change: fn(&mut crate::settings::Settings)| {
             cx.update(|cx| store.update(cx, |s, cx| s.update(change, cx)));
         };
+        // Waits for the worker to have acted on a change, as `next` waits for a job.
+        fn acted(cx: &mut TestAppContext, what: &str, mut done: impl FnMut() -> bool) {
+            let deadline = Instant::now() + Duration::from_secs(20);
+            loop {
+                cx.run_until_parked();
+                if done() {
+                    return;
+                }
+                assert!(Instant::now() < deadline, "timed out waiting for {what}");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
         assert_eq!(next(cx), Job::Check);
         assert!(
             reg.text(DIR_CMD, "").is_some(),
             "the per-user registration comes first"
         );
+        // Each change is waited out before the next: the worker keeps only the latest wish
+        // in its queue, so three changes made at once can collapse into the state already
+        // registered — on, as at the start — and turning back on then asks for no check.
+        let writes = reg.writes();
         set(cx, |st| st.win_e_opens_arke = true);
+        acted(cx, "the Win+E registration", || reg.writes() > writes);
         set(cx, |st| st.open_folders_in_arke = false);
+        acted(cx, "the registration to come off", || {
+            reg.text(DIR_CMD, "").is_none()
+        });
         set(cx, |st| st.open_folders_in_arke = true);
         assert_eq!(
             next(cx),
