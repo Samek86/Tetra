@@ -2613,6 +2613,7 @@ fn a_favorites_menu_opens_it_in_a_window_or_a_split(cx: &mut TestAppContext) {
     let first = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &first, "load", loaded(r"C:\a"));
     favorite_tiles(cx, &[r"C:\b"]);
+    places_sidebar(cx);
 
     let _ = crate::instance::take_new_windows();
     side_menus::right_click(cx, "tile b");
