@@ -1310,6 +1310,7 @@ keyboard_reach_tests! {
     empty_bin_by_keyboard => "empty the Recycle Bin",
     remove_arke_by_keyboard => "remove Arke",
     reset_settings_by_keyboard => "reset settings",
+    reset_tags_by_keyboard => "reset tags",
     command_palette_by_keyboard => "command palette",
     quick_look_by_keyboard => "Quick look",
     sort_flyout_by_keyboard => "sort flyout",
