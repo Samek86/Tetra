@@ -2819,7 +2819,7 @@ mod tests {
                 );
             }
         }
-        assert!(PAPER_OVER_MICA[1] < 0.5, "the dark paper stays translucent");
+        const { assert!(PAPER_OVER_MICA[1] < 0.5) } // the dark paper stays translucent
     }
 
     /// Acrylic's frame and paper are heavier than Mica's, and muted text on them keeps 4.5:1

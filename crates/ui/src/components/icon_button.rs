@@ -225,23 +225,7 @@ impl IconButton {
         // An accent button is filled with the main color, so its icon takes the on-accent
         // color: white on the light theme's deep teal, near-black on the dark theme's bright
         // teal, where a white arrow washed out.
-        let on_accent = theme::on_signal();
-        let lit = if danger {
-            theme::danger()
-        } else if accent {
-            on_accent
-        } else {
-            lit_color.unwrap_or_else(theme::text)
-        };
-        let color = if disabled {
-            theme::text_disabled()
-        } else if accent {
-            on_accent
-        } else if selected {
-            theme::text()
-        } else {
-            icon_color.unwrap_or_else(theme::text_muted)
-        };
+        let (color, lit) = icon_colors(disabled, accent, danger, selected, icon_color, lit_color);
         let mut el = div()
             .id(id)
             .debug_selector(move || selector)
@@ -311,6 +295,37 @@ impl IconButton {
         el.style().refine(&refine);
         el
     }
+}
+
+/// The icon's color at rest and lit (hovered or pressed): an accent button is filled with
+/// the main color, so its icon takes the on-accent color — white on the light theme's deep
+/// teal, near-black on the dark theme's bright teal, where a white arrow washed out.
+fn icon_colors(
+    disabled: bool,
+    accent: bool,
+    danger: bool,
+    selected: bool,
+    icon_color: Option<Rgba>,
+    lit_color: Option<Rgba>,
+) -> (Rgba, Rgba) {
+    let on_accent = theme::on_signal();
+    let lit = if danger {
+        theme::danger()
+    } else if accent {
+        on_accent
+    } else {
+        lit_color.unwrap_or_else(theme::text)
+    };
+    let color = if disabled {
+        theme::text_disabled()
+    } else if accent {
+        on_accent
+    } else if selected {
+        theme::text()
+    } else {
+        icon_color.unwrap_or_else(theme::text_muted)
+    };
+    (color, lit)
 }
 
 impl Styled for IconButton {
