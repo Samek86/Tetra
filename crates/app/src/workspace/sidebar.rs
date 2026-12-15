@@ -516,15 +516,12 @@ pub(crate) struct Sidebar {
     /// The current folder's row is to be scrolled into view in the folder tree column.
     pub(super) panel_reveal: std::cell::Cell<bool>,
     /// The current folder is a favorite shown in the sidebar (a tile or a row of the list), drawn
-    /// last frame: that favorite is the selected one, not the folder's row under This PC, and
-    /// following has nothing to open for it (#424).
+    /// last frame: that favorite is the selected one, not the folder's row under This PC, which
+    /// the tree still opens to (#424, #1486).
     pub(super) fav_here: std::cell::Cell<bool>,
     /// The window's scale factor as of the last frame: what a favorite's icon is asked for at
     /// (#761). The active view's own is only set while it draws a list, which a page hides.
     pub(super) window_scale: std::cell::Cell<f32>,
-    /// Tests: how many follows were scheduled after a frame.
-    #[cfg(test)]
-    pub(super) follows_scheduled: std::cell::Cell<usize>,
     /// Index among the places of the current folder's row under This PC, while drawing it.
     pub(super) here_row: std::cell::Cell<Option<usize>>,
     /// The places were just scrolled to the current folder's row: next frame, a row of tiles cut
@@ -606,8 +603,6 @@ impl Sidebar {
             panel_reveal: std::cell::Cell::new(false),
             fav_here: std::cell::Cell::new(false),
             window_scale: std::cell::Cell::new(1.),
-            #[cfg(test)]
-            follows_scheduled: std::cell::Cell::new(0),
             here_row: std::cell::Cell::new(None),
             snap_tiles: std::cell::Cell::new(false),
             tile_rows: std::cell::Cell::new(0),
@@ -756,12 +751,6 @@ impl Sidebar {
     #[expect(dead_code, reason = "favorites are on the bookmarks bar")]
     pub(crate) fn favorite_selected(&self) -> bool {
         self.fav_here.get()
-    }
-
-    /// How many times following the folder was scheduled after a frame.
-    #[expect(dead_code, reason = "no test reads the follow schedule now")]
-    pub(crate) fn follows_scheduled(&self) -> usize {
-        self.follows_scheduled.get()
     }
 
     /// How far the places scroll past what is shown.

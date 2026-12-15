@@ -400,8 +400,9 @@ impl Sidebar {
     /// mapped drives are listed under This PC (Network is hidden); `off` that following is off
     /// for This PC's roots and for the Network ones, each when its section is collapsed or
     /// hidden. Returns the folders on the way still to be listed, in order, or `None` when
-    /// nothing changed: following is off, `here` was followed already with as many roots, or
-    /// it is a favorite shown as it is (#424).
+    /// nothing changed: following is off, or `here` was followed already with as many roots.
+    /// A favorite that is the current folder is followed too (#1486); it is the one marked,
+    /// not its row under This PC.
     pub(super) fn follow(
         &mut self,
         here: PathBuf,
@@ -409,7 +410,9 @@ impl Sidebar {
         roots: &[PathBuf],
         mapped: bool,
         off: (bool, bool),
-        panel: bool,
+        // Which of the two trees asked; both open and reveal together (the second call is a
+        // no-op by `followed`), so it no longer changes what following does (#1486).
+        _panel: bool,
     ) -> Option<Vec<PathBuf>> {
         // Followed again when the roots change too: places load after the first frame, and a
         // share is remembered as it is opened.
@@ -421,12 +424,6 @@ impl Sidebar {
         // Turned off (#299), the tree is the user's alone. Not marked as followed, so turning
         // it back on (or unfolding the section) follows the folder then.
         if if network { off.1 } else { off.0 } {
-            return None;
-        }
-        // A favorite that is the current folder is selected as it is: nothing opens for it
-        // (#424). The folder isn't marked as followed, so unpinning it follows it. The folder
-        // tree column has no favorites list, so it always follows.
-        if !panel && self.fav_here.get() {
             return None;
         }
         self.followed = Some(key);
@@ -454,7 +451,9 @@ impl Sidebar {
             }
         }
         // The sidebar and the folder tree column scroll to the folder's row (#424): following
-        // never opens a favorite's own row, so this is where the folder is.
+        // never opens a favorite's own row, so this is where the folder is. A favorite that is
+        // the folder has no row marked in the sidebar, so nothing scrolls there and the
+        // favorite stays in view (#1486).
         self.reveal.set(to_list.is_empty());
         self.panel_reveal.set(to_list.is_empty());
         Some(to_list)
@@ -1892,8 +1891,7 @@ impl Sidebar {
         places: &[Place],
         cx: &mut Context<Self>,
     ) {
-        // A favorite that is the current folder is selected as it is, nothing is to follow (#424).
-        let Some(here) = current.filter(|_| !self.fav_here.get()) else {
+        let Some(here) = current else {
             return;
         };
         let settings = &SettingsStore::global(cx).read(cx).settings;
@@ -1906,8 +1904,6 @@ impl Sidebar {
         if followed || self.follow_pending.replace(true) {
             return;
         }
-        #[cfg(test)]
-        self.follows_scheduled.set(self.follows_scheduled.get() + 1);
         let workspace = self.workspace.clone();
         cx.defer(move |cx| {
             let _ = workspace.update(cx, |this, cx| {
