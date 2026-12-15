@@ -7,9 +7,10 @@ use std::path::Path;
 
 use arke_core::thumbs::Thumbnail;
 use windows::Data::Pdf::{PdfDocument, PdfPageRenderOptions};
-use windows::Foundation::IClosable;
 use windows::Storage::Streams::{DataReader, IRandomAccessStream, InMemoryRandomAccessStream};
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, STGM_READ};
+use windows::Win32::System::Com::{
+    COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize, STGM_READ,
+};
 use windows::Win32::System::WinRT::CreateRandomAccessStreamOnFile;
 use windows::core::PCWSTR;
 
@@ -39,23 +40,26 @@ pub(crate) fn fit_page(page_w: f32, page_h: f32, max: (u32, u32)) -> (u32, u32) 
 /// On a thread of its own, never the caller's: the WinRT calls need a multithreaded
 /// apartment, and a caller already in a single-threaded one (the UI thread, a test thread
 /// that touched OLE) faults inside the runtime instead of failing cleanly. The thread
-/// initialises, renders, closes every WinRT object and is joined, so nothing of the
-/// renderer's is alive at process exit. The apartment itself is left initialised: the
-/// thread exits with it, and uninitialising here unloaded the PDF runtime and its GPU
-/// device under the process, which faulted in the graphics driver at exit.
+/// initialises, renders, closes every WinRT object, uninitialises and is joined, so
+/// nothing of the renderer's is alive at process exit: a renderer left alive kept its
+/// GPU device into DLL teardown, which faulted in the graphics driver.
 pub fn render_page(path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender, PlatformError> {
     let path = path.to_path_buf();
     std::thread::Builder::new()
         .name("pdf-render".into())
         .stack_size(8 << 20)
         .spawn(move || {
-            // SAFETY: this thread's own COM init; deliberately not balanced (above).
+            // SAFETY: this thread's own COM init, balanced below after `render` has
+            // closed everything it created.
             unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }
                 .ok()
                 .map_err(|_init_failed| {
                     PlatformError::Io(std::io::ErrorKind::Unsupported.into())
                 })?;
-            render(&path, page, max)
+            let answer = render(&path, page, max);
+            // SAFETY: balances the CoInitializeEx above; no WinRT object outlives it.
+            unsafe { CoUninitialize() };
+            answer
         })
         .map_err(PlatformError::Io)?
         .join()
