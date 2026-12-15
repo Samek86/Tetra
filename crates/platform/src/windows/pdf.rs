@@ -2,15 +2,18 @@
 //! built into Windows 10 and 11). No third-party PDF library: the page is rendered to PNG in an
 //! in-memory stream and decoded with the `image` crate. Background threads only.
 
+use std::os::windows::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender};
 
 use arke_core::thumbs::Thumbnail;
 use windows::Data::Pdf::{PdfDocument, PdfPageRenderOptions};
-use windows::Storage::StorageFile;
-use windows::Storage::Streams::{DataReader, InMemoryRandomAccessStream};
-use windows::Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize};
-use windows::core::HSTRING;
+use windows::Storage::Streams::{DataReader, IRandomAccessStream, InMemoryRandomAccessStream};
+use windows::Win32::System::Com::STGM_READ;
+use windows::Win32::System::WinRT::{
+    CreateRandomAccessStreamOnFile, RO_INIT_MULTITHREADED, RoInitialize,
+};
+use windows::core::PCWSTR;
 
 use crate::types::PdfRender;
 
@@ -44,8 +47,8 @@ struct Job {
 /// apartment and the PDF runtime loaded into it are never torn down between renders.
 static RENDERER: parking_lot::Mutex<Option<Sender<Job>>> = parking_lot::Mutex::new(None);
 
-/// Renders one page. Opens the file through the Storage API, so it must be local content (the
-/// caller skips cloud placeholders).
+/// Renders one page. Opens the file as a desktop stream (below), so it must be local content
+/// (the caller skips cloud placeholders).
 ///
 /// On the renderer thread, never the caller's: the WinRT calls need a multithreaded
 /// apartment, and a caller already in a single-threaded one (the UI thread, a test thread
@@ -88,10 +91,18 @@ fn renderer() -> Result<Sender<Job>, PlatformError> {
         .stack_size(8 << 20)
         .spawn(move || {
             // SAFETY: this thread's own WinRT init, kept for the thread's life: it never
-            // uninitialises, so the apartment outlives every render it serves.
-            let _ = unsafe { RoInitialize(RO_INIT_MULTITHREADED) };
+            // uninitialises, so the apartment outlives every render it serves. A failed init
+            // is answered, not ignored: calling into WinRT without an apartment faults
+            // inside the runtime instead of failing cleanly.
+            let init = unsafe { RoInitialize(RO_INIT_MULTITHREADED) }.map_err(|e| e.code().0);
             while let Ok(job) = jobs.recv() {
-                let _ = job.reply.send(render(&job.path, job.page, job.max));
+                let answer = match init {
+                    Ok(()) => render(&job.path, job.page, job.max),
+                    Err(code) => Err(PlatformError::Io(std::io::Error::other(format!(
+                        "the PDF renderer's WinRT apartment failed to start ({code:#010x})"
+                    )))),
+                };
+                let _ = job.reply.send(answer);
             }
         })
         .map_err(PlatformError::Io)?;
@@ -100,8 +111,25 @@ fn renderer() -> Result<Sender<Job>, PlatformError> {
 }
 
 fn render(path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender, PlatformError> {
-    let file = StorageFile::GetFileFromPathAsync(&HSTRING::from(path.as_os_str()))?.join()?;
-    let document = PdfDocument::LoadFromFileAsync(&file)?.join()?;
+    // The file as a plain desktop stream, not a `StorageFile`: Tetra is an unpackaged
+    // executable with no package identity, and the brokered Storage route refuses paths it
+    // cannot attribute to the app (a temp folder's, a hidden file's) — and has faulted
+    // inside the runtime on them rather than answering. `CreateRandomAccessStreamOnFile`
+    // is the desktop route to the same `IRandomAccessStream` the PDF loader takes. The
+    // stream is held to the end: the document reads from it as pages render.
+    let wide: Vec<u16> = path.as_os_str().encode_wide().collect();
+    if wide.contains(&0) {
+        return Err(PlatformError::Io(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "the PDF path contains a NUL",
+        )));
+    }
+    let wide: Vec<u16> = wide.into_iter().chain([0]).collect();
+    // SAFETY: `wide` is the NUL-terminated path, alive for the call; the stream it returns
+    // is owned by the `IRandomAccessStream` handed back.
+    let input: IRandomAccessStream =
+        unsafe { CreateRandomAccessStreamOnFile(PCWSTR(wide.as_ptr()), STGM_READ.0) }?;
+    let document = PdfDocument::LoadFromStreamAsync(&input)?.join()?;
     let pages = document.PageCount()?;
     if pages == 0 {
         return Err(PlatformError::Unsupported);
@@ -117,12 +145,26 @@ fn render(path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender, Platform
     pdf_page
         .RenderWithOptionsToStreamAsync(&stream, &options)?
         .join()?;
-    let _ = pdf_page.Close();
     let len = u32::try_from(stream.Size()?).map_err(|_too_big| PlatformError::Unsupported)?;
-    let reader = DataReader::CreateDataReader(&stream.GetInputStreamAt(0)?)?;
+    if len == 0 {
+        return Err(PlatformError::Unsupported);
+    }
+    // The input stream is bound, not a temporary handed to the reader, and the page stays
+    // open until its PNG is read: everything the render touched is closed in order below,
+    // after the bytes are out, not while the reader still works on them.
+    let png_in = stream.GetInputStreamAt(0)?;
+    let reader = DataReader::CreateDataReader(&png_in)?;
     let loaded = reader.LoadAsync(len)?.join()?;
+    if loaded != len {
+        return Err(PlatformError::Unsupported);
+    }
     let mut png = vec![0; loaded as usize];
     reader.ReadBytes(&mut png)?;
+    let _ = reader.DetachStream();
+    let _ = png_in.Close();
+    let _ = stream.Close();
+    let _ = pdf_page.Close();
+    let _ = input.Close();
     let decoded = arke_core::thumbs::load_image(&png, image::ImageFormat::Png)
         .map_err(|e| PlatformError::Io(std::io::Error::other(e)))?
         .into_rgba8();
@@ -153,16 +195,28 @@ mod tests {
 
     /// A minimal two-page PDF with a correct cross-reference table.
     fn tiny_pdf() -> Vec<u8> {
-        // Each page has a (blank) content stream, as a real document's pages do.
+        // Shaped like a real document's pages — resources, a font, drawn content — not a
+        // bare page with an empty stream, which is a shape no writer produces.
+        let content = |text: &str| {
+            let body = format!("BT /F1 24 Tf 20 40 Td ({text}) Tj ET\n1 0 0 rg 10 10 50 25 re f");
+            format!("<< /Length {} >>\nstream\n{body}\nendstream", body.len())
+        };
+        let page = |media: &str, contents: u32| {
+            format!(
+                "<< /Type /Page /Parent 2 0 R /MediaBox {media} \
+                 /Resources << /Font << /F1 7 0 R >> >> /Contents {contents} 0 R >>"
+            )
+        };
         let objects = [
-            "<< /Type /Catalog /Pages 2 0 R >>",
-            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Contents 5 0 R >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 200] /Contents 6 0 R >>",
-            "<< /Length 0 >>\nstream\n\nendstream",
-            "<< /Length 0 >>\nstream\n\nendstream",
+            "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>".to_owned(),
+            page("[0 0 200 100]", 5),
+            page("[0 0 100 200]", 6),
+            content("Tetra"),
+            content("Page"),
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_owned(),
         ];
-        let mut out = b"%PDF-1.4\n".to_vec();
+        let mut out = b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n".to_vec();
         let mut offsets = Vec::new();
         for (ix, body) in objects.iter().enumerate() {
             offsets.push(out.len());

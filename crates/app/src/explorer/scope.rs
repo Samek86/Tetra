@@ -1254,6 +1254,7 @@ impl Explorer {
             });
         let panel = div()
             .id("search-panel")
+            .debug_selector(|| "search-panel".to_owned())
             .key_context(PANEL_CONTEXT)
             .track_focus(&self.panel.focus)
             .a11y(gpui::Role::Group, t!("search.panel"))

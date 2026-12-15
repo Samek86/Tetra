@@ -757,6 +757,34 @@ impl SettingsPanel {
         cx.notify();
     }
 
+    /// The page's keys on one element of it: the `SettingsPage` context and the handlers its
+    /// bindings name. The page body carries them, and so does every part of the page drawn
+    /// outside it — the search box and the gear in the title row — or Tab stops on that part
+    /// (the bindings match no context there, so nothing moves the focus on) and Esc and the
+    /// arrows do nothing while it holds the focus.
+    pub(super) fn page_keys<E: gpui::InteractiveElement>(
+        el: E,
+        panel: gpui::WeakEntity<Self>,
+    ) -> E {
+        macro_rules! on {
+            ($action:ty, $method:ident) => {{
+                let panel = panel.clone();
+                move |action: &$action, window: &mut Window, cx: &mut App| {
+                    let _ = panel.update(cx, |this, cx| this.$method(action, window, cx));
+                }
+            }};
+        }
+        el.key_context("SettingsPage")
+            .on_action(on!(CloseSettings, close))
+            .on_action(on!(DropdownUp, dropdown_up))
+            .on_action(on!(DropdownDown, dropdown_down))
+            .on_action(on!(DropdownAccept, dropdown_accept))
+            .on_action(on!(NextControl, next_control))
+            .on_action(on!(PrevControl, prev_control))
+            .on_action(on!(OtherArea, other_area))
+            .on_action(on!(crate::explorer::FocusFilter, focus_settings_search))
+    }
+
     /// Esc: an open dropdown closes first, then the page is left.
     fn close(&mut self, _: &CloseSettings, _: &mut Window, cx: &mut Context<Self>) {
         if !self.close_dropdown(cx) {
@@ -976,7 +1004,8 @@ impl SettingsPanel {
             cx,
         );
         let separate = Workspace::bookmarks_tree_right(cx);
-        let gear = Workspace::settings_gear_of(self.workspace.clone(), true, cx);
+        let gear =
+            Workspace::settings_gear_of(self.workspace.clone(), Some(cx.entity().downgrade()), cx);
         let (caption, gear) = if separate {
             (Some(Workspace::caption_element(gear, window)), None)
         } else {
@@ -1282,58 +1311,52 @@ impl Render for SettingsPanel {
                             .children(content),
                     ),
             );
-        div()
-            .id("settings-page")
-            .a11y(gpui::Role::Group, t!("settings.title"))
-            .key_context("SettingsPage")
-            .track_focus(&self.focus)
-            .on_action(cx.listener(Self::close))
-            .on_action(cx.listener(Self::dropdown_up))
-            .on_action(cx.listener(Self::dropdown_down))
-            .on_action(cx.listener(Self::dropdown_accept))
-            .on_action(cx.listener(Self::next_control))
-            .on_action(cx.listener(Self::prev_control))
-            .on_action(cx.listener(Self::other_area))
-            .on_action(cx.listener(Self::focus_settings_search))
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .flex()
-            .flex_col()
-            .child(
-                // Same paper surface as the file list.
-                div()
-                    .relative()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_h_0()
-                    .mr(theme::paper_gap())
-                    .mb(theme::paper_gap())
-                    .rounded(theme::r_paper())
-                    .bg(theme::paper())
-                    .shadow(theme::elev_2())
-                    .overflow_hidden()
-                    .child(
-                        div().w_full().flex_1().min_h_0().flex().child(nav).child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .h_full()
-                                .flex()
-                                .flex_col()
-                                .children(search_row)
-                                .child(div().flex_1().min_h_0().child(body)),
-                        ),
-                    )
-                    .child(crate::scrollbar::scrollbar(
-                        self.scroll.clone(),
-                        Rc::clone(&self.scrollbar_drag),
-                    ))
-                    .children(uninstall_dialog)
-                    .children(reset_dialog)
-                    .children(tags_reset_dialog),
-            )
+        Self::page_keys(
+            div()
+                .id("settings-page")
+                .a11y(gpui::Role::Group, t!("settings.title")),
+            cx.entity().downgrade(),
+        )
+        .track_focus(&self.focus)
+        .flex_1()
+        .min_w_0()
+        .h_full()
+        .flex()
+        .flex_col()
+        .child(
+            // Same paper surface as the file list.
+            div()
+                .relative()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .mr(theme::paper_gap())
+                .mb(theme::paper_gap())
+                .rounded(theme::r_paper())
+                .bg(theme::paper())
+                .shadow(theme::elev_2())
+                .overflow_hidden()
+                .child(
+                    div().w_full().flex_1().min_h_0().flex().child(nav).child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .flex()
+                            .flex_col()
+                            .children(search_row)
+                            .child(div().flex_1().min_h_0().child(body)),
+                    ),
+                )
+                .child(crate::scrollbar::scrollbar(
+                    self.scroll.clone(),
+                    Rc::clone(&self.scrollbar_drag),
+                ))
+                .children(uninstall_dialog)
+                .children(reset_dialog)
+                .children(tags_reset_dialog),
+        )
     }
 }
 
