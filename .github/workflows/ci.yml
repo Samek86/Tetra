@@ -125,6 +125,16 @@ jobs:
       - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
       - name: test
         run: cargo nextest run --locked --workspace --profile ci
+      # The run page shows annotations without signing in; the log doesn't.
+      - name: name the failed tests
+        if: failure()
+        run: |
+          [xml]$report = Get-Content target/nextest/ci/junit.xml
+          foreach ($case in $report.testsuites.testsuite.testcase) {
+            if ($case.failure -or $case.error) {
+              Write-Host "::error title=failed test::$($case.classname)::$($case.name)"
+            }
+          }
       - name: sccache stats
         if: always()
         run: sccache --show-stats
@@ -177,6 +187,15 @@ jobs:
         run: >
           cargo nextest run --locked --profile ci -p arke-core -p arke-formats
           -p arke-platform -p arke-app -p arke-video -p arke-video-host -p arke-indexd
+      - name: name the failed tests
+        if: failure()
+        run: |
+          python3 - <<'EOF'
+          import xml.etree.ElementTree as ET
+          for case in ET.parse('target/nextest/ci/junit.xml').iter('testcase'):
+              if case.find('failure') is not None or case.find('error') is not None:
+                  print(f"::error title=failed test::{case.get('classname')}::{case.get('name')}")
+          EOF
 
   # The `#[ignore]` tests don't run in `test`. These do: the fast Recycle Bin writes the
   # undocumented `$I` records itself, so a Windows update that changes them must turn this red.
