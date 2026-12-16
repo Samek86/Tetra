@@ -24,6 +24,30 @@ fn pane_min_h() -> gpui::Pixels {
     crate::theme::scaled_px(120.)
 }
 
+/// A pane that came from a tab dragged into this one (`pane_drag::drop_tab_merge`): what that
+/// tab had of its own, so closing the split gives it back (#1300). Tetra holds up to four
+/// panes, so a tab can carry several of these.
+pub(super) struct Merged {
+    /// The dragged tab's id and its pane.
+    pub(super) id: u64,
+    pub(super) side: gpui::EntityId,
+    pub(super) pinned: bool,
+    pub(super) name: Option<String>,
+    pub(super) color: Option<u32>,
+    /// The split tab took its pin (and name) from the dragged tab.
+    pub(super) carried: bool,
+}
+
+impl Merged {
+    /// The split tab was pinned or unpinned since: that is the choice for the tab left after
+    /// closing the split, and the dragged tab comes back without a pin.
+    pub(super) fn repinned(&mut self) {
+        // Tetra keeps a tab's name and color when its lock is cleared, so only the pin goes.
+        self.pinned = false;
+        self.carried = false;
+    }
+}
+
 impl Workspace {
     /// Opens `path` in a new column to the right of the active pane. In a pinned (locked) tab that
     /// side isn't kept: it opens on the tab's own folder, so kept there it could never show another
@@ -145,7 +169,8 @@ impl Workspace {
     }
 
     /// Closes every pane but `keep`. Each closed folder comes back with Ctrl+Shift+T as its own
-    /// tab. Splitting and closing over and over doesn't pile up tabs (#796).
+    /// tab. Splitting and closing over and over doesn't pile up tabs (#796). Panes that came
+    /// from tabs dragged in come apart into those tabs instead (#1300).
     pub(super) fn unsplit(
         &mut self,
         tab_ix: usize,
@@ -157,6 +182,10 @@ impl Workspace {
             return;
         };
         if tab.panes.len() <= 1 {
+            return;
+        }
+        if !tab.merged.is_empty() {
+            self.take_apart(tab_ix, keep, window, cx);
             return;
         }
         let mut keep = keep.min(tab.panes.len() - 1);
@@ -171,6 +200,105 @@ impl Workspace {
                 keep -= 1;
             }
         }
+    }
+
+    /// Takes tab `tab_ix` apart: every pane that came from a dragged tab is that tab once
+    /// more, right after this one, with its id, pin, name and color. Pane `keep` is the one
+    /// shown after; the tab's own other panes close as in [`Self::unsplit`], unless `keep`
+    /// itself came from a dragged tab, in which case they stay together as this tab.
+    fn take_apart(
+        &mut self,
+        tab_ix: usize,
+        keep: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let tab = &self.tabs[tab_ix];
+        let keep = keep.min(tab.panes.len() - 1);
+        let shown = tab.panes[keep].view.entity_id();
+        let merged_sides: Vec<gpui::EntityId> = tab.merged.iter().map(|m| m.side).collect();
+        if !merged_sides.contains(&shown) {
+            // Close this tab's own panes but `keep`; dragged-in panes become tabs below.
+            loop {
+                let Some(side) = self.tabs[tab_ix].panes.iter().position(|pane| {
+                    let id = pane.view.entity_id();
+                    id != shown && !merged_sides.contains(&id)
+                }) else {
+                    break;
+                };
+                self.close_pane(tab_ix, side, window, cx);
+            }
+        }
+        let merged = std::mem::take(&mut self.tabs[tab_ix].merged);
+        let mut back_tabs = Vec::new();
+        for record in merged {
+            let tab = &mut self.tabs[tab_ix];
+            let Some(side) = tab
+                .panes
+                .iter()
+                .position(|pane| pane.view.entity_id() == record.side)
+            else {
+                continue;
+            };
+            if tab.panes.len() <= 1 {
+                // Nothing else is left in this tab: it is the dragged tab again.
+                tab.id = record.id;
+                tab.pinned = record.pinned;
+                tab.name = record.name;
+                tab.color = record.color;
+                continue;
+            }
+            let Some(plan) = super::grid::close_pane(&tab.grid, side) else {
+                continue;
+            };
+            let pane = tab.panes.remove(side);
+            tab.grid = plan.grid;
+            tab.active_pane = tab.active_pane.min(tab.panes.len() - 1);
+            if record.carried {
+                tab.pinned = false;
+                tab.name = None;
+            }
+            let mut back = super::Tab::new(pane);
+            back.id = record.id;
+            back.pinned = record.pinned;
+            back.name = record.name;
+            back.color = record.color;
+            back_tabs.push(back);
+        }
+        let tab = &mut self.tabs[tab_ix];
+        tab.synced = false;
+        if tab.compare.take().is_some() {
+            for pane in &tab.panes {
+                pane.view.update(cx, |e, cx| e.set_compare(None, cx));
+            }
+            for back in &back_tabs {
+                back.panes[0]
+                    .view
+                    .update(cx, |e, cx| e.set_compare(None, cx));
+            }
+        }
+        // New tabs take their share again.
+        self.release_tab_widths();
+        for (offset, back) in back_tabs.into_iter().enumerate() {
+            self.tabs.insert(tab_ix + 1 + offset, back);
+        }
+        self.keep_pins_first();
+        self.active = self
+            .tabs
+            .iter()
+            .position(|t| t.panes.iter().any(|p| p.view.entity_id() == shown))
+            .unwrap_or(0);
+        if let Some(tab) = self.tabs.get_mut(self.active) {
+            if let Some(pane) = tab
+                .panes
+                .iter()
+                .position(|p| p.view.entity_id() == shown)
+            {
+                tab.active_pane = pane;
+            }
+        }
+        self.focus_active(window, cx);
+        cx.notify();
     }
 
     /// Before paint, gives each pane its layout info (split, active, the other side's folder).

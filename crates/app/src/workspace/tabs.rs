@@ -695,6 +695,9 @@ impl Workspace {
             return;
         };
         tab.pinned = !tab.pinned;
+        for merged in &mut tab.merged {
+            merged.repinned();
+        }
         // The flag is already flipped: the count now includes (or leaves out) this tab.
         let pinned = self.tabs.iter().filter(|t| t.pinned).count();
         let to = if self.tabs[ix].pinned {
@@ -876,9 +879,11 @@ impl Workspace {
                 shown: false,
             });
         }
+        let closed_id = self.tabs[tab_ix].panes[side].view.entity_id();
         self.apply_rearrange(tab_ix, plan, None);
         if let Some(tab) = self.tabs.get_mut(tab_ix) {
             tab.active_pane = focus.min(tab.panes.len().saturating_sub(1));
+            tab.merged.retain(|merged| merged.side != closed_id);
         }
         self.drop_pair_tools(tab_ix, cx);
         self.active = tab_ix;

@@ -261,6 +261,9 @@ struct Tab {
     synced: bool,
     /// Dual pane: folder comparison is on (the marks live on each pane).
     compare: Option<saved::CompareState>,
+    /// Panes that came from tabs dragged into this one (`panes::Merged`, #1300), so closing
+    /// the split gives those tabs back.
+    merged: Vec<panes::Merged>,
 }
 
 impl Tab {
@@ -295,6 +298,7 @@ impl Tab {
             name: None,
             synced: false,
             compare: None,
+            merged: Vec::new(),
         }
     }
 }

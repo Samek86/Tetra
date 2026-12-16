@@ -363,6 +363,17 @@ impl Workspace {
                 self.tabs[into].color = moved.color;
             }
         }
+        // Closing the split gives the dragged tab back (#1300).
+        if let Some(pane) = moved.panes.first() {
+            self.tabs[into].merged.push(super::panes::Merged {
+                id: moved.id,
+                side: pane.view.entity_id(),
+                pinned: moved.pinned,
+                name: moved.name.clone(),
+                color: moved.color,
+                carried: carries_pin,
+            });
+        }
         let pane = moved.panes.into_iter().next();
         self.tabs[into].synced = false;
         self.apply_rearrange(into, plan, pane);
