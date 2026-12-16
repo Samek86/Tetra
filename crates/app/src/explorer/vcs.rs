@@ -129,7 +129,9 @@ impl Explorer {
             return;
         }
         if !self.media_is_local(&model.path, cx) {
-            self.vcs.version = Some(model.version);
+            // Not consuming the version: a local disk reads as not-local until its probe
+            // lands, and the render after that must still scan. A truly remote folder
+            // just rechecks the cached answer each render.
             return;
         }
         let (path, version) = (model.path.clone(), model.version);
