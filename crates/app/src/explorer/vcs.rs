@@ -36,14 +36,14 @@ const OUTPUT_CAP: usize = 4 * 1024 * 1024;
 
 /// Which version-control system a folder belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::explorer) enum VcsKind {
+pub(crate) enum VcsKind {
     Git,
     Svn,
 }
 
 /// One item's working-copy state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::explorer) enum VcsStatus {
+pub(crate) enum VcsStatus {
     /// Tracked, nothing to report.
     Clean,
     /// Tracked and changed (or a folder holding a change or a deletion).
@@ -82,7 +82,7 @@ impl VcsStatus {
 
 /// The states of one folder's items, by name, with the system they came from. An item
 /// without one is ignored or outside the working copy and gets no badge.
-pub(in crate::explorer) type States = Arc<HashMap<Arc<str>, (VcsKind, VcsStatus)>>;
+pub(crate) type States = Arc<HashMap<Arc<str>, (VcsKind, VcsStatus)>>;
 
 /// This tab's version-control states.
 #[derive(Default)]
