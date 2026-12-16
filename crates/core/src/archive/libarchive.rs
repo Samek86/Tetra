@@ -12,10 +12,10 @@
 
 use super::{
     ArchiveError, ArchiveItem, ArchiveKind, ArchiveListing, ExtractOptions, ExtractProgress,
-    ExtractSummary, Places, SystemReaderError, Verified, cancelled, display_name, make_dir,
+    ExtractSummary, Places, SystemReaderError, Verified, cancelled, dates, display_name, make_dir,
     rar_sums, rar_volumes, write_new_file,
 };
-use std::ffi::{CStr, c_char, c_int, c_void};
+use std::ffi::{CStr, c_char, c_int, c_long, c_void};
 use std::fs;
 use std::io::{self, Read};
 use std::os::windows::ffi::OsStrExt;
@@ -116,6 +116,9 @@ api! {
     entry_hardlink: fn(*mut RawEntry) -> *const c_char = "archive_entry_hardlink";
     entry_hardlink_w: fn(*mut RawEntry) -> *const u16 = "archive_entry_hardlink_w";
     entry_is_encrypted: fn(*mut RawEntry) -> c_int = "archive_entry_is_encrypted";
+    entry_mtime_is_set: fn(*mut RawEntry) -> c_int = "archive_entry_mtime_is_set";
+    entry_mtime: fn(*mut RawEntry) -> i64 = "archive_entry_mtime";
+    entry_mtime_nsec: fn(*mut RawEntry) -> c_long = "archive_entry_mtime_nsec";
 }
 
 /// The DLL's API, loaded once; `None` before Windows 11 23H2 (or if an export is missing).
@@ -141,6 +144,7 @@ struct Header {
     size: Option<u64>,
     kind: EntryType,
     encrypted: bool,
+    modified: Option<std::time::SystemTime>,
 }
 
 /// An open `struct archive`, freed on drop.
@@ -350,11 +354,21 @@ impl<'a> Reader<'a> {
         let size_is_set = unsafe { (api.entry_size_is_set)(entry) } != 0;
         // SAFETY: as above.
         let encrypted = unsafe { (api.entry_is_encrypted)(entry) } != 0;
+        // SAFETY: as above.
+        let dated = unsafe { (api.entry_mtime_is_set)(entry) } != 0;
+        // SAFETY: as above.
+        let secs = unsafe { (api.entry_mtime)(entry) };
+        // SAFETY: as above.
+        let nanos = unsafe { (api.entry_mtime_nsec)(entry) };
+        let modified = dated
+            .then(|| dates::from_unix(secs, u32::try_from(nanos).unwrap_or(0)))
+            .flatten();
         Header {
             name,
             size: size_is_set.then(|| u64::try_from(size).unwrap_or(0)),
             kind,
             encrypted,
+            modified,
         }
     }
 
@@ -470,6 +484,7 @@ pub(super) fn extract(
         match header.kind {
             EntryType::Dir => {
                 if make_dir(dest, &rel)? {
+                    places.date_folder(rel, header.modified);
                     summary.dirs += 1;
                 } else {
                     summary.skipped_unsafe += 1;
@@ -484,10 +499,20 @@ pub(super) fn extract(
                     progress.done = position.load(Ordering::Relaxed).min(total);
                     (opts.progress)(progress);
                 };
+                let modified = header.modified;
                 match &known {
                     Some(known) => {
                         let file = Verified::new(&mut reader, known);
-                        write_new_file(&target, dest, &rel, file, header.size, &mut on_bytes, opts)
+                        write_new_file(
+                            &target,
+                            dest,
+                            &rel,
+                            file,
+                            header.size,
+                            modified,
+                            &mut on_bytes,
+                            opts,
+                        )
                     }
                     None => write_new_file(
                         &target,
@@ -495,6 +520,7 @@ pub(super) fn extract(
                         &rel,
                         &mut reader,
                         header.size,
+                        modified,
                         &mut on_bytes,
                         opts,
                     ),
@@ -505,6 +531,7 @@ pub(super) fn extract(
             EntryType::Other => summary.skipped_unsafe += 1,
         }
     }
+    places.set_folder_dates();
     summary.cancelled = cancelled(opts);
     if !summary.cancelled {
         // The position stops short of the end (trailing headers are never read).
