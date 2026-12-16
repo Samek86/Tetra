@@ -10,6 +10,7 @@ pub(crate) mod folder_handler;
 pub(crate) mod folder_watch;
 pub(crate) mod machine_class;
 pub(crate) mod pipe;
+pub(crate) mod placeholders;
 mod remote_clip;
 mod remote_drop;
 
