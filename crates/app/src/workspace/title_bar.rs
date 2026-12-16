@@ -473,7 +473,7 @@ impl Workspace {
     /// every section hidden with the tabs on top): an empty drag area, where the sidebar's top
     /// row used to start.
     pub(super) fn window_lead(cx: &mut Context<Self>) -> AnyElement {
-        Self::window_lead_of(cx.entity().downgrade())
+        Self::window_lead_of(cx.entity().downgrade(), cx)
     }
 
     /// [`Self::window_lead`] for a view of the window other than the workspace (Settings).

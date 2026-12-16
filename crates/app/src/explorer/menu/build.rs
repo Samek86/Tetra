@@ -118,7 +118,7 @@ impl Explorer {
         let at = point(size.width / 2., size.height / 3.);
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
-        let mut menu = ContextMenu::new(at, entries, focus, targets);
+        let mut menu = ContextMenu::new(at, entries, focus, targets, cx);
         menu.cues = Cues::opened(true, menu.cues.shown());
         self.show_menu(menu, window, cx);
     }
@@ -468,7 +468,7 @@ impl Explorer {
         if row.is_some_and(|row| row.toggles_folded()) && self.pane.pair_toggles {
             add_rows(&mut entries, self.dual_toggle_items());
         }
-        let mut menu = ContextMenu::new(position, entries, cx.focus_handle(), targets);
+        let mut menu = ContextMenu::new(position, entries, cx.focus_handle(), targets, cx);
         // Shift held, as File Explorer: the Windows menu includes commands registered to show
         // only then (#272).
         menu.extended = extended;
@@ -575,13 +575,13 @@ impl Explorer {
             children: vec![
                 checked_item(
                     lab("view_details", t!("menu.view_details")),
-                    Some("Ctrl+Shift+6"),
+                    None,
                     C::ViewDetails,
                     mode == ViewMode::Details,
                 ),
                 checked_item(
                     lab("view_list", t!("view.list")),
-                    Some("Ctrl+Shift+5"),
+                    None,
                     C::ViewList,
                     mode == ViewMode::List,
                 ),
@@ -599,7 +599,7 @@ impl Explorer {
                 ),
                 checked_item(
                     lab("view_photos", t!("view.photos")),
-                    Some("Ctrl+Shift+9"),
+                    None,
                     C::ViewPhotos,
                     mode == ViewMode::Photos,
                 ),
@@ -619,14 +619,14 @@ impl Explorer {
         if self.pane.syncable {
             items.push(checked_item(
                 lab("sync", t!("compare.sync_tip")),
-                Some("Ctrl+Shift+S"),
+                None,
                 C::ToggleSync,
                 self.pane.synced,
             ));
         }
         items.push(checked_item(
             lab("compare", t!("compare.compare_tip")),
-            Some("Ctrl+Shift+D"),
+            None,
             C::ToggleCompare,
             self.pane.comparing,
         ));
@@ -781,7 +781,7 @@ impl Explorer {
                 item_if(
                     self.can_paste_here(),
                     lab("paste", t!("menu.paste")),
-                    Some("Ctrl+V"),
+                    None,
                     C::Paste,
                 ),
                 item_if(
@@ -790,7 +790,7 @@ impl Explorer {
                         if undo.is_some() { "undo_op" } else { "undo" },
                         undo.unwrap_or_else(|| t!("menu.undo").into_owned()),
                     ),
-                    Some("Ctrl+Z"),
+                    None,
                     C::Undo,
                 ),
                 MenuEntry::Separator,
@@ -802,7 +802,7 @@ impl Explorer {
                 entries.push(self.sort_submenu());
             }
             entries.extend([
-                item(lab("refresh", t!("menu.refresh")), Some("F5"), C::Refresh),
+                item(lab("refresh", t!("menu.refresh")), None, C::Refresh),
                 MenuEntry::Separator,
                 item(lab("copy_path", t!("menu.copy_path")), None, C::CopyPath),
                 item(
@@ -839,7 +839,7 @@ impl Explorer {
                     .iter()
                     .position(|e| matches!(e, MenuEntry::Separator))
                     .unwrap_or(entries.len());
-                entries.insert(at, item(lab("redo_op", label), Some("Ctrl+Y"), C::Redo));
+                entries.insert(at, item(lab("redo_op", label), None, C::Redo));
             }
             return entries;
         }
@@ -861,7 +861,7 @@ impl Explorer {
         if all_folders {
             entries.push(item(
                 lab("open_tab", t!("menu.open_in_new_tab")),
-                Some("Ctrl+Enter"),
+                None,
                 C::OpenInNewTab,
             ));
         }
@@ -981,16 +981,8 @@ impl Explorer {
         // Split view: Alt+C / Alt+M are hard to find from the keyboard alone.
         if self.pane.peer.is_some() {
             entries.push(MenuEntry::Separator);
-            entries.push(item(
-                t!("menu.copy_to_other_pane"),
-                Some("Alt+C"),
-                C::CopyToPeer,
-            ));
-            entries.push(item(
-                t!("menu.move_to_other_pane"),
-                Some("Alt+M"),
-                C::MoveToPeer,
-            ));
+            entries.push(item(t!("menu.copy_to_other_pane"), None, C::CopyToPeer));
+            entries.push(item(t!("menu.move_to_other_pane"), None, C::MoveToPeer));
         }
         entries.push(MenuEntry::Separator);
         if all_folders {
@@ -1065,7 +1057,7 @@ impl Explorer {
         if !targets.is_empty() {
             entries.push(item(
                 lab("batch_rename", t!("menu.batch_rename")),
-                Some("Ctrl+Shift+R"),
+                None,
                 C::BatchRename,
             ));
         }
@@ -1149,12 +1141,12 @@ impl Explorer {
             ),
             item(
                 lab("copy_as_path", t!("menu.copy_as_path")),
-                Some("Ctrl+Shift+C"),
+                None,
                 C::CopyPath,
             ),
             item(
                 lab("edit_address", t!("menu.edit_address")),
-                Some("Ctrl+L"),
+                None,
                 C::EditAddress,
             ),
             MenuEntry::Separator,
@@ -1167,7 +1159,7 @@ impl Explorer {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         self.release_shell_menu();
-        let menu = ContextMenu::new(position, entries, focus, vec![(here, true)]);
+        let menu = ContextMenu::new(position, entries, focus, vec![(here, true)], cx);
         self.show_menu(menu, window, cx);
     }
 
@@ -1197,7 +1189,7 @@ impl Explorer {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         self.release_shell_menu();
-        let menu = ContextMenu::new(position, entries, focus, Vec::new());
+        let menu = ContextMenu::new(position, entries, focus, Vec::new(), cx);
         self.show_menu(menu, window, cx);
     }
 
@@ -1265,7 +1257,7 @@ impl Explorer {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         self.release_shell_menu();
-        let menu = ContextMenu::new(position, entries, focus, Vec::new());
+        let menu = ContextMenu::new(position, entries, focus, Vec::new(), cx);
         self.show_menu(menu, window, cx);
     }
 
@@ -1297,7 +1289,7 @@ impl Explorer {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         self.release_shell_menu();
-        let menu = ContextMenu::new(position, entries, focus, Vec::new());
+        let menu = ContextMenu::new(position, entries, focus, Vec::new(), cx);
         self.show_menu(menu, window, cx);
     }
 
@@ -1372,7 +1364,7 @@ impl Explorer {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         self.release_shell_menu();
-        let mut menu = ContextMenu::new(position, entries, focus, Vec::new());
+        let mut menu = ContextMenu::new(position, entries, focus, Vec::new(), cx);
         if matches!(offers, Offers::Transfers(_)) {
             self.request_drop_parts(&mut menu, &drop);
         }

@@ -153,7 +153,7 @@ impl Explorer {
             key: None,
             pin: None,
         }];
-        let mut menu = ContextMenu::new(position, entries, cx.focus_handle(), Vec::new());
+        let mut menu = ContextMenu::new(position, entries, cx.focus_handle(), Vec::new(), cx);
         menu.open = vec![0];
         menu.popups.push(LevelPopup {
             path: Vec::new(),
@@ -216,7 +216,7 @@ impl Explorer {
         let targets = vec![(place.path, place.folder)];
         let entries = as_set(entries, place.extended, cx);
         let entries = self.without_empty_more_options(entries, &targets);
-        let mut menu = ContextMenu::new(place.position, entries, cx.focus_handle(), targets);
+        let mut menu = ContextMenu::new(place.position, entries, cx.focus_handle(), targets, cx);
         // A menu's icons go by command, which a row of the window's own has none of.
         for entry in &mut menu.entries {
             if let MenuEntry::Item(item) = entry

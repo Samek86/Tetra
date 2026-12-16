@@ -279,6 +279,7 @@ impl Explorer {
                     switch.on(&settings, grouped),
                     this.clone(),
                     mark(choice),
+                    cx,
                 )),
                 _ => None,
             })
