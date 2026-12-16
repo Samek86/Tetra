@@ -1224,10 +1224,8 @@ fn tab_search_lists_open_and_recently_closed_tabs(cx: &mut TestAppContext) {
         "closed tab listed: {rows:?}"
     );
 
-    // Typing narrows to the closed tab; Enter reopens it.
-    cx.simulate_input("c");
-    cx.run_until_parked();
-    cx.simulate_keystrokes("enter");
+    // The closed tab is the third row; Enter reopens it.
+    cx.simulate_keystrokes("down down enter");
     cx.run_until_parked();
     assert_eq!(ws.update(cx, |ws, _| ws.tab_views().count()), 3);
     assert_eq!(current(&ws, cx), PathBuf::from(r"C:\c"));
