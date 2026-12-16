@@ -792,8 +792,10 @@ impl Explorer {
             TitleCmd::Rename => self.rename_file(&RenameFile, window, cx),
             TitleCmd::Delete if shift => self.delete_permanently(&DeletePermanently, window, cx),
             TitleCmd::Delete => self.delete_files(&DeleteFiles, window, cx),
-            TitleCmd::Sort if keyboard => self.toggle_sort_options_by_key(window, cx),
-            TitleCmd::Sort => {
+            TitleCmd::Sort | TitleCmd::GroupBy if keyboard => {
+                self.toggle_sort_options_by_key(window, cx);
+            }
+            TitleCmd::Sort | TitleCmd::GroupBy => {
                 self.toggle_sort_options(cx);
                 self.flyout_return("sort-options", window, cx);
             }
@@ -811,11 +813,6 @@ impl Explorer {
             TitleCmd::Properties => self.show_properties(&ShowProperties, window, cx),
             TitleCmd::Basket => cx.emit(ExplorerEvent::OpenBasket),
             TitleCmd::FolderWatch => crate::watch::open(cx),
-            TitleCmd::GroupBy if keyboard => self.toggle_sort_options_by_key(window, cx),
-            TitleCmd::GroupBy => {
-                self.toggle_sort_options(cx);
-                self.flyout_return("sort-options", window, cx);
-            }
             TitleCmd::Terminal => self.open_terminal(&[]),
             TitleCmd::TerminalAdmin => self.open_terminal_admin(&[]),
             TitleCmd::ShowHidden => self.toggle_hidden(&ToggleHidden, window, cx),

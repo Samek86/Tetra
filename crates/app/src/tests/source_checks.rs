@@ -997,12 +997,6 @@ const DROPS: &[(&str, usize, usize, &str)] = &[
     ),
     ("spring.rs", 0, 1, "the Back buttons"),
     (
-        "workspace/edit_layout.rs",
-        3,
-        0,
-        "the layout editor's pieces",
-    ),
-    (
         "workspace/menuprefs.rs",
         1,
         0,
@@ -1029,18 +1023,6 @@ const DROPS: &[(&str, usize, usize, &str)] = &[
         3,
         "a favorite's folder, the gaps between favorites, the Recycle Bin; favorites reordered",
     ),
-    (
-        "workspace/sidebar/layout.rs",
-        2,
-        0,
-        "a tab after the last one",
-    ),
-    (
-        "workspace/sidebar/tabs.rs",
-        1,
-        0,
-        "a tab after the last one",
-    ),
     ("workspace/sidebar/tiles.rs", 2, 0, "favorites reordered"),
     ("workspace/sidebar/tree.rs", 0, 1, "a folder in the tree"),
     (
@@ -1050,6 +1032,36 @@ const DROPS: &[(&str, usize, usize, &str)] = &[
         "a tab showing a folder, or a page; tabs reordered",
     ),
     ("workspace/title_bar.rs", 1, 0, "a tab after the last one"),
+    (
+        "workspace/bookmark_manager.rs",
+        4,
+        0,
+        "favorites reordered; files into a favorite or Quick Access through bookmark_drop",
+    ),
+    (
+        "workspace/bookmarks_bar.rs",
+        4,
+        1,
+        "favorites reordered; files into a favorite or Quick Access",
+    ),
+    (
+        "workspace/bookmarks_bar/tree.rs",
+        2,
+        0,
+        "favorites reordered; files through bookmark_drop",
+    ),
+    (
+        "workspace/sidebar/tab_column.rs",
+        2,
+        0,
+        "a tab after the last one",
+    ),
+    (
+        "workspace/toolbar_edit.rs",
+        3,
+        0,
+        "the toolbar editor's buttons",
+    ),
 ];
 
 /// [`every_file_drop_asks_the_drop_policy`] knows a file drop by the type its handler names, which
@@ -1116,6 +1128,7 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "what the integration API reports of each window; never drawn",
     ),
     ("brand.rs LARGE", "the logo, decoded once; never changes"),
+    ("brand.rs SMALL", "the logo, decoded once; never changes"),
     (
         "caption.rs CLOSE_EDGE_HOVERED",
         "drawn by Close; a change refreshes the window (`caption.rs`)",

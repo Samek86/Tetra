@@ -247,9 +247,9 @@ fn run(dir: &Path, program: &str, args: &[&str]) -> Option<Vec<u8>> {
         .map(|_| out)
 }
 
-/// Folds `status` for the path `rel` (relative to the folder shown, `/`-separated) into the
+/// Folds `state` for the path `rel` (relative to the folder shown, `/`-separated) into the
 /// state of its first component: the item itself, or the folder here that holds it.
-fn fold(states: &mut HashMap<String, VcsStatus>, rel: &str, status: VcsStatus) {
+fn fold(states: &mut HashMap<String, VcsStatus>, rel: &str, state: VcsStatus) {
     let rel = rel.trim_end_matches('/');
     if rel.is_empty() || rel == "." {
         return;
@@ -260,8 +260,8 @@ fn fold(states: &mut HashMap<String, VcsStatus>, rel: &str, status: VcsStatus) {
     }
     states
         .entry(first.to_owned())
-        .and_modify(|s| *s = s.worst(status))
-        .or_insert(status);
+        .and_modify(|s| *s = s.worst(state))
+        .or_insert(state);
 }
 
 /// Git states of `dir`'s items: `git status` for what changed, `git ls-files` for what is
@@ -280,8 +280,7 @@ fn git_states(dir: &Path) -> HashMap<String, VcsStatus> {
         "git",
         &[&base[..], &["rev-parse", "--show-prefix"]].concat(),
     )
-    .map(|out| String::from_utf8_lossy(&out).trim().to_owned())
-    .unwrap_or_default();
+    .map_or_default(|out| String::from_utf8_lossy(&out).trim().to_owned());
     let mut states = HashMap::new();
     // Tracked first, so a change below folds over the clean it starts from.
     if let Some(out) = run(
@@ -340,8 +339,7 @@ fn git_status(x: char, y: char) -> VcsStatus {
         ('?', '?') => VcsStatus::Untracked,
         ('U', _) | (_, 'U') | ('A', 'A') | ('D', 'D') => VcsStatus::Conflict,
         ('A', _) => VcsStatus::Added,
-        // Deleted from disk: the item itself is gone, so this speaks for its folder.
-        ('D', _) | (_, 'D') => VcsStatus::Modified,
+        // Anything else changed; a deletion speaks for its folder, the item being gone.
         _ => VcsStatus::Modified,
     }
 }
@@ -366,14 +364,13 @@ fn svn_states(dir: &Path) -> HashMap<String, VcsStatus> {
         if line.len() < 9 {
             continue;
         }
-        let status = match svn_status(line.as_bytes()[0] as char, line.as_bytes()[6] as char) {
-            Some(status) => status,
-            None => continue,
+        let Some(state) = svn_status(line.as_bytes()[0] as char, line.as_bytes()[6] as char) else {
+            continue;
         };
         let Some(path) = svn_path(line) else {
             continue;
         };
-        fold(&mut states, &path.replace('\\', "/"), status);
+        fold(&mut states, &path.replace('\\', "/"), state);
     }
     states
 }
@@ -413,7 +410,6 @@ fn svn_status(letter: char, tree_conflict: char) -> Option<VcsStatus> {
         '?' => VcsStatus::Untracked,
         '!' => VcsStatus::Missing,
         'C' => VcsStatus::Conflict,
-        'I' | 'X' => return None,
         _ => return None,
     })
 }

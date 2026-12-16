@@ -85,16 +85,37 @@ impl Workspace {
         );
     }
 
-    fn show_palette_mode(
-        &mut self,
-        mode: PaletteMode,
-        window: &mut Window,
+    /// The `>` command rows: pair-only commands are left out when there is no pair.
+    fn palette_command_rows(
+        &self,
+        settings: &crate::settings::Settings,
         cx: &mut Context<Self>,
-    ) {
-        if self.palette.open.is_some() {
-            return;
-        }
-        let current = self.current_dir(cx);
+    ) -> Vec<Command> {
+        let pair = self.tabs.get(self.active).is_some_and(super::Tab::is_pair);
+        crate::commands::palette_order(&settings.recent_commands)
+            .into_iter()
+            .filter(|command| {
+                pair || !matches!(
+                    command.id,
+                    "toggle_sync_browsing" | "compare_folders" | "copy_to_peer" | "move_to_peer"
+                )
+            })
+            .map(|c| Command {
+                id: c.id,
+                label: c.label(),
+                shortcut: crate::commands::shown_key(c, &settings.shortcuts, cx),
+            })
+            .collect()
+    }
+
+    /// The palette's candidates: open tabs (and closed ones in tab search), then recent
+    /// folders and places.
+    fn palette_candidates(
+        &self,
+        mode: PaletteMode,
+        current: &std::path::Path,
+        cx: &mut Context<Self>,
+    ) -> Vec<Candidate> {
         let mut candidates: Vec<Candidate> = Vec::new();
         let mut push =
             |label: String, icon: Option<crate::assets::Icon>, target: Target, source: Source| {
@@ -153,7 +174,7 @@ impl Workspace {
         } else {
             SettingsStore::global(cx).read(cx).settings.recent.clone()
         };
-        for path in recent.iter().filter(|p| **p != current) {
+        for path in recent.iter().filter(|p| **p != *current) {
             push(
                 path.display().to_string(),
                 None,
@@ -175,23 +196,23 @@ impl Workspace {
                 Source::Place,
             );
         }
+        candidates
+    }
+
+    fn show_palette_mode(
+        &mut self,
+        mode: PaletteMode,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.palette.open.is_some() {
+            return;
+        }
+        let current = self.current_dir(cx);
+        let candidates = self.palette_candidates(mode, &current, cx);
         let shell = Arc::clone(&self.services.shell);
         let settings = SettingsStore::global(cx).read(cx).settings.clone();
-        let pair = self.tabs.get(self.active).is_some_and(super::Tab::is_pair);
-        let command_rows = crate::commands::palette_order(&settings.recent_commands)
-            .into_iter()
-            .filter(|command| {
-                pair || !matches!(
-                    command.id,
-                    "toggle_sync_browsing" | "compare_folders" | "copy_to_peer" | "move_to_peer"
-                )
-            })
-            .map(|c| Command {
-                id: c.id,
-                label: c.label(),
-                shortcut: crate::commands::shown_key(c, &settings.shortcuts, cx),
-            })
-            .collect();
+        let command_rows = self.palette_command_rows(&settings, cx);
         let palette = cx.new(|cx| {
             let mut palette = LocationPalette::new(
                 current,

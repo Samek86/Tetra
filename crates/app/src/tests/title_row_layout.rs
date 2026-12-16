@@ -60,7 +60,7 @@ fn brand_at_top_left(cx: &mut VisualTestContext) {
     let mark = bounds(cx, "title-logo-mark");
     assert!(mark.left() < px(60.), "mark at the top-left: {mark:?}");
     assert!(mark.top() < px(48.), "mark in the title row: {mark:?}");
-    near(mark.size.width, px(24.), "mark is 24 px");
+    near(mark.size.width, px(22.), "mark is 22 px");
     for selector in ["tabs-header-logo", "tab-column-collapse"] {
         assert!(
             cx.debug_bounds(selector).is_none(),

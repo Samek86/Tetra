@@ -219,23 +219,28 @@ impl LocationPalette {
         cx.notify();
     }
 
+    /// Tab search rows: the open and recently closed tabs matching `query`.
+    fn refresh_tabs(&mut self, query: &str, cx: &mut Context<Self>) {
+        self.command_mode = false;
+        let labels: Vec<String> = self.candidates.iter().map(|c| c.label.clone()).collect();
+        self.rows = rank_paths(&labels, query)
+            .into_iter()
+            .take(COMMAND_ROWS)
+            .map(|m| Row {
+                candidate: self.candidates[m.index].clone(),
+                highlights: m.highlights,
+                shortcut: None,
+            })
+            .collect();
+        self.highlighted = 0;
+        cx.notify();
+    }
+
     fn refresh(&mut self, cx: &mut Context<Self>) {
         let query = self.input.read(cx).committed_text();
         let query = query.trim();
         if self.tab_search {
-            self.command_mode = false;
-            let labels: Vec<String> = self.candidates.iter().map(|c| c.label.clone()).collect();
-            self.rows = rank_paths(&labels, query)
-                .into_iter()
-                .take(COMMAND_ROWS)
-                .map(|m| Row {
-                    candidate: self.candidates[m.index].clone(),
-                    highlights: m.highlights,
-                    shortcut: None,
-                })
-                .collect();
-            self.highlighted = 0;
-            cx.notify();
+            self.refresh_tabs(query, cx);
             return;
         }
         self.command_mode = query.starts_with('>');

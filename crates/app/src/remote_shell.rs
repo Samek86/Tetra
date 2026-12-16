@@ -1305,6 +1305,12 @@ impl Shell for RemoteShell {
     fn quick_access_pinned(&self) -> Option<Vec<PathBuf>> {
         self.inner.quick_access_pinned()
     }
+    fn pin_quick_access(&self, path: &Path) -> bool {
+        self.inner.pin_quick_access(path)
+    }
+    fn unpin_quick_access(&self, path: &Path) -> bool {
+        self.inner.unpin_quick_access(path)
+    }
     fn recent_files_enabled(&self) -> bool {
         self.inner.recent_files_enabled()
     }

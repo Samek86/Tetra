@@ -450,8 +450,7 @@ impl Workspace {
                             .paths
                             .get(closed.active_pane)
                             .or_else(|| closed.paths.first())
-                            .map(|path| path.display().to_string())
-                            .unwrap_or_default()
+                            .map_or_default(|path| path.display().to_string())
                     });
                 (ix, label)
             })

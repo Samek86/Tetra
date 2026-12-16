@@ -140,7 +140,7 @@ fn note_slow(waited: Duration, tries: u32) {
 /// Logs a file set aside, once per run for each reason.
 fn note_none(key: &MediaKey, waited: Duration, tries: u32, why: Option<&str>) {
     static LOGGED: Seen = Seen::new();
-    let why = why.unwrap_or("no answer (stalled or crashed)");
+    let why = why.unwrap_or("no answer");
     if LOGGED.first(why) {
         log::info!(
             "cloud thumbnail: none for {} after {} ms, asked for {tries} times: {why}; asked for \
