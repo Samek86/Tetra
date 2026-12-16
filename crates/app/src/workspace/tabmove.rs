@@ -77,6 +77,11 @@ impl TabLayoutCache {
         self.area.clear();
     }
 
+    /// Where one part was drawn in the last frame.
+    pub(super) fn part(&self, part: AreaPart) -> Option<Bounds<Pixels>> {
+        self.area.get(&part).copied()
+    }
+
     /// The tab area: the strip, or the vertical list from its heading to the bottom.
     pub(super) fn area(&self) -> Option<Bounds<Pixels>> {
         self.area.values().copied().reduce(|a, b| a.union(&b))

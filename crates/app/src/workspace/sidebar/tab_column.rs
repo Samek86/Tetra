@@ -104,6 +104,24 @@ impl Sidebar {
                     .right(theme::s_4() - theme::s_8()),
             ),
         );
+        // The space under the last tab keeps a strip to drop a tab on while there is room to
+        // spare, and none once the tabs scroll, where it only cut the last tab short (#1631):
+        // a tab let go over the last one lands last, and the gaps between rows take drops too.
+        // Decided from the rows' own height against the room the list and the strip had last
+        // frame together, which is the same with the strip or without, so it doesn't change
+        // its own answer.
+        let room = self
+            .props
+            .tabs
+            .layout
+            .borrow()
+            .part(super::super::tabmove::AreaPart::ListEnd)
+            .map(|end| self.tabs_scroll.bounds().size.height + end.size.height + theme::s_4());
+        let pitch = theme::h_row_side() + theme::s_4();
+        let end_least = match room {
+            Some(room) if pitch * tab_count as f32 > room - theme::s_16() => gpui::px(0.),
+            _ => theme::s_16(),
+        };
         let column = column.child(
             div()
                 .id("tab-list-end")
@@ -114,7 +132,7 @@ impl Sidebar {
                     super::super::tabmove::AreaPart::ListEnd,
                 ))
                 .flex_1()
-                .min_h(theme::s_16())
+                .min_h(end_least)
                 .on_drop(self.on_window(Workspace::drop_tab_at_end))
                 .on_mouse_down(
                     MouseButton::Right,
