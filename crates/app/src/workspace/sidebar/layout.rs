@@ -428,12 +428,14 @@ impl Sidebar {
         items
     }
 
-    /// The tabs' heading, as the tab column's segment of the window title row: an empty drag
-    /// area (the workspaces and tabs-on-top buttons moved to the menus and the top strip). A
+    /// The tabs' heading, as the tab column's segment of the window title row: the Tetra
+    /// brand in a drag area (unless it already starts the title row over the left-hand
+    /// bookmarks tree). A
     /// section of its own, which Shift+Alt with Up and Down and its menu move among the others
     /// (R-10). The tab list under the title row starts at the body's top, in line with the
     /// content beside it.
-    pub(in crate::workspace) fn tabs_heading(&self, _cx: &App) -> AnyElement {
+    pub(in crate::workspace) fn tabs_heading(&self, cx: &App) -> AnyElement {
+        let logo = !Workspace::bookmarks_tree_left(cx);
         let layout = &self.props.tabs.layout;
         let header = div()
             .id("tabs-header")
@@ -474,7 +476,12 @@ impl Sidebar {
                         .debug_selector(|| "tabs-header-drag".to_owned())
                         .flex_1()
                         .min_w_0()
-                        .h_full(),
+                        .h_full()
+                        .flex()
+                        .items_center()
+                        .when(logo, |d| {
+                            d.pl(theme::s_4()).child(crate::brand::title_brand())
+                        }),
                     );
                 };
                 // Dragging an unpinned tab: the heading turns into the pin zone.
