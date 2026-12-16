@@ -3506,8 +3506,9 @@ fn a_pinned_tab_dragged_into_a_split_stays_pinned(cx: &mut TestAppContext) {
     });
 }
 
-/// Home or Settings over a locked tab: a folder chosen from Home or the sidebar opens in
-/// place, as in any tab.
+/// Home over a locked tab: a folder chosen from Home opens in place, as in any tab. A
+/// sidebar folder clicked while Settings is open goes to the Settings tab, leaving the
+/// locked tab where it was.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_page_over_a_locked_tab_opens_folders_in_place(cx: &mut TestAppContext) {
@@ -3532,7 +3533,10 @@ fn a_page_over_a_locked_tab_opens_folders_in_place(cx: &mut TestAppContext) {
     click_tile(cx, "third", gpui::Modifiers::none());
     cx.run_until_parked();
     ws.update(cx, |ws, cx| {
-        assert_eq!(tab_paths(ws, cx), [Some(p(r"C:\third"))]);
+        assert_eq!(
+            tab_paths(ws, cx),
+            [Some(p(r"C:\other")), Some(p(r"C:\third"))]
+        );
     });
 }
 
