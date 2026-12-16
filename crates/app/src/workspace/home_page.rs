@@ -373,7 +373,7 @@ impl Workspace {
         match event {
             HomeEvent::PlaceMenu { path, position } => {
                 let items = self.tree_menu(path, 0, cx);
-                self.open_sidebar_menu(*position, items, cx);
+                self.open_folder_menu(*position, items, false, window, cx);
                 return;
             }
             HomeEvent::FavoriteMenu {
@@ -386,7 +386,7 @@ impl Workspace {
                 } else {
                     self.folder_menu(path, super::sidebar::MenuFor::HomeFavorite, cx)
                 };
-                self.open_sidebar_menu(*position, items, cx);
+                self.open_folder_menu(*position, items, false, window, cx);
                 return;
             }
             HomeEvent::ToggleGroup(id) => {

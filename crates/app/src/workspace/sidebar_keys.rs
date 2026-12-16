@@ -828,9 +828,8 @@ impl Workspace {
         let items = menu(self, cx);
         if !items.is_empty() {
             let position = gpui::point(at.left() + gpui::px(16.), at.bottom());
-            self.open_sidebar_menu(position, items, cx);
             // From the keyboard: the access keys are underlined from the start.
-            self.show_menu_cues();
+            self.open_folder_menu(position, items, true, window, cx);
         }
     }
 
