@@ -440,7 +440,7 @@ impl LocationPalette {
 
 impl LocationPalette {
     /// Footer: key hints, plus a pointer to where file search lives.
-    fn render_footer(commands: bool) -> impl IntoElement {
+    fn render_footer(commands: bool, tab_search: bool) -> impl IntoElement {
         let hint = |key: &'static str, text: String| {
             div()
                 .flex_none()
@@ -462,7 +462,7 @@ impl LocationPalette {
             .text_color(theme::text_subtle())
             .child(hint(
                 "Enter",
-                if commands {
+                if commands && !tab_search {
                     t!("palette.hint_run")
                 } else {
                     t!("palette.hint_open")
@@ -638,7 +638,7 @@ impl Render for LocationPalette {
                     })
                     .children(rows),
             )
-            .child(Self::render_footer(self.command_mode || self.tab_search))
+            .child(Self::render_footer(self.command_mode || self.tab_search, self.tab_search))
     }
 }
 
