@@ -1210,6 +1210,7 @@ impl Explorer {
                         None,
                         t!("list.burn_in_explorer"),
                         cx.listener(|this, _: &ClickEvent, _, _| this.burn_in_file_explorer()),
+                        cx,
                     ))
                     .into_any_element(),
             ),
@@ -1246,6 +1247,7 @@ impl Explorer {
             cx.listener(|this, _: &ClickEvent, window, cx| {
                 this.press_failed(0, window, cx);
             }),
+            cx,
         )
         .into_any_element();
         div()
@@ -1319,7 +1321,9 @@ impl Explorer {
                 .selector("failed-get-access")
                 .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                     this.press_failed(0, window, cx);
-                }));
+                }))
+                .into_div();
+        let continue_button = Self::own_press(continue_button, cx);
         // Retry: the folder may open without it (its permissions changed elsewhere).
         let retry = div()
             .debug_selector(|| "failed-reload".to_owned())
@@ -1328,6 +1332,7 @@ impl Explorer {
                 Some(&self.failed_keys[3]),
                 t!("toast.retry"),
                 cx.listener(|this, _: &ClickEvent, w, cx| this.press_failed(3, w, cx)),
+                cx,
             ));
         div()
             .flex_1()
@@ -1393,6 +1398,7 @@ impl Explorer {
                     Some(&self.failed_keys[1]),
                     t!("nav.up"),
                     cx.listener(|this, _: &ClickEvent, w, cx| this.press_failed(1, w, cx)),
+                    cx,
                 )
                 .into_any_element(),
             );
@@ -1403,6 +1409,7 @@ impl Explorer {
                 Some(&self.failed_keys[2]),
                 t!("list.failed_edit"),
                 cx.listener(|this, _: &ClickEvent, w, cx| this.press_failed(2, w, cx)),
+                cx,
             )
             .into_any_element(),
         );
@@ -1875,14 +1882,16 @@ fn outline_button(
     focus: Option<&FocusHandle>,
     label: impl std::fmt::Display,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    cx: &mut Context<Explorer>,
 ) -> impl IntoElement {
     let button = crate::components::Button::new(id, label.to_string());
-    match focus {
+    let button = match focus {
         Some(focus) => button.track_focus(focus).key_stop(),
         None => button,
     }
     .into_div()
-    .on_click(on_click)
+    .on_click(on_click);
+    Explorer::own_press(button, cx)
 }
 
 /// Scrolls the list only along the axis of the gesture: a sideways swipe on a touchpad is back
