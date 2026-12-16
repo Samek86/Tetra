@@ -211,13 +211,7 @@ impl Workspace {
                 let Some(path) = path else {
                     return;
                 };
-                let mut fresh = self.make_pane(path, None, std::time::Instant::now(), window, cx);
-                // As a split: in a locked tab the new side browses freely (#1366).
-                let tab = &mut self.tabs[press.tab];
-                if tab.panes.len() == 1 {
-                    tab.hold_all();
-                }
-                fresh.free = tab.pinned;
+                let fresh = self.make_pane(path, None, std::time::Instant::now(), window, cx);
                 self.apply_rearrange(press.tab, plan, Some(fresh));
                 self.drop_pair_tools(press.tab, cx);
                 self.focus_active(window, cx);
@@ -372,8 +366,6 @@ impl Workspace {
         let pane = moved.panes.into_iter().next();
         self.tabs[into].synced = false;
         self.apply_rearrange(into, plan, pane);
-        // Put together as they are now: every side keeps its folder (#1366).
-        self.tabs[into].hold_all();
         self.drop_pair_tools(into, cx);
         if carries_pin {
             let pinned = self.tabs.iter().filter(|t| t.pinned).count();
@@ -381,7 +373,6 @@ impl Workspace {
             let merged = self.tabs.remove(into);
             self.tabs.insert(to, merged);
             into = to;
-            self.sync_locks(cx);
         }
         self.active = into;
         self.focus_active(window, cx);

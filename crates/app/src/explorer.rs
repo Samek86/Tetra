@@ -684,23 +684,11 @@ pub(crate) enum ExplorerEvent {
     OpenInSplit {
         path: PathBuf,
     },
-    /// A pinned tab was asked to go to another folder: it stays, and `path` opens in a new tab
-    /// with `select` selected there.
-    LockedNav {
-        path: PathBuf,
-        select: Vec<Arc<str>>,
-    },
     /// "Open file location in new tab" on search results (#487, #695): each folder opens in a
     /// tab of its own, with the hits of the selection that are in it selected. The first
     /// comes to the front.
     OpenLocations {
         folders: Vec<(PathBuf, Vec<Arc<str>>)>,
-    },
-    /// "New folder in…" / "New file in…" on a subfolder of a pinned tab: `dir` opens in a new
-    /// tab (or the one already on it), and the item is made there.
-    LockedNewItem {
-        dir: PathBuf,
-        kind: ops::NewItem,
     },
     /// Split or unsplit the current tab. The pane bar sends [`Self::SplitRight`] instead;
     /// tests still emit this.
@@ -869,7 +857,7 @@ pub(crate) struct PaneInfo {
     pub(crate) preview_host: Option<SharedPreview>,
     /// Dual pane: synchronized browsing is on for this tab.
     pub(crate) synced: bool,
-    /// Dual pane: synchronized browsing can be turned on (a pinned tab has none).
+    /// Dual pane: synchronized browsing can be turned on.
     pub(crate) syncable: bool,
     /// Dual pane: the folders are being compared.
     pub(crate) comparing: bool,
@@ -1058,13 +1046,6 @@ pub(crate) struct Explorer {
     /// Back and forward button states set by the workspace when they follow the timeline
     /// across tabs (`workspace/nav.rs`); `None`: this pane's own history.
     pub(crate) global_nav: Option<(bool, bool)>,
-    /// The pane is in a pinned tab, which keeps its folder: going anywhere else opens a new tab
-    /// instead ([`ExplorerEvent::LockedNav`]), and its own back and forward are off. Set by the
-    /// workspace. A split tab's address bar still moves this pane ([`Self::in_split`]).
-    pub(crate) locked: bool,
-    /// This pane shares its tab with other panes. An address typed in its bar moves this pane
-    /// even when the tab is locked. A click in the list still opens beside the lock.
-    pub(crate) in_split: bool,
     pub(crate) sort: SortSpec,
     /// Per-folder view memory as this tab sees it (`explorer/folder_view.rs`).
     folder_view: folder_view::State,
@@ -1518,8 +1499,6 @@ impl Explorer {
             history: History::default(),
             page: None,
             global_nav: None,
-            locked: false,
-            in_split: false,
             sort: defaults.0,
             // A benchmark measures a fixed view, never one saved by the user
             folder_view: folder_view::State::new(

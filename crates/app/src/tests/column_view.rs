@@ -654,10 +654,10 @@ fn the_levels_list_closes_when_the_drag_is_cancelled(cx: &mut TestAppContext) {
     assert!(shell.ops().is_empty(), "{:?}", shell.ops());
 }
 
-/// #430: a pinned tab keeps its folder, so a drag over a segment starts no countdown there, but
-/// the "…" list opens no folder and still comes up.
+/// #430: a drag over a segment of a locked tab starts the countdown as usual, and the "…"
+/// list still comes up.
 #[gpui::test]
-fn a_pinned_tab_blocks_navigation_but_not_the_levels_list(cx: &mut TestAppContext) {
+fn a_locked_tab_springs_and_shows_the_levels_list(cx: &mut TestAppContext) {
     let (_shell, view, ws, cx) = drop_columns(cx);
     ws.update(cx, |ws, cx| ws.toggle_pin(0, cx));
     cx.run_until_parked();
@@ -668,9 +668,12 @@ fn a_pinned_tab_blocks_navigation_but_not_the_levels_list(cx: &mut TestAppContex
         crate::spring::Action::Open(PathBuf::from(r"C:\m\aaa")),
         false,
     );
-    assert_eq!(cx.update(|_, cx| crate::spring::pending_key(cx)), None);
+    assert_eq!(
+        cx.update(|_, cx| crate::spring::pending_key(cx)).as_deref(),
+        Some("crumb-more")
+    );
     hover_more(&view, cx, levels(), true);
-    assert!(menu_open(&view, cx), "the list opens on a pinned tab");
+    assert!(menu_open(&view, cx), "the list opens on a locked tab");
     assert_eq!(
         view.update(cx, |v, _| v.display_path().map(Path::to_path_buf)),
         Some(PathBuf::from(r"C:\m\one")),

@@ -260,14 +260,9 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if new_tab || self.active_pinned_elsewhere(&path, cx) {
+        if new_tab {
             let at = self.tabs.len();
-            if new_tab {
-                self.open_tab(path.clone(), at, true, window, cx);
-            } else {
-                // A pinned tab keeps its folder: one beside it, or the tab already on it.
-                self.open_folder_tab(path.clone(), at, true, window, cx);
-            }
+            self.open_tab(path.clone(), at, true, window, cx);
             if !select.is_empty() {
                 self.active_view()
                     .update(cx, |e, cx| e.select_in_folder(&path, select, cx));

@@ -659,7 +659,6 @@ impl Workspace {
             return;
         };
         tab.pinned = !tab.pinned;
-        tab.hold_all();
         // The flag is already flipped: the count now includes (or leaves out) this tab.
         let pinned = self.tabs.iter().filter(|t| t.pinned).count();
         let to = if self.tabs[ix].pinned {
@@ -668,7 +667,6 @@ impl Workspace {
             pinned
         };
         self.move_tab(ix, to, cx);
-        self.sync_locks(cx);
         cx.notify();
     }
 
@@ -685,27 +683,6 @@ impl Workspace {
         }
         tab.color = color;
         cx.notify();
-    }
-
-    /// Pinned tabs keep their folder: their panes send moves elsewhere to a new tab. A split
-    /// tab's panes are told they share the tab, so an address typed in one bar moves that pane.
-    /// Run on pinning and before every paint (sessions, workspaces and Ctrl+Shift+T bring pins
-    /// back).
-    pub(super) fn sync_locks(&self, cx: &mut Context<Self>) {
-        for tab in &self.tabs {
-            let split = tab.is_split();
-            for (ix, pane) in tab.panes.iter().enumerate() {
-                let keeps = tab.keeps(ix);
-                let view = pane.view.read(cx);
-                if view.locked != keeps || view.in_split != split {
-                    pane.view.update(cx, |e, cx| {
-                        e.locked = keeps;
-                        e.in_split = split;
-                        cx.notify();
-                    });
-                }
-            }
-        }
     }
 
     /// Restores the rule that pinned tabs come first (after loading a session or a workspace
@@ -950,31 +927,12 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // A pinned tab keeps what it shows, a page over it included: another folder opens beside it.
-        if self.active_pinned_elsewhere(&path, cx) {
-            self.open_child_tab(self.active, path, true, window, cx);
-            return;
-        }
         // A page over the tab gives way, even when the folder clicked is the one under it (#98);
         // the tab stays.
         self.drop_shown_page();
         let view = self.active_view().clone();
         view.update(cx, |e, cx| e.navigate(path, NavKind::New, cx));
         self.focus_active(window, cx);
-    }
-
-    /// The active tab is pinned and `path` isn't its folder (a pinned tab whose folder failed to
-    /// open can go elsewhere in place, see
-    /// [`Explorer::keeps_folder`](crate::explorer::Explorer::keeps_folder)).
-    pub(super) fn active_pinned_elsewhere(&self, path: &Path, cx: &App) -> bool {
-        let view = self.active_view().read(cx);
-        let released = view.locked && !view.keeps_folder();
-        let tab = &self.tabs[self.active];
-        tab.keeps(tab.active_pane)
-            && !released
-            && view
-                .display_path()
-                .is_none_or(|here| !crate::explorer::same_folder(here, path))
     }
 
     /// Middle click on a folder in the sidebar: a new tab in the background, in front with Ctrl

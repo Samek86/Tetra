@@ -189,21 +189,8 @@ impl Workspace {
             ExplorerEvent::OpenInSplit { path } => {
                 self.open_in_split(tab_ix, pane_ix, path.clone(), window, cx);
             }
-            ExplorerEvent::LockedNav { path, select } => {
-                self.open_child_tab(tab_ix, path.clone(), true, window, cx);
-                if !select.is_empty() {
-                    self.active_view()
-                        .update(cx, |e, cx| e.select_in_folder(path, select.clone(), cx));
-                }
-            }
             ExplorerEvent::OpenLocations { folders } => {
                 self.open_locations(source, tab_ix, folders, window, cx);
-            }
-            ExplorerEvent::LockedNewItem { dir, kind } => {
-                self.open_child_tab(tab_ix, dir.clone(), true, window, cx);
-                let (dir, kind) = (dir.clone(), *kind);
-                self.active_view()
-                    .update(cx, |e, cx| e.create_on_arrival(kind, dir, cx));
             }
             ExplorerEvent::SplitRight => {
                 let path = source

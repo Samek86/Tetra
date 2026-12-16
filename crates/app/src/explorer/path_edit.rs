@@ -198,13 +198,7 @@ impl Explorer {
                     s.update(|st| st.unforget_share(&target), cx);
                 });
             }
-            // Typed in a locked tab: it may be a file, which shouldn't get a tab of its own.
-            // A split tab's bar moves that pane instead; the other panes stay.
-            if self.locked_elsewhere(&target) && !self.in_split {
-                self.locked_nav(target, Vec::new(), cx);
-            } else {
-                self.open_from_path_bar(target, cx);
-            }
+            self.open_from_path_bar(target, cx);
         }
     }
 
@@ -217,8 +211,8 @@ impl Explorer {
 
     /// Whether `typed` (what the path bar held, variables expanded) is a relative path that starts
     /// with no name in this folder, so only the shell can tell whether it is one of its own places.
-    /// Cheap: no shell or disk access. Not on Home or in a pinned tab, where a path goes through
-    /// other routes, and never for a remote location.
+    /// Cheap: no shell or disk access. Not on Home, where a path goes through other routes, and
+    /// never for a remote location.
     fn may_be_namespace_path(&self, typed: &str, target: &Path) -> bool {
         let typed = arke_core::path::unquote(typed);
         let rooted = typed.starts_with(['\\', '/', '.']) || typed.contains(':');
@@ -226,7 +220,6 @@ impl Explorer {
             || self.path_bar.on_home()
             || arke_core::remote::is_remote(target)
             || arke_core::net::server_of(target).is_some()
-            || self.locked_elsewhere(target)
         {
             return false;
         }

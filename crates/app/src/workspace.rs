@@ -231,9 +231,6 @@ struct Pane {
     /// and the mark's place in order ([`requests::next_early_mark`]), until this side moves
     /// elsewhere or a File Explorer window that came anyway used it ([`Workspace::merge_early`]).
     early: Option<(PathBuf, u64)>,
-    /// The side a pinned tab got by being split: the pin is for the folder the tab had, which the
-    /// other side keeps, so this one goes anywhere (#1366). See [`Tab::keeps`].
-    free: bool,
     _subscriptions: [Subscription; 2],
 }
 
@@ -245,10 +242,10 @@ struct Tab {
     active_pane: usize,
     /// How `panes` are arranged. Length matches `panes`.
     grid: grid::Grid,
-    /// Lock. The stored name stays `pinned`: the flag already kept the tab from closing
-    /// (middle click, close others, close all) and sent navigation to a new tab. The menu
+    /// Lock. The stored name stays `pinned`. The lock only keeps the tab from closing
+    /// (middle click, close others, close all, Ctrl+W); navigation is unaffected. The menu
     /// says Lock. Locked tabs still sit at the top of the list (always a prefix of
-    /// `Workspace::tabs`) and look compact. Ctrl+W leaves them open too.
+    /// `Workspace::tabs`) and look compact.
     pinned: bool,
     /// Soft row tint, `0xRRGGBB`, or none.
     color: Option<u32>,
@@ -279,19 +276,6 @@ impl Tab {
     /// until the grid is drawn.
     fn pair_ratio(&self) -> f32 {
         grid::legacy_ratio(&self.grid).unwrap_or(0.5)
-    }
-
-    /// Whether pane `ix` stays on its folder: those of a pinned tab, but for the side it got by
-    /// being split since. With the other side closed, that one is the pinned tab.
-    fn keeps(&self, ix: usize) -> bool {
-        self.pinned && !(self.is_split() && self.panes.get(ix).is_some_and(|pane| pane.free))
-    }
-
-    /// Pinned (or put together) as it is now: every side keeps its folder.
-    fn hold_all(&mut self) {
-        for pane in &mut self.panes {
-            pane.free = false;
-        }
     }
 
     /// A tab with one pane.
@@ -935,7 +919,6 @@ impl Workspace {
             view,
             last: None,
             early: None,
-            free: false,
             _subscriptions: [events, observe],
         }
     }

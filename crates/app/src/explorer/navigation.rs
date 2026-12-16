@@ -1,4 +1,4 @@
-//! Where a tab is: going to a folder (or a page), pinned tabs, discs and retries after a
+//! Where a tab is: going to a folder (or a page), discs and retries after a
 //! failure, back and forward through history, up, refresh and reload.
 
 use rust_i18n::t;
@@ -17,10 +17,6 @@ use crate::settings::SettingsStore;
 
 /// Delay before showing "loading" for a pending listing, so fast folders don't flash blank.
 const LOADING_DELAY: Duration = Duration::from_millis(150);
-
-/// How long a pinned tab waits to learn whether a path typed in it is a file before opening it
-/// in a new tab anyway.
-const LOCKED_PROBE_WAIT: Duration = Duration::from_millis(500);
 
 impl Explorer {
     /// Path to show right now: the target while navigating, so feedback is immediate.
@@ -104,93 +100,11 @@ impl Explorer {
                 .store(false, std::sync::atomic::Ordering::Release);
         }
         self.keep_fallback = false;
-        // A pinned tab keeps its folder (QTTabBar's locked tabs): somewhere else opens beside it.
-        if kind != NavKind::Refresh && self.locked_elsewhere(&path) {
-            cx.emit(ExplorerEvent::LockedNav { path, select });
-            return;
-        }
         self.go_to(path, kind, select, cx);
     }
 
-    /// The pane keeps its folder and `path` is another one.
-    pub(super) fn locked_elsewhere(&self, path: &Path) -> bool {
-        self.keeps_folder()
-            && self
-                .display_path()
-                .is_some_and(|here| !same_folder(here, path))
-    }
-
-    /// The pane is pinned and has a folder to keep. One whose folder can't be shown (renamed,
-    /// deleted, a drive or server gone: the error page) can be pointed somewhere else in place.
-    pub(crate) const fn keeps_folder(&self) -> bool {
-        self.locked && !(self.failed.is_some() || (self.model.is_none() && self.pending.is_none()))
-    }
-
-    /// A path typed in a pinned tab's path bar opens beside it. A file isn't a folder to open a
-    /// tab on: it opens, and its folder shows it selected, in this tab when that is the pinned
-    /// folder. Whether it is a file is asked off the UI thread; a slow answer (a sleeping server)
-    /// leaves it to the new tab, which handles files itself.
-    pub(super) fn locked_nav(
-        &mut self,
-        path: PathBuf,
-        select: Vec<Arc<str>>,
-        cx: &mut Context<Self>,
-    ) {
-        let path = arke_core::remote::canonical(path);
-        if arke_core::remote::is_remote(&path) || path.file_name().is_none() {
-            cx.emit(ExplorerEvent::LockedNav { path, select });
-            return;
-        }
-        let fs = Arc::clone(&self.services.fs);
-        let probe = path.clone();
-        let (tx, rx) = flume::bounded(1);
-        spawn_thread("locked-nav-probe", move || {
-            let (stat_tx, stat_rx) = flume::bounded(1);
-            spawn_thread("locked-nav-stat", move || {
-                let _ = stat_tx.send(fs.stat(&probe).is_ok_and(|e| !e.is_dir_like()));
-            });
-            let _ = tx.send(stat_rx.recv_timeout(LOCKED_PROBE_WAIT).unwrap_or(false));
-        });
-        cx.spawn(async move |this, cx| {
-            let is_file = rx.recv_async().await.unwrap_or(false);
-            let _ = this.update(cx, |this, cx| {
-                this.finish_locked_nav(path, select, is_file, cx);
-            });
-        })
-        .detach();
-    }
-
-    fn finish_locked_nav(
-        &mut self,
-        path: PathBuf,
-        select: Vec<Arc<str>>,
-        is_file: bool,
-        cx: &mut Context<Self>,
-    ) {
-        let file = is_file
-            .then(|| Some((arke_core::path::parent(&path)?, path.file_name()?)))
-            .flatten();
-        let Some((parent, name)) = file else {
-            cx.emit(ExplorerEvent::LockedNav { path, select });
-            return;
-        };
-        let name: Arc<str> = name.to_string_lossy().into();
-        self.open_file(path.clone(), cx);
-        if self
-            .display_path()
-            .is_some_and(|here| same_folder(here, &parent))
-        {
-            self.select_in_folder(&parent, vec![name], cx);
-        } else {
-            cx.emit(ExplorerEvent::LockedNav {
-                path: parent,
-                select: vec![name],
-            });
-        }
-    }
-
-    /// [`Self::navigate`] even in a pinned tab: for moves the tab can't refuse, such as leaving a
-    /// drive that is being ejected.
+    /// [`Self::navigate`] without selecting anything: for moves such as leaving a drive
+    /// that is being ejected.
     pub(crate) fn navigate_unlocked(
         &mut self,
         path: PathBuf,
@@ -548,21 +462,17 @@ impl Explorer {
         (self.can_go(true), self.can_go(false), self.model.is_some())
     }
 
-    /// Whether this pane's own history can go back (or forward). Never in a pinned tab: its
-    /// folder stays, and back from a tab opened out of it returns to it across tabs.
+    /// Whether this pane's own history can go back (or forward).
     pub(crate) const fn can_go(&self, back: bool) -> bool {
-        !self.locked
-            && if back {
-                self.history.can_go_back()
-            } else {
-                self.history.can_go_forward()
-            }
+        if back {
+            self.history.can_go_back()
+        } else {
+            self.history.can_go_forward()
+        }
     }
 
     pub(crate) fn go_back(&mut self, _: &GoBack, _: &mut Window, cx: &mut Context<Self>) {
-        if !self.locked {
-            self.step_history(NavKind::Back, cx);
-        }
+        self.step_history(NavKind::Back, cx);
     }
 
     /// Folders were renamed (here, or in another program): a pane showing one, or something under
@@ -613,9 +523,7 @@ impl Explorer {
     }
 
     pub(crate) fn go_forward(&mut self, _: &GoForward, _: &mut Window, cx: &mut Context<Self>) {
-        if !self.locked {
-            self.step_history(NavKind::Forward, cx);
-        }
+        self.step_history(NavKind::Forward, cx);
     }
 
     /// The location a Back, Forward or Jump goes to, if the history has it.
@@ -745,8 +653,7 @@ impl Explorer {
         self.page
     }
 
-    /// Locations the back (or forward) button's menu lists, the nearest first. None in a pinned
-    /// tab, whose buttons are off too.
+    /// Locations the back (or forward) button's menu lists, the nearest first.
     pub(crate) fn history_menu(&self, back: bool) -> Vec<Location> {
         self.history_list(back, HISTORY_MENU_MAX)
     }
@@ -758,9 +665,6 @@ impl Explorer {
 
     /// The first `limit` locations of [`Self::history_menu`].
     fn history_list(&self, back: bool, limit: usize) -> Vec<Location> {
-        if self.locked {
-            return Vec::new();
-        }
         let entries: Box<dyn Iterator<Item = &Location>> = if back {
             Box::new(self.history.back_entries())
         } else {
@@ -805,7 +709,7 @@ impl Explorer {
         steps: usize,
         cx: &mut Context<Self>,
     ) -> bool {
-        !self.locked && steps != 0 && self.step_history(NavKind::Jump { back, steps }, cx)
+        steps != 0 && self.step_history(NavKind::Jump { back, steps }, cx)
     }
 
     pub(crate) fn go_up(&mut self, _: &GoUp, _: &mut Window, cx: &mut Context<Self>) {

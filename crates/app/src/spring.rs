@@ -142,11 +142,6 @@ pub(crate) fn hover_at(
     window: &mut Window,
     cx: &mut App,
 ) {
-    // A pinned tab keeps its folder, and a drag shouldn't open tabs on the way: no countdown
-    // over its targets (it used to run to the end and then do nothing).
-    if inside && action.navigates() && target.view(cx).is_some_and(|v| v.read(cx).keeps_folder()) {
-        return;
-    }
     let state = cx.default_global::<SpringState>();
     if let Some(at) = state.cooldown {
         let moved = (position.x - at.x).abs().max((position.y - at.y).abs());
@@ -237,11 +232,6 @@ fn fire(
             let Some(view) = target.view(cx) else {
                 return;
             };
-            // A pinned tab keeps its folder, and a drag shouldn't open tabs on the way: no spring
-            // there.
-            if action.navigates() && view.read(cx).keeps_folder() {
-                return;
-            }
             let here = view
                 .read(cx)
                 .display_path()

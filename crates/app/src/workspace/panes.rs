@@ -63,14 +63,7 @@ impl Workspace {
         })(&tab.grid, pane) else {
             return;
         };
-        let mut fresh = self.make_pane(path, None, Instant::now(), window, cx);
-        let tab = &mut self.tabs[tab_ix];
-        // A lone pane is the locked tab itself; sides split off before stay as free as they were
-        // (up to four panes, not Arke's two).
-        if tab.panes.len() == 1 {
-            tab.hold_all();
-        }
-        fresh.free = tab.pinned;
+        let fresh = self.make_pane(path, None, Instant::now(), window, cx);
         if !below {
             self.split_cue.0 = Some(fresh.view.entity_id());
             self.split_cue.1.fire();
@@ -222,7 +215,7 @@ impl Workspace {
             .collect();
         let last = tab.panes.len() - 1;
         let active_pane = tab.active_pane;
-        let synced = pair && tab.synced && !tab.pinned;
+        let synced = pair && tab.synced;
         let comparing = pair && tab.compare.is_some();
         for (i, pane) in tab.panes.iter().enumerate() {
             let (column, _) = super::grid::slot(&heights, i);
@@ -231,7 +224,7 @@ impl Workspace {
                 active: i == active_pane,
                 peer: if pair { paths[1 - i].clone() } else { None },
                 synced,
-                syncable: pair && !tab.pinned,
+                syncable: pair,
                 comparing,
                 pair_toggles: pair && i == last,
                 is_pair: pair,

@@ -65,7 +65,6 @@ impl Render for Workspace {
             s.pin_target.update(window, cx);
         });
         self.tab_layout.borrow_mut().clear();
-        self.sync_locks(cx);
         self.sync_panes(cx);
         self.settings_follow_navigation(cx);
         self.manager_follow_navigation(cx);

@@ -3041,11 +3041,6 @@ impl Explorer {
         } else if dir == shown {
             self.create_new(kind, None, cx);
             return;
-        } else if self.keeps_folder() {
-            // A pinned tab keeps its folder: the item is made in a tab on `dir` instead.
-            let dir = arke_core::remote::canonical(dir.to_path_buf());
-            cx.emit(super::ExplorerEvent::LockedNewItem { dir, kind });
-            return;
         } else {
             let dir = arke_core::remote::canonical(dir.to_path_buf());
             self.navigate(dir.clone(), arke_core::NavKind::New, cx);
@@ -3055,29 +3050,6 @@ impl Explorer {
                 row: None,
             });
         }
-        self.poll_pending_create(cx);
-    }
-
-    /// Makes a new item in `dir` once this pane shows it listed (a pinned tab asked a tab on
-    /// `dir` to make it, see [`super::ExplorerEvent::LockedNewItem`]).
-    pub(crate) fn create_on_arrival(
-        &mut self,
-        kind: NewItem,
-        dir: PathBuf,
-        cx: &mut Context<Self>,
-    ) {
-        if !self
-            .display_path()
-            .is_some_and(|here| super::same_folder(here, &dir))
-        {
-            return;
-        }
-        let dir = self.display_path().map_or(dir, Path::to_path_buf);
-        self.awaited.create = Some(PendingCreate {
-            kind,
-            dir,
-            row: None,
-        });
         self.poll_pending_create(cx);
     }
 

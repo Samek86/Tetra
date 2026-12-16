@@ -555,7 +555,7 @@ impl Workspace {
     }
 
     /// A folder typed or picked in Home's path bar (#479): it opens as a folder picked on Home
-    /// does (in this tab, or beside a pinned one). Home already gone: the pane just goes there.
+    /// does, in this tab. Home already gone: the pane just goes there.
     pub(super) fn path_from_home(
         &mut self,
         source: &Entity<crate::explorer::Explorer>,
@@ -571,9 +571,9 @@ impl Workspace {
         }
     }
 
-    /// A folder picked on Home that doesn't open under it: in a pinned tab, which keeps Home, it
-    /// opens in a new tab; on Home in a tab of its own (Ctrl+T), a tab already showing it comes
-    /// forward and the Home tab closes (one tab per folder). Returns whether it was handled.
+    /// A folder picked on Home that doesn't open under it: on Home in a tab of its own (Ctrl+T),
+    /// a tab already showing it comes forward and the Home tab closes (one tab per folder).
+    /// Returns whether it was handled.
     fn home_opens_elsewhere(
         &mut self,
         event: &HomeEvent,
@@ -601,23 +601,19 @@ impl Workspace {
                 return false;
             }
         };
-        if self.active_pinned_elsewhere(&folder, cx) {
-            self.open_child_tab(self.active, folder.clone(), true, window, cx);
-        } else {
-            let own_tab = self.home_here().is_some_and(|p| p.owner.own_tab());
-            let Some(view) = self
-                .tab_showing(&folder, cx)
-                .filter(|&(tab, _)| own_tab && tab != self.active && Self::one_tab_per_folder(cx))
-                .map(|(tab, pane)| self.tabs[tab].panes[pane].view.clone())
-            else {
-                return false;
-            };
-            if let Some(page) = self.take_home_here() {
-                self.dismiss_page(&page.owner, window, cx);
-            }
-            if let Some((tab, pane)) = self.locate(&view) {
-                self.activate_pane(tab, pane, window, cx);
-            }
+        let own_tab = self.home_here().is_some_and(|p| p.owner.own_tab());
+        let Some(view) = self
+            .tab_showing(&folder, cx)
+            .filter(|&(tab, _)| own_tab && tab != self.active && Self::one_tab_per_folder(cx))
+            .map(|(tab, pane)| self.tabs[tab].panes[pane].view.clone())
+        else {
+            return false;
+        };
+        if let Some(page) = self.take_home_here() {
+            self.dismiss_page(&page.owner, window, cx);
+        }
+        if let Some((tab, pane)) = self.locate(&view) {
+            self.activate_pane(tab, pane, window, cx);
         }
         if !select.is_empty() {
             self.active_view()

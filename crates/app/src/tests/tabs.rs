@@ -2598,7 +2598,7 @@ fn history_menu_is_empty_without_history_and_capped(cx: &mut TestAppContext) {
     assert!(hidden(cx));
 }
 
-// --- Tab behaviors: pinned tabs keep their folder, one tab per folder, Ctrl+T (#90) ---
+// --- Tab behaviors: locked tabs, one tab per folder, Ctrl+T (#90) ---
 
 fn tab_count(ws: &Entity<Workspace>, cx: &mut VisualTestContext) -> usize {
     ws.update(cx, |ws, _| ws.tab_views().count())
@@ -2606,7 +2606,7 @@ fn tab_count(ws: &Entity<Workspace>, cx: &mut VisualTestContext) -> usize {
 
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
-fn a_pinned_tab_opens_other_folders_in_a_new_tab(cx: &mut TestAppContext) {
+fn a_locked_tab_navigates_in_place(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\p", vec![dir("sub")]);
     fs.insert_many(r"C:\p\sub", 2);
@@ -2619,61 +2619,23 @@ fn a_pinned_tab_opens_other_folders_in_a_new_tab(cx: &mut TestAppContext) {
     ws.update(cx, |ws, cx| ws.toggle_pin(0, cx));
     cx.run_until_parked();
 
-    // Enter on a subfolder: it opens in a new tab beside the pinned one, which stays.
+    // The lock only keeps the tab from closing: Enter on a subfolder moves this tab.
     cx.simulate_keystrokes("down enter");
-    cx.run_until_parked();
-    let sub = ws.update(cx, |ws, _| ws.active_view().clone());
-    wait_until(cx, &sub, "sub", loaded(r"C:\p\sub"));
-    ws.update(cx, |ws, cx| {
-        assert_eq!(tab_paths(ws, cx), [Some(p(r"C:\p")), Some(p(r"C:\p\sub"))]);
-        assert_eq!(pinned_tabs(ws, cx), [true, false]);
-        assert_eq!(ws.active, 1);
-    });
+    wait_until(cx, &pinned, "sub", loaded(r"C:\p\sub"));
+    assert_eq!(tab_count(&ws, cx), 1);
+    assert_eq!(ws.update(cx, |ws, cx| pinned_tabs(ws, cx)), [true]);
 
-    // Back from there returns to the pinned tab; its own history stays put (no tab per step).
+    // Back and its history menu work too.
+    assert!(pinned.update(cx, |e, _| e.can_go(true)));
     cx.simulate_keystrokes("alt-left");
-    cx.run_until_parked();
-    assert_eq!(active(&ws, cx), 0);
-    assert!(
-        !pinned.update(cx, |e, _| e.can_go(true)),
-        "back is off in a pinned tab"
-    );
-    assert_eq!(
-        open_history_menu(&ws, &pinned, cx, true),
-        None,
-        "and so is its history menu"
-    );
-    cx.simulate_keystrokes("alt-left");
-    cx.run_until_parked();
-    assert_eq!(tab_count(&ws, cx), 2);
-    assert_eq!(
-        pinned.update(cx, |e, _| e.current_path().map(Path::to_path_buf)),
-        Some(p(r"C:\p"))
-    );
+    wait_until(cx, &pinned, "back to p", loaded(r"C:\p"));
+    assert_eq!(tab_count(&ws, cx), 1);
 
-    // A new tab the first time, the tab already on it the second (another spelling of the folder).
+    // And so does navigating anywhere else, still locked.
     pinned.update(cx, |e, cx| e.navigate(p(r"C:\other"), NavKind::New, cx));
-    cx.run_until_parked();
-    assert_eq!(tab_count(&ws, cx), 3);
-    ws.update_in(cx, |ws, window, cx| ws.activate(0, window, cx));
-    pinned.update(cx, |e, cx| e.navigate(p(r"C:\Other\"), NavKind::New, cx));
-    cx.run_until_parked();
-    ws.update(cx, |ws, cx| {
-        assert_eq!(tab_paths(ws, cx).len(), 3);
-        assert_eq!(tab_paths(ws, cx)[ws.active], Some(p(r"C:\other")));
-        assert_eq!(
-            tab_paths(ws, cx)[0],
-            Some(p(r"C:\p")),
-            "the pinned tab stayed"
-        );
-    });
-
-    // Unpinned, the tab browses again.
-    ws.update(cx, |ws, cx| ws.toggle_pin(0, cx));
-    cx.run_until_parked();
-    pinned.update(cx, |e, cx| e.navigate(p(r"C:\p\sub"), NavKind::New, cx));
-    wait_until(cx, &pinned, "sub in place", loaded(r"C:\p\sub"));
-    assert_eq!(tab_count(&ws, cx), 3);
+    wait_until(cx, &pinned, "other in place", loaded(r"C:\other"));
+    assert_eq!(tab_count(&ws, cx), 1);
+    assert_eq!(ws.update(cx, |ws, cx| pinned_tabs(ws, cx)), [true]);
 }
 
 /// A favorite's menu opens its folder in a window of its own or in a split pane (#940, #1024).
@@ -3298,17 +3260,16 @@ fn a_pinned_tab_on_a_missing_folder_can_be_pointed_elsewhere(cx: &mut TestAppCon
     assert_eq!(tab_count(&ws, cx), 1);
     assert_eq!(ws.update(cx, |ws, cx| pinned_tabs(ws, cx)), [true]);
 
-    // Shown again, it keeps its folder.
+    // Shown again, it still navigates in place: the lock only stops closing.
     view.update(cx, |e, cx| e.navigate(p(r"C:\third"), NavKind::New, cx));
-    cx.run_until_parked();
-    assert_eq!(tab_count(&ws, cx), 2);
-    assert_eq!(at(&view, cx), Some(p(r"C:\other")));
+    wait_until(cx, &view, "third in place", loaded(r"C:\third"));
+    assert_eq!(tab_count(&ws, cx), 1);
 }
 
-/// "New folder in" on a subfolder of a pinned tab makes it in a tab on that subfolder.
+/// "New folder in" on a subfolder of a locked tab opens that subfolder in place and makes it there.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
-fn new_folder_in_a_subfolder_of_a_pinned_tab(cx: &mut TestAppContext) {
+fn new_folder_in_a_subfolder_of_a_locked_tab(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\p", vec![dir("sub")]);
     fs.insert_many(r"C:\p\sub", 1);
@@ -3331,15 +3292,15 @@ fn new_folder_in_a_subfolder_of_a_pinned_tab(cx: &mut TestAppContext) {
             name: t!("ops.new_folder_name").into_owned(),
         }]
     );
-    assert_eq!(at(&pinned, cx), Some(p(r"C:\p")));
-    assert_eq!(tab_count(&ws, cx), 2);
+    assert_eq!(at(&pinned, cx), Some(p(r"C:\p\sub")));
+    assert_eq!(tab_count(&ws, cx), 1);
 }
 
-/// A file typed in a pinned tab's path bar opens, and shows selected in its folder: in the
-/// pinned tab when that is its folder, else in a tab on the folder (not on the file).
+/// A file typed in a locked tab's path bar opens, and shows selected in its folder, in place
+/// (not in a tab on the file).
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
-fn a_file_typed_in_a_pinned_tab_opens_without_a_duplicate_tab(cx: &mut TestAppContext) {
+fn a_file_typed_in_a_locked_tab_opens_without_a_duplicate_tab(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\p", vec![file("a.txt", 1), file("notes.txt", 1)]);
     fs.insert_dir(r"C:\q", vec![file("x.txt", 1), file("y.txt", 1)]);
@@ -3364,22 +3325,15 @@ fn a_file_typed_in_a_pinned_tab_opens_without_a_duplicate_tab(cx: &mut TestAppCo
     cx.simulate_input(r"C:\q\y.txt");
     cx.simulate_keystrokes("enter");
     wait_shell_in(cx, "opened", || shell.opened.lock().len() == 2);
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while tab_count(&ws, cx) < 2 {
-        assert!(Instant::now() < deadline, "no tab opened");
-        cx.run_until_parked();
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    let q = ws.update(cx, |ws, _| ws.active_view().clone());
-    wait_until(cx, &q, "q with y selected", |e| {
+    wait_until(cx, &pinned, "q with y selected", |e| {
         loaded(r"C:\q")(e) && selected_name(e).as_deref() == Some("y.txt")
     });
-    assert_eq!(at(&pinned, cx), Some(p(r"C:\p")));
+    assert_eq!(tab_count(&ws, cx), 1);
 }
 
-/// Dragging over a pinned tab's targets starts no countdown (there's nowhere it could go).
+/// Dragging over a locked tab's targets starts the countdown as usual.
 #[gpui::test]
-fn no_spring_countdown_over_a_pinned_tab(cx: &mut TestAppContext) {
+fn spring_countdown_over_a_locked_tab(cx: &mut TestAppContext) {
     let (ws, cx) = setup_workspace(cx, folders(&[r"C:\p", r"C:\p\sub"]), r"C:\p");
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "p", loaded(r"C:\p"));
@@ -3402,7 +3356,7 @@ fn no_spring_countdown_over_a_pinned_tab(cx: &mut TestAppContext) {
     assert_eq!(hover(cx, false), None);
     ws.update(cx, |ws, cx| ws.toggle_pin(0, cx));
     cx.run_until_parked();
-    assert_eq!(hover(cx, true), None);
+    assert_eq!(hover(cx, true).as_deref(), Some("crumb:test"));
 }
 
 /// Middle click on a folder already open in a tab: that tab flashes instead of nothing
@@ -3435,10 +3389,10 @@ fn a_folder_already_open_flashes_its_tab(cx: &mut TestAppContext) {
     assert_ne!(ws.update(cx, |ws, _| ws.tab_flash_for_test(1)), flash);
 }
 
-/// A pinned split tab keeps both folders: a move on either side opens a new tab, and
-/// synchronized browsing can't be turned on there.
+/// A locked split tab navigates each side in place, and synchronized browsing can be
+/// turned on there.
 #[gpui::test]
-fn a_pinned_split_tab_keeps_both_sides(cx: &mut TestAppContext) {
+fn a_locked_split_tab_navigates_each_side(cx: &mut TestAppContext) {
     let fs = folders(&[r"C:\l", r"C:\l\sub", r"C:\r", r"C:\r\sub"]);
     let (ws, cx) = setup_workspace(cx, fs, r"C:\l");
     let first = ws.update(cx, |ws, _| ws.active_view().clone());
@@ -3448,23 +3402,23 @@ fn a_pinned_split_tab_keeps_both_sides(cx: &mut TestAppContext) {
     cx.run_until_parked();
     cx.dispatch_action(ToggleSyncBrowsing);
     cx.run_until_parked();
+    assert_eq!(ws.update(cx, |ws, cx| synced_tabs(ws, cx)), [true]);
+    cx.dispatch_action(ToggleSyncBrowsing);
+    cx.run_until_parked();
     assert_eq!(ws.update(cx, |ws, cx| synced_tabs(ws, cx)), [false]);
 
+    // Only the pane that moves, moves: no new tab (the reported bug).
     right.update(cx, |e, cx| e.navigate(p(r"C:\r\sub"), NavKind::New, cx));
-    cx.run_until_parked();
-    let new = ws.update(cx, |ws, _| ws.active_view().clone());
-    wait_until(cx, &new, r"r\sub in a new tab", loaded(r"C:\r\sub"));
-    assert_eq!(tab_count(&ws, cx), 2);
+    wait_until(cx, &right, r"r\sub in place", loaded(r"C:\r\sub"));
+    assert_eq!(tab_count(&ws, cx), 1);
     assert_eq!(at(&left, cx), Some(p(r"C:\l")));
-    assert_eq!(at(&right, cx), Some(p(r"C:\r")));
 }
 
-/// A pinned tab split afterwards: the new side opens on the pinned folder and browses like any
-/// other, also to a folder another tab shows; the first side keeps the pinned folder. Pinned anew,
-/// both keep theirs (#1366).
+/// A locked tab split afterwards: both sides open on the same folder and each browses in
+/// place, also to a folder another tab shows (#1366).
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
-fn the_side_a_pinned_tab_is_split_into_goes_anywhere(cx: &mut TestAppContext) {
+fn both_sides_of_a_locked_split_tab_go_anywhere(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\home", vec![dir("videos"), dir("downloads")]);
     fs.insert_many(r"C:\home\videos", 1);
@@ -3506,29 +3460,9 @@ fn the_side_a_pinned_tab_is_split_into_goes_anywhere(cx: &mut TestAppContext) {
         );
         assert_eq!(ws.active, 0);
     });
-    cx.dispatch_action(ToggleSyncBrowsing);
-    cx.run_until_parked();
-    assert_eq!(
-        ws.update(cx, |ws, cx| synced_tabs(ws, cx)),
-        [false, false],
-        "still no synchronized browsing in a pinned tab"
-    );
-
-    // The first side stays.
+    // The first side moves in place too.
     left.update(cx, |e, cx| e.navigate(p(r"C:\home"), NavKind::New, cx));
-    cx.run_until_parked();
-    assert_eq!(at(&left, cx), Some(p(r"C:\home\videos")));
-
-    // Unpinned and pinned again, the pin is for both as they are now.
-    ws.update(cx, |ws, cx| {
-        ws.toggle_pin(0, cx);
-        ws.toggle_pin(0, cx);
-    });
-    cx.run_until_parked();
-    right.update(cx, |e, cx| {
-        e.navigate(p(r"C:\home\videos"), NavKind::New, cx);
-    });
-    cx.run_until_parked();
+    wait_until(cx, &left, "left up in place", loaded(r"C:\home"));
     assert_eq!(at(&right, cx), Some(p(r"C:\home")));
 }
 
@@ -3571,11 +3505,11 @@ fn a_pinned_tab_dragged_into_a_split_stays_pinned(cx: &mut TestAppContext) {
     });
 }
 
-/// Home or Settings over a pinned tab: a folder chosen from Home or the sidebar opens in a new
-/// tab and the pinned one keeps its folder.
+/// Home or Settings over a locked tab: a folder chosen from Home or the sidebar opens in
+/// place, as in any tab.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
-fn a_page_over_a_pinned_tab_opens_folders_beside_it(cx: &mut TestAppContext) {
+fn a_page_over_a_locked_tab_opens_folders_in_place(cx: &mut TestAppContext) {
     let fs = folders(&[r"C:\p", r"C:\other", r"C:\third"]);
     let (ws, cx) = setup_workspace(cx, fs, r"C:\p");
     let pinned = ws.update(cx, |ws, _| ws.active_view().clone());
@@ -3586,8 +3520,8 @@ fn a_page_over_a_pinned_tab_opens_folders_beside_it(cx: &mut TestAppContext) {
     open_home(cx, false);
     open_from_home(cx, &p(r"C:\other"));
     cx.run_until_parked();
-    assert_eq!(tab_count(&ws, cx), 2);
-    assert_eq!(at(&pinned, cx), Some(p(r"C:\p")));
+    assert_eq!(tab_count(&ws, cx), 1);
+    assert_eq!(at(&pinned, cx), Some(p(r"C:\other")));
 
     ws.update_in(cx, |ws, window, cx| ws.activate(0, window, cx));
     // The tile lives in the places column, which vertical tabs replace with the tab list.
@@ -3597,17 +3531,14 @@ fn a_page_over_a_pinned_tab_opens_folders_beside_it(cx: &mut TestAppContext) {
     click_tile(cx, "third", gpui::Modifiers::none());
     cx.run_until_parked();
     ws.update(cx, |ws, cx| {
-        assert_eq!(
-            tab_paths(ws, cx),
-            [Some(p(r"C:\p")), Some(p(r"C:\other")), Some(p(r"C:\third"))]
-        );
+        assert_eq!(tab_paths(ws, cx), [Some(p(r"C:\third"))]);
     });
 }
 
-/// Up from a pinned tab opens the parent in a new tab with the folder it came from selected.
+/// Up from a locked tab opens the parent in place with the folder it came from selected.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
-fn up_from_a_pinned_tab_selects_where_it_came_from(cx: &mut TestAppContext) {
+fn up_from_a_locked_tab_selects_where_it_came_from(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\p", vec![dir("a"), dir("sub"), dir("z")]);
     fs.insert_many(r"C:\p\sub", 1);
@@ -3618,14 +3549,13 @@ fn up_from_a_pinned_tab_selects_where_it_came_from(cx: &mut TestAppContext) {
     cx.run_until_parked();
     cx.simulate_keystrokes("alt-up");
     cx.run_until_parked();
-    let up = ws.update(cx, |ws, _| ws.active_view().clone());
-    wait_until(cx, &up, "p with sub selected", |e| {
+    wait_until(cx, &pinned, "p with sub selected", |e| {
         loaded(r"C:\p")(e) && selected_name(e).as_deref() == Some("sub")
     });
-    assert_eq!(at(&pinned, cx), Some(p(r"C:\p\sub")));
+    assert_eq!(tab_count(&ws, cx), 1);
 }
 
-/// Pins brought back by a session or by Ctrl+Shift+T keep their folders too.
+/// Locks brought back by a session or by Ctrl+Shift+T stay locked.
 #[gpui::test]
 fn restored_pinned_tabs_are_locked(cx: &mut TestAppContext) {
     use crate::settings::{Session, SessionTab};
@@ -3679,22 +3609,14 @@ fn restored_pinned_tabs_are_locked(cx: &mut TestAppContext) {
         )
     });
     cx.run_until_parked();
-    let locks = |cx: &mut VisualTestContext| {
-        ws.update(cx, |ws, cx| {
-            ws.tab_views()
-                .map(|v| v.read(cx).locked)
-                .collect::<Vec<_>>()
-        })
-    };
-    assert_eq!(locks(cx), [true, false]);
+    assert_eq!(ws.update(cx, |ws, cx| pinned_tabs(ws, cx)), [true, false]);
 
     ws.update_in(cx, |ws, window, cx| ws.close_tab(0, window, cx));
     cx.run_until_parked();
-    assert_eq!(locks(cx), [false]);
+    assert_eq!(ws.update(cx, |ws, cx| pinned_tabs(ws, cx)), [false]);
     cx.simulate_keystrokes("ctrl-shift-t");
     cx.run_until_parked();
     assert_eq!(ws.update(cx, |ws, cx| pinned_tabs(ws, cx)), [true, false]);
-    assert_eq!(locks(cx), [true, false]);
 }
 
 /// The back and forward buttons name the folder they go to, and follow the history; a button
