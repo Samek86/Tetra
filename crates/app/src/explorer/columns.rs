@@ -412,6 +412,10 @@ impl Explorer {
                 let name: Arc<str> = Arc::clone(&entry.name);
                 let parent = dir.clone();
                 let drop_to = is_dir.then(|| path.clone());
+                // Through a shortcut, into the folder it leads to (#1786).
+                let shortcut = (!is_dir)
+                    .then(|| DropPlace::shortcut(&path, Some(&dir), Self::drop_tab(cx)))
+                    .flatten();
                 div()
                     .id(("parent-col", ix))
                     .debug_selector(move || format!("parent-row-{ix}"))
@@ -446,6 +450,9 @@ impl Explorer {
                     ))
                     .child(div().flex_1().min_w_0().truncate().child(decor.name()))
                     .when(is_dir, |d| d.child(chevron()))
+                    .when_some(shortcut, |d, place| {
+                        d.drop_target(place)
+                    })
                     // A folder here takes drops like a folder row in the list.
                     .when_some(drop_to, |d, dest| accept_drops(d, dest, Role::Column, true, &me))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
