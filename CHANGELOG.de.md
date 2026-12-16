@@ -2,6 +2,15 @@
 
 Wird von `cargo xtask version` aus den Dateien in `.changeset/` erzeugt. Die englische Fassung ist [CHANGELOG.md](CHANGELOG.md).
 
+## 0.2.1 (2026-12-16)
+
+### Fehlerbehebungen
+
+- Die Korrekturen aus Arke v0.13.1 und v0.13.2 sind enthalten: viele Behebungen zu Datenverlust, Abstürzen und Menüs, mehrere Ordner lassen sich aus ihrem Menü in Tabs oder Fenstern öffnen, und Screenreader lesen Listen Zeilen vollständiger. Mit der Favoritenleiste rechts sitzt das Update-Abzeichen nun links vom Suchfeld, statt die Fensterknöpfe zu verschieben
+- Home zeigt nun auch die Bereiche Schnellzugriff und Dieser PC, wie die Favoritenleiste
+- Ein gesperrter Tab bleibt jetzt nur noch offen: Er hält seinen Ordner nicht mehr fest, sodass der Wechsel in den übergeordneten Ordner, Zurück und Vorwärts und jede andere Navigation an Ort und Stelle geschehen statt in einem neuen Tab
+- Im Schnellzugriff des Explorers angeheftete Ordner werden nicht mehr in die Favoriten kopiert, wo sie neben dem Bereich Schnellzugriff doppelt erschienen; vorhandene Kopien werden entfernt, Gruppen und selbst hinzugefügte Favoriten bleiben
+
 ## 0.2.0 (2026-12-15)
 
 ### Neue Funktionen

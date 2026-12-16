@@ -2,6 +2,15 @@
 
 Generado por `cargo xtask version` a partir de los archivos de `.changeset/`. La versión en inglés es [CHANGELOG.md](CHANGELOG.md).
 
+## 0.2.1 (2026-12-16)
+
+### Correcciones
+
+- Se incorporaron las correcciones de Arke v0.13.1 y v0.13.2: muchas correcciones de pérdida de datos, bloqueos y menús, varias carpetas se abren en pestañas o ventanas desde su menú, y los lectores de pantalla leen las filas de forma más completa. Con la barra de favoritos a la derecha, la insignia de actualización aparece a la izquierda del buscador en lugar de desplazar los botones de la ventana
+- Inicio ahora también muestra las secciones Acceso rápido y Este equipo, como la barra de favoritos
+- Una pestaña bloqueada ahora solo se mantiene abierta: ya no conserva su carpeta, así que subir a la carpeta principal, atrás y adelante y cualquier otra navegación ocurren en el sitio en vez de abrir una pestaña nueva
+- Las carpetas fijadas al Acceso rápido del Explorador ya no se copian a tus favoritos, donde aparecían dos veces junto a la sección Acceso rápido; las copias ya existentes se eliminan, y los grupos y los favoritos que añadiste tú se quedan
+
 ## 0.2.0 (2026-12-15)
 
 ### Funciones nuevas

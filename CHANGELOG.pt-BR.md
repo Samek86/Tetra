@@ -2,6 +2,15 @@
 
 Gerado por `cargo xtask version` a partir dos arquivos em `.changeset/`. A versão em inglês é [CHANGELOG.md](CHANGELOG.md).
 
+## 0.2.1 (2026-12-16)
+
+### Correções
+
+- As correções do Arke v0.13.1 e v0.13.2 foram incorporadas: muitas correções de perda de dados, travamentos e menus, várias pastas abrem em guias ou janelas pelo menu, e leitores de tela leem as linhas de forma mais completa. Com a barra de favoritos à direita, o selo de atualização fica à esquerda da caixa de busca, sem empurrar os botões da janela
+- A página inicial agora também mostra as seções Acesso rápido e Este computador, como a barra de favoritos
+- Uma guia bloqueada agora apenas permanece aberta: ela não mantém mais sua pasta, então subir para a pasta pai, voltar e avançar e qualquer outra navegação acontecem no lugar, em vez de abrir uma nova guia
+- As pastas fixadas no Acesso rápido do Explorador de Arquivos não são mais copiadas para os seus favoritos, onde apareciam duas vezes ao lado da seção Acesso rápido; as cópias já existentes são removidas, e os grupos e favoritos que você mesmo adicionou permanecem
+
 ## 0.2.0 (2026-12-15)
 
 ### Novos recursos

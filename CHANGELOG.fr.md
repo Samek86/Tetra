@@ -2,6 +2,15 @@
 
 Généré par `cargo xtask version` à partir des fichiers de `.changeset/`. La version anglaise est [CHANGELOG.md](CHANGELOG.md).
 
+## 0.2.1 (2026-12-16)
+
+### Corrections
+
+- Les correctifs d'Arke v0.13.1 et v0.13.2 sont intégrés : de nombreuses corrections de perte de données, de plantages et de menus, plusieurs dossiers s'ouvrent en onglets ou en fenêtres depuis leur menu, et les lecteurs d'écran lisent les lignes plus complètement. Avec la barre de favoris à droite, le badge de mise à jour se place à gauche du champ de recherche au lieu de pousser les boutons de la fenêtre
+- L'accueil affiche désormais aussi les sections Accès rapide et Ce PC, comme la barre de favoris
+- Un onglet verrouillé reste désormais simplement ouvert : il ne conserve plus son dossier, donc monter au dossier parent, précédent et suivant et toute autre navigation se font sur place au lieu d'ouvrir un nouvel onglet
+- Les dossiers épinglés à l'Accès rapide de l'Explorateur ne sont plus copiés dans vos favoris, où ils apparaissaient en double à côté de la section Accès rapide ; les copies déjà présentes sont retirées, les groupes et les favoris que vous avez ajoutés vous-même restent
+
 ## 0.2.0 (2026-12-15)
 
 ### Nouvelles fonctionnalités
