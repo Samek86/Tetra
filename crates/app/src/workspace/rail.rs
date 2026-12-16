@@ -485,11 +485,17 @@ impl Sidebar {
             },
         );
         here.retain(|(item, _)| *item != crate::layout::Item::EditLayout);
-        if editing { here } else { Self::fitting(here) }
+        let logo = !Workspace::bookmarks_tree_left(cx);
+        if editing {
+            here
+        } else {
+            Self::fitting(here, logo)
+        }
     }
 
-    /// The full sidebar's title segment: back, forward and refresh for the active pane, then
-    /// window drag area and the sidebar's button.
+    /// The full sidebar's title segment: the Tetra brand (unless it already starts the title
+    /// row over the left-hand bookmarks tree), then back, forward and refresh for the active
+    /// pane, window drag area and the sidebar's button.
     pub(super) fn render_brand_row(&self, cx: &App) -> Option<gpui::Div> {
         use crate::explorer::{GoForward, Refresh, ghost_button, ghost_button_signal};
         let view = self.props.view.clone()?;
@@ -505,6 +511,7 @@ impl Sidebar {
         let props = &self.props;
         let (back_tip, forward_tip) = props.nav_tips.clone();
         let editing = marks::on();
+        let logo = !Workspace::bookmarks_tree_left(cx);
         let here = Self::brand_row_items(editing, cx);
         // Where the layout editor finds the group's buttons and the row (`layout/marks.rs`).
         let mark = |item| marks::mark(div(), Mark::Item(item));
@@ -552,10 +559,10 @@ impl Sidebar {
                 .when(toggle_hidden, |d| d.opacity(0.35))
                 .child(toggle)
         });
-        // Nothing left in the row (every button hidden or in the panes' bars, and the sidebar
-        // button too): it isn't drawn, so no empty strip stays above the sections (#937). The
-        // window is still moved by the panes' bars.
-        if buttons.is_empty() && toggle.is_none() {
+        // Nothing left in the row but the brand (every button hidden or in the panes' bars,
+        // and the sidebar button too): it isn't drawn, so no empty strip stays above the
+        // sections (#937). The window is still moved by the panes' bars.
+        if buttons.is_empty() && toggle.is_none() && !logo {
             return None;
         }
         Some(
@@ -566,7 +573,17 @@ impl Sidebar {
                 .flex()
                 .items_center()
                 .gap(theme::s_2())
-                .pl(theme::s_12())
+                .when(logo, |d| {
+                    d.pl(theme::s_12()).child(
+                        super::drag_area_quiet("brand-mark", self.workspace.clone())
+                            .debug_selector(|| "brand-mark".to_owned())
+                            .h_full()
+                            .flex()
+                            .items_center()
+                            .child(crate::brand::title_brand()),
+                    )
+                })
+                .when(!logo, |d| d.pl(theme::s_12()))
                 .children(buttons)
                 .child(
                     super::drag_area_quiet("brand", self.workspace.clone())
@@ -581,10 +598,19 @@ impl Sidebar {
     /// The buttons of the sidebar's title segment a narrow sidebar has room for, beside the
     /// sidebar's own button, which they pushed out over the tabs (#985). The layout editor's
     /// goes first (it is in the menus too), then Refresh (F5), then Forward.
-    fn fitting(mut here: Vec<(crate::layout::Item, bool)>) -> Vec<(crate::layout::Item, bool)> {
+    fn fitting(
+        mut here: Vec<(crate::layout::Item, bool)>,
+        logo: bool,
+    ) -> Vec<(crate::layout::Item, bool)> {
         use crate::layout::Item;
+        // The brand: the 24 px mark, its gap and the name, plus the row gap after it.
+        let brand = if logo {
+            theme::scaled_px(24.) + theme::s_8() + theme::scaled_px(40.) + theme::s_2()
+        } else {
+            px(0.)
+        };
         let toggle = theme::s_2() + theme::h_ctl() + theme::s_8();
-        let room = theme::sidebar_full_width() - theme::s_12() - toggle;
+        let room = theme::sidebar_full_width() - theme::s_12() - brand - toggle;
         let button = theme::h_ctl() + theme::s_2();
         for item in [Item::EditLayout, Item::Refresh, Item::Forward] {
             if button * here.len() as f32 <= room {

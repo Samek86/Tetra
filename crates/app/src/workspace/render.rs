@@ -617,9 +617,9 @@ impl Workspace {
             .into_any_element()
     }
 
-    /// The title row's segment over the left-hand favorites tree: one quiet drag area, as
-    /// wide as the tree under it. Dragging it moves the window, and a right click opens
-    /// nothing.
+    /// The title row's segment over the left-hand favorites tree: the Tetra brand in one
+    /// quiet drag area with the empty room beside it. Dragging it moves the window, and a
+    /// right click opens nothing.
     fn title_logo_segment(cx: &mut Context<Self>) -> AnyElement {
         div()
             .id("bookmarks-title-left")
@@ -634,7 +634,11 @@ impl Workspace {
                     .debug_selector(|| "title-logo".to_owned())
                     .flex_1()
                     .min_w_0()
-                    .h_full(),
+                    .h_full()
+                    .flex()
+                    .items_center()
+                    .pl(theme::s_12())
+                    .child(crate::brand::title_brand()),
             )
             .into_any_element()
     }

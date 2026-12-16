@@ -54,13 +54,14 @@ fn assert_title_row(cx: &mut VisualTestContext) -> Bounds<Pixels> {
     title
 }
 
-fn no_logo(cx: &mut VisualTestContext) {
-    for selector in [
-        "tabs-header-logo",
-        "title-logo-mark",
-        "brand-mark",
-        "tab-column-collapse",
-    ] {
+/// The Tetra brand sits at the title row's top-left, and the tab column has no collapse
+/// button.
+fn brand_at_top_left(cx: &mut VisualTestContext) {
+    let mark = bounds(cx, "title-logo-mark");
+    assert!(mark.left() < px(60.), "mark at the top-left: {mark:?}");
+    assert!(mark.top() < px(48.), "mark in the title row: {mark:?}");
+    near(mark.size.width, px(24.), "mark is 24 px");
+    for selector in ["tabs-header-logo", "tab-column-collapse"] {
         assert!(
             cx.debug_bounds(selector).is_none(),
             "{selector} is not drawn"
@@ -86,7 +87,7 @@ fn assert_first_tab_level(cx: &mut VisualTestContext, title: Bounds<Pixels>) {
 }
 
 #[gpui::test]
-fn the_left_bookmarks_tree_title_has_no_logo(cx: &mut TestAppContext) {
+fn the_left_bookmarks_tree_title_has_the_brand(cx: &mut TestAppContext) {
     let cx = open(cx);
     change(cx, |s| {
         s.show_bookmarks_bar = true;
@@ -109,7 +110,7 @@ fn the_left_bookmarks_tree_title_has_no_logo(cx: &mut TestAppContext) {
         drag.top() >= title.top() && drag.bottom() <= title.bottom(),
         "drag area in the title row: {drag:?} in {title:?}"
     );
-    no_logo(cx);
+    brand_at_top_left(cx);
 
     let column = bounds(cx, "tab-column");
     near(column.left(), tree.right(), "tab column right of the tree");
@@ -147,7 +148,7 @@ fn the_window_buttons_sit_over_the_right_bookmarks_tree(cx: &mut TestAppContext)
         px(1400. - 8.),
         "close button at the window edge, past the end gap",
     );
-    no_logo(cx);
+    brand_at_top_left(cx);
     assert_first_tab_level(cx, title);
 }
 
@@ -173,7 +174,7 @@ fn the_top_bookmarks_bar_keeps_the_title_row(cx: &mut TestAppContext) {
         drag.left() >= column.left() && drag.right() <= column.right(),
         "heading drag over the tab column: {drag:?} in {column:?}"
     );
-    no_logo(cx);
+    brand_at_top_left(cx);
     near(
         bounds(cx, "win-close").right(),
         px(1400. - 8.),
@@ -202,7 +203,7 @@ fn dragging_the_empty_title_area_moves_the_window_in_every_bookmarks_placement(
             s.bookmarks_bar_place = place;
             s.bookmarks_bar_width = 300.;
         });
-        no_logo(cx);
+        brand_at_top_left(cx);
         let area = bounds(cx, selector);
         let at = area.center();
         let before = cx.window_moves();
@@ -226,13 +227,13 @@ fn dragging_the_empty_title_area_moves_the_window_in_every_bookmarks_placement(
     }
 }
 
-/// The full sidebar's title row keeps back, forward, refresh and the sidebar button, and
-/// draws no Tetra mark.
+/// The full sidebar's title row starts with the Tetra brand and keeps back, forward,
+/// refresh and the sidebar button.
 #[gpui::test]
-fn the_sidebar_brand_row_has_no_logo(cx: &mut TestAppContext) {
+fn the_sidebar_brand_row_has_the_brand(cx: &mut TestAppContext) {
     let cx = open(cx);
     places_sidebar(cx);
-    no_logo(cx);
+    brand_at_top_left(cx);
     for selector in ["back", "forward", "refresh", "sidebar-toggle"] {
         assert!(
             cx.debug_bounds(selector).is_some(),

@@ -470,13 +470,17 @@ impl Workspace {
 
     /// [`Self::window_lead`] for a view of the window other than the workspace (Settings).
     pub(super) fn window_lead_of(ws: gpui::WeakEntity<Self>) -> AnyElement {
-        // After the window's gap before the paper. Dragging it moves the window; a right
-        // click opens nothing (not a system caption).
+        // The Tetra brand after the window's gap before the paper. Dragging it moves the
+        // window; a right click opens nothing (not a system caption).
         super::drag_area_quiet("window-lead", ws)
             .debug_selector(|| "window-lead".to_owned())
             .flex_none()
             .h_full()
-            .w(theme::s_8())
+            .flex()
+            .items_center()
+            .pl(theme::s_8())
+            .pr(theme::s_8())
+            .child(crate::brand::title_brand())
             .into_any_element()
     }
 
