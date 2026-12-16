@@ -27,6 +27,7 @@ struct State {
     partial: HashMap<PathBuf, usize>,
     /// Listing fails outright.
     unreadable: HashSet<PathBuf>,
+    failing: HashMap<PathBuf, io::ErrorKind>,
     contents: HashMap<PathBuf, Vec<u8>>,
     links: HashMap<PathBuf, PathBuf>,
     watchers: Vec<(PathBuf, Weak<WatchCallback>)>,
@@ -177,6 +178,17 @@ impl FakeFs {
         self.state.lock().crashing.insert(path.into());
     }
 
+    /// Makes listing and watching `path` fail with `kind` (a drive that is offline, or that the
+    /// user may not list), until [`Self::stop_failing`].
+    pub fn fail(&self, path: impl Into<PathBuf>, kind: io::ErrorKind) {
+        self.state.lock().failing.insert(path.into(), kind);
+    }
+
+    /// `path` can be listed and watched again after [`Self::fail`].
+    pub fn stop_failing(&self, path: &Path) {
+        self.state.lock().failing.remove(path);
+    }
+
     /// Unblocks reads hung on `path` by [`Self::hang`].
     pub fn release(&self, path: &Path) {
         self.state.lock().hung.remove(path);
@@ -245,6 +257,12 @@ impl FakeFs {
             std::thread::sleep(delay);
         }
     }
+
+    /// Fails as configured by `fail`.
+    fn check_failing(&self, path: &Path) -> io::Result<()> {
+        let failing = self.state.lock().failing.get(path).copied();
+        failing.map_or(Ok(()), |kind| Err(kind.into()))
+    }
 }
 
 impl Fs for FakeFs {
@@ -304,6 +322,7 @@ impl Fs for FakeFs {
         if unreadable {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
+        self.check_failing(path)?;
         if let Some(entries) = listed {
             return Ok(Box::new(entries.into_iter().enumerate().map(
                 move |(i, entry)| {
@@ -364,6 +383,7 @@ impl Fs for FakeFs {
 
     fn watch(&self, path: &Path, on_event: WatchCallback) -> io::Result<Box<dyn Send>> {
         Self::guard("watch", path);
+        self.check_failing(path)?;
         let cb = Arc::new(on_event);
         self.state
             .lock()
