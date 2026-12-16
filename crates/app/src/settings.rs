@@ -2432,6 +2432,78 @@ impl Settings {
             }
         }
     }
+
+
+    /// Tetra renamed items: the favorites that are one of them, or inside one (in a group too),
+    /// go on to the new path, in their place and with the names they were given. Where the new
+    /// path is a favorite already (of an item long gone), one stays.
+    pub(crate) fn follow_renames(&mut self, renames: &crate::workspace::Renames) {
+        use crate::place_names::key;
+        let mut names: Vec<(String, String)> = Vec::new();
+        let mut moved = false;
+        if let Some(tree) = self.bookmarks.as_mut() {
+            moved = Self::rebase_links(tree, renames, &mut names);
+            if moved {
+                let mut seen = std::collections::HashSet::new();
+                tree.retain(|node| {
+                    node.is_group()
+                        || node.launches()
+                        || node.path.is_empty()
+                        || seen.insert(key(&node.path_buf()))
+                });
+            }
+        } else {
+            // A file from before the unification: the old keys are all there is.
+            let tiles = self.favorites.iter_mut().flatten();
+            for path in tiles
+                .chain(&mut self.pinned)
+                .chain(&mut self.favorite_files)
+            {
+                if let Some(new) = renames.rebased(path) {
+                    names.push((key(path), key(&new)));
+                    *path = new;
+                    moved = true;
+                }
+            }
+        }
+        if !moved {
+            return;
+        }
+        // Put back once all are read: one may take the name another gave up.
+        let given: Vec<(String, String)> = names
+            .into_iter()
+            .filter_map(|(old, new)| Some((new, self.favorite_names.remove(&old)?)))
+            .collect();
+        self.favorite_names.extend(given);
+        if self.bookmarks.is_some() {
+            self.sync_legacy_mirror();
+        }
+    }
+
+    /// Points the links of `tree` (groups' too) that are one of the renamed items, or inside
+    /// one, at the new path. `names` gets the old and new keys of each. Whether any moved.
+    fn rebase_links(
+        tree: &mut [crate::bookmarks::Bookmark],
+        renames: &crate::workspace::Renames,
+        names: &mut Vec<(String, String)>,
+    ) -> bool {
+        let mut moved = false;
+        for node in tree {
+            if !node.path.is_empty()
+                && !node.launches()
+                && let Some(new) = renames.rebased(&node.path_buf())
+            {
+                names.push((
+                    crate::place_names::key(&node.path_buf()),
+                    crate::place_names::key(&new),
+                ));
+                node.path = new.to_string_lossy().into_owned();
+                moved = true;
+            }
+            moved |= Self::rebase_links(&mut node.children, renames, names);
+        }
+        moved
+    }
 }
 
 pub(crate) struct SettingsStore {

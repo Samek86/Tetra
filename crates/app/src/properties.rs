@@ -493,8 +493,10 @@ impl Properties {
                     Some(Ok(undo)) => {
                         self.name_error = None;
                         if let FileOp::Rename { path, new_name } = &op {
-                            // Tabs showing the folder (or one under it) follow it (#690).
-                            crate::workspace::follow_rename_everywhere(path, &to, cx);
+                            // Tabs showing the folder (or one under it) follow it (#690), and
+                            // so do the favorites and the tags.
+                            crate::tags::note_rename(path, &to, cx);
+                            crate::workspace::follow_own_renames(&[(path.clone(), to.clone())], cx);
                             // Esc while the rename ran put the old name back in the box; the
                             // file has the new one now, and a blur must not rename it back.
                             // Anything else typed meanwhile is the user's next edit: kept.
