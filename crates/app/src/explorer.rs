@@ -93,6 +93,7 @@ mod top_bar;
 mod tree;
 #[cfg(test)]
 pub(crate) use sizes::{FolderSize, outdate as outdate_sizes};
+mod vcs;
 mod view;
 mod viewopts;
 
@@ -610,6 +611,12 @@ pub(crate) enum AppEvent {
     },
     /// The shell hints that the items of this folder changed (`explorer/cloud.rs`).
     CloudFolderHint(PathBuf),
+    /// Git/SVN states of a folder's items (`explorer/vcs.rs`).
+    VcsScan {
+        dir: PathBuf,
+        version: u64,
+        states: vcs::States,
+    },
     /// What the sync client says of the items `checked` of `dir` (the flag: a folder) beyond their
     /// attributes: still uploading, or holding something online-only (#619, `explorer/cloud.rs`).
     CloudItems {
@@ -1224,6 +1231,8 @@ pub(crate) struct Explorer {
     preview_edge: preview::PaneEdge,
     /// Cloud sync states of the current folder (`explorer/cloud.rs`).
     pub(crate) cloud: cloud::CloudStates,
+    /// Git/SVN states of the current folder (`explorer/vcs.rs`).
+    pub(crate) vcs: vcs::VcsStates,
     /// The window, pane, preview and column sizes the last render worked out (`view.rs` keeps
     /// them).
     pub(crate) measured: view::Measured,
@@ -1594,6 +1603,7 @@ impl Explorer {
             preview,
             preview_edge: preview::PaneEdge::default(),
             cloud: cloud::CloudStates::default(),
+            vcs: vcs::VcsStates::default(),
             measured: view::Measured::new(),
             refresh_flash: refresh_flash::RefreshFlash::default(),
             show_loading: false,

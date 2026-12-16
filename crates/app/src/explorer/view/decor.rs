@@ -24,6 +24,7 @@ use super::super::Explorer;
 use super::super::cloud::States;
 use super::super::details::{link_arrow, with_link_badge};
 use super::super::ops::CutMarks;
+use super::super::vcs::{States as VcsStates, VcsKind, VcsStatus};
 use super::cells::{
     entry_icon, folder_with_pictures, known_folder_icon, known_glyph, lists_shares, own_visual,
     with_app_badge,
@@ -55,6 +56,8 @@ pub(in crate::explorer) struct Marks {
     /// tile shows two lines of the name.
     pub(in crate::explorer) cut_off: Vec<bool>,
     pub(in crate::explorer) cloud: CloudMarks,
+    /// Their Git/SVN states (`explorer/vcs.rs`); empty outside a working copy.
+    pub(in crate::explorer) vcs: VcsStates,
 }
 
 /// Where the items' cloud states come from.
@@ -114,6 +117,7 @@ pub(in crate::explorer) struct Decoration {
     link: bool,
     app: Option<Arc<RenderImage>>,
     cloud: Option<CloudStatus>,
+    vcs: Option<(VcsKind, VcsStatus)>,
     hidden: bool,
     cut: bool,
     tip: Option<SharedString>,
@@ -144,6 +148,7 @@ impl Explorer {
                 here.is_some_and(|p| self.in_cloud(p)),
                 self.cloud.snapshot(),
             ),
+            vcs: self.vcs.snapshot(),
         }
     }
 
@@ -248,6 +253,7 @@ impl Explorer {
             link: entry.is_link(),
             app: marks.apps.get(k).cloned().flatten(),
             cloud: marks.cloud.of(entry),
+            vcs: marks.vcs.get(&entry.name).copied(),
             hidden: entry.dimmed(),
             cut: marks.cut.get(k).copied().unwrap_or(false),
             tip: cut_off.then(|| whole_name(entry)),
@@ -421,6 +427,45 @@ impl Decoration {
                         .size(theme::icon())
                         .text_color(color),
                 ),
+        )
+    }
+
+    /// The Git/SVN state after the name, as TortoiseGit/TortoiseSVN overlay it: a green check
+    /// when clean, a red mark when modified, a blue plus when added, a gray question mark
+    /// when untracked. Hover names the system and the state. The glyph carries the meaning
+    /// with the color, never the color alone.
+    pub(super) fn vcs_badge(&self, ix: usize) -> Option<Stateful<Div>> {
+        use VcsStatus as S;
+        let (kind, status) = self.vcs?;
+        #[cfg(test)]
+        self.drew(format!("vcs: {kind:?} {status:?}"));
+        let (glyph, color, tip) = match status {
+            S::Clean => ("✓", theme::synced(), t!("vcs.clean")),
+            S::Modified => ("!", theme::danger(), t!("vcs.modified")),
+            S::Added => ("+", theme::uac_blue(), t!("vcs.added")),
+            S::Untracked => ("?", theme::text_muted(), t!("vcs.untracked")),
+            S::Missing => ("!", theme::diff_changed(), t!("vcs.missing")),
+            S::Conflict => ("×", theme::danger(), t!("vcs.conflict")),
+        };
+        let system = match kind {
+            VcsKind::Git => "Git",
+            VcsKind::Svn => "SVN",
+        };
+        Some(
+            div()
+                .id(("vcs-badge", ix))
+                .flex_none()
+                .size(theme::s_16())
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(theme::R_FULL)
+                .bg(color)
+                .text_color(theme::on_signal())
+                .text_size(theme::fs_11())
+                .font_weight(gpui::FontWeight::BOLD)
+                .tooltip(crate::workspace::tooltip(format!("{system}: {tip}")))
+                .child(glyph),
         )
     }
 

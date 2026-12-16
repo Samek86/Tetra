@@ -160,6 +160,11 @@ impl Explorer {
                 self.handle_cloud_scan(dir, version, scan, cx);
             }
             AppEvent::CloudFolderHint(dir) => self.cloud_folder_hint(&dir),
+            AppEvent::VcsScan {
+                dir,
+                version,
+                states,
+            } => self.handle_vcs_scan(dir, version, states, cx),
             AppEvent::CloudItems {
                 dir,
                 checked,

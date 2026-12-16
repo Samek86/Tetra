@@ -3660,6 +3660,79 @@ cloud.not_synced:
   fr: Pas encore synchronisé, ou le client de synchronisation a signalé un problème
   ko: 아직 동기화되지 않았거나 동기화 클라이언트에서 문제가 보고되었습니다
   th: ยังไม่ได้ซิงค์ หรือไคลเอนต์ซิงค์รายงานปัญหา
+# ─── Git/SVN states (badge tooltips; the system name is prefixed in code)
+vcs.clean:
+  en: Up to date
+  zh-TW: 無變更
+  zh-CN: 无变更
+  de: Unverändert
+  es: Sin cambios
+  pt-BR: Sem alterações
+  ja: 変更なし
+  ru: Без изменений
+  fr: Aucune modification
+  ko: 변경 없음
+  th: ไม่มีการเปลี่ยนแปลง
+vcs.modified:
+  en: Modified
+  zh-TW: 已修改
+  zh-CN: 已修改
+  de: Geändert
+  es: Modificado
+  pt-BR: Modificado
+  ja: 変更あり
+  ru: Изменено
+  fr: Modifié
+  ko: 수정됨
+  th: แก้ไขแล้ว
+vcs.added:
+  en: Added
+  zh-TW: 已新增
+  zh-CN: 已添加
+  de: Hinzugefügt
+  es: Añadido
+  pt-BR: Adicionado
+  ja: 追加済み
+  ru: Добавлено
+  fr: Ajouté
+  ko: 추가됨
+  th: เพิ่มแล้ว
+vcs.untracked:
+  en: Not tracked
+  zh-TW: 未追蹤
+  zh-CN: 未跟踪
+  de: Nicht versioniert
+  es: Sin seguimiento
+  pt-BR: Não rastreado
+  ja: 未追跡
+  ru: Не отслеживается
+  fr: Non suivi
+  ko: 추적 안 됨
+  th: ไม่ได้ติดตาม
+vcs.missing:
+  en: Missing from disk
+  zh-TW: 檔案遺失
+  zh-CN: 文件丢失
+  de: Fehlt auf der Festplatte
+  es: Falta en el disco
+  pt-BR: Ausente do disco
+  ja: ディスク上にありません
+  ru: Отсутствует на диске
+  fr: Absent du disque
+  ko: 디스크에 없음
+  th: หายไปจากดิสก์
+vcs.conflict:
+  en: Conflict
+  zh-TW: 衝突
+  zh-CN: 冲突
+  de: Konflikt
+  es: Conflicto
+  pt-BR: Conflito
+  ja: 競合
+  ru: Конфликт
+  fr: Conflit
+  ko: 충돌
+  th: ขัดแย้ง
 shelf.title:
   en: File basket
   zh-TW: 檔案籃
