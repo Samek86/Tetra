@@ -38,6 +38,24 @@ impl Sidebar {
     }
 }
 
+/// The heading's tab-search button, where the collapse toggle used to sit: opens the
+/// open-tabs and recently-closed-tabs search (Ctrl+Shift+A).
+pub(in crate::workspace) fn tab_search_button(
+    workspace: gpui::WeakEntity<Workspace>,
+) -> Stateful<Div> {
+    let label = t!("cmd.tab_search").to_string();
+    IconButton::new("tab-search", Icon::Search, label.clone())
+        .size(IconButtonSize::Compact)
+        .icon_color(theme::text_subtle())
+        .into_div()
+        .on_click(move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+            let _ = workspace.update(cx, |this, cx| {
+                this.open_tab_search(&crate::workspace::OpenTabSearch, window, cx);
+            });
+        })
+        .tooltip_below(label)
+}
+
 /// Toggles tabs between the sidebar and the top. `horizontal` is the current layout.
 pub(in crate::workspace) fn tab_layout_button(horizontal: bool) -> Stateful<Div> {
     use crate::settings::TabLayout;
