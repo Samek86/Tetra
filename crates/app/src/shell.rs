@@ -1827,6 +1827,13 @@ pub(crate) trait Shell: Send + Sync + 'static {
         let _ = root;
         false
     }
+    /// The drives there are now, each with its kind as the system numbers it, to see whether one
+    /// came or went (`drive_check.rs`): what the system has noted about them, no drive is read.
+    /// `None` when that isn't known, or where the system always says when one does (Linux).
+    /// Background thread.
+    fn drives_now(&self) -> Option<Vec<(PathBuf, u32)>> {
+        None
+    }
     /// Why the drive at `root`, which couldn't be listed and isn't locked, can't be read (#1516):
     /// `None` when it can't be told. May take many seconds on a failing drive; background thread.
     fn drive_fault(&self, root: &Path) -> Option<DriveFault> {

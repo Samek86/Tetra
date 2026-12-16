@@ -1900,6 +1900,9 @@ impl Shell for RemoteShell {
     fn is_drive_locked(&self, root: &Path) -> bool {
         remote(root).is_none() && self.inner.is_drive_locked(root)
     }
+    fn drives_now(&self) -> Option<Vec<(PathBuf, u32)>> {
+        self.inner.drives_now()
+    }
     fn drive_fault(&self, root: &Path) -> Option<crate::shell::DriveFault> {
         if remote(root).is_some() {
             return None;

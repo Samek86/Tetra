@@ -1015,6 +1015,10 @@ impl Shell for WinShell {
         quick_access::unpin_folder(path)
     }
 
+    fn drives_now(&self) -> Option<Vec<(PathBuf, u32)>> {
+        arke_platform::windows::drives_now()
+    }
+
     #[expect(
         clippy::too_many_lines,
         reason = "the sidebar's places listed top to bottom"

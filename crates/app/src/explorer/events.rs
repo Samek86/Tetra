@@ -599,7 +599,7 @@ impl Explorer {
         self.error_action = match kind {
             FailKind::Offline => Some(ErrorAction::Retry(path.clone())),
             FailKind::NeedsLogin => Some(ErrorAction::Login(path.clone())),
-            FailKind::Other => None,
+            FailKind::Other | FailKind::Declined => None,
         };
         let offline = kind == FailKind::Offline;
         if offline && let Some(failed) = self.failed.as_mut() {
@@ -625,6 +625,10 @@ impl Explorer {
         // to them for good (#1085): asked in the background, on this error path only.
         if kind == FailKind::Other && !drive_failed {
             self.ask_folder_access(path.clone());
+        }
+        // Perhaps its drive is gone and no notice said so: then it is listed no longer (#1782).
+        if kind != FailKind::Declined && arke_core::watches::volume_key(&path).is_some() {
+            crate::drive_check::check(&self.services.shell, cx);
         }
         // Server unreachable: reopen automatically when it comes back (e.g. VPN connects).
         if offline {
