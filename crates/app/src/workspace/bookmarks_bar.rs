@@ -9,9 +9,8 @@ use std::sync::Arc;
 
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, Focusable as _, FontWeight, MouseButton,
-    MouseDownEvent, MouseMoveEvent, Pixels, Point, Render, SharedString, Window, anchored,
-    canvas, deferred, div,
-    prelude::*, px, svg,
+    MouseDownEvent, MouseMoveEvent, Pixels, Point, Render, SharedString, Window, anchored, canvas,
+    deferred, div, prelude::*, px, svg,
 };
 use rust_i18n::t;
 
@@ -424,20 +423,20 @@ impl Workspace {
                         .position(at)
                         .snap_to_window_with_margin(theme::s_8())
                         .child(
-                div()
-                    .id(SharedString::from(menu_id.clone()))
-                    .debug_selector(move || menu_id)
-                    .min_w(theme::scaled_px(160.))
-                    .max_w(theme::scaled_px(280.))
-                    .max_h(theme::scaled_px(640.))
-                    .overflow_y_scroll()
-                    .py(theme::s_4())
-                    .rounded(theme::r_8())
-                    .bg(theme::overlay())
-                    .shadow(theme::elev_menu())
-                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
-                    .children(rows),
+                            div()
+                                .id(SharedString::from(menu_id.clone()))
+                                .debug_selector(move || menu_id)
+                                .min_w(theme::scaled_px(160.))
+                                .max_w(theme::scaled_px(280.))
+                                .max_h(theme::scaled_px(640.))
+                                .overflow_y_scroll()
+                                .py(theme::s_4())
+                                .rounded(theme::r_8())
+                                .bg(theme::overlay())
+                                .shadow(theme::elev_menu())
+                                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                                .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+                                .children(rows),
                         ),
                 )
                 .with_priority(2),
@@ -551,9 +550,11 @@ impl Workspace {
             let zone_id = onto.clone();
             chip = chip
                 .on_drag(NodeDrag { id: dragged }, |_, _, _, cx| cx.new(|_| DragChip))
-                .on_drag_move(cx.listener(move |this, event: &gpui::DragMoveEvent<NodeDrag>, _, _| {
-                    this.note_drop_zone(&zone_id, into, true, event);
-                }))
+                .on_drag_move(cx.listener(
+                    move |this, event: &gpui::DragMoveEvent<NodeDrag>, _, _| {
+                        this.note_drop_zone(&zone_id, into, true, event);
+                    },
+                ))
                 .on_drop(cx.listener(move |this, drag: &NodeDrag, _, cx| {
                     let zone = this.take_drop_zone(&onto, if into { 1 } else { 2 });
                     this.move_bookmark(&drag.id, &onto, zone, cx);
@@ -1678,7 +1679,11 @@ impl Workspace {
                 event.bounds.size.height,
             )
         };
-        let zone = bookmarks::drop_zone(group, at.as_f32().round() as i32, len.as_f32().round() as i32);
+        let zone = bookmarks::drop_zone(
+            group,
+            at.as_f32().round() as i32,
+            len.as_f32().round() as i32,
+        );
         self.bookmarks.drop_zone = Some((onto.to_vec(), zone));
     }
 
@@ -2327,10 +2332,10 @@ fn user_link_row(
     .on_drag_move({
         let onto = onto.clone();
         move |event: &gpui::DragMoveEvent<NodeDrag>, _, cx| {
-        let onto = onto.clone();
-        let _ = drag_ws.update(cx, |this, _| {
-            this.note_drop_zone(&onto, submenu, false, event);
-        });
+            let onto = onto.clone();
+            let _ = drag_ws.update(cx, |this, _| {
+                this.note_drop_zone(&onto, submenu, false, event);
+            });
         }
     })
     .on_drop(move |drag: &NodeDrag, _, cx| {

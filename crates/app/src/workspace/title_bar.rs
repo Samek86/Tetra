@@ -211,7 +211,7 @@ impl Workspace {
             // tree's column and push the window buttons; there it sits left of the search box
             // instead (TET-27).
             .children(
-                (!Workspace::bookmarks_tree_right(cx))
+                (!Self::bookmarks_tree_right(cx))
                     .then(|| super::update_page::sidebar_badge(cx))
                     .flatten(),
             )

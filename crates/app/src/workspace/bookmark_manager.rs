@@ -1427,6 +1427,10 @@ impl BookmarkManager {
             .into_any_element()
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one row: name, path, drop and menu state"
+    )]
     fn list_row(
         &self,
         index: usize,

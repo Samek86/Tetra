@@ -277,6 +277,10 @@ fn count_usize(n: u64) -> usize {
 }
 
 impl Properties {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "builds the whole window state in one place"
+    )]
     pub(crate) fn new(
         services: Services,
         targets: Vec<(PathBuf, bool)>,

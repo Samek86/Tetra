@@ -220,8 +220,11 @@ impl UndoHistory {
     /// Whether this operation can still be undone (not running, not undone yet, not dropped as
     /// too old).
     pub(crate) fn has(cx: &App, id: u64) -> bool {
-        cx.try_global::<Self>()
-            .is_some_and(|h| h.entries.iter().any(|e| e.id == id && !e.running && !e.blocked))
+        cx.try_global::<Self>().is_some_and(|h| {
+            h.entries
+                .iter()
+                .any(|e| e.id == id && !e.running && !e.blocked)
+        })
     }
 
     /// Whether this operation is there only to say that it can't be undone.
@@ -3375,10 +3378,9 @@ impl Explorer {
         let follow = OpFollowUp { job, ..follow };
         spawn_thread("undo", move || {
             let (result, done) = match &made {
-                Some(made) if !made.untouched() => (
-                    Err(ShellError::ChangedSince { name: made.name() }),
-                    None,
-                ),
+                Some(made) if !made.untouched() => {
+                    (Err(ShellError::ChangedSince { name: made.name() }), None)
+                }
                 _ => env.undo(&undo, &progress),
             };
             // Only goes while it is empty.

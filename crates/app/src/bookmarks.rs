@@ -386,7 +386,7 @@ fn walk_remove(nodes: &mut Vec<Bookmark>, path: &str) -> bool {
 
 /// Adds `path` to the tree's root, or removes it when it is already there. `file`
 /// marks a file. Returns whether it is there afterwards. The menus toggle through
-/// `Settings::toggle_favorite`, which also knows the derived known folders.
+/// the settings' pin/unpin, which also knows the derived known folders.
 #[cfg(test)]
 pub(crate) fn toggle_on_bar(tree: &mut Vec<Bookmark>, path: &str, file: bool) -> bool {
     if contains_path(tree, path) {

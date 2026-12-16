@@ -1485,7 +1485,15 @@ impl Explorer {
                 Some(ix) => {
                     if let Some((hit, (k, entry))) = results.hits.get(ix).zip(drawn.next()) {
                         let decor = self.decoration(k, entry, &marks);
-                        rows.push(self.search_row(ix, hit, &decor, &results.root, base.as_deref(), focused, cx));
+                        rows.push(self.search_row(
+                            ix,
+                            hit,
+                            &decor,
+                            &results.root,
+                            base.as_deref(),
+                            focused,
+                            cx,
+                        ));
                     }
                 }
             }

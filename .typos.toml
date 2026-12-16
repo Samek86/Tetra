@@ -57,6 +57,10 @@ PNGs = "PNGs"
 PnP = "PnP"
 # Windows' Security Support Provider library, secur32.dll
 secur32 = "secur32"
+# Upstream commit hashes in the Arke port table (docs/arke-0.13.2-port.md, docs/handoff.md)
+ea041caf = "ea041caf"
+ded8c1c2 = "ded8c1c2"
+bd988ede = "bd988ede"
 # Windows networking API (mpr.dll): the usage type of WNetOpenEnumW
 WNET_OPEN_ENUM_USAGE = "WNET_OPEN_ENUM_USAGE"
 

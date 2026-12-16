@@ -77,6 +77,10 @@ pub(super) fn list(
 }
 
 /// Extracts a 7z with the shared rules (safe paths, never overwrite, links skipped).
+#[expect(
+    clippy::too_many_lines,
+    reason = "one pass: password check, then each entry"
+)]
 pub(super) fn extract(
     source: impl Read + Seek,
     dest: &Path,

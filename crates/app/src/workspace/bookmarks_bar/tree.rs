@@ -74,7 +74,7 @@ impl Workspace {
         // while dragged, which is when the edge needs to read.
         let place = Self::bookmarks_bar_place(cx);
         let scroll = self.bookmarks.tree_scroll.clone();
-        let bar = self.bookmarks.tree_bar.clone();
+        let bar = std::rc::Rc::clone(&self.bookmarks.tree_bar);
         div()
             .relative()
             .size_full()
@@ -303,9 +303,11 @@ impl Workspace {
                 cx.weak_entity(),
             ))
             .on_drag(NodeDrag { id: drag_id }, |_, _, _, cx| cx.new(|_| DragChip))
-            .on_drag_move(cx.listener(move |this, event: &gpui::DragMoveEvent<NodeDrag>, _, _| {
-                this.note_drop_zone(&zone_id, group, false, event);
-            }))
+            .on_drag_move(
+                cx.listener(move |this, event: &gpui::DragMoveEvent<NodeDrag>, _, _| {
+                    this.note_drop_zone(&zone_id, group, false, event);
+                }),
+            )
             .on_drop(cx.listener(move |this, drag: &NodeDrag, _, cx| {
                 let onto = drop_id.clone();
                 let zone = this.take_drop_zone(&onto, if group { 1 } else { 2 });

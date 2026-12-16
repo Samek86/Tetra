@@ -2245,24 +2245,6 @@ impl Settings {
         }
     }
 
-    /// Pins or unpins a folder or file, as the folder panel's menu does: the same
-    /// tree the tab menu and Home use. Returns whether it is a favorite afterwards.
-    pub(crate) fn toggle_favorite(
-        &mut self,
-        path: &Path,
-        file: bool,
-        places: &[crate::shell::Place],
-    ) -> bool {
-        if self.is_pinned(path, places) {
-            self.unpin(path, places);
-            false
-        } else if file {
-            self.pin_file(path) != PinPlace::Already
-        } else {
-            self.pin(path, places) != PinPlace::Already
-        }
-    }
-
     /// Moves a tile to the front of the list below it. With no list yet (the tiles
     /// are not full) it goes last on the tiles: the list is only their overflow.
     pub(crate) fn move_to_list(&mut self, path: &Path, places: &[crate::shell::Place]) {
@@ -2516,7 +2498,6 @@ impl Settings {
             }
         }
     }
-
 
     /// Tetra renamed items: the favorites that are one of them, or inside one (in a group too),
     /// go on to the new path, in their place and with the names they were given. Where the new

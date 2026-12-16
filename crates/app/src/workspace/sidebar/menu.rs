@@ -98,7 +98,10 @@ pub(super) const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::RenamePlace(_) | A::RenameFavorite(_) | A::RenameTab(_) => Icon::Rename,
         A::OpenTerminalAdmin(_) => Icon::UacShield,
         A::ShelfToHere { is_move: false } => Icon::Copy,
-        A::ShelfReveal(_) | A::HistoryJump { .. } | A::TimelineStep { .. } => Icon::Folder,
+        A::ShelfReveal(_)
+        | A::HistoryJump { .. }
+        | A::TimelineStep { .. }
+        | A::GearTakeover { .. } => Icon::Folder,
         A::EjectDrive(_) => Icon::ArrowUp,
         A::FormatDrive(_) => Icon::Drive,
         A::DiskCleanup(_) | A::EmptyRecycleBin => Icon::Trash,
@@ -150,7 +153,6 @@ pub(super) const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
             crate::settings::BookmarksBarPlace::Left
             | crate::settings::BookmarksBarPlace::Right => Icon::TabsSide,
         },
-        A::GearTakeover { .. } => Icon::Folder,
         A::HidePlace(_) | A::GearHidden { .. } => Icon::EyeOff,
         A::GearPreview { .. } => Icon::Preview,
         A::GearExtensions { .. } => Icon::FileExt,

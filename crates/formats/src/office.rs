@@ -2152,7 +2152,6 @@ fn format_number(raw: &str, format: &Format, date1904: bool, locale: &LocaleForm
         return raw.to_owned();
     };
     match format {
-        Format::General => locale.stored_number(raw.trim()),
         Format::Percent(decimals) => locale.percent(value * 100.0, *decimals),
         Format::Date {
             date,
@@ -2164,7 +2163,7 @@ fn format_number(raw: &str, format: &Format, date1904: bool, locale: &LocaleForm
             (_, Some(negative)) if value < 0. => show_number(-value, negative, false, locale),
             (positive, _) => show_number(value, positive, true, locale),
         },
-        Format::Number(_) => locale.stored_number(raw.trim()),
+        Format::General | Format::Number(_) => locale.stored_number(raw.trim()),
     }
 }
 

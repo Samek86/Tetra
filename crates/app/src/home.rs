@@ -36,7 +36,9 @@ use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::explorer::drop_policy::Role;
 use crate::explorer::scope::Scope;
-use crate::explorer::{DropPlace, TakesDrops as _, kind_icon, path_icon, shown_file_name, spawn_thread};
+use crate::explorer::{
+    DropPlace, TakesDrops as _, kind_icon, path_icon, shown_file_name, spawn_thread,
+};
 use crate::key_reorder::KeyMove;
 use crate::page_filter::{FilterPage, FilterTarget, SearchBox, SearchBoxEvent};
 use crate::press_guard::is_double_click;

@@ -1464,6 +1464,10 @@ impl RecycleBin {
     ///
     /// A restore with a folder (`to`) moves the items there instead of back where they were
     /// deleted from ([`Self::restore_to`]).
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one background job with its report paths"
+    )]
     fn run(
         &mut self,
         job: Job,

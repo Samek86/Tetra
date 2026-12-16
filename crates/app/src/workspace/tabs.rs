@@ -11,7 +11,7 @@ use super::{CloseTab, NewTab, NewWindow, NextTab, PrevTab, ReopenClosedTab, Tab,
 use crate::explorer::Explorer;
 use crate::settings::SettingsStore;
 
-/// Closed tabs remembered for Ctrl+Shift+T. Tabs closed together count as one.
+/// Closed tabs remembered for Ctrl+Shift+T.
 const CLOSED_TABS_MAX: usize = 20;
 
 /// A closed tab: folder of each pane, its index, and which pane was active.
@@ -28,19 +28,8 @@ pub(super) struct ClosedTab {
     synced: bool,
     /// The page the tab showed, which it comes back showing (#660).
     page: Option<ClosedPage>,
-    together: Together,
     /// It was the tab shown.
     shown: bool,
-}
-
-/// Whether a closed tab comes back on its own. Opening a saved workspace replaces all tabs, which
-/// come back at once.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Together {
-    /// On its own, or the last of those closed with it to come back.
-    Last,
-    /// With the one closed just before it.
-    WithPrevious,
 }
 
 /// A page a closed tab was showing.
@@ -412,43 +401,19 @@ impl Workspace {
             synced: tab.synced,
             paths,
             at: ix,
-            together: Together::Last,
             shown: ix == self.active,
         })
     }
 
-    /// Adds a closed tab as the newest, letting the oldest go past [`CLOSED_TABS_MAX`], with the
-    /// ones closed together with it.
+    /// Adds a closed tab as the newest, letting the oldest go past [`CLOSED_TABS_MAX`].
     fn push_closed(&mut self, closed: ClosedTab) {
-        let last = |c: &ClosedTab| c.together == Together::Last;
-        let sets = self.closed.iter().filter(|c| last(c)).count();
-        if last(&closed) && sets >= CLOSED_TABS_MAX {
-            let rest = self.closed.iter().skip(1);
-            let oldest = 1 + rest.take_while(|c| !last(c)).count();
-            self.closed.drain(..oldest);
+        if self.closed.len() >= CLOSED_TABS_MAX {
+            self.closed.remove(0);
         }
         self.closed.push(closed);
     }
 
-    /// Closes the tabs `ids`, replaced by others: one Ctrl+Shift+T brings them all back. The
-    /// caller says which tab is shown then.
-    pub(super) fn close_replaced(&mut self, ids: &[u64], cx: &App) {
-        let mut together = Together::Last;
-        // From the back, so indices stay valid; the first closed is restored last.
-        for ix in (0..self.tabs.len()).rev() {
-            if !ids.contains(&self.tabs[ix].id) {
-                continue;
-            }
-            if let Some(closed) = self.closed_tab(ix, cx) {
-                self.push_closed(ClosedTab { together, ..closed });
-                together = Together::WithPrevious;
-            }
-            self.tabs.remove(ix);
-        }
-    }
-
-    /// Ctrl+Shift+T: reopens the most recently closed tab, or the ones closed together with it,
-    /// with the one of them that was shown in front.
+    /// Ctrl+Shift+T: reopens the most recently closed tab.
     pub(super) fn reopen_closed_tab(
         &mut self,
         _: &ReopenClosedTab,
@@ -456,14 +421,11 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let mut shown = None;
-        while let Some(closed) = self.closed.pop() {
-            let (together, was_shown) = (closed.together, closed.shown);
+        if let Some(closed) = self.closed.pop() {
+            let was_shown = closed.shown;
             self.reopen(closed, window, cx);
             if was_shown {
                 shown = self.tabs.get(self.active).map(|t| t.id);
-            }
-            if together == Together::Last {
-                break;
             }
         }
         let shown = shown.and_then(|id| self.tabs.iter().position(|t| t.id == id));
@@ -898,7 +860,6 @@ impl Workspace {
                 name: None,
                 synced: false,
                 page: None,
-                together: Together::Last,
                 shown: false,
             });
         }

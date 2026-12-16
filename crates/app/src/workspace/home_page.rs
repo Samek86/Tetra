@@ -22,18 +22,19 @@ pub(super) struct HomeView {
     _events: Subscription,
 }
 
-/// The favorites as Home shows them: root links first, then each group as a section,
-/// then the favorites bar's fixed Quick access and This PC groups as sections of
-/// their own, so Home shows everything the bar does. The fixed sections are always
-/// open here; their sentinel ids match no tree node, so a heading click or a card
-/// drag inside them changes nothing in the tree.
+/// The favorites as Home shows them, in the favorites bar's order: its fixed Quick
+/// access and This PC groups first, as sections of their own, then the root links
+/// and each user group as a section, so Home shows everything the bar does in the
+/// same order. The fixed sections are always open here; their sentinel ids match
+/// no tree node, so a heading click or a card drag inside them changes nothing in
+/// the tree.
 fn home_favorites(
     ws: &Workspace,
     places: &[crate::shell::Place],
     cx: &mut App,
 ) -> Vec<FavoriteGroup> {
     use crate::home::FavoriteCard;
-    let mut out = super::sidebar::home_favorites(places, cx);
+    let mut out = Vec::new();
     let fixed = [
         (
             t!("bookmarks.quick_access").into_owned(),
@@ -69,6 +70,7 @@ fn home_favorites(
             id,
         });
     }
+    out.extend(super::sidebar::home_favorites(places, cx));
     out
 }
 
