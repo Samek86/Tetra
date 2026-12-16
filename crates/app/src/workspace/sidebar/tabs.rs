@@ -432,6 +432,7 @@ impl Sidebar {
             DraggedTab {
                 ix,
                 title: drag_title,
+                root: tab.root,
             },
             move |dragged, grab, _, cx| {
                 let _ = workspace.update(cx, |ws, cx| {
@@ -531,7 +532,7 @@ fn tab_icon(tab: &TabRow, on_color: bool) -> AnyElement {
                 theme::text_muted()
             })
             .into_any_element(),
-        None => kind_icon(FileKind::Folder, theme::icon()),
+        None => super::folder_or_root(tab.root),
     }
 }
 

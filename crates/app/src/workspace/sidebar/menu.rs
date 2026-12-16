@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use arke_core::filetype::FileKind;
 use gpui::{
@@ -13,7 +14,7 @@ use rust_i18n::t;
 
 use super::submenu::{HoverWait, RowBounds, opens_submenu};
 use super::tree::place_default_name;
-use super::{SidebarAction, SidebarRow, row};
+use super::{SidebarAction, SidebarRow, folder_or_root, root_icon, row};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::icon_element;
@@ -1432,6 +1433,7 @@ impl Workspace {
         let menu = self.menu.as_ref()?;
         let owner = menu.popup.owner();
         let open = self.open_sub_menu_row(cx);
+        let places = Arc::clone(&self.active_view().read(cx).places);
         let mut rows: Vec<AnyElement> = Vec::with_capacity(menu.items.len() * 2);
         for (ix, (label, action)) in menu.items.iter().enumerate() {
             if line_before(&menu.items, ix) {
@@ -1448,10 +1450,13 @@ impl Workspace {
                 );
             }
             let action = action.clone();
-            let folder = matches!(
-                action,
-                SidebarAction::HistoryJump { .. } | SidebarAction::TimelineStep { .. }
-            );
+            let history = match &action {
+                SidebarAction::HistoryJump { loc, .. }
+                | SidebarAction::TimelineStep { loc, .. } => {
+                    Some(loc.as_folder().and_then(|path| root_icon(path, &places)))
+                }
+                _ => None,
+            };
             // Where a history folder is, so two folders of the same name tell apart.
             let detail = menu_detail(&action);
             let shortcut = self.menu_shortcut(&action, cx);
@@ -1464,10 +1469,11 @@ impl Workspace {
                 } => Some(theme::tab_swatch(*color)),
                 _ => None,
             };
-            // A history folder is drawn as a folder; the other rows get their command's icon.
+            // A history folder is drawn as a folder, or as the drive or server it is; the
+            // other rows get their command's icon.
             let glyph = if checked {
                 Some(Icon::Check)
-            } else if folder || swatch.is_some() {
+            } else if history.is_some() || swatch.is_some() {
                 None
             } else {
                 menu_glyph(&action)
@@ -1478,9 +1484,7 @@ impl Workspace {
                 .flex()
                 .items_center()
                 .justify_center()
-                .when(folder, |d| {
-                    d.child(kind_icon(FileKind::Folder, theme::icon()))
-                })
+                .children(history.map(folder_or_root))
                 .when_some(swatch, |d, color| {
                     d.child(div().size(theme::s_16()).rounded(theme::r_4()).bg(color))
                 })
@@ -1531,8 +1535,8 @@ impl Workspace {
                     .child(mark)
                     .child(
                         div()
-                            .when(folder, gpui::Styled::flex_none)
-                            .when(!folder, |d| d.flex_1().min_w_0().truncate())
+                            .when(history.is_some(), gpui::Styled::flex_none)
+                            .when(history.is_none(), |d| d.flex_1().min_w_0().truncate())
                             .child(access_text(label.clone(), access, menu.cues)),
                     )
                     .when_some(detail, |d, detail| {

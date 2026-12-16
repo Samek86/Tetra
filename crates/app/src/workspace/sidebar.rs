@@ -31,7 +31,7 @@ use crate::assets::Icon;
 use crate::explorer::drop_policy::Target as DropTarget;
 use crate::explorer::{Added, DropPlace, Explorer, TakesDrops as _};
 use crate::redraw::Stores;
-use crate::shell::{KnownFolder, PlaceKind};
+use crate::shell::{KnownFolder, Place, PlaceKind};
 use crate::text_input::TextInput;
 use crate::theme;
 
@@ -364,6 +364,9 @@ pub(super) struct TabRow {
     pub(super) panes: usize,
     /// The page over the active pane, whose icon the tab shows instead of a folder's.
     pub(super) page: Option<Icon>,
+    /// The icon of the active pane's folder if it is a drive or a server ([`root_icon`]);
+    /// `None` under a page.
+    pub(super) root: Option<Icon>,
     pub(super) pinned: bool,
     /// Soft row tint, `0xRRGGBB`, or none.
     pub(super) color: Option<u32>,
@@ -891,6 +894,58 @@ pub(crate) const fn place_icon(kind: PlaceKind) -> Icon {
     }
 }
 
+/// The icon of `path` where it is a root, which is in no other folder: a drive, a phone or a Linux
+/// distribution as its place in the sidebar has it (`places`), and a server or one of its shares.
+/// `None` for any other folder. From the places known and the path's text alone: it is asked while
+/// drawing, and touches neither the disk nor the network.
+pub(crate) fn root_icon(path: &Path, places: &[Place]) -> Option<Icon> {
+    // Only roots are compared, so this stays a look at a few bytes for each place.
+    let listed = places.iter().find(|place| {
+        matches!(
+            place.kind,
+            PlaceKind::Drive { .. } | PlaceKind::Wsl | PlaceKind::Phone
+        ) && bare_text(&place.path).eq_ignore_ascii_case(bare_text(path))
+    });
+    if let Some(place) = listed {
+        return Some(place_icon(place.kind));
+    }
+    if let Some(url) = arke_core::remote::RemoteUrl::from_path(path) {
+        // A phone that was just unplugged is still one.
+        let icon = if url.scheme.is_mtp() {
+            Icon::Phone
+        } else {
+            Icon::NetDrive
+        };
+        return url.is_root().then_some(icon);
+    }
+    let share = arke_core::net::is_share_root(path);
+    if arke_core::net::is_wsl(path) {
+        return share.then_some(Icon::Terminal);
+    }
+    if share || arke_core::net::bare_server(path).is_some() {
+        return Some(Icon::NetDrive);
+    }
+    // A drive that isn't listed, such as a stick that was just taken out.
+    (path.has_root() && path.parent().is_none()).then_some(Icon::Drive)
+}
+
+/// The icon of a folder known to be the root `root` draws ([`root_icon`]), or an ordinary one.
+pub(super) fn folder_or_root(root: Option<Icon>) -> AnyElement {
+    match root {
+        Some(icon) => crate::assets::tinted(icon, theme::icon(), theme::text_muted()),
+        None => kind_icon(FileKind::Folder, theme::icon()),
+    }
+}
+
+/// `path`'s text without separators at its end (`C:\` and `C:` are one drive).
+fn bare_text(path: &Path) -> &[u8] {
+    let mut text = path.as_os_str().as_encoded_bytes();
+    while let [rest @ .., b'\\' | b'/'] = text {
+        text = rest;
+    }
+    text
+}
+
 pub(super) const fn known_icon(kf: KnownFolder) -> Icon {
     match kf {
         // A person, not the house: the house is the Home page.
@@ -1016,6 +1071,7 @@ impl Workspace {
     /// the active pane, the tabs. The sidebar redraws only when it changed.
     pub(super) fn sidebar_props(&self, cx: &mut App) -> SidebarProps {
         let mut rows = Vec::with_capacity(self.tabs.len());
+        let places = std::sync::Arc::clone(&self.active_view().read(cx).places);
         for (ix, tab) in self.tabs.iter().enumerate() {
             // Tabs showing Home, Settings or the Recycle Bin use that page's name and icon.
             let pages = self.pane_pages(tab);
@@ -1031,6 +1087,9 @@ impl Workspace {
                 pinned: tab.pinned,
                 color: tab.color,
                 flash: self.tab_flash(ix),
+                root: self
+                    .tab_drop_folder(ix, cx)
+                    .and_then(|path| root_icon(&path, &places)),
                 drop_folder: self.tab_drop_folder(ix, cx),
                 view: tab.view().downgrade(),
             });
@@ -1225,6 +1284,7 @@ mod tab_row_tests {
             title: SharedString::from(title.to_owned()),
             panes,
             page: None,
+            root: None,
             pinned,
             color: None,
             tip: tip.map(str::to_owned),

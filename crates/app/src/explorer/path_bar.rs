@@ -45,6 +45,7 @@ use super::{
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::MenuRow;
+use crate::shell::Place;
 use crate::text_input::TextInput;
 use crate::theme::{self, UiFont as _};
 use crate::workspace::TooltipBelowExt;
@@ -166,6 +167,14 @@ impl PopupItem {
             icon: None,
             detail: None,
             group: false,
+        }
+    }
+
+    /// [`Self::folder`] for any location: a drive or a server has the icon of its place.
+    fn location(name: String, path: PathBuf, places: &[Place]) -> Self {
+        Self {
+            icon: crate::workspace::root_icon(&path, places),
+            ..Self::folder(name, path)
         }
     }
 
@@ -457,7 +466,7 @@ impl Explorer {
     ) {
         let items = levels
             .into_iter()
-            .map(|(name, path)| PopupItem::folder(name, path))
+            .map(|(name, path)| PopupItem::location(name, path, &self.places))
             .collect();
         let at = window.mouse_position().x;
         // The keyboard stays where the drag started: the list is for the pointer (#795).
@@ -691,7 +700,7 @@ impl Explorer {
             .clone();
         let mut items: Vec<PopupItem> = recent_locations(&recent)
             .into_iter()
-            .map(|path| PopupItem::folder(path.display().to_string(), path))
+            .map(|path| PopupItem::location(path.display().to_string(), path, &self.places))
             .collect();
         if !items.is_empty() {
             items.push(PopupItem {
@@ -1482,8 +1491,12 @@ impl Explorer {
             .enumerate()
             .filter_map(|(ix, item)| {
                 let dest = item.path()?.to_path_buf();
+                let icon = match item.icon {
+                    Some(glyph) => crate::assets::tinted(glyph, theme::icon(), theme::text_muted()),
+                    None => kind_icon(FileKind::Folder, theme::icon()),
+                };
                 let row = MenuRow::new(("path-drop-row", ix), item.name.clone())
-                    .icon_element(kind_icon(FileKind::Folder, theme::icon()))
+                    .icon_element(icon)
                     .selector(format!("path-drop-row-{ix}"))
                     .into_div();
                 Some(super::columns::accept_drops(
@@ -1673,7 +1686,7 @@ fn more_piece(i: usize, hidden: Vec<(String, PathBuf)>, cx: &mut Context<Explore
             }
             let items = hidden
                 .iter()
-                .map(|(name, path)| PopupItem::folder(name.clone(), path.clone()))
+                .map(|(name, path)| PopupItem::location(name.clone(), path.clone(), &this.places))
                 .collect();
             this.open_path_popup(
                 Some(items),
