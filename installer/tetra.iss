@@ -173,6 +173,8 @@ ptbr.KeepSettings=Manter suas configurações do Tetra, pastas fixadas e espaço
 ru.KeepSettings=Сохранить настройки Tetra, закреплённые папки и рабочие области для следующего раза?
 
 [Tasks]
+; Shortcuts are made on a first install only (`Updating`, #1712): Setup would otherwise tick this
+; again as the last install left it and bring back a shortcut the user deleted or moved.
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
@@ -186,8 +188,10 @@ Type: files; Name: "{app}\tetra.exe.kept*"
 [Icons]
 ; The installed copy's AppUserModelID (`crates/platform/src/windows/app_id.rs`): pinned from
 ; these, Tetra shares the taskbar button of its windows (#589).
-Name: "{autoprograms}\Tetra"; Filename: "{app}\tetra.exe"; AppUserModelID: "Samek86.Tetra"
-Name: "{autodesktop}\Tetra"; Filename: "{app}\tetra.exe"; AppUserModelID: "Samek86.Tetra"; Tasks: desktopicon
+; An update makes none (`Updating`): one the user deleted stays deleted, one they moved stays where
+; it is, and one that is there isn't touched (it points at the same tetra.exe).
+Name: "{autoprograms}\Tetra"; Filename: "{app}\tetra.exe"; AppUserModelID: "Samek86.Tetra"; Check: IsFirstInstall
+Name: "{autodesktop}\Tetra"; Filename: "{app}\tetra.exe"; AppUserModelID: "Samek86.Tetra"; Tasks: desktopicon; Check: IsFirstInstall
 
 [Registry]
 ; All users only (#451): "Open folders in Tetra" points folders at Tetra's COM class from HKCU, but a
@@ -231,10 +235,26 @@ var
   Installed: Boolean;
   { [Run] starts whatever tetra.exe is there, the old one too. }
   StartedByRun: Boolean;
+  { A Tetra of this install mode is there already (set before anything is installed: Setup writes
+    its own entry at the end). }
+  Updating: Boolean;
 
 function HasParam(Name: String): Boolean;
 begin
   Result := Pos(Uppercase(Name), Uppercase(GetCmdTail)) > 0;
+end;
+
+{ For [Icons]: a Check names a function. }
+function IsFirstInstall: Boolean;
+begin
+  Result := not Updating;
+end;
+
+{ An update has nothing to ask on the tasks page: its only task is a shortcut, and an update makes
+  none. The page would offer the box ticked as the last install left it (#1712). }
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := (PageID = wpSelectTasks) and RegKeyExists(HKA, UninstallKey);
 end;
 
 { Tetra's updater passes /LAUNCH so the new version starts when the silent update is done. }
@@ -336,6 +356,7 @@ begin
   Result := '';
   Exe := ExpandConstant('{app}\tetra.exe');
   Kept := Exe + '.kept';
+  Updating := RegKeyExists(HKA, UninstallKey);
   if not RegQueryStringValue(HKA, UninstallKey, 'DisplayVersion', KeptVersion) then
     KeptVersion := '';
   if FileExists(Exe) then
