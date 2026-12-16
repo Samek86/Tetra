@@ -790,7 +790,7 @@ impl Workspace {
             _settings: settings,
             _sidebar_events: sidebar_events,
             nav: nav::NavState::default(),
-            session: session_save::SessionSave::new(bounds),
+            session: session_save::SessionSave::new(bounds, cx),
             restoring: std::cell::Cell::new(false),
             title_drag_press: None,
             look_seen: theme::look(),

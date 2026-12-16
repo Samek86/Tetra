@@ -645,12 +645,29 @@ pub(crate) struct SessionWindow {
     #[serde(flatten)]
     pub(crate) session: Session,
     pub(crate) place: Option<WindowPlace>,
+    /// Its place in the taskbar, which is the order the windows opened in; the list itself goes by
+    /// last use. Older files have none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) taskbar: Option<u32>,
 }
 
 impl SessionWindow {
     /// The folder its first tab opens on; `None` for a window with nothing to restore.
     pub(crate) fn first_folder(&self) -> Option<&PathBuf> {
         self.session.tabs.first().and_then(|t| t.panes.first())
+    }
+
+    /// The indices of `windows` (the session's, the one used last first) in the order they had
+    /// in the taskbar (#1730). Those saved by older versions keep the order of the list.
+    pub(crate) fn taskbar_order(windows: &[Self]) -> Vec<usize> {
+        let mut order: Vec<usize> = (0..windows.len()).collect();
+        order.sort_by_key(|&ix| windows[ix].taskbar.unwrap_or(u32::MAX));
+        order
+    }
+
+    /// The index of the first of `windows` in the taskbar; 0 when there are none.
+    pub(crate) fn first_in_taskbar(windows: &[Self]) -> usize {
+        Self::taskbar_order(windows).first().copied().unwrap_or(0)
     }
 
     /// Takes the unknown keys of the saved windows these were restored from. A window is matched
@@ -3810,6 +3827,7 @@ impl Settings {
         SessionWindow {
             session,
             place: windows[0].place.clone(),
+            taskbar: windows[0].taskbar,
         }
     }
 
@@ -4196,6 +4214,7 @@ mod tests {
                 other: serde_json::Map::new(),
             },
             place: None,
+            taskbar: None,
         };
         let new = Settings {
             session: window(r"C:\front").session,
@@ -4564,6 +4583,7 @@ mod tests {
                 other: serde_json::Map::new(),
             },
             place: None,
+            taskbar: None,
         };
         let mut settings = Settings {
             session_windows: vec![
@@ -4875,6 +4895,7 @@ mod tests {
         mine.session_windows.push(SessionWindow {
             session: mine.session.clone(),
             place: None,
+            taskbar: None,
         });
         let bytes = export_json(&mine).unwrap();
         let text = String::from_utf8(bytes.clone()).unwrap();
@@ -5585,6 +5606,7 @@ mod tests {
                     other: serde_json::Map::new(),
                 },
                 place: None,
+                taskbar: None,
             }],
             // `material`, `theme`, `update_channel_choice` and `tint`: their defaults.
             other: future_keys(),
@@ -5758,6 +5780,7 @@ mod tests {
             session_windows: vec![SessionWindow {
                 session,
                 place: Some(place.clone()),
+                taskbar: None,
             }],
             window: Some(place),
             properties_window: Some(PropertiesPlace {
@@ -6199,6 +6222,7 @@ mod tests {
             session_windows: vec![SessionWindow {
                 session,
                 place: Some(place.clone()),
+                taskbar: None,
             }],
             window: Some(place),
             ..Settings::default()

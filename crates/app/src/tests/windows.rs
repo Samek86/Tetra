@@ -187,6 +187,7 @@ fn saved_window(paths: &[&str], place: Option<WindowPlace>) -> SessionWindow {
             other: serde_json::Map::new(),
         },
         place,
+        taskbar: None,
     }
 }
 
@@ -1198,6 +1199,7 @@ fn saved_window_with_pins(paths: &[&str], pinned: &[&str]) -> SessionWindow {
             other: serde_json::Map::new(),
         },
         place: None,
+        taskbar: None,
     }
 }
 
