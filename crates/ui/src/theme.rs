@@ -21,14 +21,21 @@ use crate::assets::Icon;
 
 // --- Type ---
 
-/// Default UI font. The app embeds Pretendard JP (`ui_font::install`); tests keep measuring
-/// with the system UI font so layout numbers stay on the font they were written for. On Linux
-/// the desktop's own font takes its place once [`set_system_fonts`] has read it.
-pub const DEFAULT_UI_FONT: &str = if cfg!(test) {
-    "Segoe UI Variable Text"
-} else {
-    "Pretendard JP Variable"
-};
+/// Default UI font: Pretendard JP, embedded in the app (`ui_font::install`) so it is
+/// there on a machine with no font file installed. The family name inside the bundled
+/// variable font carries the "Variable" suffix. On Linux the desktop's own font takes
+/// its place once [`set_system_fonts`] has read it.
+pub const DEFAULT_UI_FONT: &str = "Pretendard JP Variable";
+
+/// Whether `name` names the bundled Pretendard JP, with or without the "Variable"
+/// suffix its family name carries. A settings file can hold the plain name — picked
+/// from a system install, or written before the bundled font was the default — and
+/// that name resolves to nothing on a machine without the font installed, so it
+/// means the default, not a font of its own.
+pub fn is_bundled_font(name: &str) -> bool {
+    let name = name.trim();
+    name.eq_ignore_ascii_case("Pretendard JP") || name.eq_ignore_ascii_case(DEFAULT_UI_FONT)
+}
 
 /// Monospace text in the interface: a host key's fingerprint, a text file's preview, the log in
 /// a report. Windows Terminal and Visual Studio install it; DirectWrite falls back to another
@@ -85,8 +92,8 @@ pub(crate) fn ui_font() -> gpui::SharedString {
 
 /// Sets the UI font (empty string means default). Returns whether it changed.
 pub fn set_font(name: &str) -> bool {
-    let wanted =
-        (!name.trim().is_empty()).then(|| gpui::SharedString::from(name.trim().to_owned()));
+    let wanted = (!name.trim().is_empty() && !is_bundled_font(name))
+        .then(|| gpui::SharedString::from(name.trim().to_owned()));
     let mut font = FONT.write();
     if *font == wanted {
         return false;
@@ -2896,6 +2903,18 @@ mod tests {
         assert_eq!(font.family, ui_font());
         assert_eq!(font.features.tag_value_list(), &tnum[..]);
         assert!(font.fallbacks.is_none());
+    }
+
+    /// The bundled Pretendard JP is the default under either of its names, so a
+    /// stored "Pretendard JP" never resolves to a missing system font.
+    #[test]
+    fn the_bundled_font_is_the_default_under_either_name() {
+        assert_eq!(DEFAULT_UI_FONT, "Pretendard JP Variable");
+        assert!(is_bundled_font("Pretendard JP"));
+        assert!(is_bundled_font("Pretendard JP Variable"));
+        assert!(is_bundled_font(" pretendard jp "));
+        assert!(!is_bundled_font("Yu Gothic UI"));
+        assert!(!is_bundled_font(""));
     }
 
     /// Colors that already pass are untouched; others only change lightness, never hue.

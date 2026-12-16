@@ -3130,7 +3130,7 @@ fn parse_settings(bytes: &[u8], path: &Path) -> Option<Settings> {
 /// Schema version of the settings file, written in it as `version`. A file without one is version
 /// 0: written by 0.11.0 or earlier, or by any version that doesn't know the key and so drops it.
 /// Raising it means adding the step to [`MIGRATIONS`].
-const SETTINGS_VERSION: u32 = 11;
+const SETTINGS_VERSION: u32 = 12;
 
 /// The migrations, in order: `MIGRATIONS[n]` brings a version-n file to version n + 1. Each gets
 /// the file's bytes (without a BOM) for keys that are no longer fields.
@@ -3146,6 +3146,7 @@ const MIGRATIONS: [fn(&mut Settings, &[u8]); SETTINGS_VERSION as usize] = [
     Settings::migrate_to_9,
     Settings::migrate_to_10,
     Settings::migrate_to_11,
+    Settings::migrate_to_12,
 ];
 
 /// Reads a settings file's contents (without a BOM): the fields, leniently, then the migrations
@@ -3609,6 +3610,17 @@ impl Settings {
                 tiles.retain(|path| !copied(path));
             }
             self.pinned.retain(|path| !copied(path));
+        }
+    }
+
+    /// Version 11 to 12: the bundled Pretendard JP is the default font, so a stored
+    /// font naming it — "Pretendard JP" from a system install, or the bundled
+    /// family's own name — becomes the default (empty). The plain name resolved to
+    /// nothing on a machine without the font file, and the UI fell back to the
+    /// system font instead of the bundled one.
+    fn migrate_to_12(&mut self, _bytes: &[u8]) {
+        if crate::theme::is_bundled_font(&self.font) {
+            self.font.clear();
         }
     }
 
@@ -6246,7 +6258,21 @@ mod tests {
         assert!(read(br#"{"version": 7, "full_dates": false}"#).full_dates);
         assert_eq!(read(br#"{"version": 9}"#).version, SETTINGS_VERSION);
         assert_eq!(read(br#"{"version": 10}"#).version, SETTINGS_VERSION);
-        assert_eq!(read(br#"{"version": 11}"#).version, 11);
+        assert_eq!(read(br#"{"version": 11}"#).version, SETTINGS_VERSION);
+        assert_eq!(
+            read(br#"{"version": 11, "font": "Pretendard JP"}"#).font,
+            "",
+            "the bundled font by its plain name becomes the default"
+        );
+        assert_eq!(
+            read(br#"{"version": 11, "font": "Pretendard JP Variable"}"#).font,
+            ""
+        );
+        assert_eq!(
+            read(br#"{"version": 11, "font": "Yu Gothic UI"}"#).font,
+            "Yu Gothic UI",
+            "a font of the user's own stays"
+        );
         assert!(!read(br#"{"version": 8, "full_dates": false}"#).full_dates);
         assert_eq!(
             read(br#"{"version": 8, "new_tab": "go_to_folder"}"#).new_tab,

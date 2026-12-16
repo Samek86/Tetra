@@ -557,17 +557,17 @@ settings.font_sample:
   ko: Tetra 파일 탐색기 Aa 123
   th: Tetra File Explorer Aa 123
 settings.font_default:
-  en: Default
-  zh-TW: 預設
-  zh-CN: 默认
-  de: Standard
-  es: Predeterminada
-  pt-BR: Padrão
-  ja: 既定
-  ru: По умолчанию
-  fr: Par défaut
-  ko: 기본값
-  th: ค่าเริ่มต้น
+  en: Default (Pretendard JP)
+  zh-TW: 預設 (Pretendard JP)
+  zh-CN: 默认 (Pretendard JP)
+  de: Standard (Pretendard JP)
+  es: Predeterminada (Pretendard JP)
+  pt-BR: Padrão (Pretendard JP)
+  ja: 既定 (Pretendard JP)
+  ru: По умолчанию (Pretendard JP)
+  fr: Par défaut (Pretendard JP)
+  ko: 기본값 (Pretendard JP)
+  th: ค่าเริ่มต้น (Pretendard JP)
 settings.background:
   en: Background image
   zh-TW: 背景圖片

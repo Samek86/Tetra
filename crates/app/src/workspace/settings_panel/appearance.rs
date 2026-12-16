@@ -431,10 +431,14 @@ fn custom_editor(input: &Entity<TextInput>, window: &Window, cx: &App) -> AnyEle
 /// Font: every installed font, with the default first.
 fn font_card(s: &Settings, fonts: &std::rc::Rc<Vec<SharedString>>, ui: &Ui) -> AnyElement {
     let mut options: Vec<(usize, Cow<'static, str>)> = vec![(0, t!("settings.font_default"))];
+    // The bundled Pretendard JP is the default above, not a choice of its own: the
+    // font list carries it (it is registered with the text system), and a system
+    // install of the plain name would sit beside it as a second, confusing entry.
     options.extend(
         fonts
             .iter()
             .enumerate()
+            .filter(|(_, name)| !theme::is_bundled_font(name))
             .map(|(ix, name)| (ix + 1, Cow::Owned(name.to_string()))),
     );
     // Fonts still loading, or the font was removed: show the configured name anyway.
@@ -442,7 +446,10 @@ fn font_card(s: &Settings, fonts: &std::rc::Rc<Vec<SharedString>>, ui: &Ui) -> A
         .iter()
         .position(|name| name.as_ref() == s.font)
         .map_or(0, |ix| ix + 1);
-    if current == 0 && !s.font.is_empty() {
+    if theme::is_bundled_font(&s.font) {
+        current = 0;
+    }
+    if current == 0 && !s.font.is_empty() && !theme::is_bundled_font(&s.font) {
         current = options.len();
         options.push((current, Cow::Owned(s.font.clone())));
     }
