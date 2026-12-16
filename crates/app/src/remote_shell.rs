@@ -1900,6 +1900,12 @@ impl Shell for RemoteShell {
     fn is_drive_locked(&self, root: &Path) -> bool {
         remote(root).is_none() && self.inner.is_drive_locked(root)
     }
+    fn drive_fault(&self, root: &Path) -> Option<crate::shell::DriveFault> {
+        if off_disk(root) {
+            return None;
+        }
+        self.inner.drive_fault(root)
+    }
     fn unlock_drive(&self, root: &Path) -> Result<bool, ShellError> {
         if remote(root).is_some() {
             return Err(ShellError::NotOnRemote);

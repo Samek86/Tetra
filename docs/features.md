@@ -106,6 +106,9 @@ used. Feedback in [issues](https://github.com/Samek86/Tetra/issues) is welcome.
 - OneDrive and other cloud folders with sync status. Previews never download online-only files.
 - Phones and other devices connected by USB show under This PC: browse them, open files and copy them
   to the PC (read-only for now, so nothing on the device changes).
+- A drive Windows can't read (an unformatted or damaged stick) is listed like File Explorer lists
+  it; opening it says why, with Try again and Format (Windows' own dialog). A card reader with no
+  card in it stays hidden, as File Explorer hides empty drives by default.
 - Archives: preview and extract zip and 7z (password-protected ones too), tar (.gz, .xz, .bz2, .zst)
   and RAR, compress to zip. RAR and the xz / bzip2 / zstd tars need Windows 11 (they use the
   libarchive built into it; 23H2 and later reads them all).
