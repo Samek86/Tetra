@@ -37,6 +37,7 @@ pub mod named_lock;
 pub mod net;
 pub mod open_together;
 pub mod open_with;
+pub mod open_with_launcher;
 pub mod openinfolder;
 pub mod optical;
 pub mod packaged;
