@@ -479,6 +479,8 @@ pub(crate) enum AppEvent {
     /// Some items of a delete don't fit the Recycle Bin, and it waits for the user to say what to
     /// do before anything moves (`bin_ask.rs`, `confirm.rs`).
     BinAsk(Box<bin_ask::Ask>),
+    /// A command of Windows' own menu ended: it may have pinned a folder to Quick Access (#1735).
+    ShellCommandDone,
     /// Status bar message (Ok) or error (Err), already as display text.
     Notice(Result<String, String>),
     /// A tidy of the selected workbooks finished (`excel/apply.rs`).
