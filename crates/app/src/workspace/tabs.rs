@@ -632,6 +632,7 @@ impl Workspace {
             return;
         };
         tab.pinned = !tab.pinned;
+        tab.hold_all();
         // The flag is already flipped: the count now includes (or leaves out) this tab.
         let pinned = self.tabs.iter().filter(|t| t.pinned).count();
         let to = if self.tabs[ix].pinned {
@@ -666,11 +667,12 @@ impl Workspace {
     pub(super) fn sync_locks(&self, cx: &mut Context<Self>) {
         for tab in &self.tabs {
             let split = tab.is_split();
-            for pane in &tab.panes {
+            for (ix, pane) in tab.panes.iter().enumerate() {
+                let keeps = tab.keeps(ix);
                 let view = pane.view.read(cx);
-                if view.locked != tab.pinned || view.in_split != split {
+                if view.locked != keeps || view.in_split != split {
                     pane.view.update(cx, |e, cx| {
-                        e.locked = tab.pinned;
+                        e.locked = keeps;
                         e.in_split = split;
                         cx.notify();
                     });
@@ -940,7 +942,8 @@ impl Workspace {
     pub(super) fn active_pinned_elsewhere(&self, path: &Path, cx: &App) -> bool {
         let view = self.active_view().read(cx);
         let released = view.locked && !view.keeps_folder();
-        self.tabs[self.active].pinned
+        let tab = &self.tabs[self.active];
+        tab.keeps(tab.active_pane)
             && !released
             && view
                 .display_path()

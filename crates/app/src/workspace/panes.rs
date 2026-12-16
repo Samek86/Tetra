@@ -25,7 +25,9 @@ fn pane_min_h() -> gpui::Pixels {
 }
 
 impl Workspace {
-    /// Opens `path` in a new column to the right of the active pane.
+    /// Opens `path` in a new column to the right of the active pane. In a pinned (locked) tab that
+    /// side isn't kept: it opens on the tab's own folder, so kept there it could never show another
+    /// one (#1366).
     pub(crate) fn split(
         &mut self,
         tab_ix: usize,
@@ -61,7 +63,14 @@ impl Workspace {
         })(&tab.grid, pane) else {
             return;
         };
-        let fresh = self.make_pane(path, None, Instant::now(), window, cx);
+        let mut fresh = self.make_pane(path, None, Instant::now(), window, cx);
+        let tab = &mut self.tabs[tab_ix];
+        // A lone pane is the locked tab itself; sides split off before stay as free as they were
+        // (up to four panes, not Arke's two).
+        if tab.panes.len() == 1 {
+            tab.hold_all();
+        }
+        fresh.free = tab.pinned;
         if !below {
             self.split_cue.0 = Some(fresh.view.entity_id());
             self.split_cue.1.fire();
@@ -222,6 +231,7 @@ impl Workspace {
                 active: i == active_pane,
                 peer: if pair { paths[1 - i].clone() } else { None },
                 synced,
+                syncable: pair && !tab.pinned,
                 comparing,
                 pair_toggles: pair && i == last,
                 is_pair: pair,
