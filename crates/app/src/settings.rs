@@ -4499,7 +4499,10 @@ mod tests {
         );
         assert_eq!(old.loose_favorites(), [PathBuf::from(r"D:\listed")]);
         let tree = old.bookmarks.as_ref().expect("migrated");
-        assert_eq!(tree[0].children[0].path, r"D:\grouped", "stays in its group");
+        assert_eq!(
+            tree[0].children[0].path, r"D:\grouped",
+            "stays in its group"
+        );
     }
 
     /// One window (the default) restores every saved window's tabs into the window used last,
