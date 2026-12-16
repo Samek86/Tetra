@@ -589,7 +589,8 @@ pub(in crate::workspace) fn choice_with<T: Copy + PartialEq + 'static>(
                 .child(
                     uniform_list((id, usize::MAX - 3), count, move |range, _, _| {
                         range
-                            .map(|ix| row(ix).into_any_element())
+                            // A row here is only as wide as its text by itself.
+                            .map(|ix| div().w_full().child(row(ix)))
                             .collect::<Vec<_>>()
                     })
                     .track_scroll(&list_scroll)
