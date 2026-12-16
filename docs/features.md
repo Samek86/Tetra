@@ -113,8 +113,11 @@ used. Feedback in [issues](https://github.com/Samek86/Tetra/issues) is welcome.
   allow it for that location). Mapped drives and network places can get names of their own, kept in
   Tetra only.
 - OneDrive and other cloud folders with sync status. Previews never download online-only files.
-- Phones and other devices connected by USB show under This PC: browse them, open files and copy them
-  to the PC (read-only for now, so nothing on the device changes).
+- Phones, e-book readers, cameras and other devices connected by USB show under This PC: browse
+  them, open files, copy and move to and from them, and rename, delete (for good, after asking) and
+  make folders on them, as far as each device allows. What a device can't do (an iPhone or camera
+  that is read-only, a locked card) isn't offered, and a copy that doesn't fit is refused before it
+  starts. A file cut off partway is removed from the device, or named when it can't be.
 - A drive Windows can't read (an unformatted or damaged stick) is listed like File Explorer lists
   it; opening it says why, with Try again and Format (Windows' own dialog). A card reader with no
   card in it stays hidden, as File Explorer hides empty drives by default.
