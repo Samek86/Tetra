@@ -248,6 +248,10 @@ pub struct FakeSource {
     /// Only answers this thread, it and its streams, while saying any thread may call them
     /// (they are agile): `RPC_E_WRONG_THREAD` anywhere else, as Splashtop's clipboard (#1324).
     bound: Option<ThreadId>,
+    /// Lists a file on disk only once the drop finishes later ([`FakeSource::downloading`]).
+    made_later: Option<MadeLater>,
+    /// Says no when asked whether it has the file it lists ([`FakeSource::denying`]).
+    denies: bool,
 }
 
 impl FakeSource {
@@ -262,7 +266,51 @@ impl FakeSource {
             started: AtomicBool::new(false),
             pace: Pace::Instant,
             bound: None,
+            made_later: None,
+            denies: false,
         }
+    }
+
+    /// Like a file transfer program: `file` is in its list of formats (`CF_HDROP`) and handed
+    /// over when asked for, but `QueryGetData` says there is none.
+    pub fn denying(file: PathBuf) -> Self {
+        let mut source = Self::new(Vec::new());
+        source.on_disk = Some(file);
+        source.denies = true;
+        source
+    }
+
+    /// Like a browser handing over what a web page drags out (a mail's attachment): `file` is
+    /// listed on disk (`CF_HDROP`) only once the drop is told it finishes later, when the browser
+    /// downloads it, and the list of formats names it first. The items are the link's shortcut,
+    /// offered as virtual files; with none, no descriptor is offered either. `None`: the
+    /// download fails.
+    pub fn downloading(items: Vec<FakeItem>, file: Option<PathBuf>) -> Self {
+        let mut source = Self::new(items);
+        source.later = true;
+        source.made_later = Some(MadeLater { file, gate: None });
+        source
+    }
+
+    /// Whether it offers the descriptor of virtual files.
+    fn describes(&self) -> bool {
+        (self.made_later.is_none() && !self.denies) || !self.items.is_empty()
+    }
+
+    /// `CF_HDROP` of a source that makes its file later: refused until the drop was told it
+    /// finishes later, as a browser refuses it; then made (held by the gate, if any) and listed.
+    fn made_file(&self, made: &MadeLater) -> windows::core::Result<STGMEDIUM> {
+        if !self.started.load(Ordering::Relaxed) {
+            return Err(DV_E_FORMATETC.into());
+        }
+        self.seen.listed.lock().push(std::thread::current().id());
+        if let Some(gate) = &made.gate {
+            gate.wait();
+        }
+        made.file
+            .as_deref()
+            .map(|file| global(&Self::hdrop(file)))
+            .ok_or_else(|| DV_E_FORMATETC.into())
     }
 
     #[cfg_attr(
@@ -510,7 +558,9 @@ impl IDataObject_Impl for FakeSource_Impl {
         let format = unsafe { &*format };
         let offered = format.cfFormat == self.descriptor_format()
             || format.cfFormat == registered(windows::core::w!("FileContents"))
-            || (format.cfFormat == CF_HDROP.0 && self.on_disk.is_some());
+            || (format.cfFormat == CF_HDROP.0
+                && !self.denies
+                && (self.on_disk.is_some() || self.made_later.is_some()));
         if offered { S_OK } else { DV_E_FORMATETC }
     }
 
@@ -527,8 +577,26 @@ impl IDataObject_Impl for FakeSource_Impl {
         Err(E_NOTIMPL.into())
     }
 
+    /// A source that makes its file later, or denies having it, lists its formats, that file
+    /// first; the others don't list theirs.
     fn EnumFormatEtc(&self, _: u32) -> windows::core::Result<IEnumFORMATETC> {
-        Err(E_NOTIMPL.into())
+        if self.made_later.is_none() && !self.denies {
+            return Err(E_NOTIMPL.into());
+        }
+        let format = |cf_format: u16| FORMATETC {
+            cfFormat: cf_format,
+            ptd: std::ptr::null_mut(),
+            dwAspect: DVASPECT_CONTENT.0,
+            lindex: -1,
+            tymed: TYMED_HGLOBAL.0 as u32,
+        };
+        let mut formats = vec![format(CF_HDROP.0)];
+        if self.describes() {
+            formats.push(format(self.descriptor_format()));
+            formats.push(format(registered(windows::core::w!("FileContents"))));
+        }
+        // SAFETY: the list outlives the call; the enumerator copies it.
+        unsafe { SHCreateStdEnumFmtEtc(&formats) }
     }
 
     fn DAdvise(
