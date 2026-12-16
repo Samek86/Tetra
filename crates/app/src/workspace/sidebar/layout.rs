@@ -433,7 +433,7 @@ impl Sidebar {
     /// section of its own, which Shift+Alt with Up and Down and its menu move among the others
     /// (R-10). The tab list under the title row starts at the body's top, in line with the
     /// content beside it.
-    pub(in crate::workspace) fn tabs_heading(&self, cx: &App) -> AnyElement {
+    pub(in crate::workspace) fn tabs_heading(&self, _cx: &App) -> AnyElement {
         let layout = &self.props.tabs.layout;
         let header = div()
             .id("tabs-header")
