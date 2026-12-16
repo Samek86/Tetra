@@ -12,7 +12,7 @@ use super::access::{Cues, add_rows, own_access};
 use super::archive::{is_archive, zip_stem_for_targets};
 use super::new_types::{NewList, new_rows};
 use super::{
-    ContextMenu, EarlyMenu, Label, MenuCommand, MenuEntry, MenuItem, OpenContextMenu,
+    ContextMenu, EarlyMenu, KEYED, Label, MenuCommand, MenuEntry, MenuItem, OpenContextMenu,
     OpenExtendedContextMenu, OpenWithApp, ShellMenuEvent, action, checked_item, decorate,
     glyph_for, item, item_if, lab, lab_with, open_with_list, placeholder,
 };
@@ -575,13 +575,13 @@ impl Explorer {
             children: vec![
                 checked_item(
                     lab("view_details", t!("menu.view_details")),
-                    None,
+                    KEYED,
                     C::ViewDetails,
                     mode == ViewMode::Details,
                 ),
                 checked_item(
                     lab("view_list", t!("view.list")),
-                    None,
+                    KEYED,
                     C::ViewList,
                     mode == ViewMode::List,
                 ),
@@ -599,7 +599,7 @@ impl Explorer {
                 ),
                 checked_item(
                     lab("view_photos", t!("view.photos")),
-                    None,
+                    KEYED,
                     C::ViewPhotos,
                     mode == ViewMode::Photos,
                 ),
@@ -619,14 +619,14 @@ impl Explorer {
         if self.pane.syncable {
             items.push(checked_item(
                 lab("sync", t!("compare.sync_tip")),
-                None,
+                KEYED,
                 C::ToggleSync,
                 self.pane.synced,
             ));
         }
         items.push(checked_item(
             lab("compare", t!("compare.compare_tip")),
-            None,
+            KEYED,
             C::ToggleCompare,
             self.pane.comparing,
         ));
@@ -781,7 +781,7 @@ impl Explorer {
                 item_if(
                     self.can_paste_here(),
                     lab("paste", t!("menu.paste")),
-                    None,
+                    KEYED,
                     C::Paste,
                 ),
                 item_if(
@@ -790,7 +790,7 @@ impl Explorer {
                         if undo.is_some() { "undo_op" } else { "undo" },
                         undo.unwrap_or_else(|| t!("menu.undo").into_owned()),
                     ),
-                    None,
+                    KEYED,
                     C::Undo,
                 ),
                 MenuEntry::Separator,
@@ -802,7 +802,7 @@ impl Explorer {
                 entries.push(self.sort_submenu());
             }
             entries.extend([
-                item(lab("refresh", t!("menu.refresh")), None, C::Refresh),
+                item(lab("refresh", t!("menu.refresh")), KEYED, C::Refresh),
                 MenuEntry::Separator,
                 item(lab("copy_path", t!("menu.copy_path")), None, C::CopyPath),
                 item(
@@ -839,7 +839,7 @@ impl Explorer {
                     .iter()
                     .position(|e| matches!(e, MenuEntry::Separator))
                     .unwrap_or(entries.len());
-                entries.insert(at, item(lab("redo_op", label), None, C::Redo));
+                entries.insert(at, item(lab("redo_op", label), KEYED, C::Redo));
             }
             return entries;
         }
@@ -861,7 +861,7 @@ impl Explorer {
         if all_folders {
             entries.push(item(
                 lab("open_tab", t!("menu.open_in_new_tab")),
-                None,
+                KEYED,
                 C::OpenInNewTab,
             ));
         }
@@ -981,8 +981,8 @@ impl Explorer {
         // Split view: Alt+C / Alt+M are hard to find from the keyboard alone.
         if self.pane.peer.is_some() {
             entries.push(MenuEntry::Separator);
-            entries.push(item(t!("menu.copy_to_other_pane"), None, C::CopyToPeer));
-            entries.push(item(t!("menu.move_to_other_pane"), None, C::MoveToPeer));
+            entries.push(item(t!("menu.copy_to_other_pane"), KEYED, C::CopyToPeer));
+            entries.push(item(t!("menu.move_to_other_pane"), KEYED, C::MoveToPeer));
         }
         entries.push(MenuEntry::Separator);
         if all_folders {
@@ -1051,7 +1051,7 @@ impl Explorer {
         }
         entries.push(item(
             lab("shelf", t!("menu.add_to_shelf")),
-            None,
+            KEYED,
             C::AddToShelf,
         ));
         if !targets.is_empty() {
@@ -1141,12 +1141,12 @@ impl Explorer {
             ),
             item(
                 lab("copy_as_path", t!("menu.copy_as_path")),
-                None,
+                KEYED,
                 C::CopyPath,
             ),
             item(
                 lab("edit_address", t!("menu.edit_address")),
-                None,
+                KEYED,
                 C::EditAddress,
             ),
             MenuEntry::Separator,
