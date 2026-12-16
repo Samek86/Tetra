@@ -20,7 +20,8 @@ fn png(bytes: &'static [u8]) -> Arc<Image> {
 
 /// Tetra's bare 16 px mark, without the sidebar's spacing.
 pub(crate) fn mark_image() -> gpui::Img {
-    img(SMALL.clone()).size(theme::icon())
+    // As large as the split buttons' filled square (26 px), so the mark reads at title-bar scale.
+    img(SMALL.clone()).size(theme::scaled_px(26.))
 }
 
 /// About page mark, shown next to the app name and version. 62 px: the drawing sits within its

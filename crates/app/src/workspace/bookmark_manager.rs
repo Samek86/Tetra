@@ -21,6 +21,7 @@ use crate::assets::Icon;
 use crate::bookmark_icons::{self, Mark};
 use crate::bookmarks::{self, Bookmark};
 use crate::components::{Button, IconButton, IconButtonSize, MenuRow};
+use crate::explorer::TakesDrops as _;
 use crate::quick_access::{self, Pins};
 use crate::settings::SettingsStore;
 use crate::shell::KnownFolder;
@@ -1192,6 +1193,14 @@ impl BookmarkManager {
             cx.stop_propagation();
             this.select_group(pick.clone(), cx);
         }));
+        if matches!(drop, DropOn::Quick) {
+            // A folder dragged from a file list pins to Quick access here too.
+            row = row.drop_target(super::bookmarks_bar::bookmark_drop(
+                super::bookmarks_bar::DropAt::Quick,
+                "bm-quick-drop",
+                self.ws.clone(),
+            ));
+        }
         if !read_only {
             let onto = drop;
             row = row.on_drop(cx.listener(move |this, drag: &DragId, _, cx| {
@@ -1328,6 +1337,11 @@ impl BookmarkManager {
                 .on_drag(DragId { id: drag }, |_, _, _, cx| cx.new(|_| DragChip))
                 .on_drag_move(
                     cx.listener(move |this, event: &DragMoveEvent<DragId>, _, cx| {
+                        // Drag-move fires on every row, not just the one under the pointer:
+                        // only the row actually under it may claim the drop.
+                        if !event.bounds.contains(&event.event.position) {
+                            return;
+                        }
                         let y = zone_px((event.event.position.y - event.bounds.origin.y).as_f32());
                         let h = zone_px(event.bounds.size.height.as_f32());
                         this.drop_at = Some((
@@ -1505,6 +1519,11 @@ impl BookmarkManager {
                 .on_drag(DragId { id: drag }, |_, _, _, cx| cx.new(|_| DragChip))
                 .on_drag_move(
                     cx.listener(move |this, event: &DragMoveEvent<DragId>, _, cx| {
+                        // Drag-move fires on every row, not just the one under the pointer:
+                        // only the row actually under it may claim the drop.
+                        if !event.bounds.contains(&event.event.position) {
+                            return;
+                        }
                         let y = zone_px((event.event.position.y - event.bounds.origin.y).as_f32());
                         let h = zone_px(event.bounds.size.height.as_f32());
                         this.drop_at = Some((

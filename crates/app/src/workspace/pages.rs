@@ -3,11 +3,13 @@
 
 use std::path::PathBuf;
 
-use gpui::{App, Context, EntityId, Window};
+use gpui::prelude::*;
+use gpui::{App, Context, EntityId, Window, div};
 
 use super::Workspace;
 use crate::assets::Icon;
 use crate::explorer::PageClosed;
+use crate::theme;
 
 /// The owning tab: its list view (which side in dual pane) and the folder it was on when the page opened.
 #[derive(Clone, Debug)]
@@ -452,6 +454,58 @@ impl Workspace {
             return self.manager_focus(cx);
         }
         None
+    }
+
+    /// The questions of the pane the page shown covers (whether to delete a folder of the tree),
+    /// over the page. Once one is answered the keyboard goes to the page, not to the list, which
+    /// isn't drawn.
+    pub(super) fn render_covered_questions(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<gpui::AnyElement> {
+        let Some(page) = self.page_focus(cx) else {
+            return Vec::new();
+        };
+        let view = self.active_view().clone();
+        let questions = view.update(cx, |e, cx| e.render_questions(window, cx));
+        if questions.is_empty() && gpui::Focusable::focus_handle(&view, cx).is_focused(window) {
+            window.focus(&page, cx);
+        }
+        questions
+    }
+
+    /// `page` (Settings, the Recycle Bin, What's new) with the notices of the pane it covers: what
+    /// Ctrl+Z or the sidebar's menu did, or couldn't do, shows there too. Home draws them itself.
+    pub(super) fn over_covered_pane(
+        &self,
+        page: super::title_bar::ContentLayout,
+        cx: &mut Context<Self>,
+    ) -> super::title_bar::ContentLayout {
+        // The bin has notices of its own in the same place.
+        let taken = self.recycle_open() && self.recycle_has_toasts(cx);
+        let view = self.active_view().clone();
+        let toasts = view
+            .update(cx, |e, cx| e.render_toast_stack(cx))
+            .filter(|_| !taken);
+        let body = div()
+            .relative()
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .child(page.body)
+            .children(toasts.map(|toasts| {
+                // The paper's edges, as in a pane.
+                div()
+                    .absolute()
+                    .inset_0()
+                    .mr(theme::paper_gap())
+                    .mb(theme::paper_gap())
+                    .child(toasts)
+            }))
+            .into_any_element();
+        super::title_bar::ContentLayout::new(page.title, page.caption, body)
     }
 
     /// Page shown in this list view, used for the tab title.

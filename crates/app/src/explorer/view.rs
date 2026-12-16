@@ -28,6 +28,7 @@ use crate::theme::{self, UiFont as _};
 pub(super) mod buttons;
 pub(super) mod cells;
 mod context_bar;
+pub(super) mod decor;
 mod flow;
 pub(super) mod list;
 mod photo_scrubber;

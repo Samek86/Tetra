@@ -55,7 +55,7 @@ body:
     id: log
     attributes:
       label: Log
-      description: Filled in when you report from Tetra (Settings › About › Report a problem), with names taken out. Otherwise the last lines of `%LOCALAPPDATA%\Tetra\tetra.log`; check them for names you'd rather not share.
+      description: Filled in when you report from Tetra (Settings › About › Report a problem), with names taken out, but only with the most useful lines. The complete report is on your clipboard: press Ctrl+V in this box to replace them. If it is too long, drag the saved file in. Otherwise the last lines of `%LOCALAPPDATA%\Tetra\tetra.log`; check them for names you'd rather not share.
       render: text
   - type: checkboxes
     id: searched

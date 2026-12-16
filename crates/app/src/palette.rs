@@ -50,6 +50,8 @@ pub(crate) fn bind_keys(cx: &mut App) {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Target {
     Path(PathBuf),
+    /// Open a web page in the browser
+    WebPage(String),
     /// Switch to pane `pane` of an open tab.
     Tab {
         index: usize,
@@ -223,6 +225,21 @@ impl LocationPalette {
                 highlights: Vec::new(),
                 shortcut: None,
             });
+        } else if let Some(page) = crate::settings::SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .web_page(query, Some(&self.current))
+        {
+            rows.push(Row {
+                candidate: Candidate {
+                    label: page.clone(),
+                    icon: None,
+                    target: Target::WebPage(page),
+                    source: Source::Typed,
+                },
+                highlights: Vec::new(),
+                shortcut: None,
+            });
         } else if looks_like_path(query) {
             let expanded = self.shell.expand_env(query);
             if let Some(path) = arke_core::path::resolve_input(&self.current, &expanded) {
@@ -245,7 +262,7 @@ impl LocationPalette {
                 .into_iter()
                 .filter(|m| match &self.candidates[m.index].target {
                     Target::Path(path) => !drive(path),
-                    Target::Tab { .. } | Target::Command(_) => true,
+                    Target::Tab { .. } | Target::WebPage(_) | Target::Command(_) => true,
                 })
                 .map(|m| Row {
                     candidate: self.candidates[m.index].clone(),

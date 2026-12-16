@@ -9,7 +9,8 @@ use std::sync::Arc;
 
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, Focusable as _, FontWeight, MouseButton,
-    MouseDownEvent, MouseMoveEvent, Pixels, Point, Render, SharedString, Window, canvas, div,
+    MouseDownEvent, MouseMoveEvent, Pixels, Point, Render, SharedString, Window, anchored,
+    canvas, deferred, div,
     prelude::*, px, svg,
 };
 use rust_i18n::t;
@@ -88,7 +89,7 @@ impl Render for DragChip {
     }
 }
 
-enum DropAt {
+pub(super) enum DropAt {
     /// A user group or the gap after a link. `parent` empty is the root.
     User {
         parent: Vec<usize>,
@@ -165,6 +166,12 @@ pub(super) struct BookmarksUi {
     seeded: Cell<bool>,
     /// Where each chip and menu row was drawn, so a menu can sit under its button.
     anchors: Rc<RefCell<HashMap<String, Bounds<Pixels>>>>,
+    /// The tree column's scroll and its scrollbar (left/right placements).
+    tree_scroll: gpui::ScrollHandle,
+    tree_bar: crate::scrollbar::ScrollbarDrag,
+    /// Where a dragged bookmark would land on the chip or row under the pointer:
+    /// that node's id and the pointer's zone in it (0 before, 1 into, 2 after).
+    drop_zone: Option<(Vec<usize>, u8)>,
 }
 
 struct EditBox {
@@ -183,6 +190,9 @@ impl Default for BookmarksUi {
             shown: Cell::new(0),
             seeded: Cell::new(false),
             anchors: Rc::new(RefCell::new(HashMap::new())),
+            tree_scroll: gpui::ScrollHandle::new(),
+            tree_bar: crate::scrollbar::ScrollbarDrag::default(),
+            drop_zone: None,
         }
     }
 }
@@ -405,13 +415,18 @@ impl Workspace {
             let at = clamp_menu(panel.at, window);
             let rows = self.panel_rows(index, panel, &tree, window.scale_factor(), cx);
             let menu_id = format!("bookmark-menu-{index}");
+            // Anchored and snapped to the window, as the manager's menu is: a menu
+            // opened near the bottom (or right) edge shifts up (or left) so the
+            // whole menu stays visible instead of running off the window.
             layer = layer.child(
+                deferred(
+                    anchored()
+                        .position(at)
+                        .snap_to_window_with_margin(theme::s_8())
+                        .child(
                 div()
                     .id(SharedString::from(menu_id.clone()))
                     .debug_selector(move || menu_id)
-                    .absolute()
-                    .left(at.x)
-                    .top(at.y)
                     .min_w(theme::scaled_px(160.))
                     .max_w(theme::scaled_px(280.))
                     .max_h(theme::scaled_px(640.))
@@ -423,6 +438,9 @@ impl Workspace {
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
                     .children(rows),
+                        ),
+                )
+                .with_priority(2),
             );
         }
         Some(layer.into_any_element())
@@ -530,10 +548,14 @@ impl Workspace {
             let dragged = vec![*index];
             let onto = dragged.clone();
             let into = tree.get(*index).is_some_and(Bookmark::is_group);
+            let zone_id = onto.clone();
             chip = chip
                 .on_drag(NodeDrag { id: dragged }, |_, _, _, cx| cx.new(|_| DragChip))
+                .on_drag_move(cx.listener(move |this, event: &gpui::DragMoveEvent<NodeDrag>, _, _| {
+                    this.note_drop_zone(&zone_id, into, true, event);
+                }))
                 .on_drop(cx.listener(move |this, drag: &NodeDrag, _, cx| {
-                    let zone = if into { 1 } else { 2 };
+                    let zone = this.take_drop_zone(&onto, if into { 1 } else { 2 });
                     this.move_bookmark(&drag.id, &onto, zone, cx);
                 }));
         }
@@ -1631,6 +1653,43 @@ impl Workspace {
         self.open_menu(PanelKind::Move(id.clone()), at, cx);
     }
 
+    /// Records the pointer's zone in the chip or row it is over, while a bookmark is
+    /// dragged. Drag-move fires on every chip and row, so only the one actually
+    /// under the pointer may claim the drop; `horizontal` for the top bar's chips,
+    /// whose before/after is left/right.
+    fn note_drop_zone(
+        &mut self,
+        onto: &[usize],
+        group: bool,
+        horizontal: bool,
+        event: &gpui::DragMoveEvent<NodeDrag>,
+    ) {
+        if !event.bounds.contains(&event.event.position) {
+            return;
+        }
+        let (at, len) = if horizontal {
+            (
+                event.event.position.x - event.bounds.origin.x,
+                event.bounds.size.width,
+            )
+        } else {
+            (
+                event.event.position.y - event.bounds.origin.y,
+                event.bounds.size.height,
+            )
+        };
+        let zone = bookmarks::drop_zone(group, at.as_f32().round() as i32, len.as_f32().round() as i32);
+        self.bookmarks.drop_zone = Some((onto.to_vec(), zone));
+    }
+
+    /// The zone noted for `onto`, or `default` when the pointer never rested on it.
+    fn take_drop_zone(&mut self, onto: &[usize], default: u8) -> u8 {
+        match self.bookmarks.drop_zone.take() {
+            Some((id, zone)) if id == onto => zone,
+            _ => default,
+        }
+    }
+
     fn move_bookmark(&mut self, from: &[usize], onto: &[usize], zone: u8, cx: &mut Context<Self>) {
         self.bookmarks.menu = None;
         self.with_bookmarks(cx, |tree| {
@@ -1936,7 +1995,7 @@ fn clamp_menu(at: Point<Pixels>, window: &Window) -> Point<Pixels> {
     Point { x, y: at.y }
 }
 
-fn bookmark_drop(
+pub(super) fn bookmark_drop(
     at: DropAt,
     key: impl Into<SharedString>,
     ws: gpui::WeakEntity<Workspace>,
@@ -2142,7 +2201,15 @@ fn link_rows(
     open: impl Fn(&mut Workspace, PathBuf, bool, &mut Window, &mut Context<Workspace>) + Clone + 'static,
 ) -> Vec<AnyElement> {
     if links.is_empty() {
-        return vec![empty_row(prefix)];
+        let empty = empty_row_div(prefix);
+        // An empty Quick access still takes a dropped folder.
+        return vec![
+            empty
+                .when(unpin, |row| {
+                    row.drop_target(bookmark_drop(DropAt::Quick, "bookmark-qa-empty-drop", ws))
+                })
+                .into_any_element(),
+        ];
     }
     links
         .iter()
@@ -2166,7 +2233,17 @@ fn link_rows(
                     open(this, path, event.modifiers().control, window, cx);
                 });
             });
+            let drop_ws = ws.clone();
             row.into_div()
+                // Dropping a folder on a Quick access row pins it there, as on the chip:
+                // hovering the chip opens this menu, so the drop usually lands here.
+                .when(unpin, |row| {
+                    row.drop_target(bookmark_drop(
+                        DropAt::Quick,
+                        format!("bookmark-qa-drop-{index}"),
+                        drop_ws,
+                    ))
+                })
                 .when_some(path_tip(&menu_path), |row, tip| {
                     row.tooltip(super::tooltip(tip))
                 })
@@ -2192,12 +2269,16 @@ fn link_rows(
 }
 
 fn empty_row(id: &str) -> AnyElement {
+    empty_row_div(id).into_any_element()
+}
+
+fn empty_row_div(id: &str) -> gpui::Stateful<gpui::Div> {
     MenuRow::new(
         SharedString::from(format!("bookmark-empty-{id}")),
         t!("bookmarks.empty").into_owned(),
     )
     .disabled(true)
-    .into_any_element()
+    .into_div()
 }
 
 #[expect(
@@ -2221,6 +2302,7 @@ fn user_link_row(
     let menu_ws = ws.clone();
     let drag_ws = ws.clone();
     let drop_ws = ws.clone();
+    let drop_ws2 = ws.clone();
     let id = id.into();
     let anchor_id = id.to_string();
     let mut row = bookmark_icons::row_with_mark(MenuRow::new(id, SharedString::from(label)), mark)
@@ -2242,10 +2324,22 @@ fn user_link_row(
         drop_ws,
     ))
     .on_drag(NodeDrag { id: dragged }, |_, _, _, cx| cx.new(|_| DragChip))
+    .on_drag_move({
+        let onto = onto.clone();
+        move |event: &gpui::DragMoveEvent<NodeDrag>, _, cx| {
+        let onto = onto.clone();
+        let _ = drag_ws.update(cx, |this, _| {
+            this.note_drop_zone(&onto, submenu, false, event);
+        });
+        }
+    })
     .on_drop(move |drag: &NodeDrag, _, cx| {
         let onto = onto.clone();
         let from = drag.id.clone();
-        let _ = drag_ws.update(cx, |this, cx| this.move_bookmark(&from, &onto, zone, cx));
+        let _ = drop_ws2.update(cx, |this, cx| {
+            let zone = this.take_drop_zone(&onto, zone);
+            this.move_bookmark(&from, &onto, zone, cx);
+        });
     })
     .on_mouse_down(MouseButton::Right, move |event, _, cx| {
         cx.stop_propagation();

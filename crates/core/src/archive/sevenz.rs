@@ -6,7 +6,7 @@
 
 use super::{
     ArchiveError, ArchiveItem, ArchiveListing, ExtractOptions, ExtractProgress, ExtractSummary,
-    Places, Written, cancelled, display_name, make_dir, write_new_file,
+    Places, Written, cancelled, dates, display_name, make_dir, write_new_file,
 };
 use sevenz_rust2::{Archive, ArchiveEntry, ArchiveReader, EntryDecision, Password};
 use std::io::{BufReader, Read, Seek};
@@ -125,9 +125,16 @@ pub(super) fn extract(
             return Ok(EntryDecision::Continue);
         };
         let target = dest.join(&rel);
+        let modified = entry
+            .has_last_modified_date
+            .then(|| dates::from_filetime(entry.last_modified_date.into()))
+            .flatten();
         if entry.is_directory {
             match make_dir(dest, &rel) {
-                Ok(true) => summary.dirs += 1,
+                Ok(true) => {
+                    places.date_folder(rel, modified);
+                    summary.dirs += 1;
+                }
                 Ok(false) => summary.skipped_unsafe += 1,
                 Err(e) => {
                     failure = Some(e);
@@ -146,6 +153,7 @@ pub(super) fn extract(
             &rel,
             data,
             Some(entry.size),
+            modified,
             &mut on_bytes,
             opts,
         ) {
@@ -185,6 +193,7 @@ pub(super) fn extract(
         ArchiveError::CorruptSevenZip { .. } if encrypted => ArchiveError::WrongPassword,
         e => e,
     })?;
+    places.set_folder_dates();
     summary.cancelled = cancelled(opts);
     Ok(summary)
 }

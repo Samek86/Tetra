@@ -37,10 +37,10 @@ pub(super) struct PaneHover {
 }
 
 /// A single-pane tab held over an edge of the active tab.
-pub(super) struct TabMerge {
-    pub(super) from: usize,
-    pub(super) pane: usize,
-    pub(super) zone: Zone,
+pub(crate) struct TabMerge {
+    pub(crate) from: usize,
+    pub(crate) pane: usize,
+    pub(crate) zone: Zone,
 }
 
 impl Workspace {
@@ -211,7 +211,13 @@ impl Workspace {
                 let Some(path) = path else {
                     return;
                 };
-                let fresh = self.make_pane(path, None, std::time::Instant::now(), window, cx);
+                let mut fresh = self.make_pane(path, None, std::time::Instant::now(), window, cx);
+                // As a split: in a locked tab the new side browses freely (#1366).
+                let tab = &mut self.tabs[press.tab];
+                if tab.panes.len() == 1 {
+                    tab.hold_all();
+                }
+                fresh.free = tab.pinned;
                 self.apply_rearrange(press.tab, plan, Some(fresh));
                 self.drop_pair_tools(press.tab, cx);
                 self.focus_active(window, cx);
@@ -325,7 +331,7 @@ impl Workspace {
     }
 
     /// Docks the dragged tab on the edge it was held over.
-    pub(super) fn drop_tab_merge(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn drop_tab_merge(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(merge) = self.tab_merge.take() else {
             return;
         };
@@ -366,6 +372,8 @@ impl Workspace {
         let pane = moved.panes.into_iter().next();
         self.tabs[into].synced = false;
         self.apply_rearrange(into, plan, pane);
+        // Put together as they are now: every side keeps its folder (#1366).
+        self.tabs[into].hold_all();
         self.drop_pair_tools(into, cx);
         if carries_pin {
             let pinned = self.tabs.iter().filter(|t| t.pinned).count();

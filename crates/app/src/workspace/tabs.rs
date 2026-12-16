@@ -11,7 +11,7 @@ use super::{CloseTab, NewTab, NewWindow, NextTab, PrevTab, ReopenClosedTab, Tab,
 use crate::explorer::Explorer;
 use crate::settings::SettingsStore;
 
-/// Closed tabs remembered for Ctrl+Shift+T.
+/// Closed tabs remembered for Ctrl+Shift+T. Tabs closed together count as one.
 const CLOSED_TABS_MAX: usize = 20;
 
 /// A closed tab: folder of each pane, its index, and which pane was active.
@@ -28,6 +28,19 @@ pub(super) struct ClosedTab {
     synced: bool,
     /// The page the tab showed, which it comes back showing (#660).
     page: Option<ClosedPage>,
+    together: Together,
+    /// It was the tab shown.
+    shown: bool,
+}
+
+/// Whether a closed tab comes back on its own. Opening a saved workspace replaces all tabs, which
+/// come back at once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Together {
+    /// On its own, or the last of those closed with it to come back.
+    Last,
+    /// With the one closed just before it.
+    WithPrevious,
 }
 
 /// A page a closed tab was showing.
@@ -118,7 +131,8 @@ impl Workspace {
         }
     }
 
-    /// "Open file location in new tab" on search results in tab `opener` (#487, #695): each of
+    /// Several selected folders opened in tabs from tab `opener` (no names to select then), or
+    /// "Open file location in new tab" on search results there (#487, #695): each of
     /// `folders` opens in a tab after the opener (in the order given, a folder some tab already
     /// shows comes forward instead, as with any new tab), with its names selected. The first
     /// folder's tab ends up in front. The folder the results were searched in (`source` shows it
@@ -364,9 +378,14 @@ impl Workspace {
 
     /// Records a tab about to close, for Ctrl+Shift+T.
     pub(super) fn remember_closed(&mut self, ix: usize, cx: &App) {
-        let Some(tab) = self.tabs.get(ix) else {
-            return;
-        };
+        if let Some(closed) = self.closed_tab(ix, cx) {
+            self.push_closed(closed);
+        }
+    }
+
+    /// Tab `ix` as Ctrl+Shift+T reopens it.
+    fn closed_tab(&self, ix: usize, cx: &App) -> Option<ClosedTab> {
+        let tab = self.tabs.get(ix)?;
         let shown: Vec<Option<PathBuf>> = tab
             .panes
             .iter()
@@ -375,18 +394,15 @@ impl Workspace {
         let kept: Vec<bool> = shown.iter().map(Option::is_some).collect();
         let paths: Vec<PathBuf> = shown.into_iter().flatten().collect();
         if paths.is_empty() {
-            return;
+            return None;
         }
         let page = match self.tab_page(ix) {
             Some(crate::settings::SessionPage::Settings) => Some(ClosedPage::Settings),
             Some(crate::settings::SessionPage::Recycle) => Some(ClosedPage::Recycle),
             None => self.tab_has_home(ix).then_some(ClosedPage::Home),
         };
-        if self.closed.len() >= CLOSED_TABS_MAX {
-            self.closed.remove(0);
-        }
         let grid = super::grid::kept_layout(&tab.grid, &kept);
-        self.closed.push(ClosedTab {
+        Some(ClosedTab {
             page,
             active_pane: super::grid::remapped_active(&kept, tab.active_pane),
             grid,
@@ -396,19 +412,68 @@ impl Workspace {
             synced: tab.synced,
             paths,
             at: ix,
-        });
+            together: Together::Last,
+            shown: ix == self.active,
+        })
     }
 
-    /// Reopens the most recently closed tab at its old index, with both panes if it was split.
+    /// Adds a closed tab as the newest, letting the oldest go past [`CLOSED_TABS_MAX`], with the
+    /// ones closed together with it.
+    fn push_closed(&mut self, closed: ClosedTab) {
+        let last = |c: &ClosedTab| c.together == Together::Last;
+        let sets = self.closed.iter().filter(|c| last(c)).count();
+        if last(&closed) && sets >= CLOSED_TABS_MAX {
+            let rest = self.closed.iter().skip(1);
+            let oldest = 1 + rest.take_while(|c| !last(c)).count();
+            self.closed.drain(..oldest);
+        }
+        self.closed.push(closed);
+    }
+
+    /// Closes the tabs `ids`, replaced by others: one Ctrl+Shift+T brings them all back. The
+    /// caller says which tab is shown then.
+    pub(super) fn close_replaced(&mut self, ids: &[u64], cx: &App) {
+        let mut together = Together::Last;
+        // From the back, so indices stay valid; the first closed is restored last.
+        for ix in (0..self.tabs.len()).rev() {
+            if !ids.contains(&self.tabs[ix].id) {
+                continue;
+            }
+            if let Some(closed) = self.closed_tab(ix, cx) {
+                self.push_closed(ClosedTab { together, ..closed });
+                together = Together::WithPrevious;
+            }
+            self.tabs.remove(ix);
+        }
+    }
+
+    /// Ctrl+Shift+T: reopens the most recently closed tab, or the ones closed together with it,
+    /// with the one of them that was shown in front.
     pub(super) fn reopen_closed_tab(
         &mut self,
         _: &ReopenClosedTab,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(closed) = self.closed.pop() else {
-            return;
-        };
+        let mut shown = None;
+        while let Some(closed) = self.closed.pop() {
+            let (together, was_shown) = (closed.together, closed.shown);
+            self.reopen(closed, window, cx);
+            if was_shown {
+                shown = self.tabs.get(self.active).map(|t| t.id);
+            }
+            if together == Together::Last {
+                break;
+            }
+        }
+        let shown = shown.and_then(|id| self.tabs.iter().position(|t| t.id == id));
+        if let Some(ix) = shown.filter(|&ix| ix != self.active) {
+            self.activate(ix, window, cx);
+        }
+    }
+
+    /// Reopens `closed` at its old index, with both panes if it was split, and shows it.
+    fn reopen(&mut self, closed: ClosedTab, window: &mut Window, cx: &mut Context<Self>) {
         // Settings and the Recycle Bin exist once: when one is open in another tab, that tab
         // comes forward instead of a second copy.
         let existing = match closed.page {
@@ -632,6 +697,7 @@ impl Workspace {
             return;
         };
         tab.pinned = !tab.pinned;
+        tab.hold_all();
         // The flag is already flipped: the count now includes (or leaves out) this tab.
         let pinned = self.tabs.iter().filter(|t| t.pinned).count();
         let to = if self.tabs[ix].pinned {
@@ -666,11 +732,12 @@ impl Workspace {
     pub(super) fn sync_locks(&self, cx: &mut Context<Self>) {
         for tab in &self.tabs {
             let split = tab.is_split();
-            for pane in &tab.panes {
+            for (ix, pane) in tab.panes.iter().enumerate() {
+                let keeps = tab.keeps(ix);
                 let view = pane.view.read(cx);
-                if view.locked != tab.pinned || view.in_split != split {
+                if view.locked != keeps || view.in_split != split {
                     pane.view.update(cx, |e, cx| {
-                        e.locked = tab.pinned;
+                        e.locked = keeps;
                         e.in_split = split;
                         cx.notify();
                     });
@@ -699,8 +766,9 @@ impl Workspace {
     }
 
     /// Ctrl+N. With one window allowed, a new tab in this window (on a page, on the folder under
-    /// it, or Home when the page has none). Otherwise another window, which on a page starts
-    /// where any new window does.
+    /// it, or Home when the page has none). Otherwise another window on this tab's folder. On a
+    /// page there is no folder to show, and none on a server (the menu offers no new window for
+    /// one there), so that window starts where any new window does.
     pub(super) fn new_window(
         &mut self,
         _: &NewWindow,
@@ -723,6 +791,7 @@ impl Workspace {
         self.active_view()
             .read(cx)
             .display_path()
+            .filter(|path| !arke_core::remote::is_remote(path))
             .map(Path::to_path_buf)
     }
 
@@ -818,11 +887,8 @@ impl Workspace {
             .display_path()
             .map(Path::to_path_buf)
         {
-            if self.closed.len() >= CLOSED_TABS_MAX {
-                self.closed.remove(0);
-            }
             // Reopens next to the tab, on the side it was on.
-            self.closed.push(ClosedTab {
+            self.push_closed(ClosedTab {
                 paths: vec![path],
                 at: tab_ix + side,
                 active_pane: 0,
@@ -832,6 +898,8 @@ impl Workspace {
                 name: None,
                 synced: false,
                 page: None,
+                together: Together::Last,
+                shown: false,
             });
         }
         self.apply_rearrange(tab_ix, plan, None);
@@ -940,7 +1008,8 @@ impl Workspace {
     pub(super) fn active_pinned_elsewhere(&self, path: &Path, cx: &App) -> bool {
         let view = self.active_view().read(cx);
         let released = view.locked && !view.keeps_folder();
-        self.tabs[self.active].pinned
+        let tab = &self.tabs[self.active];
+        tab.keeps(tab.active_pane)
             && !released
             && view
                 .display_path()

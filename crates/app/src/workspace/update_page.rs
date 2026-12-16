@@ -577,7 +577,7 @@ pub(super) fn button(
 
 /// "Update available" badge just left of the title bar's Settings gear. For an update downloaded
 /// in the background it is the one place that says so: "Restart to update", which restarts on click.
-pub(super) fn sidebar_badge(cx: &App) -> Option<AnyElement> {
+pub(crate) fn sidebar_badge(cx: &App) -> Option<AnyElement> {
     if !UpdateState::has_news(cx) {
         return None;
     }

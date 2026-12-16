@@ -557,6 +557,13 @@ impl Explorer {
             .children(Self::title_drag_bands(caption_w, cx))
             .child(self.render_title_menu(plan.shown, plan.overflow, window, cx))
             .child(Self::title_drag("search-lead", cx).flex_1().h_full())
+            // Gear over the right-hand bookmarks tree: the update badge sits left of the
+            // search box, so it cannot push the window buttons (TET-27).
+            .children(
+                gear.is_none()
+                    .then(|| crate::workspace::update_page::sidebar_badge(cx))
+                    .flatten(),
+            )
             .child(self.render_search(state, width, window, cx));
         if let Some(op) = self.render_op_center(window, cx) {
             let cell = Rc::clone(&self.title_menu.op_width);

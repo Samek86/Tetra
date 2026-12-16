@@ -69,6 +69,19 @@ pub(crate) enum PinSlot {
     List(usize),
 }
 
+/// A favorite taken off ([`Settings::take_favorite`]): what Undo puts back.
+pub(crate) struct RemovedFavorite {
+    path: PathBuf,
+    /// Its slot on the tiles or in the list.
+    slot: PinSlot,
+    /// The name the user gave it (#259), which removing forgets.
+    name: Option<String>,
+    /// It is a file (#348).
+    file: bool,
+    /// The tiles were the default folders (`Settings::favorites` unset).
+    default_tiles: bool,
+}
+
 /// A sidebar section. Favorites, the Windows folders, This PC and Network collapse to their
 /// heading; Home and the Recycle Bin (their rows) never collapse, nor do the tabs. Every one but
 /// the tabs can be hidden (#323); the tiles belong to Favorites. The Shelf hides but doesn't
@@ -1752,6 +1765,23 @@ impl Settings {
         self.remote_places.insert(0, place);
     }
 
+    /// The web page `typed` is the address of, as typed, for the browser to open as it does from
+    /// File Explorer's address bar (#1627). `None` for anything else, and for an address on a
+    /// WebDAV server the user has: a saved one, or the one `current` is on. A new WebDAV server is
+    /// added in the dialog for it, or typed as `davs://`.
+    pub(crate) fn web_page(&self, typed: &str, current: Option<&Path>) -> Option<String> {
+        let typed = arke_core::path::unquote(typed);
+        let page = arke_core::remote::web_address(typed)?;
+        let same_server = |place: &Path| {
+            arke_core::remote::RemoteUrl::from_path(place).is_some_and(|url| {
+                url.scheme.is_dav() && url.host == page.host && url.port == page.port
+            })
+        };
+        let known = current.is_some_and(same_server)
+            || self.remote_places.iter().any(|p| same_server(&p.url));
+        (!known).then(|| typed.to_owned())
+    }
+
     pub(crate) fn forget_remote_place(&mut self, url: &Path) {
         self.remote_places.retain(|p| p.url != url);
         self.place_names.remove(&crate::place_names::key(url));
@@ -2130,6 +2160,77 @@ impl Settings {
         self.sync_legacy_mirror();
     }
 
+    /// [`Self::unpin`], returning what [`Self::put_back_favorite`] puts back. `None` when `path`
+    /// isn't a favorite. The slot is where the sidebar showed it; a favorite inside a bookmarks
+    /// group has no slot there, so Undo puts it back at the end of the list.
+    pub(crate) fn take_favorite(
+        &mut self,
+        path: &Path,
+        places: &[crate::shell::Place],
+    ) -> Option<RemovedFavorite> {
+        let file = self.is_favorite_file(path);
+        let slot = if file || self.favorites_in_list() {
+            self.list_favorites(places)
+                .iter()
+                .position(|p| arke_core::path::same(p, path))
+                .map(PinSlot::List)
+        } else {
+            self.favorite_sequence(places)
+                .iter()
+                .position(|p| arke_core::path::same(p, path))
+                .map(|at| {
+                    if at < FAVORITES_MAX {
+                        PinSlot::Tile(at)
+                    } else {
+                        PinSlot::List(at - FAVORITES_MAX)
+                    }
+                })
+        }
+        .or_else(|| {
+            self.in_tree(path)
+                .then(|| PinSlot::List(self.list_favorites(places).len()))
+        })?;
+        let removed = RemovedFavorite {
+            slot,
+            path: path.to_path_buf(),
+            name: self.favorite_name(path),
+            file,
+            default_tiles: self.favorites.is_none(),
+        };
+        self.unpin(path, places);
+        Some(removed)
+    }
+
+    /// Undoes [`Self::take_favorite`]: the favorite goes back to its slot as it was, a file or a
+    /// folder, with its name, in the bookmarks tree (the legacy mirror follows). Tiles that were
+    /// the defaults, and hold the same again, are unset again.
+    pub(crate) fn put_back_favorite(
+        &mut self,
+        removed: &RemovedFavorite,
+        places: &[crate::shell::Place],
+    ) {
+        if removed.file {
+            self.pin_file(&removed.path);
+            self.place_pin(&removed.path, removed.slot, places);
+        } else {
+            self.insert_pin(&removed.path, removed.slot, places);
+        }
+        if removed.default_tiles {
+            let tiles = self.favorites.take();
+            if tiles.as_ref() != Some(&self.tiles(places)) {
+                self.favorites = tiles;
+            }
+        }
+        if let Some(name) = removed.name.clone() {
+            let default = removed
+                .path
+                .file_name()
+                .map_or_default(|n| n.to_string_lossy().into_owned());
+            self.rename_favorite(&removed.path, &name, &default);
+        }
+        self.sync_legacy_mirror();
+    }
+
     /// Pins or unpins a folder. Returns where the pin went, or `None` when unpinned.
     pub(crate) fn toggle_pin(
         &mut self,
@@ -2414,6 +2515,78 @@ impl Settings {
                 }
             }
         }
+    }
+
+
+    /// Tetra renamed items: the favorites that are one of them, or inside one (in a group too),
+    /// go on to the new path, in their place and with the names they were given. Where the new
+    /// path is a favorite already (of an item long gone), one stays.
+    pub(crate) fn follow_renames(&mut self, renames: &crate::workspace::Renames) {
+        use crate::place_names::key;
+        let mut names: Vec<(String, String)> = Vec::new();
+        let mut moved = false;
+        if let Some(tree) = self.bookmarks.as_mut() {
+            moved = Self::rebase_links(tree, renames, &mut names);
+            if moved {
+                let mut seen = std::collections::HashSet::new();
+                tree.retain(|node| {
+                    node.is_group()
+                        || node.launches()
+                        || node.path.is_empty()
+                        || seen.insert(key(&node.path_buf()))
+                });
+            }
+        } else {
+            // A file from before the unification: the old keys are all there is.
+            let tiles = self.favorites.iter_mut().flatten();
+            for path in tiles
+                .chain(&mut self.pinned)
+                .chain(&mut self.favorite_files)
+            {
+                if let Some(new) = renames.rebased(path) {
+                    names.push((key(path), key(&new)));
+                    *path = new;
+                    moved = true;
+                }
+            }
+        }
+        if !moved {
+            return;
+        }
+        // Put back once all are read: one may take the name another gave up.
+        let given: Vec<(String, String)> = names
+            .into_iter()
+            .filter_map(|(old, new)| Some((new, self.favorite_names.remove(&old)?)))
+            .collect();
+        self.favorite_names.extend(given);
+        if self.bookmarks.is_some() {
+            self.sync_legacy_mirror();
+        }
+    }
+
+    /// Points the links of `tree` (groups' too) that are one of the renamed items, or inside
+    /// one, at the new path. `names` gets the old and new keys of each. Whether any moved.
+    fn rebase_links(
+        tree: &mut [crate::bookmarks::Bookmark],
+        renames: &crate::workspace::Renames,
+        names: &mut Vec<(String, String)>,
+    ) -> bool {
+        let mut moved = false;
+        for node in tree {
+            if !node.path.is_empty()
+                && !node.launches()
+                && let Some(new) = renames.rebased(&node.path_buf())
+            {
+                names.push((
+                    crate::place_names::key(&node.path_buf()),
+                    crate::place_names::key(&new),
+                ));
+                node.path = new.to_string_lossy().into_owned();
+                moved = true;
+            }
+            moved |= Self::rebase_links(&mut node.children, renames, names);
+        }
+        moved
     }
 }
 
@@ -4676,8 +4849,11 @@ mod tests {
         s.set_favorites_in_list(false, &[]);
         assert_eq!(s.favorites, Some(vec![p("a")]));
         assert_eq!(s.pinned, [p("notes.txt")]);
-        s.unpin(&p("notes.txt"), &[]);
+        let removed = s.take_favorite(&p("notes.txt"), &[]).unwrap();
         assert!(s.pinned.is_empty() && s.favorite_files.is_empty());
+        s.put_back_favorite(&removed, &[]);
+        assert_eq!(s.pinned, [p("notes.txt")]);
+        assert!(s.is_favorite_file(&p("notes.txt")), "still a file");
     }
 
     /// A place taken off the sidebar on its own is known in any letter case, once, and comes

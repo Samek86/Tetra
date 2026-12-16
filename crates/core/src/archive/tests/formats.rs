@@ -237,6 +237,7 @@ fn an_item_stops_at_the_size_the_archive_gives() {
         Path::new("a.bin"),
         &[7u8; 100][..],
         Some(10),
+        None,
         &mut |_| {},
         &options,
     );
@@ -248,6 +249,7 @@ fn an_item_stops_at_the_size_the_archive_gives() {
         Path::new("a.bin"),
         &[7u8; 10][..],
         Some(10),
+        None,
         &mut |_| {},
         &options,
     );
@@ -283,6 +285,7 @@ fn extracting_stops_before_the_drive_fills() {
         Path::new("big.bin"),
         io::repeat(1).take(size),
         Some(size),
+        None,
         &mut |_| {},
         &options,
     );
@@ -298,6 +301,7 @@ fn extracting_stops_before_the_drive_fills() {
             &sb.0,
             Path::new(&format!("small{i}.bin")),
             io::repeat(1).take(4 << 20),
+            None,
             None,
             &mut |_| {},
             &options,
@@ -316,6 +320,7 @@ fn extracting_stops_before_the_drive_fills() {
         Path::new("a.bin"),
         &[1u8; 10][..],
         Some(10),
+        None,
         &mut |_| {},
         &options,
     );

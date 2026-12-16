@@ -73,7 +73,13 @@ impl Workspace {
         // handle over it (`render_bookmarks_bar_edge`) lights up under the pointer and
         // while dragged, which is when the edge needs to read.
         let place = Self::bookmarks_bar_place(cx);
+        let scroll = self.bookmarks.tree_scroll.clone();
+        let bar = self.bookmarks.tree_bar.clone();
         div()
+            .relative()
+            .size_full()
+            .child(
+                div()
             .id("bookmarks-tree")
             .debug_selector(|| "bookmarks-tree".to_owned())
             .a11y(
@@ -84,6 +90,7 @@ impl Workspace {
             .flex_col()
             .size_full()
             .overflow_y_scroll()
+            .track_scroll(&scroll)
             .bg(theme::frame())
             .when(place == BookmarksBarPlace::Left, |tree| {
                 tree.border_r_1().border_color(theme::line())
@@ -102,7 +109,10 @@ impl Workspace {
                     cx.stop_propagation();
                     this.open_menu(PanelKind::Context(Target::Empty), event.position, cx);
                 }),
+            ),
             )
+            // The same scrollbar as the sidebar's, only while the tree doesn't fit.
+            .child(crate::scrollbar::scrollbar(scroll, bar).right(px(2.)))
             .into_any_element()
     }
 
@@ -220,6 +230,7 @@ impl Workspace {
         let middle_id = id.to_vec();
         let drag_id = id.to_vec();
         let drop_id = id.to_vec();
+        let zone_id = id.to_vec();
         let (drop_parent, drop_at) = if group {
             (id.to_vec(), usize::MAX)
         } else {
@@ -292,9 +303,13 @@ impl Workspace {
                 cx.weak_entity(),
             ))
             .on_drag(NodeDrag { id: drag_id }, |_, _, _, cx| cx.new(|_| DragChip))
+            .on_drag_move(cx.listener(move |this, event: &gpui::DragMoveEvent<NodeDrag>, _, _| {
+                this.note_drop_zone(&zone_id, group, false, event);
+            }))
             .on_drop(cx.listener(move |this, drag: &NodeDrag, _, cx| {
                 let onto = drop_id.clone();
-                this.move_bookmark(&drag.id, &onto, if group { 1 } else { 2 }, cx);
+                let zone = this.take_drop_zone(&onto, if group { 1 } else { 2 });
+                this.move_bookmark(&drag.id, &onto, zone, cx);
             }));
         row.into_any_element()
     }
@@ -361,6 +376,14 @@ fn fixed_link_row(
             theme::text_muted(),
         ))
         .child(tree_label(label))
+        .when(parent == 0, |row| {
+            // A folder dropped on a Quick access row pins it there.
+            row.drop_target(bookmark_drop(
+                DropAt::Quick,
+                format!("bookmark-tree-qa-drop-{index}"),
+                cx.weak_entity(),
+            ))
+        })
         .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
             cx.stop_propagation();
             this.open_path(path.clone(), event.modifiers().control, window, cx);

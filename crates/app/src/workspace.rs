@@ -36,14 +36,14 @@ mod events;
 mod folder_tree;
 mod follow_rename;
 mod grain;
-mod grid;
+pub(crate) mod grid;
 mod home_page;
 mod look;
 pub(crate) mod menuprefs;
 mod nav;
 mod pages;
 mod palette_overlay;
-mod pane_drag;
+pub(crate) mod pane_drag;
 mod panes;
 pub(crate) mod pindrop;
 mod place_rename;
@@ -76,7 +76,9 @@ mod uninstall_page;
 pub(crate) mod update_page;
 mod welcome;
 pub(crate) mod whats_new_page;
-pub(crate) use follow_rename::{follow_rename_everywhere, redraw_explorers};
+pub(crate) use follow_rename::{
+    Renames, follow_own_renames, follow_rename_everywhere, redraw_explorers,
+};
 pub(crate) use look::{apply_theme, chosen_accent};
 pub(crate) use report_page::{ReportDraft, ReportNote};
 // Tests read the Settings page's own state.
@@ -229,6 +231,9 @@ struct Pane {
     /// and the mark's place in order ([`requests::next_early_mark`]), until this side moves
     /// elsewhere or a File Explorer window that came anyway used it ([`Workspace::merge_early`]).
     early: Option<(PathBuf, u64)>,
+    /// The side a pinned tab got by being split: the pin is for the folder the tab had, which the
+    /// other side keeps, so this one goes anywhere (#1366). See [`Tab::keeps`].
+    free: bool,
     _subscriptions: [Subscription; 2],
 }
 
@@ -274,6 +279,19 @@ impl Tab {
     /// until the grid is drawn.
     fn pair_ratio(&self) -> f32 {
         grid::legacy_ratio(&self.grid).unwrap_or(0.5)
+    }
+
+    /// Whether pane `ix` stays on its folder: those of a pinned tab, but for the side it got by
+    /// being split since. With the other side closed, that one is the pinned tab.
+    fn keeps(&self, ix: usize) -> bool {
+        self.pinned && !(self.is_split() && self.panes.get(ix).is_some_and(|pane| pane.free))
+    }
+
+    /// Pinned (or put together) as it is now: every side keeps its folder.
+    fn hold_all(&mut self) {
+        for pane in &mut self.panes {
+            pane.free = false;
+        }
     }
 
     /// A tab with one pane.
@@ -459,11 +477,13 @@ pub(crate) struct Workspace {
     sidebar: Entity<sidebar::Sidebar>,
     /// The bookmarks bar's menus and edit box (`bookmarks_bar.rs`).
     bookmarks: bookmarks_bar::BookmarksUi,
-    /// The window's small menu while open: a place's or heading's in the sidebar, a tab's, or the
+    /// The window's small menu while open: a heading's or a bar's, a tab's, or the
     /// back or forward history. Drawn in a window of its own, which finds it here (`popup.rs`).
     menu: Option<sidebar::SidebarMenu>,
     /// The submenu open beside one of its rows.
     sub_menu: Option<sidebar::SubMenu>,
+    /// The open menu of a folder, a drive or a file outside the file list, which a pane draws.
+    place_menu: Option<sidebar::OpenPlaceMenu>,
     /// Where the keyboard was when that menu took it, given back once it closes (#795), and the
     /// menu's own focus, which the keyboard may still be on then.
     menu_return: Option<(gpui::FocusHandle, gpui::FocusHandle)>,
@@ -482,7 +502,7 @@ pub(crate) struct Workspace {
     /// A press on a pane number that may become a drag.
     pane_press: Option<pane_drag::PanePress>,
     /// A tab held over another tab's edge, ready to dock there.
-    tab_merge: Option<pane_drag::TabMerge>,
+    pub(crate) tab_merge: Option<pane_drag::TabMerge>,
     /// A tab that flashes once (its id, and a serial so each flash animates anew): the folder a
     /// middle click asked for is already open there.
     tab_flash: Option<(u64, u32)>,
@@ -707,6 +727,8 @@ impl Workspace {
             this.sync_look(window, cx);
             this.start_from_settings(&store, window, cx);
             this.sync_nav_buttons(cx);
+            this.tree_rehide(cx);
+            this.check_pinned_leaves(cx);
             cx.notify();
         });
         let mut redraw = crate::redraw::follow(
@@ -732,6 +754,7 @@ impl Workspace {
             bookmarks: bookmarks_bar::BookmarksUi::default(),
             menu: None,
             sub_menu: None,
+            place_menu: None,
             menu_return: None,
             split_cue: (None, crate::motion::Cue::default()),
             dropdown_window: Rc::default(),
@@ -796,6 +819,9 @@ impl Workspace {
                 this.start_from_settings(&store, window, cx);
             });
         }
+        // The folders pinned to the sidebar's list are checked for subfolders (#1585), once the
+        // settings are there.
+        cx.defer_in(window, |this, _, cx| this.check_pinned_leaves(cx));
         // The first switch to another tab is a step back to this one.
         this.note_active(cx);
         // Screenshots and manual checks: ARKE_DEBUG_OPEN=toolbar-editor opens the title-bar
@@ -909,6 +935,7 @@ impl Workspace {
             view,
             last: None,
             early: None,
+            free: false,
             _subscriptions: [events, observe],
         }
     }

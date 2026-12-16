@@ -10,7 +10,7 @@ use std::sync::Arc;
 use super::Workspace;
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
-use crate::home::{FavoriteGroup, FavoriteItem, HomeEvent, HomePage};
+use crate::home::{FavoriteGroup, FavoriteItem, HomeEvent, HomePage, MenuOf};
 use crate::page_filter::FilterPage as _;
 use crate::settings::SettingsStore;
 use crate::theme;
@@ -22,9 +22,54 @@ pub(super) struct HomeView {
     _events: Subscription,
 }
 
-/// The favorites as Home shows them: root links first, then each group as a section.
-fn home_favorites(places: &[crate::shell::Place], cx: &mut App) -> Vec<FavoriteGroup> {
-    super::sidebar::home_favorites(places, cx)
+/// The favorites as Home shows them: root links first, then each group as a section,
+/// then the favorites bar's fixed Quick access and This PC groups as sections of
+/// their own, so Home shows everything the bar does. The fixed sections are always
+/// open here; their sentinel ids match no tree node, so a heading click or a card
+/// drag inside them changes nothing in the tree.
+fn home_favorites(
+    ws: &Workspace,
+    places: &[crate::shell::Place],
+    cx: &mut App,
+) -> Vec<FavoriteGroup> {
+    use crate::home::FavoriteCard;
+    let mut out = super::sidebar::home_favorites(places, cx);
+    let fixed = [
+        (
+            t!("bookmarks.quick_access").into_owned(),
+            vec![usize::MAX],
+            super::bookmarks_bar::quick_links(cx),
+        ),
+        (
+            t!("sidebar.this_pc").into_owned(),
+            vec![usize::MAX - 1],
+            ws.pc_entries(cx),
+        ),
+    ];
+    for (title, id, links) in fixed {
+        if links.is_empty() {
+            continue;
+        }
+        out.push(FavoriteGroup {
+            title: Some(title),
+            open: true,
+            depth: 0,
+            items: links
+                .into_iter()
+                .map(|link| {
+                    FavoriteItem::Card(FavoriteCard {
+                        path: link.path,
+                        label: link.label,
+                        icon: link.icon,
+                        file: false,
+                        parent: id.clone(),
+                    })
+                })
+                .collect(),
+            id,
+        });
+    }
+    out
 }
 
 /// Every folder card in the sections, nested groups included, for their custom icons.
@@ -306,7 +351,7 @@ impl Workspace {
             .settings
             .net_places
             .clone();
-        let favorites = home_favorites(&places, cx);
+        let favorites = home_favorites(self, &places, cx);
         let under = crate::spring::Target::Explorer(self.active_view().downgrade());
         let view = cx.new(|cx| {
             let mut page = HomePage::new(shell, places, favorites, shares, window, cx);
@@ -371,24 +416,6 @@ impl Workspace {
     ) {
         // Right click on a card or a recent file: its menu, Home stays.
         match event {
-            HomeEvent::PlaceMenu { path, position } => {
-                let items = self.tree_menu(path, 0, cx);
-                self.open_sidebar_menu(*position, items, cx);
-                return;
-            }
-            HomeEvent::FavoriteMenu {
-                path,
-                file,
-                position,
-            } => {
-                let items = if *file {
-                    super::sidebar::favorite_file_menu(path)
-                } else {
-                    self.folder_menu(path, super::sidebar::MenuFor::HomeFavorite, cx)
-                };
-                self.open_sidebar_menu(*position, items, cx);
-                return;
-            }
             HomeEvent::ToggleGroup(id) => {
                 SettingsStore::global(cx).update(cx, |store, cx| {
                     store.update(
@@ -411,9 +438,26 @@ impl Workspace {
                 self.run_sidebar_action(action, window, cx);
                 return;
             }
-            HomeEvent::FileMenu { path, position } => {
-                let items = super::sidebar::file_menu(path);
-                self.open_sidebar_menu(*position, items, cx);
+            HomeEvent::Menu {
+                of,
+                path,
+                position,
+                by_key,
+            } => {
+                use super::sidebar::MenuFor;
+                let items = match of {
+                    MenuOf::Place => self.tree_menu(path, 0, cx),
+                    MenuOf::Favorite => self.folder_menu(path, MenuFor::HomeFavorite, cx),
+                    MenuOf::FavoriteFile => {
+                        let settings = &SettingsStore::global(cx).read(cx).settings;
+                        super::sidebar::favorite_file_menu(path, settings)
+                    }
+                    MenuOf::File => {
+                        let settings = &SettingsStore::global(cx).read(cx).settings;
+                        super::sidebar::file_menu(path, false, settings)
+                    }
+                };
+                self.open_folder_menu(*position, items, *by_key, window, cx);
                 return;
             }
             HomeEvent::RenameFavorite(path) => {
@@ -489,9 +533,7 @@ impl Workspace {
             }
             HomeEvent::OpenRecycle => self.open_recycle(false, window, cx),
             HomeEvent::OpenInNewTab { .. }
-            | HomeEvent::PlaceMenu { .. }
-            | HomeEvent::FavoriteMenu { .. }
-            | HomeEvent::FileMenu { .. }
+            | HomeEvent::Menu { .. }
             | HomeEvent::RenameFavorite(_)
             | HomeEvent::RenameFavoriteTo { .. }
             | HomeEvent::ToggleGroup(_)
@@ -547,9 +589,7 @@ impl Workspace {
             },
             HomeEvent::OpenRecycle
             | HomeEvent::OpenInNewTab { .. }
-            | HomeEvent::PlaceMenu { .. }
-            | HomeEvent::FavoriteMenu { .. }
-            | HomeEvent::FileMenu { .. }
+            | HomeEvent::Menu { .. }
             | HomeEvent::RenameFavorite(_)
             | HomeEvent::RenameFavoriteTo { .. }
             | HomeEvent::ToggleGroup(_)
@@ -612,7 +652,7 @@ impl Workspace {
             .place_rename
             .as_ref()
             .map(|r| (r.path.clone(), r.input.clone()));
-        let favorites = home_favorites(&places, cx);
+        let favorites = home_favorites(self, &places, cx);
         // This runs on every frame Home is shown: the settings are lent, not copied.
         page.view.update(cx, |home, cx| {
             let settings = &SettingsStore::global(cx).read(cx).settings;
@@ -630,7 +670,7 @@ impl Workspace {
             return;
         };
         let places = Arc::clone(&self.active_view().read(cx).places);
-        let favorites = home_favorites(&places, cx);
+        let favorites = home_favorites(self, &places, cx);
         let images = self.home_favorite_images(&favorites, window.scale_factor(), cx);
         page.view
             .update(cx, |home, cx| home.set_favorite_images(images, cx));

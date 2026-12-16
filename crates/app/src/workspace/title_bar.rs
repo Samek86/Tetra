@@ -207,7 +207,14 @@ impl Workspace {
             .flex()
             .flex_none()
             .items_center()
-            .children(super::update_page::sidebar_badge(cx))
+            // Over the right-hand bookmarks tree the badge would widen this segment past the
+            // tree's column and push the window buttons; there it sits left of the search box
+            // instead (TET-27).
+            .children(
+                (!Workspace::bookmarks_tree_right(cx))
+                    .then(|| super::update_page::sidebar_badge(cx))
+                    .flatten(),
+            )
             .child(gear)
             .into_any_element()
     }
@@ -257,6 +264,9 @@ impl Workspace {
         let Some(search) = search else {
             return vec![label, lead.flex_1().into_any_element()];
         };
+        let badge = Self::bookmarks_tree_right(cx)
+            .then(|| super::update_page::sidebar_badge(cx))
+            .flatten();
         let gaps = if theme::sidebar_gone() && !Self::bookmarks_tree_left(cx) {
             3.
         } else {
@@ -270,6 +280,7 @@ impl Workspace {
                 lead.flex_none()
                     .w((inset - name_w - theme::s_2() * gaps).max(theme::s_2()))
                     .into_any_element(),
+                badge.unwrap_or_else(|| div().into_any_element()),
                 div()
                     .flex_none()
                     .w(width)
@@ -281,6 +292,7 @@ impl Workspace {
             None => vec![
                 label,
                 lead.flex_1().into_any_element(),
+                badge.unwrap_or_else(|| div().into_any_element()),
                 crate::page_filter::title_slot(search),
                 trail.into_any_element(),
             ],
