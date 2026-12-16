@@ -225,6 +225,10 @@ impl Workspace {
                 path
             }
             Target::Path(path) => path.clone(),
+            Target::WebPage(url) => {
+                super::update_page::open_url(url, cx);
+                return;
+            }
             Target::Command(id) => {
                 Self::run_command(id, window, cx);
                 return;
