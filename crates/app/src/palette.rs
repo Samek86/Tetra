@@ -400,7 +400,9 @@ impl LocationPalette {
                     .flex_1()
                     .min_w_0()
                     .flex()
-                    .items_baseline()
+                    // Center, not baseline: the parent path is smaller text, so on a shared
+                    // baseline its glyphs sit visibly below the name's center.
+                    .items_center()
                     .gap(theme::s_8())
                     .child(
                         div()
