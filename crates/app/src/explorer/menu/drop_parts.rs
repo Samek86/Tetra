@@ -225,7 +225,7 @@ mod tests {
                 ],
                 cx.focus_handle(),
                 Vec::new(),
-                cx,
+                None,
             )
         });
         menu.highlighted = Some(3);

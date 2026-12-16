@@ -118,7 +118,7 @@ impl Explorer {
         let at = point(size.width / 2., size.height / 3.);
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
-        let mut menu = ContextMenu::new(at, entries, focus, targets, cx);
+        let mut menu = ContextMenu::new(at, entries, focus, targets, None);
         menu.cues = Cues::opened(true, menu.cues.shown());
         self.show_menu(menu, window, cx);
     }
@@ -468,7 +468,7 @@ impl Explorer {
         if row.is_some_and(|row| row.toggles_folded()) && self.pane.pair_toggles {
             add_rows(&mut entries, self.dual_toggle_items());
         }
-        let mut menu = ContextMenu::new(position, entries, cx.focus_handle(), targets, cx);
+        let mut menu = ContextMenu::new(position, entries, cx.focus_handle(), targets, Some(&**cx));
         // Shift held, as File Explorer: the Windows menu includes commands registered to show
         // only then (#272).
         menu.extended = extended;
@@ -1159,7 +1159,7 @@ impl Explorer {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         self.release_shell_menu();
-        let menu = ContextMenu::new(position, entries, focus, vec![(here, true)], cx);
+        let menu = ContextMenu::new(position, entries, focus, vec![(here, true)], Some(&**cx));
         self.show_menu(menu, window, cx);
     }
 
@@ -1189,7 +1189,7 @@ impl Explorer {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         self.release_shell_menu();
-        let menu = ContextMenu::new(position, entries, focus, Vec::new(), cx);
+        let menu = ContextMenu::new(position, entries, focus, Vec::new(), Some(&**cx));
         self.show_menu(menu, window, cx);
     }
 
@@ -1257,7 +1257,7 @@ impl Explorer {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         self.release_shell_menu();
-        let menu = ContextMenu::new(position, entries, focus, Vec::new(), cx);
+        let menu = ContextMenu::new(position, entries, focus, Vec::new(), Some(&**cx));
         self.show_menu(menu, window, cx);
     }
 
@@ -1289,7 +1289,7 @@ impl Explorer {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         self.release_shell_menu();
-        let menu = ContextMenu::new(position, entries, focus, Vec::new(), cx);
+        let menu = ContextMenu::new(position, entries, focus, Vec::new(), Some(&**cx));
         self.show_menu(menu, window, cx);
     }
 
@@ -1364,7 +1364,7 @@ impl Explorer {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         self.release_shell_menu();
-        let mut menu = ContextMenu::new(position, entries, focus, Vec::new(), cx);
+        let mut menu = ContextMenu::new(position, entries, focus, Vec::new(), Some(&**cx));
         if matches!(offers, Offers::Transfers(_)) {
             self.request_drop_parts(&mut menu, &drop);
         }
