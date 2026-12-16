@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use arke_core::archive::{archive_kind, folder_name_for};
+use arke_remote::mtp::Access;
 use gpui::{App, Context, MouseDownEvent, Pixels, Point, Window, point};
 use rust_i18n::t;
 
@@ -443,12 +444,14 @@ impl Explorer {
             add_cloud_items(&mut entries, kept);
         }
         let entries = as_set(entries, extended, cx);
-        let on_server = targets.first().map_or_else(
-            || self.on_remote(),
-            |(p, _)| arke_core::remote::is_remote(p),
-        );
+        let place = targets
+            .first()
+            .map_or_else(|| self.display_path(), |(p, _)| Some(p.as_path()));
+        let on_server = place.is_some_and(arke_core::remote::is_remote);
         let mut entries = if on_server {
-            remote_menu(entries)
+            let remotes = &self.services.remotes;
+            let allows = place.and_then(|place| crate::remote_shell::device_allows(remotes, place));
+            phone_menu(remote_menu(entries), allows)
         } else {
             self.without_empty_more_options(entries, &targets)
         };
@@ -1476,6 +1479,81 @@ pub(crate) fn remote_menu(entries: Vec<MenuEntry>) -> Vec<MenuEntry> {
         })
         .collect();
     hide_entries(kept, &[])
+}
+
+/// `entries` without the commands `left_out` says, in submenus and action rows too; a submenu
+/// or row left empty goes, and separators are tidied.
+fn menu_without(entries: Vec<MenuEntry>, left_out: fn(&MenuCommand) -> bool) -> Vec<MenuEntry> {
+    let kept = entries
+        .into_iter()
+        .filter_map(|mut entry| {
+            match &mut entry {
+                MenuEntry::Item(item) if left_out(&item.command) => return None,
+                MenuEntry::Submenu { children, .. } => {
+                    *children = menu_without(std::mem::take(children), left_out);
+                    if children.is_empty() {
+                        return None;
+                    }
+                }
+                MenuEntry::Actions(items) => {
+                    items.retain(|item| !left_out(&item.command));
+                    if items.is_empty() {
+                        return None;
+                    }
+                }
+                MenuEntry::Item(_) | MenuEntry::Separator => {}
+            }
+            Some(entry)
+        })
+        .collect();
+    hide_entries(kept, &[])
+}
+
+/// Commands that put something into the folder.
+const fn puts_in(command: &MenuCommand) -> bool {
+    use MenuCommand as C;
+    matches!(
+        command,
+        C::Paste
+            | C::NewFolder
+            | C::NewTextFile
+            | C::NewFolderIn
+            | C::NewFileIn
+            | C::MoveToNewFolder
+    )
+}
+
+/// Commands that take items away from where they are.
+const fn takes_away(command: &MenuCommand) -> bool {
+    use MenuCommand as C;
+    matches!(
+        command,
+        C::Cut | C::Delete | C::DeleteForever | C::MoveToNewFolder | C::MoveToPeer
+    )
+}
+
+const fn renames(command: &MenuCommand) -> bool {
+    matches!(command, MenuCommand::Rename)
+}
+
+/// The menu for items on a phone or other device (`entries` as [`remote_menu`] made it): without
+/// the commands for what the device said it doesn't allow there (`allows`; #737), as File
+/// Explorer offers none of them. One not asked yet keeps them, refused as they start if need be.
+pub(crate) fn phone_menu(entries: Vec<MenuEntry>, allows: Option<Access>) -> Vec<MenuEntry> {
+    let Some(allows) = allows else {
+        return entries;
+    };
+    let mut entries = entries;
+    if !allows.create {
+        entries = menu_without(entries, puts_in);
+    }
+    if !allows.delete {
+        entries = menu_without(entries, takes_away);
+    }
+    if !allows.rename {
+        entries = menu_without(entries, renames);
+    }
+    entries
 }
 
 /// `entries` as Settings › Context menu has them: in the order dragged to there (#263; as built

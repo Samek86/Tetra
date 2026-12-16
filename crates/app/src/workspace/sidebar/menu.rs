@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
+use arke_remote::mtp::Access as DeviceAccess;
 use gpui::{
     AnimationExt, AnyElement, App, ClickEvent, Context, KeyDownEvent, MouseDownEvent,
     MouseMoveEvent, Pixels, Point, SharedString, Window, canvas, div, prelude::*, px,
@@ -429,11 +430,13 @@ fn is_system_drive(path: &Path) -> bool {
 }
 
 /// Whether files can go into `path`, for Paste in its menu: any folder, drive or share, also one
-/// that can't be deleted ([`is_plain_folder`]). Not a server, which only lists its shares, a phone,
-/// which Arke only reads, a disc (`is_optical` says of a drive's root, without asking the disk) or
+/// that can't be deleted ([`is_plain_folder`]). Not a server, which only lists its shares, a
+/// phone's top, which holds only its storages (what a device takes in a storage, it says: see
+/// `can_paste_into`), a disc (`is_optical` says of a drive's root, without asking the disk) or
 /// a drive's Recycle Bin.
 fn takes_files(path: &Path, places: &[Place], is_optical: impl Fn(&Path) -> bool) -> bool {
-    let phone = arke_core::remote::RemoteUrl::from_path(path).is_some_and(|u| u.scheme.is_mtp());
+    let phone = arke_core::remote::RemoteUrl::from_path(path)
+        .is_some_and(|u| u.scheme.is_mtp() && u.is_root());
     let disc = || {
         places.iter().any(|p| {
             matches!(p.kind, PlaceKind::Drive { remote: false, .. })
@@ -451,16 +454,26 @@ fn in_recycle_bin(path: &Path) -> bool {
 
 /// Whether the folder `path` of the sidebar's tree can be cut, renamed and deleted from its menu.
 /// Not a drive, a server or a share of one, a place the sidebar or Windows keeps (the user's own
-/// folders such as Documents, a cloud folder, a saved location), anything on a phone, which Arke
-/// only reads, nor what is in a drive's Recycle Bin, which has its page.
-fn is_plain_folder(path: &Path, places: &[Place], settings: &Settings) -> bool {
+/// folders such as Documents, a cloud folder, a saved location), a phone's storage, or a folder
+/// on a phone that said it doesn't let its folders be renamed or deleted (`device`, what it
+/// allows there; #737), nor what is in a drive's Recycle Bin, which has its page.
+fn is_plain_folder(
+    path: &Path,
+    places: &[Place],
+    settings: &Settings,
+    device: Option<DeviceAccess>,
+) -> bool {
     use arke_core::path::key;
     // A drive's root and a share have no parent.
     if path.parent().is_none() || arke_core::net::bare_server(path).is_some() {
         return false;
     }
+    let changes = |url: &arke_core::remote::RemoteUrl| {
+        let in_storage = arke_remote::mtp::segments(&url.path).len() > 1;
+        in_storage && device.is_none_or(|device| device.rename && device.delete)
+    };
     if arke_core::remote::RemoteUrl::from_path(path)
-        .is_some_and(|url| url.is_root() || url.scheme.is_mtp())
+        .is_some_and(|url| url.is_root() || (url.scheme.is_mtp() && !changes(&url)))
     {
         return false;
     }
@@ -635,8 +648,10 @@ impl Workspace {
         };
         let top = depth == 0;
         // A folder of the tree is there itself; a favorite is only a link to its folder.
-        let own =
-            matches!(at, MenuFor::Tree { .. }) && !top && is_plain_folder(path, places, settings);
+        let device = crate::remote_shell::device_allows(&view.services.remotes, path);
+        let own = matches!(at, MenuFor::Tree { .. })
+            && !top
+            && is_plain_folder(path, places, settings, device);
         let mut items = vec![row(
             t!("sidebar.open_in_new_tab"),
             SidebarAction::OpenInNewTab(place.clone()),
@@ -1974,7 +1989,7 @@ mod tests {
             }],
             ..Settings::default()
         };
-        let can = |path: &str| is_plain_folder(Path::new(path), &places, &settings);
+        let can = |path: &str| is_plain_folder(Path::new(path), &places, &settings, None);
         for path in [
             r"C:\",
             r"E:\",
@@ -1989,8 +2004,8 @@ mod tests {
             r"C:\$RECYCLE.BIN\S-1-5-21",
             "sftp://me@box/",
             "sftp://me@box/srv",
+            "mtp://phone",
             "mtp://phone/Storage",
-            "mtp://phone/Storage/DCIM",
         ] {
             assert!(!can(path), "{path}");
         }
@@ -2001,13 +2016,24 @@ mod tests {
             r"\\nas\docs\team\old",
             r"\\wsl.localhost\Ubuntu\srv",
             "sftp://me@box/srv/old",
+            "mtp://phone/Storage/DCIM",
         ] {
             assert!(can(path), "{path}");
         }
+        // A folder on a phone, as far as the phone lets its folders be renamed and deleted.
+        let dcim = Path::new("mtp://phone/Storage/DCIM");
+        let device = |access| is_plain_folder(dcim, &places, &settings, Some(access));
+        assert!(device(DeviceAccess::ALL));
+        assert!(!device(DeviceAccess::default()));
+        let deletes_only = DeviceAccess {
+            delete: true,
+            ..DeviceAccess::default()
+        };
+        assert!(!device(deletes_only));
     }
 
-    /// Paste needs only a place files can go into: the ones above too, but no server, phone, disc
-    /// or Recycle Bin.
+    /// Paste needs only a place files can go into: the ones above too, but no server, phone's top,
+    /// disc or Recycle Bin. A phone's folder takes what the phone says (`can_paste_into`).
     #[test]
     #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn files_are_pasted_into_anything_but_what_takes_none() {
@@ -2028,6 +2054,7 @@ mod tests {
             r"\\nas\docs",
             r"\\nas\docs\old",
             "sftp://me@box/srv",
+            "mtp://phone/Storage/DCIM",
         ] {
             assert!(takes(path), "{path}");
         }
@@ -2037,7 +2064,6 @@ mod tests {
             r"\\nas",
             r"C:\$Recycle.Bin",
             "mtp://phone",
-            "mtp://phone/Storage/DCIM",
         ] {
             assert!(!takes(path), "{path}");
         }

@@ -78,7 +78,7 @@ impl Node {
     fn items_mut(&mut self, path: &str) -> RemoteResult<&mut BTreeMap<String, Self>> {
         match self.at_mut(path) {
             Some(Self::Folder(items)) => Ok(items),
-            Some(Self::File(_)) => Err(RemoteError::Server("not a folder".into())),
+            Some(Self::File(_)) => Err(RemoteError::Server(ServerReason::NotAFolder)),
             None => Err(RemoteError::NotFound),
         }
     }

@@ -1037,6 +1037,10 @@ impl JobEnv {
     }
 
     fn run_job(&self, op: &FileOp, progress: &Arc<OpProgress>) -> JobOutcome {
+        // Not on a device that doesn't allow it (#737): refused before anything is asked.
+        if let Some(refused) = self.shell.refuses(op) {
+            return (Err(refused), None, false, None, None);
+        }
         if changes_share_list(op) {
             let refused = std::io::Error::other(t!("error.share_list").into_owned());
             return (Err(refused.into()), None, false, None, None);

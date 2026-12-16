@@ -1627,6 +1627,18 @@ dnd.will_ask:
   fr: Relâchez pour choisir une action
   ko: 놓으면 작업을 선택할 수 있습니다
   th: ปล่อยเพื่อเลือกการดำเนินการ
+dnd.phone_fixed:
+  en: The device doesn't take files here
+  zh-TW: 裝置不允許在這裡放入檔案
+  zh-CN: 设备不允许在这里放入文件
+  de: Das Gerät nimmt hier keine Dateien an
+  es: El dispositivo no admite archivos aquí
+  pt-BR: O dispositivo não aceita arquivos aqui
+  ja: このデバイスはここにファイルを受け付けません
+  ru: "Устройство не принимает сюда файлы"
+  fr: "L'appareil n'accepte pas de fichiers ici"
+  ko: "장치가 여기에 파일을 받지 않습니다"
+  th: "อุปกรณ์ไม่รับไฟล์ที่นี่"
 dnd.no_target:
   en: Drag onto a folder
   zh-TW: 拖到資料夾上
