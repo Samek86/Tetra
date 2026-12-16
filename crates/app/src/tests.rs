@@ -1030,6 +1030,8 @@ impl Shell for FakeShell {
             Some((_, password)) if password == "wrong" => {
                 Err(crate::shell::NetError::BadLogin.into())
             }
+            // Connects, but Windows refuses to keep the credentials (error 5).
+            Some((_, password)) if password == "unsaved" && request.remember => Ok(Some(5)),
             _ => Ok(None),
         }
     }
