@@ -30,6 +30,8 @@ struct State<K> {
     /// Panicked in `work`: not retried while continuously wanted (the UI asks every frame,
     /// so a panicking item would otherwise spin), retried once it leaves and returns.
     failed: HashSet<K>,
+    /// In flight, and the UI already took its result.
+    taken_early: HashSet<K>,
     /// Workers running, busy or waiting.
     workers: usize,
     /// Workers waiting for work.
@@ -75,6 +77,7 @@ where
                 in_flight: HashSet::new(),
                 delivered: HashSet::new(),
                 failed: HashSet::new(),
+                taken_early: HashSet::new(),
                 workers: 0,
                 idle: 0,
                 shutdown: false,
@@ -139,7 +142,13 @@ where
     /// The UI took the result for `key`; wanting it again later (e.g. after cache eviction) redoes
     /// it.
     pub fn acknowledge(&self, key: &K) {
-        self.shared.state.lock().delivered.remove(key);
+        let mut state = self.shared.state.lock();
+        state.delivered.remove(key);
+        // `work` sends its result before it returns, so this can come first (#1638): remember it,
+        // or the worker would mark the item delivered afterwards and it would never load again.
+        if state.in_flight.contains(key) {
+            state.taken_early.insert(key.clone());
+        }
     }
 
     /// Number of queued items not yet started.
@@ -203,7 +212,9 @@ fn worker<K: Clone + Eq + Hash>(shared: &Shared<K>) {
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (shared.work)(&key))).is_ok();
         let mut state = shared.state.lock();
         state.in_flight.remove(&key);
-        if ok {
+        // The UI may have taken the result before `work` returned; nothing is left to wait for.
+        let taken = state.taken_early.remove(&key);
+        if ok && !taken {
             state.delivered.insert(key);
         } else {
             state.failed.insert(key);
