@@ -60,7 +60,7 @@ pub(super) use layout::{SectionRuns, scrolling};
 pub(super) use menu::{MenuFor, SidebarMenu, favorite_file_menu, file_menu};
 pub(super) use sections::{section_hidden, section_menu};
 pub(super) use submenu::{OpenPlaceMenu, SubMenu};
-pub(super) use tabs::tab_layout_button;
+pub(super) use tabs::{tab_layout_button, tab_search_button};
 pub(super) use tiles::TILE_LIFT;
 pub(super) use tree::place_default_name;
 

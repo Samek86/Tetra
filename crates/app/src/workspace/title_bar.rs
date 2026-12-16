@@ -330,7 +330,8 @@ impl Workspace {
         if fold.new_tab {
             other += theme::h_ctl();
         }
-        // The tabs and the gaps between them, with a gap of slack for the strip's own first child.
+        // The tab-search button at the front, the tabs and the gaps between them, with a gap
+        // of slack for the strip's own first child.
         let natural = self
             .tabs
             .iter()
@@ -341,7 +342,7 @@ impl Workspace {
                     self.unpinned_tab_width()
                 }
             })
-            .fold(gap, |sum, w| sum + w + gap);
+            .fold(gap + theme::h_ctl() + gap, |sum, w| sum + w + gap);
         Some(natural.min((row - other).max(gpui::Pixels::ZERO)))
     }
 

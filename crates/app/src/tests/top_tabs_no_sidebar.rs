@@ -64,6 +64,10 @@ fn horizontal_tabs_have_no_left_panel(cx: &mut TestAppContext) {
     assert!(drawn(cx, "window-lead"));
     assert!(drawn(cx, "open-settings"));
     assert!(!drawn(cx, "edit-layout"), "the pen starts hidden");
+    // The tab-search button sits at the very front of the tabs on top.
+    let search = bounds(cx, "tab-search");
+    let tabs = bounds(cx, "tab-strip-tabs");
+    assert!(search.right() <= tabs.left(), "{search:?} before {tabs:?}");
 
     // The panes use the width: the pane bar starts at the window's left gap.
     let nav = bounds(cx, "pane-nav");

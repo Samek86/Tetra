@@ -706,10 +706,11 @@ impl Workspace {
         )
     }
 
-    /// The tabs on top: in a row of their own under the title row, with "+", the drag area, the
-    /// Workspaces button and the tab layout button; or (`in_title`) just the tabs, for the title
-    /// row that has the rest (`title_bar.rs`), where they shrink further before the "All tabs"
-    /// list takes over from the scroll buttons.
+    /// The tabs on top: the tab-search button at the very front, then the tabs, in a row of
+    /// their own under the title row, with "+", the drag area, the Workspaces button and the
+    /// tab layout button; or (`in_title`) the button and the tabs, for the title row that has
+    /// the rest (`title_bar.rs`), where they shrink further before the "All tabs" list takes
+    /// over from the scroll buttons.
     #[expect(
         clippy::too_many_lines,
         reason = "the strip's parts left to right, as on screen"
@@ -805,6 +806,9 @@ impl Workspace {
                 .flex_none()
         };
         strip
+            // The tab-search button at the very front of the tabs, as in the vertical
+            // column's heading.
+            .child(sidebar::tab_search_button(cx.entity().downgrade()))
             .when(edges.overflow && !in_title, |d| {
                 d.child(Self::strip_scroll_button(false, edges.back, cx))
             })
