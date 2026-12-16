@@ -370,7 +370,7 @@ fn card_glyph(path: &Path, icon: Icon, file: bool, size: Pixels) -> AnyElement {
             .map_or_default(|e| e.to_string_lossy().to_lowercase());
         kind_icon(kind_for_extension(&ext), size)
     } else {
-        crate::assets::tinted(icon, size, theme::text_muted())
+        crate::assets::place_visual(path, icon, size, theme::text_muted())
     }
 }
 
@@ -1576,7 +1576,10 @@ impl HomePage {
             (Some(root), Icon::Drive) => {
                 crate::assets::drive_icon(icon, card_icon(), theme::text_muted(), root)
             }
-            _ => crate::assets::tinted(icon, card_icon(), theme::text_muted()),
+            (Some(path), _) => {
+                crate::assets::place_visual(path, icon, card_icon(), theme::text_muted())
+            }
+            (None, _) => crate::assets::tinted(icon, card_icon(), theme::text_muted()),
         };
         let card = div()
             .id(id)

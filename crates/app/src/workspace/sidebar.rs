@@ -20,6 +20,8 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use arke_core::archive_path::is_archive_root;
+use arke_core::file_look::Look;
+use arke_core::filetype::FileKind;
 use gpui::{
     AnyElement, App, Bounds, Context, Div, Entity, Pixels, Point, ScrollHandle, SharedString,
     Subscription, Window, div, prelude::*,
@@ -28,7 +30,7 @@ use gpui::{
 use super::pindrop;
 use super::sidebar_keys::NavRow;
 use super::{Tab, Workspace};
-use crate::assets::Icon;
+use crate::assets::{Icon, archive_look};
 use crate::explorer::drop_policy::Target as DropTarget;
 use crate::explorer::{Added, DropPlace, Explorer, TakesDrops as _, kind_icon};
 use crate::redraw::Stores;
@@ -367,7 +369,7 @@ pub(super) struct TabRow {
     /// How many panes the tab has. Two, three and four draw that digit beside the name.
     pub(super) panes: usize,
     /// Which panes are on an archive opened as a folder, by pane order.
-    pub(super) archives: Vec<bool>,
+    pub(super) archives: Vec<Option<Look>>,
     /// The active pane, whose title and icon the tab shows.
     pub(super) active_pane: usize,
     /// The page over the active pane, whose icon the tab shows instead of a folder's.
@@ -389,14 +391,13 @@ pub(super) struct TabRow {
 }
 
 impl TabRow {
-    /// What the folder of pane `pane` is drawn as: a folder, or an archive opened as one.
+    /// What the folder of pane `pane` is drawn as: a folder, or an archive opened as one, with the
+    /// icon its file has in the list.
     pub(super) fn folder_icon(&self, pane: usize) -> AnyElement {
-        let kind = if self.archives.get(pane).copied().unwrap_or(false) {
-            FileKind::Archive
-        } else {
-            FileKind::Folder
-        };
-        kind_icon(kind, theme::icon())
+        match self.archives.get(pane).copied().flatten() {
+            Some(look) => crate::file_icons::icon(look, theme::icon()),
+            None => kind_icon(FileKind::Folder, theme::icon()),
+        }
     }
 
     /// The tab's name, as the drag card, the "All tabs" list, the tooltip and a screen reader
@@ -1106,7 +1107,7 @@ impl Workspace {
                 archives: tab
                     .panes
                     .iter()
-                    .map(|p| p.view.read(cx).display_path().is_some_and(is_archive_root))
+                    .map(|p| p.view.read(cx).display_path().and_then(archive_look))
                     .collect(),
                 active_pane: tab.active_pane,
                 pinned: tab.pinned,
