@@ -429,6 +429,10 @@ pub(in crate::workspace) fn choice_with<T: Copy + PartialEq + 'static>(
         .iter()
         .map(|(value, _)| {
             let value = *value;
+            // Enter on a greyed out one only closes the list.
+            if greyed.contains(&value) {
+                return std::rc::Rc::new(|_: &mut App| {}) as Applier;
+            }
             let pick = pick.clone();
             std::rc::Rc::new(move |cx: &mut App| pick(value, cx)) as Applier
         })
@@ -537,6 +541,7 @@ pub(in crate::workspace) fn choice_with<T: Copy + PartialEq + 'static>(
             crate::components::DropdownOption::new((id, ix), label.clone())
                 .selector(format!("{id}-{ix}"))
                 .selected(on)
+                .disabled(greyed.contains(&value))
                 .highlighted(cursor == Some(ix))
                 .position(ix, count)
                 .map(|row| match font {

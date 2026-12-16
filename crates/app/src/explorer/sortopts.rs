@@ -153,6 +153,12 @@ impl Explorer {
             .collect()
     }
 
+    /// Whether picking `choice` can change the list: folders as a group of their own only where
+    /// the grouping would put them elsewhere (#1814). Greyed out otherwise.
+    pub(super) fn sort_choice_usable(&self, choice: Choice) -> bool {
+        choice != Choice::FoldersOwnGroup || self.group_choice().folders_own_counts(&self.sort)
+    }
+
     /// Whether the folder can be sorted by `column` (see [`Self::sort_columns`]).
     pub(super) fn sort_offered(&self, column: SortColumn) -> bool {
         !(self.on_remote() && matches!(column, SortColumn::Created | SortColumn::Dimensions))
@@ -416,6 +422,7 @@ impl Explorer {
             ),
             t!("menu.folders_own_group"),
             (grouping.folders_own, mark(Choice::FoldersOwnGroup)),
+            grouping.folders_own_counts(&self.sort),
             cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_folders_own_group(cx)),
         );
         div()
@@ -457,6 +464,7 @@ fn flyout_row(
     (id, selector, role): (ElementId, String, gpui::Role),
     label: Cow<'static, str>,
     (checked, (claim, ring)): (bool, Mark),
+    usable: bool,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut gpui::App) + 'static,
 ) -> gpui::Stateful<gpui::Div> {
     let label = label.into_owned();
@@ -465,6 +473,7 @@ fn flyout_row(
         .debug_selector(move || selector)
         .a11y(role, label.clone())
         .aria_toggled(crate::a11y::toggled(checked))
+        .a11y_disabled(!usable)
         .when(
             claim,
             gpui::StatefulInteractiveElement::aria_active_descendant,
@@ -478,17 +487,19 @@ fn flyout_row(
         .h(theme::h_ctl_md())
         .px(theme::s_8())
         .rounded(theme::r_8())
-        .cursor_pointer()
-        .hover(|s| s.bg(theme::wash()))
+        .when(!usable, |d| d.text_color(theme::text_disabled()))
+        .when(usable, |d| {
+            d.cursor_pointer().hover(|s| s.bg(theme::wash()))
+        })
         .child(
             svg()
                 .path(Icon::Check.path())
                 .flex_none()
                 .size(theme::icon())
-                .text_color(if checked {
-                    theme::signal()
-                } else {
-                    theme::clear()
+                .text_color(match (checked, usable) {
+                    (true, true) => theme::signal(),
+                    (true, false) => theme::text_disabled(),
+                    (false, _) => theme::clear(),
                 }),
         )
         .child(
@@ -499,5 +510,5 @@ fn flyout_row(
                 .when(checked, |d| d.font_weight(theme::FW_STRONG))
                 .child(label),
         )
-        .on_click(on_click)
+        .when(usable, |d| d.on_click(on_click))
 }
