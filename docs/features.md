@@ -87,6 +87,8 @@ used. Feedback in [issues](https://github.com/Samek86/Tetra/issues) is welcome.
   first. Restore works as usual, and anything Tetra can't vouch for (network drives, OneDrive, files
   in use, policies) is left to Windows. It can be turned off in Settings. Loose files take a few
   milliseconds each, still two to six times faster than Windows.
+- When some of what you delete doesn't fit the Recycle Bin, Tetra asks before anything moves;
+  Cancel leaves everything where it is.
 - Batch rename, "Move to new folder", and a move/copy/shortcut menu when you drag with the right mouse
   button or drop with Alt held.
 - Pasting a picture or text makes a new file of it.

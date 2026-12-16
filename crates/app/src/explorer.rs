@@ -25,6 +25,7 @@ mod menu;
 pub(crate) use menu::{ContextMenu as ContextMenuForTest, MenuEntry as MenuEntryForTest};
 mod asked_sizes;
 mod bar_layout;
+mod bin_ask;
 mod checks;
 mod cloud;
 mod columns;
@@ -475,6 +476,9 @@ pub(crate) enum AppEvent {
     /// A copy or move found names taken in its destination and waits for the user to say what to
     /// do about them (`conflicts.rs`, `conflict_dialog.rs`).
     ConflictAsk(Box<conflicts::Ask>),
+    /// Some items of a delete don't fit the Recycle Bin, and it waits for the user to say what to
+    /// do before anything moves (`bin_ask.rs`, `confirm.rs`).
+    BinAsk(Box<bin_ask::Ask>),
     /// Status bar message (Ok) or error (Err), already as display text.
     Notice(Result<String, String>),
     /// A tidy of the selected workbooks finished (`excel/apply.rs`).
@@ -719,9 +723,9 @@ pub(crate) enum ExplorerEvent {
         dir: PathBuf,
         names: Vec<Arc<str>>,
     },
-    /// A copy or move from this pane asks about the names taken where it goes. The question is
-    /// drawn over this pane and the job waits for it, so the workspace brings the pane's tab
-    /// forward if another one is shown (#642).
+    /// A copy or move from this pane asks about the names taken where it goes, or a delete about
+    /// items that don't fit the Recycle Bin. The question is drawn over this pane and the job waits
+    /// for it, so the workspace brings the pane's tab forward if another one is shown (#642).
     ConflictAsked,
     /// Needs a login for this network location (Workspace opens the dialog).
     NetLogin(PathBuf),
