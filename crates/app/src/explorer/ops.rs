@@ -3371,8 +3371,10 @@ impl Explorer {
         // Progress center shows "Undo <name> and N more".
         let (job, progress) = self.track_op("op.undo", undo_subject(&undo), true, cx);
         let follow = OpFollowUp { job, ..follow };
+        let made = entry.made.clone();
+        let into_new = entry.into_new.clone();
         spawn_thread("undo", move || {
-            let (result, done) = match &entry.made {
+            let (result, done) = match &made {
                 Some(made) if !made.untouched() => (
                     Err(ShellError::ChangedSince { name: made.name() }),
                     None,
@@ -3380,7 +3382,7 @@ impl Explorer {
                 _ => env.undo(&undo, &progress),
             };
             // Only goes while it is empty.
-            if let (Some(folder), Ok(OpOutcome::Done)) = (&entry.into_new, &result)
+            if let (Some(folder), Ok(OpOutcome::Done)) = (&into_new, &result)
                 && let Err(e) = std::fs::remove_dir(folder)
             {
                 log::info!("undo: {} stays: {e}", folder.display());

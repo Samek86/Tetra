@@ -37,10 +37,10 @@ pub(super) struct PaneHover {
 }
 
 /// A single-pane tab held over an edge of the active tab.
-pub(super) struct TabMerge {
-    pub(super) from: usize,
-    pub(super) pane: usize,
-    pub(super) zone: Zone,
+pub(crate) struct TabMerge {
+    pub(crate) from: usize,
+    pub(crate) pane: usize,
+    pub(crate) zone: Zone,
 }
 
 impl Workspace {
@@ -331,7 +331,7 @@ impl Workspace {
     }
 
     /// Docks the dragged tab on the edge it was held over.
-    pub(super) fn drop_tab_merge(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn drop_tab_merge(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(merge) = self.tab_merge.take() else {
             return;
         };

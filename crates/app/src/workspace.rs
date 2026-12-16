@@ -36,14 +36,14 @@ mod events;
 mod folder_tree;
 mod follow_rename;
 mod grain;
-mod grid;
+pub(crate) mod grid;
 mod home_page;
 mod look;
 pub(crate) mod menuprefs;
 mod nav;
 mod pages;
 mod palette_overlay;
-mod pane_drag;
+pub(crate) mod pane_drag;
 mod panes;
 pub(crate) mod pindrop;
 mod place_rename;
@@ -502,7 +502,7 @@ pub(crate) struct Workspace {
     /// A press on a pane number that may become a drag.
     pane_press: Option<pane_drag::PanePress>,
     /// A tab held over another tab's edge, ready to dock there.
-    tab_merge: Option<pane_drag::TabMerge>,
+    pub(crate) tab_merge: Option<pane_drag::TabMerge>,
     /// A tab that flashes once (its id, and a serial so each flash animates anew): the folder a
     /// middle click asked for is already open there.
     tab_flash: Option<(u64, u32)>,

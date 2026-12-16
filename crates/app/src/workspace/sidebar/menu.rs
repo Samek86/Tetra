@@ -178,7 +178,6 @@ pub(super) const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         | A::MoreOptions(_)
         | A::OpenFile(_)
         | A::RevealFile(_)
-        | A::ToggleFollow(false)
         | A::FavoritesAsList(false)
         | A::CloseOtherTabs(_)
         | A::CloseAllTabs

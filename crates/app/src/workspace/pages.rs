@@ -479,22 +479,22 @@ impl Workspace {
     /// Ctrl+Z or the sidebar's menu did, or couldn't do, shows there too. Home draws them itself.
     pub(super) fn over_covered_pane(
         &self,
-        page: gpui::AnyElement,
+        page: super::title_bar::ContentLayout,
         cx: &mut Context<Self>,
-    ) -> gpui::AnyElement {
+    ) -> super::title_bar::ContentLayout {
         // The bin has notices of its own in the same place.
         let taken = self.recycle_open() && self.recycle_has_toasts(cx);
         let view = self.active_view().clone();
         let toasts = view
             .update(cx, |e, cx| e.render_toast_stack(cx))
             .filter(|_| !taken);
-        div()
+        let body = div()
             .relative()
             .flex()
             .flex_1()
             .min_w_0()
             .h_full()
-            .child(page)
+            .child(page.body)
             .children(toasts.map(|toasts| {
                 // The paper's edges, as in a pane.
                 div()
@@ -504,7 +504,8 @@ impl Workspace {
                     .mb(theme::paper_gap())
                     .child(toasts)
             }))
-            .into_any_element()
+            .into_any_element();
+        super::title_bar::ContentLayout::new(page.title, page.caption, body)
     }
 
     /// Page shown in this list view, used for the tab title.

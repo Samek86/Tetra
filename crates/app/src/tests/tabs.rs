@@ -3544,7 +3544,15 @@ fn a_pinned_tab_dragged_into_a_split_stays_pinned(cx: &mut TestAppContext) {
     // Tab 0 (a) is pinned; tab 2 (c) is the one it is dropped on.
     ws.update(cx, |ws, cx| ws.toggle_pin(0, cx));
     cx.run_until_parked();
-    ws.update_in(cx, |ws, window, cx| ws.merge_tabs(0, 2, window, cx));
+    ws.update_in(cx, |ws, window, cx| {
+        ws.active = 2;
+        ws.tab_merge = Some(crate::workspace::pane_drag::TabMerge {
+            from: 0,
+            pane: 0,
+            zone: crate::workspace::grid::Zone::Right,
+        });
+        ws.drop_tab_merge(window, cx);
+    });
     cx.run_until_parked();
     ws.update(cx, |ws, cx| {
         assert_eq!(pinned_tabs(ws, cx), [true, false]);
