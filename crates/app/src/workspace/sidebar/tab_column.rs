@@ -38,7 +38,7 @@ impl Sidebar {
                 }
             })
             .collect();
-        rows.push(self.new_tab_button());
+        rows.push(self.new_tab_button(cx));
         let tab_count = rows.len();
         self.reveal_tab(tabs.active);
         // The keyboard lands here on Tab and F6, the same stop the places sidebar is. The handle

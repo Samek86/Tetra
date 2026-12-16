@@ -184,7 +184,7 @@ impl Workspace {
                 });
             })
             .into_div()
-            .aria_keyshortcuts("Ctrl+,")
+            .when_some(crate::commands::key_now("open_settings", cx), gpui::StatefulInteractiveElement::aria_keyshortcuts)
             .tooltip_below(t!("gear.menu").into_owned())
             .on_mouse_down(
                 gpui::MouseButton::Middle,
@@ -496,8 +496,8 @@ impl Workspace {
     fn title_new_tab(cx: &mut Context<Self>) -> AnyElement {
         crate::components::IconButton::new("strip-new-tab", Icon::Plus, t!("sidebar.new_tab"))
             .into_div()
-            .aria_keyshortcuts("Ctrl+T")
-            .tooltip_below(t!("sidebar.new_tab").into_owned())
+            .when_some(crate::commands::key_now("go_to_folder", cx), gpui::StatefulInteractiveElement::aria_keyshortcuts)
+            .tooltip_below(crate::commands::with_key(t!("sidebar.new_tab"), "go_to_folder", cx))
             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                 this.open_palette(&OpenPalette, window, cx);
             }))

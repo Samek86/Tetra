@@ -28,13 +28,17 @@ pub(crate) fn pane_badge_gap() -> gpui::Div {
 
 /// Tooltip of this pane's back or forward button: the folder it goes to, or the plain one when
 /// the button is off. The sidebar's row uses the same wording (`Workspace::nav_tip`).
-fn history_tip(explorer: &Explorer, back: bool) -> String {
-    let plain = if back {
-        t!("nav.back")
-    } else {
-        t!("nav.forward")
-    }
-    .into_owned();
+fn history_tip(explorer: &Explorer, back: bool, cx: &gpui::App) -> String {
+    let id = if back { "go_back" } else { "go_forward" };
+    let plain = crate::commands::with_key(
+        if back {
+            t!("nav.back")
+        } else {
+            t!("nav.forward")
+        },
+        id,
+        cx,
+    );
     if !explorer.can_go(back) {
         return plain;
     }
@@ -51,12 +55,12 @@ fn history_tip(explorer: &Explorer, back: bool) -> String {
             t!("recycle.title").into_owned()
         }
     };
-    if back {
+    let label = if back {
         t!("nav.back_to", folder = folder)
     } else {
         t!("nav.forward_to", folder = folder)
-    }
-    .into_owned()
+    };
+    crate::commands::with_key(label, id, cx)
 }
 
 impl Explorer {
@@ -234,8 +238,8 @@ impl Explorer {
         } else {
             "forward-side"
         };
-        let back_tip = history_tip(self, true);
-        let forward_tip = history_tip(self, false);
+        let back_tip = history_tip(self, true, cx);
+        let forward_tip = history_tip(self, false, cx);
         let history = |back: bool| {
             cx.listener(move |_, e: &MouseDownEvent, _, cx| {
                 cx.stop_propagation();
@@ -288,7 +292,7 @@ impl Explorer {
                                 Icon::Refresh,
                                 self.refresh_tinted(),
                                 can_refresh,
-                                t!("nav.refresh"),
+                                crate::commands::with_key(t!("nav.refresh"), "refresh", cx),
                                 cx.listener(|this, _: &ClickEvent, window, cx| {
                                     this.refresh(&Refresh, window, cx);
                                 }),

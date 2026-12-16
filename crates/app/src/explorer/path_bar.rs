@@ -1260,7 +1260,7 @@ impl Explorer {
                 div()
                     .id("path-blank")
                     .debug_selector(|| "path-blank".to_owned())
-                    .a11y_button(t!("path.edit_tip"))
+                    .a11y_button(crate::commands::with_key(t!("path.edit_tip"), "focus_path_bar", cx))
                     // The bar's own press handling starts the edit; a screen reader's Enter
                     // comes here.
                     .a11y_on_click(edit_path(cx.entity().downgrade()))
@@ -1270,10 +1270,12 @@ impl Explorer {
                     .map(|blank| match &address {
                         Some(address) => blank.tooltip_below(address.clone()),
                         None => blank.tooltip(|_, cx| {
-                            cx.new(|_| {
-                                crate::workspace::Tooltip(t!("path.edit_tip").into_owned().into())
-                            })
-                            .into()
+                            let tip = crate::commands::with_key(
+                                t!("path.edit_tip"),
+                                "focus_path_bar",
+                                cx,
+                            );
+                            cx.new(|_| crate::workspace::Tooltip(tip.into())).into()
                         }),
                     }),
             )

@@ -547,11 +547,14 @@ fn a_narrow_search_box_shows_the_short_placeholder(cx: &mut TestAppContext) {
     let (_ws, _view, cx) = open_deep(cx, 1600.);
     // The resting box is half its old width, so the folder name does not fit.
     let shown = placeholder(cx);
-    assert_eq!(shown, t!("filter.placeholder").into_owned());
+    assert_eq!(shown, format!("{} (Ctrl+F)", t!("filter.placeholder")));
     assert!(!shown.contains("reports"));
     cx.simulate_resize(size(px(800.), px(650.)));
     settle(cx);
-    assert_eq!(placeholder(cx), t!("filter.placeholder").into_owned());
+    assert_eq!(
+        placeholder(cx),
+        format!("{} (Ctrl+F)", t!("filter.placeholder"))
+    );
 }
 
 /// A click in the split tab's shared preview leaves the search box too.
@@ -988,7 +991,7 @@ fn the_search_placeholder_follows_the_scope(cx: &mut TestAppContext) {
     // short form. The full wording still follows the scope.
     assert_eq!(shown(cx), "Search (Ctrl+F)");
     let wording =
-        |cx: &mut VisualTestContext| view.update(cx, |v, _| v.filter_placeholder("en", false));
+        |cx: &mut VisualTestContext| view.update(cx, |v, cx| v.filter_placeholder("en", false, cx));
     assert_eq!(wording(cx), "Search reports (Ctrl+F)");
     view.update(cx, |v, cx| v.set_scope(Scope::Subfolders, cx));
     assert_eq!(wording(cx), "Search subfolders of reports");
@@ -1001,7 +1004,7 @@ fn the_search_placeholder_follows_the_scope(cx: &mut TestAppContext) {
     let in_zh = |cx: &mut VisualTestContext, scope: Scope, locale: &str| {
         view.update(cx, |v, cx| {
             v.set_scope(scope, cx);
-            v.filter_placeholder(locale, false)
+            v.filter_placeholder(locale, false, cx)
         })
     };
     assert_eq!(in_zh(cx, Scope::Here, "zh-TW"), "搜尋「reports」（Ctrl+F）");

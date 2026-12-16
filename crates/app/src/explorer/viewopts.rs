@@ -553,6 +553,7 @@ fn toggle_row(
     on: bool,
     this: gpui::WeakEntity<Explorer>,
     (claim, ring): Mark,
+    cx: &gpui::App,
 ) -> AnyElement {
     let (id, label, desc, shortcut) = match switch {
         ViewSwitch::GroupRows => ("vo-group-rows", t!("settings.group_rows"), None, None),
@@ -566,7 +567,7 @@ fn toggle_row(
             "vo-show-hidden",
             t!("settings.show_hidden"),
             None,
-            Some("Ctrl+H"),
+            crate::commands::key_now("toggle_hidden", cx),
         ),
         ViewSwitch::ShowExtensions => (
             "vo-show-extensions",

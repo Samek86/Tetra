@@ -1427,7 +1427,7 @@ impl Explorer {
                 outline_button(
                     "failed-up",
                     Some(&self.failed_keys[1]),
-                    t!("nav.up"),
+                    crate::commands::with_key(t!("nav.up"), "go_up", cx),
                     cx.listener(|this, _: &ClickEvent, w, cx| this.press_failed(1, w, cx)),
                     cx,
                 )
@@ -1438,7 +1438,7 @@ impl Explorer {
             outline_button(
                 "failed-edit",
                 Some(&self.failed_keys[2]),
-                t!("list.failed_edit"),
+                crate::commands::with_key(t!("list.failed_edit"), "focus_path_bar", cx),
                 cx.listener(|this, _: &ClickEvent, w, cx| this.press_failed(2, w, cx)),
                 cx,
             )
@@ -1721,7 +1721,13 @@ impl Explorer {
                 Some(model) if view_len == Some(0) && model.complete => Self::empty_state(
                     kind_icon(FileKind::Folder, theme::icon_empty()),
                     t!("list.empty").into_owned(),
-                    Some(t!("list.empty_hint").into_owned()),
+                    // Drag files in, or press the key that makes a folder, when it has one.
+                    Some(match crate::commands::key_now("new_folder", cx) {
+                        Some(shortcut) => {
+                            t!("list.empty_hint", shortcut = shortcut).into_owned()
+                        }
+                        None => t!("list.empty_drop").into_owned(),
+                    }),
                 ),
                 Some(_) if view_len == Some(0) => message(t!("info.loading").to_string().into()),
                 Some(_) if self.view_mode == ViewMode::Photos => self.photos_list(focused, cx),

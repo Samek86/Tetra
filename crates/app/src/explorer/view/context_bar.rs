@@ -92,7 +92,7 @@ impl Explorer {
             .overflow_hidden()
             .when(collapsed, |d| {
                 d.tooltip_below(if self.query.is_empty() {
-                    t!("filter.placeholder").into_owned()
+                    crate::commands::with_key(t!("filter.placeholder"), "focus_filter", cx)
                 } else {
                     self.query.clone()
                 })

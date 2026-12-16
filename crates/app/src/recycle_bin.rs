@@ -2527,8 +2527,8 @@ impl FilterPage for RecycleBin {
         (Icon::Trash, t!("recycle.title").into_owned().into())
     }
 
-    fn search_placeholder(&self) -> SharedString {
-        t!("recycle.search_placeholder").into_owned().into()
+    fn search_placeholder(&self, cx: &App) -> SharedString {
+        crate::commands::with_key(t!("recycle.search_placeholder"), "focus_filter", cx).into()
     }
 
     fn search_box(&self) -> Option<Entity<SearchBox>> {

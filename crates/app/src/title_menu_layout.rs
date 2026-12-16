@@ -237,7 +237,7 @@ impl TitleCmd {
             Self::View => t!("view.options"),
             Self::Sync => t!("compare.sync_tip"),
             Self::Compare => t!("compare.compare_tip"),
-            Self::Preview => t!("ctx.preview"),
+            Self::Preview => t!("settings.preview"),
             Self::SplitRight => t!("ctx.split_right"),
             Self::SplitBelow => t!("pane.open_below"),
             Self::CopyPath => t!("menu.copy_as_path"),

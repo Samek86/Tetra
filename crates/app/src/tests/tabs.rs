@@ -3690,11 +3690,14 @@ fn back_and_forward_tooltips_name_the_destination(cx: &mut TestAppContext) {
             assert_eq!(found.len(), 1, "one button with {key}: {found:?}");
             found[0].clone()
         };
-        (named("(Alt+←)"), named("(Alt+→)"))
+        (named("(Alt+Left)"), named("(Alt+Right)"))
     };
     assert_eq!(
         tips(cx),
-        ("Back (Alt+←)".to_owned(), "Forward (Alt+→)".to_owned()),
+        (
+            "Back (Alt+Left)".to_owned(),
+            "Forward (Alt+Right)".to_owned()
+        ),
         "nothing to go to: the plain tooltips"
     );
     for dir in [r"C:\b", r"C:\c"] {
@@ -3703,7 +3706,10 @@ fn back_and_forward_tooltips_name_the_destination(cx: &mut TestAppContext) {
     }
     assert_eq!(
         tips(cx),
-        ("Back to b (Alt+←)".to_owned(), "Forward (Alt+→)".to_owned())
+        (
+            "Back to b (Alt+Left)".to_owned(),
+            "Forward (Alt+Right)".to_owned()
+        )
     );
     view.update_in(cx, |e, window, cx| {
         e.go_back(&crate::explorer::GoBack, window, cx);
@@ -3712,8 +3718,8 @@ fn back_and_forward_tooltips_name_the_destination(cx: &mut TestAppContext) {
     assert_eq!(
         tips(cx),
         (
-            "Back to a (Alt+←)".to_owned(),
-            "Forward to c (Alt+→)".to_owned()
+            "Back to a (Alt+Left)".to_owned(),
+            "Forward to c (Alt+Right)".to_owned()
         )
     );
 }

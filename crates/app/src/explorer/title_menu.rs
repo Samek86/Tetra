@@ -937,8 +937,16 @@ impl Explorer {
         } else {
             cmd.label().into_owned().into()
         };
-        let tip = command_key(cmd, cx)
-            .map_or_else(|| label.to_string(), |key| format!("{label} ({key})"));
+        // Preview names the key of Quick Look as it is now; with none, only the pane.
+        let tip = if cmd == TitleCmd::Preview {
+            match crate::commands::key_now("quick_look", cx) {
+                Some(shortcut) => t!("ctx.preview", shortcut = shortcut).into_owned(),
+                None => label.to_string(),
+            }
+        } else {
+            command_key(cmd, cx)
+                .map_or_else(|| label.to_string(), |key| format!("{label} ({key})"))
+        };
         let tip =
             if matches!(cmd, TitleCmd::SplitRight | TitleCmd::SplitBelow) && !self.pane.can_split {
                 label.to_string()
