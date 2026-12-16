@@ -218,8 +218,8 @@ fn a_saved_tab_column_width_is_clamped(cx: &mut TestAppContext) {
     assert_eq!(crate::theme::tab_column_base(), 0.);
 }
 
-/// The heading has no logo and no collapse button: the workspaces and tabs-on-top buttons
-/// left it for the menus and the top strip.
+/// The heading has no collapse button; the tab-search button sits where it used to. The
+/// workspaces and tabs-on-top buttons left it for the menus and the top strip.
 #[gpui::test]
 fn the_tabs_heading_has_no_logo_or_collapse_button(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
@@ -229,6 +229,7 @@ fn the_tabs_heading_has_no_logo_or_collapse_button(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("tabs-header").is_some());
     assert!(cx.debug_bounds("tabs-header-logo").is_none());
     assert!(cx.debug_bounds("tab-column-collapse").is_none());
+    assert!(cx.debug_bounds("tab-search").is_some());
     assert!(cx.debug_bounds("tabs-header-drag").is_some());
     assert!(
         cx.debug_bounds("open-workspaces").is_none(),

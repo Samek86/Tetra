@@ -468,21 +468,23 @@ impl Sidebar {
                 let Some(zone) = self.pin_drop_zone() else {
                     // Empty title-row drag area: dragging it moves the window. A right click
                     // on it opens nothing (not a system caption, so Windows shows no menu).
-                    return d.child(
-                        super::super::drag_area_quiet(
-                            "tabs-header-drag",
-                            self.workspace.clone(),
+                    return d
+                        .child(
+                            super::super::drag_area_quiet(
+                                "tabs-header-drag",
+                                self.workspace.clone(),
+                            )
+                            .debug_selector(|| "tabs-header-drag".to_owned())
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .flex()
+                            .items_center()
+                            .when(logo, |d| {
+                                d.pl(theme::s_4()).child(crate::brand::title_brand())
+                            }),
                         )
-                        .debug_selector(|| "tabs-header-drag".to_owned())
-                        .flex_1()
-                        .min_w_0()
-                        .h_full()
-                        .flex()
-                        .items_center()
-                        .when(logo, |d| {
-                            d.pl(theme::s_4()).child(crate::brand::title_brand())
-                        }),
-                    );
+                        .child(super::tabs::tab_search_button(self.workspace.clone()));
                 };
                 // Dragging an unpinned tab: the heading turns into the pin zone.
                 d.child(zone.flex_1().min_w_0())
