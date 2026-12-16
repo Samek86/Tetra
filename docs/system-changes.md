@@ -33,13 +33,18 @@ The optional "Open folders in Tetra" setting makes Tetra the folder handler for 
 
 **For your account**, under `HKEY_CURRENT_USER\Software\Classes`: Tetra adds its own `Tetra` verb to
 `Directory` and `Drive` and makes it each class's default verb, so folders and drives other programs
-open start Tetra instead of File Explorer. The `Folder` class and its `open`/`explore` verbs are not
-touched, and there is no per-user COM class, so virtual folders such as Control Panel and This PC stay
-with File Explorer; anything of that kind that still reaches Tetra is handed straight to File Explorer.
-A registration an older Tetra wrote the old way (the `Folder` verbs, the per-user COM class) is migrated
-the next time Tetra runs with the setting on: what was there before it is put back first, then the
-`Tetra` verb is registered. Only with "Win+E and the File Explorer icon open Tetra too", the Win+E
-handler as well.
+open start Tetra instead of File Explorer. The `Folder` class's `open` and `explore` verbs are not
+touched, and there is no per-user COM class, so virtual folders such as Control Panel stay with File
+Explorer; anything of that kind that still reaches Tetra is handed straight to File Explorer. The
+`opennewwindow` verb of `Folder` is the one `Folder` verb Tetra writes: its command runs
+`"<tetra.exe>" --new-window "%1"` with an empty `DelegateExecute`, so File Explorer's "Open in new
+window" opens a new Tetra window. For the places Win+E opens (Quick access, Home and This PC) that
+verb is set to Windows' own value under their `CLSID`, so Win+E, the taskbar icon, Home and This PC
+stay File Explorer's. A value that already says the same is left as it was. A registration an older
+Tetra wrote the old way (the `Folder` `open`/`explore` verbs, the per-user COM class) is migrated the
+next time Tetra runs with the setting on: what was there before it is put back first, then the `Tetra`
+verb is registered. Only with "Win+E and the File Explorer icon open Tetra too", the Win+E handler as
+well.
 
 **For programs running as administrator**, such as Task Manager's "Open file location": they don't
 read per-user COM classes, so Tetra's folder-open COM class lives under

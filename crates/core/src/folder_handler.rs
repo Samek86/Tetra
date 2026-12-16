@@ -1,4 +1,4 @@
-//! "Open folders in Arke" at the shell level: registers Arke as the folder handler for the current
+//! "Open folders in Tetra" at the shell level: registers Tetra as the folder handler for the current
 //! Windows account, and undoes it exactly.
 //!
 //! The per-user way Maguro uses (`HKCU` only, nothing outside `Software\Classes`): Tetra adds its
@@ -6,13 +6,22 @@
 //! - `Directory\shell\Tetra\command` runs `"<tetra.exe>" "%1"` and `Drive\shell\Tetra\command`
 //!   runs `"<tetra.exe>" "%1\\"` (a drive's `%1` is `C:\`, whose trailing backslash would escape
 //!   the closing quote), and each class's `shell` default value names `Tetra`, so the verb is the
-//!   default for file-system folders and drives. The `Folder` class and its `open`/`explore`
-//!   verbs are never touched, there is no `DelegateExecute` and no per-user COM class, so virtual
-//!   folders (Control Panel, This PC, `shell:` paths) stay with File Explorer; anything of that
-//!   kind that still reaches `tetra.exe` is handed to `explorer.exe` (see
-//!   `takeover::route_argument`). A registration an older Tetra wrote the old way (the `Folder`
-//!   verbs, the per-user COM class) is migrated: what was there before it is put back from the
-//!   backup first, then the verb above is registered.
+//!   default for file-system folders and drives. The `Folder` class's `open` and `explore` verbs
+//!   are never touched and there is no per-user COM class, so virtual folders (Control Panel,
+//!   This PC, `shell:` paths) stay with File Explorer; anything of that kind that still reaches
+//!   `tetra.exe` is handed to `explorer.exe` (see `takeover::route_argument`). A registration an
+//!   older Tetra wrote the old way (those `Folder` verbs, the per-user COM class) is migrated:
+//!   what was there before it is put back from the backup first, then the verb above is registered.
+//! - `Folder\shell\opennewwindow\command` runs `"<tetra.exe>" --new-window "%1"` with an empty
+//!   `DelegateExecute`, so the shell runs the command: File Explorer's "Open in new window" opens
+//!   a window of Tetra's of its own, whatever "single window" says. Without it File Explorer
+//!   opened its window first, which Tetra then took over. Under `Directory` and `Drive` the shell
+//!   lists the verb but runs `Folder`'s. This is the one `Folder` verb Tetra writes. It is part of
+//!   the normal registration ([`specs`]), so turning the setting off puts it back exactly.
+//! - The same verb on the places Win+E and the taskbar icon open ([`HOME_CLSIDS`]: Quick access,
+//!   Home and This PC), as Windows has it. A folder's own class comes before `Folder`, so those
+//!   places stay File Explorer's and never reach Tetra. A value that already says the same is not
+//!   Tetra's and is left where it is.
 //! - Win+E: `CLSID\{52205fd8-...}\shell\opennewwindow\command` with an empty `DelegateExecute`
 //!   runs `"<tetra.exe>" --home`. Only on request ([`apply_scoped`]): File Explorer started from
 //!   the taskbar or Start runs the same verb, so this also replaces File Explorer started on
@@ -21,7 +30,7 @@
 //! Everything goes through the [`Registry`] trait (the app implements it with the Win32 registry
 //! API; tests use [`MemoryRegistry`]) and the [`BackupStore`] trait (the previous values are saved
 //! to `%APPDATA%\Tetra\folder-handler-backup.json` before the first write). Turning it off puts
-//! every value back exactly as it was and deletes only the keys Arke created. All operations are
+//! every value back exactly as it was and deletes only the keys Tetra created. All operations are
 //! idempotent and safe to repeat after a partial run.
 
 pub mod machine;
@@ -40,6 +49,8 @@ pub const BACKUP_FILE: &str = "folder-handler-backup.json";
 pub const REG_SZ: u32 = 1;
 /// `REG_BINARY`.
 pub const REG_BINARY: u32 = 3;
+/// `REG_DWORD`.
+const REG_DWORD: u32 = 4;
 
 /// The Win+E handler's class id.
 const WIN_E_CLSID: &str = "{52205fd8-5dfb-447d-801a-d0b52f2e83e1}";
@@ -52,8 +63,22 @@ const VERB: &str = "Tetra";
 /// The classes Tetra's verb is added to: file-system folders and drives. Never `Folder`, which
 /// also covers virtual folders.
 const VERB_CLASSES: [&str; 2] = ["Directory", "Drive"];
-/// Verbs of the `Folder` class an older Tetra overwrote; only read to migrate or undo that
-/// registration, never written now.
+/// File Explorer's "Open in new window". The shell names this verb when it asks for a window of
+/// Tetra's own. The one `Folder` verb Tetra writes; `open` and `explore` stay the shell's.
+pub const NEW_WINDOW_VERB: &str = "opennewwindow";
+/// What follows the exe in [`NEW_WINDOW_VERB`]'s command.
+const NEW_WINDOW_ARGS: &str = r#" --new-window "%1""#;
+/// The places Win+E opens: Quick access (Windows 10), Home (Windows 11) and This PC. Their own
+/// class comes before `Folder`, so [`NEW_WINDOW_VERB`] here stays File Explorer's.
+const HOME_CLSIDS: [&str; 3] = [
+    "{679f85cb-0220-4080-b29b-5540cc05aab6}",
+    "{f874310e-b6b7-47dc-bc84-b9e6b38f5903}",
+    "{20D04FE0-3AEA-1069-A2D8-08002B30309D}",
+];
+/// The shell's own handler of the folder verbs. [`HOME_CLSIDS`] delegate to it.
+const STOCK_CLSID: &str = "{11dbb47c-a525-400b-9e80-a54615a090c0}";
+/// Verbs of the `Folder` class an older Tetra overwrote. Only read to migrate or undo that
+/// registration, never written now. [`NEW_WINDOW_VERB`] is not one of them.
 const LEGACY_FOLDER_VERBS: [&str; 2] = ["open", "explore"];
 
 /// Why registering or restoring failed.
@@ -101,6 +126,15 @@ impl RegValue {
         Self {
             kind: REG_BINARY,
             data,
+        }
+    }
+
+    /// A `REG_DWORD` value.
+    #[must_use]
+    fn dword(number: u32) -> Self {
+        Self {
+            kind: REG_DWORD,
+            data: number.to_le_bytes().to_vec(),
         }
     }
 
@@ -190,7 +224,7 @@ pub trait BackupStore: Send + Sync {
 /// How to recognise a value Arke wrote (as opposed to one somebody else set).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Pattern {
-    /// Exactly this text.
+    /// Exactly this text, or a `REG_DWORD` of this number.
     Literal(String),
     /// `"<some arke.exe>"` followed by this suffix.
     Command(String),
@@ -205,7 +239,8 @@ impl Pattern {
     #[must_use]
     pub fn matches(&self, value: &RegValue) -> bool {
         let Some(text) = value.as_sz() else {
-            return false;
+            let number = |text: &String| text.parse().is_ok_and(|n| *value == RegValue::dword(n));
+            return matches!(self, Self::Literal(expected) if number(expected));
         };
         match self {
             Self::Literal(expected) => text == *expected,
@@ -258,7 +293,7 @@ fn command_exe(text: &str, suffix: &str) -> Option<PathBuf> {
 /// The exe a registered command points at, if `text` is a command Arke wrote.
 #[must_use]
 pub fn registered_exe(text: &str) -> Option<PathBuf> {
-    [r#" "%1""#, r#" "%1\\""#, " --home"]
+    [r#" "%1""#, r#" "%1\\""#, NEW_WINDOW_ARGS, " --home"]
         .iter()
         .find_map(|suffix| command_exe(text, suffix))
 }
@@ -270,6 +305,19 @@ struct Spec {
     value: &'static str,
     data: String,
     pattern: Pattern,
+    /// Windows' own value, written under another key: one that is already there is not Tetra's.
+    stock: bool,
+}
+
+impl Spec {
+    /// As the registry holds it. A stock number is a `REG_DWORD` (the flag File Explorer reads);
+    /// everything else is text.
+    fn data(&self) -> RegValue {
+        match self.data.parse() {
+            Ok(number) if self.stock => RegValue::dword(number),
+            _ => RegValue::sz(&self.data),
+        }
+    }
 }
 
 fn classes_key(rest: &str) -> String {
@@ -284,6 +332,9 @@ fn specs(exe: &Path, win_e: bool) -> Vec<Spec> {
     for class in VERB_CLASSES {
         out.extend(verb_specs(exe, class));
     }
+    // Before Folder's verb, so Win+E's places never fall through to it while it is written.
+    out.extend(HOME_CLSIDS.iter().flat_map(|id| home_specs(id)));
+    out.extend(opennewwindow_specs(exe));
     if win_e {
         out.extend(win_e_specs(exe));
     }
@@ -306,19 +357,69 @@ fn verb_specs(exe: &Path, class: &str) -> Vec<Spec> {
             value: "",
             data: VERB.to_owned(),
             pattern: Pattern::Literal(VERB.to_owned()),
+            stock: false,
         },
         Spec {
             key: verb_command_key(class),
             value: "",
             data: format!(r#""{}"{suffix}"#, exe.display()),
             pattern: Pattern::Command(suffix.into()),
+            stock: false,
         },
         Spec {
             key: shell_key(class),
             value: "",
             data: VERB.to_owned(),
             pattern: Pattern::Literal(VERB.to_owned()),
+            stock: false,
         },
+    ]
+}
+
+/// `Folder`'s [`NEW_WINDOW_VERB`], in command mode: an empty `DelegateExecute` makes the shell
+/// run the command instead of its stock handler. No per-user COM class is named.
+fn opennewwindow_specs(exe: &Path) -> Vec<Spec> {
+    let key = new_window_command_key();
+    vec![
+        Spec {
+            key: key.clone(),
+            value: "",
+            data: format!(r#""{}"{NEW_WINDOW_ARGS}"#, exe.display()),
+            pattern: Pattern::Command(NEW_WINDOW_ARGS.into()),
+            stock: false,
+        },
+        Spec {
+            key,
+            value: "DelegateExecute",
+            data: String::new(),
+            pattern: Pattern::Literal(String::new()),
+            stock: false,
+        },
+    ]
+}
+
+/// `Software\Classes\Folder\shell\opennewwindow\command`.
+fn new_window_command_key() -> String {
+    classes_key(&format!(r"Folder\shell\{NEW_WINDOW_VERB}\command"))
+}
+
+/// [`NEW_WINDOW_VERB`] of one place in [`HOME_CLSIDS`], as Windows has it under `Folder`. The
+/// name needs no value of its own. `LaunchExplorerFlags` has to be a dword: as text, or missing,
+/// File Explorer opened This PC in the window that was already there.
+fn home_specs(clsid: &str) -> Vec<Spec> {
+    let stock = |key: String, value, data: &str| Spec {
+        key,
+        value,
+        data: data.to_owned(),
+        pattern: Pattern::Literal(data.to_owned()),
+        stock: true,
+    };
+    let verb = classes_key(&format!(r"CLSID\{clsid}\shell\{NEW_WINDOW_VERB}"));
+    vec![
+        stock(verb.clone(), "LaunchExplorerFlags", "1"),
+        stock(verb.clone(), "OnlyInBrowserWindow", ""),
+        stock(verb.clone(), "MultiSelectModel", "Document"),
+        stock(format!(r"{verb}\command"), "DelegateExecute", STOCK_CLSID),
     ]
 }
 
@@ -337,9 +438,9 @@ fn verb_command_key(class: &str) -> String {
     classes_key(&format!(r"{class}\shell\{VERB}\command"))
 }
 
-/// What an older Tetra wrote per-user: the `Folder` verbs' commands and `DelegateExecute`
-/// values, and Tetra's COM class. Never written now; only recognised so that registration can
-/// be migrated or undone.
+/// What an older Tetra wrote per-user: the `open` and `explore` commands and their
+/// `DelegateExecute` values, and Tetra's COM class. Never written now ([`NEW_WINDOW_VERB`] is
+/// current, not part of this); only recognised so that registration can be migrated or undone.
 fn legacy_specs(exe: &Path) -> Vec<Spec> {
     let mut out = Vec::new();
     for verb in LEGACY_FOLDER_VERBS {
@@ -349,26 +450,41 @@ fn legacy_specs(exe: &Path) -> Vec<Spec> {
             value: "",
             data: format!(r#""{}" "%1""#, exe.display()),
             pattern: Pattern::Command(r#" "%1""#.into()),
+            stock: false,
         });
         out.push(Spec {
             key,
             value: "DelegateExecute",
             data: String::new(),
             pattern: Pattern::Delegate,
+            stock: false,
         });
     }
     out.push(com_class_spec(exe));
     out
 }
 
-/// Whether a backup entry is part of the old registration ([`legacy_specs`]).
+/// Whether a backup entry is part of the old registration ([`legacy_specs`]): the `open` and
+/// `explore` verbs and the per-user COM class. [`NEW_WINDOW_VERB`] is current, so a prefix check
+/// is not enough — `Folder\shell\open` is a prefix of `Folder\shell\opennewwindow`.
 fn is_legacy(entry: &BackupEntry) -> bool {
-    let folder = classes_key(r"Folder\shell");
-    entry.key.eq_ignore_ascii_case(&com_class_key())
-        || entry
-            .key
-            .get(..folder.len())
-            .is_some_and(|head| head.eq_ignore_ascii_case(&folder))
+    entry.key.eq_ignore_ascii_case(&com_class_key()) || legacy_folder_key(&entry.key)
+}
+
+/// Whether `key` is `root` or a key under it, on a path boundary.
+fn key_under(key: &str, root: &str) -> bool {
+    let Some(head) = key.get(..root.len()) else {
+        return false;
+    };
+    head.eq_ignore_ascii_case(root)
+        && (key.len() == root.len() || key.as_bytes().get(root.len()) == Some(&b'\\'))
+}
+
+/// `Folder\shell\open` and `Folder\shell\explore`, and keys under them. Not [`NEW_WINDOW_VERB`].
+fn legacy_folder_key(key: &str) -> bool {
+    LEGACY_FOLDER_VERBS
+        .iter()
+        .any(|verb| key_under(key, &classes_key(&format!(r"Folder\shell\{verb}"))))
 }
 
 /// The per-user registration of Tetra's COM class an older Tetra wrote. COM appends
@@ -379,6 +495,7 @@ fn com_class_spec(exe: &Path) -> Spec {
         value: "",
         data: format!(r#""{}""#, exe.display()),
         pattern: Pattern::Command(String::new()),
+        stock: false,
     }
 }
 
@@ -416,6 +533,7 @@ fn win_e_specs(exe: &Path) -> Vec<Spec> {
             value: "",
             data: format!(r#""{}" --home"#, exe.display()),
             pattern: Pattern::Command(" --home".into()),
+            stock: false,
         },
         // Empty on purpose: the shell then runs the default value instead of the stock handler.
         Spec {
@@ -423,6 +541,7 @@ fn win_e_specs(exe: &Path) -> Vec<Spec> {
             value: "DelegateExecute",
             data: String::new(),
             pattern: Pattern::Literal(String::new()),
+            stock: false,
         },
     ]
 }
@@ -585,14 +704,12 @@ fn migrate_legacy(reg: &dyn Registry, store: &dyn BackupStore, exe: &Path) -> Re
     Ok(changed)
 }
 
-/// Whether a created key belongs to the old registration.
+/// Whether a created key belongs to the old registration: `open`, `explore`, or the per-user
+/// COM class. The `Folder` key itself is also where [`NEW_WINDOW_VERB`] lives, so it stays
+/// recorded with the current registration and is not deleted as legacy.
 fn is_legacy_key(key: &str) -> bool {
-    let folder = classes_key("Folder");
     let class = classes_key(&format!(r"CLSID\{ARKE_CLSID}"));
-    [folder, class].iter().any(|root| {
-        key.get(..root.len())
-            .is_some_and(|head| head.eq_ignore_ascii_case(root))
-    })
+    key_under(key, &class) || legacy_folder_key(key)
 }
 
 /// Removes the old registration's values that are recognisably Tetra's and have no backup
@@ -654,6 +771,18 @@ fn apply_specs(
     let mut dirty = false;
     for spec in specs {
         let current = reg.read(&spec.key, spec.value)?;
+        // Windows' own value that already says the same, and that this registration has not
+        // recorded: not Tetra's to remove later. One Tetra wrote stays recorded, so turning the
+        // setting off still puts back whatever was there (including nothing).
+        if spec.stock
+            && current.as_ref() == Some(&spec.data())
+            && !backup
+                .entries
+                .iter()
+                .any(|e| e.key == spec.key && e.value == spec.value)
+        {
+            continue;
+        }
         // What to put back later: whatever is there that Tetra didn't write. A `shell`
         // default naming Tetra is only Tetra's when the verb's command is: another
         // program's verb of the same name keeps its default to put back.
@@ -701,7 +830,7 @@ fn apply_specs(
     }
     let mut applied = Applied::default();
     for spec in specs {
-        let desired = RegValue::sz(&spec.data);
+        let desired = spec.data();
         let current = reg.read(&spec.key, spec.value)?;
         if current.as_ref() == Some(&desired) {
             continue;
@@ -805,9 +934,11 @@ fn put_back(reg: &dyn Registry, entry: &BackupEntry) -> Result<PutBack, Error> {
 
 /// Puts everything back as it was before [`apply`] and removes the backup. Values somebody
 /// else changed after Tetra are left alone. Without a backup, only Tetra's own values are
-/// removed — Tetra's verb and the default naming it, Win+E, and an older Tetra's registration
-/// ([`remove_legacy_ours`]) — and the previous default verb, if there was one, is not known, so
-/// the shell falls back to its own.
+/// removed — Tetra's verb and the default naming it, [`NEW_WINDOW_VERB`] when its command is
+/// Tetra's, Win+E, and an older Tetra's registration ([`remove_legacy_ours`]) — and the previous
+/// default verb, if there was one, is not known, so the shell falls back to its own. Stock
+/// values on [`HOME_CLSIDS`] are removed only when the backup says Tetra wrote them: one that
+/// already matched is not Tetra's.
 ///
 /// # Errors
 /// A registry or backup call failed; the backup is kept so it can be retried.
@@ -833,6 +964,16 @@ pub fn restore(reg: &dyn Registry, store: &dyn BackupStore) -> Result<Restored, 
                     prior: None,
                 }));
             }
+        }
+        // "Open in new window" only when its command is Tetra's, delegate included. A foreign
+        // command keeps its own empty `DelegateExecute`.
+        if command_is_ours(reg, &new_window_command_key()) {
+            entries.extend(opennewwindow_specs(exe).into_iter().map(|s| BackupEntry {
+                key: s.key,
+                value: s.value.to_owned(),
+                ours: s.pattern,
+                prior: None,
+            }));
         }
         entries.extend(win_e_specs(exe).into_iter().map(|s| BackupEntry {
             key: s.key,
@@ -880,12 +1021,13 @@ fn command_is_ours(reg: &dyn Registry, key: &str) -> bool {
 }
 
 /// Whether a registration Tetra wrote is still there, new or old: Tetra's verb on a class,
-/// Win+E, or an older Tetra's `Folder` verbs or per-user COM class. Lets turning the setting
-/// off clean up even when the backup file is gone.
+/// [`NEW_WINDOW_VERB`], Win+E, or an older Tetra's `Folder` verbs or per-user COM class. Lets
+/// turning the setting off clean up even when the backup file is gone.
 pub fn leftover(reg: &dyn Registry) -> bool {
     let verb = VERB_CLASSES
         .iter()
         .any(|class| command_is_ours(reg, &verb_command_key(class)));
+    let new_window = command_is_ours(reg, &new_window_command_key());
     let win_e = command_is_ours(
         reg,
         &classes_key(&format!(r"CLSID\{WIN_E_CLSID}\shell\opennewwindow\command")),
@@ -905,7 +1047,7 @@ pub fn leftover(reg: &dyn Registry) -> bool {
         .ok()
         .flatten()
         .is_some_and(|v| com_class_spec(Path::new("tetra.exe")).pattern.matches(&v));
-    verb || win_e || legacy_folder || legacy_class
+    verb || new_window || win_e || legacy_folder || legacy_class
 }
 
 /// The keys of a value Arke manages that may go once empty: from the value's key up to, but not
@@ -931,13 +1073,14 @@ fn delete_empty(reg: &dyn Registry, mut keys: Vec<String>) -> Result<(), Error> 
     Ok(())
 }
 
-/// Whether Tetra's verb, an older Tetra's folder verbs, or Win+E is registered to start
-/// `exe`. Removing one copy of Tetra hands folders back only when they are this copy's:
-/// another copy keeps what it registered.
+/// Whether Tetra's verb, [`NEW_WINDOW_VERB`], an older Tetra's folder verbs, or Win+E is
+/// registered to start `exe`. Removing one copy of Tetra hands folders back only when they are
+/// this copy's: another copy keeps what it registered.
 pub fn handled_by(reg: &dyn Registry, exe: &Path) -> bool {
     VERB_CLASSES
         .iter()
         .map(|class| verb_command_key(class))
+        .chain(std::iter::once(new_window_command_key()))
         .chain(
             LEGACY_FOLDER_VERBS
                 .iter()
@@ -965,8 +1108,9 @@ fn same_exe(a: &Path, b: &Path) -> bool {
 }
 
 /// Who handles folders, drives and Win+E, one line each, for problem reports: each class's
-/// default verb and who Tetra's verb there starts, Win+E, and whether an older Tetra's
-/// per-user COM class is still registered. Only reads. Gives exe file names, never paths.
+/// default verb and who Tetra's verb there starts, [`NEW_WINDOW_VERB`], Win+E, and whether an
+/// older Tetra's per-user COM class is still registered. Only reads. Gives exe file names,
+/// never paths.
 pub fn describe(reg: &dyn Registry, exe: &Path) -> Vec<String> {
     let read = |key: &str, value: &str| reg.read(key, value).ok().flatten().and_then(|v| v.as_sz());
     let who = |command: Option<String>| match (
@@ -989,6 +1133,10 @@ pub fn describe(reg: &dyn Registry, exe: &Path) -> Vec<String> {
             )
         })
         .collect();
+    lines.push(format!(
+        "- Folder {NEW_WINDOW_VERB}: {}",
+        who(read(&new_window_command_key(), ""))
+    ));
     lines.push(format!(
         "- Win+E: {}",
         who(read(
@@ -1199,6 +1347,11 @@ mod tests {
     // The old registration, for migration tests.
     const OPEN_CMD: &str = r"Software\Classes\Folder\shell\open\command";
     const EXPLORE_CMD: &str = r"Software\Classes\Folder\shell\explore\command";
+    const NEW_WINDOW_CMD: &str = r"Software\Classes\Folder\shell\opennewwindow\command";
+    const THIS_PC: &str =
+        r"Software\Classes\CLSID\{20D04FE0-3AEA-1069-A2D8-08002B30309D}\shell\opennewwindow";
+    const HOME: &str =
+        r"Software\Classes\CLSID\{f874310e-b6b7-47dc-bc84-b9e6b38f5903}\shell\opennewwindow";
     const STOCK_DELEGATE: &str = "{11dbb47c-a525-400b-9e80-a54615a090c0}";
     const COM_SERVER: &str =
         r"Software\Classes\CLSID\{B7E4A1C2-9D30-4F58-8A16-3C5E7D90B214}\LocalServer32";
@@ -1239,7 +1392,7 @@ mod tests {
         assert_eq!(
             applied,
             Applied {
-                written: 8,
+                written: 22,
                 repaired: 0,
                 dropped: 0,
                 migrated: 0
@@ -1251,21 +1404,122 @@ mod tests {
         assert_eq!(reg.text(DRIVE_SHELL, "").as_deref(), Some("Tetra"));
         // A drive's %1 is C:\ — the doubled backslash keeps the closing quote a quote.
         assert_eq!(reg.text(DRIVE_CMD, "").unwrap(), drive_cmd(EXE));
+        // "Open in new window" asks for a window of its own; the command runs, no COM class.
+        assert_eq!(
+            reg.text(NEW_WINDOW_CMD, "").as_deref(),
+            Some(r#""C:\Apps\Tetra\tetra.exe" --new-window "%1""#)
+        );
+        assert_eq!(
+            reg.text(NEW_WINDOW_CMD, "DelegateExecute").as_deref(),
+            Some("")
+        );
+        // The places Win+E opens keep Windows' own handler, flag included.
+        for verb in [THIS_PC, HOME] {
+            assert_eq!(
+                reg.read(verb, "LaunchExplorerFlags").unwrap(),
+                Some(RegValue::dword(1)),
+                "{verb}"
+            );
+            assert_eq!(reg.text(verb, "OnlyInBrowserWindow").as_deref(), Some(""));
+            assert_eq!(
+                reg.text(verb, "MultiSelectModel").as_deref(),
+                Some("Document")
+            );
+            let command = format!(r"{verb}\command");
+            assert_eq!(
+                reg.text(&command, "DelegateExecute").as_deref(),
+                Some(STOCK_DELEGATE)
+            );
+            assert_eq!(reg.read(&command, "").unwrap(), None);
+        }
         assert_eq!(
             reg.text(WIN_E_CMD, "").as_deref(),
             Some(r#""C:\Apps\Tetra\tetra.exe" --home"#)
         );
+        assert_eq!(
+            reg.read(OPEN_CMD, "").unwrap(),
+            None,
+            "open stays untouched"
+        );
+        assert_eq!(
+            reg.read(EXPLORE_CMD, "").unwrap(),
+            None,
+            "explore stays untouched"
+        );
         for (key, name, _) in reg.snapshot() {
-            assert!(
-                !key.contains(r"\folder"),
-                "the Folder class is never touched: {key}"
-            );
-            assert!(
-                name != "delegateexecute" || key.contains("52205fd8"),
-                "no DelegateExecute outside Win+E: {key} {name}"
-            );
+            let open = key.contains(r"\folder\shell\open\") || key.ends_with(r"\folder\shell\open");
+            let explore = key.contains(r"\folder\shell\explore");
+            assert!(!open && !explore, "open and explore stay untouched: {key}");
+            if name == "delegateexecute" {
+                let stock_home = key.contains("679f85cb")
+                    || key.contains("f874310e")
+                    || key.contains("20d04fe0");
+                assert!(
+                    key.contains("52205fd8")
+                        || key.contains(r"\folder\shell\opennewwindow\")
+                        || stock_home,
+                    "no DelegateExecute outside Win+E, opennewwindow and the home places: {key}"
+                );
+            }
             assert!(!key.contains("b7e4a1c2"), "no per-user COM class: {key}");
         }
+    }
+
+    /// A stock value that already says what Tetra would write is not recorded and stays when the
+    /// setting goes off. One Tetra wrote is removed, and a different value is put back.
+    #[test]
+    fn a_preexisting_stock_opennewwindow_value_is_not_removed_on_restore() {
+        let reg = MemoryRegistry::default();
+        let backup = MemoryBackup::default();
+        reg.put_raw(THIS_PC, "LaunchExplorerFlags", RegValue::dword(1));
+        reg.put(HOME, "MultiSelectModel", "Player");
+        let before = reg.snapshot();
+        let applied = apply_scoped(&reg, &backup, exe(), false).unwrap();
+        // 12 home values, 6 of Tetra's verb, 2 of opennewwindow — minus the flag already there.
+        assert_eq!(applied.written, 19);
+        assert_eq!(
+            reg.text(NEW_WINDOW_CMD, "").as_deref(),
+            Some(r#""C:\Apps\Tetra\tetra.exe" --new-window "%1""#)
+        );
+        assert_eq!(
+            reg.read(THIS_PC, "LaunchExplorerFlags").unwrap(),
+            Some(RegValue::dword(1))
+        );
+        assert_eq!(
+            reg.text(HOME, "MultiSelectModel").as_deref(),
+            Some("Document")
+        );
+        let saved = backup.load().unwrap().unwrap();
+        assert!(
+            !saved.entries.iter().any(|e| {
+                e.key.eq_ignore_ascii_case(THIS_PC)
+                    && e.value.eq_ignore_ascii_case("LaunchExplorerFlags")
+            }),
+            "the identical stock value is not Tetra's: {saved:?}"
+        );
+        restore(&reg, &backup).unwrap();
+        assert_eq!(reg.snapshot(), before, "the flag stays, Player comes back");
+    }
+
+    /// `opennewwindow` is the registration Tetra writes now. Migration must not take it for the
+    /// old `open` verb (`open` is a prefix of `opennewwindow`).
+    #[test]
+    fn opennewwindow_is_current_not_legacy() {
+        let entry = |key: &str| BackupEntry {
+            key: key.into(),
+            value: String::new(),
+            ours: Pattern::Literal(String::new()),
+            prior: None,
+        };
+        assert!(is_legacy(&entry(OPEN_CMD)));
+        assert!(is_legacy(&entry(EXPLORE_CMD)));
+        assert!(is_legacy(&entry(COM_SERVER)));
+        assert!(!is_legacy(&entry(NEW_WINDOW_CMD)));
+        assert!(is_legacy_key(OPEN_CMD));
+        assert!(is_legacy_key(EXPLORE_CMD));
+        assert!(!is_legacy_key(NEW_WINDOW_CMD));
+        assert!(!is_legacy_key(r"Software\Classes\Folder"));
+        assert!(!is_legacy_key(THIS_PC));
     }
 
     #[test]
@@ -1275,7 +1529,10 @@ mod tests {
         // Someone had their own Win+E command before Tetra.
         reg.put(WIN_E_CMD, "", r#""D:\Other\fm.exe""#);
         let applied = apply_scoped(&reg, &backup, exe(), false).unwrap();
-        assert_eq!(applied.written, 6, "only Tetra's verb on both classes");
+        assert_eq!(
+            applied.written, 20,
+            "Tetra's verb, opennewwindow, and the stock values that keep Home with File Explorer"
+        );
         assert_eq!(
             reg.text(WIN_E_CMD, "").as_deref(),
             Some(r#""D:\Other\fm.exe""#)
@@ -1454,8 +1711,8 @@ mod tests {
         assert_eq!(
             applied,
             Applied {
-                written: 3,
-                repaired: 3,
+                written: 4,
+                repaired: 4,
                 dropped: 0,
                 migrated: 0
             }
@@ -1467,6 +1724,10 @@ mod tests {
         assert_eq!(
             reg.text(DRIVE_CMD, "").unwrap(),
             drive_cmd(r"E:\Portable\tetra.exe")
+        );
+        assert_eq!(
+            reg.text(NEW_WINDOW_CMD, "").as_deref(),
+            Some(r#""E:\Portable\tetra.exe" --new-window "%1""#)
         );
         assert_eq!(
             reg.text(WIN_E_CMD, "").as_deref(),
@@ -1699,6 +1960,11 @@ mod tests {
         // The drive verb alone is enough, and case doesn't matter.
         reg.put(DRIVE_CMD, "", &drive_cmd(&EXE.to_uppercase()));
         assert!(handled_by(&reg, exe()));
+        // "Open in new window" alone is this copy too.
+        let only_new = MemoryRegistry::default();
+        only_new.put(NEW_WINDOW_CMD, "", &format!(r#""{EXE}" --new-window "%1""#));
+        assert!(handled_by(&only_new, exe()));
+        assert!(leftover(&only_new));
     }
 
     /// Scoop registers through its `current` junction and runs the uninstall from the version
@@ -1740,6 +2006,7 @@ mod tests {
             [
                 "- Directory: default verb not set (File Explorer), Tetra verb not set",
                 "- Drive: default verb not set (File Explorer), Tetra verb not set",
+                "- Folder opennewwindow: not set",
                 "- Win+E: not set",
                 "- per-user COM class (legacy): not registered",
             ]
@@ -1750,13 +2017,14 @@ mod tests {
             [
                 "- Directory: default verb Tetra, Tetra verb this Tetra",
                 "- Drive: default verb Tetra, Tetra verb this Tetra",
+                "- Folder opennewwindow: this Tetra",
                 "- Win+E: this Tetra",
                 "- per-user COM class (legacy): not registered",
             ]
         );
         reg.put(COM_SERVER, "", r#""D:\Old\tetra.exe""#);
         assert_eq!(
-            describe(&reg, exe())[3],
+            describe(&reg, exe())[4],
             "- per-user COM class (legacy): another exe (tetra.exe)"
         );
     }
@@ -1799,6 +2067,16 @@ mod tests {
             registered_exe(r#""C:\a\tetra.exe" --home"#),
             Some(PathBuf::from(r"C:\a\tetra.exe"))
         );
+        let new_window = Pattern::Command(NEW_WINDOW_ARGS.into());
+        assert!(new_window.matches(&RegValue::sz(r#""C:\x\Tetra.EXE" --new-window "%1""#)));
+        assert!(!new_window.matches(&RegValue::sz(&cmd(r"C:\x\Tetra.EXE"))));
+        assert_eq!(
+            registered_exe(r#""C:\a\tetra.exe" --new-window "%1""#),
+            Some(PathBuf::from(r"C:\a\tetra.exe"))
+        );
+        assert!(Pattern::Literal("1".into()).matches(&RegValue::dword(1)));
+        assert!(!Pattern::Literal("1".into()).matches(&RegValue::dword(2)));
+        assert!(Pattern::Literal("1".into()).matches(&RegValue::sz("1")));
     }
 
     #[test]
