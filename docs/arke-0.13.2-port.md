@@ -4,8 +4,8 @@ upstream 범위: `7db1aaf2..v0.13.2`(병합 커밋 제외, 오래된 순) 251개
 방법: 커밋 하나씩 검토 → `git cherry-pick -x`(또는 손으로 옮기고 upstream 해시를 적음) → Tetra 화면(제목줄, 즐겨찾기 바·별 버튼, 4칸 분할, 없앤 왼쪽 패널, 숨긴 펜, 툴바 편집기, 설정·About, 4/8/16 여백)에 맞춰 충돌을 하나하나 풀기.
 `.changeset/`·`CHANGELOG*` 변경은 모든 커밋에서 뺐다(Tetra는 자기 changeset을 쓴다).
 
-상태: 완료 138개, 미처리 113개 (2026-12-16 09:50 JST 기준, 인계로 중단 — docs/handoff.md 참고).
-결정별: 그대로 적용 93, Tetra에 맞게 수정 28, 건너뜀 16, 빈 변경 1.
+상태: 완료 184개, 미처리 67개 (2026-12-16 JST, 묶음 A #139-#184 반영).
+결정별: 그대로 적용 118, Tetra에 맞게 수정 47, 건너뜀 18, 빈 변경 1.
 
 | # | 커밋 | 제목 | 파일 | 상태 | 결정 | 이유·바꾼 점 |
 |---|---|---|---|---|---|---|
@@ -147,52 +147,52 @@ upstream 범위: `7db1aaf2..v0.13.2`(병합 커밋 제외, 오래된 순) 251개
 | 136 | 0d119e49 | refactor(list): work out an item's look in one place | app/explorer/cloud.rs, app/explorer/columns.rs, app/explorer/groups.rs 외 4 | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 |
 | 137 | 2ed7cb6e | test(list): dot names that count as hidden are dimmed | app/tests/item_decoration.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 |
 | 138 | 56e0a574 | fix(list): dim every item the hiding rules call hidden | app/explorer/view/decor.rs, crates/core/src/entry.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 |
-| 139 | f584faeb | fix(menu): open a place's menu as the file list opens its own (#1535) | app/explorer.rs, app/explorer/menu.rs, app/explorer/menu/build.rs 외 16 | 미처리 | - | 시도했으나 7개 파일(explorer.rs, menu/build.rs, home.rs, workspace.rs, home_page.rs, render.rs, sidebar/menu.rs) 충돌, 되돌림. Tetra 즐겨찾기 메뉴·툴바 편집기와 맞춰야 함 |
-| 140 | 5061c010 | fix(list): show the cloud state in the icon views | app/explorer/view/decor.rs, app/explorer/view/list.rs | 미처리 | - | 아직 검토하지 않음 |
-| 141 | 6f93c03d | test(photos): a photo's cloud state, and a hidden one faded | app/tests/item_decoration.rs | 미처리 | - | 아직 검토하지 않음 |
-| 142 | ed5afd5c | test(home): a recent file's menu copies it and adds it to favorites | app/tests/place_menus.rs | 미처리 | - | 아직 검토하지 않음 |
-| 143 | ab4dba1f | fix(home): copy a recent file, or make it a favorite, from its menu | app/explorer/menu/access.rs, app/workspace/home_page.rs, app/workspace/sidebar.rs 외 2 | 미처리 | - | 아직 검토하지 않음 |
-| 144 | 2c524158 | fix(photos): mark items as the other views do | app/explorer/details.rs, app/explorer/view/decor.rs, app/explorer/view/list.rs 외 2 | 미처리 | - | 아직 검토하지 않음 |
-| 145 | d0399472 | test(search): marks, folder sizes and check boxes of the results | app/explorer/checks.rs, app/tests/item_decoration.rs | 미처리 | - | 아직 검토하지 않음 |
-| 146 | c4040d87 | test(sidebar): cut, paste, rename and delete a folder of the tree | app/tests/place_menus.rs | 미처리 | - | 아직 검토하지 않음 |
-| 147 | b760836e | test(search): name and tell hits named by their whole path | app/explorer/view/cells.rs | 미처리 | - | 아직 검토하지 않음 |
-| 148 | c1cf8471 | fix(search): draw the results as the rows of their folders | app/explorer/details.rs, app/explorer/search_select.rs, app/explorer/view/cells.rs 외 2 | 미처리 | - | 아직 검토하지 않음 |
-| 149 | 9783292c | fix(search): show the folder sizes that are known | app/explorer/details.rs, app/explorer/sizes.rs, app/explorer/view/list.rs | 미처리 | - | 아직 검토하지 않음 |
-| 150 | 83706912 | fix(search): check boxes in the results when they are on | app/explorer/checks.rs, app/explorer/details.rs, app/explorer/search_select.rs 외 1 | 미처리 | - | 아직 검토하지 않음 |
-| 151 | f52d5d0f | test(home): name recent files as the list does | app/tests/sidebar_home.rs | 미처리 | - | 아직 검토하지 않음 |
-| 152 | ae90afbd | fix(home): name recent files by the extensions setting | app/explorer.rs, app/explorer/view/cells.rs, app/home.rs | 미처리 | - | 아직 검토하지 않음 |
-| 153 | e714a30f | test(preview): a previewed folder hides what the list would | app/tests/preview_info.rs | 미처리 | - | 아직 검토하지 않음 |
-| 154 | cadc9a11 | fix(preview): list a folder by the file list's hiding rules | app/explorer/preview.rs, app/explorer/preview/load.rs, app/explorer/preview/pane.rs 외 1 | 미처리 | - | 아직 검토하지 않음 |
-| 155 | 9e31024c | feat(sidebar): cut, paste, rename and delete a folder from the tree | app/explorer.rs, app/explorer/confirm.rs, app/explorer/events.rs 외 14 | 미처리 | - | 아직 검토하지 않음 |
-| 156 | f5320960 | test(menu): a row has the same icon and key in every menu | app/explorer/menu.rs, app/tests/place_menus.rs | 미처리 | - | 아직 검토하지 않음 |
-| 157 | 0c12327a | docs(design): where an item's look is decided | app/explorer/view/decor.rs, app/explorer/view/list.rs, docs/design.md | 미처리 | - | 아직 검토하지 않음 |
-| 158 | ca29b7b2 | test(favorites): removing one from the file list can be undone | app/tests/favorites.rs | 미처리 | - | 아직 검토하지 않음 |
-| 159 | 93dc9384 | fix(favorites): undo a removal from the file list too | app/explorer.rs, app/explorer/favorite_ops.rs, app/explorer/menu/commands.rs 외 2 | 미처리 | - | 아직 검토하지 않음 |
-| 160 | 812b0a46 | test(sidebar): a place says what could not be opened | app/tests.rs, app/tests/place_names.rs | 미처리 | - | 아직 검토하지 않음 |
-| 161 | b64418aa | fix(sidebar): say why something could not be opened | app/explorer/selection.rs, app/workspace/sidebar/actions.rs | 미처리 | - | 아직 검토하지 않음 |
-| 162 | 2f7596c3 | test(tabs): Ctrl+Enter opens every selected folder | app/tests/tabs_and_panes.rs | 미처리 | - | 아직 검토하지 않음 |
-| 163 | c2ef51f5 | fix(tabs): Ctrl+Enter opens every selected folder | app/explorer/selection.rs, app/workspace/tabs.rs | 미처리 | - | 아직 검토하지 않음 |
-| 164 | 29e293f2 | test(paste): a folder is not pasted into itself | app/tests/file_ops.rs | 미처리 | - | 아직 검토하지 않음 |
-| 165 | a8d99749 | fix(paste): refuse a folder pasted into itself | app/explorer/ops.rs | 미처리 | - | 아직 검토하지 않음 |
-| 166 | afcffadc | test(archives): an extraction can be undone, or Ctrl+Z says it can't | app/tests.rs, app/tests/compress.rs, app/tests/extract_undo.rs | 미처리 | - | 아직 검토하지 않음 |
-| 167 | f97d72a4 | fix(archives): undo exactly what an extraction made, or say no | crates/app/locales/operations.yml, app/explorer.rs, app/explorer/events.rs 외 4 | 미처리 | - | 아직 검토하지 않음 |
-| 168 | d2293b06 | test(undo): shortcuts, Move to new folder and restored items | app/tests.rs, app/tests/made_undo.rs | 미처리 | - | 아직 검토하지 않음 |
-| 169 | 7687d7dc | fix(undo): shortcuts, Move to new folder and restored items | crates/app/locales/operations.yml, app/explorer.rs, app/explorer/events.rs 외 4 | 미처리 | - | 아직 검토하지 않음 |
-| 170 | a74d49ec | test(workspaces): one Ctrl+Shift+T brings back the replaced tabs | app/tests/workspaces_more.rs | 미처리 | - | 아직 검토하지 않음 |
-| 171 | 67ad350c | fix(workspaces): bring the replaced tabs back together | app/workspace/saved.rs, app/workspace/tabs.rs | 미처리 | - | 아직 검토하지 않음 |
-| 172 | 29e0ae09 | test(drag): list every place that takes a drop | app/tests/source_checks.rs | 미처리 | - | 아직 검토하지 않음 |
-| 173 | d65e7c4d | test(sidebar): Paste is offered wherever files can go | app/tests/place_menus.rs | 미처리 | - | 아직 검토하지 않음 |
-| 174 | 3ac61de0 | fix(sidebar): offer Paste wherever files can go | app/workspace/sidebar.rs, app/workspace/sidebar/menu.rs, docs/features.md | 미처리 | - | 아직 검토하지 않음 |
-| 175 | d43de941 | fix: join the batch's renames, undo and phone rules | app/explorer.rs, app/explorer/events.rs, app/explorer/ops.rs 외 3 | 미처리 | - | 아직 검토하지 않음 |
-| 176 | cc42264c | test: a lint | app/tests/follow_rename.rs | 미처리 | - | 아직 검토하지 않음 |
-| 177 | 689c80f7 | chore: format and lint the second batch | app/explorer/favorite_ops.rs, app/explorer/menu/archive.rs, app/settings.rs 외 8 | 미처리 | - | 아직 검토하지 않음 |
-| 178 | 70d70cdf | test: menus with the row of buttons, and the Properties question | app/tests/favorites.rs, app/tests/keyboard_reach.rs, app/tests/place_names.rs | 미처리 | - | 아직 검토하지 않음 |
-| 179 | b32dceb6 | ci(perf): room for the shared marks and menus, and a lint on Linux | .github/perf/exe-size-budget, .github/perf/exe-size-budget-thin, app/shell.rs | 미처리 | - | 아직 검토하지 않음 |
-| 180 | ecfd3585 | fix(sidebar): keep the tree in step with undo, moves and renames | app/explorer/ops.rs, app/tests/place_menus.rs, app/workspace/sidebar/tree.rs | 미처리 | - | 아직 검토하지 않음 |
-| 181 | 98377148 | fix(ops): never let Windows delete a batch for good unasked | app/explorer/ops.rs, crates/platform/src/types.rs, crates/platform/src/windows/fast_recycle.rs 외 5 | 미처리 | - | 아직 검토하지 않음 |
-| 182 | 85462c11 | fix(ops): say what was deleted for good once Windows had asked | app/op_center.rs | 미처리 | - | 아직 검토하지 않음 |
-| 183 | 33e6f8a9 | fix(undo): Ctrl+Z on Home, the Recycle Bin page and in the sidebar | app/commands.rs, app/explorer/ops.rs, app/tests/recycle_bin.rs 외 1 | 미처리 | - | 아직 검토하지 않음 |
-| 184 | d91d0478 | fix(pages): show the covered pane's notices on every page | app/recycle_bin.rs, app/tests/recycle_bin.rs, app/workspace/pages.rs 외 2 | 미처리 | - | 아직 검토하지 않음 |
+| 139 | f584faeb | fix(menu): open a place's menu as the file list opens its own (#1535) | app/explorer.rs, app/explorer/menu.rs, app/explorer/menu/build.rs 외 16 | 완료 | Tetra에 맞게 수정 | keep favorite_file_menu as a wrapper over file_menu(path, true, settings), toolbar_editor, FavoritesAsList, OpenBookmarkManager and TogglePinTab => Icon::Lock while taking the place-menu opening |
+| 140 | 5061c010 | fix(list): show the cloud state in the icon views | app/explorer/view/decor.rs, app/explorer/view/list.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 |
+| 141 | 6f93c03d | test(photos): a photo's cloud state, and a hidden one faded | app/tests/item_decoration.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 |
+| 142 | ed5afd5c | test(home): a recent file's menu copies it and adds it to favorites | app/tests/place_menus.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 |
+| 143 | ab4dba1f | fix(home): copy a recent file, or make it a favorite, from its menu | app/explorer/menu/access.rs, app/workspace/home_page.rs, app/workspace/sidebar.rs 외 2 | 완료 | Tetra에 맞게 수정 | keep favorite_file_menu (now taking settings) and SetRecyclePinned rows; pin_file writes the bookmarks tree and syncs the legacy mirror |
+| 144 | 2c524158 | fix(photos): mark items as the other views do | app/explorer/details.rs, app/explorer/view/decor.rs, app/explorer/view/list.rs 외 2 | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 |
+| 145 | d0399472 | test(search): marks, folder sizes and check boxes of the results | app/explorer/checks.rs, app/tests/item_decoration.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 |
+| 146 | c4040d87 | test(sidebar): cut, paste, rename and delete a folder of the tree | app/tests/place_menus.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 |
+| 147 | b760836e | test(search): name and tell hits named by their whole path | app/explorer/view/cells.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 |
+| 148 | c1cf8471 | fix(search): draw the results as the rows of their folders | app/explorer/details.rs, app/explorer/search_select.rs, app/explorer/view/cells.rs 외 2 | 완료 | Tetra에 맞게 수정 | keep the Tags column (search root passed to search_row) with the upstream decoration |
+| 149 | 9783292c | fix(search): show the folder sizes that are known | app/explorer/details.rs, app/explorer/sizes.rs, app/explorer/view/list.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 |
+| 150 | 83706912 | fix(search): check boxes in the results when they are on | app/explorer/checks.rs, app/explorer/details.rs, app/explorer/search_select.rs 외 1 | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 |
+| 151 | f52d5d0f | test(home): name recent files as the list does | app/tests/sidebar_home.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 |
+| 152 | ae90afbd | fix(home): name recent files by the extensions setting | app/explorer.rs, app/explorer/view/cells.rs, app/home.rs | 완료 | Tetra에 맞게 수정 | keep Tetra's kind_icon import beside shown_file_name |
+| 153 | e714a30f | test(preview): a previewed folder hides what the list would | app/tests/preview_info.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 |
+| 154 | cadc9a11 | fix(preview): list a folder by the file list's hiding rules | app/explorer/preview.rs, app/explorer/preview/load.rs, app/explorer/preview/pane.rs 외 1 | 완료 | Tetra에 맞게 수정 | keep first_sorted, filtering by Entry::concealed |
+| 155 | 9e31024c | feat(sidebar): cut, paste, rename and delete a folder from the tree | app/explorer.rs, app/explorer/confirm.rs, app/explorer/events.rs 외 14 | 완료 | Tetra에 맞게 수정 | keep Tetra's undo fields (op made pub(super)), ShowShelf, gear-menu access rows and its own favorites tests; upstream tree-folder rows taken |
+| 156 | f5320960 | test(menu): a row has the same icon and key in every menu | app/explorer/menu.rs, app/tests/place_menus.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 |
+| 157 | 0c12327a | docs(design): where an item's look is decided | app/explorer/view/decor.rs, app/explorer/view/list.rs, docs/design.md | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 |
+| 158 | ca29b7b2 | test(favorites): removing one from the file list can be undone | app/tests/favorites.rs | 완료 | 건너뜀 | Tetra는 즐겨찾기 테스트를 북마크 바 기준으로 교체해 upstream 사이드바 타일/목록 테스트 헬퍼가 없음. #159 수정은 Tetra 트리 기준으로 반영 |
+| 159 | 93dc9384 | fix(favorites): undo a removal from the file list too | app/explorer.rs, app/explorer/favorite_ops.rs, app/explorer/menu/commands.rs 외 2 | 완료 | Tetra에 맞게 수정 | take_favorite/put_back_favorite work on the bookmarks tree (slot from list_favorites/favorite_sequence, grouped favorites return at the list's end, name via rename_favorite, legacy mirror synced); keep mod excel |
+| 160 | 812b0a46 | test(sidebar): a place says what could not be opened | app/tests.rs, app/tests/place_names.rs | 완료 | Tetra에 맞게 수정 | only the new test; a_drive_menu_has_drive_things stays out (Tetra has no such sidebar drive rows) |
+| 161 | b64418aa | fix(sidebar): say why something could not be opened | app/explorer/selection.rs, app/workspace/sidebar/actions.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 |
+| 162 | 2f7596c3 | test(tabs): Ctrl+Enter opens every selected folder | app/tests/tabs_and_panes.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 |
+| 163 | c2ef51f5 | fix(tabs): Ctrl+Enter opens every selected folder | app/explorer/selection.rs, app/workspace/tabs.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 |
+| 164 | 29e293f2 | test(paste): a folder is not pasted into itself | app/tests/file_ops.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 |
+| 165 | a8d99749 | fix(paste): refuse a folder pasted into itself | app/explorer/ops.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 |
+| 166 | afcffadc | test(archives): an extraction can be undone, or Ctrl+Z says it can't | app/tests.rs, app/tests/compress.rs, app/tests/extract_undo.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 |
+| 167 | f97d72a4 | fix(archives): undo exactly what an extraction made, or say no | crates/app/locales/operations.yml, app/explorer.rs, app/explorer/events.rs 외 4 | 완료 | Tetra에 맞게 수정 | UndoEntry keeps Tetra's running flag beside made/blocked; ChangedSince settles as a blocked entry in settle_op instead of restoring it; keep mod excel |
+| 168 | d2293b06 | test(undo): shortcuts, Move to new folder and restored items | app/tests.rs, app/tests/made_undo.rs | 완료 | Tetra에 맞게 수정 | keep Tetra's undo_partial/op_partial fake fields beside restores_files |
+| 169 | 7687d7dc | fix(undo): shortcuts, Move to new folder and restored items | crates/app/locales/operations.yml, app/explorer.rs, app/explorer/events.rs 외 4 | 완료 | Tetra에 맞게 수정 | RedoEntry keeps Tetra's running flag beside into_new; restore/into_new recorded in settle_op; tags note_bin kept beside restored.record; session/tag modules and ExcelTidyDone kept |
+| 170 | a74d49ec | test(workspaces): one Ctrl+Shift+T brings back the replaced tabs | app/tests/workspaces_more.rs | 완료 | 건너뜀 | Tetra에는 저장 워크스페이스와 workspaces_more 테스트 모듈이 없음. #171의 닫힌 탭 묶음 로직은 반영 |
+| 171 | 67ad350c | fix(workspaces): bring the replaced tabs back together | app/workspace/saved.rs, app/workspace/tabs.rs | 완료 | Tetra에 맞게 수정 | Tetra has no saved workspaces (saved.rs unchanged); the closed-tab grouping in tabs.rs is taken, close_replaced has no caller yet |
+| 172 | 29e0ae09 | test(drag): list every place that takes a drop | app/tests/source_checks.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 |
+| 173 | d65e7c4d | test(sidebar): Paste is offered wherever files can go | app/tests/place_menus.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 |
+| 174 | 3ac61de0 | fix(sidebar): offer Paste wherever files can go | app/workspace/sidebar.rs, app/workspace/sidebar/menu.rs, docs/features.md | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 |
+| 175 | d43de941 | fix: join the batch's renames, undo and phone rules | app/explorer.rs, app/explorer/events.rs, app/explorer/ops.rs 외 3 | 완료 | Tetra에 맞게 수정 | keep ShowShelf and tags::note_rename; Renamed event goes as upstream |
+| 176 | cc42264c | test: a lint | app/tests/follow_rename.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 |
+| 177 | 689c80f7 | chore: format and lint the second batch | app/explorer/favorite_ops.rs, app/explorer/menu/archive.rs, app/settings.rs 외 8 | 완료 | Tetra에 맞게 수정 | take_favorite keeps Tetra's slot computation |
+| 178 | 70d70cdf | test: menus with the row of buttons, and the Properties question | app/tests/favorites.rs, app/tests/keyboard_reach.rs, app/tests/place_names.rs | 완료 | Tetra에 맞게 수정 | keep Tetra's favorites tests; only without_buttons taken into place_names |
+| 179 | b32dceb6 | ci(perf): room for the shared marks and menus, and a lint on Linux | .github/perf/exe-size-budget, .github/perf/exe-size-budget-thin, app/shell.rs | 완료 | Tetra에 맞게 수정 | exe-size budgets keep Tetra's values; only the shell.rs lint attribute is taken |
+| 180 | ecfd3585 | fix(sidebar): keep the tree in step with undo, moves and renames | app/explorer/ops.rs, app/tests/place_menus.rs, app/workspace/sidebar/tree.rs | 완료 | Tetra에 맞게 수정 | undone_in taken; undoing stays out (Tetra's undo_entry carries the entry) |
+| 181 | 98377148 | fix(ops): never let Windows delete a batch for good unasked | app/explorer/ops.rs, crates/platform/src/types.rs, crates/platform/src/windows/fast_recycle.rs 외 5 | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 |
+| 182 | 85462c11 | fix(ops): say what was deleted for good once Windows had asked | app/op_center.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 |
+| 183 | 33e6f8a9 | fix(undo): Ctrl+Z on Home, the Recycle Bin page and in the sidebar | app/commands.rs, app/explorer/ops.rs, app/tests/recycle_bin.rs 외 1 | 완료 | Tetra에 맞게 수정 | keep Tetra's ctrl-alt-n NewFile binding; undo keys move to UNDO_CONTEXTS as upstream |
+| 184 | d91d0478 | fix(pages): show the covered pane's notices on every page | app/recycle_bin.rs, app/tests/recycle_bin.rs, app/workspace/pages.rs 외 2 | 완료 | Tetra에 맞게 수정 | the bookmark manager page also gets over_covered_pane |
 | 185 | f8b1511e | test(linux): the installer refreshes an icon cache that is there | crates/platform/src/linux/desktop_entry.rs | 미처리 | - | 아직 검토하지 않음 |
 | 186 | 37c7413b | test(places): one unreadable sync root must not drop the list | app/cloud_places.rs, app/platform/windows.rs | 미처리 | - | 아직 검토하지 않음 |
 | 187 | 27092e33 | test(hotkey): Alt+Shift with punctuation as a global key (#1688) | app/commands.rs, crates/platform/src/hotkey.rs | 미처리 | - | 아직 검토하지 않음 |
