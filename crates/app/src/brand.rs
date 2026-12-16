@@ -6,7 +6,8 @@
 use std::sync::{Arc, LazyLock};
 
 use gpui::{
-    AnyElement, FontWeight, Image, ImageFormat, IntoElement, ParentElement, Styled, div, img,
+    AnyElement, FontWeight, Image, ImageFormat, InteractiveElement, IntoElement, ParentElement,
+    Styled, div, img,
 };
 
 use crate::theme;
