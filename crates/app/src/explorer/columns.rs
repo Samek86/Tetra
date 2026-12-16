@@ -40,7 +40,7 @@ use super::{
 use crate::assets::Icon;
 use crate::media::MediaKey;
 use crate::prefs::ViewColumn;
-use crate::settings::{Density, KeepsUnknownKeys};
+use crate::settings::KeepsUnknownKeys;
 use crate::shell::{Place, PlaceKind};
 use crate::splitter::{DragEnd, Splitter};
 use crate::theme;
@@ -328,13 +328,10 @@ impl Explorer {
             .filter(|p| matches!(p.kind, PlaceKind::Drive { .. }))
     }
 
-    /// Height of a parent column row.
+    /// Height of a parent column row: the current column's, so the rows of both columns line
+    /// up (#247).
     fn parent_row_h(&self) -> Pixels {
-        if self.display.density == Density::Compact {
-            theme::h_row_compact()
-        } else {
-            theme::h_row_tight()
-        }
+        self.row_height()
     }
 
     /// Asks for the side column's icons (queued after the middle column's) and returns the ones
@@ -435,6 +432,7 @@ impl Explorer {
                         d.tooltip(crate::workspace::tooltip(tip))
                     })
                     .relative()
+                    .w_full()
                     .h(parent_row_h)
                     .px(theme::s_8())
                     .flex()
@@ -520,6 +518,7 @@ impl Explorer {
                     .debug_selector(move || format!("parent-drive-{ix}"))
                     .when(cut, |d| d.tooltip(crate::workspace::tooltip(tip)))
                     .relative()
+                    .w_full()
                     .h(row_h)
                     .px(theme::s_8())
                     .flex()
@@ -595,7 +594,8 @@ impl Explorer {
                     }),
                 )
                 .track_scroll(&parent.scroll)
-                .px(theme::s_8())
+                // The margins of the current column's rows, the same on both sides.
+                .px(theme::list_inset())
                 .flex_1(),
             )
             // A drag resting near its top or bottom scrolls it, as it does the current column.
@@ -919,7 +919,7 @@ fn parent_empty(column: Div, dir: &Path) -> AnyElement {
 /// Room a parent column row takes besides its name: the column's border, the list's and the
 /// row's padding, the icon, and the folder arrow (`chevron`).
 fn parent_row_chrome(chevron: bool) -> Pixels {
-    let mut w = px(1.) + theme::s_8() * 4. + theme::icon() + theme::s_8();
+    let mut w = px(1.) + theme::list_inset() * 2. + theme::s_8() * 2. + theme::icon() + theme::s_8();
     if chevron {
         w += theme::s_8() + theme::icon_sm();
     }
