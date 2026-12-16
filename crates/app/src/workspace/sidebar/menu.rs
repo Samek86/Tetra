@@ -162,7 +162,6 @@ pub(super) const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         // workspace…" are a list of names, set in under its icon.
         A::OpenInNewTab(_)
         | A::OpenInNewWindow(_)
-        | A::OpenInSplit(_)
         | A::TogglePin(_)
         | A::TogglePinFile(_)
         | A::ToggleSearchNetwork(_)

@@ -3355,6 +3355,8 @@ impl Explorer {
             Undo::PutBack(items) => items.iter().map(|i| Arc::from(i.name.as_str())).collect(),
             Undo::Remove(_) => Vec::new(),
         };
+        let made = entry.made.clone();
+        let into_new = entry.into_new.clone();
         let follow = OpFollowUp {
             dest: undo.target_dir().map(Path::to_path_buf),
             select,
@@ -3371,8 +3373,6 @@ impl Explorer {
         // Progress center shows "Undo <name> and N more".
         let (job, progress) = self.track_op("op.undo", undo_subject(&undo), true, cx);
         let follow = OpFollowUp { job, ..follow };
-        let made = entry.made.clone();
-        let into_new = entry.into_new.clone();
         spawn_thread("undo", move || {
             let (result, done) = match &made {
                 Some(made) if !made.untouched() => (
