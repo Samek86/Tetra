@@ -131,6 +131,17 @@ es.SelectTasksLabel2=Seleccione las tareas adicionales que desea que el instalad
 fr.SelectTasksLabel2=Sélectionnez les tâches supplémentaires que le programme d'installation doit effectuer pendant l'installation de [name], puis cliquez sur Installer.
 ptbr.SelectTasksLabel2=Selecione as tarefas adicionais que você deseja que o instalador execute ao instalar o [name] e clique em Instalar.
 ru.SelectTasksLabel2=Выберите дополнительные задачи, которые программа установки должна выполнить при установке [name], затем нажмите «Установить».
+#if Arch == "arm64"
+; What Setup says on a PC `ArchitecturesAllowed` leaves out (a Windows too old has a message of its
+; own). Its usual text blames the version of Windows (#1507).
+en.WindowsVersionNotSupported=This is the ARM64 version of Tetra, for Windows PCs with an ARM processor. This PC needs the other one: tetra-{#AppVersion}-setup.exe, on the same download page.
+#if ZhTw
+zhtw.WindowsVersionNotSupported=這是 Tetra 的 ARM64 版，給使用 ARM 處理器的 Windows 電腦。這台電腦要用另一個安裝檔：同一個下載頁的 tetra-{#AppVersion}-setup.exe。
+#endif
+#if ZhCn
+zhcn.WindowsVersionNotSupported=这是 Tetra 的 ARM64 版，给使用 ARM 处理器的 Windows 电脑。这台电脑要用另一个安装包：同一个下载页的 tetra-{#AppVersion}-setup.exe。
+#endif
+#endif
 
 [CustomMessages]
 en.KeepSettings=Keep your Tetra settings, pinned folders and workspaces for next time?
