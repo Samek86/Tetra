@@ -50,7 +50,7 @@ Moving and selecting:
 | Ctrl+A | Select all |
 | Ctrl+numpad plus | Size every column of the Details view to fit its content |
 | Ctrl+Space or Ctrl+Alt+Space | Add or remove the item under the cursor from the selection. Use Ctrl+Alt+Space where Ctrl+Space turns a Chinese input method on and off |
-| Type letters | Jump to the next item whose name starts with what you typed (type-to-jump). Space is part of the name while you are typing. With a Chinese, Japanese or Korean input method, the jump comes when you commit what you composed; the composition shows in a small box under the selected item |
+| Type letters | Jump to the next item whose name starts with what you typed (type-to-jump). When no name does, Windows' default sound plays. Space is part of the name while you are typing. With a Chinese, Japanese or Korean input method, the jump comes when you commit what you composed; the composition shows in a small box under the selected item |
 | Esc | Close Quick look if it is open, otherwise clear the filter, otherwise clear the selection |
 
 Opening and navigating:
@@ -58,7 +58,7 @@ Opening and navigating:
 | Keys | Action |
 | --- | --- |
 | Enter | Open the item (a folder opens in the same tab) |
-| Ctrl+Enter | Open the folder in a new tab |
+| Ctrl+Enter | Open the folder in a new tab (several selected: each in its own, up to 8) |
 | Shift+Enter | Open file location (from search results, go to the folder that holds the item) |
 | Alt+Enter | Properties |
 | Backspace or Alt+Up | Go up to the parent folder |

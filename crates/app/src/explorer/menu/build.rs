@@ -659,7 +659,8 @@ impl Explorer {
     fn sort_submenu(&self) -> MenuEntry {
         use MenuCommand as C;
         let sort = self.sort;
-        let mut children: Vec<MenuEntry> = crate::explorer::sortopts::SORT_COLUMNS
+        let mut children: Vec<MenuEntry> = self
+            .sort_columns()
             .into_iter()
             .map(|column| {
                 checked_item(
@@ -725,18 +726,14 @@ impl Explorer {
             ),
             MenuEntry::Separator,
         ];
-        children.extend(
-            crate::explorer::sortopts::SORT_COLUMNS
-                .into_iter()
-                .map(|column| {
-                    checked_item(
-                        crate::explorer::sortopts::column_label(column),
-                        None,
-                        C::GroupBy(Some(column)),
-                        grouping.on && grouping.by == Some(column),
-                    )
-                }),
-        );
+        children.extend(self.sort_columns().into_iter().map(|column| {
+            checked_item(
+                crate::explorer::sortopts::column_label(column),
+                None,
+                C::GroupBy(Some(column)),
+                grouping.on && grouping.by == Some(column),
+            )
+        }));
         children.extend([
             MenuEntry::Separator,
             checked_item(
@@ -851,6 +848,8 @@ impl Explorer {
         // Inside this folder, as at the top of VS Code's explorer menu. A server's shares are
         // only listed, so nothing can be made in `\\server` itself.
         let new_in = single && *is_dir && arke_core::net::bare_server(path).is_none();
+        // One folder or several, without a file among them: what opens each on its own.
+        let all_folders = targets.iter().all(|(_, dir)| *dir);
         let mut entries = vec![item(lab("open", t!("menu.open")), Some("Enter"), C::Open)];
         // Every selected item has to match. A mixed selection hides the row, as Maguro does.
         if crate::excel::readonly_targets(targets).is_some() {
@@ -859,12 +858,14 @@ impl Explorer {
         if crate::excel::tidy_targets(targets).is_some() {
             entries.push(item(t!("menu.excel_tidy"), None, C::ExcelTidy));
         }
-        if single && *is_dir {
+        if all_folders {
             entries.push(item(
                 lab("open_tab", t!("menu.open_in_new_tab")),
                 Some("Ctrl+Enter"),
                 C::OpenInNewTab,
             ));
+        }
+        if single && *is_dir {
             entries.push(MenuEntry::Separator);
             if new_in {
                 entries.push(Self::new_submenu(vec![
@@ -992,12 +993,14 @@ impl Explorer {
             ));
         }
         entries.push(MenuEntry::Separator);
-        if single && *is_dir {
+        if all_folders {
             entries.push(item(
                 lab("new_window", t!("menu.open_new_window")),
                 None,
                 C::OpenInNewWindow,
             ));
+        }
+        if single && *is_dir {
             entries.push(item(t!("menu.open_in_split"), None, C::OpenInSplit));
         }
         // Into this folder, when the clipboard has something to paste (a format check only). It

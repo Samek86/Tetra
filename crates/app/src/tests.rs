@@ -490,11 +490,14 @@ struct FakeShell {
     folder_visits: Mutex<Vec<(u64, Option<PathBuf>)>>,
     /// Panes whose announced folder was shown again (F5).
     folder_revisits: Mutex<Vec<u64>>,
+    /// Times the system's default sound was played (`beep`).
+    beeps: std::sync::atomic::AtomicUsize,
     visit_changed: Mutex<Option<Box<dyn Fn() + Send>>>,
-    /// The items each read of upload states asked about (`cloud_pending_items`), and the ones
-    /// that read as uploading.
+    /// The items each read of provider states asked about (`cloud_item_states`), the ones that
+    /// read as uploading, and the folders that read as holding something online-only.
     pub(crate) provider_reads: Mutex<Vec<Vec<Arc<str>>>>,
     pub(crate) uploading: Mutex<Vec<Arc<str>>>,
+    pub(crate) holding_online_only: Mutex<Vec<Arc<str>>>,
     visit_select: Mutex<Option<SelectCallback>>,
     /// Network probe handed to the directory service (servers and their shares).
     net_probe: Mutex<Option<Arc<dyn arke_core::net::NetProbe>>>,
@@ -2090,13 +2093,26 @@ impl Shell for FakeShell {
         self.cloud.lock().clone()
     }
 
-    fn cloud_pending_items(&self, _: &Path, items: &[(Arc<str>, bool)]) -> Vec<Arc<str>> {
+    fn cloud_item_states(
+        &self,
+        _: &Path,
+        items: &[(Arc<str>, bool)],
+    ) -> Vec<(Arc<str>, arke_core::entry::CloudSync)> {
+        use arke_core::entry::CloudSync;
         let names: Vec<Arc<str>> = items.iter().map(|(n, _)| Arc::clone(n)).collect();
         self.provider_reads.lock().push(names.clone());
-        let uploading = self.uploading.lock();
+        let uploading = self.uploading.lock().clone();
+        let online = self.holding_online_only.lock().clone();
+        let state = |name: &Arc<str>| {
+            if uploading.contains(name) {
+                Some(CloudSync::Syncing)
+            } else {
+                online.contains(name).then_some(CloudSync::OnlineOnly)
+            }
+        };
         names
             .into_iter()
-            .filter(|n| uploading.contains(n))
+            .filter_map(|name| state(&name).map(|state| (name, state)))
             .collect()
     }
 
@@ -2112,6 +2128,10 @@ impl Shell for FakeShell {
 
     fn folder_revisit(&self, slot: u64) {
         self.folder_revisits.lock().push(slot);
+    }
+
+    fn beep(&self) {
+        self.beeps.fetch_add(1, Ordering::Relaxed);
     }
 
     fn recent_files_enabled(&self) -> bool {

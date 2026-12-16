@@ -287,6 +287,49 @@ fn a_character_the_keys_leave_reaches_type_ahead(cx: &mut TestAppContext) {
     );
 }
 
+/// Typing what no name starts with plays the system's default sound, as in File Explorer (#1693):
+/// once per key, not while a name matches, not for a key held down, and not for what is typed into
+/// the filter and search boxes.
+#[gpui::test]
+fn a_key_no_name_matches_beeps(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\beep", vec![file("alpha.txt", 1), file("beta.txt", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\beep");
+    wait_until(cx, &view, "load", loaded(r"C:\beep"));
+    let beeps = || shell.beeps.load(Ordering::Relaxed);
+
+    cx.simulate_keystrokes("b");
+    assert_eq!(beeps(), 0, "beta.txt matches");
+    cx.simulate_keystrokes("x");
+    assert_eq!(beeps(), 1, "nothing starts with it");
+    cx.simulate_keystrokes("y");
+    assert_eq!(beeps(), 2, "nor with another key after it");
+    assert_eq!(
+        view.update(cx, |v, _| selected_name(v)).as_deref(),
+        Some("beta.txt"),
+        "the selection stays"
+    );
+    cx.simulate_event(gpui::KeyDownEvent {
+        keystroke: gpui::Keystroke {
+            modifiers: gpui::Modifiers::default(),
+            key: "y".into(),
+            key_char: Some("y".into()),
+        },
+        is_held: true,
+        prefer_character_input: false,
+    });
+    assert_eq!(beeps(), 2, "one press is one sound");
+
+    cx.dispatch_action(FocusFilter);
+    cx.simulate_input("zz");
+    cx.run_until_parked();
+    cx.dispatch_action(FocusSearch);
+    cx.simulate_input("zz");
+    cx.run_until_parked();
+    assert_eq!(beeps(), 2, "the boxes take any text");
+}
+
 #[gpui::test]
 fn sorting_happens_in_background_and_keeps_selection(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
@@ -1732,4 +1775,34 @@ fn a_localized_folder_sorts_jumps_and_renames_by_its_shown_name(cx: &mut TestApp
         Some(("Documents".to_owned(), "Aardvark".to_owned())),
         "the shown name is edited"
     );
+}
+
+/// #1345: a name cut right after its leading dash was shown as a lone "…": the cut removes the
+/// punctuation before the ellipsis (so `foo-bar` doesn't become `foo-…`), and that took all of
+/// `-`. The dash stays when it is all that is left of the name.
+#[gpui::test]
+fn a_name_cut_after_its_dash_keeps_the_dash(cx: &mut TestAppContext) {
+    let font = crate::theme::ui_font_at(gpui::FontWeight::NORMAL);
+    let size = crate::theme::fs_14();
+    let (system, id) = cx.update(|cx| {
+        let system = Arc::clone(cx.text_system());
+        let id = system.resolve_font(&font);
+        (system, id)
+    });
+    let width = |c: char| system.layout_width(id, size, c);
+    assert!(width('A') > gpui::px(1.), "the test font has glyphs");
+    // Room for "-" and "…" and a quarter of the next letter: "-A…" doesn't fit.
+    let room = width('-') + width('…') + width('A') * 0.25;
+    let runs = [gpui::TextRun {
+        len: "-Attack".len(),
+        font: font.clone(),
+        color: gpui::Hsla::default(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    }];
+    let mut wrapper = system.line_wrapper(font, size);
+    let (shown, _) =
+        wrapper.truncate_line("-Attack".into(), room, "…", &runs, gpui::TruncateFrom::End);
+    assert_eq!(&*shown, "-…");
 }

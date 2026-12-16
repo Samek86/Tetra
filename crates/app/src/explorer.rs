@@ -82,7 +82,7 @@ mod selection;
 mod selection_totals;
 mod shelf_ops;
 pub(crate) mod similar;
-mod sizes;
+pub(crate) mod sizes;
 mod sort_filter;
 mod sortopts;
 mod status_chip;
@@ -92,7 +92,7 @@ mod toolbar;
 mod top_bar;
 mod tree;
 #[cfg(test)]
-pub(crate) use sizes::FolderSize;
+pub(crate) use sizes::{FolderSize, outdate as outdate_sizes};
 mod view;
 mod viewopts;
 
@@ -611,12 +611,12 @@ pub(crate) enum AppEvent {
     },
     /// The shell hints that the items of this folder changed (`explorer/cloud.rs`).
     CloudFolderHint(PathBuf),
-    /// Which of the items `checked` of `dir` (the flag: a folder) are still uploading, or hold
-    /// something uploading (#619, `explorer/cloud.rs`).
+    /// What the sync client says of the items `checked` of `dir` (the flag: a folder) beyond their
+    /// attributes: still uploading, or holding something online-only (#619, `explorer/cloud.rs`).
     CloudItems {
         dir: PathBuf,
         checked: Vec<(Arc<str>, bool)>,
-        pending: Vec<Arc<str>>,
+        found: Vec<(Arc<str>, arke_core::entry::CloudSync)>,
     },
     /// Listing the folder shown as `generation` (at `version`) again finished; `changed`: items
     /// came or went.
@@ -1485,9 +1485,10 @@ impl Explorer {
         ];
         // The rest of the shared state the list draws from: the progress center (start, finish,
         // the periodic poll: the top bar's ring and overlay), Undo and Redo, the items cut to the
-        // clipboard (drawn faded) and the column widths, which a drag in any window changes.
+        // clipboard (drawn faded), the column widths, which a drag in any window changes, and
+        // folder sizes another tab found out of date.
         subscriptions.extend(crate::redraw::follow(
-            Stores::OPS | Stores::UNDO | Stores::CUT | Stores::PREFS,
+            Stores::OPS | Stores::UNDO | Stores::CUT | Stores::PREFS | Stores::SIZES,
             cx,
         ));
 
@@ -1845,14 +1846,15 @@ impl Explorer {
         })
     }
 
-    /// Whether `dir` is a network location left unread because "Thumbnails on network locations"
-    /// is off: its pictures will never get a thumbnail, so a view that leaves a blank tile for a
-    /// picture still to load shows the type's icon and the name instead. Not for a drive that
-    /// isn't probed yet (a local disk is one for a moment: its pictures are loading).
+    /// Whether `dir` is left unread: a server (never read, whatever the setting: it would download
+    /// every picture), or a network location while "Thumbnails on network locations" is off. Its
+    /// pictures will never get a thumbnail, so a view that leaves a blank tile for a picture
+    /// still to load shows the type's icon and the name instead. Not for a drive that isn't
+    /// probed yet (a local disk is one for a moment: its pictures are loading).
     pub(super) fn network_unread(&self, dir: &Path, cx: &mut Context<Self>) -> bool {
-        !self.display.network_thumbnails
-            && !arke_core::remote::is_remote(dir)
-            && self.media.update(cx, |m, _| m.known_remote(dir))
+        arke_core::remote::is_remote(dir)
+            || (!self.display.network_thumbnails
+                && self.media.update(cx, |m, _| m.known_remote(dir)))
     }
 }
 

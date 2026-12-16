@@ -41,7 +41,7 @@
 //!   [`MediaStore::want`] per list. The loaders are told when the frame ends, if that changed.
 
 use std::collections::{HashMap, HashSet};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -719,11 +719,12 @@ pub(crate) struct MediaStore {
 }
 
 /// Drive root (`C:\`, the letter in capitals, so `c:\` and `\\?\C:\` share one probe); `None` for
-/// UNC or relative paths (never thumbnailed unless they are a network location, [`is_unc`]).
+/// UNC or relative paths (never thumbnailed unless they are a network location,
+/// [`arke_core::path::is_unc`]).
 #[cfg(windows)]
 pub(crate) fn drive_root(path: &Path) -> Option<PathBuf> {
     match path.components().next()? {
-        Component::Prefix(p) => match p.kind() {
+        std::path::Component::Prefix(p) => match p.kind() {
             std::path::Prefix::Disk(letter) | std::path::Prefix::VerbatimDisk(letter) => Some(
                 PathBuf::from(format!("{}:\\", char::from(letter.to_ascii_uppercase()))),
             ),
@@ -752,15 +753,6 @@ fn drive_seeks(root: &Path) -> bool {
     !cfg!(test) && crate::platform::sys::drive_seeks(root)
 }
 
-/// `\\server\share` or `\\?\UNC\server\share`: always a network location, no probe needed.
-fn is_unc(path: &Path) -> bool {
-    matches!(
-        path.components().next(),
-        Some(Component::Prefix(p))
-            if matches!(p.kind(), std::path::Prefix::UNC(..) | std::path::Prefix::VerbatimUNC(..))
-    )
-}
-
 /// Whether `dir`, on the volume `volume` (its drive root or mount point), is on a network
 /// location: a UNC path, or a volume the probe found not to be a local disk (a mapped network
 /// drive: `GetDriveTypeW` says remote; a mounted share). A volume not probed yet is not known to be
@@ -772,7 +764,8 @@ fn is_network_location(
 ) -> bool {
     match volume {
         Some(root) => local_disk.get(root) == Some(&false),
-        None => is_unc(dir),
+        // `\\server\share` or `\\?\UNC\server\share`: always one, no probe needed.
+        None => arke_core::path::is_unc(dir),
     }
 }
 
@@ -2343,7 +2336,8 @@ mod folder_picture_tests {
 
 #[cfg(all(test, windows))]
 mod network_location_tests {
-    use super::{drive_root, is_unc};
+    use super::drive_root;
+    use arke_core::path::is_unc;
     use std::collections::HashMap;
     use std::path::{Path, PathBuf};
 

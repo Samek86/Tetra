@@ -160,6 +160,18 @@ impl Explorer {
             .filter(move |&col| shown[col as usize] && !(drop_type && col == Col::Type))
     }
 
+    /// The columns after Name the list shows, left to right: the folder's in Details, those of
+    /// the search results, none in the views that show names alone.
+    pub(super) fn shown_columns(&self) -> Vec<Col> {
+        if self.search.mode {
+            vec![Col::Location, Col::Modified, Col::Size]
+        } else if self.view_mode == ViewMode::Details {
+            self.detail_columns().collect()
+        } else {
+            Vec::new()
+        }
+    }
+
     /// The fixed-width columns of the Details view or search results in this pane (`None` in the
     /// grid and the column view, whose rows span the list). `held_name` keeps an automatic Name
     /// width as it is (see `before_render`).
@@ -434,7 +446,8 @@ impl Explorer {
     }
 
     fn header_cell(&self, col: Col, cx: &mut Context<Self>) -> AnyElement {
-        let sort_column = col.sort_column();
+        // Not a place to sort by where the folder can't be (a server has no created time).
+        let sort_column = col.sort_column().filter(|c| self.sort_offered(*c));
         let key = sort_column.and_then(|c| self.sort.key_of(c));
         let primary = key.is_some_and(|(ix, _)| ix == 0);
         let several = self.sort.key_count() > 1;
@@ -599,16 +612,9 @@ impl Explorer {
         if self.failed.is_some() || !(self.search.mode || self.view_mode == ViewMode::Details) {
             return false;
         }
-        let cols: Vec<Col> = if self.search.mode {
-            vec![Col::Name, Col::Location, Col::Modified, Col::Size]
-        } else {
-            std::iter::once(Col::Name)
-                .chain(self.detail_columns())
-                .collect()
-        };
         // Without rows nothing is measured: the columns stay as they are.
-        let fitted: Vec<(Col, Pixels)> = cols
-            .into_iter()
+        let fitted: Vec<(Col, Pixels)> = std::iter::once(Col::Name)
+            .chain(self.shown_columns())
             .filter_map(|col| Some((col, self.content_width(col, window)?)))
             .collect();
         log::info!("column fit all: {fitted:?}");
@@ -943,17 +949,10 @@ impl Explorer {
     }
 
     /// The Link target column's text for `entry`, which a screen reader reads with its row as it
-    /// reads the other columns: the target once read, while the column is shown.
+    /// reads the other columns: the target once read.
     pub(super) fn link_target_text(&self, entry: &Entry) -> Option<SharedString> {
-        if !self.col_shown(Col::LinkTarget)
-            || self.view_mode != ViewMode::Details
-            || self.search.mode
-            || !entry.is_link()
-        {
-            return None;
-        }
         match self.details.link_targets.targets.get(&entry.name) {
-            Some(LinkState::Known(target)) => Some(target.clone()),
+            Some(LinkState::Known(target)) if entry.is_link() => Some(target.clone()),
             _ => None,
         }
     }
@@ -1105,7 +1104,7 @@ pub(super) fn text_width(
 
 /// The extension as written in the name, with its dot (".JPG"); empty for folders and names
 /// without one.
-fn shown_extension(entry: &Entry) -> SharedString {
+pub(super) fn shown_extension(entry: &Entry) -> SharedString {
     if entry.extension().is_empty() {
         return SharedString::default();
     }
