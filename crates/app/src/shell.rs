@@ -502,6 +502,14 @@ pub(crate) enum ShellError {
     },
 }
 
+impl ShellError {
+    /// Windows has no PDF component (a slimmed-down one answers "Class not registered" when
+    /// asked for it): no PDF can be drawn, whatever the file (#1729).
+    pub(crate) fn pdf_component_missing(&self) -> bool {
+        matches!(self, Self::Os(e) if e.is_class_not_registered())
+    }
+}
+
 /// What went wrong with one item: "“a.txt” is in use by Microsoft Word (PID 1234)".
 pub(crate) fn failure_text(failure: &ItemFailure) -> String {
     const APPS_SHOWN: usize = 2;
