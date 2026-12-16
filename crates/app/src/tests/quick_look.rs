@@ -385,6 +385,9 @@ fn a_space_character_after_the_key_leaves_quick_look_open(cx: &mut TestAppContex
     assert!(
         view.update(cx, |v, _| v.quick_look.open),
         "the space character is the same press"
+    );
+}
+
 /// With the preview pane open, Up and Down in Quick Look over icons step by the columns the grid
 /// has beside the pane: the pane keeps its room, so the list behind doesn't reflow wider (#1483).
 #[gpui::test]
