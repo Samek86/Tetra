@@ -1328,6 +1328,11 @@ impl BookmarkManager {
                 .on_drag(DragId { id: drag }, |_, _, _, cx| cx.new(|_| DragChip))
                 .on_drag_move(
                     cx.listener(move |this, event: &DragMoveEvent<DragId>, _, cx| {
+                        // Drag-move fires on every row, not just the one under the pointer:
+                        // only the row actually under it may claim the drop.
+                        if !event.bounds.contains(&event.event.position) {
+                            return;
+                        }
                         let y = zone_px((event.event.position.y - event.bounds.origin.y).as_f32());
                         let h = zone_px(event.bounds.size.height.as_f32());
                         this.drop_at = Some((
@@ -1505,6 +1510,11 @@ impl BookmarkManager {
                 .on_drag(DragId { id: drag }, |_, _, _, cx| cx.new(|_| DragChip))
                 .on_drag_move(
                     cx.listener(move |this, event: &DragMoveEvent<DragId>, _, cx| {
+                        // Drag-move fires on every row, not just the one under the pointer:
+                        // only the row actually under it may claim the drop.
+                        if !event.bounds.contains(&event.event.position) {
+                            return;
+                        }
                         let y = zone_px((event.event.position.y - event.bounds.origin.y).as_f32());
                         let h = zone_px(event.bounds.size.height.as_f32());
                         this.drop_at = Some((

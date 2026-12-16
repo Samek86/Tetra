@@ -165,6 +165,12 @@ pub(super) struct BookmarksUi {
     seeded: Cell<bool>,
     /// Where each chip and menu row was drawn, so a menu can sit under its button.
     anchors: Rc<RefCell<HashMap<String, Bounds<Pixels>>>>,
+    /// The tree column's scroll and its scrollbar (left/right placements).
+    tree_scroll: gpui::ScrollHandle,
+    tree_bar: Rc<crate::scrollbar::ScrollbarDrag>,
+    /// Where a dragged bookmark would land on the chip or row under the pointer:
+    /// that node's id and the pointer's zone in it (0 before, 1 into, 2 after).
+    drop_zone: Option<(Vec<usize>, u8)>,
 }
 
 struct EditBox {
@@ -183,6 +189,9 @@ impl Default for BookmarksUi {
             shown: Cell::new(0),
             seeded: Cell::new(false),
             anchors: Rc::new(RefCell::new(HashMap::new())),
+            tree_scroll: gpui::ScrollHandle::new(),
+            tree_bar: Rc::new(crate::scrollbar::ScrollbarDrag::default()),
+            drop_zone: None,
         }
     }
 }
@@ -530,10 +539,14 @@ impl Workspace {
             let dragged = vec![*index];
             let onto = dragged.clone();
             let into = tree.get(*index).is_some_and(Bookmark::is_group);
+            let zone_id = onto.clone();
             chip = chip
                 .on_drag(NodeDrag { id: dragged }, |_, _, _, cx| cx.new(|_| DragChip))
+                .on_drag_move(cx.listener(move |this, event: &gpui::DragMoveEvent<NodeDrag>, _, _| {
+                    this.note_drop_zone(&zone_id, into, true, event);
+                }))
                 .on_drop(cx.listener(move |this, drag: &NodeDrag, _, cx| {
-                    let zone = if into { 1 } else { 2 };
+                    let zone = this.take_drop_zone(&onto, if into { 1 } else { 2 });
                     this.move_bookmark(&drag.id, &onto, zone, cx);
                 }));
         }
@@ -1631,6 +1644,43 @@ impl Workspace {
         self.open_menu(PanelKind::Move(id.clone()), at, cx);
     }
 
+    /// Records the pointer's zone in the chip or row it is over, while a bookmark is
+    /// dragged. Drag-move fires on every chip and row, so only the one actually
+    /// under the pointer may claim the drop; `horizontal` for the top bar's chips,
+    /// whose before/after is left/right.
+    fn note_drop_zone(
+        &mut self,
+        onto: &[usize],
+        group: bool,
+        horizontal: bool,
+        event: &gpui::DragMoveEvent<NodeDrag>,
+    ) {
+        if !event.bounds.contains(&event.event.position) {
+            return;
+        }
+        let (at, len) = if horizontal {
+            (
+                event.event.position.x - event.bounds.origin.x,
+                event.bounds.size.width,
+            )
+        } else {
+            (
+                event.event.position.y - event.bounds.origin.y,
+                event.bounds.size.height,
+            )
+        };
+        let zone = bookmarks::drop_zone(group, at.as_f32().round() as i32, len.as_f32().round() as i32);
+        self.bookmarks.drop_zone = Some((onto.to_vec(), zone));
+    }
+
+    /// The zone noted for `onto`, or `default` when the pointer never rested on it.
+    fn take_drop_zone(&mut self, onto: &[usize], default: u8) -> u8 {
+        match self.bookmarks.drop_zone.take() {
+            Some((id, zone)) if id == onto => zone,
+            _ => default,
+        }
+    }
+
     fn move_bookmark(&mut self, from: &[usize], onto: &[usize], zone: u8, cx: &mut Context<Self>) {
         self.bookmarks.menu = None;
         self.with_bookmarks(cx, |tree| {
@@ -2221,6 +2271,7 @@ fn user_link_row(
     let menu_ws = ws.clone();
     let drag_ws = ws.clone();
     let drop_ws = ws.clone();
+    let drop_ws2 = ws.clone();
     let id = id.into();
     let anchor_id = id.to_string();
     let mut row = bookmark_icons::row_with_mark(MenuRow::new(id, SharedString::from(label)), mark)
@@ -2242,10 +2293,19 @@ fn user_link_row(
         drop_ws,
     ))
     .on_drag(NodeDrag { id: dragged }, |_, _, _, cx| cx.new(|_| DragChip))
+    .on_drag_move(move |event: &gpui::DragMoveEvent<NodeDrag>, _, cx| {
+        let onto = onto.clone();
+        let _ = drag_ws.update(cx, |this, _| {
+            this.note_drop_zone(&onto, submenu, false, event);
+        });
+    })
     .on_drop(move |drag: &NodeDrag, _, cx| {
         let onto = onto.clone();
         let from = drag.id.clone();
-        let _ = drag_ws.update(cx, |this, cx| this.move_bookmark(&from, &onto, zone, cx));
+        let _ = drop_ws2.update(cx, |this, cx| {
+            let zone = this.take_drop_zone(&onto, zone);
+            this.move_bookmark(&from, &onto, zone, cx);
+        });
     })
     .on_mouse_down(MouseButton::Right, move |event, _, cx| {
         cx.stop_propagation();
