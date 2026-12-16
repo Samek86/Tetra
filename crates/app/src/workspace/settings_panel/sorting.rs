@@ -205,26 +205,26 @@ pub(super) fn folder_views(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> Any
         Icon::Folder,
         t!("settings.folder_views"),
         Some(t!("settings.folder_views_desc")),
-        div()
-            .flex()
-            .items_center()
-            .gap(theme::s_12())
-            .child(reset)
-            .child(switch("folder-views", p.s.remember_folder_views, |st| {
+        two_controls(
+            reset,
+            theme::s_12(),
+            switch("folder-views", p.s.remember_folder_views, |st| {
                 st.remember_folder_views = !st.remember_folder_views;
-            }))
-            .into_any_element(),
+            }),
+        ),
     )
 }
 
 pub(super) fn columns(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
-    wrapping_card(
-        "columns-card",
-        Icon::ViewColumns,
-        t!("settings.columns"),
-        Some(t!("settings.columns_desc")),
-        column_toggles(p.s),
-    )
+    div()
+        .debug_selector(|| "columns-card".to_owned())
+        .child(card(
+            Icon::ViewColumns,
+            t!("settings.columns"),
+            Some(t!("settings.columns_desc")),
+            column_toggles(p.s),
+        ))
+        .into_any_element()
 }
 
 /// Short or full dates, each with the time now written that way.
