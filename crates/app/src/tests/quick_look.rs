@@ -385,6 +385,34 @@ fn a_space_character_after_the_key_leaves_quick_look_open(cx: &mut TestAppContex
     assert!(
         view.update(cx, |v, _| v.quick_look.open),
         "the space character is the same press"
+/// With the preview pane open, Up and Down in Quick Look over icons step by the columns the grid
+/// has beside the pane: the pane keeps its room, so the list behind doesn't reflow wider (#1483).
+#[gpui::test]
+fn up_and_down_in_quick_look_keep_the_columns_the_pane_leaves(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_many(r"C:\many", 300);
+    let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), r"C:\many");
+    wait_until(cx, &view, "load", loaded(r"C:\many"));
+    cx.simulate_resize(gpui::size(px(1400.), px(800.)));
+    cx.simulate_keystrokes("ctrl-shift-3");
+    view.update(cx, |v, cx| {
+        v.display.preview_pane = true;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let (shown, cols) = view.update(cx, |v, _| (v.preview_shown(), v.measured.grid_cols));
+    assert!(shown, "the pane fits");
+    assert!(cols > 1, "icons in several columns");
+    view.update(cx, |v, cx| v.select_index(0, cx));
+    cx.simulate_keystrokes("space");
+    assert!(view.update(cx, |v, _| v.quick_look.open));
+    cx.run_until_parked();
+    cx.simulate_keystrokes("down down");
+    cx.run_until_parked();
+    assert_eq!(
+        view.update(cx, |v, _| v.cursor),
+        Some(2 * cols),
+        "two rows down"
     );
 }
 
