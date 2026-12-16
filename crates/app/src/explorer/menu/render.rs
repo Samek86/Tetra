@@ -49,6 +49,34 @@ pub(crate) fn access_text(label: SharedString, access: Option<Access>, cues: Cue
         .into_any_element()
 }
 
+/// The widest a menu gets, whatever its rows say.
+fn widest() -> Pixels {
+    crate::theme::scaled_px(420.)
+}
+
+/// The room at each side of an icon button's label, and at each end of their row inside its
+/// margin: at the menu's edges a label has what the other rows' text has, and never touches
+/// the edge. The buttons share the row evenly while the labels fit; when they don't, they
+/// take what they need, and the menu is as wide as that.
+fn action_room() -> Pixels {
+    theme::s_4()
+}
+
+/// The label `label` of one of `count` icon buttons, drawn as `text`; their labels have
+/// `letters` in all. The buttons must still fit in the widest menu, so each label has the
+/// share of the room its length is of them all, and ends in an ellipsis past that: only in a
+/// very wide font.
+fn action_label(text: AnyElement, label: &str, letters: usize, count: usize) -> gpui::Div {
+    // Each label's room, and the row's margin and room at its ends.
+    let rooms = action_room() * 2. * count as f32 + (theme::s_4() + action_room()) * 2.;
+    let gaps = theme::s_2() * count.saturating_sub(1) as f32;
+    let share = label.chars().count() as f32 / letters.max(1) as f32;
+    div()
+        .max_w((widest() - rooms - gaps) * share)
+        .truncate()
+        .child(text)
+}
+
 /// Whether a row keeps its plain words, without its key: outside Windows, a key that isn't a
 /// letter of a Western label (File Explorer's X after "Show in File Manager") trails it as `(X)`
 /// only once the keys are shown, so a menu opened with the mouse keeps the plain words, as no
@@ -387,7 +415,7 @@ impl Explorer {
             .when(level == 0, |d| d.aria_label(t!("a11y.context_menu")))
             .occlude()
             .min_w(crate::theme::scaled_px(240.))
-            .max_w(crate::theme::scaled_px(420.))
+            .max_w(widest())
             .max_h(max_h)
             .flex()
             .flex_col()
@@ -437,8 +465,11 @@ impl Explorer {
         lit: Option<usize>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let count = items.len();
+        let letters: usize = items.iter().map(|item| item.label.chars().count()).sum();
         div()
             .mx(theme::s_4())
+            .px(action_room())
             .flex()
             .gap(theme::s_2())
             .children(items.iter().enumerate().map(|(ix, item)| {
@@ -449,6 +480,7 @@ impl Explorer {
                     .debug_selector(move || format!("menu-action-{command:?}"))
                     .a11y_menu_item(item.label.clone(), enabled, false, lit == Some(ix))
                     .flex_1()
+                    .px(action_room())
                     .py(theme::s_6())
                     .flex()
                     .flex_col()
@@ -503,10 +535,15 @@ impl Explorer {
                                     .map(|key| key_badge(key, enabled, command)),
                             )
                     }))
-                    .child(access_text(
-                        item.label.clone(),
-                        button_text_access(item.access),
-                        menu.cues,
+                    .child(action_label(
+                        access_text(
+                            item.label.clone(),
+                            button_text_access(item.access),
+                            menu.cues,
+                        ),
+                        &item.label,
+                        letters,
+                        count,
                     ))
             }))
             .into_any_element()
