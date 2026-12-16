@@ -3596,22 +3596,19 @@ impl Settings {
             seen.iter()
                 .any(|pinned| arke_core::path::same(pinned, path))
         };
-        match self.bookmarks.as_mut() {
-            Some(tree) => {
-                tree.retain(|node| {
-                    !crate::bookmarks::is_loose_folder(node) || !copied(&node.path_buf())
-                });
-                self.sync_legacy_mirror();
-            }
+        if let Some(tree) = self.bookmarks.as_mut() {
+            tree.retain(|node| {
+                !crate::bookmarks::is_loose_folder(node) || !copied(&node.path_buf())
+            });
+            self.sync_legacy_mirror();
+        } else {
             // No tree yet (a file the unification never reached): the copies can
             // only sit in the old keys, so take them out of those directly. The
             // mirror would clear the keys altogether, unseen favorites with them.
-            None => {
-                if let Some(tiles) = self.favorites.as_mut() {
-                    tiles.retain(|path| !copied(path));
-                }
-                self.pinned.retain(|path| !copied(path));
+            if let Some(tiles) = self.favorites.as_mut() {
+                tiles.retain(|path| !copied(path));
             }
+            self.pinned.retain(|path| !copied(path));
         }
     }
 
