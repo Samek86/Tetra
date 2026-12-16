@@ -64,11 +64,15 @@ Press **Ctrl+Alt+D** and a small popup asks for a name and a group, just like bo
 
 <p align="center"><img src="docs/images-v10/en/favorite-popup.png" alt="Add to favorites popup" width="760"></p>
 
-### 4. Vertical tabs
+### 4. Vertical tabs — or horizontal
 
-Tabs run down the left edge, where folder names stay readable no matter how many you open. One accent-colored tab marks where you are; the rest stay quiet.
+Tabs run down the left edge by default, where folder names stay readable no matter how many you open. One accent-colored tab marks where you are; the rest stay quiet.
 
 <p align="center"><img src="docs/images-v10/en/photos.png" alt="Vertical tabs and photo wall" width="760"></p>
+
+Prefer the classic layout? Switch to horizontal tabs across the top in Settings — colors, lock, and splits work exactly the same.
+
+<p align="center"><img src="docs/images-v10/en/tabs-horizontal.png" alt="Horizontal tabs across the top" width="760"></p>
 
 ### 5. Tab colors and lock
 

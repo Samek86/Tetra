@@ -64,11 +64,15 @@ Work, Media, Design처럼 실제 작업에 맞춰 폴더를 그룹으로 묶을 
 
 <p align="center"><img src="docs/images-v10/ko/favorite-popup.png" alt="즐겨찾기 추가 팝업" width="760"></p>
 
-### 4. 세로 탭
+### 4. 세로 탭 — 가로 탭도 선택 가능
 
-탭이 왼쪽 끝에 세로로 나란히 있어 몇 개를 열어도 폴더명이 읽힙니다. 현재 위치는 메인색 탭 하나만 표시하고 나머지는 조용히 둡니다.
+탭은 기본값으로 왼쪽 끝에 세로로 나란히 있어 몇 개를 열어도 폴더명이 읽힙니다. 현재 위치는 메인색 탭 하나만 표시하고 나머지는 조용히 둡니다.
 
 <p align="center"><img src="docs/images-v10/ko/photos.png" alt="세로 탭과 사진 월" width="760"></p>
+
+익숙한 가로 배치가 좋다면 설정에서 상단 가로 탭으로 바꿀 수 있습니다. 색상·잠금·분할은 그대로 동작합니다.
+
+<p align="center"><img src="docs/images-v10/ko/tabs-horizontal.png" alt="상단 가로 탭" width="760"></p>
 
 ### 5. 탭 색상과 잠금
 
