@@ -1,5 +1,5 @@
 ---
-default: minor
+default: patch
 ---
 
 Arke v0.13.1 and v0.13.2 fixes are in: many data-loss, crash and menu fixes, several folders open in tabs or windows from their menu, and screen readers read list rows more completely. With the favorites bar on the right, the update badge now sits left of the search box instead of pushing the window buttons

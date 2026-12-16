@@ -29,11 +29,7 @@ impl Workspace {
 
     /// Turns synchronized browsing on or off.
     pub(super) fn toggle_sync(&mut self, tab_ix: usize, cx: &mut Context<Self>) {
-        if let Some(tab) = self
-            .tabs
-            .get_mut(tab_ix)
-            .filter(|t| t.is_pair())
-        {
+        if let Some(tab) = self.tabs.get_mut(tab_ix).filter(|t| t.is_pair()) {
             tab.synced = !tab.synced;
             // Start from where both panes are now.
             for pane in &mut tab.panes {
