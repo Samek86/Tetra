@@ -40,6 +40,7 @@ mod count;
 mod facts;
 mod hash;
 mod read;
+mod rename;
 mod view;
 mod window;
 
@@ -171,9 +172,8 @@ enum Msg {
     },
     Renamed {
         op: FileOp,
-        to: PathBuf,
-        /// `None`: cancelled in Windows' own dialog; nothing changed.
-        result: Option<Result<Option<crate::shell::Undo>, String>>,
+        end: crate::explorer::ops::RenameEnd,
+        as_admin: bool,
     },
     App(Result<Option<String>, String>),
     Native(Result<(), String>),
@@ -199,6 +199,8 @@ pub(crate) struct Properties {
     name_input: Entity<TextInput>,
     /// The name as it is on disk (what the box goes back to on Esc).
     name: String,
+    /// A rename under way, and what is asked about it.
+    rename: rename::Rename,
     space: Option<Space>,
     counting: Counting,
     cancel: Arc<AtomicBool>,
@@ -209,10 +211,6 @@ pub(crate) struct Properties {
     hash_focus: FocusHandle,
     /// Attribute changes on a folder reach what is inside too.
     recursive: bool,
-    /// A rename from the name box is under way: Enter and the blur that follows it (or a second
-    /// edit) must not start another one from the same old path, which by then may be a
-    /// different file. Cleared when the rename reports back.
-    renaming: bool,
     /// The latest attribute toggle; older ones are cancelled and their results dropped.
     attr_generation: u64,
     /// Stops the attribute change under way (a newer toggle, the window closing).
@@ -311,8 +309,8 @@ impl Properties {
             cx.subscribe_in(
                 &name_input,
                 window,
-                |this, _, event: &InputEvent, _window, cx| match event {
-                    InputEvent::Confirm => this.commit_name(cx),
+                |this, _, event: &InputEvent, window, cx| match event {
+                    InputEvent::Confirm => this.commit_name(window, cx),
                     InputEvent::Cancel => this.revert_name(cx),
                     InputEvent::Changed => {
                         if this.name_error.take().is_some() {
@@ -322,7 +320,9 @@ impl Properties {
                 },
             ),
             // Clicking elsewhere applies the name, like pressing Enter.
-            cx.on_blur(&input_focus, window, |this, _, cx| this.commit_name(cx)),
+            cx.on_blur(&input_focus, window, |this, window, cx| {
+                this.commit_name(window, cx);
+            }),
             cx.observe_window_appearance(window, |_, window, cx| {
                 crate::workspace::apply_theme(window, cx);
                 window.refresh();
@@ -351,6 +351,7 @@ impl Properties {
             loaded: None,
             name_input,
             name,
+            rename: rename::Rename::default(),
             space: None,
             counting: Counting::Running,
             cancel: Arc::new(AtomicBool::new(false)),
@@ -358,7 +359,6 @@ impl Properties {
             hash_cancel: Arc::new(AtomicBool::new(false)),
             hash_focus: cx.focus_handle(),
             recursive: false,
-            renaming: false,
             attr_generation: 0,
             attr_cancel: Arc::new(AtomicBool::new(false)),
             attr_lock: Arc::new(parking_lot::Mutex::new(())),
@@ -487,39 +487,26 @@ impl Properties {
                     }
                 }
             }
-            Msg::Renamed { op, to, result } => {
-                self.renaming = false;
-                match result {
-                    Some(Ok(undo)) => {
-                        self.name_error = None;
-                        if let FileOp::Rename { path, new_name } = &op {
-                            // Tabs showing the folder (or one under it) follow it (#690), and
-                            // so do the favorites and the tags.
-                            crate::tags::note_rename(path, &to, cx);
-                            crate::workspace::follow_own_renames(&[(path.clone(), to.clone())], cx);
-                            // Esc while the rename ran put the old name back in the box; the
-                            // file has the new one now, and a blur must not rename it back.
-                            // Anything else typed meanwhile is the user's next edit: kept.
-                            let typed = self.name_input.read(cx).text().trim().to_owned();
-                            if typed == self.name {
-                                let new_name = new_name.clone();
-                                self.name_input
-                                    .update(cx, |input, cx| input.set_text(new_name, cx));
-                            }
-                            self.renamed(to, new_name);
-                        }
-                        if let Some(undo) = undo {
-                            let redo = crate::shell::redo_of(&op, &undo);
-                            crate::explorer::UndoHistory::push(cx, op.verb(), undo, redo, true);
-                        }
+            Msg::Renamed { op, end, as_admin } => {
+                let old_name = self.name.clone();
+                let done = match (&op, &end.result) {
+                    (FileOp::Rename { new_name, .. }, Ok(crate::shell::OpOutcome::Done))
+                        if !end.refused =>
+                    {
+                        Some(new_name.clone())
                     }
-                    Some(Err(error)) => {
-                        self.name_error =
-                            Some(t!("props.rename_failed", error = error).into_owned());
+                    _ => None,
+                };
+                self.rename_ended(op, end, as_admin, cx);
+                // Esc while the rename ran put the old name back in the box; the file has the
+                // new one now, and a blur must not rename it back. Anything else typed
+                // meanwhile is the user's next edit: kept.
+                if let Some(new_name) = done {
+                    let typed = self.name_input.read(cx).text().trim().to_owned();
+                    if typed == old_name {
+                        self.name_input
+                            .update(cx, |input, cx| input.set_text(new_name, cx));
                     }
-                    // Cancelled in Windows' own dialog: nothing changed, the typed name stays
-                    // for another try.
-                    None => {}
                 }
             }
             Msg::App(result) => match result {
