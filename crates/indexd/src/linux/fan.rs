@@ -397,8 +397,17 @@ mod tests {
         }
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().canonicalize().unwrap();
-        let fan = Fan::new().unwrap();
-        fan.mark_file_system(&root).unwrap();
+        // Root in a container may still lack the capability fanotify needs.
+        let fan = match Fan::new() {
+            Ok(fan) => fan,
+            Err(err) if err.kind() == std::io::ErrorKind::PermissionDenied => return,
+            Err(err) => panic!("{err}"),
+        };
+        match fan.mark_file_system(&root) {
+            Ok(()) => {}
+            Err(err) if err.kind() == std::io::ErrorKind::PermissionDenied => return,
+            Err(err) => panic!("{err}"),
+        }
         // Through the temporary folder's own mount (`/tmp` may be a file system of its own).
         let mut resolver = Resolver::new(&root).unwrap();
         std::fs::create_dir(root.join("sub")).unwrap();

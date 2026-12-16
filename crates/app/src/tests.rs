@@ -2786,9 +2786,19 @@ fn open_recycle(cx: &mut VisualTestContext) {
     screen::connect(cx);
     let screen = screen::Screen::read(cx);
     let in_tree = screen.with_role("TreeItem").any(|n| n.label() == title);
-    let button = screen.with_role("Button").any(|n| n.label() == title);
-    if in_tree || button {
-        press_as(cx, if in_tree { "TreeItem" } else { "Button" }, &title);
+    // Home's This PC card is also a "Recycle Bin" button, but a single press only selects
+    // the card (double-click opens), so it must not stand in for the row/rail button.
+    let button = screen
+        .with_role("Button")
+        .find(|n| n.label() == title && !n.element().contains("home-quick-"))
+        .map(|n| n.id());
+    if in_tree {
+        press_as(cx, "TreeItem", &title);
+        return;
+    }
+    if let Some(id) = button {
+        cx.simulate_a11y_action(id, gpui::AccessibleAction::Click);
+        cx.run_until_parked();
         return;
     }
     cx.update(|window, cx| {

@@ -283,6 +283,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn a_move_follows_the_name_the_engine_kept() {
         let mut cat = tagged(r"C:\w\a.txt");
         let op = FileOp::Move {

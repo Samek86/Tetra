@@ -1047,9 +1047,9 @@ mod tests {
 
     #[test]
     fn the_full_row_is_the_groups_and_their_gaps() {
-        // 8 + (3*32+2*4) + 17 + (4*32+3*4) + 17 + (5*32+4*4) + 17 + (2*32+4) = 547
+        // 8 + (2*32+4) + 17 + (7*32+6*4) + 17 + (4*32+3*4) + 17 + (2*32+4) = 583
         let items = default_items();
-        assert!((menu_width(&items, items.len(), false, metrics()) - 547.).abs() < 0.01);
+        assert!((menu_width(&items, items.len(), false, metrics()) - 583.).abs() < 0.01);
     }
 
     #[test]
@@ -1074,7 +1074,7 @@ mod tests {
     #[test]
     fn a_separator_at_the_cut_is_not_drawn_before_the_overflow() {
         let items = default_items();
-        // The first separator sits after New folder, New file and Paste.
+        // The first separator sits after New folder and New file.
         let (n, overflow) = fit_into(&items, menu_width(&items, 4, true, metrics()), metrics());
         assert!(overflow);
         assert!(n <= 4);

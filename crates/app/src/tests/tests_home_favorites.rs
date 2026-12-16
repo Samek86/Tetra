@@ -33,7 +33,7 @@ fn refresh(cx: &mut VisualTestContext) {
 }
 
 /// The favorite cards Home shows, in order, as `(folder, name)`: the name a screen reader reads,
-/// the folder from the card's id (`home-quick-<path>`).
+/// the folder from the card's id (`home-quick-[<group>]-<path>`).
 fn listed(_ws: &Entity<Workspace>, cx: &mut VisualTestContext) -> Vec<(PathBuf, String)> {
     screen::connect(cx);
     let screen = screen::Screen::read(cx);
@@ -48,11 +48,12 @@ fn listed(_ws: &Entity<Workspace>, cx: &mut VisualTestContext) -> Vec<(PathBuf, 
         .into_iter()
         .filter(|n| n.role() == "Button")
         .filter_map(|n| {
-            // The id as GPUI prints it: `Name("home-quick-C:\\w\\a")`.
-            let path = n
+            // The id as GPUI prints it: `Name("home-quick-[]-C:\\w\\a")`.
+            let rest = n
                 .element()
-                .strip_prefix("Name(\"home-quick-")?
+                .strip_prefix("Name(\"home-quick-[")?
                 .strip_suffix("\")")?;
+            let (_group, path) = rest.split_once("]-")?;
             Some((
                 PathBuf::from(path.replace("\\\\", "\\")),
                 n.label().to_owned(),
@@ -61,8 +62,21 @@ fn listed(_ws: &Entity<Workspace>, cx: &mut VisualTestContext) -> Vec<(PathBuf, 
         .collect()
 }
 
-/// Home lists the sidebar's favorites in its order with the names given to them, and follows
-/// edits made in the sidebar without reopening.
+/// The fixed This PC cards that come before the user's favorites in these
+/// windows (no Quick access pins): Desktop and the Recycle Bin.
+fn fixed() -> Vec<(PathBuf, String)> {
+    vec![
+        (PathBuf::from(r"C:\home\Desktop"), "Desktop".to_owned()),
+        (
+            PathBuf::from("::{645FF040-5081-101B-9F08-00AA002F954E}"),
+            "Recycle Bin".to_owned(),
+        ),
+    ]
+}
+
+/// Home lists the fixed This PC cards first, then the sidebar's favorites in
+/// their order with the names given to them, and follows edits made in the
+/// sidebar without reopening.
 #[gpui::test]
 fn home_lists_the_sidebar_favorites(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
@@ -81,20 +95,28 @@ fn home_lists_the_sidebar_favorites(cx: &mut TestAppContext) {
     });
     open_home(cx, false);
     refresh(cx);
+    let mut want = fixed();
+    want.extend([(p("c"), "c".to_owned()), (p("a"), "Alpha".to_owned())]);
     assert_eq!(
         listed(&ws, cx),
-        [(p("c"), "c".to_owned()), (p("a"), "Alpha".to_owned())],
-        "same order, same custom names"
+        want,
+        "fixed first, then same order, same custom names"
     );
 
     // Editing the favorites (as the sidebar does) shows on the open page.
     change(cx, |st| set_favorites(st, vec![p("b")]));
     refresh(cx);
-    assert_eq!(listed(&ws, cx), [(p("b"), "b".to_owned())]);
+    let mut want = fixed();
+    want.push((p("b"), "b".to_owned()));
+    assert_eq!(listed(&ws, cx), want);
 
     change(cx, |st| set_favorites(st, Vec::new()));
     refresh(cx);
-    assert!(listed(&ws, cx).is_empty(), "no favorites, no cards");
+    assert_eq!(
+        listed(&ws, cx),
+        fixed(),
+        "no favorites: the fixed cards stay"
+    );
 }
 
 /// Home shows the favorites as sections: root links first under "Favorites", then
@@ -137,7 +159,9 @@ fn home_shows_favorite_groups_as_sections(cx: &mut TestAppContext) {
     open_home(cx, false);
     refresh(cx);
     let shown: Vec<PathBuf> = listed(&ws, cx).into_iter().map(|(path, _)| path).collect();
-    assert_eq!(shown, [p("a"), p("b")], "root first, then the open group");
+    let mut want: Vec<PathBuf> = fixed().into_iter().map(|(path, _)| path).collect();
+    want.extend([p("a"), p("b")]);
+    assert_eq!(shown, want, "fixed first, root next, then the open group");
     assert!(cx.debug_bounds("home-group Work").is_some());
     assert!(
         cx.debug_bounds("home-group Shut").is_some(),
@@ -153,7 +177,9 @@ fn home_shows_favorite_groups_as_sections(cx: &mut TestAppContext) {
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
     refresh(cx);
     let shown: Vec<PathBuf> = listed(&ws, cx).into_iter().map(|(path, _)| path).collect();
-    assert_eq!(shown, [p("a"), p("b"), p("c")]);
+    let mut want: Vec<PathBuf> = fixed().into_iter().map(|(path, _)| path).collect();
+    want.extend([p("a"), p("b"), p("c")]);
+    assert_eq!(shown, want);
     let open = cx.update(|_, cx| {
         SettingsStore::global(cx)
             .read(cx)
@@ -186,6 +212,26 @@ fn home_favorites_reorder_by_drag(cx: &mut TestAppContext) {
         let selector: &'static str = format!("home-favorite {name}").leak();
         cx.debug_bounds(selector).expect("card drawn")
     };
+    // A fixed This PC card is not a reorder target: dragging Desktop over the
+    // Recycle Bin leaves every card where it was.
+    let desktop = card(cx, "Desktop");
+    let recycle = card(cx, "Recycle Bin");
+    cx.simulate_mouse_down(desktop.center(), MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_move(
+        desktop.center() + point(px(8.), px(2.)),
+        Some(MouseButton::Left),
+        Modifiers::none(),
+    );
+    refresh(cx);
+    cx.simulate_mouse_move(recycle.center(), Some(MouseButton::Left), Modifiers::none());
+    refresh(cx);
+    cx.simulate_mouse_up(recycle.center(), MouseButton::Left, Modifiers::none());
+    refresh(cx);
+    let shown: Vec<PathBuf> = listed(&ws, cx).into_iter().map(|(p, _)| p).collect();
+    let mut want: Vec<PathBuf> = fixed().into_iter().map(|(path, _)| path).collect();
+    want.extend([p("a"), p("b"), p("c")]);
+    assert_eq!(shown, want, "the fixed cards did not move");
+
     let a = card(cx, "a");
     let c = card(cx, "c");
     cx.simulate_mouse_down(a.center(), MouseButton::Left, Modifiers::none());
@@ -208,7 +254,12 @@ fn home_favorites_reorder_by_drag(cx: &mut TestAppContext) {
     });
     assert_eq!(order, Some(vec![p("b"), p("c"), p("a")]));
     let shown: Vec<PathBuf> = listed(&ws, cx).into_iter().map(|(p, _)| p).collect();
-    assert_eq!(shown, [p("b"), p("c"), p("a")], "Home shows the new order");
+    let mut want: Vec<PathBuf> = fixed().into_iter().map(|(path, _)| path).collect();
+    want.extend([p("b"), p("c"), p("a")]);
+    assert_eq!(
+        shown, want,
+        "Home shows the new order after the fixed cards"
+    );
 }
 
 /// A click on a Home card follows "Single click to open" like the recent files: with it off, one
@@ -354,7 +405,9 @@ fn home_cards_reorder_like_the_tiles(cx: &mut TestAppContext) {
     cx.simulate_mouse_move(b.center(), Some(MouseButton::Left), Modifiers::none());
     refresh(cx);
     let order: Vec<PathBuf> = listed(&ws, cx).into_iter().map(|(path, _)| path).collect();
-    assert_eq!(order, [p("b"), p("a")]);
+    let mut want: Vec<PathBuf> = fixed().into_iter().map(|(path, _)| path).collect();
+    want.extend([p("b"), p("a")]);
+    assert_eq!(order, want);
     assert!(
         card(&ws, cx, "b").1.is_some(),
         "b slides over into the cell a left"

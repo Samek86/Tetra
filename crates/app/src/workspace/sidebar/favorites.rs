@@ -716,6 +716,7 @@ fn home_card(
         icon,
         file,
         parent,
+        fixed: false,
     })
 }
 

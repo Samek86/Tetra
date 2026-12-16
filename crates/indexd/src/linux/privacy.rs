@@ -174,6 +174,14 @@ mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt as _;
 
+    /// Whether a user who is nobody here could reach `path` at all: every folder above it
+    /// lets others through. A temp folder under a private one (a build directory) fails
+    /// this, and then the peer below sees nothing, shared or not.
+    fn others_can_reach(path: &Path) -> bool {
+        path.ancestors()
+            .all(|dir| std::fs::metadata(dir).is_ok_and(|m| m.permissions().mode() & 0o001 != 0))
+    }
+
     #[test]
     fn knows_who_connected() {
         let (a, _b) = UnixStream::pair().unwrap();
@@ -218,6 +226,9 @@ mod tests {
         }
         let dir = tempfile::tempdir().unwrap();
         std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
+        if !others_can_reach(dir.path()) {
+            return;
+        }
         let folder = dir.path().join("f");
         std::fs::create_dir(&folder).unwrap();
         std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -258,6 +269,9 @@ mod tests {
         }
         let dir = tempfile::tempdir().unwrap();
         std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
+        if !others_can_reach(dir.path()) {
+            return;
+        }
         let private = dir.path().join("private");
         std::fs::create_dir(&private).unwrap();
         std::fs::set_permissions(&private, std::fs::Permissions::from_mode(0o700)).unwrap();

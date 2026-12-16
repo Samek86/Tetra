@@ -5065,63 +5065,63 @@ mod tests {
     /// The redo of a partly undone operation covers only the part that was undone.
     #[test]
     fn a_partial_undo_redoes_only_what_it_undid() {
-        let dest = PathBuf::from(r"D:\");
+        let dest = PathBuf::from("/out");
         let moved = FileOp::Move {
-            sources: [r"C:\s\a.txt", r"C:\s\b.txt"].map(PathBuf::from).to_vec(),
+            sources: ["/s/a.txt", "/s/b.txt"].map(PathBuf::from).to_vec(),
             dest: dest.clone(),
         };
-        let completed = Undo::PutBack(vec![put_back(r"D:\a.txt", r"C:\s", "a.txt")]);
+        let completed = Undo::PutBack(vec![put_back("/out/a.txt", "/s", "a.txt")]);
         assert_eq!(
             redo_of_completed(&moved, &completed),
             Some(FileOp::Move {
-                sources: vec![PathBuf::from(r"C:\s\a.txt")],
+                sources: vec![PathBuf::from("/s/a.txt")],
                 dest: dest.clone(),
             })
         );
 
         let deleted = FileOp::Delete {
-            paths: [r"C:\s\a.txt", r"C:\s\b.txt"].map(PathBuf::from).to_vec(),
+            paths: ["/s/a.txt", "/s/b.txt"].map(PathBuf::from).to_vec(),
             recycle: true,
         };
         assert_eq!(
             redo_of_completed(&deleted, &completed),
             Some(FileOp::Delete {
-                paths: vec![PathBuf::from(r"C:\s\a.txt")],
+                paths: vec![PathBuf::from("/s/a.txt")],
                 recycle: true,
             })
         );
 
         let renamed = FileOp::RenameMany {
             items: vec![
-                (PathBuf::from(r"C:\s\a.txt"), "a2.txt".into()),
-                (PathBuf::from(r"C:\s\b.txt"), "b2.txt".into()),
+                (PathBuf::from("/s/a.txt"), "a2.txt".into()),
+                (PathBuf::from("/s/b.txt"), "b2.txt".into()),
             ],
         };
         assert_eq!(
             redo_of_completed(&renamed, &completed),
             Some(FileOp::RenameMany {
-                items: vec![(PathBuf::from(r"C:\s\a.txt"), "a2.txt".into())],
+                items: vec![(PathBuf::from("/s/a.txt"), "a2.txt".into())],
             })
         );
 
         let copied = FileOp::Copy {
-            sources: [r"C:\s\a.txt", r"C:\s\b.txt"].map(PathBuf::from).to_vec(),
+            sources: ["/s/a.txt", "/s/b.txt"].map(PathBuf::from).to_vec(),
             dest: dest.clone(),
         };
-        let made = Undo::Remove(vec![PathBuf::from(r"D:\a.txt")]);
+        let made = Undo::Remove(vec![PathBuf::from("/out/a.txt")]);
         assert_eq!(
             redo_of_completed(&copied, &made),
             Some(FileOp::Copy {
-                sources: vec![PathBuf::from(r"C:\s\a.txt")],
+                sources: vec![PathBuf::from("/s/a.txt")],
                 dest,
             })
         );
 
         let new_folder = FileOp::NewFolder {
-            parent: PathBuf::from(r"C:\s"),
+            parent: PathBuf::from("/s"),
             name: "new".into(),
         };
-        let made = Undo::Remove(vec![PathBuf::from(r"C:\s\new")]);
+        let made = Undo::Remove(vec![PathBuf::from("/s/new")]);
         assert_eq!(redo_of_completed(&new_folder, &made), Some(new_folder));
     }
 

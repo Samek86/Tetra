@@ -247,9 +247,22 @@ fn the_sidebar_tree_follows_show_hidden_items(cx: &mut TestAppContext) {
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\p"));
     wait_until(cx, &view, "sidebar", |v| !v.places.is_empty());
+    // Tall enough that the favorites list is drawn, below the sections above it.
+    cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(1600.)));
     let b = PathBuf::from(r"C:\p\b");
     let pin = b.clone();
-    change_settings(cx, move |st| st.pinned = vec![pin]);
+    // In the list (not a tile), as a pinned folder was before the favorites unified:
+    // `pinned` alone is only the downgrade mirror now, so fold it into the one tree.
+    // With vertical tabs the favorites live on the bookmarks bar; the places
+    // column beside horizontal tabs is where their tree rows are drawn.
+    crate::theme::set_show_places_column(true);
+    change_settings(cx, move |st| {
+        st.tab_layout = crate::settings::TabLayout::Horizontal;
+        st.sidebar_collapsed = false;
+        st.favorites_as_list = true;
+        st.pinned = vec![pin];
+        st.unify_favorites();
+    });
     expand_pinned(cx, &b);
     wait_tree(&ws, cx, &b, &[b.join("x")], "hidden folders stay out");
 
@@ -275,7 +288,11 @@ fn a_pinned_folder_without_subfolders_has_no_arrow_from_the_start(cx: &mut TestA
     wait_until(cx, &view, "sidebar", |v| !v.places.is_empty());
     let (a, b) = (PathBuf::from(r"C:\p\a"), PathBuf::from(r"C:\p\b"));
     let pins = vec![a.clone(), b.clone()];
-    change_settings(cx, move |st| st.pinned = pins);
+    change_settings(cx, move |st| {
+        st.favorites_as_list = true;
+        st.pinned = pins;
+        st.unify_favorites();
+    });
     let deadline = Instant::now() + Duration::from_secs(20);
     while !ws.update(cx, |ws, cx| ws.sidebar().read(cx).tree().is_leaf(&a)) {
         assert!(

@@ -50,9 +50,37 @@ fn delete_is_grey_until_something_is_selected(cx: &mut TestAppContext) {
 }
 
 /// One pane greys sync and compare. Two panes enable them. Four panes grey the split buttons.
+/// Sync and compare are not on the built-in row any more, so this puts them on it first.
 #[gpui::test]
 fn pair_and_split_buttons_follow_the_pane_count(cx: &mut TestAppContext) {
     let (ws, _shell, cx) = open(cx);
+    assert!(
+        cx.debug_bounds("toggle-sync").is_none(),
+        "not a default button"
+    );
+    assert!(
+        cx.debug_bounds("toggle-compare").is_none(),
+        "not a default button"
+    );
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |store, cx| {
+            store.update(
+                |settings| {
+                    let mut items = crate::title_menu_layout::default_items();
+                    for cmd in [
+                        crate::title_menu_layout::TitleCmd::Sync,
+                        crate::title_menu_layout::TitleCmd::Compare,
+                    ] {
+                        let end = items.len();
+                        crate::title_menu_layout::insert_cmd(&mut items, cmd, end);
+                    }
+                    settings.title_menu = crate::title_menu_layout::store_keys(&items);
+                },
+                cx,
+            );
+        });
+    });
+    settle(cx);
     assert!(greyed(cx, &t!("compare.sync_tip")));
     assert!(greyed(cx, &t!("compare.compare_tip")));
     assert!(!greyed(cx, &t!("ctx.split_right")));
@@ -63,6 +91,7 @@ fn pair_and_split_buttons_follow_the_pane_count(cx: &mut TestAppContext) {
     let panes = ws.update(cx, |ws, _| ws.pane_views().len());
     assert_eq!(panes, 2);
     assert!(!greyed(cx, &t!("compare.sync_tip")));
+    assert!(!greyed(cx, &t!("compare.compare_tip")));
 
     for _ in 0..2 {
         let active = ws.update(cx, |ws, _| ws.active_view().clone());
@@ -160,19 +189,22 @@ fn the_title_bar_menu_opens_the_toolbar_editor(cx: &mut TestAppContext) {
         cx.debug_bounds("toolbar-remove-sort").is_none(),
         "no \u{00d7} buttons"
     );
-    assert!(cx.debug_bounds("toolbar-add-copy-path").is_some());
+    // Copy path is on the built-in row now; sync is a palette card.
+    assert!(cx.debug_bounds("toolbar-item-copy-path").is_some());
+    assert!(cx.debug_bounds("toolbar-add-copy-path").is_none());
+    assert!(cx.debug_bounds("toolbar-add-sync").is_some());
 
     // A click on a palette card only puts the keyboard on it.
-    click_selector(cx, "toolbar-add-copy-path");
-    assert!(cx.debug_bounds("toolbar-add-copy-path").is_some());
-    assert!(cx.debug_bounds("toolbar-item-copy-path").is_none());
+    click_selector(cx, "toolbar-add-sync");
+    assert!(cx.debug_bounds("toolbar-add-sync").is_some());
+    assert!(cx.debug_bounds("toolbar-item-sync").is_none());
     assert!(stored_menu(cx).is_empty());
 
     // Enter adds it to the draft; the stored row is untouched until Done.
     cx.simulate_keystrokes("enter");
     settle(cx);
-    assert!(cx.debug_bounds("toolbar-item-copy-path").is_some());
-    assert!(cx.debug_bounds("toolbar-add-copy-path").is_none());
+    assert!(cx.debug_bounds("toolbar-item-sync").is_some());
+    assert!(cx.debug_bounds("toolbar-add-sync").is_none());
     assert!(stored_menu(cx).is_empty(), "draft only, not applied");
 
     // Escape throws the draft away.
@@ -182,10 +214,10 @@ fn the_title_bar_menu_opens_the_toolbar_editor(cx: &mut TestAppContext) {
     assert!(stored_menu(cx).is_empty());
     open_editor(cx);
     assert!(
-        cx.debug_bounds("toolbar-item-copy-path").is_none(),
+        cx.debug_bounds("toolbar-item-sync").is_none(),
         "the discarded draft is gone"
     );
-    assert!(cx.debug_bounds("toolbar-add-copy-path").is_some());
+    assert!(cx.debug_bounds("toolbar-add-sync").is_some());
 
     // Delete takes the band button under the keyboard off the draft; Done applies it.
     click_selector(cx, "toolbar-item-sort");
@@ -234,7 +266,7 @@ fn the_title_bar_menu_opens_the_toolbar_editor(cx: &mut TestAppContext) {
 fn editor_hover_shows_the_full_name_below(cx: &mut TestAppContext) {
     let (_ws, _shell, cx) = open(cx);
     open_editor(cx);
-    for selector in ["toolbar-item-sort", "toolbar-add-copy-path"] {
+    for selector in ["toolbar-item-sort", "toolbar-add-sync"] {
         let control = cx
             .debug_bounds(selector)
             .unwrap_or_else(|| panic!("{selector} should be drawn"));
@@ -268,16 +300,16 @@ fn dragging_between_the_band_and_the_palette_edits_the_draft(cx: &mut TestAppCon
     let (_ws, _shell, cx) = open(cx);
     open_editor(cx);
 
-    // The palette's Copy path card to the gap before the first band button.
+    // The palette's Sync card to the gap before the first band button.
     let first = cx.debug_bounds("toolbar-item-new-folder").unwrap();
     let gap = gpui::point(first.left() + px(4.), first.center().y);
-    drag_to(cx, "toolbar-add-copy-path", gap);
+    drag_to(cx, "toolbar-add-sync", gap);
     assert!(
         cx.debug_bounds("toolbar-caret").is_some(),
         "the insertion gap is marked while dragging"
     );
     drop_at(cx, gap);
-    let added = cx.debug_bounds("toolbar-item-copy-path").unwrap();
+    let added = cx.debug_bounds("toolbar-item-sync").unwrap();
     let first = cx.debug_bounds("toolbar-item-new-folder").unwrap();
     assert!(added.left() < first.left(), "inserted in the first gap");
     assert!(stored_menu(cx).is_empty(), "draft only, not applied");
@@ -301,7 +333,7 @@ fn dragging_between_the_band_and_the_palette_edits_the_draft(cx: &mut TestAppCon
 
     click_selector(cx, "toolbar-done");
     let stored = stored_menu(cx);
-    assert_eq!(stored.first().map(String::as_str), Some("copy_path"));
+    assert_eq!(stored.first().map(String::as_str), Some("sync"));
     assert!(stored.iter().all(|key| key != "sort"), "{stored:?}");
     assert_eq!(stored.last().map(String::as_str), Some("new_folder"));
 }

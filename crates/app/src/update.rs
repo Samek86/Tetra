@@ -2066,13 +2066,14 @@ mod tests {
            "assets":[{"name":"Tetra.exe","browser_download_url":"https://github.com/n","size":3},
                      {"name":"Tetra.exe.sha256","browser_download_url":"https://github.com/ns"}]}
         ]"#;
-        let found = pick(json, Channel::Nightly, &v("0.13.0-beta.9")).unwrap();
+        // The x64 exe's assets, whatever system the test runs on.
+        let found = pick_for(json, Channel::Nightly, &v("0.13.0-beta.9"), ".exe").unwrap();
         assert_eq!(found.version, "0.13.0-beta.10");
         assert_eq!(found.exe_name, "Tetra.exe");
         assert_eq!(found.exe_url, "https://github.com/u");
         assert_eq!(found.sha_url.as_deref(), Some("https://github.com/s"));
         assert_eq!(found.sig_url, "https://github.com/s.minisig");
-        assert!(pick(json, Channel::Stable, &v("0.12.1")).is_none());
+        assert!(pick_for(json, Channel::Stable, &v("0.12.1"), ".exe").is_none());
         assert_eq!(
             downloaded_number("tetra-0.13.0-beta.10-windows-x64.exe", ".exe"),
             Some("0.13.0-beta.10")
@@ -2901,22 +2902,25 @@ mod tests {
         let github = "https://github.com/Samek86/Tetra/releases/download/v0.2.0/tetra-0.2.0.exe";
         let sha =
             "https://github.com/Samek86/Tetra/releases/download/v0.2.0/tetra-0.2.0.exe.sha256";
-        assert!(pick(&json(github, sha), Channel::Stable, &current).is_some());
+        // The x64 exe's assets, whatever system the test runs on.
+        assert!(pick_for(&json(github, sha), Channel::Stable, &current, ".exe").is_some());
 
         // A tampered direct response can't send the exe or checksum request to another host.
         assert!(
-            pick(
+            pick_for(
                 &json("https://evil.example/tetra-0.2.0.exe", sha),
                 Channel::Stable,
-                &current
+                &current,
+                ".exe"
             )
             .is_none()
         );
         assert!(
-            pick(
+            pick_for(
                 &json(github, "https://evil.example/tetra-0.2.0.exe.sha256"),
                 Channel::Stable,
-                &current
+                &current,
+                ".exe"
             )
             .is_none()
         );

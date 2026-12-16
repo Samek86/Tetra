@@ -267,15 +267,17 @@ impl Workspace {
         let badge = Self::bookmarks_tree_right(cx)
             .then(|| super::update_page::sidebar_badge(cx))
             .flatten();
+        // The flex gaps before the search box (label, lead, badge, search), and after the
+        // window lead when the sidebar's column isn't drawn.
         let gaps = if theme::sidebar_gone() && !Self::bookmarks_tree_left(cx) {
-            3.
+            4.
         } else {
-            2.
+            3.
         };
         match place {
             Some((inset, width)) => vec![
                 label,
-                // Less the row's gaps before and after it, and after the window lead and Settings
+                // Less the row's gaps before it, and after the window lead
                 // ([`Self::page_lead`]), which a folder's title row has outside its own.
                 lead.flex_none()
                     .w((inset - name_w - theme::s_2() * gaps).max(theme::s_2()))

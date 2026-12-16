@@ -289,7 +289,10 @@ fn dragging_a_tab_onto_the_pin_zone_pins_it(cx: &mut TestAppContext) {
         "a pinned tab can't be pinned again"
     );
     let below = cx.debug_bounds("tab-1").expect("tab a should be drawn");
-    let lower_half = gpui::point(below.center().x, below.bottom() - gpui::px(4.));
+    // Just past the midline, not near the bottom edge: unpinning removes the hairline
+    // under the pinned group, so the slots shift up and a drop near the old bottom edge
+    // lands in the gap between tabs, which moves the tab to the end instead.
+    let lower_half = gpui::point(below.center().x, below.center().y + gpui::px(4.));
     drop_tab_at(cx, lower_half);
     ws.update(cx, |ws, cx| {
         assert_eq!(pinned_tabs(ws, cx), [false, false, false]);

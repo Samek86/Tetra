@@ -744,32 +744,51 @@ fn the_folded_sort_is_in_the_menu(cx: &mut TestAppContext) {
     assert!(view.update(cx, |v, _| v.sort_options.is_open()));
 }
 
-/// Two panes share one menu. It stays put when the other pane is active.
+/// Two panes share one menu. It stays put when the other pane is active. The built-in row
+/// carries copy path and the preview / folder-tree / split toggles; sync and compare are
+/// palette-only now, so a pair does not bring them back.
 #[gpui::test]
 fn each_pane_folds_its_own_row(cx: &mut TestAppContext) {
     let (ws, left, cx) = open_deep(cx, 1600.);
     let before = bounds(cx, "menu-new-folder");
     let _right = split(&ws, &left, cx);
     assert_eq!(bounds(cx, "menu-new-folder"), before);
-    assert!(cx.debug_bounds("toggle-sync").is_some());
+    assert!(cx.debug_bounds("menu-copy-path").is_some());
+    assert!(cx.debug_bounds("toggle-preview").is_some());
+    assert!(cx.debug_bounds("toggle-folder-tree").is_some());
+    assert!(cx.debug_bounds("toggle-sync").is_none());
+    assert!(cx.debug_bounds("toggle-compare").is_none());
     assert!(cx.debug_bounds("sel-cut").is_none());
 }
 
-/// Sync and compare stay on the menu for a pair, with their shortcuts.
+/// The toggles on the built-in row stay on the menu for a pair, in row order.
 #[gpui::test]
 fn the_folded_toggles_take_access_keys(cx: &mut TestAppContext) {
     let (ws, left, cx) = open_deep(cx, 1600.);
     split(&ws, &left, cx);
-    assert!(cx.debug_bounds("toggle-sync").is_some());
-    assert!(cx.debug_bounds("toggle-compare").is_some());
+    let tree = bounds(cx, "toggle-folder-tree");
+    let preview = bounds(cx, "toggle-preview");
+    let split_right = bounds(cx, "toggle-split");
+    let split_below = bounds(cx, "split-below");
+    assert!(
+        tree.right() <= preview.left()
+            && preview.right() <= split_right.left()
+            && split_right.right() <= split_below.left(),
+        "folder tree, preview, then the split pair: {tree:?} {preview:?} {split_right:?} {split_below:?}"
+    );
 }
 
-/// A single pane still draws sync and compare; they are greyed, not hidden.
+/// A single pane still draws the built-in toggles; sync and compare stay off the row
+/// until they are added from the toolbar editor's palette.
 #[gpui::test]
 fn the_dual_pane_toggles_fold_into_the_menu(cx: &mut TestAppContext) {
     let (_ws, _view, cx) = open_deep(cx, 1600.);
-    assert!(cx.debug_bounds("toggle-sync").is_some());
-    assert!(cx.debug_bounds("toggle-compare").is_some());
+    assert!(cx.debug_bounds("toggle-folder-tree").is_some());
+    assert!(cx.debug_bounds("toggle-preview").is_some());
+    assert!(cx.debug_bounds("toggle-split").is_some());
+    assert!(cx.debug_bounds("split-below").is_some());
+    assert!(cx.debug_bounds("toggle-sync").is_none());
+    assert!(cx.debug_bounds("toggle-compare").is_none());
 }
 
 /// Resizing keeps Up and the path bar, and the menu's commands.

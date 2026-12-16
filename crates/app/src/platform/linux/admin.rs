@@ -539,6 +539,11 @@ mod tests {
     /// refused by the system, one in a folder others may write to), and says it was approved.
     #[test]
     fn the_helper_runs_each_operation() {
+        // As root the helper is root: the locked folder below wouldn't refuse it, and the
+        // places it trusts are root's own. The test is for the user running it (CI's).
+        if admin::current_uid() == 0 {
+            return;
+        }
         let tmp = private_dir();
         let root = tmp.path();
         let dest = root.join("dest");

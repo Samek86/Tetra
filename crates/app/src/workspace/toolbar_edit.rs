@@ -647,8 +647,8 @@ mod tests {
     #[test]
     fn drops_at_the_other_edges_stay_in_range() {
         let mut items = row();
-        // In the first gap: Paste (index 2) goes to the front.
-        assert!(drop_at(&mut items, TitleDrag::Bar(2), 0).is_some());
+        // In the first gap: Paste (index 4) goes to the front.
+        assert!(drop_at(&mut items, TitleDrag::Bar(4), 0).is_some());
         assert_eq!(
             items.first().copied(),
             Some(TitleItem::Cmd(TitleCmd::Paste))
@@ -662,13 +662,10 @@ mod tests {
         let end = items.len();
         assert!(drop_at(&mut items, TitleDrag::Bar(0), end + 5).is_none());
         assert_eq!(items, before);
-        assert!(drop_at(&mut items, TitleDrag::Palette(TitleCmd::CopyPath), end + 5).is_some());
-        assert_eq!(
-            items.last().copied(),
-            Some(TitleItem::Cmd(TitleCmd::CopyPath))
-        );
+        assert!(drop_at(&mut items, TitleDrag::Palette(TitleCmd::Sync), end + 5).is_some());
+        assert_eq!(items.last().copied(), Some(TitleItem::Cmd(TitleCmd::Sync)));
         // Already on the row: not added again.
-        assert!(drop_at(&mut items, TitleDrag::Palette(TitleCmd::CopyPath), 0).is_none());
+        assert!(drop_at(&mut items, TitleDrag::Palette(TitleCmd::Sync), 0).is_none());
         let end = items.len();
         assert!(drop_at(&mut items, TitleDrag::Separator, end).is_some());
         assert_eq!(items.last().copied(), Some(TitleItem::Separator));
@@ -693,16 +690,13 @@ mod tests {
     #[test]
     fn the_keyboard_adds_removes_and_moves() {
         let mut items = row();
-        let done = add_cmd(&mut items, TitleCmd::CopyPath).expect("added at the end");
+        let done = add_cmd(&mut items, TitleCmd::Sync).expect("added at the end");
         assert_eq!(
             done.cursor,
             Some(TitleCursor::Item(items.len() - 1)),
             "the keyboard lands on the new button"
         );
-        assert!(
-            add_cmd(&mut items, TitleCmd::CopyPath).is_none(),
-            "already on"
-        );
+        assert!(add_cmd(&mut items, TitleCmd::Sync).is_none(), "already on");
         let done = add_separator(&mut items);
         assert_eq!(done.cursor, Some(TitleCursor::Sep), "and stays offered");
         let done = remove_item(&mut items, 0).expect("the first leaves");

@@ -667,9 +667,15 @@ impl PreviewPane {
                     .iter()
                     .find(|(label, _)| *label == key)
                     .and_then(|(_, time)| *time);
+                // "Calculating…" is a placeholder for the size: kept on one line (cut with
+                // "…" in a narrow pane) so the details don't move when the size arrives.
+                let calculating = value == t!("props.calculating").as_ref();
                 let value = div()
                     .debug_selector(move || format!("pane-info-value-{ix}"))
                     .min_w_0()
+                    .when(calculating, |d| {
+                        d.whitespace_nowrap().overflow_hidden().text_ellipsis()
+                    })
                     .text_color(theme::text_muted())
                     // A path wraps at its separators, so all of it shows.
                     .map(|d| {

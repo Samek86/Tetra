@@ -214,7 +214,10 @@ fn worker<K: Clone + Eq + Hash>(shared: &Shared<K>) {
         state.in_flight.remove(&key);
         // The UI may have taken the result before `work` returned; nothing is left to wait for.
         let taken = state.taken_early.remove(&key);
-        if ok && !taken {
+        if taken {
+            // Already with the UI: neither waiting for it nor failed, whatever
+            // `work` did after handing the result over.
+        } else if ok {
             state.delivered.insert(key);
         } else {
             state.failed.insert(key);

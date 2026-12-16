@@ -2293,6 +2293,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn an_uncovered_share_is_its_own_root() {
         let roots: Vec<&Path> = vec![Path::new(r"C:\"), Path::new(r"\\nas\docs")];
         assert!(uncovered_root(Path::new(r"C:\work"), &roots).is_none());

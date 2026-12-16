@@ -179,6 +179,8 @@ fn wide_preview_pane_keeps_the_name_beside_the_actions(cx: &mut TestAppContext) 
     let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), r"C:\p");
     wait_until(cx, &view, "load", loaded(r"C:\p"));
     cx.simulate_resize(gpui::size(px(1600.), px(900.)));
+    // The dragged width is process-wide: a parallel test may have left it at its narrowest.
+    cx.update(|_, cx| crate::prefs::set_preview_width(Some(px(360.)), cx));
     view.update(cx, |v, cx| {
         v.display.preview_pane = true;
         cx.notify();
@@ -426,6 +428,9 @@ fn a_folder_keeps_its_details_beside_its_contents(cx: &mut TestAppContext) {
     let (view, cx) = setup(cx, Arc::clone(&fs), Arc::new(FakeShell::default()), r"C:\p");
     wait_until(cx, &view, "load", loaded(r"C:\p"));
     cx.simulate_resize(gpui::size(px(1200.), px(900.)));
+    // The narrowest pane, whatever a parallel test left the process-wide width at: even
+    // there "Calculating…" must not wrap and move the details when the size arrives.
+    cx.update(|_, cx| crate::prefs::set_preview_width(Some(px(220.)), cx));
     view.update(cx, |v, cx| {
         v.display.preview_pane = true;
         cx.notify();

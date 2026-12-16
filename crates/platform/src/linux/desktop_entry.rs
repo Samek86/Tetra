@@ -540,23 +540,26 @@ mod tests {
         let root = dir.path();
         let icon = format!("icons/hicolor/48x48/apps/{APP_ID}.png");
         // A bundle with nothing in it but what the installer looks for.
-        let app = root.join("bundle/arke.app");
-        script(&app.join("bin"), "arke", "echo arke 0.0.0");
+        let app = root.join("bundle/tetra.app");
+        script(&app.join("bin"), "tetra", "echo tetra 0.0.0");
         for (file, text) in [
             (icon.clone(), "png"),
-            (format!("applications/{APP_ID}.desktop"), "Exec=arke %U\n"),
+            (format!("applications/{APP_ID}.desktop"), "Exec=tetra %U\n"),
         ] {
             let path = app.join("share").join(file);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, text).unwrap();
         }
-        let tarball = root.join("arke.tar.gz");
+        let tarball = root.join("tetra.tar.gz");
+        // Owned by root in the tarball, as bundle.sh packs it: extracting as root would
+        // otherwise try to restore this folder's group, which a container may refuse.
         let packed = std::process::Command::new("tar")
+            .args(["--owner=0", "--group=0"])
             .arg("-czf")
             .arg(&tarball)
             .arg("-C")
             .arg(root.join("bundle"))
-            .arg("arke.app")
+            .arg("tetra.app")
             .status()
             .unwrap();
         assert!(packed.success());
@@ -587,7 +590,7 @@ mod tests {
                 .args(args)
                 .env("HOME", &home)
                 .env("PATH", &path)
-                .env("ARKE_BUNDLE_PATH", &tarball)
+                .env("TETRA_BUNDLE_PATH", &tarball)
                 .env_remove("XDG_DATA_HOME")
                 .output()
                 .unwrap();

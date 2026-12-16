@@ -572,13 +572,14 @@ mod tests {
         );
     }
 
+    fn nowhere(_: &str) -> io::Result<Vec<IpAddr>> {
+        Err(io::Error::from(io::ErrorKind::NotFound))
+    }
+
     /// The name goes through the resolver it is given (on Windows, a wide-character one, since
     /// the standard library's mangles names that aren't ASCII: #262).
     #[test]
     fn the_given_resolver_resolves_the_name() {
-        fn nowhere(_: &str) -> io::Result<Vec<IpAddr>> {
-            Err(io::Error::from(io::ErrorKind::NotFound))
-        }
         #[expect(
             clippy::unnecessary_wraps,
             reason = "a resolver: the same signature as one that can fail"
@@ -612,10 +613,13 @@ mod tests {
         // NoSuchHost.
         assert_ne!(reach, Reach::NoSuchHost);
         assert!(started.elapsed() < Duration::from_secs(3));
-        // `.invalid` is reserved to never resolve.
+        // A name that doesn't resolve. Through the given resolver: some networks answer
+        // every name (a proxy's wildcard DNS), `.invalid` included, so the system's own
+        // resolver can't be asked to fail here.
         assert_eq!(
-            tcp_reach(
+            tcp_reach_with(
                 "arke-test.invalid",
+                nowhere,
                 Duration::from_secs(5),
                 Duration::from_millis(500)
             ),

@@ -286,6 +286,9 @@ pub(crate) struct FavoriteCard {
     pub(crate) icon: Icon,
     pub(crate) file: bool,
     pub(crate) parent: Vec<usize>,
+    /// A card of a fixed section (Quick access, This PC): shown in the bar's
+    /// order, never reordered here, by drag or by Shift+Alt with the arrows.
+    pub(crate) fixed: bool,
 }
 
 /// One favorites section on Home: the root links (no title of their own; the section
@@ -1293,7 +1296,7 @@ impl HomePage {
         ) else {
             return;
         };
-        if from.parent != target.parent {
+        if from.fixed || target.fixed || from.parent != target.parent {
             return;
         }
         let parent = target.parent.clone();
@@ -1330,7 +1333,16 @@ impl HomePage {
             icon: card.icon,
             file: card.file,
         };
-        let card_id = format!("home-quick-{}", path.display());
+        // The same folder can sit in two sections (Desktop in Quick access and in
+        // This PC): the group is part of the card's identity, or both cards are
+        // the picked one and both claim the keyboard cursor.
+        let group = card
+            .parent
+            .iter()
+            .map(usize::to_string)
+            .collect::<Vec<_>>()
+            .join(".");
+        let card_id = format!("home-quick-[{group}]-{}", path.display());
         let selected = self.selected_card.as_deref() == Some(card_id.as_str());
         let renaming = self
             .fav_rename
@@ -1644,11 +1656,14 @@ impl HomePage {
         }
         let spot = spot();
         // The picked one, or the first while nothing is.
-        let cursor = if self.has_pick() {
-            self.is_picked(&spot.spot)
-        } else {
-            self.spots.borrow().is_empty()
-        };
+        // One card is the cursor, even if the same card were drawn twice: two
+        // active descendants panic the accessibility tree.
+        let cursor = !self.spots.borrow().iter().any(|s| s.spot == spot.spot)
+            && if self.has_pick() {
+                self.is_picked(&spot.spot)
+            } else {
+                self.spots.borrow().is_empty()
+            };
         let home = cx.entity().downgrade();
         let target = spot.spot.clone();
         // Not where the card is drawn: one scrolled out of the page couldn't be opened.
@@ -1765,7 +1780,7 @@ impl HomePage {
         let Some(parent) = self
             .shown_cards()
             .into_iter()
-            .find(|card| card.path == path)
+            .find(|card| card.path == path && !card.fixed)
             .map(|card| card.parent)
         else {
             return;

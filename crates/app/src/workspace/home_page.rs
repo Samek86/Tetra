@@ -64,6 +64,7 @@ fn home_favorites(
                         icon: link.icon,
                         file: false,
                         parent: id.clone(),
+                        fixed: true,
                     })
                 })
                 .collect(),
@@ -71,7 +72,11 @@ fn home_favorites(
         });
     }
     out.extend(super::sidebar::home_favorites(places, cx));
-    out
+    // A folder in two sections (a Quick access pin that is also under This PC, a
+    // favorite that is a known folder, the derived known folders themselves)
+    // shows once, where it first sits: two cards of it would both claim the
+    // keyboard's ring and the accessibility tree's active descendant.
+    dedupe_groups(out, &mut std::collections::HashSet::new())
 }
 
 /// Every folder card in the sections, nested groups included, for their custom icons.
@@ -831,4 +836,31 @@ impl Workspace {
             .into_any_element();
         Some(super::title_bar::ContentLayout::new(title, caption, body))
     }
+}
+
+fn dedupe_groups(
+    groups: Vec<FavoriteGroup>,
+    seen: &mut std::collections::HashSet<String>,
+) -> Vec<FavoriteGroup> {
+    groups
+        .into_iter()
+        .filter_map(|mut group| {
+            let was_open = group.open;
+            group.items = group
+                .items
+                .into_iter()
+                .filter_map(|item| match item {
+                    FavoriteItem::Card(card) => seen
+                        .insert(arke_core::path::key(&card.path))
+                        .then_some(FavoriteItem::Card(card)),
+                    FavoriteItem::Group(nested) => dedupe_groups(vec![nested], seen)
+                        .pop()
+                        .map(FavoriteItem::Group),
+                })
+                .collect();
+            // A folded group keeps its heading, as in the tree; an open
+            // section left with nothing in it goes.
+            (!was_open || !group.items.is_empty()).then_some(group)
+        })
+        .collect()
 }

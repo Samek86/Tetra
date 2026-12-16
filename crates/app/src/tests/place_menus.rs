@@ -112,12 +112,17 @@ fn window(
         used: SystemTime::now(),
     }];
     let (ws, cx) = setup_workspace_with(cx, fs, shell, r"C:\work");
+    // The sidebar rows and tree below are the places column's, which the
+    // product hides when the tabs are on top; ask for it, as place_names does.
+    places_sidebar(cx);
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", |v| {
         loaded(r"C:\work")(v) && v.places.len() > 2
     });
     change(cx, |st| {
         st.favorites = Some(vec![PathBuf::from(r"C:\work")]);
+        // The tiles and Home read the one favorites tree, not the legacy list.
+        st.unify_favorites();
         st.net_places = vec![PathBuf::from(r"\\nas\docs")];
         st.pin_hint_seen = true;
     });

@@ -77,7 +77,11 @@ fn desc(node: &Node<'_>) -> String {
 /// The window as a screen reader is given it, without what says where the focus is: two
 /// readings differ only when something other than the focus changed.
 fn signature(cx: &mut VisualTestContext) -> String {
-    let mut json = Screen::read(cx).json().clone();
+    signature_of(&Screen::read(cx))
+}
+
+fn signature_of(screen: &Screen) -> String {
+    let mut json = screen.json().clone();
     if let Some(map) = json.as_object_mut() {
         map.remove("gpui_focus");
         map.remove("active_descendant_focus");
@@ -99,8 +103,7 @@ struct Heard {
 }
 
 impl Heard {
-    fn now(cx: &mut VisualTestContext) -> Self {
-        let screen = Screen::read(cx);
+    fn of(screen: &Screen, cx: &mut VisualTestContext) -> Self {
         let focus = screen.focused().map(|n| {
             let read = [
                 "label",
@@ -135,7 +138,6 @@ impl Heard {
             })
             .map(|n| (n.id(), n.label().to_owned()))
             .collect();
-        drop(screen);
         Self {
             focus,
             open,
@@ -323,23 +325,66 @@ fn on_a_file(ws: &Entity<Workspace>, cx: &mut VisualTestContext) {
 }
 
 /// The keyboard on the pane row's button named `name` (F6 from the list, then the arrows).
+/// A dialog's press check opens it in a fresh window per control, so the way there (how
+/// many F6, how many Right) is remembered and replayed, verified with one read; a read of
+/// the tree per step is the costly part.
 fn row_to(ws: &Entity<Workspace>, cx: &mut VisualTestContext, name: &str) {
+    use std::collections::HashMap;
+    use std::sync::OnceLock;
+    static WAY: OnceLock<parking_lot::Mutex<HashMap<String, (usize, usize)>>> = OnceLock::new();
+    let way = WAY.get_or_init(|| parking_lot::Mutex::new(HashMap::new()));
     on_a_file(ws, cx);
+    if let Some(&(f6, rights)) = way.lock().get(name) {
+        for _ in 0..f6 {
+            cx.simulate_keystrokes("f6");
+            cx.run_until_parked();
+        }
+        for _ in 0..rights {
+            cx.simulate_keystrokes("right");
+            cx.run_until_parked();
+        }
+        if Screen::read(cx)
+            .focused()
+            .is_some_and(|n| n.label() == name)
+        {
+            return;
+        }
+        // The row changed under the remembered way: start the arrows again from its
+        // first button and walk as below, without F6 leaving the row again.
+        if super::sidebar_keys::keyboard_stop(cx).starts_with("menu:") {
+            cx.simulate_keystrokes("home");
+            cx.run_until_parked();
+            for rights in 0..30 {
+                if Screen::read(cx)
+                    .focused()
+                    .is_some_and(|n| n.label() == name)
+                {
+                    way.lock().insert(name.to_owned(), (f6, rights));
+                    return;
+                }
+                cx.simulate_keystrokes("right");
+            }
+            panic!("the pane row has no {name} button");
+        }
+    }
     // F6 until the pane row, however many areas come before it (no sidebar tree when it is
     // collapsed).
+    let mut f6 = 0;
     for _ in 0..8 {
         cx.simulate_keystrokes("f6");
         cx.run_until_parked();
+        f6 += 1;
         let stop = super::sidebar_keys::keyboard_stop(cx);
         if stop.starts_with("menu:") {
             break;
         }
     }
-    for _ in 0..30 {
+    for rights in 0..30 {
         if Screen::read(cx)
             .focused()
             .is_some_and(|n| n.label() == name)
         {
+            way.lock().insert(name.to_owned(), (f6, rights));
             return;
         }
         cx.simulate_keystrokes("right");
@@ -848,6 +893,7 @@ fn check(surface: &Surface, cx: &mut TestAppContext, setup: Setup) -> Vec<String
 type Opened = (
     BTreeSet<accesskit::NodeId>,
     Vec<(String, Option<accesskit::NodeId>)>,
+    Option<String>,
 );
 
 /// Opens it and gives the dialog's ids and controls, or says it didn't open.
@@ -865,7 +911,8 @@ fn open_dialog(
         .into_iter()
         .map(|(n, within)| (desc(&n), within))
         .collect();
-    Ok((inside, controls))
+    let initial = screen.focused().map(|n| desc(&n));
+    Ok((inside, controls, initial))
 }
 
 /// Closes what is open over the window: Esc until no dialog or menu is left.
@@ -895,7 +942,7 @@ fn check_dialog(
     cx: &mut VisualTestContext,
 ) -> Vec<String> {
     let mut problems = Vec::new();
-    let (inside, controls) = match open_dialog(surface, ws, cx) {
+    let (inside, controls, _) = match open_dialog(surface, ws, cx) {
         Ok(found) => found,
         Err(e) => return vec![e],
     };
@@ -967,8 +1014,7 @@ fn check_dialog(
     for key in ["enter", "space"] {
         for target in &pressable {
             let (ws, cx) = fixture(&mut cx.cx);
-            let tabs = order.iter().position(|at| at == target);
-            let pressed = press_in(surface, &ws, cx, target, key, (tabs, controls.len()));
+            let pressed = press_in(surface, &ws, cx, target, key, (&order, controls.len()));
             close_all(cx);
             close_windows(&mut cx.cx);
             match pressed {
@@ -984,10 +1030,10 @@ fn check_dialog(
     problems
 }
 
-/// Opens the dialog, presses Tab `tabs` times (as many as it took to reach `target` the first
-/// time; Tab by Tab up to `stops` more when an earlier press moved it, as picking a sort moves
-/// the radio group's stop) and presses `key` on it: what that did ([`Pressed::Heard`] too when it
-/// isn't there: an earlier press changed a setting the dialog shows, as Icons in the view options
+/// Opens the dialog, tabs to `target` (by the recorded Tab order from wherever it opens this
+/// time — an earlier press may have moved its opening stop, as picking a sort does — then Tab
+/// by Tab when that lands elsewhere) and presses `key` on it: what that did
+/// ([`Pressed::Heard`] too when it isn't there: an earlier press changed a setting the dialog shows, as Icons in the view options
 /// does to the density's buttons; and when it is the choice made already, which a press leaves as
 /// it is and a screen reader reads as chosen).
 fn press_in(
@@ -996,32 +1042,45 @@ fn press_in(
     cx: &mut VisualTestContext,
     target: &str,
     key: &'static str,
-    (tabs, stops): (Option<usize>, usize),
+    (order, stops): (&[String], usize),
 ) -> Result<Pressed, String> {
-    let (_, controls) = open_dialog(surface, ws, cx)
+    let (_, controls, initial) = open_dialog(surface, ws, cx)
         .map_err(|problem| format!("{problem} again to press {target}"))?;
     if !controls.iter().any(|(d, _)| d == target) {
         return Ok(Pressed::Heard);
     }
-    for _ in 0..tabs.unwrap_or(0) {
-        cx.simulate_keystrokes("tab");
-        cx.run_until_parked();
+    // Tab straight there by the recorded order: a read of the tree per Tab is what made
+    // the sort flyout's 29 choices, each in a fresh window for Enter and for Space, run
+    // past the CI timeout. The cycle is the order up to where it first repeats its start.
+    let cycle = order
+        .get(1..)
+        .and_then(|rest| rest.iter().position(|at| Some(at) == order.first()))
+        .map_or(order.len(), |at| at + 1);
+    let at = |what: &str| order[..cycle].iter().position(|d| d == what);
+    if let (Some(from), Some(to)) = (initial.as_deref().and_then(at), at(target)) {
+        for _ in 0..(to + cycle - from) % cycle {
+            cx.simulate_keystrokes("tab");
+            cx.run_until_parked();
+        }
     }
-    // Past it when the stops moved, and a flyout's Tab doesn't wrap: back with Shift+Tab.
+    // Past it when the stops moved: on with Tab, then back with Shift+Tab.
     let forward = std::iter::repeat_n("tab", stops + 4);
     for step in forward.chain(std::iter::repeat_n("shift-tab", 2 * stops + 8)) {
-        if focus_now(cx).is_some_and(|f| f.1 == target) {
-            let chosen = Screen::read(cx)
+        let screen = Screen::read(cx);
+        if screen.focused().is_some_and(|n| desc(&n) == target) {
+            let chosen = screen
                 .focused()
                 .is_some_and(|n| n.role() == "RadioButton" && n.toggled() == Some("True"));
             if chosen {
                 return Ok(Pressed::Heard);
             }
-            let before = (signature(cx), Heard::now(cx));
+            let before = (signature_of(&screen), Heard::of(&screen, cx));
+            drop(screen);
             press(cx, key);
-            return Ok(if before.1.changed(&Heard::now(cx)) {
+            let screen = Screen::read(cx);
+            return Ok(if before.1.changed(&Heard::of(&screen, cx)) {
                 Pressed::Heard
-            } else if signature(cx) != before.0 {
+            } else if signature_of(&screen) != before.0 {
                 Pressed::Silent
             } else {
                 Pressed::Nothing

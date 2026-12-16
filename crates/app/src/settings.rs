@@ -2433,19 +2433,28 @@ impl Settings {
         // in the tree is the user's (added, or kept in a group) and merges as
         // before, which only fills in a name it lacks.
         let quick_access = self.quick_access_seen.clone().unwrap_or_default();
+        // Keyed sets, not a scan per path: a file can carry thousands of old
+        // favorites, and comparing each against all the others is quadratic.
+        // `path::same` is key equality, so the sets decide the same.
+        let file_keys: std::collections::HashSet<String> = files
+            .iter()
+            .map(|file| arke_core::path::key(file))
+            .collect();
+        let quick_keys: std::collections::HashSet<String> = quick_access
+            .iter()
+            .map(|pinned| arke_core::path::key(pinned))
+            .collect();
         let mut legacy: Vec<PathBuf> = Vec::new();
+        let mut legacy_keys: std::collections::HashSet<String> = std::collections::HashSet::new();
         for path in self.favorites.iter().flatten().chain(&self.pinned) {
-            if files.iter().any(|file| arke_core::path::same(file, path)) {
+            let key = arke_core::path::key(path);
+            if file_keys.contains(&key) {
                 continue;
             }
-            if quick_access
-                .iter()
-                .any(|pinned| arke_core::path::same(pinned, path))
-                && !self.in_tree(path)
-            {
+            if quick_keys.contains(&key) && !self.in_tree(path) {
                 continue;
             }
-            if !legacy.iter().any(|have| arke_core::path::same(have, path)) {
+            if legacy_keys.insert(key) {
                 legacy.push(path.clone());
             }
         }
@@ -3173,6 +3182,10 @@ fn decode(bytes: &[u8]) -> serde_json::Result<Settings> {
     // are written as it understands them: a later version's migration must not change what an
     // existing key means, only move it to a new key.
     settings.version = settings.version.max(SETTINGS_VERSION);
+    // Bound first, so the merge below never works on more than the caps allow
+    // (a corrupt file's thousands of old favorites made it quadratic), and
+    // again after, for what the merge itself added.
+    settings.cap_collections();
     // Whatever the file's version, the old favorites keys merge into the one tree:
     // a downgrade may have edited them alone, and saving mirrors the tree back over
     // them, which would otherwise drop a favorite only they held.
@@ -4330,24 +4343,29 @@ mod tests {
     #[test]
     fn migration_to_4_wraps_old_favorites_in_one_group() {
         let read = |json: &[u8]| parse_settings(json, Path::new("settings.json")).unwrap();
+        // The name is stored under the path's key, whose form is the system's own.
+        let work_key = crate::place_names::key(Path::new("/work")).replace('\\', "\\\\");
         let old = read(
-            br#"{
-                "version": 3,
-                "favorites": ["C:\\Users\\u\\Desktop"],
-                "pinned": ["D:\\work", "C:\\Users\\u\\Desktop"],
-                "favorite_names": {"d:\\work": "Work"}
-            }"#,
+            format!(
+                r#"{{
+                    "version": 3,
+                    "favorites": ["/home/u/Desktop"],
+                    "pinned": ["/work", "/home/u/Desktop"],
+                    "favorite_names": {{"{work_key}": "Work"}}
+                }}"#
+            )
+            .as_bytes(),
         );
         let tree = old.bookmarks.as_ref().expect("migrated");
         let paths: Vec<&str> = tree.iter().map(|n| n.path.as_str()).collect();
-        assert_eq!(paths, [r"C:\Users\u\Desktop", r"D:\work"]);
+        assert_eq!(paths, ["/home/u/Desktop", "/work"]);
         assert!(tree.iter().all(|n| !n.is_group()));
         assert_eq!(tree[1].name, "Work");
         assert_eq!(
             old.favorites,
             Some(vec![
-                PathBuf::from(r"C:\Users\u\Desktop"),
-                PathBuf::from(r"D:\work")
+                PathBuf::from("/home/u/Desktop"),
+                PathBuf::from("/work")
             ]),
             "the old keys mirror the root links"
         );

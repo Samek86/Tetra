@@ -727,6 +727,8 @@ fn an_item_is_read_as_its_view_shows_it(cx: &mut TestAppContext) {
     let (view, cx) = setup(cx, fs, Arc::default(), r"C:\read");
     wait_until(cx, &view, "load", loaded(r"C:\read"));
     app_wide_columns(cx);
+    // The Type column starts hidden; this reads it among the columns shown.
+    change_settings(cx, |st| st.show_type = true);
     let read = |cx: &mut VisualTestContext| -> Vec<String> {
         screen::connect(cx);
         let mut rows = screen::Screen::read(cx).labels("ListBoxOption");

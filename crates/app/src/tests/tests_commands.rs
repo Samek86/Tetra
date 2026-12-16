@@ -167,6 +167,16 @@ fn every_command_is_named_in_every_language() {
 fn a_web_address_in_the_palette_opens_in_the_browser(cx: &mut TestAppContext) {
     let (ws, cx) = start(cx);
     let tabs = ws.read_with(cx, |ws, _| ws.tab_views().count());
+    // Ctrl+T set to the Go to folder box (a new tab opens Home by default, which has no
+    // address box to type the web address into).
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| st.new_tab = crate::settings::NewTabAction::GoToFolder,
+                cx,
+            );
+        });
+    });
     cx.simulate_keystrokes("ctrl-t");
     cx.run_until_parked();
     cx.simulate_input("https://example.com/a?b=1");

@@ -1527,25 +1527,10 @@ impl Explorer {
             .show_checkboxes
             .then(|| self.item_checkbox(ix, is_selected, cx));
         self.row_shell(ix, is_selected, is_cursor, focused, cx)
+            // Read as its columns show it (#1687): location, modified, size, and
+            // the tags when that column is on.
             .a11y_item(ix, is_selected, cursor == Some(ix), || {
-                let modified = entry.modified.map(|t| self.services.shell.format_time(t));
-                let content = hit
-                    .snippet
-                    .as_deref()
-                    .map(|line| t!("search.content_match", line = line).into_owned());
-                let tags = self
-                    .tag_snap
-                    .of_path(&root.join(hit.rel.as_ref()).to_string_lossy())
-                    .map_or_else(String::new, |chips| super::super::tags_column::joined(&chips));
-                crate::a11y::item_label(
-                    &name,
-                    &[
-                        content.as_deref().unwrap_or_default(),
-                        location.as_str(),
-                        modified.as_deref().unwrap_or_default(),
-                        tags.as_str(),
-                    ],
-                )
+                self.row_a11y_label(&name, entry, Some((hit, &location)))
             })
             .map(|row| decor.dress(row))
             // The Name column, as wide as the header's. A content match shows its line

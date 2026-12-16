@@ -747,13 +747,17 @@ fn a_folder_shows_the_name_its_desktop_ini_gives(cx: &mut TestAppContext) {
             .filter(|n| role(n) == "ListBoxOption")
             .map(|n| label(n).to_owned())
             .collect();
-        if rows.iter().any(|r| r.starts_with("Dokumente,")) || Instant::now() > deadline {
+        // The name alone, or followed by the columns shown (the Type column starts
+        // hidden, and a folder has no size or date here, so it can be alone).
+        let named = |r: &String, name: &str| r == name || r.starts_with(&format!("{name},"));
+        if rows.iter().any(|r| named(r, "Dokumente")) || Instant::now() > deadline {
             break rows;
         }
         std::thread::sleep(Duration::from_millis(5));
     };
-    assert!(rows.iter().any(|r| r.starts_with("Dokumente,")), "{rows:?}");
-    assert!(rows.iter().any(|r| r.starts_with("Plain,")), "{rows:?}");
+    let named = |r: &String, name: &str| r == name || r.starts_with(&format!("{name},"));
+    assert!(rows.iter().any(|r| named(r, "Dokumente")), "{rows:?}");
+    assert!(rows.iter().any(|r| named(r, "Plain")), "{rows:?}");
     assert!(!rows.iter().any(|r| r.starts_with("Not read")), "{rows:?}");
 }
 
@@ -1516,11 +1520,17 @@ fn home_cards_are_named_and_read_as_the_keyboard_moves(cx: &mut TestAppContext) 
     let home = tree(cx);
     assert_eq!(unnamed(&home), Vec::<String>::new(), "Home");
     let link = |t: &Value, name: &str| nodes(t).any(|n| role(n) == "Button" && label(n) == name);
+    assert!(link(&home, "Desktop"), "the fixed This PC card");
     assert!(link(&home, "w"), "the favorite's card");
     assert!(link(&home, "Local Disk (C:)"), "the drive's card");
 
-    // The first key brings the ring up on the first card.
+    // The first key brings the ring up on the first card: Desktop, ahead of
+    // the favorite. Right walks the fixed cards (the drive, the Recycle Bin)
+    // to the favorite; Down from there is the drives section.
     cx.simulate_keystrokes("home");
+    let t = tree(cx);
+    assert_eq!(focused(&t), ("Button".to_owned(), "Desktop".to_owned()));
+    cx.simulate_keystrokes("right right right");
     let t = tree(cx);
     assert_eq!(focused(&t), ("Button".to_owned(), "w".to_owned()));
     cx.simulate_keystrokes("down");
@@ -2036,7 +2046,9 @@ fn the_view_options_flyout_works_from_the_keyboard(cx: &mut TestAppContext) {
     assert_eq!(region, "list", "it stays in the list");
 }
 
-/// The favorites on Home are `C:\w`, Home is shown and the keyboard is on its first card.
+/// The favorites on Home are `C:\w`, Home is shown and the keyboard is on that
+/// favorite's card, past the fixed This PC cards (Desktop, the drive, the
+/// Recycle Bin) that come first.
 fn home_on_the_first_card(cx: &mut VisualTestContext) {
     cx.update(|_, cx| {
         crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
@@ -2050,7 +2062,7 @@ fn home_on_the_first_card(cx: &mut VisualTestContext) {
         });
     });
     open_home(cx, false);
-    cx.simulate_keystrokes("home");
+    cx.simulate_keystrokes("home right right right");
     assert_eq!(focused(&tree(cx)), ("Button".to_owned(), "w".to_owned()));
 }
 
@@ -2195,7 +2207,7 @@ fn a_favorite_on_home_is_renamed_with_the_sidebar_collapsed(cx: &mut TestAppCont
     assert_ne!(role(gpui_focused(&t)), "", "the keyboard is somewhere");
 
     // F2 on the card: the same box.
-    cx.simulate_keystrokes("home f2");
+    cx.simulate_keystrokes("home right right right f2");
     cx.run_until_parked();
     assert_eq!(focused(&tree(cx)), ("TextInput".to_owned(), rename.clone()));
     cx.simulate_keystrokes("escape");
@@ -2212,7 +2224,7 @@ fn a_favorite_on_home_is_renamed_with_the_sidebar_collapsed(cx: &mut TestAppCont
         });
     });
     cx.run_until_parked();
-    cx.simulate_keystrokes("home f2");
+    cx.simulate_keystrokes("home right right right f2");
     cx.run_until_parked();
     assert_eq!(
         focused(&tree(cx)),

@@ -771,6 +771,14 @@ fn ctrl_n_on_a_server_folder_opens_a_window_without_it(cx: &mut TestAppContext) 
     let (ws, cx) = setup_workspace(cx, server_fs(&["a.txt"]), SERVER);
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(SERVER));
+    // One window is the default now (Ctrl+N makes a tab there); this is about the
+    // window Ctrl+N opens when several are allowed.
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(|st| st.single_window = false, cx);
+        });
+    });
+    cx.run_until_parked();
     // Nothing left over from other tests on this thread.
     crate::instance::take_new_windows();
     cx.dispatch_action(crate::workspace::NewWindow);

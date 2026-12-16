@@ -1703,6 +1703,11 @@ mod tests {
     fn places_others_can_change_are_refused() {
         use std::os::unix::fs::PermissionsExt;
         let me = current_uid();
+        // As root every file here is root's, which everyone may trust: the "someone else"
+        // cases below only exist for a user who isn't root (CI's).
+        if me == 0 {
+            return;
+        }
         let trust = Trust::of(me);
         let tmp = tempfile::tempdir().unwrap();
         fs::set_permissions(tmp.path(), fs::Permissions::from_mode(0o700)).unwrap();
@@ -1907,6 +1912,11 @@ mod tests {
     fn only_a_program_nobody_else_can_change_is_run_as_root() {
         use std::os::unix::fs::PermissionsExt;
         let me = current_uid();
+        // As root every file here is root's, which everyone may trust: the "someone else"
+        // cases below only exist for a user who isn't root (CI's).
+        if me == 0 {
+            return;
+        }
         let tmp = tempfile::tempdir().unwrap();
         fs::set_permissions(tmp.path(), fs::Permissions::from_mode(0o700)).unwrap();
         let program = tmp.path().join("tetra");
@@ -1948,6 +1958,11 @@ mod tests {
     /// go. (Tests can't make another user's file, so the requester is someone else here.)
     #[test]
     fn items_of_other_users_are_not_copied_or_moved() {
+        // As root the file below is root's, which goes for anyone: this only exists for a
+        // user who isn't root (CI's).
+        if current_uid() == 0 {
+            return;
+        }
         let tmp = tempfile::tempdir().unwrap();
         let file = tmp.path().join("bobs.txt");
         fs::write(&file, b"x").unwrap();

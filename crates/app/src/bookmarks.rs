@@ -830,21 +830,24 @@ pub(crate) fn loose_folders(tree: &[Bookmark]) -> Vec<PathBuf> {
 /// is filled in), a folder only in the auto-made "Previous favorites" group comes back to
 /// the root, and any other old favorite is appended at the root. Nothing is duplicated.
 pub(crate) fn unify_legacy(tree: &mut Vec<Bookmark>, legacy: &[PathBuf], names: &Names) {
+    // `same_path` as a key, so each lookup below is one map probe instead of a
+    // scan of the tree: a settings file can carry thousands of both, and the
+    // scans made reading it quadratic.
+    let legacy_keys: std::collections::HashSet<String> = legacy
+        .iter()
+        .map(|path| unify_path_key(&path.to_string_lossy()))
+        .collect();
     // Take the old favorites out of the auto-made group first, keeping their nodes (and
     // any name or extra keys they carry); what else the user put in it stays.
-    let mut rescued: Vec<Bookmark> = Vec::new();
+    let mut rescued: Vec<Option<Bookmark>> = Vec::new();
     if let Some(at) = tree
         .iter()
         .position(|node| node.is_group() && PREVIOUS_FAVORITES.contains(&node.name.trim()))
     {
         let mut kept = Vec::new();
         for child in std::mem::take(&mut tree[at].children) {
-            if !child.is_group()
-                && legacy
-                    .iter()
-                    .any(|path| same_path(&child.path, &path.to_string_lossy()))
-            {
-                rescued.push(child);
+            if !child.is_group() && legacy_keys.contains(&unify_path_key(&child.path)) {
+                rescued.push(Some(child));
             } else {
                 kept.push(child);
             }
@@ -854,19 +857,44 @@ pub(crate) fn unify_legacy(tree: &mut Vec<Bookmark>, legacy: &[PathBuf], names: 
             tree.remove(at);
         }
     }
+    // Where each link already in the tree sits, first one winning, as
+    // `find_id` finds it; kept current as links are appended below.
+    let mut in_tree: std::collections::HashMap<String, Vec<usize>> =
+        std::collections::HashMap::new();
+    index_links(tree, &[], &mut in_tree);
+    let mut rescued_at: std::collections::HashMap<String, std::collections::VecDeque<usize>> =
+        std::collections::HashMap::new();
+    for (at, node) in rescued.iter().enumerate() {
+        if let Some(node) = node {
+            rescued_at
+                .entry(unify_path_key(&node.path))
+                .or_default()
+                .push_back(at);
+        }
+    }
     for path in legacy {
         let text = path.to_string_lossy();
-        if let Some(at) = rescued.iter().position(|node| same_path(&node.path, &text)) {
-            let mut node = rescued.remove(at);
+        let key = unify_path_key(&text);
+        if let Some(at) = rescued_at
+            .get_mut(&key)
+            .and_then(std::collections::VecDeque::pop_front)
+            && let Some(mut node) = rescued[at].take()
+        {
             if node.name.trim().is_empty()
                 && let Some(name) = place_names::shown_name(names, path)
             {
                 node.name = name;
             }
+            if !node.path.is_empty() && !node.launches() {
+                in_tree.entry(key).or_insert_with(|| vec![tree.len()]);
+            }
             tree.push(node);
             continue;
         }
-        if let Some(id) = find_id(tree, &text) {
+        if let Some(id) = (!key.is_empty())
+            .then(|| in_tree.get(&key).cloned())
+            .flatten()
+        {
             if let Some(node) = node_mut(tree, &id)
                 && node.name.trim().is_empty()
                 && let Some(name) = place_names::shown_name(names, path)
@@ -874,13 +902,18 @@ pub(crate) fn unify_legacy(tree: &mut Vec<Bookmark>, legacy: &[PathBuf], names: 
                 node.name = name;
             }
         } else {
-            let name = place_names::shown_name(names, path).unwrap_or_default();
-            add_named(tree, &text, &name, false);
+            // As `add_named`: a blank path is refused, the rest appended.
+            let tidy = tidy_path(&text);
+            if !tidy.is_empty() {
+                let name = place_names::shown_name(names, path).unwrap_or_default();
+                in_tree.insert(key, vec![tree.len()]);
+                tree.push(Bookmark::leaf(&tidy, name.trim(), false));
+            }
         }
     }
     // Rescued links the legacy list no longer names (removed there since) go back to the
     // root rather than being lost.
-    tree.extend(rescued);
+    tree.extend(rescued.into_iter().flatten());
 }
 
 /// Moves the leaf at `id` to card `to` among its parent's leaf cards (folder and file
@@ -959,6 +992,29 @@ pub(crate) fn group_children<'a>(tree: &'a [Bookmark], parent: &[usize]) -> Opti
     }
     let node = node_ref(tree, parent)?;
     node.is_group().then_some(node.children.as_slice())
+}
+
+fn index_links(
+    nodes: &[Bookmark],
+    prefix: &[usize],
+    out: &mut std::collections::HashMap<String, Vec<usize>>,
+) {
+    for (index, node) in nodes.iter().enumerate() {
+        let mut id = prefix.to_vec();
+        id.push(index);
+        if !node.path.is_empty() && !node.launches() {
+            out.entry(unify_path_key(&node.path))
+                .or_insert_with(|| id.clone());
+        }
+        if node.is_group() {
+            index_links(&node.children, &id, out);
+        }
+    }
+}
+
+/// `same_path` as a key for the unify merge's map probes.
+fn unify_path_key(path: &str) -> String {
+    tidy_path(path).to_ascii_lowercase()
 }
 
 #[cfg(test)]

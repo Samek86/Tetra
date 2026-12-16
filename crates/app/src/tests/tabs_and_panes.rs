@@ -127,6 +127,14 @@ fn the_menu_of_several_folders_opens_them_all(cx: &mut TestAppContext) {
     let (ws, cx) = setup_workspace(cx, fs, r"C:\t");
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\t"));
+    // Several windows are allowed here: with the default one window, "Open in new window"
+    // opens tabs instead, so no new windows would be recorded below.
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |store, cx| {
+            store.settings.single_window = false;
+            store.mark_loaded(cx);
+        });
+    });
     let rows = [t!("menu.open_in_new_tab"), t!("menu.open_new_window")].map(String::from);
     let menu_on = |cx: &mut VisualTestContext, names: &[&str]| {
         let row = view.update(cx, |v, _| {
