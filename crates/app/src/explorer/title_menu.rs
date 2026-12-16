@@ -864,8 +864,7 @@ impl Explorer {
             TitleCmd::Rename => picked == 1,
             TitleCmd::Sort => self.model.is_some() && !self.search.mode,
             TitleCmd::View | TitleCmd::Preview => self.model.is_some() || self.search.mode,
-            TitleCmd::Sync => self.pane.is_pair,
-            TitleCmd::Compare => self.pane.is_pair,
+            TitleCmd::Sync | TitleCmd::Compare => self.pane.is_pair,
             TitleCmd::SplitRight | TitleCmd::SplitBelow => self.pane.can_split,
             TitleCmd::CopyPath
             | TitleCmd::Properties
