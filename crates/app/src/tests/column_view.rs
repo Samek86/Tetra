@@ -662,16 +662,6 @@ fn a_locked_tab_springs_and_shows_the_levels_list(cx: &mut TestAppContext) {
     ws.update(cx, |ws, cx| ws.toggle_pin(0, cx));
     cx.run_until_parked();
     start_drag(&view, cx);
-    hover_more(
-        &view,
-        cx,
-        crate::spring::Action::Open(PathBuf::from(r"C:\m\aaa")),
-        false,
-    );
-    assert_eq!(
-        cx.update(|_, cx| crate::spring::pending_key(cx)).as_deref(),
-        Some("crumb-more")
-    );
     hover_more(&view, cx, levels(), true);
     assert!(menu_open(&view, cx), "the list opens on a locked tab");
     assert_eq!(

@@ -27,13 +27,12 @@ pub(super) struct CompareState {
 impl Workspace {
     // --- Synchronized browsing ---
 
-    /// Turns synchronized browsing on or off. Not in a pinned tab: its panes keep their folders,
-    /// so there would be nothing to repeat.
+    /// Turns synchronized browsing on or off.
     pub(super) fn toggle_sync(&mut self, tab_ix: usize, cx: &mut Context<Self>) {
         if let Some(tab) = self
             .tabs
             .get_mut(tab_ix)
-            .filter(|t| t.is_pair() && !t.pinned)
+            .filter(|t| t.is_pair())
         {
             tab.synced = !tab.synced;
             // Start from where both panes are now.
@@ -79,7 +78,7 @@ impl Workspace {
             }
             cx.notify();
         }
-        if !tab.synced || tab.pinned || !tab.is_pair() || pane_ix != tab.active_pane {
+        if !tab.synced || !tab.is_pair() || pane_ix != tab.active_pane {
             return;
         }
         let Some(step) = old.and_then(|old| path_move(&old, path)) else {

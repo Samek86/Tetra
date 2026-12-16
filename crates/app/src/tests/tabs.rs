@@ -3447,6 +3447,7 @@ fn both_sides_of_a_locked_split_tab_go_anywhere(cx: &mut TestAppContext) {
     wait_until(cx, &right, "in place", loaded(r"C:\home\downloads"));
     assert!(right.update(cx, |e, _| e.can_go(true)), "and back");
     // The sidebar opens in this side too.
+    places_sidebar(cx);
     favorite_tiles(cx, &[r"C:\home"]);
     click_tile(cx, "home", gpui::Modifiers::none());
     wait_until(cx, &right, "from the sidebar", loaded(r"C:\home"));
