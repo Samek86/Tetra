@@ -4,8 +4,8 @@ upstream 범위: `7db1aaf2..v0.13.2`(병합 커밋 제외, 오래된 순) 251개
 방법: 커밋 하나씩 검토 → `git cherry-pick -x`(또는 손으로 옮기고 upstream 해시를 적음) → Tetra 화면(제목줄, 즐겨찾기 바·별 버튼, 4칸 분할, 없앤 왼쪽 패널, 숨긴 펜, 툴바 편집기, 설정·About, 4/8/16 여백)에 맞춰 충돌을 하나하나 풀기.
 `.changeset/`·`CHANGELOG*` 변경은 모든 커밋에서 뺐다(Tetra는 자기 changeset을 쓴다).
 
-상태: 완료 138개, 미처리 113개 (2026-12-16 09:50 JST 기준, 인계로 중단 — docs/handoff.md 참고).
-결정별: 그대로 적용 93, Tetra에 맞게 수정 28, 건너뜀 16, 빈 변경 1.
+상태: 완료 205개, 미처리 46개 (2026-12-16, 묶음 B #185-251 완료 — port/arke-0132-b, #139-184는 별도 묶음).
+결정별: 그대로 적용 148, Tetra에 맞게 수정 36, 건너뜀 20, 빈 변경 1.
 
 | # | 커밋 | 제목 | 파일 | 상태 | 결정 | 이유·바꾼 점 |
 |---|---|---|---|---|---|---|
@@ -193,70 +193,70 @@ upstream 범위: `7db1aaf2..v0.13.2`(병합 커밋 제외, 오래된 순) 251개
 | 182 | 85462c11 | fix(ops): say what was deleted for good once Windows had asked | app/op_center.rs | 미처리 | - | 아직 검토하지 않음 |
 | 183 | 33e6f8a9 | fix(undo): Ctrl+Z on Home, the Recycle Bin page and in the sidebar | app/commands.rs, app/explorer/ops.rs, app/tests/recycle_bin.rs 외 1 | 미처리 | - | 아직 검토하지 않음 |
 | 184 | d91d0478 | fix(pages): show the covered pane's notices on every page | app/recycle_bin.rs, app/tests/recycle_bin.rs, app/workspace/pages.rs 외 2 | 미처리 | - | 아직 검토하지 않음 |
-| 185 | f8b1511e | test(linux): the installer refreshes an icon cache that is there | crates/platform/src/linux/desktop_entry.rs | 미처리 | - | 아직 검토하지 않음 |
-| 186 | 37c7413b | test(places): one unreadable sync root must not drop the list | app/cloud_places.rs, app/platform/windows.rs | 미처리 | - | 아직 검토하지 않음 |
-| 187 | 27092e33 | test(hotkey): Alt+Shift with punctuation as a global key (#1688) | app/commands.rs, crates/platform/src/hotkey.rs | 미처리 | - | 아직 검토하지 않음 |
-| 188 | 36c53de4 | fix(linux): refresh the icon cache after install.sh (#1704) | packaging/linux/install.sh | 미처리 | - | 아직 검토하지 않음 |
-| 189 | 21455481 | fix(hotkey): record Alt+Shift with punctuation as a global key (#1688) | crates/platform/src/hotkey.rs | 미처리 | - | 아직 검토하지 않음 |
-| 190 | b7f01d1b | fix(places): skip only the sync root that can't be read | app/cloud_places.rs | 미처리 | - | 아직 검토하지 않음 |
-| 191 | 2162da92 | test(source): wrappers must call through, RoutingFs included | app/tests/source_checks.rs | 미처리 | - | 아직 검토하지 않음 |
-| 192 | c88b5136 | test(remote): a local size walk goes through RoutingFs unchanged | crates/remote/src/routing.rs | 미처리 | - | 아직 검토하지 않음 |
-| 193 | 938e2e40 | test(core): a symlink to a folder is a folder on Linux | crates/core/src/entry.rs | 미처리 | - | 아직 검토하지 않음 |
-| 194 | 86cda067 | fix(remote): RoutingFs forwards the local folder size walk | crates/core/src/fs.rs, crates/remote/src/routing.rs | 미처리 | - | 아직 검토하지 않음 |
-| 195 | 11cfe1fa | fix(core): treat a symlink to a folder as a folder on Linux (#1703) | crates/core/src/entry.rs, crates/core/src/fs.rs, crates/core/src/link.rs | 미처리 | - | 아직 검토하지 않음 |
-| 196 | d65e21e8 | test(report): the issue address keeps errors and what surrounds them | app/workspace/report_page.rs | 미처리 | - | 아직 검토하지 않음 |
-| 197 | f2c7f3f6 | fix(report): put errors and their surroundings first in the address | app/workspace/report_page.rs | 미처리 | - | 아직 검토하지 않음 |
-| 198 | 57a8055a | test(list): a key no name matches plays the system's sound | app/remote_shell.rs, app/shell.rs, app/tests.rs 외 1 | 미처리 | - | 아직 검토하지 않음 |
-| 199 | 2ac7d530 | test(report): the page and the form say how to bring in the whole report | app/workspace/report_page.rs | 미처리 | - | 아직 검토하지 않음 |
-| 200 | a9da23bb | feat(list): a sound when no name matches what is typed (#1693) | app/explorer/list_ime.rs, app/explorer/selection.rs, app/platform/windows.rs 외 1 | 미처리 | - | 아직 검토하지 않음 |
-| 201 | 8c1f89a8 | fix(report): say how to bring the whole report into the GitHub form | .github/ISSUE_TEMPLATE/bug_report.yml, crates/app/locales/settings.yml, app/workspace/report_page.rs | 미처리 | - | 아직 검토하지 않음 |
-| 202 | ad9e996a | test(list): a name cut after its leading dash keeps the dash (#1345) | app/tests/listing.rs | 미처리 | - | 아직 검토하지 않음 |
-| 203 | cd7d4fa5 | test(release): the release notice should ask for a new problem report | app/workspace/report_page.rs | 미처리 | - | 아직 검토하지 않음 |
-| 204 | c4541462 | fix(release): ask for a new problem report if the issue still happens | .github/release-notice.sh | 미처리 | - | 아직 검토하지 않음 |
-| 205 | 49f7b872 | fix(list): keep the dash of a cut name that starts with one (#1345) | third_party/README.md, third_party/gpui-pre/src/text_system/line_wrapper.rs, third_party/patches/gpui-pre/0014-src-text-system-line-wrapper-rs.patch | 미처리 | - | 아직 검토하지 않음 |
-| 206 | 454506bd | test(photos): a picture on a server must not wait for a thumbnail | app/tests/remote.rs | 미처리 | - | 아직 검토하지 않음 |
-| 207 | 9e8de3c9 | fix(photos): pictures on a server show their icon, not a blank tile | app/explorer.rs | 미처리 | - | 아직 검토하지 않음 |
-| 208 | 3c4be9f3 | test(remote): Alt+Enter must open no Properties window on a server | app/tests/remote.rs | 미처리 | - | 아직 검토하지 않음 |
-| 209 | 4e9b8b4c | test(a11y): an item is read as its view shows it | app/tests/tests_columns.rs | 미처리 | - | 아직 검토하지 않음 |
-| 210 | b060c963 | fix(remote): Alt+Enter opens no Properties window on a server | app/explorer/selection.rs | 미처리 | - | 아직 검토하지 않음 |
-| 211 | af322ebf | test(remote): Ctrl+N must not open a window on a server folder | app/tests/remote.rs | 미처리 | - | 아직 검토하지 않음 |
-| 212 | f84944a5 | fix(remote): Ctrl+N on a server folder opens a plain new window | app/workspace/tabs.rs | 미처리 | - | 아직 검토하지 않음 |
-| 213 | 1bc6bd95 | test(remote): a change reaches the other pane on the same server folder | app/tests/remote.rs | 미처리 | - | 아직 검토하지 않음 |
-| 214 | 04736dd4 | test(ops): a failed operation should leave one line without names | app/explorer/ops.rs | 미처리 | - | 아직 검토하지 않음 |
-| 215 | ae11ce53 | fix(remote): a change in one pane reaches the other on the same folder | app/explorer/ops.rs, app/workspace/events.rs, app/workspace/sidebar.rs | 미처리 | - | 아직 검토하지 않음 |
-| 216 | bc836121 | fix(a11y): read what the view shows of an item (#1687) | app/explorer/details.rs, app/explorer/dimensions.rs, app/explorer/view/list.rs 외 2 | 미처리 | - | 아직 검토하지 않음 |
-| 217 | a3517892 | test(env): variables changed while Arke runs reach its children (#1568) | crates/platform/src/env_sync.rs, crates/platform/src/lib.rs | 미처리 | - | 아직 검토하지 않음 |
-| 218 | 2a2cc72f | test(sort): no created or dimensions sort on a server | app/explorer/menu/build.rs, app/explorer/sortopts.rs, app/explorer/toolbar.rs 외 1 | 미처리 | - | 아직 검토하지 않음 |
-| 219 | 6e799c70 | fix(sort): offer no created or dimensions sort on a server | app/explorer/details.rs, app/explorer/sortopts.rs | 미처리 | - | 아직 검토하지 않음 |
-| 220 | 42fc5046 | fix(ops): one log line per failed operation, with no names | app/explorer/ops.rs, app/op_center.rs, app/platform/sys.rs 외 3 | 미처리 | - | 아직 검토하지 않음 |
-| 221 | 2db9369b | fix(env): follow the system's environment variables live (#1568) | crates/platform/src/env_sync.rs, crates/platform/src/windows.rs, crates/platform/src/windows/devnotify.rs 외 1 | 미처리 | - | 아직 검토하지 않음 |
-| 222 | ac848999 | test(net): every is-it-on-the-network check must agree | crates/platform/src/windows/fast_copy.rs | 미처리 | - | 아직 검토하지 않음 |
-| 223 | 9b75b620 | refactor(net): core's network check reads paths through network_hint | crates/core/src/path.rs, crates/core/src/winfs.rs | 미처리 | - | 아직 검토하지 않음 |
-| 224 | df23f709 | refactor(net): the platform layer's network check uses network_hint | crates/platform/src/windows.rs | 미처리 | - | 아직 검토하지 않음 |
-| 225 | 573142d7 | refactor(net): fast copy's network check uses network_hint | crates/platform/src/windows/fast_copy.rs | 미처리 | - | 아직 검토하지 않음 |
-| 226 | b3c4796d | refactor(media): use core's is_unc instead of a copy | app/media.rs | 미처리 | - | 아직 검토하지 않음 |
-| 227 | 834a3c27 | test(sizes): a change deep inside a folder updates its row (#1349) | app/explorer.rs, app/explorer/sizes.rs, app/tests/folder_sizes.rs | 미처리 | - | 아직 검토하지 않음 |
-| 228 | 89064305 | feat(platform): read Windows version, libraries and scaling for reports | crates/platform/Cargo.toml, crates/platform/src/types.rs, crates/platform/src/windows.rs 외 1 | 미처리 | - | 아직 검토하지 않음 |
-| 229 | 1e5f6e09 | test(layout): the keyboard is always on something in the editor | app/tests/edit_layout.rs | 미처리 | - | 아직 검토하지 않음 |
-| 230 | 47f7c9a1 | fix(sizes): update a row's folder size when its contents change (#1349) | app/explorer/sizes.rs | 미처리 | - | 아직 검토하지 않음 |
-| 231 | 2097488a | test(report): the environment names the version, libraries and display | app/workspace/report_page/diagnostics.rs | 미처리 | - | 아직 검토하지 않음 |
-| 232 | 02f0e657 | fix(layout): keep the keyboard on an item of the editor (#1690) | crates/app/locales/workspace.yml, app/explorer/toolbar.rs, app/workspace/edit_layout.rs 외 4 | 미처리 | - | 아직 검토하지 않음 |
-| 233 | 61f044e4 | test(menu): a packaged command lists nested submenus (#1691) | crates/platform/src/windows/menu/one.rs | 미처리 | - | 아직 검토하지 않음 |
-| 234 | e15a1536 | docs: typing in the list makes a sound when no name matches | docs/keyboard.md | 미처리 | - | 아직 검토하지 않음 |
-| 235 | 0b3a22d6 | fix(report): add version, libraries, crash, menus and scaling | app/platform/sys.rs, app/platform/unported/sys.rs, app/shell_host.rs 외 3 | 미처리 | - | 아직 검토하지 않음 |
-| 236 | a2467004 | fix(menu): list nested submenus of a packaged command (#1691) | crates/platform/src/windows/menu/one.rs | 미처리 | - | 아직 검토하지 않음 |
-| 237 | f9ed2e9d | test(report): use neutral library names | app/workspace/report_page/diagnostics.rs | 미처리 | - | 아직 검토하지 않음 |
-| 238 | bd3d7f57 | fix(ops): keep no cell guard open while asking for a drive type | app/explorer/ops.rs | 미처리 | - | 아직 검토하지 않음 |
-| 239 | 5fb87d9d | fix(menu): stay open when an extension's window flashes by (#1707) | app/explorer/menu/keys.rs, app/explorer/menu/render.rs, app/tests/popup_menus.rs 외 4 | 미처리 | - | 아직 검토하지 않음 |
-| 240 | bd988ede | fix(cloud): show the cloud on folders holding online-only files | app/explorer.rs, app/explorer/cloud.rs, app/explorer/events.rs 외 7 | 미처리 | - | 아직 검토하지 않음 |
-| 241 | cb3b0f9e | test(remote): delete in the left pane itself | app/commands.rs, app/explorer/ops.rs, app/explorer/sortopts.rs 외 16 | 미처리 | - | 아직 검토하지 않음 |
-| 242 | d96d1ab4 | fix(sizes): tell the lists that show a size, not every window | app/explorer.rs, app/explorer/sizes.rs, app/redraw.rs 외 2 | 미처리 | - | 아직 검토하지 않음 |
-| 243 | dd1e8d57 | fix(menu): ask a packaged command for its state before its flags (#1691) | crates/platform/src/windows/menu/one.rs | 미처리 | - | 아직 검토하지 않음 |
-| 244 | ae928743 | chore(media): an import only Windows uses | app/media.rs | 미처리 | - | 아직 검토하지 않음 |
-| 245 | 7e78cb6b | fix(report): leave out Windows' own libraries that name no company | crates/platform/src/windows/system_report.rs | 미처리 | - | 아직 검토하지 않음 |
-| 246 | 9c37a713 | fix(eject): let Windows finish a writable disc first (#1678) | crates/platform/src/windows/eject.rs, crates/platform/src/windows/system_report.rs | 미처리 | - | 아직 검토하지 않음 |
-| 247 | 8e7a4a33 | feat(menu): open several selected folders in tabs or windows | app/explorer/menu/build.rs, app/explorer/menu/commands.rs, app/explorer/selection.rs 외 3 | 미처리 | - | 아직 검토하지 않음 |
-| 248 | f5b1bf39 | ci: keep the most requested features issue up to date (#1717) | .github/close-stale.mjs, .github/top-requests.mjs, .github/top-requests.test.mjs 외 3 | 미처리 | - | 아직 검토하지 않음 |
-| 249 | 98cfb14d | fix(installer): bring the old version back when an update fails (#1723) | app/tests/quiet_update.rs, app/tests/source_checks.rs, app/update.rs 외 3 | 미처리 | - | 아직 검토하지 않음 |
-| 250 | 7515bf9d | fix(installer): update around programs still running from Arke (#1739) | app/update.rs, installer/arke.iss | 미처리 | - | 아직 검토하지 않음 |
-| 251 | a92bcf74 | chore(release): 0.13.2 | CHANGELOG.md, CHANGELOG.zh-CN.md, CHANGELOG.zh-TW.md 외 2 | 미처리 | - | 아직 검토하지 않음 |
+| 185 | f8b1511e | test(linux): the installer refreshes an icon cache that is there | crates/platform/src/linux/desktop_entry.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 186 | 37c7413b | test(places): one unreadable sync root must not drop the list | app/cloud_places.rs, app/platform/windows.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 187 | 27092e33 | test(hotkey): Alt+Shift with punctuation as a global key (#1688) | app/commands.rs, crates/platform/src/hotkey.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 188 | 36c53de4 | fix(linux): refresh the icon cache after install.sh (#1704) | packaging/linux/install.sh | 완료 | Tetra에 맞게 수정 | install.sh 충돌 해결, Tetra 표기 유지하고 refresh_icon_cache 적용 (묶음 B, #139-184 미반영 브랜치) |
+| 189 | 21455481 | fix(hotkey): record Alt+Shift with punctuation as a global key (#1688) | crates/platform/src/hotkey.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 190 | b7f01d1b | fix(places): skip only the sync root that can't be read | app/cloud_places.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 191 | 2162da92 | test(source): wrappers must call through, RoutingFs included | app/tests/source_checks.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 192 | c88b5136 | test(remote): a local size walk goes through RoutingFs unchanged | crates/remote/src/routing.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 193 | 938e2e40 | test(core): a symlink to a folder is a folder on Linux | crates/core/src/entry.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 194 | 86cda067 | fix(remote): RoutingFs forwards the local folder size walk | crates/core/src/fs.rs, crates/remote/src/routing.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 195 | 11cfe1fa | fix(core): treat a symlink to a folder as a folder on Linux (#1703) | crates/core/src/entry.rs, crates/core/src/fs.rs, crates/core/src/link.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 196 | d65e21e8 | test(report): the issue address keeps errors and what surrounds them | app/workspace/report_page.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 197 | f2c7f3f6 | fix(report): put errors and their surroundings first in the address | app/workspace/report_page.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 198 | 57a8055a | test(list): a key no name matches plays the system's sound | app/remote_shell.rs, app/shell.rs, app/tests.rs 외 1 | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 199 | 2ac7d530 | test(report): the page and the form say how to bring in the whole report | app/workspace/report_page.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 200 | a9da23bb | feat(list): a sound when no name matches what is typed (#1693) | app/explorer/list_ime.rs, app/explorer/selection.rs, app/platform/windows.rs 외 1 | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 201 | 8c1f89a8 | fix(report): say how to bring the whole report into the GitHub form | .github/ISSUE_TEMPLATE/bug_report.yml, crates/app/locales/settings.yml, app/workspace/report_page.rs | 완료 | Tetra에 맞게 수정 | bug_report.yml 충돌 해결, Tetra 표기 유지 (묶음 B, #139-184 미반영 브랜치) |
+| 202 | ad9e996a | test(list): a name cut after its leading dash keeps the dash (#1345) | app/tests/listing.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 203 | cd7d4fa5 | test(release): the release notice should ask for a new problem report | app/workspace/report_page.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 204 | c4541462 | fix(release): ask for a new problem report if the issue still happens | .github/release-notice.sh | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 205 | 49f7b872 | fix(list): keep the dash of a cut name that starts with one (#1345) | third_party/README.md, third_party/gpui-pre/src/text_system/line_wrapper.rs, third_party/patches/gpui-pre/0014-src-text-system-line-wrapper-rs.patch | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 206 | 454506bd | test(photos): a picture on a server must not wait for a thumbnail | app/tests/remote.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 207 | 9e8de3c9 | fix(photos): pictures on a server show their icon, not a blank tile | app/explorer.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 208 | 3c4be9f3 | test(remote): Alt+Enter must open no Properties window on a server | app/tests/remote.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 209 | 4e9b8b4c | test(a11y): an item is read as its view shows it | app/tests/tests_columns.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 210 | b060c963 | fix(remote): Alt+Enter opens no Properties window on a server | app/explorer/selection.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 211 | af322ebf | test(remote): Ctrl+N must not open a window on a server folder | app/tests/remote.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 212 | f84944a5 | fix(remote): Ctrl+N on a server folder opens a plain new window | app/workspace/tabs.rs | 완료 | Tetra에 맞게 수정 | single_window(새 탭) 유지, 다중 창 경로에만 서버 폴더 규칙 적용 (묶음 B, #139-184 미반영 브랜치) |
+| 213 | 1bc6bd95 | test(remote): a change reaches the other pane on the same server folder | app/tests/remote.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 214 | 04736dd4 | test(ops): a failed operation should leave one line without names | app/explorer/ops.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 215 | ae11ce53 | fix(remote): a change in one pane reaches the other on the same folder | app/explorer/ops.rs, app/workspace/events.rs, app/workspace/sidebar.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 216 | bc836121 | fix(a11y): read what the view shows of an item (#1687) | app/explorer/details.rs, app/explorer/dimensions.rs, app/explorer/view/list.rs 외 2 | 완료 | Tetra에 맞게 수정 | Tetra Tags 열 유지, hit_size 없는 검색 행은 폴더 크기 빈칸, search_row shell 인자 제거 (묶음 B, #139-184 미반영 브랜치) |
+| 217 | a3517892 | test(env): variables changed while Arke runs reach its children (#1568) | crates/platform/src/env_sync.rs, crates/platform/src/lib.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 218 | 2a2cc72f | test(sort): no created or dimensions sort on a server | app/explorer/menu/build.rs, app/explorer/sortopts.rs, app/explorer/toolbar.rs 외 1 | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 219 | 6e799c70 | fix(sort): offer no created or dimensions sort on a server | app/explorer/details.rs, app/explorer/sortopts.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 220 | 42fc5046 | fix(ops): one log line per failed operation, with no names | app/explorer/ops.rs, app/op_center.rs, app/platform/sys.rs 외 3 | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 221 | 2db9369b | fix(env): follow the system's environment variables live (#1568) | crates/platform/src/env_sync.rs, crates/platform/src/windows.rs, crates/platform/src/windows/devnotify.rs 외 1 | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 222 | ac848999 | test(net): every is-it-on-the-network check must agree | crates/platform/src/windows/fast_copy.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 223 | 9b75b620 | refactor(net): core's network check reads paths through network_hint | crates/core/src/path.rs, crates/core/src/winfs.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 224 | df23f709 | refactor(net): the platform layer's network check uses network_hint | crates/platform/src/windows.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 225 | 573142d7 | refactor(net): fast copy's network check uses network_hint | crates/platform/src/windows/fast_copy.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 226 | b3c4796d | refactor(media): use core's is_unc instead of a copy | app/media.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 227 | 834a3c27 | test(sizes): a change deep inside a folder updates its row (#1349) | app/explorer.rs, app/explorer/sizes.rs, app/tests/folder_sizes.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 228 | 89064305 | feat(platform): read Windows version, libraries and scaling for reports | crates/platform/Cargo.toml, crates/platform/src/types.rs, crates/platform/src/windows.rs 외 1 | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 229 | 1e5f6e09 | test(layout): the keyboard is always on something in the editor | app/tests/edit_layout.rs | 완료 | 건너뜀 | 레이아웃 편집기 테스트 — Tetra에 없음(edit_layout.rs 삭제) |
+| 230 | 47f7c9a1 | fix(sizes): update a row's folder size when its contents change (#1349) | app/explorer/sizes.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 231 | 2097488a | test(report): the environment names the version, libraries and display | app/workspace/report_page/diagnostics.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 232 | 02f0e657 | fix(layout): keep the keyboard on an item of the editor (#1690) | crates/app/locales/workspace.yml, app/explorer/toolbar.rs, app/workspace/edit_layout.rs 외 4 | 완료 | 건너뜀 | 레이아웃 편집기 수정 — Tetra에 없음 |
+| 233 | 61f044e4 | test(menu): a packaged command lists nested submenus (#1691) | crates/platform/src/windows/menu/one.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 234 | e15a1536 | docs: typing in the list makes a sound when no name matches | docs/keyboard.md | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 235 | 0b3a22d6 | fix(report): add version, libraries, crash, menus and scaling | app/platform/sys.rs, app/platform/unported/sys.rs, app/shell_host.rs 외 3 | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 236 | a2467004 | fix(menu): list nested submenus of a packaged command (#1691) | crates/platform/src/windows/menu/one.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 237 | f9ed2e9d | test(report): use neutral library names | app/workspace/report_page/diagnostics.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 238 | bd3d7f57 | fix(ops): keep no cell guard open while asking for a drive type | app/explorer/ops.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 239 | 5fb87d9d | fix(menu): stay open when an extension's window flashes by (#1707) | app/explorer/menu/keys.rs, app/explorer/menu/render.rs, app/tests/popup_menus.rs 외 4 | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 240 | bd988ede | fix(cloud): show the cloud on folders holding online-only files | app/explorer.rs, app/explorer/cloud.rs, app/explorer/events.rs 외 7 | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 241 | cb3b0f9e | test(remote): delete in the left pane itself | app/commands.rs, app/explorer/ops.rs, app/explorer/sortopts.rs 외 16 | 완료 | Tetra에 맞게 수정 | Tetra에 없는 edit_layout.rs 서식 변경은 버리고 나머지는 적용 (묶음 B, #139-184 미반영 브랜치) |
+| 242 | d96d1ab4 | fix(sizes): tell the lists that show a size, not every window | app/explorer.rs, app/explorer/sizes.rs, app/redraw.rs 외 2 | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 243 | dd1e8d57 | fix(menu): ask a packaged command for its state before its flags (#1691) | crates/platform/src/windows/menu/one.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 244 | ae928743 | chore(media): an import only Windows uses | app/media.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 245 | 7e78cb6b | fix(report): leave out Windows' own libraries that name no company | crates/platform/src/windows/system_report.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 246 | 9c37a713 | fix(eject): let Windows finish a writable disc first (#1678) | crates/platform/src/windows/eject.rs, crates/platform/src/windows/system_report.rs | 완료 | 그대로 적용 | 충돌 없이 적용, 검토함 (묶음 B) |
+| 247 | 8e7a4a33 | feat(menu): open several selected folders in tabs or windows | app/explorer/menu/build.rs, app/explorer/menu/commands.rs, app/explorer/selection.rs 외 3 | 완료 | Tetra에 맞게 수정 | Excel 행과 single_window 탭 동작 유지하며 여러 폴더 열기 적용 (묶음 B, #139-184 미반영 브랜치) |
+| 248 | f5b1bf39 | ci: keep the most requested features issue up to date (#1717) | .github/close-stale.mjs, .github/top-requests.mjs, .github/top-requests.test.mjs 외 3 | 완료 | 건너뜀 | Arke 이슈 자동화(top-requests) — Tetra에 적용 안 함 |
+| 249 | 98cfb14d | fix(installer): bring the old version back when an update fails (#1723) | app/tests/quiet_update.rs, app/tests/source_checks.rs, app/update.rs 외 3 | 완료 | Tetra에 맞게 수정 | installer/tetra.iss로 옮김(Tetra 표기·AppId·ExecAsOriginalUser·ExistingExeMayRun 유지), update.rs 이름 tetra-로 맞춤 (묶음 B, #139-184 미반영 브랜치) |
+| 250 | 7515bf9d | fix(installer): update around programs still running from Arke (#1739) | app/update.rs, installer/arke.iss | 완료 | Tetra에 맞게 수정 | installer/tetra.iss로 옮김(Tetra 표기, ExecAsOriginalUser 유지), CloseApplications=no (묶음 B, #139-184 미반영 브랜치) |
+| 251 | a92bcf74 | chore(release): 0.13.2 | CHANGELOG.md, CHANGELOG.zh-CN.md, CHANGELOG.zh-TW.md 외 2 | 완료 | 건너뜀 | Arke 0.13.2 릴리스(changelog) — Tetra 버전 체계와 다름 |
