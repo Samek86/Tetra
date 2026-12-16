@@ -354,8 +354,35 @@ impl Explorer {
         clippy::too_many_lines,
         reason = "one row shape for every kind of parent entry"
     )]
-    fn render_parent_rows(
+    fn level_images(
         &mut self,
+        entries: &[Entry],
+        dir: &Path,
+        range: Range<usize>,
+        cx: &mut Context<Self>,
+    ) -> Vec<Option<Arc<gpui::RenderImage>>> {
+        if !self.media_ok(dir, cx) {
+            return Vec::new();
+        }
+        let icon_px =
+            crate::media::icon_source_px(f32::from(theme::icon()), self.measured.ui_scale);
+        let keys: Vec<Option<MediaKey>> = range
+            .map(|ix| {
+                let entry = entries.get(ix)?;
+                let path = dir.join(&*entry.name);
+                let key = self
+                    .media
+                    .update(cx, |media, cx| media.shown_key(path, entry, None, cx))?;
+                Some(key.with_icon_px(icon_px))
+            })
+            .collect();
+        self.side_images(&keys, cx)
+    }
+
+    /// Rows `range` of `level`'s column.
+    fn render_level_rows(
+        &mut self,
+        level: usize,
         range: Range<usize>,
         window: &Window,
         cx: &mut Context<Self>,
@@ -369,25 +396,10 @@ impl Explorer {
         let entries = Arc::clone(&listing.model.entries);
         let dir = listing.model.path.clone();
         let here = self.current_path().map(Path::to_path_buf);
-        // System icons for .exe/.lnk/.ico like the middle column, loaded after it so they don't
-        // compete.
-        let images: Vec<Option<Arc<gpui::RenderImage>>> = if self.media_ok(&dir, cx) {
-            let icon_px =
-                crate::media::icon_source_px(f32::from(theme::icon()), self.measured.ui_scale);
-            let keys: Vec<Option<MediaKey>> = range
-                .clone()
-                .map(|ix| {
-                    let key = MediaKey::for_entry(&dir, entries.get(ix)?, false)?;
-                    Some(key.with_icon_px(icon_px))
-                })
-                .collect();
-            self.side_images(&keys, cx)
-        } else {
-            Vec::new()
-        };
         let marks = Marks {
             shares: super::view::cells::lists_shares(Some(&dir)),
-            images,
+            images: self.level_images(&entries, &dir, range.clone(), cx),
+            targets: self.link_targets(Some(&dir), &entries, range.clone(), cx),
             known: self.known_folders(Some(&dir), &entries, range.clone(), cx),
             // Items cut from the parent stay faded here after going into a folder beside them, as
             // in the list.

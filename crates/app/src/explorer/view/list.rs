@@ -685,9 +685,20 @@ impl Explorer {
             }),
             self.measured.ui_scale,
         );
+        // A shortcut to a picture shows the picture's thumbnail (#1660): only the shortcuts among
+        // the items wanted are looked at, and the files read only where thumbnails are.
+        let wanted_span =
+            range.start.saturating_sub(range.len())..(range.end + range.len()).min(entries.len());
+        let shortcuts = if allowed {
+            self.shortcut_keys(&dir, entries, wanted_span.map(|ix| (ix, thumb_px)), cx)
+        } else {
+            std::collections::HashMap::new()
+        };
         let key = |ix: usize| {
             entries.get(ix).and_then(|e| {
-                let key = if allowed {
+                let key = if let Some(leads_to) = shortcuts.get(&ix) {
+                    leads_to.clone()
+                } else if allowed {
                     folder_px
                         .filter(|_| known.as_ref().is_none_or(|here| here.of(e).is_none()))
                         .and_then(|px| MediaKey::folder_pictures(&dir, e, px))
@@ -715,6 +726,72 @@ impl Explorer {
         // A thumbnail decoded for another icon size stands in until this size's arrives.
         keys.iter()
             .map(|k| k.as_ref().and_then(|k| media.get_or_nearby(k)))
+            .collect()
+    }
+
+    /// What the shortcuts and symbolic links among the `wanted` items of `entries` show for what
+    /// they lead to, by item: a shortcut its target's thumbnail instead of its icon (#1660), a link
+    /// to a file its target's thumbnail or icon (#1854), `None` for one that shows Arke's icon for
+    /// its target's type. Each wanted is an item and the size of its thumbnail, if it shows one; for
+    /// folders whose files may be read. The media cache reads each once, in the background, and has
+    /// nothing until then. Only the wanted items' kinds and extensions are looked at.
+    pub(super) fn shortcut_keys(
+        &mut self,
+        dir: &Path,
+        entries: &[Entry],
+        wanted: impl Iterator<Item = (usize, Option<u32>)>,
+        cx: &mut Context<Self>,
+    ) -> std::collections::HashMap<usize, Option<MediaKey>> {
+        let mut keys = std::collections::HashMap::new();
+        for (ix, px) in wanted {
+            let Some(entry) = entries.get(ix) else {
+                continue;
+            };
+            if crate::media::is_file_link(entry) {
+                let path = dir.join(&*entry.name);
+                let key = self
+                    .media
+                    .update(cx, |media, cx| media.shown_key(path, entry, px, cx));
+                keys.insert(ix, key);
+                continue;
+            }
+            let Some(px) = px else {
+                continue;
+            };
+            if entry.extension() != "lnk" {
+                continue;
+            }
+            let path = dir.join(&*entry.name);
+            if let Some(key) = self
+                .media
+                .update(cx, |media, cx| media.shortcut_key(&path, entry, px, cx))
+            {
+                keys.insert(ix, Some(key));
+            }
+        }
+        keys
+    }
+
+    /// What the symbolic links to files among the items `items` of `dir`'s `entries` lead to, for
+    /// the icon of their type: as the media cache read it when it was asked for their pictures.
+    /// Reads nothing itself; empty when there is no such link.
+    pub(in crate::explorer) fn link_targets(
+        &self,
+        dir: Option<&Path>,
+        entries: &[Entry],
+        items: impl Iterator<Item = usize> + Clone,
+        cx: &App,
+    ) -> Vec<Option<Entry>> {
+        let link = |ix: usize| entries.get(ix).filter(|e| crate::media::is_file_link(e));
+        let Some(dir) = dir.filter(|_| items.clone().any(|ix| link(ix).is_some())) else {
+            return Vec::new();
+        };
+        let media = self.media.read(cx);
+        items
+            .map(|ix| {
+                let entry = link(ix)?;
+                media.link_target(&dir.join(&*entry.name), entry).cloned()
+            })
             .collect()
     }
 
