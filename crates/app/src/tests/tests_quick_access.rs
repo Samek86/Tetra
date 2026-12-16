@@ -1,6 +1,5 @@
-//! GPUI tests for the Quick Access sync (`quick_access.rs`, #45): the background read, the
-//! first read only noting the pins, later pins reaching the favorites, and the pause between
-//! reads.
+//! GPUI tests for the Quick Access read (`quick_access.rs`, #45): the background read, the
+//! pins only noted (never copied into the favorites), and the pause between reads.
 
 use std::time::{Duration, Instant};
 
@@ -93,8 +92,10 @@ fn a_first_read_only_notes_the_windows_pins(cx: &mut TestAppContext) {
     assert_eq!(st.quick_access_seen, Some(vec![p("a")]));
 }
 
+/// A pin made in Windows after the first read is noted for the fixed Quick access
+/// group, not copied into the favorites, where it would show twice.
 #[gpui::test]
-fn a_pin_made_in_windows_after_the_first_read_becomes_a_favorite(cx: &mut TestAppContext) {
+fn a_pin_made_in_windows_after_the_first_read_is_only_noted(cx: &mut TestAppContext) {
     let shell = Arc::new(FakeShell::default());
     *shell.quick_access.lock() = Some(Vec::new());
     refresh(cx, &shell);
@@ -104,7 +105,10 @@ fn a_pin_made_in_windows_after_the_first_read_becomes_a_favorite(cx: &mut TestAp
     refresh_now(cx, &shell);
     settle(cx, |st| st.quick_access_seen == Some(vec![p("a")]));
     let st = current(cx);
-    assert!(st.tiles(&[]).contains(&p("a")));
+    assert!(!st.tiles(&[]).contains(&p("a")));
+    assert!(!st.is_pinned(&p("a"), &[]));
+    assert!(st.pinned.is_empty());
+    assert!(st.bookmarks.is_none(), "nothing copied into the tree");
 }
 
 #[gpui::test]
