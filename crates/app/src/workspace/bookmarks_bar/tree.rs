@@ -74,7 +74,7 @@ impl Workspace {
         // while dragged, which is when the edge needs to read.
         let place = Self::bookmarks_bar_place(cx);
         let scroll = self.bookmarks.tree_scroll.clone();
-        let bar = Rc::clone(&self.bookmarks.tree_bar);
+        let bar = self.bookmarks.tree_bar.clone();
         div()
             .relative()
             .size_full()

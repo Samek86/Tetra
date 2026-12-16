@@ -168,7 +168,7 @@ pub(super) struct BookmarksUi {
     anchors: Rc<RefCell<HashMap<String, Bounds<Pixels>>>>,
     /// The tree column's scroll and its scrollbar (left/right placements).
     tree_scroll: gpui::ScrollHandle,
-    tree_bar: Rc<crate::scrollbar::ScrollbarDrag>,
+    tree_bar: crate::scrollbar::ScrollbarDrag,
     /// Where a dragged bookmark would land on the chip or row under the pointer:
     /// that node's id and the pointer's zone in it (0 before, 1 into, 2 after).
     drop_zone: Option<(Vec<usize>, u8)>,
@@ -191,7 +191,7 @@ impl Default for BookmarksUi {
             seeded: Cell::new(false),
             anchors: Rc::new(RefCell::new(HashMap::new())),
             tree_scroll: gpui::ScrollHandle::new(),
-            tree_bar: Rc::new(crate::scrollbar::ScrollbarDrag::default()),
+            tree_bar: crate::scrollbar::ScrollbarDrag::default(),
             drop_zone: None,
         }
     }
@@ -2272,7 +2272,7 @@ fn empty_row(id: &str) -> AnyElement {
     empty_row_div(id).into_any_element()
 }
 
-fn empty_row_div(id: &str) -> gpui::Div {
+fn empty_row_div(id: &str) -> gpui::Stateful<gpui::Div> {
     MenuRow::new(
         SharedString::from(format!("bookmark-empty-{id}")),
         t!("bookmarks.empty").into_owned(),
@@ -2324,11 +2324,14 @@ fn user_link_row(
         drop_ws,
     ))
     .on_drag(NodeDrag { id: dragged }, |_, _, _, cx| cx.new(|_| DragChip))
-    .on_drag_move(move |event: &gpui::DragMoveEvent<NodeDrag>, _, cx| {
+    .on_drag_move({
+        let onto = onto.clone();
+        move |event: &gpui::DragMoveEvent<NodeDrag>, _, cx| {
         let onto = onto.clone();
         let _ = drag_ws.update(cx, |this, _| {
             this.note_drop_zone(&onto, submenu, false, event);
         });
+        }
     })
     .on_drop(move |drag: &NodeDrag, _, cx| {
         let onto = onto.clone();
