@@ -21,21 +21,25 @@ fn png(bytes: &'static [u8]) -> Arc<Image> {
     Arc::new(Image::from_bytes(ImageFormat::Png, bytes.to_vec()))
 }
 
-/// The title row's brand: the mark at 24 px (a touch smaller than the split buttons' filled
+/// The title row's brand: the mark at 22 px (a touch smaller than the split buttons' filled
 /// square) with the name beside it.
 pub(crate) fn title_brand() -> AnyElement {
     div()
         .flex()
         .flex_none()
         .items_center()
-        .gap(theme::s_8())
+        // The name sits 2 px closer to the mark and 1 px lower, so its optical center
+        // lines up with the mark's.
+        .gap(theme::scaled_px(6.))
         .child(
             img(SMALL.clone())
-                .size(theme::scaled_px(24.))
+                .size(theme::scaled_px(22.))
                 .debug_selector(|| "title-logo-mark".to_owned()),
         )
         .child(
             div()
+                .relative()
+                .top(theme::scaled_px(1.))
                 .text_size(theme::fs_14())
                 .font_weight(FontWeight::SEMIBOLD)
                 .child("Tetra"),
