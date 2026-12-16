@@ -350,12 +350,11 @@ fn accent_preset_label(name: &str) -> std::borrow::Cow<'static, str> {
         "graphite" => t!("accent.graphite"),
         _ => t!("accent.arke"),
     }
+}
+
 /// Whether a row shows a check: a setting the row turns off, which is on.
 pub(super) const fn menu_checked(action: &SidebarAction) -> bool {
-    matches!(
-        action,
-        SidebarAction::ToggleFollow(true) | SidebarAction::FavoritesAsList(true)
-    )
+    matches!(action, SidebarAction::FavoritesAsList(true))
 }
 
 /// Whether `path` is the drive Windows runs from (`%SystemDrive%`).

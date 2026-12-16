@@ -330,7 +330,7 @@ impl Workspace {
         let Some(row) = sidebar.props.tabs.rows.get(ix) else {
             return widest;
         };
-        if row.is_split() || sidebar.tab_rename_input(row.id).is_some() {
+        if row.panes > 1 || sidebar.tab_rename_input(row.id).is_some() {
             return widest;
         }
         let title = row.full_title();

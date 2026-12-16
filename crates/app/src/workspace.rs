@@ -279,6 +279,8 @@ impl Tab {
     /// until the grid is drawn.
     fn pair_ratio(&self) -> f32 {
         grid::legacy_ratio(&self.grid).unwrap_or(0.5)
+    }
+
     /// Whether pane `ix` stays on its folder: those of a pinned tab, but for the side it got by
     /// being split since. With the other side closed, that one is the pinned tab.
     fn keeps(&self, ix: usize) -> bool {
