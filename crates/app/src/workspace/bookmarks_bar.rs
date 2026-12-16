@@ -9,7 +9,8 @@ use std::sync::Arc;
 
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, Focusable as _, FontWeight, MouseButton,
-    MouseDownEvent, MouseMoveEvent, Pixels, Point, Render, SharedString, Window, canvas, div,
+    MouseDownEvent, MouseMoveEvent, Pixels, Point, Render, SharedString, Window, anchored,
+    canvas, deferred, div,
     prelude::*, px, svg,
 };
 use rust_i18n::t;
@@ -414,13 +415,18 @@ impl Workspace {
             let at = clamp_menu(panel.at, window);
             let rows = self.panel_rows(index, panel, &tree, window.scale_factor(), cx);
             let menu_id = format!("bookmark-menu-{index}");
+            // Anchored and snapped to the window, as the manager's menu is: a menu
+            // opened near the bottom (or right) edge shifts up (or left) so the
+            // whole menu stays visible instead of running off the window.
             layer = layer.child(
+                deferred(
+                    anchored()
+                        .position(at)
+                        .snap_to_window_with_margin(theme::s_8())
+                        .child(
                 div()
                     .id(SharedString::from(menu_id.clone()))
                     .debug_selector(move || menu_id)
-                    .absolute()
-                    .left(at.x)
-                    .top(at.y)
                     .min_w(theme::scaled_px(160.))
                     .max_w(theme::scaled_px(280.))
                     .max_h(theme::scaled_px(640.))
@@ -432,6 +438,9 @@ impl Workspace {
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
                     .children(rows),
+                        ),
+                )
+                .with_priority(2),
             );
         }
         Some(layer.into_any_element())
