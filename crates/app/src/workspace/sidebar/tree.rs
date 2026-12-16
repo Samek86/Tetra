@@ -117,6 +117,9 @@ pub(crate) struct Tree {
     leaf: HashSet<PathBuf>,
     /// The hiding rules the lists above were made under.
     hiding: Hiding,
+    /// The pinned folders last checked for subfolders (#1585), and the rules they were checked
+    /// under.
+    pins_checked: Option<(Vec<PathBuf>, Hiding)>,
 }
 
 impl Tree {
@@ -196,6 +199,30 @@ impl Tree {
         }
         self.leaf.extend(leaves);
         self.children.insert(dir, Some(dirs.into()));
+    }
+
+    /// The pinned folders `pins` are to be checked for subfolders under `hiding`; false when they
+    /// were checked already.
+    fn wants_pin_check(&mut self, pins: &[PathBuf], hiding: Hiding) -> bool {
+        let same = self
+            .pins_checked
+            .as_ref()
+            .is_some_and(|(have, rules)| have == pins && *rules == hiding);
+        if !same {
+            self.pins_checked = Some((pins.to_vec(), hiding));
+        }
+        !same
+    }
+
+    /// What the check of the pinned folders found: each with no subfolders (`true`) or with some.
+    fn pin_check_done(&mut self, found: Vec<(PathBuf, bool)>) {
+        for (path, leaf) in found {
+            if leaf {
+                self.leaf.insert(path);
+            } else {
+                self.leaf.remove(&path);
+            }
+        }
     }
 
     /// The rules the file list hides items by are `now`: what was listed and checked under the
@@ -1716,6 +1743,80 @@ impl Workspace {
             });
         })
         .detach();
+    }
+
+    /// The folders pinned to the list are checked for subfolders in the background, so one with
+    /// none has no expand arrow from the start, not only once it was opened (#1585). Checked again
+    /// when the pinned folders or the hiding rules change.
+    pub(in crate::workspace) fn check_pinned_leaves(&mut self, cx: &mut Context<Self>) {
+        // Tetra keeps the favorites in the one tree; `pinned` is only its mirror for a downgrade.
+        let places = Arc::clone(&self.active_view().read(cx).places);
+        let (pins, hiding) = {
+            let settings = &SettingsStore::global(cx).read(cx).settings;
+            let pins: Vec<PathBuf> = settings
+                .list_favorites(&places)
+                .into_iter()
+                .filter(|p| !settings.is_favorite_file(p))
+                .collect();
+            (pins, Hiding::of(settings))
+        };
+        if pins.is_empty()
+            || !self
+                .sidebar
+                .update(cx, |s, _| s.tree.wants_pin_check(&pins, hiding))
+        {
+            return;
+        }
+        let fs = Arc::clone(&self.services.fs);
+        let shell = Arc::clone(&self.services.shell);
+        let (tx, rx) = flume::bounded::<Vec<(PathBuf, bool)>>(1);
+        let spawned = std::thread::Builder::new()
+            .name("tree-pins".into())
+            .spawn(move || {
+                let found = pins
+                    .into_iter()
+                    .map(|dir| {
+                        // Network folders aren't read ahead: they can be slow, and say so when
+                        // expanded.
+                        let leaf = shell.is_local_disk(&dir)
+                            && !has_subfolder(fs.as_ref(), &dir, hiding);
+                        (dir, leaf)
+                    })
+                    .collect();
+                let _ = tx.send(found);
+            });
+        if spawned.is_err() {
+            return;
+        }
+        cx.spawn(async move |this, cx| {
+            if let Ok(found) = rx.recv_async().await {
+                let _ = this.update(cx, |this, cx| this.pins_found(found, hiding, cx));
+            }
+        })
+        .detach();
+    }
+
+    /// The check of the pinned folders came back, made under the rules `hiding`.
+    fn pins_found(&mut self, found: Vec<(PathBuf, bool)>, hiding: Hiding, cx: &mut Context<Self>) {
+        if Hiding::of(&SettingsStore::global(cx).read(cx).settings) == hiding {
+            self.sidebar.update(cx, |s, _| s.tree.pin_check_done(found));
+            cx.notify();
+        }
+    }
+
+    /// Turns the tree's following of the current folder on or off (#416). Turned on, the tree
+    /// opens to the folder at once; turned off, it stays as it is.
+    pub(super) fn set_follow(&mut self, on: bool, cx: &mut Context<Self>) {
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(|st| st.sidebar_follow = on, cx);
+        });
+        if on {
+            // The folder was followed before: forget it, so the tree opens to it again.
+            self.sidebar.update(cx, |s, _| s.followed = None);
+            let here = self.sidebar_here(cx);
+            self.follow_tree(here, cx);
+        }
+        cx.notify();
     }
 }
 

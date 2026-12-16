@@ -724,6 +724,7 @@ impl Workspace {
             this.start_from_settings(&store, window, cx);
             this.sync_nav_buttons(cx);
             this.tree_rehide(cx);
+            this.check_pinned_leaves(cx);
             cx.notify();
         });
         let mut redraw = crate::redraw::follow(
@@ -814,6 +815,9 @@ impl Workspace {
                 this.start_from_settings(&store, window, cx);
             });
         }
+        // The folders pinned to the sidebar's list are checked for subfolders (#1585), once the
+        // settings are there.
+        cx.defer_in(window, |this, _, cx| this.check_pinned_leaves(cx));
         // The first switch to another tab is a step back to this one.
         this.note_active(cx);
         // Screenshots and manual checks: ARKE_DEBUG_OPEN=toolbar-editor opens the title-bar
