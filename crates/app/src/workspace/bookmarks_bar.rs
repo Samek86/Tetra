@@ -89,7 +89,7 @@ impl Render for DragChip {
     }
 }
 
-enum DropAt {
+pub(super) enum DropAt {
     /// A user group or the gap after a link. `parent` empty is the root.
     User {
         parent: Vec<usize>,
@@ -1995,7 +1995,7 @@ fn clamp_menu(at: Point<Pixels>, window: &Window) -> Point<Pixels> {
     Point { x, y: at.y }
 }
 
-fn bookmark_drop(
+pub(super) fn bookmark_drop(
     at: DropAt,
     key: impl Into<SharedString>,
     ws: gpui::WeakEntity<Workspace>,
@@ -2201,7 +2201,15 @@ fn link_rows(
     open: impl Fn(&mut Workspace, PathBuf, bool, &mut Window, &mut Context<Workspace>) + Clone + 'static,
 ) -> Vec<AnyElement> {
     if links.is_empty() {
-        return vec![empty_row(prefix)];
+        let empty = empty_row_div(prefix);
+        // An empty Quick access still takes a dropped folder.
+        return vec![
+            empty
+                .when(unpin, |row| {
+                    row.drop_target(bookmark_drop(DropAt::Quick, "bookmark-qa-empty-drop", ws))
+                })
+                .into_any_element(),
+        ];
     }
     links
         .iter()
@@ -2225,7 +2233,17 @@ fn link_rows(
                     open(this, path, event.modifiers().control, window, cx);
                 });
             });
+            let drop_ws = ws.clone();
             row.into_div()
+                // Dropping a folder on a Quick access row pins it there, as on the chip:
+                // hovering the chip opens this menu, so the drop usually lands here.
+                .when(unpin, |row| {
+                    row.drop_target(bookmark_drop(
+                        DropAt::Quick,
+                        format!("bookmark-qa-drop-{index}"),
+                        drop_ws,
+                    ))
+                })
                 .when_some(path_tip(&menu_path), |row, tip| {
                     row.tooltip(super::tooltip(tip))
                 })
@@ -2251,12 +2269,16 @@ fn link_rows(
 }
 
 fn empty_row(id: &str) -> AnyElement {
+    empty_row_div(id).into_any_element()
+}
+
+fn empty_row_div(id: &str) -> gpui::Div {
     MenuRow::new(
         SharedString::from(format!("bookmark-empty-{id}")),
         t!("bookmarks.empty").into_owned(),
     )
     .disabled(true)
-    .into_any_element()
+    .into_div()
 }
 
 #[expect(

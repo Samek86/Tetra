@@ -376,6 +376,14 @@ fn fixed_link_row(
             theme::text_muted(),
         ))
         .child(tree_label(label))
+        .when(parent == 0, |row| {
+            // A folder dropped on a Quick access row pins it there.
+            row.drop_target(bookmark_drop(
+                DropAt::Quick,
+                format!("bookmark-tree-qa-drop-{index}"),
+                cx.weak_entity(),
+            ))
+        })
         .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
             cx.stop_propagation();
             this.open_path(path.clone(), event.modifiers().control, window, cx);

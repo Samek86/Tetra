@@ -21,6 +21,7 @@ use crate::assets::Icon;
 use crate::bookmark_icons::{self, Mark};
 use crate::bookmarks::{self, Bookmark};
 use crate::components::{Button, IconButton, IconButtonSize, MenuRow};
+use crate::explorer::TakesDrops as _;
 use crate::quick_access::{self, Pins};
 use crate::settings::SettingsStore;
 use crate::shell::KnownFolder;
@@ -1192,6 +1193,14 @@ impl BookmarkManager {
             cx.stop_propagation();
             this.select_group(pick.clone(), cx);
         }));
+        if matches!(drop, DropOn::Quick) {
+            // A folder dragged from a file list pins to Quick access here too.
+            row = row.drop_target(super::bookmarks_bar::bookmark_drop(
+                super::bookmarks_bar::DropAt::Quick,
+                "bm-quick-drop",
+                self.ws.clone(),
+            ));
+        }
         if !read_only {
             let onto = drop;
             row = row.on_drop(cx.listener(move |this, drag: &DragId, _, cx| {
