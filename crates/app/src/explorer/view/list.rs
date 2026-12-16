@@ -1782,9 +1782,10 @@ impl Explorer {
                     // grid). A row sets `press.row` before this runs. The header sits outside
                     // this element, and the scrollbar stops its own clicks. Ctrl and Shift keep
                     // their selection meaning. A rubber-band already dragging is a selection.
+                    // Both presses have to be on empty space (#1675): checked first, as every
+                    // press is noted.
                     let chord = e.modifiers.control || e.modifiers.shift;
-                    let up = is_double_click(e.click_count)
-                        && !this.press.row
+                    let up = this.press.twice_on_empty(is_double_click(e.click_count))
                         && !chord
                         && !this.marquee_dragging()
                         && matches!(this.view_mode, ViewMode::Details | ViewMode::Icons)
