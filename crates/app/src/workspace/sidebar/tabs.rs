@@ -119,9 +119,32 @@ impl Workspace {
 }
 
 impl Sidebar {
+    /// What a tab is drawn with: its folder's own icon (#1176), as its favorite has it (#274),
+    /// asked of the same cache each frame the tab is drawn, which reads it in the background;
+    /// else its page's icon or a folder's. `None` from the cache under a page (the tab's
+    /// `drop_folder` is none there), at a drive root, off the local disks, or until it is in.
+    fn tab_icon_el(&self, tab: &TabRow, on_color: bool, cx: &mut Context<Self>) -> AnyElement {
+        if let Some(folder) = &tab.drop_folder {
+            let owner = cx.entity_id();
+            let custom = self
+                .folder_icons(owner, [folder.as_path()], theme::icon(), cx)
+                .into_iter()
+                .next()
+                .flatten();
+            if let Some(image) = custom {
+                return gpui::img(image)
+                    .size(theme::icon())
+                    .flex_none()
+                    .object_fit(gpui::ObjectFit::Contain)
+                    .into_any_element();
+            }
+        }
+        tab_icon(tab, on_color)
+    }
+
     /// A tab of the narrowed column: its folder or page icon and a small pin mark. The name,
     /// paths and pin state are on hover and for screen readers.
-    pub(super) fn render_tab_icon(&self, ix: usize, _cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_tab_icon(&self, ix: usize, cx: &mut Context<Self>) -> AnyElement {
         let tabs = &self.props.tabs;
         let Some(tab) = tabs.rows.get(ix) else {
             return div().into_any_element();
@@ -180,7 +203,7 @@ impl Sidebar {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(tab_icon(tab, active && tab.color.is_some())),
+                    .child(self.tab_icon_el(tab, active && tab.color.is_some(), cx)),
             )
             // Pinned tabs are locked: a small pin says so where the name would have.
             .when(tab.pinned, |d| {
@@ -422,7 +445,7 @@ impl Sidebar {
                 cx.new(|_| dragged.clone())
             },
         );
-        let icon = tab_icon(tab, on_color);
+        let icon = self.tab_icon_el(tab, on_color, cx);
         // A pinned tab being renamed: the title is the box it is typed in. A tab of several
         // panes keeps the count beside the name.
         let title = match self.tab_rename_input(tab.id) {
