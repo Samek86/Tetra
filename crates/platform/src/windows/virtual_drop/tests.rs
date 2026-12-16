@@ -1442,3 +1442,149 @@ fn only_shell_items_give_a_data_object_of_their_own() {
     let source = FakeSource::new(vec![FakeItem::memory("a.txt", b"a")]);
     assert!(super::from_shell_items(&source.data()).is_none());
 }
+
+/// What a fake browser downloads.
+#[cfg(test)]
+const REPORT: &[u8] = b"%PDF-1.7 report";
+/// The mark a browser gives what it downloads: it came from the internet.
+#[cfg(test)]
+const ZONE: &[u8] = b"[ZoneTransfer]\r\nZoneId=3\r\n";
+
+/// The `Zone.Identifier` stream of `file`.
+#[cfg(test)]
+fn zone_of(file: &Path) -> PathBuf {
+    let mut stream = file.as_os_str().to_owned();
+    stream.push(":Zone.Identifier");
+    PathBuf::from(stream)
+}
+
+/// `report.pdf` in `dir`, as a browser leaves a download: marked as coming from the internet.
+#[cfg(test)]
+fn downloaded(dir: &Path) -> PathBuf {
+    let file = dir.join("report.pdf");
+    std::fs::write(&file, REPORT).unwrap();
+    std::fs::write(zone_of(&file), ZONE).unwrap();
+    file
+}
+
+/// The shortcut to a link a browser offers as a virtual file beside the download.
+#[cfg(test)]
+fn link_shortcut() -> FakeItem {
+    FakeItem::memory(
+        "report.pdf.url",
+        b"[InternetShortcut]\r\nURL=https://mail.example/attachment/1\r\n",
+    )
+}
+
+/// A file a web page drags out of a browser (a mail's attachment) is one the browser downloads
+/// once told the drop finishes later, listed before the virtual file of the link's shortcut.
+/// The drop takes the file, as File Explorer does: its own name, its bytes and the mark of where
+/// it came from, not the shortcut. Nothing is downloaded while the drop is handled, and the
+/// browser's own copy stays where it is.
+#[test]
+fn a_file_a_browser_downloads_is_taken_rather_than_its_link() {
+    let _com = ComThread::init();
+    let (downloads, _downloads) = scratch("downloads");
+    let file = downloaded(&downloads);
+    let source = FakeSource::downloading(vec![link_shortcut()], Some(file.clone()));
+    let seen = source.seen();
+    let drop = VirtualDrop::take(&source.data()).unwrap();
+    assert!(
+        seen.listed.lock().is_empty(),
+        "nothing is downloaded while the drop is handled"
+    );
+
+    let (stage, _guard) = scratch("download");
+    let progress = Arc::new(OpProgress::default());
+    let out = extract_on_worker(drop, &stage, &progress);
+    assert!(out.failed.is_none() && !out.cancelled, "{:?}", out.failed);
+    let taken = stage.join("report.pdf");
+    assert_eq!(out.top, std::slice::from_ref(&taken));
+    assert_eq!(std::fs::read(&taken).unwrap(), REPORT);
+    assert_eq!(
+        std::fs::read(zone_of(&taken)).unwrap(),
+        ZONE,
+        "the mark of the web stays"
+    );
+    assert!(file.exists(), "the browser's own copy stays");
+    let here = std::thread::current().id();
+    assert!(seen.listed.lock().iter().all(|thread| *thread != here));
+    assert_eq!(*seen.ended.lock(), [(S_OK, DROPEFFECT_COPY.0)]);
+    assert_eq!(progress.bytes.load(Ordering::Relaxed), REPORT.len() as u64);
+}
+
+/// The same download dragged out of something that isn't a link: no virtual files are offered
+/// besides, and the file is still taken.
+#[test]
+fn a_file_a_browser_downloads_without_a_link_is_taken_too() {
+    let _com = ComThread::init();
+    let (downloads, _downloads) = scratch("downloads-unlinked");
+    let source = FakeSource::downloading(Vec::new(), Some(downloaded(&downloads)));
+    let drop = VirtualDrop::take(&source.data());
+    assert!(drop.is_ok(), "a download without a link is taken");
+    let (stage, _guard) = scratch("download-unlinked");
+    let out = extract_on_worker(drop.unwrap(), &stage, &Arc::default());
+    assert!(out.failed.is_none(), "{:?}", out.failed);
+    assert_eq!(out.top, [stage.join("report.pdf")]);
+    assert_eq!(std::fs::read(stage.join("report.pdf")).unwrap(), REPORT);
+}
+
+/// A download that fails leaves nothing behind (no shortcut in its place either), says that the
+/// program it came from didn't hand it over, and the browser hears the drop failed.
+#[test]
+fn a_download_that_fails_leaves_nothing_and_says_so() {
+    let _com = ComThread::init();
+    let source = FakeSource::downloading(vec![link_shortcut()], None);
+    let seen = source.seen();
+    let drop = VirtualDrop::take(&source.data()).unwrap();
+    let (stage, _guard) = scratch("download-failed");
+    let out = extract_on_worker(drop, &stage, &Arc::default());
+    assert!(
+        matches!(out.failed, Some(PlatformError::VirtualNone)),
+        "{:?}",
+        out.failed
+    );
+    assert!(!out.cancelled);
+    assert!(out.top.is_empty());
+    assert!(
+        std::fs::read_dir(&stage).unwrap().next().is_none(),
+        "nothing is left behind"
+    );
+    assert_eq!(*seen.ended.lock(), [(E_FAIL, 0)]);
+}
+
+/// A download that never ends: Cancel still ends the drop at once, with nothing left behind.
+#[test]
+fn cancel_leaves_a_download_that_never_ends() {
+    let _com = ComThread::init();
+    let (downloads, _downloads) = scratch("downloads-stuck");
+    let (gate, keeper) = Gate::new();
+    let mut source = FakeSource::downloading(vec![link_shortcut()], Some(downloaded(&downloads)));
+    if let Some(made) = &mut source.made_later {
+        made.gate = Some(gate);
+    }
+    let drop = VirtualDrop::take(&source.data()).unwrap();
+    let (stage, _guard) = scratch("download-stuck");
+    let progress = Arc::new(OpProgress::default());
+    let done = extract_in_background(drop, &stage, &progress);
+    keeper
+        .entered
+        .recv_timeout(NEVER)
+        .expect("the download is under way");
+
+    let cancelled = Instant::now();
+    progress.cancel.store(true, Ordering::Relaxed);
+    let out = done
+        .recv_timeout(NEVER)
+        .expect("Cancel ends the drop although the download never ends");
+    assert!(
+        cancelled.elapsed() < Duration::from_secs(10),
+        "{:?}",
+        cancelled.elapsed()
+    );
+    assert!(out.cancelled);
+    assert!(out.top.is_empty());
+    assert!(std::fs::read_dir(&stage).unwrap().next().is_none());
+    // The browser answers at last, and the thread left waiting on it ends.
+    std::mem::drop(keeper.opener);
+}
