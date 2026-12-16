@@ -37,7 +37,7 @@ fn copying(cx: &mut TestAppContext, taken: bool) -> (Arc<FakeShell>, flume::Send
     });
     view.update(cx, |v, cx| {
         v.run_transfer(
-            vec![PathBuf::from(r"C:\src\a.txt")],
+            vec![Path::new(r"C:\src").join("a.txt")],
             PathBuf::from(r"C:\dst"),
             false,
             cx,
@@ -122,7 +122,7 @@ fn a_failure_without_a_window_opens_one(cx: &mut TestAppContext) {
     shell
         .deny_settled
         .lock()
-        .push(PathBuf::from(r"C:\src\a.txt"));
+        .push(Path::new(r"C:\src").join("a.txt"));
     close_windows(cx);
     go.send(()).unwrap();
     until(cx, "a window opens", |cx| !cx.windows().is_empty());
@@ -180,8 +180,8 @@ fn a_copy_finished_without_its_tab_is_still_undoable(cx: &mut TestAppContext) {
         cx.update(|cx| crate::explorer::UndoHistory::last(cx).map(|entry| entry.undo.clone()));
     assert_eq!(
         undo,
-        Some(crate::shell::Undo::Remove(vec![PathBuf::from(
-            r"C:\dst\a.txt"
-        )]))
+        Some(crate::shell::Undo::Remove(vec![
+            Path::new(r"C:\dst").join("a.txt")
+        ]))
     );
 }

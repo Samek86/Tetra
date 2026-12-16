@@ -1394,7 +1394,7 @@ fn cancelling_an_undo_keeps_the_rest_and_redoes_what_finished(cx: &mut TestAppCo
     assert_eq!(
         redo,
         Some(FileOp::Delete {
-            paths: vec![PathBuf::from(r"C:\pu\a.txt")],
+            paths: vec![dir.join("a.txt")],
             recycle: true,
         }),
         "redo covers only the item the undo put back"
@@ -1466,7 +1466,7 @@ fn cancelling_a_redo_keeps_the_rest_and_undoes_what_finished(cx: &mut TestAppCon
     assert_eq!(
         redo,
         Some(FileOp::Delete {
-            paths: [r"C:\pr\b.txt", r"C:\pr\c.txt"].map(PathBuf::from).to_vec(),
+            paths: vec![dir.join("b.txt"), dir.join("c.txt")],
             recycle: true,
         }),
         "only what was not redone stays"

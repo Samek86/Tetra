@@ -272,7 +272,7 @@ fn a_name_stays_when_the_tab_is_unlocked(cx: &mut TestAppContext) {
 /// A split tab is named from its menu, and browsing one pane leaves that name.
 #[gpui::test]
 fn a_split_tab_keeps_the_name_it_was_given(cx: &mut TestAppContext) {
-    let (ws, cx) = window(cx, &[r"C:\a", r"C:\b"]);
+    let (ws, cx) = window(cx, &["a", "b"]);
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     view.update(cx, |_, cx| cx.emit(ExplorerEvent::SplitRight));
     cx.run_until_parked();
@@ -284,8 +284,8 @@ fn a_split_tab_keeps_the_name_it_was_given(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(tab_names(cx), ["a", "Pair"]);
     let right = ws.update(cx, |ws, _| ws.pane_views()[1].clone());
-    right.update(cx, |e, cx| e.navigate(p(r"C:\a"), NavKind::New, cx));
-    wait_until(cx, &right, "the pane moved", loaded(r"C:\a"));
+    right.update(cx, |e, cx| e.navigate(p("a"), NavKind::New, cx));
+    wait_until(cx, &right, "the pane moved", loaded("a"));
     assert_eq!(tab_names(cx), ["a", "Pair"], "the name stays");
     assert_eq!(ws.update(cx, |ws, _| ws.tab_views().count()), 2);
 }

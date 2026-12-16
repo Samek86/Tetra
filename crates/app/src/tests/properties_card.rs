@@ -585,13 +585,12 @@ fn a_cloud_video_gets_no_frame(cx: &mut TestAppContext) {
 /// With "apply to items inside" on, an attribute reaches everything in a folder; without it only
 /// the folder is touched.
 #[gpui::test]
-#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn attributes_can_reach_the_items_inside(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
-    fs.insert_dir(r"C:\r", vec![dir("in"), file("a.txt", 1)]);
-    fs.insert_dir(r"C:\r\in", vec![file("b.txt", 1)]);
+    fs.insert_dir("r", vec![dir("in"), file("a.txt", 1)]);
+    fs.insert_dir("r/in", vec![file("b.txt", 1)]);
     let shell = Arc::new(FakeShell::default());
-    let (view, cx) = props(cx, &fs, &shell, &[(r"C:\r", true)]);
+    let (view, cx) = props(cx, &fs, &shell, &[("r", true)]);
     ready(cx, &view);
     click(cx, "props-hidden");
     wait_shell("the first change", || {
@@ -599,7 +598,7 @@ fn attributes_can_reach_the_items_inside(cx: &mut TestAppContext) {
     });
     assert_eq!(
         shell.attribute_calls.lock()[0].0,
-        vec![PathBuf::from(r"C:\r")],
+        vec![PathBuf::from("r")],
         "only the folder"
     );
 
@@ -613,10 +612,10 @@ fn attributes_can_reach_the_items_inside(cx: &mut TestAppContext) {
     assert_eq!(
         paths,
         vec![
-            PathBuf::from(r"C:\r"),
-            PathBuf::from(r"C:\r\a.txt"),
-            PathBuf::from(r"C:\r\in"),
-            PathBuf::from(r"C:\r\in\b.txt"),
+            PathBuf::from("r"),
+            Path::new("r").join("a.txt"),
+            Path::new("r").join("in"),
+            Path::new("r").join("in").join("b.txt"),
         ]
     );
 }
@@ -626,10 +625,10 @@ fn attributes_can_reach_the_items_inside(cx: &mut TestAppContext) {
 #[gpui::test]
 fn overlapping_folders_are_reached_once(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
-    fs.insert_dir(r"C:\r", vec![dir("in"), file("a.txt", 1)]);
-    fs.insert_dir(r"C:\r\in", vec![file("b.txt", 1)]);
+    fs.insert_dir("r", vec![dir("in"), file("a.txt", 1)]);
+    fs.insert_dir("r/in", vec![file("b.txt", 1)]);
     let shell = Arc::new(FakeShell::default());
-    let (view, cx) = props(cx, &fs, &shell, &[(r"C:\r", true), (r"C:\r\in", true)]);
+    let (view, cx) = props(cx, &fs, &shell, &[("r", true), ("r/in", true)]);
     ready(cx, &view);
     click(cx, "props-recursive");
     click(cx, "props-hidden");
@@ -644,10 +643,10 @@ fn overlapping_folders_are_reached_once(cx: &mut TestAppContext) {
     assert_eq!(
         paths,
         vec![
-            PathBuf::from(r"C:\r"),
-            PathBuf::from(r"C:\r\a.txt"),
-            PathBuf::from(r"C:\r\in"),
-            PathBuf::from(r"C:\r\in\b.txt"),
+            PathBuf::from("r"),
+            Path::new("r").join("a.txt"),
+            Path::new("r").join("in"),
+            Path::new("r").join("in").join("b.txt"),
         ]
     );
 }

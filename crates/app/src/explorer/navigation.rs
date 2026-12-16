@@ -800,6 +800,12 @@ impl Explorer {
             .as_ref()
             .map(|p| (p.path.clone(), p.kind, p.select.clone()))
         {
+            // Resending the restored folder is not the user leaving it: a settings change
+            // landing while its listing is in flight must not cancel the missing-folder
+            // fallback armed for it.
+            if self.fallback_missing {
+                self.arm_session_fallback();
+            }
             self.navigate_selecting_all(path, kind, select, cx);
         } else if let Some(path) = self.current_path().map(Path::to_path_buf) {
             self.navigate(path, NavKind::Refresh, cx);

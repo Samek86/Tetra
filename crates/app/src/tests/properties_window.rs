@@ -335,6 +335,7 @@ fn several_items_share_attributes(cx: &mut TestAppContext) {
 
 /// A refused change puts the check box back and says why under it.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_refused_attribute_shows_the_error(cx: &mut TestAppContext) {
     let fs = file_fs();
     let shell = Arc::new(FakeShell::default());
@@ -626,6 +627,7 @@ fn a_refused_rename_is_offered_as_administrator(cx: &mut TestAppContext) {
 /// Enter, then clicking away (or Enter again) while a slow rename is still running, commits
 /// once: a second commit from the same old path could rename whatever file took that path.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_rename_in_flight_is_not_committed_twice(cx: &mut TestAppContext) {
     let fs = file_fs();
     let shell = Arc::new(FakeShell::default());

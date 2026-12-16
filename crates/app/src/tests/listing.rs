@@ -1035,10 +1035,10 @@ fn a_refused_folder_opened_from_a_folder_offers_access_in_the_toast(cx: &mut Tes
 fn double_click_on_empty_space_goes_up(cx: &mut TestAppContext) {
     use gpui::Modifiers;
     let fs = FakeFs::new();
-    fs.insert_dir(r"C:\p", vec![dir("child")]);
-    fs.insert_many(r"C:\p\child", 2);
-    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\p\child");
-    wait_until(cx, &view, "load", loaded(r"C:\p\child"));
+    fs.insert_dir("p", vec![dir("child")]);
+    fs.insert_many("p/child", 2);
+    let (view, cx) = setup(cx, fs, Arc::default(), "p/child");
+    wait_until(cx, &view, "load", loaded("p/child"));
     cx.run_until_parked();
     // Ctrl keeps its selection meaning: it does not go up.
     let blank = blank_in_list(&view, cx);
@@ -1051,18 +1051,18 @@ fn double_click_on_empty_space_goes_up(cx: &mut TestAppContext) {
         },
     );
     assert!(
-        view.update(cx, |v, _| loaded(r"C:\p\child")(v)),
+        view.update(cx, |v, _| loaded("p/child")(v)),
         "ctrl+double-click stays"
     );
     let blank = blank_in_list(&view, cx);
     double_click_at(cx, blank, Modifiers::none());
-    wait_until(cx, &view, "up one level", loaded(r"C:\p"));
+    wait_until(cx, &view, "up one level", loaded("p"));
     assert!(
         view.update(cx, |v, _| v.history.can_go_back()),
         "Back returns to the folder that was left"
     );
     cx.simulate_keystrokes("alt-left");
-    wait_until(cx, &view, "back", loaded(r"C:\p\child"));
+    wait_until(cx, &view, "back", loaded("p/child"));
     // Icons use the same list handler.
     view.update(cx, |v, cx| {
         v.pick_view_mode(crate::explorer::ViewMode::Icons, cx);
@@ -1071,7 +1071,7 @@ fn double_click_on_empty_space_goes_up(cx: &mut TestAppContext) {
     cx.run_until_parked();
     let blank = blank_in_list(&view, cx);
     double_click_at(cx, blank, Modifiers::none());
-    wait_until(cx, &view, "icons: up one level", loaded(r"C:\p"));
+    wait_until(cx, &view, "icons: up one level", loaded("p"));
 }
 
 /// A double-click on an item still opens it. The empty-space gesture does not take that click.
@@ -1079,15 +1079,15 @@ fn double_click_on_empty_space_goes_up(cx: &mut TestAppContext) {
 fn double_click_on_an_item_still_opens_it(cx: &mut TestAppContext) {
     use gpui::{point, px};
     let fs = FakeFs::new();
-    fs.insert_dir(r"C:\p", vec![dir("child"), file("a.txt", 1)]);
-    fs.insert_many(r"C:\p\child", 1);
-    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\p");
-    wait_until(cx, &view, "load", loaded(r"C:\p"));
+    fs.insert_dir("p", vec![dir("child"), file("a.txt", 1)]);
+    fs.insert_many("p/child", 1);
+    let (view, cx) = setup(cx, fs, Arc::default(), "p");
+    wait_until(cx, &view, "load", loaded("p"));
     cx.run_until_parked();
     let (bounds, row) = view.update(cx, |v, _| (v.list_bounds_for_test(), v.row_height()));
     let item = point(bounds.left() + px(60.), bounds.top() + row * 0.5);
     double_click_at(cx, item, gpui::Modifiers::none());
-    wait_until(cx, &view, "the item opens", loaded(r"C:\p\child"));
+    wait_until(cx, &view, "the item opens", loaded("p/child"));
 }
 
 /// The setting off: a double-click on empty space stays in the folder.

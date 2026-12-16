@@ -52,7 +52,7 @@ fn purged_a(view: &Entity<Explorer>, shell: &FakeShell, cx: &mut VisualTestConte
     assert_eq!(
         shell.ops(),
         [FileOp::Delete {
-            paths: vec![PathBuf::from(r"C:\d\a.txt")],
+            paths: vec![Path::new(r"C:\d").join("a.txt")],
             recycle: false,
         }]
     );
@@ -66,7 +66,6 @@ fn cancelled(view: &Entity<Explorer>, shell: &FakeShell, cx: &mut VisualTestCont
 }
 
 #[gpui::test]
-#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn it_opens_on_cancel_and_space_cancels(cx: &mut TestAppContext) {
     let (view, shell, cx) = folder(cx);
     ask_purge(&view, cx);
@@ -110,7 +109,6 @@ fn shift_tab_then_enter_confirms(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn left_after_right_goes_back_to_cancel(cx: &mut TestAppContext) {
     let (view, shell, cx) = folder(cx);
     ask_purge(&view, cx);
@@ -135,7 +133,6 @@ fn n_cancels_on_the_confirm_button(cx: &mut TestAppContext) {
 
 /// ... and Y on Cancel confirms.
 #[gpui::test]
-#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn y_confirms_on_the_cancel_button(cx: &mut TestAppContext) {
     let (view, shell, cx) = folder(cx);
     ask_purge(&view, cx);
@@ -169,7 +166,6 @@ fn space_released_after_moving_presses_nothing(cx: &mut TestAppContext) {
 /// Shift of Shift+Delete still held when Enter comes (#1609). Tetra starts a permanent delete on
 /// Cancel, so the keyboard moves to the confirm button first.
 #[gpui::test]
-#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn enter_confirms_while_shift_is_held(cx: &mut TestAppContext) {
     let (view, shell, cx) = folder(cx);
     ask_purge(&view, cx);

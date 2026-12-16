@@ -11,8 +11,8 @@ use gpui::{Bounds, Pixels, px, size};
 use super::*;
 use crate::settings::{Settings, SettingsStore};
 
-const HERE: &str = r"C:\w";
-const OTHER: &str = r"C:\w\sub";
+const HERE: &str = "w";
+const OTHER: &str = "w/sub";
 
 fn settle(cx: &mut VisualTestContext) {
     for _ in 0..4 {

@@ -7,10 +7,10 @@ use gpui::px;
 use super::*;
 use crate::settings::{SettingsStore, TabLayout};
 
-fn drive(letter: char) -> Place {
+fn drive() -> Place {
     Place {
-        label: format!("Local Disk ({letter}:)"),
-        path: PathBuf::from(format!(r"{letter}:\")),
+        label: "Local Disk (C:)".to_owned(),
+        path: PathBuf::from("/"),
         kind: PlaceKind::Drive {
             remote: false,
             space: None,
@@ -38,18 +38,18 @@ fn settle(
     }
 }
 
-/// A window on `C:\work`, `C:` under This PC, and the folder tree column shown.
+/// A window on `/work`, the root under This PC, and the folder tree column shown.
 fn window(
     cx: &mut TestAppContext,
     sidebar_follow: bool,
 ) -> (Entity<Workspace>, &mut VisualTestContext) {
     let fs = FakeFs::new();
-    fs.insert_dir(r"C:\", vec![dir("work")]);
-    fs.insert_dir(r"C:\work", vec![dir("a")]);
-    fs.insert_dir(r"C:\work\a", vec![dir("b")]);
-    fs.insert_dir(r"C:\work\a\b", Vec::new());
+    fs.insert_dir("/", vec![dir("work")]);
+    fs.insert_dir("/work", vec![dir("a")]);
+    fs.insert_dir("/work/a", vec![dir("b")]);
+    fs.insert_dir("/work/a/b", Vec::new());
     let shell = Arc::new(FakeShell::default());
-    shell.extra_places.lock().push(drive('C'));
+    shell.extra_places.lock().push(drive());
     cx.update(|cx| {
         SettingsStore::global(cx).update(cx, |s, cx| {
             s.update(
@@ -62,9 +62,9 @@ fn window(
             );
         });
     });
-    let (ws, cx) = setup_workspace_with(cx, fs, shell, r"C:\work");
+    let (ws, cx) = setup_workspace_with(cx, fs, shell, "/work");
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
-    wait_until(cx, &view, "load", loaded(r"C:\work"));
+    wait_until(cx, &view, "load", loaded("/work"));
     cx.simulate_resize(gpui::size(px(1200.), px(800.)));
     settle(cx, "the tree opens to the current folder", |cx| {
         cx.debug_bounds("folder-tree work").is_some()
@@ -76,10 +76,10 @@ fn window(
 #[gpui::test]
 fn ctrl_shift_e_toggles_the_column(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
-    fs.insert_dir(r"C:\work", Vec::new());
-    let (ws, cx) = setup_workspace(cx, fs, r"C:\work");
+    fs.insert_dir("/work", Vec::new());
+    let (ws, cx) = setup_workspace(cx, fs, "/work");
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
-    wait_until(cx, &view, "load", loaded(r"C:\work"));
+    wait_until(cx, &view, "load", loaded("/work"));
     cx.simulate_resize(gpui::size(px(1200.), px(800.)));
     refresh(cx);
     assert!(cx.debug_bounds("folder-tree").is_none());
@@ -109,9 +109,9 @@ fn the_panel_follows_the_active_folder_without_sidebar_follow(cx: &mut TestAppCo
 
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     view.update(cx, |view, cx| {
-        view.navigate(PathBuf::from(r"C:\work\a\b"), NavKind::New, cx);
+        view.navigate(PathBuf::from("/work/a/b"), NavKind::New, cx);
     });
-    wait_until(cx, &view, "load", loaded(r"C:\work\a\b"));
+    wait_until(cx, &view, "load", loaded("/work/a/b"));
     settle(cx, "the tree opens to the new folder", |cx| {
         cx.debug_bounds("folder-tree b").is_some()
     });
@@ -120,7 +120,7 @@ fn the_panel_follows_the_active_folder_without_sidebar_follow(cx: &mut TestAppCo
         ws.sidebar()
             .read(cx)
             .tree()
-            .is_open(std::path::Path::new(r"C:\work\a"), false)
+            .is_open(std::path::Path::new("/work/a"), false)
     });
     assert!(opened, "the ancestors opened");
 }
@@ -152,6 +152,7 @@ fn the_width_setting_applies_and_clamps(cx: &mut TestAppContext) {
 /// A folder on a file server: the panel shows its share as a root and opens down to it, even
 /// when the share was removed from the sidebar's Network list.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "UNC paths")]
 fn the_panel_follows_a_folder_on_a_file_server(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"\\nas\docs", vec![dir("2026")]);

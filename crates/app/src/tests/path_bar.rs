@@ -539,30 +539,30 @@ fn type_address(cx: &mut VisualTestContext, path: &str) {
 #[gpui::test]
 fn a_typed_address_moves_the_pane_of_a_split_tab(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
-    fs.insert_dir(r"C:\left", vec![file("a.txt", 1)]);
-    fs.insert_dir(r"C:\right", vec![file("b.txt", 1)]);
-    fs.insert_dir(r"C:\typed", vec![file("c.txt", 1)]);
-    let (ws, cx) = setup_workspace(cx, fs, r"C:\left");
+    fs.insert_dir("/left", vec![file("a.txt", 1)]);
+    fs.insert_dir("/right", vec![file("b.txt", 1)]);
+    fs.insert_dir("/typed", vec![file("c.txt", 1)]);
+    let (ws, cx) = setup_workspace(cx, fs, "/left");
     let left = ws.update(cx, |ws, _| ws.active_view().clone());
-    wait_until(cx, &left, "left", loaded(r"C:\left"));
+    wait_until(cx, &left, "left", loaded("/left"));
     left.update(cx, |_, cx| cx.emit(ExplorerEvent::SplitRight));
     cx.run_until_parked();
     let right = ws.update(cx, |ws, _| ws.pane_views()[1].clone());
     right.update(cx, |e, cx| {
-        e.navigate(PathBuf::from(r"C:\right"), NavKind::New, cx);
+        e.navigate(PathBuf::from("/right"), NavKind::New, cx);
     });
-    wait_until(cx, &right, "right", loaded(r"C:\right"));
-    type_address(cx, r"C:\typed");
-    wait_until(cx, &right, "typed", loaded(r"C:\typed"));
+    wait_until(cx, &right, "right", loaded("/right"));
+    type_address(cx, "/typed");
+    wait_until(cx, &right, "typed", loaded("/typed"));
     ws.update(cx, |ws, cx| {
         assert_eq!(ws.tab_views().count(), 1, "the address stays in this tab");
         assert_eq!(
             right.read(cx).display_path().map(Path::to_path_buf),
-            Some(PathBuf::from(r"C:\typed"))
+            Some(PathBuf::from("/typed"))
         );
         assert_eq!(
             left.read(cx).display_path().map(Path::to_path_buf),
-            Some(PathBuf::from(r"C:\left"))
+            Some(PathBuf::from("/left"))
         );
     });
 }
@@ -572,32 +572,32 @@ fn a_typed_address_moves_the_pane_of_a_split_tab(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_typed_address_moves_a_locked_split_pane(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
-    fs.insert_dir(r"C:\left", vec![file("a.txt", 1)]);
-    fs.insert_dir(r"C:\right", vec![file("b.txt", 1)]);
-    fs.insert_dir(r"C:\typed", vec![file("c.txt", 1)]);
-    let (ws, cx) = setup_workspace(cx, fs, r"C:\left");
+    fs.insert_dir("/left", vec![file("a.txt", 1)]);
+    fs.insert_dir("/right", vec![file("b.txt", 1)]);
+    fs.insert_dir("/typed", vec![file("c.txt", 1)]);
+    let (ws, cx) = setup_workspace(cx, fs, "/left");
     let left = ws.update(cx, |ws, _| ws.active_view().clone());
-    wait_until(cx, &left, "left", loaded(r"C:\left"));
+    wait_until(cx, &left, "left", loaded("/left"));
     left.update(cx, |_, cx| cx.emit(ExplorerEvent::SplitRight));
     cx.run_until_parked();
     let right = ws.update(cx, |ws, _| ws.pane_views()[1].clone());
     right.update(cx, |e, cx| {
-        e.navigate(PathBuf::from(r"C:\right"), NavKind::New, cx);
+        e.navigate(PathBuf::from("/right"), NavKind::New, cx);
     });
-    wait_until(cx, &right, "right", loaded(r"C:\right"));
+    wait_until(cx, &right, "right", loaded("/right"));
     ws.update(cx, |ws, cx| ws.toggle_pin(0, cx));
     cx.run_until_parked();
-    type_address(cx, r"C:\typed");
-    wait_until(cx, &right, "typed", loaded(r"C:\typed"));
+    type_address(cx, "/typed");
+    wait_until(cx, &right, "typed", loaded("/typed"));
     ws.update(cx, |ws, cx| {
         assert_eq!(ws.tab_views().count(), 1, "the address stays in this tab");
         assert_eq!(
             right.read(cx).display_path().map(Path::to_path_buf),
-            Some(PathBuf::from(r"C:\typed"))
+            Some(PathBuf::from("/typed"))
         );
         assert_eq!(
             left.read(cx).display_path().map(Path::to_path_buf),
-            Some(PathBuf::from(r"C:\left"))
+            Some(PathBuf::from("/left"))
         );
     });
 }

@@ -602,6 +602,7 @@ fn up_in_a_drive_root_opens_home_on_that_drive(cx: &mut TestAppContext) {
 /// Double-click on empty space in a drive's root opens Home, the same place Up opens.
 /// Home has nothing above it, so Up there (and this gesture, which is Up) stays.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
 fn double_click_on_empty_space_in_a_drive_root_opens_home(cx: &mut TestAppContext) {
     use gpui::{MouseButton, MouseDownEvent, MouseUpEvent};
     let (ws, _shell, cx) = drive_root_window(cx);

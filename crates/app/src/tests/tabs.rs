@@ -1597,11 +1597,11 @@ fn closing_a_page_onto_the_folder_it_came_from_is_back(cx: &mut TestAppContext) 
 /// Ctrl+W closes one pane.
 #[gpui::test]
 fn four_panes_count_in_the_tab_name_and_pair_commands_stay_off(cx: &mut TestAppContext) {
-    let fs = folders(&[r"C:\a", r"C:\b", r"C:\c", r"C:\d"]);
-    let (ws, cx) = setup_workspace(cx, fs, r"C:\a");
+    let fs = folders(&["a", "b", "c", "d"]);
+    let (ws, cx) = setup_workspace(cx, fs, "a");
     let first = ws.update(cx, |ws, _| ws.active_view().clone());
-    wait_until(cx, &first, "a", loaded(r"C:\a"));
-    let (_, second) = split_to(&ws, cx, r"C:\b");
+    wait_until(cx, &first, "a", loaded("a"));
+    let (_, second) = split_to(&ws, cx, "b");
     assert!(
         tab_names(cx).iter().any(|name| name == "b"),
         "{:?}",
