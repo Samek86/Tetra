@@ -1,7 +1,10 @@
-//! Home page. Opened from the top of the sidebar and replaces the panes, like the Recycle Bin page.
+//! Home page. Opened from the top of the sidebar. One pane shows it over that folder, like the
+//! Recycle Bin page; in a split tab it takes only the pane it was opened in (#1031).
 //! The page itself is in `home.rs`; this handles open/close, the top bar, and yielding on navigation.
 
-use gpui::{App, ClickEvent, Context, Entity, Subscription, Window, div, prelude::*, px};
+use gpui::{
+    AnyElement, App, ClickEvent, Context, Entity, Subscription, Window, div, prelude::*, px,
+};
 use rust_i18n::t;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -416,11 +419,12 @@ impl Workspace {
 
     fn on_home_event(
         &mut self,
-        _: &Entity<HomePage>,
+        home: &Entity<HomePage>,
         event: &HomeEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.activate_home_side(home, window, cx);
         // Right click on a card or a recent file: its menu, Home stays.
         match event {
             HomeEvent::ToggleGroup(id) => {
@@ -741,45 +745,129 @@ impl Workspace {
         Some(self.home_here()?.view.read(cx).card_drag_for_test(path))
     }
 
-    /// Home page for the content area, or `None` when closed.
+    /// Home page for the content area, or `None` when closed. In a split tab Home takes only the
+    /// pane it was opened in, which the panes draw (`render_home_side`, #1031).
     pub(super) fn render_home_page(
         &self,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<super::title_bar::ContentLayout> {
+        if self.tabs[self.active].is_split() {
+            return None;
+        }
         let page = self.home_here()?;
-        // The search box, where a folder's is (#559).
-        let search = page.view.read(cx).search_box();
-        // The path bar, where a folder's is (#479): the pane under Home draws it, and gives the
-        // keyboard back to the page when done.
-        let focus = self.home_focus(cx)?;
         let view = self.active_view().clone();
+        let paper = self.home_paper(page, &view, window, cx);
         // Tabs in the title bar: no title row of the page's own (the window's has the tabs); the
         // search box ends the path row, after the path box, as in File Explorer.
         let in_title = Self::tabs_in_title(cx);
-        let in_row = search
-            .clone()
-            .filter(|_| in_title)
-            .map(IntoElement::into_any_element);
-        let path_row = view.update(cx, |e, cx| {
-            e.render_home_path_row(focus, in_row, window, cx)
-        });
-        // The pane's notices, which Home covers: one about a drive ejected from its card, a
-        // favorite taken off, or anything else done from here shows on Home too.
-        let toasts = view.update(cx, |e, cx| e.render_toast_stack(cx));
         let (title, caption) = if in_title {
             self.render_title_tabs(window, cx)
         } else {
-            let middle = Self::page_title_middle(
-                t!("home.title").into_owned(),
-                Icon::KfHome,
-                search.map(IntoElement::into_any_element),
-                ["home-drag", "home-drag-end"],
-                &cx.entity().downgrade(),
-                window,
-                cx,
-            );
-            let title = div()
+            let title = self.home_title_row(window, cx)?;
+            (title, self.separate_caption(window, cx))
+        };
+        let body = div()
+            .id("home-page")
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .flex_col()
+            .when(in_title, |page| {
+                page.child(self.render_command_row(window, cx))
+            })
+            .children(self.tab_strip_under_bar(window, cx))
+            .when(Self::bookmarks_bar_shown(cx), |page| {
+                page.child(self.render_bookmarks_bar(window, cx))
+            })
+            .child(paper)
+            .into_any_element();
+        Some(super::title_bar::ContentLayout::new(title, caption, body))
+    }
+
+    /// Pane `pane` of the active split tab when it shows Home: Home's paper in that pane (#1031).
+    /// A press there makes it the active pane, as a press in a folder does.
+    pub(super) fn render_home_side(
+        &self,
+        pane: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let tab = self.active;
+        let view = self.tabs[tab].panes.get(pane)?.view.clone();
+        let page = self.home_of(view.entity_id())?;
+        let paper = self.home_paper(page, &view, window, cx);
+        let activate = cx.listener(move |this, _: &gpui::MouseDownEvent, window, cx| {
+            if this.active == tab && this.tabs.get(tab).is_some_and(|t| t.active_pane != pane) {
+                this.activate_pane(tab, pane, window, cx);
+            }
+        });
+        Some(
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .capture_any_mouse_down(activate)
+                .child(paper)
+                .into_any_element(),
+        )
+    }
+
+    /// What `home` asks acts on the pane of the split tab it shows in (#1031), which becomes the
+    /// active one: a screen reader's click comes without the press that would have made it so.
+    fn activate_home_side(
+        &mut self,
+        home: &Entity<HomePage>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(owner) = self
+            .pages
+            .homes
+            .iter()
+            .find(|p| p.view == *home)
+            .map(|p| p.owner.view)
+        else {
+            return;
+        };
+        let tab = &self.tabs[self.active];
+        let pane = tab.panes.iter().position(|p| p.view.entity_id() == owner);
+        if let Some(pane) = pane.filter(|&p| p != tab.active_pane) {
+            self.activate_pane(self.active, pane, window, cx);
+        }
+    }
+
+    /// The Home page the pane `view` shows, in any tab.
+    pub(super) fn home_of(&self, view: gpui::EntityId) -> Option<&HomeView> {
+        self.pages.homes.iter().find(|p| p.owner.view == view)
+    }
+
+    /// Home's title segment while the active pane shows Home and the tabs aren't in the title bar
+    /// (that bar has the tabs then, and Home's search sits in the path row). Home's name, its
+    /// search box where a folder's is (#559), and the gear and window buttons. `None` otherwise.
+    /// A split tab uses this for the content's title segment while Home's pane is the active one
+    /// (#1031).
+    pub(super) fn home_title_row(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        if Self::tabs_in_title(cx) {
+            return None;
+        }
+        let search = self.home_here()?.view.read(cx).search_box();
+        let middle = Self::page_title_middle(
+            t!("home.title").into_owned(),
+            Icon::KfHome,
+            search.map(IntoElement::into_any_element),
+            ["home-drag", "home-drag-end"],
+            &cx.entity().downgrade(),
+            window,
+            cx,
+        );
+        Some(
+            div()
                 .h_full()
                 .w_full()
                 .flex_none()
@@ -799,42 +887,52 @@ impl Workspace {
                         .children(middle),
                 )
                 .children(self.page_caption(window, cx))
-                .into_any_element();
-            (title, self.separate_caption(window, cx))
-        };
-        let body = div()
-            .id("home-page")
-            .flex_1()
-            .min_w_0()
-            .h_full()
+                .into_any_element(),
+        )
+    }
+
+    /// Home's paper over the pane `view`: the pane's path row, the page, and the pane's notices.
+    fn home_paper(
+        &self,
+        page: &HomeView,
+        view: &Entity<crate::explorer::Explorer>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
+        use gpui::Focusable as _;
+        // Tabs in the title bar: no title row of the page's own (the window's has the tabs); the
+        // search box ends the path row, after the path box, as in File Explorer.
+        let in_title = Self::tabs_in_title(cx);
+        let in_row = page
+            .view
+            .read(cx)
+            .search_box()
+            .filter(|_| in_title)
+            .map(IntoElement::into_any_element);
+        // The path bar, where a folder's is (#479): the pane under Home draws it, and gives the
+        // keyboard back to the page when done.
+        let focus = page.view.focus_handle(cx);
+        let path_row = view.update(cx, |e, cx| {
+            e.render_home_path_row(focus, in_row, window, cx)
+        });
+        // The pane's notices, which Home covers: one about a drive ejected from its card, a
+        // favorite taken off, or anything else done from here shows on Home too.
+        let toasts = view.update(cx, |e, cx| e.render_toast_stack(cx));
+        div()
+            .relative()
             .flex()
             .flex_col()
-            .when(in_title, |page| {
-                page.child(self.render_command_row(window, cx))
-            })
-            .children(self.tab_strip_under_bar(window, cx))
-            .when(Self::bookmarks_bar_shown(cx), |page| {
-                page.child(self.render_bookmarks_bar(window, cx))
-            })
-            .child(
-                div()
-                    .relative()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_h_0()
-                    .mr(theme::paper_gap())
-                    .mb(theme::paper_gap())
-                    .rounded(theme::r_paper())
-                    .bg(theme::paper())
-                    .shadow(theme::elev_2())
-                    .overflow_hidden()
-                    .child(path_row)
-                    .child(div().flex().flex_1().min_h_0().child(page.view.clone()))
-                    .children(toasts),
-            )
-            .into_any_element();
-        Some(super::title_bar::ContentLayout::new(title, caption, body))
+            .flex_1()
+            .min_h_0()
+            .mr(theme::paper_gap())
+            .mb(theme::paper_gap())
+            .rounded(theme::r_paper())
+            .bg(theme::paper())
+            .shadow(theme::elev_2())
+            .overflow_hidden()
+            .child(path_row)
+            .child(div().flex().flex_1().min_h_0().child(page.view.clone()))
+            .children(toasts)
     }
 }
 

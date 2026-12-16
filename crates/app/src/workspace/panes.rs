@@ -174,16 +174,29 @@ impl Workspace {
     }
 
     /// Before paint, gives each pane its layout info (split, active, the other side's folder).
+    /// A pane showing Home has no folder to preview or to send items to (#1031).
     pub(super) fn sync_panes(&mut self, cx: &mut Context<Self>) {
         let tab = &self.tabs[self.active];
         let split = tab.is_split();
         let pair = tab.is_pair();
         let heights = tab.grid.heights.clone();
         let colr = tab.grid.colr.clone();
+        // A pane showing Home (#1031) has no folder in sight to preview or to send items to.
+        let home: Vec<bool> = tab
+            .panes
+            .iter()
+            .map(|pane| self.home_of(pane.view.entity_id()).is_some())
+            .collect();
         // One preview for the tab, at the right of the whole grid, following the active pane.
-        // A pane in the column view previews in its own last column instead (#806).
+        // A pane in the column view previews in its own last column instead (#806). None while
+        // the active pane shows Home: there is no folder to preview.
         let active = tab.view().read(cx);
-        let shared = if split && active.display.preview_pane && !active.columns_active() {
+        let active_is_home = home.get(tab.active_pane).copied().unwrap_or(false);
+        let shared = if split
+            && !active_is_home
+            && active.display.preview_pane
+            && !active.columns_active()
+        {
             let mut mins = vec![px(0.); heights.len().max(1)];
             let mut wants = vec![px(0.); heights.len().max(1)];
             for (i, pane) in tab.panes.iter().enumerate() {
@@ -208,24 +221,37 @@ impl Workspace {
             None
         };
         let reserve = shared.map_or(px(0.), crate::explorer::SharedPreview::reserve);
+        // Home's pane has no folder, so it is not a copy target and not the other side of a sync
+        // or a comparison.
         let paths: Vec<Option<PathBuf>> = tab
             .panes
             .iter()
-            .map(|p| p.view.read(cx).current_path().map(Path::to_path_buf))
+            .enumerate()
+            .map(|(i, pane)| {
+                if home.get(i).copied().unwrap_or(false) {
+                    None
+                } else {
+                    pane.view.read(cx).current_path().map(Path::to_path_buf)
+                }
+            })
             .collect();
         let last = tab.panes.len() - 1;
         let active_pane = tab.active_pane;
-        let synced = pair && tab.synced;
-        let comparing = pair && tab.compare.is_some();
         for (i, pane) in tab.panes.iter().enumerate() {
             let (column, _) = super::grid::slot(&heights, i);
+            // Peer, sync and compare only for a pair whose other pane is a folder (#1031).
+            let peer_folder = pair && !home.get(1 - i).copied().unwrap_or(false);
             let info = PaneInfo {
                 split,
                 active: i == active_pane,
-                peer: if pair { paths[1 - i].clone() } else { None },
-                synced,
-                syncable: pair,
-                comparing,
+                peer: if peer_folder {
+                    paths[1 - i].clone()
+                } else {
+                    None
+                },
+                synced: peer_folder && tab.synced,
+                syncable: peer_folder,
+                comparing: peer_folder && tab.compare.is_some(),
                 pair_toggles: pair && i == last,
                 is_pair: pair,
                 number: i + 1,
@@ -315,6 +341,7 @@ impl Workspace {
     /// segment (toolbar, search box), with its own search box; it spans both panes of a split,
     /// so splitting doesn't move it. With the tabs in the title bar the segment has the tabs
     /// (`title_bar.rs`), and the search is in each pane's path box.
+    /// A pane showing Home has Home's title segment while it is the active one (#1031).
     pub(super) fn render_panes(
         &self,
         window: &mut Window,
@@ -322,6 +349,8 @@ impl Workspace {
     ) -> ContentLayout {
         let (title, caption) = if Self::tabs_in_title(cx) {
             self.render_title_tabs(window, cx)
+        } else if let Some(title) = self.home_title_row(window, cx) {
+            (title, self.separate_caption(window, cx))
         } else {
             let caption = self.separate_caption(window, cx);
             let gear = caption.is_none().then(|| self.settings_gear(cx));
@@ -364,7 +393,7 @@ impl Workspace {
         ContentLayout::new(title, caption, body)
     }
 
-    fn render_pane_area(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    fn render_pane_area(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let count = self.tabs[self.active].panes.len();
         {
             let mut slots = self.pane_slots.borrow_mut();
@@ -420,9 +449,10 @@ impl Workspace {
     }
 
     /// One column of panes for each entry of `heights`, with a divider between columns.
+    /// A pane showing Home draws that page in its cell; the others keep their folders (#1031).
     fn pane_columns(
         &self,
-        window: &Window,
+        window: &mut Window,
         heights: &[usize],
         colr: &[f32],
         rowr: &[Vec<f32>],
@@ -445,13 +475,16 @@ impl Workspace {
                     .and_then(|shares| shares.get(row))
                     .copied()
                     .unwrap_or(1.);
-                let view = views.get(slot).cloned();
-                let inner = view.map(|view| {
+                let pane_ix = slot;
+                let inner = views.get(pane_ix).cloned().map(|view| {
+                    let shown = self
+                        .render_home_side(pane_ix, window, cx)
+                        .unwrap_or_else(|| view.clone().into_any_element());
                     if self.split_cue.0 == Some(view.entity_id()) {
                         self.split_cue
                             .1
                             .slide(
-                                div().size_full().child(view),
+                                div().size_full().child(shown),
                                 window,
                                 crate::motion::ease_out,
                                 crate::motion::SLIDE_LG,
@@ -459,7 +492,7 @@ impl Workspace {
                             )
                             .into_any_element()
                     } else {
-                        view.into_any_element()
+                        shown
                     }
                 });
                 cells.push(
@@ -469,7 +502,7 @@ impl Workspace {
                         .min_w_0()
                         .flex_grow(share)
                         .flex_basis(px(0.))
-                        .child(self.note_pane(slot))
+                        .child(self.note_pane(pane_ix))
                         .children(inner)
                         .into_any_element(),
                 );
