@@ -723,6 +723,7 @@ impl Workspace {
             this.sync_look(window, cx);
             this.start_from_settings(&store, window, cx);
             this.sync_nav_buttons(cx);
+            this.tree_rehide(cx);
             cx.notify();
         });
         let mut redraw = crate::redraw::follow(
