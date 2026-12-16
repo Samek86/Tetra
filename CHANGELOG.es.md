@@ -2,11 +2,18 @@
 
 Generado por `cargo xtask version` a partir de los archivos de `.changeset/`. La versión en inglés es [CHANGELOG.md](CHANGELOG.md).
 
-## 0.2.2 (2026-12-16)
+## 0.2.2 (2026-12-17)
+
+### Funciones nuevas
+
+- Ctrl+Mayús+A busca pestañas abiertas y cerradas recientemente: escriba para filtrar, Intro cambia a una abierta o reabre una cerrada. Meter en la cesta de archivos ya no tiene atajo predeterminado. Un botón de búsqueda de pestañas está delante de las pestañas en ambas disposiciones
+- El estado de las copias de trabajo de Git y SVN ahora se muestra como insignia tras el nombre, como en OneDrive: marca verde sin cambios, marca roja modificado, más azul añadido y signo de interrogación gris sin seguimiento. Una carpeta muestra el peor estado de su interior. Lo lee el propio comando git/svn, en segundo plano y solo en carpetas locales
 
 ### Correcciones
 
 - La fuente de la interfaz vuelve a ser Pretendard JP, incluida en la aplicación: una fuente guardada con ese nombre ya no se sustituye por la del sistema en un equipo sin el archivo de fuente, y Configuración muestra el valor predeterminado como «Predeterminada (Pretendard JP)»
+- La fila integrada de la barra es ahora Nueva carpeta, Nuevo archivo, Copiar, Pegar, Cortar, Cambiar nombre, Eliminar, Copiar ruta, Abrir terminal, Ordenar, Vista, Árbol de carpetas, Vista previa y los botones de dividir. La paleta del editor también ofrece Abrir la cesta de archivos, Vigilancia de carpetas y Agrupar; Nuevo archivo de texto desaparece de la barra. Una pestaña vertical bloqueada mantiene el mismo tamaño, y añadir o quitar del Acceso rápido se vuelve a leer tras aplicarlo Windows
+- La marca de Tetra en la esquina superior izquierda es un poco más pequeña y ahora lleva el nombre Tetra al lado, y la columna vertical de pestañas ya no tiene un botón que la reduzca a iconos. Un plegado guardado se ignora, así que la columna sigue abierta con los nombres
 
 ## 0.2.1 (2026-12-16)
 

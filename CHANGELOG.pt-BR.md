@@ -2,11 +2,18 @@
 
 Gerado por `cargo xtask version` a partir dos arquivos em `.changeset/`. A versão em inglês é [CHANGELOG.md](CHANGELOG.md).
 
-## 0.2.2 (2026-12-16)
+## 0.2.2 (2026-12-17)
+
+### Novos recursos
+
+- Ctrl+Shift+A pesquisa guias abertas e fechadas recentemente: digite para filtrar, Enter alterna para uma aberta ou reabre uma fechada. Colocar na cesta de arquivos não tem mais atalho padrão. Um botão de pesquisa de guias fica antes das guias nos dois layouts
+- O estado das cópias de trabalho do Git e do SVN agora aparece como selo após o nome, como no OneDrive: marca verde sem alterações, marca vermelha modificado, mais azul adicionado e interrogação cinza não rastreado. Uma pasta mostra o pior estado dentro dela. A leitura é feita pelo próprio comando git/svn, em segundo plano e só em pastas locais
 
 ### Correções
 
 - A fonte da interface voltou a ser a Pretendard JP incluída no aplicativo: uma fonte salva com esse nome não é mais substituída pela fonte do sistema em um computador sem o arquivo da fonte, e as Configurações mostram o padrão como "Padrão (Pretendard JP)"
+- A linha integrada da barra agora é Nova pasta, Novo arquivo, Copiar, Colar, Recortar, Renomear, Excluir, Copiar caminho, Abrir terminal, Ordenar, Exibir, Árvore de pastas, Visualizar e os botões de dividir. A paleta do editor também oferece Abrir a cesta de arquivos, Monitorar pasta e Agrupar; Novo arquivo de texto sai da barra. Uma guia vertical bloqueada mantém o mesmo tamanho, e adicionar ou remover do Acesso rápido é relido após o Windows aplicar
+- A marca da Tetra no canto superior esquerdo ficou um pouco menor e agora tem o nome Tetra ao lado, e a coluna vertical de guias não tem mais um botão que a reduz a ícones. Um recolhimento salvo é ignorado, então a coluna continua aberta com os nomes
 
 ## 0.2.1 (2026-12-16)
 

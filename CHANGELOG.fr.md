@@ -2,11 +2,18 @@
 
 Généré par `cargo xtask version` à partir des fichiers de `.changeset/`. La version anglaise est [CHANGELOG.md](CHANGELOG.md).
 
-## 0.2.2 (2026-12-16)
+## 0.2.2 (2026-12-17)
+
+### Nouvelles fonctionnalités
+
+- Ctrl+Shift+A recherche les onglets ouverts et récemment fermés : tapez pour filtrer, Entrée bascule vers un onglet ouvert ou rouvre un onglet fermé. Mettre dans le panier n'a plus de raccourci par défaut. Un bouton de recherche d'onglets se trouve devant les onglets dans les deux dispositions
+- L'état des copies de travail Git et SVN s'affiche désormais en badge après le nom, comme OneDrive : coche verte sans modification, marque rouge modifié, plus bleu ajouté, point d'interrogation gris non suivi. Un dossier affiche le pire état qu'il contient. Il est lu par la commande git/svn elle-même, en arrière-plan et uniquement pour les dossiers locaux
 
 ### Corrections
 
 - La police de l'interface est de nouveau Pretendard JP, fournie avec l'application : une police enregistrée sous ce nom ne bascule plus vers la police système sur un ordinateur sans le fichier de police, et les paramètres affichent la valeur par défaut comme « Par défaut (Pretendard JP) »
+- La rangée intégrée de la barre est désormais Nouveau dossier, Nouveau fichier, Copier, Coller, Couper, Renommer, Supprimer, Copier le chemin, Ouvrir le terminal, Trier, Affichage, Arborescence, Aperçu et les boutons de fractionnement. La palette de l'éditeur propose aussi Ouvrir le panier, Surveillance de dossier et Regrouper ; Nouveau fichier texte quitte la barre. Un onglet vertical verrouillé garde la même taille, et l'ajout ou le retrait de l'Accès rapide est relu après l'application par Windows
+- La marque Tetra en haut à gauche de la fenêtre est un peu plus petite et porte maintenant le nom Tetra à côté, et la colonne verticale des onglets n'a plus de bouton qui la réduit aux icônes. Un repli enregistré est ignoré : la colonne reste ouverte avec les noms
 
 ## 0.2.1 (2026-12-16)
 

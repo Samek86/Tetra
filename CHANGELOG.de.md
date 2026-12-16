@@ -2,11 +2,18 @@
 
 Wird von `cargo xtask version` aus den Dateien in `.changeset/` erzeugt. Die englische Fassung ist [CHANGELOG.md](CHANGELOG.md).
 
-## 0.2.2 (2026-12-16)
+## 0.2.2 (2026-12-17)
+
+### Neue Funktionen
+
+- Strg+Umschalt+A sucht offene und zuletzt geschlossene Registerkarten: Tippen filtert, Eingabe wechselt zu einer offenen oder öffnet eine geschlossene wieder. In den Dateikorb legen hat kein Standardkürzel mehr. Eine Schaltfläche für die Registerkartensuche sitzt in beiden Anordnungen vor den Registerkarten
+- Git- und SVN-Arbeitskopie-Status wird jetzt wie bei OneDrive als Abzeichen hinter den Elementnamen gezeigt: grüner Haken für unverändert, rote Markierung für geändert, blaues Plus für hinzugefügt, graues Fragezeichen für nicht versioniert. Ein Ordner zeigt den schlechtesten Status in seinem Inneren. Gelesen wird er vom git/svn-Befehl selbst, im Hintergrund und nur für lokale Ordner
 
 ### Fehlerbehebungen
 
 - Die Oberflächenschrift ist wieder das mitgelieferte Pretendard JP: Eine gespeicherte Schrift mit diesem Namen fällt auf einem Rechner ohne die Schriftdatei nicht mehr auf die Systemschrift zurück, und die Einstellungen zeigen den Standard als „Standard (Pretendard JP)“
+- Die eingebaute Werkzeugleiste ist jetzt Neuer Ordner, Neue Datei, Kopieren, Einfügen, Ausschneiden, Umbenennen, Löschen, Pfad kopieren, Terminal öffnen, Sortieren, Ansicht, Ordnerbaum, Vorschau und die Teilen-Schalter. Die Editor-Palette bietet auch Dateikorb öffnen, Ordnerüberwachung und Gruppieren; Neue Textdatei ist aus der Leiste verschwunden. Eine gesperrte senkrechte Registerkarte behält dieselbe Größe, und Hinzufügen zu oder Entfernen aus dem Schnellzugriff wird erst nach Windows' Änderung zurückgelesen
+- Die Tetra-Marke oben links im Fenster ist etwas kleiner und trägt jetzt den Namen Tetra daneben, und die senkrechte Registerkartenspalte hat keinen Schalter mehr, der sie auf die Symbole verengt. Eine gespeicherte Schmalstellung wird ignoriert, die Spalte bleibt mit den Namen offen
 
 ## 0.2.1 (2026-12-16)
 
