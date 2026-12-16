@@ -1079,9 +1079,11 @@ pub(crate) struct Settings {
     /// list", #924). The order is the one tree's, as with the tiles.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) favorites_as_list: bool,
-    /// Folders pinned to Quick Access in File Explorer as of the last sync into the favorites
-    /// (#45). `None` until the first sync. Kept so a folder removed from the favorites here is not
-    /// added back while it stays pinned in Windows.
+    /// Folders pinned to Quick Access in File Explorer as of the last read (#45). `None`
+    /// until the first read. The fixed Quick access group shows them; they are not copied
+    /// into the favorites. Kept so a root favorite that is only such a copy (made before
+    /// version 11) can be told from one the user added, and so the old favorites keys a
+    /// downgrade wrote cannot copy them back in (`unify_favorites`).
     pub(crate) quick_access_seen: Option<Vec<PathBuf>>,
     /// Recycle Bin row at the end of the pinned list.
     pub(crate) recycle_pinned: bool,
@@ -2430,14 +2432,34 @@ impl Settings {
     /// derived known folders (`favorites` still `None`) stay derived.
     pub(crate) fn unify_favorites(&mut self) {
         // Before the unification, "show all as list" was written as no tiles and
-        // every favorite in `pinned`.
-        if self.favorites.as_ref().is_some_and(Vec::is_empty) && !self.pinned.is_empty() {
+        // every favorite in `pinned`. Only a file from before it (version 9 or
+        // older, still carrying its own number here) means that: since then the
+        // mirror itself writes no tiles when the last root folder link goes and
+        // a file favorite is left in `pinned`, which is not the list look.
+        if self.version < 10
+            && self.favorites.as_ref().is_some_and(Vec::is_empty)
+            && !self.pinned.is_empty()
+        {
             self.favorites_as_list = true;
         }
         let files = self.favorite_files.clone();
+        // A folder Windows has pinned to Quick Access is shown by the fixed
+        // Quick access group, not copied into the favorites. The old keys can
+        // still name one — a downgrade's mirror, or a file from before version
+        // 11 — and merging it would put the copy back at the root. One already
+        // in the tree is the user's (added, or kept in a group) and merges as
+        // before, which only fills in a name it lacks.
+        let quick_access = self.quick_access_seen.clone().unwrap_or_default();
         let mut legacy: Vec<PathBuf> = Vec::new();
         for path in self.favorites.iter().flatten().chain(&self.pinned) {
             if files.iter().any(|file| arke_core::path::same(file, path)) {
+                continue;
+            }
+            if quick_access
+                .iter()
+                .any(|pinned| arke_core::path::same(pinned, path))
+                && !self.in_tree(path)
+            {
                 continue;
             }
             if !legacy.iter().any(|have| arke_core::path::same(have, path)) {
@@ -3127,7 +3149,7 @@ fn parse_settings(bytes: &[u8], path: &Path) -> Option<Settings> {
 /// Schema version of the settings file, written in it as `version`. A file without one is version
 /// 0: written by 0.11.0 or earlier, or by any version that doesn't know the key and so drops it.
 /// Raising it means adding the step to [`MIGRATIONS`].
-const SETTINGS_VERSION: u32 = 10;
+const SETTINGS_VERSION: u32 = 11;
 
 /// The migrations, in order: `MIGRATIONS[n]` brings a version-n file to version n + 1. Each gets
 /// the file's bytes (without a BOM) for keys that are no longer fields.
@@ -3142,6 +3164,7 @@ const MIGRATIONS: [fn(&mut Settings, &[u8]); SETTINGS_VERSION as usize] = [
     Settings::migrate_to_8,
     Settings::migrate_to_9,
     Settings::migrate_to_10,
+    Settings::migrate_to_11,
 ];
 
 /// Reads a settings file's contents (without a BOM): the fields, leniently, then the migrations
@@ -3569,6 +3592,46 @@ impl Settings {
     /// made the list its own keeps deriving the known folders.
     fn migrate_to_10(&mut self, _bytes: &[u8]) {
         self.unify_favorites();
+    }
+
+    /// Version 10 to 11: Quick Access pins are no longer copied into the favorites.
+    /// Before, a folder newly pinned in Windows was added at the favorites root, and
+    /// the version 10 unification merged the old keys the same way, so the root can
+    /// hold copies of the fixed Quick access group (Desktop, Downloads, Documents,
+    /// a profile or repos folder, ...) that the user never favorited, shown twice:
+    /// once as favorites, once in the group. Those root folder links — the ones
+    /// `quick_access_seen` names — come out, once. Groups and what is in them, file
+    /// links, launchers and root links Windows does not have pinned stay, and the
+    /// old keys are mirrored again so a downgrade does not keep the copies either.
+    /// Adding the same folder at the root afterwards is the user's own favorite and
+    /// stays: this runs once, and `unify_favorites` only refuses to merge a copy
+    /// the tree does not already hold.
+    fn migrate_to_11(&mut self, _bytes: &[u8]) {
+        let seen = self.quick_access_seen.clone().unwrap_or_default();
+        if seen.is_empty() {
+            return;
+        }
+        let copied = |path: &Path| {
+            seen.iter()
+                .any(|pinned| arke_core::path::same(pinned, path))
+        };
+        match self.bookmarks.as_mut() {
+            Some(tree) => {
+                tree.retain(|node| {
+                    !crate::bookmarks::is_loose_folder(node) || !copied(&node.path_buf())
+                });
+                self.sync_legacy_mirror();
+            }
+            // No tree yet (a file the unification never reached): the copies can
+            // only sit in the old keys, so take them out of those directly. The
+            // mirror would clear the keys altogether, unseen favorites with them.
+            None => {
+                if let Some(tiles) = self.favorites.as_mut() {
+                    tiles.retain(|path| !copied(path));
+                }
+                self.pinned.retain(|path| !copied(path));
+            }
+        }
     }
 
     /// Settings from before 0.7 kept one window's tabs (`session`) and the last placement: they
@@ -4347,6 +4410,115 @@ mod tests {
             [PathBuf::from(r"C:\folder"), PathBuf::from(r"C:\notes.txt")]
         );
         assert!(listed.is_favorite_file(Path::new(r"C:\notes.txt")));
+    }
+
+    /// Version 10 to 11: the Quick Access copies at the favorites root come out, once.
+    /// A group and what is in it (even a folder Windows has pinned), a file link, a
+    /// launcher and a root link Windows does not have pinned stay, and the old keys
+    /// mirror what is left. The same folder added at the root afterwards stays.
+    #[test]
+    fn migration_to_11_removes_the_quick_access_copies() {
+        let read = |json: &[u8]| parse_settings(json, Path::new("settings.json")).unwrap();
+        let mut old = read(
+            br#"{
+                "version": 10,
+                "favorites": ["C:\\Users\\u\\Desktop", "D:\\mine"],
+                "pinned": ["C:\\Users\\u\\Downloads", "C:\\notes.txt"],
+                "favorite_files": ["C:\\notes.txt"],
+                "quick_access_seen": ["C:\\Users\\u\\Desktop", "C:\\Users\\u\\Downloads", "D:\\grouped"],
+                "bookmarks": [
+                    {"path": "C:\\Users\\u\\Desktop"},
+                    {"path": "D:\\mine"},
+                    {"name": "Work", "children": [{"path": "D:\\grouped"}]},
+                    {"path": "C:\\Users\\u\\Downloads"},
+                    {"path": "C:\\notes.txt", "file": true},
+                    {"name": "Tool", "path": "C:\\Users\\u\\Desktop", "kind": "command"}
+                ]
+            }"#,
+        );
+        assert_eq!(old.version, SETTINGS_VERSION);
+        let tree = old.bookmarks.as_ref().expect("kept");
+        assert_eq!(tree.len(), 4, "group, mine, file and launcher: {tree:?}");
+        assert_eq!(tree[0].path, r"D:\mine");
+        assert_eq!(tree[1].name, "Work");
+        assert_eq!(tree[1].children[0].path, r"D:\grouped", "in a group, kept");
+        assert!(tree[2].is_file());
+        assert!(tree[3].launches());
+        assert_eq!(old.loose_favorites(), [PathBuf::from(r"D:\mine")]);
+        assert_eq!(
+            old.favorites,
+            Some(vec![PathBuf::from(r"D:\mine")]),
+            "the mirror is cleaned with the tree"
+        );
+        assert_eq!(old.pinned, [PathBuf::from(r"C:\notes.txt")]);
+
+        // The user favorites Desktop themselves now: a version 11 file keeps it,
+        // and unifying the mirror does not take it back out.
+        old.pin(Path::new(r"C:\Users\u\Desktop"), &[]);
+        assert!(old.in_tree(Path::new(r"C:\Users\u\Desktop")));
+        old.unify_favorites();
+        assert!(old.in_tree(Path::new(r"C:\Users\u\Desktop")));
+
+        // Only copies and a file favorite left: no tiles, and not the list look.
+        let bare = read(
+            br#"{
+                "version": 10,
+                "favorites": ["C:\\Users\\u\\Desktop"],
+                "pinned": ["C:\\notes.txt"],
+                "favorite_files": ["C:\\notes.txt"],
+                "quick_access_seen": ["C:\\Users\\u\\Desktop"],
+                "bookmarks": [
+                    {"path": "C:\\Users\\u\\Desktop"},
+                    {"path": "C:\\notes.txt", "file": true}
+                ]
+            }"#,
+        );
+        assert!(bare.loose_favorites().is_empty());
+        assert_eq!(bare.file_favorites(), [PathBuf::from(r"C:\notes.txt")]);
+        assert!(!bare.favorites_in_list(), "the mirror is not the list look");
+    }
+
+    /// The old keys cannot copy a Quick Access pin back into the favorites: a
+    /// downgrade's mirror (or an old file) naming one the tree does not hold is
+    /// merged without it, while one the user holds in a group stays there.
+    #[test]
+    fn unify_does_not_readd_quick_access_pins() {
+        let read = |json: &[u8]| parse_settings(json, Path::new("settings.json")).unwrap();
+        // As a downgrade left it: version 11, the tree without Desktop, but the
+        // mirror naming it again.
+        let downgraded = read(
+            br#"{
+                "version": 11,
+                "favorites": ["C:\\Users\\u\\Desktop", "D:\\mine"],
+                "pinned": ["C:\\Users\\u\\Downloads"],
+                "quick_access_seen": ["C:\\Users\\u\\Desktop", "C:\\Users\\u\\Downloads"],
+                "bookmarks": [{"path": "D:\\mine"}]
+            }"#,
+        );
+        assert_eq!(downgraded.loose_favorites(), [PathBuf::from(r"D:\mine")]);
+        assert_eq!(
+            downgraded.favorites,
+            Some(vec![PathBuf::from(r"D:\mine")]),
+            "the mirror is rewritten without the copies"
+        );
+        assert!(downgraded.pinned.is_empty());
+
+        // Before the unification too: the old list's Quick Access entries do not
+        // become root favorites, and one in the user's group is not duplicated.
+        let old = read(
+            br#"{
+                "version": 9,
+                "favorites": ["C:\\Users\\u\\Desktop"],
+                "pinned": ["D:\\grouped", "D:\\listed"],
+                "quick_access_seen": ["C:\\Users\\u\\Desktop", "D:\\grouped"],
+                "bookmarks": [
+                    {"name": "Work", "children": [{"path": "D:\\grouped"}]}
+                ]
+            }"#,
+        );
+        assert_eq!(old.loose_favorites(), [PathBuf::from(r"D:\listed")]);
+        let tree = old.bookmarks.as_ref().expect("migrated");
+        assert_eq!(tree[0].children[0].path, r"D:\grouped", "stays in its group");
     }
 
     /// One window (the default) restores every saved window's tabs into the window used last,
@@ -6092,7 +6264,8 @@ mod tests {
         assert!(current.other.is_empty(), "the old key is still dropped");
         assert!(read(br#"{"version": 7, "full_dates": false}"#).full_dates);
         assert_eq!(read(br#"{"version": 9}"#).version, SETTINGS_VERSION);
-        assert_eq!(read(br#"{"version": 10}"#).version, 10);
+        assert_eq!(read(br#"{"version": 10}"#).version, SETTINGS_VERSION);
+        assert_eq!(read(br#"{"version": 11}"#).version, 11);
         assert!(!read(br#"{"version": 8, "full_dates": false}"#).full_dates);
         assert_eq!(
             read(br#"{"version": 8, "new_tab": "go_to_folder"}"#).new_tab,
