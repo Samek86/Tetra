@@ -1849,6 +1849,24 @@ mod tests {
         assert_eq!(names, ["docs", "2026", "a"]);
     }
 
+    /// #1570: the tree lists the folders the file list shows. A name with a dot in front stays out
+    /// while the rules hide such names, as it does in the list, and the hidden attribute does too.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn the_tree_lists_the_folders_the_file_list_shows() {
+        use arke_core::{Entry, EntryKind};
+        let fs = arke_core::fake::FakeFs::new();
+        let folder =
+            |name: &str, attributes: u32| Entry::new(name, EntryKind::Dir, 0, None, attributes);
+        fs.insert_dir(
+            r"C:\w",
+            vec![folder("a", 0), folder(".git", 0), folder("h", 0x2)],
+        );
+        arke_core::entry::set_hidden_rules(true, false);
+        let (dirs, _) = list_subfolders(fs.as_ref(), None, Path::new(r"C:\w"), false);
+        assert_eq!(dirs, [PathBuf::from(r"C:\w\a")]);
+    }
+
     #[test]
     #[cfg_attr(not(windows), ignore = "Windows drive letters")]
     #[expect(clippy::too_many_lines, reason = "one scenario, asserted in order")]
