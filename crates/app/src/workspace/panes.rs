@@ -329,8 +329,8 @@ impl Workspace {
             let layout = self.title_layout.clone();
             let row = view.update(cx, |e, cx| e.render_title_row(&layout, gear, window, cx));
             // Without the sidebar's column (`theme::sidebar_gone`), the segment starts with
-            // the mark, unless it already starts the title row over the left-hand bookmarks
-            // tree.
+            // an empty drag area, unless the left-hand bookmarks tree already starts the
+            // title row.
             let title = if theme::sidebar_gone() && !Self::bookmarks_tree_left(cx) {
                 div()
                     .flex()

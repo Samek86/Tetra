@@ -471,8 +471,9 @@ fn shelf_collects_items_and_copies_or_moves_them(cx: &mut TestAppContext) {
     let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\one");
     wait_until(cx, &view, "load", loaded(r"C:\one"));
 
-    // Ctrl+Shift+A adds the selection; adding again says it's already there.
-    cx.simulate_keystrokes("down ctrl-shift-a");
+    // Add to file basket adds the selection; adding again says it's already there.
+    cx.simulate_keystrokes("down");
+    cx.dispatch_action(crate::explorer::AddToShelf);
     assert_eq!(
         shelf_paths(cx),
         [(PathBuf::from(r"C:\one\a.txt"), false, false)]
@@ -481,7 +482,7 @@ fn shelf_collects_items_and_copies_or_moves_them(cx: &mut TestAppContext) {
         view.update(cx, |v, _| v.notice.text.clone()),
         Some(tn!("shelf.added", 1).into_owned())
     );
-    cx.simulate_keystrokes("ctrl-shift-a");
+    cx.dispatch_action(crate::explorer::AddToShelf);
     assert_eq!(
         view.update(cx, |v, _| v.notice.text.clone()),
         Some(tn!("shelf.already", 1).into_owned())
@@ -492,7 +493,8 @@ fn shelf_collects_items_and_copies_or_moves_them(cx: &mut TestAppContext) {
         v.navigate(PathBuf::from(r"C:\two"), NavKind::New, cx);
     });
     wait_until(cx, &view, "two", loaded(r"C:\two"));
-    cx.simulate_keystrokes("ctrl-a ctrl-shift-a");
+    cx.simulate_keystrokes("ctrl-a");
+    cx.dispatch_action(crate::explorer::AddToShelf);
     assert_eq!(
         shelf_paths(cx),
         [
@@ -571,7 +573,8 @@ fn missing_shelf_items_are_marked_and_skipped(cx: &mut TestAppContext) {
     let shell = Arc::new(FakeShell::default());
     let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), r"C:\one");
     wait_until(cx, &view, "load", loaded(r"C:\one"));
-    cx.simulate_keystrokes("ctrl-a ctrl-shift-a");
+    cx.simulate_keystrokes("ctrl-a");
+    cx.dispatch_action(crate::explorer::AddToShelf);
     assert_eq!(shelf_paths(cx).len(), 2);
     fs.remove(Path::new(r"C:\one"), "b.txt");
     view.update(cx, |v, cx| {

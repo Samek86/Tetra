@@ -1059,7 +1059,7 @@ impl Explorer {
         }
         entries.push(item(
             lab("shelf", t!("menu.add_to_shelf")),
-            Some("Ctrl+Shift+A"),
+            None,
             C::AddToShelf,
         ));
         if !targets.is_empty() {

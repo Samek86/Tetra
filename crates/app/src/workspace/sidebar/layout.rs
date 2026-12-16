@@ -13,7 +13,6 @@ use rust_i18n::t;
 
 use super::Sidebar;
 use super::sections::{section_id, section_rule};
-use super::tabs::tab_column_collapse_button;
 use crate::a11y::A11yExt as _;
 use crate::explorer::drop_policy::Target as DropTarget;
 use crate::layout::Item;
@@ -429,16 +428,13 @@ impl Sidebar {
         items
     }
 
-    /// The tabs' heading, as the tab column's segment of the window title row: the Tetra mark
-    /// (unless it already starts the title row over the left-hand bookmarks tree), then the
-    /// toggle that narrows the column to its icons (the workspaces and tabs-on-top buttons
-    /// moved to the menus and the top strip). A section of its own, which Shift+Alt with Up
-    /// and Down and its menu move among the others (R-10). The tab list under the title row
-    /// starts at the body's top, in line with the content beside it.
+    /// The tabs' heading, as the tab column's segment of the window title row: an empty drag
+    /// area (the workspaces and tabs-on-top buttons moved to the menus and the top strip). A
+    /// section of its own, which Shift+Alt with Up and Down and its menu move among the others
+    /// (R-10). The tab list under the title row starts at the body's top, in line with the
+    /// content beside it.
     pub(in crate::workspace) fn tabs_heading(&self, cx: &App) -> AnyElement {
         let layout = &self.props.tabs.layout;
-        let collapsed = crate::theme::tab_column_collapsed();
-        let logo = !collapsed && !Workspace::bookmarks_tree_left(cx);
         let header = div()
             .id("tabs-header")
             .debug_selector(|| "tabs-header".to_owned())
@@ -468,50 +464,18 @@ impl Sidebar {
             )
             .map(|d| {
                 let Some(zone) = self.pin_drop_zone() else {
-                    // Narrowed to its icons: only the toggle, in the middle of the rail.
-                    let d = if collapsed {
-                        d.justify_center()
-                    } else if logo {
-                        // The mark is the segment's title: dragging it moves the window, and a
-                        // right click on it opens nothing.
-                        d.child(
-                            super::super::drag_area_quiet(
-                                "tabs-header-logo-drag",
-                                self.workspace.clone(),
-                            )
-                            .debug_selector(|| "tabs-header-logo-drag".to_owned())
-                            .flex_1()
-                            .min_w_0()
-                            .h_full()
-                            .flex()
-                            .items_center()
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .pl(theme::s_4())
-                                    .pr(theme::s_8())
-                                    .flex()
-                                    .items_center()
-                                    .child(crate::brand::mark_image().debug_selector(|| {
-                                        "tabs-header-logo".to_owned()
-                                    })),
-                            ),
+                    // Empty title-row drag area: dragging it moves the window. A right click
+                    // on it opens nothing (not a system caption, so Windows shows no menu).
+                    return d.child(
+                        super::super::drag_area_quiet(
+                            "tabs-header-drag",
+                            self.workspace.clone(),
                         )
-                    } else {
-                        // The mark is over the bookmarks tree; this segment is drag area and
-                        // the collapse toggle.
-                        d.child(
-                            super::super::drag_area_of(
-                                "tabs-header-drag",
-                                self.workspace.clone(),
-                            )
-                            .debug_selector(|| "tabs-header-drag".to_owned())
-                            .flex_1()
-                            .min_w_0()
-                            .h_full(),
-                        )
-                    };
-                    return d.child(tab_column_collapse_button(self.workspace.clone()));
+                        .debug_selector(|| "tabs-header-drag".to_owned())
+                        .flex_1()
+                        .min_w_0()
+                        .h_full(),
+                    );
                 };
                 // Dragging an unpinned tab: the heading turns into the pin zone.
                 d.child(zone.flex_1().min_w_0())

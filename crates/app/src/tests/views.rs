@@ -602,7 +602,7 @@ fn tree_folder_that_cannot_be_listed(cx: &mut TestAppContext) {
 }
 
 /// Nested tree rows are full paths everywhere a path is built from the folder shown plus a row
-/// name: the shelf (Ctrl+Shift+A), drags onto it, and redo of an operation on a nested item.
+/// name: the shelf, drags onto it, and redo of an operation on a nested item.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn tree_rows_feed_the_shelf_drags_and_redo(cx: &mut TestAppContext) {
@@ -620,7 +620,7 @@ fn tree_rows_feed_the_shelf_drags_and_redo(cx: &mut TestAppContext) {
         Some(sep(&["alpha", "inner"]))
     );
     let inner = (PathBuf::from(r"C:\t\alpha\inner"), true);
-    cx.simulate_keystrokes("ctrl-shift-a");
+    cx.dispatch_action(crate::explorer::AddToShelf);
     let on_shelf: Vec<(PathBuf, bool)> = cx.update(|_, cx| {
         crate::shelf::ShelfStore::global(cx)
             .read(cx)

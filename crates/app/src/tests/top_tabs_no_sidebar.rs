@@ -157,11 +157,17 @@ fn keyboard_skips_the_missing_sidebar(cx: &mut TestAppContext) {
     }
 }
 
-/// The window lead is at the left of the title row, before the search box, like the sidebar's
-/// mark was.
+/// The window lead is an empty drag at the left of the title row, before the search box.
 #[gpui::test]
 fn window_lead_starts_the_title_row(cx: &mut TestAppContext) {
     let (_ws, cx) = horizontal(cx);
     let lead = bounds(cx, "window-lead");
     assert!(lead.left() < px(60.), "{lead:?}");
+    assert!(
+        (lead.size.width - crate::theme::s_8()).abs() <= px(1.),
+        "empty lead, no mark: {lead:?}"
+    );
+    assert!(!drawn(cx, "tabs-header-logo"));
+    assert!(!drawn(cx, "title-logo-mark"));
+    assert!(!drawn(cx, "brand-mark"));
 }

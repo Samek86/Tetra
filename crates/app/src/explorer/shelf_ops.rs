@@ -25,7 +25,7 @@ impl Explorer {
             .collect()
     }
 
-    /// Ctrl+Shift+A and "Add to shelf": puts the selection on the shelf (paths only).
+    /// "Add to shelf": puts the selection on the shelf (paths only).
     pub(super) fn add_to_shelf(&mut self, _: &AddToShelf, _: &mut Window, cx: &mut Context<Self>) {
         self.add_selection_to_shelf(cx);
     }

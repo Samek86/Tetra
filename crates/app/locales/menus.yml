@@ -1347,7 +1347,7 @@ menu.copy_as_path:
   ja: パスのコピー
   ru: Копировать как путь
   fr: Copier en tant que chemin
-  ko: 경로로 복사
+  ko: 경로 복사
   th: คัดลอกเป็นพาธ
 menu.edit_address:
   en: Edit address

@@ -1,7 +1,7 @@
 //! The window's title row: one row across the whole window, above every column.
 //!
 //! `Workspace::render_body` assembles it from segments as wide as the columns under them: the
-//! bookmarks tree when it is on the left (the Tetra mark over it), the sidebar / vertical tab
+//! bookmarks tree when it is on the left (an empty drag area over it), the sidebar / vertical tab
 //! column (its brand row, rail toggle or tabs heading), the folder tree (empty drag area), the
 //! content's own title segment (the pane toolbar and search, or a page's name and search), and
 //! the bookmarks tree when it is on the right (the Settings gear and window buttons over it).
@@ -219,9 +219,9 @@ impl Workspace {
             .into_any_element()
     }
 
-    /// The start of a page's title segment (tabs on top in a row of their own): the mark while
-    /// the sidebar's column isn't drawn ([`Self::window_lead`]), unless the bookmarks tree is
-    /// on the left and the mark already starts the title row over it.
+    /// The start of a page's title segment (tabs on top in a row of their own): an empty drag
+    /// area while the sidebar's column isn't drawn ([`Self::window_lead`]), unless the bookmarks
+    /// tree is on the left and that segment already starts the title row.
     pub(super) fn page_lead(cx: &mut Context<Self>) -> Option<AnyElement> {
         (theme::sidebar_gone() && !Self::bookmarks_tree_left(cx)).then(|| Self::window_lead(cx))
     }
@@ -275,7 +275,7 @@ impl Workspace {
         match place {
             Some((inset, width)) => vec![
                 label,
-                // Less the row's gaps before and after it, and after the mark and Settings
+                // Less the row's gaps before and after it, and after the window lead and Settings
                 // ([`Self::page_lead`]), which a folder's title row has outside its own.
                 lead.flex_none()
                     .w((inset - name_w - theme::s_2() * gaps).max(theme::s_2()))
@@ -389,8 +389,8 @@ impl Workspace {
             .children(Self::title_bands(caption_w, cx))
             // Dropping a tab on the row past the tabs moves it to the end, as on the strip.
             .on_drop(cx.listener(Self::drop_tab_at_end))
-            // Without the sidebar's column, what its top row had first: the mark, unless it
-            // already starts the title row over the left-hand bookmarks tree.
+            // Without the sidebar's column, an empty drag at the start, unless the bookmarks
+            // tree on the left already starts the title row.
             .when(
                 theme::sidebar_gone() && !Self::bookmarks_tree_left(cx),
                 |d| d.child(Self::window_lead(cx)),
@@ -462,39 +462,21 @@ impl Workspace {
     }
 
     /// The start of the title row while the sidebar's column isn't drawn (`theme::sidebar_gone`,
-    /// every section hidden with the tabs on top): the Tetra mark, which the sidebar's top row
-    /// had.
+    /// every section hidden with the tabs on top): an empty drag area, where the sidebar's top
+    /// row used to start.
     pub(super) fn window_lead(cx: &mut Context<Self>) -> AnyElement {
         Self::window_lead_of(cx.entity().downgrade())
     }
 
     /// [`Self::window_lead`] for a view of the window other than the workspace (Settings).
     pub(super) fn window_lead_of(ws: gpui::WeakEntity<Self>) -> AnyElement {
-        // After the window's gap before the paper (`theme::sidebar_width`).
-        Self::title_logo_inset("window-lead", theme::s_8(), ws)
-    }
-
-    /// The Tetra mark at the start of a title-row segment, over the column under it. Dragging
-    /// it moves the window, like the empty title bar beside it, and a right click opens
-    /// nothing (the logo's own rule, `drag_area_quiet`).
-    pub(super) fn title_logo(id: &'static str, ws: gpui::WeakEntity<Self>) -> AnyElement {
-        // The same left edge as the sidebar's brand row and the tab column's heading.
-        Self::title_logo_inset(id, theme::s_12(), ws)
-    }
-
-    fn title_logo_inset(
-        id: &'static str,
-        inset: gpui::Pixels,
-        ws: gpui::WeakEntity<Self>,
-    ) -> AnyElement {
-        super::drag_area_quiet(id, ws)
-            .debug_selector(move || id.to_owned())
-            .flex()
+        // After the window's gap before the paper. Dragging it moves the window; a right
+        // click opens nothing (not a system caption).
+        super::drag_area_quiet("window-lead", ws)
+            .debug_selector(|| "window-lead".to_owned())
             .flex_none()
             .h_full()
-            .items_center()
-            .pl(inset)
-            .child(crate::brand::mark_image())
+            .w(theme::s_8())
             .into_any_element()
     }
 

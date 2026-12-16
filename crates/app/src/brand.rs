@@ -1,27 +1,18 @@
-//! Tetra's mark in the UI: 16 px at the top of the sidebar and a larger one on the About page.
+//! Tetra's mark on the About page and in What's new.
 //!
 //! The mark is multi-color, so it is a PNG (`cargo run -p genicon` renders it from the SVGs at 2x)
-//! rather than an SVG drawn as a one-color mask like the UI icons.
+//! rather than an SVG drawn as a one-color mask like the UI icons. The window's title row does
+//! not draw one.
 
 use std::sync::{Arc, LazyLock};
 
 use gpui::{AnyElement, Image, ImageFormat, IntoElement, Styled, img};
 
-use crate::theme;
-
-static SMALL: LazyLock<Arc<Image>> =
-    LazyLock::new(|| png(include_bytes!("../assets/brand/tetra-32.png")));
 static LARGE: LazyLock<Arc<Image>> =
     LazyLock::new(|| png(include_bytes!("../assets/brand/tetra-96.png")));
 
 fn png(bytes: &'static [u8]) -> Arc<Image> {
     Arc::new(Image::from_bytes(ImageFormat::Png, bytes.to_vec()))
-}
-
-/// Tetra's bare 16 px mark, without the sidebar's spacing.
-pub(crate) fn mark_image() -> gpui::Img {
-    // As large as the split buttons' filled square (26 px), so the mark reads at title-bar scale.
-    img(SMALL.clone()).size(theme::scaled_px(26.))
 }
 
 /// About page mark, shown next to the app name and version. 62 px: the drawing sits within its

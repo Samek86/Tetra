@@ -3697,29 +3697,29 @@ basket.open:
   ko: 파일 바구니 열기
   th: เปิดตะกร้าไฟล์
 basket.hint:
-  en: Paths only, until you copy or move them into the open folder. Ctrl+Shift+A adds the selection, or drag files and folders in.
-  zh-TW: 先只記路徑，複製或移動到開著的資料夾時才真的搬。Ctrl+Shift+A 把選取加進來。
-  zh-CN: 先只记路径，复制或移动到打开的文件夹时才真正搬走。Ctrl+Shift+A 把所选加进来。
-  de: Nur Pfade, bis Sie sie in den offenen Ordner kopieren oder verschieben. Strg+Umschalt+A legt die Auswahl hinein.
-  es: Solo rutas, hasta copiarlas o moverlas a la carpeta abierta. Ctrl+Mayús+A mete la selección.
-  pt-BR: Só os caminhos, até copiar ou mover para a pasta aberta. Ctrl+Shift+A coloca a seleção.
-  ja: 開いているフォルダーへコピーまたは移動するまで、パスだけを覚えます。Ctrl+Shift+A で選択を入れるか、ファイルやフォルダーをドラッグしてください。
-  ru: Только пути, пока вы не скопируете или не перенесёте их в открытую папку. Ctrl+Shift+A кладёт выбранное.
-  fr: Des chemins seulement, jusqu'à les copier ou les déplacer dans le dossier ouvert. Ctrl+Shift+A ajoute la sélection.
-  ko: 열린 폴더로 복사하거나 옮기기 전까지는 경로만 담습니다. Ctrl+Shift+A로 선택 항목을 넣거나, 파일과 폴더를 끌어다 놓으세요.
-  th: เก็บเฉพาะเส้นทาง จนกว่าคุณจะคัดลอกหรือย้ายไปยังโฟลเดอร์ที่เปิดอยู่ Ctrl+Shift+A เพิ่มรายการที่เลือก หรือลากไฟล์และโฟลเดอร์เข้ามา
+  en: Paths only, until you copy or move them into the open folder. Use Add to file basket, or drag files and folders in.
+  zh-TW: 先只記路徑，複製或移動到開著的資料夾時才真的搬。用「放入檔案籃」，或把檔案和資料夾拖進來。
+  zh-CN: 先只记路径，复制或移动到打开的文件夹时才真正搬走。用“放入文件篮”，或把文件和文件夹拖进来。
+  de: Nur Pfade, bis Sie sie in den offenen Ordner kopieren oder verschieben. „In den Dateikorb legen“ oder Dateien und Ordner hineinziehen.
+  es: Solo rutas, hasta copiarlas o moverlas a la carpeta abierta. Use Meter en la cesta de archivos, o arrastre archivos y carpetas.
+  pt-BR: Só os caminhos, até copiar ou mover para a pasta aberta. Use Colocar na cesta de arquivos ou arraste arquivos e pastas.
+  ja: 開いているフォルダーへコピーまたは移動するまで、パスだけを覚えます。「ファイルかごに入れる」か、ファイルやフォルダーをドラッグしてください。
+  ru: Только пути, пока вы не скопируете или не перенесёте их в открытую папку. «Положить в корзину файлов» или перетащите файлы и папки.
+  fr: Des chemins seulement, jusqu'à les copier ou les déplacer dans le dossier ouvert. « Mettre dans le panier », ou glissez fichiers et dossiers.
+  ko: 열린 폴더로 복사하거나 옮기기 전까지는 경로만 담습니다. 파일 바구니에 넣기를 사용하거나 파일과 폴더를 끌어다 놓으세요.
+  th: เก็บเฉพาะเส้นทาง จนกว่าคุณจะคัดลอกหรือย้ายไปยังโฟลเดอร์ที่เปิดอยู่ ใช้เพิ่มลงในตะกร้าไฟล์ หรือลากไฟล์และโฟลเดอร์เข้ามา
 basket.empty:
-  en: Nothing here yet. Use Add to file basket, or press Ctrl+Shift+A.
-  zh-TW: 還沒有東西。用「放入檔案籃」，或按 Ctrl+Shift+A。
-  zh-CN: 还没有东西。用“放入文件篮”，或按 Ctrl+Shift+A。
-  de: Noch nichts. „In den Dateikorb legen“ oder Strg+Umschalt+A.
-  es: Aún no hay nada. Use Meter en la cesta de archivos, o pulse Ctrl+Mayús+A.
-  pt-BR: Ainda não há nada. Use Colocar na cesta de arquivos ou pressione Ctrl+Shift+A.
-  ja: まだありません。「ファイルかごに入れる」か Ctrl+Shift+A です。
-  ru: Пока пусто. «Положить в корзину файлов» или Ctrl+Shift+A.
-  fr: Rien pour l'instant. « Mettre dans le panier », ou Ctrl+Shift+A.
-  ko: 아직 없습니다. 파일바구니에 넣기나 Ctrl+Shift+A를 사용하세요.
-  th: ยังไม่มีอะไรที่นี่ ใช้เพิ่มลงในตะกร้าไฟล์ หรือกด Ctrl+Shift+A
+  en: Nothing here yet. Use Add to file basket.
+  zh-TW: 還沒有東西。用「放入檔案籃」。
+  zh-CN: 还没有东西。用“放入文件篮”。
+  de: Noch nichts. „In den Dateikorb legen“.
+  es: Aún no hay nada. Use Meter en la cesta de archivos.
+  pt-BR: Ainda não há nada. Use Colocar na cesta de arquivos.
+  ja: まだありません。「ファイルかごに入れる」を使ってください。
+  ru: Пока пусто. «Положить в корзину файлов».
+  fr: Rien pour l'instant. « Mettre dans le panier ».
+  ko: 아직 없습니다. 파일 바구니에 넣기를 사용하세요.
+  th: ยังไม่มีอะไรที่นี่ ใช้เพิ่มลงในตะกร้าไฟล์
 basket.missing:
   en: Missing
   zh-TW: 找不到

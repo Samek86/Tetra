@@ -148,16 +148,33 @@ fn change(shell: &Arc<dyn Shell>, paths: &[PathBuf], pin: bool, places: Vec<Plac
     cx.set_global(Pins(shown));
     let shell_work = Arc::clone(shell);
     let pending = paths.to_vec();
+    let (tx, rx) = flume::bounded::<()>(1);
     crate::explorer::spawn_thread("quick-access-pin", move || {
         for path in &pending {
-            if pin {
-                shell_work.pin_quick_access(path);
+            let done = if pin {
+                shell_work.pin_quick_access(path)
             } else {
-                shell_work.unpin_quick_access(path);
+                shell_work.unpin_quick_access(path)
+            };
+            if !done {
+                log::warn!(
+                    "quick access {} failed for {}",
+                    if pin { "pin" } else { "unpin" },
+                    path.display()
+                );
             }
         }
+        let _ = tx.send(());
     });
-    refresh_now(shell, places, cx);
+    // Read back only once Windows has applied the change: reading at once raced the
+    // worker and replaced the optimistic list with the old pins, so the add or
+    // removal looked like it had not worked.
+    let shell = Arc::clone(shell);
+    cx.spawn(async move |cx| {
+        let _ = rx.recv_async().await;
+        cx.update(|cx| refresh_now(&shell, places, cx));
+    })
+    .detach();
 }
 
 fn begin(shell: &Arc<dyn Shell>, places: Vec<Place>, force: bool, cx: &mut App) {

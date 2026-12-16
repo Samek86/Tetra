@@ -1150,8 +1150,8 @@ impl SettingsPanel {
             .items_center()
             .gap(theme::s_2())
             .when(!separate, |d| d.pr(theme::s_8()))
-            // Without the sidebar's column, what its top row had, as on the other pages,
-            // unless the mark already starts the title row over the bookmarks tree.
+            // Without the sidebar's column, an empty drag at the start, as on the other pages,
+            // unless the bookmarks tree on the left already starts the title row.
             .when(
                 theme::sidebar_gone() && !Workspace::bookmarks_tree_left(cx),
                 |d| d.child(Workspace::window_lead_of(self.workspace.clone())),

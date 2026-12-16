@@ -1,5 +1,5 @@
-//! The window title row spans the whole window (`workspace/render.rs`): the Tetra mark sits
-//! over the left-hand bookmarks tree, the Settings gear and window buttons over the
+//! The window title row spans the whole window (`workspace/render.rs`): an empty drag area
+//! sits over the left-hand bookmarks tree, the Settings gear and window buttons over the
 //! right-hand one, and every column — vertical tabs included — starts under the row, the
 //! first tab level with the top of the body beside it.
 
@@ -54,6 +54,20 @@ fn assert_title_row(cx: &mut VisualTestContext) -> Bounds<Pixels> {
     title
 }
 
+fn no_logo(cx: &mut VisualTestContext) {
+    for selector in [
+        "tabs-header-logo",
+        "title-logo-mark",
+        "brand-mark",
+        "tab-column-collapse",
+    ] {
+        assert!(
+            cx.debug_bounds(selector).is_none(),
+            "{selector} is not drawn"
+        );
+    }
+}
+
 /// The first vertical tab starts level with the top of the body: right under the title row,
 /// with no heading band of its own.
 fn assert_first_tab_level(cx: &mut VisualTestContext, title: Bounds<Pixels>) {
@@ -72,7 +86,7 @@ fn assert_first_tab_level(cx: &mut VisualTestContext, title: Bounds<Pixels>) {
 }
 
 #[gpui::test]
-fn the_logo_sits_over_the_left_bookmarks_tree(cx: &mut TestAppContext) {
+fn the_left_bookmarks_tree_title_has_no_logo(cx: &mut TestAppContext) {
     let cx = open(cx);
     change(cx, |s| {
         s.show_bookmarks_bar = true;
@@ -86,46 +100,19 @@ fn the_logo_sits_over_the_left_bookmarks_tree(cx: &mut TestAppContext) {
     near(tree.top(), title.bottom(), "tree under the title row");
     near(tree.size.width, px(300.), "tree width");
 
-    let logo = bounds(cx, "title-logo");
+    let drag = bounds(cx, "title-logo");
     assert!(
-        logo.left() >= tree.left() && logo.right() <= tree.right(),
-        "logo over the tree: {logo:?} in {tree:?}"
+        drag.left() >= tree.left() && drag.right() <= tree.right(),
+        "empty drag over the tree: {drag:?} in {tree:?}"
     );
     assert!(
-        logo.top() >= title.top() && logo.bottom() <= title.bottom(),
-        "logo in the title row: {logo:?} in {title:?}"
+        drag.top() >= title.top() && drag.bottom() <= title.bottom(),
+        "drag area in the title row: {drag:?} in {title:?}"
     );
-    // No second mark in the tab column's segment.
-    assert!(cx.debug_bounds("tabs-header-logo").is_none());
+    no_logo(cx);
 
     let column = bounds(cx, "tab-column");
     near(column.left(), tree.right(), "tab column right of the tree");
-    assert_first_tab_level(cx, title);
-
-    // Collapsing the tab column keeps the logo over the tree and the icons level with the
-    // body; the toggle stays in the title row.
-    let toggle = bounds(cx, "tab-column-collapse");
-    assert!(
-        toggle.top() >= title.top() && toggle.bottom() <= title.bottom(),
-        "collapse toggle in the title row: {toggle:?}"
-    );
-    cx.simulate_click(toggle.center(), Modifiers::default());
-    settle(cx);
-    let logo = bounds(cx, "title-logo");
-    assert!(
-        logo.right() <= bounds(cx, "bookmarks-tree").right(),
-        "logo still over the tree after collapsing"
-    );
-    let icon = bounds(cx, "tab-icon-0");
-    // The rail's own top padding (`s_8`) below the title row, as before the restructure.
-    near(
-        icon.top(),
-        title.bottom() + px(8.),
-        "collapsed tab icon under the title row",
-    );
-    let toggle = bounds(cx, "tab-column-collapse");
-    cx.simulate_click(toggle.center(), Modifiers::default());
-    settle(cx);
     assert_first_tab_level(cx, title);
 }
 
@@ -160,6 +147,7 @@ fn the_window_buttons_sit_over_the_right_bookmarks_tree(cx: &mut TestAppContext)
         px(1400. - 8.),
         "close button at the window edge, past the end gap",
     );
+    no_logo(cx);
     assert_first_tab_level(cx, title);
 }
 
@@ -178,13 +166,14 @@ fn the_top_bookmarks_bar_keeps_the_title_row(cx: &mut TestAppContext) {
         bar.top() >= title.bottom(),
         "bookmarks bar under the title row: {bar:?}"
     );
-    // The mark is in the tab column's segment, the window buttons at the right edge.
-    let logo = bounds(cx, "tabs-header-logo");
+    // The tab column's segment is an empty drag area; the window buttons stay at the right edge.
+    let drag = bounds(cx, "tabs-header-drag");
     let column = bounds(cx, "tab-column");
     assert!(
-        logo.left() >= column.left() && logo.right() <= column.right(),
-        "logo over the tab column: {logo:?} in {column:?}"
+        drag.left() >= column.left() && drag.right() <= column.right(),
+        "heading drag over the tab column: {drag:?} in {column:?}"
     );
+    no_logo(cx);
     near(
         bounds(cx, "win-close").right(),
         px(1400. - 8.),
@@ -193,27 +182,29 @@ fn the_top_bookmarks_bar_keeps_the_title_row(cx: &mut TestAppContext) {
     assert_first_tab_level(cx, title);
 }
 
-/// Dragging the Tetra mark itself moves the window, in every bookmarks placement: over
-/// the left-hand tree the mark is the title row's first element, and with the bar on top
-/// or the tree on the right it sits in the tab column's heading, whose empty room is the
-/// same manual drag area. A re-render between the press and the move (the press itself
-/// can cause one) must not lose where the press began.
+/// Dragging the empty title area moves the window, in every bookmarks placement: over
+/// the left-hand tree that segment is the title row's first element, and with the bar on
+/// top or the tree on the right the tab column's heading is the same manual drag area. A
+/// re-render between the press and the move (the press itself can cause one) must not lose
+/// where the press began.
 #[gpui::test]
-fn dragging_the_logo_moves_the_window_in_every_bookmarks_placement(cx: &mut TestAppContext) {
+fn dragging_the_empty_title_area_moves_the_window_in_every_bookmarks_placement(
+    cx: &mut TestAppContext,
+) {
     let cx = open(cx);
     for (place, selector) in [
-        (BookmarksBarPlace::Top, "tabs-header-logo"),
-        (BookmarksBarPlace::Right, "tabs-header-logo"),
-        (BookmarksBarPlace::Left, "title-logo-mark"),
+        (BookmarksBarPlace::Top, "tabs-header-drag"),
+        (BookmarksBarPlace::Right, "tabs-header-drag"),
+        (BookmarksBarPlace::Left, "title-logo"),
     ] {
         change(cx, move |s| {
             s.show_bookmarks_bar = true;
             s.bookmarks_bar_place = place;
             s.bookmarks_bar_width = 300.;
         });
-        let logo = bounds(cx, selector);
-        // On the mark picture itself, not just the room around it.
-        let at = point(logo.right() - px(8.), logo.center().y);
+        no_logo(cx);
+        let area = bounds(cx, selector);
+        let at = area.center();
         let before = cx.window_moves();
         cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
         settle(cx);
@@ -230,7 +221,22 @@ fn dragging_the_logo_moves_the_window_in_every_bookmarks_placement(cx: &mut Test
         assert_eq!(
             cx.window_moves(),
             before + 1,
-            "dragging the logo with the bookmarks bar {place:?} moves the window"
+            "dragging the empty title area with the bookmarks bar {place:?} moves the window"
+        );
+    }
+}
+
+/// The full sidebar's title row keeps back, forward, refresh and the sidebar button, and
+/// draws no Tetra mark.
+#[gpui::test]
+fn the_sidebar_brand_row_has_no_logo(cx: &mut TestAppContext) {
+    let cx = open(cx);
+    places_sidebar(cx);
+    no_logo(cx);
+    for selector in ["back", "forward", "refresh", "sidebar-toggle"] {
+        assert!(
+            cx.debug_bounds(selector).is_some(),
+            "{selector} stays in the brand row"
         );
     }
 }

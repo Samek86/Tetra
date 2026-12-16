@@ -434,6 +434,43 @@ impl Workspace {
         }
     }
 
+    /// Tab search rows for the closed tabs, newest first: index in `self.closed`, label.
+    pub(super) fn closed_tab_rows(&self) -> Vec<(usize, String)> {
+        self.closed
+            .iter()
+            .enumerate()
+            .rev()
+            .map(|(ix, closed)| {
+                let label = closed
+                    .name
+                    .clone()
+                    .filter(|name| !name.is_empty())
+                    .unwrap_or_else(|| {
+                        closed
+                            .paths
+                            .get(closed.active_pane)
+                            .or_else(|| closed.paths.first())
+                            .map(|path| path.display().to_string())
+                            .unwrap_or_default()
+                    });
+                (ix, label)
+            })
+            .collect()
+    }
+
+    /// Reopens the closed tab at `index` in `self.closed` (tab search).
+    pub(super) fn reopen_closed_at(
+        &mut self,
+        index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if index < self.closed.len() {
+            let closed = self.closed.remove(index);
+            self.reopen(closed, window, cx);
+        }
+    }
+
     /// Reopens `closed` at its old index, with both panes if it was split, and shows it.
     fn reopen(&mut self, closed: ClosedTab, window: &mut Window, cx: &mut Context<Self>) {
         // Settings and the Recycle Bin exist once: when one is open in another tab, that tab

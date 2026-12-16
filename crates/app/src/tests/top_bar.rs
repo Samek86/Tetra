@@ -853,13 +853,14 @@ fn horizontal_tabs_go_under_the_title_row(cx: &mut TestAppContext) {
     let search = bounds(cx, "filter-box");
     assert_eq!(title.top(), px(0.), "the title row is on top");
     assert!(strip.top() >= title.bottom() - px(0.5), "the tabs under it");
-    // The title-row id starts after the window mark when the sidebar column is gone, so the
-    // strip (the full column) begins to the left of that id. It still sits under the title band.
+    // The title-row search starts after the empty window lead when the sidebar column is
+    // gone, so the strip (the full column) begins to the left of that box. It still sits
+    // under the title band.
     if crate::theme::sidebar_gone() {
         let lead = bounds(cx, "window-lead");
         assert!(
             (strip.left() - lead.left()).abs() <= px(1.),
-            "the strip starts with the mark, not in a sidebar: strip {:?} lead {:?}",
+            "the strip starts with the window lead, not in a sidebar: strip {:?} lead {:?}",
             strip.left(),
             lead.left()
         );
@@ -924,12 +925,8 @@ fn tooltips_clear_the_pointer(cx: &mut TestAppContext) {
     cx.simulate_mouse_move(point(px(600.), px(500.)), None, Modifiers::none());
     settle(cx);
 
-    // The collapse button: the places column's, or the tab column's when that column is the left side.
-    let button = if cx.debug_bounds("sidebar-toggle").is_some() {
-        bounds(cx, "sidebar-toggle")
-    } else {
-        bounds(cx, "tab-column-collapse")
-    };
+    // The sidebar button: its tooltip sits under the button, like Back and Forward beside it.
+    let button = bounds(cx, "sidebar-toggle");
     for at in [
         point(button.center().x, button.top() + px(2.)),
         point(button.right() - px(2.), button.bottom() - px(2.)),

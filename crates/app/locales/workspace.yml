@@ -90,30 +90,6 @@ sidebar.tabs:
   fr: Onglets
   ko: 탭
   th: แท็บ
-sidebar.tab_column_collapse:
-  en: Collapse tabs to icons
-  zh-TW: 將分頁收合為圖示
-  zh-CN: 将标签页收起到图标
-  de: Registerkarten zu Symbolen einklappen
-  es: Contraer pestañas a iconos
-  pt-BR: Recolher guias para ícones
-  ja: タブを折りたたむ
-  ru: Свернуть вкладки до значков
-  fr: Réduire les onglets en icônes
-  ko: 탭 접기
-  th: ย่อแท็บเป็นไอคอน
-sidebar.tab_column_expand:
-  en: Expand tabs
-  zh-TW: 展開分頁
-  zh-CN: 展开标签页
-  de: Registerkarten ausklappen
-  es: Expandir pestañas
-  pt-BR: Expandir guias
-  ja: タブを展開
-  ru: Развернуть вкладки
-  fr: Développer les onglets
-  ko: 탭 펼치기
-  th: ขยายแท็บ
 sidebar.new_tab:
   en: New tab
   zh-TW: 新分頁
@@ -188,6 +164,30 @@ palette.placeholder:
   fr: Saisissez un dossier ou un chemin, ou > pour les commandes
   ko: 폴더 또는 경로를 입력하세요. 명령은 >를 입력하세요
   th: พิมพ์โฟลเดอร์หรือพาธ หรือ > เพื่อใช้คำสั่ง
+palette.tab_placeholder:
+  en: Search open and recently closed tabs
+  zh-TW: 搜尋開啟中與最近關閉的分頁
+  zh-CN: 搜索打开和最近关闭的标签页
+  de: Offene und zuletzt geschlossene Registerkarten suchen
+  es: Buscar pestañas abiertas y cerradas recientemente
+  pt-BR: Pesquisar guias abertas e fechadas recentemente
+  ja: 開いているタブと最近閉じたタブを検索
+  ru: Поиск открытых и недавно закрытых вкладок
+  fr: Rechercher les onglets ouverts et récemment fermés
+  ko: 열린 탭과 최근에 닫은 탭 검색
+  th: ค้นหาแท็บที่เปิดอยู่และที่เพิ่งปิด
+palette.closed_tab:
+  en: Recently closed
+  zh-TW: 最近關閉
+  zh-CN: 最近关闭
+  de: Zuletzt geschlossen
+  es: Cerrada recientemente
+  pt-BR: Fechada recentemente
+  ja: 最近閉じたタブ
+  ru: Недавно закрыта
+  fr: Récemment fermé
+  ko: 최근에 닫은 탭
+  th: เพิ่งปิด
 palette.current:
   en: New tab here
   zh-TW: 在目前的資料夾開新分頁
@@ -1645,6 +1645,30 @@ cmd.command_palette:
   fr: Afficher toutes les commandes
   ko: 모든 명령 표시
   th: แสดงคำสั่งทั้งหมด
+cmd.tab_search:
+  en: Search tabs
+  zh-TW: 搜尋分頁
+  zh-CN: 搜索标签页
+  de: Registerkarten suchen
+  es: Buscar pestañas
+  pt-BR: Pesquisar guias
+  ja: タブを検索
+  ru: Поиск вкладок
+  fr: Rechercher des onglets
+  ko: 탭 검색
+  th: ค้นหาแท็บ
+cmd.open_basket:
+  en: Open file basket
+  zh-TW: 開啟檔案籃
+  zh-CN: 打开文件篮
+  de: Dateikorb öffnen
+  es: Abrir la cesta de archivos
+  pt-BR: Abrir a cesta de arquivos
+  ja: ファイルかごを開く
+  ru: Открыть корзину файлов
+  fr: Ouvrir le panier de fichiers
+  ko: 파일 바구니 열기
+  th: เปิดตะกร้าไฟล์
 cmd.go_to_folder:
   en: Go to folder
   zh-TW: 前往資料夾
@@ -2627,7 +2651,7 @@ cmd.copy_as_path:
   ja: パスのコピー
   ru: Копировать как путь
   fr: Copier en tant que chemin
-  ko: 경로로 복사
+  ko: 경로 복사
   th: คัดลอกเป็นพาธ
 cmd.add_to_shelf:
   en: Add to file basket
@@ -4109,18 +4133,6 @@ toolbar.new_file:
   fr: Nouveau fichier
   ko: 새 파일
   th: ไฟล์ใหม่
-toolbar.new_text:
-  en: New text file
-  zh-TW: 新增文字檔
-  zh-CN: 新建文本文件
-  de: Neue Textdatei
-  es: Nuevo archivo de texto
-  pt-BR: Novo arquivo de texto
-  ja: 新しいテキストファイル
-  ru: Новый текстовый файл
-  fr: Nouveau fichier texte
-  ko: 새 텍스트 파일
-  th: ไฟล์ข้อความใหม่
 cmd.properties:
   en: Properties
   zh-TW: 內容

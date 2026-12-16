@@ -300,10 +300,10 @@ fn dragging_a_tab_onto_the_pin_zone_pins_it(cx: &mut TestAppContext) {
     });
 }
 
-/// The vertical tabs heading is Tetra's mark, not the word "Tabs"; its name for screen readers
-/// stays "Tabs".
+/// The vertical tabs heading has no Tetra mark and no collapse button. Its name for screen
+/// readers stays "Tabs", and the empty drag area fills the heading so it still moves the window.
 #[gpui::test]
-fn the_tabs_heading_shows_the_logo(cx: &mut TestAppContext) {
+fn the_tabs_heading_has_no_logo_or_collapse_button(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_many(r"C:\a", 1);
     let (ws, cx) = setup_workspace(cx, fs, r"C:\a");
@@ -312,24 +312,18 @@ fn the_tabs_heading_shows_the_logo(cx: &mut TestAppContext) {
     cx.run_until_parked();
 
     let header = cx.debug_bounds("tabs-header").expect("the Tabs heading");
-    let logo = cx
-        .debug_bounds("tabs-header-logo")
-        .expect("the Tetra logo in the Tabs heading");
-    assert_eq!(
-        logo.size,
-        gpui::size(crate::theme::icon(), crate::theme::icon())
-    );
-    assert_eq!(logo.left(), header.left() + crate::theme::s_12());
-    assert!(
-        logo.top() >= header.top() && logo.bottom() <= header.bottom(),
-        "the logo sits in the heading: {logo:?} in {header:?}"
-    );
+    assert!(cx.debug_bounds("tabs-header-logo").is_none());
+    assert!(cx.debug_bounds("tab-column-collapse").is_none());
     let drag = cx
-        .debug_bounds("tabs-header-logo-drag")
-        .expect("dragging the logo moves the window");
+        .debug_bounds("tabs-header-drag")
+        .expect("the heading is a drag area");
     assert!(
-        drag.contains(&logo.center()),
-        "the drag area covers the logo: {drag:?} {logo:?}"
+        drag.top() >= header.top() && drag.bottom() <= header.bottom(),
+        "the drag area sits in the heading: {drag:?} in {header:?}"
+    );
+    assert!(
+        drag.left() >= header.left() && drag.right() <= header.right(),
+        "the drag area stays inside the heading: {drag:?} in {header:?}"
     );
     assert!(
         cx.debug_bounds("tabs-header-icon").is_none(),

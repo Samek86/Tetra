@@ -364,6 +364,8 @@ pub fn tab_column_open() -> bool {
 }
 
 /// Shows or hides the vertical tab column's icons-only form. Returns whether it changed.
+/// Applying the look always passes false: the collapse control is gone, and a saved true
+/// must not narrow the column.
 pub fn set_tab_column_collapsed(collapsed: bool) -> bool {
     let changed = TAB_COLUMN_COLLAPSED.swap(collapsed, Ordering::Relaxed) != collapsed;
     if changed {

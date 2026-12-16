@@ -7,7 +7,7 @@ use std::sync::Arc;
 use arke_core::NavKind;
 use gpui::{App, Context, Entity, Window, prelude::*};
 
-use super::{NewTab, OpenCommandPalette, OpenPalette, Workspace, sidebar};
+use super::{NewTab, OpenCommandPalette, OpenPalette, OpenTabSearch, Workspace, sidebar};
 use crate::palette::{Candidate, Command, LocationPalette, PaletteEvent, Source, Target};
 use crate::settings::{NewTabAction, SettingsStore};
 
@@ -40,6 +40,18 @@ impl Workspace {
         }
     }
 
+    /// Ctrl+Shift+A: search open tabs and recently closed tabs, as in Chrome.
+    pub(super) fn open_tab_search(
+        &mut self,
+        _: &OpenTabSearch,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // Replace whatever box is open with the tab search.
+        self.palette.open = None;
+        self.show_palette_mode(PaletteMode::Tabs, window, cx);
+    }
+
     /// Runs a command from the palette: the box closes first, so it runs where focus returns to
     /// (the active pane).
     fn run_command(id: &str, window: &mut Window, cx: &mut App) {
@@ -62,6 +74,23 @@ impl Workspace {
     }
 
     fn show_palette(&mut self, commands: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_palette_mode(
+            if commands {
+                PaletteMode::Commands
+            } else {
+                PaletteMode::Folders
+            },
+            window,
+            cx,
+        );
+    }
+
+    fn show_palette_mode(
+        &mut self,
+        mode: PaletteMode,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.palette.open.is_some() {
             return;
         }
@@ -69,7 +98,7 @@ impl Workspace {
         let mut candidates: Vec<Candidate> = Vec::new();
         let mut push =
             |label: String, icon: Option<crate::assets::Icon>, target: Target, source: Source| {
-                if !candidates.iter().any(|c| c.label == label) {
+                if mode == PaletteMode::Tabs || !candidates.iter().any(|c| c.label == label) {
                     candidates.push(Candidate {
                         label,
                         icon,
@@ -79,7 +108,7 @@ impl Workspace {
                 }
             };
         for (ix, tab) in self.tabs.iter().enumerate() {
-            if ix == self.active {
+            if ix == self.active && mode != PaletteMode::Tabs {
                 continue;
             }
             // A page tab is named for the page. Its folder stays covered, so it is not a path
@@ -113,8 +142,17 @@ impl Workspace {
                 }
             }
         }
+        if mode == PaletteMode::Tabs {
+            for (index, label) in self.closed_tab_rows() {
+                push(label, None, Target::ClosedTab { index }, Source::ClosedTab);
+            }
+        }
         // The current folder is already the first entry ("New tab here"); do not list it again.
-        let recent = SettingsStore::global(cx).read(cx).settings.recent.clone();
+        let recent = if mode == PaletteMode::Tabs {
+            Vec::new()
+        } else {
+            SettingsStore::global(cx).read(cx).settings.recent.clone()
+        };
         for path in recent.iter().filter(|p| **p != current) {
             push(
                 path.display().to_string(),
@@ -123,7 +161,13 @@ impl Workspace {
                 Source::Recent,
             );
         }
-        for place in self.active_view().read(cx).places.iter() {
+        for place in self
+            .active_view()
+            .read(cx)
+            .places
+            .iter()
+            .filter(|_| mode != PaletteMode::Tabs)
+        {
             push(
                 place.path.display().to_string(),
                 Some(sidebar::place_icon(place.kind)),
@@ -149,9 +193,16 @@ impl Workspace {
             })
             .collect();
         let palette = cx.new(|cx| {
-            let mut palette =
-                LocationPalette::new(current, candidates, command_rows, shell, window, cx);
-            if commands {
+            let mut palette = LocationPalette::new(
+                current,
+                candidates,
+                command_rows,
+                shell,
+                mode == PaletteMode::Tabs,
+                window,
+                cx,
+            );
+            if mode == PaletteMode::Commands {
                 palette.enter_commands(cx);
             }
             palette
@@ -224,6 +275,10 @@ impl Workspace {
                 };
                 path
             }
+            Target::ClosedTab { index } => {
+                self.reopen_closed_at(*index, window, cx);
+                return;
+            }
             Target::Path(path) => path.clone(),
             Target::WebPage(url) => {
                 super::update_page::open_url(url, cx);
@@ -249,4 +304,11 @@ impl Workspace {
             }
         }
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PaletteMode {
+    Folders,
+    Commands,
+    Tabs,
 }

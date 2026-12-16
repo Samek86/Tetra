@@ -208,6 +208,7 @@ impl Workspace {
             }
             ExplorerEvent::ClosePane => self.close_pane_or_tab(tab_ix, pane_ix, window, cx),
             ExplorerEvent::DuplicateTab => self.duplicate_tab(self.active, window, cx),
+            ExplorerEvent::OpenBasket => self.open_file_basket(cx),
             ExplorerEvent::SetTabColor(color) => self.set_tab_color(self.active, *color, cx),
             ExplorerEvent::EditTitleMenu => self.open_title_menu_editor(window, cx),
             ExplorerEvent::BadgePress { position } => {

@@ -45,7 +45,7 @@ fn an_old_session_tab_loads_without_color_or_lock() {
 }
 
 /// Settings from before the tab column have no width or collapsed key: the column starts at its
-/// default width, expanded. The toggle is written back like any other setting.
+/// default width, expanded. The collapsed key still round-trips, so an older file keeps loading.
 #[test]
 fn an_old_settings_file_has_no_tab_column_width_or_collapse() {
     let old: crate::settings::Settings = serde_json::from_str("{}").unwrap();
@@ -218,17 +218,18 @@ fn a_saved_tab_column_width_is_clamped(cx: &mut TestAppContext) {
     assert_eq!(crate::theme::tab_column_base(), 0.);
 }
 
-/// The heading's only button is the collapse toggle: the workspaces and tabs-on-top buttons
+/// The heading has no logo and no collapse button: the workspaces and tabs-on-top buttons
 /// left it for the menus and the top strip.
 #[gpui::test]
-fn the_tabs_heading_has_only_the_collapse_toggle(cx: &mut TestAppContext) {
+fn the_tabs_heading_has_no_logo_or_collapse_button(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_many(r"C:\a", 1);
     let (_ws, cx) = setup_workspace(cx, fs, r"C:\a");
     cx.run_until_parked();
     assert!(cx.debug_bounds("tabs-header").is_some());
-    assert!(cx.debug_bounds("tabs-header-logo").is_some());
-    assert!(cx.debug_bounds("tab-column-collapse").is_some());
+    assert!(cx.debug_bounds("tabs-header-logo").is_none());
+    assert!(cx.debug_bounds("tab-column-collapse").is_none());
+    assert!(cx.debug_bounds("tabs-header-drag").is_some());
     assert!(
         cx.debug_bounds("open-workspaces").is_none(),
         "the workspaces button is no longer in the heading"
@@ -239,74 +240,10 @@ fn the_tabs_heading_has_only_the_collapse_toggle(cx: &mut TestAppContext) {
     );
 }
 
-/// The toggle narrows the column to its icon rail, then brings the names back.
+/// A saved collapse is ignored when the look is applied: the column stays wide, with titles.
+/// The stored flag is left as it was, so the settings file still round-trips.
 #[gpui::test]
-fn the_toggle_collapses_and_expands_the_tab_column(cx: &mut TestAppContext) {
-    let fs = FakeFs::new();
-    for dir in [r"C:\a", r"C:\b"] {
-        fs.insert_many(dir, 1);
-    }
-    let (ws, cx) = setup_workspace(cx, fs, r"C:\a");
-    let first = ws.update(cx, |ws, _| ws.active_view().clone());
-    wait_until(cx, &first, "load", loaded(r"C:\a"));
-    ws.update_in(cx, |ws, window, cx| {
-        ws.open_tab(p(r"C:\b"), 1, true, window, cx);
-    });
-    cx.run_until_parked();
-    let expanded = cx.debug_bounds("tab-column").expect("the tab column");
-    assert_eq!(expanded.size.width, crate::theme::tab_column_width());
-    assert!(crate::theme::tab_column_width() > crate::theme::rail_w());
-    assert!(cx.debug_bounds("tab-column-edge").is_some());
-    assert!(cx.debug_bounds("tab-title-0").is_some());
-
-    let toggle = cx
-        .debug_bounds("tab-column-collapse")
-        .expect("the collapse toggle")
-        .center();
-    cx.simulate_mouse_down(toggle, gpui::MouseButton::Left, gpui::Modifiers::none());
-    cx.simulate_mouse_up(toggle, gpui::MouseButton::Left, gpui::Modifiers::none());
-    cx.run_until_parked();
-
-    assert!(settings(cx).tab_column_collapsed);
-    let collapsed = cx.debug_bounds("tab-column").expect("the icon rail");
-    assert_eq!(collapsed.size.width, crate::theme::rail_w());
-    assert_eq!(crate::theme::tab_column_width(), crate::theme::rail_w());
-    assert!(
-        cx.debug_bounds("tab-column-edge").is_none(),
-        "a narrowed column has no resize edge"
-    );
-    assert!(cx.debug_bounds("tab-icon-0").is_some());
-    assert!(cx.debug_bounds("tab-title-0").is_none(), "no names");
-    assert!(
-        cx.debug_bounds("tabs-header-logo").is_none(),
-        "the heading keeps only the toggle"
-    );
-    assert!(cx.debug_bounds("new-tab").is_some(), "the + stays");
-    assert!(cx.debug_bounds("tab-pin-0").is_none(), "no pin button text");
-
-    // The toggle moved to the middle of the narrow rail: click where it is now.
-    let toggle = cx
-        .debug_bounds("tab-column-collapse")
-        .expect("the expand toggle")
-        .center();
-    cx.simulate_mouse_down(toggle, gpui::MouseButton::Left, gpui::Modifiers::none());
-    cx.simulate_mouse_up(toggle, gpui::MouseButton::Left, gpui::Modifiers::none());
-    cx.run_until_parked();
-    assert!(!settings(cx).tab_column_collapsed);
-    assert_eq!(
-        cx.debug_bounds("tab-column")
-            .expect("the column")
-            .size
-            .width,
-        crate::theme::tab_column_width()
-    );
-    assert!(cx.debug_bounds("tab-column-edge").is_some());
-    assert!(cx.debug_bounds("tab-title-0").is_some());
-}
-
-/// A saved width is kept while the column is narrowed, so it comes back on expanding.
-#[gpui::test]
-fn the_collapsed_column_keeps_its_width_for_later(cx: &mut TestAppContext) {
+fn a_saved_collapse_still_shows_the_expanded_column(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_many(r"C:\a", 1);
     let (_ws, cx) = setup_workspace(cx, fs, r"C:\a");
@@ -322,16 +259,21 @@ fn the_collapsed_column_keeps_its_width_for_later(cx: &mut TestAppContext) {
         });
     });
     cx.run_until_parked();
-    assert_eq!(crate::theme::tab_column_width(), crate::theme::rail_w());
+    assert!(settings(cx).tab_column_collapsed, "the saved flag is kept");
+    assert!(!crate::theme::tab_column_collapsed());
     assert_eq!(crate::theme::tab_column_base(), 240.);
-    cx.update(|_, cx| {
-        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(|st| st.tab_column_collapsed = false, cx);
-        });
-    });
-    cx.run_until_parked();
     assert_eq!(
         crate::theme::tab_column_width(),
         crate::theme::scaled_px(240.)
     );
+    let column = cx.debug_bounds("tab-column").expect("the tab column");
+    assert_eq!(column.size.width, crate::theme::scaled_px(240.));
+    assert!(
+        column.size.width > crate::theme::rail_w(),
+        "not narrowed to the icon rail"
+    );
+    assert!(cx.debug_bounds("tab-title-0").is_some(), "the names stay");
+    assert!(cx.debug_bounds("tab-column-edge").is_some());
+    assert!(cx.debug_bounds("tab-column-collapse").is_none());
+    assert!(cx.debug_bounds("tabs-header-logo").is_none());
 }

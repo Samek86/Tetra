@@ -1194,3 +1194,41 @@ fn the_duplicate_tab_command_opens_this_folder_beside_the_tab(cx: &mut TestAppCo
     );
     assert_eq!(current(&ws, cx), PathBuf::from(r"C:\a\sub"));
 }
+
+/// Ctrl+Shift+A searches open tabs and recently closed tabs, as in Chrome.
+#[gpui::test]
+fn tab_search_lists_open_and_recently_closed_tabs(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    for dir in [r"C:\a", r"C:\b", r"C:\c"] {
+        fs.insert_many(dir, 1);
+    }
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\a");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\a"));
+    ws.update_in(cx, |ws, window, cx| {
+        ws.open_tab(PathBuf::from(r"C:\b"), 1, true, window, cx);
+        ws.open_tab(PathBuf::from(r"C:\c"), 2, true, window, cx);
+    });
+    cx.run_until_parked();
+    ws.update_in(cx, |ws, window, cx| ws.close_tab(2, window, cx));
+    cx.run_until_parked();
+    assert_eq!(ws.update(cx, |ws, _| ws.tab_views().count()), 2);
+
+    cx.simulate_keystrokes("ctrl-shift-a");
+    cx.run_until_parked();
+    let rows = labels(&ws, cx);
+    assert!(rows.iter().any(|r| r == r"C:\a"), "{rows:?}");
+    assert!(rows.iter().any(|r| r == r"C:\b"), "{rows:?}");
+    assert!(
+        rows.iter().any(|r| r == r"C:\c"),
+        "closed tab listed: {rows:?}"
+    );
+
+    // Typing narrows to the closed tab; Enter reopens it.
+    cx.simulate_input("c");
+    cx.run_until_parked();
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(ws.update(cx, |ws, _| ws.tab_views().count()), 3);
+    assert_eq!(current(&ws, cx), PathBuf::from(r"C:\c"));
+}

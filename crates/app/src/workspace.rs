@@ -119,6 +119,10 @@ actions!(
         OpenPalette,
         /// Ctrl+Shift+P: the same box, searching commands.
         OpenCommandPalette,
+        /// Ctrl+Shift+A: search open and recently closed tabs, as in Chrome.
+        OpenTabSearch,
+        /// Open the file basket window.
+        OpenBasket,
         CloseTab,
         NextTab,
         PrevTab,
@@ -164,6 +168,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-t", OpenPalette, ctx),
         KeyBinding::new("ctrl-n", NewWindow, ctx),
         KeyBinding::new("ctrl-shift-p", OpenCommandPalette, ctx),
+        KeyBinding::new("ctrl-shift-a", OpenTabSearch, ctx),
         KeyBinding::new("ctrl-w", CloseTab, ctx),
         KeyBinding::new("ctrl-shift-t", ReopenClosedTab, ctx),
         KeyBinding::new("ctrl-f4", CloseTab, ctx),
@@ -815,6 +820,13 @@ impl Workspace {
         if toolbar_editor::debug_open_requested(std::env::var("ARKE_DEBUG_OPEN").ok().as_deref()) {
             cx.defer_in(window, |this, window, cx| {
                 this.open_title_menu_editor(window, cx);
+            });
+        }
+        // ARKE_DEBUG_OPEN=tab-search opens the tab search for screenshots.
+        #[cfg(debug_assertions)]
+        if std::env::var("ARKE_DEBUG_OPEN").ok().as_deref() == Some("tab-search") {
+            cx.defer_in(window, |this, window, cx| {
+                this.open_tab_search(&OpenTabSearch, window, cx);
             });
         }
         #[cfg(debug_assertions)]

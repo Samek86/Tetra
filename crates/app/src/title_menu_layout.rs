@@ -28,7 +28,6 @@ pub(crate) enum TitleCmd {
     SplitBelow,
     CopyPath,
     Properties,
-    NewTextFile,
     Terminal,
     TerminalAdmin,
     ShowHidden,
@@ -37,6 +36,9 @@ pub(crate) enum TitleCmd {
     TabColor,
     DuplicateTab,
     FolderTree,
+    Basket,
+    FolderWatch,
+    GroupBy,
 }
 
 /// One place on the row: a button, or a separator.
@@ -47,18 +49,19 @@ pub(crate) enum TitleItem {
 }
 
 /// Commands that are not on the built-in row, in the order the editor lists them after those.
-const PALETTE: [TitleCmd; 11] = [
-    TitleCmd::CopyPath,
+const PALETTE: [TitleCmd; 12] = [
+    TitleCmd::Sync,
+    TitleCmd::Compare,
     TitleCmd::Properties,
-    TitleCmd::NewTextFile,
-    TitleCmd::Terminal,
     TitleCmd::TerminalAdmin,
     TitleCmd::ShowHidden,
     TitleCmd::Undo,
     TitleCmd::Redo,
     TitleCmd::TabColor,
     TitleCmd::DuplicateTab,
-    TitleCmd::FolderTree,
+    TitleCmd::Basket,
+    TitleCmd::FolderWatch,
+    TitleCmd::GroupBy,
 ];
 
 impl TitleCmd {
@@ -81,7 +84,6 @@ impl TitleCmd {
             Self::SplitBelow => "split_below",
             Self::CopyPath => "copy_path",
             Self::Properties => "properties",
-            Self::NewTextFile => "new_text_file",
             Self::Terminal => "terminal",
             Self::TerminalAdmin => "terminal_admin",
             Self::ShowHidden => "show_hidden",
@@ -90,6 +92,9 @@ impl TitleCmd {
             Self::TabColor => "tab_color",
             Self::DuplicateTab => "duplicate_tab",
             Self::FolderTree => "folder_tree",
+            Self::Basket => "basket",
+            Self::FolderWatch => "folder_watch",
+            Self::GroupBy => "group_by",
         }
     }
 
@@ -113,13 +118,15 @@ impl TitleCmd {
             Self::TerminalAdmin => Some("open_terminal_admin"),
             Self::DuplicateTab => Some("duplicate_tab"),
             Self::FolderTree => Some("toggle_folder_tree"),
+            Self::Basket => Some("open_basket"),
+            Self::FolderWatch => Some("folder_watch"),
             Self::Properties => Some("properties"),
             Self::Sort
             | Self::View
             | Self::Preview
             | Self::SplitRight
             | Self::SplitBelow
-            | Self::NewTextFile
+            | Self::GroupBy
             | Self::TabColor => None,
         }
     }
@@ -143,7 +150,6 @@ impl TitleCmd {
             Self::SplitBelow => "split-below",
             Self::CopyPath => "menu-copy-path",
             Self::Properties => "menu-properties",
-            Self::NewTextFile => "menu-new-text",
             Self::Terminal => "menu-terminal",
             Self::TerminalAdmin => "menu-terminal-admin",
             Self::ShowHidden => "menu-show-hidden",
@@ -152,6 +158,9 @@ impl TitleCmd {
             Self::TabColor => "menu-tab-color",
             Self::DuplicateTab => "menu-duplicate-tab",
             Self::FolderTree => "toggle-folder-tree",
+            Self::Basket => "menu-basket",
+            Self::FolderWatch => "menu-folder-watch",
+            Self::GroupBy => "menu-group-by",
         }
     }
 
@@ -174,7 +183,6 @@ impl TitleCmd {
             Self::SplitBelow => "toolbar-item-split-below",
             Self::CopyPath => "toolbar-item-copy-path",
             Self::Properties => "toolbar-item-properties",
-            Self::NewTextFile => "toolbar-item-new-text",
             Self::Terminal => "toolbar-item-terminal",
             Self::TerminalAdmin => "toolbar-item-terminal-admin",
             Self::ShowHidden => "toolbar-item-show-hidden",
@@ -183,6 +191,9 @@ impl TitleCmd {
             Self::TabColor => "toolbar-item-tab-color",
             Self::DuplicateTab => "toolbar-item-duplicate-tab",
             Self::FolderTree => "toolbar-item-folder-tree",
+            Self::Basket => "toolbar-item-basket",
+            Self::FolderWatch => "toolbar-item-folder-watch",
+            Self::GroupBy => "toolbar-item-group-by",
         }
     }
 
@@ -206,7 +217,6 @@ impl TitleCmd {
             Self::SplitBelow => "toolbar-add-split-below",
             Self::CopyPath => "toolbar-add-copy-path",
             Self::Properties => "toolbar-add-properties",
-            Self::NewTextFile => "toolbar-add-new-text",
             Self::Terminal => "toolbar-add-terminal",
             Self::TerminalAdmin => "toolbar-add-terminal-admin",
             Self::ShowHidden => "toolbar-add-show-hidden",
@@ -215,6 +225,9 @@ impl TitleCmd {
             Self::TabColor => "toolbar-add-tab-color",
             Self::DuplicateTab => "toolbar-add-duplicate-tab",
             Self::FolderTree => "toolbar-add-folder-tree",
+            Self::Basket => "toolbar-add-basket",
+            Self::FolderWatch => "toolbar-add-folder-watch",
+            Self::GroupBy => "toolbar-add-group-by",
         }
     }
 
@@ -236,7 +249,6 @@ impl TitleCmd {
             Self::SplitBelow => t!("pane.open_below"),
             Self::CopyPath => t!("menu.copy_as_path"),
             Self::Properties => t!("menu.properties"),
-            Self::NewTextFile => t!("toolbar.new_text"),
             Self::Terminal => t!("menu.open_terminal"),
             Self::TerminalAdmin => t!("menu.open_terminal_admin"),
             Self::ShowHidden => t!("toolbar.show_hidden"),
@@ -245,6 +257,9 @@ impl TitleCmd {
             Self::TabColor => t!("toolbar.tab_color"),
             Self::DuplicateTab => t!("sidebar.duplicate_tab"),
             Self::FolderTree => t!("settings.show_folder_tree"),
+            Self::Basket => t!("basket.open"),
+            Self::FolderWatch => t!("cmd.folder_watch"),
+            Self::GroupBy => t!("menu.group_by"),
         }
     }
 
@@ -267,7 +282,6 @@ impl TitleCmd {
             Self::SplitBelow => Icon::ArrowDown,
             Self::CopyPath => Icon::CopyPath,
             Self::Properties => Icon::Info,
-            Self::NewTextFile => Icon::PageLine,
             Self::Terminal => Icon::Terminal,
             Self::TerminalAdmin => Icon::UacShield,
             Self::ShowHidden => Icon::EyeOff,
@@ -276,6 +290,9 @@ impl TitleCmd {
             Self::TabColor => Icon::Accent,
             Self::DuplicateTab => Icon::TabNew,
             Self::FolderTree => Icon::Subfolders,
+            Self::Basket => Icon::Shelf,
+            Self::FolderWatch => Icon::Clock,
+            Self::GroupBy => Icon::Stack,
         }
     }
 
@@ -297,7 +314,6 @@ impl TitleCmd {
             "split_below" => Self::SplitBelow,
             "copy_path" => Self::CopyPath,
             "properties" => Self::Properties,
-            "new_text_file" => Self::NewTextFile,
             "terminal" => Self::Terminal,
             "terminal_admin" => Self::TerminalAdmin,
             "show_hidden" => Self::ShowHidden,
@@ -306,6 +322,9 @@ impl TitleCmd {
             "tab_color" => Self::TabColor,
             "duplicate_tab" => Self::DuplicateTab,
             "folder_tree" => Self::FolderTree,
+            "basket" => Self::Basket,
+            "folder_watch" => Self::FolderWatch,
+            "group_by" => Self::GroupBy,
             _ => return None,
         })
     }
@@ -328,27 +347,28 @@ impl TitleItem {
     }
 }
 
-/// The built-in row: today's title menu, with New file beside New folder.
+/// The built-in row.
 pub(crate) fn default_items() -> Vec<TitleItem> {
     use TitleCmd::{
-        Compare, Copy, Cut, Delete, NewFile, NewFolder, Paste, Preview, Rename, Sort, SplitBelow,
-        SplitRight, Sync, View,
+        Copy, CopyPath, Cut, Delete, FolderTree, NewFile, NewFolder, Paste, Preview, Rename, Sort,
+        SplitBelow, SplitRight, Terminal, View,
     };
     use TitleItem::{Cmd, Separator};
     vec![
         Cmd(NewFolder),
         Cmd(NewFile),
-        Cmd(Paste),
         Separator,
-        Cmd(Cut),
         Cmd(Copy),
+        Cmd(Paste),
+        Cmd(Cut),
         Cmd(Rename),
         Cmd(Delete),
+        Cmd(CopyPath),
+        Cmd(Terminal),
         Separator,
         Cmd(Sort),
         Cmd(View),
-        Cmd(Sync),
-        Cmd(Compare),
+        Cmd(FolderTree),
         Cmd(Preview),
         Separator,
         Cmd(SplitRight),
@@ -558,17 +578,18 @@ mod tests {
             [
                 "new_folder",
                 "new_file",
-                "paste",
                 "|",
-                "cut",
                 "copy",
+                "paste",
+                "cut",
                 "rename",
                 "delete",
+                "copy_path",
+                "terminal",
                 "|",
                 "sort",
                 "view",
-                "sync",
-                "compare",
+                "folder_tree",
                 "preview",
                 "|",
                 "split_right",
@@ -649,32 +670,39 @@ mod tests {
     #[test]
     fn the_palette_adds_and_removes() {
         let mut row = resolve(&[]);
-        assert!(palette(&row).contains(&TitleCmd::CopyPath));
+        assert!(palette(&row).contains(&TitleCmd::Sync));
         assert!(
             !palette(&row).contains(&TitleCmd::Paste),
             "already on the row"
         );
         let end = row.len();
-        assert!(insert_cmd(&mut row, TitleCmd::CopyPath, end));
-        assert!(!palette(&row).contains(&TitleCmd::CopyPath));
-        assert!(!insert_cmd(&mut row, TitleCmd::CopyPath, 0), "already on");
+        assert!(insert_cmd(&mut row, TitleCmd::Sync, end));
+        assert!(!palette(&row).contains(&TitleCmd::Sync));
+        assert!(!insert_cmd(&mut row, TitleCmd::Sync, 0), "already on");
         let at = row
             .iter()
-            .position(|item| *item == TitleItem::Cmd(TitleCmd::CopyPath))
+            .position(|item| *item == TitleItem::Cmd(TitleCmd::Sync))
             .unwrap();
         assert!(remove_at(&mut row, at));
-        assert!(palette(&row).contains(&TitleCmd::CopyPath));
+        assert!(palette(&row).contains(&TitleCmd::Sync));
     }
 
     #[test]
-    fn folder_tree_is_offered_by_the_palette() {
-        // Not on the built-in row: the editor offers it, and a stored key brings it back.
+    fn basket_watch_and_grouping_are_offered_by_the_palette() {
+        // Not on the built-in row: the editor offers them, and stored keys bring them back.
+        // A stored "new_text_file" from an older layout is skipped: New file covers it.
         let row = resolve(&[]);
-        assert!(!row.contains(&TitleItem::Cmd(TitleCmd::FolderTree)));
-        assert!(palette(&row).contains(&TitleCmd::FolderTree));
-        let row = resolve(&[String::from("folder_tree")]);
-        assert_eq!(keys(&row), ["folder_tree"]);
-        assert!(!palette(&row).contains(&TitleCmd::FolderTree));
+        for cmd in [TitleCmd::Basket, TitleCmd::FolderWatch, TitleCmd::GroupBy] {
+            assert!(!row.contains(&TitleItem::Cmd(cmd)));
+            assert!(palette(&row).contains(&cmd), "{cmd:?}");
+        }
+        let row = resolve(&[
+            String::from("basket"),
+            String::from("folder_watch"),
+            String::from("group_by"),
+            String::from("new_text_file"),
+        ]);
+        assert_eq!(keys(&row), ["basket", "folder_watch", "group_by"]);
     }
 
     #[test]

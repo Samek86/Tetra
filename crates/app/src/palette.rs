@@ -57,6 +57,10 @@ pub(crate) enum Target {
         index: usize,
         pane: usize,
     },
+    /// Reopen the closed tab at `index` in the workspace's closed list.
+    ClosedTab {
+        index: usize,
+    },
     /// Run a command (`commands.rs` id)
     Command(&'static str),
 }
@@ -66,6 +70,7 @@ pub(crate) enum Source {
     Current,
     Typed,
     Tab,
+    ClosedTab,
     Recent,
     Place,
     /// A fixed drive at the bottom of the new-tab box.
@@ -114,6 +119,8 @@ pub(crate) struct LocationPalette {
     commands: Vec<Command>,
     /// The text starts with ">": rows are commands.
     command_mode: bool,
+    /// Ctrl+Shift+A: rows are open and recently closed tabs only.
+    tab_search: bool,
     shell: Arc<dyn Shell>,
     /// Fixed drives, always listed under the other rows.
     drives: Vec<PathBuf>,
@@ -128,10 +135,16 @@ impl LocationPalette {
         candidates: Vec<Candidate>,
         commands: Vec<Command>,
         shell: Arc<dyn Shell>,
+        tab_search: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let input = cx.new(|cx| TextInput::new(t!("palette.placeholder").to_string(), cx));
+        let placeholder = if tab_search {
+            t!("palette.tab_placeholder")
+        } else {
+            t!("palette.placeholder")
+        };
+        let input = cx.new(|cx| TextInput::new(placeholder.to_string(), cx));
         let subscription =
             cx.subscribe_in(&input, window, |this, _, event, window, cx| match event {
                 InputEvent::Changed => this.refresh(cx),
@@ -146,6 +159,7 @@ impl LocationPalette {
             candidates,
             commands,
             command_mode: false,
+            tab_search,
             shell,
             drives: crate::platform::sys::fixed_drive_roots(),
             rows: Vec::new(),
@@ -208,6 +222,22 @@ impl LocationPalette {
     fn refresh(&mut self, cx: &mut Context<Self>) {
         let query = self.input.read(cx).committed_text();
         let query = query.trim();
+        if self.tab_search {
+            self.command_mode = false;
+            let labels: Vec<String> = self.candidates.iter().map(|c| c.label.clone()).collect();
+            self.rows = rank_paths(&labels, query)
+                .into_iter()
+                .take(COMMAND_ROWS)
+                .map(|m| Row {
+                    candidate: self.candidates[m.index].clone(),
+                    highlights: m.highlights,
+                    shortcut: None,
+                })
+                .collect();
+            self.highlighted = 0;
+            cx.notify();
+            return;
+        }
         self.command_mode = query.starts_with('>');
         if let Some(rest) = query.strip_prefix('>') {
             self.refresh_commands(rest.trim(), cx);
@@ -262,7 +292,10 @@ impl LocationPalette {
                 .into_iter()
                 .filter(|m| match &self.candidates[m.index].target {
                     Target::Path(path) => !drive(path),
-                    Target::Tab { .. } | Target::WebPage(_) | Target::Command(_) => true,
+                    Target::Tab { .. }
+                    | Target::ClosedTab { .. }
+                    | Target::WebPage(_)
+                    | Target::Command(_) => true,
                 })
                 .map(|m| Row {
                     candidate: self.candidates[m.index].clone(),
@@ -319,6 +352,7 @@ impl LocationPalette {
             Source::Current => (Icon::Plus, t!("palette.current")),
             Source::Typed => (Icon::ArrowRight, t!("palette.typed")),
             Source::Tab => (Icon::ViewList, t!("palette.tab")),
+            Source::ClosedTab => (Icon::History, t!("palette.closed_tab")),
             Source::Recent => (Icon::Refresh, t!("palette.recent")),
             Source::Place | Source::Drive => (Icon::Drive, t!("palette.place")),
             Source::Command => (Icon::Menu, std::borrow::Cow::Borrowed("")),
@@ -604,7 +638,7 @@ impl Render for LocationPalette {
                     })
                     .children(rows),
             )
-            .child(Self::render_footer(self.command_mode))
+            .child(Self::render_footer(self.command_mode || self.tab_search))
     }
 }
 

@@ -125,6 +125,13 @@ pub(crate) static COMMANDS: &[Command] = &[
         crate::workspace::OpenCommandPalette
     ),
     command!(
+        "tab_search",
+        WORKSPACE,
+        ["ctrl-shift-a"],
+        crate::workspace::OpenTabSearch
+    ),
+    command!("open_basket", WORKSPACE, [], crate::workspace::OpenBasket),
+    command!(
         "go_to_folder",
         WORKSPACE,
         ["ctrl-t"],
@@ -394,12 +401,7 @@ pub(crate) static COMMANDS: &[Command] = &[
         ["alt-enter"],
         crate::explorer::ShowProperties
     ),
-    command!(
-        "add_to_shelf",
-        EXPLORER,
-        ["ctrl-shift-a"],
-        crate::explorer::AddToShelf
-    ),
+    command!("add_to_shelf", EXPLORER, [], crate::explorer::AddToShelf),
     command!(
         "batch_rename",
         EXPLORER,

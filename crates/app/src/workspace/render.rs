@@ -154,6 +154,10 @@ impl Render for Workspace {
             }))
             .on_action(cx.listener(Self::open_palette))
             .on_action(cx.listener(Self::open_command_palette))
+            .on_action(cx.listener(Self::open_tab_search))
+            .on_action(cx.listener(|this, _: &super::OpenBasket, _, cx| {
+                this.open_file_basket(cx);
+            }))
             .on_action(cx.listener(Self::open_settings))
             .on_action(cx.listener(Self::open_bookmark_manager))
             .on_action(cx.listener(Self::close_active))
@@ -516,7 +520,7 @@ impl Workspace {
     }
 
     /// The window title row: one row across the whole window, in segments as wide as the
-    /// columns under them (`title_bar.rs`). The Tetra mark starts it, over the left-hand
+    /// columns under them (`title_bar.rs`). An empty drag area starts it, over the left-hand
     /// bookmarks tree when there is one; the Settings gear and window buttons end it, over
     /// the right-hand tree when there is one.
     fn render_window_title_row(
@@ -613,10 +617,9 @@ impl Workspace {
             .into_any_element()
     }
 
-    /// The title row's segment over the left-hand favorites tree: the Tetra mark in one
-    /// quiet drag area with the empty room beside it, as in the tab column's heading — a
-    /// press on the mark itself must still be over the area when the pointer has moved far
-    /// enough to drag.
+    /// The title row's segment over the left-hand favorites tree: one quiet drag area, as
+    /// wide as the tree under it. Dragging it moves the window, and a right click opens
+    /// nothing.
     fn title_logo_segment(cx: &mut Context<Self>) -> AnyElement {
         div()
             .id("bookmarks-title-left")
@@ -631,13 +634,7 @@ impl Workspace {
                     .debug_selector(|| "title-logo".to_owned())
                     .flex_1()
                     .min_w_0()
-                    .h_full()
-                    .flex()
-                    .items_center()
-                    .pl(theme::s_12())
-                    .child(
-                        crate::brand::mark_image().debug_selector(|| "title-logo-mark".to_owned()),
-                    ),
+                    .h_full(),
             )
             .into_any_element()
     }

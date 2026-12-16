@@ -382,7 +382,8 @@ fn a_drop_on_results_goes_only_into_a_folder_found(cx: &mut TestAppContext) {
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_shelf_takes_every_selected_result(cx: &mut TestAppContext) {
     let (view, cx) = search(cx, same_names(), Arc::default(), "report", 3);
-    cx.simulate_keystrokes("down ctrl-a ctrl-shift-a");
+    cx.simulate_keystrokes("down ctrl-a");
+    cx.dispatch_action(crate::explorer::AddToShelf);
     let shelved: Vec<PathBuf> = cx.update(|_, cx| {
         ShelfStore::global(cx)
             .read(cx)

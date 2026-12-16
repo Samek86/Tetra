@@ -1,5 +1,5 @@
-//! The tab list's rows (the strip on top draws them too): a tab, its halves and buttons, the
-//! toggle of the Tabs heading, and a tab dropped past the last.
+//! The tab list's rows (the strip on top draws them too): a tab, its halves and buttons, and a
+//! tab dropped past the last.
 
 use arke_core::filetype::FileKind;
 use gpui::{
@@ -36,36 +36,6 @@ impl Sidebar {
             self.frame_wanted.set(true);
         }
     }
-}
-
-/// The heading's toggle: narrows the vertical tab column to its icons, or brings the names back.
-/// The setting is kept, so the next window opens the same way.
-pub(in crate::workspace) fn tab_column_collapse_button(
-    workspace: gpui::WeakEntity<Workspace>,
-) -> Stateful<Div> {
-    let collapsed = crate::theme::tab_column_collapsed();
-    let label = if collapsed {
-        t!("sidebar.tab_column_expand")
-    } else {
-        t!("sidebar.tab_column_collapse")
-    }
-    .to_string();
-    IconButton::new(
-        "tab-column-collapse",
-        Icon::ChevronRight,
-        label.clone(),
-    )
-    .size(IconButtonSize::Compact)
-    .icon_color(theme::text_subtle())
-    // A chevron points the way the column goes: left to narrow it, right to open it again.
-    .turn(if collapsed { 0. } else { std::f32::consts::PI })
-    .into_div()
-    .on_click(move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
-        let _ = workspace.update(cx, |this, cx| {
-            this.toggle_tab_column_collapsed(window, cx);
-        });
-    })
-    .tooltip_below(label)
 }
 
 /// Toggles tabs between the sidebar and the top. `horizontal` is the current layout.
@@ -143,11 +113,7 @@ impl Sidebar {
         div()
             .id(gpui::ElementId::from(("tab-icon", tab.id)))
             .debug_selector(|| format!("tab-{ix}"))
-            .h(if tab.pinned {
-                theme::h_row_tight().min(row_h)
-            } else {
-                row_h
-            })
+            .h(row_h)
             .w_full()
             .flex()
             .flex_none()
@@ -329,13 +295,7 @@ impl Sidebar {
             .id(gpui::ElementId::from(("tab", tab.id)))
             .debug_selector(|| format!("tab-{ix}"))
             .group(group.clone())
-            .h(if tab.pinned {
-                // Pinned tabs are a tighter group at the top (compact rows are already as tight).
-                theme::h_row_tight().min(row_h)
-            } else {
-                row_h
-            })
-            .when(tab.pinned, |d| d.text_size(theme::fs_13()))
+            .h(row_h)
             .flex()
             .flex_none()
             .items_center()

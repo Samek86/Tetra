@@ -253,7 +253,7 @@ actions!(
         CopyToPeer,
         MoveToPeer,
         FocusOtherPane,
-        /// Ctrl+Shift+A: put the selection on the file basket.
+        /// Put the selection on the file basket.
         AddToShelf,
         /// Ctrl+Shift+R: rename the selection with a live preview.
         BatchRename,
@@ -350,7 +350,6 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("alt-s", ToggleSearchMode, root),
         KeyBinding::new("ctrl-h", ToggleHidden, root),
         KeyBinding::new("ctrl-shift-c", CopyAsPath, root),
-        KeyBinding::new("ctrl-shift-a", AddToShelf, root),
         KeyBinding::new("ctrl-shift-r", BatchRename, root),
         KeyBinding::new("ctrl-alt-s", TagMenu, root),
     ]);
@@ -813,6 +812,8 @@ pub(crate) enum ExplorerEvent {
     ClosePane,
     /// The title bar's "Duplicate tab".
     DuplicateTab,
+    /// The title bar's file basket button.
+    OpenBasket,
     /// The title bar's tab-color list picked `color` (`None` clears it).
     SetTabColor(Option<u32>),
     /// Right-click on the title bar menu: open the layout editor on the title-bar section.

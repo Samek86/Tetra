@@ -809,7 +809,13 @@ impl Explorer {
             TitleCmd::SplitBelow => cx.emit(ExplorerEvent::SplitBelow),
             TitleCmd::CopyPath => self.copy_as_path(&CopyAsPath, window, cx),
             TitleCmd::Properties => self.show_properties(&ShowProperties, window, cx),
-            TitleCmd::NewTextFile => self.new_text_file(cx),
+            TitleCmd::Basket => cx.emit(ExplorerEvent::OpenBasket),
+            TitleCmd::FolderWatch => crate::watch::open(cx),
+            TitleCmd::GroupBy if keyboard => self.toggle_sort_options_by_key(window, cx),
+            TitleCmd::GroupBy => {
+                self.toggle_sort_options(cx);
+                self.flyout_return("sort-options", window, cx);
+            }
             TitleCmd::Terminal => self.open_terminal(&[]),
             TitleCmd::TerminalAdmin => self.open_terminal_admin(&[]),
             TitleCmd::ShowHidden => self.toggle_hidden(&ToggleHidden, window, cx),
@@ -858,11 +864,11 @@ impl Explorer {
         let (paste, new_folder) = self.folder_buttons();
         let picked = self.picked_count();
         match cmd {
-            TitleCmd::NewFolder | TitleCmd::NewFile | TitleCmd::NewTextFile => new_folder,
+            TitleCmd::NewFolder | TitleCmd::NewFile => new_folder,
             TitleCmd::Paste => paste,
             TitleCmd::Cut | TitleCmd::Copy | TitleCmd::Delete => picked >= 1,
             TitleCmd::Rename => picked == 1,
-            TitleCmd::Sort => self.model.is_some() && !self.search.mode,
+            TitleCmd::Sort | TitleCmd::GroupBy => self.model.is_some() && !self.search.mode,
             TitleCmd::View | TitleCmd::Preview => self.model.is_some() || self.search.mode,
             TitleCmd::Sync | TitleCmd::Compare => self.pane.is_pair,
             TitleCmd::SplitRight | TitleCmd::SplitBelow => self.pane.can_split,
@@ -872,6 +878,8 @@ impl Explorer {
             | TitleCmd::TerminalAdmin
             | TitleCmd::TabColor
             | TitleCmd::DuplicateTab
+            | TitleCmd::Basket
+            | TitleCmd::FolderWatch
             | TitleCmd::FolderTree => true,
             TitleCmd::ShowHidden => self.model.is_some(),
             TitleCmd::Undo => super::ops::UndoHistory::last(cx).is_some(),

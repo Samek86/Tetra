@@ -50,7 +50,9 @@ pub(crate) fn apply_theme(window: &mut Window, cx: &mut App) {
     theme::set_scale(look.ui_scale);
     theme::set_sidebar_base(look.sidebar_width);
     theme::set_tab_column_base(look.tab_column_width);
-    theme::set_tab_column_collapsed(look.tab_column_collapsed);
+    // The column no longer collapses. A saved `tab_column_collapsed` still loads with the
+    // rest of the file, and is ignored here so a true value cannot leave the column narrowed.
+    theme::set_tab_column_collapsed(false);
     // The column is the vertical-tab layout with the sidebar open. A collapsed sidebar hides it
     // and the window draws the horizontal bar instead (`title_bar::strip_own_row`).
     theme::set_tab_column_open(

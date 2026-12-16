@@ -1245,8 +1245,9 @@ pub(crate) struct Settings {
     /// Dragged tab-column width at 100% scale; 0 is the default (160). Clamped to 96..=320
     /// when applied. Only the vertical tab column uses it.
     pub(crate) tab_column_width: f32,
-    /// The vertical tab column is narrowed to its icons, the heading's toggle. The dragged
-    /// width is kept for when it expands again.
+    /// Older files may still say the vertical tab column was narrowed to its icons. The
+    /// control is gone, so applying the look ignores this and the column stays expanded.
+    /// The key stays so those files keep loading.
     pub(crate) tab_column_collapsed: bool,
     /// The folder tree column beside the panes is shown (Ctrl+Shift+E).
     pub(crate) show_folder_tree: bool,

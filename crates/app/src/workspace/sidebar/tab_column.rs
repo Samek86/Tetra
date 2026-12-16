@@ -4,8 +4,7 @@
 //! hides this column; the window draws the horizontal tab bar instead so the tabs stay reachable,
 //! and the layout toggle on that bar still switches to a permanent horizontal strip. Expanding
 //! the sidebar brings this column back when the setting is still vertical. The heading is the
-//! title row's segment over this column (`Sidebar::tabs_heading`); its toggle narrows the
-//! column to its icons (the same 52px rail width), names and buttons come back with it. The
+//! title row's segment over this column (`Sidebar::tabs_heading`), an empty drag area. The
 //! list itself starts at the body's top, under the title row.
 //!
 //! Spacing in this column is 4, 8 and 16 only.
