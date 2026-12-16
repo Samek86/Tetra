@@ -20,7 +20,7 @@
 
 use rust_i18n::t;
 use std::fs::{self, File};
-use std::io::{self, BufReader, BufWriter, Read, Write};
+use std::io::{self, BufReader, BufWriter, Read, Seek, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -674,8 +674,74 @@ fn rar_volumes(first: &Path) -> Vec<PathBuf> {
 }
 
 /// Whether a file can be extracted, by name.
+///
+/// Only the name: this is for deciding what a row in a listing is, where nothing opens the file.
+/// Whatever reads the archive's contents goes by its first bytes instead ([`kind_by_head`]) and
+/// takes this as the answer when they say nothing.
 pub fn archive_kind(name: &str) -> Option<ArchiveKind> {
     suffix_len(name).map(|(_, kind)| kind)
+}
+
+/// How much of the start of a file [`kind_by_head`] wants: the `ustar` mark of a tar is at 257.
+pub const HEAD_LEN: usize = 512;
+
+/// The format the first bytes of a file say it is, if they say one: the magic of gzip, xz, bzip2,
+/// zstd, zip, 7z and RAR, or the `ustar` mark of a tar. A tar from before that mark (or a format
+/// with no magic) says nothing, and the name decides ([`archive_kind`]).
+pub fn kind_by_head(head: &[u8]) -> Option<ArchiveKind> {
+    let starts = |magic: &[u8]| head.starts_with(magic);
+    if starts(&[0x1f, 0x8b, 0x08]) {
+        Some(ArchiveKind::TarGz)
+    } else if starts(&[0xfd, b'7', b'z', b'X', b'Z', 0]) {
+        Some(ArchiveKind::TarXz)
+    } else if starts(b"BZh") && head.get(3).is_some_and(|level| (b'1'..=b'9').contains(level)) {
+        Some(ArchiveKind::TarBz2)
+    } else if starts(&[0x28, 0xb5, 0x2f, 0xfd]) {
+        Some(ArchiveKind::TarZst)
+    } else if starts(b"PK\x03\x04") || starts(b"PK\x05\x06") || starts(b"PK\x07\x08") {
+        Some(ArchiveKind::Zip)
+    } else if starts(&[b'7', b'z', 0xbc, 0xaf, 0x27, 0x1c]) {
+        Some(ArchiveKind::SevenZip)
+    } else if starts(b"Rar!\x1a\x07") {
+        Some(ArchiveKind::Rar)
+    } else if head.get(257..262) == Some(b"ustar".as_slice()) {
+        Some(ArchiveKind::Tar)
+    } else {
+        None
+    }
+}
+
+/// The format of the open archive `file` (at `path`): what its first bytes say, else `by_name`.
+/// This is the one place the format of a file that is read is decided. One read of up to
+/// [`HEAD_LEN`] bytes of a file that is about to be read anyway; `file` is rewound to the start.
+/// The volumes of a split set (`x.7z.001`) keep their name's format: the set is named for it.
+fn kind_of_file(
+    file: &mut File,
+    path: &Path,
+    by_name: ArchiveKind,
+) -> Result<ArchiveKind, ArchiveError> {
+    let name = path
+        .file_name()
+        .map_or_default(|n| n.to_string_lossy().into_owned());
+    if byte_split(&name).is_some() {
+        return Ok(by_name);
+    }
+    let mut head = [0_u8; HEAD_LEN];
+    let mut len = 0;
+    while len < HEAD_LEN {
+        match file.read(&mut head[len..]) {
+            Ok(0) => break,
+            Ok(read) => len += read,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            // The open that follows reports what is wrong with the file.
+            Err(_) => break,
+        }
+    }
+    file.rewind().map_err(|source| ArchiveError::Open {
+        path: path.to_path_buf(),
+        source,
+    })?;
+    Ok(kind_by_head(&head[..len]).unwrap_or(by_name))
 }
 
 /// Folder name for "Extract to <name>\": the archive name without its extension.
@@ -747,10 +813,12 @@ pub fn extract(
         path: dest.to_path_buf(),
         source,
     })?;
-    let file = File::open(archive).map_err(|source| ArchiveError::Open {
+    let mut file = File::open(archive).map_err(|source| ArchiveError::Open {
         path: archive.to_path_buf(),
         source,
     })?;
+    // `kind` is the name's; the bytes decide (a compressed tar called `x.tar`).
+    let kind = kind_of_file(&mut file, archive, kind)?;
     match kind {
         ArchiveKind::Zip => extract_zip(Source::open(file, archive, kind)?, archive, dest, opts),
         ArchiveKind::Tar => {
@@ -1339,13 +1407,17 @@ pub fn list_path(
     decode_legacy: &dyn Fn(&[u8]) -> String,
 ) -> Result<ArchiveListing, ArchiveError> {
     crate::fs::debug_assert_not_ui_thread("list_path", path);
-    if kind.needs_path() {
-        return system::list(kind, path, max, decode_legacy);
-    }
-    let file = File::open(path).map_err(|source| ArchiveError::Open {
+    let mut file = File::open(path).map_err(|source| ArchiveError::Open {
         path: path.to_path_buf(),
         source,
     })?;
+    // `kind` is the name's; the bytes decide (a compressed tar called `x.tar`).
+    let kind = kind_of_file(&mut file, path, kind)?;
+    if kind.needs_path() {
+        // Windows' libarchive opens the file itself (and its other volumes).
+        drop(file);
+        return system::list(kind, path, max, decode_legacy);
+    }
     // Split sets are read as one file. The other kinds go through `Source` too, so the zip and 7z
     // readers aren't compiled a second time for a plain file.
     let source = if matches!(kind, ArchiveKind::Zip | ArchiveKind::SevenZip) {
@@ -2762,6 +2834,25 @@ mod tests {
         assert_eq!(folder_name_for("x.tar.zst"), "x");
         assert!(ArchiveKind::Rar.needs_path() && ArchiveKind::TarXz.needs_path());
         assert!(!ArchiveKind::SevenZip.needs_path() && !ArchiveKind::TarGz.needs_path());
+        // The first bytes name the format; text and short files leave it to the name.
+        let mut ustar = vec![0_u8; HEAD_LEN];
+        ustar[257..262].copy_from_slice(b"ustar");
+        for (head, kind) in [
+            (&[0x1f, 0x8b, 0x08, 0x00][..], Some(ArchiveKind::TarGz)),
+            (&[0xfd, b'7', b'z', b'X', b'Z', 0][..], Some(ArchiveKind::TarXz)),
+            (b"BZh9".as_slice(), Some(ArchiveKind::TarBz2)),
+            (&[0x28, 0xb5, 0x2f, 0xfd, 0][..], Some(ArchiveKind::TarZst)),
+            (b"PK\x03\x04".as_slice(), Some(ArchiveKind::Zip)),
+            (b"PK\x05\x06".as_slice(), Some(ArchiveKind::Zip)),
+            (&[b'7', b'z', 0xbc, 0xaf, 0x27, 0x1c, 0][..], Some(ArchiveKind::SevenZip)),
+            (b"Rar!\x1a\x07\x00".as_slice(), Some(ArchiveKind::Rar)),
+            (ustar.as_slice(), Some(ArchiveKind::Tar)),
+            (b"BZh".as_slice(), None),
+            (b"just some text".as_slice(), None),
+            ([].as_slice(), None),
+        ] {
+            assert_eq!(kind_by_head(head), kind, "{head:?}");
+        }
         assert!(matches!(
             list(ArchiveKind::Rar, io::Cursor::new(Vec::new()), 1, &fake_big5),
             Err(ArchiveError::NeedsFile { format: "RAR" })
