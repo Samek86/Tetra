@@ -778,8 +778,9 @@ pub(crate) struct ContextMenu {
     /// The request the whole Windows menu came in for, once it is in: a command pinned from it
     /// learns its source at once (`toggle_shell_pin`).
     whole_request: Option<u64>,
-    /// The whole Windows menu came in only partly read ([`ShellMenu::partial`]): a pinned command
-    /// missing from it may still be there, so it doesn't decide which pinned rows go (#278).
+    /// The whole Windows menu came in only partly read ([`ShellMenu::partial`]), and not just for
+    /// submenus still to fill: any pinned command missing from it may still be there, so it
+    /// doesn't decide which pinned rows are greyed (#278).
     ///
     /// [`ShellMenu::partial`]: crate::shell::ShellMenu::partial
     whole_partial: bool,
@@ -815,6 +816,10 @@ pub(crate) struct ContextMenu {
     pin_hint_shown: std::cell::Cell<bool>,
     /// Number of pinned Windows commands placed directly above "Show more options".
     pinned_rows: usize,
+    /// Pin keys of those rows, in order. A greyed row has its pin cleared, so the key is kept
+    /// here: the next sync leaves that row where it is, and an open submenu or the highlight
+    /// stays on it.
+    pinned_drawn: Vec<String>,
     /// Single extensions' menus read for pinned commands, by session, while they are held.
     parts: Vec<(u64, Vec<MenuEntry>)>,
     /// Id those were asked for with (the whole menu's request).
@@ -836,6 +841,12 @@ pub(crate) struct ContextMenu {
     /// Pinned commands known to show here (registry and packaged-app commands), drawn as soon
     /// as that is known, before their sources answer, so the menu doesn't move (#278).
     pub(super) coming: Vec<String>,
+    /// The ones of `coming` from packaged apps whose own source hasn't answered: the whole
+    /// Windows menu may leave them out, so it doesn't decide about them.
+    apart: Vec<String>,
+    /// Pinned commands that were in `coming` and aren't offered this time: their rows stay where
+    /// they are, greyed.
+    gone_pins: Vec<String>,
     /// A pinned row clicked before its source answered: run when it is in.
     pending: Option<String>,
     /// A file's "Open with" submenu (#821): the apps Windows offers for its type, by place
@@ -947,6 +958,7 @@ impl ContextMenu {
             pin_hint: false,
             pin_hint_shown: std::cell::Cell::new(false),
             pinned_rows: 0,
+            pinned_drawn: Vec::new(),
             parts: Vec::new(),
             parts_request: None,
             drop_request: None,
@@ -956,6 +968,8 @@ impl ContextMenu {
             new_list: None,
             packaged: Vec::new(),
             coming: Vec::new(),
+            apart: Vec::new(),
+            gone_pins: Vec::new(),
             pending: None,
             type_apps: Vec::new(),
             type_apps_asked: false,
