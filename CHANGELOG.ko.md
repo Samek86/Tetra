@@ -2,6 +2,12 @@
 
 `.changeset/` 파일에서 `cargo xtask version`으로 생성됩니다. 영어판은 [CHANGELOG.md](CHANGELOG.md)입니다.
 
+## 0.2.2 (2026-12-16)
+
+### 수정 사항
+
+- 인터페이스 글꼴이 내장된 Pretendard JP로 돌아왔습니다. 저장된 글꼴 이름이 Pretendard JP여도 폰트 파일이 없는 컴퓨터에서 시스템 글꼴로 바뀌지 않으며, 설정에서 기본값이 "기본값 (Pretendard JP)"으로 표시됩니다
+
 ## 0.2.1 (2026-12-16)
 
 ### 수정 사항

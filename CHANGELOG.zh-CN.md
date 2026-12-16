@@ -2,6 +2,12 @@
 
 由 `cargo xtask version` 根据 `.changeset/` 中的文件生成；英文版是 [CHANGELOG.md](CHANGELOG.md)。
 
+## 0.2.2 (2026-12-16)
+
+### 修复
+
+- 界面字体回到内置的 Pretendard JP：即使保存的字体名称是 Pretendard JP，在没有字体文件的电脑上也不会改用系统字体，设置中默认会显示为“默认 (Pretendard JP)”
+
 ## 0.2.1 (2026-12-16)
 
 ### 修复

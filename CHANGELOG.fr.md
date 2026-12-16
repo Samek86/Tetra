@@ -2,6 +2,12 @@
 
 Généré par `cargo xtask version` à partir des fichiers de `.changeset/`. La version anglaise est [CHANGELOG.md](CHANGELOG.md).
 
+## 0.2.2 (2026-12-16)
+
+### Corrections
+
+- La police de l'interface est de nouveau Pretendard JP, fournie avec l'application : une police enregistrée sous ce nom ne bascule plus vers la police système sur un ordinateur sans le fichier de police, et les paramètres affichent la valeur par défaut comme « Par défaut (Pretendard JP) »
+
 ## 0.2.1 (2026-12-16)
 
 ### Corrections

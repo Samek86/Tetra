@@ -2,6 +2,12 @@
 
 Wird von `cargo xtask version` aus den Dateien in `.changeset/` erzeugt. Die englische Fassung ist [CHANGELOG.md](CHANGELOG.md).
 
+## 0.2.2 (2026-12-16)
+
+### Fehlerbehebungen
+
+- Die Oberflächenschrift ist wieder das mitgelieferte Pretendard JP: Eine gespeicherte Schrift mit diesem Namen fällt auf einem Rechner ohne die Schriftdatei nicht mehr auf die Systemschrift zurück, und die Einstellungen zeigen den Standard als „Standard (Pretendard JP)“
+
 ## 0.2.1 (2026-12-16)
 
 ### Fehlerbehebungen

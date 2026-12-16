@@ -2,6 +2,12 @@
 
 Generado por `cargo xtask version` a partir de los archivos de `.changeset/`. La versión en inglés es [CHANGELOG.md](CHANGELOG.md).
 
+## 0.2.2 (2026-12-16)
+
+### Correcciones
+
+- La fuente de la interfaz vuelve a ser Pretendard JP, incluida en la aplicación: una fuente guardada con ese nombre ya no se sustituye por la del sistema en un equipo sin el archivo de fuente, y Configuración muestra el valor predeterminado como «Predeterminada (Pretendard JP)»
+
 ## 0.2.1 (2026-12-16)
 
 ### Correcciones
