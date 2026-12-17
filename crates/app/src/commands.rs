@@ -198,11 +198,11 @@ pub(crate) static COMMANDS: &[Command] = &[
         ["ctrl-shift-d"],
         crate::workspace::CompareFolders
     ),
-    // Ctrl+Alt+D, not Chrome's Ctrl+D (delete here) nor Ctrl+Shift+D (compare folders).
+    // Ctrl+D, as in Chrome; Ctrl+Shift+D compares folders.
     command!(
         "add_favorite",
         WORKSPACE,
-        ["ctrl-alt-d"],
+        ["ctrl-d"],
         crate::workspace::AddFavorite
     ),
     command!(
@@ -430,8 +430,7 @@ pub(crate) static COMMANDS: &[Command] = &[
     command!(
         files "delete",
         EXPLORER,
-        // Ctrl+D as in File Explorer.
-        ["delete", "ctrl-d"],
+        ["delete"],
         crate::explorer::ops::DeleteFiles
     ),
     command!(

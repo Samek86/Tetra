@@ -131,7 +131,7 @@ actions!(
         ToggleSyncBrowsing,
         /// Dual pane: mark what differs between the two folders.
         CompareFolders,
-        /// Favorite the selection or the folder shown, choosing its group (Ctrl+Alt+D).
+        /// Favorite the selection or the folder shown, choosing its group (Ctrl+D).
         AddFavorite,
         /// The folder and file watch (Ctrl+Shift+W).
         OpenFolderWatch,
@@ -178,7 +178,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-pageup", PrevTab, ctx),
         KeyBinding::new("ctrl-shift-s", ToggleSyncBrowsing, ctx),
         KeyBinding::new("ctrl-shift-d", CompareFolders, ctx),
-        KeyBinding::new("ctrl-alt-d", AddFavorite, ctx),
+        KeyBinding::new("ctrl-d", AddFavorite, ctx),
         KeyBinding::new("ctrl-shift-w", OpenFolderWatch, ctx),
     ]);
     crate::watch::bind_keys(cx);

@@ -803,9 +803,9 @@ fn recycling_offers_undo_on_the_notice_and_in_the_progress_center(cx: &mut TestA
     );
 }
 
-/// Ctrl+D recycles like Delete, as in File Explorer.
+/// Ctrl+D no longer deletes; it adds a favorite at the workspace level.
 #[gpui::test]
-fn ctrl_d_recycles_like_delete(cx: &mut TestAppContext) {
+fn ctrl_d_does_not_delete(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     let dir_path = Path::new(r"C:\k");
     fs.insert_dir(dir_path, vec![file("a.txt", 1), file("b.txt", 1)]);
@@ -815,7 +815,8 @@ fn ctrl_d_recycles_like_delete(cx: &mut TestAppContext) {
     wait_until(cx, &view, "load", loaded(r"C:\k"));
     wait_watcher(&fs, dir_path);
     cx.simulate_keystrokes("down ctrl-d");
-    wait_until(cx, &view, "recycled", |v| names(v) == ["b.txt"]);
+    cx.run_until_parked();
+    assert_eq!(view.read_with(cx, |v, _| names(v)), ["a.txt", "b.txt"]);
 }
 
 #[gpui::test]

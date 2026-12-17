@@ -1064,11 +1064,11 @@ fn open_in_terminal_and_duplicate_tab_are_commands_without_a_key(cx: &mut TestAp
         assert!(command.default_keys().is_empty(), "{id} has a default key");
         assert!(!command.changes_files, "{id}");
     }
-    // Ctrl+D stays Delete: neither command took it.
+    // Ctrl+D adds a favorite: neither command took it.
     assert!(
         COMMANDS
             .iter()
-            .all(|c| !c.default_keys().contains(&"ctrl-d") || c.id == "delete")
+            .all(|c| !c.default_keys().contains(&"ctrl-d") || c.id == "add_favorite")
     );
 
     for (query, id) in [

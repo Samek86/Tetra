@@ -77,7 +77,7 @@ Changing files:
 | Keys | Action |
 | --- | --- |
 | F2 | Rename (with several items selected, rename them all; Tab and Shift+Tab move between names) |
-| Delete, Ctrl+D | Move to the Recycle Bin |
+| Delete | Move to the Recycle Bin |
 | Shift+Delete | Delete permanently |
 | Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut, paste |
 | Ctrl+Shift+C | Copy the path |
@@ -296,7 +296,7 @@ The menus of a tab, a sidebar row, the Back and Forward history and the cards on
 | Alt+M | Move the selection to the other pane |
 | Ctrl+Shift+S | Synchronized browsing |
 | Ctrl+Shift+D | Compare folders: mark what differs between the two panes |
-| Ctrl+Alt+D | Add the selection (or the folder shown) to favorites, choosing its group in a small popup. Already a favorite, the popup moves or removes it |
+| Ctrl+D | Add the selection (or the folder shown) to favorites, choosing its group in a small popup. Already a favorite, the popup moves or removes it |
 
 Open a folder in a split from Go to folder with Shift+Enter.
 

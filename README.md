@@ -42,7 +42,7 @@ Split the tab into 1, 2 side by side, 2 stacked, 2×2, or 3 panes. The **→** a
 
 ### 2. Favorites, like browser bookmarks — one list, three places
 
-Group your folders the way you actually work — Work, Media, Design, whatever fits. Arrange, rename, and nest groups freely. There is exactly one favorites list: add from a tab, a pane, the Ctrl+Alt+D popup, or by dragging, and it lands in the same place everywhere.
+Group your folders the way you actually work — Work, Media, Design, whatever fits. Arrange, rename, and nest groups freely. There is exactly one favorites list: add from a tab, a pane, the Ctrl+D popup, or by dragging, and it lands in the same place everywhere.
 
 Put the favorites bar where it suits you — across the top as chips, or as a tree down the left or right side. Switch in Settings or from the gear menu. The side tree shows Quick access, This PC, Network, and your groups; drag its edge to resize (double-click resets), and collapse groups you don't need right now. Hovering a favorite shows its full path.
 
@@ -58,9 +58,9 @@ The new-tab home shows the same favorites as group sections — ungrouped items 
 
 <p align="center"><img src="docs/images-v13/en/favorites-home.png" alt="New-tab home with favorite groups" width="760"></p>
 
-### 3. Add to favorites with Ctrl+Alt+D
+### 3. Add to favorites with Ctrl+D
 
-Press **Ctrl+Alt+D** and a small popup asks for a name and a group, just like bookmarking a page in Chrome. Enter confirms, Esc cancels. Already a favorite? The same popup moves it to another group or removes it. (**Ctrl+D** stays Delete, as in Explorer.)
+Press **Ctrl+D** and a small popup asks for a name and a group, just like bookmarking a page in Chrome. Enter confirms, Esc cancels. Already a favorite? The same popup moves it to another group or removes it.
 
 <p align="center"><img src="docs/images-v13/en/favorite-popup.png" alt="Add to favorites popup" width="760"></p>
 
@@ -124,10 +124,9 @@ Grab the latest build from [GitHub Releases](https://github.com/Samek86/Tetra/re
 
 | Key | Action |
 | --- | --- |
-| `Ctrl+Alt+D` | Add to favorites (name + group popup) |
+| `Ctrl+D` | Add to favorites (name + group popup) |
 | `Ctrl+Shift+E` | Show / hide the folder tree |
 | `Ctrl+Shift+D` | Compare folders |
-| `Ctrl+D` | Delete (as in Explorer) |
 
 The full list is in [docs/keyboard.md](docs/keyboard.md). Every shortcut can be changed in Settings.
 
