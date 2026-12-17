@@ -2,6 +2,13 @@
 
 Généré par `cargo xtask version` à partir des fichiers de `.changeset/`. La version anglaise est [CHANGELOG.md](CHANGELOG.md).
 
+## 0.2.6 (2026-12-17)
+
+### Corrections
+
+- Dans le menu de l'engrenage, Thème, Couleur d'accentuation, Position des onglets et Position de la barre des favoris s'ouvrent désormais en sous-menus au survol, au lieu de remplacer le menu au clic
+- Avec la barre de favoris à droite, le badge de mise à jour ne pousse plus le champ de recherche des paramètres au-delà de la fin de la ligne de titre, où son extrémité était coupée
+
 ## 0.2.5 (2026-12-17)
 
 ### Corrections

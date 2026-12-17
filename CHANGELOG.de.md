@@ -2,6 +2,13 @@
 
 Wird von `cargo xtask version` aus den Dateien in `.changeset/` erzeugt. Die englische Fassung ist [CHANGELOG.md](CHANGELOG.md).
 
+## 0.2.6 (2026-12-17)
+
+### Fehlerbehebungen
+
+- Im Zahnradmenü öffnen Design, Akzentfarbe, Position der Registerkarten und Position der Favoritenleiste jetzt beim Verweilen des Zeigers ein Untermenü, statt beim Klick das Menü zu ersetzen
+- Mit der Favoritenleiste rechts schiebt das Update-Abzeichen das Suchfeld der Einstellungen nicht mehr über das Ende der Titelleiste hinaus, wo sein Ende abgeschnitten wurde
+
 ## 0.2.5 (2026-12-17)
 
 ### Fehlerbehebungen

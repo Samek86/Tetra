@@ -2,6 +2,13 @@
 
 Gerado por `cargo xtask version` a partir dos arquivos em `.changeset/`. A versão em inglês é [CHANGELOG.md](CHANGELOG.md).
 
+## 0.2.6 (2026-12-17)
+
+### Correções
+
+- No menu da engrenagem, Tema, Cor de destaque, Posição das guias e Posição da barra de favoritos agora abrem como submenus ao pausar o ponteiro, em vez de substituir o menu no clique
+- Com a barra de favoritos à direita, o selo de atualização não empurra mais a caixa de pesquisa das Configurações para além do fim da linha de título, onde sua extremidade era cortada
+
 ## 0.2.5 (2026-12-17)
 
 ### Correções
