@@ -134,11 +134,26 @@ pub(super) fn labels(cx: &mut VisualTestContext) -> Option<Vec<String>> {
     Some(labels)
 }
 
-/// Chooses the row labelled `label` in the open menu, as a click on it does.
+/// Chooses the row labelled `label` in the open menu, as a click on it does. A submenu, when one
+/// is open, is the menu this picks from.
 pub(super) fn pick(cx: &mut VisualTestContext, label: &str) {
     let mut menu = menu_window(cx).unwrap_or_else(|| panic!("no menu open to pick {label:?}"));
     screen::click(&mut menu, label);
     cx.run_until_parked();
+}
+
+/// Chooses the row labelled `label` in the menu a submenu may be open beside.
+pub(super) fn pick_first_level(cx: &mut VisualTestContext, label: &str) {
+    let mut menu =
+        first_level(cx).unwrap_or_else(|| panic!("no first-level menu open to pick {label:?}"));
+    screen::click(&mut menu, label);
+    cx.run_until_parked();
+}
+
+/// Whether the open menu (the submenu, when one is open) shows `label` checked.
+pub(super) fn checked(cx: &mut VisualTestContext, label: &str) -> bool {
+    let mut menu = menu_window(cx).unwrap_or_else(|| panic!("no menu open to read {label:?}"));
+    Screen::read(&mut menu).named(label).toggled() == Some("True")
 }
 
 /// Chooses row `ix` of the open menu (lines not counted), as a click on it does.

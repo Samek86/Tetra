@@ -7,7 +7,7 @@ use std::rc::Rc;
 use arke_core::filetype::FileKind;
 use gpui::{
     AnimationExt, AnyElement, App, ClickEvent, Context, KeyDownEvent, MouseDownEvent,
-    MouseMoveEvent, Pixels, Point, SharedString, Window, canvas, div, prelude::*, px, svg,
+    MouseMoveEvent, Pixels, Point, SharedString, Window, canvas, div, prelude::*, px,
 };
 use rust_i18n::t;
 
@@ -142,7 +142,6 @@ pub(super) const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
             super::GearPage::Tabs => Icon::TabsSide,
             super::GearPage::Bookmarks => Icon::Pin,
         },
-        A::GearBack => Icon::ArrowLeft,
         A::SetAccent { .. } => Icon::Accent,
         A::SetTabLayout { layout, .. } => match layout {
             crate::settings::TabLayout::Vertical => Icon::TabsSide,
@@ -243,7 +242,6 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         A::HidePlace(_) => "hide_place",
         A::SetTheme { .. }
         | A::GearPage(_)
-        | A::GearBack
         | A::SetAccent { .. }
         | A::SetTabLayout { .. }
         | A::SetBookmarksBarPlace { .. }
@@ -390,10 +388,9 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         A::NewTab => 17,
         // A tab's menu with the tabs in the title bar: what the strip's own row has buttons for.
         A::OpenCommandPalette | A::TabsToSide => 18,
-        // The gear menu: the lists, then the switches, then Settings….
+        // The gear menu: the submenus, then the switches, then Settings….
         A::SetTheme { .. }
         | A::GearPage(_)
-        | A::GearBack
         | A::SetAccent { .. }
         | A::SetTabLayout { .. }
         | A::SetBookmarksBarPlace { .. } => 30,
@@ -420,11 +417,6 @@ fn accent_preset_label(name: &str) -> std::borrow::Cow<'static, str> {
         "graphite" => t!("accent.graphite"),
         _ => t!("accent.arke"),
     }
-}
-
-/// Whether a row shows a check: a setting the row turns off, which is on.
-pub(super) const fn menu_checked(action: &SidebarAction) -> bool {
-    matches!(action, SidebarAction::FavoritesAsList(true))
 }
 
 /// Whether `path` is the drive Windows runs from (`%SystemDrive%`).
@@ -547,9 +539,6 @@ pub(in crate::workspace) struct SidebarMenu {
     /// Where it was opened.
     pub(super) position: Point<Pixels>,
     pub(super) items: Vec<(SharedString, SidebarAction)>,
-    /// The gear menu a gear list replaced, and the row that opened it: GearBack (or Left)
-    /// brings it back.
-    pub(super) parent: Option<(Vec<(SharedString, SidebarAction)>, usize)>,
     /// The tabs when it opened: rows name tabs by index, so a tab opened or closed meanwhile
     /// would make them act on the wrong one; the menu closes instead.
     tabs: Vec<u64>,
@@ -578,7 +567,7 @@ pub(in crate::workspace) struct SidebarMenu {
 
 /// A row drawn with a check: the tab color in use, a gear-menu choice that is on, or a
 /// setting the row turns off, which is on ("Expand to open folder", "Show all as list").
-fn row_checked(action: &SidebarAction) -> bool {
+pub(super) fn row_checked(action: &SidebarAction) -> bool {
     matches!(
         action,
         SidebarAction::SetTabColor { picked: true, .. }
@@ -915,7 +904,6 @@ impl Workspace {
             access: menu_access(&items),
             cues,
             items,
-            parent: None,
             tabs,
             popup: crate::popup::Single::new(),
             rows: RowBounds::default(),
@@ -952,40 +940,9 @@ impl Workspace {
         }
     }
 
-    /// The gear menu's theme, accent or tab-position list, in place of the menu it came from.
-    pub(in crate::workspace) fn open_gear_page(
-        &mut self,
-        page: super::GearPage,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(menu) = self.menu.as_mut() else {
-            return;
-        };
-        let from = menu.highlighted.unwrap_or(0);
-        let rows = Self::gear_page_rows(page, cx);
-        let parent = std::mem::replace(&mut menu.items, rows);
-        menu.parent = Some((parent, from));
-        menu.highlighted = Some(0);
-        menu.access = menu_access(&menu.items);
-        cx.notify();
-    }
-
-    /// Back from a gear list to the gear menu it replaced, on the row that opened it.
-    pub(in crate::workspace) fn close_gear_page(&mut self, cx: &mut Context<Self>) {
-        let Some(menu) = self.menu.as_mut() else {
-            return;
-        };
-        let Some((items, at)) = menu.parent.take() else {
-            return;
-        };
-        let keyed = menu.highlighted.is_some();
-        menu.items = items;
-        menu.highlighted = keyed.then_some(at);
-        menu.access = menu_access(&menu.items);
-        cx.notify();
-    }
-
-    fn gear_page_rows(page: super::GearPage, cx: &App) -> Vec<SidebarRow> {
+    /// The rows of a gear submenu: one choice per row, the current one checked. Left and Esc
+    /// return to the gear menu, so there is no Back row.
+    pub(super) fn gear_page_rows(page: super::GearPage, cx: &App) -> Vec<SidebarRow> {
         use super::GearPage;
         use crate::settings::ThemeMode::{Dark, Light, System};
         use crate::settings::{Accent, BookmarksBarPlace, TabLayout};
@@ -1007,7 +964,7 @@ impl Workspace {
                 },
             )
         };
-        let mut rows = vec![row(t!("layout.back"), SidebarAction::GearBack)];
+        let mut rows = Vec::new();
         match page {
             GearPage::Theme => {
                 rows.push(theme_row(Light, t!("settings.theme_light")));
@@ -1373,30 +1330,16 @@ impl Workspace {
                 .on_action(cx.listener(|this, _: &MenuEnd, _, cx| {
                     this.sidebar_menu_edge(true, cx);
                 }))
-                // Right opens the row's submenu, or the gear list a row opens; Left goes back
-                // from a gear list (a submenu answers Left itself). Otherwise they do nothing
-                // (and don't reach what is behind).
-                .on_action(cx.listener(|this, _: &MenuLeft, _, cx| {
-                    if this.menu.as_ref().is_some_and(|m| m.parent.is_some()) {
-                        this.close_gear_page(cx);
-                    }
-                }))
+                // Right opens the row's submenu. Left does nothing here (a submenu answers Left
+                // itself). Neither reaches what is behind.
+                .on_action(cx.listener(|_this, _: &MenuLeft, _, _cx| {}))
                 .on_action(cx.listener(|this, _: &MenuRight, window, cx| {
-                    let action = this.menu.as_ref().and_then(|m| {
-                        m.highlighted
-                            .and_then(|ix| m.items.get(ix))
-                            .map(|(_, action)| action.clone())
+                    let row = this.menu.as_ref().and_then(|m| {
+                        let ix = m.highlighted?;
+                        opens_submenu(&m.items.get(ix)?.1).then_some(ix)
                     });
-                    if let Some(SidebarAction::GearPage(page)) = action {
-                        this.open_gear_page(page, cx);
-                    } else {
-                        let row = this.menu.as_ref().and_then(|m| {
-                            let ix = m.highlighted?;
-                            opens_submenu(&m.items.get(ix)?.1).then_some(ix)
-                        });
-                        if let Some(ix) = row {
-                            this.open_sub_menu(ix, true, window, cx);
-                        }
+                    if let Some(ix) = row {
+                        this.open_sub_menu(ix, true, window, cx);
                     }
                 }))
                 .on_action(cx.listener(|this, _: &MenuConfirm, window, cx| {
@@ -1611,16 +1554,6 @@ impl Workspace {
                                 .text_size(theme::fs_12())
                                 .text_color(theme::text_subtle())
                                 .child(s),
-                        )
-                    })
-                    // A gear list's row opens that list in the menu's place.
-                    .when(matches!(action, SidebarAction::GearPage(_)), |d| {
-                        d.child(
-                            svg()
-                                .path(Icon::ChevronRight.path())
-                                .flex_none()
-                                .size(theme::icon_sm())
-                                .text_color(theme::text_subtle()),
                         )
                     })
                     .when(submenu, |d| d.child(submenu_chevron(opens_left)).relative())

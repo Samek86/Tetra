@@ -91,14 +91,6 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let SidebarAction::GearPage(page) = action {
-            self.open_gear_page(page, cx);
-            return;
-        }
-        if matches!(action, SidebarAction::GearBack) {
-            self.close_gear_page(cx);
-            return;
-        }
         // Before the action, which may put the keyboard somewhere.
         self.close_sub_menu(window, cx);
         self.menu = None;
@@ -365,10 +357,8 @@ impl Workspace {
                     );
                 });
             }
-            // Its row opens a submenu (`submenu.rs`); the gear rows return above.
-            SidebarAction::MoreOptions(_)
-            | SidebarAction::GearPage(_)
-            | SidebarAction::GearBack => {}
+            // Its row opens a submenu (`submenu.rs`).
+            SidebarAction::MoreOptions(_) | SidebarAction::GearPage(_) => {}
             SidebarAction::GearHidden { .. } => {
                 SettingsStore::global(cx).update(cx, |s, cx| {
                     s.update(|st| st.show_hidden = !st.show_hidden, cx);

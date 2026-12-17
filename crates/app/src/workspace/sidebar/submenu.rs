@@ -1,6 +1,6 @@
 //! What the window has the file list's menu draw (`explorer/menu/side.rs`): the menus of places,
-//! and the submenus of the window's small menus ("Show hidden items ›" and "Add back default
-//! folders ›").
+//! and the submenus of the window's small menus ("Show hidden items ›", "Add back default
+//! folders ›", and the gear menu's Theme, Accent color, Tab position and Favorites bar position).
 //!
 //! The menu of a folder, a drive or a file, wherever it is opened, is the list's menu with the
 //! rows `folder_menu` or `file_menu` give, which the window runs.
@@ -16,7 +16,7 @@ use std::rc::Rc;
 
 use gpui::{AnyElement, Bounds, Context, Entity, Pixels, Window};
 
-use super::menu::{line_before, list_command, menu_access, menu_checked, menu_glyph, menu_place};
+use super::menu::{line_before, list_command, menu_access, menu_glyph, menu_place, row_checked};
 use super::{SidebarAction, SidebarRow, row};
 use crate::explorer::{Explorer, MenuCommand, PlaceMenu, SideMenu, SideRow};
 use crate::settings::SettingsStore;
@@ -69,7 +69,7 @@ fn side_rows(
             command: command(ix, action),
             access,
             icon: menu_glyph(action),
-            checked: menu_checked(action),
+            checked: row_checked(action),
             line_before: line_before(rows, ix),
             shortcut: shortcut(action),
         })
@@ -91,7 +91,11 @@ pub(in crate::workspace) struct OpenPlaceMenu {
 
 /// Whether a row opens a submenu (it has a chevron).
 pub(super) const fn opens_submenu(action: &SidebarAction) -> bool {
-    matches!(action, SidebarAction::Layout(layout) if layout.opens_list())
+    match action {
+        SidebarAction::GearPage(_) => true,
+        SidebarAction::Layout(layout) => layout.opens_list(),
+        _ => false,
+    }
 }
 
 impl Workspace {
@@ -187,13 +191,11 @@ impl Workspace {
             entered: Rc::clone(&entered),
             back: Rc::clone(&back),
         };
-        let SidebarAction::Layout(layout) = &action else {
-            return;
+        let listed = match &action {
+            SidebarAction::Layout(layout) if layout.opens_list() => self.listed_rows(layout, cx),
+            SidebarAction::GearPage(page) => Self::gear_page_rows(*page, cx),
+            _ => return,
         };
-        if !layout.opens_list() {
-            return;
-        }
-        let listed = self.listed_rows(layout, cx);
         // Each by its place: several may do the same to different things.
         let rows = side_rows(&listed, |ix, _| MenuCommand::Side(ix), |_| None);
         let actions = listed.into_iter().map(|(_, action)| action).collect();

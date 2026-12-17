@@ -405,7 +405,7 @@ fn new_folder_runs_in_the_active_pane(cx: &mut TestAppContext) {
     assert!(left.update(cx, |v, _| v.renaming.is_none()));
 }
 
-/// The gear opens a menu. Settings… is what opens the page.
+/// The gear opens a menu. Theme opens a submenu beside it; Settings… opens the page.
 #[gpui::test]
 fn the_settings_gear_opens_a_menu_first(cx: &mut TestAppContext) {
     let (_ws, _shell, cx) = open(cx);
@@ -428,7 +428,7 @@ fn the_settings_gear_opens_a_menu_first(cx: &mut TestAppContext) {
     assert!(crate::theme::folder_tree_open());
     click_drawn(cx, "open-settings");
     super::side_menus::pick(cx, &theme);
-    let themes = super::side_menus::labels(cx).expect("the theme list");
+    let themes = super::side_menus::labels(cx).expect("the theme submenu");
     for mode in [
         t!("settings.theme_light"),
         t!("settings.theme_dark"),
@@ -439,9 +439,23 @@ fn the_settings_gear_opens_a_menu_first(cx: &mut TestAppContext) {
             "{themes:?}"
         );
     }
-    let back = t!("layout.back");
-    super::side_menus::pick(cx, &back);
-    super::side_menus::pick(cx, &open);
+    assert!(
+        themes
+            .iter()
+            .all(|row| row.as_str() != t!("layout.back").as_ref()),
+        "no Back row: {themes:?}"
+    );
+    assert!(
+        super::side_menus::checked(cx, &t!("settings.theme_system")),
+        "the theme in use is checked"
+    );
+    let gear = super::side_menus::first_level_labels(cx).expect("the gear menu stays open");
+    assert!(gear.iter().any(|row| row == &theme), "{gear:?}");
+    assert!(
+        gear.contains(&open),
+        "Settings stays on the first level: {gear:?}"
+    );
+    super::side_menus::pick_first_level(cx, &open);
     settle(cx);
     assert_eq!(shown_page(cx), Some(t!("settings.title").into_owned()));
 }

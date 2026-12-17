@@ -181,10 +181,8 @@ pub(super) enum SidebarAction {
         mode: crate::settings::ThemeMode,
         on: bool,
     },
-    /// The gear menu opens a list (theme, accent, tab position).
+    /// The gear menu opens a submenu (theme, accent, tab position, favorites bar position).
     GearPage(GearPage),
-    /// Back from a gear list to the gear menu.
-    GearBack,
     /// A gear-menu accent. `None` is Tetra teal. `on` is checked.
     SetAccent {
         color: Option<u32>,
@@ -277,7 +275,7 @@ pub(super) enum SidebarAction {
     Layout(super::arrange::LayoutAction),
 }
 
-/// A list the gear menu opens.
+/// A submenu the gear menu opens.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum GearPage {
     Theme,
