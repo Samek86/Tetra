@@ -206,3 +206,31 @@ fn ctrl_d_favorites_into_a_chosen_group(cx: &mut TestAppContext) {
     let tree = cx.update(|_, cx| crate::bookmarks::load(cx));
     assert!(tree[0].children.is_empty());
 }
+
+/// On a fresh profile the known folders are derived favorites, not bar chips.
+/// Ctrl+D into a new group adds that group alone; it must not store the derived
+/// folders at the root, where they would appear on the bar unasked.
+#[gpui::test]
+fn ctrl_d_new_group_does_not_add_the_default_folders(cx: &mut TestAppContext) {
+    let (_ws, cx) = window(cx);
+    assert!(cx.update(|_, cx| crate::bookmarks::load(cx)).is_empty());
+    cx.dispatch_action(crate::workspace::AddFavorite);
+    cx.run_until_parked();
+    click_drawn(cx, "favorite-new-group");
+    cx.simulate_input("test");
+    click_drawn(cx, "favorite-ok");
+    cx.run_until_parked();
+    let tree = cx.update(|_, cx| crate::bookmarks::load(cx));
+    assert_eq!(tree.len(), 1, "only the new group: {tree:?}");
+    assert_eq!(tree[0].name, "test");
+    assert_eq!(tree[0].children.len(), 1);
+    assert_eq!(tree[0].children[0].path, r"C:\w");
+    let favorites = cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .favorites
+            .clone()
+    });
+    assert_eq!(favorites, None, "the known folders stay derived");
+}

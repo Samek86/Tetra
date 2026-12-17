@@ -378,9 +378,22 @@ fn apply_favorite(
     SettingsStore::global(cx).update(cx, |store, cx| {
         store.update(
             |settings| {
-                // A derived known folder becomes stored first, with the others, so
-                // the popup moves or renames the one favorite instead of doubling it.
-                settings.materialize_defaults(places, None);
+                // The derived known folders stay derived: storing them all here
+                // would put Desktop, Downloads and the rest on the favorites bar
+                // the moment any favorite is added. Only the folder the popup
+                // settled on is stored, and only where it was put.
+                let derived = !settings.in_tree(std::path::Path::new(&path))
+                    && settings.is_pinned(std::path::Path::new(&path), places);
+                if derived && choice.new_group.is_none() && choice.group.is_empty() {
+                    // Already a favorite at the top level, derived: confirming
+                    // changes nothing but its name, which a derived folder keeps
+                    // in `favorite_names`.
+                    let default = std::path::Path::new(&path)
+                        .file_name()
+                        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+                    settings.rename_favorite(std::path::Path::new(&path), &choice.name, &default);
+                    return;
+                }
                 let tree = settings.tree_mut();
                 let mut group = choice.group.clone();
                 if let Some(name) = &choice.new_group
@@ -402,6 +415,7 @@ fn apply_favorite(
                         bookmarks::add_in_group(tree, &group, &path, &choice.name, !is_dir);
                     }
                 }
+                settings.sync_legacy_mirror();
             },
             cx,
         );
