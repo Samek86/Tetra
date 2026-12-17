@@ -1030,12 +1030,7 @@ impl Explorer {
 
     /// The name of the folder this pane shows (a drive's full path).
     pub(super) fn folder_label(&self) -> Option<String> {
-        self.display_path().map(|p| {
-            p.file_name().map_or_else(
-                || p.display().to_string(),
-                |n| n.to_string_lossy().into_owned(),
-            )
-        })
+        self.display_path().map(crate::place_names::folder_name)
     }
 
     /// The search box's placeholder for the scope in use, always starting with the same verb:

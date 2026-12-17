@@ -257,6 +257,12 @@ impl Workspace {
             ExplorerEvent::PageShown { .. } | ExplorerEvent::PageHidden { .. } => {
                 self.on_history_page(source, event, window, cx);
             }
+            // In a pane not looked at, the folder under the page shows, as when a page closes.
+            ExplorerEvent::PageBack(page) => {
+                if self.active_view().entity_id() == source.entity_id() && !self.page_shown() {
+                    self.show_history_page(source, *page, window, cx);
+                }
+            }
             ExplorerEvent::OpenHome => self.open_home(false, window, cx),
             ExplorerEvent::SessionFolderGone => {
                 self.session_folder_gone(source, tab_ix, window, cx);

@@ -761,6 +761,9 @@ pub(crate) enum ExplorerEvent {
     PageHidden {
         kind: NavKind,
     },
+    /// A folder opened from this page couldn't be listed: the workspace shows the page again, as
+    /// nothing was opened.
+    PageBack(NavPage),
     /// Home picked from the path bar's drive menu: the workspace shows the Home page.
     OpenHome,
     /// The folder restored from the last session is gone, and so is every parent. The workspace
@@ -1411,6 +1414,9 @@ impl Press {
 /// Path for messages: only the last two components (`…\Projects\Reports`), since a full path crowds
 /// out the reason.
 pub(crate) fn short_path(path: &Path) -> String {
+    if let Some(phone) = crate::remote_shell::phone_name(path) {
+        return phone;
+    }
     let parts: Vec<_> = path.components().collect();
     if parts.len() <= 3 {
         return path.display().to_string();
