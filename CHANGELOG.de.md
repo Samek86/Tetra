@@ -2,6 +2,12 @@
 
 Wird von `cargo xtask version` aus den Dateien in `.changeset/` erzeugt. Die englische Fassung ist [CHANGELOG.md](CHANGELOG.md).
 
+## 0.2.7 (2026-12-17)
+
+### Fehlerbehebungen
+
+- Strg+D fügt jetzt wie in Chrome die Auswahl (oder den angezeigten Ordner) zu den Favoriten hinzu, statt zu löschen; Entf verschiebt weiterhin in den Papierkorb
+
 ## 0.2.6 (2026-12-17)
 
 ### Fehlerbehebungen

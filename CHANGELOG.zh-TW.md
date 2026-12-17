@@ -2,6 +2,12 @@
 
 由 `cargo xtask version` 從 `.changeset/` 的檔案產生；英文版是 [CHANGELOG.md](CHANGELOG.md)。
 
+## 0.2.7 (2026-12-17)
+
+### 修正
+
+- Ctrl+D 現在會像 Chrome 一樣將選取項目（或目前顯示的資料夾）加入最愛，不再是刪除；移至資源回收筒仍用 Delete
+
 ## 0.2.6 (2026-12-17)
 
 ### 修正

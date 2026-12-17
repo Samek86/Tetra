@@ -2,6 +2,12 @@
 
 Généré par `cargo xtask version` à partir des fichiers de `.changeset/`. La version anglaise est [CHANGELOG.md](CHANGELOG.md).
 
+## 0.2.7 (2026-12-17)
+
+### Corrections
+
+- Ctrl+D ajoute désormais la sélection (ou le dossier affiché) aux favoris, comme dans Chrome, au lieu de supprimer ; Suppr déplace toujours vers la corbeille
+
 ## 0.2.6 (2026-12-17)
 
 ### Corrections

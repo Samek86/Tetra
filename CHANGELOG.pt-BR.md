@@ -2,6 +2,12 @@
 
 Gerado por `cargo xtask version` a partir dos arquivos em `.changeset/`. A versão em inglês é [CHANGELOG.md](CHANGELOG.md).
 
+## 0.2.7 (2026-12-17)
+
+### Correções
+
+- Ctrl+D agora adiciona a seleção (ou a pasta exibida) aos favoritos, como no Chrome, em vez de excluir; Delete continua movendo para a Lixeira
+
 ## 0.2.6 (2026-12-17)
 
 ### Correções

@@ -2,6 +2,12 @@
 
 由 `cargo xtask version` 根据 `.changeset/` 中的文件生成；英文版是 [CHANGELOG.md](CHANGELOG.md)。
 
+## 0.2.7 (2026-12-17)
+
+### 修复
+
+- Ctrl+D 现在会像 Chrome 一样将所选项目（或当前显示的文件夹）加入收藏夹，不再是删除；移至回收站仍用 Delete
+
 ## 0.2.6 (2026-12-17)
 
 ### 修复

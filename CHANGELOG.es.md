@@ -2,6 +2,12 @@
 
 Generado por `cargo xtask version` a partir de los archivos de `.changeset/`. La versión en inglés es [CHANGELOG.md](CHANGELOG.md).
 
+## 0.2.7 (2026-12-17)
+
+### Correcciones
+
+- Ctrl+D ahora añade la selección (o la carpeta mostrada) a favoritos, como en Chrome, en lugar de eliminar; Supr sigue moviendo a la papelera
+
 ## 0.2.6 (2026-12-17)
 
 ### Correcciones
