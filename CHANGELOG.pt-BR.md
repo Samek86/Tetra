@@ -2,6 +2,12 @@
 
 Gerado por `cargo xtask version` a partir dos arquivos em `.changeset/`. A versão em inglês é [CHANGELOG.md](CHANGELOG.md).
 
+## 0.2.4 (2026-12-17)
+
+### Correções
+
+- A busca de guias (Ctrl+Shift+A) agora lista todas as guias abertas e fechadas recentemente; a lista rola em vez de parar em dez
+
 ## 0.2.3 (2026-12-17)
 
 ### Correções

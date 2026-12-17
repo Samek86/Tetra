@@ -2,6 +2,12 @@
 
 由 `cargo xtask version` 從 `.changeset/` 的檔案產生；英文版是 [CHANGELOG.md](CHANGELOG.md)。
 
+## 0.2.4 (2026-12-17)
+
+### 修正
+
+- 分頁搜尋（Ctrl+Shift+A）現在會列出所有開啟中與最近關閉的分頁；清單可以捲動，不再停在十個
+
 ## 0.2.3 (2026-12-17)
 
 ### 修正

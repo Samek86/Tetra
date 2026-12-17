@@ -2,6 +2,12 @@
 
 Generado por `cargo xtask version` a partir de los archivos de `.changeset/`. La versión en inglés es [CHANGELOG.md](CHANGELOG.md).
 
+## 0.2.4 (2026-12-17)
+
+### Correcciones
+
+- La búsqueda de pestañas (Ctrl+Mayús+A) ahora muestra todas las pestañas abiertas y cerradas recientemente; la lista se desplaza en lugar de detenerse en diez
+
 ## 0.2.3 (2026-12-17)
 
 ### Correcciones

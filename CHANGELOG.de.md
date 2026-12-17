@@ -2,6 +2,12 @@
 
 Wird von `cargo xtask version` aus den Dateien in `.changeset/` erzeugt. Die englische Fassung ist [CHANGELOG.md](CHANGELOG.md).
 
+## 0.2.4 (2026-12-17)
+
+### Fehlerbehebungen
+
+- Die Tab-Suche (Strg+Umschalt+A) listet jetzt alle offenen und kürzlich geschlossenen Tabs; die Liste scrollt, statt bei zehn aufzuhören
+
 ## 0.2.3 (2026-12-17)
 
 ### Fehlerbehebungen

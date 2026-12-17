@@ -2,6 +2,12 @@
 
 Généré par `cargo xtask version` à partir des fichiers de `.changeset/`. La version anglaise est [CHANGELOG.md](CHANGELOG.md).
 
+## 0.2.4 (2026-12-17)
+
+### Corrections
+
+- La recherche d'onglets (Ctrl+Maj+A) liste désormais tous les onglets ouverts et récemment fermés ; la liste défile au lieu de s'arrêter à dix
+
 ## 0.2.3 (2026-12-17)
 
 ### Corrections
