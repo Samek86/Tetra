@@ -8,7 +8,8 @@
 //! - Swap: a running exe can be renamed on Windows, so `arke.exe` -> `arke.exe.old` and the new one
 //!   becomes `arke.exe`, rolled back on failure. Then start the new one
 //!   (`--after-update <old pid>`, which waits for this process to exit before taking over
-//!   residency) and exit; `.old` is deleted on next start.
+//!   residency) and exit; `.old` is deleted on next start, retrying while something (a menu
+//!   host, a window left from before) still runs from it.
 //! - Linux: the release has a tarball per architecture (`packaging/linux/bundle.sh`); the program
 //!   is taken out of it and swapped in the same way. A copy a distribution package installed
 //!   ([`package_manager`]) leaves updates to that package manager.
@@ -1041,26 +1042,58 @@ fn free_old(old: &Path) {
     }
 }
 
-/// Deletes what earlier updates left of the program `exe`: `.old` and what [`free_old`] moved
-/// aside, and `.kept` by the installer (`installer/tetra.iss`). What still runs stays until the
-/// next start.
-fn delete_old(exe: &Path) {
+/// Whether `entry` is something an earlier update left of the program named `name`: `.old` and
+/// what [`free_old`] moved aside, or `.kept` by the installer (`installer/tetra.iss`). Windows
+/// file names ignore case, and the installer writes `tetra.exe` whatever case this copy has.
+fn is_leftover(name: &str, entry: &str) -> bool {
+    #[cfg(windows)]
+    let (name, entry) = (name.to_lowercase(), entry.to_lowercase());
+    #[cfg(not(windows))]
+    let (name, entry) = (name.to_owned(), entry.to_owned());
+    entry.strip_prefix(&name).is_some_and(|rest| {
+        [".old", ".kept"].iter().any(|kind| {
+            rest.strip_prefix(kind)
+                .is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit()))
+        })
+    })
+}
+
+/// Deletes what earlier updates left of the program `exe` ([`is_leftover`]). `true` when nothing
+/// is left; what still runs (a menu host or window from before the update, the old process still
+/// quitting) can't be deleted yet and stays for [`retry_delete_old`].
+fn delete_old(exe: &Path) -> bool {
     let (Some(dir), Some(name)) = (exe.parent(), exe.file_name().and_then(|n| n.to_str())) else {
-        return;
+        return true;
     };
+    let mut gone = true;
     for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-        let left = entry.file_name().to_str().is_some_and(|n| {
-            n.strip_prefix(name).is_some_and(|rest| {
-                [".old", ".kept"].iter().any(|kind| {
-                    rest.strip_prefix(kind)
-                        .is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit()))
-                })
-            })
-        });
-        if left {
-            let _ = std::fs::remove_file(entry.path());
+        let left = entry
+            .file_name()
+            .to_str()
+            .is_some_and(|n| is_leftover(name, n));
+        if left && std::fs::remove_file(entry.path()).is_err() && entry.path().exists() {
+            gone = false;
         }
     }
+    gone
+}
+
+/// Keeps trying to delete what an earlier update left beside `exe` until it goes. One try at
+/// startup isn't enough: whatever still runs from `.old` then (the spare menu host, a window
+/// left from before) may hold it for minutes or hours, and Tetra itself may stay resident for
+/// days, so without this the old program sat beside the new one until the next full restart.
+fn retry_delete_old(exe: PathBuf) {
+    crate::explorer::spawn_thread("update-cleanup-retry", move || {
+        let mut wait = std::time::Duration::from_secs(5);
+        loop {
+            std::thread::sleep(wait);
+            if delete_old(&exe) {
+                log::info!("update: deleted the old program beside {}", exe.display());
+                return;
+            }
+            wait = (wait * 2).min(std::time::Duration::from_secs(60));
+        }
+    });
 }
 
 /// At startup (background thread): delete the old programs beside this one ([`delete_old`]) and
@@ -1068,8 +1101,10 @@ fn delete_old(exe: &Path) {
 /// this version or older (the update that ran, or one overtaken). Returns a download for a newer
 /// version, waiting to be installed (downloaded in the background before a restart).
 pub(crate) fn clean_up_old() -> Option<PathBuf> {
-    if let Ok(me) = std::env::current_exe() {
-        delete_old(&me);
+    if let Ok(me) = std::env::current_exe()
+        && !delete_old(&me)
+    {
+        retry_delete_old(me);
     }
     let current = Version::parse(build_info::VERSION)?;
     let (dir, suffix) = (updates_dir()?, asset_suffix());
@@ -2753,7 +2788,7 @@ mod tests {
 
         let swapped = swap_in(&new, &exe);
         let still_runs = running.try_wait().unwrap().is_none();
-        delete_old(&exe);
+        assert!(!delete_old(&exe), "what still runs can't go yet");
         let while_running = std::fs::read_dir(&dir).unwrap().count();
         running.kill().unwrap();
         running.wait().unwrap();
@@ -2763,8 +2798,45 @@ mod tests {
         assert_eq!(while_running, 3, "arke.exe, the download, what still runs");
         // The installer's name for it goes too.
         std::fs::write(dir.join("arke.exe.kept"), b"x").unwrap();
-        delete_old(&exe);
+        assert!(delete_old(&exe));
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
+    }
+
+    /// What an update left is told apart from the program itself and from other files, and
+    /// deleting it reports whether anything is left for the retry.
+    #[test]
+    fn leftovers_are_deleted_and_reported() {
+        let tmp_dir = tempfile::tempdir().unwrap();
+        let dir = tmp_dir.path().to_path_buf();
+        let exe = dir.join("tetra.exe");
+        for name in [
+            "tetra.exe",
+            "tetra.exe.old",
+            "tetra.exe.old1",
+            "tetra.exe.kept",
+            "tetra.exe.new",
+            "tetra.exe.old.txt",
+            "other.exe.old",
+        ] {
+            std::fs::write(dir.join(name), b"x").unwrap();
+        }
+        assert!(delete_old(&exe));
+        let mut left: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        left.sort();
+        assert_eq!(
+            left,
+            [
+                "other.exe.old",
+                "tetra.exe",
+                "tetra.exe.new",
+                "tetra.exe.old.txt"
+            ]
+        );
+        // Nothing left: still all gone, so no retry is started.
+        assert!(delete_old(&exe));
     }
 
     /// A download kept for later goes in or runs only while it is still what was downloaded:
