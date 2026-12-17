@@ -6,11 +6,15 @@
 //! - Read on a background thread once the listing completes, and again when it changes (the
 //!   watcher reports edits, which is when states change), at most every [`RESCAN_GAP`]. Only
 //!   local folders, like thumbnails.
-//! - The state comes from the system's own command (`git status`, `svn status`), never from
-//!   parsing `.git`/`.svn` internals: the command is the only reader that stays right across
-//!   versions. It runs without a shell, with prompts disabled, a time limit and an output
-//!   cap, so a huge or broken working copy can't stall the pane. Git is also told not to run
-//!   the repository's fsmonitor or hooks for a mere status read.
+//! - The state comes from the system's own command (`git status`, `svn status --xml`), never
+//!   from parsing `.git`/`.svn` internals: the command is the only reader that stays right
+//!   across versions. SVN's text form is written in the system code page on Windows, so a
+//!   non-ASCII name would not match; the XML form is always UTF-8. Two reads: immediate
+//!   children (clean ones included), then a recursive read of what changed, folded so a
+//!   change deep below still marks its folder. Commands run without a shell, with prompts
+//!   disabled, a time limit and an output cap, so a huge or broken working copy can't stall
+//!   the pane. Git is also told not to run the repository's fsmonitor or hooks for a mere
+//!   status read.
 //! - A folder's badge is the worst state inside it, so a modified file deep below still
 //!   shows on the folder here, as Tortoise does. Tracked items with nothing to report are
 //!   clean; ignored items get no badge, as in Explorer's overlays they would be noise.
@@ -23,16 +27,19 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::Context;
+use quick_xml::events::{BytesStart, Event};
+use quick_xml::{Reader, XmlVersion};
 
 use super::{AppEvent, Explorer, spawn_thread};
 
 /// Shortest time between two reads of the same folder while it keeps changing.
 const RESCAN_GAP: Duration = Duration::from_millis(500);
-/// How long one status command may run before it is killed and the folder shows no badges.
+/// How long one status command may run before it is killed. Output read by then is kept.
 const TIME_LIMIT: Duration = Duration::from_secs(5);
-/// Most output read from one status command; past it the states are partial, which still
-/// beats none, and the read stops so a huge working copy can't flood memory.
-const OUTPUT_CAP: usize = 4 * 1024 * 1024;
+/// Most output read from one status command. 16 MiB covers `git ls-files` of a large
+/// repository; past it the read stops and the states are partial, which still beats none.
+/// The buffer is transient, so a huge working copy can't flood memory.
+const OUTPUT_CAP: usize = 16 * 1024 * 1024;
 
 /// Which version-control system a folder belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -198,8 +205,9 @@ fn scan(dir: &Path) -> States {
     )
 }
 
-/// Runs `program args` in `dir`, returning its stdout (capped), or `None` when it can't
-/// start, fails, or outruns [`TIME_LIMIT`].
+/// Runs `program args` in `dir`, returning its stdout (capped). `None` when it can't start,
+/// or it fails before much was read. Output cut off by the cap or [`TIME_LIMIT`] is kept:
+/// partial states beat none.
 fn run(dir: &Path, program: &str, args: &[&str]) -> Option<Vec<u8>> {
     let mut cmd = Command::new(program);
     cmd.args(args)
@@ -227,24 +235,28 @@ fn run(dir: &Path, program: &str, args: &[&str]) -> Option<Vec<u8>> {
         out
     });
     let deadline = Instant::now() + TIME_LIMIT;
-    let status = loop {
+    loop {
         match child.try_wait() {
-            Ok(Some(status)) => break Some(status),
-            Ok(None) if Instant::now() < deadline => {
+            Ok(Some(status)) => {
+                let out = reader.join().ok()?;
+                // Success, or a read that hit the cap (the child may still have been writing).
+                return (status.success() || out.len() > OUTPUT_CAP).then_some(out);
+            }
+            // Still running, and the reader is too: wait, unless the time limit has passed.
+            Ok(None) if !reader.is_finished() && Instant::now() < deadline => {
                 std::thread::sleep(Duration::from_millis(10));
             }
+            // The reader finished (EOF, or the cap and a child blocked on the pipe) while the
+            // child is still alive, the time limit passed, or the child can no longer be
+            // waited on. Kill so we don't sit out the limit, and keep a non-empty read.
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
-                break None;
+                let out = reader.join().ok()?;
+                return (!out.is_empty()).then_some(out);
             }
         }
-    };
-    let out = reader.join().ok()?;
-    // A capped read means the child may still be writing; its states are partial either way.
-    status
-        .filter(|s| s.success() || out.len() > OUTPUT_CAP)
-        .map(|_| out)
+    }
 }
 
 /// Folds `state` for the path `rel` (relative to the folder shown, `/`-separated) into the
@@ -344,74 +356,114 @@ fn git_status(x: char, y: char) -> VcsStatus {
     }
 }
 
-/// SVN states of `dir`'s items from `svn status -v`: every versioned item is listed (clean
-/// ones with a blank status), unversioned ones with `?`, ignored ones with `I` (skipped).
-/// Paths come back relative to `dir`.
+/// SVN states of `dir`'s items from `svn status --xml` (always UTF-8; the text form is the
+/// system code page on Windows, so a non-ASCII name would not match). Two reads, the second
+/// folded over the first so the worst state wins:
+///
+/// - `-v --depth immediates` lists every immediate child, clean ones included.
+/// - the default depth lists only what changed, recursively, so a change deep below still
+///   marks its folder here.
 fn svn_states(dir: &Path) -> HashMap<String, VcsStatus> {
     let mut states = HashMap::new();
-    let Some(out) = run(
-        dir,
-        "svn",
-        &["status", "-v", "--non-interactive", "--", "."],
-    ) else {
-        return states;
-    };
-    for line in String::from_utf8_lossy(&out).lines() {
-        // Columns: status, props, locked, history, switched, lock, tree-conflict, then the
-        // working revision, last-changed revision and author, then the path. The path is
-        // what follows the author; finding it by fields would break on spaces in names, so
-        // it is taken from the fixed columns when they line up, else the last field run.
-        if line.len() < 9 {
-            continue;
-        }
-        let Some(state) = svn_status(line.as_bytes()[0] as char, line.as_bytes()[6] as char) else {
-            continue;
-        };
-        let Some(path) = svn_path(line) else {
-            continue;
-        };
-        fold(&mut states, &path.replace('\\', "/"), state);
+    let immediate = [
+        "status",
+        "-v",
+        "--depth",
+        "immediates",
+        "--xml",
+        "--non-interactive",
+        "--",
+        ".",
+    ];
+    let changed = ["status", "--xml", "--non-interactive", "--", "."];
+    if let Some(out) = run(dir, "svn", &immediate) {
+        svn_fold(&mut states, &out);
+    }
+    if let Some(out) = run(dir, "svn", &changed) {
+        svn_fold(&mut states, &out);
     }
     states
 }
 
-/// The path of an `svn status -v` line: after the three revision/author fields. Their widths
-/// vary, so the fields are skipped by whitespace from column 8; a path with spaces survives
-/// because everything after the author is the path.
-fn svn_path(line: &str) -> Option<String> {
-    let rest = line.get(8..)?;
-    let mut fields = 0;
-    let mut at = 0;
-    let bytes = rest.as_bytes();
-    while fields < 3 && at < bytes.len() {
-        while at < bytes.len() && bytes[at] == b' ' {
-            at += 1;
+/// Folds every complete `<entry>` of an `svn status --xml` document into `states`. A document
+/// cut off by the output cap keeps the entries read so far; the unfinished tail is dropped.
+fn svn_fold(states: &mut HashMap<String, VcsStatus>, xml: &[u8]) {
+    let mut reader = Reader::from_reader(xml);
+    let mut path = None;
+    let mut item = None;
+    let mut props = None;
+    let mut tree_conflict = false;
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(e) | Event::Empty(e)) if e.local_name().as_ref() == "entry" => {
+                path = attr(&e, "path");
+                item = None;
+                props = None;
+                tree_conflict = false;
+            }
+            Ok(Event::Start(e) | Event::Empty(e)) if e.local_name().as_ref() == "wc-status" => {
+                item = attr(&e, "item");
+                props = attr(&e, "props");
+            }
+            Ok(Event::Start(e) | Event::Empty(e)) if e.local_name().as_ref() == "tree-conflict" => {
+                tree_conflict = true;
+            }
+            Ok(Event::End(e)) if e.local_name().as_ref() == "entry" => {
+                if let Some(path) = path.take()
+                    && let Some(state) =
+                        svn_status(item.as_deref(), props.as_deref(), tree_conflict)
+                {
+                    // Windows svn writes `\` between components; fold wants `/`.
+                    fold(states, &path.replace('\\', "/"), state);
+                }
+                item = None;
+                props = None;
+                tree_conflict = false;
+            }
+            // End of the document, or a cut-off tail. Either way the entries already folded stay.
+            Ok(Event::Eof) | Err(_) => break,
+            Ok(_) => {}
         }
-        while at < bytes.len() && bytes[at] != b' ' {
-            at += 1;
-        }
-        fields += 1;
     }
-    let path = rest.get(at..)?.trim_start();
-    // The folder itself is listed as "."; its state speaks for nothing here.
-    (!path.is_empty() && path != ".").then(|| path.to_owned())
 }
 
-/// One SVN status letter (and the tree-conflict column) as a badge state; `None` for
-/// ignored items, which get no badge.
-fn svn_status(letter: char, tree_conflict: char) -> Option<VcsStatus> {
-    if tree_conflict == 'C' {
+/// One `<wc-status item props>`, plus a `<tree-conflict>` child, as a badge state. Ignored
+/// items, `none` and anything unrecognized get no badge.
+fn svn_status(item: Option<&str>, props: Option<&str>, tree_conflict: bool) -> Option<VcsStatus> {
+    if tree_conflict {
         return Some(VcsStatus::Conflict);
     }
-    Some(match letter {
-        ' ' => VcsStatus::Clean,
-        'M' | 'R' | 'D' => VcsStatus::Modified,
-        'A' => VcsStatus::Added,
-        '?' => VcsStatus::Untracked,
-        '!' => VcsStatus::Missing,
-        'C' => VcsStatus::Conflict,
+    Some(match item? {
+        // A clean entry can still have a property change or a property conflict.
+        "normal" => match props {
+            Some("modified") => VcsStatus::Modified,
+            Some("conflicted") => VcsStatus::Conflict,
+            _ => VcsStatus::Clean,
+        },
+        // A content change, or a working copy svn could not finish reading.
+        "modified" | "replaced" | "deleted" | "obstructed" | "incomplete" => VcsStatus::Modified,
+        "added" => VcsStatus::Added,
+        "unversioned" => VcsStatus::Untracked,
+        "missing" => VcsStatus::Missing,
+        "conflicted" => VcsStatus::Conflict,
+        // The external itself is present; a change inside it arrives in the recursive read.
+        "external" => VcsStatus::Clean,
         _ => return None,
     })
+}
+
+/// An attribute by local name, unescaped. The prefix is ignored.
+fn attr(e: &BytesStart, name: &str) -> Option<String> {
+    let mut attrs = e.attributes();
+    attrs.with_checks(false);
+    attrs
+        .flatten()
+        .find(|a| a.key.local_name().as_ref() == name)
+        .and_then(|a| {
+            a.normalized_value(XmlVersion::Implicit1_0)
+                .ok()
+                .map(std::borrow::Cow::into_owned)
+        })
 }
 
 #[cfg(test)]
@@ -443,25 +495,95 @@ mod tests {
     }
 
     #[test]
-    fn svn_letters_map_to_badges() {
-        assert_eq!(svn_status(' ', ' '), Some(VcsStatus::Clean));
-        assert_eq!(svn_status('M', ' '), Some(VcsStatus::Modified));
-        assert_eq!(svn_status('A', ' '), Some(VcsStatus::Added));
-        assert_eq!(svn_status('?', ' '), Some(VcsStatus::Untracked));
-        assert_eq!(svn_status('!', ' '), Some(VcsStatus::Missing));
-        assert_eq!(svn_status('C', ' '), Some(VcsStatus::Conflict));
-        assert_eq!(svn_status(' ', 'C'), Some(VcsStatus::Conflict));
-        assert_eq!(svn_status('I', ' '), None);
+    fn svn_xml_entries_map_to_badges() {
+        let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<status>
+<target path=".">
+  <entry path="01_管理資料">
+    <wc-status item="normal" revision="1" props="none">
+      <commit revision="1"><author>jun</author><date>2020-01-01T00:00:00.000000Z</date></commit>
+    </wc-status>
+  </entry>
+  <entry path="CLAUDE.md">
+    <wc-status item="unversioned" props="none"/>
+  </entry>
+  <entry path="my file.txt">
+    <wc-status item="added" props="none"></wc-status>
+  </entry>
+  <entry path="extdir">
+    <wc-status item="external" props="none"></wc-status>
+  </entry>
+  <entry path="props.txt">
+    <wc-status item="normal" props="modified"></wc-status>
+  </entry>
+  <entry path="props-conflict.txt">
+    <wc-status item="normal" props="conflicted"></wc-status>
+  </entry>
+  <entry path="conflict.txt">
+    <wc-status item="normal" props="none" revision="1">
+      <tree-conflict operation="merge" action="edit" reason="deleted"/>
+    </wc-status>
+  </entry>
+  <entry path="gone.txt">
+    <wc-status item="missing" props="none"></wc-status>
+  </entry>
+  <entry path="skip.me">
+    <wc-status item="ignored" props="none"></wc-status>
+  </entry>
+  <entry path="none.txt">
+    <wc-status item="none" props="none"></wc-status>
+  </entry>
+  <entry path=".">
+    <wc-status item="normal" revision="1" props="none"></wc-status>
+  </entry>
+  <entry path="docs\inner.txt">
+    <wc-status item="modified" props="none"></wc-status>
+  </entry>
+  <entry path="a&amp;b.txt">
+    <wc-status item="unversioned" props="none"></wc-status>
+  </entry>
+</target>
+</status>"#;
+        let mut states = HashMap::new();
+        svn_fold(&mut states, xml.as_bytes());
+        assert_eq!(states.get("01_管理資料"), Some(&VcsStatus::Clean));
+        assert_eq!(states.get("CLAUDE.md"), Some(&VcsStatus::Untracked));
+        assert_eq!(states.get("my file.txt"), Some(&VcsStatus::Added));
+        assert_eq!(states.get("extdir"), Some(&VcsStatus::Clean));
+        assert_eq!(states.get("props.txt"), Some(&VcsStatus::Modified));
+        assert_eq!(states.get("props-conflict.txt"), Some(&VcsStatus::Conflict));
+        assert_eq!(states.get("conflict.txt"), Some(&VcsStatus::Conflict));
+        assert_eq!(states.get("gone.txt"), Some(&VcsStatus::Missing));
+        assert!(!states.contains_key("skip.me"));
+        assert!(!states.contains_key("none.txt"));
+        assert!(!states.contains_key("."));
+        assert_eq!(states.get("docs"), Some(&VcsStatus::Modified));
+        assert_eq!(states.get("a&b.txt"), Some(&VcsStatus::Untracked));
+        // The recursive read folds over the immediate one: a change below wins.
+        svn_fold(
+            &mut states,
+            r#"<status><entry path="01_管理資料/deep.txt"><wc-status item="modified" props="none"></wc-status></entry></status>"#
+                .as_bytes(),
+        );
+        assert_eq!(states.get("01_管理資料"), Some(&VcsStatus::Modified));
     }
 
     #[test]
-    fn svn_paths_survive_spaces() {
-        let line = "M              123      120 jun        my file.txt";
-        assert_eq!(svn_path(line).as_deref(), Some("my file.txt"));
-        let clean = "               123      120 jun        docs/inner.txt";
-        assert_eq!(svn_path(clean).as_deref(), Some("docs/inner.txt"));
-        let root = "               123      120 jun        .";
-        assert_eq!(svn_path(root), None);
+    fn svn_xml_keeps_complete_entries_when_cut_off() {
+        // `half.txt`'s wc-status is complete but its entry never closes; `cut.txt` is mid-tag.
+        let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<status><target path=".">
+<entry path="done.txt"><wc-status item="added" props="none"></wc-status></entry>
+<entry path="also.txt"><wc-status item="unversioned" props="none"></wc-status></entry>
+<entry path="half.txt"><wc-status item="missing" props="none"></wc-status>
+<entry path="cut.txt"><wc-status item="modif"#;
+        let mut states = HashMap::new();
+        svn_fold(&mut states, xml.as_bytes());
+        assert_eq!(states.get("done.txt"), Some(&VcsStatus::Added));
+        assert_eq!(states.get("also.txt"), Some(&VcsStatus::Untracked));
+        assert!(!states.contains_key("half.txt"));
+        assert!(!states.contains_key("cut.txt"));
+        assert_eq!(states.len(), 2);
     }
 
     /// A real repository: tracked-clean, modified, staged-new and untracked items, and a
@@ -509,5 +631,81 @@ mod tests {
         assert_eq!(states.get("staged.txt"), Some(&VcsStatus::Added));
         assert_eq!(states.get("new.txt"), Some(&VcsStatus::Untracked));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A real working copy: a non-ASCII folder, a clean file, an unversioned file, and a folder
+    /// speaking for a change inside it. Skipped where svn isn't installed.
+    #[test]
+    fn svn_states_of_a_real_working_copy() {
+        if Command::new("svn")
+            .arg("--version")
+            .output()
+            .map_or(true, |o| !o.status.success())
+            || Command::new("svnadmin")
+                .arg("--version")
+                .output()
+                .map_or(true, |o| !o.status.success())
+        {
+            return;
+        }
+        let base = std::env::temp_dir().join(format!("tetra-svn-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let repo = base.join("repo");
+        let wc = base.join("wc");
+        let repo_s = repo.display().to_string();
+        let wc_s = wc.display().to_string();
+        let svn = |args: &[&str], dir: Option<&Path>| {
+            let mut cmd = Command::new("svn");
+            cmd.args(args).env("LANG", "C.UTF-8");
+            if let Some(dir) = dir {
+                cmd.current_dir(dir);
+            }
+            let out = cmd.output().unwrap();
+            assert!(
+                out.status.success(),
+                "svn {args:?}: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+        };
+        let created = Command::new("svnadmin")
+            .args(["create", &repo_s])
+            .output()
+            .unwrap();
+        assert!(
+            created.status.success(),
+            "svnadmin create: {}",
+            String::from_utf8_lossy(&created.stderr)
+        );
+        let url = format!("file://{repo_s}");
+        svn(&["checkout", "--non-interactive", &url, &wc_s], None);
+        std::fs::create_dir_all(wc.join("01_管理資料")).unwrap();
+        std::fs::create_dir_all(wc.join("02_資料")).unwrap();
+        std::fs::write(wc.join("README.md"), "a").unwrap();
+        std::fs::write(wc.join("tools"), "a").unwrap();
+        std::fs::write(wc.join("01_管理資料").join("inner.txt"), "a").unwrap();
+        std::fs::write(wc.join("02_資料").join("keep.txt"), "a").unwrap();
+        svn(&["add", "--force", "--non-interactive", "."], Some(&wc));
+        svn(
+            &[
+                "commit",
+                "-m",
+                "x",
+                "--non-interactive",
+                "--username",
+                "tetra",
+            ],
+            Some(&wc),
+        );
+        std::fs::write(wc.join("01_管理資料").join("inner.txt"), "b").unwrap();
+        std::fs::write(wc.join("CLAUDE.md"), "a").unwrap();
+
+        let states = svn_states(&wc);
+        assert_eq!(states.get("README.md"), Some(&VcsStatus::Clean));
+        assert_eq!(states.get("tools"), Some(&VcsStatus::Clean));
+        assert_eq!(states.get("02_資料"), Some(&VcsStatus::Clean));
+        assert_eq!(states.get("01_管理資料"), Some(&VcsStatus::Modified));
+        assert_eq!(states.get("CLAUDE.md"), Some(&VcsStatus::Untracked));
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

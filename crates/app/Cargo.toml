@@ -44,6 +44,8 @@ raw-window-handle = "0.6"
 image.workspace = true
 parking_lot.workspace = true
 percent-encoding.workspace = true
+# `svn status --xml` (`explorer/vcs.rs`): UTF-8, where the text form is the system code page
+quick-xml.workspace = true
 thiserror.workspace = true
 foldhash = "0.2"
 # The program out of a Linux release tarball (`update.rs`); arke-core has it already
