@@ -294,9 +294,9 @@ impl Sidebar {
         // The strip (horizontal layout, or the bar shown while the sidebar is collapsed) and the
         // vertical column share this row. `in_strip` is the strip's look.
         let horizontal = in_strip;
-        // Tabs on top: the close button sits over the end of the tab and takes its room from the
-        // title only where it shows (the active tab, the one under the pointer), so the other
-        // titles keep it (#533). The title doesn't move, its end is cut sooner.
+        // Tabs on top: the close button sits over the end of the tab, and its room is always
+        // reserved in the tab's content width, shown (the active tab, the one under the
+        // pointer) or not, so neither the tab nor its title moves under the pointer.
         let floating_close = horizontal && !tab.pinned;
         let close_shown = floating_close && strip_close;
         // Sidebar tabs follow the density like the other sidebar rows (#438); the top strip's
@@ -319,7 +319,7 @@ impl Sidebar {
             .items_center()
             .gap(theme::s_4())
             .pl(theme::s_8())
-            .pr(if close_shown {
+            .pr(if floating_close {
                 theme::s_6() + super::super::tabstrip::close_room()
             } else {
                 theme::s_6()
@@ -455,8 +455,7 @@ impl Sidebar {
                     .right(theme::s_6())
                     .flex()
                     .items_center()
-                    // Shown at once where hover styles see the pointer; the title gives way from
-                    // the next frame, once the strip saw the pointer there too (`strip_watch`).
+                    // Shown at once where hover styles see the pointer, in its reserved room.
                     .when(!close_shown, |d| {
                         d.invisible().group_hover(group, gpui::Styled::visible)
                     })

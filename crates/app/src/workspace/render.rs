@@ -726,34 +726,17 @@ impl Workspace {
         self.sidebar.read(cx).tabs_glide.target(active.as_ref());
         let tabs: Vec<AnyElement> = (0..self.tabs.len())
             .map(|ix| {
-                // Pinned tabs are as wide as their title needs and don't shrink, like a
-                // browser's (#1513).
-                let pinned = self.tabs[ix].pinned;
-                let pinned_w = if pinned && !in_title {
-                    Some(self.pinned_tab_width(ix, window, cx))
-                } else {
-                    None
-                };
+                // Every tab is as wide as its title and buttons need, between the strip's
+                // minimum and maximum; a crowded strip shrinks them to the minimum and
+                // then scrolls (in the title bar, further, to their icon).
                 div()
-                    .when_some(pinned_w, |d, w| d.w(w).flex_none())
-                    // Down to a width that keeps the titles apart (#533); past that the strip
-                    // scrolls.
-                    .when(!pinned && !in_title, |d| {
-                        d.w(self.unpinned_tab_width())
-                            .min_w(crate::theme::scaled_px(tabstrip::TAB_MIN_W))
-                            .flex_shrink(1.)
-                    })
-                    // In the title bar every tab gives way, down to its icon, before the "All
-                    // tabs" list shows (U-2-4).
-                    .when(in_title, |d| {
-                        d.w(if pinned {
-                            crate::theme::scaled_px(tabstrip::PINNED_TAB_W)
-                        } else {
-                            self.unpinned_tab_width()
-                        })
-                            .min_w(crate::theme::scaled_px(tabstrip::TITLE_TAB_MIN_W))
-                            .flex_shrink(1.)
-                    })
+                    .w(self.tab_width(ix, window, cx))
+                    .min_w(crate::theme::scaled_px(if in_title {
+                        tabstrip::TITLE_TAB_MIN_W
+                    } else {
+                        tabstrip::TAB_MIN_W
+                    }))
+                    .flex_shrink(1.)
                     .child({
                         let strip_close = self.strip_close_shown(ix);
                         self.sidebar
@@ -779,7 +762,9 @@ impl Workspace {
         // Tabs cut off: scroll buttons at both ends of the tabs say so and step to them (#541).
         // In the title bar the "All tabs" list after them does instead (`title_bar.rs`).
         let edges = tabstrip::StripEdges::of(scroll);
-        let strip_w = in_title.then(|| self.title_strip_width()).flatten();
+        let strip_w = in_title
+            .then(|| self.title_strip_width(window, cx))
+            .flatten();
         let strip = div()
             .id("tab-strip")
             .debug_selector(|| "tab-strip".to_owned())

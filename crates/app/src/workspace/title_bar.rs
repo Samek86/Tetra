@@ -318,7 +318,11 @@ impl Workspace {
     /// theirs, whichever is less. So the tabs take their normal width first and shrink only when
     /// the row is full, and the drag area is what is left over. `None` before the row was laid
     /// out (the strip then takes its content's width).
-    pub(super) fn title_strip_width(&self) -> Option<gpui::Pixels> {
+    pub(super) fn title_strip_width(
+        &self,
+        window: &gpui::Window,
+        cx: &gpui::App,
+    ) -> Option<gpui::Pixels> {
         let cells = &self.strip.title;
         let row = cells.row.get();
         if row <= gpui::Pixels::ZERO {
@@ -334,16 +338,8 @@ impl Workspace {
         }
         // The tab-search button at the front, the tabs and the gaps between them, with a gap
         // of slack for the strip's own first child.
-        let natural = self
-            .tabs
-            .iter()
-            .map(|tab| {
-                if tab.pinned {
-                    theme::scaled_px(tabstrip::PINNED_TAB_W)
-                } else {
-                    self.unpinned_tab_width()
-                }
-            })
+        let natural = (0..self.tabs.len())
+            .map(|ix| self.tab_width(ix, window, cx))
             .fold(gap + theme::h_ctl() + gap, |sum, w| sum + w + gap);
         Some(natural.min((row - other).max(gpui::Pixels::ZERO)))
     }

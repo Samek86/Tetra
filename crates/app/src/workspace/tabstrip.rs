@@ -1,6 +1,7 @@
-//! Tabs on top when they don't all fit (#533, #541): how narrow a tab gets before the strip
-//! scrolls, the close button that only takes room from the title where it shows, and the scroll
-//! buttons at the ends of the strip that show there are more tabs and step to them. With the tabs
+//! Tabs on top when they don't all fit (#533, #541): a tab is as wide as its title and buttons
+//! need, between a minimum and a maximum (past which the title ellipsizes), how narrow it gets
+//! before the strip scrolls, and the scroll buttons at the ends of the strip that show there
+//! are more tabs and step to them. With the tabs
 //! in the title bar (`workspace/title_bar.rs`) they shrink further, to their icon, and an "All
 //! tabs" list takes the place of the scroll buttons; what else the row leaves out to keep its
 //! drag area is [`title_fold`]'s.
@@ -22,18 +23,18 @@ use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::theme;
 
-/// The narrowest an unpinned tab on top gets (logical pixels at 100%) before the strip scrolls
-/// instead. It leaves 122 px of title on an inactive tab and 98 px on the active or hovered one
-/// (its close button takes the rest): about 7 and 6 CJK characters at the 14 px UI size, about 16
-/// and 12 Latin ones, so tabs on similar folders still read apart.
-pub(super) const TAB_MIN_W: f32 = 160.;
+/// The narrowest a tab on top gets (logical pixels at 100%): a short name still leaves a tab
+/// wide enough to grab and tell apart, and a crowded strip shrinks tabs no further before it
+/// scrolls instead.
+pub(super) const TAB_MIN_W: f32 = 120.;
+
+/// The widest a tab on top gets (logical pixels at 100%): a longer name ellipsizes instead of
+/// taking more of the strip.
+pub(super) const TAB_MAX_W: f32 = 200.;
 
 /// The narrowest a tab in the title bar gets (logical pixels at 100%) before the "All tabs"
 /// button shows (U-2-4): its icon and, on the active one, its close button.
 pub(super) const TITLE_TAB_MIN_W: f32 = 56.;
-
-/// The width of a pinned tab on top (logical pixels at 100%).
-pub(super) const PINNED_TAB_W: f32 = 132.;
 
 /// The least room the title bar keeps empty to drag the window by, with the tabs in it: about a
 /// button and a half, enough to grab the window. The tabs take the rest at their normal width
@@ -128,7 +129,7 @@ pub(super) struct Strip {
     /// the strip's width then.
     pub(super) revealed: std::cell::Cell<Option<(usize, Pixels)>>,
     /// The tab on top the pointer rests on (its place), as the strip was last laid out: its
-    /// close button shows and takes its room from the title.
+    /// close button shows in the room already reserved for it.
     pub(super) hovered: Rc<std::cell::Cell<Option<usize>>>,
     /// Where the title row was laid out, with the tabs in the title bar.
     pub(super) title: TitleCells,
@@ -310,28 +311,24 @@ impl Workspace {
         .into_any_element()
     }
 
-    /// The width an unpinned tab on top is given (it shrinks from there, see `TAB_MIN_W`): the
-    /// width of the tab just closed with the mouse while the pointer stays on the strip (#488),
-    /// else the usual one.
-    pub(super) fn unpinned_tab_width(&self) -> Pixels {
-        self.strip
-            .hold
-            .get()
-            .unwrap_or_else(|| theme::scaled_px(200.))
-    }
-
-    /// The width of the pinned tab `ix` on top (#1513): what its title needs beside the icon and
-    /// the pin, up to a normal tab's width, so a name is whole while the strip has room and the
-    /// pin sits by it. It was a fixed width, which cut a name of ten characters in an empty strip.
-    /// A split tab and a tab being renamed get the normal width.
-    pub(super) fn pinned_tab_width(&self, ix: usize, window: &Window, cx: &App) -> Pixels {
-        let widest = self.unpinned_tab_width();
+    /// The width of tab `ix` on top: what its title and buttons need, clamped between
+    /// `TAB_MIN_W` and `TAB_MAX_W` (a longer title ellipsizes). Pinned and unpinned tabs
+    /// follow the same rule; a split tab adds only its pane-count chip, and a tab being
+    /// renamed gets the maximum so its input has room to edit in. After a tab is closed
+    /// with the mouse, the unpinned tabs keep its width while the pointer stays on the
+    /// strip (#488), so the next close button comes under the pointer.
+    pub(super) fn tab_width(&self, ix: usize, window: &Window, cx: &App) -> Pixels {
         let sidebar = self.sidebar.read(cx);
         let Some(row) = sidebar.props.tabs.rows.get(ix) else {
-            return widest;
+            return theme::scaled_px(TAB_MAX_W);
         };
-        if row.panes > 1 || sidebar.tab_rename_input(row.id).is_some() {
-            return widest;
+        if !row.pinned
+            && let Some(held) = self.strip.hold.get()
+        {
+            return held;
+        }
+        if sidebar.tab_rename_input(row.id).is_some() {
+            return theme::scaled_px(TAB_MAX_W);
         }
         let title = row.full_title();
         let text = if title.is_empty() {
@@ -345,16 +342,27 @@ impl Workspace {
                 underline: None,
                 strikethrough: None,
             };
-            // Pinned tabs are drawn in the smaller size (`TabRow` in `render_tab`).
+            // Tabs on top inherit the workspace's 14 px text (`render_tab` sets no size).
             window
                 .text_system()
-                .shape_line(title, theme::fs_13(), &[run], None)
+                .shape_line(title, theme::fs_14(), &[run], None)
                 .width
         };
-        // As `render_tab` lays a tab out: the padding, the icon, the title between gaps, the pin.
-        let chrome =
-            theme::s_8() * 3. + theme::icon() + theme::s_20() + theme::s_6() + theme::s_2();
-        (text + chrome).clamp(theme::scaled_px(TITLE_TAB_MIN_W), widest)
+        // As `render_tab` lays a tab out: the padding, the icon, the title between gaps, and
+        // the pin or the close button (whose room is always reserved, shown or not, so the
+        // title doesn't move under the pointer), plus a split tab's pane-count chip.
+        let count = if row.panes > 1 {
+            theme::s_4() + theme::s_16()
+        } else {
+            Pixels::ZERO
+        };
+        let button = if row.pinned {
+            theme::s_20()
+        } else {
+            close_room()
+        };
+        let chrome = theme::s_8() * 3. + theme::icon() + button + theme::s_6() + theme::s_2();
+        (text + chrome + count).clamp(theme::scaled_px(TAB_MIN_W), theme::scaled_px(TAB_MAX_W))
     }
 
     /// The tab `ix` on top is about to be closed with the mouse: the tabs left keep its width.

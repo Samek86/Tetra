@@ -360,19 +360,19 @@ fn the_pages_keep_their_search_in_the_title_row_otherwise(cx: &mut TestAppContex
 
 // ───────────────────────── Narrow windows and the empty title bar ─────────────────────────
 
-/// With room to spare the tabs are drawn at their own width, and the empty drag area is what the
-/// row has left, not a wide gap with the tabs shrunk.
+/// With room to spare the tabs are drawn at their content width, and the empty drag area is
+/// what the row has left, not a wide gap with the tabs shrunk.
 #[gpui::test]
 fn the_tabs_take_their_width_before_the_drag_area_does(cx: &mut TestAppContext) {
     let (ws, _view, cx) = open_in_title(cx, 1600., NavPlace::SidebarTop);
     open_tabs(&ws, cx, 2);
     assert_eq!(ws.update(cx, |ws, _| ws.tab_views().count()), 3);
-    let full = theme::scaled_px(200.);
     for selector in ["tab-0", "tab-1", "tab-2"] {
         let tab = bounds(cx, selector);
         assert!(
-            near(tab.size.width, full, 1.),
-            "{selector} keeps its full width: {tab:?}"
+            tab.size.width >= theme::scaled_px(120.) - px(0.5)
+                && tab.size.width <= theme::scaled_px(200.) + px(0.5),
+            "{selector} keeps its content width within the limits: {tab:?}"
         );
     }
     let strip = bounds(cx, "tab-strip");
