@@ -83,6 +83,8 @@ mod clippath;
 mod cloud_places;
 mod commands;
 mod crashlog;
+#[cfg(feature = "demo-devices")]
+mod demo_phone;
 #[cfg_attr(
     not(windows),
     expect(
