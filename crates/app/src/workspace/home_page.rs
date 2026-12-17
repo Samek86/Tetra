@@ -312,9 +312,16 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // Home in another tab is gone to; Home in another pane of this split tab isn't: going
+        // there changed nothing, and this pane is the one Home was asked for (#1031).
         let existing = self
             .home_here()
-            .or_else(|| self.pages.homes.first())
+            .or_else(|| {
+                self.pages
+                    .homes
+                    .iter()
+                    .find(|p| self.tab_of(&p.owner) != Some(self.active))
+            })
             .map(|p| p.owner.clone());
         if self.go_to_page(existing.as_ref(), window, cx) {
             return;
@@ -807,6 +814,9 @@ impl Workspace {
         });
         Some(
             div()
+                // Each side's own: with Home in both, their elements would share IDs, and a
+                // screen reader would get only one of them.
+                .id(("home-side", pane))
                 .size_full()
                 .flex()
                 .flex_col()
