@@ -602,7 +602,7 @@ impl Explorer {
                     "parent-column",
                     len,
                     cx.processor(|this, range: Range<usize>, window, cx| {
-                        this.render_parent_rows(range, window, cx)
+                        this.render_level_rows(0, range, window, cx)
                     }),
                 )
                 .track_scroll(&parent.scroll)
