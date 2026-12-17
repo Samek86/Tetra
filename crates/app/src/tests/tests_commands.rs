@@ -1240,3 +1240,33 @@ fn tab_search_lists_open_and_recently_closed_tabs(cx: &mut TestAppContext) {
     assert_eq!(ws.update(cx, |ws, _| ws.tab_views().count()), 3);
     assert_eq!(current(&ws, cx), PathBuf::from(r"C:\c"));
 }
+
+/// Tab search lists every tab, not just the first ten; the list scrolls to the rest.
+#[gpui::test]
+fn tab_search_lists_more_than_ten_tabs(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    let dirs: Vec<String> = (0..12).map(|i| format!(r"C:\t{i:02}")).collect();
+    for dir in &dirs {
+        fs.insert_many(dir, 1);
+    }
+    let (ws, cx) = setup_workspace(cx, fs, &dirs[0]);
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(&dirs[0]));
+    ws.update_in(cx, |ws, window, cx| {
+        for (ix, dir) in dirs.iter().enumerate().skip(1) {
+            ws.open_tab(PathBuf::from(dir), ix, true, window, cx);
+        }
+    });
+    cx.run_until_parked();
+    assert_eq!(ws.update(cx, |ws, _| ws.tab_views().count()), 12);
+
+    cx.simulate_keystrokes("ctrl-shift-a");
+    cx.run_until_parked();
+    let rows = labels(&ws, cx);
+    assert_eq!(rows.len(), 12, "{rows:?}");
+
+    // Arrow keys reach past the tenth row and Enter switches to it.
+    cx.simulate_keystrokes("down down down down down down down down down down down enter");
+    cx.run_until_parked();
+    assert_eq!(current(&ws, cx), PathBuf::from(&dirs[11]));
+}

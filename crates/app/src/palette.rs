@@ -16,12 +16,14 @@
 
 use rust_i18n::t;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use arke_core::filter::rank_paths;
 use gpui::{
     App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, HighlightStyle,
-    KeyBinding, SharedString, StyledText, Subscription, Window, actions, div, prelude::*, svg,
+    KeyBinding, ScrollHandle, SharedString, StyledText, Subscription, Window, actions, div, point,
+    prelude::*, px, svg,
 };
 
 use crate::a11y::A11yExt as _;
@@ -35,8 +37,9 @@ actions!(palette, [PaletteUp, PaletteDown, PaletteSplit]);
 const CONTEXT: &str = "LocationPalette";
 /// Max rows
 const MAX_ROWS: usize = 8;
-/// Max rows when searching commands
-const COMMAND_ROWS: usize = 10;
+/// Rows shown at once when searching commands or tabs; tab search lists every tab and
+/// scrolls past this many.
+const VISIBLE_ROWS: usize = 10;
 
 pub(crate) fn bind_keys(cx: &mut App) {
     let ctx = Some(CONTEXT);
@@ -125,6 +128,9 @@ pub(crate) struct LocationPalette {
     /// Fixed drives, always listed under the other rows.
     drives: Vec<PathBuf>,
     rows: Vec<Row>,
+    /// Scroll position of the results list (tab search can hold more rows than fit).
+    scroll: ScrollHandle,
+    scrollbar: crate::scrollbar::ScrollbarDrag,
     pub(crate) highlighted: usize,
     _subscriptions: Vec<Subscription>,
 }
@@ -163,6 +169,8 @@ impl LocationPalette {
             shell,
             drives: crate::platform::sys::fixed_drive_roots(),
             rows: Vec::new(),
+            scroll: ScrollHandle::new(),
+            scrollbar: crate::scrollbar::ScrollbarDrag::default(),
             highlighted: 0,
             _subscriptions: vec![subscription],
         };
@@ -200,7 +208,7 @@ impl LocationPalette {
         let labels: Vec<String> = self.commands.iter().map(|c| c.label.clone()).collect();
         self.rows = rank_paths(&labels, query)
             .into_iter()
-            .take(COMMAND_ROWS)
+            .take(VISIBLE_ROWS)
             .map(|m| {
                 let command = &self.commands[m.index];
                 Row {
@@ -223,9 +231,9 @@ impl LocationPalette {
     fn refresh_tabs(&mut self, query: &str, cx: &mut Context<Self>) {
         self.command_mode = false;
         let labels: Vec<String> = self.candidates.iter().map(|c| c.label.clone()).collect();
+        // Every matching tab is listed; the list scrolls past VISIBLE_ROWS.
         self.rows = rank_paths(&labels, query)
             .into_iter()
-            .take(COMMAND_ROWS)
             .map(|m| Row {
                 candidate: self.candidates[m.index].clone(),
                 highlights: m.highlights,
@@ -233,6 +241,7 @@ impl LocationPalette {
             })
             .collect();
         self.highlighted = 0;
+        self.scroll.set_offset(point(px(0.), px(0.)));
         cx.notify();
     }
 
@@ -325,6 +334,7 @@ impl LocationPalette {
         }
         self.rows = rows;
         self.highlighted = 0;
+        self.scroll.set_offset(point(px(0.), px(0.)));
         cx.notify();
     }
 
@@ -339,11 +349,13 @@ impl LocationPalette {
 
     fn up(&mut self, _: &PaletteUp, _: &mut Window, cx: &mut Context<Self>) {
         self.highlighted = self.highlighted.saturating_sub(1);
+        self.scroll.scroll_to_item(self.highlighted);
         cx.notify();
     }
 
     fn down(&mut self, _: &PaletteDown, _: &mut Window, cx: &mut Context<Self>) {
         self.highlighted = (self.highlighted + 1).min(self.rows.len().saturating_sub(1));
+        self.scroll.scroll_to_item(self.highlighted);
         cx.notify();
     }
 
@@ -625,25 +637,45 @@ impl Render for LocationPalette {
             )
             .child(
                 div()
-                    .id("palette-results")
-                    .role(gpui::Role::ListBox)
-                    .aria_label(t!("a11y.results"))
-                    .aria_size_of_set(count)
-                    .py(theme::s_4())
-                    .flex()
-                    .flex_col()
-                    .when(rows.is_empty(), |d| {
-                        d.child(
-                            div()
-                                .h(theme::s_32() + theme::s_4())
-                                .px(theme::s_16())
-                                .flex()
-                                .items_center()
-                                .text_color(theme::text_subtle())
-                                .child(t!("palette.no_match").to_string()),
-                        )
-                    })
-                    .children(rows),
+                    .relative()
+                    .child(
+                        div()
+                            .id("palette-results")
+                            .role(gpui::Role::ListBox)
+                            .aria_label(t!("a11y.results"))
+                            .aria_size_of_set(count)
+                            .py(theme::s_4())
+                            .flex()
+                            .flex_col()
+                            // Tab search lists every tab: past VISIBLE_ROWS the list
+                            // scrolls (wheel, scrollbar, arrow keys) instead of growing.
+                            .when(self.tab_search, |d| {
+                                d.max_h(
+                                    (theme::s_32() + theme::s_4()) * VISIBLE_ROWS as f32
+                                        + theme::s_4() * 2.,
+                                )
+                                .overflow_y_scroll()
+                                .track_scroll(&self.scroll)
+                            })
+                            .when(rows.is_empty(), |d| {
+                                d.child(
+                                    div()
+                                        .h(theme::s_32() + theme::s_4())
+                                        .px(theme::s_16())
+                                        .flex()
+                                        .items_center()
+                                        .text_color(theme::text_subtle())
+                                        .child(t!("palette.no_match").to_string()),
+                                )
+                            })
+                            .children(rows),
+                    )
+                    .when(self.tab_search && count > VISIBLE_ROWS, |d| {
+                        d.child(crate::scrollbar::scrollbar(
+                            self.scroll.clone(),
+                            Rc::clone(&self.scrollbar),
+                        ))
+                    }),
             )
             .child(Self::render_footer(self.command_mode || self.tab_search, self.tab_search))
     }
