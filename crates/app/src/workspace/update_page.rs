@@ -575,12 +575,51 @@ pub(super) fn button(
         .into_any_element()
 }
 
-/// "Update available" badge just left of the title bar's Settings gear. For an update downloaded
-/// in the background it is the one place that says so: "Restart to update", which restarts on click.
-pub(crate) fn sidebar_badge(cx: &App) -> Option<AnyElement> {
+/// The badge's label, and whether clicking it restarts (an update downloaded in the
+/// background); `None` while there is no badge.
+fn badge_label(cx: &App) -> Option<(String, bool)> {
     if !UpdateState::has_news(cx) {
         return None;
     }
+    if !crate::update_quiet::ready_quietly(cx) {
+        return Some((t!("update.badge").into_owned(), false));
+    }
+    let label = if crate::update_quiet::restart_waiting(cx) {
+        t!("update.restart_after_ops")
+    } else {
+        t!("update.ready_short")
+    };
+    Some((label.into_owned(), true))
+}
+
+/// How wide [`sidebar_badge`] is drawn, its right margin included (zero while there is
+/// none): a page's title row leaves this much room for it before its search box, so the
+/// badge doesn't push the box past the row's end.
+pub(crate) fn sidebar_badge_width(window: &Window, cx: &App) -> gpui::Pixels {
+    let Some((label, _)) = badge_label(cx) else {
+        return gpui::px(0.);
+    };
+    let run = gpui::TextRun {
+        len: label.len(),
+        font: theme::ui_font_at(gpui::FontWeight::NORMAL),
+        color: gpui::Hsla::default(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let text = window
+        .text_system()
+        .shape_line(SharedString::from(label), theme::fs_12(), &[run], None)
+        .width;
+    // The drawn text can measure a hair wider than shaped here; the slack keeps the
+    // box from ending up that much too far right.
+    theme::s_6() * 2. + text + theme::s_8() + theme::s_2()
+}
+
+/// "Update available" badge just left of the title bar's Settings gear. For an update downloaded
+/// in the background it is the one place that says so: "Restart to update", which restarts on click.
+pub(crate) fn sidebar_badge(cx: &App) -> Option<AnyElement> {
+    let (label, restart) = badge_label(cx)?;
     let badge = div()
         .ml_auto()
         .mr(theme::s_8())
@@ -592,29 +631,20 @@ pub(crate) fn sidebar_badge(cx: &App) -> Option<AnyElement> {
         .bg(theme::signal_wash())
         .text_size(theme::fs_12())
         .text_color(theme::text());
-    if !crate::update_quiet::ready_quietly(cx) {
-        return Some(
-            badge
-                .child(t!("update.badge").to_string())
-                .into_any_element(),
-        );
+    if !restart {
+        return Some(badge.child(label).into_any_element());
     }
-    let label = if crate::update_quiet::restart_waiting(cx) {
-        t!("update.restart_after_ops")
-    } else {
-        t!("update.ready_short")
-    };
     Some(
         badge
             .id("update-badge-restart")
             .debug_selector(|| "update-badge-restart".to_owned())
             .a11y_lazy(gpui::Role::Button, {
-                let label = label.to_string();
+                let label = label.clone();
                 move || label
             })
             .cursor_pointer()
             .hover(|s| s.bg(theme::signal()).text_color(theme::on_signal()))
-            .child(label.into_owned())
+            .child(label)
             .on_click(|_, _, cx| {
                 cx.stop_propagation();
                 crate::update_quiet::restart_now(cx);

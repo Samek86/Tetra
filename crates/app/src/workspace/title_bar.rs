@@ -267,6 +267,15 @@ impl Workspace {
         let badge = Self::bookmarks_tree_right(cx)
             .then(|| super::update_page::sidebar_badge(cx))
             .flatten();
+        // The badge's width comes out of the lead, so it sits left of the search box
+        // without pushing it right, past the row's end where its end would be cut off.
+        // Wrapped, so its auto left margin (for the gear's row) takes no room here.
+        let badge_w = if badge.is_some() {
+            super::update_page::sidebar_badge_width(window, cx)
+        } else {
+            gpui::px(0.)
+        };
+        let badge = badge.map(|badge| div().flex_none().child(badge).into_any_element());
         // The flex gaps before the search box (label, lead, badge, search), and after the
         // window lead when the sidebar's column isn't drawn.
         let gaps = if theme::sidebar_gone() && !Self::bookmarks_tree_left(cx) {
@@ -277,10 +286,10 @@ impl Workspace {
         match place {
             Some((inset, width)) => vec![
                 label,
-                // Less the row's gaps before it, and after the window lead
+                // Less the row's gaps before it, the badge, and after the window lead
                 // ([`Self::page_lead`]), which a folder's title row has outside its own.
                 lead.flex_none()
-                    .w((inset - name_w - theme::s_2() * gaps).max(theme::s_2()))
+                    .w((inset - name_w - badge_w - theme::s_2() * gaps).max(theme::s_2()))
                     .into_any_element(),
                 badge.unwrap_or_else(|| div().into_any_element()),
                 div()

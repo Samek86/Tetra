@@ -310,3 +310,52 @@ fn the_bookmarks_tree_edge_shows_only_under_the_pointer(cx: &mut TestAppContext)
         );
     }
 }
+
+/// With the bookmarks tree narrow on the right, the update badge sits left of the search
+/// box. On Settings it must not push the box right (past the content segment, where its
+/// end is cut off): the box stays where the folder's is, badge before it.
+#[gpui::test]
+fn the_update_badge_does_not_push_the_settings_search(cx: &mut TestAppContext) {
+    rust_i18n::set_locale("en");
+    let cx = open(cx);
+    change(cx, |s| {
+        s.show_bookmarks_bar = true;
+        s.bookmarks_bar_place = BookmarksBarPlace::Right;
+        s.bookmarks_bar_width = 148.;
+    });
+    cx.update(|_, cx| {
+        crate::update::UpdateState::set_for_test(
+            cx,
+            crate::update::UpdateState::Available(crate::update::Release {
+                version: "99.0.0".into(),
+                exe_url: "https://example.test/tetra.exe".into(),
+                exe_name: "tetra.exe".into(),
+                size: 1,
+                sha_url: None,
+                sig_url: String::new(),
+                notes: String::new(),
+                page: "https://example.test/v99".into(),
+            }),
+        );
+    });
+    settle(cx);
+    let folder = bounds(cx, "filter-box");
+    cx.dispatch_action(crate::workspace::OpenSettings);
+    settle(cx);
+    let search = bounds(cx, "settings-search");
+    let content = bounds(cx, "title-content");
+    near(
+        search.left(),
+        folder.left(),
+        "settings search where the folder's is",
+    );
+    near(
+        search.size.width,
+        folder.size.width,
+        "settings search as wide as the folder's",
+    );
+    assert!(
+        search.right() <= content.right() + px(1.),
+        "settings search inside the content segment: {search:?} in {content:?}"
+    );
+}
