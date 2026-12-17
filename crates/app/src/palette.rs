@@ -399,6 +399,8 @@ impl LocationPalette {
             .aria_selected(on)
             .aria_position_in_set(ix)
             .relative()
+            // Fixed height: in the scrolling tab list the rows must overflow, not shrink to fit.
+            .flex_none()
             .h(height)
             .mx(theme::s_4())
             .px(theme::s_12())
