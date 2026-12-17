@@ -2,6 +2,14 @@
 
 Wird von `cargo xtask version` aus den Dateien in `.changeset/` erzeugt. Die englische Fassung ist [CHANGELOG.md](CHANGELOG.md).
 
+## 0.2.3 (2026-12-17)
+
+### Fehlerbehebungen
+
+- Das alte Programm, das nach einem Update neben Tetra liegen blieb (`tetra.exe.old`), wird jetzt gelöscht, sobald nichts mehr daraus läuft, statt bis zum nächsten Neustart zu bleiben
+- Die Schaltfläche „Gruppieren nach“ in der Symbolleiste ist weg; die Gruppierung wird in den Sortieroptionen nach demselben Kriterium wie die Sortierung eingestellt
+- Registerkarten oben werden jetzt nach Name und Schaltflächen bemessen, zwischen einer Mindest- und einer Höchstbreite
+
 ## 0.2.2 (2026-12-17)
 
 ### Neue Funktionen

@@ -2,6 +2,14 @@
 
 Generado por `cargo xtask version` a partir de los archivos de `.changeset/`. La versión en inglés es [CHANGELOG.md](CHANGELOG.md).
 
+## 0.2.3 (2026-12-17)
+
+### Correcciones
+
+- El programa antiguo que quedaba junto a Tetra tras una actualización (`tetra.exe.old`) ahora se elimina en cuanto nada se ejecuta desde él, en lugar de quedarse hasta el siguiente reinicio
+- El botón «Agrupar por» de la barra de herramientas ya no está; la agrupación se ajusta en las opciones de ordenación, con el mismo criterio que la ordenación
+- Las pestañas de la parte superior ahora se ajustan al nombre y los botones, entre un ancho mínimo y uno máximo
+
 ## 0.2.2 (2026-12-17)
 
 ### Funciones nuevas
