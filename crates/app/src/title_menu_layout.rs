@@ -38,7 +38,6 @@ pub(crate) enum TitleCmd {
     FolderTree,
     Basket,
     FolderWatch,
-    GroupBy,
 }
 
 /// One place on the row: a button, or a separator.
@@ -49,7 +48,7 @@ pub(crate) enum TitleItem {
 }
 
 /// Commands that are not on the built-in row, in the order the editor lists them after those.
-const PALETTE: [TitleCmd; 12] = [
+const PALETTE: [TitleCmd; 11] = [
     TitleCmd::Sync,
     TitleCmd::Compare,
     TitleCmd::Properties,
@@ -61,7 +60,6 @@ const PALETTE: [TitleCmd; 12] = [
     TitleCmd::DuplicateTab,
     TitleCmd::Basket,
     TitleCmd::FolderWatch,
-    TitleCmd::GroupBy,
 ];
 
 impl TitleCmd {
@@ -94,7 +92,6 @@ impl TitleCmd {
             Self::FolderTree => "folder_tree",
             Self::Basket => "basket",
             Self::FolderWatch => "folder_watch",
-            Self::GroupBy => "group_by",
         }
     }
 
@@ -126,7 +123,6 @@ impl TitleCmd {
             | Self::Preview
             | Self::SplitRight
             | Self::SplitBelow
-            | Self::GroupBy
             | Self::TabColor => None,
         }
     }
@@ -160,7 +156,6 @@ impl TitleCmd {
             Self::FolderTree => "toggle-folder-tree",
             Self::Basket => "menu-basket",
             Self::FolderWatch => "menu-folder-watch",
-            Self::GroupBy => "menu-group-by",
         }
     }
 
@@ -193,7 +188,6 @@ impl TitleCmd {
             Self::FolderTree => "toolbar-item-folder-tree",
             Self::Basket => "toolbar-item-basket",
             Self::FolderWatch => "toolbar-item-folder-watch",
-            Self::GroupBy => "toolbar-item-group-by",
         }
     }
 
@@ -227,7 +221,6 @@ impl TitleCmd {
             Self::FolderTree => "toolbar-add-folder-tree",
             Self::Basket => "toolbar-add-basket",
             Self::FolderWatch => "toolbar-add-folder-watch",
-            Self::GroupBy => "toolbar-add-group-by",
         }
     }
 
@@ -259,7 +252,6 @@ impl TitleCmd {
             Self::FolderTree => t!("settings.show_folder_tree"),
             Self::Basket => t!("basket.open"),
             Self::FolderWatch => t!("cmd.folder_watch"),
-            Self::GroupBy => t!("menu.group_by"),
         }
     }
 
@@ -292,7 +284,6 @@ impl TitleCmd {
             Self::FolderTree => Icon::Subfolders,
             Self::Basket => Icon::Shelf,
             Self::FolderWatch => Icon::Clock,
-            Self::GroupBy => Icon::Stack,
         }
     }
 
@@ -324,7 +315,6 @@ impl TitleCmd {
             "folder_tree" => Self::FolderTree,
             "basket" => Self::Basket,
             "folder_watch" => Self::FolderWatch,
-            "group_by" => Self::GroupBy,
             _ => return None,
         })
     }
@@ -688,21 +678,23 @@ mod tests {
     }
 
     #[test]
-    fn basket_watch_and_grouping_are_offered_by_the_palette() {
+    fn basket_and_watch_are_offered_by_the_palette() {
         // Not on the built-in row: the editor offers them, and stored keys bring them back.
         // A stored "new_text_file" from an older layout is skipped: New file covers it.
         let row = resolve(&[]);
-        for cmd in [TitleCmd::Basket, TitleCmd::FolderWatch, TitleCmd::GroupBy] {
+        for cmd in [TitleCmd::Basket, TitleCmd::FolderWatch] {
             assert!(!row.contains(&TitleItem::Cmd(cmd)));
             assert!(palette(&row).contains(&cmd), "{cmd:?}");
         }
+        // A stored "group_by" is skipped too: grouping lives in the sort flyout, whose
+        // criterion is the sort's own, so the toolbar button for it was removed.
         let row = resolve(&[
             String::from("basket"),
             String::from("folder_watch"),
             String::from("group_by"),
             String::from("new_text_file"),
         ]);
-        assert_eq!(keys(&row), ["basket", "folder_watch", "group_by"]);
+        assert_eq!(keys(&row), ["basket", "folder_watch"]);
     }
 
     #[test]

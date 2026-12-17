@@ -792,10 +792,10 @@ impl Explorer {
             TitleCmd::Rename => self.rename_file(&RenameFile, window, cx),
             TitleCmd::Delete if shift => self.delete_permanently(&DeletePermanently, window, cx),
             TitleCmd::Delete => self.delete_files(&DeleteFiles, window, cx),
-            TitleCmd::Sort | TitleCmd::GroupBy if keyboard => {
+            TitleCmd::Sort if keyboard => {
                 self.toggle_sort_options_by_key(window, cx);
             }
-            TitleCmd::Sort | TitleCmd::GroupBy => {
+            TitleCmd::Sort => {
                 self.toggle_sort_options(cx);
                 self.flyout_return("sort-options", window, cx);
             }
@@ -865,7 +865,7 @@ impl Explorer {
             TitleCmd::Paste => paste,
             TitleCmd::Cut | TitleCmd::Copy | TitleCmd::Delete => picked >= 1,
             TitleCmd::Rename => picked == 1,
-            TitleCmd::Sort | TitleCmd::GroupBy => self.model.is_some() && !self.search.mode,
+            TitleCmd::Sort => self.model.is_some() && !self.search.mode,
             TitleCmd::View | TitleCmd::Preview => self.model.is_some() || self.search.mode,
             TitleCmd::Sync | TitleCmd::Compare => self.pane.is_pair,
             TitleCmd::SplitRight | TitleCmd::SplitBelow => self.pane.can_split,
