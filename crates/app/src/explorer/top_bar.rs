@@ -2,9 +2,10 @@
 //!
 //! Title row: with tabs on top, back, forward and refresh on the left (with tabs on the side they
 //! sit in the sidebar's header, which lines up with this row); the command menu
-//! (`explorer/title_menu.rs`) at the left of this row; the search box on the right, just before
-//! the progress ring and the window buttons. It belongs to the window, not to a pane: the active
-//! pane draws it with its own search box, so each pane keeps its own query, switching panes swaps
+//! (`explorer/title_menu.rs`) at the left of this row; the search box on the right, with the
+//! split pair fixed just after it, before the progress ring and the window buttons. It
+//! belongs to the window, not to a pane: the active pane draws it with its own search box,
+//! so each pane keeps its own query, switching panes swaps
 //! the query shown, and splitting the tab doesn't move anything.
 //! - The search box rests at about [`SEARCH_SHARE`] of the row, aligned to the right. Long text
 //!   grows it leftward into the row's empty space, never over the menu or the window buttons.
@@ -483,18 +484,21 @@ impl Explorer {
             px(0.)
         };
         let admin = cx.has_global::<AdminAlone>();
-        let chrome = if gear.is_some() {
-            right_chrome(op) + if admin { theme::h_ctl() } else { px(0.) }
-        } else {
-            // The gear and window buttons are over the bookmarks tree: what follows the search
-            // here is the operation button, the shield and the drag gap before that segment.
-            let op_room = if op > px(0.) {
-                theme::s_8() + op
+        // The split pair fixed right of the search box: its gap, two buttons, their gap.
+        let split_w = theme::s_8() + theme::h_ctl() * 2. + theme::s_4();
+        let chrome = split_w
+            + if gear.is_some() {
+                right_chrome(op) + if admin { theme::h_ctl() } else { px(0.) }
             } else {
-                px(0.)
+                // The gear and window buttons are over the bookmarks tree: what follows the search
+                // here is the operation button, the shield and the drag gap before that segment.
+                let op_room = if op > px(0.) {
+                    theme::s_8() + op
+                } else {
+                    px(0.)
+                };
+                op_room + if admin { theme::h_ctl() } else { px(0.) } + theme::s_8()
             };
-            op_room + if admin { theme::h_ctl() } else { px(0.) } + theme::s_8()
-        };
         let rest = (row_w * SEARCH_SHARE).clamp(search_rest_min(), search_rest_max());
         let items = super::title_menu::current_items(cx);
         let plan = super::title_menu::title_plan(
@@ -564,7 +568,8 @@ impl Explorer {
                     .then(|| crate::workspace::update_page::sidebar_badge(cx))
                     .flatten(),
             )
-            .child(self.render_search(state, width, window, cx));
+            .child(self.render_search(state, width, window, cx))
+            .child(self.render_split_buttons(window, cx));
         if let Some(op) = self.render_op_center(window, cx) {
             let cell = Rc::clone(&self.title_menu.op_width);
             bar = bar

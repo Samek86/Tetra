@@ -301,8 +301,6 @@ impl TitleCmd {
             "sync" => Self::Sync,
             "compare" => Self::Compare,
             "preview" => Self::Preview,
-            "split_right" => Self::SplitRight,
-            "split_below" => Self::SplitBelow,
             "copy_path" => Self::CopyPath,
             "properties" => Self::Properties,
             "terminal" => Self::Terminal,
@@ -341,7 +339,7 @@ impl TitleItem {
 pub(crate) fn default_items() -> Vec<TitleItem> {
     use TitleCmd::{
         Copy, CopyPath, Cut, Delete, FolderTree, NewFile, NewFolder, Paste, Preview, Rename, Sort,
-        SplitBelow, SplitRight, Terminal, View,
+        Terminal, View,
     };
     use TitleItem::{Cmd, Separator};
     vec![
@@ -360,9 +358,6 @@ pub(crate) fn default_items() -> Vec<TitleItem> {
         Cmd(View),
         Cmd(FolderTree),
         Cmd(Preview),
-        Separator,
-        Cmd(SplitRight),
-        Cmd(SplitBelow),
     ]
 }
 
@@ -503,9 +498,9 @@ pub(crate) fn insert_sep(items: &mut Vec<TitleItem>, at: usize) {
 }
 
 /// The old pane bar (`pane_bar_order` resolved into its two segments, and `pane_bar_hidden`)
-/// becomes the title menu. `peer` and `open` are dropped. `split` becomes the two split
-/// buttons. Hidden keys stay off. The result is what to store (empty when it is the built-in
-/// row).
+/// becomes the title menu. `peer`, `open` and `split` are dropped: the split buttons are
+/// fixed beside the search box, not toolbar items. Hidden keys stay off. The result is what
+/// to store (empty when it is the built-in row).
 pub(crate) fn migrate_pane_bar(
     actions: &[String],
     tools: &[String],
@@ -527,14 +522,7 @@ pub(crate) fn migrate_pane_bar(
 }
 
 fn push_old(items: &mut Vec<TitleItem>, key: &str, hidden: bool) {
-    if key == "peer" || key == "open" {
-        return;
-    }
-    if key == "split" {
-        if !hidden {
-            items.push(TitleItem::Cmd(TitleCmd::SplitRight));
-            items.push(TitleItem::Cmd(TitleCmd::SplitBelow));
-        }
+    if key == "peer" || key == "open" || key == "split" {
         return;
     }
     let Some(cmd) = TitleCmd::parse(key) else {
@@ -581,9 +569,6 @@ mod tests {
                 "view",
                 "folder_tree",
                 "preview",
-                "|",
-                "split_right",
-                "split_below",
             ]
         );
         assert!(store_keys(&row).is_empty());
@@ -710,6 +695,24 @@ mod tests {
     }
 
     #[test]
+    fn split_is_not_a_toolbar_button() {
+        // The split pair is fixed right of the search box: stored keys from an older
+        // layout are skipped, and the palette never offers them.
+        let row = resolve(&[
+            String::from("paste"),
+            String::from("split_right"),
+            String::from("split_below"),
+        ]);
+        assert_eq!(keys(&row), ["paste"]);
+        assert!(
+            palette(&row)
+                .iter()
+                .all(|cmd| !matches!(cmd, TitleCmd::SplitRight | TitleCmd::SplitBelow)),
+            "the editor must not offer the split buttons"
+        );
+    }
+
+    #[test]
     fn a_default_button_can_be_taken_off() {
         let mut row = resolve(&[]);
         let sort = row
@@ -791,17 +794,15 @@ mod tests {
             !row.contains(&TitleItem::Cmd(TitleCmd::Sort)),
             "hidden stays off"
         );
-        assert!(row.contains(&TitleItem::Cmd(TitleCmd::SplitRight)));
-        assert!(row.contains(&TitleItem::Cmd(TitleCmd::SplitBelow)));
+        assert!(
+            !row.contains(&TitleItem::Cmd(TitleCmd::SplitRight)),
+            "the split buttons sit beside the search box, not on the toolbar"
+        );
+        assert!(!row.contains(&TitleItem::Cmd(TitleCmd::SplitBelow)));
         assert!(
             !row.contains(&TitleItem::Cmd(TitleCmd::NewFile)),
             "the old bar had no New file button"
         );
-        let right = row
-            .iter()
-            .position(|item| *item == TitleItem::Cmd(TitleCmd::SplitRight))
-            .unwrap();
-        assert_eq!(row[right + 1], TitleItem::Cmd(TitleCmd::SplitBelow));
     }
 
     #[test]

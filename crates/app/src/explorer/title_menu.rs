@@ -404,6 +404,26 @@ impl Explorer {
         row.into_any_element()
     }
 
+    /// The split pair, fixed right of the search box: not toolbar items, so the editor
+    /// never offers them and a stored layout cannot move or remove them.
+    pub(super) fn render_split_buttons(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        div()
+            .id("split-buttons")
+            .debug_selector(|| "split-buttons".to_owned())
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(theme::s_4())
+            .ml(theme::s_8())
+            .child(self.command_button(TitleCmd::SplitRight, false, false, window, cx))
+            .child(self.command_button(TitleCmd::SplitBelow, false, false, window, cx))
+            .into_any_element()
+    }
+
     fn command_button(
         &mut self,
         cmd: TitleCmd,
@@ -1047,9 +1067,9 @@ mod tests {
 
     #[test]
     fn the_full_row_is_the_groups_and_their_gaps() {
-        // 8 + (2*32+4) + 17 + (7*32+6*4) + 17 + (4*32+3*4) + 17 + (2*32+4) = 583
+        // 8 + (2*32+4) + 17 + (7*32+6*4) + 17 + (4*32+3*4) = 498
         let items = default_items();
-        assert!((menu_width(&items, items.len(), false, metrics()) - 583.).abs() < 0.01);
+        assert!((menu_width(&items, items.len(), false, metrics()) - 498.).abs() < 0.01);
     }
 
     #[test]

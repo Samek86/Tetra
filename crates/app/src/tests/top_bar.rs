@@ -745,7 +745,7 @@ fn the_folded_sort_is_in_the_menu(cx: &mut TestAppContext) {
 }
 
 /// Two panes share one menu. It stays put when the other pane is active. The built-in row
-/// carries copy path and the preview / folder-tree / split toggles; sync and compare are
+/// carries copy path and the preview / folder-tree toggles; sync and compare are
 /// palette-only now, so a pair does not bring them back.
 #[gpui::test]
 fn each_pane_folds_its_own_row(cx: &mut TestAppContext) {
@@ -761,25 +761,29 @@ fn each_pane_folds_its_own_row(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("sel-cut").is_none());
 }
 
-/// The toggles on the built-in row stay on the menu for a pair, in row order.
+/// The toggles on the built-in row stay on the menu for a pair, in row order; the split
+/// pair is fixed right of the search box, off the toolbar.
 #[gpui::test]
 fn the_folded_toggles_take_access_keys(cx: &mut TestAppContext) {
     let (ws, left, cx) = open_deep(cx, 1600.);
     split(&ws, &left, cx);
     let tree = bounds(cx, "toggle-folder-tree");
     let preview = bounds(cx, "toggle-preview");
+    let search = bounds(cx, "title-search");
     let split_right = bounds(cx, "toggle-split");
     let split_below = bounds(cx, "split-below");
     assert!(
         tree.right() <= preview.left()
-            && preview.right() <= split_right.left()
+            && preview.right() <= search.left()
+            && search.right() <= split_right.left()
             && split_right.right() <= split_below.left(),
-        "folder tree, preview, then the split pair: {tree:?} {preview:?} {split_right:?} {split_below:?}"
+        "folder tree, preview, search, then the split pair: {tree:?} {preview:?} {search:?} {split_right:?} {split_below:?}"
     );
 }
 
-/// A single pane still draws the built-in toggles; sync and compare stay off the row
-/// until they are added from the toolbar editor's palette.
+/// A single pane still draws the built-in toggles and the split pair right of the search
+/// box; sync and compare stay off the row until they are added from the toolbar editor's
+/// palette.
 #[gpui::test]
 fn the_dual_pane_toggles_fold_into_the_menu(cx: &mut TestAppContext) {
     let (_ws, _view, cx) = open_deep(cx, 1600.);

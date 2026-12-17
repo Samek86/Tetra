@@ -323,12 +323,12 @@ fn dragging_between_the_band_and_the_palette_edits_the_draft(cx: &mut TestAppCon
     assert!(stored_menu(cx).is_empty(), "still only the draft");
 
     // New folder along the band to the gap after the last button.
-    let last = cx.debug_bounds("toolbar-item-split-below").unwrap();
+    let last = cx.debug_bounds("toolbar-item-preview").unwrap();
     let end = gpui::point(last.right() - px(2.), last.center().y);
     drag_to(cx, "toolbar-item-new-folder", end);
     drop_at(cx, end);
     let moved = cx.debug_bounds("toolbar-item-new-folder").unwrap();
-    let last = cx.debug_bounds("toolbar-item-split-below").unwrap();
+    let last = cx.debug_bounds("toolbar-item-preview").unwrap();
     assert!(moved.left() > last.left(), "moved to the end of the band");
 
     click_selector(cx, "toolbar-done");
