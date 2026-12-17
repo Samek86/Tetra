@@ -2,6 +2,13 @@
 
 Gerado por `cargo xtask version` a partir dos arquivos em `.changeset/`. A versão em inglês é [CHANGELOG.md](CHANGELOG.md).
 
+## 0.2.5 (2026-12-17)
+
+### Correções
+
+- Os botões de divisão (abrir um painel à direita / abaixo) saíram da barra de ferramentas e agora ficam fixos à direita da caixa de pesquisa; não aparecem mais no editor da barra
+- Os selos do Git e do SVN agora aparecem em cada item: nomes com caracteres não ASCII (como o japonês) e itens do SVN não versionados ficavam sem o seu, e repositórios grandes perdiam os selos de sem alterações
+
 ## 0.2.4 (2026-12-17)
 
 ### Correções

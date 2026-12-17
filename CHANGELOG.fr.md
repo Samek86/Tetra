@@ -2,6 +2,13 @@
 
 Généré par `cargo xtask version` à partir des fichiers de `.changeset/`. La version anglaise est [CHANGELOG.md](CHANGELOG.md).
 
+## 0.2.5 (2026-12-17)
+
+### Corrections
+
+- Les boutons de division (ouvrir un volet à droite / en dessous) ont quitté la barre d'outils et sont désormais fixes à droite du champ de recherche ; ils n'apparaissent plus dans l'éditeur de la barre
+- Les badges Git et SVN s'affichent désormais sur chaque élément : les noms contenant des caractères non ASCII (comme le japonais) et les éléments SVN non versionnés n'avaient pas le leur, et les grands dépôts perdaient leurs badges sans modification
+
 ## 0.2.4 (2026-12-17)
 
 ### Corrections

@@ -2,6 +2,13 @@
 
 Wird von `cargo xtask version` aus den Dateien in `.changeset/` erzeugt. Die englische Fassung ist [CHANGELOG.md](CHANGELOG.md).
 
+## 0.2.5 (2026-12-17)
+
+### Fehlerbehebungen
+
+- Die Teilen-Schaltflächen (Bereich rechts / unten öffnen) sind aus der Symbolleiste verschwunden und sitzen jetzt fest rechts neben dem Suchfeld; im Symbolleisten-Editor erscheinen sie nicht mehr
+- Git- und SVN-Abzeichen erscheinen jetzt bei jedem Element: Namen mit Nicht-ASCII-Zeichen (etwa Japanisch) und nicht versionierte SVN-Elemente hatten keines, und große Repositorys verloren ihre Abzeichen für unveränderte Elemente
+
 ## 0.2.4 (2026-12-17)
 
 ### Fehlerbehebungen
