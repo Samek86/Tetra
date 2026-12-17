@@ -139,7 +139,7 @@ impl Wpd {
             result
         } else {
             abandoned.store(true, Ordering::Release);
-            Err(RemoteError::Timeout)
+            Err(RemoteError::DeviceSilent)
         }
     }
 }
@@ -261,7 +261,7 @@ impl Portable for Wpd {
                 }
                 Ok(Err(err)) => break Err(err),
                 Err(flume::RecvTimeoutError::Disconnected) => break Ok(copied),
-                Err(flume::RecvTimeoutError::Timeout) => break Err(RemoteError::Timeout),
+                Err(flume::RecvTimeoutError::Timeout) => break Err(RemoteError::DeviceSilent),
             }
         };
         if result.is_err() {
@@ -312,7 +312,7 @@ impl Portable for Wpd {
         let chunk = match heard.recv_timeout(STEP_TIMEOUT) {
             Ok(change::Said::Ready(chunk)) => chunk,
             Ok(change::Said::Done(ended)) => return ended,
-            Err(_) => return Err(WriteFailure::after(RemoteError::Timeout)),
+            Err(_) => return Err(WriteFailure::after(RemoteError::DeviceSilent)),
         };
         let mut buf = vec![0u8; chunk];
         let mut left = len;
@@ -339,7 +339,9 @@ impl Portable for Wpd {
         drop(pieces);
         match heard.recv_timeout(STEP_TIMEOUT) {
             Ok(change::Said::Done(ended)) => ended,
-            Ok(change::Said::Ready(_)) | Err(_) => Err(WriteFailure::after(RemoteError::Timeout)),
+            Ok(change::Said::Ready(_)) | Err(_) => {
+                Err(WriteFailure::after(RemoteError::DeviceSilent))
+            }
         }
     }
 

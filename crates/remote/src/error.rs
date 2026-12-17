@@ -213,6 +213,10 @@ pub enum RemoteError {
     /// The device was disconnected.
     #[error("{}", t!("remote.device_gone"))]
     DeviceGone,
+    /// The device is there but doesn't answer. It often takes plugging it in again: a phone whose
+    /// transfer was cut off answers no program until then.
+    #[error("{}", t!("remote.device_silent"))]
+    DeviceSilent,
     /// The server answered with an error of its own.
     #[error("{}", t!("remote.server", reason = .0))]
     Server(ServerReason),
@@ -266,7 +270,7 @@ impl RemoteError {
             Self::Unsupported => io::ErrorKind::Unsupported,
             Self::NoSpace => io::ErrorKind::StorageFull,
             Self::Exists => io::ErrorKind::AlreadyExists,
-            Self::Timeout => io::ErrorKind::TimedOut,
+            Self::Timeout | Self::DeviceSilent => io::ErrorKind::TimedOut,
             Self::Cancelled => io::ErrorKind::Interrupted,
             Self::Local(err) => err.kind(),
             _ => io::ErrorKind::Other,
