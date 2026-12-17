@@ -21,8 +21,8 @@ Thank you to the Arke author and contributors for building such a fast, thoughtf
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images-v11/en/dark.png">
-    <img src="docs/images-v11/en/hero.png" alt="Tetra main window, four panes" width="860">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images-v12/en/dark.png">
+    <img src="docs/images-v12/en/hero.png" alt="Tetra main window, four panes" width="860">
   </picture>
 </p>
 
@@ -36,9 +36,9 @@ One portable executable, no installer. Settings live under `%APPDATA%\Tetra`, so
 
 Split the tab into 1, 2 side by side, 2 stacked, 2×2, or 3 panes. The **→** and **↓** buttons in the title bar duplicate the active pane to the right or below, in your accent color so they are easy to find. Each pane keeps its own folder, view, and selection.
 
-<p align="center"><img src="docs/images-v11/en/hero.png" alt="Four panes in one tab" width="760"></p>
+<p align="center"><img src="docs/images-v12/en/hero.png" alt="Four panes in one tab" width="760"></p>
 
-<p align="center"><img src="docs/images-v11/en/panes.png" alt="Three-pane layout" width="760"></p>
+<p align="center"><img src="docs/images-v12/en/panes.png" alt="Three-pane layout" width="760"></p>
 
 ### 2. Favorites, like browser bookmarks — one list, three places
 
@@ -46,57 +46,57 @@ Group your folders the way you actually work — Work, Media, Design, whatever f
 
 Put the favorites bar where it suits you — across the top as chips, or as a tree down the left or right side. Switch in Settings or from the gear menu. The side tree shows Quick access, This PC, Network, and your groups; drag its edge to resize (double-click resets), and collapse groups you don't need right now. Hovering a favorite shows its full path.
 
-<p align="center"><img src="docs/images-v11/en/favorites-top.png" alt="Favorites bar across the top" width="760"></p>
+<p align="center"><img src="docs/images-v12/en/favorites-top.png" alt="Favorites bar across the top" width="760"></p>
 
-<p align="center"><img src="docs/images-v11/en/favorites-left.png" alt="Favorites tree on the left" width="760"></p>
+<p align="center"><img src="docs/images-v12/en/favorites-left.png" alt="Favorites tree on the left" width="760"></p>
 
-<p align="center"><img src="docs/images-v11/en/favorites-right.png" alt="Favorites tree on the right" width="760"></p>
+<p align="center"><img src="docs/images-v12/en/favorites-right.png" alt="Favorites tree on the right" width="760"></p>
 
 This PC comes with Desktop, Downloads, Documents, Pictures, Music, and Videos. Don't use some of them? Right-click to hide; hidden places stay dimmed in Favorites management, where a right-click brings them back.
 
 The new-tab home shows the same favorites as group sections — ungrouped items first, then each group under its name, collapsed groups as a title only. Files work as favorites too, not just folders.
 
-<p align="center"><img src="docs/images-v11/en/favorites-home.png" alt="New-tab home with favorite groups" width="760"></p>
+<p align="center"><img src="docs/images-v12/en/favorites-home.png" alt="New-tab home with favorite groups" width="760"></p>
 
 ### 3. Add to favorites with Ctrl+Alt+D
 
 Press **Ctrl+Alt+D** and a small popup asks for a name and a group, just like bookmarking a page in Chrome. Enter confirms, Esc cancels. Already a favorite? The same popup moves it to another group or removes it. (**Ctrl+D** stays Delete, as in Explorer.)
 
-<p align="center"><img src="docs/images-v11/en/favorite-popup.png" alt="Add to favorites popup" width="760"></p>
+<p align="center"><img src="docs/images-v12/en/favorite-popup.png" alt="Add to favorites popup" width="760"></p>
 
 ### 4. Vertical tabs — or horizontal
 
 Tabs run down the left edge by default, where folder names stay readable no matter how many you open. One accent-colored tab marks where you are; the rest stay quiet.
 
-<p align="center"><img src="docs/images-v11/en/photos.png" alt="Vertical tabs and photo wall" width="760"></p>
+<p align="center"><img src="docs/images-v12/en/photos.png" alt="Vertical tabs and photo wall" width="760"></p>
 
 Prefer the classic layout? Switch to horizontal tabs across the top in Settings — colors, lock, and splits work exactly the same.
 
-<p align="center"><img src="docs/images-v11/en/tabs-horizontal.png" alt="Horizontal tabs across the top" width="760"></p>
+<p align="center"><img src="docs/images-v12/en/tabs-horizontal.png" alt="Horizontal tabs across the top" width="760"></p>
 
 ### 5. Tab colors and lock
 
 Right-click a tab to give it one of eight colors, so the tabs you live in stand out at a glance. The same menu locks a tab: a locked tab stays at the top of the list, keeps its folder (opening another folder goes beside it), and is spared by Ctrl+W, Close other tabs, and Close all tabs. Colors and locks are saved with the session.
 
-<p align="center"><img src="docs/images-v11/en/tab-colors.png" alt="Colored and locked tabs" width="760"></p>
+<p align="center"><img src="docs/images-v12/en/tab-colors.png" alt="Colored and locked tabs" width="760"></p>
 
 ### 6. A folder tree that follows you
 
 Press **Ctrl+Shift+E** (or use the gear menu) to show one folder tree beside the tabs. There is only one tree, and it follows the active pane — switch panes and it re-expands to that folder. Click a folder in the tree and the active pane goes there. Off by default.
 
-<p align="center"><img src="docs/images-v11/en/tree.png" alt="Folder tree panel" width="760"></p>
+<p align="center"><img src="docs/images-v12/en/tree.png" alt="Folder tree panel" width="760"></p>
 
 ### 7. File basket
 
 Collect files from anywhere into a small always-on-top basket, then copy or move them together into any pane. Drag files onto the basket window, or add the current selection from the menu. The basket stays above other windows while you work.
 
-<p align="center"><img src="docs/images-v11/en/basket.png" alt="File basket" width="760"></p>
+<p align="center"><img src="docs/images-v12/en/basket.png" alt="File basket" width="760"></p>
 
 ### 8. Folder compare
 
 Press **Ctrl+Shift+D** to compare two folders side by side. Files are badged Newer, Older, or Only here, and the footer counts what differs so you can select and sync in one go.
 
-<p align="center"><img src="docs/images-v11/en/compare.png" alt="Folder compare" width="760"></p>
+<p align="center"><img src="docs/images-v12/en/compare.png" alt="Folder compare" width="760"></p>
 
 ### 9. Built for speed, on Arke
 
@@ -106,13 +106,13 @@ Tetra is written in Rust on top of Arke, a fast GPUI file explorer with its own 
 
 Light and dark themes with the Tetra teal accent (`#0F766E` light / `#2DD4BF` dark) — or pick your own accent color and the split buttons, selection, and highlights follow it.
 
-<p align="center"><img src="docs/images-v11/en/dark.png" alt="Dark theme" width="760"></p>
+<p align="center"><img src="docs/images-v12/en/dark.png" alt="Dark theme" width="760"></p>
 
 ### 11. Set up in seconds, in 11 languages
 
 First run asks a few things — which file manager you come from, appearance, folder opening, quick-access import — and shows what Tetra adds. Pick your language right there; the whole UI switches instantly.
 
-<p align="center"><img src="docs/images-v11/en/onboarding.png" alt="Welcome screen" width="760"></p>
+<p align="center"><img src="docs/images-v12/en/onboarding.png" alt="Welcome screen" width="760"></p>
 
 <sub>Screenshots captured from Tetra itself with a demo library.</sub>
 
