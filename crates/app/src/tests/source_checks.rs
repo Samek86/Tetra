@@ -449,6 +449,9 @@ fn code_stays_in_its_layer() {
 
 /// The controls that stay local ("file function"), each with why it isn't a component.
 const STAYS_LOCAL: &[&str] = &[
+    // The split pair fixed right of the search box: two IconButtons from the title menu's
+    // own command_button, laid out in a row.
+    "explorer/title_menu.rs render_split_buttons",
     // The title row's segment over the left favorites tree: an empty drag area, not a
     // control.
     "workspace/render.rs title_logo_segment",

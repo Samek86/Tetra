@@ -147,9 +147,13 @@ fn the_search_box_sits_centered_in_the_title_row(cx: &mut TestAppContext) {
     let search = bounds(cx, "filter-box");
     let caption = bounds(cx, "caption-lead");
     let menu = bounds(cx, "menu-new-folder");
+    // The split pair sits fixed between the search box and the window buttons.
+    let split_right = bounds(cx, "toggle-split");
+    let split_below = bounds(cx, "split-below");
     assert!(
-        near(search.right(), caption.left(), 1.),
-        "the search box sits against the window buttons: {search:?} {caption:?}"
+        near(split_right.left(), search.right() + px(8.), 1.)
+            && near(split_below.right(), caption.left(), 1.),
+        "the split pair right of the search box: {search:?} {split_right:?} {split_below:?} {caption:?}"
     );
     assert!(
         (px(140.)..=px(300.)).contains(&search.size.width),
@@ -769,7 +773,7 @@ fn the_folded_toggles_take_access_keys(cx: &mut TestAppContext) {
     split(&ws, &left, cx);
     let tree = bounds(cx, "toggle-folder-tree");
     let preview = bounds(cx, "toggle-preview");
-    let search = bounds(cx, "title-search");
+    let search = bounds(cx, "filter-box");
     let split_right = bounds(cx, "toggle-split");
     let split_below = bounds(cx, "split-below");
     assert!(
