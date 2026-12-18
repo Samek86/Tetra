@@ -2,6 +2,12 @@
 
 Generado por `cargo xtask version` a partir de los archivos de `.changeset/`. La versión en inglés es [CHANGELOG.md](CHANGELOG.md).
 
+## 0.2.8 (2026-12-18)
+
+### Correcciones
+
+- Al añadir un favorito con Ctrl+D, Escritorio, Descargas, Documentos, Imágenes, Música y Vídeos ya no se añaden solos a la barra de favoritos
+
 ## 0.2.7 (2026-12-17)
 
 ### Correcciones

@@ -2,6 +2,12 @@
 
 Wird von `cargo xtask version` aus den Dateien in `.changeset/` erzeugt. Die englische Fassung ist [CHANGELOG.md](CHANGELOG.md).
 
+## 0.2.8 (2026-12-18)
+
+### Fehlerbehebungen
+
+- Beim Hinzufügen eines Favoriten mit Strg+D werden Desktop, Downloads, Dokumente, Bilder, Musik und Videos nicht mehr von selbst zur Favoritenleiste hinzugefügt
+
 ## 0.2.7 (2026-12-17)
 
 ### Fehlerbehebungen
