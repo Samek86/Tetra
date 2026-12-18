@@ -3965,6 +3965,11 @@ impl Explorer {
         } else {
             settle_op(cx, verb, &result, &mut follow)
         };
+        if matches!(verb, "recycle.restore" | "op.recycle") {
+            // Items moved out of the bin by a paste, or into it by a delete: the Recycle Bin page
+            // lists it again (#1881).
+            crate::recycle_bin::bin_changed(cx);
+        }
         // Shelf items may have been moved or deleted.
         self.recheck_shelf(cx);
         let purge = (!follow.purge.is_empty()).then(|| {
