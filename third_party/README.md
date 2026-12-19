@@ -156,6 +156,12 @@ and `wayland` features, unchanged except for:
 Zed's wgpu renderer crate (Apache-2.0), which draws GPUI's windows on Linux, unchanged except
 for:
 
+- Atlas pages for images apart from glyphs (`src/wgpu_atlas.rs` `is_dedicated_size`,
+  `WgpuAtlasTextures::allocate` and `push_texture`, `WgpuAtlasTexture::dedicated`, `is_image`,
+  `byte_size`, `remove_where`, `texture_bytes`; the test `remove_deallocates_tile_space_for_reuse`
+  now uses tiles under 512 px): the page layout of zed-industries/zed#67659, merged upstream, as
+  under gpui-pre-windows. Its background polling to reclaim freed textures (a thread that sleeps
+  16 to 250 ms) and per-tile upload cancellation are not taken. Drop this once upstream has it.
 - Pipelines shared between windows (`src/wgpu_renderer.rs` `SharedPipelines`,
   `WgpuRendererCore::new`, `rebuild_pipelines`; `src/wgpu_context.rs` `WgpuContext::pipelines`).
   Upstream builds the bind group layouts and every pipeline again for each window, compiling
@@ -751,6 +757,53 @@ Zed's Windows platform crate (Apache-2.0), unchanged except for:
   (`window close: renderer`), and `WM_DESTROY` logs the steps' times in one line. Closing Arke's
   last window froze it, in that task, with nothing in the log to say where (#1409). Tests:
   `close_steps.rs`, `a_released_renderer_neither_resizes_nor_draws`.
+- A reader that waits for the UI thread (`src/ui_activity.rs` `wait_for_busy`, `READER_PARKED`
+  and the wake in `begin`; `src/gpui_windows.rs` export; patch `0041-ui-activity-wait`). Arke's
+  stall log used to read the mark four times a second for as long as the process ran, window
+  or not. `wait_for_busy` blocks the reader (`WaitOnAddress` on the mark) until the UI thread is
+  busy or a timeout passes. The UI thread pays a load of one flag per piece of work, and a
+  `WakeByAddressSingle` only for the first piece of work after the reader began to wait. The
+  ordering is on the reader's side: it publishes the flag and calls `FlushProcessWriteBuffers`
+  before it compares the mark, so the mark's writes need no fence of their own. `WaitOnAddress`
+  takes `Option<u32>` here, where `None` is no wait at all: forever is `Some(INFINITE)`.
+- `when_devices_ready` (`src/directx_devices.rs` `AHEAD`, `when_devices_ready`,
+  `devices_ahead_started`, `devices_ahead_ready`, `ReadyOnDrop`, in `PendingDevices::start`;
+  `src/gpui_windows.rs` export; patch `0042-devices-ready`). Runs a closure once the devices made
+  ahead exist, or when they couldn't be made, or at once when none are being made ahead (the
+  headless start, a test platform); returns whether it waits. Arke's startup reads of its
+  settings and folder views wait for the devices and no longer (`crates/app/src/startup_wait.rs`),
+  where they waited a fixed 60 ms.
+- Rendering on WARP for measuring (`src/directx_devices.rs` `get_adapter`, `warp_adapter`; patch
+  `0043-render-on-warp`). **Development aid, not a setting**: with the environment variable
+  `ARKE_RENDER_WARP` set (to anything), the device is made on Windows' software renderer
+  (`IDXGIFactory4::EnumWarpAdapter`, then the same `get_device`) instead of the first adapter that
+  works; if WARP can't be used the normal adapter loop follows. Nothing else changes: shader
+  cache, DirectComposition and device loss run as before. Notes for a run:
+  - `adapter_luid` becomes WARP's, so the video host shares its textures on WARP too (expect it
+    slower; note it separately).
+  - If DirectComposition can't be made on the WARP device, set `GPUI_DISABLE_DIRECT_COMPOSITION`
+    as well.
+  - What to look at: private bytes and working set (idle, scrolling a large folder, a photo
+    wall), the driver DLLs and threads and handles loaded (the problem report's Resources line
+    and `listdlls`), the frame interval (`ARKE_FRAME_LOG`, `--bench scroll`, whose CI table now
+    has the 90th percentile interval) and the first frame (`--bench startup`).
+  - The log says `Using WARP (ARKE_RENDER_WARP is set)` when it applies.
+- Atlas pages for images apart from glyphs (`src/directx_atlas.rs` `is_dedicated_size`,
+  `DirectXAtlasTextures::allocate` and `push_texture`, `DirectXAtlasTexture::dedicated`,
+  `is_image`, `byte_size`, `remove_where`, `texture_bytes`; `src/directx_renderer.rs`
+  `DirectXGlobalElements::new` (sampler) and `draw_range_with_texture`): zed-industries/zed#67659,
+  merged upstream; drop this once upstream has it. Upstream packed every tile of a kind into the
+  same pages, at least 1024 px each: images shared theirs with color glyphs (emoji), so an emoji
+  kept a page of dropped thumbnails, and a big picture's page took small tiles after it that kept
+  the page when the picture was dropped. Now image tiles go on pages of their own (still shared
+  between images, file icons included), a tile over 512 px on a side gets a texture of exactly its
+  size that goes with it, a packed page takes at most 16,384 tiles (the
+  allocator's ids would repeat after that), and zero or oversized tiles are refused. The sampler
+  clamps instead of wrapping, and slot 0 is unbound after each sprite batch, since a view left
+  bound holds a texture the atlas let go. `texture_bytes` says what a texture takes. Tests:
+  `test_oversized_tiles_use_dedicated_exact_size_textures`,
+  `test_tiny_tile_churn_does_not_overlap_live_tile`, and Arke's
+  `dropping_every_image_frees_its_page_but_not_the_glyph_page`.
 
 ## accesskit_windows 0.34.0
 
@@ -813,6 +866,13 @@ package by hand.
 
 Zed's GPUI (Apache-2.0), unchanged except for:
 
+- Atlas pages for images apart from glyphs (`src/platform.rs` `PlatformAtlas::remove_where` and
+  `texture_bytes`, `AtlasBackend::insert`'s `is_image` and `texture_bytes`, `AtlasState`
+  `remove_where` and `texture_bytes`, `HeadlessAtlasBackend`; test
+  `remove_where_evicts_matching_entries`): the trait half of zed-industries/zed#67659, merged
+  upstream; the atlases that use it are under gpui-pre-windows and gpui-pre-wgpu. The rest of
+  that PR (per-window image eviction with fixed byte budgets, `App::drop_image` queued for windows
+  being updated, the image viewer) is not taken. Drop this once upstream has it.
 - `src/platform.rs` `WindowParams::maximized`, set in `src/window.rs` `Window::new` when the options say
   `WindowBounds::Maximized`: tells the platform to show the window maximized from the start (see
   `WindowsWindow::new` under gpui-pre-windows). Other platforms ignore it. (#244)
