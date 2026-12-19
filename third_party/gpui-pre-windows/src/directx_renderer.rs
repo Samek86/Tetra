@@ -289,6 +289,8 @@ impl DirectXRenderer {
             "window renderer made in {:.2} ms",
             started.elapsed().as_secs_f64() * 1000.0
         );
+        // Arke: counted until it is dropped (see `live_renderers`).
+        LIVE_RENDERERS.fetch_add(1, Ordering::AcqRel);
 
         Ok(DirectXRenderer {
             hwnd,
@@ -1997,6 +1999,16 @@ impl Drop for DirectXRenderer {
             crate::last_renderer_gone();
         }
     }
+}
+
+/// Arke: window renderers made and not yet dropped. A closed window's renderer can outlive the
+/// window's close message (it goes with the last reference to the window, held by a task that
+/// runs after), so this, not the list of windows, says when the devices are no longer in use.
+static LIVE_RENDERERS: AtomicUsize = AtomicUsize::new(0);
+
+/// Arke: see [`LIVE_RENDERERS`].
+pub(crate) fn live_renderers() -> usize {
+    LIVE_RENDERERS.load(Ordering::Acquire)
 }
 
 #[inline]
