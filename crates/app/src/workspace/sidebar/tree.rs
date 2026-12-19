@@ -2,12 +2,14 @@
 //! subfolders listed on a background thread, and the tree following the current folder
 //! (#241).
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use arke_core::archive_path::{holding_file, in_archive};
 use arke_core::filetype::FileKind;
 use gpui::{
     AnimationExt, AnyElement, App, ClickEvent, Context, MouseButton, MouseDownEvent, Pixels,
@@ -254,7 +256,7 @@ impl Tree {
             Some(if rest.as_os_str().is_empty() {
                 to.to_path_buf()
             } else {
-                arke_core::remote::canonical(to.join(rest))
+                arke_core::site::canonical(to.join(rest))
             })
         };
         for paths in [&mut self.open, &mut self.fav_open, &mut self.leaf] {
@@ -590,7 +592,7 @@ impl Sidebar {
                         path,
                     ),
                     TreeIcon::Place(icon) => {
-                        crate::assets::tinted(icon, theme::icon(), theme::text_muted())
+                        crate::assets::place_visual(path, icon, theme::icon(), theme::text_muted())
                     }
                     TreeIcon::Folder => kind_icon(FileKind::Folder, theme::icon()),
                     TreeIcon::Custom(image) => gpui::img(image)
@@ -928,7 +930,8 @@ impl Sidebar {
         items: &mut Vec<AnyElement>,
         cx: &mut Context<Self>,
     ) {
-        self.render_this_pc_rows(places, current, mapped, false, items, cx);
+        let marked = current.map(marked_in_tree);
+        self.render_this_pc_rows(places, marked.as_deref(), mapped, false, items, cx);
         // The tree just opened to the current folder: scroll its row into view if needed.
         if self.reveal.replace(false)
             && let Some(ix) = self.here_row.get()
@@ -1229,6 +1232,20 @@ fn parse_tree_key(key: &str) -> Option<(bool, bool, usize, PathBuf)> {
     Some((favorite, panel, depth.parse().ok()?, PathBuf::from(path)))
 }
 
+/// The folder the tree marks while the pane shows `here`: for a place in an archive the one the
+/// archive is in. The tree has no rows for archives, as File Explorer's has: whether one has a
+/// chevron is only known once its whole index was read, so each folder expanded would read every
+/// archive in it, and a folder of downloads would show more archives than folders.
+fn marked_in_tree(here: &Path) -> Cow<'_, Path> {
+    if !in_archive(here) {
+        return Cow::Borrowed(here);
+    }
+    holding_file(here).parent().map_or_else(
+        || Cow::Borrowed(here),
+        |folder| Cow::Owned(folder.to_path_buf()),
+    )
+}
+
 /// Whether `dir` has at least one subfolder the file list would show. Stops at the first one.
 fn has_subfolder(fs: &dyn arke_core::Fs, dir: &Path, hiding: Hiding) -> bool {
     fs.read_dir(dir).is_ok_and(|iter| {
@@ -1269,7 +1286,7 @@ fn list_subfolders(
     let mut dirs: Vec<PathBuf> = entries
         .into_iter()
         .filter(|e| e.is_dir_like() && !hiding.conceals(e))
-        .map(|e| arke_core::remote::canonical(dir.join(&*e.name)))
+        .map(|e| arke_core::site::canonical(dir.join(&*e.name)))
         .take(TREE_MAX_CHILDREN)
         .collect();
     // Same case-insensitive natural order as the file list.
@@ -1364,7 +1381,10 @@ fn own_root(here: &Path) -> Option<PathBuf> {
     if arke_core::net::share_server(here).is_some() {
         return Some(here.to_path_buf());
     }
-    arke_core::remote::RemoteUrl::from_path(here).map(|url| url.with_path("/").to_path())
+    match arke_core::site::site_of(here) {
+        arke_core::site::Site::Server(url) => Some(url.with_path("/").to_path()),
+        _ => None,
+    }
 }
 
 /// `here`'s own network root and its label, when none of `roots` holds it: the folder tree
@@ -1377,7 +1397,10 @@ fn uncovered_root(here: &Path, roots: &[&Path]) -> Option<(PathBuf, String)> {
         return None;
     }
     let root = own_root(here)?;
-    let label = if arke_core::remote::is_remote(&root) {
+    let label = if matches!(
+        arke_core::site::site_of(&root),
+        arke_core::site::Site::Server(_)
+    ) {
         remote_label(&root)
     } else if arke_core::net::share_server(&root).is_some() {
         root.to_string_lossy().trim_start_matches('\\').to_owned()
@@ -1443,7 +1466,7 @@ fn follow_chain(
     let mut chain = Vec::with_capacity(below.len());
     let mut dir = root.to_path_buf();
     for name in &below {
-        chain.push(arke_core::remote::canonical(dir.clone()));
+        chain.push(arke_core::site::canonical(dir.clone()));
         dir.push(name);
     }
     (chain, network)
@@ -1639,7 +1662,7 @@ impl Workspace {
             .collect();
         let new: Vec<PathBuf> = new
             .iter()
-            .map(|n| arke_core::remote::canonical(dir.join(&**n)))
+            .map(|n| arke_core::site::canonical(dir.join(&**n)))
             .collect();
         self.tree_folders_changed(&gone, &new, cx);
     }
@@ -1730,6 +1753,7 @@ impl Workspace {
             // A page covers the folder: the tree stays as it is.
             return;
         };
+        let here = marked_in_tree(&here).into_owned();
         let places = Arc::clone(&self.active_view().read(cx).places);
         let settings = &SettingsStore::global(cx).read(cx).settings;
         let mapped = settings.is_hidden(SidebarSection::Network);
@@ -2021,6 +2045,16 @@ fn row_look() -> crate::motion::Look {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// In an archive the tree stays on the folder the archive is in.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn the_tree_marks_the_folder_an_archive_is_in() {
+        let marked = |here: &str| marked_in_tree(Path::new(here)).into_owned();
+        assert_eq!(marked(r"C:\t\docs"), Path::new(r"C:\t\docs"));
+        assert_eq!(marked("archive://C:/t/pack.zip!"), Path::new(r"C:\t"));
+        assert_eq!(marked("archive://C:/t/pack.zip!/a/b"), Path::new(r"C:\t"));
+    }
 
     fn place(path: &str, kind: PlaceKind) -> Place {
         Place {

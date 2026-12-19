@@ -41,9 +41,11 @@ mod dnd;
 // The shared drop policy: every place that takes drops asks it (through `dnd.rs`).
 pub(crate) mod drop_policy;
 pub(crate) mod elevate;
+pub(crate) mod enter;
 mod events;
 mod excel;
 mod extract_undo;
+mod facts;
 mod favorite_ops;
 mod filters;
 mod flow;
@@ -63,6 +65,7 @@ mod navigation;
 mod new_file;
 mod op_view;
 pub(crate) mod ops;
+mod packed;
 mod paste_data;
 mod path_bar;
 mod path_edit;
@@ -103,11 +106,12 @@ pub(crate) use dnd::{
     Added, DragPreview, DraggedFiles, DraggingOutside, DropPlace, Edges, FileDrag, Look,
     PendingDragOut, PendingDrop, RecycledDrag, RightDrag, ScrollAxis, ShelfDrag, TakesDrops,
     clear_drop_hover, decide_other, edge_scroller, end_list_drag, favorite_leaves_at,
-    forget_shortcuts, hovered_at, list_drag_ended, new_drop_folder, report_nothing, stop_drag,
-    told_highlight,
+    forget_shortcuts, hovered_at, in_drop_folder, list_drag_ended, new_drop_folder, report_nothing,
+    stop_drag, told_highlight,
 };
 #[cfg(test)]
 pub(crate) use dnd::{ListDragStart, decide_for_test, drop_for_test, drop_hover_for_test};
+pub(crate) use facts::fixed_by_path;
 pub(crate) use icons::IconSize;
 pub(crate) use layout::{SharedPreview, shared_preview};
 pub(crate) use menu::{app_name, open_in_file_manager_label, open_with_list, pin_is_submenu};
@@ -418,6 +422,8 @@ pub(crate) enum ErrorAction {
     /// Explorer's Continue does (#1085), then open it. `asking` while the system's permission
     /// prompt is up and the permissions change.
     GetAccess { path: PathBuf, asking: bool },
+    /// Ask for the password of the archive this is in.
+    ArchivePassword(PathBuf),
 }
 
 #[derive(Clone)]
@@ -502,6 +508,27 @@ pub(crate) enum AppEvent {
     },
     /// Open this folder in Arke (e.g. a shortcut to a folder).
     OpenFolder(PathBuf),
+    /// Archives opened in a new tab or the other pane that Arke goes into, as folders
+    /// (`explorer/enter.rs`).
+    EnterArchives {
+        folders: Vec<PathBuf>,
+        how: enter::EnterIn,
+    },
+    /// What the archive says of the folder named `folder` of the one shown, `dir`, and of its items
+    /// (`explorer/facts.rs`).
+    ArchiveFacts {
+        dir: PathBuf,
+        folder: Arc<str>,
+        generation: Gen,
+        facts: Arc<arke_core::archive_fs::FolderFacts>,
+    },
+    /// The location being opened as `generation` is the archive `path`: `folder` is where it is
+    /// gone into, `None` when a program opens it.
+    ArchiveOpens {
+        generation: Gen,
+        path: PathBuf,
+        folder: Option<PathBuf>,
+    },
     /// Where the folder shortcut just opened leads; `token` is the pane's `retry_token` when it was
     /// looked up.
     ShortcutTarget {
@@ -550,6 +577,13 @@ pub(crate) enum AppEvent {
     },
     /// The queued extraction or compression with this id was cancelled before it started.
     ArchiveJobDropped(u64),
+    /// The password of an archive that is open as a folder was given where one was missing.
+    ArchiveUnlocked,
+    /// The previewed file is in an archive, and this is its copy on the disk.
+    PreviewUnpacked {
+        generation: u64,
+        copy: PathBuf,
+    },
     Preview {
         generation: u64,
         data: preview::PreviewData,
@@ -1089,6 +1123,8 @@ pub(crate) struct Explorer {
     details: details::DetailsView,
     /// Picture sizes of the Dimensions column and of a sort by it (`dimensions.rs` keeps them).
     dimensions: dimensions::Dimensions,
+    /// What an archive says of the items shown (packed sizes, what needs the password).
+    facts: facts::Facts,
     /// The column view's parent column and divider drag (`columns.rs` keeps them).
     column_view: columns::ColumnView,
     /// A drop whose menu is still open (Alt, or a right drag).
@@ -1423,6 +1459,7 @@ pub(crate) fn short_path(path: &Path) -> String {
     if let Some(phone) = crate::remote_shell::phone_name(path) {
         return phone;
     }
+    let path = arke_core::path::shown(path);
     let parts: Vec<_> = path.components().collect();
     if parts.len() <= 3 {
         return path.display().to_string();
@@ -1547,6 +1584,7 @@ impl Explorer {
             localized: localized_names::LocalizedNames::default(),
             details: details::DetailsView::new(),
             dimensions: dimensions::Dimensions::default(),
+            facts: facts::Facts::default(),
             column_view: columns::ColumnView::new(),
             pending_drop: None,
             right_press: None,
@@ -1870,7 +1908,7 @@ impl Explorer {
     /// Whether `dir` is on a local disk, whatever the setting for network locations says: for
     /// what reads folders, not only files (the pictures on a folder's icon, #324).
     pub(super) fn media_is_local(&self, dir: &Path, cx: &mut Context<Self>) -> bool {
-        !arke_core::remote::is_remote(dir) && self.media.update(cx, |m, _| m.media_allowed(dir))
+        !arke_core::site::off_disk(dir) && self.media.update(cx, |m, _| m.media_allowed(dir))
     }
 
     /// Whether items in `dir` may be read for thumbnails and exe icons: yes on local disks, on
@@ -1878,8 +1916,9 @@ impl Explorer {
     /// locations only if the setting is on. Folder sizes ignore this and are never computed on
     /// network locations.
     pub(super) fn media_ok(&self, dir: &Path, cx: &mut Context<Self>) -> bool {
-        // Thumbnails and file icons would download every file from the server.
-        if arke_core::remote::is_remote(dir) {
+        // Thumbnails and file icons would download every file from the server, or unpack every one
+        // in an archive.
+        if arke_core::site::off_disk(dir) {
             return false;
         }
         let network = self.display.network_thumbnails;
@@ -1888,13 +1927,13 @@ impl Explorer {
         })
     }
 
-    /// Whether `dir` is left unread: a server (never read, whatever the setting: it would download
-    /// every picture), or a network location while "Thumbnails on network locations" is off. Its
-    /// pictures will never get a thumbnail, so a view that leaves a blank tile for a picture
-    /// still to load shows the type's icon and the name instead. Not for a drive that isn't
-    /// probed yet (a local disk is one for a moment: its pictures are loading).
+    /// Whether `dir` is left unread: a server or an archive (never read, whatever the setting: it
+    /// would download or unpack every picture), or a network location while "Thumbnails on network
+    /// locations" is off. Its pictures will never get a thumbnail, so a view that leaves a blank
+    /// tile for a picture still to load shows the type's icon and the name instead. Not for a
+    /// drive that isn't probed yet (a local disk is one for a moment: its pictures are loading).
     pub(super) fn network_unread(&self, dir: &Path, cx: &mut Context<Self>) -> bool {
-        arke_core::remote::is_remote(dir)
+        arke_core::site::off_disk(dir)
             || (!self.display.network_thumbnails
                 && self.media.update(cx, |m, _| m.known_remote(dir)))
     }

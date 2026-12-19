@@ -744,6 +744,18 @@ menu.excel_tidy:
   fr: Remettre en A1 · 100 %…
   ko: A1 · 100% 정리…
   th: จัดให้อยู่ที่ A1 · 100%…
+menu.open_as_folder:
+  en: Open as a folder
+  zh-TW: 當成資料夾開啟
+  zh-CN: 作为文件夹打开
+  de: Als Ordner öffnen
+  es: Abrir como carpeta
+  pt-BR: Abrir como pasta
+  ja: フォルダーとして開く
+  ru: Открыть как папку
+  fr: Ouvrir comme un dossier
+  ko: 폴더로 열기
+  th: เปิดเป็นโฟลเดอร์
 menu.open_in_new_tab:
   en: Open in new tab
   zh-TW: 在新分頁開啟
@@ -1627,6 +1639,18 @@ dnd.will_ask:
   fr: Relâchez pour choisir une action
   ko: 놓으면 작업을 선택할 수 있습니다
   th: ปล่อยเพื่อเลือกการดำเนินการ
+dnd.archive_fixed:
+  en: This archive can't be changed
+  zh-TW: 無法更動這個壓縮檔
+  zh-CN: 无法更改此压缩文件
+  de: Dieses Archiv kann nicht geändert werden
+  es: Este archivo no se puede modificar
+  pt-BR: Este arquivo não pode ser alterado
+  ja: このアーカイブは変更できません
+  ru: Этот архив нельзя изменить
+  fr: Cette archive ne peut pas être modifiée
+  ko: 이 압축 파일은 변경할 수 없습니다
+  th: เปลี่ยนไฟล์บีบอัดนี้ไม่ได้
 dnd.no_target:
   en: Drag onto a folder
   zh-TW: 拖到資料夾上

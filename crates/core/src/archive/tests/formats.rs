@@ -67,11 +67,11 @@ use zip::CompressionMethod;
 
 const BODY: &[u8] = b"Arke reads this back unchanged. ";
 
-fn body() -> Vec<u8> {
+pub(super) fn body() -> Vec<u8> {
     BODY.repeat(500)
 }
 
-fn fixture(name: &str) -> PathBuf {
+pub(super) fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("src/archive/tests/fixtures")
         .join(name)
@@ -231,13 +231,13 @@ fn an_item_stops_at_the_size_the_archive_gives() {
     let cancel = AtomicBool::new(false);
     let options = opts(&cancel, &|_| {});
     let path = sb.0.join("a.bin");
+    let new = (Some(10), None, &mark::NO_MARK);
     let err = write_new_file(
         &path,
         &sb.0,
         Path::new("a.bin"),
         &[7u8; 100][..],
-        Some(10),
-        None,
+        new,
         &mut |_| {},
         &options,
     );
@@ -248,8 +248,7 @@ fn an_item_stops_at_the_size_the_archive_gives() {
         &sb.0,
         Path::new("a.bin"),
         &[7u8; 10][..],
-        Some(10),
-        None,
+        new,
         &mut |_| {},
         &options,
     );
@@ -279,13 +278,13 @@ fn extracting_stops_before_the_drive_fills() {
     };
     let big = sb.0.join("big.bin");
     let size = SPACE_CHECK_EVERY;
+    let new = (Some(size), None, &mark::NO_MARK);
     let result = write_new_file(
         &big,
         &sb.0,
         Path::new("big.bin"),
         io::repeat(1).take(size),
-        Some(size),
-        None,
+        new,
         &mut |_| {},
         &options,
     );
@@ -301,8 +300,7 @@ fn extracting_stops_before_the_drive_fills() {
             &sb.0,
             Path::new(&format!("small{i}.bin")),
             io::repeat(1).take(4 << 20),
-            None,
-            None,
+            new,
             &mut |_| {},
             &options,
         )) {
@@ -314,13 +312,13 @@ fn extracting_stops_before_the_drive_fills() {
     // Elsewhere, with room, nothing stops.
     let roomy = Sandbox::new("roomy");
     let path = roomy.0.join("a.bin");
+    let new = (Some(10), None, &mark::NO_MARK);
     let done = write_new_file(
         &path,
         &roomy.0,
         Path::new("a.bin"),
         &[1u8; 10][..],
-        Some(10),
-        None,
+        new,
         &mut |_| {},
         &options,
     );

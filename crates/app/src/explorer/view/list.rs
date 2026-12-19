@@ -9,6 +9,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Instant, SystemTime};
 
+use arke_core::archive_path::in_archive;
 use arke_core::filetype::{FileKind, file_kind, maybe_transport_stream};
 use arke_core::format::format_size;
 use arke_core::path::NameError;
@@ -298,6 +299,8 @@ impl Explorer {
             }
             // Search rows leave a folder's size blank. Sizes are worked out only for subfolders
             // of the folder on screen.
+            Col::Packed => self.packed_text(entry),
+            Col::Ratio => self.ratio_text(entry),
             Col::Size if entry.is_dir_like() => {
                 let size = match hit {
                     Some(_) => FolderSize::Unknown,
@@ -546,7 +549,7 @@ impl Explorer {
                 self.compare_mark(&entry.name),
             ))
             .children(decor.vcs_badge(ix))
-            .children(decor.cloud_badge(ix))
+            .children(decor.state_badge(ix))
     }
 
     /// A row's Name column: checkbox, tree lead, icon and name, as wide as the header's Name
@@ -969,12 +972,12 @@ impl Explorer {
     }
 
     /// What a tile says in its top-right corner: how the item compares with the other folder's,
-    /// and its cloud state.
+    /// and its cloud state or lock.
     pub(super) fn corner_marks(&self, ix: usize, entry: &Entry, decor: &Decoration) -> Option<Div> {
         let compared = super::super::compare::compare_badge(self.compare_mark(&entry.name));
-        let cloud = decor.cloud_on_tile(ix);
+        let state = decor.state_on_tile(ix);
         let vcs = decor.vcs_badge(ix);
-        (compared.is_some() || cloud.is_some() || vcs.is_some()).then(|| {
+        (compared.is_some() || state.is_some() || vcs.is_some()).then(|| {
             div()
                 .debug_selector(move || format!("corner-marks-{ix}"))
                 .absolute()
@@ -985,7 +988,7 @@ impl Explorer {
                 .gap(theme::s_4())
                 .children(compared)
                 .children(vcs)
-                .children(cloud)
+                .children(state)
         })
     }
 
@@ -1395,7 +1398,7 @@ impl Explorer {
                     .overflow_hidden()
                     .whitespace_nowrap()
                     .text_ellipsis_start()
-                    .child(failed.path.display().to_string()),
+                    .child(arke_core::path::shown_text(&failed.path)),
             )
             .child(self.failed_actions(first, has_parent, cx))
             .into_any_element()
@@ -1688,7 +1691,7 @@ impl Explorer {
                                     .child(SharedString::from(line))
                             }))
                             // At the end of the column, where Details has it.
-                            .children(decor.cloud_badge(ix).map(gpui::Styled::ml_auto)),
+                            .children(decor.state_badge(ix).map(gpui::Styled::ml_auto)),
                     ),
             )
             .when(crate::prefs::Col::Tags.shown(), |row| {
@@ -1812,6 +1815,14 @@ impl Explorer {
                         t!("list.no_shares").into_owned(),
                         None,
                     )
+                }
+                Some(model) if view_len == Some(0) && model.complete && in_archive(&model.path) => {
+                    let (title, hint) = self.empty_archive_texts();
+                    let glyph = crate::assets::folder_glyph(&model.path);
+                    let size = theme::icon_empty();
+                    let icon =
+                        crate::assets::place_visual(&model.path, glyph, size, theme::text_subtle());
+                    Self::empty_state(icon, title, hint)
                 }
                 Some(model) if view_len == Some(0) && model.complete => Self::empty_state(
                     kind_icon(FileKind::Folder, theme::icon_empty()),

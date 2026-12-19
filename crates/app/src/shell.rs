@@ -491,6 +491,12 @@ pub(crate) enum ShellError {
     /// A Windows-only feature asked for on a remote location.
     #[error("{}", t!("error.not_on_remote"))]
     NotOnRemote,
+    /// Something asked for on an item in an archive that can't be done there, or not yet.
+    #[error("{}", arke_core::archive_fs::not_available())]
+    NotInArchive,
+    /// Something didn't come out of an archive.
+    #[error(transparent)]
+    Taken(#[from] arke_core::archive_service::TakeError),
     /// Ejecting a drive failed.
     #[error("{}", eject_error_text(.0))]
     Eject(#[from] EjectError),
@@ -507,6 +513,15 @@ impl ShellError {
     /// asked for it): no PDF can be drawn, whatever the file (#1729).
     pub(crate) fn pdf_component_missing(&self) -> bool {
         matches!(self, Self::Os(e) if e.is_class_not_registered())
+    }
+
+    /// The user stopped it, or said no to a question it takes an answer to: nothing to report.
+    pub(crate) const fn is_cancelled(&self) -> bool {
+        matches!(
+            self,
+            Self::Remote(arke_remote::RemoteError::Cancelled)
+                | Self::Taken(arke_core::archive_service::TakeError::Cancelled)
+        )
     }
 }
 
@@ -1213,6 +1228,14 @@ pub(crate) trait Shell: Send + Sync + 'static {
         let _ = path;
         false
     }
+    /// Whether the system shows `path`, an archive, as a folder in its file manager, or has no
+    /// program for its type: then Arke goes into it instead of handing it over. Asked each time one
+    /// is opened (a couple of registry reads), so a program chosen meanwhile counts at once.
+    /// Background thread.
+    fn opens_as_folder(&self, path: &Path) -> bool {
+        let _ = path;
+        false
+    }
     /// Expands environment variables such as `%USERPROFILE%` and a leading `~`. Pure.
     fn expand_env(&self, input: &str) -> String;
     /// Local time for display. Pure.
@@ -1461,6 +1484,46 @@ pub(crate) trait Shell: Send + Sync + 'static {
     ) -> Result<u32, ShellError> {
         let _ = items;
         Err(ShellError::Unsupported)
+    }
+    /// `paths` as virtual files for another program, when some of them are in an archive and none
+    /// is on the disk. Lists nothing.
+    fn archive_items(&self, paths: &[PathBuf]) -> Option<Arc<crate::remote_shell::RemoteItems>> {
+        let _ = paths;
+        None
+    }
+    /// The files `paths` as files on the disk, for what reads only those: the ones in archives are
+    /// unpacked to the download cache, all in one pass, and the others are returned as they are.
+    /// `ask`: the user may be asked for an archive's password. Background thread.
+    fn local_copies(
+        &self,
+        paths: &[PathBuf],
+        ask: bool,
+        progress: &OpProgress,
+    ) -> Result<Vec<PathBuf>, ShellError> {
+        let _ = (ask, progress);
+        Ok(paths.to_vec())
+    }
+    /// The same for folders too, with copies that go when the result is dropped. Background
+    /// thread.
+    fn staged_copies(
+        &self,
+        paths: &[PathBuf],
+        progress: &OpProgress,
+    ) -> Result<crate::remote_shell::Staged, ShellError> {
+        let _ = progress;
+        Ok(crate::remote_shell::Staged::none_needed(paths.to_vec()))
+    }
+    /// Whether the file at `path` is in an archive and takes a password nobody has given yet. Asks
+    /// nobody. Background thread.
+    fn needs_password(&self, path: &Path) -> bool {
+        let _ = path;
+        false
+    }
+    /// Has the user asked for the password the archive item `path` takes, if any. Background
+    /// thread.
+    fn unlock_archive(&self, path: &Path) -> Result<(), ShellError> {
+        let _ = path;
+        Ok(())
     }
     /// Whether the remote items [`Shell::set_clipboard_remote`] put there with sequence number
     /// `seq` are still on the clipboard (programs reading a format can move the number on).

@@ -64,11 +64,11 @@ impl Peek {
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::explorer::drop_policy::{Role, Target as DropTarget};
-use crate::explorer::{DropPlace, Explorer, TakesDrops as _, kind_icon, path_icon};
+use crate::explorer::enter::into_zip;
+use crate::explorer::{DropPlace, Explorer, TakesDrops as _, path_icon};
 use crate::settings::{SettingsStore, SidebarSection};
 use crate::shell::PlaceKind;
 use crate::theme;
-use arke_core::filetype::FileKind;
 
 /// Side of a rail button.
 const BUTTON: f32 = 36.;
@@ -1003,7 +1003,12 @@ impl Sidebar {
         for (ix, (path, label, file, kind)) in pinned.into_iter().enumerate() {
             if file {
                 // A file (#348): its type's icon; a click opens it (`open_clicked`), and nothing
-                // is dropped into it.
+                // is dropped into it, but into a zip (#1490).
+                let zip = into_zip(&path).map(|zip| {
+                    let tab = Workspace::tab_target(&self.workspace);
+                    DropPlace::folder(zip, Role::FavoriteZip, tab)
+                        .key(format!("rail-zip:{}", path.display()))
+                });
                 out.push(
                     rail_button(
                         ("rail-pin", ix),
@@ -1011,6 +1016,7 @@ impl Sidebar {
                         &label,
                         false,
                     )
+                    .when_some(zip, crate::explorer::TakesDrops::drop_target)
                     .on_click(self.on_window(move |this, e: &ClickEvent, window, cx| {
                         this.open_clicked(path.clone(), e.modifiers(), window, cx);
                     }))
@@ -1044,10 +1050,13 @@ impl Sidebar {
                         Some(icon),
                     )
                 }
-                (None, None) => (
-                    kind_icon(FileKind::Folder, theme::icon()),
-                    Some(Icon::Folder),
-                ),
+                (None, None) => {
+                    let icon = crate::assets::folder_glyph(&path);
+                    (
+                        crate::assets::place_visual(&path, icon, theme::icon(), color),
+                        Some(icon),
+                    )
+                }
             };
             // Named by what it shows (`None`: the folder's own picture), for the tests (#1400).
             let glyph = div()

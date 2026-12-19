@@ -37,7 +37,10 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use arke_core::archive_path::in_archive;
+use arke_core::archive_service::fixed_by_name;
 use arke_core::filetype::{FileKind, MAX_THUMBNAIL_SOURCE, can_thumbnail, wants_system_icon};
+use arke_core::site::{Site, off_disk, site_of};
 use arke_core::thumbs::{THUMBNAIL_SIZE, Thumbnail, decode_thumbnail};
 use gpui::{
     AnyElement, App, Bounds, Context, DispatchPhase, DragMoveEvent, Entity, ExternalPaths,
@@ -60,7 +63,7 @@ mod writable;
 use crate::recycle_bin::RecycleBin;
 use crate::shell::{DragImage, DragImageRequest, RecycledItem};
 use crate::theme::{self, UiFont as _};
-pub(crate) use hold::{hold_temp_drop, in_temp_folder, new_drop_folder, settle};
+pub(crate) use hold::{hold_temp_drop, in_drop_folder, in_temp_folder, new_drop_folder, settle};
 pub(crate) use shortcut::forget as forget_shortcuts;
 use shortcut::{Lead, is_shortcut};
 
@@ -263,6 +266,9 @@ pub(crate) struct PendingDragOut {
     pub(crate) paths: Vec<PathBuf>,
     /// Remote items, handed over as virtual files (#529), listed already.
     pub(crate) remote: Option<Arc<crate::remote_shell::RemoteItems>>,
+    /// One of them whose archive needs its password first: another program couldn't ask for it,
+    /// so the drag stays in Arke.
+    pub(crate) locked: Option<PathBuf>,
     /// Image that follows the cursor, once the background job finishes.
     pub(crate) image: Option<DragImage>,
     /// Dragged from the shelf, which only holds its items: they go out as copies or shortcuts,
@@ -471,7 +477,7 @@ impl DragPreview {
         let count = paths.len();
         let first = paths.first().cloned();
         let shelf = dragged.shelf.is_some();
-        if paths.iter().any(|p| arke_core::remote::is_remote(p)) {
+        if paths.iter().any(|p| off_disk(p)) {
             if let Some(source) = dragged.source.upgrade() {
                 Self::stage_remote(paths, id, shelf, &source.read(cx).services.clone(), cx);
             }
@@ -479,6 +485,7 @@ impl DragPreview {
             cx.set_global(PendingDragOut {
                 paths,
                 remote: None,
+                locked: None,
                 image: None,
                 shelf,
                 recycled: None,
@@ -531,6 +538,7 @@ impl DragPreview {
         cx.set_global(PendingDragOut {
             paths: Vec::new(),
             remote: None,
+            locked: None,
             image: None,
             shelf: false,
             recycled: Some(RecycledOut {
@@ -598,27 +606,28 @@ impl DragPreview {
         services: &super::Services,
         cx: &mut App,
     ) {
-        if !paths.iter().all(|p| arke_core::remote::is_remote(p)) {
-            // Local and remote items in one drag: only Arke takes them.
+        let items = if paths.iter().all(|p| arke_core::remote::is_remote(p)) {
+            let remotes = Arc::clone(&services.remotes);
+            crate::remote_shell::RemoteItems::new(remotes, paths.clone(), false)
+        } else if let Some(items) = services.shell.archive_items(&paths) {
+            items
+        } else {
+            // Items on the disk and others in one drag: only Arke takes them.
             return;
-        }
+        };
         let (tx, rx) = flume::bounded(1);
-        let items = crate::remote_shell::RemoteItems::new(
-            Arc::clone(&services.remotes),
-            paths.clone(),
-            false,
-        );
         let listed = Arc::clone(&items);
         spawn_thread("drag-list", move || {
-            let _ = tx.send(listed.listing().map(|_| ()));
+            let _ = tx.send(listed.listing().map(|_| listed.locked().cloned()));
         });
         cx.spawn(async move |cx| {
             let listed = rx.recv_async().await;
             cx.update(|cx| match listed {
-                Ok(Ok(())) if cx.has_active_drag() && DRAG_ID.load(Ordering::Relaxed) == id => {
+                Ok(Ok(locked)) if cx.has_active_drag() && DRAG_ID.load(Ordering::Relaxed) == id => {
                     cx.set_global(PendingDragOut {
                         paths,
                         remote: Some(items),
+                        locked,
                         image: None,
                         shelf,
                         recycled: None,
@@ -745,10 +754,7 @@ impl DragPreview {
                 if label == Label::OpenWith {
                     return program_name(dest);
                 }
-                dest.file_name().map_or_else(
-                    || dest.display().to_string(),
-                    |n| n.to_string_lossy().into_owned(),
-                )
+                arke_core::path::shown_name(dest)
             });
             t!(key, dest = name).into_owned()
         } else {
@@ -970,10 +976,14 @@ impl Render for DragPreview {
 }
 
 /// Volume or share root: the first path component, lowercased. Each server and each phone is a
-/// volume of its own (its origin). Without drive letters, the mount point the path is on.
+/// volume of its own (its origin), and so is each archive: what is dragged out of one is copied
+/// unless asked otherwise. Without drive letters, the mount point the path is on.
 pub(crate) fn volume(path: &Path) -> Option<String> {
-    if let Some(url) = arke_core::remote::RemoteUrl::from_path(path) {
-        return Some(url.origin());
+    match site_of(path) {
+        Site::Server(url) => return Some(url.origin()),
+        Site::Archive(place) => return Some(arke_core::path::key(&place.archive())),
+        Site::Unknown => return None,
+        Site::Disk => {}
     }
     match path.components().next()? {
         Component::Prefix(p) => Some(p.as_os_str().to_string_lossy().to_ascii_lowercase()),
@@ -995,12 +1005,12 @@ pub(crate) fn common_volume(paths: &[PathBuf]) -> Option<String> {
 
 /// What kind of place the folder at `path` is, for the drop policy.
 pub(crate) fn dest_kind(path: &Path) -> DestKind {
-    if let Some(url) = arke_core::remote::RemoteUrl::from_path(path) {
-        return if url.scheme.is_mtp() {
-            DestKind::Phone
-        } else {
-            DestKind::Remote
-        };
+    match site_of(path) {
+        Site::Server(url) if url.scheme.is_mtp() => return DestKind::Phone,
+        Site::Server(_) => return DestKind::Remote,
+        Site::Archive(place) if fixed_by_name(&place).is_none() => return DestKind::Archive,
+        Site::Archive(_) | Site::Unknown => return DestKind::FixedArchive,
+        Site::Disk => {}
     }
     match path.components().next() {
         Some(Component::Prefix(p))
@@ -1024,9 +1034,13 @@ pub(crate) fn already_in(sources: &[PathBuf], dest: &Path) -> bool {
     !sources.is_empty() && sources.iter().all(|p| p.parent() == Some(dest))
 }
 
-/// Whether `dest` is one of `sources` or inside one: nothing can go there.
+/// Whether `dest` is one of `sources` or inside one (a folder in an archive is in the archive
+/// file, too): nothing can go there.
 fn into_itself(sources: &[PathBuf], dest: &Path) -> bool {
-    sources.iter().any(|p| dest.starts_with(p))
+    let inside = in_archive(dest);
+    sources
+        .iter()
+        .any(|p| dest.starts_with(p) || (inside && arke_core::path::is_within(dest, p)))
 }
 
 /// Whether an item named `name` (not a folder) opens files dropped on it, as File Explorer has
@@ -1178,13 +1192,20 @@ impl FileDrag {
             let all = dragged.folders(cx).is_some();
             (Source::Files, paths, volume, folders(all))
         };
+        // Out of an archive that can't be changed, items are only copied. (They come from one
+        // folder; on the shelf others may be among them, which the move then says.)
+        let fixed = |path: &PathBuf| super::facts::fixed_by_path(path).is_some();
+        let allowed = Allowed {
+            moves: !paths.first().is_some_and(fixed),
+            ..Allowed::ALL
+        };
         Some(Self {
             source,
             paths,
             volume,
             folders,
             in_temp: false,
-            allowed: Allowed::ALL,
+            allowed,
             recycled: None,
             waited: None,
         })
@@ -1285,9 +1306,12 @@ impl FileDrag {
     /// whether the dragged items are all in `dest` already ([`Dest::here`]).
     fn useful(&self, target: Target, dest: &Path) -> (bool, bool) {
         if target == Target::Program {
-            // A program opens files on disk, and not itself.
+            // A program opens files on disk, or copies of ones in an archive, and not itself. One
+            // in an archive isn't started.
+            let opens = |p: &PathBuf| !off_disk(p) || in_archive(p);
             let useful = !self.paths.is_empty()
-                && !self.paths.iter().any(|p| arke_core::remote::is_remote(p))
+                && self.paths.iter().all(opens)
+                && !in_archive(dest)
                 && !into_itself(&self.paths, dest);
             return (useful, false);
         }
@@ -2777,6 +2801,9 @@ impl Explorer {
         let tx = self.events_tx.clone();
         spawn_thread("drop-on-program", move || {
             if let Err(error) = shell.run_with_files(&program, &files) {
+                if error.is_cancelled() {
+                    return;
+                }
                 log::warn!("starting {} with dropped files: {error}", program.display());
                 let name = program_name(&program);
                 let _ = tx.send(super::AppEvent::Notice(Err(t!(
@@ -2886,6 +2913,11 @@ mod tests {
             volume(Path::new("sftp://u@h/a")),
             volume(Path::new("sftp://u@other/a"))
         );
+        // An archive is one too, apart from the drive it is on.
+        let inside = volume(Path::new("archive://C:/t/pack.zip!/a"));
+        assert_eq!(volume(Path::new("archive://c:/t/pack.zip!/b/c")), inside);
+        assert_ne!(volume(Path::new("archive://C:/t/other.zip!/a")), inside);
+        assert_ne!(volume(Path::new(r"C:\t")), inside);
     }
 
     #[test]
@@ -2928,6 +2960,17 @@ mod tests {
             dest_kind(Path::new("mtp://phone/Internal")),
             DestKind::Phone
         );
+        assert_eq!(
+            dest_kind(Path::new("archive://C:/t/pack.zip!/photos")),
+            DestKind::Archive
+        );
+        for fixed in [
+            "archive://C:/t/pack.7z!/photos",
+            "archive://C:/t/pack.zip.001!",
+            "archive://archive://C:/t/pack.zip!/in.zip!",
+        ] {
+            assert_eq!(dest_kind(Path::new(fixed)), DestKind::FixedArchive);
+        }
     }
 
     #[test]
@@ -2996,6 +3039,7 @@ mod tests {
             PendingDragOut {
                 paths: Vec::new(),
                 remote: None,
+                locked: None,
                 image: None,
                 shelf,
                 recycled: None,

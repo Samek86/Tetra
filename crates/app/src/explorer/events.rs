@@ -122,6 +122,18 @@ impl Explorer {
                 cx.notify();
             }
             AppEvent::OpenFolder(path) => self.navigate(path, NavKind::New, cx),
+            AppEvent::EnterArchives { folders, how } => Self::enter_archives(folders, how, cx),
+            AppEvent::ArchiveFacts {
+                dir,
+                folder,
+                generation,
+                facts,
+            } => self.handle_archive_facts(&dir, &folder, generation, facts, cx),
+            AppEvent::ArchiveOpens {
+                generation,
+                path,
+                folder,
+            } => self.archive_opens(generation, path, folder, cx),
             AppEvent::ShortcutTarget { target, token } => {
                 // Not when another folder was opened while a slow server answered.
                 if self.retry_token == token {
@@ -150,15 +162,12 @@ impl Explorer {
                     self.finish_session_fallback(missing, error, found, cx);
                 }
             }
-            AppEvent::RevealPath(path) => match (path.parent(), path.file_name()) {
-                (Some(parent), Some(name)) => self.navigate_selecting(
-                    parent.to_path_buf(),
-                    NavKind::New,
-                    Some(name.to_string_lossy().into()),
-                    cx,
-                ),
+            AppEvent::RevealPath(path) => match arke_core::path::folder_and_name(&path) {
+                Some((parent, name)) => {
+                    self.navigate_selecting(parent, NavKind::New, Some(name.into()), cx);
+                }
                 // Drive root: open it directly.
-                _ => self.navigate(path, NavKind::New, cx),
+                None => self.navigate(path, NavKind::New, cx),
             },
             AppEvent::Io(event) => self.handle_io(event, cx),
             AppEvent::CloudScan { dir, version, scan } => {
@@ -250,7 +259,9 @@ impl Explorer {
                 self.handle_extract_done(job, result, folder, undo, cx);
             }
             AppEvent::ArchiveJobDropped(job) => self.handle_archive_job_dropped(job, cx),
+            AppEvent::ArchiveUnlocked => self.handle_archive_unlocked(cx),
             event @ (AppEvent::Preview { .. }
+            | AppEvent::PreviewUnpacked { .. }
             | AppEvent::PanePdfPage(_)
             | AppEvent::PreviewText { .. }
             | AppEvent::PreviewCreated { .. }
@@ -366,6 +377,9 @@ impl Explorer {
             }
             IoEvent::IsFile { generation, path } if generation == current => {
                 self.arrived_at_file(path, cx);
+            }
+            IoEvent::InArchive { generation, place } if generation == current => {
+                self.go_on_to(place, cx);
             }
             IoEvent::FolderShortcut { generation, path } if generation == current => {
                 self.arrived_at_folder_shortcut(path, cx);
@@ -589,6 +603,10 @@ impl Explorer {
                 path: path.clone(),
                 reason: error,
             });
+        } else if kind == FailKind::Declined {
+            // The user said no to the question for an archive's password: everything stays as it
+            // was, and nothing went wrong.
+            self.error = None;
         } else if kind == FailKind::Offline {
             // The reason names the server already; with the path in front as well, the toast
             // runs past its four lines and gets cut off.
@@ -600,7 +618,9 @@ impl Explorer {
         self.error_action = match kind {
             FailKind::Offline => Some(ErrorAction::Retry(path.clone())),
             FailKind::NeedsLogin => Some(ErrorAction::Login(path.clone())),
-            FailKind::Other | FailKind::Declined => None,
+            // The page in its place offers to ask again.
+            FailKind::Declined if self.failed.is_some() => Some(ErrorAction::Retry(path.clone())),
+            FailKind::Declined | FailKind::Other => None,
         };
         let offline = kind == FailKind::Offline;
         if offline && let Some(failed) = self.failed.as_mut() {
@@ -676,11 +696,9 @@ impl Explorer {
             if !missing {
                 return;
             }
-            let to = path
-                .ancestors()
-                .skip(1)
-                .find(|p| fs.stat(p).is_ok_and(|e| e.is_dir_like()))
-                .map(Path::to_path_buf);
+            let above = |path: &PathBuf| arke_core::path::folder_of(path);
+            let to = std::iter::successors(above(&path), above)
+                .find(|p| fs.stat(p).is_ok_and(|e| e.is_dir_like()));
             if let Some(to) = to {
                 let _ = tx.send(AppEvent::FolderGone { gone: path, to });
             }
@@ -817,9 +835,21 @@ impl Explorer {
     }
 
     /// The location opened was a file (a full path typed or pasted in the path bar, a command line
-    /// argument...): open it with its default app and show its folder with it selected, like
-    /// Explorer.
+    /// argument...). An archive may be one to go into.
     fn arrived_at_file(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        let refresh = self
+            .pending
+            .as_ref()
+            .is_some_and(|p| p.kind == NavKind::Refresh);
+        match super::enter::as_folder(&path) {
+            Some(folder) if !refresh => self.arrived_at_archive(path, folder),
+            _ => self.arrived_at_plain_file(path, cx),
+        }
+    }
+
+    /// The location opened was a file to open with its default app; its folder shows with it
+    /// selected, like Explorer.
+    pub(super) fn arrived_at_plain_file(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         let pending = self.pending.take();
         let kind = pending.as_ref().map_or(NavKind::New, |p| p.kind);
         if let Some(pending) = pending {
@@ -981,7 +1011,8 @@ impl Explorer {
 }
 
 /// The item in `dir` on the way to `inner`: going up or back to any ancestor selects the folder
-/// you came from, as in File Explorer (#7). Paths compare ignoring case, like Windows does.
+/// you came from, as in File Explorer (#7). Paths compare ignoring case, like Windows does. Out of
+/// an archive it is the archive file.
 fn child_toward(dir: &Path, inner: &Path) -> Option<Arc<str>> {
     if inner.parent() == Some(dir) {
         return inner
@@ -991,6 +1022,8 @@ fn child_toward(dir: &Path, inner: &Path) -> Option<Arc<str>> {
     if !arke_core::path::is_within(inner, dir) || arke_core::path::same(inner, dir) {
         return None;
     }
+    // Shown, what is in an archive is a path through the archive file.
+    let (dir, inner) = (arke_core::path::shown(dir), arke_core::path::shown(inner));
     // By names rather than text: `inner` may be spelled unlike `dir` (`/`, `\\?\`), and the
     // prefix (drive, share) is no name.
     let depth = dir

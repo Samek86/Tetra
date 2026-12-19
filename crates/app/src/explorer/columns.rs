@@ -32,6 +32,7 @@ use gpui::{
 use rust_i18n::t;
 
 use super::drop_policy::Role;
+use super::enter::{into_zip, is_zip};
 use super::view::decor::Marks;
 use super::{
     AppEvent, DragPreview, DraggedFiles, DropPlace, Explorer, Look, TakesDrops as _, ViewMode,
@@ -420,7 +421,12 @@ impl Explorer {
                     });
                 let name: Arc<str> = Arc::clone(&entry.name);
                 let parent = dir.clone();
-                let drop_to = is_dir.then(|| path.clone());
+                // Into a folder, or a zip (#1490).
+                let drop_to = if is_dir {
+                    Some(path.clone())
+                } else {
+                    is_zip(&name).then(|| into_zip(&path)).flatten()
+                };
                 // Through a shortcut, into the folder it leads to (#1786).
                 let shortcut = (!is_dir)
                     .then(|| DropPlace::shortcut(&path, Some(&dir), Self::drop_tab(cx)))

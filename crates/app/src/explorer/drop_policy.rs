@@ -19,12 +19,14 @@
 //!
 //! # Keys, on a folder
 //!
-//! - No key: a move on the same volume, a copy to another volume, to or from a server or a phone
-//!   ([`Payload::volume`], [`Dest::volume`]: a server's or a phone's volume is its origin, so a
-//!   move within one stays a move).
+//! - No key: a move on the same volume, a copy to another volume, to or from a server, a phone or
+//!   an archive ([`Payload::volume`], [`Dest::volume`]: a server's or a phone's volume is its
+//!   origin and an archive's the archive, so a move within one stays a move).
 //! - Ctrl copies, Shift moves, Ctrl+Shift makes shortcuts. Shortcuts can only be made in folders
-//!   Windows' shell has ([`DestKind::Local`], [`DestKind::Unc`]); on a server or a phone
-//!   Ctrl+Shift copies.
+//!   Windows' shell has ([`DestKind::Local`], [`DestKind::Unc`]); on a server, on a phone or in an
+//!   archive Ctrl+Shift copies.
+//! - Only a zip takes anything, or gives something away in a move. Over any other archive
+//!   ([`DestKind::FixedArchive`]) the card says it can't be changed.
 //! - Alt, or a drag with the right button, asks with Arke's own menu ([`Op::Ask`]). Its first
 //!   item (its `default`) is what the same drop would do with no key held (in the folder the
 //!   items are in already, where that is nothing, a copy: see Folders). This holds for
@@ -72,7 +74,9 @@
 //!
 //! Every place that shows a folder takes the same drags in the same way: Arke's files, the shelf's,
 //! files from another program, virtual files and shell drops. A folder doesn't take a drop into
-//! the folder the items are in already, or into one of the dragged folders ([`Dest::useful`]).
+//! the folder the items are in already, or into one of the dragged folders ([`Dest::useful`]), and
+//! one in an archive that can't be changed takes none. A zip's own icon takes them as the folder
+//! it is (#1490), also among the favorites ([`Role::FavoriteZip`]).
 //! With Alt or the right button, the folder the items are in already ([`Dest::here`]) asks
 //! with a copy first and shortcuts, and no move, as File Explorer's right drag offers "Copy
 //! here" and "Create shortcuts here" there (#667). Ctrl alone there makes a copy beside the items
@@ -367,6 +371,9 @@ pub(crate) enum Role {
     Tree { children: bool },
     /// A favorite: a tile or a pinned row.
     Favorite,
+    /// A zip among the favorites, on its row or on the rail: drops go into it as on its icon in a
+    /// list. It doesn't open under a drag, since a click may hand it to a program.
+    FavoriteZip,
     /// A folder, favorite or drive icon on the collapsed rail.
     Rail,
     /// A tab showing a folder.
@@ -397,6 +404,10 @@ pub(crate) enum DestKind {
     Remote,
     /// On a phone.
     Phone,
+    /// In a zip, the top of one included.
+    Archive,
+    /// In an archive that can't be changed: nothing goes into it, whatever is dragged.
+    FixedArchive,
 }
 
 impl DestKind {
@@ -607,6 +618,8 @@ pub(crate) enum Label {
     ReadingShortcut,
     /// Over a shortcut to a folder that is gone.
     BrokenShortcut,
+    /// Over an archive nothing can be put into.
+    FixedArchive,
     NoTarget,
 }
 
@@ -625,6 +638,7 @@ impl Label {
             Self::OpenWith => "dnd.open_with",
             Self::ReadingShortcut => "dnd.reading_shortcut",
             Self::BrokenShortcut => "error.shortcut_folder_gone",
+            Self::FixedArchive => "dnd.archive_fixed",
             Self::NoTarget => "dnd.no_target",
         }
     }
@@ -750,7 +764,7 @@ fn restore_into(input: &DropInput<'_>, role: Role) -> DropDecision {
 fn files(input: &DropInput<'_>) -> DropDecision {
     match input.target {
         Target::Folder(role) if input.source == Source::Recycled => restore_into(input, role),
-        Target::Folder(Role::Favorite) | Target::RecycleBin
+        Target::Folder(Role::Favorite | Role::FavoriteZip) | Target::RecycleBin
             if input.zone != Zone::Middle && can_pin(input) =>
         {
             add_favorite(insert_at(input.zone), input.allowed)
@@ -798,6 +812,15 @@ const fn insert_at(zone: Zone) -> Insert {
 
 fn into_folder(input: &DropInput<'_>, role: Role) -> DropDecision {
     let spring = folder_spring(role);
+    if let Some(dest) = input.dest.filter(|d| d.kind == DestKind::FixedArchive) {
+        // Over the list it starts in, a drag only looks for a place to go.
+        let label = if dest.here {
+            Label::NoTarget
+        } else {
+            Label::FixedArchive
+        };
+        return refused(Some(label), spring);
+    }
     let asks = input.keys.alt || input.button == Button::Right;
     // Ctrl alone in the folder the items are in already makes a copy beside them, as File Explorer
     // does ("a - Copy.txt"). Without a key, or with Shift, there is still nothing to do there.
@@ -900,6 +923,7 @@ fn folder_spring(role: Role) -> Option<Spring> {
         | Role::ListBackground
         | Role::Column
         | Role::Levels
+        | Role::FavoriteZip
         | Role::Crumb { current: true }
         | Role::Tab { active: true } => return None,
         Role::Tree { children: true } => SpringAction::Expand,
@@ -1093,9 +1117,9 @@ fn hand_out(input: &DropInput<'_>) -> DropDecision {
 
 fn favorite(target: Target) -> DropDecision {
     let op = match target {
-        Target::Folder(Role::Favorite) | Target::FavoritesGap | Target::RecycleBin => {
-            Op::MoveFavorite
-        }
+        Target::Folder(Role::Favorite | Role::FavoriteZip)
+        | Target::FavoritesGap
+        | Target::RecycleBin => Op::MoveFavorite,
         Target::Outside | Target::Nothing | Target::Folder(Role::ListBackground) => {
             Op::RemoveFavorite
         }
@@ -1123,7 +1147,9 @@ fn favorite(target: Target) -> DropDecision {
 fn tab(input: &DropInput<'_>, folder: bool) -> DropDecision {
     let favorites = matches!(
         input.target,
-        Target::Folder(Role::Favorite) | Target::FavoritesGap | Target::RecycleBin
+        Target::Folder(Role::Favorite | Role::FavoriteZip)
+            | Target::FavoritesGap
+            | Target::RecycleBin
     );
     if folder && favorites {
         add_favorite(insert_at(input.zone), input.allowed)
@@ -1166,6 +1192,7 @@ mod tests {
     const SHORTCUTS: &str = "dnd.menu_shortcut";
     const CHOOSE: &str = "dnd.will_ask";
     const NO_TARGET: &str = "dnd.no_target";
+    const FIXED: &str = "dnd.archive_fixed";
     const ADD_FAVORITE: &str = "sidebar.add_favorite";
     const ADD_TO_SHELF: &str = "menu.add_to_shelf";
     const RECYCLE: &str = "op.recycle";
@@ -1415,6 +1442,50 @@ mod tests {
                 "no key, to a phone: copy",
                 drag(Files, ROW).to(DestKind::Phone, "mtp://phone"),
                 takes(COPY, INTO, COPY_TO),
+            ),
+            (
+                "no key, into a zip: copy",
+                drag(Files, ROW).to(DestKind::Archive, "c:/pack.zip"),
+                takes(COPY, INTO, COPY_TO),
+            ),
+            (
+                "no key, inside a zip: move",
+                drag(Files, ROW)
+                    .on(Some("c:/pack.zip"))
+                    .to(DestKind::Archive, "c:/pack.zip"),
+                takes(MOVE, INTO, MOVE_TO),
+            ),
+            (
+                "Ctrl+Shift into a zip copies: no shortcuts there",
+                drag(Files, ROW)
+                    .ctrl()
+                    .shift()
+                    .to(DestKind::Archive, "c:/pack.zip"),
+                takes(COPY, INTO, COPY_TO),
+            ),
+            (
+                "virtual files go into a zip",
+                drag(Virtual, ROW).to(DestKind::Archive, "c:/pack.zip"),
+                takes(COPY, INTO, COPY_TO),
+            ),
+            (
+                "an archive that can't be changed takes nothing, and says so",
+                drag(Files, ROW).to(DestKind::FixedArchive, "c:/pack.7z"),
+                refuses(Some(FIXED)),
+            ),
+            (
+                "not with a menu either",
+                drag(External, ROW)
+                    .alt()
+                    .to(DestKind::FixedArchive, "c:/pack.7z"),
+                refuses(Some(FIXED)),
+            ),
+            (
+                "where a drag out of it begins, it says what to do",
+                drag(Files, folder(Role::ListBackground))
+                    .to(DestKind::FixedArchive, "c:/pack.7z")
+                    .useless(),
+                refuses(Some(NO_TARGET)),
             ),
             (
                 "Ctrl copies",
@@ -1717,6 +1788,18 @@ mod tests {
                 "a favorite's middle drops into it and opens",
                 drag(Files, FAV),
                 takes(MOVE, INTO, MOVE_TO).springs(SpringAction::Open),
+            ),
+            (
+                "a zip among the favorites takes drops and stays closed",
+                drag(Files, folder(Role::FavoriteZip)).to(DestKind::Archive, "c:/pack.zip"),
+                takes(COPY, INTO, COPY_TO),
+            ),
+            (
+                "at its edge a folder joins the favorites, as at a folder's",
+                drag(Files, folder(Role::FavoriteZip))
+                    .folders(Folders::All)
+                    .zone(Zone::EdgeAfter),
+                insert(Insert::After),
             ),
             (
                 "a rail icon opens",
@@ -2428,6 +2511,7 @@ mod tests {
             Role::Tree { children: true },
             Role::Tree { children: false },
             Role::Favorite,
+            Role::FavoriteZip,
             Role::Rail,
             Role::Tab { active: false },
             Role::Tab { active: true },
@@ -2565,6 +2649,7 @@ mod tests {
             Label::OpenWith,
             Label::ReadingShortcut,
             Label::BrokenShortcut,
+            Label::FixedArchive,
             Label::NoTarget,
         ];
         for locale in [

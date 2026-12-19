@@ -118,8 +118,26 @@ used. Feedback in [issues](https://github.com/Samek86/Tetra/issues) is welcome.
 - A drive Windows can't read (an unformatted or damaged stick) is listed like File Explorer lists
   it; opening it says why, with Try again and Format (Windows' own dialog). A card reader with no
   card in it stays hidden, as File Explorer hides empty drives by default.
+- Archives open as folders, with their own place in the path bar, tabs, history and favorites. A
+  double click goes in unless another program is the default for the type; "Open as a folder" in the
+  menu always does. `tetra.exe pack.zip`, a path through an archive, and an archive another program
+  opens as a folder (with "Open folders in Tetra" on) lead into it too. A zip shows compressed size
+  and ratio as columns, and what needs a password has a lock. Properties shows what the archive
+  says of an item, and "Extract" in the toolbar and the background menu extracts all of it.
+- Out of an archive, files open, copy, drag to folders and other programs, compress and preview
+  like any others. Programs get a copy, so changes aren't saved back. A password is asked for once,
+  when something is taken out or the archive hides its names, and kept until Tetra quits.
+- A zip can be changed like a folder: paste into it, drop files in it or on its icon (in a list or
+  among the sidebar's favorites), cut or move items out (dragged into another program they are
+  always copied, as from a server; cut and paste moves them there), rename, delete (for good, after asking), make folders and files, and undo all but a
+  deletion or a replaced file, as long as nothing else changed the zip. Tetra writes the new zip
+  beside the old one, reads it back and only then puts it in its place, so a full disk, a cancel or
+  a crash leaves the old one whole; what isn't touched is copied as it is, without compressing it
+  again. What goes into a zip with a password gets the same password. Other formats, split or
+  signed zips and archives in archives say why they can't be changed, and don't offer it.
 - Archives: preview and extract zip and 7z (password-protected ones too), tar (.gz, .xz, .bz2, .zst)
-  and RAR, compress to zip. RAR and the xz / bzip2 / zstd tars need Windows 11 (they use the
+  and RAR, compress to zip. Files out of a downloaded archive keep its mark of the web, as in
+  File Explorer, whichever way they come out. RAR and the xz / bzip2 / zstd tars need Windows 11 (they use the
   libarchive built into it; 23H2 and later reads them all). The format is told by the file's first
   bytes, the extension only when they say nothing, so a compressed tar called `.tar` opens too.
 

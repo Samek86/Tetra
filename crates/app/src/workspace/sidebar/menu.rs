@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
+use arke_core::archive_path::{in_archive, is_archive_root};
 use gpui::{
     AnimationExt, AnyElement, App, ClickEvent, Context, KeyDownEvent, MouseDownEvent,
     MouseMoveEvent, Pixels, Point, SharedString, Window, canvas, div, prelude::*, px,
@@ -19,7 +20,7 @@ use crate::assets::Icon;
 use crate::components::icon_element;
 use crate::explorer::{
     Cues, MenuCommand, MenuConfirm, MenuDismiss, MenuDown, MenuEnd, MenuHome, MenuLeft, MenuRight,
-    MenuUp, access_key_text, access_text, assign_access, glyph_for, submenu_chevron,
+    MenuUp, access_key_text, access_text, assign_access, fixed_by_path, glyph_for, submenu_chevron,
 };
 use crate::settings::{FAVORITES_MAX, Settings, SettingsStore};
 use crate::shell::{Access, Place, PlaceKind};
@@ -65,6 +66,7 @@ pub(super) const fn list_command(action: &SidebarAction) -> Option<MenuCommand> 
         A::Properties(..) => C::Properties,
         A::MoreOptions(_) => C::MoreOptions,
         A::OpenFile(_) => C::Open,
+        A::OpenAsFolder(_) => C::OpenAsFolder,
         A::RevealFile(_) => C::OpenFileLocation,
         _ => return None,
     })
@@ -177,6 +179,7 @@ pub(super) const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         | A::Properties(..)
         | A::MoreOptions(_)
         | A::OpenFile(_)
+        | A::OpenAsFolder(_)
         | A::RevealFile(_)
         | A::FavoritesAsList(false)
         | A::CloseOtherTabs(_)
@@ -253,8 +256,9 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
             return None;
         }
         // The icon buttons have the list's own letters (`explorer/menu/side.rs`), and Paste has
-        // none, as in the menu of a folder in the list.
-        A::CutItem(_)
+        // none, as in the menu of a folder in the list. Nor has "Open as a folder".
+        A::OpenAsFolder(_)
+        | A::CutItem(_)
         | A::RenameFolder(_)
         | A::DeleteFolder { .. }
         | A::PasteInto(_)
@@ -329,6 +333,7 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         | A::OpenInSplit(_)
         | A::OpenRecycleInNewTab
         | A::OpenFile(_)
+        | A::OpenAsFolder(_)
         | A::RevealFile(_)
         | A::ShelfReveal(_) => 0,
         A::TogglePin(_)
@@ -430,9 +435,12 @@ fn is_system_drive(path: &Path) -> bool {
 
 /// Whether files can go into `path`, for Paste in its menu: any folder, drive or share, also one
 /// that can't be deleted ([`is_plain_folder`]). Not a server, which only lists its shares, a phone,
-/// which Arke only reads, a disc (`is_optical` says of a drive's root, without asking the disk) or
-/// a drive's Recycle Bin.
+/// which Arke only reads, a disc (`is_optical` says of a drive's root, without asking the disk), a
+/// drive's Recycle Bin or a folder in an archive that can't be changed.
 fn takes_files(path: &Path, places: &[Place], is_optical: impl Fn(&Path) -> bool) -> bool {
+    if in_archive(path) {
+        return fixed_by_path(path).is_none();
+    }
     let phone = arke_core::remote::RemoteUrl::from_path(path).is_some_and(|u| u.scheme.is_mtp());
     let disc = || {
         places.iter().any(|p| {
@@ -452,7 +460,8 @@ fn in_recycle_bin(path: &Path) -> bool {
 /// Whether the folder `path` of the sidebar's tree can be cut, renamed and deleted from its menu.
 /// Not a drive, a server or a share of one, a place the sidebar or Windows keeps (the user's own
 /// folders such as Documents, a cloud folder, a saved location), anything on a phone, which Arke
-/// only reads, nor what is in a drive's Recycle Bin, which has its page.
+/// only reads, an archive or what is in one that can't be changed, nor what is in a drive's
+/// Recycle Bin, which has its page.
 fn is_plain_folder(path: &Path, places: &[Place], settings: &Settings) -> bool {
     use arke_core::path::key;
     // A drive's root and a share have no parent.
@@ -464,7 +473,8 @@ fn is_plain_folder(path: &Path, places: &[Place], settings: &Settings) -> bool {
     {
         return false;
     }
-    if in_recycle_bin(path) {
+    let fixed = || is_archive_root(path) || fixed_by_path(path).is_some();
+    if (in_archive(path) && fixed()) || in_recycle_bin(path) {
         return false;
     }
     let mine = key(path);
@@ -484,8 +494,14 @@ pub(in crate::workspace) fn file_menu(
     settings: &Settings,
 ) -> Vec<SidebarRow> {
     let path = path.to_path_buf();
-    let mut items = vec![
-        row(t!("menu.open"), SidebarAction::OpenFile(path.clone())),
+    let mut items = vec![row(t!("menu.open"), SidebarAction::OpenFile(path.clone()))];
+    if let Some(folder) = crate::explorer::enter::as_folder(&path) {
+        items.push(row(
+            t!("menu.open_as_folder"),
+            SidebarAction::OpenAsFolder(folder),
+        ));
+    }
+    items.extend([
         row(
             t!("menu.open_file_location"),
             SidebarAction::RevealFile(path.clone()),
@@ -498,7 +514,7 @@ pub(in crate::workspace) fn file_menu(
             },
             SidebarAction::TogglePinFile(path.clone()),
         ),
-    ];
+    ]);
     if favorite {
         items.push(row(
             t!("menu.rename"),
@@ -594,7 +610,7 @@ fn menu_detail(action: &SidebarAction) -> Option<SharedString> {
         SidebarAction::HistoryJump { loc, .. } | SidebarAction::TimelineStep { loc, .. } => loc
             .as_folder()
             .and_then(arke_core::path::parent)
-            .map(|p| p.display().to_string().into()),
+            .map(|p| arke_core::path::shown_text(&p).into()),
         _ => None,
     }
 }
@@ -768,9 +784,10 @@ impl Workspace {
             }
         }
 
-        // What the file list's menu has for a folder. An SFTP or WebDAV location is no folder
-        // Windows can open; a bare `\\server` only lists its shares (no Terminal or Properties).
-        let remote = arke_core::remote::is_remote(path);
+        // What the file list's menu has for a folder. An SFTP or WebDAV location or one in an
+        // archive is no folder Windows can open; a bare `\\server` only lists its shares (no
+        // Terminal or Properties).
+        let remote = arke_core::site::off_disk(path);
         let server = arke_core::net::bare_server(path).is_some();
         if !remote && !server {
             items.push(row(
@@ -808,7 +825,8 @@ impl Workspace {
             t!("menu.copy_path"),
             SidebarAction::CopyPath(place.clone()),
         ));
-        if !remote && !server {
+        // An archive says itself what is in it.
+        if (!remote && !server) || in_archive(path) {
             items.push(row(
                 t!("menu.properties"),
                 SidebarAction::Properties(place.clone(), true),
@@ -1991,6 +2009,8 @@ mod tests {
             "sftp://me@box/srv",
             "mtp://phone/Storage",
             "mtp://phone/Storage/DCIM",
+            "archive://D:/old/pack.zip!",
+            "archive://D:/old/pack.7z!/photos",
         ] {
             assert!(!can(path), "{path}");
         }
@@ -2001,6 +2021,7 @@ mod tests {
             r"\\nas\docs\team\old",
             r"\\wsl.localhost\Ubuntu\srv",
             "sftp://me@box/srv/old",
+            "archive://D:/old/pack.zip!/photos",
         ] {
             assert!(can(path), "{path}");
         }
@@ -2028,6 +2049,8 @@ mod tests {
             r"\\nas\docs",
             r"\\nas\docs\old",
             "sftp://me@box/srv",
+            "archive://D:/old/pack.zip!",
+            "archive://D:/old/pack.zip!/photos",
         ] {
             assert!(takes(path), "{path}");
         }
@@ -2038,6 +2061,7 @@ mod tests {
             r"C:\$Recycle.Bin",
             "mtp://phone",
             "mtp://phone/Storage/DCIM",
+            "archive://D:/old/pack.7z!/photos",
         ] {
             assert!(!takes(path), "{path}");
         }

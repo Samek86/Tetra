@@ -55,10 +55,10 @@ pub(super) fn is_shortcut(path: &Path) -> bool {
         .is_some_and(|e| e.eq_ignore_ascii_case("lnk"))
 }
 
-/// Whether where the file at `path` leads can be found out: it is a shortcut, and not one on a
-/// server or on a phone, which the system can't read there.
+/// Whether where the file at `path` leads can be found out: it is a shortcut, and one on the
+/// disk, which the system can read there (not on a server, a phone or in an archive).
 pub(super) fn is_readable(path: &Path) -> bool {
-    is_shortcut(path) && !arke_core::remote::is_remote(path)
+    is_shortcut(path) && !arke_core::site::off_disk(path)
 }
 
 /// Where the shortcut at `link` leads, as far as this drag has found out.

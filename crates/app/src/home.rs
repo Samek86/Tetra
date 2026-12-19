@@ -35,6 +35,7 @@ use arke_core::format::format_size;
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::explorer::drop_policy::Role;
+use crate::explorer::enter::{as_folder, opens_here};
 use crate::explorer::scope::Scope;
 use crate::explorer::{
     DropPlace, TakesDrops as _, kind_icon, path_icon, shown_file_name, spawn_thread,
@@ -369,7 +370,7 @@ fn card_glyph(path: &Path, icon: Icon, file: bool, size: Pixels) -> AnyElement {
             .map_or_default(|e| e.to_string_lossy().to_lowercase());
         kind_icon(kind_for_extension(&ext), size)
     } else {
-        crate::assets::tinted(icon, size, theme::text_muted())
+        crate::assets::place_visual(path, icon, size, theme::text_muted())
     }
 }
 
@@ -1031,10 +1032,28 @@ impl HomePage {
         }
     }
 
-    fn open_file(&self, path: PathBuf, cx: &mut App) {
+    /// Opens a recent file in its program, or as a folder when it is an archive Arke goes into.
+    fn open_file(&self, path: PathBuf, cx: &mut Context<Self>) {
         crate::search_history::SearchHistory::record(&path, false, cx);
         let shell = Arc::clone(&self.shell);
+        let archive = as_folder(&path);
+        let (tx, rx) = flume::bounded(1);
+        if archive.is_some() {
+            cx.spawn(async move |this, cx| {
+                // No answer: a program has it.
+                if let Ok(folder) = rx.recv_async().await {
+                    let _ = this.update(cx, |_, cx| cx.emit(HomeEvent::OpenFolder(folder)));
+                }
+            })
+            .detach();
+        }
         spawn_thread("home-open", move || {
+            if let Some(folder) = archive
+                && opens_here(&*shell, &path)
+            {
+                let _ = tx.send(folder);
+                return;
+            }
             if let Err(err) = shell.open(&path, None) {
                 log::info!("home cannot open {}: {err}", path.display());
             }
@@ -1557,7 +1576,10 @@ impl HomePage {
             (Some(root), Icon::Drive) => {
                 crate::assets::drive_icon(icon, card_icon(), theme::text_muted(), root)
             }
-            _ => crate::assets::tinted(icon, card_icon(), theme::text_muted()),
+            (Some(path), _) => {
+                crate::assets::place_visual(path, icon, card_icon(), theme::text_muted())
+            }
+            (None, _) => crate::assets::tinted(icon, card_icon(), theme::text_muted()),
         };
         let card = div()
             .id(id)

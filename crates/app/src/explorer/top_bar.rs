@@ -778,6 +778,7 @@ impl Explorer {
                     .children(path_box.as_ref().map(measure))
                     .child(path),
             )
+            .children(self.extract_button(compact, cx))
             .child(close)
             .into_any_element()
     }

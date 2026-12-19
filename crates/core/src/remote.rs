@@ -329,17 +329,10 @@ impl fmt::Display for RemoteUrl {
     }
 }
 
-/// Canonical form of a remote path; local paths come back unchanged.
-pub fn canonical(path: PathBuf) -> PathBuf {
-    match RemoteUrl::from_path(&path) {
-        Some(url) => url.to_path(),
-        None => path,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::site::canonical;
 
     fn url(s: &str) -> RemoteUrl {
         RemoteUrl::from_path(Path::new(s)).unwrap()

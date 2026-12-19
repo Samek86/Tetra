@@ -71,7 +71,7 @@ fn directory(fs: &Arc<dyn Fs>, path: &Path) -> Probe {
 }
 
 fn might_block(path: &Path) -> bool {
-    arke_core::path::is_unc(path) || arke_core::remote::is_remote(path)
+    arke_core::path::is_unc(path) || arke_core::site::off_disk(path)
 }
 
 fn probe_timeout(fs: &Arc<dyn Fs>, path: &Path) -> Probe {

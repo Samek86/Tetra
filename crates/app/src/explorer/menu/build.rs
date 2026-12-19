@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use arke_core::archive::{archive_kind, folder_name_for};
+use arke_core::path::shown_name;
 use gpui::{App, Context, MouseDownEvent, Pixels, Point, Window, point};
 use rust_i18n::t;
 
@@ -18,6 +19,7 @@ use super::{
 };
 use crate::assets::Icon;
 use crate::explorer::drop_policy::{Choice, Offers, Transfer};
+use crate::explorer::enter::as_folder;
 use crate::explorer::{Explorer, PendingDrop, ViewMode};
 use crate::settings::SettingsStore;
 
@@ -443,11 +445,14 @@ impl Explorer {
             add_cloud_items(&mut entries, kept);
         }
         let entries = as_set(entries, extended, cx);
-        let on_server = targets.first().map_or_else(
-            || self.on_remote(),
-            |(p, _)| arke_core::remote::is_remote(p),
-        );
-        let mut entries = if on_server {
+        let place = targets
+            .first()
+            .map_or_else(|| self.display_path(), |(p, _)| Some(p.as_path()));
+        let off_disk = place.is_some_and(arke_core::site::off_disk);
+        let mut entries = if place.is_some_and(arke_core::archive_path::in_archive) {
+            let fixed = place.is_some_and(|place| self.fixed_archive(place).is_some());
+            archive_menu(entries, fixed)
+        } else if off_disk {
             remote_menu(entries)
         } else {
             self.without_empty_more_options(entries, &targets)
@@ -472,8 +477,8 @@ impl Explorer {
         // Shift held, as File Explorer: the Windows menu includes commands registered to show
         // only then (#272).
         menu.extended = extended;
-        // A server's "New" has Arke's own rows only, and keeps them.
-        menu.new_list = new_list.filter(|_| !on_server);
+        // A server's "New" and a zip's have Arke's own rows only, and keep them.
+        menu.new_list = new_list.filter(|_| !off_disk);
         self.add_windows_menu(&mut menu, cx);
         menu
     }
@@ -805,6 +810,15 @@ impl Explorer {
             entries.extend([
                 item(lab("refresh", t!("menu.refresh")), KEYED, C::Refresh),
                 MenuEntry::Separator,
+            ]);
+            // In an archive: all of it, beside the archive, as File Explorer's "Extract all".
+            if let Some(archive) = self.archive_to_extract() {
+                let folder = menu_name(&folder_name_for(&shown_name(&archive)));
+                let label = t!("menu.extract_to", name = folder);
+                entries.push(item(label, None, C::ExtractAll));
+                entries.push(MenuEntry::Separator);
+            }
+            entries.extend([
                 item(lab("copy_path", t!("menu.copy_path")), None, C::CopyPath),
                 item(
                     lab("open_explorer", super::open_in_file_manager_label()),
@@ -848,6 +862,13 @@ impl Explorer {
         // One folder or several, without a file among them: what opens each on its own.
         let all_folders = targets.iter().all(|(_, dir)| *dir);
         let mut entries = vec![item(lab("open", t!("menu.open")), Some("Enter"), C::Open)];
+        // Open may hand them to a program; this always goes in.
+        if targets
+            .iter()
+            .all(|(path, dir)| !dir && as_folder(path).is_some())
+        {
+            entries.push(item(t!("menu.open_as_folder"), None, C::OpenAsFolder));
+        }
         // Every selected item has to match. A mixed selection hides the row, as Maguro does.
         if crate::excel::readonly_targets(targets).is_some() {
             entries.push(item(t!("menu.excel_readonly"), None, C::ExcelReadOnly));
@@ -1307,12 +1328,10 @@ impl Explorer {
         {
             return;
         }
-        let name = drop.dest.as_deref().map_or_default(|dest| {
-            dest.file_name().map_or_else(
-                || dest.display().to_string(),
-                |n| n.to_string_lossy().into_owned(),
-            )
-        });
+        let name = drop
+            .dest
+            .as_deref()
+            .map_or_default(arke_core::path::shown_name);
         let entry = |choice: Choice| match choice {
             Choice::Transfer(Transfer::Move) => item(
                 lab_with("drop_move", t!("dnd.menu_move", dest = name), &name),
@@ -1376,7 +1395,7 @@ fn pref_key(entry: &MenuEntry) -> Option<&'static str> {
             C::OpenInNewWindow => Some("new_window"),
             C::TogglePin => Some("pin"),
             C::OpenTerminal => Some("terminal"),
-            C::Compress | C::ExtractToFolder | C::ExtractHere => Some("archive"),
+            C::Compress | C::ExtractToFolder | C::ExtractHere | C::ExtractAll => Some("archive"),
             C::OpenWith(_) | C::OpenWithType(_) | C::ChooseApp => Some("open_with"),
             C::CopyPath => Some("copy_path"),
             C::CopyRelativePath => Some("relative_path"),
@@ -1456,21 +1475,81 @@ const fn local_only(command: &MenuCommand) -> bool {
 /// The menu for items on a server: without local-only commands and "Show more options" (the
 /// Windows menu needs local files). Arke's own submenus lose theirs too ("New" › "Shortcut").
 pub(crate) fn remote_menu(entries: Vec<MenuEntry>) -> Vec<MenuEntry> {
+    menu_without(entries, local_only)
+}
+
+/// What no archive has.
+const fn not_in_archive(command: &MenuCommand) -> bool {
+    use MenuCommand as C;
+    // Properties shows what the archive says, without asking the system; the others are given a
+    // copy on the disk.
+    let there = matches!(command, C::Properties | C::Compress | C::ChooseApp);
+    (local_only(command) && !there) || matches!(command, C::GoToLinkTarget)
+}
+
+/// What an archive that can't be changed doesn't have, either: the commands that would.
+const fn not_in_fixed_archive(command: &MenuCommand) -> bool {
+    use MenuCommand as C;
+    not_in_archive(command)
+        || matches!(
+            command,
+            C::Cut
+                | C::Paste
+                | C::Rename
+                | C::Delete
+                | C::DeleteForever
+                | C::NewFolder
+                | C::NewTextFile
+                | C::NewFolderIn
+                | C::NewFileIn
+                | C::MoveToNewFolder
+                | C::MoveToPeer
+        )
+}
+
+/// The menu for items in an archive, which is `fixed` when it can't be changed: [`remote_menu`]
+/// without what can't be done there.
+fn archive_menu(entries: Vec<MenuEntry>, fixed: bool) -> Vec<MenuEntry> {
+    let left_out = if fixed {
+        not_in_fixed_archive
+    } else {
+        not_in_archive
+    };
+    menu_without(entries, left_out)
+}
+
+/// `entries` for items Windows doesn't have: without the commands `left_out` names, in submenus
+/// and among the icon buttons too, and without the system's own menu. A submenu or a row of
+/// buttons nothing is left of goes as well.
+fn menu_without(entries: Vec<MenuEntry>, left_out: fn(&MenuCommand) -> bool) -> Vec<MenuEntry> {
     let kept = entries
         .into_iter()
         .filter_map(|mut entry| {
             match &mut entry {
-                MenuEntry::Item(item) if local_only(&item.command) => return None,
-                // A file's "Open with": its apps are this PC's.
-                MenuEntry::Submenu { shell: true, .. }
-                | MenuEntry::Submenu {
+                MenuEntry::Item(item) if left_out(&item.command) => return None,
+                MenuEntry::Submenu { shell: true, .. } => return None,
+                // A file's "Open with": its apps are this PC's, and come all or none.
+                MenuEntry::Submenu {
                     key: Some(super::open_with::OPEN_WITH),
                     ..
-                } => return None,
-                MenuEntry::Submenu { children, .. } => {
-                    *children = remote_menu(std::mem::take(children));
+                } => {
+                    if left_out(&MenuCommand::ChooseApp) {
+                        return None;
+                    }
                 }
-                MenuEntry::Item(_) | MenuEntry::Actions(_) | MenuEntry::Separator => {}
+                MenuEntry::Submenu { children, .. } => {
+                    *children = menu_without(std::mem::take(children), left_out);
+                    if children.is_empty() {
+                        return None;
+                    }
+                }
+                MenuEntry::Actions(items) => {
+                    items.retain(|item| !left_out(&item.command));
+                    if items.is_empty() {
+                        return None;
+                    }
+                }
+                MenuEntry::Item(_) | MenuEntry::Separator => {}
             }
             Some(entry)
         })

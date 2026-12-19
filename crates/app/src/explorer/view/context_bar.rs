@@ -6,11 +6,16 @@ use std::path::{Path, PathBuf};
 
 use arke_core::format::format_count;
 use arke_core::search::MAX_HITS;
-use gpui::{App, ClickEvent, Context, Pixels, SharedString, Window, div, prelude::*, svg};
+use gpui::{
+    AnyElement, App, ClickEvent, Context, Pixels, SharedString, Window, div, prelude::*, svg,
+};
 
 use super::super::DropPlace;
 use super::super::Explorer;
+use super::super::enter::{into_zip, is_zip};
 use super::super::layout;
+use super::super::toolbar::ToolbarStop as _;
+use super::Tone;
 use super::cells::lists_shares;
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
@@ -196,20 +201,57 @@ impl Explorer {
     /// The folder's item count is in the status row under the list (#528).
     /// Whether paste (the clipboard holds files) and new folder are drawn with nothing selected:
     /// a folder is loaded, not a server's share list (it takes no new items), and not searched.
-    pub(in crate::explorer) fn folder_buttons(&self) -> (bool, bool) {
-        let loaded =
-            self.model.is_some() && !lists_shares(self.current_path()) && !self.search.mode;
-        (loaded && self.can_paste_here(), loaded)
+    /// An archive that can't be changed takes nothing: the one being opened counts, as for paste,
+    /// while the folder before it is still listed (its password may be asked for meanwhile).
+    pub(crate) fn folder_buttons(&self) -> (bool, bool) {
+        let here = self.current_path();
+        let loaded = self.model.is_some() && !lists_shares(here) && !self.search.mode;
+        let fixed = self
+            .display_path()
+            .is_some_and(|opening| self.fixed_archive(opening).is_some());
+        (loaded && self.can_paste_here(), loaded && !fixed)
+    }
+
+    /// The folder listed is in an archive that can't be changed.
+    fn in_fixed_archive(&self) -> bool {
+        self.current_path()
+            .is_some_and(|here| self.fixed_archive(here).is_some())
+    }
+
+    /// "Extract" in an archive, where File Explorer has "Extract all".
+    pub(in crate::explorer) fn extract_button(
+        &self,
+        compact: bool,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        self.archive_to_extract()?;
+        let button = action_button(
+            "extract-all",
+            Icon::Zip,
+            t!("ctx.extract"),
+            Tone::Normal,
+            compact,
+            cx.listener(|this, _: &ClickEvent, _, cx| this.extract_all(cx)),
+        );
+        Some(button.into_any_element())
+    }
+
+    /// The selection's buttons in the order they move into "⋯" ([`hide_order`]): of items in an
+    /// archive that can't be changed, only the ones that leave it alone.
+    fn selection_acts(&self) -> impl Iterator<Item = Act> + use<> {
+        let fixed = self.in_fixed_archive();
+        hide_order(self.peer_target().is_some(), self.selection.len())
+            .iter()
+            .copied()
+            .filter(move |act| !fixed || !act.changes())
     }
 
     /// Whether Paste has something for this folder: files, or a picture or text to make a file of
-    /// (#675), which a remote folder can't take.
+    /// (#675), which a remote folder can't take. An archive that can't be changed takes neither.
     pub(in crate::explorer) fn can_paste_here(&self) -> bool {
-        let shell = &self.services.shell;
-        if self.on_remote() {
-            shell.clipboard_has_files()
-        } else {
-            shell.clipboard_can_paste()
+        match self.display_path() {
+            Some(dir) => self.can_paste_into(dir),
+            None => self.services.shell.clipboard_can_paste(),
         }
     }
 
@@ -217,11 +259,7 @@ impl Explorer {
     /// selection's, or paste and new folder.
     pub(in crate::explorer) fn actions_present(&self) -> Vec<Item> {
         if !self.search.mode && !self.selection.is_empty() {
-            let peer = self.peer_target().is_some();
-            let mut items: Vec<Item> = hide_order(peer, self.selection.len())
-                .iter()
-                .map(|act| act.item())
-                .collect();
+            let mut items: Vec<Item> = self.selection_acts().map(Act::item).collect();
             items.dedup();
             return items;
         }
@@ -240,18 +278,27 @@ impl Explorer {
     }
 
     /// Where a drop on item `ix` goes, and whether the item itself is that target (drawn as
-    /// one). A folder takes drops itself. A file inside a folder expanded in the list passes them
-    /// to that folder, which is where it sits (#260): dropped on the folder's own file, a file
-    /// stays put instead of moving up a level. Other files take none (the list's folder does).
-    /// Among search results only a folder found takes them; nothing else there does.
+    /// one). A folder takes drops itself, and so does a zip, into it (#1490). A file inside a
+    /// folder expanded in the list passes them to that folder, which is where it sits (#260):
+    /// dropped on the folder's own file, a file stays put instead of moving up a level. Other
+    /// files take none (the list's folder does). Among search results only a folder or a zip
+    /// found takes them; nothing else there does.
     pub(in crate::explorer) fn drop_dir(&self, ix: usize) -> Option<(PathBuf, bool)> {
         if self.search.mode {
-            return self.path_at(ix).filter(|(_, is_dir)| *is_dir);
+            let (path, is_dir) = self.path_at(ix)?;
+            let dir = if is_dir { Some(path) } else { into_zip(&path) };
+            return dir.map(|dir| (dir, true));
         }
         let model = self.model.as_ref()?;
         let entry = self.view()?.get(ix)?.clone();
         if entry.is_dir_like() {
             return Some((model.path.join(&*entry.name), true));
+        }
+        // By the name first: this is asked for each row drawn.
+        if is_zip(&entry.name)
+            && let Some(zip) = into_zip(&model.path.join(&*entry.name))
+        {
+            return Some((zip, true));
         }
         arke_core::tree::parent(&entry.name).map(|parent| (model.path.join(parent), false))
     }
@@ -350,7 +397,6 @@ impl Explorer {
     }
 }
 
-/// The other pane's folder as Copy to/Move to name it.
 /// The selection's buttons, as [`hide_order`] lists them.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Act {
@@ -375,6 +421,14 @@ impl Act {
             Self::Delete => Item::Delete,
         }
     }
+
+    /// It changes the folder the items are in.
+    const fn changes(self) -> bool {
+        match self {
+            Self::Rename | Self::Cut | Self::MoveToPeer | Self::Delete => true,
+            Self::Open | Self::Copy | Self::CopyToPeer => false,
+        }
+    }
 }
 
 /// The selection's buttons in the order they move into "⋯" as the pane row narrows (#528), the
@@ -387,4 +441,38 @@ const fn hide_order(peer: bool, count: usize) -> &'static [Act] {
         (false, 1) => &[Act::Open, Act::Rename, Act::Cut, Act::Copy, Act::Delete],
         (false, _) => &[Act::Open, Act::Cut, Act::Copy, Act::Delete],
     }
+}
+
+/// Context bar action: icon plus label.
+fn action_button(
+    id: &'static str,
+    icon: Icon,
+    label: impl std::fmt::Display,
+    tone: Tone,
+    compact: bool,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    use crate::components::{Button, ButtonVariant, IconButton, IconButtonSize};
+    // Destructive actions look like the others until pointed at (`ButtonVariant::QuietDanger`).
+    let danger = tone == Tone::Danger;
+    let label = SharedString::from(label.to_string());
+    // At half width keep only the icon and move the label to the tooltip.
+    let button = if compact {
+        IconButton::new(id, icon, label.clone())
+            .size(IconButtonSize::Medium)
+            .quiet()
+            .danger(danger)
+            .into_div()
+            .tooltip_below(label)
+    } else {
+        Button::new(id, label)
+            .icon(icon)
+            .variant(if danger {
+                ButtonVariant::QuietDanger
+            } else {
+                ButtonVariant::Quiet
+            })
+            .into_div()
+    };
+    button.toolbar_button(id, on_click)
 }

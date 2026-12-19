@@ -19,6 +19,8 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use arke_core::file_look::Look;
+use arke_core::filetype::FileKind;
 use gpui::{
     AnyElement, App, Bounds, Context, Div, Entity, Pixels, Point, ScrollHandle, SharedString,
     Subscription, Window, div, prelude::*,
@@ -27,14 +29,13 @@ use gpui::{
 use super::pindrop;
 use super::sidebar_keys::NavRow;
 use super::{Tab, Workspace};
-use crate::assets::Icon;
+use crate::assets::{Icon, archive_look};
 use crate::explorer::drop_policy::Target as DropTarget;
 use crate::explorer::{Added, DropPlace, Explorer, TakesDrops as _, kind_icon};
 use crate::redraw::Stores;
 use crate::shell::{KnownFolder, Place, PlaceKind};
 use crate::text_input::TextInput;
 use crate::theme;
-use arke_core::filetype::FileKind;
 
 use favorites::FavoriteRename;
 use tree::Tree;
@@ -244,6 +245,8 @@ pub(super) enum SidebarAction {
     /// A file (a recent file on Home): open it, go to it in its folder, copy its path, show its
     /// properties.
     OpenFile(PathBuf),
+    /// A file that is an archive: goes to this place, the top of it.
+    OpenAsFolder(PathBuf),
     RevealFile(PathBuf),
     /// Takes a recent file off Windows' recent list and off Home at once (#696).
     RemoveRecent(PathBuf),
@@ -363,6 +366,10 @@ pub(super) struct TabRow {
     pub(super) title: SharedString,
     /// How many panes the tab has. Two, three and four draw that digit beside the name.
     pub(super) panes: usize,
+    /// Which panes are on an archive opened as a folder, by pane order.
+    pub(super) archives: Vec<Option<Look>>,
+    /// The active pane, whose title and icon the tab shows.
+    pub(super) active_pane: usize,
     /// The page over the active pane, whose icon the tab shows instead of a folder's.
     pub(super) page: Option<Icon>,
     /// The icon of the active pane's folder if it is a drive or a server ([`root_icon`]);
@@ -382,6 +389,15 @@ pub(super) struct TabRow {
 }
 
 impl TabRow {
+    /// What the folder of pane `pane` is drawn as: a folder, or an archive opened as one, with the
+    /// icon its file has in the list.
+    pub(super) fn folder_icon(&self, pane: usize) -> AnyElement {
+        match self.archives.get(pane).copied().flatten() {
+            Some(look) => crate::file_icons::icon(look, theme::icon()),
+            None => kind_icon(FileKind::Folder, theme::icon()),
+        }
+    }
+
     /// The tab's name, as the drag card, the "All tabs" list, the tooltip and a screen reader
     /// give it. The pane count is drawn beside this name, not written into it.
     pub(super) fn full_title(&self) -> SharedString {
@@ -865,7 +881,8 @@ pub(super) enum SidebarEvent {
 
 impl gpui::EventEmitter<SidebarEvent> for Sidebar {}
 
-/// Display name: the folder name, or the full path for a drive root (C:\).
+/// Display name: the folder name (an archive's is its file's), or the full path for a drive root
+/// (C:\).
 pub(super) fn display_name(path: &Path) -> String {
     crate::place_names::folder_name(path)
 }
@@ -910,7 +927,7 @@ pub(crate) fn root_icon(path: &Path, places: &[Place]) -> Option<Icon> {
     if let Some(place) = listed {
         return Some(place_icon(place.kind));
     }
-    if let Some(url) = arke_core::remote::RemoteUrl::from_path(path) {
+    if let arke_core::site::Site::Server(url) = arke_core::site::site_of(path) {
         // A phone that was just unplugged is still one.
         let icon = if url.scheme.is_mtp() {
             Icon::Phone
@@ -1031,7 +1048,7 @@ impl Workspace {
                     .view
                     .read(cx)
                     .display_path()
-                    .map(|path| path.display().to_string()),
+                    .map(arke_core::path::shown_text),
             })
             .collect();
         (!lines.is_empty()).then(|| {
@@ -1085,6 +1102,12 @@ impl Workspace {
                     .and_then(Option::as_ref)
                     .map(|&(_, icon)| icon),
                 tip: Self::tip_of(tab, &pages, cx),
+                archives: tab
+                    .panes
+                    .iter()
+                    .map(|p| p.view.read(cx).display_path().and_then(archive_look))
+                    .collect(),
+                active_pane: tab.active_pane,
                 pinned: tab.pinned,
                 color: tab.color,
                 flash: self.tab_flash(ix),
@@ -1284,6 +1307,8 @@ mod tab_row_tests {
             id: 1,
             title: SharedString::from(title.to_owned()),
             panes,
+            archives: Vec::new(),
+            active_pane: 0,
             page: None,
             root: None,
             pinned,

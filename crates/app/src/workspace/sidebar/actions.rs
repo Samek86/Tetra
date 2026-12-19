@@ -122,6 +122,9 @@ impl Workspace {
             SidebarAction::SetSidebarPeek(on) => Self::set_sidebar_peek(on, cx),
             SidebarAction::Layout(layout) => self.run_layout_action(layout, window, cx),
             SidebarAction::OpenFile(path) => self.open_with_shell(path, cx),
+            SidebarAction::OpenAsFolder(folder) => {
+                self.run_home_event(&crate::home::HomeEvent::OpenFolder(folder), window, cx);
+            }
             SidebarAction::RevealFile(path) => {
                 self.run_home_event(&crate::home::HomeEvent::Reveal(path), window, cx);
             }

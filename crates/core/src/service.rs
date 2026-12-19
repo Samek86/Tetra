@@ -33,8 +33,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
+use crate::archive_path::ArchivePath;
 use crate::entry::Entry;
-use crate::fs::{Change, Fs};
+use crate::fs::{Change, ChangeEvent, DirIter, Fs, Listed, Outdated};
 use crate::model::Delta;
 use crate::net::{FailKind, NetProbe};
 use crate::sort::SortSpec;
@@ -95,6 +96,14 @@ pub enum IoEvent {
         generation: Gen,
         /// The file.
         path: PathBuf,
+    },
+    /// The path leads through an archive file, as places in archives are shown and typed
+    /// (`C:\docs\pack.zip\photos`). The UI goes to the place it means.
+    InArchive {
+        /// Request this answers.
+        generation: Gen,
+        /// The place, as Arke writes it ([`crate::archive_path`]).
+        place: PathBuf,
     },
     /// The folder is a Windows folder shortcut (`desktop.ini` + `target.lnk`). The UI resolves
     /// `target.lnk` and navigates to (or shells) its target instead.
@@ -419,8 +428,30 @@ impl Job {
         !self.is_stale() && self.fs.stat(path).is_ok_and(|e| !e.is_dir_like())
     }
 
-    /// Reports that the path is a file (unless the probe already failed it).
-    fn found_file(&self, path: PathBuf) {
+    /// What `path`, which couldn't be listed, is instead: a file (a path typed or pasted in full),
+    /// which the UI opens, or a place in an archive. An archive file written with a separator at
+    /// its end is the second.
+    fn instead_of_folder(&self, path: &Path) -> Option<IoEvent> {
+        let generation = self.generation;
+        let place = || {
+            let place = self.in_archive(path)?;
+            Some(IoEvent::InArchive { generation, place })
+        };
+        if crate::path::ends_with_separator(path)
+            && let Some(place) = place()
+        {
+            return Some(place);
+        }
+        if self.is_file(path) {
+            let path = path.to_path_buf();
+            return Some(IoEvent::IsFile { generation, path });
+        }
+        place()
+    }
+
+    /// Reports what the path is instead of a folder to list here, a file or a place in an archive
+    /// (unless the probe already failed it).
+    fn found(&self, what: IoEvent) {
         if self
             .outcome
             .compare_exchange(
@@ -431,11 +462,17 @@ impl Job {
             )
             .is_ok()
         {
-            self.send(IoEvent::IsFile {
-                generation: self.generation,
-                path,
-            });
+            self.send(what);
         }
+    }
+
+    /// The place `path` means when it leads through an archive file. Asks the disk only about
+    /// names an archive could have.
+    fn in_archive(&self, path: &Path) -> Option<PathBuf> {
+        if self.is_stale() || crate::site::off_disk(path) {
+            return None;
+        }
+        ArchivePath::find(&*self.fs, path).map(|place| place.to_path())
     }
 
     /// Network folder: sends the last contents first while probing the server, failing fast if
@@ -505,21 +542,26 @@ impl Job {
     /// Starts listing `path`: its entries, or for `\\server` its shares (there is no folder to
     /// list; the bool says so). On failure reports it (or that `path` is a file) and returns
     /// `None`.
-    fn open_listing(&self, path: &Path, network: bool) -> Option<(crate::fs::DirIter, bool)> {
+    fn open_listing(&self, path: &Path, network: bool) -> Option<(Listed, bool)> {
         let server = self.probe.as_ref().zip(crate::net::share_server(path));
-        let listed = match server {
-            Some((probe, server)) => probe.shares(server).map(|shares| -> crate::fs::DirIter {
-                Box::new(crate::net::share_entries(&shares).into_iter().map(Ok))
-            }),
-            None => self.fs.read_dir(path),
+        let listed = if let Some((probe, server)) = server {
+            probe.shares(server).map(|shares| {
+                let shares = crate::net::share_entries(&shares);
+                let entries: DirIter = Box::new(shares.into_iter().map(Ok));
+                Listed::from(entries)
+            })
+        } else {
+            let job = self.clone();
+            self.fs
+                .read_dir_until(path, Box::new(move || job.is_stale()))
         };
         match listed {
-            Ok(iter) => Some((iter, server.is_some())),
+            Ok(listed) => Some((listed, server.is_some())),
             Err(err) => {
                 let (error, kind) = crate::net::describe(&err, network);
-                // A file (a path typed or pasted in full): the UI opens it instead.
-                if kind == FailKind::Other && server.is_none() && self.is_file(path) {
-                    self.found_file(path.to_path_buf());
+                let here = kind == FailKind::Other && server.is_none();
+                if let Some(what) = here.then(|| self.instead_of_folder(path)).flatten() {
+                    self.found(what);
                 } else {
                     self.fail(path.to_path_buf(), error, kind);
                 }
@@ -571,7 +613,7 @@ impl Job {
             self.fail(path, error, kind);
             return;
         }
-        let Some((iter, shares)) = self.open_listing(&path, network) else {
+        let Some((listed, shares)) = self.open_listing(&path, network) else {
             return;
         };
         if self.is_stale() {
@@ -596,9 +638,10 @@ impl Job {
         if opts.watch {
             let job = self.clone();
             let dir = path.clone();
+            let outdated = listed.outdated;
             let _ = std::thread::Builder::new()
                 .name(format!("watch-{generation}"))
-                .spawn(move || job.watch_dir(&dir, opts.show_hidden));
+                .spawn(move || job.watch_dir(&dir, opts.show_hidden, outdated));
         }
 
         let mut markers = 0u8;
@@ -608,7 +651,7 @@ impl Job {
         let mut keyed = 0usize;
         let mut hidden_count = 0usize;
         let mut last_snapshot = start;
-        for (i, item) in iter.enumerate() {
+        for (i, item) in listed.entries.enumerate() {
             if i % 512 == 0 && self.is_stale() {
                 return;
             }
@@ -697,7 +740,11 @@ impl Job {
 
     /// Watches `dir` through the hub (see `watch_hub`). Opening the OS watch can block on a
     /// network path, so this runs on a thread of its own, which ends once the watch is open.
-    fn watch_dir(self, dir: &Path, show_hidden: bool) {
+    ///
+    /// A folder in an archive is listed from the state its file was in before this: if that is
+    /// `outdated` once the watch is open, nothing told of the change, and the folder is listed
+    /// again as if the watch had.
+    fn watch_dir(self, dir: &Path, show_hidden: bool, outdated: Option<Outdated>) {
         let Some(hub) = watch_hub::hub() else {
             return;
         };
@@ -724,6 +771,9 @@ impl Job {
         match opened {
             Ok(guard) => {
                 let _ = hub.send(watch_hub::Msg::Armed(id, guard));
+                if outdated.is_some_and(|outdated| outdated()) {
+                    let _ = hub.send(watch_hub::Msg::Event(id, ChangeEvent::Rescan));
+                }
             }
             Err(err) => {
                 log::warn!("cannot watch {}: {err}", dir.display());
@@ -1568,6 +1618,39 @@ mod tests {
             e,
             IoEvent::ListFailed { generation: g, .. } if *g == generation
         )));
+    }
+
+    /// A path through an archive file is answered with the place in the archive it means; one
+    /// through any other file, or a folder that is missing, still fails.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn paths_through_an_archive_are_reported_as_places_in_it() {
+        use crate::entry::EntryKind;
+        let file = |name| Entry::new(name, EntryKind::File, 10, None, 0);
+        let fs = FakeFs::new();
+        fs.insert_dir(r"C:\docs", vec![file("pack.zip"), file("a.txt")]);
+        let (svc, events) = service(fs);
+        // With a separator at its end the archive is asked for as a folder, too.
+        for (asked, inner) in [
+            (r"photos\x", "/photos/x"),
+            (r"photos\", "/photos"),
+            ("", ""),
+        ] {
+            let asked = format!(r"C:\docs\pack.zip\{asked}");
+            let generation = svc.navigate(PathBuf::from(asked), opts(false));
+            let place = PathBuf::from(format!("archive://C:/docs/pack.zip!{inner}"));
+            assert!(wait_for(&events, Duration::from_secs(2), |e| matches!(
+                e,
+                IoEvent::InArchive { generation: g, place: p } if *g == generation && *p == place
+            )));
+        }
+        for missing in [r"C:\docs\a.txt\photos", r"C:\docs\other.zip\photos"] {
+            let generation = svc.navigate(PathBuf::from(missing), opts(false));
+            assert!(wait_for(&events, Duration::from_secs(2), |e| matches!(
+                e,
+                IoEvent::ListFailed { generation: g, .. } if *g == generation
+            )));
+        }
     }
 
     /// `\\server` lists the server's disk shares as folders; `$` shares count as hidden.
