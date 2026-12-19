@@ -2,6 +2,75 @@
 
 Gerado por `cargo xtask version` a partir dos arquivos em `.changeset/`. A versão em inglês é [CHANGELOG.md](CHANGELOG.md).
 
+## 0.3.0 (2026-12-19)
+
+### Novos recursos
+
+- Uma pasta dentro de uma pasta agrupada não é mais agrupada por isso: o agrupamento agora pertence à pasta onde foi definido, enquanto a exibição e a classificação continuam sendo herdadas (#478)
+
+### Correções
+
+- Pesquisar texto que começa com dígitos, como `1080p`, também encontra nomes com uma letra maiúscula depois, como `1080P` (#1364)
+- Um vídeo gravado na vertical agora mostra na prévia o tamanho que você vê (1080 × 1920), não o tamanho horizontal em que está salvo
+- Os botões de minimizar, maximizar e fechar do Windows não aparecem mais sobre os do Tetra quando uma ferramenta estende a moldura para dentro da janela
+- Com "Expandir até a pasta aberta" ligado, a árvore em Este Computador abre até a pasta atual mesmo quando ela é um favorito, e o favorito continua sendo a linha marcada (#1486)
+- Pastas grandes abrem mais rápido: os arquivos são lidos em blocos maiores e listados enquanto a janela ainda está sendo criada, então uma pasta aberta de outro programa, ou ao iniciar o Tetra com ela, mostra os arquivos mais cedo
+- Os primeiros menus de contexto após uma atualização, uma reinicialização ou fechar o Tetra não demoram mais para mostrar os itens de outros programas: o que foi aprendido é mantido (#726)
+- As janelas da última sessão que voltam atrás de outra são preenchidas pelo conteúdo, sem faixa vazia à direita e embaixo (#1756)
+- Depois de uma atualização ou reinício, as janelas da última sessão voltam na ordem da barra de tarefas e empilhadas como estavam, a última usada na frente (#1730)
+- A Página inicial, aberta em um lado de uma guia dividida, ocupa só esse lado, e a pasta do outro lado continua visível (#1031)
+- Fechar uma divisão criada arrastando uma guia sobre outra devolve as duas guias, cada uma com sua fixação e seu nome; uma divisão criada com o botão continua mantendo só o lado em uso (#1300)
+- As guias mostram o ícone personalizado de uma pasta, como os favoritos da barra lateral (#1176)
+- Uma pasta fixada no Acesso rápido por "Mais opções" aparece na hora na barra lateral, sem reativar a janela (#1735)
+- Uma unidade que o Windows não consegue ler, como um pen drive danificado ou não formatado, é listada com as outras unidades, e ao abri-la o motivo é mostrado, com Tentar de novo e Formatar (#1516)
+- Uma atualização não traz mais de volta um atalho da área de trabalho ou do menu Iniciar que você excluiu ou moveu (#1712)
+- Na caixa de renomear sob um ícone, que quebra nomes longos em várias linhas, Shift+Cima e Shift+Baixo selecionam linha a linha, e Home e End vão ao início e ao fim da linha (#1593)
+- Arquivos arrastados da lista remota de um programa FTP ou SFTP são baixados para a pasta onde você os solta, em vez de o programa dizer que não sabe onde foram soltos (#699, #1373, #1615)
+- Quando as guias laterais rolam, o espaço vazio abaixo delas não tira mais lugar da última guia (#1631)
+- O relatório de problema também oculta os nomes de um segundo caminho na mesma linha de log (#1646)
+- Corrigido um telefone que podia continuar ausente em Este Computador depois de ser desconectado e conectado de novo (#1713)
+- Um arquivo compactado agora é aberto conforme o que seu conteúdo diz, então um tar compactado chamado `.tar` ou um zip com a extensão errada não falha mais como danificado
+- Quando duas cópias rodam ao mesmo tempo e a posterior termina primeiro, seu cartão de progresso não fica mais no canto com "concluído" e Cancelar; ele volta para a cópia ainda em andamento
+- Um anexo de e-mail ou outro arquivo arrastado de uma página da web no navegador é salvo como esse arquivo, e não como um link, e aparece como uma cópia que você pode cancelar enquanto o navegador baixa
+- Um comando fixado de outro programa que não se aplica a este item fica no seu lugar no menu de contexto, em cinza, em vez de sumir e mover as linhas abaixo (#1431)
+- Na fileira de ícones do menu de contexto, os rótulos sob os ícones mantêm distância das bordas e terminam em "…" em vez de tocá-las em idiomas com palavras longas
+- Ao compactar arquivos com o mesmo nome e extensões diferentes, como `trip.docx` e `trip.pdf`, o zip leva o nome deles em vez do da pasta
+- Copiar um arquivo de 256 MB ou mais para uma unidade redirecionada pela Área de Trabalho Remota funciona, em vez de falhar com "O parâmetro está incorreto" (#1804)
+- Abrir \\tsclient em uma sessão da Área de Trabalho Remota lista as unidades redirecionadas do seu próprio computador, em vez de falhar com "O endereço de rede é inválido" (#1804)
+- Uma unidade desmontada por outro programa, como armazenamento em nuvem montado como disco ou uma imagem de disco ejetada, sai da Página inicial, da barra lateral e das guias abertas, em vez de ficar até o Tetra reiniciar (#1782)
+- Segurar a barra de espaço não abre e fecha a Visualização rápida repetidamente: só o pressionar em si faz isso (#1801)
+- Em uma exibição dividida, Ctrl+roda e pinçar sobre a parte da Visualização rápida que fica sobre o outro lado agora ampliam a prévia, não a lista de arquivos do outro lado atrás dela (#1802)
+- As dicas e indicações que nomeiam uma tecla (Voltar, Avançar, Acima, Atualizar, busca, caixa de caminho, botões de exibição, aviso de itens ocultos da barra de status e mais) mostram a tecla que você deu ao comando e a omitem se você a apagou (#1778)
+- Num Windows sem seu componente PDF, a prévia de PDF diz isso em vez de afirmar que o arquivo pode estar protegido ou danificado, e as miniaturas de PDF param de pedi-lo (#1729)
+- Uma pasta do Windows que sua conta não pode abrir não diz mais que o Explorador de Arquivos também não pode abri-la (#1718)
+- Arquivos soltos sobre um atalho para uma pasta agora são movidos ou copiados para dentro dessa pasta, como no Explorador de Arquivos, em vez de apenas abri-la (#1786)
+- A letra da unidade em "Adicionar um local de rede" é escolhida num menu suspenso em vez de duas fileiras de botões
+- A seta de atalho parece igual em cada item: na miniatura de uma imagem e em links simbólicos ela agora também é a seta azul do Windows, como nos atalhos ao lado
+- Uma guia numa unidade ou compartilhamento de rede mostra o ícone da unidade em vez de uma pasta, e também os locais recentes da barra de caminho e os menus Voltar e Avançar
+- O painel de prévia mostra ao lado do nome de um atalho o ícone dele mesmo, não um globo
+- No Windows 10, escolher um aplicativo para abrir um arquivo oferece "Sempre usar este aplicativo" (#1004), e "Alterar…" em Propriedades lista os aplicativos em vez de apontar para Configurações (#1019)
+- Com "Abrir pastas no Tetra" ligado, "Abrir em nova janela" do Explorador de Arquivos abre na hora uma nova janela do Tetra, sem uma janela do Explorador antes (#1528)
+- Numa janela estreita, os nomes e descrições em Configurações continuam legíveis em vez de quebrar a cada letra; a lista ou o botão ao lado fica mais curto (#1825)
+- Agrupadas por nome, as pastas agora vão com os arquivos para os grupos das suas letras; ligue "Pastas como grupo próprio" para mantê-las separadas. Essa opção fica cinza onde não faz diferença (#1814)
+- Uma pasta aberta pelo menu Iniciar vem para a frente; o Iniciar não fica mais aberto sobre o Tetra (#1824)
+- Um link simbólico para um arquivo mostra o ícone ou a miniatura do destino, com a seta de atalho, em vez de uma página em branco (#1854)
+- No Windows 11, "Alterar…" em Propriedades volta a listar os aplicativos em vez de só apontar para Configurações (#1865)
+- A dica e o destaque de um botão não ficam mais para trás quando o ponteiro salta direto para fora da janela
+- Um telefone aparece com o próprio nome na guia e na barra de caminho, e um que não responde diz o que fazer
+- Quando uma pasta aberta da Página inicial não pode ser aberta, a Página inicial fica, em vez de dar lugar a outra pasta
+- Arquivos copiados de um telefone ou de um servidor voltam a colar, em vez de falhar com "Interface não suportada"
+- Uma pasta do telefone com centenas de itens abre muitas vezes mais rápido
+- Colar milhares de arquivos recortados no Tetra não falha mais com "a área de transferência está em uso por outro programa", e outros programas não esperam mais pela área de transferência depois de uma cópia ou recorte assim
+- Mudar uma pasta para Fotos ou Ícones usa o tamanho padrão em Configurações › Navegação, a menos que a pasta tenha um tamanho próprio (#1737)
+- Em uma guia dividida, a Página inicial na barra lateral abre no lado em que você está, mesmo que o outro lado já mostre a Página inicial (#1031)
+- Excluir ou mover uma pasta grande ficou mais rápido: o tamanho dela não é mais calculado de novo e de novo enquanto ela esvazia
+- No Windows 10, extrair ou listar um tar compactado ou um RAR podia deixar arquivos de fora sem avisar quando o PC estava ocupado
+- Y volta a confirmar uma exclusão permanente, um novo tamanho de ícone padrão chega às pastas de imagens, "Novo documento de texto" mostra sua tecla e os textos que nomeiam uma tecla mostram a que você deu ao comando. Um atalho que mostra a miniatura do seu destino volta a ter a seta de atalho.
+- O Tetra não trava mais quando um programa que lê a tela pergunta sobre uma janela que acabou de fechar, por exemplo após extrair arquivos
+- Enquanto uma caixa de diálogo está aberta sobre um painel (nomes já em uso, uma confirmação), as teclas do painel como Ctrl+L, F5 ou Ctrl+V não chegam mais ao painel atrás dela
+- Quando alguns dos itens que você exclui não cabem na Lixeira, o Tetra agora pergunta antes de mover qualquer coisa, então Cancelar deixa todos onde estão
+- Quando um arquivo não pode ser lido em um zip, a mensagem agora o nomeia em vez de apenas contar os ignorados
+
 ## 0.2.8 (2026-12-18)
 
 ### Correções

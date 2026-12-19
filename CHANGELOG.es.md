@@ -2,6 +2,75 @@
 
 Generado por `cargo xtask version` a partir de los archivos de `.changeset/`. La versión en inglés es [CHANGELOG.md](CHANGELOG.md).
 
+## 0.3.0 (2026-12-19)
+
+### Funciones nuevas
+
+- Una carpeta dentro de una carpeta agrupada ya no se agrupa por ello: la agrupación pertenece ahora a la carpeta donde se fijó, mientras que la vista y el orden siguen heredándose (#478)
+
+### Correcciones
+
+- Buscar texto que empieza por dígitos, como `1080p`, también encuentra nombres con una mayúscula después, como `1080P` (#1364)
+- Un vídeo grabado en vertical muestra ahora en la vista previa el tamaño que se ve (1080 × 1920), no el tamaño horizontal en que está guardado
+- Los botones de minimizar, maximizar y cerrar de Windows ya no se transparentan sobre los de Tetra cuando una herramienta extiende el marco dentro de la ventana
+- Con «Expandir hasta la carpeta abierta» activado, el árbol de Este equipo se abre hasta la carpeta actual aunque sea un favorito, y el favorito sigue siendo la fila marcada (#1486)
+- Las carpetas grandes se abren más rápido: sus archivos se leen en bloques más grandes y se listan mientras la ventana aún se está creando, así que una carpeta abierta desde otro programa, o al iniciar Tetra con ella, muestra sus archivos antes
+- Los primeros menús contextuales tras una actualización, un reinicio o cerrar Tetra ya no tardan más en mostrar los elementos de otros programas: lo aprendido se conserva (#726)
+- Las ventanas de la sesión anterior que vuelven detrás de otra se llenan con su contenido, sin franja vacía a la derecha ni abajo (#1756)
+- Tras una actualización o un reinicio, las ventanas de la sesión anterior vuelven en su orden en la barra de tareas y apiladas como estaban, la última usada delante (#1730)
+- Inicio, abierto en un lado de una pestaña dividida, ocupa solo ese lado, y la carpeta del otro lado sigue a la vista (#1031)
+- Cerrar una división creada arrastrando una pestaña sobre otra devuelve ambas pestañas, cada una con su fijación y su nombre; una división creada con el botón sigue conservando solo el lado en uso (#1300)
+- Las pestañas muestran el icono personalizado de una carpeta, como los favoritos de la barra lateral (#1176)
+- Una carpeta anclada a Acceso rápido desde «Más opciones» aparece al instante en la barra lateral, sin reactivar la ventana (#1735)
+- Una unidad que Windows no puede leer, como una memoria dañada o sin formatear, aparece junto a las demás unidades, y al abrirla se indica el motivo, con Reintentar y Formatear (#1516)
+- Una actualización ya no restaura un acceso directo del escritorio o del menú Inicio que borraste o moviste (#1712)
+- En el cuadro de cambio de nombre bajo un icono, que ajusta los nombres largos en varias líneas, Mayús+Arriba y Mayús+Abajo seleccionan por filas, e Inicio y Fin van al principio y al final de la fila (#1593)
+- Los archivos arrastrados desde la lista remota de un programa FTP o SFTP se descargan en la carpeta donde los sueltas, en lugar de que el programa diga que no sabe dónde se soltaron (#699, #1373, #1615)
+- Cuando las pestañas laterales se desplazan, el espacio vacío bajo ellas ya no quita sitio a la última pestaña (#1631)
+- El informe de problema también oculta los nombres de una segunda ruta en la misma línea de registro (#1646)
+- Se corrigió que un teléfono pudiera seguir sin aparecer en Este equipo después de desconectarlo y volver a conectarlo (#1713)
+- Un archivo comprimido se abre ahora como lo que dice su contenido, así que un tar comprimido llamado `.tar` o un zip con la extensión equivocada ya no falla como dañado
+- Cuando dos copias van a la vez y la posterior termina primero, su tarjeta de progreso ya no se queda en la esquina con «listo» y Cancelar; vuelve a la copia que sigue en marcha
+- Un adjunto de correo u otro archivo arrastrado desde una página web en el navegador se guarda como ese archivo en lugar de como un enlace, y se muestra como una copia que puedes cancelar mientras el navegador lo descarga
+- Un comando fijado de otro programa que resulta no aplicar a este elemento se queda en su sitio en el menú contextual, en gris, en vez de desaparecer y mover las filas de abajo (#1431)
+- En la fila de iconos del menú contextual, las etiquetas bajo los iconos guardan distancia de los bordes y terminan en «…» en vez de tocarlos en idiomas con palabras largas
+- Al comprimir archivos con el mismo nombre y distinta extensión, como `trip.docx` y `trip.pdf`, el zip lleva su nombre en vez del de su carpeta
+- Copiar un archivo de 256 MB o más a una unidad redirigida por Escritorio remoto funciona en lugar de fallar con «El parámetro no es correcto» (#1804)
+- Abrir \\tsclient en una sesión de Escritorio remoto enumera las unidades redirigidas desde tu propio equipo en lugar de fallar con «La dirección de red no es válida» (#1804)
+- Una unidad desmontada por otro programa, como almacenamiento en la nube montado como disco o una imagen de disco expulsada, desaparece de Inicio, la barra lateral y sus pestañas abiertas en lugar de quedarse hasta reiniciar Tetra (#1782)
+- Mantener pulsada la barra espaciadora ya no abre y cierra Vista rápida una y otra vez: solo lo hace la pulsación en sí (#1801)
+- En una vista dividida, Ctrl+rueda y pellizcar sobre la parte de Vista rápida que queda sobre el otro lado ahora amplían la vista previa, no la lista de archivos del otro lado detrás (#1802)
+- Las descripciones e indicaciones que nombran una tecla (Atrás, Adelante, Arriba, Actualizar, buscar, el cuadro de ruta, los botones de vista, el aviso de elementos ocultos de la barra de estado y más) muestran la tecla que diste al comando y la omiten si la borraste (#1778)
+- En un Windows sin su componente PDF, la vista previa PDF lo dice en vez de afirmar que el archivo puede estar protegido o dañado, y las miniaturas PDF dejan de pedirlo (#1729)
+- Una carpeta de Windows que tu cuenta no puede abrir ya no dice que el Explorador de archivos tampoco puede abrirla (#1718)
+- Los archivos soltados sobre un acceso directo a una carpeta ahora se mueven o copian dentro de esa carpeta, como en el Explorador, en lugar de solo abrirla (#1786)
+- La letra de unidad en «Agregar una ubicación de red» se elige en un desplegable en vez de en dos filas de botones
+- La flecha de acceso directo se ve igual en cada elemento: en la miniatura de una imagen y en los enlaces simbólicos ahora también es la flecha azul de Windows, como en los accesos directos de al lado
+- Una pestaña en una unidad o un recurso compartido de red muestra el icono de la unidad en vez de una carpeta, y también los lugares recientes de la barra de ruta y los menús Atrás y Adelante
+- El panel de vista previa muestra junto al nombre de un acceso directo su propio icono, no un globo
+- En Windows 10, elegir una aplicación para abrir un archivo ofrece «Usar siempre esta aplicación» (#1004), y «Cambiar…» en Propiedades enumera las aplicaciones en lugar de remitir a Configuración (#1019)
+- Con «Abrir carpetas en Tetra» activado, «Abrir en ventana nueva» del Explorador abre al instante una ventana nueva de Tetra, sin una ventana del Explorador antes (#1528)
+- En una ventana estrecha, los nombres y descripciones de Configuración siguen legibles en vez de partirse en cada letra; la lista o el botón de al lado se acorta (#1825)
+- Agrupadas por nombre, las carpetas van ahora con los archivos a los grupos de sus letras; activa «Carpetas como grupo propio» para mantenerlas apartadas. Esa opción está en gris donde no hace diferencia (#1814)
+- Una carpeta abierta desde el menú Inicio pasa al frente; Inicio ya no se queda abierto sobre Tetra (#1824)
+- Un enlace simbólico a un archivo muestra el icono o la miniatura de su destino, con la flecha de acceso directo, en vez de una página en blanco (#1854)
+- En Windows 11, «Cambiar…» en Propiedades vuelve a enumerar las aplicaciones en lugar de solo remitir a Configuración (#1865)
+- La descripción y el resaltado de un botón ya no se quedan cuando el puntero salta directamente fuera de la ventana
+- Un teléfono aparece con su propio nombre en la pestaña y la barra de ruta, y uno que no responde dice qué hacer
+- Cuando una carpeta abierta desde Inicio no se puede abrir, Inicio se queda en lugar de dar paso a otra carpeta
+- Los archivos copiados desde un teléfono o un servidor se vuelven a pegar, en lugar de fallar con «Interfaz no compatible»
+- Una carpeta del teléfono con cientos de elementos se abre muchas veces más rápido
+- Pegar miles de archivos cortados en Tetra ya no falla con «el portapapeles está en uso por otro programa», y otros programas ya no esperan por el portapapeles tras una copia o un corte así
+- Cambiar una carpeta a Fotos o Iconos usa el tamaño predeterminado de Configuración › Exploración, salvo que la carpeta tenga un tamaño propio (#1737)
+- En una pestaña dividida, Inicio en la barra lateral se abre en el lado en el que estás aunque el otro lado ya muestre Inicio (#1031)
+- Borrar o mover una carpeta grande es más rápido: su tamaño ya no se calcula una y otra vez mientras se vacía
+- En Windows 10, al extraer o listar un tar comprimido o un RAR podían faltar archivos sin aviso cuando el PC estaba ocupado
+- Y vuelve a confirmar una eliminación permanente, un nuevo tamaño de icono predeterminado llega a las carpetas de imágenes, «Nuevo documento de texto» muestra su tecla y los textos que nombran una tecla muestran la que diste al comando. Un acceso directo que muestra la miniatura de su destino vuelve a llevar la flecha de acceso directo.
+- Tetra ya no se cierra cuando un programa que lee la pantalla pregunta por una ventana que se acaba de cerrar, por ejemplo tras extraer archivos
+- Mientras hay un diálogo abierto sobre un panel (nombres ya en uso, una confirmación), las teclas del panel como Ctrl+L, F5 o Ctrl+V ya no llegan al panel de detrás
+- Cuando algunos de los elementos que eliminas no caben en la Papelera de reciclaje, Tetra ahora pregunta antes de mover nada, así que Cancelar los deja todos donde están
+- Cuando un archivo no se puede leer en un zip, el mensaje ahora lo nombra en lugar de solo contar los omitidos
+
 ## 0.2.8 (2026-12-18)
 
 ### Correcciones

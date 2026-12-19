@@ -2,6 +2,75 @@
 
 Wird von `cargo xtask version` aus den Dateien in `.changeset/` erzeugt. Die englische Fassung ist [CHANGELOG.md](CHANGELOG.md).
 
+## 0.3.0 (2026-12-19)
+
+### Neue Funktionen
+
+- Ein Ordner in einem gruppierten Ordner wird dadurch nicht mehr selbst gruppiert: Die Gruppierung gehört jetzt zu dem Ordner, in dem sie eingestellt wurde, während Ansicht und Sortierung weiter vererbt werden (#478)
+
+### Fehlerbehebungen
+
+- Die Suche nach Text, der mit Ziffern beginnt, etwa `1080p`, findet auch Namen mit einem Großbuchstaben danach, etwa `1080P` (#1364)
+- Ein hochkant gefilmtes Video zeigt in der Vorschau jetzt die sichtbare Größe (1080 × 1920), nicht die quer gespeicherte
+- Windows’ eigene Schaltflächen zum Minimieren, Maximieren und Schließen scheinen nicht mehr durch die von Tetra, wenn ein Werkzeug den Fensterrahmen ins Fenster erweitert
+- Mit „Zum geöffneten Ordner erweitern“ öffnet sich der Baum unter „Dieser PC“ jetzt auch zum aktuellen Ordner, wenn er ein Favorit ist, und der Favorit bleibt die markierte Zeile (#1486)
+- Große Ordner öffnen sich schneller: Ihre Dateien werden in größeren Stücken gelesen und schon aufgelistet, während das Fenster noch entsteht, sodass ein aus einem anderen Programm geöffneter Ordner oder einer, mit dem Tetra gestartet wurde, seine Dateien früher zeigt
+- Die ersten Kontextmenüs nach einem Update, einem Neustart oder dem Beenden von Tetra brauchen nicht mehr länger, um Einträge anderer Programme zu zeigen: Das Gelernte bleibt erhalten (#726)
+- Fenster der letzten Sitzung, die hinter einem anderen zurückkommen, werden von ihrem Inhalt gefüllt, ohne leeren Streifen rechts und unten (#1756)
+- Nach einem Update oder Neustart kommen die Fenster der letzten Sitzung in ihrer Reihenfolge auf der Taskleiste und wie gestapelt zurück, das zuletzt benutzte vorn (#1730)
+- Start, in einer Seite eines geteilten Tabs geöffnet, nimmt nur diese Seite ein, und der Ordner auf der anderen Seite bleibt sichtbar (#1031)
+- Das Schließen einer Teilung, die durch Ziehen eines Tabs auf einen anderen entstand, gibt beide Tabs mit Anheftung und Name zurück; eine mit der Schaltfläche erstellte Teilung behält weiterhin nur die verwendete Seite (#1300)
+- Registerkarten zeigen das eigene Symbol eines Ordners, wie die Favoriten in der Seitenleiste (#1176)
+- Ein über „Weitere Optionen“ an den Schnellzugriff angehefteter Ordner erscheint sofort in der Seitenleiste, ohne das Fenster erneut zu aktivieren (#1735)
+- Ein Laufwerk, das Windows nicht lesen kann, etwa ein beschädigter oder unformatierter Stick, wird mit den anderen Laufwerken aufgeführt, und beim Öffnen steht der Grund da, mit Erneut versuchen und Formatieren (#1516)
+- Ein Update bringt eine gelöschte oder verschobene Verknüpfung auf dem Desktop oder im Startmenü nicht mehr zurück (#1712)
+- Im Umbenennungsfeld unter einem Symbol, das lange Namen auf mehrere Zeilen umbricht, wählen Umschalt+Auf und Umschalt+Ab zeilenweise aus, und Pos1 und Ende gehen an den Zeilenanfang und das Zeilenende (#1593)
+- Dateien, die aus der Remote-Liste eines FTP- oder SFTP-Programms gezogen werden, werden in den Ordner heruntergeladen, auf den sie fallen gelassen werden, statt dass das Programm sagt, es wisse nicht, wo sie abgelegt wurden (#699, #1373, #1615)
+- Wenn die seitlichen Registerkarten scrollen, nimmt der leere Raum unter ihnen der letzten Registerkarte keinen Platz mehr (#1631)
+- Der Problembericht verbirgt jetzt auch die Namen in einem zweiten Pfad in derselben Protokollzeile (#1646)
+- Ein Telefon, das nach dem Abziehen und erneuten Anschließen in „Dieser PC“ fehlen konnte, wird wieder angezeigt (#1713)
+- Ein Archiv wird jetzt als das geöffnet, was sein Inhalt sagt: Ein komprimiertes Tar mit dem Namen `.tar` oder ein Zip mit falscher Erweiterung schlägt nicht mehr als beschädigt fehl
+- Laufen zwei Kopiervorgänge zugleich und endet der spätere zuerst, bleibt seine Fortschrittskarte nicht mehr mit „Fertig“ und Abbrechen in der Ecke; sie geht zum noch laufenden Kopiervorgang zurück
+- Ein Mailanhang oder eine andere Datei, die aus einer Webseite im Browser gezogen wird, wird als diese Datei gespeichert statt als Link darauf und während des Downloads als abbrechbarer Kopiervorgang gezeigt
+- Ein angehefteter Befehl eines anderen Programms, der für dieses Element nicht gilt, bleibt an seiner Stelle im Rechtsklickmenü, ausgegraut, statt zu verschwinden und die Zeilen darunter zu verschieben (#1431)
+- In der Symbolreihe des Rechtsklickmenüs halten die Beschriftungen unter den Symbolen Abstand zu den Rändern und enden in Sprachen mit langen Wörtern mit „…“, statt sie zu berühren
+- Beim Komprimieren von Dateien mit gleichem Namen und verschiedener Erweiterung, etwa `trip.docx` und `trip.pdf`, heißt das Zip nach ihnen statt nach ihrem Ordner
+- Das Kopieren einer Datei von 256 MB oder mehr auf ein über Remotedesktop umgeleitetes Laufwerk funktioniert, statt mit „Der Parameter ist falsch“ zu scheitern (#1804)
+- Das Öffnen von \\tsclient in einer Remotedesktop-Sitzung listet die von Ihrem eigenen Computer umgeleiteten Laufwerke auf, statt mit „Die Netzwerkadresse ist ungültig“ zu scheitern (#1804)
+- Ein von einem anderen Programm ausgehängtes Laufwerk, etwa als Disk eingebundener Cloudspeicher oder ein ausgeworfenes Disk-Image, verschwindet aus Start, Seitenleiste und offenen Tabs, statt bis zum Neustart von Tetra zu bleiben (#1782)
+- Das Gedrückthalten der Leertaste öffnet und schließt die Schnellansicht nicht mehr immer wieder: Nur der Tastendruck selbst tut es (#1801)
+- In einer geteilten Ansicht zoomen Strg+Mausrad und Aufziehen über dem Teil der Schnellansicht, der über der anderen Seite liegt, jetzt die Vorschau statt der Dateiliste der anderen Seite dahinter (#1802)
+- QuickInfos und Hinweise, die eine Taste nennen (Zurück, Vorwärts, Nach oben, Aktualisieren, Suche, Pfadfeld, Ansichtsschaltflächen, der Hinweis auf ausgeblendete Elemente in der Statusleiste und mehr), zeigen die Taste, die Sie dem Befehl gegeben haben, und lassen sie weg, wenn Sie sie gelöscht haben (#1778)
+- Auf einem Windows ohne seine PDF-Komponente sagt die PDF-Vorschau das, statt zu behaupten, die Datei sei vielleicht geschützt oder beschädigt, und PDF-Miniaturen hören auf, sie anzufordern (#1729)
+- Ein Windows-Ordner, den Ihr Konto nicht öffnen kann, sagt nicht mehr, dass auch der Explorer ihn nicht öffnen kann (#1718)
+- Dateien, die auf eine Verknüpfung zu einem Ordner fallen gelassen werden, werden jetzt wie im Explorer in diesen Ordner verschoben oder kopiert, statt ihn nur zu öffnen (#1786)
+- Der Laufwerksbuchstabe in „Netzwerkadresse hinzufügen“ wird in einem Dropdown gewählt statt in zwei Reihen von Schaltflächen
+- Der Verknüpfungspfeil sieht auf jedem Element gleich aus: auf der Miniatur eines Bildes und auf symbolischen Links ist er jetzt auch der blaue Pfeil von Windows, wie auf den Verknüpfungen daneben
+- Eine Registerkarte auf einem Laufwerk oder einer Netzwerkfreigabe zeigt das Symbol des Laufwerks statt eines Ordners, und ebenso die letzten Orte der Pfadleiste und die Menüs Zurück und Vorwärts
+- Der Vorschaubereich zeigt neben dem Namen einer Verknüpfung ihr eigenes Symbol, keinen Globus
+- Unter Windows 10 bietet die Auswahl einer App zum Öffnen einer Datei „Immer diese App verwenden“ (#1004), und „Ändern…“ in den Eigenschaften listet die Apps auf, statt auf die Einstellungen zu verweisen (#1019)
+- Ist „Ordner in Tetra öffnen“ eingeschaltet, öffnet „In neuem Fenster öffnen“ des Explorers sofort ein neues Tetra-Fenster, ohne vorher ein Explorer-Fenster (#1528)
+- In einem schmalen Fenster bleiben Namen und Beschreibungen in den Einstellungen lesbar, statt bei jedem Buchstaben zu brechen; die Liste oder Schaltfläche daneben wird kürzer (#1825)
+- Nach Name gruppiert gehen Ordner jetzt mit den Dateien in die Gruppen ihrer Buchstaben; schalten Sie „Ordner als eigene Gruppe“ ein, um sie getrennt zu halten. Diese Wahl ist ausgegraut, wo sie keinen Unterschied macht (#1814)
+- Ein aus dem Startmenü geöffneter Ordner kommt nach vorn; Start bleibt nicht mehr über Tetra offen (#1824)
+- Ein symbolischer Link auf eine Datei zeigt das Symbol oder die Miniatur seines Ziels, mit dem Verknüpfungspfeil, statt eines leeren Blatts (#1854)
+- Unter Windows 11 listet „Ändern…“ in den Eigenschaften wieder die Apps auf, statt nur auf die Einstellungen zu verweisen (#1865)
+- QuickInfo und Hervorhebung einer Schaltfläche bleiben nicht mehr zurück, wenn der Zeiger geradewegs aus dem Fenster springt
+- Ein Telefon trägt im Tab und in der Pfadleiste seinen eigenen Namen, und eines, das nicht antwortet, sagt, was zu tun ist
+- Kann ein von Start aus geöffneter Ordner nicht geöffnet werden, bleibt Start stehen, statt einem anderen Ordner zu weichen
+- Von einem Telefon oder einem Server kopierte Dateien lassen sich wieder einfügen, statt mit „Keine solche Schnittstelle unterstützt“ zu scheitern
+- Ein Telefonordner mit Hunderten von Einträgen öffnet sich um ein Vielfaches schneller
+- Das Einfügen Tausender in Tetra ausgeschnittener Dateien scheitert nicht mehr mit „Die Zwischenablage wird von einem anderen Programm verwendet“, und andere Programme warten nach einem solchen Kopieren oder Ausschneiden nicht mehr auf die Zwischenablage
+- Das Umschalten eines Ordners auf Fotos oder Symbole nutzt die Standardgröße in Einstellungen › Durchsuchen, sofern der Ordner keine eigene Größe hat (#1737)
+- In einem geteilten Tab öffnet Start in der Seitenleiste auf der Seite, auf der Sie sind, auch wenn die andere Seite schon Start zeigt (#1031)
+- Das Löschen oder Verschieben eines großen Ordners ist schneller: Seine Größe wird nicht mehr immer wieder neu berechnet, während er sich leert
+- Unter Windows 10 konnten beim Entpacken oder Auflisten eines komprimierten tar- oder RAR-Archivs Dateien unbemerkt fehlen, wenn der PC ausgelastet war
+- Y bestätigt ein endgültiges Löschen wieder, eine neue Standard-Symbolgröße erreicht Bilderordner, „Neues Textdokument“ zeigt seine Taste, und Texte, die eine Taste nennen, zeigen die dem Befehl gegebene Taste. Eine Verknüpfung, die die Miniaturansicht ihres Ziels zeigt, trägt wieder den Verknüpfungspfeil.
+- Tetra stürzt nicht mehr ab, wenn ein Programm, das den Bildschirm liest, nach einem gerade geschlossenen Fenster fragt, etwa nach dem Entpacken von Dateien
+- Während ein Dialog über einem Bereich offen ist (Namenskonflikte, eine Bestätigung), erreichen Tasten des Bereichs wie Strg+L, F5 oder Strg+V den Bereich dahinter nicht mehr
+- Wenn einige der zu löschenden Elemente nicht in den Papierkorb passen, fragt Tetra jetzt, bevor sich etwas bewegt; Abbrechen lässt alles an seinem Platz
+- Kann eine Datei nicht in ein Zip gelesen werden, nennt die Meldung sie jetzt beim Namen, statt nur die übersprungenen zu zählen
+
 ## 0.2.8 (2026-12-18)
 
 ### Fehlerbehebungen

@@ -2,6 +2,75 @@
 
 Généré par `cargo xtask version` à partir des fichiers de `.changeset/`. La version anglaise est [CHANGELOG.md](CHANGELOG.md).
 
+## 0.3.0 (2026-12-19)
+
+### Nouvelles fonctionnalités
+
+- Un dossier dans un dossier groupé n'est plus groupé pour autant : le regroupement appartient désormais au dossier où il a été défini, tandis que l'affichage et le tri continuent d'être hérités (#478)
+
+### Corrections
+
+- La recherche d'un texte commençant par des chiffres, comme `1080p`, trouve aussi les noms avec une majuscule ensuite, comme `1080P` (#1364)
+- Une vidéo filmée à la verticale affiche désormais dans l’aperçu la taille visible (1080 × 1920), et non la taille horizontale sous laquelle elle est enregistrée
+- Les boutons Réduire, Agrandir et Fermer de Windows ne transparaissent plus sur ceux de Tetra quand un outil étend le cadre dans la fenêtre
+- Avec « Développer jusqu’au dossier ouvert », l’arborescence sous Ce PC s’ouvre jusqu’au dossier actuel même s’il est un favori, et le favori reste la ligne marquée (#1486)
+- Les gros dossiers s'ouvrent plus vite : leurs fichiers sont lus par plus grands blocs et listés pendant que la fenêtre se crée encore, si bien qu'un dossier ouvert depuis un autre programme, ou en démarrant Tetra avec lui, affiche ses fichiers plus tôt
+- Les premiers menus contextuels après une mise à jour, un redémarrage ou la fermeture de Tetra ne mettent plus plus de temps à afficher les éléments des autres programmes : ce qui a été appris est conservé (#726)
+- Les fenêtres de la dernière session qui reviennent derrière une autre sont remplies par leur contenu, sans bande vide à droite ni en bas (#1756)
+- Après une mise à jour ou un redémarrage, les fenêtres de la dernière session reviennent dans leur ordre sur la barre des tâches et empilées comme avant, la dernière utilisée devant (#1730)
+- Accueil, ouvert d'un côté d'un onglet divisé, n'occupe que ce côté, et le dossier de l'autre côté reste visible (#1031)
+- Fermer une division créée en glissant un onglet sur un autre rend les deux onglets, chacun avec son épinglage et son nom ; une division créée avec le bouton ne conserve toujours que le côté utilisé (#1300)
+- Les onglets affichent l’icône personnalisée d’un dossier, comme les favoris de la barre latérale (#1176)
+- Un dossier épinglé à l'Accès rapide depuis « Plus d'options » s'affiche aussitôt dans la barre latérale, sans réactiver la fenêtre (#1735)
+- Un lecteur que Windows ne peut pas lire, comme une clé endommagée ou non formatée, est listé avec les autres lecteurs, et son ouverture indique la raison, avec Réessayer et Formater (#1516)
+- Une mise à jour ne ramène plus un raccourci du Bureau ou du menu Démarrer que vous aviez supprimé ou déplacé (#1712)
+- Dans la zone de renommage sous une icône, qui replie les noms longs sur plusieurs lignes, Maj+Haut et Maj+Bas sélectionnent ligne par ligne, et Début et Fin vont au début et à la fin de la ligne (#1593)
+- Les fichiers glissés depuis la liste distante d'un programme FTP ou SFTP sont téléchargés dans le dossier où vous les déposez, au lieu que le programme dise ne pas savoir où ils ont été déposés (#699, #1373, #1615)
+- Quand les onglets latéraux défilent, l’espace vide sous eux ne prend plus de place au dernier onglet (#1631)
+- Le rapport de problème masque aussi les noms d'un deuxième chemin sur la même ligne de journal (#1646)
+- Correction d'un téléphone qui pouvait rester absent de Ce PC après avoir été débranché puis rebranché (#1713)
+- Une archive s'ouvre désormais selon ce que dit son contenu : un tar compressé nommé `.tar` ou un zip avec la mauvaise extension n'échoue plus comme endommagé
+- Quand deux copies tournent en même temps et que la seconde finit la première, sa carte de progression ne reste plus dans le coin avec « terminé » et Annuler ; elle revient à la copie encore en cours
+- Une pièce jointe ou un autre fichier glissé depuis une page web dans le navigateur est enregistré comme ce fichier plutôt que comme un lien, et s'affiche comme une copie annulable pendant le téléchargement
+- Une commande épinglée d’un autre programme qui ne s’applique pas à cet élément reste à sa place dans le menu contextuel, grisée, au lieu de disparaître et de déplacer les lignes en dessous (#1431)
+- Dans la rangée d’icônes du menu contextuel, les libellés sous les icônes gardent leurs distances des bords et se terminent par « … » au lieu de les toucher dans les langues aux mots longs
+- En compressant des fichiers de même nom et d’extensions différentes, comme `trip.docx` et `trip.pdf`, le zip porte leur nom plutôt que celui de leur dossier
+- Copier un fichier de 256 Mo ou plus vers un lecteur redirigé via Bureau à distance fonctionne au lieu d'échouer avec « Le paramètre est incorrect » (#1804)
+- Ouvrir \\tsclient dans une session Bureau à distance liste les lecteurs redirigés depuis votre propre ordinateur au lieu d'échouer avec « L'adresse réseau n'est pas valide » (#1804)
+- Un lecteur démonté par un autre programme, comme un stockage cloud monté en disque ou une image disque éjectée, quitte Accueil, la barre latérale et ses onglets ouverts au lieu de rester jusqu'au redémarrage de Tetra (#1782)
+- Maintenir la barre d'espace n'ouvre et ne ferme plus Aperçu rapide en boucle : seul l'appui lui-même le fait (#1801)
+- Dans une vue divisée, Ctrl+molette et le pincement sur la partie d'Aperçu rapide qui dépasse sur l'autre côté zooment désormais l'aperçu, pas la liste de fichiers de l'autre côté derrière (#1802)
+- Les infobulles et indications qui nomment une touche (Retour, Suivant, Haut, Actualiser, recherche, champ de chemin, boutons d’affichage, indication des éléments masqués de la barre d’état, etc.) montrent la touche donnée à la commande et l’omettent si vous l’avez effacée (#1778)
+- Sur un Windows sans son composant PDF, l’aperçu PDF le dit au lieu d’affirmer que le fichier est peut-être protégé ou endommagé, et les miniatures PDF cessent de le demander (#1729)
+- Un dossier Windows que votre compte ne peut pas ouvrir ne dit plus que l’Explorateur de fichiers ne peut pas l’ouvrir non plus (#1718)
+- Les fichiers déposés sur un raccourci vers un dossier se déplacent ou se copient désormais dans ce dossier, comme dans l'Explorateur, au lieu de seulement l'ouvrir (#1786)
+- La lettre de lecteur dans « Ajouter un emplacement réseau » se choisit dans une liste déroulante plutôt que dans deux rangées de boutons
+- La flèche de raccourci a le même aspect sur chaque élément : sur la miniature d’une image et sur les liens symboliques, c’est désormais aussi la flèche bleue de Windows, comme sur les raccourcis voisins
+- Un onglet sur un lecteur ou un partage réseau affiche l’icône du lecteur plutôt qu’un dossier, et de même les emplacements récents de la barre de chemin et les menus Retour et Suivant
+- Le volet d’aperçu affiche à côté du nom d’un raccourci sa propre icône, pas un globe
+- Sous Windows 10, choisir une application pour ouvrir un fichier propose « Toujours utiliser cette application » (#1004), et « Modifier… » dans Propriétés liste les applications au lieu de renvoyer aux Paramètres (#1019)
+- Avec « Ouvrir les dossiers dans Tetra » activé, « Ouvrir dans une nouvelle fenêtre » de l'Explorateur ouvre aussitôt une nouvelle fenêtre Tetra, sans fenêtre de l'Explorateur d'abord (#1528)
+- Dans une fenêtre étroite, les noms et descriptions des Paramètres restent lisibles au lieu de se briser à chaque lettre ; la liste ou le bouton à côté raccourcit (#1825)
+- Groupés par nom, les dossiers vont désormais avec les fichiers dans les groupes de leurs lettres ; activez « Dossiers en groupe séparé » pour les garder à part. Ce choix est grisé là où il ne change rien (#1814)
+- Un dossier ouvert depuis le menu Démarrer passe au premier plan ; Démarrer ne reste plus ouvert par-dessus Tetra (#1824)
+- Un lien symbolique vers un fichier affiche l’icône ou la miniature de sa cible, avec la flèche de raccourci, au lieu d’une page blanche (#1854)
+- Sous Windows 11, « Modifier… » dans Propriétés liste de nouveau les applications au lieu de seulement renvoyer aux Paramètres (#1865)
+- L’infobulle et la surbrillance d’un bouton ne restent plus quand le pointeur saute directement hors de la fenêtre
+- Un téléphone porte son propre nom dans l'onglet et la barre de chemin, et celui qui ne répond pas dit quoi faire
+- Quand un dossier ouvert depuis Accueil ne peut pas s'ouvrir, Accueil reste au lieu de laisser la place à un autre dossier
+- Les fichiers copiés depuis un téléphone ou un serveur se collent de nouveau, au lieu d'échouer avec « Aucune interface de ce type n'est prise en charge »
+- Un dossier de téléphone avec des centaines d'éléments s'ouvre beaucoup plus vite
+- Coller des milliers de fichiers coupés dans Tetra n'échoue plus avec « le presse-papiers est utilisé par un autre programme », et les autres programmes n'attendent plus le presse-papiers après une telle copie ou coupe
+- Passer un dossier en Photos ou Icônes utilise la taille par défaut de Paramètres › Navigation, sauf si le dossier a sa propre taille (#1737)
+- Dans un onglet divisé, Accueil dans la barre latérale s'ouvre du côté où vous êtes, même si l'autre côté affiche déjà Accueil (#1031)
+- Supprimer ou déplacer un gros dossier est plus rapide : sa taille n'est plus recalculée sans cesse pendant qu'il se vide
+- Sous Windows 10, l'extraction ou la liste d'un tar compressé ou d'un RAR pouvait omettre des fichiers sans le signaler quand le PC était occupé
+- Y confirme à nouveau une suppression définitive, une nouvelle taille d'icône par défaut atteint les dossiers d'images, « Nouveau document texte » affiche sa touche, et les textes qui nomment une touche affichent celle donnée à la commande. Un raccourci affichant la miniature de sa cible porte à nouveau la flèche de raccourci.
+- Tetra ne plante plus quand un programme qui lit l'écran interroge une fenêtre qui vient de se fermer, par exemple après une extraction
+- Quand une boîte de dialogue est ouverte sur un volet (noms déjà utilisés, confirmation), les touches du volet comme Ctrl+L, F5 ou Ctrl+V n'atteignent plus le volet derrière
+- Quand certains éléments à supprimer ne tiennent pas dans la Corbeille, Tetra demande maintenant avant de rien déplacer ; Annuler les laisse tous en place
+- Quand un fichier ne peut pas être lu dans un zip, le message le nomme désormais au lieu de seulement compter les ignorés
+
 ## 0.2.8 (2026-12-18)
 
 ### Corrections
