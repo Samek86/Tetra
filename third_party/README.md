@@ -1090,7 +1090,8 @@ The test platform, which only builds with the `test-support` feature:
   `simulate_a11y_activation`, `simulate_a11y_deactivation` and `simulate_a11y_action`.
 - `src/app/test_context.rs`: `TestAppContext::simulate_window_a11y_activation` and
   `simulate_window_a11y_action`, and `VisualTestContext::simulate_a11y_activation` and
-  `simulate_a11y_action`, which run until parked.
+  `simulate_a11y_action`, which run until parked. `simulate_window_a11y_activation` also asks the
+  window to keep its tree for `debug_a11y_tree_json` (`Window::set_a11y_debug_tree`).
 
 - `src/platform/test/window.rs` and `src/app/test_context.rs`: `start_window_move` counts instead
   of panicking, and `TestWindow::window_moves`, `TestAppContext::window_moves` and
