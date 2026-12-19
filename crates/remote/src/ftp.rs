@@ -27,7 +27,7 @@ use arke_core::{Entry, EntryKind};
 use parking_lot::Mutex;
 
 use self::listing::{Item, Kind};
-use crate::error::{RemoteError, RemoteResult};
+use crate::error::{RemoteError, RemoteResult, ServerReason};
 
 /// Asks whether to stop; polled while waiting, so a cancel is felt within a tenth of a second.
 pub(crate) type Cancel<'a> = &'a dyn Fn() -> bool;
@@ -144,7 +144,7 @@ impl Reply {
 enum Unknown {
     /// The item isn't there (a read, a delete, a rename).
     NotFound,
-    /// Something else: show what the server said.
+    /// Something else: the reply's code, its text logged (Tetra never shows server text).
     Server,
 }
 
@@ -179,7 +179,10 @@ fn failure(reply: &Reply, unknown: Unknown) -> RemoteError {
         _ if taken => RemoteError::Exists,
         _ if refused => RemoteError::Denied,
         450 | 550 | 551 if matches!(unknown, Unknown::NotFound) => RemoteError::NotFound,
-        code => RemoteError::Server(format!("{code} {text}").trim().to_owned()),
+        code => {
+            log::info!("ftp: {code} {text}");
+            RemoteError::Server(ServerReason::FtpStatus(code))
+        }
     }
 }
 
@@ -222,7 +225,7 @@ fn command_line(verb: &str, arg: &[u8]) -> RemoteResult<Vec<u8>> {
     let mut line = verb.as_bytes().to_vec();
     if !arg.is_empty() {
         if arg.iter().any(|b| matches!(b, b'\r' | b'\n' | 0)) {
-            return Err(RemoteError::Server("invalid characters in a name".into()));
+            return Err(RemoteError::Server(ServerReason::InvalidName));
         }
         line.push(b' ');
         for &byte in arg {
@@ -295,14 +298,12 @@ fn encode_path(path: &str, gbk: bool) -> RemoteResult<Vec<u8>> {
         || path.split('/').any(|part| part == "..")
         || path.contains(['\r', '\n', '\0'])
     {
-        return Err(RemoteError::Server("invalid characters in a name".into()));
+        return Err(RemoteError::Server(ServerReason::InvalidName));
     }
     if gbk && !path.is_ascii() {
         let (bytes, _, unmappable) = encoding_rs::GBK.encode(path);
         if unmappable {
-            return Err(RemoteError::Server(
-                "the server can't take this name in its encoding".into(),
-            ));
+            return Err(RemoteError::Server(ServerReason::NameEncoding));
         }
         return Ok(bytes.into_owned());
     }
@@ -506,11 +507,8 @@ impl Session {
             hello = self.read_reply(cancel)?;
         }
         if hello.code != 220 {
-            return Err(RemoteError::Server(format!(
-                "{} {}",
-                hello.code,
-                hello.text()
-            )));
+            log::info!("ftp: greeting {} {}", hello.code, hello.text());
+            return Err(RemoteError::Server(ServerReason::FtpStatus(hello.code)));
         }
         let user = login.user.as_deref().unwrap_or("anonymous");
         let mut reply = self.command(cancel, "USER", user.as_bytes())?;
@@ -521,7 +519,7 @@ impl Session {
         match reply.code {
             230 | 202 => {}
             530 | 331 => return Err(login.refused()),
-            332 => return Err(RemoteError::Server("the server wants an account".into())),
+            332 => return Err(RemoteError::Server(ServerReason::AccountRequired)),
             _ => return Err(failure(&reply, Unknown::Server)),
         }
         let features = self.command(cancel, "FEAT", b"")?;
@@ -550,7 +548,7 @@ impl Session {
             }
             if self.inbox.len() > listing::MAX_LINE {
                 self.state = State::Broken;
-                return Err(RemoteError::Server("the server's reply is too long".into()));
+                return Err(RemoteError::Server(ServerReason::ReplyTooLarge));
             }
             let mut buf = [0u8; 1024];
             let n = read_polled(&mut self.stream, &mut buf, cancel, limit)?;
@@ -566,9 +564,7 @@ impl Session {
         let first = self.read_line(cancel, limit)?;
         let Some((code, multi)) = status_of(&first) else {
             self.state = State::Broken;
-            return Err(RemoteError::Server(
-                "unexpected reply from the server".into(),
-            ));
+            return Err(RemoteError::Server(ServerReason::InvalidReply));
         };
         let mut lines = vec![lossy(first.get(4..).unwrap_or_default())];
         if multi {
@@ -576,7 +572,7 @@ impl Session {
             loop {
                 if lines.len() > MAX_REPLY_LINES {
                     self.state = State::Broken;
-                    return Err(RemoteError::Server("the server's reply is too long".into()));
+                    return Err(RemoteError::Server(ServerReason::ReplyTooLarge));
                 }
                 let line = self.read_line(cancel, limit)?;
                 let last =
@@ -637,7 +633,7 @@ impl Session {
             port
         } else {
             if !self.peer.is_ipv4() {
-                return Err(RemoteError::Server("the server has no EPSV".into()));
+                return Err(RemoteError::Server(ServerReason::UnsupportedOperation));
             }
             let reply = self.command(cancel, "PASV", b"")?;
             let reply = check(reply, &[227], Unknown::Server)?;
@@ -717,7 +713,7 @@ impl Session {
                         listing::parse_mlsd(line.strip_prefix(' ').unwrap_or(line).as_bytes())
                     })
                     .map(Some)
-                    .ok_or_else(|| RemoteError::Server("unexpected reply from the server".into())),
+                    .ok_or_else(|| RemoteError::Server(ServerReason::InvalidReply)),
                 450 | 550 => Ok(None),
                 _ => Err(failure(&reply, Unknown::Server)),
             };
@@ -865,7 +861,7 @@ impl Session {
                 break;
             }
             if out.len() + n > self.tuning.max_listing {
-                return Err(RemoteError::Server("the listing is too large".into()));
+                return Err(RemoteError::Server(ServerReason::ReplyTooLarge));
             }
             out.extend_from_slice(&buf[..n]);
         }
@@ -1098,7 +1094,7 @@ fn resolve(host: &str, port: u16, limit: Duration) -> RemoteResult<Vec<SocketAdd
 }
 
 fn bad_passive() -> RemoteError {
-    RemoteError::Server("the server's passive reply makes no sense".into())
+    RemoteError::Server(ServerReason::InvalidReply)
 }
 
 /// What the server's root, or any folder known only by being enterable, is.
@@ -1404,7 +1400,7 @@ mod tests {
             RemoteError::NotFound
         ));
         match of(550, "Create directory operation failed.", Unknown::Server) {
-            RemoteError::Server(text) => assert_eq!(text, "550 Create directory operation failed."),
+            RemoteError::Server(ServerReason::FtpStatus(code)) => assert_eq!(code, 550),
             other => panic!("{other:?}"),
         }
         for code in [421, 426, 530] {
@@ -1413,13 +1409,10 @@ mod tests {
                 RemoteError::Lost
             ));
         }
-        // What the server says is shown cleaned and cut.
+        // What the server says is logged, never shown: only its code reaches the user.
         let long = format!("\x1b[31mred\u{7} {}", "x".repeat(500));
         match of(552, &long, Unknown::Server) {
-            RemoteError::Server(text) => {
-                assert!(text.chars().all(|c| !c.is_control()), "{text:?}");
-                assert!(text.chars().count() <= 170, "{}", text.len());
-            }
+            RemoteError::Server(ServerReason::FtpStatus(code)) => assert_eq!(code, 552),
             other => panic!("{other:?}"),
         }
     }

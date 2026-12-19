@@ -515,6 +515,54 @@ remote.reason.failed:
   fr: connexion impossible
   ko: 연결할 수 없습니다
   th: เชื่อมต่อไม่ได้
+remote.reason.ftp_status:
+  en: FTP error %{code}
+  zh-TW: FTP 錯誤 %{code}
+  zh-CN: FTP 错误 %{code}
+  de: FTP-Fehler %{code}
+  es: error FTP %{code}
+  pt-BR: erro FTP %{code}
+  ja: FTP エラー %{code}
+  ru: ошибка FTP %{code}
+  fr: erreur FTP %{code}
+  ko: FTP 오류 %{code}
+  th: ข้อผิดพลาด FTP %{code}
+remote.reason.invalid_name:
+  en: the name has characters that can't be sent to the server
+  zh-TW: 名稱含有無法傳送到伺服器的字元
+  zh-CN: 名称含有无法发送到服务器的字符
+  de: der Name enthält Zeichen, die nicht an den Server gesendet werden können
+  es: el nombre tiene caracteres que no se pueden enviar al servidor
+  pt-BR: o nome tem caracteres que não podem ser enviados ao servidor
+  ja: 名前にサーバーへ送信できない文字が含まれています
+  ru: в имени есть символы, которые нельзя отправить на сервер
+  fr: le nom contient des caractères qui ne peuvent pas être envoyés au serveur
+  ko: 이름에 서버로 보낼 수 없는 문자가 있습니다
+  th: ชื่อมีอักขระที่ส่งไปยังเซิร์ฟเวอร์ไม่ได้
+remote.reason.name_encoding:
+  en: the server can't take this name in its encoding
+  zh-TW: 伺服器的編碼無法表示這個名稱
+  zh-CN: 服务器的编码无法表示这个名称
+  de: der Server kann diesen Namen in seiner Kodierung nicht darstellen
+  es: el servidor no puede representar este nombre en su codificación
+  pt-BR: o servidor não consegue representar este nome na codificação dele
+  ja: サーバーのエンコードではこの名前を表せません
+  ru: сервер не может представить это имя в своей кодировке
+  fr: le serveur ne peut pas représenter ce nom dans son encodage
+  ko: 서버의 인코딩으로는 이 이름을 나타낼 수 없습니다
+  th: เซิร์ฟเวอร์แสดงชื่อนี้ในการเข้ารหัสของเซิร์ฟเวอร์ไม่ได้
+remote.reason.account_required:
+  en: the server wants an account name
+  zh-TW: 伺服器要求帳戶名稱
+  zh-CN: 服务器要求账户名
+  de: der Server verlangt einen Kontonamen
+  es: el servidor pide un nombre de cuenta
+  pt-BR: o servidor pede um nome de conta
+  ja: サーバーがアカウント名を要求しています
+  ru: сервер требует имя учетной записи
+  fr: le serveur demande un nom de compte
+  ko: 서버가 계정 이름을 요구합니다
+  th: เซิร์ฟเวอร์ต้องการชื่อบัญชี
 remote.key_reason.invalid:
   en: the file isn't a readable private key
   zh-TW: 這個檔案不是可讀取的私密金鑰
