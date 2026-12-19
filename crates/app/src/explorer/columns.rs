@@ -414,6 +414,16 @@ impl Explorer {
                 let path = dir.join(&*entry.name);
                 let current = here.as_deref() == Some(path.as_path());
                 let is_dir = entry.is_dir_like();
+                // A known folder here (Downloads, wherever the user put it) has its own name, as
+                // in the current column (#1820). Only such a row pays for a copy.
+                let named;
+                let entry = match self.known.name_of(&path) {
+                    Some(label) if is_dir && entry.shown.is_none() => {
+                        named = entry.with_shown(Some(Arc::from(label)));
+                        &named
+                    }
+                    _ => entry,
+                };
                 let decor = self
                     .decoration(ix - start, entry, &marks)
                     .tipped(entry, |shown| {
