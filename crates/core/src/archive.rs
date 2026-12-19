@@ -3266,7 +3266,9 @@ mod tests {
         // of the DLL is tested without needing an xz writer here (real xz is tested below).
         let path = sb.0.join("名前.tar.xz");
         sample_pax_tar(&path, 3);
-        let listing = list_path(ArchiveKind::TarXz, &path, 100, &fake_big5).unwrap();
+        // Through libarchive itself, not `list_path`: the bytes are a plain tar, so by
+        // content (#1797400111) that is what `list_path` would open it as.
+        let listing = libarchive::list(api, ArchiveKind::TarXz, &path, 100, &fake_big5).unwrap();
         let names: Vec<&str> = listing.items.iter().map(|i| i.path.as_str()).collect();
         assert_eq!(
             names,
@@ -3306,7 +3308,14 @@ mod tests {
         assert_eq!(last.done, last.total);
 
         fs::write(dest.join(WIDE_FILE), "user data").unwrap();
-        let summary = extract(&path, &dest, ArchiveKind::TarXz, &opts(&cancel, &progress)).unwrap();
+        let summary = libarchive::extract(
+            api,
+            ArchiveKind::TarXz,
+            &path,
+            &dest,
+            &opts(&cancel, &progress),
+        )
+        .unwrap();
         assert_eq!((summary.files, summary.skipped_existing), (0, 5));
         assert_eq!(
             fs::read_to_string(dest.join(WIDE_FILE)).unwrap(),
@@ -3322,10 +3331,11 @@ mod tests {
                 cancel.store(true, Ordering::Relaxed);
             }
         };
-        let summary = extract(
+        let summary = libarchive::extract(
+            api,
+            ArchiveKind::TarXz,
             &many,
             &sb.0.join("partial"),
-            ArchiveKind::TarXz,
             &opts(&cancel, &progress),
         )
         .unwrap();

@@ -89,7 +89,7 @@ fn unknown_types_get_the_registered_icon(cx: &mut TestAppContext) {
         let entries: Vec<_> = (0..len)
             .filter_map(|i| v.view().and_then(|e| e.get(i).cloned()))
             .collect();
-        v.media_for(&entries, 0..len, false, cx)
+        v.media_for(&entries, 0..len, false, cx).0
     });
     let names: Vec<String> = view.update(cx, |v, _| {
         let len = v.view().map_or(0, |e| e.len());
@@ -1269,21 +1269,33 @@ fn network_folders_get_no_thumbnails_or_system_icons(cx: &mut TestAppContext) {
     assert!(loaded_media(&view, cx).is_empty());
     assert!(shell.icons.lock().is_empty());
 
-    // With "thumbnails on network locations" enabled: images are read and exe icons requested.
+    // With "thumbnails on network locations" enabled: images are read. A program's own
+    // icon still is not (#1606): it is read from the file itself, so it keeps the type's
+    // icon, as with thumbnails off.
     cx.update(|_, cx| {
         crate::settings::SettingsStore::global(cx)
             .update(cx, |s, cx| s.update(|st| st.network_thumbnails = true, cx));
     });
     let deadline = Instant::now() + Duration::from_secs(20);
-    while loaded_media(&view, cx).is_empty() || shell.icons.lock().is_empty() {
+    while loaded_media(&view, cx).is_empty() {
         assert!(
             Instant::now() < deadline,
-            "no thumbnails or icons after enabling the setting"
+            "no thumbnails after enabling the setting"
         );
         cx.update(|window, _| window.refresh());
         cx.run_until_parked();
         std::thread::sleep(Duration::from_millis(5));
     }
+    for _ in 0..20 {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(
+        shell.icons.lock().is_empty(),
+        "no program icon read over the network: {:?}",
+        shell.icons.lock()
+    );
 }
 
 /// Draws `count` frames, giving background work time to deliver.

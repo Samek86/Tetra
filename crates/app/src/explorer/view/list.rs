@@ -581,10 +581,18 @@ impl Explorer {
         let single = self.selection.len() <= 1;
         let visible = names_in(&entries, range.clone());
         let flash = self.copy_flash_flags(&visible, cx);
-        let images = self.media_for(&entries, range.clone(), false, cx);
+        let (images, arrows) = self.media_for(&entries, range.clone(), false, cx);
         let marks = Marks {
             cut_off: tips,
-            ..self.marks(&entries, &visible, range.clone(), images, theme::icon(), cx)
+            ..self.marks(
+                &entries,
+                &visible,
+                range.clone(),
+                images,
+                arrows,
+                theme::icon(),
+                cx,
+            )
         };
         let renaming = self
             .renaming
@@ -658,11 +666,11 @@ impl Explorer {
         range: Range<usize>,
         thumbnails: bool,
         cx: &mut Context<Self>,
-    ) -> Vec<Option<Arc<RenderImage>>> {
+    ) -> (Vec<Option<Arc<RenderImage>>>, Vec<bool>) {
         self.folder_sizes_shown(entries, range.clone(), cx);
         self.cloud_items_shown(entries, range.clone(), cx);
         let Some(dir) = self.current_path().map(Path::to_path_buf) else {
-            return Vec::new();
+            return (Vec::new(), Vec::new());
         };
         // Elsewhere (network shares) only type icons: they read no file.
         let allowed = self.media_ok(&dir, cx);
@@ -724,9 +732,19 @@ impl Explorer {
         self.media.update(cx, |m, cx| m.want(view, wanted, cx));
         let media = self.media.read(cx);
         // A thumbnail decoded for another icon size stands in until this size's arrives.
-        keys.iter()
+        let images = keys
+            .iter()
             .map(|k| k.as_ref().and_then(|k| media.get_or_nearby(k)))
-            .collect()
+            .collect();
+        // A shortcut whose target's thumbnail is shown wears the shortcut arrow over it
+        // (#1660); one showing its own icon already has it in the icon.
+        let arrows = range
+            .map(|ix| {
+                entries.get(ix).is_some_and(|e| e.extension() == "lnk")
+                    && matches!(shortcuts.get(&ix), Some(Some(_)))
+            })
+            .collect();
+        (images, arrows)
     }
 
     /// What the shortcuts and symbolic links among the `wanted` items of `entries` show for what
@@ -1025,9 +1043,9 @@ impl Explorer {
             .max(start);
         let names = names_in(&entries, start..end);
         let flash = self.copy_flash_flags(&names, cx);
-        let images = self.media_for(&entries, start..end, true, cx);
+        let (images, arrows) = self.media_for(&entries, start..end, true, cx);
         let tile = self.tile();
-        let marks = self.marks(&entries, &names, start..end, images, tile.icon, cx);
+        let marks = self.marks(&entries, &names, start..end, images, arrows, tile.icon, cx);
         let cursor = self.cursor;
         let single = self.selection.len() <= 1;
         let renaming = self

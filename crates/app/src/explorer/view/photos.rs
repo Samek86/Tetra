@@ -206,7 +206,7 @@ impl Explorer {
             .filter_map(|&ix| entries.get(ix).map(|e| Arc::clone(&e.name)))
             .collect();
         let flash = self.copy_flash_flags(&names, cx);
-        let images = self.photo_media(&entries, laid, shown, ahead, cx);
+        let (images, arrows) = self.photo_media(&entries, laid, shown, ahead, cx);
         // Items with no header to read (videos, documents) take their thumbnail's shape.
         let scale = self.measured.ui_scale;
         let icon = tile_icon(laid.wall.col_w);
@@ -221,7 +221,15 @@ impl Explorer {
                 }
             }
         }
-        let marks = self.marks(&entries, &names, shown.iter().copied(), images, icon, cx);
+        let marks = self.marks(
+            &entries,
+            &names,
+            shown.iter().copied(),
+            images,
+            arrows,
+            icon,
+            cx,
+        );
         let renaming = self
             .renaming
             .as_ref()
@@ -434,13 +442,13 @@ impl Explorer {
         shown: &[usize],
         ahead: &[usize],
         cx: &mut Context<Self>,
-    ) -> Vec<Option<Arc<RenderImage>>> {
+    ) -> (Vec<Option<Arc<RenderImage>>>, Vec<bool>) {
         if let (Some(&lo), Some(&hi)) = (shown.first(), shown.last()) {
             self.folder_sizes_shown(entries, lo..hi + 1, cx);
             self.cloud_items_shown(entries, lo..hi + 1, cx);
         }
         let Some(dir) = self.current_path().map(Path::to_path_buf) else {
-            return vec![None; shown.len()];
+            return (vec![None; shown.len()], vec![false; shown.len()]);
         };
         // Elsewhere (network shares) only type icons: they read no file.
         let allowed = self.media_ok(&dir, cx);
@@ -496,14 +504,24 @@ impl Explorer {
         let view = cx.entity_id();
         self.media.update(cx, |m, cx| m.want(view, wanted, cx));
         let media = self.media.read(cx);
-        keys.iter()
+        let images = keys
+            .iter()
             .zip(&was)
             .map(|(k, was)| {
                 k.as_ref()
                     .and_then(|k| media.get_or_nearby(k))
                     .or_else(|| was.as_ref().and_then(|w| media.get_or_nearby(w)))
             })
-            .collect()
+            .collect();
+        // As in the icons view: a shortcut showing its target's thumbnail wears the arrow.
+        let arrows = shown
+            .iter()
+            .map(|&ix| {
+                entries.get(ix).is_some_and(|e| e.extension() == "lnk")
+                    && matches!(shortcuts.get(&ix), Some(Some(_)))
+            })
+            .collect();
+        (images, arrows)
     }
 
     /// The timeline bar: the period at the top of the screen, a button opening the jump list (the

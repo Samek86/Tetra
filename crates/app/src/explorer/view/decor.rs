@@ -49,6 +49,10 @@ pub(in crate::explorer) struct Marks {
     pub(in crate::explorer) apps: Vec<Option<Arc<RenderImage>>>,
     /// What the symbolic links to files among them lead to ([`Explorer::link_targets`]).
     pub(in crate::explorer) targets: Vec<Option<Entry>>,
+    /// Which of them are shortcuts showing their target's thumbnail instead of their icon
+    /// (#1660): those get the shortcut arrow drawn over it, as a link does. A shortcut
+    /// showing its own icon needs none: the icon already has one.
+    pub(in crate::explorer) arrows: Vec<bool>,
     /// Which of them are known folders ([`Explorer::known_folders`]).
     pub(in crate::explorer) known: Vec<Option<KnownFolder>>,
     /// Which of them are cut and not pasted yet.
@@ -117,7 +121,8 @@ pub(in crate::explorer) struct Decoration {
     item: Arc<str>,
     name: SharedString,
     icon: ItemIcon,
-    /// A symlink or junction, which gets Explorer's shortcut arrow.
+    /// A symlink or junction, or a shortcut showing its target's thumbnail: gets Explorer's
+    /// shortcut arrow.
     link: bool,
     app: Option<Arc<RenderImage>>,
     cloud: Option<CloudStatus>,
@@ -136,6 +141,7 @@ impl Explorer {
         names: &[Arc<str>],
         items: impl Iterator<Item = usize> + Clone,
         images: Vec<Option<Arc<RenderImage>>>,
+        arrows: Vec<bool>,
         icon: Pixels,
         cx: &mut Context<Self>,
     ) -> Marks {
@@ -146,6 +152,7 @@ impl Explorer {
             images,
             apps,
             targets: self.link_targets(here, entries, items.clone(), cx),
+            arrows,
             known: self.known_folders(here, entries, items, cx),
             cut: self.cut_flags(names, cx),
             cut_off: Vec::new(),
@@ -262,7 +269,7 @@ impl Explorer {
             item: Arc::clone(&entry.name),
             name: self.shown_name_of(entry),
             icon,
-            link: entry.is_link(),
+            link: entry.is_link() || marks.arrows.get(k).copied().unwrap_or(false),
             app: marks.apps.get(k).cloned().flatten(),
             cloud: marks.cloud.of(entry),
             vcs: marks.vcs.get(&entry.name).copied(),
