@@ -479,7 +479,7 @@ pub(super) fn scan(
             size: if header.kind == EntryType::Dir {
                 0
             } else {
-                header.size
+                header.size.unwrap_or(0)
             },
             packed: None,
             modified: header.modified,

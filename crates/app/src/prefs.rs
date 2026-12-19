@@ -186,7 +186,6 @@ impl Col {
             Self::Attributes => S::Attributes,
             Self::Dimensions => S::Dimensions,
             Self::Tags => S::Tags,
-            Self::LinkTarget | Self::Location => return None,
             Self::LinkTarget | Self::Location | Self::Packed | Self::Ratio => return None,
         })
     }
@@ -204,7 +203,6 @@ impl Col {
             Self::LinkTarget => SHOW_LINK_TARGET.load(Ordering::Relaxed),
             Self::Dimensions => SHOW_DIMENSIONS.load(Ordering::Relaxed),
             Self::Tags => SHOW_TAGS.load(Ordering::Relaxed),
-            Self::Location => false,
             Self::Location | Self::Packed | Self::Ratio => false,
         }
     }
@@ -222,7 +220,6 @@ impl Col {
             Self::LinkTarget => settings.show_link_target,
             Self::Dimensions => settings.show_dimensions,
             Self::Tags => settings.show_tags,
-            Self::Location => false,
             Self::Location | Self::Packed | Self::Ratio => false,
         }
     }
@@ -230,9 +227,8 @@ impl Col {
     /// The setting behind [`Self::shown`]; `None` for Name, which can't be hidden.
     pub(crate) const fn setting(self, settings: &mut Settings) -> Option<&mut bool> {
         Some(match self {
-            Self::Name | Self::Location => return None,
-            Self::Tags => &mut settings.show_tags,
             Self::Name | Self::Location | Self::Packed | Self::Ratio => return None,
+            Self::Tags => &mut settings.show_tags,
             Self::Modified => &mut settings.show_modified,
             Self::Created => &mut settings.show_created,
             Self::Type => &mut settings.show_type,

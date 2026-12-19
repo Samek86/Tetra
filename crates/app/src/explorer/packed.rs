@@ -21,10 +21,12 @@ use crate::shell::{OpOutcome, OpProgress, Shell, ShellError};
 const SHOW_AFTER: Duration = Duration::from_millis(700);
 
 impl Explorer {
-    /// Opens the files `paths`, which are in archives, with their programs.
+    /// Opens the files `paths`, which are in archives, with their programs. Tetra goes into the
+    /// archives among them as it does outside of one (`enter.rs`).
     pub(super) fn open_packed(&self, paths: Vec<PathBuf>, cx: &mut App) {
         self.with_copies(
             paths,
+            true,
             |shell, copies| {
                 // As for any file: what opens with Arke itself isn't handed over (#913).
                 if copies.iter().any(|copy| shell.opens_with_arke(copy)) {
@@ -65,6 +67,7 @@ impl Explorer {
     pub(super) fn open_packed_with(&self, path: PathBuf, app: PathBuf, cx: &mut App) {
         self.with_copies(
             vec![path],
+            false,
             move |_, copies| match std::process::Command::new(&app).args(copies).spawn() {
                 Ok(_) => Ok(()),
                 Err(error) => Err(error.into()),
@@ -74,10 +77,12 @@ impl Explorer {
     }
 
     /// Unpacks the files `paths`, asking for a password if it takes one, and gives their copies to
-    /// `then`, in the background. What goes wrong is told as for opening them.
-    pub(super) fn with_copies(
+    /// `then`, in the background. What goes wrong is told as for opening them. `enter`: archives
+    /// Tetra opens as folders are gone into instead.
+    fn with_copies(
         &self,
         paths: Vec<PathBuf>,
+        enter: bool,
         then: impl FnOnce(&dyn Shell, &[PathBuf]) -> Result<(), ShellError> + Send + 'static,
         cx: &mut App,
     ) {
@@ -94,6 +99,22 @@ impl Explorer {
         let tx = self.events_tx.clone();
         let running = Arc::clone(&progress);
         spawn_thread("open-packed", move || {
+            let goes_in = |p: &PathBuf| enter && as_folder(p).is_some() && opens_here(&*shell, p);
+            let (archives, paths): (Vec<PathBuf>, Vec<PathBuf>) =
+                paths.into_iter().partition(goes_in);
+            let mut folders: Vec<PathBuf> = archives.iter().filter_map(|p| as_folder(p)).collect();
+            if paths.is_empty() && folders.len() == 1 {
+                // As for one folder: here.
+                let _ = tx.send(AppEvent::OpenFolder(folders.remove(0)));
+                return;
+            }
+            if !folders.is_empty() {
+                let how = EnterIn::Tab { activate: true };
+                let _ = tx.send(AppEvent::EnterArchives { folders, how });
+            }
+            if paths.is_empty() {
+                return;
+            }
             let copies = shell.local_copies(&paths, true, &running);
             let _ = done.send(match &copies {
                 Ok(_) => Ok(OpOutcome::Done),
@@ -119,7 +140,7 @@ impl Explorer {
         });
         cx.spawn(async move |cx| {
             cx.background_executor().timer(SHOW_AFTER).await;
-            if !ended.is_empty() {
+            if !ended.is_empty() || ended.is_disconnected() {
                 return;
             }
             let job = cx.update(|cx| OpCenter::begin_with(cx, VERB, subject, progress));

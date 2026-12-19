@@ -342,27 +342,6 @@ pub(crate) fn follow_win_e_hook(
     .detach();
 }
 
-/// The jump list's pinned and recent folders.
-type JumpLists = (Vec<PathBuf>, Vec<PathBuf>);
-
-/// What of `settings` goes on the jump list. Not places in archives: Windows has no name or icon
-/// for one.
-fn jump_lists(settings: &settings::Settings) -> JumpLists {
-    let pinned = settings
-        .loose_favorites()
-        .into_iter()
-        .filter(|p| !in_archive(p))
-        .collect();
-    let recent = settings
-        .recent
-        .iter()
-        .filter(|p| !in_archive(p))
-        .take(12)
-        .cloned()
-        .collect();
-    (pinned, recent)
-}
-
 /// Keep the taskbar jump list in sync with pinned and recent folders. One background thread handles
 /// only the latest request, so quick folder changes don't queue.
 pub(crate) fn follow_jump_list(store: &gpui::Entity<settings::SettingsStore>, cx: &mut App) {

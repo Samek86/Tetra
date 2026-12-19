@@ -52,7 +52,7 @@ pub use contents::{
     ArchiveNode, ArchiveStamp, ArchiveTotals, ArchiveTree, LeftOut, NodeId, TreeOptions, read_tree,
 };
 pub use edit::{ChangeOptions, ChangeSummary, Clash, ZipChange, change_zip};
-#[cfg(test)]
+#[cfg(all(test, windows))]
 pub(crate) use mark::stream as zone_stream;
 pub use mark::zone_of;
 pub use take::{ItemStart, copy_item, extract_items, extract_to, read_item};
@@ -1174,14 +1174,12 @@ pub fn compress(
 
 /// How much content there is in `entries`.
 fn total_size(entries: &[Entry]) -> u64 {
-    entries
-        .iter()
-        .fold(0u64, |total, e| {
-            total.saturating_add(match e {
-                Entry::File { size, .. } => *size,
-                Entry::Dir { .. } => 0,
-            })
+    entries.iter().fold(0u64, |total, e| {
+        total.saturating_add(match e {
+            Entry::File { size, .. } => *size,
+            Entry::Dir { .. } => 0,
         })
+    })
 }
 
 /// Lists items under `path` to compress (names `/`-separated, relative to the source's folder).
@@ -1975,8 +1973,7 @@ impl<'a> Dest<'a> {
                     rel.parent().unwrap_or_else(|| Path::new("")),
                     rel.file_name().map_or_else(|| rel, Path::new),
                 );
-                let written =
-                    write_new_file(rel, parent, name, reader, new, on_bytes, opts)?;
+                let written = write_new_file(rel, parent, name, reader, new, on_bytes, opts)?;
                 if written == Written::Done {
                     self.placed(rel);
                 }
@@ -2038,7 +2035,7 @@ impl<'a> Places<'a> {
     }
 
     /// Everything goes into the folder `dest`, without a mark.
-    #[cfg(test)]
+    #[cfg(all(test, windows))]
     fn everything(dest: &'a Path) -> Self {
         Self::new(Dest::Folder(dest, &mark::NO_MARK), None)
     }
@@ -3776,7 +3773,7 @@ mod tests {
             api,
             ArchiveKind::TarXz,
             &path,
-            &dest,
+            &Places::everything(&dest),
             &opts(&cancel, &progress),
         )
         .unwrap();
@@ -3799,7 +3796,7 @@ mod tests {
             api,
             ArchiveKind::TarXz,
             &many,
-            &sb.0.join("partial"),
+            &Places::everything(&sb.0.join("partial")),
             &opts(&cancel, &progress),
         )
         .unwrap();

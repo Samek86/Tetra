@@ -40,6 +40,8 @@ use std::time::{Duration, Instant, SystemTime};
 use parking_lot::{Condvar, Mutex};
 use rust_i18n::t;
 
+use crate::archive_fs::FolderFacts;
+
 use crate::archive::{
     self, ArchiveError, ArchiveKind, ArchiveStamp, ArchiveTree, ChangeOptions, ChangeSummary,
     ExtractOptions, ExtractProgress, ExtractSummary, NodeId, TreeOptions, Unchangeable, ZipChange,

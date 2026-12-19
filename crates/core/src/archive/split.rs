@@ -184,9 +184,9 @@ impl Seek for SplitFile {
             SeekFrom::End(delta) => (self.len(), delta),
             SeekFrom::Current(delta) => (self.pos, delta),
         };
-        self.pos = base
-            .checked_add_signed(delta)
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, ArchiveDetail::SeekBeforeStart))?;
+        self.pos = base.checked_add_signed(delta).ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, ArchiveDetail::SeekBeforeStart)
+        })?;
         Ok(self.pos)
     }
 }

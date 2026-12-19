@@ -822,7 +822,6 @@ impl PreviewPane {
         }
     }
 
-    #[expect(clippy::too_many_lines, reason = "one row per detail, in order")]
     pub(super) fn preview_details(&self, preview: &Preview) -> Vec<(String, String)> {
         let shell = &self.services.shell;
         let mut rows = vec![(t!("col.type").to_string(), type_label(&preview.entry))];

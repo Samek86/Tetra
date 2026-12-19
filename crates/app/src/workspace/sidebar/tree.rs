@@ -1381,7 +1381,10 @@ fn own_root(here: &Path) -> Option<PathBuf> {
     if arke_core::net::share_server(here).is_some() {
         return Some(here.to_path_buf());
     }
-    arke_core::remote::RemoteUrl::from_path(here).map(|url| url.with_path("/").to_path())
+    match arke_core::site::site_of(here) {
+        arke_core::site::Site::Server(url) => Some(url.with_path("/").to_path()),
+        _ => None,
+    }
 }
 
 /// `here`'s own network root and its label, when none of `roots` holds it: the folder tree
@@ -1394,7 +1397,10 @@ fn uncovered_root(here: &Path, roots: &[&Path]) -> Option<(PathBuf, String)> {
         return None;
     }
     let root = own_root(here)?;
-    let label = if arke_core::remote::is_remote(&root) {
+    let label = if matches!(
+        arke_core::site::site_of(&root),
+        arke_core::site::Site::Server(_)
+    ) {
         remote_label(&root)
     } else if arke_core::net::share_server(&root).is_some() {
         root.to_string_lossy().trim_start_matches('\\').to_owned()
@@ -1460,7 +1466,7 @@ fn follow_chain(
     let mut chain = Vec::with_capacity(below.len());
     let mut dir = root.to_path_buf();
     for name in &below {
-        chain.push(arke_core::remote::canonical(dir.clone()));
+        chain.push(arke_core::site::canonical(dir.clone()));
         dir.push(name);
     }
     (chain, network)

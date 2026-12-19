@@ -99,7 +99,12 @@ impl Workspace {
     }
 
     /// Goes to an item's folder in the active tab and selects it.
-    pub(crate) fn reveal_from_shelf(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn reveal_from_shelf(
+        &mut self,
+        path: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some((parent, name)) = arke_core::path::folder_and_name(&path) else {
             return;
         };

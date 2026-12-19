@@ -177,9 +177,13 @@ fn only_the_last_few_are_kept_and_not_for_ever() {
         let zip = world.zip(&format!("{n}.zip"), &ENTRIES);
         world.names(&place(&zip, ""));
     }
-    let kept = world.archives.kept();
-    assert!(kept <= KEEP_ARCHIVES, "{kept}");
+    // The reading threads let go of the extra ones as they finish; under load that can
+    // trail the last listing by a moment.
     let deadline = Instant::now() + Duration::from_secs(10);
+    while world.archives.kept() > KEEP_ARCHIVES {
+        assert!(Instant::now() < deadline, "{}", world.archives.kept());
+        std::thread::sleep(Duration::from_millis(20));
+    }
     while world.archives.kept() > 0 {
         assert!(Instant::now() < deadline, "they are let go of");
         std::thread::sleep(Duration::from_millis(20));

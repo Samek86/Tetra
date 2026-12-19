@@ -345,7 +345,9 @@ pub(crate) const fn glyph_for(command: MenuCommand) -> Option<Icon> {
     use MenuCommand as C;
     Some(match command {
         C::Open | C::ExcelReadOnly => Icon::Open,
-        C::OpenAsFolder => Icon::Folder,
+        C::OpenAsFolder | C::OpenFileLocation | C::OpenHitLocation | C::GoToLinkTarget => {
+            Icon::Folder
+        }
         C::ExcelTidy => Icon::Check,
         C::OpenInNewTab | C::OpenHitLocationInNewTab => Icon::TabOpen,
         C::OpenInSplit => Icon::Split,
@@ -363,8 +365,7 @@ pub(crate) const fn glyph_for(command: MenuCommand) -> Option<Icon> {
         C::Redo => Icon::Redo,
         C::OpenTerminal => Icon::Terminal,
         C::OpenTerminalAdmin => Icon::UacShield,
-        C::Compress => Icon::Zip,
-        C::ExtractAll => Icon::Zip,
+        C::Compress | C::ExtractAll => Icon::Zip,
         C::Refresh => Icon::Refresh,
         C::ViewDetails => Icon::ViewList,
         C::ViewList => Icon::ViewFlow,
@@ -379,9 +380,6 @@ pub(crate) const fn glyph_for(command: MenuCommand) -> Option<Icon> {
         C::ImportSettings => Icon::Settings,
         C::SetBackground => Icon::Image,
         C::KeepOnDevice => Icon::Drive,
-        C::OpenAsFolder | C::OpenFileLocation | C::OpenHitLocation | C::GoToLinkTarget => {
-            Icon::Folder
-        }
         C::ToggleSearchNetwork | C::SearchInFolder => Icon::Search,
         C::FreeUpSpace => Icon::Cloud,
         C::AddToShelf => Icon::Shelf,

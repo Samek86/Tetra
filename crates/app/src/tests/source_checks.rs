@@ -126,6 +126,7 @@ fn ui_text_comes_from_locales() {
         "core/archive.rs",
         "core/archive/bsdtar.rs",
         "core/archive/libarchive.rs",
+        "core/archive/records.rs", // the zip format's own magic bytes
         "formats/raw.rs",
         "ui/theme.rs",
         "platform/shell_new.rs",
@@ -1570,6 +1571,8 @@ const SHARED_STATE: &[(&str, &str)] = &[
     (
         "remote_shell.rs PHONES_ASKED",
         "number of the last read of the phones asked for; never drawn",
+    ),
+    (
         "remote_shell/unpack.rs NEXT",
         "counter for the names of files on their way; never drawn",
     ),

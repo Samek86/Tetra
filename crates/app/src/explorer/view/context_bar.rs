@@ -6,13 +6,16 @@ use std::path::{Path, PathBuf};
 
 use arke_core::format::format_count;
 use arke_core::search::MAX_HITS;
-use gpui::{App, ClickEvent, Context, Pixels, SharedString, Window, div, prelude::*, svg};
+use gpui::{
+    AnyElement, App, ClickEvent, Context, Pixels, SharedString, Window, div, prelude::*, svg,
+};
 
 use super::super::DropPlace;
 use super::super::Explorer;
 use super::super::enter::{into_zip, is_zip};
-use super::super::fold::{self, Info, RowLayout, RowParts, SelectionLayout, SelectionParts};
 use super::super::layout;
+use super::super::toolbar::ToolbarStop as _;
+use super::Tone;
 use super::cells::lists_shares;
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
@@ -200,7 +203,7 @@ impl Explorer {
     /// a folder is loaded, not a server's share list (it takes no new items), and not searched.
     /// An archive that can't be changed takes nothing: the one being opened counts, as for paste,
     /// while the folder before it is still listed (its password may be asked for meanwhile).
-    pub(in crate::explorer) fn folder_buttons(&self) -> (bool, bool) {
+    pub(crate) fn folder_buttons(&self) -> (bool, bool) {
         let here = self.current_path();
         let loaded = self.model.is_some() && !lists_shares(here) && !self.search.mode;
         let fixed = self
@@ -216,7 +219,11 @@ impl Explorer {
     }
 
     /// "Extract" in an archive, where File Explorer has "Extract all".
-    pub(super) fn extract_button(&self, compact: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(in crate::explorer) fn extract_button(
+        &self,
+        compact: bool,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         self.archive_to_extract()?;
         let button = action_button(
             "extract-all",
@@ -227,6 +234,16 @@ impl Explorer {
             cx.listener(|this, _: &ClickEvent, _, cx| this.extract_all(cx)),
         );
         Some(button.into_any_element())
+    }
+
+    /// The selection's buttons in the order they move into "⋯" ([`hide_order`]): of items in an
+    /// archive that can't be changed, only the ones that leave it alone.
+    fn selection_acts(&self) -> impl Iterator<Item = Act> + use<> {
+        let fixed = self.in_fixed_archive();
+        hide_order(self.peer_target().is_some(), self.selection.len())
+            .iter()
+            .copied()
+            .filter(move |act| !fixed || !act.changes())
     }
 
     /// Whether Paste has something for this folder: files, or a picture or text to make a file of
@@ -380,11 +397,6 @@ impl Explorer {
     }
 }
 
-/// The other pane's folder as Copy to/Move to name it.
-fn peer_name(peer: &Path) -> String {
-    crate::place_names::folder_name(peer)
-}
-
 /// The selection's buttons, as [`hide_order`] lists them.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Act {
@@ -409,6 +421,14 @@ impl Act {
             Self::Delete => Item::Delete,
         }
     }
+
+    /// It changes the folder the items are in.
+    const fn changes(self) -> bool {
+        match self {
+            Self::Rename | Self::Cut | Self::MoveToPeer | Self::Delete => true,
+            Self::Open | Self::Copy | Self::CopyToPeer => false,
+        }
+    }
 }
 
 /// The selection's buttons in the order they move into "⋯" as the pane row narrows (#528), the
@@ -421,4 +441,38 @@ const fn hide_order(peer: bool, count: usize) -> &'static [Act] {
         (false, 1) => &[Act::Open, Act::Rename, Act::Cut, Act::Copy, Act::Delete],
         (false, _) => &[Act::Open, Act::Cut, Act::Copy, Act::Delete],
     }
+}
+
+/// Context bar action: icon plus label.
+fn action_button(
+    id: &'static str,
+    icon: Icon,
+    label: impl std::fmt::Display,
+    tone: Tone,
+    compact: bool,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    use crate::components::{Button, ButtonVariant, IconButton, IconButtonSize};
+    // Destructive actions look like the others until pointed at (`ButtonVariant::QuietDanger`).
+    let danger = tone == Tone::Danger;
+    let label = SharedString::from(label.to_string());
+    // At half width keep only the icon and move the label to the tooltip.
+    let button = if compact {
+        IconButton::new(id, icon, label.clone())
+            .size(IconButtonSize::Medium)
+            .quiet()
+            .danger(danger)
+            .into_div()
+            .tooltip_below(label)
+    } else {
+        Button::new(id, label)
+            .icon(icon)
+            .variant(if danger {
+                ButtonVariant::QuietDanger
+            } else {
+                ButtonVariant::Quiet
+            })
+            .into_div()
+    };
+    button.toolbar_button(id, on_click)
 }

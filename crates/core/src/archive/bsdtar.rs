@@ -28,7 +28,7 @@ use super::{
     ExtractProgress, ExtractSummary, Places, SystemReaderError, Wanted, Watch,
 };
 use std::fs::{self, File};
-use std::io::{self, Read};
+use std::io::{self, Read, Seek};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdout, Command, Stdio};

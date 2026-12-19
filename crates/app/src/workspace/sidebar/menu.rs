@@ -6,7 +6,6 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use arke_core::archive_path::{in_archive, is_archive_root};
-use arke_core::filetype::FileKind;
 use gpui::{
     AnimationExt, AnyElement, App, ClickEvent, Context, KeyDownEvent, MouseDownEvent,
     MouseMoveEvent, Pixels, Point, SharedString, Window, canvas, div, prelude::*, px,
@@ -21,8 +20,7 @@ use crate::assets::Icon;
 use crate::components::icon_element;
 use crate::explorer::{
     Cues, MenuCommand, MenuConfirm, MenuDismiss, MenuDown, MenuEnd, MenuHome, MenuLeft, MenuRight,
-    MenuUp, access_key_text, access_text, assign_access, fixed_by_path, glyph_for, kind_icon,
-    submenu_chevron,
+    MenuUp, access_key_text, access_text, assign_access, fixed_by_path, glyph_for, submenu_chevron,
 };
 use crate::settings::{FAVORITES_MAX, Settings, SettingsStore};
 use crate::shell::{Access, Place, PlaceKind};
@@ -613,10 +611,6 @@ fn menu_detail(action: &SidebarAction) -> Option<SharedString> {
             .as_folder()
             .and_then(arke_core::path::parent)
             .map(|p| arke_core::path::shown_text(&p).into()),
-        // How many tabs a saved workspace opens, as its row in the Workspaces panel says.
-        SidebarAction::OpenWorkspace { tabs, .. } => {
-            Some(tn!("workspaces.tabs", *tabs).into_owned().into())
-        }
         _ => None,
     }
 }

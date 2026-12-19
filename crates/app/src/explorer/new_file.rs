@@ -23,7 +23,7 @@ pub(crate) fn pane_can_take_new_file(path: Option<&Path>, searching: bool) -> bo
     if arke_core::net::share_server(path).is_some() {
         return false;
     }
-    is_filesystem(path) || arke_core::remote::is_remote(path)
+    is_filesystem(path) || arke_core::site::off_disk(path)
 }
 
 /// Maguro `is_fs`: a drive path or a UNC path. Not a shell place such as This PC.

@@ -603,7 +603,8 @@ fn the_keys_change_a_zip(cx: &mut TestAppContext) {
             "there is no Recycle Bin in a zip"
         );
     });
-    cx.simulate_keystrokes("enter");
+    // The question starts on Cancel, as for any permanent delete.
+    cx.simulate_keystrokes("right enter");
     shows(cx, &["docs", "page.pdf"]);
     assert_eq!(view.update(cx, |v, _| v.error.clone()), None);
     assert!(world.shell.ops().is_empty());
@@ -713,12 +714,17 @@ fn files_are_dropped_on_a_zip_among_the_favorites(cx: &mut TestAppContext) {
     std::fs::write(world.path("new.txt"), "new").unwrap();
     let (_ws, view, cx) = world.window(cx, world.dir.path());
     let pinned = [PLAIN[1], ZIP].map(|name| world.path(name)).to_vec();
+    // The favorites list is in the places column, which tabs on top hide.
+    crate::theme::set_show_places_column(true);
     cx.update(|_, cx| {
         crate::settings::SettingsStore::global(cx).update(cx, |store, cx| {
             store.update(
                 |s| {
+                    s.tab_layout = crate::settings::TabLayout::Horizontal;
+                    s.sidebar_collapsed = false;
                     s.favorite_files.clone_from(&pinned);
                     s.pinned = pinned;
+                    s.unify_favorites();
                 },
                 cx,
             );
@@ -731,7 +737,10 @@ fn files_are_dropped_on_a_zip_among_the_favorites(cx: &mut TestAppContext) {
     for row in ["pin-row-0", "pin-row-1"] {
         assert_eq!(cx.update(|_, cx| done(cx)), 0, "nothing yet");
         start_row_drag(cx, &view, new);
-        let at = cx.debug_bounds(row).expect("the favorite is drawn").center();
+        let at = cx
+            .debug_bounds(row)
+            .expect("the favorite is drawn")
+            .center();
         move_to(cx, at);
         release_at(cx, at, gpui::Modifiers::none());
     }

@@ -505,11 +505,7 @@ pub fn key_within(inner: &str, outer: &str) -> bool {
     if outer.is_empty() {
         return false;
     }
-    let sep = if off_disk(Path::new(outer)) {
-        '/'
-    } else {
-        SEP
-    };
+    let sep = if off_disk(Path::new(outer)) { '/' } else { SEP };
     let within = inner
         .strip_prefix(outer)
         .is_some_and(|rest| rest.is_empty() || outer.ends_with(sep) || rest.starts_with(sep));

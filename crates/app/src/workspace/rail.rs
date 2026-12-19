@@ -1016,7 +1016,7 @@ impl Sidebar {
                         &label,
                         false,
                     )
-                    .when_some(zip, |d, place| d.drop_target(place))
+                    .when_some(zip, crate::explorer::TakesDrops::drop_target)
                     .on_click(self.on_window(move |this, e: &ClickEvent, window, cx| {
                         this.open_clicked(path.clone(), e.modifiers(), window, cx);
                     }))
@@ -1262,34 +1262,6 @@ impl Sidebar {
                     )
                 }),
         )
-    }
-
-    /// One vertical tab in the rail: its folder or page icon, its name on hover.
-    fn rail_tab(&self, ix: usize) -> AnyElement {
-        let tabs = &self.props.tabs;
-        let Some(tab) = tabs.rows.get(ix) else {
-            return div().into_any_element();
-        };
-        let active = ix == tabs.active;
-        let title = tab.title.clone();
-        let icon_el = match tab.page {
-            Some(page_icon) => icon(page_icon, active),
-            None => tab.folder_icon(tab.active_pane),
-        };
-        rail_button(("rail-tab", ix), icon_el, &title, active)
-            .on_click(self.on_window(move |this, _: &ClickEvent, window, cx| {
-                this.activate(ix, window, cx);
-            }))
-            .on_mouse_down(
-                MouseButton::Middle,
-                self.on_window(move |this, _: &MouseDownEvent, window, cx| {
-                    // Pinned tabs don't close by accident, as in the full sidebar.
-                    if !this.tabs.get(ix).is_some_and(|t| t.pinned) {
-                        this.close_tab(ix, window, cx);
-                    }
-                }),
-            )
-            .into_any_element()
     }
 
     /// The full sidebar over the content while the collapsed one is open (painted after the panes,

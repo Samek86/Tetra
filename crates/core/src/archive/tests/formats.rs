@@ -248,8 +248,7 @@ fn an_item_stops_at_the_size_the_archive_gives() {
         &sb.0,
         Path::new("a.bin"),
         &[7u8; 10][..],
-        Some(10),
-        None,
+        new,
         &mut |_| {},
         &options,
     );
@@ -296,13 +295,12 @@ fn extracting_stops_before_the_drive_fills() {
     let mut stopped = false;
     for i in 0..(SPACE_CHECK_EVERY / (4 << 20) + 2) {
         let path = sb.0.join(format!("small{i}.bin"));
-        let small = io::repeat(1).take(4 << 20);
         if disk_full(write_new_file(
             &path,
             &sb.0,
             Path::new(&format!("small{i}.bin")),
             io::repeat(1).take(4 << 20),
-        new,
+            new,
             &mut |_| {},
             &options,
         )) {

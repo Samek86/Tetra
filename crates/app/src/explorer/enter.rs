@@ -44,6 +44,7 @@ pub(super) fn is_zip(name: &str) -> bool {
 /// file, and for a zip that can't be changed where it is.
 pub(crate) fn into_zip(path: &Path) -> Option<PathBuf> {
     as_folder(path).filter(|folder| super::facts::fixed_by_path(folder).is_none())
+}
 
 /// Whether `typed`, which means `target`, is the path of an archive on the disk with a separator
 /// behind it. By the name alone: a folder may be called like one.

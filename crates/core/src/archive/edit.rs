@@ -29,9 +29,9 @@ use super::records::{
 };
 use super::split::end_records;
 use super::{
-    Adding, ArchiveDetail, ArchiveError, ArchiveKind, CompressOptions, Entry, ExtractProgress, Lock, Unchangeable,
-    archive_kind, byte_split, collect, disk_full, has_room, room_for, safe_relative_path,
-    total_size, zip_error, zip_method,
+    Adding, ArchiveDetail, ArchiveError, ArchiveKind, CompressOptions, Entry, ExtractProgress,
+    Lock, Unchangeable, archive_kind, byte_split, collect, disk_full, has_room, room_for,
+    safe_relative_path, total_size, zip_error, zip_method,
 };
 use crate::path::validate_file_name;
 #[cfg(test)]

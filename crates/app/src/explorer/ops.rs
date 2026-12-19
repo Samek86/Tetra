@@ -4635,7 +4635,7 @@ fn made_item(undo: Option<&Undo>, asked: &Path) -> PathBuf {
 /// tools list only that), or a path to nothing (#678). A place on a server, a phone or in an
 /// archive is a whole path too, though Windows doesn't call it absolute. Background thread.
 fn absent(fs: &dyn arke_core::Fs, path: &Path) -> bool {
-    !(path.is_absolute() || arke_core::remote::is_remote(path))
+    !(path.is_absolute() || arke_core::site::off_disk(path))
         || fs
             .stat(path)
             .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)

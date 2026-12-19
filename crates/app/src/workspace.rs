@@ -890,7 +890,7 @@ impl Workspace {
             return None;
         }
         let path = explorer.current_path()?;
-        if arke_core::remote::is_remote(path) {
+        if arke_core::site::off_disk(path) {
             return None;
         }
         crate::watch::is_watchable(path).then(|| path.to_path_buf())

@@ -19,7 +19,6 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use arke_core::archive_path::is_archive_root;
 use arke_core::file_look::Look;
 use arke_core::filetype::FileKind;
 use gpui::{
@@ -37,7 +36,6 @@ use crate::redraw::Stores;
 use crate::shell::{KnownFolder, Place, PlaceKind};
 use crate::text_input::TextInput;
 use crate::theme;
-use arke_core::filetype::FileKind;
 
 use favorites::FavoriteRename;
 use tree::Tree;
@@ -929,7 +927,7 @@ pub(crate) fn root_icon(path: &Path, places: &[Place]) -> Option<Icon> {
     if let Some(place) = listed {
         return Some(place_icon(place.kind));
     }
-    if let Some(url) = arke_core::remote::RemoteUrl::from_path(path) {
+    if let arke_core::site::Site::Server(url) = arke_core::site::site_of(path) {
         // A phone that was just unplugged is still one.
         let icon = if url.scheme.is_mtp() {
             Icon::Phone

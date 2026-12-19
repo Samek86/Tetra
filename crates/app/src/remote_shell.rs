@@ -1588,10 +1588,10 @@ impl Shell for RemoteShell {
         self.inner.quick_access_pinned()
     }
     fn pin_quick_access(&self, path: &Path) -> bool {
-        self.inner.pin_quick_access(path)
+        !off_disk(path) && self.inner.pin_quick_access(path)
     }
     fn unpin_quick_access(&self, path: &Path) -> bool {
-        self.inner.unpin_quick_access(path)
+        !off_disk(path) && self.inner.unpin_quick_access(path)
     }
     fn recent_files_enabled(&self) -> bool {
         self.inner.recent_files_enabled()
@@ -1603,20 +1603,17 @@ impl Shell for RemoteShell {
         self.inner.disk_spaces(roots)
     }
     fn open(&self, path: &Path, sort: Option<arke_core::SortSpec>) -> Result<(), ShellError> {
-        match remote(path) {
+        if let Some(url) = remote(path) {
             // A downloaded copy has no folder to step through.
-            Some(url) => {
-                let local = self.remotes.fetch(&url, OPEN_MAX).map_err(|e| match e {
-                    // The user is asked before it goes on there (#381, #1404).
-                    RemoteError::Elsewhere(server) => ShellError::Elsewhere(server),
-                    other => ShellError::from(std::io::Error::from(other)),
-                })?;
-                self.inner.open(&local, None)
-            }
-            None => {
-                let sort = sort.filter(|_| !in_archive(path));
-                self.inner.open(&self.local(path, true)?, sort)
-            }
+            let local = self.remotes.fetch(&url, OPEN_MAX).map_err(|e| match e {
+                // The user is asked before it goes on there (#381, #1404).
+                RemoteError::Elsewhere(server) => ShellError::Elsewhere(server),
+                other => ShellError::from(std::io::Error::from(other)),
+            })?;
+            self.inner.open(&local, None)
+        } else {
+            let sort = sort.filter(|_| !in_archive(path));
+            self.inner.open(&self.local(path, true)?, sort)
         }
     }
     fn open_many(
@@ -2217,7 +2214,7 @@ impl Shell for RemoteShell {
         self.inner.shortcut_target(path)
     }
     fn shortcut_record(&self, path: &Path) -> Option<(PathBuf, Option<bool>)> {
-        if remote(path).is_some() {
+        if off_disk(path) {
             return None;
         }
         self.inner.shortcut_record(path)
@@ -2266,7 +2263,7 @@ impl Shell for RemoteShell {
         self.inner.drives_now()
     }
     fn drive_fault(&self, root: &Path) -> Option<crate::shell::DriveFault> {
-        if remote(root).is_some() {
+        if off_disk(root) {
             return None;
         }
         self.inner.drive_fault(root)
@@ -2319,9 +2316,7 @@ impl Shell for RemoteShell {
         self.inner.open_terminal(dir)
     }
     fn open_terminal_admin(&self, dir: &Path) -> Result<(), ShellError> {
-        if remote(dir).is_some() {
-            return Err(ShellError::NotOnRemote);
-        }
+        on_disk(dir)?;
         self.inner.open_terminal_admin(dir)
     }
     fn run_in(&self, command_line: &str, dir: &Path) -> Result<(), ShellError> {

@@ -23,9 +23,9 @@ struct OpeningList(Option<ListAhead>);
 impl Global for OpeningList {}
 
 /// Whether `path` is one to list ahead. String handling only. With `ARKE_OLD_LISTING` none is.
-/// (Tetra has no archive paths, so Arke's `site::off_disk` is just a server or phone here.)
+/// A place in an archive isn't listed ahead either: its password may have to be asked for.
 fn on_this_pc(path: &Path) -> bool {
-    !arke_core::remote::is_remote(path)
+    !arke_core::site::off_disk(path)
         && !arke_core::path::is_unc(path)
         && !arke_core::fs::old_listing()
 }
