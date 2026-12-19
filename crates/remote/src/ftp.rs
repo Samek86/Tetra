@@ -713,7 +713,7 @@ impl Session {
                         listing::parse_mlsd(line.strip_prefix(' ').unwrap_or(line).as_bytes())
                     })
                     .map(Some)
-                    .ok_or_else(|| RemoteError::Server(ServerReason::InvalidReply)),
+                    .ok_or(RemoteError::Server(ServerReason::InvalidReply)),
                 450 | 550 => Ok(None),
                 _ => Err(failure(&reply, Unknown::Server)),
             };
