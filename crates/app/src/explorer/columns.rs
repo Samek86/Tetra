@@ -350,10 +350,6 @@ impl Explorer {
             .collect()
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one row shape for every kind of parent entry"
-    )]
     fn level_images(
         &mut self,
         entries: &[Entry],
@@ -382,7 +378,7 @@ impl Explorer {
     /// Rows `range` of `level`'s column.
     fn render_level_rows(
         &mut self,
-        level: usize,
+        _level: usize,
         range: Range<usize>,
         window: &Window,
         cx: &mut Context<Self>,
@@ -931,7 +927,8 @@ fn parent_empty(column: Div, dir: &Path) -> AnyElement {
 /// Room a parent column row takes besides its name: the column's border, the list's and the
 /// row's padding, the icon, and the folder arrow (`chevron`).
 fn parent_row_chrome(chevron: bool) -> Pixels {
-    let mut w = px(1.) + theme::list_inset() * 2. + theme::s_8() * 2. + theme::icon() + theme::s_8();
+    let mut w =
+        px(1.) + theme::list_inset() * 2. + theme::s_8() * 2. + theme::icon() + theme::s_8();
     if chevron {
         w += theme::s_8() + theme::icon_sm();
     }

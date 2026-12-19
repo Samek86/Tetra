@@ -1,10 +1,10 @@
 Arke: every `WM_KEYDOWN` / `WM_SYSKEYDOWN` notes in the window state whether it repeats a held key (bit 30 of `lparam`; never for `VK_PACKET`), before any key is dropped, so the text an input method sends after `VK_PROCESSKEY` can be told a repeat from a press (`PlatformWindow::last_key_down_repeated`).
 
 diff --git a/src/events.rs b/src/events.rs
-index 38d233005b0bec2818d1035903443c43e41661b9..2d79dca2b94932360209ecd8b469a2f9fd3f57f5 100644
+index bd7a0dafbbfc23816036c5347946ff25492216bc..77368ddcac8b9847c752030560a4a07cad772c0b 100644
 --- a/src/events.rs
 +++ b/src/events.rs
-@@ -535,6 +535,12 @@ impl WindowsWindowInner {
+@@ -502,6 +502,12 @@ impl WindowsWindowInner {
      // It's a known bug that you can't trigger `ctrl-shift-0`. See:
      // https://superuser.com/questions/1455762/ctrl-shift-number-key-combination-has-stopped-working-for-a-few-numbers
      pub(crate) fn handle_keydown_msg(&self, wparam: WPARAM, lparam: LPARAM) -> Option<isize> {
@@ -18,7 +18,7 @@ index 38d233005b0bec2818d1035903443c43e41661b9..2d79dca2b94932360209ecd8b469a2f9
              wparam,
              lparam,
 diff --git a/src/window.rs b/src/window.rs
-index f040346f9185adb76bf448d507a13eacdfc863fa..01b3922157bb40ed6c6e7f50e90a6bacf0ca894c 100644
+index 2a908efd7c4174c9301aacfbab8ee78e31a4ebfd..3045542df43f76166fc201f3904c3862441a7a21 100644
 --- a/src/window.rs
 +++ b/src/window.rs
 @@ -66,6 +66,9 @@ pub struct WindowsWindowState {
@@ -31,7 +31,7 @@ index f040346f9185adb76bf448d507a13eacdfc863fa..01b3922157bb40ed6c6e7f50e90a6bac
      pub hovered: Cell<bool>,
      pub last_visibility: Cell<Option<WindowVisibility>>,
      pub direct_manipulation: DirectManipulationHandler,
-@@ -213,6 +216,7 @@ impl WindowsWindowState {
+@@ -210,6 +213,7 @@ impl WindowsWindowState {
              pending_surrogate: Cell::new(pending_surrogate),
              last_reported_modifiers: Cell::new(last_reported_modifiers),
              last_reported_capslock: Cell::new(last_reported_capslock),
@@ -39,7 +39,7 @@ index f040346f9185adb76bf448d507a13eacdfc863fa..01b3922157bb40ed6c6e7f50e90a6bac
              hovered: Cell::new(hovered),
              last_visibility: Cell::new(None),
              renderer: RefCell::new(renderer),
-@@ -859,6 +863,10 @@ impl PlatformWindow for WindowsWindow {
+@@ -797,6 +801,10 @@ impl PlatformWindow for WindowsWindow {
          self.state.is_maximized()
      }
  

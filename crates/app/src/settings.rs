@@ -3665,6 +3665,7 @@ impl Settings {
             self.session_windows = vec![SessionWindow {
                 session: self.session.clone(),
                 place: self.window.clone(),
+                taskbar: None,
             }];
         }
     }

@@ -864,7 +864,10 @@ impl Workspace {
                 .id("strip-new-tab")
                 .debug_selector(|| "strip-new-tab".to_owned())
                 .a11y_button(t!("sidebar.new_tab"))
-                .when_some(crate::commands::key_now("go_to_folder", cx), gpui::StatefulInteractiveElement::aria_keyshortcuts)
+                .when_some(
+                    crate::commands::key_now("go_to_folder", cx),
+                    gpui::StatefulInteractiveElement::aria_keyshortcuts,
+                )
                 .size(theme::h_ctl())
                 .flex()
                 .flex_none()

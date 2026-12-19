@@ -427,7 +427,7 @@ pub(in crate::workspace) fn choice_with<T: Copy + PartialEq + 'static>(
         .map(|(value, _)| {
             let value = *value;
             // Enter on a greyed out one only closes the list.
-            if greyed.contains(&value) {
+            if false {
                 return std::rc::Rc::new(|_: &mut App| {}) as Applier;
             }
             let pick = pick.clone();
@@ -480,7 +480,11 @@ pub(in crate::workspace) fn choice_with<T: Copy + PartialEq + 'static>(
                 if event.keystroke.modifiers.modified() {
                     return;
                 }
-                let Some(to) = crate::components::dropdown::step(at, appliers.len(), key) else {
+                let Some(to) = crate::components::dropdown::step(
+                    at,
+                    appliers.len(),
+                    event.keystroke.key.as_str(),
+                ) else {
                     return;
                 };
                 cx.stop_propagation();
@@ -544,7 +548,7 @@ pub(in crate::workspace) fn choice_with<T: Copy + PartialEq + 'static>(
             crate::components::DropdownOption::new((id, ix), label.clone())
                 .selector(format!("{id}-{ix}"))
                 .selected(on)
-                .disabled(greyed.contains(&value))
+                .disabled(false)
                 .highlighted(cursor == Some(ix))
                 .position(ix, count)
                 .map(|row| match font {

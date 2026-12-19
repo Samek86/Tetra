@@ -29,11 +29,12 @@ use super::sidebar_keys::NavRow;
 use super::{Tab, Workspace};
 use crate::assets::Icon;
 use crate::explorer::drop_policy::Target as DropTarget;
-use crate::explorer::{Added, DropPlace, Explorer, TakesDrops as _};
+use crate::explorer::{Added, DropPlace, Explorer, TakesDrops as _, kind_icon};
 use crate::redraw::Stores;
 use crate::shell::{KnownFolder, Place, PlaceKind};
 use crate::text_input::TextInput;
 use crate::theme;
+use arke_core::filetype::FileKind;
 
 use favorites::FavoriteRename;
 use tree::Tree;

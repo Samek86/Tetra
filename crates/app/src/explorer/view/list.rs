@@ -1800,9 +1800,7 @@ impl Explorer {
                     t!("list.empty").into_owned(),
                     // Drag files in, or press the key that makes a folder, when it has one.
                     Some(match crate::commands::key_now("new_folder", cx) {
-                        Some(shortcut) => {
-                            t!("list.empty_hint", shortcut = shortcut).into_owned()
-                        }
+                        Some(shortcut) => t!("list.empty_hint", shortcut = shortcut).into_owned(),
                         None => t!("list.empty_drop").into_owned(),
                     }),
                 ),

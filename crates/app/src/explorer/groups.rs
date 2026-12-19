@@ -874,7 +874,7 @@ impl Explorer {
     }
 
     /// "Folders as their own group" on or off for the folder shown (#995).
-    pub(super) fn toggle_folders_own_group(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn toggle_folders_own_group(&mut self, cx: &mut Context<Self>) {
         let grouping = self.group_choice();
         self.pick_grouping(
             Grouping {
@@ -1288,7 +1288,7 @@ mod tests {
     /// when the order or the sections differ with it on and off.
     #[test]
     fn folders_own_counts_where_it_changes_the_list() {
-        use crate::explorer::SORT_COLUMNS;
+        use crate::explorer::sortopts::SORT_COLUMNS;
         use crate::settings::FolderOrder;
         rust_i18n::set_locale("en");
         let today = Today {

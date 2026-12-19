@@ -24,6 +24,10 @@ use crate::workspace::Workspace;
 impl Sidebar {
     /// The tab column under the title row: one row per tab, "+" under the last tab, then empty
     /// space. The heading is in the title row over it.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the tab column's rows, its end and its scroll, in one place"
+    )]
     pub(super) fn render_tab_column(&self, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
         let tabs = &self.props.tabs;
         let active = tabs.rows.get(tabs.active).map(|t| t.id);

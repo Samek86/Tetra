@@ -6,7 +6,7 @@ use std::borrow::Cow;
 use gpui::{AnyElement, App, ClickEvent, Context, SharedString, div, prelude::*};
 use rust_i18n::t;
 
-use super::rows::{card, choice, set, sub_row, switch, text_button, wrapping_card};
+use super::rows::{card, choice, set, sub_row, switch, text_button, two_controls};
 use super::{Page, SettingsPanel};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;

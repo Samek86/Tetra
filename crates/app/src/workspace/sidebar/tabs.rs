@@ -1,7 +1,6 @@
 //! The tab list's rows (the strip on top draws them too): a tab, its halves and buttons, and a
 //! tab dropped past the last.
 
-use arke_core::filetype::FileKind;
 use gpui::{
     AnimationExt, AnyElement, App, ClickEvent, Context, Div, MouseButton, MouseDownEvent, Pixels,
     SharedString, Stateful, Window, div, prelude::*, px, svg,
@@ -12,7 +11,7 @@ use super::{Sidebar, TabRow, here_layer, here_look};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::{IconButton, IconButtonSize};
-use crate::explorer::{TakesDrops as _, kind_icon};
+use crate::explorer::TakesDrops as _;
 use crate::settings::SettingsStore;
 use crate::theme;
 use crate::workspace::{DraggedTab, TooltipBelowExt as _, Workspace};
@@ -241,7 +240,10 @@ impl Sidebar {
             .hover(|style| style.bg(theme::wash_strong()))
             .cursor_pointer()
             .a11y(gpui::Role::Button, t!("sidebar.new_tab").into_owned())
-            .when_some(crate::commands::key_now("go_to_folder", cx), gpui::StatefulInteractiveElement::aria_keyshortcuts)
+            .when_some(
+                crate::commands::key_now("go_to_folder", cx),
+                gpui::StatefulInteractiveElement::aria_keyshortcuts,
+            )
             .child(
                 svg()
                     .path(Icon::Plus.path())

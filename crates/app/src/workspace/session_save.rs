@@ -271,7 +271,8 @@ impl Workspace {
                 }
                 this.session.saved = Some(snapshot.clone());
                 this.session.scroll_pending = None;
-                crate::session::save_tabs(id, snapshot, None, cx);
+                let number = this.session.number;
+                crate::session::save_tabs(id, number, snapshot, None, cx);
             });
         }));
     }

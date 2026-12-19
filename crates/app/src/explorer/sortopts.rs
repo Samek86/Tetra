@@ -455,6 +455,7 @@ fn choice_row(
         (id, selector, gpui::Role::RadioButton),
         label,
         state,
+        true,
         on_click,
     )
 }

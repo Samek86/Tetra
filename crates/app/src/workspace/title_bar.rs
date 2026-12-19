@@ -184,7 +184,10 @@ impl Workspace {
                 });
             })
             .into_div()
-            .when_some(crate::commands::key_now("open_settings", cx), gpui::StatefulInteractiveElement::aria_keyshortcuts)
+            .when_some(
+                crate::commands::key_now("open_settings", cx),
+                gpui::StatefulInteractiveElement::aria_keyshortcuts,
+            )
             .tooltip_below(t!("gear.menu").into_owned())
             .on_mouse_down(
                 gpui::MouseButton::Middle,
@@ -473,7 +476,7 @@ impl Workspace {
     /// every section hidden with the tabs on top): an empty drag area, where the sidebar's top
     /// row used to start.
     pub(super) fn window_lead(cx: &mut Context<Self>) -> AnyElement {
-        Self::window_lead_of(cx.entity().downgrade(), cx)
+        Self::window_lead_of(cx.entity().downgrade())
     }
 
     /// [`Self::window_lead`] for a view of the window other than the workspace (Settings).
@@ -496,8 +499,15 @@ impl Workspace {
     fn title_new_tab(cx: &mut Context<Self>) -> AnyElement {
         crate::components::IconButton::new("strip-new-tab", Icon::Plus, t!("sidebar.new_tab"))
             .into_div()
-            .when_some(crate::commands::key_now("go_to_folder", cx), gpui::StatefulInteractiveElement::aria_keyshortcuts)
-            .tooltip_below(crate::commands::with_key(t!("sidebar.new_tab"), "go_to_folder", cx))
+            .when_some(
+                crate::commands::key_now("go_to_folder", cx),
+                gpui::StatefulInteractiveElement::aria_keyshortcuts,
+            )
+            .tooltip_below(crate::commands::with_key(
+                t!("sidebar.new_tab"),
+                "go_to_folder",
+                cx,
+            ))
             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                 this.open_palette(&OpenPalette, window, cx);
             }))

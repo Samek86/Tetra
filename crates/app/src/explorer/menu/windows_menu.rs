@@ -425,16 +425,16 @@ impl ContextMenu {
         let mut rows = self.entries.as_slice();
         let mut gone = None;
         for (level, &ix) in self.open.iter().enumerate() {
-            match rows.get(ix) {
-                Some(MenuEntry::Submenu {
-                    enabled: true,
-                    children,
-                    ..
-                }) => rows = children,
-                _ => {
-                    gone = Some((level, ix));
-                    break;
-                }
+            if let Some(MenuEntry::Submenu {
+                enabled: true,
+                children,
+                ..
+            }) = rows.get(ix)
+            {
+                rows = children;
+            } else {
+                gone = Some((level, ix));
+                break;
             }
         }
         if let Some((level, ix)) = gone {

@@ -171,19 +171,6 @@ impl IconSize {
         }
     }
 
-    /// Tooltip of the view switcher's Icons button, with the shortcut of a named size, as it
-    /// is now (#1778).
-    pub(crate) fn tooltip(self, cx: &gpui::App) -> String {
-        let (label, id) = match self.named() {
-            Some(Named::Small) => (t!("ctx.view_icons_small"), "view_icons_small"),
-            Some(Named::Medium) => (t!("ctx.view_icons_medium"), "view_icons_medium"),
-            Some(Named::Large) => (t!("ctx.view_icons"), "view_icons"),
-            Some(Named::ExtraLarge) => (t!("ctx.view_icons_xl"), "view_icons_extra_large"),
-            None => return t!("ctx.view_icons_custom", px = self.0).into_owned(),
-        };
-        crate::commands::with_key(label, id, cx)
-    }
-
     /// Short label: Explorer's name for the size, or its pixel size in between.
     pub(crate) fn label(self) -> Cow<'static, str> {
         match self.named() {

@@ -438,12 +438,6 @@ fn over_network_limit(ext: &str, size: u64) -> bool {
         )
 }
 
-/// Whether `entry` gets no thumbnail where thumbnails are read over the network: too big
-/// ([`over_network_limit`]). The photo wall shows its type's icon for it, not an empty tile.
-pub(crate) fn skips_network_thumbnail(entry: &Entry) -> bool {
-    entry.kind == arke_core::EntryKind::File && over_network_limit(entry.extension(), entry.size)
-}
-
 /// Whether making `key` reads a file (a thumbnail, a frame, a page, a program's own icon), which
 /// is what the network lane carries: not the icons of a type, which no file is read for, nor a
 /// folder's pictures, a phone's, an online-only file's or a photo's EXIF preview, none of which
@@ -881,6 +875,8 @@ enum MediaEvent {
     /// A cloud thumbnail is on its way: asked for again after this long, if still wanted.
     Later(MediaKey, Duration),
     LocalDisk(PathBuf, bool),
+    /// What a shortcut points at, if its target's picture may stand for its own (#1660).
+    Shortcut(FileVersion, Option<ShortcutTarget>),
     /// Unix: the mount points, as read now.
     #[cfg(not(windows))]
     Mounts(Vec<PathBuf>),
@@ -890,6 +886,10 @@ struct GlobalMedia(Entity<MediaStore>);
 
 impl Global for GlobalMedia {}
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent flags of the loaders' turns, each set and cleared on its own"
+)]
 pub(crate) struct MediaStore {
     services: Services,
     /// Decoded images; a `None` means loading failed (not retried until the file changes).
@@ -904,6 +904,25 @@ pub(crate) struct MediaStore {
     pdfs: Loader<MediaKey>,
     folder_pictures: Loader<MediaKey>,
     devices: Loader<MediaKey>,
+    /// Reads the `.lnk` files of shortcuts that are shown ([`MediaStore::shortcut_key`]).
+    shortcut_loader: Loader<FileVersion>,
+    /// What each shortcut shown pointed at when it was read, and when; `None`: nothing whose
+    /// picture may stand for its own.
+    shortcuts: HashMap<FileVersion, (Option<ShortcutTarget>, Instant)>,
+    /// The shortcuts on screen this frame that aren't answered yet (or are due to be read again),
+    /// nearest first, and the same as a set; given to `shortcut_loader` as the frame ends.
+    shortcut_asks: Vec<FileVersion>,
+    shortcut_asked: HashSet<FileVersion>,
+    /// The loader was last given some: it is told when there are none, so it lets go of the ones
+    /// that scrolled away.
+    shortcuts_wanted: bool,
+    /// The network lane held something back for a turn or a copy ([`NetLane`]): it is looked at
+    /// again in a while.
+    net_waits: bool,
+    /// A look at the lane is on its way, soon after a read ended or after a wait ([`NET_SOON`],
+    /// [`NET_POLL`]).
+    net_soon: bool,
+    net_poll: bool,
     /// Compressed thumbnails were decoded on the UI thread this frame (eviction is due after it).
     decoded_in_frame: bool,
     /// The loaders are told what is wanted at the end of the next frame even if it didn't change
@@ -1730,6 +1749,14 @@ impl MediaStore {
             pdfs,
             folder_pictures,
             devices,
+            shortcut_loader,
+            shortcuts: HashMap::new(),
+            shortcut_asks: Vec::new(),
+            shortcut_asked: HashSet::new(),
+            shortcuts_wanted: false,
+            net_waits: false,
+            net_soon: false,
+            net_poll: false,
             decoded_in_frame: false,
             resend: false,
             local_disk: HashMap::new(),
@@ -1749,6 +1776,10 @@ impl MediaStore {
     fn handle(&mut self, event: MediaEvent, cx: &mut Context<Self>) {
         match event {
             MediaEvent::Loaded(key, thumb) => {
+                // A read over the network ended: the lane may let the next one through.
+                if reads_a_file(&key) && self.network_place(&key.path).is_some() {
+                    self.net_recheck(NET_SOON, true, cx);
+                }
                 // Tell the queue the result was taken (it's redone only if evicted and requested
                 // again).
                 match key.kind {
@@ -1806,6 +1837,13 @@ impl MediaStore {
             MediaEvent::LocalDisk(root, local) => {
                 self.local_pending.remove(&root);
                 self.local_disk.insert(root, local);
+            }
+            MediaEvent::Shortcut(version, target) => {
+                self.shortcut_loader.acknowledge(&version);
+                if self.shortcuts.len() >= SHORTCUTS_MAX {
+                    self.shortcuts.clear();
+                }
+                self.shortcuts.insert(version, (target, Instant::now()));
             }
             #[cfg(not(windows))]
             MediaEvent::Mounts(points) => {
@@ -2371,8 +2409,9 @@ impl MediaStore {
         let (mut thumbs, mut icons, mut videos) = (Vec::new(), Vec::new(), Vec::new());
         let mut clouds = Vec::new();
         let (mut pdfs, mut folders, mut devices) = (Vec::new(), Vec::new(), Vec::new());
+        let mut lane = self.net_lane();
         for key in &keys {
-            if self.decoded.contains(key) {
+            if self.decoded.contains(key) || self.net_holds(key, &mut lane) {
                 continue;
             }
             match key.kind {

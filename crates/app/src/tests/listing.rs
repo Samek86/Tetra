@@ -1566,15 +1566,11 @@ fn grouped_details_have_clickable_headers(cx: &mut TestAppContext) {
     wait_until(cx, &view, "load", loaded(r"C:\g"));
     cx.update(|_, cx| {
         SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(
-                |st| {
-                    st.group_rows = true;
-                    st.group_folders_own = true;
-                },
-                cx,
-            );
+            s.update(|st| st.group_rows = true, cx);
         });
     });
+    cx.run_until_parked();
+    view.update(cx, crate::explorer::Explorer::toggle_folders_own_group);
     cx.run_until_parked();
     let rows = view.update(cx, |v, _| v.groups().map(|g| g.rows.len()));
     assert_eq!(rows, Some(7), "4 items plus 3 headers (folders, A, B)");

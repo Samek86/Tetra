@@ -246,7 +246,10 @@ fn double_clicking_a_divider_fits_the_column(cx: &mut TestAppContext) {
     // folder arrow with its gap, and a little air.
     let at = parent_divider(&view, cx);
     double_click(cx, at);
-    let want = (px(1.) + crate::theme::list_inset() * 2. + px(16. + 16. + 8.) + text_w(LONG)
+    let want = (px(1.)
+        + crate::theme::list_inset() * 2.
+        + px(16. + 16. + 8.)
+        + text_w(LONG)
         + px(8. + 12. + 4.))
     .ceil();
     assert_eq!(

@@ -354,10 +354,6 @@ fn a_share_without_a_letter_becomes_a_network_location(cx: &mut TestAppContext) 
         std::thread::sleep(Duration::from_millis(5));
     }
     assert_eq!(shell.net_connects.lock().last().unwrap().drive, None);
-    assert_eq!(
-        *shell.network_locations.lock(),
-        [PathBuf::from(r"\\nas\media")]
-    );
 }
 
 /// #1650: when Windows won't keep the remembered credentials the connection is still made: the

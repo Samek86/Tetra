@@ -575,6 +575,24 @@ pub(crate) fn is_being_filled(fs: &dyn arke_core::Fs, path: &Path) -> bool {
             .is_ok_and(|item| item.is_dir_like() && queue().fills(path, item.created))
 }
 
+/// Whether a large transfer is running at `place` (a share or volume root): reads there wait
+/// for it (the media lane).
+pub(crate) fn transfers_at(place: &Path) -> bool {
+    let place = arke_core::path::key(place);
+    queue()
+        .state
+        .lock()
+        .running
+        .iter()
+        .filter(|r| !r.paused && r.claim.load.heavy())
+        .any(|r| {
+            r.claim
+                .paths
+                .iter()
+                .any(|path| arke_core::path::key_within(path, &place))
+        })
+}
+
 /// Holds (or releases) jobs that haven't started.
 pub(crate) fn set_paused(paused: bool) {
     queue().set_paused(paused);

@@ -489,6 +489,8 @@ const STAYS_LOCAL: &[&str] = &[
     // Named like a control, but only lays out a version's highlight cards in What's new (one
     // large, the others under it); `highlight_view` draws each card.
     "workspace/whats_new_page.rs cards",
+    // Shorthand for `outline_button`, which draws a Button (the failed folder's Format).
+    "explorer/view/list.rs format_button",
     // Shorthands for `view::buttons::ghost_button_inked`, which draws an IconButton.
     "explorer/view/buttons.rs ghost_button",
     "explorer/view/buttons.rs ghost_button_turned",
@@ -2569,7 +2571,7 @@ fn written_forms(chord: &str) -> Vec<String> {
     }
     let mut forms = vec![String::new()];
     for modifier in modifiers {
-        let names: &[&str] = match *modifier {
+        let spellings: &[&str] = match *modifier {
             "ctrl" => &["Ctrl", "Strg"],
             "shift" => &["Shift", "Umschalt", "Maj", "Mayús"],
             "alt" => &["Alt"],
@@ -2577,7 +2579,7 @@ fn written_forms(chord: &str) -> Vec<String> {
         };
         forms = forms
             .iter()
-            .flat_map(|done| names.iter().map(move |name| format!("{done}{name}+")))
+            .flat_map(|done| spellings.iter().map(move |name| format!("{done}{name}+")))
             .collect();
     }
     forms

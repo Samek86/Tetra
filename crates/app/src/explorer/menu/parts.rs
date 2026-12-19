@@ -112,6 +112,10 @@ pub(crate) enum ShellMenuEvent {
 impl Explorer {
     /// The menu just opened: read the sources of its pinned commands on their own, beside the
     /// whole menu (`request` is that whole menu's id).
+    #[expect(
+        clippy::too_many_lines,
+        reason = "reads each pinned source beside the whole menu, in one place"
+    )]
     pub(super) fn request_menu_parts(
         &self,
         menu: &mut ContextMenu,

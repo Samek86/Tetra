@@ -241,7 +241,10 @@ impl Workspace {
     }
 
     /// The button that collapses or expands the sidebar of window `ws`.
-    pub(super) fn sidebar_toggle(ws: gpui::WeakEntity<Self>, cx: &gpui::App) -> gpui::Stateful<gpui::Div> {
+    pub(super) fn sidebar_toggle(
+        ws: gpui::WeakEntity<Self>,
+        cx: &gpui::App,
+    ) -> gpui::Stateful<gpui::Div> {
         let label = if theme::sidebar_collapsed() {
             t!("sidebar.expand")
         } else {
