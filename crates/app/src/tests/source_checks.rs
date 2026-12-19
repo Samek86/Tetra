@@ -2702,6 +2702,7 @@ fn the_remote_shell_keeps_other_paths_from_the_system() {
         "site_of(",
         "outside_archives(",
         "in_archive(",
+        "touches_remote(",
         "self.local(",
         "self.locals(",
     ];
