@@ -295,7 +295,7 @@ fn the_drive_letter_is_chosen_in_a_dropdown(cx: &mut TestAppContext) {
     cx.run_until_parked();
     let mut list = VisualTestContext::from_window(lists(cx)[0].into(), &cx.cx);
     let row = list
-        .debug_bounds("net-letter-option-20")
+        .debug_bounds("net-letter-option-19")
         .expect("W: is in view")
         .center();
     list.simulate_click(row, gpui::Modifiers::none());

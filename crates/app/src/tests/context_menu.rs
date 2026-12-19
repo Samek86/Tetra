@@ -727,7 +727,8 @@ fn a_menu_taller_than_the_screen_scrolls(cx: &mut TestAppContext) {
 
 /// A row of the list's menus shows its command's key on the right if and only if it has always
 /// had one: Paste into a folder and Copy path have none (Ctrl+V and Ctrl+Shift+C are not about
-/// that row), Open in new tab, Add to shelf, and on the blank space Paste, Undo and Refresh do.
+/// that row), Add to shelf has none either (Ctrl+Shift+A is Tetra's tab search), and Open in new
+/// tab, and on the blank space Paste, Undo and Refresh do.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_lists_menus_show_a_key_only_on_the_rows_that_always_had_one(cx: &mut TestAppContext) {
@@ -775,23 +776,17 @@ fn the_lists_menus_show_a_key_only_on_the_rows_that_always_had_one(cx: &mut Test
             row(&paste, None),
             row(&copy_path, None),
             row(&new_tab, Some("Ctrl+Enter")),
-            row(&shelf_label, Some("Ctrl+Shift+A")),
+            row(&shelf_label, None),
         ]
     );
     // A file.
     right_click(&view, cx, Some(1));
-    assert_eq!(
-        keys(cx),
-        [row(&copy_path, None), row(&shelf_label, Some("Ctrl+Shift+A"))]
-    );
+    assert_eq!(keys(cx), [row(&copy_path, None), row(&shelf_label, None)]);
     // Several items.
     cx.simulate_keystrokes("ctrl-a");
     right_click(&view, cx, Some(1));
     let several = keys(cx);
-    assert!(
-        several.contains(&row(&shelf_label, Some("Ctrl+Shift+A"))),
-        "{several:?}"
-    );
+    assert!(several.contains(&row(&shelf_label, None)), "{several:?}");
     assert!(several.contains(&row(&copy_path, None)), "{several:?}");
     // The blank space.
     cx.simulate_keystrokes("escape");

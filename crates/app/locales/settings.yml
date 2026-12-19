@@ -2792,17 +2792,17 @@ settings.clipboard_hotkey:
   ko: 클립보드 경로 열기
   th: เปิดเส้นทางจากคลิปบอร์ด
 settings.clipboard_hotkey_desc:
-  en: Alt+Z opens a clipboard folder in a new tab, or a file with its default app, even from another program. Change the key under Keyboard shortcuts, or turn this off.
-  zh-TW: 即使其他程式在前面，Alt+Z 也會把剪貼簿的資料夾開成新分頁，檔案則用預設應用程式開啟。可在鍵盤快捷鍵中更改，或在這裡關閉。
-  zh-CN: 即使其他程序在前面，Alt+Z 也会把剪贴板的文件夹开成新标签页，文件则用默认应用打开。可在键盘快捷键中更改，或在这里关闭。
-  de: Alt+Z öffnet einen Ordner aus der Zwischenablage in einem neuen Tab oder eine Datei mit ihrer Standard-App, auch aus einem anderen Programm. Die Taste steht unter Tastenkürzel, oder schalten Sie dies aus.
-  es: Alt+Z abre una carpeta del portapapeles en una pestaña nueva, o un archivo con su aplicación predeterminada, incluso desde otro programa. Cambie la tecla en Atajos de teclado, o desactívelo aquí.
-  pt-BR: Alt+Z abre uma pasta da área de transferência em uma nova guia, ou um arquivo com o aplicativo padrão, mesmo a partir de outro programa. Mude a tecla em Atalhos de teclado, ou desative aqui.
-  ja: 他のプログラムが前面でも、Alt+Z でクリップボードのフォルダーは新しいタブで、ファイルは既定のアプリで開きます。キーはキーボード ショートカットで変えられ、ここでオフにもできます。
-  ru: Alt+Z открывает папку из буфера обмена в новой вкладке или файл в приложении по умолчанию, даже из другой программы. Клавишу можно сменить в сочетаниях клавиш или выключить здесь.
-  fr: Alt+Z ouvre un dossier du presse-papiers dans un nouvel onglet, ou un fichier avec son application par défaut, même depuis un autre programme. Changez la touche dans Raccourcis clavier, ou désactivez-le ici.
-  ko: 다른 프로그램이 앞에 있어도 Alt+Z로 클립보드의 폴더는 새 탭으로 열고, 파일은 기본 앱으로 열어요. 단축키에서 바꾸거나 여기서 끌 수 있어요.
-  th: Alt+Z เปิดโฟลเดอร์จากคลิปบอร์ดในแท็บใหม่ หรือเปิดไฟล์ด้วยแอปเริ่มต้น แม้จากโปรแกรมอื่น เปลี่ยนปุ่มได้ในแป้นพิมพ์ลัด หรือปิดตัวเลือกนี้
+  en: "%{key} opens a clipboard folder in a new tab, or a file with its default app, even from another program. Change the key under Keyboard shortcuts, or turn this off."
+  zh-TW: 即使其他程式在前面，%{key} 也會把剪貼簿的資料夾開成新分頁，檔案則用預設應用程式開啟。可在鍵盤快捷鍵中更改，或在這裡關閉。
+  zh-CN: 即使其他程序在前面，%{key} 也会把剪贴板的文件夹开成新标签页，文件则用默认应用打开。可在键盘快捷键中更改，或在这里关闭。
+  de: "%{key} öffnet einen Ordner aus der Zwischenablage in einem neuen Tab oder eine Datei mit ihrer Standard-App, auch aus einem anderen Programm. Die Taste steht unter Tastenkürzel, oder schalten Sie dies aus."
+  es: "%{key} abre una carpeta del portapapeles en una pestaña nueva, o un archivo con su aplicación predeterminada, incluso desde otro programa. Cambie la tecla en Atajos de teclado, o desactívelo aquí."
+  pt-BR: "%{key} abre uma pasta da área de transferência em uma nova guia, ou um arquivo com o aplicativo padrão, mesmo a partir de outro programa. Mude a tecla em Atalhos de teclado, ou desative aqui."
+  ja: 他のプログラムが前面でも、%{key} でクリップボードのフォルダーは新しいタブで、ファイルは既定のアプリで開きます。キーはキーボード ショートカットで変えられ、ここでオフにもできます。
+  ru: "%{key} открывает папку из буфера обмена в новой вкладке или файл в приложении по умолчанию, даже из другой программы. Клавишу можно сменить в сочетаниях клавиш или выключить здесь."
+  fr: "%{key} ouvre un dossier du presse-papiers dans un nouvel onglet, ou un fichier avec son application par défaut, même depuis un autre programme. Changez la touche dans Raccourcis clavier, ou désactivez-le ici."
+  ko: 다른 프로그램이 앞에 있어도 %{key}로 클립보드의 폴더는 새 탭으로 열고, 파일은 기본 앱으로 열어요. 단축키에서 바꾸거나 여기서 끌 수 있어요.
+  th: "%{key} เปิดโฟลเดอร์จากคลิปบอร์ดในแท็บใหม่ หรือเปิดไฟล์ด้วยแอปเริ่มต้น แม้จากโปรแกรมอื่น เปลี่ยนปุ่มได้ในแป้นพิมพ์ลัด หรือปิดตัวเลือกนี้"
 settings.dialog_jump:
   en: Folders in Open and Save dialogs
   zh-TW: 開啟與另存對話方塊中的資料夾
@@ -2816,17 +2816,17 @@ settings.dialog_jump:
   ko: 열기/저장 대화 상자의 폴더
   th: โฟลเดอร์ในกล่องโต้ตอบเปิดและบันทึก
 settings.dialog_jump_desc:
-  en: While another app's Open or Save dialog is in front, Ctrl+Alt+G lists the folders open here. Pick one and that dialog opens it. The key is registered only then, so it stays free everywhere else. Change it under Keyboard shortcuts, or turn this off.
-  zh-TW: 只有在其他程式的開啟或另存對話方塊在前面時，Ctrl+Alt+G 才會列出這裡開啟的資料夾。選一個，該對話方塊就會開啟它。只有那時才註冊這個鍵，所以其他地方不會被占用。可在鍵盤快速鍵中更改，或在這裡關閉。
-  zh-CN: 只有在其他程序的打开或另存对话框在前面时，Ctrl+Alt+G 才会列出这里打开的文件夹。选一个，该对话框就会打开它。只有那时才注册这个键，所以其他地方不会被占用。可在键盘快捷键中更改，或在这里关闭。
-  de: Nur während der Öffnen- oder Speichern-Dialog einer anderen App vorn ist, listet Strg+Alt+G die hier geöffneten Ordner. Einer davon öffnet sich in diesem Dialog. Die Taste ist nur dann registriert und bleibt sonst frei. Unter Tastenkürzel ändern oder hier ausschalten.
-  es: Solo mientras el cuadro Abrir o Guardar de otra aplicación está delante, Ctrl+Alt+G lista las carpetas abiertas aquí. Elija una y ese cuadro la abre. La tecla se registra solo entonces, así que queda libre en lo demás. Cámbiela en Atajos de teclado o desactívela aquí.
-  pt-BR: Só enquanto a caixa Abrir ou Salvar de outro aplicativo está na frente, Ctrl+Alt+G lista as pastas abertas aqui. Escolha uma e essa caixa a abre. A tecla só é registrada então, e fica livre no resto. Mude em Atalhos de teclado ou desative aqui.
-  ja: 他のアプリの「開く」または「保存」ダイアログが前面にあるときだけ、Ctrl+Alt+G でここに開いているフォルダーを出します。選ぶとそのダイアログがそのフォルダーを開きます。そのときだけキーを登録するので、ほかでは奪いません。キーボード ショートカットで変えるか、ここでオフにできます。
-  ru: Только когда диалог «Открыть» или «Сохранить» другого приложения на переднем плане, Ctrl+Alt+G показывает открытые здесь папки. Выбранная открывается в этом диалоге. Клавиша регистрируется только тогда и не мешает в остальных местах. Её можно сменить в сочетаниях клавиш или выключить здесь.
-  fr: Seulement quand la boîte Ouvrir ou Enregistrer d'une autre application est au premier plan, Ctrl+Alt+G liste les dossiers ouverts ici. Choisissez-en un et cette boîte l'ouvre. La touche n'est enregistrée qu'alors, et reste libre ailleurs. Changez-la dans Raccourcis clavier, ou désactivez-la ici.
-  ko: 다른 앱의 열기 또는 저장 대화 상자가 앞에 있을 때만 Ctrl+Alt+G로 여기에 열린 폴더를 보여요. 하나를 고르면 그 대화 상자가 그 폴더로 이동해요. 그 때만 키가 등록되어 다른 곳에서는 빼앗지 않아요. 단축키에서 바꾸거나 여기서 끌 수 있어요.
-  th: ขณะที่กล่องโต้ตอบเปิดหรือบันทึกของแอปอื่นอยู่ด้านหน้า Ctrl+Alt+G จะแสดงโฟลเดอร์ที่เปิดอยู่ที่นี่ เลือกหนึ่งโฟลเดอร์แล้วกล่องโต้ตอบนั้นจะเปิดโฟลเดอร์นั้น ปุ่มจะถูกลงทะเบียนเฉพาะตอนนั้น จึงว่างอยู่ทุกที่อื่น เปลี่ยนได้ในแป้นพิมพ์ลัด หรือปิดตัวเลือกนี้
+  en: While another app's Open or Save dialog is in front, %{key} lists the folders open here. Pick one and that dialog opens it. The key is registered only then, so it stays free everywhere else. Change it under Keyboard shortcuts, or turn this off.
+  zh-TW: 只有在其他程式的開啟或另存對話方塊在前面時，%{key} 才會列出這裡開啟的資料夾。選一個，該對話方塊就會開啟它。只有那時才註冊這個鍵，所以其他地方不會被占用。可在鍵盤快速鍵中更改，或在這裡關閉。
+  zh-CN: 只有在其他程序的打开或另存对话框在前面时，%{key} 才会列出这里打开的文件夹。选一个，该对话框就会打开它。只有那时才注册这个键，所以其他地方不会被占用。可在键盘快捷键中更改，或在这里关闭。
+  de: Nur während der Öffnen- oder Speichern-Dialog einer anderen App vorn ist, listet %{key} die hier geöffneten Ordner. Einer davon öffnet sich in diesem Dialog. Die Taste ist nur dann registriert und bleibt sonst frei. Unter Tastenkürzel ändern oder hier ausschalten.
+  es: Solo mientras el cuadro Abrir o Guardar de otra aplicación está delante, %{key} lista las carpetas abiertas aquí. Elija una y ese cuadro la abre. La tecla se registra solo entonces, así que queda libre en lo demás. Cámbiela en Atajos de teclado o desactívela aquí.
+  pt-BR: Só enquanto a caixa Abrir ou Salvar de outro aplicativo está na frente, %{key} lista as pastas abertas aqui. Escolha uma e essa caixa a abre. A tecla só é registrada então, e fica livre no resto. Mude em Atalhos de teclado ou desative aqui.
+  ja: 他のアプリの「開く」または「保存」ダイアログが前面にあるときだけ、%{key} でここに開いているフォルダーを出します。選ぶとそのダイアログがそのフォルダーを開きます。そのときだけキーを登録するので、ほかでは奪いません。キーボード ショートカットで変えるか、ここでオフにできます。
+  ru: Только когда диалог «Открыть» или «Сохранить» другого приложения на переднем плане, %{key} показывает открытые здесь папки. Выбранная открывается в этом диалоге. Клавиша регистрируется только тогда и не мешает в остальных местах. Её можно сменить в сочетаниях клавиш или выключить здесь.
+  fr: Seulement quand la boîte Ouvrir ou Enregistrer d'une autre application est au premier plan, %{key} liste les dossiers ouverts ici. Choisissez-en un et cette boîte l'ouvre. La touche n'est enregistrée qu'alors, et reste libre ailleurs. Changez-la dans Raccourcis clavier, ou désactivez-la ici.
+  ko: 다른 앱의 열기 또는 저장 대화 상자가 앞에 있을 때만 %{key}로 여기에 열린 폴더를 보여요. 하나를 고르면 그 대화 상자가 그 폴더로 이동해요. 그 때만 키가 등록되어 다른 곳에서는 빼앗지 않아요. 단축키에서 바꾸거나 여기서 끌 수 있어요.
+  th: ขณะที่กล่องโต้ตอบเปิดหรือบันทึกของแอปอื่นอยู่ด้านหน้า %{key} จะแสดงโฟลเดอร์ที่เปิดอยู่ที่นี่ เลือกหนึ่งโฟลเดอร์แล้วกล่องโต้ตอบนั้นจะเปิดโฟลเดอร์นั้น ปุ่มจะถูกลงทะเบียนเฉพาะตอนนั้น จึงว่างอยู่ทุกที่อื่น เปลี่ยนได้ในแป้นพิมพ์ลัด หรือปิดตัวเลือกนี้
 settings.tray:
   en: Show icon in the notification area
   zh-TW: 在通知區域顯示圖示
@@ -2984,16 +2984,16 @@ settings.single_window:
   ko: 여러 창 허용
   th: หน้าต่างเดียว
 settings.single_window_desc:
-  en: When off, Ctrl+N, Open in new window, the jump list and folders from other apps open as tabs, and the last session comes back in one window
-  zh-TW: 關閉時，Ctrl+N、在新視窗開啟、跳轉清單和其他應用程式開的資料夾都加成分頁，上次的工作階段回到同一個視窗
-  zh-CN: 关闭时，Ctrl+N、在新窗口中打开、跳转列表和其他应用打开的文件夹都加为标签页，上次的会话回到同一个窗口
-  de: 'Aus: Strg+N, In neuem Fenster öffnen, die Sprungliste und Ordner aus anderen Apps öffnen als Registerkarte, und die letzte Sitzung kommt in einem Fenster zurück'
-  es: 'Desactivado: Ctrl+N, Abrir en una ventana nueva, la lista de accesos y las carpetas de otras aplicaciones se abren como pestañas, y la última sesión vuelve en una ventana'
-  pt-BR: 'Desligado: Ctrl+N, Abrir em nova janela, a lista de atalhos e pastas de outros aplicativos abrem como guias, e a última sessão volta em uma janela'
-  ja: オフのとき、Ctrl+N、新しいウィンドウで開く、ジャンプリスト、他のアプリから開いたフォルダーはタブになり、前回のセッションは1つのウィンドウに戻ります
-  ru: 'Выкл.: Ctrl+N, «Открыть в новом окне», список переходов и папки из других приложений открываются во вкладках, а последний сеанс возвращается в одном окне'
-  fr: 'Désactivé : Ctrl+N, Ouvrir dans une nouvelle fenêtre, la jump list et les dossiers des autres applications s''ouvrent en onglets, et la dernière session revient dans une fenêtre'
-  ko: 끄면 Ctrl+N, 새 창에서 열기, 점프 목록, 다른 앱에서 연 폴더는 이 창의 탭으로 열리고, 지난 세션은 창 하나로 돌아옵니다
+  en: When off, %{key}, Open in new window, the jump list and folders from other apps open as tabs, and the last session comes back in one window
+  zh-TW: 關閉時，%{key}、在新視窗開啟、跳轉清單和其他應用程式開的資料夾都加成分頁，上次的工作階段回到同一個視窗
+  zh-CN: 关闭时，%{key}、在新窗口中打开、跳转列表和其他应用打开的文件夹都加为标签页，上次的会话回到同一个窗口
+  de: 'Aus: %{key}, In neuem Fenster öffnen, die Sprungliste und Ordner aus anderen Apps öffnen als Registerkarte, und die letzte Sitzung kommt in einem Fenster zurück'
+  es: 'Desactivado: %{key}, Abrir en una ventana nueva, la lista de accesos y las carpetas de otras aplicaciones se abren como pestañas, y la última sesión vuelve en una ventana'
+  pt-BR: 'Desligado: %{key}, Abrir em nova janela, a lista de atalhos e pastas de outros aplicativos abrem como guias, e a última sessão volta em uma janela'
+  ja: オフのとき、%{key}、新しいウィンドウで開く、ジャンプリスト、他のアプリから開いたフォルダーはタブになり、前回のセッションは1つのウィンドウに戻ります
+  ru: 'Выкл.: %{key}, «Открыть в новом окне», список переходов и папки из других приложений открываются во вкладках, а последний сеанс возвращается в одном окне'
+  fr: 'Désactivé : %{key}, Ouvrir dans une nouvelle fenêtre, la jump list et les dossiers des autres applications s''ouvrent en onglets, et la dernière session revient dans une fenêtre'
+  ko: 끄면 %{key}, 새 창에서 열기, 점프 목록, 다른 앱에서 연 폴더는 이 창의 탭으로 열리고, 지난 세션은 창 하나로 돌아옵니다
   th: โฟลเดอร์ที่เปิดจากที่อื่นจะเปิดเป็นแท็บ ไม่ใช่หน้าต่างใหม่
 settings.win_e:
   en: Win+E and the File Explorer icon open Tetra too

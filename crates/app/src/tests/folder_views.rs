@@ -636,8 +636,8 @@ fn grouped(view: &Entity<Explorer>, cx: &mut VisualTestContext) -> bool {
 }
 
 /// #905, #478: a folder never set takes the view and sort of the nearest folder above it that
-/// was, and the grouping of the nearest one that picked it; nothing is recorded for it. Once it
-/// picks a view of its own, the folders inside it follow that one.
+/// was, but not its grouping; nothing is recorded for it. Once it picks a view of its own, the
+/// folders inside it follow that one.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn folders_inside_take_the_view_of_the_folder_above(cx: &mut TestAppContext) {
@@ -660,20 +660,20 @@ fn folders_inside_take_the_view_of_the_folder_above(cx: &mut TestAppContext) {
     go(&view, cx, r"C:\top\mid");
     assert_eq!(view_mode(&view, cx), ViewMode::Icons, "the view from above");
     assert_eq!(sort_of(&view, cx), (SortColumn::Size, false));
-    assert!(grouped(&view, cx), "the grouping from above");
+    assert!(!grouped(&view, cx), "the grouping isn't passed down (#478)");
     assert_eq!(remembered(cx, r"C:\top\mid"), None, "nothing recorded");
 
-    // Mid picks Details: deep takes mid's view and sort, and still top's grouping.
+    // Mid picks Details: deep takes mid's view and sort, and no grouping.
     cx.simulate_keystrokes("ctrl-shift-6");
     assert_eq!(
         remembered(cx, r"C:\top\mid").and_then(|v| v.picked.group),
         None,
-        "the grouping stays top's"
+        "mid picked no grouping of its own"
     );
     go(&view, cx, r"C:\top\mid\deep");
     assert_eq!(view_mode(&view, cx), ViewMode::Details);
     assert_eq!(sort_of(&view, cx), (SortColumn::Size, false));
-    assert!(grouped(&view, cx));
+    assert!(!grouped(&view, cx), "no grouping from above (#478)");
 
     go(&view, cx, r"C:\elsewhere");
     assert_eq!(view_mode(&view, cx), ViewMode::Details);

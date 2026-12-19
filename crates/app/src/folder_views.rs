@@ -1016,8 +1016,9 @@ mod tests {
         }
     }
 
-    /// #905: a folder never set takes the nearest remembered folder's view above it, and each of
-    /// grouping, folder order and columns from the nearest folder that set it.
+    /// #905, #478: a folder never set takes the nearest remembered folder's view above it, and
+    /// folder order and columns from the nearest folder that set them; the grouping is never
+    /// taken from above.
     #[test]
     #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn folders_take_what_the_nearest_folder_above_set() {
@@ -1034,7 +1035,10 @@ mod tests {
         let deep = views.resolve(Path::new(r"c:\a\b\c\d")).unwrap();
         assert!(!deep.own);
         assert_eq!(deep.view, middle, "the nearest remembered folder's view");
-        assert_eq!(deep.picked.group, Some(grouped_by(Some(SortColumn::Type))));
+        assert_eq!(
+            deep.picked.group, None,
+            "the grouping above doesn't group this folder (#478)"
+        );
         assert_eq!(
             deep.picked.folders,
             Some(FolderOrder::Mixed),
@@ -1044,6 +1048,11 @@ mod tests {
 
         let own = views.resolve(Path::new(r"C:\a\b")).unwrap();
         assert!(own.own);
+        assert_eq!(
+            own.picked.group,
+            Some(grouped_by(Some(SortColumn::Type))),
+            "its own grouping is its own"
+        );
         assert_eq!(own.picked.folders, Some(FolderOrder::Mixed));
         // Elsewhere: nothing.
         assert_eq!(views.resolve(Path::new(r"D:\a\b")), None);

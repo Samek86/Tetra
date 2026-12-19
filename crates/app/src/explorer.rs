@@ -1803,7 +1803,9 @@ impl Explorer {
             let follow_sort = match policy {
                 DefaultsPolicy::Follow | DefaultsPolicy::KeepView => true,
                 DefaultsPolicy::FollowUnchanged => self.sort.same_order(&old_sort),
-                DefaultsPolicy::Keep | DefaultsPolicy::KeepSort => false,
+                DefaultsPolicy::Keep
+                | DefaultsPolicy::KeepSort
+                | DefaultsPolicy::KeepViewAndSort => false,
             };
             let follow_view = match policy {
                 DefaultsPolicy::Follow | DefaultsPolicy::KeepSort => true,
@@ -1812,7 +1814,22 @@ impl Explorer {
                     self.view_mode == old_view
                         && (old_view != ViewMode::Icons || self.icons.size == old_icons)
                 }
-                DefaultsPolicy::Keep | DefaultsPolicy::KeepView => false,
+                DefaultsPolicy::Keep
+                | DefaultsPolicy::KeepView
+                | DefaultsPolicy::KeepViewAndSort => false,
+            };
+            // The size is the default one where the folder has none of its own: shown in icons
+            // for its pictures, or remembered in a view without a size (#1737). A size picked
+            // by hand (the memory off, pictures sized on the wall) stays.
+            let follow_size = match policy {
+                DefaultsPolicy::Follow
+                | DefaultsPolicy::KeepSort
+                | DefaultsPolicy::KeepView
+                | DefaultsPolicy::KeepViewAndSort => true,
+                DefaultsPolicy::Keep => {
+                    !matches!(self.view_mode, ViewMode::Icons | ViewMode::Photos)
+                }
+                DefaultsPolicy::FollowUnchanged => self.icons.size == old_icons,
             };
             let mut sort = if follow_sort { defaults.0 } else { self.sort };
             if self.folder_view.folders_follow_setting() {
@@ -1825,11 +1842,11 @@ impl Explorer {
             if sort != self.sort {
                 self.apply_sort(sort, cx);
             }
-            if follow_view {
+            if follow_size {
                 self.set_icon_size(defaults.2);
-                if defaults.1 != self.view_mode {
-                    self.set_view_mode(defaults.1, cx);
-                }
+            }
+            if follow_view && defaults.1 != self.view_mode {
+                self.set_view_mode(defaults.1, cx);
             }
         }
         let show_hidden = settings.show_hidden;

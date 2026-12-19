@@ -1302,6 +1302,7 @@ pub struct Window {
     pub(crate) window_profiler: profiler::WindowProfiler,
     last_input_modality: InputModality,
     key_held: bool,
+    key_event: Option<String>,
     touch_gestures: TouchGestureRecognizer,
     touch_prediction_enabled: bool,
     long_press_timer: Option<Task<()>>,
@@ -2541,6 +2542,7 @@ impl Window {
             window_profiler: profiler::WindowProfiler::new(handle.window_id())?,
             last_input_modality: InputModality::Mouse,
             key_held: false,
+            key_event: None,
             touch_gestures: TouchGestureRecognizer::new(
                 cx.platform
                     .gestures()
@@ -3938,6 +3940,13 @@ impl Window {
     /// should not run a command again. `false` outside the dispatch of a key press.
     pub fn key_event_is_held(&self) -> bool {
         self.key_held
+    }
+
+    /// Arke: the key of the key press being dispatched (`KeyDownEvent::keystroke::key`), for an
+    /// action's handler, which cannot see the event: a command run from a menu or the command
+    /// list is no key press, and gets `None`.
+    pub fn key_event_key(&self) -> Option<&str> {
+        self.key_event.as_deref()
     }
 
     /// Arke: whether the last key message of the window was the keyboard repeating a held key,
@@ -6723,8 +6732,12 @@ impl Window {
         self.key_held = event
             .downcast_ref::<KeyDownEvent>()
             .is_some_and(|key_down| key_down.is_held);
+        self.key_event = event
+            .downcast_ref::<KeyDownEvent>()
+            .map(|key_down| key_down.keystroke.key.clone());
         self.dispatch_key_event_now(event, cx);
         self.key_held = false;
+        self.key_event = None;
     }
 
     fn dispatch_key_event_now(&mut self, event: &dyn Any, cx: &mut App) {

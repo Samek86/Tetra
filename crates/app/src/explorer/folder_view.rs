@@ -74,8 +74,10 @@ pub(super) enum DefaultsPolicy {
     /// The folder shows its own default sort (Downloads): the view follows, the sort stays.
     KeepSort,
     /// The folder shows in icons for its pictures and videos (#916): the sort follows, the view
-    /// stays.
+    /// stays, and the size is the default one (it has none of its own).
     KeepView,
+    /// Downloads shown in icons for its pictures: the sort and the view stay, the size follows.
+    KeepViewAndSort,
 }
 
 /// A tab's state for the per-folder memory, and the Settings defaults it last saw. Only this
@@ -521,7 +523,7 @@ impl Explorer {
         let state = &self.folder_view;
         match (state.enabled, state.applied) {
             (false, _) => DefaultsPolicy::FollowUnchanged,
-            (true, false) if state.downloads && state.media => DefaultsPolicy::Keep,
+            (true, false) if state.downloads && state.media => DefaultsPolicy::KeepViewAndSort,
             (true, false) if state.downloads => DefaultsPolicy::KeepSort,
             (true, false) if state.media => DefaultsPolicy::KeepView,
             (true, false) => DefaultsPolicy::Follow,

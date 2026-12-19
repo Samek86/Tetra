@@ -416,7 +416,7 @@ fn drop_shadowed_button_keys(entries: &mut [MenuEntry]) {
 
 /// The command (`commands.rs`) a menu row does as well as its key does, for the rows whose key the
 /// user can change. The shortcut column shows that key as it is now, or none. A row not here keeps
-/// the key it is built with: one that can't change (Enter opens, Alt+Enter is Properties).
+/// the key it is built with: one that can't change (Enter opens).
 pub(crate) const fn command_id(command: MenuCommand) -> Option<&'static str> {
     use MenuCommand as C;
     Some(match command {
@@ -444,6 +444,7 @@ pub(crate) const fn command_id(command: MenuCommand) -> Option<&'static str> {
         C::TogglePin => "add_favorite",
         C::BatchRename => "batch_rename",
         C::NewTextFile => "new_file",
+        C::Properties => "properties",
         _ => return None,
     })
 }
@@ -1134,6 +1135,18 @@ impl ContextMenu {
     pub(crate) fn shortcut_of(&self, label: &str) -> Option<&'static str> {
         self.entries.iter().find_map(|e| match e {
             MenuEntry::Item(i) if i.label.as_ref() == label => i.shortcut,
+            _ => None,
+        })
+    }
+
+    /// Test helper: whether the top-level item labeled `label` is enabled (`None`: no such row).
+    #[cfg(test)]
+    pub(crate) fn enabled_of(&self, label: &str) -> Option<bool> {
+        self.entries.iter().find_map(|e| match e {
+            MenuEntry::Item(i) if i.label.as_ref() == label => Some(i.enabled),
+            MenuEntry::Submenu {
+                label: l, enabled, ..
+            } if l.as_ref() == label => Some(*enabled),
             _ => None,
         })
     }

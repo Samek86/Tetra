@@ -586,10 +586,13 @@ impl Explorer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // A name being typed takes Space as a letter of it; run from a menu or the command
+        // list, or on another key the user gave the command, there is no such letter.
         let elsewhere = !self.list_focus.is_focused(window)
             || self.confirm_dialog.is_open()
             || (self.search.mode && self.similar_focused())
-            || self.typeahead.is_typing(Instant::now());
+            || (window.key_event_key() == Some("space")
+                && self.typeahead.is_typing(Instant::now()));
         if elsewhere {
             cx.propagate();
             return;

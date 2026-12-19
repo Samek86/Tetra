@@ -515,7 +515,7 @@ impl Render for WelcomePage {
                 blocks.push(self.connect_section(s, window, cx));
             }
             blocks.push(self.actions(s, cx));
-            blocks.push(self.features(s, window));
+            blocks.push(self.features(s, window, cx));
             if self.customize {
                 blocks.push(self.source_section(s, window, cx));
                 blocks.push(self.look_section(s, window, cx));
@@ -775,7 +775,7 @@ impl WelcomePage {
     }
 
     /// Tetra's own features, and the language: shown on the first screen, not folded away.
-    fn features(&self, s: &Settings, window: &Window) -> AnyElement {
+    fn features(&self, s: &Settings, window: &Window, cx: &App) -> AnyElement {
         // The settings picker's list, so both show the languages in the same order.
         let (options, labels): (Vec<Language>, Vec<Cow<'static, str>>) =
             panel::language_options().into_iter().unzip();
@@ -804,8 +804,14 @@ impl WelcomePage {
                 t!("welcome.feature_basket_desc"),
             ),
             (
-                t!("welcome.feature_shortcut"),
-                t!("welcome.feature_shortcut_desc"),
+                t!(
+                    "welcome.feature_shortcut",
+                    key = crate::commands::key_or_label("add_favorite", cx)
+                ),
+                t!(
+                    "welcome.feature_shortcut_desc",
+                    key = crate::commands::key_or_label("add_favorite", cx)
+                ),
             ),
         ];
         div()

@@ -709,17 +709,17 @@ rename.selected:
   ko: "선택한 %{count}개"
   th: เลือก %{count} รายการ
 rename.summary_ready:
-  en: "%{ready} names will change. Undo with Ctrl+Z."
-  zh-TW: "將變更 %{ready} 個名稱，可用 Ctrl+Z 復原。"
-  zh-CN: "将变更 %{ready} 个名称，可用 Ctrl+Z 撤销。"
-  de: "%{ready} Namen werden geändert. Rückgängig mit Strg+Z."
-  es: "Cambiarán %{ready} nombres. Deshacer con Ctrl+Z."
-  pt-BR: "%{ready} nomes vão mudar. Desfazer com Ctrl+Z."
-  ja: "%{ready} 件の名前を変更します。Ctrl+Z で戻せます。"
-  ru: "Изменится имён: %{ready}. Отмена — Ctrl+Z."
-  fr: "%{ready} noms vont changer. Annuler avec Ctrl+Z."
-  ko: "%{ready}개의 이름을 바꿉니다. 되돌리기는 Ctrl+Z로 할 수 있습니다."
-  th: ชื่อ %{ready} ชื่อจะเปลี่ยน เลิกทำด้วย Ctrl+Z
+  en: "%{ready} names will change. Undo with %{key}."
+  zh-TW: "將變更 %{ready} 個名稱，可用 %{key} 復原。"
+  zh-CN: "将变更 %{ready} 个名称，可用 %{key} 撤销。"
+  de: "%{ready} Namen werden geändert. Rückgängig mit %{key}."
+  es: "Cambiarán %{ready} nombres. Deshacer con %{key}."
+  pt-BR: "%{ready} nomes vão mudar. Desfazer com %{key}."
+  ja: "%{ready} 件の名前を変更します。%{key} で戻せます。"
+  ru: "Изменится имён: %{ready}. Отмена — %{key}."
+  fr: "%{ready} noms vont changer. Annuler avec %{key}."
+  ko: "%{ready}개의 이름을 바꿉니다. 되돌리기는 %{key}로 할 수 있습니다."
+  th: ชื่อ %{ready} ชื่อจะเปลี่ยน เลิกทำด้วย %{key}
 rename.summary_none:
   en: "No name changes yet. Adjust the pattern."
   zh-TW: "還沒有名稱變更，請調整樣式。"

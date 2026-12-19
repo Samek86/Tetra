@@ -40,7 +40,7 @@ actions!(
     [
         /// Enter with no button focused: presses the default one.
         ConfirmOk,
-        /// Y: confirms, where that is the default.
+        /// Y: confirms, except in the question about what doesn't fit the Recycle Bin.
         ConfirmYes,
         ConfirmCancel
     ]
@@ -77,6 +77,10 @@ pub(crate) struct ConfirmKeys {
     /// The button the keyboard starts on, and the one Enter and Space press while the panel
     /// itself has the keyboard: Cancel for a permanent delete, the confirm button otherwise.
     default: ConfirmButton,
+    /// Whether Y confirms: it does wherever the keyboard is, even on Cancel (a permanent
+    /// delete), except in the question about what doesn't fit the Recycle Bin (#1132), which
+    /// comes unasked for.
+    yes: bool,
     pub(crate) ok: FocusHandle,
     pub(crate) cancel: FocusHandle,
     /// Space went down on this button: drawn pressed, and its release presses it.
@@ -94,6 +98,7 @@ impl ConfirmKeys {
             ok: cx.focus_handle(),
             cancel: cx.focus_handle(),
             default,
+            yes: true,
             space_down: None,
         }
     }
@@ -101,6 +106,11 @@ impl ConfirmKeys {
     /// Sets the default button (a confirmation whose keys are reused between asks).
     pub(crate) fn set_default(&mut self, default: ConfirmButton) {
         self.default = default;
+    }
+
+    /// Whether Y confirms in this confirmation (see `yes`).
+    pub(crate) fn set_yes(&mut self, yes: bool) {
+        self.yes = yes;
     }
 
     /// The focus handle of the default button, for the keyboard to start on.
@@ -152,7 +162,7 @@ pub(crate) fn confirm_keys<T: 'static>(
             press(this, default, window, cx);
         }))
         .on_action(cx.listener(move |this, _: &ConfirmYes, window, cx| {
-            if keys(this).is_some_and(|keys| keys.default == ConfirmButton::Ok) {
+            if keys(this).is_some_and(|keys| keys.yes) {
                 press(this, ConfirmButton::Ok, window, cx);
             }
         }))
@@ -395,7 +405,10 @@ impl Explorer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let keys = ConfirmKeys::with_default(cx, action.default_button());
+        let mut keys = ConfirmKeys::with_default(cx, action.default_button());
+        // Y confirms a permanent delete from Cancel too; only the question about what doesn't
+        // fit the Recycle Bin, which nobody asked for, ignores it (#1132).
+        keys.set_yes(!matches!(action, ConfirmAction::Bin(_)));
         // The keyboard starts on the default button: the confirm button, as in File
         // Explorer, or Cancel for a permanent delete.
         window.focus(keys.default_focus(), cx);

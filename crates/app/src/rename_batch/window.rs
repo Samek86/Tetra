@@ -652,7 +652,12 @@ impl RenameWindow {
         let summary = if problems > 0 {
             t!("rename.summary", ready = ready, problems = problems).into_owned()
         } else if ready > 0 {
-            t!("rename.summary_ready", ready = ready).into_owned()
+            t!(
+                "rename.summary_ready",
+                ready = ready,
+                key = crate::commands::key_or_label("undo", cx)
+            )
+            .into_owned()
         } else {
             t!("rename.summary_none").into_owned()
         };

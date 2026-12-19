@@ -100,6 +100,17 @@ fn rows_above_more_options(view: &Entity<Explorer>, cx: &mut VisualTestContext) 
     labels[..more].to_vec()
 }
 
+/// Whether the row labeled `label` is there and enabled: `Some(false)` is a row greyed in its
+/// place (#1431), `None` no row at all.
+fn row_enabled(view: &Entity<Explorer>, cx: &mut VisualTestContext, label: &str) -> Option<bool> {
+    view.update(cx, |v, _| {
+        v.context_menu
+            .open
+            .as_ref()
+            .and_then(|m| m.enabled_of(label))
+    })
+}
+
 /// The first menu with a pinned command learns, in the background, which extension it comes
 /// from (and that a command Windows registers itself comes from none). From then on the pinned
 /// command shows while the whole Windows menu is still being read, and runs in its extension's
@@ -468,9 +479,10 @@ fn a_command_in_a_packaged_submenu_shows_on_its_own(cx: &mut TestAppContext) {
 }
 
 /// A pinned app command whose app was uninstalled (its class no longer reads): the row drawn
-/// ahead goes away when its source fails, instead of staying until the whole Windows menu is in.
+/// ahead is greyed in its place when its source fails (#1431), instead of staying enabled until
+/// the whole Windows menu is in, and the next menu doesn't draw it ahead.
 #[gpui::test]
-fn a_pinned_command_of_an_uninstalled_app_goes_away(cx: &mut TestAppContext) {
+fn a_pinned_command_of_an_uninstalled_app_is_greyed(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\p", vec![file("a.txt", 1)]);
     let shell = shell_with_commands();
@@ -495,10 +507,9 @@ fn a_pinned_command_of_an_uninstalled_app_goes_away(cx: &mut TestAppContext) {
     let (open_whole, whole_gate) = flume::unbounded();
     *shell.menu_gate.lock() = Some(whole_gate);
     right_click(&view, cx, Some(0));
-    for _ in 0..50 {
-        cx.run_until_parked();
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait_for(cx, "row greyed", |cx| {
+        row_enabled(&view, cx, "Open in Terminal") == Some(false)
+    });
     assert!(
         view.update(cx, |v, _| v
             .context_menu
@@ -507,8 +518,20 @@ fn a_pinned_command_of_an_uninstalled_app_goes_away(cx: &mut TestAppContext) {
             .is_some_and(|m| !m.shell_state().0)),
         "the whole menu is still loading"
     );
-    let rows = rows_above_more_options(&view, cx);
-    assert!(!rows.contains(&"Open in Terminal".to_owned()), "{rows:?}");
+    let _ = open_whole.send(());
+    *shell.menu_gate.lock() = None;
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+
+    // The next menu doesn't draw it ahead again.
+    let (open_whole, whole_gate) = flume::unbounded();
+    *shell.menu_gate.lock() = Some(whole_gate);
+    right_click(&view, cx, Some(0));
+    for _ in 0..50 {
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(row_enabled(&view, cx, "Open in Terminal"), None);
     let _ = open_whole.send(());
     *shell.menu_gate.lock() = None;
 }
@@ -540,7 +563,7 @@ fn wait_for(
 /// #278: an extension's pinned command shows as soon as the menu opens where the extension
 /// showed it for this kind of item before, without waiting for the extension (a third-party
 /// DLL loaded and asked, up to a second on a slow PC). When it doesn't add it this time, the row
-/// goes once it answers, and isn't drawn ahead again.
+/// is greyed in its place once it answers (#1431), and isn't drawn ahead again.
 #[gpui::test]
 fn an_extension_row_shows_ahead_where_it_showed_before(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
@@ -582,7 +605,7 @@ fn an_extension_row_shows_ahead_where_it_showed_before(cx: &mut TestAppContext) 
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
 
-    // 7-Zip no longer adds it here: drawn ahead, gone once 7-Zip answers, forgotten.
+    // 7-Zip no longer adds it here: drawn ahead, greyed once 7-Zip answers, forgotten.
     shell.extensions.lock()[0].1.clear();
     shell.extensions_read.lock().clear();
     right_click(&view, cx, Some(0));
@@ -590,8 +613,8 @@ fn an_extension_row_shows_ahead_where_it_showed_before(cx: &mut TestAppContext) 
         rows_above_more_options(&view, cx).contains(&key.to_owned())
     });
     let _ = open_parts.send(());
-    wait_for(cx, "row gone", |cx| {
-        !rows_above_more_options(&view, cx).contains(&key.to_owned())
+    wait_for(cx, "row greyed", |cx| {
+        row_enabled(&view, cx, key) == Some(false)
     });
     wait_for(cx, "forgotten", |cx| !pin_seen(cx).contains_key(key));
     *shell.part_gate.lock() = None;
@@ -752,8 +775,8 @@ fn a_source_read_short_keeps_its_row(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
 
-    // Read in full and still without it: now it goes, and is forgotten (the whole menu, which
-    // this shell gives with the command, held back).
+    // Read in full and still without it: now it is greyed in its place (#1431), and forgotten
+    // (the whole menu, which this shell gives with the command, held back).
     shell.partial_extensions.lock().clear();
     shell
         .partial_menu
@@ -762,8 +785,8 @@ fn a_source_read_short_keeps_its_row(cx: &mut TestAppContext) {
     *shell.menu_gate.lock() = Some(whole_gate);
     shell.extensions_read.lock().clear();
     right_click(&view, cx, Some(0));
-    wait_for(cx, "row gone", |cx| {
-        !rows_above_more_options(&view, cx).contains(&key.to_owned())
+    wait_for(cx, "row greyed", |cx| {
+        row_enabled(&view, cx, key) == Some(false)
     });
     wait_for(cx, "forgotten", |cx| !pin_seen(cx).contains_key(key));
     let _ = open_whole.send(());

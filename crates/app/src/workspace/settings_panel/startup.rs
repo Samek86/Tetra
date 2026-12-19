@@ -54,25 +54,31 @@ pub(super) fn tray_icon(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElem
     )
 }
 
-/// Alt+Z, from any program, while Tetra is running. The key itself is under Keyboard shortcuts.
-pub(super) fn clipboard_hotkey(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+/// The clipboard key, from any program, while Tetra is running. The key itself is under Keyboard shortcuts.
+pub(super) fn clipboard_hotkey(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
     card(
         Icon::Paste,
         t!("settings.clipboard_hotkey"),
-        Some(t!("settings.clipboard_hotkey_desc")),
+        Some(t!(
+            "settings.clipboard_hotkey_desc",
+            key = crate::commands::key_or_label(crate::clipboard_hotkey::COMMAND_ID, cx)
+        )),
         switch("clipboard-hotkey", p.s.clipboard_hotkey, |st| {
             st.clipboard_hotkey = !st.clipboard_hotkey;
         }),
     )
 }
 
-/// Ctrl+Alt+G, only while another app's Open or Save dialog is in front. The key itself is
+/// The dialog-jump key, only while another app's Open or Save dialog is in front. The key itself is
 /// under Keyboard shortcuts.
-pub(super) fn dialog_jump(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+pub(super) fn dialog_jump(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
     card(
         Icon::Folder,
         t!("settings.dialog_jump"),
-        Some(t!("settings.dialog_jump_desc")),
+        Some(t!(
+            "settings.dialog_jump_desc",
+            key = crate::commands::key_or_label(crate::dialog_jump::COMMAND_ID, cx)
+        )),
         switch("dialog-jump", p.s.dialog_jump, |st| {
             st.dialog_jump = !st.dialog_jump;
         }),
@@ -129,11 +135,14 @@ pub(super) fn start_location(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> An
     )
 }
 
-pub(super) fn single_window(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+pub(super) fn single_window(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
     card(
         Icon::Window,
         t!("settings.single_window"),
-        Some(t!("settings.single_window_desc")),
+        Some(t!(
+            "settings.single_window_desc",
+            key = crate::commands::key_or_label("new_window", cx)
+        )),
         switch("single-window", !p.s.single_window, |st| {
             st.single_window = !st.single_window;
         }),

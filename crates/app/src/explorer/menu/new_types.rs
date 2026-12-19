@@ -94,7 +94,7 @@ pub(super) fn new_rows(list: &NewList) -> Vec<MenuEntry> {
             text = true;
             item(
                 lab("new_text", row.kind.label.clone()),
-                None,
+                KEYED,
                 C::NewTextFile,
             )
         } else {
@@ -111,7 +111,7 @@ pub(super) fn new_rows(list: &NewList) -> Vec<MenuEntry> {
             at,
             item(
                 lab("new_text", t!("menu.new_text_file")),
-                None,
+                KEYED,
                 C::NewTextFile,
             ),
         );

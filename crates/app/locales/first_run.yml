@@ -1780,29 +1780,29 @@ welcome.feature_basket_desc:
   ko: 항상 위에 떠 있는 작은 창에 파일과 폴더를 어디서든 끌어다 모아 한꺼번에 쓸 수 있습니다.
   th: 'หน้าต่างเล็กที่อยู่บนสุดเสมอสำหรับเก็บไฟล์และโฟลเดอร์: วางลงไปได้จากทุกที่ แล้วใช้ร่วมกัน'
 welcome.feature_shortcut:
-  en: Ctrl+D favorites
-  zh-TW: Ctrl+D 加入最愛
-  zh-CN: Ctrl+D 加入收藏夹
-  de: Favoriten mit Strg+Umschalt+D
-  es: Favoritos con Ctrl+Mayús+D
-  pt-BR: Favoritos com Ctrl+D
-  ja: Ctrl+D でお気に入り
-  ru: Избранное по Ctrl+D
-  fr: Favoris avec Ctrl+Maj+D
-  ko: Ctrl+D 즐겨찾기
-  th: รายการโปรดด้วย Ctrl+D
+  en: "%{key} favorites"
+  zh-TW: "%{key} 加入最愛"
+  zh-CN: "%{key} 加入收藏夹"
+  de: Favoriten mit %{key}
+  es: Favoritos con %{key}
+  pt-BR: Favoritos com %{key}
+  ja: "%{key} でお気に入り"
+  ru: Избранное по %{key}
+  fr: Favoris avec %{key}
+  ko: "%{key} 즐겨찾기"
+  th: รายการโปรดด้วย %{key}
 welcome.feature_shortcut_desc:
-  en: 'Like a browser bookmark: press Ctrl+D and pick the name and group in a small popup.'
-  zh-TW: 像瀏覽器書籤一樣：按 Ctrl+D，在小彈窗裡選名稱和群組。
-  zh-CN: 像浏览器书签一样：按 Ctrl+D，在小弹窗里选名称和分组。
-  de: 'Wie ein Browser-Lesezeichen: Strg+Umschalt+D drücken und Name und Gruppe in einem kleinen Popup wählen.'
-  es: 'Como un marcador del navegador: pulse Ctrl+Mayús+D y elija nombre y grupo en una pequeña ventana.'
-  pt-BR: 'Como um favorito do navegador: pressione Ctrl+D e escolha nome e grupo numa janelinha.'
-  ja: ブラウザのブックマークのように、Ctrl+D で小さなポップアップから名前とグループを選べます。
-  ru: 'Как закладка в браузере: Ctrl+D — и имя с группой выбираются в небольшом окне.'
-  fr: 'Comme un favori de navigateur : Ctrl+Maj+D, puis le nom et le groupe dans une petite fenêtre.'
-  ko: 브라우저 북마크처럼 Ctrl+D를 누르면 작은 창에서 이름과 그룹을 고를 수 있습니다.
-  th: 'เหมือนบุ๊กมาร์กของเบราว์เซอร์: กด Ctrl+D แล้วเลือกชื่อและกลุ่มในป๊อปอัปเล็ก ๆ'
+  en: 'Like a browser bookmark: press %{key} and pick the name and group in a small popup.'
+  zh-TW: 像瀏覽器書籤一樣：按 %{key}，在小彈窗裡選名稱和群組。
+  zh-CN: 像浏览器书签一样：按 %{key}，在小弹窗里选名称和分组。
+  de: 'Wie ein Browser-Lesezeichen: %{key} drücken und Name und Gruppe in einem kleinen Popup wählen.'
+  es: 'Como un marcador del navegador: pulse %{key} y elija nombre y grupo en una pequeña ventana.'
+  pt-BR: 'Como um favorito do navegador: pressione %{key} e escolha nome e grupo numa janelinha.'
+  ja: ブラウザのブックマークのように、%{key} で小さなポップアップから名前とグループを選べます。
+  ru: 'Как закладка в браузере: %{key} — и имя с группой выбираются в небольшом окне.'
+  fr: 'Comme un favori de navigateur : %{key}, puis le nom et le groupe dans une petite fenêtre.'
+  ko: 브라우저 북마크처럼 %{key}를 누르면 작은 창에서 이름과 그룹을 고를 수 있습니다.
+  th: 'เหมือนบุ๊กมาร์กของเบราว์เซอร์: กด %{key} แล้วเลือกชื่อและกลุ่มในป๊อปอัปเล็ก ๆ'
 welcome.update_note:
   en: Tetra updates itself from its GitHub releases, and only installs an update whose signature checks out.
   zh-TW: Tetra 會從 GitHub 發行版自動更新，且只安裝簽章驗證通過的更新。

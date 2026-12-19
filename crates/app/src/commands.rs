@@ -694,6 +694,12 @@ pub(crate) fn key_now(id: &str, cx: &App) -> Option<String> {
     }
 }
 
+/// The key a command has now, or its name when it has none: for a sentence that names the key
+/// ("press %{key}"), so clearing the key doesn't leave a hole in it.
+pub(crate) fn key_or_label(id: &str, cx: &App) -> String {
+    key_now(id, cx).unwrap_or_else(|| find(id).map_or_else(String::new, Command::label))
+}
+
 /// [`key_now`] as a text that lives for good, for the rows of a menu (their shortcut column holds
 /// `&'static str`). Each distinct key is kept once, so what leaks is the few keys a user ever gave.
 pub(crate) fn key_static(id: &str, cx: &App) -> Option<&'static str> {
