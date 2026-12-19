@@ -3539,13 +3539,17 @@ fn a_pinned_tab_dragged_into_a_split_stays_pinned(cx: &mut TestAppContext) {
             [vec![p(r"C:\c"), p(r"C:\a")], vec![p(r"C:\b")]]
         );
     });
-    // Close the other side (c, the left one): the pinned folder is the pinned tab.
+    // Unsplitting gives both tabs back (#1300): the pinned folder is the pinned tab again,
+    // and the tab it was dropped on is an ordinary tab once more.
     let pinned_side = ws.update(cx, |ws, _| ws.pane_views()[1].clone());
     pinned_side.update(cx, |_, cx| cx.emit(ExplorerEvent::ToggleSplit));
     cx.run_until_parked();
     ws.update(cx, |ws, cx| {
-        assert_eq!(pinned_tabs(ws, cx), [true, false]);
-        assert_eq!(all_pane_paths(ws, cx), [vec![p(r"C:\a")], vec![p(r"C:\b")]]);
+        assert_eq!(pinned_tabs(ws, cx), [true, false, false]);
+        assert_eq!(
+            all_pane_paths(ws, cx),
+            [vec![p(r"C:\a")], vec![p(r"C:\c")], vec![p(r"C:\b")]]
+        );
     });
 }
 
@@ -3570,8 +3574,8 @@ fn a_page_over_a_locked_tab_opens_folders_in_place(cx: &mut TestAppContext) {
 
     ws.update_in(cx, |ws, window, cx| ws.activate(0, window, cx));
     // The tile lives in the places column, which vertical tabs replace with the tab list.
-    places_sidebar(cx);
     favorite_tiles(cx, &[r"C:\third"]);
+    places_sidebar(cx);
     cx.dispatch_action(crate::workspace::OpenSettings);
     click_tile(cx, "third", gpui::Modifiers::none());
     cx.run_until_parked();

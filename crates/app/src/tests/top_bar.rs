@@ -980,6 +980,8 @@ fn tooltips_clear_the_pointer(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_tooltip_goes_when_the_pointer_leaves_the_window(cx: &mut TestAppContext) {
     let (_ws, _view, cx) = open_deep(cx, 1200.);
+    // The collapse button is on the places column's title row.
+    places_sidebar(cx);
     let button = bounds(cx, "sidebar-toggle").center();
     let leave = |cx: &mut VisualTestContext| {
         cx.simulate_event(gpui::MouseExitEvent {
