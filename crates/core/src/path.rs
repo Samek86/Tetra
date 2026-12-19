@@ -107,10 +107,8 @@ pub fn parent(path: &Path) -> Option<PathBuf> {
     }
 }
 
-/// Name of the item in its parent folder: the last component, or the share name of a UNC share
-/// root (`\\server\docs` -> `docs`, which is what its server lists). `None` for drive roots.
 /// What a folder or file is called where it is named without its path: the last name in it, or all
-/// of it when it has none (`C:\\`, a share's root).
+/// of it when it has none (`C:\`, a share's root).
 pub fn shown_name(path: &Path) -> String {
     path.file_name().map_or_else(
         || path.display().to_string(),
@@ -118,6 +116,8 @@ pub fn shown_name(path: &Path) -> String {
     )
 }
 
+/// Name of the item in its parent folder: the last component, or the share name of a UNC share
+/// root (`\\server\docs` -> `docs`, which is what its server lists). `None` for drive roots.
 pub fn leaf_name(path: &Path) -> Option<String> {
     if let Some(name) = path.file_name() {
         return Some(name.to_string_lossy().into_owned());

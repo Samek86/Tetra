@@ -224,6 +224,7 @@ static SAVING: AtomicBool = AtomicBool::new(false);
 
 /// What has been learned so far.
 #[cfg(test)]
+#[expect(dead_code, reason = "used by tests not ported yet")]
 pub(super) fn now() -> Learned {
     LEARNED.lock().learned.clone()
 }

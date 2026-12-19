@@ -353,6 +353,10 @@ impl Explorer {
             .collect()
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one row shape for every kind of parent entry"
+    )]
     fn render_parent_rows(
         &mut self,
         range: Range<usize>,

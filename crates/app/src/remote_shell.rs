@@ -1858,7 +1858,7 @@ impl Shell for RemoteShell {
         self.inner.shortcut_target(path)
     }
     fn shortcut_record(&self, path: &Path) -> Option<(PathBuf, Option<bool>)> {
-        if off_disk(path) {
+        if remote(path).is_some() {
             return None;
         }
         self.inner.shortcut_record(path)

@@ -24,11 +24,11 @@ use windows::Win32::System::Com::StructuredStorage::{
     IStorage, STGFMT_STORAGE, StgCreateStorageEx,
 };
 use windows::Win32::System::Com::{
-    FORMATETC, IAdviseSink, IBindCtx, IDataObject, IDataObject_Impl, IEnumFORMATETC, IEnumSTATDATA,
-    ISequentialStream_Impl, IStream, IStream_Impl, LOCKTYPE, STATFLAG, STATSTG, STGC, STGC_DEFAULT,
-    STGM_CREATE, STGM_READWRITE, STGM_SHARE_EXCLUSIVE, STGMEDIUM, STGMEDIUM_0, STREAM_SEEK,
-    STREAM_SEEK_CUR, STREAM_SEEK_END, STREAM_SEEK_SET, TYMED_HGLOBAL, TYMED_ISTORAGE,
-    TYMED_ISTREAM,
+    DVASPECT_CONTENT, FORMATETC, IAdviseSink, IBindCtx, IDataObject, IDataObject_Impl,
+    IEnumFORMATETC, IEnumSTATDATA, ISequentialStream_Impl, IStream, IStream_Impl, LOCKTYPE,
+    STATFLAG, STATSTG, STGC, STGC_DEFAULT, STGM_CREATE, STGM_READWRITE, STGM_SHARE_EXCLUSIVE,
+    STGMEDIUM, STGMEDIUM_0, STREAM_SEEK, STREAM_SEEK_CUR, STREAM_SEEK_END, STREAM_SEEK_SET,
+    TYMED_HGLOBAL, TYMED_ISTORAGE, TYMED_ISTREAM,
 };
 use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
 use windows::Win32::System::Ole::CF_HDROP;
@@ -37,7 +37,7 @@ use windows::Win32::System::Ole::DROPEFFECT_COPY;
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Shell::{
     DROPFILES, FD_ATTRIBUTES, FD_FILESIZE, FD_WRITESTIME, FILEDESCRIPTORA, FILEDESCRIPTORW,
-    IDataObjectAsyncCapability, IDataObjectAsyncCapability_Impl,
+    IDataObjectAsyncCapability, IDataObjectAsyncCapability_Impl, SHCreateStdEnumFmtEtc,
 };
 use windows::core::{BOOL, HRESULT, Interface as _, PCWSTR, Ref, implement};
 
@@ -46,6 +46,8 @@ use super::reader::{ChunkSize, FIRST_CHUNK};
 #[cfg(test)]
 use super::safe_parts;
 use super::{CHUNK, ComThread, VirtualDrop, registered};
+#[cfg(test)]
+use crate::error::PlatformError;
 use crate::types::OpProgress;
 
 /// What an item of the fake source hands over.
@@ -226,6 +228,17 @@ pub(crate) struct Seen {
     pub(crate) largest_after_choke: AtomicUsize,
     /// Calls refused for coming from another thread than the one the source is bound to.
     pub(crate) refused: AtomicUsize,
+    /// Each request for the files a source makes later ([`FakeSource::downloading`]) once the
+    /// drop was told it finishes later: the thread that asked.
+    pub(crate) listed: Mutex<Vec<ThreadId>>,
+}
+
+/// The file a fake source makes only once the drop has returned ([`FakeSource::downloading`]).
+pub(crate) struct MadeLater {
+    /// The file it lists then; `None`: making it fails.
+    file: Option<PathBuf>,
+    /// Holds the making until the test opens it.
+    gate: Option<Gate>,
 }
 
 /// A program's data object offering [`FakeItem`]s as virtual files, as Outlook or a browser
@@ -491,9 +504,16 @@ impl IDataObject_Impl for FakeSource_Impl {
         }
         // SAFETY: the caller passes a valid FORMATETC.
         let format = unsafe { &*format };
-        if format.cfFormat == self.descriptor_format() && format.tymed & TYMED_HGLOBAL.0 as u32 != 0
+        if format.cfFormat == self.descriptor_format()
+            && format.tymed & TYMED_HGLOBAL.0 as u32 != 0
+            && self.describes()
         {
             return Ok(global(&self.descriptor()));
+        }
+        if format.cfFormat == CF_HDROP.0
+            && let Some(made) = &self.made_later
+        {
+            return self.made_file(made);
         }
         if format.cfFormat == CF_HDROP.0
             && let Some(path) = &self.on_disk
@@ -556,7 +576,7 @@ impl IDataObject_Impl for FakeSource_Impl {
         }
         // SAFETY: the caller passes a valid FORMATETC.
         let format = unsafe { &*format };
-        let offered = format.cfFormat == self.descriptor_format()
+        let offered = (format.cfFormat == self.descriptor_format() && self.describes())
             || format.cfFormat == registered(windows::core::w!("FileContents"))
             || (format.cfFormat == CF_HDROP.0
                 && !self.denies

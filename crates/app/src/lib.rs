@@ -89,8 +89,8 @@ mod crashlog;
 )]
 mod dialog_jump;
 mod disk_turns;
-mod excel;
 mod drive_check;
+mod excel;
 
 mod explorer;
 mod external;

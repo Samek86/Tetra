@@ -691,7 +691,7 @@ fn log_hidden_drives(mask: u32) {
 /// Whether the drive `letter` is a removable one that is not a floppy drive: one that may hold a
 /// disk, and is asked what it holds ([`Media`]).
 fn removable_disk(letter: char) -> bool {
-    let root_w = wide(&format!("{letter}:\\"));
+    let root_w = wide(format!("{letter}:\\"));
     // SAFETY: root_w is NUL-terminated. GetDriveTypeW reads local mount info only.
     let drive_type = unsafe { GetDriveTypeW(PCWSTR(root_w.as_ptr())) };
     drive_type == DRIVE_REMOVABLE && !looks_like_floppy(letter, dos_device(letter).as_deref())
@@ -821,9 +821,7 @@ fn query_space_quiet(root: &[u16]) -> windows::core::Result<Option<(u64, u64)>> 
 
 /// Why the drive at `root`, which couldn't be listed, can't be read, from what a space query
 /// answers; `None` when it answers (the failure was something else) or says nothing useful.
-fn fault_of(
-    space: windows::core::Result<Option<(u64, u64)>>,
-) -> Option<crate::shell::DriveFault> {
+fn fault_of(space: windows::core::Result<Option<(u64, u64)>>) -> Option<crate::shell::DriveFault> {
     use crate::shell::DriveFault;
     use windows::Win32::Foundation::{ERROR_UNRECOGNIZED_MEDIA, ERROR_UNRECOGNIZED_VOLUME};
     let e = space.err()?;
@@ -1077,7 +1075,7 @@ impl Shell for WinShell {
             .filter(|&i| mask & (1 << i) != 0 && removable_disk(char::from(b'A' + i)))
             .collect();
         let answers = probe_within(removable.clone(), MEDIA_WAIT, |i| {
-            media(&wide(&format!("{}:\\", char::from(b'A' + i))))
+            media(&wide(format!("{}:\\", char::from(b'A' + i))))
         });
         let mut asked = [None; 26];
         for (i, answer) in removable.into_iter().zip(answers) {

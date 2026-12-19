@@ -42,6 +42,7 @@ pub struct FakeFs {
     state: Mutex<State>,
     released: Condvar,
     read_dir_calls: AtomicUsize,
+    statted: Mutex<Vec<PathBuf>>,
 }
 
 impl FakeFs {
@@ -206,6 +207,11 @@ impl FakeFs {
         self.read_dir_calls.load(Ordering::SeqCst)
     }
 
+    /// The paths [`Fs::stat`] was asked about, in order.
+    pub fn statted(&self) -> Vec<PathBuf> {
+        self.statted.lock().clone()
+    }
+
     /// Sends a change event to watchers of `dir`.
     pub fn emit_changed(&self, dir: &Path, names: &[&str]) {
         let paths: Vec<PathBuf> = names.iter().map(|n| dir.join(n)).collect();
@@ -345,6 +351,7 @@ impl Fs for FakeFs {
 
     fn stat(&self, path: &Path) -> io::Result<Entry> {
         Self::guard("stat", path);
+        self.statted.lock().push(path.to_path_buf());
         let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
             return Err(io::ErrorKind::NotFound.into());
         };

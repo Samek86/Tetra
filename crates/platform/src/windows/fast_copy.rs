@@ -1455,6 +1455,27 @@ fn refuse_for_test(src: &Path) -> windows::core::Result<()> {
     Ok(())
 }
 
+/// Part of a target's path that makes it a drive that refuses flags in tests, as one redirected
+/// over Remote Desktop does (#1804).
+#[cfg(test)]
+const PLAIN_ONLY: &str = "arke-plain-only";
+
+/// Fails a copy to a [`PLAIN_ONLY`] place that asks for more than not to replace, and leaves
+/// `<copy>.refused` beside it, so that a test can count how often that was asked.
+#[cfg(test)]
+fn refuse_flags_for_test(dst: &Path, flags: COPYFILE_FLAGS) -> windows::core::Result<()> {
+    if flags == COPY_FILE_FAIL_IF_EXISTS || !dst.to_string_lossy().contains(PLAIN_ONLY) {
+        return Ok(());
+    }
+    let mut note = dst.as_os_str().to_owned();
+    note.push(".refused");
+    // Ignored: the test that counts these files fails without it.
+    let _ = std::fs::write(PathBuf::from(note), b"");
+    Err(windows::Win32::Foundation::ERROR_INVALID_PARAMETER
+        .to_hresult()
+        .into())
+}
+
 /// Makes the copy of `folder`, empty.
 fn create_folder(folder: &Folder) -> windows::core::Result<()> {
     #[cfg(test)]

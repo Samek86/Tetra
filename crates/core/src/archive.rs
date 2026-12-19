@@ -694,7 +694,11 @@ pub fn kind_by_head(head: &[u8]) -> Option<ArchiveKind> {
         Some(ArchiveKind::TarGz)
     } else if starts(&[0xfd, b'7', b'z', b'X', b'Z', 0]) {
         Some(ArchiveKind::TarXz)
-    } else if starts(b"BZh") && head.get(3).is_some_and(|level| (b'1'..=b'9').contains(level)) {
+    } else if starts(b"BZh")
+        && head
+            .get(3)
+            .is_some_and(|level| (b'1'..=b'9').contains(level))
+    {
         Some(ArchiveKind::TarBz2)
     } else if starts(&[0x28, 0xb5, 0x2f, 0xfd]) {
         Some(ArchiveKind::TarZst)
@@ -2839,12 +2843,18 @@ mod tests {
         ustar[257..262].copy_from_slice(b"ustar");
         for (head, kind) in [
             (&[0x1f, 0x8b, 0x08, 0x00][..], Some(ArchiveKind::TarGz)),
-            (&[0xfd, b'7', b'z', b'X', b'Z', 0][..], Some(ArchiveKind::TarXz)),
+            (
+                &[0xfd, b'7', b'z', b'X', b'Z', 0][..],
+                Some(ArchiveKind::TarXz),
+            ),
             (b"BZh9".as_slice(), Some(ArchiveKind::TarBz2)),
             (&[0x28, 0xb5, 0x2f, 0xfd, 0][..], Some(ArchiveKind::TarZst)),
             (b"PK\x03\x04".as_slice(), Some(ArchiveKind::Zip)),
             (b"PK\x05\x06".as_slice(), Some(ArchiveKind::Zip)),
-            (&[b'7', b'z', 0xbc, 0xaf, 0x27, 0x1c, 0][..], Some(ArchiveKind::SevenZip)),
+            (
+                &[b'7', b'z', 0xbc, 0xaf, 0x27, 0x1c, 0][..],
+                Some(ArchiveKind::SevenZip),
+            ),
             (b"Rar!\x1a\x07\x00".as_slice(), Some(ArchiveKind::Rar)),
             (ustar.as_slice(), Some(ArchiveKind::Tar)),
             (b"BZh".as_slice(), None),

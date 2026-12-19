@@ -1738,10 +1738,12 @@ fn home_in_a_split_tab_takes_only_its_side(cx: &mut TestAppContext) {
     cx.run_until_parked();
     open_home(cx, false);
     cx.run_until_parked();
+    // Tetra's tab is named after the active pane: Home there means this side opened it too
+    // (had it gone to the other side's Home, this side would still be named after its folder).
     let home = t!("home.title").into_owned();
     assert_eq!(
         tab_names(cx).first().cloned(),
-        Some(format!("{home} | {home}")),
+        Some(home),
         "both sides show Home"
     );
 }

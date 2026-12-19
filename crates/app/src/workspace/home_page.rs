@@ -766,7 +766,7 @@ impl Workspace {
         }
         let page = self.home_here()?;
         let view = self.active_view().clone();
-        let paper = self.home_paper(page, &view, window, cx);
+        let paper = Self::home_paper(page, &view, window, cx);
         // Tabs in the title bar: no title row of the page's own (the window's has the tabs); the
         // search box ends the path row, after the path box, as in File Explorer.
         let in_title = Self::tabs_in_title(cx);
@@ -805,8 +805,8 @@ impl Workspace {
     ) -> Option<AnyElement> {
         let tab = self.active;
         let view = self.tabs[tab].panes.get(pane)?.view.clone();
-        let page = self.home_of(view.entity_id())?;
-        let paper = self.home_paper(page, &view, window, cx);
+        let home = self.home_of(view.entity_id())?;
+        let paper = Self::home_paper(home, &view, window, cx);
         let activate = cx.listener(move |this, _: &gpui::MouseDownEvent, window, cx| {
             if this.active == tab && this.tabs.get(tab).is_some_and(|t| t.active_pane != pane) {
                 this.activate_pane(tab, pane, window, cx);
@@ -905,7 +905,6 @@ impl Workspace {
 
     /// Home's paper over the pane `view`: the pane's path row, the page, and the pane's notices.
     fn home_paper(
-        &self,
         page: &HomeView,
         view: &Entity<crate::explorer::Explorer>,
         window: &mut Window,

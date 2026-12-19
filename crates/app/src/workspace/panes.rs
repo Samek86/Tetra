@@ -219,13 +219,10 @@ impl Workspace {
         let merged_sides: Vec<gpui::EntityId> = tab.merged.iter().map(|m| m.side).collect();
         if !merged_sides.contains(&shown) {
             // Close this tab's own panes but `keep`; dragged-in panes become tabs below.
-            loop {
-                let Some(side) = self.tabs[tab_ix].panes.iter().position(|pane| {
-                    let id = pane.view.entity_id();
-                    id != shown && !merged_sides.contains(&id)
-                }) else {
-                    break;
-                };
+            while let Some(side) = self.tabs[tab_ix].panes.iter().position(|pane| {
+                let id = pane.view.entity_id();
+                id != shown && !merged_sides.contains(&id)
+            }) {
                 self.close_pane(tab_ix, side, window, cx);
             }
         }
@@ -288,14 +285,10 @@ impl Workspace {
             .iter()
             .position(|t| t.panes.iter().any(|p| p.view.entity_id() == shown))
             .unwrap_or(0);
-        if let Some(tab) = self.tabs.get_mut(self.active) {
-            if let Some(pane) = tab
-                .panes
-                .iter()
-                .position(|p| p.view.entity_id() == shown)
-            {
-                tab.active_pane = pane;
-            }
+        if let Some(tab) = self.tabs.get_mut(self.active)
+            && let Some(pane) = tab.panes.iter().position(|p| p.view.entity_id() == shown)
+        {
+            tab.active_pane = pane;
         }
         self.focus_active(window, cx);
         cx.notify();

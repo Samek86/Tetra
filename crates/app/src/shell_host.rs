@@ -1133,6 +1133,7 @@ fn usable(mut host: Host) -> Option<Host> {
 
 /// What the next menu is read with and the next spare warms up with.
 #[cfg(test)]
+#[expect(dead_code, reason = "used by tests not ported yet")]
 fn learned_now() -> learned::Learned {
     learned::now()
 }

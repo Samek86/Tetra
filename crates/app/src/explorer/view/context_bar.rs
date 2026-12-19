@@ -8,9 +8,9 @@ use arke_core::format::format_count;
 use arke_core::search::MAX_HITS;
 use gpui::{App, ClickEvent, Context, Pixels, SharedString, Window, div, prelude::*, svg};
 
+use super::super::DropPlace;
 use super::super::Explorer;
 use super::super::layout;
-use super::super::DropPlace;
 use super::cells::lists_shares;
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
