@@ -481,6 +481,7 @@ version = "0.0.0"
 dependencies = [
  "arke-core",
  "base64 0.23.1",
+ "encoding_rs",
  "flume",
  "jiff",
  "log",

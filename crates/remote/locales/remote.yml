@@ -130,19 +130,19 @@ remote.host_changed:
   ru: Ключ %{host} изменился. Возможно, кто-то перехватывает подключение; Tetra не подключился
   fr: La clé de %{host} a changé. Quelqu'un intercepte peut-être la connexion ; Tetra ne s'est pas connecté
   ko: '%{host}의 키가 변경되었습니다. 누군가 연결을 가로채고 있을 수 있으므로 Tetra는 연결하지 않았습니다'
-  th: คีย์ของ %{host} เปลี่ยนไป อาจมีผู้แอบดักการเชื่อมต่อ Arke จึงไม่ได้เชื่อมต่อ
+  th: คีย์ของ %{host} เปลี่ยนไป อาจมีผู้แอบดักการเชื่อมต่อ Tetra จึงไม่ได้เชื่อมต่อ
 remote.insecure:
-  en: The password would go unencrypted over http; sign in to allow it
-  zh-TW: 密碼會以 http 明文傳送，登入時可選擇允許
-  zh-CN: 密码会以 http 明文发送，登录时可选择允许
-  de: Das Kennwort würde unverschlüsselt über http gesendet; melden Sie sich an, um dies zu erlauben
-  es: La contraseña viajaría sin cifrar por http; inicie sesión para permitirlo
-  pt-BR: A senha iria sem criptografia por http; entre para permitir
-  ja: パスワードが http で暗号化されずに送信されます。許可するにはサインインしてください
-  ru: Пароль будет передан в незашифрованном виде по http; войдите, чтобы разрешить это
-  fr: Le mot de passe passerait non chiffré via http ; connectez-vous pour l'autoriser
-  ko: 암호가 http를 통해 암호화되지 않은 상태로 전송됩니다. 허용하려면 로그인하세요
-  th: รหัสผ่านจะถูกส่งผ่าน http โดยไม่เข้ารหัส ลงชื่อเข้าใช้เพื่ออนุญาต
+  en: This connection would not be encrypted; sign in to allow it
+  zh-TW: 這個連線不會加密，登入時可選擇允許
+  zh-CN: 此连接不会加密，登录时可选择允许
+  de: Diese Verbindung wäre nicht verschlüsselt; melden Sie sich an, um dies zu erlauben
+  es: Esta conexión no estaría cifrada; inicie sesión para permitirlo
+  pt-BR: Esta conexão não seria criptografada; entre para permitir
+  ja: この接続は暗号化されません。許可するにはサインインしてください
+  ru: Это подключение не будет зашифровано; войдите, чтобы разрешить это
+  fr: Cette connexion ne serait pas chiffrée ; connectez-vous pour l'autoriser
+  ko: 이 연결은 암호화되지 않습니다. 허용하려면 로그인하세요
+  th: การเชื่อมต่อนี้จะไม่ถูกเข้ารหัส ลงชื่อเข้าใช้เพื่ออนุญาต
 remote.bad_key:
   en: 'Can''t use the key file: %{reason}'
   zh-TW: 無法使用金鑰檔：%{reason}
@@ -563,6 +563,54 @@ remote.reason.failed:
   fr: connexion impossible
   ko: 연결할 수 없습니다
   th: เชื่อมต่อไม่ได้
+remote.reason.ftp_status:
+  en: FTP error %{code}
+  zh-TW: FTP 錯誤 %{code}
+  zh-CN: FTP 错误 %{code}
+  de: FTP-Fehler %{code}
+  es: error FTP %{code}
+  pt-BR: erro FTP %{code}
+  ja: FTP エラー %{code}
+  ru: ошибка FTP %{code}
+  fr: erreur FTP %{code}
+  ko: FTP 오류 %{code}
+  th: ข้อผิดพลาด FTP %{code}
+remote.reason.invalid_name:
+  en: the name has characters that can't be sent to the server
+  zh-TW: 名稱含有無法傳送到伺服器的字元
+  zh-CN: 名称含有无法发送到服务器的字符
+  de: der Name enthält Zeichen, die nicht an den Server gesendet werden können
+  es: el nombre tiene caracteres que no se pueden enviar al servidor
+  pt-BR: o nome tem caracteres que não podem ser enviados ao servidor
+  ja: 名前にサーバーへ送信できない文字が含まれています
+  ru: в имени есть символы, которые нельзя отправить на сервер
+  fr: le nom contient des caractères qui ne peuvent pas être envoyés au serveur
+  ko: 이름에 서버로 보낼 수 없는 문자가 있습니다
+  th: ชื่อมีอักขระที่ส่งไปยังเซิร์ฟเวอร์ไม่ได้
+remote.reason.name_encoding:
+  en: the server can't take this name in its encoding
+  zh-TW: 伺服器的編碼無法表示這個名稱
+  zh-CN: 服务器的编码无法表示这个名称
+  de: der Server kann diesen Namen in seiner Kodierung nicht darstellen
+  es: el servidor no puede representar este nombre en su codificación
+  pt-BR: o servidor não consegue representar este nome na codificação dele
+  ja: サーバーのエンコードではこの名前を表せません
+  ru: сервер не может представить это имя в своей кодировке
+  fr: le serveur ne peut pas représenter ce nom dans son encodage
+  ko: 서버의 인코딩으로는 이 이름을 나타낼 수 없습니다
+  th: เซิร์ฟเวอร์แสดงชื่อนี้ในการเข้ารหัสของเซิร์ฟเวอร์ไม่ได้
+remote.reason.account_required:
+  en: the server wants an account name
+  zh-TW: 伺服器要求帳戶名稱
+  zh-CN: 服务器要求账户名
+  de: der Server verlangt einen Kontonamen
+  es: el servidor pide un nombre de cuenta
+  pt-BR: o servidor pede um nome de conta
+  ja: サーバーがアカウント名を要求しています
+  ru: сервер требует имя учетной записи
+  fr: le serveur demande un nom de compte
+  ko: 서버가 계정 이름을 요구합니다
+  th: เซิร์ฟเวอร์ต้องการชื่อบัญชี
 remote.key_reason.invalid:
   en: the file isn't a readable private key
   zh-TW: 這個檔案不是可讀取的私密金鑰

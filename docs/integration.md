@@ -170,7 +170,7 @@ ignored.
 | `kind` | Other fields | Meaning |
 | --- | --- | --- |
 | `folder` | `path` | A folder, drive or network share (`\\server\share`) |
-| `remote` | `url` | An SFTP or WebDAV location |
+| `remote` | `url` | An SFTP, WebDAV or FTP location |
 | `search` | `query`, and `path` (what is searched; absent when searching the whole PC) | Search results |
 | `archive` | `path` (the archive file), `inside` (the folder in it, `photos/2024`; empty at its top) | A folder in an archive. Its items have no path another program could open, so `selection` is empty |
 | `home` | none | Home |

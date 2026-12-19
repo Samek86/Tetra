@@ -51,6 +51,14 @@ pub enum ServerReason {
     DeviceFailed(i32),
     /// Connecting failed, with nothing closer known.
     Failed,
+    /// An FTP reply code with no closer meaning (its text is logged).
+    FtpStatus(u16),
+    /// A name holds characters that can't be sent to the server.
+    InvalidName,
+    /// The server's name encoding can't take this name.
+    NameEncoding,
+    /// The FTP server wants an account name, which Tetra doesn't send.
+    AccountRequired,
 }
 
 impl fmt::Display for ServerReason {
@@ -83,6 +91,10 @@ impl fmt::Display for ServerReason {
                 )
             }
             Self::Failed => t!("remote.reason.failed"),
+            Self::FtpStatus(code) => t!("remote.reason.ftp_status", code = code),
+            Self::InvalidName => t!("remote.reason.invalid_name"),
+            Self::NameEncoding => t!("remote.reason.name_encoding"),
+            Self::AccountRequired => t!("remote.reason.account_required"),
         };
         f.write_str(&text)
     }
@@ -161,7 +173,7 @@ pub enum RemoteError {
     /// The server's key is not the one seen before: possibly an attack.
     #[error("{}", t!("remote.host_changed", host = .0.host))]
     HostKeyChanged(HostKey),
-    /// Credentials would go out unencrypted (Basic auth over plain HTTP).
+    /// Credentials would go out unencrypted (Basic auth over plain HTTP, FTP).
     #[error("{}", t!("remote.insecure"))]
     Insecure,
     /// The HTTPS certificate is not trusted by Windows.
