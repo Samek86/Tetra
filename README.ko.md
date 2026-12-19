@@ -127,6 +127,23 @@ Tetra는 Rust로 만들었고, 빠른 GPUI 파일 탐색기 Arke 위에 서 있�
 | `Ctrl+D` | 즐겨찾기 추가 (이름+그룹 팝업) |
 | `Ctrl+Shift+E` | 폴더 트리 표시/숨기기 |
 | `Ctrl+Shift+D` | 폴더 비교 |
+| `Ctrl+T` | 새 탭 |
+| `Ctrl+W` | 탭 닫기 |
+| `Ctrl+Shift+T` | 닫은 탭 다시 열기 |
+| `Ctrl+Shift+A` | 열린 탭·최근 닫은 탭 검색 |
+| `Ctrl+Shift+P` | 명령 팔레트 |
+| `Ctrl+L` | 경로 편집 |
+| `Ctrl+F` | 현재 폴더 필터·검색 |
+| `Ctrl+Shift+F` | 하위 폴더까지 검색 |
+| `Ctrl+K` | 이 PC 검색 |
+| `Space` | Quick Look 미리보기 |
+| `F2` | 이름 바꾸기 |
+| `Ctrl+Shift+N` | 새 폴더 |
+| `Ctrl+Shift+C` | 경로 복사 |
+| `Ctrl+Shift+B` | 즐겨찾기바 표시/숨기기 |
+| `Ctrl+Shift+O` | 즐겨찾기 관리 |
+| `Alt+C` / `Alt+M` | 다른 패널로 복사/이동 |
+| `Ctrl+,` | 설정 |
 
 전체 목록은 [docs/keyboard.md](docs/keyboard.md)에 있습니다. 모든 단축키는 설정에서 바꿀 수 있습니다.
 

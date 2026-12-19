@@ -127,6 +127,23 @@ Tetra は Rust 製で、高速な GPUI ファイルエクスプローラー Arke
 | `Ctrl+D` | お気に入りに追加（名前＋グループのポップアップ） |
 | `Ctrl+Shift+E` | フォルダツリーの表示／非表示 |
 | `Ctrl+Shift+D` | フォルダ比較 |
+| `Ctrl+T` | 新しいタブ |
+| `Ctrl+W` | タブを閉じる |
+| `Ctrl+Shift+T` | 閉じたタブを再度開く |
+| `Ctrl+Shift+A` | 開いているタブと最近閉じたタブを検索 |
+| `Ctrl+Shift+P` | コマンドパレット |
+| `Ctrl+L` | パスの編集 |
+| `Ctrl+F` | このフォルダの絞り込み／検索 |
+| `Ctrl+Shift+F` | サブフォルダまで検索 |
+| `Ctrl+K` | このPCを検索 |
+| `Space` | Quick Look プレビュー |
+| `F2` | 名前の変更 |
+| `Ctrl+Shift+N` | 新しいフォルダ |
+| `Ctrl+Shift+C` | パスをコピー |
+| `Ctrl+Shift+B` | お気に入りバーの表示／非表示 |
+| `Ctrl+Shift+O` | お気に入りの管理 |
+| `Alt+C` / `Alt+M` | 他のペインへコピー／移動 |
+| `Ctrl+,` | 設定 |
 
 全リストは [docs/keyboard.md](docs/keyboard.md) にあります。ショートカットはすべて設定で変更できます。
 

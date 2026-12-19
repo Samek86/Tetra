@@ -127,6 +127,23 @@ Grab the latest build from [GitHub Releases](https://github.com/Samek86/Tetra/re
 | `Ctrl+D` | Add to favorites (name + group popup) |
 | `Ctrl+Shift+E` | Show / hide the folder tree |
 | `Ctrl+Shift+D` | Compare folders |
+| `Ctrl+T` | New tab |
+| `Ctrl+W` | Close tab |
+| `Ctrl+Shift+T` | Reopen closed tab |
+| `Ctrl+Shift+A` | Search open and recently closed tabs |
+| `Ctrl+Shift+P` | Command palette |
+| `Ctrl+L` | Edit path |
+| `Ctrl+F` | Filter / search this folder |
+| `Ctrl+Shift+F` | Search this folder and subfolders |
+| `Ctrl+K` | Search this PC |
+| `Space` | Quick Look preview |
+| `F2` | Rename |
+| `Ctrl+Shift+N` | New folder |
+| `Ctrl+Shift+C` | Copy path |
+| `Ctrl+Shift+B` | Show / hide the favorites bar |
+| `Ctrl+Shift+O` | Manage favorites |
+| `Alt+C` / `Alt+M` | Copy / move to the other pane |
+| `Ctrl+,` | Settings |
 
 The full list is in [docs/keyboard.md](docs/keyboard.md). Every shortcut can be changed in Settings.
 
