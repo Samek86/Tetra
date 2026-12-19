@@ -122,6 +122,7 @@ fn ui_text_comes_from_locales() {
         "core/thumbs.rs",
         "core/watches.rs",
         "core/winfs.rs",
+        "core/winfs/by_handle.rs", // listing errors, as in winfs.rs
         "core/archive.rs",
         "core/archive/bsdtar.rs",
         "core/archive/libarchive.rs",
