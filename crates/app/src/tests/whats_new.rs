@@ -757,6 +757,7 @@ fn release(version: &str) -> Release {
 /// then this version), and closing the notice hides it until a newer version comes.
 #[gpui::test]
 fn update_notice_shows_the_notes_and_can_be_closed(cx: &mut TestAppContext) {
+    use_highlights();
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
     let (ws, cx) = setup_workspace(cx, fs, r"C:\o");
