@@ -943,7 +943,7 @@ impl Workspace {
             let mut explorer =
                 Explorer::new(services, path, bench, started_at, restore, window, cx);
             if let Some(known) = known {
-                explorer.places = known;
+                explorer.set_places(known);
             }
             explorer
         });
