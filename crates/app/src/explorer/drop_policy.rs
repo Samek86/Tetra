@@ -26,7 +26,10 @@
 //!   Windows' shell has ([`DestKind::Local`], [`DestKind::Unc`]); on a server, on a phone or in an
 //!   archive Ctrl+Shift copies.
 //! - Only a zip takes anything, or gives something away in a move. Over any other archive
-//!   ([`DestKind::FixedArchive`]) the card says it can't be changed.
+//!   ([`DestKind::FixedArchive`]) the card says it can't be changed. A phone or other device
+//!   takes what it said it can: over a storage it said is read-only, or its top, the card says
+//!   it takes nothing ([`DestKind::FixedPhone`]), as File Explorer offers no drop there.
+//!   Nothing is taken there to fail afterwards (#737).
 //! - Alt, or a drag with the right button, asks with Arke's own menu ([`Op::Ask`]). Its first
 //!   item (its `default`) is what the same drop would do with no key held (in the folder the
 //!   items are in already, where that is nothing, a copy: see Folders). This holds for
@@ -402,12 +405,15 @@ pub(crate) enum DestKind {
     Unc,
     /// On an SFTP or WebDAV server.
     Remote,
-    /// On a phone.
+    /// On a phone or other portable device.
     Phone,
     /// In a zip, the top of one included.
     Archive,
     /// In an archive that can't be changed: nothing goes into it, whatever is dragged.
     FixedArchive,
+    /// On a device where it said nothing can go: a read-only storage (an iPhone, a camera, a
+    /// locked card), or its top, which holds only its storages (#737).
+    FixedPhone,
 }
 
 impl DestKind {
@@ -620,6 +626,8 @@ pub(crate) enum Label {
     BrokenShortcut,
     /// Over an archive nothing can be put into.
     FixedArchive,
+    /// Over a device's folder nothing can be put into.
+    FixedPhone,
     NoTarget,
 }
 
@@ -639,6 +647,7 @@ impl Label {
             Self::ReadingShortcut => "dnd.reading_shortcut",
             Self::BrokenShortcut => "error.shortcut_folder_gone",
             Self::FixedArchive => "dnd.archive_fixed",
+            Self::FixedPhone => "dnd.phone_fixed",
             Self::NoTarget => "dnd.no_target",
         }
     }
@@ -812,12 +821,18 @@ const fn insert_at(zone: Zone) -> Insert {
 
 fn into_folder(input: &DropInput<'_>, role: Role) -> DropDecision {
     let spring = folder_spring(role);
-    if let Some(dest) = input.dest.filter(|d| d.kind == DestKind::FixedArchive) {
+    if let Some(dest) = input
+        .dest
+        .filter(|d| matches!(d.kind, DestKind::FixedArchive | DestKind::FixedPhone))
+    {
         // Over the list it starts in, a drag only looks for a place to go.
         let label = if dest.here {
             Label::NoTarget
         } else {
-            Label::FixedArchive
+            match dest.kind {
+                DestKind::FixedPhone => Label::FixedPhone,
+                _ => Label::FixedArchive,
+            }
         };
         return refused(Some(label), spring);
     }
@@ -1193,6 +1208,7 @@ mod tests {
     const CHOOSE: &str = "dnd.will_ask";
     const NO_TARGET: &str = "dnd.no_target";
     const FIXED: &str = "dnd.archive_fixed";
+    const PHONE_FIXED: &str = "dnd.phone_fixed";
     const ADD_FAVORITE: &str = "sidebar.add_favorite";
     const ADD_TO_SHELF: &str = "menu.add_to_shelf";
     const RECYCLE: &str = "op.recycle";
@@ -1484,6 +1500,38 @@ mod tests {
                 "where a drag out of it begins, it says what to do",
                 drag(Files, folder(Role::ListBackground))
                     .to(DestKind::FixedArchive, "c:/pack.7z")
+                    .useless(),
+                refuses(Some(NO_TARGET)),
+            ),
+            (
+                "no key, within one phone: move",
+                drag(Files, ROW)
+                    .on(Some("mtp://phone"))
+                    .to(DestKind::Phone, "mtp://phone"),
+                takes(MOVE, INTO, MOVE_TO),
+            ),
+            (
+                "a device that can't be written to takes nothing, and says so",
+                drag(Files, ROW).to(DestKind::FixedPhone, "mtp://camera"),
+                refuses(Some(PHONE_FIXED)),
+            ),
+            (
+                "not with a menu, nor from another program",
+                drag(External, ROW)
+                    .alt()
+                    .to(DestKind::FixedPhone, "mtp://camera"),
+                refuses(Some(PHONE_FIXED)),
+            ),
+            (
+                "nor items of the Recycle Bin",
+                drag(Recycled, ROW).to(DestKind::FixedPhone, "mtp://camera"),
+                refuses(Some(NO_TARGET)),
+            ),
+            (
+                "where a drag out of the device begins, it says what to do",
+                drag(Files, folder(Role::ListBackground))
+                    .on(Some("mtp://camera"))
+                    .to(DestKind::FixedPhone, "mtp://camera")
                     .useless(),
                 refuses(Some(NO_TARGET)),
             ),
@@ -2650,6 +2698,7 @@ mod tests {
             Label::ReadingShortcut,
             Label::BrokenShortcut,
             Label::FixedArchive,
+            Label::FixedPhone,
             Label::NoTarget,
         ];
         for locale in [

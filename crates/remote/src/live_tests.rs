@@ -8,6 +8,8 @@ use arke_core::EntryKind;
 use arke_core::remote::RemoteUrl;
 use russh::keys::PrivateKey;
 
+#[cfg(windows)]
+use crate::TransferSink;
 use crate::testing::{PASSWORD, USER, serve_sftp as serve};
 use crate::{HostKey, NoProgress, RemoteError, Remotes, RemotesConfig};
 
@@ -349,4 +351,341 @@ fn a_download_sent_to_another_server_waits_to_be_allowed_over_winhttp() {
         !cdn_saw_auth.load(std::sync::atomic::Ordering::SeqCst),
         "the sign-in went to the other server"
     );
+}
+
+/// The names and sizes of a folder's items, in order.
+#[cfg(windows)]
+fn listed(hub: &Remotes, at: &RemoteUrl) -> Vec<(String, u64)> {
+    let mut items: Vec<(String, u64)> = hub
+        .list(at)
+        .unwrap()
+        .into_iter()
+        .map(|e| (e.name.to_string(), e.size))
+        .collect();
+    items.sort();
+    items
+}
+
+/// Cancels once `0` bytes are left of it.
+#[cfg(windows)]
+struct CancelAfter(std::cell::Cell<u64>);
+
+#[cfg(windows)]
+impl TransferSink for CancelAfter {
+    fn cancelled(&self) -> bool {
+        self.0.get() == 0
+    }
+    fn add_bytes(&self, n: u64) {
+        self.0.set(self.0.get().saturating_sub(n));
+    }
+}
+
+/// Prints what Tetra logs, with the time since the first line.
+#[cfg(windows)]
+struct Printed(std::time::Instant);
+
+#[cfg(windows)]
+#[expect(clippy::print_stdout, reason = "a log for a test run by hand")]
+impl log::Log for Printed {
+    fn enabled(&self, _: &log::Metadata<'_>) -> bool {
+        true
+    }
+    fn log(&self, record: &log::Record<'_>) {
+        println!("     {:6} {}", self.0.elapsed().as_millis(), record.args());
+    }
+    fn flush(&self) {}
+}
+
+/// A big folder of a real phone is listed, again and again, and the phone still takes a change
+/// after it: `ARKE_TEST_PHONE` is that folder, as for [`a_real_phone_takes_every_change`]. One
+/// folder of its own is made there and deleted.
+#[cfg(windows)]
+#[test]
+#[ignore = "needs a phone plugged in; run by hand"]
+#[expect(clippy::print_stdout, reason = "the result")]
+fn a_real_phone_lists_a_big_folder_and_goes_on() {
+    let given = std::env::var("ARKE_TEST_PHONE").unwrap();
+    let (name, folder) = given.split_once('/').unwrap();
+    let (cache, _cache) = temp_dir("phone-list");
+    log::set_logger(Box::leak(Box::new(Printed(std::time::Instant::now())))).unwrap();
+    log::set_max_level(log::LevelFilter::Debug);
+    let hub = Remotes::new(RemotesConfig {
+        known_hosts: None,
+        cache_dir: cache,
+        secrets: Arc::new(crate::creds::NoSecrets),
+        transport: Arc::new(NoHttp),
+        portable: Arc::new(crate::wpd::Wpd::new()),
+    });
+    let devices = hub.portable_devices().unwrap();
+    let device = devices.iter().find(|d| d.name == name).unwrap();
+    let home = RemoteUrl::from_path(Path::new(&format!("mtp://{}/{folder}", device.key))).unwrap();
+    let timed = |what: &str, run: &dyn Fn() -> crate::RemoteResult<String>| {
+        let started = std::time::Instant::now();
+        let said = run();
+        println!("{what}: {said:?} ({} ms)", started.elapsed().as_millis());
+        said.unwrap();
+    };
+    let count = |url: &RemoteUrl| hub.list(url).map(|entries| entries.len().to_string());
+    let mine = home.join(&format!("tetra-live-{}", std::process::id()));
+    timed("list", &|| count(&home));
+    timed("list again", &|| count(&home));
+    timed("make a folder", &|| {
+        hub.mkdir(&mine).map(|()| String::new())
+    });
+    timed("list it", &|| count(&mine));
+    timed("delete it", &|| {
+        hub.delete(&mine, &NoProgress).map(|()| String::new())
+    });
+    timed("list once more", &|| count(&home));
+}
+
+/// A real phone taken away while a big file is written to it, as a pulled cable does: Windows
+/// restarts its USB device (`ARKE_TEST_PHONE_ID`, as `pnputil` names it; needs an administrator).
+/// What is left of the file is removed, or the error names it; once the phone is back, nothing of
+/// it is there. The folder of its own is deleted at the end.
+#[cfg(windows)]
+#[test]
+#[ignore = "needs a phone plugged in and an administrator; run by hand"]
+#[expect(clippy::print_stdout, reason = "the result")]
+fn a_real_phone_pulled_halfway_keeps_no_part() {
+    let given = std::env::var("ARKE_TEST_PHONE").unwrap();
+    let usb = std::env::var("ARKE_TEST_PHONE_ID").unwrap();
+    let (name, folder) = given.split_once('/').unwrap();
+    let (cache, _cache) = temp_dir("phone-pull");
+    log::set_logger(Box::leak(Box::new(Printed(std::time::Instant::now())))).unwrap();
+    log::set_max_level(log::LevelFilter::Info);
+    let hub = Remotes::new(RemotesConfig {
+        known_hosts: None,
+        cache_dir: cache,
+        secrets: Arc::new(crate::creds::NoSecrets),
+        transport: Arc::new(NoHttp),
+        portable: Arc::new(crate::wpd::Wpd::new()),
+    });
+    let device = hub
+        .portable_devices()
+        .unwrap()
+        .into_iter()
+        .find(|d| d.name == name)
+        .unwrap();
+    let home = RemoteUrl::from_path(Path::new(&format!("mtp://{}/{folder}", device.key))).unwrap();
+    let mine = home.join(&format!("tetra-live-{}", std::process::id()));
+    hub.mkdir(&mine).unwrap();
+    let big = vec![5u8; 600 * 1024 * 1024];
+    let file = mine.join("big.bin");
+    let pull = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        let out = std::process::Command::new("pnputil")
+            .args(["/restart-device", &usb])
+            .output();
+        println!("pulled: {:?}", out.map(|o| o.status));
+    });
+    let started = std::time::Instant::now();
+    let written = hub.upload_file(
+        Path::new("big.bin"),
+        &file,
+        &mut &big[..],
+        big.len() as u64,
+        &NoProgress,
+    );
+    println!(
+        "write: {written:?} after {} ms",
+        started.elapsed().as_millis()
+    );
+    pull.join().unwrap();
+    assert!(written.is_err(), "the write went through");
+    // Back: Windows lists it again within some seconds.
+    let back = (0..30).find_map(|_| {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        hub.list(&mine).ok()
+    });
+    println!("after it came back: {back:?}");
+    let left = back.unwrap();
+    hub.delete(&mine, &NoProgress).unwrap();
+    assert!(
+        left.is_empty(),
+        "left on the phone: {:?}, said {written:?}",
+        left.iter().map(|e| (&e.name, e.size)).collect::<Vec<_>>()
+    );
+}
+
+/// #737: everything Tetra does on a phone, on a real one. `ARKE_TEST_PHONE` is the folder on it to
+/// work in, by the names the phone shows (`Pixel 7/Internal shared storage/Download`). It makes
+/// one folder of its own there, changes nothing else, and deletes the folder at the end, also
+/// when a step failed. Each step is printed, and all that went wrong is told at the end.
+#[cfg(windows)]
+#[test]
+#[ignore = "needs a phone plugged in; run by hand"]
+#[expect(clippy::print_stdout, reason = "the result")]
+#[expect(clippy::too_many_lines, reason = "one step after the other")]
+fn a_real_phone_takes_every_change() {
+    let given = std::env::var("ARKE_TEST_PHONE").unwrap();
+    let (name, folder) = given.split_once('/').unwrap();
+    let (cache, _cache) = temp_dir("phone");
+    log::set_logger(Box::leak(Box::new(Printed(std::time::Instant::now())))).unwrap();
+    log::set_max_level(log::LevelFilter::Debug);
+    let hub = Remotes::new(RemotesConfig {
+        known_hosts: None,
+        cache_dir: cache.clone(),
+        secrets: Arc::new(crate::creds::NoSecrets),
+        transport: Arc::new(NoHttp),
+        portable: Arc::new(crate::wpd::Wpd::new()),
+    });
+    let device = hub
+        .portable_devices()
+        .unwrap()
+        .into_iter()
+        .find(|d| d.name == name)
+        .unwrap();
+    let home = RemoteUrl::from_path(Path::new(&format!("mtp://{}/{folder}", device.key))).unwrap();
+    println!("access: {:?}", hub.ask_phone_access(&home));
+    for entry in hub.list(&home).unwrap() {
+        // Left by a run that was cut off.
+        if entry.name.starts_with("tetra-live-")
+            || entry.name.starts_with("arke-live-")
+            || entry.name.starts_with("arke-step-")
+        {
+            let gone = hub.delete(&home.join(&entry.name), &NoProgress);
+            println!("an earlier run's {}: {gone:?}", entry.name);
+        }
+    }
+    let mine = home.join(&format!("tetra-live-{}", std::process::id()));
+    hub.mkdir(&mine).unwrap();
+
+    let wrong = std::cell::RefCell::new(Vec::new());
+    let step = |what: &str, right: bool, said: String, took: std::time::Duration| {
+        println!(
+            "{} {what}: {said} ({} ms)",
+            if right { "ok  " } else { "FAIL" },
+            took.as_millis()
+        );
+        if !right {
+            wrong.borrow_mut().push(format!("{what}: {said}"));
+        }
+    };
+    let does = |what: &str, run: &dyn Fn() -> crate::RemoteResult<()>| {
+        let start = std::time::Instant::now();
+        let result = run();
+        step(what, result.is_ok(), format!("{result:?}"), start.elapsed());
+    };
+    let refuses = |what: &str, run: &dyn Fn() -> crate::RemoteResult<()>| {
+        let start = std::time::Instant::now();
+        let result = run();
+        step(
+            what,
+            matches!(result, Err(RemoteError::Exists)),
+            format!("{result:?}"),
+            start.elapsed(),
+        );
+    };
+    let holds = |what: &str, folder: &RemoteUrl, names: &[&str]| {
+        let start = std::time::Instant::now();
+        let mut there: Vec<String> = match hub.list(folder) {
+            Ok(entries) => entries.iter().map(|e| e.name.to_string()).collect(),
+            Err(err) => vec![format!("{err:?}")],
+        };
+        there.sort();
+        step(what, there == names, format!("{there:?}"), start.elapsed());
+    };
+    let write = |url: &RemoteUrl, bytes: &[u8], sink: &dyn TransferSink| {
+        hub.upload_file(
+            Path::new("a"),
+            url,
+            &mut &bytes[..],
+            bytes.len() as u64,
+            sink,
+        )
+    };
+
+    let a = mine.join("a.txt");
+    let sub = mine.join("sub");
+    let big = vec![7u8; 24 * 1024 * 1024];
+    does("write a file", &|| write(&a, b"hello phone", &NoProgress));
+    does("make an empty file", &|| {
+        hub.create_empty(&mine.join("empty.txt"))
+    });
+    does("make a folder", &|| hub.mkdir(&sub));
+    does("write 24 MB", &|| {
+        write(&mine.join("big.bin"), &big, &NoProgress)
+    });
+    does("write a name with Chinese characters", &|| {
+        write(&mine.join("報告 (1).txt"), b"x", &NoProgress)
+    });
+    refuses("write over a taken name", &|| write(&a, b"no", &NoProgress));
+    refuses("make a folder that is there", &|| hub.mkdir(&sub));
+    let cancelled = write(
+        &mine.join("gone.bin"),
+        &big,
+        &CancelAfter(std::cell::Cell::new(4 * 1024 * 1024)),
+    );
+    step(
+        "cancel a write",
+        matches!(cancelled, Err(RemoteError::Cancelled)),
+        format!("{cancelled:?}"),
+        std::time::Duration::ZERO,
+    );
+    let all = ["a.txt", "big.bin", "empty.txt", "sub", "報告 (1).txt"];
+    holds("listed after writing", &mine, &all);
+    hub.disconnect(&mine);
+    holds("listed again, asked anew", &mine, &all);
+    let dest = cache.join("back.bin");
+    does("read the 24 MB back", &|| {
+        hub.download_file(&mine.join("big.bin"), &dest, &NoProgress)
+    });
+    step(
+        "it is the same",
+        std::fs::read(&dest).is_ok_and(|b| b == big),
+        String::new(),
+        std::time::Duration::ZERO,
+    );
+    does("rename a file", &|| hub.rename(&a, &mine.join("b.txt")));
+    does("rename a folder", &|| hub.rename(&sub, &mine.join("inner")));
+    let now = hub.list(&mine).unwrap();
+    let named = |new: &str, old: &str| {
+        let name = if now.iter().any(|e| &*e.name == new) {
+            new
+        } else {
+            old
+        };
+        mine.join(name)
+    };
+    let (b, inner) = (named("b.txt", "a.txt"), named("inner", "sub"));
+    let name = b.name().unwrap().to_owned();
+    does("copy into a folder", &|| {
+        // As the shell does it: by way of the PC.
+        let here = cache.join("copied.txt");
+        hub.download_file(&b, &here, &NoProgress)?;
+        write(&inner.join(&name), &std::fs::read(&here)?, &NoProgress)
+    });
+    holds("the copy is there", &inner, &[&name]);
+    refuses("move onto a taken name", &|| {
+        hub.rename(&b, &inner.join(&name))
+    });
+    does("delete the copy", &|| {
+        hub.delete(&inner.join(&name), &NoProgress)
+    });
+    does("move into a folder", &|| hub.rename(&b, &inner.join(&name)));
+    holds("it moved", &inner, &[&name]);
+    does("move back under another name", &|| {
+        hub.rename(&inner.join(&name), &mine.join("c.txt"))
+    });
+    does("move a folder into another", &|| {
+        hub.mkdir(&mine.join("outer"))?;
+        hub.rename(
+            &inner,
+            &mine.join(&format!("outer/{}", inner.name().unwrap())),
+        )
+    });
+    println!("left: {:?}", listed(&hub, &mine));
+    does("delete the folder with all in it", &|| {
+        hub.delete(&mine, &NoProgress)
+    });
+    let left = hub.stat(&mine);
+    step(
+        "nothing stays",
+        matches!(left, Err(RemoteError::NotFound)),
+        format!("{:?}", left.map(|e| e.name)),
+        std::time::Duration::ZERO,
+    );
+    let wrong = wrong.into_inner();
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }

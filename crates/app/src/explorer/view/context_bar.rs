@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use arke_core::format::format_count;
 use arke_core::search::MAX_HITS;
+use arke_remote::mtp::Access;
 use gpui::{
     AnyElement, App, ClickEvent, Context, Pixels, SharedString, Window, div, prelude::*, svg,
 };
@@ -202,20 +203,32 @@ impl Explorer {
     /// Whether paste (the clipboard holds files) and new folder are drawn with nothing selected:
     /// a folder is loaded, not a server's share list (it takes no new items), and not searched.
     /// An archive that can't be changed takes nothing: the one being opened counts, as for paste,
-    /// while the folder before it is still listed (its password may be asked for meanwhile).
+    /// while the folder before it is still listed (its password may be asked for meanwhile). A
+    /// device takes only what it said it takes there (#737).
     pub(crate) fn folder_buttons(&self) -> (bool, bool) {
         let here = self.current_path();
         let loaded = self.model.is_some() && !lists_shares(here) && !self.search.mode;
         let fixed = self
             .display_path()
             .is_some_and(|opening| self.fixed_archive(opening).is_some());
-        (loaded && self.can_paste_here(), loaded && !fixed)
+        let takes = self.device_allows_here().is_none_or(|allows| allows.create);
+        (
+            loaded && self.can_paste_here() && takes,
+            loaded && !fixed && takes,
+        )
     }
 
     /// The folder listed is in an archive that can't be changed.
     fn in_fixed_archive(&self) -> bool {
         self.current_path()
             .is_some_and(|here| self.fixed_archive(here).is_some())
+    }
+
+    /// What the device the folder shown is on said it allows there (#737); `None` off devices,
+    /// and before it was asked.
+    fn device_allows_here(&self) -> Option<Access> {
+        let here = self.current_path()?;
+        crate::remote_shell::device_allows(&self.services.remotes, here)
     }
 
     /// "Extract" in an archive, where File Explorer has "Extract all".
@@ -237,13 +250,17 @@ impl Explorer {
     }
 
     /// The selection's buttons in the order they move into "⋯" ([`hide_order`]): of items in an
-    /// archive that can't be changed, only the ones that leave it alone.
+    /// archive that can't be changed, only the ones that leave it alone; on a device, only what
+    /// it said it allows there (#737).
     fn selection_acts(&self) -> impl Iterator<Item = Act> + use<> {
         let fixed = self.in_fixed_archive();
+        let allows = self.device_allows_here();
         hide_order(self.peer_target().is_some(), self.selection.len())
             .iter()
             .copied()
-            .filter(move |act| !fixed || !act.changes())
+            .filter(move |act| {
+                (!fixed || !act.changes()) && allows.is_none_or(|allows| act.allowed_by(allows))
+            })
     }
 
     /// Whether Paste has something for this folder: files, or a picture or text to make a file of
@@ -410,6 +427,15 @@ enum Act {
 }
 
 impl Act {
+    /// A device that allows `allows` where the items are lets it be done (#737).
+    const fn allowed_by(self, allows: Access) -> bool {
+        match self {
+            Self::Rename => allows.rename,
+            Self::Cut | Self::MoveToPeer | Self::Delete => allows.delete,
+            Self::Open | Self::Copy | Self::CopyToPeer => true,
+        }
+    }
+
     /// The item it is in the user's arrangement (`layout.rs`): Copy to and Move to are one.
     const fn item(self) -> Item {
         match self {
