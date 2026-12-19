@@ -19,7 +19,9 @@ use arke_core::remote::RemoteUrl;
 
 use super::{Remotes, TransferSink};
 use crate::error::{RemoteError, RemoteResult};
-use crate::mtp::{Access, AccessBook, Object, WriteFailure, child_path, parent_and_name, storage_of};
+use crate::mtp::{
+    Access, AccessBook, Object, WriteFailure, child_path, parent_and_name, storage_of,
+};
 
 impl Remotes {
     /// What the devices said they allow, for the checks that have no hub at hand (a drop).

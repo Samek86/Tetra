@@ -8,8 +8,10 @@ use arke_core::EntryKind;
 use arke_core::remote::RemoteUrl;
 use russh::keys::PrivateKey;
 
+#[cfg(windows)]
+use crate::TransferSink;
 use crate::testing::{PASSWORD, USER, serve_sftp as serve};
-use crate::{HostKey, NoProgress, RemoteError, Remotes, RemotesConfig, TransferSink};
+use crate::{HostKey, NoProgress, RemoteError, Remotes, RemotesConfig};
 
 /// A folder of its own, and the guard that deletes it when dropped (also when a test panics).
 fn temp_dir(tag: &str) -> (PathBuf, tempfile::TempDir) {

@@ -522,7 +522,6 @@ impl Remotes {
         if sink.cancelled() {
             return Err(RemoteError::Cancelled);
         }
-        let path = url.path.clone();
         // A link is removed itself, never followed into.
         if entry.kind == EntryKind::Dir {
             for child in self.list(url)? {

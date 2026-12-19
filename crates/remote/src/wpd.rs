@@ -296,7 +296,7 @@ impl Portable for Wpd {
         let (pieces, taken) = flume::bounded::<change::Piece>(4);
         let (said, heard) = flume::bounded::<change::Said>(2);
         let (device, path) = (device.to_owned(), path.to_owned());
-        let sent = self.jobs.send(Box::new(move |state| {
+        let sent = self.enqueue(move |state| {
             let written = state.on(&device, |open| Ok(open.write(&path, len, &said, &taken)));
             // Not opened: nothing was begun.
             let ended = written.unwrap_or_else(|err| Err(WriteFailure::before(err)));
@@ -305,9 +305,9 @@ impl Portable for Wpd {
                 state.open.remove(&device);
             }
             let _ = said.send(change::Said::Done(ended));
-        }));
-        if sent.is_err() {
-            return Err(WriteFailure::before(RemoteError::DeviceGone));
+        });
+        if let Err(err) = sent {
+            return Err(WriteFailure::before(err));
         }
         let chunk = match heard.recv_timeout(STEP_TIMEOUT) {
             Ok(change::Said::Ready(chunk)) => chunk,

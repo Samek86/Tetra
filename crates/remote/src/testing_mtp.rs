@@ -111,7 +111,9 @@ const LONGEST_NAME: usize = 255;
 /// Refuses a name the device can't hold, before anything is made.
 fn holds(name: &str) -> RemoteResult<()> {
     if name.len() > LONGEST_NAME {
-        return Err(RemoteError::Server("file name too long".into()));
+        return Err(RemoteError::Server(ServerReason::UnexpectedName(
+            name.to_owned(),
+        )));
     }
     Ok(())
 }
@@ -443,7 +445,7 @@ impl Portable for FakeDevices {
             match items.get(name) {
                 None => return Err(RemoteError::NotFound),
                 Some(Node::Folder(inside)) if !inside.is_empty() => {
-                    return Err(RemoteError::Server("not empty".into()));
+                    return Err(RemoteError::Server(ServerReason::Failed));
                 }
                 Some(_) => {}
             }
@@ -484,7 +486,7 @@ impl Portable for FakeDevices {
             }
             let inside = folder == path || folder.starts_with(&format!("{path}/"));
             if inside {
-                return Err(RemoteError::Server("into itself".into()));
+                return Err(RemoteError::Server(ServerReason::Failed));
             }
             if fake.root.items_mut(folder)?.contains_key(name) {
                 return Err(RemoteError::Exists);
@@ -530,7 +532,8 @@ mod tests {
     fn hub(devices: &Arc<FakeDevices>, name: &str) -> Arc<Remotes> {
         Remotes::new(RemotesConfig {
             known_hosts: None,
-            cache_dir: std::env::temp_dir().join(format!("tetra-mtp-{name}-{}", std::process::id())),
+            cache_dir: std::env::temp_dir()
+                .join(format!("tetra-mtp-{name}-{}", std::process::id())),
             secrets: Arc::new(crate::creds::NoSecrets),
             transport: Arc::new(NoHttp),
             portable: Arc::clone(devices) as Arc<dyn Portable>,
@@ -569,7 +572,13 @@ mod tests {
     /// Writes `bytes` to `url` as a copy into the phone does.
     fn upload(remotes: &Remotes, url: &RemoteUrl, bytes: &[u8]) -> RemoteResult<()> {
         let mut reader = bytes;
-        remotes.upload_file(Path::new("a"), url, &mut reader, bytes.len() as u64, &NoProgress)
+        remotes.upload_file(
+            Path::new("a"),
+            url,
+            &mut reader,
+            bytes.len() as u64,
+            &NoProgress,
+        )
     }
 
     /// Cancels once `bytes` have gone by.
@@ -660,7 +669,11 @@ mod tests {
         assert_eq!(remotes.phone_access(&url(DCIM)), Some(read_only));
         devices.unplug(PHONE);
         assert!(remotes.list(&storage).is_err());
-        assert_eq!(remotes.phone_access(&storage), None, "forgotten when it went");
+        assert_eq!(
+            remotes.phone_access(&storage),
+            None,
+            "forgotten when it went"
+        );
     }
 
     /// A device that says it can't be written to (an iPhone, a camera, a locked card) has
@@ -702,9 +715,13 @@ mod tests {
         remotes.create_empty(&download.join("empty.txt")).unwrap();
         let books = devices.node(PHONE, &at(&download.join("books"))).unwrap();
         assert_eq!(books.names(), ["a.epub"]);
-        let book = devices.node(PHONE, &at(&download.join("books/a.epub"))).unwrap();
+        let book = devices
+            .node(PHONE, &at(&download.join("books/a.epub")))
+            .unwrap();
         assert_eq!(book.bytes(), Some(&b"an e-book"[..]));
-        let empty = devices.node(PHONE, &at(&download.join("empty.txt"))).unwrap();
+        let empty = devices
+            .node(PHONE, &at(&download.join("empty.txt")))
+            .unwrap();
         assert_eq!(empty.bytes(), Some(&b""[..]));
     }
 
@@ -724,7 +741,10 @@ mod tests {
         let kept = devices.node(PHONE, &at(&photo)).unwrap();
         assert_eq!(kept.bytes(), Some(&b"jpeg bytes"[..]));
         assert!(matches!(
-            remotes.rename(&url(DCIM), &url(DCIM).with_path("/Internal shared storage/Download")),
+            remotes.rename(
+                &url(DCIM),
+                &url(DCIM).with_path("/Internal shared storage/Download")
+            ),
             Err(RemoteError::Exists)
         ));
     }
@@ -743,7 +763,10 @@ mod tests {
             remotes.mkdir(&dcim.join(&long)),
             Err(RemoteError::Server(_))
         ));
-        assert_eq!(devices.node(PHONE, &at(&dcim)).unwrap().names(), ["IMG_0001.jpg"]);
+        assert_eq!(
+            devices.node(PHONE, &at(&dcim)).unwrap().names(),
+            ["IMG_0001.jpg"]
+        );
         assert!(devices.journal().is_empty(), "{:?}", devices.journal());
     }
 
@@ -844,13 +867,20 @@ mod tests {
         let download = dcim.with_path("/Internal shared storage/Download");
         let photo = dcim.join("IMG_0001.jpg");
         remotes.rename(&photo, &dcim.join("beach.jpg")).unwrap();
-        assert_eq!(devices.node(PHONE, &at(&dcim)).unwrap().names(), ["beach.jpg"]);
+        assert_eq!(
+            devices.node(PHONE, &at(&dcim)).unwrap().names(),
+            ["beach.jpg"]
+        );
         // Moved under its own name.
-        remotes.rename(&dcim.join("beach.jpg"), &download.join("beach.jpg")).unwrap();
+        remotes
+            .rename(&dcim.join("beach.jpg"), &download.join("beach.jpg"))
+            .unwrap();
         assert!(devices.node(PHONE, &at(&dcim)).unwrap().names().is_empty());
         // Back, renamed, where a file has its present name.
         upload(&remotes, &dcim.join("beach.jpg"), b"another").unwrap();
-        remotes.rename(&download.join("beach.jpg"), &dcim.join("beach (2).jpg")).unwrap();
+        remotes
+            .rename(&download.join("beach.jpg"), &dcim.join("beach (2).jpg"))
+            .unwrap();
         assert_eq!(
             devices.node(PHONE, &at(&dcim)).unwrap().names(),
             ["beach (2).jpg", "beach.jpg"]
@@ -869,7 +899,10 @@ mod tests {
         let journal = devices.journal();
         let moves = journal.iter().filter(|l| l.starts_with("move ")).count();
         assert_eq!(moves, 2, "{journal:?}");
-        assert!(!journal.iter().any(|l| l.starts_with("copy ")), "{journal:?}");
+        assert!(
+            !journal.iter().any(|l| l.starts_with("copy ")),
+            "{journal:?}"
+        );
     }
 
     /// A device that can't move between its folders says so before anything changes: the caller
@@ -908,7 +941,10 @@ mod tests {
         devices.keep(PHONE, &at(&album.join("b.jpg")));
         let result = remotes.delete(&album, &NoProgress);
         assert!(matches!(result, Err(RemoteError::Denied)), "{result:?}");
-        assert_eq!(devices.node(PHONE, &at(&album)).unwrap().names(), ["b.jpg", "c.jpg"]);
+        assert_eq!(
+            devices.node(PHONE, &at(&album)).unwrap().names(),
+            ["b.jpg", "c.jpg"]
+        );
     }
 
     /// A storage, or the device itself, is no item to delete or rename.

@@ -36,7 +36,7 @@ use windows::Win32::System::Variant::{VT_DATE, VT_ERROR, VT_LPWSTR};
 use windows::core::{GUID, HRESULT, Interface as _, PCWSTR, PWSTR};
 
 use super::{CHUNK_TIMEOUT, Open, wpd_error};
-use crate::error::{RemoteError, RemoteResult};
+use crate::error::{RemoteError, RemoteResult, ServerReason};
 use crate::mtp::{
     Access, Commands, StorageAccess, WriteFailure, child_path, parent_and_name, segments,
 };
@@ -77,7 +77,10 @@ fn take_text(raw: PWSTR) -> RemoteResult<String> {
     // SAFETY: the string was allocated with CoTaskMemAlloc for this caller and is not used after
     // this.
     unsafe { CoTaskMemFree(Some(raw.0.cast_const().cast())) };
-    text.map_err(|e| RemoteError::Server(e.to_string()))
+    text.map_err(|e| {
+        log::warn!("WPD string was not text: {e}");
+        RemoteError::Server(ServerReason::Failed)
+    })
 }
 
 /// A collection of these property keys.
@@ -165,8 +168,7 @@ fn new_object(
     unsafe { values.SetStringValue(&WPD_OBJECT_PARENT_ID, PCWSTR(parent.as_ptr())) }
         .map_err(wpd_error)?;
     // SAFETY: as above.
-    unsafe { values.SetStringValue(&WPD_OBJECT_NAME, PCWSTR(name.as_ptr())) }
-        .map_err(wpd_error)?;
+    unsafe { values.SetStringValue(&WPD_OBJECT_NAME, PCWSTR(name.as_ptr())) }.map_err(wpd_error)?;
     // SAFETY: as above.
     unsafe { values.SetStringValue(&WPD_OBJECT_ORIGINAL_FILE_NAME, PCWSTR(name.as_ptr())) }
         .map_err(wpd_error)?;
@@ -202,7 +204,8 @@ fn write_all(stream: &IStream, mut bytes: &[u8]) -> RemoteResult<()> {
             .ok()
             .map_err(wpd_error)?;
         if done == 0 {
-            return Err(RemoteError::Server("the device took no bytes".into()));
+            log::warn!("WPD write took no bytes");
+            return Err(RemoteError::Server(ServerReason::Failed));
         }
         bytes = &bytes[(done as usize).min(bytes.len())..];
     }
@@ -279,8 +282,8 @@ impl Open {
             WPD_STORAGE_FREE_SPACE_IN_BYTES,
         ])?;
         // SAFETY: a COM call on the WPD thread; id is NUL-terminated and outlives it.
-        let values = unsafe { self.properties.GetValues(PCWSTR(id.as_ptr()), &keys) }
-            .map_err(wpd_error)?;
+        let values =
+            unsafe { self.properties.GetValues(PCWSTR(id.as_ptr()), &keys) }.map_err(wpd_error)?;
         // SAFETY: a COM call on the thread that got the values.
         let code = unsafe { values.GetUnsignedIntegerValue(&WPD_STORAGE_ACCESS_CAPABILITY) }.ok();
         // SAFETY: as above.
@@ -313,8 +316,10 @@ impl Open {
     /// Forgets the ids of `path` and of what is in it.
     fn forget(&mut self, path: &str) {
         let below = format!("{}/", path.trim_end_matches('/'));
-        self.ids.retain(|known, _| known != path && !known.starts_with(&below));
-        self.listed.retain(|known| known != path && !known.starts_with(&below));
+        self.ids
+            .retain(|known, _| known != path && !known.starts_with(&below));
+        self.listed
+            .retain(|known| known != path && !known.starts_with(&below));
     }
 
     /// Forgets what was in `folder` and isn't among the items just listed (`seen`), with what was
@@ -355,8 +360,11 @@ impl Open {
         )?;
         let mut id = PWSTR::null();
         // SAFETY: a COM call on the WPD thread; the out pointer is valid.
-        unsafe { self.content.CreateObjectWithPropertiesOnly(&values, &raw mut id) }
-            .map_err(wpd_error)?;
+        unsafe {
+            self.content
+                .CreateObjectWithPropertiesOnly(&values, &raw mut id)
+        }
+        .map_err(wpd_error)?;
         let id = take_text(id)?;
         self.ids.insert(path.to_owned(), id);
         // Made just now: nothing is in it.
@@ -408,7 +416,8 @@ impl Open {
         }
         .map_err(|e| before(wpd_error(e)))?;
         let Some(stream) = stream else {
-            return Err(before(RemoteError::Server("no stream to write".into())));
+            log::warn!("WPD gave no stream to write");
+            return Err(before(RemoteError::Server(ServerReason::Failed)));
         };
         let chunk = (optimal as usize).clamp(64 * 1024, 1024 * 1024);
         let _ = said.send(Said::Ready(chunk));
@@ -557,7 +566,7 @@ mod tests {
     use super::*;
 
     /// The list of one object that delete and move hand to the device frees nothing it
-    /// doesn't own: it once freed its string twice, and Arke closed on the first delete. No
+    /// doesn't own: it once freed its string twice, and the app closed on the first delete. No
     /// phone is needed. (A freed string ends the test's process.)
     #[test]
     fn an_object_list_keeps_its_id() {
