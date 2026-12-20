@@ -185,6 +185,7 @@ impl Explorer {
                 version,
                 states,
             } => self.handle_vcs_scan(dir, version, states, cx),
+            AppEvent::CloudPinned(paths) => self.cloud_pinned(&paths),
             AppEvent::CloudItems {
                 dir,
                 checked,
