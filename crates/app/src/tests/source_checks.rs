@@ -1063,8 +1063,9 @@ const DROPS: &[(&str, usize, usize, &str)] = &[
     (
         "workspace/bookmarks_bar.rs",
         4,
-        1,
-        "favorites reordered; files into a favorite or Quick Access",
+        2,
+        "favorites reordered; files into a favorite folder or zip, its edges adding \
+         beside it, a group, or Quick Access",
     ),
     (
         "workspace/bookmarks_bar/tree.rs",

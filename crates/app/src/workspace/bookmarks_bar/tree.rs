@@ -66,7 +66,15 @@ impl Workspace {
             }
         }
         for (index, node) in tree.iter().enumerate() {
-            Self::user_tree_rows(&mut rows, &[index], 0, node, &icons, cx);
+            Self::user_tree_rows(
+                &mut rows,
+                &[index],
+                0,
+                node,
+                &icons,
+                window.mouse_position(),
+                cx,
+            );
         }
         // On the left, a light hairline marks the edge toward the panes. On the right, the
         // edge keeps the column's own background at rest, so no line shows; the resize
@@ -193,12 +201,13 @@ impl Workspace {
         depth: usize,
         node: &Bookmark,
         icons: &std::collections::HashMap<String, std::sync::Arc<gpui::RenderImage>>,
+        mouse: Point<Pixels>,
         cx: &mut Context<Self>,
     ) {
         let group = node.is_group();
         let expanded = group && node.open;
         out.push(Self::user_tree_row(
-            id, depth, node, group, expanded, icons, cx,
+            id, depth, node, group, expanded, icons, mouse, cx,
         ));
         if !expanded {
             return;
@@ -206,7 +215,7 @@ impl Workspace {
         for (index, child) in node.children.iter().enumerate() {
             let mut child_id = id.to_vec();
             child_id.push(index);
-            Self::user_tree_rows(out, &child_id, depth + 1, child, icons, cx);
+            Self::user_tree_rows(out, &child_id, depth + 1, child, icons, mouse, cx);
         }
     }
 
@@ -217,6 +226,7 @@ impl Workspace {
         group: bool,
         expanded: bool,
         icons: &std::collections::HashMap<String, std::sync::Arc<gpui::RenderImage>>,
+        mouse: Point<Pixels>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let label = node_label(node);
@@ -231,11 +241,6 @@ impl Workspace {
         let drag_id = id.to_vec();
         let drop_id = id.to_vec();
         let zone_id = id.to_vec();
-        let (drop_parent, drop_at) = if group {
-            (id.to_vec(), usize::MAX)
-        } else {
-            after_of(id)
-        };
         let mut row = div()
             .id(key.clone())
             .debug_selector({
@@ -292,14 +297,16 @@ impl Workspace {
                     );
                 }),
             );
-        // The same drag and drop targets as the bar's chips and menu rows.
+        // The same drag and drop targets as the bar's chips and menu rows: a folder or
+        // zip row takes files into it, its top and bottom edges add beside it.
+        let drop_key = format!("bookmark-tree-drop-{}", id_key(id));
         row = row
-            .drop_target(bookmark_drop(
-                DropAt::User {
-                    parent: drop_parent,
-                    at: drop_at,
-                },
-                format!("bookmark-tree-drop-{}", id_key(id)),
+            .children(bookmark_insert_mark(&drop_key, mouse, false, cx))
+            .drop_target(bookmark_node_drop(
+                node,
+                id,
+                Edges::TopBottom,
+                drop_key,
                 cx.weak_entity(),
             ))
             .on_drag(NodeDrag { id: drag_id }, |_, _, _, cx| cx.new(|_| DragChip))

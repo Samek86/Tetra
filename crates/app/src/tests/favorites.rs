@@ -1,20 +1,65 @@
 //! The favorites tiles left the sidebar. Folders the user pins live on the bookmarks bar.
 
-use gpui::px;
+use gpui::{Modifiers, point, px};
 
+use super::tab_drag::{move_to, release_at, start_row_drag};
 use super::*;
 
 /// A window on `C:\w`.
 fn window(cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTestContext) {
     let fs = FakeFs::new();
-    fs.insert_dir(r"C:\w", vec![dir("a")]);
+    fs.insert_dir(
+        r"C:\w",
+        vec![dir("a"), dir("b"), dir("c"), file("note.txt", 1)],
+    );
     fs.insert_dir(r"C:\w\a", Vec::new());
+    fs.insert_dir(r"C:\w\b", Vec::new());
+    fs.insert_dir(r"C:\w\c", Vec::new());
     let (ws, cx) = setup_workspace(cx, fs, r"C:\w");
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\w"));
     cx.simulate_resize(gpui::size(px(1200.), px(900.)));
     cx.run_until_parked();
     (ws, cx)
+}
+
+/// A window on `C:\\w`, with its shell to read the file operations from.
+fn window_with_shell(
+    cx: &mut TestAppContext,
+) -> (Entity<Workspace>, Arc<FakeShell>, &mut VisualTestContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        r"C:\w",
+        vec![dir("a"), dir("b"), dir("c"), file("note.txt", 1)],
+    );
+    fs.insert_dir(r"C:\w\a", Vec::new());
+    fs.insert_dir(r"C:\w\b", Vec::new());
+    fs.insert_dir(r"C:\w\c", Vec::new());
+    let shell = Arc::new(FakeShell::default());
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\w");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\w"));
+    cx.simulate_resize(gpui::size(px(1200.), px(900.)));
+    cx.run_until_parked();
+    (ws, shell, cx)
+}
+
+/// Drags the list row named `name` onto `at` and lets go there.
+fn drag_row_to(
+    cx: &mut VisualTestContext,
+    ws: &Entity<Workspace>,
+    name: &str,
+    at: gpui::Point<gpui::Pixels>,
+) {
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    let names = view.update(cx, |v, _| view_names(v));
+    let row = names
+        .iter()
+        .position(|shown| shown == name)
+        .unwrap_or_else(|| panic!("{name} is listed: {names:?}"));
+    start_row_drag(cx, &view, row);
+    move_to(cx, at);
+    release_at(cx, at, Modifiers::none());
 }
 
 /// The left side is the tab column. Favorite tiles are not drawn there.
@@ -233,4 +278,120 @@ fn ctrl_d_new_group_does_not_add_the_default_folders(cx: &mut TestAppContext) {
             .clone()
     });
     assert_eq!(favorites, None, "the known folders stay derived");
+}
+
+/// A folder chip takes what is let go on its middle into the folder, as a favorite in
+/// the sidebar does; it does not add it to the favorites.
+#[gpui::test]
+fn dropping_on_a_folder_chip_goes_into_the_folder(cx: &mut TestAppContext) {
+    let (ws, shell, cx) = window_with_shell(cx);
+    set_bookmarks(
+        cx,
+        vec![crate::bookmarks::Bookmark::leaf(r"C:\w\a", "", false)],
+    );
+    let chip = cx.debug_bounds("bookmark-0").unwrap();
+    drag_row_to(cx, &ws, "note.txt", chip.center());
+    wait_shell("move into the chip's folder", || !shell.ops().is_empty());
+    assert_eq!(
+        shell.ops(),
+        [FileOp::Move {
+            sources: vec![PathBuf::from(r"C:\w\note.txt")],
+            dest: PathBuf::from(r"C:\w\a"),
+        }]
+    );
+    let tree = cx.update(|_, cx| crate::bookmarks::load(cx));
+    assert_eq!(tree.len(), 1, "nothing joined the favorites: {tree:?}");
+}
+
+/// Only a folder chip's edges add the dragged folder to the favorites, beside it:
+/// the left edge before it, the right edge after it. Nothing is moved.
+#[gpui::test]
+fn dropping_on_a_folder_chips_edges_adds_beside_it(cx: &mut TestAppContext) {
+    let (ws, shell, cx) = window_with_shell(cx);
+    set_bookmarks(
+        cx,
+        vec![crate::bookmarks::Bookmark::leaf(r"C:\w\a", "", false)],
+    );
+    let chip = cx.debug_bounds("bookmark-0").unwrap();
+    let left = point(chip.left() + px(2.), chip.center().y);
+    drag_row_to(cx, &ws, "b", left);
+    let tree = cx.update(|_, cx| crate::bookmarks::load(cx));
+    let paths: Vec<&str> = tree.iter().map(|node| node.path.as_str()).collect();
+    assert_eq!(paths, [r"C:\w\b", r"C:\w\a"], "before it at the left edge");
+
+    let chip = cx.debug_bounds("bookmark-1").unwrap();
+    let right = point(chip.right() - px(2.), chip.center().y);
+    drag_row_to(cx, &ws, "c", right);
+    let tree = cx.update(|_, cx| crate::bookmarks::load(cx));
+    let paths: Vec<&str> = tree.iter().map(|node| node.path.as_str()).collect();
+    assert_eq!(
+        paths,
+        [r"C:\w\b", r"C:\w\a", r"C:\w\c"],
+        "after it at the right edge"
+    );
+    assert!(shell.ops().is_empty(), "nothing moved: {:?}", shell.ops());
+}
+
+/// A group chip still takes a dropped folder into the group, middle and all.
+#[gpui::test]
+fn dropping_on_a_group_chip_adds_to_the_group(cx: &mut TestAppContext) {
+    let (ws, shell, cx) = window_with_shell(cx);
+    set_bookmarks(cx, vec![crate::bookmarks::Bookmark::group("Work")]);
+    let chip = cx.debug_bounds("bookmark-0").unwrap();
+    drag_row_to(cx, &ws, "b", chip.center());
+    let tree = cx.update(|_, cx| crate::bookmarks::load(cx));
+    assert_eq!(tree.len(), 1);
+    assert_eq!(tree[0].children.len(), 1);
+    assert_eq!(tree[0].children[0].path, r"C:\w\b");
+    assert!(shell.ops().is_empty(), "nothing moved: {:?}", shell.ops());
+}
+
+/// The Quick access chip still pins a dropped folder there.
+#[gpui::test]
+fn dropping_on_the_quick_access_chip_pins_there(cx: &mut TestAppContext) {
+    let (ws, shell, cx) = window_with_shell(cx);
+    let chip = cx.debug_bounds("bookmark-qa").unwrap();
+    drag_row_to(cx, &ws, "b", chip.center());
+    let pins = cx.update(|_, cx| crate::quick_access::cached_pins(cx));
+    assert_eq!(pins, [PathBuf::from(r"C:\w\b")]);
+    assert!(shell.ops().is_empty(), "nothing moved: {:?}", shell.ops());
+}
+
+/// The side tree follows the same policy: a folder row's middle takes files into it,
+/// its top and bottom edges add the dragged folder beside it.
+#[gpui::test]
+fn dropping_on_a_tree_folder_row_follows_the_same_policy(cx: &mut TestAppContext) {
+    let (ws, shell, cx) = window_with_shell(cx);
+    set_bookmarks(
+        cx,
+        vec![crate::bookmarks::Bookmark::leaf(r"C:\w\a", "", false)],
+    );
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |store, cx| {
+            store.update(
+                |settings| {
+                    settings.bookmarks_bar_place = crate::settings::BookmarksBarPlace::Left;
+                },
+                cx,
+            );
+        });
+    });
+    cx.run_until_parked();
+    let row = cx.debug_bounds("bookmark-tree-node-0").unwrap();
+    drag_row_to(cx, &ws, "note.txt", row.center());
+    wait_shell("move into the row's folder", || !shell.ops().is_empty());
+    assert_eq!(
+        shell.ops(),
+        [FileOp::Move {
+            sources: vec![PathBuf::from(r"C:\w\note.txt")],
+            dest: PathBuf::from(r"C:\w\a"),
+        }]
+    );
+
+    let row = cx.debug_bounds("bookmark-tree-node-0").unwrap();
+    let top = point(row.center().x, row.top() + px(2.));
+    drag_row_to(cx, &ws, "b", top);
+    let tree = cx.update(|_, cx| crate::bookmarks::load(cx));
+    let paths: Vec<&str> = tree.iter().map(|node| node.path.as_str()).collect();
+    assert_eq!(paths, [r"C:\w\b", r"C:\w\a"], "before it at the top edge");
 }

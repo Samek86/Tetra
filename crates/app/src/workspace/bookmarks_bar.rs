@@ -19,8 +19,9 @@ use crate::assets::Icon;
 use crate::bookmark_icons::{self, Mark};
 use crate::bookmarks::{self, Bookmark};
 use crate::components::{IconButton, IconButtonSize, MenuRow};
-use crate::explorer::drop_policy::Target as DropTarget;
-use crate::explorer::{Added, DropPlace, TakesDrops as _};
+use crate::explorer::drop_policy::{Highlight, Insert, Role, Target as DropTarget};
+use crate::explorer::enter::into_zip;
+use crate::explorer::{Added, DropPlace, Edges, TakesDrops as _};
 use crate::place_names::{self, Names};
 use crate::settings::{BookmarksBarPlace, SettingsStore};
 use crate::shell::{KnownFolder, PlaceKind};
@@ -394,7 +395,15 @@ impl Workspace {
             );
         row = row.child(Self::manage_star(cx));
         for (index, slot) in slots.iter().take(count).enumerate() {
-            row = row.child(self.bar_chip(slot, &labels[index], &tree, &icons, ws.clone(), cx));
+            row = row.child(self.bar_chip(
+                slot,
+                &labels[index],
+                &tree,
+                &icons,
+                window.mouse_position(),
+                ws.clone(),
+                cx,
+            ));
         }
         if overflow {
             row = row.child(Self::overflow_chip(cx));
@@ -412,7 +421,14 @@ impl Workspace {
         let mut layer = div().absolute().inset_0().child(Self::menu_veil(cx));
         for (index, panel) in panels.iter().enumerate() {
             let at = clamp_menu(panel.at, window);
-            let rows = self.panel_rows(index, panel, &tree, window.scale_factor(), cx);
+            let rows = self.panel_rows(
+                index,
+                panel,
+                &tree,
+                window.scale_factor(),
+                window.mouse_position(),
+                cx,
+            );
             let menu_id = format!("bookmark-menu-{index}");
             // Anchored and snapped to the window, as the manager's menu is: a menu
             // opened near the bottom (or right) edge shifts up (or left) so the
@@ -480,6 +496,7 @@ impl Workspace {
         label: &str,
         tree: &[Bookmark],
         icons: &std::collections::HashMap<String, Arc<gpui::RenderImage>>,
+        mouse: Point<Pixels>,
         ws: gpui::WeakEntity<Self>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -540,8 +557,27 @@ impl Workspace {
                 )
             });
         chip = chip.when_some(tip, TooltipBelowExt::tooltip_below);
-        if let Some(at) = slot_drop_at(slot, tree) {
-            chip = chip.drop_target(bookmark_drop(at, format!("bookmark-drop-{id}"), ws));
+        // A folder or zip chip takes files into it, as a favorite in the sidebar does;
+        // only its left and right edges add the dragged folders beside it. A group chip
+        // still takes them into the group, and Quick access still pins them.
+        let drop_key = format!("bookmark-drop-{id}");
+        chip = chip.children(bookmark_insert_mark(&drop_key, mouse, true, cx));
+        match slot {
+            Slot::Quick => {
+                chip = chip.drop_target(bookmark_drop(DropAt::Quick, drop_key, ws));
+            }
+            Slot::Pc | Slot::Network => {}
+            Slot::User(index) => {
+                if let Some(node) = tree.get(*index) {
+                    chip = chip.drop_target(bookmark_node_drop(
+                        node,
+                        &[*index],
+                        Edges::LeftRight,
+                        drop_key,
+                        ws,
+                    ));
+                }
+            }
         }
         if let Slot::User(index) = slot {
             let dragged = vec![*index];
@@ -653,10 +689,11 @@ impl Workspace {
         panel: &Panel,
         tree: &[Bookmark],
         scale: f32,
+        mouse: Point<Pixels>,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         match &panel.kind {
-            PanelKind::Drop(source) => self.drop_rows(index, source, tree, scale, cx),
+            PanelKind::Drop(source) => self.drop_rows(index, source, tree, scale, mouse, cx),
             PanelKind::Context(target) => self.context_rows(target, tree, cx),
             PanelKind::Move(id) => Self::move_rows(id, tree, cx),
             PanelKind::Overflow => self.overflow_rows(tree, scale, cx),
@@ -669,6 +706,7 @@ impl Workspace {
         source: &Source,
         tree: &[Bookmark],
         scale: f32,
+        mouse: Point<Pixels>,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         match source {
@@ -696,7 +734,7 @@ impl Workspace {
                 cx.weak_entity(),
                 Self::open_path,
             ),
-            Source::User(parent) => self.user_rows(panel_index, parent, tree, scale, cx),
+            Source::User(parent) => self.user_rows(panel_index, parent, tree, scale, mouse, cx),
         }
     }
 
@@ -710,6 +748,7 @@ impl Workspace {
         parent: &[usize],
         tree: &[Bookmark],
         scale: f32,
+        mouse: Point<Pixels>,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let Some(children) = bookmarks::group_children(tree, parent) else {
@@ -744,10 +783,9 @@ impl Workspace {
                         mark,
                         true,
                         id.clone(),
-                        DropAt::User {
-                            parent: id,
-                            at: usize::MAX,
-                        },
+                        node.clone(),
+                        mouse,
+                        cx,
                         ws.clone(),
                         anchors,
                         panel_index,
@@ -788,7 +826,6 @@ impl Workspace {
                     .into_any_element()
                 } else {
                     let child = id.clone();
-                    let (parent, at) = after_of(&id);
                     let hover_ws = ws.clone();
                     user_link_row(
                         row_id,
@@ -797,7 +834,9 @@ impl Workspace {
                         mark,
                         false,
                         id,
-                        DropAt::User { parent, at },
+                        node.clone(),
+                        mouse,
+                        cx,
                         ws.clone(),
                         Rc::clone(&self.bookmarks.anchors),
                         panel_index,
@@ -1805,21 +1844,6 @@ fn slot_is_group(slot: &Slot, tree: &[Bookmark]) -> bool {
     }
 }
 
-fn slot_drop_at(slot: &Slot, tree: &[Bookmark]) -> Option<DropAt> {
-    match slot {
-        Slot::Quick => Some(DropAt::Quick),
-        Slot::Pc | Slot::Network => None,
-        Slot::User(index) if slot_is_group(slot, tree) => Some(DropAt::User {
-            parent: vec![*index],
-            at: usize::MAX,
-        }),
-        Slot::User(index) => Some(DropAt::User {
-            parent: Vec::new(),
-            at: index + 1,
-        }),
-    }
-}
-
 fn after_of(id: &[usize]) -> (Vec<usize>, usize) {
     let mut parent = id.to_vec();
     let at = parent.pop().map_or(0, |index| index + 1);
@@ -2033,6 +2057,82 @@ pub(super) fn bookmark_drop(
             });
         });
     })
+}
+
+/// A user node as a place that takes file drags, wherever the favorites show it (a chip
+/// on the top bar, a row of the side tree, a row of a group menu): the sidebar's policy.
+/// A folder or zip link takes files into it, and only the thin bands at its `edges`
+/// add the dragged folders to the favorites beside it, before or after it. A group
+/// takes them into the group, and a file that is no zip only adds them after it, as
+/// before: it has no inside to drop into.
+fn bookmark_node_drop(
+    node: &Bookmark,
+    id: &[usize],
+    edges: Edges,
+    key: impl Into<SharedString>,
+    ws: gpui::WeakEntity<Workspace>,
+) -> DropPlace {
+    if node.is_group() {
+        return bookmark_drop(
+            DropAt::User {
+                parent: id.to_vec(),
+                at: usize::MAX,
+            },
+            key,
+            ws,
+        );
+    }
+    let path = node.path_buf();
+    let into = if node.is_file() {
+        into_zip(&path).map(|zip| (zip, Role::FavoriteZip))
+    } else if node.launches() || node.path.is_empty() {
+        None
+    } else {
+        Some((path, Role::Favorite))
+    };
+    let Some((dest, role)) = into else {
+        let (parent, at) = after_of(id);
+        return bookmark_drop(DropAt::User { parent, at }, key, ws);
+    };
+    let (parent, index) = match id.split_last() {
+        Some((index, parent)) => (parent.to_vec(), *index),
+        None => (Vec::new(), 0),
+    };
+    DropPlace::folder(dest.as_path(), role, Workspace::tab_target(&ws))
+        .edges(edges)
+        .key(key.into())
+        .on_add(move |added, _, cx| {
+            let Added::Favorites { folders, at } = added else {
+                return;
+            };
+            let at = match at {
+                Insert::Before => index,
+                Insert::After | Insert::Here => index + 1,
+            };
+            let parent = parent.clone();
+            let _ = ws.update(cx, |this, cx| {
+                this.with_bookmarks(cx, |tree| {
+                    bookmarks::add_links(tree, &parent, at, &folders);
+                });
+            });
+        })
+}
+
+/// The insertion mark on the chip or row named `key` while a drag rests on one of its
+/// edges, where the dragged folders would join the favorites: the sidebar's mark.
+/// `vertical` for a chip, whose edges are its left and right.
+fn bookmark_insert_mark(
+    key: &str,
+    mouse: Point<Pixels>,
+    vertical: bool,
+    cx: &App,
+) -> Option<AnyElement> {
+    let place = crate::explorer::hovered_at(mouse, cx).filter(|place| place.key == key)?;
+    match place.decision.highlight {
+        Highlight::Insert(Insert::Before) => Some(super::pindrop::insertion_mark(vertical, true)),
+        Highlight::Insert(Insert::After) => Some(super::pindrop::insertion_mark(vertical, false)),
+        _ => None,
+    }
 }
 
 fn drop_is(kind: &PanelKind, source: &Source) -> bool {
@@ -2297,7 +2397,9 @@ fn user_link_row(
     mark: Mark,
     submenu: bool,
     node: Vec<usize>,
-    drop: DropAt,
+    bookmark: Bookmark,
+    mouse: Point<Pixels>,
+    cx: &App,
     ws: gpui::WeakEntity<Workspace>,
     anchors: Rc<RefCell<HashMap<String, Bounds<Pixels>>>>,
     panel_index: usize,
@@ -2318,14 +2420,18 @@ fn user_link_row(
     let dragged = node.clone();
     let onto = node.clone();
     let zone = if submenu { 1 } else { 2 };
+    let drop_key = format!("bookmark-row-{}", id_key(&node));
+    let insert_mark = bookmark_insert_mark(&drop_key, mouse, false, cx);
     row.on_click(move |event, window, cx| {
         let _ = ws.update(cx, |this, cx| go(this, event, window, cx));
     })
     .into_div()
     .when_some(tip, |row, tip| row.tooltip(super::tooltip(tip)))
-    .drop_target(bookmark_drop(
-        drop,
-        format!("bookmark-row-{}", id_key(&node)),
+    .drop_target(bookmark_node_drop(
+        &bookmark,
+        &node,
+        Edges::TopBottom,
+        drop_key,
         drop_ws,
     ))
     .on_drag(NodeDrag { id: dragged }, |_, _, _, cx| cx.new(|_| DragChip))
@@ -2359,6 +2465,7 @@ fn user_link_row(
         });
     })
     .relative()
+    .children(insert_mark)
     .child(remember_anchor(anchor_id, anchors))
     .into_any_element()
 }

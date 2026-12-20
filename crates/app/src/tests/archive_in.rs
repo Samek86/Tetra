@@ -752,6 +752,66 @@ fn files_are_dropped_on_a_zip_among_the_favorites(cx: &mut TestAppContext) {
     assert!(world.shell.ops().is_empty());
 }
 
+/// A zip chip on the favorites bar takes what is let go on its middle into it, as a
+/// folder chip does; only its edges add the dragged folder beside it.
+#[gpui::test]
+fn dropping_on_a_zip_chip_goes_into_it_and_its_edges_add_beside_it(cx: &mut TestAppContext) {
+    let world = World::new();
+    std::fs::write(world.path("new.txt"), "new").unwrap();
+    let sub = world.folder("sub");
+    let (_ws, view, cx) = world.window(cx, world.dir.path());
+    cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(900.)));
+    cx.run_until_parked();
+    let zip = world.path(ZIP);
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |store, cx| {
+            store.update(
+                |settings| {
+                    settings.bookmarks = Some(vec![crate::bookmarks::Bookmark::leaf(
+                        &zip.to_string_lossy(),
+                        "",
+                        true,
+                    )]);
+                },
+                cx,
+            );
+        });
+    });
+    cx.run_until_parked();
+    let row_of = |cx: &mut VisualTestContext, name: &str| {
+        let names = view.update(cx, |v, _| view_names(v));
+        names.iter().position(|shown| shown == name).unwrap()
+    };
+
+    // The middle: into the zip, and nothing joins the favorites.
+    let chip = cx
+        .debug_bounds("bookmark-0")
+        .expect("the zip chip is drawn");
+    let new = row_of(cx, "new.txt");
+    start_row_drag(cx, &view, new);
+    move_to(cx, chip.center());
+    release_at(cx, chip.center(), gpui::Modifiers::none());
+    wait_until_app(cx, &view, "in it", |_, cx| done(cx) == 1);
+    let all = expected(|held| add(held, &[("new.txt", "new")]));
+    assert_eq!(held(&world, ZIP), all);
+    let tree = cx.update(|_, cx| crate::bookmarks::load(cx));
+    assert_eq!(tree.len(), 1, "nothing joined the favorites: {tree:?}");
+
+    // The left edge: the folder joins the favorites before the zip, and the zip is
+    // unchanged.
+    let chip = cx.debug_bounds("bookmark-0").unwrap();
+    let left = gpui::point(chip.left() + gpui::px(2.), chip.center().y);
+    let sub_row = row_of(cx, "sub");
+    start_row_drag(cx, &view, sub_row);
+    move_to(cx, left);
+    release_at(cx, left, gpui::Modifiers::none());
+    let tree = cx.update(|_, cx| crate::bookmarks::load(cx));
+    assert_eq!(tree.len(), 2, "{tree:?}");
+    assert_eq!(tree[0].path, sub.to_string_lossy());
+    assert_eq!(tree[1].path, zip.to_string_lossy());
+    assert_eq!(held(&world, ZIP), all, "the zip took nothing at its edge");
+}
+
 /// A zip's own row takes what is let go on it, into it (#1490); no other archive does, nor a zip
 /// what it is itself.
 #[gpui::test]

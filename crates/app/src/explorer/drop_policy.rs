@@ -111,11 +111,13 @@
 //!
 //! # Favorites
 //!
-//! - A folder target in the favorites (a tile or a pinned row) takes a drop into the folder, like
-//!   any folder. Only thin bands at an item's edges ([`Zone::EdgeBefore`], [`Zone::EdgeAfter`]),
-//!   the gaps between items, the Favorites heading and the "Add to favorites" slot
-//!   ([`Target::FavoritesGap`]) add the dragged folders to the favorites there. How thick the bands
-//!   are is the view's business.
+//! - A folder target in the favorites (a tile or a pinned row, a chip on the favorites bar, a
+//!   row of its side tree or of a group menu) takes a drop into the folder, like any folder. Only
+//!   thin bands at an item's edges ([`Zone::EdgeBefore`], [`Zone::EdgeAfter`]), the gaps between
+//!   items, the Favorites heading and the "Add to favorites" slot ([`Target::FavoritesGap`]) add
+//!   the dragged folders to the favorites there. How thick the bands are is the view's business.
+//!   A favorites group and Quick access are gaps of that kind: a drop on them adds to the group
+//!   or pins there, middle and all.
 //! - Only folders are added. If any dragged item is not a folder, or it is not known yet whether
 //!   they are ([`Folders::Unknown`]: the feedback mustn't promise an insertion the drop may not
 //!   do), nothing is inserted: an edge drops into the folder, and a gap takes nothing.
