@@ -133,13 +133,20 @@ fn every_file_out_of_a_marked_archive_is_marked() {
         extract(&seven, out, ArchiveKind::SevenZip, &locked)
     });
 
-    // Some items, into a folder or each to its own place.
-    let tree = tree_of(&zip);
-    let items = [tree.find("d").unwrap(), tree.find("run.cmd").unwrap()];
+    // Some items, into a folder or each to its own place. The tree is read again
+    // each time: writing the mark moves the archive's date, and a tree read
+    // before it is a tree of another archive, as far as the stamp can tell.
+    let items_of = |zip: &Path| {
+        let tree = tree_of(zip);
+        let items = [tree.find("d").unwrap(), tree.find("run.cmd").unwrap()];
+        (tree, items)
+    };
     both_ways(&sb, &zip, "items", &|out| {
+        let (tree, items) = items_of(&zip);
         extract_items(&zip, &tree, &items, out, &options)
     });
     let placed = |out: &Path| {
+        let (tree, items) = items_of(&zip);
         let to: Vec<(NodeId, PathBuf)> = items
             .iter()
             .map(|item| (*item, out.join(tree.node(*item).name)))
