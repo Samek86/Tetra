@@ -260,6 +260,7 @@ pub(crate) static COMMANDS: &[Command] = &[
         crate::workspace::OpenSetupGuide
     ),
     command!("edit_layout", WORKSPACE, [], crate::layout::EditLayout),
+    command!("open_help", WORKSPACE, ["f1"], crate::workspace::OpenHelp),
     command!(
         "go_up",
         EXPLORER_PAGES,

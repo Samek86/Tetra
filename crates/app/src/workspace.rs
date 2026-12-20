@@ -147,6 +147,8 @@ actions!(
         OpenBookmarkManager,
         /// The welcome page (`workspace/welcome.rs`), again, in a tab of its own.
         OpenSetupGuide,
+        /// The HTML help in the default browser (F1, `help.rs`).
+        OpenHelp,
         /// Shows Home in this tab (#878; no key by default, as in File Explorer).
         GoHome
     ]
@@ -180,6 +182,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-shift-d", CompareFolders, ctx),
         KeyBinding::new("ctrl-d", AddFavorite, ctx),
         KeyBinding::new("ctrl-shift-w", OpenFolderWatch, ctx),
+        KeyBinding::new("f1", OpenHelp, ctx),
     ]);
     crate::watch::bind_keys(cx);
     crate::basket::bind_keys(cx);

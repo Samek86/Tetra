@@ -2401,6 +2401,18 @@ cmd.open_setup_guide:
   fr: Page de bienvenue
   ko: 시작 페이지
   th: หน้าต้อนรับ
+cmd.open_help:
+  en: Help
+  zh-TW: 說明
+  zh-CN: 帮助
+  de: Hilfe
+  es: Ayuda
+  pt-BR: Ajuda
+  ja: ヘルプ
+  ru: Справка
+  fr: Aide
+  ko: 도움말
+  th: วิธีใช้
 cmd.edit_layout:
   en: Customize toolbar…
   zh-TW: 自訂工具列…

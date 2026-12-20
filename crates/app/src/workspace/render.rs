@@ -182,6 +182,9 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &OpenSetupGuide, window, cx| {
                 this.open_welcome(false, None, window, cx);
             }))
+            .on_action(cx.listener(|_, _: &super::OpenHelp, _, cx| {
+                crate::help::open(cx);
+            }))
             .on_key_down(cx.listener(Self::on_key_down))
             .on_action(cx.listener(|this, _: &crate::clipboard_hotkey::OpenClipboardPath, _, cx| {
                 let services = this.services.clone();

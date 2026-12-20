@@ -134,6 +134,7 @@ pub(super) const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::OpenSettings | A::EditToolbar => Icon::Settings,
         A::ShowShelf => Icon::Shelf,
         A::OpenWatch => Icon::Clock,
+        A::OpenHelp => Icon::Info,
         A::SetTheme { mode, .. } => match mode {
             crate::settings::ThemeMode::Light => Icon::Sun,
             crate::settings::ThemeMode::Dark => Icon::Theme,
@@ -285,7 +286,8 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         | A::OpenBookmarkManager
         | A::EditToolbar
         | A::ShowShelf
-        | A::OpenWatch => return None,
+        | A::OpenWatch
+        | A::OpenHelp => return None,
     })
 }
 
@@ -381,9 +383,12 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         | A::SplitBelow { .. }
         | A::ClosePane { .. } => 6,
         A::WindowMinimize | A::WindowMaximize | A::WindowRestore | A::WindowClose => 7,
-        A::OpenSettings | A::EditToolbar | A::OpenBookmarkManager | A::ShowShelf | A::OpenWatch => {
-            8
-        }
+        A::OpenSettings
+        | A::EditToolbar
+        | A::OpenBookmarkManager
+        | A::ShowShelf
+        | A::OpenWatch
+        | A::OpenHelp => 8,
         A::ShelfToHere { .. } => 9,
         A::ShelfClear | A::ShelfRemove(_) => 10,
         A::HistoryJump { .. } | A::TimelineStep { .. } => 11,
@@ -1420,6 +1425,7 @@ impl Workspace {
             A::CloseSide(ix) if *ix == self.active => key("close_tab"),
             A::ReopenClosedTab => key("reopen_closed_tab"),
             A::OpenSettings => key("open_settings"),
+            A::OpenHelp => key("open_help"),
             A::GearFolderTree { .. } => key("toggle_folder_tree"),
             A::OpenBookmarkManager => key("open_bookmark_manager"),
             A::OpenCommandPalette => key("command_palette"),
@@ -1784,6 +1790,10 @@ impl Workspace {
             (
                 t!("cmd.folder_watch").into_owned().into(),
                 SidebarAction::OpenWatch,
+            ),
+            (
+                t!("cmd.open_help").into_owned().into(),
+                SidebarAction::OpenHelp,
             ),
             (
                 t!("settings.open").into_owned().into(),

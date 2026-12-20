@@ -178,6 +178,8 @@ pub(super) enum SidebarAction {
     ShowShelf,
     /// The folder and file watch window.
     OpenWatch,
+    /// The HTML help (F1).
+    OpenHelp,
     /// The gear menu sets the theme. `on` is the mode in use, so that row is checked.
     SetTheme {
         mode: crate::settings::ThemeMode,

@@ -139,6 +139,7 @@ mod ui_font;
 // Where Arke keeps its files; part of the platform layer (`platform/src/paths.rs`)
 use platform::paths;
 mod basket;
+mod help;
 mod place_names;
 mod platform;
 mod prefs;

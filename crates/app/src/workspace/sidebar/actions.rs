@@ -382,6 +382,7 @@ impl Workspace {
             }
             SidebarAction::ShowShelf => self.open_file_basket(cx),
             SidebarAction::OpenWatch => crate::watch::open(cx),
+            SidebarAction::OpenHelp => crate::help::open(cx),
             SidebarAction::OpenCommandPalette => {
                 self.open_command_palette(&super::super::OpenCommandPalette, window, cx);
             }
