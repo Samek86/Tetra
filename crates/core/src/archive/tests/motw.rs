@@ -52,7 +52,11 @@ fn assert_marked(archive: &Path, marked: &Path, plain: &Path, what: &str) {
     for ((path, dir, date), (_, _, plain_date)) in marked_items.iter().zip(&plain_items) {
         let want = (!dir).then(|| given_by(archive));
         assert_eq!(mark_of(path), want, "{what}: {}", path.display());
-        assert_eq!(date, plain_date, "{what}: the date of {}", path.display());
+        // A folder the archive has no entry for keeps the time it was made, which
+        // differs between the two extractions; only a file's date comes from it.
+        if !dir {
+            assert_eq!(date, plain_date, "{what}: the date of {}", path.display());
+        }
     }
     for (path, ..) in &plain_items {
         assert_eq!(mark_of(path), None, "{what}: {}", path.display());
