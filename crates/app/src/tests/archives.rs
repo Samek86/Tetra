@@ -796,6 +796,7 @@ fn the_path_bar_reads_as_a_path_through_the_archive(cx: &mut TestAppContext) {
         type_path(cx, &format!(r"{shown}\photos"));
         wait_until(cx, &view, "the path as shown", loaded(&photos));
 
+        right_click(&view, cx, None);
         run_command(&view, cx, MenuCommand::CopyAddress);
         wait_shell_in(cx, "the address is copied", || {
             copied() == Some(format!(r"{shown}\photos"))
