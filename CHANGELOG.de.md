@@ -2,6 +2,31 @@
 
 Wird von `cargo xtask version` aus den Dateien in `.changeset/` erzeugt. Die englische Fassung ist [CHANGELOG.md](CHANGELOG.md).
 
+## 0.4.0 (2026-12-20)
+
+### Neue Funktionen
+
+- Archive (zip, 7z, rar, tar und dergleichen) öffnen sich als Ordner: Ein Doppelklick geht hinein, sofern kein anderes Programm für den Typ voreingestellt ist, und „Als Ordner öffnen“ im Menü tut es immer (#515)
+- `tetra.exe pack.zip` und ein Typ, der mit Tetra geöffnet wird, gehen in das Archiv hinein, und mit „Ordner in Tetra öffnen“ auch ein Archiv, das ein anderes Programm als Ordner öffnet (#1063)
+- In einem zip zeigt die Detailansicht auch die komprimierte Größe und das Verhältnis jeder Datei, und in jedem Archiv markiert ein Schloss, was das Passwort braucht (#515)
+- In einem Archiv zeigen die Eigenschaften die komprimierte Größe, die Methode und die Prüfsumme, und „Extrahieren“ in der Symbolleiste und im Menü entpackt alles daneben (#515)
+- Ein zip lässt sich wie ein Ordner ändern: hinein einfügen, Dateien hinein- oder direkt auf sein Symbol ziehen, Einträge herausbewegen, umbenennen, löschen und neue Ordner anlegen, mit Strg+Z zum Rückgängigmachen. Das alte zip wird erst ersetzt, wenn das neue fertig ist (#515) (#1490)
+- Einen FTP-Server als Netzwerkort hinzufügen: durchsuchen, Dateien hinein- und herauskopieren, Ordner erstellen, umbenennen und löschen, mit Namen in UTF-8 oder GBK; Tetra fragt, bevor Kennwort und Dateien unverschlüsselt gesendet werden (#1169)
+- Dateien aus einem heruntergeladenen Archiv behalten die Download-Markierung, wie im Datei-Explorer, sodass Windows weiterhin nachfragt, bevor ein Programm daraus läuft
+- Dateien und Ordner lassen sich jetzt auf per USB verbundene Telefone, E-Book-Reader und andere Geräte kopieren und verschieben, durch Einfügen oder Ziehen, wie im Explorer (#737, #913)
+- Auf einem Telefon oder anderen Gerät lassen sich Dateien und Ordner löschen (endgültig, nach Rückfrage), umbenennen und zwischen seinen Ordnern verschieben, und neue Ordner anlegen, soweit das Gerät es zulässt (#737, #607)
+- Ein Gerät, auf das nicht geschrieben werden kann, etwa ein iPhone, eine Kamera oder eine gesperrte Speicherkarte, nimmt einen Drop nicht mehr erst an, um dann zu scheitern: Die Menüs bieten nicht an, was es nicht kann, und ein Drop darauf sagt es sofort (#737)
+- Eine Kopie auf ein Gerät ohne genug freien Speicher wird abgelehnt, bevor sie beginnt, eine verschobene Datei verlässt ihren Platz erst, wenn ihre Kopie vollständig ist, und eine mittendrin abgebrochene Datei (abgebrochen, Kabel gezogen, Bildschirm gesperrt) wird vom Gerät entfernt oder benannt, wenn das nicht geht (#737)
+
+### Fehlerbehebungen
+
+- Ein als Ordner geöffnetes Archiv hat in Tab, Favoriten, Start und Pfadleiste dasselbe Symbol wie in der Dateiliste
+- Eine Datei in einem Archiv, die zwei Stellen im selben Moment anfordern, wird einmal herausgeholt, nicht zweimal
+- Eine Kopie zwischen den Ordnern eines Telefons erscheint sofort, und eine Verschiebung, die ein Telefon ablehnt, sagt das, statt erledigt zu wirken
+- Das Löschen eines mit Tetra auf einem Telefon erstellten Ordners oder einer Datei lässt das Telefon nicht mehr minutenlang nicht reagieren
+- Eine FTP-Adresse mit Kennwort in der Adressleiste, etwa `ftp://user:password@host`, meldet sich damit an, wie im Explorer; das Kennwort gilt nur für diese Sitzung und erscheint nie in Pfad, Registerkarten oder Verlauf (#1169)
+- Dateien auf einen Ordner oder ein Zip in der Favoritenleiste zu ziehen legt sie hinein; nur an seinen Rändern wird ein Ordner daneben zu den Favoriten hinzugefügt
+
 ## 0.3.0 (2026-12-19)
 
 ### Neue Funktionen

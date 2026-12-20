@@ -2,6 +2,31 @@
 
 Généré par `cargo xtask version` à partir des fichiers de `.changeset/`. La version anglaise est [CHANGELOG.md](CHANGELOG.md).
 
+## 0.4.0 (2026-12-20)
+
+### Nouvelles fonctionnalités
+
+- Les archives (zip, 7z, rar, tar et autres) s'ouvrent comme des dossiers : un double-clic y entre, sauf si un autre programme est celui par défaut pour le type, et « Ouvrir comme un dossier » dans le menu le fait toujours (#515)
+- `tetra.exe pack.zip` et un type qui s'ouvre avec Tetra entrent dans l'archive, et avec « Ouvrir les dossiers dans Tetra » activé, une archive qu'un autre programme ouvre comme un dossier aussi (#1063)
+- Dans un zip, l'affichage Détails montre aussi la taille compressée et le ratio de chaque fichier, et dans toute archive un cadenas marque ce qui demande le mot de passe (#515)
+- Dans une archive, Propriétés montre sa taille compressée, sa méthode et sa somme de contrôle, et « Extraire » dans la barre d'outils et le menu extrait tout à côté de l'archive (#515)
+- Un zip peut être modifié comme un dossier : y coller, y déposer des fichiers ou les déposer directement sur son icône, en sortir des éléments, renommer, supprimer et créer de nouveaux dossiers, avec Ctrl+Z pour annuler. L'ancien zip n'est remplacé qu'une fois le nouveau terminé (#515) (#1490)
+- Ajoutez un serveur FTP comme emplacement réseau : parcourez-le, copiez des fichiers, créez des dossiers, renommez et supprimez, avec des noms en UTF-8 ou GBK ; Tetra demande avant d'envoyer le mot de passe et les fichiers sans chiffrement (#1169)
+- Les fichiers extraits d'une archive téléchargée gardent la marque de téléchargement, comme dans l'Explorateur de fichiers, donc Windows demande toujours avant de lancer un programme qui en vient
+- Les fichiers et dossiers peuvent désormais être copiés et déplacés vers les téléphones, liseuses et autres appareils connectés en USB, par collage ou glisser-déposer, comme dans l'Explorateur (#737, #913)
+- Sur un téléphone ou un autre appareil, les fichiers et dossiers peuvent être supprimés (définitivement, après confirmation), renommés et déplacés entre ses dossiers, et de nouveaux dossiers peuvent être créés, dans la mesure où l'appareil le permet (#737, #607)
+- Un appareil sur lequel on ne peut pas écrire, comme un iPhone, un appareil photo ou une carte mémoire verrouillée, n'accepte plus un dépôt pour échouer ensuite : les menus ne proposent pas ce qu'il ne peut pas faire, et un dépôt dessus le dit aussitôt (#737)
+- Une copie vers un appareil sans assez d'espace libre est refusée avant de commencer, un fichier déplacé ne quitte sa place qu'une fois sa copie complète, et un fichier coupé en cours de route (annulé, câble retiré, écran verrouillé) est supprimé de l'appareil, ou nommé quand ce n'est pas possible (#737)
+
+### Corrections
+
+- Une archive ouverte comme un dossier a la même icône dans son onglet, les favoris, l'Accueil et la barre de chemin que dans la liste des fichiers
+- Un fichier d'une archive demandé par deux choses au même moment n'est sorti qu'une fois, pas deux
+- Une copie entre les dossiers d'un téléphone apparaît aussitôt, et un déplacement qu'un téléphone refuse le dit au lieu de sembler fait
+- Supprimer un dossier ou un fichier créé avec Tetra sur un téléphone ne laisse plus le téléphone sans réponse pendant des minutes
+- Une adresse FTP saisie dans la barre d'adresse avec son mot de passe, comme `ftp://user:password@host`, se connecte avec, comme l'Explorateur de fichiers ; le mot de passe ne sert que pour cette session et n'apparaît jamais dans le chemin, les onglets ou l'historique (#1169)
+- Déposer des fichiers sur un dossier ou un zip de la barre de favoris les met dedans ; seul un dépôt sur ses bords ajoute un dossier aux favoris à côté
+
 ## 0.3.0 (2026-12-19)
 
 ### Nouvelles fonctionnalités

@@ -2,6 +2,31 @@
 
 Generado por `cargo xtask version` a partir de los archivos de `.changeset/`. La versión en inglés es [CHANGELOG.md](CHANGELOG.md).
 
+## 0.4.0 (2026-12-20)
+
+### Funciones nuevas
+
+- Los archivos comprimidos (zip, 7z, rar, tar y similares) se abren como carpetas: un doble clic entra en ellos, salvo que otro programa sea el predeterminado para el tipo, y «Abrir como carpeta» en el menú siempre lo hace (#515)
+- `tetra.exe pack.zip` y un tipo que se abre con Tetra entran en el archivo comprimido, y con «Abrir carpetas en Tetra» activado, también un archivo que otro programa abre como carpeta (#1063)
+- Dentro de un zip, la vista Detalles también muestra el tamaño comprimido y la proporción de cada archivo, y en cualquier archivo comprimido un candado marca lo que necesita la contraseña (#515)
+- Dentro de un archivo comprimido, Propiedades muestra su tamaño comprimido, el método y la suma de comprobación, y «Extraer» en la barra de herramientas y el menú extrae todo junto al archivo (#515)
+- Un zip se puede cambiar como una carpeta: pegar en él, soltar archivos dentro o directamente sobre su icono, sacar elementos, renombrar, eliminar y crear carpetas nuevas, con Ctrl+Z para deshacer. El zip antiguo solo se reemplaza cuando el nuevo está completo (#515) (#1490)
+- Añada un servidor FTP como ubicación de red: explórelo, copie archivos, cree carpetas, cambie nombres y elimine, con nombres en UTF-8 o GBK; Tetra pregunta antes de enviar la contraseña y los archivos sin cifrar (#1169)
+- Los archivos extraídos de un archivo comprimido descargado conservan la marca de descarga, como en el Explorador de archivos, así que Windows sigue preguntando antes de ejecutar un programa de él
+- Ahora se pueden copiar y mover archivos y carpetas a teléfonos, lectores de libros electrónicos y otros dispositivos conectados por USB, pegándolos o soltándolos, como en el Explorador (#737, #913)
+- En un teléfono u otro dispositivo se pueden eliminar archivos y carpetas (para siempre, tras preguntar), renombrarlos y moverlos entre sus carpetas, y crear carpetas nuevas, en la medida en que el dispositivo lo permite (#737, #607)
+- Un dispositivo en el que no se puede escribir, como un iPhone, una cámara o una tarjeta de memoria bloqueada, ya no acepta una suelta para fallar después: los menús no ofrecen lo que no puede hacer, y soltar sobre él lo dice al instante (#737)
+- Una copia a un dispositivo sin espacio libre suficiente se rechaza antes de empezar, un archivo movido deja su sitio solo cuando su copia está completa, y un archivo cortado a medias (cancelado, cable retirado, pantalla bloqueada) se elimina del dispositivo, o se nombra cuando no se puede (#737)
+
+### Correcciones
+
+- Un archivo comprimido abierto como carpeta tiene el mismo icono en su pestaña, los favoritos, Inicio y la barra de ruta que en la lista de archivos
+- Un archivo de un archivo comprimido que dos cosas piden en el mismo momento se extrae una vez, no dos
+- Una copia entre carpetas de un teléfono aparece al instante, y un movimiento que un teléfono rechaza lo dice en lugar de parecer hecho
+- Eliminar una carpeta o un archivo creado con Tetra en un teléfono ya no deja el teléfono sin responder durante minutos
+- Una dirección FTP escrita en la barra de direcciones con su contraseña, como `ftp://user:password@host`, inicia sesión con ella, como el Explorador de archivos; la contraseña se usa solo en esta sesión y nunca aparece en la ruta, las pestañas ni el historial (#1169)
+- Soltar archivos sobre una carpeta o un zip de la barra de favoritos los pone dentro; solo al soltarlos en sus bordes se añade una carpeta a los favoritos junto a él
+
 ## 0.3.0 (2026-12-19)
 
 ### Funciones nuevas

@@ -2,6 +2,31 @@
 
 Gerado por `cargo xtask version` a partir dos arquivos em `.changeset/`. A versão em inglês é [CHANGELOG.md](CHANGELOG.md).
 
+## 0.4.0 (2026-12-20)
+
+### Novos recursos
+
+- Arquivos compactados (zip, 7z, rar, tar e semelhantes) abrem como pastas: um clique duplo entra neles, a menos que outro programa seja o padrão do tipo, e "Abrir como pasta" no menu sempre entra (#515)
+- `tetra.exe pack.zip` e um tipo que abre com o Tetra entram no arquivo compactado e, com "Abrir pastas no Tetra" ligado, um arquivo que outro programa abre como pasta também (#1063)
+- Dentro de um zip, a exibição de detalhes também mostra o tamanho compactado e a proporção de cada arquivo, e em qualquer arquivo compactado um cadeado marca o que precisa da senha (#515)
+- Dentro de um arquivo compactado, Propriedades mostra o tamanho compactado, o método e a soma de verificação, e "Extrair" na barra de ferramentas e no menu extrai tudo ao lado do arquivo (#515)
+- Um zip pode ser alterado como uma pasta: colar nele, soltar arquivos dentro ou direto no ícone, mover itens para fora, renomear, excluir e criar novas pastas, com Ctrl+Z para desfazer. O zip antigo só é substituído quando o novo está completo (#515) (#1490)
+- Adicione um servidor FTP como local de rede: navegue, copie arquivos, crie pastas, renomeie e exclua, com nomes em UTF-8 ou GBK; o Tetra pergunta antes de enviar a senha e os arquivos sem criptografia (#1169)
+- Arquivos extraídos de um arquivo compactado baixado mantêm a marca de download, como no Explorador de Arquivos, então o Windows continua perguntando antes de executar um programa dele
+- Arquivos e pastas agora podem ser copiados e movidos para celulares, leitores de e-books e outros dispositivos conectados por USB, colando ou soltando, como no Explorador de Arquivos (#737, #913)
+- Em um celular ou outro dispositivo, arquivos e pastas podem ser excluídos (para sempre, após perguntar), renomeados e movidos entre suas pastas, e novas pastas podem ser criadas, na medida em que o dispositivo permite (#737, #607)
+- Um dispositivo no qual não é possível escrever, como um iPhone, uma câmera ou um cartão de memória bloqueado, não aceita mais uma soltura só para falhar depois: os menus não oferecem o que ele não pode fazer, e soltar sobre ele avisa na hora (#737)
+- Uma cópia para um dispositivo sem espaço livre suficiente é recusada antes de começar, um arquivo movido só sai do lugar quando sua cópia está completa, e um arquivo cortado no meio (cancelado, cabo retirado, tela bloqueada) é removido do dispositivo, ou nomeado quando isso não é possível (#737)
+
+### Correções
+
+- Um arquivo compactado aberto como pasta tem o mesmo ícone na guia, nos favoritos, no Início e na barra de caminho que na lista de arquivos
+- Um arquivo dentro de um arquivo compactado que duas coisas pedem ao mesmo tempo é retirado uma vez, não duas
+- Uma cópia entre as pastas de um celular aparece na hora, e uma movimentação que um celular recusa avisa isso em vez de parecer concluída
+- Excluir uma pasta ou arquivo criado com o Tetra em um celular não deixa mais o celular sem responder por minutos
+- Um endereço FTP digitado na barra de endereços com a senha, como `ftp://user:password@host`, entra com ela, como o Explorador de Arquivos; a senha vale só para esta sessão e nunca aparece no caminho, nas guias ou no histórico (#1169)
+- Soltar arquivos sobre uma pasta ou zip na barra de favoritos os coloca dentro dele; só soltar nas bordas adiciona uma pasta aos favoritos ao lado
+
 ## 0.3.0 (2026-12-19)
 
 ### Novos recursos
