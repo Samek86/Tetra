@@ -25,6 +25,67 @@ impl<T: io::Read + io::Seek + Send> ReadSeek for T {}
 
 /// Largest file the default [`Fs::open`] reads fully into memory.
 const OPEN_IN_MEMORY_MAX: u64 = 64 * 1024 * 1024;
+
+/// The whole file at `path`, of which `head` is the start already read: the rest is read in
+/// pieces that double, each as long as all read before it, and between two pieces `keep` is asked
+/// whether the bytes are still wanted. Once it says no, the read stops with
+/// [`io::ErrorKind::Interrupted`]. So a big file read for a thumbnail over a slow network stops
+/// soon after its row scrolls away, having read at most twice what it had when it was let go,
+/// while a fast line reads big files in big pieces and few round trips (about twenty for a file
+/// a million times the head). No piece size is fixed: the first is the head the caller read
+/// anyway. Each piece is read into room set aside for it, never filled with zeros first, so no
+/// byte of a big file is written twice. For files on the network: a local file is read whole with
+/// [`Fs::read`], in one go. Errors without reading when the file is longer than `max_len` (as
+/// [`Fs::read`]). Background thread.
+pub fn read_rest(
+    fs: &dyn Fs,
+    path: &Path,
+    head: Vec<u8>,
+    max_len: u64,
+    keep: &dyn Fn() -> bool,
+) -> io::Result<Vec<u8>> {
+    let mut file = fs.open(path)?;
+    read_rest_of(&mut *file, head, max_len, keep)
+}
+
+/// [`read_rest`] of an open file.
+fn read_rest_of(
+    file: &mut dyn ReadSeek,
+    head: Vec<u8>,
+    max_len: u64,
+    keep: &dyn Fn() -> bool,
+) -> io::Result<Vec<u8>> {
+    use io::{Read as _, Seek as _, SeekFrom};
+    // Its length as the open file has it (the listing's may be older): what is read, in one
+    // allocation, and a file grown too big isn't read.
+    let len = file.seek(SeekFrom::End(0))?;
+    if len > max_len {
+        return Err(io::Error::other(t!("io.too_large").into_owned()));
+    }
+    let len =
+        usize::try_from(len).map_err(|_| io::Error::other(t!("io.too_large").into_owned()))?;
+    let mut bytes = head;
+    file.seek(SeekFrom::Start(bytes.len() as u64))?;
+    bytes.reserve_exact(len.saturating_sub(bytes.len()));
+    while bytes.len() < len {
+        if !keep() {
+            return Err(io::Error::new(
+                io::ErrorKind::Interrupted,
+                "no longer wanted",
+            ));
+        }
+        let start = bytes.len();
+        let piece = start.max(1).min(len - start);
+        // Into the room reserved above: no zeros written first.
+        let got = io::Read::take(&mut *file, piece as u64).read_to_end(&mut bytes)?;
+        // Shorter than it said: it was cut short meanwhile.
+        if got < piece {
+            break;
+        }
+    }
+    Ok(bytes)
+}
+
 /// Watch event handler; called on the watcher's background thread.
 pub type WatchCallback = Box<dyn Fn(WatchEvent) + Send + Sync>;
 
