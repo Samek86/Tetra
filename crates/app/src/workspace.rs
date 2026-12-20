@@ -840,6 +840,11 @@ impl Workspace {
                 this.open_tab_search(&OpenTabSearch, window, cx);
             });
         }
+        // ARKE_DEBUG_OPEN=help opens the HTML help for screenshots.
+        #[cfg(debug_assertions)]
+        if std::env::var("ARKE_DEBUG_OPEN").ok().as_deref() == Some("help") {
+            cx.defer_in(window, |_, _, cx| crate::help::open(cx));
+        }
         #[cfg(debug_assertions)]
         if bookmark_manager::debug_open_pc_requested(
             std::env::var("ARKE_DEBUG_OPEN").ok().as_deref(),
