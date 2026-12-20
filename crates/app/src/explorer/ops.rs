@@ -3861,6 +3861,12 @@ impl Explorer {
         let tx = self.events_tx.clone();
         self.running.start();
         self.notice.text = None;
+        // The items may leave the list before the operation reports it is done (the watcher can be
+        // first): the item that takes their place is already awaited then, so what showed the
+        // selection (Quick Look) moves on to it instead of finding nothing and closing.
+        if let Some(deleted) = &follow.deleted {
+            self.awaited.reselect = Some(deleted.clone());
+        }
         let (job, progress) = self.track_op(op.verb(), op.subject(), op.listed(), cx);
         spawn_thread("file-op", move || {
             if let Some(folder) = &follow.into_new {
@@ -3969,6 +3975,15 @@ impl Explorer {
         mut follow: OpFollowUp,
         cx: &mut Context<Self>,
     ) {
+        // Not deleted after all (failed, cancelled, kept back for a question): nothing is awaited
+        // to leave the list. What goes on (the rest, run again after the question) awaits again.
+        if follow.deleted.is_some() && !matches!(result, Ok(OpOutcome::Done)) {
+            self.awaited.reselect = None;
+        }
+        let purge = (!follow.purge.is_empty()).then(|| {
+            let paths = std::mem::take(&mut follow.purge);
+            (paths, OpFollowUp::purge_part(&follow))
+        });
         // The card goes back to a job still running, if this one was the one it showed.
         let ended = follow.job.and_then(|id| {
             crate::op_center::OpCenter::jobs(cx)
@@ -4004,10 +4019,6 @@ impl Explorer {
         }
         // Shelf items may have been moved or deleted.
         self.recheck_shelf(cx);
-        let purge = (!follow.purge.is_empty()).then(|| {
-            let paths = std::mem::take(&mut follow.purge);
-            (paths, OpFollowUp::purge_part(&follow))
-        });
         if let (Some(announce), Ok(OpOutcome::Done)) = (follow.announce, &result) {
             let text = announce.text();
             self.notice.undo = settled.undo.map(|id| (text.clone(), id));
