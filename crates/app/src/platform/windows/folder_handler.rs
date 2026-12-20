@@ -263,8 +263,10 @@ pub(crate) fn follow_setting(store: &Entity<SettingsStore>, handler: Handler, cx
         if !store.loaded {
             return;
         }
+        // Not registered while Arke doesn't stay in the background to answer, whatever the user
+        // chose; the choice is kept and registers again when it is back on (#2233).
         let wanted = (
-            store.settings.open_folders_in_arke,
+            store.settings.folders_open_in_arke(),
             store.settings.win_e_opens_arke,
         );
         if applied.replace(wanted) != Some(wanted) {
@@ -499,6 +501,355 @@ mod tests {
         });
         wait_for(cx, "restored", || backup.load().unwrap().is_none());
         assert_eq!(reg.snapshot(), before, "the previous default verb is back");
+        assert_eq!(
+            reg.snapshot(),
+            before,
+            "the other program's command is back"
+        );
+    }
+
+    /// #2233: with "Keep running" off nothing is registered, and the user's choice stays as it was:
+    /// it is registered again, with no change to the settings, when "Keep running" is back on.
+    #[gpui::test]
+    fn the_registration_waits_for_keep_running_and_keeps_the_choice(cx: &mut TestAppContext) {
+        let reg = Arc::new(MemoryRegistry::default());
+        let backup = Arc::new(MemoryBackup::default());
+        reg.put(DIR_CMD, "", r#""D:\Other\fm.exe" "%1""#);
+        let before = reg.snapshot();
+        let store = cx.update(|cx| {
+            let store = SettingsStore::global(cx);
+            store.update(cx, SettingsStore::mark_loaded);
+            follow_setting(
+                &store,
+                Handler::new(
+                    Arc::clone(&reg) as Arc<dyn Registry>,
+                    Arc::clone(&backup) as Arc<dyn BackupStore>,
+                    PathBuf::from(r"C:\Apps\Arke\arke.exe"),
+                ),
+                cx,
+            );
+            store
+        });
+        let change = |cx: &mut TestAppContext, f: fn(&mut crate::settings::Settings)| {
+            cx.update(|cx| store.update(cx, |s, cx| s.update(f, cx)));
+        };
+        change(cx, |st| {
+            st.open_folders_in_arke = true;
+            st.win_e_opens_arke = true;
+        });
+        wait_for(cx, "registered", || backup.load().unwrap().is_some());
+
+        change(cx, |st| st.keep_running = false);
+        wait_for(cx, "restored", || backup.load().unwrap().is_none());
+        assert_eq!(
+            reg.snapshot(),
+            before,
+            "the other program's command is back"
+        );
+        let kept = cx.update(|cx| store.read(cx).settings.clone());
+        assert!(
+            kept.open_folders_in_arke && kept.win_e_opens_arke,
+            "the choice is kept"
+        );
+
+        change(cx, |st| st.keep_running = true);
+        wait_for(cx, "registered again", || backup.load().unwrap().is_some());
+    }
+
+    /// The resident Arke's check decides whether the folder verbs call it over COM, both ways;
+    /// without a check the verbs stay as they are (#340).
+    #[test]
+    fn the_com_check_decides_how_the_folder_verbs_reach_arke() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let reg = Arc::new(MemoryRegistry::default());
+        let backup = Arc::new(MemoryBackup::default());
+        let reaches = Arc::new(AtomicBool::new(true));
+        let answer = Arc::clone(&reaches);
+        let handler = |check: bool| {
+            let h = Handler::new(
+                Arc::clone(&reg) as Arc<dyn Registry>,
+                Arc::clone(&backup) as Arc<dyn BackupStore>,
+                PathBuf::from(r"C:\Apps\Arke\arke.exe"),
+            );
+            if check {
+                let answer = Arc::clone(&answer);
+                h.with_com_check(Arc::new(move || answer.load(Ordering::SeqCst)))
+            } else {
+                h
+            }
+        };
+        let delegate = || reg.text(DIR_CMD, "DelegateExecute");
+        handler(true).sync(true, false);
+        assert_eq!(delegate().as_deref(), Some(folder_handler::ARKE_CLSID));
+        handler(false).sync(true, false);
+        assert_eq!(delegate().as_deref(), Some(folder_handler::ARKE_CLSID));
+        reaches.store(false, Ordering::SeqCst);
+        handler(true).sync(true, false);
+        assert_eq!(delegate().as_deref(), Some(""));
+        handler(true).sync(false, false);
+        assert!(
+            reg.snapshot().is_empty(),
+            "turning off removes the class too"
+        );
+    }
+
+    /// A [`MemoryRegistry`] that keeps the whole state after every change, so a test sees each
+    /// state the shell could have read in between.
+    #[derive(Default)]
+    struct Recording {
+        reg: MemoryRegistry,
+        states: parking_lot::Mutex<Vec<Vec<(String, String, String)>>>,
+    }
+
+    impl Recording {
+        fn record(&self) {
+            let state = self.reg.snapshot();
+            self.states.lock().push(state);
+        }
+
+        /// How many recorded states `bad` holds for.
+        fn count(&self, bad: impl Fn(&[(String, String, String)]) -> bool) -> usize {
+            self.states.lock().iter().filter(|state| bad(state)).count()
+        }
+    }
+
+    /// The folder verbs' command keys.
+    const VERBS: [&str; 2] = [DIR_CMD, EXPLORE_CMD];
+
+    /// A value in a [`MemoryRegistry::snapshot`], where keys and names are lower case.
+    fn value<'a>(state: &'a [(String, String, String)], key: &str, name: &str) -> Option<&'a str> {
+        let key = key.to_lowercase();
+        state
+            .iter()
+            .find(|(k, n, _)| *k == key && n == name)
+            .map(|(_, _, text)| text.as_str())
+    }
+
+    /// A folder verb has an empty `DelegateExecute`.
+    fn empty_delegate(state: &[(String, String, String)]) -> bool {
+        VERBS
+            .iter()
+            .any(|verb| value(state, verb, "delegateexecute") == Some(""))
+    }
+
+    /// A folder verb has a command without Arke's class id as its `DelegateExecute`.
+    fn command_without_arkes_delegate(state: &[(String, String, String)]) -> bool {
+        VERBS.iter().any(|verb| {
+            value(state, verb, "").is_some()
+                && value(state, verb, "delegateexecute")
+                    .is_none_or(|id| !id.eq_ignore_ascii_case(folder_handler::ARKE_CLSID))
+        })
+    }
+
+    /// A folder verb has a command with a missing or empty `DelegateExecute`.
+    fn command_without_a_delegate(state: &[(String, String, String)]) -> bool {
+        VERBS.iter().any(|verb| {
+            value(state, verb, "").is_some()
+                && value(state, verb, "delegateexecute").is_none_or(str::is_empty)
+        })
+    }
+
+    /// A folder verb names Arke's class while the class is not registered.
+    fn delegate_to_a_missing_class(state: &[(String, String, String)]) -> bool {
+        value(state, COM_SERVER, "").is_none()
+            && VERBS.iter().any(|verb| {
+                value(state, verb, "delegateexecute")
+                    .is_some_and(|id| id.eq_ignore_ascii_case(folder_handler::ARKE_CLSID))
+            })
+    }
+
+    impl Registry for Recording {
+        fn read(&self, key: &str, value: &str) -> Result<Option<RegValue>, folder_handler::Error> {
+            self.reg.read(key, value)
+        }
+
+        fn key_exists(&self, key: &str) -> Result<bool, folder_handler::Error> {
+            self.reg.key_exists(key)
+        }
+
+        fn write(
+            &self,
+            key: &str,
+            value: &str,
+            data: &RegValue,
+        ) -> Result<(), folder_handler::Error> {
+            self.reg.write(key, value, data)?;
+            self.record();
+            Ok(())
+        }
+
+        fn delete_value(&self, key: &str, value: &str) -> Result<(), folder_handler::Error> {
+            self.reg.delete_value(key, value)?;
+            self.record();
+            Ok(())
+        }
+
+        fn delete_key_if_empty(&self, key: &str) -> Result<bool, folder_handler::Error> {
+            let gone = self.reg.delete_key_if_empty(key)?;
+            self.record();
+            Ok(gone)
+        }
+    }
+
+    /// When the check passes, the folder verbs go straight to Arke's class id: turning the setting
+    /// on, repairing a moved exe and repairing a half-missing registration never leave an empty
+    /// `DelegateExecute` on them, nor a command without Arke's class id next to it; the check runs
+    /// with the class registered and the verbs untouched, and turning off still restores exactly
+    /// (#540).
+    #[test]
+    fn a_passing_check_never_leaves_an_empty_delegate_on_the_folder_verbs() {
+        let rec = Arc::new(Recording::default());
+        let backup = Arc::new(MemoryBackup::default());
+        rec.reg.put(DIR_CMD, "DelegateExecute", STOCK_DELEGATE);
+        let before = rec.reg.snapshot();
+        let handler = |exe: &str| {
+            let seen = Arc::clone(&rec);
+            let exe_text = exe.to_owned();
+            Handler::new(
+                Arc::clone(&rec) as Arc<dyn Registry>,
+                Arc::clone(&backup) as Arc<dyn BackupStore>,
+                PathBuf::from(exe),
+            )
+            .with_com_check(Arc::new(move || {
+                assert_eq!(
+                    seen.reg.text(COM_SERVER, "").as_deref(),
+                    Some(format!(r#""{exe_text}""#).as_str()),
+                    "the class is registered before the check"
+                );
+                true
+            }))
+        };
+
+        // Turned on: the verbs are not touched before the check.
+        let fresh = Handler::new(
+            Arc::clone(&rec) as Arc<dyn Registry>,
+            Arc::clone(&backup) as Arc<dyn BackupStore>,
+            PathBuf::from(r"C:\Apps\Arke\arke.exe"),
+        )
+        .with_com_check({
+            let seen = Arc::clone(&rec);
+            Arc::new(move || {
+                assert_eq!(
+                    seen.reg.text(DIR_CMD, ""),
+                    None,
+                    "no command before the check"
+                );
+                assert_eq!(
+                    seen.reg.text(DIR_CMD, "DelegateExecute").as_deref(),
+                    Some(STOCK_DELEGATE),
+                    "the verbs are untouched before the check"
+                );
+                assert!(seen.reg.text(COM_SERVER, "").is_some());
+                true
+            })
+        });
+        fresh.sync(true, false);
+        for key in [DIR_CMD, EXPLORE_CMD] {
+            assert_eq!(
+                rec.reg.text(key, "DelegateExecute").as_deref(),
+                Some(folder_handler::ARKE_CLSID)
+            );
+        }
+        assert!(
+            backup
+                .load()
+                .unwrap()
+                .is_some_and(|b| b.entries.iter().any(|e| e.key == COM_SERVER)),
+            "the class is in the backup"
+        );
+
+        // The exe moved.
+        handler(r"E:\New\arke.exe").sync(true, false);
+        assert!(
+            rec.reg
+                .text(DIR_CMD, "")
+                .is_some_and(|t| t.contains(r"E:\New\arke.exe"))
+        );
+
+        // Something removed one of the values: the repair goes straight back to COM.
+        rec.reg.delete_value(DIR_CMD, "DelegateExecute").unwrap();
+        handler(r"E:\New\arke.exe").sync(true, false);
+        assert_eq!(
+            rec.reg.text(DIR_CMD, "DelegateExecute").as_deref(),
+            Some(folder_handler::ARKE_CLSID)
+        );
+
+        assert!(!rec.states.lock().is_empty(), "writes were recorded");
+        assert_eq!(rec.count(empty_delegate), 0, "{:?}", rec.states.lock());
+        assert_eq!(
+            rec.count(command_without_arkes_delegate),
+            0,
+            "a command never sits there without Arke's class id: {:?}",
+            rec.states.lock()
+        );
+
+        rec.states.lock().clear();
+        handler(r"E:\New\arke.exe").sync(false, false);
+        assert_eq!(rec.reg.snapshot(), before, "turning off restores exactly");
+        assert_eq!(
+            rec.count(|state| command_without_a_delegate(state) && state != before.as_slice()),
+            0,
+            "turning off never leaves a command without its DelegateExecute: {:?}",
+            rec.states.lock()
+        );
+        assert_eq!(
+            rec.count(delegate_to_a_missing_class),
+            0,
+            "the class goes last: {:?}",
+            rec.states.lock()
+        );
+    }
+
+    /// Turning off puts each verb's command back before its `DelegateExecute` and the COM class
+    /// last, whatever order the backup lists them in: as 0.10.2 wrote it (each command before its
+    /// `DelegateExecute`, the class after the verbs), as this build writes it (the class first,
+    /// each `DelegateExecute` before its command), or reversed (#540).
+    #[test]
+    fn turning_off_restores_in_a_safe_order_whatever_the_backup_order() {
+        for order in ["0.10.2", "this build", "reversed"] {
+            let rec = Arc::new(Recording::default());
+            let backup = Arc::new(MemoryBackup::default());
+            let exe = PathBuf::from(r"C:\Apps\Arke\arke.exe");
+            rec.reg.put(DIR_CMD, "DelegateExecute", STOCK_DELEGATE);
+            let before = rec.reg.snapshot();
+            if order == "0.10.2" {
+                // What 0.10.2 registered, and the order its backup lists the values in.
+                folder_handler::apply_scoped(&rec.reg, &*backup, &exe, true).unwrap();
+            }
+            let handler = Handler::new(
+                Arc::clone(&rec) as Arc<dyn Registry>,
+                Arc::clone(&backup) as Arc<dyn BackupStore>,
+                exe,
+            )
+            .with_com_check(Arc::new(|| true));
+            handler.sync(true, true);
+            assert_eq!(
+                rec.reg.text(EXPLORE_CMD, "DelegateExecute").as_deref(),
+                Some(folder_handler::ARKE_CLSID),
+                "{order}"
+            );
+            if order == "reversed" {
+                let mut saved = backup.load().unwrap().unwrap();
+                saved.entries.reverse();
+                backup.save(&saved).unwrap();
+            }
+
+            rec.states.lock().clear();
+            handler.sync(false, true);
+            assert_eq!(rec.reg.snapshot(), before, "{order}: restored exactly");
+            assert_eq!(
+                rec.count(|state| command_without_a_delegate(state) && state != before.as_slice()),
+                0,
+                "{order}: a command without its DelegateExecute: {:?}",
+                rec.states.lock()
+            );
+            assert_eq!(
+                rec.count(delegate_to_a_missing_class),
+                0,
+                "{order}: a verb names the class after it is gone: {:?}",
+                rec.states.lock()
+            );
+        }
     }
 
     #[gpui::test]

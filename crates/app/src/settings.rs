@@ -3781,6 +3781,20 @@ impl Settings {
         self.hidden_sections.contains(&section)
     }
 
+    /// Whether folders other programs open go to Tetra now: the choice, while Tetra stays in the
+    /// background to answer them (#2233). With "Keep running" off the choice is kept as the user
+    /// made it, and the registration, the watcher and the hook stand down until it is back on.
+    /// Every part that acts on the choice asks here, none reads the two switches on its own.
+    pub(crate) fn folders_open_in_arke(&self) -> bool {
+        self.open_folders_in_arke && self.keep_running
+    }
+
+    /// Whether Win+E and the File Explorer icon go to Tetra now: [`Self::folders_open_in_arke`] and
+    /// the choice of this one.
+    pub(crate) fn win_e_opens_arke_now(&self) -> bool {
+        self.folders_open_in_arke() && self.win_e_opens_arke
+    }
+
     /// Whether the place at `path` (a drive, a folder of This PC) was taken off the sidebar.
     pub(crate) fn is_place_hidden(&self, path: &Path) -> bool {
         self.hidden_places
