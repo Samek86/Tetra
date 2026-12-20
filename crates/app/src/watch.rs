@@ -15,9 +15,7 @@ pub(crate) mod window;
 use std::path::{Path, PathBuf};
 
 use gpui::TitlebarOptions;
-use gpui::{
-    App, KeyBinding, Window, WindowBounds, WindowOptions, actions, point, prelude::*, px, size,
-};
+use gpui::{App, KeyBinding, Window, WindowBounds, WindowOptions, actions, prelude::*, px, size};
 
 pub(crate) use store::{WatchStore, default_path};
 
@@ -57,16 +55,13 @@ pub(crate) fn open(cx: &mut App) {
     {
         return;
     }
-    let source = cx
-        .active_window()
-        .and_then(|handle| handle.update(cx, |_, window, _| window.bounds()).ok());
-    let origin = source.map_or_else(|| point(px(80.), px(80.)), |bounds| bounds.origin);
+    // Centered on the monitor Tetra is on now, not at its top-left corner.
+    let (bounds, display_id) =
+        crate::window_place::centered_on_current_display(size(px(WIDTH), px(HEIGHT)), cx);
     let opened = cx.open_window(
         WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(gpui::Bounds {
-                origin,
-                size: size(px(WIDTH), px(HEIGHT)),
-            })),
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            display_id,
             titlebar: Some(TitlebarOptions {
                 title: Some(rust_i18n::t!("watch.title").into()),
                 appears_transparent: true,

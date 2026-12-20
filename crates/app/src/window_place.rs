@@ -27,6 +27,34 @@ pub(crate) fn main_display(cx: &App) -> Option<std::rc::Rc<dyn gpui::PlatformDis
     })
 }
 
+/// Where a new companion window (the file basket, folder watch) opens: centered in the usable
+/// area of the monitor the active Tetra window is on, with that monitor for gpui to place it
+/// on. Without an active window it is the main monitor; without any monitor, gpui's own
+/// centering. A window larger than the usable area shrinks to fit it.
+pub(crate) fn centered_on_current_display(
+    window_size: gpui::Size<gpui::Pixels>,
+    cx: &mut App,
+) -> (Bounds<gpui::Pixels>, Option<gpui::DisplayId>) {
+    // `active_display`, not the active window's own display: this is called from inside that
+    // window's update, when gpui has it taken out and a nested update of it would fail.
+    let display = cx.active_display().or_else(|| main_display(cx));
+    match display {
+        Some(display) => (
+            centered_in(display.visible_bounds(), window_size),
+            Some(display.id()),
+        ),
+        None => (Bounds::centered(None, window_size, cx), None),
+    }
+}
+
+/// `window_size` centered in `area` (a monitor's usable area), shrunk to fit it.
+fn centered_in(
+    area: Bounds<gpui::Pixels>,
+    window_size: gpui::Size<gpui::Pixels>,
+) -> Bounds<gpui::Pixels> {
+    Bounds::centered_at(area.center(), window_size.min(&area.size))
+}
+
 /// New window size: 75% of the usable screen (so large screens don't get a tiny window), clamped to
 /// 1180×760 .. 2200×1400.
 pub(crate) fn default_window_size(cx: &App) -> gpui::Size<gpui::Pixels> {
@@ -405,6 +433,27 @@ mod tests {
         assert_eq!(
             place_on_screens(small, &screens, Some(main)).map(|r| r.bounds),
             Some(WindowBounds::Windowed(screen(10., 10., 720., 480.)))
+        );
+    }
+
+    /// The file basket and folder watch open centered in the usable area of the monitor Tetra
+    /// is on: a second monitor's offset and its taskbar are accounted for, and a window larger
+    /// than a small monitor shrinks to fit instead of spilling off it.
+    #[test]
+    fn companion_windows_are_centered_on_the_current_monitor() {
+        // Second monitor to the right, taskbar along its bottom.
+        let usable = screen(1920., 0., 1920., 1040.);
+        let basket = centered_in(usable, size(px(520.), px(480.)));
+        assert_eq!(basket, screen(2620., 280., 520., 480.));
+        assert_eq!(basket.center(), usable.center());
+        let watch = centered_in(usable, size(px(760.), px(440.)));
+        assert_eq!(watch, screen(2500., 300., 760., 440.));
+        assert_eq!(watch.center(), usable.center());
+        // Smaller than the window: shrunk to the usable area, still centered on it.
+        let small = screen(0., 0., 640., 400.);
+        assert_eq!(
+            centered_in(small, size(px(760.), px(440.))),
+            screen(0., 0., 640., 400.)
         );
     }
 

@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use gpui::{
     App, Context, FocusHandle, Focusable, IntoElement, KeyBinding, Render, TitlebarOptions, Window,
-    WindowBounds, WindowControlArea, WindowOptions, actions, div, point, prelude::*, size, svg,
+    WindowBounds, WindowControlArea, WindowOptions, actions, div, prelude::*, size, svg,
 };
 use rust_i18n::t;
 
@@ -145,19 +145,15 @@ pub(crate) fn open(host: gpui::WeakEntity<crate::workspace::Workspace>, cx: &mut
     {
         return;
     }
-    let source = cx
-        .active_window()
-        .and_then(|handle| handle.update(cx, |_, window, _| window.bounds()).ok());
-    let origin = source.map_or_else(
-        || point(gpui::px(96.), gpui::px(96.)),
-        |bounds| bounds.origin,
+    // Centered on the monitor Tetra is on now, not at its top-left corner.
+    let (bounds, display_id) = crate::window_place::centered_on_current_display(
+        size(gpui::px(WIDTH), gpui::px(HEIGHT)),
+        cx,
     );
     let opened = cx.open_window(
         WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(gpui::Bounds {
-                origin,
-                size: size(gpui::px(WIDTH), gpui::px(HEIGHT)),
-            })),
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            display_id,
             titlebar: Some(TitlebarOptions {
                 title: Some(t!("basket.title").into()),
                 appears_transparent: true,
