@@ -112,6 +112,7 @@ impl FakeHost {
 fn release(version: &str) -> Release {
     Release {
         version: version.into(),
+        prerelease: false,
         exe_url: format!("https://example.test/arke-{version}.exe"),
         exe_name: format!("arke-{version}.exe"),
         size: 100,
@@ -423,6 +424,42 @@ fn switching_the_channel_drops_a_download_it_doesnt_offer(cx: &mut TestAppContex
     });
     cx.run_until_parked();
     assert_eq!(*host.discarded.lock(), [rc]);
+    assert!(!matches!(state(cx), UpdateState::Ready(..)));
+    quit_as(cx, Some(QuitReason::User));
+    assert!(host.applied().is_empty());
+}
+
+/// A plain-numbered pre-release (GitHub's mark, no suffix) downloaded on RC is dropped
+/// when the channel switches to stable, like an RC is.
+#[gpui::test]
+fn switching_to_stable_drops_a_plain_numbered_prerelease(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
+    let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");
+    let host = fake_host(cx);
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(|st| st.update_channel_choice = Some(Channel::Rc), cx);
+        });
+    });
+    let channel = channel(cx);
+    let mut found = release("99.0.0");
+    found.prerelease = true;
+    cx.update(|_, cx| crate::update::checked(channel, Ok(Some(found)), cx));
+    cx.run_until_parked();
+    let file = downloaded("99.0.0");
+    host.report(Report::Done(Ok(file.clone())));
+    cx.run_until_parked();
+    assert!(matches!(state(cx), UpdateState::Ready(..)));
+
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(|st| st.update_channel_choice = Some(Channel::Stable), cx);
+        });
+        crate::update::channel_changed(Channel::Stable, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(*host.discarded.lock(), [file]);
     assert!(!matches!(state(cx), UpdateState::Ready(..)));
     quit_as(cx, Some(QuitReason::User));
     assert!(host.applied().is_empty());

@@ -257,7 +257,7 @@ pub(crate) fn ops_running(cx: &App) -> bool {
 }
 
 fn visible_on(release: &Release, channel: Channel) -> bool {
-    Version::parse(&release.version).is_some_and(|v| v.channel() <= channel)
+    update::visible_on(release, channel)
 }
 
 // ───────────────────────── Downloading ─────────────────────────
@@ -503,8 +503,14 @@ pub(crate) fn restore(file: PathBuf, cx: &mut App) {
         .read(cx)
         .settings
         .update_channel();
+    // A plain-numbered pre-release waiting from before (fetched on RC, say) is not
+    // installed on the stable channel: its mark was kept with the file.
+    let prerelease = update::downloaded_prerelease(&file);
     let number = update::downloaded_number(&name, &update::asset_suffix())
-        .filter(|n| Version::parse(n).is_some_and(|v| v.channel() <= channel))
+        .filter(|n| {
+            Version::parse(n).is_some_and(|v| v.channel() <= channel)
+                && !(channel == Channel::Stable && prerelease)
+        })
         .map(str::to_owned);
     let Some(number) = number.filter(|_| enabled(cx)) else {
         host.discard(&file);
@@ -512,6 +518,7 @@ pub(crate) fn restore(file: PathBuf, cx: &mut App) {
     };
     let release = Release {
         version: number,
+        prerelease,
         exe_url: String::new(),
         exe_name: name,
         size: 0,

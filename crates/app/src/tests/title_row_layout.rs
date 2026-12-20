@@ -328,6 +328,7 @@ fn the_update_badge_does_not_push_the_settings_search(cx: &mut TestAppContext) {
             cx,
             crate::update::UpdateState::Available(crate::update::Release {
                 version: "99.0.0".into(),
+                prerelease: false,
                 exe_url: "https://example.test/tetra.exe".into(),
                 exe_name: "tetra.exe".into(),
                 size: 1,

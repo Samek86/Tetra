@@ -743,6 +743,7 @@ fn the_whats_new_star_line_only_opens_github(cx: &mut TestAppContext) {
 fn release(version: &str) -> Release {
     Release {
         version: version.into(),
+        prerelease: false,
         exe_url: format!("https://example.test/tetra-{version}.exe"),
         exe_name: format!("tetra-{version}.exe"),
         size: 1,

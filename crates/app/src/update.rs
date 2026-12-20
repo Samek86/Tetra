@@ -1,8 +1,10 @@
 //! Auto-update: look on GitHub Releases (`build_info::RELEASES_REPO`) for a newer version, download
 //! the single exe, swap it in and restart.
 //!
-//! - Channels: stable sees stable only; RC sees RC and stable; nightly sees everything. Versions
-//!   compare by SemVer (`0.2.0-nightly.20261110` < `0.2.0-rc.1` < `0.2.0`).
+//! - Channels: stable sees stable only; RC sees RC and stable; nightly sees everything. A
+//!   release GitHub marks as a pre-release counts as one even when its version has no
+//!   pre-release suffix (`v0.4.0` published as a pre-release), so the stable channel never
+//!   offers it. Versions compare by SemVer (`0.2.0-nightly.20261110` < `0.2.0-rc.1` < `0.2.0`).
 //! - Downloads go to `%LOCALAPPDATA%\Tetra\updates` and are installed only with a valid signature
 //!   from Tetra's update key (`update_sig.rs`); the notes shown about an update are signed too.
 //! - Swap: a running exe can be renamed on Windows, so `arke.exe` -> `arke.exe.old` and the new one
@@ -210,6 +212,11 @@ fn ensure_direct_asset_url(url: &str) -> Result<(), UpdateError> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Release {
     pub(crate) version: String,
+    /// GitHub marks this release as a pre-release, whatever its version says: the stable
+    /// channel doesn't offer it (see [`visible_on`]). From the feed, which doesn't say, a
+    /// plain version the stable channel didn't confirm counts as one until a check that
+    /// can tell says otherwise.
+    pub(crate) prerelease: bool,
     /// Download URL and size of the single exe
     pub(crate) exe_url: String,
     pub(crate) exe_name: String,
@@ -221,6 +228,13 @@ pub(crate) struct Release {
     /// Release notes (Markdown) and web page
     pub(crate) notes: String,
     pub(crate) page: String,
+}
+
+/// Whether `release` is offered on `channel`: its version's channel fits, and the stable
+/// channel never takes a pre-release, suffix or not.
+pub(crate) fn visible_on(release: &Release, channel: Channel) -> bool {
+    Version::parse(&release.version).is_some_and(|v| v.channel() <= channel)
+        && !(channel == Channel::Stable && release.prerelease)
 }
 
 /// Suffix of an older release asset: `tetra-<version>.exe` is x64, `tetra-<version>-arm64.exe`
@@ -338,7 +352,17 @@ fn pick_for_mode(
         let Some(version) = item["tag_name"].as_str().and_then(Version::parse) else {
             continue;
         };
-        if version.channel() > channel || version <= *current {
+        // GitHub's own pre-release mark counts even without a suffix: Tetra's test
+        // releases are plain numbers (`v0.4.0`) marked pre-release, and the stable
+        // channel must not offer them. A list without the mark (a mirror's) falls
+        // back to the suffix.
+        let prerelease = item["prerelease"]
+            .as_bool()
+            .unwrap_or_else(|| version.channel() != Channel::Stable);
+        if version.channel() > channel
+            || (channel == Channel::Stable && prerelease)
+            || version <= *current
+        {
             continue;
         }
         if best.as_ref().is_some_and(|(v, _)| *v >= version) {
@@ -405,6 +429,7 @@ fn pick_for_mode(
             exe_name,
             size: exe["size"].as_u64().unwrap_or(0),
             sha_url,
+            prerelease,
             notes: item["body"].as_str().unwrap_or_default().to_string(),
             page: item["html_url"].as_str().unwrap_or_default().to_string(),
         };
@@ -436,7 +461,24 @@ pub(crate) fn check(channel: Channel) -> Result<Option<Release>, UpdateError> {
         Err(crate::platform::http::HttpError::Status(403 | 429)) => {
             log::info!("update check: GitHub API limit reached, reading the releases feed");
             let feed = routed_text(&format!("https://github.com/{repo}/releases.atom"), &[])?;
-            pick_from_feed(&feed, repo, channel, &current)
+            if channel == Channel::Stable {
+                // The feed doesn't mark pre-releases, and Tetra's are plain numbers, so
+                // on its own it can't tell a test release from a stable one. GitHub's
+                // `releases/latest` is the newest release that is neither a draft nor a
+                // pre-release: only that tag, from the feed, is offered. If it can't be
+                // read, the check fails rather than guess and offer a pre-release (or
+                // claim "up to date" and drop a download already waiting).
+                let page = routed_text(&format!("https://github.com/{repo}/releases/latest"), &[])?;
+                let tag = latest_stable_tag(&page, repo).ok_or_else(|| {
+                    log::warn!("update check: releases/latest named no stable tag");
+                    crate::platform::http::HttpError::System(
+                        "could not tell which release is the latest stable one".to_owned(),
+                    )
+                })?;
+                pick_from_feed_stable(&feed, repo, &current, &tag)
+            } else {
+                pick_from_feed(&feed, repo, channel, &current)
+            }
         }
         Err(err) => return Err(err.into()),
     };
@@ -530,7 +572,50 @@ fn signature_from(
 /// limit doesn't apply. It lists the newest releases, prereleases too, without their files; the
 /// files' addresses follow from the tag and the names `cargo xtask build` gives them.
 fn pick_from_feed(feed: &str, repo: &str, channel: Channel, current: &Version) -> Option<Release> {
-    pick_from_feed_for(feed, repo, channel, current, &asset_suffix())
+    pick_from_feed_for(feed, repo, channel, current, &asset_suffix(), None)
+}
+
+/// The stable channel's feed pick: only the entry for `stable_tag` (the tag
+/// `releases/latest` named, [`latest_stable_tag`]), since the feed itself doesn't mark
+/// pre-releases.
+fn pick_from_feed_stable(
+    feed: &str,
+    repo: &str,
+    current: &Version,
+    stable_tag: &str,
+) -> Option<Release> {
+    pick_from_feed_for(
+        feed,
+        repo,
+        Channel::Stable,
+        current,
+        &asset_suffix(),
+        Some(stable_tag),
+    )
+}
+
+/// The tag `releases/latest` landed on, from the page's canonical address
+/// (`<link rel="canonical" href="https://github.com/<repo>/releases/tag/<tag>">`, and the
+/// same address in `og:url`): the newest release GitHub counts as stable. `None` when the
+/// page doesn't say, so the caller offers nothing on a guess.
+fn latest_stable_tag(page: &str, repo: &str) -> Option<String> {
+    let tag_page = format!("https://github.com/{repo}/releases/tag/");
+    // The page links other releases too (the ones before and after): only the tag in
+    // the canonical / og:url address, in the head, is the one it landed on.
+    for (at, _) in page.match_indices(&tag_page) {
+        let tag_open = page[..at].rfind('<').unwrap_or(0);
+        let tag_close = page[at..].find('>').map_or(page.len(), |end| at + end);
+        let element = &page[tag_open..tag_close];
+        if !element.contains("canonical") && !element.contains("og:url") {
+            continue;
+        }
+        let tag = &page[at + tag_page.len()..];
+        let tag = &tag[..tag.find('"').unwrap_or(tag.len())];
+        if Version::parse(tag).is_some() {
+            return Some(tag.to_owned());
+        }
+    }
+    None
 }
 
 fn pick_from_feed_for(
@@ -539,6 +624,7 @@ fn pick_from_feed_for(
     channel: Channel,
     current: &Version,
     suffix: &str,
+    stable_tag: Option<&str>,
 ) -> Option<Release> {
     let tag_page = format!("https://github.com/{repo}/releases/tag/");
     let mut best: Option<(Version, Release)> = None;
@@ -554,6 +640,7 @@ fn pick_from_feed_for(
         if version.channel() > channel
             || version <= *current
             || best.as_ref().is_some_and(|(v, _)| *v >= version)
+            || stable_tag.is_some_and(|stable| stable != tag)
         {
             continue;
         }
@@ -581,6 +668,11 @@ fn pick_from_feed_for(
             exe_name,
             // Not in the feed: the download tells it.
             size: 0,
+            // The feed doesn't mark pre-releases: only the stable channel's confirmed
+            // tag ([`pick_from_feed_stable`]) is known not to be one. Anything else
+            // counts as one, so switching to stable drops it and rechecks instead of
+            // installing a test release the feed couldn't tell apart.
+            prerelease: stable_tag.is_none(),
             notes: notes_from_feed(content),
             page: format!("{tag_page}{tag}"),
         };
@@ -832,6 +924,14 @@ pub(crate) fn download_to(
     // ([`check_download`]), however long it waits here.
     let _ = std::fs::remove_file(&target);
     std::fs::write(signature_path(&target), signature)?;
+    // Whether it is a pre-release stays with the file, like the signature: after a
+    // restart (or a channel switch while it waited) the name alone can't say, and the
+    // stable channel must not install a plain-numbered test release.
+    if release.prerelease {
+        std::fs::write(prerelease_path(&target), "")?;
+    } else {
+        let _ = std::fs::remove_file(prerelease_path(&target));
+    }
     std::fs::rename(&part, &target)?;
     Ok(target)
 }
@@ -843,10 +943,24 @@ pub(crate) fn signature_path(file: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// Deletes a download and the signature kept with it.
+/// Where a download's pre-release mark is kept with it: `<file>.prerelease`, present only
+/// for a pre-release (see [`Release::prerelease`]).
+pub(crate) fn prerelease_path(file: &Path) -> PathBuf {
+    let mut name = file.as_os_str().to_owned();
+    name.push(".prerelease");
+    PathBuf::from(name)
+}
+
+/// Whether the download at `file` was marked a pre-release when it was fetched.
+pub(crate) fn downloaded_prerelease(file: &Path) -> bool {
+    prerelease_path(file).is_file()
+}
+
+/// Deletes a download and the signature and pre-release mark kept with it.
 pub(crate) fn remove_download(file: &Path) {
     let _ = std::fs::remove_file(file);
     let _ = std::fs::remove_file(signature_path(file));
+    let _ = std::fs::remove_file(prerelease_path(file));
 }
 
 /// A download that passed [`check_download`], held open until this is dropped: while it is,
@@ -1212,13 +1326,19 @@ fn keep_pending(dir: &Path, current: &Version, suffix: &str) -> Option<PathBuf> 
                 })
                 .is_some_and(|v| v > *current);
         let kept_signature = newest.as_ref().is_some_and(|n| *path == signature_path(n));
+        let kept_prerelease = newest.as_ref().is_some_and(|n| *path == prerelease_path(n));
         let failed_newer = path
             .file_name()
             .and_then(|n| n.to_str())
             .and_then(|n| failed_number(n, suffix))
             .and_then(Version::parse)
             .is_some_and(|v| v > *current);
-        if newest.as_ref() != Some(path) && !partial_newer && !kept_signature && !failed_newer {
+        if newest.as_ref() != Some(path)
+            && !partial_newer
+            && !kept_signature
+            && !kept_prerelease
+            && !failed_newer
+        {
             let _ = std::fs::remove_file(path);
         }
     }
@@ -2084,6 +2204,120 @@ mod tests {
         assert!(pick("not json", Channel::Stable, &current).is_none());
     }
 
+    /// A plain-numbered release GitHub marks as a pre-release (Tetra's test releases:
+    /// `v0.4.0` with no suffix) is not offered on the stable channel; the newest stable
+    /// release below it is. RC and nightly still get it.
+    #[test]
+    fn a_plain_numbered_prerelease_is_not_offered_on_stable() {
+        let assets = |version: &str| {
+            format!(
+                r#"[{{"name":"Tetra.exe","browser_download_url":"https://github.com/{version}","size":1}},
+                    {{"name":"Tetra.exe.sha256","browser_download_url":"https://github.com/{version}.sha256"}},
+                    {{"name":"Tetra.exe.minisig","browser_download_url":"https://github.com/{version}.minisig"}}]"#
+            )
+        };
+        let json = format!(
+            r#"[
+              {{"tag_name":"v0.4.0","draft":false,"prerelease":true,"body":"","html_url":"p4","assets":{}}},
+              {{"tag_name":"v0.3.1","draft":false,"prerelease":false,"body":"","html_url":"p3","assets":{}}}
+            ]"#,
+            assets("0.4.0"),
+            assets("0.3.1")
+        );
+        let current = v("0.2.8");
+        let stable = pick_for(&json, Channel::Stable, &current, ".exe").unwrap();
+        assert_eq!(stable.version, "0.3.1");
+        assert!(!stable.prerelease);
+        assert!(visible_on(&stable, Channel::Stable));
+        // Already on the newest stable: the pre-release above it is not an update.
+        assert!(pick_for(&json, Channel::Stable, &v("0.3.1"), ".exe").is_none());
+        for channel in [Channel::Rc, Channel::Nightly] {
+            let found = pick_for(&json, channel, &current, ".exe").unwrap();
+            assert_eq!(found.version, "0.4.0");
+            assert!(found.prerelease);
+            // Switching back to stable drops it again.
+            assert!(!visible_on(&found, Channel::Stable));
+            assert!(visible_on(&found, channel));
+        }
+    }
+
+    /// The feed doesn't mark pre-releases: the stable channel takes only the tag
+    /// `releases/latest` named, even when a newer plain-numbered entry sits above it.
+    #[test]
+    fn the_feed_offers_stable_only_the_confirmed_tag() {
+        let entry = |tag: &str| {
+            format!(
+                "<entry>\n<link rel=\"alternate\" type=\"text/html\" \
+                 href=\"https://github.com/o/r/releases/tag/{tag}\"/>\n\
+                 <content type=\"html\">notes</content>\n</entry>\n"
+            )
+        };
+        let feed = format!(
+            "<feed>\n{}{}{}</feed>",
+            entry("v0.4.0"),
+            entry("v0.3.1"),
+            entry("v0.2.8")
+        );
+        let current = v("0.2.8");
+        let stable = pick_from_feed_for(
+            &feed,
+            "o/r",
+            Channel::Stable,
+            &current,
+            ".exe",
+            Some("v0.3.1"),
+        )
+        .unwrap();
+        assert_eq!(stable.version, "0.3.1");
+        assert!(!stable.prerelease);
+        // The confirmed tag is the one already running: nothing newer on stable, even
+        // though the feed's newest entry is a plain number above it.
+        assert!(
+            pick_from_feed_for(
+                &feed,
+                "o/r",
+                Channel::Stable,
+                &v("0.3.1"),
+                ".exe",
+                Some("v0.3.1")
+            )
+            .is_none()
+        );
+        // RC takes the newest entry, marked as a pre-release until a check that can
+        // tell (the API) says otherwise, so switching to stable drops it.
+        let rc = pick_from_feed_for(&feed, "o/r", Channel::Rc, &current, ".exe", None).unwrap();
+        assert_eq!(rc.version, "0.4.0");
+        assert!(rc.prerelease);
+        assert!(!visible_on(&rc, Channel::Stable));
+    }
+
+    /// `releases/latest` names the newest stable tag in its canonical address (and
+    /// `og:url`); a page without either, or for another repository, says nothing.
+    #[test]
+    fn the_latest_page_names_the_stable_tag() {
+        let canonical =
+            r#"<link rel="canonical" href="https://github.com/o/r/releases/tag/v0.3.1">"#;
+        assert_eq!(
+            latest_stable_tag(canonical, "o/r").as_deref(),
+            Some("v0.3.1")
+        );
+        let og = r#"<meta property="og:url" content="https://github.com/o/r/releases/tag/v0.3.1">"#;
+        assert_eq!(latest_stable_tag(og, "o/r").as_deref(), Some("v0.3.1"));
+        let reversed =
+            r#"<link href="https://github.com/o/r/releases/tag/v0.3.1" rel="canonical">"#;
+        assert_eq!(
+            latest_stable_tag(reversed, "o/r").as_deref(),
+            Some("v0.3.1")
+        );
+        // A link to another release in the body is not the canonical address.
+        let body = r#"<a href="https://github.com/o/r/releases/tag/v0.4.0">newer</a>"#;
+        assert_eq!(latest_stable_tag(body, "o/r"), None);
+        assert_eq!(latest_stable_tag(canonical, "other/r"), None);
+        assert_eq!(latest_stable_tag("<html>no tag here</html>", "o/r"), None);
+        let junk = r#"<link rel="canonical" href="https://github.com/o/r/releases/tag/nightly">"#;
+        assert_eq!(latest_stable_tag(junk, "o/r"), None);
+    }
+
     /// The exe this fork uploads, and a newer release that published a checksum but no
     /// signature: not offered, rather than downloaded and then refused.
     #[test]
@@ -2139,8 +2373,11 @@ mod tests {
             entry("nightly-junk", "")
         );
         let current = v("0.6.0");
+        let pick = |feed: &str, channel, current: &Version, suffix, tag| {
+            pick_from_feed_for(feed, "o/r", channel, current, suffix, tag)
+        };
 
-        let stable = pick_from_feed_for(&feed, "o/r", Channel::Stable, &current, ".exe").unwrap();
+        let stable = pick(&feed, Channel::Stable, &current, ".exe", Some("v0.6.1")).unwrap();
         assert_eq!(stable.version, "0.6.1");
         assert_eq!(stable.exe_name, "Tetra.exe");
         assert_eq!(
@@ -2157,8 +2394,7 @@ mod tests {
             "### Fixes\n\n- Updates work behind a shared address (#183)\n- Tom & Jerry <3\n"
         );
 
-        let rc =
-            pick_from_feed_for(&feed, "o/r", Channel::Rc, &current, "-arm64-setup.exe").unwrap();
+        let rc = pick(&feed, Channel::Rc, &current, "-arm64-setup.exe", None).unwrap();
         assert_eq!(rc.version, "0.6.2-rc.1");
         assert_eq!(
             rc.exe_url,
@@ -2176,8 +2412,8 @@ mod tests {
             ),
             entry("v0.6.1", notes),
         );
-        assert!(pick_from_feed_for(&feed, "o/r", Channel::Stable, &current, linux).is_none());
-        let tarball = pick_from_feed_for(&feed, "o/r", Channel::Rc, &current, linux).unwrap();
+        assert!(pick(&feed, Channel::Stable, &current, linux, Some("v0.6.1")).is_none());
+        let tarball = pick(&feed, Channel::Rc, &current, linux, None).unwrap();
         assert_eq!(
             (tarball.exe_name.as_str(), tarball.sig_url.as_str()),
             (
@@ -2185,14 +2421,15 @@ mod tests {
                 "https://github.com/o/r/releases/download/v0.6.2-rc.1/tetra-0.6.2-rc.1-linux-x86_64.tar.gz.minisig"
             )
         );
-        assert!(pick_from_feed_for(&feed, "o/r", Channel::Stable, &v("0.6.1"), ".exe").is_none());
-        assert!(pick_from_feed_for("<html>", "o/r", Channel::Stable, &current, ".exe").is_none());
+        assert!(pick(&feed, Channel::Stable, &v("0.6.1"), ".exe", Some("v0.6.1")).is_none());
+        assert!(pick("<html>", Channel::Stable, &current, ".exe", None).is_none());
     }
 
     #[test]
     fn changing_the_channel_rechecks_unless_a_download_holds_on() {
         let release = Release {
             version: "0.4.0-rc.1".into(),
+            prerelease: true,
             exe_url: String::new(),
             exe_name: String::new(),
             size: 0,
@@ -2262,9 +2499,24 @@ mod tests {
             (v("0.5.2"), Channel::Stable),
         ] {
             let api = pick_for(&json, channel, &current, "-setup.exe").unwrap();
-            let from_feed =
-                pick_from_feed_for(&feed, "Koimsurai/Arke", channel, &current, "-setup.exe")
-                    .unwrap();
+            // The stable channel's feed pick needs the confirmed stable tag, as in `check`.
+            let stable_tag = (channel == Channel::Stable).then(|| {
+                let page = crate::platform::http::get_text(
+                    "https://github.com/Koimsurai/Arke/releases/latest",
+                    &[],
+                )
+                .unwrap();
+                latest_stable_tag(&page, "Koimsurai/Arke").unwrap()
+            });
+            let from_feed = pick_from_feed_for(
+                &feed,
+                "Koimsurai/Arke",
+                channel,
+                &current,
+                "-setup.exe",
+                stable_tag.as_deref(),
+            )
+            .unwrap();
             assert_eq!(
                 (&from_feed.version, &from_feed.exe_url, &from_feed.sha_url),
                 (&api.version, &api.exe_url, &api.sha_url),
@@ -2273,12 +2525,19 @@ mod tests {
             assert!(!from_feed.notes.is_empty());
         }
         assert!(pick(&json, Channel::Stable, &v("0.3.0")).is_none_or(|r| !r.version.contains('-')));
+        let page = crate::platform::http::get_text(
+            "https://github.com/Koimsurai/Arke/releases/latest",
+            &[],
+        )
+        .unwrap();
+        let stable_tag = latest_stable_tag(&page, "Koimsurai/Arke").unwrap();
         let latest = pick_from_feed_for(
             &feed,
             "Koimsurai/Arke",
             Channel::Stable,
             &v("0.5.2"),
             ".exe",
+            Some(&stable_tag),
         )
         .unwrap();
         let sha = crate::platform::http::get_text(latest.sha_url.as_deref().unwrap(), &[]).unwrap();
@@ -2691,7 +2950,9 @@ mod tests {
             "tetra-0.5.0.exe",
             "tetra-0.6.0.exe",
             "tetra-0.6.0.exe.minisig",
+            "tetra-0.6.0.exe.prerelease",
             "tetra-0.5.0.exe.minisig",
+            "tetra-0.5.0.exe.prerelease",
             "tetra-0.7.0.part",
             "tetra-0.2.0.part",
             "tetra-0.6.0-setup.exe",
@@ -2715,9 +2976,11 @@ mod tests {
                 "tetra-0.6.0.exe",
                 "tetra-0.6.0.exe.failed",
                 "tetra-0.6.0.exe.minisig",
+                "tetra-0.6.0.exe.prerelease",
                 "tetra-0.7.0.part"
             ]
         );
+        assert!(downloaded_prerelease(&dir.join("tetra-0.6.0.exe")));
         assert_eq!(keep_pending(&dir, &v("0.7.0"), ".exe"), None, "all went in");
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
         // The same for Linux's tarballs.
