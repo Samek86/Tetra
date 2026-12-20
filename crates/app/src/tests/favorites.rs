@@ -283,6 +283,7 @@ fn ctrl_d_new_group_does_not_add_the_default_folders(cx: &mut TestAppContext) {
 /// A folder chip takes what is let go on its middle into the folder, as a favorite in
 /// the sidebar does; it does not add it to the favorites.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn dropping_on_a_folder_chip_goes_into_the_folder(cx: &mut TestAppContext) {
     let (ws, shell, cx) = window_with_shell(cx);
     set_bookmarks(
@@ -306,6 +307,7 @@ fn dropping_on_a_folder_chip_goes_into_the_folder(cx: &mut TestAppContext) {
 /// Only a folder chip's edges add the dragged folder to the favorites, beside it:
 /// the left edge before it, the right edge after it. Nothing is moved.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn dropping_on_a_folder_chips_edges_adds_beside_it(cx: &mut TestAppContext) {
     let (ws, shell, cx) = window_with_shell(cx);
     set_bookmarks(
@@ -334,6 +336,7 @@ fn dropping_on_a_folder_chips_edges_adds_beside_it(cx: &mut TestAppContext) {
 
 /// A group chip still takes a dropped folder into the group, middle and all.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn dropping_on_a_group_chip_adds_to_the_group(cx: &mut TestAppContext) {
     let (ws, shell, cx) = window_with_shell(cx);
     set_bookmarks(cx, vec![crate::bookmarks::Bookmark::group("Work")]);
@@ -348,6 +351,7 @@ fn dropping_on_a_group_chip_adds_to_the_group(cx: &mut TestAppContext) {
 
 /// The Quick access chip still pins a dropped folder there.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn dropping_on_the_quick_access_chip_pins_there(cx: &mut TestAppContext) {
     let (ws, shell, cx) = window_with_shell(cx);
     let chip = cx.debug_bounds("bookmark-qa").unwrap();
@@ -360,6 +364,7 @@ fn dropping_on_the_quick_access_chip_pins_there(cx: &mut TestAppContext) {
 /// The side tree follows the same policy: a folder row's middle takes files into it,
 /// its top and bottom edges add the dragged folder beside it.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn dropping_on_a_tree_folder_row_follows_the_same_policy(cx: &mut TestAppContext) {
     let (ws, shell, cx) = window_with_shell(cx);
     set_bookmarks(

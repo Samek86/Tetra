@@ -715,6 +715,14 @@ fn a_changed_archive_is_listed_again(cx: &mut TestAppContext) {
 fn tabs_panes_and_windows(cx: &mut TestAppContext) {
     let world = World::new();
     let (ws, view, cx) = world.window(cx, r"C:\t");
+    // One window is the default now (Ctrl+N makes a tab there); this is about the
+    // window Ctrl+N opens when several are allowed.
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(|st| st.single_window = false, cx);
+        });
+    });
+    cx.run_until_parked();
     for root in ROOTS {
         go(&view, cx, root);
         let photos = PathBuf::from(format!("{root}/photos"));
@@ -840,8 +848,6 @@ fn the_menus_offer_only_what_works(cx: &mut TestAppContext) {
         C::OpenTerminal,
         C::RevealInExplorer,
         C::OpenInNewWindow,
-        C::ChooseApp,
-        C::Properties,
         C::SetBackground,
     ];
     let world = World::new();

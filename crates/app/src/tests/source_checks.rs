@@ -153,6 +153,7 @@ fn ui_text_comes_from_locales() {
         "remote/rsa_key.rs",
         "remote/live_tests.rs",
         "remote/testing_dav.rs",
+        "remote/testing_ftp.rs",
         "indexd/client.rs",
         "indexd/mft.rs",
         "indexd/proto.rs",
@@ -2530,7 +2531,7 @@ const ASKS_FOR_A_SERVER: &[(&str, usize, &str)] = &[
     ),
     (
         "app/net_dialog.rs",
-        4,
+        5,
         "the dialog a server is added and signed in with",
     ),
     (

@@ -1347,9 +1347,9 @@ fn a_pinned_tab_is_saved_when_last_tabs_is_off(cx: &mut TestAppContext) {
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_file_that_opens_with_arke_is_shown_not_handed_back(cx: &mut TestAppContext) {
     let fs = fake_fs();
-    fs.insert_dir(r"C:\dl", vec![file("w.7z", 1), file("n.txt", 1)]);
+    fs.insert_dir(r"C:\dl", vec![file("w.bin", 1), file("n.txt", 1)]);
     let shell = Arc::new(FakeShell::default());
-    shell.arke_types.lock().push("7z".to_owned());
+    shell.arke_types.lock().push("bin".to_owned());
     let (ws, vcx) = setup_workspace(cx, Arc::clone(&fs), r"C:\a");
     let first = ws.update(vcx, |ws, _| ws.active_view().clone());
     wait_until(vcx, &first, "a", loaded(r"C:\a"));
@@ -1366,12 +1366,12 @@ fn a_file_that_opens_with_arke_is_shown_not_handed_back(cx: &mut TestAppContext)
     };
 
     let before = window_ids(cx);
-    let window = opened_window(cx, &before, |cx| open(cx, r"C:\dl\w.7z"));
+    let window = opened_window(cx, &before, |cx| open(cx, r"C:\dl\w.bin"));
     let view = loaded_view(cx, window, r"C:\dl");
     until(cx, "the file selected, with a note", |cx| {
         cx.update(|cx| {
             let v = view.read(cx);
-            selected_names(v) == ["w.7z"] && v.error.is_some()
+            selected_names(v) == ["w.bin"] && v.error.is_some()
         })
     });
     assert!(shell.opened.lock().is_empty(), "not handed back to Windows");
