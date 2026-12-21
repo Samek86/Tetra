@@ -40,3 +40,5 @@ jobs:
           path: _site
       - id: deployment
         uses: actions/deploy-pages@v4
+
+# Redeploy after enabling Pages (2026-12-21).
