@@ -50,7 +50,7 @@ pub(crate) use arke_platform::windows::{
     os_string_from_wide, raw_command_line, read_reg_dword, read_reg_string, reg_subkeys,
     run_elevated, set_dark_frame, shutting_down, snap_to_default_button, supports_mica,
     system_accent, system_display_locale, text_locale, ui_locale, user_locale_name,
-    webdav_transport, windows_front_to_back, windows_version,
+    webdav_transport, wheel_lines_per_notch, windows_front_to_back, windows_version,
 };
 pub(crate) use arke_platform::windows::{
     admin_writable, app_id, bitlocker, cloud, devnotify, dragimage, e_hook, eject, elevation,
