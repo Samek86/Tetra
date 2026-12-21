@@ -56,13 +56,15 @@ impl RenameWindow {
         items: Vec<Source>,
         existing: HashSet<String>,
         today: i64,
+        preset: Option<&str>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         crate::workspace::apply_theme(window, cx);
         let focus = cx.focus_handle();
-        let template = cx.new(|cx| TextInput::new("{name}", cx).key_stop());
-        template.update(cx, |input, cx| input.set_text("{name}", cx));
+        let start = preset.unwrap_or("{name}");
+        let template = cx.new(|cx| TextInput::new(start, cx).key_stop());
+        template.update(cx, |input, cx| input.set_text(start, cx));
         let find = cx.new(|cx| TextInput::new(t!("rename.find").into_owned(), cx).key_stop());
         let replace = cx.new(|cx| TextInput::new(t!("rename.replace").into_owned(), cx).key_stop());
         let start = cx.new(|cx| TextInput::new("1", cx).key_stop());
@@ -115,8 +117,13 @@ impl RenameWindow {
         items: Vec<Source>,
         existing: HashSet<String>,
         today: i64,
+        preset: Option<&str>,
         cx: &mut Context<Self>,
     ) {
+        if let Some(preset) = preset {
+            self.template
+                .update(cx, |input, cx| input.set_text(preset, cx));
+        }
         self.dir = dir;
         self.items = items;
         self.existing = existing;
