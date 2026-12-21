@@ -56,7 +56,7 @@ used. Feedback in [issues](https://github.com/Samek86/Tetra/issues) is welcome.
   everything back.
 - The sidebar can be made wider by dragging its edge and collapses to a column of icons (Ctrl+B),
   which can open over the content when you rest the pointer on it (off by default). Its sections
-  collapse with a click on their heading, and the folder tree follows the folder you're in (also when it is a favorite, which stays the marked row).
+  collapse with a click on their heading, and the folder tree follows the folder you're in (also when it is a favorite, which stays the marked row, or on a mapped drive under Network).
 - Light, dark and dark gray themes, accent colors, and a background tint or image.
 - Interface scale from 80% to 150%, on top of Windows' own scale.
 - A command palette (Ctrl+Shift+P) for every command, and shortcuts you can change.

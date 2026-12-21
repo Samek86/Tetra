@@ -418,7 +418,7 @@ impl Sidebar {
     ) -> Option<Vec<PathBuf>> {
         // Followed again when the roots change too: places load after the first frame, and a
         // share is remembered as it is opened.
-        let key = (here.clone(), root_count(places, roots, mapped));
+        let key = (here.clone(), root_count(places, roots));
         if self.followed.as_ref() == Some(&key) {
             return None;
         }
@@ -1329,10 +1329,11 @@ fn place_hidden(path: &Path, cx: &App) -> bool {
     SettingsStore::try_global(cx).is_some_and(|s| s.read(cx).settings.is_place_hidden(path))
 }
 
-/// How many roots the tree follows from: This PC's places (mapped drives among them when
-/// Network is hidden) and the Network roots.
-fn root_count(places: &[Place], roots: &[PathBuf], mapped: bool) -> usize {
-    places.iter().filter(|p| in_this_pc(p.kind, mapped)).count() + roots.len()
+/// How many roots the tree follows from: This PC's places, the mapped drives wherever they
+/// are listed (under Network too, #1830), and the Network roots. Counting the mapped drives
+/// either way makes the tree follow again once they have loaded.
+fn root_count(places: &[Place], roots: &[PathBuf]) -> usize {
+    places.iter().filter(|p| in_this_pc(p.kind, true)).count() + roots.len()
 }
 
 /// The Network section's rows beyond the mapped drives: recently opened shares (stored newest
@@ -1919,8 +1920,7 @@ impl Sidebar {
             return;
         };
         let settings = &SettingsStore::global(cx).read(cx).settings;
-        let mapped = settings.is_hidden(SidebarSection::Network);
-        let count = root_count(places, &network_roots(settings, places), mapped);
+        let count = root_count(places, &network_roots(settings, places));
         let followed = self
             .followed
             .as_ref()
@@ -1948,8 +1948,7 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) {
         let settings = &SettingsStore::global(cx).read(cx).settings;
-        let mapped = settings.is_hidden(SidebarSection::Network);
-        let count = root_count(places, &network_roots(settings, places), mapped);
+        let count = root_count(places, &network_roots(settings, places));
         let followed = self
             .followed
             .as_ref()
@@ -2250,6 +2249,9 @@ mod tests {
             paths(follow_chain(&places, &roots, Path::new(r"Z:\docs\a"), true)),
             (vec![r"Z:\".into(), r"Z:\docs".into()], false)
         );
+        // The mapped drive counts as a root wherever it is listed, so the tree follows again
+        // once it has loaded (#1830): C:, the profile and Z:, plus the Network root.
+        assert_eq!(root_count(&places, &roots), 4);
         // A share from the Network list, and one no root lists (removed, or reached another
         // way): its own share is the root, so a file server is followed like a local disk.
         assert_eq!(
