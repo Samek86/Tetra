@@ -370,7 +370,26 @@ pub(crate) fn restore_folder_handler() -> Result<(), RestoreError> {
     Ok(())
 }
 
-/// Whether folders or Win+E are registered to this exe (and not to another copy of Arke).
+/// The program `exe` is gone and an update couldn't put any version back (#2169): when folders are
+/// this exe's, File Explorer opens them again, or each one would fail with "Class not
+/// registered". Only the per-user registration, the way turning the setting off undoes it; the
+/// setting stays on, so the Tetra installed again registers itself again. Another copy's
+/// registration stays.
+pub(crate) fn give_back_for_missing(exe: &Path) {
+    let Some(handler) = Handler::real() else {
+        return;
+    };
+    if handler.exe.as_path() != exe || !folder_handler::handled_by(&*handler.registry, exe) {
+        return;
+    }
+    log::warn!(
+        "folder handler: {} is gone, File Explorer opens folders again",
+        exe.display()
+    );
+    handler.restore();
+}
+
+/// Whether folders or Win+E are registered to this exe (and not to another copy of Tetra).
 pub(crate) fn handled_by_this_exe() -> bool {
     Handler::real().is_some_and(|h| folder_handler::handled_by(&*h.registry, &h.exe))
 }
@@ -403,7 +422,7 @@ mod tests {
         assert!(!allowed_here(|n| n == "ARKE_NO_FOLDER_HANDLER"));
     }
 
-    /// `--restore-explorer` from another copy of Arke (a portable one) undoes what a deleted copy
+    /// `--restore-explorer` from another copy of Tetra (a portable one) undoes what a deleted copy
     /// registered, by that copy's backup, and turns its setting off so it doesn't come back.
     #[test]
     fn another_copy_restores_by_the_backup_and_settings_it_finds() {
