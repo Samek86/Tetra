@@ -78,7 +78,10 @@ mod tests {
                 let rest = &html[i + 5..];
                 &rest[..rest.find('"').unwrap()]
             }) {
-                if src.ends_with(".jpg") {
+                if std::path::Path::new(src)
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("jpg"))
+                {
                     let path = dir.join(src);
                     assert!(
                         path.metadata().is_ok_and(|m| m.len() > 0),

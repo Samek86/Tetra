@@ -102,4 +102,16 @@ extend-exclude = [
   "CHANGELOG.pt-BR.md",
   "CHANGELOG.ru.md",
   ".changeset",
+  # The help translations are prose in other languages (the English text is
+  # checked in docs/help/en/index.html itself).
+  "docs/help/ja",
+  "docs/help/ko",
+  "docs/help/zh-tw",
+  "docs/help/zh-cn",
+  "docs/help/de",
+  "docs/help/es",
+  "docs/help/pt-br",
+  "docs/help/ru",
+  "docs/help/fr",
+  "docs/help/th",
 ]
