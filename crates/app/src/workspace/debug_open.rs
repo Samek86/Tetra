@@ -237,7 +237,9 @@ impl Workspace {
         cx: &mut Context<Self>,
         apply: impl FnOnce(&mut Explorer, &mut Window, &mut Context<Explorer>),
     ) {
-        let view = self.active_view().downgrade();
+        // A weak handle cannot find this pane's window (it is not the window root); the
+        // strong handle updates within this workspace's visual context instead.
+        let view = self.active_view().clone();
         if view.update_in(cx, apply).is_err() {
             log::info!("debug open: the folder pane is gone");
         }
