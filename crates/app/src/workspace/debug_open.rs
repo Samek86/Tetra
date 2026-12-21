@@ -83,9 +83,17 @@ pub(super) fn schedule(window: &mut Window, cx: &mut Context<Workspace>) {
     if let Some(name) = raw.as_deref() {
         log::info!("debug open: {name}");
     }
-    cx.defer_in(window, move |this, window, cx| {
-        this.open_capture(target, query, window, cx);
-    });
+    // Startup navigation (a path argument, session restore) can replace the first pane after
+    // the constructor; wait for it to settle so the hook acts on the pane the user would see.
+    cx.spawn_in(window, async move |this, cx| {
+        cx.background_executor()
+            .timer(Duration::from_millis(1500))
+            .await;
+        let _ = this.update_in(cx, move |this, window, cx| {
+            this.open_capture(target, query, window, cx);
+        });
+    })
+    .detach();
 }
 
 impl Workspace {
