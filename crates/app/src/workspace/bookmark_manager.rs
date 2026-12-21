@@ -481,7 +481,7 @@ impl BookmarkManager {
         let path = row.path_buf.clone();
         let file = row.file;
         ws.update(cx, |this, cx| {
-            this.open_saved(path, file, new_tab, window, cx);
+            this.open_saved(path, file, new_tab, true, window, cx);
         });
     }
 
