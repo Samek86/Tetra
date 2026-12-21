@@ -69,8 +69,13 @@ fn saved(cx: &mut VisualTestContext) -> ColumnViewWidths {
 /// The middle of the parent column's divider (on its right border).
 fn parent_divider(view: &Entity<Explorer>, cx: &mut VisualTestContext) -> Point<Pixels> {
     let list = view.update(cx, |v, _| v.list_bounds_for_test());
-    let parent = crate::prefs::view_column_width(ViewColumn::Parent).unwrap_or(px(240.));
-    point(list.left() + parent, list.top() + px(200.))
+    point(parent_column(cx).right(), list.top() + px(200.))
+}
+
+/// Where the parent's column is drawn (the column view's left column).
+fn parent_column(cx: &mut VisualTestContext) -> gpui::Bounds<Pixels> {
+    redraw(cx);
+    cx.debug_bounds("parent-column").expect("the parent column")
 }
 
 /// The preview's edge, which is the current column's divider: where the list ends, 3 px in.
@@ -127,8 +132,13 @@ fn text_w(name: &str) -> Pixels {
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn dragging_the_parent_divider_sizes_and_saves_it(cx: &mut TestAppContext) {
     let (view, cx) = open_columns(cx, vec![file("x.txt", 1), file("y.txt", 1)]);
+    let before = parent_column(cx);
     let grab = parent_divider(&view, cx);
     drag_by(cx, grab, px(100.));
+    assert!(
+        (parent_column(cx).left() - before.left()).abs() < px(0.5),
+        "its left edge stays while the divider moves"
+    );
     assert_eq!(
         crate::prefs::view_column_width(ViewColumn::Parent),
         Some(px(340.)),
@@ -146,7 +156,7 @@ fn dragging_the_parent_divider_sizes_and_saves_it(cx: &mut TestAppContext) {
     // A row starts just right of the divider and still takes the click.
     let (list, row) = view.update(cx, |v, _| (v.list_bounds_for_test(), v.row_height()));
     let first_row = point(
-        list.left() + px(340.) + crate::theme::list_inset() + px(8.),
+        parent_column(cx).right() + crate::theme::list_inset() + px(8.),
         list.top() + crate::theme::s_4() + row / 2.,
     );
     cx.simulate_click(first_row, Modifiers::none());
@@ -379,9 +389,8 @@ fn drop_columns_fs(
 /// Centre of the current column's first row (`x.txt`).
 fn x_txt_row(view: &Entity<Explorer>, cx: &mut VisualTestContext) -> Point<Pixels> {
     let (list, row) = view.update(cx, |v, _| (v.list_bounds_for_test(), v.row_height()));
-    let parent = crate::prefs::view_column_width(ViewColumn::Parent).unwrap_or(px(240.));
     point(
-        list.left() + parent + px(60.),
+        parent_column(cx).right() + px(60.),
         list.top() + px(4.) + row * 0.5,
     )
 }
@@ -994,13 +1003,9 @@ fn the_column_view_selects_with_a_marquee(cx: &mut TestAppContext) {
     );
     let none = Modifiers::none();
     let (list, row) = view.update(cx, |v, _| (v.list_bounds_for_test(), v.row_height()));
-    let parent = cx
-        .debug_bounds("parent-column")
-        .expect("the parent column")
-        .size
-        .width;
+    let parent = parent_column(cx);
     let top = list.top() + crate::theme::s_4();
-    let x = list.left() + parent + px(120.);
+    let x = parent.right() + px(120.);
     // From empty space below the four rows up to the middle of the second one: rows 2 to 4.
     let start = point(x, top + row * 6.5);
     let end = point(x + px(30.), top + row * 1.5);
@@ -1016,7 +1021,7 @@ fn the_column_view_selects_with_a_marquee(cx: &mut TestAppContext) {
     cx.simulate_mouse_up(across, MouseButton::Left, none);
     assert_eq!(view.update(cx, |v, _| selected_names(v)).len(), 4);
     // A press in the parent column's empty space starts no marquee and clears nothing.
-    let in_parent = point(list.left() + px(20.), top + row * 6.5);
+    let in_parent = point(parent.left() + px(20.), top + row * 6.5);
     cx.simulate_mouse_down(in_parent, MouseButton::Left, none);
     assert!(!view.update(cx, |v, _| v.marquee_started_for_test()));
     cx.simulate_mouse_up(in_parent, MouseButton::Left, none);

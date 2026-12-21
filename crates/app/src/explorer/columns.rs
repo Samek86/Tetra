@@ -678,6 +678,20 @@ impl Explorer {
             .parent_w
     }
 
+    /// Where the current column starts, from the list's left edge.
+    ///
+    /// Arke keeps as many levels above the parent as fit whole ([`layout::levels_beside`],
+    /// #1836). Tetra's column view is the parent, the current folder and the preview, so that
+    /// count is zero and this is the parent column's width.
+    pub(super) fn current_column_left(&self) -> Pixels {
+        let step = self.parent_column_drawn();
+        let input = self.fit_input(self.measured.paper_width, self.measured.screen.0.width);
+        let want = layout::current_column_want(&input);
+        let view_w = self.measured.pane_width - layout::paper_margin();
+        let beside = layout::levels_beside(view_w, step, want, 0);
+        step + step * beside as f32
+    }
+
     /// How wide `col` is drawn (the current column: what the parent left of the list at the last
     /// paint, so also while it fills the room).
     pub(super) fn view_column_shown_width(&self, col: ViewColumn) -> Pixels {

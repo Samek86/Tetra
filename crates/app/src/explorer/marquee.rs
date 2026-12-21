@@ -70,12 +70,12 @@ impl Explorer {
         self.model.is_some() && self.renaming.is_none()
     }
 
-    /// Where the rows start: the list's corner, and in the column view the current column's (right
-    /// of the parent column, under its top padding).
+    /// Where the rows start: the list's corner, and in the column view the current column's left
+    /// edge, under its top padding.
     fn marquee_origin(&self) -> Point<Pixels> {
         let origin = self.list_bounds.get().origin;
         if self.columns_active() {
-            origin + point(self.parent_column_drawn(), theme::s_4())
+            origin + point(self.current_column_left(), theme::s_4())
         } else {
             origin
         }
