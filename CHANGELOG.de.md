@@ -2,6 +2,56 @@
 
 Wird von `cargo xtask version` aus den Dateien in `.changeset/` erzeugt. Die englische Fassung ist [CHANGELOG.md](CHANGELOG.md).
 
+## 0.4.1 (2026-12-21)
+
+### Fehlerbehebungen
+
+- OneDrive-Dateien auf „Immer auf diesem Gerät behalten“ zu setzen (oder Speicherplatz freizugeben) aktualisiert ihre Cloud-Markierung in der Liste jetzt ohne F5
+- Mehrere Dateien aus verschiedenen Ordnern auf einmal zu öffnen, etwa Suchergebnisse, übergibt sie jetzt gemeinsam an ihr Programm, sodass ein Player sie als eine Wiedergabeliste erhält statt nacheinander (#1979)
+- „Senden an“-Einträge wie „Bluetooth-Gerät“, „E-Mail-Empfänger“ und eigene Verknüpfungen von Apps tun jetzt ihre Arbeit, statt nichts zu tun (#1877)
+- Zehntausende Dateien zu löschen, zu verschieben oder zu kopieren lässt Tetra am Ende nicht mehr für Sekunden einfrieren (8 s bei 20.000 Dateien), und der Vorgang selbst endet früher
+- Ein WebDAV-Server hinter einem Reverse Proxy listet seinen eigenen Ordner nicht mehr als Eintrag in sich selbst, ein Server, der eine Anfrage ablehnt, sagt nicht mehr „ein Eintrag mit demselben Namen existiert“, und das Protokoll zeigt den Benutzernamen in der Adresse eines Ortes nicht mehr (#1991)
+- Gelöschte Dateien erscheinen jetzt sofort in einem geöffneten Papierkorb-Tab, auch während er noch lädt (#1881)
+- Der Fortschrittsbalken eines endgültigen Löschens läuft jetzt bis zum Ende weiter, statt mitten in einem großen Ordner stehen zu bleiben
+- FTP-Server, die keine Anmeldung brauchen und die Verbindung mit „230 Ready!“ begrüßen, verbinden sich jetzt, statt mit einem Serverfehler zu scheitern (#2071)
+- Eine neue Datei auf einen FTP-Server zu kopieren, der über nicht vorhandene Namen seltsam antwortet, scheitert nicht mehr mit „ein Eintrag mit diesem Namen ist inzwischen erschienen“ (#2074)
+- Ordner auf einem WebDAV-Server, der eine Ordneradresse ohne abschließenden Schrägstrich mit einer Umleitung beantwortet, können wieder geöffnet, verschoben und gelöscht werden (#2094)
+- Ein aus einem virtuellen Laufwerksprogramm ausgeworfenes Datenträgerabbild hinterlässt seinen Laufwerksbuchstaben nicht mehr in der Seitenleiste und auf Home (#2111)
+- Wenn Win+E den Datei-Explorer öffnet, weil ein als Administrator laufendes Programm, etwa ein Spiel, im Vordergrund ist, sagt der Problembericht das jetzt (#1915)
+- Dateien, die über ein Tastatur-und-Maus-Freigabewerkzeug von einem anderen Computer eingefügt werden, sagen dem Werkzeug jetzt wie der Datei-Explorer, dass sie eingefügt wurden, und Abbrechen stoppt ein Einfügen, das noch auf das Werkzeug wartet (#1705)
+- Desktop, Downloads und die anderen Benutzerordner, die Sie auf ein anderes Laufwerk verschoben haben, behalten ihre Namen und Symbole in der Liste, der Pfadleiste und den Tabtiteln (#1820)
+- Archiv-Eintragsnamen mit Zeilenumbrüchen oder anderen Steuerzeichen werden in der Vorschau in einer Zeile gezeigt, statt das Layout zu brechen
+- Die Fenster für Dateikorb und Ordnerüberwachung öffnen sich jetzt zentriert auf dem Monitor, auf dem Tetra angezeigt wird
+- In Tetra kopierte Dateien lassen andere Programme nicht mehr auf die Zwischenablage warten, nachdem Tetras Fenster geschlossen sind, was das Kopieren von Dateien aus einer Remotedesktop-Sitzung stoppen konnte
+- Strg+Ziehen eines Auswahlrechtecks kehrt nun wie im Explorer die Auswahl der erreichten Elemente um, statt sie nur hinzuzufügen
+- Ein nicht verbundenes Netzlaufwerk wird wieder aufgelistet, gleich welches Programm es bereitstellt (etwa ein SSHFS-Laufwerk), wie im Explorer, und Öffnen verbindet es wieder
+- Beim Auswerfen eines optischen Laufwerks heißt es nun, die Disc wurde ausgeworfen, statt "kann sicher entfernt werden"
+- Das Anzeigen einer exportierten Einstellungs-Sicherung öffnet ihren Ordner nun in einem neuen Tab (oder bringt den vorhandenen nach vorne) und lässt die Einstellungen offen
+- Das erneute Öffnen einer Ordnerverknüpfung von außerhalb von Tetra bringt nun den Tab nach vorne, der bereits zeigt, wohin sie führt, statt jedes Mal einen neuen Tab zu öffnen
+- Der Ordnerbaum folgt nun auch auf einem unter Netzwerk aufgeführten zugeordneten Laufwerk dem geöffneten Ordner, sobald das Laufwerk geladen ist
+- Bei aktivem Einfachklick verengt das Zeigen auf eine von mehreren ausgewählten Dateien die Auswahl nicht mehr auf diese eine, sodass alle gemeinsam gezogen werden können
+- Mit F1 oder über „Hilfe“ im Zahnradmenü öffnet sich die neue HTML-Hilfe mit Inhaltsverzeichnis und Bildschirmfotos
+- Das Kandidatenfenster der Eingabemethode erscheint in jedem Textfeld, auch im Umbenennen-Feld der Dateiliste, neben dem eingegebenen Text, und die Eingabemethode bleibt in einem Textfeld an, solange es die Tastatur hat
+- Die Suche auf dem ganzen Computer funktioniert auch mit einem älteren installierten Suchdienst weiter: Tetra und der Dienst einigen sich jetzt auf eine Protokollversion, statt bei Unterschieden die Verbindung zu trennen
+- Die Suche auf dem ganzen Computer bleibt nicht mehr bei „Aktualisierung läuft“, wenn ein Laufwerk zu lange braucht, um zu antworten, während seine Änderungen zu überwachen begonnen werden
+- Das Kopieren von Dateien, deren Pfad länger als 260 Zeichen ist, schlägt auf Laufwerken, auf denen Tetra nicht sein schnelles Kopieren verwendet, nicht mehr mit „Pfad zu lang“ fehl
+- "In neuem Tab öffnen" in einem Menü öffnet den Tab nun wie Strg+Klick hinter dem vorderen, statt zu ihm zu wechseln
+- In den Eigenschaften eines Ordners erreicht Tab jetzt den Balken „Wo der Platz hingeht“ und jeden der größten Ordner, und ein Screenreader liest sie vor
+- Löschen in der Schnellansicht geht nun immer zum nächsten Element weiter (am Ende zum vorherigen), statt zu schließen
+- Pinchen auf dem Touchpad zoomt Bilder in der Schnellansicht nun fließend statt in Stufen
+- In einem schmalen Fenster drängen die Spalten des Papierkorbs die Namensspalte nicht mehr weg; die Spalte des ursprünglichen Speicherorts bleibt verborgen, bis für beide Platz ist
+- Die oberen Ecken des Fensters lassen sich beim Ändern der Größe leichter greifen
+- Gespeicherte Suchen (`.search-ms`), etwa die im Ordner „Saved Searches“ von Phone Link, öffnen sich jetzt wie im Explorer, statt in Tetra nicht aufgelistet werden zu können
+- Zweimaliges schnelles Drücken der Zurück- oder Vorwärts-Seitentaste der Maus geht jetzt einmal pro Druck statt dreimal bei zwei Drücken
+- Die Größe eines Ordners auf dem Datenträger stimmt jetzt mit den Windows-Eigenschaften überein, für von Windows komprimierte Dateien (Compact OS) und für komprimierte Dateien, die aus der Dateitabelle des Laufwerks gezählt werden
+- Die Größe eines Ordners auf dem Datenträger in den Eigenschaften zählt komprimierte Dateien jetzt auch bei eingeschalteter Suche auf dem ganzen Computer als gespeichert: Die erste Antwort erscheint sofort und die Größe wird einen Moment später korrigiert, wenn sie abweicht
+- Der stabile Update-Kanal bietet keine Vorabversionen mehr an, auch wenn ihre Version kein Vorabversions-Suffix hat
+- Ein Update, das mittendrin fehlschlägt, etwa wenn ein Sicherheitsprogramm die neue Version entfernt, hinterlässt die Programmdatei von Tetra nicht mehr fehlend, was den Explorer jeden Ordner mit „Klasse nicht registriert“ beantworten ließ
+- Win+E, Ordner aus anderen Apps und ein erneuter Start von Tetra wechseln nicht mehr zu einem Tetra-Fenster auf einem anderen virtuellen Desktop: Sie verwenden ein Fenster auf dem aktuellen Desktop oder öffnen dort ein neues
+- Die Suche auf diesem Computer indiziert WebDAV-Laufwerke (etwa eine SharePoint-Bibliothek) nicht mehr von selbst, sodass sie nicht mehr getrennt werden; von Hand lassen sie sich weiterhin zur Suche hinzufügen
+- Beim Schließen eines Fensters werden seine Grafik, Touchpad-Gesten und Screenreader-Unterstützung freigegeben, solange das Fenster noch existiert, in der von Windows erwarteten Reihenfolge; das war vermutlich der Grund, warum Tetra nach dem Schließen seines letzten Fensters manchmal nicht reagierte, und falls es wieder geschieht, sagt das Protokoll, bei welchem Schritt
+- Strg+Mausrad- und Pinch-Zoom gehen nun zwischen Details und den Symbolgrößen über die Listenansicht, statt direkt zu kleinen Symbolen zu springen
+
 ## 0.4.0 (2026-12-20)
 
 ### Neue Funktionen

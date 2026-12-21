@@ -2,6 +2,56 @@
 
 Generado por `cargo xtask version` a partir de los archivos de `.changeset/`. La versión en inglés es [CHANGELOG.md](CHANGELOG.md).
 
+## 0.4.1 (2026-12-21)
+
+### Correcciones
+
+- Marcar archivos de OneDrive como «Mantener siempre en este dispositivo» (o liberar espacio) ahora actualiza su marca de nube en la lista sin pulsar F5
+- Abrir varios archivos de carpetas distintas a la vez, como resultados de búsqueda, ahora los entrega juntos a su programa, para que un reproductor los reciba como una sola lista en vez de uno tras otro (#1979)
+- Los elementos de «Enviar a», como «Dispositivo Bluetooth», «Destinatario de correo» y accesos directos propios de aplicaciones, ahora hacen su trabajo en vez de no hacer nada (#1877)
+- Eliminar, mover o copiar decenas de miles de archivos ya no congela Tetra durante segundos al terminar (8 s con 20 000 archivos), y la operación misma termina antes
+- Un servidor WebDAV tras un proxy inverso ya no lista su propia carpeta como un elemento dentro de sí misma, un servidor que rechaza una petición ya no dice «existe un elemento con el mismo nombre» y el registro ya no muestra el nombre de usuario en la dirección de una ubicación (#1991)
+- Los archivos que eliminas ahora aparecen de inmediato en una pestaña abierta de la Papelera de reciclaje, incluso mientras aún se está cargando (#1881)
+- La barra de progreso de una eliminación permanente ahora sigue avanzando hasta el final en vez de detenerse en medio de una carpeta grande
+- Los servidores FTP que no necesitan inicio de sesión y saludan la conexión con «230 Ready!» ahora se conectan en vez de fallar con un error del servidor (#2071)
+- Copiar un archivo nuevo a un servidor FTP que responde de forma extraña sobre nombres que no existen ya no falla con «un elemento con ese nombre apareció entretanto» (#2074)
+- Las carpetas en un servidor WebDAV que responde a una dirección de carpeta sin su barra final con una redirección se pueden abrir, mover y eliminar de nuevo (#2094)
+- Una imagen de disco expulsada desde un programa de unidad virtual ya no deja su letra de unidad en la barra lateral y en Inicio (#2111)
+- Cuando Win+E abre el Explorador de archivos porque un programa ejecutándose como administrador, como un juego, está al frente, el informe de problemas ahora lo dice (#1915)
+- Los archivos pegados desde otro equipo mediante una herramienta para compartir teclado y ratón ahora le dicen a la herramienta que se pegaron, como hace el Explorador de archivos, y Cancelar detiene un pegado que aún espera a la herramienta (#1705)
+- Escritorio, Descargas y las demás carpetas de usuario que moviste a otra unidad conservan sus nombres e iconos en la lista, la barra de ruta y los títulos de pestaña (#1820)
+- Los nombres de entradas de archivo con saltos de línea u otros caracteres de control se muestran en una línea en la vista previa en lugar de romper el diseño
+- Las ventanas de la cesta de archivos y de vigilancia de carpetas ahora se abren centradas en el monitor donde está Tetra
+- Los archivos copiados en Tetra ya no hacen esperar a otros programas en el portapapeles después de cerrar las ventanas de Tetra, lo que podía impedir copiar archivos desde una sesión de Escritorio remoto
+- Arrastrar un rectángulo de selección con Ctrl ahora invierte la selección de los elementos que alcanza, como en el Explorador, en lugar de solo añadirlos
+- Una unidad de red asignada que no está conectada vuelve a aparecer sea cual sea el programa que la ofrece (como una unidad SSHFS), igual que en el Explorador de archivos, y al abrirla se reconecta
+- Al expulsar una unidad de disco ahora se dice que el disco fue expulsado en lugar de "se puede quitar con seguridad"
+- Mostrar una copia de seguridad de ajustes exportada ahora abre su carpeta en una pestaña nueva (o trae al frente la que ya está) y deja Ajustes abierto
+- Abrir de nuevo un acceso directo a una carpeta desde fuera de Tetra ahora trae al frente la pestaña que ya muestra su destino en lugar de abrir una pestaña nueva cada vez
+- El árbol de carpetas ahora también sigue la carpeta abierta en una unidad asignada mostrada en Red, una vez cargada la unidad
+- Con el clic simple activado, señalar uno de varios archivos seleccionados ya no reduce la selección a ese, así que puedes arrastrarlos todos juntos
+- Pulsa F1 o elige Ayuda en el menú de engranaje para abrir la nueva ayuda HTML, con índice y capturas
+- La ventana de candidatos del método de entrada se muestra junto al texto que se escribe en cada cuadro de texto, incluido el de renombrar en la lista de archivos, y el método de entrada permanece activado en un cuadro de texto mientras tiene el teclado
+- La búsqueda en todo el equipo sigue funcionando con un servicio de búsqueda instalado más antiguo: Tetra y el servicio ahora acuerdan una versión del protocolo en lugar de desconectarse cuando difieren
+- La búsqueda en todo el equipo ya no se queda en «actualizando» cuando una unidad tarda demasiado en responder mientras se empieza a vigilar sus cambios
+- Copiar archivos cuya ruta supera los 260 caracteres ya no falla con «ruta demasiado larga» en unidades donde Tetra no usa su copia rápida
+- "Abrir en una pestaña nueva" en un menú ahora abre la pestaña detrás de la actual, como Ctrl+clic, en lugar de cambiar a ella
+- En Propiedades de una carpeta, Tab ahora llega a la barra de «dónde va el espacio» y a cada una de las carpetas más grandes, y un lector de pantalla las lee
+- Borrar en Vista rápida ahora siempre pasa al siguiente elemento (o al anterior al final) en lugar de cerrarse
+- Pellizcar en el panel táctil ahora amplía las imágenes de Vista rápida suavemente en lugar de por pasos
+- En una ventana estrecha, las columnas de la Papelera ya no aplastan la columna Nombre; la columna de ubicación original se oculta hasta que hay sitio para ambas
+- Las esquinas superiores de la ventana son más fáciles de agarrar al cambiar su tamaño
+- Las búsquedas guardadas (`.search-ms`), como las de la carpeta Saved Searches de Phone Link, ahora se abren como en el Explorador de archivos en lugar de no poder listarse en Tetra
+- Pulsar dos veces rápidamente el botón lateral de retroceso o avance del ratón ahora avanza un paso por pulsación en lugar de tres pasos por dos pulsaciones
+- El tamaño en disco de una carpeta ahora coincide con Propiedades de Windows para los archivos comprimidos por Windows (Compact OS) y para los archivos comprimidos contados desde la tabla de archivos de la unidad
+- El tamaño en disco de una carpeta en Propiedades ahora cuenta los archivos comprimidos como almacenados incluso con la búsqueda en todo el equipo activada: la primera respuesta aparece al instante y el tamaño se corrige un momento después si difiere
+- El canal de actualizaciones estable ya no ofrece versiones preliminares, aunque su versión no tenga sufijo de versión preliminar
+- Una actualización que falla a mitad, por ejemplo cuando un programa de seguridad se lleva la nueva versión, ya no deja ausente el archivo del programa de Tetra, lo que hacía que el Explorador respondiera a cada carpeta con «Clase no registrada»
+- Win+E, las carpetas de otras aplicaciones y volver a iniciar Tetra ya no cambian a una ventana de Tetra en otro escritorio virtual: usan una ventana en el escritorio actual o abren una nueva allí
+- La búsqueda en este equipo ya no indexa por su cuenta las unidades WebDAV (como una biblioteca de SharePoint), así que dejan de desconectarse; aún puede añadir una a la búsqueda a mano
+- Al cerrar una ventana, se liberan sus gráficos, gestos del panel táctil y compatibilidad con lectores de pantalla mientras la ventana aún existe, en el orden que Windows espera, lo que probablemente era lo que a veces dejaba Tetra sin respuesta tras cerrar su última ventana; si vuelve a ocurrir, el registro dice en qué paso
+- El zoom con Ctrl+rueda y con pellizco ahora pasa por la vista Lista entre Detalles y los tamaños de icono, en lugar de saltar directamente a iconos pequeños
+
 ## 0.4.0 (2026-12-20)
 
 ### Funciones nuevas

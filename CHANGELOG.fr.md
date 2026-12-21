@@ -2,6 +2,56 @@
 
 Généré par `cargo xtask version` à partir des fichiers de `.changeset/`. La version anglaise est [CHANGELOG.md](CHANGELOG.md).
 
+## 0.4.1 (2026-12-21)
+
+### Corrections
+
+- Définir des fichiers OneDrive sur « Toujours conserver sur cet appareil » (ou libérer de l’espace) met désormais à jour leur marque cloud dans la liste sans appuyer sur F5
+- Ouvrir plusieurs fichiers de dossiers différents à la fois, comme des résultats de recherche, les transmet désormais ensemble à leur programme, afin qu’un lecteur les reçoive comme une seule liste de lecture plutôt qu’un par un (#1979)
+- Les éléments « Envoyer vers », comme « Périphérique Bluetooth », « Destinataire » et les raccourcis propres aux applications, font désormais leur travail au lieu de ne rien faire (#1877)
+- Supprimer, déplacer ou copier des dizaines de milliers de fichiers ne fige plus Tetra pendant des secondes à la fin (8 s pour 20 000 fichiers), et l’opération elle-même se termine plus tôt
+- Un serveur WebDAV derrière un proxy inverse ne liste plus son propre dossier comme un élément en son sein, un serveur qui refuse une requête ne dit plus « un élément du même nom existe », et le journal n’affiche plus le nom d’utilisateur dans l’adresse d’un emplacement (#1991)
+- Les fichiers que vous supprimez apparaissent désormais immédiatement dans un onglet Corbeille ouvert, même pendant son chargement (#1881)
+- La barre de progression d’une suppression définitive avance désormais jusqu’à la fin au lieu de s’arrêter au milieu d’un gros dossier
+- Les serveurs FTP qui ne demandent pas de connexion et accueillent avec « 230 Ready! » se connectent désormais au lieu d’échouer avec une erreur du serveur (#2071)
+- Copier un nouveau fichier vers un serveur FTP qui répond bizarrement au sujet de noms inexistants n’échoue plus avec « un élément de ce nom est apparu entre-temps » (#2074)
+- Les dossiers sur un serveur WebDAV qui répond à une adresse de dossier sans barre oblique finale par une redirection peuvent de nouveau être ouverts, déplacés et supprimés (#2094)
+- Une image disque éjectée depuis un programme de lecteur virtuel ne laisse plus sa lettre de lecteur dans la barre latérale et sur Accueil (#2111)
+- Lorsque Win+E ouvre l’Explorateur de fichiers parce qu’un programme exécuté en tant qu’administrateur, comme un jeu, est au premier plan, le rapport de problème le dit désormais (#1915)
+- Les fichiers collés depuis un autre ordinateur via un outil de partage de clavier et de souris indiquent désormais à l’outil qu’ils ont été collés, comme le fait l’Explorateur de fichiers, et Annuler arrête un collage qui attend encore l’outil (#1705)
+- Bureau, Téléchargements et les autres dossiers utilisateur que vous avez déplacés vers un autre lecteur conservent leurs noms et icônes dans la liste, la barre de chemin et les titres d’onglets (#1820)
+- Les noms d'entrées d'archive contenant des sauts de ligne ou d'autres caractères de contrôle s'affichent sur une ligne dans l'aperçu au lieu de casser la mise en page
+- Les fenêtres du panier de fichiers et de surveillance de dossiers s'ouvrent désormais centrées sur le moniteur où se trouve Tetra
+- Les fichiers copiés dans Tetra ne font plus attendre les autres programmes sur le presse-papiers après la fermeture des fenêtres de Tetra, ce qui pouvait empêcher de copier des fichiers depuis une session Bureau à distance
+- Faire glisser un rectangle de sélection avec Ctrl inverse désormais la sélection des éléments atteints, comme dans l'Explorateur, au lieu de simplement les ajouter
+- Un lecteur réseau mappé non connecté est de nouveau listé quel que soit le programme qui le fournit (comme un lecteur SSHFS), comme dans l'Explorateur de fichiers, et l'ouvrir le reconnecte
+- L'éjection d'un lecteur de disque indique désormais que le disque a été éjecté au lieu de « peut être retiré en toute sécurité »
+- Afficher une sauvegarde des paramètres exportée ouvre désormais son dossier dans un nouvel onglet (ou fait passer l'onglet existant au premier plan) et laisse les Paramètres ouverts
+- Ouvrir à nouveau un raccourci de dossier depuis l'extérieur de Tetra fait désormais passer au premier plan l'onglet qui affiche déjà sa cible au lieu d'ouvrir un nouvel onglet à chaque fois
+- L'arborescence suit désormais aussi le dossier ouvert sur un lecteur réseau affiché sous Réseau, une fois le lecteur chargé
+- Avec le clic simple activé, pointer l'un de plusieurs fichiers sélectionnés ne réduit plus la sélection à celui-ci, vous pouvez donc tous les faire glisser ensemble
+- Appuyez sur F1 ou choisissez Aide dans le menu engrenage pour ouvrir la nouvelle aide HTML, avec sommaire et captures
+- La fenêtre de candidats de la méthode de saisie s'affiche à côté du texte saisi dans chaque zone de texte, y compris celle de renommage dans la liste de fichiers, et la méthode de saisie reste activée dans une zone de texte tant qu'elle a le clavier
+- La recherche sur tout l'ordinateur continue de fonctionner avec un ancien service de recherche installé : Tetra et le service conviennent désormais d'une version du protocole au lieu de se déconnecter quand elles diffèrent
+- La recherche sur tout l'ordinateur ne reste plus sur « mise à jour en cours » quand un lecteur met trop longtemps à répondre pendant que la surveillance de ses changements commence
+- La copie de fichiers dont le chemin dépasse 260 caractères n'échoue plus avec « chemin trop long » sur les lecteurs où Tetra n'utilise pas sa copie rapide
+- « Ouvrir dans un nouvel onglet » dans un menu ouvre désormais l'onglet derrière celui au premier plan, comme Ctrl+clic, au lieu d'y basculer
+- Dans les Propriétés d'un dossier, Tab atteint désormais la barre « où va l'espace » et chacun des plus grands dossiers, et un lecteur d'écran les lit
+- Supprimer dans l'aperçu rapide passe désormais toujours à l'élément suivant (ou au précédent à la fin) au lieu de fermer
+- Le pincement sur le pavé tactile zoome désormais les images de l'aperçu rapide en douceur au lieu de par paliers
+- Dans une fenêtre étroite, les colonnes de la Corbeille n'écrasent plus la colonne Nom ; la colonne de l'emplacement d'origine reste masquée jusqu'à ce qu'il y ait de la place pour les deux
+- Les coins supérieurs de la fenêtre sont plus faciles à saisir pour la redimensionner
+- Les recherches enregistrées (`.search-ms`), comme celles du dossier Saved Searches de Phone Link, s'ouvrent désormais comme dans l'Explorateur de fichiers au lieu d'échouer à s'afficher dans Tetra
+- Appuyer deux fois rapidement sur le bouton latéral précédent ou suivant de la souris avance maintenant d'un pas par appui au lieu de trois pas pour deux appuis
+- La taille sur le disque d'un dossier correspond désormais aux Propriétés de Windows pour les fichiers compressés par Windows (Compact OS) et pour les fichiers compressés comptés depuis la table des fichiers du lecteur
+- La taille sur le disque d'un dossier dans les Propriétés compte désormais les fichiers compressés comme stockés même quand la recherche sur tout l'ordinateur est activée : la première réponse apparaît aussitôt et la taille est corrigée un instant plus tard si elle diffère
+- Le canal de mise à jour stable ne propose plus les préversions, même lorsque leur version n'a pas de suffixe de préversion
+- Une mise à jour qui échoue en cours de route, par exemple lorsqu'un programme de sécurité emporte la nouvelle version, ne laisse plus le fichier du programme Tetra manquant, ce qui faisait répondre l'Explorateur « Classe non enregistrée » pour chaque dossier
+- Win+E, les dossiers d'autres applications et le redémarrage de Tetra ne basculent plus vers une fenêtre Tetra sur un autre bureau virtuel : ils utilisent une fenêtre du bureau actuel ou en ouvrent une nouvelle
+- La recherche sur cet ordinateur n'indexe plus d'elle-même les lecteurs WebDAV (comme une bibliothèque SharePoint), qui cessent donc de se déconnecter ; vous pouvez toujours en ajouter un à la recherche à la main
+- La fermeture d'une fenêtre libère ses graphismes, les gestes du pavé tactile et la prise en charge du lecteur d'écran pendant que la fenêtre existe encore, dans l'ordre attendu par Windows, ce qui laissait probablement parfois Tetra sans réponse après la fermeture de sa dernière fenêtre ; si cela se reproduit, le journal indique à quelle étape
+- Le zoom Ctrl+molette et par pincement passe désormais par l'affichage Liste entre Détails et les tailles d'icônes, au lieu de sauter directement aux petites icônes
+
 ## 0.4.0 (2026-12-20)
 
 ### Nouvelles fonctionnalités
