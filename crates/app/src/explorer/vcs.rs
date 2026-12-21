@@ -4,8 +4,13 @@
 //! - The nearest `.git` or `.svn` marker at or above the folder decides which system speaks
 //!   for it; a folder in neither costs one `exists` check per ancestor and nothing more.
 //! - Read on a background thread once the listing completes, and again when it changes (the
-//!   watcher reports edits, which is when states change), at most every [`RESCAN_GAP`]. Only
-//!   local folders, like thumbnails.
+//!   watcher reports edits, which is when states change), at most every [`RESCAN_GAP`]. A
+//!   change that lands while a read runs or inside the gap is read again once the gap
+//!   passes, never dropped: dropping it left the old badges up (a resolved conflict still
+//!   showing × on a now modified or added item) until some unrelated render. States also
+//!   change without the listing changing — a commit, add or resolve in TortoiseSVN, an edit
+//!   deep inside a subfolder — so a folder in a working copy is read again when a render
+//!   finds the last read older than [`REFRESH_AFTER`]. Only local folders, like thumbnails.
 //! - The state comes from the system's own command (`git status`, `svn status --xml`), never
 //!   from parsing `.git`/`.svn` internals: the command is the only reader that stays right
 //!   across versions. SVN's text form is written in the system code page on Windows, so a
@@ -26,7 +31,7 @@ use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use gpui::Context;
+use gpui::{Context, Task};
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::{Reader, XmlVersion};
 
@@ -34,6 +39,10 @@ use super::{AppEvent, Explorer, spawn_thread};
 
 /// Shortest time between two reads of the same folder while it keeps changing.
 const RESCAN_GAP: Duration = Duration::from_millis(500);
+/// How old a working copy folder's states may get before a render reads them again even
+/// though the listing did not change: commits, adds and resolves made in another client,
+/// and edits deep inside a subfolder, move no listing version here.
+const REFRESH_AFTER: Duration = Duration::from_secs(15);
 /// How long one status command may run before it is killed. Output read by then is kept.
 const TIME_LIMIT: Duration = Duration::from_secs(5);
 /// Most output read from one status command. 16 MiB covers `git ls-files` of a large
@@ -100,8 +109,10 @@ pub(crate) struct VcsStates {
     version: Option<u64>,
     inflight: bool,
     states: States,
-    /// Last read finished at, for [`RESCAN_GAP`].
+    /// Last read finished at, for [`RESCAN_GAP`] and [`REFRESH_AFTER`].
     last_scan: Option<Instant>,
+    /// The render owed once [`RESCAN_GAP`] passes, so a change inside the gap is read.
+    rescan: Option<Task<()>>,
 }
 
 impl VcsStates {
@@ -123,16 +134,36 @@ impl Explorer {
                 ..VcsStates::default()
             };
         }
-        if !model.complete || self.vcs.inflight || self.vcs.version == Some(model.version) {
+        // States older than REFRESH_AFTER are read again even at the same listing version:
+        // another client's commit/add/resolve and deep edits move no version here. Only a
+        // folder already known to be in a working copy (it has states) pays for that.
+        let stale = !self.vcs.states.is_empty()
+            && self
+                .vcs
+                .last_scan
+                .is_some_and(|last| last.elapsed() >= REFRESH_AFTER);
+        if !model.complete
+            || self.vcs.inflight
+            || (self.vcs.version == Some(model.version) && !stale)
+        {
             return;
         }
-        if self
-            .vcs
-            .last_scan
-            .is_some_and(|last| last.elapsed() < RESCAN_GAP)
+        if let Some(last) = self.vcs.last_scan
+            && last.elapsed() < RESCAN_GAP
         {
-            // The listing keeps changing; the next render after the gap reads again. A
-            // render is guaranteed by the change that moved the version.
+            // The listing keeps changing; read again once the gap passes. The render that
+            // moved the version may be the last one for a while, so owe one explicitly —
+            // without it the change was dropped and the old badges stayed up.
+            if self.vcs.rescan.is_none() {
+                let wait = RESCAN_GAP.saturating_sub(last.elapsed());
+                self.vcs.rescan = Some(cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(wait).await;
+                    let _ = this.update(cx, |this, cx| {
+                        this.vcs.rescan = None;
+                        cx.notify();
+                    });
+                }));
+            }
             return;
         }
         if !self.media_is_local(&model.path, cx) {
@@ -169,8 +200,12 @@ impl Explorer {
         self.vcs.last_scan = Some(Instant::now());
         if self.vcs.states != states {
             self.vcs.states = states;
-            cx.notify();
         }
+        // Repaint either way: the listing may have changed again while reading, and that
+        // change's render was turned away by `inflight`. Without this repaint (which
+        // schedules the gap timer in `sync_vcs_states`) the newer states were never read
+        // and the badges from before the change stayed up.
+        cx.notify();
     }
 }
 
@@ -404,9 +439,10 @@ fn svn_fold(states: &mut HashMap<String, VcsStatus>, xml: &[u8]) {
             Ok(Event::Start(e) | Event::Empty(e)) if e.local_name().as_ref() == "wc-status" => {
                 item = attr(&e, "item");
                 props = attr(&e, "props");
-            }
-            Ok(Event::Start(e) | Event::Empty(e)) if e.local_name().as_ref() == "tree-conflict" => {
-                tree_conflict = true;
+                // A tree conflict is this attribute in status XML (the `<tree-conflict>`
+                // element belongs to `svn info --xml`); the victim's item still reads
+                // added/modified/deleted, so without it the conflict showed as that.
+                tree_conflict = attr(&e, "tree-conflicted").as_deref() == Some("true");
             }
             Ok(Event::End(e)) if e.local_name().as_ref() == "entry" => {
                 if let Some(path) = path.take()
@@ -427,21 +463,27 @@ fn svn_fold(states: &mut HashMap<String, VcsStatus>, xml: &[u8]) {
     }
 }
 
-/// One `<wc-status item props>`, plus a `<tree-conflict>` child, as a badge state. Ignored
-/// items, `none` and anything unrecognized get no badge.
+/// One `<wc-status item props tree-conflicted>` as a badge state. Ignored items, `none`
+/// and anything unrecognized get no badge.
 fn svn_status(item: Option<&str>, props: Option<&str>, tree_conflict: bool) -> Option<VcsStatus> {
-    if tree_conflict {
-        return Some(VcsStatus::Conflict);
+    // A tree or property conflict speaks over the item's own state: svn still reports the
+    // victim as added/modified/deleted, and a property conflict can sit on a modified file.
+    if tree_conflict || props == Some("conflicted") {
+        return match item {
+            Some("ignored" | "none") | None => None,
+            Some(_) => Some(VcsStatus::Conflict),
+        };
     }
     Some(match item? {
-        // A clean entry can still have a property change or a property conflict.
+        // A clean entry can still have a property change.
         "normal" => match props {
             Some("modified") => VcsStatus::Modified,
-            Some("conflicted") => VcsStatus::Conflict,
             _ => VcsStatus::Clean,
         },
         // A content change, or a working copy svn could not finish reading.
-        "modified" | "replaced" | "deleted" | "obstructed" | "incomplete" => VcsStatus::Modified,
+        "modified" | "merged" | "replaced" | "deleted" | "obstructed" | "incomplete" => {
+            VcsStatus::Modified
+        }
         "added" => VcsStatus::Added,
         "unversioned" => VcsStatus::Untracked,
         "missing" => VcsStatus::Missing,
@@ -520,9 +562,14 @@ mod tests {
     <wc-status item="normal" props="conflicted"></wc-status>
   </entry>
   <entry path="conflict.txt">
-    <wc-status item="normal" props="none" revision="1">
-      <tree-conflict operation="merge" action="edit" reason="deleted"/>
+    <wc-status item="normal" props="none" revision="1" tree-conflicted="true">
     </wc-status>
+  </entry>
+  <entry path="resurrected.txt">
+    <wc-status item="added" props="none" tree-conflicted="true"></wc-status>
+  </entry>
+  <entry path="both.txt">
+    <wc-status item="modified" props="conflicted" revision="1"></wc-status>
   </entry>
   <entry path="gone.txt">
     <wc-status item="missing" props="none"></wc-status>
@@ -553,6 +600,10 @@ mod tests {
         assert_eq!(states.get("props.txt"), Some(&VcsStatus::Modified));
         assert_eq!(states.get("props-conflict.txt"), Some(&VcsStatus::Conflict));
         assert_eq!(states.get("conflict.txt"), Some(&VcsStatus::Conflict));
+        // A tree-conflict victim still reads added, a property conflict can sit on a
+        // modified file: both are conflicts, not added/modified.
+        assert_eq!(states.get("resurrected.txt"), Some(&VcsStatus::Conflict));
+        assert_eq!(states.get("both.txt"), Some(&VcsStatus::Conflict));
         assert_eq!(states.get("gone.txt"), Some(&VcsStatus::Missing));
         assert!(!states.contains_key("skip.me"));
         assert!(!states.contains_key("none.txt"));
@@ -698,13 +749,21 @@ mod tests {
             Some(&wc),
         );
         std::fs::write(wc.join("01_管理資料").join("inner.txt"), "b").unwrap();
+        std::fs::write(wc.join("README.md"), "b").unwrap();
         std::fs::write(wc.join("CLAUDE.md"), "a").unwrap();
+        std::fs::create_dir_all(wc.join("03_新規").join("sub")).unwrap();
+        std::fs::write(wc.join("03_新規").join("sub").join("new.txt"), "a").unwrap();
+        svn(
+            &["add", "--force", "--non-interactive", "03_新規"],
+            Some(&wc),
+        );
 
         let states = svn_states(&wc);
-        assert_eq!(states.get("README.md"), Some(&VcsStatus::Clean));
+        assert_eq!(states.get("README.md"), Some(&VcsStatus::Modified));
         assert_eq!(states.get("tools"), Some(&VcsStatus::Clean));
         assert_eq!(states.get("02_資料"), Some(&VcsStatus::Clean));
         assert_eq!(states.get("01_管理資料"), Some(&VcsStatus::Modified));
+        assert_eq!(states.get("03_新規"), Some(&VcsStatus::Added));
         assert_eq!(states.get("CLAUDE.md"), Some(&VcsStatus::Untracked));
         let _ = std::fs::remove_dir_all(&base);
     }
