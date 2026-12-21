@@ -21,7 +21,9 @@ use windows::core::PCWSTR;
 use crate::error::PlatformError;
 use crate::types::PdfRender;
 
-pub(crate) use crate::pdf::{MAX_SIDE, fit_page};
+#[cfg(test)]
+use crate::pdf::MAX_SIDE;
+pub(crate) use crate::pdf::fit_page;
 
 /// Renders one page with hayro, and with Windows itself when hayro cannot read the file.
 /// The caller skips cloud placeholders: reading would download them.

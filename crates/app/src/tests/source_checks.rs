@@ -88,6 +88,7 @@ fn ui_text_comes_from_locales() {
         "notes/lib.rs",
         "indexd/install.rs", // translation tables in code
         "platform/error.rs",
+        "platform/pdf.rs", // renderer errors only reach logs; the app re-words them
         "platform/hotkey.rs",
         "platform/http.rs",
         "platform/windows.rs",
