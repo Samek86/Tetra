@@ -1619,6 +1619,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "shell helper process: the last one's handle; never drawn",
     ),
     (
+        "shell_host.rs SINK",
+        "shell helper process: where its log lines go while it serves; never drawn",
+    ),
+    (
         "shell_host.rs SPARE_STARTING",
         "shell helper process: a spare starting; never drawn",
     ),
@@ -2570,7 +2574,11 @@ const ASKS_FOR_A_SERVER: &[(&str, usize, &str)] = &[
         1,
         "the name of a saved server",
     ),
-    ("core/remote.rs", 1, "where it is defined"),
+    (
+        "core/remote.rs",
+        2,
+        "where it is defined, and masking the user name in a logged server address",
+    ),
     (
         "core/site.rs",
         2,

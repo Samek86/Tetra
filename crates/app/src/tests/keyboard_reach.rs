@@ -819,6 +819,11 @@ const NOT_SURFACES: &[(&str, &str)] = &[
          its cards as key stops",
     ),
     (
+        "list:explorer/columns.rs",
+        "the parent column beside the current folder in column view: it never takes the \
+         keyboard; Left goes up and Right enters a folder from the current column's list",
+    ),
+    (
         "dialog:toolbar-reset-dialog",
         "the toolbar editor's Use default confirmation, opened from the editor above: its \
          buttons are Tab stops and Esc cancels it, so this walk does not open it",

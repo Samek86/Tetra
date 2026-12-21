@@ -115,10 +115,7 @@ impl Shared {
         rx.recv_timeout(WATCH_OPEN_WAIT).unwrap_or_else(|_| {
             Err(io::Error::new(
                 io::ErrorKind::TimedOut,
-                format!(
-                    "the drive didn't answer in {} s",
-                    WATCH_OPEN_WAIT.as_secs_f32()
-                ),
+                format!("watch timeout: {} s", WATCH_OPEN_WAIT.as_secs_f32()),
             ))
         })
     }

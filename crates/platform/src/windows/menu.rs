@@ -498,14 +498,10 @@ pub fn invoke(
         .map_err(|_hung_up| PlatformError::MenuThreadNoReply)?;
     // Which thread ran it, and how, for a command that seemed to do nothing (#1877). A single
     // extension's thread stays once it is let go of here (`Lifetime`).
-    let on = if part.is_some() {
-        "its own thread"
-    } else {
-        "the menu thread"
-    };
+    let on = if part.is_some() { "own" } else { "menu" };
     match &ran {
-        Ok(()) => log::info!("menu command {id} of menu {session} ran on {on}"),
-        Err(e) => log::info!("menu command {id} of menu {session} failed on {on}: {e}"),
+        Ok(()) => log::info!("menu command {id} of menu {session} ran on the {on} thread"),
+        Err(e) => log::info!("menu command {id} of menu {session} failed on the {on} thread: {e}"),
     }
     ran
 }
