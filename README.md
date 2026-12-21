@@ -17,7 +17,7 @@ Thank you to the Arke author and contributors for building such a fast, thoughtf
   <a href="https://github.com/Samek86/Tetra/releases"><img src="https://img.shields.io/github/v/release/Samek86/Tetra?include_prereleases&label=release&color=0F766E" alt="Latest release"></a>
 </p>
 
-<p align="center"><strong>English</strong> | <a href="README.ja.md">日本語</a> | <a href="README.ko.md">한국어</a></p>
+<p align="center"><strong>English</strong> | <a href="README.ja.md">日本語</a> | <a href="README.ko.md">한국어</a> | <a href="README.zh-TW.md">繁體中文</a> | <a href="README.zh-CN.md">简体中文</a> | <a href="README.de.md">Deutsch</a> | <a href="README.es.md">Español</a> | <a href="README.pt-BR.md">Português (Brasil)</a> | <a href="README.ru.md">Русский</a> | <a href="README.fr.md">Français</a> | <a href="README.th.md">ไทย</a></p>
 
 <p align="center">
   <picture>
@@ -34,7 +34,7 @@ One portable executable, no installer. Settings live under `%APPDATA%\Tetra`, so
 
 ### 1. Up to four panes in one tab
 
-Split the tab into 1, 2 side by side, 2 stacked, 2×2, or 3 panes. The **→** and **↓** buttons in the title bar duplicate the active pane to the right or below, in your accent color so they are easy to find. Each pane keeps its own folder, view, and selection.
+Split the tab into 1, 2 side by side, 2 stacked, 2×2, or 3 panes. The **→** and **↓** buttons to the right of the search box duplicate the active pane to the right or below, in your accent color so they are easy to find. Each pane keeps its own folder, view, and selection.
 
 <p align="center"><img src="docs/images-v13/en/hero.png" alt="Four panes in one tab" width="760"></p>
 
@@ -76,7 +76,7 @@ Prefer the classic layout? Switch to horizontal tabs across the top in Settings 
 
 ### 5. Tab colors and lock
 
-Right-click a tab to give it one of eight colors, so the tabs you live in stand out at a glance. The same menu locks a tab: a locked tab stays at the top of the list, keeps its folder (opening another folder goes beside it), and is spared by Ctrl+W, Close other tabs, and Close all tabs. Colors and locks are saved with the session.
+Right-click a tab to give it one of eight colors, so the tabs you live in stand out at a glance. The same menu locks a tab: a locked tab is spared by Ctrl+W, Close other tabs, and Close all tabs. Colors and locks are saved with the session.
 
 <p align="center"><img src="docs/images-v13/en/tab-colors.png" alt="Colored and locked tabs" width="760"></p>
 

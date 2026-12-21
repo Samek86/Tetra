@@ -64,6 +64,9 @@ HTML의 `<img src>`와 실제 파일이 일치해야 한다
 | tree.jpg | 12 | 폴더 트리 |
 | settings.jpg | 13 | 설정 (`settings`) |
 | tabs-horizontal.jpg | 13 | 가로 탭 |
+| dark.jpg | README | 다크 테마 메인 화면 (hero와 같은 장면, zh-tw/zh-cn/de/es/pt-br/ru/fr/th) |
+| favorites-home.jpg | README | 새 탭 홈 즐겨찾기 그룹 (같은 8개 언어) |
 
 아직 없는 것: 폴더 감시 창(화면 중앙 알림에 가려 촬영 보류),
-홈 화면(빠른 액세스에 개인 항목이 보여 보류), FTP·휴대폰(데모 화면 재촬영 필요).
+FTP·휴대폰(데모 화면 재촬영 필요). 홈 화면은 README용으로
+8개 언어(zh-tw/zh-cn/de/es/pt-br/ru/fr/th)만 촬영했다.

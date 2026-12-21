@@ -85,6 +85,9 @@ extend-exclude = [
   "README.ru.md",
   "README.fr.md",
   "README.ko.md",
+  "README.zh-TW.md",
+  "README.zh-CN.md",
+  "README.th.md",
   # The changelog translations are prose in other languages (the English text is
   # checked in CHANGELOG.md itself).
   # Changesets carry the same nine translations; their English text is checked once

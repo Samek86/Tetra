@@ -17,7 +17,7 @@
   <a href="https://github.com/Samek86/Tetra/releases"><img src="https://img.shields.io/github/v/release/Samek86/Tetra?include_prereleases&label=release&color=0F766E" alt="Latest release"></a>
 </p>
 
-<p align="center"><a href="README.md">English</a> | <a href="README.ja.md">日本語</a> | <strong>한국어</strong></p>
+<p align="center"><a href="README.md">English</a> | <a href="README.ja.md">日本語</a> | <strong>한국어</strong> | <a href="README.zh-TW.md">繁體中文</a> | <a href="README.zh-CN.md">简体中文</a> | <a href="README.de.md">Deutsch</a> | <a href="README.es.md">Español</a> | <a href="README.pt-BR.md">Português (Brasil)</a> | <a href="README.ru.md">Русский</a> | <a href="README.fr.md">Français</a> | <a href="README.th.md">ไทย</a></p>
 
 <p align="center">
   <picture>
@@ -34,7 +34,7 @@ Tetra는 Arke의 속도와 완성도를 유지하면서 다중 패널 파워 도
 
 ### 1. 한 탭에 최대 4칸 분할
 
-탭을 1칸, 좌우 2칸, 상하 2칸, 2×2, 3칸으로 나눌 수 있습니다. 제목표시줄의 **→**와 **↓** 버튼으로 활성 패널을 오른쪽이나 아래로 복제하고, 메인색이라 찾기 쉽습니다. 각 패널이 폴더·보기·선택을 따로 유지합니다.
+탭을 1칸, 좌우 2칸, 상하 2칸, 2×2, 3칸으로 나눌 수 있습니다. 검색창 오른쪽의 **→**와 **↓** 버튼으로 활성 패널을 오른쪽이나 아래로 복제하고, 메인색이라 찾기 쉽습니다. 각 패널이 폴더·보기·선택을 따로 유지합니다.
 
 <p align="center"><img src="docs/images-v13/ko/hero.png" alt="한 탭에 4칸" width="760"></p>
 
@@ -76,7 +76,7 @@ Work, Media, Design처럼 실제 작업에 맞춰 폴더를 그룹으로 묶을 
 
 ### 5. 탭 색상과 잠금
 
-탭을 우클릭하면 여덟 가지 색상 중 하나로 색을 입힐 수 있어 자주 쓰는 탭이 한눈에 들어옵니다. 같은 메뉴에서 탭을 잠글 수도 있습니다. 잠근 탭은 목록 맨 위에 남고 폴더가 고정되며(다른 폴더를 열면 옆에 열립니다), Ctrl+W와 다른 탭 닫기·모든 탭 닫기에서도 닫히지 않습니다. 색상과 잠금은 세션에 저장됩니다.
+탭을 우클릭하면 여덟 가지 색상 중 하나로 색을 입힐 수 있어 자주 쓰는 탭이 한눈에 들어옵니다. 같은 메뉴에서 탭을 잠글 수도 있습니다. 잠근 탭은 Ctrl+W와 다른 탭 닫기·모든 탭 닫기에서도 닫히지 않습니다. 색상과 잠금은 세션에 저장됩니다.
 
 <p align="center"><img src="docs/images-v13/ko/tab-colors.png" alt="색상과 잠금이 적용된 탭" width="760"></p>
 

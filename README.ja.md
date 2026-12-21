@@ -17,7 +17,7 @@
   <a href="https://github.com/Samek86/Tetra/releases"><img src="https://img.shields.io/github/v/release/Samek86/Tetra?include_prereleases&label=release&color=0F766E" alt="Latest release"></a>
 </p>
 
-<p align="center"><a href="README.md">English</a> | <strong>日本語</strong> | <a href="README.ko.md">한국어</a></p>
+<p align="center"><a href="README.md">English</a> | <strong>日本語</strong> | <a href="README.ko.md">한국어</a> | <a href="README.zh-TW.md">繁體中文</a> | <a href="README.zh-CN.md">简体中文</a> | <a href="README.de.md">Deutsch</a> | <a href="README.es.md">Español</a> | <a href="README.pt-BR.md">Português (Brasil)</a> | <a href="README.ru.md">Русский</a> | <a href="README.fr.md">Français</a> | <a href="README.th.md">ไทย</a></p>
 
 <p align="center">
   <picture>
@@ -34,7 +34,7 @@ Tetra は Arke の速さと完成度を保ちながら、マルチペインの�
 
 ### 1. 1タブに最大4ペイン
 
-タブを1、横2、縦2、2×2、3ペインに分割できます。タイトルバーの **→** と **↓** ボタンでアクティブなペインを右や下に複製でき、アクセントカラーで見つけやすくしています。各ペインがフォルダ・表示・選択を個別に保持します。
+タブを1、横2、縦2、2×2、3ペインに分割できます。検索ボックスの右にある **→** と **↓** ボタンでアクティブなペインを右や下に複製でき、アクセントカラーで見つけやすくしています。各ペインがフォルダ・表示・選択を個別に保持します。
 
 <p align="center"><img src="docs/images-v13/ja/hero.png" alt="1タブに4ペイン" width="760"></p>
 
@@ -76,7 +76,7 @@ PC にはデスクトップ、ダウンロード、ドキュメント、ピク�
 
 ### 5. タブの色とロック
 
-タブを右クリックすると、8色から選んで色を付けられます。よく使うタブがひと目で分かります。同じメニューでタブをロックもできます。ロックしたタブは一覧の先頭に残り、フォルダが固定され（別のフォルダを開くと隣に開きます）、Ctrl+W や「他のタブを閉じる」「すべてのタブを閉じる」でも閉じられません。色とロックはセッションに保存されます。
+タブを右クリックすると、8色から選んで色を付けられます。よく使うタブがひと目で分かります。同じメニューでタブをロックもできます。ロックしたタブは Ctrl+W や「他のタブを閉じる」「すべてのタブを閉じる」でも閉じられません。色とロックはセッションに保存されます。
 
 <p align="center"><img src="docs/images-v13/ja/tab-colors.png" alt="色付き・ロック済みタブ" width="760"></p>
 
