@@ -2068,6 +2068,12 @@ impl Shell for RemoteShell {
         }
         self.inner.file_icon(path, size)
     }
+    fn file_icon_again(&self, path: &Path, size: u32) -> Option<arke_core::thumbs::Thumbnail> {
+        if off_disk(path) {
+            return None;
+        }
+        self.inner.file_icon_again(path, size)
+    }
     fn type_icon(&self, ext: &str, px: u32) -> Option<arke_core::thumbs::Thumbnail> {
         self.inner.type_icon(ext, px)
     }
