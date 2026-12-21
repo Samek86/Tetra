@@ -688,7 +688,11 @@ fn look_in<'a>(
     for name in names {
         fs.set_content(Path::new(r"C:\q").join(name), b"text".to_vec());
     }
-    let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), r"C:\q");
+    let shell = Arc::new(FakeShell::default());
+    // Delete in Quick Look must really take the item out of the fake folder, or the list
+    // never loses it and the next item is never selected.
+    apply_to_fake_fs(&fs, &shell);
+    let (view, cx) = setup(cx, fs, shell, r"C:\q");
     wait_until(cx, &view, "load", loaded(r"C:\q"));
     cx.simulate_resize(gpui::size(px(1200.), px(800.)));
     cx.simulate_keystrokes(keys);

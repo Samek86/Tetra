@@ -1295,10 +1295,9 @@ mod tests {
             assert!(!exists(&info), "{} is still there", info.display());
         }
         let total = progress.work_total.load(Ordering::Relaxed);
-        assert!(
-            total >= 4 + 14,
-            "the items and what the folders held: {total}"
-        );
+        // The four items, plus the thirteen entries the folder tree held under its root
+        // (the root itself is one of the four).
+        assert_eq!(total, 4 + 13, "the items and what the folders held");
         assert_eq!(progress.work_done.load(Ordering::Relaxed), total);
         assert!(progress.done.load(Ordering::Relaxed) >= 14);
         assert_eq!(fs::read_to_string(&bystander.data).unwrap(), "keep");

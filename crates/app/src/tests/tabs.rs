@@ -2765,6 +2765,8 @@ fn open_in_new_tab_from_the_sidebar_menu_stays_behind(cx: &mut TestAppContext) {
     let first = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &first, "load", loaded(r"C:\a"));
     favorite_tiles(cx, &[r"C:\b"]);
+    // Tetra hides the places column while the tabs are on top; the tile lives there.
+    places_sidebar(cx);
     side_menus::right_click(cx, "tile b");
     side_menus::pick(cx, &t!("sidebar.open_in_new_tab"));
     cx.run_until_parked();
@@ -2811,6 +2813,8 @@ fn opening_a_folder_already_in_a_tab_switches_to_it(cx: &mut TestAppContext) {
     // The sidebar's Open in new tab (a favorite tile's menu) opens in the background too
     // (#2092): the tab on b is left where it is. The Go to folder box brings it forward.
     favorite_tiles(cx, &[r"C:\b"]);
+    // Tetra hides the places column while the tabs are on top; the tile lives there.
+    places_sidebar(cx);
     side_menus::right_click(cx, "tile b");
     side_menus::pick(cx, &t!("sidebar.open_in_new_tab"));
     cx.run_until_parked();
@@ -3641,7 +3645,9 @@ fn a_page_over_a_locked_tab_opens_folders_in_place(cx: &mut TestAppContext) {
 
     open_home(cx, false);
     open_from_home(cx, &p(r"C:\other"));
-    cx.run_until_parked();
+    // The folder opens in place; its listing lands on a thread, so wait for it rather
+    // than reading the folder the tab still shows until then.
+    wait_until(cx, &pinned, "other in place", loaded(r"C:\other"));
     assert_eq!(tab_count(&ws, cx), 1);
     assert_eq!(at(&pinned, cx), Some(p(r"C:\other")));
 
