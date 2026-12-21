@@ -37,10 +37,19 @@ struct OpenRename(Option<gpui::WindowHandle<RenameWindow>>);
 impl gpui::Global for OpenRename {}
 
 /// Opens the preview for `items` in `dir`. `existing` is every name already in that folder.
-pub(crate) fn open(dir: PathBuf, items: Vec<Source>, existing: HashSet<String>, cx: &mut App) {
+/// `template` replaces the starting pattern (the help-capture hook presets one so the preview
+/// shows changes; the menu and shortcut pass `None` and start from `{name}` as before).
+pub(crate) fn open(
+    dir: PathBuf,
+    items: Vec<Source>,
+    existing: HashSet<String>,
+    template: Option<&str>,
+    cx: &mut App,
+) {
     if items.is_empty() {
         return;
     }
+    let template = template.map(str::to_owned);
     let today = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0));
@@ -48,7 +57,14 @@ pub(crate) fn open(dir: PathBuf, items: Vec<Source>, existing: HashSet<String>, 
     if let Some(open) = cx.try_global::<OpenRename>().and_then(|slot| slot.0)
         && open
             .update(cx, |view, window, cx| {
-                view.load(dir.clone(), items.clone(), existing.clone(), today, cx);
+                view.load(
+                    dir.clone(),
+                    items.clone(),
+                    existing.clone(),
+                    today,
+                    template.as_deref(),
+                    cx,
+                );
                 window.activate_window();
             })
             .is_ok()
@@ -86,7 +102,9 @@ pub(crate) fn open(dir: PathBuf, items: Vec<Source>, existing: HashSet<String>, 
             if let Some(hwnd) = crate::shell::window_ref(window) {
                 crate::platform::sys::label_app_window(hwnd);
             }
-            cx.new(|cx| RenameWindow::new(dir, items, existing, today, window, cx))
+            cx.new(|cx| {
+                RenameWindow::new(dir, items, existing, today, template.as_deref(), window, cx)
+            })
         },
     );
     match opened {

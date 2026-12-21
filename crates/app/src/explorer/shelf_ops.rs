@@ -66,6 +66,15 @@ impl Explorer {
     }
 
     pub(super) fn open_batch_rename(&mut self, cx: &mut Context<Self>) {
+        self.open_batch_rename_preset(None, cx);
+    }
+
+    /// [`Self::open_batch_rename`] with a starting pattern (the help-capture hook only).
+    pub(super) fn open_batch_rename_preset(
+        &mut self,
+        template: Option<&str>,
+        cx: &mut Context<Self>,
+    ) {
         use std::time::UNIX_EPOCH;
         if self.search.mode {
             let hits = self.selected_hit_items();
@@ -95,7 +104,7 @@ impl Explorer {
             if sources.is_empty() {
                 return;
             }
-            crate::rename_batch::open(dir, sources, std::collections::HashSet::new(), cx);
+            crate::rename_batch::open(dir, sources, std::collections::HashSet::new(), template, cx);
             return;
         }
         let sources: Vec<_> = {
@@ -126,7 +135,7 @@ impl Explorer {
                 .map(|entry| entry.name.to_lowercase())
                 .collect::<std::collections::HashSet<_>>()
         });
-        crate::rename_batch::open(dir, sources, existing, cx);
+        crate::rename_batch::open(dir, sources, existing, template, cx);
     }
 
     /// Writes the names the preview accepted. One undo covers the whole batch.

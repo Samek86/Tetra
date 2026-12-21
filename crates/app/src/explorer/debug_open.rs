@@ -5,6 +5,9 @@ use gpui::{Context, Window};
 
 use super::Explorer;
 
+/// The batch-rename pattern a capture starts from: every preview row changes, numbered.
+const CAPTURE_TEMPLATE: &str = "{name} ({n:3})";
+
 /// Which item menu to open after the first file (or the selection already there) is current.
 enum ItemMenu {
     Main,
@@ -36,9 +39,15 @@ impl Explorer {
         self.open_item_menu(ItemMenu::Tags, window, cx);
     }
 
-    /// Several items selected, then the batch-rename preview. Prefers up to eight files. With
-    /// fewer than two files, the first items including folders. An empty folder does nothing.
-    pub(crate) fn debug_open_batch_rename(&mut self, cx: &mut Context<Self>) {
+    /// Several items selected, then the batch-rename preview with a pattern already filled in
+    /// (`template`, from `ARKE_DEBUG_QUERY`, else [`CAPTURE_TEMPLATE`]) so the preview shows
+    /// real changes instead of "0 changing". Prefers up to eight files. With fewer than two
+    /// files, the first items including folders. An empty folder does nothing.
+    pub(crate) fn debug_open_batch_rename(
+        &mut self,
+        template: Option<&str>,
+        cx: &mut Context<Self>,
+    ) {
         let count = self.debug_select_several(cx);
         if count == 0 {
             log::info!("debug open: batch rename skipped, the folder has no items");
@@ -47,7 +56,7 @@ impl Explorer {
         if count < 2 {
             log::info!("debug open: batch rename with one item");
         }
-        self.open_batch_rename(cx);
+        self.open_batch_rename_preset(Some(template.unwrap_or(CAPTURE_TEMPLATE)), cx);
     }
 
     /// Properties of the first file. With no file, the folder's own properties (what Alt+Enter
@@ -210,7 +219,14 @@ fn tag_query(override_query: Option<&str>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::tag_query;
+    use super::{CAPTURE_TEMPLATE, tag_query};
+
+    #[test]
+    fn capture_template_numbers_every_row() {
+        // `{name}` alone would preview "0 changing"; the number token makes each row differ.
+        assert!(CAPTURE_TEMPLATE.starts_with("{name}"), "{CAPTURE_TEMPLATE}");
+        assert!(CAPTURE_TEMPLATE.contains("{n"), "{CAPTURE_TEMPLATE}");
+    }
 
     #[test]
     fn override_replaces_the_starter_tag() {

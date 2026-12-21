@@ -127,7 +127,7 @@ impl Workspace {
             | Target::TagMenu
             | Target::BatchRename
             | Target::Properties
-            | Target::QuickLook => self.open_after_listing(target, window, cx),
+            | Target::QuickLook => self.open_after_listing(target, query, window, cx),
         }
     }
 
@@ -188,7 +188,13 @@ impl Workspace {
         );
     }
 
-    fn open_after_listing(&mut self, target: Target, window: &mut Window, cx: &mut Context<Self>) {
+    fn open_after_listing(
+        &mut self,
+        target: Target,
+        query: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let view = self.active_view().downgrade();
         defer_until(
             window,
@@ -197,11 +203,17 @@ impl Workspace {
                 view.update(cx, |explorer, _| explorer.debug_listing_ready())
                     .unwrap_or(true)
             },
-            move |this, window, cx| this.open_listed(target, window, cx),
+            move |this, window, cx| this.open_listed(target, query.as_deref(), window, cx),
         );
     }
 
-    fn open_listed(&mut self, target: Target, window: &mut Window, cx: &mut Context<Self>) {
+    fn open_listed(
+        &mut self,
+        target: Target,
+        query: Option<&str>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if !self.active_view().read(cx).debug_listing_ready() {
             log::info!("debug open: the folder list was still loading; opening with what is there");
         }
@@ -209,7 +221,7 @@ impl Workspace {
             Target::ContextMenu => explorer.debug_open_context_menu(window, cx),
             Target::ContextMenuMore => explorer.debug_open_context_more(window, cx),
             Target::TagMenu => explorer.debug_open_tag_menu(window, cx),
-            Target::BatchRename => explorer.debug_open_batch_rename(cx),
+            Target::BatchRename => explorer.debug_open_batch_rename(query, cx),
             Target::Properties => explorer.debug_open_properties(window, cx),
             Target::QuickLook => explorer.debug_open_quick_look(cx),
             Target::GearMenu
