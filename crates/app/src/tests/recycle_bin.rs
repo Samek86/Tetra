@@ -1557,6 +1557,7 @@ fn a_file_recycled_while_the_bin_is_open_appears_in_it(cx: &mut TestAppContext) 
     });
     cx.dispatch_action(DeleteFiles);
     wait_screen(cx, "the bin shows the file", |cx| bin_rows(cx) == ["a.txt"]);
+}
 
 /// A narrow window (or a wide sidebar) never draws the Original location column over Name: the
 /// column gives way while Name would be left too narrow, and where it shows, the two sit side by

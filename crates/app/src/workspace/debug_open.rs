@@ -121,7 +121,7 @@ impl Workspace {
             Target::Search => self.with_pane(window, cx, |explorer, window, cx| {
                 explorer.debug_open_search(query.as_deref(), window, cx);
             }),
-            Target::TagSearch => self.open_tag_search_later(query, window, cx),
+            Target::TagSearch => Self::open_tag_search_later(query, window, cx),
             Target::ContextMenu
             | Target::ContextMenuMore
             | Target::TagMenu
@@ -152,8 +152,10 @@ impl Workspace {
             log::info!("debug open: settings did not open");
             return;
         };
-        page.panel
-            .update(cx, |panel, cx| panel.debug_show_menu_order(cx));
+        page.panel.update(
+            cx,
+            super::settings_panel::SettingsPanel::debug_show_menu_order,
+        );
     }
 
     /// The watch window, then the current folder when it can be watched (the "this folder" button).
@@ -167,12 +169,7 @@ impl Workspace {
         crate::watch::WatchStore::global(cx).update(cx, |store, cx| store.add_folder(&text, cx));
     }
 
-    fn open_tag_search_later(
-        &mut self,
-        query: Option<String>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn open_tag_search_later(query: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
         defer_until(
             window,
             cx,
