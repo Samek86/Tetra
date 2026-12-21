@@ -29,6 +29,8 @@ use crate::theme::{self, UiFont as _};
 mod arrange;
 mod bookmark_manager;
 mod bookmarks_bar;
+#[cfg(debug_assertions)]
+mod debug_open;
 mod dialogs;
 mod drag_watch;
 mod events;
@@ -853,6 +855,11 @@ impl Workspace {
                 this.debug_open_manager_pc(window, cx);
             });
         }
+        // Help screenshots: the other ARKE_DEBUG_OPEN values (gear menu, context menus, search,
+        // and so on). Registered after startup navigation, same as the hooks above. Debug builds
+        // only (`debug_open`).
+        #[cfg(debug_assertions)]
+        debug_open::schedule(window, cx);
         this
     }
 

@@ -35,6 +35,8 @@ mod confirm;
 mod conflict_dialog;
 mod conflicts;
 mod copying;
+#[cfg(debug_assertions)]
+mod debug_open;
 mod details;
 mod dimensions;
 mod dnd;

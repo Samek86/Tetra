@@ -834,7 +834,7 @@ impl Workspace {
     }
 
     /// Shift+F10 on the tab column: the active tab's menu, since that column has no places row.
-    fn open_active_tab_menu(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn open_active_tab_menu(&mut self, cx: &mut Context<Self>) {
         let ix = self.active;
         let items = self.tab_menu(ix, cx);
         if items.is_empty() {

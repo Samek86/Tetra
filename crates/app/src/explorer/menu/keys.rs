@@ -400,4 +400,68 @@ impl Explorer {
             cx.notify();
         }
     }
+
+    /// Debug builds: the keyboard context menu (Shift+F10), so a capture hook does not follow
+    /// Shift into the extended menu.
+    #[cfg(debug_assertions)]
+    pub(in crate::explorer) fn debug_open_keyboard_menu(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_context_menu_action(&super::OpenContextMenu, window, cx);
+    }
+
+    /// Debug builds: open the Tags submenu of the menu already showing. No row (nothing can take
+    /// a tag, or there are no tags): the menu stays as it is.
+    #[cfg(debug_assertions)]
+    pub(in crate::explorer) fn debug_expand_tags(&mut self, cx: &mut Context<Self>) -> bool {
+        let ix = self.context_menu.open.as_ref().and_then(|menu| {
+            menu.entries.iter().position(|entry| {
+                matches!(
+                    entry,
+                    MenuEntry::Submenu {
+                        key: Some("tags"),
+                        enabled: true,
+                        ..
+                    }
+                )
+            })
+        });
+        let Some(ix) = ix else {
+            log::info!("debug open: no tags submenu (nothing to tag, or no tags)");
+            return false;
+        };
+        self.a11y_toggle_submenu(0, ix, cx);
+        true
+    }
+
+    /// Debug builds: open "More options" the way Right does. When the setting (or Shift) already
+    /// inlines those items, or the row was left out, the main menu stays and this reports why.
+    #[cfg(debug_assertions)]
+    pub(in crate::explorer) fn debug_expand_more(&mut self, cx: &mut Context<Self>) -> bool {
+        let state = self
+            .context_menu
+            .open
+            .as_ref()
+            .map(|menu| (menu.expanded, menu.shell_slot));
+        match state {
+            None => {
+                log::info!("debug open: more options has no context menu");
+                false
+            }
+            Some((true, _)) => {
+                log::info!("debug open: more options are already in the main menu");
+                false
+            }
+            Some((false, None)) => {
+                log::info!("debug open: no more-options row");
+                false
+            }
+            Some((false, Some(ix))) => {
+                self.a11y_toggle_submenu(0, ix, cx);
+                true
+            }
+        }
+    }
 }
