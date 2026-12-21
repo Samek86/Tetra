@@ -118,7 +118,7 @@ impl Workspace {
             Target::Basket => self.open_file_basket(cx),
             Target::Watch => self.open_watch(cx),
             Target::Onboarding => self.open_welcome(true, None, window, cx),
-            Target::Search => self.with_pane(cx, |explorer, window, cx| {
+            Target::Search => self.with_pane(window, cx, |explorer, window, cx| {
                 explorer.debug_open_search(query.as_deref(), window, cx);
             }),
             Target::TagSearch => self.open_tag_search_later(query, window, cx),
@@ -180,11 +180,11 @@ impl Workspace {
                 cx.update(|_, app| !crate::tags::all_tags(app).is_empty())
                     .unwrap_or(true)
             },
-            move |this, _, cx| {
+            move |this, window, cx| {
                 if crate::tags::all_tags(cx).is_empty() {
                     log::info!("debug open: no tags loaded; opening the tag search anyway");
                 }
-                this.with_pane(cx, |explorer, window, cx| {
+                this.with_pane(window, cx, |explorer, window, cx| {
                     explorer.debug_open_tag_search(query.as_deref(), window, cx);
                 });
             },
@@ -200,15 +200,15 @@ impl Workspace {
                 view.update(cx, |explorer, _| explorer.debug_listing_ready())
                     .unwrap_or(true)
             },
-            move |this, _, cx| this.open_listed(target, cx),
+            move |this, window, cx| this.open_listed(target, window, cx),
         );
     }
 
-    fn open_listed(&mut self, target: Target, cx: &mut Context<Self>) {
+    fn open_listed(&mut self, target: Target, window: &mut Window, cx: &mut Context<Self>) {
         if !self.active_view().read(cx).debug_listing_ready() {
             log::info!("debug open: the folder list was still loading; opening with what is there");
         }
-        self.with_pane(cx, |explorer, window, cx| match target {
+        self.with_pane(window, cx, |explorer, window, cx| match target {
             Target::ContextMenu => explorer.debug_open_context_menu(window, cx),
             Target::ContextMenuMore => explorer.debug_open_context_more(window, cx),
             Target::TagMenu => explorer.debug_open_tag_menu(window, cx),
@@ -234,15 +234,14 @@ impl Workspace {
     /// Runs `apply` on the active pane. A missing pane is logged; it does not panic.
     fn with_pane(
         &mut self,
+        window: &mut Window,
         cx: &mut Context<Self>,
         apply: impl FnOnce(&mut Explorer, &mut Window, &mut Context<Explorer>),
     ) {
-        // A weak handle cannot find this pane's window (it is not the window root); the
-        // strong handle updates within this workspace's visual context instead.
+        // A weak handle cannot find this pane's window (it is not the window root), so the
+        // caller hands its window in and the strong handle updates with it.
         let view = self.active_view().clone();
-        if view.update_in(cx, apply).is_err() {
-            log::info!("debug open: the folder pane is gone");
-        }
+        view.update(cx, |explorer, cx| apply(explorer, window, cx));
     }
 }
 
