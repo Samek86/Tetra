@@ -62,6 +62,8 @@ pub(crate) use access::{Cues, assign_access};
 use access::{button_key, button_text_access, drawn_text};
 pub(crate) use archive::Archives;
 pub(crate) use parts::ShellMenuEvent;
+#[cfg(test)]
+pub(crate) use parts::forget_absent;
 use render::footer_start;
 pub(crate) use render::{access_key_text, access_text, submenu_chevron};
 pub(crate) use side::{PlaceMenu, SideMenu, SideRow};
