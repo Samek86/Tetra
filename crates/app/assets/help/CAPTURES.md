@@ -45,6 +45,7 @@
 | favorites-manager.jpg | 4 | 즐겨찾기 관리 (`favorites-manager`) |
 | context-menu.jpg | 5 | 파일 우클릭 메뉴 (`context-menu`) |
 | context-menu-more.jpg | 5 | 추가 옵션 펼침 (`context-menu-more`) |
+| context-menu-pin.jpg | 5 | 고정 핀 버튼 확대 크롭 (같은 촬영, 행 오른쪽 끝) |
 | settings-menu-order.jpg | 5 | 설정 바로 가기 메뉴 (`settings-menu-order`) |
 | toolbar-editor.jpg | 6 | 툴바 편집 (`toolbar-editor`) |
 | search.jpg | 7 | 현재 폴더 검색 (`search`) |

@@ -69,6 +69,10 @@ const KO_IMAGES: &[(&str, &[u8])] = &[
     ("compare.jpg", include_bytes!("../assets/help/ko/compare.jpg")),
     ("context-menu-more.jpg", include_bytes!("../assets/help/ko/context-menu-more.jpg")),
     ("context-menu.jpg", include_bytes!("../assets/help/ko/context-menu.jpg")),
+    (
+        "context-menu-pin.jpg",
+        include_bytes!("../assets/help/ko/context-menu-pin.jpg"),
+    ),
     ("favorite-popup.jpg", include_bytes!("../assets/help/ko/favorite-popup.jpg")),
     ("favorites-left.jpg", include_bytes!("../assets/help/ko/favorites-left.jpg")),
     ("favorites-manager.jpg", include_bytes!("../assets/help/ko/favorites-manager.jpg")),
