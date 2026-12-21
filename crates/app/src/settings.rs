@@ -3221,10 +3221,22 @@ fn decode(bytes: &[u8]) -> serde_json::Result<Settings> {
     // them, which would otherwise drop a favorite only they held.
     settings.unify_favorites();
     settings.cap_collections();
+    settings.drop_empty_places();
     Ok(settings)
 }
 
 impl Settings {
+    /// Drops saved window places without a size (a window closed from its title bar was
+    /// destroyed before its bounds were asked, and an empty rectangle was saved, #1754):
+    /// such a window opens where one without a saved place does.
+    fn drop_empty_places(&mut self) {
+        let real = |place: &WindowPlace| place.width > 0. && place.height > 0.;
+        self.window = self.window.take().filter(real);
+        for window in &mut self.session_windows {
+            window.place = window.place.take().filter(real);
+        }
+    }
+
     /// Bounds every collection a settings file can carry, after the migrations (which can
     /// add to them): restored tabs and panes, the bookmark tree, and the plain lists and
     /// maps. What is past a bound is dropped with a log line, as the window and recent
