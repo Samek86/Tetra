@@ -8,7 +8,7 @@ used. Feedback in [issues](https://github.com/Samek86/Tetra/issues) is welcome.
 
 ## Browse
 
-- Details, icons (any size up to 256 px, Ctrl+mouse wheel), columns and Photos views. In Details,
+- Details, List, icons (any size up to 256 px; Ctrl+mouse wheel or a pinch zooms through Details, List, then the icon sizes), columns and Photos views. In Details,
   folders can expand in place, and you can sort by several columns, reorder columns and show link
   targets or picture dimensions. Items can be grouped, and a click on a group's header collapses it.
 - The Photos view (Ctrl+Shift+9) lays pictures out in close columns at their own shapes, none
