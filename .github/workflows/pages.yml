@@ -1,0 +1,42 @@
+name: pages
+
+# Publishes the HTML help (docs/help/<lang>/) to GitHub Pages, so F1 opens
+# https://samek86.github.io/Tetra/help/<lang>/ like Maguro's help.
+# Only the help tree is published, not the rest of docs/.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/help/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Stage the help tree
+        run: |
+          mkdir -p _site/help
+          cp -r docs/help/. _site/help/
+          rm -f _site/help/CAPTURES.md
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Tetra Help</title>
+<script>
+var langs=["en","ja","ko","zh-tw","zh-cn","de","es","pt-br","ru","fr","th"];
+var want=(navigator.language||"en").toLowerCase();
+var pick=langs.indexOf(want)>=0?want:(langs.indexOf(want.split("-")[0])>=0?want.split("-")[0]:"en");
+location.replace(pick+"/");
+</script></head><body>
+<p><a href="en/">English</a> · <a href="ja/">日本語</a> · <a href="ko/">한국어</a> · <a href="zh-tw/">繁體中文</a> · <a href="zh-cn/">简体中文</a> · <a href="de/">Deutsch</a> · <a href="es/">Español</a> · <a href="pt-br/">Português (Brasil)</a> · <a href="ru/">Русский</a> · <a href="fr/">Français</a> · <a href="th/">ไทย</a></p>
+</body></html>
