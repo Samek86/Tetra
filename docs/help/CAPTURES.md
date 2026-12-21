@@ -60,10 +60,17 @@ HTML의 `<img src>`와 실제 파일이 일치해야 한다
 | batch-rename.jpg | 10 | 일괄 이름 바꾸기 (`batch-rename`) |
 | properties.jpg | 10 | 속성 (`properties`) |
 | basket.jpg | 10 | 파일 바구니 |
+| watch.jpg | 10 | 폴더 감시 창 (`watch`) |
 | archive.jpg | 11 | 압축파일 폴더 열기 |
 | tree.jpg | 12 | 폴더 트리 |
 | settings.jpg | 13 | 설정 (`settings`) |
 | tabs-horizontal.jpg | 13 | 가로 탭 |
 
-아직 없는 것: 폴더 감시 창(화면 중앙 알림에 가려 촬영 보류),
-홈 화면(빠른 액세스에 개인 항목이 보여 보류), FTP·휴대폰(데모 화면 재촬영 필요).
+아직 없는 것: 홈 화면(빠른 액세스에 개인 항목과 실제 드라이브 용량이 보여 보류),
+FTP·휴대폰(데모 화면 재촬영 필요).
+
+참고: `batch-rename` 캡처는 디버그 훅이 `{name} ({n:3})` 규칙을 미리 넣어
+미리보기에 실제 변경이 보이게 한다(제품 기본값은 그대로 `{name}`).
+`context-menu-more`의 추가 옵션 항목은 Windows 셸 확장이므로 촬영 PC의
+OS 언어(일본어)로 표시된다. `properties`의 긴 날짜도 Windows 지역 형식을
+따르므로 촬영 PC 로케일 표기로 나온다.
