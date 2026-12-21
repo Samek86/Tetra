@@ -6,7 +6,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Weak};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use super::{
     MOVED_IN_MAX, NEEDLESS_REMOVALS_EVERY, OVERLAY_MAX, RELIST_COST_FACTOR, RELIST_KEPT,
@@ -19,6 +19,13 @@ use crate::journal::Cursor;
 /// What a folder held (lowercase names) and whether its listing was complete. Only a
 /// complete listing can say what is gone.
 type FolderListing = (HashSet<String>, bool);
+
+/// How long opening a drive's watch may take before the start goes on without it
+/// ([`Shared::watch_root`]).
+#[cfg(not(test))]
+const WATCH_OPEN_WAIT: Duration = Duration::from_secs(10);
+#[cfg(test)]
+const WATCH_OPEN_WAIT: Duration = Duration::from_millis(500);
 
 impl Shared {
     /// Watches the roots that don't use the journal.
@@ -41,17 +48,18 @@ impl Shared {
             if self.root_failure(i) == Some(RootFailure::Denied) {
                 continue;
             }
-            let weak = Weak::clone(weak);
-            let watched = self.fs.watch_tree(
-                root,
-                Box::new(move |event| {
-                    if let Some(shared) = weak.upgrade() {
-                        shared.on_event(event);
-                    }
-                }),
-            );
+            let watched = self.watch_root(weak, root);
             match watched {
                 Ok(w) => self.watchers.lock().push(w),
+                // Not asked again (the same drive would keep it waiting): watched once it
+                // answers, current again at the next walk.
+                Err(err) if err.kind() == io::ErrorKind::TimedOut => {
+                    all = false;
+                    log::warn!(
+                        "global search: not watching {} yet, {err}; going on without it",
+                        root.display()
+                    );
+                }
                 // The watcher's own error doesn't say so (it calls such a drive not found).
                 Err(_) if self.probe_root(i) == Some(RootFailure::Denied) => {
                     self.note_root(i, Some(RootFailure::Denied));
@@ -66,6 +74,53 @@ impl Shared {
             self.watch_epoch.fetch_add(1, Ordering::AcqRel);
         }
         self.watch_alive.store(all, Ordering::Release);
+    }
+
+    /// Watches `root` ([`Fs::watch_tree`]), giving up after [`WATCH_OPEN_WAIT`]: opening the
+    /// watch waits on the drive, and one that doesn't answer (a network, cloud or virtual drive)
+    /// kept the start waiting with the index held, shown as updating for good. A watch that opens
+    /// after that is kept, from then on.
+    ///
+    /// [`Fs::watch_tree`]: crate::fs::Fs::watch_tree
+    fn watch_root(&self, weak: &Weak<Self>, root: &Path) -> io::Result<Box<dyn Send>> {
+        let (tx, rx) = flume::bounded::<io::Result<Box<dyn Send>>>(1);
+        let fs = Arc::clone(&self.fs);
+        let path = root.to_path_buf();
+        let events = Weak::clone(weak);
+        let late = Weak::clone(weak);
+        std::thread::Builder::new()
+            .name("index-watch-open".into())
+            .spawn(move || {
+                let watched = fs.watch_tree(
+                    &path,
+                    Box::new(move |event| {
+                        if let Some(shared) = events.upgrade() {
+                            shared.on_event(event);
+                        }
+                    }),
+                );
+                // Opened after it was given up on: kept.
+                if let Err(flume::SendError(Ok(watcher))) = tx.send(watched)
+                    && let Some(shared) = late.upgrade()
+                    && !shared.stopped.load(Ordering::Relaxed)
+                {
+                    log::info!(
+                        "global search: watching {} now, it answered late",
+                        path.display()
+                    );
+                    shared.watchers.lock().push(watcher);
+                }
+            })?;
+        log::debug!("global search: opening the watch of {}", root.display());
+        rx.recv_timeout(WATCH_OPEN_WAIT).unwrap_or_else(|_| {
+            Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                format!(
+                    "the drive didn't answer in {} s",
+                    WATCH_OPEN_WAIT.as_secs_f32()
+                ),
+            ))
+        })
     }
 
     /// Whether the index is known to hold what's on disk now: every journaled root is caught

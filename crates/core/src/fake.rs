@@ -22,6 +22,8 @@ struct State {
     dirs: HashMap<PathBuf, Vec<Entry>>,
     delays: HashMap<PathBuf, Duration>,
     hung: HashSet<PathBuf>,
+    /// Watching these blocks until [`FakeFs::release`] ([`FakeFs::hang_watch`]).
+    watch_hung: HashSet<PathBuf>,
     crashing: HashSet<PathBuf>,
     /// Listing yields an error in place of the entry at this index.
     partial: HashMap<PathBuf, usize>,
@@ -192,15 +194,29 @@ impl FakeFs {
         self.state.lock().failing.remove(path);
     }
 
-    /// Unblocks reads hung on `path` by [`Self::hang`].
+    /// Makes watching `path` block until [`Self::release`], as a drive that doesn't answer (a
+    /// network, cloud or virtual one) holds up opening a watch on it.
+    pub fn hang_watch(&self, path: impl Into<PathBuf>) {
+        self.state.lock().watch_hung.insert(path.into());
+    }
+
+    /// Unblocks reads hung on `path` by [`Self::hang`], and watches by [`Self::hang_watch`].
     pub fn release(&self, path: &Path) {
-        self.state.lock().hung.remove(path);
+        {
+            let mut state = self.state.lock();
+            state.hung.remove(path);
+            state.watch_hung.remove(path);
+        }
         self.released.notify_all();
     }
 
     /// Unblocks every hung path.
     pub fn release_all(&self) {
-        self.state.lock().hung.clear();
+        {
+            let mut state = self.state.lock();
+            state.hung.clear();
+            state.watch_hung.clear();
+        }
         self.released.notify_all();
     }
 
@@ -403,6 +419,12 @@ impl Fs for FakeFs {
 
     fn watch(&self, path: &Path, on_event: WatchCallback) -> io::Result<Box<dyn Send>> {
         Self::guard("watch", path);
+        {
+            let mut state = self.state.lock();
+            while state.watch_hung.contains(path) {
+                self.released.wait(&mut state);
+            }
+        }
         self.check_failing(path)?;
         let cb = Arc::new(on_event);
         self.state
