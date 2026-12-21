@@ -818,7 +818,8 @@ impl Shell for SystemShell {
         Ok(arke_platform::linux::thumbnailer::thumbnail(path, max_side).picture())
     }
 
-    /// The desktop's PDF thumbnailer's, else the first page from poppler's tools (`pdf.rs`).
+    /// The desktop's PDF thumbnailer's, else the first page from hayro, and from poppler's tools
+    /// when hayro cannot read the file (`pdf.rs`).
     fn pdf_thumbnail(
         &self,
         path: &Path,
@@ -828,7 +829,8 @@ impl Shell for SystemShell {
         Ok(arke_platform::linux::pdf::thumbnail(path, max_side))
     }
 
-    /// With poppler's `pdftoppm` when it is installed (`pdf.rs`); unsupported without it.
+    /// Hayro draws the page (`pdf.rs`). When it cannot, poppler's `pdftoppm` does, if it is
+    /// installed.
     fn render_pdf(
         &self,
         path: &Path,

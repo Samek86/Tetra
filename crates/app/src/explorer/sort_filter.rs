@@ -593,6 +593,15 @@ impl Explorer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // A PDF on the surface in front keeps Ctrl+F for finding text in that PDF. Recycle Bin
+        // and Home already took the key in workspace/render.rs when they are the page. Folder
+        // search stays on the magnifier, Ctrl+Shift+F and Ctrl+K.
+        let look = self.quick_look.open;
+        if self.preview.read(cx).shows_pdf() && (look || self.preview_shown()) {
+            self.preview
+                .update(cx, |pane, cx| pane.open_pdf_find(look, window, cx));
+            return;
+        }
         // Already in the box while searching subfolders or this PC (Ctrl+K, Ctrl+Shift+F): Ctrl+F
         // goes back to this folder, the typed text kept (#388).
         let in_box = self

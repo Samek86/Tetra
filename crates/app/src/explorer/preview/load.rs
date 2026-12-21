@@ -148,6 +148,7 @@ pub(super) fn load_pdf(
                         width,
                         height,
                         pages,
+                        text: render.text,
                     },
                 },
             )
@@ -923,6 +924,7 @@ impl PreviewPane {
                 }),
                 cx,
             );
+            self.begin_pdf_text(cx);
             return;
         }
         if entry.is_cloud_placeholder() {
@@ -1079,7 +1081,7 @@ impl PreviewPane {
     /// Replace the preview and drop the old image from the GPU atlas so memory doesn't grow while
     /// browsing images.
     pub(super) fn set_preview(&mut self, preview: Option<Preview>, cx: &mut Context<Self>) {
-        self.reset_text_selection();
+        self.reset_text_selection(cx);
         // A folder's size being worked out belongs to the item that goes.
         self.previewer.stop_folder_total();
         // And so does what is unpacked for it, when none comes after it.
@@ -1136,6 +1138,10 @@ impl PreviewPane {
         self.preview = preview;
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "each kind of preview result, in order"
+    )]
     pub(in crate::explorer) fn handle_preview(
         &mut self,
         generation: u64,
@@ -1159,10 +1165,11 @@ impl PreviewPane {
             return;
         };
         // Other text on screen: what was selected of the old is gone.
-        self.reset_text_selection();
+        self.reset_text_selection(cx);
         // What was loading is in: the picture kept on the stage meanwhile goes.
         self.release_leaving(cx);
         let folder = matches!(data, PreviewData::Folder { .. });
+        let mut pdf_landed = false;
         if let Some(preview) = self.preview.as_mut() {
             preview.body = match data {
                 PreviewData::Image {
@@ -1214,6 +1221,7 @@ impl PreviewPane {
                         PdfKey::new(&preview.path, &preview.entry, page, target),
                         render.clone(),
                     );
+                    pdf_landed = true;
                     PreviewBody::Pdf(PdfView {
                         page,
                         render,
@@ -1241,6 +1249,9 @@ impl PreviewPane {
             };
             cx.notify();
         }
+        if pdf_landed {
+            self.begin_pdf_text(cx);
+        }
         // The folder's contents are in: its total size, which takes longer, is worked out now.
         if folder {
             self.start_folder_total(cx);
@@ -1263,7 +1274,7 @@ impl PreviewPane {
             *shown = Arc::new(images.into_iter().collect());
             // The pictures cut the text into other pieces: a selection made before would
             // point into the wrong ones.
-            self.reset_text_selection();
+            self.reset_text_selection(cx);
             cx.notify();
             return;
         }
@@ -1517,6 +1528,7 @@ mod pdf_tests {
             width: 1,
             height: 1,
             pages: 40,
+            text: std::sync::Arc::from([]),
         };
         let key = |n| PdfKey::new(Path::new(r"C:.pdf"), &entry, n, (100, 100));
         for n in 0..30 {
@@ -1549,6 +1561,7 @@ mod pdf_tests {
             width: side,
             height: side,
             pages: 40,
+            text: std::sync::Arc::from([]),
         };
         let entry = Entry::new("big.pdf", arke_core::EntryKind::File, 10, None, 0);
         let key = |n| PdfKey::new(Path::new(r"C:big.pdf"), &entry, n, (100, 100));

@@ -1,6 +1,10 @@
-//! PDF pages for the preview pane and Quick Look, rendered by Windows itself (`Windows.Data.Pdf`,
-//! built into Windows 10 and 11). No third-party PDF library: the page is rendered to PNG in an
-//! in-memory stream and decoded with the `image` crate. Background threads only.
+//! PDF pages for the preview pane, Quick Look and thumbnails.
+//!
+//! The shared hayro renderer (`crate::pdf`) draws the page and reads its characters. When it
+//! cannot (a damaged file, a password, a file past its limits, a timeout), Windows itself
+//! (`Windows.Data.Pdf`, built into Windows 10 and 11) draws the page instead, without character
+//! positions. That fallback renders to PNG in an in-memory stream and decodes it with the `image`
+//! crate. Background threads only.
 
 use std::os::windows::ffi::OsStrExt as _;
 use std::path::Path;
@@ -14,28 +18,24 @@ use windows::Win32::System::Com::{
 use windows::Win32::System::WinRT::CreateRandomAccessStreamOnFile;
 use windows::core::PCWSTR;
 
+use crate::error::PlatformError;
 use crate::types::PdfRender;
 
-use crate::error::PlatformError;
+pub(crate) use crate::pdf::{MAX_SIDE, fit_page};
 
-/// Largest side rendered, whatever the caller asks for (a 4K Quick Look at 200 % stays sane).
-const MAX_SIDE: u32 = 4096;
-
-/// Pixel size that fits a `page_w` × `page_h` page (any unit) inside `max`, keeping its aspect
-/// ratio. Never 0, never past [`MAX_SIDE`].
-pub(crate) fn fit_page(page_w: f32, page_h: f32, max: (u32, u32)) -> (u32, u32) {
-    let (mw, mh) = (
-        max.0.clamp(1, MAX_SIDE) as f32,
-        max.1.clamp(1, MAX_SIDE) as f32,
-    );
-    let (pw, ph) = (page_w.max(1.), page_h.max(1.));
-    let scale = (mw / pw).min(mh / ph);
-    let side = |v: f32| ((v * scale).round() as u32).clamp(1, MAX_SIDE);
-    (side(pw), side(ph))
+/// Renders one page with hayro, and with Windows itself when hayro cannot read the file.
+/// The caller skips cloud placeholders: reading would download them.
+pub fn render_page(path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender, PlatformError> {
+    match crate::pdf::render_file(path, page, max) {
+        Ok(rendered) => Ok(rendered),
+        Err(err) => {
+            log::debug!("hayro could not render {}: {err}", path.display());
+            render_with_windows(path, page, max)
+        }
+    }
 }
 
-/// Renders one page. Opens the file as a desktop stream (below), so it must be local content
-/// (the caller skips cloud placeholders).
+/// Windows itself (`Windows.Data.Pdf`), used when hayro cannot read the file.
 ///
 /// On a thread of its own, never the caller's: the WinRT calls need a multithreaded
 /// apartment, and a caller already in a single-threaded one (the UI thread, a test thread
@@ -43,7 +43,11 @@ pub(crate) fn fit_page(page_w: f32, page_h: f32, max: (u32, u32)) -> (u32, u32) 
 /// initialises, renders, closes every WinRT object, uninitialises and is joined, so
 /// nothing of the renderer's is alive at process exit: a renderer left alive kept its
 /// GPU device into DLL teardown, which faulted in the graphics driver.
-pub fn render_page(path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender, PlatformError> {
+pub(crate) fn render_with_windows(
+    path: &Path,
+    page: u32,
+    max: (u32, u32),
+) -> Result<PdfRender, PlatformError> {
     let path = path.to_path_buf();
     std::thread::Builder::new()
         .name("pdf-render".into())
@@ -131,6 +135,7 @@ fn render(path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender, Platform
             height: decoded.height(),
             rgba: decoded.into_raw(),
         },
+        text: std::sync::Arc::from([]),
     })
 }
 
@@ -202,19 +207,19 @@ mod tests {
         let dir = tmp_dir.path().to_path_buf();
         let path = dir.join("two pages.pdf");
         std::fs::write(&path, tiny_pdf()).unwrap();
-        let first = render_page(&path, 0, (400, 400)).unwrap();
+        let first = render_with_windows(&path, 0, (400, 400)).unwrap();
         assert_eq!(first.pages, 2);
         assert_eq!((first.image.width, first.image.height), (400, 200));
         assert_eq!(first.image.rgba.len(), 400 * 200 * 4);
         // Blank page: white
         assert_eq!(&first.image.rgba[..4], &[255, 255, 255, 255]);
-        let second = render_page(&path, 1, (400, 400)).unwrap();
+        let second = render_with_windows(&path, 1, (400, 400)).unwrap();
         assert_eq!((second.image.width, second.image.height), (200, 400));
         // Past the end: the last page
-        let past = render_page(&path, 9, (400, 400)).unwrap();
+        let past = render_with_windows(&path, 9, (400, 400)).unwrap();
         assert_eq!((past.image.width, past.image.height), (200, 400));
         // Not a PDF: an error, not a panic
         std::fs::write(dir.join("bad.pdf"), b"not a pdf").unwrap();
-        assert!(render_page(&dir.join("bad.pdf"), 0, (100, 100)).is_err());
+        assert!(render_with_windows(&dir.join("bad.pdf"), 0, (100, 100)).is_err());
     }
 }

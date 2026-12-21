@@ -8,9 +8,11 @@
 //!   highlighting (`arke_core::highlight`). Scrolled past that, the rest of a local file is read
 //!   as it comes into view, and only the lines on screen are laid out (`explorer/preview/text.rs`).
 //!   Markdown is parsed (`arke_core::markdown`) and laid out like GitHub.
-//! - PDFs: rendered by Windows (`platform/src/windows/pdf.rs`), sized for the space in device pixels. The pane
+//! - PDFs: drawn in the app (`platform/src/pdf.rs`, hayro), sized for the space in device pixels. The pane
 //!   scrolls through every page (`explorer/preview/pdf_pane.rs`), Quick Look turns them (Left/Right, Page
-//!   Up/Down, Home/End). Recent Quick Look pages are cached per tab.
+//!   Up/Down, Home/End). Recent Quick Look pages are cached per tab. When hayro cannot read a file,
+//!   Windows uses its own PDF component and Linux uses `pdftoppm` when it is installed. Text can be
+//!   selected and copied, and Ctrl+F finds it while the PDF is on screen (`preview/pdf_ui.rs`).
 //! - SVG: rendered with GPUI's own SVG renderer (the same resvg that draws Arke's icons) to an
 //!   image; no third-party handlers.
 //! - Plain `.gz` (one compressed file, not `.tar.gz`): the inner file's name and uncompressed size,
@@ -35,8 +37,8 @@
 //! Reading and decoding run on background threads. Fast cursor movement is debounced and stale
 //! results dropped.
 //!
-//! The text of text files, Markdown, Word documents and slides can be selected with the mouse and
-//! copied with Ctrl+C or a right click (`preview/select.rs`, #273). The pane's details can be
+//! The text of text files, Markdown, Word documents, slides and PDFs can be selected with the mouse
+//! and copied with Ctrl+C or a right click (`preview/select.rs`, `preview/pdf_ui.rs`, #273). The pane's details can be
 //! folded away so the preview takes their room (#180).
 //!
 //! The preview is an entity of its own (`preview/pane.rs`), which each pane (`Explorer`) holds:
@@ -70,6 +72,7 @@ mod load;
 mod office;
 mod pane;
 mod pdf_pane;
+mod pdf_ui;
 mod quick_look;
 mod select;
 mod text;
@@ -312,6 +315,9 @@ pub(crate) struct PdfPage {
     pub(crate) width: u32,
     pub(crate) height: u32,
     pub(crate) pages: u32,
+    /// Characters of this page, in reading order. Empty when the operating system's renderer
+    /// drew the page.
+    pub(crate) text: std::sync::Arc<[arke_platform::types::PdfTextCell]>,
 }
 
 /// The PDF page on screen.
@@ -663,6 +669,9 @@ impl Explorer {
             PreviewEvent::TextMenu { position } => {
                 self.open_preview_text_menu(*position, window, cx);
             }
+            PreviewEvent::PdfFindClosed => {
+                window.focus(&self.list_focus, cx);
+            }
         }
     }
 
@@ -716,6 +725,7 @@ impl Explorer {
             AppEvent::Preview { generation, data } => p.handle_preview(generation, data, cx),
             AppEvent::PreviewUnpacked { generation, copy } => p.unpacked(generation, copy),
             AppEvent::PanePdfPage(page) => p.handle_pane_pdf_page(page, cx),
+            AppEvent::PdfText { generation, pages } => p.handle_pdf_text(generation, pages, cx),
             AppEvent::PreviewText { generation, update } => {
                 p.handle_preview_text(generation, update, cx);
             }

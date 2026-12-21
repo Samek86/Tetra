@@ -2111,9 +2111,10 @@ pub(crate) trait Shell: Send + Sync + 'static {
         let _ = (request, owner);
         Err(ShellError::Unsupported)
     }
-    /// Renders page `page` (0-based) of a PDF to fit within `max` (device pixels), with the
-    /// built-in Windows PDF renderer. Never call it on a cloud placeholder: reading would download
-    /// the file. Background thread.
+    /// Renders page `page` (0-based) of a PDF to fit within `max` (device pixels). Hayro draws the
+    /// page on Windows and Linux. When it cannot read the file, Windows uses its built-in PDF
+    /// component and Linux uses `pdftoppm` when those tools are installed. Never call it on a cloud
+    /// placeholder: reading would download the file. Background thread.
     fn render_pdf(&self, path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender, ShellError> {
         let _ = (path, page, max);
         Err(ShellError::Unsupported)

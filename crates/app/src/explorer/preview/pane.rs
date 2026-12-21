@@ -4,7 +4,7 @@
 //! it asks through [`PreviewEvent`]s: opening the item, moving to another one, closing Quick Look,
 //! saving the boundary the user dragged.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -15,7 +15,7 @@ use arke_core::filetype::{FileKind, known_kind};
 use arke_core::format::{format_size, locale_format, type_label};
 use arke_core::text::TextEncoding;
 use gpui::{
-    AnyElement, Bounds, ClickEvent, Context, MouseDownEvent, MouseMoveEvent, ObjectFit, Pixels,
+    AnyElement, ClickEvent, Context, Entity, MouseDownEvent, MouseMoveEvent, ObjectFit, Pixels,
     Point, SharedString, Window, div, img, prelude::*, px,
 };
 use rust_i18n::t;
@@ -24,13 +24,15 @@ use super::super::details::DateTexts;
 use super::super::sizes::Total;
 use super::super::{AppEvent, Services, entry_icon, kind_icon, typed_icon};
 use super::load::{PdfCache, gzip_summary, shows_pixel_size};
+use super::pdf_ui::PdfMarks;
 use super::quick_look::media_loading;
 use super::select::TextSelect;
-use super::zoom::{DOC_ZOOM_NORMAL, Zoom, fit_rect};
-use super::{LOADING_GRACE, PdfPage, Preview, PreviewBody, SKELETON_PULSE};
+use super::zoom::{DOC_ZOOM_NORMAL, Zoom};
+use super::{LOADING_GRACE, Preview, PreviewBody, SKELETON_PULSE};
 use crate::a11y::A11yExt as _;
 use crate::scrollbar::ScrollbarDrag;
 use crate::splitter::{DragEnd, Splitter};
+use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
 
 /// What the preview draws from its pane's state, which the pane keeps current
@@ -137,6 +139,8 @@ pub(crate) enum PreviewEvent {
     /// A right click on the previewed text, at `position` (window coordinates): the menu with
     /// Copy and Select all.
     TextMenu { position: Point<Pixels> },
+    /// The PDF find bar closed: the list takes the keyboard again.
+    PdfFindClosed,
 }
 
 /// The preview of one pane: the item on screen, its reads, scrolling, zoom and video. It redraws
@@ -153,6 +157,8 @@ pub(crate) struct PreviewPane {
     pub(crate) preview: Option<Preview>,
     /// The reads, scrolling, zoom and dividers.
     pub(crate) previewer: Previewer,
+    /// The PDF find field. One for both surfaces; only the active one paints it.
+    pub(super) pdf_find: Entity<TextInput>,
     /// Dates as the details show them (see `details.rs`), kept for the minute they were made in.
     dates: std::cell::RefCell<DateTexts>,
     /// The item Quick Look opened on, while it is open: once the arrows move it to another one,
@@ -171,15 +177,21 @@ impl PreviewPane {
         events_tx: flume::Sender<AppEvent>,
         cx: &mut Context<Self>,
     ) -> Self {
+        let pdf_find = Self::new_pdf_find(cx);
+        let mut redraw = crate::redraw::follow(crate::redraw::Stores::PREFS, cx);
+        redraw.push(cx.subscribe(&pdf_find, |this, _, event: &InputEvent, cx| {
+            this.on_pdf_find_input(event, cx);
+        }));
         Self {
             props: PreviewProps::default(),
             services,
             events_tx,
             preview: None,
             previewer: Previewer::new(),
+            pdf_find,
             dates: std::cell::RefCell::default(),
             look_first: std::cell::RefCell::default(),
-            _redraw: crate::redraw::follow(crate::redraw::Stores::PREFS, cx),
+            _redraw: redraw,
         }
     }
 
@@ -192,7 +204,13 @@ impl PreviewPane {
         if self.props != props {
             let hides = |p: &PreviewProps| (p.show_hidden, p.hidden_rules);
             let hiding_changed = hides(&self.props) != hides(&props);
+            // Quick Look opening or closing: the find field is painted on one surface, so it
+            // closes rather than staying focused while that surface is gone.
+            let look_flipped = self.props.look_open != props.look_open;
             self.props = props;
+            if look_flipped {
+                self.close_pdf_find(cx);
+            }
             // A folder's contents are listed again, as the list itself is.
             let folder = self
                 .preview
@@ -247,6 +265,12 @@ impl PreviewPane {
     /// side preview shows it (`keep`).
     pub(in crate::explorer) fn after_look(&mut self, keep: bool, cx: &mut Context<Self>) {
         self.previewer.look_select.clear();
+        self.previewer.pdf.borrow_mut().clear_surface(true);
+        // The borrow ends before close: it takes the same marks again.
+        let look_find = self.previewer.pdf.borrow().find_is_look();
+        if look_find {
+            self.close_pdf_find(cx);
+        }
         self.reset_zoom(cx);
         self.previewer.zoom.doc = DOC_ZOOM_NORMAL;
         self.previewer.zoom.wheel = 0.;
@@ -319,6 +343,8 @@ pub(crate) struct Previewer {
     /// The text selected in the pane and in Quick Look (#273).
     pub(super) pane_select: TextSelect,
     pub(super) look_select: TextSelect,
+    /// Text selected in a PDF, and the find bar, for the pane and for Quick Look.
+    pub(super) pdf: Rc<RefCell<PdfMarks>>,
     /// A drag of one of the Quick Look card's edges, which sizes it.
     pub(super) look_drag: Option<super::quick_look::LookDrag>,
     /// The last press in Quick Look was on its card: letting go on the veil doesn't close it.
@@ -355,6 +381,7 @@ impl Previewer {
             look_hscrollbar: ScrollbarDrag::default(),
             pane_select: TextSelect::default(),
             look_select: TextSelect::default(),
+            pdf: Rc::default(),
             look_drag: None,
             look_card_press: false,
             folder_total: super::folder_total::FolderTotal::default(),
@@ -498,41 +525,6 @@ impl PreviewPane {
     /// wide it stops growing so the name and details stay on screen.
     pub(super) fn image_frame_h(&self, width: Pixels) -> Pixels {
         (width / PANE_IMAGE_RATIO).min(self.props.screen.0.height * 0.45)
-    }
-
-    /// The PDF page on screen, centered in `area` (logical pixels): with a hairline edge in the
-    /// pane, `raised` like a sheet on Quick Look's stage.
-    pub(super) fn pdf_page_view(
-        render: &PdfPage,
-        area: gpui::Size<Pixels>,
-        raised: bool,
-    ) -> AnyElement {
-        let fit = fit_rect(
-            Bounds::new(Point::default(), area),
-            render.width,
-            render.height,
-        );
-        div()
-            .size_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .child(
-                div()
-                    .w(fit.size.width)
-                    .h(fit.size.height)
-                    .flex_none()
-                    .rounded(theme::r_4())
-                    .overflow_hidden()
-                    .when(raised, |d| d.shadow(theme::elev_float()))
-                    .when(!raised, |d| d.border_1().border_color(theme::line()))
-                    .child(
-                        img(Arc::clone(&render.image))
-                            .size_full()
-                            .object_fit(ObjectFit::Contain),
-                    ),
-            )
-            .into_any_element()
     }
 
     // ───────────────────────── Rendering ─────────────────────────
@@ -1706,7 +1698,19 @@ impl PreviewPane {
                             if view.render.pages > 1 {
                                 self.pane_pdf_pages(view, shown, cx)
                             } else {
-                                Self::pdf_page_view(&view.render, shown, false)
+                                div()
+                                    .relative()
+                                    .size_full()
+                                    .child(self.pdf_page_view(
+                                        &view.render,
+                                        view.page,
+                                        shown,
+                                        false,
+                                        false,
+                                        cx,
+                                    ))
+                                    .children(self.pdf_find_bar(false, cx))
+                                    .into_any_element()
                             }
                         } else if let PreviewBody::Slides(view) = &preview.body
                             && view.deck.slides.len() > 1

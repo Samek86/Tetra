@@ -2795,6 +2795,7 @@ impl Shell for WinShell {
         crate::platform::windows::picker::pick(request, owner).map_err(ShellError::from)
     }
 
+    /// Hayro draws the page. Windows itself draws it when hayro cannot read the file.
     fn render_pdf(
         &self,
         path: &Path,

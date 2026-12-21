@@ -32,7 +32,7 @@ Tetra's default shortcuts do not use Insert or Caps Lock, the modifier keys of N
 | Ctrl+B | Show or hide the sidebar (F6 skips the sidebar while it is hidden) |
 | Ctrl+Shift+E | Show or hide the folder tree column, which follows the active folder |
 | Ctrl+L or Alt+D | Go straight to the path bar |
-| Ctrl+F | Go straight to the search box |
+| Ctrl+F | Go straight to the search box. While a PDF is on screen in the preview pane or Quick Look, Ctrl+F finds text in that PDF: type a query, Enter moves to the next match, and Esc closes the find bar. Previous and next are on the bar. Folder search stays on the magnifier, Ctrl+Shift+F and Ctrl+K |
 | Esc | In the sidebar, the toolbar or the search panel: go back toward the file list |
 
 ## File list
@@ -51,7 +51,7 @@ Moving and selecting:
 | Ctrl+numpad plus | Size every column of the Details view to fit its content |
 | Ctrl+Space or Ctrl+Alt+Space | Add or remove the item under the cursor from the selection. Use Ctrl+Alt+Space where Ctrl+Space turns a Chinese input method on and off |
 | Type letters | Jump to the next item whose name starts with what you typed (type-to-jump). When no name does, Windows' default sound plays. Space is part of the name while you are typing. With a Chinese, Japanese or Korean input method, the jump comes when you commit what you composed; the composition shows in a small box under the selected item |
-| Esc | Close Quick look if it is open, otherwise clear the filter, otherwise clear the selection |
+| Esc | Close the PDF find bar if it is open, then close Quick Look if it is open, otherwise clear the filter, otherwise clear the selection. Enter in the PDF find bar moves to the next match. Left and Right stay with the caret while that box is focused |
 
 Opening and navigating:
 
@@ -241,7 +241,7 @@ opens the path in the same tab, and Esc goes back to Home.
 
 | Keys | Action |
 | --- | --- |
-| Ctrl+F | Filter or search this folder |
+| Ctrl+F | Filter or search this folder. While a PDF is on screen in the preview pane or Quick Look, Ctrl+F finds text in that PDF; Esc closes the find bar. Folder search stays on the magnifier, Ctrl+Shift+F and Ctrl+K |
 | Ctrl+Shift+F | Search this folder and its subfolders |
 | Ctrl+K | Search this PC |
 | (none by default) | Bring Tetra forward from any program, with the cursor in Search this PC: set it in Settings › Keyboard shortcuts (needs Ctrl, Alt or Win in the key) |

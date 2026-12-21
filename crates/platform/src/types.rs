@@ -1170,6 +1170,18 @@ pub struct FolderVisit {
     pub select: Box<dyn Fn(Vec<Arc<str>>) + Send>,
 }
 
+/// One character on a rendered PDF page, in reading order.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PdfTextCell {
+    /// The character. A line break between visual lines is `'\n'`.
+    pub ch: char,
+    /// Bounds `[x0, y0, x1, y1]` in normalized page coordinates, origin at the top left.
+    /// A line break may be degenerate. Values sit on the page, about `0..=1`.
+    pub rect: [f32; 4],
+    /// Cells that share this id belong to the same visual line.
+    pub line: u32,
+}
+
 /// A rendered PDF page.
 #[derive(Clone, Debug)]
 pub struct PdfRender {
@@ -1177,6 +1189,9 @@ pub struct PdfRender {
     pub pages: u32,
     /// The page.
     pub image: arke_core::thumbs::Thumbnail,
+    /// Characters of this page, in reading order. Empty when the operating system's renderer
+    /// drew the page, which has no positions to hand back.
+    pub text: std::sync::Arc<[PdfTextCell]>,
 }
 
 /// What there is of an online-only cloud file's thumbnail.

@@ -2179,6 +2179,7 @@ impl Shell for FakeShell {
                 height,
                 rgba: vec![200; (width * height * 4) as usize],
             },
+            text: std::sync::Arc::from([]),
         })
     }
 

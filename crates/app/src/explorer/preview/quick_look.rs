@@ -274,16 +274,21 @@ impl PreviewPane {
         let controls = (view.render.pages > 1).then(|| Self::page_controls(view, cx));
         if self.doc_zoom() <= 1. {
             return div()
+                .relative()
                 .size_full()
                 .pt(pdf_pad())
                 .px(pdf_pad())
                 .pb(pdf_pad_bottom())
-                .child(Self::pdf_page_view(
+                .child(self.pdf_page_view(
                     &view.render,
+                    view.page,
                     self.look_pdf_area(),
                     true,
+                    true,
+                    cx,
                 ))
                 .children(controls)
+                .children(self.pdf_find_bar(true, cx))
                 .into_any_element();
         }
         let page = fit_rect(
@@ -292,14 +297,7 @@ impl PreviewPane {
             view.render.height,
         )
         .size;
-        let sheet = div()
-            .w(page.width)
-            .h(page.height)
-            .flex_none()
-            .rounded(theme::r_4())
-            .overflow_hidden()
-            .shadow(theme::elev_float())
-            .child(img(Arc::clone(&view.render.image)).size_full());
+        let sheet = self.pdf_sheet(&view.render, view.page, page, true, true, cx);
         // Sized explicitly: centered while narrower than the stage, scrolling sideways when wider.
         let width = (page.width + pdf_pad() * 2.).max(self.look_area().width);
         let scroller = div()
@@ -327,6 +325,7 @@ impl PreviewPane {
                 &self.previewer.look_scrollbar,
             ))
             .children(controls)
+            .children(self.pdf_find_bar(true, cx))
             .into_any_element()
     }
 

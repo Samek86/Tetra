@@ -126,7 +126,10 @@ SOFTWARE.
 `image`, `zip`, `tar`, `flate2`, `sevenz-rust2`, `notify`, `flume`, `windows`, `russh` and
 `russh-sftp` (SFTP, Apache-2.0), `tokio`, `roxmltree`, `quick-xml` (Office previews, MIT),
 `lopdf` (PDF text for content search, MIT) and its dependencies (`nom`, `encoding_rs`, the
-RustCrypto `aes`/`cbc`/`md-5`/`sha2` crates for PDFs encrypted without a password, and others) and the
+RustCrypto `aes`/`cbc`/`md-5`/`sha2` crates for PDFs encrypted without a password, and others),
+`hayro` (PDF preview rendering, MIT OR Apache-2.0) and `rpdf` (the glyph-run text cell model
+ported in `crates/platform/src/pdf.rs`, MIT, Copyright (c) 2026 hamed,
+<https://github.com/Hamed-Ej/rpdf>) and the
 remaining dependencies are permissively licensed (MIT, Apache-2.0, BSD, Zlib and similar) and used
 unmodified. `cargo deny check licenses` enforces the allowlist in `deny.toml`, and
 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) lists each crate with its license text.

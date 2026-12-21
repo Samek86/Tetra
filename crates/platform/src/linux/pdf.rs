@@ -1,11 +1,12 @@
-//! PDF pages for the preview pane, rendered by poppler's command line tools when they are
-//! installed (`pdfinfo` and `pdftoppm`, in poppler-utils): each in a process of its own, ended
-//! past a time limit, so a damaged file can't stall or crash Tetra. Without them there are no pages
-//! and the pane shows what it shows for a PDF it can't read.
+//! PDF pages for the preview pane, Quick Look and thumbnails.
 //!
-//! And PDFs' thumbnails: the desktop's thumbnailer's (`thumbnailer.rs`, shared with the file
-//! manager through the thumbnail cache), else, with none installed for PDFs, the first page
-//! rendered here.
+//! The shared hayro renderer (`crate::pdf`) draws the page and reads its characters. When it
+//! cannot, and poppler's command line tools are installed (`pdfinfo` and `pdftoppm`, in
+//! poppler-utils), those draw the page instead, each in a process of its own, ended past a time
+//! limit. A file hayro cannot read and poppler is not installed for has no page.
+//!
+//! Thumbnails prefer the desktop's thumbnailer (`thumbnailer.rs`, shared with the file manager
+//! through the thumbnail cache). With none installed for PDFs, the first page is rendered here.
 
 use std::path::Path;
 use std::process::Command;
@@ -16,21 +17,7 @@ use super::thumbnailer::{self, Outcome, Ran, Scratch, TIMEOUT};
 use crate::error::PlatformError;
 use crate::types::PdfRender;
 
-/// Largest side rendered, whatever the caller asks for, as on Windows.
-const MAX_SIDE: u32 = 4096;
-
-/// Pixel size that fits a `page_w` × `page_h` page (any unit) inside `max`, keeping its aspect
-/// ratio. Never 0, never past [`MAX_SIDE`].
-fn fit_page(page_w: f32, page_h: f32, max: (u32, u32)) -> (u32, u32) {
-    let (mw, mh) = (
-        max.0.clamp(1, MAX_SIDE) as f32,
-        max.1.clamp(1, MAX_SIDE) as f32,
-    );
-    let (pw, ph) = (page_w.max(1.), page_h.max(1.));
-    let scale = (mw / pw).min(mh / ph);
-    let side = |v: f32| ((v * scale).round() as u32).clamp(1, MAX_SIDE);
-    (side(pw), side(ph))
-}
+pub(crate) use crate::pdf::{MAX_SIDE, fit_page};
 
 /// What `pdfinfo` tells of a document and of one of its pages.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -105,10 +92,31 @@ pub fn can_render() -> bool {
         && super::apps::find_program("pdfinfo").is_some()
 }
 
-/// Renders page `page` (0-based; past the end, the last) of the PDF at `path` (absolute) to fit
-/// within `max` device pixels, with `pdftoppm`. [`PlatformError::Unsupported`] when poppler's
-/// tools aren't installed. Waits for them, up to `TIMEOUT` (8 s) each: background threads only.
+/// Renders page `page` (0-based; past the end, the last) of the PDF at `path` to fit within `max`
+/// device pixels. Hayro draws it. When that fails and poppler's tools are installed, `pdftoppm`
+/// draws it instead ([`PlatformError`] from hayro when they are not, or the path is not absolute).
+/// Background threads only.
 pub fn render_page(path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender, PlatformError> {
+    match crate::pdf::render_file(path, page, max) {
+        Ok(rendered) => Ok(rendered),
+        Err(err) => {
+            log::debug!("hayro could not render {}: {err}", path.display());
+            if path.is_absolute() && can_render() {
+                render_with_poppler(path, page, max)
+            } else {
+                Err(err)
+            }
+        }
+    }
+}
+
+/// Poppler's `pdftoppm`, used when hayro cannot read the file. `path` is absolute and the tools
+/// are installed. Waits up to `TIMEOUT` (8 s) for each tool.
+fn render_with_poppler(
+    path: &Path,
+    page: u32,
+    max: (u32, u32),
+) -> Result<PdfRender, PlatformError> {
     if !path.is_absolute() || !can_render() {
         return Err(PlatformError::Unsupported);
     }
@@ -176,13 +184,14 @@ pub fn render_page(path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender,
             height: decoded.height(),
             rgba: decoded.into_raw(),
         },
+        text: std::sync::Arc::from([]),
     })
 }
 
 /// The thumbnail of the PDF at `path`, fitted within `max_side`: the desktop's thumbnailer's for
 /// PDFs (Evince's, Papers'...), from the shared cache or made and kept there; with none
-/// installed, its first page rendered by poppler's tools. `None` when neither makes one (an
-/// encrypted or damaged file). Background threads only.
+/// installed, its first page from [`render_page`] (hayro, then poppler's tools). `None` when
+/// neither makes one (an encrypted or damaged file). Background threads only.
 pub fn thumbnail(path: &Path, max_side: u32) -> Option<Thumbnail> {
     match thumbnailer::thumbnail(path, max_side) {
         Outcome::Picture(picture) => Some(picture),

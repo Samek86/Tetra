@@ -31,6 +31,7 @@ pub mod locale;
 pub mod menu_handler;
 pub mod op_summary;
 pub mod paths;
+pub mod pdf;
 pub mod shell_new;
 pub mod takeover;
 pub mod tray;

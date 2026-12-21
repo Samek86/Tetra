@@ -593,6 +593,11 @@ pub(crate) enum AppEvent {
     },
     /// A page rendered for the preview pane's page list
     PanePdfPage(preview::RenderedPage),
+    /// Characters of every page of the PDF on screen, read in the background for search.
+    PdfText {
+        generation: u64,
+        pages: Vec<std::sync::Arc<[arke_platform::types::PdfTextCell]>>,
+    },
     /// More of a previewed text file: its index, or lines read as they come into view.
     PreviewText {
         generation: u64,

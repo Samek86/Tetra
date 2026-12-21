@@ -269,6 +269,7 @@ impl Explorer {
             event @ (AppEvent::Preview { .. }
             | AppEvent::PreviewUnpacked { .. }
             | AppEvent::PanePdfPage(_)
+            | AppEvent::PdfText { .. }
             | AppEvent::PreviewText { .. }
             | AppEvent::PreviewCreated { .. }
             | AppEvent::PreviewMedia { .. }

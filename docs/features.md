@@ -70,7 +70,7 @@ used. Feedback in [issues](https://github.com/Samek86/Tetra/issues) is welcome.
   folders. Quick Look also plays videos and audio files.
 - Camera raw files (CR2, CR3, NEF, ARW, DNG, RAF, ORF, RW2 and more) show the preview they carry,
   with the camera and exposure, without any raw codec installed.
-- Text in a preview can be selected and copied.
+- Text in a preview can be selected and copied, including PDF, which can also be searched.
 - Videos show a frame, PDFs their first page and EPUB books their cover as their thumbnail.
 - Quick Look zooms text, documents and PDF pages (Ctrl+wheel), and Space can go to another preview
   program, such as QuickLook, instead.

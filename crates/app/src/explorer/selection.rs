@@ -620,6 +620,13 @@ impl Explorer {
         if self.video_leave_fullscreen(cx) {
             return;
         }
+        // The PDF find bar closes first. Quick Look stays open; Esc again closes it.
+        if self
+            .preview
+            .update(cx, super::preview::PreviewPane::close_pdf_find)
+        {
+            return;
+        }
         if self.quick_look.open {
             self.toggle_quick_look(cx);
             return;

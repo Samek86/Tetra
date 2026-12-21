@@ -12,7 +12,8 @@
 //!
 //! The keyboard stays with the list, so Space, the arrows and Esc work as before: Ctrl+C copies
 //! the selected text while there is some (`Explorer::copy_files`), and a press anywhere else in
-//! the pane drops the selection, so Ctrl+C copies files again.
+//! the pane drops the selection, so Ctrl+C copies files again. A PDF's characters are selected
+//! on the page itself (`preview/pdf_ui.rs`); the same keys copy and select them.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -491,12 +492,38 @@ impl PreviewPane {
 
     /// Whether some text is selected where the keys act.
     pub(crate) fn has_text_selection(&self) -> bool {
+        if matches!(
+            self.preview.as_ref().map(|preview| &preview.body),
+            Some(PreviewBody::Pdf(_))
+        ) {
+            return self
+                .previewer
+                .pdf
+                .borrow()
+                .copied(self.props.look_open)
+                .is_some();
+        }
         self.keyed_select().selected().is_some()
     }
 
     /// Ctrl+C or the menu's Copy: the selected text goes to the clipboard (lines of a long file
     /// that aren't in memory are read first, off the UI thread). Whether there was any.
     pub(in crate::explorer) fn copy_text(&self) -> bool {
+        if matches!(
+            self.preview.as_ref().map(|preview| &preview.body),
+            Some(PreviewBody::Pdf(_))
+        ) {
+            let Some(text) = self.copy_pdf_text() else {
+                return false;
+            };
+            let shell = Arc::clone(&self.services.shell);
+            spawn_thread("preview-copy", move || {
+                if let Err(err) = shell.set_clipboard_text(&text) {
+                    log::warn!("preview: couldn't copy the selected text: {err}");
+                }
+            });
+            return true;
+        }
         let select = self.keyed_select();
         let Some((from, to)) = select.selected() else {
             return false;
@@ -517,6 +544,13 @@ impl PreviewPane {
 
     /// The menu's Select all: all of the text where the keys act.
     pub(in crate::explorer) fn select_all_text(&mut self, cx: &mut Context<Self>) {
+        if matches!(
+            self.preview.as_ref().map(|preview| &preview.body),
+            Some(PreviewBody::Pdf(_))
+        ) {
+            self.select_all_pdf(cx);
+            return;
+        }
         let last = match self.preview.as_ref().map(|p| &p.body) {
             Some(PreviewBody::Text { doc, .. }) => doc.count().checked_sub(1),
             Some(_) => self.keyed_select().pieces().checked_sub(1),
@@ -537,15 +571,21 @@ impl PreviewPane {
                 changed |= select.clear();
             }
         }
+        changed |= self.previewer.pdf.borrow_mut().press_missed(at);
         if changed {
             cx.notify();
         }
     }
 
-    /// The text on screen changed: nothing of it is selected.
-    pub(super) fn reset_text_selection(&self) {
+    /// The text on screen changed: nothing of it is selected, and the PDF find bar closes.
+    pub(super) fn reset_text_selection(&mut self, cx: &mut Context<Self>) {
         self.previewer.pane_select.clear();
         self.previewer.look_select.clear();
+        let closed = self.previewer.pdf.borrow_mut().reset();
+        self.pdf_find.update(cx, |input, cx| input.set_text("", cx));
+        if closed {
+            cx.emit(PreviewEvent::PdfFindClosed);
+        }
     }
 
     /// The pointer moved with a selection held: it follows, and scrolls the text at its edges.

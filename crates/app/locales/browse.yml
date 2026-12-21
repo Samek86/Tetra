@@ -4126,6 +4126,90 @@ preview.pdf_missing:
   fr: "Windows sur ce PC n'a pas le composant d'aperçu des PDF"
   ko: "이 PC의 Windows에는 PDF 미리 보기 구성 요소가 없습니다"
   th: "Windows ของพีซีเครื่องนี้ไม่มีส่วนประกอบสำหรับแสดงตัวอย่าง PDF"
+preview.pdf_find:
+  en: Find in PDF
+  zh-TW: 在 PDF 中尋找
+  zh-CN: 在 PDF 中查找
+  de: In PDF suchen
+  es: Buscar en el PDF
+  pt-BR: Localizar no PDF
+  ja: PDF 内を検索
+  ru: Найти в PDF
+  fr: Rechercher dans le PDF
+  ko: PDF에서 찾기
+  th: ค้นหาใน PDF
+preview.pdf_find_placeholder:
+  en: Find
+  zh-TW: 尋找
+  zh-CN: 查找
+  de: Suchen
+  es: Buscar
+  pt-BR: Localizar
+  ja: 検索
+  ru: Найти
+  fr: Rechercher
+  ko: 찾기
+  th: ค้นหา
+preview.pdf_find_count:
+  en: "%{n} of %{total}"
+  zh-TW: "%{n} / %{total}"
+  zh-CN: "%{n} / %{total}"
+  de: "%{n} von %{total}"
+  es: "%{n} de %{total}"
+  pt-BR: "%{n} de %{total}"
+  ja: "%{n} / %{total}"
+  ru: "%{n} из %{total}"
+  fr: "%{n} sur %{total}"
+  ko: "%{n}/%{total}"
+  th: "%{n} จาก %{total}"
+preview.pdf_find_none:
+  en: No matches
+  zh-TW: 沒有相符項目
+  zh-CN: 没有匹配项
+  de: Keine Treffer
+  es: No hay coincidencias
+  pt-BR: Nenhuma correspondência
+  ru: Нет совпадений
+  fr: Aucun résultat
+  ja: 一致なし
+  ko: 일치하는 항목 없음
+  th: ไม่พบรายการที่ตรงกัน
+preview.pdf_find_prev:
+  en: Previous match
+  zh-TW: 上一個相符項目
+  zh-CN: 上一个匹配项
+  de: Vorheriger Treffer
+  es: Coincidencia anterior
+  pt-BR: Correspondência anterior
+  ja: 前の一致
+  ru: Предыдущее совпадение
+  fr: Résultat précédent
+  ko: 이전 일치
+  th: รายการก่อนหน้า
+preview.pdf_find_next:
+  en: Next match
+  zh-TW: 下一個相符項目
+  zh-CN: 下一个匹配项
+  de: Nächster Treffer
+  es: Coincidencia siguiente
+  pt-BR: Próxima correspondência
+  ja: 次の一致
+  ru: Следующее совпадение
+  fr: Résultat suivant
+  ko: 다음 일치
+  th: รายการถัดไป
+preview.pdf_find_close:
+  en: Close find
+  zh-TW: 關閉尋找
+  zh-CN: 关闭查找
+  de: Suche schließen
+  es: Cerrar búsqueda
+  pt-BR: Fechar localização
+  ja: 検索を閉じる
+  ru: Закрыть поиск
+  fr: Fermer la recherche
+  ko: 찾기 닫기
+  th: ปิดการค้นหา
 preview.pages:
   en: Pages
   zh-TW: 頁數

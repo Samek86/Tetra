@@ -93,6 +93,28 @@ impl PanePages {
         });
     }
 
+    /// Characters of a page the pane has rendered.
+    pub(super) fn text_of(
+        &self,
+        page: u32,
+    ) -> Option<std::sync::Arc<[arke_platform::types::PdfTextCell]>> {
+        self.image(page)
+            .map(|rendered| std::sync::Arc::clone(&rendered.text))
+    }
+
+    /// Scrolls `page` into the middle of the frame.
+    pub(super) fn reveal(&self, page: u32) {
+        self.scroll.scroll_to_item(
+            usize::try_from(page).unwrap_or(0),
+            gpui::ScrollStrategy::Center,
+        );
+    }
+
+    /// The first page the last layout showed.
+    pub(super) fn focus_page(&self) -> Option<u32> {
+        (self.visible.start < self.visible.end).then_some(self.visible.start)
+    }
+
     /// Pages kept now (tests).
     #[cfg(test)]
     pub(crate) fn kept_pages(&self) -> Vec<u32> {
@@ -160,6 +182,7 @@ fn render_page(shell: &dyn Shell, path: &Path, page: u32, target: (u32, u32)) ->
                 width,
                 height,
                 pages,
+                text: render.text,
             })
         }
         Err(e) => {
@@ -241,6 +264,7 @@ impl PreviewPane {
                             ),
                     ),
             )
+            .children(self.pdf_find_bar(false, cx))
             .into_any_element()
     }
 
@@ -259,75 +283,82 @@ impl PreviewPane {
         let generation = self.previewer.generation;
         let shell = Arc::clone(&self.services.shell);
         let tx = self.events_tx.clone();
-        let Some(preview) = self.preview.as_mut() else {
-            return Vec::new();
-        };
-        let PreviewBody::Pdf(view) = &mut preview.body else {
-            return Vec::new();
-        };
-        let pages = view.render.pages;
-        // The page the pane opened with, when it was rendered for about this slot.
-        let opened = (view.pending.is_none()
-            && fills((view.render.width, view.render.height), target))
-        .then_some(view.page);
-        let first = view.render.clone();
-        let list = &mut view.pane;
-        list.aspect.get_or_insert_with(|| aspect_of(&first));
-        list.target = target;
-        let (start, end) = (visible.start, visible.end);
-        list.visible = visible;
-        let keep = list.keep(pages);
-        // The pages in view first, then the next one and the previous one.
-        let wanted = (start..end)
-            .chain(end..keep.end)
-            .chain((keep.start..start).rev());
-        for page in wanted {
-            if list.pending.len() >= IN_FLIGHT {
-                break;
-            }
-            if opened == Some(page)
-                || list.fresh(page)
-                || list.failed.contains(&page)
-                || list.pending.iter().any(|(p, _)| *p == page)
-            {
-                continue;
-            }
-            list.pending.push((page, target));
-            let (shell, tx, path) = (Arc::clone(&shell), tx.clone(), preview.path.clone());
-            spawn_thread("pdf-pane-page", move || {
-                let render = render_page(shell.as_ref(), &path, page, target);
-                let _ = tx.send(AppEvent::PanePdfPage(RenderedPage {
-                    generation,
-                    page,
-                    target,
-                    render,
-                }));
-            });
-        }
-        let stray =
-            list.kept.len() > MAX_KEPT || list.kept.iter().any(|(p, _, _)| !keep.contains(p));
-        if stray {
-            // Not now: `drop_image` skips the window being drawn, which would keep the pixels.
-            let this = cx.entity();
-            cx.defer(move |cx| this.update(cx, Self::evict_pane_pages));
-        }
         let area = gpui::size(width, slot);
-        range
-            .map(|ix| {
-                let page = u32::try_from(ix).unwrap_or(u32::MAX);
-                let image = if opened == Some(page) {
-                    Some(&first)
-                } else {
-                    list.image(page)
-                };
-                let failed = list.failed.contains(&page);
+        let rows: Vec<(u32, Option<PdfPage>, bool)> = {
+            let Some(preview) = self.preview.as_mut() else {
+                return Vec::new();
+            };
+            let PreviewBody::Pdf(view) = &mut preview.body else {
+                return Vec::new();
+            };
+            let pages = view.render.pages;
+            // The page the pane opened with, when it was rendered for about this slot.
+            let opened = (view.pending.is_none()
+                && fills((view.render.width, view.render.height), target))
+            .then_some(view.page);
+            let first = view.render.clone();
+            let list = &mut view.pane;
+            list.aspect.get_or_insert_with(|| aspect_of(&first));
+            list.target = target;
+            let (start, end) = (visible.start, visible.end);
+            list.visible = visible;
+            let keep = list.keep(pages);
+            // The pages in view first, then the next one and the previous one.
+            let wanted = (start..end)
+                .chain(end..keep.end)
+                .chain((keep.start..start).rev());
+            for page in wanted {
+                if list.pending.len() >= IN_FLIGHT {
+                    break;
+                }
+                if opened == Some(page)
+                    || list.fresh(page)
+                    || list.failed.contains(&page)
+                    || list.pending.iter().any(|(p, _)| *p == page)
+                {
+                    continue;
+                }
+                list.pending.push((page, target));
+                let (shell, tx, path) = (Arc::clone(&shell), tx.clone(), preview.path.clone());
+                spawn_thread("pdf-pane-page", move || {
+                    let render = render_page(shell.as_ref(), &path, page, target);
+                    let _ = tx.send(AppEvent::PanePdfPage(RenderedPage {
+                        generation,
+                        page,
+                        target,
+                        render,
+                    }));
+                });
+            }
+            let stray =
+                list.kept.len() > MAX_KEPT || list.kept.iter().any(|(p, _, _)| !keep.contains(p));
+            if stray {
+                // Not now: `drop_image` skips the window being drawn, which would keep the pixels.
+                let this = cx.entity();
+                cx.defer(move |cx| this.update(cx, Self::evict_pane_pages));
+            }
+            range
+                .map(|ix| {
+                    let page = u32::try_from(ix).unwrap_or(u32::MAX);
+                    let image = if opened == Some(page) {
+                        Some(first.clone())
+                    } else {
+                        list.image(page).cloned()
+                    };
+                    let failed = list.failed.contains(&page);
+                    (page, image, failed)
+                })
+                .collect()
+        };
+        rows.into_iter()
+            .map(|(page, image, failed)| {
                 div()
                     .w(width)
                     .h(slot + gap())
                     .pb(gap())
                     .debug_selector(move || format!("pane-pdf-page-{}", page + 1))
                     .child(if let Some(render) = image {
-                        Self::pdf_page_view(render, area, false)
+                        self.pdf_page_view(&render, page, area, false, false, cx)
                     } else {
                         // Until it renders: a blank sheet of the slot's shape, pulsing like the
                         // other placeholders (still once it failed, so nothing keeps drawing).
