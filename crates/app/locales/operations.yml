@@ -2356,6 +2356,18 @@ eject.done:
   fr: '%{name} peut être retiré en toute sécurité'
   ko: '%{name}을(를) 안전하게 제거할 수 있습니다'
   th: ถอด %{name} ได้อย่างปลอดภัยแล้ว
+eject.disc_done:
+  en: '%{name} ejected'
+  zh-TW: 已退出 %{name}
+  zh-CN: 已弹出 %{name}
+  de: '%{name} wurde ausgeworfen'
+  es: '%{name} expulsado'
+  pt-BR: '%{name} ejetado'
+  ja: '%{name} を取り出しました'
+  ru: '%{name} извлечён'
+  fr: '%{name} éjecté'
+  ko: '%{name}을(를) 꺼냈습니다'
+  th: ถอด %{name} แล้ว
 eject.failed:
   en: 'Couldn''t eject %{name}: %{error}'
   zh-TW: 無法退出 %{name}：%{error}

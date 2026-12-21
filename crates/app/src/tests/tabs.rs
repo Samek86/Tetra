@@ -951,6 +951,51 @@ fn a_folder_from_another_app_opens_as_a_tab_and_reuses_one_showing_it(cx: &mut T
     assert_eq!(at_cursor.as_deref(), Some("file_000002.txt"));
 }
 
+/// #1891: a folder shortcut handed over again comes to the tab that already shows where it leads,
+/// instead of opening one more tab each time.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_folder_shortcut_from_another_app_reuses_the_tab_on_its_target(cx: &mut TestAppContext) {
+    use arke_core::takeover::Target;
+    let fs = FakeFs::new();
+    fs.insert_many(r"C:\a", 1);
+    fs.insert_many(r"C:\target", 2);
+    fs.insert_dir(
+        r"C:\link",
+        vec![file("desktop.ini", 64), file("target.lnk", 128)],
+    );
+    fs.set_content(
+        r"C:\link\desktop.ini",
+        b"[.ShellClassInfo]\r\nCLSID2={0AFACED1-E828-11D1-9187-B532F1E9575D}\r\nFlags=2\r\n"
+            .to_vec(),
+    );
+    let shell = Arc::new(FakeShell::default());
+    shell
+        .shortcuts
+        .lock()
+        .push((p(r"C:\link\target.lnk"), p(r"C:\target"), true));
+    let (ws, cx) = setup_workspace_with(cx, fs, shell, r"C:\a");
+    let first = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &first, "load", loaded(r"C:\a"));
+
+    ws.update_in(cx, |ws, window, cx| {
+        ws.open_external(Target::Folder(p(r"C:\link")), Vec::new(), window, cx);
+    });
+    let opened = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &opened, "the shortcut's target", loaded(r"C:\target"));
+    cx.run_until_parked();
+    assert_eq!(ws.update(cx, |ws, _| ws.tab_views().count()), 2);
+
+    // Again, from the first tab: the tab on the target comes forward, no third tab.
+    ws.update_in(cx, |ws, window, cx| ws.activate(0, window, cx));
+    ws.update_in(cx, |ws, window, cx| {
+        ws.open_external(Target::Folder(p(r"C:\link")), Vec::new(), window, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(ws.update(cx, |ws, _| ws.tab_views().count()), 2);
+    assert_eq!(active(&ws, cx), 1);
+}
+
 #[gpui::test]
 fn closing_the_last_tab_closes_the_window(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
@@ -2708,6 +2753,28 @@ fn a_favorites_menu_opens_it_in_a_window_or_a_split(cx: &mut TestAppContext) {
     assert_eq!(tab_count(&ws, cx), 1, "the same tab, split");
 }
 
+/// "Open in new tab" in the sidebar's menu opens the tab behind the one in front, as the row's
+/// Ctrl+click (named on the menu row) and File Explorer's navigation pane do (#2092).
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn open_in_new_tab_from_the_sidebar_menu_stays_behind(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_many(r"C:\a", 1);
+    fs.insert_many(r"C:\b", 1);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\a");
+    let first = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &first, "load", loaded(r"C:\a"));
+    favorite_tiles(cx, &[r"C:\b"]);
+    side_menus::right_click(cx, "tile b");
+    side_menus::pick(cx, &t!("sidebar.open_in_new_tab"));
+    cx.run_until_parked();
+    assert_eq!(
+        (tab_count(&ws, cx), active(&ws, cx)),
+        (2, 0),
+        "a second tab, the first still in front"
+    );
+}
+
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn opening_a_folder_already_in_a_tab_switches_to_it(cx: &mut TestAppContext) {
@@ -2741,11 +2808,17 @@ fn opening_a_folder_already_in_a_tab_switches_to_it(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!((tab_count(&ws, cx), active(&ws, cx)), (2, 0));
 
+    // The sidebar's Open in new tab (a favorite tile's menu) opens in the background too
+    // (#2092): the tab on b is left where it is. The Go to folder box brings it forward.
+    favorite_tiles(cx, &[r"C:\b"]);
+    side_menus::right_click(cx, "tile b");
+    side_menus::pick(cx, &t!("sidebar.open_in_new_tab"));
+    cx.run_until_parked();
+    assert_eq!((tab_count(&ws, cx), active(&ws, cx)), (2, 0));
     // The Go to folder box switches to the tab already on that folder.
     change(cx, |s| {
         s.new_tab = crate::settings::NewTabAction::GoToFolder;
     });
-    ws.update_in(cx, |ws, window, cx| ws.activate(0, window, cx));
     cx.simulate_keystrokes("ctrl-t");
     cx.run_until_parked();
     cx.simulate_input(r"C:\b");

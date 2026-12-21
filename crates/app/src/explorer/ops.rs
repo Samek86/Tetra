@@ -753,6 +753,11 @@ impl Awaited {
         *self = Self::new();
     }
 
+    /// A delete is waiting for the items to disappear, then selects the next one.
+    pub(super) fn reselect_pending(&self) -> bool {
+        self.reselect.is_some()
+    }
+
     /// Renames the archive `name` once it is listed, unless the user is typing elsewhere by then.
     pub(super) fn rename_archive(&mut self, name: Arc<str>) {
         self.rename_after_compress = Some(name);

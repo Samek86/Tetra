@@ -716,7 +716,7 @@ impl Workspace {
                 true,
                 panel_index,
                 cx.weak_entity(),
-                Self::open_path,
+                |this, path, new_tab, window, cx| this.open_path(path, new_tab, true, window, cx),
             ),
             Source::Pc => link_rows(
                 "pc",
@@ -724,7 +724,7 @@ impl Workspace {
                 false,
                 panel_index,
                 cx.weak_entity(),
-                Self::open_path,
+                |this, path, new_tab, window, cx| this.open_path(path, new_tab, true, window, cx),
             ),
             Source::Network => link_rows(
                 "net",
@@ -732,7 +732,7 @@ impl Workspace {
                 false,
                 panel_index,
                 cx.weak_entity(),
-                Self::open_path,
+                |this, path, new_tab, window, cx| this.open_path(path, new_tab, true, window, cx),
             ),
             Source::User(parent) => self.user_rows(panel_index, parent, tree, scale, mouse, cx),
         }
@@ -841,7 +841,7 @@ impl Workspace {
                         Rc::clone(&self.bookmarks.anchors),
                         panel_index,
                         move |this, event, window, cx| {
-                            this.open_id(&child, event.modifiers().control, window, cx);
+                            this.open_id(&child, event.modifiers().control, true, window, cx);
                         },
                         move |over, _, cx| {
                             if *over {
@@ -1025,6 +1025,7 @@ impl Workspace {
                         act_open.clone(),
                         group_open.clone(),
                         false,
+                        true,
                         event,
                         window,
                         cx,
@@ -1041,7 +1042,15 @@ impl Workspace {
                 commands.new_tab,
                 ws.clone(),
                 move |this, event, window, cx| {
-                    this.run_open(act_tab.clone(), None, true, event, window, cx);
+                    this.run_open(
+                        act_tab.clone(),
+                        None,
+                        true,
+                        crate::explorer::MENU_NEW_TAB_IN_FRONT,
+                        event,
+                        window,
+                        cx,
+                    );
                 },
             ));
         }
@@ -1261,7 +1270,7 @@ impl Workspace {
                 } else {
                     let path = node.path_buf();
                     let file = node.is_file();
-                    self.open_saved(path, file, new_tab, window, cx);
+                    self.open_saved(path, file, new_tab, true, window, cx);
                 }
             }
         }
@@ -1436,6 +1445,7 @@ impl Workspace {
         &mut self,
         id: &[usize],
         new_tab: bool,
+        front: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -1448,24 +1458,28 @@ impl Workspace {
         }
         let path = node.path_buf();
         let file = node.is_file();
-        self.open_saved(path, file, new_tab, window, cx);
+        self.open_saved(path, file, new_tab, front, window, cx);
     }
 
     fn open_path(
         &mut self,
         path: PathBuf,
         new_tab: bool,
+        front: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.open_saved(path, false, new_tab, window, cx);
+        self.open_saved(path, false, new_tab, front, window, cx);
     }
 
+    /// Opens a saved place here or in a new tab; a new tab comes to the front only when
+    /// `front` (a click does; the menu's "Open in new tab" stays behind, #2092).
     pub(super) fn open_saved(
         &mut self,
         path: PathBuf,
         file: bool,
         new_tab: bool,
+        front: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -1481,7 +1495,7 @@ impl Workspace {
         }
         if new_tab {
             let at = self.active + 1;
-            self.open_folder_tab(path, at, true, window, cx);
+            self.open_folder_tab(path, at, front, window, cx);
         } else {
             self.navigate_active(path, window, cx);
         }
@@ -1507,6 +1521,7 @@ impl Workspace {
         act: Option<ActOn>,
         group: Option<Source>,
         new_tab: bool,
+        front: bool,
         event: &ClickEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -1516,8 +1531,8 @@ impl Workspace {
             return;
         }
         match act {
-            Some(ActOn::Path { path, .. }) => self.open_path(path, new_tab, window, cx),
-            Some(ActOn::Node { id, .. }) => self.open_id(&id, new_tab, window, cx),
+            Some(ActOn::Path { path, .. }) => self.open_path(path, new_tab, front, window, cx),
+            Some(ActOn::Node { id, .. }) => self.open_id(&id, new_tab, front, window, cx),
             None => {}
         }
     }

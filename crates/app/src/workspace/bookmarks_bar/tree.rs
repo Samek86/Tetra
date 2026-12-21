@@ -274,7 +274,7 @@ impl Workspace {
                 if group {
                     toggle_user_group(this, &click_id, cx);
                 } else {
-                    this.open_id(&click_id, event.modifiers().control, window, cx);
+                    this.open_id(&click_id, event.modifiers().control, true, window, cx);
                 }
             }))
             .on_mouse_down(
@@ -282,7 +282,7 @@ impl Workspace {
                 cx.listener(move |this, _: &MouseDownEvent, window, cx| {
                     cx.stop_propagation();
                     if !group {
-                        this.open_id(&middle_id, true, window, cx);
+                        this.open_id(&middle_id, true, true, window, cx);
                     }
                 }),
             )
@@ -395,7 +395,7 @@ fn fixed_link_row(
         })
         .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
             cx.stop_propagation();
-            this.open_path(path.clone(), event.modifiers().control, window, cx);
+            this.open_path(path.clone(), event.modifiers().control, true, window, cx);
         }))
         .on_mouse_down(
             MouseButton::Right,
