@@ -38,6 +38,7 @@ use super::{
     AppEvent, DragPreview, DraggedFiles, DropPlace, Explorer, Look, TakesDrops as _, ViewMode,
     layout,
 };
+use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::media::MediaKey;
 use crate::prefs::ViewColumn;
@@ -376,6 +377,17 @@ impl Explorer {
         self.side_images(&keys, cx)
     }
 
+    /// `entry` renamed to its known folder's own name (Downloads, wherever the user put it),
+    /// as in the current column (#1820); `None` for any other row.
+    fn known_named(&self, path: &Path, entry: &Entry) -> Option<Entry> {
+        if !entry.is_dir_like() || entry.shown.is_some() {
+            return None;
+        }
+        self.known
+            .name_of(path)
+            .map(|label| entry.with_shown(Some(Arc::from(label))))
+    }
+
     /// Rows `range` of `level`'s column.
     fn render_level_rows(
         &mut self,
@@ -414,6 +426,9 @@ impl Explorer {
                 let path = dir.join(&*entry.name);
                 let current = here.as_deref() == Some(path.as_path());
                 let is_dir = entry.is_dir_like();
+                // Only a known folder's row pays for a copy (#1820).
+                let named = self.known_named(&path, entry);
+                let entry = named.as_ref().unwrap_or(entry);
                 let decor = self
                     .decoration(ix - start, entry, &marks)
                     .tipped(entry, |shown| {
@@ -559,6 +574,7 @@ impl Explorer {
     /// Left column of the column view.
     pub(super) fn render_parent_column(&self, cx: &mut Context<Self>) -> AnyElement {
         let column = div()
+            .id(("parent-column", 0usize))
             .debug_selector(|| "parent-column".to_owned())
             .w(self.parent_column_drawn())
             .flex_none()
@@ -571,6 +587,10 @@ impl Explorer {
         let Some(parent) = &self.column_view.parent else {
             return column.into_any_element();
         };
+        let column = column.a11y_lazy(gpui::Role::ListBox, || match &parent.level {
+            ParentLevel::Folder(dir) => self.path_label(dir),
+            ParentLevel::Drives => t!("sidebar.this_pc").into_owned(),
+        });
         let (column, len) = match &parent.listing {
             Some(listing) => {
                 let dir = &listing.model.path;
@@ -877,7 +897,7 @@ pub(super) fn accept_drops<E: InteractiveElement>(
 }
 
 /// The parent column when its folder couldn't be listed: why, like the list's own error page.
-fn parent_failed(column: Div, dir: &Path, reason: &str) -> AnyElement {
+fn parent_failed(column: gpui::Stateful<Div>, dir: &Path, reason: &str) -> AnyElement {
     let name = arke_core::path::leaf_name(dir).unwrap_or_else(|| dir.display().to_string());
     let icon = svg()
         .path(Icon::Close.path())
@@ -904,7 +924,7 @@ fn parent_failed(column: Div, dir: &Path, reason: &str) -> AnyElement {
 
 /// The parent column when its folder lists nothing (all hidden, or a server without shares),
 /// like the list's empty state.
-fn parent_empty(column: Div, dir: &Path) -> AnyElement {
+fn parent_empty(column: gpui::Stateful<Div>, dir: &Path) -> AnyElement {
     let state = if super::view::cells::lists_shares(Some(dir)) {
         Explorer::empty_state(
             crate::assets::tinted(Icon::NetDrive, theme::icon_empty(), theme::text_subtle()),

@@ -1288,6 +1288,39 @@ impl JobEnv {
 
 /// Writes virtual files to a folder of Arke's own, then moves them into `dest`: what a drop and
 /// a paste of virtual files (#206, #221) share. Background thread with COM.
+/// Pastes the virtual files on the clipboard (a Remote Desktop copy, an Outlook attachment), saved
+/// into `dest` like a drop (#221); `verb` becomes the copy's when there are some.
+fn paste_virtual(
+    shell: &dyn crate::shell::Shell,
+    dest: PathBuf,
+    env: &JobEnv,
+    progress: &Arc<OpProgress>,
+    follow: &mut OpFollowUp,
+    verb: &mut &'static str,
+) -> Result<OpOutcome, ShellError> {
+    // The clipboard's data object may be a proxy to the program that copied the files, so OLE
+    // stays up on this thread until they are written.
+    let _ole = crate::platform::sys::clipboard_thread();
+    // The program that copied them may describe them and hand over their contents only as
+    // slowly as it fetches them from another computer: Cancel reaches it meanwhile (#1705).
+    // Dropped before OLE is.
+    let read = {
+        let _calls = crate::platform::sys::cancel_source_calls(progress);
+        shell.clipboard_virtual_files()
+    };
+    match read {
+        // Whatever the cancelled calls left is let go of.
+        _ if progress.cancel.load(std::sync::atomic::Ordering::Relaxed) => Ok(OpOutcome::Cancelled),
+        Err(e) => Err(e),
+        Ok(None) => Err(ShellError::ClipboardEmpty),
+        Ok(Some(drop)) => {
+            *verb = "op.copy";
+            follow.subject = drop.subject();
+            stage_and_move_virtual(drop, dest, env, progress, follow)
+        }
+    }
+}
+
 fn stage_and_move_virtual(
     drop: crate::platform::VirtualDrop,
     dest: PathBuf,
@@ -1312,7 +1345,7 @@ fn stage_and_move_virtual(
 /// Writes a drop of virtual files into `stage`, then moves what was written into `dest`.
 /// Background thread with COM.
 fn move_virtual_drop(
-    drop: crate::platform::VirtualDrop,
+    mut drop: crate::platform::VirtualDrop,
     stage: &Path,
     dest: PathBuf,
     env: &JobEnv,
@@ -1320,6 +1353,8 @@ fn move_virtual_drop(
     follow: &mut OpFollowUp,
 ) -> Result<OpOutcome, ShellError> {
     use std::sync::atomic::Ordering;
+    // Told once the items are where they were going, as File Explorer tells it (#1705).
+    let feedback = drop.feedback();
     let extracted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         drop.extract(stage, progress)
     }))
@@ -1361,6 +1396,11 @@ fn move_virtual_drop(
         ran.unwrap_or_else(|err| (Err(err.into()), None, false, None, None));
     if matches!(result, Ok(OpOutcome::Done)) {
         progress.done.store(written, Ordering::Relaxed);
+        if extracted.failed.is_none()
+            && let Some(feedback) = feedback
+        {
+            feedback.copied();
+        }
     }
     if let (Some(names), Some((_, arrive))) = (landed, follow.arrive.as_mut()) {
         *arrive = names;
@@ -2103,20 +2143,7 @@ impl Explorer {
                 Err(e) => Err(e),
                 // No files on disk: it may still hold virtual ones (a Remote Desktop copy, an
                 // Outlook attachment), which are saved here like a drop (#221).
-                Ok(None) => {
-                    // The clipboard's data object may be a proxy to the program that copied
-                    // the files, so OLE stays up on this thread until they are written.
-                    let _ole = crate::platform::sys::clipboard_thread();
-                    match shell.clipboard_virtual_files() {
-                        Err(e) => Err(e),
-                        Ok(None) => Err(crate::shell::ShellError::ClipboardEmpty),
-                        Ok(Some(drop)) => {
-                            verb = "op.copy";
-                            follow.subject = drop.subject();
-                            stage_and_move_virtual(drop, dest, &env, &progress, &mut follow)
-                        }
-                    }
-                }
+                Ok(None) => paste_virtual(&*shell, dest, &env, &progress, &mut follow, &mut verb),
                 // Cut and pasted back into the same folder: nothing to do.
                 Ok(Some((files, _)))
                     if files.cut && files.paths.iter().all(|p| p.parent() == Some(&*dest)) =>
@@ -3965,6 +3992,11 @@ impl Explorer {
         } else {
             settle_op(cx, verb, &result, &mut follow)
         };
+        if matches!(verb, "recycle.restore" | "op.recycle") {
+            // Items moved out of the bin by a paste, or into it by a delete: the Recycle Bin page
+            // lists it again (#1881).
+            crate::recycle_bin::bin_changed(cx);
+        }
         // Shelf items may have been moved or deleted.
         self.recheck_shelf(cx);
         let purge = (!follow.purge.is_empty()).then(|| {

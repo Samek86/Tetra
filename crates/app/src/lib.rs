@@ -110,6 +110,7 @@ mod global_search;
 mod home;
 mod instance;
 mod key_reorder;
+mod known_places;
 mod layout;
 #[cfg(windows)]
 mod legacy_tools;
