@@ -40,7 +40,7 @@ use super::{
 };
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
-use crate::media::MediaKey;
+use crate::media::{ItemPicture, MediaKey};
 use crate::prefs::ViewColumn;
 use crate::settings::KeepsUnknownKeys;
 use crate::shell::{Place, PlaceKind};
@@ -342,13 +342,13 @@ impl Explorer {
         &mut self,
         keys: &[Option<MediaKey>],
         cx: &mut Context<Self>,
-    ) -> Vec<Option<Arc<gpui::RenderImage>>> {
+    ) -> Vec<Option<ItemPicture>> {
         let view = cx.entity_id();
         let wanted: Vec<MediaKey> = keys.iter().flatten().cloned().collect();
         self.media.update(cx, |m, cx| m.want_side(view, wanted, cx));
         let media = self.media.read(cx);
         keys.iter()
-            .map(|k| k.as_ref().and_then(|k| media.get(k)))
+            .map(|k| k.as_ref().and_then(|k| media.picture(k)))
             .collect()
     }
 
@@ -358,7 +358,7 @@ impl Explorer {
         dir: &Path,
         range: Range<usize>,
         cx: &mut Context<Self>,
-    ) -> Vec<Option<Arc<gpui::RenderImage>>> {
+    ) -> Vec<Option<ItemPicture>> {
         if !self.media_ok(dir, cx) {
             return Vec::new();
         }
