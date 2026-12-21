@@ -78,7 +78,8 @@ used. Feedback in [issues](https://github.com/Samek86/Tetra/issues) is welcome.
 ## Search
 
 - As you type, in this folder, its subfolders or the whole computer, with fuzzy matching and filters
-  for type, size and date ([search syntax](search.md)).
+  for type, size and date ([search syntax](search.md)). Network drives are added automatically,
+  except WebDAV ones (a SharePoint library), which only join when you add them by hand.
 - Search inside files, including PDF and Office documents, in a folder and its subfolders.
 - Files and folders you open often come first in whole-computer results.
 

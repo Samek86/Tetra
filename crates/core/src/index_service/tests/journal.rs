@@ -146,3 +146,36 @@ fn repeated_journal_gaps_wait_longer() {
     assert_eq!(gap_wait(3), GAP_BACKOFF * 4);
     assert_eq!(gap_wait(50), GAP_BACKOFF_MAX);
 }
+
+/// A drive that doesn't answer when its watch is opened (a network, cloud or virtual one): the
+/// start goes on without the watch after a while instead of holding the index for good (shown as
+/// updating), and the watch is kept once the drive answers. (Arke's test also checks an exclusion
+/// brought in line by alignment; Tetra has no alignment, so that part is not ported.)
+#[test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_drive_slow_to_watch_does_not_hold_the_start() {
+    let (_, cache, _tmp) = temp_cache("slow-watch");
+    let fs = FakeFs::new();
+    let root = Path::new(r"X:\");
+    fs.insert_dir(
+        r"X:\keep",
+        vec![Entry::new("keep-report.txt", EntryKind::File, 1, None, 0)],
+    );
+    let drive_opts = || IndexOptions {
+        roots: vec![root.to_path_buf()],
+        refresh_after: Duration::from_hours(1),
+        ..opts(Some(cache.clone()))
+    };
+    {
+        let svc = IndexService::start(Arc::clone(&fs) as Arc<dyn Fs>, drive_opts(), || {});
+        wait("first build", || ready(&svc));
+    }
+    fs.hang_watch(root);
+    let svc = IndexService::start(Arc::clone(&fs) as Arc<dyn Fs>, drive_opts(), || {});
+    wait("started without the watch", || ready(&svc));
+    assert_eq!(svc.rebuilds(), 0, "the saved index, not walked again");
+    assert_eq!(found(&svc, "keep-report"), [r"X:\keep\keep-report.txt"]);
+    fs.release(root);
+    wait("watched once it answers", || fs.watcher_count(root) == 1);
+    drop(svc);
+}

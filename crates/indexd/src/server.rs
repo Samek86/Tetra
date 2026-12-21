@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use crate::proto::{self, Reply, Request, VERSION};
+use crate::proto::{self, Agreed, Reply, Request};
 use crate::sec::{OwnedHandle, SecurityDescriptor, is_plain_sid, token_user_sid};
 use arke_core::journal::Cursor;
 use arke_core::wide;
@@ -320,11 +320,12 @@ impl Server {
             mine: client.profile,
             everything: false,
         };
-        // On a version mismatch still send our version so the client knows, then disconnect.
-        write_reply(&mut io, &Reply::Hello { version: VERSION })?;
-        if hello != (Request::Hello { version: VERSION }) {
+        // With no version both speak still send ours so the client knows, then disconnect.
+        let (reply, agreed) = proto::answer(&hello, proto::OFFERED_CAPS);
+        write_reply(&mut io, &reply)?;
+        let Some(agreed) = agreed else {
             return Ok(());
-        }
+        };
         loop {
             match read_request(&mut io)? {
                 Request::Cursor { root } => {
@@ -338,7 +339,7 @@ impl Server {
                     write_reply(&mut io, &Reply::Cursor(cursor))?;
                 }
                 Request::Follow { root, from } => {
-                    return self.follow(&mut io, &root, from, &privacy);
+                    return self.follow(&mut io, &root, from, &privacy, agreed);
                 }
                 Request::List { root, background } => {
                     return self.list(&mut io, &root, background, &privacy);
@@ -405,13 +406,15 @@ impl Server {
     }
 
     /// Sends changes from `from`; once caught up, waits for new ones (a waiting journal read,
-    /// woken by the file system; polling where that isn't available).
+    /// woken by the file system; polling where that isn't available). What was agreed is not
+    /// used yet: no capability is offered ([`proto::OFFERED_CAPS`]).
     fn follow(
         &self,
         io: &mut PipeIo,
         root: &Path,
         from: Cursor,
         privacy: &Privacy,
+        _agreed: Agreed,
     ) -> io::Result<()> {
         let Ok(volume) = Volume::open(root) else {
             return write_reply(io, &Reply::Lost);
