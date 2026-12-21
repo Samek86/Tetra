@@ -2,6 +2,13 @@
 
 Gerado por `cargo xtask version` a partir dos arquivos em `.changeset/`. A versão em inglês é [CHANGELOG.md](CHANGELOG.md).
 
+## 0.4.2 (2026-12-21)
+
+### Correções
+
+- As visualizações de PDF são desenhadas no aplicativo. O texto de um PDF pode ser selecionado e copiado, e Ctrl+F o localiza enquanto um PDF está na tela.
+- Os selos do Git e do SVN não ficam mais desatualizados: uma alteração feita enquanto os estados eram lidos (ou um conflito resolvido em outro cliente) podia deixar o selo antigo, como × em um item que agora está apenas modificado ou adicionado
+
 ## 0.4.1 (2026-12-21)
 
 ### Correções

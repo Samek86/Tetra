@@ -2,6 +2,13 @@
 
 Généré par `cargo xtask version` à partir des fichiers de `.changeset/`. La version anglaise est [CHANGELOG.md](CHANGELOG.md).
 
+## 0.4.2 (2026-12-21)
+
+### Corrections
+
+- Les aperçus PDF sont dessinés dans l'application. Le texte d'un PDF peut être sélectionné et copié, et Ctrl+F le recherche tant qu'un PDF est à l'écran.
+- Les badges Git et SVN ne restent plus périmés : un changement fait pendant la lecture des états (ou un conflit résolu dans un autre client) pouvait laisser l'ancien badge, comme × sur un élément désormais seulement modifié ou ajouté
+
 ## 0.4.1 (2026-12-21)
 
 ### Corrections

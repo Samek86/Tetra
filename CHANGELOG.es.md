@@ -2,6 +2,13 @@
 
 Generado por `cargo xtask version` a partir de los archivos de `.changeset/`. La versión en inglés es [CHANGELOG.md](CHANGELOG.md).
 
+## 0.4.2 (2026-12-21)
+
+### Correcciones
+
+- Las vistas previas de PDF se dibujan en la aplicación. El texto de un PDF se puede seleccionar y copiar, y Ctrl+F lo busca mientras hay un PDF en pantalla.
+- Las insignias de Git y SVN ya no quedan obsoletas: un cambio hecho mientras se leían los estados (o un conflicto resuelto en otro cliente) podía dejar la insignia anterior, como × en un elemento que ahora solo está modificado o añadido
+
 ## 0.4.1 (2026-12-21)
 
 ### Correcciones

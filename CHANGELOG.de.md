@@ -2,6 +2,13 @@
 
 Wird von `cargo xtask version` aus den Dateien in `.changeset/` erzeugt. Die englische Fassung ist [CHANGELOG.md](CHANGELOG.md).
 
+## 0.4.2 (2026-12-21)
+
+### Fehlerbehebungen
+
+- PDF-Vorschauen werden in der App gezeichnet. Text in einem PDF lässt sich auswählen und kopieren, und Ctrl+F sucht darin, solange ein PDF auf dem Bildschirm ist.
+- Git- und SVN-Abzeichen bleiben nicht mehr veraltet: Eine Änderung während des Lesens der Zustände (oder ein in einem anderen Client gelöster Konflikt) konnte das alte Abzeichen stehen lassen, etwa × an einem Element, das jetzt nur noch geändert oder hinzugefügt ist
+
 ## 0.4.1 (2026-12-21)
 
 ### Fehlerbehebungen
