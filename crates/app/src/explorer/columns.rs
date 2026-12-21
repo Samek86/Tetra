@@ -377,6 +377,17 @@ impl Explorer {
         self.side_images(&keys, cx)
     }
 
+    /// `entry` renamed to its known folder's own name (Downloads, wherever the user put it),
+    /// as in the current column (#1820); `None` for any other row.
+    fn known_named(&self, path: &Path, entry: &Entry) -> Option<Entry> {
+        if !entry.is_dir_like() || entry.shown.is_some() {
+            return None;
+        }
+        self.known
+            .name_of(path)
+            .map(|label| entry.with_shown(Some(Arc::from(label))))
+    }
+
     /// Rows `range` of `level`'s column.
     fn render_level_rows(
         &mut self,
@@ -415,16 +426,9 @@ impl Explorer {
                 let path = dir.join(&*entry.name);
                 let current = here.as_deref() == Some(path.as_path());
                 let is_dir = entry.is_dir_like();
-                // A known folder here (Downloads, wherever the user put it) has its own name, as
-                // in the current column (#1820). Only such a row pays for a copy.
-                let named;
-                let entry = match self.known.name_of(&path) {
-                    Some(label) if is_dir && entry.shown.is_none() => {
-                        named = entry.with_shown(Some(Arc::from(label)));
-                        &named
-                    }
-                    _ => entry,
-                };
+                // Only a known folder's row pays for a copy (#1820).
+                let named = self.known_named(&path, entry);
+                let entry = named.as_ref().unwrap_or(entry);
                 let decor = self
                     .decoration(ix - start, entry, &marks)
                     .tipped(entry, |shown| {
@@ -893,7 +897,7 @@ pub(super) fn accept_drops<E: InteractiveElement>(
 }
 
 /// The parent column when its folder couldn't be listed: why, like the list's own error page.
-fn parent_failed(column: Div, dir: &Path, reason: &str) -> AnyElement {
+fn parent_failed(column: gpui::Stateful<Div>, dir: &Path, reason: &str) -> AnyElement {
     let name = arke_core::path::leaf_name(dir).unwrap_or_else(|| dir.display().to_string());
     let icon = svg()
         .path(Icon::Close.path())
@@ -920,7 +924,7 @@ fn parent_failed(column: Div, dir: &Path, reason: &str) -> AnyElement {
 
 /// The parent column when its folder lists nothing (all hidden, or a server without shares),
 /// like the list's empty state.
-fn parent_empty(column: Div, dir: &Path) -> AnyElement {
+fn parent_empty(column: gpui::Stateful<Div>, dir: &Path) -> AnyElement {
     let state = if super::view::cells::lists_shares(Some(dir)) {
         Explorer::empty_state(
             crate::assets::tinted(Icon::NetDrive, theme::icon_empty(), theme::text_subtle()),
