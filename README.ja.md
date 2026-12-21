@@ -4,7 +4,7 @@
 
 <p align="center">Windows 向けの高速マルチペインファイルエクスプローラー。</p>
 
-<p align="center"><a href="https://github.com/Samek86/Tetra/releases"><img src="https://img.shields.io/badge/Windows%20版をダウンロード-0F766E?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 版をダウンロード"></a></p>
+<p align="center"><a href="https://github.com/Samek86/Tetra/releases"><img src="https://img.shields.io/badge/Windows%20版をダウンロード-0F766E?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 版をダウンロード"></a> <a href="https://samek86.github.io/Tetra/help/ja/"><img src="https://img.shields.io/badge/%E3%83%98%E3%83%AB%E3%83%97%E3%83%BB%E4%BD%BF%E3%81%84%E6%96%B9%E3%82%AC%E3%82%A4%E3%83%89-D97706?style=for-the-badge&logo=gitbook&logoColor=white" alt="ヘルプ・使い方ガイド"></a></p>
 
 > **Tetra は [Koimsurai](https://github.com/Koimsurai) さんの [Arke](https://github.com/Koimsurai/Arke) のフォークです。** オリジナルリポジトリ: **https://github.com/Koimsurai/Arke**
 

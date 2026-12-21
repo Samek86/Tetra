@@ -4,7 +4,7 @@
 
 <p align="center">Windows용 빠른 다중 패널 파일 탐색기.</p>
 
-<p align="center"><a href="https://github.com/Samek86/Tetra/releases"><img src="https://img.shields.io/badge/Windows용%20다운로드-0F766E?style=for-the-badge&logo=windows&logoColor=white" alt="Windows용 다운로드"></a></p>
+<p align="center"><a href="https://github.com/Samek86/Tetra/releases"><img src="https://img.shields.io/badge/Windows용%20다운로드-0F766E?style=for-the-badge&logo=windows&logoColor=white" alt="Windows용 다운로드"></a> <a href="https://samek86.github.io/Tetra/help/ko/"><img src="https://img.shields.io/badge/%EB%8F%84%EC%9B%80%EB%A7%90%20%C2%B7%20%EC%82%AC%EC%9A%A9%20%EA%B0%80%EC%9D%B4%EB%93%9C-D97706?style=for-the-badge&logo=gitbook&logoColor=white" alt="도움말 · 사용 가이드"></a></p>
 
 > **Tetra는 [Koimsurai](https://github.com/Koimsurai)님의 [Arke](https://github.com/Koimsurai/Arke) 포크입니다.** 원본 레포: **https://github.com/Koimsurai/Arke**
 

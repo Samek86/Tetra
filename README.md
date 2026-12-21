@@ -4,7 +4,7 @@
 
 <p align="center">A fast multi-pane file explorer for Windows.</p>
 
-<p align="center"><a href="https://github.com/Samek86/Tetra/releases"><img src="https://img.shields.io/badge/Download%20for%20Windows-0F766E?style=for-the-badge&logo=windows&logoColor=white" alt="Download for Windows"></a></p>
+<p align="center"><a href="https://github.com/Samek86/Tetra/releases"><img src="https://img.shields.io/badge/Download%20for%20Windows-0F766E?style=for-the-badge&logo=windows&logoColor=white" alt="Download for Windows"></a> <a href="https://samek86.github.io/Tetra/help/en/"><img src="https://img.shields.io/badge/Help%20%26%20User%20Guide-D97706?style=for-the-badge&logo=gitbook&logoColor=white" alt="Help &amp; User Guide"></a></p>
 
 > **Tetra is a fork of [Arke](https://github.com/Koimsurai/Arke)** by [Koimsurai](https://github.com/Koimsurai) — original repository: **https://github.com/Koimsurai/Arke**
 
