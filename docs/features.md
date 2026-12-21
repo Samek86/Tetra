@@ -85,7 +85,8 @@ used. Feedback in [issues](https://github.com/Samek86/Tetra/issues) is welcome.
 - Copy and move through the Windows shell engine with progress, undo and redo. Jobs on the same drive
   queue up and can be paused, with optional verify after copy or hand-off to another copy program
   such as TeraCopy (experimental). Many small files between local SSDs are copied several at a time,
-  much faster than one by one.
+  much faster than one by one. Folders with paths longer than 260 characters, which the Windows
+  engine can't copy, are copied by Tetra itself to any drive.
 - Big folders go to the Recycle Bin at once on local drives, since Windows doesn't check every file
   first. Restore works as usual, and anything Tetra can't vouch for (network drives, OneDrive, files
   in use, policies) is left to Windows. It can be turned off in Settings. Loose files take a few
