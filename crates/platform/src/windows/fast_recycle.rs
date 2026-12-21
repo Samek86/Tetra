@@ -351,8 +351,7 @@ impl Batch {
             // Windows would delete it permanently: Arke asks instead.
             Room::TooBig => return Outcome::TooBig,
         }
-        let Some(placed) = place(path, &drive.bin, size, &mut drive.writing)
-        else {
+        let Some(placed) = place(path, &drive.bin, size, &mut drive.writing) else {
             declined(|| format!("{}: left to the engine by place()", path.display()));
             return measured;
         };
@@ -694,12 +693,7 @@ struct Placed {
 
 /// Writes the `$I` record of `path` (`size` bytes) and renames it into `bin`. `None` when nothing
 /// moved; no record is left behind then.
-fn place(
-    path: &Path,
-    bin: &Path,
-    size: u64,
-    writing: &mut Vec<String>,
-) -> Option<Placed> {
+fn place(path: &Path, bin: &Path, size: u64, writing: &mut Vec<String>) -> Option<Placed> {
     let ext = bin_extension(path);
     let Some((info, item)) = free_names(bin, &ext) else {
         declined(|| format!("{}: no free name in the bin", path.display()));

@@ -38,6 +38,7 @@ use super::{
     AppEvent, DragPreview, DraggedFiles, DropPlace, Explorer, Look, TakesDrops as _, ViewMode,
     layout,
 };
+use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::media::MediaKey;
 use crate::prefs::ViewColumn;
@@ -569,6 +570,7 @@ impl Explorer {
     /// Left column of the column view.
     pub(super) fn render_parent_column(&self, cx: &mut Context<Self>) -> AnyElement {
         let column = div()
+            .id(("parent-column", 0usize))
             .debug_selector(|| "parent-column".to_owned())
             .w(self.parent_column_drawn())
             .flex_none()
