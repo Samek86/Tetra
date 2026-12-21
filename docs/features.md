@@ -38,7 +38,8 @@ used. Feedback in [issues](https://github.com/Samek86/Tetra/issues) is welcome.
 - Spring-loaded folders, and a shelf for collecting files from different folders.
 - One window by default. Ctrl+N, Open in new window, the jump list, `--new-window` and folders
   from other apps, Win+E and starting Tetra again add a tab to the window you used last and bring
-  it forward. Turn on "Allow multiple windows" in Settings for a window each.
+  it forward. Only a window on the
+  virtual desktop you are on is used: with none there, a new window opens on it. Turn on "Allow multiple windows" in Settings for a window each.
 - New windows open to the last session unless you chose otherwise. An older settings file that
   still says home, the previous default, is switched to the last session once; a choice after that
   stays. Tabs, pane layout, the active tab and pane, tab color and lock, and each pane's view

@@ -58,7 +58,7 @@ pub(crate) use arke_platform::windows::{
     long_path, menu, menu_parts, named_lock, net, open_together, open_with, openinfolder, optical,
     packaged, pdf, picker, process, program_drop, quick_access, recycle, redirection_guard,
     registry, shell_drop, shell_new, shell_notify, takeover, taskbar_progress, text, to_explorer,
-    tray, viewsite, virtual_drop,
+    tray, viewsite, virtual_desktop, virtual_drop,
 };
 #[cfg(test)]
 pub(crate) use arke_platform::windows::{long_tempdir, set_file_times};
