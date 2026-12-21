@@ -102,7 +102,11 @@ pub(crate) use super::port::takeover::{
 pub(crate) use super::unported::takeover::folder_handler_status;
 #[cfg(windows)]
 pub(crate) use super::windows::folder_handler::{
-    describe as describe_registration, follow_registration,
+    describe as describe_registration, follow_registration, give_back_for_missing,
     observe_status as observe_folder_handler_status, restore_cli,
     shell_allowed as registration_allowed, status as folder_handler_status,
 };
+/// The program folders open in is gone for good (an update lost it, #2169): elsewhere nothing
+/// opens folders through a registered program to give back.
+#[cfg(not(windows))]
+pub(crate) const fn give_back_for_missing(_exe: &std::path::Path) {}
