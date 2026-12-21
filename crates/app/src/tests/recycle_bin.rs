@@ -1539,8 +1539,14 @@ fn a_file_recycled_while_the_bin_is_open_appears_in_it(cx: &mut TestAppContext) 
         v.select_in_folder(Path::new(r"C:\o"), vec![Arc::from("a.txt")], cx);
     });
     read_bin(cx);
-    open_recycle(cx);
-    wait_screen(cx, "the empty bin is listed", |cx| bin_rows(cx).is_empty());
+    // Tetra's page replaces the tab's panes, so the bin gets a tab of its own and the
+    // delete runs in the folder's tab beside it, as a user's would.
+    ws.update_in(cx, |ws, window, cx| ws.open_recycle(true, window, cx));
+    // Listed and empty, not still listing: a listing that read the bin after the file
+    // was put in it below would show it without the delete ever telling the page.
+    wait_screen(cx, "the empty bin is listed", |cx| {
+        bin_rows(cx).is_empty() && bin_message(cx).as_deref() == Some(&*t!("recycle.empty"))
+    });
 
     // The fake bin gets the file as the real one would, then the delete runs in the folder's tab.
     *shell.recycled.lock() = vec![crate::shell::RecycledItem {
@@ -1551,11 +1557,14 @@ fn a_file_recycled_while_the_bin_is_open_appears_in_it(cx: &mut TestAppContext) 
         size: 1,
         is_dir: false,
     }];
+    ws.update_in(cx, |ws, window, cx| ws.activate(0, window, cx));
+    cx.run_until_parked();
     view.update_in(cx, |v, window, cx| {
         let list = gpui::Focusable::focus_handle(v, cx);
         window.focus(&list, cx);
     });
     cx.dispatch_action(DeleteFiles);
+    ws.update_in(cx, |ws, window, cx| ws.activate(1, window, cx));
     wait_screen(cx, "the bin shows the file", |cx| bin_rows(cx) == ["a.txt"]);
 }
 
