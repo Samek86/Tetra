@@ -467,22 +467,38 @@ impl Decoration {
         )
     }
 
-    /// The Git/SVN state after the name, as TortoiseGit/TortoiseSVN overlay it: a green check
-    /// when clean, a red mark when modified, a blue plus when added, a gray question mark
-    /// when untracked. Hover names the system and the state. The glyph carries the meaning
-    /// with the color, never the color alone.
+    /// The Git/SVN state after the name: a green check when clean, an amber pencil when
+    /// modified (red and "!" read as an error, so they stay with missing and conflict), a
+    /// blue plus when added, a gray question mark when untracked. Hover names the system
+    /// and the state. The glyph carries the meaning with the color, never the color alone.
     pub(super) fn vcs_badge(&self, ix: usize) -> Option<Stateful<Div>> {
         use VcsStatus as S;
         let (kind, status) = self.vcs?;
         #[cfg(test)]
         self.drew(format!("vcs: {kind:?} {status:?}"));
-        let (glyph, color, tip) = match status {
-            S::Clean => ("✓", theme::synced(), t!("vcs.clean")),
-            S::Modified => ("!", theme::danger(), t!("vcs.modified")),
-            S::Added => ("+", theme::uac_blue(), t!("vcs.added")),
-            S::Untracked => ("?", theme::text_muted(), t!("vcs.untracked")),
-            S::Missing => ("!", theme::diff_changed(), t!("vcs.missing")),
-            S::Conflict => ("×", theme::danger(), t!("vcs.conflict")),
+        let (glyph, color, tip): (AnyElement, _, _) = match status {
+            S::Clean => ("✓".into_any_element(), theme::synced(), t!("vcs.clean")),
+            S::Modified => (
+                svg()
+                    .path(Icon::Rename.path())
+                    .size(theme::s_12())
+                    .text_color(theme::on_signal())
+                    .into_any_element(),
+                theme::diff_changed(),
+                t!("vcs.modified"),
+            ),
+            S::Added => ("+".into_any_element(), theme::uac_blue(), t!("vcs.added")),
+            S::Untracked => (
+                "?".into_any_element(),
+                theme::text_muted(),
+                t!("vcs.untracked"),
+            ),
+            S::Missing => (
+                "!".into_any_element(),
+                theme::diff_changed(),
+                t!("vcs.missing"),
+            ),
+            S::Conflict => ("×".into_any_element(), theme::danger(), t!("vcs.conflict")),
         };
         let system = match kind {
             VcsKind::Git => "Git",
