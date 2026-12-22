@@ -2,6 +2,12 @@
 
 Wird von `cargo xtask version` aus den Dateien in `.changeset/` erzeugt. Die englische Fassung ist [CHANGELOG.md](CHANGELOG.md).
 
+## 0.4.4 (2026-12-22)
+
+### Fehlerbehebungen
+
+- Das Git-/SVN-Abzeichen für ein geändertes Element ist jetzt ein bernsteinfarbener Kreis mit einem Stift statt eines roten Ausrufezeichens, das wie ein Fehler wirkte; Rot und das Ausrufezeichen bleiben fehlenden und konfligierenden Elementen vorbehalten
+
 ## 0.4.3 (2026-12-22)
 
 ### Fehlerbehebungen

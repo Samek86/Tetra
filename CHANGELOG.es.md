@@ -2,6 +2,12 @@
 
 Generado por `cargo xtask version` a partir de los archivos de `.changeset/`. La versión en inglés es [CHANGELOG.md](CHANGELOG.md).
 
+## 0.4.4 (2026-12-22)
+
+### Correcciones
+
+- La insignia de Git/SVN para un elemento modificado ahora es un círculo ámbar con un lápiz en lugar de un signo de exclamación rojo, que parecía un error; el rojo y el signo de exclamación quedan para los elementos ausentes y en conflicto
+
 ## 0.4.3 (2026-12-22)
 
 ### Correcciones

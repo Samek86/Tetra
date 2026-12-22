@@ -2,6 +2,12 @@
 
 Généré par `cargo xtask version` à partir des fichiers de `.changeset/`. La version anglaise est [CHANGELOG.md](CHANGELOG.md).
 
+## 0.4.4 (2026-12-22)
+
+### Corrections
+
+- Le badge Git/SVN d'un élément modifié est désormais un cercle ambre avec un crayon au lieu d'un point d'exclamation rouge, qui ressemblait à une erreur ; le rouge et le point d'exclamation restent réservés aux éléments manquants et en conflit
+
 ## 0.4.3 (2026-12-22)
 
 ### Corrections

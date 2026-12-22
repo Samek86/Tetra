@@ -2,6 +2,12 @@
 
 Gerado por `cargo xtask version` a partir dos arquivos em `.changeset/`. A versão em inglês é [CHANGELOG.md](CHANGELOG.md).
 
+## 0.4.4 (2026-12-22)
+
+### Correções
+
+- O selo do Git/SVN para um item modificado agora é um círculo âmbar com um lápis em vez de um ponto de exclamação vermelho, que parecia um erro; o vermelho e o ponto de exclamação ficam apenas para itens ausentes e em conflito
+
 ## 0.4.3 (2026-12-22)
 
 ### Correções
