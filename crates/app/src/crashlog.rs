@@ -374,7 +374,7 @@ fn show_panic_dialog(info: &std::panic::PanicHookInfo<'_>) {
         };
         use windows::core::PCWSTR;
         let text = arke_core::wide(&panic_dialog_text(info));
-        let title = arke_core::wide(&rust_i18n::t!("crash.title"));
+        let title = arke_core::wide(&*rust_i18n::t!("crash.title"));
         // SAFETY: both strings are NUL-terminated and outlive the call; no owner window, so a
         // half-torn-down GPUI window is never touched.
         unsafe {
