@@ -374,6 +374,20 @@ fn hand_to_explorer(target: &str) {
     clippy::too_many_lines,
     reason = "Startup order (args, handoff to the resident process, window, settings-driven pieces) reads best top to bottom in one place"
 )]
+/// Debug builds only: `ARKE_DEBUG_PANIC=1` panics so the fatal-error dialog can be seen and
+/// captured without waiting for a real crash.
+#[cfg(debug_assertions)]
+#[allow(
+    clippy::panic,
+    clippy::manual_assert,
+    reason = "the panic is the point: it exercises the fatal-error dialog"
+)]
+fn debug_panic() {
+    if std::env::var_os("ARKE_DEBUG_PANIC").is_some() {
+        panic!("debug panic requested by ARKE_DEBUG_PANIC");
+    }
+}
+
 fn app_main(mut args: Args) {
     if run_shell_host() || run_thumb_host() || run_video_host() {
         return;
@@ -395,9 +409,7 @@ fn app_main(mut args: Args) {
     // Debug builds only: `ARKE_DEBUG_PANIC=1` panics here so the fatal-error dialog can be
     // seen and captured without waiting for a real crash.
     #[cfg(debug_assertions)]
-    if std::env::var_os("ARKE_DEBUG_PANIC").is_some() {
-        panic!("debug panic requested by ARKE_DEBUG_PANIC");
-    }
+    debug_panic();
     theme::set_mica_available(use_mica());
     // On Linux this reads the package's marker file once; the settings page asks while it draws.
     let _ = update::package_manager();
