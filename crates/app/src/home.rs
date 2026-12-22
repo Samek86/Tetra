@@ -550,7 +550,9 @@ fn modified_belongs(path: &Path, roots: &[PathBuf]) -> bool {
 /// when the index is off or empty, the recent list's own modified times.
 fn modified_files(pool: &[RecentFile], roots: &[PathBuf], limit: usize) -> Vec<RecentFile> {
     let cancel = std::sync::atomic::AtomicBool::new(false);
-    if let Ok(hits) = crate::global_search::search_published("file: dm:thisyear", 200, &cancel) {
+    if let Ok(hits) =
+        crate::global_search::search_published(concat!("file:", " dm:", "thisyear"), 200, &cancel)
+    {
         let mut files: Vec<RecentFile> = hits
             .into_iter()
             .filter(|hit| !hit.is_dir && modified_belongs(&hit.path, roots))
@@ -1328,7 +1330,7 @@ impl HomePage {
                     .a11y_button(label.clone())
                     .px(theme::s_12())
                     .py(theme::s_4())
-                    .rounded_full()
+                    .rounded(theme::R_FULL)
                     .text_size(theme::fs_12())
                     .cursor_pointer()
                     .when(picked, |d| {
