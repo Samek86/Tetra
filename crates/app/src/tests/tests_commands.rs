@@ -1238,6 +1238,15 @@ fn tab_search_lists_open_and_recently_closed_tabs(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("down down enter");
     cx.run_until_parked();
     assert_eq!(ws.update(cx, |ws, _| ws.tab_views().count()), 3);
+    // The reopened tab lists its folder on a background thread: wait for it before
+    // reading its path, or a slow CI runner reads it before the listing lands.
+    let tab = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(
+        cx,
+        &tab,
+        "the reopened tab lists the folder",
+        loaded(r"C:\c"),
+    );
     assert_eq!(current(&ws, cx), PathBuf::from(r"C:\c"));
 }
 
@@ -1268,5 +1277,13 @@ fn tab_search_lists_more_than_ten_tabs(cx: &mut TestAppContext) {
     // Arrow keys reach past the tenth row and Enter switches to it.
     cx.simulate_keystrokes("down down down down down down down down down down down enter");
     cx.run_until_parked();
+    // That tab may still be listing its folder on a background thread.
+    let tab = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(
+        cx,
+        &tab,
+        "the switched-to tab lists the folder",
+        loaded(&dirs[11]),
+    );
     assert_eq!(current(&ws, cx), PathBuf::from(&dirs[11]));
 }
