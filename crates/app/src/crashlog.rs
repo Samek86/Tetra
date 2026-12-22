@@ -16,7 +16,18 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+/// The thread that called [`init`] (the UI thread): a panic there ends the app, so it gets the
+/// error dialog. A background thread's panic is only logged — file operations already catch
+/// those and carry on, and a dialog from a worker would block it for nothing.
+static UI_THREAD: OnceLock<std::thread::ThreadId> = OnceLock::new();
+/// Whether a fatal panic may show the dialog: release builds logging to a file only, so debug
+/// runs and the log test's child process never block on a box nobody can click.
+static SHOW_DIALOG: AtomicBool = AtomicBool::new(false);
+/// The dialog shows once, however the panic unwinds or aborts afterwards.
+static DIALOG_SHOWN: AtomicBool = AtomicBool::new(false);
 
 static LOG_PATH: OnceLock<PathBuf> = OnceLock::new();
 const MAX_LOG: u64 = 512 * 1024;
@@ -294,17 +305,86 @@ pub(crate) fn init() {
         std::env::current_exe().map_or_default(|p| p.display().to_string())
     );
 
+    let _ = UI_THREAD.set(std::thread::current().id());
+    SHOW_DIALOG.store(
+        (to_file || (cfg!(debug_assertions) && std::env::var_os("ARKE_DEBUG_PANIC").is_some()))
+            && std::env::var_os("ARKE_NO_CRASH_DIALOG").is_none(),
+        Ordering::Relaxed,
+    );
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
+        let thread = std::thread::current();
         log::error!(
-            "panic (thread {}): {info}",
-            std::thread::current().name().unwrap_or("?")
+            "panic (thread {}): {info}\n{}",
+            thread.name().unwrap_or("?"),
+            std::backtrace::Backtrace::force_capture()
         );
         // A panic on the UI thread, or in a callback that can't unwind, ends the process next.
         flush(PANIC_FLUSH);
+        if UI_THREAD.get() == Some(&thread.id()) {
+            show_panic_dialog(info);
+        }
         default_hook(info);
     }));
     install_crash_filter();
+}
+
+/// The panic's message, without the location (shown separately).
+fn panic_message(info: &std::panic::PanicHookInfo<'_>) -> String {
+    if let Some(text) = info.payload().downcast_ref::<&str>() {
+        (*text).to_owned()
+    } else if let Some(text) = info.payload().downcast_ref::<String>() {
+        text.clone()
+    } else {
+        "unknown error".to_owned()
+    }
+}
+
+/// The dialog's text: what happened, where, and where the full record is. Ctrl+C on a Windows
+/// message box copies it, so a report can paste the reason instead of describing a vanish.
+fn panic_dialog_text(info: &std::panic::PanicHookInfo<'_>) -> String {
+    let location = info
+        .location()
+        .map_or_else(String::new, |at| format!("{}:{}", at.file(), at.line()));
+    let log = log_path().map_or_else(String::new, |path| path.display().to_string());
+    rust_i18n::t!(
+        "crash.dialog",
+        message = panic_message(info),
+        location = location,
+        log = log
+    )
+    .into_owned()
+}
+
+/// Shows the fatal-panic dialog once (Windows). Called from the panic hook, before unwinding or
+/// the abort a `extern "C"` callback forces, while the process can still put a box on screen.
+/// A hard crash (access violation) gets no dialog: the process state is too damaged to trust,
+/// and the crash filter only logs.
+fn show_panic_dialog(info: &std::panic::PanicHookInfo<'_>) {
+    if !SHOW_DIALOG.load(Ordering::Relaxed) || DIALOG_SHOWN.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    #[cfg(windows)]
+    {
+        use windows::Win32::UI::WindowsAndMessaging::{
+            MB_ICONERROR, MB_OK, MB_SETFOREGROUND, MB_TOPMOST, MessageBoxW,
+        };
+        use windows::core::PCWSTR;
+        let text = arke_core::wide(&panic_dialog_text(info));
+        let title = arke_core::wide(&rust_i18n::t!("crash.title"));
+        // SAFETY: both strings are NUL-terminated and outlive the call; no owner window, so a
+        // half-torn-down GPUI window is never touched.
+        unsafe {
+            MessageBoxW(
+                None,
+                PCWSTR(text.as_ptr()),
+                PCWSTR(title.as_ptr()),
+                MB_OK | MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST,
+            );
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = info;
 }
 
 /// Last-chance crash handler: log one line and let the system go on ending the process.

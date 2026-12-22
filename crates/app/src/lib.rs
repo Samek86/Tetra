@@ -235,6 +235,17 @@ pub(crate) const INDEXD_ARG: &str = "--indexd";
 /// Runs Arke with this process's command line: what `arke.exe` does (its `main` only calls
 /// this). Returns the process's exit code.
 pub fn run() -> std::process::ExitCode {
+    // The WPF-style last resort: a panic that unwinds out of the app (the panic hook has
+    // already logged it and shown the reason) ends here with a failure code instead of
+    // vanishing mid-unwind. A panic in a callback that can't unwind aborts before this, but
+    // the hook's dialog still shows first.
+    match std::panic::catch_unwind(run_inner) {
+        Ok(code) => code,
+        Err(_) => std::process::ExitCode::FAILURE,
+    }
+}
+
+fn run_inner() -> std::process::ExitCode {
     text_input::set_edit_labels(edit_label);
     text_input::set_delete_key_label(delete_key_label);
     let args = text_args();
@@ -381,6 +392,12 @@ fn app_main(mut args: Args) {
     platform::sys::take_taskbar_identity();
     platform::sys::refresh_ui_settings();
     rust_i18n::set_locale(&platform::sys::ui_locale());
+    // Debug builds only: `ARKE_DEBUG_PANIC=1` panics here so the fatal-error dialog can be
+    // seen and captured without waiting for a real crash.
+    #[cfg(debug_assertions)]
+    if std::env::var_os("ARKE_DEBUG_PANIC").is_some() {
+        panic!("debug panic requested by ARKE_DEBUG_PANIC");
+    }
     theme::set_mica_available(use_mica());
     // On Linux this reads the package's marker file once; the settings page asks while it draws.
     let _ = update::package_manager();
