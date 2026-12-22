@@ -308,7 +308,8 @@ pub(crate) fn init() {
     let _ = UI_THREAD.set(std::thread::current().id());
     SHOW_DIALOG.store(
         (to_file || (cfg!(debug_assertions) && std::env::var_os("ARKE_DEBUG_PANIC").is_some()))
-            && std::env::var_os("ARKE_NO_CRASH_DIALOG").is_none(),
+            && std::env::var_os("ARKE_NO_CRASH_DIALOG").is_none()
+            && std::env::var_os(TEST_CHILD).is_none(),
         Ordering::Relaxed,
     );
     let default_hook = std::panic::take_hook();
@@ -330,6 +331,7 @@ pub(crate) fn init() {
 }
 
 /// The panic's message, without the location (shown separately).
+#[cfg(windows)]
 fn panic_message(info: &std::panic::PanicHookInfo<'_>) -> String {
     if let Some(text) = info.payload().downcast_ref::<&str>() {
         (*text).to_owned()
@@ -342,6 +344,7 @@ fn panic_message(info: &std::panic::PanicHookInfo<'_>) -> String {
 
 /// The dialog's text: what happened, where, and where the full record is. Ctrl+C on a Windows
 /// message box copies it, so a report can paste the reason instead of describing a vanish.
+#[cfg(windows)]
 fn panic_dialog_text(info: &std::panic::PanicHookInfo<'_>) -> String {
     let location = info
         .location()
