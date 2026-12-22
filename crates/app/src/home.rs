@@ -412,8 +412,176 @@ fn card_key(id: (&str, usize)) -> String {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct RecentFile {
     pub(crate) path: PathBuf,
-    /// Last used (time of its shortcut in the recent list)
+    /// Last used (time of its shortcut in the recent list); on the Modified and
+    /// AutoSave tabs, the file's own modified time.
     pub(crate) used: SystemTime,
+}
+
+/// Which recent list Home shows: small tabs above the list switch between them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum RecentTab {
+    /// Windows' own recent list (last opened).
+    #[default]
+    Used,
+    /// Newest modified files on this PC (the index; the recent list's own
+    /// modified times when the index is off).
+    Modified,
+    /// Office AutoRecover / unsaved files (Excel, PowerPoint, Word).
+    AutoSave,
+}
+
+impl RecentTab {
+    pub(crate) const ALL: [Self; 3] = [Self::Used, Self::Modified, Self::AutoSave];
+}
+
+/// Office AutoRecover roots: Excel/PowerPoint/Word keep recovery copies under
+/// Roaming, never-saved documents under Local `Office\UnsavedFiles`.
+fn autosave_roots() -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    if let Some(roaming) = std::env::var_os("APPDATA") {
+        for app in ["Excel", "PowerPoint", "Word"] {
+            roots.push(PathBuf::from(&roaming).join("Microsoft").join(app));
+        }
+    }
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        roots.push(
+            PathBuf::from(local)
+                .join("Microsoft")
+                .join("Office")
+                .join("UnsavedFiles"),
+        );
+    }
+    roots
+}
+
+/// The newest files in the AutoRecover roots (one level: Office keeps them
+/// flat), newest first. Owner/lock files (`~$...`) are not documents.
+fn scan_autosave(roots: &[PathBuf], limit: usize) -> Vec<RecentFile> {
+    let mut found = Vec::new();
+    for root in roots {
+        let Ok(entries) = std::fs::read_dir(root) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with("~$") {
+                continue;
+            }
+            let Ok(meta) = entry.metadata() else { continue };
+            if !meta.is_file() {
+                continue;
+            }
+            if let Ok(used) = meta.modified() {
+                found.push(RecentFile { path, used });
+            }
+        }
+    }
+    found.sort_by_key(|f| std::cmp::Reverse(f.used));
+    found.dedup_by(|a, b| a.path == b.path);
+    found.truncate(limit);
+    found
+}
+
+/// Whether a modified file belongs on Home: the user's own documents, not
+/// system/app churn. Under a known folder or cloud root anything but junk
+/// extensions counts; elsewhere only document-like extensions do.
+fn modified_belongs(path: &Path, roots: &[PathBuf]) -> bool {
+    let text = path.to_string_lossy().to_lowercase().replace('/', "\\");
+    for junk in [
+        "\\appdata\\",
+        "\\.cache\\",
+        "\\windows\\",
+        "\\program files",
+        "\\$recycle.bin\\",
+        "\\system volume information\\",
+        "\\temp\\",
+        "\\tmp\\",
+    ] {
+        if text.contains(junk) {
+            return false;
+        }
+    }
+    let ext = path
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    if matches!(
+        ext.as_str(),
+        "tmp" | "log" | "cache" | "etl" | "dat" | "db" | "db-wal" | "db-shm" | "lock" | "part"
+    ) {
+        return false;
+    }
+    if roots.iter().any(|root| path.starts_with(root)) {
+        return true;
+    }
+    matches!(
+        ext.as_str(),
+        "xlsx"
+            | "xls"
+            | "xlsm"
+            | "pptx"
+            | "ppt"
+            | "docx"
+            | "doc"
+            | "pdf"
+            | "txt"
+            | "md"
+            | "csv"
+            | "png"
+            | "jpg"
+            | "jpeg"
+            | "gif"
+            | "webp"
+            | "zip"
+            | "7z"
+            | "rs"
+            | "py"
+            | "js"
+            | "ts"
+            | "html"
+            | "json"
+            | "odt"
+            | "ods"
+            | "odp"
+    )
+}
+
+/// Newest modified files: the index's filter-only search is newest-first;
+/// when the index is off or empty, the recent list's own modified times.
+fn modified_files(pool: &[RecentFile], roots: &[PathBuf], limit: usize) -> Vec<RecentFile> {
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    if let Ok(hits) = crate::global_search::search_published("file: dm:thisyear", 200, &cancel) {
+        let mut files: Vec<RecentFile> = hits
+            .into_iter()
+            .filter(|hit| !hit.is_dir && modified_belongs(&hit.path, roots))
+            .filter_map(|hit| {
+                hit.modified.map(|used| RecentFile {
+                    path: hit.path,
+                    used,
+                })
+            })
+            .collect();
+        files.sort_by_key(|f| std::cmp::Reverse(f.used));
+        files.dedup_by(|a, b| a.path == b.path);
+        files.truncate(limit);
+        if !files.is_empty() {
+            return files;
+        }
+    }
+    let mut files: Vec<RecentFile> = pool
+        .iter()
+        .filter_map(|file| {
+            let used = std::fs::metadata(&file.path).ok()?.modified().ok()?;
+            Some(RecentFile {
+                path: file.path.clone(),
+                used,
+            })
+        })
+        .collect();
+    files.sort_by_key(|f| std::cmp::Reverse(f.used));
+    files.truncate(limit);
+    files
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -539,6 +707,12 @@ pub(crate) struct HomePage {
     shell: Arc<dyn Shell>,
     /// `None` while loading
     recent: Option<Vec<RecentFile>>,
+    /// The Modified tab's list (`None` while loading).
+    recent_modified: Option<Vec<RecentFile>>,
+    /// The AutoSave tab's list (`None` while loading).
+    recent_autosave: Option<Vec<RecentFile>>,
+    /// Which recent list the small tabs show.
+    recent_tab: RecentTab,
     /// File Explorer's "Show recently used files" is on; off hides the recent section.
     show_recent: bool,
     /// The sidebar's places, shared with the pane they come from (see `Explorer::places`).
@@ -728,6 +902,9 @@ impl HomePage {
         let mut this = Self {
             shell,
             recent: None,
+            recent_modified: None,
+            recent_autosave: None,
+            recent_tab: RecentTab::Used,
             show_recent: true,
             places,
             favorites,
@@ -890,7 +1067,8 @@ impl HomePage {
         }
     }
 
-    /// Reload recent files (when the home page opens or Arke regains focus).
+    /// Reload recent files (when the home page opens or Arke regains focus):
+    /// the Used, Modified and AutoSave lists together, off the UI thread.
     pub(crate) fn reload(&mut self, cx: &mut Context<Self>) {
         let shell = Arc::clone(&self.shell);
         // Hidden in Settings (#710 #1021): the list isn't read either.
@@ -898,23 +1076,43 @@ impl HomePage {
             .read(cx)
             .settings
             .home_recent_files;
-        let (tx, rx) = flume::bounded::<(bool, Vec<RecentFile>)>(1);
+        // The user's own folders, for telling their documents from system churn.
+        let roots: Vec<PathBuf> = self
+            .places
+            .iter()
+            .filter(|place| matches!(place.kind, PlaceKind::Folder(_) | PlaceKind::Cloud))
+            .map(|place| place.path.clone())
+            .collect();
+        type Lists = (bool, Vec<RecentFile>, Vec<RecentFile>, Vec<RecentFile>);
+        let (tx, rx) = flume::bounded::<Lists>(1);
         spawn_thread("home-recent", move || {
             // Off in Windows: the list isn't even read.
             let enabled = wanted && shell.recent_files_enabled();
-            let files = if enabled {
-                shell.recent_files(RECENT_MAX)
+            let pool = if enabled {
+                shell.recent_files(100)
             } else {
                 Vec::new()
             };
-            let _ = tx.send((enabled, files));
+            let used: Vec<RecentFile> = pool.iter().take(RECENT_MAX).cloned().collect();
+            let modified = if enabled {
+                modified_files(&pool, &roots, RECENT_MAX)
+            } else {
+                Vec::new()
+            };
+            let autosave = if enabled {
+                scan_autosave(&autosave_roots(), RECENT_MAX)
+            } else {
+                Vec::new()
+            };
+            let _ = tx.send((enabled, used, modified, autosave));
         });
         cx.spawn(async move |this, cx| {
-            if let Ok((enabled, mut recent)) = rx.recv_async().await {
-                recent.truncate(RECENT_MAX);
+            if let Ok((enabled, used, modified, autosave)) = rx.recv_async().await {
                 let _ = this.update(cx, |this, cx| {
                     this.show_recent = enabled;
-                    this.recent = Some(recent);
+                    this.recent = Some(used);
+                    this.recent_modified = Some(modified);
+                    this.recent_autosave = Some(autosave);
                     cx.notify();
                 });
             }
@@ -925,8 +1123,14 @@ impl HomePage {
     /// "Remove from recent files" (#696): the row goes at once, and its shortcut in the Recent
     /// folder in the background; the list is read again after, to bring in the next file.
     pub(crate) fn remove_recent(&mut self, path: &Path, cx: &mut Context<Self>) {
-        if let Some(recent) = &mut self.recent {
-            recent.retain(|r| r.path != path);
+        for list in [
+            &mut self.recent,
+            &mut self.recent_modified,
+            &mut self.recent_autosave,
+        ] {
+            if let Some(list) = list {
+                list.retain(|r| r.path != path);
+            }
         }
         if self.selected_recent.as_deref() == Some(path) {
             self.selected_recent = None;
@@ -1101,11 +1305,76 @@ impl HomePage {
                 .child(text)
                 .into_any_element()
         };
-        let Some(recent) = &self.recent else {
-            return note(t!("home.loading").into_owned());
+        // Small tabs above the list: Used / Modified / AutoSave.
+        let tabs = div()
+            .flex()
+            .gap(theme::s_6())
+            .pb(theme::s_8())
+            .px(theme::s_4())
+            .children(RecentTab::ALL.into_iter().map(|tab| {
+                let label = match tab {
+                    RecentTab::Used => t!("home.recent_used"),
+                    RecentTab::Modified => t!("home.recent_modified"),
+                    RecentTab::AutoSave => t!("home.recent_autosave"),
+                }
+                .into_owned();
+                let picked = self.recent_tab == tab;
+                div()
+                    .id(SharedString::from(format!("home-recent-tab-{label}")))
+                    .debug_selector({
+                        let label = label.clone();
+                        move || format!("home-recent-tab {label}")
+                    })
+                    .a11y_button(label.clone())
+                    .px(theme::s_12())
+                    .py(theme::s_4())
+                    .rounded_full()
+                    .text_size(theme::fs_12())
+                    .cursor_pointer()
+                    .when(picked, |d| {
+                        d.bg(theme::signal())
+                            .text_color(theme::on_signal())
+                            .font_weight(theme::FW_STRONG)
+                    })
+                    .when(!picked, |d| {
+                        d.border_1()
+                            .border_color(theme::line())
+                            .text_color(theme::text_muted())
+                            .hover(|s| s.bg(theme::wash()))
+                    })
+                    .child(label)
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.recent_tab = tab;
+                        this.selected_recent = None;
+                        cx.notify();
+                    }))
+            }));
+        let list = match self.recent_tab {
+            RecentTab::Used => &self.recent,
+            RecentTab::Modified => &self.recent_modified,
+            RecentTab::AutoSave => &self.recent_autosave,
+        };
+        let Some(recent) = list else {
+            return div()
+                .flex()
+                .flex_col()
+                .child(tabs)
+                .child(note(t!("home.loading").into_owned()))
+                .into_any_element();
         };
         if recent.is_empty() {
-            return note(t!("home.no_recent").into_owned());
+            let empty = match self.recent_tab {
+                RecentTab::Used => t!("home.no_recent"),
+                RecentTab::Modified => t!("home.no_modified"),
+                RecentTab::AutoSave => t!("home.no_autosave"),
+            }
+            .into_owned();
+            return div()
+                .flex()
+                .flex_col()
+                .child(tabs)
+                .child(note(empty))
+                .into_any_element();
         }
         let show_ext = SettingsStore::global(cx).read(cx).settings.show_extensions;
         let rows = recent.iter().enumerate().map(|(ix, file)| {
@@ -1243,12 +1512,18 @@ impl HomePage {
         div()
             .flex()
             .flex_col()
-            .rounded(theme::r_8())
-            .bg(theme::card())
-            .border_1()
-            .border_color(theme::line())
-            .overflow_hidden()
-            .children(rows)
+            .child(tabs)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .rounded(theme::r_8())
+                    .bg(theme::card())
+                    .border_1()
+                    .border_color(theme::line())
+                    .overflow_hidden()
+                    .children(rows),
+            )
             .into_any_element()
     }
 
@@ -2586,5 +2861,39 @@ mod tests {
             r"\\nas\team › … › 2026 › Meeting"
         );
         assert_eq!(short(r"D:\a"), r"D:\ › a");
+    }
+
+    #[test]
+    fn autosave_scan_skips_owner_files_and_sorts_newest_first() {
+        let dir = std::env::temp_dir().join(format!("tetra-autosave-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("~$book.xlsx"), b"x").unwrap();
+        std::fs::write(dir.join("~ar1.xar"), b"x").unwrap();
+        std::fs::write(dir.join("unsaved.pptx"), b"x").unwrap();
+        let found = scan_autosave(std::slice::from_ref(&dir), 10);
+        assert_eq!(found.len(), 2);
+        assert!(
+            found
+                .iter()
+                .all(|f| !f.path.to_string_lossy().contains("~$"))
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn modified_belongs_keeps_documents_and_drops_churn() {
+        let roots = vec![PathBuf::from(r"C:\Users\me")];
+        assert!(modified_belongs(
+            Path::new(r"C:\Users\me\Documents\a.xlsx"),
+            &roots
+        ));
+        assert!(!modified_belongs(
+            Path::new(r"C:\Users\me\AppData\Local\x\a.xlsx"),
+            &roots
+        ));
+        assert!(!modified_belongs(Path::new(r"C:\Windows\a.xlsx"), &roots));
+        assert!(modified_belongs(Path::new(r"D:\work\deck.pptx"), &roots));
+        assert!(!modified_belongs(Path::new(r"D:\work\run.log"), &roots));
     }
 }

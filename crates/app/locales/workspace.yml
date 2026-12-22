@@ -721,6 +721,66 @@ home.loading:
   fr: Chargement…
   ko: 로드하는 중…
   th: กำลังโหลด…
+home.recent_used:
+  en: Recently used
+  zh-TW: 最近使用
+  zh-CN: 最近使用
+  de: Zuletzt verwendet
+  es: Usados recientemente
+  pt-BR: Usados recentemente
+  ja: 最近使用
+  ru: Недавние
+  fr: Récemment utilisés
+  ko: 최근 사용
+  th: ใช้ล่าสุด
+home.recent_modified:
+  en: Recently modified
+  zh-TW: 最近修改
+  zh-CN: 最近修改
+  de: Zuletzt geändert
+  es: Modificados recientemente
+  pt-BR: Modificados recentemente
+  ja: 最近更新
+  ru: Недавно изменённые
+  fr: Récemment modifiés
+  ko: 최근 수정
+  th: แก้ไขล่าสุด
+home.recent_autosave:
+  en: AutoSave
+  zh-TW: 自動儲存
+  zh-CN: 自动保存
+  de: AutoWiederherstellen
+  es: Autoguardado
+  pt-BR: Salvamento automático
+  ja: 自動保存
+  ru: Автовосстановление
+  fr: Enregistrement auto
+  ko: 자동 저장
+  th: บันทึกอัตโนมัติ
+home.no_modified:
+  en: No recently modified files yet
+  zh-TW: 還沒有最近修改的檔案
+  zh-CN: 还没有最近修改的文件
+  de: Noch keine zuletzt geänderten Dateien
+  es: Aún no hay archivos modificados recientemente
+  pt-BR: Nenhum arquivo modificado recentemente ainda
+  ja: 最近更新したファイルはまだありません
+  ru: Недавно изменённых файлов пока нет
+  fr: Aucun fichier récemment modifié pour l'instant
+  ko: 최근 수정한 파일이 아직 없습니다
+  th: ยังไม่มีไฟล์ที่แก้ไขล่าสุด
+home.no_autosave:
+  en: No AutoRecover files (Excel, PowerPoint, Word)
+  zh-TW: 沒有自動修復檔案（Excel、PowerPoint、Word）
+  zh-CN: 没有自动恢复文件（Excel、PowerPoint、Word）
+  de: Keine AutoWiederherstellen-Dateien (Excel, PowerPoint, Word)
+  es: Sin archivos de autorrecuperación (Excel, PowerPoint, Word)
+  pt-BR: Sem arquivos de autorrecuperação (Excel, PowerPoint, Word)
+  ja: 自動回復ファイルはありません（Excel、PowerPoint、Word）
+  ru: Нет файлов автовосстановления (Excel, PowerPoint, Word)
+  fr: Aucun fichier de récupération auto (Excel, PowerPoint, Word)
+  ko: 자동 복구 파일이 없습니다 (Excel, PowerPoint, Word)
+  th: ไม่มีไฟล์กู้คืนอัตโนมัติ (Excel, PowerPoint, Word)
 home.no_recent:
   en: No recent files yet
   zh-TW: 還沒有最近使用的檔案
