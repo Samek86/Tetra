@@ -37,17 +37,17 @@ fn opens_the_saved_file_without_copying_it() {
     assert!(Index::open(&path).is_err(), "truncated");
 }
 
-/// The file format version changed (9: a checksum footer): a file of the previous one
+/// The file format version changed (10: cloud marks rebuilt): a file of the previous one
 /// is refused, so the service rebuilds it.
 #[test]
 fn files_of_the_previous_format_are_refused() {
     let mut bytes = Vec::new();
     sample().write_to(&mut bytes).unwrap();
     assert_eq!(&bytes[..8], MAGIC);
-    bytes[..8].copy_from_slice(b"ARKEIDX8");
+    bytes[..8].copy_from_slice(b"ARKEIDX9");
     let err = Index::read_from(&mut bytes.as_slice()).unwrap_err();
     assert_eq!(err.kind(), io::ErrorKind::InvalidData);
-    let dir = std::env::temp_dir().join(format!("arke-index-v8-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("arke-index-v9-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("index.bin");
     std::fs::write(&path, &bytes).unwrap();

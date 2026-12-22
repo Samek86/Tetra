@@ -305,12 +305,17 @@ impl Entry {
     /// Cloud placeholder (OneDrive Files On-Demand etc.): content is not local and
     /// **reading it triggers a download**. Thumbnails, system icons and previews must not
     /// touch it; only attributes from the listing are safe.
+    ///
+    /// The recall bits say so on their own. `FILE_ATTRIBUTE_OFFLINE` alone does not: it is the
+    /// old tape-archive bit, and ordinary local files carry it too (offline-files caches,
+    /// backup and DLP tools set it), with no placeholder behind it to download from. A cloud
+    /// placeholder is a reparse point, so offline only counts with that bit beside it;
+    /// counting it alone marked local files online-only and blocked their previews.
     pub const fn is_cloud_placeholder(&self) -> bool {
-        self.attributes
-            & (FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS
-                | FILE_ATTRIBUTE_RECALL_ON_OPEN
-                | FILE_ATTRIBUTE_OFFLINE)
+        self.attributes & (FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS | FILE_ATTRIBUTE_RECALL_ON_OPEN)
             != 0
+            || self.attributes & (FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_REPARSE_POINT)
+                == FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_REPARSE_POINT
     }
 
     /// This entry as it will be once its cloud content is downloaded: the attributes that say it
@@ -719,6 +724,11 @@ mod tests {
         let online = file(FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS);
         let local = file(FILE_ATTRIBUTE_REPARSE_POINT);
         let pinned = file(FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_PINNED);
+        // Offline alone is an ordinary local file (no placeholder to download from); with a
+        // reparse point it is a cloud placeholder.
+        assert!(!file(FILE_ATTRIBUTE_OFFLINE).is_cloud_placeholder());
+        assert_eq!(file(FILE_ATTRIBUTE_OFFLINE).cloud_status(false, None), None);
+        assert!(file(FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_REPARSE_POINT).is_cloud_placeholder());
         // Online-only shows anywhere and beats any reported state.
         assert_eq!(
             online.cloud_status(false, None),

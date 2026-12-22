@@ -10,10 +10,10 @@ use std::time::{Duration, SystemTime};
 
 use super::storage::{Column, NAME_CHUNK, Names, entry_name};
 use super::{
-    ATTR_DIRECTORY, ATTR_HIDDEN, ATTR_NOT_HERE, ATTR_SYSTEM, BuildProgress, BuildRules, FLAG_CLOUD,
-    FLAG_DIR, FLAG_HIDDEN, FLAG_LINK, FLAG_PRUNED, IN_SKIPPED, Index, Lister, NO_PARENT, Node,
-    RULE_SKIPPED, RootDrive, RootFailure, SKIPPED_CLUSTER, SKIPPED_UNKNOWN, SKIPPED_WORDS,
-    attr_byte, cloud_file, descends_into, is_build_dir, is_skipped_dir, lists_into, path_key,
+    ATTR_DIRECTORY, ATTR_HIDDEN, ATTR_SYSTEM, BuildProgress, BuildRules, FLAG_CLOUD, FLAG_DIR,
+    FLAG_HIDDEN, FLAG_LINK, FLAG_PRUNED, IN_SKIPPED, Index, Lister, NO_PARENT, Node, RULE_SKIPPED,
+    RootDrive, RootFailure, SKIPPED_CLUSTER, SKIPPED_UNKNOWN, SKIPPED_WORDS, attr_byte,
+    attr_not_here, cloud_file, descends_into, is_build_dir, is_skipped_dir, lists_into, path_key,
     roots_label, unix_secs,
 };
 use crate::entry::{Entry, EntryKind};
@@ -1136,7 +1136,7 @@ impl Index {
         let mut buf = [0; crate::filetype::EXT_MAX];
         let ext = crate::filetype::ext_lowercase(ext, &mut buf);
         words[0] += item.size;
-        if item.attributes & ATTR_NOT_HERE == 0 {
+        if !attr_not_here(item.attributes) {
             words[1] += crate::dirsize::round_to_clusters(item.size, SKIPPED_CLUSTER);
         }
         words[2] += 1;
@@ -1197,7 +1197,7 @@ fn listed_descends(item: &Listed) -> bool {
     let hidden_system = ATTR_HIDDEN | ATTR_SYSTEM;
     !item.link
         && item.attributes & ATTR_DIRECTORY != 0
-        && item.attributes & ATTR_NOT_HERE == 0
+        && !attr_not_here(item.attributes)
         && item.attributes & hidden_system != hidden_system
         && !is_skipped_dir(&item.name.to_ascii_lowercase())
 }

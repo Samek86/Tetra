@@ -1029,8 +1029,11 @@ mod tests {
         assert!(!can_shell_archive_thumbnail(&file("a.png", 1000)));
         let online_only = Entry::new("a.zip", EntryKind::File, 1000, None, 0x40_0000);
         assert!(!can_shell_archive_thumbnail(&online_only));
-        let offline = Entry::new("a.zip", EntryKind::File, 1000, None, 0x1000);
+        let offline = Entry::new("a.zip", EntryKind::File, 1000, None, 0x1400);
         assert!(!can_shell_archive_thumbnail(&offline));
+        // Offline alone (no reparse point) is an ordinary local file.
+        let local_offline = Entry::new("a.zip", EntryKind::File, 1000, None, 0x1000);
+        assert!(can_shell_archive_thumbnail(&local_offline));
         let heic_offline = Entry::new("a.heic", EntryKind::File, 1000, None, 0x40_0000);
         assert!(!can_shell_image_thumbnail(&heic_offline));
     }

@@ -81,9 +81,13 @@ const FLAG_CLOUD: u8 = FLAG_PRUNED;
 const ATTR_RECALL_ON_DATA_ACCESS: u32 = 0x40_0000;
 /// `FILE_ATTRIBUTE_DIRECTORY`.
 const ATTR_DIRECTORY: u32 = 0x10;
-/// The attributes of a cloud file whose contents aren't on this device, as
-/// [`Entry::is_cloud_placeholder`] reads them (recall on data access, recall on open, offline).
-const ATTR_NOT_HERE: u32 = ATTR_RECALL_ON_DATA_ACCESS | 0x4_0000 | 0x1000;
+/// Whether listed attributes say a cloud file's contents aren't on this device, as
+/// [`Entry::is_cloud_placeholder`] reads them: a recall bit, or offline with a reparse point
+/// (offline alone is an ordinary local file).
+const fn attr_not_here(attributes: u32) -> bool {
+    attributes & (ATTR_RECALL_ON_DATA_ACCESS | 0x4_0000) != 0
+        || attributes & (0x1000 | 0x400) == 0x1000 | 0x400
+}
 
 /// The cluster size skipped folders' space on disk is counted for ([`IndexedDirSize::skipped`]):
 /// NTFS's default, which nearly every drive has. A count for another size walks those folders.
@@ -378,6 +382,19 @@ impl IndexHit {
         } else {
             attributes
         }
+    }
+
+    /// Whether the index recorded this hit as a cloud placeholder file.
+    pub const fn is_cloud(&self) -> bool {
+        self.cloud
+    }
+
+    /// The file as it is now (`entry`, just stat'ed): the index's cloud mark is only as fresh
+    /// as the build, so a file downloaded since — or one the index marked from the offline bit
+    /// alone, which ordinary local files carry — must not stay online-only in the results,
+    /// badge and preview included. Statting reads attributes only; it downloads nothing.
+    pub fn refresh_cloud(&mut self, entry: &Entry) {
+        self.cloud = cloud_file(entry);
     }
 
     /// A hit for an item found outside the index (see [`crate::rank::frecent_hits`]).

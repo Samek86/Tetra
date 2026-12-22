@@ -3015,7 +3015,7 @@ mod shell_fallback_tests {
     /// them): only asked for their cloud thumbnail, which reads nothing (#1317).
     #[test]
     fn online_only_files_ask_only_for_a_cloud_thumbnail() {
-        for attributes in [ONLINE_ONLY, 0x1000] {
+        for attributes in [ONLINE_ONLY, 0x1400] {
             assert_eq!(
                 route("a.heic", 1000, attributes, true),
                 Some(MediaKind::Cloud)

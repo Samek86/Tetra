@@ -866,9 +866,23 @@ fn query_indexes(
             names,
             ..iq::Query::parse(query, clock)
         };
-        Some(arke_core::rank::merge(
-            hits, extra, &parsed, &signals, limit,
-        ))
+        let mut hits = arke_core::rank::merge(hits, extra, &parsed, &signals, limit);
+        // The index's online-only mark is only as fresh as its build: a file downloaded
+        // since, or a local file the index marked from the offline bit alone, would keep
+        // the cloud badge and lose its preview. Stat just those hits (attributes only,
+        // nothing downloads) and take the mark from the file as it is now. Network hits
+        // are left alone: statting one can hang on a sleeping NAS.
+        for hit in hits.iter_mut().filter(|hit| hit.is_cloud()) {
+            if cancel.load(Ordering::Relaxed) {
+                return None;
+            }
+            if !is_network_path(&hit.path)
+                && let Ok(entry) = arke_core::RealFs.stat(&hit.path)
+            {
+                hit.refresh_cloud(&entry);
+            }
+        }
+        Some(hits)
     };
     let exact = pass(NameMatch::Exact)?;
     let wanted =

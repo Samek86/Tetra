@@ -11,7 +11,10 @@ use super::storage::{Column, NAME_CHUNK, Names, entry_name};
 use super::{FLAG_DIR, Index, MAX_ITEMS, NAME_MAX, NO_PARENT, Node, SKIPPED_WORDS};
 use crate::journal::Cursor;
 
-/// File format magic (a version mismatch fails to load and we just rebuild). 9: a CRC-32 of
+/// File format magic (a version mismatch fails to load and we just rebuild). 10: same layout
+/// as 9, but a file's cloud mark no longer comes from the offline bit alone (ordinary local
+/// files carry it; see Entry::is_cloud_placeholder), so an index of 9, whose marks may
+/// call local files online-only, is rebuilt instead of trusted. 9: a CRC-32 of
 /// everything before it ends the file, so a torn write that keeps the magic and the length (a
 /// zeroed tail, say) is refused instead of trusted. 7 (0.10): 8-byte
 /// nodes with the flags in the parent's top bits, each distinct name once with its char mask and
@@ -24,7 +27,7 @@ use crate::journal::Cursor;
 ///
 /// [`FLAG_CLOUD`]: super::FLAG_CLOUD
 /// [`SPELLED`]: super::storage::SPELLED
-pub(super) const MAGIC: &[u8; 8] = b"ARKEIDX9";
+pub(super) const MAGIC: &[u8; 8] = b"ARKEID10";
 
 /// Latest build time a saved file may claim (2100-01-01 UTC, in Unix seconds).
 const BUILT_AT_MAX: u64 = 4_102_444_800;

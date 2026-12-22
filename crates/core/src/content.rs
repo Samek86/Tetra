@@ -919,8 +919,9 @@ mod tests {
         assert!(!worth_reading(&file("empty.txt", 0, 0)));
         // OneDrive online-only: reading would download it.
         assert!(!worth_reading(&file("cloud.txt", 10, 0x40_0000)));
-        // Offline files.
-        assert!(!worth_reading(&file("offline.txt", 10, 0x1000)));
+        // Offline placeholder (offline with a reparse point); offline alone is local.
+        assert!(!worth_reading(&file("offline.txt", 10, 0x1400)));
+        assert!(worth_reading(&file("local-offline.txt", 10, 0x1000)));
         let dir = Entry::new("src", EntryKind::Dir, 0, None, 0);
         assert!(!worth_reading(&dir));
         // Documents have their own, larger cap; the old binary formats aren't read.
