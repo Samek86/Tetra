@@ -504,8 +504,7 @@ fn modified_belongs(path: &Path, roots: &[PathBuf]) -> bool {
     }
     let ext = path
         .extension()
-        .map(|e| e.to_string_lossy().to_lowercase())
-        .unwrap_or_default();
+        .map_or_default(|e| e.to_string_lossy().to_lowercase());
     if matches!(
         ext.as_str(),
         "tmp" | "log" | "cache" | "etl" | "dat" | "db" | "db-wal" | "db-shm" | "lock" | "part"
@@ -1083,8 +1082,8 @@ impl HomePage {
             .filter(|place| matches!(place.kind, PlaceKind::Folder(_) | PlaceKind::Cloud))
             .map(|place| place.path.clone())
             .collect();
-        type Lists = (bool, Vec<RecentFile>, Vec<RecentFile>, Vec<RecentFile>);
-        let (tx, rx) = flume::bounded::<Lists>(1);
+        let (tx, rx) =
+            flume::bounded::<(bool, Vec<RecentFile>, Vec<RecentFile>, Vec<RecentFile>)>(1);
         spawn_thread("home-recent", move || {
             // Off in Windows: the list isn't even read.
             let enabled = wanted && shell.recent_files_enabled();
@@ -1127,10 +1126,11 @@ impl HomePage {
             &mut self.recent,
             &mut self.recent_modified,
             &mut self.recent_autosave,
-        ] {
-            if let Some(list) = list {
-                list.retain(|r| r.path != path);
-            }
+        ]
+        .into_iter()
+        .flatten()
+        {
+            list.retain(|r| r.path != path);
         }
         if self.selected_recent.as_deref() == Some(path) {
             self.selected_recent = None;
