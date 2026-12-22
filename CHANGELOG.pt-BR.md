@@ -2,6 +2,12 @@
 
 Gerado por `cargo xtask version` a partir dos arquivos em `.changeset/`. A versão em inglês é [CHANGELOG.md](CHANGELOG.md).
 
+## 0.4.3 (2026-12-22)
+
+### Correções
+
+- Arquivos locais com o atributo offline não aparecem mais como somente online na busca em todo o PC (e a pré-visualização volta a funcionar): esse bit sozinho não cria um espaço reservado na nuvem, ele só conta com um ponto de reanálise ao lado, e os resultados conferem a marca no arquivo como ele está agora
+
 ## 0.4.2 (2026-12-21)
 
 ### Correções

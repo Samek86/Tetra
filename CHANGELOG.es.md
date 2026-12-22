@@ -2,6 +2,12 @@
 
 Generado por `cargo xtask version` a partir de los archivos de `.changeset/`. La versión en inglés es [CHANGELOG.md](CHANGELOG.md).
 
+## 0.4.3 (2026-12-22)
+
+### Correcciones
+
+- Los archivos locales con el atributo sin conexión ya no se muestran como solo en línea en la búsqueda en todo el PC (y su vista previa vuelve a funcionar): ese bit por sí solo no crea un marcador de nube, solo cuenta con un punto de reanálisis al lado, y los resultados vuelven a comprobar la marca con el archivo tal como está ahora
+
 ## 0.4.2 (2026-12-21)
 
 ### Correcciones

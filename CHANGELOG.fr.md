@@ -2,6 +2,12 @@
 
 Généré par `cargo xtask version` à partir des fichiers de `.changeset/`. La version anglaise est [CHANGELOG.md](CHANGELOG.md).
 
+## 0.4.3 (2026-12-22)
+
+### Corrections
+
+- Les fichiers locaux portant l'attribut hors ligne ne s'affichent plus comme en ligne uniquement dans la recherche sur tout le PC (et leur aperçu refonctionne) : ce bit seul ne fait pas un espace réservé cloud, il ne compte qu'avec un point d'analyse à côté, et les résultats revérifient la marque sur le fichier tel qu'il est maintenant
+
 ## 0.4.2 (2026-12-21)
 
 ### Corrections

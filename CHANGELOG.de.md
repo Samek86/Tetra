@@ -2,6 +2,12 @@
 
 Wird von `cargo xtask version` aus den Dateien in `.changeset/` erzeugt. Die englische Fassung ist [CHANGELOG.md](CHANGELOG.md).
 
+## 0.4.3 (2026-12-22)
+
+### Fehlerbehebungen
+
+- Lokale Dateien mit dem Offline-Attribut werden in der Suche auf dem ganzen PC nicht mehr als nur online angezeigt (und ihre Vorschau geht wieder): Dieses Bit allein macht keinen Cloud-Platzhalter, es zählt nur mit einem Reparse Point daneben, und Suchergebnisse prüfen die Markierung am aktuellen Dateizustand
+
 ## 0.4.2 (2026-12-21)
 
 ### Fehlerbehebungen
