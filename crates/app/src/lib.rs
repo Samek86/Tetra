@@ -370,14 +370,10 @@ fn hand_to_explorer(target: &str) {
     }
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "Startup order (args, handoff to the resident process, window, settings-driven pieces) reads best top to bottom in one place"
-)]
 /// Debug builds only: `ARKE_DEBUG_PANIC=1` panics so the fatal-error dialog can be seen and
 /// captured without waiting for a real crash.
 #[cfg(debug_assertions)]
-#[allow(
+#[expect(
     clippy::panic,
     clippy::manual_assert,
     reason = "the panic is the point: it exercises the fatal-error dialog"
@@ -388,6 +384,10 @@ fn debug_panic() {
     }
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "Startup order (args, handoff to the resident process, window, settings-driven pieces) reads best top to bottom in one place"
+)]
 fn app_main(mut args: Args) {
     if run_shell_host() || run_thumb_host() || run_video_host() {
         return;
