@@ -2,6 +2,12 @@
 
 Généré par `cargo xtask version` à partir des fichiers de `.changeset/`. La version anglaise est [CHANGELOG.md](CHANGELOG.md).
 
+## 0.4.5 (2026-12-22)
+
+### Corrections
+
+- Quand Tetra rencontre une erreur inattendue et doit se fermer, il affiche désormais une boîte de dialogue avec la raison et l'endroit où les détails ont été journalisés, au lieu de disparaître en silence ; le message peut être copié pour un rapport de problème
+
 ## 0.4.4 (2026-12-22)
 
 ### Corrections
