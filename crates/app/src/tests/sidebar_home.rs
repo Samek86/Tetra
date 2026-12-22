@@ -103,7 +103,7 @@ fn home_lists_the_ten_most_recent_files(cx: &mut TestAppContext) {
         assert!(Instant::now() < deadline, "recent files never loaded");
         std::thread::sleep(Duration::from_millis(10));
     };
-    assert_eq!(*shell.recent_limit.lock(), Some(crate::home::RECENT_MAX));
+    assert_eq!(*shell.recent_limit.lock(), Some(crate::home::RECENT_POOL));
     assert_eq!(listed.len(), 10, "{listed:?}");
     assert_eq!(listed[0], "file0.txt");
     assert_eq!(listed[9], "file9.txt");

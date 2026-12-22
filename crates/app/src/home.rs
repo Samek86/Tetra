@@ -248,6 +248,9 @@ fn reveal_card(scroll: &ScrollHandle, card: Bounds<Pixels>, window: &mut Window)
 
 /// Recent files listed: enough to find today's work, few enough to stay a list and not a log.
 pub(crate) const RECENT_MAX: usize = 10;
+/// Recent files read at once: the Used tab shows the first `RECENT_MAX`, the
+/// Modified tab sorts the whole pool by modified time when the index is off.
+pub(crate) const RECENT_POOL: usize = 100;
 /// Content column width; centered on wide windows like Settings.
 fn page_max_w() -> gpui::Pixels {
     crate::theme::scaled_px(1000.)
@@ -1090,7 +1093,7 @@ impl HomePage {
             // Off in Windows: the list isn't even read.
             let enabled = wanted && shell.recent_files_enabled();
             let pool = if enabled {
-                shell.recent_files(100)
+                shell.recent_files(RECENT_POOL)
             } else {
                 Vec::new()
             };
