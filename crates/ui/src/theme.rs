@@ -2054,6 +2054,15 @@ pub fn diff_unique() -> Rgba {
 pub fn diff_changed() -> Rgba {
     p().diff_changed
 }
+/// The Git/SVN modified badge's amber, the same in every theme like the other overlay
+/// badges: bright enough to read as amber, not brown, on either paper.
+pub fn vcs_modified() -> Rgba {
+    hex(0xd97706)
+}
+/// The pencil on [`vcs_modified`].
+pub fn on_vcs_modified() -> Rgba {
+    hex(0xffffff)
+}
 /// Fill behind a folder compare badge, from its text color.
 pub const fn diff_wash(color: Rgba) -> Rgba {
     alpha(color, 0.12)

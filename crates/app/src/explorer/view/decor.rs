@@ -482,9 +482,9 @@ impl Decoration {
                 svg()
                     .path(Icon::Rename.path())
                     .size(theme::s_12())
-                    .text_color(theme::on_signal())
+                    .text_color(theme::on_vcs_modified())
                     .into_any_element(),
-                theme::diff_changed(),
+                theme::vcs_modified(),
                 t!("vcs.modified"),
             ),
             S::Added => ("+".into_any_element(), theme::uac_blue(), t!("vcs.added")),
