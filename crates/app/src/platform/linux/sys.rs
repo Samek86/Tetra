@@ -255,6 +255,9 @@ pub(crate) fn on_crash(handler: fn(&Crash<'_>)) {
     arke_platform::linux::system::on_crash(report);
 }
 
+/// A modal error box: not shown here; the log holds the reason.
+pub(crate) fn error_dialog(_title: &str, _text: &str) {}
+
 /// The desktop's double-click time.
 pub(crate) fn double_click_time() -> std::time::Duration {
     arke_platform::linux::system::double_click_time()

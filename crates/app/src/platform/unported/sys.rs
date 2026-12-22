@@ -687,6 +687,10 @@ impl Crash<'_> {
     }
 }
 
+/// A modal error box: not shown here; the log holds the reason.
+#[cfg(not(target_os = "linux"))] // Ported: `linux/sys.rs`.
+pub(crate) fn error_dialog(_title: &str, _text: &str) {}
+
 /// Calls `handler` when a crash is about to end the process: not hooked here.
 #[cfg(not(target_os = "linux"))] // Ported: `linux/sys.rs`.
 pub(crate) fn on_crash(_handler: fn(&Crash<'_>)) {}

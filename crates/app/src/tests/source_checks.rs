@@ -1160,6 +1160,18 @@ const SHARED_STATE: &[(&str, &str)] = &[
     ),
     ("crashlog.rs LOG_PATH", "where the crash log goes; set once"),
     (
+        "crashlog.rs UI_THREAD",
+        "the UI thread's id, so a fatal panic there shows the error dialog; set once",
+    ),
+    (
+        "crashlog.rs SHOW_DIALOG",
+        "whether a fatal panic may show the error dialog; set once, never drawn",
+    ),
+    (
+        "crashlog.rs DIALOG_SHOWN",
+        "the error dialog shows once; never drawn",
+    ),
+    (
         "crashlog.rs QUEUE",
         "the crash log writer's queue; never drawn",
     ),

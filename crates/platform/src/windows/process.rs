@@ -346,6 +346,26 @@ impl Crash<'_> {
     }
 }
 
+/// A modal error box with no owner window, for a fatal error that is about to end the process:
+/// it touches no app window, so a half-torn-down UI is never involved. Blocks until dismissed.
+pub fn error_dialog(title: &str, text: &str) {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        MB_ICONERROR, MB_OK, MB_SETFOREGROUND, MB_TOPMOST, MessageBoxW,
+    };
+    use windows::core::PCWSTR;
+    let text = arke_core::wide(text);
+    let title = arke_core::wide(title);
+    // SAFETY: both strings are NUL-terminated and outlive the call.
+    unsafe {
+        MessageBoxW(
+            None,
+            PCWSTR(text.as_ptr()),
+            PCWSTR(title.as_ptr()),
+            MB_OK | MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST,
+        );
+    }
+}
+
 /// Calls `handler` when a crash is about to end the process (a last-chance exception filter), with
 /// what is known of it ([`Crash`]). Windows then goes on with error reporting and termination.
 pub fn on_crash(handler: fn(&Crash<'_>)) {

@@ -331,7 +331,6 @@ pub(crate) fn init() {
 }
 
 /// The panic's message, without the location (shown separately).
-#[cfg(windows)]
 fn panic_message(info: &std::panic::PanicHookInfo<'_>) -> String {
     if let Some(text) = info.payload().downcast_ref::<&str>() {
         (*text).to_owned()
@@ -344,7 +343,6 @@ fn panic_message(info: &std::panic::PanicHookInfo<'_>) -> String {
 
 /// The dialog's text: what happened, where, and where the full record is. Ctrl+C on a Windows
 /// message box copies it, so a report can paste the reason instead of describing a vanish.
-#[cfg(windows)]
 fn panic_dialog_text(info: &std::panic::PanicHookInfo<'_>) -> String {
     let location = info
         .location()
@@ -367,27 +365,7 @@ fn show_panic_dialog(info: &std::panic::PanicHookInfo<'_>) {
     if !SHOW_DIALOG.load(Ordering::Relaxed) || DIALOG_SHOWN.swap(true, Ordering::Relaxed) {
         return;
     }
-    #[cfg(windows)]
-    {
-        use windows::Win32::UI::WindowsAndMessaging::{
-            MB_ICONERROR, MB_OK, MB_SETFOREGROUND, MB_TOPMOST, MessageBoxW,
-        };
-        use windows::core::PCWSTR;
-        let text = arke_core::wide(&panic_dialog_text(info));
-        let title = arke_core::wide(&*rust_i18n::t!("crash.title"));
-        // SAFETY: both strings are NUL-terminated and outlive the call; no owner window, so a
-        // half-torn-down GPUI window is never touched.
-        unsafe {
-            MessageBoxW(
-                None,
-                PCWSTR(text.as_ptr()),
-                PCWSTR(title.as_ptr()),
-                MB_OK | MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST,
-            );
-        }
-    }
-    #[cfg(not(windows))]
-    let _ = info;
+    crate::platform::sys::error_dialog(&rust_i18n::t!("crash.title"), &panic_dialog_text(info));
 }
 
 /// Last-chance crash handler: log one line and let the system go on ending the process.
