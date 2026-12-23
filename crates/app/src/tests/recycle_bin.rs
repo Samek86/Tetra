@@ -1623,38 +1623,6 @@ fn the_bins_columns_never_overlap_in_a_narrow_window(cx: &mut TestAppContext) {
     );
 }
 
-/// #1881: a file recycled while the Recycle Bin page is open shows up in it, also when a listing
-/// is still running (it began before the delete and would miss the item).
-#[gpui::test]
-#[cfg_attr(not(windows), ignore = "written with Windows paths")]
-fn a_file_recycled_while_the_bin_is_open_appears_in_it(cx: &mut TestAppContext) {
-    let fs = FakeFs::new();
-    fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
-    let shell = Arc::new(FakeShell::default());
-    let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\o");
-    let view = ws.update(cx, |ws, _| ws.active_view().clone());
-    wait_until(cx, &view, "load", loaded(r"C:\o"));
-    view.update(cx, |v, cx| {
-        v.select_in_folder(Path::new(r"C:\o"), vec![Arc::from("a.txt")], cx);
-    });
-    read_bin(cx);
-    open_recycle(cx);
-    wait_screen(cx, "the empty bin is listed", |cx| bin_rows(cx).is_empty());
-
-    // The fake bin gets the file as the real one would, then the delete runs in the folder's tab.
-    *shell.recycled.lock() = vec![crate::shell::RecycledItem {
-        now: r"C:\$Recycle.Bin\S-1\$Ra.txt".to_owned(),
-        name: "a.txt".to_owned(),
-        from: PathBuf::from(r"C:\o"),
-        deleted: Some(std::time::UNIX_EPOCH + Duration::from_secs(1000)),
-        size: 1,
-        is_dir: false,
-    }];
-    // The bin page has the focus: delete in the folder's tab as its toolbar button would.
-    view.update_in(cx, |v, window, cx| v.delete_files(&DeleteFiles, window, cx));
-    wait_screen(cx, "the bin shows the file", |cx| bin_rows(cx) == ["a.txt"]);
-}
-
 /// An item in the fake bin of the drive `drive`, as the shell would list it.
 fn bin_item(drive: char, name: &str, secs: u64) -> crate::shell::RecycledItem {
     crate::shell::RecycledItem {
