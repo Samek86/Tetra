@@ -435,6 +435,27 @@ fn a_folder_given_a_folders_name_is_merged_when_the_user_agrees(cx: &mut TestApp
         no_error(view, cx);
     };
     cx.simulate_keystrokes("enter");
+    // Say what the merge left where, if it didn't happen.
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while view.update(cx, |v, _| v.running.count()) != 0 && Instant::now() < deadline {
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(
+        (
+            inside(&fs, ALPHA),
+            inside(&fs, BETA),
+            shell.settled.lock().len(),
+            shell.unsettled.lock().len(),
+        ),
+        (
+            Vec::<String>::new(),
+            vec!["a.txt".to_owned(), "b.txt".to_owned(), "sub".to_owned()],
+            1,
+            0,
+        ),
+        "the merge moved alpha into beta"
+    );
     merged(&view, cx);
     assert_eq!(view.update(cx, |v, _| selected_names(v)), ["beta"]);
     assert_eq!(view.update(cx, |v, _| v.conflict_rows()), None);
