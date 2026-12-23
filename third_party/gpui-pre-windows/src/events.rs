@@ -3202,6 +3202,8 @@ mod tests {
             assert_eq!(i32::from(lparam.signed_loword()), x);
             assert_eq!(i32::from(lparam.signed_hiword()), y);
         }
+    }
+
     /// #1754: a press on the title bar whose release the system's move loop kept ends with a
     /// release the app can tell from a real one (no click, outside the window), so the second
     /// press of a double click isn't taken for a press whose release went elsewhere. One whose
