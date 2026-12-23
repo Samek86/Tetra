@@ -1298,6 +1298,228 @@ fn network_folders_get_no_thumbnails_or_system_icons(cx: &mut TestAppContext) {
     );
 }
 
+/// how it works, not about its default).
+fn set_network_thumbnails(cx: &mut VisualTestContext, on: bool) {
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx)
+            .update(cx, |s, cx| s.update(|st| st.network_thumbnails = on, cx));
+    });
+}
+
+fn network_thumbnails_on(cx: &mut VisualTestContext) {
+    set_network_thumbnails(cx, true);
+}
+
+/// The thumbnails of pictures made so far.
+fn thumbnails_made(view: &Entity<Explorer>, cx: &mut VisualTestContext) -> usize {
+    loaded_media(view, cx)
+        .iter()
+        .filter(|(_, kind)| *kind == MediaKind::Thumbnail)
+        .count()
+}
+
+/// Draws frames, moving the clock on (the network lane looks again after short waits), until `done`.
+fn draw_with_clock(
+    cx: &mut VisualTestContext,
+    what: &str,
+    done: impl Fn(&mut VisualTestContext) -> bool,
+) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !done(cx) {
+        assert!(Instant::now() < deadline, "timed out waiting for: {what}");
+        cx.executor().advance_clock(Duration::from_millis(50));
+        draw_frames(cx, 1);
+    }
+}
+
+/// A share is read one picture at a time, and a server that stops answering holds that one read
+/// and no more: the other reads (and every local one) go on, instead of the three threads that read
+/// pictures all being stuck on it (#1606). Once it answers, the pictures come one after another.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "UNC paths")]
+fn a_share_is_read_one_picture_at_a_time(cx: &mut TestAppContext) {
+    let dir = r"\\nas1606\pics";
+    let bytes = png_bytes(40, 30);
+    let names = ["a.png", "b.png", "c.png", "d.png", "e.png"];
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        dir,
+        names
+            .iter()
+            .map(|name| file(name, bytes.len() as u64))
+            .collect(),
+    );
+    for name in names {
+        let path = Path::new(dir).join(name);
+        fs.set_content(&path, bytes.clone());
+        // The server doesn't answer.
+        fs.hang(&path);
+    }
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::new(FakeShell::default()), dir);
+    wait_until(cx, &view, "load", loaded(dir));
+    network_thumbnails_on(cx);
+    cx.simulate_keystrokes("ctrl-shift-2");
+    draw_with_clock(cx, "a read under way", |_| !fs.read_paths().is_empty());
+    for _ in 0..40 {
+        cx.executor().advance_clock(Duration::from_millis(50));
+        draw_frames(cx, 1);
+    }
+    assert_eq!(
+        fs.most_reads_at_once(),
+        1,
+        "one read of the server, hung: {:?}",
+        fs.read_paths()
+    );
+
+    fs.release_all();
+    draw_with_clock(cx, "every picture", |cx| thumbnails_made(&view, cx) == 5);
+    assert_eq!(fs.most_reads_at_once(), 1, "one at a time all along");
+}
+
+/// Over the network a file of any size gets its thumbnail (#2147): a big picture is read (in
+/// pieces it lets go of once it scrolls away), and a big presentation or video is asked of
+/// Windows, whose providers read what they need of it. No size keeps a file to its icon.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "UNC paths")]
+fn big_files_get_thumbnails_over_the_network(cx: &mut TestAppContext) {
+    let dir = r"\\nas2147\pics";
+    let bytes = png_bytes(40, 30);
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        dir,
+        vec![
+            file("big.png", 40 << 20),
+            file("deck.pptx", 80 << 20),
+            file("long.mp4", 900 << 20),
+            file("small.png", bytes.len() as u64),
+        ],
+    );
+    for name in ["big.png", "small.png"] {
+        fs.set_content(Path::new(dir).join(name), bytes.clone());
+    }
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), dir);
+    wait_until(cx, &view, "load", loaded(dir));
+    network_thumbnails_on(cx);
+    cx.simulate_keystrokes("ctrl-shift-2");
+    draw_with_clock(cx, "both pictures, the presentation and the video", |cx| {
+        thumbnails_made(&view, cx) == 2 && shell.video_thumbs.lock().len() == 2
+    });
+    let mut asked = shell.video_thumbs.lock().clone();
+    asked.sort();
+    assert_eq!(
+        asked,
+        [
+            Path::new(dir).join("deck.pptx"),
+            Path::new(dir).join("long.mp4")
+        ]
+    );
+    assert_eq!(
+        fs.most_reads_at_once(),
+        1,
+        "still one read of the server at a time"
+    );
+}
+
+/// A thumbnail already in the cache reads nothing over the line, so it doesn't wait for the
+/// server's turn: it shows while another picture there is still being read (#2147).
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "UNC paths")]
+fn a_cached_thumbnail_on_a_share_does_not_wait_for_its_turn(cx: &mut TestAppContext) {
+    let dir = r"\\nas2147b\pics";
+    let bytes = png_bytes(40, 30);
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        dir,
+        vec![
+            file("a.png", bytes.len() as u64),
+            file("b.png", bytes.len() as u64),
+        ],
+    );
+    for name in ["a.png", "b.png"] {
+        fs.set_content(Path::new(dir).join(name), bytes.clone());
+    }
+    // The server doesn't answer for the first picture.
+    fs.hang(Path::new(dir).join("a.png"));
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::new(FakeShell::default()), dir);
+    wait_until(cx, &view, "load", loaded(dir));
+    network_thumbnails_on(cx);
+    cx.simulate_keystrokes("ctrl-shift-2");
+    // The second one's thumbnail was made before.
+    let px = view.update(cx, |v, _| v.thumbnail_px());
+    let key = arke_core::thumb_cache::ThumbKey {
+        path: Path::new(dir).join("b.png"),
+        modified: None,
+        size: bytes.len() as u64,
+        px,
+    };
+    crate::media::thumb_cache().load(&key, || {
+        Some(arke_core::thumbs::Thumbnail {
+            width: 4,
+            height: 3,
+            rgba: vec![255; 48],
+        })
+    });
+    draw_with_clock(cx, "the kept thumbnail while the first read hangs", |cx| {
+        thumbnails_made(&view, cx) == 1
+    });
+    assert_eq!(
+        fs.read_paths(),
+        [Path::new(dir).join("a.png")],
+        "the kept one isn't read"
+    );
+    fs.release_all();
+    draw_with_clock(cx, "the first picture once the server answers", |cx| {
+        thumbnails_made(&view, cx) == 2
+    });
+}
+
+/// Nothing is read from a server while Arke copies from or to it: the copy has the line. The
+/// pictures come once it is done (#1606).
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "UNC paths")]
+fn thumbnails_over_the_network_wait_for_a_copy_there(cx: &mut TestAppContext) {
+    let dir = r"\\nas1606c\pics";
+    let bytes = png_bytes(40, 30);
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        dir,
+        vec![
+            file("a.png", bytes.len() as u64),
+            file("b.png", bytes.len() as u64),
+        ],
+    );
+    for name in ["a.png", "b.png"] {
+        fs.set_content(Path::new(dir).join(name), bytes.clone());
+    }
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::new(FakeShell::default()), dir);
+    wait_until(cx, &view, "load", loaded(dir));
+    // A copy of a file from the server is running.
+    let progress = crate::shell::OpProgress::default();
+    let claim = crate::op_queue::Claim::new(
+        Vec::new(),
+        [Path::new(dir).join("a.png").as_path()],
+        crate::op_queue::Load::Heavy,
+    );
+    let copy = crate::op_queue::enter(claim, false, &progress, || false).expect("starts at once");
+    network_thumbnails_on(cx);
+    cx.simulate_keystrokes("ctrl-shift-2");
+    for _ in 0..40 {
+        cx.executor().advance_clock(Duration::from_millis(50));
+        draw_frames(cx, 1);
+    }
+    assert!(
+        fs.read_paths().is_empty(),
+        "read while a copy runs: {:?}",
+        fs.read_paths()
+    );
+    drop(copy);
+    draw_with_clock(cx, "the pictures after the copy", |cx| {
+        thumbnails_made(&view, cx) == 2
+    });
+}
+
+/// Draws `count` frames, giving background work time to deliver.
 /// Draws `count` frames, giving background work time to deliver.
 fn draw_frames(cx: &mut VisualTestContext, count: usize) {
     for _ in 0..count {
