@@ -204,7 +204,11 @@ fn wait_names(view: &Entity<Explorer>, cx: &mut VisualTestContext, expected: &[&
         let (listed, running, error) = view.update(cx, |v, _| {
             let mut listed = names(v);
             listed.sort_unstable();
-            (listed, v.running.count(), v.error.clone())
+            (
+                listed,
+                v.running.count(),
+                (v.error.clone(), v.confirm_title(), v.renaming.is_some()),
+            )
         });
         if running == 0 && listed == expected {
             return;
