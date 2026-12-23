@@ -2350,6 +2350,8 @@ const TEST_HOOKS: &[(&str, &str)] = &[
     ("app/explorer/view.rs preview_room_for_test", DRAWN),
     ("app/explorer/view.rs widths_for_test", DRAWN),
     ("app/home.rs card_drag_for_test", MOTION),
+    // The field is masked: the window never shows what is in it.
+    ("app/net_dialog.rs password_for_test", INSIDE),
     ("app/net_dialog.rs remote_url_for_test", INSIDE),
     ("app/op_center.rs notified_for_test", OUTSIDE),
     ("app/properties.rs cancel_for_test", INSIDE),
