@@ -2883,10 +2883,22 @@ settings.keep_running_desc:
   es: Abre más rápido la próxima vez
   pt-BR: Abre mais rápido na próxima vez
   ja: 次回の起動が速くなります
-  ru: В следующий раз откроется быстрее
-  fr: S'ouvre plus vite la fois suivante
-  ko: 다음에 더 빠르게 열립니다
-  th: เปิดครั้งถัดไปได้เร็วขึ้น
+  ru: "В следующий раз откроется быстрее"
+  fr: "S'ouvre plus vite la fois suivante"
+  ko: "다음에 더 빠르게 열립니다"
+  th: "เปิดครั้งถัดไปได้เร็วขึ้น"
+settings.needs_keep_running:
+  en: "Needs “Keep running after closing windows”"
+  zh-TW: "需要開啟「關閉視窗後繼續在背景執行」"
+  zh-CN: "需要开启“关闭窗口后继续在后台运行”"
+  de: "Benötigt „Nach dem Schließen der Fenster weiterlaufen“"
+  es: "Requiere «Seguir en ejecución al cerrar las ventanas»"
+  pt-BR: "Requer “Continuar em execução após fechar as janelas”"
+  ja: "「ウィンドウを閉じても実行を続ける」が必要です"
+  ru: "Требуется «Продолжать работу после закрытия окон»"
+  fr: "Nécessite « Continuer à s'exécuter après la fermeture des fenêtres »"
+  ko: "“창을 닫아도 계속 실행”을 켜야 합니다"
+  th: "ต้องเปิด “ทำงานต่อหลังจากปิดหน้าต่าง”"
 settings.takeover:
   en: Open folders in Tetra
   zh-TW: 用 Tetra 開啟資料夾
