@@ -3,7 +3,7 @@ key (`KeyDownEvent::is_held`), and `Window::key_event_key`, which key it is, for
 an action, which cannot see the event (a command from a menu or the command list is no press).
 
 diff --git a/src/window.rs b/src/window.rs
-index ca7234e..00cffa5 100644
+index ca7234e3ac38f092fac74384302bea9384e1ede1..00cffa5e65ae5d934fce20c8217e633049ba3fb1 100644
 --- a/src/window.rs
 +++ b/src/window.rs
 @@ -1301,6 +1301,8 @@ pub struct Window {

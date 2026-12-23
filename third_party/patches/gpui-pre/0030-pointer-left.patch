@@ -1,10 +1,10 @@
 Arke: the pointer's last position is put outside the window when it leaves with no button held, so what it jumped off from is no longer hovered and its tooltip goes.
 
 diff --git a/src/window.rs b/src/window.rs
-index 4989c5ed4bd909f319a2380a518faf5ba867d556..a61261d01f5df931f7fd999d0b429a5a4c98e6be 100644
+index 03a44d9a965e1413ec4c0a0f0135eca2e81e7488..9ce8b26137f33ff3ed66bb37b296b9ba750ffce4 100644
 --- a/src/window.rs
 +++ b/src/window.rs
-@@ -6315,6 +6315,12 @@ impl Window {
+@@ -6340,6 +6340,12 @@ impl Window {
              }
              PlatformInput::MouseExited(mouse_exited) => {
                  self.modifiers = mouse_exited.modifiers;

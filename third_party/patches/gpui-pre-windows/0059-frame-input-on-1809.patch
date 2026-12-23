@@ -36,10 +36,10 @@ index dfc91264f42a584bec58c41713ee847b9c51c3c3..68fd7df539eb658d2b64443b1a4585ba
  
  #[inline]
 diff --git a/src/window.rs b/src/window.rs
-index 55044f1ce0bedf7755e40df755ace9e2d2474aab..5b5d0d0f2b4330ee35f66aa357570811d7c19daa 100644
+index 94d7939b85007f9ac1dda40ebb3a0ebdcf55d9b4..1b227365cb5c4c051bb631d60f0fcec104989a94 100644
 --- a/src/window.rs
 +++ b/src/window.rs
-@@ -712,7 +712,12 @@ impl WindowsWindow {
+@@ -705,7 +705,12 @@ impl WindowsWindow {
  
              (dwexstyle, dwstyle)
          };

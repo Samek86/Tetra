@@ -2,10 +2,10 @@ test(gpui): draw frames directly in the a11y debug copy test
 
 
 diff --git a/src/window.rs b/src/window.rs
-index 0f2d8af8ebb59daa21999ba0194f2c2ec002ea61..0ad99f7270d32307c02962ccd3262349ad233981 100644
+index 9bd6b21939dbd64d6110f71f92b2865ffb703ede..24aef537b8c4a790069b6d3c5aaa62c86a3ba5d2 100644
 --- a/src/window.rs
 +++ b/src/window.rs
-@@ -9484,10 +9484,11 @@ mod tests {
+@@ -9522,10 +9522,11 @@ mod tests {
      #[gpui::test]
      fn a11y_debug_tree_is_kept_only_when_asked(cx: &mut TestAppContext) {
          let window = cx.add_window(|_, _| EmptyView);

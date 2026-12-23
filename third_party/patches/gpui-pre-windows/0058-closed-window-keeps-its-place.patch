@@ -1,7 +1,7 @@
 Arke (#1754): a window asked for its bounds after Windows destroyed it (closed from its title bar, then told it is no longer active) answers with its last placement, not an empty rectangle.
 
 diff --git a/src/window.rs b/src/window.rs
-index 10b09bb..94d7939 100644
+index 10b09bb4acf5b83f7c3ff719f155e1fad56a6f11..94d7939b85007f9ac1dda40ebb3a0ebdcf55d9b4 100644
 --- a/src/window.rs
 +++ b/src/window.rs
 @@ -117,6 +117,8 @@ pub struct WindowsWindowState {

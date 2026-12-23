@@ -3108,14 +3108,56 @@ mod tests {
     use super::{
         FrameInsets, button_vk, frame_answer, frame_resizes_side, ime_caret_point,
         ime_physical_rect, in_client_area, is_resize_border, lost_release,
-        mouse_activate_answer, paste_keystroke, resize_band_width, resize_border_at,
-        screen_lparam, taken_release,
+        mouse_activate_answer, paste_keystroke, resize_band_width, resize_border_at, screen_lparam,
+        taken_release,
     };
-    use crate::HiLoWord;
     use gpui::{MouseButton, NavigationDirection, PlatformInput};
+    use crate::HiLoWord;
     use windows::Win32::Foundation::{POINT, RECT};
     use windows::Win32::UI::Input::KeyboardAndMouse::{VK_LBUTTON, VK_MBUTTON, VK_RBUTTON};
     use windows::Win32::UI::WindowsAndMessaging::*;
+
+    /// #1754: a press on the title bar whose release the system's move loop kept ends with a
+    /// release the app can tell from a real one (no click, outside the window), so the second
+    /// press of a double click isn't taken for a press whose release went elsewhere. One whose
+    /// button is still down (the double click itself, which maximizes at once) waits for its
+    /// own release.
+    #[test]
+    fn a_release_the_system_kept_is_told_as_a_lost_one() {
+        let Some(PlatformInput::MouseUp(up)) = taken_release(MouseButton::Left, false) else {
+            panic!("the release the move loop kept must be told");
+        };
+        assert_eq!(up.button, MouseButton::Left);
+        assert_eq!(up.click_count, 0, "not a click");
+        assert!(
+            up.position.x.as_f32() < -10_000. && up.position.y.as_f32() < -10_000.,
+            "outside the window, so nothing takes it as a click or a drop"
+        );
+        assert!(taken_release(MouseButton::Left, true).is_none());
+        assert!(taken_release(MouseButton::Right, true).is_none());
+        // The same release as for a press another window took.
+        let Some(PlatformInput::MouseUp(taken)) = taken_release(MouseButton::Middle, false) else {
+            panic!("a release");
+        };
+        let PlatformInput::MouseUp(lost) = lost_release(MouseButton::Middle) else {
+            panic!("a release");
+        };
+        assert_eq!(
+            (taken.button, taken.position, taken.click_count),
+            (lost.button, lost.position, lost.click_count)
+        );
+    }
+
+    #[test]
+    fn each_button_is_read_from_its_own_key() {
+        assert_eq!(button_vk(MouseButton::Left), VK_LBUTTON);
+        assert_eq!(button_vk(MouseButton::Right), VK_RBUTTON);
+        assert_eq!(button_vk(MouseButton::Middle), VK_MBUTTON);
+        assert_ne!(
+            button_vk(MouseButton::Navigate(NavigationDirection::Back)),
+            button_vk(MouseButton::Navigate(NavigationDirection::Forward))
+        );
+    }
 
     /// #1868: Windows 10 1809 (LTSC 2019) at 150%, as reported: a 12 px frame left, right and
     /// below (the client area starts at the window's top), a 12 px band, and the system answering
@@ -3209,48 +3251,6 @@ mod tests {
             assert_eq!(i32::from(lparam.signed_loword()), x);
             assert_eq!(i32::from(lparam.signed_hiword()), y);
         }
-    }
-
-    /// #1754: a press on the title bar whose release the system's move loop kept ends with a
-    /// release the app can tell from a real one (no click, outside the window), so the second
-    /// press of a double click isn't taken for a press whose release went elsewhere. One whose
-    /// button is still down (the double click itself, which maximizes at once) waits for its
-    /// own release.
-    #[test]
-    fn a_release_the_system_kept_is_told_as_a_lost_one() {
-        let Some(PlatformInput::MouseUp(up)) = taken_release(MouseButton::Left, false) else {
-            panic!("the release the move loop kept must be told");
-        };
-        assert_eq!(up.button, MouseButton::Left);
-        assert_eq!(up.click_count, 0, "not a click");
-        assert!(
-            up.position.x.as_f32() < -10_000. && up.position.y.as_f32() < -10_000.,
-            "outside the window, so nothing takes it as a click or a drop"
-        );
-        assert!(taken_release(MouseButton::Left, true).is_none());
-        assert!(taken_release(MouseButton::Right, true).is_none());
-        // The same release as for a press another window took.
-        let Some(PlatformInput::MouseUp(taken)) = taken_release(MouseButton::Middle, false) else {
-            panic!("a release");
-        };
-        let PlatformInput::MouseUp(lost) = lost_release(MouseButton::Middle) else {
-            panic!("a release");
-        };
-        assert_eq!(
-            (taken.button, taken.position, taken.click_count),
-            (lost.button, lost.position, lost.click_count)
-        );
-    }
-
-    #[test]
-    fn each_button_is_read_from_its_own_key() {
-        assert_eq!(button_vk(MouseButton::Left), VK_LBUTTON);
-        assert_eq!(button_vk(MouseButton::Right), VK_RBUTTON);
-        assert_eq!(button_vk(MouseButton::Middle), VK_MBUTTON);
-        assert_ne!(
-            button_vk(MouseButton::Navigate(NavigationDirection::Back)),
-            button_vk(MouseButton::Navigate(NavigationDirection::Forward))
-        );
     }
 
     /// #1868: the band is the system's sizing frame plus its padded border, and never thinner

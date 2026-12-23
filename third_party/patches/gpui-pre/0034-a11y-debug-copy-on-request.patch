@@ -4,7 +4,7 @@ A11yDebug cloned the whole TreeUpdate and formatted a time every frame an assist
 
 
 diff --git a/src/app/test_context.rs b/src/app/test_context.rs
-index a55cf853223714cb3f928778ea9bbcb655652854..ff2215d5cdbfc5f16defaa12824b6e0c95c25c64 100644
+index fb3a05fb8570f4dde710c7ebf0b9264ce82af3e8..8412515de4a17555fc2551429f1e106cbc4156b9 100644
 --- a/src/app/test_context.rs
 +++ b/src/app/test_context.rs
 @@ -509,6 +509,14 @@ impl TestAppContext {
@@ -23,10 +23,10 @@ index a55cf853223714cb3f928778ea9bbcb655652854..ff2215d5cdbfc5f16defaa12824b6e0c
      }
  
 diff --git a/src/window.rs b/src/window.rs
-index 76621f5ddc2654938b3c7d40f0e2d345b1bec945..0f2d8af8ebb59daa21999ba0194f2c2ec002ea61 100644
+index 424a432db18716b97c0fda0bb9e02ccdaecf98ed..9bd6b21939dbd64d6110f71f92b2865ffb703ede 100644
 --- a/src/window.rs
 +++ b/src/window.rs
-@@ -7738,10 +7738,20 @@ impl Window {
+@@ -7776,10 +7776,20 @@ impl Window {
      }
  
      /// Debug representation of the last frame's accessibility information.
@@ -47,7 +47,7 @@ index 76621f5ddc2654938b3c7d40f0e2d345b1bec945..0f2d8af8ebb59daa21999ba0194f2c2e
      /// Register a listener for an accessibility action on a specific node.
      /// The listener will be called when a screen reader requests the given
      /// action on the node identified by `node_id`.
-@@ -9469,6 +9479,39 @@ mod tests {
+@@ -9507,6 +9517,39 @@ mod tests {
          assert_eq!(window_state(cx), (false, resized_size, resized_size));
      }
  

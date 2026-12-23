@@ -1,7 +1,7 @@
 Arke: a left press a popup's hit test lets through to the window below, which closes the menu, logs where it landed and where the popup's hit area and window were (#2266); only for a press, never for a move.
 
 diff --git a/src/events.rs b/src/events.rs
-index f2dcd8b316bff4b8829f776038d35fb6598211ba..a9e7c1ec2f18ebb3d44e27722e660b69a87111dc 100644
+index ed50ed2299907935ab21e115dca908c4bb2e408d..2003a22c7dccb6444a1f67f2e96e54e695f5cc62 100644
 --- a/src/events.rs
 +++ b/src/events.rs
 @@ -1512,12 +1512,36 @@ impl WindowsWindowInner {

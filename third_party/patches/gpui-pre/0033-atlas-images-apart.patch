@@ -4,10 +4,10 @@ Image tiles get atlas pages of their own and tiles over 512 px get exact-size te
 
 
 diff --git a/src/platform.rs b/src/platform.rs
-index a9c60a2ddc070dca41264aa7d85606e3bde782b5..07c66a148d3a45dd2d75df294296e5892d2c561d 100644
+index f5fcfbc9ec0ebe2dcf93aa9a9db3470798d681aa..a3cdff0f16fd24f8d55ad136a2f92478b57d94e8 100644
 --- a/src/platform.rs
 +++ b/src/platform.rs
-@@ -1963,6 +1963,11 @@ pub trait PlatformAtlas {
+@@ -1969,6 +1969,11 @@ pub trait PlatformAtlas {
      ) -> Result<Option<AtlasTile>>;
      fn remove(&self, key: &AtlasKey);
  
@@ -19,7 +19,7 @@ index a9c60a2ddc070dca41264aa7d85606e3bde782b5..07c66a148d3a45dd2d75df294296e589
      #[cfg(any(test, feature = "test-support", feature = "bench-support"))]
      fn contains(&self, _key: &AtlasKey) -> bool {
          false
-@@ -1971,14 +1976,18 @@ pub trait PlatformAtlas {
+@@ -1977,14 +1982,18 @@ pub trait PlatformAtlas {
  
  #[doc(hidden)]
  pub trait AtlasBackend {
@@ -38,7 +38,7 @@ index a9c60a2ddc070dca41264aa7d85606e3bde782b5..07c66a148d3a45dd2d75df294296e589
  }
  
  #[doc(hidden)]
-@@ -2024,9 +2033,10 @@ impl<Backend: AtlasBackend> AtlasState<Backend> {
+@@ -2030,9 +2039,10 @@ impl<Backend: AtlasBackend> AtlasState<Backend> {
                  let Some((size, bytes)) = build()? else {
                      return Ok(None);
                  };
@@ -52,7 +52,7 @@ index a9c60a2ddc070dca41264aa7d85606e3bde782b5..07c66a148d3a45dd2d75df294296e589
                  entry.insert(tile);
                  Ok(Some(tile))
              }
-@@ -2038,6 +2048,22 @@ impl<Backend: AtlasBackend> AtlasState<Backend> {
+@@ -2044,6 +2054,22 @@ impl<Backend: AtlasBackend> AtlasState<Backend> {
              self.backend.remove(tile);
          }
      }
@@ -75,7 +75,7 @@ index a9c60a2ddc070dca41264aa7d85606e3bde782b5..07c66a148d3a45dd2d75df294296e589
  }
  
  /// A sprite atlas for windows without a GPU. It hands out uniquely identified
-@@ -2050,24 +2076,34 @@ pub struct HeadlessAtlas(parking_lot::Mutex<AtlasState<HeadlessAtlasBackend>>);
+@@ -2056,24 +2082,34 @@ pub struct HeadlessAtlas(parking_lot::Mutex<AtlasState<HeadlessAtlasBackend>>);
  #[derive(Default)]
  pub struct HeadlessAtlasBackend {
      next_id: u32,
@@ -115,7 +115,7 @@ index a9c60a2ddc070dca41264aa7d85606e3bde782b5..07c66a148d3a45dd2d75df294296e589
              tile_id: TileId(tile_id),
              padding: 0,
              bounds: Bounds {
-@@ -2077,7 +2113,13 @@ impl AtlasBackend for HeadlessAtlasBackend {
+@@ -2083,7 +2119,13 @@ impl AtlasBackend for HeadlessAtlasBackend {
          })
      }
  
@@ -130,7 +130,7 @@ index a9c60a2ddc070dca41264aa7d85606e3bde782b5..07c66a148d3a45dd2d75df294296e589
  }
  
  impl PlatformAtlas for HeadlessAtlas {
-@@ -2093,6 +2135,14 @@ impl PlatformAtlas for HeadlessAtlas {
+@@ -2099,6 +2141,14 @@ impl PlatformAtlas for HeadlessAtlas {
          self.0.lock().remove(key);
      }
  
@@ -145,7 +145,7 @@ index a9c60a2ddc070dca41264aa7d85606e3bde782b5..07c66a148d3a45dd2d75df294296e589
      #[cfg(any(test, feature = "test-support", feature = "bench-support"))]
      fn contains(&self, key: &AtlasKey) -> bool {
          self.0.lock().contains(key)
-@@ -3854,6 +3904,7 @@ mod atlas_tests {
+@@ -3860,6 +3910,7 @@ mod atlas_tests {
          fn insert(
              &mut self,
              kind: AtlasTextureKind,
@@ -153,7 +153,7 @@ index a9c60a2ddc070dca41264aa7d85606e3bde782b5..07c66a148d3a45dd2d75df294296e589
              size: Size<DevicePixels>,
              _bytes: &[u8],
          ) -> Result<AtlasTile> {
-@@ -3875,6 +3926,10 @@ mod atlas_tests {
+@@ -3881,6 +3932,10 @@ mod atlas_tests {
          fn remove(&mut self, tile: AtlasTile) {
              self.removed_tiles.push(tile);
          }
@@ -164,7 +164,7 @@ index a9c60a2ddc070dca41264aa7d85606e3bde782b5..07c66a148d3a45dd2d75df294296e589
      }
  
      fn image_key(image_id: usize) -> AtlasKey {
-@@ -3950,6 +4005,36 @@ mod atlas_tests {
+@@ -3956,6 +4011,36 @@ mod atlas_tests {
          assert_eq!(state.backend.removed_tiles, vec![tile]);
          Ok(())
      }

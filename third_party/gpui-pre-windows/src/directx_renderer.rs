@@ -53,11 +53,11 @@ pub(crate) struct DirectXRenderer {
     /// Arke: texture rings other processes share (`gpui::SharedTexture`), opened on this window's
     /// device while frames draw them.
     shared_textures: SharedTextures,
-    /// Arke: the frame's paths, uploaded from buffers reused between frames.
-    path_buffers: PathBuffers,
     /// Arke: whether the swap chain has room for the next frame, shared with the vsync thread
     /// (see `SwapChainMode`). The same for the renderer's life; its object follows the swap chain.
     frame_latency: Arc<FrameLatency>,
+    /// Arke: the frame's paths, uploaded from buffers reused between frames.
+    path_buffers: PathBuffers,
 
     width: u32,
     height: u32,
@@ -302,8 +302,8 @@ impl DirectXRenderer {
             direct_composition,
             font_info: Self::get_font_info(),
             shared_textures: SharedTextures::default(),
-            path_buffers: PathBuffers::default(),
             frame_latency,
+            path_buffers: PathBuffers::default(),
             width: 1,
             height: 1,
             pending_size: None,
