@@ -95,6 +95,18 @@ mod license_tests {
         assert!(text.contains("Unicode CLDR pinyin readings"));
         assert!(text.contains("UNICODE LICENSE V3"));
         assert!(text.contains("# Third-party licenses"), "then the crates'");
+        assert!(
+            text.contains("pito-codecs (video conversion, MIT)"),
+            "the video codecs are named"
+        );
+        assert!(
+            text.contains("Copyright (c) 2026 Cătălin Ilinca"),
+            "with their copyright"
+        );
+        assert!(
+            text.contains("The package's own `NOTICE`"),
+            "and their NOTICE in full"
+        );
     }
 
     #[test]

@@ -100,6 +100,12 @@ lopdf = { version = "0.47", default-features = false }
 # PDF page rendering for previews (MIT OR Apache-2.0). The operating system's renderer is the
 # fallback when this one cannot read a file.
 hayro = "0.10.0"
+# Video conversion (MP4/GIF/WebP) in the context menu: pure-Rust codecs, no ffmpeg (MIT,
+# Copyright (c) 2026 Cătălin Ilinca). Not on crates.io, so a pinned git revision; the full
+# license and the package's NOTICE are in THIRD_PARTY_NOTICES.md. The feature set is what the
+# `media` front (probe/export/frames) needs, plus the audio codecs a container can carry and
+# AV1 decoding; no CLI, still-image or loudness parts.
+pito-codecs = { git = "https://github.com/gmrdad82/pito-codecs", rev = "73e86d59c3937568d650e60360671ad8b8dec2db", default-features = false, features = ["h264", "hevc", "aac", "mp4", "gpu", "filter", "mkv", "vp9", "gif", "webp", "opus", "ac3", "av1", "mp3", "flac", "alac", "vorbis"] }
 flate2 = "1"
 # 7z in pure Rust (Apache-2.0): exact Unicode names, byte progress and cancel, and it works on
 # Windows 10, whose tar.exe has no LZMA. Also BZip2 and Deflate, and AES-256 passwords (#346).

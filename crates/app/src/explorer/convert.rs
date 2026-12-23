@@ -1,4 +1,9 @@
-//! Convert pictures to another format, beside the original.
+//! Convert pictures and videos to another format, beside the original.
+//!
+//! Videos (MP4, MOV, MKV and WebM) convert to MP4 (H.264 and AAC), an animated GIF or an
+//! animated WebP, decoded and encoded by pito-codecs (pure Rust, no ffmpeg; MIT, see
+//! THIRD_PARTY_NOTICES.md). GIF and WebP are at most 800 px wide at 12 fps before scaling,
+//! as pcod, pito-codecs' command line, does by default.
 //!
 //! Decoded with the `image` crate (EXIF orientation applied, about 100 megapixels at most).
 //! JPEG and PDF flatten alpha onto white. BMP keeps its alpha channel. WebP from this crate is
@@ -51,10 +56,12 @@ pub(crate) enum OutFormat {
     Ico,
     Qoi,
     Pdf,
+    /// Video only: H.264 and AAC in an MP4 container.
+    Mp4,
 }
 
 impl OutFormat {
-    /// Menu order.
+    /// Menu order for a picture.
     pub(crate) const ALL: [Self; 11] = [
         Self::Jpeg,
         Self::Png,
@@ -68,6 +75,9 @@ impl OutFormat {
         Self::Qoi,
         Self::Pdf,
     ];
+
+    /// Menu order for a video.
+    pub(crate) const VIDEO_ALL: [Self; 3] = [Self::Mp4, Self::Gif, Self::Webp];
 
     /// File extension, without the dot.
     pub(crate) const fn extension(self) -> &'static str {
@@ -83,6 +93,7 @@ impl OutFormat {
             Self::Ico => "ico",
             Self::Qoi => "qoi",
             Self::Pdf => "pdf",
+            Self::Mp4 => "mp4",
         }
     }
 
@@ -100,6 +111,7 @@ impl OutFormat {
             Self::Ico => "convert_ico",
             Self::Qoi => "convert_qoi",
             Self::Pdf => "convert_pdf",
+            Self::Mp4 => "convert_mp4",
         }
     }
 }
@@ -165,6 +177,18 @@ pub(crate) fn is_source(path: &Path) -> bool {
     )
 }
 
+/// Whether every selected file is a video pito-codecs can read. Extension only, as above.
+/// The containers are the ones its `media` front opens: MP4, MOV, MKV and WebM.
+pub(crate) fn is_video_source(path: &Path) -> bool {
+    let Some(ext) = path.extension().and_then(|ext| ext.to_str()) else {
+        return false;
+    };
+    matches!(
+        ext.to_ascii_lowercase().as_str(),
+        "mp4" | "mov" | "mkv" | "webm"
+    )
+}
+
 /// How a batch finished, for the toast.
 pub(crate) struct Report {
     ok: usize,
@@ -194,7 +218,7 @@ impl Explorer {
             return;
         }
         let tx = self.events_tx.clone();
-        spawn_thread("image-convert", move || {
+        spawn_thread("convert", move || {
             let report = convert_all(&paths, format, opts);
             let _ = tx.send(AppEvent::Notice(report.notice()));
             let _ = tx.send(AppEvent::ImagesConverted);
@@ -240,6 +264,9 @@ fn convert_one(
     names: Option<&HashSet<String>>,
     claimed: &mut HashSet<String>,
 ) -> Result<(), String> {
+    if is_video_source(path) {
+        return convert_video_one(path, format, opts, names, claimed);
+    }
     let image = decode(path)?;
     let image = scale(image, opts.scale_percent, path)?;
     let image = fit_ico(image, format);
@@ -399,6 +426,8 @@ fn encode(image: &DynamicImage, format: OutFormat, quality: u8) -> Result<Vec<u8
                 .map_err(|err| fail_encode("qoi", err))
         }),
         OutFormat::Pdf => encode_pdf(image, quality),
+        // A picture is never offered MP4; a video takes `convert_video_one`.
+        OutFormat::Mp4 => Err(Fail::Encode),
     }
 }
 
@@ -632,6 +661,301 @@ fn write_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Animated GIF/WebP frames at most: five minutes at the 12 fps cap below.
+const MAX_ANIM_FRAMES: u64 = 3600;
+
+/// Animated GIF/WebP width at most, before the scale option (pcod's default).
+const ANIM_WIDTH: u32 = 800;
+
+/// Animated GIF/WebP frame rate at most (pcod's default).
+const ANIM_FPS: u32 = 12;
+
+/// Quality 1–100 as an H.264 CRF: 100 is 12, the default 90 is 15, 1 is 40.
+fn crf_for_quality(quality: u8) -> u8 {
+    let quality = u32::from(quality.clamp(1, 100));
+    u8::try_from(40 - (quality - 1) * 28 / 99).unwrap_or(18)
+}
+
+fn convert_video_one(
+    path: &Path,
+    format: OutFormat,
+    opts: Options,
+    names: Option<&HashSet<String>>,
+    claimed: &mut HashSet<String>,
+) -> Result<(), String> {
+    use pito_codecs::media::{Prefs, probe};
+
+    if !matches!(format, OutFormat::Mp4 | OutFormat::Gif | OutFormat::Webp) {
+        return Err(t!("convert.err_encode", name = file_name(path)).into_owned());
+    }
+    let prefs = Prefs::default();
+    let info = probe(path, &prefs).map_err(|err| {
+        log::warn!("convert {}: {err}", path.display());
+        t!("convert.err_read", name = file_name(path)).into_owned()
+    })?;
+    if info.duration <= 0.0 || info.width == 0 || info.height == 0 {
+        return Err(t!("convert.err_read", name = file_name(path)).into_owned());
+    }
+    let dest = destination(path, format.extension(), names, claimed);
+    match format {
+        OutFormat::Mp4 => export_mp4(path, &info, &dest, opts, &prefs)?,
+        OutFormat::Gif | OutFormat::Webp => {
+            let bytes = encode_animated(path, &info, format, opts, &prefs)?;
+            write_new(&dest, &bytes).map_err(|err| {
+                log::warn!("convert {}: {err}", dest.display());
+                t!("convert.err_save", name = file_name(path)).into_owned()
+            })?;
+        }
+        _ => unreachable!("checked above"),
+    }
+    claimed.insert(path_key(&dest));
+    Ok(())
+}
+
+/// Write the MP4 beside the original, under a partial name first, so a failure or a name
+/// taken in the meantime never leaves a half-written file at the destination.
+fn export_mp4(
+    path: &Path,
+    info: &pito_codecs::media::Probe,
+    dest: &Path,
+    opts: Options,
+    prefs: &pito_codecs::media::Prefs,
+) -> Result<(), String> {
+    use pito_codecs::media::{Codec, ExportOptions, Piece, export};
+
+    let encode_err = || t!("convert.err_encode", name = file_name(path)).into_owned();
+    let tmp = partial_path(dest);
+    let options = ExportOptions {
+        video: Codec::H264,
+        crf: crf_for_quality(opts.quality),
+        qp: None,
+        audio_kbps: 192,
+        prefs: prefs.clone(),
+        ..ExportOptions::default()
+    };
+    let done = if opts.scale_percent == 100 {
+        export(
+            &tmp,
+            &[Piece {
+                path: path.to_path_buf(),
+                from: 0.0,
+                to: info.duration,
+            }],
+            options,
+            |_progress| true,
+        )
+        .map(|_exported| ())
+    } else {
+        export_scaled_mp4(path, info, &tmp, opts, options)
+    };
+    if let Err(err) = done {
+        log::warn!("convert {}: {err}", path.display());
+        let _ = std::fs::remove_file(&tmp);
+        return Err(encode_err());
+    }
+    if dest.exists() || std::fs::rename(&tmp, dest).is_err() {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(t!("convert.err_save", name = file_name(path)).into_owned());
+    }
+    Ok(())
+}
+
+/// `stem.tetra-partial.mp4`, counted up while taken, beside `dest`.
+fn partial_path(dest: &Path) -> PathBuf {
+    let dir = dest.parent().unwrap_or_else(|| Path::new("."));
+    let stem = dest.file_stem().map_or_else(
+        || "video".to_owned(),
+        |stem| stem.to_string_lossy().into_owned(),
+    );
+    for n in 0..100_000u32 {
+        let name = if n == 0 {
+            format!("{stem}.tetra-partial.mp4")
+        } else {
+            format!("{stem}.tetra-partial ({n}).mp4")
+        };
+        let candidate = dir.join(name);
+        if !candidate.exists() {
+            return candidate;
+        }
+    }
+    dir.join(format!("{stem}.tetra-partial.mp4"))
+}
+
+/// The scaled MP4: decoded at the scaled height and re-encoded frame by frame, with the
+/// soundtrack mixed to stereo. An odd scaled size, or frames that are not 8-bit 4:2:0,
+/// fail rather than silently keeping the original size.
+fn export_scaled_mp4(
+    path: &Path,
+    info: &pito_codecs::media::Probe,
+    tmp: &Path,
+    opts: Options,
+    options: pito_codecs::media::ExportOptions,
+) -> pito_codecs::media::Result<()> {
+    use pito_codecs::media::{
+        AudioBuffer, Canvas, Error, PixelFormat, VideoFrame, audio_mix, decode_video, export_frames,
+    };
+
+    let prefs = options.prefs.clone();
+    let (_shown_w, shown_h) = info.shown_size();
+    let height = (u64::from(shown_h) * u64::from(opts.scale_percent) / 100).max(2);
+    let height = u32::try_from(height & !1)
+        .map_err(|_err| Error::Invalid(format!("a scaled height of {height}")))?;
+    let mut video = decode_video(path, 0.0, Some(height), &prefs)?;
+    let (width, height) = (video.width, video.height);
+    if width == 0 || height == 0 || width % 2 == 1 || height % 2 == 1 {
+        return Err(Error::Invalid(format!(
+            "a scaled picture of {width}x{height}"
+        )));
+    }
+    let fps = info.fps;
+    let frames = (info.duration * f64::from(fps.0) / f64::from(fps.1.max(1))).round();
+    let frames = if frames.is_finite() && frames > 0.0 {
+        Some(frames as u64)
+    } else {
+        None
+    };
+    let sound = if info.audio.is_empty() {
+        AudioBuffer::new(48_000, 2)
+    } else {
+        audio_mix(path, &[], 0.0, info.duration, 48_000, &prefs)?
+    };
+    let mut cursor = 0usize;
+    export_frames(
+        tmp,
+        Canvas {
+            width,
+            height,
+            fps,
+            frames,
+        },
+        options,
+        |_n, _spent| match video.next() {
+            Some(Ok(frame))
+                if frame.format == PixelFormat::Yuv420p8
+                    && (frame.width, frame.height) == (width, height) =>
+            {
+                Ok(Some(VideoFrame::Cpu(frame)))
+            }
+            Some(Ok(frame)) => Err(Error::Unsupported(format!(
+                "scaled frames of {:?} {}x{}",
+                frame.format, frame.width, frame.height
+            ))),
+            Some(Err(err)) => Err(err),
+            None => Ok(None),
+        },
+        |_upto, n| {
+            let want = n.saturating_mul(2);
+            let mut samples = vec![0.0f32; want];
+            let have = sound.samples.len().saturating_sub(cursor).min(want);
+            samples[..have].copy_from_slice(&sound.samples[cursor..cursor + have]);
+            cursor += want;
+            Ok(AudioBuffer {
+                samples,
+                rate: 48_000,
+                channels: 2,
+            })
+        },
+        |_progress| true,
+    )
+    .map(|_exported| ())
+}
+
+/// An animated GIF or WebP of the whole video: at most [`ANIM_WIDTH`] px wide and
+/// [`ANIM_FPS`] fps before scaling, looping forever, as pcod writes by default.
+fn encode_animated(
+    path: &Path,
+    info: &pito_codecs::media::Probe,
+    format: OutFormat,
+    opts: Options,
+    prefs: &pito_codecs::media::Prefs,
+) -> Result<Vec<u8>, String> {
+    use pito_codecs::media::{Seek, frames_at_seek};
+
+    let encode_err = || t!("convert.err_encode", name = file_name(path)).into_owned();
+    let (shown_w, shown_h) = info.shown_size();
+    let width = u64::from(shown_w.min(ANIM_WIDTH)) * u64::from(opts.scale_percent) / 100;
+    let width = width.max(2);
+    let height = (u64::from(shown_h) * width / u64::from(shown_w.max(1))).max(2);
+    if width.saturating_mul(height) > 16_000_000 {
+        return Err(t!("convert.err_large", name = file_name(path)).into_owned());
+    }
+    let height = u32::try_from(height).map_err(|_err| encode_err())?;
+    let fps = if u64::from(info.fps.0) <= u64::from(ANIM_FPS) * u64::from(info.fps.1.max(1)) {
+        info.fps
+    } else {
+        (ANIM_FPS, 1)
+    };
+    let rate = f64::from(fps.0) / f64::from(fps.1.max(1));
+    let count = (info.duration * rate).ceil();
+    if !count.is_finite() || count < 1.0 || count > MAX_ANIM_FRAMES as f64 {
+        return Err(t!("convert.err_large", name = file_name(path)).into_owned());
+    }
+    let count = count as u64;
+    let times: Vec<f64> = (0..count)
+        .map(|i| ((i as f64 + 0.5) / rate).min(info.duration * 0.999))
+        .collect();
+    let frames = frames_at_seek(path, &times, height, Seek::Exact, prefs).map_err(|err| {
+        log::warn!("convert {}: {err}", path.display());
+        encode_err()
+    })?;
+    let first = frames.first().ok_or_else(encode_err)?;
+    let (width, height) = (first.width, first.height);
+    if frames
+        .iter()
+        .any(|frame| (frame.width, frame.height) != (width, height))
+    {
+        return Err(encode_err());
+    }
+    match format {
+        OutFormat::Gif => {
+            let delays: Vec<u16> = (0..count)
+                .map(|i| pito_codecs::gif::delay_cs(i, fps.0, fps.1))
+                .collect();
+            let colors = match opts.quality {
+                90..=100 => 256,
+                50..=89 => 128,
+                _ => 64,
+            };
+            pito_codecs::gif::encode(
+                &frames,
+                &delays,
+                pito_codecs::gif::EncodeOptions {
+                    colors,
+                    ..pito_codecs::gif::EncodeOptions::default()
+                },
+            )
+            .map_err(|err| {
+                log::warn!("convert {}: {err}", path.display());
+                encode_err()
+            })
+        }
+        OutFormat::Webp => {
+            let mut encoder = pito_codecs::webp::AnimEncoder::new(
+                width,
+                height,
+                pito_codecs::webp::Options::lossy(f32::from(opts.quality)),
+                0,
+            )
+            .map_err(|err| {
+                log::warn!("convert {}: {err}", path.display());
+                encode_err()
+            })?;
+            let millis = (1000.0 / rate).round().max(1.0) as u32;
+            for frame in &frames {
+                encoder.add(frame, millis).map_err(|err| {
+                    log::warn!("convert {}: {err}", path.display());
+                    encode_err()
+                })?;
+            }
+            encoder.finish().map_err(|err| {
+                log::warn!("convert {}: {err}", path.display());
+                encode_err()
+            })
+        }
+        _ => Err(encode_err()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::Cursor;
@@ -820,5 +1144,139 @@ mod tests {
         assert_eq!(parse_scale("250"), Ok(250));
         assert_eq!(parse_scale("900"), Ok(400));
         assert!(parse_scale("10%").is_err());
+    }
+    /// A two-second 64x48 clip with a moving box and a silent soundtrack, written by
+    /// pito-codecs itself so the test needs no fixture file.
+    fn sample_video(dir: &Path) -> PathBuf {
+        use pito_codecs::media::{
+            AudioBuffer, Canvas, Codec, ExportOptions, Frame, PixelFormat, TimeBase, VideoFrame,
+            export_frames,
+        };
+        let path = dir.join("clip.mp4");
+        export_frames(
+            &path,
+            Canvas {
+                width: 64,
+                height: 48,
+                fps: (12, 1),
+                frames: Some(24),
+            },
+            ExportOptions {
+                video: Codec::H264,
+                crf: 18,
+                qp: None,
+                ..ExportOptions::default()
+            },
+            |n, spent| {
+                let mut frame = spent.unwrap_or_else(|| {
+                    Frame::new(PixelFormat::Yuv420p8, 64, 48, 0, TimeBase::new(1, 12))
+                });
+                for plane in &mut frame.planes {
+                    plane.data.fill(128);
+                }
+                let left = (n as usize * 2) % 48;
+                for y in 16..32usize {
+                    for x in 0..64usize {
+                        let inside = (left..left + 16).contains(&x);
+                        frame.planes[0].data[y * frame.planes[0].stride + x] =
+                            if inside { 235 } else { 40 };
+                    }
+                }
+                frame.pts = n.cast_signed();
+                Ok(Some(VideoFrame::Cpu(frame)))
+            },
+            |_upto, n| {
+                Ok(AudioBuffer {
+                    samples: vec![0.0; n * 2],
+                    rate: 48_000,
+                    channels: 2,
+                })
+            },
+            |_progress| true,
+        )
+        .expect("sample video");
+        path
+    }
+
+    #[test]
+    fn video_sources_are_the_containers_pito_codecs_opens() {
+        for name in ["a.mp4", "a.MOV", "a.mkv", "a.webm"] {
+            assert!(is_video_source(Path::new(name)), "{name}");
+            assert!(!is_source(Path::new(name)), "{name}");
+        }
+        for name in ["a.avi", "a.png", "a"] {
+            assert!(!is_video_source(Path::new(name)), "{name}");
+        }
+        assert_eq!(crf_for_quality(100), 12);
+        assert_eq!(crf_for_quality(90), 15);
+        assert_eq!(crf_for_quality(1), 40);
+    }
+
+    #[test]
+    fn a_video_converts_to_mp4_gif_and_webp_beside_the_original() {
+        let dir = tempfile::tempdir().unwrap();
+        let clip = sample_video(dir.path());
+        let before = std::fs::read(&clip).unwrap();
+
+        let report = convert_all(
+            std::slice::from_ref(&clip),
+            OutFormat::Mp4,
+            Options::default(),
+        );
+        assert_eq!(report.ok, 1, "{:?}", report.errors);
+        assert_eq!(std::fs::read(&clip).unwrap(), before, "original untouched");
+        let mp4 = dir.path().join("clip (1).mp4");
+        let info = pito_codecs::media::probe(&mp4, &pito_codecs::media::Prefs::default())
+            .expect("probe converted mp4");
+        assert_eq!((info.width, info.height), (64, 48));
+        assert_eq!(info.video_codec, Some(pito_codecs::media::Codec::H264));
+
+        let report = convert_all(
+            std::slice::from_ref(&clip),
+            OutFormat::Gif,
+            Options::default(),
+        );
+        assert_eq!(report.ok, 1, "{:?}", report.errors);
+        let gif = std::fs::read(dir.path().join("clip.gif")).unwrap();
+        assert!(gif.starts_with(b"GIF89a"), "{gif:02X?}");
+        let decoder = image::codecs::gif::GifDecoder::new(Cursor::new(gif)).expect("gif decoder");
+        let frames = image::AnimationDecoder::into_frames(decoder)
+            .collect_frames()
+            .expect("gif frames");
+        assert!(frames.len() > 1, "animated, {} frames", frames.len());
+
+        let report = convert_all(
+            std::slice::from_ref(&clip),
+            OutFormat::Webp,
+            Options::default(),
+        );
+        assert_eq!(report.ok, 1, "{:?}", report.errors);
+        let webp = std::fs::read(dir.path().join("clip.webp")).unwrap();
+        assert!(webp.starts_with(b"RIFF") && &webp[8..12] == b"WEBP");
+        assert!(
+            webp.windows(4).any(|chunk| chunk == b"ANIM"),
+            "animated webp"
+        );
+    }
+
+    #[test]
+    fn a_scaled_video_converts_at_the_scaled_size() {
+        let dir = tempfile::tempdir().unwrap();
+        let clip = sample_video(dir.path());
+        let report = convert_all(
+            std::slice::from_ref(&clip),
+            OutFormat::Mp4,
+            Options {
+                quality: 90,
+                scale_percent: 50,
+            },
+        );
+        assert_eq!(report.ok, 1, "{:?}", report.errors);
+        let info = pito_codecs::media::probe(
+            &dir.path().join("clip (1).mp4"),
+            &pito_codecs::media::Prefs::default(),
+        )
+        .expect("probe scaled mp4");
+        assert_eq!((info.width, info.height), (32, 24));
     }
 }

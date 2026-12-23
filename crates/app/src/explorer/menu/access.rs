@@ -329,7 +329,7 @@ mod access_tests {
         (
             "convert_sub",
             "convert_jpeg convert_png convert_webp convert_avif convert_jxl convert_tiff \
-         convert_bmp convert_gif convert_ico convert_qoi convert_pdf",
+         convert_bmp convert_gif convert_ico convert_qoi convert_pdf convert_mp4",
         ),
         (
             "path",
@@ -422,7 +422,7 @@ mod access_tests {
          convert_webp=menu.convert_webp convert_avif=menu.convert_avif \
          convert_jxl=menu.convert_jxl convert_tiff=menu.convert_tiff convert_bmp=menu.convert_bmp \
          convert_gif=menu.convert_gif convert_ico=menu.convert_ico convert_qoi=menu.convert_qoi \
-         convert_pdf=menu.convert_pdf \
+         convert_pdf=menu.convert_pdf convert_mp4=menu.convert_mp4 \
          new_window=menu.open_new_window link=menu.go_to_link_target \
          file_location=menu.open_file_location choose_app=menu.open_with_menu \
          choose_other=menu.choose_another_app \

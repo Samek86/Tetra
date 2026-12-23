@@ -43,3 +43,6 @@ allow-wildcard-paths = true
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
+# pito-codecs (video conversion, MIT) is not on crates.io; this one repository, pinned by
+# revision in Cargo.toml, is the only git dependency allowed.
+allow-git = ["https://github.com/gmrdad82/pito-codecs"]

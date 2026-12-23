@@ -1058,6 +1058,18 @@ menu.convert_pdf:
   fr: PDF
   ko: PDF
   th: PDF
+menu.convert_mp4:
+  en: MP4
+  zh-TW: MP4
+  zh-CN: MP4
+  de: MP4
+  es: MP4
+  pt-BR: MP4
+  ja: MP4
+  ru: MP4
+  fr: MP4
+  ko: MP4
+  th: MP4
 menu.copy_to_other_pane:
   en: Copy to other pane
   zh-TW: 複製到另一個窗格
@@ -2427,6 +2439,18 @@ access.convert_pdf:
   fr: D
   ko: D
   th: D
+access.convert_mp4:
+  en: M
+  zh-TW: M
+  zh-CN: M
+  de: M
+  es: M
+  pt-BR: M
+  ja: M
+  ru: M
+  fr: M
+  ko: M
+  th: M
 access.new_window:
   en: E
   zh-TW: E

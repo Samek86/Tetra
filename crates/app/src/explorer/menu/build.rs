@@ -1400,15 +1400,20 @@ impl Explorer {
     }
 }
 
-/// Convert, when every selected item is a picture this build can decode. Extension only: the
-/// menu must not open the file.
+/// Convert, when every selected item is a picture this build can decode, or every one is a
+/// video it can convert. Extension only: the menu must not open the file. Pictures and
+/// videos together get no Convert row: their formats differ.
 fn convert_submenu(targets: &[(PathBuf, bool)]) -> Option<MenuEntry> {
     use super::super::convert::OutFormat;
-    if targets.is_empty()
-        || targets
+    let pictures = !targets.is_empty()
+        && targets
             .iter()
-            .any(|(path, is_dir)| *is_dir || !super::super::convert::is_source(path))
-    {
+            .all(|(path, is_dir)| !*is_dir && super::super::convert::is_source(path));
+    let videos = !targets.is_empty()
+        && targets
+            .iter()
+            .all(|(path, is_dir)| !*is_dir && super::super::convert::is_video_source(path));
+    if !pictures && !videos {
         return None;
     }
     // Each `t!` is written out: Settings › Context menu checks the menu source for these keys.
@@ -1425,6 +1430,7 @@ fn convert_submenu(targets: &[(PathBuf, bool)]) -> Option<MenuEntry> {
             OutFormat::Ico => t!("menu.convert_ico"),
             OutFormat::Qoi => t!("menu.convert_qoi"),
             OutFormat::Pdf => t!("menu.convert_pdf"),
+            OutFormat::Mp4 => t!("menu.convert_mp4"),
         };
         item(
             lab(format.access_name(), text),
@@ -1432,7 +1438,12 @@ fn convert_submenu(targets: &[(PathBuf, bool)]) -> Option<MenuEntry> {
             MenuCommand::Convert(format),
         )
     };
-    let mut children: Vec<MenuEntry> = OutFormat::ALL.into_iter().map(row).collect();
+    let formats: &[OutFormat] = if videos {
+        &OutFormat::VIDEO_ALL
+    } else {
+        &OutFormat::ALL
+    };
+    let mut children: Vec<MenuEntry> = formats.iter().copied().map(row).collect();
     children.push(MenuEntry::Separator);
     children.push(placeholder(t!("menu.convert_shift")));
     decorate(&mut children);
@@ -1443,7 +1454,11 @@ fn convert_submenu(targets: &[(PathBuf, bool)]) -> Option<MenuEntry> {
         access,
         enabled: true,
         icon: None,
-        glyph: Some(Icon::Image),
+        glyph: Some(if videos {
+            Icon::KfGlyphVideos
+        } else {
+            Icon::Image
+        }),
         children,
         shell: false,
         lazy: None,
@@ -1900,5 +1915,35 @@ mod convert_menu_tests {
         assert_eq!(footer.label.as_ref(), t!("menu.convert_shift").as_ref());
         assert!(matches!(children[children.len() - 2], MenuEntry::Separator));
         assert!(remote_menu(vec![menu]).is_empty());
+    }
+
+    #[test]
+    fn videos_offer_mp4_gif_and_webp_and_mixed_selections_do_not() {
+        assert!(convert_submenu(&[file("clip.avi")]).is_none());
+        assert!(convert_submenu(&[file("clip.mp4"), file("photo.png")]).is_none());
+        let menu = convert_submenu(&[file("clip.MP4"), file("movie.mkv")]).expect("videos");
+        let MenuEntry::Submenu {
+            glyph, children, ..
+        } = &menu
+        else {
+            panic!("not a submenu");
+        };
+        assert_eq!(*glyph, Some(Icon::KfGlyphVideos));
+        let commands: Vec<MenuCommand> = children
+            .iter()
+            .filter_map(|entry| match entry {
+                MenuEntry::Item(item) => Some(item.command),
+                MenuEntry::Separator => None,
+                MenuEntry::Submenu { .. } | MenuEntry::Actions(_) => panic!("unexpected row"),
+            })
+            .collect();
+        assert_eq!(
+            commands,
+            OutFormat::VIDEO_ALL
+                .into_iter()
+                .map(MenuCommand::Convert)
+                .chain([MenuCommand::MoreOptions])
+                .collect::<Vec<_>>()
+        );
     }
 }
