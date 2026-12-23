@@ -799,7 +799,6 @@ impl Sidebar {
 
     /// Where the pinned folder `path`'s row slides in from (its offset from where it is laid
     /// out, down), while it slides; `None` for the Recycle Bin's row.
-    #[expect(dead_code, reason = "favorite rows no longer slide in the sidebar")]
     pub(crate) fn list_row_slide_from(&self, path: Option<&Path>) -> Option<f32> {
         let key = path.map_or(PlaceRow::After(0), |p| PlaceRow::Pinned(p.to_path_buf(), 0));
         self.favorite_drag.rows.sliding_from(&key).map(|(_, dy)| dy)
