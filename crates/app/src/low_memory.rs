@@ -33,7 +33,10 @@ pub(crate) fn watch(cx: &mut App) {
         return;
     }
     cx.set_global(Watching);
-    subscribe(cx, crate::droppable::drop_all);
+    subscribe(cx, |cx| {
+        crate::droppable::drop_all(cx, crate::droppable::Reason::MemoryShort);
+    });
+    subscribe(cx, release_minimized_surfaces);
     // One pending signal is as good as many: the subscribers run for all of them.
     let (tx, rx) = flume::bounded::<()>(1);
     arke_platform::memory::on_low_memory(move || {
@@ -45,6 +48,38 @@ pub(crate) fn watch(cx: &mut App) {
         }
     })
     .detach();
+}
+
+/// Each of Tetra's windows that is minimized now gives back the memory its picture on screen takes
+/// (Windows: its swap chain, about 4 bytes per window pixel for each of its buffers, and its depth
+/// buffer), which a minimized window doesn't draw into. Restoring it makes them again at its size
+/// before its first frame, a frame drawn in full. Only when memory is short, never on minimizing:
+/// a restore that has to make them again costs more than one that finds them.
+///
+/// Its thumbnails need nothing here: `droppable::drop_all`, called first, lets go of what each
+/// minimized window's views pinned and of every decoded image no visible window shows, and takes
+/// those images out of every window's GPU atlas (what a visible window shows stays: it would be
+/// decoded again on its next frame). A minimized window draws no frame, so it pins nothing again
+/// until it is restored, when the ones it shows are decoded again from the compressed copies (or
+/// the disk cache).
+fn release_minimized_surfaces(cx: &mut App) {
+    // Behind the images `drop_all` takes out of the windows' atlases, which are deferred the same
+    // way: the flush that gives a swap chain back then destroys their textures too, which nothing
+    // else would do while every window is minimized and none presents.
+    cx.defer(|cx| {
+        let mut released = 0;
+        for window in cx.windows() {
+            let handle = window.update(cx, |_, window, _| crate::shell::window_ref(window));
+            if let Ok(Some(handle)) = handle
+                && crate::platform::sys::release_minimized_surface(handle)
+            {
+                released += 1;
+            }
+        }
+        if released > 0 {
+            log::info!("{released} minimized window(s) gave back their swap chains");
+        }
+    });
 }
 
 /// Marks that [`watch`] has started.

@@ -181,7 +181,10 @@ used. Feedback in [issues](https://github.com/Samek86/Tetra/issues) is welcome.
   version you have in place, also when a security program takes the new version away.
 - Quiet when idle: nothing on screen changing means nothing redrawn, minimized included. Folder sizes,
   indexing and the search service run at low priority in Windows' efficiency mode, and with only the
-  tray icon left Tetra frees its caches. A folder's size is worked out again only after something
+  tray icon left Tetra frees its caches. When Windows runs short of memory, Tetra drops the
+  caches of what is not on screen (what a visible window shows stays) and minimized windows give
+  back their graphics memory until you restore them. A folder's size is worked out again only
+  after something
   inside it changed, and on a hard disk folder sizes and thumbnails read one at a time.
 - File operations show their progress on Tetra's taskbar button, yellow while one waits for your
   answer. One that took more than 10 seconds ends with a Windows notification while you are in
