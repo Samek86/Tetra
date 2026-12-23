@@ -33,9 +33,10 @@ const OPEN_IN_MEMORY_MAX: u64 = 64 * 1024 * 1024;
 /// soon after its row scrolls away, having read at most twice what it had when it was let go,
 /// while a fast line reads big files in big pieces and few round trips (about twenty for a file
 /// a million times the head). No piece size is fixed: the first is the head the caller read
-/// anyway. Each piece is asked of the system in one read, so a share's client splits it into the
-/// requests it sends side by side, as it does a whole file's. Errors without reading when the file
-/// is longer than `max_len` (as [`Fs::read`]). Background thread.
+/// anyway. Each piece is read into room set aside for it, never filled with zeros first, so no
+/// byte of a big file is written twice. For files on the network: a local file is read whole with
+/// [`Fs::read`], in one go. Errors without reading when the file is longer than `max_len` (as
+/// [`Fs::read`]). Background thread.
 pub fn read_rest(
     fs: &dyn Fs,
     path: &Path,
@@ -74,25 +75,35 @@ fn read_rest_of(
             ));
         }
         let start = bytes.len();
-        let end = start + start.max(1).min(len - start);
-        bytes.resize(end, 0);
-        let mut filled = start;
-        while filled < end {
-            match file.read(&mut bytes[filled..end]) {
-                Ok(0) => break,
-                Ok(n) => filled += n,
-                // The system's own interruption: asked again (`keep` is what stops the read).
-                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
-                Err(e) => return Err(e),
-            }
-        }
-        bytes.truncate(filled);
+        let piece = start.max(1).min(len - start);
+        // One read call per piece, into zeroed room: zeroing costs a few milliseconds for a large
+        // file, while reading through `Take::read_to_end` would split each piece into dozens of
+        // small reads that each wait a round trip on a share.
+        bytes.resize(start + piece, 0);
+        let got = read_full(file, &mut bytes[start..])?;
+        bytes.truncate(start + got);
         // Shorter than it said: it was cut short meanwhile.
-        if filled < end {
+        if got < piece {
             break;
         }
     }
     Ok(bytes)
+}
+
+/// Fills `buf` from `file` as far as the file goes: as many read calls as the system needs (one
+/// for a whole piece, almost always), fewer bytes only at the end of the file.
+fn read_full(file: &mut dyn ReadSeek, buf: &mut [u8]) -> io::Result<usize> {
+    use io::Read as _;
+    let mut filled = 0;
+    while filled < buf.len() {
+        match file.read(&mut buf[filled..]) {
+            Ok(0) => break,
+            Ok(n) => filled += n,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(filled)
 }
 
 /// Watch event handler; called on the watcher's background thread.
