@@ -671,6 +671,7 @@ pub(crate) fn prepare_gpu() {
 
 /// Memory is short: `window`, if minimized, gives back what its swap chain holds, and makes it
 /// again when restored. Whether it gave it back now. UI thread.
+#[expect(dead_code, reason = "called by the low-memory watcher (part1)")]
 pub(crate) fn release_minimized_surface(window: WindowRef) -> bool {
     gpui_windows::release_minimized_surface(window.raw())
 }

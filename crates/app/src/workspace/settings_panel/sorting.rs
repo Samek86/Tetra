@@ -447,15 +447,15 @@ fn column_toggles(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
                     aim(&over, Some((col, after)), cx);
                 }
             });
-        let mover = |to: crate::key_reorder::KeyMove| {
+        let apply_move = |to: crate::key_reorder::KeyMove| {
             let weak = weak.clone();
             move |cx: &mut App| move_by_key(&weak, col, to, cx)
         };
         let (earlier, later, first, last) = (
-            mover(crate::key_reorder::KeyMove::Earlier),
-            mover(crate::key_reorder::KeyMove::Later),
-            mover(crate::key_reorder::KeyMove::First),
-            mover(crate::key_reorder::KeyMove::Last),
+            apply_move(crate::key_reorder::KeyMove::Earlier),
+            apply_move(crate::key_reorder::KeyMove::Later),
+            apply_move(crate::key_reorder::KeyMove::First),
+            apply_move(crate::key_reorder::KeyMove::Last),
         );
         el.on_action(move |_: &crate::key_reorder::MoveEarlier, _, cx| earlier(cx))
             .on_action(move |_: &crate::key_reorder::MoveLater, _, cx| later(cx))
@@ -502,7 +502,7 @@ fn column_order(cx: &mut App) -> [Col; Col::MOVABLE.len()] {
 /// Saves `order`, which the details header follows at once.
 fn save_order(order: [Col; Col::MOVABLE.len()], cx: &mut App) {
     set(cx, move |st| {
-        st.column_order = crate::prefs::order_keys(&order)
+        st.column_order = crate::prefs::order_keys(&order);
     });
 }
 

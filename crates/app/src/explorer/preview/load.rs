@@ -1158,7 +1158,14 @@ impl PreviewPane {
                     PreviewData::Markdown(doc) => doc.local_images(),
                     _ => Vec::new(),
                 };
+                let unseen = matches!(data, PreviewData::Nothing);
                 let _ = tx.send(AppEvent::Preview { generation, data });
+                if unseen && let Some(details) = unseen_size(fs.as_ref(), &path, &target) {
+                    let _ = tx.send(AppEvent::PreviewMedia {
+                        generation,
+                        details,
+                    });
+                }
                 if !pictures.is_empty()
                     && let Some(dir) = path.parent()
                 {

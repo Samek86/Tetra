@@ -980,6 +980,7 @@ impl Sidebar {
 
     /// The pinned list: pinned folders and files. None with Favorites hidden (#323), as in the
     /// full sidebar. The Recycle Bin and the Shelf are sections of their own (#1026).
+    #[expect(clippy::too_many_lines, reason = "the pinned list, drawn in one place")]
     fn rail_pins(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         // Named first, with the settings borrowed rather than the names copied on every frame:
         // drawing the buttons needs `cx` to itself.

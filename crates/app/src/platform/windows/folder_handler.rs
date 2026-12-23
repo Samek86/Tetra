@@ -590,22 +590,6 @@ mod tests {
             .map(|(_, _, text)| text.as_str())
     }
 
-    /// A folder verb has an empty `DelegateExecute`.
-    fn empty_delegate(state: &[(String, String, String)]) -> bool {
-        VERBS
-            .iter()
-            .any(|verb| value(state, verb, "delegateexecute") == Some(""))
-    }
-
-    /// A folder verb has a command without Arke's class id as its `DelegateExecute`.
-    fn command_without_arkes_delegate(state: &[(String, String, String)]) -> bool {
-        VERBS.iter().any(|verb| {
-            value(state, verb, "").is_some()
-                && value(state, verb, "delegateexecute")
-                    .is_none_or(|id| !id.eq_ignore_ascii_case(folder_handler::ARKE_CLSID))
-        })
-    }
-
     /// A folder verb has a command with a missing or empty `DelegateExecute`.
     fn command_without_a_delegate(state: &[(String, String, String)]) -> bool {
         VERBS.iter().any(|verb| {
