@@ -571,6 +571,29 @@ impl Explorer {
             .collect()
     }
 
+    /// The parent column beside `current`: the folder's rows, or what it has to say instead (that
+    /// it is empty, or that nothing matches). Tetra's column view is that parent, the current
+    /// folder and the preview — one level, not a sideways strip of every folder above.
+    pub(super) fn render_strip(&self, current: AnyElement, cx: &mut Context<Self>) -> AnyElement {
+        div()
+            .relative()
+            .flex()
+            .flex_1()
+            .min_h_0()
+            .child(self.render_parent_column(cx))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .pt(theme::s_4())
+                    .child(current),
+            )
+            .child(self.render_parent_divider(cx))
+            .into_any_element()
+    }
+
     /// Left column of the column view.
     pub(super) fn render_parent_column(&self, cx: &mut Context<Self>) -> AnyElement {
         let column = div()

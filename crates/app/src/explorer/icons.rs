@@ -31,7 +31,7 @@ const PIXELS_PER_STEP: f32 = 48.;
 
 /// Scale change of a touchpad pinch (the sum of its `PinchEvent::delta`s, 0.2 is 20 %) that
 /// counts as one wheel notch: doubling the spread of the fingers is about three steps.
-const PINCH_PER_STEP: f32 = 0.2;
+pub(crate) const PINCH_PER_STEP: f32 = 0.2;
 
 /// How many wheel notches a scroll event is worth when zooming. A pointer wheel's `Lines` are
 /// the wheel's notches times the system's "lines per notch" (three by default, more when the user

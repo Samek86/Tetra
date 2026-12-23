@@ -761,15 +761,53 @@ fn drawn_now(
     owned
         .iter()
         .filter(|(key, owner)| {
-            if owner.starts_with(COMMAND_OWNER) {
-                types.get(owner).is_some_and(|t| kind_matches(t, kind))
-                    && !seen_for(seen, key, &not_here(kind))
-            } else {
-                seen_for(seen, key, kind)
-            }
+            let packaged = owner.starts_with(COMMAND_OWNER);
+            (!packaged || types.get(owner).is_some_and(|t| kind_matches(t, kind)))
+                && was_there(seen, key, packaged, kind)
         })
         .map(|(key, _)| key.clone())
         .collect()
+}
+
+/// Of the pinned commands `owned` (pin key, owner), the ones to draw ahead of their sources, of
+/// which `wanted` are here, for items of `kind`: a packaged command (its app registered it for
+/// this kind of item) unless it was missing there last time, and an extension's or a registry
+/// command where it showed for this kind of item last time. Neither of those is sure to show from
+/// being listed: an extension decides for itself, and Windows leaves a registry command out where
+/// it doesn't apply ("Run as administrator" listed for a zip, #325). Drawn ahead there, the row
+/// came a moment after the menu and went again, on every menu.
+fn with_source(
+    owned: &[(String, String)],
+    wanted: &[MenuHandler],
+    seen: &std::collections::BTreeMap<String, Vec<String>>,
+    kind: Option<&str>,
+) -> Vec<String> {
+    owned
+        .iter()
+        .filter(|(key, owner)| {
+            wanted.iter().any(|handler| {
+                let packaged = handler.kind == HandlerKind::Command;
+                handler.owner().eq_ignore_ascii_case(owner)
+                    && kind.map_or(packaged, |kind| was_there(seen, key, packaged, kind))
+            })
+        })
+        .map(|(key, _)| key.clone())
+        .collect()
+}
+
+/// Whether pinned command `key` is expected for items of `kind` by what was `seen` last time: a
+/// `packaged` app's unless it was missing, any other only if it showed.
+fn was_there(
+    seen: &std::collections::BTreeMap<String, Vec<String>>,
+    key: &str,
+    packaged: bool,
+    kind: &str,
+) -> bool {
+    if packaged {
+        !seen_for(seen, key, &not_here(kind))
+    } else {
+        seen_for(seen, key, kind)
+    }
 }
 
 /// Whether pinned command `key` showed for items of `kind` last time.

@@ -585,12 +585,15 @@ fn unseen_size(
 
 /// Whether an image preview's size is the file's own, to show as its dimensions: not for the
 /// picture that stands for a video, an audio file or a design file, nor for a drawing (SVG), which
-/// has no pixel size of its own.
+/// has no pixel size of its own, nor for one only Windows decodes, whose picture is the size of
+/// the preview (JPEG XL's is given the file's, [`shell_picture`]).
 pub(super) fn shows_pixel_size(path: &Path, entry: &Entry) -> bool {
+    let ext = entry.extension();
     !matches!(known_kind(path, entry), FileKind::Video | FileKind::Audio)
-        && entry.extension() != "svg"
-        && !arke_core::filetype::is_shell_image_extension(entry.extension())
-        && arke_core::filetype::design_file(entry.extension()).is_none()
+        && ext != "svg"
+        && (!arke_core::filetype::is_shell_image_extension(ext)
+            || arke_core::filetype::is_jxl_extension(ext))
+        && arke_core::filetype::design_file(ext).is_none()
 }
 
 /// Media details already read, per file as listed (path, modified, size): moving back to a video
@@ -891,7 +894,7 @@ fn note_undecoded(path: &Path, size: u64, error: &arke_core::thumbs::DecodeError
     }
 }
 
-/// Whether Windows is asked for the picture of an image Arke couldn't decode: a file on this
+/// Whether Windows is asked for the picture of an image Tetra couldn't decode: a file on this
 /// disk (not a server, and not a cloud placeholder, which making it would download) of a size
 /// Windows is asked about for a thumbnail.
 fn windows_may_try(path: &Path, entry: &Entry) -> bool {
@@ -899,6 +902,17 @@ fn windows_may_try(path: &Path, entry: &Entry) -> bool {
         && !entry.is_cloud_placeholder()
         && entry.size > 0
         && entry.size <= arke_core::filetype::MAX_OVERSIZED_SOURCE
+}
+
+/// The picture Windows makes ([`shell_picture`]) of a file Tetra has none of itself, for a file on
+/// this disk (not a server, and not a cloud placeholder, which making it would download) of a
+/// size Windows is asked about for a thumbnail. Nothing for any other, or without a provider.
+fn windows_picture(fs: &dyn Fs, shell: &dyn Shell, path: &Path, entry: &Entry) -> PreviewData {
+    if windows_may_try(path, entry) {
+        shell_picture(fs, shell, path, entry)
+    } else {
+        PreviewData::Nothing
+    }
 }
 
 /// Cases of [`note_decoding`] already logged in this run.
