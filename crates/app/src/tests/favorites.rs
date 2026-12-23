@@ -1316,3 +1316,25 @@ fn dropping_on_a_tree_folder_row_follows_the_same_policy(cx: &mut TestAppContext
     let paths: Vec<&str> = tree.iter().map(|node| node.path.as_str()).collect();
     assert_eq!(paths, [r"C:\w\b", r"C:\w\a"], "before it at the top edge");
 }
+
+/// A window on `C:\w`, whose folders `a` to `d` and [`LONG`] can be favorites, and the shell that
+/// would run any file operation.
+fn window_and_shell(
+    cx: &mut TestAppContext,
+
+/// Drags what was picked up out over the content and lets go there: it shows it would be removed
+/// first.
+fn drop_outside(cx: &mut VisualTestContext) {
+    assert!(
+        !drawn(cx, "pin-remove-cue"),
+        "over the sidebar: nothing yet"
+    );
+    let out = over_the_content();
+    cx.simulate_mouse_move(out, Some(MouseButton::Left), Modifiers::none());
+    refresh(cx);
+    assert!(drawn(cx, "pin-remove-cue"), "outside: it shows it would go");
+    cx.simulate_mouse_up(out, MouseButton::Left, Modifiers::none());
+    cx.run_until_parked();
+    refresh(cx);
+    cx.update(|_, cx| assert!(!cx.has_active_drag()));
+}

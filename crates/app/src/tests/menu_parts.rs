@@ -1470,3 +1470,56 @@ fn more_options_explains_its_pins_once(cx: &mut TestAppContext) {
     let items = more_options_rows(cx);
     assert!(!items.contains(&hint), "{items:?}");
 }
+
+/// Whether the row `label` of the open menu can be picked, or `None` when there is no such row.
+fn pickable(view: &Entity<Explorer>, cx: &mut VisualTestContext, label: &str) -> Option<bool> {
+    let rows = expanded_more_options::rows(view, cx);
+    rows.iter().find(|(l, _)| l == label).map(|(_, can)| *can)
+}
+
+/// Pins commands (pin key, owner) that showed for a text file before, each from a source that is
+/// known.
+pub(super) fn pin_known(cx: &mut VisualTestContext, pins: &[(&str, &str)]) {
+    let pins: Vec<(String, String)> = pins
+        .iter()
+        .map(|(key, owner)| ((*key).to_owned(), (*owner).to_owned()))
+        .collect();
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| {
+                    for (key, owner) in pins {
+                        let kinds = vec![".txt".to_owned()];
+                        if owner.starts_with("command:") {
+                            st.menu_pin_types.insert(owner.clone(), kinds);
+                        } else {
+                            st.menu_pin_seen.insert(key.clone(), kinds);
+                        }
+                        st.menu_pinned.push(key.clone());
+                        st.menu_pin_owners.insert(key, owner);
+                    }
+                },
+                cx,
+            );
+        });
+    });
+    cx.run_until_parked();
+}
+
+/// [`shell_with_commands`] with none of the pinned commands offered any more: their sources are
+/// there and add nothing.
+fn shell_offering_none() -> Arc<FakeShell> {
+    let shell = shell_with_commands();
+    shell.extra_menu.lock().clear();
+    offer(&shell, |_| Vec::new());
+    shell
+}
+
+/// Holds back the whole Windows menu, and the sources read on their own.
+fn hold_both(shell: &FakeShell) -> (flume::Sender<()>, flume::Sender<()>) {
+    let (whole, whole_gate) = flume::unbounded();
+    let (parts, parts_gate) = flume::unbounded();
+    *shell.menu_gate.lock() = Some(whole_gate);
+    *shell.part_gate.lock() = Some(parts_gate);
+    (whole, parts)
+}
