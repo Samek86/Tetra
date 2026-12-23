@@ -2308,6 +2308,162 @@ compress.failed:
   fr: 'Impossible de compresser %{name} : %{error}'
   ko: '%{name}을(를) 압축할 수 없습니다: %{error}'
   th: 'บีบอัด %{name} ไม่สำเร็จ: %{error}'
+convert.quality:
+  en: Quality (1–100)
+  zh-TW: 品質（1–100）
+  zh-CN: 质量（1–100）
+  de: Qualität (1–100)
+  es: Calidad (1–100)
+  pt-BR: Qualidade (1–100)
+  ja: 品質（1–100）
+  ru: Качество (1–100)
+  fr: Qualité (1–100)
+  ko: 품질(1–100)
+  th: คุณภาพ (1–100)
+convert.scale:
+  en: Scale (%)
+  zh-TW: 縮放（%）
+  zh-CN: 缩放（%）
+  de: Skalierung (%)
+  es: Escala (%)
+  pt-BR: Escala (%)
+  ja: 拡大率（%）
+  ru: Масштаб (%)
+  fr: Échelle (%)
+  ko: 배율(%)
+  th: ขนาด (%)
+convert.bad_number:
+  en: Enter a whole number
+  zh-TW: 請輸入整數
+  zh-CN: 请输入整数
+  de: Geben Sie eine ganze Zahl ein
+  es: Escriba un número entero
+  pt-BR: Digite um número inteiro
+  ja: 整数を入力してください
+  ru: Введите целое число
+  fr: Saisissez un nombre entier
+  ko: 정수를 입력하세요
+  th: ป้อนจำนวนเต็ม
+convert.done_one:
+  en: Converted 1 image
+  zh-TW: 已轉換 %{count} 張圖片
+  zh-CN: 已转换 %{count} 张图片
+  de: 1 Bild konvertiert
+  es: 1 imagen convertida
+  pt-BR: 1 imagem convertida
+  ja: 画像を 1 個変換しました
+  ru: Конвертировано 1 изображение
+  fr: 1 image convertie
+  ko: 이미지 1개를 변환했습니다
+  th: แปลงรูปภาพ 1 รูปแล้ว
+convert.done_other:
+  en: Converted %{count} images
+  zh-TW: 已轉換 %{count} 張圖片
+  zh-CN: 已转换 %{count} 张图片
+  de: '%{count} Bilder konvertiert'
+  es: '%{count} imágenes convertidas'
+  pt-BR: '%{count} imagens convertidas'
+  ja: '%{count} 個の画像を変換しました'
+  ru: 'Изображений конвертировано: %{count}'
+  fr: '%{count} images converties'
+  ko: 이미지 %{count}개를 변환했습니다
+  th: แปลงรูปภาพ %{count} รูปแล้ว
+convert.partial_one:
+  en: 'Converted 1 image; %{errors} failed'
+  zh-TW: 已轉換 %{count} 張圖片，%{errors} 張失敗
+  zh-CN: 已转换 %{count} 张图片，%{errors} 张失败
+  de: '1 Bild konvertiert; %{errors} fehlgeschlagen'
+  es: '1 imagen convertida; %{errors} con error'
+  pt-BR: '1 imagem convertida; %{errors} falharam'
+  ja: 画像を 1 個変換しました。%{errors} 個は失敗しました
+  ru: 'Конвертировано 1 изображение; ошибок: %{errors}'
+  fr: '1 image convertie ; %{errors} en échec'
+  ko: 이미지 1개를 변환했습니다. %{errors}개는 실패했습니다
+  th: แปลงรูปภาพ 1 รูปแล้ว %{errors} รูปไม่สำเร็จ
+convert.partial_other:
+  en: 'Converted %{count} images; %{errors} failed'
+  zh-TW: 已轉換 %{count} 張圖片，%{errors} 張失敗
+  zh-CN: 已转换 %{count} 张图片，%{errors} 张失败
+  de: '%{count} Bilder konvertiert; %{errors} fehlgeschlagen'
+  es: '%{count} imágenes convertidas; %{errors} con error'
+  pt-BR: '%{count} imagens convertidas; %{errors} falharam'
+  ja: '%{count} 個の画像を変換しました。%{errors} 個は失敗しました'
+  ru: 'Изображений конвертировано: %{count}; ошибок: %{errors}'
+  fr: '%{count} images converties ; %{errors} en échec'
+  ko: 이미지 %{count}개를 변환했습니다. %{errors}개는 실패했습니다
+  th: แปลงรูปภาพ %{count} รูปแล้ว %{errors} รูปไม่สำเร็จ
+convert.failed_one:
+  en: 'Couldn''t convert 1 image: %{error}'
+  zh-TW: 無法轉換 %{count} 張圖片：%{error}
+  zh-CN: 无法转换 %{count} 张图片：%{error}
+  de: '1 Bild konnte nicht konvertiert werden: %{error}'
+  es: 'No se pudo convertir 1 imagen: %{error}'
+  pt-BR: 'Não foi possível converter 1 imagem: %{error}'
+  ja: '画像を 1 個変換できませんでした: %{error}'
+  ru: 'Не удалось конвертировать 1 изображение: %{error}'
+  fr: 'Impossible de convertir 1 image : %{error}'
+  ko: '이미지 1개를 변환할 수 없습니다: %{error}'
+  th: 'แปลงรูปภาพ 1 รูปไม่สำเร็จ: %{error}'
+convert.failed_other:
+  en: 'Couldn''t convert %{count} images: %{error}'
+  zh-TW: 無法轉換 %{count} 張圖片：%{error}
+  zh-CN: 无法转换 %{count} 张图片：%{error}
+  de: '%{count} Bilder konnten nicht konvertiert werden: %{error}'
+  es: 'No se pudieron convertir %{count} imágenes: %{error}'
+  pt-BR: 'Não foi possível converter %{count} imagens: %{error}'
+  ja: '%{count} 個の画像を変換できませんでした: %{error}'
+  ru: 'Не удалось конвертировать изображения (%{count}): %{error}'
+  fr: 'Impossible de convertir %{count} images : %{error}'
+  ko: '이미지 %{count}개를 변환할 수 없습니다: %{error}'
+  th: 'แปลงรูปภาพ %{count} รูปไม่สำเร็จ: %{error}'
+convert.err_read:
+  en: 'Couldn''t read %{name}'
+  zh-TW: 無法讀取 %{name}
+  zh-CN: 无法读取 %{name}
+  de: '%{name} konnte nicht gelesen werden'
+  es: 'No se pudo leer %{name}'
+  pt-BR: 'Não foi possível ler %{name}'
+  ja: '%{name} を読み取れませんでした'
+  ru: 'Не удалось прочитать %{name}'
+  fr: 'Impossible de lire %{name}'
+  ko: '%{name}을(를) 읽을 수 없습니다'
+  th: อ่าน %{name} ไม่ได้
+convert.err_large:
+  en: '%{name} is too large'
+  zh-TW: '%{name} 太大'
+  zh-CN: '%{name} 太大'
+  de: '%{name} ist zu groß'
+  es: '%{name} es demasiado grande'
+  pt-BR: '%{name} é grande demais'
+  ja: '%{name} が大きすぎます'
+  ru: '%{name} слишком велик'
+  fr: '%{name} est trop volumineux'
+  ko: '%{name}이(가) 너무 큽니다'
+  th: '%{name} ใหญ่เกินไป'
+convert.err_save:
+  en: 'Couldn''t save %{name}'
+  zh-TW: 無法儲存 %{name}
+  zh-CN: 无法保存 %{name}
+  de: '%{name} konnte nicht gespeichert werden'
+  es: 'No se pudo guardar %{name}'
+  pt-BR: 'Não foi possível salvar %{name}'
+  ja: '%{name} を保存できませんでした'
+  ru: 'Не удалось сохранить %{name}'
+  fr: "Impossible d'enregistrer %{name}"
+  ko: '%{name}을(를) 저장할 수 없습니다'
+  th: บันทึก %{name} ไม่ได้
+convert.err_encode:
+  en: 'Couldn''t convert %{name}'
+  zh-TW: 無法轉換 %{name}
+  zh-CN: 无法转换 %{name}
+  de: '%{name} konnte nicht konvertiert werden'
+  es: 'No se pudo convertir %{name}'
+  pt-BR: 'Não foi possível converter %{name}'
+  ja: '%{name} を変換できませんでした'
+  ru: 'Не удалось конвертировать %{name}'
+  fr: 'Impossible de convertir %{name}'
+  ko: '%{name}을(를) 변환할 수 없습니다'
+  th: แปลง %{name} ไม่สำเร็จ
 op.extract:
   en: Extract
   zh-TW: 解壓縮

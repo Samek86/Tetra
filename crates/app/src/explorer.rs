@@ -36,6 +36,8 @@ mod compare;
 mod confirm;
 mod conflict_dialog;
 mod conflicts;
+mod convert;
+mod convert_dialog;
 mod copying;
 #[cfg(debug_assertions)]
 mod debug_open;
@@ -398,6 +400,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
     confirm::bind_keys(cx);
     excel::bind_keys(cx);
     tag_dialog::bind_keys(cx);
+    convert_dialog::bind_keys(cx);
     conflict_dialog::bind_keys(cx);
     menu::bind_keys(cx);
 }
@@ -503,6 +506,8 @@ pub(crate) enum AppEvent {
     ShellCommandDone,
     /// Status bar message (Ok) or error (Err), already as display text.
     Notice(Result<String, String>),
+    /// Pictures were converted beside the originals: list the folder again.
+    ImagesConverted,
     /// A tidy of the selected workbooks finished (`excel/apply.rs`).
     ExcelTidyDone(crate::excel::TidyReport),
     /// Items made by something other than a file operation (its name's locale key), recorded for
@@ -1284,6 +1289,8 @@ pub(crate) struct Explorer {
     pub(crate) excel_tidy: Option<excel::ExcelTidy>,
     /// New tag, open until Create or Cancel (`tag_dialog.rs` keeps it).
     pub(crate) tag_dialog: Option<tag_dialog::NewTag>,
+    /// Quality and scale for Convert, open until Convert or Cancel (`convert_dialog.rs`).
+    pub(crate) convert_dialog: Option<convert_dialog::ConvertDialog>,
     /// Chips for the folder on screen, copied from the tag store before the rows paint.
     tag_snap: std::sync::Arc<crate::tags::Snap>,
     tag_folder: String,
@@ -1695,6 +1702,7 @@ impl Explorer {
             confirm_dialog: confirm::ConfirmDialog::new(),
             excel_tidy: None,
             tag_dialog: None,
+            convert_dialog: None,
             tag_snap: std::sync::Arc::new(crate::tags::Snap::default()),
             tag_folder: String::new(),
             tag_here: std::sync::Arc::new(std::collections::HashMap::new()),

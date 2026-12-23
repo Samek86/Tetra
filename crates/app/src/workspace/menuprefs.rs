@@ -332,6 +332,13 @@ pub(crate) const MENU_PREFS: &[MenuPref] = &[
         note: None,
     },
     MenuPref {
+        key: "convert",
+        switch_id: Some("menu-pref-convert"),
+        icon: Icon::Image,
+        label: &["menu.convert"],
+        note: Some("menupref.images"),
+    },
+    MenuPref {
         key: "new_window",
         switch_id: Some("menu-pref-new_window"),
         icon: Icon::External,

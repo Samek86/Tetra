@@ -363,6 +363,7 @@ dependencies = [
  "gpui-pre-platform",
  "gpui-pre-windows",
  "image",
+ "jxlite",
  "log",
  "minisign",
  "minisign-verify",
@@ -4254,6 +4255,7 @@ dependencies = [
  "qoi",
  "ravif",
  "rayon",
+ "rgb",
  "tiff",
  "zune-core",
  "zune-jpeg",
@@ -4547,6 +4549,12 @@ dependencies = [
  "futures-util",
  "wasm-bindgen",
 ]
+
+[[package]]
+name = "jxlite"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "10f5840fbc3cbe128e3d8790cc45812caf435b56727dc9d42983fe69499ced9b"
 
 [[package]]
 name = "keccak"

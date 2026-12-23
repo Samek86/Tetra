@@ -20,6 +20,15 @@ use crate::explorer::{AppEvent, Explorer, ExplorerEvent, Refresh, ViewDetails, s
 use crate::settings::SettingsStore;
 use crate::shell::SHARE_VERB;
 
+/// Files only: a folder in the selection is not a picture.
+fn file_paths(targets: &[(PathBuf, bool)]) -> Vec<PathBuf> {
+    targets
+        .iter()
+        .filter(|(_, is_dir)| !is_dir)
+        .map(|(path, _)| path.clone())
+        .collect()
+}
+
 impl Explorer {
     #[expect(
         clippy::too_many_lines,
@@ -217,6 +226,16 @@ impl Explorer {
             C::OpenTerminalAdmin => self.open_terminal_admin(&targets),
             C::Compress => self.start_compress(&targets, cx),
             C::MoveToNewFolder => self.move_into_new_folder(cx),
+            C::Convert(format) => {
+                let paths = file_paths(&targets);
+                self.start_convert(paths, format, crate::explorer::convert::Options::default());
+            }
+            C::ConvertOptions(format) => {
+                let paths = file_paths(&targets);
+                if !paths.is_empty() {
+                    self.open_convert(paths, format, window, cx);
+                }
+            }
             C::CopyToPeer | C::MoveToPeer => self.transfer_to_peer(command == C::MoveToPeer, cx),
             C::OpenInNewWindow => {
                 // Several folders: as many windows as "Open in new tab" opens tabs. With one

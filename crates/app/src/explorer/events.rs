@@ -236,6 +236,7 @@ impl Explorer {
                 self.error = Some(msg);
                 cx.notify();
             }
+            AppEvent::ImagesConverted => self.reload(cx),
             AppEvent::ExcelTidyDone(report) => self.finish_excel_tidy(report, cx),
             AppEvent::ExtractProgress { job, progress } => {
                 self.handle_extract_progress(job, progress, cx);

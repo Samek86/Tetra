@@ -416,20 +416,31 @@ impl Explorer {
     /// a tag, or there are no tags): the menu stays as it is.
     #[cfg(debug_assertions)]
     pub(in crate::explorer) fn debug_expand_tags(&mut self, cx: &mut Context<Self>) -> bool {
+        self.debug_expand_submenu("tags", cx)
+    }
+
+    /// Debug builds: open the Convert submenu of the menu already showing.
+    #[cfg(debug_assertions)]
+    pub(in crate::explorer) fn debug_expand_convert(&mut self, cx: &mut Context<Self>) -> bool {
+        self.debug_expand_submenu("convert", cx)
+    }
+
+    #[cfg(debug_assertions)]
+    fn debug_expand_submenu(&mut self, want: &'static str, cx: &mut Context<Self>) -> bool {
         let ix = self.context_menu.open.as_ref().and_then(|menu| {
             menu.entries.iter().position(|entry| {
                 matches!(
                     entry,
                     MenuEntry::Submenu {
-                        key: Some("tags"),
+                        key: Some(key),
                         enabled: true,
                         ..
-                    }
+                    } if *key == want
                 )
             })
         });
         let Some(ix) = ix else {
-            log::info!("debug open: no tags submenu (nothing to tag, or no tags)");
+            log::info!("debug open: no {want} submenu");
             return false;
         };
         self.a11y_toggle_submenu(0, ix, cx);

@@ -1004,6 +1004,13 @@ impl Explorer {
                 C::MoveToNewFolder,
             ));
         }
+        // Search results span folders; each picture is still written beside its own source.
+        if let Some(submenu) = convert_submenu(targets) {
+            if self.search.mode {
+                entries.push(MenuEntry::Separator);
+            }
+            entries.push(submenu);
+        }
         // Split view: Alt+C / Alt+M are hard to find from the keyboard alone.
         if self.pane.peer.is_some() {
             entries.push(MenuEntry::Separator);
@@ -1393,6 +1400,58 @@ impl Explorer {
     }
 }
 
+/// Convert, when every selected item is a picture this build can decode. Extension only: the
+/// menu must not open the file.
+fn convert_submenu(targets: &[(PathBuf, bool)]) -> Option<MenuEntry> {
+    use super::super::convert::OutFormat;
+    if targets.is_empty()
+        || targets
+            .iter()
+            .any(|(path, is_dir)| *is_dir || !super::super::convert::is_source(path))
+    {
+        return None;
+    }
+    // Each `t!` is written out: Settings › Context menu checks the menu source for these keys.
+    let row = |format: OutFormat| {
+        let text = match format {
+            OutFormat::Jpeg => t!("menu.convert_jpeg"),
+            OutFormat::Png => t!("menu.convert_png"),
+            OutFormat::Webp => t!("menu.convert_webp"),
+            OutFormat::Avif => t!("menu.convert_avif"),
+            OutFormat::JpegXl => t!("menu.convert_jxl"),
+            OutFormat::Tiff => t!("menu.convert_tiff"),
+            OutFormat::Bmp => t!("menu.convert_bmp"),
+            OutFormat::Gif => t!("menu.convert_gif"),
+            OutFormat::Ico => t!("menu.convert_ico"),
+            OutFormat::Qoi => t!("menu.convert_qoi"),
+            OutFormat::Pdf => t!("menu.convert_pdf"),
+        };
+        item(
+            lab(format.access_name(), text),
+            None,
+            MenuCommand::Convert(format),
+        )
+    };
+    let mut children: Vec<MenuEntry> = OutFormat::ALL.into_iter().map(row).collect();
+    children.push(MenuEntry::Separator);
+    children.push(placeholder(t!("menu.convert_shift")));
+    decorate(&mut children);
+    let label = t!("menu.convert");
+    let access = own_access("convert", &label, None);
+    Some(MenuEntry::Submenu {
+        label: label.into(),
+        access,
+        enabled: true,
+        icon: None,
+        glyph: Some(Icon::Image),
+        children,
+        shell: false,
+        lazy: None,
+        key: Some("convert"),
+        pin: None,
+    })
+}
+
 /// Which "Context menu" setting toggles this entry (`workspace/menuprefs.rs`). Basic entries have
 /// none and can't be hidden.
 fn pref_key(entry: &MenuEntry) -> Option<&'static str> {
@@ -1460,6 +1519,8 @@ const fn local_only(command: &MenuCommand) -> bool {
             | C::ExcelReadOnly
             | C::ExcelTidy
             | C::Compress
+            | C::Convert(_)
+            | C::ConvertOptions(_)
             | C::ExtractToFolder
             | C::ExtractHere
             | C::SetBackground
@@ -1544,6 +1605,16 @@ fn menu_without(entries: Vec<MenuEntry>, left_out: fn(&MenuCommand) -> bool) -> 
                     if left_out(&MenuCommand::ChooseApp) {
                         return None;
                     }
+                }
+                // The disabled hint is not a convert command; drop the whole submenu with it.
+                MenuEntry::Submenu {
+                    key: Some("convert"),
+                    ..
+                } if left_out(&MenuCommand::Convert(
+                    super::super::convert::OutFormat::Jpeg,
+                )) =>
+                {
+                    return None;
                 }
                 MenuEntry::Submenu { children, .. } => {
                     *children = menu_without(std::mem::take(children), left_out);
@@ -1765,5 +1836,69 @@ mod menu_name_tests {
         let short = menu_name(&emoji);
         assert!(short.starts_with(family), "{short}");
         assert!(short.ends_with(&format!("x{family}.zip")), "{short}");
+    }
+}
+
+#[cfg(test)]
+mod convert_menu_tests {
+    use std::path::PathBuf;
+
+    use rust_i18n::t;
+
+    use super::super::{MenuCommand, MenuEntry};
+    use super::{convert_submenu, remote_menu};
+    use crate::assets::Icon;
+    use crate::explorer::convert::OutFormat;
+
+    fn file(name: &str) -> (PathBuf, bool) {
+        (PathBuf::from(name), false)
+    }
+
+    #[test]
+    fn pictures_offer_convert_and_other_files_do_not() {
+        assert!(convert_submenu(&[]).is_none());
+        assert!(convert_submenu(&[file("notes.txt")]).is_none());
+        assert!(convert_submenu(&[(PathBuf::from("photo.png"), true)]).is_none());
+        assert!(convert_submenu(&[file("photo.png"), file("notes.txt")]).is_none());
+        assert!(convert_submenu(&[file("photo.avif")]).is_none());
+        assert!(convert_submenu(&[file("photo.jxl")]).is_none());
+
+        let menu = convert_submenu(&[file("Photo.PNG"), file("scan.tiff")]).expect("pictures");
+        let MenuEntry::Submenu {
+            key,
+            label,
+            glyph,
+            children,
+            ..
+        } = &menu
+        else {
+            panic!("not a submenu");
+        };
+        assert_eq!(*key, Some("convert"));
+        assert_eq!(label.as_ref(), t!("menu.convert").as_ref());
+        assert_eq!(*glyph, Some(Icon::Image));
+        let commands: Vec<MenuCommand> = children
+            .iter()
+            .filter_map(|entry| match entry {
+                MenuEntry::Item(item) => Some(item.command),
+                MenuEntry::Separator => None,
+                MenuEntry::Submenu { .. } | MenuEntry::Actions(_) => panic!("unexpected row"),
+            })
+            .collect();
+        assert_eq!(
+            commands,
+            OutFormat::ALL
+                .into_iter()
+                .map(MenuCommand::Convert)
+                .chain([MenuCommand::MoreOptions])
+                .collect::<Vec<_>>()
+        );
+        let MenuEntry::Item(footer) = children.last().expect("footer") else {
+            panic!("footer");
+        };
+        assert!(!footer.enabled);
+        assert_eq!(footer.label.as_ref(), t!("menu.convert_shift").as_ref());
+        assert!(matches!(children[children.len() - 2], MenuEntry::Separator));
+        assert!(remote_menu(vec![menu]).is_empty());
     }
 }

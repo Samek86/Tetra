@@ -194,6 +194,7 @@ pub(super) fn add_rows(entries: &mut Vec<MenuEntry>, added: Vec<MenuEntry>) {
 pub(super) const fn click_command(command: MenuCommand, shift: bool) -> MenuCommand {
     match command {
         MenuCommand::Delete if shift => MenuCommand::DeleteForever,
+        MenuCommand::Convert(format) if shift => MenuCommand::ConvertOptions(format),
         other => other,
     }
 }
@@ -285,12 +286,12 @@ mod access_tests {
         ),
         (
             "file_image",
-            "open compress move_new choose_app fav_file_add shelf batch_rename tags copy_path reveal \
+            "open compress move_new convert choose_app fav_file_add shelf batch_rename tags copy_path reveal \
          props more cut copy rename delete set_bg copy_rel link keep free",
         ),
         (
             "file_image_rm",
-            "open compress move_new choose_app fav_file_remove shelf batch_rename tags copy_path \
+            "open compress move_new convert choose_app fav_file_remove shelf batch_rename tags copy_path \
          reveal props more cut copy rename delete set_bg copy_rel link keep free",
         ),
         (
@@ -325,6 +326,11 @@ mod access_tests {
         ("new_in", "new_file_in new_folder_in"),
         ("sort_sub", "asc desc"),
         ("tags_sub", "tags_new tags_clear"),
+        (
+            "convert_sub",
+            "convert_jpeg convert_png convert_webp convert_avif convert_jxl convert_tiff \
+         convert_bmp convert_gif convert_ico convert_qoi convert_pdf",
+        ),
         (
             "path",
             "copy_address copy_as_path edit_address clear_history",
@@ -412,6 +418,11 @@ mod access_tests {
          extract_to=menu.extract_to extract_each=menu.extract_each \
          extract_here=menu.extract_here set_bg=menu.set_background \
          import=menu.import_settings compress=menu.compress move_new=menu.move_to_new_folder \
+         convert=menu.convert convert_jpeg=menu.convert_jpeg convert_png=menu.convert_png \
+         convert_webp=menu.convert_webp convert_avif=menu.convert_avif \
+         convert_jxl=menu.convert_jxl convert_tiff=menu.convert_tiff convert_bmp=menu.convert_bmp \
+         convert_gif=menu.convert_gif convert_ico=menu.convert_ico convert_qoi=menu.convert_qoi \
+         convert_pdf=menu.convert_pdf \
          new_window=menu.open_new_window link=menu.go_to_link_target \
          file_location=menu.open_file_location choose_app=menu.open_with_menu \
          choose_other=menu.choose_another_app \
@@ -708,6 +719,19 @@ mod access_tests {
             key: None,
             pin: None,
         }
+    }
+
+    #[test]
+    fn shift_click_on_convert_asks_for_options() {
+        use crate::explorer::convert::OutFormat;
+        assert_eq!(
+            click_command(MenuCommand::Convert(OutFormat::Jpeg), true),
+            MenuCommand::ConvertOptions(OutFormat::Jpeg)
+        );
+        assert_eq!(
+            click_command(MenuCommand::Convert(OutFormat::Png), false),
+            MenuCommand::Convert(OutFormat::Png)
+        );
     }
 
     /// Rows "⋯" adds keep their key only where no row has it yet (#474).

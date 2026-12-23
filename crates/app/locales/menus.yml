@@ -902,6 +902,162 @@ menu.move_to_new_folder:
   fr: Déplacer vers un nouveau dossier
   ko: 새 폴더로 이동
   th: ย้ายไปยังโฟลเดอร์ใหม่
+menu.convert:
+  en: Convert
+  zh-TW: 轉換
+  zh-CN: 转换
+  de: Konvertieren
+  es: Convertir
+  pt-BR: Converter
+  ja: 変換
+  ru: Конвертировать
+  fr: Convertir
+  ko: 변환
+  th: แปลง
+menu.convert_shift:
+  en: 'Shift+click: options'
+  zh-TW: Shift+點選：選項
+  zh-CN: Shift+点击：选项
+  de: 'Umschalt+Klick: Optionen'
+  es: 'Mayús+clic: opciones'
+  pt-BR: 'Shift+clique: opções'
+  ja: 'Shift+クリック: オプション'
+  ru: 'Shift+щелчок: параметры'
+  fr: 'Maj+clic : options'
+  ko: 'Shift+클릭: 옵션'
+  th: 'Shift+คลิก: ตัวเลือก'
+menu.convert_jpeg:
+  en: JPEG
+  zh-TW: JPEG
+  zh-CN: JPEG
+  de: JPEG
+  es: JPEG
+  pt-BR: JPEG
+  ja: JPEG
+  ru: JPEG
+  fr: JPEG
+  ko: JPEG
+  th: JPEG
+menu.convert_png:
+  en: PNG
+  zh-TW: PNG
+  zh-CN: PNG
+  de: PNG
+  es: PNG
+  pt-BR: PNG
+  ja: PNG
+  ru: PNG
+  fr: PNG
+  ko: PNG
+  th: PNG
+menu.convert_webp:
+  en: WebP
+  zh-TW: WebP
+  zh-CN: WebP
+  de: WebP
+  es: WebP
+  pt-BR: WebP
+  ja: WebP
+  ru: WebP
+  fr: WebP
+  ko: WebP
+  th: WebP
+menu.convert_avif:
+  en: AVIF
+  zh-TW: AVIF
+  zh-CN: AVIF
+  de: AVIF
+  es: AVIF
+  pt-BR: AVIF
+  ja: AVIF
+  ru: AVIF
+  fr: AVIF
+  ko: AVIF
+  th: AVIF
+menu.convert_jxl:
+  en: JPEG XL
+  zh-TW: JPEG XL
+  zh-CN: JPEG XL
+  de: JPEG XL
+  es: JPEG XL
+  pt-BR: JPEG XL
+  ja: JPEG XL
+  ru: JPEG XL
+  fr: JPEG XL
+  ko: JPEG XL
+  th: JPEG XL
+menu.convert_tiff:
+  en: TIFF
+  zh-TW: TIFF
+  zh-CN: TIFF
+  de: TIFF
+  es: TIFF
+  pt-BR: TIFF
+  ja: TIFF
+  ru: TIFF
+  fr: TIFF
+  ko: TIFF
+  th: TIFF
+menu.convert_bmp:
+  en: BMP
+  zh-TW: BMP
+  zh-CN: BMP
+  de: BMP
+  es: BMP
+  pt-BR: BMP
+  ja: BMP
+  ru: BMP
+  fr: BMP
+  ko: BMP
+  th: BMP
+menu.convert_gif:
+  en: GIF
+  zh-TW: GIF
+  zh-CN: GIF
+  de: GIF
+  es: GIF
+  pt-BR: GIF
+  ja: GIF
+  ru: GIF
+  fr: GIF
+  ko: GIF
+  th: GIF
+menu.convert_ico:
+  en: ICO
+  zh-TW: ICO
+  zh-CN: ICO
+  de: ICO
+  es: ICO
+  pt-BR: ICO
+  ja: ICO
+  ru: ICO
+  fr: ICO
+  ko: ICO
+  th: ICO
+menu.convert_qoi:
+  en: QOI
+  zh-TW: QOI
+  zh-CN: QOI
+  de: QOI
+  es: QOI
+  pt-BR: QOI
+  ja: QOI
+  ru: QOI
+  fr: QOI
+  ko: QOI
+  th: QOI
+menu.convert_pdf:
+  en: PDF
+  zh-TW: PDF
+  zh-CN: PDF
+  de: PDF
+  es: PDF
+  pt-BR: PDF
+  ja: PDF
+  ru: PDF
+  fr: PDF
+  ko: PDF
+  th: PDF
 menu.copy_to_other_pane:
   en: Copy to other pane
   zh-TW: 複製到另一個窗格
@@ -2127,6 +2283,150 @@ access.move_new:
   fr: D
   ko: F
   th: F
+access.convert:
+  en: C
+  zh-TW: C
+  zh-CN: C
+  de: T
+  es: V
+  pt-BR: T
+  ja: C
+  ru: В
+  fr: "N"
+  ko: C
+  th: C
+access.convert_jpeg:
+  en: J
+  zh-TW: J
+  zh-CN: J
+  de: J
+  es: J
+  pt-BR: J
+  ja: J
+  ru: J
+  fr: J
+  ko: J
+  th: J
+access.convert_png:
+  en: P
+  zh-TW: P
+  zh-CN: P
+  de: P
+  es: P
+  pt-BR: P
+  ja: P
+  ru: P
+  fr: P
+  ko: P
+  th: P
+access.convert_webp:
+  en: W
+  zh-TW: W
+  zh-CN: W
+  de: W
+  es: W
+  pt-BR: W
+  ja: W
+  ru: W
+  fr: W
+  ko: W
+  th: W
+access.convert_avif:
+  en: A
+  zh-TW: A
+  zh-CN: A
+  de: A
+  es: A
+  pt-BR: A
+  ja: A
+  ru: A
+  fr: A
+  ko: A
+  th: A
+access.convert_jxl:
+  en: X
+  zh-TW: X
+  zh-CN: X
+  de: X
+  es: X
+  pt-BR: X
+  ja: X
+  ru: X
+  fr: X
+  ko: X
+  th: X
+access.convert_tiff:
+  en: T
+  zh-TW: T
+  zh-CN: T
+  de: T
+  es: T
+  pt-BR: T
+  ja: T
+  ru: T
+  fr: T
+  ko: T
+  th: T
+access.convert_bmp:
+  en: B
+  zh-TW: B
+  zh-CN: B
+  de: B
+  es: B
+  pt-BR: B
+  ja: B
+  ru: B
+  fr: B
+  ko: B
+  th: B
+access.convert_gif:
+  en: G
+  zh-TW: G
+  zh-CN: G
+  de: G
+  es: G
+  pt-BR: G
+  ja: G
+  ru: G
+  fr: G
+  ko: G
+  th: G
+access.convert_ico:
+  en: I
+  zh-TW: I
+  zh-CN: I
+  de: I
+  es: I
+  pt-BR: I
+  ja: I
+  ru: I
+  fr: I
+  ko: I
+  th: I
+access.convert_qoi:
+  en: Q
+  zh-TW: Q
+  zh-CN: Q
+  de: Q
+  es: Q
+  pt-BR: Q
+  ja: Q
+  ru: Q
+  fr: Q
+  ko: Q
+  th: Q
+access.convert_pdf:
+  en: D
+  zh-TW: D
+  zh-CN: D
+  de: D
+  es: D
+  pt-BR: D
+  ja: D
+  ru: D
+  fr: D
+  ko: D
+  th: D
 access.new_window:
   en: E
   zh-TW: E

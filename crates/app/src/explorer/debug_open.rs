@@ -13,6 +13,7 @@ enum ItemMenu {
     Main,
     More,
     Tags,
+    Convert,
 }
 
 impl Explorer {
@@ -37,6 +38,11 @@ impl Explorer {
     /// [`Self::debug_open_context_menu`], then the Tags submenu when the row is there.
     pub(crate) fn debug_open_tag_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.open_item_menu(ItemMenu::Tags, window, cx);
+    }
+
+    /// [`Self::debug_open_context_menu`] on the first picture, then the Convert submenu.
+    pub(crate) fn debug_open_convert_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_item_menu(ItemMenu::Convert, window, cx);
     }
 
     /// Several items selected, then the batch-rename preview with a pattern already filled in
@@ -129,6 +135,9 @@ impl Explorer {
             }
             ItemMenu::Tags => {
                 self.debug_expand_tags(cx);
+            }
+            ItemMenu::Convert => {
+                self.debug_expand_convert(cx);
             }
         }
     }

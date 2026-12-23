@@ -42,6 +42,9 @@ minisign-verify.workspace = true
 # HWND of the GPUI window, so shell dialogs are owned by it
 raw-window-handle = "0.6"
 image.workspace = true
+# Pure-Rust JPEG XL encoder (MIT OR Apache-2.0). No native library; output only.
+# 0.2 is the newest release the 7-day publish-age check accepts. 0.4 is the same encoder.
+jxlite = "0.2"
 parking_lot.workspace = true
 percent-encoding.workspace = true
 # `svn status --xml` (`explorer/vcs.rs`): UTF-8, where the text form is the system code page

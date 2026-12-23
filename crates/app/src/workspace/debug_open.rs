@@ -24,6 +24,7 @@ enum Target {
     ContextMenu,
     ContextMenuMore,
     TagMenu,
+    ConvertMenu,
     TabMenu,
     FavoritesManager,
     FavoritePopup,
@@ -49,6 +50,7 @@ fn parse(value: Option<&str>) -> Option<Target> {
         "context-menu" => Target::ContextMenu,
         "context-menu-more" => Target::ContextMenuMore,
         "tag-menu" => Target::TagMenu,
+        "convert-menu" => Target::ConvertMenu,
         "tab-menu" => Target::TabMenu,
         "favorites-manager" => Target::FavoritesManager,
         "favorite-popup" => Target::FavoritePopup,
@@ -125,6 +127,7 @@ impl Workspace {
             Target::ContextMenu
             | Target::ContextMenuMore
             | Target::TagMenu
+            | Target::ConvertMenu
             | Target::BatchRename
             | Target::Properties
             | Target::QuickLook => self.open_after_listing(target, query, window, cx),
@@ -221,6 +224,7 @@ impl Workspace {
             Target::ContextMenu => explorer.debug_open_context_menu(window, cx),
             Target::ContextMenuMore => explorer.debug_open_context_more(window, cx),
             Target::TagMenu => explorer.debug_open_tag_menu(window, cx),
+            Target::ConvertMenu => explorer.debug_open_convert_menu(window, cx),
             Target::BatchRename => explorer.debug_open_batch_rename(query, cx),
             Target::Properties => explorer.debug_open_properties(window, cx),
             Target::QuickLook => explorer.debug_open_quick_look(cx),
@@ -285,6 +289,7 @@ mod tests {
             ("context-menu", Target::ContextMenu),
             ("context-menu-more", Target::ContextMenuMore),
             ("tag-menu", Target::TagMenu),
+            ("convert-menu", Target::ConvertMenu),
             ("tab-menu", Target::TabMenu),
             ("favorites-manager", Target::FavoritesManager),
             ("favorite-popup", Target::FavoritePopup),

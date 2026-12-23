@@ -39,6 +39,7 @@ use gpui::{
     actions,
 };
 
+use super::convert::OutFormat;
 use crate::assets::Icon;
 use crate::media::MenuIcon;
 use crate::shell::{Access, ShellMenuEntry};
@@ -200,6 +201,10 @@ pub(crate) enum MenuCommand {
     Compress,
     /// Move the selection into a new folder.
     MoveToNewFolder,
+    /// Convert each selected picture to this format, beside the original.
+    Convert(OutFormat),
+    /// Shift+click on Convert: ask for quality and scale, then convert.
+    ConvertOptions(OutFormat),
     /// Split view: copy the selection to the other pane's folder (Alt+C).
     CopyToPeer,
     /// Split view: move the selection to the other pane's folder (Alt+M).
@@ -380,7 +385,7 @@ pub(crate) const fn glyph_for(command: MenuCommand) -> Option<Icon> {
         C::Properties => Icon::Info,
         C::OpenWith(_) | C::OpenWithType(_) | C::ChooseApp => Icon::OpenWith,
         C::ImportSettings => Icon::Settings,
-        C::SetBackground => Icon::Image,
+        C::SetBackground | C::Convert(_) | C::ConvertOptions(_) => Icon::Image,
         C::KeepOnDevice => Icon::Drive,
         C::ToggleSearchNetwork | C::SearchInFolder => Icon::Search,
         C::FreeUpSpace => Icon::Cloud,
