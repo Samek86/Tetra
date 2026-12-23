@@ -1479,6 +1479,41 @@ fn network_folders_get_no_thumbnails_or_system_icons(cx: &mut TestAppContext) {
     );
 }
 
+/// Sets "Thumbnails on network locations" (the tests below ask for it explicitly: they are about
+/// how it works, not about its default).
+fn set_network_thumbnails(cx: &mut VisualTestContext, on: bool) {
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx)
+            .update(cx, |s, cx| s.update(|st| st.network_thumbnails = on, cx));
+    });
+}
+
+fn network_thumbnails_on(cx: &mut VisualTestContext) {
+    set_network_thumbnails(cx, true);
+}
+
+/// The thumbnails of pictures made so far.
+fn thumbnails_made(view: &Entity<Explorer>, cx: &mut VisualTestContext) -> usize {
+    loaded_media(view, cx)
+        .iter()
+        .filter(|(_, kind)| *kind == MediaKind::Thumbnail)
+        .count()
+}
+
+/// Draws frames, moving the clock on (the network lane looks again after short waits), until `done`.
+fn draw_with_clock(
+    cx: &mut VisualTestContext,
+    what: &str,
+    done: impl Fn(&mut VisualTestContext) -> bool,
+) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !done(cx) {
+        assert!(Instant::now() < deadline, "timed out waiting for: {what}");
+        cx.executor().advance_clock(Duration::from_millis(50));
+        draw_frames(cx, 1);
+    }
+}
+
 /// A share is read one picture at a time, and a server that stops answering holds that one read
 /// and no more: the other reads (and every local one) go on, instead of the three threads that read
 /// pictures all being stuck on it (#1606). Once it answers, the pictures come one after another.
