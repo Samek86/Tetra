@@ -179,6 +179,15 @@ pub(crate) fn is_preview(image: &RenderImage) -> bool {
     !previews.is_empty() && previews.contains(&image.id)
 }
 
+/// What a view draws for an item once it is loaded.
+#[derive(Clone)]
+pub(crate) struct ItemPicture {
+    pub(crate) image: Arc<RenderImage>,
+    /// It is the file's own icon (a program's, a shortcut's), which fills a tile as a thumbnail
+    /// does (#2315); the icon of a type or of a folder keeps the size of Arke's icons.
+    pub(crate) own_icon: bool,
+}
+
 /// File path plus mtime and size: an edited file gets a new key and never a stale thumbnail.
 /// Thumbnails also carry the size they are decoded at (one of [`SOURCE_SIZES`]).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -202,6 +211,28 @@ struct PerFileIcons {
 
 static PER_FILE_ICONS: LazyLock<Mutex<PerFileIcons>> = LazyLock::new(Mutex::default);
 static PROBE: OnceLock<flume::Sender<String>> = OnceLock::new();
+
+/// The version (modified time and size) each file's own icon was last read at, by a hash of its
+/// path (no path is kept). The system keeps the icons it made by name, so a file written over
+/// since its icon was read would be given the old one back: the loader asks for the icon to be
+/// read from the file again then (#2256), and only then.
+#[derive(Default)]
+struct ReadVersions(Mutex<HashMap<u64, (Option<SystemTime>, u64)>>);
+
+impl ReadVersions {
+    /// Notes the version `key` is read at; whether the same path was read before at another one.
+    /// A hash collision at worst reads an icon from its file once more.
+    fn replaced(&self, key: &MediaKey) -> bool {
+        use std::hash::{Hash as _, Hasher as _};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        key.path.hash(&mut hasher);
+        let was = self
+            .0
+            .lock()
+            .insert(hasher.finish(), (key.modified, key.size));
+        was.is_some_and(|was| was != (key.modified, key.size))
+    }
+}
 
 /// A file as listed: path, modified time and size (an edited file is another one).
 type FileVersion = (PathBuf, Option<SystemTime>, u64);
@@ -556,6 +587,20 @@ const DEVICE_PX: u32 = 384;
 /// that videos may show in (#1001).
 const FOLDER_PICTURES_LAYOUT: u64 = 1;
 
+/// Added to the size in the key of a picture that Windows' thumbnail providers made (not of a
+/// video or music: those have no transparency), above any real file size: up to 0.14.1 a see-through
+/// one was kept opaque or with its colours off (#2370), and those aren't shown again.
+const PROVIDER_PICTURE: u64 = 1 << 63;
+
+/// Whether `path` is a video or music by its extension.
+fn is_clip(path: &Path) -> bool {
+    use arke_core::filetype::{FileKind, kind_for_extension};
+    path.extension().is_some_and(|ext| {
+        let ext = ext.to_string_lossy().to_lowercase();
+        matches!(kind_for_extension(&ext), FileKind::Video | FileKind::Audio)
+    })
+}
+
 fn icon_is_per_file(ext: &str) -> bool {
     let mut state = PER_FILE_ICONS.lock();
     if let Some(&known) = state.known.get(ext) {
@@ -632,24 +677,11 @@ impl MediaKey {
                 ..key
             });
         }
-        // A design file's own thumbnail (#365), until it turns out to have none: then its type's
-        // icon, below. Without thumbnails (Details) that icon at once.
+        // A design file's own thumbnail (#365), or a camera raw file's own preview (#333), until it
+        // turns out to have none: then a provider's or its type's icon, below. Without thumbnails
+        // (Details) that icon at once.
         if let Some(px) = thumbnail_px
-            && can_design_thumbnail(entry)
-            && !has_no_preview(&path, entry)
-        {
-            return Some(Self {
-                path,
-                modified: entry.modified,
-                size: entry.size,
-                kind: MediaKind::Thumbnail,
-                px,
-            });
-        }
-        // A camera raw file's own preview (#333), until it turns out to carry none this can show:
-        // then its type's icon, below.
-        if let Some(px) = thumbnail_px
-            && can_raw_thumbnail(entry)
+            && (can_design_thumbnail(entry) || can_raw_thumbnail(entry))
             && !has_no_preview(&path, entry)
         {
             return Some(Self {
@@ -661,11 +693,13 @@ impl MediaKey {
             });
         }
         // A type the theme has no icon for but Windows has a thumbnail provider for (a macro
-        // document, a Visio drawing, a font): the thumbnail Windows makes in the thumbnail host,
-        // until it turns out to have none for this file: then the type's icon, below.
+        // document, a Visio drawing, a font), and a design file that carried no thumbnail (the
+        // program that made it registers a provider): the thumbnail Windows makes in the thumbnail
+        // host, until it turns out to have none for this file: then the type's icon, below.
         if let Some(px) = thumbnail_px
-            && (can_handler_thumbnail(entry) || can_shell_archive_thumbnail(entry))
-            && !has_no_preview(&path, entry)
+            && ((can_design_thumbnail(entry) && asks_windows(&path, entry))
+                || ((can_handler_thumbnail(entry) || can_shell_archive_thumbnail(entry))
+                    && !has_no_preview(&path, entry)))
             && has_thumbnail_handler(entry.extension())
         {
             return Some(Self {
@@ -854,6 +888,19 @@ impl MediaKey {
             .then(|| Self::of_type(entry.extension(), MediaKind::AppBadge, px))
     }
 
+    /// An icon read from the file itself: a program's, a shortcut's, an icon file's. Not one that
+    /// every file of a type shares.
+    fn is_own_icon(&self) -> bool {
+        self.kind == MediaKind::SystemIcon && self.type_icon_extension().is_none()
+    }
+
+    /// [`Self::with_icon_px`] for a view that draws a file's own icon as big as a thumbnail
+    /// ([`ItemPicture::own_icon`]): that one at `own` physical pixels, other icons at `icon`.
+    pub(crate) fn with_icon_sizes(self, icon: u32, own: u32) -> Self {
+        let px = if self.is_own_icon() { own } else { icon };
+        self.with_icon_px(px)
+    }
+
     /// A system icon key that wants its icon at `px` physical pixels (see [`icon_source_px`]), so
     /// it is drawn 1:1 instead of being shrunk by the GPU. Other kinds are returned as they are.
     pub(crate) fn with_icon_px(mut self, px: u32) -> Self {
@@ -906,12 +953,12 @@ impl MediaKey {
         ThumbKey {
             path: self.path.clone(),
             modified: self.modified,
-            // A folder's pictures are kept by the layout of their prints too, so a new one
-            // doesn't show a picture kept on disk in the old one.
-            size: if self.kind == MediaKind::FolderPictures {
-                FOLDER_PICTURES_LAYOUT
-            } else {
-                self.size
+            size: match self.kind {
+                // A folder's pictures are kept by the layout of their prints too, so a new one
+                // doesn't show a picture kept on disk in the old one.
+                MediaKind::FolderPictures => FOLDER_PICTURES_LAYOUT,
+                MediaKind::Video if !is_clip(&self.path) => self.size | PROVIDER_PICTURE,
+                _ => self.size,
             },
             px: self.px,
         }
@@ -979,6 +1026,10 @@ pub(crate) struct MediaStore {
     /// under way included: their files are on the network, so the thumbnail loader reads them in
     /// pieces it can let go of ([`arke_core::fs::read_rest`]); every other file is read whole.
     net_thumbs: Arc<Mutex<HashSet<MediaKey>>>,
+    /// Icons to read again ([`MediaStore::reread_icons`]), each shown as it was until then. True
+    /// for one that was being read at the time: that read may have seen the files as they were
+    /// before, so its answer doesn't count.
+    stale_icons: HashMap<MediaKey, bool>,
     /// Compressed thumbnails were decoded on the UI thread this frame (eviction is due after it).
     decoded_in_frame: bool,
     /// The loaders are told what is wanted at the end of the next frame even if it didn't change
@@ -1086,10 +1137,7 @@ fn folder_look(
     dir: &Path,
     px: u32,
 ) -> Option<FolderLook> {
-    if !fs
-        .stat(dir)
-        .is_ok_and(|e| crate::localized::may_have_name(e.attributes))
-    {
+    if !crate::localized::is_marked(fs, dir) {
         return None;
     }
     let (spec, name) = crate::localized::read_look(fs, dir)?;
@@ -1674,6 +1722,11 @@ impl MediaStore {
                     }
                     if (design.is_some() || raw) && thumb.is_none() {
                         remember_no_preview(key);
+                        if design.is_some() {
+                            // No thumbnail of its own: the provider of the type, if there is one,
+                            // is asked from now on, as for a picture Tetra can't decode.
+                            remember(&mut ASK_WINDOWS.lock(), key);
+                        }
                     }
                     let _ = tx.send(MediaEvent::Loaded(key.clone(), thumb));
                 },
@@ -1684,6 +1737,7 @@ impl MediaStore {
             let fs = Arc::clone(&services.fs);
             let tx = tx.clone();
             let app_icons = AppIcons::default();
+            let read_before = ReadVersions::default();
             Loader::new("system-icon", 1, move |key: &MediaKey| {
                 // Asked at the size it is drawn at (Windows then returns its hand-made small
                 // frame), and brought down to exactly that: drawn from a bigger bitmap the GPU
@@ -1716,6 +1770,9 @@ impl MediaStore {
                             &key.path,
                             icon_request_px(key.px),
                         ),
+                        None if read_before.replaced(key) => {
+                            shell.file_icon_again(&key.path, icon_request_px(key.px))
+                        }
                         None => shell.file_icon(&key.path, icon_request_px(key.px)),
                     },
                 }
@@ -1853,6 +1910,7 @@ impl MediaStore {
             net_waits: false,
             net_poll: false,
             net_thumbs,
+            stale_icons: HashMap::new(),
             decoded_in_frame: false,
             resend: false,
             local_disk: HashMap::new(),
@@ -1878,7 +1936,7 @@ impl MediaStore {
                 match key.kind {
                     MediaKind::Thumbnail | MediaKind::Preview => self.thumbs.acknowledge(&key),
                     MediaKind::SystemIcon | MediaKind::FolderIcon | MediaKind::AppBadge => {
-                        self.icons.acknowledge(&key);
+                        self.icon_read(&key, cx);
                     }
                     MediaKind::Video => self.videos.acknowledge(&key),
                     MediaKind::Cloud => self.clouds.acknowledge(&key),
@@ -1901,7 +1959,7 @@ impl MediaStore {
                 }
             }
             MediaEvent::Known(key, kind) => {
-                self.icons.acknowledge(&key);
+                self.icon_read(&key, cx);
                 self.known.insert(key.path.clone(), kind);
                 // No picture: not asked again until evicted, like a folder with no custom icon.
                 self.insert(key, None);
@@ -1966,6 +2024,54 @@ impl MediaStore {
             && preview
         {
             PREVIEW_IMAGES.lock().remove(&unused.id);
+        }
+    }
+
+    /// Reads every icon again that comes from a file or from Windows' settings, as each is next
+    /// wanted (the ones on screen right away): what they are made of can change without the item
+    /// they belong to changing. A folder keeps its date when its `desktop.ini` or the `.ico` that
+    /// names is written over, so an icon read too early, or not there yet, stayed as it was until
+    /// Arke was started again (#2364). What is shown stays until the new icon comes.
+    pub(crate) fn reread_icons(cx: &mut App) {
+        let Some(store) = Self::existing(cx) else {
+            return;
+        };
+        store.update(cx, |store, cx| {
+            let icon = |key: &MediaKey| {
+                matches!(
+                    key.kind,
+                    MediaKind::SystemIcon | MediaKind::FolderIcon | MediaKind::AppBadge
+                )
+            };
+            store.stale_icons = store
+                .decoded
+                .keys()
+                .filter(|key| icon(key))
+                .map(|key| (key.clone(), false))
+                .chain(store.icons.in_flight().into_iter().map(|key| (key, true)))
+                .collect();
+            if !store.stale_icons.is_empty() {
+                store.resend = true;
+                store.open_frame(cx);
+            }
+        });
+    }
+
+    /// The loader's answer for the icon `key` came, for the caller to take in. The one it replaces
+    /// ([`Self::reread_icons`]) goes; one the loader was reading when the icons were to be read
+    /// again is asked for once more.
+    fn icon_read(&mut self, key: &MediaKey, cx: &mut Context<Self>) {
+        self.icons.acknowledge(key);
+        let Some(read_before) = self.stale_icons.remove(key) else {
+            return;
+        };
+        if let Some(old) = self.decoded.remove(key) {
+            free_image(old, cx);
+        }
+        if read_before {
+            self.stale_icons.insert(key.clone(), false);
+            self.resend = true;
+            self.open_frame(cx);
         }
     }
 
@@ -2111,6 +2217,14 @@ impl MediaStore {
             return self.get(key);
         }
         self.stand_in(key).and_then(|other| self.get(&other))
+    }
+
+    /// [`Self::get_or_nearby`], with what kind of picture it is.
+    pub(crate) fn picture(&self, key: &MediaKey) -> Option<ItemPicture> {
+        Some(ItemPicture {
+            image: self.get_or_nearby(key)?,
+            own_icon: key.is_own_icon(),
+        })
     }
 
     /// For a picture not loaded at its own size: the key of the same file's picture at the closest
@@ -2537,7 +2651,8 @@ impl MediaStore {
         let (mut pdfs, mut folders, mut devices) = (Vec::new(), Vec::new(), Vec::new());
         let mut lane = self.net_lane();
         for key in &keys {
-            if self.decoded.contains(key) || self.net_holds(key, &mut lane) {
+            let loaded = self.decoded.contains(key) && !self.stale_icons.contains_key(key);
+            if loaded || self.net_holds(key, &mut lane) {
                 continue;
             }
             match key.kind {

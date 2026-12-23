@@ -50,8 +50,9 @@ pub(crate) use arke_platform::windows::{
     lower_io_priority, mouse_hover_time, move_cursor_to, network_drive_roots, os_str_to_wide,
     os_string_from_wide, raw_command_line, read_reg_dword, read_reg_string, reg_subkeys,
     run_elevated, set_dark_frame, shutting_down, snap_to_default_button, supports_mica,
-    system_accent, system_display_locale, text_locale, ui_locale, user_locale_name,
-    webdav_transport, windows_front_to_back, windows_version,
+    system_accent, system_display_locale, text_locale, too_old_for_windows, ui_locale,
+    user_locale_name, webdav_transport, wheel_lines_per_notch, windows_front_to_back,
+    windows_version,
 };
 pub(crate) use arke_platform::windows::{
     admin_writable, app_id, bitlocker, cloud, devnotify, disk_seeks, dragimage, e_hook, eject,
@@ -670,6 +671,21 @@ pub(crate) fn is_minimized(window: WindowRef) -> bool {
         ))
     }
     .as_bool()
+}
+
+/// No window is open and the background work that could need one is done: the renderer lets go
+/// of the GPU devices once the last window is torn down and while the user is away (the session
+/// locked, the display off, the computer asleep), and with them the graphics driver's threads and
+/// memory (#966). They are made again as the user comes back, or for the next window. While the
+/// user is present the device stays.
+pub(crate) fn release_gpu() {
+    gpui_windows::release_gpu_when_idle();
+}
+
+/// A window is asked for: the GPU devices start being made again at once, on another thread, if
+/// they were let go. Any thread.
+pub(crate) fn prepare_gpu() {
+    gpui_windows::prepare_gpu();
 }
 
 /// Memory is short: `window`, if minimized, gives back what its swap chain holds, and makes it
@@ -1834,6 +1850,11 @@ impl Shell for WinShell {
     fn file_icon(&self, path: &Path, size: u32) -> Option<arke_core::thumbs::Thumbnail> {
         debug_assert!(!arke_core::fs::is_ui_thread());
         crate::platform::windows::icons::file_icon(path, size)
+    }
+
+    fn file_icon_again(&self, path: &Path, size: u32) -> Option<arke_core::thumbs::Thumbnail> {
+        debug_assert!(!arke_core::fs::is_ui_thread());
+        crate::platform::windows::icons::file_icon_again(path, size)
     }
 
     fn type_icon(&self, ext: &str, px: u32) -> Option<arke_core::thumbs::Thumbnail> {

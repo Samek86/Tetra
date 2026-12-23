@@ -109,10 +109,10 @@ index 815ea9246e87f0fe66d575ccab3554ab746848a6..1ae25c49fb274fb9a82fd4759f0e302d
                  )
                  .size_full(),
 diff --git a/src/window.rs b/src/window.rs
-index 5b702ebac4f09442314d592c7b0d0cf046b525fe..926dddae8a2dc054121a9f60708bd5d3146688c0 100644
+index 9ce8b26137f33ff3ed66bb37b296b9ba750ffce4..424a432db18716b97c0fda0bb9e02ccdaecf98ed 100644
 --- a/src/window.rs
 +++ b/src/window.rs
-@@ -4014,12 +4014,14 @@ impl Window {
+@@ -4023,12 +4023,14 @@ impl Window {
          // paint_range indices remain valid for reuse_paint on the next frame.
          // Search backwards to find the last Some entry, since reuse_paint may
          // have copied None slots from the previous frame. (Fixes #50456)
@@ -129,7 +129,7 @@ index 5b702ebac4f09442314d592c7b0d0cf046b525fe..926dddae8a2dc054121a9f60708bd5d3
          {
              let accepts_text_input = input_handler.accepts_text_input(self, cx);
              self.platform_window.set_input_handler(input_handler);
-@@ -6069,6 +6071,26 @@ impl Window {
+@@ -6078,6 +6080,26 @@ impl Window {
          }
      }
  

@@ -5,7 +5,8 @@
 //! - the preview pane's width for a window size, or the width the user dragged it to
 //!   ([`preview_width`]), and how wide it may be dragged ([`preview_room`]),
 //! - how wide a split tab's shared preview is ([`shared_preview`]),
-//! - how wide the column view's columns may be dragged ([`parent_room`], [`current_room`]),
+//! - how wide the column view's columns may be dragged ([`parent_room`], [`current_room`]), and
+//!   how many levels stay beside the parent ([`levels_beside`]),
 //! - which breadcrumb segments collapse into "…" ([`collapse_crumbs`]),
 //! - how wide the title row's search box is ([`search_width`]).
 //!
@@ -359,6 +360,27 @@ fn preview_keep(input: &FitInput) -> Pixels {
     } else {
         px(0.)
     }
+}
+
+/// Column view: how wide the current folder's column stays before a level above the parent gets
+/// room beside it: the narrowest a list may be ([`list_min`]), and no narrower than the levels.
+pub(super) fn current_column_want(input: &FitInput) -> Pixels {
+    let list = list_min(&FitInput {
+        parent_w: px(0.),
+        current_w: None,
+        ..*input
+    });
+    (list - paper_margin()).max(input.parent_w)
+}
+
+/// Column view: how many of the `above` levels before the parent's fit whole beside it in a list
+/// `list` wide, every level `step` wide, the current folder's column keeping `current`.
+pub(super) fn levels_beside(list: Pixels, step: Pixels, current: Pixels, above: usize) -> usize {
+    let room = list - step - current;
+    if step <= px(0.) || room <= px(0.) {
+        return 0;
+    }
+    ((room / step).floor() as usize).min(above)
 }
 
 /// Column view: widest the parent column may be dragged, so the current folder's column keeps
@@ -862,6 +884,30 @@ mod tests {
         let f = with_preview(bare() + preview_min() - px(1.));
         assert!(!f.preview, "{f:?}");
         assert!(!fit(&input(1400.)).preview, "only when switched on");
+    }
+
+    /// Levels above the parent get room beside it one whole column at a time, once the current
+    /// column has what it wants, and never more than there are.
+    #[test]
+    fn levels_fit_beside_the_parent_whole() {
+        let beside = |list: f32, above| levels_beside(px(list), px(240.), px(300.), above);
+        assert_eq!(beside(0., 4), 0, "before the first layout");
+        assert_eq!(beside(779., 4), 0);
+        assert_eq!(beside(780., 4), 1);
+        assert_eq!(beside(1100., 4), 2);
+        assert_eq!(beside(4000., 4), 4);
+        assert_eq!(beside(4000., 0), 0);
+        assert_eq!(levels_beside(px(900.), px(0.), px(300.), 4), 0);
+
+        // The current column keeps at least a parent column's width before another level fits.
+        let mut column = input(1400.);
+        column.columns_view = true;
+        column.parent_w = px(240.);
+        let want = current_column_want(&column);
+        assert!(want >= column.parent_w);
+        let step = px(240.);
+        assert_eq!(levels_beside(want + step + step - px(1.), step, want, 3), 0);
+        assert_eq!(levels_beside(want + step + step, step, want, 3), 1);
     }
 
     /// Column view with a sized current column: the preview takes what the two columns leave,

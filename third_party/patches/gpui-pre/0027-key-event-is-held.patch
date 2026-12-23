@@ -3,7 +3,7 @@ key (`KeyDownEvent::is_held`), and `Window::key_event_key`, which key it is, for
 an action, which cannot see the event (a command from a menu or the command list is no press).
 
 diff --git a/src/window.rs b/src/window.rs
-index 4989c5ed4bd909f319a2380a518faf5ba867d556..d761b5e636881d607119e5d19cf82a4deaa29c28 100644
+index ca7234e3ac38f092fac74384302bea9384e1ede1..00cffa5e65ae5d934fce20c8217e633049ba3fb1 100644
 --- a/src/window.rs
 +++ b/src/window.rs
 @@ -1301,6 +1301,8 @@ pub struct Window {
@@ -15,7 +15,7 @@ index 4989c5ed4bd909f319a2380a518faf5ba867d556..d761b5e636881d607119e5d19cf82a4d
      touch_gestures: TouchGestureRecognizer,
      touch_prediction_enabled: bool,
      long_press_timer: Option<Task<()>>,
-@@ -2539,6 +2541,8 @@ impl Window {
+@@ -2536,6 +2538,8 @@ impl Window {
              #[cfg(feature = "profiler")]
              window_profiler: profiler::WindowProfiler::new(handle.window_id())?,
              last_input_modality: InputModality::Mouse,
@@ -24,7 +24,7 @@ index 4989c5ed4bd909f319a2380a518faf5ba867d556..d761b5e636881d607119e5d19cf82a4d
              touch_gestures: TouchGestureRecognizer::new(
                  cx.platform
                      .gestures()
-@@ -3931,6 +3935,21 @@ impl Window {
+@@ -3928,6 +3932,20 @@ impl Window {
          self.last_input_modality == InputModality::Touch
      }
  
@@ -45,7 +45,7 @@ index 4989c5ed4bd909f319a2380a518faf5ba867d556..d761b5e636881d607119e5d19cf82a4d
      /// The current state of the keyboard's capslock
      pub fn capslock(&self) -> Capslock {
          self.capslock
-@@ -6697,6 +6714,19 @@ impl Window {
+@@ -6694,6 +6712,19 @@ impl Window {
      }
  
      fn dispatch_key_event(&mut self, event: &dyn Any, cx: &mut App) {

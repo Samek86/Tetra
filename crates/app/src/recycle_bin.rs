@@ -56,7 +56,7 @@ use crate::explorer::{
     MenuDismiss, MenuDown, MenuEnd, MenuHome, MenuLeft, MenuRight, MenuUp, RecycledDrag,
     access_key_text, access_text, assign_access, confirm_keys, entry_visual, spawn_thread,
 };
-use crate::media::MediaKey;
+use crate::media::{ItemPicture, MediaKey};
 use crate::op_center::OpCenter;
 use crate::page_filter::{FilterItems, FilterPage, FilterTarget, ItemFilter, SearchBox};
 use crate::scrollbar::ScrollbarDrag;
@@ -366,7 +366,7 @@ pub(crate) struct RecycleBin {
 }
 
 /// What follows the bins' folders for changes the page didn't make (File Explorer, another
-/// program, another Arke window): a watch on each drive's bin folder, a count of the changes the
+/// program, another Tetra window): a watch on each drive's bin folder, a count of the changes the
 /// watches heard, and the way to wake the page.
 /// A watch on a bin folder, by the folder it is on.
 type BinWatch = (PathBuf, Box<dyn Send>);
@@ -725,10 +725,10 @@ impl RecycleBin {
         }
     }
 
-    /// The bins' folders changed without the page (File Explorer, another program, another Arke
+    /// The bins' folders changed without the page (File Explorer, another program, another Tetra
     /// window put items in or took them out): lists the bin again, unless a listing is running,
     /// which looks again when it ends if it began before the change ([`Self::listed`]). A change
-    /// the last listing began after (Arke's own delete lists the bin itself, and the watch
+    /// the last listing began after (Tetra's own delete lists the bin itself, and the watch
     /// hears it later) is not listed for again.
     fn outside_changed(&mut self, cx: &mut Context<Self>) {
         let heard = self
@@ -2454,13 +2454,11 @@ impl RecycleBin {
     }
 
     /// The thumbnails and icons of the rows in `range` (once loaded; `None` where a row has only
-    /// its kind icon), asked of the shared media cache like a file list's visible items: the
-    /// `$R` file is what is read, in the background, so nothing waits on it (#372).
-    fn row_images(
-        &self,
-        range: &Range<usize>,
-        cx: &mut Context<Self>,
-    ) -> Vec<Option<Arc<gpui::RenderImage>>> {
+    /// its kind icon), asked of the shared media cache like a file list's visible items:
+    /// thumbnails and a file's own icon (a program's or a shortcut's, #2315) at the row icon's
+    /// size, other system icons the same. The `$R` file is what is read, in the background and
+    /// only on a local disk, so nothing waits on it (#372); nothing is written into the bin.
+    fn row_images(&self, range: &Range<usize>, cx: &mut Context<Self>) -> Vec<Option<ItemPicture>> {
         let Some(media) = self.media.clone() else {
             return Vec::new();
         };
@@ -2468,9 +2466,12 @@ impl RecycleBin {
             .read(cx)
             .settings
             .show_thumbnails;
-        let icon = f32::from(theme::icon());
-        let icon_px = crate::media::icon_source_px(icon, self.scale);
-        let thumb_px = thumbnails.then(|| arke_core::thumbs::source_size(icon, self.scale.max(1.)));
+        // Details rows draw every icon at the row's size. Own icons still go through
+        // `with_icon_sizes`, so a program's or a shortcut's comes back marked as its own.
+        let edge = f32::from(theme::icon());
+        let icon_px = crate::media::icon_source_px(edge, self.scale);
+        let own_px = icon_px;
+        let thumb_px = thumbnails.then(|| arke_core::thumbs::source_size(edge, self.scale.max(1.)));
         let keys: Vec<Option<MediaKey>> = range
             .clone()
             .map(|row| {
@@ -2485,7 +2486,7 @@ impl RecycleBin {
                 } else {
                     MediaKey::type_icon(&entry)
                 };
-                key.map(|key| key.with_icon_px(icon_px))
+                key.map(|key| key.with_icon_sizes(icon_px, own_px))
             })
             .collect();
         let view = cx.entity_id();
@@ -2493,7 +2494,7 @@ impl RecycleBin {
         media.update(cx, |m, cx| m.want(view, wanted, cx));
         let media = media.read(cx);
         keys.iter()
-            .map(|key| key.as_ref().and_then(|key| media.get_or_nearby(key)))
+            .map(|key| key.as_ref().and_then(|key| media.picture(key)))
             .collect()
     }
 

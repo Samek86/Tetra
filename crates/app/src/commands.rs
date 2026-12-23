@@ -64,7 +64,7 @@ pub(crate) struct Command {
     /// (`api.rs`). The API's allowlist (`API_ALLOWLIST`) is narrower still. Mark new commands
     /// that change files too.
     pub(crate) changes_files: bool,
-    /// Works in every program, not only in Arke's windows (`global_hotkey.rs`): its keys are
+    /// Works in every program, not only in Tetra's windows (`global_hotkey.rs`): its keys are
     /// registered with the system instead of bound in the key map, and it has none by default.
     pub(crate) global: bool,
     make: fn() -> Box<dyn Action>,
@@ -261,6 +261,15 @@ pub(crate) static COMMANDS: &[Command] = &[
     ),
     command!("edit_layout", WORKSPACE, [], crate::layout::EditLayout),
     command!("open_help", WORKSPACE, ["f1"], crate::workspace::OpenHelp),
+    // No key by default (#2206): there is no convention for screen reader commands, and Tetra's
+    // defaults stay off the keys screen readers use; it is in the palette and can be given one in
+    // Settings.
+    command!(
+        "read_status_line",
+        WORKSPACE,
+        [],
+        crate::workspace::ReadStatusLine
+    ),
     command!(
         "go_up",
         EXPLORER_PAGES,
@@ -575,7 +584,7 @@ pub(crate) fn find(id: &str) -> Option<&'static Command> {
     COMMANDS.iter().find(|c| c.id == id)
 }
 
-/// Commands that move keyboard focus into Arke's window (a box, the palette, a page). When one is
+/// Commands that move keyboard focus into Tetra's window (a box, the palette, a page). When one is
 /// run through the integration API the window comes to the front, so typing goes where the
 /// caller expects; the others leave the foreground alone.
 const MOVES_FOCUS: &[&str] = &[
@@ -595,7 +604,7 @@ const MOVES_FOCUS: &[&str] = &[
     "folder_watch",
 ];
 
-/// Whether running command `id` moves keyboard focus into Arke's window.
+/// Whether running command `id` moves keyboard focus into Tetra's window.
 pub(crate) fn moves_focus(id: &str) -> bool {
     MOVES_FOCUS.contains(&id)
 }

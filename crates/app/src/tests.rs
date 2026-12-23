@@ -39,6 +39,7 @@ mod bookmark_manager;
 mod check_over_thumbnail;
 mod click_parity;
 mod clipboard_path;
+mod column_labels;
 mod column_view;
 mod compress;
 mod confirm_keys;

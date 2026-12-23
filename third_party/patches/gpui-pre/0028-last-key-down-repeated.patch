@@ -92,11 +92,11 @@ index ccb7ed2d62c10d402f4e8c7eacbdc069c2def29f..aa920ac2b9a4e70c3444f7437864b4a1
          true
      }
 diff --git a/src/window.rs b/src/window.rs
-index d761b5e636881d607119e5d19cf82a4deaa29c28..d9513183a9a8d69e29380f613bf96b5ffedf2273 100644
+index adc23b7821f3e02ab37409f402033712ddf1c309..03a44d9a965e1413ec4c0a0f0135eca2e81e7488 100644
 --- a/src/window.rs
 +++ b/src/window.rs
-@@ -3940,6 +3940,13 @@ impl Window {
-         self.key_held
+@@ -3949,6 +3949,13 @@ impl Window {
+         self.key_event.as_deref()
      }
  
 +    /// Arke: whether the last key message of the window was the keyboard repeating a held key,

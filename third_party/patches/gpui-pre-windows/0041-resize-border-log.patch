@@ -452,7 +452,7 @@ index 883075a600c32374e73472d69db59243ed0f4e4d..dfc91264f42a584bec58c41713ee847b
      *BUILD.get_or_init(|| {
          let mut version = unsafe { std::mem::zeroed() };
 diff --git a/src/window.rs b/src/window.rs
-index b5a3378da55e006937f82f4fe86d531474f77af4..417ba7dab16d3fd31033cd64696cf2c661be05e6 100644
+index c8efe3b42fb882e5f41210eb44988b320b47e5d9..28fc6e33f54d589f6d3661bca0ed3a78d5420d44 100644
 --- a/src/window.rs
 +++ b/src/window.rs
 @@ -147,6 +147,16 @@ pub(crate) struct WindowsWindowInner {

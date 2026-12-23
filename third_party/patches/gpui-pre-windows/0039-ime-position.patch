@@ -293,7 +293,7 @@ index 9a2a9fbdc5ae35552a7838f9bb1023103a685389..069ddbc876513796fdc59e84153aa671
 +    }
  }
 diff --git a/src/window.rs b/src/window.rs
-index 01b3922157bb40ed6c6e7f50e90a6bacf0ca894c..b5a3378da55e006937f82f4fe86d531474f77af4 100644
+index 613fc0484ff607036f13668fdec3fada85e79f85..c8efe3b42fb882e5f41210eb44988b320b47e5d9 100644
 --- a/src/window.rs
 +++ b/src/window.rs
 @@ -63,6 +63,8 @@ pub struct WindowsWindowState {
@@ -313,7 +313,7 @@ index 01b3922157bb40ed6c6e7f50e90a6bacf0ca894c..b5a3378da55e006937f82f4fe86d5314
              pending_surrogate: Cell::new(pending_surrogate),
              last_reported_modifiers: Cell::new(last_reported_modifiers),
              last_reported_capslock: Cell::new(last_reported_capslock),
-@@ -1380,12 +1383,8 @@ impl PlatformWindow for WindowsWindow {
+@@ -1381,12 +1384,8 @@ impl PlatformWindow for WindowsWindow {
      }
  
      fn update_ime_position(&self, bounds: Bounds<Pixels>) {

@@ -304,6 +304,33 @@ pub fn snap_to_default_button() -> bool {
     asked.is_ok() && on.as_bool()
 }
 
+/// How many `ScrollDelta::Lines` GPUI reports for one wheel notch: Windows' "lines per notch"
+/// setting (`SPI_GETWHEELSCROLLLINES`, 3 by default), which GPUI multiplies a wheel delta by, as
+/// it is: a page at a time (`u32::MAX`) is that many lines a notch there too, so dividing by the
+/// same value gives notches back whatever the setting. None at all (0) makes every wheel event 0
+/// lines, which any divisor leaves at 0. A failed query counts as 3, the default. Asked each time:
+/// the user can change it while Arke runs. Reads one system parameter, fine on the UI thread.
+pub fn wheel_lines_per_notch() -> f32 {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SPI_GETWHEELSCROLLLINES, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
+    };
+    let mut lines = 0u32;
+    // SAFETY: lines is a correctly sized out param.
+    let asked = unsafe {
+        SystemParametersInfoW(
+            SPI_GETWHEELSCROLLLINES,
+            0,
+            Some((&raw mut lines).cast()),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        )
+    };
+    if asked.is_err() {
+        3.
+    } else {
+        lines.max(1) as f32
+    }
+}
+
 /// Puts the pointer at (`x`, `y`) on the screen, in physical pixels. A failure (a locked desktop)
 /// is ignored: the pointer just stays where it is.
 pub fn move_cursor_to(x: i32, y: i32) {
@@ -410,6 +437,25 @@ pub fn windows_version() -> Option<(u32, u32, u32)> {
     status
         .is_ok()
         .then_some((info.dwMajorVersion, info.dwMinorVersion, info.dwBuildNumber))
+}
+
+/// The oldest Windows build Arke is made for: Windows 10 version 1809, which the installer asks
+/// for too (`MinVersion` in installer/arke.iss).
+const OLDEST_BUILD: u32 = 17763;
+
+/// Whether this Windows is older than Arke is made for and lacks what its windows need, so that
+/// opening one would end the program (#2352: Windows Server 2016). The portable exe has no
+/// installer in front of it that says so. A build in between that has it is let through.
+pub fn too_old_for_windows() -> bool {
+    use windows::Win32::Graphics::DirectWrite::{
+        DWRITE_FACTORY_TYPE_SHARED, DWriteCreateFactory, IDWriteFactory5,
+    };
+    if windows_version().is_none_or(|(_, _, build)| build >= OLDEST_BUILD) {
+        return false;
+    }
+    // SAFETY: a plain creation call. The factory is the one the text system asks for as it starts.
+    let factory = unsafe { DWriteCreateFactory::<IDWriteFactory5>(DWRITE_FACTORY_TYPE_SHARED) };
+    factory.is_err()
 }
 
 /// The HTTP transport WebDAV uses: WinHTTP. `None` when it can't be had (logged): without

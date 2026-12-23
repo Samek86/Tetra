@@ -1040,6 +1040,12 @@ const DROPS: &[(&str, usize, usize, &str)] = &[
         "the collapsed sidebar's folders, the zips among its favorites and its Recycle Bin",
     ),
     ("workspace/render.rs", 1, 0, "a tab after the last one"),
+    (
+        "workspace/settings_panel/sorting.rs",
+        1,
+        0,
+        "the details columns' labels in Settings: labels reordered",
+    ),
     ("workspace/sidebar.rs", 0, 1, "the shelf"),
     (
         "workspace/sidebar/favorites.rs",
@@ -1794,6 +1800,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
     (
         "workspace/settings_panel/reset.rs MARK",
         "the Settings row being drawn, set and read within one draw",
+    ),
+    (
+        "workspace/settings_panel/rows.rs ROW_TEXTS",
+        "the Settings row being drawn and how many of its texts have a node, set and read within one draw",
     ),
     (
         "workspace/settings_panel/search.rs BUILD",

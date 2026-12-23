@@ -174,6 +174,11 @@ pub(crate) fn mouse_hover_time() -> Duration {
     Duration::from_millis(400)
 }
 
+/// How many `ScrollDelta::Lines` one wheel notch is worth: here a notch is one line.
+pub(crate) const fn wheel_lines_per_notch() -> f32 {
+    1.
+}
+
 /// Whether the pointer moves to a dialog's default button: not here.
 pub(crate) fn snap_to_default_button() -> bool {
     false
@@ -593,6 +598,13 @@ pub(crate) fn before_background() {}
 pub(crate) const fn is_minimized(_window: WindowRef) -> bool {
     false
 }
+
+/// Letting the GPU devices go with no window needed: the renderer here keeps them. A real drop
+/// happens only while the user is away; this stand-in has no device to drop.
+pub(crate) fn release_gpu() {}
+
+/// Making the GPU devices again ahead of a window: nothing was let go here.
+pub(crate) fn prepare_gpu() {}
 
 /// A minimized window giving back its swap chain when memory is short: the renderer here keeps
 /// it.

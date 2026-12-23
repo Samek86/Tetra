@@ -266,6 +266,10 @@ fn shift_and_the_menu_key_read_the_extended_windows_menu(cx: &mut TestAppContext
     assert_eq!(*shell.menu_extended.lock(), [false, true]);
 }
 
+const GIT: &str = "Open Git Bash here";
+const OTHER: &str = "Something else";
+const OTHER_OWNER: &str = "{00000000-0000-0000-0000-000000000001}";
+const IN_TERMINAL: &str = "Open in Terminal";
 const TERMINAL: &str = "{9F156763-7844-4DC4-B2B1-901F640F5155}";
 
 /// A registry command (Git Bash) and a packaged app's command (Terminal), both in the whole
@@ -535,105 +539,6 @@ fn a_pinned_command_whose_source_fails_is_greyed(cx: &mut TestAppContext) {
     assert_eq!(row_enabled(&view, cx, "Open in Terminal"), None);
     let _ = open_whole.send(());
     *shell.menu_gate.lock() = None;
-}
-
-/// Whether the row `label` of the open menu can be picked, or `None` when there is no such row.
-fn pickable(view: &Entity<Explorer>, cx: &mut VisualTestContext, label: &str) -> Option<bool> {
-    row_enabled(view, cx, label)
-}
-
-/// Pins commands (pin key, owner) that showed for a text file before, each from a source that is
-/// known.
-pub(super) fn pin_known(cx: &mut VisualTestContext, pins: &[(&str, &str)]) {
-    let pins: Vec<(String, String)> = pins
-        .iter()
-        .map(|(key, owner)| ((*key).to_owned(), (*owner).to_owned()))
-        .collect();
-    cx.update(|_, cx| {
-        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(
-                |st| {
-                    for (key, owner) in pins {
-                        let kinds = vec![".txt".to_owned()];
-                        if owner.starts_with("command:") {
-                            st.menu_pin_types.insert(owner.clone(), kinds);
-                        } else {
-                            st.menu_pin_seen.insert(key.clone(), kinds);
-                        }
-                        st.menu_pinned.push(key.clone());
-                        st.menu_pin_owners.insert(key, owner);
-                    }
-                },
-                cx,
-            );
-        });
-    });
-    cx.run_until_parked();
-}
-
-const GIT: &str = "Open Git Bash here";
-const OTHER: &str = "Something else";
-const OTHER_OWNER: &str = "{00000000-0000-0000-0000-000000000001}";
-const IN_TERMINAL: &str = "Open in Terminal";
-
-/// [`shell_with_commands`] with none of the pinned commands offered any more: their sources are
-/// there and add nothing.
-fn shell_offering_none() -> Arc<FakeShell> {
-    let shell = shell_with_commands();
-    shell.extra_menu.lock().clear();
-    offer(&shell, |_| Vec::new());
-    shell
-}
-
-/// Makes every source offer `entries` of it.
-fn offer(shell: &FakeShell, entries: impl Fn(&MenuHandler) -> Vec<ShellMenuEntry>) {
-    let mut sources = shell.extensions.lock();
-    for (handler, offered) in sources.iter_mut() {
-        *offered = entries(handler);
-    }
-    drop(sources);
-}
-
-/// Holds back the whole Windows menu, and the sources read on their own.
-fn hold_both(shell: &FakeShell) -> (flume::Sender<()>, flume::Sender<()>) {
-    let (whole, whole_gate) = flume::unbounded();
-    let (parts, parts_gate) = flume::unbounded();
-    *shell.menu_gate.lock() = Some(whole_gate);
-    *shell.part_gate.lock() = Some(parts_gate);
-    (whole, parts)
-}
-
-/// The sources held back answer, `count` of them, and are waited for.
-fn answer_parts(
-    shell: &FakeShell,
-    parts: &flume::Sender<()>,
-    count: usize,
-    view: &Entity<Explorer>,
-    cx: &mut VisualTestContext,
-) {
-    *shell.part_gate.lock() = None;
-    for _ in 0..count {
-        let _ = parts.send(());
-    }
-    wait_until(cx, view, "the sources answered", |v| {
-        let menu = v.context_menu.open.as_ref();
-        menu.is_some_and(|m| m.parts_read() == count)
-    });
-}
-
-/// The whole Windows menu held back is read, and waited for.
-fn answer_whole(
-    shell: &FakeShell,
-    whole: &flume::Sender<()>,
-    view: &Entity<Explorer>,
-    cx: &mut VisualTestContext,
-) {
-    *shell.menu_gate.lock() = None;
-    let _ = whole.send(());
-    wait_until(cx, view, "the whole menu is in", |v| {
-        let menu = v.context_menu.open.as_ref();
-        menu.is_some_and(|m| m.shell_state().1.is_some())
-    });
 }
 
 fn pinned_keys(cx: &mut VisualTestContext) -> Vec<String> {
@@ -1564,4 +1469,99 @@ fn more_options_explains_its_pins_once(cx: &mut TestAppContext) {
     });
     let items = more_options_rows(cx);
     assert!(!items.contains(&hint), "{items:?}");
+}
+
+/// Whether the row `label` of the open menu can be picked, or `None` when there is no such row.
+fn pickable(view: &Entity<Explorer>, cx: &mut VisualTestContext, label: &str) -> Option<bool> {
+    let rows = expanded_more_options::rows(view, cx);
+    rows.iter().find(|(l, _)| l == label).map(|(_, can)| *can)
+}
+
+/// Pins commands (pin key, owner) that showed for a text file before, each from a source that is
+/// known.
+pub(super) fn pin_known(cx: &mut VisualTestContext, pins: &[(&str, &str)]) {
+    let pins: Vec<(String, String)> = pins
+        .iter()
+        .map(|(key, owner)| ((*key).to_owned(), (*owner).to_owned()))
+        .collect();
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| {
+                    for (key, owner) in pins {
+                        let kinds = vec![".txt".to_owned()];
+                        if owner.starts_with("command:") {
+                            st.menu_pin_types.insert(owner.clone(), kinds);
+                        } else {
+                            st.menu_pin_seen.insert(key.clone(), kinds);
+                        }
+                        st.menu_pinned.push(key.clone());
+                        st.menu_pin_owners.insert(key, owner);
+                    }
+                },
+                cx,
+            );
+        });
+    });
+    cx.run_until_parked();
+}
+
+/// [`shell_with_commands`] with none of the pinned commands offered any more: their sources are
+/// there and add nothing.
+fn shell_offering_none() -> Arc<FakeShell> {
+    let shell = shell_with_commands();
+    shell.extra_menu.lock().clear();
+    offer(&shell, |_| Vec::new());
+    shell
+}
+
+/// Holds back the whole Windows menu, and the sources read on their own.
+fn hold_both(shell: &FakeShell) -> (flume::Sender<()>, flume::Sender<()>) {
+    let (whole, whole_gate) = flume::unbounded();
+    let (parts, parts_gate) = flume::unbounded();
+    *shell.menu_gate.lock() = Some(whole_gate);
+    *shell.part_gate.lock() = Some(parts_gate);
+    (whole, parts)
+}
+
+/// The sources held back answer, `count` of them, and are waited for.
+fn answer_parts(
+    shell: &FakeShell,
+    parts: &flume::Sender<()>,
+    count: usize,
+    view: &Entity<Explorer>,
+    cx: &mut VisualTestContext,
+) {
+    *shell.part_gate.lock() = None;
+    for _ in 0..count {
+        let _ = parts.send(());
+    }
+    wait_until(cx, view, "the sources answered", |v| {
+        let menu = v.context_menu.open.as_ref();
+        menu.is_some_and(|m| m.parts_read() == count)
+    });
+}
+
+/// The whole Windows menu held back is read, and waited for.
+fn answer_whole(
+    shell: &FakeShell,
+    whole: &flume::Sender<()>,
+    view: &Entity<Explorer>,
+    cx: &mut VisualTestContext,
+) {
+    *shell.menu_gate.lock() = None;
+    let _ = whole.send(());
+    wait_until(cx, view, "the whole menu is in", |v| {
+        let menu = v.context_menu.open.as_ref();
+        menu.is_some_and(|m| m.shell_state().1.is_some())
+    });
+}
+
+/// Makes every source offer `entries` of it.
+fn offer(shell: &FakeShell, entries: impl Fn(&MenuHandler) -> Vec<ShellMenuEntry>) {
+    let mut sources = shell.extensions.lock();
+    for (handler, offered) in sources.iter_mut() {
+        *offered = entries(handler);
+    }
+    drop(sources);
 }

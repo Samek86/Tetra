@@ -15,7 +15,6 @@
 //! Undo on a toast.
 //! The context menu is the sidebar's own small menu (open in new tab, pin, favorites, ...).
 
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -522,9 +521,6 @@ pub(crate) struct Sidebar {
     pub(super) favorite_rename: Option<FavoriteRename>,
     /// The pinned tab being renamed in place.
     pub(super) tab_rename: Option<super::tab_rename::TabRename>,
-    /// Folders the tree expanded by itself to show the current folder (#241). They collapse again
-    /// once the current folder moves elsewhere; folders the user expands are never in here.
-    pub(super) tree_auto: std::collections::HashSet<PathBuf>,
     /// The folder the tree last followed, and how many places This PC had then.
     pub(super) followed: Option<(PathBuf, usize)>,
     /// A follow is already scheduled for after this frame (the sidebar draws from `&self`).
@@ -616,7 +612,6 @@ impl Sidebar {
             place_rename: None,
             favorite_rename: None,
             tab_rename: None,
-            tree_auto: HashSet::new(),
             followed: None,
             follow_pending: std::cell::Cell::new(false),
             panel_follow_pending: std::cell::Cell::new(false),
@@ -804,7 +799,6 @@ impl Sidebar {
 
     /// Where the pinned folder `path`'s row slides in from (its offset from where it is laid
     /// out, down), while it slides; `None` for the Recycle Bin's row.
-    #[expect(dead_code, reason = "favorite rows no longer slide in the sidebar")]
     pub(crate) fn list_row_slide_from(&self, path: Option<&Path>) -> Option<f32> {
         let key = path.map_or(PlaceRow::After(0), |p| PlaceRow::Pinned(p.to_path_buf(), 0));
         self.favorite_drag.rows.sliding_from(&key).map(|(_, dy)| dy)

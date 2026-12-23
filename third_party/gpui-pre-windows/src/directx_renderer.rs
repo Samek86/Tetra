@@ -1,8 +1,11 @@
 use std::{
     ops::Range,
     slice,
-    // Arke: `LazyLock` for `SwapChainMode`.
-    sync::{Arc, LazyLock, OnceLock},
+    // Arke: `AtomicUsize` and `Ordering` for `LIVE_RENDERERS`, `LazyLock` for `SwapChainMode`.
+    sync::{
+        Arc, LazyLock, OnceLock,
+        atomic::{AtomicUsize, Ordering},
+    },
 };
 
 use anyhow::{Context, Result};
@@ -286,6 +289,8 @@ impl DirectXRenderer {
             "window renderer made in {:.2} ms",
             started.elapsed().as_secs_f64() * 1000.0
         );
+        // Arke: counted until it is dropped (see `live_renderers`).
+        LIVE_RENDERERS.fetch_add(1, Ordering::AcqRel);
 
         Ok(DirectXRenderer {
             hwnd,
@@ -414,7 +419,10 @@ impl DirectXRenderer {
         };
         // Arke: this frame used the room the vsync thread found in the swap chain.
         self.frame_latency.presented();
-        result.ok().context("Presenting swap chain failed")
+        result.ok().context("Presenting swap chain failed")?;
+        // Arke: timing the first frame after the devices were let go and made again.
+        crate::frame_presented();
+        Ok(())
     }
 
     pub(crate) fn handle_device_lost(&mut self, directx_devices: &DirectXDevices) -> Result<()> {
@@ -1999,7 +2007,23 @@ impl Drop for DirectXRenderer {
         // Arke: the frame latency object goes with the swap chain. The vsync thread may still
         // hold the window for a moment; with no object it no longer waits for this one.
         self.frame_latency.replace(None);
+        // Arke: with the last one gone, nothing but the platform holds the devices, which may then
+        // go (`release_gpu_if_idle`). The renderer's own objects are released as this returns,
+        // before the posted check runs.
+        if LIVE_RENDERERS.fetch_sub(1, Ordering::AcqRel) == 1 {
+            crate::last_renderer_gone();
+        }
     }
+}
+
+/// Arke: window renderers made and not yet dropped. A closed window's renderer can outlive the
+/// window's close message (it goes with the last reference to the window, held by a task that
+/// runs after), so this, not the list of windows, says when the devices are no longer in use.
+static LIVE_RENDERERS: AtomicUsize = AtomicUsize::new(0);
+
+/// Arke: see [`LIVE_RENDERERS`].
+pub(crate) fn live_renderers() -> usize {
+    LIVE_RENDERERS.load(Ordering::Acquire)
 }
 
 #[inline]

@@ -2883,10 +2883,10 @@ settings.keep_running_desc:
   es: Abre más rápido la próxima vez
   pt-BR: Abre mais rápido na próxima vez
   ja: 次回の起動が速くなります
-  ru: "В следующий раз откроется быстрее"
-  fr: "S'ouvre plus vite la fois suivante"
-  ko: "다음에 더 빠르게 열립니다"
-  th: "เปิดครั้งถัดไปได้เร็วขึ้น"
+  ru: В следующий раз откроется быстрее
+  fr: S'ouvre plus vite la fois suivante
+  ko: 다음에 더 빠르게 열립니다
+  th: เปิดครั้งถัดไปได้เร็วขึ้น
 settings.needs_keep_running:
   en: "Needs “Keep running after closing windows”"
   zh-TW: "需要開啟「關閉視窗後繼續在背景執行」"

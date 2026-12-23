@@ -567,13 +567,15 @@ pub(crate) fn handled_by_this_exe() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use arke_core::folder_handler::{MemoryBackup, MemoryRegistry};
+    use arke_core::folder_handler::{MemoryBackup, MemoryRegistry, RegValue};
     use gpui::TestAppContext;
     use std::time::{Duration, Instant};
 
     const DIR_SHELL: &str = r"Software\Classes\Directory\shell";
     const DIR_CMD: &str = r"Software\Classes\Directory\shell\Tetra\command";
     const DRIVE_CMD: &str = r"Software\Classes\Drive\shell\Tetra\command";
+    const EXPLORE_CMD: &str = r"Software\Classes\Folder\shell\explore\command";
+    const STOCK_DELEGATE: &str = "{11dbb47c-a525-400b-9e80-a54615a090c0}";
     const COM_SERVER: &str =
         r"Software\Classes\CLSID\{B7E4A1C2-9D30-4F58-8A16-3C5E7D90B214}\LocalServer32";
 
@@ -727,6 +729,11 @@ mod tests {
         });
         wait_for(cx, "restored", || backup.load().unwrap().is_none());
         assert_eq!(reg.snapshot(), before, "the previous default verb is back");
+        assert_eq!(
+            reg.snapshot(),
+            before,
+            "the other program's command is back"
+        );
     }
 
     /// #2233: with "Keep running" off nothing is registered, and the user's choice stays as it was:
@@ -745,7 +752,7 @@ mod tests {
                 Handler::new(
                     Arc::clone(&reg) as Arc<dyn Registry>,
                     Arc::clone(&backup) as Arc<dyn BackupStore>,
-                    PathBuf::from(r"C:\Apps\Tetra\tetra.exe"),
+                    PathBuf::from(r"C:\Apps\Arke\arke.exe"),
                 ),
                 cx,
             );
@@ -775,6 +782,139 @@ mod tests {
 
         change(cx, |st| st.keep_running = true);
         wait_for(cx, "registered again", || backup.load().unwrap().is_some());
+    }
+
+    /// A [`MemoryRegistry`] that keeps the whole state after every change, so a test sees each
+    /// state the shell could have read in between.
+    #[derive(Default)]
+    struct Recording {
+        reg: MemoryRegistry,
+        states: parking_lot::Mutex<Vec<Vec<(String, String, String)>>>,
+    }
+
+    impl Recording {
+        fn record(&self) {
+            let state = self.reg.snapshot();
+            self.states.lock().push(state);
+        }
+
+        /// How many recorded states `bad` holds for.
+        fn count(&self, bad: impl Fn(&[(String, String, String)]) -> bool) -> usize {
+            self.states.lock().iter().filter(|state| bad(state)).count()
+        }
+    }
+
+    /// The folder verbs' command keys.
+    const VERBS: [&str; 2] = [DIR_CMD, EXPLORE_CMD];
+
+    /// A value in a [`MemoryRegistry::snapshot`], where keys and names are lower case.
+    fn value<'a>(state: &'a [(String, String, String)], key: &str, name: &str) -> Option<&'a str> {
+        let key = key.to_lowercase();
+        state
+            .iter()
+            .find(|(k, n, _)| *k == key && n == name)
+            .map(|(_, _, text)| text.as_str())
+    }
+
+    /// A folder verb has a command with a missing or empty `DelegateExecute`.
+    fn command_without_a_delegate(state: &[(String, String, String)]) -> bool {
+        VERBS.iter().any(|verb| {
+            value(state, verb, "").is_some()
+                && value(state, verb, "delegateexecute").is_none_or(str::is_empty)
+        })
+    }
+
+    /// A folder verb names Arke's class while the class is not registered.
+    fn delegate_to_a_missing_class(state: &[(String, String, String)]) -> bool {
+        value(state, COM_SERVER, "").is_none()
+            && VERBS.iter().any(|verb| {
+                value(state, verb, "delegateexecute")
+                    .is_some_and(|id| id.eq_ignore_ascii_case(folder_handler::ARKE_CLSID))
+            })
+    }
+
+    impl Registry for Recording {
+        fn read(&self, key: &str, value: &str) -> Result<Option<RegValue>, folder_handler::Error> {
+            self.reg.read(key, value)
+        }
+
+        fn key_exists(&self, key: &str) -> Result<bool, folder_handler::Error> {
+            self.reg.key_exists(key)
+        }
+
+        fn write(
+            &self,
+            key: &str,
+            value: &str,
+            data: &RegValue,
+        ) -> Result<(), folder_handler::Error> {
+            self.reg.write(key, value, data)?;
+            self.record();
+            Ok(())
+        }
+
+        fn delete_value(&self, key: &str, value: &str) -> Result<(), folder_handler::Error> {
+            self.reg.delete_value(key, value)?;
+            self.record();
+            Ok(())
+        }
+
+        fn delete_key_if_empty(&self, key: &str) -> Result<bool, folder_handler::Error> {
+            let gone = self.reg.delete_key_if_empty(key)?;
+            self.record();
+            Ok(gone)
+        }
+    }
+
+    /// Turning off puts each verb's command back before its `DelegateExecute` and the COM class
+    /// last, whatever order the backup lists them in: as 0.10.2 wrote it (each command before its
+    /// `DelegateExecute`, the class after the verbs), as this build writes it (the class first,
+    /// each `DelegateExecute` before its command), or reversed (#540).
+    #[test]
+    fn turning_off_restores_in_a_safe_order_whatever_the_backup_order() {
+        for order in ["0.10.2", "this build", "reversed"] {
+            let rec = Arc::new(Recording::default());
+            let backup = Arc::new(MemoryBackup::default());
+            let exe = PathBuf::from(r"C:\Apps\Arke\arke.exe");
+            rec.reg.put(DIR_CMD, "DelegateExecute", STOCK_DELEGATE);
+            let before = rec.reg.snapshot();
+            if order == "0.10.2" {
+                // What 0.10.2 registered, and the order its backup lists the values in.
+                folder_handler::apply_scoped(&rec.reg, &*backup, &exe, true).unwrap();
+            }
+            let handler = Handler::new(
+                Arc::clone(&rec) as Arc<dyn Registry>,
+                Arc::clone(&backup) as Arc<dyn BackupStore>,
+                exe,
+            );
+            handler.sync(true, true);
+            assert_eq!(
+                rec.reg.text(EXPLORE_CMD, "DelegateExecute").as_deref(),
+                Some(folder_handler::ARKE_CLSID),
+                "{order}"
+            );
+            if order == "reversed" {
+                let mut saved = backup.load().unwrap().unwrap();
+                saved.entries.reverse();
+                backup.save(&saved).unwrap();
+            }
+
+            rec.states.lock().clear();
+            handler.sync(false, true);
+            assert_eq!(rec.reg.snapshot(), before, "{order}: restored exactly");
+            assert_eq!(
+                rec.count(|state| command_without_a_delegate(state) && state != before.as_slice()),
+                0,
+                "{order}: a command without its DelegateExecute: {:?}",
+                rec.states.lock()
+            );
+            assert_eq!(
+                rec.count(delegate_to_a_missing_class),
+                0,
+                "{order}: a verb names the class after it is gone: {:?}",
+                rec.states.lock()
+            );
+        }
     }
 
     #[gpui::test]

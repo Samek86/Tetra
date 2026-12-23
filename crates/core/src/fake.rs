@@ -35,6 +35,8 @@ struct State {
     watchers: Vec<(PathBuf, Weak<WatchCallback>)>,
     /// How often each directory was listed ([`FakeFs::listings_of`]).
     listings: HashMap<PathBuf, usize>,
+    /// Every file read ([`Fs::read`], [`Fs::read_head`]), in order ([`FakeFs::read_paths`]).
+    read_paths: Vec<PathBuf>,
     /// Whether names match whatever their case ([`Fs::folds_case`]); yes if unset, as the fake
     /// finds items whatever their case, the way Windows does.
     folds_case: Option<bool>,
@@ -47,8 +49,6 @@ pub struct FakeFs {
     released: Condvar,
     read_dir_calls: AtomicUsize,
     statted: Mutex<Vec<PathBuf>>,
-    /// Every file read ([`Fs::read`], [`Fs::read_head`]), in order ([`FakeFs::read_paths`]).
-    read_paths: Mutex<Vec<PathBuf>>,
     /// File reads under way now, and the most there were at once ([`FakeFs::most_reads_at_once`]).
     reading: AtomicUsize,
     most_reading: AtomicUsize,
@@ -287,10 +287,15 @@ impl FakeFs {
         self.statted.lock().clone()
     }
 
+    /// Number of `read_dir` calls on `path` so far, including ones still blocked.
+    pub fn listings_of(&self, path: &Path) -> usize {
+        self.state.lock().listings.get(path).copied().unwrap_or(0)
+    }
+
     /// The files read so far ([`Fs::read`] and [`Fs::read_head`]), in order, each when it started
     /// (a read that hangs is in it).
     pub fn read_paths(&self) -> Vec<PathBuf> {
-        self.read_paths.lock().clone()
+        self.state.lock().read_paths.clone()
     }
 
     /// The most file reads that were under way at once, a hung one included.
@@ -300,15 +305,10 @@ impl FakeFs {
 
     /// Counts a file read of `path` as started, until the result is dropped.
     fn start_read(&self, path: &Path) -> Reading<'_> {
-        self.read_paths.lock().push(path.to_path_buf());
+        self.state.lock().read_paths.push(path.to_path_buf());
         let now = self.reading.fetch_add(1, Ordering::SeqCst) + 1;
         self.most_reading.fetch_max(now, Ordering::SeqCst);
         Reading(&self.reading)
-    }
-
-    /// Number of `read_dir` calls on `path` so far, including ones still blocked.
-    pub fn listings_of(&self, path: &Path) -> usize {
-        self.state.lock().listings.get(path).copied().unwrap_or(0)
     }
 
     /// Sends a change event to watchers of `dir`.

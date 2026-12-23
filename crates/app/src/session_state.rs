@@ -92,6 +92,7 @@ impl SessionState {
         take(&mut keys, "window", &mut state.window);
         take(&mut keys, "properties_window", &mut state.properties_window);
         state.other = keys;
+        state.drop_empty_places();
         state.cap();
         state
     }
@@ -160,9 +161,22 @@ impl SessionState {
             }
         }
         if found {
+            self.drop_empty_places();
             self.cap();
         }
         found
+    }
+
+    /// Drops saved window places without a size (a window closed from its title bar was
+    /// destroyed before its bounds were asked, and an empty rectangle was saved, #1754):
+    /// such a window opens where one without a saved place does. The places live with the
+    /// session, not in settings.
+    fn drop_empty_places(&mut self) {
+        let real = |place: &WindowPlace| place.width > 0. && place.height > 0.;
+        self.window = self.window.take().filter(real);
+        for window in &mut self.session_windows {
+            window.place = window.place.take().filter(real);
+        }
     }
 
     /// Puts `path` first in the recent folders, unless remembering them is off (`on`, the

@@ -75,10 +75,11 @@ pub(crate) use super::port::sys::{
 #[cfg(windows)]
 pub(crate) use super::windows::menu::keyboard_cues_always;
 #[cfg(windows)]
+#[cfg_attr(test, expect(unused_imports, reason = "tests send one line per notch"))]
 pub(crate) use super::windows::{
     double_click_time, mouse_hover_time, move_cursor_to, pointer_is_touch_or_pen,
     refresh_ui_settings, set_dark_frame, snap_to_default_button, supports_mica, sync_ui_settings,
-    system_accent,
+    system_accent, wheel_lines_per_notch,
 };
 
 // Arke's own windows
@@ -316,8 +317,19 @@ pub(crate) use super::windows::{long_tempdir, profile_label};
 pub(crate) use super::port::sys::{before_background, before_quit};
 #[cfg(windows)]
 pub(crate) use super::windows::{before_background, before_quit};
-// A minimized window's swap chain, given back when the system is short of memory and made again
-// when the window is restored (UI thread; whether it was given back now)
+// Whether this Windows can't open Tetra's windows (Windows only: elsewhere the package says what
+// it needs)
+#[cfg(windows)]
+pub(crate) use super::windows::too_old_for_windows;
+// The GPU devices while no window is needed: the renderer is told once the last window is torn
+// down, and drops them only while the user is away. Made again as soon as a window is asked for
+// (any thread).
+#[cfg(not(windows))]
+pub(crate) use super::port::sys::{prepare_gpu, release_gpu};
+#[cfg(windows)]
+pub(crate) use super::windows::{prepare_gpu, release_gpu};
+// A minimized window, and its swap chain given back when the system is short of memory and made
+// again when the window is restored (UI thread; whether it was given back now)
 #[cfg(not(windows))]
 pub(crate) use super::port::sys::{is_minimized, release_minimized_surface};
 #[cfg(windows)]

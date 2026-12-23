@@ -4194,6 +4194,10 @@ impl Explorer {
         if follow.deleted.is_some() && !matches!(result, Ok(OpOutcome::Done)) {
             self.awaited.reselect = None;
         }
+        let purge = (!follow.purge.is_empty()).then(|| {
+            let paths = std::mem::take(&mut follow.purge);
+            (paths, OpFollowUp::purge_part(&follow))
+        });
         // The card goes back to a job still running, if this one was the one it showed.
         let ended = follow.job.and_then(|id| {
             crate::op_center::OpCenter::jobs(cx)
@@ -4229,10 +4233,6 @@ impl Explorer {
         }
         // Shelf items may have been moved or deleted.
         self.recheck_shelf(cx);
-        let purge = (!follow.purge.is_empty()).then(|| {
-            let paths = std::mem::take(&mut follow.purge);
-            (paths, OpFollowUp::purge_part(&follow))
-        });
         if let (Some(announce), Ok(OpOutcome::Done)) = (follow.announce, &result) {
             let text = announce.text();
             self.notice.undo = settled.undo.map(|id| (text.clone(), id));
@@ -4380,7 +4380,7 @@ impl Explorer {
                 let again = rename_again
                     .filter(|_| here && !follow.elevated && name_can_be_retyped(&error));
                 match (again, follow.instead, failed_op, follow.dest) {
-                    // Or Arke asks what to do about a name something else has.
+                    // Or Tetra asks what to do about a name something else has.
                     (
                         Some(again),
                         Some(instead),

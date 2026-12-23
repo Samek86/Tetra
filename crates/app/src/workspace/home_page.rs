@@ -591,9 +591,11 @@ impl Workspace {
         }
     }
 
-    /// A folder picked on Home that doesn't open under it: on Home in a tab of its own (Ctrl+T),
-    /// a tab already showing it comes forward and the Home tab closes (one tab per folder).
-    /// Returns whether it was handled.
+    /// A folder picked on Home that doesn't open under it: with one tab per folder, a tab
+    /// already showing it comes forward and Home gives way (a Home tab of its own, from
+    /// Ctrl+T or "+", closes). Tetra's tab lock only stops closing, so no pinned-tab branch:
+    /// activating the tab on the folder never changes a locked tab's folder. Returns whether
+    /// it was handled.
     fn home_opens_elsewhere(
         &mut self,
         event: &HomeEvent,
@@ -618,10 +620,11 @@ impl Workspace {
                 return false;
             }
         };
-        let own_tab = self.home_here().is_some_and(|p| p.owner.own_tab());
+        // Home in a tab of its own closes with it; Home over a folder's tab just gives way
+        // ([`Self::dismiss_page`]), so the tab keeps its folder.
         let Some(view) = self
             .tab_showing(&folder, cx)
-            .filter(|&(tab, _)| own_tab && tab != self.active && Self::one_tab_per_folder(cx))
+            .filter(|&(tab, _)| tab != self.active && Self::one_tab_per_folder(cx))
             .map(|(tab, pane)| self.tabs[tab].panes[pane].view.clone())
         else {
             return false;

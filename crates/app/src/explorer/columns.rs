@@ -40,7 +40,7 @@ use super::{
 };
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
-use crate::media::MediaKey;
+use crate::media::{ItemPicture, MediaKey};
 use crate::prefs::ViewColumn;
 use crate::settings::KeepsUnknownKeys;
 use crate::shell::{Place, PlaceKind};
@@ -342,13 +342,13 @@ impl Explorer {
         &mut self,
         keys: &[Option<MediaKey>],
         cx: &mut Context<Self>,
-    ) -> Vec<Option<Arc<gpui::RenderImage>>> {
+    ) -> Vec<Option<ItemPicture>> {
         let view = cx.entity_id();
         let wanted: Vec<MediaKey> = keys.iter().flatten().cloned().collect();
         self.media.update(cx, |m, cx| m.want_side(view, wanted, cx));
         let media = self.media.read(cx);
         keys.iter()
-            .map(|k| k.as_ref().and_then(|k| media.get(k)))
+            .map(|k| k.as_ref().and_then(|k| media.picture(k)))
             .collect()
     }
 
@@ -358,7 +358,7 @@ impl Explorer {
         dir: &Path,
         range: Range<usize>,
         cx: &mut Context<Self>,
-    ) -> Vec<Option<Arc<gpui::RenderImage>>> {
+    ) -> Vec<Option<ItemPicture>> {
         if !self.media_ok(dir, cx) {
             return Vec::new();
         }
@@ -571,6 +571,29 @@ impl Explorer {
             .collect()
     }
 
+    /// The parent column beside `current`: the folder's rows, or what it has to say instead (that
+    /// it is empty, or that nothing matches). Tetra's column view is that parent, the current
+    /// folder and the preview — one level, not a sideways strip of every folder above.
+    pub(super) fn render_strip(&self, current: AnyElement, cx: &mut Context<Self>) -> AnyElement {
+        div()
+            .relative()
+            .flex()
+            .flex_1()
+            .min_h_0()
+            .child(self.render_parent_column(cx))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .pt(theme::s_4())
+                    .child(current),
+            )
+            .child(self.render_parent_divider(cx))
+            .into_any_element()
+    }
+
     /// Left column of the column view.
     pub(super) fn render_parent_column(&self, cx: &mut Context<Self>) -> AnyElement {
         let column = div()
@@ -676,6 +699,20 @@ impl Explorer {
     pub(super) fn parent_column_drawn(&self) -> Pixels {
         self.fit_input(self.measured.paper_width, self.measured.screen.0.width)
             .parent_w
+    }
+
+    /// Where the current column starts, from the list's left edge.
+    ///
+    /// Arke keeps as many levels above the parent as fit whole ([`layout::levels_beside`],
+    /// #1836). Tetra's column view is the parent, the current folder and the preview, so that
+    /// count is zero and this is the parent column's width.
+    pub(super) fn current_column_left(&self) -> Pixels {
+        let step = self.parent_column_drawn();
+        let input = self.fit_input(self.measured.paper_width, self.measured.screen.0.width);
+        let want = layout::current_column_want(&input);
+        let view_w = self.measured.pane_width - layout::paper_margin();
+        let beside = layout::levels_beside(view_w, step, want, 0);
+        step + step * beside as f32
     }
 
     /// How wide `col` is drawn (the current column: what the parent left of the list at the last

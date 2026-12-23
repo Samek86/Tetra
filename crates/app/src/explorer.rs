@@ -111,8 +111,8 @@ pub(crate) use dnd::{
     Added, DragPreview, DraggedFiles, DraggingOutside, DropPlace, Edges, FileDrag, Look,
     PendingDragOut, PendingDrop, RecycledDrag, RightDrag, ScrollAxis, ShelfDrag, TakesDrops,
     clear_drop_hover, decide_other, edge_scroller, end_list_drag, favorite_leaves_at,
-    forget_shortcuts, hovered_at, in_drop_folder, list_drag_ended, new_drop_folder, report_nothing,
-    stop_drag, told_highlight,
+    forget_shortcuts, hovered_at, in_drop_folder, keys_changed_mid_drag, list_drag_ended,
+    new_drop_folder, report_nothing, stop_drag, told_highlight,
 };
 #[cfg(test)]
 pub(crate) use dnd::{ListDragStart, decide_for_test, drop_for_test, drop_hover_for_test};
@@ -638,8 +638,15 @@ pub(crate) enum AppEvent {
         generation: u64,
         image: Option<Arc<gpui::RenderImage>>,
     },
-    /// A listing, change or failure for the column view's parent column (`column` tells it apart
-    /// from an earlier parent's).
+    /// An SVG drawn again at the size Quick Look shows it ([`preview::SvgSharp`]), with the parsed
+    /// file when this is the first draw.
+    ZoomSvg {
+        generation: u64,
+        parsed: Option<Arc<gpui::ParsedSvg>>,
+        sharp: Option<preview::SvgSharp>,
+    },
+    /// A listing, change or failure for one of the column view's levels above the current folder
+    /// (`column` tells which, and it apart from an earlier one's).
     ParentIo {
         column: u64,
         event: IoEvent,

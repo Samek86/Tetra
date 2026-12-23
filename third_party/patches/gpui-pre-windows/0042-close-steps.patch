@@ -474,7 +474,7 @@ index e47e5b5a931e5182af71b15a8eb0489e76933a1a..2be4451d48a67dccdeb2fea70e41615c
  #[derive(Clone, Copy, Debug, PartialEq, Eq)]
  pub struct UiActivity {
 diff --git a/src/window.rs b/src/window.rs
-index 417ba7dab16d3fd31033cd64696cf2c661be05e6..e798ca71d99fb2ad735a4fa074baa0cec8056e98 100644
+index 28fc6e33f54d589f6d3661bca0ed3a78d5420d44..c51d90f91bb2912c7ab323bb417ed0d9dd826842 100644
 --- a/src/window.rs
 +++ b/src/window.rs
 @@ -375,6 +375,37 @@ impl WindowsWindowInner {
@@ -515,7 +515,7 @@ index 417ba7dab16d3fd31033cd64696cf2c661be05e6..e798ca71d99fb2ad735a4fa074baa0ce
      fn toggle_fullscreen(self: &Rc<Self>) {
          let this = self.clone();
          self.executor
-@@ -861,11 +892,21 @@ impl Drop for WindowsWindow {
+@@ -862,11 +893,21 @@ impl Drop for WindowsWindow {
              .spawn(async move {
                  this.dialog_owner.when_idle().await;
                  let handle = this.hwnd;
