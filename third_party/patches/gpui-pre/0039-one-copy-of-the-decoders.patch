@@ -1,10 +1,10 @@
 Arke: decode_image, for a platform crate to decode a picture with GPUI's copy of the decoders. The image crate's own functions are inlined into the caller, so each crate that calls them holds every decoder again.
 
 diff --git a/src/platform.rs b/src/platform.rs
-index a3cdff0f16fd24f8d55ad136a2f92478b57d94e8..d454fcecd6799135f485cb5ff863250e368dee3e 100644
+index 07c66a148d3a45dd2d75df294296e5892d2c561d..02619ab7a80b983b746f2e605acbe6b138ac7afc 100644
 --- a/src/platform.rs
 +++ b/src/platform.rs
-@@ -3594,6 +3594,16 @@ pub struct Image {
+@@ -3588,6 +3588,16 @@ pub struct Image {
      pub id: u64,
  }
  

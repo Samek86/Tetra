@@ -469,6 +469,9 @@ fn a_split_pinned_tab_is_as_wide_as_its_title_and_count(cx: &mut TestAppContext)
             title >= wanted - px(0.5),
             "tab {ix}'s whole title fits: {title:?} for {wanted:?}"
         );
+    }
+}
+
 /// Splitting and unsplitting a tab, at any window width, never moves the tabs off the top: only
 /// a click on a tab layout control writes the layout (#2105).
 #[gpui::test]

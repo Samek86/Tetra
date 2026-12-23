@@ -810,7 +810,7 @@ Zed's Windows platform crate (Apache-2.0), unchanged except for:
   last window froze it, in that task, with nothing in the log to say where (#1409). Tests:
   `close_steps.rs`, `a_released_renderer_neither_resizes_nor_draws`.
 - A reader that waits for the UI thread (`src/ui_activity.rs` `wait_for_busy`, `READER_PARKED`
-  and the wake in `begin`; `src/gpui_windows.rs` export; patch `0041-ui-activity-wait`). Arke's
+  and the wake in `begin`; `src/gpui_windows.rs` export; patch `0043-ui-activity-wait`). Arke's
   stall log used to read the mark four times a second for as long as the process ran, window
   or not. `wait_for_busy` blocks the reader (`WaitOnAddress` on the mark) until the UI thread is
   busy or a timeout passes. The UI thread pays a load of one flag per piece of work, and a
@@ -820,7 +820,7 @@ Zed's Windows platform crate (Apache-2.0), unchanged except for:
   takes `Option<u32>` here, where `None` is no wait at all: forever is `Some(INFINITE)`.
 - `when_devices_ready` (`src/directx_devices.rs` `AHEAD`, `when_devices_ready`,
   `devices_ahead_started`, `devices_ahead_ready`, `ReadyOnDrop`, in `PendingDevices::start`;
-  `src/gpui_windows.rs` export; patch `0042-devices-ready`). Runs a closure once the devices made
+  `src/gpui_windows.rs` export; patch `0044-devices-ready`). Runs a closure once the devices made
   ahead exist, or when they couldn't be made, or at once when none are being made ahead (the
   headless start, a test platform); returns whether it waits. Arke's startup reads of its
   settings and folder views wait for the devices and no longer (`crates/app/src/startup_wait.rs`),

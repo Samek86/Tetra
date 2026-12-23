@@ -1,7 +1,7 @@
 Arke: `Window::last_key_down_repeated` (platform trait `PlatformWindow::last_key_down_repeated`, default false): whether the last key message of the window was a repeat of a held key, for the text an input method hands over instead of a key event. The test window answers what `TestWindow::set_key_down_repeated` set; `VisualTestContext::simulate_input_method_text` hands text to the input handler.
 
 diff --git a/src/app/test_context.rs b/src/app/test_context.rs
-index a55cf853223714cb3f928778ea9bbcb655652854..fb3a05fb8570f4dde710c7ebf0b9264ce82af3e8 100644
+index a55cf85..fb3a05f 100644
 --- a/src/app/test_context.rs
 +++ b/src/app/test_context.rs
 @@ -954,6 +954,26 @@ impl VisualTestContext {
@@ -32,7 +32,7 @@ index a55cf853223714cb3f928778ea9bbcb655652854..fb3a05fb8570f4dde710c7ebf0b9264c
      pub fn document_path(&mut self) -> Option<std::path::PathBuf> {
          self.cx
 diff --git a/src/platform.rs b/src/platform.rs
-index a9c60a2ddc070dca41264aa7d85606e3bde782b5..f5fcfbc9ec0ebe2dcf93aa9a9db3470798d681aa 100644
+index a9c60a2..f5fcfbc 100644
 --- a/src/platform.rs
 +++ b/src/platform.rs
 @@ -1503,6 +1503,12 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
@@ -49,7 +49,7 @@ index a9c60a2ddc070dca41264aa7d85606e3bde782b5..f5fcfbc9ec0ebe2dcf93aa9a9db34707
      fn can_start_external_drag(&self) -> bool {
          false
 diff --git a/src/platform/test/window.rs b/src/platform/test/window.rs
-index ccb7ed2d62c10d402f4e8c7eacbdc069c2def29f..aa920ac2b9a4e70c3444f7437864b4a10ea47bfc 100644
+index ccb7ed2..aa920ac 100644
 --- a/src/platform/test/window.rs
 +++ b/src/platform/test/window.rs
 @@ -67,6 +67,7 @@ pub(crate) struct TestWindowState {
@@ -92,11 +92,11 @@ index ccb7ed2d62c10d402f4e8c7eacbdc069c2def29f..aa920ac2b9a4e70c3444f7437864b4a1
          true
      }
 diff --git a/src/window.rs b/src/window.rs
-index d761b5e636881d607119e5d19cf82a4deaa29c28..d9513183a9a8d69e29380f613bf96b5ffedf2273 100644
+index adc23b7..03a44d9 100644
 --- a/src/window.rs
 +++ b/src/window.rs
-@@ -3940,6 +3940,13 @@ impl Window {
-         self.key_held
+@@ -3949,6 +3949,13 @@ impl Window {
+         self.key_event.as_deref()
      }
  
 +    /// Arke: whether the last key message of the window was the keyboard repeating a held key,

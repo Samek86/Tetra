@@ -1249,6 +1249,8 @@ impl Shell for FakeShell {
         };
         self.undone.lock().push(completed.clone());
         (Ok(OpOutcome::Cancelled), Some(completed))
+    }
+
     fn recycle_bin_watch_dirs(&self) -> Vec<PathBuf> {
         assert!(
             !arke_core::fs::is_ui_thread(),

@@ -1621,7 +1621,7 @@ fn a_cached_thumbnail_on_a_share_does_not_wait_for_its_turn(cx: &mut TestAppCont
     });
 }
 
-/// Nothing is read from a server while Arke copies from or to it: the copy has the line. The
+/// Nothing is read from a server while Tetra copies from or to it: the copy has the line. The
 /// pictures come once it is done (#1606).
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "UNC paths")]
@@ -1654,6 +1654,7 @@ fn thumbnails_over_the_network_wait_for_a_copy_there(cx: &mut TestAppContext) {
     for _ in 0..40 {
         cx.executor().advance_clock(Duration::from_millis(50));
         draw_frames(cx, 1);
+    }
     assert!(
         fs.read_paths().is_empty(),
         "read while a copy runs: {:?}",

@@ -1,7 +1,7 @@
 Arke (#1754): a window asked for its bounds after Windows destroyed it (closed from its title bar, then told it is no longer active) answers with its last placement, not an empty rectangle.
 
 diff --git a/src/window.rs b/src/window.rs
-index b5919969c553810f19384dd25d48a41814565cbb..4384d46278987285daa5153cf59960d35e459193 100644
+index 10b09bb..94d7939 100644
 --- a/src/window.rs
 +++ b/src/window.rs
 @@ -117,6 +117,8 @@ pub struct WindowsWindowState {
@@ -43,7 +43,7 @@ index b5919969c553810f19384dd25d48a41814565cbb..4384d46278987285daa5153cf59960d3
          (
              calculate_client_rect(
                  placement.rcNormalPosition,
-@@ -2659,6 +2649,29 @@ fn set_non_rude_hwnd(hwnd: HWND, non_rude: bool) {
+@@ -2660,6 +2650,29 @@ fn set_non_rude_hwnd(hwnd: HWND, non_rude: bool) {
      }
  }
  
@@ -73,7 +73,7 @@ index b5919969c553810f19384dd25d48a41814565cbb..4384d46278987285daa5153cf59960d3
  /// Arke: whether a window placed so is maximized, or is minimized and was maximized before.
  /// Upstream took a minimized one for a window at its restored bounds, so an app that saves
  /// `window_bounds` as it changes lost the maximized state on minimizing.
-@@ -2671,7 +2684,7 @@ fn comes_back_maximized(placement: &WINDOWPLACEMENT) -> bool {
+@@ -2672,7 +2685,7 @@ fn comes_back_maximized(placement: &WINDOWPLACEMENT) -> bool {
  #[cfg(test)]
  mod tests {
      use super::{
@@ -82,7 +82,7 @@ index b5919969c553810f19384dd25d48a41814565cbb..4384d46278987285daa5153cf59960d3
          comes_back_maximized,
      };
      use gpui::{DevicePixels, MouseButton, point};
-@@ -2700,6 +2713,41 @@ mod tests {
+@@ -2701,6 +2714,41 @@ mod tests {
          assert!(!placed(SW_SHOWNORMAL, WPF_RESTORETOMAXIMIZED));
      }
  

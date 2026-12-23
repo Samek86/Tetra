@@ -1,0 +1,696 @@
+Arke: presses on the title bar are counted with the system's double-click rule (GetDoubleClickTime, SM_CX/CYDOUBLECLK); a second press that fits it but came as a plain WM_NCLBUTTONDOWN, or as a client press over the title bar, is given to DefWindowProc as a double click (maximize or restore) instead of starting a move. Each title bar press is logged (#1754).
+
+diff --git a/src/events.rs b/src/events.rs
+index a60dd82..ed50ed2 100644
+--- a/src/events.rs
++++ b/src/events.rs
+@@ -693,6 +693,11 @@ impl WindowsWindowInner {
+         button: MouseButton,
+         lparam: LPARAM,
+     ) -> Option<isize> {
++        if button == MouseButton::Left
++            && let Some(answer) = self.caption_double_in_client(handle, lparam)
++        {
++            return Some(answer);
++        }
+         unsafe { SetCapture(handle) };
+         let pressed = &self.state.pressed_buttons;
+         pressed.set(pressed.get() | button_bit(button));
+@@ -1590,37 +1595,85 @@ impl WindowsWindowInner {
+             return None;
+         }
+ 
+-        // Arke: not asked during a modal drag, when the app can't answer (see `begin_modal_drag`).
+-        let callback = if in_modal_drag() {
+-            None
+-        } else {
+-            self.state.callbacks.hit_test_window_control.take()
+-        };
+-        let mut callback = callback?;
+-        // Arke: asked for this point, which the system asks about, as File Explorer answers; the
+-        // point where the app last saw the pointer is a move behind (the pointer jumped onto the
+-        // maximize button: no snap layouts, #658).
++        self.window_control_at(cursor_point)
++            .and_then(|area| match area {
++                WindowControlArea::Drag if self.is_movable => Some(HTCAPTION as _),
++                WindowControlArea::Drag => None,
++                WindowControlArea::Close => Some(HTCLOSE as _),
++                WindowControlArea::Max if self.is_resizable => Some(HTMAXBUTTON as _),
++                WindowControlArea::Max if self.is_movable => Some(HTCAPTION as _),
++                WindowControlArea::Max => Some(HTNOWHERE as _),
++                WindowControlArea::Min if self.is_minimizable => Some(HTMINBUTTON as _),
++                WindowControlArea::Min if self.is_movable => Some(HTCAPTION as _),
++                WindowControlArea::Min => Some(HTNOWHERE as _),
++            })
++    }
++
++    /// Arke: the window control the app draws at `client` (physical pixels in the client area),
++    /// if any. Asked for this point, which the system asks about, as File Explorer answers; the
++    /// point where the app last saw the pointer is a move behind (the pointer jumped onto the
++    /// maximize button: no snap layouts, #658). Not asked during a modal drag or an input
++    /// callback, when the app can't answer (see `begin_modal_drag`).
++    fn window_control_at(&self, client: POINT) -> Option<WindowControlArea> {
++        if in_modal_drag() {
++            return None;
++        }
++        let mut callback = self.state.callbacks.hit_test_window_control.take()?;
+         let scale_factor = self.state.scale_factor.get();
+         let area = callback(logical_point(
+-            cursor_point.x as f32,
+-            cursor_point.y as f32,
++            client.x as f32,
++            client.y as f32,
+             scale_factor,
+         ));
+         self.state
+             .callbacks
+             .hit_test_window_control
+             .set(Some(callback));
+-        area.and_then(|area| match area {
+-            WindowControlArea::Drag if self.is_movable => Some(HTCAPTION as _),
+-            WindowControlArea::Drag => None,
+-            WindowControlArea::Close => Some(HTCLOSE as _),
+-            WindowControlArea::Max if self.is_resizable => Some(HTMAXBUTTON as _),
+-            WindowControlArea::Max if self.is_movable => Some(HTCAPTION as _),
+-            WindowControlArea::Max => Some(HTNOWHERE as _),
+-            WindowControlArea::Min if self.is_minimizable => Some(HTMINBUTTON as _),
+-            WindowControlArea::Min if self.is_movable => Some(HTCAPTION as _),
+-            WindowControlArea::Min => Some(HTNOWHERE as _),
+-        })
++        area
++    }
++
++    /// Arke (#1754): a left press in the client area at `lparam` (client pixels). If it is the
++    /// second press of a double click begun on the title bar and the app has the title bar there
++    /// too, the system's hit test found the client area this time (it couldn't ask the app), and
++    /// the press does what a double click on the title bar does. Returns the answer then.
++    fn caption_double_in_client(&self, handle: HWND, lparam: LPARAM) -> Option<isize> {
++        let client = POINT {
++            x: lparam.signed_loword().into(),
++            y: lparam.signed_hiword().into(),
++        };
++        let mut screen = client;
++        if !unsafe { ClientToScreen(handle, &mut screen) }.as_bool() {
++            self.state.caption_clicks.forget();
++            return None;
++        }
++        // Message times are milliseconds that wrap around; the bits are what count.
++        let time = unsafe { GetMessageTime() }.cast_unsigned();
++        let rule = self.state.click_state.system_rule();
++        if !self
++            .state
++            .caption_clicks
++            .press_in_client(time, screen, rule)
++        {
++            return None;
++        }
++        let area = self.window_control_at(client);
++        let title_bar = area == Some(WindowControlArea::Drag) && self.is_movable;
++        log::info!(
++            "title bar: the second press of a double click arrived as a client press (the app has \
++             {area:?} there){}",
++            if title_bar {
++                "; taken as a double click on the title bar"
++            } else {
++                ""
++            }
++        );
++        if !title_bar {
++            return None;
++        }
++        let at = LPARAM(((screen.y as u16 as isize) << 16) | (screen.x as u16 as isize));
++        Some(
++            unsafe { DefWindowProcW(handle, WM_NCLBUTTONDBLCLK, WPARAM(HTCAPTION as usize), at) }.0,
++        )
+     }
+ 
+     /// Arke (#1868): logs, once per window, everything its resize borders are decided from: the
+@@ -1758,8 +1811,26 @@ impl WindowsWindowInner {
+         if button == MouseButton::Left && is_resize_border(wparam.0 as u32) {
+             return None;
+         }
++        // Arke (#1754): what a left press on the title bar is, by the system's message and its own
++        // double-click rule (see `CaptionPress`).
++        let caption = (button == MouseButton::Left && wparam.0 as u32 == HTCAPTION).then(|| {
++            let at = POINT {
++                x: lparam.signed_loword().into(),
++                y: lparam.signed_hiword().into(),
++            };
++            let time = unsafe { GetMessageTime() }.cast_unsigned();
++            let rule = self.state.click_state.system_rule();
++            self.state
++                .caption_clicks
++                .press(msg == WM_NCLBUTTONDBLCLK, time, at, rule)
++        });
++        if button == MouseButton::Left && caption.is_none() {
++            // On the frame or a caption button: no double click on the title bar goes on.
++            self.state.caption_clicks.forget();
++        }
+         // Arke (#1754): whether the app was told about this press (see `release_taken_press`).
+         let mut told = false;
++        let mut click_count = 0;
+         if let Some(mut func) = self.state.callbacks.input.take() {
+             told = true;
+             let scale_factor = self.state.scale_factor.get();
+@@ -1769,7 +1840,7 @@ impl WindowsWindowInner {
+             };
+             unsafe { ScreenToClient(handle, &mut cursor_point).ok().log_err() };
+             let physical_point = point(DevicePixels(cursor_point.x), DevicePixels(cursor_point.y));
+-            let click_count = self.state.click_state.update(button, physical_point);
++            click_count = self.state.click_state.update(button, physical_point);
+ 
+             let input = PlatformInput::MouseDown(MouseDownEvent {
+                 button,
+@@ -1782,11 +1853,34 @@ impl WindowsWindowInner {
+             self.state.callbacks.input.set(Some(func));
+ 
+             if handled {
++                if let Some(caption) = caption {
++                    log_caption_press(msg, caption, click_count, "the app took it");
++                }
+                 return Some(0);
+             }
+         } else {
+         };
+ 
++        // Arke (#1754): the second press of a double click on the title bar that the system
++        // reported as a single press does what the system does with a double click there
++        // (maximize or restore), instead of starting the move loop.
++        if caption == Some(CaptionPress::Missed) {
++            log_caption_press(
++                msg,
++                CaptionPress::Missed,
++                click_count,
++                "taken as a double click",
++            );
++            return Some(unsafe { DefWindowProcW(handle, WM_NCLBUTTONDBLCLK, wparam, lparam) }.0);
++        }
++        if let Some(caption) = caption {
++            let what = match caption {
++                CaptionPress::Double => "the system's double click",
++                CaptionPress::Single | CaptionPress::Missed => "a single press",
++            };
++            log_caption_press(msg, caption, click_count, what);
++        }
++
+         // Since these are handled in handle_nc_mouse_up_msg we must prevent the default window proc
+         if button == MouseButton::Left {
+             match wparam.0 as u32 {
+@@ -2909,6 +3003,16 @@ fn touch_event(id: TouchId, phase: TouchPhase, position: Point<Pixels>) -> Platf
+     })
+ }
+ 
++/// Arke (#1754): one line per left press on the title bar, so a problem report shows what each
++/// was: the message the system sent (a double click or not), what Arke made of it, GPUI's own
++/// click count, and what became of it. Presses on the title bar are rare: nothing to throttle.
++fn log_caption_press(message: u32, press: CaptionPress, click_count: usize, outcome: &str) {
++    log::info!(
++        "title bar press: {} ({press:?}), click count {click_count}: {outcome}",
++        crate::ui_activity::message_name(message).unwrap_or("?"),
++    );
++}
++
+ /// Arke: the release of a press of `button` whose real release this window never got: far
+ /// outside the window, so nothing takes it as a click or a drop, and with `click_count` 0 so the
+ /// app can tell it from a real one. One for every such press (another window took the capture,
+diff --git a/src/events.rs.orig b/src/events.rs.orig
+index f2dcd8b..a60dd82 100644
+--- a/src/events.rs.orig
++++ b/src/events.rs.orig
+@@ -148,13 +148,13 @@ impl WindowsWindowInner {
+             // If you don't interact with any elements, this will fall through to the windows default
+             // behavior of toggling whether the window is maximized.
+             WM_NCLBUTTONDBLCLK | WM_NCLBUTTONDOWN => {
+-                self.handle_nc_mouse_down_msg(handle, MouseButton::Left, wparam, lparam)
++                self.handle_nc_mouse_down_msg(handle, msg, MouseButton::Left, wparam, lparam)
+             }
+             WM_NCRBUTTONDOWN => {
+-                self.handle_nc_mouse_down_msg(handle, MouseButton::Right, wparam, lparam)
++                self.handle_nc_mouse_down_msg(handle, msg, MouseButton::Right, wparam, lparam)
+             }
+             WM_NCMBUTTONDOWN => {
+-                self.handle_nc_mouse_down_msg(handle, MouseButton::Middle, wparam, lparam)
++                self.handle_nc_mouse_down_msg(handle, msg, MouseButton::Middle, wparam, lparam)
+             }
+             WM_NCLBUTTONUP => {
+                 self.handle_nc_mouse_up_msg(handle, MouseButton::Left, wparam, lparam)
+@@ -859,12 +859,7 @@ impl WindowsWindowInner {
+             MouseButton::Navigate(NavigationDirection::Forward),
+         ] {
+             if pressed & button_bit(button) != 0 {
+-                func(PlatformInput::MouseUp(MouseUpEvent {
+-                    button,
+-                    position: point(px(-100_000.), px(-100_000.)),
+-                    modifiers: current_modifiers(),
+-                    click_count: 0,
+-                }));
++                func(lost_release(button));
+             }
+         }
+         self.state.callbacks.input.set(Some(func));
+@@ -1751,6 +1746,7 @@ impl WindowsWindowInner {
+     fn handle_nc_mouse_down_msg(
+         &self,
+         handle: HWND,
++        msg: u32,
+         button: MouseButton,
+         wparam: WPARAM,
+         lparam: LPARAM,
+@@ -1762,7 +1758,10 @@ impl WindowsWindowInner {
+         if button == MouseButton::Left && is_resize_border(wparam.0 as u32) {
+             return None;
+         }
++        // Arke (#1754): whether the app was told about this press (see `release_taken_press`).
++        let mut told = false;
+         if let Some(mut func) = self.state.callbacks.input.take() {
++            told = true;
+             let scale_factor = self.state.scale_factor.get();
+             let mut cursor_point = POINT {
+                 x: lparam.signed_loword().into(),
+@@ -1794,7 +1793,15 @@ impl WindowsWindowInner {
+                 HTMINBUTTON => self.state.nc_button_pressed.set(Some(HTMINBUTTON)),
+                 HTMAXBUTTON => self.state.nc_button_pressed.set(Some(HTMAXBUTTON)),
+                 HTCLOSE => self.state.nc_button_pressed.set(Some(HTCLOSE)),
+-                _ => return None,
++                _ => {
++                    // Arke (#1754): `DefWindowProc` runs here rather than after this returns, so
++                    // what it did with the press can be told to the app.
++                    let answer = unsafe { DefWindowProcW(handle, msg, wparam, lparam) };
++                    if told {
++                        self.release_taken_press(button);
++                    }
++                    return Some(answer.0);
++                }
+             };
+             Some(0)
+         } else {
+@@ -1802,6 +1809,28 @@ impl WindowsWindowInner {
+         }
+     }
+ 
++    /// Arke (#1754): `DefWindowProc` has handled a press of `button` on the frame that the app was
++    /// told about. On the title bar it runs the system's move loop, which ends on the release and
++    /// keeps it: no `WM_NCLBUTTONUP` follows. The app went on holding the press until the pointer
++    /// next moved, and Arke takes a second press of a button it holds for a press whose release
++    /// went elsewhere: it kept the second press of a double click for itself, so `DefWindowProc`
++    /// never saw the `WM_NCLBUTTONDBLCLK` and the window wasn't maximized. A double click made
++    /// by hand got through because the move the system sends after its loop came first; one a
++    /// program sends (`SendInput`) has its second press queued already, ahead of that move. So
++    /// a release the system kept is told to the app now, as for a press another window took
++    /// (`handle_capture_changed_msg`). A press it didn't keep (the button is still down, as after
++    /// the double click itself) gets its own release as before.
++    fn release_taken_press(&self, button: MouseButton) {
++        let Some(release) = taken_release(button, is_virtual_key_pressed(button_vk(button))) else {
++            return;
++        };
++        let Some(mut func) = self.state.callbacks.input.take() else {
++            return;
++        };
++        func(release);
++        self.state.callbacks.input.set(Some(func));
++    }
++
+     fn handle_nc_mouse_up_msg(
+         &self,
+         handle: HWND,
+@@ -2880,6 +2909,38 @@ fn touch_event(id: TouchId, phase: TouchPhase, position: Point<Pixels>) -> Platf
+     })
+ }
+ 
++/// Arke: the release of a press of `button` whose real release this window never got: far
++/// outside the window, so nothing takes it as a click or a drop, and with `click_count` 0 so the
++/// app can tell it from a real one. One for every such press (another window took the capture,
++/// or the system's move loop kept the release).
++fn lost_release(button: MouseButton) -> PlatformInput {
++    PlatformInput::MouseUp(MouseUpEvent {
++        button,
++        position: point(px(-100_000.), px(-100_000.)),
++        modifiers: current_modifiers(),
++        click_count: 0,
++    })
++}
++
++/// Arke (#1754): what to tell the app once `DefWindowProc` has handled a press of `button` on the
++/// frame: if the button is up already (`still_down` false), the system kept its release, and the
++/// press ends with [`lost_release`]. Still down, its release comes as a message of its own.
++fn taken_release(button: MouseButton, still_down: bool) -> Option<PlatformInput> {
++    (!still_down).then(|| lost_release(button))
++}
++
++/// Arke: the virtual key whose state says whether `button` is down, as of the messages this
++/// thread has taken so far (`GetKeyState`).
++const fn button_vk(button: MouseButton) -> VIRTUAL_KEY {
++    match button {
++        MouseButton::Left => VK_LBUTTON,
++        MouseButton::Right => VK_RBUTTON,
++        MouseButton::Middle => VK_MBUTTON,
++        MouseButton::Navigate(NavigationDirection::Back) => VK_XBUTTON1,
++        MouseButton::Navigate(NavigationDirection::Forward) => VK_XBUTTON2,
++    }
++}
++
+ /// One bit per mouse button, for the window state's `pressed_buttons`.
+ const fn button_bit(button: MouseButton) -> u8 {
+     match button {
+@@ -2917,14 +2978,59 @@ fn notify_frame_changed(handle: HWND) {
+ #[cfg(test)]
+ mod tests {
+     use super::{
+-        FrameInsets, frame_answer, frame_resizes_side, ime_caret_point, ime_physical_rect,
+-        in_client_area, is_resize_border, mouse_activate_answer, paste_keystroke,
+-        resize_band_width, resize_border_at, screen_lparam,
++        FrameInsets, button_vk, frame_answer, frame_resizes_side, ime_caret_point,
++        ime_physical_rect, in_client_area, is_resize_border, lost_release,
++        mouse_activate_answer, paste_keystroke, resize_band_width, resize_border_at, screen_lparam,
++        taken_release,
+     };
++    use gpui::{MouseButton, NavigationDirection, PlatformInput};
+     use crate::HiLoWord;
+     use windows::Win32::Foundation::{POINT, RECT};
++    use windows::Win32::UI::Input::KeyboardAndMouse::{VK_LBUTTON, VK_MBUTTON, VK_RBUTTON};
+     use windows::Win32::UI::WindowsAndMessaging::*;
+ 
++    /// #1754: a press on the title bar whose release the system's move loop kept ends with a
++    /// release the app can tell from a real one (no click, outside the window), so the second
++    /// press of a double click isn't taken for a press whose release went elsewhere. One whose
++    /// button is still down (the double click itself, which maximizes at once) waits for its
++    /// own release.
++    #[test]
++    fn a_release_the_system_kept_is_told_as_a_lost_one() {
++        let Some(PlatformInput::MouseUp(up)) = taken_release(MouseButton::Left, false) else {
++            panic!("the release the move loop kept must be told");
++        };
++        assert_eq!(up.button, MouseButton::Left);
++        assert_eq!(up.click_count, 0, "not a click");
++        assert!(
++            up.position.x.as_f32() < -10_000. && up.position.y.as_f32() < -10_000.,
++            "outside the window, so nothing takes it as a click or a drop"
++        );
++        assert!(taken_release(MouseButton::Left, true).is_none());
++        assert!(taken_release(MouseButton::Right, true).is_none());
++        // The same release as for a press another window took.
++        let Some(PlatformInput::MouseUp(taken)) = taken_release(MouseButton::Middle, false) else {
++            panic!("a release");
++        };
++        let PlatformInput::MouseUp(lost) = lost_release(MouseButton::Middle) else {
++            panic!("a release");
++        };
++        assert_eq!(
++            (taken.button, taken.position, taken.click_count),
++            (lost.button, lost.position, lost.click_count)
++        );
++    }
++
++    #[test]
++    fn each_button_is_read_from_its_own_key() {
++        assert_eq!(button_vk(MouseButton::Left), VK_LBUTTON);
++        assert_eq!(button_vk(MouseButton::Right), VK_RBUTTON);
++        assert_eq!(button_vk(MouseButton::Middle), VK_MBUTTON);
++        assert_ne!(
++            button_vk(MouseButton::Navigate(NavigationDirection::Back)),
++            button_vk(MouseButton::Navigate(NavigationDirection::Forward))
++        );
++    }
++
+     /// #1868: Windows 10 1809 (LTSC 2019) at 150%, as reported: a 12 px frame left, right and
+     /// below (the client area starts at the window's top), a 12 px band, and the system answering
+     /// `HTBORDER` (18) on the frame. Every side and corner is a resize border.
+diff --git a/src/window.rs b/src/window.rs
+index 7840efd..10b09bb 100644
+--- a/src/window.rs
++++ b/src/window.rs
+@@ -89,6 +89,8 @@ pub struct WindowsWindowState {
+     pub(crate) surface_release: SurfaceRelease,
+ 
+     pub click_state: ClickState,
++    /// Arke (#1754): left presses on the title bar (see `handle_nc_mouse_down_msg`).
++    pub(crate) caption_clicks: CaptionClicks,
+     pub current_cursor: Cell<Option<HCURSOR>>,
+     /// Shared with [`WindowsPlatformState::cursor_visible`].
+     pub cursor_visible: Arc<AtomicBool>,
+@@ -239,6 +241,7 @@ impl WindowsWindowState {
+             force_render_pending: Cell::new(false),
+             surface_release: SurfaceRelease::default(),
+             click_state,
++            caption_clicks: CaptionClicks::default(),
+             current_cursor: Cell::new(current_cursor),
+             cursor_visible,
+             nc_button_pressed: Cell::new(nc_button_pressed),
+@@ -1913,6 +1916,98 @@ impl ClickState {
+             && diff.x.0.abs() <= self.double_click_spatial_tolerance_width.get()
+             && diff.y.0.abs() <= self.double_click_spatial_tolerance_height.get()
+     }
++
++    /// Arke (#1754): the system's double-click time and rectangle, as last read (they follow
++    /// `system_update`), for the title bar's own count ([`CaptionClicks`]).
++    pub(crate) fn system_rule(&self) -> DoubleClickRule {
++        DoubleClickRule {
++            interval_ms: u32::try_from(self.double_click_interval.get().as_millis())
++                .unwrap_or(u32::MAX),
++            width: self.double_click_spatial_tolerance_width.get(),
++            height: self.double_click_spatial_tolerance_height.get(),
++        }
++    }
++}
++
++/// Arke (#1754): what makes two presses a double click to the system: the second comes less than
++/// `interval_ms` after the first (by their message times), inside a `width` by `height` rectangle
++/// centered on it (`GetDoubleClickTime`, `SM_CXDOUBLECLK`, `SM_CYDOUBLECLK`).
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(crate) struct DoubleClickRule {
++    pub interval_ms: u32,
++    pub width: i32,
++    pub height: i32,
++}
++
++/// Arke (#1754): what a left press on the title bar (`HTCAPTION`) is.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(crate) enum CaptionPress {
++    /// A single press, which may start a double click: the system's move loop gets it.
++    Single,
++    /// The second press of a double click, which the system reported as one
++    /// (`WM_NCLBUTTONDBLCLK`): it maximizes or restores the window.
++    Double,
++    /// The second press of a double click by the system's own rule ([`DoubleClickRule`]) that
++    /// the system reported as a single press (`WM_NCLBUTTONDOWN`). Seen with a double click a
++    /// program sends with `SendInput` (both presses and releases in one batch, no time between
++    /// them, no move): left to the system it started the move loop instead, and the window
++    /// wasn't maximized. Arke takes it as the double click it is.
++    Missed,
++}
++
++/// Arke (#1754): the left presses on the title bar, so a double click there that the system
++/// reported as two single presses is still one ([`CaptionPress::Missed`]).
++#[derive(Debug, Default)]
++pub(crate) struct CaptionClicks {
++    /// The last press that may start a double click: its message time and point on the screen.
++    last: Cell<Option<(u32, POINT)>>,
++}
++
++impl CaptionClicks {
++    /// A left press on the title bar at `at` (screen pixels) with message time `time`;
++    /// `reported_double` when the system sent it as `WM_NCLBUTTONDBLCLK`. As the system does, the
++    /// press after a double click starts over.
++    pub(crate) fn press(
++        &self,
++        reported_double: bool,
++        time: u32,
++        at: POINT,
++        rule: DoubleClickRule,
++    ) -> CaptionPress {
++        let last = self.last.take();
++        if reported_double {
++            return CaptionPress::Double;
++        }
++        if last.is_some_and(|last| pairs(last, (time, at), rule)) {
++            return CaptionPress::Missed;
++        }
++        self.last.set(Some((time, at)));
++        CaptionPress::Single
++    }
++
++    /// A left press in the client area at `at` with message time `time`. Returns whether it is
++    /// the second press of a double click begun on the title bar: the system's hit test found
++    /// the client area there this time, and the app is asked what is there. Either way no double
++    /// click on the title bar goes on from it.
++    pub(crate) fn press_in_client(&self, time: u32, at: POINT, rule: DoubleClickRule) -> bool {
++        self.last
++            .take()
++            .is_some_and(|last| pairs(last, (time, at), rule))
++    }
++
++    /// A left press on the frame or a caption button: no double click on the title bar goes on.
++    pub(crate) fn forget(&self) {
++        self.last.set(None);
++    }
++}
++
++/// Whether the press `second` (message time, screen point) makes a double click with `first`
++/// under `rule`. Message times wrap around after 49.7 days.
++fn pairs(first: (u32, POINT), second: (u32, POINT), rule: DoubleClickRule) -> bool {
++    let ((then, from), (now, to)) = (first, second);
++    now.wrapping_sub(then) < rule.interval_ms
++        && (to.x - from.x).abs() <= rule.width / 2
++        && (to.y - from.y).abs() <= rule.height / 2
+ }
+ 
+ #[derive(Copy, Clone)]
+@@ -2576,9 +2671,13 @@ fn comes_back_maximized(placement: &WINDOWPLACEMENT) -> bool {
+ 
+ #[cfg(test)]
+ mod tests {
+-    use super::{ClickState, SurfaceRelease, comes_back_maximized};
++    use super::{
++        CaptionClicks, CaptionPress, ClickState, DoubleClickRule, SurfaceRelease,
++        comes_back_maximized,
++    };
+     use gpui::{DevicePixels, MouseButton, point};
+     use std::time::Duration;
++    use windows::Win32::Foundation::POINT;
+     use windows::Win32::UI::WindowsAndMessaging::{
+         SHOW_WINDOW_CMD, SW_SHOWMAXIMIZED, SW_SHOWMINIMIZED, SW_SHOWNORMAL, WINDOWPLACEMENT,
+         WINDOWPLACEMENT_FLAGS, WPF_RESTORETOMAXIMIZED,
+@@ -2665,6 +2764,115 @@ mod tests {
+         assert_eq!(state.update(MouseButton::Middle, at), 1);
+     }
+ 
++    /// Windows' defaults: 500 ms, a 4 by 4 pixel rectangle.
++    const RULE: DoubleClickRule = DoubleClickRule {
++        interval_ms: 500,
++        width: 4,
++        height: 4,
++    };
++
++    fn at(x: i32, y: i32) -> POINT {
++        POINT { x, y }
++    }
++
++    // Arke (#1754): AutoHotkey's `Click 2` on the title bar: down, up, down, up in one
++    // `SendInput`, all with the same message time and no move between. The releases never reach
++    // the count (the move loop keeps the first). The system reported both presses as single
++    // ones; the second is a double click by the system's own rule.
++    #[test]
++    fn a_sent_double_click_on_the_title_bar_is_one() {
++        let clicks = CaptionClicks::default();
++        let time = 1_000_000;
++        assert_eq!(
++            clicks.press(false, time, at(900, 20), RULE),
++            CaptionPress::Single
++        );
++        assert_eq!(
++            clicks.press(false, time, at(900, 20), RULE),
++            CaptionPress::Missed
++        );
++        // A third press starts over, as the system does after a double click.
++        assert_eq!(
++            clicks.press(false, time, at(900, 20), RULE),
++            CaptionPress::Single
++        );
++        assert_eq!(
++            clicks.press(false, time, at(900, 20), RULE),
++            CaptionPress::Missed,
++            "a second batch is a double click again"
++        );
++    }
++
++    // A double click by hand: the system reports the second press as one, and nothing is added.
++    #[test]
++    fn the_systems_double_click_on_the_title_bar_stays_its_own() {
++        let clicks = CaptionClicks::default();
++        assert_eq!(
++            clicks.press(false, 10_000, at(900, 20), RULE),
++            CaptionPress::Single
++        );
++        assert_eq!(
++            clicks.press(true, 10_090, at(901, 20), RULE),
++            CaptionPress::Double
++        );
++        assert_eq!(
++            clicks.press(false, 10_200, at(901, 20), RULE),
++            CaptionPress::Single,
++            "a third press starts over"
++        );
++    }
++
++    #[test]
++    fn presses_too_late_or_too_far_apart_are_single() {
++        let clicks = CaptionClicks::default();
++        clicks.press(false, 10_000, at(900, 20), RULE);
++        assert_eq!(
++            clicks.press(false, 10_500, at(900, 20), RULE),
++            CaptionPress::Single,
++            "the double-click time has passed"
++        );
++        assert_eq!(
++            clicks.press(false, 10_600, at(903, 20), RULE),
++            CaptionPress::Single,
++            "outside the double-click rectangle"
++        );
++        assert_eq!(
++            clicks.press(false, 10_700, at(905, 22), RULE),
++            CaptionPress::Missed,
++            "inside it: half its width and height either way"
++        );
++        // Message times wrap around after 49.7 days.
++        clicks.press(false, u32::MAX - 10, at(0, 0), RULE);
++        assert_eq!(
++            clicks.press(false, 20, at(0, 0), RULE),
++            CaptionPress::Missed
++        );
++    }
++
++    // The second press found in the client area (the system's hit test couldn't ask the app) is
++    // told apart, once; a press on a caption button or the frame ends the pair.
++    #[test]
++    fn a_pair_ends_anywhere_else() {
++        let clicks = CaptionClicks::default();
++        clicks.press(false, 10_000, at(900, 20), RULE);
++        assert!(clicks.press_in_client(10_000, at(900, 20), RULE));
++        assert!(!clicks.press_in_client(10_000, at(900, 20), RULE), "once");
++        assert_eq!(
++            clicks.press(false, 10_000, at(900, 20), RULE),
++            CaptionPress::Single
++        );
++        assert!(
++            !clicks.press_in_client(10_000, at(200, 300), RULE),
++            "a press elsewhere in the client area"
++        );
++        clicks.press(false, 10_000, at(900, 20), RULE);
++        clicks.forget();
++        assert_eq!(
++            clicks.press(false, 10_000, at(900, 20), RULE),
++            CaptionPress::Single
++        );
++    }
++
+     #[test]
+     fn test_double_click_spatial_tolerance() {
+         let state = ClickState::new();
+diff --git a/src/window.rs.orig b/src/window.rs.orig
+index 55044f1..7840efd 100644
+--- a/src/window.rs.orig
++++ b/src/window.rs.orig
+@@ -2648,6 +2648,23 @@ mod tests {
+         );
+     }
+ 
++    // Arke (#1754): a double click a program sends (`SendInput`, as AutoHotkey's `Click 2`) has
++    // both presses at the same point with no time between them, and no move. That is a double
++    // click, then a triple one, as for presses made by hand.
++    #[test]
++    fn a_sent_double_click_with_no_time_between_counts() {
++        let state = ClickState::new();
++        let at = point(DevicePixels(40), DevicePixels(12));
++        // Longer after any earlier press than a double click takes.
++        let interval = state.double_click_interval.get();
++        state.last_click.update(|it| it - interval);
++        assert_eq!(state.update(MouseButton::Left, at), 1);
++        assert_eq!(state.update(MouseButton::Left, at), 2);
++        assert_eq!(state.update(MouseButton::Left, at), 3);
++        // Another button starts again.
++        assert_eq!(state.update(MouseButton::Middle, at), 1);
++    }
++
+     #[test]
+     fn test_double_click_spatial_tolerance() {
+         let state = ClickState::new();
