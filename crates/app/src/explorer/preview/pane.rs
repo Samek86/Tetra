@@ -182,6 +182,7 @@ impl PreviewPane {
         redraw.push(cx.subscribe(&pdf_find, |this, _, event: &InputEvent, cx| {
             this.on_pdf_find_input(event, cx);
         }));
+        PdfCache::register_droppable(cx);
         Self {
             props: PreviewProps::default(),
             services,

@@ -97,6 +97,7 @@ mod disk_turns;
 mod drive_check;
 mod excel;
 
+mod droppable;
 mod explorer;
 mod external;
 mod favorite_dialog;
@@ -116,6 +117,7 @@ mod layout;
 mod legacy_tools;
 mod localized;
 mod locked_drives;
+mod low_memory;
 mod media;
 mod media_budget;
 #[cfg_attr(
@@ -794,6 +796,8 @@ fn app_main(mut args: Args) {
             }
         }
         if !benchmarking {
+            // After the first window: gives caches back when the system is short of memory.
+            low_memory::watch(cx);
             prewarm_shell_host();
             // What the system drive's Recycle Bin holds, for the first delete (#379).
             platform::sys::warm_up_recycle_bin();
