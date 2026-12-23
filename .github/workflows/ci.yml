@@ -130,10 +130,18 @@ jobs:
         if: failure()
         run: |
           [xml]$report = Get-Content target/nextest/ci/junit.xml
-          foreach ($case in $report.testsuites.testsuite.testcase) {
+          # One annotation for all of them: GitHub shows only the first few
+          # annotations of a step, and the run page is readable without signing in.
+          $failed = foreach ($case in $report.testsuites.testsuite.testcase) {
             if ($case.failure -or $case.error) {
-              Write-Host "::error title=failed test::$($case.classname)::$($case.name)"
+              $text = if ($case.failure) { $case.failure.'#text' } else { $case.error.'#text' }
+              $why = (($text -split "`n") | Where-Object { $_ -match 'panicked|assertion' } | Select-Object -First 1)
+              "$($case.classname)::$($case.name) -- $why"
             }
+          }
+          if ($failed) {
+            $joined = (($failed | ForEach-Object { $_ -replace '%', '%25' -replace "`r", '' }) -join '%0A')
+            Write-Host "::error title=$($failed.Count) failed tests::$joined"
           }
       - name: sccache stats
         if: always()
@@ -192,9 +200,18 @@ jobs:
         run: |
           python3 - <<'EOF'
           import xml.etree.ElementTree as ET
+          failed = []
           for case in ET.parse('target/nextest/ci/junit.xml').iter('testcase'):
-              if case.find('failure') is not None or case.find('error') is not None:
-                  print(f"::error title=failed test::{case.get('classname')}::{case.get('name')}")
+              bad = case.find('failure')
+              if bad is None:
+                  bad = case.find('error')
+              if bad is not None:
+                  why = next((line for line in (bad.text or '').splitlines()
+                              if 'panicked' in line or 'assertion' in line), '')
+                  failed.append(f"{case.get('classname')}::{case.get('name')} -- {why}")
+          if failed:
+              joined = '%0A'.join(line.replace('%', '%25').replace('\r', '') for line in failed)
+              print(f"::error title={len(failed)} failed tests::{joined}")
           EOF
 
   # The `#[ignore]` tests don't run in `test`. These do: the fast Recycle Bin writes the
