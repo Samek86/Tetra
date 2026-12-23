@@ -373,8 +373,8 @@ pub(super) struct TabRow {
     pub(super) active_pane: usize,
     /// The page over the active pane, whose icon the tab shows instead of a folder's.
     pub(super) page: Option<Icon>,
-    /// The icon of the active pane's folder if it is a drive or a server ([`root_icon`]);
-    /// `None` under a page.
+    /// The icon of the active pane's folder if it is a drive, a server or a known folder
+    /// ([`root_or_known_icon`]); `None` under a page.
     pub(super) root: Option<Icon>,
     pub(super) pinned: bool,
     /// Soft row tint, `0xRRGGBB`, or none.
@@ -944,6 +944,16 @@ pub(crate) fn root_icon(path: &Path, places: &[Place]) -> Option<Icon> {
     (path.has_root() && path.parent().is_none()).then_some(Icon::Drive)
 }
 
+/// The icon of `path` where it is a root ([`root_icon`]) or one of the user's own folders
+/// (Downloads...), wherever it was moved to, with the icon it has in the sidebar (#2622).
+pub(super) fn root_or_known_icon(
+    path: &Path,
+    places: &[Place],
+    known: &crate::known_places::KnownMap,
+) -> Option<Icon> {
+    root_icon(path, places).or_else(|| known.kind_of(path).map(known_icon))
+}
+
 /// The icon of a folder known to be the root `root` draws ([`root_icon`]), or an ordinary one.
 pub(super) fn folder_or_root(root: Option<Icon>) -> AnyElement {
     match root {
@@ -1086,7 +1096,9 @@ impl Workspace {
     /// the active pane, the tabs. The sidebar redraws only when it changed.
     pub(super) fn sidebar_props(&self, cx: &mut App) -> SidebarProps {
         let mut rows = Vec::with_capacity(self.tabs.len());
-        let places = std::sync::Arc::clone(&self.active_view().read(cx).places);
+        let active = self.active_view().read(cx);
+        let places = std::sync::Arc::clone(&active.places);
+        let known = std::sync::Arc::clone(&active.known);
         for (ix, tab) in self.tabs.iter().enumerate() {
             // Tabs showing Home, Settings or the Recycle Bin use that page's name and icon.
             let pages = self.pane_pages(tab);
@@ -1110,7 +1122,7 @@ impl Workspace {
                 flash: self.tab_flash(ix),
                 root: self
                     .tab_drop_folder(ix, cx)
-                    .and_then(|path| root_icon(&path, &places)),
+                    .and_then(|path| root_or_known_icon(&path, &places, &known)),
                 drop_folder: self.tab_drop_folder(ix, cx),
                 view: tab.view().downgrade(),
             });
@@ -1322,6 +1334,38 @@ mod tab_row_tests {
 
     /// A pinned tab's hover starts with its name. The pane count is not part of that name.
     /// The other tabs keep showing the paths alone.
+    #[test]
+    /// A tab on Downloads has the sidebar's icon for it, where Windows made the folder and where
+    /// the user moved it (#2622); the folder left behind, and one in Downloads, are ordinary ones.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn a_known_folder_has_its_sidebar_icon_wherever_it_is() {
+        let places = |downloads: &str| -> Vec<Place> {
+            [
+                (r"C:\Users\me", KnownFolder::Profile),
+                (downloads, KnownFolder::Downloads),
+            ]
+            .into_iter()
+            .map(|(path, kind)| Place {
+                label: String::new(),
+                path: path.into(),
+                kind: PlaceKind::Folder(kind),
+            })
+            .collect()
+        };
+        let default = r"C:\Users\me\Downloads";
+        for at in [default, r"D:\Mine\Downloads"] {
+            let places = places(at);
+            let known = crate::known_places::KnownMap::of(&places);
+            let icon = |path: &str| root_or_known_icon(Path::new(path), &places, &known);
+            assert_eq!(icon(at), Some(Icon::KfDownload), "{at}");
+            assert_eq!(icon(&format!(r"{at}\new")), None, "{at}");
+            if at != default {
+                assert_eq!(icon(default), None);
+            }
+        }
+    }
+
     #[test]
     fn a_pinned_tab_hover_starts_with_its_name() {
         let pinned = row("Work", 2, true, Some("C:\\a\nC:\\b"));
