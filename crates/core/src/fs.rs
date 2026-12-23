@@ -55,7 +55,7 @@ fn read_rest_of(
     max_len: u64,
     keep: &dyn Fn() -> bool,
 ) -> io::Result<Vec<u8>> {
-    use io::{Read as _, Seek as _, SeekFrom};
+    use io::SeekFrom;
     // Its length as the open file has it (the listing's may be older): what is read, in one
     // allocation, and a file grown too big isn't read.
     let len = file.seek(SeekFrom::End(0))?;
@@ -93,7 +93,6 @@ fn read_rest_of(
 /// Fills `buf` from `file` as far as the file goes: as many read calls as the system needs (one
 /// for a whole piece, almost always), fewer bytes only at the end of the file.
 fn read_full(file: &mut dyn ReadSeek, buf: &mut [u8]) -> io::Result<usize> {
-    use io::Read as _;
     let mut filled = 0;
     while filled < buf.len() {
         match file.read(&mut buf[filled..]) {

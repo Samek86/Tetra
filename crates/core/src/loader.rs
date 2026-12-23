@@ -189,11 +189,6 @@ where
         }
     }
 
-    /// The items being worked on now.
-    pub fn in_flight(&self) -> Vec<K> {
-        self.shared.state.lock().in_flight.iter().cloned().collect()
-    }
-
     /// Number of queued items not yet started.
     pub fn queued(&self) -> usize {
         self.shared.state.lock().queue.len()
