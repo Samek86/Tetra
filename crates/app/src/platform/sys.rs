@@ -54,6 +54,16 @@ pub(crate) use super::windows::text::{
     decode as decode_code_page, encode as encode_code_page,
     resolve_indirect as resolve_indirect_string,
 };
+/// No indirect strings off Windows: a resource name resolves to nothing, a plain one
+/// is itself (`localized.rs`). Only the tests ask here; the app's own call is Windows'.
+#[cfg(all(not(windows), test))]
+pub(crate) fn resolve_indirect_string(value: &str) -> String {
+    if value.starts_with('@') {
+        String::new()
+    } else {
+        value.to_owned()
+    }
+}
 
 // Locale
 #[cfg(not(windows))]
@@ -66,6 +76,9 @@ pub(crate) use super::windows::{system_display_locale, text_locale, ui_locale, u
 // System UI preferences
 #[cfg(not(windows))]
 pub(crate) use super::port::sys::keyboard_cues_always;
+#[cfg(not(windows))]
+#[cfg_attr(test, expect(unused_imports, reason = "tests send one line per notch"))]
+pub(crate) use super::port::sys::wheel_lines_per_notch;
 #[cfg(not(windows))]
 pub(crate) use super::port::sys::{
     double_click_time, mouse_hover_time, move_cursor_to, pointer_is_touch_or_pen,

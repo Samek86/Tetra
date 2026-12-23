@@ -980,7 +980,7 @@ impl TextInput {
             self.set_clicked_side(at, side);
             self.set_clicked_row(at, event.position);
         }
-        self.show_menu(event.position, cx);
+        self.show_menu_for_pointer(event.position, window, cx);
     }
 
     /// Opens the edit menu at `position` (window coordinates), focusing the box. For a box drawn
@@ -993,7 +993,21 @@ impl TextInput {
         cx: &mut Context<Self>,
     ) {
         window.focus(&self.focus_handle, cx);
+        self.show_menu_for_pointer(position, window, cx);
+    }
+
+    /// The edit menu from the pointer: with a screen reader attached its first usable
+    /// row is chosen, as from the keyboard, so it is read as focused (#1842).
+    fn show_menu_for_pointer(
+        &mut self,
+        position: Point<Pixels>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
         self.show_menu(position, cx);
+        if window.is_a11y_active() {
+            self.move_in_menu(true, cx);
+        }
     }
 
     fn show_menu(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {

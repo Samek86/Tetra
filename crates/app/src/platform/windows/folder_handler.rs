@@ -572,6 +572,7 @@ mod tests {
     use std::time::{Duration, Instant};
 
     const DIR_SHELL: &str = r"Software\Classes\Directory\shell";
+    const DRIVE_SHELL: &str = r"Software\Classes\Drive\shell";
     const DIR_CMD: &str = r"Software\Classes\Directory\shell\Tetra\command";
     const DRIVE_CMD: &str = r"Software\Classes\Drive\shell\Tetra\command";
     const EXPLORE_CMD: &str = r"Software\Classes\Folder\shell\explore\command";
@@ -713,7 +714,15 @@ mod tests {
 
         cx.update(|cx| {
             store.update(cx, |s, cx| {
-                s.update(|st| st.open_folders_in_arke = true, cx);
+                s.update(
+                    |st| {
+                        // Tetra's default is not to keep running; the registration
+                        // only follows the choice while it does (#2233).
+                        st.keep_running = true;
+                        st.open_folders_in_arke = true;
+                    },
+                    cx,
+                );
             });
         });
         wait_for(cx, "registered", || {
@@ -740,6 +749,8 @@ mod tests {
     /// it is registered again, with no change to the settings, when "Keep running" is back on.
     #[gpui::test]
     fn the_registration_waits_for_keep_running_and_keeps_the_choice(cx: &mut TestAppContext) {
+        // The worker is a real thread; its statuses wake the app from outside the test executor.
+        cx.executor().allow_parking();
         let reg = Arc::new(MemoryRegistry::default());
         let backup = Arc::new(MemoryBackup::default());
         reg.put(DIR_CMD, "", r#""D:\Other\fm.exe" "%1""#);
@@ -762,6 +773,8 @@ mod tests {
             cx.update(|cx| store.update(cx, |s, cx| s.update(f, cx)));
         };
         change(cx, |st| {
+            // Tetra's default is not to keep running, unlike Arke's.
+            st.keep_running = true;
             st.open_folders_in_arke = true;
             st.win_e_opens_arke = true;
         });
@@ -804,9 +817,6 @@ mod tests {
         }
     }
 
-    /// The folder verbs' command keys.
-    const VERBS: [&str; 2] = [DIR_CMD, EXPLORE_CMD];
-
     /// A value in a [`MemoryRegistry::snapshot`], where keys and names are lower case.
     fn value<'a>(state: &'a [(String, String, String)], key: &str, name: &str) -> Option<&'a str> {
         let key = key.to_lowercase();
@@ -816,20 +826,13 @@ mod tests {
             .map(|(_, _, text)| text.as_str())
     }
 
-    /// A folder verb has a command with a missing or empty `DelegateExecute`.
-    fn command_without_a_delegate(state: &[(String, String, String)]) -> bool {
-        VERBS.iter().any(|verb| {
-            value(state, verb, "").is_some()
-                && value(state, verb, "delegateexecute").is_none_or(str::is_empty)
-        })
-    }
-
-    /// A folder verb names Arke's class while the class is not registered.
-    fn delegate_to_a_missing_class(state: &[(String, String, String)]) -> bool {
-        value(state, COM_SERVER, "").is_none()
-            && VERBS.iter().any(|verb| {
-                value(state, verb, "delegateexecute")
-                    .is_some_and(|id| id.eq_ignore_ascii_case(folder_handler::ARKE_CLSID))
+    /// A class's default verb names Tetra while Tetra's verb has no command: opening a
+    /// folder then would fail.
+    fn default_verb_without_a_command(state: &[(String, String, String)]) -> bool {
+        [(DIR_SHELL, DIR_CMD), (DRIVE_SHELL, DRIVE_CMD)]
+            .iter()
+            .any(|(shell, command)| {
+                value(state, shell, "") == Some("Tetra") && value(state, command, "").is_none()
             })
     }
 
@@ -866,33 +869,38 @@ mod tests {
         }
     }
 
-    /// Turning off puts each verb's command back before its `DelegateExecute` and the COM class
-    /// last, whatever order the backup lists them in: as 0.10.2 wrote it (each command before its
-    /// `DelegateExecute`, the class after the verbs), as this build writes it (the class first,
-    /// each `DelegateExecute` before its command), or reversed (#540).
+    /// Turning off puts each class's `shell` default back before Tetra's verb goes,
+    /// whatever order the backup lists them in, so no state the shell could read names
+    /// Tetra as the default verb without its command (#540). Tetra registers its own
+    /// verb (the Maguro way): the `Folder` `open`/`explore` verbs and a per-user COM
+    /// class are never written, unlike Arke's registration this test came from.
     #[test]
     fn turning_off_restores_in_a_safe_order_whatever_the_backup_order() {
-        for order in ["0.10.2", "this build", "reversed"] {
+        for order in ["this build", "reversed"] {
             let rec = Arc::new(Recording::default());
             let backup = Arc::new(MemoryBackup::default());
-            let exe = PathBuf::from(r"C:\Apps\Arke\arke.exe");
-            rec.reg.put(DIR_CMD, "DelegateExecute", STOCK_DELEGATE);
+            let exe = PathBuf::from(r"C:\Apps\Tetra\tetra.exe");
+            rec.reg.put(DIR_SHELL, "", "open");
+            rec.reg.put(DRIVE_SHELL, "", "open");
+            rec.reg.put(EXPLORE_CMD, "DelegateExecute", STOCK_DELEGATE);
             let before = rec.reg.snapshot();
-            if order == "0.10.2" {
-                // What 0.10.2 registered, and the order its backup lists the values in.
-                folder_handler::apply_scoped(&rec.reg, &*backup, &exe, true).unwrap();
-            }
             let handler = Handler::new(
                 Arc::clone(&rec) as Arc<dyn Registry>,
                 Arc::clone(&backup) as Arc<dyn BackupStore>,
                 exe,
             );
-            handler.sync(true, true);
+            assert!(handler.sync(true, true), "{order}");
             assert_eq!(
-                rec.reg.text(EXPLORE_CMD, "DelegateExecute").as_deref(),
-                Some(folder_handler::ARKE_CLSID),
+                rec.reg.text(DIR_SHELL, "").as_deref(),
+                Some("Tetra"),
                 "{order}"
             );
+            assert_eq!(
+                rec.reg.text(EXPLORE_CMD, "DelegateExecute").as_deref(),
+                Some(STOCK_DELEGATE),
+                "{order}: the Folder verbs are never touched"
+            );
+            assert_eq!(rec.reg.text(COM_SERVER, ""), None, "{order}: no COM class");
             if order == "reversed" {
                 let mut saved = backup.load().unwrap().unwrap();
                 saved.entries.reverse();
@@ -900,18 +908,12 @@ mod tests {
             }
 
             rec.states.lock().clear();
-            handler.sync(false, true);
+            assert!(handler.sync(false, true), "{order}");
             assert_eq!(rec.reg.snapshot(), before, "{order}: restored exactly");
             assert_eq!(
-                rec.count(|state| command_without_a_delegate(state) && state != before.as_slice()),
+                rec.count(default_verb_without_a_command),
                 0,
-                "{order}: a command without its DelegateExecute: {:?}",
-                rec.states.lock()
-            );
-            assert_eq!(
-                rec.count(delegate_to_a_missing_class),
-                0,
-                "{order}: a verb names the class after it is gone: {:?}",
+                "{order}: the default verb named Tetra without its command: {:?}",
                 rec.states.lock()
             );
         }
@@ -927,7 +929,15 @@ mod tests {
         cx.update(|cx| {
             let store = SettingsStore::global(cx);
             store.update(cx, |s, cx| {
-                s.update(|st| st.open_folders_in_arke = true, cx);
+                s.update(
+                    |st| {
+                        // Tetra's default is not to keep running; the registration
+                        // only follows the choice while it does (#2233).
+                        st.keep_running = true;
+                        st.open_folders_in_arke = true;
+                    },
+                    cx,
+                );
                 s.mark_loaded(cx);
             });
             follow_setting(
@@ -973,7 +983,15 @@ mod tests {
         let store = cx.update(|cx| {
             let store = SettingsStore::global(cx);
             store.update(cx, |s, cx| {
-                s.update(|st| st.open_folders_in_arke = true, cx);
+                s.update(
+                    |st| {
+                        // Tetra's default is not to keep running; the registration
+                        // only follows the choice while it does (#2233).
+                        st.keep_running = true;
+                        st.open_folders_in_arke = true;
+                    },
+                    cx,
+                );
                 s.mark_loaded(cx);
             });
             follow_setting(
@@ -1165,7 +1183,7 @@ mod tests {
 
     /// Quitting gives back only what is this exe's: another copy's registration stays.
     #[test]
-    fn quitting_leaves_another_copys_registration() {
+    fn quitting_leaves_another_copy_registration() {
         let reg = Arc::new(MemoryRegistry::default());
         let backup = Arc::new(MemoryBackup::default());
         folder_handler::apply(
@@ -1242,7 +1260,15 @@ mod tests {
         cx.update(|cx| {
             let store = SettingsStore::global(cx);
             store.update(cx, |s, cx| {
-                s.update(|st| st.open_folders_in_arke = true, cx);
+                s.update(
+                    |st| {
+                        // Tetra's default is not to keep running; the registration
+                        // only follows the choice while it does (#2233).
+                        st.keep_running = true;
+                        st.open_folders_in_arke = true;
+                    },
+                    cx,
+                );
                 s.mark_loaded(cx);
             });
             follow_setting(

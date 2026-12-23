@@ -98,7 +98,7 @@ pub(in crate::workspace) fn tab_layout_button(horizontal: bool) -> Stateful<Div>
         } else {
             TabLayout::Horizontal
         };
-        set_tab_layout(layout, "the tab layout button", cx);
+        set_tab_layout(layout, "layout button", cx);
     })
     .tooltip_below(tip)
 }

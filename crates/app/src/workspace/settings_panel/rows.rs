@@ -450,7 +450,7 @@ fn next_text_id() -> Option<SharedString> {
 /// is read. For what a control's name doesn't say: a heading in an open card, a state, a note.
 /// Only in rows drawn through the registry ([`next_text_id`]); elsewhere the text is drawn as it
 /// is.
-pub(super) fn readable(text: impl Into<SharedString>) -> AnyElement {
+pub(in crate::workspace) fn readable(text: impl Into<SharedString>) -> AnyElement {
     let text = text.into();
     let Some(id) = next_text_id() else {
         return text.into_any_element();

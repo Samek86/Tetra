@@ -653,16 +653,18 @@ fn pref_row(ix: usize, pref: &'static MenuPref, s: &Settings) -> AnyElement {
                 .flex()
                 .flex_col()
                 .gap(theme::s_2())
+                // The name (and its note) as text a screen reader reaches, as on
+                // every other settings row (#2190); the switch is named after it.
                 .child(
                     div()
                         .when(!on, |d| d.text_color(theme::text_muted()))
-                        .child(label(pref)),
+                        .child(super::settings_panel::readable(label(pref))),
                 )
                 .children(pref.note.map(|note| {
                     div()
                         .text_size(theme::fs_12())
                         .text_color(theme::text_subtle())
-                        .child(t!(note).into_owned())
+                        .child(super::settings_panel::readable(t!(note).into_owned()))
                 })),
         )
         // The switch is named after the command it shows or hides (#322).

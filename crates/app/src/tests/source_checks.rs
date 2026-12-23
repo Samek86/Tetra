@@ -166,6 +166,7 @@ fn ui_text_comes_from_locales() {
         "app/platform/linux/shell.rs",
         "app/platform/linux/takeover.rs",
         "app/platform/unported.rs",
+        "app/platform/windows/folder_com.rs",
         "app/platform/windows/folder_continue.rs",
         "app/resident_service.rs",
         "app/tray.rs",
@@ -1166,6 +1167,14 @@ const SHARED_STATE: &[(&str, &str)] = &[
     ),
     ("crashlog.rs LOG_PATH", "where the crash log goes; set once"),
     (
+        "crashlog.rs WHO",
+        "who the log must not name, read from the environment once; never drawn",
+    ),
+    (
+        "crashlog.rs ON_PANIC",
+        "what a panic saves before the process ends; never drawn",
+    ),
+    (
         "crashlog.rs UI_THREAD",
         "the UI thread's id, so a fatal panic there shows the error dialog; set once",
     ),
@@ -1872,6 +1881,10 @@ fn shared_state_is_listed() {
 /// refreshed anyway. Keys are `path Type`.
 const NOT_DRAWN: &[(&str, &str)] = &[
     (
+        "disk_turns.rs GlobalTurns",
+        "the app's disk turns, read by background readers; never drawn",
+    ),
+    (
         "explorer/ahead.rs OpeningList",
         "the folder listed for a window being opened, until its pane takes it; never drawn",
     ),
@@ -2306,6 +2319,7 @@ const MOVE_LATER_AT_MOST: usize = 0;
 /// Every `*_for_test` function outside test files, keyed `crate/path name`, with why the test
 /// can't use the window instead.
 const TEST_HOOKS: &[(&str, &str)] = &[
+    ("app/resident.rs gpu_release_for_test", INSIDE),
     (
         "app/platform/windows/machine_class.rs set_for_test",
         SETS_UP,

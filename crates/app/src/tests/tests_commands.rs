@@ -1162,9 +1162,33 @@ fn said_on_request(cx: &mut VisualTestContext) -> Vec<(accesskit::NodeId, String
     let screen = screen::Screen::read(cx);
     screen
         .with_role("Status")
-        .filter(|n| !n.made_as("window-status") && !n.made_as("status-row-a11y"))
+        // Tetra draws the pane's status row by default, as "status-row".
+        .filter(|n| {
+            !n.made_as("window-status")
+                && !n.made_as("status-row")
+                && !n.made_as("status-row-a11y")
+        })
         .map(|n| (n.id(), n.label().to_owned()))
         .collect()
+}
+
+/// The pane's status line once no refresh is pending: Tetra's line says "Loading…"
+/// while one is, and a refresh can start after the folder first loads.
+fn settled_line(ws: &Entity<Workspace>, cx: &mut VisualTestContext) -> String {
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until_app(cx, &view, "status line settles", |v, cx| {
+        v.status_line(cx)
+            .is_some_and(|line| !line.contains(&*t!("info.loading")))
+    });
+    view.update(cx, |v, cx| v.status_line(cx))
+        .expect("the pane has a status line")
+}
+
+/// The line as read out: Tetra reloads the folder on settings and focus changes, and
+/// while that refresh is pending the line itself ends in "Loading…".
+fn assert_said(said: &str, line: &str) {
+    let loading = format!("{line} · {}", t!("info.loading"));
+    assert!(said == line || said == loading, "{said:?} vs {line:?}");
 }
 
 /// #2206: "Read status line" is in the palette with no key, and reads the pane's status line out;
@@ -1173,10 +1197,7 @@ fn said_on_request(cx: &mut VisualTestContext) -> Vec<(accesskit::NodeId, String
 fn read_status_line_reads_the_line_each_time(cx: &mut TestAppContext) {
     let (ws, cx) = start(cx);
     screen::connect(cx);
-    assert!(said_on_request(cx).is_empty(), "nothing before it is run");
-    let line = ws
-        .update(cx, |ws, cx| ws.active_view().read(cx).status_line(cx))
-        .expect("the pane has a status line");
+    assert_eq!(said_on_request(cx), [], "nothing before it is run");
 
     cx.simulate_keystrokes("ctrl-shift-p");
     cx.run_until_parked();
@@ -1193,17 +1214,19 @@ fn read_status_line_reads_the_line_each_time(cx: &mut TestAppContext) {
         Some(&None),
         "no key"
     );
+    let line = settled_line(&ws, cx);
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     let first = said_on_request(cx);
     assert_eq!(first.len(), 1, "{first:?}");
-    assert_eq!(first[0].1, line);
+    assert_said(&first[0].1, &line);
 
+    assert_eq!(settled_line(&ws, cx), line);
     cx.dispatch_action(crate::workspace::ReadStatusLine);
     cx.run_until_parked();
     let second = said_on_request(cx);
     assert_eq!(second.len(), 1, "{second:?}");
-    assert_eq!(second[0].1, line);
+    assert_said(&second[0].1, &line);
     assert_ne!(second[0].0, first[0].0, "a new line, so it is read again");
 }
 
@@ -1217,14 +1240,12 @@ fn read_status_line_works_with_the_row_hidden_and_on_a_page(cx: &mut TestAppCont
         SettingsStore::global(cx).update(cx, |s, cx| s.update(|st| st.status_chip = false, cx));
     });
     cx.run_until_parked();
-    let line = ws
-        .update(cx, |ws, cx| ws.active_view().read(cx).status_line(cx))
-        .expect("the pane has a status line with its row hidden");
+    let line = settled_line(&ws, cx);
     cx.dispatch_action(crate::workspace::ReadStatusLine);
     cx.run_until_parked();
     let said = said_on_request(cx);
     assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(said[0].1, line);
+    assert_said(&said[0].1, &line);
 
     cx.dispatch_action(crate::workspace::OpenSettings);
     cx.run_until_parked();

@@ -186,7 +186,7 @@ struct Cached {
 /// Every service's network folder cache, dropped together when memory is wanted back
 /// ([`crate::droppable`]). A dropped listing is read from the server again on the next visit.
 static NET_CACHES: crate::droppable::Instances<Mutex<NetCache>> =
-    crate::droppable::Instances::new("network folder listings", |cache| cache.lock().forget());
+    crate::droppable::Instances::new("network listings", |cache| cache.lock().forget());
 
 impl NetCache {
     /// Forgets every remembered folder.

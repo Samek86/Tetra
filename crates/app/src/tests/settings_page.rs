@@ -720,7 +720,15 @@ fn icon_note_shown(cx: &mut TestAppContext, forced: bool) -> (bool, bool) {
     let off = cx.debug_bounds("takeover-icon-note").is_some();
     cx.update(|_, cx| {
         SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(|st| st.open_folders_in_arke = true, cx);
+            s.update(
+                |st| {
+                    // Tetra's default is not to keep running; the note follows
+                    // the registration, which needs both (#2233).
+                    st.keep_running = true;
+                    st.open_folders_in_arke = true;
+                },
+                cx,
+            );
         });
     });
     cx.run_until_parked();

@@ -69,10 +69,7 @@ fn read_rest_of(
     bytes.reserve_exact(len.saturating_sub(bytes.len()));
     while bytes.len() < len {
         if !keep() {
-            return Err(io::Error::new(
-                io::ErrorKind::Interrupted,
-                "no longer wanted",
-            ));
+            return Err(io::Error::new(io::ErrorKind::Interrupted, "not wanted"));
         }
         let start = bytes.len();
         let piece = start.max(1).min(len - start);

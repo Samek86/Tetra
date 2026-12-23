@@ -69,8 +69,8 @@ pub(in crate::workspace) use general::language_options;
 #[cfg(windows)]
 pub(in crate::workspace) use rows::card;
 pub(in crate::workspace) use rows::{
-    Ui, card_min_h, choice_with, expander, expander_spoken, group, group_with, row, row_control,
-    row_icon, row_text, set, switch, text_button,
+    Ui, card_min_h, choice_with, expander, expander_spoken, group, group_with, readable, row,
+    row_control, row_icon, row_text, set, switch, text_button,
 };
 pub(in crate::workspace) use startup::{AUTOSTART_TITLE, START_MENU_TITLE};
 pub(in crate::workspace) use tiles::{

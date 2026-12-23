@@ -1607,7 +1607,7 @@ impl MediaStore {
         let services = services.clone();
         let store = cx.new(|cx| Self::new(services, cx));
         cx.set_global(GlobalMedia(store.clone()));
-        crate::droppable::register(cx, "decoded thumbnails and previews", |cx, reason| {
+        crate::droppable::register(cx, "decoded media", |cx, reason| {
             let Some(store) = Self::existing(cx) else {
                 return;
             };

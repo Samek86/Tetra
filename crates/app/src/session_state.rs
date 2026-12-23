@@ -324,7 +324,7 @@ impl SessionState {
             cap(
                 &mut session.tabs,
                 RESTORED_TABS_PER_WINDOW_MAX.min(*budget),
-                "restored tabs in one window",
+                "restored tabs",
             );
             *budget -= session.tabs.len();
             session.active = session.active.min(session.tabs.len().saturating_sub(1));
@@ -338,45 +338,21 @@ impl SessionState {
                 );
             }
             for tab in &mut session.tabs {
-                cap(
-                    &mut tab.panes,
-                    RESTORED_PANES_MAX,
-                    "panes in a restored tab",
-                );
+                cap(&mut tab.panes, RESTORED_PANES_MAX, "tab panes");
                 tab.active_pane = tab.active_pane.min(tab.panes.len().saturating_sub(1));
-                cap(
-                    &mut tab.views,
-                    tab.panes.len(),
-                    "pane views in a restored tab",
-                );
+                cap(&mut tab.views, tab.panes.len(), "pane views");
                 for view in &mut tab.views {
-                    cap(&mut view.then_by, 8, "sort steps of a pane");
+                    cap(&mut view.then_by, 8, "sort steps");
                 }
-                cap(
-                    &mut tab.expanded,
-                    tab.panes.len(),
-                    "expanded lists in a restored tab",
-                );
+                cap(&mut tab.expanded, tab.panes.len(), "expanded lists");
                 for expanded in &mut tab.expanded {
-                    cap(expanded, 512, "expanded folders of a pane");
+                    cap(expanded, 512, "expanded folders");
                 }
-                cap(
-                    &mut tab.heights,
-                    RESTORED_PANES_MAX,
-                    "grid columns of a restored tab",
-                );
-                cap(
-                    &mut tab.colr,
-                    RESTORED_PANES_MAX,
-                    "grid widths of a restored tab",
-                );
-                cap(
-                    &mut tab.rowr,
-                    RESTORED_PANES_MAX,
-                    "grid rows of a restored tab",
-                );
+                cap(&mut tab.heights, RESTORED_PANES_MAX, "grid columns");
+                cap(&mut tab.colr, RESTORED_PANES_MAX, "grid widths");
+                cap(&mut tab.rowr, RESTORED_PANES_MAX, "grid rows");
                 for row in &mut tab.rowr {
-                    cap(row, RESTORED_PANES_MAX, "grid row shares of a restored tab");
+                    cap(row, RESTORED_PANES_MAX, "row shares");
                 }
             }
         }

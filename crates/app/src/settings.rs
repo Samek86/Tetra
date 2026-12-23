@@ -4788,8 +4788,10 @@ mod tests {
         let dir = tmp_dir.path().to_path_buf();
         let path = dir.join("settings.json");
         let written = parking_lot::Mutex::new(0);
+        // A favorite lives in the bookmarks tree; `pinned` alone is only its mirror,
+        // which saving rewrites from the tree.
         let with_pin = |p: &str| Settings {
-            pinned: vec![PathBuf::from(p)],
+            bookmarks: Some(vec![crate::bookmarks::Bookmark::leaf(p, "", false)]),
             ..Settings::default()
         };
         save_change(&path, &with_pin(r"C:\new"), 2, &written);

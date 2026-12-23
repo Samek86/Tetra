@@ -820,12 +820,13 @@ mod tests {
     #[test]
     fn a_column_is_placed() {
         let start = Col::MOVABLE;
+        // Tetra's order starts Tags, Modified, Created, Type and ends with Size.
         let first = placed(start, Col::Size, 0);
-        assert_eq!(&first[..3], &[Col::Size, Col::Modified, Col::Created]);
+        assert_eq!(&first[..3], &[Col::Size, Col::Tags, Col::Modified]);
         let second = placed(start, Col::Modified, 1);
-        assert_eq!(&second[..3], &[Col::Created, Col::Modified, Col::Type]);
+        assert_eq!(&second[..3], &[Col::Tags, Col::Modified, Col::Created]);
         let last = placed(start, Col::Modified, start.len() + 4);
         assert_eq!(last[start.len() - 1], Col::Modified);
-        assert_eq!(placed(start, Col::Type, 2), start, "where it is");
+        assert_eq!(placed(start, Col::Type, 3), start, "where it is");
     }
 }

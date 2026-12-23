@@ -104,9 +104,10 @@ fn reads(cx: &mut VisualTestContext) -> Option<String> {
 #[gpui::test]
 fn the_labels_show_the_order_a_dragged_header_saved(cx: &mut TestAppContext) {
     let cx = window(cx);
+    // Tetra shows Tags and not Type by default.
     assert_eq!(
         header_read(cx),
-        header_names(&[Col::Name, Col::Modified, Col::Type, Col::Size])
+        header_names(&[Col::Name, Col::Tags, Col::Modified, Col::Size])
     );
     let (from, to) = (
         cx.debug_bounds("details-header-size")
@@ -117,9 +118,9 @@ fn the_labels_show_the_order_a_dragged_header_saved(cx: &mut TestAppContext) {
     drag(cx, from.center(), to.center());
     assert_eq!(
         header_read(cx),
-        header_names(&[Col::Name, Col::Size, Col::Modified, Col::Type])
+        header_names(&[Col::Name, Col::Tags, Col::Size, Col::Modified])
     );
-    assert_eq!(saved_order(cx)[..2], [Col::Size, Col::Modified]);
+    assert_eq!(saved_order(cx)[..3], [Col::Tags, Col::Size, Col::Modified]);
 
     open_browsing(cx);
     assert_eq!(label_order(cx), saved_order(cx));
@@ -137,7 +138,11 @@ fn dragging_a_label_reorders_the_header(cx: &mut TestAppContext) {
     let near = point(modified.left() + px(4.), modified.center().y);
     drag(cx, size.center(), near);
     let order = saved_order(cx);
-    assert_eq!(order[..2], [Col::Size, Col::Modified], "before Modified");
+    assert_eq!(
+        order[..3],
+        [Col::Tags, Col::Size, Col::Modified],
+        "before Modified"
+    );
     assert_eq!(label_order(cx), order);
     assert_eq!(crate::prefs::order(), order, "the header's order");
     assert!(settings(cx).show_size, "a drag doesn't show or hide it");
@@ -147,8 +152,8 @@ fn dragging_a_label_reorders_the_header(cx: &mut TestAppContext) {
     drag(cx, created.center(), far);
     let order = saved_order(cx);
     assert_eq!(
-        order[..4],
-        [Col::Size, Col::Modified, Col::Type, Col::Created],
+        order[..5],
+        [Col::Tags, Col::Size, Col::Modified, Col::Type, Col::Created],
         "after Type"
     );
     assert_eq!(label_order(cx), order);
@@ -166,7 +171,7 @@ fn dragging_a_label_reorders_the_header(cx: &mut TestAppContext) {
     redraw(cx);
     assert_eq!(
         header_read(cx),
-        header_names(&[Col::Name, Col::Size, Col::Modified, Col::Type])
+        header_names(&[Col::Name, Col::Tags, Col::Size, Col::Modified])
     );
 }
 
