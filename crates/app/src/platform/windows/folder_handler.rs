@@ -551,8 +551,6 @@ mod tests {
         wait_for(cx, "registered again", || backup.load().unwrap().is_some());
     }
 
-    }
-
     #[gpui::test]
     fn starting_with_the_setting_on_repairs_a_moved_exe(cx: &mut TestAppContext) {
         // The worker is a real thread; its statuses wake the app from outside the test executor.

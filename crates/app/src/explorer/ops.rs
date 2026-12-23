@@ -4639,7 +4639,13 @@ pub(crate) fn settle_op(
             if let Some(op) = entry.redo
                 && let Some(done_op) = redo_of_completed(&op, &entry.undo)
             {
-                let redo = RedoStack::push(cx, entry.verb, done_op, follow.into_new.clone(), follow.merged.clone());
+                let redo = RedoStack::push(
+                    cx,
+                    entry.verb,
+                    done_op,
+                    follow.into_new.clone(),
+                    follow.merged.clone(),
+                );
                 if let Some(job) = follow.job {
                     crate::op_center::OpCenter::set_redo(cx, job, redo);
                 }
@@ -4664,7 +4670,13 @@ pub(crate) fn settle_op(
             if let (Some(op), Some(done)) = (&entry.redo, &completed)
                 && let Some(done_op) = redo_of_completed(op, done)
             {
-                let redo = RedoStack::push(cx, entry.verb, done_op, follow.into_new.clone(), follow.merged.clone());
+                let redo = RedoStack::push(
+                    cx,
+                    entry.verb,
+                    done_op,
+                    follow.into_new.clone(),
+                    follow.merged.clone(),
+                );
                 if let Some(job) = follow.job {
                     crate::op_center::OpCenter::set_redo(cx, job, redo);
                 }

@@ -74,9 +74,9 @@ pub fn undo_tracked(
             match super::long_retry::complete_put_back(items, result, &failed, progress) {
                 Ok(completed_result) => {
                     for item in items {
-                        if crate::windows::fast_copy::absent(&arke_core::path::verbatim(
-                            Path::new(&item.now),
-                        )) {
+                        if crate::windows::fast_copy::absent(&arke_core::path::verbatim(Path::new(
+                            &item.now,
+                        ))) {
                             done.push(Done::Relocated {
                                 from: PathBuf::from(&item.now),
                                 now: item.parent.join(&item.name).to_string_lossy().into_owned(),
