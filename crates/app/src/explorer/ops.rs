@@ -4799,7 +4799,10 @@ fn redo_of_completed(op: &FileOp, completed: &Undo) -> Option<FileOp> {
         Undo::PutBack(items) => items.iter().map(|i| i.parent.join(&i.name)).collect(),
         Undo::Remove(_) => Vec::new(),
     };
-    let keys: HashSet<String> = undone.iter().map(|p| key(p)).collect();
+    // A folder merged into one of its name was put back item by item, each into a folder of
+    // its own: the folder is redone as a whole, or its items would all land in the destination
+    // itself (as in `shell::redo_of`, which made `op`).
+    let keys: HashSet<String> = undone.iter().flat_map(|p| p.ancestors().map(key)).collect();
     match op {
         FileOp::Move { sources, dest } => {
             let sources: Vec<_> = sources
