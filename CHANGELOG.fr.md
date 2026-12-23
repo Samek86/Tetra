@@ -2,6 +2,16 @@
 
 Généré par `cargo xtask version` à partir des fichiers de `.changeset/`. La version anglaise est [CHANGELOG.md](CHANGELOG.md).
 
+## 0.4.6 (2026-12-23)
+
+### Corrections
+
+- La recherche correspond désormais à une syllabe coréenne encore en cours de composition, les miniatures réseau sont créées pour les fichiers de toute taille (grands documents Office inclus), les tailles de dossier comptent les dossiers de plus de 260 caractères et choisir à nouveau la colonne triée inverse l'ordre. La recherche dans les sous-dossiers, les tailles, les miniatures et la session utilisent aussi moins de mémoire et écrivent moins sur le disque
+- Les dossiers continuent de s'ouvrir dans Tetra si son exe est déplacé ou renommé pendant l'exécution, et une copie non installée rend les dossiers à l'Explorateur en quittant ; renommer vers un nom déjà pris demande quoi faire, les chemins longs se déplacent et s'annulent correctement, et le journal ne contient plus vos chemins ni noms de fichiers
+- De nombreuses corrections d'Arke 0.14.2 : les fenêtres se rouvrent à leur place, les fenêtres masquées répondent à nouveau, les fenêtres contextuelles s'ouvrent sur le bon écran, Entrée dans une liste de réglages ne plante plus, les miniatures par le réseau attendent les copies et n'utilisent qu'une copie des décodeurs d'images, le GPU est relâché pendant l'absence de l'utilisateur, le double-clic sur la barre de titre suit la règle du système, un dossier s'ouvre dans un seul onglet, la Corbeille suit ses dossiers, et une ligne d'état peut être lue à voix haute
+- Les fichiers récents de l'accueil ont désormais de petits onglets : Récemment utilisés, Récemment modifiés et Enregistrement auto, qui liste les fichiers de récupération auto et non enregistrés d'Office (Excel, PowerPoint, Word) pour les retrouver facilement
+- Un clic droit sur une image, puis Convertir, enregistre un JPEG, PNG, WebP, AVIF, JPEG XL, TIFF, BMP, GIF, ICO, QOI ou PDF à côté de l'original. Maj+clic règle la qualité et l'échelle
+
 ## 0.4.5 (2026-12-22)
 
 ### Corrections

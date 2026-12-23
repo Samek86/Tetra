@@ -2,6 +2,16 @@
 
 Wird von `cargo xtask version` aus den Dateien in `.changeset/` erzeugt. Die englische Fassung ist [CHANGELOG.md](CHANGELOG.md).
 
+## 0.4.6 (2026-12-23)
+
+### Fehlerbehebungen
+
+- Die Suche findet jetzt auch eine koreanische Silbe, die noch zusammengesetzt wird, Miniaturansichten im Netzwerk entstehen für Dateien jeder Größe (auch große Office-Dokumente), Ordnergrößen zählen auch Ordner über 260 Zeichen, und die sortierte Spalte erneut zu wählen kehrt die Reihenfolge um. Suche in Unterordnern, Ordnergrößen, Miniaturen und Sitzung brauchen außerdem weniger Speicher und schreiben seltener auf die Platte
+- Ordner öffnen sich weiter in Tetra, wenn seine exe im Betrieb verschoben oder umbenannt wird, und eine nicht installierte Kopie gibt Ordner beim Beenden an den Explorer zurück; beim Umbenennen auf einen vergebenen Namen wird gefragt, lange Pfade werden richtig verschoben und rückgängig gemacht, und das Protokoll enthält keine Pfade und Dateinamen mehr
+- Viele Korrekturen aus Arke 0.14.2: Fenster öffnen sich wieder an ihrer Stelle, versteckte Fenster antworten wieder, Popups erscheinen auf dem richtigen Monitor, Enter in einer Einstellungsliste stürzt nicht mehr ab, Miniaturansichten über das Netzwerk warten auf Kopien und nutzen nur eine Kopie der Bilddekoder, die GPU wird losgelassen, solange der Nutzer weg ist, Doppelklicks auf die Titelleiste folgen der Systemregel, ein Ordner öffnet sich in einem Tab, der Papierkorb folgt seinen Ordnern, und eine Statuszeile kann vorgelesen werden
+- Die zuletzt verwendeten Dateien auf der Startseite haben jetzt kleine Tabs: Zuletzt verwendet, Zuletzt geändert und AutoWiederherstellen, das Office-Dateien zur automatischen Wiederherstellung und ungespeicherte Dateien (Excel, PowerPoint, Word) leicht auffindbar auflistet
+- Ein Bild rechtsklicken und Konvertieren wählen, um daneben ein JPEG, PNG, WebP, AVIF, JPEG XL, TIFF, BMP, GIF, ICO, QOI oder PDF zu speichern. Umschalt+Klick stellt Qualität und Skalierung ein
+
 ## 0.4.5 (2026-12-22)
 
 ### Fehlerbehebungen

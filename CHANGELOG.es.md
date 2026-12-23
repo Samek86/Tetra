@@ -2,6 +2,16 @@
 
 Generado por `cargo xtask version` a partir de los archivos de `.changeset/`. La versión en inglés es [CHANGELOG.md](CHANGELOG.md).
 
+## 0.4.6 (2026-12-23)
+
+### Correcciones
+
+- La búsqueda ahora coincide con una sílaba coreana aún en composición, las miniaturas de red se crean para archivos de cualquier tamaño (incluidos documentos grandes de Office), los tamaños de carpeta cuentan carpetas de más de 260 caracteres y elegir de nuevo la columna ordenada invierte el orden. La búsqueda en subcarpetas, los tamaños, las miniaturas y la sesión también usan menos memoria y escriben menos en disco
+- Las carpetas siguen abriéndose en Tetra si su exe se mueve o renombra mientras se ejecuta, y una copia no instalada devuelve las carpetas al Explorador al salir; al renombrar a un nombre ya usado se pregunta qué hacer, las rutas largas se mueven y deshacen bien, y el registro ya no guarda rutas ni nombres de archivo
+- Muchas correcciones de Arke 0.14.2: las ventanas se reabren donde estaban, las ventanas ocultas vuelven a responder, las ventanas emergentes se abren en el monitor correcto, Enter en una lista de ajustes ya no falla, las miniaturas por red esperan a las copias y usan una sola copia de los decodificadores de imágenes, la GPU se libera mientras el usuario está ausente, el doble clic en la barra de título sigue la regla del sistema, una carpeta se abre en una sola pestaña, la Papelera sigue sus carpetas y una línea de estado se puede leer en voz alta
+- Los archivos recientes de Inicio ahora tienen pestañas pequeñas: Usados recientemente, Modificados recientemente y Autoguardado, que enumera los archivos de autorrecuperación y sin guardar de Office (Excel, PowerPoint, Word) para encontrarlos fácilmente
+- Haz clic derecho en una imagen y elige Convertir para guardar un JPEG, PNG, WebP, AVIF, JPEG XL, TIFF, BMP, GIF, ICO, QOI o PDF junto al original. Mayús+clic ajusta la calidad y la escala
+
 ## 0.4.5 (2026-12-22)
 
 ### Correcciones
