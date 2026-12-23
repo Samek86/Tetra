@@ -13,7 +13,7 @@ use rust_i18n::t;
 
 use super::exclude_box::exclude;
 use super::rows::{
-    card, card_min_h, choice, needs, row, row_control, row_desc, row_icon, row_text, set,
+    card, card_min_h, choice, needs, row, row_control, row_desc, row_icon, set,
     sub_row_with, switch, text_button, two_controls,
 };
 use super::{Page, SettingsPanel};
