@@ -162,6 +162,8 @@ for:
   now uses tiles under 512 px): the page layout of zed-industries/zed#67659, merged upstream, as
   under gpui-pre-windows. Its background polling to reclaim freed textures (a thread that sleeps
   16 to 250 ms) and per-tile upload cancellation are not taken. Drop this once upstream has it.
+- `src/wgpu_renderer.rs` `WgpuRendererCore::path_buffers`, `write_path_data`, `write_path_tiles`:
+  a frame's paths are uploaded from gpui-pre's `PathBuffers` (see there), kept between frames.
 - Pipelines shared between windows (`src/wgpu_renderer.rs` `SharedPipelines`,
   `WgpuRendererCore::new`, `rebuild_pipelines`; `src/wgpu_context.rs` `WgpuContext::pipelines`).
   Upstream builds the bind group layouts and every pipeline again for each window, compiling
@@ -798,6 +800,15 @@ Zed's Windows platform crate (Apache-2.0), unchanged except for:
   upstream; the atlases that use it are under gpui-pre-windows and gpui-pre-wgpu. The rest of
   that PR (per-window image eviction with fixed byte budgets, `App::drop_image` queued for windows
   being updated, the image viewer) is not taken. Drop this once upstream has it.
+- `src/wgpu_renderer.rs` `WgpuRendererCore::path_buffers`, `write_path_data`, `write_path_tiles`:
+  a frame's paths are uploaded from gpui-pre's `PathBuffers` (see there), kept between frames.
+- `src/directx_renderer.rs` `DirectXRenderer::path_buffers`, `upload_scene_buffers`: a frame's
+  paths are uploaded from gpui-pre's `PathBuffers` (see there), kept between frames.
+- `src/scene.rs` `PathBuffers` (test `path_buffers_refill_like_new_vectors` in
+  `src/path_winding.rs`): a frame's path paints, curves and tiles in vectors a renderer keeps
+  between frames, filled with `PaintedPath::append_to`. Both renderers made three new vectors
+  for every frame that had a path (gpui-pre-windows `upload_scene_buffers`, gpui-pre-wgpu
+  `write_path_tiles`, which now use it).
 
 ## accesskit_windows 0.34.0
 
@@ -867,6 +878,22 @@ Zed's GPUI (Apache-2.0), unchanged except for:
   upstream; the atlases that use it are under gpui-pre-windows and gpui-pre-wgpu. The rest of
   that PR (per-window image eviction with fixed byte budgets, `App::drop_image` queued for windows
   being updated, the image viewer) is not taken. Drop this once upstream has it.
+- The accessibility tree's debug copy only when asked for (`src/window/a11y/debug.rs`
+  `A11yDebug::enabled`, `set_enabled`, `capture`, `capture_node_info`; `src/window/a11y.rs`
+  `A11y::set_debug_tree`; `src/window.rs` `Window::set_a11y_debug_tree`; test
+  `a11y_debug_tree_is_kept_only_when_asked`). Upstream cloned the whole `TreeUpdate` into
+  `A11yDebug` at the end of every frame an assistive technology was connected, in release builds
+  too, and formatted the time with chrono, only so `Window::debug_a11y_tree_json` could print
+  it. Any UI Automation client counts as connected, not only screen readers: some input
+  methods, clipboard tools and password managers are. The copy is now kept only while
+  `set_a11y_debug_tree(true)`; the test platform turns it on when a test connects a screen reader
+  (`TestAppContext::simulate_window_a11y_activation`, see the test platform below), so Arke's
+  tests read the tree as before.
+- `src/scene.rs` `PathBuffers` (test `path_buffers_refill_like_new_vectors` in
+  `src/path_winding.rs`): a frame's path paints, curves and tiles in vectors a renderer keeps
+  between frames, filled with `PaintedPath::append_to`. Both renderers made three new vectors
+  for every frame that had a path (gpui-pre-windows `upload_scene_buffers`, gpui-pre-wgpu
+  `write_path_tiles`, which now use it).
 - `src/platform.rs` `WindowParams::maximized`, set in `src/window.rs` `Window::new` when the options say
   `WindowBounds::Maximized`: tells the platform to show the window maximized from the start (see
   `WindowsWindow::new` under gpui-pre-windows). Other platforms ignore it. (#244)
@@ -1019,7 +1046,8 @@ The test platform, which only builds with the `test-support` feature:
   `simulate_a11y_activation`, `simulate_a11y_deactivation` and `simulate_a11y_action`.
 - `src/app/test_context.rs`: `TestAppContext::simulate_window_a11y_activation` and
   `simulate_window_a11y_action`, and `VisualTestContext::simulate_a11y_activation` and
-  `simulate_a11y_action`, which run until parked.
+  `simulate_a11y_action`, which run until parked. `simulate_window_a11y_activation` also asks the
+  window to keep its tree for `debug_a11y_tree_json` (`Window::set_a11y_debug_tree`).
 
 - `src/platform/test/window.rs` and `src/app/test_context.rs`: `start_window_move` counts instead
   of panicking, and `TestWindow::window_moves`, `TestAppContext::window_moves` and
