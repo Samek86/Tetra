@@ -36,7 +36,7 @@ mod compare;
 mod confirm;
 mod conflict_dialog;
 mod conflicts;
-mod convert;
+pub(crate) mod convert;
 mod convert_dialog;
 mod copying;
 #[cfg(debug_assertions)]

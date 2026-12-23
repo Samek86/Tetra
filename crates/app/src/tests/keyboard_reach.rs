@@ -501,6 +501,29 @@ const SURFACES: &[Surface] = &[
         sources: &["dialog:tag-new"],
     },
     Surface {
+        name: "convert options",
+        kind: Kind::Dialog,
+        open: |ws, cx| {
+            let view = view_of(ws, cx);
+            let ix = view.update(cx, |v, _| {
+                v.view()
+                    .expect("the folder is listed")
+                    .iter()
+                    .position(|e| &*e.name == "a.txt")
+                    .expect("a.txt is in the folder")
+            });
+            super::right_click(&view, cx, Some(ix));
+            super::run_command(
+                &view,
+                cx,
+                crate::explorer::MenuCommand::ConvertOptions(
+                    crate::explorer::convert::OutFormat::Jpeg,
+                ),
+            );
+        },
+        sources: &["dialog:convert-opts"],
+    },
+    Surface {
         name: "empty the Recycle Bin",
         kind: Kind::Dialog,
         open: |ws, cx| {
@@ -1379,6 +1402,7 @@ keyboard_reach_tests! {
     favorite_by_keyboard => "favorite",
     tidy_to_a1_by_keyboard => "tidy to A1",
     new_tag_by_keyboard => "new tag",
+    convert_options_by_keyboard => "convert options",
     empty_bin_by_keyboard => "empty the Recycle Bin",
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     remove_arke_by_keyboard => "remove Arke",
