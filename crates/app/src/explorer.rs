@@ -27,6 +27,7 @@ pub(crate) use menu::forget_absent as forget_absent_pins;
 pub(crate) use menu::{ContextMenu as ContextMenuForTest, MenuEntry as MenuEntryForTest};
 pub(crate) mod ahead;
 mod asked_sizes;
+mod backdrop;
 mod bar_layout;
 mod bin_ask;
 mod checks;
