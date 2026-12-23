@@ -198,11 +198,23 @@ fn inside(fs: &Arc<FakeFs>, dir: &'static str) -> Vec<String> {
 
 /// Waits until nothing runs and `C:\r` lists `expected`, given in the order of their characters.
 fn wait_names(view: &Entity<Explorer>, cx: &mut VisualTestContext, expected: &[&str]) {
-    wait_until(cx, view, "the folder as expected", |v| {
-        let mut listed = names(v);
-        listed.sort_unstable();
-        v.running.count() == 0 && listed == expected
-    });
+    let deadline = Instant::now() + Duration::from_secs(20);
+    loop {
+        cx.run_until_parked();
+        let (listed, running, error) = view.update(cx, |v, _| {
+            let mut listed = names(v);
+            listed.sort_unstable();
+            (listed, v.running.count(), v.error.clone())
+        });
+        if running == 0 && listed == expected {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the folder as expected: listed {listed:?}, running {running}, error {error:?}, want {expected:?}"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }
 
 fn no_error(view: &Entity<Explorer>, cx: &mut VisualTestContext) {

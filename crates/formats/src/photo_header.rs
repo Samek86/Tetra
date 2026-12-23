@@ -3,7 +3,8 @@
 //!
 //! Only headers are read, a few small reads per file whatever its size: a JPEG's segments up to
 //! its frame header (its EXIF block among them), a PNG's header and chunks before the image data,
-//! a WebP's chunks, a GIF's or BMP's fixed header, the start of a TIFF or a camera's raw file.
+//! a WebP's chunks, a GIF's or BMP's fixed header, a JPEG XL's codestream header (#1661), the
+//! start of a TIFF or a camera's raw file.
 //! The orientation EXIF gives is applied, so the size is the one the picture is shown at.
 //! Formats it doesn't know, and damaged headers, give `None`; nothing panics.
 
@@ -79,6 +80,15 @@ pub fn read<R: Read + Seek + ?Sized>(r: &mut R) -> Option<PhotoHeader> {
         [0x89, b'P', b'N', b'G', ..] => png(r, &first, len),
         [b'G', b'I', b'F', b'8', ..] => gif(&first),
         [b'B', b'M', ..] => bmp(&first),
+        // JPEG XL: a bare codestream, or the container around one.
+        [0xFF, 0x0A, ..] | [0, 0, 0, 0x0C, b'J', b'X', b'L', b' ', ..] => {
+            let (width, height) = crate::jxl::size(r, &first, len)?;
+            Some(PhotoHeader {
+                width,
+                height,
+                taken: None,
+            })
+        }
         [
             b'R',
             b'I',
