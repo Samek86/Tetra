@@ -207,7 +207,13 @@ fn wait_names(view: &Entity<Explorer>, cx: &mut VisualTestContext, expected: &[&
             (
                 listed,
                 v.running.count(),
-                (v.error.clone(), v.confirm_title(), v.renaming.is_some()),
+                (
+                    v.error.clone(),
+                    v.confirm_title(),
+                    v.renaming.is_some(),
+                    v.model.as_ref().map(|m| (m.version, m.complete)),
+                    v.conflict_rows().is_some(),
+                ),
             )
         });
         if running == 0 && listed == expected {
