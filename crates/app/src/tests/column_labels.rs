@@ -208,7 +208,7 @@ fn a_label_moves_with_the_keyboard(cx: &mut TestAppContext) {
     let order = saved_order(cx);
     assert_eq!(
         order[count - 2..],
-        [Col::Size, Col::Length],
+        [Col::Size, Col::Dimensions],
         "one place left"
     );
     assert_eq!(label_order(cx), order);
@@ -226,7 +226,7 @@ fn a_label_moves_with_the_keyboard(cx: &mut TestAppContext) {
 
     cx.simulate_keystrokes("alt-right");
     redraw(cx);
-    assert_eq!(saved_order(cx)[..2], [Col::Modified, Col::Size]);
+    assert_eq!(saved_order(cx)[..2], [Col::Tags, Col::Size]);
     assert!(told(cx, &crate::key_reorder::position_text(1, count)));
 
     cx.simulate_keystrokes("alt-end");
