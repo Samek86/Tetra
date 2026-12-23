@@ -15,6 +15,38 @@ fn change(cx: &mut VisualTestContext, f: impl FnOnce(&mut Settings) + 'static) {
     cx.run_until_parked();
 }
 
+fn current(cx: &mut VisualTestContext) -> Settings {
+    cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.clone())
+}
+
+fn drawn(cx: &mut VisualTestContext, selector: &str) -> bool {
+    let id: &'static str = Box::leak(selector.to_owned().into_boxed_str());
+    cx.debug_bounds(id).is_some()
+}
+
+fn rename_from_menu(cx: &mut VisualTestContext, selector: &str) {
+    side_menus::right_click(cx, selector);
+    side_menus::pick(cx, &t!("menu.rename"));
+    refresh(cx);
+}
+
+fn rename(
+    ws: &Entity<Workspace>,
+    cx: &mut VisualTestContext,
+    path: &Path,
+    selector: &str,
+    name: &str,
+) {
+    rename_from_menu(cx, selector);
+    let input = ws
+        .update(cx, |ws, cx| ws.sidebar().read(cx).favorite_rename_box(path))
+        .expect("the box is open");
+    input.update(cx, |input, cx| input.set_text(name.to_owned(), cx));
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    refresh(cx);
+}
+
 fn refresh(cx: &mut VisualTestContext) {
     for _ in 0..3 {
         cx.update(|window, _| window.refresh());
