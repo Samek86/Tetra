@@ -81,7 +81,8 @@ pub(crate) mod update_page;
 mod welcome;
 pub(crate) mod whats_new_page;
 pub(crate) use follow_rename::{
-    Renames, follow_own_renames, follow_rename_everywhere, redraw_explorers,
+    Renames, folder_gone_everywhere, follow_own_renames, follow_rename_everywhere,
+    redraw_explorers,
 };
 pub(crate) use look::{apply_theme, chosen_accent};
 pub(crate) use report_page::{ReportDraft, ReportNote};
