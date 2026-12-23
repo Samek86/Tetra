@@ -6,6 +6,12 @@ use super::tab_drag::{move_to, release_at, start_row_drag};
 use super::*;
 use crate::settings::{Settings, SettingsStore};
 
+const LONG: &str = "Quarterly reports for the board";
+
+fn near(a: Pixels, b: Pixels) -> bool {
+    (a - b).abs() < px(1.5)
+}
+
 fn p(name: &str) -> PathBuf {
     PathBuf::from(r"C:\w").join(name)
 }
