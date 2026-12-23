@@ -75,7 +75,7 @@ pub(crate) use super::port::sys::{
 #[cfg(windows)]
 pub(crate) use super::windows::menu::keyboard_cues_always;
 #[cfg(windows)]
-#[cfg_attr(test, allow(unused_imports))]
+#[cfg_attr(test, expect(unused_imports, reason = "tests send one line per notch"))]
 pub(crate) use super::windows::{
     double_click_time, mouse_hover_time, move_cursor_to, pointer_is_touch_or_pen,
     refresh_ui_settings, set_dark_frame, snap_to_default_button, supports_mica, sync_ui_settings,
@@ -328,7 +328,7 @@ pub(crate) use super::windows::{prepare_gpu, release_gpu};
 #[cfg(not(windows))]
 pub(crate) use super::port::sys::release_minimized_surface;
 #[cfg(windows)]
-#[allow(unused_imports, reason = "called by the low-memory watcher (part1)")]
+#[expect(unused_imports, reason = "called by the low-memory watcher (part1)")]
 pub(crate) use super::windows::release_minimized_surface;
 // The platform's one-shot helper commands of arke.exe (`None`: not one of them)
 #[cfg(not(windows))]
