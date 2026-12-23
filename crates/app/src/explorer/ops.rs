@@ -4262,8 +4262,24 @@ impl Explorer {
             cx.emit(super::ExplorerEvent::RemoteChanged(folder));
         } else if follow.merged_gone && here && matches!(result, Ok(OpOutcome::Done)) {
             // The folder merged into another is gone from this list; its watcher's
-            // notice can be coalesced with the rename that asked, so list again.
-            self.reload(cx);
+            // notice can be coalesced with the rename that asked, so take it out here.
+            if let (Some(merged), Some(generation)) = (
+                follow
+                    .merged
+                    .as_ref()
+                    .filter(|m| m.parent() == self.current_path()),
+                self.model.as_ref().map(|m| m.generation),
+            ) && let Some(name) = merged.file_name()
+            {
+                self.apply_folder_delta(
+                    generation,
+                    arke_core::Delta {
+                        upserts: Vec::new(),
+                        removed: vec![Arc::from(name.to_string_lossy().as_ref())],
+                    },
+                    cx,
+                );
+            }
         } else if follow.dest.is_some() && here && matches!(result, Ok(OpOutcome::Done)) {
             self.expect_change_notice(cx);
         }

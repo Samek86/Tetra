@@ -451,7 +451,7 @@ fn a_folder_given_a_folders_name_is_merged_when_the_user_agrees(cx: &mut TestApp
         (
             // Alpha itself is gone once merged; what it still holds, if anything.
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| inside(&fs, ALPHA)))
-                .map_or_else(|_| vec!["<gone>".to_owned()], |names| names),
+                .unwrap_or_else(|_| vec!["<gone>".to_owned()]),
             inside(&fs, BETA),
             shell.settled.lock()[0].emptied.clone(),
             shell.unsettled.lock().len(),
