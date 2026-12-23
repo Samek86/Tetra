@@ -717,6 +717,9 @@ pub(crate) struct HomePage {
     recent_autosave: Option<Vec<RecentFile>>,
     /// Which recent list the small tabs show.
     recent_tab: RecentTab,
+    /// How many changes of Windows' recent files the watch had seen when they were last read
+    /// (`recent_watch::files_seen`); `None` when not watched.
+    recent_seen: Option<u64>,
     /// File Explorer's "Show recently used files" is on; off hides the recent section.
     show_recent: bool,
     /// The sidebar's places, shared with the pane they come from (see `Explorer::places`).
@@ -909,6 +912,7 @@ impl HomePage {
             recent_modified: None,
             recent_autosave: None,
             recent_tab: RecentTab::Used,
+            recent_seen: None,
             show_recent: true,
             places,
             favorites,
@@ -1071,9 +1075,20 @@ impl HomePage {
         }
     }
 
-    /// Reload recent files (when the home page opens or Arke regains focus):
+    /// Reloads the recent files when Windows' list changed since this page read it, or when that
+    /// isn't known (no watch, `recent_watch.rs`): Tetra came in front again.
+    pub(crate) fn reload_if_changed(&mut self, cx: &mut Context<Self>) {
+        let now = crate::recent_watch::files_seen(cx);
+        if now.is_none() || now != self.recent_seen {
+            self.reload(cx);
+        }
+    }
+
+    /// Reload recent files (when the home page opens, or the list changed):
     /// the Used, Modified and AutoSave lists together, off the UI thread.
     pub(crate) fn reload(&mut self, cx: &mut Context<Self>) {
+        // Changes from here on are new to this read.
+        self.recent_seen = crate::recent_watch::files_seen(cx);
         let shell = Arc::clone(&self.shell);
         // Hidden in Settings (#710 #1021): the list isn't read either.
         let wanted = SettingsStore::global(cx)

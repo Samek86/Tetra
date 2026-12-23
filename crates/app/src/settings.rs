@@ -1,8 +1,10 @@
-//! User settings: pins, favorite tiles, recent folders, tab layout, density, and the Settings page toggles.
+//! User settings: pins, favorite tiles, tab layout, density, and the Settings page toggles.
 //!
 //! Stored in `%APPDATA%\Tetra\settings.json`, never the registry. Reads and writes happen on background
 //! threads. Startup renders with defaults and updates once the file is read. Writes are debounced to
 //! coalesce bursts, and go to a temp file that is then renamed so a crash cannot leave a broken file.
+//! The file is written only when a setting changes: the recent folders, the last session's windows
+//! and the windows' places are kept beside it, in `session.json` (`session_state.rs`).
 //!
 //! One app-wide copy (`Global`) shared by all windows.
 
@@ -15,6 +17,7 @@ use gpui::{App, AppContext, Context, Entity, Global, Subscription, Task};
 use serde::{Deserialize, Serialize};
 
 use crate::explorer::{IconSize, ViewMode};
+use crate::session_state::SessionKeeper;
 
 mod read;
 
@@ -28,13 +31,13 @@ const STARTUP_WAIT: Duration = Duration::from_millis(60);
 /// keep a second `arke.exe` waiting.
 pub(crate) const RESTORED_WINDOWS_MAX: usize = 20;
 /// Most tabs one restored window opens, and most across every restored window: restore
-/// creates an Explorer (and its watchers) per pane, so a corrupt or imported settings file
-/// with thousands of tabs would hang startup. Enforced when the file is read
-/// ([`Settings::cap_collections`]), generously above what a window of folder tabs holds.
+/// creates an Explorer (and its watchers) per pane, so a corrupt or imported session file
+/// with thousands of tabs would hang startup. Enforced when the session is read
+/// ([`crate::session_state::SessionState`]), generously above what a window of folder tabs holds.
 pub(crate) const RESTORED_TABS_PER_WINDOW_MAX: usize = 200;
-const RESTORED_TABS_MAX: usize = 400;
+pub(crate) const RESTORED_TABS_MAX: usize = 400;
 /// Most panes a restored tab opens: the grid's cap, applied to a saved tab that names more.
-const RESTORED_PANES_MAX: usize = 4;
+pub(crate) const RESTORED_PANES_MAX: usize = 4;
 /// Largest settings file read at all. A real one is kilobytes to a few megabytes with a
 /// large bookmark tree; past this it is not settings this version can use, and reading it
 /// (then cloning and comparing it on every change) would stall startup and every save.
@@ -1113,8 +1116,6 @@ pub(crate) struct Settings {
     pub(crate) quick_access_seen: Option<Vec<PathBuf>>,
     /// Recycle Bin row at the end of the pinned list.
     pub(crate) recycle_pinned: bool,
-    /// Recent folders, newest first (for Ctrl+T).
-    pub(crate) recent: Vec<PathBuf>,
     pub(crate) tab_layout: TabLayout,
     /// Where the tab strip is drawn with the tabs on top (layout edit mode).
     pub(crate) tab_strip_place: TabStripPlace,
@@ -1508,16 +1509,8 @@ pub(crate) struct Settings {
     pub(crate) onboarding_done: bool,
     /// What's new has shown, once, the entry offering the welcome page to someone who updated.
     pub(crate) onboarding_offered: bool,
-    /// The tabs of the window used last (the first of `session_windows`), which versions before
-    /// 0.7 read as the whole last session.
-    pub(crate) session: Session,
-    /// Every window open when Arke last quit, the one used last first, for "New windows open to:
-    /// Last tabs" (`session.rs`).
-    pub(crate) session_windows: Vec<SessionWindow>,
-    /// Last window position and size.
-    pub(crate) window: Option<WindowPlace>,
-    /// Last position and size of the Properties window.
-    pub(crate) properties_window: Option<PropertiesPlace>,
+    // The recent folders, the last session's windows and the places of the windows are kept
+    // apart, in `session.json` (`session_state.rs`): they change with every folder opened.
     /// Keys this version doesn't know, such as a later version's settings: kept and written back
     /// as they were, so those settings survive going back to this version and forward again.
     /// Never holds [`HANDLED_KEYS`].
@@ -1535,7 +1528,6 @@ impl Default for Settings {
             favorites_as_list: false,
             quick_access_seen: None,
             recycle_pinned: true,
-            recent: Vec::new(),
             tab_layout: TabLayout::default(),
             tab_strip_place: TabStripPlace::default(),
             one_tab_per_folder: true,
@@ -1691,10 +1683,6 @@ impl Default for Settings {
             start_menu_offered: false,
             onboarding_done: false,
             onboarding_offered: false,
-            session: Session::default(),
-            session_windows: Vec::new(),
-            window: None,
-            properties_window: None,
             other: serde_json::Map::new(),
         }
     }
@@ -1716,36 +1704,28 @@ impl Settings {
         .with_always_first(self.folders == FolderOrder::AlwaysFirst)
     }
 
-    pub(crate) fn remember(&mut self, path: &Path) {
-        if !self.remember_folders || self.recent.first().map(PathBuf::as_path) == Some(path) {
-            return;
+    /// Records the share root of a network location that was opened, the first time: a share
+    /// already in the list stays where it is, so opening folders on it changes no setting and the
+    /// settings file isn't written for it. When the list is full the share added longest ago
+    /// makes room. Only real SMB servers: WSL distros and localhost already have their own place
+    /// under This PC.
+    pub(crate) fn remember_share(&mut self, path: &Path) {
+        if let Some(share) = self.new_share(path) {
+            self.net_places.insert(0, share);
+            self.net_places.truncate(NET_PLACES_MAX);
         }
-        self.recent.retain(|p| p != path);
-        self.recent.insert(0, path.to_path_buf());
-        self.recent.truncate(RECENT_MAX);
     }
 
-    /// Records the share root of a network location that was opened. Only real SMB servers: WSL
-    /// distros and localhost already have their own place under This PC.
-    pub(crate) fn remember_share(&mut self, path: &Path) {
+    /// The share [`Self::remember_share`] would add for `path`; `None` when it changes nothing,
+    /// which is nearly every folder opened (asked first, so opening one copies no settings).
+    pub(crate) fn new_share(&self, path: &Path) -> Option<PathBuf> {
         if !self.remember_folders || arke_core::net::server_of(path).is_none() {
-            return;
+            return None;
         }
-        let Some(share) = arke_core::net::share_root(path) else {
-            return;
-        };
-        if self.net_places.first() == Some(&share)
-            || self
-                .net_places_removed
-                .iter()
-                .any(|p| arke_core::path::same(p, &share))
-        {
-            return;
-        }
-        self.net_places
-            .retain(|p| !arke_core::path::same(p, &share));
-        self.net_places.insert(0, share);
-        self.net_places.truncate(NET_PLACES_MAX);
+        let share = arke_core::net::share_root(path)?;
+        let same = |p: &PathBuf| arke_core::path::same(p, &share);
+        (!self.net_places.iter().any(same) && !self.net_places_removed.iter().any(same))
+            .then_some(share)
     }
 
     /// Drops the copies of a share a file saved by 0.11.1 holds (the same share in another letter
@@ -2633,6 +2613,10 @@ impl Settings {
 
 pub(crate) struct SettingsStore {
     pub(crate) settings: Settings,
+    /// The recent folders, the last session's windows and the windows' places, kept in their own
+    /// file (`session_state.rs`): read with the settings, but never written with them, and
+    /// changing them notifies no one.
+    pub(crate) state: SessionKeeper,
     /// The settings file has been read; defaults are used until then.
     pub(crate) loaded: bool,
     /// Last folder before the previous exit (first recent entry at load time), for "Open at last location".
@@ -2651,6 +2635,30 @@ pub(crate) struct SettingsStore {
     /// The newest change written to the file so far (see [`save_change`]).
     written: Arc<parking_lot::Mutex<u64>>,
     _quit: Option<Subscription>,
+    /// The system going to sleep saves the session ([`crate::session_state::save_soon`]).
+    _sleep: Option<Subscription>,
+}
+
+/// What the settings-load thread hands over: the settings, whether there was no file (a first
+/// run), and the session state.
+type LoadedFiles = (Settings, bool, crate::session_state::Loaded);
+
+/// Reads the settings file and the session file at startup, off the UI thread. A settings file
+/// that still held the session state (an older version's) is written again without it once the
+/// session file has it.
+fn read_files_at_start(path: &Path) -> LoadedFiles {
+    let (settings, first_run, bytes) = read_settings_at_start(path);
+    let state = crate::session_state::read_at_start(
+        &crate::session_state::path_beside(path),
+        bytes.as_deref(),
+    );
+    if state.moved_out_of_settings
+        && let Err(err) = save(path, &settings)
+    {
+        // The settings file keeps it: the next start finds it there and moves it again.
+        log::warn!("failed to write settings {}: {err}", path.display());
+    }
+    (settings, first_run, state)
 }
 
 pub(crate) struct GlobalSettings(pub(crate) Entity<SettingsStore>);
@@ -2665,28 +2673,28 @@ impl SettingsStore {
         #[cfg(test)]
         store.update(cx, |s, _| s.settings.pin_hint_seen = true);
         if let Some(path) = path {
-            let (tx, rx) = flume::bounded::<(Settings, bool)>(1);
+            let (tx, rx) = flume::bounded::<LoadedFiles>(1);
             let spawned = std::thread::Builder::new()
                 .name("settings-load".into())
                 .spawn(move || {
                     // No file (first run) still has to report "loaded" with defaults, otherwise nothing is saved until the next launch.
-                    let _ = tx.send(read_at_start(&path));
+                    let _ = tx.send(read_files_at_start(&path));
                 });
             if spawned.is_ok() {
                 // Wait briefly. The UI thread does not touch the file, it only waits for the background result.
-                if let Ok((loaded, first_run)) = rx.recv_timeout(STARTUP_WAIT) {
+                if let Ok((loaded, first_run, state)) = rx.recv_timeout(STARTUP_WAIT) {
                     store.update(cx, |store, cx| {
                         store.first_run = first_run;
-                        store.merge_loaded(loaded, cx);
+                        store.merge_loaded(loaded, state, cx);
                     });
                     return store;
                 }
                 let weak = store.downgrade();
                 cx.spawn(async move |cx| {
-                    if let Ok((loaded, first_run)) = rx.recv_async().await {
+                    if let Ok((loaded, first_run, state)) = rx.recv_async().await {
                         let _ = weak.update(cx, |store, cx| {
                             store.first_run = first_run;
-                            store.merge_loaded(loaded, cx);
+                            store.merge_loaded(loaded, state, cx);
                         });
                     }
                 })
@@ -2698,8 +2706,15 @@ impl SettingsStore {
 
     /// The global settings on `path`, at the defaults until the file is read.
     fn unread(path: Option<PathBuf>, cx: &mut App) -> Entity<Self> {
+        let state = SessionKeeper::new(path.as_deref().map(crate::session_state::path_beside));
+        if path.is_some() {
+            // A panic about to end the process saves what changed of the session.
+            let keeper = state.clone();
+            crate::crashlog::on_panic(move || keeper.save_after_panic());
+        }
         let store = cx.new(|cx| Self {
             settings: Settings::default(),
+            state,
             loaded: false,
             last_session_folder: None,
             first_run: false,
@@ -2707,6 +2722,9 @@ impl SettingsStore {
             _quit: path
                 .is_some()
                 .then(|| cx.on_app_quit(Self::save_before_quit)),
+            _sleep: path
+                .is_some()
+                .then(|| cx.on_system_sleep(crate::session_state::save_soon)),
             path,
             save_task: None,
             changes: 0,
@@ -2726,8 +2744,8 @@ impl SettingsStore {
     /// The file read at last for [`Self::reading_slowly`].
     #[cfg(test)]
     pub(crate) fn finish_reading(&mut self, path: &Path, cx: &mut Context<Self>) {
-        let loaded = load(path).unwrap_or_default();
-        self.merge_loaded(loaded, cx);
+        let (loaded, _, state) = read_files_at_start(path);
+        self.merge_loaded(loaded, state, cx);
     }
 
     /// Global settings. Creates a memory-only copy when not initialized (unit tests).
@@ -2743,21 +2761,25 @@ impl SettingsStore {
         cx.try_global::<GlobalSettings>().map(|g| g.0.clone())
     }
 
-    /// Applies the loaded file, keeping folders visited and settings changed in the few
-    /// milliseconds since startup, and writes it if that added any.
-    fn merge_loaded(&mut self, mut loaded: Settings, cx: &mut Context<Self>) {
+    /// Applies the loaded files, keeping folders visited in the few milliseconds since startup
+    /// (saved with the session, at its next save) and settings changed meanwhile, and writes the
+    /// settings if this start changed them.
+    fn merge_loaded(
+        &mut self,
+        mut loaded: Settings,
+        state: crate::session_state::Loaded,
+        cx: &mut Context<Self>,
+    ) {
         self.loaded = true;
-        self.last_session_folder = loaded.recent.first().cloned();
+        self.last_session_folder = state.state.recent.first().cloned();
+        self.state.set_loaded(state, loaded.remember_folders);
         let file = loaded.clone();
         // What this start found out about RedirectionGuard, written like any change.
         loaded.redirection_guard_by_policy =
             crate::platform::sys::remembered_redirection_policy(loaded.redirection_guard_by_policy);
-        for path in self.settings.recent.iter().rev() {
-            loaded.remember(path);
-        }
         // Changed before the file arrived: those keys win over the file's, the rest of
-        // the file stands. Recent folders merged above, and the session is the file's to
-        // restore (saving it is gated on the load), so neither is reapplied.
+        // the file stands. Recent folders are the session's (`session_state.rs`), merged
+        // when it is loaded above.
         let dirty = std::mem::take(&mut self.pre_load_dirty);
         if !dirty.is_empty() {
             loaded = reapply_pre_load(loaded, &self.settings, &dirty);
@@ -2774,13 +2796,15 @@ impl SettingsStore {
     #[cfg(test)]
     pub(crate) fn mark_loaded(&mut self, cx: &mut Context<Self>) {
         self.loaded = true;
+        self.state.mark_loaded();
         cx.notify();
     }
 
     /// Changes settings: applies now, writes the file in the background shortly after. Until the
     /// file is read only memory changes: a write then would replace the user's settings with the
-    /// defaults (the folders visited and the keys changed meanwhile are kept by
-    /// [`Self::merge_loaded`]).
+    /// defaults (the keys changed meanwhile are kept by [`Self::merge_loaded`]). The session
+    /// state (recent folders, windows) changes through [`Self::state`] instead, which writes
+    /// nothing and notifies no one.
     pub(crate) fn update(&mut self, f: impl FnOnce(&mut Settings), cx: &mut Context<Self>) {
         let before = self.settings.clone();
         f(&mut self.settings);
@@ -2822,9 +2846,10 @@ impl SettingsStore {
         self.save_task = Some(task);
     }
 
-    /// Quitting (the notification area's Quit, the last window closing) within the write delay of
-    /// a change, such as a window closed just before: write it now instead of losing it. Nothing
-    /// before the file is read, which would write the defaults.
+    /// Quitting (the notification area's Quit, the last window closing, Windows ending the
+    /// session) within the write delay of a change, such as a window closed just before: write it
+    /// now instead of losing it. Nothing before the file is read, which would write the defaults.
+    /// The session is written too, when it changed since it was last.
     fn save_before_quit(&mut self, cx: &mut Context<Self>) -> impl Future<Output = ()> + use<> {
         let pending = self
             .path
@@ -2833,20 +2858,22 @@ impl SettingsStore {
             .map(|path| (path, self.settings.clone(), self.changes));
         let written = Arc::clone(&self.written);
         let background = cx.background_executor().clone();
+        let state = self.state.clone();
         async move {
+            let session = background.spawn(async move { state.save_blocking() });
             if let Some((path, settings, change)) = pending {
                 background
                     .spawn(async move { save_change(&path, &settings, change, &written) })
                     .await;
             }
+            session.await;
         }
     }
 }
 
-/// Keys [`SettingsStore::merge_loaded`] never reapplies from before the load: `recent`
-/// merges folder by folder, the session is the loaded file's to restore, and `version`
-/// is the file's.
-const PRE_LOAD_KEPT_FROM_FILE: [&str; 4] = ["recent", "session", "session_windows", "version"];
+/// Keys [`SettingsStore::merge_loaded`] never reapplies from before the load: `version`
+/// is the file's. The session (recent folders, windows) is not a setting (`session_state.rs`).
+const PRE_LOAD_KEPT_FROM_FILE: [&str; 1] = ["version"];
 
 /// The top-level keys whose saved form differs between two settings, for remembering
 /// what changed before the file was read. Only called in that brief window.
@@ -2982,6 +3009,11 @@ pub(crate) fn turn_off_takeover(path: &Path) -> bool {
         return true;
     }
     settings.open_folders_in_arke = false;
+    // The write leaves out what an older version kept of the session in the file: it goes to
+    // the session file first, as at a start.
+    if let Ok(bytes) = std::fs::read(path) {
+        crate::session_state::read_at_start(&crate::session_state::path_beside(path), Some(&bytes));
+    }
     save(path, &settings).is_ok()
 }
 
@@ -3025,15 +3057,25 @@ pub(crate) fn load(path: &Path) -> Option<Settings> {
 /// file (a first run). A file that is there but can't be read is not a first run: defaults are
 /// used, as before, but the file is copied aside first ([`keep_unreadable`]), since the next change
 /// saves the defaults over it. This runs once per start, so a start makes at most one copy.
+#[cfg(test)]
 fn read_at_start(path: &Path) -> (Settings, bool) {
-    if let Some(settings) = load(path) {
-        return (settings, false);
+    let (settings, first_run, _) = read_settings_at_start(path);
+    (settings, first_run)
+}
+
+/// [`read_at_start`], with the file's contents when it could be read (what an older version kept
+/// of the session in it is moved out from them, `session_state.rs`).
+fn read_settings_at_start(path: &Path) -> (Settings, bool, Option<Vec<u8>>) {
+    if let Ok(bytes) = std::fs::read(path)
+        && let Some(settings) = parse_settings(&bytes, path)
+    {
+        return (settings, false, Some(bytes));
     }
     if !path.exists() {
-        return (Settings::default(), true);
+        return (Settings::default(), true, None);
     }
     keep_unreadable(path);
-    (Settings::default(), false)
+    (Settings::default(), false, None)
 }
 
 /// Most `settings.json.unreadable-*` copies kept beside the settings file.
@@ -3226,10 +3268,10 @@ fn decode(bytes: &[u8]) -> serde_json::Result<Settings> {
 
 impl Settings {
     /// Bounds every collection a settings file can carry, after the migrations (which can
-    /// add to them): restored tabs and panes, the bookmark tree, and the plain lists and
-    /// maps. What is past a bound is dropped with a log line, as the window and recent
-    /// caps already drop theirs; the bounds sit far above what the UI accumulates, so a
-    /// file this version wrote is untouched.
+    /// add to them): the bookmark tree, and the plain lists and maps. What is past a bound
+    /// is dropped with a log line; the bounds sit far above what the UI accumulates, so a
+    /// file this version wrote is untouched. Restored tabs, panes and recent folders are
+    /// bounded with the session (`session_state.rs`).
     #[expect(
         clippy::too_many_lines,
         reason = "one bound per collection the file can carry, in one place"
@@ -3252,80 +3294,6 @@ impl Settings {
                 }
             }
         }
-        fn cap_session(session: &mut Session, budget: &mut usize) {
-            cap(
-                &mut session.tabs,
-                RESTORED_TABS_PER_WINDOW_MAX.min(*budget),
-                "restored tabs in one window",
-            );
-            *budget -= session.tabs.len();
-            session.active = session.active.min(session.tabs.len().saturating_sub(1));
-            if let Some(workspace) = &mut session.workspace {
-                let tabs = session.tabs.len();
-                workspace.tabs.retain(|&ix| ix < tabs);
-                cap(
-                    &mut workspace.tabs,
-                    RESTORED_TABS_PER_WINDOW_MAX,
-                    "workspace tabs",
-                );
-            }
-            for tab in &mut session.tabs {
-                cap(
-                    &mut tab.panes,
-                    RESTORED_PANES_MAX,
-                    "panes in a restored tab",
-                );
-                tab.active_pane = tab.active_pane.min(tab.panes.len().saturating_sub(1));
-                cap(
-                    &mut tab.views,
-                    tab.panes.len(),
-                    "pane views in a restored tab",
-                );
-                for view in &mut tab.views {
-                    cap(&mut view.then_by, 8, "sort steps of a pane");
-                }
-                cap(
-                    &mut tab.expanded,
-                    tab.panes.len(),
-                    "expanded lists in a restored tab",
-                );
-                for expanded in &mut tab.expanded {
-                    cap(expanded, 512, "expanded folders of a pane");
-                }
-                cap(
-                    &mut tab.heights,
-                    RESTORED_PANES_MAX,
-                    "grid columns of a restored tab",
-                );
-                cap(
-                    &mut tab.colr,
-                    RESTORED_PANES_MAX,
-                    "grid widths of a restored tab",
-                );
-                cap(
-                    &mut tab.rowr,
-                    RESTORED_PANES_MAX,
-                    "grid rows of a restored tab",
-                );
-                for row in &mut tab.rowr {
-                    cap(row, RESTORED_PANES_MAX, "grid row shares of a restored tab");
-                }
-            }
-        }
-
-        // The last window's tabs on their own (the pre-0.7 mirror), then every window's
-        // against one budget, so merging them into one window stays bounded too.
-        let mut own_budget = RESTORED_TABS_PER_WINDOW_MAX;
-        cap_session(&mut self.session, &mut own_budget);
-        cap(
-            &mut self.session_windows,
-            RESTORED_WINDOWS_MAX * 2,
-            "restored windows",
-        );
-        let mut budget = RESTORED_TABS_MAX;
-        for window in &mut self.session_windows {
-            cap_session(&mut window.session, &mut budget);
-        }
         if let Some(tree) = &mut self.bookmarks
             && crate::bookmarks::cap_tree(tree)
         {
@@ -3342,7 +3310,6 @@ impl Settings {
         if let Some(seen) = &mut self.quick_access_seen {
             cap(seen, LIST_MAX, "quick access folders");
         }
-        cap(&mut self.recent, RECENT_MAX, "recent folders");
         cap(
             &mut self.search_network,
             LIST_MAX,
@@ -3478,7 +3445,8 @@ impl Settings {
         // Older versions also remembered WSL paths as network shares.
         self.net_places
             .retain(|p| arke_core::net::server_of(p).is_some());
-        self.migrate_session();
+        // The one window's tabs of before 0.7 become the last session where the session is
+        // read now (`session_state.rs`).
         self.migrate_single_window(bytes);
         self.migrate_this_pc_collapsed(bytes);
         self.migrate_pin_owners(bytes);
@@ -3668,18 +3636,6 @@ impl Settings {
         }
     }
 
-    /// Settings from before 0.7 kept one window's tabs (`session`) and the last placement: they
-    /// become the one window of the last session.
-    fn migrate_session(&mut self) {
-        if self.session_windows.is_empty() && !self.session.tabs.is_empty() {
-            self.session_windows = vec![SessionWindow {
-                session: self.session.clone(),
-                place: self.window.clone(),
-                taskbar: None,
-            }];
-        }
-    }
-
     /// "Open folders from other apps in a tab" (`open_external_in_tab`, before 0.7) became single
     /// window mode: a file that has only the old switch keeps its choice. The old key is read here
     /// rather than as an alias, which would fail the whole file (and so fall back to the defaults)
@@ -3801,78 +3757,6 @@ impl Settings {
         }
     }
 
-    /// The windows of the last session that have something to restore, the one used last first;
-    /// at most [`RESTORED_WINDOWS_MAX`].
-    pub(crate) fn last_windows(&self) -> Vec<SessionWindow> {
-        self.session_windows
-            .iter()
-            .filter(|w| w.first_folder().is_some())
-            .take(RESTORED_WINDOWS_MAX)
-            .cloned()
-            .collect()
-    }
-
-    /// What startup opens. With one window allowed, every saved window's tabs are merged into the
-    /// window used last (its tabs first, its active tab still active). Nothing is dropped, even
-    /// when two windows showed the same folder.
-    pub(crate) fn windows_to_restore(&self) -> Vec<SessionWindow> {
-        let windows = self.last_windows();
-        if self.single_window && windows.len() > 1 {
-            vec![Self::merge_session_windows(&windows)]
-        } else {
-            windows
-        }
-    }
-
-    /// One window whose tabs are `windows` in order. `windows` is not empty.
-    fn merge_session_windows(windows: &[SessionWindow]) -> SessionWindow {
-        let mut session = windows[0].session.clone();
-        for window in windows.iter().skip(1) {
-            session.tabs.extend(window.session.tabs.iter().cloned());
-        }
-        // Bounded even for settings built in memory: one window opens at most this many
-        // restored tabs, the first window's first.
-        session.tabs.truncate(RESTORED_TABS_MAX);
-        if !session.tabs.is_empty() {
-            session.active = session.active.min(session.tabs.len() - 1);
-        }
-        SessionWindow {
-            session,
-            place: windows[0].place.clone(),
-            taskbar: windows[0].taskbar,
-        }
-    }
-
-    /// The pinned tabs of the last session's windows, in order: they come back at every start,
-    /// whatever the start location is, as in a browser (#298). A tab pinned in two windows on the
-    /// same folders comes back once, and none of them reopens Home over its folder.
-    pub(crate) fn last_pinned_tabs(&self) -> Session {
-        let mut tabs: Vec<SessionTab> = Vec::new();
-        for tab in self
-            .last_windows()
-            .iter()
-            .flat_map(|w| w.session.tabs.iter())
-            .filter(|t| t.pinned)
-        {
-            if tabs.len() >= RESTORED_TABS_PER_WINDOW_MAX {
-                break;
-            }
-            if !tabs.iter().any(|t| t.panes == tab.panes) {
-                tabs.push(SessionTab {
-                    home: false,
-                    page: None,
-                    ..tab.clone()
-                });
-            }
-        }
-        Session {
-            tabs,
-            active: 0,
-            workspace: None,
-            other: serde_json::Map::new(),
-        }
-    }
-
     /// Whether auto mode adds `path` to global search: it is a network drive in `drives` or a recent
     /// share, and not on a WebDAV server (`unc` says where a mapped drive points). Walking one of
     /// those whole gets the connection throttled and dropped (#1592); the user can still add it by
@@ -3969,25 +3853,18 @@ pub(crate) enum BackupError {
 const EXPORT_MARK: &str = "arke_settings_export";
 
 impl Settings {
-    /// Strips per-machine, per-session state for export (tabs, window placement, recent folders).
+    /// Strips per-machine state for export. The tabs, window places and recent folders aren't
+    /// settings at all (`session_state.rs`), so neither exported nor imported.
     fn for_export(&self) -> Self {
         let mut out = self.clone();
-        out.session = Session::default();
-        out.session_windows.clear();
-        out.window = None;
-        out.recent.clear();
         out.redirection_guard_by_policy = false;
         out.taskbar_pins_id = None;
         out.sync_legacy_mirror();
         out
     }
 
-    /// Applies imported settings while keeping this machine's tabs, window placement and recent folders.
+    /// Applies imported settings while keeping this machine's own.
     pub(crate) fn imported(&self, mut from: Self) -> Self {
-        from.session.clone_from(&self.session);
-        from.session_windows.clone_from(&self.session_windows);
-        from.window.clone_from(&self.window);
-        from.recent.clone_from(&self.recent);
         from.redirection_guard_by_policy = self.redirection_guard_by_policy;
         from.taskbar_pins_id.clone_from(&self.taskbar_pins_id);
         from
@@ -4192,12 +4069,17 @@ mod tests {
         assert!(old.remember_folders && old.remember_commands && old.home_recent_files);
         assert!(old.search_history);
         let mut s = Settings::default();
-        s.remember(Path::new(r"C:\a"));
-        assert_eq!(s.recent, [PathBuf::from(r"C:\a")]);
+        let mut state = crate::session_state::SessionState::default();
+        state.remember(Path::new(r"C:\a"), s.remember_folders);
+        assert_eq!(state.recent, [PathBuf::from(r"C:\a")]);
         s.remember_folders = false;
-        s.remember(Path::new(r"C:\b"));
+        state.remember(Path::new(r"C:\b"), s.remember_folders);
         s.remember_share(Path::new(r"\\nas\share\x"));
-        assert_eq!(s.recent, [PathBuf::from(r"C:\a")], "nothing new while off");
+        assert_eq!(
+            state.recent,
+            [PathBuf::from(r"C:\a")],
+            "nothing new while off"
+        );
         assert!(s.net_places.is_empty());
         let off = parse_settings(
             br#"{"remember_folders": false, "home_recent_files": false}"#,
@@ -4233,59 +4115,65 @@ mod tests {
         assert_eq!(gray.dark_shade, DarkShade::Gray);
     }
 
-    /// Settings from before 0.7 kept one window's tabs and the last placement: they become the one
-    /// window of the last session. A file with every window keeps them as they are.
+    /// The recent folders, the last session and the window places an older version kept in the
+    /// settings are no settings any more (`session_state.rs` moves them): not kept as unknown
+    /// keys, so a settings file written by this version never has them, and the other settings
+    /// of such a file read as before.
     #[test]
-    fn an_old_single_window_session_becomes_the_first_window() {
+    fn the_session_an_older_version_kept_is_no_part_of_the_settings() {
         let old = br#"{
+            "show_hidden": true,
+            "recent": ["C:\\a"],
             "session": {"tabs": [{"panes": ["C:\\a", "C:\\b"]}, {"panes": ["C:\\c"]}], "active": 1},
-            "window": {"x": 10, "y": 20, "width": 900, "height": 700}
+            "session_windows": [{"tabs": [{"panes": ["C:\\a"]}], "active": 0, "place": null}],
+            "window": {"x": 10, "y": 20, "width": 900, "height": 700},
+            "properties_window": {"x": 5, "y": 6, "width": 700},
+            "future_switch": true
         }"#;
         let s = parse_settings(old, Path::new("settings.json")).unwrap();
-        let windows = s.last_windows();
-        assert_eq!(windows.len(), 1);
-        assert_eq!(windows[0].session, s.session);
-        assert_eq!(windows[0].session.active, 1);
-        assert_eq!(windows[0].place, s.window);
-        assert_eq!(windows[0].first_folder(), Some(&PathBuf::from(r"C:\a")));
+        assert!(s.show_hidden);
+        assert_eq!(
+            s.other.keys().collect::<Vec<_>>(),
+            ["future_switch"],
+            "only the later version's key is kept"
+        );
+        let text = String::from_utf8(serde_json::to_vec(&s).unwrap()).unwrap();
+        for key in crate::session_state::OLD_KEYS {
+            assert!(!text.contains(&format!("\"{key}\"")), "{key} in {text}");
+        }
+    }
 
-        let tab = |path: &str| SessionTab {
-            panes: vec![PathBuf::from(path)],
-            active_pane: 0,
-            ratio: 0.5,
-            pinned: false,
-            color: None,
-            name: None,
-            synced: false,
-            home: false,
-            page: None,
-            expanded: Vec::new(),
-            heights: Vec::new(),
-            colr: Vec::new(),
-            rowr: Vec::new(),
-            views: Vec::new(),
-            other: serde_json::Map::new(),
-        };
-        let window = |path: &str| SessionWindow {
-            session: Session {
-                tabs: vec![tab(path)],
-                active: 0,
-                workspace: None,
-                other: serde_json::Map::new(),
-            },
-            place: None,
-            taskbar: None,
-        };
-        let new = Settings {
-            session: window(r"C:\front").session,
-            session_windows: vec![window(r"C:\front"), window(r"C:\behind")],
-            ..Settings::default()
-        };
-        let bytes = serde_json::to_vec(&new).unwrap();
-        let back = parse_settings(&bytes, Path::new("settings.json")).unwrap();
-        assert_eq!(back.session_windows, new.session_windows);
-        // Nothing to restore in an empty session.
-        assert!(Settings::default().last_windows().is_empty());
+    /// A start with an older version's settings file: its session goes to the session file, and
+    /// the settings file is written again without it, every setting kept.
+    #[test]
+    fn a_start_moves_the_session_out_of_an_older_settings_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(
+            &path,
+            br#"{"show_hidden": true, "recent": ["C:\\a", "C:\\b"],
+                "session_windows": [{"tabs": [{"panes": ["C:\\a"]}], "active": 0, "place": null}]}"#,
+        )
+        .unwrap();
+        let (settings, first_run, state) = read_files_at_start(&path);
+        assert!(!first_run && settings.show_hidden);
+        assert!(state.moved_out_of_settings);
+        assert_eq!(
+            state.state.recent,
+            [PathBuf::from(r"C:\a"), PathBuf::from(r"C:\b")]
+        );
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(
+            !text.contains("\"recent\"") && !text.contains("session_windows"),
+            "{text}"
+        );
+        assert!(load(&path).unwrap().show_hidden, "the settings stay");
+        let session = std::fs::read_to_string(crate::session_state::path_beside(&path)).unwrap();
+        assert!(session.contains(r"C:\\b"), "{session}");
+        // The next start finds nothing more to move, and the same session.
+        let (_, _, again) = read_files_at_start(&path);
+        assert!(!again.moved_out_of_settings);
+        assert_eq!(again.state, state.state);
     }
 
     /// "Open folders from other apps in a tab" turned off before 0.7 keeps single window mode off.
@@ -4645,14 +4533,14 @@ mod tests {
             place: None,
             taskbar: None,
         };
-        let mut settings = Settings {
+        let state = crate::session_state::SessionState {
             session_windows: vec![
                 window(&[r"C:\a", r"C:\b"], 1),
                 window(&[r"C:\a", r"C:\c"], 0),
             ],
-            ..Settings::default()
+            ..crate::session_state::SessionState::default()
         };
-        let merged = settings.windows_to_restore();
+        let merged = state.windows_to_restore(true);
         assert_eq!(merged.len(), 1);
         let panes: Vec<_> = merged[0]
             .session
@@ -4673,8 +4561,7 @@ mod tests {
             merged[0].session.active, 1,
             "the last window's tab stays active"
         );
-        settings.single_window = false;
-        assert_eq!(settings.windows_to_restore().len(), 2);
+        assert_eq!(state.windows_to_restore(false).len(), 2);
     }
 
     /// A pane view round-trips, a bad entry is skipped, and an empty one is left out of the file.
@@ -4882,18 +4769,18 @@ mod tests {
         let dir = tmp_dir.path().to_path_buf();
         let path = dir.join("settings.json");
         let written = parking_lot::Mutex::new(0);
-        let with_recent = |p: &str| Settings {
-            recent: vec![PathBuf::from(p)],
+        let with_pin = |p: &str| Settings {
+            pinned: vec![PathBuf::from(p)],
             ..Settings::default()
         };
-        save_change(&path, &with_recent(r"C:\new"), 2, &written);
-        save_change(&path, &with_recent(r"C:\old"), 1, &written);
-        assert_eq!(load(&path).unwrap().recent, [PathBuf::from(r"C:\new")]);
+        save_change(&path, &with_pin(r"C:\new"), 2, &written);
+        save_change(&path, &with_pin(r"C:\old"), 1, &written);
+        assert_eq!(load(&path).unwrap().pinned, [PathBuf::from(r"C:\new")]);
         // The same change again is no newer either.
-        save_change(&path, &with_recent(r"C:\again"), 2, &written);
-        assert_eq!(load(&path).unwrap().recent, [PathBuf::from(r"C:\new")]);
-        save_change(&path, &with_recent(r"C:\newer"), 3, &written);
-        assert_eq!(load(&path).unwrap().recent, [PathBuf::from(r"C:\newer")]);
+        save_change(&path, &with_pin(r"C:\again"), 2, &written);
+        assert_eq!(load(&path).unwrap().pinned, [PathBuf::from(r"C:\new")]);
+        save_change(&path, &with_pin(r"C:\newer"), 3, &written);
+        assert_eq!(load(&path).unwrap().pinned, [PathBuf::from(r"C:\newer")]);
         assert_eq!(*written.lock(), 3);
     }
 
@@ -4929,61 +4816,36 @@ mod tests {
 
     #[test]
     fn export_and_import_round_trip() {
-        let mut mine = Settings {
+        let mine = Settings {
             density: Density::Compact,
             show_hidden: true,
-            recent: vec![PathBuf::from(r"C:\work")],
+            taskbar_pins_id: Some("mine".into()),
             ..Settings::default()
         };
-        mine.session.tabs.push(SessionTab {
-            panes: vec![PathBuf::from(r"C:\tab")],
-            active_pane: 0,
-            ratio: 0.5,
-            pinned: false,
-            color: None,
-            name: None,
-            synced: false,
-            home: false,
-            page: None,
-            expanded: Vec::new(),
-            heights: Vec::new(),
-            colr: Vec::new(),
-            rowr: Vec::new(),
-            views: Vec::new(),
-            other: serde_json::Map::new(),
-        });
-        mine.session_windows.push(SessionWindow {
-            session: mine.session.clone(),
-            place: None,
-            taskbar: None,
-        });
         let bytes = export_json(&mine).unwrap();
         let text = String::from_utf8(bytes.clone()).unwrap();
         assert!(text.contains(EXPORT_MARK));
-        let value: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-        assert_eq!(
-            value["recent"],
-            serde_json::json!([]),
-            "recent folders are not exported"
-        );
-        assert_eq!(
-            value["session"]["tabs"],
-            serde_json::json!([]),
-            "tabs are not exported"
-        );
-        assert_eq!(value["session_windows"], serde_json::json!([]));
+        // The recent folders and tabs aren't settings: never in an export.
+        for key in crate::session_state::OLD_KEYS {
+            assert!(!text.contains(&format!("\"{key}\"")), "{key} in {text}");
+        }
         let back = parse_export(&bytes).unwrap();
         assert_eq!(back.density, Density::Compact);
         assert!(back.show_hidden);
-        assert!(back.session.tabs.is_empty() && back.recent.is_empty());
+        assert_eq!(back.taskbar_pins_id, None, "per machine");
+        // A backup an older version made has them: they are left out.
+        let old = br#"{"tab_layout": "top", "density": "compact", "recent": ["C:\\work"],
+            "session_windows": [{"tabs": [{"panes": ["C:\\tab"]}], "active": 0, "place": null}]}"#;
+        let old = parse_export(old).unwrap();
+        assert!(old.other.is_empty(), "{:?}", old.other);
 
         let other = Settings {
-            recent: vec![PathBuf::from(r"D:\other")],
+            taskbar_pins_id: Some("other".into()),
             ..Settings::default()
         };
         let applied = other.imported(back);
         assert_eq!(applied.density, Density::Compact);
-        assert_eq!(applied.recent, vec![PathBuf::from(r"D:\other")]);
+        assert_eq!(applied.taskbar_pins_id.as_deref(), Some("other"));
 
         assert!(matches!(
             parse_export(b"{\"name\": \"package\"}"),
@@ -5282,17 +5144,9 @@ mod tests {
         let path = dir.join("settings.json");
         let mut s = Settings::default();
         s.toggle_pin(Path::new(r"C:\a"), &[]);
-        s.remember(Path::new(r"C:\b"));
-        s.remember(Path::new(r"C:\c"));
-        s.remember(Path::new(r"C:\b"));
         s.density = Density::Compact;
         save(&path, &s).unwrap();
         assert_eq!(load(&path), Some(s.clone()));
-        assert_eq!(
-            s.recent,
-            [PathBuf::from(r"C:\b"), PathBuf::from(r"C:\c")],
-            "most recent first, no duplicates"
-        );
         // Old settings files with missing fields get defaults.
         std::fs::write(&path, br#"{"pinned":["D:\\x"]}"#).unwrap();
         let old = load(&path).unwrap();
@@ -5321,6 +5175,20 @@ mod tests {
         let off = load(&path).unwrap();
         assert!(!off.open_folders_in_arke);
         assert_eq!(off.pinned, [PathBuf::from(r"D:\x")], "other settings stay");
+        // An older version's file: its recent folders go to the session file, not away.
+        std::fs::write(
+            &path,
+            br#"{"recent":["C:\\kept"],"open_folders_in_arke":true}"#,
+        )
+        .unwrap();
+        assert!(turn_off_takeover(&path));
+        let session = crate::session_state::path_beside(&path);
+        assert!(
+            std::fs::read_to_string(&session)
+                .unwrap()
+                .contains(r"C:\\kept")
+        );
+        assert!(!std::fs::read_to_string(&path).unwrap().contains("kept"));
         std::fs::write(&path, b"{ broken").unwrap();
         assert!(
             !turn_off_takeover(&path),
@@ -5507,11 +5375,12 @@ mod tests {
         );
         s.remember_share(Path::new(r"\\nas\docs\2026\report"));
         s.remember_share(Path::new(r"\\nas\media"));
+        assert!(s.new_share(Path::new(r"\\NAS\DOCS\other")).is_none());
         s.remember_share(Path::new(r"\\NAS\DOCS\other"));
         assert_eq!(
             s.net_places,
-            [PathBuf::from(r"\\NAS\DOCS"), PathBuf::from(r"\\nas\media")],
-            "the share itself, case-insensitive, newest first"
+            [PathBuf::from(r"\\nas\media"), PathBuf::from(r"\\nas\docs")],
+            "the share itself, case-insensitive, newest first; one known stays where it is"
         );
         for i in 0..10 {
             s.remember_share(Path::new(&format!(r"\\server{i}\share")));
@@ -5598,9 +5467,6 @@ mod tests {
         "pinned": ["D:\\work"],
         "hidden_sections": ["shelf", "someday"],
         "column_widths": {"name": 300, "rating": 80},
-        "session_windows": [
-            {"tabs": [{"panes": ["C:\\a"], "page": "downloads", "color": "red"}], "active": 0, "place": null}
-        ],
         "future_switch": true,
         "future_look": {"glow": {"strength": 3, "colors": ["#fff", "#000"]}}
     }"##;
@@ -5642,32 +5508,6 @@ mod tests {
                 other: object(serde_json::json!({"rating": 80})),
                 ..ColumnWidths::default()
             },
-            session_windows: vec![SessionWindow {
-                session: Session {
-                    tabs: vec![SessionTab {
-                        panes: vec![PathBuf::from(r"C:\a")],
-                        active_pane: 0,
-                        ratio: 0.5,
-                        pinned: false,
-                        color: None,
-                        name: None,
-                        synced: false,
-                        home: false,
-                        page: None,
-                        expanded: Vec::new(),
-                        heights: Vec::new(),
-                        colr: Vec::new(),
-                        rowr: Vec::new(),
-                        views: Vec::new(),
-                        other: object(serde_json::json!({"color": "red"})),
-                    }],
-                    active: 0,
-                    workspace: None,
-                    other: serde_json::Map::new(),
-                },
-                place: None,
-                taskbar: None,
-            }],
             // `material`, `theme`, `update_channel_choice` and `tint`: their defaults.
             other: future_keys(),
             ..Settings::default()
@@ -5681,7 +5521,6 @@ mod tests {
         assert_eq!(saved["future_switch"], true);
         assert_eq!(saved["future_look"], future_keys()["future_look"]);
         assert_eq!(saved["column_widths"]["rating"], 80);
-        assert_eq!(saved["session_windows"][0]["tabs"][0]["color"], "red");
         assert_eq!(saved["show_hidden"], true);
         assert_eq!(saved["density"], "compact");
         assert_eq!(saved["material"], "mica");
@@ -5693,28 +5532,11 @@ mod tests {
         assert_eq!(load(&path), Some(loaded), "and it reads back the same");
     }
 
-    /// A later version's keys inside each nested object of the file: a session tab, the session
-    /// and its saved workspace, a session window and its place, the window place, the Properties
-    /// window's place, a remote place, the column widths, the column view widths and a drive's
-    /// table time.
+    /// A later version's keys inside each nested object of the file: a remote place, the column
+    /// widths, the column view widths and a drive's table time. (Those of the session's objects
+    /// are in `session_state.rs`'s tests.)
     const FUTURE_NESTED: &str = r#"{
         "show_hidden": true,
-        "session": {
-            "tabs": [{"panes": ["C:\\a"], "tab_color": "red"}],
-            "active": 0,
-            "workspace": {"name": "Work", "tabs": [0], "workspace_icon": "star"},
-            "session_mark": 1
-        },
-        "session_windows": [
-            {
-                "tabs": [{"panes": ["C:\\b"], "tab_color": "blue"}],
-                "active": 0,
-                "place": {"x": 10, "y": 20, "width": 900, "height": 700, "monitor": "DISPLAY2"},
-                "window_mark": {"a": [1, 2]}
-            }
-        ],
-        "window": {"x": 10, "y": 20, "width": 900, "height": 700, "snapped": "left"},
-        "properties_window": {"x": 5, "y": 6, "width": 500, "pane": "details"},
         "remote_places": [{"url": "sftp://a@nas", "port_knock": [1, 2, 3]}],
         "column_widths": {"name": 300, "rating": 80},
         "column_view_widths": {"parent": 200, "preview": 400},
@@ -5722,15 +5544,7 @@ mod tests {
     }"#;
 
     /// Where each of [`FUTURE_NESTED`]'s unknown keys is (a JSON pointer).
-    const FUTURE_NESTED_KEYS: [&str; 12] = [
-        "/session/tabs/0/tab_color",
-        "/session/workspace/workspace_icon",
-        "/session/session_mark",
-        "/session_windows/0/tabs/0/tab_color",
-        "/session_windows/0/window_mark",
-        "/session_windows/0/place/monitor",
-        "/window/snapped",
-        "/properties_window/pane",
+    const FUTURE_NESTED_KEYS: [&str; 4] = [
         "/remote_places/0/port_knock",
         "/column_widths/rating",
         "/column_view_widths/preview",
@@ -5749,23 +5563,6 @@ mod tests {
         let keys = |map: &serde_json::Map<String, serde_json::Value>| {
             map.keys().cloned().collect::<Vec<_>>()
         };
-        assert_eq!(keys(&loaded.session.tabs[0].other), ["tab_color"]);
-        assert_eq!(keys(&loaded.session.other), ["session_mark"]);
-        let workspace = loaded.session.workspace.as_ref().unwrap();
-        assert_eq!(keys(&workspace.other), ["workspace_icon"]);
-        let window = &loaded.session_windows[0];
-        assert_eq!(keys(&window.session.tabs[0].other), ["tab_color"]);
-        assert_eq!(
-            keys(&window.session.other),
-            ["window_mark"],
-            "the window's own unknown keys, not its place"
-        );
-        assert_eq!(keys(&window.place.as_ref().unwrap().other), ["monitor"]);
-        assert_eq!(keys(&loaded.window.as_ref().unwrap().other), ["snapped"]);
-        assert_eq!(
-            keys(&loaded.properties_window.as_ref().unwrap().other),
-            ["pane"]
-        );
         assert_eq!(keys(&loaded.remote_places[0].other), ["port_knock"]);
         assert_eq!(keys(&loaded.column_widths.other), ["rating"]);
         assert_eq!(loaded.column_widths.name, Some(300));
@@ -5795,62 +5592,9 @@ mod tests {
     /// nested objects hold their fields and nothing more: an empty map of kept keys writes
     /// nothing.
     #[test]
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one value in every nested object, then each object checked"
-    )]
     fn a_current_file_saves_byte_for_byte_as_it_was() {
-        let place = WindowPlace {
-            x: 10.,
-            y: 20.,
-            width: 1200.,
-            height: 800.,
-            maximized: true,
-            other: serde_json::Map::new(),
-        };
-        let session = Session {
-            tabs: vec![SessionTab {
-                panes: vec![PathBuf::from(r"D:\projects"), PathBuf::from(r"D:\notes")],
-                active_pane: 1,
-                ratio: 0.4,
-                pinned: true,
-                color: None,
-                name: Some("Projects".to_owned()),
-                synced: true,
-                home: false,
-                page: Some(SessionPage::Recycle),
-                expanded: vec![vec!["src".to_owned(), r"src\app".to_owned()], Vec::new()],
-                heights: Vec::new(),
-                colr: Vec::new(),
-                rowr: Vec::new(),
-                views: Vec::new(),
-                other: serde_json::Map::new(),
-            }],
-            active: 0,
-            workspace: Some(SessionWorkspace {
-                name: "Work".to_owned(),
-                tabs: vec![0],
-                other: serde_json::Map::new(),
-            }),
-            other: serde_json::Map::new(),
-        };
         let settings = Settings {
             show_hidden: true,
-            session: session.clone(),
-            session_windows: vec![SessionWindow {
-                session,
-                place: Some(place.clone()),
-                taskbar: None,
-            }],
-            window: Some(place),
-            properties_window: Some(PropertiesPlace {
-                x: 5.,
-                y: 6.,
-                width: 500.,
-                height: Some(400.),
-                scale: Some(1.5),
-                other: serde_json::Map::new(),
-            }),
             remote_places: vec![RemotePlace {
                 url: PathBuf::from("sftp://a@nas"),
                 key_file: Some(PathBuf::from(r"C:\k\id_ed25519")),
@@ -5892,33 +5636,6 @@ mod tests {
             keys.sort();
             keys
         };
-        // A pinned tab's name and the folders expanded in its panes (written only when it has
-        // them, as here).
-        let tab = [
-            "active_pane",
-            "expanded",
-            "name",
-            "page",
-            "panes",
-            "pinned",
-            "ratio",
-            "synced",
-        ];
-        let place = ["height", "maximized", "width", "x", "y"];
-        assert_eq!(keys("/session"), ["active", "tabs", "workspace"]);
-        assert_eq!(keys("/session/tabs/0"), tab);
-        assert_eq!(keys("/session/workspace"), ["name", "tabs"]);
-        assert_eq!(
-            keys("/session_windows/0"),
-            ["active", "place", "tabs", "workspace"]
-        );
-        assert_eq!(keys("/session_windows/0/tabs/0"), tab);
-        assert_eq!(keys("/session_windows/0/place"), place);
-        assert_eq!(keys("/window"), place);
-        assert_eq!(
-            keys("/properties_window"),
-            ["height", "scale", "width", "x", "y"]
-        );
         assert_eq!(keys("/remote_places/0"), ["key_file", "url"]);
         assert_eq!(
             keys("/column_widths"),
@@ -6118,55 +5835,25 @@ mod tests {
         );
     }
 
-    /// A corrupt or imported file cannot make startup restore unbounded tabs, panes,
-    /// bookmarks or list entries: reading it bounds every collection.
+    /// A corrupt or imported file cannot make startup walk unbounded bookmarks or list
+    /// entries: reading it bounds every collection the settings still hold. Tabs, panes
+    /// and recent folders are bounded with the session (`session_state.rs`).
     #[test]
     fn reading_a_file_bounds_its_collections() {
-        let tab = |n: usize| {
-            serde_json::json!({
-                "panes": (0..9).map(|i| format!(r"C:\t{n}p{i}")).collect::<Vec<_>>(),
-                "active_pane": 8,
-            })
-        };
-        let window = |from: usize, count: usize| serde_json::json!({ "tabs": (from..from + count).map(tab).collect::<Vec<_>>(), "active": 9999 });
         let file = serde_json::json!({
             "version": SETTINGS_VERSION,
-            "session_windows": [window(0, 300), window(300, 300), window(600, 300)],
-            "recent": (0..500).map(|n| format!(r"C:\r{n}")).collect::<Vec<_>>(),
             "pinned": (0..5000).map(|n| format!(r"C:\p{n}")).collect::<Vec<_>>(),
             "bookmarks": (0..crate::bookmarks::BOOKMARKS_MAX + 10)
                 .map(|n| serde_json::json!({ "name": "", "path": format!(r"C:\b{n}") }))
                 .collect::<Vec<_>>(),
         });
         let settings = decode(&serde_json::to_vec(&file).unwrap()).unwrap();
-        let tabs: usize = settings
-            .session_windows
-            .iter()
-            .map(|w| w.session.tabs.len())
-            .sum();
-        assert_eq!(tabs, RESTORED_TABS_MAX, "across every window");
-        for window in &settings.session_windows {
-            assert!(window.session.tabs.len() <= RESTORED_TABS_PER_WINDOW_MAX);
-            assert!(window.session.active < window.session.tabs.len().max(1));
-            for tab in &window.session.tabs {
-                assert_eq!(tab.panes.len(), RESTORED_PANES_MAX);
-                assert!(tab.active_pane < RESTORED_PANES_MAX);
-            }
-        }
-        assert_eq!(settings.recent.len(), RECENT_MAX);
         assert_eq!(settings.pinned.len(), LIST_MAX);
         assert_eq!(
             settings.bookmarks.as_ref().unwrap().len(),
             crate::bookmarks::BOOKMARKS_MAX
         );
-        // Merging the windows into one stays bounded, and a file past the size bound is
-        // not read at all.
-        let mut settings = settings;
-        settings.single_window = true;
-        assert_eq!(
-            settings.windows_to_restore()[0].session.tabs.len(),
-            RESTORED_TABS_MAX
-        );
+        // A file past the size bound is not read at all.
         assert!(decode(&vec![b' '; SETTINGS_BYTES_MAX + 1]).is_err());
     }
 
@@ -6221,45 +5908,6 @@ mod tests {
         serde_json::from_slice(&serde_json::to_vec_pretty(&value).unwrap()).unwrap()
     }
 
-    /// The window the 0.10 and 0.11 files below are built from.
-    fn sample_window_place() -> WindowPlace {
-        WindowPlace {
-            x: 10.,
-            y: 20.,
-            width: 1200.,
-            height: 800.,
-            maximized: true,
-            other: serde_json::Map::new(),
-        }
-    }
-
-    /// The two-pane tab those files keep.
-    fn sample_session() -> Session {
-        let p = PathBuf::from;
-        Session {
-            tabs: vec![SessionTab {
-                panes: vec![p(r"D:\projects"), p(r"D:\notes")],
-                active_pane: 1,
-                ratio: 0.5,
-                pinned: true,
-                color: None,
-                name: None,
-                synced: false,
-                home: false,
-                page: Some(SessionPage::Settings),
-                expanded: Vec::new(),
-                heights: Vec::new(),
-                colr: Vec::new(),
-                rowr: Vec::new(),
-                views: Vec::new(),
-                other: serde_json::Map::new(),
-            }],
-            active: 0,
-            workspace: None,
-            other: serde_json::Map::new(),
-        }
-    }
-
     /// Files of 0.10 and of 0.11 with Acrylic load as they did, through the migrations of a file
     /// without a version, and save the same apart from the `version` now written, in a file 0.10
     /// still reads.
@@ -6267,8 +5915,7 @@ mod tests {
     #[cfg_attr(not(windows), ignore = "UNC paths")]
     fn files_of_0_10_and_0_11_load_and_save_as_before() {
         let p = PathBuf::from;
-        let place = sample_window_place();
-        let session = sample_session();
+        // Their recent folders and windows: `session_state.rs`'s tests.
         let mut v0_11 = Settings {
             material: Material::Acrylic,
             tint: Tint::Paper,
@@ -6292,20 +5939,12 @@ mod tests {
             update_channel_choice: Some(crate::build_info::Channel::Rc),
             pinned: vec![p(r"D:\projects")],
             favorites: Some(vec![p(r"C:\Users\u\Desktop")]),
-            recent: vec![p(r"D:\projects"), p(r"C:\Users\u")],
             net_places: vec![p(r"\\nas\docs")],
             column_widths: ColumnWidths {
                 name: Some(320),
                 ..ColumnWidths::default()
             },
             menu_pin_owners: [("Edit".to_owned(), "verb:Edit".to_owned())].into(),
-            session: session.clone(),
-            session_windows: vec![SessionWindow {
-                session,
-                place: Some(place.clone()),
-                taskbar: None,
-            }],
-            window: Some(place),
             ..Settings::default()
         };
         // 0.10: no Acrylic, no Shelf, and none of the fields 0.11 added.
