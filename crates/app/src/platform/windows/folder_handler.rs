@@ -763,7 +763,7 @@ mod tests {
                 Handler::new(
                     Arc::clone(&reg) as Arc<dyn Registry>,
                     Arc::clone(&backup) as Arc<dyn BackupStore>,
-                    PathBuf::from(r"C:\Apps\Arke\arke.exe"),
+                    PathBuf::from(r"C:\Apps\Tetra\tetra.exe"),
                 ),
                 cx,
             );
