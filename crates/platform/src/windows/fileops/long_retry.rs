@@ -151,7 +151,7 @@ fn missing_in(
             let entry = match entry {
                 Ok(entry) => entry,
                 Err(e) => {
-                    failed.push(ItemFailure::io(source.clone(), &e));
+                    failed.push(ItemFailure::io(source, &e));
                     break;
                 }
             };
@@ -992,7 +992,7 @@ mod tests {
         let stays = Place::write(&at.src, "a.txt", "a");
         let items = [PutBack {
             now: stays.to_string_lossy().into_owned(),
-            parent: at.dst.clone(),
+            parent: at.dst,
             name: "a.txt".into(),
         }];
         let progress = Arc::new(OpProgress::default());

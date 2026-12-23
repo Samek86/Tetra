@@ -52,6 +52,14 @@ pub struct OsError {
 }
 
 impl OsError {
+    /// An error with `code` and `message`.
+    pub fn new(code: i32, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+        }
+    }
+
     /// The system's code for it (on Windows, the HRESULT).
     pub const fn code(&self) -> i32 {
         self.code
@@ -855,7 +863,42 @@ pub struct Work {
     pub in_bytes: bool,
 }
 
+impl Work {
+    /// `done`, never more than `total`.
+    #[must_use]
+    pub fn done_clamped(&self) -> u64 {
+        self.done.min(self.total)
+    }
+
+    /// How far it got, 0 to 1; `None` until a total is known and some of it is done.
+    #[must_use]
+    pub fn fraction(&self) -> Option<f32> {
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "a progress fraction needs no more precision than f32"
+        )]
+        (self.total > 0 && self.done > 0).then(|| self.done_clamped() as f32 / self.total as f32)
+    }
+
+    /// All of the work is done (a total is known and reached).
+    #[must_use]
+    pub fn is_complete(&self) -> bool {
+        self.total > 0 && self.done >= self.total
+    }
+}
+
 impl OpProgress {
+    /// What the bar shows now; the one way to read the work counters.
+    #[must_use]
+    pub fn work(&self) -> Work {
+        use std::sync::atomic::Ordering;
+        Work {
+            done: self.work_done.load(Ordering::Relaxed),
+            total: self.work_total.load(Ordering::Relaxed),
+            in_bytes: self.work_in_bytes.load(Ordering::Relaxed),
+        }
+    }
+
     /// Records the work reported so far ([`Work`]).
     pub fn set_work(&self, work: Work) {
         use std::sync::atomic::Ordering;

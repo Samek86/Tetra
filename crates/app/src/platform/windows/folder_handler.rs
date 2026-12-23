@@ -997,8 +997,8 @@ mod tests {
     /// on, and the next start registers again.
     #[gpui::test]
     fn quitting_gives_folders_back_and_the_next_start_takes_them_again(cx: &mut TestAppContext) {
-        cx.executor().allow_parking();
         const EXE: &str = r"C:\Users\me\Desktop\tetra.exe";
+        cx.executor().allow_parking();
         let reg = Arc::new(MemoryRegistry::default());
         let backup = Arc::new(MemoryBackup::default());
         reg.put(DIR_SHELL, "", "open");
