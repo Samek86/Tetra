@@ -596,8 +596,7 @@ impl Explorer {
             )
         };
         let renaming = self
-            .renaming
-            .as_ref()
+            .list_renaming()
             .map(|r| (Arc::clone(&r.name), (r.input.clone(), r.problem)));
         let columns = self.columns_active();
         // The List view's rows are the name alone.
@@ -1073,8 +1072,7 @@ impl Explorer {
         let cursor = self.cursor;
         let single = self.selection.len() <= 1;
         let renaming = self
-            .renaming
-            .as_ref()
+            .list_renaming()
             .map(|r| (Arc::clone(&r.name), (r.input.clone(), r.problem)));
         let (left, gap) = (self.measured.grid_left, self.measured.grid_gap);
         rows.iter()

@@ -124,7 +124,7 @@ pub(in crate::explorer) fn copy_flash(serial: u64, tile: bool) -> impl IntoEleme
 
 /// The rename box's height in a Details row `row` high: 24, or the row's height in a shorter
 /// (compact) row, like Explorer's box filling its compact row.
-pub(super) fn rename_box_h(row: Pixels) -> Pixels {
+pub(in crate::explorer) fn rename_box_h(row: Pixels) -> Pixels {
     row.min(theme::s_24())
 }
 
@@ -141,7 +141,7 @@ pub(super) fn names_in(entries: &[Entry], range: Range<usize>) -> Vec<Arc<str>> 
 }
 
 /// Listener for a press on an item's name.
-pub(super) type NamePress = Box<dyn Fn(&gpui::MouseDownEvent, &mut Window, &mut App)>;
+pub(in crate::explorer) type NamePress = Box<dyn Fn(&gpui::MouseDownEvent, &mut Window, &mut App)>;
 
 /// The most rows the rename box under an icon grows to; a longer name scrolls inside it (#982).
 /// Ten rows of a tile's 12 px text show a name of about 120 characters whole at medium icons.
@@ -149,7 +149,7 @@ pub(crate) const RENAME_MAX_LINES: usize = 10;
 
 /// Where a rename box sits, which decides its shape.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum RenamePlace {
+pub(in crate::explorer) enum RenamePlace {
     /// A Details or column row: one line, pulled left by its inset, so the text stays exactly
     /// where the name was drawn instead of jumping right when renaming starts.
     Row,
@@ -169,7 +169,7 @@ pub(super) enum RenamePlace {
 /// see `Explorer::rename_wrap`).
 ///
 /// `on_press`: a press on the name itself (not the space after it), for click-to-rename (#89).
-pub(super) fn name_cell(
+pub(in crate::explorer) fn name_cell(
     entry: &Entry,
     rename: Option<(Entity<TextInput>, Option<NameError>)>,
     shown: SharedString,

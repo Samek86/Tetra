@@ -254,8 +254,7 @@ impl Explorer {
             cx,
         );
         let renaming = self
-            .renaming
-            .as_ref()
+            .list_renaming()
             .map(|r| (Arc::clone(&r.name), (r.input.clone(), r.problem)));
         let single = self.selection.len() <= 1;
         let unread = self
