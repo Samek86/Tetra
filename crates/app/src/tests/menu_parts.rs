@@ -266,6 +266,10 @@ fn shift_and_the_menu_key_read_the_extended_windows_menu(cx: &mut TestAppContext
     assert_eq!(*shell.menu_extended.lock(), [false, true]);
 }
 
+const GIT: &str = "Open Git Bash here";
+const OTHER: &str = "Something else";
+const OTHER_OWNER: &str = "{00000000-0000-0000-0000-000000000001}";
+const IN_TERMINAL: &str = "Open in Terminal";
 const TERMINAL: &str = "{9F156763-7844-4DC4-B2B1-901F640F5155}";
 
 /// A registry command (Git Bash) and a packaged app's command (Terminal), both in the whole

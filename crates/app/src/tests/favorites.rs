@@ -1,12 +1,23 @@
 //! The favorites tiles left the sidebar. Folders the user pins live on the bookmarks bar.
 
-use gpui::{Bounds, Modifiers, Pixels, point, px};
+use gpui::{Bounds, Modifiers, MouseButton, Pixels, Point, point, px};
 
 use super::tab_drag::{move_to, release_at, start_row_drag};
 use super::*;
 use crate::settings::{Settings, SettingsStore};
 
 const LONG: &str = "Quarterly reports for the board";
+
+fn over_the_content() -> Point<Pixels> {
+    point(px(700.), px(600.))
+}
+
+fn click(cx: &mut VisualTestContext, at: Point<Pixels>) {
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    cx.run_until_parked();
+    refresh(cx);
+}
 
 fn near(a: Pixels, b: Pixels) -> bool {
     (a - b).abs() < px(1.5)
