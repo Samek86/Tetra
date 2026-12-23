@@ -341,4 +341,3 @@ fn low_memory_frees_a_minimized_windows_thumbnails(cx: &mut TestAppContext) {
     wait_for_pictures(&view, cx, 2);
     assert!(media.read_with(cx, |m, _| m.wanted_count()) > 0);
 }
-

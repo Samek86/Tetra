@@ -13,8 +13,8 @@ use rust_i18n::t;
 
 use super::exclude_box::exclude;
 use super::rows::{
-    card, card_min_h, choice, needs, row, row_control, row_desc, row_icon, set,
-    sub_row_with, switch, text_button, two_controls,
+    card, card_min_h, choice, needs, row, row_control, row_desc, row_icon, set, sub_row_with,
+    switch, text_button, two_controls,
 };
 use super::{Page, SettingsPanel};
 use crate::assets::Icon;
@@ -490,8 +490,7 @@ fn network_search_rows(s: &crate::settings::Settings, cx: &App) -> Vec<AnyElemen
     let drives = crate::platform::sys::network_drive_roots();
     // The shares opened lately are the session's (`session_state.rs`).
     let shares = crate::settings::SettingsStore::try_global(cx)
-        .map(|store| store.read(cx).state.get().net_places.clone())
-        .unwrap_or_default();
+        .map_or_default(|store| store.read(cx).state.get().net_places.clone());
     let searched = s.searched_network(&drives, &shares, crate::global_search::network_target);
     let state_of = |root: &PathBuf| -> Option<String> {
         let g = global.as_ref()?.read(cx);

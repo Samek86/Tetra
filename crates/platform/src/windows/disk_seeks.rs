@@ -152,17 +152,22 @@ fn disk_numbers(volume: &Handle) -> Option<Vec<u32>> {
     }
     .ok()?;
     let base = buf.as_ptr().cast::<u8>();
-    // SAFETY: the buffer starts with the count, a u32, and is aligned for it.
-    let written = unsafe { base.cast::<u32>().read() } as usize;
+    // SAFETY: the call succeeded, so the driver wrote the count, a u32, at the start of `buf`.
+    // Read unaligned: `base` is a byte pointer, so the read does not assume a u32's alignment.
+    let written = unsafe { std::ptr::read_unaligned(base.cast::<u32>()) } as usize;
     // Fewer may have come back (the volume changed between the asks); more would have failed.
     let count = written.min(count);
-    // SAFETY: the extents start `header` bytes in (an extent's alignment, as the buffer's start)
-    // and `count` of them fit in the buffer, as sized above; the driver wrote them.
-    // SAFETY: as above.
-    let first = unsafe { base.add(header) }.cast::<DISK_EXTENT>();
-    // SAFETY: as above.
-    let extents = unsafe { std::slice::from_raw_parts(first, count) };
-    Some(distinct_disks(extents))
+    let mut extents = Vec::with_capacity(count);
+    for index in 0..count {
+        // SAFETY: the extents start `header` bytes in and `count` of them fit, as the buffer was
+        // sized; the driver wrote them. This is `index` extents past the first.
+        let at = unsafe { base.add(header + index * size_of::<DISK_EXTENT>()) };
+        // SAFETY: `at` points at one extent the driver wrote. Read unaligned: `at` is a byte
+        // pointer, so the read does not assume an extent's alignment.
+        let extent = unsafe { std::ptr::read_unaligned(at.cast::<DISK_EXTENT>()) };
+        extents.push(extent);
+    }
+    Some(distinct_disks(&extents))
 }
 
 /// Each disk number among `extents` once, in order.

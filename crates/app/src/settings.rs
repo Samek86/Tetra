@@ -5143,6 +5143,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one file, each setting read back in order"
+    )]
     fn round_trips_and_tolerates_missing_fields() {
         let tmp_dir = tempfile::tempdir().unwrap();
         let dir = tmp_dir.path().to_path_buf();

@@ -1867,10 +1867,34 @@ impl Explorer {
             // have run yet.
             self.refresh_placeholders(&language.locale(), cx);
         }
-        // New default sort/view: with per-folder memory on, folders without a remembered view
-        // show the defaults and remembered ones keep theirs. With it off, tabs still on the old
-        // defaults follow and tabs changed by hand keep theirs.
-        // Folder placement follows the setting unless the folder (or the tab) picked its own.
+        self.follow_new_defaults(remember_views, defaults, cx);
+        // Hidden rules (dotfiles, protected system files) live in core; set them and check whether
+        // they changed.
+        arke_core::entry::set_hidden_rules(hidden_rules.0, hidden_rules.1);
+        let rules = arke_core::entry::hidden_rules_version();
+        // Showing hidden items applies to all tabs (global, like Explorer).
+        if show_hidden != self.display.show_hidden || rules != self.display.hidden_rules {
+            self.display.hidden_rules = rules;
+            self.display.show_hidden = show_hidden;
+            self.reload(cx);
+            self.parent_relist();
+            if self.search.mode {
+                self.update_search(cx);
+            }
+        }
+        cx.notify();
+    }
+
+    /// New default sort, view and icon size: with per-folder memory on, folders without a
+    /// remembered view show the defaults and remembered ones keep theirs. With it off, tabs still
+    /// on the old defaults follow and tabs changed by hand keep theirs. Folder placement follows
+    /// the setting unless the folder (or the tab) picked its own.
+    fn follow_new_defaults(
+        &mut self,
+        remember_views: bool,
+        defaults: folder_view::Defaults,
+        cx: &mut Context<Self>,
+    ) {
         let policy = self.folder_view_settings(remember_views);
         if let Some((old_sort, old_view, old_icons)) = self.folder_view.new_defaults(defaults) {
             use folder_view::DefaultsPolicy;
@@ -1923,21 +1947,6 @@ impl Explorer {
                 self.set_view_mode(defaults.1, cx);
             }
         }
-        // Hidden rules (dotfiles, protected system files) live in core; set them and check whether
-        // they changed.
-        arke_core::entry::set_hidden_rules(hidden_rules.0, hidden_rules.1);
-        let rules = arke_core::entry::hidden_rules_version();
-        // Showing hidden items applies to all tabs (global, like Explorer).
-        if show_hidden != self.display.show_hidden || rules != self.display.hidden_rules {
-            self.display.hidden_rules = rules;
-            self.display.show_hidden = show_hidden;
-            self.reload(cx);
-            self.parent_relist();
-            if self.search.mode {
-                self.update_search(cx);
-            }
-        }
-        cx.notify();
     }
 
     /// Whether `dir` is on a local disk, whatever the setting for network locations says: for

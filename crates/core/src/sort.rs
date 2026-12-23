@@ -748,11 +748,11 @@ fn merge_into(
 ) {
     let mut old = old.peekable();
     let mut fresh = fresh.into_iter().peekable();
-    loop {
-        let fresh_first = match (old.peek(), fresh.peek()) {
-            (Some(a), Some(b)) => before(b, a),
-            _ => break,
-        };
+    // Peeks finish before `next`, so their borrows don't cover the body.
+    while let Some(fresh_first) = match (old.peek(), fresh.peek()) {
+        (Some(a), Some(b)) => Some(before(b, a)),
+        _ => None,
+    } {
         out.extend(if fresh_first {
             fresh.next()
         } else {

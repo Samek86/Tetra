@@ -108,7 +108,13 @@ pub(crate) fn start(services: &Services, cx: &mut App) {
             let watch = cx.default_global::<RecentWatch>();
             watch.files_watched = files;
             watch.pins_watched = pins;
-            watch._watches = watches;
+            #[expect(
+                clippy::used_underscore_binding,
+                reason = "the watches are only kept so dropping them ends them"
+            )]
+            {
+                watch._watches = watches;
+            }
         });
         while let Ok(changed) = rx.recv_async().await {
             cx.update(|cx| {

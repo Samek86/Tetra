@@ -775,7 +775,7 @@ enum Came<'a> {
 impl Came<'_> {
     fn name(&self) -> &str {
         match self {
-            Self::Listed { entry, .. } => &*entry.name,
+            Self::Listed { entry, .. } => &entry.name,
             Self::Indexed(item) => item.name,
         }
     }
@@ -1270,7 +1270,7 @@ fn spawn_listers(
                         // stops once nothing more can be kept.
                         fs.read_dir(&root.join(&rel_dir))
                             .ok()
-                            .map(|entries| entries.collect())
+                            .map(std::iter::Iterator::collect)
                     };
                     if done_tx.send((rel_dir, listed)).is_err() {
                         return;

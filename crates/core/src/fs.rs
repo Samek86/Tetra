@@ -62,8 +62,8 @@ fn read_rest_of(
     if len > max_len {
         return Err(io::Error::other(t!("io.too_large").into_owned()));
     }
-    let len =
-        usize::try_from(len).map_err(|_| io::Error::other(t!("io.too_large").into_owned()))?;
+    let len = usize::try_from(len)
+        .map_err(|_overflow| io::Error::other(t!("io.too_large").into_owned()))?;
     let mut bytes = head;
     file.seek(SeekFrom::Start(bytes.len() as u64))?;
     bytes.reserve_exact(len.saturating_sub(bytes.len()));

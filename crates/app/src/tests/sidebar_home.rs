@@ -91,7 +91,7 @@ fn a_share_opened_again_comes_first_on_home_without_a_write(cx: &mut TestAppCont
     let shares = |cx: &mut VisualTestContext| session_state(cx).net_places;
     for share in [r"\\nas\one", r"\\nas\two"] {
         view.update(cx, |v, cx| {
-            v.navigate(PathBuf::from(share), NavKind::New, cx)
+            v.navigate(PathBuf::from(share), NavKind::New, cx);
         });
         wait_until(cx, &view, share, loaded(share));
     }
@@ -177,20 +177,6 @@ fn home_lists_the_ten_most_recent_files(cx: &mut TestAppContext) {
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn activation_reads_the_recent_items_only_when_they_changed(cx: &mut TestAppContext) {
-    let fs = FakeFs::new();
-    fs.insert_dir(r"C:\t", vec![file("a.txt", 1)]);
-    fs.insert_dir(r"C:\Recent", vec![dir("AutomaticDestinations")]);
-    fs.insert_dir(r"C:\Recent\AutomaticDestinations", Vec::new());
-    let recent = PathBuf::from(r"C:\Recent");
-    let jump_lists = recent.join("AutomaticDestinations");
-    let shell = Arc::new(FakeShell::default());
-    *shell.recent_items.lock() = Some((
-        recent.clone(),
-        jump_lists.join("f01b4d95cf55d32a.automaticDestinations-ms"),
-    ));
-    let (_ws, cx) = setup_workspace_with(cx, Arc::clone(&fs), Arc::clone(&shell), r"C:\t");
-    open_home(cx, false);
-    let reads = || shell.recent_reads.load(Ordering::Relaxed);
     fn wait(cx: &mut VisualTestContext, what: &str, done: &dyn Fn(&mut VisualTestContext) -> bool) {
         let deadline = Instant::now() + Duration::from_secs(20);
         loop {
@@ -210,6 +196,20 @@ fn activation_reads_the_recent_items_only_when_they_changed(cx: &mut TestAppCont
         std::thread::sleep(Duration::from_millis(100));
         cx.run_until_parked();
     }
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\t", vec![file("a.txt", 1)]);
+    fs.insert_dir(r"C:\Recent", vec![dir("AutomaticDestinations")]);
+    fs.insert_dir(r"C:\Recent\AutomaticDestinations", Vec::new());
+    let recent = PathBuf::from(r"C:\Recent");
+    let jump_lists = recent.join("AutomaticDestinations");
+    let shell = Arc::new(FakeShell::default());
+    *shell.recent_items.lock() = Some((
+        recent.clone(),
+        jump_lists.join("f01b4d95cf55d32a.automaticDestinations-ms"),
+    ));
+    let (_ws, cx) = setup_workspace_with(cx, Arc::clone(&fs), Arc::clone(&shell), r"C:\t");
+    open_home(cx, false);
+    let reads = || shell.recent_reads.load(Ordering::Relaxed);
     let pins_unread =
         |cx: &mut VisualTestContext| cx.update(|_, cx| crate::recent_watch::pins_unread(cx));
     // The first activation starts the watch, and reads as before until it is up.

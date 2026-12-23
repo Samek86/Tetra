@@ -51,6 +51,10 @@ struct State {
     volumes: HashMap<PathBuf, Volume>,
 }
 
+/// What a volume's disk said (`Some(true)` seeks, `Some(false)` solid state, `None` didn't
+/// say) and the turn its readers take (`None` when reads may run side by side).
+type DiskReport = (Option<bool>, Option<Arc<Mutex<()>>>);
+
 struct Volume {
     /// What its disk said: `Some(true)` seeks, `Some(false)` solid state, `None` didn't say.
     seeks: Option<bool>,
@@ -163,7 +167,7 @@ impl DiskTurns {
 
     /// What the disk of the volume `path` is on said, and its turn, asking it if that isn't
     /// current. `None` for a path on no volume known.
-    fn known(&self, path: &Path) -> Option<(Option<bool>, Option<Arc<Mutex<()>>>)> {
+    fn known(&self, path: &Path) -> Option<DiskReport> {
         let root = {
             let state = self.state.lock();
             let root = state.root_of(path)?;
@@ -177,7 +181,7 @@ impl DiskTurns {
         Some(self.ask_root(root))
     }
 
-    fn ask_root(&self, root: PathBuf) -> (Option<bool>, Option<Arc<Mutex<()>>>) {
+    fn ask_root(&self, root: PathBuf) -> DiskReport {
         // Not holding the lock: this reads the system (sysfs, or the drive on Windows).
         let seeks = (self.seeks)(&root);
         let mut state = self.state.lock();
@@ -309,6 +313,7 @@ mod tests {
     static ASKED: AtomicUsize = AtomicUsize::new(0);
 
     /// Only the spinning disk's volume seeks.
+    #[expect(clippy::unnecessary_wraps, reason = "the callback's type")]
     fn hdd_only(root: &Path) -> Option<bool> {
         ASKED.fetch_add(1, Ordering::SeqCst);
         Some(root == Path::new(if cfg!(windows) { r"D:\" } else { "/mnt/hdd" }))

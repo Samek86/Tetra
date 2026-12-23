@@ -303,8 +303,7 @@ impl<'a> Below<'a> {
             // The name is the last component, as a listing gives it, and the end of `rel`.
             let name_len = Path::new(&rel)
                 .file_name()
-                .map(|n| n.to_string_lossy().len())
-                .unwrap_or(0);
+                .map_or(0, |n| n.to_string_lossy().len());
             let name = &rel[rel.len() - name_len..];
             let item = TreeItem {
                 rel: rel.as_str(),
