@@ -338,6 +338,19 @@ pub(crate) fn drive_seeks(_root: &Path) -> bool {
     false
 }
 
+/// Whether the drive at `root` is a spinning disk: not known here.
+#[cfg(not(target_os = "linux"))] // Ported: `linux/sys.rs`.
+pub(crate) fn drive_seek_penalty(_root: &Path) -> Option<bool> {
+    None
+}
+
+/// Whether watching a whole tree for changes costs nothing until something changes: not known
+/// here, so not.
+#[cfg(not(target_os = "linux"))] // Ported: `linux/sys.rs`.
+pub(crate) const fn tree_watch_is_free() -> bool {
+    false
+}
+
 /// The device behind drive letter `letter`: no drive letters here.
 pub(crate) fn dos_device(_letter: char) -> Option<String> {
     None
@@ -575,6 +588,17 @@ pub(crate) fn before_quit() {}
 /// What the system needs once Tetra's last window closes and it waits in the background: nothing
 /// here.
 pub(crate) fn before_background() {}
+
+/// Whether a window is minimized: not told apart here, so none is taken for one.
+pub(crate) const fn is_minimized(_window: WindowRef) -> bool {
+    false
+}
+
+/// A minimized window giving back its swap chain when memory is short: the renderer here keeps
+/// it.
+pub(crate) const fn release_minimized_surface(_window: WindowRef) -> bool {
+    false
+}
 
 /// Sums the Recycle Bin ahead of the first delete: no fast Recycle Bin here.
 pub(crate) fn warm_up_recycle_bin() {}

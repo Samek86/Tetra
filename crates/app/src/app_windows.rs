@@ -284,10 +284,11 @@ pub(crate) fn open_explorer_window(
         .any(|w| w.downcast::<Workspace>().is_some());
     let (last, sessions, pinned, place, remembered, single_window, loaded) = {
         let store = settings::SettingsStore::global(cx).read(cx);
+        let state = store.state.get();
         let start = update::start_location(store.settings.start_location);
         let last =
             (asked.is_none() && store.loaded && start == settings::StartLocation::LastFolder)
-                .then(|| store.settings.recent.first().cloned())
+                .then(|| state.recent.first().cloned())
                 .flatten();
         // Restore the last session only when no other window exists, otherwise each new window
         // would duplicate it. Read before any window opens and saves its own tabs over it.
@@ -296,7 +297,7 @@ pub(crate) fn open_explorer_window(
             && bench.is_none()
             && start == settings::StartLocation::LastSession
         {
-            store.settings.windows_to_restore()
+            state.windows_to_restore(store.settings.single_window)
         } else {
             Vec::new()
         };
@@ -306,13 +307,15 @@ pub(crate) fn open_explorer_window(
             && first_window
             && bench.is_none()
             && start != settings::StartLocation::LastSession)
-            .then(|| store.settings.last_pinned_tabs())
+            .then(|| state.last_pinned_tabs())
             .filter(|s| !s.tabs.is_empty());
         // Window position: the first window uses the last one; later windows go beside the one in
         // use (`later_window_bounds`).
         let place = (first_window && bench.is_none())
-            .then(|| store.settings.window.clone())
+            .then(|| state.window.clone())
             .flatten();
+        let remembered = state.window.clone();
+        drop(state);
         if store.loaded {
             update::start_handled();
         }
@@ -321,7 +324,7 @@ pub(crate) fn open_explorer_window(
             sessions,
             pinned,
             place,
-            store.settings.window.clone(),
+            remembered,
             store.settings.single_window,
             store.loaded,
         )

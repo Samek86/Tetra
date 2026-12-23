@@ -102,6 +102,7 @@ const KNOWN: &[&str] = &[
     "index.bin",
     "known_hosts",
     "search_history.json",
+    "session.json",
     "settings.json",
     "shelf.json",
     "workspaces.json",

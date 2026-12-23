@@ -218,7 +218,7 @@ impl Explorer {
                     {
                         reveal.set(Some(asked));
                     }
-                    window.refresh();
+                    crate::redraw::after_this_frame(window);
                 }
             },
             |_, (), _, _| {},

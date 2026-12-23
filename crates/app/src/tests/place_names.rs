@@ -77,7 +77,7 @@ fn window_on(
     wait_until(cx, &view, "load", |v| {
         loaded(r"C:\a")(v) && v.places.len() > 2
     });
-    change(cx, |st| st.net_places = vec![PathBuf::from(SHARE)]);
+    change_shares(cx, |shares| *shares = vec![PathBuf::from(SHARE)]);
     cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(900.)));
     refresh(cx);
     (ws, cx)

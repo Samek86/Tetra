@@ -54,15 +54,21 @@ pub(crate) use arke_platform::windows::{
     webdav_transport, windows_front_to_back, windows_version,
 };
 pub(crate) use arke_platform::windows::{
-    admin_writable, app_id, bitlocker, cloud, devnotify, dragimage, e_hook, eject, elevation,
-    external_pipe, fast_copy, fast_recycle, fileops, folder_visit, hotkey, http, icons, jumplist,
-    long_path, menu, menu_parts, named_lock, net, open_together, open_with, openinfolder, optical,
-    packaged, pdf, picker, process, program_drop, quick_access, recycle, redirection_guard,
-    registry, shell_drop, shell_new, shell_notify, takeover, taskbar_progress, text, to_explorer,
-    tray, viewsite, virtual_desktop, virtual_drop,
+    admin_writable, app_id, bitlocker, cloud, devnotify, disk_seeks, dragimage, e_hook, eject,
+    elevation, external_pipe, fast_copy, fast_recycle, fileops, folder_visit, hotkey, http, icons,
+    jumplist, long_path, menu, menu_parts, named_lock, net, open_together, open_with, openinfolder,
+    optical, packaged, pdf, picker, process, program_drop, quick_access, recycle,
+    redirection_guard, registry, shell_drop, shell_new, shell_notify, takeover, taskbar_progress,
+    text, to_explorer, tray, viewsite, virtual_desktop, virtual_drop,
 };
 #[cfg(test)]
 pub(crate) use arke_platform::windows::{long_tempdir, set_file_times};
+
+/// Whether watching a whole drive for changes costs nothing until something changes: here it is
+/// one recursive change notification on the drive's root folder, which reads nothing.
+pub(crate) const fn tree_watch_is_free() -> bool {
+    true
+}
 
 use crate::shell::WindowRef;
 use crate::shell::{
@@ -653,6 +659,23 @@ pub(crate) fn before_quit() {
 /// nothing to do if Tetra put no files on the clipboard.
 pub(crate) fn before_background() {
     fileops::render_clipboard_in_background();
+}
+
+/// Whether `window` is minimized: nothing of it is on screen.
+pub(crate) fn is_minimized(window: WindowRef) -> bool {
+    // SAFETY: a plain query of a window handle; a handle that no longer exists answers false.
+    unsafe {
+        windows::Win32::UI::WindowsAndMessaging::IsIconic(windows::Win32::Foundation::HWND(
+            window.raw() as *mut _,
+        ))
+    }
+    .as_bool()
+}
+
+/// Memory is short: `window`, if minimized, gives back what its swap chain holds, and makes it
+/// again when restored. Whether it gave it back now. UI thread.
+pub(crate) fn release_minimized_surface(window: WindowRef) -> bool {
+    gpui_windows::release_minimized_surface(window.raw())
 }
 
 /// Re-reads the Windows settings the widgets follow: "Animation effects" and "Always show
@@ -2091,6 +2114,21 @@ impl Shell for WinShell {
             out.push(crate::home::RecentFile { path: target, used });
         }
         out
+    }
+
+    fn recent_items_paths(&self) -> Option<(PathBuf, PathBuf)> {
+        use windows::Win32::UI::Shell::FOLDERID_Recent;
+        /// File Explorer's own jump list, which holds Quick Access's pinned and frequent folders
+        /// (its AppID's hash names the file).
+        const QUICK_ACCESS: &str =
+            r"AutomaticDestinations\f01b4d95cf55d32a.automaticDestinations-ms";
+        debug_assert!(
+            !arke_core::fs::is_ui_thread(),
+            "recent_items_paths must not run on the UI thread"
+        );
+        let dir = known_folder(&FOLDERID_Recent)?;
+        let pins = dir.join(QUICK_ACCESS);
+        Some((dir, pins))
     }
 
     fn remove_recent_file(&self, path: &Path) -> Result<(), ShellError> {

@@ -116,7 +116,7 @@ fn items_under_stream_and_stop_when_asked() {
     assert!(unindexed.is_empty());
 
     let mut seen = 0;
-    let stopped = index.items_under(Path::new(r"C:\"), &overlay, false, &cancel, &mut |_, _| {
+    let stopped = index.items_under(Path::new(r"C:\"), &overlay, false, &cancel, &mut |_| {
         seen += 1;
         if seen == 10 {
             std::ops::ControlFlow::Break(())
@@ -145,12 +145,13 @@ fn under_sorted(
         overlay,
         show_hidden,
         &AtomicBool::new(false),
-        &mut |rel, e| {
+        &mut |item| {
+            let e = item.entry();
             let shown = format!(
                 "{} {:?} {} {:?} {:#x}",
                 e.name, e.kind, e.size, e.modified, e.attributes
             );
-            items.push((rel.to_owned(), shown));
+            items.push((item.rel.to_owned(), shown));
             std::ops::ControlFlow::Continue(())
         },
     )?;
@@ -352,8 +353,8 @@ fn a_folder_is_found_through_the_table() {
                 &Overlay::default(),
                 false,
                 &cancelled,
-                &mut |rel, _| {
-                    rels.push(rel.to_owned());
+                &mut |item| {
+                    rels.push(item.rel.to_owned());
                     std::ops::ControlFlow::Continue(())
                 },
             )

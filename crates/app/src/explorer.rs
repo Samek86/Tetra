@@ -67,6 +67,7 @@ mod markdown_view;
 mod marquee;
 mod navigation;
 mod new_file;
+pub(crate) use navigation::{PlacesTarget, reload_places_of};
 mod op_view;
 pub(crate) mod ops;
 mod packed;
@@ -1824,53 +1825,90 @@ impl Explorer {
     }
 
     fn on_settings_changed(&mut self, settings: Entity<SettingsStore>, cx: &mut Context<Self>) {
-        let settings = settings.read(cx).settings.clone();
-        // Saved SFTP locations may sign in with a key file (settings load after startup).
-        for place in &settings.remote_places {
-            if let Some(url) = arke_core::remote::RemoteUrl::from_path(&place.url) {
-                self.services
-                    .remotes
-                    .set_key_file(&url, place.key_file.clone());
+        // Every pane of every window runs this at each change: what it needs is read from the
+        // shared settings, which are not copied (only the names map, when it changed).
+        let (bar, group_rows, language, remember_views, defaults, show_hidden, hidden_rules) = {
+            let settings = &settings.read(cx).settings;
+            // Saved SFTP locations may sign in with a key file (settings load after startup).
+            for place in &settings.remote_places {
+                if let Some(url) = arke_core::remote::RemoteUrl::from_path(&place.url) {
+                    self.services
+                        .remotes
+                        .set_key_file(&url, place.key_file.clone());
+                }
             }
-        }
-        self.display.density = settings.density;
-        if settings.preview_pane && !self.display.preview_pane {
-            self.preview_cue.fire();
-        }
-        self.display.preview_pane = settings.preview_pane;
-        self.display.search_in_path = top_bar::tabs_in_title_bar_of(&settings);
-        let bar = crate::layout::Bar::of(&settings);
+            self.display.density = settings.density;
+            if settings.preview_pane && !self.display.preview_pane {
+                self.preview_cue.fire();
+            }
+            self.display.preview_pane = settings.preview_pane;
+            self.display.search_in_path = top_bar::tabs_in_title_bar_of(settings);
+            self.display.show_extensions = settings.show_extensions;
+            self.display.show_checkboxes = settings.show_checkboxes;
+            self.display.status_chip = settings.status_chip;
+            self.display.show_thumbnails = settings.show_thumbnails;
+            self.display.network_thumbnails = settings.network_thumbnails;
+            if self.display.place_names != settings.place_names {
+                self.display.place_names = settings.place_names.clone();
+            }
+            self.tree_setting(settings.details_tree);
+            (
+                crate::layout::Bar::of(settings),
+                settings.group_rows,
+                settings.language,
+                settings.remember_folder_views,
+                (
+                    settings.default_sort(),
+                    settings.default_view,
+                    settings.default_icon_size,
+                ),
+                settings.show_hidden,
+                (settings.hide_dotfiles, settings.show_protected),
+            )
+        };
         if self.display.bar != bar {
             self.display.bar = bar;
             cx.notify();
         }
-        self.display.show_extensions = settings.show_extensions;
-        self.display.show_checkboxes = settings.show_checkboxes;
-        self.display.status_chip = settings.status_chip;
-        if self.display.group_rows != settings.group_rows {
-            self.display.group_rows = settings.group_rows;
+        if self.display.group_rows != group_rows {
+            self.display.group_rows = group_rows;
             self.ensure_sorted(cx);
         }
-        self.display.show_thumbnails = settings.show_thumbnails;
-        self.display.network_thumbnails = settings.network_thumbnails;
-        self.display.place_names = settings.place_names.clone();
-        self.tree_setting(settings.details_tree);
-        if settings.language != self.display.language {
-            self.display.language = settings.language;
+        if language != self.display.language {
+            self.display.language = language;
             // Use the language from settings rather than the global locale; main's observer may not
             // have run yet.
-            self.refresh_placeholders(&settings.language.locale(), cx);
+            self.refresh_placeholders(&language.locale(), cx);
         }
-        // New default sort/view: with per-folder memory on, folders without a remembered view
-        // show the defaults and remembered ones keep theirs. With it off, tabs still on the old
-        // defaults follow and tabs changed by hand keep theirs.
-        // Folder placement follows the setting unless the folder (or the tab) picked its own.
-        let policy = self.folder_view_settings(settings.remember_folder_views);
-        let defaults = (
-            settings.default_sort(),
-            settings.default_view,
-            settings.default_icon_size,
-        );
+        self.follow_new_defaults(remember_views, defaults, cx);
+        // Hidden rules (dotfiles, protected system files) live in core; set them and check whether
+        // they changed.
+        arke_core::entry::set_hidden_rules(hidden_rules.0, hidden_rules.1);
+        let rules = arke_core::entry::hidden_rules_version();
+        // Showing hidden items applies to all tabs (global, like Explorer).
+        if show_hidden != self.display.show_hidden || rules != self.display.hidden_rules {
+            self.display.hidden_rules = rules;
+            self.display.show_hidden = show_hidden;
+            self.reload(cx);
+            self.parent_relist();
+            if self.search.mode {
+                self.update_search(cx);
+            }
+        }
+        cx.notify();
+    }
+
+    /// New default sort, view and icon size: with per-folder memory on, folders without a
+    /// remembered view show the defaults and remembered ones keep theirs. With it off, tabs still
+    /// on the old defaults follow and tabs changed by hand keep theirs. Folder placement follows
+    /// the setting unless the folder (or the tab) picked its own.
+    fn follow_new_defaults(
+        &mut self,
+        remember_views: bool,
+        defaults: folder_view::Defaults,
+        cx: &mut Context<Self>,
+    ) {
+        let policy = self.folder_view_settings(remember_views);
         if let Some((old_sort, old_view, old_icons)) = self.folder_view.new_defaults(defaults) {
             use folder_view::DefaultsPolicy;
             let follow_sort = match policy {
@@ -1922,22 +1960,6 @@ impl Explorer {
                 self.set_view_mode(defaults.1, cx);
             }
         }
-        let show_hidden = settings.show_hidden;
-        // Hidden rules (dotfiles, protected system files) live in core; set them and check whether
-        // they changed.
-        arke_core::entry::set_hidden_rules(settings.hide_dotfiles, settings.show_protected);
-        let rules = arke_core::entry::hidden_rules_version();
-        // Showing hidden items applies to all tabs (global, like Explorer).
-        if show_hidden != self.display.show_hidden || rules != self.display.hidden_rules {
-            self.display.hidden_rules = rules;
-            self.display.show_hidden = show_hidden;
-            self.reload(cx);
-            self.parent_relist();
-            if self.search.mode {
-                self.update_search(cx);
-            }
-        }
-        cx.notify();
     }
 
     /// Whether `dir` is on a local disk, whatever the setting for network locations says: for

@@ -1,14 +1,17 @@
 //! Running in the background with no window (tray only, or autostart at sign-in): Arke gives back
 //! what it doesn't need until a window opens again.
 //!
-//! - Frees its own caches: decoded thumbnails and icons, and the in-memory compressed thumbnails.
-//!   The disk cache stays, so the next window gets its thumbnails back without decoding again.
+//! - Frees its own caches (`droppable.rs` lists them: decoded and compressed thumbnails and
+//!   previews, rendered PDF pages, the background image, network folder listings) and gives the
+//!   heap's free pages back. The thumbnail disk cache stays, so the next window gets its
+//!   thumbnails back without decoding again.
 //! - Lowers the process's memory priority, so Windows trims its pages first under pressure, and
 //!   turns on EcoQoS (power throttling), so what still runs (index updates) uses efficiency
 //!   cores at low clocks. The threads other programs wait on (the clipboard's owner, the Win+E
 //!   hook) opt out.
 //! - Makes the clipboard formats it promised and no program asked for yet, so the clipboard no
 //!   longer depends on it (#1888).
+//! - Writes what changed of the last session (`session_state.rs`).
 //!
 //! It doesn't force the working set out (`EmptyWorkingSet`): that only pages it out, and the next
 //! window would page it back in. The GPU device stays too: making it again costs 0.2–0.6 s, and
@@ -41,7 +44,10 @@ pub(crate) fn enter(cx: &mut App) {
     if RESIDENT.swap(true, Ordering::AcqRel) {
         return;
     }
-    crate::media::MediaStore::release_all(cx);
+    // What changed of the session goes into its file (`session_state.rs`): Tetra may stay in the
+    // background for days.
+    crate::session_state::save_soon(cx);
+    crate::droppable::drop_all(cx, crate::droppable::Reason::NoWindow);
     crate::platform::sys::set_background_priority(true);
     // What Tetra put on the clipboard stops depending on it (#1888).
     crate::platform::sys::before_background();

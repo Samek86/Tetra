@@ -494,6 +494,10 @@ struct FakeShell {
     /// Windows' recent files list, newest first, and the limit Arke asked for.
     recent: Mutex<Vec<crate::home::RecentFile>>,
     recent_limit: Mutex<Option<usize>>,
+    /// How many times the recent files were read.
+    recent_reads: std::sync::atomic::AtomicUsize,
+    /// Where the recent items are kept, to watch (`None`: not files, read at every activation).
+    recent_items: Mutex<Option<(PathBuf, PathBuf)>>,
     /// The files taken off the recent list (`remove_recent_file`).
     recent_removed: Mutex<Vec<PathBuf>>,
     /// Windows' "Show recently used files" is off.
@@ -2320,7 +2324,16 @@ impl Shell for FakeShell {
             "recent files read on the UI thread"
         );
         *self.recent_limit.lock() = Some(limit);
+        self.recent_reads.fetch_add(1, Ordering::Relaxed);
         self.recent.lock().clone()
+    }
+
+    fn recent_items_paths(&self) -> Option<(PathBuf, PathBuf)> {
+        assert!(
+            !arke_core::fs::is_ui_thread(),
+            "recent items asked for on the UI thread"
+        );
+        self.recent_items.lock().clone()
     }
 
     fn remove_recent_file(&self, path: &Path) -> Result<(), ShellError> {
@@ -3293,6 +3306,29 @@ fn settings(cx: &mut VisualTestContext) -> crate::settings::Settings {
         crate::settings::SettingsStore::global(cx)
             .read(cx)
             .settings
+            .clone()
+    })
+}
+
+/// Changes the Network list (the session's, `session_state.rs`) with `f`, and tells what draws
+/// it, as opening a share does.
+fn change_shares(cx: &mut VisualTestContext, f: impl FnOnce(&mut Vec<PathBuf>)) {
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.state.change(|st| f(&mut st.net_places));
+            cx.notify();
+        });
+    });
+    cx.run_until_parked();
+}
+
+/// The recent folders, the last session and the window places as kept now (`session_state.rs`).
+fn session_state(cx: &mut VisualTestContext) -> crate::session_state::SessionState {
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx)
+            .read(cx)
+            .state
+            .get()
             .clone()
     })
 }

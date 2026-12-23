@@ -146,14 +146,18 @@ pub(crate) use super::windows::{connection_metered, shutting_down};
 
 // Drives
 #[cfg(not(windows))]
-pub(crate) use super::port::sys::drive_seeks;
-#[cfg(not(windows))]
 pub(crate) use super::port::sys::{dos_device, fixed_drive_roots, network_drive_roots};
+#[cfg(not(windows))]
+pub(crate) use super::port::sys::{drive_seek_penalty, drive_seeks, tree_watch_is_free};
+#[cfg(windows)]
+pub(crate) use super::windows::disk_seeks::seek_penalty_at as drive_seek_penalty;
+#[cfg(windows)]
+pub(crate) use super::windows::tree_watch_is_free;
 // Where file systems are mounted, the volumes thumbnails go by where there are no drive letters
 #[cfg(not(windows))]
 pub(crate) use super::port::sys::{mount_point_of, mount_points};
 #[cfg(windows)]
-pub(crate) use super::windows::eject::seeks as drive_seeks;
+pub(crate) use super::windows::disk_seeks::seeks as drive_seeks;
 #[cfg(windows)]
 pub(crate) use super::windows::{dos_device, fixed_drive_roots, network_drive_roots};
 // Whether a path is on the network (a UNC path or a mapped drive), without network access
@@ -312,6 +316,12 @@ pub(crate) use super::windows::{long_tempdir, profile_label};
 pub(crate) use super::port::sys::{before_background, before_quit};
 #[cfg(windows)]
 pub(crate) use super::windows::{before_background, before_quit};
+// A minimized window's swap chain, given back when the system is short of memory and made again
+// when the window is restored (UI thread; whether it was given back now)
+#[cfg(not(windows))]
+pub(crate) use super::port::sys::{is_minimized, release_minimized_surface};
+#[cfg(windows)]
+pub(crate) use super::windows::{is_minimized, release_minimized_surface};
 // The platform's one-shot helper commands of arke.exe (`None`: not one of them)
 #[cfg(not(windows))]
 pub(crate) use super::port::sys::run_helper;
@@ -359,11 +369,22 @@ pub(crate) use super::port::sys::{
 #[cfg(windows)]
 pub(crate) use super::windows::process::{
     Crash, allow_foreground, as_background_helper, attach_parent_console, cap_working_set,
-    end_with_arke, error_dialog, has_visible_window, keep_stdio_private, lift_working_set_cap,
-    memory_use, on_crash, process_running, set_background_priority, set_memory_priority_low,
-    set_thread_background_priority, trim_working_set, wait_for_process, without_any_console,
-    without_console,
+    end_with_arke, error_dialog, gpu_memory, has_visible_window, keep_stdio_private,
+    lift_working_set_cap, memory_use, on_crash, private_working_set, process_running,
+    set_background_priority, set_memory_priority_low, set_thread_background_priority,
+    trim_working_set, wait_for_process, without_any_console, without_console,
 };
+/// The private working set and the video memory this process uses, for the problem report's
+/// memory line: not read where the system has no such counters.
+#[cfg(not(windows))]
+pub(crate) const fn private_working_set() -> Option<u64> {
+    None
+}
+/// See [`private_working_set`].
+#[cfg(not(windows))]
+pub(crate) const fn gpu_memory() -> Option<(u64, u64)> {
+    None
+}
 #[cfg(all(windows, test))]
 pub(crate) use super::windows::process::{in_helper_job, process_alive};
 

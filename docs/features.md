@@ -47,6 +47,11 @@ used. Feedback in [issues](https://github.com/Samek86/Tetra/issues) is welcome.
   come back. With one window allowed, every
   window of that session comes back as tabs of one window. A window you close while others stay
   open isn't kept. A folder that is gone opens its nearest parent, or Home.
+- Opening folders and moving windows write nothing to the disk: the tabs, window places, recent
+  folders and the network shares opened lately (the one used last first) are saved (in
+  `session.json`, beside the settings) when you switch away from Tetra, close a window, quit,
+  or the PC sleeps or shuts down, and only when they changed. They aren't part of a settings
+  backup.
 - The › before the drive in the path bar jumps to Home, Documents, any drive or a network share you
   opened; the ⌄ at its end lists the folders you visited last.
 - Swipe with two fingers on a touchpad to go back and forward, pinch to size the icons.
@@ -81,6 +86,8 @@ used. Feedback in [issues](https://github.com/Samek86/Tetra/issues) is welcome.
   for type, size and date ([search syntax](search.md)). Network drives are added automatically,
   except WebDAV ones (a SharePoint library), which only join when you add them by hand.
 - Search inside files, including PDF and Office documents, in a folder and its subfolders.
+- A search of a folder's subfolders goes through every item below it however many there are, and
+  lets go of the memory it used as soon as you leave the search.
 - Files and folders you open often come first in whole-computer results.
 
 ## Files
@@ -174,7 +181,11 @@ used. Feedback in [issues](https://github.com/Samek86/Tetra/issues) is welcome.
   version you have in place, also when a security program takes the new version away.
 - Quiet when idle: nothing on screen changing means nothing redrawn, minimized included. Folder sizes,
   indexing and the search service run at low priority in Windows' efficiency mode, and with only the
-  tray icon left Tetra frees its caches.
+  tray icon left Tetra frees its caches. When Windows runs short of memory, Tetra drops the
+  caches of what is not on screen (what a visible window shows stays) and minimized windows give
+  back their graphics memory until you restore them. A folder's size is worked out again only
+  after something
+  inside it changed, and on a hard disk folder sizes and thumbnails read one at a time.
 - File operations show their progress on Tetra's taskbar button, yellow while one waits for your
   answer. One that took more than 10 seconds ends with a Windows notification while you are in
   another program.

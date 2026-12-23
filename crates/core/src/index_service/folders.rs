@@ -320,6 +320,8 @@ impl IndexService {
             return None;
         }
         let overlay = shared.overlay.lock().under(dir);
-        index.items_under(dir, &overlay, show_hidden, cancel, found)
+        // Each item it holds as it is now comes with the index ([`crate::index::TreeItem::kept`]):
+        // a search keeps the index and the items' ids, not the items.
+        index.items_under_kept(dir, &overlay, show_hidden, cancel, found)
     }
 }

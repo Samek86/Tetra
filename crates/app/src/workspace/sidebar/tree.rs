@@ -1001,8 +1001,9 @@ impl Sidebar {
         if let Some(places) = &places {
             // Mapped drives are roots here wherever the sidebar lists them.
             self.render_this_pc_rows(places, current.as_deref(), true, true, &mut items, cx);
-            let settings = &SettingsStore::global(cx).read(cx).settings;
-            let rows = network_rows(settings, places);
+            let store = SettingsStore::global(cx).read(cx);
+            let shares = store.state.get().net_places.clone();
+            let rows = network_rows(&store.settings, &shares, places);
             let mut roots: Vec<&Path> = places
                 .iter()
                 .filter(|p| in_this_pc(p.kind, true))
@@ -1152,10 +1153,11 @@ impl Sidebar {
             self.render_device(place, current, false, out, cx);
         }
         // Named first, with the names borrowed rather than copied on every frame: drawing the rows
-        // needs `cx` to itself.
+        // needs `cx` to itself. The shares opened lately are the session's (`session_state.rs`).
         let rows = {
-            let settings = &SettingsStore::global(cx).read(cx).settings;
-            network_rows(settings, places)
+            let store = SettingsStore::global(cx).read(cx);
+            let shares = store.state.get().net_places.clone();
+            network_rows(&store.settings, &shares, places)
         };
         for (path, label) in rows {
             self.render_tree(
@@ -1352,14 +1354,17 @@ fn root_count(places: &[Place], roots: &[PathBuf]) -> usize {
     places.iter().filter(|p| in_this_pc(p.kind, true)).count() + roots.len()
 }
 
-/// The Network section's rows beyond the mapped drives: recently opened shares (stored newest
-/// first for eviction, listed by name so rows don't jump around as shares are visited) and
-/// saved SFTP/WebDAV locations, which are not contacted until expanded or opened. A share a
-/// mapped drive already lists is left out.
-fn network_rows(settings: &crate::settings::Settings, places: &[Place]) -> Vec<(PathBuf, String)> {
+/// The Network section's rows beyond the mapped drives: recently opened shares (`shares`, the
+/// session's network list, stored newest first for eviction but listed by name so rows don't
+/// jump around as shares are visited) and saved SFTP/WebDAV locations, which are not contacted
+/// until expanded or opened. A share a mapped drive already lists is left out.
+fn network_rows(
+    settings: &crate::settings::Settings,
+    shares: &[PathBuf],
+    places: &[Place],
+) -> Vec<(PathBuf, String)> {
     let names = &settings.place_names;
-    let mut shares: Vec<PathBuf> = settings
-        .net_places
+    let mut shares: Vec<PathBuf> = shares
         .iter()
         .filter(|s| !crate::place_names::listed_among(places, s))
         .cloned()
@@ -1382,8 +1387,12 @@ fn network_rows(settings: &crate::settings::Settings, places: &[Place]) -> Vec<(
 }
 
 /// The roots following opens from beyond `places`: the Network rows' paths.
-fn network_roots(settings: &crate::settings::Settings, places: &[Place]) -> Vec<PathBuf> {
-    network_rows(settings, places)
+fn network_roots(
+    settings: &crate::settings::Settings,
+    shares: &[PathBuf],
+    places: &[Place],
+) -> Vec<PathBuf> {
+    network_rows(settings, shares, places)
         .into_iter()
         .map(|(path, _)| path)
         .collect()
@@ -1506,9 +1515,11 @@ fn remote_label(url: &Path) -> String {
 }
 
 /// What a place that can be renamed is called without a custom name: a mapped drive (its name
-/// without the letter), a recently opened share or a saved remote location. `None` for the rest.
+/// without the letter), a recently opened share (`shares`, the session's network list) or a saved
+/// remote location. `None` for the rest.
 pub(in crate::workspace) fn place_default_name(
     settings: &crate::settings::Settings,
+    shares: &[PathBuf],
     places: &[Place],
     path: &Path,
 ) -> Option<String> {
@@ -1520,7 +1531,7 @@ pub(in crate::workspace) fn place_default_name(
     {
         return Some(drive_default_name(drive));
     }
-    if settings.net_places.iter().any(|p| same(p)) {
+    if shares.iter().any(|p| same(p)) {
         return Some(share_label(path));
     }
     settings
@@ -1772,9 +1783,11 @@ impl Workspace {
         };
         let here = marked_in_tree(&here).into_owned();
         let places = Arc::clone(&self.active_view().read(cx).places);
-        let settings = &SettingsStore::global(cx).read(cx).settings;
+        let store = SettingsStore::global(cx).read(cx);
+        let settings = &store.settings;
         let mapped = settings.is_hidden(SidebarSection::Network);
-        let roots = network_roots(settings, &places);
+        let shares = store.state.get().net_places.clone();
+        let roots = network_roots(settings, &shares, &places);
         let off = (
             settings.is_collapsed(SidebarSection::ThisPc)
                 || settings.is_hidden(SidebarSection::ThisPc)
@@ -1798,9 +1811,11 @@ impl Workspace {
             return;
         };
         let places = Arc::clone(&self.active_view().read(cx).places);
-        let settings = &SettingsStore::global(cx).read(cx).settings;
+        let store = SettingsStore::global(cx).read(cx);
+        let settings = &store.settings;
         let mapped = settings.is_hidden(SidebarSection::Network);
-        let roots = network_roots(settings, &places);
+        let shares = store.state.get().net_places.clone();
+        let roots = network_roots(settings, &shares, &places);
         let Some(to_list) = self.sidebar.update(cx, |s, _| {
             s.follow(here, &places, &roots, mapped, (false, false), true)
         }) else {
@@ -1935,8 +1950,9 @@ impl Sidebar {
         let Some(here) = current else {
             return;
         };
-        let settings = &SettingsStore::global(cx).read(cx).settings;
-        let count = root_count(places, &network_roots(settings, places));
+        let store = SettingsStore::global(cx).read(cx);
+        let shares = store.state.get().net_places.clone();
+        let count = root_count(places, &network_roots(&store.settings, &shares, places));
         let followed = self
             .followed
             .as_ref()
@@ -1963,8 +1979,9 @@ impl Sidebar {
         places: &[Place],
         cx: &mut Context<Self>,
     ) {
-        let settings = &SettingsStore::global(cx).read(cx).settings;
-        let count = root_count(places, &network_roots(settings, places));
+        let store = SettingsStore::global(cx).read(cx);
+        let shares = store.state.get().net_places.clone();
+        let count = root_count(places, &network_roots(&store.settings, &shares, places));
         let followed = self
             .followed
             .as_ref()

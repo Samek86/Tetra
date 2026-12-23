@@ -1972,8 +1972,25 @@ const NOT_DRAWN: &[(&str, &str)] = &[
          by its pane's event, which notifies",
     ),
     (
+        "droppable.rs Registered",
+        "the functions that drop the caches; never drawn",
+    ),
+    (
         "explorer/sizes.rs SizeCache",
         "folder sizes; results reach the lists through their own events",
+    ),
+    (
+        "explorer/view.rs BackdropHeld",
+        "whether the background image is held in memory; the image is drawn from the theme, \
+         not from this",
+    ),
+    (
+        "low_memory.rs Subscribers",
+        "who is told when memory runs short; never drawn",
+    ),
+    (
+        "low_memory.rs Watching",
+        "whether the low-memory watch has started; never drawn",
     ),
     (
         "folder_views.rs GlobalFolderViews",
@@ -1994,6 +2011,14 @@ const NOT_DRAWN: &[(&str, &str)] = &[
     (
         "quick_access.rs State",
         "when Quick Access was last read; never drawn",
+    ),
+    (
+        "recent_watch.rs RecentWatch",
+        "whether the recent items changed since they were read; read on activation, never drawn",
+    ),
+    (
+        "follow_settings.rs JumpList",
+        "the jump list's thread and what it was last given; never drawn",
     ),
     (
         "search_history.rs GlobalHistory",

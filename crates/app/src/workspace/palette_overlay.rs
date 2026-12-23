@@ -173,7 +173,12 @@ impl Workspace {
         let recent = if mode == PaletteMode::Tabs {
             Vec::new()
         } else {
-            SettingsStore::global(cx).read(cx).settings.recent.clone()
+            SettingsStore::global(cx)
+                .read(cx)
+                .state
+                .get()
+                .recent
+                .clone()
         };
         for path in recent.iter().filter(|p| **p != *current) {
             push(

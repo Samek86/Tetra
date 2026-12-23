@@ -437,9 +437,7 @@ impl Workspace {
                 });
             }
             SidebarAction::ForgetShare(share) => {
-                SettingsStore::global(cx).update(cx, |s, cx| {
-                    s.update(|st| st.forget_share(&share), cx);
-                });
+                SettingsStore::global(cx).update(cx, |s, cx| s.forget_share(&share, cx));
             }
             SidebarAction::ForgetRemote(url) => self.forget_remote(&url, cx),
             SidebarAction::RequireSecure(url) => {
@@ -659,13 +657,7 @@ impl Workspace {
         });
         cx.spawn(async move |this, cx| match rx.recv_async().await {
             Ok(Ok(true)) => {
-                let _ = this.update(cx, |this, cx| {
-                    for tab in &this.tabs {
-                        for pane in &tab.panes {
-                            pane.view.read(cx).reload_places();
-                        }
-                    }
-                });
+                let _ = this.update(cx, |this, cx| this.reload_all_places(cx));
             }
             Ok(Err(err)) => log::warn!("network drive dialog failed: {err}"),
             _ => {}
