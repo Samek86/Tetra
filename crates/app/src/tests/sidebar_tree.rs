@@ -108,10 +108,8 @@ fn pc_and_network_split_the_places(cx: &mut TestAppContext) {
     let (ws, cx) = setup_workspace_with(cx, fs, shell, r"C:\work");
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\work"));
-    cx.update(|_, cx| {
-        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(|st| st.net_places = vec![PathBuf::from(r"\\nas\share")], cx);
-        });
+    change_shares(cx, |shares| {
+        *shares = vec![PathBuf::from(r"\\nas\share")];
     });
     let (pc, network) = ws.update(cx, |ws, cx| {
         (

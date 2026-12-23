@@ -2212,10 +2212,12 @@ impl Workspace {
             let Some(store) = SettingsStore::try_global(cx) else {
                 return Vec::new();
             };
-            let settings = &store.read(cx).settings;
+            let store = store.read(cx);
+            let settings = &store.settings;
             (
                 settings.place_names.clone(),
-                settings.net_places.clone(),
+                // The shares opened lately are the session's (`session_state.rs`).
+                store.state.get().net_places.clone(),
                 settings.remote_places.clone(),
                 settings.hidden_pc_folders.clone(),
             )

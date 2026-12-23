@@ -33,7 +33,8 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let settings = &SettingsStore::global(cx).read(cx).settings;
+        let store = SettingsStore::global(cx).read(cx);
+        let settings = &store.settings;
         // The box is drawn in the places column or on Home. That column is absent with the tabs
         // on top, and with vertical tabs the places live on the bookmarks bar. Focusing a box
         // that isn't on screen drops the keyboard (#795).
@@ -44,7 +45,9 @@ impl Workspace {
             return;
         }
         let places = std::sync::Arc::clone(&self.active_view().read(cx).places);
-        let Some(default) = super::sidebar::place_default_name(settings, &places, path) else {
+        let shares = store.state.get().net_places.clone();
+        let Some(default) = super::sidebar::place_default_name(settings, &shares, &places, path)
+        else {
             return;
         };
         let text = settings
