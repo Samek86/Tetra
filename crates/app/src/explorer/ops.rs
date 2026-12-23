@@ -1526,6 +1526,7 @@ pub(crate) fn retry_of(op: &FileOp, error: &ShellError) -> Option<FileOp> {
                     | FailReason::NoRecycleBin
                     | FailReason::TooBigForBin
                     | FailReason::PathTooLong
+                    | FailReason::NameTooLong
                     | FailReason::Gone
             )
         })

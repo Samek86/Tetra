@@ -965,11 +965,23 @@ fail.too_long:
   de: Der Pfad von „%{name}“ ist zu lang
   es: La ruta de “%{name}” es demasiado larga
   pt-BR: O caminho de “%{name}” é longo demais
-  ja: 「%{name}」のパスが長すぎます
-  ru: Слишком длинный путь у «%{name}»
-  fr: Le chemin de « %{name} » est trop long
-  ko: “%{name}”의 경로가 너무 깁니다
-  th: พาธของ “%{name}” ยาวเกินไป
+  ja: "「%{name}」のパスが長すぎます"
+  ru: "Слишком длинный путь у «%{name}»"
+  fr: "Le chemin de « %{name} » est trop long"
+  ko: "“%{name}”의 경로가 너무 깁니다"
+  th: "พาธของ “%{name}” ยาวเกินไป"
+fail.name_too_long:
+  en: "The name “%{name}” is longer than its destination allows"
+  zh-TW: "「%{name}」的名稱太長，目的地放不下這麼長的檔名"
+  zh-CN: "“%{name}”的名称太长，目标位置不支持这么长的文件名"
+  de: "Der Name „%{name}“ ist länger, als das Ziel zulässt"
+  es: "El nombre “%{name}” es más largo de lo que permite el destino"
+  pt-BR: "O nome “%{name}” é mais longo do que o destino permite"
+  ja: "「%{name}」の名前が長すぎて、保存先では使えません"
+  ru: "Имя «%{name}» длиннее, чем допускает место назначения"
+  fr: "Le nom « %{name} » est plus long que ce que la destination accepte"
+  ko: "“%{name}”의 이름이 대상 위치에서 허용하는 길이보다 깁니다"
+  th: "ชื่อ “%{name}” ยาวเกินกว่าที่ปลายทางรองรับ"
 fail.no_recycle_bin:
   en: “%{name}” can't go to the Recycle Bin
   zh-TW: 「%{name}」無法移到資源回收筒
@@ -1230,10 +1242,22 @@ fail.why_too_long:
   es: ruta demasiado larga
   pt-BR: caminho longo demais
   ja: パスが長すぎます
-  ru: слишком длинный путь
-  fr: chemin trop long
-  ko: 경로가 너무 김
-  th: พาธยาวเกินไป
+  ru: "слишком длинный путь"
+  fr: "chemin trop long"
+  ko: "경로가 너무 김"
+  th: "พาธยาวเกินไป"
+fail.why_name_too_long:
+  en: name too long for the destination
+  zh-TW: 名稱對目的地來說太長
+  zh-CN: 名称对目标位置来说太长
+  de: Name zu lang für das Ziel
+  es: nombre demasiado largo para el destino
+  pt-BR: nome longo demais para o destino
+  ja: 名前が保存先には長すぎます
+  ru: "слишком длинное имя для места назначения"
+  fr: "nom trop long pour la destination"
+  ko: "대상 위치에서 쓰기에 이름이 너무 김"
+  th: "ชื่อยาวเกินไปสำหรับปลายทาง"
 fail.why_no_bin:
   en: can't go to the Recycle Bin
   zh-TW: 無法移到資源回收筒
