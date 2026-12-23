@@ -1321,6 +1321,21 @@ fn dropping_on_a_tree_folder_row_follows_the_same_policy(cx: &mut TestAppContext
 /// would run any file operation.
 fn window_and_shell(
     cx: &mut TestAppContext,
+) -> (Entity<Workspace>, Arc<FakeShell>, &mut VisualTestContext) {
+    let fs = FakeFs::new();
+    let names = ["a", "b", "c", "d", LONG];
+    fs.insert_dir(r"C:\w", names.iter().map(|n| dir(n)).collect());
+    for name in names {
+        fs.insert_dir(p(name), Vec::new());
+    }
+    let shell = Arc::new(FakeShell::default());
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\w");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\w"));
+    cx.simulate_resize(gpui::size(px(1200.), px(900.)));
+    refresh(cx);
+    (ws, shell, cx)
+}
 
 /// Drags what was picked up out over the content and lets go there: it shows it would be removed
 /// first.
