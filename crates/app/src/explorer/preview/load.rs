@@ -1467,7 +1467,7 @@ impl PreviewPane {
     }
 
     /// The details of the video or audio file previewed, once read.
-    pub(super) fn media_shown(&self) -> Option<&arke_core::media_info::MediaDetails> {
+    pub(crate) fn media_shown(&self) -> Option<&arke_core::media_info::MediaDetails> {
         self.previewer
             .media
             .as_ref()

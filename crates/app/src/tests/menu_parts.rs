@@ -1523,3 +1523,45 @@ fn hold_both(shell: &FakeShell) -> (flume::Sender<()>, flume::Sender<()>) {
     *shell.part_gate.lock() = Some(parts_gate);
     (whole, parts)
 }
+
+/// The sources held back answer, `count` of them, and are waited for.
+fn answer_parts(
+    shell: &FakeShell,
+    parts: &flume::Sender<()>,
+    count: usize,
+    view: &Entity<Explorer>,
+    cx: &mut VisualTestContext,
+) {
+    *shell.part_gate.lock() = None;
+    for _ in 0..count {
+        let _ = parts.send(());
+    }
+    wait_until(cx, view, "the sources answered", |v| {
+        let menu = v.context_menu.open.as_ref();
+        menu.is_some_and(|m| m.parts_read() == count)
+    });
+}
+
+/// The whole Windows menu held back is read, and waited for.
+fn answer_whole(
+    shell: &FakeShell,
+    whole: &flume::Sender<()>,
+    view: &Entity<Explorer>,
+    cx: &mut VisualTestContext,
+) {
+    *shell.menu_gate.lock() = None;
+    let _ = whole.send(());
+    wait_until(cx, view, "the whole menu is in", |v| {
+        let menu = v.context_menu.open.as_ref();
+        menu.is_some_and(|m| m.shell_state().1.is_some())
+    });
+}
+
+/// Makes every source offer `entries` of it.
+fn offer(shell: &FakeShell, entries: impl Fn(&MenuHandler) -> Vec<ShellMenuEntry>) {
+    let mut sources = shell.extensions.lock();
+    for (handler, offered) in sources.iter_mut() {
+        *offered = entries(handler);
+    }
+    drop(sources);
+}

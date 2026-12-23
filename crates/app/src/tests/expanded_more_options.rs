@@ -327,3 +327,18 @@ fn no_pin_line_without_a_more_options_row(cx: &mut TestAppContext) {
         "{labels:?}"
     );
 }
+
+/// The rows of the open menu: what each says, and whether it can be picked.
+pub(super) fn rows(view: &Entity<Explorer>, cx: &mut VisualTestContext) -> Vec<(String, bool)> {
+    use crate::explorer::MenuEntryForTest as E;
+    view.update(cx, |v, _| {
+        let entries = v.context_menu.open.as_ref().map(|m| m.entries.iter());
+        let row = |entry: &E| match entry {
+            E::Item(i) => (i.label.to_string(), i.enabled),
+            E::Submenu { label, enabled, .. } => (format!("{label} ›"), *enabled),
+            E::Actions(_) => ("[]".to_owned(), false),
+            E::Separator => ("—".to_owned(), false),
+        };
+        entries.map_or_else(Vec::new, |entries| entries.map(row).collect())
+    })
+}
