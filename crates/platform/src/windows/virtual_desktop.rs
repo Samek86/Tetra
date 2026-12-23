@@ -145,10 +145,13 @@ mod tests {
         std::thread::sleep(WAIT);
 
         let mut looked_at = HWND::default();
-        // SAFETY: walks the message-only windows; a window that is gone ends the walk.
-        while let Ok(next) =
-            unsafe { FindWindowExW(Some(HWND_MESSAGE), Some(looked_at), None, None) }
-        {
+        loop {
+            // SAFETY: walks the message-only windows; a window that is gone ends the walk.
+            let Ok(next) =
+                (unsafe { FindWindowExW(Some(HWND_MESSAGE), Some(looked_at), None, None) })
+            else {
+                break;
+            };
             looked_at = next;
             let mut pid = 0;
             // SAFETY: a plain handle and a valid out pointer.

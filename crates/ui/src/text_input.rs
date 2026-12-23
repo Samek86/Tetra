@@ -2673,7 +2673,7 @@ impl TextInput {
                     .id(("text-input-menu-item", ix))
                     .debug_selector(move || format!("text-input-menu-{command:?}"))
                     .a11y_menu_item(label.clone(), enabled, false, highlighted)
-                    .aria_keyshortcuts(shortcut)
+                    .aria_keyshortcuts(shortcut.clone())
                     .h(theme::h_ctl_sm() + theme::s_4())
                     .mx(theme::s_4())
                     .px(theme::s_8())
