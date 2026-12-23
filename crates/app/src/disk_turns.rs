@@ -155,6 +155,7 @@ impl DiskTurns {
 
     /// Asks the system about the disk of the volume `path` is on now, whatever is known, and
     /// returns its turn as [`Self::turn`] does. Background thread.
+    #[cfg(test)]
     pub(crate) fn ask(&self, path: &Path) -> Option<Arc<Mutex<()>>> {
         let root = self.state.lock().root_of(path)?;
         self.ask_root(root).1
