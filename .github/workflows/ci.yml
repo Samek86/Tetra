@@ -135,7 +135,7 @@ jobs:
           $failed = foreach ($case in $report.testsuites.testsuite.testcase) {
             if ($case.failure -or $case.error) {
               $text = if ($case.failure) { $case.failure.'#text' } else { $case.error.'#text' }
-              $why = (($text -split "`n") | Where-Object { $_ -match 'panicked|assertion' } | Select-Object -First 1)
+              $why = ((($text -split "`n") | Select-Object -Skip 1 -First 3) -join ' / ')
               "$($case.classname)::$($case.name) -- $why"
             }
           }
@@ -206,8 +206,7 @@ jobs:
               if bad is None:
                   bad = case.find('error')
               if bad is not None:
-                  why = next((line for line in (bad.text or '').splitlines()
-                              if 'panicked' in line or 'assertion' in line), '')
+                  why = ' / '.join((bad.text or '').splitlines()[1:4])
                   failed.append(f"{case.get('classname')}::{case.get('name')} -- {why}")
           if failed:
               joined = '%0A'.join(line.replace('%', '%25').replace('\r', '') for line in failed)
