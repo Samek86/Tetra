@@ -659,7 +659,7 @@ fn admin_programs_line_offers_a_fix_while_the_setting_is_on(cx: &mut TestAppCont
                         st.open_folders_in_arke = on;
                     },
                     cx,
-                )
+                );
             });
         });
         cx.run_until_parked();
