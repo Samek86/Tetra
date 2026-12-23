@@ -726,8 +726,16 @@ fn the_whats_new_star_line_only_opens_github(cx: &mut TestAppContext) {
         wait_until(cx, &pane, "tab folder", loaded(r"C:\o"));
     }
     let before = settings(cx);
+    let recent = cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx)
+            .read(cx)
+            .state
+            .get()
+            .recent
+            .clone()
+    });
     assert_eq!(
-        before.recent,
+        recent,
         [std::path::PathBuf::from(r"C:\o")],
         "the open folder is recent once it has arrived"
     );
