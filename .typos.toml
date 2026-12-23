@@ -56,6 +56,12 @@ SEGMEN = "SEGMEN"
 # The 8.3 short name a folder is reported by (PROJEC~1)
 PROJEC = "PROJEC"
 
+# Words quoted verbatim in pito-codecs' NOTICE (THIRD_PARTY_NOTICES.md): the PNG Paeth
+# filter, ChromeOS's cros-codecs, and a warranty clause spelled so upstream
+Paeth = "Paeth"
+cros = "cros"
+MERCHANTIBILITY = "MERCHANTIBILITY"
+
 [default.extend-identifiers]
 # "PNGs" is split as PN + Gs
 PNGs = "PNGs"

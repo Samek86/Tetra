@@ -771,7 +771,7 @@ fn partial_path(dest: &Path) -> PathBuf {
         let name = if n == 0 {
             format!("{stem}.tetra-partial.mp4")
         } else {
-            format!("{stem}.tetra-partial ({n}).mp4")
+            format!("{stem}.tetra-partial-{n}.mp4")
         };
         let candidate = dir.join(name);
         if !candidate.exists() {
@@ -799,12 +799,12 @@ fn export_scaled_mp4(
     let (_shown_w, shown_h) = info.shown_size();
     let height = (u64::from(shown_h) * u64::from(opts.scale_percent) / 100).max(2);
     let height = u32::try_from(height & !1)
-        .map_err(|_err| Error::Invalid(format!("a scaled height of {height}")))?;
+        .map_err(|_err| Error::Invalid(format!("scaled-height:{height}")))?;
     let mut video = decode_video(path, 0.0, Some(height), &prefs)?;
     let (width, height) = (video.width, video.height);
     if width == 0 || height == 0 || width % 2 == 1 || height % 2 == 1 {
         return Err(Error::Invalid(format!(
-            "a scaled picture of {width}x{height}"
+            "scaled-picture:{width}x{height}"
         )));
     }
     let fps = info.fps;
@@ -837,7 +837,7 @@ fn export_scaled_mp4(
                 Ok(Some(VideoFrame::Cpu(frame)))
             }
             Some(Ok(frame)) => Err(Error::Unsupported(format!(
-                "scaled frames of {:?} {}x{}",
+                "scaled-frames:{:?}:{}x{}",
                 frame.format, frame.width, frame.height
             ))),
             Some(Err(err)) => Err(err),
