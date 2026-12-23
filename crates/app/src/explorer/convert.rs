@@ -803,9 +803,7 @@ fn export_scaled_mp4(
     let mut video = decode_video(path, 0.0, Some(height), &prefs)?;
     let (width, height) = (video.width, video.height);
     if width == 0 || height == 0 || width % 2 == 1 || height % 2 == 1 {
-        return Err(Error::Invalid(format!(
-            "scaled-picture:{width}x{height}"
-        )));
+        return Err(Error::Invalid(format!("scaled-picture:{width}x{height}")));
     }
     let fps = info.fps;
     let frames = (info.duration * f64::from(fps.0) / f64::from(fps.1.max(1))).round();
