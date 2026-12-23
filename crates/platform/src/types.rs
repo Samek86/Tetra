@@ -840,7 +840,25 @@ pub struct OpProgress {
     cancelled_at: std::sync::OnceLock<std::time::Instant>,
 }
 
+/// Work reported for an operation: `done` of `total` (0 while still counting, or when the
+/// reported total can't be believed), counting bytes when `in_bytes`, else the reporter's own
+/// units (shown as a count while nothing is done).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Work {
+    pub done: u64,
+    pub total: u64,
+    pub in_bytes: bool,
+}
+
 impl OpProgress {
+    /// Records the work reported so far ([`Work`]).
+    pub fn set_work(&self, work: Work) {
+        use std::sync::atomic::Ordering;
+        self.work_in_bytes.store(work.in_bytes, Ordering::Relaxed);
+        self.work_total.store(work.total, Ordering::Relaxed);
+        self.work_done.store(work.done, Ordering::Relaxed);
+    }
+
     /// When the operation was cancelled through [`Self::request_cancel`], if it was.
     pub fn cancelled_at(&self) -> Option<std::time::Instant> {
         self.cancelled_at.get().copied()
