@@ -792,7 +792,7 @@ fn warm_up(
         Err(flume::RecvTimeoutError::Timeout) => Vec::new(),
         Err(flume::RecvTimeoutError::Disconnected) => return None,
     };
-    let exe = std::env::current_exe().ok()?;
+    let exe = crate::paths::own_exe().ok()?;
     if menus.is_empty() {
         menus.push(Warmer {
             kind: ".exe".to_owned(),
@@ -1370,7 +1370,7 @@ fn parse_reply(line: &[u8]) -> Option<HostReply> {
 /// The command that starts a host: this exe with [`HOST_ARG`]; in tests the test binary running
 /// only `again::tests::host_child`, a stand-in.
 fn host_command(spare: bool) -> std::io::Result<Command> {
-    let mut command = Command::new(std::env::current_exe()?);
+    let mut command = Command::new(crate::paths::own_exe()?);
     if cfg!(test) {
         command
             .args([

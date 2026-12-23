@@ -4,6 +4,7 @@
 
 pub(crate) mod dialog_jump;
 pub(crate) mod excel;
+pub(crate) mod exe_follow;
 pub(crate) mod folder_com;
 pub(crate) mod folder_continue;
 pub(crate) mod folder_handler;
@@ -198,7 +199,7 @@ fn set_shortcut(path: &std::path::Path, on: bool, args: &str) -> Result<(), Shel
     if !on {
         return Ok(remove_shortcut(path)?);
     }
-    let exe = std::env::current_exe()?;
+    let exe = crate::paths::own_exe()?;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }

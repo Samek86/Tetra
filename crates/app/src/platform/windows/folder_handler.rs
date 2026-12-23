@@ -64,7 +64,7 @@ impl Handler {
             log::info!("folder handler: disabled by the environment");
             return None;
         }
-        let exe = std::env::current_exe().ok()?;
+        let exe = crate::paths::own_exe().ok()?;
         let dir = settings_dir()?;
         Some(
             Self::new(
@@ -174,6 +174,19 @@ impl Handler {
         }
     }
 
+    /// Tetra quits for good ([`give_back_on_quit`]): when folders open in this exe, File Explorer
+    /// opens them again, by the same restore as turning the setting off; the setting stays on, so
+    /// the next start registers again. Another copy's registration stays.
+    fn give_back(&self) {
+        if !folder_handler::handled_by(&*self.registry, &self.exe) {
+            return;
+        }
+        log::info!(
+            "folder handler: Tetra quits, File Explorer opens folders until it starts again"
+        );
+        self.restore();
+    }
+
     /// Puts the registry back and removes the backup.
     pub(crate) fn restore(&self) -> bool {
         let Some(_lock) = self.locked() else {
@@ -217,36 +230,53 @@ fn allowed_here(is_set: impl Fn(&str) -> bool) -> bool {
     !is_set("ARKE_TAKEOVER_TEST_ROOT") && !is_set("ARKE_NO_FOLDER_HANDLER")
 }
 
+/// What the folder handler's thread is asked to do.
+pub(crate) enum Wish {
+    /// The setting changed (or loaded): open folders in Tetra, and Win+E too.
+    Setting(bool, bool),
+    /// The exe is at this path now: it was renamed or moved while Tetra runs (`exe_follow.rs`).
+    Moved(PathBuf),
+    /// Tetra is quitting for good: folders go back to File Explorer, the setting stays as it is
+    /// ([`give_back_on_quit`]). Answered once done; nothing is registered after it in this run.
+    GiveBack(flume::Sender<()>),
+}
+
+/// Where the folder handler's thread takes its wishes ([`Wish`]); kept by the resident Tetra.
+#[derive(Clone)]
+pub(crate) struct Wishes(flume::Sender<Wish>);
+
+impl Wishes {
+    /// The exe is at `exe` now.
+    pub(crate) fn moved(&self, exe: PathBuf) {
+        let _ = self.0.send(Wish::Moved(exe));
+    }
+
+    /// Gives folders back to File Explorer and waits until that is done, or the thread is gone.
+    pub(crate) fn give_back(&self) {
+        let (done, finished) = flume::bounded(1);
+        if self.0.send(Wish::GiveBack(done)).is_ok() {
+            let _ = finished.recv();
+        }
+    }
+}
+
+impl gpui::Global for Wishes {}
+
 /// Follows the setting for the rest of the run. The registry work happens on its own thread; only
-/// the latest wish counts. At startup with the setting on, the registration is verified and
-/// repaired (an exe that moved, an older Tetra's registration migrated), with it off a
-/// leftover registration is undone.
-pub(crate) fn follow_setting(store: &Entity<SettingsStore>, handler: Handler, cx: &mut App) {
-    let (tx, rx) = flume::unbounded::<(bool, bool)>();
+/// the latest setting counts. At startup with the setting on, the registration is verified and
+/// repaired (an exe that moved, an older Tetra's registration migrated), with it off a leftover
+/// registration is undone. Returns where the rest of the wishes go.
+pub(crate) fn follow_setting(
+    store: &Entity<SettingsStore>,
+    handler: Handler,
+    cx: &mut App,
+) -> Wishes {
+    let (tx, rx) = flume::unbounded::<Wish>();
     let (status_tx, status_rx) = flume::unbounded::<Status>();
     cx.set_global(State {
         status: Status::default(),
     });
-    let handler = Arc::new(handler);
-    crate::platform::spawn_thread("folder-handler", move || {
-        // What the last sync made of the setting; `None` before the first, at startup.
-        let mut last: Option<bool> = None;
-        while let Ok(mut wanted) = rx.recv() {
-            while let Ok(newer) = rx.try_recv() {
-                wanted = newer;
-            }
-            let synced = handler.sync(wanted.0, wanted.1);
-            let _ = status_tx.send(Status { failed: !synced });
-            // The per-user registration first; then, on a thread of its own as it may wait for
-            // an approval prompt, the machine-wide class.
-            if let Some(job) = machine_class::job_after(last, wanted.0)
-                && let Some(jobs) = &handler.machine_jobs
-            {
-                let _ = jobs.send(job);
-            }
-            last = Some(wanted.0);
-        }
-    });
+    crate::platform::spawn_thread("folder-handler", move || run(handler, &rx, &status_tx));
     cx.spawn(async move |cx| {
         while let Ok(status) = status_rx.recv_async().await {
             cx.update(|cx| {
@@ -257,25 +287,79 @@ pub(crate) fn follow_setting(store: &Entity<SettingsStore>, handler: Handler, cx
         }
     })
     .detach();
+    let wishes = Wishes(tx.clone());
     let mut applied: Option<(bool, bool)> = None;
     let mut follow = move |store: &SettingsStore| {
         // Before settings load the values are defaults.
         if !store.loaded {
             return;
         }
-        // Not registered while Arke doesn't stay in the background to answer, whatever the user
+        // Not registered while Tetra doesn't stay in the background to answer, whatever the user
         // chose; the choice is kept and registers again when it is back on (#2233).
         let wanted = (
             store.settings.folders_open_in_arke(),
             store.settings.win_e_opens_arke,
         );
         if applied.replace(wanted) != Some(wanted) {
-            let _ = tx.send(wanted);
+            let _ = tx.send(Wish::Setting(wanted.0, wanted.1));
         }
     };
     follow(store.read(cx));
     cx.observe(store, move |store, cx| follow(store.read(cx)))
         .detach();
+    wishes
+}
+
+/// The folder handler's thread: does each wish in turn until Tetra gives folders back or quits.
+/// Of the wishes waiting together, a move comes first (so the registration names the new path),
+/// then the latest setting, then the give-back. Each sync reports whether it failed, for Settings.
+fn run(mut handler: Handler, rx: &flume::Receiver<Wish>, status_tx: &flume::Sender<Status>) {
+    // What the last sync made of the setting; `None` before the first, at startup.
+    let mut last: Option<(bool, bool)> = None;
+    while let Ok(first) = rx.recv() {
+        let mut setting = None;
+        let mut moved = None;
+        let mut give_back = None;
+        for wish in std::iter::once(first).chain(rx.try_iter()) {
+            match wish {
+                Wish::Setting(on, win_e) => setting = Some((on, win_e)),
+                Wish::Moved(exe) => moved = Some(exe),
+                Wish::GiveBack(done) => give_back = Some(done),
+            }
+        }
+        let was_moved = moved.is_some();
+        if let Some(exe) = moved {
+            log::info!(
+                "folder handler: the exe moved to {}, registering it there",
+                exe.display()
+            );
+            handler.exe = exe;
+        }
+        // No setting waiting: the one in force, so a move re-registers that path.
+        let setting = setting.or_else(|| last.filter(|_| was_moved));
+        if let Some(wanted) = setting {
+            let synced = handler.sync(wanted.0, wanted.1);
+            let _ = status_tx.send(Status { failed: !synced });
+            // The per-user registration first; then, on a thread of its own as it may wait for
+            // an approval prompt, the machine-wide class. After a move it is only looked at:
+            // writing it anew needs administrator approval, which a move doesn't ask for, and
+            // Settings offers "Fix" when it misses this exe. Built only when a job is sent
+            // (`or_else`: `or` would build the `Check` even when `job_after` already has one).
+            let job = machine_class::job_after(last.map(|(on, _)| on), wanted.0)
+                .or_else(|| (was_moved && wanted.0).then_some(machine_class::Job::Check));
+            if let Some(job) = job
+                && let Some(jobs) = &handler.machine_jobs
+            {
+                let _ = jobs.send(job);
+            }
+            last = Some(wanted);
+        }
+        if let Some(done) = give_back {
+            handler.give_back();
+            let _ = done.send(());
+            return;
+        }
+    }
 }
 
 /// Keeps the registration in step with the setting ([`follow_setting`]) in every Tetra that
@@ -284,27 +368,86 @@ pub(crate) fn follow_setting(store: &Entity<SettingsStore>, handler: Handler, cx
 pub(crate) fn follow_registration(store: &Entity<SettingsStore>, resident: bool, cx: &mut App) {
     if crate::paths::is_portable() {
         log::info!("portable: no folder handler registration");
+        // What another run of Tetra registered may name an exe that is gone, or this one from
+        // before it became portable: nothing else would ever undo it, and a portable copy can't
+        // even turn the setting off. Off the UI thread: a few registry reads, and the restore
+        // when there is something.
+        if allowed_here(|name| std::env::var_os(name).is_some())
+            && let (Ok(exe), Some(roaming)) =
+                (crate::paths::own_exe(), crate::paths::roaming_root())
+        {
+            crate::platform::spawn_thread("folder-handler-leftover", move || {
+                let exists = |path: &Path| path.exists();
+                clean_leftover(
+                    Arc::new(super::registry::UserRegistry),
+                    &roaming.join(crate::paths::APP_DIR),
+                    exe,
+                    &exists,
+                );
+            });
+        }
         return;
     }
     let Some(handler) = Handler::real() else {
         return;
     };
-    // Only the resident Arke asks for approval to register the class machine-wide: one prompt
-    // for one change, whichever window it was made in.
-    let handler = if resident {
-        let machine = Arc::new(machine_class::SystemMachine::new(handler.exe.clone()));
-        let jobs = machine_class::start(machine, cx);
-        handler.with_machine_jobs(jobs)
-    } else {
-        handler
-    };
-    follow_setting(store, handler, cx);
+    if !resident {
+        follow_setting(store, handler, cx);
+        return;
+    }
+    // Only the resident Tetra asks for approval to register the class machine-wide: one prompt
+    // for one change, whichever window it was made in. `this_exe` reads the exe each time, so a
+    // move the resident follows is what the check looks at.
+    let machine = Arc::new(machine_class::SystemMachine::this_exe());
+    let jobs = machine_class::start(machine, cx);
+    let exe = handler.exe.clone();
+    let handler = handler.with_machine_jobs(jobs);
+    let wishes = follow_setting(store, handler, cx);
+    // The resident Tetra runs on for days: when its exe is renamed or moved meanwhile, the
+    // registration follows it, and a copy that wasn't installed gives folders back when it quits.
+    let follows = wishes.clone();
+    super::exe_follow::follow(
+        Arc::new(arke_core::fs::RealFs),
+        Arc::new(super::exe_follow::OwnImage),
+        exe,
+        move |moved| follows.moved(moved.to_path_buf()),
+    );
+    cx.set_global(wishes);
+}
+
+/// Whether a copy of Tetra gives folders back to File Explorer when it quits ([`give_back_on_quit`]):
+/// one that wasn't installed (an exe run from where it was downloaded or copied to), which may be
+/// moved or deleted while it isn't running, and then no folder would open. Not when an update
+/// restarts it, as it comes straight back. An installed copy (the installer's, winget's, Scoop's)
+/// stays where it is and keeps folders while it isn't running.
+pub(crate) fn gives_back_on_quit(
+    installed: bool,
+    reason: Option<crate::update_quiet::QuitReason>,
+) -> bool {
+    !installed && reason != Some(crate::update_quiet::QuitReason::Update)
+}
+
+/// Tetra is quitting (`lib.rs`, before an update goes in): a copy that wasn't installed hands folders
+/// back to File Explorer ([`gives_back_on_quit`]), by the same restore as turning the setting off,
+/// which stays on, so the next start registers again. Only the resident Tetra (others never
+/// registered [`Wishes`]); after the registry work that was asked for before, on its thread, and
+/// waited for, as the process ends right after. A crash skips it: folders stay Tetra's. An update
+/// restart does not give them back.
+pub(crate) fn give_back_on_quit(reason: Option<crate::update_quiet::QuitReason>, cx: &App) {
+    let installed =
+        crate::update::installed_by_setup() || crate::update::package_manager().is_some();
+    if !gives_back_on_quit(installed, reason) {
+        return;
+    }
+    if let Some(wishes) = cx.try_global::<Wishes>() {
+        wishes.give_back();
+    }
 }
 
 /// Who the registry says handles folders and Win+E now, and whether Windows sends Win+E straight
 /// to File Explorer, one line each (read only, for a bug report). Reads the registry.
 pub(crate) fn describe() -> Vec<String> {
-    let Ok(exe) = std::env::current_exe() else {
+    let Ok(exe) = crate::paths::own_exe() else {
         return Vec::new();
     };
     let mut lines = folder_handler::describe(&super::registry::UserRegistry, &exe);
@@ -328,7 +471,7 @@ pub(crate) fn restore_cli() -> bool {
     if !allowed_here(|name| std::env::var_os(name).is_some()) {
         return false;
     }
-    let (Ok(exe), Some(roaming)) = (std::env::current_exe(), crate::paths::roaming_root()) else {
+    let (Ok(exe), Some(roaming)) = (crate::paths::own_exe(), crate::paths::roaming_root()) else {
         return false;
     };
     restore_from(
@@ -336,6 +479,31 @@ pub(crate) fn restore_cli() -> bool {
         &roaming.join(crate::paths::APP_DIR),
         exe,
     )
+}
+
+/// A portable copy at `exe` starts ([`follow_registration`]): when the per-user registration names
+/// a Tetra exe that is gone, or this one ([`folder_handler::leftover_exe`]), File Explorer opens
+/// folders again, the way `--restore-explorer` does it: by the backup and settings of the copy
+/// that registered (`dir`, `%APPDATA%\Tetra`, where a copy that isn't portable keeps them), which
+/// turns that setting off, and with only Tetra's own values removed, never another program's.
+/// Nothing is registered. Returns whether it restored. The log names the exe's file only.
+fn clean_leftover(
+    registry: Arc<dyn Registry>,
+    dir: &Path,
+    exe: PathBuf,
+    exists: &dyn Fn(&Path) -> bool,
+) -> bool {
+    let Some(left) = folder_handler::leftover_exe(&*registry, &exe, exists) else {
+        return false;
+    };
+    log::warn!(
+        "portable: folders are registered to {} ({}), which a portable copy never registers: \
+         File Explorer opens them again",
+        left.file_name()
+            .map_or_default(|name| name.to_string_lossy().into_owned()),
+        if exists(&left) { "this exe" } else { "gone" }
+    );
+    restore_from(registry, dir, exe)
 }
 
 /// Undoes the registration by the backup in the settings folder `dir`, and only when that worked
@@ -405,6 +573,7 @@ mod tests {
 
     const DIR_SHELL: &str = r"Software\Classes\Directory\shell";
     const DIR_CMD: &str = r"Software\Classes\Directory\shell\Tetra\command";
+    const DRIVE_CMD: &str = r"Software\Classes\Drive\shell\Tetra\command";
     const COM_SERVER: &str =
         r"Software\Classes\CLSID\{B7E4A1C2-9D30-4F58-8A16-3C5E7D90B214}\LocalServer32";
 
@@ -452,6 +621,63 @@ mod tests {
             "{saved}"
         );
         assert!(!saved.contains(r#""open_folders_in_arke":true"#), "{saved}");
+    }
+
+    /// A portable copy starting where another run registered an exe that is gone (run from the
+    /// Desktop, then moved next to its data folder): File Explorer opens folders again by that
+    /// run's backup, its setting goes off, and another program's value stays. A registration of
+    /// another copy that is still there is left alone, and nothing is registered either way.
+    #[test]
+    fn a_portable_copy_undoes_a_registration_left_for_an_exe_that_is_gone() {
+        let gone = Path::new(r"C:\Users\me\Desktop\tetra.exe");
+        let portable = PathBuf::from(r"D:\Tetra\tetra.exe");
+        let exists = |path: &Path| path != gone;
+        let reg = Arc::new(MemoryRegistry::default());
+        reg.put(DIR_SHELL, "", "open");
+        reg.put(r"Software\Classes\Folder\shell\other\command", "", "x");
+        let before = reg.snapshot();
+        let tmp = tempfile::tempdir().unwrap();
+        let settings = tmp.path().join("settings.json");
+        std::fs::write(&settings, r#"{"open_folders_in_arke":true}"#).unwrap();
+        let backup = FileBackup(tmp.path().join(folder_handler::BACKUP_FILE));
+        folder_handler::apply(&*reg, &backup, gone).unwrap();
+
+        assert!(clean_leftover(
+            Arc::clone(&reg) as Arc<dyn Registry>,
+            tmp.path(),
+            portable.clone(),
+            &exists,
+        ));
+        assert_eq!(reg.snapshot(), before);
+        assert!(backup.load().unwrap().is_none());
+        let saved = std::fs::read_to_string(&settings).unwrap();
+        assert!(
+            !saved.contains(r#""open_folders_in_arke": true"#),
+            "{saved}"
+        );
+        assert!(!saved.contains(r#""open_folders_in_arke":true"#), "{saved}");
+
+        // Nothing left: nothing done, nothing written.
+        let writes = reg.writes();
+        assert!(!clean_leftover(
+            Arc::clone(&reg) as Arc<dyn Registry>,
+            tmp.path(),
+            portable.clone(),
+            &exists,
+        ));
+        assert_eq!(reg.writes(), writes);
+
+        // An installed copy that is still there keeps folders.
+        let installed = Path::new(r"C:\Program Files\Tetra\tetra.exe");
+        folder_handler::apply(&*reg, &backup, installed).unwrap();
+        let registered = reg.snapshot();
+        assert!(!clean_leftover(
+            Arc::clone(&reg) as Arc<dyn Registry>,
+            tmp.path(),
+            portable,
+            &exists,
+        ));
+        assert_eq!(reg.snapshot(), registered);
     }
 
     #[gpui::test]
@@ -660,6 +886,182 @@ mod tests {
         std::thread::sleep(Duration::from_millis(50));
         cx.run_until_parked();
         assert!(received.try_recv().is_err());
+    }
+
+    /// The setting on at the start, for `exe` over `reg` and `backup`; the wishes and the store.
+    /// `keep_running` too: the registration follows `folders_open_in_arke`, which is both.
+    fn start_on(
+        cx: &mut TestAppContext,
+        reg: &Arc<MemoryRegistry>,
+        backup: &Arc<MemoryBackup>,
+        exe: &str,
+    ) -> (Wishes, Entity<SettingsStore>) {
+        cx.update(|cx| {
+            let store = SettingsStore::global(cx);
+            store.update(cx, |s, cx| {
+                s.update(
+                    |st| {
+                        st.keep_running = true;
+                        st.open_folders_in_arke = true;
+                    },
+                    cx,
+                );
+                s.mark_loaded(cx);
+            });
+            let wishes = follow_setting(
+                &store,
+                Handler::new(
+                    Arc::clone(reg) as Arc<dyn Registry>,
+                    Arc::clone(backup) as Arc<dyn BackupStore>,
+                    PathBuf::from(exe),
+                ),
+                cx,
+            );
+            (wishes, store)
+        })
+    }
+
+    /// The exe renamed or moved while Tetra runs (`exe_follow.rs`): the folder verbs name the new
+    /// path at once, and turning the setting off afterwards still leaves exactly what was there
+    /// before. The machine-wide class is only looked at again, for the new exe.
+    #[gpui::test]
+    fn a_moved_exe_is_registered_again_while_tetra_runs(cx: &mut TestAppContext) {
+        use machine_class::Job;
+        cx.executor().allow_parking();
+        let reg = Arc::new(MemoryRegistry::default());
+        let backup = Arc::new(MemoryBackup::default());
+        reg.put(DIR_SHELL, "", "open");
+        let before = reg.snapshot();
+        let (jobs, received) = flume::unbounded::<Job>();
+        let (wishes, store) = cx.update(|cx| {
+            let store = SettingsStore::global(cx);
+            store.update(cx, |s, cx| {
+                s.update(
+                    |st| {
+                        st.keep_running = true;
+                        st.open_folders_in_arke = true;
+                    },
+                    cx,
+                );
+                s.mark_loaded(cx);
+            });
+            let wishes = follow_setting(
+                &store,
+                Handler::new(
+                    Arc::clone(&reg) as Arc<dyn Registry>,
+                    Arc::clone(&backup) as Arc<dyn BackupStore>,
+                    PathBuf::from(r"C:\Users\me\Desktop\tetra.exe"),
+                )
+                .with_machine_jobs(jobs),
+                cx,
+            );
+            (wishes, store)
+        });
+        wait_for(cx, "registered", || {
+            reg.text(DIR_CMD, "")
+                .is_some_and(|t| t.contains(r"C:\Users\me\Desktop\tetra.exe"))
+        });
+        assert_eq!(
+            received.recv_timeout(Duration::from_secs(5)).ok(),
+            Some(Job::Check),
+            "startup only looks at the machine-wide class"
+        );
+
+        wishes.moved(PathBuf::from(r"C:\Users\me\Tools\tetra-0.14.2.exe"));
+        let moved = r"C:\Users\me\Tools\tetra-0.14.2.exe";
+        wait_for(cx, "registered at the new path", || {
+            [DIR_CMD, DRIVE_CMD]
+                .iter()
+                .all(|key| reg.text(key, "").is_some_and(|t| t.contains(moved)))
+        });
+        assert_eq!(
+            received.recv_timeout(Duration::from_secs(5)).ok(),
+            Some(Job::Check),
+            "a move only looks again, at the new exe"
+        );
+
+        cx.update(|cx| {
+            store.update(cx, |s, cx| {
+                s.update(|st| st.open_folders_in_arke = false, cx);
+            });
+        });
+        wait_for(cx, "restored", || backup.load().unwrap().is_none());
+        assert_eq!(
+            reg.snapshot(),
+            before,
+            "the old path wasn't kept as the original"
+        );
+    }
+
+    /// A copy that wasn't installed quits: folders go back to File Explorer, the setting stays
+    /// on, and the next start registers again.
+    #[gpui::test]
+    fn quitting_gives_folders_back_and_the_next_start_takes_them_again(cx: &mut TestAppContext) {
+        cx.executor().allow_parking();
+        const EXE: &str = r"C:\Users\me\Desktop\tetra.exe";
+        let reg = Arc::new(MemoryRegistry::default());
+        let backup = Arc::new(MemoryBackup::default());
+        reg.put(DIR_SHELL, "", "open");
+        let before = reg.snapshot();
+        let (wishes, store) = start_on(cx, &reg, &backup, EXE);
+        wait_for(cx, "registered", || {
+            reg.text(DIR_CMD, "").is_some_and(|t| t.contains(EXE))
+        });
+
+        wishes.give_back();
+        assert_eq!(reg.snapshot(), before, "File Explorer opens folders again");
+        assert!(backup.load().unwrap().is_none());
+        assert!(
+            cx.update(|cx| store.read(cx).settings.open_folders_in_arke),
+            "the setting stays on"
+        );
+
+        // The next start, with the setting on, registers again.
+        let _next = start_on(cx, &reg, &backup, EXE);
+        wait_for(cx, "registered again", || {
+            reg.text(DIR_CMD, "").is_some_and(|t| t.contains(EXE))
+        });
+    }
+
+    /// Quitting gives back only what is this exe's: another copy's registration stays.
+    #[test]
+    fn quitting_leaves_another_copys_registration() {
+        let reg = Arc::new(MemoryRegistry::default());
+        let backup = Arc::new(MemoryBackup::default());
+        folder_handler::apply(
+            &*reg,
+            &*backup,
+            Path::new(r"C:\Program Files\Tetra\tetra.exe"),
+        )
+        .unwrap();
+        let registered = reg.snapshot();
+        Handler::new(
+            Arc::clone(&reg) as Arc<dyn Registry>,
+            Arc::clone(&backup) as Arc<dyn BackupStore>,
+            PathBuf::from(r"C:\Users\me\Desktop\tetra.exe"),
+        )
+        .give_back();
+        assert_eq!(reg.snapshot(), registered);
+        assert!(backup.load().unwrap().is_some());
+    }
+
+    /// Only a copy that wasn't installed gives folders back, and not when an update restarts it.
+    #[test]
+    fn only_a_copy_that_was_not_installed_gives_folders_back() {
+        use crate::update_quiet::QuitReason;
+        for reason in [
+            Some(QuitReason::User),
+            Some(QuitReason::Other),
+            Some(QuitReason::Update),
+            None,
+        ] {
+            assert!(!gives_back_on_quit(true, reason), "installed: {reason:?}");
+            assert_eq!(
+                gives_back_on_quit(false, reason),
+                reason != Some(QuitReason::Update),
+                "{reason:?}"
+            );
+        }
     }
 
     #[gpui::test]

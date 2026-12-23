@@ -1883,6 +1883,11 @@ const NOT_DRAWN: &[(&str, &str)] = &[
         "a quit waiting for file operations; nothing draws from it",
     ),
     (
+        "platform/windows/folder_handler.rs Wishes",
+        "where the folder handler's thread takes a moved exe and the give-back on quit; never \
+         drawn",
+    ),
+    (
         "explorer/top_bar.rs AdminAlone",
         "set before the first window opens, if at all, and never changed",
     ),

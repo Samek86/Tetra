@@ -845,8 +845,13 @@ pub struct OpProgress {
 /// units (shown as a count while nothing is done).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Work {
+    /// How much of the operation is done.
     pub done: u64,
+    /// How much there is in all. `0` while still counting, or when the reported total can't be
+    /// believed.
     pub total: u64,
+    /// Whether [`Self::done`] and [`Self::total`] count bytes. Otherwise they are the reporter's
+    /// own units, shown as a count while nothing is done.
     pub in_bytes: bool,
 }
 
