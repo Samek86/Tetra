@@ -324,7 +324,11 @@ impl SessionState {
                 );
             }
             for tab in &mut session.tabs {
-                cap(&mut tab.panes, RESTORED_PANES_MAX, "panes in a restored tab");
+                cap(
+                    &mut tab.panes,
+                    RESTORED_PANES_MAX,
+                    "panes in a restored tab",
+                );
                 tab.active_pane = tab.active_pane.min(tab.panes.len().saturating_sub(1));
                 cap(
                     &mut tab.views,
