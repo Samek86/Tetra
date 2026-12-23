@@ -1,6 +1,6 @@
 //! The favorites tiles left the sidebar. Folders the user pins live on the bookmarks bar.
 
-use gpui::{Modifiers, point, px};
+use gpui::{Bounds, Modifiers, Pixels, point, px};
 
 use super::tab_drag::{move_to, release_at, start_row_drag};
 use super::*;
@@ -17,6 +17,12 @@ fn change(cx: &mut VisualTestContext, f: impl FnOnce(&mut Settings) + 'static) {
 
 fn current(cx: &mut VisualTestContext) -> Settings {
     cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.clone())
+}
+
+fn bounds(cx: &mut VisualTestContext, selector: &str) -> Bounds<Pixels> {
+    let id: &'static str = Box::leak(selector.to_owned().into_boxed_str());
+    cx.debug_bounds(id)
+        .unwrap_or_else(|| panic!("{selector} is drawn"))
 }
 
 fn drawn(cx: &mut VisualTestContext, selector: &str) -> bool {
