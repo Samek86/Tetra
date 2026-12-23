@@ -4260,6 +4260,10 @@ impl Explorer {
             self.reload(cx);
             // Nor does the other pane on this folder hear of it: the window has it relist.
             cx.emit(super::ExplorerEvent::RemoteChanged(folder));
+        } else if follow.merged_gone && here && matches!(result, Ok(OpOutcome::Done)) {
+            // The folder merged into another is gone from this list; its watcher's
+            // notice can be coalesced with the rename that asked, so list again.
+            self.reload(cx);
         } else if follow.dest.is_some() && here && matches!(result, Ok(OpOutcome::Done)) {
             self.expect_change_notice(cx);
         }
