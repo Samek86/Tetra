@@ -19,6 +19,23 @@ fn click(cx: &mut VisualTestContext, at: Point<Pixels>) {
     refresh(cx);
 }
 
+fn invited(cx: &mut VisualTestContext) -> bool {
+    drawn(cx, "tile-add-favorite") || drawn(cx, "tiles-invite")
+}
+
+fn pick_up(cx: &mut VisualTestContext, cell: Bounds<Pixels>) {
+    cx.simulate_mouse_down(cell.center(), MouseButton::Left, Modifiers::none());
+    for nudge in [6., 8.] {
+        cx.simulate_mouse_move(
+            cell.center() + point(px(nudge), px(4.)),
+            Some(MouseButton::Left),
+            Modifiers::none(),
+        );
+        refresh(cx);
+    }
+    cx.update(|_, cx| assert!(cx.has_active_drag()));
+}
+
 fn near(a: Pixels, b: Pixels) -> bool {
     (a - b).abs() < px(1.5)
 }

@@ -2946,3 +2946,14 @@ fn the_page_of_a_folder_that_cant_be_opened_has_the_keyboard(cx: &mut TestAppCon
         "back on the list: {on:?}"
     );
 }
+
+/// What a screen reader reads as focused, whole.
+fn focused_node(cx: &mut VisualTestContext) -> Value {
+    let t = tree(cx);
+    let key = t["active_descendant_focus"]
+        .as_str()
+        .or_else(|| t["gpui_focus"].as_str())
+        .expect("something has the focus")
+        .to_owned();
+    t["nodes"][key].clone()
+}
