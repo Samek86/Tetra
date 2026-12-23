@@ -158,8 +158,10 @@ fn disk_numbers(volume: &Handle) -> Option<Vec<u32>> {
     let count = written.min(count);
     // SAFETY: the extents start `header` bytes in (an extent's alignment, as the buffer's start)
     // and `count` of them fit in the buffer, as sized above; the driver wrote them.
-    let extents =
-        unsafe { std::slice::from_raw_parts(base.add(header).cast::<DISK_EXTENT>(), count) };
+    // SAFETY: as above.
+    let first = unsafe { base.add(header) }.cast::<DISK_EXTENT>();
+    // SAFETY: as above.
+    let extents = unsafe { std::slice::from_raw_parts(first, count) };
     Some(distinct_disks(extents))
 }
 
