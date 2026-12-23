@@ -650,18 +650,17 @@ fn admin_programs_line_offers_a_fix_while_the_setting_is_on(cx: &mut TestAppCont
 
     let turn = |cx: &mut VisualTestContext, on: bool| {
         cx.update(|_, cx| {
-            SettingsStore::global(cx)
-                .update(cx, |s, cx| {
-                    s.update(
-                        |st| {
-                            // Tetra's default is not to keep running; the line
-                            // follows the registration, which needs both (#2233).
-                            st.keep_running = true;
-                            st.open_folders_in_arke = on;
-                        },
-                        cx,
-                    )
-                });
+            SettingsStore::global(cx).update(cx, |s, cx| {
+                s.update(
+                    |st| {
+                        // Tetra's default is not to keep running; the line
+                        // follows the registration, which needs both (#2233).
+                        st.keep_running = true;
+                        st.open_folders_in_arke = on;
+                    },
+                    cx,
+                )
+            });
         });
         cx.run_until_parked();
     };
