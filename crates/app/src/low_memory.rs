@@ -2,10 +2,10 @@
 //!
 //! [`watch`] (called once at startup) listens through `arke_platform::memory` and, each time the
 //! system runs short of memory, runs every subscriber on the UI thread. The first subscriber is
-//! `droppable::drop_all`. Anything else that can give memory back when asked (a window's swap
-//! chain, say) joins with [`subscribe`] and is called the same way: once per time memory ran short,
-//! and again only after memory was plentiful in between, so a subscriber need not guard against
-//! being called in a storm.
+//! `droppable::drop_all`, the second [`release_minimized_surfaces`]. Anything else that can give
+//! memory back when asked joins with [`subscribe`] and is called the same way: once per time
+//! memory ran short, and again only after memory was plentiful in between, so a subscriber need
+//! not guard against being called in a storm.
 //!
 //! A subscriber should free what it can rebuild and return quickly: the UI thread is waiting.
 

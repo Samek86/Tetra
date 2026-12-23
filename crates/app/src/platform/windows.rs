@@ -677,6 +677,12 @@ pub(crate) fn release_minimized_surface(window: WindowRef) -> bool {
     gpui_windows::release_minimized_surface(window.raw())
 }
 
+/// Memory is short: `window`, if minimized, gives back what its swap chain holds, and makes it
+/// again when restored. Whether it gave it back now. UI thread.
+pub(crate) fn release_minimized_surface(window: WindowRef) -> bool {
+    gpui_windows::release_minimized_surface(window.raw())
+}
+
 /// Re-reads the Windows settings the widgets follow: "Animation effects" and "Always show
 /// scrollbars". Tests keep the scrollbars' default (dynamic).
 pub(crate) fn refresh_ui_settings() {
