@@ -49,8 +49,9 @@ pub(crate) use window::*;
 pub(crate) use wrapper::*;
 
 pub use platform::WindowsPlatform;
-// Arke: the adapter windows render with, for textures other processes share (`gpui::SharedTexture`).
-pub use directx_devices::adapter_luid;
+// Arke: the adapter windows render with, for textures other processes share (`gpui::SharedTexture`),
+// and a way to wait for the devices made ahead, no longer than the first window does.
+pub use directx_devices::{adapter_luid, when_devices_ready};
 // Arke: letting the GPU devices go while no window is needed, and making them again ahead of one
 // (see `platform.rs`).
 pub use platform::{prepare_gpu, release_gpu_when_idle};
@@ -73,6 +74,6 @@ pub use dispatcher::run_tasks_in_nested_loop;
 // the app's cleanup as a window is destroyed.
 pub use window::{COPYDATA_ID, set_copydata_handler, set_destroy_handler};
 // Arke: what the UI thread is busy with, for the app's stall log (see `ui_activity.rs`).
-pub use ui_activity::{UiActivity, UiWork, message_name, ui_activity};
+pub use ui_activity::{UiActivity, UiWork, message_name, ui_activity, wait_for_busy};
 
 pub(crate) use windows::Win32::Foundation::HWND;
