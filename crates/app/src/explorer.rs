@@ -65,6 +65,7 @@ mod markdown_view;
 mod marquee;
 mod navigation;
 mod new_file;
+pub(crate) use navigation::{PlacesTarget, reload_places_of};
 mod op_view;
 pub(crate) mod ops;
 mod packed;
