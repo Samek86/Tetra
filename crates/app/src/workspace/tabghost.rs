@@ -13,7 +13,7 @@ use gpui::{
 use rust_i18n::t;
 
 use super::Workspace;
-use super::sidebar::{folder_or_root, root_icon};
+use super::sidebar::{page_or_root, root_icon};
 use crate::assets::Icon;
 use crate::theme::{self, UiFont as _};
 
@@ -95,6 +95,11 @@ impl Workspace {
             return;
         }
         let title = self.dragged_tab_title(from, cx);
+        let page = self.tabs.get(from).and_then(|tab| {
+            let view = tab.view();
+            self.page_icon(view.entity_id())
+                .or_else(|| view.read(cx).shows_shelf().then_some(Icon::Shelf))
+        });
         let root = self.dragged_tab_root(from, cx);
         let ghost = TabGhost {
             popup: Rc::default(),
@@ -108,7 +113,11 @@ impl Workspace {
                     return None;
                 }
                 crate::popup::pass_mouse_through(window);
-                Some(ghost_chip(title.clone(), root, hint.borrow().clone()))
+                Some(ghost_chip(
+                    title.clone(),
+                    page_or_root(page, root),
+                    hint.borrow().clone(),
+                ))
             })
         };
         SHOWN.with(|s| s.set(true));
@@ -188,9 +197,9 @@ impl Workspace {
     }
 }
 
-/// The dragged tab as drawn beside the pointer: like the drag image inside the window (`root`: the
-/// icon of the drive or server it is on), with what letting go there does under it.
-fn ghost_chip(title: SharedString, root: Option<Icon>, hint: SharedString) -> AnyElement {
+/// The dragged tab as drawn beside the pointer: like the drag image inside the window (`icon`: of
+/// its page, or of the folder, drive or server it is on), with what letting go there does under it.
+fn ghost_chip(title: SharedString, icon: AnyElement, hint: SharedString) -> AnyElement {
     div()
         .flex()
         .flex_col()
@@ -208,7 +217,7 @@ fn ghost_chip(title: SharedString, root: Option<Icon>, hint: SharedString) -> An
                 .gap(theme::s_8())
                 .text_size(theme::fs_14())
                 .text_color(theme::text())
-                .child(folder_or_root(root))
+                .child(icon)
                 .child(title),
         )
         .child(

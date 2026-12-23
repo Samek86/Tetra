@@ -351,6 +351,8 @@ pub(crate) fn pin_flash(path: &Path) -> Option<u32> {
 struct DraggedTab {
     ix: usize,
     title: SharedString,
+    /// The page it shows, if it shows one.
+    page: Option<crate::assets::Icon>,
     /// The icon of the drive or server its active side is on.
     root: Option<crate::assets::Icon>,
 }
@@ -390,7 +392,7 @@ impl Render for DraggedTab {
             .ui_font()
             .text_size(theme::fs_14())
             .text_color(theme::text())
-            .child(sidebar::folder_or_root(self.root))
+            .child(sidebar::page_or_root(self.page, self.root))
             .child(self.title.clone())
             .children(pin)
             .into_any_element()
