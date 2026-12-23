@@ -2996,7 +2996,11 @@ fn one_tab_per_folder_holds_from_home_and_the_go_to_box(cx: &mut TestAppContext)
         assert_eq!(tab_paths(ws, cx), [Some(p(r"C:\a")), Some(p(r"C:\b"))]);
     });
 
-    // The box: the folder in front typed again is no second tab.
+    // The box: the folder in front typed again is no second tab. Tetra's Ctrl+T
+    // opens Home by default, so the box is asked for in settings first.
+    change(cx, |s| {
+        s.new_tab = crate::settings::NewTabAction::GoToFolder;
+    });
     cx.simulate_keystrokes("ctrl-t");
     cx.run_until_parked();
     cx.simulate_input(r"C:\a");

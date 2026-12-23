@@ -4194,10 +4194,10 @@ impl Explorer {
         if follow.deleted.is_some() && !matches!(result, Ok(OpOutcome::Done)) {
             self.awaited.reselect = None;
         }
-        let purge = (!follow.purge.is_empty()).then(|| {
-            let paths = std::mem::take(&mut follow.purge);
-            (paths, OpFollowUp::purge_part(&follow))
-        });
+        // Cloned, not taken: `settle_op` reads `follow.purge` to tell a delete that
+        // only asked (nothing fitted) from one that recycled something.
+        let purge = (!follow.purge.is_empty())
+            .then(|| (follow.purge.clone(), OpFollowUp::purge_part(&follow)));
         // The card goes back to a job still running, if this one was the one it showed.
         let ended = follow.job.and_then(|id| {
             crate::op_center::OpCenter::jobs(cx)
