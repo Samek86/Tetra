@@ -2,7 +2,7 @@
 //! divider, the minimum width, fitting a column to its longest name, saving the widths), drops on
 //! the parent column, the drives at a drive root, and the parent column's live listing.
 
-use gpui::{Modifiers, MouseButton, Pixels, Point, point, px};
+use gpui::{Modifiers, MouseButton, Pixels, Point, ScrollEvent, point, px};
 
 use super::*;
 use crate::prefs::ViewColumn;

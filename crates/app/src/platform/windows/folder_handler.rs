@@ -399,12 +399,14 @@ pub(crate) fn handled_by_this_exe() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use arke_core::folder_handler::{MemoryBackup, MemoryRegistry};
+    use arke_core::folder_handler::{MemoryBackup, MemoryRegistry, RegValue};
     use gpui::TestAppContext;
     use std::time::{Duration, Instant};
 
     const DIR_SHELL: &str = r"Software\Classes\Directory\shell";
     const DIR_CMD: &str = r"Software\Classes\Directory\shell\Tetra\command";
+    const EXPLORE_CMD: &str = r"Software\Classes\Folder\shell\explore\command";
+    const STOCK_DELEGATE: &str = "{11dbb47c-a525-400b-9e80-a54615a090c0}";
     const COM_SERVER: &str =
         r"Software\Classes\CLSID\{B7E4A1C2-9D30-4F58-8A16-3C5E7D90B214}\LocalServer32";
 
