@@ -310,14 +310,14 @@ fn edit_label(command: EditCommand) -> SharedString {
 
 /// The keys that do `command` in a text box, as its row in the edit menu shows them and as a
 /// screen reader is told them.
-const fn edit_keys(command: EditCommand) -> &'static str {
+fn edit_keys(command: EditCommand) -> SharedString {
     match command {
-        EditCommand::Undo => "Ctrl+Z",
-        EditCommand::Cut => "Ctrl+X",
-        EditCommand::Copy => "Ctrl+C",
-        EditCommand::Paste => "Ctrl+V",
-        EditCommand::Delete => "Del",
-        EditCommand::SelectAll => "Ctrl+A",
+        EditCommand::Undo => "Ctrl+Z".into(),
+        EditCommand::Cut => "Ctrl+X".into(),
+        EditCommand::Copy => "Ctrl+C".into(),
+        EditCommand::Paste => "Ctrl+V".into(),
+        EditCommand::Delete => delete_key_label(),
+        EditCommand::SelectAll => "Ctrl+A".into(),
     }
 }
 
@@ -2673,7 +2673,7 @@ impl TextInput {
                     .id(("text-input-menu-item", ix))
                     .debug_selector(move || format!("text-input-menu-{command:?}"))
                     .a11y_menu_item(label.clone(), enabled, false, highlighted)
-                    .aria_keyshortcuts(shortcut.clone())
+                    .aria_keyshortcuts(shortcut)
                     .h(theme::h_ctl_sm() + theme::s_4())
                     .mx(theme::s_4())
                     .px(theme::s_8())
