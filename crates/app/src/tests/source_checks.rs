@@ -1213,6 +1213,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
     ("explorer/dnd/hold.rs NEXT", "id counter; never drawn"),
     ("explorer/menu/archive.rs NEXT", "id counter; never drawn"),
     (
+        "explorer/menu/parts.rs ABSENT",
+        "owners found gone, read only as a menu opens to decide what to draw ahead; the open menu itself is changed by the `Coming` event, which redraws it, and no other view follows it",
+    ),
+    (
         "explorer/menu/windows_menu.rs EVERY_FILE",
         "which packaged commands the classic menu brings, learned from each; never drawn",
     ),
@@ -1879,6 +1883,11 @@ const NOT_DRAWN: &[(&str, &str)] = &[
         "a quit waiting for file operations; nothing draws from it",
     ),
     (
+        "platform/windows/folder_handler.rs Wishes",
+        "where the folder handler's thread takes a moved exe and the give-back on quit; never \
+         drawn",
+    ),
+    (
         "explorer/top_bar.rs AdminAlone",
         "set before the first window opens, if at all, and never changed",
     ),
@@ -2350,6 +2359,8 @@ const TEST_HOOKS: &[(&str, &str)] = &[
     ("app/explorer/view.rs preview_room_for_test", DRAWN),
     ("app/explorer/view.rs widths_for_test", DRAWN),
     ("app/home.rs card_drag_for_test", MOTION),
+    // The field is masked: the window never shows what is in it.
+    ("app/net_dialog.rs password_for_test", INSIDE),
     ("app/net_dialog.rs remote_url_for_test", INSIDE),
     ("app/op_center.rs notified_for_test", OUTSIDE),
     ("app/properties.rs cancel_for_test", INSIDE),
@@ -2436,6 +2447,8 @@ const TEST_HOOKS: &[(&str, &str)] = &[
         "app/workspace/whats_new_page.rs whats_new_for_test",
         REACHES,
     ),
+    // Stands in for a server that keeps no extended attributes (#2228).
+    ("platform/windows/fast_copy.rs refuse_eas_for_test", SETS_UP),
     // Stands in for security software that refuses Arke's own copy of a file.
     ("platform/windows/fast_copy.rs refuse_for_test", SETS_UP),
     // Stands in for a drive that refuses copy flags (Remote Desktop's redirected drives, #1804),

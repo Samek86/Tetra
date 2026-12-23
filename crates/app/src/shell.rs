@@ -552,6 +552,7 @@ pub(crate) fn failure_text(failure: &ItemFailure) -> String {
         FailReason::StillBusy => t!("fail.still_busy", name = name),
         FailReason::ReadOnly => t!("fail.read_only", name = name),
         FailReason::PathTooLong => t!("fail.too_long", name = name),
+        FailReason::NameTooLong => t!("fail.name_too_long", name = name),
         FailReason::NoRecycleBin => t!("fail.no_recycle_bin", name = name),
         FailReason::TooBigForBin => t!("fail.too_big_for_bin", name = name),
         FailReason::BadName => t!("fail.bad_name", name = name),
@@ -738,6 +739,7 @@ fn failures_summary_text(summary: &FailureSummary) -> String {
         FailReason::StillBusy => t!("fail.why_still_busy").into_owned(),
         FailReason::ReadOnly => t!("fail.why_read_only").into_owned(),
         FailReason::PathTooLong => t!("fail.why_too_long").into_owned(),
+        FailReason::NameTooLong => t!("fail.why_name_too_long").into_owned(),
         FailReason::NoRecycleBin | FailReason::TooBigForBin => t!("fail.why_no_bin").into_owned(),
         FailReason::BadName | FailReason::BadNameInside => t!("fail.why_bad_name").into_owned(),
         FailReason::DiskFull => t!("fail.why_disk_full").into_owned(),
@@ -908,7 +910,21 @@ pub(crate) fn redo_of(op: &FileOp, undo: &Undo) -> Option<FileOp> {
     };
     // Looked up once per source, in a set: in the list, recycling 20,000 files held the UI thread
     // for 8 s when it ended (20,000 × 20,000 path comparisons).
-    let reached_set: HashSet<&Path> = done.iter().map(PathBuf::as_path).collect();
+    let mut reached_set: HashSet<&Path> = done.iter().map(PathBuf::as_path).collect();
+    // A folder merged into one of its name was moved item by item, each into a folder of its own:
+    // the folder moves again as a whole, or its items would all land in the destination itself.
+    if matches!(op, FileOp::Move { .. }) {
+        let mut folders: HashSet<&Path> = HashSet::new();
+        for item in &done {
+            for folder in item.ancestors().skip(1) {
+                if !folders.insert(folder) {
+                    // So are the folders around it.
+                    break;
+                }
+            }
+        }
+        reached_set.extend(folders);
+    }
     let reached = |sources: &[PathBuf]| -> Vec<PathBuf> {
         let kept: Vec<PathBuf> = sources
             .iter()
@@ -1401,6 +1417,12 @@ pub(crate) trait Shell: Send + Sync + 'static {
         let _ = progress;
         (self.undo(undo, owner), None)
     }
+    /// The folders to watch to hear of every change to the Recycle Bin (items put in or taken out
+    /// by any program), one per drive that has a bin, as of now: asked again each time the bin is
+    /// listed, so a drive that got its bin since is covered. Background thread.
+    fn recycle_bin_watch_dirs(&self) -> Vec<PathBuf> {
+        Vec::new()
+    }
     /// Recycle Bin contents across all drives, handed to `found` a few items at a time as they are
     /// read (#660); `found` returns `false` to stop there. Read only. Background thread.
     fn recycle_bin(
@@ -1735,6 +1757,12 @@ pub(crate) trait Shell: Send + Sync + 'static {
     /// manifest (`platform/src/windows/packaged.rs`); empty when unknown. Background thread.
     fn packaged_item_types(&self, _clsid: &str) -> Vec<String> {
         Vec::new()
+    }
+    /// Whether the COM class `clsid` (`{...}`) of a context menu extension or a packaged app's
+    /// command is registered on this PC, which an uninstalled program no longer is. `true` where
+    /// that can't be told: a row is only taken out of the menu on a sure "no". Background thread.
+    fn com_class_registered(&self, _clsid: &str) -> bool {
+        true
     }
     /// Every packaged app's context menu command (`{...}`) registered for item kind `kind`
     /// (`win_packaged::commands`). Background thread.

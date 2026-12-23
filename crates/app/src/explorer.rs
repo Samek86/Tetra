@@ -22,6 +22,8 @@ use gpui::{
 
 mod menu;
 #[cfg(test)]
+pub(crate) use menu::forget_absent as forget_absent_pins;
+#[cfg(test)]
 pub(crate) use menu::{ContextMenu as ContextMenuForTest, MenuEntry as MenuEntryForTest};
 pub(crate) mod ahead;
 mod asked_sizes;
@@ -674,6 +676,10 @@ pub(crate) enum AppEvent {
         version: u64,
         states: vcs::States,
     },
+    /// A command changed whether these items are kept on the device ("Always keep on this device",
+    /// "Free up space"): the ones in the folder shown are read again, as the sync client may change
+    /// their attributes without any notice reaching the watcher (`explorer/cloud.rs`).
+    CloudPinned(Vec<PathBuf>),
     /// What the sync client says of the items `checked` of `dir` (the flag: a folder) beyond their
     /// attributes: still uploading, or holding something online-only (#619, `explorer/cloud.rs`).
     CloudItems {
@@ -806,6 +812,9 @@ pub(crate) enum ExplorerEvent {
     /// A folder opened from this page couldn't be listed: the workspace shows the page again, as
     /// nothing was opened.
     PageBack(NavPage),
+    /// Refresh was asked (the button, F5, the menu) while the pane is on `page`: the workspace
+    /// refreshes what the tab shows, the page, as well as the folder under it.
+    RefreshPage(NavPage),
     /// Home picked from the path bar's drive menu: the workspace shows the Home page.
     OpenHome,
     /// The folder restored from the last session is gone, and so is every parent. The workspace
@@ -1283,6 +1292,9 @@ pub(crate) struct Explorer {
     /// A rename or new item refused for lack of permission, waiting to ask in its dialog whether
     /// to run it as administrator (#586).
     pub(crate) admin_ask: Option<crate::shell::FileOp>,
+    /// A rename from the box onto a name something else has, waiting to ask what to do instead
+    /// (#2150; asked like `too_big_ask`).
+    pub(crate) taken_name: Option<Box<ops::TakenName>>,
     /// Items copies and moves kept back because the destination can't keep some of their
     /// properties, waiting to be asked about, one operation at a time (asked like `too_big_ask`).
     pub(crate) properties_ask: Vec<ops::PropertiesAsk>,
@@ -1681,6 +1693,7 @@ impl Explorer {
             too_big_ask: None,
             redirect_ask: None,
             admin_ask: None,
+            taken_name: None,
             properties_ask: Vec::new(),
             folder_sizes: sizes::FolderSizes::default(),
             status_total: status_total::StatusTotal::default(),

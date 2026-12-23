@@ -40,6 +40,7 @@ pub mod open_with;
 pub mod open_with_launcher;
 pub mod openinfolder;
 pub mod optical;
+pub mod own_exe;
 pub mod packaged;
 pub mod pdf;
 pub mod picker;
@@ -765,6 +766,26 @@ pub fn reg_subkeys(root: windows::Win32::System::Registry::HKEY, key: &str) -> V
         out.push(String::from_utf16_lossy(&buf[..len as usize]));
     }
     out
+}
+
+/// Whether a registry key is known to be missing, or there with no subkeys. False when it can't
+/// be opened for any other reason (access denied, the registry busy): that says nothing about
+/// what is in it, unlike an empty [`reg_subkeys`]. Read only.
+pub fn reg_known_empty(root: windows::Win32::System::Registry::HKEY, key: &str) -> bool {
+    use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND};
+    use windows::Win32::System::Registry::{HKEY, KEY_READ, RegOpenKeyExW};
+    use windows::core::Owned;
+    let name = wide(key);
+    let mut handle = HKEY::default();
+    // SAFETY: name is NUL-terminated; the handle is closed by the Owned below.
+    let opened =
+        unsafe { RegOpenKeyExW(root, PCWSTR(name.as_ptr()), None, KEY_READ, &raw mut handle) };
+    if opened.is_err() {
+        return opened == ERROR_FILE_NOT_FOUND || opened == ERROR_PATH_NOT_FOUND;
+    }
+    // SAFETY: RegOpenKeyExW just opened this key for us; Owned closes it once, when it drops.
+    let _handle = unsafe { Owned::new(handle) };
+    reg_subkeys(root, key).is_empty()
 }
 
 /// A `REG_DWORD` value, or `None`.

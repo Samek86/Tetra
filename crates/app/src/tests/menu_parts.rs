@@ -478,11 +478,12 @@ fn a_command_in_a_packaged_submenu_shows_on_its_own(cx: &mut TestAppContext) {
     *shell.menu_gate.lock() = None;
 }
 
-/// A pinned app command whose app was uninstalled (its class no longer reads): the row drawn
-/// ahead is greyed in its place when its source fails (#1431), instead of staying enabled until
-/// the whole Windows menu is in, and the next menu doesn't draw it ahead.
+/// A pinned app command whose app is registered but whose source fails (its class doesn't read
+/// this time): the row drawn ahead is greyed when its source fails, not once the whole Windows menu
+/// is in, and the next menu doesn't have it. (An app that is gone altogether leaves no row:
+/// `a_pinned_row_of_an_uninstalled_program_is_not_shown`.)
 #[gpui::test]
-fn a_pinned_command_of_an_uninstalled_app_is_greyed(cx: &mut TestAppContext) {
+fn a_pinned_command_whose_source_fails_is_greyed(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\p", vec![file("a.txt", 1)]);
     let shell = shell_with_commands();
@@ -499,7 +500,7 @@ fn a_pinned_command_of_an_uninstalled_app_is_greyed(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
 
-    // Uninstalled: reading it alone fails. The whole Windows menu is slow.
+    // Registered, but reading it alone fails. The whole Windows menu is slow.
     shell
         .extensions
         .lock()
@@ -534,6 +535,232 @@ fn a_pinned_command_of_an_uninstalled_app_is_greyed(cx: &mut TestAppContext) {
     assert_eq!(row_enabled(&view, cx, "Open in Terminal"), None);
     let _ = open_whole.send(());
     *shell.menu_gate.lock() = None;
+}
+
+/// Whether the row `label` of the open menu can be picked, or `None` when there is no such row.
+fn pickable(view: &Entity<Explorer>, cx: &mut VisualTestContext, label: &str) -> Option<bool> {
+    row_enabled(view, cx, label)
+}
+
+/// Pins commands (pin key, owner) that showed for a text file before, each from a source that is
+/// known.
+pub(super) fn pin_known(cx: &mut VisualTestContext, pins: &[(&str, &str)]) {
+    let pins: Vec<(String, String)> = pins
+        .iter()
+        .map(|(key, owner)| ((*key).to_owned(), (*owner).to_owned()))
+        .collect();
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| {
+                    for (key, owner) in pins {
+                        let kinds = vec![".txt".to_owned()];
+                        if owner.starts_with("command:") {
+                            st.menu_pin_types.insert(owner.clone(), kinds);
+                        } else {
+                            st.menu_pin_seen.insert(key.clone(), kinds);
+                        }
+                        st.menu_pinned.push(key.clone());
+                        st.menu_pin_owners.insert(key, owner);
+                    }
+                },
+                cx,
+            );
+        });
+    });
+    cx.run_until_parked();
+}
+
+const GIT: &str = "Open Git Bash here";
+const OTHER: &str = "Something else";
+const OTHER_OWNER: &str = "{00000000-0000-0000-0000-000000000001}";
+const IN_TERMINAL: &str = "Open in Terminal";
+
+/// [`shell_with_commands`] with none of the pinned commands offered any more: their sources are
+/// there and add nothing.
+fn shell_offering_none() -> Arc<FakeShell> {
+    let shell = shell_with_commands();
+    shell.extra_menu.lock().clear();
+    offer(&shell, |_| Vec::new());
+    shell
+}
+
+/// Makes every source offer `entries` of it.
+fn offer(shell: &FakeShell, entries: impl Fn(&MenuHandler) -> Vec<ShellMenuEntry>) {
+    let mut sources = shell.extensions.lock();
+    for (handler, offered) in sources.iter_mut() {
+        *offered = entries(handler);
+    }
+    drop(sources);
+}
+
+/// Holds back the whole Windows menu, and the sources read on their own.
+fn hold_both(shell: &FakeShell) -> (flume::Sender<()>, flume::Sender<()>) {
+    let (whole, whole_gate) = flume::unbounded();
+    let (parts, parts_gate) = flume::unbounded();
+    *shell.menu_gate.lock() = Some(whole_gate);
+    *shell.part_gate.lock() = Some(parts_gate);
+    (whole, parts)
+}
+
+/// The sources held back answer, `count` of them, and are waited for.
+fn answer_parts(
+    shell: &FakeShell,
+    parts: &flume::Sender<()>,
+    count: usize,
+    view: &Entity<Explorer>,
+    cx: &mut VisualTestContext,
+) {
+    *shell.part_gate.lock() = None;
+    for _ in 0..count {
+        let _ = parts.send(());
+    }
+    wait_until(cx, view, "the sources answered", |v| {
+        let menu = v.context_menu.open.as_ref();
+        menu.is_some_and(|m| m.parts_read() == count)
+    });
+}
+
+/// The whole Windows menu held back is read, and waited for.
+fn answer_whole(
+    shell: &FakeShell,
+    whole: &flume::Sender<()>,
+    view: &Entity<Explorer>,
+    cx: &mut VisualTestContext,
+) {
+    *shell.menu_gate.lock() = None;
+    let _ = whole.send(());
+    wait_until(cx, view, "the whole menu is in", |v| {
+        let menu = v.context_menu.open.as_ref();
+        menu.is_some_and(|m| m.shell_state().1.is_some())
+    });
+}
+
+fn pinned_keys(cx: &mut VisualTestContext) -> Vec<String> {
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .menu_pinned
+            .clone()
+    })
+}
+
+/// #2298: a pinned row of a program that is not on this PC any more is not drawn, not even
+/// greyed, whether it is drawn ahead when the menu opens or the whole menu is in; one of a program
+/// that is there but adds nothing for these items (here a registry command, whose gone-ness can't
+/// be told) stays, greyed. The setting is as it was, and the rows are back, by themselves, once
+/// the programs are registered again.
+#[gpui::test]
+fn a_pinned_row_of_an_uninstalled_program_is_not_shown(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\p", vec![file("a.txt", 1)]);
+    crate::explorer::forget_absent_pins();
+    let shell = shell_offering_none();
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\p");
+    wait_until(cx, &view, "load", loaded(r"C:\p"));
+    let terminal = format!("command:{TERMINAL}");
+    let pins = [
+        (GIT, "verb:git_shell"),
+        (OTHER, OTHER_OWNER),
+        (IN_TERMINAL, terminal.as_str()),
+    ];
+    pin_known(cx, &pins);
+    let pinned = pinned_keys(cx);
+    // An extension and a packaged app's command are uninstalled; the registry command is only
+    // not offered.
+    shell
+        .unregistered
+        .lock()
+        .extend([OTHER_OWNER.to_owned(), TERMINAL.to_owned()]);
+    // Uninstalling takes the extension's registration (what lists it for these items) away too.
+    let removed: Vec<_> = {
+        let mut all = shell.extensions.lock();
+        let (gone, kept): (Vec<_>, Vec<_>) = all
+            .drain(..)
+            .partition(|(h, _)| h.clsid.eq_ignore_ascii_case(OTHER_OWNER));
+        *all = kept;
+        gone
+    };
+
+    let (whole, parts) = hold_both(&shell);
+    // As it opens, before anything from another thread is handled, the rows are drawn ahead from
+    // what was seen before; the check in the background takes them out.
+    let event = right_press();
+    cx.update(|window, cx| {
+        view.update(cx, |v, cx| {
+            v.on_row_right_down(0, &event, window, cx);
+            v.right_press_released(event.position, window, cx);
+        });
+    });
+    assert_eq!(pickable(&view, cx, OTHER), Some(true));
+    assert_eq!(pickable(&view, cx, IN_TERMINAL), Some(true));
+    wait_for(cx, "the uninstalled rows are taken out", |cx| {
+        pickable(&view, cx, OTHER).is_none() && pickable(&view, cx, IN_TERMINAL).is_none()
+    });
+    // Neither of them was read: nothing to read.
+    answer_parts(&shell, &parts, 1, &view, cx);
+    answer_whole(&shell, &whole, &view, cx);
+    assert_eq!(pickable(&view, cx, OTHER), None);
+    assert_eq!(pickable(&view, cx, IN_TERMINAL), None);
+    assert_eq!(
+        pickable(&view, cx, GIT),
+        Some(false),
+        "there, adding nothing"
+    );
+    assert_eq!(pinned_keys(cx), pinned, "the setting is as it was");
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+
+    // The next menu doesn't draw them ahead either, nor does it read them.
+    let (whole, parts) = hold_both(&shell);
+    right_click(&view, cx, Some(0));
+    assert_eq!(pickable(&view, cx, OTHER), None);
+    assert_eq!(pickable(&view, cx, IN_TERMINAL), None);
+    answer_parts(&shell, &parts, 1, &view, cx);
+    answer_whole(&shell, &whole, &view, cx);
+    assert_eq!(pinned_keys(cx), pinned);
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+
+    // Installed again: they offer their rows, and the rows are back, with nothing pinned anew.
+    shell.unregistered.lock().clear();
+    shell.extensions.lock().extend(removed);
+    let in_terminal = ShellMenuEntry::Item {
+        access: None,
+        id: 1,
+        verb: Some(TERMINAL.into()),
+        label: IN_TERMINAL.into(),
+        enabled: true,
+        checked: false,
+        default: false,
+        icon: None,
+    };
+    let other = ShellMenuEntry::Item {
+        access: None,
+        id: 3,
+        verb: None,
+        label: OTHER.into(),
+        enabled: true,
+        checked: false,
+        default: false,
+        icon: None,
+    };
+    offer(&shell, |handler| match handler.kind {
+        HandlerKind::Command => vec![in_terminal.clone()],
+        HandlerKind::Extension => vec![other.clone()],
+        HandlerKind::Verb { .. } => Vec::new(),
+    });
+    let (whole, parts) = hold_both(&shell);
+    right_click(&view, cx, Some(0));
+    answer_parts(&shell, &parts, 3, &view, cx);
+    assert_eq!(pickable(&view, cx, OTHER), Some(true));
+    assert_eq!(pickable(&view, cx, IN_TERMINAL), Some(true));
+    answer_whole(&shell, &whole, &view, cx);
+    assert_eq!(pinned_keys(cx), pinned);
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    crate::explorer::forget_absent_pins();
 }
 
 fn pin_seen(cx: &mut VisualTestContext) -> std::collections::BTreeMap<String, Vec<String>> {

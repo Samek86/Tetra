@@ -52,6 +52,14 @@ pub struct OsError {
 }
 
 impl OsError {
+    /// An error with `code` and `message`.
+    pub fn new(code: i32, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+        }
+    }
+
     /// The system's code for it (on Windows, the HRESULT).
     pub const fn code(&self) -> i32 {
         self.code
@@ -562,6 +570,16 @@ impl Seen {
             .unwrap_or_else(|later| later.duration());
         !found.is_dir && found.size == self.size && gap <= SEEN_SLACK
     }
+
+    /// Whether `found` is still the file the user saw where neither reading has a date: some
+    /// devices, servers and zip programs give none, so a size that is still the same has to do.
+    /// Never for a disk, whose files always have one ([`Seen::is`]).
+    pub const fn is_undated(&self, found: &Found) -> bool {
+        self.modified.is_none()
+            && found.modified.is_none()
+            && !found.is_dir
+            && found.size == self.size
+    }
 }
 
 /// A file operation whose name conflicts Arke has settled with the user before it runs, so the
@@ -830,7 +848,65 @@ pub struct OpProgress {
     cancelled_at: std::sync::OnceLock<std::time::Instant>,
 }
 
+/// Work reported for an operation: `done` of `total` (0 while still counting, or when the
+/// reported total can't be believed), counting bytes when `in_bytes`, else the reporter's own
+/// units (shown as a count while nothing is done).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Work {
+    /// How much of the operation is done.
+    pub done: u64,
+    /// How much there is in all. `0` while still counting, or when the reported total can't be
+    /// believed.
+    pub total: u64,
+    /// Whether [`Self::done`] and [`Self::total`] count bytes. Otherwise they are the reporter's
+    /// own units, shown as a count while nothing is done.
+    pub in_bytes: bool,
+}
+
+impl Work {
+    /// `done`, never more than `total`.
+    #[must_use]
+    pub fn done_clamped(&self) -> u64 {
+        self.done.min(self.total)
+    }
+
+    /// How far it got, 0 to 1; `None` until a total is known and some of it is done.
+    #[must_use]
+    pub fn fraction(&self) -> Option<f32> {
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "a progress fraction needs no more precision than f32"
+        )]
+        (self.total > 0 && self.done > 0).then(|| self.done_clamped() as f32 / self.total as f32)
+    }
+
+    /// All of the work is done (a total is known and reached).
+    #[must_use]
+    pub fn is_complete(&self) -> bool {
+        self.total > 0 && self.done >= self.total
+    }
+}
+
 impl OpProgress {
+    /// What the bar shows now; the one way to read the work counters.
+    #[must_use]
+    pub fn work(&self) -> Work {
+        use std::sync::atomic::Ordering;
+        Work {
+            done: self.work_done.load(Ordering::Relaxed),
+            total: self.work_total.load(Ordering::Relaxed),
+            in_bytes: self.work_in_bytes.load(Ordering::Relaxed),
+        }
+    }
+
+    /// Records the work reported so far ([`Work`]).
+    pub fn set_work(&self, work: Work) {
+        use std::sync::atomic::Ordering;
+        self.work_in_bytes.store(work.in_bytes, Ordering::Relaxed);
+        self.work_total.store(work.total, Ordering::Relaxed);
+        self.work_done.store(work.done, Ordering::Relaxed);
+    }
+
     /// When the operation was cancelled through [`Self::request_cancel`], if it was.
     pub fn cancelled_at(&self) -> Option<std::time::Instant> {
         self.cancelled_at.get().copied()

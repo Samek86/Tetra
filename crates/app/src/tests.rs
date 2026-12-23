@@ -125,6 +125,7 @@ mod tab_drag;
 mod tab_menu;
 mod tab_strip;
 mod tabs;
+mod taken_name;
 mod tests_columns;
 mod tests_commands;
 mod tests_home_favorites;
@@ -377,6 +378,8 @@ struct FakeShell {
     menu_extended: Mutex<Vec<bool>>,
     /// Packaged apps' commands: class id and the item types their manifest names.
     packaged_types: Mutex<Vec<(String, Vec<String>)>>,
+    /// Class ids of programs that are not on this PC any more (every other class is registered).
+    unregistered: Mutex<Vec<String>>,
     /// Items added at the end of the whole Windows menu.
     extra_menu: Mutex<Vec<crate::shell::ShellMenuEntry>>,
     /// Class ids blocked for File Explorer (`Shell Extensions\Blocked`, #731).
@@ -427,6 +430,9 @@ struct FakeShell {
     recycle_error: Mutex<Option<String>>,
     /// Bin listings started.
     recycle_listings: std::sync::atomic::AtomicUsize,
+    /// The folders the page watches for the bin ([`Shell::recycle_bin_watch_dirs`]); asked at each
+    /// listing, so a test can add a drive's after the page opened.
+    recycle_watch: Mutex<Vec<PathBuf>>,
     purged: Mutex<Vec<String>>,
     /// While set, permanently deleting each Recycle Bin item waits for a message on it.
     purge_gate: Mutex<Option<flume::Receiver<()>>>,
@@ -614,16 +620,27 @@ struct FakeShell {
     elevate_gate: Mutex<Option<flume::Receiver<()>>>,
     /// The system's permission prompt is answered no: nothing runs as administrator.
     refuse_elevation: std::sync::atomic::AtomicBool,
+    /// The disk operations work on, where a test needs it (`tests/taken_name.rs`): a rename onto
+    /// a name something else has there is refused, and a settled move and its undo are done.
+    disk: Mutex<Option<Arc<FakeFs>>>,
 }
 
 impl FakeShell {
-    /// A rename refused like a delete is (`fail_delete` names the item): nothing changes.
+    /// A rename refused like a delete is (`fail_delete` names the item), or because something else
+    /// has the name on `disk`: nothing changes.
     fn refused_rename(&self, op: &FileOp) -> Option<ShellError> {
-        let FileOp::Rename { path, .. } = op else {
+        let FileOp::Rename { path, new_name } = op else {
             return None;
         };
         let failing = self.fail_delete.lock().clone();
-        let (_, reason, holders) = failing.into_iter().find(|(f, _, _)| f == path)?;
+        let (reason, holders) = failing
+            .into_iter()
+            .find(|(f, _, _)| f == path)
+            .map(|(_, reason, holders)| (reason, holders))
+            .or_else(|| {
+                let taken = self.finds_taken(path, new_name);
+                taken.then(|| (FailReason::NameTaken, Vec::new()))
+            })?;
         self.ops.lock().push(op.clone());
         let failed = vec![crate::shell::ItemFailure {
             path: path.clone(),
@@ -633,6 +650,20 @@ impl FakeShell {
             code: None,
         }];
         Some(ShellError::Items { failed })
+    }
+
+    /// Whether something else than `path` has the name `new_name` on `disk`; `false` without one.
+    /// Waits for `op_gate` first.
+    fn finds_taken(&self, path: &Path, new_name: &str) -> bool {
+        let disk = self.disk.lock().clone();
+        let Some(fs) = disk else {
+            return false;
+        };
+        let gate = self.op_gate.lock().clone();
+        if let Some(gate) = gate {
+            let _ = gate.recv();
+        }
+        taken_name::has_another(&fs, path, new_name)
     }
 
     /// A recycle of items that don't all fit the Recycle Bin (`fail_delete` says which), as the
@@ -916,6 +947,10 @@ impl Shell for FakeShell {
         };
         if !denied.is_empty() {
             return (Err(ShellError::Items { failed: denied }), None);
+        }
+        let disk = self.disk.lock().clone().filter(|_| op.is_move());
+        if let Some(fs) = disk {
+            return (Ok(OpOutcome::Done), taken_name::run_settled(&fs, op));
         }
         let losing = self.lose_properties.lock().clone();
         let (lost, kept): (Vec<_>, Vec<_>) = op
@@ -1214,6 +1249,10 @@ impl Shell for FakeShell {
             "undo called on the UI thread"
         );
         self.undone.lock().push(undo.clone());
+        let disk = self.disk.lock().clone();
+        if let Some(fs) = disk {
+            taken_name::put_back(&fs, undo);
+        }
         Ok(OpOutcome::Done)
     }
 
@@ -1243,6 +1282,14 @@ impl Shell for FakeShell {
         };
         self.undone.lock().push(completed.clone());
         (Ok(OpOutcome::Cancelled), Some(completed))
+    }
+
+    fn recycle_bin_watch_dirs(&self) -> Vec<PathBuf> {
+        assert!(
+            !arke_core::fs::is_ui_thread(),
+            "bin folders asked on the UI thread"
+        );
+        self.recycle_watch.lock().clone()
     }
 
     fn recycle_bin(
@@ -1662,6 +1709,15 @@ impl Shell for FakeShell {
             .filter(|(c, _)| c.eq_ignore_ascii_case(clsid))
             .flat_map(|(_, t)| t.clone())
             .collect()
+    }
+
+    fn com_class_registered(&self, clsid: &str) -> bool {
+        assert!(!arke_core::fs::is_ui_thread());
+        !self
+            .unregistered
+            .lock()
+            .iter()
+            .any(|c| c.eq_ignore_ascii_case(clsid))
     }
 
     fn packaged_commands(&self, kind: &str) -> Vec<String> {

@@ -4,6 +4,7 @@
 
 pub(crate) mod dialog_jump;
 pub(crate) mod excel;
+pub(crate) mod exe_follow;
 pub(crate) mod folder_com;
 pub(crate) mod folder_continue;
 pub(crate) mod folder_handler;
@@ -198,7 +199,7 @@ fn set_shortcut(path: &std::path::Path, on: bool, args: &str) -> Result<(), Shel
     if !on {
         return Ok(remove_shortcut(path)?);
     }
-    let exe = std::env::current_exe()?;
+    let exe = crate::paths::own_exe()?;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
@@ -1682,6 +1683,11 @@ impl Shell for WinShell {
         (result.map_err(ShellError::from), completed)
     }
 
+    fn recycle_bin_watch_dirs(&self) -> Vec<PathBuf> {
+        debug_assert!(!arke_core::fs::is_ui_thread());
+        crate::platform::windows::recycle::watch_dirs()
+    }
+
     fn recycle_bin(
         &self,
         found: &mut dyn FnMut(Vec<crate::shell::RecycledItem>) -> bool,
@@ -1931,6 +1937,11 @@ impl Shell for WinShell {
     fn packaged_item_types(&self, clsid: &str) -> Vec<String> {
         debug_assert!(!arke_core::fs::is_ui_thread());
         crate::platform::windows::packaged::item_types(clsid)
+    }
+
+    fn com_class_registered(&self, clsid: &str) -> bool {
+        debug_assert!(!arke_core::fs::is_ui_thread());
+        crate::platform::windows::packaged::class_registered(clsid)
     }
 
     fn packaged_commands(&self, kind: &str) -> Vec<String> {

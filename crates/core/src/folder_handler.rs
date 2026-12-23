@@ -258,7 +258,8 @@ impl Pattern {
 /// as Tetra's own and delete it on restore instead of putting it back. `tetra-indexd.exe`
 /// is the search service. `arke.exe` is not Tetra, so turning the setting off does not undo
 /// an installed Arke.
-fn is_arke_exe(name: &str) -> bool {
+#[must_use]
+pub fn is_arke_exe(name: &str) -> bool {
     let path = Path::new(name);
     let exe = path
         .extension()
@@ -1077,6 +1078,12 @@ fn delete_empty(reg: &dyn Registry, mut keys: Vec<String>) -> Result<(), Error> 
 /// registered to start `exe`. Removing one copy of Tetra hands folders back only when they are
 /// this copy's: another copy keeps what it registered.
 pub fn handled_by(reg: &dyn Registry, exe: &Path) -> bool {
+    command_exes(reg).any(|path| same_exe(&path, exe))
+}
+
+/// The exes Tetra's verb, [`NEW_WINDOW_VERB`], an older Tetra's folder verbs, and Win+E start,
+/// where Tetra wrote them.
+fn command_exes(reg: &dyn Registry) -> impl Iterator<Item = PathBuf> + '_ {
     VERB_CLASSES
         .iter()
         .map(|class| verb_command_key(class))
@@ -1091,7 +1098,33 @@ pub fn handled_by(reg: &dyn Registry, exe: &Path) -> bool {
         ))))
         .filter_map(|key| reg.read(&key, "").ok().flatten().and_then(|v| v.as_sz()))
         .filter_map(|command| registered_exe(&command))
-        .any(|path| same_exe(&path, exe))
+}
+
+/// What a copy of Tetra that never registers (a portable one) finds of a registration another run
+/// left, which nothing would ever undo: a Tetra exe named by Tetra's verb, [`NEW_WINDOW_VERB`],
+/// Win+E, an older Tetra's `Folder` `open` or `explore`, or the legacy per-user COM class, that
+/// is gone (moved or deleted: then no folder opens at all) or that is `exe` itself (registered
+/// before it became portable, and it doesn't answer as the folder handler now). Another copy of
+/// Tetra that is still there keeps its registration, and another program's values — an installed
+/// Arke included — are never Tetra's. `exists` is asked about each exe named. Only reads.
+///
+/// Named [`leftover_exe`] so it doesn't clash with [`leftover`], which only says whether any
+/// Tetra registration is still there.
+#[must_use]
+pub fn leftover_exe(
+    reg: &dyn Registry,
+    exe: &Path,
+    exists: &dyn Fn(&Path) -> bool,
+) -> Option<PathBuf> {
+    let server = reg
+        .read(&com_class_key(), "")
+        .ok()
+        .flatten()
+        .and_then(|value| value.as_sz())
+        .and_then(|text| command_exe(&text, ""));
+    command_exes(reg)
+        .chain(server)
+        .find(|path| is_arke_exe(&exe_file_name(path)) && (same_exe(path, exe) || !exists(path)))
 }
 
 /// The same exe: the same path without case, or the same file through a link. Scoop registers
@@ -2166,6 +2199,108 @@ mod tests {
             std::fs::read(&file.0).unwrap(),
             corrupt.as_slice(),
             "the corrupt backup was not replaced"
+        );
+    }
+}
+
+/// [`leftover_exe`] reads only, so it runs off Windows too: paths stay the registry's `\` form
+/// ([`exe_file_name`]), and `exists` is given in.
+#[cfg(test)]
+mod leftover_exe_tests {
+    use std::path::Path;
+
+    use super::{MemoryBackup, MemoryRegistry, apply, is_arke_exe, leftover_exe};
+
+    fn cmd(exe: &str) -> String {
+        format!(r#""{exe}" "%1""#)
+    }
+
+    const DIR_CMD: &str = r"Software\Classes\Directory\shell\Tetra\command";
+    const OPEN_CMD: &str = r"Software\Classes\Folder\shell\open\command";
+    const WIN_E_CMD: &str = r"Software\Classes\CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\shell\opennewwindow\command";
+    const COM_SERVER: &str =
+        r"Software\Classes\CLSID\{B7E4A1C2-9D30-4F58-8A16-3C5E7D90B214}\LocalServer32";
+
+    /// A portable copy finds what another run left: a Tetra exe that is gone, or itself; never
+    /// another copy that is still there, nor another program, nor an installed Arke.
+    #[test]
+    fn finds_a_registration_left_for_an_exe_that_is_gone() {
+        let portable = Path::new(r"D:\Tetra\tetra.exe");
+        let gone = Path::new(r"C:\Users\me\Desktop\tetra.exe");
+        let installed = Path::new(r"C:\Program Files\Tetra\tetra.exe");
+        let exists = |path: &Path| path != gone;
+        let reg = MemoryRegistry::default();
+        assert_eq!(
+            leftover_exe(&reg, portable, &exists),
+            None,
+            "nothing registered"
+        );
+
+        reg.put(DIR_CMD, "", &cmd(r"D:\Other\fm.exe"));
+        reg.put(COM_SERVER, "", r#""D:\Other\fm.exe""#);
+        assert_eq!(
+            leftover_exe(&reg, portable, &|_| false),
+            None,
+            "another program's"
+        );
+
+        let reg = MemoryRegistry::default();
+        reg.put(DIR_CMD, "", &cmd(r"C:\Program Files\Arke\arke.exe"));
+        assert_eq!(
+            leftover_exe(&reg, portable, &|_| false),
+            None,
+            "an installed Arke is not Tetra"
+        );
+        assert!(!is_arke_exe("arke.exe"));
+        assert!(!is_arke_exe("tetra-portable.exe"));
+        assert!(is_arke_exe("tetra.exe"));
+        assert!(is_arke_exe("tetra-0.14.2.exe"));
+
+        let reg = MemoryRegistry::default();
+        apply(&reg, &MemoryBackup::default(), installed).unwrap();
+        assert_eq!(
+            leftover_exe(&reg, portable, &exists),
+            None,
+            "a copy that is there"
+        );
+
+        let reg = MemoryRegistry::default();
+        apply(&reg, &MemoryBackup::default(), gone).unwrap();
+        assert_eq!(
+            leftover_exe(&reg, portable, &exists),
+            Some(gone.to_path_buf())
+        );
+
+        let reg = MemoryRegistry::default();
+        apply(&reg, &MemoryBackup::default(), portable).unwrap();
+        assert_eq!(
+            leftover_exe(&reg, portable, &|_| true),
+            Some(portable.to_path_buf()),
+            "registered before it became portable"
+        );
+
+        // Only the legacy COM class is left.
+        let reg = MemoryRegistry::default();
+        reg.put(COM_SERVER, "", &format!(r#""{}""#, gone.display()));
+        assert_eq!(
+            leftover_exe(&reg, portable, &exists),
+            Some(gone.to_path_buf())
+        );
+
+        // Only an older Tetra's Folder open verb.
+        let reg = MemoryRegistry::default();
+        reg.put(OPEN_CMD, "", &cmd(&gone.display().to_string()));
+        assert_eq!(
+            leftover_exe(&reg, portable, &exists),
+            Some(gone.to_path_buf())
+        );
+
+        // Only Win+E.
+        let reg = MemoryRegistry::default();
+        reg.put(WIN_E_CMD, "", &format!(r#""{}" --home"#, gone.display()));
+        assert_eq!(
+            leftover_exe(&reg, portable, &exists),
+            Some(gone.to_path_buf())
         );
     }
 }
