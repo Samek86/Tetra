@@ -114,6 +114,54 @@ fn unregistered(
     gone
 }
 
+/// The sources to read on their own for a menu's pinned commands `owned` (pin key, owner), with
+/// the owners found to be gone (`unregistered`: not read, they have nothing to read) and the kind
+/// of the items. `flags` is whether Shift's commands show, and whether "Send to" is read too.
+/// Background thread.
+fn sources_to_read(
+    shell: &dyn crate::shell::Shell,
+    paths: &[PathBuf],
+    background: bool,
+    (extended, send_to): (bool, bool),
+    owned: &[(String, String)],
+    types: &std::collections::BTreeMap<String, Vec<String>>,
+) -> (Vec<MenuHandler>, Vec<String>, Option<String>) {
+    let found = shell
+        .shell_menu_handlers(paths, background)
+        .unwrap_or_default();
+    // Which programs of the pinned commands are on this PC at all, from the handlers just listed
+    // and, for those not among them, two registry keys read here, not on the UI thread.
+    let gone = unregistered(shell, owned, &found);
+    let is_owner = |owner: &str| {
+        owned.iter().any(|(_, o)| o.eq_ignore_ascii_case(owner))
+            && !gone.iter().any(|g| g.eq_ignore_ascii_case(owner))
+    };
+    let mut wanted: Vec<MenuHandler> = found
+        .into_iter()
+        .filter(|h| match h.kind {
+            HandlerKind::Verb { extended: only } => !only || extended,
+            _ => true,
+        })
+        .filter(|h| is_owner(&h.owner()) || (send_to && h.is_send_to()))
+        .collect();
+    if send_to && !wanted.iter().any(MenuHandler::is_send_to) {
+        wanted.push(MenuHandler::send_to());
+    }
+    // Packaged commands: by the item kinds they are for.
+    let kind = shell.shell_menu_kind(paths, background);
+    for (_, owner) in owned {
+        if let Some(clsid) = owner.strip_prefix(COMMAND_OWNER)
+            && !gone.contains(owner)
+            && let Some(kind) = &kind
+            && types.get(owner).is_some_and(|t| kind_matches(t, kind))
+            && !wanted.iter().any(|h| h.owner().eq_ignore_ascii_case(owner))
+        {
+            wanted.push(MenuHandler::command(clsid));
+        }
+    }
+    (wanted, gone, kind)
+}
+
 /// One source's menu, as it arrives.
 type PartResult = Result<(ShellMenu, Duration), ShellError>;
 
@@ -250,67 +298,15 @@ impl Explorer {
         let shell = Arc::clone(&self.services.shell);
         let tx = self.events_tx.clone();
         spawn_thread("menu-extensions", move || {
-            let found = shell
-                .shell_menu_handlers(&paths, background)
-                .unwrap_or_default();
-            // Which programs of the pinned commands are on this PC at all, from the handlers just
-            // listed and, for those not among them, two registry keys read here, not on the UI
-            // thread.
-            let gone = unregistered(shell.as_ref(), &owned, &found);
-            let is_owner = |owner: &str| {
-                owned.iter().any(|(_, o)| o.eq_ignore_ascii_case(owner))
-                    && !gone.iter().any(|g| g.eq_ignore_ascii_case(owner))
-            };
-            let mut wanted: Vec<MenuHandler> = found
-                .into_iter()
-                .filter(|h| match h.kind {
-                    HandlerKind::Verb { extended: only } => !only || extended,
-                    _ => true,
-                })
-                .filter(|h| is_owner(&h.owner()) || (send_to && h.is_send_to()))
-                .collect();
-            if send_to && !wanted.iter().any(MenuHandler::is_send_to) {
-                wanted.push(MenuHandler::send_to());
-            }
-            // Packaged commands: by the item kinds they are for.
-            let kind = shell.shell_menu_kind(&paths, background);
-            for (_, owner) in &owned {
-                if let Some(clsid) = owner.strip_prefix(COMMAND_OWNER)
-                    && !gone.contains(owner)
-                    && let Some(kind) = &kind
-                    && types.get(owner).is_some_and(|t| kind_matches(t, kind))
-                    && !wanted.iter().any(|h| h.owner().eq_ignore_ascii_case(owner))
-                {
-                    wanted.push(MenuHandler::command(clsid));
-                }
-            }
-            // A packaged command's row (its app registered it for this kind of item, and it
-            // wasn't missing there last time), and an extension's or a registry command's where
-            // it showed for this kind of item last time. Neither is sure to show from being
-            // listed: an extension decides for itself,
-            // and Windows leaves a registry command out where it doesn't apply ("Run as
-            // administrator" listed for a zip, #325). Drawn ahead there, the row came a moment
-            // after the menu and went again, on every menu.
-            let shown_here =
-                |key: &str| kind.as_ref().is_some_and(|kind| seen_for(&seen, key, kind));
-            let missing_here = |key: &str| {
-                kind.as_ref()
-                    .is_some_and(|kind| seen_for(&seen, key, &not_here(kind)))
-            };
-            let keys: Vec<String> = owned
-                .iter()
-                .filter(|(key, o)| {
-                    wanted.iter().any(|h| {
-                        h.owner().eq_ignore_ascii_case(o)
-                            && if h.kind == HandlerKind::Command {
-                                !missing_here(key)
-                            } else {
-                                shown_here(key)
-                            }
-                    })
-                })
-                .map(|(key, _)| key.clone())
-                .collect();
+            let (wanted, gone, kind) = sources_to_read(
+                shell.as_ref(),
+                &paths,
+                background,
+                (extended, send_to),
+                &owned,
+                &types,
+            );
+            let keys = with_source(&owned, &wanted, &seen, kind.as_deref());
             let absent: Vec<String> = owned
                 .iter()
                 .filter(|(_, owner)| gone.contains(owner))
@@ -771,6 +767,37 @@ fn drawn_now(
             } else {
                 seen_for(seen, key, kind)
             }
+        })
+        .map(|(key, _)| key.clone())
+        .collect()
+}
+
+/// Pinned commands whose source is among `wanted` and that showed for items of `kind` last time:
+/// a packaged command's row (its app registered it for this kind of item, and it wasn't missing
+/// there last time), and an extension's or a registry command's where it showed for this kind of
+/// item last time. Neither is sure to show from being listed: an extension decides for itself,
+/// and Windows leaves a registry command out where it doesn't apply ("Run as administrator"
+/// listed for a zip, #325). Drawn ahead there, the row came a moment after the menu and went
+/// again, on every menu.
+fn with_source(
+    owned: &[(String, String)],
+    wanted: &[MenuHandler],
+    seen: &std::collections::BTreeMap<String, Vec<String>>,
+    kind: Option<&str>,
+) -> Vec<String> {
+    let shown_here = |key: &str| kind.is_some_and(|kind| seen_for(seen, key, kind));
+    let missing_here = |key: &str| kind.is_some_and(|kind| seen_for(seen, key, &not_here(kind)));
+    owned
+        .iter()
+        .filter(|(key, o)| {
+            wanted.iter().any(|h| {
+                h.owner().eq_ignore_ascii_case(o)
+                    && if h.kind == HandlerKind::Command {
+                        !missing_here(key)
+                    } else {
+                        shown_here(key)
+                    }
+            })
         })
         .map(|(key, _)| key.clone())
         .collect()
