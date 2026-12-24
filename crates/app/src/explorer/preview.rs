@@ -950,7 +950,7 @@ impl Explorer {
 
     /// Space: toggle Quick Look. Closing fades the card out; the item (and zoom) stay until the
     /// fade is over so the ghost doesn't change under it.
-    pub(super) fn toggle_quick_look(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn toggle_quick_look(&mut self, cx: &mut Context<Self>) {
         self.quick_look.open = !self.quick_look.open;
         if self.quick_look.open {
             self.quick_look.closing = None;

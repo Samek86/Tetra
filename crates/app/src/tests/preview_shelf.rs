@@ -103,7 +103,10 @@ fn a_pdf_opens_in_tetra_or_the_default_app(cx: &mut TestAppContext) {
     });
 
     // Quick Look carries the same pair, and its default-app button closes Quick Look.
-    cx.simulate_keystrokes("space");
+    // (Opened directly: the pane button just clicked holds the keyboard focus, so Space
+    // would press it again instead of opening Quick Look.)
+    view.update(cx, |v, cx| v.toggle_quick_look(cx));
+    cx.run_until_parked();
     assert!(view.update(cx, |v, _| v.quick_look.open));
     assert!(cx.debug_bounds("ql-pdf-open-tetra").is_some());
     assert!(cx.debug_bounds("ql-pdf-open-default").is_some());
@@ -117,7 +120,8 @@ fn a_pdf_opens_in_tetra_or_the_default_app(cx: &mut TestAppContext) {
 
     // The Tetra button opens the viewer window (and closes Quick Look); opening it again
     // brings that window forward instead of stacking another.
-    cx.simulate_keystrokes("space");
+    view.update(cx, |v, cx| v.toggle_quick_look(cx));
+    cx.run_until_parked();
     assert!(view.update(cx, |v, _| v.quick_look.open));
     let before = cx.update(|_, cx| cx.windows().len());
     click_drawn(cx, "ql-pdf-open-tetra");
