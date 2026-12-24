@@ -191,6 +191,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
     ]);
     crate::watch::bind_keys(cx);
     crate::basket::bind_keys(cx);
+    crate::pdf_viewer::bind_keys(cx);
     crate::rename_batch::bind_keys(cx);
     cx.bind_keys([
         KeyBinding::new("ctrl-b", ToggleSidebar, ctx),

@@ -36,6 +36,7 @@ enum Target {
     BatchRename,
     Properties,
     QuickLook,
+    PdfViewer,
     Home,
     Basket,
     Watch,
@@ -62,6 +63,7 @@ fn parse(value: Option<&str>) -> Option<Target> {
         "batch-rename" => Target::BatchRename,
         "properties" => Target::Properties,
         "quick-look" => Target::QuickLook,
+        "pdf-viewer" => Target::PdfViewer,
         "home" => Target::Home,
         "basket" => Target::Basket,
         "watch" => Target::Watch,
@@ -130,7 +132,8 @@ impl Workspace {
             | Target::ConvertMenu
             | Target::BatchRename
             | Target::Properties
-            | Target::QuickLook => self.open_after_listing(target, query, window, cx),
+            | Target::QuickLook
+            | Target::PdfViewer => self.open_after_listing(target, query, window, cx),
         }
     }
 
@@ -228,6 +231,7 @@ impl Workspace {
             Target::BatchRename => explorer.debug_open_batch_rename(query, cx),
             Target::Properties => explorer.debug_open_properties(window, cx),
             Target::QuickLook => explorer.debug_open_quick_look(cx),
+            Target::PdfViewer => explorer.debug_open_pdf_viewer(cx),
             Target::GearMenu
             | Target::TabMenu
             | Target::FavoritesManager
@@ -301,6 +305,7 @@ mod tests {
             ("batch-rename", Target::BatchRename),
             ("properties", Target::Properties),
             ("quick-look", Target::QuickLook),
+            ("pdf-viewer", Target::PdfViewer),
             ("home", Target::Home),
             ("basket", Target::Basket),
             ("watch", Target::Watch),

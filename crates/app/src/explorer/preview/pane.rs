@@ -118,6 +118,13 @@ pub(crate) enum PreviewEvent {
     },
     /// Open with: the system's app chooser for `path`.
     OpenWith(PathBuf),
+    /// Open a PDF in Tetra's own viewer window at `page`. Quick Look closes first when
+    /// `close_look`.
+    OpenPdfViewer {
+        path: PathBuf,
+        page: u32,
+        close_look: bool,
+    },
     /// Ask for the password of the archive this file is in.
     GivePassword(PathBuf),
     /// Copy the item's path.
@@ -591,30 +598,105 @@ impl PreviewPane {
             .into_any_element()
     }
 
+    /// Whether the item on screen is a PDF: it gets the two labeled open buttons below
+    /// ([`Self::pdf_open_buttons`]) instead of the plain Open icon.
+    pub(super) fn is_pdf(preview: &Preview) -> bool {
+        known_kind(&preview.path, &preview.entry) == FileKind::Pdf
+    }
+
+    /// The page a PDF opens at in Tetra's viewer: the one on screen, else the first.
+    fn pdf_page_shown(preview: &Preview) -> u32 {
+        match &preview.body {
+            PreviewBody::Pdf(view) => view.page,
+            _ => 0,
+        }
+    }
+
+    /// "Open in Tetra" and "Open in default app", side by side: a PDF can be read in Tetra's
+    /// own viewer window or handed to the app the system has associated with PDFs. `prefix`
+    /// names the surface (`pane` / `ql`) for the element ids; Quick Look closes either way.
+    pub(super) fn pdf_open_buttons(prefix: &'static str, cx: &mut Context<Self>) -> AnyElement {
+        use crate::components::{Button, ButtonSize, ButtonVariant};
+        let close_look = prefix == "ql";
+        div()
+            .debug_selector(move || format!("{prefix}-pdf-open"))
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(theme::s_8())
+            .child(
+                Button::new(
+                    format!("{prefix}-pdf-open-tetra"),
+                    t!("preview.open_in_tetra").into_owned(),
+                )
+                .icon(crate::assets::Icon::Preview)
+                .size(ButtonSize::Small)
+                .variant(ButtonVariant::Primary)
+                .key_stop()
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    if let Some(p) = this.preview.as_ref() {
+                        cx.emit(PreviewEvent::OpenPdfViewer {
+                            path: p.path.clone(),
+                            page: Self::pdf_page_shown(p),
+                            close_look,
+                        });
+                    }
+                    cx.stop_propagation();
+                }))
+                .into_any_element(),
+            )
+            .child(
+                Button::new(
+                    format!("{prefix}-pdf-open-default"),
+                    t!("preview.open_default_app").into_owned(),
+                )
+                .icon(crate::assets::Icon::External)
+                .size(ButtonSize::Small)
+                .variant(ButtonVariant::Standard)
+                .key_stop()
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    if let Some(p) = this.preview.as_ref() {
+                        cx.emit(PreviewEvent::Open {
+                            path: p.path.clone(),
+                            is_dir: false,
+                            close_look,
+                        });
+                    }
+                    cx.stop_propagation();
+                }))
+                .into_any_element(),
+            )
+            .into_any_element()
+    }
+
     /// Open, Open with, Copy path, Properties: what the context menu offers most for one item. Quiet
-    /// on purpose (small, with a light hover), so the preview stays the thing to look at.
+    /// on purpose (small, with a light hover), so the preview stays the thing to look at. A PDF's
+    /// Open is the labeled pair under the title instead.
     pub(super) fn pane_actions(preview: &Preview, cx: &mut Context<Self>) -> AnyElement {
         let is_dir = preview.entry.is_dir_like();
+        let is_pdf = Self::is_pdf(preview);
         div()
             .flex()
             .flex_none()
             .items_center()
             .gap(theme::s_2())
-            .child(quiet_button(
-                "pane-open",
-                crate::assets::Icon::External,
-                true,
-                t!("menu.open"),
-                cx.listener(|this, _: &ClickEvent, _, cx| {
-                    if let Some(p) = this.preview.as_ref() {
-                        cx.emit(PreviewEvent::Open {
-                            path: p.path.clone(),
-                            is_dir: p.entry.is_dir_like(),
-                            close_look: false,
-                        });
-                    }
-                }),
-            ))
+            .when(!is_pdf, |d| {
+                d.child(quiet_button(
+                    "pane-open",
+                    crate::assets::Icon::External,
+                    true,
+                    t!("menu.open"),
+                    cx.listener(|this, _: &ClickEvent, _, cx| {
+                        if let Some(p) = this.preview.as_ref() {
+                            cx.emit(PreviewEvent::Open {
+                                path: p.path.clone(),
+                                is_dir: p.entry.is_dir_like(),
+                                close_look: false,
+                            });
+                        }
+                    }),
+                ))
+            })
             .when(!is_dir, |d| {
                 d.child(quiet_button(
                     "pane-open-with",
@@ -1769,6 +1851,9 @@ impl PreviewPane {
             )
             .children((!info_hidden).then(|| self.preview_split_handle(cx)))
             .child(div().flex_none().child(self.pane_title(preview, cx)))
+            .when(Self::is_pdf(preview), |d| {
+                d.child(div().flex_none().child(Self::pdf_open_buttons("pane", cx)))
+            })
             .child(self.pane_info_block(preview, cx))
             .into_any_element()
     }

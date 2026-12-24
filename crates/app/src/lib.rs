@@ -136,6 +136,7 @@ mod op_queue;
 mod open_request;
 mod page_filter;
 mod palette;
+mod pdf_viewer;
 mod tags;
 mod title_menu_layout;
 mod ui_font;

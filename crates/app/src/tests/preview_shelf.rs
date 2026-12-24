@@ -79,6 +79,51 @@ fn quick_look_turns_pdf_pages(cx: &mut TestAppContext) {
     );
 }
 
+/// A PDF gets two labeled ways to open it formally, in Quick Look and in the preview pane:
+/// Tetra's own viewer window, and the app associated with PDFs.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_pdf_opens_in_tetra_or_the_default_app(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\p", vec![file("a.pdf", 100)]);
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\p");
+    wait_until(cx, &view, "load", loaded(r"C:\p"));
+    show_preview_pane(cx);
+    cx.simulate_keystrokes("down");
+    wait_page(cx, &view, 0);
+    assert!(cx.debug_bounds("pane-pdf-open-tetra").is_some());
+    assert!(cx.debug_bounds("pane-pdf-open-default").is_some());
+    assert!(cx.debug_bounds("pane-open").is_none(), "no plain Open icon");
+
+    // The default app button hands the file to the system.
+    click_drawn(cx, "pane-pdf-open-default");
+    wait_shell("pdf opened with the default app", || {
+        shell.opened.lock().contains(&PathBuf::from(r"C:\p\a.pdf"))
+    });
+
+    // The Tetra button opens the viewer window; opening it again brings that window forward
+    // instead of stacking another.
+    let before = cx.update(|_, cx| cx.windows().len());
+    click_drawn(cx, "pane-pdf-open-tetra");
+    assert_eq!(cx.update(|_, cx| cx.windows().len()), before + 1);
+    click_drawn(cx, "pane-pdf-open-tetra");
+    assert_eq!(cx.update(|_, cx| cx.windows().len()), before + 1);
+
+    // Quick Look carries the same pair, and its default-app button closes Quick Look.
+    cx.simulate_keystrokes("space");
+    assert!(view.update(cx, |v, _| v.quick_look.open));
+    assert!(cx.debug_bounds("ql-pdf-open-tetra").is_some());
+    assert!(cx.debug_bounds("ql-pdf-open-default").is_some());
+    assert!(cx.debug_bounds("ql-open").is_none(), "no plain Open icon");
+    let opened = shell.opened.lock().len();
+    click_drawn(cx, "ql-pdf-open-default");
+    assert!(!view.update(cx, |v, _| v.quick_look.open));
+    wait_shell("pdf opened from Quick Look", || {
+        shell.opened.lock().len() > opened
+    });
+}
+
 /// An online-only PDF is never rendered (that would download it).
 #[gpui::test]
 fn online_only_pdfs_are_not_rendered(cx: &mut TestAppContext) {

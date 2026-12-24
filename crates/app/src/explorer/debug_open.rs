@@ -92,6 +92,25 @@ impl Explorer {
         self.toggle_quick_look(cx);
     }
 
+    /// Tetra's PDF viewer window on the first PDF in the folder.
+    pub(crate) fn debug_open_pdf_viewer(&mut self, cx: &mut Context<Self>) {
+        let Some(view) = self.view() else {
+            log::info!("debug open: pdf viewer skipped, the folder is not loaded");
+            return;
+        };
+        let Some(ix) = view.iter().position(|entry| {
+            arke_core::filetype::file_kind(entry) == arke_core::filetype::FileKind::Pdf
+        }) else {
+            log::info!("debug open: pdf viewer skipped, the folder has no PDF");
+            return;
+        };
+        self.select_index(ix, cx);
+        let Some((path, _)) = self.item_target(true) else {
+            return;
+        };
+        crate::pdf_viewer::open(path, 0, self.services.clone(), cx);
+    }
+
     /// Ctrl+F. `query`, when set, is typed in (the box reports a change, as a key would).
     pub(crate) fn debug_open_search(
         &mut self,

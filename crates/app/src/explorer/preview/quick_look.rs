@@ -458,6 +458,7 @@ impl PreviewPane {
         use crate::workspace::TooltipBelowExt as _;
         let name = SharedString::from(arke_core::tree::leaf(&preview.entry.name).to_owned());
         let is_dir = preview.entry.is_dir_like();
+        let is_pdf = Self::is_pdf(preview);
         div()
             .h(theme::h_bar())
             .flex_none()
@@ -495,11 +496,14 @@ impl PreviewPane {
                     .flex_none()
                     .items_center()
                     .gap(theme::s_4())
-                    .child(open_button(
-                        "ql-open",
-                        false,
-                        cx.listener(|this, _: &ClickEvent, _, cx| this.look_open(cx)),
-                    ))
+                    .when(is_pdf, |d| d.child(Self::pdf_open_buttons("ql", cx)))
+                    .when(!is_pdf, |d| {
+                        d.child(open_button(
+                            "ql-open",
+                            false,
+                            cx.listener(|this, _: &ClickEvent, _, cx| this.look_open(cx)),
+                        ))
+                    })
                     .when(!is_dir, |d| {
                         d.child(super::super::view::buttons::ghost_button_keyed(
                             "ql-open-with",

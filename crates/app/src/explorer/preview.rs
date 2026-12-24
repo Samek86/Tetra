@@ -488,7 +488,7 @@ impl Explorer {
 
     /// [`preview_target`](Self::preview_target); `follow_cursor` takes the cursor item even when
     /// it isn't selected (Quick Look).
-    fn item_target(&self, follow_cursor: bool) -> Option<(PathBuf, Entry)> {
+    pub(super) fn item_target(&self, follow_cursor: bool) -> Option<(PathBuf, Entry)> {
         if self.search.mode {
             // The hit under the cursor, while it is selected (or asked for).
             let ix = self.current_cursor()?;
@@ -646,6 +646,16 @@ impl Explorer {
                 }
             }
             PreviewEvent::OpenWith(path) => self.choose_app(path.clone(), window, cx),
+            PreviewEvent::OpenPdfViewer {
+                path,
+                page,
+                close_look,
+            } => {
+                if *close_look {
+                    self.close_quick_look(cx);
+                }
+                crate::pdf_viewer::open(path.clone(), *page, self.services.clone(), cx);
+            }
             PreviewEvent::GivePassword(path) => self.give_password(path.clone()),
             PreviewEvent::CopyPath { path, is_dir } => {
                 self.copy_paths(&[(path.clone(), *is_dir)], cx);

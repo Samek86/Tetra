@@ -4210,6 +4210,54 @@ preview.pdf_find_close:
   fr: Fermer la recherche
   ko: 찾기 닫기
   th: ปิดการค้นหา
+preview.open_in_tetra:
+  en: Open in Tetra
+  zh-TW: 在 Tetra 中開啟
+  zh-CN: 在 Tetra 中打开
+  de: In Tetra öffnen
+  es: Abrir en Tetra
+  pt-BR: Abrir no Tetra
+  ja: Tetraで開く
+  ru: Открыть в Tetra
+  fr: Ouvrir dans Tetra
+  ko: Tetra에서 열기
+  th: เปิดใน Tetra
+preview.open_default_app:
+  en: Open in default app
+  zh-TW: 用預設應用程式開啟
+  zh-CN: 用默认应用打开
+  de: Mit Standard-App öffnen
+  es: Abrir con la aplicación predeterminada
+  pt-BR: Abrir no aplicativo padrão
+  ja: 既定のアプリで開く
+  ru: Открыть в приложении по умолчанию
+  fr: Ouvrir avec l’application par défaut
+  ko: 연결된 앱으로 열기
+  th: เปิดด้วยแอปเริ่มต้น
+preview.zoom_in:
+  en: Zoom in
+  zh-TW: 放大
+  zh-CN: 放大
+  de: Vergrößern
+  es: Ampliar
+  pt-BR: Ampliar
+  ja: 拡大
+  ru: Увеличить
+  fr: Zoomer
+  ko: 확대
+  th: ขยาย
+preview.zoom_out:
+  en: Zoom out
+  zh-TW: 縮小
+  zh-CN: 缩小
+  de: Verkleinern
+  es: Reducir
+  pt-BR: Reduzir
+  ja: 縮小
+  ru: Уменьшить
+  fr: Dézoomer
+  ko: 축소
+  th: ย่อ
 preview.pages:
   en: Pages
   zh-TW: 頁數
