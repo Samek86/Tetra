@@ -638,6 +638,9 @@ impl Explorer {
             } => {
                 if *close_look {
                     self.close_quick_look(cx);
+                    // The button that was clicked is gone with the card: the keyboard
+                    // goes back to the list.
+                    window.focus(&self.list_focus.clone(), cx);
                 }
                 if *is_dir {
                     self.navigate(path.clone(), arke_core::NavKind::New, cx);
@@ -653,6 +656,7 @@ impl Explorer {
             } => {
                 if *close_look {
                     self.close_quick_look(cx);
+                    window.focus(&self.list_focus.clone(), cx);
                 }
                 crate::pdf_viewer::open(path.clone(), *page, self.services.clone(), cx);
             }
