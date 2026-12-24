@@ -2,6 +2,14 @@
 
 Generado por `cargo xtask version` a partir de los archivos de `.changeset/`. La versión en inglés es [CHANGELOG.md](CHANGELOG.md).
 
+## 0.4.7 (2026-12-24)
+
+### Correcciones
+
+- La búsqueda de todo el PC se mantiene al día sin reconstruir el índice: cada unidad tiene el suyo y los cambios se aplican al momento. En Configuración › Búsqueda se puede volver a incluir una exclusión predeterminada o excluir varias carpetas muy activas a la vez.
+- Los PDF ahora se pueden abrir formalmente, no solo previsualizar: el panel de vista previa y Quick Look muestran los botones «Abrir en Tetra» y «Abrir con la aplicación predeterminada». El visor de PDF propio de Tetra pasa páginas, amplía, selecciona y copia texto y busca texto con Ctrl+F; el otro botón entrega el archivo a la aplicación asociada a los PDF.
+- Los vídeos también se convierten desde el menú contextual: MP4, MOV, MKV y WebM a MP4, un GIF animado o un WebP animado, junto al original. Mayús+clic ajusta la calidad y la escala.
+
 ## 0.4.6 (2026-12-23)
 
 ### Correcciones

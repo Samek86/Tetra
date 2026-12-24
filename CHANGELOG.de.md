@@ -2,6 +2,14 @@
 
 Wird von `cargo xtask version` aus den Dateien in `.changeset/` erzeugt. Die englische Fassung ist [CHANGELOG.md](CHANGELOG.md).
 
+## 0.4.7 (2026-12-24)
+
+### Fehlerbehebungen
+
+- Die PC-weite Suche bleibt ohne vollständigen Neuaufbau aktuell: Jedes Laufwerk hat einen eigenen Index, Änderungen werden fortlaufend übernommen. Unter Einstellungen › Suche lässt sich ein Standardausschluss zurücknehmen oder lassen sich mehrere häufig geänderte Ordner auf einmal ausschließen.
+- PDFs lassen sich jetzt richtig öffnen, nicht nur in der Vorschau: Der Vorschau-Bereich und Quick Look zeigen die Schaltflächen „In Tetra öffnen“ und „Mit Standard-App öffnen“. Tetras eigener PDF-Viewer blättert, zoomt, wählt Text aus und kopiert ihn und findet Text mit Strg+F; die andere Schaltfläche übergibt die Datei an die mit PDFs verknüpfte App.
+- Videos lassen sich jetzt auch über das Kontextmenü konvertieren: MP4, MOV, MKV und WebM zu MP4, einem animierten GIF oder einem animierten WebP, neben dem Original. Umschalt+Klick stellt Qualität und Skalierung ein.
+
 ## 0.4.6 (2026-12-23)
 
 ### Fehlerbehebungen
