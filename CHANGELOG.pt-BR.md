@@ -2,6 +2,13 @@
 
 Gerado por `cargo xtask version` a partir dos arquivos em `.changeset/`. A versão em inglês é [CHANGELOG.md](CHANGELOG.md).
 
+## 0.4.8 (2026-12-24)
+
+### Correções
+
+- No visualizador de PDF do Tetra, a roda do mouse agora vira as páginas (uma página ampliada primeiro rola e, ao chegar ao fim, vira a página). Ctrl+roda amplia ao redor do ponteiro, e o gesto de pinça do touchpad também amplia.
+- Nomes longos nos blocos quebram letra por letra e preenchem as duas linhas. O que ainda for cortado aparece por inteiro quando o ponteiro descansa sobre ele.
+
 ## 0.4.7 (2026-12-24)
 
 ### Correções

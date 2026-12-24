@@ -2,6 +2,13 @@
 
 Généré par `cargo xtask version` à partir des fichiers de `.changeset/`. La version anglaise est [CHANGELOG.md](CHANGELOG.md).
 
+## 0.4.8 (2026-12-24)
+
+### Corrections
+
+- Dans la visionneuse PDF de Tetra, la molette de la souris tourne désormais les pages (une page agrandie défile d’abord, puis tourne à son extrémité). Ctrl+molette zoome autour du pointeur, et le pincement sur le pavé tactile zoome aussi.
+- Les noms longs des tuiles reviennent à la ligne lettre par lettre et remplissent les deux lignes. Un nom encore coupé s'affiche en entier quand le pointeur s'y arrête un instant.
+
 ## 0.4.7 (2026-12-24)
 
 ### Corrections

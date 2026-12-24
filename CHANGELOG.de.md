@@ -2,6 +2,13 @@
 
 Wird von `cargo xtask version` aus den Dateien in `.changeset/` erzeugt. Die englische Fassung ist [CHANGELOG.md](CHANGELOG.md).
 
+## 0.4.8 (2026-12-24)
+
+### Fehlerbehebungen
+
+- Im PDF-Viewer von Tetra blättert das Mausrad jetzt durch die Seiten (eine vergrößerte Seite scrollt zuerst und blättert an ihrem Ende weiter). Strg+Mausrad zoomt um den Zeiger, und auch ein Touchpad-Pinch zoomt.
+- Lange Namen auf Kacheln umbrechen Zeichen für Zeichen und füllen beide Zeilen. Was trotzdem abgeschnitten ist, erscheint vollständig, wenn der Zeiger kurz darauf ruht.
+
 ## 0.4.7 (2026-12-24)
 
 ### Fehlerbehebungen

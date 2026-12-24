@@ -2,6 +2,13 @@
 
 Generado por `cargo xtask version` a partir de los archivos de `.changeset/`. La versión en inglés es [CHANGELOG.md](CHANGELOG.md).
 
+## 0.4.8 (2026-12-24)
+
+### Correcciones
+
+- En el visor de PDF de Tetra, la rueda del ratón ahora pasa las páginas (una página ampliada primero se desplaza y al llegar al final pasa de página). Ctrl+rueda amplía alrededor del puntero, y el gesto de pinza del panel táctil también amplía.
+- Los nombres largos de los mosaicos se parten letra por letra y llenan las dos líneas. El que aun así se corta se muestra entero cuando el puntero descansa sobre él.
+
 ## 0.4.7 (2026-12-24)
 
 ### Correcciones
