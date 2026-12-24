@@ -3,15 +3,17 @@
 
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
 use nucleo::pattern::{CaseMatching, Normalization, Pattern};
 use nucleo::{Matcher, Utf32Str};
 
 use super::storage::{NAME_CHUNK, PoolEntry, name_entry, node_entry, pool_entry};
-use super::{FLAG_DIR, FLAG_HIDDEN, Index, IndexHit, NO_PARENT, is_cloud_file, to_system_time};
-use crate::index_query::{NameMatch, Query, exact_text, fuzzy_text};
+use super::{
+    Delta, FLAG_DIR, FLAG_HIDDEN, Index, IndexHit, NO_PARENT, is_cloud_file, to_system_time,
+};
+use crate::index_query::{BestBy, NameMatch, Query, exact_text, fuzzy_text};
 
 /// Items taken per chunk when querying.
 const CHUNK: usize = 16 * 1024;
@@ -109,6 +111,14 @@ impl Index {
     /// name, the last segment matches the name and the rest the containing folder. Filters only,
     /// no name: newest first.
     pub fn search(&self, s: &Search) -> SearchResult {
+        self.search_with(s, None)
+    }
+
+    /// [`Self::search`] with the paths as `delta` (this index's, or the one this is the items
+    /// of) says they are now: a folder renamed or moved since takes what is below it along
+    /// ([`Delta::path_of`]). Only the hits' paths and the folder part of a query are made so,
+    /// never the scan.
+    pub fn search_with(&self, s: &Search, delta: Option<&Delta>) -> SearchResult {
         let empty = SearchResult {
             hits: Vec::new(),
             matched: None,
@@ -124,11 +134,12 @@ impl Index {
         }
         let pattern = (!name_part.is_empty()).then(|| name_pattern(name_part, query.names));
         let exact = ExactMatch::of(dir_part, name_part, query.names);
-        // The folder condition is applied during the scan (see `scan`), so the candidates
-        // kept are the best ones inside the folder: keeping extra and filtering afterwards
-        // lost the folder's matches whenever enough better ones sat outside it.
-        let dir_pattern = dir_part.map(|d| dir_pattern(d, query.names));
-        let keep = s.limit;
+        // With a folder condition, keep more candidates and filter by path afterwards.
+        let keep = if dir_part.is_some() {
+            s.limit * 20
+        } else {
+            s.limit
+        };
         let total = s.within.map_or(self.nodes.len(), <[u32]>::len);
         let threads = s.threads.max(1).min(total.div_ceil(CHUNK).max(1));
         let matching = Matching {
@@ -139,8 +150,6 @@ impl Index {
             needle: (!name_part.is_empty()).then(|| Needle::new(name_part)),
             keep,
             names: None,
-            dir: dir_pattern.as_ref(),
-            exact: exact.as_ref().filter(|e| e.dir.is_some()),
         };
         let cancelled = || s.cancel.is_some_and(|c| c.load(Ordering::Relaxed));
         // First pass over the distinct names; not when narrowing (`within` holds far fewer), nor
@@ -183,7 +192,14 @@ impl Index {
             m.sort_unstable();
         }
         candidates.sort_unstable_by(|a, b| b.cmp(a));
-        let hits = self.finish(candidates, pattern.as_ref(), s.limit);
+        let hits = self.finish(
+            candidates,
+            pattern.as_ref(),
+            dir_part.map(|d| (d, query.names)),
+            exact.as_ref().filter(|e| e.dir.is_some()),
+            s.limit,
+            delta.filter(|d| d.has_moves()),
+        );
         SearchResult {
             hits,
             matched,
@@ -208,7 +224,6 @@ impl Index {
             WORK.with_borrow_mut(|slot| {
                 let work = slot.get_or_insert_with(Work::new);
                 work.top.clear();
-                work.dirs.clear();
                 let mut out = Chunk::default();
                 loop {
                     let start = next.fetch_add(CHUNK, Ordering::Relaxed);
@@ -251,6 +266,9 @@ impl Index {
         // Each column (owned or mapped) resolved to a plain slice once per chunk, not per item.
         let (nodes, mtimes, sizes) = (&*self.nodes, &*self.mtimes, self.sizes());
         let names: &str = &self.names;
+        // Items taken out since the build are skipped here, so they don't take the places of
+        // others among the results; one bit test each, and none when nothing was taken out.
+        let gone = self.any_gone();
         for k in range {
             let id = match s.within {
                 Some(within) => within[k],
@@ -262,6 +280,9 @@ impl Index {
             let Some(node) = nodes.get(id as usize) else {
                 continue;
             };
+            if gone && self.is_gone(id) {
+                continue;
+            }
             if !s.show_hidden && node.flags() & FLAG_HIDDEN != 0 {
                 continue;
             }
@@ -271,15 +292,14 @@ impl Index {
                 !query.has_filters()
                     || query.accepts(name, is_dir, sizes.get(id as usize), i64::from(mtime))
             };
-            let (score, len, excluded, name) = if let Some(first) = m.names {
+            let (score, len, excluded) = if let Some(first) = m.names {
                 let Some(hit) = first.get(node.name) else {
                     continue;
                 };
-                let name = name_entry(names, node.name).unwrap_or("");
-                if query.has_filters() && !accepts(name) {
+                if query.has_filters() && !accepts(name_entry(names, node.name).unwrap_or("")) {
                     continue;
                 }
-                (hit.score, hit.len, hit.excluded, name)
+                (hit.score, hit.len, hit.excluded)
             } else {
                 let Some(entry) = node_entry(names, node.name) else {
                     continue;
@@ -306,7 +326,7 @@ impl Index {
                     .exclude
                     .is_some_and(|exact| entry_score(m.needle, exact, &entry, work).is_some());
                 // Names are at most NAME_MAX bytes, so this fits.
-                (score, entry.name.len() as u16, excluded, entry.name)
+                (score, entry.name.len() as u16, excluded)
             };
             // Before leaving exact names out: narrowing needs every fuzzy match.
             if s.collect_matched {
@@ -315,22 +335,11 @@ impl Index {
             if excluded {
                 continue;
             }
-            // The folder condition, before the candidate can take a kept place from one
-            // inside the folder. Each folder is judged once per thread (`Work::dirs`); only
-            // name matches reach here, so this is far fewer paths than items scanned.
-            if let Some(dir_pattern) = m.dir {
-                let parent = node.parent();
-                let (ok, exact_dir) = self.dir_verdict(work, parent, dir_pattern, m.exact);
-                if !ok {
-                    continue;
-                }
-                if let Some(exact) = m.exact
-                    && exact_dir == Some(true)
-                    && exact.name_matches(name, &mut work.matcher, &mut work.buf)
-                {
-                    continue;
-                }
-            }
+            // Listed by date or size: that is what the places go by, not how well the name matches.
+            let score = match query.best {
+                BestBy::Match => score,
+                best => best.place(mtime, sizes.get(id as usize)).unwrap_or(score),
+            };
             let rank = Rank::new(score, len, id);
             // Heap full and worse than the last: leave the heap alone (most matches stop here).
             if work.top.len() >= m.keep {
@@ -454,61 +463,85 @@ impl Index {
         Some(NameMatches::new(bits, found))
     }
 
-    /// Whether the folder `parent` matches the query's folder part, and whether it also
-    /// matches it as typed (for leaving exact matches out, [`ExactMatch`]); judged once per
-    /// folder per scan thread and kept in `work`.
-    fn dir_verdict(
-        &self,
-        work: &mut Work,
-        parent: u32,
-        dir_pattern: &Pattern,
-        exact: Option<&ExactMatch>,
-    ) -> (bool, Option<bool>) {
-        if let Some(verdict) = work.dirs.get(&parent) {
-            return (verdict.ok, verdict.exact);
+    /// Path of item `id` of this index (of a delta's items, a local id) as `moved` says it is now
+    /// (a delta with folders moved), else as built.
+    fn path_now(&self, id: u32, moved: Option<&Delta>) -> PathBuf {
+        match moved {
+            Some(delta) if self.base.is_some() => delta.path_of(delta.global(id)),
+            Some(delta) => delta.path_of(id),
+            None => self.path_of(id),
         }
-        let dir =
-            (parent != NO_PARENT).then(|| self.path_of(parent).to_string_lossy().into_owned());
-        let ok = dir.as_ref().is_some_and(|dir| {
-            dir_pattern
-                .score(Utf32Str::new(dir, &mut work.buf), &mut work.matcher)
-                .is_some()
-        });
-        let exact_dir = match (exact, &dir) {
-            (Some(exact), Some(dir)) => {
-                Some(exact.dir_matches(dir, &mut work.matcher, &mut work.buf))
-            }
-            _ => None,
-        };
-        work.dirs.insert(
-            parent,
-            DirVerdict {
-                ok,
-                exact: exact_dir,
-            },
-        );
-        (ok, exact_dir)
     }
 
-    /// Builds paths for the selected candidates and computes highlights. The folder condition
-    /// and exact-match exclusion were applied during the scan.
+    /// Path of folder `parent`, a node's parent, as [`Self::path_now`].
+    fn parent_path_now(&self, parent: u32, moved: Option<&Delta>) -> PathBuf {
+        match moved {
+            // A node's parent is a global id in a delta's items, and a main id in the main index:
+            // what the delta's paths go by either way.
+            Some(delta) => delta.path_of(parent),
+            None => self.parent_path(parent),
+        }
+    }
+
+    /// Builds paths for the selected candidates, applies the folder condition (`dir`: the folder
+    /// part and how it matches), leaves out `exact` matches, computes highlights. `moved`: the
+    /// delta when folders moved since the build, whose paths count.
     fn finish(
         &self,
         candidates: Vec<Rank>,
         pattern: Option<&Pattern>,
+        dir: Option<(&str, NameMatch)>,
+        exact: Option<&ExactMatch>,
         limit: usize,
+        moved: Option<&Delta>,
     ) -> Vec<IndexHit> {
+        let dir_pattern = dir.map(|(d, names)| dir_pattern(d, names));
         let mut matcher = Matcher::new(nucleo::Config::DEFAULT.match_paths());
         let mut buf = Vec::new();
         let mut indices = Vec::new();
         let mut hits = Vec::new();
+        // Check each folder once (candidates often cluster in one folder).
+        let mut dir_ok: HashMap<u32, bool> = HashMap::new();
+        let mut dir_exact: HashMap<u32, bool> = HashMap::new();
         for rank in candidates {
             let (score, id) = (rank.0, rank.id());
             if hits.len() >= limit {
                 break;
             }
             let node = &self.nodes[id as usize];
-            let path = self.path_of(id);
+            if let Some(dp) = &dir_pattern {
+                let parent = node.parent();
+                let ok = *dir_ok.entry(parent).or_insert_with(|| {
+                    parent != NO_PARENT && {
+                        let dir = self
+                            .parent_path_now(parent, moved)
+                            .to_string_lossy()
+                            .into_owned();
+                        dp.score(Utf32Str::new(&dir, &mut buf), &mut matcher)
+                            .is_some()
+                    }
+                });
+                if !ok {
+                    continue;
+                }
+            }
+            if let Some(exact) = exact {
+                let parent = node.parent();
+                let is_exact = exact.name_matches(self.name(node), &mut matcher, &mut buf)
+                    && *dir_exact.entry(parent).or_insert_with(|| {
+                        parent != NO_PARENT && {
+                            let dir = self
+                                .parent_path_now(parent, moved)
+                                .to_string_lossy()
+                                .into_owned();
+                            exact.dir_matches(&dir, &mut matcher, &mut buf)
+                        }
+                    });
+                if is_exact {
+                    continue;
+                }
+            }
+            let path = self.path_now(id, moved);
             let name = self.name(node);
             indices.clear();
             if let Some(pattern) = pattern {
@@ -541,17 +574,6 @@ struct Matching<'a> {
     keep: usize,
     /// The first pass's result, when there was one ([`Index::match_names`]).
     names: Option<&'a NameMatches>,
-    /// The folder part's pattern, matched against each candidate's folder during the scan.
-    dir: Option<&'a Pattern>,
-    /// Exact matches to leave out when there is a folder part (without one, `exclude` does).
-    exact: Option<&'a ExactMatch>,
-}
-
-/// One folder judged against a query's folder part ([`Index::dir_verdict`]).
-#[derive(Clone, Copy)]
-struct DirVerdict {
-    ok: bool,
-    exact: Option<bool>,
 }
 
 /// How a distinct name matched in a query's first pass.
@@ -710,8 +732,6 @@ struct Work {
     matcher: Matcher,
     buf: Vec<char>,
     top: BinaryHeap<Reverse<Rank>>,
-    /// Folders judged against the current query's folder part, by node id.
-    dirs: HashMap<u32, DirVerdict>,
 }
 
 /// Scratch spaces created so far (tests check they are reused across queries).
@@ -726,7 +746,6 @@ impl Work {
             matcher: Matcher::new(nucleo::Config::DEFAULT.match_paths()),
             buf: Vec::new(),
             top: BinaryHeap::new(),
-            dirs: HashMap::new(),
         }
     }
 }

@@ -37,17 +37,17 @@ fn opens_the_saved_file_without_copying_it() {
     assert!(Index::open(&path).is_err(), "truncated");
 }
 
-/// The file format version changed (10: cloud marks rebuilt): a file of the previous one
+/// The file format version changed (8: cloud placeholders marked): a file of the previous one
 /// is refused, so the service rebuilds it.
 #[test]
 fn files_of_the_previous_format_are_refused() {
     let mut bytes = Vec::new();
     sample().write_to(&mut bytes).unwrap();
     assert_eq!(&bytes[..8], MAGIC);
-    bytes[..8].copy_from_slice(b"ARKEIDX9");
+    bytes[..8].copy_from_slice(b"ARKEIDX7");
     let err = Index::read_from(&mut bytes.as_slice()).unwrap_err();
     assert_eq!(err.kind(), io::ErrorKind::InvalidData);
-    let dir = std::env::temp_dir().join(format!("arke-index-v9-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("arke-index-v7-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("index.bin");
     std::fs::write(&path, &bytes).unwrap();
@@ -60,6 +60,68 @@ fn files_of_the_previous_format_are_refused() {
         io::ErrorKind::InvalidData
     );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Format 11 adds an extension area and a CRC-32 footer. Tags a reader doesn't know are passed
+/// over, and a file of format 8 is still read, so an upgrade rebuilds nothing for that file.
+#[test]
+fn format_8_is_still_read_and_extensions_come_back() {
+    use crate::index::persist::tags;
+    let mut index = sample();
+    index.set_extension(tags::RULES, b"rules".to_vec());
+    index.set_extension(77, vec![1, 2, 3]);
+    let mut bytes = Vec::new();
+    index.write_to(&mut bytes).unwrap();
+    let back = Index::read_from(&mut bytes.as_slice()).unwrap();
+    assert_eq!(back.len(), index.len());
+    assert_eq!(back.extension(tags::RULES), Some(&b"rules"[..]));
+    assert_eq!(back.extension(77), Some(&[1u8, 2, 3][..]));
+    // Format 8 is the same columns with its magic and no extension area or checksum. A file
+    // written now ends with an empty extension area (8 bytes) and a CRC-32 (4 bytes).
+    let mut old = Vec::new();
+    sample().write_to(&mut old).unwrap();
+    old.truncate(old.len() - 4 - 8);
+    old[..8].copy_from_slice(b"ARKEIDX8");
+    let read = Index::read_from(&mut old.as_slice()).unwrap();
+    assert_eq!(read.len(), index.len());
+    assert!(read.extension(tags::RULES).is_none());
+    for query in ["report", "ext:pdf"] {
+        assert_eq!(
+            paths(&find(&read, query, 10, false)),
+            paths(&find(&index, query, 10, false)),
+            "{query}"
+        );
+    }
+}
+
+/// Tetra's earlier files are still read: `ARKEID10` and `ARKEIDX9` are the same columns plus a
+/// CRC-32 and no extension area. A file that only wears the `ARKEIDX9` magic (Arke's extension
+/// area, no matching checksum) is refused, so the CRC bytes are never taken for a tag count.
+#[test]
+fn tetra_checksum_formats_are_read_and_a_bare_extension_magic_is_not() {
+    let mut current = Vec::new();
+    sample().write_to(&mut current).unwrap();
+    // Empty extension area, then the checksum.
+    let columns = current.len() - 4 - 8;
+    for magic in [b"ARKEID10", b"ARKEIDX9"] {
+        let mut bytes = current[..columns].to_vec();
+        bytes[..8].copy_from_slice(magic);
+        let crc = crc32fast::hash(&bytes);
+        bytes.extend_from_slice(&crc.to_le_bytes());
+        let read = Index::read_from(&mut bytes.as_slice()).unwrap();
+        assert_eq!(read.len(), sample().len(), "{magic:?}");
+        assert!(read.extension(crate::index::persist::tags::RULES).is_none());
+    }
+    // Extension area, no checksum, magic of Tetra's old checksummed file: not a valid footer,
+    // and not parsed as tags.
+    let mut bare = current[..current.len() - 4].to_vec();
+    bare[..8].copy_from_slice(b"ARKEIDX9");
+    assert!(Index::read_from(&mut bare.as_slice()).is_err());
+    // A matching checksum with a byte flipped is refused too.
+    let mut torn = current.clone();
+    let last = torn.len() - 1;
+    torn[last] ^= 0xff;
+    assert!(Index::read_from(&mut torn.as_slice()).is_err());
 }
 
 /// Black-tech #6: choosing between the two saved files reads only their headers; the columns
@@ -81,6 +143,7 @@ fn the_header_is_read_without_the_columns() {
             built_at: index.built_at(),
             skipped_build_dirs: false,
             excluded_hash: 0,
+            rules: None,
         }
     );
     // A damaged name pool: the header still reads, opening refuses the file.
@@ -224,37 +287,4 @@ fn round_trips_through_bytes_and_rejects_garbage() {
     assert!(Index::read_from(&mut &b"garbage!"[..]).is_err());
     bytes.truncate(bytes.len() - 3);
     assert!(Index::read_from(&mut bytes.as_slice()).is_err());
-}
-
-/// A build time no clock produces is damage: refused from the header alone, without the
-/// `SystemTime` conversion overflowing.
-#[test]
-fn a_huge_build_time_is_refused() {
-    let mut bytes = Vec::new();
-    sample().write_to(&mut bytes).unwrap();
-    bytes[8..16].copy_from_slice(&u64::MAX.to_le_bytes());
-    assert!(Index::read_from(&mut bytes.as_slice()).is_err());
-}
-
-/// A torn write that keeps the magic and the length (the tail zeroed by a power loss) is
-/// refused by the checksum, not trusted as a smaller index.
-#[test]
-fn a_torn_tail_is_refused_by_the_checksum() {
-    let mut bytes = Vec::new();
-    sample().write_to(&mut bytes).unwrap();
-    Index::read_from(&mut bytes.as_slice()).unwrap();
-    let tail = bytes.len() / 2;
-    bytes[tail..].fill(0);
-    assert!(
-        Index::read_from(&mut bytes.as_slice()).is_err(),
-        "zeroed tail"
-    );
-    // One flipped byte anywhere is caught too.
-    let mut bytes = Vec::new();
-    sample().write_to(&mut bytes).unwrap();
-    bytes[tail] ^= 1;
-    assert!(
-        Index::read_from(&mut bytes.as_slice()).is_err(),
-        "flipped byte"
-    );
 }

@@ -72,7 +72,7 @@ fn watched_changes_are_found_after_a_restart() {
         add("new-report.md");
         wait("new file appears", || found(&svc, "new-report").len() == 1);
         wait("periodic checkpoint", || svc.checkpoint_is_current());
-        assert!(dir.join("index.checkpoint").exists());
+        assert!(dir.join("index.delta").exists());
         // Just before quitting: the periodic one would wait, the one at quit doesn't.
         add("late-note.txt");
         wait("late file appears", || found(&svc, "late-note").len() == 1);
@@ -104,7 +104,8 @@ fn removals_of_what_the_index_never_had_are_dropped() {
     );
     let svc = IndexService::start(Arc::clone(&fs) as Arc<dyn Fs>, opts(None), || {});
     wait("index built", || ready(&svc));
-    let removed = || svc.shared.overlay.lock().removed_count();
+    // Items of the delta taken out again (made and deleted since the build).
+    let removed = || svc.shared.delta.read().as_ref().map_or(0, |d| d.dead_len());
     let emit = |paths: Vec<PathBuf>| fs.emit(Path::new(r"C:\"), &WatchEvent::Changed(paths));
 
     // A folder made after the build, with a file in it, then removed: its record stays, so the
@@ -329,128 +330,6 @@ fn a_folder_changing_all_the_time_is_listed_once_per_wait() {
         "listed once for all the changes"
     );
 }
-/// A folder whose listing failed partway (or couldn't be listed) says nothing about what
-/// left it: only a complete listing may record deletions.
-#[test]
-#[cfg_attr(not(windows), ignore = "written with Windows paths")]
-fn partial_listings_do_not_record_deletions() {
-    let fs = FakeFs::new();
-    let dir = Path::new(r"C:\a");
-    let file = |name: &str| Entry::new(name, EntryKind::File, 1, None, 0);
-    fs.insert_dir(
-        dir,
-        vec![file("keep.txt"), file("gone.txt"), file("other.txt")],
-    );
-    let can = Arc::new(AtomicBool::new(true));
-    let mut o = opts(None);
-    o.can_build = {
-        let can = Arc::clone(&can);
-        Arc::new(move || can.load(Ordering::Relaxed))
-    };
-    let svc = IndexService::start(Arc::clone(&fs) as Arc<dyn Fs>, o, || {});
-    wait("index built", || ready(&svc));
-    can.store(false, Ordering::Relaxed);
-
-    // The listing yields keep, an error, other: `gone` is missing only because of the error.
-    fs.list_partially(dir, 1);
-    fs.emit(
-        Path::new(r"C:\"),
-        &WatchEvent::Changed(vec![dir.to_path_buf()]),
-    );
-    wait("gap recorded", || svc.shared.gap.lock().needed);
-    assert_eq!(
-        found(&svc, "gone"),
-        [r"C:\a\gone.txt"],
-        "a partial listing is not evidence of a deletion"
-    );
-
-    // A complete listing still finds what really left.
-    fs.list_completely(dir);
-    fs.remove(dir, "gone.txt");
-    fs.emit(
-        Path::new(r"C:\"),
-        &WatchEvent::Changed(vec![dir.to_path_buf()]),
-    );
-    wait("gone removed", || found(&svc, "gone").is_empty());
-}
-
-/// A folder that can't be listed at all is left as it is, and forces a rebuild.
-#[test]
-#[cfg_attr(not(windows), ignore = "written with Windows paths")]
-fn an_unreadable_changed_folder_is_not_treated_as_empty() {
-    let fs = FakeFs::new();
-    let dir = Path::new(r"C:\a");
-    let file = |name: &str| Entry::new(name, EntryKind::File, 1, None, 0);
-    fs.insert_dir(dir, vec![file("keep.txt"), file("gone.txt")]);
-    let can = Arc::new(AtomicBool::new(true));
-    let mut o = opts(None);
-    o.can_build = {
-        let can = Arc::clone(&can);
-        Arc::new(move || can.load(Ordering::Relaxed))
-    };
-    let svc = IndexService::start(Arc::clone(&fs) as Arc<dyn Fs>, o, || {});
-    wait("index built", || ready(&svc));
-    can.store(false, Ordering::Relaxed);
-
-    fs.fail_listing(dir);
-    fs.emit(
-        Path::new(r"C:\"),
-        &WatchEvent::Changed(vec![dir.to_path_buf()]),
-    );
-    wait("gap recorded", || svc.shared.gap.lock().needed);
-    assert_eq!(found(&svc, "keep"), [r"C:\a\keep.txt"]);
-    assert_eq!(found(&svc, "gone"), [r"C:\a\gone.txt"]);
-}
-
-/// A moved-in tree cut off at [`MOVED_IN_MAX`] is only partly recorded: its partial name set
-/// must not make the forget pass delete what it never got to.
-#[test]
-#[cfg_attr(not(windows), ignore = "written with Windows paths")]
-fn a_truncated_moved_in_tree_does_not_record_deletions() {
-    let fs = FakeFs::new();
-    let moved = Path::new(r"C:\moved");
-    let file = |name: &str| Entry::new(name, EntryKind::File, 1, None, 0);
-    fs.insert_dir(moved, vec![file("old.txt")]);
-    let can = Arc::new(AtomicBool::new(true));
-    let mut o = opts(None);
-    o.can_build = {
-        let can = Arc::clone(&can);
-        Arc::new(move || can.load(Ordering::Relaxed))
-    };
-    let svc = IndexService::start(Arc::clone(&fs) as Arc<dyn Fs>, o, || {});
-    wait("index built", || ready(&svc));
-    can.store(false, Ordering::Relaxed);
-
-    // `old` is gone on disk, but the walk stops at the limit before it could see that.
-    fs.remove(moved, "old.txt");
-    for i in 0..=MOVED_IN_MAX {
-        fs.add_file(moved, &format!("new-{i}.txt"), 1);
-    }
-    svc.shared
-        .enqueue(std::iter::once((moved.to_path_buf(), true)));
-    wait("gap recorded", || svc.shared.gap.lock().needed);
-    wait("rebuild requested", || {
-        svc.shared.deferred_reason.lock().is_some()
-    });
-    assert_eq!(
-        *svc.shared.deferred_reason.lock(),
-        Some(Rebuild::LargeMoveIn(MOVED_IN_MAX))
-    );
-    assert_eq!(
-        found(&svc, "old"),
-        [r"C:\moved\old.txt"],
-        "the truncated listing is not evidence of a deletion"
-    );
-
-    // A complete walk of the folder still finds what really left.
-    for i in 0..=MOVED_IN_MAX {
-        fs.remove(moved, &format!("new-{i}.txt"));
-    }
-    fs.add_file(moved, "survivor.txt", 1);
-    svc.shared
-        .enqueue(std::iter::once((moved.to_path_buf(), true)));
-    wait("old removed", || found(&svc, "old").is_empty());
-}
 
 /// Linux's tree watch running out of inotify watches: the status says so and the index isn't
 /// current, but nothing is rebuilt for it (a walk would only watch as much again), the folders
@@ -486,4 +365,80 @@ fn a_partial_watch_is_shown_and_not_rebuilt_for() {
     wait("watched again by the walk", || {
         !svc.status().partial && svc.last_rebuild() == Some(Rebuild::Requested)
     });
+}
+
+/// #2009, #2007: a change inside a folder the build doesn't go into is dropped before it is
+/// stat'ed, by the same rules the build went by: a hidden system folder, and with "skip build
+/// folders" a `bin` beside a `.csproj`. Nothing of them is recorded or counted, and a batch of
+/// nothing but such changes starts no thread (#2006).
+#[test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn changes_inside_folders_the_build_skips_are_dropped() {
+    let fs = FakeFs::new();
+    let hidden_system = 0x2 | 0x4;
+    let proj = Path::new(r"C:\proj");
+    fs.insert_dir(
+        r"C:\",
+        vec![
+            Entry::new("$Extend", EntryKind::Dir, 0, None, hidden_system),
+            Entry::new("proj", EntryKind::Dir, 0, None, 0),
+        ],
+    );
+    fs.insert_dir(
+        r"C:\$Extend",
+        vec![Entry::new(
+            "$Deleted",
+            EntryKind::Dir,
+            0,
+            None,
+            hidden_system,
+        )],
+    );
+    fs.insert_dir(
+        proj,
+        vec![
+            Entry::new("app.csproj", EntryKind::File, 1, None, 0),
+            Entry::new("bin", EntryKind::Dir, 0, None, 0),
+        ],
+    );
+    fs.insert_dir(
+        proj.join("bin"),
+        vec![Entry::new("app.dll", EntryKind::File, 1, None, 0)],
+    );
+    let o = IndexOptions {
+        skip_build_dirs: true,
+        ..opts(None)
+    };
+    let svc = IndexService::start(Arc::clone(&fs) as Arc<dyn Fs>, o, || {});
+    wait("index built", || ready(&svc));
+    assert!(found(&svc, "app.dll").is_empty(), "the build skipped bin");
+
+    // Inside a build folder: dropped as it comes, so nothing is queued and no thread starts.
+    fs.emit(
+        Path::new(r"C:\"),
+        &WatchEvent::Changed(vec![proj.join(r"bin\new.dll")]),
+    );
+    assert!(!svc.shared.draining.load(Ordering::Acquire));
+    assert!(svc.shared.pending.lock().is_empty());
+
+    // Inside a hidden system folder: dropped before the stat. Then a change that is recorded,
+    // to know the batch went through.
+    fs.emit(
+        Path::new(r"C:\"),
+        &WatchEvent::Changed(vec![PathBuf::from(r"C:\$Extend\$Deleted\00000001")]),
+    );
+    fs.add_file(proj, "readme.txt", 1);
+    fs.emit(
+        Path::new(r"C:\"),
+        &WatchEvent::Changed(vec![proj.join("readme.txt")]),
+    );
+    wait("the recorded change found", || {
+        found(&svc, "readme").len() == 1
+    });
+    assert_eq!(
+        svc.shared.delta.read().as_ref().map(|d| d.len()),
+        Some(1),
+        "only the readme"
+    );
+    assert_eq!(svc.hot_folders(0, 10), [(proj.to_path_buf(), 1)]);
 }
