@@ -99,6 +99,8 @@ fn ui_text_comes_from_locales() {
         "app/shelf.rs",
         "app/settings.rs",
         "core/index_service.rs",
+        "core/index_service/align.rs", // the index service's step names, as in index_service.rs
+        "core/index/merge.rs",         // an index write error, only logged
         "core/folder_handler.rs",
         "core/folder_handler/machine.rs",
         "app/platform/windows/folder_handler.rs",
@@ -1880,6 +1882,10 @@ fn shared_state_is_listed() {
 /// GPUI globals no view follows, each with why: not drawn, or drawn only when the window is
 /// refreshed anyway. Keys are `path Type`.
 const NOT_DRAWN: &[(&str, &str)] = &[
+    (
+        "pdf_viewer.rs OpenViewers",
+        "the PDF viewer windows open, read when a PDF is opened again; never drawn",
+    ),
     (
         "disk_turns.rs GlobalTurns",
         "the app's disk turns, read by background readers; never drawn",

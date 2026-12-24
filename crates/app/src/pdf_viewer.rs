@@ -136,10 +136,14 @@ pub(crate) fn open(path: PathBuf, page: u32, services: Services, cx: &mut App) {
 }
 
 fn file_name(path: &std::path::Path) -> String {
-    path.file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .filter(|name| !name.is_empty())
-        .unwrap_or_else(|| path.display().to_string())
+    // Both separators: a Windows path can be shown on Linux (a remote or archive item).
+    let text = path.to_string_lossy();
+    let name = text.rsplit(['\\', '/']).next().unwrap_or_default();
+    if name.is_empty() {
+        text.into_owned()
+    } else {
+        name.to_owned()
+    }
 }
 
 /// One rendered page, ready to draw.
