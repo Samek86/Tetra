@@ -30,7 +30,7 @@ use std::time::SystemTime;
 
 use arke_core::time::days_from_civil;
 use arke_core::{Entry, SortColumn, SortSpec};
-use gpui::{AnyElement, ClickEvent, Context, SharedString, div, prelude::*, px, svg};
+use gpui::{AnyElement, ClickEvent, Context, SharedString, Window, div, prelude::*, px, svg};
 use rust_i18n::t;
 
 use super::{Explorer, ViewMode};
@@ -578,6 +578,7 @@ impl Explorer {
         groups: &GridGroups,
         range: std::ops::Range<usize>,
         focused: bool,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let slot_h = slot_height(self.tile().h);
@@ -598,7 +599,7 @@ impl Explorer {
             .map(|(r, _)| groups.rows[*r].0.clone())
             .collect();
         let mut tiles = self
-            .render_tile_rows(ranges, row_h, focused, cx)
+            .render_tile_rows(ranges, row_h, focused, window, cx)
             .into_iter();
         let mut wanted = wanted.into_iter().peekable();
         range

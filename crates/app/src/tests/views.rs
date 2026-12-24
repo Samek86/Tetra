@@ -1820,3 +1820,49 @@ fn a_narrow_icon_grid_keeps_one_clickable_column(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(view.update(cx, |v, _| v.cursor), Some(1));
 }
+
+/// The title-row tests keep `settle` in their own file. It is not in scope here.
+fn settle(cx: &mut VisualTestContext) {
+    for _ in 0..4 {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+    }
+}
+
+/// A long icon-view name breaks by letter. The full name appears only after the pointer has
+/// rested on the label, not at 400 ms.
+#[gpui::test]
+fn a_long_icon_name_shows_its_tooltip_after_hovering(cx: &mut TestAppContext) {
+    let name = "annie-spratt-yl3weKNBRTc-unsplash-very-long-file-name-for-the-icon-tile.jpg";
+    assert!(
+        name.chars().count() >= 60,
+        "the fixture name is long: {}",
+        name.chars().count()
+    );
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\icons", vec![file(name, 1)]);
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\icons");
+    wait_until(cx, &view, "load", loaded(r"C:\icons"));
+    cx.simulate_keystrokes("ctrl-shift-2");
+    assert_eq!(view.update(cx, |v, _| v.view_mode), ViewMode::Icons);
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    let selector: &'static str = format!("name:{name}").leak();
+    let at = cx
+        .debug_bounds(selector)
+        .expect("the tile label is drawn")
+        .center();
+    cx.simulate_mouse_move(at, None, Modifiers::none());
+    cx.executor().advance_clock(Duration::from_millis(400));
+    settle(cx);
+    assert!(
+        cx.debug_bounds("tooltip-card").is_none(),
+        "no tooltip before the delay"
+    );
+    cx.executor().advance_clock(Duration::from_millis(200));
+    settle(cx);
+    assert!(
+        cx.debug_bounds("tooltip-card").is_some(),
+        "the full name after 500 ms"
+    );
+}

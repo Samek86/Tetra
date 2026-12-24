@@ -15,7 +15,7 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use arke_core::Entry;
 use arke_core::filetype::{FileKind, file_kind, maybe_transport_stream};
@@ -32,7 +32,7 @@ use super::super::photos::Laid;
 use super::super::photos::dates::{Period, Timeline, short_month};
 use super::super::{DropPlace, Explorer, Look};
 use super::cells::{RenamePlace, copy_flash, name_cell};
-use super::decor::Decoration;
+use super::decor::{Decoration, tile_name_cut, wrappable_tile_name};
 use super::list::{flash_at, sideways_is_not_down};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
@@ -180,7 +180,7 @@ impl Explorer {
             .collect();
         let ghosts = self.photo_ghosts(&laid, top, bottom, cx);
         let shapes = self.photo_thumb_revision();
-        let tiles = self.photo_tiles(&laid, &shown, &ahead, top, focused, cx);
+        let tiles = self.photo_tiles(&laid, &shown, &ahead, top, focused, window, cx);
         // A thumbnail gave a tile its shape: laid out again on the next frame.
         if self.photo_thumb_revision() != shapes {
             crate::redraw::after_this_frame(window);
@@ -210,6 +210,7 @@ impl Explorer {
         ahead: &[usize],
         top: f32,
         focused: bool,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let Some(entries) = self.view() else {
@@ -263,19 +264,25 @@ impl Explorer {
                 let entry = entries.get(ix)?;
                 let cell = *laid.wall.cells.get(ix)?;
                 let is_selected = self.selection.contains(&entry.name);
-                let state = TileState {
+                let mut state = TileState {
                     selected: is_selected,
                     cursor: self.cursor == Some(ix) && !(single && is_selected),
                     focused,
                     exact: laid.exact.get(ix).copied().unwrap_or(false),
                     size: (cell.w, cell.h),
                     unread,
+                    name_cut: false,
                 };
                 let rename = renaming
                     .as_ref()
                     .filter(|(name, _)| *name == entry.name)
                     .map(|(_, rename)| rename.clone());
                 let decor = self.decoration(k, entry, &marks);
+                state.name_cut = tile_name_cut(
+                    window,
+                    &wrappable_tile_name(&decor.name()),
+                    px(cell.w) - theme::s_6() * 2.,
+                );
                 // Sliding from where it was, or fading in, after a few pictures came or went.
                 let ((dx, dy), fade) = moves.at(&entry.name, now);
                 let tile = self
@@ -413,7 +420,12 @@ impl Explorer {
                     .into_any_element(),
             ),
             None if pictured => Some(hover_name(name, &group)),
-            None => Some(tile_name(name)),
+            None => Some(tile_name(
+                ix,
+                name,
+                SharedString::from(&*entry.name),
+                state.name_cut,
+            )),
         };
         let play = (video && picture.is_some()).then(play_mark);
         let corner = self.corner_marks(ix, entry, decor);
@@ -734,6 +746,8 @@ struct TileState {
     /// The folder is a network location whose pictures are not read (the setting is off): a
     /// picture shows its type's icon and name, not a blank tile that never fills.
     unread: bool,
+    /// The name under the icon is cut off by its two lines, so resting on it shows it whole.
+    name_cut: bool,
 }
 
 /// `image` over a whole tile of `size`. In pixels, both ways: GPUI gives an image without a width
@@ -836,9 +850,11 @@ fn hover_name(name: SharedString, group: &SharedString) -> AnyElement {
         .into_any_element()
 }
 
-/// A folder's or a document's name, under its icon.
-fn tile_name(name: SharedString) -> AnyElement {
-    div()
+/// A folder's or a document's name, under its icon. A long name breaks between letters. When two
+/// lines still cut it off, resting the pointer on it shows the whole file name.
+fn tile_name(ix: usize, shown: SharedString, full: SharedString, cut: bool) -> AnyElement {
+    let wrapped = wrappable_tile_name(&shown);
+    let label = div()
         .absolute()
         .left(theme::s_6())
         .right(theme::s_6())
@@ -847,8 +863,16 @@ fn tile_name(name: SharedString) -> AnyElement {
         .line_clamp(2)
         .text_ellipsis()
         .text_size(theme::fs_12())
-        .child(name)
-        .into_any_element()
+        .child(wrapped);
+    if cut {
+        label
+            .id(("tile-name", ix))
+            .tooltip(crate::workspace::tooltip(full))
+            .tooltip_show_delay(Duration::from_millis(500))
+            .into_any_element()
+    } else {
+        label.into_any_element()
+    }
 }
 
 /// The play mark on a video's frame, so it isn't taken for a photo (#481).

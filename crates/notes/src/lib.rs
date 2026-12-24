@@ -241,14 +241,20 @@ impl ChangeText {
     }
 }
 
-/// `<!-- ja -->` starts the Japanese text; likewise for every language in [`LANGS`].
+/// `<!-- ja -->` starts the Japanese text; likewise for every language in [`LANGS`]. Thai (`th`)
+/// is a UI language whose block is kept apart too: an unrecognized marker would be read as more
+/// of the language above it.
 fn marker(line: &str) -> Option<&'static str> {
     let inner = line
         .trim()
         .strip_prefix("<!--")?
         .strip_suffix("-->")?
         .trim();
-    LANGS[1..].iter().copied().find(|l| *l == inner)
+    LANGS[1..]
+        .iter()
+        .copied()
+        .chain(std::iter::once("th"))
+        .find(|&lang| lang == inner)
 }
 
 /// File name of the changelog in `lang`.
@@ -970,6 +976,19 @@ mod tests {
         assert_eq!(c.title("fr"), Some("Cards"));
         assert!(section(&[&c], "fr").starts_with("### Points forts\n"));
         assert!(section(&[&c], "ja").starts_with("### ハイライト\n"));
+    }
+
+    /// Thai is a UI language without a changelog of its own. Its block must not be read as more
+    /// of the language written above it.
+    #[test]
+    fn a_thai_block_is_not_part_of_the_language_above_it() {
+        let c = ChangeText::parse(
+            "---\ndefault: patch\n---\nEnglish\n\n<!-- ru -->\nРусский\n\n<!-- th -->\nไทย\n",
+        )
+        .unwrap();
+        assert_eq!(c.text("ru"), "Русский");
+        assert_eq!(c.text("th"), "ไทย");
+        assert!(c.has("th"));
     }
 
     /// The changelogs in the repo parse, every version is in all ten, and each uses its own

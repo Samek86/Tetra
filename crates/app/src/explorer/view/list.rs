@@ -7,7 +7,7 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::{Instant, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use arke_core::archive_path::in_archive;
 use arke_core::filetype::{FileKind, file_kind, maybe_transport_stream};
@@ -34,7 +34,7 @@ use super::cells::{
     lists_shares, location_box, name_cell, names_in, rename_box_h, row_wash, size_cell,
     video_badge,
 };
-use super::decor::{Decoration, Marks};
+use super::decor::{Decoration, Marks, tile_name_cut, wrappable_tile_name};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::media::{ItemPicture, MediaKey};
@@ -910,6 +910,7 @@ impl Explorer {
         &mut self,
         rows: Range<usize>,
         focused: bool,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let len = self.view().map_or(0, |v| v.len());
@@ -918,47 +919,60 @@ impl Explorer {
             .map(|r| (r * cols).min(len)..((r + 1) * cols).min(len))
             .collect();
         let row_h = self.tile().h;
-        self.render_tile_rows(rows, row_h, focused, cx)
+        self.render_tile_rows(rows, row_h, focused, window, cx)
     }
 
     /// A tile's name (two lines at most), or its rename box: the whole name on as many lines as
-    /// it takes, over the tiles below (#982).
+    /// it takes, over the tiles below (#982). A long name breaks between letters. When two lines
+    /// still cut it off, resting the pointer on it shows the whole file name.
     fn tile_label(
         ix: usize,
         entry: &Entry,
         rename_input: Option<(Entity<TextInput>, Option<NameError>)>,
         shown: SharedString,
+        window: &Window,
+        tile_w: Pixels,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        match rename_input {
-            Some(rename) => name_cell(
+        if let Some(rename) = rename_input {
+            return name_cell(
                 entry,
                 Some(rename),
                 SharedString::default(),
                 RenamePlace::Tile,
                 None,
                 theme::s_24(),
-            ),
-            None => div()
-                .debug_selector({
-                    let name = Arc::clone(&entry.name);
-                    move || format!("name:{name}")
-                })
-                .w_full()
-                .text_center()
-                .line_clamp(2)
-                // Two lines can't fit (long name with no break points): ellipsize the second line
-                // rather than clipping the sides.
-                .text_ellipsis()
-                .text_size(theme::fs_12())
-                .child(shown)
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |this, _: &gpui::MouseDownEvent, _, _| {
-                        this.on_name_pressed(ix);
-                    }),
-                )
-                .into_any_element(),
+            );
+        }
+        let wrapped = wrappable_tile_name(&shown);
+        let label = div()
+                    .debug_selector({
+                        let name = Arc::clone(&entry.name);
+                        move || format!("name:{name}")
+                    })
+                    .w_full()
+                    .text_center()
+                    .line_clamp(2)
+                    // Still too long for two lines: ellipsize the second rather than clipping
+                    // the sides.
+                    .text_ellipsis()
+                    .text_size(theme::fs_12())
+                    .child(wrapped.clone())
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _: &gpui::MouseDownEvent, _, _| {
+                            this.on_name_pressed(ix);
+                        }),
+                    );
+        let room = tile_w - theme::s_4() * 2.;
+        if tile_name_cut(window, &wrapped, room) {
+            label
+                .id(("tile-name", ix))
+                .tooltip(crate::workspace::tooltip(SharedString::from(&*entry.name)))
+                .tooltip_show_delay(Duration::from_millis(500))
+                .into_any_element()
+        } else {
+            label.into_any_element()
         }
     }
 
@@ -1023,13 +1037,14 @@ impl Explorer {
         rows: Vec<Range<usize>>,
         row_h: Pixels,
         focused: bool,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let mut out = Vec::with_capacity(rows.len());
         // A collapsed group between two rows leaves a gap: its items, maybe thousands, aren't
         // drawn and must not be looked up (#1420).
         for run in rows.chunk_by(|row, next| row.end == next.start) {
-            out.extend(self.render_tile_run(run, row_h, focused, cx));
+            out.extend(self.render_tile_run(run, row_h, focused, window, cx));
         }
         out
     }
@@ -1040,6 +1055,7 @@ impl Explorer {
         rows: &[Range<usize>],
         row_h: Pixels,
         focused: bool,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let Some(entries) = self.view() else {
@@ -1077,7 +1093,15 @@ impl Explorer {
                             .map(|(_, rename)| rename.clone());
                         let decor = self.decoration(k, entry, &marks);
                         let play = self.play_mark(entry, decor.picture(), tile);
-                        let label = Self::tile_label(ix, entry, rename_input, decor.name(), cx);
+                        let label = Self::tile_label(
+                            ix,
+                            entry,
+                            rename_input,
+                            decor.name(),
+                            window,
+                            tile.w,
+                            cx,
+                        );
                         let corner = self.corner_marks(ix, entry, &decor);
                         let check = self.tile_check(ix, is_selected, cx);
                         let drops = (self.drop_dir(ix), self.drop_program(ix, cx));
@@ -1168,9 +1192,11 @@ impl Explorer {
             "grid",
             items,
             cx.processor(
-                move |this, range: Range<usize>, _window, cx| match this.grid_groups() {
-                    Some(groups) => this.render_grouped_grid(&groups, range, focused, cx),
-                    None => this.render_grid_rows(range, focused, cx),
+                move |this, range: Range<usize>, window, cx| match this.grid_groups() {
+                    Some(groups) => {
+                        this.render_grouped_grid(&groups, range, focused, window, cx)
+                    }
+                    None => this.render_grid_rows(range, focused, window, cx),
                 },
             ),
         )

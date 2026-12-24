@@ -15,10 +15,11 @@ use std::sync::Arc;
 use arke_core::Entry;
 use arke_core::entry::CloudStatus;
 use gpui::{
-    AnyElement, App, Context, Div, Pixels, RenderImage, SharedString, Stateful, div, prelude::*,
-    svg,
+    AnyElement, App, Context, Div, Pixels, RenderImage, SharedString, Stateful, Window, div,
+    prelude::*, px, svg,
 };
 use rust_i18n::t;
+use unicode_segmentation::UnicodeSegmentation as _;
 
 use super::super::Explorer;
 use super::super::cloud::States;
@@ -565,6 +566,63 @@ fn known_visual(entry: &Entry, kind: KnownFolder, icon: Pixels) -> AnyElement {
     )
 }
 
+/// A tile name that can break between letters. The line breaker only splits at a break point, so a
+/// hyphenated name (`annie-spratt-….jpg`) used to leave the first line empty and ellipsize the
+/// second. A zero-width space between graphemes gives it a place to break, the same way a preview
+/// path does after a backslash. A joining script is returned unchanged: a break between its
+/// letters would pull them apart.
+pub(super) fn wrappable_tile_name(name: &str) -> SharedString {
+    if name.chars().any(is_joining_script) {
+        return SharedString::from(name);
+    }
+    let mut out = String::with_capacity(name.len().saturating_mul(2));
+    let mut graphemes = name.graphemes(true).peekable();
+    while let Some(grapheme) = graphemes.next() {
+        out.push_str(grapheme);
+        if graphemes.peek().is_some() {
+            out.push('\u{200b}');
+        }
+    }
+    SharedString::from(out)
+}
+
+/// Whether `shown`, drawn at the tile name's size, is wider than two lines of `room` (with a
+/// little slack, so the ellipsis on the second line counts as cut off). Callers pass the
+/// wrappable name they draw: its zero-width spaces measure nothing, and the shaped line is
+/// then the one the label's layout reuses.
+pub(super) fn tile_name_cut(window: &Window, shown: &str, room: Pixels) -> bool {
+    super::super::details::text_width(window, shown, theme::fs_12(), gpui::FontWeight::NORMAL)
+        > room * 2. - px(6.)
+}
+
+/// Letters that join their neighbours. A zero-width space between them breaks the joining.
+fn is_joining_script(c: char) -> bool {
+    matches!(
+        c,
+        '\u{0600}'..='\u{06FF}' // Arabic
+            | '\u{0750}'..='\u{077F}' // Arabic Supplement
+            | '\u{08A0}'..='\u{08FF}' // Arabic Extended-A
+            | '\u{0870}'..='\u{089F}' // Arabic Extended-B
+            | '\u{10EC0}'..='\u{10EFF}' // Arabic Extended-C
+            | '\u{FB50}'..='\u{FDFF}' // Arabic Presentation Forms-A
+            | '\u{FE70}'..='\u{FEFF}' // Arabic Presentation Forms-B
+            | '\u{0700}'..='\u{074F}' // Syriac
+            | '\u{0860}'..='\u{086F}' // Syriac Supplement
+            | '\u{0780}'..='\u{07BF}' // Thaana
+            | '\u{07C0}'..='\u{07FF}' // NKo
+            | '\u{0840}'..='\u{085F}' // Mandaic
+            | '\u{1800}'..='\u{18AF}' // Mongolian
+            | '\u{11660}'..='\u{1167F}' // Mongolian Supplement
+            | '\u{10AC0}'..='\u{10AFF}' // Manichaean
+            | '\u{10B80}'..='\u{10BAF}' // Psalter Pahlavi
+            | '\u{10D00}'..='\u{10D3F}' // Hanifi Rohingya
+            | '\u{10F30}'..='\u{10F6F}' // Sogdian
+            | '\u{10F70}'..='\u{10FAF}' // Old Uyghur
+            | '\u{10FB0}'..='\u{10FDF}' // Chorasmian
+            | '\u{1E900}'..='\u{1E95F}' // Adlam
+    )
+}
+
 /// Tests: the marks the views drew of each item, noted where each is drawn, so a view that leaves
 /// one out is told from one that draws it (the window has no text or opacity to read back).
 #[cfg(test)]
@@ -588,5 +646,64 @@ pub(crate) mod drawn {
     /// What was drawn since it was last taken.
     pub(crate) fn take() -> Drawn {
         DRAWN.take()
+    }
+}
+
+#[cfg(test)]
+mod tile_name_tests {
+    use super::wrappable_tile_name;
+    use unicode_segmentation::UnicodeSegmentation as _;
+
+    /// What [`wrappable_tile_name`] should build: a zero-width space between graphemes, none after
+    /// the last.
+    fn broken(name: &str) -> String {
+        name.graphemes(true).collect::<Vec<_>>().join("\u{200b}")
+    }
+
+    #[test]
+    fn wrappable_tile_name_breaks_a_hyphenated_name_between_graphemes() {
+        let name = "annie-spratt-yl3weKNBRTc-unsplash.jpg";
+        let wrapped = wrappable_tile_name(name).to_string();
+        assert_eq!(wrapped, broken(name));
+        assert!(wrapped.contains("-\u{200b}"));
+        assert!(!wrapped.ends_with('\u{200b}'));
+        assert_eq!(
+            wrapped.chars().filter(|c| *c == '\u{200b}').count(),
+            name.chars().count() - 1
+        );
+    }
+
+    #[test]
+    fn wrappable_tile_name_leaves_a_joining_script_unchanged() {
+        let names = [
+            "تقرير-الصور.jpg",
+            "report-تقرير.pdf",
+            "\u{0710}syriac-name",
+            "\u{0780}thaana-name",
+            "\u{07C0}nko-name",
+            "\u{1820}mongolian-name",
+        ];
+        for name in names {
+            let wrapped = wrappable_tile_name(name).to_string();
+            assert_eq!(wrapped, name, "{name}");
+            assert!(!wrapped.contains('\u{200b}'));
+        }
+    }
+
+    #[test]
+    fn wrappable_tile_name_does_not_split_grapheme_clusters() {
+        // A letter plus its accent, a family emoji (one grapheme of several scalars joined by
+        // ZWJ), and a thumbs-up with a skin tone.
+        let name = "na\u{0308}me-\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}\u{200D}\u{1F466}-\u{1F44D}\u{1F3FB}.jpg";
+        let wrapped = wrappable_tile_name(name).to_string();
+        assert_eq!(wrapped, broken(name));
+        assert!(wrapped.contains("a\u{0308}"));
+        assert!(!wrapped.contains("a\u{200b}\u{0308}"));
+        assert!(wrapped.contains("\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}\u{200D}\u{1F466}"));
+        assert!(!wrapped.contains("\u{200d}\u{200b}") && !wrapped.contains("\u{200b}\u{200d}"));
+        assert!(wrapped.contains("\u{1F44D}\u{1F3FB}"));
+        assert!(!wrapped.contains("\u{1F44D}\u{200b}"));
+        assert_eq!(wrappable_tile_name("a").to_string(), "a");
+        assert_eq!(wrappable_tile_name("").to_string(), "");
     }
 }
