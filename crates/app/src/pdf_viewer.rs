@@ -1,7 +1,9 @@
 //! Tetra's own PDF viewer window: the formal way to read a PDF, beside the preview pane and
 //! Quick Look. Pages are drawn by the same renderer as the preview (hayro, with the operating
 //! system's renderer as its fallback), text can be selected and copied, Ctrl+F finds text, and
-//! the toolbar also opens the file in the app the system has associated with PDFs.
+//! the toolbar also opens the file in the app the system has associated with PDFs. The wheel
+//! scrolls a zoomed page and turns the page at its end (as in Quick Look); Ctrl+wheel and a
+//! touchpad pinch zoom around the pointer.
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -12,10 +14,10 @@ use std::sync::Arc;
 use arke_platform::pdf::{self, PdfHit};
 use arke_platform::types::PdfTextCell;
 use gpui::{
-    App, Bounds, ClickEvent, Context, Entity, FocusHandle, Focusable, KeyBinding, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, Pixels, Point, Render, ScrollHandle,
-    SharedString, TitlebarOptions, Window, WindowBounds, WindowControlArea, WindowOptions, actions,
-    div, img, prelude::*, px, size, svg,
+    App, Bounds, ClickEvent, Context, DispatchPhase, Entity, FocusHandle, Focusable, KeyBinding,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, PinchEvent, Pixels,
+    Point, Render, ScrollEvent, ScrollHandle, SharedString, TitlebarOptions, Window, WindowBounds,
+    WindowControlArea, WindowOptions, actions, canvas, div, img, point, prelude::*, px, size, svg,
 };
 use rust_i18n::t;
 
@@ -32,6 +34,45 @@ const WIDTH: f32 = 980.;
 const HEIGHT: f32 = 1080.;
 const MIN_ZOOM: f32 = 0.5;
 const MAX_ZOOM: f32 = 4.;
+/// Zoom change per Ctrl+wheel notch (Quick Look's pace).
+const WHEEL_ZOOM_STEP: f32 = 1.2;
+/// A touchpad pinch that reaches the window as Ctrl+wheel sends many small deltas, each a
+/// fraction of a notch; deltas under a notch count this many times over, as in Quick Look.
+const PRECISE_GAIN: f32 = 3.;
+
+/// Zoom notches (positive = in) of a vertical wheel delta, `line` being one line of it: three
+/// lines are one notch, the Windows default for a mouse wheel.
+fn wheel_notches(delta_y: Pixels, line: Pixels) -> f32 {
+    let notches = delta_y / (line * 3.);
+    if notches.abs() < 1. {
+        notches * PRECISE_GAIN
+    } else {
+        notches
+    }
+}
+
+/// Zoom notches of a touchpad pinch that changed the scale by `delta` (0.2 is 20 %).
+fn pinch_notches(delta: f32) -> f32 {
+    (1. + delta).max(0.05).ln() / WHEEL_ZOOM_STEP.ln()
+}
+
+/// Adds a wheel delta at a page's end to `carry` (in notches, down negative) and says whether
+/// a whole notch has built up into a page turn: `Some(true)` next, `Some(false)` previous.
+/// A touchpad sends fractions, so they add up; turning the wheel the other way starts over
+/// instead of cancelling what built up.
+fn page_turn_carry(carry: &mut f32, delta_y: Pixels, line: Pixels) -> Option<bool> {
+    let notches = delta_y / (line * 3.);
+    if *carry != 0. && (*carry < 0.) != (notches < 0.) {
+        *carry = 0.;
+    }
+    *carry += notches;
+    if carry.abs() < 1. {
+        return None;
+    }
+    let down = *carry < 0.;
+    *carry = 0.;
+    Some(down)
+}
 
 actions!(
     pdf_viewer,
@@ -189,6 +230,8 @@ pub(crate) struct PdfViewerWindow {
     asked: Option<(u32, (u32, u32))>,
     generation: u64,
     scroll: ScrollHandle,
+    /// Wheel notches built up at a page's end, not yet a whole page turn.
+    wheel_carry: f32,
     /// Where the page was drawn at the last layout, for turning mouse positions into page
     /// coordinates (selection).
     page_bounds: Rc<Cell<Bounds<Pixels>>>,
@@ -248,6 +291,7 @@ impl PdfViewerWindow {
             asked: None,
             generation: 0,
             scroll: ScrollHandle::new(),
+            wheel_carry: 0.,
             page_bounds: Rc::default(),
             selection: None,
             selecting: false,
@@ -356,7 +400,8 @@ impl PdfViewerWindow {
             self.page = page;
             self.selection = None;
             self.asked = None;
-            self.scroll.set_offset(gpui::point(px(0.), px(0.)));
+            self.wheel_carry = 0.;
+            self.scroll.set_offset(point(px(0.), px(0.)));
             cx.notify();
         }
     }
@@ -376,6 +421,80 @@ impl PdfViewerWindow {
             self.asked = None;
             cx.notify();
         }
+    }
+
+    /// Ctrl+wheel / pinch: zoom by `notches` (positive = in), keeping the page point under
+    /// `at` where it is. The page grows by the zoom ratio around its top-left, so the scroll
+    /// offset gives back the growth between that corner and the pointer; layout clamps the
+    /// offset when the page ends up smaller than the stage (then it just recenters).
+    fn zoom_around(&mut self, at: Point<Pixels>, notches: f32, cx: &mut Context<Self>) {
+        if notches == 0. {
+            return;
+        }
+        let before = self.zoom;
+        self.set_zoom(before * WHEEL_ZOOM_STEP.powf(notches), cx);
+        let ratio = self.zoom / before;
+        if (ratio - 1.).abs() <= f32::EPSILON {
+            return;
+        }
+        let bounds = self.page_bounds.get();
+        if bounds.size.width <= px(0.) || bounds.size.height <= px(0.) {
+            return;
+        }
+        let offset = self.scroll.offset();
+        self.scroll.set_offset(point(
+            offset.x - (at.x - bounds.origin.x) * (ratio - 1.),
+            offset.y - (at.y - bounds.origin.y) * (ratio - 1.),
+        ));
+    }
+
+    /// The wheel over the stage. Ctrl+wheel zooms; the plain wheel scrolls a zoomed page
+    /// while it can and turns the page at its end, landing on the next page's top (or the
+    /// previous page's bottom) so reading flows on. Returns whether the wheel was used, so
+    /// the stage's own scrolling is stopped only then.
+    fn on_wheel(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) -> bool {
+        let line = theme::scaled_px(20.);
+        let delta = event.delta.pixel_delta(line);
+        if event.modifiers.control && !event.modifiers.alt {
+            self.zoom_around(event.position, wheel_notches(delta.y, line), cx);
+            return true;
+        }
+        if delta.y == px(0.) || event.modifiers.shift {
+            return false;
+        }
+        let Some(pages) = self.pages else {
+            return false;
+        };
+        if pages < 2 {
+            return false;
+        }
+        let down = delta.y < px(0.);
+        let offset = self.scroll.offset();
+        let max = self.scroll.max_offset();
+        let at_edge = if down {
+            offset.y <= -max.y + px(0.5)
+        } else {
+            offset.y >= px(-0.5)
+        };
+        if !at_edge {
+            self.wheel_carry = 0.;
+            return false;
+        }
+        let Some(down) = page_turn_carry(&mut self.wheel_carry, delta.y, line) else {
+            // Part of a notch (a touchpad): taken, so the page does not bounce at its end
+            // while the rest of the gesture builds up.
+            return true;
+        };
+        let before = self.page;
+        self.step(down, cx);
+        if self.page != before {
+            // Keep the sideways position of a zoomed page; going back lands at its end.
+            self.scroll.set_offset(point(offset.x, px(0.)));
+            if !down {
+                self.scroll.scroll_to_bottom();
+            }
+        }
+        true
     }
 
     /// Opens the file in the app associated with PDFs. A PDF whose default app is Tetra
@@ -957,23 +1076,69 @@ impl PdfViewerWindow {
                 }),
             );
         div()
-            .id("pdf-viewer-stage")
-            .debug_selector(|| "pdf-viewer-stage".into())
+            .relative()
             .flex_1()
             .min_h_0()
-            .overflow_scroll()
-            .track_scroll(&self.scroll)
+            .flex()
+            .flex_col()
             .child(
                 div()
-                    .min_w_full()
-                    .min_h_full()
-                    .p(theme::s_16())
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(sheet),
+                    .id("pdf-viewer-stage")
+                    .debug_selector(|| "pdf-viewer-stage".into())
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_scroll()
+                    .track_scroll(&self.scroll)
+                    .child(
+                        div()
+                            .min_w_full()
+                            .min_h_full()
+                            .p(theme::s_16())
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(sheet),
+                    ),
             )
+            .child(Self::wheel_capture(cx))
             .into_any_element()
+    }
+
+    /// Invisible layer over the stage taking Ctrl+wheel (zoom), a pinch, and the wheel at a
+    /// page's end (page turns) before the stage scrolls (capture phase, as in Quick Look).
+    /// A wheel the viewer does not use is left to scroll the zoomed page.
+    fn wheel_capture(cx: &mut Context<Self>) -> gpui::AnyElement {
+        let this = cx.entity();
+        canvas(
+            |bounds, _, _| bounds,
+            move |_, bounds, window, _| {
+                let pinched = this.clone();
+                window.on_mouse_event(move |e: &PinchEvent, phase, _, cx| {
+                    if phase != DispatchPhase::Capture || !bounds.contains(&e.position) {
+                        return;
+                    }
+                    pinched.update(cx, |this, cx| {
+                        this.zoom_around(e.position, pinch_notches(e.delta), cx);
+                    });
+                    cx.stop_propagation();
+                });
+                window.on_mouse_event(move |e: &ScrollEvent, phase, _, cx| {
+                    if phase != DispatchPhase::Capture || !bounds.contains(&e.position) {
+                        return;
+                    }
+                    if this.update(cx, |this, cx| this.on_wheel(e, cx)) {
+                        cx.stop_propagation();
+                    }
+                });
+            },
+        )
+        // Pinned to the corner: without insets an absolute box sits where it would flow,
+        // below the stage's content.
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+        .into_any_element()
     }
 
     /// Highlight rectangles for the selection (and the current find hit, which is the
@@ -1036,6 +1201,36 @@ mod tests {
     fn zoom_stays_in_bounds() {
         assert_eq!(MIN_ZOOM.clamp(MIN_ZOOM, MAX_ZOOM), MIN_ZOOM);
         assert_eq!(MAX_ZOOM.clamp(MIN_ZOOM, MAX_ZOOM), MAX_ZOOM);
+    }
+
+    #[test]
+    fn a_wheel_notch_is_three_lines() {
+        let line = px(20.);
+        // Wheel up (positive) zooms in one notch; wheel down zooms out.
+        assert_eq!(wheel_notches(px(60.), line), 1.);
+        assert_eq!(wheel_notches(px(-60.), line), -1.);
+        // A touchpad's small deltas weigh more, so a pinch zooms at the fingers' pace.
+        assert!((wheel_notches(px(20.), line) - 1.).abs() < f32::EPSILON);
+        assert_eq!(pinch_notches(0.), 0.);
+        assert!((pinch_notches(0.2) - 1.).abs() < 0.01);
+    }
+
+    #[test]
+    fn page_turns_build_up_from_touchpad_fractions() {
+        let line = px(20.);
+        let mut carry = 0.;
+        // One mouse notch down turns at once.
+        assert_eq!(page_turn_carry(&mut carry, px(-60.), line), Some(true));
+        assert_eq!(carry, 0.);
+        // Touchpad fractions add up to a turn, and only then.
+        assert_eq!(page_turn_carry(&mut carry, px(-20.), line), None);
+        assert_eq!(page_turn_carry(&mut carry, px(-20.), line), None);
+        assert_eq!(page_turn_carry(&mut carry, px(-20.), line), Some(true));
+        // Turning back starts over instead of cancelling, then turns back.
+        assert_eq!(page_turn_carry(&mut carry, px(-40.), line), None);
+        assert_eq!(page_turn_carry(&mut carry, px(40.), line), None);
+        assert_eq!(page_turn_carry(&mut carry, px(40.), line), Some(false));
+        assert_eq!(carry, 0.);
     }
 
     #[test]
