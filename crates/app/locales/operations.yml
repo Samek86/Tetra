@@ -2464,6 +2464,342 @@ convert.err_encode:
   fr: 'Impossible de convertir %{name}'
   ko: '%{name}을(를) 변환할 수 없습니다'
   th: แปลง %{name} ไม่สำเร็จ
+convert.title_pdf:
+  en: Convert to PDF
+  zh-TW: 轉換為 PDF
+  zh-CN: 转换为 PDF
+  de: In PDF konvertieren
+  es: Convertir a PDF
+  pt-BR: Converter para PDF
+  ja: PDFに変換
+  ru: Конвертировать в PDF
+  fr: Convertir en PDF
+  ko: PDF로 변환
+  th: แปลงเป็น PDF
+convert.title_pages:
+  en: Convert PDF pages
+  zh-TW: 轉換 PDF 頁面
+  zh-CN: 转换 PDF 页面
+  de: PDF-Seiten konvertieren
+  es: Convertir páginas del PDF
+  pt-BR: Converter páginas do PDF
+  ja: PDFページを変換
+  ru: Конвертировать страницы PDF
+  fr: Convertir les pages du PDF
+  ko: PDF 페이지 변환
+  th: แปลงหน้า PDF
+convert.combine:
+  en: Files
+  zh-TW: 檔案
+  zh-CN: 文件
+  de: Dateien
+  es: Archivos
+  pt-BR: Arquivos
+  ja: ファイル
+  ru: Файлы
+  fr: Fichiers
+  ko: 파일
+  th: ไฟล์
+convert.combine_one:
+  en: One PDF
+  zh-TW: 合併為一個 PDF
+  zh-CN: 合并为一个 PDF
+  de: Ein PDF
+  es: Un PDF
+  pt-BR: Um PDF
+  ja: 1つのPDFにまとめる
+  ru: Один PDF
+  fr: Un seul PDF
+  ko: 한 파일로 합치기
+  th: รวมเป็น PDF เดียว
+convert.combine_each:
+  en: Separate PDFs
+  zh-TW: 各自的 PDF
+  zh-CN: 各自的 PDF
+  de: Separate PDFs
+  es: PDF separados
+  pt-BR: PDFs separados
+  ja: それぞれPDFに
+  ru: Отдельные PDF
+  fr: PDF séparés
+  ko: 각각 PDF로
+  th: แยกเป็น PDF แต่ละไฟล์
+convert.page_size:
+  en: Page size
+  zh-TW: 頁面大小
+  zh-CN: 页面大小
+  de: Seitengröße
+  es: Tamaño de página
+  pt-BR: Tamanho da página
+  ja: ページサイズ
+  ru: Размер страницы
+  fr: Taille de page
+  ko: 페이지 크기
+  th: ขนาดหน้า
+convert.page_original:
+  en: Original
+  zh-TW: 原始大小
+  zh-CN: 原始大小
+  de: Original
+  es: Original
+  pt-BR: Original
+  ja: 元のサイズ
+  ru: Исходный
+  fr: Originale
+  ko: 원본 크기
+  th: ขนาดเดิม
+convert.orientation:
+  en: Orientation
+  zh-TW: 方向
+  zh-CN: 方向
+  de: Ausrichtung
+  es: Orientación
+  pt-BR: Orientação
+  ja: 向き
+  ru: Ориентация
+  fr: Orientation
+  ko: 방향
+  th: การวางแนว
+convert.orient_auto:
+  en: Auto
+  zh-TW: 自動
+  zh-CN: 自动
+  de: Automatisch
+  es: Automática
+  pt-BR: Automática
+  ja: 自動
+  ru: Авто
+  fr: Auto
+  ko: 자동
+  th: อัตโนมัติ
+convert.orient_portrait:
+  en: Portrait
+  zh-TW: 直向
+  zh-CN: 纵向
+  de: Hochformat
+  es: Vertical
+  pt-BR: Retrato
+  ja: 縦
+  ru: Книжная
+  fr: Portrait
+  ko: 세로
+  th: แนวตั้ง
+convert.orient_landscape:
+  en: Landscape
+  zh-TW: 橫向
+  zh-CN: 横向
+  de: Querformat
+  es: Horizontal
+  pt-BR: Paisagem
+  ja: 横
+  ru: Альбомная
+  fr: Paysage
+  ko: 가로
+  th: แนวนอน
+convert.fit:
+  en: Fit
+  zh-TW: 配合方式
+  zh-CN: 适配方式
+  de: Anpassung
+  es: Ajuste
+  pt-BR: Ajuste
+  ja: 合わせ方
+  ru: Размещение
+  fr: Ajustement
+  ko: 맞춤
+  th: การจัดพอดี
+convert.fit_contain:
+  en: Whole picture
+  zh-TW: 完整顯示
+  zh-CN: 完整显示
+  de: Ganzes Bild
+  es: Imagen completa
+  pt-BR: Imagem inteira
+  ja: 全体を表示
+  ru: Вся картинка
+  fr: Image entière
+  ko: 전체 맞춤
+  th: แสดงทั้งภาพ
+convert.fit_cover:
+  en: Fill page
+  zh-TW: 填滿頁面
+  zh-CN: 填满页面
+  de: Seite füllen
+  es: Llenar la página
+  pt-BR: Preencher a página
+  ja: ページいっぱい
+  ru: Заполнить страницу
+  fr: Remplir la page
+  ko: 꽉 채우기
+  th: เต็มหน้า
+convert.margin:
+  en: Margin
+  zh-TW: 邊界
+  zh-CN: 边距
+  de: Rand
+  es: Margen
+  pt-BR: Margem
+  ja: 余白
+  ru: Поля
+  fr: Marge
+  ko: 여백
+  th: ระยะขอบ
+convert.margin_none:
+  en: None
+  zh-TW: 無
+  zh-CN: 无
+  de: Keiner
+  es: Ninguno
+  pt-BR: Nenhuma
+  ja: なし
+  ru: Нет
+  fr: Aucune
+  ko: 없음
+  th: ไม่มี
+convert.margin_small:
+  en: Small
+  zh-TW: 小
+  zh-CN: 小
+  de: Klein
+  es: Pequeño
+  pt-BR: Pequena
+  ja: 小さい
+  ru: Малые
+  fr: Petite
+  ko: 작게
+  th: เล็ก
+convert.margin_normal:
+  en: Normal
+  zh-TW: 一般
+  zh-CN: 一般
+  de: Normal
+  es: Normal
+  pt-BR: Normal
+  ja: 普通
+  ru: Обычные
+  fr: Normale
+  ko: 보통
+  th: ปกติ
+convert.quality_preset:
+  en: Quality
+  zh-TW: 品質
+  zh-CN: 质量
+  de: Qualität
+  es: Calidad
+  pt-BR: Qualidade
+  ja: 品質
+  ru: Качество
+  fr: Qualité
+  ko: 화질
+  th: คุณภาพ
+convert.quality_small:
+  en: Small
+  zh-TW: 小
+  zh-CN: 小
+  de: Klein
+  es: Baja
+  pt-BR: Pequena
+  ja: 小さい
+  ru: Низкое
+  fr: Petite
+  ko: 작게
+  th: เล็ก
+convert.quality_normal:
+  en: Normal
+  zh-TW: 一般
+  zh-CN: 一般
+  de: Normal
+  es: Normal
+  pt-BR: Normal
+  ja: 普通
+  ru: Обычное
+  fr: Normale
+  ko: 보통
+  th: ปกติ
+convert.quality_large:
+  en: Large
+  zh-TW: 大
+  zh-CN: 大
+  de: Groß
+  es: Alta
+  pt-BR: Grande
+  ja: 大きい
+  ru: Высокое
+  fr: Grande
+  ko: 크게
+  th: ใหญ่
+convert.resolution:
+  en: Resolution (dpi)
+  zh-TW: 解析度（dpi）
+  zh-CN: 分辨率（dpi）
+  de: Auflösung (dpi)
+  es: Resolución (dpi)
+  pt-BR: Resolução (dpi)
+  ja: 解像度（dpi）
+  ru: Разрешение (dpi)
+  fr: Résolution (dpi)
+  ko: 해상도(dpi)
+  th: ความละเอียด (dpi)
+convert.pages:
+  en: Pages (empty for all)
+  zh-TW: 頁面（留空為全部）
+  zh-CN: 页面（留空为全部）
+  de: 'Seiten (leer: alle)'
+  es: 'Páginas (vacío: todas)'
+  pt-BR: 'Páginas (vazio: todas)'
+  ja: ページ（空欄で全ページ）
+  ru: Страницы (пусто — все)
+  fr: 'Pages (vide : toutes)'
+  ko: 페이지(비우면 전체)
+  th: หน้า (เว้นว่างคือทั้งหมด)
+convert.into_folder:
+  en: Save in a folder named after the document
+  zh-TW: 儲存到以文件命名的資料夾
+  zh-CN: 保存到以文档命名的文件夹
+  de: In einem Ordner mit dem Namen des Dokuments speichern
+  es: Guardar en una carpeta con el nombre del documento
+  pt-BR: Salvar em uma pasta com o nome do documento
+  ja: ドキュメント名のフォルダーに保存
+  ru: Сохранять в папку с именем документа
+  fr: Enregistrer dans un dossier portant le nom du document
+  ko: 문서 이름 폴더에 저장
+  th: บันทึกในโฟลเดอร์ชื่อเดียวกับเอกสาร
+convert.bad_pages:
+  en: Enter pages like 1-3, 5
+  zh-TW: 請以 1-3, 5 的形式輸入頁面
+  zh-CN: 请以 1-3, 5 的形式输入页面
+  de: Seiten wie 1-3, 5 eingeben
+  es: Escriba páginas como 1-3, 5
+  pt-BR: Digite páginas como 1-3, 5
+  ja: 1-3, 5 のようにページを入力してください
+  ru: Введите страницы, например 1-3, 5
+  fr: Saisissez des pages comme 1-3, 5
+  ko: 1-3, 5처럼 페이지를 입력하세요
+  th: ป้อนหน้า เช่น 1-3, 5
+convert.err_page:
+  en: 'Couldn''t convert page %{page} of %{name}'
+  zh-TW: '無法轉換 %{name} 的第 %{page} 頁'
+  zh-CN: '无法转换 %{name} 的第 %{page} 页'
+  de: 'Seite %{page} von %{name} konnte nicht konvertiert werden'
+  es: 'No se pudo convertir la página %{page} de %{name}'
+  pt-BR: 'Não foi possível converter a página %{page} de %{name}'
+  ja: '%{name} の %{page} ページを変換できませんでした'
+  ru: 'Не удалось конвертировать страницу %{page} файла %{name}'
+  fr: 'Impossible de convertir la page %{page} de %{name}'
+  ko: '%{name}의 %{page}페이지를 변환할 수 없습니다'
+  th: 'แปลงหน้า %{page} ของ %{name} ไม่สำเร็จ'
+convert.err_no_pages:
+  en: 'No pages of %{name} match'
+  zh-TW: '%{name} 沒有符合的頁面'
+  zh-CN: '%{name} 没有符合的页面'
+  de: 'Keine Seiten von %{name} passen'
+  es: 'Ninguna página de %{name} coincide'
+  pt-BR: 'Nenhuma página de %{name} corresponde'
+  ja: '%{name} に合うページがありません'
+  ru: 'Нет подходящих страниц в %{name}'
+  fr: 'Aucune page de %{name} ne correspond'
+  ko: '%{name}에 맞는 페이지가 없습니다'
+  th: 'ไม่มีหน้าของ %{name} ที่ตรงกัน'
 op.extract:
   en: Extract
   zh-TW: 解壓縮

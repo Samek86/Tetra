@@ -29,6 +29,16 @@ use crate::types::{PdfRender, PdfTextCell};
 /// Largest side of a rendered page, in pixels, whatever the caller asks for.
 pub(crate) const MAX_SIDE: u32 = 4096;
 
+/// Largest side of an exported page (Convert, PDF to pictures). A4 at 600 dpi is 4961×7016.
+pub(crate) const EXPORT_MAX_SIDE: u32 = 12_000;
+
+/// Most pixels an exported page may have. A4 at 600 dpi is about 35 megapixels; past this the
+/// page is left unexported rather than holding several hundred megabytes of pixels.
+const EXPORT_MAX_PIXELS: u64 = 48_000_000;
+
+/// How long one exported page may take. Export is a batch the user asked for, not a preview.
+const EXPORT_LIMIT: Duration = Duration::from_secs(60);
+
 /// A file larger than this is left to the operating system's renderer, which can stream it.
 const MAX_BYTES: usize = 128 << 20;
 
@@ -70,14 +80,31 @@ pub struct PdfHit {
 /// Pixel size that fits a `page_w` × `page_h` page inside `max`, keeping its aspect ratio.
 /// Never 0, never past [`MAX_SIDE`].
 pub(crate) fn fit_page(page_w: f32, page_h: f32, max: (u32, u32)) -> (u32, u32) {
-    let (mw, mh) = (
-        max.0.clamp(1, MAX_SIDE) as f32,
-        max.1.clamp(1, MAX_SIDE) as f32,
-    );
+    fit_page_capped(page_w, page_h, max, MAX_SIDE)
+}
+
+/// [`fit_page`] with the caller's own side cap (export, past the preview cap).
+pub(crate) fn fit_page_capped(page_w: f32, page_h: f32, max: (u32, u32), cap: u32) -> (u32, u32) {
+    let (mw, mh) = (max.0.clamp(1, cap) as f32, max.1.clamp(1, cap) as f32);
     let (pw, ph) = (page_w.max(1.), page_h.max(1.));
     let scale = (mw / pw).min(mh / ph);
-    let side = |v: f32| ((v * scale).round() as u32).clamp(1, MAX_SIDE);
+    let side = |v: f32| ((v * scale).round() as u32).clamp(1, cap);
     (side(pw), side(ph))
+}
+
+/// Pixel size of a `page_w` × `page_h` point page at `dpi`, or `None` past the export caps.
+pub(crate) fn export_size(page_w: f32, page_h: f32, dpi: u32) -> Option<(u32, u32)> {
+    let (page_w, page_h) = sane_points(page_w, page_h)?;
+    let scale = f64::from(dpi.clamp(1, 600)) / 72.0;
+    let width = (f64::from(page_w) * scale).round();
+    let height = (f64::from(page_h) * scale).round();
+    if !(1.0..=f64::from(EXPORT_MAX_SIDE)).contains(&width)
+        || !(1.0..=f64::from(EXPORT_MAX_SIDE)).contains(&height)
+        || width * height > EXPORT_MAX_PIXELS as f64
+    {
+        return None;
+    }
+    Some((width as u32, height as u32))
 }
 
 /// Draws page `page` (0-based; past the end, the last) of the PDF at `path` to fit within `max`
@@ -89,7 +116,18 @@ pub(crate) fn render_file(
     max: (u32, u32),
 ) -> Result<PdfRender, PlatformError> {
     let bytes = read_limited(path)?;
-    run_bounded(move || render_owned(bytes, page, max))?
+    run_bounded(RENDER_LIMIT, move || render_owned(bytes, page, max))?
+}
+
+/// Draws page `page` of the PDF at `path` at `dpi` (72–600), for Convert's PDF to pictures.
+/// No characters are read. Background threads only, as [`render_file`].
+pub(crate) fn render_export_file(
+    path: &std::path::Path,
+    page: u32,
+    dpi: u32,
+) -> Result<PdfRender, PlatformError> {
+    let bytes = read_limited(path)?;
+    run_bounded(EXPORT_LIMIT, move || export_owned(bytes, page, dpi))?
 }
 
 /// Characters of every page of the PDF at `path`, in reading order, for search across pages.
@@ -273,9 +311,10 @@ fn failed(reason: impl std::fmt::Display) -> PlatformError {
     ))
 }
 
-/// Runs `work` on a thread of its own and waits [`RENDER_LIMIT`]. A panic or a timeout is an
+/// Runs `work` on a thread of its own and waits `limit`. A panic or a timeout is an
 /// error. On a timeout the thread is left to finish; its result is dropped.
 fn run_bounded<T: Send + 'static>(
+    limit: Duration,
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, PlatformError> {
     let (tx, rx) = std::sync::mpsc::channel();
@@ -288,7 +327,7 @@ fn run_bounded<T: Send + 'static>(
             drop(tx.send(result));
         })
         .map_err(PlatformError::Io)?;
-    match rx.recv_timeout(RENDER_LIMIT) {
+    match rx.recv_timeout(limit) {
         Ok(Ok(value)) => Ok(value),
         Ok(Err(_)) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
             Err(failed("the renderer stopped"))
@@ -309,11 +348,36 @@ fn render_owned(bytes: Vec<u8>, page: u32, max: (u32, u32)) -> Result<PdfRender,
         .get(index)
         .ok_or_else(|| failed("the page is missing"))?;
     let text = Arc::<[PdfTextCell]>::from(cells_of(shown));
-    let image = draw_page(shown, max)?;
+    let (width, height) = shown.render_dimensions();
+    let (width, height) =
+        sane_points(width, height).ok_or_else(|| failed("the page size is unusable"))?;
+    let image = draw_page(shown, fit_page(width, height, max))?;
     Ok(PdfRender {
         pages: u32::try_from(count).unwrap_or(u32::MAX),
         image,
         text,
+    })
+}
+
+fn export_owned(bytes: Vec<u8>, page: u32, dpi: u32) -> Result<PdfRender, PlatformError> {
+    let pdf = open_pdf(bytes)?;
+    let document = pdf.pages();
+    let count = document.len();
+    if count == 0 || count > MAX_PAGES {
+        return Err(failed("the page count is unusable"));
+    }
+    let index = (page as usize).min(count - 1);
+    let shown = document
+        .get(index)
+        .ok_or_else(|| failed("the page is missing"))?;
+    let (width, height) = shown.render_dimensions();
+    let target = export_size(width, height, dpi)
+        .ok_or_else(|| failed("the page is too large to export at this resolution"))?;
+    let image = draw_page(shown, target)?;
+    Ok(PdfRender {
+        pages: u32::try_from(count).unwrap_or(u32::MAX),
+        image,
+        text: Arc::from([]),
     })
 }
 
@@ -342,12 +406,12 @@ fn open_pdf(bytes: Vec<u8>) -> Result<hayro::hayro_syntax::Pdf, PlatformError> {
 
 fn draw_page(
     page: &Page<'_>,
-    max: (u32, u32),
+    target: (u32, u32),
 ) -> Result<arke_core::thumbs::Thumbnail, PlatformError> {
     let (width, height) = page.render_dimensions();
     let (width, height) =
         sane_points(width, height).ok_or_else(|| failed("the page size is unusable"))?;
-    let (target_w, target_h) = fit_page(width, height, max);
+    let (target_w, target_h) = target;
     let cache = RenderCache::new();
     let pixmap = hayro::render(
         page,
@@ -1018,6 +1082,31 @@ mod tests {
         assert_eq!(fit_page(842., 595., (400, 1000)), (400, 283));
         assert_eq!(fit_page(0., 0., (0, 0)), (1, 1));
         assert_eq!(fit_page(10., 20., (100_000, 100_000)), (2048, MAX_SIDE));
+    }
+
+    #[test]
+    fn export_sizes_follow_the_dpi_up_to_600() {
+        // A4 in points.
+        assert_eq!(export_size(595.28, 841.89, 150), Some((1240, 1754)));
+        assert_eq!(export_size(595.28, 841.89, 200), Some((1654, 2339)));
+        assert_eq!(export_size(595.28, 841.89, 300), Some((2480, 3508)));
+        assert_eq!(export_size(595.28, 841.89, 600), Some((4961, 7016)));
+        // Past 600 clamps to 600; a huge page at 600 is refused, not shrunk.
+        assert_eq!(export_size(595.28, 841.89, 1200), Some((4961, 7016)));
+        assert_eq!(export_size(2384., 3370., 600), None);
+        assert_eq!(export_size(0., 0., 300), None);
+    }
+
+    #[test]
+    fn an_exported_page_is_drawn_at_the_dpi() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("hello.pdf");
+        std::fs::write(&path, standard_pdf("Hello Tetra")).unwrap();
+        // The fixture page is 300x200 points: 600 dpi is 2500x1667 pixels.
+        let rendered = render_export_file(&path, 0, 600).unwrap();
+        assert_eq!(rendered.pages, 1);
+        assert_eq!((rendered.image.width, rendered.image.height), (2500, 1667));
+        assert!(ink(&rendered.image) > 20);
     }
 
     #[test]

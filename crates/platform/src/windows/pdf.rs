@@ -37,6 +37,18 @@ pub fn render_page(path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender,
     }
 }
 
+/// Renders one page at `dpi` (up to 600) for Convert's PDF to pictures, hayro first and
+/// Windows itself when hayro cannot read the file. Background threads only.
+pub fn render_export_page(path: &Path, page: u32, dpi: u32) -> Result<PdfRender, PlatformError> {
+    match crate::pdf::render_export_file(path, page, dpi) {
+        Ok(rendered) => Ok(rendered),
+        Err(err) => {
+            log::debug!("hayro could not export {}: {err}", path.display());
+            render_export_with_windows(path, page, dpi)
+        }
+    }
+}
+
 /// Windows itself (`Windows.Data.Pdf`), used when hayro cannot read the file.
 ///
 /// On a thread of its own, never the caller's: the WinRT calls need a multithreaded
@@ -50,6 +62,26 @@ pub(crate) fn render_with_windows(
     page: u32,
     max: (u32, u32),
 ) -> Result<PdfRender, PlatformError> {
+    render_on_thread(path, page, Ask::Fit(max))
+}
+
+/// Windows itself at `dpi`, for an export hayro could not draw.
+fn render_export_with_windows(
+    path: &Path,
+    page: u32,
+    dpi: u32,
+) -> Result<PdfRender, PlatformError> {
+    render_on_thread(path, page, Ask::Dpi(dpi))
+}
+
+/// What size a page is drawn at: fitted in a box (preview), or at a resolution (export).
+#[derive(Clone, Copy)]
+enum Ask {
+    Fit((u32, u32)),
+    Dpi(u32),
+}
+
+fn render_on_thread(path: &Path, page: u32, ask: Ask) -> Result<PdfRender, PlatformError> {
     let path = path.to_path_buf();
     std::thread::Builder::new()
         .name("pdf-render".into())
@@ -62,7 +94,7 @@ pub(crate) fn render_with_windows(
                 .map_err(|_init_failed| {
                     PlatformError::Io(std::io::ErrorKind::Unsupported.into())
                 })?;
-            let answer = render(&path, page, max);
+            let answer = render(&path, page, ask);
             // SAFETY: balances the CoInitializeEx above; no WinRT object outlives it.
             unsafe { CoUninitialize() };
             answer
@@ -72,7 +104,7 @@ pub(crate) fn render_with_windows(
         .unwrap_or_else(|_panicked| Err(PlatformError::Io(std::io::ErrorKind::BrokenPipe.into())))
 }
 
-fn render(path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender, PlatformError> {
+fn render(path: &Path, page: u32, ask: Ask) -> Result<PdfRender, PlatformError> {
     // The file as a plain desktop stream, not a `StorageFile`: Tetra is an unpackaged
     // executable with no package identity, and the brokered Storage route refuses paths it
     // cannot attribute to the app (a temp folder's, a hidden file's) — and has faulted
@@ -96,7 +128,12 @@ fn render(path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender, Platform
     let pdf_page = document.GetPage(page.min(pages - 1))?;
     // Size in device-independent pixels, already rotated
     let size = pdf_page.Size()?;
-    let (width, height) = fit_page(size.Width, size.Height, max);
+    let (width, height) = match ask {
+        Ask::Fit(max) => fit_page(size.Width, size.Height, max),
+        // A DIP is 1/96 inch and a point 1/72, so the page in points is 3/4 of its DIPs.
+        Ask::Dpi(dpi) => crate::pdf::export_size(size.Width * 0.75, size.Height * 0.75, dpi)
+            .ok_or(PlatformError::Unsupported)?,
+    };
     let options = PdfPageRenderOptions::new()?;
     options.SetDestinationWidth(width)?;
     options.SetDestinationHeight(height)?;

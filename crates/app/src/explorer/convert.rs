@@ -8,9 +8,14 @@
 //! Decoded with the `image` crate (EXIF orientation applied, about 100 megapixels at most).
 //! JPEG and PDF flatten alpha onto white. BMP keeps its alpha channel. WebP from this crate is
 //! lossless, so the quality setting does not change it. GIF is the first frame. ICO is capped at
-//! 256 px. PDF is a one-page file written here, with that page's JPEG embedded: no PDF crate.
-//! `.avif` and `.jxl` are outputs only. AVIF decoding needs a native decoder, and no pure-Rust
-//! JPEG XL decoder is wired in.
+//! 256 px. `.avif` and `.jxl` are outputs only. AVIF decoding needs a native decoder, and no
+//! pure-Rust JPEG XL decoder is wired in.
+//!
+//! Pictures to PDF and PDF to pictures have their own detail dialog (`convert_dialog.rs`):
+//! several pictures become one PDF (or one each) on a chosen page size, and a PDF's pages
+//! become PNG, JPEG, WebP or TIFF files at a chosen resolution, up to 600 dpi. The PDF is
+//! written here, each page's JPEG embedded: no PDF crate. Its pages are drawn by the same
+//! renderer as the preview (hayro, then the operating system's), through the shell.
 
 use std::collections::HashSet;
 use std::fs::OpenOptions;
@@ -79,6 +84,9 @@ impl OutFormat {
     /// Menu order for a video.
     pub(crate) const VIDEO_ALL: [Self; 3] = [Self::Mp4, Self::Gif, Self::Webp];
 
+    /// Menu order for a PDF: one picture file per page.
+    pub(crate) const PDF_ALL: [Self; 4] = [Self::Png, Self::Jpeg, Self::Webp, Self::Tiff];
+
     /// File extension, without the dot.
     pub(crate) const fn extension(self) -> &'static str {
         match self {
@@ -116,13 +124,141 @@ impl OutFormat {
     }
 }
 
-/// Quality and scale from a plain click (the defaults) or the options dialog.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The page a picture is put on, pictures to PDF.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum PageSize {
+    /// The picture's own pixels, as points (the old one-page PDF).
+    Original,
+    #[default]
+    A4,
+    A5,
+    /// JIS B5, 182×257 mm.
+    B5,
+    Letter,
+}
+
+impl PageSize {
+    pub(crate) const ALL: [Self; 5] = [Self::Original, Self::A4, Self::A5, Self::B5, Self::Letter];
+
+    /// Portrait size in points, or `None` for the picture's own size.
+    fn points(self) -> Option<(f32, f32)> {
+        match self {
+            Self::Original => None,
+            Self::A4 => Some((595.28, 841.89)),
+            Self::A5 => Some((419.53, 595.28)),
+            Self::B5 => Some((515.91, 728.50)),
+            Self::Letter => Some((612.0, 792.0)),
+        }
+    }
+}
+
+/// Which way round the page is, pictures to PDF.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Orientation {
+    /// A wide picture gets a wide page.
+    #[default]
+    Auto,
+    Portrait,
+    Landscape,
+}
+
+impl Orientation {
+    pub(crate) const ALL: [Self; 3] = [Self::Auto, Self::Portrait, Self::Landscape];
+}
+
+/// How the picture sits on the page, pictures to PDF.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Fit {
+    /// The whole picture, with page showing around it.
+    #[default]
+    Contain,
+    /// The page covered, the picture cropped by its edges.
+    Cover,
+}
+
+impl Fit {
+    pub(crate) const ALL: [Self; 2] = [Self::Contain, Self::Cover];
+}
+
+/// The page margin kept around the picture, pictures to PDF.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Margin {
+    #[default]
+    None,
+    /// 10 mm.
+    Small,
+    /// 20 mm.
+    Normal,
+}
+
+impl Margin {
+    pub(crate) const ALL: [Self; 3] = [Self::None, Self::Small, Self::Normal];
+
+    fn points(self) -> f32 {
+        match self {
+            Self::None => 0.0,
+            Self::Small => 28.35,
+            Self::Normal => 56.69,
+        }
+    }
+}
+
+/// How much picture goes into the PDF: the long side kept, and the JPEG quality.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum PdfQuality {
+    /// 1600 px, quality 75: a small file.
+    Small,
+    /// 2400 px, quality 90.
+    #[default]
+    Normal,
+    /// The picture as it is, quality 95.
+    Large,
+}
+
+impl PdfQuality {
+    pub(crate) const ALL: [Self; 3] = [Self::Small, Self::Normal, Self::Large];
+
+    fn max_long(self) -> Option<u32> {
+        match self {
+            Self::Small => Some(1600),
+            Self::Normal => Some(2400),
+            Self::Large => None,
+        }
+    }
+
+    fn jpeg_quality(self) -> u8 {
+        match self {
+            Self::Small => 75,
+            Self::Normal => 90,
+            Self::Large => 95,
+        }
+    }
+}
+
+/// Resolutions the PDF-to-pictures dialog offers, in dpi.
+pub(crate) const DPI_CHOICES: [u32; 5] = [150, 200, 300, 450, 600];
+
+/// Quality and scale from a plain click (the defaults) or the options dialog, and the
+/// pictures↔PDF detail dialog's choices.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Options {
-    /// 1–100. JPEG, AVIF, JPEG XL and the JPEG inside a PDF use it.
+    /// 1–100. JPEG, AVIF and JPEG XL use it.
     pub(crate) quality: u8,
     /// Percent, 10–400. 100 leaves the pixels as decoded.
     pub(crate) scale_percent: u32,
+    /// Pictures to PDF: one PDF with a page each, not a PDF per picture.
+    pub(crate) combine_pdf: bool,
+    pub(crate) page_size: PageSize,
+    pub(crate) orientation: Orientation,
+    pub(crate) fit: Fit,
+    pub(crate) margin: Margin,
+    pub(crate) pdf_quality: PdfQuality,
+    /// PDF to pictures: the resolution, 72–600 dpi.
+    pub(crate) dpi: u32,
+    /// PDF to pictures: pages as written (`1-3, 5`), empty for every page.
+    pub(crate) pages: String,
+    /// PDF to pictures: into a folder named after the document, when several pages come out.
+    pub(crate) into_folder: bool,
 }
 
 impl Default for Options {
@@ -130,17 +266,65 @@ impl Default for Options {
         Self {
             quality: 90,
             scale_percent: 100,
+            combine_pdf: true,
+            page_size: PageSize::default(),
+            orientation: Orientation::default(),
+            fit: Fit::default(),
+            margin: Margin::default(),
+            pdf_quality: PdfQuality::default(),
+            dpi: 200,
+            pages: String::new(),
+            into_folder: true,
         }
     }
 }
 
 impl Options {
-    fn clamped(self) -> Self {
-        Self {
-            quality: self.quality.clamp(1, 100),
-            scale_percent: self.scale_percent.clamp(10, 400),
-        }
+    fn clamped(mut self) -> Self {
+        self.quality = self.quality.clamp(1, 100);
+        self.scale_percent = self.scale_percent.clamp(10, 400);
+        self.dpi = self.dpi.clamp(72, 600);
+        self
     }
+}
+
+/// The pages a spec names: `None` for every page (an empty spec), else the 1-based ranges as
+/// written. `Err` for anything that is not a page or a range of pages.
+pub(crate) fn parse_page_spec(text: &str) -> Result<Option<Vec<(u32, u32)>>, ()> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    let mut ranges = Vec::new();
+    for part in text.split(',') {
+        let part = part.trim();
+        let (first, last) = match part.split_once('-') {
+            Some((first, last)) => (first.trim(), last.trim()),
+            None => (part, part),
+        };
+        let first: u32 = first.parse().map_err(|_err| ())?;
+        let last: u32 = last.parse().map_err(|_err| ())?;
+        if first == 0 || last < first {
+            return Err(());
+        }
+        ranges.push((first, last));
+    }
+    Ok(Some(ranges))
+}
+
+/// The 0-based pages `spec` picks out of `total`, each once, in order. Pages past the end
+/// are left out.
+fn expand_pages(spec: Option<&[(u32, u32)]>, total: u32) -> Vec<u32> {
+    let Some(ranges) = spec else {
+        return (0..total).collect();
+    };
+    let mut pages: Vec<u32> = ranges
+        .iter()
+        .flat_map(|&(first, last)| first.saturating_sub(1)..last.min(total))
+        .collect();
+    pages.sort_unstable();
+    pages.dedup();
+    pages
 }
 
 /// Quality field: empty is 90, a whole number is clamped to 1–100, anything else is refused.
@@ -175,6 +359,13 @@ pub(crate) fn is_source(path: &Path) -> bool {
         ext.to_ascii_lowercase().as_str(),
         "png" | "jpg" | "jpeg" | "webp" | "tif" | "tiff" | "bmp" | "gif" | "ico" | "qoi"
     )
+}
+
+/// Whether the file is a PDF, whose pages Convert can write as pictures. Extension only.
+pub(crate) fn is_pdf_source(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
 }
 
 /// Whether every selected file is a video pito-codecs can read. Extension only, as above.
@@ -218,18 +409,43 @@ impl Explorer {
             return;
         }
         let tx = self.events_tx.clone();
+        let shell = std::sync::Arc::clone(&self.services.shell);
         spawn_thread("convert", move || {
-            let report = convert_all(&paths, format, opts);
+            let render = |path: &Path, page: u32, dpi: Option<u32>| {
+                let drawn = match dpi {
+                    Some(dpi) => shell.render_pdf_export(path, page, dpi),
+                    None => shell.render_pdf(path, page, (2, 2)),
+                };
+                drawn.map_err(|err| err.to_string())
+            };
+            let report = convert_all(&paths, format, opts, &render);
             let _ = tx.send(AppEvent::Notice(report.notice()));
             let _ = tx.send(AppEvent::ImagesConverted);
         });
     }
 }
 
+/// Draws a PDF page for Convert: `None` dpi asks the page count, `Some(dpi)` the page.
+pub(crate) type PdfRenderer<'a> =
+    dyn Fn(&Path, u32, Option<u32>) -> Result<crate::shell::PdfRender, String> + 'a;
+
 /// Convert each path. One failure does not stop the rest. Names already chosen in this batch
-/// count as taken, so two sources with the same stem do not land on one file.
-pub(crate) fn convert_all(paths: &[PathBuf], format: OutFormat, opts: Options) -> Report {
+/// count as taken, so two sources with the same stem do not land on one file. `render`
+/// draws a PDF's pages (PDF to pictures): `None` dpi asks the page count with a small
+/// render, `Some(dpi)` draws the page at that resolution.
+pub(crate) fn convert_all(
+    paths: &[PathBuf],
+    format: OutFormat,
+    opts: Options,
+    render: &PdfRenderer<'_>,
+) -> Report {
     let opts = opts.clamped();
+    if format == OutFormat::Pdf && paths.iter().all(|path| is_source(path)) {
+        return pictures_to_pdf(paths, &opts);
+    }
+    if OutFormat::PDF_ALL.contains(&format) && paths.iter().all(|path| is_pdf_source(path)) {
+        return pdf_to_pictures(paths, format, &opts, render);
+    }
     let mut claimed: HashSet<String> = HashSet::new();
     let mut listed: HashSet<PathBuf> = HashSet::new();
     let mut names_of: Vec<(PathBuf, HashSet<String>)> = Vec::new();
@@ -246,7 +462,7 @@ pub(crate) fn convert_all(paths: &[PathBuf], format: OutFormat, opts: Options) -
             .find(|(dir, _)| dir == parent)
             .map(|(_, names)| names);
         let converted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            convert_one(path, format, opts, names, &mut claimed)
+            convert_one(path, format, &opts, names, &mut claimed)
         }));
         match converted {
             Ok(Ok(())) => ok += 1,
@@ -260,7 +476,7 @@ pub(crate) fn convert_all(paths: &[PathBuf], format: OutFormat, opts: Options) -
 fn convert_one(
     path: &Path,
     format: OutFormat,
-    opts: Options,
+    opts: &Options,
     names: Option<&HashSet<String>>,
     claimed: &mut HashSet<String>,
 ) -> Result<(), String> {
@@ -278,6 +494,279 @@ fn convert_one(
         }
     })?;
     let dest = destination(path, format.extension(), names, claimed);
+    write_new(&dest, &bytes).map_err(|err| {
+        log::warn!("convert {}: {err}", dest.display());
+        t!("convert.err_save", name = file_name(path)).into_owned()
+    })?;
+    claimed.insert(path_key(&dest));
+    Ok(())
+}
+
+/// Pictures to PDF: one PDF with a page per picture, or a PDF per picture, beside the
+/// first (or each) original. A picture that fails is left out; the rest still make a PDF.
+fn pictures_to_pdf(paths: &[PathBuf], opts: &Options) -> Report {
+    let mut claimed: HashSet<String> = HashSet::new();
+    let mut ok = 0;
+    let mut errors = Vec::new();
+    let mut pages: Vec<PdfPage> = Vec::new();
+    for path in paths {
+        let made =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| pdf_page_of(path, opts)));
+        match made {
+            Ok(Ok(page)) => {
+                if opts.combine_pdf {
+                    pages.push(page);
+                } else {
+                    match write_pdf(path, &[page], &mut claimed) {
+                        Ok(()) => ok += 1,
+                        Err(msg) => errors.push(msg),
+                    }
+                }
+            }
+            Ok(Err(msg)) => errors.push(msg),
+            Err(_) => errors.push(t!("convert.err_read", name = file_name(path)).into_owned()),
+        }
+    }
+    if opts.combine_pdf && !pages.is_empty() {
+        match write_pdf(&paths[0], &pages, &mut claimed) {
+            Ok(()) => ok += 1,
+            Err(msg) => errors.push(msg),
+        }
+    }
+    Report { ok, errors }
+}
+
+fn write_pdf(
+    source: &Path,
+    pages: &[PdfPage],
+    claimed: &mut HashSet<String>,
+) -> Result<(), String> {
+    let dest = destination(source, "pdf", None, claimed);
+    write_new(&dest, &pdf_with_pages(pages)).map_err(|err| {
+        log::warn!("convert {}: {err}", dest.display());
+        t!("convert.err_save", name = file_name(source)).into_owned()
+    })?;
+    claimed.insert(path_key(&dest));
+    Ok(())
+}
+
+/// One picture as a PDF page: flattened on white, shrunk to the quality preset's long
+/// side, JPEG-encoded, and placed on the chosen page.
+fn pdf_page_of(path: &Path, opts: &Options) -> Result<PdfPage, String> {
+    let image = decode(path)?;
+    let image = shrink_long_side(image, opts.pdf_quality.max_long());
+    let rgb = flatten_on_white(&image.to_rgba8());
+    let jpeg = encode_jpeg_rgb(&rgb, opts.pdf_quality.jpeg_quality()).map_err(|err| {
+        log::warn!("convert {} failed: {err:?}", path.display());
+        t!("convert.err_encode", name = file_name(path)).into_owned()
+    })?;
+    let (page_w, page_h, x, y, w, h) = page_layout(rgb.width(), rgb.height(), opts);
+    Ok(PdfPage {
+        jpeg,
+        width: rgb.width(),
+        height: rgb.height(),
+        page_w,
+        page_h,
+        x,
+        y,
+        w,
+        h,
+    })
+}
+
+/// Never enlarged: a picture past `max_long` comes down to it, aspect kept.
+fn shrink_long_side(image: DynamicImage, max_long: Option<u32>) -> DynamicImage {
+    let Some(max_long) = max_long else {
+        return image;
+    };
+    let long = image.width().max(image.height());
+    if long <= max_long {
+        return image;
+    }
+    let width = (u64::from(image.width()) * u64::from(max_long) / u64::from(long)).max(1);
+    let height = (u64::from(image.height()) * u64::from(max_long) / u64::from(long)).max(1);
+    image.resize_exact(
+        u32::try_from(width).unwrap_or(1),
+        u32::try_from(height).unwrap_or(1),
+        image::imageops::FilterType::Lanczos3,
+    )
+}
+
+/// Where a picture sits on its page, in points: the page, then the picture's box from the
+/// page's bottom-left. Centered either way; `Cover` overflows and the page crops it.
+fn page_layout(image_w: u32, image_h: u32, opts: &Options) -> (f32, f32, f32, f32, f32, f32) {
+    let (iw, ih) = (image_w.max(1) as f32, image_h.max(1) as f32);
+    let Some((mut page_w, mut page_h)) = opts.page_size.points() else {
+        return (iw, ih, 0.0, 0.0, iw, ih);
+    };
+    let landscape = match opts.orientation {
+        Orientation::Auto => iw > ih,
+        Orientation::Portrait => false,
+        Orientation::Landscape => true,
+    };
+    if landscape {
+        std::mem::swap(&mut page_w, &mut page_h);
+    }
+    let margin = opts.margin.points();
+    let avail_w = (page_w - 2.0 * margin).max(1.0);
+    let avail_h = (page_h - 2.0 * margin).max(1.0);
+    let scale = match opts.fit {
+        Fit::Contain => (avail_w / iw).min(avail_h / ih),
+        Fit::Cover => (avail_w / iw).max(avail_h / ih),
+    };
+    let (w, h) = (iw * scale, ih * scale);
+    (page_w, page_h, (page_w - w) / 2.0, (page_h - h) / 2.0, w, h)
+}
+
+/// A PDF's pages as picture files: `stem-001.png` and on, beside the PDF or in a folder
+/// named after it. One page failing does not stop the rest.
+fn pdf_to_pictures(
+    paths: &[PathBuf],
+    format: OutFormat,
+    opts: &Options,
+    render: &PdfRenderer<'_>,
+) -> Report {
+    let spec = parse_page_spec(&opts.pages).ok().flatten();
+    let mut claimed: HashSet<String> = HashSet::new();
+    let mut ok = 0;
+    let mut errors = Vec::new();
+    for path in paths {
+        match pdf_pages_to_pictures(path, format, opts, spec.as_deref(), render, &mut claimed) {
+            Ok((written, mut page_errors)) => {
+                ok += written;
+                errors.append(&mut page_errors);
+            }
+            Err(msg) => errors.push(msg),
+        }
+    }
+    Report { ok, errors }
+}
+
+fn pdf_pages_to_pictures(
+    path: &Path,
+    format: OutFormat,
+    opts: &Options,
+    spec: Option<&[(u32, u32)]>,
+    render: &PdfRenderer<'_>,
+    claimed: &mut HashSet<String>,
+) -> Result<(usize, Vec<String>), String> {
+    let read_err = || t!("convert.err_read", name = file_name(path)).into_owned();
+    // A small render first: the page count names the files and picks the pages.
+    let probe = render(path, 0, None).map_err(|err| {
+        log::warn!("convert {}: {err}", path.display());
+        read_err()
+    })?;
+    let total = probe.pages;
+    if total == 0 {
+        return Err(read_err());
+    }
+    let pages = expand_pages(spec, total);
+    if pages.is_empty() {
+        return Err(t!("convert.err_no_pages", name = file_name(path)).into_owned());
+    }
+    let dir = page_dir(path, pages.len(), opts, claimed)?;
+    let stem = path
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .filter(|stem| !stem.is_empty())
+        .unwrap_or_else(|| "page".to_owned());
+    let digits = total.to_string().len().max(3);
+    let mut written = 0;
+    let mut errors = Vec::new();
+    for page in pages {
+        let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            write_page_picture(
+                path, page, &dir, &stem, digits, format, opts, render, claimed,
+            )
+        }));
+        match made {
+            Ok(Ok(())) => written += 1,
+            Ok(Err(msg)) => errors.push(msg),
+            Err(_) => errors
+                .push(t!("convert.err_page", name = file_name(path), page = page + 1).into_owned()),
+        }
+    }
+    Ok((written, errors))
+}
+
+/// Where a PDF's page pictures go: beside it, or in a new folder named after it when
+/// several pages come out and the dialog asked for one. The folder never overwrites.
+fn page_dir(
+    path: &Path,
+    count: usize,
+    opts: &Options,
+    claimed: &mut HashSet<String>,
+) -> Result<PathBuf, String> {
+    let parent = path.parent().unwrap_or_else(|| Path::new("."));
+    if !opts.into_folder || count < 2 {
+        return Ok(parent.to_path_buf());
+    }
+    let stem = path
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .filter(|stem| !stem.is_empty())
+        .unwrap_or_else(|| "page".to_owned());
+    for n in 0..100_000u32 {
+        let name = if n == 0 {
+            stem.clone()
+        } else {
+            format!("{stem} ({n})")
+        };
+        let dir = parent.join(&name);
+        if claimed.contains(&path_key(&dir)) {
+            continue;
+        }
+        match std::fs::create_dir(&dir) {
+            Ok(()) => {
+                claimed.insert(path_key(&dir));
+                return Ok(dir);
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(err) => {
+                log::warn!("convert {}: {err}", dir.display());
+                return Err(t!("convert.err_save", name = file_name(path)).into_owned());
+            }
+        }
+    }
+    Err(t!("convert.err_save", name = file_name(path)).into_owned())
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one page's whole context, named at the call"
+)]
+fn write_page_picture(
+    path: &Path,
+    page: u32,
+    dir: &Path,
+    stem: &str,
+    digits: usize,
+    format: OutFormat,
+    opts: &Options,
+    render: &PdfRenderer<'_>,
+    claimed: &mut HashSet<String>,
+) -> Result<(), String> {
+    let page_err = || t!("convert.err_page", name = file_name(path), page = page + 1).into_owned();
+    let rendered = render(path, page, Some(opts.dpi)).map_err(|err| {
+        log::warn!("convert {} page {}: {err}", path.display(), page + 1);
+        page_err()
+    })?;
+    let image = rendered.image;
+    let rgba =
+        image::RgbaImage::from_raw(image.width, image.height, image.rgba).ok_or_else(page_err)?;
+    let bytes = encode(&DynamicImage::ImageRgba8(rgba), format, opts.quality).map_err(|err| {
+        log::warn!(
+            "convert {} page {} failed: {err:?}",
+            path.display(),
+            page + 1
+        );
+        page_err()
+    })?;
+    let page_stem = format!("{stem}-{:0digits$}", page + 1);
+    let name = taken_name(&page_stem, format.extension(), |lower| {
+        claimed.contains(&path_key(&dir.join(lower))) || dir.join(lower).exists()
+    });
+    let dest = dir.join(name);
     write_new(&dest, &bytes).map_err(|err| {
         log::warn!("convert {}: {err}", dest.display());
         t!("convert.err_save", name = file_name(path)).into_owned()
@@ -535,32 +1024,84 @@ fn mix(channel: u8, alpha: u8) -> u8 {
     u8::try_from(mixed / 255).unwrap_or(255)
 }
 
-/// A one-page PDF the size of the image, with `jpeg` as a `/DCTDecode` image.
-fn pdf_with_jpeg(jpeg: &[u8], width: u32, height: u32) -> Vec<u8> {
-    let content = format!("q\n{width} 0 0 {height} 0 0 cm\n/Im Do\nQ\n");
-    let objects: [Vec<u8>; 5] = [
+/// One page of a written PDF: a JPEG, its pixel size, and where it sits on the page
+/// (points, from the page's bottom-left).
+struct PdfPage {
+    jpeg: Vec<u8>,
+    width: u32,
+    height: u32,
+    page_w: f32,
+    page_h: f32,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+}
+
+/// A point size as PDF writes it: whole numbers plain, fractions to two places.
+fn pt(value: f32) -> String {
+    if (value - value.round()).abs() < 0.005 {
+        format!("{}", value.round() as i64)
+    } else {
+        let text = format!("{value:.2}");
+        text.trim_end_matches('0').trim_end_matches('.').to_owned()
+    }
+}
+
+/// A PDF of `pages`, each page's JPEG as a `/DCTDecode` image placed by its box.
+fn pdf_with_pages(pages: &[PdfPage]) -> Vec<u8> {
+    let kids: Vec<String> = (0..pages.len())
+        .map(|index| format!("{} 0 R", 3 + index * 3))
+        .collect();
+    let mut objects: Vec<Vec<u8>> = vec![
         b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
-        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec(),
         format!(
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {width} {height}] /Contents 4 0 R /Resources << /XObject << /Im 5 0 R >> >> >>"
+            "<< /Type /Pages /Kids [{}] /Count {} >>",
+            kids.join(" "),
+            pages.len()
         )
         .into_bytes(),
-        format!("<< /Length {} >>\nstream\n{content}endstream", content.len()).into_bytes(),
-        {
-            let mut body = format!(
-                "<< /Type /XObject /Subtype /Image /Width {width} /Height {height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length {} >>\nstream\n",
-                jpeg.len()
-            )
-            .into_bytes();
-            body.extend(jpeg);
-            body.extend(b"\nendstream");
-            body
-        },
     ];
+    for (index, page) in pages.iter().enumerate() {
+        let content_at = 4 + index * 3;
+        let image_at = 5 + index * 3;
+        objects.push(
+            format!(
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {} {}] /Contents {content_at} 0 R /Resources << /XObject << /Im {image_at} 0 R >> >> >>",
+                pt(page.page_w),
+                pt(page.page_h)
+            )
+            .into_bytes(),
+        );
+        let content = format!(
+            "q\n{} 0 0 {} {} {} cm\n/Im Do\nQ\n",
+            pt(page.w),
+            pt(page.h),
+            pt(page.x),
+            pt(page.y)
+        );
+        objects.push(
+            format!(
+                "<< /Length {} >>\nstream\n{content}endstream",
+                content.len()
+            )
+            .into_bytes(),
+        );
+        let mut body = format!(
+            "<< /Type /XObject /Subtype /Image /Width {} /Height {} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length {} >>\nstream\n",
+            page.width,
+            page.height,
+            page.jpeg.len()
+        )
+        .into_bytes();
+        body.extend(&page.jpeg);
+        body.extend(b"\nendstream");
+        objects.push(body);
+    }
     let mut out = Vec::new();
     // The binary comment marks the file as binary, so a reader keeps the JPEG bytes intact.
     out.extend(b"%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
-    let mut offsets = [0u64; 6];
+    let mut offsets = vec![0u64; objects.len() + 1];
     for (index, body) in objects.iter().enumerate() {
         let number = index + 1;
         offsets[number] = u64::try_from(out.len()).unwrap_or(0);
@@ -572,15 +1113,32 @@ fn pdf_with_jpeg(jpeg: &[u8], width: u32, height: u32) -> Vec<u8> {
         out.extend(b"endobj\n");
     }
     let xref = u64::try_from(out.len()).unwrap_or(0);
-    out.extend(b"xref\n0 6\n0000000000 65535 f \n");
+    let _ = writeln!(out, "xref\n0 {}", objects.len() + 1);
+    out.extend(b"0000000000 65535 f \n");
     for offset in offsets.iter().skip(1) {
         let _ = writeln!(out, "{offset:010} 00000 n ");
     }
     let _ = write!(
         out,
-        "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n"
+        "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+        objects.len() + 1
     );
     out
+}
+
+/// A one-page PDF the size of the image, with `jpeg` as a `/DCTDecode` image.
+fn pdf_with_jpeg(jpeg: &[u8], width: u32, height: u32) -> Vec<u8> {
+    pdf_with_pages(&[PdfPage {
+        jpeg: jpeg.to_vec(),
+        width,
+        height,
+        page_w: width as f32,
+        page_h: height as f32,
+        x: 0.0,
+        y: 0.0,
+        w: width as f32,
+        h: height as f32,
+    }])
 }
 
 /// `stem.ext`, or `stem (1).ext` and up when that name is taken. `exists` is given the lower-case
@@ -679,7 +1237,7 @@ fn crf_for_quality(quality: u8) -> u8 {
 fn convert_video_one(
     path: &Path,
     format: OutFormat,
-    opts: Options,
+    opts: &Options,
     names: Option<&HashSet<String>>,
     claimed: &mut HashSet<String>,
 ) -> Result<(), String> {
@@ -718,7 +1276,7 @@ fn export_mp4(
     path: &Path,
     info: &pito_codecs::media::Probe,
     dest: &Path,
-    opts: Options,
+    opts: &Options,
     prefs: &pito_codecs::media::Prefs,
 ) -> Result<(), String> {
     use pito_codecs::media::{Codec, ExportOptions, Piece, export};
@@ -788,7 +1346,7 @@ fn export_scaled_mp4(
     path: &Path,
     info: &pito_codecs::media::Probe,
     tmp: &Path,
-    opts: Options,
+    opts: &Options,
     options: pito_codecs::media::ExportOptions,
 ) -> pito_codecs::media::Result<()> {
     use pito_codecs::media::{
@@ -864,7 +1422,7 @@ fn encode_animated(
     path: &Path,
     info: &pito_codecs::media::Probe,
     format: OutFormat,
-    opts: Options,
+    opts: &Options,
     prefs: &pito_codecs::media::Prefs,
 ) -> Result<Vec<u8>, String> {
     use pito_codecs::media::{Seek, frames_at_seek};
@@ -1104,6 +1662,7 @@ mod tests {
             std::slice::from_ref(&png),
             OutFormat::Png,
             Options::default(),
+            &fake_render(),
         );
         assert_eq!(report.ok, 1, "{:?}", report.errors);
         assert_eq!(std::fs::read(&png).unwrap(), before);
@@ -1117,6 +1676,7 @@ mod tests {
             &[lower_ext, four_letter],
             OutFormat::Png,
             Options::default(),
+            &fake_render(),
         );
         assert_eq!(report.ok, 2, "{:?}", report.errors);
         assert!(dir.path().join("photo (2).png").is_file());
@@ -1124,7 +1684,7 @@ mod tests {
 
         let bad = dir.path().join("bad.png");
         std::fs::write(&bad, b"this is not a png").unwrap();
-        let report = convert_all(&[bad], OutFormat::Jpeg, Options::default());
+        let report = convert_all(&[bad], OutFormat::Jpeg, Options::default(), &fake_render());
         assert_eq!(report.ok, 0);
         assert_eq!(report.errors.len(), 1);
         assert!(report.notice().is_err());
@@ -1220,6 +1780,7 @@ mod tests {
             std::slice::from_ref(&clip),
             OutFormat::Mp4,
             Options::default(),
+            &fake_render(),
         );
         assert_eq!(report.ok, 1, "{:?}", report.errors);
         assert_eq!(std::fs::read(&clip).unwrap(), before, "original untouched");
@@ -1233,6 +1794,7 @@ mod tests {
             std::slice::from_ref(&clip),
             OutFormat::Gif,
             Options::default(),
+            &fake_render(),
         );
         assert_eq!(report.ok, 1, "{:?}", report.errors);
         let gif = std::fs::read(dir.path().join("clip.gif")).unwrap();
@@ -1247,6 +1809,7 @@ mod tests {
             std::slice::from_ref(&clip),
             OutFormat::Webp,
             Options::default(),
+            &fake_render(),
         );
         assert_eq!(report.ok, 1, "{:?}", report.errors);
         let webp = std::fs::read(dir.path().join("clip.webp")).unwrap();
@@ -1267,7 +1830,9 @@ mod tests {
             Options {
                 quality: 90,
                 scale_percent: 50,
+                ..Options::default()
             },
+            &fake_render(),
         );
         assert_eq!(report.ok, 1, "{:?}", report.errors);
         let info = pito_codecs::media::probe(
@@ -1276,5 +1841,182 @@ mod tests {
         )
         .expect("probe scaled mp4");
         assert_eq!((info.width, info.height), (32, 24));
+    }
+
+    /// A renderer that draws a three-page PDF as solid pages.
+    fn fake_render() -> impl Fn(&Path, u32, Option<u32>) -> Result<crate::shell::PdfRender, String>
+    {
+        |_path, page, dpi| Ok(fake_drawn(page, dpi))
+    }
+
+    fn fake_drawn(page: u32, dpi: Option<u32>) -> crate::shell::PdfRender {
+        match dpi {
+            None => fake_page(2, 2),
+            Some(dpi) => {
+                // A page a tenth of an inch square at the dpi asked for, tinted by number.
+                let side = dpi / 10;
+                let mut rendered = fake_page(side, side);
+                for pixel in rendered.image.rgba.as_chunks_mut::<4>().0 {
+                    pixel[0] = u8::try_from(page * 40).unwrap_or(0);
+                }
+                rendered
+            }
+        }
+    }
+
+    fn fake_page(width: u32, height: u32) -> crate::shell::PdfRender {
+        crate::shell::PdfRender {
+            pages: 3,
+            image: arke_core::thumbs::Thumbnail {
+                width,
+                height,
+                rgba: vec![255; (width * height * 4) as usize],
+            },
+            text: std::sync::Arc::from([]),
+        }
+    }
+
+    #[test]
+    fn page_specs_parse_and_expand() {
+        assert_eq!(parse_page_spec(""), Ok(None));
+        assert_eq!(parse_page_spec("  "), Ok(None));
+        assert_eq!(parse_page_spec("1-3, 5"), Ok(Some(vec![(1, 3), (5, 5)])));
+        assert!(parse_page_spec("0").is_err());
+        assert!(parse_page_spec("3-1").is_err());
+        assert!(parse_page_spec("a").is_err());
+        assert!(parse_page_spec("1,,2").is_err());
+        assert_eq!(expand_pages(None, 3), [0, 1, 2]);
+        assert_eq!(expand_pages(Some(&[(2, 9), (1, 1), (2, 2)]), 3), [0, 1, 2]);
+        assert_eq!(expand_pages(Some(&[(9, 9)]), 3), Vec::<u32>::new());
+    }
+
+    #[test]
+    fn page_layout_centers_on_the_chosen_page() {
+        let opts = Options::default();
+        // A wide picture on A4: the page turns landscape and the picture fills its width.
+        let (pw, ph, x, y, w, h) = page_layout(4000, 3000, &opts);
+        assert!(
+            (pw - 841.89).abs() < 0.01 && (ph - 595.28).abs() < 0.01,
+            "{pw}x{ph}"
+        );
+        assert!((w - pw).abs() < 0.01 && x.abs() < 0.01, "{x} {w}");
+        assert!(y > 0.0 && (y * 2.0 + h - ph).abs() < 0.01, "{y} {h}");
+        // Cover with a margin: the picture overflows the page instead of showing it.
+        let opts = Options {
+            fit: Fit::Cover,
+            margin: Margin::Normal,
+            orientation: Orientation::Portrait,
+            ..Options::default()
+        };
+        let (pw, ph, x, _y, w, h) = page_layout(4000, 3000, &opts);
+        assert!(pw < ph && w > pw && x < 0.0, "{pw}x{ph} {x} {w}x{h}");
+        // Original: the page is the picture.
+        let opts = Options {
+            page_size: PageSize::Original,
+            ..Options::default()
+        };
+        assert_eq!(
+            page_layout(640, 480, &opts),
+            (640.0, 480.0, 0.0, 0.0, 640.0, 480.0)
+        );
+    }
+
+    #[test]
+    fn pictures_combine_into_one_pdf_or_one_each() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut paths = Vec::new();
+        for name in ["one.png", "two.png"] {
+            let path = dir.path().join(name);
+            image::RgbaImage::from_pixel(40, 30, image::Rgba([9, 8, 7, 255]))
+                .save(&path)
+                .unwrap();
+            paths.push(path);
+        }
+        let report = convert_all(&paths, OutFormat::Pdf, Options::default(), &fake_render());
+        assert_eq!(report.ok, 1, "{:?}", report.errors);
+        let pdf = std::fs::read(dir.path().join("one.pdf")).unwrap();
+        let text = String::from_utf8_lossy(&pdf);
+        assert!(text.contains("/Count 2"), "{text}");
+        assert!(text.contains("/MediaBox [0 0 841.89 595.28]"), "{text}");
+        assert!(!dir.path().join("two.pdf").exists());
+
+        let report = convert_all(
+            &paths,
+            OutFormat::Pdf,
+            Options {
+                combine_pdf: false,
+                page_size: PageSize::Original,
+                ..Options::default()
+            },
+            &fake_render(),
+        );
+        assert_eq!(report.ok, 2, "{:?}", report.errors);
+        for name in ["one (1).pdf", "two.pdf"] {
+            let pdf = std::fs::read(dir.path().join(name)).unwrap();
+            let text = String::from_utf8_lossy(&pdf);
+            assert!(text.contains("/Count 1"), "{name}: {text}");
+            assert!(text.contains("/MediaBox [0 0 40 30]"), "{name}: {text}");
+        }
+    }
+
+    #[test]
+    fn a_pdf_becomes_page_pictures_at_the_dpi() {
+        let dir = tempfile::tempdir().unwrap();
+        let pdf = dir.path().join("doc.pdf");
+        std::fs::write(&pdf, b"%PDF-1.4 fake").unwrap();
+        let asked = std::sync::Arc::new(parking_lot::Mutex::new(Vec::new()));
+        let log = std::sync::Arc::clone(&asked);
+        let render = move |_path: &Path, page: u32, dpi: Option<u32>| {
+            if let Some(dpi) = dpi {
+                log.lock().push(dpi);
+            }
+            Ok(fake_drawn(page, dpi))
+        };
+        let report = convert_all(
+            std::slice::from_ref(&pdf),
+            OutFormat::Png,
+            Options {
+                dpi: 600,
+                pages: "2-3".to_owned(),
+                ..Options::default()
+            },
+            &render,
+        );
+        assert_eq!(report.ok, 2, "{:?}", report.errors);
+        assert_eq!(*asked.lock(), [600, 600]);
+        // Two pages: into a folder named after the document, numbered from the document.
+        for name in ["doc-002.png", "doc-003.png"] {
+            let bytes = std::fs::read(dir.path().join("doc").join(name)).unwrap();
+            let back = ImageReader::new(Cursor::new(bytes))
+                .with_guessed_format()
+                .unwrap()
+                .decode()
+                .unwrap();
+            assert_eq!((back.width(), back.height()), (60, 60), "{name}");
+        }
+        // One page, no folder: beside the PDF.
+        let report = convert_all(
+            std::slice::from_ref(&pdf),
+            OutFormat::Jpeg,
+            Options {
+                pages: "1".to_owned(),
+                ..Options::default()
+            },
+            &fake_render(),
+        );
+        assert_eq!(report.ok, 1, "{:?}", report.errors);
+        assert!(dir.path().join("doc-001.jpg").is_file());
+        // A spec past the end writes nothing and says so.
+        let report = convert_all(
+            std::slice::from_ref(&pdf),
+            OutFormat::Png,
+            Options {
+                pages: "9".to_owned(),
+                ..Options::default()
+            },
+            &fake_render(),
+        );
+        assert_eq!(report.ok, 0);
+        assert_eq!(report.errors.len(), 1);
     }
 }

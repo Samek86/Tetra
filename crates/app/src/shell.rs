@@ -2161,6 +2161,13 @@ pub(crate) trait Shell: Send + Sync + 'static {
         let _ = (path, page, max);
         Err(ShellError::Unsupported)
     }
+    /// Renders page `page` (0-based) of a PDF at `dpi` (up to 600), for Convert's PDF to
+    /// pictures. The same renderers as [`Self::render_pdf`], past the preview size cap.
+    /// Background thread.
+    fn render_pdf_export(&self, path: &Path, page: u32, dpi: u32) -> Result<PdfRender, ShellError> {
+        let _ = (path, page, dpi);
+        Err(ShellError::Unsupported)
+    }
     /// The first page of a PDF as a thumbnail fitted within `max_side`, for file lists. Where
     /// the shell can, it renders in a separate process so a malformed file can't stall or crash
     /// Arke; the default renders in this one. Background thread. `Ok(None)`: no thumbnail.

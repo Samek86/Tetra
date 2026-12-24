@@ -2886,6 +2886,16 @@ impl Shell for WinShell {
             })
     }
 
+    /// Hayro draws the page at `dpi`. Windows itself draws it when hayro cannot read the file.
+    fn render_pdf_export(
+        &self,
+        path: &Path,
+        page: u32,
+        dpi: u32,
+    ) -> Result<crate::shell::PdfRender, ShellError> {
+        crate::platform::windows::pdf::render_export_page(path, page, dpi).map_err(ShellError::from)
+    }
+
     fn pdf_thumbnail(
         &self,
         path: &Path,

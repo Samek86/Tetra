@@ -1401,8 +1401,8 @@ impl Explorer {
 }
 
 /// Convert, when every selected item is a picture this build can decode, or every one is a
-/// video it can convert. Extension only: the menu must not open the file. Pictures and
-/// videos together get no Convert row: their formats differ.
+/// video it can convert, or every one is a PDF. Extension only: the menu must not open the
+/// file. Mixed kinds together get no Convert row: their formats differ.
 fn convert_submenu(targets: &[(PathBuf, bool)]) -> Option<MenuEntry> {
     use super::super::convert::OutFormat;
     let pictures = !targets.is_empty()
@@ -1413,7 +1413,11 @@ fn convert_submenu(targets: &[(PathBuf, bool)]) -> Option<MenuEntry> {
         && targets
             .iter()
             .all(|(path, is_dir)| !*is_dir && super::super::convert::is_video_source(path));
-    if !pictures && !videos {
+    let pdfs = !targets.is_empty()
+        && targets
+            .iter()
+            .all(|(path, is_dir)| !*is_dir && super::super::convert::is_pdf_source(path));
+    if !pictures && !videos && !pdfs {
         return None;
     }
     // Each `t!` is written out: Settings › Context menu checks the menu source for these keys.
@@ -1440,12 +1444,17 @@ fn convert_submenu(targets: &[(PathBuf, bool)]) -> Option<MenuEntry> {
     };
     let formats: &[OutFormat] = if videos {
         &OutFormat::VIDEO_ALL
+    } else if pdfs {
+        &OutFormat::PDF_ALL
     } else {
         &OutFormat::ALL
     };
     let mut children: Vec<MenuEntry> = formats.iter().copied().map(row).collect();
-    children.push(MenuEntry::Separator);
-    children.push(placeholder(t!("menu.convert_shift")));
+    // A PDF row opens its detail dialog on a plain click, so it needs no Shift hint.
+    if !pdfs {
+        children.push(MenuEntry::Separator);
+        children.push(placeholder(t!("menu.convert_shift")));
+    }
     decorate(&mut children);
     let label = t!("menu.convert");
     let access = own_access("convert", &label, None);
@@ -1943,6 +1952,31 @@ mod convert_menu_tests {
                 .into_iter()
                 .map(MenuCommand::Convert)
                 .chain([MenuCommand::MoreOptions])
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn pdfs_offer_page_pictures_and_mixed_selections_do_not() {
+        assert!(convert_submenu(&[file("doc.pdf"), file("photo.png")]).is_none());
+        let menu = convert_submenu(&[file("doc.PDF"), file("scan.pdf")]).expect("pdfs");
+        let MenuEntry::Submenu { children, .. } = &menu else {
+            panic!("not a submenu");
+        };
+        let commands: Vec<MenuCommand> = children
+            .iter()
+            .filter_map(|entry| match entry {
+                MenuEntry::Item(item) => Some(item.command),
+                MenuEntry::Separator => None,
+                MenuEntry::Submenu { .. } | MenuEntry::Actions(_) => panic!("unexpected row"),
+            })
+            .collect();
+        // No Shift hint row: a plain click opens the detail dialog.
+        assert_eq!(
+            commands,
+            OutFormat::PDF_ALL
+                .into_iter()
+                .map(MenuCommand::Convert)
                 .collect::<Vec<_>>()
         );
     }

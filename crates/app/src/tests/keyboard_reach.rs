@@ -524,6 +524,41 @@ const SURFACES: &[Surface] = &[
         sources: &["dialog:convert-opts"],
     },
     Surface {
+        name: "convert to PDF",
+        kind: Kind::Dialog,
+        open: |ws, cx| {
+            let view = view_of(ws, cx);
+            view.update_in(cx, |v, window, cx| {
+                v.open_convert(
+                    vec![
+                        PathBuf::from(r"C:\w\one.png"),
+                        PathBuf::from(r"C:\w\two.png"),
+                    ],
+                    crate::explorer::convert::OutFormat::Pdf,
+                    window,
+                    cx,
+                );
+            });
+        },
+        sources: &["dialog:convert-opts"],
+    },
+    Surface {
+        name: "convert PDF pages",
+        kind: Kind::Dialog,
+        open: |ws, cx| {
+            let view = view_of(ws, cx);
+            view.update_in(cx, |v, window, cx| {
+                v.open_convert(
+                    vec![PathBuf::from(r"C:\w\doc.pdf")],
+                    crate::explorer::convert::OutFormat::Jpeg,
+                    window,
+                    cx,
+                );
+            });
+        },
+        sources: &["dialog:convert-opts"],
+    },
+    Surface {
         name: "empty the Recycle Bin",
         kind: Kind::Dialog,
         open: |ws, cx| {
@@ -1403,6 +1438,8 @@ keyboard_reach_tests! {
     tidy_to_a1_by_keyboard => "tidy to A1",
     new_tag_by_keyboard => "new tag",
     convert_options_by_keyboard => "convert options",
+    convert_to_pdf_by_keyboard => "convert to PDF",
+    convert_pdf_pages_by_keyboard => "convert PDF pages",
     empty_bin_by_keyboard => "empty the Recycle Bin",
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     remove_arke_by_keyboard => "remove Arke",

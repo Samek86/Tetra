@@ -2504,6 +2504,10 @@ impl Shell for RemoteShell {
     fn render_pdf(&self, path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender, ShellError> {
         self.inner.render_pdf(&self.local(path, false)?, page, max)
     }
+    fn render_pdf_export(&self, path: &Path, page: u32, dpi: u32) -> Result<PdfRender, ShellError> {
+        self.inner
+            .render_pdf_export(&self.local(path, false)?, page, dpi)
+    }
     fn pdf_thumbnail(
         &self,
         path: &Path,

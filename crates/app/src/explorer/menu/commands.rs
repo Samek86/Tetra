@@ -228,7 +228,18 @@ impl Explorer {
             C::MoveToNewFolder => self.move_into_new_folder(cx),
             C::Convert(format) => {
                 let paths = file_paths(&targets);
-                self.start_convert(paths, format, crate::explorer::convert::Options::default());
+                // Pictures to PDF and a PDF's pages ask their details first; every other
+                // format converts at once, as before.
+                let detail = format == crate::explorer::convert::OutFormat::Pdf
+                    || (!paths.is_empty()
+                        && paths
+                            .iter()
+                            .all(|path| crate::explorer::convert::is_pdf_source(path)));
+                if detail && !paths.is_empty() {
+                    self.open_convert(paths, format, window, cx);
+                } else {
+                    self.start_convert(paths, format, crate::explorer::convert::Options::default());
+                }
             }
             C::ConvertOptions(format) => {
                 let paths = file_paths(&targets);

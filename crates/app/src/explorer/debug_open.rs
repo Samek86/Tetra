@@ -92,6 +92,43 @@ impl Explorer {
         self.toggle_quick_look(cx);
     }
 
+    /// The pictures-to-PDF detail dialog, on the first pictures in the folder.
+    pub(crate) fn debug_open_convert_pdf(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let paths = self.debug_paths(super::convert::is_source, 3);
+        if paths.is_empty() {
+            log::info!("debug open: convert pdf skipped, the folder has no picture");
+            return;
+        }
+        self.open_convert(paths, super::convert::OutFormat::Pdf, window, cx);
+    }
+
+    /// The PDF-pages detail dialog, on the first PDF in the folder.
+    pub(crate) fn debug_open_convert_pages(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let paths = self.debug_paths(super::convert::is_pdf_source, 1);
+        if paths.is_empty() {
+            log::info!("debug open: convert pages skipped, the folder has no PDF");
+            return;
+        }
+        self.open_convert(paths, super::convert::OutFormat::Png, window, cx);
+    }
+
+    /// The first `most` listed files whose path `want` accepts.
+    fn debug_paths(
+        &self,
+        want: impl Fn(&std::path::Path) -> bool,
+        most: usize,
+    ) -> Vec<std::path::PathBuf> {
+        let (Some(model), Some(view)) = (self.model.as_ref(), self.view()) else {
+            return Vec::new();
+        };
+        view.iter()
+            .filter(|entry| !entry.is_dir_like())
+            .map(|entry| model.path.join(&*entry.name))
+            .filter(|path| want(path))
+            .take(most)
+            .collect()
+    }
+
     /// Tetra's PDF viewer window on the first PDF in the folder.
     pub(crate) fn debug_open_pdf_viewer(&mut self, cx: &mut Context<Self>) {
         let Some(view) = self.view() else {

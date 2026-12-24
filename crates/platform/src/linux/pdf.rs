@@ -110,6 +110,80 @@ pub fn render_page(path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender,
     }
 }
 
+/// Renders one page at `dpi` (up to 600) for Convert's PDF to pictures, hayro first and
+/// poppler's tools when hayro cannot read the file. Background threads only.
+pub fn render_export_page(path: &Path, page: u32, dpi: u32) -> Result<PdfRender, PlatformError> {
+    match crate::pdf::render_export_file(path, page, dpi) {
+        Ok(rendered) => Ok(rendered),
+        Err(err) => {
+            log::debug!("hayro could not export {}: {err}", path.display());
+            if path.is_absolute() && can_render() {
+                render_export_with_poppler(path, page, dpi)
+            } else {
+                Err(err)
+            }
+        }
+    }
+}
+
+/// Poppler's `pdftoppm` at `dpi`, for an export hayro could not draw.
+fn render_export_with_poppler(
+    path: &Path,
+    page: u32,
+    dpi: u32,
+) -> Result<PdfRender, PlatformError> {
+    if !path.is_absolute() || !can_render() {
+        return Err(PlatformError::Unsupported);
+    }
+    let info = read_info(path, Some(page))
+        .or_else(|| read_info(path, None))
+        .ok_or_else(unreadable)?;
+    if info.pages == 0 {
+        return Err(unreadable());
+    }
+    // Refuse a page past the export caps before poppler draws hundreds of megabytes.
+    if let Some((width, height)) = info.size
+        && crate::pdf::export_size(width, height, dpi).is_none()
+    {
+        return Err(unreadable());
+    }
+    let page = page.min(info.pages - 1);
+    let scratch = Scratch::new()?;
+    let root = scratch.path().join("page");
+    let n = page.saturating_add(1).to_string();
+    let mut command = Command::new("pdftoppm");
+    command.args([
+        "-png",
+        "-singlefile",
+        "-cropbox",
+        "-r",
+        &dpi.clamp(1, 600).to_string(),
+        "-f",
+        n.as_str(),
+        "-l",
+        n.as_str(),
+    ]);
+    command.arg(path).arg(&root);
+    match thumbnailer::run(command, TIMEOUT, false) {
+        Ran::Exited { success: true, .. } => {}
+        Ran::NotStarted(err) => return Err(err.into()),
+        Ran::Exited { .. } | Ran::TimedOut => return Err(unreadable()),
+    }
+    let png = std::fs::read(root.with_extension("png"))?;
+    let decoded = arke_core::thumbs::load_image(&png, image::ImageFormat::Png)
+        .map_err(|e| PlatformError::Io(std::io::Error::other(e)))?
+        .into_rgba8();
+    Ok(PdfRender {
+        pages: info.pages,
+        image: Thumbnail {
+            width: decoded.width(),
+            height: decoded.height(),
+            rgba: decoded.into_raw(),
+        },
+        text: std::sync::Arc::from([]),
+    })
+}
+
 /// Poppler's `pdftoppm`, used when hayro cannot read the file. `path` is absolute and the tools
 /// are installed. Waits up to `TIMEOUT` (8 s) for each tool.
 fn render_with_poppler(

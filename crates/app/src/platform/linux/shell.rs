@@ -841,6 +841,17 @@ impl Shell for SystemShell {
         arke_platform::linux::pdf::render_page(path, page, max).map_err(ShellError::from)
     }
 
+    /// Hayro draws the page at `dpi` (`pdf.rs`). When it cannot, poppler's `pdftoppm` does.
+    fn render_pdf_export(
+        &self,
+        path: &Path,
+        page: u32,
+        dpi: u32,
+    ) -> Result<crate::shell::PdfRender, ShellError> {
+        debug_assert!(!arke_core::fs::is_ui_thread());
+        arke_platform::linux::pdf::render_export_page(path, page, dpi).map_err(ShellError::from)
+    }
+
     /// From FFmpeg's `ffprobe` when it is installed (`ffprobe.rs`); nothing known without it.
     fn media_details(
         &self,

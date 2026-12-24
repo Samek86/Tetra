@@ -25,6 +25,8 @@ enum Target {
     ContextMenuMore,
     TagMenu,
     ConvertMenu,
+    ConvertPdfDialog,
+    ConvertPagesDialog,
     TabMenu,
     FavoritesManager,
     FavoritePopup,
@@ -52,6 +54,8 @@ fn parse(value: Option<&str>) -> Option<Target> {
         "context-menu-more" => Target::ContextMenuMore,
         "tag-menu" => Target::TagMenu,
         "convert-menu" => Target::ConvertMenu,
+        "convert-pdf-dialog" => Target::ConvertPdfDialog,
+        "convert-pages-dialog" => Target::ConvertPagesDialog,
         "tab-menu" => Target::TabMenu,
         "favorites-manager" => Target::FavoritesManager,
         "favorite-popup" => Target::FavoritePopup,
@@ -130,6 +134,8 @@ impl Workspace {
             | Target::ContextMenuMore
             | Target::TagMenu
             | Target::ConvertMenu
+            | Target::ConvertPdfDialog
+            | Target::ConvertPagesDialog
             | Target::BatchRename
             | Target::Properties
             | Target::QuickLook
@@ -228,6 +234,8 @@ impl Workspace {
             Target::ContextMenuMore => explorer.debug_open_context_more(window, cx),
             Target::TagMenu => explorer.debug_open_tag_menu(window, cx),
             Target::ConvertMenu => explorer.debug_open_convert_menu(window, cx),
+            Target::ConvertPdfDialog => explorer.debug_open_convert_pdf(window, cx),
+            Target::ConvertPagesDialog => explorer.debug_open_convert_pages(window, cx),
             Target::BatchRename => explorer.debug_open_batch_rename(query, cx),
             Target::Properties => explorer.debug_open_properties(window, cx),
             Target::QuickLook => explorer.debug_open_quick_look(cx),
@@ -294,6 +302,8 @@ mod tests {
             ("context-menu-more", Target::ContextMenuMore),
             ("tag-menu", Target::TagMenu),
             ("convert-menu", Target::ConvertMenu),
+            ("convert-pdf-dialog", Target::ConvertPdfDialog),
+            ("convert-pages-dialog", Target::ConvertPagesDialog),
             ("tab-menu", Target::TabMenu),
             ("favorites-manager", Target::FavoritesManager),
             ("favorite-popup", Target::FavoritePopup),
