@@ -473,6 +473,8 @@ const MENU_KEYS: &[&str] = &[
 pub(crate) struct Workspace {
     services: Services,
     tabs: Vec<Tab>,
+    /// The panes drawn in the front tab last frame, so one that went behind is told.
+    panes_drawn: Vec<gpui::WeakEntity<crate::explorer::Explorer>>,
     pub(crate) active: usize,
     /// Recently closed tabs, newest last (Ctrl+Shift+T).
     closed: Vec<tabs::ClosedTab>,
@@ -773,6 +775,7 @@ impl Workspace {
             closed: Vec::new(),
             services,
             tabs: Vec::new(),
+            panes_drawn: Vec::new(),
             active: 0,
             sidebar,
             bookmarks: bookmarks_bar::BookmarksUi::default(),
@@ -935,7 +938,7 @@ impl Workspace {
     }
 
     /// Tab and pane index of this `Explorer`.
-    fn locate(&self, view: &Entity<Explorer>) -> Option<(usize, usize)> {
+    pub(super) fn locate(&self, view: &Entity<Explorer>) -> Option<(usize, usize)> {
         self.tabs.iter().enumerate().find_map(|(t, tab)| {
             tab.panes
                 .iter()

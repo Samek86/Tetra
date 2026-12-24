@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 
 use arke_core::RealFs;
 use arke_core::format::format_count;
-use arke_core::index_service::IndexService;
+use arke_core::index_service::IndexSet;
 use arke_core::journal::{Cursor, Journal, JournalCallback, ListSink};
 use parking_lot::Mutex;
 
@@ -122,11 +122,13 @@ fn measure() -> Result<Report, BenchError> {
         Arc::new(|| true),
         defaults.search_skip_build_dirs,
         defaults.search_excluded,
+        crate::global_search::default_exclusions(true, &[]),
     );
 
     let started = Instant::now();
     let (changed_tx, changed_rx) = flume::unbounded::<()>();
-    let service = IndexService::start(Arc::new(RealFs), options, move || {
+    // One service per drive, the same shape the app builds.
+    let service = IndexSet::start(Arc::new(RealFs), options, move || {
         let _ = changed_tx.send(());
     });
     // Built once the index exists and no walk is running. A fresh folder has no cache to load, so

@@ -174,6 +174,22 @@ fn cache_dir() -> Option<PathBuf> {
     }
 }
 
+/// Tetra's own folders: roaming (settings, the index), local (the log) and cache. The same
+/// folder is listed once. The index leaves these out by default, because Tetra writes them all
+/// the time while it runs.
+pub fn own_dirs() -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    for dir in [roaming_dir(), local_dir(), cache_dir()]
+        .into_iter()
+        .flatten()
+    {
+        if !dirs.contains(&dir) {
+            dirs.push(dir);
+        }
+    }
+    dirs
+}
+
 fn roaming_dir_in(portable: Option<&Path>) -> Option<PathBuf> {
     match portable {
         Some(data) => Some(data.to_path_buf()),

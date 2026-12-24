@@ -30,6 +30,7 @@ mod asked_sizes;
 mod bar_layout;
 mod bin_ask;
 mod checks;
+pub(crate) use checks::{Check, check_box};
 mod cloud;
 mod columns;
 mod compare;
@@ -1583,6 +1584,10 @@ impl Explorer {
                 if !window.is_window_active() {
                     this.close_quick_look(cx);
                 }
+            }),
+            // Minimized or covered: a This PC search waits to ask again until the window is shown.
+            cx.observe_window_visibility(window, |this, visibility, _, cx| {
+                this.set_window_hidden(!visibility.is_visible(), cx);
             }),
         ];
         // The rest of the shared state the list draws from: the progress center (start, finish,

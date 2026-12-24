@@ -391,6 +391,34 @@ impl Workspace {
             pane.view.update(cx, |e, cx| e.set_pane_info(info, cx));
         }
         self.shared_preview = shared;
+        self.note_panes_drawn(cx);
+    }
+
+    /// Tells the panes that came to the front since the last frame, and the ones now behind
+    /// another tab, so what those keep up to date waits until they are back.
+    fn note_panes_drawn(&mut self, cx: &mut Context<Self>) {
+        let panes = &self.tabs[self.active].panes;
+        let same = panes.len() == self.panes_drawn.len()
+            && panes
+                .iter()
+                .zip(&self.panes_drawn)
+                .all(|(pane, drawn)| pane.view.entity_id() == drawn.entity_id());
+        if same {
+            return;
+        }
+        let now: Vec<_> = panes.iter().map(|pane| pane.view.clone()).collect();
+        let before = std::mem::replace(
+            &mut self.panes_drawn,
+            now.iter().map(gpui::Entity::downgrade).collect(),
+        );
+        for view in before.iter().filter_map(gpui::WeakEntity::upgrade) {
+            if !now.contains(&view) && self.locate(&view).is_some() {
+                view.update(cx, |explorer, cx| explorer.set_tab_behind(true, cx));
+            }
+        }
+        for view in now {
+            view.update(cx, |explorer, cx| explorer.set_tab_behind(false, cx));
+        }
     }
 
     /// A column divider moved. Only the two columns it stands between change, and only when

@@ -302,7 +302,7 @@ impl Explorer {
                 self.drop_similar_hits();
                 if self.search.global {
                     // A query in flight would bring them back.
-                    self.pc_query.cancel();
+                    self.pc_similar_closed(cx);
                 } else if self.search.root.is_some() {
                     self.search.service.set_parsed(self.search_query());
                 }

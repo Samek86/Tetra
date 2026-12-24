@@ -100,7 +100,7 @@ impl Explorer {
         } else {
             self.search.end();
             self.reset_search_pick();
-            self.pc_query.cancel();
+            self.pc_query.close();
         }
         self.ensure_filtered(cx);
         self.resolve_cursor();
@@ -345,6 +345,11 @@ impl Explorer {
         } else {
             self.search.scroll.scroll_to_item(0, ScrollStrategy::Top);
         }
+        // Date and size order the whole index when more matched than are listed. A folder
+        // search already holds every hit, so reordering those is enough.
+        if self.search.global {
+            self.pc_sorted(cx);
+        }
         cx.notify();
     }
 
@@ -392,6 +397,7 @@ impl Explorer {
             return;
         }
         self.search.gone.extend(removed.iter().cloned());
+        self.pc_query.leave_out(removed);
         if let Some(results) = self.search.results.take() {
             let results = self.without_gone(results);
             // The relevance order loses them too.

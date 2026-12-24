@@ -16,7 +16,7 @@ use crate::theme;
 
 /// Checkbox state.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Check {
+pub(crate) enum Check {
     Off,
     /// Header select-all: partially selected
     Some,
@@ -24,7 +24,7 @@ enum Check {
 }
 
 /// Draw one checkbox. With `visible` false it keeps its space but stays hidden until hover.
-fn check_box(state: Check, visible: bool) -> gpui::Div {
+pub(crate) fn check_box(state: Check, visible: bool) -> gpui::Div {
     let on = state != Check::Off;
     div()
         .size(theme::icon())

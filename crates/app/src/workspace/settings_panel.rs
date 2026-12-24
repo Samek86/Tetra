@@ -183,8 +183,12 @@ pub(crate) struct SettingsPanel {
     /// index (`search_page::index_status`). Dropped when another category is shown.
     index_watch: Option<gpui::Task<()>>,
     /// The busiest folders as the Search page lists them, until another category is shown
-    /// (`search_page::keep_in_place`).
+    /// (`search_page::keep_shown`).
     hot_shown: RefCell<Vec<(std::path::PathBuf, u32)>>,
+    /// The busiest folders ticked, to exclude several at once.
+    hot_checked: RefCell<Vec<std::path::PathBuf>>,
+    /// The default-exclusion list is open.
+    defaults_open: Cell<bool>,
     /// The Search page's box that finds a folder to leave out.
     exclude_box: exclude_box::ExcludeBox,
     /// Settings import path input; the last export/import result is in `backup`.
@@ -842,6 +846,8 @@ impl SettingsPanel {
             category: 0,
             index_watch: None,
             hot_shown: RefCell::default(),
+            hot_checked: RefCell::default(),
+            defaults_open: Cell::new(false),
             exclude_box: exclude_box::ExcludeBox::new(window, cx),
             import_input,
             app_input,
@@ -1092,6 +1098,8 @@ impl SettingsPanel {
         if !on_search {
             self.index_watch = None;
             self.hot_shown.borrow_mut().clear();
+            self.hot_checked.borrow_mut().clear();
+            self.defaults_open.set(false);
             return;
         }
         if self.index_watch.is_some() {

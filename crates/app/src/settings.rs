@@ -1163,6 +1163,9 @@ pub(crate) struct Settings {
     pub(crate) search_skipped_drives: Vec<PathBuf>,
     /// Folders global search does not index. The folder itself is still found, its contents are not.
     pub(crate) search_excluded: Vec<PathBuf>,
+    /// Ids of the default exclusions the user added back (`temp`, `tetra`, …). Empty: every
+    /// default rule that applies on this system stays in force.
+    pub(crate) search_defaults_added_back: Vec<String>,
     /// Shares the user took out of the Network list: opening one no longer puts it back. The
     /// list itself, the shares opened lately, is kept with the session (`session_state.rs`): it
     /// changes as shares are opened.
@@ -1544,6 +1547,7 @@ impl Default for Settings {
             search_network_excluded: Vec::new(),
             search_skipped_drives: Vec::new(),
             search_excluded: Vec::new(),
+            search_defaults_added_back: Vec::new(),
             search_skip_build_dirs: false,
             search_history: true,
             remember_folders: true,
@@ -3318,6 +3322,11 @@ impl Settings {
             &mut self.search_excluded,
             LIST_MAX,
             "excluded search folders",
+        );
+        cap(
+            &mut self.search_defaults_added_back,
+            LIST_MAX,
+            "default exclusions added back",
         );
         cap(
             &mut self.net_places_removed,
