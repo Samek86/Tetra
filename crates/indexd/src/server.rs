@@ -406,15 +406,15 @@ impl Server {
     }
 
     /// Sends changes from `from`; once caught up, waits for new ones (a waiting journal read,
-    /// woken by the file system; polling where that isn't available). What was agreed is not
-    /// used yet: no capability is offered ([`proto::OFFERED_CAPS`]).
+    /// woken by the file system; polling where that isn't available). A folder rename goes as
+    /// one change with its old path when the client takes that ([`Agreed::renames`]).
     fn follow(
         &self,
         io: &mut PipeIo,
         root: &Path,
         from: Cursor,
         privacy: &Privacy,
-        _agreed: Agreed,
+        agreed: Agreed,
     ) -> io::Result<()> {
         let Ok(volume) = Volume::open(root) else {
             return write_reply(io, &Reply::Lost);
@@ -499,7 +499,7 @@ impl Server {
             }
             empty_wakes = 0;
             usn = next;
-            let changes = to_changes(&records, &mut resolve, privacy);
+            let changes = to_changes(&records, &mut resolve, privacy, agreed.renames());
             if !changes.is_empty() {
                 write_reply(
                     io,

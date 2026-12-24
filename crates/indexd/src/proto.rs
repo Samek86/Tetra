@@ -27,17 +27,17 @@ use arke_core::journal::{Change, Cursor, Listed};
 pub const VERSION: u32 = 2;
 /// Oldest version still spoken: a peer of it is talked to in it.
 pub const MIN_VERSION: u32 = 1;
-/// Capability: changes may carry the folder's old path when it was renamed or moved, so the
-/// index moves what it has instead of listing the folder again. Tetra's [`Change`] has no old
-/// path yet, so this is negotiated but not offered ([`OFFERED_CAPS`]).
+/// Capability: changes may carry the folder's old path when it was renamed or moved
+/// (a [`Change`]'s `renamed_from`), so the index moves what it has instead of listing the folder
+/// again.
 pub const CAP_RENAMES: u64 = 1;
 /// Every capability bit this build knows: an unknown bit from a newer peer is dropped in
 /// [`answer`] / [`agreed`], never agreed to.
 pub const CAPS: u64 = CAP_RENAMES;
-/// What this build actually offers in the Hello, as client and as service: nothing yet.
-/// Offering [`CAP_RENAMES`] before changes can carry an old path (and be read back) would let a
-/// newer service send what this build can't decode; it is offered when that lands, not before.
-pub const OFFERED_CAPS: u64 = 0;
+/// What this build offers in the Hello, as client and as the Windows service. The Linux service
+/// pairs no renames and answers with nothing ([`answer`]'s `own`), even though it can read a
+/// change that carries an old path.
+pub const OFFERED_CAPS: u64 = CAP_RENAMES;
 
 /// What both sides of a connection use, agreed in the Hello exchange.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -123,10 +123,9 @@ pub const PIPE_NAME: &str = r"\\.\pipe\tetra-indexd";
 /// Windows service name (SCM).
 #[cfg(windows)]
 pub const SERVICE_NAME: &str = "TetraIndex";
-/// Socket the installed service listens on (systemd's `RuntimeDirectory`). The Linux service
-/// keeps Arke's paths for now (`linux.rs` names the same folder), so this must match them.
+/// Socket the installed service listens on (systemd's `RuntimeDirectory=tetra-indexd`).
 #[cfg(target_os = "linux")]
-pub const SOCKET_PATH: &str = "/run/arke-indexd/socket";
+pub const SOCKET_PATH: &str = "/run/tetra-indexd/socket";
 /// Maximum message length.
 pub const MAX_FRAME: usize = 16 * 1024 * 1024;
 
@@ -406,9 +405,16 @@ impl Reply {
                 w.u8(2);
                 w.cursor(*cursor);
                 w.u32(changes.len() as u32);
+                // A byte of flags (moved in; renamed, its old path after the path), the path.
+                // Version 1 has only the first flag: a renamed change is never sent to a client
+                // that didn't say it takes them ([`answer`]).
                 for c in changes {
-                    w.u8(u8::from(c.moved_in));
+                    let renamed = c.renamed_from.as_deref();
+                    w.u8(u8::from(c.moved_in) | (u8::from(renamed.is_some()) << 1));
                     w.path(&c.path);
+                    if let Some(from) = renamed {
+                        w.path(from);
+                    }
                 }
             }
             Self::CaughtUp => w.u8(3),
@@ -452,9 +458,18 @@ impl Reply {
                 }
                 let mut changes = Vec::with_capacity(n);
                 for _ in 0..n {
-                    let moved_in = r.u8()? != 0;
+                    let flags = r.u8()?;
                     let path = r.path()?;
-                    changes.push(Change { path, moved_in });
+                    let renamed_from = if flags & 2 == 0 {
+                        None
+                    } else {
+                        Some(r.path()?)
+                    };
+                    changes.push(Change {
+                        path,
+                        moved_in: flags & 1 != 0,
+                        renamed_from,
+                    });
                 }
                 Self::Changes { changes, cursor }
             }
@@ -564,14 +579,9 @@ mod tests {
             Reply::Cursor(Some(cursor)),
             Reply::Changes {
                 changes: vec![
-                    Change {
-                        path: PathBuf::from(r"C:\Users\me\報告.docx"),
-                        moved_in: false,
-                    },
-                    Change {
-                        path: odd,
-                        moved_in: true,
-                    },
+                    Change::at(r"C:\Users\me\報告.docx", false),
+                    Change::at(odd.clone(), true),
+                    Change::renamed(r"C:\Users\me\舊", odd),
                 ],
                 cursor,
             },
@@ -654,14 +664,13 @@ mod tests {
         let (reply, theirs) = answer(&sent, 0);
         assert!(!theirs.unwrap().renames());
         assert!(!agreed(&sent, &reply).unwrap().renames());
-        // Tetra itself offers nothing yet (no old path on a change): peers of this version
-        // agree on version 2 with no capabilities.
+        // This build offers renames (the Windows service and every client).
         let sent = hello(false, OFFERED_CAPS);
         let (reply, theirs) = answer(&sent, OFFERED_CAPS);
         let mine = agreed(&sent, &reply).unwrap();
         assert_eq!(theirs, Some(mine));
         assert_eq!(mine.version, VERSION);
-        assert!(!mine.renames());
+        assert!(mine.renames());
     }
 
     /// An Arke of version 1 talking to this service: the reply is the bytes it expects, and the
