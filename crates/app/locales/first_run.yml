@@ -1174,18 +1174,6 @@ onboarding.takeover_all:
   fr: Win+E aussi
   ko: Win+E도
   th: รวมถึง Win+E
-onboarding.takeover_all_desc:
-  en: Win+E and the File Explorer icon open Tetra too
-  zh-TW: Win+E 和檔案總管圖示也開 Tetra
-  zh-CN: Win+E 和文件资源管理器图标也打开 Tetra
-  de: Win+E und das Datei-Explorer-Symbol öffnen ebenfalls Tetra
-  es: Win+E y el icono del Explorador también abren Tetra
-  pt-BR: Win+E e o ícone do Explorador também abrem o Tetra
-  ja: Win+E とエクスプローラーのアイコンでも Tetra を開きます
-  ru: Win+E и значок Проводника тоже открывают Tetra
-  fr: Win+E et l'icône de l'Explorateur de fichiers ouvrent aussi Tetra
-  ko: Win+E와 파일 탐색기 아이콘으로도 Tetra를 엽니다
-  th: Win+E และไอคอน File Explorer จะเปิด Tetra ด้วย
 onboarding.registry_note:
   en: Tetra registers itself for your account only, under HKEY_CURRENT_USER\Software\Classes. Turning it off puts back exactly what was there.
   zh-TW: Tetra 只為你的帳戶登錄，位置在 HKEY_CURRENT_USER\Software\Classes。關閉時會原樣還原。

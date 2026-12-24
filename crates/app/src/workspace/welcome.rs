@@ -466,7 +466,7 @@ fn takeover_desc(takeover: Takeover) -> Cow<'static, str> {
     match takeover {
         Takeover::Off => t!("onboarding.takeover_off_desc"),
         Takeover::Folders => t!("onboarding.takeover_folders_desc"),
-        Takeover::FoldersAndWinE => t!("onboarding.takeover_all_desc"),
+        Takeover::FoldersAndWinE => t!("settings.win_e_desc"),
     }
 }
 

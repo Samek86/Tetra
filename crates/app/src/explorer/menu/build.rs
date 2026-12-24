@@ -447,7 +447,7 @@ impl Explorer {
         if let Some(kept) = cloud {
             add_cloud_items(&mut entries, kept);
         }
-        let entries = as_set(entries, extended, cx);
+        let entries = as_set(entries, extended, None, cx);
         let place = targets
             .first()
             .map_or_else(|| self.display_path(), |(p, _)| Some(p.as_path()));
@@ -1750,8 +1750,13 @@ pub(crate) fn phone_menu(entries: Vec<MenuEntry>, allows: Option<Access>) -> Vec
 /// `entries` as Settings › Context menu has them: in the order dragged to there (#263; as built
 /// while it is the built-in one), without the rows turned off. `extended`: Shift asks for the
 /// whole menu (#885), as File Explorer shows more with it, so what the settings turned off comes
-/// back, "More options" included.
-pub(super) fn as_set(entries: Vec<MenuEntry>, extended: bool, cx: &mut App) -> Vec<MenuEntry> {
+/// back, "More options" included. `keeps`: an entry this menu has though it is turned off.
+pub(super) fn as_set(
+    entries: Vec<MenuEntry>,
+    extended: bool,
+    keeps: Option<&str>,
+    cx: &mut App,
+) -> Vec<MenuEntry> {
     let store = SettingsStore::global(cx);
     let settings = &store.read(cx).settings;
     let entries = match crate::menu_order::ranks(&settings.menu_order) {
@@ -1760,8 +1765,13 @@ pub(super) fn as_set(entries: Vec<MenuEntry>, extended: bool, cx: &mut App) -> V
         }
         None => entries,
     };
-    let hidden: &[String] = if extended { &[] } else { &settings.menu_hidden };
-    hide_entries(entries, hidden)
+    let hidden: Vec<String> = settings
+        .menu_hidden
+        .iter()
+        .filter(|key| !extended && Some(key.as_str()) != keeps)
+        .cloned()
+        .collect();
+    hide_entries(entries, &hidden)
 }
 
 /// Removes entries disabled in settings, then tidies separators (none at the ends, no repeats).
