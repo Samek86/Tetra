@@ -99,11 +99,18 @@ mod shelf_ops;
 pub(crate) mod similar;
 pub(crate) mod sizes;
 mod sort_filter;
+mod sort_flyout;
+pub(crate) use sort_flyout::{
+    ChoiceRow, FLYOUT_W, FlyoutChoice, Looks, SORT_BUTTON, Track, around_rows, column_track,
+    columns_width, direction_track, flyout_step, panel_width, sort_control, sort_dialog,
+    sort_heading, surface,
+};
 mod sortopts;
 mod status_chip;
 mod status_total;
 mod title_menu;
 mod toolbar;
+pub(crate) use toolbar::{FlyoutKeys, ToolbarKeys, ToolbarStop};
 mod top_bar;
 mod tree;
 #[cfg(test)]
@@ -162,7 +169,7 @@ pub(crate) use ops::{
 };
 #[cfg(test)]
 pub(crate) use ops::{changes_share_list, typing_problem};
-pub(crate) use view::buttons::{caption_buttons, ghost_button, ghost_button_signal};
+pub(crate) use view::buttons::{caption_buttons, ghost_button, ghost_button_signal, vertical_divider};
 pub(crate) use view::cells::RENAME_MAX_LINES;
 pub(crate) use view::cells::date_cell;
 pub(crate) use view::cells::location_box;

@@ -295,7 +295,7 @@ impl Workspace {
             return Region::Search;
         }
         let view = self.active_view().read(cx);
-        if view.toolbar_held(window) {
+        if view.toolbar_held(window) || self.recycle_bar_held(window, cx) {
             return Region::Toolbar;
         }
         if view.title_menu_held(window) {
@@ -364,7 +364,7 @@ impl Workspace {
             return Some(Stop::Search);
         }
         let view = self.active_view().read(cx);
-        if view.toolbar_held(window) {
+        if view.toolbar_held(window) || self.recycle_bar_held(window, cx) {
             return Some(Stop::Toolbar);
         }
         if view.title_menu_held(window) {
@@ -407,7 +407,8 @@ impl Workspace {
         }
         // A page replaces the panes, the path bar, the pane row and the search box with it: they
         // aren't drawn, so the keyboard can't be left on them. A page's own search box (#559) is
-        // reached with Ctrl+F and F6, and isn't in the round either (see `step_stop`).
+        // reached with Ctrl+F and F6, the Recycle Bin's command bar (#1042) with F6, and they
+        // aren't in the round either (see `step_stop`).
         if !page {
             ring.extend([Stop::PathBar, Stop::Toolbar, Stop::TitleMenu, Stop::Search]);
         } else if Self::tabs_in_title(cx) {
@@ -446,9 +447,12 @@ impl Workspace {
             return true;
         }
         let ring = self.stops(cx);
-        // From a page's own search box: Tab goes on into the page, Shift+Tab to the stop before
-        // it, as from the folder's box.
-        if now == Stop::Search && self.page_focus(cx).is_some() && !ring.contains(&Stop::Search) {
+        // From a page's own search box or command bar: Tab goes on into the page, Shift+Tab to the
+        // stop before it, as from the folder's box.
+        if matches!(now, Stop::Search | Stop::Toolbar)
+            && self.page_focus(cx).is_some()
+            && !ring.contains(&now)
+        {
             let next = if forward {
                 ring[0]
             } else {
@@ -519,13 +523,14 @@ impl Workspace {
         let sidebar = Self::sidebar_takes_keys(cx);
         // A page replaces the pane row, the search box and (but on Home, #479) the path bar
         // with it: F6 skips them, as Tab does (`stops`), or the keyboard is left on something
-        // not drawn (#795). A page's own search box is an area of its own.
+        // not drawn (#795). A page's own search box is an area of its own, and so is the Recycle
+        // Bin's command bar (#1042).
         let page = self.page_focus(cx).is_some();
         let error = self.active_view().read(cx).error_toast_shown();
         let drawn = |region: Region| match region {
             Region::Sidebar => sidebar,
             Region::FolderTree => crate::theme::folder_tree_open(),
-            Region::Toolbar => !page,
+            Region::Toolbar => !page || self.recycle_open(),
             Region::TitleMenu => !page || Self::tabs_in_title(cx),
             Region::PathBar => !page || self.home_open(),
             Region::Search => !page || self.shown_page_search(cx).is_some(),
@@ -594,7 +599,11 @@ impl Workspace {
                     e.focus_path_bar(&crate::explorer::FocusPathBar, window, cx);
                 }),
             },
-            Region::Toolbar => view.update(cx, |e, cx| e.focus_toolbar(window, cx)),
+            Region::Toolbar => {
+                if !self.focus_recycle_bar(window, cx) {
+                    view.update(cx, |e, cx| e.focus_toolbar(window, cx));
+                }
+            }
             Region::TitleMenu => view.update(cx, |e, cx| e.focus_title_menu(window, cx)),
             Region::Search => {
                 if !self.focus_page_search(window, cx) {
@@ -971,7 +980,8 @@ impl Workspace {
 ///
 /// On a page that replaces the panes (Home, the Recycle Bin), the stops are the page and the
 /// sidebar only; each section of the Home page (favorites, drives, ...) is a stop of its own.
-/// Home's path bar (#479) is reached with Ctrl+L and F6; Tab from it goes on into the page.
+/// Home's path bar (#479) is reached with Ctrl+L and F6, the Recycle Bin's command bar (#1042) with
+/// F6; Tab from them goes on into the page.
 ///
 /// File Explorer's own order jumps around the window; this one follows F6, so the two keys
 /// agree about where things are. The tab strip and the preview are not stops.
@@ -999,7 +1009,7 @@ enum Region {
     /// The folder tree column, when it is shown.
     FolderTree,
     PathBar,
-    /// The pane row's buttons, beside the path bar.
+    /// The pane row's buttons, beside the path bar; on the Recycle Bin page, its command bar's.
     Toolbar,
     /// The title bar's command menu, before the search box.
     TitleMenu,
