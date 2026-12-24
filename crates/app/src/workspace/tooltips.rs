@@ -1,5 +1,6 @@
 //! Tooltips: plain text below the pointer, or below a toolbar control. None is shown in a window
-//! while a sidebar menu is open there, or where something was just dropped.
+//! while a sidebar menu is open there, or where something was just dropped. A screen reader is
+//! told that one opened and reads it if it is set to read tooltips ([`heard`]).
 
 use std::rc::Rc;
 
@@ -7,6 +8,7 @@ use gpui::{
     AnyElement, AnyView, App, Context, Pixels, Point, SharedString, Window, div, prelude::*, px,
 };
 
+use crate::a11y::A11yExt as _;
 use crate::theme::{self, UiFont as _};
 
 /// Plain text tooltip.
@@ -87,7 +89,8 @@ pub(crate) struct TooltipBelow {
 impl Render for TooltipBelow {
     fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div().when(!self.quiet && (self.over_editor || !tooltips_hidden(window)), |d| {
-            d.pt(self.pad).child(tooltip_card(&self.text))
+            let card = d.pt(self.pad).child(tooltip_card(&self.text));
+            div().child(heard(card, || self.text.to_string()))
         })
     }
 }
@@ -162,10 +165,17 @@ impl Render for Tooltip {
         // gpui puts a tooltip 1 px below the mouse, where the pointer's own arrow covers its
         // corner (#246). Like File Explorer's, it goes below the pointer instead.
         div().when(!self.quiet && !tooltips_hidden(window), |d| {
-            d.pt(theme::POINTER_CLEARANCE)
-                .child(tooltip_card(&self.text))
+            let card = div()
+                .pt(theme::POINTER_CLEARANCE)
+                .child(tooltip_card(&self.text));
+            d.child(heard(card, || self.text.to_string()))
         })
     }
+}
+
+/// `tip`, a tooltip saying `text`, as a tooltip to a screen reader too.
+fn heard(tip: gpui::Div, text: impl FnOnce() -> String) -> gpui::Stateful<gpui::Div> {
+    tip.id("tooltip").a11y_lazy(gpui::Role::Tooltip, text)
 }
 
 /// The tooltip bubble itself. It fades in where it is, as quickly as a context menu (it only
