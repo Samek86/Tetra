@@ -836,6 +836,13 @@ Zed's Windows platform crate (Apache-2.0), unchanged except for:
   (`window close: renderer`), and `WM_DESTROY` logs the steps' times in one line. Closing Arke's
   last window froze it, in that task, with nothing in the log to say where (#1409). Tests:
   `close_steps.rs`, `a_released_renderer_neither_resizes_nor_draws`.
+- A composition stays with its field (`src/events.rs` `cancel_composition`, `changes_field`,
+  `update_ime_enabled`, `handle_ime_composition_inner`; patch `0063-composition-keeps-its-field`).
+  When another field of the window takes the keyboard, what the input method was composing is
+  given up; upstream left it going, so the input method took the new field's first keys. Empty
+  text from an input method also changes nothing in a field with no composition; it replaced the
+  selection, so Escape in Tetra's rename box emptied the name. Test:
+  `empty_text_changes_only_a_composition`. Worth offering upstream.
 - A reader that waits for the UI thread (`src/ui_activity.rs` `wait_for_busy`, `READER_PARKED`
   and the wake in `begin`; `src/gpui_windows.rs` export; patch `0043-ui-activity-wait`). Arke's
   stall log used to read the mark four times a second for as long as the process ran, window
