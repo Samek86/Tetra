@@ -96,38 +96,32 @@ fn a_pdf_opens_in_tetra_or_the_default_app(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("pane-pdf-open-default").is_some());
     assert!(cx.debug_bounds("pane-open").is_none(), "no plain Open icon");
 
-    // The default app button hands the file to the system.
-    click_drawn(cx, "pane-pdf-open-default");
-    wait_shell("pdf opened with the default app", || {
-        shell.opened.lock().contains(&PathBuf::from(r"C:\p\a.pdf"))
-    });
-
     // Quick Look carries the same pair, and its default-app button closes Quick Look.
-    // (Opened directly: the pane button just clicked holds the keyboard focus, so Space
-    // would press it again instead of opening Quick Look.)
-    view.update(cx, |v, cx| v.toggle_quick_look(cx));
-    cx.run_until_parked();
+    cx.simulate_keystrokes("space");
     assert!(view.update(cx, |v, _| v.quick_look.open));
     assert!(cx.debug_bounds("ql-pdf-open-tetra").is_some());
     assert!(cx.debug_bounds("ql-pdf-open-default").is_some());
     assert!(cx.debug_bounds("ql-open").is_none(), "no plain Open icon");
-    let opened = shell.opened.lock().len();
     click_drawn(cx, "ql-pdf-open-default");
     assert!(!view.update(cx, |v, _| v.quick_look.open));
     wait_shell("pdf opened from Quick Look", || {
-        shell.opened.lock().len() > opened
+        shell.opened.lock().contains(&PathBuf::from(r"C:\p\a.pdf"))
     });
 
     // The Tetra button opens the viewer window (and closes Quick Look); opening it again
     // brings that window forward instead of stacking another.
-    view.update(cx, |v, cx| v.toggle_quick_look(cx));
-    cx.run_until_parked();
+    cx.simulate_keystrokes("space");
     assert!(view.update(cx, |v, _| v.quick_look.open));
     let before = cx.update(|_, cx| cx.windows().len());
     click_drawn(cx, "ql-pdf-open-tetra");
     assert!(!view.update(cx, |v, _| v.quick_look.open));
     assert_eq!(cx.update(|_, cx| cx.windows().len()), before + 1);
     cx.update(|window, _| window.activate_window());
+    let opened = shell.opened.lock().len();
+    click_drawn(cx, "pane-pdf-open-default");
+    wait_shell("pdf opened with the default app", || {
+        shell.opened.lock().len() > opened
+    });
     click_drawn(cx, "pane-pdf-open-tetra");
     assert_eq!(cx.update(|_, cx| cx.windows().len()), before + 1);
 }
