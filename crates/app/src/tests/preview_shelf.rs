@@ -102,14 +102,6 @@ fn a_pdf_opens_in_tetra_or_the_default_app(cx: &mut TestAppContext) {
         shell.opened.lock().contains(&PathBuf::from(r"C:\p\a.pdf"))
     });
 
-    // The Tetra button opens the viewer window; opening it again brings that window forward
-    // instead of stacking another.
-    let before = cx.update(|_, cx| cx.windows().len());
-    click_drawn(cx, "pane-pdf-open-tetra");
-    assert_eq!(cx.update(|_, cx| cx.windows().len()), before + 1);
-    click_drawn(cx, "pane-pdf-open-tetra");
-    assert_eq!(cx.update(|_, cx| cx.windows().len()), before + 1);
-
     // Quick Look carries the same pair, and its default-app button closes Quick Look.
     cx.simulate_keystrokes("space");
     assert!(view.update(cx, |v, _| v.quick_look.open));
@@ -122,6 +114,18 @@ fn a_pdf_opens_in_tetra_or_the_default_app(cx: &mut TestAppContext) {
     wait_shell("pdf opened from Quick Look", || {
         shell.opened.lock().len() > opened
     });
+
+    // The Tetra button opens the viewer window (and closes Quick Look); opening it again
+    // brings that window forward instead of stacking another.
+    cx.simulate_keystrokes("space");
+    assert!(view.update(cx, |v, _| v.quick_look.open));
+    let before = cx.update(|_, cx| cx.windows().len());
+    click_drawn(cx, "ql-pdf-open-tetra");
+    assert!(!view.update(cx, |v, _| v.quick_look.open));
+    assert_eq!(cx.update(|_, cx| cx.windows().len()), before + 1);
+    cx.update(|window, _| window.activate_window());
+    click_drawn(cx, "pane-pdf-open-tetra");
+    assert_eq!(cx.update(|_, cx| cx.windows().len()), before + 1);
 }
 
 /// An online-only PDF is never rendered (that would download it).
