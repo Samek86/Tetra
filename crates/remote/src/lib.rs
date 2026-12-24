@@ -44,6 +44,8 @@ pub mod testing_mtp;
 #[cfg(windows)]
 pub mod wpd;
 
+/// The encodings [`Remotes::set_name_encoding`] takes.
+pub use encoding_rs::Encoding;
 pub use error::{BadKeyReason, HostKey, RemoteError, RemoteResult, ServerReason};
 pub use hub::{NoProgress, Remotes, RemotesConfig, TransferSink};
 pub use routing::RoutingFs;
