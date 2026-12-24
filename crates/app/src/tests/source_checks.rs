@@ -102,7 +102,8 @@ fn ui_text_comes_from_locales() {
         "core/index_service/align.rs", // the index service's step names, as in index_service.rs
         "core/index_service/changes.rs", // a watch-open timeout error, only logged
         "core/index_service/checkpoint.rs", // the index service's step names, as in index_service.rs
-        "core/index/merge.rs",         // an index write error, only logged
+        "core/index_service/rebuild.rs", // the index service's step names, as in index_service.rs
+        "core/index/merge.rs",           // an index write error, only logged
         "core/folder_handler.rs",
         "core/folder_handler/machine.rs",
         "app/platform/windows/folder_handler.rs",
