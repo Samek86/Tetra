@@ -755,7 +755,7 @@ impl Explorer {
             }
             Col::Size => {
                 let text = super::view::cells::size_text(entry, self.folder_size(&entry.name)).0;
-                text_w(&text, theme::fs_14())
+                text_w(&text, theme::fs_12())
             }
             Col::Type => text_w(&arke_core::format::type_label(entry), theme::fs_12()),
             Col::Extension => text_w(&shown_extension(entry), theme::fs_12()),
@@ -773,8 +773,8 @@ impl Explorer {
                 .tag_here
                 .get(&entry.name.to_lowercase())
                 .map_or(px(0.), |chips| super::tags_column::row_width(chips)),
-            Col::Packed => text_w(&self.packed_text(entry), theme::fs_14()),
-            Col::Ratio => text_w(&self.ratio_text(entry), theme::fs_14()),
+            Col::Packed => text_w(&self.packed_text(entry), theme::fs_12()),
+            Col::Ratio => text_w(&self.ratio_text(entry), theme::fs_12()),
             // Only search results have it.
             Col::Location => px(0.),
         }
@@ -808,7 +808,7 @@ impl Explorer {
                 ),
                 Col::Size => text_w(
                     &super::view::cells::size_text(entry, self.hit_size(hit)).0,
-                    theme::fs_14(),
+                    theme::fs_12(),
                 ),
                 Col::Tags => {
                     let path = results.root.join(hit.rel.as_ref());
@@ -871,7 +871,7 @@ impl Explorer {
                     Col::LinkTarget => self.link_target_cell(entry, width),
                     Col::Dimensions => text_cell(col, width, self.dimensions_text(entry)),
                     Col::Length => text_cell(col, width, self.length_text(entry)),
-                    Col::Bitrate => text_cell(col, width, self.bitrate_text(entry)),
+                    Col::Bitrate => number_cell(col, width, self.bitrate_text(entry)),
                     Col::Tags => self.tag_cell(ix, entry, width),
                     Col::Packed => number_cell(col, width, self.packed_text(entry)),
                     Col::Ratio => number_cell(col, width, self.ratio_text(entry)),
@@ -1102,11 +1102,8 @@ fn text_cell(col: Col, width: Pixels, text: impl Into<SharedString>) -> AnyEleme
 }
 
 /// A cell that reads like the Size column's: numbers, at its right edge.
-fn number_cell(col: Col, width: Pixels, text: String) -> AnyElement {
-    text_div(col, width, text)
-        .text_size(theme::fs_14())
-        .text_right()
-        .into_any_element()
+fn number_cell(col: Col, width: Pixels, text: impl Into<SharedString>) -> AnyElement {
+    text_div(col, width, text).text_right().into_any_element()
 }
 
 /// [`text_cell`] before it is drawn, for a cell styled further.
