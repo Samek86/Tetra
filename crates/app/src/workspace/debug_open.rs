@@ -39,6 +39,7 @@ enum Target {
     Properties,
     QuickLook,
     PdfViewer,
+    MarkdownViewer,
     Home,
     Basket,
     Watch,
@@ -68,6 +69,7 @@ fn parse(value: Option<&str>) -> Option<Target> {
         "properties" => Target::Properties,
         "quick-look" => Target::QuickLook,
         "pdf-viewer" => Target::PdfViewer,
+        "markdown-viewer" => Target::MarkdownViewer,
         "home" => Target::Home,
         "basket" => Target::Basket,
         "watch" => Target::Watch,
@@ -139,7 +141,8 @@ impl Workspace {
             | Target::BatchRename
             | Target::Properties
             | Target::QuickLook
-            | Target::PdfViewer => self.open_after_listing(target, query, window, cx),
+            | Target::PdfViewer
+            | Target::MarkdownViewer => self.open_after_listing(target, query, window, cx),
         }
     }
 
@@ -240,6 +243,7 @@ impl Workspace {
             Target::Properties => explorer.debug_open_properties(window, cx),
             Target::QuickLook => explorer.debug_open_quick_look(cx),
             Target::PdfViewer => explorer.debug_open_pdf_viewer(cx),
+            Target::MarkdownViewer => explorer.debug_open_markdown_viewer(cx),
             Target::GearMenu
             | Target::TabMenu
             | Target::FavoritesManager

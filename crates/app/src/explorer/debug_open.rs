@@ -148,6 +148,28 @@ impl Explorer {
         crate::pdf_viewer::open(path, 0, self.services.clone(), cx);
     }
 
+    /// Tetra's Markdown viewer window on the first Markdown file in the folder.
+    pub(crate) fn debug_open_markdown_viewer(&mut self, cx: &mut Context<Self>) {
+        let Some(view) = self.view() else {
+            log::info!("debug open: markdown viewer skipped, the folder is not loaded");
+            return;
+        };
+        let Some(ix) = view.iter().position(|entry| {
+            std::path::Path::new(&*entry.name)
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| e.eq_ignore_ascii_case("md") || e.eq_ignore_ascii_case("markdown"))
+        }) else {
+            log::info!("debug open: markdown viewer skipped, the folder has no Markdown file");
+            return;
+        };
+        self.select_index(ix, cx);
+        let Some((path, _)) = self.item_target(true) else {
+            return;
+        };
+        crate::md_viewer::open(path, self.services.clone(), cx);
+    }
+
     /// Ctrl+F. `query`, when set, is typed in (the box reports a change, as a key would).
     pub(crate) fn debug_open_search(
         &mut self,

@@ -3777,6 +3777,18 @@ preview.md_image:
   fr: '[image]'
   ko: '[이미지]'
   th: '[รูปภาพ]'
+preview.md_too_large:
+  en: This Markdown file is too large to open in Tetra.
+  zh-TW: 這個 Markdown 檔案太大，無法在 Tetra 中開啟。
+  zh-CN: 这个 Markdown 文件太大，无法在 Tetra 中打开。
+  de: Diese Markdown-Datei ist zu groß, um sie in Tetra zu öffnen.
+  es: Este archivo Markdown es demasiado grande para abrirlo en Tetra.
+  pt-BR: Este arquivo Markdown é grande demais para abrir no Tetra.
+  ja: この Markdown ファイルは大きすぎて Tetra で開けません。
+  ru: Этот файл Markdown слишком большой, чтобы открыть его в Tetra.
+  fr: Ce fichier Markdown est trop volumineux pour être ouvert dans Tetra.
+  ko: 이 Markdown 파일은 너무 커서 Tetra에서 열 수 없습니다.
+  th: ไฟล์ Markdown นี้ใหญ่เกินไปที่จะเปิดใน Tetra
 preview.in_last_column:
   en: Previewed in the last column
   zh-TW: 預覽顯示在最後一欄

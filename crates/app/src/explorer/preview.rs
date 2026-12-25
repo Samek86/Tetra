@@ -80,11 +80,13 @@ mod video;
 mod zoom;
 use crate::splitter::{DragEnd, Splitter};
 use crate::theme;
+pub(crate) use load::load_markdown_images;
 pub(super) use load::media_details_of;
 pub(super) use pane::preview_frame;
 pub(crate) use pane::{PreviewEvent, PreviewIcon, PreviewPane, PreviewProps};
 pub(crate) use pdf_pane::RenderedPage;
-pub(super) use select::{TextSelect, select_runs, text_piece};
+pub(crate) use select::TextSelect;
+pub(super) use select::{select_runs, text_piece};
 use text::TextHead;
 #[cfg(test)]
 pub(crate) use text::take_built_rows_for_test;
@@ -661,6 +663,13 @@ impl Explorer {
                     window.focus(&self.list_focus.clone(), cx);
                 }
                 crate::pdf_viewer::open(path.clone(), *page, self.services.clone(), cx);
+            }
+            PreviewEvent::OpenMarkdownViewer { path, close_look } => {
+                if *close_look {
+                    self.close_quick_look(cx);
+                    window.focus(&self.list_focus.clone(), cx);
+                }
+                crate::md_viewer::open(path.clone(), self.services.clone(), cx);
             }
             PreviewEvent::GivePassword(path) => self.give_password(path.clone()),
             PreviewEvent::CopyPath { path, is_dir } => {
