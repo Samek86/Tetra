@@ -341,7 +341,9 @@ impl Sidebar {
         if last {
             return div().group(group).child(tab).into_any_element();
         }
-        let gap = theme::s_2();
+        // The tab column's list gap (`render_tab_column`): the space covers it whole, or
+        // its lower half stays dead.
+        let gap = theme::s_4();
         let space = div()
             .id(("tab-gap", id))
             .absolute()

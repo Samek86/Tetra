@@ -62,7 +62,20 @@ impl Workspace {
             };
             t!("takeover.now", state = state).into_owned()
         };
-        self.status_said.say(text);
+        self.say(text, cx);
+    }
+
+    /// Says `text` on the active tab, or over the page that covers it, which has no place for it
+    /// but a screen reader's.
+    pub(super) fn say(&mut self, text: String, cx: &mut Context<Self>) {
+        if self.page_title(self.active_view().entity_id()).is_some() {
+            self.status_said.say(text);
+        } else {
+            self.active_view().update(cx, |view, cx| {
+                view.notice.text = Some(text);
+                cx.notify();
+            });
+        }
         cx.notify();
     }
 

@@ -1207,6 +1207,11 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "the dialog-jump watcher; nothing draws it",
     ),
     (
+        "drive_looks.rs UNCONNECTED",
+        "drawn as the cross and \"Not connected\" on mapped drives; every change is \
+         followed by cx.notify() (LockedDrivesChanged, sent when set() reports a change)",
+    ),
+    (
         "excel.rs CHOICES",
         "the tidy dialog's four checkboxes for this process; the dialog copies them when it \
          opens and writes them when it is confirmed, and nothing draws from the static",
@@ -1564,6 +1569,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "display preference: set only in prefs::apply, which bumps prefs::Revision",
     ),
     (
+        "prefs.rs SHOW_BITRATE",
+        "display preference: set only in prefs::apply, which bumps prefs::Revision",
+    ),
+    (
         "prefs.rs SHOW_CREATED",
         "display preference: set only in prefs::apply, which bumps prefs::Revision",
     ),
@@ -1573,6 +1582,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
     ),
     (
         "prefs.rs SHOW_EXTENSION",
+        "display preference: set only in prefs::apply, which bumps prefs::Revision",
+    ),
+    (
+        "prefs.rs SHOW_LENGTH",
         "display preference: set only in prefs::apply, which bumps prefs::Revision",
     ),
     (

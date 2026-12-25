@@ -187,8 +187,8 @@ fn a_paste_waits_for_the_copy_before_it(cx: &mut TestAppContext) {
     );
 }
 
-/// A folder's menu has Paste while the clipboard has files, and it pastes into that folder, not
-/// the one shown (#1087); without files on the clipboard it has no Paste.
+/// A folder's menu has "Paste into folder" while the clipboard has files, and it pastes into
+/// that folder, not the one shown (#1087); without files on the clipboard it has none.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_folders_menu_pastes_into_that_folder(cx: &mut TestAppContext) {
@@ -198,7 +198,7 @@ fn a_folders_menu_pastes_into_that_folder(cx: &mut TestAppContext) {
     let shell = Arc::new(FakeShell::default());
     let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\a");
     wait_until(cx, &view, "load", loaded(r"C:\a"));
-    let paste = t!("menu.paste").into_owned();
+    let paste = t!("menu.paste_into").into_owned();
 
     right_click(&view, cx, Some(0));
     assert!(
@@ -215,7 +215,7 @@ fn a_folders_menu_pastes_into_that_folder(cx: &mut TestAppContext) {
         menu_labels(&view, cx).unwrap().contains(&paste),
         "the folder offers Paste"
     );
-    run_command(&view, cx, MenuCommand::Paste);
+    run_command(&view, cx, MenuCommand::PasteInto);
     wait_until(cx, &view, "paste done", |v| {
         v.running.count() == 0 && !shell.ops().is_empty()
     });

@@ -29,6 +29,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::time::Duration;
 
 use gpui::{App, Global};
+use rust_i18n::t;
 
 use crate::build_info::{self, Channel};
 use crate::update::{self, Release, UpdateError, UpdateState, Version};
@@ -92,7 +93,7 @@ pub(crate) enum AsAdmin {
     /// The update is in and the new version starts: quit now.
     Quit,
     /// Nothing changed: approval was refused, or the installer stopped before installing (it puts
-    /// the old version back itself). Why, for the log.
+    /// the old version back itself). Why: logged, and shown when no release is kept to retry.
     NotInstalled(String),
     /// The update is in, but the new version didn't start; why.
     NotStarted(String),
@@ -1070,11 +1071,15 @@ impl Host for RealHost {
         match ran {
             Ok(0) => {}
             Ok(code) => {
-                return AsAdmin::NotInstalled(format!(
-                    "the installer exited with {code}; its log, when it failed: {}",
-                    update::setup_failed_log()
-                        .map_or_else(|| "?".to_owned(), |log| log.display().to_string())
-                ));
+                return AsAdmin::NotInstalled(
+                    t!(
+                        "update.setup_exited",
+                        code = code.to_string(),
+                        log = update::setup_failed_log()
+                            .map_or_else(|| "?".to_owned(), |log| log.display().to_string())
+                    )
+                    .into_owned(),
+                );
             }
             // Approval refused, or the installer couldn't be started.
             Err(err) => return AsAdmin::NotInstalled(err.to_string()),

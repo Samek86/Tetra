@@ -377,6 +377,18 @@ update.setup_canceled:
   fr: le programme d'installation s'est arrêté avant d'installer (par exemple, la demande d'autorisation de Windows a été refusée), Tetra reste donc sur cette version. Relancez la mise à jour pour réessayer.
   ko: '설치하기 전에 설치 프로그램이 중지되어(예: Windows 승인 창을 거부함) Tetra는 현재 버전을 유지합니다. 다시 시도하려면 한 번 더 업데이트하세요.'
   th: ตัวติดตั้งหยุดก่อนติดตั้ง (เช่น ปฏิเสธข้อความขออนุมัติของ Windows) Tetra จึงยังคงใช้รุ่นนี้ อัปเดตอีกครั้งเพื่อลองใหม่
+update.setup_exited:
+  en: 'the installer stopped before installing (exit code %{code}), so Tetra stays on this version. Its log, when it failed: %{log}'
+  zh-TW: '安裝程式在安裝前就結束了（結束代碼 %{code}），Tetra 維持在目前版本。失敗時的記錄檔：%{log}'
+  zh-CN: '安装程序在安装前就退出了（退出代码 %{code}），Tetra 保持在当前版本。失败时的日志：%{log}'
+  de: 'Das Installationsprogramm wurde vor der Installation beendet (Exitcode %{code}); Tetra bleibt auf dieser Version. Sein Protokoll bei einem Fehler: %{log}'
+  es: 'el instalador se detuvo antes de instalar (código de salida %{code}), por lo que Tetra se queda en esta versión. Su registro, si falló: %{log}'
+  pt-BR: 'o instalador parou antes de instalar (código de saída %{code}), então o Tetra permanece nesta versão. O registro dele, em caso de falha: %{log}'
+  ja: 'インストールの前にインストーラーが停止しました（終了コード %{code}）。Tetra はこのバージョンのままです。失敗時のログ: %{log}'
+  ru: 'установщик остановился до установки (код выхода %{code}), поэтому Tetra остается на этой версии. Его журнал при сбое: %{log}'
+  fr: "le programme d'installation s'est arrêté avant d'installer (code de sortie %{code}), Tetra reste donc sur cette version. Son journal, en cas d'échec : %{log}"
+  ko: '설치하기 전에 설치 프로그램이 중지되어(종료 코드 %{code}) Tetra는 현재 버전을 유지합니다. 실패했을 때의 로그: %{log}'
+  th: 'ตัวติดตั้งหยุดก่อนติดตั้ง (รหัสออก %{code}) Tetra จึงยังคงใช้รุ่นนี้ บันทึกของตัวติดตั้งเมื่อล้มเหลว: %{log}'
 update.canceled_short:
   en: Not updated
   zh-TW: 未更新

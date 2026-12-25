@@ -173,14 +173,17 @@ impl Explorer {
                     )
                 })
                 .children(selection.map(|selection| {
+                    // In a narrow pane it is cut short, not the count (`flex_shrink_0` above).
                     div()
-                        .flex_none()
+                        .min_w_0()
                         .flex()
                         .items_center()
                         .gap(theme::s_8())
                         .child(
                             div()
                                 .debug_selector(|| "status-row-selection".to_owned())
+                                .min_w_0()
+                                .truncate()
                                 .child(selection),
                         )
                         // Selected folders with no size: worked out on a click (#991).

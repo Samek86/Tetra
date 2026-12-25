@@ -88,6 +88,8 @@ pub(crate) fn place_visual(
 ) -> AnyElement {
     match archive_look(path) {
         Some(look) => crate::file_icons::icon(look, size),
+        // A drive (a mapped one is `NetDrive`) wears its lock or cross wherever it is drawn.
+        None if matches!(icon, Icon::Drive | Icon::NetDrive) => drive_icon(icon, size, color, path),
         None => tinted(icon, size, color),
     }
 }

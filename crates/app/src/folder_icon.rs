@@ -66,13 +66,14 @@ impl FolderIcon {
             (media.get(&key), media.known_folder(path))
         });
         if let Some(own) = own {
-            let path = Rc::clone(&self.path);
+            let name = path
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned();
             return div()
                 .flex_none()
-                .debug_selector(move || {
-                    let name = path.file_name().unwrap_or_default().to_string_lossy();
-                    format!("folder-icon own {name}")
-                })
+                .debug_selector(move || format!("folder-icon own {name}"))
                 .child(file_icon(own, size))
                 .into_any_element();
         }

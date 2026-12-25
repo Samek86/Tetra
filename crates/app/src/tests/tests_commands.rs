@@ -218,13 +218,13 @@ fn ctrl_shift_p_searches_commands_and_enter_runs_one(cx: &mut TestAppContext) {
     let shown = palette_entity.update(cx, |p, _| p.row_shortcuts());
     assert_eq!(shown.first(), Some(&Some("Ctrl+W".to_owned())));
 
-    // Enter runs it in the window: "New tab" opens a tab beside this one.
+    // Enter runs it in the window: "New tab here" opens a tab beside this one.
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
     assert!(ws.update(cx, |ws, _| ws.palette.open.is_none()));
     cx.simulate_keystrokes("ctrl-shift-p");
     cx.run_until_parked();
-    cx.simulate_input("new tab");
+    cx.simulate_input("new tab here");
     cx.run_until_parked();
     assert_eq!(
         labels(&ws, cx).first(),

@@ -147,6 +147,16 @@ impl Explorer {
         found: Resolved,
         cx: &mut Context<Self>,
     ) {
+        // A search kept with the tab waits for its folder (#1174): the error page, with Retry,
+        // instead of falling back to a parent and losing the search.
+        if self.search.kept.is_some() {
+            self.failed = Some(super::FailedNav {
+                path,
+                reason: error,
+            });
+            cx.notify();
+            return;
+        }
         match found {
             Resolved::Folder(folder) if folder != path => {
                 if let Some(view) = self.saved_view.as_mut() {

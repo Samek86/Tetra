@@ -477,12 +477,6 @@ pub(crate) static COMMANDS: &[Command] = &[
     ),
     command!("rename", EXPLORER, ["f2"], crate::explorer::ops::RenameFile),
     command!(
-        "properties",
-        LIST,
-        ["alt-enter"],
-        crate::explorer::ShowProperties
-    ),
-    command!(
         files "new_folder",
         EXPLORER,
         ["ctrl-shift-n"],
