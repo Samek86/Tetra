@@ -497,9 +497,9 @@ impl PreviewPane {
                     .flex_none()
                     .items_center()
                     .gap(theme::s_4())
-                    .when(is_pdf, |d| d.child(Self::pdf_open_buttons("ql", cx)))
+                    .when(is_pdf, |d| d.child(Self::pdf_open_pair("ql", cx)))
                     .when(is_markdown, |d| {
-                        d.child(Self::markdown_open_buttons("ql", cx))
+                        d.child(Self::markdown_open_pair("ql", cx))
                     })
                     .when(!is_pdf && !is_markdown, |d| {
                         d.child(open_button(

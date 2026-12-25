@@ -1915,6 +1915,10 @@ fn shared_state_is_listed() {
 /// refreshed anyway. Keys are `path Type`.
 const NOT_DRAWN: &[(&str, &str)] = &[
     (
+        "md_viewer.rs OpenViewers",
+        "the Markdown viewer windows open, read when a file is opened again; never drawn",
+    ),
+    (
         "pdf_viewer.rs OpenViewers",
         "the PDF viewer windows open, read when a PDF is opened again; never drawn",
     ),

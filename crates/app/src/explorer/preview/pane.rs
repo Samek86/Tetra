@@ -604,7 +604,7 @@ impl PreviewPane {
     }
 
     /// Whether the item on screen is a PDF: it gets the two labeled open buttons below
-    /// ([`Self::pdf_open_buttons`]) instead of the plain Open icon.
+    /// ([`Self::pdf_open_pair`]) instead of the plain Open icon.
     pub(super) fn is_pdf(preview: &Preview) -> bool {
         known_kind(&preview.path, &preview.entry) == FileKind::Pdf
     }
@@ -631,14 +631,11 @@ impl PreviewPane {
     /// "Open in Tetra" and "Open in default app", side by side: a PDF can be read in Tetra's
     /// own viewer window or handed to the app the system has associated with PDFs. `prefix`
     /// names the surface (`pane` / `ql`) for the element ids; Quick Look closes either way.
-    pub(super) fn pdf_open_buttons(prefix: &'static str, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn pdf_open_pair(prefix: &'static str, cx: &mut Context<Self>) -> AnyElement {
         Self::open_buttons(prefix, false, cx)
     }
 
-    pub(super) fn markdown_open_buttons(
-        prefix: &'static str,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    pub(super) fn markdown_open_pair(prefix: &'static str, cx: &mut Context<Self>) -> AnyElement {
         Self::open_buttons(prefix, true, cx)
     }
 
@@ -1959,13 +1956,13 @@ impl PreviewPane {
             .children((!info_hidden).then(|| self.preview_split_handle(cx)))
             .child(div().flex_none().child(self.pane_title(preview, cx)))
             .when(Self::is_pdf(preview), |d| {
-                d.child(div().flex_none().child(Self::pdf_open_buttons("pane", cx)))
+                d.child(div().flex_none().child(Self::pdf_open_pair("pane", cx)))
             })
             .when(Self::is_markdown(preview), |d| {
                 d.child(
                     div()
                         .flex_none()
-                        .child(Self::markdown_open_buttons("pane", cx)),
+                        .child(Self::markdown_open_pair("pane", cx)),
                 )
             })
             .child(self.pane_info_block(preview, window, cx))

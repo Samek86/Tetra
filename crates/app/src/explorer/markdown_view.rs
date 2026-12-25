@@ -221,7 +221,7 @@ impl Tone {
             Self::Normal | Self::Listed => palette().text,
             Self::Quoted => palette().quote,
             Self::Heading(ix) => palette().headings[ix],
-            Self::Header => gpui::rgb(0xffffff),
+            Self::Header => theme::on_signal(),
         }
     }
 }
@@ -264,7 +264,7 @@ impl Layout<'_> {
                     .px(px(16.) * self.zoom)
                     .py(px(12.) * self.zoom)
                     .bg(pal.quote_bg)
-                    .rounded_r(px(8.) * self.zoom)
+                    .rounded_r(theme::r_8() * self.zoom)
                     .border_l(px(3.) * self.zoom)
                     .border_color(theme::signal())
                     .flex()
