@@ -206,6 +206,8 @@ fn palette() -> Palette {
 #[derive(Clone, Copy, PartialEq)]
 enum Tone {
     Normal,
+    /// Inside a list item: same color, tighter paragraph gap (PoitoMark2 0.3em).
+    Listed,
     Quoted,
     /// A heading's own color, by level index; bold/italic inside keep it.
     Heading(usize),
@@ -216,7 +218,7 @@ enum Tone {
 impl Tone {
     fn color(self) -> gpui::Rgba {
         match self {
-            Self::Normal => palette().text,
+            Self::Normal | Self::Listed => palette().text,
             Self::Quoted => palette().quote,
             Self::Heading(ix) => palette().headings[ix],
             Self::Header => gpui::rgb(0xffffff),
@@ -248,10 +250,10 @@ impl Layout<'_> {
         match block {
             Block::Heading { level, text } => self.heading(*level, text, first),
             Block::Paragraph(text) => div()
-                .mb(if tone == Tone::Quoted {
-                    self.body * 0.4
-                } else {
-                    gap
+                .mb(match tone {
+                    Tone::Quoted => self.body * 0.4,
+                    Tone::Listed => self.body * 0.3,
+                    _ => gap,
                 })
                 .child(self.text(text, FontWeight::NORMAL, tone))
                 .into_any_element(),
@@ -352,7 +354,15 @@ impl Layout<'_> {
                                 Block::List { start, items } => {
                                     self.list(*start, items, tone, depth + 1)
                                 }
-                                _ => self.block(b, tone, bi == 0),
+                                _ => self.block(
+                                    b,
+                                    if tone == Tone::Quoted {
+                                        tone
+                                    } else {
+                                        Tone::Listed
+                                    },
+                                    bi == 0,
+                                ),
                             }
                         }),
                     ))
