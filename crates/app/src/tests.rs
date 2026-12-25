@@ -516,6 +516,8 @@ struct FakeShell {
     pick_requests: Mutex<Vec<crate::shell::PickRequest>>,
     /// PDF pages rendered.
     pdf_renders: Mutex<Vec<PdfRenderCall>>,
+    /// The HRESULT `render_pdf` fails with, when set.
+    pdf_fails_with: Mutex<Option<i32>>,
     /// What `cloud_scan` reports, and the folders and items it was asked about.
     cloud: Mutex<crate::shell::CloudScan>,
     cloud_scans: Mutex<Vec<(PathBuf, Vec<Arc<str>>)>>,
@@ -2284,6 +2286,9 @@ impl Shell for FakeShell {
         self.pdf_renders
             .lock()
             .push((path.to_path_buf(), page, max));
+        if let Some(code) = *self.pdf_fails_with.lock() {
+            return Err(ShellError::Os(crate::shell::OsError::new(code, "")));
+        }
         let (width, height) = (max.0.clamp(1, 40), max.1.clamp(1, 40));
         Ok(crate::shell::PdfRender {
             pages: 5,
