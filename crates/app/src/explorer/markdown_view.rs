@@ -147,10 +147,12 @@ struct Palette {
     headings: [gpui::Rgba; 6],
 }
 
+/// A PoitoMark2 palette color by value; the palette itself is the design token here.
+fn c(v: u32) -> gpui::Rgba {
+    gpui::rgb(v)
+}
+
 fn palette() -> Palette {
-    fn c(v: u32) -> gpui::Rgba {
-        gpui::rgb(v)
-    }
     if theme::is_dark() {
         Palette {
             text: c(0xe6edf3),
@@ -264,7 +266,7 @@ impl Layout<'_> {
                     .px(px(16.) * self.zoom)
                     .py(px(12.) * self.zoom)
                     .bg(pal.quote_bg)
-                    .rounded_r(theme::r_8() * self.zoom)
+                    .rounded(theme::r_8() * self.zoom)
                     .border_l(px(3.) * self.zoom)
                     .border_color(theme::signal())
                     .flex()
@@ -568,8 +570,8 @@ impl Layout<'_> {
                     .find(|(range, _)| range.start <= seg_at && seg_end <= range.end)
                 {
                     piece.background_color =
-                        Some(gpui::rgb(if *current { 0xffb340 } else { 0xffe066 }).into());
-                    piece.color = gpui::rgb(0x1e2a2e).into();
+                        Some(c(if *current { 0xffb340 } else { 0xffe066 }).into());
+                    piece.color = c(0x1e2a2e).into();
                 }
                 runs.push(piece);
             }
