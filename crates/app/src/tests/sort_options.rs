@@ -195,6 +195,8 @@ fn the_background_menu_sorts_the_list(cx: &mut TestAppContext) {
                 t!("col.extension").into_owned(),
                 crate::prefs::attributes_title().into_owned(),
                 t!("col.dimensions").into_owned(),
+                t!("preview.duration").into_owned(),
+                t!("preview.bitrate").into_owned(),
                 t!("col.tags").into_owned(),
                 "—".to_owned(),
                 t!("settings.ascending").into_owned(),

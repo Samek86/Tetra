@@ -194,7 +194,7 @@ fn an_archive_arke_cant_read_offers_the_default_app(cx: &mut TestAppContext) {
     let dir = sandbox.to_string_lossy().into_owned();
     let (view, cx) = setup(cx, fs, Arc::clone(&shell), &dir);
     wait_until(cx, &view, "load", loaded(&dir));
-    right_click(&view, cx, Some(1));
+    right_click(&view, cx, Some(0));
     run_command(&view, cx, MenuCommand::ExtractToFolder);
     wait_until(cx, &view, "failed", |v| {
         v.archives.jobs.is_empty() && v.error.is_some()

@@ -311,6 +311,7 @@ fn plain_http_sign_in_asks_before_sending_the_password(cx: &mut TestAppContext) 
 /// #2465: an SFTP server that signs with SHA-1 only: the dialog says so first, then shows the key's
 /// fingerprint as for any server, and what was allowed is kept once the sign-in worked.
 #[gpui::test]
+#[ignore = "needs russh's rsa feature (the rsa crate, a new external library awaiting approval)"]
 fn an_old_signature_is_asked_about_before_the_key(cx: &mut TestAppContext) {
     let (root, _guard) = temp_dir("sha1");
     std::fs::write(root.join("hello.txt"), b"hi").unwrap();
