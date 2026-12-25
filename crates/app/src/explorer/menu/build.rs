@@ -467,6 +467,15 @@ impl Explorer {
         // The background menu has "Sort by" anyway, and while searching there is no Sort.
         let from_more = std::mem::take(&mut self.row_fold.menu_from_more);
         let row = self.row_fold.row.filter(|_| from_more);
+        // "New folder" folded in with a selection (#2385): the selection's menu has none.
+        if row.is_some_and(|row| self.new_folder_folded(&row)) && !targets.is_empty() {
+            let new_folder = item(
+                lab("new_folder", t!("ctx.new_folder")),
+                KEYED,
+                MenuCommand::NewFolder,
+            );
+            add_rows(&mut entries, vec![MenuEntry::Separator, new_folder]);
+        }
         if row.is_some_and(|row| row.sort_folded()) && !self.search.mode && !targets.is_empty() {
             add_rows(
                 &mut entries,
@@ -496,6 +505,10 @@ impl Explorer {
             .entries
             .iter()
             .position(|e| matches!(e, MenuEntry::Submenu { shell: true, .. }));
+        if menu.shell_slot.is_some() {
+            let settings = &SettingsStore::global(cx).read(cx).settings;
+            menu.pin_verbs.clone_from(&settings.menu_pin_verbs);
+        }
         // The items of "More options" in the main menu, asked for as the menu opens whatever the
         // prefetch setting says: there is no submenu to open them from. Empty rows hold their
         // place until they are read. With Shift held it is always so, as File Explorer shows its
@@ -563,6 +576,7 @@ impl Explorer {
         }
         menu.at = crate::popup::to_screen(window, menu.position);
         menu.watch = crate::popup::close_with_window(window, cx, Self::close_menu);
+        menu.watch.push(Self::hold_menu_keys(cx));
         self.context_menu.open = Some(menu);
         // Icons of the apps added in Settings come in after the menu is shown.
         self.request_added_app_icons(cx);
@@ -1137,11 +1151,7 @@ impl Explorer {
                         action(lab("copy", t!("menu.copy")), C::Copy, true),
                         // Works on multiple items too: renames all selected to "name (1)",
                         // "name (2)", ...
-                        action(
-                            lab("rename", t!("menu.rename")),
-                            C::Rename,
-                            !self.search.mode,
-                        ),
+                        action(lab("rename", t!("menu.rename")), C::Rename, true),
                         action(lab("delete", t!("menu.delete")), C::Delete, true),
                     ])
                     .collect(),

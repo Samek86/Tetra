@@ -506,6 +506,9 @@ const STAYS_LOCAL: &[&str] = &[
     "explorer/view/buttons.rs ghost_button",
     "explorer/view/buttons.rs ghost_button_turned",
     "explorer/view/buttons.rs ghost_button_signal",
+    // What a click on a command's key records in its place: a ghost around the Keycap, with an
+    // outline only while a key is waited for, which no Button has.
+    "workspace/settings_panel/shortcuts.rs key_button",
     // The context menu's rows carry access-key underlines, a pin that shows on hover, and
     // submenus that open after a pause; MenuRow is the same look without them.
     "explorer/menu/render.rs pin_button",
@@ -1373,6 +1376,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
          whose events redraw the views that draw them",
     ),
     (
+        "media.rs SMALL_ART",
+        "which decoded images are an icon Windows has only small; as `PREVIEW_IMAGES`",
+    ),
+    (
         "layout.rs ORDERS",
         "memo of the regions' stored orders, which come from the settings",
     ),
@@ -2092,6 +2099,11 @@ const NOT_DRAWN: &[(&str, &str)] = &[
     (
         "touch_hold.rs TouchPress",
         "a press comes from a finger; read when a drag starts",
+    ),
+    (
+        "update.rs AdminSetup",
+        "whether the installer run as administrator is running; read when a quit is asked for, \
+         never drawn (the card follows UpdateState)",
     ),
     (
         "update_quiet.rs HostGlobal",

@@ -1827,15 +1827,23 @@ impl Shell for RemoteShell {
         // Servers and phones have permissions of their own, and an archive has none.
         !paths.iter().any(|p| off_disk(p)) && self.inner.can_elevate(paths)
     }
+    fn refuses_new(&self, folder: &Path, files: bool, folders: bool) -> Option<std::io::Error> {
+        // Servers, phones and archives have permissions of their own (or none).
+        if off_disk(folder) {
+            return None;
+        }
+        self.inner.refuses_new(folder, files, folders)
+    }
     fn file_op_elevated(
         &self,
         op: &SettledOp,
         owner: Option<WindowRef>,
         progress: &Arc<OpProgress>,
     ) -> Result<OpOutcome, ShellError> {
-        // The helper that runs as administrator reads files, not archives.
+        // The helper that runs as administrator reads files, not archives: a copy or move out of
+        // them is staged as the user first (`unpack.rs`).
         if !self.outside_archives(&op.op)? {
-            return Err(ShellError::NotInArchive);
+            return self.copy_out_as_admin(op, owner, progress);
         }
         if Self::touches_remote(&op.op) {
             return Err(ShellError::NotOnRemote);
@@ -1921,7 +1929,7 @@ impl Shell for RemoteShell {
     fn recycle_bin(
         &self,
         found: &mut dyn FnMut(Vec<RecycledItem>) -> bool,
-    ) -> Result<(), ShellError> {
+    ) -> Result<usize, ShellError> {
         self.inner.recycle_bin(found)
     }
     fn recycle_restore(
@@ -2376,6 +2384,9 @@ impl Shell for RemoteShell {
     fn drives_now(&self) -> Option<Vec<(PathBuf, u32)>> {
         self.inner.drives_now()
     }
+    fn is_drive_unconnected(&self, root: &Path) -> bool {
+        !off_disk(root) && self.inner.is_drive_unconnected(root)
+    }
     fn drive_fault(&self, root: &Path) -> Option<crate::shell::DriveFault> {
         if off_disk(root) {
             return None;
@@ -2417,9 +2428,14 @@ impl Shell for RemoteShell {
         }
         self.inner.type_apps(path, icon_px)
     }
-    fn open_with_type_app(&self, path: &Path, id: &str) -> Result<bool, ShellError> {
+    fn open_with_type_app(
+        &self,
+        path: &Path,
+        id: &str,
+        sort: Option<arke_core::SortSpec>,
+    ) -> Result<bool, ShellError> {
         on_disk(path)?;
-        self.inner.open_with_type_app(path, id)
+        self.inner.open_with_type_app(path, id, sort)
     }
     fn set_default_app(&self, path: &Path, owner: Option<WindowRef>) -> Result<(), ShellError> {
         on_disk(path)?;

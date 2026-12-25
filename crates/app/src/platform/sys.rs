@@ -10,6 +10,18 @@ pub(crate) use super::port::sys::current_user_sid;
 #[cfg(windows)]
 pub(crate) use arke_indexd::sec::current_user_sid;
 
+/// What tells this computer from the others on its network: its name on Windows, the id made
+/// when the system was installed elsewhere. `None` when there is none.
+pub(crate) fn computer_id() -> Option<String> {
+    let id = if cfg!(windows) {
+        std::env::var("COMPUTERNAME").ok()
+    } else {
+        std::fs::read_to_string("/etc/machine-id").ok()
+    };
+    id.map(|id| id.trim().to_owned())
+        .filter(|id| !id.is_empty())
+}
+
 // The whole-computer search service (arke-indexd, `arke --indexd`; Windows: the USN journal and
 // MFT, Linux: fanotify): whether it is installed and its version, its journal of the drives'
 // changes and file tables, whose profile folders it lists without contents, and who to install
@@ -480,9 +492,9 @@ pub(crate) use super::windows::update_jump_list;
 // What the system calls a file type, and the icon it registered for it
 #[cfg(not(windows))]
 pub(crate) use super::port::sys::{
-    has_thumbnail_handler, registered_default_icon, registered_type_name,
+    has_thumbnail_handler, registered_default_icon, registered_type_name, runs_with_dropped_files,
 };
 #[cfg(windows)]
 pub(crate) use super::windows::dragimage::{
-    has_thumbnail_handler, registered_default_icon, registered_type_name,
+    has_thumbnail_handler, registered_default_icon, registered_type_name, runs_with_dropped_files,
 };

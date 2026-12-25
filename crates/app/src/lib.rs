@@ -95,6 +95,7 @@ mod demo_phone;
 mod dialog_jump;
 mod disk_turns;
 mod drive_check;
+mod drive_looks;
 mod excel;
 
 mod droppable;
@@ -171,6 +172,7 @@ mod texts;
 mod thumb_host;
 mod touch_hold;
 mod tray;
+mod type_facts;
 mod ui_stall;
 #[cfg(windows)]
 mod uninstall;

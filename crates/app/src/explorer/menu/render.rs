@@ -606,13 +606,11 @@ impl Explorer {
         key: usize,
         level: usize,
         highlighted: bool,
-        pin: String,
-        pinned: &[String],
+        (pin, verb, on): (String, Option<String>, bool),
         group: SharedString,
         flash: Option<u64>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let on = pinned.contains(&pin);
         let flashing = !on && flash.is_some();
         let hidden = !pin_at_rest(on, level) && !highlighted && !flashing;
         let button = div()
@@ -653,7 +651,7 @@ impl Explorer {
                 gpui::MouseButton::Left,
                 cx.listener(move |this, _: &MouseDownEvent, _, cx| {
                     cx.stop_propagation();
-                    this.toggle_shell_pin(&pin, cx);
+                    this.toggle_row_pin(&pin, verb.as_deref(), cx);
                 }),
             );
         match flash.filter(|_| !on) {
@@ -741,12 +739,16 @@ impl Explorer {
         let flash = (level == 0 && menu.pin_flash && menu.flash_row(pinned) == Some(ix))
             .then_some(menu.serial);
         let pin_button = pin.map(|pin| {
+            let verb = match entry {
+                MenuEntry::Item(item) => item.verb.clone(),
+                _ => None,
+            };
+            let on = pinned.contains(&pin) && !menu.pins_another(&pin, verb.as_deref());
             Self::pin_button(
                 key,
                 level,
                 highlighted,
-                pin,
-                pinned,
+                (pin, verb, on),
                 group.clone(),
                 flash,
                 cx,

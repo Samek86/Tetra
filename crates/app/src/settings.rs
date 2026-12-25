@@ -1441,6 +1441,9 @@ pub(crate) struct Settings {
     /// the whole Windows menu). Empty: learned by an older version, learned again. Lets a pinned
     /// command show before the whole Windows menu is read (#129, #278).
     pub(crate) menu_pin_owners: std::collections::BTreeMap<String, String>,
+    /// Pinned commands, by pin key: the canonical verb of the row that was pinned. Two programs
+    /// may name a command alike; this tells them apart when the menu's order changes (#2445).
+    pub(crate) menu_pin_verbs: std::collections::BTreeMap<String, String>,
     /// Packaged apps' pinned commands (`command:{CLSID}` owners): the item kinds they are for,
     /// from the app's manifest and the menus they were seen in (`item_kind` in
     /// `platform/src/windows/menu_parts.rs`).
@@ -1657,6 +1660,7 @@ impl Default for Settings {
             menu_order: Vec::new(),
             menu_pinned: Vec::new(),
             menu_pin_owners: std::collections::BTreeMap::new(),
+            menu_pin_verbs: std::collections::BTreeMap::new(),
             menu_pin_types: std::collections::BTreeMap::new(),
             menu_pin_seen: std::collections::BTreeMap::new(),
             pin_hint_seen: false,
@@ -2117,6 +2121,33 @@ impl Settings {
             PinSlot::Tile(at)
         } else {
             PinSlot::List(at - FAVORITES_MAX)
+        }
+    }
+
+    /// Puts dragged `items` (each with whether it is a folder) in at `slot`, in their order
+    /// ([`Self::insert_pin`]). A file has no tile (#348): at the tiles it goes to the end of the
+    /// list, as from its menu ([`Self::pin_file`]).
+    pub(crate) fn insert_pins(
+        &mut self,
+        items: &[(PathBuf, bool)],
+        slot: PinSlot,
+        places: &[crate::shell::Place],
+    ) {
+        let mut at = slot;
+        for (path, folder) in items {
+            if !folder {
+                if matches!(at, PinSlot::Tile(_)) {
+                    self.pin_file(path);
+                    continue;
+                }
+                if !self.is_favorite_file(path) {
+                    self.favorite_files.push(path.clone());
+                }
+            }
+            at = match self.insert_pin(path, at, places) {
+                PinSlot::Tile(ix) => PinSlot::Tile(ix + 1),
+                PinSlot::List(ix) => PinSlot::List(ix + 1),
+            };
         }
     }
 
@@ -3061,8 +3092,11 @@ fn read_at_start(path: &Path) -> (Settings, bool) {
 /// of the session in it is moved out from them, `session_state.rs`).
 fn read_settings_at_start(path: &Path) -> (Settings, bool, Option<Vec<u8>>) {
     if let Ok(bytes) = read_retry(path)
-        && let Some(settings) = parse_settings(&bytes, path)
+        && let Some((settings, unread)) = parse_noting(&bytes, path)
     {
+        if !unread.is_empty() {
+            keep_unreadable(path);
+        }
         return (settings, false, Some(bytes));
     }
     if !path.exists() {
@@ -3300,9 +3334,17 @@ fn keep_unreadable_as(path: &Path, what: &str) -> Option<PathBuf> {
 /// Parses the settings file. Strips a leading BOM first: Notepad and PowerShell add one for UTF-8 and
 /// serde_json rejects it, which would fall back to defaults and overwrite the user's settings on next save.
 fn parse_settings(bytes: &[u8], path: &Path) -> Option<Settings> {
+    parse_noting(bytes, path).map(|(settings, _)| settings)
+}
+
+/// Parses the settings file: the settings, and the keys of the ones that can't be read (only
+/// those are at their defaults). Strips a leading BOM first: Notepad and PowerShell add one for
+/// UTF-8 and serde_json rejects it, which would fall back to defaults and overwrite the user's
+/// settings on next save.
+fn parse_noting(bytes: &[u8], path: &Path) -> Option<(Settings, Vec<String>)> {
     let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
-    match decode(bytes) {
-        Ok(settings) => Some(settings),
+    match decode_noting(bytes) {
+        Ok(read) => Some(read),
         Err(err) => {
             // A broken file must not stop startup: keep it for the user and use defaults.
             log::warn!(
@@ -3339,13 +3381,18 @@ const MIGRATIONS: [fn(&mut Settings, &[u8]); SETTINGS_VERSION as usize] = [
 /// Reads a settings file's contents (without a BOM): the fields, leniently, then the migrations
 /// from the file's version up to this one. Shared by the settings file and imported backups.
 fn decode(bytes: &[u8]) -> serde_json::Result<Settings> {
+    decode_noting(bytes).map(|(settings, _)| settings)
+}
+
+/// [`decode`], and the keys of the settings that can't be read.
+fn decode_noting(bytes: &[u8]) -> serde_json::Result<(Settings, Vec<String>)> {
     if bytes.len() > SETTINGS_BYTES_MAX {
         return Err(<serde_json::Error as serde::de::Error>::custom(format!(
             "settings file is {} bytes, over the {SETTINGS_BYTES_MAX} this version reads",
             bytes.len()
         )));
     }
-    let mut settings: Settings = serde_json::from_slice(bytes)?;
+    let (mut settings, unread) = read::from_slice(bytes)?;
     // Not a migration: every version writes Acrylic this way, for 0.10's sake.
     settings.read_backdrop(bytes);
     let from = usize::try_from(settings.version).unwrap_or(usize::MAX);
@@ -3367,7 +3414,7 @@ fn decode(bytes: &[u8]) -> serde_json::Result<Settings> {
     // them, which would otherwise drop a favorite only they held.
     settings.unify_favorites();
     settings.cap_collections();
-    Ok(settings)
+    Ok((settings, unread))
 }
 
 impl Settings {
@@ -4209,6 +4256,20 @@ mod tests {
             FolderOrder::First,
             "File Explorer's by default"
         );
+    }
+
+    /// One value that can't be read resets only that setting; the rest of the file is kept
+    /// (f4ef3876).
+    #[test]
+    fn one_bad_value_resets_only_that_setting() {
+        let (s, unread) = parse_noting(
+            br#"{"show_hidden": "yes", "show_extensions": false}"#,
+            Path::new("settings.json"),
+        )
+        .unwrap();
+        assert_eq!(unread, ["show_hidden"]);
+        assert_eq!(s.show_hidden, Settings::default().show_hidden);
+        assert!(!s.show_extensions);
     }
 
     /// Changed shortcuts are written to the file and read back; files from before have none.
@@ -5228,6 +5289,40 @@ mod tests {
         s.put_back_favorite(&removed, &[]);
         assert_eq!(s.pinned, [p("notes.txt")]);
         assert!(s.is_favorite_file(&p("notes.txt")), "still a file");
+    }
+
+    /// Folders and programs dragged in together go in where they are let go, in their order; at
+    /// the tiles the programs go to the end of the list, once (#1444).
+    #[test]
+    fn dragged_programs_go_in_the_list() {
+        let p = |n: &str| PathBuf::from(format!(r"D:\{n}"));
+        let mut s = Settings {
+            favorites: Some(vec![p("a")]),
+            pinned: vec![p("b"), p("c")],
+            ..Settings::default()
+        };
+        let items = [(p("tool.exe"), false), (p("d"), true), (p("e.lnk"), false)];
+        s.insert_pins(&items, PinSlot::List(1), &[]);
+        assert_eq!(
+            s.pinned,
+            [p("b"), p("tool.exe"), p("d"), p("e.lnk"), p("c")]
+        );
+        assert_eq!(s.favorite_files, [p("tool.exe"), p("e.lnk")]);
+        let items = [(p("x.exe"), false), (p("f"), true), (p("e.lnk"), false)];
+        s.insert_pins(&items, PinSlot::Tile(0), &[]);
+        assert_eq!(s.favorites, Some(vec![p("f"), p("a")]));
+        assert_eq!(
+            s.pinned,
+            [
+                p("b"),
+                p("tool.exe"),
+                p("d"),
+                p("e.lnk"),
+                p("c"),
+                p("x.exe")
+            ]
+        );
+        assert_eq!(s.favorite_files, [p("tool.exe"), p("e.lnk"), p("x.exe")]);
     }
 
     /// A place taken off the sidebar on its own is known in any letter case, once, and comes

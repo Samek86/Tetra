@@ -297,6 +297,11 @@ pub(crate) use super::icons::{
     has_thumbnail_handler, registered_default_icon, registered_type_name,
 };
 
+/// Whether files dropped on a file of type `ext` run it with them: not here.
+pub(crate) const fn runs_with_dropped_files(_ext: &str) -> bool {
+    false
+}
+
 /// Runs `f` for a file operation: Tetra's own (`file_ops.rs`) need no thread set up for them, so
 /// it runs on this one.
 #[expect(

@@ -165,6 +165,8 @@ icons![
     Info => "info",
     // What only administrators may change (#586)
     Lock => "lock",
+    // The cross on a mapped drive that isn't connected (#1972)
+    Unconnected => "unconnected",
     // The UAC shield on what runs as administrator, as Windows marks it (#586). `UacShield` is
     // the shield as a one-color outline glyph, for a command's icon, drawn in the theme's
     // foreground like every other command icon; the Base/Blue/Gold layers are only for the

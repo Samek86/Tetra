@@ -121,6 +121,9 @@ pub fn bind_keys(cx: &mut App) {
         // Also with nothing selected: past the box it is the list's key, which deletes files for
         // good.
         KeyBinding::new("shift-delete", Cut, ctx),
+        // The older keys of a Windows edit box (#1425).
+        KeyBinding::new("shift-insert", Paste, ctx),
+        KeyBinding::new("ctrl-insert", Copy, ctx),
         KeyBinding::new("ctrl-z", Undo, ctx),
         KeyBinding::new("home", Home, ctx),
         KeyBinding::new("end", End, ctx),

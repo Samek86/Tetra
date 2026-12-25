@@ -89,6 +89,7 @@ mod tags_column;
 pub(crate) use refresh_flash::TINT as REFRESH_TINT;
 pub(crate) mod scope;
 mod search;
+mod search_rename;
 pub(crate) mod search_select;
 mod search_tokens;
 mod selection;
@@ -122,7 +123,7 @@ pub(crate) use dnd::{ListDragStart, decide_for_test, drop_for_test, drop_hover_f
 pub(crate) use facts::fixed_by_path;
 pub(crate) use icons::IconSize;
 pub(crate) use layout::{SharedPreview, shared_preview};
-pub(crate) use menu::{app_name, open_in_file_manager_label, open_with_list, pin_is_submenu};
+pub(crate) use menu::{Pack, app_name, open_in_file_manager_label, open_with_list, pin_is_submenu};
 // The keys of a menu, which the window's own menus (`workspace/sidebar/menu.rs`) answer too.
 pub(crate) use menu::{
     MenuConfirm, MenuDismiss, MenuDown, MenuEnd, MenuHome, MenuLeft, MenuRight, MenuUp,
@@ -580,13 +581,18 @@ pub(crate) enum AppEvent {
         result: Result<arke_core::archive::CompressSummary, arke_core::archive::ArchiveError>,
         name: String,
         dest: PathBuf,
+        placed: menu::Placed,
     },
     ExtractDone {
         job: u64,
         result: Result<arke_core::archive::ExtractSummary, arke_core::archive::ArchiveError>,
         folder: Option<String>,
+        placed: menu::Placed,
         undo: extract_undo::ExtractUndo,
     },
+    /// The extraction or compression with this id made all of it, and asks the system for the
+    /// permission to move it to its folder.
+    ArchiveJobPlacing(u64),
     /// The queued extraction or compression with this id was cancelled before it started.
     ArchiveJobDropped(u64),
     /// The password of an archive that is open as a folder was given where one was missing.

@@ -61,7 +61,7 @@ use access::own_access;
 pub(crate) use access::{Cues, assign_access};
 #[cfg(test)]
 use access::{button_key, button_text_access, drawn_text};
-pub(crate) use archive::Archives;
+pub(crate) use archive::{Archives, Pack, Placed};
 pub(crate) use parts::ShellMenuEvent;
 #[cfg(test)]
 pub(crate) use parts::forget_absent;
@@ -895,6 +895,8 @@ pub(crate) struct ContextMenu {
     loading_rows: usize,
     /// While `expanded`: the pinned keys last synced, whose rows are drawn at the top instead.
     pinned_keys: Vec<String>,
+    /// Which of two commands of one name each pin is on (`Settings::menu_pin_verbs`).
+    pin_verbs: std::collections::BTreeMap<String, String>,
     /// Expanded for the first time: a strip at the top says the items can be pinned, and the
     /// first pin flashes.
     pin_tip: bool,
@@ -1048,6 +1050,7 @@ impl ContextMenu {
             inline_len: 0,
             loading_rows: 1,
             pinned_keys: Vec::new(),
+            pin_verbs: std::collections::BTreeMap::new(),
             pin_tip: false,
             pin_flash: false,
             pin_hint: false,

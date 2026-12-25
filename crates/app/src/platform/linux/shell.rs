@@ -596,7 +596,12 @@ impl Shell for SystemShell {
             .collect()
     }
 
-    fn open_with_type_app(&self, path: &Path, id: &str) -> Result<bool, ShellError> {
+    fn open_with_type_app(
+        &self,
+        path: &Path,
+        id: &str,
+        _sort: Option<arke_core::SortSpec>,
+    ) -> Result<bool, ShellError> {
         let Some(entry) = apps::find(id) else {
             return Ok(false);
         };
@@ -645,10 +650,10 @@ impl Shell for SystemShell {
     fn recycle_bin(
         &self,
         found: &mut dyn FnMut(Vec<crate::shell::RecycledItem>) -> bool,
-    ) -> Result<(), ShellError> {
+    ) -> Result<usize, ShellError> {
         debug_assert!(!arke_core::fs::is_ui_thread());
         super::trash::list(found);
-        Ok(())
+        Ok(0)
     }
 
     fn recycle_restore(
@@ -703,6 +708,11 @@ impl Shell for SystemShell {
     /// Through polkit's `pkexec` (`admin.rs`), on this machine's own disks.
     fn can_elevate(&self, paths: &[PathBuf]) -> bool {
         super::admin::can_elevate(paths)
+    }
+
+    /// A folder has one permission for all that is made in it.
+    fn refuses_new(&self, folder: &Path, _files: bool, _folders: bool) -> Option<std::io::Error> {
+        arke_platform::linux::admin::refuses_new(folder)
     }
 
     /// Tetra's own program as root, started by `pkexec`, runs it with the same engine

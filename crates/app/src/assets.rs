@@ -7,14 +7,20 @@ use arke_core::archive_path::ArchivePath;
 use arke_core::file_look::Look;
 use arke_core::filetype::{FileKind, kind_for_extension};
 pub(crate) use arke_ui::assets::{Assets, Icon, RING_TRACK, ring_arc};
-use gpui::{AnyElement, Hsla, IntoElement, ParentElement, Pixels, Styled, div, svg};
+use gpui::{
+    AnyElement, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels, Styled, div, svg,
+};
 
 use crate::theme;
 
-/// The padlock File Explorer puts on a BitLocker drive that is locked (#623): a small lock on a
-/// rounded patch of the surface colour, over the drive icon's bottom-right corner. `icon` is the
-/// size of the drive icon `visual` was drawn at.
-pub(crate) fn with_lock_badge(visual: AnyElement, icon: Pixels) -> AnyElement {
+/// What the drive icon `visual` shows of its state: a small `mark` in `color` on a rounded patch of
+/// the surface colour, over its bottom-right corner. `icon` is the size `visual` was drawn at.
+pub(crate) fn with_badge(
+    visual: AnyElement,
+    icon: Pixels,
+    mark: Icon,
+    color: gpui::Rgba,
+) -> AnyElement {
     let size = (icon * 0.62).max(theme::scaled_px(9.));
     let layer = |path: Icon, color: gpui::Rgba| {
         svg()
@@ -31,12 +37,13 @@ pub(crate) fn with_lock_badge(visual: AnyElement, icon: Pixels) -> AnyElement {
         .child(visual)
         .child(
             div()
+                .debug_selector(move || format!("drive-badge {mark:?}"))
                 .absolute()
                 .right(gpui::px(-3.))
                 .bottom(gpui::px(-3.))
                 .size(size)
                 .child(layer(Icon::LinkBadgeFill, theme::surface()))
-                .child(layer(Icon::Lock, theme::text())),
+                .child(layer(mark, color)),
         )
         .into_any_element()
 }
@@ -51,7 +58,9 @@ pub(crate) fn drive_icon(
 ) -> AnyElement {
     let visual = tinted(icon, size, color);
     if crate::locked_drives::is_locked(root) {
-        with_lock_badge(visual, size)
+        with_badge(visual, size, Icon::Lock, theme::text())
+    } else if crate::drive_looks::is_unconnected(root) {
+        with_badge(visual, size, Icon::Unconnected, theme::danger())
     } else {
         visual
     }

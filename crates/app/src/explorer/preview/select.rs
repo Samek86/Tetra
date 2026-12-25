@@ -12,7 +12,9 @@
 //!
 //! The keyboard stays with the list, so Space, the arrows and Esc work as before: Ctrl+C copies
 //! the selected text while there is some (`Explorer::copy_files`), and a press anywhere else in
-//! the pane drops the selection, so Ctrl+C copies files again. A PDF's characters are selected
+//! the pane drops the selection, so Ctrl+C copies files again. While Quick Look is open the
+//! Select all key takes its text (`Explorer::select_all`); with the pane it selects files.
+//! A PDF's characters are selected
 //! on the page itself (`preview/pdf_ui.rs`); the same keys copy and select them.
 
 use std::cell::RefCell;
@@ -549,22 +551,42 @@ impl PreviewPane {
         true
     }
 
-    /// The menu's Select all: all of the text where the keys act.
-    pub(in crate::explorer) fn select_all_text(&mut self, cx: &mut Context<Self>) {
+    /// The menu's Select all, and the Select all key in Quick Look: all of the text where the
+    /// keys act. Whether there was any: a picture, a list or an empty file has none.
+    pub(in crate::explorer) fn select_all_text(&mut self, cx: &mut Context<Self>) -> bool {
         if matches!(
             self.preview.as_ref().map(|preview| &preview.body),
             Some(PreviewBody::Pdf(_))
         ) {
             self.select_all_pdf(cx);
-            return;
+            return true;
         }
-        let last = match self.preview.as_ref().map(|p| &p.body) {
-            Some(PreviewBody::Text { doc, .. }) => (doc.count() > 0).then_some(LAST_PIECE),
-            Some(_) => self.keyed_select().pieces().checked_sub(1),
+        let last = match self.preview.as_ref() {
+            Some(preview) => match &preview.body {
+                // A long file is read only as far as it was scrolled to: the selection ends in
+                // its last piece, however many there turn out to be.
+                PreviewBody::Text { doc, .. } if preview.entry.size > 0 => {
+                    (doc.count() > 0).then_some(LAST_PIECE)
+                }
+                // Only these draw pieces; anything else may still have an earlier item's.
+                PreviewBody::Markdown(..) | PreviewBody::Document(_) | PreviewBody::Slides(_) => {
+                    self.keyed_select().pieces().checked_sub(1)
+                }
+                _ => None,
+            },
             None => None,
         };
-        if let Some(last) = last {
-            self.keyed_select().select_all(last);
+        let Some(last) = last else {
+            return false;
+        };
+        self.keyed_select().select_all(last);
+        cx.notify();
+        true
+    }
+
+    /// Drops the side pane's text selection: Ctrl+C is for the files again.
+    pub(in crate::explorer) fn drop_pane_selection(&self, cx: &mut Context<Self>) {
+        if self.previewer.pane_select.clear() {
             cx.notify();
         }
     }

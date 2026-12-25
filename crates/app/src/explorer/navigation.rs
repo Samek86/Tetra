@@ -481,6 +481,10 @@ impl Explorer {
         }
         let shell = Arc::clone(&self.services.shell);
         let read: crate::net_space::ReadSpace = Arc::new(move |root: &std::path::Path| {
+            // It has none to tell until it is connected, and the list is read again then.
+            if shell.is_drive_unconnected(root) {
+                return None;
+            }
             shell
                 .disk_spaces(std::slice::from_ref(&root.to_path_buf()))
                 .into_iter()
@@ -501,7 +505,8 @@ impl Explorer {
     /// list itself never waits for it.
     pub(crate) fn refresh_locked_drives(&self) {
         let roots = crate::locked_drives::candidates(&self.places);
-        if roots.is_empty() {
+        let mapped = crate::drive_looks::candidates(&self.places);
+        if roots.is_empty() && mapped.is_empty() {
             return;
         }
         let shell = Arc::clone(&self.services.shell);
@@ -511,6 +516,10 @@ impl Explorer {
             for root in roots {
                 let locked = shell.is_drive_locked(&root);
                 changed |= crate::locked_drives::set(&root, locked);
+            }
+            for root in mapped {
+                let unconnected = shell.is_drive_unconnected(&root);
+                changed |= crate::drive_looks::set(&root, unconnected);
             }
             if changed {
                 let _ = tx.send(AppEvent::LockedDrivesChanged);

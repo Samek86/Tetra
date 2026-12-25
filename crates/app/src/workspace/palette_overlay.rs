@@ -6,7 +6,8 @@ use std::sync::Arc;
 
 use arke_core::NavKind;
 use arke_core::path::shown_text;
-use gpui::{App, Context, Entity, Window, prelude::*};
+use gpui::{App, Context, Entity, SharedString, Window, prelude::*};
+use rust_i18n::t;
 
 use super::{NewTab, OpenCommandPalette, OpenPalette, OpenTabSearch, Workspace, sidebar};
 use crate::palette::{Candidate, Command, LocationPalette, PaletteEvent, Source, Target};
@@ -14,16 +15,53 @@ use crate::palette::{Candidate, Command, LocationPalette, PaletteEvent, Source, 
 use crate::settings::{NewTabAction, SettingsStore};
 
 /// The name of what the New tab buttons and Ctrl+T do: the "+" button's, which follows "When
-/// you open a new tab" in Settings.
+/// you open a new tab" in Settings ([`new_tab_button_hint`]).
 pub(crate) fn new_tab_label(cx: &App) -> String {
-    match SettingsStore::try_global(cx)
-        .map(|store| store.read(cx).settings.new_tab)
-        .unwrap_or_default()
-    {
-        NewTabAction::GoToFolder => rust_i18n::t!("cmd.go_to_folder").into_owned(),
-        NewTabAction::Home | NewTabAction::CurrentFolder => {
-            rust_i18n::t!("sidebar.new_tab").into_owned()
-        }
+    new_tab_button_hint(cx).0.to_string()
+}
+
+/// What every "+" and "New tab" button and menu row says (tooltip and screen readers alike), and
+/// the command whose key does what clicking it does, for the shortcut beside the name. They run
+/// [`OpenPalette`], which follows "When you open a new tab", so both follow that setting: the
+/// "New tab" command only opens on the current folder, and its key is shown only while that is
+/// what a click does too (#2397).
+pub(super) fn new_tab_button_hint(cx: &App) -> (SharedString, &'static str) {
+    let action =
+        SettingsStore::try_global(cx).map_or_default(|store| store.read(cx).settings.new_tab);
+    let (name, command) = hint_ids(action, || crate::commands::key_now("new_tab", cx).is_some());
+    (t!(name).into_owned().into(), command)
+}
+
+/// [`new_tab_button_hint`] as the text's id and the command's.
+fn hint_ids(
+    action: NewTabAction,
+    new_tab_has_key: impl FnOnce() -> bool,
+) -> (&'static str, &'static str) {
+    match action {
+        NewTabAction::GoToFolder => ("sidebar.new_tab_go_to", "go_to_folder"),
+        NewTabAction::CurrentFolder if new_tab_has_key() => ("sidebar.new_tab", "new_tab"),
+        _ => ("sidebar.new_tab", "go_to_folder"),
+    }
+}
+
+#[cfg(test)]
+mod hint_tests {
+    use super::{NewTabAction, hint_ids};
+
+    /// #2397: the key shown is one that does what the click does.
+    #[test]
+    fn the_key_beside_the_plus_does_what_it_does() {
+        let of = |action, key| hint_ids(action, || key);
+        let go_to = ("sidebar.new_tab_go_to", "go_to_folder");
+        let new_tab = ("sidebar.new_tab", "go_to_folder");
+        // "New tab" opens on the current folder: it is not what these clicks do.
+        assert_eq!(of(NewTabAction::GoToFolder, true), go_to);
+        assert_eq!(of(NewTabAction::Home, true), new_tab);
+        assert_eq!(
+            of(NewTabAction::CurrentFolder, true),
+            ("sidebar.new_tab", "new_tab")
+        );
+        assert_eq!(of(NewTabAction::CurrentFolder, false), new_tab);
     }
 }
 

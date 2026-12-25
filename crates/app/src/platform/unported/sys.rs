@@ -871,6 +871,12 @@ pub(crate) fn has_thumbnail_handler(_ext: &str) -> bool {
     false
 }
 
+/// Whether files dropped on a file of type `ext` run it with them: not here.
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn runs_with_dropped_files(_ext: &str) -> bool {
+    false
+}
+
 /// What the system calls files of type `ext`: none known here, Arke's own names stay.
 #[cfg(not(target_os = "linux"))] // Ported: `linux/icons.rs`.
 pub(crate) fn registered_type_name(_ext: &str) -> Option<String> {

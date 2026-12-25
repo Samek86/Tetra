@@ -899,6 +899,11 @@ impl OpProgress {
         }
     }
 
+    /// Starts the bar over: nothing done, no total yet, counting items.
+    pub fn reset_work(&self) {
+        self.set_work(Work::default());
+    }
+
     /// Records the work reported so far ([`Work`]).
     pub fn set_work(&self, work: Work) {
         use std::sync::atomic::Ordering;

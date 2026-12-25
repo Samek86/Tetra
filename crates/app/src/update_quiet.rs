@@ -9,7 +9,7 @@
 //! - Nothing pops up while it downloads; Settings > About shows one card that changes in place
 //!   (found, downloading, ready), never "available" with buttons. Once ready, the sidebar badge
 //!   says "Restart to update".
-//! - It goes in when Arke quits (tray Exit, or the last window closed without background mode),
+//! - It goes in when Tetra quits (tray Exit, or the last window closed without background mode),
 //!   when Windows shuts down (the single exe only: an installer could be cut off halfway, so it
 //!   waits for the next start), and when Arke runs in the background with no window open: at once
 //!   when the download finishes, [`AFTER_LAST_WINDOW`] after the last window closes, else once
@@ -86,6 +86,18 @@ pub(crate) enum Applied {
     Interrupted,
 }
 
+/// What [`Host::apply_as_admin`] did.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum AsAdmin {
+    /// The update is in and the new version starts: quit now.
+    Quit,
+    /// Nothing changed: approval was refused, or the installer stopped before installing (it puts
+    /// the old version back itself). Why, for the log.
+    NotInstalled(String),
+    /// The update is in, but the new version didn't start; why.
+    NotStarted(String),
+}
+
 /// Network, files and processes. [`RealHost`] in the app, a fake in tests.
 pub(crate) trait Host: Send + Sync {
     /// Asks GitHub for a release newer than this one on `channel`. Blocks on the network: only
@@ -113,6 +125,12 @@ pub(crate) trait Host: Send + Sync {
     /// [`Launch::Background`] a background thread calls it, and it stops and undoes what it did
     /// once a window is asked for ([`window_wanted`]).
     fn apply(&self, file: &Path, launch: Launch) -> Result<Applied, UpdateError>;
+    /// Runs the installer `file` as administrator, which Windows asks approval for, and waits for
+    /// it to end: for a copy whose folder can't be written without approval (#2165), and only when
+    /// the user asks ("Update as administrator"). The installer doesn't start Tetra afterwards: it
+    /// would run as administrator, or as the account whose password was typed in. Once the update
+    /// is in, the new version is started here, as this user. Blocks: a background thread calls it.
+    fn apply_as_admin(&self, file: &Path) -> AsAdmin;
     /// Deletes a download that is no longer wanted.
     fn discard(&self, file: &Path);
 }
@@ -539,7 +557,7 @@ pub(crate) fn restore(file: PathBuf, cx: &mut App) {
 
 // ───────────────────────── Applying ─────────────────────────
 
-/// Why Arke quits, for [`on_quit`].
+/// Why Tetra quits, for [`on_quit`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum QuitReason {
     /// Tray Exit, or the last window closed without background mode: the update goes in.
@@ -589,7 +607,7 @@ pub(crate) fn quit_reason() -> Option<QuitReason> {
     }
 }
 
-/// The download to put in place when Arke quits.
+/// The download to put in place when Tetra quits.
 fn to_apply(cx: &App) -> Option<PathBuf> {
     let ready = cx.try_global::<Quiet>().and_then(|q| q.ready.clone());
     match UpdateState::get(cx) {
@@ -613,11 +631,11 @@ pub(crate) fn on_quit(cx: &mut App) {
         match applying.recv_timeout(STOP_WAIT) {
             Ok(false) | Err(flume::RecvTimeoutError::Disconnected) => {}
             Ok(true) => {
-                log::info!("update: it went in just as Arke quits");
+                log::info!("update: it went in just as Tetra quits");
                 return;
             }
             Err(flume::RecvTimeoutError::Timeout) => {
-                log::warn!("update: still going in as Arke quits");
+                log::warn!("update: still going in as Tetra quits");
                 return;
             }
         }
@@ -652,14 +670,21 @@ pub(crate) fn on_quit(cx: &mut App) {
         return;
     }
     match host.apply(&file, Launch::Nothing) {
-        Ok(_) => log::info!("update: {} goes in as Arke quits", file.display()),
+        Ok(_) => log::info!("update: {} goes in as Tetra quits", file.display()),
         Err(err) => log::warn!("update: couldn't put {} in place: {err}", file.display()),
     }
 }
 
 /// "Restart now" for a background download: puts it in place and starts it with the tabs that
-/// were open. While file operations run it waits for them.
+/// were open. While file operations run it waits for them. An installer for a folder that can't be
+/// written without approval runs as administrator instead (`update::update_as_admin`, #2165).
 pub(crate) fn restart_now(cx: &mut App) {
+    if let Some((_, file)) = cx.try_global::<Quiet>().and_then(|q| q.ready.clone())
+        && update::needs_admin(&file, cx)
+    {
+        update::update_as_admin(&file, cx);
+        return;
+    }
     restart_when_done(apply_with_window, cx);
 }
 
@@ -1028,6 +1053,39 @@ impl Host for RealHost {
                 let _ = update::roll_back(&exe);
                 Err(UpdateError::NotStarted(err))
             }
+        }
+    }
+
+    fn apply_as_admin(&self, file: &Path) -> AsAdmin {
+        let checked = match update::check_download(file) {
+            Ok(checked) => checked,
+            Err(err) => return AsAdmin::NotInstalled(err.to_string()),
+        };
+        // The flags of any other run, without /LAUNCH: what the installer started would run as
+        // administrator. The install mode stays the one Tetra was installed in: the installer goes
+        // by the install it finds; approval only lets it write to the folder.
+        let args = update::setup_args(file, self.installs_silently(), true).join(" ");
+        let ran = crate::platform::sys::run_elevated(file, &args);
+        drop(checked);
+        match ran {
+            Ok(0) => {}
+            Ok(code) => {
+                return AsAdmin::NotInstalled(format!(
+                    "the installer exited with {code}; its log, when it failed: {}",
+                    update::setup_failed_log()
+                        .map_or_else(|| "?".to_owned(), |log| log.display().to_string())
+                ));
+            }
+            // Approval refused, or the installer couldn't be started.
+            Err(err) => return AsAdmin::NotInstalled(err.to_string()),
+        }
+        let exe = match std::env::current_exe() {
+            Ok(exe) => exe,
+            Err(err) => return AsAdmin::NotStarted(err.to_string()),
+        };
+        match new_copy(&exe).spawn() {
+            Ok(_) => AsAdmin::Quit,
+            Err(err) => AsAdmin::NotStarted(err.to_string()),
         }
     }
 

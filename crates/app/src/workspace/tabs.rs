@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use arke_core::NavKind;
+use arke_core::{History, NavKind, NavPage};
 use gpui::{App, Context, Entity, Focusable, KeyDownEvent, Window};
 
 use super::{CloseTab, NewTab, NewWindow, NextTab, PrevTab, ReopenClosedTab, Tab, Workspace, home};
@@ -14,9 +14,29 @@ use crate::settings::SettingsStore;
 /// Closed tabs remembered for Ctrl+Shift+T.
 const CLOSED_TABS_MAX: usize = 20;
 
-/// A closed tab: folder of each pane, its index, and which pane was active.
+/// What a pane takes with it when its tab comes back, reopened or in another window.
+pub(super) struct KeptPane {
+    pub(super) path: PathBuf,
+    /// Where Back and Forward go from it.
+    history: History,
+    /// The page it was on, over `path`.
+    page: Option<NavPage>,
+}
+
+impl KeptPane {
+    /// `None` for a pane that shows no folder.
+    pub(super) fn of(view: &Explorer) -> Option<Self> {
+        Some(Self {
+            path: view.display_path()?.to_path_buf(),
+            history: view.history.clone(),
+            page: view.page(),
+        })
+    }
+}
+
+/// A closed tab: its panes, its index, and which pane was active.
 pub(super) struct ClosedTab {
-    paths: Vec<PathBuf>,
+    panes: Vec<KeptPane>,
     at: usize,
     active_pane: usize,
     grid: super::grid::Grid,
@@ -377,14 +397,14 @@ impl Workspace {
     /// Tab `ix` as Ctrl+Shift+T reopens it.
     fn closed_tab(&self, ix: usize, cx: &App) -> Option<ClosedTab> {
         let tab = self.tabs.get(ix)?;
-        let shown: Vec<Option<PathBuf>> = tab
+        let shown: Vec<Option<KeptPane>> = tab
             .panes
             .iter()
-            .map(|p| p.view.read(cx).display_path().map(Path::to_path_buf))
+            .map(|p| KeptPane::of(p.view.read(cx)))
             .collect();
         let kept: Vec<bool> = shown.iter().map(Option::is_some).collect();
-        let paths: Vec<PathBuf> = shown.into_iter().flatten().collect();
-        if paths.is_empty() {
+        let panes: Vec<KeptPane> = shown.into_iter().flatten().collect();
+        if panes.is_empty() {
             return None;
         }
         let page = match self.tab_page(ix) {
@@ -401,7 +421,7 @@ impl Workspace {
             color: tab.color,
             name: tab.name.clone(),
             synced: tab.synced,
-            paths,
+            panes,
             at: ix,
             shown: ix == self.active,
         })
@@ -423,9 +443,10 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let mut shown = None;
+        let mut reopened = Vec::new();
         if let Some(closed) = self.closed.pop() {
             let was_shown = closed.shown;
-            self.reopen(closed, window, cx);
+            reopened.extend(self.reopen(closed, window, cx));
             if was_shown {
                 shown = self.tabs.get(self.active).map(|t| t.id);
             }
@@ -434,6 +455,8 @@ impl Workspace {
         if let Some(ix) = shown.filter(|&ix| ix != self.active) {
             self.activate(ix, window, cx);
         }
+        // After the switches to them, so that Back goes through their folders first.
+        self.note_kept_histories(&reopened, cx);
     }
 
     /// Tab search rows for the closed tabs, newest first: index in `self.closed`, label.
@@ -449,10 +472,10 @@ impl Workspace {
                     .filter(|name| !name.is_empty())
                     .unwrap_or_else(|| {
                         closed
-                            .paths
+                            .panes
                             .get(closed.active_pane)
-                            .or_else(|| closed.paths.first())
-                            .map_or_default(|path| path.display().to_string())
+                            .or_else(|| closed.panes.first())
+                            .map_or_default(|pane| pane.path.display().to_string())
                     });
                 (ix, label)
             })
@@ -468,12 +491,51 @@ impl Workspace {
     ) {
         if index < self.closed.len() {
             let closed = self.closed.remove(index);
-            self.reopen(closed, window, cx);
+            if let Some(id) = self.reopen(closed, window, cx) {
+                self.note_kept_histories(&[id], cx);
+            }
         }
     }
 
     /// Reopens `closed` at its old index, with both panes if it was split, and shows it.
-    fn reopen(&mut self, closed: ClosedTab, window: &mut Window, cx: &mut Context<Self>) {
+    /// Gives the panes of tab `ix` what `panes` kept, and with `show_homes` draws Home again
+    /// over those that were on it. The caller says which pane is active afterwards.
+    pub(super) fn restore_panes(
+        &mut self,
+        ix: usize,
+        panes: Vec<KeptPane>,
+        show_homes: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(tab) = self.tabs.get(ix) else {
+            return;
+        };
+        let mut homes = Vec::new();
+        for (side, (pane, kept)) in tab.panes.iter().zip(panes).enumerate() {
+            if kept.page == Some(NavPage::Home) {
+                homes.push(side);
+            }
+            pane.view.update(cx, |e, cx| {
+                e.history = kept.history;
+                e.set_page(kept.page);
+                cx.notify();
+            });
+        }
+        if show_homes {
+            for side in homes {
+                self.activate_pane(ix, side, window, cx);
+                self.open_home_fresh(false, false, window, cx);
+            }
+        }
+    }
+
+    fn reopen(
+        &mut self,
+        closed: ClosedTab,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<u64> {
         // Settings and the Recycle Bin exist once: when one is open in another tab, that tab
         // comes forward instead of a second copy.
         let existing = match closed.page {
@@ -482,14 +544,19 @@ impl Workspace {
             _ => None,
         };
         if self.go_to_page(existing.as_ref(), window, cx) {
-            return;
+            return None;
         }
-        let mut paths = closed.paths.into_iter();
+        let mut paths = closed.panes.iter().map(|pane| pane.path.clone());
         let Some(first) = paths.next() else {
-            return;
+            return None;
         };
         let mut rest = vec![first.clone()];
         rest.extend(paths);
+        let had_home = closed.panes.iter().any(|p| p.page == Some(NavPage::Home));
+        let bin_side = closed
+            .panes
+            .iter()
+            .position(|p| p.page == Some(NavPage::RecycleBin));
         let mut at = self.insert_tab(first, closed.at, true, window, cx);
         if let Some(tab) = self.tabs.get_mut(at) {
             tab.color = closed.color;
@@ -505,12 +572,19 @@ impl Workspace {
         if let Some(tab) = self.tabs.get_mut(at) {
             tab.synced = closed.synced && tab.is_pair();
         }
+        let id = self.tabs.get(at)?.id;
         // A page tab comes back as that page (#660), in its place.
-        self.active = at;
+        self.restore_panes(at, closed.panes, closed.page.is_some(), window, cx);
+        self.activate_pane(at, closed.active_pane, window, cx);
         match closed.page {
-            Some(ClosedPage::Home) => self.open_home_fresh(false, false, window, cx),
+            // Unless a pane said so itself, and has it back already.
+            Some(ClosedPage::Home) if !had_home => self.open_home_fresh(false, false, window, cx),
+            Some(ClosedPage::Home) | None => {}
             Some(ClosedPage::Settings) => self.show_settings(window, cx),
             Some(ClosedPage::Recycle) => {
+                if let Some(side) = bin_side {
+                    self.activate_pane(at, side, window, cx);
+                }
                 self.show_recycle(true, window, cx);
                 let view = self.active_view().clone();
                 if view.update(cx, |e, _| {
@@ -519,8 +593,8 @@ impl Workspace {
                     self.note_navigation(view.entity_id(), cx);
                 }
             }
-            None => {}
         }
+        Some(id)
     }
 
     /// Tab context menu "Duplicate": opens a tab on the same folder next to it.
@@ -861,15 +935,10 @@ impl Workspace {
                 .position(|slot| *slot == Some(was))
                 .unwrap_or(plan.focus)
         };
-        if let Some(path) = tab.panes[side]
-            .view
-            .read(cx)
-            .display_path()
-            .map(Path::to_path_buf)
-        {
+        if let Some(kept) = KeptPane::of(tab.panes[side].view.read(cx)) {
             // Reopens next to the tab, on the side it was on.
             self.push_closed(ClosedTab {
-                paths: vec![path],
+                panes: vec![kept],
                 at: tab_ix + side,
                 active_pane: 0,
                 grid: super::grid::Grid::single(),
