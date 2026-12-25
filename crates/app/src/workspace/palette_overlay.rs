@@ -13,6 +13,20 @@ use crate::palette::{Candidate, Command, LocationPalette, PaletteEvent, Source, 
 
 use crate::settings::{NewTabAction, SettingsStore};
 
+/// The name of what the New tab buttons and Ctrl+T do: the "+" button's, which follows "When
+/// you open a new tab" in Settings.
+pub(crate) fn new_tab_label(cx: &App) -> String {
+    match SettingsStore::try_global(cx)
+        .map(|store| store.read(cx).settings.new_tab)
+        .unwrap_or_default()
+    {
+        NewTabAction::GoToFolder => rust_i18n::t!("cmd.go_to_folder").into_owned(),
+        NewTabAction::Home | NewTabAction::CurrentFolder => {
+            rust_i18n::t!("sidebar.new_tab").into_owned()
+        }
+    }
+}
+
 impl Workspace {
     /// Ctrl+T and the New tab buttons: the "Go to folder" box, or straight to a new tab with Home
     /// or on the current folder, as set in settings (#90).
@@ -104,7 +118,7 @@ impl Workspace {
             })
             .map(|c| Command {
                 id: c.id,
-                label: c.label(),
+                label: c.label(cx),
                 shortcut: crate::commands::shown_key(c, &settings.shortcuts, cx),
             })
             .collect()

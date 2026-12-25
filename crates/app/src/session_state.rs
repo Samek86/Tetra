@@ -72,12 +72,17 @@ fn take<T: DeserializeOwned>(
     key: &str,
     slot: &mut T,
 ) -> bool {
-    let Some(value) = keys.remove(key) else {
+    let Some(value) = keys.get(key) else {
         return false;
     };
-    match serde_json::from_value(value) {
-        Ok(value) => *slot = value,
-        Err(err) => log::warn!("session: {key} can't be read, left out ({err})"),
+    match serde_json::from_value(value.clone()) {
+        Ok(value) => {
+            keys.remove(key);
+            *slot = value;
+        }
+        // Kept in `other` and written back as it was: a later version's shape of this part
+        // isn't thrown away by saving here.
+        Err(err) => log::warn!("session: {key} can't be read, kept as it is ({err})"),
     }
     true
 }
@@ -404,6 +409,9 @@ pub(crate) struct Loaded {
     /// The settings file had the state of a version before this one, which is in the session file
     /// now: the settings file is to be written again without it.
     pub(crate) moved_out_of_settings: bool,
+    /// The file was there but couldn't be read and no copy could be kept beside it: it must
+    /// not be saved over this run.
+    keep_saving: bool,
 }
 
 /// Reads the state at startup, off the UI thread: `session.json` at `path`, with what the settings
@@ -412,9 +420,16 @@ pub(crate) struct Loaded {
 /// settings file can be written without it: the folders and tabs are in one file or the other at
 /// every moment, whatever stops Arke in between.
 pub(crate) fn read_at_start(path: &Path, settings: Option<&[u8]>) -> Loaded {
-    let read = std::fs::read(path)
+    let bytes = crate::settings::read_retry(path);
+    let read = bytes
+        .as_ref()
         .ok()
-        .and_then(|bytes| SessionState::parse(&bytes));
+        .and_then(|bytes| SessionState::parse(bytes));
+    // A file that is there but can't be read is copied aside before anything saves over it;
+    // when no copy could be made, nothing saves over it this run.
+    let keep_saving = read.is_some()
+        || matches!(&bytes, Err(err) if err.kind() == std::io::ErrorKind::NotFound)
+        || crate::settings::keep_unreadable_file(path, "session");
     // What the file holds counts as this version would write it: a file only laid out another way
     // isn't written again for that.
     let mut written = read
@@ -424,7 +439,7 @@ pub(crate) fn read_at_start(path: &Path, settings: Option<&[u8]>) -> Loaded {
     let mut state = read.unwrap_or_default();
     let taken = settings.is_some_and(|bytes| state.take_from_old_settings(bytes));
     let mut moved = false;
-    if taken {
+    if taken && keep_saving {
         match state
             .encode()
             .map(|bytes| (write_file(path, &bytes), bytes))
@@ -445,6 +460,7 @@ pub(crate) fn read_at_start(path: &Path, settings: Option<&[u8]>) -> Loaded {
         state,
         written,
         moved_out_of_settings: moved,
+        keep_saving,
     }
 }
 
@@ -461,6 +477,8 @@ struct Shared {
     /// The file has been read: a write before then would replace the user's last session with
     /// what this start has seen of one.
     loaded: AtomicBool,
+    /// The file couldn't be read and no copy could be kept: never saved over this run.
+    blocked: AtomicBool,
     /// What the file holds ([`hash_of`]); `None` when unknown. Held for each write, so writes go
     /// one after another and a newer state is never overwritten by an older one.
     written: Mutex<Option<u64>>,
@@ -476,6 +494,7 @@ impl SessionKeeper {
             state: Mutex::new(SessionState::default()),
             changed: AtomicBool::new(false),
             loaded: AtomicBool::new(false),
+            blocked: AtomicBool::new(false),
             written: Mutex::new(None),
             writes: AtomicU64::new(0),
         }))
@@ -514,8 +533,12 @@ impl SessionKeeper {
     /// start (`remember_on`: whether they are remembered) put back in front.
     pub(crate) fn set_loaded(&self, loaded: Loaded, remember_on: bool) {
         let Loaded {
-            mut state, written, ..
+            mut state,
+            written,
+            keep_saving,
+            ..
         } = loaded;
+        self.0.blocked.store(!keep_saving, Ordering::Release);
         let mut current = self.0.state.lock();
         let mut changed = false;
         for path in current.recent.iter().rev() {
@@ -539,6 +562,7 @@ impl SessionKeeper {
     fn wants_saving(&self) -> bool {
         self.0.path.is_some()
             && self.0.loaded.load(Ordering::Acquire)
+            && !self.0.blocked.load(Ordering::Acquire)
             && self.0.changed.load(Ordering::Acquire)
     }
 
@@ -612,6 +636,7 @@ impl Shared {
             Ok(bytes) => bytes,
             Err(err) => {
                 log::warn!("the session can't be written: {err}");
+                self.changed.store(true, Ordering::Release);
                 return;
             }
         };
@@ -802,6 +827,29 @@ mod tests {
             read_at_start(&path, None).state.recent,
             [p(r"C:\new"), p(r"C:\old")]
         );
+    }
+
+    /// A session file that can't be read is copied aside before anything saves over it, and a
+    /// part this version can't read is kept as it was.
+    #[test]
+    fn an_unreadable_session_file_is_copied_aside() {
+        let (dir, _, path) = dir();
+        std::fs::write(&path, b"not json").unwrap();
+        let loaded = read_at_start(&path, None);
+        assert!(loaded.keep_saving, "a copy was kept");
+        let copies: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|e| e.file_name().to_string_lossy().contains(".unreadable-"))
+            .collect();
+        assert_eq!(copies.len(), 1);
+        assert_eq!(std::fs::read(copies[0].path()).unwrap(), b"not json");
+
+        std::fs::write(&path, br#"{"recent": "later", "later_key": 1}"#).unwrap();
+        let state = read_at_start(&path, None).state;
+        assert!(state.recent.is_empty());
+        assert_eq!(state.other["recent"], "later");
+        assert_eq!(state.other["later_key"], 1);
     }
 
     /// An older version's settings file: its recent folders, windows and places move to the

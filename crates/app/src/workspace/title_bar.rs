@@ -497,14 +497,14 @@ impl Workspace {
 
     /// "+" right after the last tab: a new tab, as Ctrl+T.
     fn title_new_tab(cx: &mut Context<Self>) -> AnyElement {
-        crate::components::IconButton::new("strip-new-tab", Icon::Plus, t!("sidebar.new_tab"))
+        crate::components::IconButton::new("strip-new-tab", Icon::Plus, super::new_tab_label(cx))
             .into_div()
             .when_some(
                 crate::commands::key_now("go_to_folder", cx),
                 gpui::StatefulInteractiveElement::aria_keyshortcuts,
             )
             .tooltip_below(crate::commands::with_key(
-                t!("sidebar.new_tab"),
+                super::new_tab_label(cx),
                 "go_to_folder",
                 cx,
             ))
@@ -541,10 +541,7 @@ impl Workspace {
             .map(|(ix, row)| (row.full_title(), SidebarAction::SwitchToTab(ix)))
             .collect();
         if !fold.new_tab {
-            items.push((
-                t!("sidebar.new_tab").into_owned().into(),
-                SidebarAction::NewTab,
-            ));
+            items.push((super::new_tab_label(cx).into(), SidebarAction::NewTab));
         }
         items
     }

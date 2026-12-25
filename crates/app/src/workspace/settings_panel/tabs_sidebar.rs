@@ -54,7 +54,7 @@ pub(super) fn new_tab_options() -> [(NewTabAction, Cow<'static, str>); 3] {
     [
         (NewTabAction::Home, t!("settings.new_tab_home")),
         (NewTabAction::GoToFolder, t!("settings.new_tab_box")),
-        (NewTabAction::CurrentFolder, t!("settings.new_tab_here")),
+        (NewTabAction::CurrentFolder, t!("cmd.new_tab")),
     ]
 }
 

@@ -189,7 +189,7 @@ pub(crate) use super::windows::{clipboard_drop_and_text, expand_environment};
 #[cfg(not(windows))]
 pub(crate) use super::port::sys::SystemNetProbe;
 #[cfg(windows)]
-pub(crate) use super::windows::net::WinNetProbe as SystemNetProbe;
+pub(crate) use super::windows::net::{WinNetProbe as SystemNetProbe, is_windows_share};
 
 // File operations: the settings for the fast paths, and drops that stand for virtual files
 #[cfg(not(windows))]

@@ -2,7 +2,8 @@
 //!
 //! The neutral part, built for every system: the data the app and this layer hand each other
 //! ([`types`], [`menu_handler`]), what calls fail with ([`error`], [`http`]), where Arke keeps
-//! its files ([`paths`]), and the requests the system sends ([`takeover`], [`tray`]). The user-facing
+//! its files ([`paths`]), the requests the system sends ([`takeover`], [`tray`]), and how Windows
+//! Terminal reads its arguments ([`terminal`]). The user-facing
 //! text for all of it is the app's. Each system's own part sits in a module of its own: `windows`, and
 //! `linux` (what is ported so far).
 //!
@@ -35,6 +36,7 @@ pub mod paths;
 pub mod pdf;
 pub mod shell_new;
 pub mod takeover;
+pub mod terminal;
 pub mod tray;
 pub mod types;
 #[cfg(windows)]
@@ -42,9 +44,13 @@ pub mod windows;
 
 /// Starts a named thread for `f`; a thread that can't be started is logged, and `f` dropped.
 pub fn spawn_thread(name: &str, f: impl FnOnce() + Send + 'static) {
-    if let Err(err) = std::thread::Builder::new().name(name.into()).spawn(f) {
-        log::error!("failed to spawn thread {name}: {err}");
+    // One copy of what starts a thread, not one for each of the callers.
+    fn start(name: &str, f: Box<dyn FnOnce() + Send>) {
+        if let Err(err) = std::thread::Builder::new().name(name.into()).spawn(f) {
+            log::error!("failed to spawn thread {name}: {err}");
+        }
     }
+    start(name, Box::new(f));
 }
 
 /// The system's error code of `err` for a log line, as the Win32 number ("5"), or "none" when

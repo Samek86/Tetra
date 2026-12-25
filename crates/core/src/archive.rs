@@ -1090,8 +1090,9 @@ enum Entry {
 
 /// Compresses `sources` (files and folders in one folder) into `dest` (.zip).
 ///
-/// - Writes to `dest.partial` and renames on success; deleted on cancel or failure, so no
-///   broken archive is left behind.
+/// - Writes to `dest.partial` and publishes on success; deleted on cancel or failure, so no
+///   broken archive is left behind. One already there, left by a crash, stays, and a number is
+///   added to the name.
 /// - Fails if `dest` exists (no overwrite); the caller picks a unique name first.
 /// - Links and junctions are skipped and counted, never followed (no whole drives or cycles).
 pub fn compress(
@@ -1120,15 +1121,27 @@ pub fn compress(
             path: dest.to_path_buf(),
         });
     }
-    let partial = dest.with_extension("zip.partial");
-    let file = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&partial)
-        .map_err(|source| ArchiveError::Create {
-            path: partial.clone(),
-            source,
-        })?;
+    // The first partial name that isn't there yet: one that is stays, whoever made it (this
+    // program before a crash, or another), it isn't this job's to delete.
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    let mut n = 0u32;
+    let (partial, file) = loop {
+        let partial = dest.with_extension(match n {
+            0 => "zip.partial".to_owned(),
+            n => format!("{n}.zip.partial"),
+        });
+        match options.open(&partial) {
+            Ok(file) => break (partial, file),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists && n < 1000 => n += 1,
+            Err(source) => {
+                return Err(ArchiveError::Create {
+                    path: partial,
+                    source,
+                });
+            }
+        }
+    };
     let mut adding = Adding::new(total_size(&entries), opts);
     let result = write_zip(file, &entries, &mut adding);
     let summary = CompressSummary {
@@ -2884,6 +2897,29 @@ mod tests {
         let summary = compress(&[src], &dest2, &opts).unwrap();
         assert!(summary.cancelled);
         assert!(!dest2.exists() && !sb.0.join("cancelled.zip.partial").exists());
+    }
+
+    /// What a crash left of an earlier try isn't in the way, and isn't deleted: nothing tells
+    /// that it is ours.
+    #[test]
+    fn a_partial_zip_left_behind_doesnt_stop_the_next() {
+        let sb = Sandbox::new("zip-left");
+        let source = sb.0.join("x.txt");
+        fs::write(&source, "xxx").unwrap();
+        let left = sb.0.join("x.zip.partial");
+        fs::write(&left, "half").unwrap();
+        let cancel = AtomicBool::new(false);
+        let progress = |_: ExtractProgress| {};
+        let opts = CompressOptions {
+            cancel: &cancel,
+            progress: &progress,
+            local_time: &fixed_local_time,
+        };
+        let dest = sb.0.join("x.zip");
+        assert_eq!(compress(&[source], &dest, &opts).unwrap().files, 1);
+        assert!(dest.exists());
+        assert_eq!(fs::read_to_string(&left).unwrap(), "half");
+        assert_eq!(fs::read_dir(&sb.0).unwrap().count(), 3, "no other is left");
     }
 
     fn tree_paths(items: &[(&str, bool)]) -> Vec<String> {

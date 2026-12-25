@@ -15,7 +15,7 @@ use gpui::{AnyElement, Context, Pixels, Size, Window, canvas, div, point, prelud
 
 use super::super::flow::{self, Flow, Margins, WidthKey};
 use super::super::{Explorer, layout};
-use super::list::{list_tail, scrollbar_gutter};
+use super::list::{list_tail, scrollbar_gutter, states_width};
 use crate::theme;
 
 /// Sizes this close are the same: the area's size comes back from layout rounded to device pixels.
@@ -151,25 +151,53 @@ impl Explorer {
         layout::row_pad_l() + self.name_lead(None) + theme::s_8() + layout::row_pad_r()
     }
 
-    /// The cells' width for `entries`: what the widest of the longest names needs, within the
-    /// bounds, and whether some name is cut off. Worked out once per listing (and when extensions
-    /// or check boxes are shown or hidden): a pass over the names' lengths and
-    /// [`flow::MEASURED`] text measurements, whatever the folder's size.
+    /// What the badges after `entry`'s name take in a row, with the blanks before them: the
+    /// state badges, and a compare label while comparing.
+    fn badges_width(&self, entry: &Entry, in_cloud: bool, window: &Window) -> Pixels {
+        let mut width = states_width(self.states_of(entry, in_cloud));
+        if let Some(mark) = self.compare_mark(&entry.name) {
+            let label = super::super::compare::compare_label(mark);
+            width += theme::s_12()
+                + theme::s_4() * 2.
+                + super::super::details::text_width(
+                    window,
+                    &label,
+                    theme::fs_11(),
+                    theme::FW_STRONG,
+                );
+        }
+        width
+    }
+
+    /// The cells' width for `entries`: what the widest of the longest names (with the badges
+    /// after them) needs, within the bounds, and whether some name is cut off. Worked out once
+    /// per listing (and when extensions, check boxes or the states change): a pass over the
+    /// names' lengths and [`flow::MEASURED`] text measurements, whatever the folder's size.
+    /// Folders without badges stay as they were.
     fn flow_cell(&self, entries: &Arc<Vec<Entry>>, window: &Window) -> (Pixels, bool) {
+        let in_cloud = self.current_path().is_some_and(|here| self.in_cloud(here));
         let key = WidthKey {
             extensions: self.display.show_extensions,
             checkboxes: self.display.show_checkboxes,
             text: theme::fs_14(),
+            states: self.states_stamp(in_cloud),
         };
         if let Some(known) = self.list_flow.width_for(entries, key) {
             return known;
         }
-        let widest = flow::longest(entries, flow::MEASURED)
-            .into_iter()
-            .filter_map(|ix| entries.get(ix))
-            .map(|entry| name_width(window, &self.shown_name_of(entry)))
-            .max()
-            .unwrap_or(Pixels::ZERO);
+        // The longest names are the candidates, a badge counting for some letters of name: a
+        // shorter name with badges can need more room than a longer one without.
+        let widest = flow::longest(entries, flow::MEASURED, |entry| {
+            entry.name.len() + self.states_of(entry, in_cloud) * 10
+        })
+        .into_iter()
+        .filter_map(|ix| entries.get(ix))
+        .map(|entry| {
+            name_width(window, &self.shown_name_of(entry))
+                + self.badges_width(entry, in_cloud, window)
+        })
+        .max()
+        .unwrap_or(Pixels::ZERO);
         let wanted = self.flow_name_chrome() + widest;
         let cell = (
             wanted.clamp(flow::min_cell(), flow::max_cell()),
@@ -192,9 +220,14 @@ impl Explorer {
             return Vec::new();
         }
         let room = flow.cell - self.flow_name_chrome();
+        let in_cloud = self.current_path().is_some_and(|here| self.in_cloud(here));
         range
             .filter_map(|ix| entries.get(ix))
-            .map(|entry| name_width(window, &self.shown_name_of(entry)) > room)
+            .map(|entry| {
+                name_width(window, &self.shown_name_of(entry))
+                    + self.badges_width(entry, in_cloud, window)
+                    > room
+            })
             .collect()
     }
 

@@ -281,13 +281,13 @@ impl Flow {
     }
 }
 
-/// The indices of up to `n` of the longest names in `entries` (by their length in bytes, which
-/// counts the wide letters of Chinese, Japanese and Korean more than Latin ones, as they are
-/// drawn). One pass, nothing allocated but the `n` kept.
-pub(crate) fn longest(entries: &[Entry], n: usize) -> Vec<usize> {
+/// The indices of up to `n` of the entries with the highest `score` (a name's length in bytes,
+/// which counts the wide letters of Chinese, Japanese and Korean more than Latin ones, as they
+/// are drawn, and some for each badge after it). One pass, nothing allocated but the `n` kept.
+pub(crate) fn longest(entries: &[Entry], n: usize, score: impl Fn(&Entry) -> usize) -> Vec<usize> {
     let mut kept: Vec<(usize, usize)> = Vec::with_capacity(n + 1);
     for (ix, entry) in entries.iter().enumerate() {
-        let len = entry.name.len();
+        let len = score(entry);
         if kept.len() == n && kept.last().is_some_and(|&(shortest, _)| len <= shortest) {
             continue;
         }
@@ -299,12 +299,14 @@ pub(crate) fn longest(entries: &[Entry], n: usize) -> Vec<usize> {
 }
 
 /// What decides the cell width besides the list: names with or without their extensions, the
-/// check box before them, and the text size.
+/// check box before them, the text size, and the state badges after the names.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct WidthKey {
     pub(super) extensions: bool,
     pub(super) checkboxes: bool,
     pub(super) text: Pixels,
+    /// What the states drawn after the names come from (`Explorer::states_stamp`).
+    pub(super) states: (usize, u64, usize, bool),
 }
 
 /// The cell width worked out for a list.
@@ -592,9 +594,10 @@ mod tests {
             .iter()
             .map(|n| Entry::new(*n, arke_core::EntryKind::File, 0, None, 0))
             .collect();
-        assert_eq!(longest(&entries, 3), [3, 1, 5]);
-        assert_eq!(longest(&entries, 10).len(), 6);
-        assert!(longest(&[], 3).is_empty());
-        assert!(longest(&entries, 0).is_empty());
+        let by_name = |e: &Entry| e.name.len();
+        assert_eq!(longest(&entries, 3, by_name), [3, 1, 5]);
+        assert_eq!(longest(&entries, 10, by_name).len(), 6);
+        assert!(longest(&[], 3, by_name).is_empty());
+        assert!(longest(&entries, 0, by_name).is_empty());
     }
 }

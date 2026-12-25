@@ -297,7 +297,7 @@ impl Item {
             Self::Tabs(TabLayout::Vertical) => t!("settings.tabs_side"),
             Self::NewTab(NewTabAction::GoToFolder) => t!("settings.new_tab_box"),
             Self::NewTab(NewTabAction::Home) => t!("settings.new_tab_home"),
-            Self::NewTab(NewTabAction::CurrentFolder) => t!("settings.new_tab_here"),
+            Self::NewTab(NewTabAction::CurrentFolder) => t!("cmd.new_tab"),
             Self::Start(StartLocation::HomePage) => t!("home.title"),
             Self::Start(StartLocation::Home) => t!("settings.start_home"),
             Self::Start(StartLocation::LastFolder) => t!("settings.start_last"),

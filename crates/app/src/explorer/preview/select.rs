@@ -41,6 +41,10 @@ pub(crate) struct Spot {
     pub(crate) offset: usize,
 }
 
+/// The piece a selection of everything ends in: the last one, however many there turn out to be
+/// (a long file is read only as far as it was scrolled to).
+pub(crate) const LAST_PIECE: usize = usize::MAX;
+
 /// A piece of text placed in the last frame, or a row of one too long to place whole.
 struct Drawn {
     /// The piece's whole text
@@ -535,7 +539,10 @@ impl PreviewPane {
         };
         let shell = Arc::clone(&self.services.shell);
         spawn_thread("preview-copy", move || {
-            if let Err(err) = shell.set_clipboard_text(&job.run()) {
+            let Some(text) = job.run() else {
+                return;
+            };
+            if let Err(err) = shell.set_clipboard_text(&text) {
                 log::warn!("preview: couldn't copy the selected text: {err}");
             }
         });
@@ -552,7 +559,7 @@ impl PreviewPane {
             return;
         }
         let last = match self.preview.as_ref().map(|p| &p.body) {
-            Some(PreviewBody::Text { doc, .. }) => doc.count().checked_sub(1),
+            Some(PreviewBody::Text { doc, .. }) => (doc.count() > 0).then_some(LAST_PIECE),
             Some(_) => self.keyed_select().pieces().checked_sub(1),
             None => None,
         };

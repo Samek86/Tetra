@@ -39,7 +39,7 @@ use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::media::{ItemPicture, MediaKey};
 use crate::prefs::Col;
-use crate::press_guard::is_double_click;
+use crate::press_guard::{is_double_click, once};
 use crate::shell::KnownFolder;
 use crate::text_input::TextInput;
 use crate::theme;
@@ -536,7 +536,7 @@ impl Explorer {
             .min_w_0()
             .flex()
             .items_center()
-            .gap(theme::s_12())
+            .gap(states_gap())
             .child(name_cell(
                 entry,
                 rename_input,
@@ -1988,11 +1988,11 @@ impl Explorer {
             .on_action(cx.listener(Self::toggle_cursor))
             .on_action(cx.listener(Self::space_preview_action))
             .on_action(cx.listener(Self::escape))
-            .on_action(cx.listener(Self::open_selected))
-            .on_action(cx.listener(Self::open_in_new_tab))
-            .on_action(cx.listener(Self::open_in_split))
-            .on_action(cx.listener(Self::show_properties))
-            .on_action(cx.listener(Self::open_location))
+            .on_action(once(cx.listener(Self::open_selected)))
+            .on_action(once(cx.listener(Self::open_in_new_tab)))
+            .on_action(once(cx.listener(Self::open_in_split)))
+            .on_action(once(cx.listener(Self::show_properties)))
+            .on_action(once(cx.listener(Self::open_location)))
             .on_action(cx.listener(Self::move_left))
             .on_action(cx.listener(Self::move_right))
             .on_action(cx.listener(|this, _: &super::super::LookZoomIn, window, cx| {
@@ -2024,6 +2024,17 @@ impl Explorer {
             // Input method text for the type-ahead, and what is being composed.
             .children(self.render_list_ime(focused, cx))
     }
+}
+
+/// Blank between a row's name and what comes after it in the Name column.
+fn states_gap() -> Pixels {
+    theme::s_12()
+}
+
+/// What `count` state badges take after a name in the Name column, with the blank before each:
+/// the cloud/lock badge and the version-control one are both an icon wide.
+pub(super) fn states_width(count: usize) -> Pixels {
+    (states_gap() + theme::icon()) * count as f32
 }
 
 /// Outlined button ("Retry", "Up" on the error screen). With `focus` the keyboard can be put on

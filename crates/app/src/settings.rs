@@ -3060,7 +3060,7 @@ fn read_at_start(path: &Path) -> (Settings, bool) {
 /// [`read_at_start`], with the file's contents when it could be read (what an older version kept
 /// of the session in it is moved out from them, `session_state.rs`).
 fn read_settings_at_start(path: &Path) -> (Settings, bool, Option<Vec<u8>>) {
-    if let Ok(bytes) = std::fs::read(path)
+    if let Ok(bytes) = read_retry(path)
         && let Some(settings) = parse_settings(&bytes, path)
     {
         return (settings, false, Some(bytes));
@@ -3106,13 +3106,13 @@ fn unreadable_copies(path: &Path) -> Vec<PathBuf> {
 }
 
 /// Drops the oldest unreadable copies past [`UNREADABLE_COPIES_MAX`].
-fn prune_unreadable(path: &Path) {
+fn prune_unreadable(path: &Path, what: &str) {
     let copies = unreadable_copies(path);
     let excess = copies.len().saturating_sub(UNREADABLE_COPIES_MAX);
     for copy in copies.into_iter().take(excess) {
         if let Err(err) = std::fs::remove_file(&copy) {
             log::warn!(
-                "settings: could not remove old unreadable copy {}: {err}",
+                "{what}: could not remove old unreadable copy {}: {err}",
                 copy.display()
             );
         }
@@ -3128,6 +3128,117 @@ fn prune_unreadable(path: &Path) {
 /// once per start: a copy with the same bytes already there is the copy, and older copies
 /// past [`UNREADABLE_COPIES_MAX`] are pruned either way.
 fn keep_unreadable(path: &Path) -> Option<PathBuf> {
+    keep_unreadable_as(path, "settings")
+}
+
+/// [`keep_unreadable`] for the other JSON files Tetra keeps (the shelf, folder views, search
+/// history, the session, tags): true when a copy is kept beside the file, so saving defaults
+/// over it loses nothing. False when no copy could be made: the caller must not save over
+/// the file this run.
+pub(crate) fn keep_unreadable_file(path: &Path, what: &str) -> bool {
+    keep_unreadable_as(path, what).is_some()
+}
+
+/// Reads a file Tetra keeps, trying again through a brief lock or a drive that is still
+/// coming back: only a missing file, or one still unreadable after the tries, is an error.
+/// For background threads; it waits between tries.
+pub(crate) fn read_retry(path: &Path) -> std::io::Result<Vec<u8>> {
+    let mut last = None;
+    for attempt in 0..3 {
+        match std::fs::read(path) {
+            Ok(bytes) => return Ok(bytes),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Err(err),
+            Err(err) => last = Some(err),
+        }
+        if attempt < 2 {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+    }
+    Err(last.expect("a failed read"))
+}
+
+/// What a JSON file Tetra keeps held that this version doesn't understand: its version when
+/// it is a later one's, top-level keys it doesn't know, and list entries it couldn't read
+/// (a later version's, a mangled hand edit). Written back as they were, so saving here
+/// doesn't throw a later version's data away. Values are kept as JSON text.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct KeptJson {
+    version: u32,
+    other: Vec<(String, String)>,
+    skipped: Vec<String>,
+}
+
+impl KeptJson {
+    /// Splits a parsed file into its `list` entries and what is kept of the rest.
+    pub(crate) fn split(value: serde_json::Value, list: &str) -> (Vec<serde_json::Value>, Self) {
+        let mut kept = Self::default();
+        let serde_json::Value::Object(mut keys) = value else {
+            return (Vec::new(), kept);
+        };
+        kept.version = keys
+            .remove("version")
+            .and_then(|v| v.as_u64())
+            .and_then(|v| u32::try_from(v).ok())
+            .unwrap_or(0);
+        let entries = match keys.remove(list) {
+            Some(serde_json::Value::Array(entries)) => entries,
+            _ => Vec::new(),
+        };
+        kept.other = keys
+            .into_iter()
+            .filter_map(|(key, value)| serde_json::to_string(&value).ok().map(|text| (key, text)))
+            .collect();
+        (entries, kept)
+    }
+
+    /// An entry this version couldn't read, kept for writing back.
+    pub(crate) fn skip(&mut self, entry: &serde_json::Value) {
+        if let Ok(text) = serde_json::to_string(entry) {
+            self.skipped.push(text);
+        }
+    }
+
+    /// The user cleared the list itself: its kept entries go too. Kept keys stay.
+    pub(crate) fn clear_entries(&mut self) {
+        self.skipped.clear();
+    }
+
+    /// Whether anything is kept.
+    #[cfg(test)]
+    pub(crate) fn is_empty(&self) -> bool {
+        self.version == 0 && self.other.is_empty() && self.skipped.is_empty()
+    }
+
+    /// The file to write: `entries` this version made, the kept entries after them, the kept
+    /// keys, and the later of the two versions.
+    pub(crate) fn file(
+        &self,
+        version: u32,
+        list: &str,
+        entries: Vec<serde_json::Value>,
+    ) -> serde_json::Value {
+        let mut entries = entries;
+        entries.extend(
+            self.skipped
+                .iter()
+                .filter_map(|text| serde_json::from_str(text).ok()),
+        );
+        let mut keys = serde_json::Map::new();
+        for (key, text) in &self.other {
+            if let Ok(value) = serde_json::from_str(text) {
+                keys.insert(key.clone(), value);
+            }
+        }
+        keys.insert(
+            "version".into(),
+            serde_json::Value::from(self.version.max(version)),
+        );
+        keys.insert(list.into(), serde_json::Value::Array(entries));
+        serde_json::Value::Object(keys)
+    }
+}
+
+fn keep_unreadable_as(path: &Path, what: &str) -> Option<PathBuf> {
     // Read for the same-bytes check only when it is a size settings could be; a larger
     // file is copied by streaming below, never held whole.
     let bytes = std::fs::metadata(path)
@@ -3142,11 +3253,11 @@ fn keep_unreadable(path: &Path) -> Option<PathBuf> {
         })
     {
         log::warn!(
-            "settings file {} can't be read, using defaults; it was already copied to {}",
+            "{what} file {} can't be read, using defaults; it was already copied to {}",
             path.display(),
             copy.display()
         );
-        prune_unreadable(path);
+        prune_unreadable(path, what);
         return Some(copy);
     }
     let secs = std::time::SystemTime::now()
@@ -3168,16 +3279,16 @@ fn keep_unreadable(path: &Path) -> Option<PathBuf> {
     match std::fs::copy(path, &copy) {
         Ok(_) => {
             log::warn!(
-                "settings file {} can't be read, using defaults; it was copied to {}",
+                "{what} file {} can't be read, using defaults; it was copied to {}",
                 path.display(),
                 copy.display()
             );
-            prune_unreadable(path);
+            prune_unreadable(path, what);
             Some(copy)
         }
         Err(err) => {
             log::error!(
-                "settings file {} can't be read, using defaults; copying it to {} failed: {err}",
+                "{what} file {} can't be read, using defaults; copying it to {} failed: {err}",
                 path.display(),
                 copy.display()
             );
@@ -3861,6 +3972,17 @@ pub(crate) enum BackupError {
     Broken(#[source] serde_json::Error),
 }
 
+/// What imported settings would have Tetra run that the user's own don't: only taken over once
+/// they were shown it and said so ([`Settings::offered_by`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Programs {
+    pub(crate) external_copy: Option<String>,
+    /// The external preview program, and what it is sent as the selection moves.
+    pub(crate) external_preview: Option<(String, String)>,
+    /// Programs for "Open with".
+    pub(crate) open_with: Vec<PathBuf>,
+}
+
 /// Marker in exported files so import only accepts Arke settings, not arbitrary JSON.
 const EXPORT_MARK: &str = "arke_settings_export";
 
@@ -3875,11 +3997,73 @@ impl Settings {
         out
     }
 
-    /// Applies imported settings while keeping this machine's own.
+    /// Applies imported settings while keeping this machine's own. What would run a program
+    /// stays as it is too: the file's are only taken over when the user says so, having seen
+    /// them ([`Self::offered_by`], `settings_panel/backup.rs`).
     pub(crate) fn imported(&self, mut from: Self) -> Self {
+        let offered = self.offered_by(&from);
+        from.open_with_extra.clone_from(&self.open_with_extra);
+        if offered.external_copy.is_some() {
+            from.external_copy.clone_from(&self.external_copy);
+        }
+        if offered.external_preview.is_some() {
+            from.external_preview.clone_from(&self.external_preview);
+            from.external_preview_switch
+                .clone_from(&self.external_preview_switch);
+        }
         from.redirection_guard_by_policy = self.redirection_guard_by_policy;
         from.taskbar_pins_id.clone_from(&self.taskbar_pins_id);
         from
+    }
+
+    /// What of `from`, imported settings, runs a program and isn't here.
+    pub(crate) fn offered_by(&self, from: &Self) -> Programs {
+        let preview = |s: &Self| {
+            (
+                s.external_preview.clone(),
+                s.external_preview_switch.clone(),
+            )
+        };
+        // Without a program nothing is run: turned off as any setting is.
+        let some = |line: &str| !line.trim().is_empty();
+        Programs {
+            external_copy: Some(from.external_copy.clone())
+                .filter(|theirs| some(theirs) && *theirs != self.external_copy),
+            external_preview: Some(preview(from))
+                .filter(|theirs| some(&theirs.0) && *theirs != preview(self)),
+            open_with: (from.open_with_extra.iter())
+                .filter(|theirs| !self.open_with_extra.contains(theirs))
+                .cloned()
+                .collect(),
+        }
+    }
+
+    /// Takes over what an imported file offered, once the user said so.
+    pub(crate) fn take_programs(&mut self, offered: Programs) {
+        if let Some(line) = offered.external_copy {
+            self.external_copy = line;
+        }
+        if let Some((line, switch)) = offered.external_preview {
+            self.external_preview = line;
+            self.external_preview_switch = switch;
+        }
+        for program in offered.open_with {
+            if !self.open_with_extra.contains(&program) {
+                self.open_with_extra.push(program);
+            }
+        }
+    }
+
+    /// Undoes an import: the settings as they were `before` it, what runs programs too.
+    pub(crate) fn before_import(&self, before: Self) -> Self {
+        let own = before.clone();
+        Self {
+            external_copy: own.external_copy,
+            external_preview: own.external_preview,
+            external_preview_switch: own.external_preview_switch,
+            open_with_extra: own.open_with_extra,
+            ..self.imported(before)
+        }
     }
 }
 
@@ -4886,6 +5070,37 @@ mod tests {
             Err(BackupError::NotJson(_))
         ));
         assert!(matches!(parse_export(b"[1, 2]"), Err(BackupError::NotArke)));
+    }
+
+    /// What an imported file would run is named in full before any of it is taken over: not what
+    /// is here already, and turning a program off is not offered.
+    #[test]
+    fn an_import_offers_what_runs_programs() {
+        let theirs = Settings {
+            external_copy: "copy.exe {sources}".into(),
+            external_preview: "look.exe {file}".into(),
+            external_preview_switch: "Go|{file}".into(),
+            open_with_extra: vec!["a.exe".into(), "b.exe".into()],
+            ..Settings::default()
+        };
+        let mine = Settings {
+            external_copy: "copy.exe {sources}".into(),
+            open_with_extra: vec!["a.exe".into()],
+            ..Settings::default()
+        };
+        let offered = mine.offered_by(&theirs);
+        let expected = Programs {
+            external_preview: Some(("look.exe {file}".into(), "Go|{file}".into())),
+            open_with: vec!["b.exe".into()],
+            ..Programs::default()
+        };
+        assert_eq!(offered, expected);
+        let mut applied = mine.imported(theirs.clone());
+        assert_eq!(applied, mine, "nothing of theirs is run");
+        applied.take_programs(offered);
+        assert_eq!(applied.offered_by(&theirs), Programs::default());
+        assert_eq!(applied.before_import(mine.clone()), mine);
+        assert_eq!(mine.offered_by(&Settings::default()), Programs::default());
     }
 
     /// Pinning fills the tiles first, then the list. Unpinning works from either. Entries can move

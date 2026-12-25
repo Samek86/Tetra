@@ -1468,6 +1468,30 @@ backup.undone:
   fr: Paramètres d'avant l'importation restaurés
   ko: 가져오기 전의 설정을 복원했습니다
   th: กู้คืนการตั้งค่าก่อนการนำเข้าแล้ว
+backup.programs_title:
+  en: This file would run these programs. They were not taken over.
+  zh-TW: 這個檔案會執行以下程式，尚未套用。
+  zh-CN: 这个文件会运行以下程序，尚未应用。
+  de: Diese Datei würde diese Programme ausführen. Sie wurden nicht übernommen.
+  es: Este archivo ejecutaría estos programas. No se han aplicado.
+  pt-BR: Este arquivo executaria estes programas. Eles não foram aplicados.
+  ja: このファイルは次のプログラムを実行します。まだ取り込まれていません。
+  ru: Этот файл запускал бы эти программы. Они не были применены.
+  fr: Ce fichier lancerait ces programmes. Ils n'ont pas été repris.
+  ko: 이 파일은 다음 프로그램을 실행합니다. 아직 가져오지 않았습니다.
+  th: ไฟล์นี้จะเรียกใช้โปรแกรมเหล่านี้ ยังไม่ได้นำเข้ามา
+backup.programs_add:
+  en: Add these programs
+  zh-TW: 加入這些程式
+  zh-CN: 添加这些程序
+  de: Diese Programme übernehmen
+  es: Añadir estos programas
+  pt-BR: Adicionar estes programas
+  ja: これらのプログラムを追加
+  ru: Добавить эти программы
+  fr: Ajouter ces programmes
+  ko: 이 프로그램들 추가
+  th: เพิ่มโปรแกรมเหล่านี้
 backup.no_folder:
   en: Couldn't find the Downloads folder
   zh-TW: 找不到「下載」資料夾
@@ -1660,18 +1684,6 @@ settings.new_tab_home:
   fr: Nouvel onglet avec Accueil
   ko: 홈으로 새 탭 열기
   th: แท็บใหม่ที่หน้าแรก
-settings.new_tab_here:
-  en: New tab here
-  zh-TW: 在目前的資料夾開新分頁
-  zh-CN: 在当前文件夹打开新标签页
-  de: Neue Registerkarte hier
-  es: Nueva pestaña aquí
-  pt-BR: Nova guia aqui
-  ja: ここで新しいタブ
-  ru: Новая вкладка здесь
-  fr: Nouvel onglet ici
-  ko: 여기서 새 탭 열기
-  th: แท็บใหม่ที่นี่
 settings.last_tab:
   en: When the last tab is closed
   zh-TW: 關閉最後一個分頁時

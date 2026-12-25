@@ -20,7 +20,7 @@ use arke_core::frecency::{Frecency, FrecencySnapshot, Visit};
 use gpui::{App, AppContext, Context, Entity, Global, Subscription};
 use serde::{Deserialize, Serialize};
 
-use crate::settings::SettingsStore;
+use crate::settings::{KeptJson, SettingsStore};
 
 /// Written into the file so a later format can tell old files apart.
 const FILE_VERSION: u32 = 1;
@@ -71,12 +71,6 @@ struct StoredVisit {
     last: u64,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-struct StoredFile {
-    version: u32,
-    items: Vec<StoredVisit>,
-}
-
 /// Unix seconds now.
 fn now() -> u64 {
     SystemTime::now()
@@ -84,7 +78,7 @@ fn now() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
-fn to_file(frecency: &Frecency) -> StoredFile {
+fn to_file(frecency: &Frecency, kept: &KeptJson) -> serde_json::Value {
     let mut items: Vec<StoredVisit> = frecency
         .visits()
         .map(|v| StoredVisit {
@@ -96,13 +90,14 @@ fn to_file(frecency: &Frecency) -> StoredFile {
         .collect();
     // Stable output (a hash map underneath), newest first, for anyone reading the file.
     items.sort_by(|a, b| b.last.cmp(&a.last).then_with(|| a.path.cmp(&b.path)));
-    StoredFile {
-        version: FILE_VERSION,
-        items,
-    }
+    let items = items
+        .iter()
+        .filter_map(|item| serde_json::to_value(item).ok())
+        .collect();
+    kept.file(FILE_VERSION, "items", items)
 }
 
-fn parse(bytes: &[u8], path: &Path, now: u64) -> Result<Frecency, HistoryError> {
+fn parse(bytes: &[u8], path: &Path, now: u64) -> Result<(Frecency, KeptJson), HistoryError> {
     // Editors may add a byte order mark when saving UTF-8; serde_json rejects it.
     let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
     let value: serde_json::Value =
@@ -110,31 +105,47 @@ fn parse(bytes: &[u8], path: &Path, now: u64) -> Result<Frecency, HistoryError> 
             path: path.to_path_buf(),
             source,
         })?;
-    // One bad item doesn't lose the rest.
-    let visits = value
-        .get("items")
-        .and_then(serde_json::Value::as_array)
-        .map_or_default(|items| {
-            items
-                .iter()
-                .filter_map(|v| serde_json::from_value::<StoredVisit>(v.clone()).ok())
-                .map(|v| Visit {
-                    path: v.path,
-                    is_dir: v.folder,
-                    weight: v.weight,
-                    last: v.last,
-                })
-                .collect::<Vec<_>>()
+    if !value.is_object() {
+        return Err(HistoryError::Parse {
+            path: path.to_path_buf(),
+            source: <serde_json::Error as serde::de::Error>::custom("not an object"),
         });
-    Ok(Frecency::from_visits(visits, now))
+    }
+    // One bad item doesn't lose the rest, and is kept as it was for writing back.
+    let (entries, mut kept) = KeptJson::split(value, "items");
+    let mut visits = Vec::new();
+    for entry in entries {
+        match serde_json::from_value::<StoredVisit>(entry.clone()) {
+            Ok(v) => visits.push(Visit {
+                path: v.path,
+                is_dir: v.folder,
+                weight: v.weight,
+                last: v.last,
+            }),
+            Err(_) => kept.skip(&entry),
+        }
+    }
+    Ok((Frecency::from_visits(visits, now), kept))
 }
 
-/// Reads the file; a missing file is an empty history (first run).
-fn load(path: &Path) -> Result<Frecency, HistoryError> {
-    match std::fs::read(path) {
-        Ok(bytes) => parse(&bytes, path, now()),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Frecency::default()),
-        Err(source) => Err(HistoryError::Read {
+/// Reads the file; a missing file is an empty history (first run). A file that is there but
+/// can't be read is copied aside first ([`crate::settings::keep_unreadable_file`]) and counts
+/// as empty; when no copy could be made this is an error, and the caller must not save over
+/// the file.
+fn load(path: &Path) -> Result<(Frecency, KeptJson), HistoryError> {
+    let unreadable = |err: HistoryError| {
+        if crate::settings::keep_unreadable_file(path, "search history") {
+            Ok((Frecency::default(), KeptJson::default()))
+        } else {
+            Err(err)
+        }
+    };
+    match crate::settings::read_retry(path) {
+        Ok(bytes) => parse(&bytes, path, now()).or_else(unreadable),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            Ok((Frecency::default(), KeptJson::default()))
+        }
+        Err(source) => unreadable(HistoryError::Read {
             path: path.to_path_buf(),
             source,
         }),
@@ -142,7 +153,7 @@ fn load(path: &Path) -> Result<Frecency, HistoryError> {
 }
 
 /// Writes through a temporary file and a rename, so a crash halfway never leaves a broken file.
-fn save(path: &Path, file: &StoredFile) -> Result<(), HistoryError> {
+fn save(path: &Path, file: &serde_json::Value) -> Result<(), HistoryError> {
     let write_err = |source| HistoryError::Write {
         path: path.to_path_buf(),
         source,
@@ -175,10 +186,12 @@ pub(crate) struct SearchHistory {
     loaded: bool,
     /// Bumped by [`Self::clear`]: a clear before the file arrived drops what it holds.
     resets: u64,
+    /// What the file held that this version doesn't understand, written back as it was.
+    kept: KeptJson,
     path: Option<PathBuf>,
     /// The writing thread; each file comes with what to tell once it is written (quitting waits
     /// for that).
-    writer: Option<flume::Sender<(StoredFile, Option<flume::Sender<()>>)>>,
+    writer: Option<flume::Sender<(serde_json::Value, Option<flume::Sender<()>>)>>,
     /// Changed since it was last handed to the writer.
     unsaved: bool,
     _quit: Option<Subscription>,
@@ -222,6 +235,7 @@ impl SearchHistory {
             snapshot: Arc::default(),
             loaded: path.is_none(),
             resets: 0,
+            kept: KeptJson::default(),
             path: path.clone(),
             writer: None,
             unsaved: false,
@@ -233,27 +247,33 @@ impl SearchHistory {
         let Some(path) = path else {
             return store;
         };
-        let (tx, rx) = flume::bounded::<Frecency>(1);
+        let (tx, rx) = flume::bounded::<(Frecency, KeptJson, bool)>(1);
         let spawned = std::thread::Builder::new()
             .name("search-history-load".into())
             .spawn(move || {
-                let history = load(&path).unwrap_or_else(|err| {
-                    // The broken file stays for the user to look at; the next save replaces it.
-                    log::warn!("{err}");
-                    Frecency::default()
-                });
-                let _ = tx.send(history);
+                // An error means the file couldn't be read and no copy could be kept: it
+                // must not be saved over this run.
+                let loaded = load(&path).map_or_else(
+                    |err| {
+                        log::warn!("{err}");
+                        (Frecency::default(), KeptJson::default(), false)
+                    },
+                    |(history, kept)| (history, kept, true),
+                );
+                let _ = tx.send(loaded);
             });
         if spawned.is_err() {
             store.update(cx, |store, cx| {
-                store.finish_loading(Frecency::default(), cx);
+                store.finish_loading(Frecency::default(), KeptJson::default(), false, cx);
             });
             return store;
         }
         let weak = store.downgrade();
         cx.spawn(async move |cx| {
-            let history = rx.recv_async().await.unwrap_or_default();
-            let _ = weak.update(cx, |store, cx| store.finish_loading(history, cx));
+            let (history, kept, keep_saving) = rx.recv_async().await.unwrap_or_default();
+            let _ = weak.update(cx, |store, cx| {
+                store.finish_loading(history, kept, keep_saving, cx)
+            });
         })
         .detach();
         store
@@ -277,11 +297,23 @@ impl SearchHistory {
     }
 
     /// Visits made while the file was being read are added to what it holds.
-    fn finish_loading(&mut self, mut loaded: Frecency, cx: &mut Context<Self>) {
+    fn finish_loading(
+        &mut self,
+        mut loaded: Frecency,
+        kept: KeptJson,
+        keep_saving: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if !keep_saving {
+            self.path = None;
+        }
+        self.kept = kept;
         if self.resets == 0 {
             loaded.absorb(&self.frecency, now());
             self.frecency = loaded;
             self.refresh_snapshot();
+        } else {
+            self.kept.clear_entries();
         }
         self.loaded = true;
         cx.notify();
@@ -308,6 +340,7 @@ impl SearchHistory {
     /// Forgets everything ("Clear history"): written at once, as any choice the user makes.
     pub(crate) fn clear(&mut self, cx: &mut Context<Self>) {
         self.frecency.clear();
+        self.kept.clear_entries();
         self.resets += 1;
         self.refresh_snapshot();
         self.unsaved = true;
@@ -350,9 +383,9 @@ impl SearchHistory {
         if !self.loaded || !self.unsaved {
             return false;
         }
-        let file = to_file(&self.frecency);
+        let file = to_file(&self.frecency, &self.kept);
         let writer = self.writer.get_or_insert_with(|| {
-            let (tx, rx) = flume::unbounded::<(StoredFile, Option<flume::Sender<()>>)>();
+            let (tx, rx) = flume::unbounded::<(serde_json::Value, Option<flume::Sender<()>>)>();
             // One thread writes in order, so an older snapshot never lands after a newer one.
             crate::explorer::spawn_thread("search-history-save", move || {
                 while let Ok(mut next) = rx.recv() {
@@ -362,8 +395,13 @@ impl SearchHistory {
                         next = newer;
                     }
                     waiting.extend(next.1.take());
-                    if let Err(err) = save(&path, &next.0) {
-                        log::warn!("{err}");
+                    // A brief lock or a drive still coming back shouldn't lose the change.
+                    for attempt in 0..3 {
+                        match save(&path, &next.0) {
+                            Ok(()) => break,
+                            Err(err) if attempt == 2 => log::warn!("{err}"),
+                            Err(_) => std::thread::sleep(std::time::Duration::from_secs(1)),
+                        }
                     }
                     for tx in waiting {
                         let _ = tx.send(());
@@ -391,14 +429,15 @@ mod tests {
         let t = now();
         f.record(Path::new(r"C:\Users\me\report.docx"), false, t);
         f.record(Path::new(r"C:\Users\me\Projects"), true, t);
-        let json = serde_json::to_vec(&to_file(&f)).unwrap_or_default();
-        let back = parse(&json, Path::new("h.json"), t).unwrap_or_default();
+        let json = serde_json::to_vec(&to_file(&f, &KeptJson::default())).unwrap_or_default();
+        let (back, _) = parse(&json, Path::new("h.json"), t).unwrap_or_default();
         assert_eq!(back.len(), 2);
         assert!(back.value(Path::new(r"C:\Users\me\Projects"), t) > 0.99);
 
         let mixed = br#"{"version":1,"items":[{"path":"C:\\a","weight":1.0,"last":4102444800},{"path":7}]}"#;
-        let back = parse(mixed, Path::new("h.json"), 4_102_444_800).unwrap_or_default();
+        let (back, kept) = parse(mixed, Path::new("h.json"), 4_102_444_800).unwrap_or_default();
         assert_eq!(back.len(), 1);
+        assert!(!kept.is_empty(), "the unreadable item is kept");
         assert!(parse(b"not json", Path::new("h.json"), t).is_err());
     }
 

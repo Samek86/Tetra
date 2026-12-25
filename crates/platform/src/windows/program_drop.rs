@@ -20,7 +20,7 @@ use arke_core::wide;
 pub fn run_with_files(program: &Path, files: &[PathBuf]) -> Result<(), PlatformError> {
     debug_assert!(!arke_core::fs::is_ui_thread());
     let file = wide(program.as_os_str());
-    let params = wide(arguments(files));
+    let params = wide(crate::terminal::argument(program, arguments(files)));
     let dir = program.parent().map(|p| wide(p.as_os_str()));
     // SAFETY: initializes STA on this background thread; ShellExecuteEx needs COM.
     let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };

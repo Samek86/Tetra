@@ -241,7 +241,7 @@ pub(super) fn section(
                     .iter()
                     .map(|k| commands::display(k, cx))
                     .collect();
-                format!("{} {}", c.label(), keys.join(" "))
+                format!("{} {}", c.label(cx), keys.join(" "))
             })
             .collect();
         arke_core::filter::rank_paths(&texts, &query)
@@ -341,7 +341,7 @@ fn command_row(
     let note = mine
         .and_then(|r| r.conflict.as_ref())
         .map(|(chord, other)| {
-            let other = commands::find(other).map_or_default(Command::label);
+            let other = commands::find(other).map_or_default(|c| c.label(cx));
             t!(
                 "shortcuts.taken",
                 key = commands::display(chord, cx),
@@ -379,7 +379,7 @@ fn command_row(
         } else {
             shown.join(", ")
         };
-        format!("{}, {keys}", command.label())
+        format!("{}, {keys}", command.label(cx))
     };
 
     // Keys as filled labels, the button around them a ghost: no outlines at rest, only while
@@ -463,7 +463,7 @@ fn command_row(
     let group = SharedString::from(format!("shortcut-row-{id}"));
     let reset = (changed && mine.is_none()).then(|| {
         let row_focus = focus.this.clone();
-        let label = t!("settings.reset_row", name = command.label()).into_owned();
+        let label = t!("settings.reset_row", name = command.label(cx)).into_owned();
         let button = crate::components::IconButton::new(
             ("shortcut-reset", ix),
             Icon::Restore,
@@ -502,7 +502,7 @@ fn command_row(
     // same way, with the pointer or the keyboard on the row.
     let clear = (!keys.is_empty() && mine.is_none()).then(|| {
         let row_focus = focus.this.clone();
-        let label = t!("shortcuts.clear", name = command.label()).into_owned();
+        let label = t!("shortcuts.clear", name = command.label(cx)).into_owned();
         let button =
             crate::components::IconButton::new(("shortcut-clear", ix), Icon::Close, label.clone())
                 .size(crate::components::IconButtonSize::Small)
@@ -607,7 +607,7 @@ fn command_row(
                 .flex()
                 .flex_col()
                 .gap(theme::s_2())
-                .child(div().child(command.label()))
+                .child(div().child(command.label(cx)))
                 .children(note.map(|note| {
                     div()
                         .text_size(theme::fs_12())

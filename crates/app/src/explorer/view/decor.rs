@@ -175,6 +175,31 @@ impl Explorer {
         }
     }
 
+    /// How many state badges `entry` of the folder shown has after its name (the cloud or lock
+    /// badge, and the version-control one), `in_cloud` when the folder is in a sync root.
+    pub(super) fn states_of(&self, entry: &Entry, in_cloud: bool) -> usize {
+        // In a sync root every item has a cloud state; outside one only a placeholder does
+        // (`Entry::cloud_status`), and a locked archive item has the lock instead.
+        let clouded = in_cloud || entry.is_cloud_placeholder() || self.is_locked(&entry.name);
+        let vcs = self.vcs.snapshot();
+        usize::from(clouded) + usize::from(!vcs.is_empty() && vcs.contains_key(&entry.name))
+    }
+
+    /// What [`Self::states_of`] (and the compare label) an item comes from, besides the listing
+    /// and whether the folder is in a sync root: another value once an item may have more of
+    /// them, or fewer. The state maps are replaced whole when read again, so their identity is
+    /// the stamp.
+    pub(super) fn states_stamp(&self, in_cloud: bool) -> (usize, u64, usize, bool) {
+        (
+            Arc::as_ptr(&self.vcs.snapshot()) as usize,
+            self.facts_revision(),
+            self.compare
+                .as_ref()
+                .map_or(0, |compare| Arc::as_ptr(compare) as usize),
+            in_cloud,
+        )
+    }
+
     /// What the search hits `hits`, named by their path below `root`, are decorated by.
     pub(super) fn hit_marks(
         &mut self,

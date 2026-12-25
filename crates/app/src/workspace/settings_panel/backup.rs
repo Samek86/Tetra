@@ -24,7 +24,7 @@ use super::rows::{readable, row_desc};
 use super::{Browse, SettingsEvent, SettingsPanel};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
-use crate::settings::{BackupError, Settings, SettingsStore};
+use crate::settings::{BackupError, Programs, Settings, SettingsStore};
 use crate::shell::{KnownFolder, PlaceKind};
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
@@ -33,10 +33,12 @@ use crate::workspace::Workspace;
 /// What the last backup action did, shown in the card.
 pub(super) enum BackupNote {
     Exported(PathBuf),
-    /// Imported file name and the settings from before the import, for undo.
+    /// Imported file name, the settings from before the import, for undo, and what the file
+    /// would have Tetra run that isn't here: only shown until the user adds it.
     Imported {
         name: String,
         before: Box<Settings>,
+        programs: Programs,
     },
     Undone,
     Failed(String),
@@ -163,12 +165,14 @@ pub(super) fn import_settings(
                 Ok(imported) => {
                     let store = SettingsStore::global(cx);
                     let before = store.read(cx).settings.clone();
+                    let programs = before.offered_by(&imported);
                     store.update(cx, |s, cx| {
                         s.update(|st| *st = st.imported(imported), cx);
                     });
                     BackupNote::Imported {
                         name,
                         before: Box::new(before),
+                        programs,
                     }
                 }
                 Err(e) => BackupNote::Failed(
@@ -190,9 +194,21 @@ impl SettingsPanel {
             return;
         };
         SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(|st| *st = st.imported(*before), cx);
+            s.update(|st| *st = st.before_import(*before), cx);
         });
         self.set_backup_note(BackupNote::Undone, cx);
+    }
+
+    /// "Add these programs": what the imported file runs joins the user's own.
+    fn add_imported_programs(&mut self, cx: &mut Context<Self>) {
+        let Some(BackupNote::Imported { programs, .. }) = &mut self.backup else {
+            return;
+        };
+        let programs = std::mem::take(programs);
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(|st| st.take_programs(programs), cx);
+        });
+        cx.notify();
     }
 
     fn set_backup_note(&mut self, note: BackupNote, cx: &mut Context<Self>) {
@@ -283,6 +299,70 @@ pub(super) fn backup_body(
                 ),
         )
         .children(note.map(|note| note_line(note, cx)))
+        .children(match note {
+            Some(BackupNote::Imported { programs, .. }) if *programs != Programs::default() => {
+                Some(offered_programs(programs, cx))
+            }
+            _ => None,
+        })
+        .into_any_element()
+}
+
+/// What an imported file would have Tetra run, each with its setting's name and all of its
+/// command line.
+fn program_rows(programs: &Programs) -> Vec<(String, String)> {
+    let mut rows: Vec<(String, String)> = Vec::new();
+    let mut add = |setting: Cow<'static, str>, line: &str| {
+        if !line.trim().is_empty() {
+            rows.push((setting.into_owned(), line.to_owned()));
+        }
+    };
+    if let Some(line) = &programs.external_copy {
+        add(t!("settings.external_copy"), line);
+    }
+    if let Some((line, switch)) = &programs.external_preview {
+        add(t!("settings.external_preview"), line);
+        add(t!("settings.external_preview_switch"), switch);
+    }
+    for program in &programs.open_with {
+        let name = program.file_stem().unwrap_or_default().to_string_lossy();
+        add(
+            t!("menu.open_with", name = name),
+            &program.to_string_lossy(),
+        );
+    }
+    rows
+}
+
+/// What an imported file would have Tetra run, and "Add these programs".
+fn offered_programs(programs: &Programs, cx: &mut Context<SettingsPanel>) -> AnyElement {
+    div()
+        .id("backup-programs")
+        .flex()
+        .flex_col()
+        .gap(theme::s_8())
+        .p(theme::s_12())
+        .rounded(theme::r_8())
+        .bg(theme::wash())
+        .child(
+            div()
+                .text_size(theme::fs_12())
+                .child(t!("backup.programs_title").into_owned()),
+        )
+        .children(program_rows(programs).into_iter().map(|(name, line)| {
+            div()
+                .flex()
+                .flex_col()
+                .gap(theme::s_2())
+                .child(readable(name))
+                .child(row_desc(line.into()))
+        }))
+        .child(div().flex().justify_end().child(button(
+            "backup-add-programs",
+            t!("backup.programs_add"),
+            false,
+            cx.listener(|this, _: &ClickEvent, _, cx| this.add_imported_programs(cx)),
+        )))
         .into_any_element()
 }
 
