@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::shell::{FileOp, OpOutcome, Undo};
-use gpui::{App, AppContext, Context, Entity, Global, Task};
+use gpui::{App, AppContext, Context, Entity, Global, Subscription, Task};
 
 pub(crate) use model::{COLOR_NAMES, Chip, Snap, tint_of};
 
@@ -29,57 +29,109 @@ pub(crate) struct TagStore {
     catalog: Catalog,
     snap: Arc<Snap>,
     path: Option<PathBuf>,
-    /// Set once the user changes something, so a late load does not throw that away.
+    /// The file has been read (always true without a file). Nothing is saved before then:
+    /// that would overwrite every tag with only what this start has changed.
+    loaded: bool,
+    /// Set once the user changes something, so a late load is laid under it, not dropped.
     edited: bool,
+    /// Changed since the last save that landed; quitting writes it first.
+    dirty: bool,
+    /// Bumped by every change, so a save that lands late doesn't clear a newer change.
+    generation: u64,
     save_task: Option<Task<()>>,
+    _quit: Option<Subscription>,
+}
+
+/// Writes the catalog whole or not at all, trying again through a brief lock. Background
+/// threads only; it waits between tries.
+fn write_tags(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let tmp = path.with_extension("json.tmp");
+    let mut last = None;
+    for attempt in 0..3 {
+        match arke_core::fs::replace_file(path, &tmp, bytes.to_vec()) {
+            Ok(()) => return Ok(()),
+            Err(err) => last = Some(err),
+        }
+        if attempt < 2 {
+            std::thread::sleep(Duration::from_secs(1));
+        }
+    }
+    Err(last.expect("a failed write"))
 }
 
 impl TagStore {
     /// Create the catalog and read the file in the background. `path` is `None` to keep it in
     /// memory only (tests, benchmarks).
     pub(crate) fn init(path: Option<PathBuf>, cx: &mut App) -> Entity<Self> {
-        let store = cx.new(|_| Self {
+        let store = cx.new(|cx| Self {
             catalog: Catalog::default(),
             snap: Arc::new(Snap::default()),
+            loaded: path.is_none(),
             path: path.clone(),
             edited: false,
+            dirty: false,
+            generation: 0,
             save_task: None,
+            _quit: path
+                .is_some()
+                .then(|| cx.on_app_quit(Self::save_before_quit)),
         });
         cx.set_global(GlobalTags(store.clone()));
         let Some(path) = path else {
             return store;
         };
-        let (tx, rx) = flume::bounded::<Option<(Catalog, bool)>>(1);
+        // (catalog, wants saving, may save over the file)
+        let (tx, rx) = flume::bounded::<(Catalog, bool, bool)>(1);
         let locale = crate::platform::sys::ui_locale();
         let spawned = std::thread::Builder::new()
             .name("tags-load".into())
             .spawn(move || {
-                let loaded = if path.is_file() {
-                    std::fs::read_to_string(&path)
+                let loaded = match crate::settings::read_retry(&path) {
+                    Ok(bytes) => String::from_utf8(bytes)
                         .ok()
                         .and_then(|text| Catalog::load(&text))
                         .map(|mut catalog| {
                             // A tags.json from before starter tags existed has none.
                             let seeded = catalog.seed_starters_if_needed(&locale);
-                            (catalog, seeded)
-                        })
-                } else {
-                    Some((Catalog::starter(&locale), true))
+                            (catalog, seeded, true)
+                        }),
+                    Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                        Some((Catalog::starter(&locale), true, true))
+                    }
+                    Err(_) => None,
                 };
+                // A file that is there but can't be read is copied aside before anything
+                // saves over it; when no copy could be made, nothing saves over it this run.
+                let loaded = loaded.unwrap_or_else(|| {
+                    if crate::settings::keep_unreadable_file(&path, "tags") {
+                        (Catalog::starter(&locale), true, true)
+                    } else {
+                        (Catalog::starter(&locale), false, false)
+                    }
+                });
                 let _ = tx.send(loaded);
             });
         if spawned.is_err() {
+            store.update(cx, |store, cx| {
+                store.finish_loading(Catalog::default(), false, false, cx);
+            });
             return store;
         }
-        if let Ok(Some((catalog, seed))) = rx.recv_timeout(Duration::from_millis(60)) {
-            store.update(cx, |store, cx| store.finish_loading(catalog, seed, cx));
+        if let Ok((catalog, seed, keep_saving)) = rx.recv_timeout(Duration::from_millis(60)) {
+            store.update(cx, |store, cx| {
+                store.finish_loading(catalog, seed, keep_saving, cx);
+            });
             return store;
         }
         let weak = store.downgrade();
         cx.spawn(async move |cx| {
-            let loaded = rx.recv_async().await.ok().flatten();
-            if let Some((catalog, seed)) = loaded {
-                let _ = weak.update(cx, |store, cx| store.finish_loading(catalog, seed, cx));
+            if let Ok((catalog, seed, keep_saving)) = rx.recv_async().await {
+                let _ = weak.update(cx, |store, cx| {
+                    store.finish_loading(catalog, seed, keep_saving, cx);
+                });
             }
         })
         .detach();
@@ -94,16 +146,29 @@ impl TagStore {
         }
     }
 
-    fn finish_loading(&mut self, catalog: Catalog, seed: bool, cx: &mut Context<Self>) {
+    fn finish_loading(
+        &mut self,
+        mut catalog: Catalog,
+        seed: bool,
+        keep_saving: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if !keep_saving {
+            self.path = None;
+        }
         if self.edited {
-            return;
+            catalog.absorb_early(std::mem::take(&mut self.catalog));
         }
         self.catalog = catalog;
+        self.loaded = true;
         self.snap = Arc::new(self.catalog.snapshot());
         cx.notify();
         crate::workspace::redraw_explorers(cx);
         if seed {
             self.edited = true;
+            self.dirty = true;
+        }
+        if self.dirty {
             self.schedule_save(cx);
         }
     }
@@ -113,6 +178,8 @@ impl TagStore {
             return false;
         }
         self.edited = true;
+        self.dirty = true;
+        self.generation += 1;
         self.snap = Arc::new(self.catalog.snapshot());
         self.schedule_save(cx);
         cx.notify();
@@ -120,7 +187,7 @@ impl TagStore {
     }
 
     fn schedule_save(&mut self, cx: &mut Context<Self>) {
-        if self.path.is_none() {
+        if self.path.is_none() || !self.loaded || !self.dirty {
             return;
         }
         self.save_task = Some(cx.spawn(async move |this, cx| {
@@ -129,23 +196,52 @@ impl TagStore {
                 store
                     .path
                     .clone()
-                    .map(|path| (path, store.catalog.to_bytes()))
+                    .map(|path| (path, store.catalog.to_bytes(), store.generation))
             });
-            let Ok(Some((path, bytes))) = ready else {
+            let Ok(Some((path, bytes, generation))) = ready else {
                 return;
             };
-            cx.background_executor()
-                .spawn(async move {
-                    if let Some(dir) = path.parent() {
-                        let _ = std::fs::create_dir_all(dir);
-                    }
-                    let tmp = path.with_extension("json.tmp");
-                    if let Err(err) = arke_core::fs::replace_file(&path, &tmp, bytes) {
-                        log::warn!("tags.json: {err}");
-                    }
-                })
+            let written = cx
+                .background_executor()
+                .spawn(async move { write_tags(&path, &bytes) })
                 .await;
+            match written {
+                Ok(()) => {
+                    let _ = this.update(cx, |store, _| {
+                        if store.generation == generation {
+                            store.dirty = false;
+                        }
+                    });
+                }
+                // Still dirty: the next change, and quitting, try again.
+                Err(err) => log::warn!("tags.json: {err}"),
+            }
         }));
+    }
+
+    /// Quitting: a change still inside its save delay, or one whose save failed, is written
+    /// before the process ends.
+    fn save_before_quit(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) -> impl std::future::Future<Output = ()> + use<> {
+        let ready = if self.loaded && self.dirty {
+            self.path
+                .clone()
+                .map(|path| (path, self.catalog.to_bytes()))
+        } else {
+            None
+        };
+        let background = cx.background_executor().clone();
+        async move {
+            if let Some((path, bytes)) = ready
+                && let Err(err) = background
+                    .spawn(async move { write_tags(&path, &bytes) })
+                    .await
+            {
+                log::warn!("tags.json: {err}");
+            }
+        }
     }
 
     pub(crate) fn snapshot(&self) -> Arc<Snap> {

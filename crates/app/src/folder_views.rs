@@ -32,7 +32,7 @@ use serde::{Deserialize, Serialize};
 use crate::explorer::groups::Grouping;
 use crate::explorer::{IconSize, ViewMode};
 use crate::prefs::FolderColumns;
-use crate::settings::{FolderOrder, SortBy};
+use crate::settings::{FolderOrder, KeptJson, SortBy};
 
 /// How many folders are remembered; the least recently used one is forgotten first.
 pub(crate) const MAX_FOLDERS: usize = 1000;
@@ -312,13 +312,6 @@ fn then_keys(primary: SortColumn, stored: &[StoredKey]) -> [Option<SortKey>; MAX
     out
 }
 
-/// The file: most recently used folder first.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
-struct StoredFile {
-    version: u32,
-    folders: Vec<StoredFolder>,
-}
-
 struct Slot {
     /// The path as last recorded, for the file
     path: PathBuf,
@@ -333,6 +326,8 @@ pub(crate) struct FolderViews {
     slots: HashMap<String, Slot>,
     clock: u64,
     cap: usize,
+    /// What the file held that this version doesn't understand, written back as it was.
+    kept: KeptJson,
 }
 
 impl Default for FolderViews {
@@ -348,6 +343,7 @@ impl FolderViews {
             slots: HashMap::new(),
             clock: 0,
             cap: cap.max(1),
+            kept: KeptJson::default(),
         }
     }
 
@@ -445,6 +441,7 @@ impl FolderViews {
 
     pub(crate) fn clear(&mut self) {
         self.slots.clear();
+        self.kept.clear_entries();
     }
 
     /// Folders from most to least recently used.
@@ -454,42 +451,43 @@ impl FolderViews {
         slots
     }
 
-    fn to_file(&self) -> StoredFile {
-        StoredFile {
-            version: FILE_VERSION,
-            folders: self
-                .by_recency()
-                .into_iter()
-                .map(|s| StoredFolder {
-                    path: s.path.clone(),
-                    view: s.view.view,
-                    icons: s.view.icons,
-                    sort_by: SortBy::from_column(s.view.column),
-                    descending: !s.view.ascending,
-                    then_by: s
-                        .view
-                        .then
-                        .iter()
-                        .flatten()
-                        .map(|k| StoredKey::from_key(*k))
-                        .collect(),
-                    group: s.view.picked.group.map(StoredGroup::from_grouping),
-                    folders: s.view.picked.folders,
-                    columns: s
-                        .view
-                        .picked
-                        .columns
-                        .as_ref()
-                        .map(StoredColumns::from_columns),
-                })
-                .collect(),
-        }
+    /// The file: most recently used folder first, then what was kept of it.
+    fn to_file(&self) -> serde_json::Value {
+        let folders: Vec<serde_json::Value> = self
+            .by_recency()
+            .into_iter()
+            .map(|s| StoredFolder {
+                path: s.path.clone(),
+                view: s.view.view,
+                icons: s.view.icons,
+                sort_by: SortBy::from_column(s.view.column),
+                descending: !s.view.ascending,
+                then_by: s
+                    .view
+                    .then
+                    .iter()
+                    .flatten()
+                    .map(|k| StoredKey::from_key(*k))
+                    .collect(),
+                group: s.view.picked.group.map(StoredGroup::from_grouping),
+                folders: s.view.picked.folders,
+                columns: s
+                    .view
+                    .picked
+                    .columns
+                    .as_ref()
+                    .map(StoredColumns::from_columns),
+            })
+            .filter_map(|folder| serde_json::to_value(folder).ok())
+            .collect();
+        self.kept.file(FILE_VERSION, "folders", folders)
     }
 
     /// Rebuild from the file's list (most recent first). A folder listed twice (the file was
     /// edited by hand) keeps its first, most recent, entry.
-    fn from_folders(folders: Vec<StoredFolder>, cap: usize) -> Self {
+    fn from_folders((folders, kept): (Vec<StoredFolder>, KeptJson), cap: usize) -> Self {
         let mut out = Self::with_cap(cap);
+        out.kept = kept;
         for folder in folders.into_iter().rev() {
             out.insert(
                 &folder.path,
@@ -519,8 +517,9 @@ impl FolderViews {
 }
 
 /// Parse the file. Entries that can't be read (an unknown view mode from a newer Arke, a mangled
-/// hand edit) are skipped one by one instead of losing every folder.
-fn parse(bytes: &[u8], path: &Path) -> Result<Vec<StoredFolder>, FolderViewsError> {
+/// hand edit) are kept as they were and written back, instead of losing every folder or
+/// throwing a later version's entries away.
+fn parse(bytes: &[u8], path: &Path) -> Result<(Vec<StoredFolder>, KeptJson), FolderViewsError> {
     // Notepad and PowerShell add a byte order mark when saving UTF-8; serde_json rejects it
     let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
     let value: serde_json::Value =
@@ -528,34 +527,49 @@ fn parse(bytes: &[u8], path: &Path) -> Result<Vec<StoredFolder>, FolderViewsErro
             path: path.to_path_buf(),
             source,
         })?;
-    let folders = value
-        .get("folders")
-        .and_then(serde_json::Value::as_array)
-        .map_or_default(|list| {
-            list.iter()
-                .filter_map(|v| serde_json::from_value(v.clone()).ok())
-                .collect()
+    if !value.is_object() {
+        return Err(FolderViewsError::Parse {
+            path: path.to_path_buf(),
+            source: <serde_json::Error as serde::de::Error>::custom("not an object"),
         });
-    Ok(folders)
+    }
+    let (entries, mut kept) = KeptJson::split(value, "folders");
+    let mut folders = Vec::new();
+    for entry in entries {
+        match serde_json::from_value::<StoredFolder>(entry.clone()) {
+            Ok(folder) => folders.push(folder),
+            Err(_) => kept.skip(&entry),
+        }
+    }
+    Ok((folders, kept))
 }
 
-/// Read the file; a missing file is simply an empty memory (first run).
+/// Read the file; a missing file is simply an empty memory (first run). A file that is there
+/// but can't be read is copied aside first
+/// ([`crate::settings::keep_unreadable_file`]) and counts as empty; when no copy could be
+/// made this is an error, and the caller must not save over the file.
 pub(crate) fn load(path: &Path) -> Result<FolderViews, FolderViewsError> {
-    let bytes = match std::fs::read(path) {
-        Ok(bytes) => bytes,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(FolderViews::default()),
-        Err(source) => {
-            return Err(FolderViewsError::Read {
-                path: path.to_path_buf(),
-                source,
-            });
+    let unreadable = |err: FolderViewsError| {
+        if crate::settings::keep_unreadable_file(path, "folder views") {
+            Ok(FolderViews::default())
+        } else {
+            Err(err)
         }
     };
-    Ok(FolderViews::from_folders(parse(&bytes, path)?, MAX_FOLDERS))
+    match crate::settings::read_retry(path) {
+        Ok(bytes) => parse(&bytes, path)
+            .map(|parsed| FolderViews::from_folders(parsed, MAX_FOLDERS))
+            .or_else(unreadable),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(FolderViews::default()),
+        Err(source) => unreadable(FolderViewsError::Read {
+            path: path.to_path_buf(),
+            source,
+        }),
+    }
 }
 
 /// Write through a temporary file and a rename, so a crash halfway never leaves a broken file.
-fn save(path: &Path, file: &StoredFile) -> Result<(), FolderViewsError> {
+fn save(path: &Path, file: &serde_json::Value) -> Result<(), FolderViewsError> {
     let write_err = |source| FolderViewsError::Write {
         path: path.to_path_buf(),
         source,
@@ -581,8 +595,10 @@ pub(crate) struct FolderViewStore {
     /// Bumped by [`Self::clear`], so tabs showing a remembered view go back to the defaults
     resets: u64,
     path: Option<PathBuf>,
+    /// Changed before the file arrived, or since the last save was handed over.
+    unsaved: bool,
     /// The save thread; started on the first save
-    writer: Option<flume::Sender<StoredFile>>,
+    writer: Option<flume::Sender<serde_json::Value>>,
     save_task: Option<Task<()>>,
 }
 
@@ -599,6 +615,7 @@ impl FolderViewStore {
             loaded: path.is_none(),
             resets: 0,
             path: path.clone(),
+            unsaved: false,
             writer: None,
             save_task: None,
         });
@@ -606,32 +623,36 @@ impl FolderViewStore {
         let Some(path) = path else {
             return store;
         };
-        let (tx, rx) = flume::bounded::<FolderViews>(1);
+        let (tx, rx) = flume::bounded::<(FolderViews, bool)>(1);
         let spawned = std::thread::Builder::new()
             .name("folder-views-load".into())
             .spawn(move || {
-                let views = load(&path).unwrap_or_else(|err| {
-                    // Keep the broken file for the user to look at; it is replaced on the next save
-                    log::warn!("{err}");
-                    FolderViews::default()
-                });
-                let _ = tx.send(views);
+                // An error means the file couldn't be read and no copy could be kept: it
+                // must not be saved over this run.
+                let loaded = load(&path).map_or_else(
+                    |err| {
+                        log::warn!("{err}");
+                        (FolderViews::default(), false)
+                    },
+                    |views| (views, true),
+                );
+                let _ = tx.send(loaded);
             });
         if spawned.is_err() {
             store.update(cx, |store, cx| {
-                store.finish_loading(FolderViews::default(), cx);
+                store.finish_loading(FolderViews::default(), false, cx);
             });
             return store;
         }
         // Only waiting on the background thread's answer here, never touching the file
-        if let Ok(views) = rx.recv_timeout(STARTUP_WAIT) {
-            store.update(cx, |store, cx| store.finish_loading(views, cx));
+        if let Ok((views, keep_saving)) = rx.recv_timeout(STARTUP_WAIT) {
+            store.update(cx, |store, cx| store.finish_loading(views, keep_saving, cx));
             return store;
         }
         let weak = store.downgrade();
         cx.spawn(async move |cx| {
-            let views = rx.recv_async().await.unwrap_or_default();
-            let _ = weak.update(cx, |store, cx| store.finish_loading(views, cx));
+            let (views, keep_saving) = rx.recv_async().await.unwrap_or_default();
+            let _ = weak.update(cx, |store, cx| store.finish_loading(views, keep_saving, cx));
         })
         .detach();
         store
@@ -647,12 +668,26 @@ impl FolderViewStore {
 
     /// The file arrived. Anything recorded in the meantime is newer and wins; a reset in the
     /// meantime means the user wanted none of the old ones.
-    fn finish_loading(&mut self, mut loaded: FolderViews, cx: &mut Context<Self>) {
+    fn finish_loading(
+        &mut self,
+        mut loaded: FolderViews,
+        keep_saving: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if !keep_saving {
+            self.path = None;
+        }
         if self.resets == 0 {
             loaded.merge_newer(&self.views);
             self.views = loaded;
+        } else {
+            self.views.kept = loaded.kept;
+            self.views.kept.clear_entries();
         }
         self.loaded = true;
+        if self.unsaved {
+            self.schedule_save(cx);
+        }
         cx.notify();
     }
 
@@ -700,6 +735,7 @@ impl FolderViewStore {
         if self.path.is_none() {
             return;
         }
+        self.unsaved = true;
         // A newer change replaces the save that hasn't happened yet
         self.save_task = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(SAVE_DELAY).await;
@@ -708,12 +744,17 @@ impl FolderViewStore {
     }
 
     fn send_to_writer(&mut self) {
+        // Not before the file was read: that would overwrite it with only what this start
+        // has recorded. `finish_loading` saves what is waiting.
+        if !self.loaded {
+            return;
+        }
         let Some(path) = self.path.clone() else {
             return;
         };
         let file = self.views.to_file();
         let writer = self.writer.get_or_insert_with(|| {
-            let (tx, rx) = flume::unbounded::<StoredFile>();
+            let (tx, rx) = flume::unbounded::<serde_json::Value>();
             // One thread writes everything in order, so an older snapshot can never land after a
             // newer one. It ends when the store (the sender) goes away.
             crate::explorer::spawn_thread("folder-views-save", move || {
@@ -722,8 +763,13 @@ impl FolderViewStore {
                     while let Ok(newer) = rx.try_recv() {
                         file = newer;
                     }
-                    if let Err(err) = save(&path, &file) {
-                        log::warn!("{err}");
+                    // A brief lock or a drive still coming back shouldn't lose the change.
+                    for attempt in 0..3 {
+                        match save(&path, &file) {
+                            Ok(()) => break,
+                            Err(err) if attempt == 2 => log::warn!("{err}"),
+                            Err(_) => std::thread::sleep(Duration::from_secs(1)),
+                        }
                     }
                 }
             });
@@ -732,6 +778,8 @@ impl FolderViewStore {
         if writer.send(file).is_err() {
             // The thread couldn't start; try again on the next save
             self.writer = None;
+        } else {
+            self.unsaved = false;
         }
     }
 }
@@ -935,7 +983,7 @@ mod tests {
             parse(b"{not json", path),
             Err(FolderViewsError::Parse { .. })
         ));
-        assert!(parse(b"{}", path).unwrap().is_empty());
+        assert!(parse(b"{}", path).unwrap().0.is_empty());
     }
 
     /// The icon size round-trips; old files without it and unknown sizes get large icons.
@@ -1002,8 +1050,8 @@ mod tests {
         assert_eq!(loaded.len(), 2);
         assert_eq!(loaded.peek(Path::new(r"C:\a")), Some(details));
         assert_eq!(
-            loaded.to_file().folders[0].path,
-            PathBuf::from(r"C:\A"),
+            loaded.to_file()["folders"][0]["path"].as_str().unwrap(),
+            r"C:\A",
             "most recent first"
         );
     }

@@ -75,8 +75,17 @@ impl Command {
         (self.make)()
     }
 
-    /// The name in the current language.
-    pub(crate) fn label(&self) -> String {
+    /// The name in the current language. Ctrl+T's is that of the "+" button, which does the
+    /// same: what it does is chosen in Settings.
+    pub(crate) fn label(&self, cx: &App) -> String {
+        if self.id == "go_to_folder" {
+            return crate::workspace::new_tab_label(cx);
+        }
+        self.plain_label()
+    }
+
+    /// [`Self::label`] whatever is set, for other programs.
+    pub(crate) fn plain_label(&self) -> String {
         t!(self.name).into_owned()
     }
 
@@ -707,7 +716,7 @@ pub(crate) fn key_now(id: &str, cx: &App) -> Option<String> {
 /// The key a command has now, or its name when it has none: for a sentence that names the key
 /// ("press %{key}"), so clearing the key doesn't leave a hole in it.
 pub(crate) fn key_or_label(id: &str, cx: &App) -> String {
-    key_now(id, cx).unwrap_or_else(|| find(id).map_or_else(String::new, Command::label))
+    key_now(id, cx).unwrap_or_else(|| find(id).map_or_else(String::new, |c| c.label(cx)))
 }
 
 /// [`key_now`] as a text that lives for good, for the rows of a menu (their shortcut column holds

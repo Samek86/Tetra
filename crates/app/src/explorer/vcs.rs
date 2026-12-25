@@ -20,6 +20,11 @@
 //!   disabled, a time limit and an output cap, so a huge or broken working copy can't stall
 //!   the pane. Git is also told not to run the repository's fsmonitor or hooks for a mere
 //!   status read.
+//! - The records must not lead to a server: a `.git` file (or `commondir`, a config include, an
+//!   alternates file) naming a UNC or device path would make merely opening the folder connect
+//!   to that server (SMB credentials and all) once `git` followed it, so such a working copy
+//!   gets no badges ([`git_records_ok`]). A path the records name is only gone to on this PC, or
+//!   on the share the working copy is on.
 //! - A folder's badge is the worst state inside it, so a modified file deep below still
 //!   shows on the folder here, as Tortoise does. Tracked items with nothing to report are
 //!   clean; ignored items get no badge, as in Explorer's overlays they would be noise.
@@ -225,9 +230,20 @@ fn detect(dir: &Path) -> Option<(VcsKind, PathBuf)> {
 /// Reads `dir`'s items' states. Empty when `dir` is in no working copy, or the system's
 /// command is missing or fails: no badges is the right answer then, not an error.
 fn scan(dir: &Path) -> States {
-    let Some((kind, _root)) = detect(dir) else {
+    let Some((kind, root)) = detect(dir) else {
         return States::default();
     };
+    let records_ok = match kind {
+        VcsKind::Git => git_records_ok(&root),
+        VcsKind::Svn => !link_leads_elsewhere(&root, &root.join(".svn")),
+    };
+    if !records_ok {
+        log::info!(
+            "no version-control badges for {}: its records lead to a server",
+            dir.display()
+        );
+        return States::default();
+    }
     let states = match kind {
         VcsKind::Git => git_states(dir),
         VcsKind::Svn => svn_states(dir),
@@ -238,6 +254,182 @@ fn scan(dir: &Path) -> States {
             .map(|(name, status)| (Arc::from(name), (kind, status)))
             .collect(),
     )
+}
+
+/// The volume `path` is on, for comparing: a drive (`c:`) or a share (`\\\\server\\share`),
+/// lowercased; empty for a device path or a relative one.
+fn volume_key(path: &Path) -> String {
+    use std::path::{Component, Prefix};
+    match path.components().next() {
+        Some(Component::Prefix(prefix)) => match prefix.kind() {
+            Prefix::Disk(drive) | Prefix::VerbatimDisk(drive) => {
+                format!("{}:", char::from(drive).to_ascii_lowercase())
+            }
+            Prefix::UNC(server, share) | Prefix::VerbatimUNC(server, share) => format!(
+                r"\\{}\\{}",
+                server.to_string_lossy().to_lowercase(),
+                share.to_string_lossy().to_lowercase()
+            ),
+            _ => String::new(),
+        },
+        _ => String::new(),
+    }
+}
+
+/// Where a record naming `named` (relative to `from`) leads, if it may be gone to from the
+/// working copy at `root`: on the same volume as `root`, or on a local drive. A server or a
+/// device path is refused: opening the folder must not connect anywhere.
+fn led(root: &Path, from: &Path, named: &str) -> Option<PathBuf> {
+    let to = arke_core::path::normalize(&from.join(named));
+    let volume = volume_key(&to);
+    if !volume.is_empty() && volume == volume_key(root) {
+        return Some(to);
+    }
+    use std::path::{Component, Prefix};
+    let drive = matches!(
+        to.components().next(),
+        Some(Component::Prefix(prefix))
+            if matches!(prefix.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_))
+    );
+    (drive && !arke_core::fs::is_network_path(&to)).then_some(to)
+}
+
+/// Whether `path` is a link (symlink or junction) whose target leads to a server from `root`.
+/// The target is read, never followed.
+fn link_leads_elsewhere(root: &Path, path: &Path) -> bool {
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return false;
+    };
+    if !meta.file_type().is_symlink() {
+        return false;
+    }
+    match std::fs::read_link(path) {
+        Ok(target) => led(
+            root,
+            path.parent().unwrap_or(root),
+            &target.to_string_lossy(),
+        )
+        .is_none(),
+        Err(_) => true,
+    }
+}
+
+/// The first `cap` bytes of `path` as text; `None` when it can't be read.
+fn read_capped(path: &Path, cap: u64) -> Option<String> {
+    let file = std::fs::File::open(path).ok()?;
+    let mut bytes = Vec::new();
+    file.take(cap).read_to_end(&mut bytes).ok()?;
+    Some(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// Whether `git` may be run in the working copy at `root`: its records (the `.git` file or
+/// folder, `commondir`, config includes, object alternates) name nothing on a server or a
+/// device. What can't be read refuses too: no badges beats a connection nobody asked for.
+fn git_records_ok(root: &Path) -> bool {
+    let git = root.join(".git");
+    if link_leads_elsewhere(root, &git) {
+        return false;
+    }
+    let records = if git.is_dir() {
+        git
+    } else {
+        let Some(text) = read_capped(&git, 64 * 1024) else {
+            return false;
+        };
+        let Some(named) = text
+            .lines()
+            .next()
+            .and_then(|line| line.strip_prefix("gitdir:"))
+            .map(str::trim)
+        else {
+            return false;
+        };
+        let Some(records) = led(root, root, named) else {
+            return false;
+        };
+        if link_leads_elsewhere(root, &records) {
+            return false;
+        }
+        records
+    };
+    // A further working copy shares the repository's objects, branches and settings. The
+    // records' own files are checked for links first: reading one that leads to a server would
+    // connect to it before git ever ran.
+    let commondir = records.join("commondir");
+    if link_leads_elsewhere(root, &commondir) {
+        return false;
+    }
+    let shared = match read_capped(&commondir, 64 * 1024) {
+        Some(to) => match led(root, &records, to.trim()) {
+            Some(shared) => shared,
+            None => return false,
+        },
+        // There, but unreadable: git would try it too.
+        None if std::fs::symlink_metadata(&commondir).is_ok() => return false,
+        None => records.clone(),
+    };
+    if link_leads_elsewhere(root, &shared)
+        || link_leads_elsewhere(root, &shared.join("config"))
+        || link_leads_elsewhere(root, &shared.join("objects"))
+        || link_leads_elsewhere(root, &shared.join("objects/info/alternates"))
+    {
+        return false;
+    }
+    // Config includes are read by every git command; alternates are read for objects.
+    if let Some(config) = read_capped(&shared.join("config"), 1024 * 1024)
+        && !config_includes_ok(root, &shared, &config)
+    {
+        return false;
+    }
+    if let Some(alternates) = read_capped(&shared.join("objects/info/alternates"), 64 * 1024) {
+        for line in alternates.lines() {
+            let line = line.trim();
+            if !line.is_empty()
+                && !line.starts_with('#')
+                && led(root, &shared.join("objects"), line).is_none()
+            {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// Whether every `[include]`/`[includeIf]` path in `config` may be gone to from `root`.
+/// Relative includes are relative to the config's folder (`shared`).
+fn config_includes_ok(root: &Path, shared: &Path, config: &str) -> bool {
+    let mut including = false;
+    for line in config.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            let section = line
+                .trim_start_matches('[')
+                .split([' ', '"', ']'])
+                .next()
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+            including = section == "include" || section == "includeif";
+            continue;
+        }
+        if !including {
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        if !key.trim().eq_ignore_ascii_case("path") {
+            continue;
+        }
+        let value = value.trim().trim_matches('"');
+        // `~/...` is the user's own config on this PC.
+        if value.starts_with("~/") || value.starts_with("~\\") {
+            continue;
+        }
+        if led(root, shared, value).is_none() {
+            return false;
+        }
+    }
+    true
 }
 
 /// Runs `program args` in `dir`, returning its stdout (capped). `None` when it can't start,
@@ -523,6 +715,64 @@ mod tests {
         assert_eq!(states.get("docs"), Some(&VcsStatus::Modified));
         assert_eq!(states.get("top.txt"), Some(&VcsStatus::Clean));
         assert!(!states.contains_key(".git"));
+    }
+
+    /// A `.git` file, `commondir`, config include or alternates naming a server is refused, so
+    /// opening the folder never connects to it; local records pass.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "Windows paths")]
+    fn records_leading_to_a_server_are_refused() {
+        let root = Path::new(r"C:\w\repo");
+        for named in [
+            r"\\evil\share\repo.git",
+            "//evil/share/repo.git",
+            r"\\?\UNC\evil\share\repo.git",
+            r"\\.\C:\repo.git",
+            r"\\?\GLOBALROOT\Device\repo.git",
+        ] {
+            assert!(led(root, root, named).is_none(), "{named}");
+        }
+        for named in [
+            r"..\.git\modules\x",
+            r"D:\repos\x.git",
+            r"\\?\D:\repos\x.git",
+        ] {
+            assert!(led(root, root, named).is_some(), "{named}");
+        }
+        // The same share the working copy is on may be gone to.
+        let on_share = Path::new(r"\\nas\docs\repo");
+        assert!(led(on_share, on_share, r"\\NAS\Docs\repo.git").is_some());
+        assert!(led(on_share, on_share, r"\\other\docs\repo.git").is_none());
+
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path().join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        std::fs::write(repo.join(".git"), r"gitdir: \\evil\share\repo.git").unwrap();
+        assert!(!git_records_ok(&repo));
+        assert!(scan(&repo).is_empty(), "no badges, and no git run");
+
+        // A plain local repository, and a submodule's records beside it.
+        let records = dir.path().join("records");
+        std::fs::create_dir_all(records.join("objects/info")).unwrap();
+        std::fs::write(repo.join(".git"), format!("gitdir: {}", records.display())).unwrap();
+        assert!(git_records_ok(&repo));
+        std::fs::write(records.join("commondir"), r"\\evil\share\common").unwrap();
+        assert!(!git_records_ok(&repo));
+        std::fs::remove_file(records.join("commondir")).unwrap();
+        std::fs::write(
+            records.join("config"),
+            "[include]\n\tpath = \\\\evil\\share\\config\n",
+        )
+        .unwrap();
+        assert!(!git_records_ok(&repo));
+        std::fs::write(records.join("config"), "[include]\n\tpath = ~/.gitconfig\n").unwrap();
+        assert!(git_records_ok(&repo));
+        std::fs::write(
+            records.join("objects/info/alternates"),
+            "\\\\evil\\share\\objects\n",
+        )
+        .unwrap();
+        assert!(!git_records_ok(&repo));
     }
 
     #[test]

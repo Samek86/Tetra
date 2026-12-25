@@ -82,11 +82,13 @@ fn recording(cx: &mut VisualTestContext) -> Option<(&'static str, bool)> {
     let name = screen
         .with_role("ListItem")
         .find_map(|n| n.label().strip_suffix(waiting.as_str()))?;
-    let id = COMMANDS
-        .iter()
-        .find(|c| c.label() == name)
-        .unwrap_or_else(|| panic!("{name:?} is a command"))
-        .id;
+    let id = cx.update(|_, cx| {
+        COMMANDS
+            .iter()
+            .find(|c| c.label(cx) == name)
+            .unwrap_or_else(|| panic!("{name:?} is a command"))
+            .id
+    });
     let swap = t!("shortcuts.swap");
     let taken = screen.with_role("Button").any(|n| n.label() == swap);
     Some((id, taken))
@@ -628,10 +630,10 @@ fn the_shortcuts_are_a_list_of_commands_and_their_keys(cx: &mut TestAppContext) 
     open_shortcuts(cx, "up one");
     let items = shortcut_items(cx).expect("the page is a list");
     let go_up = COMMANDS.iter().find(|c| c.id == "go_up").unwrap();
-    let name = |keys: &str| format!("{}, {keys}", go_up.label());
+    let name = |keys: &str| format!("{}, {keys}", go_up.plain_label());
     let (_, label) = items
         .iter()
-        .find(|(_, label)| label.starts_with(&format!("{}, ", go_up.label())))
+        .find(|(_, label)| label.starts_with(&format!("{}, ", go_up.plain_label())))
         .unwrap_or_else(|| panic!("Go up is an item of the list: {items:?}"));
     assert_ne!(label, &name(&t!("shortcuts.none")), "its keys are told");
     assert_ne!(label, &name(&t!("shortcuts.press")));
@@ -672,7 +674,7 @@ fn arrows_move_between_the_rows_and_enter_records(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("down enter");
     cx.run_until_parked();
     let second = items[1].1.split(", ").next().unwrap();
-    let id = COMMANDS.iter().find(|c| c.label() == second).unwrap().id;
+    let id = cx.update(|_, cx| COMMANDS.iter().find(|c| c.label(cx) == second).unwrap().id);
     assert_eq!(
         recording(cx),
         Some((id, false)),

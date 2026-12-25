@@ -317,7 +317,6 @@ impl Tree {
     fn appeared(&mut self, dir: &Path, path: PathBuf) -> bool {
         let mut changed = self.leaf.remove(dir);
         if let Some(Some(list)) = self.children.get_mut(dir)
-            && list.len() < TREE_MAX_CHILDREN
             && !list.contains(&path)
         {
             let key = |p: &Path| display_name(p).to_lowercase();
@@ -328,10 +327,14 @@ impl Tree {
                     arke_core::sort::natural_cmp(&key(d), &name) == std::cmp::Ordering::Greater
                 })
                 .unwrap_or(list.len());
-            let mut next: Vec<PathBuf> = list.to_vec();
-            next.insert(at, path);
-            *list = next.into();
-            changed = true;
+            // Past the last one listed of a folder with too many, it isn't listed either.
+            if at < TREE_MAX_CHILDREN {
+                let mut next: Vec<PathBuf> = list.to_vec();
+                next.insert(at, path);
+                next.truncate(TREE_MAX_CHILDREN);
+                *list = next.into();
+                changed = true;
+            }
         }
         changed
     }
@@ -1284,15 +1287,16 @@ fn list_subfolders(
         .into_iter()
         .filter(|e| e.is_dir_like() && !hiding.conceals(e))
         .map(|e| arke_core::site::canonical(dir.join(&*e.name)))
-        .take(TREE_MAX_CHILDREN)
         .collect();
-    // Same case-insensitive natural order as the file list.
+    // Same case-insensitive natural order as the file list, and only then cut: a disk or a
+    // share may list in any order.
     dirs.sort_by(|a, b| {
         arke_core::sort::natural_cmp(
             &display_name(a).to_lowercase(),
             &display_name(b).to_lowercase(),
         )
     });
+    dirs.truncate(TREE_MAX_CHILDREN);
     // Subfolders without nested folders get no chevron.
     let leaves = if local {
         dirs.iter()
@@ -2065,6 +2069,32 @@ mod tests {
         assert_eq!(marked(r"C:\t\docs"), Path::new(r"C:\t\docs"));
         assert_eq!(marked("archive://C:/t/pack.zip!"), Path::new(r"C:\t"));
         assert_eq!(marked("archive://C:/t/pack.zip!/a/b"), Path::new(r"C:\t"));
+    }
+
+    /// A folder with more subfolders than the tree lists shows the first ones by name, whatever
+    /// order the disk gives them in; so it stays as folders appear.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "Windows drive letters")]
+    fn a_folder_with_too_many_subfolders_shows_the_first_by_name() {
+        use arke_core::{Entry, EntryKind};
+        let fs = arke_core::fake::FakeFs::new();
+        let name = |n: usize| format!("f{n:04}");
+        let folders = (0..TREE_MAX_CHILDREN + 20)
+            .rev()
+            .map(|n| Entry::new(name(n), EntryKind::Dir, 0, None, 0));
+        let w = Path::new(r"C:\w");
+        fs.insert_dir(w, folders.collect());
+        let (dirs, _) = list_subfolders(fs.as_ref(), None, w, false, Hiding::default());
+        let first: Vec<PathBuf> = (0..TREE_MAX_CHILDREN).map(|n| w.join(name(n))).collect();
+        assert_eq!(dirs, first);
+
+        let mut tree = Tree::default();
+        tree.listed(w.to_path_buf(), dirs, Vec::new());
+        assert!(!tree.appeared(w, w.join("z")), "after the last one listed");
+        assert!(tree.appeared(w, w.join("a")));
+        let listed = tree.children(w).cloned().flatten().expect("listed");
+        assert_eq!(listed.len(), TREE_MAX_CHILDREN);
+        assert_eq!(listed[0], w.join("a"));
     }
 
     fn place(path: &str, kind: PlaceKind) -> Place {

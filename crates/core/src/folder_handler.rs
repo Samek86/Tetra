@@ -21,7 +21,8 @@
 //! - The same verb on the places Win+E and the taskbar icon open ([`HOME_CLSIDS`]: Quick access,
 //!   Home and This PC), as Windows has it. A folder's own class comes before `Folder`, so those
 //!   places stay File Explorer's and never reach Tetra. A value that already says the same is not
-//!   Tetra's and is left where it is.
+//!   Tetra's and is left where it is. They stay after Tetra while somebody else has a value in
+//!   the verb's key ([`keep_home_verbs`]).
 //! - Win+E: `CLSID\{52205fd8-...}\shell\opennewwindow\command` with an empty `DelegateExecute`
 //!   runs `"<tetra.exe>" --home`. Only on request ([`apply_scoped`]): File Explorer started from
 //!   the taskbar or Start runs the same verb, so this also replaces File Explorer started on
@@ -616,9 +617,12 @@ pub struct Applied {
 pub struct Restored {
     /// Values put back or removed.
     pub values: usize,
-    /// Values left alone because somebody else changed them after Arke.
+    /// Values left alone because somebody else changed them after Tetra.
     pub left_alone: usize,
-    /// There was a backup (otherwise Arke's own values were removed without one).
+    /// Verbs of [`HOME_CLSIDS`] that kept Windows' own command, as somebody else's value keeps
+    /// their key ([`keep_home_verbs`]).
+    pub kept: usize,
+    /// There was a backup (otherwise Tetra's own values were removed without one).
     pub had_backup: bool,
 }
 
@@ -1007,8 +1011,46 @@ pub fn restore(reg: &dyn Registry, store: &dyn BackupStore) -> Result<Restored, 
         );
     }
     delete_empty(reg, keys)?;
+    done.kept = keep_home_verbs(reg)?;
     store.remove()?;
     Ok(done)
+}
+
+/// Gives the verbs of [`HOME_CLSIDS`] that are still there, but have nothing to run, what Windows
+/// has under `Folder` ([`home_specs`]); returns how many.
+///
+/// A program that hides menu entries writes a value of its own (`ProgrammaticAccessOnly`) in the
+/// verb's key, which so outlives Tetra's values. Windows has no such verb there itself, so
+/// without a command Win+E and the taskbar's icon opened an error instead of File Explorer (on
+/// Windows 10; Windows 11 opens it all the same). The value stays, whoever wrote it, and so does
+/// a verb that runs something. The same left under `Folder` or the Win+E class does no harm:
+/// Windows' own command shows through it.
+fn keep_home_verbs(reg: &dyn Registry) -> Result<usize, Error> {
+    let says = |key: &str, value: &str| -> Result<bool, Error> {
+        let value = reg.read(key, value)?;
+        Ok(value.is_some_and(|v| v.as_sz().is_none_or(|text| !text.is_empty())))
+    };
+    let mut kept = 0;
+    for clsid in HOME_CLSIDS {
+        let verb = classes_key(&format!(r"CLSID\{clsid}\shell\{NEW_WINDOW_VERB}"));
+        if !reg.key_exists(&verb)?
+            || says(&format!(r"{verb}\command"), "")?
+            || says(&format!(r"{verb}\command"), "DelegateExecute")?
+            || says(&format!(r"{verb}\DropTarget"), "CLSID")?
+            || says(&verb, "ExplorerCommandHandler")?
+        {
+            continue;
+        }
+        for spec in home_specs(clsid) {
+            check_allowed(&spec.key)?;
+            // An empty `DelegateExecute` is as good as none here.
+            if reg.read(&spec.key, spec.value)?.is_none() || spec.value == "DelegateExecute" {
+                reg.write(&spec.key, spec.value, &spec.data())?;
+            }
+        }
+        kept += 1;
+    }
+    Ok(kept)
 }
 
 /// Whether the command at `key` starts a Tetra exe (any copy).
@@ -1683,6 +1725,93 @@ mod tests {
         assert_eq!(done.left_alone, 0);
         assert!(reg.snapshot().is_empty(), "{:?}", reg.snapshot());
         assert!(backup.load().unwrap().is_none(), "backup removed");
+    }
+
+    const THIS_PC_CMD: &str = r"Software\Classes\CLSID\{20D04FE0-3AEA-1069-A2D8-08002B30309D}\shell\opennewwindow\command";
+
+    /// Another program's value in the key of a home verb, from before Tetra or after, keeps the
+    /// key there: the verb keeps Windows' own command, so Win+E opens File Explorer.
+    #[test]
+    fn a_home_verb_somebody_else_has_a_value_in_still_opens_file_explorer() {
+        for before in [true, false] {
+            let reg = MemoryRegistry::default();
+            let backup = MemoryBackup::default();
+            let hide = || reg.put(THIS_PC, "ProgrammaticAccessOnly", "");
+            if before {
+                hide();
+            }
+            apply(&reg, &backup, exe()).unwrap();
+            hide();
+            let done = restore(&reg, &backup).unwrap();
+            assert_eq!(done.kept, 1, "before {before}");
+            let left = reg.snapshot();
+            assert!(
+                left.iter()
+                    .all(|(key, _, _)| THIS_PC_CMD.to_lowercase().starts_with(key.as_str())),
+                "nothing else: {left:?}"
+            );
+            assert_eq!(
+                reg.text(THIS_PC, "ProgrammaticAccessOnly").as_deref(),
+                Some("")
+            );
+            assert_eq!(
+                reg.text(THIS_PC_CMD, "DelegateExecute").as_deref(),
+                Some(STOCK_DELEGATE)
+            );
+            assert_eq!(
+                reg.read(THIS_PC, "LaunchExplorerFlags").unwrap(),
+                Some(RegValue::dword(1))
+            );
+            // Again, and on and off again: the same.
+            restore(&reg, &backup).unwrap();
+            assert_eq!(reg.snapshot(), left);
+            apply(&reg, &backup, exe()).unwrap();
+            restore(&reg, &backup).unwrap();
+            assert_eq!(reg.snapshot(), left);
+        }
+    }
+
+    /// One an earlier Tetra left without a command is mended without a backup to go by, as
+    /// `--restore-explorer` runs.
+    #[test]
+    fn a_home_verb_left_without_a_command_is_mended() {
+        let reg = MemoryRegistry::default();
+        reg.put(THIS_PC, "ProgrammaticAccessOnly", "");
+        reg.put(THIS_PC_CMD, "DelegateExecute", "");
+        let done = restore(&reg, &MemoryBackup::default()).unwrap();
+        assert_eq!((done.kept, done.had_backup), (1, false));
+        assert_eq!(
+            reg.text(THIS_PC_CMD, "DelegateExecute").as_deref(),
+            Some(STOCK_DELEGATE)
+        );
+    }
+
+    /// A home verb that runs another program's command, from before Tetra or after, is that
+    /// program's, whichever way it runs it.
+    #[test]
+    fn another_programs_home_verb_is_left_as_it_was() {
+        let handler = r"Software\Classes\CLSID\{20D04FE0-3AEA-1069-A2D8-08002B30309D}\shell\opennewwindow\DropTarget";
+        for (key, value) in [
+            (THIS_PC_CMD, ""),
+            (THIS_PC_CMD, "DelegateExecute"),
+            (THIS_PC, "ExplorerCommandHandler"),
+            (handler, "CLSID"),
+        ] {
+            let reg = MemoryRegistry::default();
+            let backup = MemoryBackup::default();
+            reg.put(key, value, "theirs");
+            let theirs = reg.snapshot();
+            apply(&reg, &backup, exe()).unwrap();
+            assert_eq!(restore(&reg, &backup).unwrap().kept, 0, "{key} {value}");
+            let has = |entry: &(String, String, String)| reg.snapshot().contains(entry);
+            assert!(theirs.iter().all(has), "{key} {value}");
+
+            let reg = MemoryRegistry::default();
+            apply(&reg, &backup, exe()).unwrap();
+            reg.put(key, value, "theirs");
+            assert_eq!(restore(&reg, &backup).unwrap().kept, 0, "{key} {value}");
+            assert_eq!(reg.text(key, value).as_deref(), Some("theirs"));
+        }
     }
 
     /// The previous default verbs and a foreign verb named Tetra come back exactly; keys

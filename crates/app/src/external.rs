@@ -27,7 +27,9 @@
 //! programs that follow the C runtime's rules; folders lose a trailing backslash. A Windows path
 //! can't contain `"`, so nothing inside the quotes needs escaping (a path that has one is
 //! refused). The program is started directly with this command line (`CreateProcess`), never
-//! through `cmd` or another shell, so `&`, `|`, `%` and `^` in names mean nothing.
+//! through `cmd` or another shell, so `&`, `|`, `%` and `^` in names mean nothing. Windows Terminal
+//! takes a `;` for the end of a command, so for it one in a path is escaped
+//! (`arke_platform::terminal`).
 //!
 //! # Named pipe form (preview only)
 //!
@@ -58,6 +60,8 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
+
+use arke_platform::terminal::argument;
 
 use crate::shell::{FileOp, Shell, ShellError};
 
@@ -263,16 +267,29 @@ impl Command {
                         if ix > 0 {
                             out.push(" ");
                         }
-                        out.push(quote(source)?);
+                        out.push(self.quoted(source)?);
                     }
                 }
-                Piece::List => push_quoted(&mut out, paths.list)?,
-                Piece::Dest => push_quoted(&mut out, paths.dest)?,
-                Piece::File => push_quoted(&mut out, paths.file)?,
+                Piece::List => self.push_quoted(&mut out, paths.list)?,
+                Piece::Dest => self.push_quoted(&mut out, paths.dest)?,
+                Piece::File => self.push_quoted(&mut out, paths.file)?,
                 Piece::Sid => out.push(paths.sid.ok_or(TemplateError::NoSid)?),
             }
         }
         Ok(out)
+    }
+
+    /// `path` as an argument of the program: [`quote`]d, and as Windows Terminal takes it when
+    /// that is the program.
+    fn quoted(&self, path: &Path) -> Result<OsString, TemplateError> {
+        Ok(argument(&self.program, quote(path)?))
+    }
+
+    fn push_quoted(&self, out: &mut OsString, path: Option<&Path>) -> Result<(), TemplateError> {
+        if let Some(path) = path {
+            out.push(self.quoted(path)?);
+        }
+        Ok(())
     }
 
     /// Starts the program for a copy or move: writes the list file first if the template has
@@ -603,13 +620,6 @@ fn placeholder(name: &str, usage: Use) -> Option<Piece> {
     })
 }
 
-fn push_quoted(out: &mut OsString, path: Option<&Path>) -> Result<(), TemplateError> {
-    if let Some(path) = path {
-        out.push(quote(path)?);
-    }
-    Ok(())
-}
-
 /// One path as an argument (see the module notes): quoted, a drive root bare, no trailing
 /// backslash. Works on the UTF-16 name, so any name Windows allows comes through unchanged.
 fn quote(path: &Path) -> Result<OsString, TemplateError> {
@@ -723,6 +733,36 @@ mod tests {
             sources: sources.iter().map(PathBuf::from).collect(),
             dest: PathBuf::from(dest),
         }
+    }
+
+    /// Windows Terminal would take a `;` in a folder's name for the end of its command and run
+    /// the rest as another; one the user wrote still is that.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "Windows' terminal")]
+    fn a_semicolon_in_a_path_doesnt_end_windows_terminals_command() {
+        assert_eq!(
+            preview("wt -d {file}")
+                .preview_args(Path::new(r"C:\x;calc"))
+                .unwrap(),
+            OsString::from(r#"-d "C:\x\;calc""#)
+        );
+        assert_eq!(
+            preview(r#""C:\Apps\WindowsTerminal.exe" -d {file} ; nt"#)
+                .preview_args(Path::new(r"C:\x;calc"))
+                .unwrap(),
+            OsString::from(r#"-d "C:\x\;calc" ; nt"#)
+        );
+        assert_eq!(
+            preview("code {file}")
+                .preview_args(Path::new(r"C:\x;calc"))
+                .unwrap(),
+            OsString::from(r#""C:\x;calc""#)
+        );
+        let op = copy_op(&[r"C:\a;b"], r"D:\c;d");
+        assert_eq!(
+            args(&copy("wt {sources} {dest}"), &op, None).as_deref(),
+            Some(r#""C:\a\;b" "D:\c\;d""#)
+        );
     }
 
     #[test]

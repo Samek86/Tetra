@@ -118,6 +118,9 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-shift-v", Paste, ctx),
         KeyBinding::new("ctrl-c", Copy, ctx),
         KeyBinding::new("ctrl-x", Cut, ctx),
+        // Also with nothing selected: past the box it is the list's key, which deletes files for
+        // good.
+        KeyBinding::new("shift-delete", Cut, ctx),
         KeyBinding::new("ctrl-z", Undo, ctx),
         KeyBinding::new("home", Home, ctx),
         KeyBinding::new("end", End, ctx),

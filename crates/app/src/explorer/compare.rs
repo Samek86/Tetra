@@ -120,16 +120,28 @@ impl Explorer {
     }
 }
 
+/// The words of [`compare_badge`]'s label for `mark`.
+pub(super) fn compare_label(mark: Mark) -> String {
+    match mark {
+        Mark::Unique => t!("compare.only_here"),
+        Mark::Newer => t!("compare.newer"),
+        Mark::Older => t!("compare.older"),
+        Mark::Differs => t!("compare.differs"),
+    }
+    .into_owned()
+}
+
 /// The short label on a compared item: "Only here", "Newer", "Older" or "Differs", always text
 /// (never color alone), tinted blue for one-sided items and amber for changed ones.
 pub(super) fn compare_badge(mark: Option<Mark>) -> Option<impl IntoElement> {
     let mark = mark?;
-    let (text, color) = match mark {
-        Mark::Unique => (t!("compare.only_here"), theme::diff_unique()),
-        Mark::Newer => (t!("compare.newer"), theme::diff_changed()),
-        Mark::Older => (t!("compare.older"), theme::diff_changed()),
-        Mark::Differs => (t!("compare.differs"), theme::diff_changed()),
-    };
+    let (text, color) = (
+        compare_label(mark),
+        match mark {
+            Mark::Unique => theme::diff_unique(),
+            Mark::Newer | Mark::Older | Mark::Differs => theme::diff_changed(),
+        },
+    );
     Some(
         div()
             .flex_none()
@@ -140,6 +152,6 @@ pub(super) fn compare_badge(mark: Option<Mark>) -> Option<impl IntoElement> {
             .text_size(theme::fs_11())
             .font_weight(theme::FW_STRONG)
             .text_color(color)
-            .child(text.into_owned()),
+            .child(text),
     )
 }

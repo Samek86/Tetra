@@ -206,6 +206,59 @@ impl Catalog {
             .collect()
     }
 
+    /// Lays what was changed before the file finished loading over what was loaded: early
+    /// tags join by name, and an item touched early keeps its early tags. Nothing loaded is
+    /// thrown away for an early change, as it was when the load was simply dropped.
+    pub(crate) fn absorb_early(&mut self, early: Catalog) {
+        let mut remap: HashMap<u32, u32> = HashMap::new();
+        for tag in &early.tags {
+            let id = match self
+                .tags
+                .iter()
+                .find(|t| t.name.eq_ignore_ascii_case(&tag.name))
+            {
+                Some(existing) => existing.id,
+                None => {
+                    let id = self.next_id.max(1);
+                    self.next_id = id.saturating_add(1).max(1);
+                    self.tags.push(Tag {
+                        id,
+                        name: tag.name.clone(),
+                        color: tag.color.clone(),
+                        order: tag.order,
+                        other: tag.other.clone(),
+                    });
+                    id
+                }
+            };
+            remap.insert(tag.id, id);
+        }
+        for mut item in early.items {
+            item.tags = item
+                .tags
+                .iter()
+                .filter_map(|id| remap.get(id).copied())
+                .collect();
+            match self.by_key.get(&item.key).copied() {
+                Some(ix) if item.tags.is_empty() => {
+                    self.items.remove(ix);
+                    self.reindex();
+                }
+                Some(ix) => self.items[ix].tags = item.tags,
+                None if !item.tags.is_empty() => {
+                    self.by_key.insert(item.key.clone(), self.items.len());
+                    self.items.push(item);
+                }
+                None => {}
+            }
+        }
+        for (key, value) in early.other {
+            self.other.insert(key, value);
+        }
+        self.next_id = self.next_id.max(early.next_id);
+        self.reindex();
+    }
+
     pub(crate) fn load(text: &str) -> Option<Self> {
         let doc: Doc = serde_json::from_str(text).ok()?;
         let mut cat = Self {
@@ -1387,6 +1440,32 @@ mod tests {
         let id = cat.create_tag("Work", "blue").unwrap();
         assert!(cat.toggle(&[path], id));
         id
+    }
+
+    /// Changes made before the file arrived are laid over it, not saved instead of it.
+    #[test]
+    fn early_changes_do_not_throw_the_loaded_catalog_away() {
+        let mut loaded = Catalog::default();
+        let work = tag(&mut loaded, r"C:\old.txt");
+        let mut early = Catalog::default();
+        let fresh = early.create_tag("Fresh", "red").unwrap();
+        assert!(early.toggle(&[r"C:\new.txt"], fresh));
+        // The same tag by name, touched early: its early assignment wins for that item.
+        let early_work = early.create_tag("Work", "blue").unwrap();
+        assert!(early.toggle(&[r"C:\old.txt"], fresh));
+        assert!(early.toggle(&[r"C:\old.txt"], early_work));
+        assert!(early.toggle(&[r"C:\old.txt"], early_work));
+        loaded.absorb_early(early);
+        let snap = loaded.snapshot();
+        let names = |path: &str| {
+            snap.of_path(path)
+                .map(|chips| chips.iter().map(|c| c.name.to_string()).collect::<Vec<_>>())
+                .unwrap_or_default()
+        };
+        assert_eq!(names(r"C:\old.txt"), ["Fresh"]);
+        assert_eq!(names(r"C:\new.txt"), ["Fresh"]);
+        assert_eq!(loaded.tags.len(), 2);
+        let _ = work;
     }
 
     #[test]

@@ -18,6 +18,7 @@ use gpui::{App, AppContext, Context, Entity, Global, Task};
 use serde::{Deserialize, Serialize};
 
 use crate::folder_views::folder_key;
+use crate::settings::KeptJson;
 
 /// A burst of changes becomes one write.
 const SAVE_DELAY: Duration = Duration::from_millis(400);
@@ -41,6 +42,8 @@ pub(crate) struct ShelfItem {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Shelf {
     items: Vec<ShelfItem>,
+    /// What the file held that this version doesn't understand, written back as it was.
+    kept: KeptJson,
 }
 
 impl Shelf {
@@ -96,6 +99,7 @@ impl Shelf {
 
     pub(crate) fn clear(&mut self) {
         self.items.clear();
+        self.kept.clear_entries();
     }
 
     /// Paths of the items that still exist, for copying or moving.
@@ -185,14 +189,8 @@ pub(crate) enum ShelfError {
     },
 }
 
-#[derive(Debug, Default, Serialize, Deserialize)]
-struct StoredFile {
-    version: u32,
-    #[serde(default)]
-    items: Vec<ShelfItem>,
-}
-
-/// Parses the file; unreadable items (a mangled hand edit) are skipped one by one.
+/// Parses the file; items this version can't read (a later version's, a mangled hand edit)
+/// are kept as they were and written back, not thrown away.
 fn parse(bytes: &[u8], path: &Path) -> Result<Shelf, ShelfError> {
     let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
     let value: serde_json::Value =
@@ -200,25 +198,43 @@ fn parse(bytes: &[u8], path: &Path) -> Result<Shelf, ShelfError> {
             path: path.to_path_buf(),
             source,
         })?;
-    let items: Vec<ShelfItem> = value
-        .get("items")
-        .and_then(serde_json::Value::as_array)
-        .map_or_default(|list| {
-            list.iter()
-                .filter_map(|v| serde_json::from_value(v.clone()).ok())
-                .collect()
+    if !value.is_object() {
+        return Err(ShelfError::Parse {
+            path: path.to_path_buf(),
+            source: <serde_json::Error as serde::de::Error>::custom("not an object"),
         });
-    let mut shelf = Shelf::default();
+    }
+    let (entries, mut kept) = KeptJson::split(value, "items");
+    let mut items = Vec::new();
+    for entry in entries {
+        match serde_json::from_value::<ShelfItem>(entry.clone()) {
+            Ok(item) => items.push(item),
+            Err(_) => kept.skip(&entry),
+        }
+    }
+    let mut shelf = Shelf {
+        kept,
+        ..Shelf::default()
+    };
     shelf.add(items.into_iter().map(|i| (i.path, i.is_dir)));
     Ok(shelf)
 }
 
-/// Reads the file; a missing file is an empty shelf.
+/// Reads the file; a missing file is an empty shelf. A file that is there but can't be read
+/// is copied aside first ([`crate::settings::keep_unreadable_file`]) and counts as empty;
+/// when no copy could be made this is an error, and the caller must not save over the file.
 pub(crate) fn load(path: &Path) -> Result<Shelf, ShelfError> {
-    match std::fs::read(path) {
-        Ok(bytes) => parse(&bytes, path),
+    let unreadable = |err: ShelfError| {
+        if crate::settings::keep_unreadable_file(path, "shelf") {
+            Ok(Shelf::default())
+        } else {
+            Err(err)
+        }
+    };
+    match crate::settings::read_retry(path) {
+        Ok(bytes) => parse(&bytes, path).or_else(unreadable),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Shelf::default()),
-        Err(source) => Err(ShelfError::Read {
+        Err(source) => unreadable(ShelfError::Read {
             path: path.to_path_buf(),
             source,
         }),
@@ -226,7 +242,7 @@ pub(crate) fn load(path: &Path) -> Result<Shelf, ShelfError> {
 }
 
 /// Writes through a temporary file and a rename.
-fn save(path: &Path, items: Vec<ShelfItem>) -> Result<(), ShelfError> {
+fn save(path: &Path, shelf: &Shelf) -> Result<(), ShelfError> {
     let write_err = |source| ShelfError::Write {
         path: path.to_path_buf(),
         source,
@@ -234,10 +250,12 @@ fn save(path: &Path, items: Vec<ShelfItem>) -> Result<(), ShelfError> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(write_err)?;
     }
-    let file = StoredFile {
-        version: FILE_VERSION,
-        items,
-    };
+    let items = shelf
+        .items
+        .iter()
+        .filter_map(|item| serde_json::to_value(item).ok())
+        .collect();
+    let file = shelf.kept.file(FILE_VERSION, "items", items);
     let json = serde_json::to_vec_pretty(&file).map_err(ShelfError::Encode)?;
     let tmp = path.with_extension("json.tmp");
     arke_core::fs::replace_file(path, &tmp, json).map_err(write_err)
@@ -258,7 +276,9 @@ pub(crate) struct ShelfStore {
     edited: bool,
     /// Keys of items being moved out; they leave once gone from their old place
     moving: HashSet<String>,
-    writer: Option<flume::Sender<Vec<ShelfItem>>>,
+    /// Changed before the file arrived, or since the last save was handed over.
+    unsaved: bool,
+    writer: Option<flume::Sender<Shelf>>,
     save_task: Option<Task<()>>,
     check_task: Option<Task<()>>,
 }
@@ -277,6 +297,7 @@ impl ShelfStore {
             loaded: path.is_none(),
             edited: false,
             moving: HashSet::new(),
+            unsaved: false,
             writer: None,
             save_task: None,
             check_task: None,
@@ -285,18 +306,23 @@ impl ShelfStore {
         let Some(path) = path else {
             return store;
         };
-        let (tx, rx) = flume::bounded::<Shelf>(1);
+        let (tx, rx) = flume::bounded::<(Shelf, bool)>(1);
         crate::explorer::spawn_thread("shelf-load", move || {
-            let shelf = load(&path).unwrap_or_else(|err| {
-                log::warn!("{err}");
-                Shelf::default()
-            });
-            let _ = tx.send(shelf);
+            // An error means the file couldn't be read and no copy could be kept: it must
+            // not be saved over this run.
+            let loaded = load(&path).map_or_else(
+                |err| {
+                    log::warn!("{err}");
+                    (Shelf::default(), false)
+                },
+                |shelf| (shelf, true),
+            );
+            let _ = tx.send(loaded);
         });
         let weak = store.downgrade();
         cx.spawn(async move |cx| {
-            let shelf = rx.recv_async().await.unwrap_or_default();
-            let _ = weak.update(cx, |store, cx| store.finish_loading(shelf, cx));
+            let (shelf, keep_saving) = rx.recv_async().await.unwrap_or_default();
+            let _ = weak.update(cx, |store, cx| store.finish_loading(shelf, keep_saving, cx));
         })
         .detach();
         store
@@ -317,12 +343,20 @@ impl ShelfStore {
 
     /// Items added before the file arrived go after the loaded ones; a clear or removal in the
     /// meantime drops the file's items.
-    fn finish_loading(&mut self, mut loaded: Shelf, cx: &mut Context<Self>) {
+    fn finish_loading(&mut self, mut loaded: Shelf, keep_saving: bool, cx: &mut Context<Self>) {
+        if !keep_saving {
+            self.path = None;
+        }
         if !self.edited {
             loaded.add(self.shelf.items.drain(..).map(|i| (i.path, i.is_dir)));
             self.shelf = loaded;
+        } else {
+            self.shelf.kept = loaded.kept;
         }
         self.loaded = true;
+        if self.unsaved {
+            self.schedule_save(cx);
+        }
         cx.notify();
     }
 
@@ -422,6 +456,7 @@ impl ShelfStore {
         if self.path.is_none() {
             return;
         }
+        self.unsaved = true;
         self.save_task = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(SAVE_DELAY).await;
             let _ = this.update(cx, |store, _| store.send_to_writer());
@@ -429,26 +464,38 @@ impl ShelfStore {
     }
 
     fn send_to_writer(&mut self) {
+        // Not before the file was read: that would overwrite it with only what this start
+        // has added. `finish_loading` saves what is waiting.
+        if !self.loaded {
+            return;
+        }
         let Some(path) = self.path.clone() else {
             return;
         };
-        let items = self.shelf.items.clone();
+        let shelf = self.shelf.clone();
         let writer = self.writer.get_or_insert_with(|| {
-            let (tx, rx) = flume::unbounded::<Vec<ShelfItem>>();
+            let (tx, rx) = flume::unbounded::<Shelf>();
             crate::explorer::spawn_thread("shelf-save", move || {
-                while let Ok(mut items) = rx.recv() {
+                while let Ok(mut shelf) = rx.recv() {
                     while let Ok(newer) = rx.try_recv() {
-                        items = newer;
+                        shelf = newer;
                     }
-                    if let Err(err) = save(&path, items) {
-                        log::warn!("{err}");
+                    // A brief lock or a drive still coming back shouldn't lose the change.
+                    for attempt in 0..3 {
+                        match save(&path, &shelf) {
+                            Ok(()) => break,
+                            Err(err) if attempt == 2 => log::warn!("{err}"),
+                            Err(_) => std::thread::sleep(Duration::from_secs(1)),
+                        }
                     }
                 }
             });
             tx
         });
-        if writer.send(items).is_err() {
+        if writer.send(shelf).is_err() {
             self.writer = None;
+        } else {
+            self.unsaved = false;
         }
     }
 }
@@ -564,16 +611,32 @@ mod tests {
         let file = dir.join("shelf.json");
         let mut shelf = Shelf::default();
         shelf.add([(p(r"C:\a b\c.txt"), false), (p(r"\\nas\share\d"), true)]);
-        save(&file, shelf.items().to_vec()).unwrap();
+        save(&file, &shelf).unwrap();
         assert_eq!(load(&file).unwrap(), shelf);
         std::fs::write(
             &file,
-            br#"{"version":1,"items":[{"path":"C:\\ok"},{"nope":1},{"path":"C:\\ok"}]}"#,
+            br#"{"version":9,"later":true,"items":[{"path":"C:\\ok"},{"nope":1},{"path":"C:\\ok"}]}"#,
         )
         .unwrap();
         let loaded = load(&file).unwrap();
         assert_eq!(loaded.len(), 1, "bad and repeated items are skipped");
         assert!(!loaded.items()[0].is_dir);
+        // What this version doesn't understand is written back as it was.
+        save(&file, &loaded).unwrap();
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(text.contains(r#""nope": 1"#), "{text}");
+        assert!(text.contains(r#""later": true"#), "{text}");
+        assert!(text.contains(r#""version": 9"#), "{text}");
         assert!(load(&dir.join("absent.json")).unwrap().is_empty());
+        // A file that can't be read at all is copied aside, not lost to the next save.
+        std::fs::write(&file, b"not json").unwrap();
+        assert!(load(&file).unwrap().is_empty());
+        let copies: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|e| e.file_name().to_string_lossy().contains(".unreadable-"))
+            .collect();
+        assert_eq!(copies.len(), 1);
+        assert_eq!(std::fs::read(copies[0].path()).unwrap(), b"not json");
     }
 }
