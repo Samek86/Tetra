@@ -541,10 +541,6 @@ impl MarkdownViewerWindow {
         )
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "the stage's scroll, selection and page card in one place"
-    )]
     fn stage(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
         if let Some(error) = &self.error
             && self.doc.is_none()
