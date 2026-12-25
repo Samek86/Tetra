@@ -1319,6 +1319,13 @@ pub(crate) trait Shell: Send + Sync + 'static {
         let _ = paths;
         false
     }
+    /// Why the user may not make a new file (`files`) or a new folder (`folders`) in `folder`,
+    /// when its permissions say so; `None` when they may, or when it can't be told. Writes
+    /// nothing. Background thread.
+    fn refuses_new(&self, folder: &Path, files: bool, folders: bool) -> Option<std::io::Error> {
+        let _ = (folder, files, folders);
+        None
+    }
     /// Runs `op` as administrator: the system asks for permission (UAC), and that is the only
     /// window. Progress goes to `progress`, and setting `progress.cancel` stops it before the next
     /// item. Arke has settled every name conflict (`op` says where each item lands); an item whose

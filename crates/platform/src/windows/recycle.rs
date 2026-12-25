@@ -562,6 +562,7 @@ mod tests {
         assert_eq!(listed, 0);
 
         // A record cut short, with its item there, is counted.
+        let odd = crate::windows::long_tempdir("arke-test-binodd-");
         std::fs::write(odd.path().join("$ISHORT.txt"), [2, 0, 0]).unwrap();
         std::fs::write(odd.path().join("$RSHORT.txt"), "x").unwrap();
         assert!(list_bin(odd.path(), &mut unreadable, &mut |items| {

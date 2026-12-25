@@ -1,39 +1,74 @@
 //! Compressing and extracting: the archive jobs of a tab, run one after another in the
-//! background, with their progress in the operation center.
+//! background, with their progress in the operation center. Into a folder only administrators
+//! may change: `archive/admin.rs`.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use arke_core::archive::{
-    self, ExtractOptions, ExtractProgress, ExtractSummary, NodeId, TreeOptions, archive_kind,
-    folder_name_for,
-};
+use arke_core::archive::{self, ExtractProgress, ExtractSummary, archive_kind, folder_name_for};
 use arke_core::archive_path::{ArchivePath, in_archive};
 use gpui::Context;
 use parking_lot::Mutex;
 use rust_i18n::t;
 
-use crate::explorer::extract_undo::{self, ExtractUndo};
+use crate::explorer::extract_undo::ExtractUndo;
 use crate::explorer::packed::folder_on_disk;
 use crate::explorer::{AppEvent, Explorer, ExplorerEvent, spawn_thread};
 use crate::shell::OpProgress;
 
+mod admin;
+mod run;
+use admin::Admin;
+pub(crate) use admin::{Pack, Placed};
+use run::{CompressRun, ExtractRun, On};
+
 pub(crate) struct ExtractJob {
     pub(crate) name: String,
-    /// What is extracted, and whether into the folder it is in: asked again for its password.
-    archive: Option<(PathBuf, bool, PathBuf)>,
+    /// What it does: run again as administrator, or with the archive's password.
+    pack: Pack,
+    /// It runs as administrator already ([`admin`]).
+    as_admin: bool,
     /// Compressing rather than extracting; changes the banner text.
     pub(crate) compress: bool,
     /// Progress center job. Cancelling sets its `cancel`; the progress center and banner share one
     /// cancel button.
-    job: u64,
+    pub(crate) job: u64,
     ops: Arc<crate::shell::OpProgress>,
     pub(crate) progress: ExtractProgress,
     /// The folder it makes its new folder or zip in, and that name (lowercase): taken for the jobs
     /// queued after it, before it exists.
     claim: Option<(PathBuf, String)>,
+}
+
+/// What is compressed, and where to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Compression {
+    sources: Vec<PathBuf>,
+    /// The folder the zip goes into.
+    parent: PathBuf,
+    /// The zip's name without its extension, before it is made unique.
+    stem: String,
+}
+
+/// What is extracted, and where to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Extraction {
+    pub(crate) archive: PathBuf,
+    /// Into `parent` itself, not a new folder in it.
+    pub(crate) here: bool,
+    pub(crate) parent: PathBuf,
+}
+
+/// A job of the operation center that runs again, with its fresh progress.
+type Again = Option<(u64, Arc<OpProgress>)>;
+
+fn file_name_of(path: &Path) -> String {
+    path.file_name().map_or_else(
+        || path.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    )
 }
 
 /// The file's name says it is an archive Arke extracts.
@@ -144,198 +179,6 @@ fn free_folder(parent: &Path, folder: &str) -> String {
     arke_core::path::unique_name(folder, |name| taken.contains(name))
 }
 
-/// What the name of a folder [`ask_about_taken`] works in starts with; the id of the process
-/// that made it and a number follow.
-const BENCH_PREFIX: &str = ".tetra-extract-";
-
-/// Id of the process that made a working folder called `name`, if it is one.
-fn bench_owner(name: &str) -> Option<u32> {
-    let (pid, n) = name.strip_prefix(BENCH_PREFIX)?.split_once('-')?;
-    n.parse::<u64>().ok()?;
-    pid.parse().ok()
-}
-
-/// Deletes the working folders in `parent` that a Tetra which ended mid-job (killed, crashed, a
-/// power cut) left there, with what it had taken out. Those of Tetras still running are theirs.
-/// Read only when names are to be asked about there: no listing pays for it.
-fn remove_left_benches(parent: &Path, own: u32) {
-    let Ok(entries) = std::fs::read_dir(parent) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let name = entry.file_name();
-        let Some(pid) = name.to_str().and_then(bench_owner) else {
-            continue;
-        };
-        let is_folder = entry.file_type().is_ok_and(|t| t.is_dir());
-        if is_folder && pid != own && !crate::platform::sys::process_running(pid) {
-            match std::fs::remove_dir_all(entry.path()) {
-                Ok(()) => log::info!(
-                    "removed {}, left by a Tetra that ended",
-                    entry.path().display()
-                ),
-                Err(e) => log::info!("{} is not removed: {e}", entry.path().display()),
-            }
-        }
-    }
-}
-
-/// A folder of Tetra's own in `parent`, deleted with what is left in it when dropped.
-struct Bench(PathBuf);
-
-impl Bench {
-    fn inside(parent: &Path) -> Result<Self, archive::ArchiveError> {
-        let id = std::process::id();
-        remove_left_benches(parent, id);
-        let mut n = 0_u64;
-        loop {
-            let folder = parent.join(format!("{BENCH_PREFIX}{id}-{n}"));
-            match std::fs::create_dir(&folder) {
-                Ok(()) => return Ok(Self(folder)),
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => n += 1,
-                Err(source) => {
-                    return Err(archive::ArchiveError::Write {
-                        path: folder,
-                        source,
-                    });
-                }
-            }
-        }
-    }
-}
-
-impl Drop for Bench {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-/// The files `taken` left alone because something by their name was in `parent` already are
-/// asked about as a copy's are (#1818): Keep both, Replace or Skip. They are taken out again
-/// into a folder of Tetra's own in `parent`, each at its place in it, and moved in from there
-/// as any move is; what is skipped goes with that folder. Only those files are read again.
-/// Background thread.
-#[expect(clippy::too_many_arguments, reason = "what the extraction thread has")]
-fn ask_about_taken(
-    archive_path: &Path,
-    kind: archive::ArchiveKind,
-    parent: &Path,
-    taken: &[PathBuf],
-    env: &crate::explorer::ops::JobEnv,
-    summary: &mut ExtractSummary,
-    shell: &dyn crate::shell::Shell,
-    ops: &Arc<OpProgress>,
-    password: Option<&str>,
-) -> Result<(), archive::ArchiveError> {
-    let decode = |bytes: &[u8]| shell.decode_ansi(bytes);
-    let local_time = |t: std::time::SystemTime| shell.local_parts(t);
-    let tree = archive::read_tree(
-        archive_path,
-        kind,
-        &TreeOptions {
-            cancel: &ops.cancel,
-            progress: &|_| {},
-            partial: &|_| {},
-            partial_every: Duration::MAX,
-            decode_legacy: &decode,
-            local_time: &local_time,
-            password,
-        },
-    )?;
-    let bench = Bench::inside(parent)?;
-    // A name Windows doesn't allow was changed as it came out: that one stays left alone.
-    let items: Vec<(NodeId, PathBuf)> = taken
-        .iter()
-        .filter_map(|path| {
-            let rel = path.strip_prefix(parent).ok()?;
-            let names: Vec<String> = rel
-                .components()
-                .map(|part| part.as_os_str().to_string_lossy().into_owned())
-                .collect();
-            Some((tree.find(&names.join("/"))?, bench.0.join(rel)))
-        })
-        .collect();
-    let unknown = taken.len() - items.len();
-    if items.is_empty() {
-        return Ok(());
-    }
-    let again = archive::extract_to(
-        archive_path,
-        &tree,
-        &items,
-        &|_| {},
-        &ExtractOptions {
-            cancel: &ops.cancel,
-            progress: &|_| {},
-            decode_legacy: &decode,
-            local_time: &local_time,
-            password,
-            workers: 1,
-            taken: None,
-        },
-    )?;
-    if again.cancelled {
-        summary.cancelled = true;
-        return Ok(());
-    }
-    // The move reports its own progress.
-    ops.work_done.store(0, Ordering::Relaxed);
-    ops.work_total.store(0, Ordering::Relaxed);
-    ops.work_in_bytes.store(false, Ordering::Relaxed);
-    let count = ops.done.swap(0, Ordering::Relaxed);
-    let sources: Vec<PathBuf> = std::fs::read_dir(&bench.0)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|entry| entry.path())
-        .collect();
-    let op = crate::shell::FileOp::Move {
-        sources,
-        dest: parent.to_path_buf(),
-    };
-    let moved = crate::platform::sys::run_on_file_op_thread(|| env.move_in(&op, ops))
-        .unwrap_or_else(|e| Err(e.into()));
-    ops.done.store(count, Ordering::Relaxed);
-    let left = files_in(&bench.0);
-    summary.files += (items.len().saturating_sub(left)) as u64;
-    summary.skipped_existing = (unknown + left) as u64;
-    moved.map(drop).map_err(|e| archive::ArchiveError::Write {
-        path: parent.to_path_buf(),
-        source: std::io::Error::other(e.to_string()),
-    })
-}
-
-/// How many files are in `folder` and the folders in it. Background thread.
-fn files_in(folder: &Path) -> usize {
-    let mut count = 0;
-    let mut folders = vec![folder.to_path_buf()];
-    while let Some(dir) = folders.pop() {
-        for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
-            match entry.file_type() {
-                Ok(kind) if kind.is_dir() => folders.push(entry.path()),
-                Ok(_) => count += 1,
-                Err(_) => {}
-            }
-        }
-    }
-    count
-}
-
-#[cfg(test)]
-mod bench_tests {
-    use super::bench_owner;
-
-    #[test]
-    fn a_bench_is_known_by_its_name() {
-        assert_eq!(bench_owner(".tetra-extract-8032-0"), Some(8032));
-        assert_eq!(bench_owner(".tetra-extract-8032-17"), Some(8032));
-        assert_eq!(bench_owner(".tetra-extract-notes"), None);
-        assert_eq!(bench_owner(".tetra-extract-8032"), None);
-        assert_eq!(bench_owner(".tetra-extract-x-0"), None);
-        assert_eq!(bench_owner("tetra-extract-8032-0"), None);
-    }
-}
-
 impl Explorer {
     /// The archive the pane is in, to extract it whole. `None` outside of one, in a search, and in
     /// an archive in another, which is no file to extract.
@@ -374,37 +217,61 @@ impl Explorer {
             cx.notify();
             return;
         }
-        let name = archive_path
-            .file_name()
-            .map_or_default(|n| n.to_string_lossy().into_owned());
-        let (Some(kind), Some(model)) = (archive_kind(&name), self.model.as_ref()) else {
+        let Some(model) = self.model.as_ref() else {
             return;
         };
-        let inside = in_archive(&model.path);
-        let beside = archive_path.parent().filter(|_| inside);
+        let beside = archive_path.parent().filter(|_| in_archive(&model.path));
         let parent = fixed_parent.unwrap_or_else(|| beside.unwrap_or(&model.path).to_path_buf());
-        // The destination folder isn't the one listed (in the archive, or the pane moved on
-        // while a password was typed): its names are read on the thread instead.
-        let unlisted = parent != model.path;
-        // Extracting into a new folder picks a unique name, among the items listed and the folders
-        // the jobs before it will make. On a collision existing files still aren't overwritten.
-        let (dest, folder) = if here {
-            (parent.clone(), None)
-        } else {
-            let taken = self.taken_names(&parent);
-            let folder =
-                arke_core::path::unique_name(&folder_name_for(&name), |n| taken.contains(n));
-            (parent.join(&folder), Some(folder))
+        let work = Extraction {
+            archive: archive_path,
+            here,
+            parent,
         };
-        let (job, ops) =
-            crate::op_center::OpCenter::begin(cx, "op.extract", Some((name.clone(), 1)));
+        self.run_extraction(work, password, None, cx);
+    }
+
+    /// [`Self::extract_archive`]; `again` when it is that job run again as administrator.
+    pub(super) fn run_extraction(
+        &mut self,
+        work: Extraction,
+        password: Option<String>,
+        again: Again,
+        cx: &mut Context<Self>,
+    ) {
+        let name = file_name_of(&work.archive);
+        let Some(kind) = archive_kind(&name) else {
+            return;
+        };
+        let pack = Pack::Extract(work.clone());
+        let Extraction {
+            archive: archive_path,
+            here,
+            parent,
+        } = work;
+        let listed = self.model.as_ref().is_some_and(|m| m.path == parent);
+        // Extracting into a new folder picks a unique name, among the items listed and the
+        // folders the jobs before it will make. On a collision existing files still aren't
+        // overwritten.
+        let folder = (!here).then(|| {
+            let taken = self.taken_names(&parent);
+            arke_core::path::unique_name(&folder_name_for(&name), |n| taken.contains(n))
+        });
+        let as_admin = again.is_some();
+        let (job, ops) = again.unwrap_or_else(|| {
+            crate::op_center::OpCenter::begin(cx, "op.extract", Some((name.clone(), 1)))
+        });
+        let admin = as_admin.then(|| Admin {
+            env: self.job_env(false, cx),
+            job,
+        });
         let claim = folder.as_ref().map(|f| (parent.clone(), f.to_lowercase()));
         // Names taken in the folder itself are asked about (#1818).
-        let into_here = here.then(|| self.job_env(false, cx));
+        let into_here = (here && !as_admin).then(|| self.job_env(false, cx));
         self.queue_archive_job(
             ExtractJob {
                 name,
-                archive: Some((archive_path.clone(), here, parent.clone())),
+                pack,
+                as_admin,
                 compress: false,
                 job,
                 ops,
@@ -412,76 +279,20 @@ impl Explorer {
                 claim,
             },
             "extract",
-            move |shell, progress, ops| {
-                let decode = |bytes: &[u8]| shell.decode_ansi(bytes);
-                let local_time = |t: std::time::SystemTime| shell.local_parts(t);
-                // What is beside the archive wasn't listed: the name is picked now.
-                let (dest, folder) = match folder {
-                    Some(folder) if unlisted => {
-                        let folder = free_folder(&parent, &folder);
-                        (parent.join(&folder), Some(folder))
-                    }
-                    folder => (dest, folder),
-                };
-                let made = folder
-                    .as_ref()
-                    .and_then(|_| extract_undo::new_folder(&dest));
-                let taken_names: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
-                let told = |path: &Path| taken_names.lock().push(path.to_path_buf());
-                let mut result = archive::extract(
-                    &archive_path,
-                    &dest,
-                    kind,
-                    &ExtractOptions {
-                        cancel: &ops.cancel,
-                        progress,
-                        decode_legacy: &decode,
-                        local_time: &local_time,
-                        password: password.as_deref(),
-                        workers: archive_workers(shell, &archive_path, &parent),
-                        taken: into_here
-                            .is_some()
-                            .then_some(&told as &(dyn Fn(&Path) + Sync)),
-                    },
-                );
-                if let (Some(env), Ok(summary)) = (into_here.as_ref(), result.as_mut()) {
-                    let taken_names = taken_names.into_inner();
-                    if !taken_names.is_empty() && !summary.cancelled {
-                        if let Err(e) = ask_about_taken(
-                            &archive_path,
-                            kind,
-                            &parent,
-                            &taken_names,
-                            env,
-                            summary,
-                            shell,
-                            ops,
-                            password.as_deref(),
-                        ) {
-                            result = Err(e);
-                        }
-                    }
-                }
-                drop(password);
-                // An archive that is one folder doesn't get a second one around it (#450): its
-                // contents go straight into the new folder. Several items stay as they are.
-                if folder.is_some()
-                    && result.as_ref().is_ok_and(|s| !s.cancelled)
-                    && let Err(e) = archive::flatten_single_folder(&dest)
-                {
-                    log::warn!("extract: could not flatten {}: {e}", dest.display());
-                }
-                // Stopped before writing anything (a password to ask for, a method Arke can't
-                // read): the new folder goes. Only while it is empty, so nothing extracted is lost.
-                if folder.is_some() && result.is_err() {
-                    let _ = std::fs::remove_dir(&dest);
-                }
-                AppEvent::ExtractDone {
+            move |on| {
+                // The names in a folder that isn't on screen are only known now.
+                let folder = folder.map(|f| if listed { f } else { free_folder(&parent, &f) });
+                let run = ExtractRun {
                     job,
-                    result,
+                    archive: archive_path,
+                    kind,
+                    password,
+                    parent,
                     folder,
-                    undo: ExtractUndo::of(made),
-                }
+                    admin,
+                    here: into_here,
+                };
+                run.run(on)
             },
             cx,
         );
@@ -492,27 +303,49 @@ impl Explorer {
     /// this tab's extraction or compression running now, if any (#407). Items in an archive are
     /// unpacked first, and their zip goes into the folder the archive is in.
     pub(super) fn start_compress(&mut self, targets: &[(PathBuf, bool)], cx: &mut Context<Self>) {
-        let (Some((first, _)), Some(model)) = (targets.first(), self.model.as_ref()) else {
+        let Some(model) = self.model.as_ref().filter(|_| !targets.is_empty()) else {
             return;
         };
-        let stem = zip_stem_for_targets(Some(&model.path), targets);
-        let parent = folder_on_disk(&model.path);
-        let listed = parent == model.path;
+        let work = Compression {
+            sources: targets.iter().map(|(p, _)| p.clone()).collect(),
+            parent: folder_on_disk(&model.path),
+            stem: zip_stem_for_targets(Some(&model.path), targets),
+        };
+        self.run_compression(work, None, cx);
+    }
+
+    /// [`Self::start_compress`]; `again` when it is that job run again as administrator.
+    pub(super) fn run_compression(
+        &mut self,
+        work: Compression,
+        again: Again,
+        cx: &mut Context<Self>,
+    ) {
+        let as_admin = again.is_some();
+        let (job, ops) = again.unwrap_or_else(|| {
+            let first = work.sources.first().map(|p| file_name_of(p));
+            let subject = first.map(|first| (first, work.sources.len()));
+            crate::op_center::OpCenter::begin(cx, "op.compress", subject)
+        });
+        let pack = Pack::Compress(work.clone());
+        let Compression {
+            sources,
+            parent,
+            stem,
+        } = work;
+        let listed = self.model.as_ref().is_some_and(|m| m.path == parent);
         let taken = self.taken_names(&parent);
         let name = arke_core::path::unique_file_name(&stem, "zip", |n| taken.contains(n));
-        let dest = parent.join(&name);
-        let sources: Vec<PathBuf> = targets.iter().map(|(p, _)| p.clone()).collect();
-        let first_name = first.file_name().map_or_else(
-            || first.display().to_string(),
-            |n| n.to_string_lossy().into_owned(),
-        );
-        let (job, ops) =
-            crate::op_center::OpCenter::begin(cx, "op.compress", Some((first_name, sources.len())));
+        let admin = as_admin.then(|| Admin {
+            env: self.job_env(false, cx),
+            job,
+        });
         let claim = Some((parent.clone(), name.to_lowercase()));
         self.queue_archive_job(
             ExtractJob {
                 name: name.clone(),
-                archive: None,
+                pack,
+                as_admin,
                 compress: true,
                 job,
                 ops,
@@ -520,47 +353,24 @@ impl Explorer {
                 claim,
             },
             "compress",
-            move |shell, progress, ops| {
-                let local_time = |t: std::time::SystemTime| shell.local_parts(t);
-                let (name, dest) = if listed {
-                    (name, dest)
+            move |on| {
+                let name = if listed {
+                    name
                 } else {
                     // The names in a folder that isn't on screen are only known now.
                     let there = crate::remote_shell::local_names(&parent);
-                    let name = arke_core::path::unique_file_name(&stem, "zip", |n| {
+                    arke_core::path::unique_file_name(&stem, "zip", |n| {
                         taken.contains(n) || there.contains(n)
-                    });
-                    let dest = parent.join(&name);
-                    (name, dest)
+                    })
                 };
-                let copies = shell.staged_copies(&sources, ops);
-                let result = match &copies {
-                    Ok(copies) => archive::compress(
-                        &copies.paths,
-                        &dest,
-                        &archive::CompressOptions {
-                            cancel: &ops.cancel,
-                            progress,
-                            local_time: &local_time,
-                        },
-                    ),
-                    Err(error) if error.is_cancelled() => Ok(archive::CompressSummary {
-                        cancelled: true,
-                        ..archive::CompressSummary::default()
-                    }),
-                    Err(error) => Err(archive::ArchiveError::ReadSource {
-                        path: parent,
-                        source: std::io::Error::other(error.to_string()),
-                    }),
-                };
-                // What was unpacked for it goes.
-                drop(copies);
-                AppEvent::CompressDone {
+                let run = CompressRun {
                     job,
-                    result,
+                    sources,
+                    parent,
                     name,
-                    dest,
-                }
+                    admin,
+                };
+                run.run(on)
             },
             cx,
         );
@@ -592,9 +402,7 @@ impl Explorer {
         &mut self,
         job: ExtractJob,
         thread: &'static str,
-        work: impl FnOnce(&dyn crate::shell::Shell, &ArchiveProgress<'_>, &Arc<OpProgress>) -> AppEvent
-        + Send
-        + 'static,
+        work: impl FnOnce(On<'_>) -> AppEvent + Send + 'static,
         cx: &mut Context<Self>,
     ) {
         let (id, ops) = (job.job, Arc::clone(&job.ops));
@@ -632,7 +440,11 @@ impl Explorer {
                     });
                 }
             };
-            let done = work(shell.as_ref(), &progress, &ops);
+            let done = work(On {
+                shell: shell.as_ref(),
+                progress: &progress,
+                ops: &ops,
+            });
             crate::finish_first::deliver(&tx, done);
         });
         cx.notify();
@@ -661,12 +473,31 @@ impl Explorer {
         cx.notify();
     }
 
+    /// Whether the user said no to moving what the job `id` made as administrator: then its card
+    /// asks again.
+    pub(in crate::explorer) fn placing_refused(
+        &mut self,
+        id: u64,
+        placed: &Placed,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if *placed != Placed::Refused {
+            return false;
+        }
+        self.take_extract_job(id);
+        crate::op_center::OpCenter::admin_refused(cx, id);
+        cx.notify();
+        true
+    }
+
+    /// `undo`: Ctrl+Z may take the zip away again (not when it was moved as administrator).
     pub(in crate::explorer) fn handle_compress_done(
         &mut self,
         id: u64,
         result: Result<archive::CompressSummary, archive::ArchiveError>,
         name: String,
         dest: PathBuf,
+        undo: bool,
         cx: &mut Context<Self>,
     ) {
         if let Some(job) = self.take_extract_job(id) {
@@ -676,6 +507,12 @@ impl Explorer {
             }
             let state = outcome(result.as_ref().map(|s| s.cancelled));
             crate::op_center::OpCenter::finish(cx, job.job, "op.compress", &state);
+            if let Err(e) = &result
+                && self.ask_admin_for(&job, &name, e, cx)
+            {
+                cx.notify();
+                return;
+            }
         }
         match result {
             Err(e) => {
@@ -716,14 +553,16 @@ impl Explorer {
                     self.notice.text = Some(msg);
                 }
                 // Ctrl+Z moves the new archive to the recycle bin.
-                let undo = crate::explorer::ops::UndoHistory::push(
-                    cx,
-                    "op.compress",
-                    crate::shell::Undo::Remove(vec![dest.clone()]),
-                    None,
-                    true,
-                );
-                crate::op_center::OpCenter::set_undo(cx, id, undo);
+                if undo {
+                    let undo = crate::explorer::ops::UndoHistory::push(
+                        cx,
+                        "op.compress",
+                        crate::shell::Undo::Remove(vec![dest.clone()]),
+                        None,
+                        true,
+                    );
+                    crate::op_center::OpCenter::set_undo(cx, id, undo);
+                }
                 if dest.parent() == self.current_path() {
                     self.selection.select_name(Arc::from(name.as_str()));
                     self.scroll_to_cursor = Some(gpui::ScrollStrategy::Nearest);
@@ -763,24 +602,26 @@ impl Explorer {
         // failing. The try that stopped to ask isn't a job in the operation center.
         if let (Err(e), Some(job)) = (&result, &job)
             && needs_password(e)
-            && let Some((archive, here, parent)) = job.archive.clone()
+            && let Pack::Extract(work) = &job.pack
         {
             crate::op_center::OpCenter::forget(cx, job.job);
             let wrong = matches!(e, archive::ArchiveError::WrongPassword);
             cx.emit(ExplorerEvent::ArchivePassword(
                 crate::archive_password::PasswordAsk {
-                    archive,
-                    here,
+                    archive: work.archive.clone(),
+                    here: work.here,
                     wrong,
-                    parent,
+                    parent: work.parent.clone(),
+                    as_admin: job.as_admin,
                 },
             ));
             cx.notify();
             return;
         }
-        let archive = job
-            .as_ref()
-            .and_then(|j| j.archive.as_ref().map(|(path, _, _)| path.clone()));
+        let archive = job.as_ref().and_then(|job| match &job.pack {
+            Pack::Extract(work) => Some(work.archive.clone()),
+            Pack::Compress(_) => None,
+        });
         let name = match job {
             Some(job) => {
                 // The count the job ends with, not the last progress tick the writer got to.
@@ -789,6 +630,12 @@ impl Explorer {
                 }
                 let state = outcome(result.as_ref().map(|s| s.cancelled));
                 crate::op_center::OpCenter::finish(cx, job.job, "op.extract", &state);
+                if let Err(e) = &result
+                    && self.ask_admin_for(&job, &job.name, e, cx)
+                {
+                    cx.notify();
+                    return;
+                }
                 let files = job.ops.done.load(Ordering::Relaxed);
                 self.record_extraction(job.job, undo, files, cx);
                 job.name
@@ -852,7 +699,7 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) {
         // Not a job of this tab's line: only the end is delivered.
-        self.handle_compress_done(0, result, name.to_owned(), dest, cx);
+        self.handle_compress_done(0, result, name.to_owned(), dest, true, cx);
     }
 
     /// Cancels the job the banner shows: the first in line, the one running.

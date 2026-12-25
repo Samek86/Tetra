@@ -1097,6 +1097,11 @@ impl JobEnv {
         }
     }
 
+    /// Tells the explorer's event loop `event`, from a job's thread.
+    pub(super) fn tell(&self, event: AppEvent) {
+        let _ = self.asks.send(event);
+    }
+
     /// Runs the rename `op` as the list runs its own, or as administrator (#586). Background
     /// thread.
     pub(crate) fn rename(&self, op: &FileOp, as_admin: bool) -> RenameEnd {
@@ -1393,7 +1398,7 @@ impl JobEnv {
     /// a copy or move settles its name conflicts with the user first, without asking again about
     /// those the user answered when it ran without permission (`earlier`). Also returns, for a
     /// copy or move, the names its items landed under. Background thread.
-    fn run_elevated(
+    pub(super) fn run_elevated(
         &self,
         op: &FileOp,
         progress: &Arc<OpProgress>,
@@ -2004,6 +2009,22 @@ fn op_paths(op: &FileOp) -> Vec<PathBuf> {
         FileOp::RenameMany { items } => items.iter().map(|(p, _)| p.clone()).collect(),
         FileOp::NewFolder { parent, .. } | FileOp::NewFile { parent, .. } => vec![parent.clone()],
     }
+}
+
+/// Paths `op` would need permission for as administrator: a copy or move out of an archive only
+/// needs it for where it goes, since the items are taken out, and leave the archive, as the user.
+/// Not a move with other items in it too.
+fn admin_paths(op: &FileOp) -> Vec<PathBuf> {
+    let mut paths = op_paths(op);
+    let dest = match op {
+        FileOp::Copy { dest, .. } => Some(dest),
+        FileOp::Move { sources, dest } if sources.iter().all(|p| in_archive(p)) => Some(dest),
+        _ => None,
+    };
+    if let Some(dest) = dest {
+        paths.retain(|path| path == dest || !in_archive(path));
+    }
+    paths
 }
 
 /// Which copy belongs to which source. The copy engine reports the top-level copies in the order
@@ -3925,7 +3946,7 @@ impl Explorer {
         }
         let elevate = op
             .and_then(|op| super::elevate::elevation_of(op, error))
-            .filter(|op| self.services.shell.can_elevate(&op_paths(op)));
+            .filter(|op| self.services.shell.can_elevate(&admin_paths(op)));
         let rest;
         let (error, list) = match elevate {
             Some(elevate) => {
@@ -3934,7 +3955,7 @@ impl Explorer {
                     (Some(job), Some(op)) => {
                         let done = crate::op_center::item_count(op)
                             .saturating_sub(super::elevate::failed_items(op, error));
-                        crate::op_center::OpCenter::ask_admin(cx, job, elevate, done, pane);
+                        crate::op_center::OpCenter::ask_admin(cx, job, elevate, None, done, pane);
                     }
                     _ => self.admin_ask = Some(elevate),
                 }
@@ -4597,15 +4618,25 @@ pub(crate) fn settle_event(event: &mut AppEvent, cx: &mut App) {
         // Archives have no `OpFollowUp`; their result is the job's outcome, and a finished
         // compression is undoable like any new file.
         AppEvent::CompressDone {
-            job, result, dest, ..
+            job,
+            result,
+            dest,
+            placed,
+            ..
         } => {
+            if *placed == super::menu::Placed::Refused {
+                crate::op_center::OpCenter::admin_refused(cx, *job);
+                return;
+            }
             if let Ok(summary) = result.as_ref() {
                 crate::op_center::OpCenter::set_done(cx, *job, summary.files);
             }
             let state = archive_outcome(result.as_ref().map(|s| s.cancelled));
             crate::op_center::OpCenter::finish(cx, *job, "op.compress", &state);
+            // Moved as administrator, it isn't undone, as for any other operation.
             if let Ok(summary) = result
                 && !summary.cancelled
+                && !matches!(placed, super::menu::Placed::AsAdmin(_))
             {
                 UndoHistory::push(
                     cx,
@@ -4616,7 +4647,16 @@ pub(crate) fn settle_event(event: &mut AppEvent, cx: &mut App) {
                 );
             }
         }
-        AppEvent::ExtractDone { job, result, .. } => {
+        AppEvent::ExtractDone {
+            job,
+            result,
+            placed,
+            ..
+        } => {
+            if *placed == super::menu::Placed::Refused {
+                crate::op_center::OpCenter::admin_refused(cx, *job);
+                return;
+            }
             if let Ok(summary) = result.as_ref() {
                 crate::op_center::OpCenter::set_done(cx, *job, summary.files);
             }

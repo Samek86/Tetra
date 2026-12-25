@@ -61,7 +61,7 @@ use access::own_access;
 pub(crate) use access::{Cues, assign_access};
 #[cfg(test)]
 use access::{button_key, button_text_access, drawn_text};
-pub(crate) use archive::Archives;
+pub(crate) use archive::{Archives, Pack, Placed};
 pub(crate) use parts::ShellMenuEvent;
 #[cfg(test)]
 pub(crate) use parts::forget_absent;

@@ -1827,15 +1827,23 @@ impl Shell for RemoteShell {
         // Servers and phones have permissions of their own, and an archive has none.
         !paths.iter().any(|p| off_disk(p)) && self.inner.can_elevate(paths)
     }
+    fn refuses_new(&self, folder: &Path, files: bool, folders: bool) -> Option<std::io::Error> {
+        // Servers, phones and archives have permissions of their own (or none).
+        if off_disk(folder) {
+            return None;
+        }
+        self.inner.refuses_new(folder, files, folders)
+    }
     fn file_op_elevated(
         &self,
         op: &SettledOp,
         owner: Option<WindowRef>,
         progress: &Arc<OpProgress>,
     ) -> Result<OpOutcome, ShellError> {
-        // The helper that runs as administrator reads files, not archives.
+        // The helper that runs as administrator reads files, not archives: a copy or move out of
+        // them is staged as the user first (`unpack.rs`).
         if !self.outside_archives(&op.op)? {
-            return Err(ShellError::NotInArchive);
+            return self.copy_out_as_admin(op, owner, progress);
         }
         if Self::touches_remote(&op.op) {
             return Err(ShellError::NotOnRemote);

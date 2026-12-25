@@ -710,6 +710,11 @@ impl Shell for SystemShell {
         super::admin::can_elevate(paths)
     }
 
+    /// A folder has one permission for all that is made in it.
+    fn refuses_new(&self, folder: &Path, _files: bool, _folders: bool) -> Option<std::io::Error> {
+        arke_platform::linux::admin::refuses_new(folder)
+    }
+
     /// Tetra's own program as root, started by `pkexec`, runs it with the same engine
     /// (`admin.rs`).
     fn file_op_elevated(

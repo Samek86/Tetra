@@ -41,6 +41,8 @@ pub(crate) struct PasswordAsk {
     /// The folder it goes on extracting into, whatever folder the pane shows by then
     /// (dc3de936).
     pub(crate) parent: std::path::PathBuf,
+    /// As administrator, which the user agreed to.
+    pub(crate) as_admin: bool,
 }
 
 /// Something in the background that stopped for a password and waits for the answer.

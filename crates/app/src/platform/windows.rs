@@ -1596,6 +1596,14 @@ impl Shell for WinShell {
                 .any(|p| arke_core::site::off_disk(p) || is_network_path(p))
     }
 
+    fn refuses_new(&self, folder: &Path, files: bool, folders: bool) -> Option<std::io::Error> {
+        debug_assert!(
+            !arke_core::fs::is_ui_thread(),
+            "refuses_new must not run on the UI thread"
+        );
+        arke_platform::windows::folder_access::refuses_new(folder, files, folders)
+    }
+
     fn file_op_elevated(
         &self,
         op: &crate::shell::SettledOp,

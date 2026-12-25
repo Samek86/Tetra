@@ -241,7 +241,7 @@ impl Workspace {
             Wanted::Extract(view, ask) => {
                 if password.is_some() {
                     view.update(cx, |v, cx| {
-                        v.extract_archive(ask.archive, ask.here, Some(ask.parent), password, cx);
+                        v.extract_with(ask, password, cx);
                     });
                 }
             }
@@ -278,6 +278,7 @@ impl Workspace {
             here: false,
             wrong: false,
             parent,
+            as_admin: false,
         };
         self.ask_password(&view, &ask, window, cx);
     }

@@ -29,6 +29,7 @@ use crate::shell::{
 use crate::workspace::{CloseTab, NewTab, Workspace};
 
 mod a11y_tree;
+mod archive_admin;
 mod archive_in;
 mod archive_out;
 mod archive_password;
@@ -626,6 +627,10 @@ struct FakeShell {
     unsettled: Mutex<Vec<FileOp>>,
     /// Asking for administrator permission can help (`Shell::can_elevate`).
     elevation: std::sync::atomic::AtomicBool,
+    /// Folders the user may make no files in, and whether folders either (`Shell::refuses_new`).
+    locked_folders: Mutex<Vec<(PathBuf, bool)>>,
+    /// Does what an operation run as administrator does, where a test needs it.
+    on_elevated: Mutex<Option<OpHook>>,
     /// While set, a file operation waits for a message on it before it does anything.
     op_gate: Mutex<Option<flume::Receiver<()>>>,
     /// When set, putting files on the clipboard waits for a message on it.
@@ -1015,6 +1020,18 @@ impl Shell for FakeShell {
         self.elevation.load(Ordering::Relaxed)
     }
 
+    fn refuses_new(&self, folder: &Path, files: bool, folders: bool) -> Option<std::io::Error> {
+        assert!(
+            !arke_core::fs::is_ui_thread(),
+            "refuses_new called on the UI thread"
+        );
+        self.locked_folders
+            .lock()
+            .iter()
+            .any(|(locked, folders_too)| locked == folder && (files || (folders && *folders_too)))
+            .then(|| std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+    }
+
     fn file_op_elevated(
         &self,
         op: &crate::shell::SettledOp,
@@ -1044,6 +1061,9 @@ impl Shell for FakeShell {
             progress.done.store(1, Ordering::Relaxed);
         }
         self.elevated.lock().push(op.clone());
+        if let Some(hook) = self.on_elevated.lock().as_ref() {
+            hook(&op.op);
+        }
         if let Some(gate) = gate {
             // The next item waits on the cancel, as the sink's does.
             loop {

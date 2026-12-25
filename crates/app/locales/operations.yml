@@ -4957,6 +4957,42 @@ elevate.title_copy:
   fr: La copie vers « %{place} » nécessite des autorisations d'administrateur
   ko: “%{place}”(으)로 복사하려면 관리자 권한이 필요합니다
   th: การคัดลอกไปยัง “%{place}” ต้องใช้สิทธิ์ผู้ดูแลระบบ
+elevate.title_compress:
+  en: Compressing into “%{place}” needs administrator permission
+  zh-TW: 壓縮到「%{place}」需要系統管理員權限
+  zh-CN: 压缩到“%{place}”需要管理员权限
+  de: Komprimieren nach „%{place}“ erfordert Administratorrechte
+  es: Comprimir en “%{place}” requiere permiso de administrador
+  pt-BR: Compactar em “%{place}” requer permissão de administrador
+  ja: 「%{place}」への圧縮には管理者の許可が必要です
+  ru: Для сжатия в «%{place}» нужны права администратора
+  fr: La compression vers « %{place} » nécessite des autorisations d'administrateur
+  ko: “%{place}”에 압축하려면 관리자 권한이 필요합니다
+  th: การบีบอัดไปยัง “%{place}” ต้องใช้สิทธิ์ผู้ดูแลระบบ
+elevate.title_extract:
+  en: Extracting into “%{place}” needs administrator permission
+  zh-TW: 解壓縮到「%{place}」需要系統管理員權限
+  zh-CN: 解压到“%{place}”需要管理员权限
+  de: Extrahieren nach „%{place}“ erfordert Administratorrechte
+  es: Extraer en “%{place}” requiere permiso de administrador
+  pt-BR: Extrair em “%{place}” requer permissão de administrador
+  ja: 「%{place}」への展開には管理者の許可が必要です
+  ru: Для извлечения в «%{place}» нужны права администратора
+  fr: L'extraction vers « %{place} » nécessite des autorisations d'administrateur
+  ko: “%{place}”에 압축을 풀려면 관리자 권한이 필요합니다
+  th: การแตกไฟล์ไปยัง “%{place}” ต้องใช้สิทธิ์ผู้ดูแลระบบ
+elevate.no_room:
+  en: there isn't enough space on %{drive}, where it is put together first
+  zh-TW: "%{drive} 空間不足，要先在那裡做好才能放過去"
+  zh-CN: "%{drive} 空间不足，要先在那里做好才能放过去"
+  de: auf %{drive}, wo es zuerst zusammengestellt wird, ist nicht genug Platz
+  es: no hay espacio suficiente en %{drive}, donde se prepara primero
+  pt-BR: não há espaço suficiente em %{drive}, onde é preparado primeiro
+  ja: 先に作業する %{drive} の空き領域が足りません
+  ru: на %{drive}, где это сначала готовится, недостаточно места
+  fr: il n'y a pas assez d'espace sur %{drive}, où tout est d'abord préparé
+  ko: 먼저 작업하는 %{drive}의 공간이 부족합니다
+  th: พื้นที่บน %{drive} ซึ่งใช้เตรียมไฟล์ก่อนไม่เพียงพอ
 elevate.title_move:
   en: Moving to “%{place}” needs administrator permission
   zh-TW: 移動到「%{place}」需要系統管理員權限
