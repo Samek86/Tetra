@@ -379,7 +379,7 @@ fn render_block_inner(
             headers,
             alignments,
             rows,
-        } => render_table(headers, alignments, rows, context, cx),
+        } => render_table(headers, alignments, rows, context, window),
         BlockKind::ThematicBreak => render_horizontal_rule(context),
     }
 }
@@ -1548,7 +1548,7 @@ fn table_column_boxes(
     headers: &[InlineContent],
     rows: &[Vec<InlineContent>],
     context: &PreviewContext<'_>,
-    cx: &App,
+    window: &Window,
 ) -> Vec<f32> {
     let column_count = headers
         .len()
@@ -1556,7 +1556,7 @@ fn table_column_boxes(
     let mut text = vec![0.0_f32; column_count];
     let consider = |text: &mut [f32], index: usize, cell: &InlineContent, header: bool| {
         if let Some(slot) = text.get_mut(index) {
-            *slot = slot.max(cell_text_width(cell, header, context, cx));
+            *slot = slot.max(cell_text_width(cell, header, context, window));
         }
     };
     for (index, cell) in headers.iter().enumerate() {
@@ -1583,7 +1583,7 @@ fn cell_text_width(
     spans: &[InlineSpan],
     header: bool,
     context: &PreviewContext<'_>,
-    cx: &App,
+    window: &Window,
 ) -> f32 {
     let base_weight = if header {
         FontWeight::SEMIBOLD
@@ -1624,7 +1624,7 @@ fn cell_text_width(
             if part.is_empty() {
                 continue;
             }
-            line += line_width(part, size, &face, cx);
+            line += line_width(part, size, &face, window);
             if code {
                 let chrome = inline_flow::inline_code_chrome(body_size);
                 line += chrome.pad_x * 2. + chrome.border * 2.;
@@ -1659,9 +1659,9 @@ fn render_table(
     alignments: &[CellAlign],
     rows: &[Vec<InlineContent>],
     context: &PreviewContext<'_>,
-    cx: &App,
+    window: &Window,
 ) -> gpui::Div {
-    let widths = table_column_boxes(headers, rows, context, cx);
+    let widths = table_column_boxes(headers, rows, context, window);
     // The frame's 1px border sits outside the cells. The anchor prefers the
     // content width and stops at the parent, which is the original
     // max-content / `.table-fill` switch.
