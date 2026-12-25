@@ -1631,13 +1631,27 @@ SOFTWARE.
 ```
 
 
-## PoitoMark2 (Markdown view style, GPL-3.0-only)
+## PoitoMark2 (Markdown view, GPL-3.0-only)
 
-The Markdown view's metrics and light/dark colors (in
-`crates/app/src/explorer/markdown_view.rs` and `crates/app/src/md_viewer.rs`) are adapted
-from PoitoMark2, the same author's Markdown app (GPL-3.0-only), so a document reads in
-Tetra the way it does there. No PoitoMark2 code or assets are copied; the layout is
-reimplemented on Tetra's own renderer and Pretendard JP.
+Tetra's Markdown view is PoitoMark2's view mode, ported from PoitoMark2, the same
+author's Markdown app (GPL-3.0-only), so a document reads in Tetra exactly the way it
+does there. Ported code, keeping the original file and function names where practical:
+
+- the Markdown parser core (`crates/markdown/src/lib.rs`, `boxdraw.rs` and the
+  read-only parts of `source_edit.rs`) into `crates/formats/src/markdown.rs`,
+  `markdown_boxdraw.rs` and `markdown_source.rs`, with a Tetra depth cap on nested
+  quotes/lists and Tetra's folder-local image path check kept;
+- the block renderer (`crates/app/src/render.rs`, read-only parts) into
+  `crates/app/src/explorer/markdown_view/render.rs`, without the editing shell, table
+  editor, Mermaid rendering or syntect highlighting (a mermaid fence shows as a code
+  block; code colors come from Tetra's highlighter in PoitoMark2's theme colors);
+- the inline layout engine (`crates/app/src/inline_flow.rs`) into
+  `crates/app/src/explorer/markdown_view/inline_flow.rs`;
+- the preview metrics and light/dark palettes (`crates/app/src/theme.rs`) into
+  `crates/app/src/explorer/markdown_view/theme.rs`, with fixed palettes instead of
+  settings and Tetra's Pretendard JP instead of PoitoMark2's bundled UDEV Gothic.
+
+No PoitoMark2 assets (fonts, icons, images) are copied.
 
 ## Other dependencies
 

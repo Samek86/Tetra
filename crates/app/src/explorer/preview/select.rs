@@ -29,6 +29,7 @@ use gpui::{
     TextLayout, TextRun, canvas, div, point, prelude::*, px,
 };
 
+use super::super::markdown_view::inline_flow::FlowHits;
 use super::super::spawn_thread;
 use super::PreviewBody;
 use super::pane::{PreviewEvent, PreviewPane};
@@ -60,6 +61,9 @@ struct Drawn {
 struct State {
     /// The pieces placed in the last frame, by number and the offset they were drawn from.
     drawn: BTreeMap<(usize, usize), Drawn>,
+    /// Markdown pieces drawn as inline flows: piece number, its text, and the flow's
+    /// hit map (filled when the flow paints).
+    flows: Vec<(usize, SharedString, Rc<FlowHits>)>,
     /// Documents: every piece's text, in order, for copying (a text file's lines are its own).
     texts: Vec<SharedString>,
     /// Where the selection started; `None` without one.
@@ -82,6 +86,7 @@ impl TextSelect {
     pub(crate) fn begin_frame(&self) {
         let mut state = self.0.borrow_mut();
         state.drawn.clear();
+        state.flows.clear();
         state.texts.clear();
     }
 
@@ -166,15 +171,49 @@ impl TextSelect {
         .size_full()
     }
 
+    /// A Markdown piece drawn as an inline flow: its hit map, for mapping a press or
+    /// drag back to a byte offset in the piece.
+    pub(crate) fn register_flow(&self, piece: usize, text: SharedString, hits: Rc<FlowHits>) {
+        self.0.borrow_mut().flows.push((piece, text, hits));
+    }
+
     /// The spot at `at`, in the drawn piece there or the nearest one; and that piece's text.
     fn spot_at(&self, at: Point<Pixels>) -> Option<(Spot, SharedString)> {
         let state = self.0.borrow();
-        let (&(piece, start), drawn) = state
+        let drawn = state
             .drawn
             .iter()
-            .min_by_key(|(_, drawn)| distance(drawn.layout.bounds(), at))?;
-        let offset = start + index_at(&drawn.layout, &drawn.text, at);
-        Some((Spot { piece, offset }, drawn.whole.clone()))
+            .min_by_key(|(_, drawn)| distance(drawn.layout.bounds(), at))
+            .map(|(&(piece, start), drawn)| {
+                let (dy, dx) = distance(drawn.layout.bounds(), at);
+                let score = dy.as_f32() + dx.as_f32();
+                let offset = start + index_at(&drawn.layout, &drawn.text, at);
+                (score, Spot { piece, offset }, drawn.whole.clone())
+            });
+        let flow = state
+            .flows
+            .iter()
+            .filter_map(|(piece, text, hits)| {
+                let score = hits.distance_at(at)? as f32;
+                let offset = hits.offset_at(at).unwrap_or(0);
+                Some((
+                    score,
+                    Spot {
+                        piece: *piece,
+                        offset,
+                    },
+                    text.clone(),
+                ))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        match (drawn, flow) {
+            (Some(drawn), Some(flow)) => {
+                let (_, spot, text) = if flow.0 <= drawn.0 { flow } else { drawn };
+                Some((spot, text))
+            }
+            (Some((_, spot, text)), None) | (None, Some((_, spot, text))) => Some((spot, text)),
+            (None, None) => None,
+        }
     }
 
     /// The left button went down at `at` on the text, the `clicks`th time in a row: a click starts

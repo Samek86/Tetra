@@ -960,28 +960,23 @@ impl PreviewPane {
                 );
             }
             PreviewBody::Markdown(text, images) => {
+                // PoitoMark2's centered 840px card column, as in the viewer window.
                 let page = div()
                     .id("preview-markdown")
                     .size_full()
-                    .flex()
-                    .flex_col()
-                    .items_center()
                     .overflow_y_scroll()
                     .track_scroll(&self.previewer.look_scroll)
-                    .p(theme::s_24())
-                    .child(
-                        div()
-                            .w_full()
-                            // Zoomed text keeps as many words per line, up to the stage's width.
-                            .max_w(theme::read_w() * zoom)
-                            .px(theme::s_32())
-                            .py(theme::s_24())
-                            .map(theme::preview_sheet)
-                            .rounded(theme::r_12())
-                            .child(super::super::markdown_view::markdown_at(
-                                text, images, true, zoom, select,
-                            )),
-                    )
+                    .bg(super::super::markdown_view::page_surface())
+                    .child(super::super::markdown_view::page_column(
+                        super::super::markdown_view::markdown_at(
+                            text,
+                            images,
+                            &self.previewer.look_md_state,
+                            select,
+                            zoom,
+                            cx,
+                        ),
+                    ))
                     .into_any_element();
                 return Self::with_preview_scrollbar(
                     self.selectable(page, true, cx),
@@ -1099,6 +1094,8 @@ impl PreviewPane {
                         ),
                         PANE_IMAGE_RATIO,
                         select,
+                        &self.previewer.look_md_state,
+                        cx,
                     ),
                 };
                 let body = if Self::scrolls(&preview.body) {

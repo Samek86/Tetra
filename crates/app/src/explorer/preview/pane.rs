@@ -21,6 +21,7 @@ use gpui::{
 use rust_i18n::t;
 
 use super::super::details::DateTexts;
+use super::super::markdown_view::MdState;
 use super::super::sizes::Total;
 use super::super::{AppEvent, Services, entry_icon, kind_icon, typed_icon};
 use super::load::{PdfCache, gzip_summary, shows_pixel_size};
@@ -356,6 +357,9 @@ pub(crate) struct Previewer {
     /// The text selected in the pane and in Quick Look (#273).
     pub(super) pane_select: TextSelect,
     pub(super) look_select: TextSelect,
+    /// Markdown view state (folds, hovered link) for the pane and Quick Look.
+    pub(super) pane_md_state: MdState,
+    pub(super) look_md_state: MdState,
     /// Text selected in a PDF, and the find bar, for the pane and for Quick Look.
     pub(super) pdf: Rc<RefCell<PdfMarks>>,
     /// A drag of one of the Quick Look card's edges, which sizes it.
@@ -394,6 +398,8 @@ impl Previewer {
             look_hscrollbar: ScrollbarDrag::default(),
             pane_select: TextSelect::default(),
             look_select: TextSelect::default(),
+            pane_md_state: MdState::default(),
+            look_md_state: MdState::default(),
             pdf: Rc::default(),
             look_drag: None,
             look_card_press: false,
@@ -1208,6 +1214,8 @@ impl PreviewPane {
         bars: super::office::SheetBars,
         frame_ratio: f32,
         select: &TextSelect,
+        md_state: &MdState,
+        cx: &gpui::App,
     ) -> AnyElement {
         match &preview.body {
             // Give the element the frame's aspect ratio; otherwise GPUI sizes by the image's own
@@ -1240,15 +1248,20 @@ impl PreviewPane {
                 .child(preview_icon(preview, crate::theme::scaled_px(64.)))
                 .child(div().text_center().child(gzip_summary(inner)))
                 .into_any_element(),
+            // PoitoMark2's full-width page in the narrow pane: 32x24 padding and the
+            // 200px end slack, on the document surface; the column is the pane's width.
             PreviewBody::Markdown(text, images) => div()
                 .id("preview-markdown")
                 .size_full()
                 .overflow_y_scroll()
                 .track_scroll(scroll)
-                .p(theme::s_12())
+                .px(px(32.))
+                .pt(px(24.))
+                .pb(px(200.))
                 .map(theme::preview_sheet)
+                .bg(super::super::markdown_view::page_surface())
                 .child(super::super::markdown_view::markdown(
-                    text, images, false, select,
+                    text, images, md_state, select, cx,
                 ))
                 .into_any_element(),
             PreviewBody::Folder { entries, total } => {
@@ -1927,6 +1940,8 @@ impl PreviewPane {
                                 ),
                                 f32::from(shown.width) / f32::from(shown.height).max(1.),
                                 &self.previewer.pane_select,
+                                &self.previewer.pane_md_state,
+                                cx,
                             );
                             // A single slide with a thumbnail shows the picture.
                             let picture = matches!(

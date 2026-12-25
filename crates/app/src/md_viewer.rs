@@ -20,7 +20,7 @@ use rust_i18n::t;
 
 use crate::assets::Icon;
 use crate::components::{Button, ButtonSize, ButtonVariant, IconButton, IconButtonSize};
-use crate::explorer::markdown_view::{count_matches, markdown_find};
+use crate::explorer::markdown_view::{MdState, count_matches, markdown_find, page_column};
 use crate::explorer::{MdImages, Services, TextSelect, caption_buttons, load_markdown_images};
 use crate::platform::spawn_thread;
 use crate::text_input::{InputEvent, TextInput};
@@ -161,6 +161,7 @@ pub(crate) struct MarkdownViewerWindow {
     zoom: f32,
     scroll: ScrollHandle,
     select: TextSelect,
+    md_state: MdState,
     generation: u64,
     stamp: Option<(SystemTime, u64)>,
     find_open: bool,
@@ -225,6 +226,7 @@ impl MarkdownViewerWindow {
             zoom: 1.,
             scroll: ScrollHandle::new(),
             select: TextSelect::default(),
+            md_state: MdState::default(),
             generation: 0,
             stamp: None,
             find_open: false,
@@ -571,16 +573,17 @@ impl MarkdownViewerWindow {
         self.select.begin_frame();
         let query = self.query(cx);
         let find = (self.find_open && !query.is_empty()).then_some(query.as_str());
-        // PoitoMark2's page: a centered 840px card, 36x32 padding, radius 10, light shadow;
-        // the surface follows Tetra's theme so dark mode repaints with it.
+        // PoitoMark2's page: the centered 840px card column (see
+        // `markdown_view::page_column`), on the document surface.
         let page = markdown_find(
             doc,
             &self.images,
-            true,
-            self.zoom,
+            &self.md_state,
             &self.select,
+            self.zoom,
             find,
             self.find_at,
+            cx,
         );
         div()
             .relative()
@@ -618,26 +621,8 @@ impl MarkdownViewerWindow {
                         MouseButton::Left,
                         cx.listener(|this, _, _, _| this.select.release()),
                     )
-                    .child(
-                        div()
-                            .w_full()
-                            .flex()
-                            .flex_col()
-                            .items_center()
-                            .px(px(32.))
-                            .py(px(24.))
-                            .child(
-                                div()
-                                    .w_full()
-                                    .max_w(px(840.) * self.zoom)
-                                    .px(px(36.) * self.zoom)
-                                    .py(px(32.) * self.zoom)
-                                    .rounded(px(10.))
-                                    .bg(crate::explorer::markdown_view::page_surface())
-                                    .shadow(theme::elev_2())
-                                    .child(page),
-                            ),
-                    ),
+                    .bg(crate::explorer::markdown_view::page_surface())
+                    .child(page_column(page)),
             )
             .child(Self::wheel_capture(cx))
             .into_any_element()
