@@ -6117,12 +6117,7 @@ mod tests {
                 })
                 .collect()
         };
-        let broken: [&[u8]; 4] = [
-            b"{ broken",
-            b"[1, 2]",
-            b"null",
-            br#"{"show_hidden": "yes", "pinned": ["D:\\x"]}"#,
-        ];
+        let broken: [&[u8]; 3] = [b"{ broken", b"[1, 2]", b"null"];
         for bytes in broken {
             std::fs::write(&path, bytes).unwrap();
             let (settings, first_run) = read_at_start(&path);
@@ -6141,6 +6136,19 @@ mod tests {
             assert_eq!(std::fs::read(&copies[0]).unwrap(), bytes);
             std::fs::remove_file(&copies[0]).unwrap();
         }
+
+        // One broken value resets only itself: the rest is read, and the file is still
+        // copied aside before anything is written over it.
+        let partial: &[u8] = br#"{"show_hidden": "yes", "pinned": ["D:\\x"]}"#;
+        std::fs::write(&path, partial).unwrap();
+        let (settings, first_run) = read_at_start(&path);
+        assert!(!first_run);
+        assert_eq!(settings.show_hidden, Settings::default().show_hidden);
+        assert_eq!(settings.pinned, [PathBuf::from("D:\\x")]);
+        let partial_copies = copies();
+        assert_eq!(partial_copies.len(), 1, "one copy");
+        assert_eq!(std::fs::read(&partial_copies[0]).unwrap(), partial);
+        std::fs::remove_file(&partial_copies[0]).unwrap();
 
         std::fs::remove_file(&path).unwrap();
         let (settings, first_run) = read_at_start(&path);

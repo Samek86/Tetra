@@ -313,8 +313,9 @@ mod tests {
     #[test]
     fn a_moved_entry_joins_the_group_it_lands_in() {
         // Copy path dragged right under Open: it joins Open's group; its own keeps its separator.
-        // Convert and tags sit ahead of it, so this is copy path's index in DEFAULT.
-        let order = moved(&DEFAULT, 17, 1);
+        // Paste shortcut, paste into, convert and tags sit ahead of it, so this is copy path's
+        // index in DEFAULT.
+        let order = moved(&DEFAULT, 19, 1);
         assert_eq!(
             arranged(&FOLDER, &order),
             [
@@ -336,7 +337,7 @@ mod tests {
         );
         // Pin dragged to the very top: with the row that follows it, into Open's group. The icon
         // row stays at the end.
-        let order = moved(&DEFAULT, 5, 0);
+        let order = moved(&DEFAULT, 7, 0);
         assert_eq!(
             arranged(&FOLDER, &order),
             [
