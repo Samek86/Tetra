@@ -17,8 +17,11 @@ used. Feedback in [issues](https://github.com/Samek86/Tetra/issues) is welcome.
 - Each folder remembers its view and sort.
 - The Recycle Bin says how many of its items it couldn't read, when there are any.
 - Tabs you can pin, name or save as workspaces, in the sidebar, on top or in the title bar. A tab
-  shows its folder's custom icon, as the favorites in the sidebar do. Desktop, Downloads and the other user folders
-  keep their names and icons in the list, path bar and tabs wherever they were moved to.
+  shows its folder's own icon, as the favorites do, and so do the folders of the sidebar's tree, the
+  path bar's lists, the shelf and the name conflict dialog. Desktop, Downloads and the other user folders
+  keep their names and icons in the list, path bar and tabs wherever they were moved to. A folder
+  renamed through its desktop.ini (read-only or system folders only, as in File Explorer) has that
+  name in the tab and path bar once it is open, not only in the list.
   Middle-click or Ctrl+click a folder in the sidebar, on Home or in the address bar to open it in a
   new tab (Ctrl+double-click in the file list); Ctrl+middle-click opens it and switches to it.
   The menu of several selected folders opens each in a tab or a window of its own, up to 8.
@@ -61,6 +64,10 @@ used. Feedback in [issues](https://github.com/Samek86/Tetra/issues) is welcome.
   opened; the ⌄ at its end lists the folders you visited last.
 - Swipe with two fingers on a touchpad to go back and forward, pinch to size the icons.
 - "New folder" stays in the toolbar while items are selected.
+- On a touch screen a finger scrolls the file list the way it can scroll; swiped across that way,
+  it selects the items it passes, and swiping on selected items drags them, to other programs too.
+- "Paste shortcut" in the menu of a folder's empty space, while files are on the clipboard, makes
+  a shortcut to each of them there.
 
 ## Arrange the window
 
@@ -80,6 +87,8 @@ used. Feedback in [issues](https://github.com/Samek86/Tetra/issues) is welcome.
 - A resizable preview pane and Quick Look (Space) for images (SVG too), camera raw files, PDF, Word,
   Excel and PowerPoint, text and code with syntax highlighting, Markdown, archives, `.gz` files and
   folders. Quick Look also plays videos and audio files.
+- The details under the preview stand beside their labels, or under them where the pane is too
+  narrow for both (long labels, as in German or Russian).
 - Camera raw files (CR2, CR3, NEF, ARW, DNG, RAF, ORF, RW2 and more) show the preview they carry,
   with the camera and exposure, without any raw codec installed.
 - Text in a preview can be selected and copied, including PDF, which can also be searched. In
@@ -98,7 +107,31 @@ used. Feedback in [issues](https://github.com/Samek86/Tetra/issues) is welcome.
   lets go of the memory it used as soon as you leave the search.
 - Results can be renamed in place, several at once too. A renamed one stays listed until you search
   for something else, also when its new name no longer matches.
+- A tab keeps its search, each side of a split tab its own: the text, the filters and where it
+  searches come back with the last tabs, with a saved workspace and with a reopened tab. Only these
+  are saved, never the results: the search runs again when the tab is first shown, and a tab in the
+  background starts nothing. When the tab's folder can't be opened, the page says so and the search
+  waits for it; when the folder searched is gone, isn't connected or can't be read, the list says
+  that rather than that nothing matches.
 - Files and folders you open often come first in whole-computer results.
+
+## Tags
+
+- Files and folders can have any number of tags, each with a name and a color. Put them on from the
+  menu's "Tags" (type to find one or make it), by dragging a tag onto an item or items onto a tag,
+  or take a tag along (double-click it, or its brush) and click item after item; Space does it from
+  the keyboard, Esc ends it, and it is one step to undo.
+- Every view shows a small bookmark for each beside the name, or the names themselves if you like.
+- The list of tags at the right end of the status row counts the items below the folder shown.
+  Pointing at a tag lights what has it, fades the rest, says on each folder how many are inside, and
+  marks the places along the scrollbar; a click keeps it so while you go from folder to folder, and
+  "List all" finds them.
+- Tags go along with what Tetra renames, moves, copies, deletes and brings back. They are also kept
+  with the file itself on NTFS drives and Linux file systems that can, without changing its date, so
+  a file moved by another program is found again. Not in files of sync folders or online-only files:
+  there they are kept in Tetra's own list alone.
+- Not in archives or on phones. Turn the feature off by right-clicking the status row or in Settings
+  › Browsing: nothing is lost.
 
 ## Files
 
@@ -153,7 +186,8 @@ used. Feedback in [issues](https://github.com/Samek86/Tetra/issues) is welcome.
   it; opening it says why, with Try again and Format (Windows' own dialog). A card reader with no
   card in it stays hidden, as File Explorer hides empty drives by default.
 - Archives open as folders, with their own place in the path bar, tabs, history and favorites. A
-  double click goes in unless another program is the default for the type; "Open as a folder" in the
+  double click goes in unless another program is the default for the type (Settings › Browsing has
+  it always go in); "Open as a folder" in the
   menu always does. `tetra.exe pack.zip`, a path through an archive, and an archive another program
   opens as a folder (with "Open folders in Tetra" on) lead into it too. A zip shows compressed size
   and ratio as columns, and what needs a password has a lock. Properties shows what the archive

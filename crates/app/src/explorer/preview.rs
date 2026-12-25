@@ -80,6 +80,7 @@ mod video;
 mod zoom;
 use crate::splitter::{DragEnd, Splitter};
 use crate::theme;
+pub(super) use load::media_details_of;
 pub(super) use pane::preview_frame;
 pub(crate) use pane::{PreviewEvent, PreviewIcon, PreviewPane, PreviewProps};
 pub(crate) use pdf_pane::RenderedPage;
@@ -530,6 +531,7 @@ impl Explorer {
             hidden_rules: self.display.hidden_rules,
             sort: self.sort,
             position: (self.current_cursor(), self.list_len()),
+            side_by_side: self.side_by_side(),
             icon: PreviewIcon::default(),
         }
     }

@@ -46,6 +46,8 @@ pub(super) struct ClosedTab {
     /// The name a pinned tab was given.
     name: Option<String>,
     synced: bool,
+    /// What each pane was searched for, which runs again when the tab comes back (#1174).
+    searches: Vec<Option<crate::settings::SessionSearch>>,
     /// The page the tab showed, which it comes back showing (#660).
     page: Option<ClosedPage>,
     /// It was the tab shown.
@@ -422,6 +424,7 @@ impl Workspace {
             name: tab.name.clone(),
             synced: tab.synced,
             panes,
+            searches: tab.searches(cx),
             at: ix,
             shown: ix == self.active,
         })
@@ -547,9 +550,7 @@ impl Workspace {
             return None;
         }
         let mut paths = closed.panes.iter().map(|pane| pane.path.clone());
-        let Some(first) = paths.next() else {
-            return None;
-        };
+        let first = paths.next()?;
         let mut rest = vec![first.clone()];
         rest.extend(paths);
         let had_home = closed.panes.iter().any(|p| p.page == Some(NavPage::Home));
@@ -571,6 +572,7 @@ impl Workspace {
         self.adopt_grid(at, &rest, closed.grid, closed.active_pane, window, cx);
         if let Some(tab) = self.tabs.get_mut(at) {
             tab.synced = closed.synced && tab.is_pair();
+            tab.keep_searches(&closed.searches, cx);
         }
         let id = self.tabs.get(at)?.id;
         // A page tab comes back as that page (#660), in its place.
@@ -946,6 +948,11 @@ impl Workspace {
                 color: None,
                 name: None,
                 synced: false,
+                searches: self.tabs[tab_ix].panes[side]
+                    .view
+                    .read(cx)
+                    .stored_search()
+                    .map_or_else(Vec::new, |search| vec![Some(search)]),
                 page: None,
                 shown: false,
             });

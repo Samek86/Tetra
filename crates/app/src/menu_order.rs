@@ -15,10 +15,12 @@ use std::cell::RefCell;
 
 /// The entries in their built-in order: a folder's menu, top to bottom (the folder
 /// background's "View" with the "New" it comes after there).
-pub(crate) const DEFAULT: [&str; 22] = [
+pub(crate) const DEFAULT: [&str; 24] = [
     "open",
     "new_tab",
     "new",
+    "paste_shortcut",
+    "paste_into",
     "view",
     "search_folder",
     "pin",

@@ -341,7 +341,7 @@ impl Workspace {
                         |st| {
                             st.accent = match color {
                                 Some(color) => crate::settings::Accent::Color(color),
-                                None => crate::settings::Accent::Arke,
+                                None => crate::settings::Accent::Tetra,
                             };
                         },
                         cx,

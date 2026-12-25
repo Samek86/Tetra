@@ -272,7 +272,7 @@ impl SearchHistory {
         cx.spawn(async move |cx| {
             let (history, kept, keep_saving) = rx.recv_async().await.unwrap_or_default();
             let _ = weak.update(cx, |store, cx| {
-                store.finish_loading(history, kept, keep_saving, cx)
+                store.finish_loading(history, kept, keep_saving, cx);
             });
         })
         .detach();

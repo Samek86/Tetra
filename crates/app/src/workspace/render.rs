@@ -77,6 +77,7 @@ impl Render for Workspace {
         self.welcome_follow_navigation(cx);
         // Once the pages followed the navigation: what the tab shows now is settled.
         self.keys_follow_content(window, cx);
+        self.run_kept_searches(cx);
         let questions = self.render_covered_questions(window, cx);
         Self::whats_new_on_startup(window, cx);
         Self::welcome_on_startup(window, cx);
@@ -181,6 +182,8 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &SelectDifferences, _, cx| {
                 this.select_differences(this.active, cx);
             }))
+            .on_action(cx.listener(Self::toggle_takeover))
+            .on_action(|_: &super::Quit, _, cx| crate::tray::quit(cx))
             .on_action(cx.listener(|this, _: &OpenSetupGuide, window, cx| {
                 this.open_welcome(false, None, window, cx);
             }))

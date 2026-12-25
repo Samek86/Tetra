@@ -280,12 +280,13 @@ fn volume_key(path: &Path) -> String {
 /// working copy at `root`: on the same volume as `root`, or on a local drive. A server or a
 /// device path is refused: opening the folder must not connect anywhere.
 fn led(root: &Path, from: &Path, named: &str) -> Option<PathBuf> {
+    use std::path::{Component, Prefix};
+
     let to = arke_core::path::normalize(&from.join(named));
     let volume = volume_key(&to);
     if !volume.is_empty() && volume == volume_key(root) {
         return Some(to);
     }
-    use std::path::{Component, Prefix};
     let drive = matches!(
         to.components().next(),
         Some(Component::Prefix(prefix))
@@ -366,7 +367,7 @@ fn git_records_ok(root: &Path) -> bool {
         },
         // There, but unreadable: git would try it too.
         None if std::fs::symlink_metadata(&commondir).is_ok() => return false,
-        None => records.clone(),
+        None => records,
     };
     if link_leads_elsewhere(root, &shared)
         || link_leads_elsewhere(root, &shared.join("config"))

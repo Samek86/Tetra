@@ -325,6 +325,7 @@ fn the_name_is_saved_and_loaded(cx: &mut TestAppContext) {
         colr: Vec::new(),
         rowr: Vec::new(),
         views: Vec::new(),
+        searches: Vec::new(),
         other: serde_json::Map::new(),
     };
     let session = Session {

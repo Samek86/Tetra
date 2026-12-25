@@ -2035,10 +2035,13 @@ impl MediaStore {
         }
         // A copy made while one was already here (decoded in the frame while the loader made it
         // too) was never drawn: dropping it is enough.
-        if let Some(unused) = self.decoded.insert(key, image, pixels)
-            && preview
-        {
-            PREVIEW_IMAGES.lock().remove(&unused.id);
+        if let Some(unused) = self.decoded.insert(key, image, pixels) {
+            if preview {
+                PREVIEW_IMAGES.lock().remove(&unused.id);
+            }
+            if small {
+                SMALL_ART.lock().remove(&unused.id);
+            }
         }
     }
 
@@ -2778,9 +2781,10 @@ pub(crate) fn drop_image_later(image: Arc<RenderImage>, cx: &mut App) {
     cx.defer(move |cx| cx.drop_image(image, None));
 }
 
-/// Frees an image the media store let go ([`drop_image_later`]); a preview stops being one.
+/// Frees an image the media store let go ([`drop_image_later`]); a preview or a small icon stops being one.
 fn free_image(image: Arc<RenderImage>, cx: &mut App) {
     PREVIEW_IMAGES.lock().remove(&image.id);
+    SMALL_ART.lock().remove(&image.id);
     // Remove from every window's GPU atlas; dropping the reference alone leaves the texture in
     // video memory.
     drop_image_later(image, cx);

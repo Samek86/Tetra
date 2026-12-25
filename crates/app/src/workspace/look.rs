@@ -11,7 +11,7 @@ use crate::theme;
 /// Actual accent color for the setting; `None` is the default Tetra teal.
 pub(crate) fn chosen_accent(accent: crate::settings::Accent) -> Option<u32> {
     match accent {
-        crate::settings::Accent::Arke => None,
+        crate::settings::Accent::Tetra => None,
         // Fall back to the default if the system color cannot be read.
         crate::settings::Accent::Windows => crate::platform::sys::system_accent(),
         crate::settings::Accent::Color(color) => Some(color),

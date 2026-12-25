@@ -104,6 +104,7 @@ mod external;
 mod favorite_dialog;
 mod file_icons;
 mod finish_first;
+mod folder_icon;
 mod folder_views;
 mod follow_settings;
 mod frame_probe;

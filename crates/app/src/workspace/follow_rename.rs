@@ -1,5 +1,5 @@
 //! A folder was renamed: tabs and panes showing it, or something under it, follow it to the new
-//! path (#690), as File Explorer's do. Renamed in Arke, the favorites follow it too.
+//! path (#690), as File Explorer's do. Renamed in Tetra, the favorites and the shelf follow it too.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -135,6 +135,9 @@ pub(crate) fn follow_own_renames(pairs: &[(PathBuf, PathBuf)], cx: &mut App) {
             });
         }
     }
+    crate::shelf::ShelfStore::global(cx).update(cx, |store, cx| {
+        store.follow_renames(|path| renames.rebased(path), cx);
+    });
     windows_follow(&renames.without_reused_names(), pairs, cx);
 }
 

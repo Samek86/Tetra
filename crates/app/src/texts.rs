@@ -14,7 +14,7 @@ use std::sync::OnceLock;
 type HashMap<K, V> = std::collections::HashMap<K, V, foldhash::fast::RandomState>;
 
 /// `(language, its texts packed)`, in the order of [`TABLES`].
-const LANGUAGES: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/languages.rs"));
+pub(crate) const LANGUAGES: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/languages.rs"));
 const KEYS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/keys.z"));
 
 /// What stands for a text a language doesn't have.

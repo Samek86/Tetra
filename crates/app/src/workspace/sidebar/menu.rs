@@ -1016,7 +1016,7 @@ impl Workspace {
         use crate::settings::{Accent, BookmarksBarPlace, TabLayout};
         let settings = SettingsStore::try_global(cx).map(|store| store.read(cx).settings.clone());
         let theme = settings.as_ref().map_or_default(|s| s.theme);
-        let accent = settings.as_ref().map_or(Accent::Arke, |s| s.accent);
+        let accent = settings.as_ref().map_or(Accent::Tetra, |s| s.accent);
         let tabs = settings
             .as_ref()
             .map_or(TabLayout::Vertical, |s| s.tab_layout);
@@ -1044,7 +1044,7 @@ impl Workspace {
                     t!("accent.arke"),
                     SidebarAction::SetAccent {
                         color: None,
-                        on: matches!(accent, Accent::Arke),
+                        on: matches!(accent, Accent::Tetra),
                     },
                 ));
                 for (name, color) in crate::theme::ACCENT_PRESETS {

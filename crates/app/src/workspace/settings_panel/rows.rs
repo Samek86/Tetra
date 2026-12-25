@@ -534,7 +534,13 @@ pub(in crate::workspace) fn choice_with<T: Copy + PartialEq + 'static>(
     let label_font = fonts.as_ref().and_then(|font| font(at));
     let view = ui.view.clone();
     let long = options.len() > LONG_LIST;
-    let button = crate::components::dropdown_button(id, label, label_font, open);
+    // A screen reader reads the option the keys are on, which is in another window.
+    let on = cursor
+        .filter(|_| crate::a11y::active())
+        .and_then(|ix| options.get(ix))
+        .map(|(_, label)| label.to_string());
+    let button = crate::components::dropdown_button(id, label, label_font, open)
+        .when_some(on, gpui::StatefulInteractiveElement::aria_value);
     // Hand the per-option actions to the keyboard handling: the open list's, and the closed
     // button's, whose arrow keys pick the neighbouring option as a Windows combo box does (#322).
     let appliers: std::rc::Rc<[Applier]> = options
@@ -874,21 +880,6 @@ pub(crate) fn switch(
     toggle: impl Fn(&mut Settings) + 'static,
 ) -> AnyElement {
     switch_with(id, on, toggle, (true, false))
-}
-
-/// [`switch`] that is greyed and does nothing while `usable` is false (not a Tab stop, read as
-/// unavailable). `on` is still what was chosen: the choice is kept for when it can be used again.
-pub(crate) fn switch_usable(
-    id: &'static str,
-    on: bool,
-    usable: bool,
-    toggle: impl Fn(&mut Settings) + 'static,
-) -> AnyElement {
-    crate::components::Switch::new(id, on)
-        .disabled(!usable)
-        .key_stop()
-        .on_toggle(move |_, _, cx| set(cx, &toggle))
-        .into_any_element()
 }
 
 /// [`switch`] that Tab doesn't stop at and a click doesn't focus, for a flyout over the folder:

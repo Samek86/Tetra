@@ -219,7 +219,7 @@ fn settings_summary(s: &Settings) -> String {
         "- theme {:?}, material {:?}, density {:?}, tabs {:?}\n\
          - view {:?}, sort {:?}{}, folders {:?}, groups {}, per-folder views {}\n\
          - hidden {}, protected {}, extensions {}, thumbnails {} (network {}), folder sizes {}\n\
-         - single click {} (point to select {}), check boxes {}, status chip {}, preview {}, \
+         - single click {} (point to select {}), archives as folders {}, check boxes {}, status chip {}, preview {}, \
          search this PC {}\n\
          - keep running {}, start {:?}\n",
         s.theme,
@@ -244,6 +244,7 @@ fn settings_summary(s: &Settings) -> String {
         s.folder_sizes,
         s.single_click,
         s.point_to_select,
+        s.archives_as_folders,
         s.show_checkboxes,
         s.status_chip,
         s.preview_pane,

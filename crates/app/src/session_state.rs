@@ -42,6 +42,17 @@ pub(crate) const OLD_KEYS: [&str; 6] = [
     "properties_window",
 ];
 
+/// Whether a `settings.json` (its contents) was written by a version before 0.14.2, which kept
+/// this state in it. A look for the keys in quotes, which spares reading the file a second time.
+pub(crate) fn in_old_settings(bytes: &[u8]) -> bool {
+    OLD_KEYS.iter().any(|key| {
+        let key = key.as_bytes();
+        bytes
+            .windows(key.len() + 2)
+            .any(|w| w[0] == b'"' && w[w.len() - 1] == b'"' && &w[1..w.len() - 1] == key)
+    })
+}
+
 /// What is kept of how Arke was last used.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub(crate) struct SessionState {
@@ -122,15 +133,8 @@ impl SessionState {
     /// it has in place of this one's: a file that still has any was written by a version before
     /// this one, so after this state was last saved. Returns whether it had any.
     fn take_from_old_settings(&mut self, bytes: &[u8]) -> bool {
-        // Settings files of this version have none of the keys: a look for them in quotes spares
-        // reading the file a second time at every start.
-        let quoted = |key: &str| {
-            let key = key.as_bytes();
-            bytes
-                .windows(key.len() + 2)
-                .any(|w| w[0] == b'"' && w[w.len() - 1] == b'"' && &w[1..w.len() - 1] == key)
-        };
-        if !OLD_KEYS.iter().any(|key| quoted(key)) {
+        // Settings files of this version have none of the keys.
+        if !in_old_settings(bytes) {
             return false;
         }
         let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
@@ -704,6 +708,7 @@ mod tests {
             colr: Vec::new(),
             rowr: Vec::new(),
             views: Vec::new(),
+            searches: Vec::new(),
             other: serde_json::Map::new(),
         }
     }

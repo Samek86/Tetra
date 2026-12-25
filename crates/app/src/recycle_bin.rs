@@ -23,6 +23,7 @@
 //! Empty still act on the whole bin, as their confirmations say.
 
 use std::cell::Cell;
+use std::cmp::Reverse;
 use std::collections::BTreeSet;
 use std::ops::Range;
 use std::path::PathBuf;
@@ -46,6 +47,7 @@ use arke_core::filetype::{FileKind, kind_for_extension};
 use arke_core::filter::FieldMatch;
 use arke_core::format::{format_count, format_size};
 use arke_core::fs::{Fs, WatchEvent};
+use arke_core::sort::NameKey;
 use arke_core::{Entry, EntryKind};
 
 use crate::a11y::A11yExt as _;
@@ -969,9 +971,23 @@ impl RecycleBin {
 
     fn sort_items(&mut self) {
         let (column, ascending) = self.sort;
+        if column == Column::Name {
+            // The file list's order, with each name's key made once.
+            let key = |i: &RecycledItem| (NameKey::new(&i.name), i.name.clone());
+            if ascending {
+                self.items.sort_by_cached_key(key);
+            } else {
+                self.items.sort_by_cached_key(|i| {
+                    let (place, name) = key(i);
+                    (Reverse(place), name)
+                });
+            }
+            return;
+        }
         self.items.sort_by(|a, b| {
             let order = match column {
-                Column::Name => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
+                // Sorted above.
+                Column::Name => std::cmp::Ordering::Equal,
                 Column::From => a.from.cmp(&b.from),
                 Column::Deleted => a.deleted.cmp(&b.deleted),
                 Column::Size => a.size.cmp(&b.size),
@@ -1837,6 +1853,10 @@ impl RecycleBin {
         }
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the page's element tree, top to bottom"
+    )]
     fn render_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         self.scale = window.scale_factor();
         // What the rows ask of the media cache this frame replaces what they asked before.
@@ -1856,8 +1876,13 @@ impl RecycleBin {
             message(Icon::Trash, t!("recycle.loading").into_owned().into(), None)
         } else if self.items.is_empty() && self.unreadable > 0 {
             // Not empty, when what it holds couldn't be read.
-            let title = tn!("recycle.unreadable", self.unreadable);
-            message(Icon::Trash, title.into_owned().into(), None)
+            message(
+                Icon::Trash,
+                tn!("recycle.unreadable", self.unreadable)
+                    .into_owned()
+                    .into(),
+                None,
+            )
         } else if self.items.is_empty() {
             message(
                 Icon::Trash,
@@ -1933,6 +1958,7 @@ impl RecycleBin {
             .flex()
             .flex_col()
             .child(self.render_commands(cx))
+            .children(self.render_unreadable())
             .when(!self.items.is_empty(), |d| {
                 d.child(self.render_header(wide, cx))
             })
@@ -1956,39 +1982,60 @@ impl RecycleBin {
             .filter_map(|&ix| self.items.get(ix))
             .map(|item| item.size)
             .sum();
-        // Said beside the count and the selection, for as long as it is so.
-        let with_unreadable = |text: String| -> SharedString {
-            if self.unreadable == 0 {
-                return text.into();
-            }
-            format!("{text} · {}", tn!("recycle.unreadable", self.unreadable)).into()
-        };
         match (Self::busy(cx), &self.notice) {
             (Some(Job::Restore), _) => t!("recycle.restoring").into_owned().into(),
             (Some(Job::Purge), _) => t!("recycle.purging").into_owned().into(),
             (None, Some(notice)) => notice.clone(),
             (None, None) if self.items.is_empty() => SharedString::default(),
-            (None, None) if !self.selected.is_empty() => with_unreadable(
-                t!(
-                    "recycle.selected",
-                    count = format_count(self.selected.len()),
-                    size = format_size(chosen)
-                )
-                .into_owned(),
-            ),
+            (None, None) if !self.selected.is_empty() => t!(
+                "recycle.selected",
+                count = format_count(self.selected.len()),
+                size = format_size(chosen)
+            )
+            .into_owned()
+            .into(),
             // The first items of a big bin show while the rest is read.
             (None, None) if self.listing.as_ref().is_some_and(|l| l.pending.is_none()) => {
                 tn!("recycle.listing", self.items.len()).into_owned().into()
             }
-            (None, None) => with_unreadable(
-                tn!(
-                    "recycle.summary",
-                    self.row_count(),
-                    size = format_size(total)
-                )
-                .into_owned(),
-            ),
+            (None, None) => tn!(
+                "recycle.summary",
+                self.row_count(),
+                size = format_size(total)
+            )
+            .into_owned()
+            .into(),
         }
+    }
+
+    /// How many items' records couldn't be read, on a line of its own under the command bar,
+    /// whose buttons leave no room for it beside the count. With no items at all it stands in
+    /// place of the list.
+    fn render_unreadable(&self) -> Option<AnyElement> {
+        if self.unreadable == 0 || self.items.is_empty() {
+            return None;
+        }
+        let said: SharedString = tn!("recycle.unreadable", self.unreadable)
+            .into_owned()
+            .into();
+        Some(
+            div()
+                .id("recycle-unreadable")
+                .debug_selector(|| "recycle-unreadable".to_owned())
+                .a11y_text({
+                    let said = said.clone();
+                    move || said.to_string()
+                })
+                .flex_none()
+                .px(theme::s_20())
+                .py(theme::s_8())
+                .border_b_1()
+                .border_color(theme::line())
+                .text_size(theme::fs_12())
+                .text_color(theme::text_muted())
+                .child(said)
+                .into_any_element(),
+        )
     }
 
     /// Closes the error message; the keyboard on its Close goes back to the items.

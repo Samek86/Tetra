@@ -658,6 +658,10 @@ fn spoken(name: String, keys: &[String], mine: Option<&Recording>, notes: &[Stri
     said.join(", ")
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "one command's row, its keys and choices in order"
+)]
 fn command_row(
     row: usize,
     ix: usize,

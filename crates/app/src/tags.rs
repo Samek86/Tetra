@@ -49,17 +49,17 @@ fn write_tags(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         std::fs::create_dir_all(dir)?;
     }
     let tmp = path.with_extension("json.tmp");
-    let mut last = None;
-    for attempt in 0..3 {
-        match arke_core::fs::replace_file(path, &tmp, bytes.to_vec()) {
+    let mut attempt = 0;
+    loop {
+        match arke_core::fs::replace_file(path, &tmp, bytes) {
             Ok(()) => return Ok(()),
-            Err(err) => last = Some(err),
-        }
-        if attempt < 2 {
-            std::thread::sleep(Duration::from_secs(1));
+            Err(err) if attempt == 2 => return Err(err),
+            Err(_) => {
+                attempt += 1;
+                std::thread::sleep(Duration::from_secs(1));
+            }
         }
     }
-    Err(last.expect("a failed write"))
 }
 
 impl TagStore {

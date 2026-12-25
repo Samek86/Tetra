@@ -83,6 +83,7 @@ impl Workspace {
             let views = pane_views(&tab.panes, cx);
             tabs.push(crate::settings::SessionTab {
                 expanded: Vec::new(),
+                searches: tab.searches(cx),
                 active_pane: super::grid::remapped_active(&kept_panes, tab.active_pane),
                 ratio,
                 heights,
@@ -170,6 +171,7 @@ impl Workspace {
                 || saved_tab.name.as_deref() != own_name
                 || saved_tab.color != tab.color
                 || !views_match(&saved_tab.views, &pane_views(&tab.panes, cx))
+                || !tab.searches_match(&saved_tab.searches, cx)
             {
                 return false;
             }

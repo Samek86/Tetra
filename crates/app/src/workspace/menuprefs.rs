@@ -276,6 +276,20 @@ pub(crate) const MENU_PREFS: &[MenuPref] = &[
         note: None,
     },
     MenuPref {
+        key: "paste_shortcut",
+        switch_id: Some("menu-pref-paste_shortcut"),
+        icon: Icon::External,
+        label: &["menu.paste_shortcut"],
+        note: Some("menupref.blank"),
+    },
+    MenuPref {
+        key: "paste_into",
+        switch_id: Some("menu-pref-paste_into"),
+        icon: Icon::Paste,
+        label: &["menu.paste_into"],
+        note: Some("menupref.folders"),
+    },
+    MenuPref {
         key: "view",
         switch_id: Some("menu-pref-view"),
         icon: Icon::ViewList,

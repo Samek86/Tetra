@@ -64,6 +64,7 @@ mod follow_rename;
 mod idle;
 mod integration_api;
 mod item_decoration;
+mod kept_search;
 mod keyboard_reach;
 mod known_folder_icons;
 mod layout_entry;
@@ -1575,6 +1576,10 @@ impl Shell for FakeShell {
             return true;
         }
         self.clipboard.lock().is_some() || self.remote_clipboard.lock().is_some()
+    }
+
+    fn clipboard_has_paths(&self) -> bool {
+        self.clipboard.lock().is_some()
     }
 
     fn clipboard_has_data(&self) -> bool {
@@ -3461,6 +3466,7 @@ fn saved_tab(path: &str, home: bool) -> crate::settings::SessionTab {
         colr: Vec::new(),
         rowr: Vec::new(),
         views: Vec::new(),
+        searches: Vec::new(),
         other: serde_json::Map::new(),
     }
 }

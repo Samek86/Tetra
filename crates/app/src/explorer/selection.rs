@@ -213,10 +213,10 @@ impl Explorer {
     }
 
     pub(super) fn move_left(&mut self, _: &MoveLeft, w: &mut Window, cx: &mut Context<Self>) {
-        // Quick Look seeks a video back and turns a PDF's pages first; otherwise the Details tree
-        // collapses.
+        // Quick Look seeks a video back and, where items are under each other, turns a PDF's pages
+        // first; otherwise the Details tree collapses.
         if self.video_seek_by(-preview::SEEK_STEP, cx)
-            || self.turn_pdf_page(preview::PageTurn::Prev, cx)
+            || (!self.side_by_side() && self.turn_pdf_page(preview::PageTurn::Prev, cx))
         {
             return;
         }
@@ -239,7 +239,7 @@ impl Explorer {
 
     pub(super) fn move_right(&mut self, _: &MoveRight, w: &mut Window, cx: &mut Context<Self>) {
         if self.video_seek_by(preview::SEEK_STEP, cx)
-            || self.turn_pdf_page(preview::PageTurn::Next, cx)
+            || (!self.side_by_side() && self.turn_pdf_page(preview::PageTurn::Next, cx))
         {
             return;
         }
@@ -441,8 +441,9 @@ impl Explorer {
     }
 
     /// Items sit side by side, so Left and Right move between them: the icons grid, the photo
-    /// wall and the List view's columns.
-    fn side_by_side(&self) -> bool {
+    /// wall and the List view's columns. They do in Quick Look too, where Page Up and Page Down
+    /// turn a document's pages (#2416).
+    pub(super) fn side_by_side(&self) -> bool {
         self.grid_active() || self.photos_active() || self.flow_active()
     }
     pub(super) fn extend_page_up(
@@ -957,7 +958,7 @@ impl Explorer {
         // On the row's blank space, not its icon or a text: dragged, it draws a marquee, as in
         // File Explorer (#917). Decided before this press changes the selection, which a marquee
         // with Ctrl keeps.
-        let marquee_base = self.blank_press_base(ix, on_name, event, window);
+        let marquee_base = self.blank_press_base(ix, on_name, event, window, cx);
         self.press.after_marquee = false;
         window.focus(&self.list_focus, cx);
         self.press.row = true;

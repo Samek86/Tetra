@@ -3273,17 +3273,17 @@ recycle.listing_one:
   ko: 로드하는 중… 지금까지 항목 1개
   th: กำลังโหลด… ได้ 1 รายการแล้ว
 recycle.listing_other:
-  en: Loading… %{count} items so far
-  zh-TW: 載入中… 目前 %{count} 個項目
-  zh-CN: 正在加载… 已有 %{count} 个项目
-  de: Wird geladen… bisher %{count} Elemente
-  es: Cargando… %{count} elementos hasta ahora
-  pt-BR: Carregando… %{count} itens até agora
-  ja: 読み込み中… これまでに %{count} 個の項目
-  ru: 'Загрузка… пока элементов: %{count}'
-  fr: Chargement… %{count} éléments pour l'instant
-  ko: 로드하는 중… 지금까지 항목 %{count}개
-  th: กำลังโหลด… ได้ %{count} รายการแล้ว
+  en: "Loading… %{count} items so far"
+  zh-TW: "載入中… 目前 %{count} 個項目"
+  zh-CN: "正在加载… 已有 %{count} 个项目"
+  de: "Wird geladen… bisher %{count} Elemente"
+  es: "Cargando… %{count} elementos hasta ahora"
+  pt-BR: "Carregando… %{count} itens até agora"
+  ja: "読み込み中… これまでに %{count} 個の項目"
+  ru: "Загрузка… пока элементов: %{count}"
+  fr: "Chargement… %{count} éléments pour l'instant"
+  ko: "로드하는 중… 지금까지 항목 %{count}개"
+  th: "กำลังโหลด… ได้ %{count} รายการแล้ว"
 recycle.unreadable_one:
   en: "1 item couldn't be read"
   zh-TW: "%{count} 個項目無法讀取"

@@ -629,7 +629,7 @@ pub(super) const MEDIA_DETAILS_MAX: usize = 512;
 /// thumbnail host), cached like the pictures. `None` for other files, files that aren't here
 /// (cloud placeholders, servers, archives) and files the system knows nothing about. Background
 /// thread.
-pub(super) fn media_details_of(
+pub(crate) fn media_details_of(
     shell: &dyn Shell,
     path: &Path,
     entry: &Entry,

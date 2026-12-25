@@ -30,7 +30,7 @@ const INLINE_SORT_MAX: usize = 1_000;
 #[derive(Default)]
 struct SortExtras {
     dir_sizes: Option<Arc<std::collections::HashMap<Arc<str>, u64>>>,
-    pixels: Option<std::collections::HashMap<Arc<str>, u64>>,
+    pixels: Option<std::collections::HashMap<Arc<str>, arke_core::FromFile>>,
     tags: Option<std::collections::HashMap<Arc<str>, Arc<str>>>,
 }
 
@@ -187,14 +187,14 @@ impl Explorer {
             .then(arke_core::format::type_names_version);
         // Picture sizes: only once every header is read, so the rows reorder once and don't jump
         // as the sizes come in (`explorer/dimensions.rs`).
-        let want_pixels = self
-            .sort
-            .uses(SortColumn::Dimensions)
-            .then(|| {
-                self.dimensions
-                    .sort_revision(model.generation, model.version)
-            })
-            .flatten();
+        let want_pixels = (self.sort.uses(SortColumn::Dimensions)
+            || self.sort.uses(SortColumn::Length)
+            || self.sort.uses(SortColumn::Bitrate))
+        .then(|| {
+            self.dimensions
+                .sort_revision(model.generation, model.version)
+        })
+        .flatten();
         let have_pixels = self
             .resort
             .pixels
@@ -245,7 +245,7 @@ impl Explorer {
         let spec = list_sort;
         let extras = SortExtras {
             dir_sizes: want.map(|_| self.folder_sizes.snapshot()),
-            pixels: want_pixels.map(|_| self.dimensions.pixel_counts()),
+            pixels: want_pixels.map(|_| self.dimensions.known_values()),
             tags: tag_stamp.map(|_| crate::tags::sort_keys(&model.path, &model.entries, cx)),
         };
         let revs = (want, want_type, want_pixels);
@@ -536,6 +536,8 @@ impl Explorer {
     }
 
     pub(super) fn on_query_changed(&mut self, cx: &mut Context<Self>) {
+        // Typed over a search that waited for its folder: this is the one now.
+        self.search.kept = None;
         // The first character: the scope chosen with the box empty starts searching (#795).
         if let Some(scope) = self.search.waiting
             && !self.nothing_to_search()
@@ -563,6 +565,7 @@ impl Explorer {
         }
         self.query.clear();
         self.filter_terms.clear();
+        self.search.kept = None;
         // A scope still waiting for the first character goes too, with its "Search in this
         // folder" root.
         if self.search.waiting.take().is_some() {

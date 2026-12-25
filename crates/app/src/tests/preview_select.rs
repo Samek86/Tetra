@@ -237,7 +237,10 @@ fn looking_at<'a>(
         dir,
         vec![file(first, NOTES.len() as u64), file("second.txt", 1)],
     );
-    let content = if first.ends_with(".bin") {
+    let content = if Path::new(first)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("bin"))
+    {
         vec![0, 1, 2, 3]
     } else {
         NOTES.as_bytes().to_vec()

@@ -209,27 +209,26 @@ impl Catalog {
     /// Lays what was changed before the file finished loading over what was loaded: early
     /// tags join by name, and an item touched early keeps its early tags. Nothing loaded is
     /// thrown away for an early change, as it was when the load was simply dropped.
-    pub(crate) fn absorb_early(&mut self, early: Catalog) {
+    pub(crate) fn absorb_early(&mut self, early: Self) {
         let mut remap: HashMap<u32, u32> = HashMap::new();
         for tag in &early.tags {
-            let id = match self
+            let id = if let Some(existing) = self
                 .tags
                 .iter()
                 .find(|t| t.name.eq_ignore_ascii_case(&tag.name))
             {
-                Some(existing) => existing.id,
-                None => {
-                    let id = self.next_id.max(1);
-                    self.next_id = id.saturating_add(1).max(1);
-                    self.tags.push(Tag {
-                        id,
-                        name: tag.name.clone(),
-                        color: tag.color.clone(),
-                        order: tag.order,
-                        other: tag.other.clone(),
-                    });
-                    id
-                }
+                existing.id
+            } else {
+                let id = self.next_id.max(1);
+                self.next_id = id.saturating_add(1).max(1);
+                self.tags.push(Tag {
+                    id,
+                    name: tag.name.clone(),
+                    color: tag.color.clone(),
+                    order: tag.order,
+                    other: tag.other.clone(),
+                });
+                id
             };
             remap.insert(tag.id, id);
         }
@@ -1458,9 +1457,9 @@ mod tests {
         loaded.absorb_early(early);
         let snap = loaded.snapshot();
         let names = |path: &str| {
-            snap.of_path(path)
-                .map(|chips| chips.iter().map(|c| c.name.to_string()).collect::<Vec<_>>())
-                .unwrap_or_default()
+            snap.of_path(path).map_or_default(|chips| {
+                chips.iter().map(|c| c.name.to_string()).collect::<Vec<_>>()
+            })
         };
         assert_eq!(names(r"C:\old.txt"), ["Fresh"]);
         assert_eq!(names(r"C:\new.txt"), ["Fresh"]);

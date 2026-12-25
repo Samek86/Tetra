@@ -1524,6 +1524,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "the bundled font is registered once; nothing draws this flag",
     ),
     (
+        "prefs.rs ARCHIVES_AS_FOLDERS",
+        "asked when an archive is opened; never drawn",
+    ),
+    (
         "prefs.rs FULL_DATES",
         "display preference: set only in prefs::apply, which bumps prefs::Revision",
     ),

@@ -120,17 +120,29 @@ remote.host_unknown:
   ko: 이 서버에 처음 연결합니다. 키 지문이 %{fingerprint}인지 확인하세요
   th: การเชื่อมต่อเซิร์ฟเวอร์นี้ครั้งแรก ตรวจสอบว่าลายนิ้วมือคีย์คือ %{fingerprint}
 remote.host_changed:
-  en: The key of %{host} has changed. Someone may be intercepting the connection; Tetra did not connect
-  zh-TW: '%{host} 的金鑰變了，可能有人在攔截連線，Tetra 沒有連線'
-  zh-CN: '%{host} 的密钥变了，可能有人在拦截连接，Tetra 没有连接'
+  en: "The key of %{host} has changed. Someone may be intercepting the connection; Tetra did not connect"
+  zh-TW: "%{host} 的金鑰變了，可能有人在攔截連線，Tetra 沒有連線"
+  zh-CN: "%{host} 的密钥变了，可能有人在拦截连接，Tetra 没有连接"
   de: Der Schlüssel von %{host} hat sich geändert. Möglicherweise fängt jemand die Verbindung ab; Tetra hat keine Verbindung hergestellt
   es: La clave de %{host} ha cambiado. Alguien puede estar interceptando la conexión; Tetra no se conectó
   pt-BR: A chave de %{host} mudou. Alguém pode estar interceptando a conexão; o Tetra não se conectou
-  ja: '%{host} のキーが変更されました。接続が傍受されている可能性があるため、Tetra は接続しませんでした'
-  ru: Ключ %{host} изменился. Возможно, кто-то перехватывает подключение; Tetra не подключился
-  fr: La clé de %{host} a changé. Quelqu'un intercepte peut-être la connexion ; Tetra ne s'est pas connecté
-  ko: '%{host}의 키가 변경되었습니다. 누군가 연결을 가로채고 있을 수 있으므로 Tetra는 연결하지 않았습니다'
-  th: คีย์ของ %{host} เปลี่ยนไป อาจมีผู้แอบดักการเชื่อมต่อ Tetra จึงไม่ได้เชื่อมต่อ
+  ja: "%{host} のキーが変更されました。接続が傍受されている可能性があるため、Tetra は接続しませんでした"
+  ru: "Ключ %{host} изменился. Возможно, кто-то перехватывает подключение; Tetra не подключился"
+  fr: "La clé de %{host} a changé. Quelqu'un intercepte peut-être la connexion ; Tetra ne s'est pas connecté"
+  ko: "%{host}의 키가 변경되었습니다. 누군가 연결을 가로채고 있을 수 있으므로 Tetra는 연결하지 않았습니다"
+  th: "คีย์ของ %{host} เปลี่ยนไป อาจมีผู้แอบดักการเชื่อมต่อ Tetra จึงไม่ได้เชื่อมต่อ"
+remote.old_host_key:
+  en: "This server only signs with SHA-1, which is outdated; sign in to allow it"
+  zh-TW: "這台伺服器只支援過時的 SHA-1 簽章，登入時可選擇允許"
+  zh-CN: "此服务器只支持过时的 SHA-1 签名，登录时可选择允许"
+  de: "Dieser Server signiert nur mit dem veralteten SHA-1; melden Sie sich an, um dies zu erlauben"
+  es: "Este servidor solo firma con SHA-1, que está obsoleto; inicie sesión para permitirlo"
+  pt-BR: "Este servidor só assina com SHA-1, que está desatualizado; entre para permitir"
+  ja: "このサーバーは古い SHA-1 の署名にしか対応していません。許可するにはサインインしてください"
+  ru: "Этот сервер подписывает только устаревшим SHA-1; войдите, чтобы разрешить это"
+  fr: "Ce serveur ne signe qu'avec SHA-1, qui est obsolète ; connectez-vous pour l'autoriser"
+  ko: "이 서버는 오래된 SHA-1 서명만 지원합니다. 허용하려면 로그인하세요"
+  th: "เซิร์ฟเวอร์นี้ลงลายเซ็นด้วย SHA-1 ที่ล้าสมัยเท่านั้น ลงชื่อเข้าใช้เพื่ออนุญาต"
 remote.insecure:
   en: This connection would not be encrypted; sign in to allow it
   zh-TW: 這個連線不會加密，登入時可選擇允許

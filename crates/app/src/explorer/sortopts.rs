@@ -63,7 +63,7 @@ const fn folder_order_key(order: FolderOrder) -> &'static str {
 
 /// The columns offered, in the order of the Files app's menu and then the extra ones. Link target
 /// has nothing to sort by (see `Col::sort_column`).
-pub(super) const SORT_COLUMNS: [SortColumn; 9] = [
+pub(super) const SORT_COLUMNS: [SortColumn; 11] = [
     SortColumn::Name,
     SortColumn::Modified,
     SortColumn::Type,
@@ -72,6 +72,8 @@ pub(super) const SORT_COLUMNS: [SortColumn; 9] = [
     SortColumn::Extension,
     SortColumn::Attributes,
     SortColumn::Dimensions,
+    SortColumn::Length,
+    SortColumn::Bitrate,
     SortColumn::Tags,
 ];
 
@@ -86,6 +88,8 @@ pub(super) fn column_label(column: SortColumn) -> Cow<'static, str> {
         SortColumn::Extension => t!("col.extension"),
         SortColumn::Attributes => crate::prefs::attributes_title(),
         SortColumn::Dimensions => t!("col.dimensions"),
+        SortColumn::Length => t!("preview.duration"),
+        SortColumn::Bitrate => t!("preview.bitrate"),
         SortColumn::Tags => t!("col.tags"),
     }
 }
@@ -101,6 +105,8 @@ const fn column_key(column: SortColumn) -> &'static str {
         SortColumn::Extension => "extension",
         SortColumn::Attributes => "attributes",
         SortColumn::Dimensions => "dimensions",
+        SortColumn::Length => "length",
+        SortColumn::Bitrate => "bitrate",
         SortColumn::Tags => "tags",
     }
 }
@@ -162,7 +168,14 @@ impl Explorer {
 
     /// Whether the folder can be sorted by `column` (see [`Self::sort_columns`]).
     pub(super) fn sort_offered(&self, column: SortColumn) -> bool {
-        !(self.off_disk() && matches!(column, SortColumn::Created | SortColumn::Dimensions))
+        !(self.off_disk()
+            && matches!(
+                column,
+                SortColumn::Created
+                    | SortColumn::Dimensions
+                    | SortColumn::Length
+                    | SortColumn::Bitrate
+            ))
     }
 
     /// Opens or closes the flyout from the keyboard or a screen reader: open, it takes the focus

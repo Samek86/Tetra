@@ -49,9 +49,10 @@ fn tile_icon(col_w: f32) -> Pixels {
     px((col_w * 0.36).clamp(f32::from(theme::s_32()), f32::from(theme::icon_hero())))
 }
 
-/// The room a tile that isn't a picture keeps for its name: two lines, off the tile's edge.
+/// The room a tile with a program's or a shortcut's own icon keeps for its name: one line, off the
+/// tile's edge, as a picture's name has.
 fn name_room() -> Pixels {
-    theme::s_32() + theme::s_12()
+    theme::s_24() + theme::s_4()
 }
 
 /// The physical size a program's or a shortcut's own icon is asked for on a tile `w` by `h`: it
@@ -434,6 +435,7 @@ impl Explorer {
                 name,
                 SharedString::from(&*entry.name),
                 state.name_cut,
+                if decor.shows_own_icon() { 1 } else { 2 },
             )),
         };
         let play = (video && picture.is_some()).then(play_mark);
@@ -442,7 +444,7 @@ impl Explorer {
         let ime_anchor =
             (state.focused && self.cursor == Some(ix)).then(|| self.ime_anchor_probe());
         let place = self.photo_drop_place(ix, cx);
-        Self::item_events(ix, place, cx)
+        self.item_events(ix, place, cx)
             .debug_selector(move || format!("photo-{ix}"))
             .a11y_item(ix, state.selected, self.cursor == Some(ix), || {
                 self.item_a11y_label(entry)
@@ -862,15 +864,22 @@ fn hover_name(name: SharedString, group: &SharedString) -> AnyElement {
 
 /// A folder's or a document's name, under its icon. A long name breaks between letters. When two
 /// lines still cut it off, resting the pointer on it shows the whole file name.
-fn tile_name(ix: usize, shown: SharedString, full: SharedString, cut: bool) -> AnyElement {
+fn tile_name(
+    ix: usize,
+    shown: SharedString,
+    full: SharedString,
+    cut: bool,
+    lines: usize,
+) -> AnyElement {
     let wrapped = wrappable_tile_name(&shown);
     let label = div()
+        .debug_selector(|| "photo-name".to_owned())
         .absolute()
         .left(theme::s_6())
         .right(theme::s_6())
         .bottom(theme::s_6())
         .text_center()
-        .line_clamp(2)
+        .line_clamp(lines)
         .text_ellipsis()
         .text_size(theme::fs_12())
         .child(wrapped);

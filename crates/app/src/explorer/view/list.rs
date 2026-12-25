@@ -130,7 +130,8 @@ impl Explorer {
     /// The buttons of the page of a folder that can't be opened, in the order drawn; none while
     /// it isn't shown.
     fn failed_buttons(&self) -> Vec<FocusHandle> {
-        let Some(failed) = &self.failed else {
+        // A search across the PC shows over it.
+        let Some(failed) = self.failed.as_ref().filter(|_| !self.search.mode) else {
             return Vec::new();
         };
         let [action, up, edit, retry] = &self.failed_keys;
@@ -282,6 +283,8 @@ impl Explorer {
                 .link_target_text(entry)
                 .map_or_default(|target| target.to_string()),
             Col::Dimensions => self.dimensions_text(entry).to_string(),
+            Col::Length => self.length_text(entry).to_string(),
+            Col::Bitrate => self.bitrate_text(entry).to_string(),
             Col::Tags => {
                 let chips = match hit {
                     Some((hit, _)) => {
@@ -375,8 +378,8 @@ impl Explorer {
                 DropPlace::folder(dir, Role::ListRow, Self::drop_tab(cx)).look(look)
             }),
         };
-        // While a marquee drawn from this row's blank space is under way, the row drags nothing.
-        Self::item_events_dragging(ix, place, self.row_drags(ix), cx)
+
+        self.item_events(ix, place, cx)
             .debug_selector(move || format!("row-{ix}"))
             .group(group)
             .relative()
@@ -397,6 +400,7 @@ impl Explorer {
     /// target drawn on the tile itself. `program`: it is a program or shortcut that takes the files
     /// dropped on it ([`Self::drop_program`]).
     fn item_shell(
+        &self,
         ix: usize,
         is_selected: bool,
         is_cursor: bool,
@@ -411,7 +415,7 @@ impl Explorer {
                 DropPlace::folder(dir, Role::Tile, Self::drop_tab(cx)).look(look)
             })
         });
-        Self::item_events(ix, place, cx)
+        self.item_events(ix, place, cx)
             .rounded(theme::r_8())
             .border_1()
             .border_color(if is_cursor && focused {
@@ -431,20 +435,13 @@ impl Explorer {
     /// Shared by rows and tiles: mouse events, dragging and drops. `place` is the folder the item
     /// takes drops into, if any.
     pub(super) fn item_events(
+        &self,
         ix: usize,
         place: Option<DropPlace>,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
-        Self::item_events_dragging(ix, place, true, cx)
-    }
-
-    /// [`Self::item_events`], dragging the item on a press and move only if `drags`.
-    fn item_events_dragging(
-        ix: usize,
-        place: Option<DropPlace>,
-        drags: bool,
-        cx: &mut Context<Self>,
-    ) -> gpui::Stateful<gpui::Div> {
+        // While a marquee drawn from this item is under way, it drags nothing.
+        let drags = self.row_drags(ix);
         let source = cx.entity().downgrade();
         div()
             .id(ix)
@@ -1109,7 +1106,7 @@ impl Explorer {
                         // Where an input method's composition shows (`list_ime.rs`).
                         let ime_anchor =
                             (focused && cursor == Some(ix)).then(|| self.ime_anchor_probe());
-                        Self::item_shell(ix, is_selected, is_cursor, focused, drops, cx)
+                        self.item_shell(ix, is_selected, is_cursor, focused, drops, cx)
                             .a11y_item(ix, is_selected, cursor == Some(ix), || {
                                 self.item_a11y_label(entry)
                             })
@@ -1434,6 +1431,13 @@ impl Explorer {
                     .text_ellipsis_start()
                     .child(arke_core::path::shown_text(&failed.path)),
             )
+            // The tab came back with a search, which waits for the folder (#1174).
+            .children(self.search.kept.as_ref().map(|kept| {
+                div()
+                    .text_color(theme::text_muted())
+                    .text_center()
+                    .child(t!("list.search_waits", query = kept.text).into_owned())
+            }))
             .child(self.failed_actions(first, has_parent, cx))
             .into_any_element()
     }
@@ -1656,6 +1660,10 @@ impl Explorer {
     }
 
     /// One search hit's row (`ix` in the hits).
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one search hit's row, its cells and events in order"
+    )]
     fn search_row(
         &self,
         ix: usize,
@@ -1823,6 +1831,18 @@ impl Explorer {
         if self.search.mode {
             match &self.search.results {
                 _ if self.nothing_to_search() => message(self.search_prompt().into()),
+                // Not even the folder searched could be listed: that nothing matches would be
+                // wrong (#1174).
+                Some(r) if r.hits.is_empty() && !r.searching && r.errors > 0 && r.scanned == 0 => {
+                    let name = self
+                        .search_in_name()
+                        .unwrap_or_else(|| self.folder_title().to_string());
+                    self.no_match_state(
+                        t!("list.search_failed", name = name).into_owned(),
+                        Some(t!("list.search_failed_hint").into_owned()),
+                        cx,
+                    )
+                }
                 Some(r) if r.hits.is_empty() && !r.searching => {
                     self.no_match_state(t!("list.no_match").into_owned(), None, cx)
                 }

@@ -39,6 +39,7 @@ mod follow_rename;
 mod grain;
 pub(crate) mod grid;
 mod home_page;
+mod kept_search;
 mod look;
 pub(crate) mod menuprefs;
 mod nav;
@@ -153,6 +154,10 @@ actions!(
         OpenSetupGuide,
         /// The HTML help in the default browser (F1, `help.rs`).
         OpenHelp,
+        /// "Open folders in Tetra", on or off, as the notification area icon's menu has it (#2491).
+        ToggleTakeover,
+        /// Quits Tetra, the resident one too, as the same menu does (#2491).
+        Quit,
         /// Shows Home in this tab (#878; no key by default, as in File Explorer).
         GoHome,
         /// Reads the active pane's status line out to a screen reader (#2206; no key by default).
@@ -242,7 +247,7 @@ struct Pane {
     /// Folder this pane last finished opening, to tell what kind of move the next one was
     /// (synchronized browsing repeats it in the other pane).
     last: Option<PathBuf>,
-    /// The folder "Open folders in Arke" opened here after ending File Explorer's launcher (#285),
+    /// The folder "Open folders in Tetra" opened here after ending File Explorer's launcher (#285),
     /// and the mark's place in order ([`requests::next_early_mark`]), until this side moves
     /// elsewhere or a File Explorer window that came anyway used it ([`Workspace::merge_early`]).
     early: Option<(PathBuf, u64)>,

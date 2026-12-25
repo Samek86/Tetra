@@ -2497,6 +2497,42 @@ cmd.open_help:
   fr: Aide
   ko: 도움말
   th: วิธีใช้
+cmd.toggle_takeover:
+  en: Turn “Open folders in Tetra” on or off
+  zh-TW: 開啟或關閉「用 Tetra 開啟資料夾」
+  zh-CN: 开启或关闭“用 Tetra 打开文件夹”
+  de: „Ordner in Tetra öffnen“ ein- oder ausschalten
+  es: Activar o desactivar «Abrir carpetas en Tetra»
+  pt-BR: Ativar ou desativar “Abrir pastas no Tetra”
+  ja: 「フォルダーを Tetra で開く」のオン/オフを切り替え
+  ru: Включить или выключить «Открывать папки в Tetra»
+  fr: Activer ou désactiver « Ouvrir les dossiers dans Tetra »
+  ko: "\"Tetra에서 폴더 열기\" 켜기/끄기"
+  th: เปิดหรือปิด “เปิดโฟลเดอร์ใน Tetra”
+takeover.now:
+  en: "Open folders in Tetra: %{state}"
+  zh-TW: "用 Tetra 開啟資料夾：%{state}"
+  zh-CN: "用 Tetra 打开文件夹：%{state}"
+  de: "Ordner in Tetra öffnen: %{state}"
+  es: "Abrir carpetas en Tetra: %{state}"
+  pt-BR: "Abrir pastas no Tetra: %{state}"
+  ja: "フォルダーを Tetra で開く: %{state}"
+  ru: "Открывать папки в Tetra: %{state}"
+  fr: "Ouvrir les dossiers dans Tetra : %{state}"
+  ko: "Tetra에서 폴더 열기: %{state}"
+  th: "เปิดโฟลเดอร์ใน Tetra: %{state}"
+cmd.quit:
+  en: Quit Tetra
+  zh-TW: 結束 Tetra
+  zh-CN: 退出 Tetra
+  de: Tetra beenden
+  es: Salir de Tetra
+  pt-BR: Sair do Tetra
+  ja: Tetra を終了
+  ru: Выйти из Tetra
+  fr: Quitter Tetra
+  ko: Tetra 종료
+  th: ออกจาก Tetra
 cmd.edit_layout:
   en: Customize toolbar…
   zh-TW: 自訂工具列…
@@ -3009,10 +3045,22 @@ cmd.cut:
   es: Cortar
   pt-BR: Recortar
   ja: 切り取り
-  ru: Вырезать
-  fr: Couper
-  ko: 잘라내기
-  th: ตัด
+  ru: "Вырезать"
+  fr: "Couper"
+  ko: "잘라내기"
+  th: "ตัด"
+cmd.paste_shortcut:
+  en: Paste shortcut
+  zh-TW: 貼上捷徑
+  zh-CN: 粘贴快捷方式
+  de: Verknüpfung einfügen
+  es: Pegar acceso directo
+  pt-BR: Colar atalho
+  ja: ショートカットの貼り付け
+  ru: "Вставить ярлык"
+  fr: "Coller le raccourci"
+  ko: "바로 가기 붙여넣기"
+  th: "วางทางลัด"
 cmd.paste:
   en: Paste
   zh-TW: 貼上
