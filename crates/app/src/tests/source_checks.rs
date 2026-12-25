@@ -1225,6 +1225,11 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "which copy is on the clipboard, so a later one isn't overwritten; never drawn",
     ),
     ("explorer/copying.rs NEXT", "id counter; never drawn"),
+    (
+        "explorer/convert_dialog.rs LAST",
+        "the convert dialog's choices for this process; the dialog copies them when it \
+         opens and writes them when it is confirmed, and nothing draws from the static",
+    ),
     ("explorer/dnd.rs DRAG_ID", "id counter; never drawn"),
     (
         "explorer/dnd/hold.rs DROPPED",

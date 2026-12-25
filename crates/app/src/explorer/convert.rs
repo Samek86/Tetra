@@ -1894,7 +1894,7 @@ mod tests {
     fn page_layout_centers_on_the_chosen_page() {
         let opts = Options::default();
         // A wide picture on A4: the page turns landscape and the picture fills its width.
-        let (pw, ph, x, y, w, h) = page_layout(4000, 3000, &opts);
+        let (pw, ph, x, y, w, h) = page_layout(4000, 2000, &opts);
         assert!(
             (pw - 841.89).abs() < 0.01 && (ph - 595.28).abs() < 0.01,
             "{pw}x{ph}"
