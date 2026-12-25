@@ -127,6 +127,9 @@ pub(crate) enum PreviewEvent {
         page: u32,
         close_look: bool,
     },
+    /// Open a Markdown file in Tetra's own viewer window. Quick Look closes first when
+    /// `close_look`.
+    OpenMarkdownViewer { path: PathBuf, close_look: bool },
     /// Ask for the password of the archive this file is in.
     GivePassword(PathBuf),
     /// Copy the item's path.
@@ -606,6 +609,17 @@ impl PreviewPane {
         known_kind(&preview.path, &preview.entry) == FileKind::Pdf
     }
 
+    /// Whether the item on screen is Markdown: like a PDF it gets the labeled open pair,
+    /// opening Tetra's Markdown viewer instead.
+    pub(super) fn is_markdown(preview: &Preview) -> bool {
+        matches!(preview.body, PreviewBody::Markdown(..))
+            || preview
+                .path
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| e.eq_ignore_ascii_case("md") || e.eq_ignore_ascii_case("markdown"))
+    }
+
     /// The page a PDF opens at in Tetra's viewer: the one on screen, else the first.
     fn pdf_page_shown(preview: &Preview) -> u32 {
         match &preview.body {
@@ -618,17 +632,33 @@ impl PreviewPane {
     /// own viewer window or handed to the app the system has associated with PDFs. `prefix`
     /// names the surface (`pane` / `ql`) for the element ids; Quick Look closes either way.
     pub(super) fn pdf_open_buttons(prefix: &'static str, cx: &mut Context<Self>) -> AnyElement {
+        Self::open_buttons(prefix, false, cx)
+    }
+
+    pub(super) fn markdown_open_buttons(
+        prefix: &'static str,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        Self::open_buttons(prefix, true, cx)
+    }
+
+    fn open_buttons(prefix: &'static str, markdown: bool, cx: &mut Context<Self>) -> AnyElement {
         use crate::components::{Button, ButtonSize, ButtonVariant};
         let close_look = prefix == "ql";
         div()
-            .debug_selector(move || format!("{prefix}-pdf-open"))
+            .debug_selector(move || {
+                format!("{prefix}-{}-open", if markdown { "md" } else { "pdf" })
+            })
             .flex()
             .flex_wrap()
             .items_center()
             .gap(theme::s_8())
             .child(
                 Button::new(
-                    format!("{prefix}-pdf-open-tetra"),
+                    format!(
+                        "{prefix}-{}-open-tetra",
+                        if markdown { "md" } else { "pdf" }
+                    ),
                     t!("preview.open_in_tetra").into_owned(),
                 )
                 .icon(crate::assets::Icon::Preview)
@@ -637,11 +667,18 @@ impl PreviewPane {
                 .key_stop()
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     if let Some(p) = this.preview.as_ref() {
-                        cx.emit(PreviewEvent::OpenPdfViewer {
-                            path: p.path.clone(),
-                            page: Self::pdf_page_shown(p),
-                            close_look,
-                        });
+                        if markdown {
+                            cx.emit(PreviewEvent::OpenMarkdownViewer {
+                                path: p.path.clone(),
+                                close_look,
+                            });
+                        } else {
+                            cx.emit(PreviewEvent::OpenPdfViewer {
+                                path: p.path.clone(),
+                                page: Self::pdf_page_shown(p),
+                                close_look,
+                            });
+                        }
                     }
                     cx.stop_propagation();
                 }))
@@ -649,7 +686,10 @@ impl PreviewPane {
             )
             .child(
                 Button::new(
-                    format!("{prefix}-pdf-open-default"),
+                    format!(
+                        "{prefix}-{}-open-default",
+                        if markdown { "md" } else { "pdf" }
+                    ),
                     t!("preview.open_default_app").into_owned(),
                 )
                 .icon(crate::assets::Icon::External)
@@ -676,7 +716,7 @@ impl PreviewPane {
     /// Open is the labeled pair under the title instead.
     pub(super) fn pane_actions(preview: &Preview, cx: &mut Context<Self>) -> AnyElement {
         let is_dir = preview.entry.is_dir_like();
-        let is_pdf = Self::is_pdf(preview);
+        let is_pdf = Self::is_pdf(preview) || Self::is_markdown(preview);
         div()
             .flex()
             .flex_none()
@@ -1920,6 +1960,13 @@ impl PreviewPane {
             .child(div().flex_none().child(self.pane_title(preview, cx)))
             .when(Self::is_pdf(preview), |d| {
                 d.child(div().flex_none().child(Self::pdf_open_buttons("pane", cx)))
+            })
+            .when(Self::is_markdown(preview), |d| {
+                d.child(
+                    div()
+                        .flex_none()
+                        .child(Self::markdown_open_buttons("pane", cx)),
+                )
             })
             .child(self.pane_info_block(preview, window, cx))
             .into_any_element()

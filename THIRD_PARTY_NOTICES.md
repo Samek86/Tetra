@@ -1631,6 +1631,14 @@ SOFTWARE.
 ```
 
 
+## PoitoMark2 (Markdown view style, GPL-3.0-only)
+
+The Markdown view's metrics and light/dark colors (in
+`crates/app/src/explorer/markdown_view.rs` and `crates/app/src/md_viewer.rs`) are adapted
+from PoitoMark2, the same author's Markdown app (GPL-3.0-only), so a document reads in
+Tetra the way it does there. No PoitoMark2 code or assets are copied; the layout is
+reimplemented on Tetra's own renderer and Pretendard JP.
+
 ## Other dependencies
 
 `image`, `zip`, `tar`, `flate2`, `sevenz-rust2`, `notify`, `flume`, `windows`, `russh` and

@@ -67,7 +67,7 @@ mod late_files;
 mod layout;
 mod list_ime;
 mod localized_names;
-mod markdown_view;
+pub(crate) mod markdown_view;
 mod marquee;
 mod navigation;
 mod new_file;
@@ -136,6 +136,7 @@ pub(crate) use menu::{Cues, access_key_text, access_text, assign_access};
 pub(crate) use menu::{MenuCommand, PlaceMenu, SideMenu, SideRow, glyph_for, submenu_chevron};
 #[cfg(test)]
 pub(crate) use preview::VideoShown;
+pub(crate) use preview::{MdImages, TextSelect, load_markdown_images};
 #[cfg(test)]
 pub(crate) use preview::{PreviewBody, PreviewData};
 #[cfg(test)]

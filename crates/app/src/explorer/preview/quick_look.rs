@@ -459,6 +459,7 @@ impl PreviewPane {
         let name = SharedString::from(arke_core::tree::leaf(&preview.entry.name).to_owned());
         let is_dir = preview.entry.is_dir_like();
         let is_pdf = Self::is_pdf(preview);
+        let is_markdown = Self::is_markdown(preview);
         div()
             .h(theme::h_bar())
             .flex_none()
@@ -497,7 +498,10 @@ impl PreviewPane {
                     .items_center()
                     .gap(theme::s_4())
                     .when(is_pdf, |d| d.child(Self::pdf_open_buttons("ql", cx)))
-                    .when(!is_pdf, |d| {
+                    .when(is_markdown, |d| {
+                        d.child(Self::markdown_open_buttons("ql", cx))
+                    })
+                    .when(!is_pdf && !is_markdown, |d| {
                         d.child(open_button(
                             "ql-open",
                             false,

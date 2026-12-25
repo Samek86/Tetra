@@ -120,6 +120,7 @@ mod legacy_tools;
 mod localized;
 mod locked_drives;
 mod low_memory;
+mod md_viewer;
 mod media;
 mod media_budget;
 #[cfg_attr(

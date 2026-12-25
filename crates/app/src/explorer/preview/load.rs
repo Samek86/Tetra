@@ -466,7 +466,7 @@ const MD_IMAGE_SIDE: u32 = 1000;
 /// nothing is read. Background thread.
 ///
 /// [`local_image_path`]: arke_core::markdown::local_image_path
-pub(super) fn load_markdown_images(
+pub(crate) fn load_markdown_images(
     fs: &dyn Fs,
     dir: &Path,
     sources: &[String],
