@@ -173,7 +173,7 @@ fn a_held_drag_is_handed_to_windows_when_it_leaves_the_window(cx: &mut TestAppCo
     cx.run_until_parked();
     assert_eq!(
         *shell.dragged_out.lock(),
-        [vec![PathBuf::from(r"C:\t\a.txt")]]
+        [vec![Path::new(r"C:\t").join("a.txt")]]
     );
     cx.update(|_, cx| {
         assert!(!cx.has_active_drag(), "Tetra's own drag ended");

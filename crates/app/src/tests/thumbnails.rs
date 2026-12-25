@@ -1329,11 +1329,25 @@ fn the_tree_shows_folders_own_icons_for_the_rows_on_screen(cx: &mut TestAppConte
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\art2481"));
     wait_until(cx, &view, "sidebar", |v| !v.places.is_empty());
+    // Tall enough that the favorites list is drawn, below the sections above it.
+    cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(1600.)));
     let b = PathBuf::from(r"C:\art2481\b");
     let pin = b.clone();
+    // In the list (not a tile): `pinned` alone is only the downgrade mirror now, so fold it
+    // into the one tree. With vertical tabs the favorites live on the bookmarks bar; the
+    // places column beside horizontal tabs is where their tree rows are drawn.
+    places_sidebar(cx);
     cx.update(|_, cx| {
-        crate::settings::SettingsStore::global(cx)
-            .update(cx, |s, cx| s.update(move |st| st.pinned = vec![pin], cx));
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                move |st| {
+                    st.favorites_as_list = true;
+                    st.pinned = vec![pin];
+                    st.unify_favorites();
+                },
+                cx,
+            );
+        });
     });
     let chevron: &'static str = format!("fchev-0-{}", b.display()).leak();
     draw_until(cx, "the pinned folder's arrow", |cx| {

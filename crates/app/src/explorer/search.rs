@@ -310,7 +310,11 @@ impl Explorer {
 
     /// Fresh results in the order the header chose (they arrive in relevance order). Sorting a
     /// few thousand hits takes about a millisecond, and only happens once a header was clicked.
-    pub(crate) fn arrange_results(&mut self, mut results: SearchResults) -> SearchResults {
+    pub(crate) fn arrange_results(&mut self, results: SearchResults) -> SearchResults {
+        // Hits renamed here stay listed (`search_rename.rs`), in the relevance order too:
+        // it is the master list a header click re-sorts and a later rename (undo included)
+        // follows, so a renamed hit missing from it would be lost by either.
+        let mut results = self.with_renamed(results);
         self.search.relevance = None;
         if let Some(sort) = self.search.sort {
             self.search.relevance = Some(Arc::clone(&results.hits));

@@ -2348,9 +2348,19 @@ fn link_rows(
             let row = MenuRow::new(
                 SharedString::from(format!("bookmark-{prefix}-{index}")),
                 SharedString::from(link.label.clone()),
-            )
-            .icon(link.icon)
-            .on_click(move |event, window, cx| {
+            );
+            // A drive wears its lock or unconnected cross here too (`place_visual`).
+            let row = if matches!(link.icon, Icon::Drive | Icon::NetDrive) {
+                row.icon_element(crate::assets::place_visual(
+                    &link.path,
+                    link.icon,
+                    theme::icon(),
+                    theme::text_muted(),
+                ))
+            } else {
+                row.icon(link.icon)
+            };
+            let row = row.on_click(move |event, window, cx| {
                 let path = path.clone();
                 let open = open.clone();
                 let _ = row_ws.update(cx, |this, cx| {

@@ -1572,8 +1572,43 @@ mod tests {
             }),
             "the identical stock value is not Tetra's: {saved:?}"
         );
-        restore(&reg, &backup).unwrap();
-        assert_eq!(reg.snapshot(), before, "the flag stays, Player comes back");
+        let done = restore(&reg, &backup).unwrap();
+        // The flag stays and Player comes back. Each verb key still holds a value that was
+        // there before Tetra, so it would be left with nothing to run: both keep Windows' own
+        // command instead (`keep_home_verbs`, #2539), which is the only addition.
+        assert_eq!(done.kept, 2);
+        assert_eq!(
+            reg.read(THIS_PC, "LaunchExplorerFlags").unwrap(),
+            Some(RegValue::dword(1)),
+            "the flag stays"
+        );
+        assert_eq!(
+            reg.text(HOME, "MultiSelectModel").as_deref(),
+            Some("Player"),
+            "Player comes back"
+        );
+        for verb in [THIS_PC, HOME] {
+            let command = format!(r"{verb}\command");
+            assert_eq!(
+                reg.text(&command, "DelegateExecute").as_deref(),
+                Some(STOCK_DELEGATE),
+                "{verb} keeps Windows' own command"
+            );
+        }
+        let after = reg.snapshot();
+        assert!(
+            before.iter().all(|entry| after.contains(entry)),
+            "nothing that was there is lost: {after:?}"
+        );
+        assert!(
+            after.iter().all(|(key, _, _)| {
+                [THIS_PC, HOME].iter().any(|verb| {
+                    verb.to_lowercase().starts_with(key.as_str())
+                        || key.starts_with(&verb.to_lowercase())
+                })
+            }),
+            "nothing else is left: {after:?}"
+        );
     }
 
     /// `opennewwindow` is the registration Tetra writes now. Migration must not take it for the

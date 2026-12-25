@@ -379,7 +379,9 @@ fn fixed_link_row(
         .cursor_pointer()
         .hover(|style| style.bg(theme::wash()))
         .child(tree_spacer())
-        .child(crate::assets::tinted(
+        // A drive wears its lock or unconnected cross here too (`place_visual`).
+        .child(crate::assets::place_visual(
+            &link.path,
             link.icon,
             theme::icon(),
             theme::text_muted(),

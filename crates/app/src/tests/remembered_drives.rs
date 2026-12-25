@@ -73,6 +73,9 @@ fn window(cx: &mut TestAppContext) -> Window<'_> {
     let probe = Arc::new(ShareGone::default());
     *shell.net_probe.lock() = Some(Arc::clone(&probe) as Arc<dyn arke_core::net::NetProbe>);
     let (ws, cx) = setup_workspace_with(cx, Arc::clone(&fs), Arc::clone(&shell), r"C:\t");
+    // With vertical tabs the Network section lives on the bookmarks bar; the places column
+    // beside horizontal tabs is where its drive rows (and their badge) are drawn.
+    places_sidebar(cx);
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\t"));
     cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(900.)));
