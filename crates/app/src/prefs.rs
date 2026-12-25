@@ -25,9 +25,12 @@ static SHOW_EXTENSION: AtomicBool = AtomicBool::new(false);
 static SHOW_ATTRIBUTES: AtomicBool = AtomicBool::new(false);
 static SHOW_LINK_TARGET: AtomicBool = AtomicBool::new(false);
 static SHOW_DIMENSIONS: AtomicBool = AtomicBool::new(false);
+static SHOW_LENGTH: AtomicBool = AtomicBool::new(false);
+static SHOW_BITRATE: AtomicBool = AtomicBool::new(false);
 static SHOW_TAGS: AtomicBool = AtomicBool::new(true);
 static SINGLE_CLICK: AtomicBool = AtomicBool::new(false);
 static POINT_TO_SELECT: AtomicBool = AtomicBool::new(true);
+static ARCHIVES_AS_FOLDERS: AtomicBool = AtomicBool::new(false);
 /// Dragged column widths (px, 0 = default), in [`Col`] order
 static WIDTHS: [AtomicU32; Col::ALL.len()] = [const { AtomicU32::new(0) }; Col::ALL.len()];
 /// Dragged preview pane width (px, 0 = automatic).
@@ -78,6 +81,10 @@ pub(crate) enum Col {
     LinkTarget,
     /// A picture's width and height ("4000 × 3000"), read from its header in the background.
     Dimensions,
+    /// A video's or audio file's length ("3:07"), read from the file in the background.
+    Length,
+    /// A video's or audio file's bitrate ("320 kbps"), read with the length.
+    Bitrate,
     /// The folder a search hit is in. Only search results have it: it isn't toggled or moved,
     /// but it is sized like the others.
     Location,
@@ -94,7 +101,7 @@ impl Col {
     /// The columns only a zip has, after the others.
     pub(crate) const OF_ZIP: [Self; 2] = [Self::Packed, Self::Ratio];
 
-    pub(crate) const ALL: [Self; 13] = [
+    pub(crate) const ALL: [Self; 15] = [
         Self::Name,
         Self::Modified,
         Self::Created,
@@ -104,6 +111,8 @@ impl Col {
         Self::Attributes,
         Self::LinkTarget,
         Self::Dimensions,
+        Self::Length,
+        Self::Bitrate,
         Self::Location,
         Self::Tags,
         Self::Packed,
@@ -112,7 +121,7 @@ impl Col {
 
     /// The columns after Name in their default order. Tags is first, so it sits directly right
     /// of Name; a saved order that doesn't mention it gets it there too. Size stays last.
-    pub(crate) const MOVABLE: [Self; 9] = [
+    pub(crate) const MOVABLE: [Self; 11] = [
         Self::Tags,
         Self::Modified,
         Self::Created,
@@ -121,6 +130,8 @@ impl Col {
         Self::Attributes,
         Self::LinkTarget,
         Self::Dimensions,
+        Self::Length,
+        Self::Bitrate,
         Self::Size,
     ];
 
@@ -140,6 +151,8 @@ impl Col {
             Self::Attributes => "attributes",
             Self::LinkTarget => "link_target",
             Self::Dimensions => "dimensions",
+            Self::Length => "length",
+            Self::Bitrate => "bitrate",
             Self::Location => "location",
             Self::Tags => "tags",
             Self::Packed => "packed",
@@ -164,6 +177,9 @@ impl Col {
             Self::Attributes => attributes_title(),
             Self::LinkTarget => t!("col.link_target"),
             Self::Dimensions => t!("col.dimensions"),
+            // The preview's "Length" and "Bitrate" rows name them already.
+            Self::Length => t!("preview.duration"),
+            Self::Bitrate => t!("preview.bitrate"),
             Self::Location => t!("col.location"),
             Self::Tags => t!("col.tags"),
             Self::Packed => t!("col.packed"),
@@ -185,6 +201,8 @@ impl Col {
             Self::Extension => S::Extension,
             Self::Attributes => S::Attributes,
             Self::Dimensions => S::Dimensions,
+            Self::Length => S::Length,
+            Self::Bitrate => S::Bitrate,
             Self::Tags => S::Tags,
             Self::LinkTarget | Self::Location | Self::Packed | Self::Ratio => return None,
         })
@@ -202,6 +220,8 @@ impl Col {
             Self::Attributes => SHOW_ATTRIBUTES.load(Ordering::Relaxed),
             Self::LinkTarget => SHOW_LINK_TARGET.load(Ordering::Relaxed),
             Self::Dimensions => SHOW_DIMENSIONS.load(Ordering::Relaxed),
+            Self::Length => SHOW_LENGTH.load(Ordering::Relaxed),
+            Self::Bitrate => SHOW_BITRATE.load(Ordering::Relaxed),
             Self::Tags => SHOW_TAGS.load(Ordering::Relaxed),
             Self::Location | Self::Packed | Self::Ratio => false,
         }
@@ -219,6 +239,8 @@ impl Col {
             Self::Attributes => settings.show_attributes,
             Self::LinkTarget => settings.show_link_target,
             Self::Dimensions => settings.show_dimensions,
+            Self::Length => settings.show_length,
+            Self::Bitrate => settings.show_bitrate,
             Self::Tags => settings.show_tags,
             Self::Location | Self::Packed | Self::Ratio => false,
         }
@@ -237,6 +259,8 @@ impl Col {
             Self::Attributes => &mut settings.show_attributes,
             Self::LinkTarget => &mut settings.show_link_target,
             Self::Dimensions => &mut settings.show_dimensions,
+            Self::Length => &mut settings.show_length,
+            Self::Bitrate => &mut settings.show_bitrate,
         })
     }
 
@@ -255,6 +279,8 @@ impl Col {
             Self::Attributes => theme::col_attributes(),
             Self::LinkTarget => theme::col_link_target(),
             Self::Dimensions => theme::col_dimensions(),
+            Self::Length => theme::col_length(),
+            Self::Bitrate => theme::col_bitrate(),
             Self::Location => theme::col_location(),
             Self::Tags => theme::col_tags(),
             Self::Packed => theme::col_packed(),
@@ -659,12 +685,15 @@ pub(crate) fn apply(settings: &Settings, cx: &mut App) {
         (&SHOW_ATTRIBUTES, settings.show_attributes),
         (&SHOW_LINK_TARGET, settings.show_link_target),
         (&SHOW_DIMENSIONS, settings.show_dimensions),
+        (&SHOW_LENGTH, settings.show_length),
+        (&SHOW_BITRATE, settings.show_bitrate),
         (&SHOW_TAGS, settings.show_tags),
     ] {
         changed |= slot.swap(value, Ordering::Relaxed) != value;
     }
     SINGLE_CLICK.store(settings.single_click, Ordering::Relaxed);
     POINT_TO_SELECT.store(settings.point_to_select, Ordering::Relaxed);
+    ARCHIVES_AS_FOLDERS.store(settings.archives_as_folders, Ordering::Relaxed);
     crate::platform::sys::set_fast_recycle(settings.fast_recycle);
     crate::platform::sys::set_fast_copy(settings.fast_copy);
     for col in Col::ALL {
@@ -759,6 +788,11 @@ pub(crate) fn point_to_select() -> bool {
     single_click() && POINT_TO_SELECT.load(Ordering::Relaxed)
 }
 
+/// Archives open as folders whatever program is set for their type (#2069).
+pub(crate) fn archives_as_folders() -> bool {
+    ARCHIVES_AS_FOLDERS.load(Ordering::Relaxed)
+}
+
 /// Modified column width: dragged value or default (full date-times are longer).
 pub(crate) fn modified_width() -> Pixels {
     width(Col::Modified)
@@ -794,6 +828,8 @@ mod tests {
                 Col::Attributes,
                 Col::LinkTarget,
                 Col::Dimensions,
+                Col::Length,
+                Col::Bitrate,
                 Col::Modified,
                 Col::Created,
             ]

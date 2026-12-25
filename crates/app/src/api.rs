@@ -1448,6 +1448,7 @@ mod tests {
         for blocked in [
             // File changes.
             "paste",
+            "paste_shortcut",
             "delete",
             "delete_permanently",
             "new_folder",

@@ -66,7 +66,8 @@ Opening and navigating:
 | F5 or Ctrl+R | Refresh |
 | Space | Quick look (preview) of the selected item; press it again or Esc to close |
 | K | In Quick Look on a video: play or pause |
-| Left, Right | In Quick Look on a video: back or forward 5 seconds (on a PDF or slides: turn pages) |
+| Left, Right | In Quick Look on a video: back or forward 5 seconds. On a PDF or slides: turn pages in Details and Columns; in Icons, Photos and List, the previous or next file |
+| Page Up, Page Down | In Quick Look on a PDF or slides: turn pages |
 | F | In Quick Look on a video: full screen and back (so does a double-click on the picture); Esc leaves full screen first, a second Esc closes Quick Look |
 | Ctrl+Shift+Enter | In Quick Look on a file: choose the app to open it with (the Open with button) |
 | Shift+F10 or the Menu key | Open the context menu for the selection |
@@ -220,7 +221,8 @@ the keyboard on its first button: Retry, or Sign in.
 | Ctrl+1 … Ctrl+8 | Tab 1 to 8 |
 | Ctrl+9 | Last tab |
 
-"New tab", "Workspaces" and "Welcome page" have no key by default; use the command palette.
+"New tab", "Workspaces", "Welcome page", "Quit Tetra" and "Turn “Open folders in Tetra” on or off" have
+no key by default; use the command palette.
 
 ## Path bar
 

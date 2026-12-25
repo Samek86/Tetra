@@ -23,7 +23,8 @@ use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::{IconButton, IconButtonSize};
 use crate::explorer::drop_policy::Role;
-use crate::explorer::{DropPlace, kind_icon, path_icon};
+use crate::explorer::{DropPlace, file_icon, kind_icon, path_icon};
+use crate::folder_icon::folder_icon;
 use crate::place_names::share_label;
 use crate::settings::{SettingsStore, SidebarSection};
 use crate::shell::{KnownFolder, Place, PlaceKind};
@@ -320,14 +321,9 @@ impl Tree {
             && list.len() < TREE_MAX_CHILDREN
             && !list.contains(&path)
         {
-            let key = |p: &Path| display_name(p).to_lowercase();
-            let name = key(&path);
-            let at = list
-                .iter()
-                .position(|d| {
-                    arke_core::sort::natural_cmp(&key(d), &name) == std::cmp::Ordering::Greater
-                })
-                .unwrap_or(list.len());
+            let name = child_name(&path);
+            let at =
+                list.partition_point(|d| arke_core::sort::text_cmp(&child_name(d), &name).is_le());
             let mut next: Vec<PathBuf> = list.to_vec();
             next.insert(at, path);
             *list = next.into();
@@ -347,6 +343,15 @@ impl Sidebar {
             .line_wrapper(theme::ui_font_at(gpui::FontWeight::NORMAL), theme::fs_14())
             .should_truncate_line(label, room, "", gpui::TruncateFrom::End)
             .map(|_| SharedString::from(label.to_owned()))
+    }
+
+    /// A folder row's icon, its own if it has one. The sidebar draws the active pane's icons, so
+    /// without a pane it has only the plain one.
+    fn tree_folder_icon(&self, path: Rc<Path>, cx: &App) -> AnyElement {
+        match &self.props.view {
+            Some(view) => folder_icon(&view.read(cx).media, path, theme::icon()).into_any_element(),
+            None => kind_icon(FileKind::Folder, theme::icon()),
+        }
     }
 
     /// Expands or collapses a folder of the tree under the favorites (`favorite`) or under This
@@ -589,12 +594,8 @@ impl Sidebar {
                     TreeIcon::Place(icon) => {
                         crate::assets::place_visual(path, icon, theme::icon(), theme::text_muted())
                     }
-                    TreeIcon::Folder => kind_icon(FileKind::Folder, theme::icon()),
-                    TreeIcon::Custom(image) => gpui::img(image)
-                        .size(theme::icon())
-                        .flex_none()
-                        .object_fit(gpui::ObjectFit::Contain)
-                        .into_any_element(),
+                    TreeIcon::Folder => self.tree_folder_icon(Rc::clone(&shared), cx),
+                    TreeIcon::Custom(image) => file_icon(image, theme::icon()),
                 })
                 .child(match renaming {
                     Some(input) => crate::place_names::rename_box(input),
@@ -1280,19 +1281,17 @@ fn list_subfolders(
             fs.read_dir(dir)
                 .map_or_default(|iter| iter.filter_map(Result::ok).collect())
         };
-    let mut dirs: Vec<PathBuf> = entries
+    let mut folders: Vec<arke_core::Entry> = entries
         .into_iter()
         .filter(|e| e.is_dir_like() && !hiding.conceals(e))
-        .map(|e| arke_core::site::canonical(dir.join(&*e.name)))
         .take(TREE_MAX_CHILDREN)
         .collect();
-    // Same case-insensitive natural order as the file list.
-    dirs.sort_by(|a, b| {
-        arke_core::sort::natural_cmp(
-            &display_name(a).to_lowercase(),
-            &display_name(b).to_lowercase(),
-        )
-    });
+    // The file list's order (#2479).
+    folders.sort_by(arke_core::sort::name_cmp);
+    let dirs: Vec<PathBuf> = folders
+        .iter()
+        .map(|e| arke_core::site::canonical(dir.join(&*e.name)))
+        .collect();
     // Subfolders without nested folders get no chevron.
     let leaves = if local {
         dirs.iter()
@@ -1348,7 +1347,7 @@ fn network_rows(
         .filter(|s| !crate::place_names::listed_among(places, s))
         .cloned()
         .collect();
-    shares.sort_by_cached_key(|s| s.to_string_lossy().to_lowercase());
+    shares.sort_by_cached_key(|s| arke_core::sort::NameKey::new(&s.to_string_lossy()));
     let mut rows: Vec<(PathBuf, String)> = shares
         .into_iter()
         .map(|share| {
@@ -2194,6 +2193,27 @@ mod tests {
             every,
             [r"C:\w\.git", r"C:\w\a", r"C:\w\h"].map(PathBuf::from)
         );
+    }
+
+    /// #2479: names sort as the file list sorts them, by the language's rules rather than by code
+    /// point, which has "É" after "Z"; so does a folder that appears later.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "Windows' sort keys")]
+    fn the_tree_sorts_as_the_file_list_does() {
+        use arke_core::{Entry, EntryKind};
+        let fs = arke_core::fake::FakeFs::new();
+        let folder = |name: &str| Entry::new(name, EntryKind::Dir, 0, None, 0);
+        let w = Path::new(r"C:\w");
+        fs.insert_dir(w, ["zoo", "École", "b10", "b2"].map(folder).to_vec());
+        let (dirs, _) = list_subfolders(fs.as_ref(), None, w, false, Hiding::default());
+        let named = |names: &[&str]| names.iter().map(|n| w.join(n)).collect::<Vec<_>>();
+        assert_eq!(dirs, named(&["b2", "b10", "École", "zoo"]));
+
+        let mut tree = Tree::default();
+        tree.listed(w.to_path_buf(), dirs, Vec::new());
+        assert!(tree.appeared(w, w.join("été")));
+        let listed = tree.children(w).cloned().flatten().expect("listed");
+        assert_eq!(listed[..], named(&["b2", "b10", "École", "été", "zoo"]));
     }
 
     #[test]

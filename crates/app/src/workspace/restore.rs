@@ -39,13 +39,14 @@ impl Workspace {
             .read(cx)
             .display_path()
             .map(Path::to_path_buf);
-        // The folder asked for is open already: no second tab of it.
+        // The folder asked for is open already: no second tab of it, except for one that was left
+        // showing a search there.
         let mut session = session.clone();
         if let Some(path) = showing
             && let Some(ix) = session
                 .tabs
                 .iter()
-                .position(|t| t.panes.len() == 1 && t.panes[0] == path)
+                .position(|t| t.panes.len() == 1 && t.panes[0] == path && t.searches.is_empty())
         {
             let saved = session.tabs.remove(ix);
             if let Some(tab) = self.tabs.get_mut(self.active) {
@@ -113,6 +114,7 @@ impl Workspace {
                 tab.color = saved.color;
                 tab.name.clone_from(&saved.name);
                 tab.synced = saved.synced && tab.is_pair();
+                tab.keep_searches(&saved.searches, cx);
             }
             self.mark_restored_panes(tab_ix, saved, cx);
             ids.push(self.tabs.get(tab_ix).map(|t| t.id));

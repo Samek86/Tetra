@@ -82,6 +82,36 @@ impl Thumbnail {
             && self.rgba.len() as u64 == u64::from(self.width) * u64::from(self.height) * 4
     }
 
+    /// The box of the pixels that aren't fully transparent: (x, y, width, height).
+    fn content_box(&self) -> Option<(u32, u32, u32, u32)> {
+        if !self.is_whole() {
+            return None;
+        }
+        let (mut x0, mut y0, mut x1, mut y1) = (self.width, self.height, 0u32, 0u32);
+        for y in 0..self.height {
+            for x in 0..self.width {
+                if self.rgba[((y * self.width + x) * 4 + 3) as usize] > 0 {
+                    x0 = x0.min(x);
+                    y0 = y0.min(y);
+                    x1 = x1.max(x + 1);
+                    y1 = y1.max(y + 1);
+                }
+            }
+        }
+        (x1 > x0 && y1 > y0).then(|| (x0, y0, x1 - x0, y1 - y0))
+    }
+
+    /// Whether the picture fills most of its canvas. A small icon Windows had only small
+    /// comes placed in a corner or the middle of a bigger bitmap, and is not to be drawn as if it
+    /// were that big.
+    #[must_use]
+    pub fn fills_canvas(&self) -> bool {
+        const PERCENT: u64 = 60;
+        self.content_box().is_some_and(|(_, _, w, h)| {
+            u64::from(w.max(h)) * 100 >= u64::from(self.width.max(self.height)) * PERCENT
+        })
+    }
+
     /// Draws `overlay` (RGBA, straight alpha) over the bottom-left square of this picture, `side`
     /// pixels wide (at most the whole picture), stretched or shrunk to it: each pixel takes the
     /// average of the overlay pixels it covers, weighted by their alpha, so the edges of a 256 px

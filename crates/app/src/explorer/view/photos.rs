@@ -49,18 +49,29 @@ fn tile_icon(col_w: f32) -> Pixels {
     px((col_w * 0.36).clamp(f32::from(theme::s_32()), f32::from(theme::icon_hero())))
 }
 
-/// The room a tile that isn't a picture keeps for its name: two lines, off the tile's edge.
+/// The room a tile with a program's or a shortcut's own icon keeps for its name: one line, off the
+/// tile's edge, as a picture's name has.
 fn name_room() -> Pixels {
-    theme::s_32() + theme::s_12()
+    theme::s_24() + theme::s_4()
 }
 
 /// How big a program's or a shortcut's own icon is on a tile `w` by `h` where other icons are
-/// `icon` wide (#2315): what its name leaves of the tile, up to the picture of the largest tile in
-/// the icons view, which is as big as an icon file's icons get.
+/// `icon` wide: all its name leaves of the tile (#2315, #2441).
 fn own_icon((w, h): (f32, f32), icon: Pixels) -> Pixels {
     let room = px(h) - name_room() - theme::s_8();
+    room.min(px(w) - theme::s_16()).max(icon)
+}
+
+/// [`own_icon`] for one that Windows has only small, which would be stretched: up to the picture of
+/// the largest tile in the icons view.
+fn small_own_icon(size: (f32, f32), icon: Pixels) -> Pixels {
     let largest = crate::explorer::IconSize::LARGEST.tile().image;
-    room.min(px(w) - theme::s_16()).min(largest).max(icon)
+    own_icon(size, icon).min(largest).max(icon)
+}
+
+/// The physical size an own icon is asked for on such a tile.
+fn own_icon_px(size: (f32, f32), icon: Pixels, scale: f32) -> u32 {
+    icon_source_px(f32::from(own_icon(size, icon)), scale)
 }
 
 /// An item's rename box and what is wrong with the name typed, while it is renamed.
@@ -334,7 +345,7 @@ impl Explorer {
             .map(|(entry, cell, t)| {
                 let px_size =
                     thumbnails.then(|| arke_core::thumbs::source_size(cell.w.max(cell.h), scale));
-                let own_px = icon_source_px(f32::from(own_icon((cell.w, cell.h), icon)), scale);
+                let own_px = own_icon_px((cell.w, cell.h), icon, scale);
                 let image = allowed
                     .then(|| MediaKey::sized(&dir, &entry, px_size))
                     .flatten()
@@ -373,7 +384,7 @@ impl Explorer {
         let group = Self::check_group(ix);
         let radius = theme::r_photo();
         let scale = self.measured.ui_scale;
-        // A picture fills the tile; an icon (no thumbnail, or a program's) sits in its middle.
+        // A picture fills the tile; an icon (no thumbnail, or a program's) sits over its name.
         let picture = decor
             .picture()
             .filter(|image| is_picture(image, icon, scale));
@@ -393,7 +404,11 @@ impl Explorer {
                 .into_any_element(),
             None if pictured && decor.picture().is_none() => div().into_any_element(),
             None if decor.shows_own_icon() => {
-                let own = own_icon(state.size, icon);
+                let own = if decor.has_small_icon() {
+                    small_own_icon(state.size, icon)
+                } else {
+                    own_icon(state.size, icon)
+                };
                 icon_body(decor.visual(entry, own, icon, scale), name_room())
             }
             None => icon_body(decor.visual(entry, icon, icon, scale), theme::s_20()),
@@ -425,6 +440,7 @@ impl Explorer {
                 name,
                 SharedString::from(&*entry.name),
                 state.name_cut,
+                if decor.shows_own_icon() { 1 } else { 2 },
             )),
         };
         let play = (video && picture.is_some()).then(play_mark);
@@ -433,7 +449,7 @@ impl Explorer {
         let ime_anchor =
             (state.focused && self.cursor == Some(ix)).then(|| self.ime_anchor_probe());
         let place = self.photo_drop_place(ix, cx);
-        Self::item_events(ix, place, cx)
+        self.item_events(ix, place, cx)
             .debug_selector(move || format!("photo-{ix}"))
             .a11y_item(ix, state.selected, self.cursor == Some(ix), || {
                 self.item_a11y_label(entry)
@@ -490,9 +506,10 @@ impl Explorer {
         let icon = tile_icon(laid.wall.col_w);
         let icon_px = icon_source_px(f32::from(icon), scale);
         let own_px = |ix: usize| {
-            laid.wall.cells.get(ix).map_or(icon_px, |cell| {
-                icon_source_px(f32::from(own_icon((cell.w, cell.h), icon)), scale)
-            })
+            laid.wall
+                .cells
+                .get(ix)
+                .map_or(icon_px, |cell| own_icon_px((cell.w, cell.h), icon, scale))
         };
         let px_of = |ix: usize| -> Option<u32> {
             let cell = laid.wall.cells.get(ix)?;
@@ -852,15 +869,22 @@ fn hover_name(name: SharedString, group: &SharedString) -> AnyElement {
 
 /// A folder's or a document's name, under its icon. A long name breaks between letters. When two
 /// lines still cut it off, resting the pointer on it shows the whole file name.
-fn tile_name(ix: usize, shown: SharedString, full: SharedString, cut: bool) -> AnyElement {
+fn tile_name(
+    ix: usize,
+    shown: SharedString,
+    full: SharedString,
+    cut: bool,
+    lines: usize,
+) -> AnyElement {
     let wrapped = wrappable_tile_name(&shown);
     let label = div()
+        .debug_selector(|| "photo-name".to_owned())
         .absolute()
         .left(theme::s_6())
         .right(theme::s_6())
         .bottom(theme::s_6())
         .text_center()
-        .line_clamp(2)
+        .line_clamp(lines)
         .text_ellipsis()
         .text_size(theme::fs_12())
         .child(wrapped);

@@ -273,7 +273,7 @@ pub(super) fn theme_label(mode: ThemeMode) -> Cow<'static, str> {
 /// Name of the current accent: the swatch name, or the hex value for a custom color.
 pub(super) fn accent_label(accent: Accent) -> String {
     match accent {
-        Accent::Arke => t!("accent.arke").into_owned(),
+        Accent::Tetra => t!("accent.arke").into_owned(),
         Accent::Windows => t!("settings.accent_windows").into_owned(),
         Accent::Color(color) => color_label(color),
     }
@@ -308,7 +308,7 @@ fn accent_body(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
     let held = held(focus, window);
     let mut options: Vec<(String, Accent, gpui::Background)> = vec![(
         t!("accent.arke").into_owned(),
-        Accent::Arke,
+        Accent::Tetra,
         theme::accent_default().into(),
     )];
     options.extend(theme::ACCENT_PRESETS.iter().map(|&(name, color)| {

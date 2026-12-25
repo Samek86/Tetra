@@ -774,6 +774,90 @@ fn slide(v: &Explorer, cx: &App) -> Option<(usize, usize)> {
     }
 }
 
+/// In a view whose items sit side by side, Left and Right in Quick Look go to the next file also
+/// from a presentation; Page Up and Page Down turn its slides there, as they do in Details (#2416).
+#[gpui::test]
+fn arrows_leave_a_presentation_where_items_are_side_by_side(cx: &mut TestAppContext) {
+    use crate::explorer::ViewMode;
+    use arke_core::office::fixtures;
+    let fs = FakeFs::new();
+    let deck = fixtures::pptx(&[("One", &["a"]), ("Two", &[]), ("Three", &["b"])], None);
+    let names = ["a.txt", "b.pptx", "c.txt"];
+    let size = deck.len() as u64;
+    fs.insert_dir(
+        r"C:\o",
+        vec![file(names[0], 1), file(names[1], size), file(names[2], 1)],
+    );
+    for (name, bytes) in names.into_iter().zip([b"a".to_vec(), deck, b"c".to_vec()]) {
+        fs.set_content(Path::new(r"C:\o").join(name), bytes);
+    }
+    let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), r"C:\o");
+    wait_until(cx, &view, "load", loaded(r"C:\o"));
+    for mode in [ViewMode::Icons, ViewMode::Photos, ViewMode::List] {
+        view.update(cx, |v, cx| {
+            v.pick_view_mode(mode, cx);
+            v.select_index(1, cx);
+        });
+        cx.run_until_parked();
+        cx.simulate_keystrokes("space");
+        wait_until_app(cx, &view, "slides", |v, cx| slide(v, cx) == Some((0, 3)));
+        cx.simulate_keystrokes("pagedown");
+        wait_until_app(cx, &view, "slide 2", |v, cx| slide(v, cx) == Some((1, 3)));
+        cx.simulate_keystrokes("pageup");
+        wait_until_app(cx, &view, "slide 1", |v, cx| slide(v, cx) == Some((0, 3)));
+        assert_eq!(view.update(cx, |v, _| selected_names(v)), [names[1]]);
+        cx.simulate_keystrokes("right");
+        assert_eq!(
+            view.update(cx, |v, _| selected_names(v)),
+            [names[2]],
+            "{mode:?}"
+        );
+        cx.simulate_keystrokes("left left");
+        assert_eq!(
+            view.update(cx, |v, _| selected_names(v)),
+            [names[0]],
+            "{mode:?}: past the presentation"
+        );
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+    }
+}
+
+/// However long a language's words for Quick Look's keys, where the file is in the folder and the
+/// buttons beside it stay on the narrowest card that shows them.
+#[gpui::test]
+fn key_hints_leave_room_for_the_position(cx: &mut TestAppContext) {
+    use arke_core::office::fixtures;
+    use gpui::px;
+    let fs = FakeFs::new();
+    let deck = fixtures::pptx(&[("One", &["a"]), ("Two", &[])], None);
+    fs.insert_dir(
+        r"C:\o",
+        vec![file("b.pptx", deck.len() as u64), file("c.txt", 1)],
+    );
+    fs.set_content(r"C:\o\b.pptx", deck);
+    let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), r"C:\o");
+    wait_until(cx, &view, "load", loaded(r"C:\o"));
+    cx.simulate_resize(gpui::size(px(730.), px(600.)));
+    view.update(cx, |v, cx| v.select_index(0, cx));
+    cx.simulate_keystrokes("space");
+    wait_until_app(cx, &view, "slides", |v, cx| slide(v, cx) == Some((0, 2)));
+    let mut at = None;
+    for (locale, _) in crate::texts::LANGUAGES {
+        rust_i18n::set_locale(locale);
+        view.update(cx, |_, cx| cx.notify());
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        let hints = cx.debug_bounds("ql-hints").expect("the hints");
+        let next = cx.debug_bounds("ql-next-item").expect("the button");
+        assert!(hints.size.width > px(0.), "{locale}");
+        // The longer words of one language would push it out from where it is in another.
+        if let Some(before) = at.replace(next.right()) {
+            assert_eq!(next.right(), before, "{locale}");
+        }
+    }
+}
+
 /// Office files are parsed off the UI thread: slides turn with the page keys, workbooks switch
 /// sheets, documents show their blocks, and protected or old binary files don't pretend.
 #[gpui::test]

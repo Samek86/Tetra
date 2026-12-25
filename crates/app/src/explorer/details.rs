@@ -220,10 +220,9 @@ impl Explorer {
     /// Details columns wider than the pane scroll that way, and the List view's columns. A
     /// touchpad's sideways swipe scrolls such a list until its end, then goes back or forward.
     pub(crate) fn can_scroll_sideways(&self, toward_start: bool) -> bool {
-        if self.measured.cols.is_none() && !self.flow_active() {
+        let Some(handle) = self.sideways_scroll() else {
             return false;
-        }
-        let handle = self.header_list();
+        };
         let (at, max) = (handle.offset().x, handle.max_offset().x);
         if toward_start {
             at < px(-0.5)
@@ -232,6 +231,27 @@ impl Explorer {
         }
     }
 
+    /// What scrolls sideways in this view, if anything can.
+    fn sideways_scroll(&self) -> Option<gpui::ScrollHandle> {
+        if self.measured.cols.is_some() || self.flow_active() {
+            Some(self.header_list())
+        } else {
+            None
+        }
+    }
+
+    /// Whether a finger moving along `axis` scrolls the list: what is in it is longer that way
+    /// than the pane, wherever it is scrolled to.
+    pub(super) fn finger_scrolls(&self, axis: gpui::Axis) -> bool {
+        match axis {
+            gpui::Axis::Horizontal => self
+                .sideways_scroll()
+                .is_some_and(|handle| handle.max_offset().x > px(0.5)),
+            gpui::Axis::Vertical => self.header_list().max_offset().y > px(0.5),
+        }
+    }
+
+    /// The scroll handle of the list under the header (search results or the folder's list).
     fn header_list(&self) -> gpui::ScrollHandle {
         let handle = if self.search.mode {
             &self.search.scroll
@@ -747,6 +767,8 @@ impl Explorer {
                 _ => px(0.),
             },
             Col::Dimensions => text_w(&self.dimensions_text(entry), theme::fs_12()),
+            Col::Length => text_w(&self.length_text(entry), theme::fs_12()),
+            Col::Bitrate => text_w(&self.bitrate_text(entry), theme::fs_12()),
             Col::Tags => self
                 .tag_here
                 .get(&entry.name.to_lowercase())
@@ -848,6 +870,8 @@ impl Explorer {
                     Col::Attributes => text_cell(col, width, entry.attributes_shown()),
                     Col::LinkTarget => self.link_target_cell(entry, width),
                     Col::Dimensions => text_cell(col, width, self.dimensions_text(entry)),
+                    Col::Length => text_cell(col, width, self.length_text(entry)),
+                    Col::Bitrate => text_cell(col, width, self.bitrate_text(entry)),
                     Col::Tags => self.tag_cell(ix, entry, width),
                     Col::Packed => number_cell(col, width, self.packed_text(entry)),
                     Col::Ratio => number_cell(col, width, self.ratio_text(entry)),

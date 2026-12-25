@@ -1305,6 +1305,8 @@ pub struct Window {
     key_event: Option<String>,
     touch_gestures: TouchGestureRecognizer,
     touch_prediction_enabled: bool,
+    /// Tetra: the scroll being dispatched is a finger's on a touch screen, or its momentum.
+    touch_scroll: bool,
     long_press_timer: Option<Task<()>>,
     long_press_capture: Option<EntityId>,
     pub(crate) refreshing: bool,
@@ -2549,6 +2551,7 @@ impl Window {
                     .map_or_else(GestureTuning::default, |gestures| gestures.tuning()),
             ),
             touch_prediction_enabled: true,
+            touch_scroll: false,
             long_press_timer: None,
             long_press_capture: None,
             refreshing: false,
@@ -6319,7 +6322,11 @@ impl Window {
         let old_modality = self.last_input_modality;
         self.last_input_modality = match &event {
             PlatformInput::KeyDown(_) => InputModality::Keyboard,
-            PlatformInput::MouseMove(_) | PlatformInput::MouseDown(_) => InputModality::Mouse,
+            // The release too: a key that went down while the button was held (a remapping tool
+            // that keeps sending one) would else leave it over nothing, and the click is lost.
+            PlatformInput::MouseMove(_)
+            | PlatformInput::MouseDown(_)
+            | PlatformInput::MouseUp(_) => InputModality::Mouse,
             // A drag from another program moves the pointer too, without mouse moves of this
             // window's own: else a drop right after typing hovers nothing and lands nowhere.
             PlatformInput::FileDrop(
@@ -6540,6 +6547,12 @@ impl Window {
         self.touch_prediction_enabled = enabled;
     }
 
+    /// Tetra: whether the scroll event being handled comes from a finger on a touch screen (or
+    /// glides on after one), not from a wheel or a touchpad.
+    pub fn is_touch_scroll(&self) -> bool {
+        self.touch_scroll
+    }
+
     /// Runs the portable gesture recognizer over a raw touch event and
     /// dispatches whatever it resolves (scroll steps, synthesized taps)
     /// through the ordinary mouse-event path.
@@ -6547,6 +6560,9 @@ impl Window {
         let mut event = event.clone();
         if !self.touch_prediction_enabled {
             event.predicted_position = None;
+        }
+        if let Some(touch_drag) = self.touch_gestures.offer_moving_touch(&event) {
+            self.dispatch_recognized_touch_gesture(touch_drag, cx);
         }
         let recognized_gestures = self.touch_gestures.handle_event(&event);
         if event.phase == crate::TouchPhase::Started
@@ -6587,7 +6603,9 @@ impl Window {
             RecognizedTouchGesture::Scroll(scroll_wheel) => {
                 self.mouse_position = scroll_wheel.position;
                 cx.propagate_event = true;
+                self.touch_scroll = true;
                 self.dispatch_mouse_event(&scroll_wheel, cx);
+                self.touch_scroll = false;
             }
             RecognizedTouchGesture::Tap { down, up } => {
                 self.mouse_position = up.position;

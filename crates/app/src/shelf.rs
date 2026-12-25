@@ -98,6 +98,25 @@ impl Shelf {
         self.items.clear();
     }
 
+    /// Items renamed in Tetra keep their new name on the shelf (857d7706): each item under a
+    /// renamed folder, or renamed itself, moves to where `rebased` says. Returns whether any
+    /// moved; an item that lands on one already there leaves, as in [`Self::add`].
+    pub(crate) fn follow_renames(&mut self, rebased: impl Fn(&Path) -> Option<PathBuf>) -> bool {
+        let mut changed = false;
+        for item in &mut self.items {
+            if let Some(path) = rebased(&item.path) {
+                item.path = path;
+                item.missing = false;
+                changed = true;
+            }
+        }
+        if changed {
+            let mut seen = HashSet::new();
+            self.items.retain(|i| seen.insert(folder_key(&i.path)));
+        }
+        changed
+    }
+
     /// Paths of the items that still exist, for copying or moving.
     pub(crate) fn present(&self) -> Vec<PathBuf> {
         self.items
@@ -346,6 +365,19 @@ impl ShelfStore {
 
     pub(crate) fn remove(&mut self, path: &Path, cx: &mut Context<Self>) {
         if self.shelf.remove(path) {
+            self.edited = true;
+            self.schedule_save(cx);
+            cx.notify();
+        }
+    }
+
+    /// Tetra renamed items: the shelf follows them to their new names.
+    pub(crate) fn follow_renames(
+        &mut self,
+        rebased: impl Fn(&Path) -> Option<PathBuf>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.shelf.follow_renames(rebased) {
             self.edited = true;
             self.schedule_save(cx);
             cx.notify();

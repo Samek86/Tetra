@@ -63,6 +63,7 @@ mod follow_rename;
 mod idle;
 mod integration_api;
 mod item_decoration;
+mod kept_search;
 mod keyboard_reach;
 mod known_folder_icons;
 mod layout_entry;
@@ -431,6 +432,8 @@ struct FakeShell {
     recycle_error: Mutex<Option<String>>,
     /// Bin listings started.
     recycle_listings: std::sync::atomic::AtomicUsize,
+    /// The records each listing says it couldn't read.
+    recycle_unreadable: std::sync::atomic::AtomicUsize,
     /// The folders the page watches for the bin ([`Shell::recycle_bin_watch_dirs`]); asked at each
     /// listing, so a test can add a drive's after the page opened.
     recycle_watch: Mutex<Vec<PathBuf>>,
@@ -1300,11 +1303,12 @@ impl Shell for FakeShell {
     fn recycle_bin(
         &self,
         found: &mut dyn FnMut(Vec<crate::shell::RecycledItem>) -> bool,
-    ) -> Result<(), ShellError> {
+    ) -> Result<usize, ShellError> {
         assert!(
             !arke_core::fs::is_ui_thread(),
             "recycle bin read on the UI thread"
         );
+        let unreadable = self.recycle_unreadable.load(Ordering::Relaxed);
         self.recycle_listings.fetch_add(1, Ordering::Relaxed);
         let items = self.recycled.lock().clone();
         let chunk = match self.recycle_chunk.load(Ordering::Relaxed) {
@@ -1320,13 +1324,13 @@ impl Shell for FakeShell {
                 break;
             }
             if !found(batch.to_vec()) {
-                return Ok(());
+                return Ok(unreadable);
             }
         }
         let error = self.recycle_error.lock().clone();
         match error {
             Some(why) => Err(ShellError::Io(std::io::Error::other(why))),
-            None => Ok(()),
+            None => Ok(unreadable),
         }
     }
 
@@ -1539,6 +1543,10 @@ impl Shell for FakeShell {
             return true;
         }
         self.clipboard.lock().is_some() || self.remote_clipboard.lock().is_some()
+    }
+
+    fn clipboard_has_paths(&self) -> bool {
+        self.clipboard.lock().is_some()
     }
 
     fn clipboard_has_data(&self) -> bool {
@@ -3414,6 +3422,7 @@ fn saved_tab(path: &str, home: bool) -> crate::settings::SessionTab {
         colr: Vec::new(),
         rowr: Vec::new(),
         views: Vec::new(),
+        searches: Vec::new(),
         other: serde_json::Map::new(),
     }
 }

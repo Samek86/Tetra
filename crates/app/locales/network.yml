@@ -725,17 +725,41 @@ redirect.sign_in_body:
   ko: 이 위치는 Tetra를 %{host}(으)로 보냅니다. Tetra는 사용자 이름과 암호 없이 그곳으로 이동하며, 이 위치에서는 다시 묻지 않습니다.
   th: ตำแหน่งนี้ส่ง Tetra ต่อไปยัง %{host} Tetra จะไปที่นั่นโดยไม่ส่งชื่อผู้ใช้และรหัสผ่านของคุณ และจะไม่ถามอีกสำหรับตำแหน่งนี้
 redirect.go:
-  en: Go there
-  zh-TW: 前往
-  zh-CN: 前往
-  de: Dorthin wechseln
-  es: Ir allí
-  pt-BR: Ir até lá
-  ja: 移動する
-  ru: Перейти
-  fr: Y aller
-  ko: 이동
-  th: ไปที่นั่น
+  en: "Go there"
+  zh-TW: "前往"
+  zh-CN: "前往"
+  de: "Dorthin wechseln"
+  es: "Ir allí"
+  pt-BR: "Ir até lá"
+  ja: "移動する"
+  ru: "Перейти"
+  fr: "Y aller"
+  ko: "이동"
+  th: "ไปที่นั่น"
+net.old_key_title:
+  en: This server proves who it is in an outdated way
+  zh-TW: 這台伺服器用過時的方式證明身分
+  zh-CN: 此服务器用过时的方式证明身份
+  de: Dieser Server weist sich auf veraltete Weise aus
+  es: Este servidor se identifica de una forma obsoleta
+  pt-BR: Este servidor se identifica de uma forma desatualizada
+  ja: このサーバーは古い方式で身元を証明します
+  ru: Этот сервер подтверждает себя устаревшим способом
+  fr: Ce serveur prouve son identité d'une manière obsolète
+  ko: 이 서버는 오래된 방식으로 신원을 증명합니다
+  th: เซิร์ฟเวอร์นี้ยืนยันตัวตนด้วยวิธีที่ล้าสมัย
+net.old_key_body:
+  en: "It only signs with SHA-1 (ssh-rsa), which can be forged, so another computer could pass itself off as this server. Allow this only for a server on a network you trust."
+  zh-TW: 它只支援 SHA-1（ssh-rsa）簽章，這種簽章可能被偽造，別的電腦有機會冒充這台伺服器。只在你信任的網路上的伺服器才允許。
+  zh-CN: 它只支持 SHA-1（ssh-rsa）签名，这种签名可能被伪造，别的电脑有机会冒充此服务器。只在你信任的网络上的服务器才允许。
+  de: "Er signiert nur mit SHA-1 (ssh-rsa). Das lässt sich fälschen, sodass sich ein anderer Computer als dieser Server ausgeben könnte. Erlauben Sie dies nur für einen Server in einem Netzwerk, dem Sie vertrauen."
+  es: "Solo firma con SHA-1 (ssh-rsa), que se puede falsificar, así que otro equipo podría hacerse pasar por este servidor. Permítalo solo para un servidor de una red de confianza."
+  pt-BR: "Ele só assina com SHA-1 (ssh-rsa), que pode ser falsificado, então outro computador poderia se passar por este servidor. Permita isso somente para um servidor em uma rede em que você confia."
+  ja: SHA-1（ssh-rsa）の署名にしか対応していません。この署名は偽造できるため、別のコンピューターがこのサーバーになりすますおそれがあります。信頼できるネットワーク上のサーバーに対してのみ許可してください。
+  ru: "Он подписывает только с помощью SHA-1 (ssh-rsa). Такую подпись можно подделать, и другой компьютер сможет выдать себя за этот сервер. Разрешайте это только для сервера в сети, которой доверяете."
+  fr: "Il ne signe qu'avec SHA-1 (ssh-rsa), qui peut être falsifié : un autre ordinateur pourrait se faire passer pour ce serveur. Ne l'autorisez que pour un serveur sur un réseau de confiance."
+  ko: "SHA-1(ssh-rsa) 서명만 지원합니다. 이 서명은 위조될 수 있어 다른 컴퓨터가 이 서버인 것처럼 가장할 수 있습니다. 신뢰하는 네트워크의 서버에만 허용하세요."
+  th: "เซิร์ฟเวอร์นี้ลงลายเซ็นด้วย SHA-1 (ssh-rsa) เท่านั้น ซึ่งปลอมแปลงได้ คอมพิวเตอร์เครื่องอื่นจึงอาจแอบอ้างเป็นเซิร์ฟเวอร์นี้ อนุญาตเฉพาะเซิร์ฟเวอร์บนเครือข่ายที่คุณเชื่อถือ"
 net.insecure_allow:
   en: Allow for this location
   zh-TW: 允許這個位置

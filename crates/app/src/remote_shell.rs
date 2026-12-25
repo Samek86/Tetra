@@ -1921,7 +1921,7 @@ impl Shell for RemoteShell {
     fn recycle_bin(
         &self,
         found: &mut dyn FnMut(Vec<RecycledItem>) -> bool,
-    ) -> Result<(), ShellError> {
+    ) -> Result<usize, ShellError> {
         self.inner.recycle_bin(found)
     }
     fn recycle_restore(
@@ -2065,6 +2065,9 @@ impl Shell for RemoteShell {
     }
     fn clipboard_has_files(&self) -> bool {
         self.inner.clipboard_has_files()
+    }
+    fn clipboard_has_paths(&self) -> bool {
+        self.inner.clipboard_has_paths()
     }
     fn clipboard_can_paste(&self) -> bool {
         self.inner.clipboard_can_paste()

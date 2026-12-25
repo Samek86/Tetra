@@ -2883,22 +2883,22 @@ settings.keep_running_desc:
   es: Abre más rápido la próxima vez
   pt-BR: Abre mais rápido na próxima vez
   ja: 次回の起動が速くなります
-  ru: В следующий раз откроется быстрее
-  fr: S'ouvre plus vite la fois suivante
-  ko: 다음에 더 빠르게 열립니다
-  th: เปิดครั้งถัดไปได้เร็วขึ้น
-settings.needs_keep_running:
-  en: "Needs “Keep running after closing windows”"
-  zh-TW: "需要開啟「關閉視窗後繼續在背景執行」"
-  zh-CN: "需要开启“关闭窗口后继续在后台运行”"
-  de: "Benötigt „Nach dem Schließen der Fenster weiterlaufen“"
-  es: "Requiere «Seguir en ejecución al cerrar las ventanas»"
-  pt-BR: "Requer “Continuar em execução após fechar as janelas”"
-  ja: "「ウィンドウを閉じても実行を続ける」が必要です"
-  ru: "Требуется «Продолжать работу после закрытия окон»"
-  fr: "Nécessite « Continuer à s'exécuter après la fermeture des fenêtres »"
-  ko: "“창을 닫아도 계속 실행”을 켜야 합니다"
-  th: "ต้องเปิด “ทำงานต่อหลังจากปิดหน้าต่าง”"
+  ru: "В следующий раз откроется быстрее"
+  fr: "S'ouvre plus vite la fois suivante"
+  ko: "다음에 더 빠르게 열립니다"
+  th: "เปิดครั้งถัดไปได้เร็วขึ้น"
+settings.also_keeps_running:
+  en: "Also turns on “Keep running after closing windows”"
+  zh-TW: "會一併開啟「關閉視窗後繼續在背景執行」"
+  zh-CN: "会一并开启“关闭窗口后继续在后台运行”"
+  de: "Schaltet auch „Nach dem Schließen der Fenster weiterlaufen“ ein"
+  es: "También activa «Seguir en ejecución al cerrar las ventanas»"
+  pt-BR: "Também ativa “Continuar em execução após fechar as janelas”"
+  ja: "「ウィンドウを閉じても実行を続ける」もオンになります"
+  ru: "Также включает «Продолжать работу после закрытия окон»"
+  fr: "Active aussi « Continuer à s'exécuter après la fermeture des fenêtres »"
+  ko: "“창을 닫아도 계속 실행”도 함께 켜집니다"
+  th: "จะเปิด “ทำงานต่อหลังจากปิดหน้าต่าง” ด้วย"
 settings.takeover:
   en: Open folders in Tetra
   zh-TW: 用 Tetra 開啟資料夾
@@ -3363,10 +3363,34 @@ settings.warn_extension:
   es: Avisar al cambiar la extensión de un archivo
   pt-BR: Avisar ao alterar a extensão de um arquivo
   ja: ファイル拡張子を変更するときに警告
-  ru: Предупреждать при изменении расширения файла
-  fr: Avertir lors de la modification d'une extension de fichier
-  ko: 파일 확장명을 바꿀 때 경고
-  th: เตือนเมื่อเปลี่ยนนามสกุลไฟล์
+  ru: "Предупреждать при изменении расширения файла"
+  fr: "Avertir lors de la modification d'une extension de fichier"
+  ko: "파일 확장명을 바꿀 때 경고"
+  th: "เตือนเมื่อเปลี่ยนนามสกุลไฟล์"
+settings.archives_as_folders:
+  en: Open archives as folders
+  zh-TW: 把壓縮檔當成資料夾開啟
+  zh-CN: 把压缩文件作为文件夹打开
+  de: Archive als Ordner öffnen
+  es: Abrir los archivos comprimidos como carpetas
+  pt-BR: Abrir arquivos compactados como pastas
+  ja: アーカイブをフォルダーとして開く
+  ru: "Открывать архивы как папки"
+  fr: "Ouvrir les archives comme des dossiers"
+  ko: "압축 파일을 폴더로 열기"
+  th: "เปิดไฟล์บีบอัดเป็นโฟลเดอร์"
+settings.archives_as_folders_desc:
+  en: Even when another program is their default
+  zh-TW: 即使預設由其他程式開啟
+  zh-CN: 即使默认由其他程序打开
+  de: Auch wenn ein anderes Programm der Standard dafür ist
+  es: Aunque su programa predeterminado sea otro
+  pt-BR: Mesmo quando outro programa é o padrão deles
+  ja: 既定のアプリが別のプログラムの場合も
+  ru: "Даже если по умолчанию их открывает другая программа"
+  fr: "Même si un autre programme les ouvre par défaut"
+  ko: "기본 앱이 다른 프로그램이어도 적용"
+  th: "แม้ว่าโปรแกรมเริ่มต้นจะเป็นโปรแกรมอื่น"
 settings.double_click_up:
   en: Double-click empty space to go up
   zh-TW: 在空白處按兩下回到上一層

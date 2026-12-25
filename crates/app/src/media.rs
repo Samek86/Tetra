@@ -179,6 +179,16 @@ pub(crate) fn is_preview(image: &RenderImage) -> bool {
     !previews.is_empty() && previews.contains(&image.id)
 }
 
+/// The own icons decoded now that Windows had only small, by id ([`is_small_art`]).
+static SMALL_ART: LazyLock<Mutex<HashSet<ImageId>>> = LazyLock::new(Mutex::default);
+
+/// Whether `image` is a file's own icon that sits small in its bitmap: not one to stretch over a
+/// big tile (#2441). Asked per tile drawn, like [`is_preview`].
+pub(crate) fn is_small_art(image: &RenderImage) -> bool {
+    let small = SMALL_ART.lock();
+    !small.is_empty() && small.contains(&image.id)
+}
+
 /// What a view draws for an item once it is loaded.
 #[derive(Clone)]
 pub(crate) struct ItemPicture {
@@ -2012,7 +2022,12 @@ impl MediaStore {
     }
 
     fn insert(&mut self, key: MediaKey, thumb: Option<Thumbnail>) {
+        // Looked at once, as it comes in: a pass over at most 256 pixels square.
+        let small = key.is_own_icon() && thumb.as_ref().is_some_and(|t| !t.fills_canvas());
         let image = thumb.and_then(to_render_image);
+        if small && let Some(image) = &image {
+            SMALL_ART.lock().insert(image.id);
+        }
         let pixels = image.as_deref().map_or(0, image_bytes);
         let preview = key.kind == MediaKind::Preview;
         if preview && let Some(image) = &image {
@@ -2020,10 +2035,13 @@ impl MediaStore {
         }
         // A copy made while one was already here (decoded in the frame while the loader made it
         // too) was never drawn: dropping it is enough.
-        if let Some(unused) = self.decoded.insert(key, image, pixels)
-            && preview
-        {
-            PREVIEW_IMAGES.lock().remove(&unused.id);
+        if let Some(unused) = self.decoded.insert(key, image, pixels) {
+            if preview {
+                PREVIEW_IMAGES.lock().remove(&unused.id);
+            }
+            if small {
+                SMALL_ART.lock().remove(&unused.id);
+            }
         }
     }
 
@@ -2763,9 +2781,10 @@ pub(crate) fn drop_image_later(image: Arc<RenderImage>, cx: &mut App) {
     cx.defer(move |cx| cx.drop_image(image, None));
 }
 
-/// Frees an image the media store let go ([`drop_image_later`]); a preview stops being one.
+/// Frees an image the media store let go ([`drop_image_later`]); a preview or a small icon stops being one.
 fn free_image(image: Arc<RenderImage>, cx: &mut App) {
     PREVIEW_IMAGES.lock().remove(&image.id);
+    SMALL_ART.lock().remove(&image.id);
     // Remove from every window's GPU atlas; dropping the reference alone leaves the texture in
     // video memory.
     drop_image_later(image, cx);

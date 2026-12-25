@@ -385,6 +385,11 @@ impl Decoration {
         matches!(self.icon, ItemIcon::OwnIcon(_))
     }
 
+    /// Whether the file's own icon is one Windows has only small, not to be stretched.
+    pub(super) fn has_small_icon(&self) -> bool {
+        matches!(&self.icon, ItemIcon::OwnIcon(image) if crate::media::is_small_art(image))
+    }
+
     /// The item's own picture, if that is what it shows ([`ItemIcon::Own`]).
     pub(super) fn picture(&self) -> Option<&Arc<RenderImage>> {
         if let ItemIcon::Own(image) = &self.icon {

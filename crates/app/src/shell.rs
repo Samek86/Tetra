@@ -1424,13 +1424,14 @@ pub(crate) trait Shell: Send + Sync + 'static {
         Vec::new()
     }
     /// Recycle Bin contents across all drives, handed to `found` a few items at a time as they are
-    /// read (#660); `found` returns `false` to stop there. Read only. Background thread.
+    /// read (#660); `found` returns `false` to stop there. Returns how many records couldn't be
+    /// read, and so are not among them. Read only. Background thread.
     fn recycle_bin(
         &self,
         found: &mut dyn FnMut(Vec<RecycledItem>) -> bool,
-    ) -> Result<(), ShellError> {
+    ) -> Result<usize, ShellError> {
         let _ = found;
-        Ok(())
+        Ok(0)
     }
     /// Restores Recycle Bin items to their original location, recreating missing folders.
     /// Windows asks if a file with the same name already exists. Background thread.
@@ -1585,6 +1586,11 @@ pub(crate) trait Shell: Send + Sync + 'static {
     fn clipboard_seq(&self) -> u32;
     /// Whether the clipboard has files, virtual ones included (format check only, clipboard not opened). UI thread safe.
     fn clipboard_has_files(&self) -> bool;
+    /// Whether the clipboard has files with paths of their own, which virtual ones haven't: what
+    /// a shortcut can lead to (#2462). A format check only. UI thread safe.
+    fn clipboard_has_paths(&self) -> bool {
+        self.clipboard_has_files()
+    }
     /// Whether the clipboard has a picture or text, which Paste makes a new file of when there
     /// are no files (#675). A format check only: the clipboard is not opened or read. UI thread safe.
     fn clipboard_has_data(&self) -> bool {

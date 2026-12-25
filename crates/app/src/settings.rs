@@ -175,8 +175,6 @@ mod lenient {
         )*};
     }
 
-    fields!(page, expanded);
-
     /// Each pane's saved view. One bad entry is dropped; a value that is not a list is none.
     pub(super) fn views<'de, D: serde::Deserializer<'de>>(
         deserializer: D,
@@ -191,6 +189,7 @@ mod lenient {
             .filter_map(|item| serde_json::from_value(item.clone()).ok())
             .collect())
     }
+    fields!(page, expanded, searches, scope);
 }
 
 /// 0.10 fails to parse a settings file whose `material` it doesn't know and then uses every
@@ -313,7 +312,7 @@ pub(crate) enum ThemeMode {
 #[serde(from = "String", into = "String")]
 pub(crate) enum Accent {
     #[default]
-    Arke,
+    Tetra,
     Windows,
     /// 0xRRGGBB
     Color(u32),
@@ -346,7 +345,7 @@ impl From<String> for Accent {
     fn from(text: String) -> Self {
         match text.trim().to_ascii_lowercase().as_str() {
             "windows" => Self::Windows,
-            other => Self::parse_hex(other).map_or(Self::Arke, Self::Color),
+            other => Self::parse_hex(other).map_or(Self::Tetra, Self::Color),
         }
     }
 }
@@ -354,7 +353,7 @@ impl From<String> for Accent {
 impl From<Accent> for String {
     fn from(accent: Accent) -> Self {
         match accent {
-            Accent::Arke => "arke".into(),
+            Accent::Tetra => "arke".into(),
             Accent::Windows => "windows".into(),
             Accent::Color(color) => Accent::hex(color).to_ascii_lowercase(),
         }
@@ -403,7 +402,7 @@ impl From<Tint> for String {
     }
 }
 
-/// Background of the dark theme: near-black (since 0.5) or the gray of Arke 0.4 and earlier.
+/// Background of the dark theme: near-black (since 0.5) or the gray of Tetra 0.4 and earlier.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum DarkShade {
@@ -459,7 +458,7 @@ pub(crate) enum StartLocation {
     Home,
     /// The last folder visited.
     LastFolder,
-    /// Every window open when Arke last quit, with all its tabs and splits, like a browser. If a
+    /// Every window open when Tetra last quit, with all its tabs and splits, like a browser. If a
     /// window is already open, new windows open Home. The default when the setting is absent.
     #[default]
     LastSession,
@@ -593,10 +592,32 @@ pub(crate) struct SessionTab {
         deserialize_with = "lenient::views"
     )]
     pub(crate) views: Vec<PaneView>,
+    /// What each pane was searched for, so the search comes back with its tab (#1174): one per
+    /// pane, `None` for one showing its folder; empty when no pane was searched. Older files have
+    /// none, and older versions keep it as a key they don't know.
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "lenient::searches"
+    )]
+    pub(crate) searches: Vec<Option<SessionSearch>>,
     /// Keys this version doesn't know, such as a later version's: kept and written back as they
     /// were, as [`Settings::other`] is.
     #[serde(flatten)]
     pub(crate) other: serde_json::Map<String, serde_json::Value>,
+}
+
+/// What a pane of a saved tab was searched for: the conditions only, never what was found, which
+/// the search finds again once the tab is shown.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct SessionSearch {
+    /// The search box's text: its filters (`type:image`) and the words typed.
+    pub(crate) text: String,
+    #[serde(default, deserialize_with = "lenient::scope")]
+    pub(crate) scope: crate::explorer::scope::Scope,
+    /// The folder "Search in this folder" searched, when it isn't the pane's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) within: Option<PathBuf>,
 }
 
 /// A page other than Home that a saved tab was showing.
@@ -836,6 +857,8 @@ pub(crate) enum SortBy {
     Extension,
     Attributes,
     Dimensions,
+    Length,
+    Bitrate,
     Tags,
 }
 
@@ -851,6 +874,8 @@ impl SortBy {
             Self::Extension => SortColumn::Extension,
             Self::Attributes => SortColumn::Attributes,
             Self::Dimensions => SortColumn::Dimensions,
+            Self::Length => SortColumn::Length,
+            Self::Bitrate => SortColumn::Bitrate,
             Self::Tags => SortColumn::Tags,
         }
     }
@@ -866,6 +891,8 @@ impl SortBy {
             SortColumn::Extension => Self::Extension,
             SortColumn::Attributes => Self::Attributes,
             SortColumn::Dimensions => Self::Dimensions,
+            SortColumn::Length => Self::Length,
+            SortColumn::Bitrate => Self::Bitrate,
             SortColumn::Tags => Self::Tags,
         }
     }
@@ -899,6 +926,10 @@ pub(crate) struct ColumnWidths {
     pub(crate) attributes: Option<u16>,
     pub(crate) link_target: Option<u16>,
     pub(crate) dimensions: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) length: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) bitrate: Option<u16>,
     pub(crate) location: Option<u16>,
     pub(crate) tags: Option<u16>,
     /// Those of a zip, written once the user sized them: most files never have them.
@@ -925,6 +956,8 @@ impl ColumnWidths {
             Col::Attributes => self.attributes,
             Col::LinkTarget => self.link_target,
             Col::Dimensions => self.dimensions,
+            Col::Length => self.length,
+            Col::Bitrate => self.bitrate,
             Col::Location => self.location,
             Col::Tags => self.tags,
             Col::Packed => self.packed,
@@ -944,6 +977,8 @@ impl ColumnWidths {
             Col::Attributes => &mut self.attributes,
             Col::LinkTarget => &mut self.link_target,
             Col::Dimensions => &mut self.dimensions,
+            Col::Length => &mut self.length,
+            Col::Bitrate => &mut self.bitrate,
             Col::Location => &mut self.location,
             Col::Tags => &mut self.tags,
             Col::Packed => &mut self.packed,
@@ -1129,7 +1164,7 @@ pub(crate) struct Settings {
     /// Preview pane on the right.
     pub(crate) preview_pane: bool,
     /// External preview program: Space hands the item to this command line instead of opening
-    /// Arke's Quick Look (`external.rs`). Empty: off. Before 0.10 `space_quicklook` (see
+    /// Tetra's Quick Look (`external.rs`). Empty: off. Before 0.10 `space_quicklook` (see
     /// `legacy_tools::migrate`).
     pub(crate) external_preview: String,
     /// What the external preview program is sent when the selection moves to another item while
@@ -1311,13 +1346,13 @@ pub(crate) struct Settings {
     pub(crate) remember_folder_views: bool,
     /// Keep running in the background after the last window closes, for faster reopening.
     pub(crate) keep_running: bool,
-    /// Show folders opened from anywhere in Arke instead of File Explorer (`platform/src/windows/takeover.rs`).
-    /// Only while Arke runs in the background; needs `keep_running`.
+    /// Show folders opened from anywhere in Tetra instead of File Explorer (`platform/src/windows/takeover.rs`).
+    /// Only while Tetra runs in the background; needs `keep_running`.
     pub(crate) open_folders_in_arke: bool,
     /// With `open_folders_in_arke`, Win+E and File Explorer started from the taskbar or Start
-    /// (the same verb) open Arke too. Off: File Explorer started on purpose stays File Explorer.
+    /// (the same verb) open Tetra too. Off: File Explorer started on purpose stays File Explorer.
     pub(crate) win_e_opens_arke: bool,
-    /// One window: folders from other programs (#11), Win+E, Arke started again, Ctrl+N, "Open in
+    /// One window: folders from other programs (#11), Win+E, Tetra started again, Ctrl+N, "Open in
     /// new window", the jump list and `--new-window` open as a tab of the window used last, and a
     /// saved session comes back in that one window. Off, each of those opens a window and every
     /// window of the last session comes back. The Settings switch shows the opposite ("Allow
@@ -1338,7 +1373,7 @@ pub(crate) struct Settings {
     /// Same-drive Recycle Bin moves done directly instead of through the Windows
     /// engine (`platform/src/windows/fast_recycle.rs`).
     pub(crate) fast_recycle: bool,
-    /// Copies of new items on local SSDs done by Arke, several files at once, instead of the
+    /// Copies of new items on local SSDs done by Tetra, several files at once, instead of the
     /// Windows engine (`platform/src/windows/fast_copy.rs`).
     pub(crate) fast_copy: bool,
     pub(crate) language: Language,
@@ -1354,7 +1389,7 @@ pub(crate) struct Settings {
     pub(crate) queue_same_drive: bool,
     /// Read copies back and compare them with their sources.
     pub(crate) verify_copies: bool,
-    /// External copy program: copies and moves go to this command line instead of Arke's engine
+    /// External copy program: copies and moves go to this command line instead of Tetra's engine
     /// (`external.rs`). Empty: off. Before 0.10 `use_teracopy` (see
     /// `legacy_tools::migrate`).
     pub(crate) external_copy: String,
@@ -1373,6 +1408,9 @@ pub(crate) struct Settings {
     /// Windows' "Single-click to open an item (point to select)" (#46). Off: it only highlights,
     /// as File Explorer on Windows 11 does.
     pub(crate) point_to_select: bool,
+    /// An archive that is opened is a folder in Tetra even when another program is the default for
+    /// its type (#2069).
+    pub(crate) archives_as_folders: bool,
     /// Selection checkboxes to the left of items.
     pub(crate) show_checkboxes: bool,
     /// The item count and the selection's summary in a thin status row under the list (#528).
@@ -1415,6 +1453,8 @@ pub(crate) struct Settings {
     pub(crate) show_attributes: bool,
     pub(crate) show_link_target: bool,
     pub(crate) show_dimensions: bool,
+    pub(crate) show_length: bool,
+    pub(crate) show_bitrate: bool,
     /// Tags column, directly right of Name. On unless the file says otherwise.
     pub(crate) show_tags: bool,
     /// Details columns after Name, left to right, as dragged in the header (`prefs::Col` keys).
@@ -1427,9 +1467,9 @@ pub(crate) struct Settings {
     pub(crate) kb_sizes: bool,
     /// Notification area icon while running in the background.
     pub(crate) tray_icon: bool,
-    /// Arke context menu entries turned off (keys from `workspace/menuprefs.rs`).
+    /// Tetra context menu entries turned off (keys from `workspace/menuprefs.rs`).
     pub(crate) menu_hidden: Vec<String>,
-    /// Arke context menu entries in the order dragged to in Settings › Context menu (keys from
+    /// Tetra context menu entries in the order dragged to in Settings › Context menu (keys from
     /// `menu_order::DEFAULT`), empty for the built-in order. Unknown keys are ignored and missing
     /// entries keep their built-in place, so files from other versions still load (#263).
     pub(crate) menu_order: Vec<String>,
@@ -1482,17 +1522,17 @@ pub(crate) struct Settings {
     /// Download route for updates (`update_route.rs`): empty for GitHub directly, an https prefix
     /// or an HTTP proxy `host:port`. Only update checks and downloads use it.
     pub(crate) update_route: String,
-    /// Windows' RedirectionGuard is on for every program on this PC (a policy): the copy Arke
+    /// Windows' RedirectionGuard is on for every program on this PC (a policy): the copy Tetra
     /// started again through the desktop shell still had it, so later starts don't try that
     /// (`platform/src/windows/redirection_guard.rs`). Cleared by a start without it. Per machine:
     /// not exported.
     pub(crate) redirection_guard_by_policy: bool,
-    /// The AppUserModelID Arke last gave the user's pinned shortcuts to it (#589,
+    /// The AppUserModelID Tetra last gave the user's pinned shortcuts to it (#589,
     /// `platform/src/windows/app_id.rs`); done again only for another ID. Per machine: not
     /// exported.
     pub(crate) taskbar_pins_id: Option<String>,
     /// What's new (`whats_new.rs`): open it after an update, and the version it last saw (`None`
-    /// before Arke 0.4 recorded it).
+    /// before Tetra 0.4 recorded it).
     pub(crate) whats_new_auto: bool,
     pub(crate) whats_new_seen: Option<String>,
     /// The update whose page was read before it was installed (`Some("0.12.0")`, from its
@@ -1502,7 +1542,7 @@ pub(crate) struct Settings {
     pub(crate) open_with_extra: Vec<PathBuf>,
     /// Start in the background at Windows sign-in, via a shortcut in the Startup folder (no registry).
     pub(crate) autostart: bool,
-    /// A shortcut in the Start menu (`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Arke.lnk`),
+    /// A shortcut in the Start menu (`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Tetra.lnk`),
     /// rewritten at every start so it follows a moved exe. No registry.
     pub(crate) start_menu: bool,
     /// The first-run card offering the Start menu shortcut was answered or dismissed.
@@ -1630,6 +1670,7 @@ impl Default for Settings {
             show_protected: false,
             single_click: false,
             point_to_select: true,
+            archives_as_folders: false,
             full_dates: true,
             show_modified: true,
             show_created: false,
@@ -1648,6 +1689,8 @@ impl Default for Settings {
             show_attributes: false,
             show_link_target: false,
             show_dimensions: false,
+            show_length: false,
+            show_bitrate: false,
             show_tags: true,
             column_order: Vec::new(),
             decimal_sizes: false,
@@ -2589,7 +2632,7 @@ pub(crate) struct SettingsStore {
     pub(crate) loaded: bool,
     /// Last folder before the previous exit (first recent entry at load time), for "Open at last location".
     pub(crate) last_session_folder: Option<PathBuf>,
-    /// There was no settings file at startup: Arke runs for the first time with this profile.
+    /// There was no settings file at startup: Tetra runs for the first time with this profile.
     pub(crate) first_run: bool,
     /// Top-level settings keys changed through [`Self::update`] before the file was read.
     /// The window opens on defaults when the read outlasts [`STARTUP_WAIT`], and what the
@@ -2990,7 +3033,7 @@ pub(crate) fn default_path() -> Option<PathBuf> {
     crate::paths::settings_file()
 }
 
-/// Turns "Open folders in Arke" off in the settings file (for `--restore-explorer`, which runs
+/// Turns "Open folders in Tetra" off in the settings file (for `--restore-explorer`, which runs
 /// without the UI). A missing file counts as off; an unreadable one is left untouched.
 pub(crate) fn turn_off_takeover(path: &Path) -> bool {
     if !path.exists() {
@@ -3011,7 +3054,7 @@ pub(crate) fn turn_off_takeover(path: &Path) -> bool {
     save(path, &settings).is_ok()
 }
 
-/// The "Win+E and the File Explorer icon open Arke too" switch, read straight from the settings
+/// The "Win+E and the File Explorer icon open Tetra too" switch, read straight from the settings
 /// file before anything else starts (the folder handler deciding where Home goes). Off when the
 /// file is missing or unreadable; nothing is written.
 pub(crate) fn home_opens_arke() -> bool {
@@ -3237,6 +3280,7 @@ fn decode(bytes: &[u8]) -> serde_json::Result<Settings> {
     let mut settings: Settings = serde_json::from_slice(bytes)?;
     // Not a migration: every version writes Acrylic this way, for 0.10's sake.
     settings.read_backdrop(bytes);
+    settings.keep_folders_opening(bytes);
     let from = usize::try_from(settings.version).unwrap_or(usize::MAX);
     for migrate in MIGRATIONS.iter().skip(from) {
         migrate(&mut settings, bytes);
@@ -3662,6 +3706,19 @@ impl Settings {
         }
     }
 
+    /// Before 0.14.2 folders opened in Tetra with "Keep running" off too, when a file had the two
+    /// that way; since then they need it. Such a file has it on, so they still open after the
+    /// update (#2542). Told by the file rather than by its version, which 0.14.2 didn't raise: in
+    /// one of its own the two are as the user left them.
+    fn keep_folders_opening(&mut self, bytes: &[u8]) {
+        if self.open_folders_in_arke
+            && !self.keep_running
+            && crate::session_state::in_old_settings(bytes)
+        {
+            self.keep_running = true;
+        }
+    }
+
     /// Before 0.8 only This PC could collapse (`this_pc_collapsed`): a file that has only the old
     /// switch keeps This PC collapsed. Read here like [`Self::migrate_single_window`]; the key is
     /// dropped on the next save.
@@ -3726,6 +3783,13 @@ impl Settings {
     /// Every part that acts on the choice asks here, none reads the two switches on its own.
     pub(crate) fn folders_open_in_arke(&self) -> bool {
         self.open_folders_in_arke && self.keep_running
+    }
+
+    /// Turns [`Self::folders_open_in_arke`] on or off, as every switch for it does. On keeps Tetra
+    /// in the background as well, which it needs (#2542); off leaves that as it is.
+    pub(crate) const fn open_folders(&mut self, on: bool) {
+        self.open_folders_in_arke = on;
+        self.keep_running |= on;
     }
 
     /// Whether Win+E and the File Explorer icon go to Tetra now: [`Self::folders_open_in_arke`] and
@@ -3853,15 +3917,15 @@ pub(crate) enum BackupError {
     /// The file is not JSON.
     #[error("{}", rust_i18n::t!("backup.not_json"))]
     NotJson(#[source] serde_json::Error),
-    /// The file is JSON but not Arke settings.
+    /// The file is JSON but not Tetra settings.
     #[error("{}", rust_i18n::t!("backup.not_arke"))]
-    NotArke,
-    /// The file looks like Arke settings but a field does not fit.
+    NotTetra,
+    /// The file looks like Tetra settings but a field does not fit.
     #[error("{}", rust_i18n::t!("backup.broken", error = .0))]
     Broken(#[source] serde_json::Error),
 }
 
-/// Marker in exported files so import only accepts Arke settings, not arbitrary JSON.
+/// Marker in exported files so import only accepts Tetra settings, not arbitrary JSON.
 const EXPORT_MARK: &str = "arke_settings_export";
 
 impl Settings {
@@ -3893,14 +3957,14 @@ pub(crate) fn export_json(settings: &Settings) -> Result<Vec<u8>, BackupError> {
     serde_json::to_vec_pretty(&value).map_err(BackupError::Serialize)
 }
 
-/// Parses an exported file (pure). Also accepts Arke's own `settings.json` (marker present, or settings-only fields).
+/// Parses an exported file (pure). Also accepts Tetra's own `settings.json` (marker present, or settings-only fields).
 pub(crate) fn parse_export(bytes: &[u8]) -> Result<Settings, BackupError> {
     let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
     let value: serde_json::Value = serde_json::from_slice(bytes).map_err(BackupError::NotJson)?;
     let arke = value.get(EXPORT_MARK).is_some()
         || (value.get("tab_layout").is_some() && value.get("density").is_some());
     if !value.is_object() || !arke {
-        return Err(BackupError::NotArke);
+        return Err(BackupError::NotTetra);
     }
     decode(bytes).map_err(BackupError::Broken)
 }
@@ -4545,6 +4609,7 @@ mod tests {
             home: false,
             page: None,
             expanded: Vec::new(),
+            searches: Vec::new(),
             heights: Vec::new(),
             colr: Vec::new(),
             rowr: Vec::new(),
@@ -4606,6 +4671,7 @@ mod tests {
             home: false,
             page: None,
             expanded: Vec::new(),
+            searches: Vec::new(),
             heights: Vec::new(),
             colr: Vec::new(),
             rowr: Vec::new(),
@@ -4772,7 +4838,7 @@ mod tests {
         assert!(s.hidden_sections.is_empty());
     }
 
-    /// A file with both the old switch and single window mode (an older Arke ran after 0.7 and
+    /// A file with both the old switch and single window mode (an older Tetra ran after 0.7 and
     /// kept the key it knew) is read, not replaced by the defaults; the new key wins.
     #[test]
     fn both_tab_switches_in_one_file_still_read() {
@@ -4879,13 +4945,16 @@ mod tests {
 
         assert!(matches!(
             parse_export(b"{\"name\": \"package\"}"),
-            Err(BackupError::NotArke)
+            Err(BackupError::NotTetra)
         ));
         assert!(matches!(
             parse_export(b"not json"),
             Err(BackupError::NotJson(_))
         ));
-        assert!(matches!(parse_export(b"[1, 2]"), Err(BackupError::NotArke)));
+        assert!(matches!(
+            parse_export(b"[1, 2]"),
+            Err(BackupError::NotTetra)
+        ));
     }
 
     /// Pinning fills the tiles first, then the list. Unpinning works from either. Entries can move
@@ -5236,7 +5305,7 @@ mod tests {
         assert_eq!(blue.density, Density::Compact);
         std::fs::write(&path, br#"{"accent":"sparkly","density":"compact"}"#).unwrap();
         let odd = load(&path).unwrap();
-        assert_eq!(odd.accent, Accent::Arke);
+        assert_eq!(odd.accent, Accent::Tetra);
         assert_eq!(odd.density, Density::Compact);
         let windows = Settings {
             accent: Accent::Windows,

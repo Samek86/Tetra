@@ -548,10 +548,34 @@ menu.paste:
   es: Pegar
   pt-BR: Colar
   ja: 貼り付け
-  ru: Вставить
-  fr: Coller
-  ko: 붙여넣기
-  th: วาง
+  ru: "Вставить"
+  fr: "Coller"
+  ko: "붙여넣기"
+  th: "วาง"
+menu.paste_shortcut:
+  en: Paste shortcut
+  zh-TW: 貼上捷徑
+  zh-CN: 粘贴快捷方式
+  de: Verknüpfung einfügen
+  es: Pegar acceso directo
+  pt-BR: Colar atalho
+  ja: ショートカットの貼り付け
+  ru: "Вставить ярлык"
+  fr: "Coller le raccourci"
+  ko: "바로 가기 붙여넣기"
+  th: "วางทางลัด"
+menu.paste_into:
+  en: Paste into folder
+  zh-TW: 貼到資料夾
+  zh-CN: 粘贴到文件夹
+  de: In Ordner einfügen
+  es: Pegar en la carpeta
+  pt-BR: Colar na pasta
+  ja: フォルダーに貼り付け
+  ru: "Вставить в папку"
+  fr: "Coller dans le dossier"
+  ko: "폴더에 붙여넣기"
+  th: "วางลงในโฟลเดอร์"
 menu.view_details:
   en: Details
   zh-TW: 詳細資料
@@ -2773,17 +2797,29 @@ access.rename:
   ko: M
   th: M
 access.delete:
-  en: D
-  zh-TW: D
-  zh-CN: D
-  de: L
-  es: L
-  pt-BR: X
-  ja: D
-  ru: Д
-  fr: S
-  ko: D
-  th: D
+  en: "D"
+  zh-TW: "D"
+  zh-CN: "D"
+  de: "L"
+  es: "L"
+  pt-BR: "X"
+  ja: "D"
+  ru: "Д"
+  fr: "S"
+  ko: "D"
+  th: "D"
+access.paste_shortcut:
+  en: "S"
+  zh-TW: "S"
+  zh-CN: "S"
+  de: "V"
+  es: "E"
+  pt-BR: "H"
+  ja: "S"
+  ru: "Я"
+  fr: "O"
+  ko: "S"
+  th: "S"
 access.paste:
   en: P
   zh-TW: P
