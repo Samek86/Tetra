@@ -345,7 +345,7 @@ impl Layout<'_> {
                     .flex()
                     .items_start()
                     .pl(self.body * 1.6 * depth as f32)
-                    .when(!last, |d| d.mb(self.body * 0.3))
+                    .when(!last, |d| d.mb(self.body * 0.05))
                     .child(marker)
                     .child(div().flex_1().min_w_0().flex().flex_col().children(
                         item.blocks.iter().enumerate().map(|(bi, b)| {
