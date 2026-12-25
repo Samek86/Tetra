@@ -589,7 +589,7 @@ fn spawn() -> std::io::Result<Host> {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    let mut child = crate::platform::sys::as_background_helper(&mut command).spawn()?;
+    let mut child = crate::platform::sys::start_background_helper(&mut command)?;
     crate::platform::sys::end_with_arke(&child);
     let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
         let _ = child.kill();
