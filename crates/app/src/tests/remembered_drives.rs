@@ -117,8 +117,9 @@ fn reads(cx: &mut VisualTestContext, role: &str, name: &str) -> bool {
     Screen::read(cx).with_role(role).any(|n| n.label() == name)
 }
 
-/// The sidebar, Home and the collapsed sidebar all say so, without the space it had the last time,
-/// and nothing asks its server; once it is connected they say so no longer.
+/// The sidebar, Home and the bookmarks bar (where drives live once the sidebar is collapsed)
+/// all say so, without the space it had the last time, and nothing asks its server; once it is
+/// connected they say so no longer.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "Windows drive letters")]
 fn a_drive_that_isnt_connected_is_listed_as_such(cx: &mut TestAppContext) {
@@ -149,8 +150,15 @@ fn a_drive_that_isnt_connected_is_listed_as_such(cx: &mut TestAppContext) {
     });
     // Home, which is still shown, has the mark.
     wait_for_mark(cx, true);
-    let button: &'static str = format!("rail {unconnected}").leak();
-    assert!(cx.debug_bounds(button).is_some(), "the column of icons");
+    // Collapsed, the rail keeps Home and the Shelf alone: drives are on the bookmarks bar
+    // (`on_the_bookmarks_bar`), in its Network group, and say so there too.
+    assert!(cx.debug_bounds("sidebar-rail").is_some(), "collapsed");
+    click_drawn(cx, "bookmark-network");
+    assert!(
+        cx.debug_bounds("bookmark-net-0").is_some(),
+        "the bookmarks bar"
+    );
+    assert!(reads(cx, "MenuItem", &unconnected), "the bookmarks bar");
 }
 
 /// Expanding it in the sidebar connects it; it closes again when that fails, with its arrow, and

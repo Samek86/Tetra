@@ -359,13 +359,17 @@ fn fixed_link_row(
     let menu_path = link.path.clone();
     let hideable = link.hideable;
     let label = link.label.clone();
+    // As on the bar: read out with the words for a drive that isn't connected, shown by
+    // its name and the cross alone.
+    let state = crate::drive_looks::state_text(&link.path);
+    let spoken = crate::a11y::item_label(&label, state.as_slice());
     div()
         .id(key.clone())
         .debug_selector({
             let key = key.clone();
             move || key.to_string()
         })
-        .a11y(gpui::Role::TreeItem, label.clone())
+        .a11y(gpui::Role::TreeItem, spoken)
         .aria_level(1)
         .a11y_tree_row(Some(&key), Some(&parent_key))
         .h(theme::h_row_side())

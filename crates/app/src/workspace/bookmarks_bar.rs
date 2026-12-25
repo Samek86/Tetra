@@ -2345,10 +2345,19 @@ fn link_rows(
             let open = open.clone();
             let row_ws = ws.clone();
             let menu_ws = ws.clone();
+            // A drive that isn't connected says so to a screen reader too, as in the
+            // sidebar and on Home; the row still shows its name alone, with the cross.
+            let state = crate::drive_looks::state_text(&link.path);
+            let spoken = crate::a11y::item_label(&link.label, state.as_slice());
             let row = MenuRow::new(
                 SharedString::from(format!("bookmark-{prefix}-{index}")),
-                SharedString::from(link.label.clone()),
+                SharedString::from(spoken),
             );
+            let row = if state.is_some() {
+                row.label_element(SharedString::from(link.label.clone()))
+            } else {
+                row
+            };
             // A drive wears its lock or unconnected cross here too (`place_visual`).
             let row = if matches!(link.icon, Icon::Drive | Icon::NetDrive) {
                 row.icon_element(crate::assets::place_visual(
