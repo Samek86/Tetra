@@ -543,7 +543,7 @@ impl MarkdownViewerWindow {
         )
     }
 
-    fn stage(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
+    fn stage(&self, window: &Window, cx: &mut Context<Self>) -> gpui::AnyElement {
         if let Some(error) = &self.error
             && self.doc.is_none()
         {
@@ -583,6 +583,7 @@ impl MarkdownViewerWindow {
             self.zoom,
             find,
             self.find_at,
+            window,
             cx,
         );
         div()
@@ -740,7 +741,7 @@ impl Render for MarkdownViewerWindow {
                     .text_color(theme::danger())
                     .child(notice.clone())
             }))
-            .child(self.stage(cx))
+            .child(self.stage(window, cx))
     }
 }
 

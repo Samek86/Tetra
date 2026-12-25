@@ -84,6 +84,7 @@ pub(crate) fn document(
     select: &TextSelect,
     theme: &theme::Theme,
     find: Option<&FindState>,
+    window: &Window,
     cx: &App,
 ) -> AnyElement {
     let markers = task_markers(&doc.source);
@@ -121,6 +122,7 @@ pub(crate) fn document(
             index == 0,
             &context,
             &toc_entries,
+            window,
             cx,
         ));
     }
@@ -257,6 +259,7 @@ fn render_block_at(
     is_first: bool,
     context: &PreviewContext<'_>,
     toc_entries: &[TocEntry],
+    window: &Window,
     cx: &App,
 ) -> gpui::Div {
     div().w_full().min_w(px(0.)).child(render_block_inner(
@@ -264,6 +267,7 @@ fn render_block_at(
         is_first,
         context,
         toc_entries,
+        window,
         cx,
     ))
 }
@@ -312,6 +316,7 @@ fn render_block_inner(
     is_first: bool,
     context: &PreviewContext<'_>,
     toc_entries: &[TocEntry],
+    window: &Window,
     cx: &App,
 ) -> gpui::Div {
     if arke_core::markdown::is_embedded_toc(block) {
@@ -353,7 +358,7 @@ fn render_block_inner(
             checked,
             spans,
         } => render_task_item(*depth, *checked, spans, context),
-        BlockKind::Quote { children } => render_quote(children, context, toc_entries, cx),
+        BlockKind::Quote { children } => render_quote(children, context, toc_entries, window, cx),
         BlockKind::Callout {
             kind,
             title,
@@ -361,10 +366,10 @@ fn render_block_inner(
             foldable,
             collapsed,
         } => render_callout(*kind, title, body, *foldable, *collapsed, context),
-        BlockKind::Code { language, text } => render_code(language.as_deref(), text, context, cx),
+        BlockKind::Code { language, text } => render_code(language.as_deref(), text, context, window),
         // No merman in Tetra: a mermaid fence shows as a code block, which is
         // PoitoMark2's own pending/failed fallback.
-        BlockKind::Mermaid { text } => render_code(Some("mermaid"), text, context, cx),
+        BlockKind::Mermaid { text } => render_code(Some("mermaid"), text, context, window),
         BlockKind::Image {
             alt,
             dest,
@@ -618,6 +623,7 @@ fn render_quote(
     children: &[Block],
     context: &PreviewContext<'_>,
     toc_entries: &[TocEntry],
+    window: &Window,
     cx: &App,
 ) -> gpui::Div {
     quote_box(context)
@@ -628,7 +634,7 @@ fn render_quote(
             child_context.in_quote = true;
             child_context.suppress_block_margin =
                 index + 1 == children.len() && matches!(child.kind, BlockKind::Paragraph { .. });
-            render_block_inner(child, index == 0, &child_context, toc_entries, cx)
+            render_block_inner(child, index == 0, &child_context, toc_entries, window, cx)
         }))
 }
 
@@ -710,10 +716,10 @@ fn render_code(
     language: Option<&str>,
     text: &str,
     context: &PreviewContext<'_>,
-    cx: &App,
+    window: &Window,
 ) -> gpui::Div {
     if language.is_some_and(|language| language.eq_ignore_ascii_case("box-drawing-diagram")) {
-        return render_box_drawing(text, context, cx);
+        return render_box_drawing(text, context, window);
     }
     let label = code_block_label(language);
     let spans = highlight_spans(language, text, context.theme.is_dark);
@@ -726,7 +732,7 @@ fn render_code(
             theme::PREVIEW_BODY_WEIGHT,
             false,
         );
-        let width = unwrapped_text_width(text, context.theme.code_font_size(), &face, cx);
+        let width = unwrapped_text_width(text, context.theme.code_font_size(), &face, window);
         let body = nowrap_source_lines(
             &spans,
             width,
@@ -735,7 +741,7 @@ fn render_code(
         );
         return code_block_shell(Some(label.as_str()), text, context, true, None, true, body);
     }
-    let width = code_block_width(text, context, cx);
+    let width = code_block_width(text, context, window);
     code_block_shell(
         Some(label.as_str()),
         text,
@@ -753,14 +759,14 @@ fn render_code(
 /// The scrollport is the column width. An auto-sized line is stretched to that
 /// width and then clipped, which breaks the frame. The inner box is the
 /// longest line, so a diagram wider than the column scrolls instead of wrapping.
-fn render_box_drawing(text: &str, context: &PreviewContext<'_>, cx: &App) -> gpui::Div {
+fn render_box_drawing(text: &str, context: &PreviewContext<'_>, window: &Window) -> gpui::Div {
     let spans = highlight_spans(Some("box-drawing-diagram"), text, context.theme.is_dark);
     let face = preview_face(
         context.theme.code_font_family.clone(),
         theme::PREVIEW_BODY_WEIGHT,
         false,
     );
-    let text_width = unwrapped_text_width(text, context.theme.code_font_size(), &face, cx);
+    let text_width = unwrapped_text_width(text, context.theme.code_font_size(), &face, window);
     let content = nowrap_source_lines(
         &spans,
         text_width,
@@ -991,7 +997,7 @@ fn code_copy_icon(group: String, ink: u32) -> gpui::Svg {
 
 /// Border-box width: longest line plus the code padding and border, at least
 /// 140px. The label and the copy button are out of flow.
-fn code_block_width(text: &str, context: &PreviewContext<'_>, cx: &App) -> f32 {
+fn code_block_width(text: &str, context: &PreviewContext<'_>, window: &Window) -> f32 {
     let code_face = preview_face(
         context.theme.code_font_family.clone(),
         theme::PREVIEW_BODY_WEIGHT,
@@ -999,7 +1005,7 @@ fn code_block_width(text: &str, context: &PreviewContext<'_>, cx: &App) -> f32 {
     );
     let text_width = text
         .split('\n')
-        .map(|line| line_width(line, context.theme.code_font_size(), &code_face, cx))
+        .map(|line| line_width(line, context.theme.code_font_size(), &code_face, window))
         .fold(0.0_f32, f32::max);
     let chrome = theme::CODE_PADDING_X * 2. + theme::CODE_LABEL_BORDER * 2.;
     (text_width + chrome).max(theme::CODE_MIN_WIDTH)
@@ -1079,15 +1085,15 @@ fn push_highlight_piece(line: &mut Vec<HighlightSpan>, piece: &str, span: &Highl
 
 /// Longest source line, plus a pixel so a subpixel shortfall cannot wrap the
 /// last glyph. The runs paint the code face, so the width uses that face too.
-fn unwrapped_text_width(text: &str, font_size: f32, face: &gpui::Font, cx: &App) -> f32 {
+fn unwrapped_text_width(text: &str, font_size: f32, face: &gpui::Font, window: &Window) -> f32 {
     text.split('\n')
-        .map(|line| line_width(line, font_size, face, cx))
+        .map(|line| line_width(line, font_size, face, window))
         .fold(0.0_f32, f32::max)
         .ceil()
         + 1.
 }
 
-fn line_width(text: &str, font_size: f32, face: &gpui::Font, cx: &App) -> f32 {
+fn line_width(text: &str, font_size: f32, face: &gpui::Font, window: &Window) -> f32 {
     if text.is_empty() || font_size <= 0.0 {
         return 0.;
     }
@@ -1099,7 +1105,8 @@ fn line_width(text: &str, font_size: f32, face: &gpui::Font, cx: &App) -> f32 {
         underline: None,
         strikethrough: None,
     };
-    cx.text_system()
+    window
+        .text_system()
         .shape_line(
             SharedString::from(text.to_owned()),
             px(font_size),
@@ -1467,14 +1474,6 @@ impl Element for InlineFlowElement {
     }
 }
 
-impl IntoElement for InlineFlowElement {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
 fn render_image_block(
     alt: &str,
     dest: &str,
@@ -1555,7 +1554,7 @@ fn table_column_boxes(
         .len()
         .max(rows.iter().map(Vec::len).max().unwrap_or(0));
     let mut text = vec![0.0_f32; column_count];
-    let mut consider = |text: &mut [f32], index: usize, cell: &InlineContent, header: bool| {
+    let consider = |text: &mut [f32], index: usize, cell: &InlineContent, header: bool| {
         if let Some(slot) = text.get_mut(index) {
             *slot = slot.max(cell_text_width(cell, header, context, cx));
         }

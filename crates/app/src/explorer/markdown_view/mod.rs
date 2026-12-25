@@ -33,7 +33,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use arke_core::markdown::{BlockKind, Doc, InlineSpan};
-use gpui::{AnyElement, App, BoxShadow, div, prelude::*, px, rgba};
+use gpui::{AnyElement, App, BoxShadow, Window, div, prelude::*, px, rgba};
 
 use super::preview::{MdImages, TextSelect};
 use crate::theme as ui_theme;
@@ -138,9 +138,10 @@ pub(super) fn markdown(
     images: &MdImages,
     state: &MdState,
     select: &TextSelect,
+    window: &Window,
     cx: &App,
 ) -> AnyElement {
-    markdown_at(doc, images, state, select, 1., cx)
+    markdown_at(doc, images, state, select, 1., window, cx)
 }
 
 /// [`markdown`] with its font scaled by `zoom` (Quick Look's and the viewer's Ctrl+wheel).
@@ -150,9 +151,10 @@ pub(super) fn markdown_at(
     state: &MdState,
     select: &TextSelect,
     zoom: f32,
+    window: &Window,
     cx: &App,
 ) -> AnyElement {
-    markdown_find(doc, images, state, select, zoom, None, 0, cx)
+    markdown_find(doc, images, state, select, zoom, None, 0, window, cx)
 }
 
 /// [`markdown_at`] with find matches highlighted: `query` (already trimmed, non-empty)
@@ -170,6 +172,7 @@ pub(crate) fn markdown_find(
     zoom: f32,
     query: Option<&str>,
     current: usize,
+    window: &Window,
     cx: &App,
 ) -> AnyElement {
     state.sync_doc(doc);
@@ -179,7 +182,7 @@ pub(crate) fn markdown_find(
         current,
         seen: std::cell::Cell::new(0),
     });
-    render::document(doc, images, state, select, &theme, find.as_ref(), cx)
+    render::document(doc, images, state, select, &theme, find.as_ref(), window, cx)
 }
 
 /// PoitoMark2's centered page column: an 840px column (32px top margin, 24px container

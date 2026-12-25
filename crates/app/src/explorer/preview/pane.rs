@@ -1215,6 +1215,7 @@ impl PreviewPane {
         frame_ratio: f32,
         select: &TextSelect,
         md_state: &MdState,
+        window: &Window,
         cx: &gpui::App,
     ) -> AnyElement {
         match &preview.body {
@@ -1261,7 +1262,7 @@ impl PreviewPane {
                 .map(theme::preview_sheet)
                 .bg(super::super::markdown_view::page_surface())
                 .child(super::super::markdown_view::markdown(
-                    text, images, md_state, select, cx,
+                    text, images, md_state, select, window, cx,
                 ))
                 .into_any_element(),
             PreviewBody::Folder { entries, total } => {
@@ -1941,6 +1942,7 @@ impl PreviewPane {
                                 f32::from(shown.width) / f32::from(shown.height).max(1.),
                                 &self.previewer.pane_select,
                                 &self.previewer.pane_md_state,
+                                window,
                                 cx,
                             );
                             // A single slide with a thumbnail shows the picture.

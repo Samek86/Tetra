@@ -974,6 +974,7 @@ impl PreviewPane {
                             &self.previewer.look_md_state,
                             select,
                             zoom,
+                            window,
                             cx,
                         ),
                     ))
@@ -1095,6 +1096,7 @@ impl PreviewPane {
                         PANE_IMAGE_RATIO,
                         select,
                         &self.previewer.look_md_state,
+                        window,
                         cx,
                     ),
                 };
