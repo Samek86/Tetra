@@ -753,12 +753,20 @@ fn the_lists_menus_show_a_key_only_on_the_rows_that_always_had_one(cx: &mut Test
     let (view, cx) = setup(cx, fs, shell, r"C:\k");
     wait_until(cx, &view, "load", loaded(r"C:\k"));
     let paste = t!("menu.paste").into_owned();
+    let paste_into = t!("menu.paste_into").into_owned();
     let copy_path = t!("menu.copy_path").into_owned();
     let new_tab = t!("menu.open_in_new_tab").into_owned();
     let shelf_label = t!("menu.add_to_shelf").into_owned();
     let refresh = t!("menu.refresh").into_owned();
     // Each menu: the rows it has among these, with the key they show (`None`: a row with none).
-    let probes = [&paste, &copy_path, &new_tab, &shelf_label, &refresh];
+    let probes = [
+        &paste,
+        &paste_into,
+        &copy_path,
+        &new_tab,
+        &shelf_label,
+        &refresh,
+    ];
     let keys = |cx: &mut VisualTestContext| -> Vec<(String, Option<&'static str>)> {
         view.update(cx, |v, _| {
             let menu = v.context_menu.open.as_ref().expect("a menu opens");
@@ -777,7 +785,7 @@ fn the_lists_menus_show_a_key_only_on_the_rows_that_always_had_one(cx: &mut Test
     assert_eq!(
         keys(cx),
         [
-            row(&paste, None),
+            row(&paste_into, None),
             row(&copy_path, None),
             row(&new_tab, Some("Ctrl+Enter")),
             row(&shelf_label, None),

@@ -223,7 +223,7 @@ fn parse(bytes: &[u8], path: &Path) -> Result<Shelf, ShelfError> {
             source: <serde_json::Error as serde::de::Error>::custom("not an object"),
         });
     }
-    let (entries, mut kept) = KeptJson::split(value, "items");
+    let (entries, mut kept) = KeptJson::split(value, "items", FILE_VERSION);
     let mut items = Vec::new();
     for entry in entries {
         match serde_json::from_value::<ShelfItem>(entry.clone()) {

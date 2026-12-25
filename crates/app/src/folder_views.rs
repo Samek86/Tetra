@@ -533,7 +533,7 @@ fn parse(bytes: &[u8], path: &Path) -> Result<(Vec<StoredFolder>, KeptJson), Fol
             source: <serde_json::Error as serde::de::Error>::custom("not an object"),
         });
     }
-    let (entries, mut kept) = KeptJson::split(value, "folders");
+    let (entries, mut kept) = KeptJson::split(value, "folders", FILE_VERSION);
     let mut folders = Vec::new();
     for entry in entries {
         match serde_json::from_value::<StoredFolder>(entry.clone()) {

@@ -112,7 +112,7 @@ fn parse(bytes: &[u8], path: &Path, now: u64) -> Result<(Frecency, KeptJson), Hi
         });
     }
     // One bad item doesn't lose the rest, and is kept as it was for writing back.
-    let (entries, mut kept) = KeptJson::split(value, "items");
+    let (entries, mut kept) = KeptJson::split(value, "items", FILE_VERSION);
     let mut visits = Vec::new();
     for entry in entries {
         match serde_json::from_value::<StoredVisit>(entry.clone()) {

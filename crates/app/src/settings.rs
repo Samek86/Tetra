@@ -2169,28 +2169,43 @@ impl Settings {
 
     /// Puts dragged `items` (each with whether it is a folder) in at `slot`, in their order
     /// ([`Self::insert_pin`]). A file has no tile (#348): at the tiles it goes to the end of the
-    /// list, as from its menu ([`Self::pin_file`]).
+    /// list, as from its menu ([`Self::pin_file`]); in the list it joins the file favorites at
+    /// its end, in the order dragged. Folders and files advance their own place: a folder put
+    /// in the list shifts the file rows after it down one, and a file put in doesn't move where
+    /// the next folder goes.
     pub(crate) fn insert_pins(
         &mut self,
         items: &[(PathBuf, bool)],
         slot: PinSlot,
         places: &[crate::shell::Place],
     ) {
-        let mut at = slot;
+        let mut folder_at = slot;
+        let mut file_at = match slot {
+            PinSlot::List(at) => Some(at),
+            PinSlot::Tile(_) => None,
+        };
         for (path, folder) in items {
-            if !folder {
-                if matches!(at, PinSlot::Tile(_)) {
-                    self.pin_file(path);
-                    continue;
+            if *folder {
+                let landed = self.insert_pin(path, folder_at, places);
+                folder_at = match landed {
+                    PinSlot::Tile(ix) => PinSlot::Tile(ix + 1),
+                    PinSlot::List(ix) => PinSlot::List(ix + 1),
+                };
+                if matches!(landed, PinSlot::List(_))
+                    && let Some(at) = file_at.as_mut()
+                {
+                    *at = at.saturating_add(1);
                 }
+            } else if let Some(at) = file_at {
                 if !self.is_favorite_file(path) {
                     self.favorite_files.push(path.clone());
                 }
+                if let PinSlot::List(row) = self.insert_pin(path, PinSlot::List(at), places) {
+                    file_at = Some(row + 1);
+                }
+            } else {
+                self.pin_file(path);
             }
-            at = match self.insert_pin(path, at, places) {
-                PinSlot::Tile(ix) => PinSlot::Tile(ix + 1),
-                PinSlot::List(ix) => PinSlot::List(ix + 1),
-            };
         }
     }
 
@@ -3247,8 +3262,14 @@ pub(crate) struct KeptJson {
 }
 
 impl KeptJson {
-    /// Splits a parsed file into its `list` entries and what is kept of the rest.
-    pub(crate) fn split(value: serde_json::Value, list: &str) -> (Vec<serde_json::Value>, Self) {
+    /// Splits a parsed file into its `list` entries and what is kept of the rest. `version` is
+    /// this version's: only a later file's number is kept, so a file this version wrote reads
+    /// back as nothing kept.
+    pub(crate) fn split(
+        value: serde_json::Value,
+        list: &str,
+        version: u32,
+    ) -> (Vec<serde_json::Value>, Self) {
         let mut kept = Self::default();
         let serde_json::Value::Object(mut keys) = value else {
             return (Vec::new(), kept);
@@ -3257,6 +3278,7 @@ impl KeptJson {
             .remove("version")
             .and_then(|v| v.as_u64())
             .and_then(|v| u32::try_from(v).ok())
+            .filter(|file_version| *file_version > version)
             .unwrap_or(0);
         let entries = match keys.remove(list) {
             Some(serde_json::Value::Array(entries)) => entries,
@@ -4327,11 +4349,12 @@ mod tests {
     /// (f4ef3876).
     #[test]
     fn one_bad_value_resets_only_that_setting() {
-        let (s, unread) = parse_noting(
-            br#"{"show_hidden": "yes", "show_extensions": false}"#,
-            Path::new("settings.json"),
-        )
-        .unwrap();
+        // A file of this version: an older one would have `show_extensions` set by its
+        // migration to version 6, whatever it says.
+        let json = format!(
+            r#"{{"version": {SETTINGS_VERSION}, "show_hidden": "yes", "show_extensions": false}}"#
+        );
+        let (s, unread) = parse_noting(json.as_bytes(), Path::new("settings.json")).unwrap();
         assert_eq!(unread, ["show_hidden"]);
         assert_eq!(s.show_hidden, Settings::default().show_hidden);
         assert!(!s.show_extensions);
@@ -5361,34 +5384,42 @@ mod tests {
         assert!(s.is_favorite_file(&p("notes.txt")), "still a file");
     }
 
-    /// Folders and programs dragged in together go in where they are let go, in their order; at
-    /// the tiles the programs go to the end of the list, once (#1444).
+    /// Folders and programs dragged in together: the folder goes in where it is let go, and the
+    /// programs join the file favorites at the end of the list in their order (#348, #1444); at
+    /// the tiles the programs go to the end of the list, once.
     #[test]
     fn dragged_programs_go_in_the_list() {
         let p = |n: &str| PathBuf::from(format!(r"D:\{n}"));
+        let tiles: Vec<PathBuf> = (0..FAVORITES_MAX).map(|n| p(&format!("t{n}"))).collect();
         let mut s = Settings {
-            favorites: Some(vec![p("a")]),
+            favorites: Some(tiles.clone()),
             pinned: vec![p("b"), p("c")],
             ..Settings::default()
         };
+        s.unify_favorites();
         let items = [(p("tool.exe"), false), (p("d"), true), (p("e.lnk"), false)];
         s.insert_pins(&items, PinSlot::List(1), &[]);
+        assert_eq!(s.favorites, Some(tiles.clone()));
         assert_eq!(
             s.pinned,
-            [p("b"), p("tool.exe"), p("d"), p("e.lnk"), p("c")]
+            [p("b"), p("d"), p("c"), p("tool.exe"), p("e.lnk")]
         );
+        assert_eq!(s.list_favorites(&[]), s.pinned);
         assert_eq!(s.favorite_files, [p("tool.exe"), p("e.lnk")]);
         let items = [(p("x.exe"), false), (p("f"), true), (p("e.lnk"), false)];
         s.insert_pins(&items, PinSlot::Tile(0), &[]);
-        assert_eq!(s.favorites, Some(vec![p("f"), p("a")]));
+        let mut want_tiles = vec![p("f")];
+        want_tiles.extend(tiles[..FAVORITES_MAX - 1].iter().cloned());
+        assert_eq!(s.favorites, Some(want_tiles));
         assert_eq!(
             s.pinned,
             [
+                tiles[FAVORITES_MAX - 1].clone(),
                 p("b"),
-                p("tool.exe"),
                 p("d"),
-                p("e.lnk"),
                 p("c"),
+                p("tool.exe"),
+                p("e.lnk"),
                 p("x.exe")
             ]
         );
