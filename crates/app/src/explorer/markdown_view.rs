@@ -152,6 +152,12 @@ fn c(v: u32) -> gpui::Rgba {
     gpui::rgb(v)
 }
 
+/// The page card behind a Markdown document: white in the light theme, PoitoMark2's
+/// near-black in the dark one.
+pub(crate) fn page_surface() -> gpui::Rgba {
+    palette().surface
+}
+
 fn palette() -> Palette {
     if theme::is_dark() {
         Palette {
@@ -690,7 +696,7 @@ fn task_box(done: bool, body: gpui::Pixels) -> AnyElement {
                 svg()
                     .path(Icon::Check.path())
                     .size(size * 0.72)
-                    .text_color(gpui::rgb(0xffffff)),
+                    .text_color(theme::on_signal()),
             )
         })
         .into_any_element()

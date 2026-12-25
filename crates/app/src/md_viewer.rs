@@ -586,7 +586,6 @@ impl MarkdownViewerWindow {
             find,
             self.find_at,
         );
-        let dark = theme::is_dark();
         div()
             .relative()
             .flex_1()
@@ -638,19 +637,8 @@ impl MarkdownViewerWindow {
                                     .px(px(36.) * self.zoom)
                                     .py(px(32.) * self.zoom)
                                     .rounded(px(10.))
-                                    .bg(if dark {
-                                        gpui::rgb(0x0d1117)
-                                    } else {
-                                        gpui::rgb(0xffffff)
-                                    })
-                                    .shadow(vec![
-                                        gpui::BoxShadow::new(
-                                            px(0.),
-                                            px(2.),
-                                            gpui::rgba(0x00000014).into(),
-                                        )
-                                        .blur_radius(px(8.)),
-                                    ])
+                                    .bg(crate::explorer::markdown_view::page_surface())
+                                    .shadow(theme::elev_2())
                                     .child(page),
                             ),
                     ),
