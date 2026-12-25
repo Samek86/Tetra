@@ -1162,10 +1162,14 @@ impl SettingsPanel {
         let separate = Workspace::bookmarks_tree_right(cx);
         let gear =
             Workspace::settings_gear_of(self.workspace.clone(), Some(cx.entity().downgrade()), cx);
+        let ops = self
+            .workspace
+            .upgrade()
+            .and_then(|ws| ws.update(cx, |ws, cx| ws.title_ops(window, cx)));
         let (caption, gear) = if separate {
-            (Some(Workspace::caption_element(gear, window)), None)
+            (Some(Workspace::caption_element(ops, gear, window)), None)
         } else {
-            (None, Some(gear))
+            (None, Some((ops, gear)))
         };
         let title = div()
             .h_full()
@@ -1193,15 +1197,8 @@ impl SettingsPanel {
                     .gap(theme::s_2())
                     .children(middle),
             )
-            .when_some(gear, |d, gear| {
-                d.child(
-                    div()
-                        .flex()
-                        .flex_none()
-                        .items_center()
-                        .child(gear)
-                        .child(crate::explorer::caption_buttons(window)),
-                )
+            .when_some(gear, |d, (ops, gear)| {
+                d.child(Workspace::caption_element(ops, gear, window))
             })
             .into_any_element();
         (title, caption)

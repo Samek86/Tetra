@@ -100,37 +100,53 @@ impl Workspace {
         height
     }
 
-    /// The gear and the window buttons at the end of a page's title segment. None with the tabs
-    /// in the title bar, whose segment has both, and none while the bookmarks tree is on the
-    /// right: then they are the title row's last segment, over the tree
+    /// The operations button while there are jobs, as a folder tab's title row has it (#2821),
+    /// for a page's title segment too.
+    pub(super) fn title_ops(&self, window: &Window, cx: &mut App) -> Option<AnyElement> {
+        self.active_view()
+            .clone()
+            .update(cx, |e, cx| e.render_title_ops(window, cx))
+    }
+
+    /// The operations button, the gear and the window buttons at the end of a page's title
+    /// segment. None with the tabs in the title bar, whose segment has them, and none while the
+    /// bookmarks tree is on the right: then they are the title row's last segment, over the tree
     /// ([`Self::separate_caption`]).
     pub(super) fn page_caption(
         &self,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        (!Self::tabs_in_title(cx) && !Self::bookmarks_tree_right(cx))
-            .then(|| Self::caption_element(self.settings_gear(cx), window))
+        (!Self::tabs_in_title(cx) && !Self::bookmarks_tree_right(cx)).then(|| {
+            Self::caption_element(self.title_ops(window, cx), self.settings_gear(cx), window)
+        })
     }
 
-    /// The gear and window buttons as their own title-row segment, over the right-hand
-    /// bookmarks tree. `None` while the tree is elsewhere: then they end the content's title
-    /// segment instead.
+    /// The operations button, gear and window buttons as their own title-row segment, over the
+    /// right-hand bookmarks tree. `None` while the tree is elsewhere: then they end the
+    /// content's title segment instead.
     pub(super) fn separate_caption(
         &self,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        Self::bookmarks_tree_right(cx)
-            .then(|| Self::caption_element(self.settings_gear(cx), window))
+        Self::bookmarks_tree_right(cx).then(|| {
+            Self::caption_element(self.title_ops(window, cx), self.settings_gear(cx), window)
+        })
     }
 
-    /// The Settings gear and the window buttons, as one piece of the title row.
-    pub(super) fn caption_element(gear: AnyElement, window: &Window) -> AnyElement {
+    /// The operations button, the Settings gear and the window buttons, as one piece of the
+    /// title row.
+    pub(super) fn caption_element(
+        ops: Option<AnyElement>,
+        gear: AnyElement,
+        window: &Window,
+    ) -> AnyElement {
         div()
             .flex()
             .flex_none()
             .items_center()
+            .children(ops)
             .child(gear)
             .child(crate::explorer::caption_buttons(window))
             .into_any_element()
