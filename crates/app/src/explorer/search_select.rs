@@ -66,9 +66,10 @@ impl Explorer {
         Some(keys)
     }
 
-    /// A new query, or no results: nothing chosen yet.
+    /// A new query, or no results: nothing chosen yet, and nothing renamed.
     pub(super) fn reset_search_pick(&mut self) {
         self.search_pick = SearchPick::default();
+        self.search.renamed.clear();
     }
 
     /// Whether hit `ix` is selected.
@@ -282,8 +283,10 @@ impl Explorer {
     }
 
     /// Fresh results on screen: the cursor stays where it was (or goes to the first hit), and a
-    /// selection the user made keeps the hits that are still there.
+    /// selection the user made keeps the hits that are still there. Hits renamed here stay
+    /// listed (`search_rename.rs`).
     pub(super) fn show_search_results(&mut self, results: SearchResults) {
+        let results = self.with_renamed(results);
         let len = results.hits.len();
         self.search.cursor = match self.search.cursor {
             _ if len == 0 => None,

@@ -16,13 +16,13 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use arke_core::History;
 use gpui::{
     AnyElement, App, Bounds, Context, DispatchPhase, IntoElement, MouseButton, MouseMoveEvent,
     MouseUpEvent, Pixels, Point, Styled, Window, WindowHandle, canvas, point, px,
 };
 
 use super::Workspace;
+use super::tabs::KeptPane;
 use crate::explorer::Explorer;
 
 /// A tab on its way to another window: each pane's folder and history, and how the tab was set up.
@@ -31,7 +31,7 @@ use crate::explorer::Explorer;
     reason = "each flag is how the tab was set up in the window it came from"
 )]
 pub(crate) struct MovedTab {
-    panes: Vec<(PathBuf, History)>,
+    panes: Vec<KeptPane>,
     active_pane: usize,
     grid: super::grid::Grid,
     pinned: bool,
@@ -48,7 +48,7 @@ pub(crate) struct MovedTab {
 impl MovedTab {
     /// The folder of the first pane, which a new window opens on.
     pub(crate) fn first_folder(&self) -> Option<&Path> {
-        self.panes.first().map(|(path, _)| path.as_path())
+        self.panes.first().map(|pane| pane.path.as_path())
     }
 }
 
@@ -357,16 +357,13 @@ impl Workspace {
     /// Tab `ix` as it would move to another window. `None` when no pane shows a folder.
     fn moved_tab(&self, ix: usize, cx: &App) -> Option<MovedTab> {
         let tab = self.tabs.get(ix)?;
-        let shown: Vec<Option<(PathBuf, History)>> = tab
+        let shown: Vec<Option<KeptPane>> = tab
             .panes
             .iter()
-            .map(|p| {
-                let e = p.view.read(cx);
-                Some((e.display_path()?.to_path_buf(), e.history.clone()))
-            })
+            .map(|p| KeptPane::of(p.view.read(cx)))
             .collect();
         let kept: Vec<bool> = shown.iter().map(Option::is_some).collect();
-        let panes: Vec<(PathBuf, History)> = shown.into_iter().flatten().collect();
+        let panes: Vec<KeptPane> = shown.into_iter().flatten().collect();
         let grid = super::grid::kept_layout(&tab.grid, &kept);
         (!panes.is_empty()).then(|| MovedTab {
             active_pane: super::grid::remapped_active(&kept, tab.active_pane),
@@ -433,35 +430,21 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let paths: Vec<PathBuf> = moved.panes.iter().map(|(path, _)| path.clone()).collect();
-        let histories: Vec<History> = moved
-            .panes
-            .into_iter()
-            .map(|(_, history)| history)
-            .collect();
+        let paths: Vec<PathBuf> = moved.panes.iter().map(|pane| pane.path.clone()).collect();
         self.adopt_grid(ix, &paths, moved.grid, moved.active_pane, window, cx);
         let Some(tab) = self.tabs.get_mut(ix) else {
             return;
         };
-        for (pane, history) in tab.panes.iter().zip(histories) {
-            pane.view.update(cx, |e, cx| {
-                e.history = history;
-                cx.notify();
-            });
-        }
         tab.synced = moved.synced && tab.is_pair();
         tab.color = moved.color;
         let compare = moved.compare && tab.is_pair() && tab.compare.is_none();
+        let id = tab.id;
         self.active = ix;
+        self.restore_panes(ix, moved.panes, moved.home, window, cx);
+        self.activate_pane(ix, moved.active_pane, window, cx);
+        self.note_kept_histories(&[id], cx);
         if compare {
-            // The marks are recomputed on the moved pair, as when it is turned on here.
             self.toggle_compare(ix, cx);
-        }
-        if moved.home {
-            // Its history already holds the page as the place it was left from.
-            self.active_view()
-                .update(cx, |e, _| e.set_page(Some(arke_core::NavPage::Home)));
-            self.open_home_fresh(false, false, window, cx);
         }
         self.focus_active(window, cx);
         cx.notify();

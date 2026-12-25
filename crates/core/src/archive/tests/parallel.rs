@@ -96,6 +96,7 @@ fn many_small_files_extract_to_the_same_tree_on_several_threads() {
     let record = |p: ExtractProgress| progress.lock().push(p);
     let options = ExtractOptions {
         workers: 4,
+        taken: None,
         ..opts(&cancel, &record)
     };
     let parallel = extract(&zip, &several, ArchiveKind::Zip, &options).unwrap();
@@ -159,6 +160,7 @@ fn cancelling_on_several_threads_leaves_only_whole_files() {
     };
     let options = ExtractOptions {
         workers: 4,
+        taken: None,
         ..opts(&cancel, &progress)
     };
     let dest = sb.0.join("out");

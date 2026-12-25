@@ -112,6 +112,7 @@ fn a_split_7z_extracts_and_names_a_missing_part() {
     let record = |p: ExtractProgress| progress.lock().push(p);
     let options = ExtractOptions {
         workers: 1,
+        taken: None,
         ..opts(&cancel, &record)
     };
     let out = sb.0.join("out");

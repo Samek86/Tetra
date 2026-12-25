@@ -58,7 +58,7 @@ pub(crate) use arke_platform::windows::{
     admin_writable, app_id, bitlocker, cloud, devnotify, disk_seeks, dragimage, e_hook, eject,
     elevation, external_pipe, fast_copy, fast_recycle, fileops, folder_visit, hotkey, http, icons,
     jumplist, long_path, menu, menu_parts, named_lock, net, open_together, open_with, openinfolder,
-    optical, packaged, pdf, picker, process, program_drop, quick_access, recycle,
+    optical, packaged, pdf, photo_viewer, picker, process, program_drop, quick_access, recycle,
     redirection_guard, registry, shell_drop, shell_new, shell_notify, takeover, taskbar_progress,
     text, to_explorer, tray, viewsite, virtual_desktop, virtual_drop,
 };
@@ -1280,8 +1280,9 @@ impl Shell for WinShell {
             .filter(|_| item.is_none())
             .map(|p| wide(p.as_os_str()));
         // The folder view it is opened from, so Photos and the like can step through the folder
-        // in this order (`platform/src/windows/viewsite.rs`). Packaged apps only: handed a folder view, Windows
-        // Photo Viewer stays on "Loading..." (#412).
+        // in this order (`platform/src/windows/viewsite.rs`). Packaged apps only: handed a folder
+        // view, Windows Photo Viewer stays on "Loading..." (#412); it gets the folder's pictures
+        // instead (`photo_viewer.rs`).
         // How long each step took, for the log line below: an open slow in one folder only
         // (#1059) shows which step it waited in.
         let started = std::time::Instant::now();
@@ -1294,7 +1295,7 @@ impl Shell for WinShell {
                 handler = Some((progid, wanted));
                 wanted
             })
-            .and_then(|sort| crate::platform::windows::viewsite::site(path, &sort));
+            .and_then(|sort| crate::platform::windows::viewsite::site(path, sort.keys()));
         let prepared = started.elapsed();
         let class = item
             .is_none()
@@ -1339,9 +1340,22 @@ impl Shell for WinShell {
                 .map_or_else(HINSTANCE::default, |s| HINSTANCE(s.as_raw())),
             ..Default::default()
         };
-        // SAFETY: the string pointers in info live until the end of the function, and so does
-        // the site, which the shell only borrows for the call.
-        let result = unsafe { ShellExecuteExW(&raw mut info) };
+        let in_order = sort
+            .zip(handler.as_ref().and_then(|(progid, _)| progid.as_deref()))
+            .filter(|_| item.is_none() && class.is_none())
+            .is_some_and(|(sort, progid)| {
+                photo_viewer::open_in_order(path, progid, sort.keys()).unwrap_or_else(|e| {
+                    log::info!("{} opens without its folder: {e}", path.display());
+                    false
+                })
+            });
+        let result = if in_order {
+            Ok(())
+        } else {
+            // SAFETY: the string pointers in info live until the end of the function, and so does
+            // the site, which the shell only borrows for the call.
+            unsafe { ShellExecuteExW(&raw mut info) }
+        };
         let executed = started.elapsed();
         drop(site);
         if result.is_ok() && records_as_recent(path) {
@@ -1730,7 +1744,7 @@ impl Shell for WinShell {
     fn recycle_bin(
         &self,
         found: &mut dyn FnMut(Vec<crate::shell::RecycledItem>) -> bool,
-    ) -> Result<(), ShellError> {
+    ) -> Result<usize, ShellError> {
         debug_assert!(!arke_core::fs::is_ui_thread());
         crate::platform::windows::recycle::list_each(found).map_err(ShellError::from)
     }
@@ -2238,6 +2252,11 @@ impl Shell for WinShell {
         bitlocker::is_locked(root)
     }
 
+    fn is_drive_unconnected(&self, root: &Path) -> bool {
+        debug_assert!(!arke_core::fs::is_ui_thread());
+        net::is_unconnected(root)
+    }
+
     fn drive_fault(&self, root: &Path) -> Option<crate::shell::DriveFault> {
         debug_assert!(
             !arke_core::fs::is_ui_thread(),
@@ -2372,13 +2391,18 @@ impl Shell for WinShell {
             .collect()
     }
 
-    fn open_with_type_app(&self, path: &Path, id: &str) -> Result<bool, ShellError> {
+    fn open_with_type_app(
+        &self,
+        path: &Path,
+        id: &str,
+        sort: Option<arke_core::SortSpec>,
+    ) -> Result<bool, ShellError> {
         debug_assert!(
             !arke_core::fs::is_ui_thread(),
             "open_with_type_app must not run on the UI thread"
         );
         note_archive_opened(path);
-        crate::shell_host::open_with_invoke(path, id)
+        crate::shell_host::open_with_invoke(path, id, sort)
     }
 
     fn set_default_app(&self, path: &Path, owner: Option<WindowRef>) -> Result<(), ShellError> {

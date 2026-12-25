@@ -17,6 +17,7 @@ use super::{
 use crate::a11y::A11yExt as _;
 use crate::settings::BookmarksBarPlace;
 use crate::theme::{self, UiFont as _};
+use crate::workspace::TooltipBelowExt as _;
 
 impl Render for Workspace {
     #[expect(
@@ -864,15 +865,18 @@ impl Workspace {
         edges: tabstrip::StripEdges,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
+        let (name, command) = super::palette_overlay::new_tab_button_hint(cx);
+        let tip = crate::commands::with_key(&name, command, cx);
         let mut end = vec![
             div()
                 .id("strip-new-tab")
                 .debug_selector(|| "strip-new-tab".to_owned())
-                .a11y_button(t!("sidebar.new_tab"))
+                .a11y_button(name)
                 .when_some(
-                    crate::commands::key_now("go_to_folder", cx),
+                    crate::commands::key_now(command, cx),
                     gpui::StatefulInteractiveElement::aria_keyshortcuts,
                 )
+                .tooltip_below(tip)
                 .size(theme::h_ctl())
                 .flex()
                 .flex_none()

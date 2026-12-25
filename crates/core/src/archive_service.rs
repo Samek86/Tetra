@@ -698,6 +698,7 @@ impl Archives {
             local_time: &*self.config.local_time,
             password,
             workers: job.workers,
+            taken: None,
         }
     }
 

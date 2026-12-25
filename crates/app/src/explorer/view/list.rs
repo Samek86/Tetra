@@ -257,8 +257,9 @@ impl Explorer {
         crate::a11y::item_label(name, &parts)
     }
 
-    /// What a screen reader reads of `entry`'s cell in `col`: what the column shows, with dates
-    /// and sizes in full. Nothing for an empty cell or one still being worked out.
+    /// What a screen reader reads of `entry`'s cell in `col`: what the column shows, dates as
+    /// the date setting writes them (#2413; search results always show them in full), and sizes.
+    /// Nothing for an empty cell or one still being worked out.
     fn cell_a11y_text(
         &self,
         col: Col,
@@ -266,8 +267,8 @@ impl Explorer {
         hit: Option<(&arke_core::SearchHit, &str)>,
     ) -> String {
         use super::super::sizes::FolderSize;
-        let date =
-            |time: Option<SystemTime>| time.map_or_default(|t| self.services.shell.format_time(t));
+        let full = hit.is_some() || crate::prefs::full_dates();
+        let date = |time: Option<SystemTime>| self.date_text(time, full).to_string();
         match col {
             // Read first, as the item's name.
             Col::Name => String::new(),
@@ -1669,6 +1670,12 @@ impl Explorer {
         let cursor = self.search.cursor;
         let name = decor.name();
         let location = hit_location(base, hit);
+        let rename = self
+            .renaming
+            .as_ref()
+            .filter(|renaming| renaming.name == hit.rel)
+            .map(|renaming| (renaming.input.clone(), renaming.problem));
+        let snippet = hit.snippet.clone().filter(|_| rename.is_none());
         let is_selected = self.hit_selected(ix, hit);
         // As in a folder's rows: no ring when the cursor is the only selected item.
         let is_cursor = cursor == Some(ix) && !(is_selected && self.search_selected_count() <= 1);
@@ -1701,20 +1708,39 @@ impl Explorer {
                             .flex()
                             .items_center()
                             .gap(theme::s_12())
-                            .child(
-                                div()
-                                    .debug_selector({
-                                        let name = Arc::clone(&entry.name);
-                                        move || format!("name:{name}")
-                                    })
-                                    .when(hit.snippet.is_some(), |d| {
-                                        d.flex_none().max_w(crate::theme::scaled_px(240.))
-                                    })
-                                    .min_w_0()
-                                    .truncate()
-                                    .child(name),
-                            )
-                            .children(hit.snippet.clone().map(|line| {
+                            .map(|d| match rename {
+                                // Over the content match too, which comes back with the name.
+                                Some(rename) => d.child(name_cell(
+                                    entry,
+                                    Some(rename),
+                                    SharedString::default(),
+                                    RenamePlace::Row,
+                                    None,
+                                    rename_box_h(self.row_height()),
+                                )),
+                                None => d
+                                    .child(
+                                        div()
+                                            .debug_selector({
+                                                let name = Arc::clone(&entry.name);
+                                                move || format!("name:{name}")
+                                            })
+                                            .when(hit.snippet.is_some(), |d| {
+                                                d.flex_none()
+                                                    .max_w(crate::theme::scaled_px(240.))
+                                            })
+                                            .min_w_0()
+                                            .truncate()
+                                            .child(name)
+                                            .on_mouse_down(
+                                                MouseButton::Left,
+                                                cx.listener(move |this, _: &MouseDownEvent, _, _| {
+                                                    this.on_name_pressed(ix);
+                                                }),
+                                            ),
+                                    )
+                            })
+                            .children(snippet.map(|line| {
                                 div()
                                     .flex_1()
                                     .min_w_0()

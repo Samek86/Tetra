@@ -241,7 +241,7 @@ impl Workspace {
             Wanted::Extract(view, ask) => {
                 if password.is_some() {
                     view.update(cx, |v, cx| {
-                        v.extract_archive(ask.archive, ask.here, password, cx);
+                        v.extract_archive(ask.archive, ask.here, Some(ask.parent), password, cx);
                     });
                 }
             }
@@ -270,10 +270,14 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let view = self.active_view().clone();
+        let parent = archive
+            .parent()
+            .map_or_else(|| archive.clone(), std::path::Path::to_path_buf);
         let ask = PasswordAsk {
             archive,
             here: false,
             wrong: false,
+            parent,
         };
         self.ask_password(&view, &ask, window, cx);
     }

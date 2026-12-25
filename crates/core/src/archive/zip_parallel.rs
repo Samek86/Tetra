@@ -190,6 +190,7 @@ pub(super) fn extract(
     let inner = ExtractOptions {
         cancel: &shared.stop,
         workers: 1,
+        taken: None,
         ..*opts
     };
     let metadata = zip.metadata();

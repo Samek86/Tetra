@@ -240,7 +240,8 @@ impl Sidebar {
 
     /// "+" after the last tab: a full-width pill that opens Ctrl+T's "go to" (#301).
     pub(super) fn new_tab_button(&self, cx: &gpui::App) -> AnyElement {
-        let tip = crate::commands::with_key(t!("sidebar.new_tab"), "go_to_folder", cx);
+        let (name, command) = crate::workspace::palette_overlay::new_tab_button_hint(cx);
+        let tip = crate::commands::with_key(&name, command, cx);
         div()
             .id("new-tab")
             .debug_selector(|| "new-tab".to_owned())
@@ -255,9 +256,9 @@ impl Sidebar {
             .bg(theme::wash())
             .hover(|style| style.bg(theme::wash_strong()))
             .cursor_pointer()
-            .a11y(gpui::Role::Button, t!("sidebar.new_tab").into_owned())
+            .a11y(gpui::Role::Button, name.to_string())
             .when_some(
-                crate::commands::key_now("go_to_folder", cx),
+                crate::commands::key_now(command, cx),
                 gpui::StatefulInteractiveElement::aria_keyshortcuts,
             )
             .child(

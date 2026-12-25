@@ -1197,14 +1197,20 @@ impl Sidebar {
             .enumerate()
             .map(|(ix, (path, label))| {
                 let here = current.as_deref() == Some(path.as_path());
+                // A mapped drive that isn't connected is dimmed, and its name says so (#1972).
+                let state = crate::drive_looks::state_text(&path);
+                let color = if here {
+                    theme::text()
+                } else if state.is_some() {
+                    theme::text_disabled()
+                } else {
+                    theme::text_muted()
+                };
+                let label = crate::a11y::item_label(&label, state.as_slice());
                 let letter = div()
                     .text_size(theme::fs_12())
                     .font_weight(gpui::FontWeight::MEDIUM)
-                    .text_color(if here {
-                        theme::text()
-                    } else {
-                        theme::text_muted()
-                    })
+                    .text_color(color)
                     .child(drive_letter(&path))
                     .into_any_element();
                 self.rail_folder(("rail-drive", ix), letter, &label, path, (here, false), cx)

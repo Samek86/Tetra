@@ -257,6 +257,42 @@ update.restart_after_ops:
   fr: Redémarre à la fin des tâches sur les fichiers
   ko: 파일 작업이 끝나면 다시 시작합니다
   th: จะเริ่มใหม่เมื่องานไฟล์เสร็จสิ้น
+update.as_admin:
+  en: Update as administrator
+  zh-TW: 以系統管理員身分更新
+  zh-CN: 以管理员身份更新
+  de: Als Administrator aktualisieren
+  es: Actualizar como administrador
+  pt-BR: Atualizar como administrador
+  ja: 管理者として更新
+  ru: Обновить от имени администратора
+  fr: "Mettre à jour en tant qu'administrateur"
+  ko: 관리자 권한으로 업데이트
+  th: อัปเดตในฐานะผู้ดูแลระบบ
+update.admin_needed:
+  en: "Tetra's folder can only be changed with administrator approval, so this update doesn't go in by itself."
+  zh-TW: Tetra 所在的資料夾需要系統管理員權限才能變更，所以這個更新無法自動套用。
+  zh-CN: Tetra 所在的文件夹需要管理员权限才能更改，所以这个更新无法自动安装。
+  de: Der Tetra-Ordner lässt sich nur mit Administratorrechten ändern, daher wird dieses Update nicht von selbst installiert.
+  es: La carpeta de Tetra solo se puede modificar con aprobación de administrador, así que esta actualización no se instala sola.
+  pt-BR: A pasta do Tetra só pode ser alterada com aprovação de administrador, então esta atualização não é instalada sozinha.
+  ja: Tetra のフォルダーは管理者の承認がないと変更できないため、この更新は自動では適用されません。
+  ru: "Папку Tetra можно изменить только с разрешения администратора, поэтому это обновление не установится само."
+  fr: "Le dossier de Tetra ne peut être modifié qu'avec l'autorisation d'un administrateur : cette mise à jour ne s'installe donc pas d'elle-même."
+  ko: "Tetra 폴더는 관리자 승인이 있어야 변경할 수 있어 이 업데이트는 자동으로 설치되지 않습니다."
+  th: "โฟลเดอร์ของ Tetra เปลี่ยนแปลงได้เมื่อผู้ดูแลระบบอนุมัติเท่านั้น การอัปเดตนี้จึงไม่ติดตั้งเอง"
+update.admin_reinstall:
+  en: "To update automatically again, reinstall Tetra in its default folder (%LOCALAPPDATA%\\Programs\\Tetra)."
+  zh-TW: "若要恢復自動更新，請把 Tetra 重新安裝到預設資料夾（%LOCALAPPDATA%\\Programs\\Tetra）。"
+  zh-CN: "若要恢复自动更新，请将 Tetra 重新安装到默认文件夹（%LOCALAPPDATA%\\Programs\\Tetra）。"
+  de: "Um wieder automatisch zu aktualisieren, installieren Sie Tetra im Standardordner neu (%LOCALAPPDATA%\\Programs\\Tetra)."
+  es: "Para volver a actualizar automáticamente, reinstale Tetra en su carpeta predeterminada (%LOCALAPPDATA%\\Programs\\Tetra)."
+  pt-BR: "Para voltar a atualizar automaticamente, reinstale o Tetra na pasta padrão (%LOCALAPPDATA%\\Programs\\Tetra)."
+  ja: "自動更新に戻すには、Tetra を既定のフォルダー（%LOCALAPPDATA%\\Programs\\Tetra）に再インストールしてください。"
+  ru: "Чтобы снова обновляться автоматически, переустановите Tetra в папку по умолчанию (%LOCALAPPDATA%\\Programs\\Tetra)."
+  fr: "Pour retrouver les mises à jour automatiques, réinstallez Tetra dans son dossier par défaut (%LOCALAPPDATA%\\Programs\\Tetra)."
+  ko: "다시 자동으로 업데이트하려면 Tetra를 기본 폴더(%LOCALAPPDATA%\\Programs\\Tetra)에 다시 설치하세요."
+  th: "หากต้องการให้อัปเดตอัตโนมัติอีกครั้ง ให้ติดตั้ง Tetra ใหม่ในโฟลเดอร์เริ่มต้น (%LOCALAPPDATA%\\Programs\\Tetra)"
 update.found_downloading:
   en: Found %{version}, downloading in the background %{percent}%
   zh-TW: 找到 %{version}，背景下載中 %{percent}%

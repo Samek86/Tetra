@@ -7,7 +7,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use arke_core::archive::{
-    self, ExtractOptions, ExtractProgress, ExtractSummary, archive_kind, folder_name_for,
+    self, ExtractOptions, ExtractProgress, ExtractSummary, NodeId, TreeOptions, archive_kind,
+    folder_name_for,
 };
 use arke_core::archive_path::{ArchivePath, in_archive};
 use gpui::Context;
@@ -22,7 +23,7 @@ use crate::shell::OpProgress;
 pub(crate) struct ExtractJob {
     pub(crate) name: String,
     /// What is extracted, and whether into the folder it is in: asked again for its password.
-    archive: Option<(PathBuf, bool)>,
+    archive: Option<(PathBuf, bool, PathBuf)>,
     /// Compressing rather than extracting; changes the banner text.
     pub(crate) compress: bool,
     /// Progress center job. Cancelling sets its `cancel`; the progress center and banner share one
@@ -143,6 +144,198 @@ fn free_folder(parent: &Path, folder: &str) -> String {
     arke_core::path::unique_name(folder, |name| taken.contains(name))
 }
 
+/// What the name of a folder [`ask_about_taken`] works in starts with; the id of the process
+/// that made it and a number follow.
+const BENCH_PREFIX: &str = ".tetra-extract-";
+
+/// Id of the process that made a working folder called `name`, if it is one.
+fn bench_owner(name: &str) -> Option<u32> {
+    let (pid, n) = name.strip_prefix(BENCH_PREFIX)?.split_once('-')?;
+    n.parse::<u64>().ok()?;
+    pid.parse().ok()
+}
+
+/// Deletes the working folders in `parent` that a Tetra which ended mid-job (killed, crashed, a
+/// power cut) left there, with what it had taken out. Those of Tetras still running are theirs.
+/// Read only when names are to be asked about there: no listing pays for it.
+fn remove_left_benches(parent: &Path, own: u32) {
+    let Ok(entries) = std::fs::read_dir(parent) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(pid) = name.to_str().and_then(bench_owner) else {
+            continue;
+        };
+        let is_folder = entry.file_type().is_ok_and(|t| t.is_dir());
+        if is_folder && pid != own && !crate::platform::sys::process_running(pid) {
+            match std::fs::remove_dir_all(entry.path()) {
+                Ok(()) => log::info!(
+                    "removed {}, left by a Tetra that ended",
+                    entry.path().display()
+                ),
+                Err(e) => log::info!("{} is not removed: {e}", entry.path().display()),
+            }
+        }
+    }
+}
+
+/// A folder of Tetra's own in `parent`, deleted with what is left in it when dropped.
+struct Bench(PathBuf);
+
+impl Bench {
+    fn inside(parent: &Path) -> Result<Self, archive::ArchiveError> {
+        let id = std::process::id();
+        remove_left_benches(parent, id);
+        let mut n = 0_u64;
+        loop {
+            let folder = parent.join(format!("{BENCH_PREFIX}{id}-{n}"));
+            match std::fs::create_dir(&folder) {
+                Ok(()) => return Ok(Self(folder)),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => n += 1,
+                Err(source) => {
+                    return Err(archive::ArchiveError::Write {
+                        path: folder,
+                        source,
+                    });
+                }
+            }
+        }
+    }
+}
+
+impl Drop for Bench {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// The files `taken` left alone because something by their name was in `parent` already are
+/// asked about as a copy's are (#1818): Keep both, Replace or Skip. They are taken out again
+/// into a folder of Tetra's own in `parent`, each at its place in it, and moved in from there
+/// as any move is; what is skipped goes with that folder. Only those files are read again.
+/// Background thread.
+#[expect(clippy::too_many_arguments, reason = "what the extraction thread has")]
+fn ask_about_taken(
+    archive_path: &Path,
+    kind: archive::ArchiveKind,
+    parent: &Path,
+    taken: &[PathBuf],
+    env: &crate::explorer::ops::JobEnv,
+    summary: &mut ExtractSummary,
+    shell: &dyn crate::shell::Shell,
+    ops: &Arc<OpProgress>,
+    password: Option<&str>,
+) -> Result<(), archive::ArchiveError> {
+    let decode = |bytes: &[u8]| shell.decode_ansi(bytes);
+    let local_time = |t: std::time::SystemTime| shell.local_parts(t);
+    let tree = archive::read_tree(
+        archive_path,
+        kind,
+        &TreeOptions {
+            cancel: &ops.cancel,
+            progress: &|_| {},
+            partial: &|_| {},
+            partial_every: Duration::MAX,
+            decode_legacy: &decode,
+            local_time: &local_time,
+            password,
+        },
+    )?;
+    let bench = Bench::inside(parent)?;
+    // A name Windows doesn't allow was changed as it came out: that one stays left alone.
+    let items: Vec<(NodeId, PathBuf)> = taken
+        .iter()
+        .filter_map(|path| {
+            let rel = path.strip_prefix(parent).ok()?;
+            let names: Vec<String> = rel
+                .components()
+                .map(|part| part.as_os_str().to_string_lossy().into_owned())
+                .collect();
+            Some((tree.find(&names.join("/"))?, bench.0.join(rel)))
+        })
+        .collect();
+    let unknown = taken.len() - items.len();
+    if items.is_empty() {
+        return Ok(());
+    }
+    let again = archive::extract_to(
+        archive_path,
+        &tree,
+        &items,
+        &|_| {},
+        &ExtractOptions {
+            cancel: &ops.cancel,
+            progress: &|_| {},
+            decode_legacy: &decode,
+            local_time: &local_time,
+            password,
+            workers: 1,
+            taken: None,
+        },
+    )?;
+    if again.cancelled {
+        summary.cancelled = true;
+        return Ok(());
+    }
+    // The move reports its own progress.
+    ops.work_done.store(0, Ordering::Relaxed);
+    ops.work_total.store(0, Ordering::Relaxed);
+    ops.work_in_bytes.store(false, Ordering::Relaxed);
+    let count = ops.done.swap(0, Ordering::Relaxed);
+    let sources: Vec<PathBuf> = std::fs::read_dir(&bench.0)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .collect();
+    let op = crate::shell::FileOp::Move {
+        sources,
+        dest: parent.to_path_buf(),
+    };
+    let moved = crate::platform::sys::run_on_file_op_thread(|| env.move_in(&op, ops))
+        .unwrap_or_else(|e| Err(e.into()));
+    ops.done.store(count, Ordering::Relaxed);
+    let left = files_in(&bench.0);
+    summary.files += (items.len().saturating_sub(left)) as u64;
+    summary.skipped_existing = (unknown + left) as u64;
+    moved.map(drop).map_err(|e| archive::ArchiveError::Write {
+        path: parent.to_path_buf(),
+        source: std::io::Error::other(e.to_string()),
+    })
+}
+
+/// How many files are in `folder` and the folders in it. Background thread.
+fn files_in(folder: &Path) -> usize {
+    let mut count = 0;
+    let mut folders = vec![folder.to_path_buf()];
+    while let Some(dir) = folders.pop() {
+        for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            match entry.file_type() {
+                Ok(kind) if kind.is_dir() => folders.push(entry.path()),
+                Ok(_) => count += 1,
+                Err(_) => {}
+            }
+        }
+    }
+    count
+}
+
+#[cfg(test)]
+mod bench_tests {
+    use super::bench_owner;
+
+    #[test]
+    fn a_bench_is_known_by_its_name() {
+        assert_eq!(bench_owner(".tetra-extract-8032-0"), Some(8032));
+        assert_eq!(bench_owner(".tetra-extract-8032-17"), Some(8032));
+        assert_eq!(bench_owner(".tetra-extract-notes"), None);
+        assert_eq!(bench_owner(".tetra-extract-8032"), None);
+        assert_eq!(bench_owner(".tetra-extract-x-0"), None);
+        assert_eq!(bench_owner("tetra-extract-8032-0"), None);
+    }
+}
+
 impl Explorer {
     /// The archive the pane is in, to extract it whole. `None` outside of one, in a search, and in
     /// an archive in another, which is no file to extract.
@@ -157,7 +350,7 @@ impl Explorer {
     /// "Extract" in an archive: all of it into a new folder beside the archive.
     pub(in crate::explorer) fn extract_all(&mut self, cx: &mut Context<Self>) {
         if let Some(archive) = self.archive_to_extract() {
-            self.extract_archive(archive, false, None, cx);
+            self.extract_archive(archive, false, None, None, cx);
         }
     }
 
@@ -169,6 +362,9 @@ impl Explorer {
         &mut self,
         archive_path: PathBuf,
         here: bool,
+        // Where it extracts into, fixed when a password was asked for; `None` reads the
+        // folder shown now.
+        fixed_parent: Option<PathBuf>,
         password: Option<String>,
         cx: &mut Context<Self>,
     ) {
@@ -186,7 +382,10 @@ impl Explorer {
         };
         let inside = in_archive(&model.path);
         let beside = archive_path.parent().filter(|_| inside);
-        let parent = beside.unwrap_or(&model.path).to_path_buf();
+        let parent = fixed_parent.unwrap_or_else(|| beside.unwrap_or(&model.path).to_path_buf());
+        // The destination folder isn't the one listed (in the archive, or the pane moved on
+        // while a password was typed): its names are read on the thread instead.
+        let unlisted = parent != model.path;
         // Extracting into a new folder picks a unique name, among the items listed and the folders
         // the jobs before it will make. On a collision existing files still aren't overwritten.
         let (dest, folder) = if here {
@@ -200,10 +399,12 @@ impl Explorer {
         let (job, ops) =
             crate::op_center::OpCenter::begin(cx, "op.extract", Some((name.clone(), 1)));
         let claim = folder.as_ref().map(|f| (parent.clone(), f.to_lowercase()));
+        // Names taken in the folder itself are asked about (#1818).
+        let into_here = here.then(|| self.job_env(false, cx));
         self.queue_archive_job(
             ExtractJob {
                 name,
-                archive: Some((archive_path.clone(), here)),
+                archive: Some((archive_path.clone(), here, parent.clone())),
                 compress: false,
                 job,
                 ops,
@@ -216,7 +417,7 @@ impl Explorer {
                 let local_time = |t: std::time::SystemTime| shell.local_parts(t);
                 // What is beside the archive wasn't listed: the name is picked now.
                 let (dest, folder) = match folder {
-                    Some(folder) if inside => {
+                    Some(folder) if unlisted => {
                         let folder = free_folder(&parent, &folder);
                         (parent.join(&folder), Some(folder))
                     }
@@ -225,7 +426,9 @@ impl Explorer {
                 let made = folder
                     .as_ref()
                     .and_then(|_| extract_undo::new_folder(&dest));
-                let result = archive::extract(
+                let taken_names: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+                let told = |path: &Path| taken_names.lock().push(path.to_path_buf());
+                let mut result = archive::extract(
                     &archive_path,
                     &dest,
                     kind,
@@ -236,8 +439,29 @@ impl Explorer {
                         local_time: &local_time,
                         password: password.as_deref(),
                         workers: archive_workers(shell, &archive_path, &parent),
+                        taken: into_here
+                            .is_some()
+                            .then_some(&told as &(dyn Fn(&Path) + Sync)),
                     },
                 );
+                if let (Some(env), Ok(summary)) = (into_here.as_ref(), result.as_mut()) {
+                    let taken_names = taken_names.into_inner();
+                    if !taken_names.is_empty() && !summary.cancelled {
+                        if let Err(e) = ask_about_taken(
+                            &archive_path,
+                            kind,
+                            &parent,
+                            &taken_names,
+                            env,
+                            summary,
+                            shell,
+                            ops,
+                            password.as_deref(),
+                        ) {
+                            result = Err(e);
+                        }
+                    }
+                }
                 drop(password);
                 // An archive that is one folder doesn't get a second one around it (#450): its
                 // contents go straight into the new folder. Several items stay as they are.
@@ -368,7 +592,7 @@ impl Explorer {
         &mut self,
         job: ExtractJob,
         thread: &'static str,
-        work: impl FnOnce(&dyn crate::shell::Shell, &ArchiveProgress<'_>, &OpProgress) -> AppEvent
+        work: impl FnOnce(&dyn crate::shell::Shell, &ArchiveProgress<'_>, &Arc<OpProgress>) -> AppEvent
         + Send
         + 'static,
         cx: &mut Context<Self>,
@@ -408,7 +632,7 @@ impl Explorer {
                     });
                 }
             };
-            let done = work(shell.as_ref(), &progress, ops.as_ref());
+            let done = work(shell.as_ref(), &progress, &ops);
             crate::finish_first::deliver(&tx, done);
         });
         cx.notify();
@@ -539,7 +763,7 @@ impl Explorer {
         // failing. The try that stopped to ask isn't a job in the operation center.
         if let (Err(e), Some(job)) = (&result, &job)
             && needs_password(e)
-            && let Some((archive, here)) = job.archive.clone()
+            && let Some((archive, here, parent)) = job.archive.clone()
         {
             crate::op_center::OpCenter::forget(cx, job.job);
             let wrong = matches!(e, archive::ArchiveError::WrongPassword);
@@ -548,6 +772,7 @@ impl Explorer {
                     archive,
                     here,
                     wrong,
+                    parent,
                 },
             ));
             cx.notify();
@@ -555,7 +780,7 @@ impl Explorer {
         }
         let archive = job
             .as_ref()
-            .and_then(|j| j.archive.as_ref().map(|(path, _)| path.clone()));
+            .and_then(|j| j.archive.as_ref().map(|(path, _, _)| path.clone()));
         let name = match job {
             Some(job) => {
                 // The count the job ends with, not the last progress tick the writer got to.

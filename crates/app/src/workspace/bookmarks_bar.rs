@@ -2051,9 +2051,10 @@ pub(super) fn bookmark_drop(
     )
     .key(key.into())
     .on_add(move |added, _, cx| {
-        let Added::Favorites { folders, .. } = added else {
+        let Added::Favorites { items, .. } = added else {
             return;
         };
+        let folders: Vec<PathBuf> = items.into_iter().map(|(path, _)| path).collect();
         let at = match &at {
             DropAt::User { parent, at } => (parent.clone(), *at),
             DropAt::Quick => {
@@ -2117,9 +2118,10 @@ fn bookmark_node_drop(
         .edges(edges)
         .key(key.into())
         .on_add(move |added, _, cx| {
-            let Added::Favorites { folders, at } = added else {
+            let Added::Favorites { items, at } = added else {
                 return;
             };
+            let folders: Vec<PathBuf> = items.into_iter().map(|(path, _)| path).collect();
             let at = match at {
                 Insert::Before => index,
                 Insert::After | Insert::Here => index + 1,

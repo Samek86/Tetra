@@ -39,6 +39,9 @@ pub(crate) fn follow_drive_removals(cx: &mut App, services: &Services) {
                     drives_changed(cx);
                     drive_check::noticed(&shell, cx);
                 }),
+                platform::DriveEvent::MayHaveChanged => {
+                    cx.update(|cx| drive_check::check(&shell, cx));
+                }
                 platform::DriveEvent::Dismounted => {
                     cx.update(|cx| drive_check::dismounted(&shell, cx));
                 }
@@ -474,6 +477,7 @@ pub(crate) fn start_type_names(cx: &mut App) {
     let (tx, rx) = flume::bounded::<()>(1);
     let notify = tx.clone();
     let notify_handlers = tx.clone();
+    let notify_drops = tx.clone();
     arke_core::format::set_windows_language(platform::sys::system_display_locale());
     arke_core::format::start_type_names(platform::sys::registered_type_name, move || {
         let _ = tx.try_send(());
@@ -483,6 +487,9 @@ pub(crate) fn start_type_names(cx: &mut App) {
     });
     media::start_handler_probe(platform::sys::has_thumbnail_handler, move || {
         let _ = notify_handlers.try_send(());
+    });
+    crate::type_facts::TAKES_FILES.start(platform::sys::runs_with_dropped_files, move || {
+        let _ = notify_drops.try_send(());
     });
     cx.spawn(async move |cx| {
         while rx.recv_async().await.is_ok() {

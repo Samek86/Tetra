@@ -362,6 +362,10 @@ fn split_input(base: &Path, text: &str) -> Option<(PathBuf, String)> {
     match text.rfind('\\') {
         Some(i) => {
             let dir = arke_core::path::resolve_input(base, &text[..=i])?;
+            // Only the start of an address so far (`https://`, `mtp://`): it names nothing to list.
+            if arke_core::remote::names_no_target(&text[..=i]) {
+                return None;
+            }
             Some((dir, text[i + 1..].to_owned()))
         }
         None => Some((base.to_path_buf(), text)),
@@ -567,13 +571,16 @@ impl Explorer {
             let PlaceKind::Drive { remote, space } = place.kind else {
                 continue;
             };
-            let detail = space.filter(|&(_, total)| total > 0).map(|(free, total)| {
-                t!(
-                    "home.space",
-                    free = arke_core::format::format_size(free),
-                    total = arke_core::format::format_size(total)
+            let detail = crate::drive_looks::state_text(&place.path).or_else(|| {
+                let (free, total) = space.filter(|&(_, total)| total > 0)?;
+                Some(
+                    t!(
+                        "home.space",
+                        free = arke_core::format::format_size(free),
+                        total = arke_core::format::format_size(total)
+                    )
+                    .into_owned(),
                 )
-                .into_owned()
             });
             items.push(PopupItem {
                 icon: Some(if remote { Icon::NetDrive } else { Icon::Drive }),
@@ -2182,6 +2189,10 @@ mod tests {
             Some((PathBuf::from(r"C:\home"), "docs".to_owned()))
         );
         assert_eq!(split_input(base, "  "), None);
+        // An address that names no server yet has nothing to list.
+        for start in ["https://", "mtp://", "sftp:///"] {
+            assert_eq!(split_input(base, start), None, "{start}");
+        }
     }
 
     #[test]

@@ -141,7 +141,13 @@ impl Explorer {
                 // Several selected: each in turn, in the order of the selection (#407).
                 for (path, dir) in &targets {
                     if !dir && is_archive(path) {
-                        self.extract_archive(path.clone(), command == C::ExtractHere, None, cx);
+                        self.extract_archive(
+                            path.clone(),
+                            command == C::ExtractHere,
+                            None,
+                            None,
+                            cx,
+                        );
                     }
                 }
             }
@@ -151,7 +157,9 @@ impl Explorer {
             C::CopyText => {
                 self.preview.read(cx).copy_text();
             }
-            C::SelectAllText => self.preview.update(cx, PreviewPane::select_all_text),
+            C::SelectAllText => {
+                self.preview.update(cx, PreviewPane::select_all_text);
+            }
             // From a folder's menu: into that folder; from the background's: into this one.
             C::Paste => match targets.first() {
                 Some((folder, true)) => self.paste_into(folder.clone(), cx),

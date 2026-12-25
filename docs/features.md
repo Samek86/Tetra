@@ -12,14 +12,18 @@ used. Feedback in [issues](https://github.com/Samek86/Tetra/issues) is welcome.
   folders can expand in place, and you can sort by several columns, reorder columns and show link
   targets or picture dimensions. Items can be grouped, and a click on a group's header collapses it.
 - The Photos view (Ctrl+Shift+9) lays pictures out in close columns at their own shapes, none
-  cropped, with the month on top and the years along the scrollbar.
+  cropped, with the month on top and the years along the scrollbar. A program's or a shortcut's
+  icon fills its tile as a picture does, unless Windows has it only small.
 - Each folder remembers its view and sort.
+- The Recycle Bin says how many of its items it couldn't read, when there are any.
 - Tabs you can pin, name or save as workspaces, in the sidebar, on top or in the title bar. A tab
   shows its folder's custom icon, as the favorites in the sidebar do. Desktop, Downloads and the other user folders
   keep their names and icons in the list, path bar and tabs wherever they were moved to.
   Middle-click or Ctrl+click a folder in the sidebar, on Home or in the address bar to open it in a
   new tab (Ctrl+double-click in the file list); Ctrl+middle-click opens it and switches to it.
   The menu of several selected folders opens each in a tab or a window of its own, up to 8.
+  Ctrl+Shift+T reopens a closed tab with its Back and Forward history, each pane of a split tab
+  with its own, and a tab moved to another window keeps its history too.
 - Split a tab into two panes with one shared preview, synchronized browsing and folder compare. Each
   pane has its own row with Up, its path and its view buttons, so each side keeps its own filter.
   Home opened in one side takes only that side. Two tabs dragged together into a split come apart
@@ -27,8 +31,9 @@ used. Feedback in [issues](https://github.com/Samek86/Tetra/issues) is welcome.
 - Drag a tab out to give it a window of its own, or drop files on a tab to copy or move them into
   its folder.
 - Favorites at the top of the sidebar and on Home, as tiles and a list, or all as a list ("Show
-  all as list" on the Favorites heading): add a folder or a tab from its menu, or drag it there,
-  and a file from its menu (a row of the list that opens it).
+  all as list" on the Favorites heading): add a folder or a tab from its menu, or drag it there. A
+  file is added from its menu, a program or a shortcut by dragging it too: a row of the list that
+  opens it.
   Drag them to reorder or out to remove them, and rename them without renaming the folder.
   Folders pinned to Quick Access in File Explorer show up in the list too. Their menus (and the
   drives' and places') open a folder in a tab, a window or a split pane, and
@@ -55,6 +60,7 @@ used. Feedback in [issues](https://github.com/Samek86/Tetra/issues) is welcome.
 - The › before the drive in the path bar jumps to Home, Documents, any drive or a network share you
   opened; the ⌄ at its end lists the folders you visited last.
 - Swipe with two fingers on a touchpad to go back and forward, pinch to size the icons.
+- "New folder" stays in the toolbar while items are selected.
 
 ## Arrange the window
 
@@ -66,7 +72,8 @@ used. Feedback in [issues](https://github.com/Samek86/Tetra/issues) is welcome.
   collapse with a click on their heading, and the folder tree follows the folder you're in (also when it is a favorite, which stays the marked row, or on a mapped drive under Network).
 - Light, dark and dark gray themes, accent colors, and a background tint or image.
 - Interface scale from 80% to 150%, on top of Windows' own scale.
-- A command palette (Ctrl+Shift+P) for every command, and shortcuts you can change.
+- A command palette (Ctrl+Shift+P) for every command, and shortcuts you can change: as many keys for
+  a command as you like. "Invert selection" is one of them, without a key until you give it one.
 
 ## Preview
 
@@ -75,7 +82,8 @@ used. Feedback in [issues](https://github.com/Samek86/Tetra/issues) is welcome.
   folders. Quick Look also plays videos and audio files.
 - Camera raw files (CR2, CR3, NEF, ARW, DNG, RAF, ORF, RW2 and more) show the preview they carry,
   with the camera and exposure, without any raw codec installed.
-- Text in a preview can be selected and copied, including PDF, which can also be searched.
+- Text in a preview can be selected and copied, including PDF, which can also be searched. In
+  Quick Look the Select all key takes all of the text shown.
 - Videos show a frame, PDFs their first page and EPUB books their cover as their thumbnail.
 - Quick Look zooms text, documents and PDF pages (Ctrl+wheel), and Space can go to another preview
   program, such as QuickLook, instead.
@@ -88,6 +96,8 @@ used. Feedback in [issues](https://github.com/Samek86/Tetra/issues) is welcome.
 - Search inside files, including PDF and Office documents, in a folder and its subfolders.
 - A search of a folder's subfolders goes through every item below it however many there are, and
   lets go of the memory it used as soon as you leave the search.
+- Results can be renamed in place, several at once too. A renamed one stays listed until you search
+  for something else, also when its new name no longer matches.
 - Files and folders you open often come first in whole-computer results.
 
 ## Files
@@ -133,6 +143,12 @@ used. Feedback in [issues](https://github.com/Samek86/Tetra/issues) is welcome.
   make folders on them, as far as each device allows. What a device can't do (an iPhone or camera
   that is read-only, a locked card) isn't offered, and a copy that doesn't fit is refused before it
   starts. A file cut off partway is removed from the device, or named when it can't be.
+- A network drive Windows remembers but hasn't connected (after a restart, or away from its network)
+  is listed as File Explorer lists it, in the sidebar, on Home and in the path bar's list: with a
+  cross on its icon and the words "Not connected", which screen readers read out. Opening or
+  expanding it connects it, and says why when that fails. Listing asks no server, only Windows'
+  own record, and follows when File Explorer, a VPN or another program connects, disconnects or
+  removes a drive. Disconnect in its menu removes it for good, also while it isn't connected.
 - A drive Windows can't read (an unformatted or damaged stick) is listed like File Explorer lists
   it; opening it says why, with Try again and Format (Windows' own dialog). A card reader with no
   card in it stays hidden, as File Explorer hides empty drives by default.
@@ -167,9 +183,13 @@ used. Feedback in [issues](https://github.com/Samek86/Tetra/issues) is welcome.
   title bar and Shift+right-click on the taskbar button; Arke shows it.
 - A context menu of its own, with the full Windows menu under "More options" or, if you like, in the
   main menu. Windows commands you pin (Git Bash, Windows Terminal, VS Code, 7-Zip, NanaZip...) show as
-  soon as the menu opens, and Shift+right-click adds the extended ones, as in File Explorer.
+  soon as the menu opens, and Shift+right-click adds the extended ones, as in File Explorer. Where two programs name a command alike, pinning one
+  leaves the other in the menu. While a menu is open the keyboard is its own, as in
+  Windows: shortcuts such as F2, Delete or Ctrl+V do nothing until it closes.
 - Optionally (experimental) open folders in Tetra instead of File Explorer (folders and drives opened
   from other apps included). File
+  A picture opened in Photos or Windows Photo Viewer, with a double-click or from "Open with", steps
+  through its folder in Tetra's sort order, as from File Explorer.
   Explorer you start yourself (Win+E, the taskbar, Start) stays File Explorer unless you also turn on
   "Win+E and the File Explorer icon open Tetra too". See
   [what it changes](system-changes.md#open-folders-in-arke).
@@ -178,7 +198,9 @@ used. Feedback in [issues](https://github.com/Samek86/Tetra/issues) is welcome.
   ([integration](integration.md)).
 - Updates download quietly in the background and install the next time Tetra restarts, never while
   files are being copied and never over a metered connection. One that can't be installed leaves the
-  version you have in place, also when a security program takes the new version away.
+  version you have in place, also when a security program takes the new version away. When Tetra's
+  folder can only be changed with administrator approval, the update waits for "Update as
+  administrator".
 - Quiet when idle: nothing on screen changing means nothing redrawn, minimized included. Folder sizes,
   indexing and the search service run at low priority in Windows' efficiency mode, and with only the
   tray icon left Tetra frees its caches. When Windows runs short of memory, Tetra drops the

@@ -61,7 +61,6 @@ fn drag_row_to(
     move_to(cx, at);
     release_at(cx, at, Modifiers::none());
 }
-
 /// The left side is the tab column. Favorite tiles are not drawn there.
 #[gpui::test]
 fn favorites_live_on_the_bookmarks_bar(cx: &mut TestAppContext) {

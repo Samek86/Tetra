@@ -98,10 +98,22 @@ sidebar.new_tab:
   es: Nueva pestaña
   pt-BR: Nova guia
   ja: 新しいタブ
-  ru: Новая вкладка
-  fr: Nouvel onglet
-  ko: 새 탭
-  th: แท็บใหม่
+  ru: "Новая вкладка"
+  fr: "Nouvel onglet"
+  ko: "새 탭"
+  th: "แท็บใหม่"
+sidebar.new_tab_go_to:
+  en: "New tab: go to folder"
+  zh-TW: 新分頁：前往資料夾
+  zh-CN: 新建标签页：前往文件夹
+  de: "Neue Registerkarte: zu Ordner wechseln"
+  es: "Nueva pestaña: ir a la carpeta"
+  pt-BR: "Nova guia: ir para a pasta"
+  ja: 新しいタブ：フォルダーへ移動
+  ru: "Новая вкладка: перейти к папке"
+  fr: "Nouvel onglet : aller au dossier"
+  ko: "새 탭: 폴더로 이동"
+  th: "แท็บใหม่: ไปที่โฟลเดอร์"
 sidebar.tile_tooltip:
   en: '%{path} (middle-click opens a new tab)'
   zh-TW: '%{path}（中鍵在新分頁開啟）'
@@ -999,6 +1011,18 @@ sidebar.disconnect_drive:
   fr: Déconnecter le lecteur réseau
   ko: 네트워크 드라이브 연결 끊기
   th: ยกเลิกการเชื่อมต่อไดรฟ์เครือข่าย
+sidebar.drive_unconnected:
+  en: Not connected
+  zh-TW: "未連線"
+  zh-CN: 未连接
+  de: Nicht verbunden
+  es: Sin conectar
+  pt-BR: Não conectada
+  ja: 未接続
+  ru: "Не подключён"
+  fr: "Non connecté"
+  ko: "연결되지 않음"
+  th: "ไม่ได้เชื่อมต่อ"
 sidebar.require_secure:
   en: Require a secure connection
   zh-TW: 改回只用加密連線
@@ -3033,10 +3057,22 @@ cmd.rename:
   es: Cambiar nombre
   pt-BR: Renomear
   ja: 名前の変更
-  ru: Переименовать
-  fr: Renommer
-  ko: 이름 바꾸기
-  th: เปลี่ยนชื่อ
+  ru: "Переименовать"
+  fr: "Renommer"
+  ko: "이름 바꾸기"
+  th: "เปลี่ยนชื่อ"
+cmd.properties:
+  en: Properties
+  zh-TW: 內容
+  zh-CN: 属性
+  de: Eigenschaften
+  es: Propiedades
+  pt-BR: Propriedades
+  ja: プロパティ
+  ru: "Свойства"
+  fr: "Propriétés"
+  ko: "속성"
+  th: "คุณสมบัติ"
 cmd.new_folder:
   en: New folder
   zh-TW: 新增資料夾
@@ -4229,15 +4265,3 @@ toolbar.new_file:
   fr: Nouveau fichier
   ko: 새 파일
   th: ไฟล์ใหม่
-cmd.properties:
-  en: Properties
-  zh-TW: 內容
-  zh-CN: 属性
-  de: Eigenschaften
-  es: Propiedades
-  pt-BR: Propriedades
-  ja: プロパティ
-  ru: Свойства
-  fr: Propriétés
-  ko: 속성
-  th: คุณสมบัติ

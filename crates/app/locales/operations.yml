@@ -3272,6 +3272,30 @@ recycle.listing_other:
   fr: Chargement… %{count} éléments pour l'instant
   ko: 로드하는 중… 지금까지 항목 %{count}개
   th: กำลังโหลด… ได้ %{count} รายการแล้ว
+recycle.unreadable_one:
+  en: "1 item couldn't be read"
+  zh-TW: "%{count} 個項目無法讀取"
+  zh-CN: "%{count} 个项目无法读取"
+  de: 1 Element konnte nicht gelesen werden
+  es: No se pudo leer 1 elemento
+  pt-BR: Não foi possível ler 1 item
+  ja: "%{count} 個の項目を読み取れませんでした"
+  ru: "Не удалось прочитать 1 элемент"
+  fr: "1 élément n'a pas pu être lu"
+  ko: "항목 1개를 읽을 수 없음"
+  th: "อ่านไม่ได้ 1 รายการ"
+recycle.unreadable_other:
+  en: "%{count} items couldn't be read"
+  zh-TW: "%{count} 個項目無法讀取"
+  zh-CN: "%{count} 个项目无法读取"
+  de: "%{count} Elemente konnten nicht gelesen werden"
+  es: "No se pudieron leer %{count} elementos"
+  pt-BR: "Não foi possível ler %{count} itens"
+  ja: "%{count} 個の項目を読み取れませんでした"
+  ru: "Не удалось прочитать элементов: %{count}"
+  fr: "%{count} éléments n'ont pas pu être lus"
+  ko: "항목 %{count}개를 읽을 수 없음"
+  th: "อ่านไม่ได้ %{count} รายการ"
 recycle.selected:
   en: '%{count} selected, %{size}'
   zh-TW: 已選取 %{count} 個，共 %{size}

@@ -89,6 +89,7 @@ mod tags_column;
 pub(crate) use refresh_flash::TINT as REFRESH_TINT;
 pub(crate) mod scope;
 mod search;
+mod search_rename;
 pub(crate) mod search_select;
 mod search_tokens;
 mod selection;

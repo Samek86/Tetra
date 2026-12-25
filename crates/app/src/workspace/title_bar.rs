@@ -497,17 +497,15 @@ impl Workspace {
 
     /// "+" right after the last tab: a new tab, as Ctrl+T.
     fn title_new_tab(cx: &mut Context<Self>) -> AnyElement {
-        crate::components::IconButton::new("strip-new-tab", Icon::Plus, t!("sidebar.new_tab"))
+        let (name, command) = super::palette_overlay::new_tab_button_hint(cx);
+        let tip = crate::commands::with_key(&name, command, cx);
+        crate::components::IconButton::new("strip-new-tab", Icon::Plus, name)
             .into_div()
             .when_some(
-                crate::commands::key_now("go_to_folder", cx),
+                crate::commands::key_now(command, cx),
                 gpui::StatefulInteractiveElement::aria_keyshortcuts,
             )
-            .tooltip_below(crate::commands::with_key(
-                t!("sidebar.new_tab"),
-                "go_to_folder",
-                cx,
-            ))
+            .tooltip_below(tip)
             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                 this.open_palette(&OpenPalette, window, cx);
             }))
@@ -541,10 +539,8 @@ impl Workspace {
             .map(|(ix, row)| (row.full_title(), SidebarAction::SwitchToTab(ix)))
             .collect();
         if !fold.new_tab {
-            items.push((
-                t!("sidebar.new_tab").into_owned().into(),
-                SidebarAction::NewTab,
-            ));
+            let name = super::palette_overlay::new_tab_button_hint(cx).0;
+            items.push((name, SidebarAction::NewTab));
         }
         items
     }

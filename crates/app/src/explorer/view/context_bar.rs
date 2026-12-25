@@ -206,16 +206,37 @@ impl Explorer {
     /// while the folder before it is still listed (its password may be asked for meanwhile). A
     /// device takes only what it said it takes there (#737).
     pub(crate) fn folder_buttons(&self) -> (bool, bool) {
-        let here = self.current_path();
-        let loaded = self.model.is_some() && !lists_shares(here) && !self.search.mode;
+        (
+            self.lists_a_folder()
+                && self.can_paste_here()
+                && self.device_allows_here().is_none_or(|allows| allows.create),
+            self.can_new_folder(),
+        )
+    }
+
+    /// A folder's own items are listed: not a server's share list, and not searched.
+    fn lists_a_folder(&self) -> bool {
+        self.model.is_some() && !lists_shares(self.current_path()) && !self.search.mode
+    }
+
+    /// Whether "New folder" is drawn, with or without a selection (#2385). Apart from paste, so
+    /// the selection's row doesn't ask the clipboard.
+    fn can_new_folder(&self) -> bool {
+        let takes = self.device_allows_here().is_none_or(|allows| allows.create);
         let fixed = self
             .display_path()
             .is_some_and(|opening| self.fixed_archive(opening).is_some());
-        let takes = self.device_allows_here().is_none_or(|allows| allows.create);
-        (
-            loaded && self.can_paste_here() && takes,
-            loaded && !fixed && takes,
-        )
+        self.lists_a_folder() && !fixed && takes
+    }
+
+    /// With a selection, "New folder" is the first of the pane row's buttons to move into "⋯",
+    /// whose menu (the selection's) has to offer it then.
+    pub(in crate::explorer) fn new_folder_folded(
+        &self,
+        row: &super::super::fold::RowLayout,
+    ) -> bool {
+        row.selection.is_some_and(|selection| selection.hidden > 0)
+            && self.selection_order().first() == Some(&Act::NewFolder)
     }
 
     /// The folder listed is in an archive that can't be changed.
@@ -255,12 +276,21 @@ impl Explorer {
     fn selection_acts(&self) -> impl Iterator<Item = Act> + use<> {
         let fixed = self.in_fixed_archive();
         let allows = self.device_allows_here();
+        let can_new = self.can_new_folder();
         hide_order(self.peer_target().is_some(), self.selection.len())
             .iter()
             .copied()
+            .filter(move |act| *act != Act::NewFolder || can_new)
             .filter(move |act| {
                 (!fixed || !act.changes()) && allows.is_none_or(|allows| act.allowed_by(allows))
             })
+    }
+
+    /// [`Self::selection_acts`] without the ones the user hid.
+    fn selection_order(&self) -> Vec<Act> {
+        self.selection_acts()
+            .filter(|act| self.display.bar.shows(act.item()))
+            .collect()
     }
 
     /// Whether Paste has something for this folder: files, or a picture or text to make a file of
@@ -331,7 +361,9 @@ impl Explorer {
         let model = self.model.as_ref()?;
         let view = self.view()?;
         let entry = view.get(ix)?;
-        (!entry.is_dir_like() && super::super::dnd::runs_dropped_files(&entry.name))
+        let takes_files = super::super::dnd::runs_dropped_files(&entry.name)
+            || crate::type_facts::TAKES_FILES.of(entry.extension());
+        (!entry.is_dir_like() && takes_files)
             .then(|| DropPlace::program(model.path.join(&*entry.name), Self::drop_tab(cx)))
     }
 
@@ -414,9 +446,10 @@ impl Explorer {
     }
 }
 
-/// The selection's buttons, as [`hide_order`] lists them.
+/// The selection row's buttons, as [`hide_order`] lists them.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Act {
+    NewFolder,
     Open,
     Rename,
     Cut,
@@ -427,18 +460,10 @@ enum Act {
 }
 
 impl Act {
-    /// A device that allows `allows` where the items are lets it be done (#737).
-    const fn allowed_by(self, allows: Access) -> bool {
-        match self {
-            Self::Rename => allows.rename,
-            Self::Cut | Self::MoveToPeer | Self::Delete => allows.delete,
-            Self::Open | Self::Copy | Self::CopyToPeer => true,
-        }
-    }
-
     /// The item it is in the user's arrangement (`layout.rs`): Copy to and Move to are one.
     const fn item(self) -> Item {
         match self {
+            Self::NewFolder => Item::NewFolder,
             Self::Open => Item::Open,
             Self::Rename => Item::Rename,
             Self::Cut => Item::Cut,
@@ -451,21 +476,44 @@ impl Act {
     /// It changes the folder the items are in.
     const fn changes(self) -> bool {
         match self {
-            Self::Rename | Self::Cut | Self::MoveToPeer | Self::Delete => true,
+            Self::NewFolder | Self::Rename | Self::Cut | Self::MoveToPeer | Self::Delete => true,
             Self::Open | Self::Copy | Self::CopyToPeer => false,
+        }
+    }
+
+    /// A device that allows `allows` where the items are lets it be done (#737).
+    const fn allowed_by(self, allows: Access) -> bool {
+        match self {
+            Self::NewFolder => allows.create,
+            Self::Rename => allows.rename,
+            Self::Cut | Self::MoveToPeer | Self::Delete => allows.delete,
+            Self::Open | Self::Copy | Self::CopyToPeer => true,
         }
     }
 }
 
-/// The selection's buttons in the order they move into "⋯" as the pane row narrows (#528), the
-/// least used first: Open (Enter and a double click do it), Rename (F2), Cut, Copy, and Delete
-/// last. In split view Copy to/Move to the other side take the place of Open, Cut, Copy and
-/// Rename; Move to goes before Copy to, as Cut goes before Copy.
+/// The selection row's buttons in the order they move into "⋯" as the pane row narrows (#528):
+/// New folder before any of the selection's (#2385), then the least used first: Open (Enter and a
+/// double click do it), Rename (F2), Cut, Copy, and Delete last. In split view Copy to/Move to
+/// the other side take the place of Open, Cut, Copy and Rename; Move to goes before Copy to, as
+/// Cut goes before Copy.
 const fn hide_order(peer: bool, count: usize) -> &'static [Act] {
     match (peer, count) {
-        (true, _) => &[Act::MoveToPeer, Act::CopyToPeer, Act::Delete],
-        (false, 1) => &[Act::Open, Act::Rename, Act::Cut, Act::Copy, Act::Delete],
-        (false, _) => &[Act::Open, Act::Cut, Act::Copy, Act::Delete],
+        (true, _) => &[
+            Act::NewFolder,
+            Act::MoveToPeer,
+            Act::CopyToPeer,
+            Act::Delete,
+        ],
+        (false, 1) => &[
+            Act::NewFolder,
+            Act::Open,
+            Act::Rename,
+            Act::Cut,
+            Act::Copy,
+            Act::Delete,
+        ],
+        (false, _) => &[Act::NewFolder, Act::Open, Act::Cut, Act::Copy, Act::Delete],
     }
 }
 

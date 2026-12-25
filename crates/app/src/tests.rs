@@ -103,11 +103,13 @@ mod quick_look;
 mod quick_look_video;
 mod quiet_toasts;
 mod quiet_update;
+mod remembered_drives;
 mod remote;
 mod row_marquee;
 mod scale;
 mod screen;
 mod search_columns;
+mod search_rename;
 mod search_select;
 mod settings_reset;
 mod settings_search;
@@ -327,6 +329,8 @@ struct FakeShell {
     /// The files of each `open_many` call (they are in `opened` too).
     opened_batches: Mutex<Vec<Vec<PathBuf>>>,
     ops: Mutex<Vec<FileOp>>,
+    /// What `format_time_short` says of any time; unset, the same as `format_time`.
+    short_date: Mutex<Option<String>>,
     clipboard: Mutex<Option<(ClipboardFiles, u32)>>,
     /// Remote items Arke put on the clipboard as virtual files, and the sequence number then.
     remote_clipboard: Mutex<Option<(Arc<crate::remote_shell::RemoteItems>, u32)>>,
@@ -431,6 +435,8 @@ struct FakeShell {
     recycle_error: Mutex<Option<String>>,
     /// Bin listings started.
     recycle_listings: std::sync::atomic::AtomicUsize,
+    /// The records each listing says it couldn't read.
+    recycle_unreadable: std::sync::atomic::AtomicUsize,
     /// The folders the page watches for the bin ([`Shell::recycle_bin_watch_dirs`]); asked at each
     /// listing, so a test can add a drive's after the page opened.
     recycle_watch: Mutex<Vec<PathBuf>>,
@@ -555,6 +561,8 @@ struct FakeShell {
     type_apps_read: std::sync::atomic::AtomicUsize,
     /// Files opened with one of those apps: the file and the app's id.
     opened_with: Mutex<Vec<(PathBuf, String)>>,
+    /// The view order each of those was opened from (#2172), as `opened_sorts` for `open`.
+    opened_with_sorts: Mutex<Vec<Option<SortSpec>>>,
     /// Files the "choose the default app" dialog (Properties "Change...") was opened for.
     set_default_app_calls: Mutex<Vec<PathBuf>>,
     /// Attribute changes asked for (paths, bits set, bits cleared); they fail while
@@ -573,6 +581,8 @@ struct FakeShell {
     /// BitLocker drives that are locked; asking to unlock one (`unlock_drive`) lists it as asked
     /// and unlocks it.
     pub(crate) locked_drives: Mutex<Vec<PathBuf>>,
+    /// Mapped drives that are remembered but not connected (#1972).
+    pub(crate) unconnected_drives: Mutex<Vec<PathBuf>>,
     /// The drives `unlock_drive` was asked for.
     pub(crate) unlocks_asked: Mutex<Vec<PathBuf>>,
     /// Drives that can't be read, and why (#1516).
@@ -904,6 +914,11 @@ impl Shell for FakeShell {
 
     fn format_time(&self, _: SystemTime) -> String {
         "2026-01-01 00:00".into()
+    }
+
+    fn format_time_short(&self, time: SystemTime) -> String {
+        let short = self.short_date.lock().clone();
+        short.unwrap_or_else(|| self.format_time(time))
     }
 
     fn file_op_tracked(
@@ -1300,11 +1315,12 @@ impl Shell for FakeShell {
     fn recycle_bin(
         &self,
         found: &mut dyn FnMut(Vec<crate::shell::RecycledItem>) -> bool,
-    ) -> Result<(), ShellError> {
+    ) -> Result<usize, ShellError> {
         assert!(
             !arke_core::fs::is_ui_thread(),
             "recycle bin read on the UI thread"
         );
+        let unreadable = self.recycle_unreadable.load(Ordering::Relaxed);
         self.recycle_listings.fetch_add(1, Ordering::Relaxed);
         let items = self.recycled.lock().clone();
         let chunk = match self.recycle_chunk.load(Ordering::Relaxed) {
@@ -1320,13 +1336,13 @@ impl Shell for FakeShell {
                 break;
             }
             if !found(batch.to_vec()) {
-                return Ok(());
+                return Ok(unreadable);
             }
         }
         let error = self.recycle_error.lock().clone();
         match error {
             Some(why) => Err(ShellError::Io(std::io::Error::other(why))),
-            None => Ok(()),
+            None => Ok(unreadable),
         }
     }
 
@@ -2010,6 +2026,11 @@ impl Shell for FakeShell {
         self.locked_drives.lock().iter().any(|d| d == root)
     }
 
+    fn is_drive_unconnected(&self, root: &Path) -> bool {
+        assert!(!arke_core::fs::is_ui_thread());
+        self.unconnected_drives.lock().iter().any(|d| d == root)
+    }
+
     fn drive_fault(&self, root: &Path) -> Option<crate::shell::DriveFault> {
         assert!(!arke_core::fs::is_ui_thread());
         self.broken_drives
@@ -2147,13 +2168,19 @@ impl Shell for FakeShell {
             .collect()
     }
 
-    fn open_with_type_app(&self, path: &Path, id: &str) -> Result<bool, ShellError> {
+    fn open_with_type_app(
+        &self,
+        path: &Path,
+        id: &str,
+        sort: Option<SortSpec>,
+    ) -> Result<bool, ShellError> {
         assert!(
             !arke_core::fs::is_ui_thread(),
             "open_with_type_app called on the UI thread"
         );
         let offered = self.type_apps.lock().iter().any(|(known, _)| known == id);
         if offered {
+            self.opened_with_sorts.lock().push(sort);
             self.opened_with
                 .lock()
                 .push((path.to_path_buf(), id.to_owned()));

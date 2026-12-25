@@ -1424,13 +1424,14 @@ pub(crate) trait Shell: Send + Sync + 'static {
         Vec::new()
     }
     /// Recycle Bin contents across all drives, handed to `found` a few items at a time as they are
-    /// read (#660); `found` returns `false` to stop there. Read only. Background thread.
+    /// read (#660); `found` returns `false` to stop there. Returns how many records couldn't be
+    /// read, and so are not among them. Read only. Background thread.
     fn recycle_bin(
         &self,
         found: &mut dyn FnMut(Vec<RecycledItem>) -> bool,
-    ) -> Result<(), ShellError> {
+    ) -> Result<usize, ShellError> {
         let _ = found;
-        Ok(())
+        Ok(0)
     }
     /// Restores Recycle Bin items to their original location, recreating missing folders.
     /// Windows asks if a file with the same name already exists. Background thread.
@@ -1968,6 +1969,13 @@ pub(crate) trait Shell: Send + Sync + 'static {
     fn drives_now(&self) -> Option<Vec<(PathBuf, u32)>> {
         None
     }
+    /// Whether `root` is a mapped drive the system remembers but hasn't connected (#1972): listed,
+    /// and connected when it is opened. From the system's own record, no network; background
+    /// thread.
+    fn is_drive_unconnected(&self, root: &Path) -> bool {
+        let _ = root;
+        false
+    }
     /// Why the drive at `root`, which couldn't be listed and isn't locked, can't be read (#1516):
     /// `None` when it can't be told. May take many seconds on a failing drive; background thread.
     fn drive_fault(&self, root: &Path) -> Option<DriveFault> {
@@ -2030,10 +2038,16 @@ pub(crate) trait Shell: Send + Sync + 'static {
         Vec::new()
     }
     /// Opens `path` with the app Windows names `id` (a [`TypeApp::id`] from [`Self::type_apps`]),
-    /// as File Explorer's "Open with" submenu does. `Ok(false)` when Windows no longer offers
-    /// that app for the type. Background thread.
-    fn open_with_type_app(&self, path: &Path, id: &str) -> Result<bool, ShellError> {
-        let _ = (path, id);
+    /// as File Explorer's "Open with" submenu does. `sort` is the order of the folder view it is
+    /// opened from, as for [`Self::open`] (#2172). `Ok(false)` when Windows no longer offers that
+    /// app for the type. Background thread.
+    fn open_with_type_app(
+        &self,
+        path: &Path,
+        id: &str,
+        sort: Option<arke_core::SortSpec>,
+    ) -> Result<bool, ShellError> {
+        let _ = (path, id, sort);
         Err(ShellError::Unsupported)
     }
     /// Windows' "How do you want to open .xxx files from now on?" chooser, as File Explorer's
