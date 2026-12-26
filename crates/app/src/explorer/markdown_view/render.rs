@@ -14,19 +14,19 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use arke_core::markdown::{
-    Block, BlockKind, CalloutKind, CellAlign, Doc, InlineContent, InlineSpan, TaskMarker,
-    contains_box_drawing, find_matches, language_display_name, table_cell_source, task_markers,
+    Block, BlockKind, CalloutKind, CellAlign, Doc, InlineContent, InlineSpan, InlineStyle,
+    TaskMarker, contains_box_drawing, find_matches, language_display_name, table_cell_source,
+    task_markers,
 };
 use gpui::{
     AnyElement, App, AvailableSpace, Bounds, BoxShadow, Element, ElementId, FontWeight,
-    GlobalElementId, InspectorElementId, IntoElement, LayoutId, MouseButton, Pixels, Point,
-    SharedString, Style, StyledText, Window, div, font, img, prelude::*, px, relative, rgb, rgba,
-    size, svg,
+    GlobalElementId, InspectorElementId, IntoElement, LayoutId, MouseButton, Pixels, SharedString,
+    Style, StyledText, Window, div, font, img, prelude::*, px, relative, rgb, rgba, size, svg,
 };
 
+use super::MdState;
 use super::inline_flow::{self, BuiltFlow, FlowHits, FlowLink, FlowOverlay, FlowParams};
 use super::theme;
-use super::{MdState, preview_theme};
 use crate::assets::Icon;
 use crate::explorer::preview::{MdImages, TextSelect};
 
@@ -134,18 +134,15 @@ pub(crate) fn document(
 struct TocEntry {
     level: u8,
     title: String,
-    block_index: usize,
 }
 
 fn extract_toc(blocks: &[Block]) -> Vec<TocEntry> {
     blocks
         .iter()
-        .enumerate()
-        .filter_map(|(index, block)| match &block.kind {
+        .filter_map(|block| match &block.kind {
             BlockKind::Heading { level, spans } => Some(TocEntry {
                 level: *level,
                 title: InlineSpan::plain_text(spans),
-                block_index: index,
             }),
             _ => None,
         })
@@ -292,7 +289,7 @@ fn render_embedded_toc(context: &PreviewContext<'_>, entries: &[TocEntry]) -> gp
                 .child("目次"),
         )
         .children(entries.iter().enumerate().map(|(index, entry)| {
-            let indent = 4.0 + entry.level.saturating_sub(1) as f32 * 16.0;
+            let indent = 4.0 + f32::from(entry.level.saturating_sub(1)) * 16.0;
             div()
                 .id(("embedded-toc-entry", index))
                 .debug_selector(move || format!("embedded-toc-entry-{index}"))
@@ -366,7 +363,9 @@ fn render_block_inner(
             foldable,
             collapsed,
         } => render_callout(*kind, title, body, *foldable, *collapsed, context),
-        BlockKind::Code { language, text } => render_code(language.as_deref(), text, context, window),
+        BlockKind::Code { language, text } => {
+            render_code(language.as_deref(), text, context, window)
+        }
         // No merman in Tetra: a mermaid fence shows as a code block, which is
         // PoitoMark2's own pending/failed fallback.
         BlockKind::Mermaid { text } => render_code(Some("mermaid"), text, context, window),
@@ -691,7 +690,7 @@ fn render_callout(
                 .child(div().flex_1().min_w(px(0.)).child(inline_view(
                     &[InlineSpan {
                         text: title.to_string(),
-                        style: Default::default(),
+                        style: InlineStyle::default(),
                     }],
                     context.theme.text,
                     FontWeight::BOLD,
@@ -767,7 +766,7 @@ fn render_box_drawing(text: &str, context: &PreviewContext<'_>, window: &Window)
         false,
     );
     let text_width = unwrapped_text_width(text, context.theme.code_font_size(), &face, window);
-    let content = nowrap_source_lines(
+    let diagram = nowrap_source_lines(
         &spans,
         text_width,
         context.theme.code_font_size() * theme::BOX_LINE_HEIGHT,
@@ -790,7 +789,7 @@ fn render_box_drawing(text: &str, context: &PreviewContext<'_>, window: &Window)
         .whitespace_nowrap()
         .overflow_x_scroll()
         .debug_selector(|| "code-block".to_owned())
-        .child(content);
+        .child(diagram);
     div()
         .w_full()
         .min_w(px(0.))
@@ -867,7 +866,7 @@ fn code_label_block_height(body_size: f32) -> f32 {
 }
 
 fn code_lang_chip(label: &str, context: &PreviewContext<'_>) -> gpui::Div {
-    let (label_bg, label_fg) = code_label_colors(context.theme);
+    let (label_fill, label_text) = code_label_colors(context.theme);
     let height = code_label_block_height(context.theme.preview_font_size);
     div()
         .absolute()
@@ -883,12 +882,12 @@ fn code_lang_chip(label: &str, context: &PreviewContext<'_>) -> gpui::Div {
         .rounded(px(theme::CODE_LABEL_RADIUS))
         .border_1()
         .border_color(rgb(context.theme.border))
-        .bg(rgb(label_bg))
+        .bg(rgb(label_fill))
         .font_family(context.theme.preview_font_family.clone())
         .text_size(px(context.theme.code_label_size()))
         .line_height(relative(theme::CODE_LABEL_LINE_HEIGHT))
         .font_weight(FontWeight::BOLD)
-        .text_color(rgb(label_fg))
+        .text_color(rgb(label_text))
         .child(tracked_label(label))
 }
 
@@ -1060,7 +1059,7 @@ fn split_highlight_lines(spans: &[HighlightSpan]) -> Vec<Vec<HighlightSpan>> {
         push_highlight_piece(&mut current, rest, span);
     }
     lines.push(current);
-    if ended_with_break && lines.last().is_some_and(|line| line.is_empty()) {
+    if ended_with_break && lines.last().is_some_and(Vec::is_empty) {
         lines.pop();
     }
     if lines.is_empty() {
@@ -1140,6 +1139,10 @@ struct HighlightSpan {
     underline: bool,
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "ported from PoitoMark2 render.rs; kept close to the original"
+)]
 fn highlight_spans(language: Option<&str>, text: &str, dark: bool) -> Vec<HighlightSpan> {
     let plain = if dark { 0xe6edf3 } else { 0x24292f };
     let ext =
@@ -1304,13 +1307,13 @@ fn highlighted_code(
     let hits = FlowHits::new(Vec::new());
     context
         .select
-        .register_flow(piece, SharedString::from(text.clone()), hits.clone());
+        .register_flow(piece, SharedString::from(text.clone()), Rc::clone(&hits));
     if wrap {
         let measured = Rc::new(RefCell::new(None));
         return InlineFlowElement {
             segments: vec![inline_flow::FlowSegment {
                 start: 0,
-                text: text.clone(),
+                text,
                 code: false,
                 mark: false,
                 runs,
@@ -1328,7 +1331,7 @@ fn highlighted_code(
         }
         .into_any_element();
     }
-    let styled = StyledText::new(text.clone()).with_runs(runs);
+    let styled = StyledText::new(text).with_runs(runs);
     let id = ElementId::from(format!("preview-code-{}-{}", context.block_index, piece));
     div().id(id).child(styled).into_any_element()
 }
@@ -1360,7 +1363,7 @@ fn apply_selection_to_runs(
             if to < end {
                 out.push(gpui::TextRun {
                     len: end - to,
-                    ..run.clone()
+                    ..run
                 });
             }
         } else {
@@ -1418,7 +1421,7 @@ impl Element for InlineFlowElement {
         window: &mut Window,
         _cx: &mut App,
     ) -> (LayoutId, Self::RequestLayoutState) {
-        let measured = self.measured.clone();
+        let measured = Rc::clone(&self.measured);
         let segments = self.segments.clone();
         let params = self.params.clone();
         let mut style = Style::default();
@@ -1817,12 +1820,12 @@ fn table_cell(
             .map(|(_, marker)| (marker, cell_source.clone()))
     });
 
-    let mut content = spans.clone();
+    let mut cell_spans = spans.clone();
     let mut checkbox: Option<AnyElement> = None;
     if let Some((marker, cell_source)) = task
         && marker.range.start == cell_source.range.start
     {
-        content = strip_leading_chars(&content, 3);
+        cell_spans = strip_leading_chars(&cell_spans, 3);
         let box_size = context.theme.preview_font_size * 1.375;
         let border = if header {
             0xffffff
@@ -1845,7 +1848,7 @@ fn table_cell(
         .as_ref()
         .map(|cell_source| context.for_block(cell_source.range.clone()));
     let inner = inline_view(
-        &content,
+        &cell_spans,
         base_color,
         if header {
             FontWeight::SEMIBOLD
@@ -1889,10 +1892,10 @@ fn strip_leading_chars(spans: &[InlineSpan], count: usize) -> Vec<InlineSpan> {
             .text
             .char_indices()
             .nth(remaining)
-            .map(|(index, _)| index)
-            .unwrap_or(span.text.len());
+            .map_or(span.text.len(), |(index, _)| index);
         let mut span = span.clone();
-        span.text = span.text[byte..].to_owned();
+        let tail = span.text.split_off(byte);
+        span.text = tail;
         out.push(span);
         remaining = 0;
     }
@@ -1907,6 +1910,10 @@ fn task_marker_in(markers: &[TaskMarker], range: Range<usize>) -> Option<(usize,
         .find(|(_, marker)| marker.range.start >= range.start && marker.range.start < range.end)
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "ported from PoitoMark2 render.rs; kept close to the original"
+)]
 fn inline_view(
     spans: &[InlineSpan],
     base_color: u32,
@@ -2013,9 +2020,9 @@ fn inline_view(
     let hits = FlowHits::new(flow_links);
     context
         .select
-        .register_flow(piece, SharedString::from(text.clone()), hits.clone());
-    let hits_for_click = hits.clone();
-    let hits_for_hover = hits.clone();
+        .register_flow(piece, SharedString::from(text.clone()), Rc::clone(&hits));
+    let hits_for_click = Rc::clone(&hits);
+    let hits_for_hover = Rc::clone(&hits);
     let state = context.state.clone();
     let block_index = context.block_index;
     let flow_id = context
@@ -2138,11 +2145,6 @@ fn apply_find_highlights(text: &str, runs: &mut Vec<gpui::TextRun>, find: &FindS
         run_start = run_end;
     }
     *runs = highlighted;
-}
-
-/// The page surface for surfaces that draw their own container.
-pub(crate) fn surface() -> gpui::Rgba {
-    rgb(preview_theme(1.).surface)
 }
 
 #[cfg(test)]

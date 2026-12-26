@@ -23,6 +23,7 @@ pub mod source_edit;
 pub use boxdraw::{apply_box_drawing, box_drawing_may_apply, contains_box_drawing};
 pub use source_edit::{TableCellSource, TaskMarker, find_matches, table_cell_source, task_markers};
 
+use std::fmt::Write as _;
 use std::ops::Range;
 
 use pulldown_cmark::{
@@ -453,11 +454,13 @@ impl<'a> BlockParser<'a> {
             return;
         }
         let mut spans = Vec::new();
-        push_span(&mut spans, text, InlineStyle::default());
-        out.push(Block {
-            kind: BlockKind::Paragraph { spans },
-            source,
-        });
+        let images = push_html_spans(&mut spans, &InlineStyle::default(), text);
+        let kind = if images == 0 {
+            BlockKind::Paragraph { spans }
+        } else {
+            image_block(&spans).unwrap_or(BlockKind::Paragraph { spans })
+        };
+        out.push(Block { kind, source });
     }
 
     fn parse_list(&mut self, start: Option<u64>, depth: u8, out: &mut Vec<Block>) {
@@ -765,8 +768,12 @@ impl<'a> BlockParser<'a> {
                 Event::TaskListMarker(_) => self.pos += 1,
                 Event::Html(html) | Event::InlineHtml(html) => {
                     let cleaned = strip_html_comments(&html);
-                    if !cleaned.is_empty() {
-                        push_span(out, &cleaned, style.clone());
+                    let images = push_html_spans(out, &style, &cleaned);
+                    if self.capture_image_ranges && images > 0 {
+                        let range = self.events[self.pos].1.clone();
+                        for _ in 0..images {
+                            self.image_ranges.push(range.clone());
+                        }
                     }
                     self.pos += 1;
                 }
@@ -1285,6 +1292,210 @@ fn strip_html_comments(text: &str) -> String {
     out
 }
 
+/// Attributes of an HTML `<img>` tag, with entity decoding left to the caller.
+struct HtmlImageAttributes {
+    src: Option<String>,
+    alt: Option<String>,
+    width: Option<u32>,
+}
+
+/// Splits comment-stripped HTML into text and image spans. Returns how many
+/// `<img>` tags became image spans.
+fn push_html_spans(out: &mut Vec<InlineSpan>, style: &InlineStyle, html: &str) -> usize {
+    let mut images = 0usize;
+    let mut cursor = 0usize;
+    let mut search = 0usize;
+    while let Some((start, end)) = find_next_img_tag(html, search) {
+        if start > cursor {
+            push_span(out, &html[cursor..start], style.clone());
+        }
+        let attributes = parse_img_attributes(&html[start + 4..end - 1]);
+        let mut nested = style.clone();
+        nested.image = true;
+        nested.link = Some(unescape_html(attributes.src.as_deref().unwrap_or_default()));
+        let alt = unescape_html(attributes.alt.as_deref().unwrap_or_default());
+        let mut text = alt.trim().to_owned();
+        if let Some(width) = attributes.width {
+            let _ = write!(text, "|{width}");
+        }
+        if text.is_empty() {
+            out.push(InlineSpan {
+                text,
+                style: nested,
+            });
+        } else {
+            push_span(out, &text, nested);
+        }
+        cursor = end;
+        search = end;
+        images += 1;
+    }
+    if cursor < html.len() {
+        push_span(out, &html[cursor..], style.clone());
+    }
+    images
+}
+
+/// Finds the next `<img ...>` tag after `from`, returning its byte range.
+fn find_next_img_tag(html: &str, from: usize) -> Option<(usize, usize)> {
+    let mut search = from;
+    while search < html.len() {
+        let offset = html[search..].find('<')?;
+        let start = search + offset;
+        if let Some(end) = img_tag_end(html, start) {
+            return Some((start, end));
+        }
+        search = start + 1;
+    }
+    None
+}
+
+/// End byte (after `>`) of the `<img ...>` tag starting at `start`.
+fn img_tag_end(html: &str, start: usize) -> Option<usize> {
+    let bytes = html.as_bytes();
+    let name = html.get(start..start + 4)?;
+    if !name.eq_ignore_ascii_case("<img") {
+        return None;
+    }
+    let after = *bytes.get(start + 4)?;
+    if !after.is_ascii_whitespace() && after != b'/' && after != b'>' {
+        return None;
+    }
+    let mut quote = None;
+    let mut index = start + 4;
+    while let Some(&byte) = bytes.get(index) {
+        match byte {
+            b'"' | b'\'' if quote.is_none() => quote = Some(byte),
+            b'>' if quote.is_none() => return Some(index + 1),
+            byte if Some(byte) == quote => quote = None,
+            _ => {}
+        }
+        index += 1;
+    }
+    None
+}
+
+fn parse_img_attributes(body: &str) -> HtmlImageAttributes {
+    let bytes = body.as_bytes();
+    let mut attributes = HtmlImageAttributes {
+        src: None,
+        alt: None,
+        width: None,
+    };
+    let mut index = 0usize;
+    while index < bytes.len() {
+        while index < bytes.len() && (bytes[index].is_ascii_whitespace() || bytes[index] == b'/') {
+            index += 1;
+        }
+        if index >= bytes.len() {
+            break;
+        }
+        let name_start = index;
+        while index < bytes.len()
+            && !bytes[index].is_ascii_whitespace()
+            && bytes[index] != b'='
+            && bytes[index] != b'/'
+        {
+            index += 1;
+        }
+        let name = &body[name_start..index];
+        while index < bytes.len() && bytes[index].is_ascii_whitespace() {
+            index += 1;
+        }
+        if index >= bytes.len() || bytes[index] != b'=' {
+            continue;
+        }
+        index += 1;
+        while index < bytes.len() && bytes[index].is_ascii_whitespace() {
+            index += 1;
+        }
+        let mut value;
+        if index < bytes.len() && matches!(bytes[index], b'"' | b'\'') {
+            let quote = bytes[index];
+            index += 1;
+            let value_start = index;
+            while index < bytes.len() && bytes[index] != quote {
+                index += 1;
+            }
+            value = &body[value_start..index];
+            if index < bytes.len() {
+                index += 1;
+            }
+        } else {
+            let value_start = index;
+            while index < bytes.len() && !bytes[index].is_ascii_whitespace() {
+                index += 1;
+            }
+            value = &body[value_start..index];
+            // `<img src=x/>`: the slash closes the tag, not the value.
+            if index == bytes.len() {
+                value = value.strip_suffix('/').unwrap_or(value);
+            }
+        }
+        if name.eq_ignore_ascii_case("src") && attributes.src.is_none() {
+            attributes.src = Some(value.to_owned());
+        } else if name.eq_ignore_ascii_case("alt") && attributes.alt.is_none() {
+            attributes.alt = Some(value.to_owned());
+        } else if name.eq_ignore_ascii_case("width") && attributes.width.is_none() {
+            let trimmed = value.trim();
+            if let Ok(width) = trimmed.parse::<u32>()
+                && (1..=4096).contains(&width)
+            {
+                attributes.width = Some(width);
+            }
+        }
+    }
+    attributes
+}
+
+/// Decodes the HTML entities that appear in attribute values (`&amp;`, numeric
+/// entities, and a few common named ones). Unknown entities stay verbatim.
+fn unescape_html(text: &str) -> String {
+    if !text.contains('&') {
+        return text.to_owned();
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find('&') {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+        let Some(end) = after.find(';') else {
+            out.push('&');
+            rest = after;
+            continue;
+        };
+        if let Some(ch) = html_entity(&after[..end]) {
+            out.push(ch);
+            rest = &after[end + 1..];
+        } else {
+            out.push('&');
+            rest = after;
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn html_entity(name: &str) -> Option<char> {
+    if let Some(number) = name.strip_prefix('#') {
+        let value = if let Some(hex) = number.strip_prefix(['x', 'X']) {
+            u32::from_str_radix(hex, 16)
+        } else {
+            number.parse::<u32>()
+        };
+        return value.ok().and_then(char::from_u32);
+    }
+    match name {
+        "amp" => Some('&'),
+        "lt" => Some('<'),
+        "gt" => Some('>'),
+        "quot" => Some('"'),
+        "apos" => Some('\''),
+        "nbsp" => Some('\u{a0}'),
+        _ => None,
+    }
+}
+
 /// A parsed Markdown file: its block tree and the source it came from.
 #[derive(Clone, Debug)]
 pub struct Doc {
@@ -1639,6 +1850,100 @@ mod tests {
             ["a.png", "h.png", "q.png", "t/f.png", "l.png"]
         );
         assert!(doc.source.contains("![a](a.png)"));
+    }
+
+    #[test]
+    fn inline_html_img_is_collected_and_becomes_an_image_span() {
+        let doc = parse("See <img src=\"inline.png\" alt=\"Inline\"> here.\n");
+        assert_eq!(doc.local_images(), ["inline.png"]);
+        let block = only_block("# See <img src=\"inline.png\" alt=\"Inline\"> here\n");
+        let BlockKind::Heading { spans, .. } = block.kind else {
+            panic!("expected heading, got {block:#?}");
+        };
+        let image = spans
+            .iter()
+            .find(|span| span.style.image)
+            .unwrap_or_else(|| panic!("missing image span in {spans:#?}"));
+        assert_eq!(image.text, "Inline");
+        assert_eq!(image.style.link.as_deref(), Some("inline.png"));
+    }
+
+    #[test]
+    fn html_block_img_becomes_image_block() {
+        let block = only_block("<img src=\"b.png\" alt=\"html picture\">\n");
+        match block.kind {
+            BlockKind::Image {
+                alt,
+                dest,
+                max_width,
+            } => {
+                assert_eq!(alt, "html picture");
+                assert_eq!(dest, "b.png");
+                assert_eq!(max_width, None);
+            }
+            other => panic!("expected image block, got {other:?}"),
+        }
+        let doc = parse("<img src=\"b.png\" alt=\"html picture\">\n");
+        assert_eq!(doc.local_images(), ["b.png"]);
+    }
+
+    #[test]
+    fn html_img_unescapes_alt_and_takes_width_and_attribute_forms() {
+        let block =
+            only_block("<img width='200' SRC='img/a&amp;b.png' ALT='  diagram &lt;ok&gt;  '/>\n");
+        match block.kind {
+            BlockKind::Image {
+                alt,
+                dest,
+                max_width,
+            } => {
+                assert_eq!(alt, "diagram <ok>");
+                assert_eq!(dest, "img/a&b.png");
+                assert_eq!(max_width, Some(200));
+            }
+            other => panic!("expected image block, got {other:?}"),
+        }
+
+        let bare = only_block("<IMG alt=label src=img/plain.png width=4096>\n");
+        match bare.kind {
+            BlockKind::Image {
+                alt,
+                dest,
+                max_width,
+            } => {
+                assert_eq!(alt, "label");
+                assert_eq!(dest, "img/plain.png");
+                assert_eq!(max_width, Some(4096));
+            }
+            other => panic!("expected image block, got {other:?}"),
+        }
+
+        let invalid = only_block("<img src=\"a.png\" alt=\"a\" width=5000>\n");
+        match invalid.kind {
+            BlockKind::Image { alt, max_width, .. } => {
+                assert_eq!(alt, "a");
+                assert_eq!(max_width, None);
+            }
+            other => panic!("expected image block, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn html_img_keeps_remote_sources_out_of_local_images() {
+        let doc = parse(
+            "<img src=\"https://example.com/w.png\" alt=\"web\">\n\n\
+             <img src=\"//srv/share/n.png\" alt=\"net\">\n\n\
+             <img src=\"local.png\" alt=\"local\">\n",
+        );
+        assert_eq!(doc.local_images(), ["local.png"]);
+        let remote = only_block("<img src=\"https://example.com/w.png\" alt=\"web\">\n");
+        match remote.kind {
+            BlockKind::Image { alt, dest, .. } => {
+                assert_eq!(alt, "web");
+                assert_eq!(dest, "https://example.com/w.png");
+            }
+            other => panic!("expected image block, got {other:?}"),
+        }
     }
 
     #[test]

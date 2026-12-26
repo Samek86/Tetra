@@ -26,7 +26,7 @@ use std::sync::Arc;
 use gpui::{
     AnyElement, Bounds, Context, DispatchPhase, HighlightStyle, Hsla, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollHandle, SharedString, StyledText,
-    TextLayout, TextRun, canvas, div, point, prelude::*, px,
+    TextLayout, canvas, div, point, prelude::*, px,
 };
 
 use super::super::markdown_view::inline_flow::FlowHits;
@@ -449,40 +449,6 @@ pub(crate) fn select_highlights(
         at = range.end;
     }
     bare(at, selected.end, &mut out);
-    out
-}
-
-/// `runs` with the selected bytes `selected` behind the selection color: runs are cut where the
-/// selection starts and ends.
-pub(crate) fn select_runs(runs: Vec<TextRun>, selected: Option<Range<usize>>) -> Vec<TextRun> {
-    let Some(selected) = selected.filter(|s| !s.is_empty()) else {
-        return runs;
-    };
-    let color: Hsla = theme::text_selection().into();
-    let mut out = Vec::with_capacity(runs.len() + 2);
-    let mut at = 0;
-    for run in runs {
-        let (start, end) = (at, at + run.len);
-        at = end;
-        let cuts = [
-            start,
-            selected.start.clamp(start, end),
-            selected.end.clamp(start, end),
-            end,
-        ];
-        for pair in cuts.windows(2) {
-            let (from, to) = (pair[0], pair[1]);
-            if from >= to {
-                continue;
-            }
-            let mut part = run.clone();
-            part.len = to - from;
-            if from >= selected.start && to <= selected.end {
-                part.background_color = Some(color);
-            }
-            out.push(part);
-        }
-    }
     out
 }
 

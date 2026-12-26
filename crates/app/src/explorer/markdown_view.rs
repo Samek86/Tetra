@@ -182,7 +182,16 @@ pub(crate) fn markdown_find(
         current,
         seen: std::cell::Cell::new(0),
     });
-    render::document(doc, images, state, select, &theme, find.as_ref(), window, cx)
+    render::document(
+        doc,
+        images,
+        state,
+        select,
+        &theme,
+        find.as_ref(),
+        window,
+        cx,
+    )
 }
 
 /// PoitoMark2's centered page column: an 840px column (32px top margin, 24px container

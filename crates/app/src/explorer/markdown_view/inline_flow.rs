@@ -258,14 +258,6 @@ impl FlowHits {
         })
     }
 
-    /// Link under the pointer. Padding and nearby text do not count.
-    pub fn link_at_exact(&self, position: Point<Pixels>) -> Option<(String, bool)> {
-        let range = self.link_range_at(position)?;
-        self.links
-            .iter()
-            .find_map(|link| (link.range == range).then(|| (link.destination.clone(), link.wiki)))
-    }
-
     /// Full link range when the pointer is inside a painted fragment.
     /// Hovering any fragment of an `<a>` underlines the whole link.
     pub fn link_range_at(&self, position: Point<Pixels>) -> Option<Range<usize>> {
@@ -462,6 +454,10 @@ pub struct FlowOverlay {
     pub link_color: Hsla,
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "ported from PoitoMark2 render.rs; kept close to the original"
+)]
 pub fn paint_inline_flow(
     flow: &BuiltFlow,
     origin: Point<Pixels>,
@@ -878,7 +874,7 @@ fn line_ranges(text: &str) -> Vec<Range<usize>> {
 }
 
 fn first_char_end(text: &str) -> usize {
-    text.chars().next().map(char::len_utf8).unwrap_or(0)
+    text.chars().next().map_or(0, char::len_utf8)
 }
 
 fn floor_char_boundary(text: &str, index: usize) -> usize {
