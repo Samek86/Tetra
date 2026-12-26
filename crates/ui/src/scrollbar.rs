@@ -17,9 +17,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use gpui::{
-    Along as _, Axis, Bounds, DispatchPhase, Div, Hsla, InteractiveElement as _, IntoElement,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels,
-    ScrollEvent, ScrollHandle, Stateful, Styled, canvas, div, point, px,
+    Along as _, Axis, Bounds, CursorStyle, DispatchPhase, Div, HitboxBehavior, Hsla,
+    InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, ParentElement as _, Pixels, ScrollEvent, ScrollHandle, Stateful, Styled, canvas,
+    div, point, px,
 };
 
 use crate::theme;
@@ -320,6 +321,12 @@ fn bar(handle: ScrollHandle, drag: ScrollbarDrag, axis: Axis) -> gpui::Canvas<Bo
                 window.viewport_size().width,
             );
             let hot = widened(track, reach);
+            // The bar is a canvas with no hitbox of its own, so the cursor of whatever is
+            // under it (the I-beam of selectable text in the preview and the viewers) showed
+            // over the thumb. Claim the track with an arrow; painted after the content, this
+            // request wins over the content's. A normal hitbox blocks nothing.
+            let hitbox = window.insert_hitbox(hot, HitboxBehavior::Normal);
+            window.set_cursor_style(CursorStyle::Arrow, &hitbox);
             let mouse = window.mouse_position();
             let active = drag.drag.get().is_some() || hot.contains(&mouse);
             let (grow, shade, moving) = drag.step(active);
