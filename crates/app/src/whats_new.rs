@@ -394,9 +394,9 @@ pub(crate) fn on_startup(
     channel: Option<Channel>,
     auto: bool,
 ) -> Startup {
-    let Some(channel) = channel else {
+    if channel.is_none() {
         return Startup::Nothing;
-    };
+    }
     if seen == Some(current) {
         return Startup::Nothing;
     }
