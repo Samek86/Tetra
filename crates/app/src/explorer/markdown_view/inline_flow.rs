@@ -225,11 +225,11 @@ impl FlowHits {
         if regions.is_empty() {
             return None;
         }
-        let mut nearest: Option<(i64, usize)> = None;
+        let mut nearest: Option<((i64, i64), usize)> = None;
         for region in regions.iter() {
             let distance = bounds_distance(region.bounds, position);
             let offset = region.offset_at(position);
-            if distance == 0 {
+            if distance == (0, 0) {
                 return Some(offset);
             }
             if nearest.is_none_or(|(best, _)| distance < best) {
@@ -241,7 +241,7 @@ impl FlowHits {
 
     /// Distance from `position` to the nearest painted fragment; `None` before
     /// the flow is painted.
-    pub fn distance_at(&self, position: Point<Pixels>) -> Option<i64> {
+    pub fn distance_at(&self, position: Point<Pixels>) -> Option<(i64, i64)> {
         let regions = self.regions.borrow();
         regions
             .iter()
@@ -264,7 +264,7 @@ impl FlowHits {
         let regions = self.regions.borrow();
         let region = regions
             .iter()
-            .find(|region| bounds_distance(region.bounds, position) == 0)?;
+            .find(|region| bounds_distance(region.bounds, position) == (0, 0))?;
         let offset = region.offset_at(position);
         self.links
             .iter()
@@ -885,7 +885,9 @@ fn floor_char_boundary(text: &str, index: usize) -> usize {
     index
 }
 
-fn bounds_distance(bounds: Bounds<Pixels>, position: Point<Pixels>) -> i64 {
+/// Distance as `(dy, dx)`: vertical distance decides first, so a drag to the
+/// bottom-right corner lands in the last line, not the widest one above it.
+fn bounds_distance(bounds: Bounds<Pixels>, position: Point<Pixels>) -> (i64, i64) {
     let dx = if position.x < bounds.left() {
         bounds.left() - position.x
     } else if position.x > bounds.right() {
@@ -900,7 +902,7 @@ fn bounds_distance(bounds: Bounds<Pixels>, position: Point<Pixels>) -> i64 {
     } else {
         px(0.)
     };
-    (dx.as_f32().abs() + dy.as_f32().abs()) as i64
+    (dy.as_f32().abs() as i64, dx.as_f32().abs() as i64)
 }
 
 #[cfg(test)]

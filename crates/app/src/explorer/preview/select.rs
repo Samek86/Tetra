@@ -186,7 +186,7 @@ impl TextSelect {
             .min_by_key(|(_, drawn)| distance(drawn.layout.bounds(), at))
             .map(|(&(piece, start), drawn)| {
                 let (dy, dx) = distance(drawn.layout.bounds(), at);
-                let score = dy.as_f32() + dx.as_f32();
+                let score = dy.as_f32() * 100_000. + dx.as_f32();
                 let offset = start + index_at(&drawn.layout, &drawn.text, at);
                 (score, Spot { piece, offset }, drawn.whole.clone())
             });
@@ -194,7 +194,8 @@ impl TextSelect {
             .flows
             .iter()
             .filter_map(|(piece, text, hits)| {
-                let score = hits.distance_at(at)? as f32;
+                let (dy, dx) = hits.distance_at(at)?;
+                let score = dy as f32 * 100_000. + dx as f32;
                 let offset = hits.offset_at(at).unwrap_or(0);
                 Some((
                     score,
