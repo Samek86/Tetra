@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use gpui::{
-    Along as _, Axis, Bounds, CursorStyle, DispatchPhase, Div, HitboxBehavior, Hsla,
+    Along as _, Axis, Bounds, CursorStyle, DispatchPhase, Div, Hitbox, HitboxBehavior, Hsla,
     InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, ParentElement as _, Pixels, ScrollEvent, ScrollHandle, Stateful, Styled, canvas,
     div, point, px,
@@ -174,7 +174,10 @@ fn scroll_to(
 
 /// Scrollbar overlaid on the right of a list. Place it in a `relative()` container after the list;
 /// its edge can be moved (`right`) to sit in a gutter beside the rows.
-pub fn scrollbar(handle: ScrollHandle, drag: ScrollbarDrag) -> gpui::Canvas<Bounds<Pixels>> {
+pub fn scrollbar(
+    handle: ScrollHandle,
+    drag: ScrollbarDrag,
+) -> gpui::Canvas<(Bounds<Pixels>, Option<Hitbox>)> {
     bar(handle, drag, Axis::Vertical)
         .absolute()
         .top_0()
@@ -305,10 +308,31 @@ fn widened(bounds: Bounds<Pixels>, reach: Pixels) -> Bounds<Pixels> {
     )
 }
 
-fn bar(handle: ScrollHandle, drag: ScrollbarDrag, axis: Axis) -> gpui::Canvas<Bounds<Pixels>> {
+fn bar(
+    handle: ScrollHandle,
+    drag: ScrollbarDrag,
+    axis: Axis,
+) -> gpui::Canvas<(Bounds<Pixels>, Option<Hitbox>)> {
+    let prepaint_handle = handle.clone();
     canvas(
-        |bounds, _, _| bounds,
-        move |_, track: Bounds<Pixels>, window, _| {
+        move |track, window, _| {
+            // The bar is a canvas with no hitbox of its own, so the cursor of whatever is
+            // under it (the I-beam of selectable text in the preview and the viewers) showed
+            // over the thumb. Claim the track here (hitboxes are inserted in prepaint, not
+            // paint) and ask for an arrow in paint; painted after the content, that request
+            // wins over the content's. A normal hitbox blocks nothing. No bar, no hitbox.
+            let hitbox = thumb(track, &prepaint_handle, axis).map(|_| {
+                let reach = reach_edge(
+                    track,
+                    axis,
+                    window.is_maximized(),
+                    window.viewport_size().width,
+                );
+                window.insert_hitbox(widened(track, reach), HitboxBehavior::Normal)
+            });
+            (track, hitbox)
+        },
+        move |_, (track, hitbox): (Bounds<Pixels>, Option<Hitbox>), window, _| {
             let Some((start, length, max)) = thumb(track, &handle, axis) else {
                 drag.drag.set(None);
                 return;
@@ -321,12 +345,9 @@ fn bar(handle: ScrollHandle, drag: ScrollbarDrag, axis: Axis) -> gpui::Canvas<Bo
                 window.viewport_size().width,
             );
             let hot = widened(track, reach);
-            // The bar is a canvas with no hitbox of its own, so the cursor of whatever is
-            // under it (the I-beam of selectable text in the preview and the viewers) showed
-            // over the thumb. Claim the track with an arrow; painted after the content, this
-            // request wins over the content's. A normal hitbox blocks nothing.
-            let hitbox = window.insert_hitbox(hot, HitboxBehavior::Normal);
-            window.set_cursor_style(CursorStyle::Arrow, &hitbox);
+            if let Some(hitbox) = &hitbox {
+                window.set_cursor_style(CursorStyle::Arrow, hitbox);
+            }
             let mouse = window.mouse_position();
             let active = drag.drag.get().is_some() || hot.contains(&mouse);
             let (grow, shade, moving) = drag.step(active);
