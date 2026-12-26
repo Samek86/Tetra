@@ -29,6 +29,7 @@ use super::inline_flow::{self, BuiltFlow, FlowHits, FlowLink, FlowOverlay, FlowP
 use super::theme;
 use crate::assets::Icon;
 use crate::explorer::preview::{MdImages, TextSelect};
+use rust_i18n::t;
 
 /// Find state for the viewer window: the query, which match is current (document order,
 /// code blocks excluded), and how many matches have been painted so far this frame.
@@ -286,7 +287,7 @@ fn render_embedded_toc(context: &PreviewContext<'_>, entries: &[TocEntry]) -> gp
                 .text_size(px(theme::FONT_NORMAL))
                 .font_weight(FontWeight::BOLD)
                 .text_color(rgb(context.theme.text))
-                .child("目次"),
+                .child(t!("markdown.toc").into_owned()),
         )
         .children(entries.iter().enumerate().map(|(index, entry)| {
             let indent = 4.0 + f32::from(entry.level.saturating_sub(1)) * 16.0;

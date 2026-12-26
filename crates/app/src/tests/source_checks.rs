@@ -7,6 +7,10 @@ use super::*;
 /// through `theme` tokens. Test code (`tests.rs`, `tests/`) is exempt.
 #[test]
 fn ui_code_uses_theme_tokens() {
+    // Files that draw through the ported PoitoMark2 preview theme
+    // (`explorer/markdown_view/theme.rs`) instead of the app's design tokens, each with why.
+    // They keep PoitoMark2's exact colors, sizes and radii so the preview reads as it does there.
+    const OWN_THEME: &[&str] = &["app/explorer/markdown_view/render.rs"];
     let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let sources = rust_sources(&crates.join("app").join("src"))
         .into_iter()
@@ -34,6 +38,9 @@ fn ui_code_uses_theme_tokens() {
     ];
     let mut problems = Vec::new();
     for (name, path) in sources {
+        if OWN_THEME.contains(&name.as_str()) {
+            continue;
+        }
         let source = std::fs::read_to_string(&path).unwrap();
         for (no, line) in source.lines().enumerate() {
             for (pattern, why) in forbidden {
@@ -590,6 +597,15 @@ const STAYS_LOCAL: &[&str] = &[
     "workspace/settings_panel/rows.rs flyout_switch",
     // The dragged tab beside the pointer: a drag preview, not a control.
     "workspace/tabghost.rs ghost_chip",
+    // Read-only drawn task box matching PoitoMark2's Markdown view; not an interactive
+    // Checkbox (checking it is not a control here).
+    "explorer/markdown_view/render.rs task_checkbox",
+    // The code block's language label sits on the block's border as PoitoMark2 draws it,
+    // not a dismissible Chip.
+    "explorer/markdown_view/render.rs code_lang_chip",
+    // PoitoMark2's code-block copy glyph: 30×30, faint until hovered, its own svg and
+    // clipboard click; not the shared Button's look or hit area.
+    "explorer/markdown_view/render.rs code_copy_button",
     // As tall as the tab strip and narrower than any IconButton (24 by 32).
     "workspace/tabstrip.rs strip_scroll_button",
     // The bubble every tooltip draws in: a tooltip, not a control.

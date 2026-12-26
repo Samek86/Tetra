@@ -50,6 +50,8 @@ pub const PREVIEW_CONTAINER_PAD_X: f32 = 24.0;
 pub const PREVIEW_CARD_PAD_X: f32 = 36.0;
 pub const PREVIEW_CARD_PAD_Y: f32 = 32.0;
 pub const PREVIEW_CARD_RADIUS: f32 = 10.0;
+/// PoitoMark2's `.markdown-body` card shadow (black at 8% alpha).
+pub const PREVIEW_CARD_SHADOW: u32 = 0x0000_0014;
 /// Box-drawing diagrams use a tighter line box than fenced code.
 pub const BOX_LINE_HEIGHT: f32 = 1.25;
 pub const BOX_PADDING_Y: f32 = 18.0;
@@ -117,7 +119,7 @@ const DARK_CODE_BACKGROUND: u32 = 0x161b22;
 
 /// Tetra's bundled Pretendard JP variable font (`DEFAULT_UI_FONT` in
 /// `crates/ui/src/theme.rs`). The whole preview uses this one family.
-const PREVIEW_FONT_FAMILY: &str = "Pretendard JP Variable";
+const PREVIEW_FONT_FAMILY: &str = crate::theme::DEFAULT_UI_FONT;
 
 /// Resolved preview theme: fixed palettes, sizes, and font families.
 #[derive(Clone, Debug, PartialEq)]

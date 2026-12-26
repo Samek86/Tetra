@@ -907,6 +907,7 @@ fn bounds_distance(bounds: Bounds<Pixels>, position: Point<Pixels>) -> (i64, i64
 
 #[cfg(test)]
 mod tests {
+    use super::super::theme;
     use super::*;
     use arke_core::markdown::{InlineSpan, InlineStyle};
 
@@ -999,11 +1000,12 @@ mod tests {
             },
             span(" there", false),
         ];
+        let light = theme::Theme::light(16.0);
         let runs = vec![
             run(4),
             TextRun {
                 len: 2,
-                background_color: Some(gpui::rgb(0xffe066).into()),
+                background_color: Some(gpui::rgb(light.highlight_mark).into()),
                 ..TextRun::default()
             },
             run(6),
@@ -1021,6 +1023,7 @@ mod tests {
     #[gpui::test]
     fn hello_chip_width_includes_padding_and_border(cx: &mut gpui::TestAppContext) {
         let cx = cx.add_empty_window();
+        let light = theme::Theme::light(16.0);
         let chips = cx.update(|window, _app| {
             let text = "hello";
             let segment = FlowSegment {
@@ -1031,7 +1034,7 @@ mod tests {
                 runs: vec![TextRun {
                     len: text.len(),
                     font: gpui::font("Pretendard JP Variable"),
-                    color: gpui::rgb(0x6b5b95).into(),
+                    color: gpui::rgb(light.inline_code).into(),
                     background_color: None,
                     underline: None,
                     strikethrough: None,
@@ -1040,9 +1043,9 @@ mod tests {
             let params = FlowParams {
                 body_size: 16.0,
                 line_height_ratio: 1.7,
-                fill: gpui::rgb(0xf6f8fa).into(),
-                border_color: gpui::rgb(0xd0d7de).into(),
-                mark_fill: gpui::rgb(0xffe066).into(),
+                fill: gpui::rgb(light.code_background).into(),
+                border_color: gpui::rgb(light.border).into(),
+                mark_fill: gpui::rgb(light.highlight_mark).into(),
             };
             layout_inline_flow(&[segment], px(420.), &params, window).chips()
         });
@@ -1090,12 +1093,13 @@ mod tests {
     fn highlight_chip_is_as_short_as_inline_code(cx: &mut gpui::TestAppContext) {
         let cx = cx.add_empty_window();
         let (mark, code) = cx.update(|window, _app| {
+            let light = theme::Theme::light(16.0);
             let params = FlowParams {
                 body_size: 16.0,
                 line_height_ratio: 1.7,
-                fill: gpui::rgb(0xf6f8fa).into(),
-                border_color: gpui::rgb(0xd0d7de).into(),
-                mark_fill: gpui::rgb(0xffe066).into(),
+                fill: gpui::rgb(light.code_background).into(),
+                border_color: gpui::rgb(light.border).into(),
+                mark_fill: gpui::rgb(light.highlight_mark).into(),
             };
             let face = gpui::font("Pretendard JP Variable");
             let segment = |text: &str, mark: bool| FlowSegment {
@@ -1106,7 +1110,7 @@ mod tests {
                 runs: vec![TextRun {
                     len: text.len(),
                     font: face.clone(),
-                    color: gpui::rgb(0x24292f).into(),
+                    color: gpui::rgb(light.text).into(),
                     background_color: None,
                     underline: None,
                     strikethrough: None,

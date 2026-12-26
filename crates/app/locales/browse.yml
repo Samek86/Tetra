@@ -4381,6 +4381,20 @@ preview.next_page:
   ko: 다음 페이지
   th: หน้าถัดไป
 
+# ─── Markdown preview (PoitoMark2 view mode)
+markdown.toc:
+  en: Contents
+  zh-TW: 目錄
+  zh-CN: 目录
+  de: Inhaltsverzeichnis
+  es: Índice
+  pt-BR: Índice
+  ja: 目次
+  ru: Содержание
+  fr: Sommaire
+  ko: 목차
+  th: สารบัญ
+
 # ─── Office preview (.docx, .xlsx, .pptx)
 preview.office_unreadable:
   en: Can't preview this file

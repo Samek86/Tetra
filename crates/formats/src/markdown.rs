@@ -15,9 +15,7 @@
 //! Every block keeps its source byte range so later stages can reuse it for
 //! incremental reparse, inline editing, and scroll synchronization.
 
-#[path = "markdown_boxdraw.rs"]
 pub mod boxdraw;
-#[path = "markdown_source.rs"]
 pub mod source_edit;
 
 pub use boxdraw::{apply_box_drawing, box_drawing_may_apply, contains_box_drawing};

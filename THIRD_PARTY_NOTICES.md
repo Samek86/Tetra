@@ -1639,7 +1639,7 @@ does there. Ported code, keeping the original file and function names where prac
 
 - the Markdown parser core (`crates/markdown/src/lib.rs`, `boxdraw.rs` and the
   read-only parts of `source_edit.rs`) into `crates/formats/src/markdown.rs`,
-  `markdown_boxdraw.rs` and `markdown_source.rs`, with a Tetra depth cap on nested
+  `markdown/boxdraw.rs` and `markdown/source_edit.rs`, with a Tetra depth cap on nested
   quotes/lists and Tetra's folder-local image path check kept;
 - the block renderer (`crates/app/src/render.rs`, read-only parts) into
   `crates/app/src/explorer/markdown_view/render.rs`, without the editing shell, table

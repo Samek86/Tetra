@@ -221,7 +221,7 @@ pub(crate) fn page_column(content: AnyElement) -> AnyElement {
                         .rounded(px(theme::PREVIEW_CARD_RADIUS))
                         .bg(gpui::rgb(theme.surface))
                         .shadow(vec![
-                            BoxShadow::new(px(0.), px(2.), rgba(0x00000014).into())
+                            BoxShadow::new(px(0.), px(2.), rgba(theme::PREVIEW_CARD_SHADOW).into())
                                 .blur_radius(px(8.)),
                         ])
                         .child(content),
