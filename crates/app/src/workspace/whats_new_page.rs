@@ -56,7 +56,7 @@ pub(super) struct UpdatedNotice {
 /// One version on the page.
 struct Section {
     release: Release,
-    /// This RC or nightly build's own changes, not in a release yet.
+    /// This RC build's own changes, not in a release yet.
     testing: bool,
     /// Its highlights, drawn as cards: one version's only (see [`Cards`]).
     highlights: Vec<Highlight>,

@@ -66,17 +66,17 @@ update.channel:
   ko: 채널
   th: ช่องทาง
 update.channel_desc:
-  en: Stable is the safest; RC is the next release; Nightly updates daily
-  zh-TW: 正式版最穩定；RC 是下一版的候選；Nightly 每天更新
-  zh-CN: 正式版最稳定；RC 是下一版的候选；Nightly 每天更新
-  de: Stable ist am sichersten; RC ist das nächste Release; Nightly aktualisiert täglich
-  es: Estable es el más seguro; RC es la próxima versión; Nightly se actualiza a diario
-  pt-BR: Estável é o mais seguro; RC é a próxima versão; Nightly atualiza diariamente
-  ja: Stable が最も安定、RC は次のリリース、Nightly は毎日更新されます
-  ru: Stable — самый надежный; RC — следующий выпуск; Nightly обновляется ежедневно
-  fr: Stable est le plus sûr ; RC est la prochaine version ; Nightly se met à jour chaque jour
-  ko: Stable이 가장 안정적이고, RC는 다음 릴리스이며, Nightly는 매일 업데이트됩니다
-  th: Stable ปลอดภัยที่สุด, RC คือรุ่นถัดไป, Nightly อัปเดตทุกวัน
+  en: Stable is the safest; RC is the next release
+  zh-TW: 正式版最穩定；RC 是下一版的候選
+  zh-CN: 正式版最稳定；RC 是下一版的候选
+  de: Stable ist am sichersten; RC ist das nächste Release
+  es: Estable es el más seguro; RC es la próxima versión
+  pt-BR: Estável é o mais seguro; RC é a próxima versão
+  ja: Stable が最も安定、RC は次のリリース
+  ru: Stable — самый надежный; RC — следующий выпуск
+  fr: Stable est le plus sûr ; RC est la prochaine version
+  ko: Stable이 가장 안정적이고, RC는 다음 릴리스입니다
+  th: Stable ปลอดภัยที่สุด, RC คือรุ่นถัดไป
 update.auto:
   en: Update automatically
   zh-TW: 自動更新

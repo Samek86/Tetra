@@ -421,12 +421,12 @@ fn switching_the_channel_drops_a_download_it_doesnt_offer(cx: &mut TestAppContex
 
     cx.update(|_, cx| {
         SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(|st| st.update_channel_choice = Some(Channel::Nightly), cx);
+            s.update(|st| st.update_channel_choice = Some(Channel::Rc), cx);
         });
-        crate::update::channel_changed(Channel::Nightly, cx);
+        crate::update::channel_changed(Channel::Rc, cx);
     });
     cx.run_until_parked();
-    assert!(host.discarded.lock().is_empty(), "nightly offers RCs too");
+    assert!(host.discarded.lock().is_empty(), "RC offers RCs");
     assert!(matches!(state(cx), UpdateState::Ready(..)));
 
     cx.update(|_, cx| {

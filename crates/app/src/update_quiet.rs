@@ -527,7 +527,7 @@ pub(crate) fn restore(file: PathBuf, cx: &mut App) {
     let prerelease = update::downloaded_prerelease(&file);
     let number = update::downloaded_number(&name, &update::asset_suffix())
         .filter(|n| {
-            Version::parse(n).is_some_and(|v| v.channel() <= channel)
+            Version::parse(n).is_some_and(|v| v.offered_on(channel))
                 && !(channel == Channel::Stable && prerelease)
         })
         .map(str::to_owned);

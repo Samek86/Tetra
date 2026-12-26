@@ -1,6 +1,6 @@
 //! Version, channel and update source of this build (baked in by `build.rs` from env vars).
 
-/// Full version: `0.2.0`, `0.2.0-rc.1`, `0.2.0-nightly.20261110`
+/// Full version: `0.2.0`, `0.2.0-rc.1`
 pub(crate) const VERSION: &str = env!("ARKE_VERSION");
 /// Short commit hash (empty when built outside git)
 pub(crate) const COMMIT: &str = env!("ARKE_COMMIT");
@@ -52,8 +52,10 @@ pub(crate) fn licenses_text() -> String {
 pub(crate) enum Channel {
     #[default]
     Stable,
+    /// The pre-release channel. Settings written before the Nightly channel was
+    /// removed say `"nightly"`; they read as RC, the channel those users move to.
+    #[serde(alias = "nightly")]
     Rc,
-    Nightly,
 }
 
 impl Channel {
@@ -61,7 +63,6 @@ impl Channel {
         match self {
             Self::Stable => rust_i18n::t!("channel.stable"),
             Self::Rc => rust_i18n::t!("channel.rc"),
-            Self::Nightly => rust_i18n::t!("channel.nightly"),
         }
     }
 }
@@ -70,8 +71,9 @@ impl Channel {
 pub(crate) fn built_channel() -> Option<Channel> {
     match env!("ARKE_CHANNEL") {
         "stable" => Some(Channel::Stable),
-        "rc" => Some(Channel::Rc),
-        "nightly" => Some(Channel::Nightly),
+        // A build stamped before the Nightly channel was removed follows RC, so
+        // it still receives updates.
+        "rc" | "nightly" => Some(Channel::Rc),
         _ => None,
     }
 }
@@ -84,6 +86,21 @@ pub(crate) fn describe() -> String {
         parts.push(COMMIT.to_string());
     }
     parts.join(" · ")
+}
+
+#[cfg(test)]
+mod channel_tests {
+    use super::Channel;
+
+    #[test]
+    fn a_saved_nightly_choice_reads_as_rc() {
+        // Settings written before the Nightly channel was removed.
+        let channel: Channel = serde_json::from_str("\"nightly\"").unwrap();
+        assert_eq!(channel, Channel::Rc);
+        assert_eq!(serde_json::to_string(&channel).unwrap(), "\"rc\"");
+        let stable: Channel = serde_json::from_str("\"stable\"").unwrap();
+        assert_eq!(stable, Channel::Stable);
+    }
 }
 
 #[cfg(test)]

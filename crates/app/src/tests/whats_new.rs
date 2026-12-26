@@ -593,10 +593,10 @@ fn cards_with_pictures_follow_the_width(cx: &mut TestAppContext) {
     crate::whats_new::set_changelog_for_test(None);
 }
 
-/// Not on a first install, not for nightly builds, and not when turned off; the version is
-/// remembered all the same, so turning it back on doesn't show old news.
+/// Not on a first install and not when turned off; the version is remembered all the
+/// same, so turning it back on doesn't show old news.
 #[gpui::test]
-fn stays_closed_for_a_new_install_nightly_or_when_off(cx: &mut TestAppContext) {
+fn stays_closed_for_a_new_install_or_when_off(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
     let (ws, cx) = setup_workspace(cx, fs, r"C:\o");
@@ -604,15 +604,6 @@ fn stays_closed_for_a_new_install_nightly_or_when_off(cx: &mut TestAppContext) {
     restart_as(&ws, cx, "0.3.0", Some(Channel::Stable), true);
     assert_eq!(shown_page(cx), None, "first install");
     assert_eq!(settings(cx).whats_new_seen.as_deref(), Some("0.3.0"));
-
-    restart_as(
-        &ws,
-        cx,
-        "0.4.0-nightly.20261120",
-        Some(Channel::Nightly),
-        false,
-    );
-    assert_eq!(shown_page(cx), None, "nightly");
 
     change(cx, |s| {
         s.whats_new_seen = Some("0.2.0".into());

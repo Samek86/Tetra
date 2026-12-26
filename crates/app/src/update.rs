@@ -1,10 +1,12 @@
 //! Auto-update: look on GitHub Releases (`build_info::RELEASES_REPO`) for a newer version, download
 //! the single exe, swap it in and restart.
 //!
-//! - Channels: stable sees stable only; RC sees RC and stable; nightly sees everything. A
-//!   release GitHub marks as a pre-release counts as one even when its version has no
-//!   pre-release suffix (`v0.4.0` published as a pre-release), so the stable channel never
-//!   offers it. Versions compare by SemVer (`0.2.0-nightly.20261110` < `0.2.0-rc.1` < `0.2.0`).
+//! - Channels: stable sees stable only; RC sees RC and stable. A release GitHub marks as
+//!   a pre-release counts as one even when its version has no pre-release suffix (`v0.4.0`
+//!   published as a pre-release), so the stable channel never offers it. Versions compare
+//!   by SemVer (`0.2.0-rc.1` < `0.2.0`). A build from before the Nightly channel was
+//!   removed follows RC, so it still receives updates; nightly releases themselves are
+//!   no longer offered on either channel.
 //! - Downloads go to `%LOCALAPPDATA%\Tetra\updates` and are installed only with a valid signature
 //!   from Tetra's update key (`update_sig.rs`); the notes shown about an update are signed too.
 //! - Swap: a running exe can be renamed on Windows, so `arke.exe` -> `arke.exe.old` and the new one
@@ -60,12 +62,26 @@ impl Version {
         })
     }
 
-    /// Channel of this version (from the pre-release tag).
+    /// Channel a build of this version follows (from the pre-release tag). Any
+    /// pre-release suffix counts as RC: a nightly or beta build from before those
+    /// channels went away moves to RC instead of being stranded.
     pub(crate) fn channel(&self) -> Channel {
-        match self.pre.first().map(String::as_str) {
-            None => Channel::Stable,
-            Some("rc") => Channel::Rc,
-            Some(_) => Channel::Nightly,
+        if self.pre.is_empty() {
+            Channel::Stable
+        } else {
+            Channel::Rc
+        }
+    }
+
+    /// Whether a release of this version is offered on `channel`: stable takes
+    /// plain versions only, RC also takes `-rc.N`. Other suffixes (the old
+    /// `-nightly.…`, `-beta.…`) are offered on neither.
+    pub(crate) fn offered_on(&self, channel: Channel) -> bool {
+        match channel {
+            Channel::Stable => self.pre.is_empty(),
+            Channel::Rc => {
+                self.pre.is_empty() || self.pre.first().map(String::as_str) == Some("rc")
+            }
         }
     }
 }
@@ -233,7 +249,7 @@ pub(crate) struct Release {
 /// Whether `release` is offered on `channel`: its version's channel fits, and the stable
 /// channel never takes a pre-release, suffix or not.
 pub(crate) fn visible_on(release: &Release, channel: Channel) -> bool {
-    Version::parse(&release.version).is_some_and(|v| v.channel() <= channel)
+    Version::parse(&release.version).is_some_and(|v| v.offered_on(channel))
         && !(channel == Channel::Stable && release.prerelease)
 }
 
@@ -359,7 +375,7 @@ fn pick_for_mode(
         let prerelease = item["prerelease"]
             .as_bool()
             .unwrap_or_else(|| version.channel() != Channel::Stable);
-        if version.channel() > channel
+        if !version.offered_on(channel)
             || (channel == Channel::Stable && prerelease)
             || version <= *current
         {
@@ -637,7 +653,7 @@ fn pick_from_feed_for(
         let Some(version) = Version::parse(tag) else {
             continue;
         };
-        if version.channel() > channel
+        if !version.offered_on(channel)
             || version <= *current
             || best.as_ref().is_some_and(|(v, _)| *v >= version)
             || stable_tag.is_some_and(|stable| stable != tag)
@@ -2340,7 +2356,6 @@ mod tests {
         );
         assert_eq!(ahead_of_stable(Channel::Stable, "0.11.2"), None);
         assert_eq!(ahead_of_stable(Channel::Rc, "0.12.0-rc.2"), None);
-        assert_eq!(ahead_of_stable(Channel::Nightly, "0.12.0-rc.2"), None);
         assert_eq!(ahead_of_stable(Channel::Stable, "garbage"), None);
     }
 
@@ -2400,11 +2415,17 @@ mod tests {
         assert!(v("0.2.0") < v("0.2.1-nightly.20261101"));
         assert!(v("0.13.0-beta.9") < v("0.13.0-beta.10"));
         assert!(v("0.13.0-beta.10") < v("0.13.0"));
-        assert_eq!(v("0.13.0-beta.9").channel(), Channel::Nightly);
+        assert_eq!(v("0.13.0-beta.9").channel(), Channel::Rc);
         assert!(v("v1.0.0") > v("0.9.9"));
         assert_eq!(v("0.2.0-rc.1").channel(), Channel::Rc);
         assert_eq!(v("0.2.0").channel(), Channel::Stable);
-        assert_eq!(v("0.2.0-nightly.1").channel(), Channel::Nightly);
+        // A nightly build from before the channel was removed follows RC, but a
+        // nightly release is offered on neither channel.
+        assert_eq!(v("0.2.0-nightly.1").channel(), Channel::Rc);
+        assert!(!v("0.2.0-nightly.1").offered_on(Channel::Rc));
+        assert!(!v("0.2.0-nightly.1").offered_on(Channel::Stable));
+        assert!(v("0.2.0-rc.1").offered_on(Channel::Rc));
+        assert!(!v("0.2.0-rc.1").offered_on(Channel::Stable));
         assert!(Version::parse("garbage").is_none());
     }
 
@@ -2432,9 +2453,7 @@ mod tests {
         let pick =
             |json: &str, channel, current: &Version| pick_for(json, channel, current, ".exe");
         let current = v("0.1.0");
-        let nightly = pick(json, Channel::Nightly, &current).unwrap();
-        assert_eq!(nightly.version, "0.3.0-nightly.20261112");
-        assert_eq!(nightly.sha_url.as_deref(), Some("https://github.com/s3"));
+        // The nightly release in the list is offered on neither channel.
         assert_eq!(
             pick(json, Channel::Rc, &current).unwrap().version,
             "0.2.0-rc.1"
@@ -2453,7 +2472,7 @@ mod tests {
 
     /// A plain-numbered release GitHub marks as a pre-release (Tetra's test releases:
     /// `v0.4.0` with no suffix) is not offered on the stable channel; the newest stable
-    /// release below it is. RC and nightly still get it.
+    /// release below it is. RC still gets it.
     #[test]
     fn a_plain_numbered_prerelease_is_not_offered_on_stable() {
         let assets = |version: &str| {
@@ -2478,14 +2497,12 @@ mod tests {
         assert!(visible_on(&stable, Channel::Stable));
         // Already on the newest stable: the pre-release above it is not an update.
         assert!(pick_for(&json, Channel::Stable, &v("0.3.1"), ".exe").is_none());
-        for channel in [Channel::Rc, Channel::Nightly] {
-            let found = pick_for(&json, channel, &current, ".exe").unwrap();
-            assert_eq!(found.version, "0.4.0");
-            assert!(found.prerelease);
-            // Switching back to stable drops it again.
-            assert!(!visible_on(&found, Channel::Stable));
-            assert!(visible_on(&found, channel));
-        }
+        let found = pick_for(&json, Channel::Rc, &current, ".exe").unwrap();
+        assert_eq!(found.version, "0.4.0");
+        assert!(found.prerelease);
+        // Switching back to stable drops it again.
+        assert!(!visible_on(&found, Channel::Stable));
+        assert!(visible_on(&found, Channel::Rc));
     }
 
     /// The feed doesn't mark pre-releases: the stable channel takes only the tag
@@ -2583,8 +2600,17 @@ mod tests {
                      {"name":"Tetra.exe.sha256","browser_download_url":"https://github.com/ns"}]}
         ]"#;
         // The x64 exe's assets, whatever system the test runs on.
-        let found = pick_for(json, Channel::Nightly, &v("0.13.0-beta.9"), ".exe").unwrap();
-        assert_eq!(found.version, "0.13.0-beta.10");
+        // A beta build follows RC now, and the beta releases above it are not
+        // offered: only an RC or a stable release would be.
+        assert!(pick_for(json, Channel::Rc, &v("0.13.0-beta.9"), ".exe").is_none());
+        let found = pick_for(
+            &json.replace("-beta.", "-rc."),
+            Channel::Rc,
+            &v("0.13.0-beta.9"),
+            ".exe",
+        )
+        .unwrap();
+        assert_eq!(found.version, "0.13.0-rc.10");
         assert_eq!(found.exe_name, "Tetra.exe");
         assert_eq!(found.exe_url, "https://github.com/u");
         assert_eq!(found.sha_url.as_deref(), Some("https://github.com/s"));

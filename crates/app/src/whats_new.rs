@@ -4,7 +4,7 @@
 //! `CHANGELOG.<lang>.md` per UI language), in the UI language, so the page works offline and
 //! matches this build exactly. A language whose changes aren't translated yet keeps the English
 //! items under its own headings (see `notes::LANGS`). An
-//! RC or nightly build also carries its pending changesets (`build.rs`), since its changes aren't in
+//! RC build also carries its pending changesets (`build.rs`), since its changes aren't in
 //! the changelogs yet.
 //!
 //! The first time a stable or RC build runs after an update, Arke says so once
@@ -12,7 +12,7 @@
 //! version's, or those of a feature release it went past) opens the page, one without (a fix
 //! release) only shows a notice that opens it, and so does a version whose
 //! page was already read before restarting into it (`Settings::whats_new_previewed`). Not on a
-//! first install, not for nightly builds (they come daily) or dev builds, and not when Settings ›
+//! first install or dev builds, and not when Settings ›
 //! About turns it off. The page is in `workspace/whats_new_page.rs`.
 //!
 //! A version's highlights are cards at the top of the page, each with a picture: a WebP for
@@ -71,7 +71,7 @@ const CHANGELOGS: [(&str, &[u8]); 10] = [
     ),
 ];
 
-/// Changesets of an RC or nightly build, separated by U+001E lines; empty otherwise.
+/// Changesets of an RC build, separated by U+001E lines; empty otherwise.
 const PENDING: &str = include_str!(concat!(env!("OUT_DIR"), "/pending_changesets.txt"));
 
 /// A highlight's picture built into the exe: `(name, light WebP, dark WebP)`.
@@ -171,7 +171,7 @@ pub(crate) fn releases(lang: &str) -> Vec<Release> {
     notes::parse_changelog(&crate::texts::unpack(packed))
 }
 
-/// This build's own changes when it is an RC or nightly (`None` for stable and dev builds).
+/// This build's own changes when it is an RC (`None` for stable and dev builds).
 pub(crate) fn this_build(lang: &str) -> Option<Release> {
     pending_release(PENDING, build_info::VERSION, lang)
 }
@@ -404,7 +404,7 @@ pub(crate) fn on_startup(
         .and_then(key)
         .zip(key(current))
         .is_some_and(|(seen, now)| now < seen);
-    if first_run || downgrade || channel == Channel::Nightly || !auto {
+    if first_run || downgrade || !auto {
         Startup::Record
     } else {
         Startup::Show
@@ -459,7 +459,7 @@ mod tests {
     }
 
     #[test]
-    fn opens_once_after_an_update_and_never_for_nightly_dev_or_a_new_install() {
+    fn opens_once_after_an_update_and_never_for_dev_or_a_new_install() {
         use Startup::{Nothing, Record, Show};
         let stable = Some(Channel::Stable);
         assert_eq!(
@@ -493,16 +493,6 @@ mod tests {
         assert_eq!(
             on_startup(Some("0.3.0"), false, "0.4.0-rc.1", Some(Channel::Rc), true),
             Show
-        );
-        assert_eq!(
-            on_startup(
-                Some("0.3.0"),
-                false,
-                "0.4.0-nightly.20261120",
-                Some(Channel::Nightly),
-                true
-            ),
-            Record
         );
         assert_eq!(
             on_startup(Some("0.2.0"), false, "0.3.0", None, true),

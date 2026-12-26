@@ -90,16 +90,12 @@ Ground rules for the code:
 
 ## Releases
 
-Tetra ships as a single executable. There are three channels:
+Tetra ships as a single executable. There are two channels:
 
 | Channel | Version | When |
 | --- | --- | --- |
-| Nightly | `0.2.0-nightly.20261110` | by hand (Actions › nightly › Run workflow) |
 | RC | `0.2.0-rc.1` | before a stable release |
 | Stable | `0.2.0` | after the RC |
-
-The nightly workflow's schedule is off for now, so the releases page isn't flooded with
-prereleases. Its manual run is a no-op placeholder; build and publish nightlies by hand.
 
 Record user-visible changes as changesets:
 
@@ -134,7 +130,7 @@ every signature against the key built into Tetra, creates the release, and delet
 `cargo xtask publish <channel>` still works from a trusted checkout with `GITHUB_TOKEN` and
 `MINISIGN_SECRET_KEY` set.
 
-`cargo xtask build <nightly|rc|stable>` packages locally into `dist/` (`tetra-<version>.exe` for
+`cargo xtask build <rc|stable>` packages locally into `dist/` (`tetra-<version>.exe` for
 x64 and `tetra-<version>-arm64.exe`, each with a `.sha256` used by the updater, release notes and
 `THIRD_PARTY_LICENSES.md`). It first regenerates `THIRD_PARTY_LICENSES.md`, the full license texts
 of everything in the exe, with [cargo-about](https://github.com/EmbarkStudios/cargo-about)

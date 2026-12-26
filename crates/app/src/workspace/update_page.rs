@@ -186,7 +186,6 @@ fn body(
         &[
             (Channel::Stable, Channel::Stable.label()),
             (Channel::Rc, Channel::Rc.label()),
-            (Channel::Nightly, Channel::Nightly.label()),
         ],
         current,
         move |value, cx| {

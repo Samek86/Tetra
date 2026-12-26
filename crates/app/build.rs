@@ -2,9 +2,9 @@
 //!
 //! - Version, channel, commit and update source come from env vars set by `cargo xtask build`;
 //!   unset means a dev build. `build_info.rs` reads them with `env!`.
-//!   - `ARKE_VERSION`: full version (`0.2.0`, `0.2.0-rc.1`, `0.2.0-nightly.20261110`), defaults to
+//!   - `ARKE_VERSION`: full version (`0.2.0`, `0.2.0-rc.1`), defaults to
 //!     the Cargo version
-//!   - `ARKE_CHANNEL`: `stable`, `rc`, `nightly`; defaults to `dev`
+//!   - `ARKE_CHANNEL`: `stable`, `rc`; defaults to `dev`
 //!   - `ARKE_COMMIT`: short commit hash; defaults to asking git
 //!   - `ARKE_RELEASES_REPO`: GitHub repo with releases (`owner/name`); empty disables update checks
 //! - Icon and file version info (`tetra.rc` template). The icon is generated from SVG by
@@ -35,14 +35,14 @@ fn git_commit() -> String {
         .map_or_default(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
 }
 
-/// What's new in an RC or nightly build: its changes aren't in the changelogs yet, so the
+/// What's new in an RC build: its changes aren't in the changelogs yet, so the
 /// pending changesets go into `OUT_DIR/pending_changesets.txt` (separated by a U+001E line) for
 /// `whats_new.rs`. Stable and dev builds get an empty file.
 fn pending_changesets(manifest: &std::path::Path, channel: &str) {
     let dir = manifest.join("../../.changeset");
     println!("cargo:rerun-if-changed={}", dir.display());
     let mut texts: Vec<(PathBuf, String)> = Vec::new();
-    if matches!(channel, "rc" | "nightly")
+    if channel == "rc"
         && let Ok(entries) = std::fs::read_dir(&dir)
     {
         for path in entries.flatten().map(|e| e.path()) {
@@ -145,8 +145,8 @@ fn pack_interface_texts(manifest: &Path) {
 }
 
 /// The highlights' pictures for What's new, built into the exe: the last released version with
-/// highlights' in `assets/whats_new` (`cargo xtask version` puts them there), and for an RC or
-/// nightly build
+/// highlights' in `assets/whats_new` (`cargo xtask version` puts them there), and for an RC
+/// build
 /// also its pending highlights' in `.changeset/media`. `OUT_DIR/whats_new_media.rs` lists them as
 /// `(name, light WebP, dark WebP)` for `whats_new.rs` (`name.webp` and `name-dark.webp`).
 fn whats_new_media(manifest: &Path, channel: &str) {
@@ -159,7 +159,7 @@ fn whats_new_media(manifest: &Path, channel: &str) {
     };
     println!("cargo:rerun-if-changed={}", watched.display());
     let mut dirs = vec![released];
-    if matches!(channel, "rc" | "nightly") {
+    if channel == "rc" {
         // Watched with the changesets (`pending_changesets`).
         dirs.push(manifest.join("../../.changeset/media"));
     }

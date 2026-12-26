@@ -16,17 +16,17 @@
 //!                                                 changelogs (CHANGELOG.md, CHANGELOG.<lang>.md)
 //!                                                 and move the highlights' pictures into
 //!                                                 crates/app/assets/whats_new
-//! cargo xtask release-version <stable|rc|nightly> [--number N]
+//! cargo xtask release-version <stable|rc> [--number N]
 //!                                                 print the version a build would get
 //! cargo xtask i18n <status|missing|merge> ...     translation helper for the locale files (i18n.rs)
 //! cargo xtask licenses                            regenerate THIRD_PARTY_LICENSES.md (cargo-about)
-//! cargo xtask build <stable|rc|nightly> [--number N] [--arch x64|arm64] [--fast]
+//! cargo xtask build <stable|rc> [--number N] [--arch x64|arm64] [--fast]
 //!                                                 package the exes into dist/ (exe, installer,
 //!                                                 each with a .sha256, the exe's .pdb, notes,
 //!                                                 THIRD_PARTY_LICENSES.md); --fast builds the
 //!                                                 `release-fast` profile into dist-fast/, for
 //!                                                 trying a build on a device, never published
-//! cargo xtask publish <stable|rc|nightly> [--number N] [--arch x64|arm64] [--prebuilt]
+//! cargo xtask publish <stable|rc> [--number N] [--arch x64|arm64] [--prebuilt]
 //!                                                 build (or with --prebuilt take what is in dist/),
 //!                                                 then upload to GitHub Releases (repo from
 //!                                                 release.toml; needs GITHUB_TOKEN; curl), each
@@ -59,8 +59,7 @@
 //! "MSVC ARM64/ARM64EC build tools") and `rustup target add aarch64-pc-windows-msvc`.
 //!
 //! Versions: stable is the `Cargo.toml` version; RC is the version the pending changesets lead to
-//! plus `-rc.N`; nightly is that version plus `-nightly.YYYYMMDD`. So 0.2.0-nightly < 0.2.0-rc.1
-//! < 0.2.0, which is how the update check compares them.
+//! plus `-rc.N`. So 0.2.0-rc.1 < 0.2.0, which is how the update check compares them.
 
 #![expect(
     clippy::print_stdout,
@@ -539,17 +538,11 @@ fn release_version(channel: &str, args: &[String]) -> Result<String> {
             };
             Ok(format!("{next}-rc.{number}"))
         }
-        "nightly" => Ok(format!(
-            "{}-nightly.{}",
-            fmt_triple(next_version(&changes)?),
-            today()
-        )),
-        other => bail!("unknown channel: {other} (stable, rc, nightly)"),
+        other => bail!("unknown channel: {other} (stable, rc)"),
     }
 }
 
-/// Release notes: this version's CHANGELOG section for stable, pending changesets for RC and
-/// nightly.
+/// Release notes: this version's CHANGELOG section for stable, pending changesets for RC.
 fn release_notes(channel: &str, version: &str) -> String {
     if channel == "stable" {
         let changelog = std::fs::read_to_string(root().join("CHANGELOG.md")).unwrap_or_default();
@@ -1518,7 +1511,7 @@ fn prebuilt_linux(dist: &Path, version: &str) -> Result<Vec<PathBuf>> {
     Ok(found)
 }
 
-/// Publishes to GitHub Releases: creates the v<version> release (RC and nightly marked as
+/// Publishes to GitHub Releases: creates the v<version> release (RC marked as
 /// pre-release) and uploads each exe with its .sha256 and .minisig, then the license texts. The
 /// page opens on the download table ([`download_table`]); a stable release also has the exes and
 /// installers under names without a version ([`make_latest_copies`]), each with its own .sha256
@@ -1859,7 +1852,7 @@ mod tests {
     #[test]
     fn names_an_exe_per_architecture() {
         let args = |a: &[&str]| a.iter().map(ToString::to_string).collect::<Vec<_>>();
-        let all = arches(&args(&["nightly"])).unwrap();
+        let all = arches(&args(&["rc"])).unwrap();
         let names: Vec<String> = all.iter().map(|a| exe_name("0.3.0-rc.1", *a)).collect();
         assert_eq!(names, ["Tetra.exe", "tetra-0.3.0-rc.1-arm64.exe"]);
         let arm = arches(&args(&["stable", "--arch", "arm64"])).unwrap();

@@ -1228,18 +1228,6 @@ channel.rc:
   fr: RC
   ko: RC
   th: RC
-channel.nightly:
-  en: Nightly
-  zh-TW: Nightly
-  zh-CN: Nightly
-  de: Nightly
-  es: Nightly
-  pt-BR: Nightly
-  ja: Nightly
-  ru: Nightly
-  fr: Nightly
-  ko: Nightly
-  th: Nightly
 channel.dev:
   en: Dev build
   zh-TW: 開發版
