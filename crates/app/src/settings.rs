@@ -1188,6 +1188,9 @@ pub(crate) struct Settings {
     pub(crate) remember_commands: bool,
     /// Home lists the files recently used (Windows' own list), unless this is off (#710 #1021).
     pub(crate) home_recent_files: bool,
+    /// Markdown body at full width instead of PoitoMark2's centered 840px card
+    /// (`preview_full_width` there, on by default, F7 in the viewer).
+    pub(crate) markdown_full_width: bool,
     /// Network locations added to global search by the user. One index each; the last index is used when offline.
     pub(crate) search_network: Vec<PathBuf>,
     /// Also add network drives and recently opened shares to global search automatically.
@@ -1596,6 +1599,7 @@ impl Default for Settings {
             remember_folders: true,
             remember_commands: true,
             home_recent_files: true,
+            markdown_full_width: true,
             net_places_removed: Vec::new(),
             remote_places: Vec::new(),
             insecure_http: Vec::new(),

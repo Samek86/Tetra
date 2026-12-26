@@ -769,6 +769,25 @@ fn readable(
     }
 }
 
+/// An extension Tetra doesn't know may still be plain text (a new source format): its
+/// first bytes tell, and the text arm re-checks by decoding, so a binary file is never
+/// shown as text. Never an online-only file: reading it would fetch it.
+fn unknown_text_kind(fs: &dyn Fs, path: &Path, entry: &Entry, kind: FileKind) -> FileKind {
+    let text = kind == FileKind::Other
+        && entry.kind == arke_core::EntryKind::File
+        && !entry.is_cloud_placeholder()
+        && entry.size > 0
+        && fs
+            .read_head(path, arke_core::filetype::CONTENT_SNIFF)
+            .is_ok_and(|head| {
+                matches!(
+                    arke_core::filetype::kind_of_content(&head),
+                    FileKind::Text | FileKind::Code
+                )
+            });
+    if text { FileKind::Text } else { kind }
+}
+
 /// Read and decode on a background thread.
 pub(super) fn load(
     fs: &dyn Fs,
@@ -782,6 +801,7 @@ pub(super) fn load(
 ) -> PreviewData {
     // A `.ts` recording is a video (D703), told by its first bytes.
     let kind = sniffed_kind(fs, path, entry);
+    let kind = unknown_text_kind(fs, path, entry, kind);
     let size = entry.size;
     if entry.is_dir_like() {
         return load_folder(fs, path, show_hidden, sort);

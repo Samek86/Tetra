@@ -38,6 +38,9 @@ pub const CODE_COPY_INSET: f32 = 8.0;
 pub const CODE_COPY_ICON: f32 = 15.0;
 pub const CODE_MIN_WIDTH: f32 = 140.0;
 
+/// Full-width body padding (`preview_full_width` on).
+pub const PREVIEW_PADDING_X: f32 = 32.0;
+pub const PREVIEW_PADDING_Y: f32 = 24.0;
 /// Spare room after the last line of the document body.
 pub const BODY_END_PAD: f32 = 200.0;
 /// Centered card when full width is off. The settings copy in the original

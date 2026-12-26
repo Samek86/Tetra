@@ -839,6 +839,14 @@ pub(super) static ROWS: &[Row] = &[
     )
     .holds(on_off!(preview_pane)),
     Row::new(
+        (P::Browsing, G::Clicking, 90),
+        "markdown-full-width",
+        "settings.markdown_full_width",
+        files::markdown_full_width,
+    )
+    .words(&["markdown", "full", "width"])
+    .holds(on_off!(markdown_full_width)),
+    Row::new(
         (P::Browsing, G::ViewSort, 10),
         "default-view",
         "settings.default_view",

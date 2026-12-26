@@ -194,12 +194,24 @@ pub(crate) fn markdown_find(
     )
 }
 
-/// PoitoMark2's centered page column: an 840px column (32px top margin, 24px container
-/// padding) holding the card (36×32 padding, radius 10, light shadow, the document's
-/// 200px end slack inside the card's bottom padding). Used by Quick Look and the viewer
-/// window; the narrow preview pane draws the document full-width instead.
-pub(crate) fn page_column(content: AnyElement) -> AnyElement {
+/// PoitoMark2's page column, as its `preview_full_width` setting draws it: full width is
+/// left-aligned with 32px side padding and 24px on top; limited width is the centered
+/// 840px card (32px top margin, 24px container padding, 36×32 card padding, radius 10,
+/// light shadow). Either way the document's 200px end slack sits in the bottom padding.
+/// Used by Quick Look and the viewer window; the narrow preview pane draws the document
+/// full-width instead.
+pub(crate) fn page_column(content: AnyElement, full_width: bool) -> AnyElement {
     let theme = preview_theme(1.);
+    if full_width {
+        return div()
+            .w_full()
+            .px(px(theme::PREVIEW_PADDING_X))
+            .pt(px(theme::PREVIEW_PADDING_Y))
+            .pb(px(theme::BODY_END_PAD))
+            .bg(gpui::rgb(theme.surface))
+            .child(content)
+            .into_any_element();
+    }
     div()
         .w_full()
         .flex()

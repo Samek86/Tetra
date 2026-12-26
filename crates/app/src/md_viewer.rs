@@ -7,6 +7,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
@@ -43,7 +44,8 @@ actions!(
         MarkdownFind,
         MarkdownCopy,
         MarkdownSelectAll,
-        MarkdownOpenDefault
+        MarkdownOpenDefault,
+        MarkdownToggleFullWidth
     ]
 );
 
@@ -59,6 +61,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-c", MarkdownCopy, ctx),
         KeyBinding::new("ctrl-a", MarkdownSelectAll, ctx),
         KeyBinding::new("ctrl-o", MarkdownOpenDefault, ctx),
+        KeyBinding::new("f7", MarkdownToggleFullWidth, ctx),
     ]);
 }
 
@@ -160,6 +163,7 @@ pub(crate) struct MarkdownViewerWindow {
     notice: Option<String>,
     zoom: f32,
     scroll: ScrollHandle,
+    scrollbar_drag: crate::scrollbar::ScrollbarDrag,
     select: TextSelect,
     md_state: MdState,
     generation: u64,
@@ -225,6 +229,7 @@ impl MarkdownViewerWindow {
             notice: None,
             zoom: 1.,
             scroll: ScrollHandle::new(),
+            scrollbar_drag: crate::scrollbar::ScrollbarDrag::default(),
             select: TextSelect::default(),
             md_state: MdState::default(),
             generation: 0,
@@ -370,6 +375,22 @@ impl MarkdownViewerWindow {
         cx.notify();
     }
 
+    /// PoitoMark2's `preview_full_width`, Tetra's `markdown_full_width` setting.
+    fn full_width(cx: &mut App) -> bool {
+        crate::settings::SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .markdown_full_width
+    }
+
+    /// F7 / the toolbar button, as in PoitoMark2: flip the setting and save it.
+    fn toggle_full_width(cx: &mut Context<Self>) {
+        crate::settings::SettingsStore::global(cx).update(cx, |store, cx| {
+            store.update(|st| st.markdown_full_width = !st.markdown_full_width, cx);
+        });
+        cx.notify();
+    }
+
     fn toolbar(&self, window: &Window, cx: &mut Context<Self>) -> gpui::AnyElement {
         div()
             .flex_none()
@@ -435,6 +456,19 @@ impl MarkdownViewerWindow {
                 cx.listener(|this, _: &ClickEvent, _, cx| {
                     let zoom = this.zoom * 1.25;
                     this.set_zoom(zoom, cx);
+                }),
+            ))
+            .child(icon_button(
+                "md-viewer-full-width",
+                Icon::ViewColumns,
+                true,
+                if Self::full_width(cx) {
+                    t!("preview.markdown_limited_width").into_owned()
+                } else {
+                    t!("preview.markdown_full_width").into_owned()
+                },
+                cx.listener(|_, _: &ClickEvent, _, cx| {
+                    Self::toggle_full_width(cx);
                 }),
             ))
             .child(divider())
@@ -573,8 +607,8 @@ impl MarkdownViewerWindow {
         self.select.begin_frame();
         let query = self.query(cx);
         let find = (self.find_open && !query.is_empty()).then_some(query.as_str());
-        // PoitoMark2's page: the centered 840px card column (see
-        // `markdown_view::page_column`), on the document surface.
+        // PoitoMark2's page column (see `markdown_view::page_column`): full width or the
+        // centered 840px card, by the `markdown_full_width` setting.
         let page = markdown_find(
             doc,
             &self.images,
@@ -623,9 +657,13 @@ impl MarkdownViewerWindow {
                         cx.listener(|this, _, _, _| this.select.release()),
                     )
                     .bg(crate::explorer::markdown_view::page_surface())
-                    .child(page_column(page)),
+                    .child(page_column(page, Self::full_width(cx))),
             )
             .child(Self::wheel_capture(cx))
+            .child(crate::scrollbar::scrollbar(
+                self.scroll.clone(),
+                Rc::clone(&self.scrollbar_drag),
+            ))
             .into_any_element()
     }
 
@@ -655,9 +693,10 @@ impl MarkdownViewerWindow {
                     {
                         return;
                     }
-                    let delta = e.delta.pixel_delta(px(16.));
+                    // The shared sign: Ctrl+wheel up zooms in, down zooms out.
+                    let notches =
+                        crate::explorer::wheel_notches(e.delta, crate::explorer::lines_per_notch());
                     wheeled.update(cx, |this, cx| {
-                        let notches = -f32::from(delta.y) / 48.;
                         let zoom = this.zoom * 1.2f32.powf(notches);
                         this.set_zoom(zoom, cx);
                     });
@@ -722,6 +761,9 @@ impl Render for MarkdownViewerWindow {
             }))
             .on_action(cx.listener(|this, _: &MarkdownOpenDefault, _, cx| {
                 this.open_default_app(cx);
+            }))
+            .on_action(cx.listener(|_, _: &MarkdownToggleFullWidth, _, cx| {
+                Self::toggle_full_width(cx);
             }))
             .size_full()
             .flex()

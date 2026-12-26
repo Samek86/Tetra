@@ -66,7 +66,7 @@ fn tail_items(item: Pixels) -> usize {
 
 /// Scrollbar width (subtracted when computing grid columns, and kept under the List view's rows)
 pub(super) fn scrollbar_gutter() -> gpui::Pixels {
-    crate::theme::scaled_px(12.)
+    crate::scrollbar::track_width()
 }
 
 /// The icon grid across a list `width` wide, for tiles `tile` wide: how many columns, the space

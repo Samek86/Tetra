@@ -4272,6 +4272,30 @@ preview.open_in_tetra:
   fr: Ouvrir dans Tetra
   ko: Tetra에서 열기
   th: เปิดใน Tetra
+preview.markdown_full_width:
+  en: Show the body at full width (F7)
+  zh-TW: 以全寬顯示本文 (F7)
+  zh-CN: 以全宽显示正文 (F7)
+  de: Text in voller Breite anzeigen (F7)
+  es: Mostrar el cuerpo a ancho completo (F7)
+  pt-BR: Mostrar o corpo em largura total (F7)
+  ja: 本文をフル幅で表示する(F7)
+  ru: Показать текст на всю ширину (F7)
+  fr: Afficher le corps en pleine largeur (F7)
+  ko: 본문을 전체 폭으로 표시 (F7)
+  th: แสดงเนื้อหาเต็มความกว้าง (F7)
+preview.markdown_limited_width:
+  en: Back to the limited width, centered (F7)
+  zh-TW: 回到限制寬度、置中顯示 (F7)
+  zh-CN: 回到限制宽度、居中显示 (F7)
+  de: Zurück zur begrenzten Breite, zentriert (F7)
+  es: Volver al ancho limitado, centrado (F7)
+  pt-BR: Voltar à largura limitada, centralizado (F7)
+  ja: 本文を制限幅（中央寄せ）に戻す(F7)
+  ru: Вернуться к ограниченной ширине по центру (F7)
+  fr: Revenir à la largeur limitée, centrée (F7)
+  ko: 제한 폭 가운데 정렬로 돌아가기 (F7)
+  th: กลับไปความกว้างจำกัด จัดกลาง (F7)
 preview.open_default_app:
   en: Open in default app
   zh-TW: 用預設應用程式開啟

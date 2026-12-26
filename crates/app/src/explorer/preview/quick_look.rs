@@ -760,7 +760,12 @@ impl PreviewPane {
     /// edge follows the pointer by half the size change); a double click puts that side back to
     /// automatic. The size is kept app-wide.
     fn look_handle(&self, edge: LookEdge, cx: &mut Context<Self>) -> impl IntoElement {
-        let grip = theme::scaled_px(6.);
+        // Right and bottom grips stop where the scrollbar thumb starts (its edge inset), so
+        // they never cover the thumb; the other edges keep the wider grip.
+        let grip = match edge {
+            LookEdge::Right | LookEdge::Bottom => theme::scaled_px(4.),
+            LookEdge::Left | LookEdge::Top => theme::scaled_px(6.),
+        };
         let (id, cursor) = match edge {
             LookEdge::Left => ("ql-resize-left", gpui::CursorStyle::ResizeColumn),
             LookEdge::Right => ("ql-resize-right", gpui::CursorStyle::ResizeColumn),
@@ -960,7 +965,7 @@ impl PreviewPane {
                 );
             }
             PreviewBody::Markdown(text, images) => {
-                // PoitoMark2's centered 840px card column, as in the viewer window.
+                // PoitoMark2's page column, as in the viewer window.
                 let page = div()
                     .id("preview-markdown")
                     .size_full()
@@ -977,6 +982,10 @@ impl PreviewPane {
                             window,
                             cx,
                         ),
+                        crate::settings::SettingsStore::global(cx)
+                            .read(cx)
+                            .settings
+                            .markdown_full_width,
                     ))
                     .into_any_element();
                 return Self::with_preview_scrollbar(

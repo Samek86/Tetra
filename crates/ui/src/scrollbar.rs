@@ -24,13 +24,20 @@ use gpui::{
 
 use crate::theme;
 
-/// Hover-sensitive width (the thumb is drawn at its right edge)
+/// Hover-sensitive width (the thumb is drawn near its right edge)
 fn track_w() -> gpui::Pixels {
-    crate::theme::scaled_px(12.)
+    crate::theme::scaled_px(15.)
+}
+/// The track's width, for layouts that reserve room for the overlay scrollbar.
+pub fn track_width() -> gpui::Pixels {
+    track_w()
 }
 /// Thumb width: thin and widened
-const THUMB_THIN: f32 = 2.;
-const THUMB_WIDE: f32 = 6.;
+const THUMB_THIN: f32 = 5.;
+const THUMB_WIDE: f32 = 9.;
+/// Gap between the thumb and the outer edge, so the thumb is not aimed at the very edge
+/// where the window's own resize border (or Quick Look's card grip) takes the pointer.
+const EDGE_INSET: f32 = 4.;
 /// Shortest thumb, along the track.
 fn thumb_min_h() -> gpui::Pixels {
     crate::theme::scaled_px(24.)
@@ -238,7 +245,7 @@ fn parts(
 ) -> (Bounds<Pixels>, Bounds<Pixels>, Bounds<Pixels>) {
     match axis {
         Axis::Vertical => {
-            let right = track.origin.x + track.size.width - px(2.);
+            let right = track.origin.x + track.size.width - crate::theme::scaled_px(EDGE_INSET);
             (
                 Bounds::new(point(right - width, start), gpui::size(width, length)),
                 Bounds::new(
@@ -246,16 +253,16 @@ fn parts(
                     gpui::size(track.size.width, length),
                 ),
                 Bounds::new(
-                    point(right - px(THUMB_WIDE) - px(2.), track.origin.y),
-                    gpui::size(
-                        px(THUMB_WIDE) + crate::theme::scaled_px(4.),
-                        track.size.height,
+                    point(
+                        right - crate::theme::scaled_px(THUMB_WIDE + 2.),
+                        track.origin.y,
                     ),
+                    gpui::size(crate::theme::scaled_px(THUMB_WIDE + 4.), track.size.height),
                 ),
             )
         }
         Axis::Horizontal => {
-            let bottom = track.origin.y + track.size.height - px(2.);
+            let bottom = track.origin.y + track.size.height - crate::theme::scaled_px(EDGE_INSET);
             (
                 Bounds::new(point(start, bottom - width), gpui::size(length, width)),
                 Bounds::new(
@@ -263,11 +270,11 @@ fn parts(
                     gpui::size(length, track.size.height),
                 ),
                 Bounds::new(
-                    point(track.origin.x, bottom - px(THUMB_WIDE) - px(2.)),
-                    gpui::size(
-                        track.size.width,
-                        px(THUMB_WIDE) + crate::theme::scaled_px(4.),
+                    point(
+                        track.origin.x,
+                        bottom - crate::theme::scaled_px(THUMB_WIDE + 2.),
                     ),
+                    gpui::size(track.size.width, crate::theme::scaled_px(THUMB_WIDE + 4.)),
                 ),
             )
         }
@@ -321,7 +328,7 @@ fn bar(handle: ScrollHandle, drag: ScrollbarDrag, axis: Axis) -> gpui::Canvas<Bo
             }
             // Thumb hugs the outer edge (right, or bottom when sideways) and grows from a thin
             // line; the hit area is always the full track.
-            let width = px(THUMB_THIN + (THUMB_WIDE - THUMB_THIN) * grow);
+            let width = crate::theme::scaled_px(THUMB_THIN + (THUMB_WIDE - THUMB_THIN) * grow);
             let (thumb_bounds, hit_bounds, rail) = parts(axis, track, (start, length), width);
             let hit_bounds = widened(hit_bounds, reach);
             if shade > 0. {
@@ -409,7 +416,7 @@ mod tests {
     /// restored, sideways, or with something between it and the edge, it keeps its track.
     #[test]
     fn a_maximized_windows_scrollbar_reaches_the_screen_edge() {
-        let track = Bounds::new(point(px(988.), px(100.)), size(px(12.), px(500.)));
+        let track = Bounds::new(point(px(985.), px(100.)), size(px(15.), px(500.)));
         let window_w = px(1004.);
         let reach = reach_edge(track, Axis::Vertical, true, window_w);
         assert_eq!(reach, px(4.), "up to the edge");

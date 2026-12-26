@@ -117,7 +117,7 @@ settings! {
     plain:
         pinned favorites favorites_as_list quick_access_seen recycle_pinned one_tab_per_folder preview_pane
         external_preview external_preview_switch global_search search_skip_build_dirs
-        search_history remember_folders remember_commands home_recent_files search_network
+        search_history remember_folders remember_commands home_recent_files markdown_full_width search_network
         search_network_auto search_network_excluded
         search_skipped_drives search_excluded search_defaults_added_back net_places_removed remote_places
         insecure_http dav_redirects place_names favorite_names favorite_files hidden_places

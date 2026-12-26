@@ -311,8 +311,9 @@ pub fn lang_for(ext: &str) -> Option<&'static Lang> {
         "json" | "jsonc" | "json5" => &JSON,
         "toml" | "yaml" | "yml" | "ini" | "cfg" | "conf" | "properties" | "env"
         | "editorconfig" | "gitignore" => &CONFIG,
-        "html" | "htm" | "xml" | "svg" | "xaml" | "csproj" | "props" | "targets" | "vue"
-        | "resx" | "plist" => &MARKUP,
+        "html" | "htm" | "xml" | "svg" | "xaml" | "axml" | "csproj" | "vbproj" | "fsproj"
+        | "props" | "targets" | "config" | "storyboard" | "xib" | "xsd" | "wsdl" | "nuspec"
+        | "ruleset" | "vcxproj" | "filters" | "vue" | "resx" | "plist" => &MARKUP,
         "css" | "scss" | "less" => &CSS,
         "lua" => &LUA,
         _ => return None,

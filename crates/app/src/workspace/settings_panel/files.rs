@@ -217,6 +217,14 @@ on_off_row!(
     "preview",
     preview_pane
 );
+on_off_row!(
+    markdown_full_width,
+    Icon::ViewColumns,
+    t!("settings.markdown_full_width"),
+    Some(t!("settings.markdown_full_width_desc")),
+    "markdown-full-width",
+    markdown_full_width
+);
 
 // File operations › Copy and move.
 

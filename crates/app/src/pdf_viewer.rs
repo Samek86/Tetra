@@ -230,6 +230,8 @@ pub(crate) struct PdfViewerWindow {
     asked: Option<(u32, (u32, u32))>,
     generation: u64,
     scroll: ScrollHandle,
+    scrollbar_drag: crate::scrollbar::ScrollbarDrag,
+    hscrollbar_drag: crate::scrollbar::ScrollbarDrag,
     /// Wheel notches built up at a page's end, not yet a whole page turn.
     wheel_carry: f32,
     /// Where the page was drawn at the last layout, for turning mouse positions into page
@@ -291,6 +293,8 @@ impl PdfViewerWindow {
             asked: None,
             generation: 0,
             scroll: ScrollHandle::new(),
+            scrollbar_drag: crate::scrollbar::ScrollbarDrag::default(),
+            hscrollbar_drag: crate::scrollbar::ScrollbarDrag::default(),
             wheel_carry: 0.,
             page_bounds: Rc::default(),
             selection: None,
@@ -1101,7 +1105,17 @@ impl PdfViewerWindow {
                     ),
             )
             .child(Self::wheel_capture(cx))
+            .children(self.scrollbars())
             .into_any_element()
+    }
+
+    fn scrollbars(&self) -> [gpui::AnyElement; 2] {
+        [
+            crate::scrollbar::scrollbar(self.scroll.clone(), Rc::clone(&self.scrollbar_drag))
+                .into_any_element(),
+            crate::scrollbar::hscrollbar(self.scroll.clone(), Rc::clone(&self.hscrollbar_drag))
+                .into_any_element(),
+        ]
     }
 
     /// Invisible layer over the stage taking Ctrl+wheel (zoom), a pinch, and the wheel at a

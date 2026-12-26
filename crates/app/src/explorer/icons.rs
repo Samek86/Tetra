@@ -33,7 +33,9 @@ const PIXELS_PER_STEP: f32 = 48.;
 /// counts as one wheel notch: doubling the spread of the fingers is about three steps.
 pub(crate) const PINCH_PER_STEP: f32 = 0.2;
 
-/// How many wheel notches a scroll event is worth when zooming. A pointer wheel's `Lines` are
+/// How many wheel notches a scroll event is worth when zooming. GPUI reports wheel-up as a
+/// positive delta, so positive notches zoom in (Ctrl+wheel up) and negative zoom out; every
+/// Ctrl+wheel surface goes through this sign, never its own negation. A pointer wheel's `Lines` are
 /// the wheel's notches times the system's "lines per notch" (three by default, more when the user
 /// raised it), so counting lines as notches stepped three stops and Details jumped past List
 /// (#2292). Dividing by `lines_per_notch` gives back the notches, so a fast spin that Windows
@@ -539,6 +541,20 @@ mod tests {
     /// A pointer wheel's lines are notches times the system's lines per notch, which is divided
     /// out (#2292): a notch is one step whatever the setting, and a coalesced fast spin of two or
     /// three notches is two or three steps.
+    /// Ctrl+wheel up zooms in, down zooms out: GPUI's delta is positive upward, and the
+    /// notches keep that sign.
+    #[test]
+    fn wheel_up_is_positive_notches() {
+        assert!(wheel_notches(ScrollDelta::Lines(gpui::point(0., 3.)), 3.) > 0.);
+        assert!(wheel_notches(ScrollDelta::Lines(gpui::point(0., -3.)), 3.) < 0.);
+        assert!(
+            wheel_notches(
+                ScrollDelta::Pixels(gpui::point(px(0.), px(PIXELS_PER_STEP))),
+                3.
+            ) > 0.
+        );
+    }
+
     #[test]
     fn lines_are_divided_by_the_lines_per_notch() {
         let lines = |y: f32, per: f32| wheel_notches(ScrollDelta::Lines(gpui::point(0., y)), per);

@@ -123,7 +123,12 @@ pub fn kind_for_extension(ext: &str) -> FileKind {
         | "js" | "mjs" | "cjs" | "ts" | "tsx" | "jsx" | "vue" | "svelte" | "html" | "htm"
         | "css" | "scss" | "less" | "json" | "jsonc" | "toml" | "yaml" | "yml" | "xml" | "sql"
         | "sh" | "bash" | "ps1" | "psm1" | "bat" | "cmd" | "lua" | "php" | "swift" | "dart"
-        | "zig" | "proto" | "graphql" | "ini" | "cfg" | "conf" | "lock" => FileKind::Code,
+        | "zig" | "proto" | "graphql" | "ini" | "cfg" | "conf" | "lock"
+        // XML-shaped source and project files: XAML and friends are text, whatever
+        // program owns them.
+        | "xaml" | "axml" | "csproj" | "vbproj" | "fsproj" | "props" | "targets" | "config"
+        | "storyboard" | "xib" | "plist" | "resx" | "xsd" | "wsdl" | "nuspec" | "ruleset"
+        | "sln" | "vcxproj" | "filters" | "user" => FileKind::Code,
         "txt" | "log" | "md" | "markdown" | "rst" | "csv" | "tsv" | "rtf" | "nfo" => FileKind::Text,
         "pdf" => FileKind::Pdf,
         "doc" | "docx" | "odt" | "pages" => FileKind::Document,
@@ -797,6 +802,35 @@ mod tests {
         ];
         for (head, kind) in kinds {
             assert_eq!(kind_of_content(head), kind, "{head:?}");
+        }
+    }
+
+    /// XML-shaped source and project files are code, so the preview shows them as text.
+    #[test]
+    fn xaml_and_friends_are_code() {
+        for ext in [
+            "xaml",
+            "axml",
+            "csproj",
+            "vbproj",
+            "fsproj",
+            "props",
+            "targets",
+            "config",
+            "storyboard",
+            "xib",
+            "plist",
+            "resx",
+            "xsd",
+            "wsdl",
+            "nuspec",
+            "ruleset",
+            "sln",
+            "vcxproj",
+            "filters",
+            "user",
+        ] {
+            assert_eq!(kind_for_extension(ext), FileKind::Code, "{ext}");
         }
     }
 

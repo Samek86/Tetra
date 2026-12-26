@@ -2440,6 +2440,30 @@ settings.remember_commands_desc:
   fr: La palette de commandes les affiche en premier ; rien de nouveau n'est conservé tant que c'est désactivé
   ko: 명령 팔레트에서 먼저 표시됩니다. 끄면 새로 기록하지 않습니다
   th: ชุดคำสั่งจะแสดงคำสั่งเหล่านี้ก่อน จะไม่เก็บรายการใหม่ขณะที่ปิดอยู่
+settings.markdown_full_width:
+  en: Markdown at full width
+  zh-TW: Markdown 全寬顯示
+  zh-CN: Markdown 全宽显示
+  de: Markdown in voller Breite
+  es: Markdown a ancho completo
+  pt-BR: Markdown em largura total
+  ja: Markdownの本文をフル幅で表示する
+  ru: Markdown на всю ширину
+  fr: Markdown en pleine largeur
+  ko: Markdown 본문을 전체 폭으로 표시
+  th: แสดง Markdown เต็มความกว้าง
+settings.markdown_full_width_desc:
+  en: Off centers the body in an 840px card, as in PoitoMark2 (F7 in the Markdown viewer)
+  zh-TW: 關閉時本文置中於 840px 卡片，如 PoitoMark2（Markdown 檢視器中按 F7）
+  zh-CN: 关闭时正文居中于 840px 卡片，如 PoitoMark2（Markdown 查看器中按 F7）
+  de: Aus zentriert den Text in einer 840px-Karte wie in PoitoMark2 (F7 im Markdown-Betrachter)
+  es: Desactivado centra el cuerpo en una tarjeta de 840px, como en PoitoMark2 (F7 en el visor de Markdown)
+  pt-BR: Desligado centraliza o corpo em um cartão de 840px, como no PoitoMark2 (F7 no visualizador de Markdown)
+  ja: オフでは本文を840pxのカードに中央寄せします（PoitoMark2と同じ、MarkdownビューアーでF7）
+  ru: Выкл. центрирует текст в карточке 840px, как в PoitoMark2 (F7 в просмотрщике Markdown)
+  fr: Désactivé centre le corps dans une carte de 840px, comme dans PoitoMark2 (F7 dans la visionneuse Markdown)
+  ko: 끄면 PoitoMark2처럼 본문을 840px 카드에 가운데 정렬합니다 (Markdown 뷰어에서 F7)
+  th: ปิดแล้วเนื้อหาจะอยู่กลางการ์ด 840px เหมือน PoitoMark2 (F7 ในตัวดู Markdown)
 settings.home_recent_files:
   en: Recent files on Home
   zh-TW: 在首頁顯示最近的檔案
