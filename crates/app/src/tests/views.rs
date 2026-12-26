@@ -1772,7 +1772,7 @@ fn the_icon_grid_has_equal_margins_and_clicks_still_hit_tiles(cx: &mut TestAppCo
     }
 }
 
-/// As many columns as with a scrollbar's width each side (12 px at 100%); what they leave over
+/// As many columns as with a scrollbar's width each side (15 px at 100%); what they leave over
 /// widens the sides to the list's inset (16 px at standard spacing, where Details rows start),
 /// then goes between the columns, up to a quarter tile each, and only the rest to the sides.
 #[test]
@@ -1782,25 +1782,25 @@ fn the_icon_grid_spreads_its_spare_room_between_columns() {
     // The ARM measurement: 8 large tiles in 1030 px. Before, 39 px went to each side.
     assert_eq!(grid_columns(px(1030.), px(116.)), (8, px(16.), px(10.)));
     // Just room for 4: still 4 columns (the inset never costs one), on the scrollbar's width.
-    assert_eq!(grid_columns(px(24. + 4. * 116. + 1.), px(116.)).0, 4);
+    assert_eq!(grid_columns(px(30. + 4. * 116. + 1.), px(116.)).0, 4);
     // Exactly full: no gap, the scrollbar's width each side.
     assert_eq!(
-        grid_columns(px(24. + 3. * 100.), px(100.)),
-        (3, px(12.), px(0.))
+        grid_columns(px(30. + 3. * 100.), px(100.)),
+        (3, px(15.), px(0.))
     );
     // Two columns nearly a third wide over: the inset, a quarter tile between them, the rest to
     // the sides.
     assert_eq!(
-        grid_columns(px(24. + 298.), px(100.)),
-        (2, px(16. + 32.), px(25.))
+        grid_columns(px(30. + 298.), px(100.)),
+        (2, px(16. + 35.), px(25.))
     );
     // One column: centered.
     assert_eq!(
-        grid_columns(px(24. + 168.), px(100.)),
-        (1, px(16. + 30.), px(0.))
+        grid_columns(px(30. + 168.), px(100.)),
+        (1, px(16. + 33.), px(0.))
     );
     // Narrower than a tile: still one column, from the scrollbar's width.
-    assert_eq!(grid_columns(px(60.), px(100.)), (1, px(12.), px(0.)));
+    assert_eq!(grid_columns(px(60.), px(100.)), (1, px(15.), px(0.)));
 }
 
 /// A pane too narrow for two columns keeps one column, still reachable by a click.
