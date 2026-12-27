@@ -125,13 +125,17 @@ impl Workspace {
     /// The operations button, gear and window buttons as their own title-row segment, over the
     /// right-hand bookmarks tree. `None` while the tree is elsewhere: then they end the
     /// content's title segment instead.
+    /// `ops` is whether the operations button goes in it: a page's title segment has none of
+    /// its own, while a folder's title row (and the tabs segment) already draws it.
     pub(super) fn separate_caption(
         &self,
+        ops: bool,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         Self::bookmarks_tree_right(cx).then(|| {
-            Self::caption_element(self.title_ops(window, cx), self.settings_gear(cx), window)
+            let ops = ops.then(|| self.title_ops(window, cx)).flatten();
+            Self::caption_element(ops, self.settings_gear(cx), window)
         })
     }
 
@@ -389,7 +393,7 @@ impl Workspace {
             .active_view()
             .clone()
             .update(cx, |e, cx| e.render_title_ops(window, cx));
-        let caption = self.separate_caption(window, cx);
+        let caption = self.separate_caption(false, window, cx);
         // The Settings gear, the window buttons and the space after them, which the bands
         // above and below the controls leave alone (maximized, the buttons reach the screen
         // edge). Over the right-hand bookmarks tree they are not in this segment, and the

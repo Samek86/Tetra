@@ -499,9 +499,9 @@ impl Workspace {
         let (title, caption) = if Self::tabs_in_title(cx) {
             self.render_title_tabs(window, cx)
         } else if let Some(title) = self.home_title_row(window, cx) {
-            (title, self.separate_caption(window, cx))
+            (title, self.separate_caption(true, window, cx))
         } else {
-            let caption = self.separate_caption(window, cx);
+            let caption = self.separate_caption(false, window, cx);
             let gear = caption.is_none().then(|| self.settings_gear(cx));
             let view = self.active_view().clone();
             let layout = self.title_layout.clone();

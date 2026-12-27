@@ -664,7 +664,8 @@ impl Workspace {
         let (title, caption) = if in_title {
             self.render_title_tabs(window, cx)
         } else {
-            panel.update(cx, |panel, cx| panel.render_title_segment(window, cx))
+            let ops = self.title_ops(window, cx);
+            panel.update(cx, |panel, cx| panel.render_title_segment(window, ops, cx))
         };
         let body = div()
             .flex_1()
@@ -1147,6 +1148,7 @@ impl SettingsPanel {
     fn render_title_segment(
         &mut self,
         window: &Window,
+        ops: Option<AnyElement>,
         cx: &mut Context<Self>,
     ) -> (AnyElement, Option<AnyElement>) {
         let search_box = search::search_box(&self.search, window, cx);
@@ -1162,10 +1164,6 @@ impl SettingsPanel {
         let separate = Workspace::bookmarks_tree_right(cx);
         let gear =
             Workspace::settings_gear_of(self.workspace.clone(), Some(cx.entity().downgrade()), cx);
-        let ops = self
-            .workspace
-            .upgrade()
-            .and_then(|ws| ws.update(cx, |ws, cx| ws.title_ops(window, cx)));
         let (caption, gear) = if separate {
             (Some(Workspace::caption_element(ops, gear, window)), None)
         } else {
