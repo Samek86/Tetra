@@ -39,10 +39,7 @@ impl Workspace {
             .read(cx)
             .display_path()
             .map(Path::to_path_buf);
-        let on_page = (
-            self.tab_has_home(self.active),
-            self.tab_page(self.active),
-        );
+        let on_page = (self.tab_has_home(self.active), self.tab_page(self.active));
         // The folder or page asked for is open already: no second tab of it, except for one that
         // was left showing a search there. A page is the same over any folder, and a tab on a page
         // isn't one on the folder under it (#2604).
