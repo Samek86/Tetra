@@ -817,9 +817,9 @@ fn a_tar_file_that_shrinks_while_packing_fails() {
     let source = sb.0.join("big.bin");
     fs::write(&source, vec![7_u8; 2_000_000]).unwrap();
     let cancel = AtomicBool::new(false);
-    let shrunk = std::cell::Cell::new(false);
+    let shrunk = AtomicBool::new(false);
     let progress = |_: ExtractProgress| {
-        if !shrunk.replace(true) {
+        if !shrunk.swap(true, std::sync::atomic::Ordering::Relaxed) {
             let _ = fs::write(&source, vec![7_u8; 1000]);
         }
     };
