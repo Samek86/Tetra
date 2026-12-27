@@ -504,6 +504,9 @@ const STAYS_LOCAL: &[&str] = &[
     // folder's and the selection's buttons): the controls inside are Button, Toggle and
     // IconButton.
     "explorer/compare.rs render_compare_chip",
+    // The lock dialog's holder row: an initial-letter tile, name, EXE/PID/user line and the
+    // end-task Button the caller adds; no component draws that card.
+    "explorer/lock_dialog.rs holder_card",
     // "Extract", which is there in an archive, draws its button as the others do.
     "explorer/view/context_bar.rs extract_button",
     // Named like a control, but only lays out a version's highlight cards in What's new (one
@@ -1257,6 +1260,7 @@ const SHARED_STATE: &[(&str, &str)] = &[
          opens and writes them when it is confirmed, and nothing draws from the static",
     ),
     ("explorer/dnd.rs DRAG_ID", "id counter; never drawn"),
+    ("explorer/lock_dialog.rs NEXT", "id counter; never drawn"),
     (
         "explorer/dnd/hold.rs DROPPED",
         "where dropped files came from, for their transfer to wait for; never drawn",
@@ -2398,6 +2402,22 @@ const TEST_HOOKS: &[(&str, &str)] = &[
         SETS_UP,
     ),
     ("app/explorer/elevate.rs run_elevated_for_test", INSIDE),
+    (
+        "app/explorer/lock_dialog.rs seed_lock_check_for_test",
+        SETS_UP,
+    ),
+    (
+        "app/explorer/lock_dialog.rs seed_lock_blocked_for_test",
+        SETS_UP,
+    ),
+    (
+        "app/explorer/lock_dialog.rs seed_lock_terminate_for_test",
+        SETS_UP,
+    ),
+    (
+        "app/explorer/lock_dialog.rs seed_lock_end_delete_for_test",
+        SETS_UP,
+    ),
     ("app/archive_password.rs appears_for_test", MOTION),
     ("app/explorer/confirm.rs confirm_pressed_for_test", DRAWN),
     ("app/explorer/details.rs header_columns_for_test", DRAWN),

@@ -178,11 +178,11 @@ fn menu_entries_reorder_by_drag_in_settings(cx: &mut TestAppContext) {
         "the rest stay"
     );
 
-    // Dragged back down onto the row it came after: the built-in order again, so nothing is
-    // stored.
+    // Dragged back down onto the row it came after (lock check): the built-in order again,
+    // so nothing is stored.
     let (from, to) = (
         drawn(cx, "menu-row properties"),
-        drawn(cx, "menu-row reveal"),
+        drawn(cx, "menu-row lock_check"),
     );
     drag(cx, from, to);
     assert!(settings(cx).menu_order.is_empty());

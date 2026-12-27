@@ -236,10 +236,7 @@ pub fn write_report(path: &Path, report: &LockReport) -> std::io::Result<()> {
 /// Reads a lock report the elevated helper wrote.
 pub fn read_report(path: &Path) -> std::io::Result<LockReport> {
     if std::fs::metadata(path)?.len() > 4 * 1024 * 1024 {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidData,
-            "lock report too large",
-        ));
+        return Err(std::io::ErrorKind::InvalidData.into());
     }
     let bytes = std::fs::read(path)?;
     serde_json::from_slice(&bytes)

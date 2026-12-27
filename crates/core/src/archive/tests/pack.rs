@@ -153,10 +153,14 @@ fn levels_change_the_size() {
             size(CompressionLevel::Normal),
         );
         // bzip2 has no stored mode: Store and Fast are both level 1, and this small repeating
-        // sample can come out the same size at Normal (level 6). LZ4 has no levels either:
+        // sample can come out the same size at Normal (level 6). xz's preset 0 still
+        // compresses, so Store can match Normal on it too. LZ4 has no levels either:
         // Store/Fast write independent 64 KiB blocks, Normal linked 1 MiB blocks, and the
         // same sample can land on the same size. The other codecs do shrink Store to Normal.
-        if matches!(kind, ArchiveKind::TarBz2 | ArchiveKind::TarLz4) {
+        if matches!(
+            kind,
+            ArchiveKind::TarBz2 | ArchiveKind::TarLz4 | ArchiveKind::TarXz
+        ) {
             assert!(store >= normal, "{name}: stored {store} vs normal {normal}");
         } else {
             assert!(store > normal, "{name}: stored {store} vs normal {normal}");

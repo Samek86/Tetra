@@ -441,7 +441,7 @@ fn kernel_target(path: &Path) -> Option<String> {
 fn query_dos_device(drive: &str) -> Option<String> {
     use windows::Win32::Storage::FileSystem::QueryDosDeviceW;
     use windows::core::PCWSTR;
-    let wide: Vec<u16> = drive.encode_utf16().chain([0]).collect();
+    let wide = arke_core::wide(drive);
     let mut buffer = vec![0u16; 1024];
     // SAFETY: wide is NUL-terminated; buffer is writable for its length.
     let len = unsafe { QueryDosDeviceW(PCWSTR(wide.as_ptr()), Some(&mut buffer)) };

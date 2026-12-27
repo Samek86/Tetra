@@ -1188,7 +1188,7 @@ fn admin_search(path: &Path) -> LockReport {
             quote_arg(&out.to_string_lossy()),
             quote_arg(&path.to_string_lossy())
         );
-        if matches!(crate::platform::windows::run_elevated(&exe, &args), Ok(0)) {
+        if matches!(crate::platform::sys::run_elevated(&exe, &args), Ok(0)) {
             let report = lock_check::read_report(&out);
             let _ = std::fs::remove_file(&out);
             match report {
