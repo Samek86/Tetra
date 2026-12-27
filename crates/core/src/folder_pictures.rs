@@ -42,9 +42,9 @@ fn is_cover(entry: &Entry) -> bool {
 /// Whose picture a file has, the ones that cost least first.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Source {
-    /// Arke decodes it: an image, or the one a camera raw file carries.
+    /// Tetra decodes it: an image, or the one a camera raw file carries.
     Decoded,
-    /// An image Arke can't decode, such as HEIC or JPEG XL (#2868): Windows' thumbnail of it.
+    /// An image Tetra can't decode, such as HEIC or JPEG XL (#2868): Windows' thumbnail of it.
     SystemImage,
     /// A video (#1001): a frame Windows makes.
     Video,
@@ -89,7 +89,7 @@ pub fn pick(listing: impl IntoIterator<Item = io::Result<Entry>>) -> Vec<Entry> 
         .collect()
 }
 
-/// Whether Windows makes the picture of a file [`pick`] chose, rather than Arke.
+/// Whether Windows makes the picture of a file [`pick`] chose, rather than Tetra.
 pub fn made_by_windows(entry: &Entry) -> bool {
     matches!(Source::of(entry), Some(Source::SystemImage | Source::Video))
 }
@@ -312,7 +312,7 @@ mod tests {
         assert_eq!(names(&picked), ["Beach.MOV", "trip.mkv"]);
     }
 
-    /// #2868: images Arke can't decode show too, after the ones it can and before videos.
+    /// #2868: images Tetra can't decode show too, after the ones it can and before videos.
     #[test]
     fn images_windows_decodes_are_picked() {
         let picked = pick([
