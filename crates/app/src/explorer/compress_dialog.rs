@@ -1134,7 +1134,7 @@ fn compress_split_row(dialog: &CompressDialog, cx: &mut Context<Explorer>) -> im
         .when(crate::a11y::active(), |row| {
             row.child(crate::a11y::label_scope(name.clone().into()))
         })
-        .child(div().flex_1().min_w_0().child(name.clone()))
+        .child(div().flex_1().min_w_0().child(name))
         .child(
             div().flex_none().child(
                 div().relative().child(button).child(
