@@ -378,7 +378,12 @@ impl Explorer {
             t!("lock.kind_file")
         };
         match op {
-            Some(FileOp::Delete { recycle, .. }) => {
+            Some(FileOp::Delete { paths, recycle }) => {
+                // Part of the delete went through: the toast reports it and keeps its undo
+                // and retry; this dialog would hide both.
+                if paths.len() > in_use.len() {
+                    return false;
+                }
                 let body = t!("lock.delete_blocked", name = name, kind = kind).into_owned();
                 // Only the items that failed: the rest were already deleted, and a new
                 // file at one of those paths must not be deleted by the retry.
@@ -417,6 +422,9 @@ impl Explorer {
                 true
             }
             Some(FileOp::RenameMany { items }) => {
+                if items.len() > in_use.len() {
+                    return false;
+                }
                 let body = t!("lock.rename_blocked", name = name, kind = kind).into_owned();
                 // Only the items that failed, for the same reason as Delete above.
                 let items: Vec<(PathBuf, String)> = items
@@ -550,6 +558,7 @@ impl Explorer {
         let Some(dialog) = self.lock_dialog.take() else {
             return;
         };
+        self.lock_focus_list = true;
         let Some(retry) = dialog.retry else {
             cx.notify();
             return;
@@ -594,6 +603,11 @@ impl Explorer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<gpui::AnyElement> {
+        if self.lock_dialog.is_none() && self.lock_focus_list {
+            self.lock_focus_list = false;
+            window.focus(&self.list_focus, cx);
+            return None;
+        }
         let dialog = self.lock_dialog.as_mut()?;
         if dialog.take_focus {
             window.focus(&dialog.scope, cx);

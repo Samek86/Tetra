@@ -1339,6 +1339,10 @@ pub(crate) struct Explorer {
     /// Lock check, open until Close or until the original delete or rename is retried
     /// (`lock_dialog.rs`).
     pub(crate) lock_dialog: Option<lock_dialog::LockDialog>,
+    /// The lock dialog closed by itself (the holders went away and the original operation
+    /// ran again): the keyboard goes back to the list on the next render, which has the
+    /// window the async close did not.
+    pub(crate) lock_focus_list: bool,
     /// Chips for the folder on screen, copied from the tag store before the rows paint.
     tag_snap: std::sync::Arc<crate::tags::Snap>,
     tag_folder: String,
@@ -1757,6 +1761,7 @@ impl Explorer {
             convert_dialog: None,
             compress_dialog: None,
             lock_dialog: None,
+            lock_focus_list: false,
             tag_snap: std::sync::Arc::new(crate::tags::Snap::default()),
             tag_folder: String::new(),
             tag_here: std::sync::Arc::new(std::collections::HashMap::new()),
