@@ -30,6 +30,8 @@ Tetra conserva la velocidad y el acabado de Arke, y lo convierte en una herramie
 
 Un solo ejecutable portable, sin instalador. Los ajustes viven en `%APPDATA%\Tetra`, así que un Arke instalado queda intacto. Las actualizaciones vienen de las versiones de este repositorio, se comprueban como máximo una vez al día y solo se instalan con una firma minisign válida de la clave integrada de Tetra.
 
+> **Consejo: haz doble clic en un espacio vacío de la carpeta para ir a la carpeta principal.** No hace falta buscar el botón Subir: un doble clic en cualquier zona en blanco de la lista de archivos (vista Detalles o Iconos) sube un nivel. Está activado por defecto; puedes desactivarlo en Ajustes.
+
 ## Funciones
 
 ### 1. Hasta cuatro paneles en una pestaña
@@ -124,6 +126,7 @@ Consigue la última versión en [GitHub Releases](https://github.com/Samek86/Tet
 
 | Tecla | Acción |
 | --- | --- |
+| Doble clic en un espacio vacío | Ir a la carpeta principal |
 | `Ctrl+D` | Añadir a favoritos (ventana de nombre + grupo) |
 | `Ctrl+Shift+E` | Mostrar / ocultar el árbol de carpetas |
 | `Ctrl+Shift+D` | Comparar carpetas |

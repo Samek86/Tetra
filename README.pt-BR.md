@@ -30,6 +30,8 @@ O Tetra mantém a velocidade e o capricho do Arke e o transforma em uma ferramen
 
 Um único executável portátil, sem instalador. As configurações ficam em `%APPDATA%\Tetra`, então um Arke instalado não é afetado. As atualizações vêm das releases deste repositório, são verificadas no máximo uma vez por dia e só são instaladas com uma assinatura minisign válida da chave integrada do Tetra.
 
+> **Dica: clique duas vezes em um espaço vazio da pasta para ir à pasta pai.** Não é preciso procurar o botão Subir — um clique duplo em qualquer área em branco da lista de arquivos (exibição Detalhes ou Ícones) sobe um nível. Ativado por padrão; pode ser desativado nas Configurações.
+
 ## Recursos
 
 ### 1. Até quatro painéis em uma guia
@@ -124,6 +126,7 @@ Pegue a versão mais recente em [GitHub Releases](https://github.com/Samek86/Tet
 
 | Tecla | Ação |
 | --- | --- |
+| Clique duplo em espaço vazio | Ir para a pasta pai |
 | `Ctrl+D` | Adicionar aos favoritos (janela de nome + grupo) |
 | `Ctrl+Shift+E` | Mostrar / ocultar a árvore de pastas |
 | `Ctrl+Shift+D` | Comparar pastas |

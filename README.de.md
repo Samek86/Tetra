@@ -30,6 +30,8 @@ Tetra behält Arkens Geschwindigkeit und Feinschliff und macht daraus ein leistu
 
 Eine portable ausführbare Datei, kein Installer. Die Einstellungen liegen unter `%APPDATA%\Tetra`, ein installiertes Arke bleibt also unberührt. Updates kommen aus den Releases dieses Repositorys, werden höchstens einmal am Tag geprüft und nur mit gültiger minisign-Signatur von Tetras eingebautem Schlüssel installiert.
 
+> **Tipp: Doppelklicken Sie auf eine leere Stelle im Ordner, um zum übergeordneten Ordner zu wechseln.** Sie müssen nicht zur Schaltfläche „Nach oben“ greifen – ein Doppelklick auf eine freie Fläche der Dateiliste (Details- oder Symbolansicht) bringt Sie eine Ebene nach oben. Standardmäßig aktiviert; in den Einstellungen abschaltbar.
+
 ## Funktionen
 
 ### 1. Bis zu vier Bereiche in einem Tab
@@ -124,6 +126,7 @@ Holen Sie sich die neueste Version von [GitHub Releases](https://github.com/Same
 
 | Taste | Aktion |
 | --- | --- |
+| Doppelklick auf leere Stelle | Zum übergeordneten Ordner |
 | `Ctrl+D` | Zu Favoriten hinzufügen (Popup für Name + Gruppe) |
 | `Ctrl+Shift+E` | Ordnerstruktur anzeigen / ausblenden |
 | `Ctrl+Shift+D` | Ordner vergleichen |

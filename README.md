@@ -30,6 +30,8 @@ Tetra keeps Arke's speed and polish, and grows it into a multi-pane power tool: 
 
 One portable executable, no installer. Settings live under `%APPDATA%\Tetra`, so an installed Arke is left alone. Updates come from this repository's releases, are checked at most once a day, and install only with a valid minisign signature from Tetra's built-in key.
 
+> **Tip: Double-click empty space in a folder to go up to the parent folder.** No need to reach for the Up button — double-click any blank area of the file list (Details or Icons view) and Tetra moves up one level. On by default; turn it off in Settings if you prefer.
+
 ## Features
 
 ### 1. Up to four panes in one tab
@@ -124,6 +126,7 @@ Grab the latest build from [GitHub Releases](https://github.com/Samek86/Tetra/re
 
 | Key | Action |
 | --- | --- |
+| Double-click empty space | Go up to the parent folder |
 | `Ctrl+D` | Add to favorites (name + group popup) |
 | `Ctrl+Shift+E` | Show / hide the folder tree |
 | `Ctrl+Shift+D` | Compare folders |

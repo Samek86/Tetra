@@ -30,6 +30,8 @@ Tetra conserve la vitesse et le soin d'Arke, et en fait un outil multi-volets pu
 
 Un seul exécutable portable, sans installateur. Les réglages vivent dans `%APPDATA%\Tetra`, donc un Arke installé n'est pas touché. Les mises à jour viennent des releases de ce dépôt, sont vérifiées au plus une fois par jour et ne s'installent qu'avec une signature minisign valide de la clé intégrée de Tetra.
 
+> **Astuce : double-cliquez sur un espace vide du dossier pour remonter au dossier parent.** Pas besoin d'aller chercher le bouton Monter : un double-clic sur n'importe quelle zone vide de la liste des fichiers (affichage Détails ou Icônes) remonte d'un niveau. Activé par défaut ; désactivable dans les paramètres.
+
 ## Fonctionnalités
 
 ### 1. Jusqu'à quatre volets dans un onglet
@@ -124,6 +126,7 @@ Prenez la dernière version sur [GitHub Releases](https://github.com/Samek86/Tet
 
 | Touche | Action |
 | --- | --- |
+| Double-clic sur un espace vide | Remonter au dossier parent |
 | `Ctrl+D` | Ajouter aux favoris (fenêtre nom + groupe) |
 | `Ctrl+Shift+E` | Afficher / masquer l'arborescence des dossiers |
 | `Ctrl+Shift+D` | Comparer les dossiers |
