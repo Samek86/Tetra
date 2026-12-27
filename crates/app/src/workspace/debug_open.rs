@@ -32,6 +32,7 @@ enum Target {
     FavoritePopup,
     Settings,
     SettingsMenuOrder,
+    SettingsOpenFiles,
     Search,
     TagSearch,
     CommandPalette,
@@ -62,6 +63,7 @@ fn parse(value: Option<&str>) -> Option<Target> {
         "favorite-popup" => Target::FavoritePopup,
         "settings" => Target::Settings,
         "settings-menu-order" => Target::SettingsMenuOrder,
+        "settings-open-files" => Target::SettingsOpenFiles,
         "search" => Target::Search,
         "tag-search" => Target::TagSearch,
         "command-palette" => Target::CommandPalette,
@@ -123,6 +125,7 @@ impl Workspace {
             Target::FavoritePopup => self.open_favorite(window, cx),
             Target::Settings => self.open_settings(&OpenSettings, window, cx),
             Target::SettingsMenuOrder => self.open_menu_order(window, cx),
+            Target::SettingsOpenFiles => self.open_open_files(window, cx),
             Target::CommandPalette => self.open_command_palette(&OpenCommandPalette, window, cx),
             Target::Home => self.open_home(false, window, cx),
             Target::Basket => self.open_file_basket(cx),
@@ -174,6 +177,18 @@ impl Workspace {
     }
 
     /// The watch window, then the current folder when it can be watched (the "this folder" button).
+    fn open_open_files(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_settings(&OpenSettings, window, cx);
+        let Some(page) = self.pages.settings.as_ref() else {
+            log::info!("debug open: settings did not open");
+            return;
+        };
+        page.panel.update(
+            cx,
+            super::settings_panel::SettingsPanel::debug_show_open_files,
+        );
+    }
+
     fn open_watch(&mut self, cx: &mut Context<Self>) {
         crate::watch::open(cx);
         let Some(path) = self.watchable_folder(cx) else {
@@ -250,6 +265,7 @@ impl Workspace {
             | Target::FavoritePopup
             | Target::Settings
             | Target::SettingsMenuOrder
+            | Target::SettingsOpenFiles
             | Target::Search
             | Target::TagSearch
             | Target::CommandPalette
@@ -313,6 +329,7 @@ mod tests {
             ("favorite-popup", Target::FavoritePopup),
             ("settings", Target::Settings),
             ("settings-menu-order", Target::SettingsMenuOrder),
+            ("settings-open-files", Target::SettingsOpenFiles),
             ("search", Target::Search),
             ("tag-search", Target::TagSearch),
             ("command-palette", Target::CommandPalette),

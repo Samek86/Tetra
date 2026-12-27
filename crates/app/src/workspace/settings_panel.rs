@@ -1101,6 +1101,12 @@ impl SettingsPanel {
         self.show_category(registry::PageId::ContextMenu.ix(), cx);
     }
 
+    /// Debug builds: Settings on the Open files page.
+    #[cfg(debug_assertions)]
+    pub(super) fn debug_show_open_files(&mut self, cx: &mut Context<Self>) {
+        self.show_category(registry::PageId::OpenFiles.ix(), cx);
+    }
+
     /// While the Search page is shown (and the whole-PC search is on), draws it again every
     /// [`search_page::INDEX_STATUS_REFRESH`]: the busiest folders change without the index
     /// announcing it. Nothing runs on any other page, and the task ends with the panel.
