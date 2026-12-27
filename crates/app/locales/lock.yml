@@ -234,13 +234,13 @@ lock.unsaved_body:
   en: End %{app}?
   zh-TW: 要結束 %{app} 嗎？
   zh-CN: 要结束 %{app} 吗？
-  de: %{app} beenden?
+  de: '%{app} beenden?'
   es: ¿Finalizar %{app}?
   pt-BR: Encerrar %{app}?
-  ja: %{app} を終了しますか？
+  ja: '%{app} を終了しますか？'
   ru: Завершить %{app}?
   fr: Terminer %{app} ?
-  ko: %{app}을(를) 종료할까요?
+  ko: '%{app}을(를) 종료할까요?'
   th: สิ้นสุด %{app} หรือไม่
 lock.unsaved_red:
   en: Unsaved documents will be lost.
@@ -363,17 +363,17 @@ lock.delete_confirm:
   ko: 아래 프로그램을 종료하고 휴지통으로 옮길까요?
   th: สิ้นสุดโปรแกรมด้านล่างแล้วย้ายรายการเหล่านี้ไปถังรีไซเคิลหรือไม่
 lock.meta:
-  en: %{exe} · PID %{pid} · %{user}
-  zh-TW: %{exe} · PID %{pid} · %{user}
-  zh-CN: %{exe} · PID %{pid} · %{user}
-  de: %{exe} · PID %{pid} · %{user}
-  es: %{exe} · PID %{pid} · %{user}
-  pt-BR: %{exe} · PID %{pid} · %{user}
-  ja: %{exe} · PID %{pid} · %{user}
-  ru: %{exe} · PID %{pid} · %{user}
-  fr: %{exe} · PID %{pid} · %{user}
-  ko: %{exe} · PID %{pid} · 사용자: %{user}
-  th: %{exe} · PID %{pid} · %{user}
+  en: '%{exe} · PID %{pid} · %{user}'
+  zh-TW: '%{exe} · PID %{pid} · %{user}'
+  zh-CN: '%{exe} · PID %{pid} · %{user}'
+  de: '%{exe} · PID %{pid} · %{user}'
+  es: '%{exe} · PID %{pid} · %{user}'
+  pt-BR: '%{exe} · PID %{pid} · %{user}'
+  ja: '%{exe} · PID %{pid} · %{user}'
+  ru: '%{exe} · PID %{pid} · %{user}'
+  fr: '%{exe} · PID %{pid} · %{user}'
+  ko: '%{exe} · PID %{pid} · 사용자: %{user}'
+  th: '%{exe} · PID %{pid} · %{user}'
 lock.searching:
   en: Checking…
   zh-TW: 檢查中…

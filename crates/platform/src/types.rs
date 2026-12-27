@@ -159,6 +159,10 @@ pub struct LockHolder {
 
 /// What a lock check found for one path.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent facts about the search, each shown on its own in the dialog"
+)]
 pub struct LockReport {
     /// The file or folder that was checked.
     pub path: PathBuf,

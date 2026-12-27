@@ -7,8 +7,8 @@
 
 use std::path::{Path, PathBuf};
 
-use arke_platform::lock_check::{self, LockActionError};
-use arke_platform::types::{LockHolder, LockReport};
+use arke_platform::lock_check;
+use arke_platform::types::{LockActionError, LockHolder, LockReport};
 use gpui::{
     App, ClickEvent, Context, FocusHandle, KeyBinding, Window, actions, anchored, deferred, div,
     point, prelude::*, px, svg,
@@ -16,10 +16,8 @@ use gpui::{
 use rust_i18n::t;
 
 use super::{AppEvent, Explorer, spawn_thread};
-use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::{Button, ButtonSize, ButtonVariant, Dialog, DialogButtons, DialogWidth};
-use crate::keynav::KeyStop as _;
 use crate::shell::FileOp;
 use crate::theme;
 
@@ -61,7 +59,11 @@ enum Stage {
 }
 
 /// Open until Close or until the original operation is retried.
-pub(super) struct LockDialog {
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent dialog flags: target kind, searching, advanced open, take focus"
+)]
+pub(crate) struct LockDialog {
     path: PathBuf,
     is_dir: bool,
     report: Option<LockReport>,
@@ -121,11 +123,12 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) {
         let scope = cx.focus_handle();
+        let searching = blocked.is_none();
         self.lock_dialog = Some(LockDialog {
             path: path.clone(),
             is_dir: path.is_dir(),
             report: None,
-            searching: blocked.is_none(),
+            searching,
             advanced: false,
             scope,
             stage: Stage::Main,
@@ -135,7 +138,7 @@ impl Explorer {
             take_focus: true,
             generation: next_generation(),
         });
-        if blocked.is_none() {
+        if searching {
             self.request_lock_scan(path, cx);
         }
         cx.notify();
@@ -361,11 +364,10 @@ impl Explorer {
                 handles: Vec::new(),
             })
             .collect();
-        let name = first
-            .path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| first.path.display().to_string());
+        let name = first.path.file_name().map_or_else(
+            || first.path.display().to_string(),
+            |n| n.to_string_lossy().into_owned(),
+        );
         let is_dir = first.path.is_dir();
         let kind = if is_dir {
             t!("lock.kind_folder")
@@ -451,17 +453,13 @@ impl Explorer {
         let Some(dialog) = self.lock_dialog.as_ref().filter(|d| !d.searching) else {
             return;
         };
-        let holders: Vec<LockHolder> = dialog
-            .report
-            .as_ref()
-            .map(|r| {
-                r.holders
-                    .iter()
-                    .filter(|h| !h.is_self && !h.is_system)
-                    .cloned()
-                    .collect()
-            })
-            .unwrap_or_default();
+        let holders: Vec<LockHolder> = dialog.report.as_ref().map_or_else(Vec::new, |r| {
+            r.holders
+                .iter()
+                .filter(|h| !h.is_self && !h.is_system)
+                .cloned()
+                .collect()
+        });
         let path = dialog.path.clone();
         let tx = self.events_tx.clone();
         if let Some(dialog) = self.lock_dialog.as_mut() {
@@ -501,17 +499,13 @@ impl Explorer {
         let Some(dialog) = self.lock_dialog.as_ref().filter(|d| !d.searching) else {
             return;
         };
-        let holders: Vec<LockHolder> = dialog
-            .report
-            .as_ref()
-            .map(|r| {
-                r.holders
-                    .iter()
-                    .filter(|h| !h.is_self && !h.is_system)
-                    .cloned()
-                    .collect()
-            })
-            .unwrap_or_default();
+        let holders: Vec<LockHolder> = dialog.report.as_ref().map_or_else(Vec::new, |r| {
+            r.holders
+                .iter()
+                .filter(|h| !h.is_self && !h.is_system)
+                .cloned()
+                .collect()
+        });
         let path = dialog.path.clone();
         let tx = self.events_tx.clone();
         if let Some(dialog) = self.lock_dialog.as_mut() {
@@ -558,10 +552,7 @@ impl Explorer {
         match retry {
             LockRetry::Delete { paths, recycle } => {
                 let follow = if recycle {
-                    super::ops::OpFollowUp {
-                        announce: Some(super::ops::Announce::Recycled(paths.len())),
-                        ..super::ops::OpFollowUp::default()
-                    }
+                    super::ops::OpFollowUp::default().recycled(paths.len())
                 } else {
                     super::ops::OpFollowUp::default()
                 };
@@ -617,13 +608,14 @@ impl Explorer {
     }
 
     fn render_lock_main(&self, window: &Window, cx: &mut Context<Self>) -> gpui::AnyElement {
-        let dialog = self.lock_dialog.as_ref().expect("open");
+        let Some(dialog) = self.lock_dialog.as_ref() else {
+            return div().into_any_element();
+        };
         let scope = dialog.scope.clone();
-        let name = dialog
-            .path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| dialog.path.display().to_string());
+        let name = dialog.path.file_name().map_or_else(
+            || dialog.path.display().to_string(),
+            |n| n.to_string_lossy().into_owned(),
+        );
         let path_text = dialog.path.display().to_string();
         let is_dir = dialog.is_dir;
         let searching = dialog.searching;
@@ -643,7 +635,7 @@ impl Explorer {
                 this.close_lock(window, cx);
             }))
             .child(target_card(name, path_text, is_dir, searching, cx))
-            .child(self.holder_section(searching, report.as_ref(), cx));
+            .child(Self::holder_section(searching, report.as_ref(), cx));
         if let Some(status) = status {
             panel = panel.child(
                 div()
@@ -661,13 +653,13 @@ impl Explorer {
             );
         }
         if report.as_ref().is_some_and(|r| r.supported && !r.elevated) {
-            panel = panel.child(self.admin_row(report.as_ref(), searching, cx));
+            panel = panel.child(Self::admin_row(report.as_ref(), searching, cx));
         }
         if report
             .as_ref()
             .is_some_and(|r| r.supported && r.holders.iter().any(|h| !h.is_self && !h.is_system))
         {
-            panel = panel.child(self.advanced_row(advanced, searching, cx));
+            panel = panel.child(Self::advanced_row(advanced, searching, cx));
         }
         let can_delete = !searching
             && report
@@ -695,7 +687,6 @@ impl Explorer {
     }
 
     fn holder_section(
-        &self,
         searching: bool,
         report: Option<&LockReport>,
         cx: &mut Context<Self>,
@@ -755,7 +746,6 @@ impl Explorer {
     }
 
     fn admin_row(
-        &self,
         report: Option<&LockReport>,
         searching: bool,
         cx: &mut Context<Self>,
@@ -786,12 +776,7 @@ impl Explorer {
             .into_any_element()
     }
 
-    fn advanced_row(
-        &self,
-        open: bool,
-        searching: bool,
-        cx: &mut Context<Self>,
-    ) -> gpui::AnyElement {
+    fn advanced_row(open: bool, searching: bool, cx: &mut Context<Self>) -> gpui::AnyElement {
         div()
             .flex()
             .flex_col()
@@ -848,8 +833,12 @@ impl Explorer {
     }
 
     fn render_blocked(&self, window: &Window, cx: &mut Context<Self>) -> gpui::AnyElement {
-        let dialog = self.lock_dialog.as_ref().expect("open");
-        let blocked = dialog.blocked.as_ref().expect("blocked");
+        let Some(dialog) = self.lock_dialog.as_ref() else {
+            return div().into_any_element();
+        };
+        let Some(blocked) = dialog.blocked.as_ref() else {
+            return div().into_any_element();
+        };
         let scope = dialog.scope.clone();
         let title = t!(blocked.title_key).into_owned();
         let body = blocked.body.clone();
@@ -872,7 +861,7 @@ impl Explorer {
                     .text_color(theme::text())
                     .child(t!("lock.blocked_lead").into_owned()),
             )
-            .children(holders.iter().map(|h| holder_row_static(h)))
+            .children(holders.iter().map(holder_row_static))
             .buttons(DialogButtons::new(
                 Button::new("lock-blocked-cancel", t!("confirm.cancel").into_owned()).on_click(
                     cx.listener(|this, _: &ClickEvent, window, cx| this.close_lock(window, cx)),
@@ -893,7 +882,10 @@ impl Explorer {
         holder: &LockHolder,
         force: bool,
     ) -> gpui::AnyElement {
-        let scope = self.lock_dialog.as_ref().expect("open").scope.clone();
+        let Some(dialog) = self.lock_dialog.as_ref() else {
+            return div().into_any_element();
+        };
+        let scope = dialog.scope.clone();
         let app = holder.app.clone();
         let body = if force {
             t!("lock.force_needed").into_owned()
@@ -942,18 +934,18 @@ impl Explorer {
     }
 
     fn render_end_delete(&self, window: &Window, cx: &mut Context<Self>) -> gpui::AnyElement {
-        let dialog = self.lock_dialog.as_ref().expect("open");
+        let Some(dialog) = self.lock_dialog.as_ref() else {
+            return div().into_any_element();
+        };
         let scope = dialog.scope.clone();
         let holders = dialog
             .report
             .as_ref()
-            .map(|r| r.holders.clone())
-            .unwrap_or_default();
+            .map_or_else(Vec::new, |r| r.holders.clone());
         let name = dialog
             .path
             .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
         let panel = Dialog::new(
             "lock-end-delete",
             t!("lock.delete_confirm_title").into_owned(),
@@ -975,7 +967,7 @@ impl Explorer {
                 .child(t!("lock.unsaved_red").into_owned()),
         )
         .child(div().child(name))
-        .children(holders.iter().map(|h| holder_row_static(h)))
+        .children(holders.iter().map(holder_row_static))
         .buttons(
             DialogButtons::new(
                 Button::new("lock-del-cancel", t!("confirm.cancel").into_owned()).on_click(
@@ -1074,8 +1066,7 @@ fn holder_card(holder: &LockHolder) -> gpui::Div {
         .app
         .chars()
         .next()
-        .map(|c| c.to_uppercase().to_string())
-        .unwrap_or_else(|| "?".into());
+        .map_or_else(|| "?".into(), |c| c.to_uppercase().to_string());
     let user = if holder.user.is_empty() {
         t!("lock.user_unknown").into_owned()
     } else {
@@ -1084,8 +1075,7 @@ fn holder_card(holder: &LockHolder) -> gpui::Div {
     let locked = holder
         .locked_path
         .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
     div()
         .p(theme::s_12())
         .rounded(theme::r_8())
