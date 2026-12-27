@@ -15,8 +15,8 @@ use arke_core::filetype::{FileKind, known_kind};
 use arke_core::format::{format_size, locale_format, type_label};
 use arke_core::text::TextEncoding;
 use gpui::{
-    AnyElement, ClickEvent, Context, Entity, MouseDownEvent, MouseMoveEvent, ObjectFit, Pixels,
-    Point, SharedString, Window, div, img, prelude::*, px,
+    AnyElement, Bounds, ClickEvent, Context, Entity, MouseDownEvent, MouseMoveEvent, ObjectFit,
+    Pixels, Point, SharedString, Window, div, img, prelude::*, px,
 };
 use rust_i18n::t;
 
@@ -29,7 +29,7 @@ use super::pdf_ui::PdfMarks;
 use super::quick_look::media_loading;
 use super::select::TextSelect;
 use super::zoom::{DOC_ZOOM_NORMAL, Zoom, actual_size, fit_rect, shown_rect};
-use super::{LOADING_GRACE, PdfPage, Preview, PreviewBody, SKELETON_PULSE};
+use super::{LOADING_GRACE, Preview, PreviewBody, SKELETON_PULSE};
 use crate::a11y::A11yExt as _;
 use crate::scrollbar::ScrollbarDrag;
 use crate::splitter::{DragEnd, Splitter};

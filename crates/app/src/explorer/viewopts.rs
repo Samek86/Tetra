@@ -446,7 +446,10 @@ pub(super) const fn view_icon(mode: ViewMode) -> Icon {
     }
 }
 
-fn section_label(id: &'static str, text: std::borrow::Cow<'static, str>) -> impl IntoElement {
+pub(super) fn section_label(
+    id: &'static str,
+    text: std::borrow::Cow<'static, str>,
+) -> impl IntoElement {
     div()
         .px(theme::s_8())
         .pt(theme::s_4())

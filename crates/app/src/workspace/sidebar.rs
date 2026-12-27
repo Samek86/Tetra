@@ -1341,9 +1341,6 @@ mod tab_row_tests {
         }
     }
 
-    /// A pinned tab's hover starts with its name. The pane count is not part of that name.
-    /// The other tabs keep showing the paths alone.
-    #[test]
     /// A tab on Downloads has the sidebar's icon for it, where Windows made the folder and where
     /// the user moved it (#2622); the folder left behind, and one in Downloads, are ordinary ones.
     #[test]
@@ -1375,6 +1372,8 @@ mod tab_row_tests {
         }
     }
 
+    /// A pinned tab's hover starts with its name. The pane count is not part of that name.
+    /// The other tabs keep showing the paths alone.
     #[test]
     fn a_pinned_tab_hover_starts_with_its_name() {
         let pinned = row("Work", 2, true, Some("C:\\a\nC:\\b"));

@@ -13,7 +13,7 @@ use gpui::{
 use rust_i18n::t;
 
 use super::Workspace;
-use super::sidebar::{folder_or_root, root_icon};
+use super::sidebar::folder_or_root;
 use crate::assets::Icon;
 use crate::theme::{self, UiFont as _};
 

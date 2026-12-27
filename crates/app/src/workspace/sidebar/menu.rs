@@ -15,7 +15,7 @@ use rust_i18n::t;
 
 use super::submenu::{HoverWait, RowBounds, opens_submenu};
 use super::tree::place_default_name;
-use super::{SidebarAction, SidebarRow, folder_or_root, root_icon, row};
+use super::{SidebarAction, SidebarRow, folder_or_root, row};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::icon_element;

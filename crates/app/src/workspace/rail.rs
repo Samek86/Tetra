@@ -1170,7 +1170,7 @@ impl Sidebar {
         };
         // Named first, with the places and the names borrowed rather than copied on every frame:
         // drawing the buttons needs `cx` to itself.
-        let drives: Vec<(PathBuf, String)> = {
+        let drives: Vec<(PathBuf, String, PlaceKind)> = {
             let settings = &SettingsStore::global(cx).read(cx).settings;
             let names = &settings.place_names;
             view.read(cx)
@@ -1182,14 +1182,14 @@ impl Sidebar {
                 })
                 .map(|place| {
                     let label = crate::place_names::place_label(names, place);
-                    (place.path.clone(), label)
+                    (place.path.clone(), label, place.kind)
                 })
                 .collect()
         };
         drives
             .into_iter()
             .enumerate()
-            .map(|(ix, (path, label))| {
+            .map(|(ix, (path, label, kind))| {
                 let here = current.as_deref() == Some(path.as_path());
                 // A mapped drive that isn't connected is dimmed, and its name says so (#1972).
                 let state = crate::drive_looks::state_text(&path);

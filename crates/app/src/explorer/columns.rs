@@ -34,6 +34,7 @@ use rust_i18n::t;
 
 use super::drop_policy::Role;
 use super::enter::{into_zip, is_zip};
+use super::view::cells::{RenamePlace, name_cell, rename_box_h};
 use super::view::decor::Marks;
 use super::{
     AppEvent, DragPreview, DraggedFiles, DropPlace, Explorer, Look, TakesDrops as _, ViewMode,
