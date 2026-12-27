@@ -656,7 +656,7 @@ impl Write for TarWriter {
 /// A reader/writer that keeps its first error instead of returning it: ruzstd's encoder unwraps
 /// the errors of both ends, so it is fed ends that never fail and the real error is taken out
 /// afterwards.
-struct Captured<T> {
+pub(super) struct Captured<T> {
     inner: T,
     error: Option<io::Error>,
 }
