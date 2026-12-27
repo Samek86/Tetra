@@ -320,7 +320,7 @@ impl Explorer {
     ) {
         if targets.is_empty() {
             return;
-        };
+        }
         let work = Compression {
             sources: targets.iter().map(|(p, _)| p.clone()).collect(),
             stem: zip_stem_for_targets(Some(&parent), targets),

@@ -504,6 +504,7 @@ impl Explorer {
     }
 
     /// Rows `range` of `level`'s column.
+    #[expect(clippy::too_many_lines, reason = "one row kind after another")]
     fn render_level_rows(
         &mut self,
         _level: usize,

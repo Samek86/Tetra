@@ -1208,6 +1208,7 @@ impl PreviewPane {
 
     /// `frame`: the size of the frame the body is drawn in, and the window's scale factor. Text is
     /// selectable on `select`'s surface.
+    #[expect(clippy::too_many_lines, reason = "each kind of preview body, in order")]
     pub(super) fn preview_body(
         preview: &Preview,
         scroll: &gpui::ScrollHandle,
