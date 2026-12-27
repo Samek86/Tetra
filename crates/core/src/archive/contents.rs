@@ -18,8 +18,8 @@
 use super::records::{Directory, Tail};
 use super::split::Source;
 use super::{
-    ArchiveError, ArchiveKind, CountingReader, ExtractProgress, Unchangeable, Watch, dates,
-    safe_relative_path, scan_tar, sevenz, system, zip_method,
+    ArchiveError, ArchiveKind, CountingReader, ExtractProgress, Unchangeable, Watch, codecs, dates,
+    kind_of_file, safe_relative_path, scan_tar, sevenz, system, zip_method,
 };
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
@@ -662,7 +662,10 @@ pub fn read_tree(
         path: archive.to_path_buf(),
         source,
     };
-    let file = File::open(archive).map_err(open_error)?;
+    let mut file = File::open(archive).map_err(open_error)?;
+    // `kind` is the name's; the bytes decide, as everywhere an archive is read (a compressed
+    // tar called `x.tar`). The tree carries the format it was actually read as.
+    let kind = kind_of_file(&mut file, archive, kind)?;
     let stamp = ArchiveStamp::of_metadata(&file.metadata().map_err(open_error)?);
     let total = system::size(kind, archive).unwrap_or(stamp.len);
     let count = Cell::new(0);
@@ -700,19 +703,22 @@ pub fn read_tree(
             let source = Source::open(file, archive, kind)?;
             sevenz::scan(BufReader::new(source), opts.password, each)
         }
-        ArchiveKind::Tar => {
-            // What isn't wanted of a plain tar is skipped over, not read.
-            let mut tar = tar::Archive::new(CountingReader::new(file, watch));
-            scan_tar(tar.entries_with_seek(), each)
-        }
-        ArchiveKind::TarGz => {
-            let reader = CountingReader::new(file, watch);
-            let mut tar = tar::Archive::new(flate2::read::GzDecoder::new(reader));
-            scan_tar(tar.entries(), each)
-        }
-        ArchiveKind::TarXz | ArchiveKind::TarBz2 | ArchiveKind::TarZst | ArchiveKind::Rar => {
+        ArchiveKind::Rar => {
             drop(file);
             system::scan(kind, archive, watch, opts.decode_legacy, each)
+        }
+        // The tar family, decoded in-process (`codecs`).
+        _ => {
+            let codec = kind.tar_codec().unwrap_or(codecs::TarCodec::Plain);
+            let reader = CountingReader::new(Source::open(file, archive, kind)?, watch);
+            if codec == codecs::TarCodec::Plain {
+                // What isn't wanted of a plain tar is skipped over, not read.
+                let mut tar = tar::Archive::new(reader);
+                scan_tar(tar.entries_with_seek(), each)
+            } else {
+                let mut tar = tar::Archive::new(codecs::tar_reader(codec, reader, 1));
+                scan_tar(tar.entries(), each)
+            }
         }
     };
     let cancelled = opts.cancel.load(Ordering::Relaxed);
@@ -723,7 +729,16 @@ pub fn read_tree(
     }
     growing.builder.left_out.replaced = facts.replaced;
     let mut tree = growing.builder.finish(kind, stamp, !cancelled);
-    tree.barred = facts.barred;
+    tree.barred = match archive
+        .file_name()
+        .and_then(|name| name.to_str())
+        .and_then(Unchangeable::by_name)
+    {
+        // A zip by another name (.epub, .apk...) is never changed, whatever its directory
+        // says; a split set likewise. Only a plain .zip's directory gets the last word.
+        Some(reason) => Some(reason),
+        None => facts.barred,
+    };
     Ok(tree)
 }
 

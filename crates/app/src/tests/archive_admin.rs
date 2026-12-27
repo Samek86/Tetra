@@ -85,6 +85,10 @@ fn run(view: &Entity<Explorer>, cx: &mut VisualTestContext, name: &str, command:
     let row = view.update(cx, |v, _| view_names(v).iter().position(|n| n == name));
     right_click(view, cx, row);
     run_command(view, cx, command);
+    if command == MenuCommand::Compress {
+        // The dialog asks first; Compress there starts the job with its defaults.
+        click_drawn(cx, "compress-ok");
+    }
 }
 
 fn over(view: &Entity<Explorer>, cx: &mut VisualTestContext, what: &str) {

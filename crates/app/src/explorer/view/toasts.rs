@@ -197,7 +197,7 @@ impl Explorer {
                     (Some(f), _) => Progress::Fraction(f),
                     (None, _) => Progress::Indeterminate,
                 },
-                pause.map(|paused| pause_button(progress, paused, cx)),
+                pause.map(|paused| pause_button(progress, paused, "toast-ops-pause", cx)),
                 (!cancelling)
                     .then(|| {
                         (
@@ -362,22 +362,51 @@ impl Explorer {
             .filter(|job| !admin.iter().any(|(id, ..)| *id == job.job))
             .filter(|_| ToastDelays::shown(cx, view, EXTRACT_TOAST))
         {
-            let p = job.progress;
-            let progress = if p.total > 0 {
-                Progress::Fraction(p.done.min(p.total) as f32 / p.total as f32)
+            // The same progress box as a file operation's: what is done beside the
+            // name, the time left and the speed under it, and Pause or Resume by the
+            // bar (the job waits in its progress callback while paused).
+            let state = crate::op_center::OpCenter::jobs(cx)
+                .iter()
+                .find(|center| center.id == job.job)
+                .map(super::super::menu::ArchiveProgressState::of);
+            let (status, pace, progress, pause) = if let Some(state) = &state {
+                (
+                    Some(state.status.clone()),
+                    state.pace.clone(),
+                    match (state.fraction, state.paused) {
+                        (fraction, true) => Progress::Paused(fraction),
+                        (Some(fraction), false) => Progress::Fraction(fraction),
+                        (None, false) => Progress::Indeterminate,
+                    },
+                    state
+                        .can_pause
+                        .then(|| pause_button(&job.ops, state.paused, "toast-extract-pause", cx)),
+                )
             } else {
-                Progress::Indeterminate
+                let p = job.progress;
+                let progress = if p.total > 0 {
+                    Progress::Fraction(p.done.min(p.total) as f32 / p.total as f32)
+                } else {
+                    Progress::Indeterminate
+                };
+                (None, None, progress, None)
             };
-            toasts.push(toast(
+            let mut text = if job.compress {
+                t!("toast.compressing", name = job.name).into_owned()
+            } else {
+                t!("toast.extracting", name = job.name).into_owned()
+            };
+            if let Some(status) = status {
+                text.push_str(&t!("ops.separator"));
+                text.push_str(&status);
+            }
+            toasts.push(progress_toast(
                 "toast-extract",
                 Icon::FolderPlus,
-                if job.compress {
-                    t!("toast.compressing", name = job.name).into_owned()
-                } else {
-                    t!("toast.extracting", name = job.name).into_owned()
-                },
-                Tone::Normal,
+                text,
+                pace,
                 progress,
+                pause,
                 vec![(
                     t!("toast.cancel"),
                     Box::new(cx.listener(|this, _: &ClickEvent, _, cx| {
@@ -916,6 +945,7 @@ fn toast_keyed(
 fn pause_button<V: 'static>(
     progress: &Arc<crate::shell::OpProgress>,
     paused: bool,
+    selector: &'static str,
     cx: &Context<V>,
 ) -> AnyElement {
     let label = if paused {
@@ -926,7 +956,7 @@ fn pause_button<V: 'static>(
     let progress = Arc::clone(progress);
     crate::components::Button::new(("toast-ops-pause", usize::from(paused)), label.into_owned())
         .variant(crate::components::ButtonVariant::Subtle)
-        .selector("toast-ops-pause")
+        .selector(selector)
         .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
             cx.stop_propagation();
             crate::op_center::OpCenter::set_paused(cx, &progress, !paused);

@@ -156,6 +156,7 @@ impl Explorer {
             self.render_excel_tidy(window, cx),
             self.render_tag_dialog(window, cx),
             self.render_convert_dialog(window, cx),
+            self.render_compress_dialog(window, cx),
             self.render_conflicts(window, cx),
         ]
         .into_iter()

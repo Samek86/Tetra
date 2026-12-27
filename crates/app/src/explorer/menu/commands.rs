@@ -238,7 +238,7 @@ impl Explorer {
             }
             C::OpenTerminal => self.open_terminal(&targets),
             C::OpenTerminalAdmin => self.open_terminal_admin(&targets),
-            C::Compress => self.start_compress(&targets, cx),
+            C::Compress => self.open_compress(&targets, window, cx),
             C::MoveToNewFolder => self.move_into_new_folder(cx),
             C::Convert(format) => {
                 let paths = file_paths(&targets);

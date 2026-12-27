@@ -30,8 +30,8 @@ use super::records::{
 use super::split::end_records;
 use super::{
     Adding, ArchiveDetail, ArchiveError, ArchiveKind, CompressOptions, Entry, ExtractProgress,
-    Lock, Unchangeable, archive_kind, byte_split, collect, disk_full, has_room, room_for,
-    safe_relative_path, total_size, zip_method, zip_password,
+    Lock, Unchangeable, byte_split, collect, disk_full, has_room, room_for, safe_relative_path,
+    total_size, zip_method, zip_password,
 };
 use crate::path::validate_file_name;
 #[cfg(test)]
@@ -255,8 +255,10 @@ impl Original {
         if byte_split(&name).is_some() {
             return Err(refused(Unchangeable::Split));
         }
-        if archive_kind(&name).is_some_and(|kind| kind != ArchiveKind::Zip) {
-            return Err(refused(Unchangeable::Format));
+        // Only a plain .zip is changed: a zip by another name (.epub, .apk...) has rules of
+        // its own a rewrite would break.
+        if let Some(reason) = Unchangeable::by_name(&name) {
+            return Err(refused(reason));
         }
         let failed = |source| open_error(&path, source);
         let (mut file, meta) = open_writable(&path).map_err(failed)?;

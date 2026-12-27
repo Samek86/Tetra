@@ -85,8 +85,22 @@ nucleo = "0.5"
 # (#341), and passwords: ZipCrypto and AES (#346). Not the crate's zstd: that is the C library
 # (zstd-sys), with its encoder; zstd entries are decoded by ruzstd instead.
 zip = { version = "9", default-features = false, features = ["deflate", "deflate64", "bzip2", "lzma", "xz", "ppmd", "aes-crypto"] }
-# zstd decoder in pure Rust (MIT), for zip entries compressed with it (#341)
+# zstd in pure Rust (MIT): zip entries compressed with it (#341), and .tar.zst / .zst made and
+# read here. Its encoder only has the fastest level (and stored); the C library (zstd-sys) is
+# still not taken in.
 ruzstd = "0.9"
+# The tar stream codecs, all pure Rust, so .tar.xz/.bz2/.lz4/.br are made and read in-process on
+# every system instead of through Windows' libarchive. Each is already in the build through zip,
+# sevenz-rust2 or hayro, at these versions; licenses in THIRD_PARTY_NOTICES.md.
+# bzip2 (MIT OR Apache-2.0): the libbz2-rs-sys it sits on is the bzip2 C code translated to Rust.
+bzip2 = "0.6"
+# xz/LZMA (Apache-2.0), the encoder sevenz-rust2's `compress` feature turns on; `xz` adds the
+# .xz container (and its SHA-256 check) on top.
+lzma-rust2 = { version = "0.25", default-features = false, features = ["std", "encoder", "optimization", "xz"] }
+# Brotli (BSD-3-Clause AND MIT)
+brotli = { version = "8", default-features = false, features = ["std"] }
+# LZ4 frame format (MIT). 1.0 is newer than the publish-age rule in .cargo/config.toml allows.
+lz4_flex = { version = "0.14", default-features = false, features = ["frame", "safe-encode", "safe-decode", "checked-decode"] }
 # CRC-32 of the zstd entries ruzstd decodes; already in the build through flate2
 crc32fast = "1"
 # Content search: SIMD block scan for the needle (already in the build through regex and gpui)
@@ -108,9 +122,11 @@ hayro = "0.10.0"
 pito-codecs = { git = "https://github.com/gmrdad82/pito-codecs", rev = "73e86d59c3937568d650e60360671ad8b8dec2db", default-features = false, features = ["h264", "hevc", "aac", "mp4", "gpu", "filter", "mkv", "vp9", "gif", "webp", "opus", "ac3", "av1", "mp3", "flac", "alac", "vorbis"] }
 flate2 = "1"
 # 7z in pure Rust (Apache-2.0): exact Unicode names, byte progress and cancel, and it works on
-# Windows 10, whose tar.exe has no LZMA. Also BZip2 and Deflate, and AES-256 passwords (#346).
+# Windows 10, whose tar.exe has no LZMA. Also BZip2 and Deflate, and AES-256 passwords (#346),
+# and writing (`compress`: LZMA/LZMA2 encoding, solid blocks that can be prepared off-thread).
+# `brotli`/`lz4` only decode what 7-Zip forks write into a 7z; Tetra writes LZMA2 (or COPY).
 # Not zstd: 7-Zip itself doesn't write it (only forks do), and it would be the C library.
-sevenz-rust2 = { version = "0.25", default-features = false, features = ["ppmd", "bzip2", "deflate", "aes256"] }
+sevenz-rust2 = { version = "0.25", default-features = false, features = ["compress", "ppmd", "bzip2", "deflate", "aes256", "brotli", "lz4"] }
 # Thumbnails and previews; same version as gpui so decoded frames can be handed over directly.
 # These are all the formats in the build (gpui's patched copies ask for no others). `ico`: icon
 # files are images to `filetype`, and the preview pane decodes them.

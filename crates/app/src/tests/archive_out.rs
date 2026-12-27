@@ -576,6 +576,7 @@ fn compressing_in_an_archive_makes_the_zip_beside_it(cx: &mut TestAppContext) {
     let row = view.update(cx, |v, _| view_names(v).iter().position(|n| n == "docs"));
     right_click(&view, cx, row);
     run_command(&view, cx, MenuCommand::Compress);
+    click_drawn(cx, "compress-ok");
     wait_until(cx, &view, "compressed", |v| v.archives.jobs.is_empty());
     assert_eq!(view.update(cx, |v, _| v.error.clone()), None);
     let made = std::fs::File::open(world.path("pack (2).zip")).unwrap();

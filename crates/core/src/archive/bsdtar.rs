@@ -505,7 +505,7 @@ impl Staging {
         Self(match dest {
             Dest::Folder(dest, _) => dest.join(name),
             Dest::Placed(placing) => placing.beside.join(name),
-            Dest::Memory(_) | Dest::Stream(_) => std::env::temp_dir().join(name),
+            Dest::Memory(_) | Dest::Stream(_) | Dest::Sink(_) => std::env::temp_dir().join(name),
         })
     }
 }

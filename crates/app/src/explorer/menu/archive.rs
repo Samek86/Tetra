@@ -13,8 +13,8 @@ use gpui::Context;
 use parking_lot::Mutex;
 use rust_i18n::t;
 
+use crate::explorer::compress_dialog::CompressOptionsUi;
 use crate::explorer::extract_undo::ExtractUndo;
-use crate::explorer::packed::folder_on_disk;
 use crate::explorer::{AppEvent, Explorer, ExplorerEvent, spawn_thread};
 use crate::shell::OpProgress;
 
@@ -35,21 +35,24 @@ pub(crate) struct ExtractJob {
     /// Progress center job. Cancelling sets its `cancel`; the progress center and banner share one
     /// cancel button.
     pub(crate) job: u64,
-    ops: Arc<crate::shell::OpProgress>,
+    pub(crate) ops: Arc<crate::shell::OpProgress>,
     pub(crate) progress: ExtractProgress,
     /// The folder it makes its new folder or zip in, and that name (lowercase): taken for the jobs
     /// queued after it, before it exists.
     claim: Option<(PathBuf, String)>,
 }
 
-/// What is compressed, and where to.
+/// What is compressed, where to, and how (the Compress dialog's choices, carried to the
+/// job's thread and kept for a run again as administrator).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Compression {
     sources: Vec<PathBuf>,
-    /// The folder the zip goes into.
+    /// The folder the archive goes into.
     parent: PathBuf,
-    /// The zip's name without its extension, before it is made unique.
+    /// The archive's name without its extension, before it is made unique.
     stem: String,
+    /// Format, level and password, as the dialog asked (`compress_dialog.rs`).
+    options: CompressOptionsUi,
 }
 
 /// What is extracted, and where to.
@@ -116,12 +119,48 @@ fn archive_workers(shell: &dyn crate::shell::Shell, archive: &Path, folder: &Pat
     }
 }
 
+/// What an archive job's progress box shows, taken from its operation-center job in one
+/// place so the toast and the card say the same: how far it got, whether it is paused
+/// (and may be paused or resumed), and the status and pace lines (percent or items done;
+/// time left and speed under it).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ArchiveProgressState {
+    /// How far it got, 0-1; `None` until a total is known.
+    pub(crate) fraction: Option<f32>,
+    /// Paused now: the bar greys and Resume is offered instead of Pause.
+    pub(crate) paused: bool,
+    /// Pause (or Resume) is offered: it runs, past its turn in the line, not stopping.
+    pub(crate) can_pause: bool,
+    /// What is done, or the state ("42%", "Paused · 42%", "Queued").
+    pub(crate) status: String,
+    /// Time left and speed, as far as they are known.
+    pub(crate) pace: Option<String>,
+}
+
+impl ArchiveProgressState {
+    /// The state of the operation-center job `job`, which is this archive job's.
+    pub(crate) fn of(job: &crate::op_center::Job) -> Self {
+        let (status, pace) = job.toast_lines();
+        Self {
+            fraction: job.fraction(),
+            paused: job.paused(),
+            can_pause: job.can_pause(),
+            status,
+            pace,
+        }
+    }
+}
+
 /// Writes background compress/extract progress (items, bytes) into the progress center entry.
+/// The byte counters too, so its speed is a byte rate and not only items per second (one
+/// large file would show no speed at all).
 fn report(ops: &crate::shell::OpProgress, p: ExtractProgress) {
     ops.done.store(p.files, Ordering::Relaxed);
     ops.work_in_bytes.store(true, Ordering::Relaxed);
     ops.work_done.store(p.done, Ordering::Relaxed);
     ops.work_total.store(p.total, Ordering::Relaxed);
+    ops.bytes.store(p.done, Ordering::Relaxed);
+    ops.bytes_total.store(p.total, Ordering::Relaxed);
 }
 
 /// The archive may well be fine, but Tetra's reader for it can't get it out: compressed or
@@ -301,21 +340,17 @@ impl Explorer {
         );
     }
 
-    /// Zips into the same folder, named after the first item, or after the folder for several
-    /// items (made unique). Runs in the background with cancellable progress in the banner, after
-    /// this tab's extraction or compression running now, if any (#407). Items in an archive are
-    /// unpacked first, and their zip goes into the folder the archive is in.
-    pub(super) fn start_compress(&mut self, targets: &[(PathBuf, bool)], cx: &mut Context<Self>) {
-        if let Some(parent) = self.targets_dir().map(folder_on_disk) {
-            self.compress_into(targets, parent, cx);
-        }
-    }
-
-    /// Zips `targets` into the folder `parent`.
-    fn compress_into(
+    /// Compresses `targets` into `parent` as `stem` with the dialog's `options` (the name
+    /// made unique there). Runs in the background with pausable, cancellable progress in
+    /// the banner, after this tab's extraction or compression running now, if any (#407).
+    /// Items in an archive are unpacked first, and their archive goes into the folder the
+    /// archive is in (the dialog fixed `parent` so).
+    pub(in crate::explorer) fn compress_with(
         &mut self,
         targets: &[(PathBuf, bool)],
         parent: PathBuf,
+        stem: String,
+        options: CompressOptionsUi,
         cx: &mut Context<Self>,
     ) {
         if targets.is_empty() {
@@ -323,13 +358,14 @@ impl Explorer {
         }
         let work = Compression {
             sources: targets.iter().map(|(p, _)| p.clone()).collect(),
-            stem: zip_stem_for_targets(self.current_path(), targets),
+            stem,
             parent,
+            options: options.sanitized(),
         };
         self.run_compression(work, None, cx);
     }
 
-    /// [`Self::start_compress`]; `again` when it is that job run again as administrator.
+    /// [`Self::compress_with`]; `again` when it is that job run again as administrator.
     pub(super) fn run_compression(
         &mut self,
         work: Compression,
@@ -347,10 +383,27 @@ impl Explorer {
             sources,
             parent,
             stem,
+            options,
         } = work;
+        let extension = options.format.extension();
+        let split = options.split_size_bytes.is_some();
         let listed = self.model.as_ref().is_some_and(|m| m.path == parent);
         let taken = self.taken_names(&parent);
-        let name = arke_core::path::unique_file_name(&stem, "zip", |n| taken.contains(n));
+        // A split archive's volumes are `name.001`, `name.002`...: no volume of
+        // that name may be there already, or the set would join an old volume (or
+        // fail on it) instead of taking the next number.
+        let free = move |taken: &std::collections::HashSet<String>, n: &str| {
+            !taken.contains(n)
+                && (!split
+                    || !taken.iter().any(|there| {
+                        there.strip_prefix(n).is_some_and(|rest| {
+                            rest.len() > 1
+                                && rest.starts_with('.')
+                                && rest[1..].bytes().all(|b| b.is_ascii_digit())
+                        })
+                    }))
+        };
+        let name = arke_core::path::unique_file_name(&stem, extension, |n| !free(&taken, n));
         let admin = as_admin.then(|| Admin {
             env: self.job_env(false, cx),
             job,
@@ -374,8 +427,8 @@ impl Explorer {
                 } else {
                     // The names in a folder that isn't on screen are only known now.
                     let there = crate::remote_shell::local_names(&parent);
-                    arke_core::path::unique_file_name(&stem, "zip", |n| {
-                        taken.contains(n) || there.contains(n)
+                    arke_core::path::unique_file_name(&stem, extension, |n| {
+                        !free(&taken, n) || !free(&there, n)
                     })
                 };
                 let run = CompressRun {
@@ -383,6 +436,7 @@ impl Explorer {
                     sources,
                     parent,
                     name,
+                    options,
                     admin,
                 };
                 run.run(on)
@@ -567,12 +621,18 @@ impl Explorer {
                     ));
                     self.notice.text = Some(msg);
                 }
-                // Ctrl+Z moves the new archive to the recycle bin.
+                // Ctrl+Z moves the new archive to the recycle bin: every volume
+                // of a split one, not just the first.
                 if undo {
+                    let made = if s.volumes.is_empty() {
+                        vec![dest.clone()]
+                    } else {
+                        s.volumes.clone()
+                    };
                     let undo = crate::explorer::ops::UndoHistory::push(
                         cx,
                         "op.compress",
-                        crate::shell::Undo::Remove(vec![dest.clone()]),
+                        crate::shell::Undo::Remove(made),
                         None,
                         true,
                     );
@@ -583,7 +643,9 @@ impl Explorer {
                     self.scroll_to_cursor = Some(gpui::ScrollStrategy::Nearest);
                     self.resolve_cursor();
                     // Named in the render, where focus can be checked once it is listed (#409).
-                    if !self.search.mode {
+                    // A split set is not renamed: renaming its first volume alone
+                    // would break the set.
+                    if !self.search.mode && s.volumes.is_empty() {
                         self.awaited.rename_archive(Arc::from(name.as_str()));
                     }
                 }
@@ -764,8 +826,8 @@ fn zip_stem_for_selection(dir: &std::path::Path, targets: &[(PathBuf, bool)]) ->
 }
 
 /// The archive name (without `.zip`) for `targets` compressed in `dir`: what the menu label says
-/// and what [`Explorer::start_compress`] uses. `targets` is not empty.
-pub(super) fn zip_stem_for_targets(
+/// and what the Compress dialog starts from. `targets` is not empty.
+pub(crate) fn zip_stem_for_targets(
     dir: Option<&std::path::Path>,
     targets: &[(PathBuf, bool)],
 ) -> String {

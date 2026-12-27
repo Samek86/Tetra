@@ -10,8 +10,8 @@
 
 use super::contents::{Each, Found, FoundKind};
 use super::{
-    ArchiveError, ArchiveListing, ExtractOptions, ExtractProgress, ExtractSummary, Place, Places,
-    Written, cancelled, dates, shortlist,
+    ArchiveError, ArchiveListing, Dest, ExtractOptions, ExtractProgress, ExtractSummary, Place,
+    Places, Written, cancelled, dates, shortlist,
 };
 use sevenz_rust2::{Archive, ArchiveEntry, BlockDecoder, Password};
 use std::io::{BufReader, Read, Seek};
@@ -295,7 +295,8 @@ impl Taking<'_> {
         }
         let (places, opts) = (self.places, self.opts);
         let rel = match places.place(index, entry.name.as_bytes(), opts.decode_legacy) {
-            Place::At(rel) if !is_link(entry) => rel,
+            // Verifying reads a link's data too; extracting never makes one.
+            Place::At(rel) if !is_link(entry) || matches!(places.dest, Dest::Sink(_)) => rel,
             Place::Skip => {
                 self.pass_over(entry);
                 return Ok(());

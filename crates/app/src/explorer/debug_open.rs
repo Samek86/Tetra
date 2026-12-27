@@ -65,6 +65,25 @@ impl Explorer {
         self.open_batch_rename_preset(Some(template.unwrap_or(CAPTURE_TEMPLATE)), cx);
     }
 
+    /// The Compress dialog on several items, in the state a capture asks for
+    /// (`ARKE_DEBUG_OPEN=compress`, `compress-zip`, `compress-7z`, `compress-tar-gz`;
+    /// the last three with the advanced settings open).
+    pub(crate) fn debug_open_compress(
+        &mut self,
+        format: super::compress_dialog::CompressFormat,
+        details: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.debug_select_several(cx) == 0 {
+            log::info!("debug open: compress skipped, the folder has no items");
+            return;
+        }
+        let targets = self.menu_targets();
+        self.open_compress(&targets, window, cx);
+        self.debug_preset_compress(format, details, cx);
+    }
+
     /// Properties of the first file. With no file, the folder's own properties (what Alt+Enter
     /// does when nothing is selected).
     pub(crate) fn debug_open_properties(&mut self, window: &mut Window, cx: &mut Context<Self>) {

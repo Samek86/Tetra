@@ -1,5 +1,10 @@
-//! Archives: zip, tar and tar.gz in Rust; 7z in Rust (`sevenz`); RAR and tar.xz/.bz2/.zst through
-//! Windows' own libarchive (`system`). Background threads only (heavy file I/O).
+//! Archives, made and read in Rust: zip, 7z (`sevenz`), and the tar family (`.tar`, `.tar.gz`,
+//! `.tar.xz`, `.tar.bz2`, `.tar.zst`, `.tar.lz4`, `.tar.br`; `codecs`), plus one-file `.gz`/`.bz2`/
+//! `.xz`/`.zst`/`.lz4`/`.br` (`pack_single`/`unpack_single`). RAR is read through Windows' own
+//! libarchive (`system`) and never made. Background threads only (heavy file I/O).
+//!
+//! Making archives is [`pack`]: the format, a [`CompressionLevel`], a password where the format
+//! has one (zip AES, 7z AES with the names encrypted too), and how many threads may help.
 //!
 //! No RAR decoder is linked: the UnRAR license isn't AGPL-compatible, and libarchive's own RAR
 //! reader is only used as the copy Windows ships (archiveint.dll, or tar.exe on older systems).
@@ -33,12 +38,14 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 #[cfg(windows)]
 mod bsdtar;
+mod codecs;
 mod contents;
 mod dates;
 mod edit;
 #[cfg(windows)]
 mod libarchive;
 mod mark;
+mod pack;
 #[cfg(windows)]
 mod rar_sums;
 mod records;
@@ -50,6 +57,7 @@ mod zip_parallel;
 mod zip_password;
 mod zstd;
 
+pub use codecs::{pack_single, single_kind, unpack_single, verify_single};
 pub use contents::{
     ArchiveNode, ArchiveStamp, ArchiveTotals, ArchiveTree, LeftOut, NodeId, TreeOptions, read_tree,
 };
@@ -57,6 +65,7 @@ pub use edit::{ChangeOptions, ChangeSummary, Clash, ZipChange, change_zip, check
 #[cfg(all(test, windows))]
 pub(crate) use mark::stream as zone_stream;
 pub use mark::zone_of;
+pub use pack::pack;
 pub use take::{ItemStart, copy_item, extract_items, extract_to, read_item};
 
 use contents::{Each, Found, FoundKind};
@@ -374,6 +383,34 @@ pub enum ArchiveError {
         #[source]
         source: io::Error,
     },
+    /// The archive being created could not be written (7z and the tar family; zip has its own).
+    #[error("{}", t!("archive.pack_failed", format = .format, error = io_detail(.source)))]
+    WriteArchive {
+        /// Format label (`7z`, `tar.xz`...).
+        format: &'static str,
+        /// Underlying error.
+        #[source]
+        source: io::Error,
+    },
+    /// Tetra does not make this format (RAR: making one needs the proprietary encoder).
+    #[error("{}", t!("archive.pack_unsupported", format = .format))]
+    PackUnsupported {
+        /// Format label (`RAR`).
+        format: &'static str,
+    },
+    /// A password was asked for a format that has none (the tar family, one-file codecs).
+    #[error("{}", t!("archive.pack_password_unsupported", format = .format))]
+    PackPasswordUnsupported {
+        /// Format label (`tar.gz`, `gz`...).
+        format: &'static str,
+    },
+    /// A split into volumes was asked for a format Tetra does not cut (the tar family, one-file
+    /// codecs). Zip and 7z can be split; already-made tar and one-file sets are still read.
+    #[error("{}", t!("archive.pack_split_unsupported", format = .format))]
+    PackSplitUnsupported {
+        /// Format label (`tar.gz`, `gz`...).
+        format: &'static str,
+    },
     /// The file is not a valid 7z archive.
     #[error("{}", t!("archive.not_format", format = "7z", error = sevenz_detail(.source)))]
     NotSevenZip {
@@ -598,12 +635,19 @@ pub enum Unchangeable {
 
 impl Unchangeable {
     /// Why an archive called `name` can't be changed, as far as its name tells. `None` for a zip,
-    /// which may still have something in it that says no ([`ArchiveTree::changeable`]).
+    /// which may still have something in it that says no ([`ArchiveTree::changeable`]). A zip by
+    /// another name (`.epub`, `.apk`, `.jar`...) is never changed: its own format has rules a
+    /// rewrite would break (an EPUB's stored `mimetype` first, a signed package's signature).
     pub fn by_name(name: &str) -> Option<Self> {
         if byte_split(name).is_some() {
             return Some(Self::Split);
         }
-        (archive_kind(name) != Some(ArchiveKind::Zip)).then_some(Self::Format)
+        let plain_zip = name
+            .len()
+            .checked_sub(4)
+            .and_then(|start| name.get(start..))
+            .is_some_and(|tail| tail.eq_ignore_ascii_case(".zip"));
+        (!plain_zip).then_some(Self::Format)
     }
 }
 
@@ -622,31 +666,61 @@ pub struct SystemReaderError {
 /// Archive format, detected from the file name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ArchiveKind {
-    /// `.zip` (stored or deflate).
+    /// `.zip`, and zips by another name (`.cbz`, `.epub`, `.jar`, `.apk`...).
     Zip,
-    /// Uncompressed `.tar`.
+    /// Uncompressed `.tar` (`.cbt` too).
     Tar,
     /// Gzip-compressed tar (`.tar.gz`, `.tgz`).
     TarGz,
-    /// xz-compressed tar (`.tar.xz`, `.txz`), read by Windows' libarchive.
+    /// xz-compressed tar (`.tar.xz`, `.txz`).
     TarXz,
-    /// bzip2-compressed tar (`.tar.bz2`, `.tbz2`, `.tbz`), read by Windows' libarchive.
+    /// bzip2-compressed tar (`.tar.bz2`, `.tbz2`, `.tbz`).
     TarBz2,
-    /// Zstandard-compressed tar (`.tar.zst`, `.tzst`), read by Windows' libarchive.
+    /// Zstandard-compressed tar (`.tar.zst`, `.tar.zstd`, `.tzst`).
     TarZst,
-    /// `.7z`, decoded in-process (sevenz-rust2).
+    /// LZ4-frame-compressed tar (`.tar.lz4`).
+    TarLz4,
+    /// Brotli-compressed tar (`.tar.br`).
+    TarBr,
+    /// `.7z` (`.cb7` too), decoded in-process (sevenz-rust2).
     SevenZip,
-    /// `.rar` (RAR4 and RAR5, and the first volume of a `.partN.rar` set), read by Windows'
-    /// libarchive.
+    /// `.rar` (`.cbr` too; RAR4 and RAR5, and the first volume of a `.partN.rar` set), read by
+    /// Windows' libarchive.
     Rar,
 }
 
 impl ArchiveKind {
     /// Whether the archive must be read from a file on disk (Windows' libarchive opens files by
     /// path, and multi-volume sets need the sibling files), so [`list_path`] is needed instead of
-    /// [`list`].
+    /// [`list`]. Only RAR: every other format is decoded in-process from any reader.
     pub const fn needs_path(self) -> bool {
-        matches!(self, Self::TarXz | Self::TarBz2 | Self::TarZst | Self::Rar)
+        matches!(self, Self::Rar)
+    }
+
+    /// Whether [`pack`] can make this format (all but RAR).
+    pub const fn can_pack(self) -> bool {
+        !matches!(self, Self::Rar)
+    }
+
+    /// Whether a password can protect an archive of this format when it is made (zip and 7z;
+    /// the tar family has no encryption of its own).
+    pub const fn can_password(self) -> bool {
+        matches!(self, Self::Zip | Self::SevenZip)
+    }
+
+    /// The tar stream codec of this kind, for the tar family.
+    pub(in crate::archive) const fn tar_codec(self) -> Option<codecs::TarCodec> {
+        use codecs::TarCodec;
+        match self {
+            Self::Tar => Some(TarCodec::Plain),
+            Self::TarGz => Some(TarCodec::Gzip),
+            Self::TarXz => Some(TarCodec::Xz),
+            Self::TarBz2 => Some(TarCodec::Bzip2),
+            Self::TarZst => Some(TarCodec::Zstd),
+            Self::TarLz4 => Some(TarCodec::Lz4),
+            Self::TarBr => Some(TarCodec::Brotli),
+            Self::Zip | Self::SevenZip | Self::Rar => None,
+        }
     }
 
     /// Short format name for messages.
@@ -658,26 +732,47 @@ impl ArchiveKind {
             Self::TarXz => "tar.xz",
             Self::TarBz2 => "tar.bz2",
             Self::TarZst => "tar.zst",
+            Self::TarLz4 => "tar.lz4",
+            Self::TarBr => "tar.br",
             Self::SevenZip => "7z",
             Self::Rar => "RAR",
         }
     }
 }
 
-/// Supported extensions, longest first (`.tar.gz` must match before `.tar`).
+/// Supported extensions, longest first (`.tar.gz` must match before `.tar`). The aliases are the
+/// ones other archive tools recognize (ouch's list): the comic-book names (`.cbz` zip, `.cbt`
+/// tar, `.cb7` 7z, `.cbr` RAR), zips by another name (`.epub`, `.jar`...), and the short tar
+/// names (`.tgz`, `.tbz2`, `.txz`, `.tzst`).
 const SUFFIXES: &[(&str, ArchiveKind)] = &[
+    (".tar.zstd", ArchiveKind::TarZst),
+    (".tar.bz2", ArchiveKind::TarBz2),
+    (".tar.lz4", ArchiveKind::TarLz4),
     (".tar.gz", ArchiveKind::TarGz),
     (".tar.xz", ArchiveKind::TarXz),
-    (".tar.bz2", ArchiveKind::TarBz2),
     (".tar.zst", ArchiveKind::TarZst),
+    (".tar.br", ArchiveKind::TarBr),
     (".tbz2", ArchiveKind::TarBz2),
     (".tzst", ArchiveKind::TarZst),
+    (".epub", ArchiveKind::Zip),
+    (".nupkg", ArchiveKind::Zip),
     (".tgz", ArchiveKind::TarGz),
     (".txz", ArchiveKind::TarXz),
     (".tbz", ArchiveKind::TarBz2),
     (".zip", ArchiveKind::Zip),
+    (".cbz", ArchiveKind::Zip),
+    (".jar", ArchiveKind::Zip),
+    (".war", ArchiveKind::Zip),
+    (".ear", ArchiveKind::Zip),
+    (".apk", ArchiveKind::Zip),
+    (".ipa", ArchiveKind::Zip),
+    (".xpi", ArchiveKind::Zip),
+    (".vsix", ArchiveKind::Zip),
     (".tar", ArchiveKind::Tar),
+    (".cbt", ArchiveKind::Tar),
     (".rar", ArchiveKind::Rar),
+    (".cbr", ArchiveKind::Rar),
+    (".cb7", ArchiveKind::SevenZip),
     (".7z", ArchiveKind::SevenZip),
 ];
 
@@ -706,8 +801,10 @@ fn suffix_len(name: &str) -> Option<(usize, ArchiveKind)> {
     Some((len, kind))
 }
 
-/// The `.001` in `name.7z.001` or `name.zip.001`: 7-Zip's "split to volumes", one archive cut
-/// into pieces.
+/// The `.001` in `name.7z.001`, `name.zip.001` or `name.tar.gz.001`: "split to volumes", one
+/// archive cut into pieces. Zip and 7z can be made this way ([`PackOptions::split_size`]); a
+/// tar or one-file set already cut by another tool is still read as one file. RAR has volumes
+/// of its own and isn't one.
 #[derive(Debug, PartialEq, Eq)]
 struct ByteSplit {
     kind: ArchiveKind,
@@ -728,8 +825,10 @@ fn byte_split(name: &str) -> Option<ByteSplit> {
         return None;
     }
     let stem = &name[..dot];
-    let (inner, kind) = [(".7z", ArchiveKind::SevenZip), (".zip", ArchiveKind::Zip)]
-        .into_iter()
+    let (inner, kind) = SUFFIXES
+        .iter()
+        .copied()
+        .filter(|(_, kind)| *kind != ArchiveKind::Rar)
         .find(|(inner, _)| {
             stem.len()
                 .checked_sub(inner.len())
@@ -850,10 +949,15 @@ pub fn archive_kind(name: &str) -> Option<ArchiveKind> {
 pub const HEAD_LEN: usize = 512;
 
 /// The format the first bytes of a file say it is, if they say one: the magic of gzip, xz, bzip2,
-/// zstd, zip, 7z and RAR, or the `ustar` mark of a tar. A tar from before that mark (or a format
-/// with no magic) says nothing, and the name decides ([`archive_kind`]).
+/// zstd, LZ4, zip, 7z and RAR, or the `ustar` mark of a tar. A tar from before that mark (or a
+/// format with no magic, like brotli) says nothing, and the name decides ([`archive_kind`]).
 pub fn kind_by_head(head: &[u8]) -> Option<ArchiveKind> {
     let starts = |magic: &[u8]| head.starts_with(magic);
+    // A zstd skippable frame (what a parallel compressor may put first): 0x184D2A50..=0x184D2A5F.
+    let zstd_skippable = head.get(..4).is_some_and(|magic| {
+        (0x184d_2a50..=0x184d_2a5f)
+            .contains(&u32::from_le_bytes(magic.try_into().unwrap_or_default()))
+    });
     if starts(&[0x1f, 0x8b, 0x08]) {
         Some(ArchiveKind::TarGz)
     } else if starts(&[0xfd, b'7', b'z', b'X', b'Z', 0]) {
@@ -864,8 +968,11 @@ pub fn kind_by_head(head: &[u8]) -> Option<ArchiveKind> {
             .is_some_and(|level| (b'1'..=b'9').contains(level))
     {
         Some(ArchiveKind::TarBz2)
-    } else if starts(&[0x28, 0xb5, 0x2f, 0xfd]) {
+    } else if starts(&[0x28, 0xb5, 0x2f, 0xfd]) || zstd_skippable {
         Some(ArchiveKind::TarZst)
+    } else if starts(&[0x04, 0x22, 0x4d, 0x18]) || starts(&[0x02, 0x21, 0x4c, 0x18]) {
+        // LZ4 frame, and the legacy frame format before it.
+        Some(ArchiveKind::TarLz4)
     } else if starts(b"PK\x03\x04") || starts(b"PK\x05\x06") || starts(b"PK\x07\x08") {
         Some(ArchiveKind::Zip)
     } else if starts(&[b'7', b'z', 0xbc, 0xaf, 0x27, 0x1c]) {
@@ -970,9 +1077,11 @@ pub struct ExtractOptions<'a> {
     pub local_time: &'a (dyn Fn(std::time::SystemTime) -> Option<[u16; 6]> + Sync),
     /// For a password-protected zip or 7z (#346); `None` until the user gives one.
     pub password: Option<&'a str>,
-    /// Most threads a zip with many files is extracted on, this one included; 1 extracts entry
-    /// by entry on this thread. Other formats always use one. The caller passes more only where
-    /// writing in parallel pays (solid-state drives).
+    /// Most threads extraction may use, this one included; 1 extracts entry by entry on this
+    /// thread. A zip with many files is written side by side (`zip_parallel`), a 7z's LZMA2 and
+    /// a `.tar.xz` decode on several threads; the other tar codecs are one stream and stay on
+    /// this thread. The caller passes more only where writing in parallel pays (solid-state
+    /// drives).
     pub workers: usize,
     /// Told of each file left alone because something by its name was there already, with the
     /// path it was to have ([`ExtractSummary::skipped_existing`]), from the threads writing.
@@ -995,6 +1104,68 @@ pub fn extract(
     let mark = Mark::of(archive);
     let places = Places::new(Dest::Folder(dest, &mark), None);
     take_out(archive, kind, &places, opts)
+}
+
+/// Callbacks and cancellation for [`verify`] and [`verify_single`].
+pub struct VerifyOptions<'a> {
+    /// Set from another thread to stop as soon as possible.
+    pub cancel: &'a AtomicBool,
+    /// Called periodically from the verifying thread, as for extracting.
+    pub progress: &'a (dyn Fn(ExtractProgress) + Sync),
+    /// Decoder for non-UTF-8 names (only for messages; every entry is read whatever its name).
+    pub decode_legacy: &'a (dyn Fn(&[u8]) -> String + Sync),
+    /// Converts to local (year, month, day, hour, minute, second), as for extracting.
+    pub local_time: &'a (dyn Fn(std::time::SystemTime) -> Option<[u16; 6]> + Sync),
+    /// For a password-protected zip or 7z; `None` until the user gives one.
+    pub password: Option<&'a str>,
+    /// Most threads verifying may use, as for extracting.
+    pub workers: usize,
+}
+
+/// Result of [`verify`] and [`verify_single`]: what was read through, whole.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct VerifySummary {
+    /// Files read to their end (links' data included: nothing is skipped).
+    pub files: u64,
+    /// Folder entries met.
+    pub dirs: u64,
+    /// Uncompressed bytes read.
+    pub bytes: u64,
+    /// Stopped by `cancel`; what was read until then was whole, the rest is unknown.
+    pub cancelled: bool,
+}
+
+/// Reads an archive through without extracting it: every entry's data is decoded to its end
+/// and held against the checksums the format states (zip and 7z CRC-32 per file, the tar
+/// codecs' stream checksums, RAR's through Windows' reader), whatever the entries are called.
+/// Nothing is written. A split set is verified from its first volume, as it is extracted.
+///
+/// An archive that fails is the same error extracting it would give (damaged, wrong password,
+/// a method that can't be decoded), so "it verified" means "it extracts".
+pub fn verify(
+    archive: &Path,
+    kind: ArchiveKind,
+    opts: &VerifyOptions<'_>,
+) -> Result<VerifySummary, ArchiveError> {
+    crate::fs::debug_assert_not_ui_thread("verify", archive);
+    let bytes = AtomicU64::new(0);
+    let places = Places::new(Dest::Sink(&bytes), None);
+    let extract_opts = ExtractOptions {
+        cancel: opts.cancel,
+        progress: opts.progress,
+        decode_legacy: opts.decode_legacy,
+        local_time: opts.local_time,
+        password: opts.password,
+        workers: opts.workers,
+        taken: None,
+    };
+    let summary = take_out(archive, kind, &places, &extract_opts)?;
+    Ok(VerifySummary {
+        files: summary.files,
+        dirs: summary.dirs,
+        bytes: bytes.load(Ordering::Relaxed),
+        cancelled: summary.cancelled,
+    })
 }
 
 /// One pass over an archive, in which every entry that `places` has a place for goes there. This
@@ -1030,29 +1201,40 @@ fn take_out(
             let source = Source::open(file, archive, kind)?;
             extract_zip(source, archive, places, opts)
         }
-        ArchiveKind::Tar => {
-            let counting = CountingReader::new(file, watch);
-            let read = counting.read_counter();
-            let read = || read.load(Ordering::Relaxed);
-            // What isn't taken out is skipped over, not read.
-            let mut tar = tar::Archive::new(counting);
-            extract_tar(tar.entries_with_seek(), &read, total, None, places, opts)
-        }
-        ArchiveKind::TarGz => {
-            let counting = CountingReader::new(file, watch);
-            let read = counting.read_counter();
-            let read = || read.load(Ordering::Relaxed);
-            let mut tar = tar::Archive::new(flate2::read::GzDecoder::new(counting));
-            extract_tar(tar.entries(), &read, total, None, places, opts)
-        }
         ArchiveKind::SevenZip => {
             let source = Source::open(file, archive, kind)?;
             sevenz::extract(CountingReader::new(source, watch), places, opts)
         }
-        ArchiveKind::TarXz | ArchiveKind::TarBz2 | ArchiveKind::TarZst | ArchiveKind::Rar => {
+        ArchiveKind::Rar => {
             // Opened above only to report a missing or locked file the same way for every kind.
             drop(file);
             system::extract(kind, archive, places, opts)
+        }
+        // The tar family: the stream is decoded in-process (`codecs`), whatever the codec,
+        // and a split set is joined first, as for zip and 7z.
+        _ => {
+            let codec = kind.tar_codec().unwrap_or(codecs::TarCodec::Plain);
+            let source = Source::open(file, archive, kind)?;
+            let counting = CountingReader::new(source, watch);
+            let read = counting.read_counter();
+            let read = || read.load(Ordering::Relaxed);
+            if codec == codecs::TarCodec::Plain {
+                // What isn't taken out is skipped over, not read.
+                let mut tar = tar::Archive::new(counting);
+                extract_tar(tar.entries_with_seek(), &read, total, None, places, opts)
+            } else {
+                let decoder = codecs::tar_reader(codec, counting, opts.workers);
+                let mut tar = tar::Archive::new(decoder);
+                let summary = extract_tar(tar.entries(), &read, total, None, places, opts)?;
+                // Verifying reads the codec stream to its very end, past the tar's end
+                // blocks: the gzip/xz/bzip2 checksum sits there, and trailing damage with it.
+                if matches!(places.dest, Dest::Sink(_)) && !summary.cancelled {
+                    let mut rest = tar.into_inner();
+                    io::copy(&mut rest, &mut io::sink())
+                        .map_err(|source| ArchiveError::CorruptTar { source })?;
+                }
+                Ok(summary)
+            }
         }
     }
     .map_err(|error| match kind {
@@ -1144,6 +1326,10 @@ pub struct CompressSummary {
     pub skipped: Vec<PathBuf>,
     /// Cancelled by the user (no partial archive is left).
     pub cancelled: bool,
+    /// The volumes made, when the archive was split ([`PackOptions::split_size`]): the
+    /// destination itself was not made, these were (`dest.001`, `dest.002`...). Empty when it
+    /// wasn't split, and then the archive is at the destination.
+    pub volumes: Vec<PathBuf>,
 }
 
 /// Callbacks and cancellation for compressing.
@@ -1155,6 +1341,124 @@ pub struct CompressOptions<'a> {
     /// Converts a modified time to local (year, month, day, hour, minute, second); zip stores local
     /// time.
     pub local_time: &'a (dyn Fn(std::time::SystemTime) -> Option<[u16; 6]> + Sync),
+}
+
+/// How hard [`pack`] squeezes. Each format maps it to its own scale; where a format has no
+/// stored mode or only one speed, the nearest it has is used (see `codecs` for the table).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CompressionLevel {
+    /// No compression: zip entries and 7z blocks are stored, a tar is plain, and the stream
+    /// codecs use their stored/fastest mode.
+    Store,
+    /// Fast: the quick end of each format's scale.
+    Fast,
+    /// The usual balance (what [`compress`] has always made).
+    #[default]
+    Normal,
+    /// The smallest each format makes, however long it takes.
+    Max,
+}
+
+/// Everything [`pack`] and [`pack_single`] are told besides the sources and the destination.
+pub struct PackOptions<'a> {
+    /// Set from another thread to stop; the partial archive is deleted.
+    pub cancel: &'a AtomicBool,
+    /// Progress in bytes compressed / total (same `ExtractProgress` type, shared by the toast).
+    /// Called from the packing threads, so it must be `Sync`.
+    pub progress: &'a (dyn Fn(ExtractProgress) + Sync),
+    /// Converts a modified time to local (year, month, day, hour, minute, second); zip stores
+    /// local time. The other formats keep the moment itself and don't ask.
+    pub local_time: &'a (dyn Fn(std::time::SystemTime) -> Option<[u16; 6]> + Sync),
+    /// How hard to squeeze.
+    pub level: CompressionLevel,
+    /// Password for a zip (AES-256; the names stay readable, as in every zip) or a 7z (AES-256).
+    /// `None` or empty: no password. Asking one of a tar or a one-file codec is
+    /// [`ArchiveError::PackPasswordUnsupported`].
+    pub password: Option<&'a str>,
+    /// 7z only: encrypt the header too, so the file names can't be listed without the password
+    /// (7-Zip's "Encrypt file names"). Ignored without a password, and by zip, whose names are
+    /// always readable.
+    pub encrypt_names: bool,
+    /// Most threads packing may use, this one included; 1 packs on this thread alone. A 7z's
+    /// solid blocks are prepared side by side and a `.tar.xz` encodes on several threads; zip
+    /// and the other tar codecs are one stream and stay on this thread.
+    pub workers: usize,
+    /// Split the finished archive into volumes of at most this many bytes, named
+    /// `dest.001`, `dest.002`... (the destination itself is not made). Zip and 7z can be cut
+    /// this way; the tar family and one-file codecs refuse it with
+    /// [`ArchiveError::PackSplitUnsupported`]. The last volume holds the remainder, and an
+    /// archive that fits still gets its `.001`. `None`, or zero, doesn't split. Volumes are
+    /// never overwritten: one already there is [`ArchiveError::Exists`], and a failed or
+    /// cancelled split removes the ones it made. Already-made split sets of every format,
+    /// tar and one-file streams included, are still read as one file.
+    pub split_size: Option<u64>,
+    /// Read the finished archive back through [`verify`] before it is published (and before
+    /// it is split): a damaged archive is an error and nothing is left behind, instead of a
+    /// file that only fails when someone opens it. The verification itself reports no
+    /// progress; cancel still stops it.
+    pub verify: bool,
+}
+
+impl PackOptions<'_> {
+    /// The password that is actually used: an empty one is no password.
+    pub(super) fn password(&self) -> Option<&str> {
+        self.password.filter(|password| !password.is_empty())
+    }
+
+    /// The callbacks as the zip writer takes them.
+    pub(super) fn compress_options(&self) -> CompressOptions<'_> {
+        CompressOptions {
+            cancel: self.cancel,
+            progress: self.progress,
+            local_time: self.local_time,
+        }
+    }
+}
+
+/// One file compressed by itself (`.gz`, `.zst`...), as [`pack_single`] makes and
+/// [`unpack_single`] reads. Not an [`ArchiveKind`]: it holds one unnamed stream, so it isn't
+/// entered like a folder, and a `.tar.gz` is told from a `.gz` by its name first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SingleKind {
+    /// `.gz`, `.gzip`
+    Gzip,
+    /// `.bz2`, `.bzip2`
+    Bzip2,
+    /// `.xz`
+    Xz,
+    /// `.zst`, `.zstd`
+    Zstd,
+    /// `.lz4` (the frame format)
+    Lz4,
+    /// `.br`, `.brotli`
+    Brotli,
+}
+
+impl SingleKind {
+    /// Short format name for messages.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Gzip => "gz",
+            Self::Bzip2 => "bz2",
+            Self::Xz => "xz",
+            Self::Zstd => "zst",
+            Self::Lz4 => "lz4",
+            Self::Brotli => "br",
+        }
+    }
+
+    /// The stream codec this is.
+    pub(in crate::archive) const fn codec(self) -> codecs::TarCodec {
+        use codecs::TarCodec;
+        match self {
+            Self::Gzip => TarCodec::Gzip,
+            Self::Bzip2 => TarCodec::Bzip2,
+            Self::Xz => TarCodec::Xz,
+            Self::Zstd => TarCodec::Zstd,
+            Self::Lz4 => TarCodec::Lz4,
+            Self::Brotli => TarCodec::Brotli,
+        }
+    }
 }
 
 /// One item to put in the archive.
@@ -1171,102 +1475,29 @@ enum Entry {
     },
 }
 
-/// Compresses `sources` (files and folders in one folder) into `dest` (.zip).
-///
-/// - Writes to `dest.partial` and publishes on success; deleted on cancel or failure, so no
-///   broken archive is left behind. One already there, left by a crash, stays, and a number is
-///   added to the name.
-/// - Fails if `dest` exists (no overwrite); the caller picks a unique name first.
-/// - Links and junctions are skipped and counted, never followed (no whole drives or cycles).
+/// Compresses `sources` (files and folders in one folder) into `dest` (.zip), at
+/// [`CompressionLevel::Normal`] with no password: [`pack`] with the defaults.
 pub fn compress(
     sources: &[PathBuf],
     dest: &Path,
     opts: &CompressOptions<'_>,
 ) -> Result<CompressSummary, ArchiveError> {
-    crate::fs::debug_assert_not_ui_thread("compress", dest);
-    let mut entries = Vec::new();
-    let mut skipped = Vec::new();
-    for source in sources {
-        let Some(name) = source.file_name().map(|n| n.to_string_lossy().into_owned()) else {
-            continue;
-        };
-        collect(source, &name, &mut entries, &mut skipped, opts.cancel);
-    }
-    if opts.cancel.load(Ordering::Relaxed) {
-        return Ok(CompressSummary {
-            skipped,
-            cancelled: true,
-            ..CompressSummary::default()
-        });
-    }
-    if dest.exists() {
-        return Err(ArchiveError::Exists {
-            path: dest.to_path_buf(),
-        });
-    }
-    // The first partial name that isn't there yet: one that is stays, whoever made it (this
-    // program before a crash, or another), it isn't this job's to delete.
-    let mut options = fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    let mut n = 0u32;
-    let (partial, file) = loop {
-        let partial = dest.with_extension(match n {
-            0 => "zip.partial".to_owned(),
-            n => format!("{n}.zip.partial"),
-        });
-        match options.open(&partial) {
-            Ok(file) => break (partial, file),
-            Err(e) if e.kind() == io::ErrorKind::AlreadyExists && n < 1000 => n += 1,
-            Err(source) => {
-                return Err(ArchiveError::Create {
-                    // Told by the name the user knows, not by the temporary one.
-                    path: dest.to_path_buf(),
-                    source,
-                });
-            }
-        }
-    };
-    let mut adding = Adding::new(total_size(&entries), opts);
-    let result = write_zip(file, &entries, &mut adding);
-    let summary = CompressSummary {
-        files: adding.progress.files,
-        dirs: adding.dirs,
-        skipped: [skipped, adding.skipped].concat(),
-        cancelled: matches!(result, Ok(false)),
-    };
-    match result {
-        Ok(true) => {
-            // Published by hard link, not rename: a destination that appeared while the
-            // archive was being written is never replaced (rename would overwrite it).
-            match fs::hard_link(&partial, dest) {
-                Ok(()) => {
-                    let _ = fs::remove_file(&partial);
-                    Ok(summary)
-                }
-                Err(source) => {
-                    let _ = fs::remove_file(&partial);
-                    Err(if source.kind() == io::ErrorKind::AlreadyExists {
-                        ArchiveError::Exists {
-                            path: dest.to_path_buf(),
-                        }
-                    } else {
-                        ArchiveError::Create {
-                            path: dest.to_path_buf(),
-                            source,
-                        }
-                    })
-                }
-            }
-        }
-        Ok(false) => {
-            let _ = fs::remove_file(&partial);
-            Ok(summary)
-        }
-        Err(e) => {
-            let _ = fs::remove_file(&partial);
-            Err(e)
-        }
-    }
+    pack(
+        sources,
+        dest,
+        ArchiveKind::Zip,
+        &PackOptions {
+            cancel: opts.cancel,
+            progress: opts.progress,
+            local_time: opts.local_time,
+            level: CompressionLevel::Normal,
+            password: None,
+            encrypt_names: false,
+            workers: 1,
+            split_size: None,
+            verify: false,
+        },
+    )
 }
 
 /// How much content there is in `entries`.
@@ -1447,6 +1678,8 @@ enum Lock {
 /// ([`edit`]).
 struct Adding<'a> {
     opts: &'a CompressOptions<'a>,
+    /// How hard the files are deflated; a changed zip keeps the usual level.
+    level: CompressionLevel,
     /// Folders are never encrypted.
     lock: Option<Lock>,
     progress: ExtractProgress,
@@ -1462,6 +1695,7 @@ impl<'a> Adding<'a> {
     fn new(total: u64, opts: &'a CompressOptions<'a>) -> Self {
         Self {
             opts,
+            level: CompressionLevel::Normal,
             lock: None,
             progress: ExtractProgress {
                 total,
@@ -1489,7 +1723,7 @@ impl<'a> Adding<'a> {
             }
             match entry {
                 Entry::Dir { name, modified } => {
-                    let options = with_time(Self::options(), *modified, self.opts);
+                    let options = with_time(self.options(), *modified, self.opts);
                     zip.add_directory(name.as_str(), options)
                         .map_err(|source| ArchiveError::Zip { source })?;
                     self.dirs += 1;
@@ -1504,7 +1738,7 @@ impl<'a> Adding<'a> {
                         self.skipped.push(path.clone());
                         continue;
                     };
-                    let options = Self::options().large_file(*size >= u64::from(u32::MAX));
+                    let options = self.options().large_file(*size >= u64::from(u32::MAX));
                     let options = with_time(options, *modified, self.opts);
                     if !self.add_file(zip, (path.as_path(), file), (name, *size), options)? {
                         return Ok(false);
@@ -1515,9 +1749,17 @@ impl<'a> Adding<'a> {
         Ok(true)
     }
 
-    fn options() -> zip::write::SimpleFileOptions {
+    fn options(&self) -> zip::write::SimpleFileOptions {
+        // Deflate's scale: 1 quick, 6 the usual (the crate's default, left unset so a normal
+        // zip is byte for byte what it was), 9 the smallest.
+        let level = match self.level {
+            CompressionLevel::Store | CompressionLevel::Normal => None,
+            CompressionLevel::Fast => Some(1),
+            CompressionLevel::Max => Some(9),
+        };
         zip::write::SimpleFileOptions::default()
             .compression_method(zip::CompressionMethod::Deflated)
+            .compression_level(level)
     }
 
     /// Adds one file (its path, for messages, and the file itself) under a name; its size is what
@@ -1530,7 +1772,10 @@ impl<'a> Adding<'a> {
         options: zip::write::SimpleFileOptions,
     ) -> Result<bool, ArchiveError> {
         use zip::unstable::write::FileOptionsExt;
-        let stored = is_precompressed(name)
+        // Stored when asked, and at every other level for what deflate can't shrink: squeezing
+        // it harder only spends the time (the sample is what tells, as before).
+        let stored = self.level == CompressionLevel::Store
+            || is_precompressed(name)
             || (size >= SAMPLE_LEN as u64 && !samples_well(&mut file, &mut self.buf));
         let options = if stored {
             options.compression_method(zip::CompressionMethod::Stored)
@@ -1784,13 +2029,9 @@ pub fn list_path(
         drop(file);
         return system::list(kind, path, max, decode_legacy);
     }
-    // Split sets are read as one file. The other kinds go through `Source` too, so the zip and 7z
-    // readers aren't compiled a second time for a plain file.
-    let source = if matches!(kind, ArchiveKind::Zip | ArchiveKind::SevenZip) {
-        Source::open(file, path, kind)?
-    } else {
-        Source::Plain(file)
-    };
+    // Split sets are read as one file, whatever the format. The other kinds go through
+    // `Source` too, so the readers aren't compiled a second time for a plain file.
+    let source = Source::open(file, path, kind)?;
     list(kind, BufReader::new(source), max, decode_legacy)
 }
 
@@ -1830,15 +2071,16 @@ pub fn list(
             }
             listing.complete = !listing.count_full();
         }
-        ArchiveKind::Tar => return list_tar(reader, max, decode_legacy),
-        ArchiveKind::TarGz => {
-            return list_tar(flate2::read::GzDecoder::new(reader), max, decode_legacy);
-        }
         ArchiveKind::SevenZip => return sevenz::list(reader, max, decode_legacy),
-        ArchiveKind::TarXz | ArchiveKind::TarBz2 | ArchiveKind::TarZst | ArchiveKind::Rar => {
+        ArchiveKind::Rar => {
             return Err(ArchiveError::NeedsFile {
                 format: kind.label(),
             });
+        }
+        // The tar family, decoded in-process (`codecs`).
+        _ => {
+            let codec = kind.tar_codec().unwrap_or(codecs::TarCodec::Plain);
+            return list_tar(codecs::tar_reader(codec, reader, 1), max, decode_legacy);
         }
     }
     Ok(listing)
@@ -2025,6 +2267,9 @@ enum Dest<'a> {
     Memory(&'a take::Head),
     /// One file, handed on piece by piece.
     Stream(&'a (dyn Fn(&[u8]) -> io::Result<()> + Sync)),
+    /// Nowhere: read through and counted, for [`verify`]. Every entry is read, whatever its
+    /// name or type, so nothing damaged hides behind a name extraction would refuse.
+    Sink(&'a AtomicU64),
 }
 
 impl<'a> Dest<'a> {
@@ -2033,7 +2278,7 @@ impl<'a> Dest<'a> {
         match self {
             Self::Folder(dest, _) => Some(dest),
             Self::Placed(_) => Some(Path::new("")),
-            Self::Memory(_) | Self::Stream(_) => None,
+            Self::Memory(_) | Self::Stream(_) | Self::Sink(_) => None,
         }
     }
 
@@ -2042,7 +2287,7 @@ impl<'a> Dest<'a> {
         match self {
             Self::Folder(_, mark) => mark,
             Self::Placed(placing) => placing.mark,
-            Self::Memory(_) | Self::Stream(_) => &mark::NO_MARK,
+            Self::Memory(_) | Self::Stream(_) | Self::Sink(_) => &mark::NO_MARK,
         }
     }
 
@@ -2098,6 +2343,17 @@ impl<'a> Dest<'a> {
             }
             Self::Memory(head) => head.fill(rel, reader, expected, on_bytes, opts),
             Self::Stream(pour) => take::pour_all(rel, reader, expected, pour, on_bytes, opts),
+            Self::Sink(bytes) => take::pour_all(
+                rel,
+                reader,
+                expected,
+                &|chunk| {
+                    bytes.fetch_add(chunk.len() as u64, Ordering::Relaxed);
+                    Ok(())
+                },
+                on_bytes,
+                opts,
+            ),
         }
     }
 
@@ -2141,7 +2397,9 @@ impl<'a> Places<'a> {
                     .map(|item| item.file_name().to_string_lossy().to_ascii_lowercase())
                     .collect()
             }),
-            Dest::Placed(_) | Dest::Memory(_) | Dest::Stream(_) => std::collections::HashSet::new(),
+            Dest::Placed(_) | Dest::Memory(_) | Dest::Stream(_) | Dest::Sink(_) => {
+                std::collections::HashSet::new()
+            }
         };
         Self {
             dest,
@@ -2160,6 +2418,10 @@ impl<'a> Places<'a> {
     /// Where entry `index` goes, whose name is `raw`: where it was asked to, or to its
     /// [`safe_relative_path`].
     fn place(&self, index: usize, raw: &[u8], decode_legacy: &dyn Fn(&[u8]) -> String) -> Place {
+        if matches!(self.dest, Dest::Sink(_)) {
+            // Verifying reads every entry, under a name that goes nowhere.
+            return Place::At(PathBuf::from("verify"));
+        }
         let rel = match self.wanted {
             None => safe_relative_path(raw, decode_legacy),
             Some(wanted) => match wanted.place(index) {
@@ -2212,7 +2474,7 @@ impl<'a> Places<'a> {
     fn clear(&self, rel: &Path) -> bool {
         match self.dest {
             Dest::Folder(dest, _) => Self::clear_at(dest, rel),
-            Dest::Placed(_) | Dest::Memory(_) | Dest::Stream(_) => true,
+            Dest::Placed(_) | Dest::Memory(_) | Dest::Stream(_) | Dest::Sink(_) => true,
         }
     }
 
@@ -2593,7 +2855,7 @@ fn extract_zip_entry<R: Read + io::Seek>(
     let Some(rel) = &info.rel else {
         return Ok(ZipOutcome::Unsafe);
     };
-    if entry.is_symlink() {
+    if entry.is_symlink() && !matches!(dest, Dest::Sink(_)) {
         return Ok(ZipOutcome::Unsafe);
     }
     let modified = dates::of_zip(&entry, opts.local_time);
@@ -2782,8 +3044,18 @@ fn extract_tar<R: Read>(
                 progress.files = summary.files;
             }
             // pax / GNU long names are handled by the tar crate; links and device files are
-            // skipped.
+            // skipped, except when verifying, which reads whatever data they carry.
             tar::EntryType::XGlobalHeader | tar::EntryType::XHeader => {}
+            _ if matches!(places.dest, Dest::Sink(_)) => {
+                let mut on_bytes = |_: u64| {
+                    progress.done = read();
+                    (opts.progress)(progress);
+                };
+                let (size, dest) = (Some(entry.size()), places.dest);
+                dest.write(&rel, &mut entry, size, modified, &mut on_bytes, opts)?
+                    .count(&mut summary);
+                progress.files = summary.files;
+            }
             _ => summary.skipped_unsafe += 1,
         }
     }
@@ -2862,6 +3134,7 @@ mod tests {
     #[cfg(windows)]
     mod motw;
     mod one_line;
+    mod pack;
     mod parallel;
     mod split_sets;
     mod take;
@@ -3461,8 +3734,9 @@ mod tests {
         assert_eq!(folder_name_for("a.party.rar"), "a.party");
         assert_eq!(folder_name_for("資料.7z"), "資料");
         assert_eq!(folder_name_for("x.tar.zst"), "x");
-        assert!(ArchiveKind::Rar.needs_path() && ArchiveKind::TarXz.needs_path());
-        assert!(!ArchiveKind::SevenZip.needs_path() && !ArchiveKind::TarGz.needs_path());
+        // Only RAR needs a path now: the tar family is decoded in-process.
+        assert!(ArchiveKind::Rar.needs_path());
+        assert!(!ArchiveKind::TarXz.needs_path() && !ArchiveKind::SevenZip.needs_path());
         // The first bytes name the format; text and short files leave it to the name.
         let mut ustar = vec![0_u8; HEAD_LEN];
         ustar[257..262].copy_from_slice(b"ustar");

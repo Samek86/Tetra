@@ -35,6 +35,7 @@ pub(crate) use checks::{Check, check_box};
 mod cloud;
 mod columns;
 mod compare;
+pub(crate) mod compress_dialog;
 mod confirm;
 mod conflict_dialog;
 mod conflicts;
@@ -421,6 +422,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
     excel::bind_keys(cx);
     tag_dialog::bind_keys(cx);
     convert_dialog::bind_keys(cx);
+    compress_dialog::bind_keys(cx);
     conflict_dialog::bind_keys(cx);
     menu::bind_keys(cx);
 }
@@ -1323,6 +1325,9 @@ pub(crate) struct Explorer {
     pub(crate) tag_dialog: Option<tag_dialog::NewTag>,
     /// Quality and scale for Convert, open until Convert or Cancel (`convert_dialog.rs`).
     pub(crate) convert_dialog: Option<convert_dialog::ConvertDialog>,
+    /// Name, format and options for Compress, open until Compress or Cancel
+    /// (`compress_dialog.rs`).
+    pub(crate) compress_dialog: Option<compress_dialog::CompressDialog>,
     /// Chips for the folder on screen, copied from the tag store before the rows paint.
     tag_snap: std::sync::Arc<crate::tags::Snap>,
     tag_folder: String,
@@ -1739,6 +1744,7 @@ impl Explorer {
             excel_tidy: None,
             tag_dialog: None,
             convert_dialog: None,
+            compress_dialog: None,
             tag_snap: std::sync::Arc::new(crate::tags::Snap::default()),
             tag_folder: String::new(),
             tag_here: std::sync::Arc::new(std::collections::HashMap::new()),

@@ -2,8 +2,9 @@
 //!
 //! Two kinds of set exist, and both end up as a single `Read + Seek` the zip and 7z readers
 //! already know how to use:
-//! - Byte-split sets (`x.7z.001`, `x.7z.002`... and `x.zip.001`...), 7-Zip's "split to volumes":
-//!   one archive cut into pieces, so the pieces laid end to end are the archive.
+//! - Byte-split sets (`x.7z.001`, `x.zip.001`, `x.tar.gz.001`...), "split to volumes": one
+//!   archive cut into pieces, so the pieces laid end to end are the archive. Zip and 7z are
+//!   made this way; a tar set already cut by another tool is still read.
 //! - Split zips as WinZip, WinRAR and Info-ZIP write them (`x.z01`, `x.z02`... and `x.zip` as the
 //!   last disk). The `zip` crate can't read these, so the disks are laid end to end and followed by
 //!   a rewritten central directory and end record: every entry starts on disk 0 at an absolute
@@ -107,7 +108,6 @@ impl SplitFile {
     }
 
     /// The files `paths` read as one, in that order.
-    #[cfg(windows)]
     pub(super) fn joined(paths: Vec<PathBuf>) -> Result<Self, ArchiveError> {
         Ok(Self::new(Arc::new(Parts::measure(paths)?), Arc::default()))
     }
@@ -319,12 +319,14 @@ fn open_byte_split(
     Ok(Source::Split(file))
 }
 
-/// Whether the set ends before its own end record (zip) or header (7z) does.
+/// Whether the set ends before its own end record (zip) or header (7z) does. A tar stream
+/// says nothing about where it ends, so a missing last volume is the decoder's to find.
 fn truncated(file: &mut SplitFile, kind: ArchiveKind) -> bool {
-    if kind == ArchiveKind::SevenZip {
-        return seven_zip_end(file).is_some_and(|end| end > file.len());
+    match kind {
+        ArchiveKind::SevenZip => seven_zip_end(file).is_some_and(|end| end > file.len()),
+        ArchiveKind::Zip => matches!(read_end_record(file), Ok(None)),
+        _ => false,
     }
-    matches!(read_end_record(file), Ok(None))
 }
 
 /// Where a 7z says its header ends, from the signature header at the start of the file.

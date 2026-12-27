@@ -27,6 +27,10 @@ enum Target {
     ConvertMenu,
     ConvertPdfDialog,
     ConvertPagesDialog,
+    Compress,
+    CompressZip,
+    CompressSevenZip,
+    CompressTarGz,
     TabMenu,
     FavoritesManager,
     FavoritePopup,
@@ -58,6 +62,10 @@ fn parse(value: Option<&str>) -> Option<Target> {
         "convert-menu" => Target::ConvertMenu,
         "convert-pdf-dialog" => Target::ConvertPdfDialog,
         "convert-pages-dialog" => Target::ConvertPagesDialog,
+        "compress" => Target::Compress,
+        "compress-zip" => Target::CompressZip,
+        "compress-7z" => Target::CompressSevenZip,
+        "compress-tar-gz" => Target::CompressTarGz,
         "tab-menu" => Target::TabMenu,
         "favorites-manager" => Target::FavoritesManager,
         "favorite-popup" => Target::FavoritePopup,
@@ -141,6 +149,10 @@ impl Workspace {
             | Target::ConvertMenu
             | Target::ConvertPdfDialog
             | Target::ConvertPagesDialog
+            | Target::Compress
+            | Target::CompressZip
+            | Target::CompressSevenZip
+            | Target::CompressTarGz
             | Target::BatchRename
             | Target::Properties
             | Target::QuickLook
@@ -254,6 +266,30 @@ impl Workspace {
             Target::ConvertMenu => explorer.debug_open_convert_menu(window, cx),
             Target::ConvertPdfDialog => explorer.debug_open_convert_pdf(window, cx),
             Target::ConvertPagesDialog => explorer.debug_open_convert_pages(window, cx),
+            Target::Compress => explorer.debug_open_compress(
+                crate::explorer::compress_dialog::CompressFormat::Zip,
+                false,
+                window,
+                cx,
+            ),
+            Target::CompressZip => explorer.debug_open_compress(
+                crate::explorer::compress_dialog::CompressFormat::Zip,
+                true,
+                window,
+                cx,
+            ),
+            Target::CompressSevenZip => explorer.debug_open_compress(
+                crate::explorer::compress_dialog::CompressFormat::SevenZip,
+                true,
+                window,
+                cx,
+            ),
+            Target::CompressTarGz => explorer.debug_open_compress(
+                crate::explorer::compress_dialog::CompressFormat::TarGz,
+                true,
+                window,
+                cx,
+            ),
             Target::BatchRename => explorer.debug_open_batch_rename(query, cx),
             Target::Properties => explorer.debug_open_properties(window, cx),
             Target::QuickLook => explorer.debug_open_quick_look(cx),
@@ -324,6 +360,10 @@ mod tests {
             ("convert-menu", Target::ConvertMenu),
             ("convert-pdf-dialog", Target::ConvertPdfDialog),
             ("convert-pages-dialog", Target::ConvertPagesDialog),
+            ("compress", Target::Compress),
+            ("compress-zip", Target::CompressZip),
+            ("compress-7z", Target::CompressSevenZip),
+            ("compress-tar-gz", Target::CompressTarGz),
             ("tab-menu", Target::TabMenu),
             ("favorites-manager", Target::FavoritesManager),
             ("favorite-popup", Target::FavoritePopup),

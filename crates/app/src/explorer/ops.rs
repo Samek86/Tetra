@@ -4899,13 +4899,13 @@ pub(crate) fn settle_event(event: &mut AppEvent, cx: &mut App) {
                 && !summary.cancelled
                 && !matches!(placed, super::menu::Placed::AsAdmin(_))
             {
-                UndoHistory::push(
-                    cx,
-                    "op.compress",
-                    Undo::Remove(vec![dest.clone()]),
-                    None,
-                    true,
-                );
+                // Every volume of a split archive, not just the first.
+                let made = if summary.volumes.is_empty() {
+                    vec![dest.clone()]
+                } else {
+                    summary.volumes.clone()
+                };
+                UndoHistory::push(cx, "op.compress", Undo::Remove(made), None, true);
             }
         }
         AppEvent::ExtractDone {

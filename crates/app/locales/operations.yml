@@ -2320,6 +2320,306 @@ compress.failed:
   fr: 'Impossible de compresser %{name} : %{error}'
   ko: '%{name}을(를) 압축할 수 없습니다: %{error}'
   th: 'บีบอัด %{name} ไม่สำเร็จ: %{error}'
+compress.title:
+  en: Compress
+  zh-TW: 壓縮
+  zh-CN: 压缩
+  de: Komprimieren
+  es: Comprimir
+  pt-BR: Compactar
+  ja: 圧縮する
+  ru: Сжать
+  fr: Compresser
+  ko: 압축하기
+  th: บีบอัด
+compress.summary_one:
+  en: 1 item
+  zh-TW: 1 個項目
+  zh-CN: 1 个项目
+  de: 1 Element
+  es: 1 elemento
+  pt-BR: 1 item
+  ja: 1 個の項目
+  ru: 1 элемент
+  fr: 1 élément
+  ko: 항목 1개
+  th: 1 รายการ
+compress.summary_other:
+  en: '%{count} items'
+  zh-TW: '%{count} 個項目'
+  zh-CN: '%{count} 个项目'
+  de: '%{count} Elemente'
+  es: '%{count} elementos'
+  pt-BR: '%{count} itens'
+  ja: '%{count} 個の項目'
+  ru: 'Элементов: %{count}'
+  fr: '%{count} éléments'
+  ko: '항목 %{count}개'
+  th: '%{count} รายการ'
+compress.file_name:
+  en: File name
+  zh-TW: 檔案名稱
+  zh-CN: 文件名
+  de: Dateiname
+  es: Nombre de archivo
+  pt-BR: Nome do arquivo
+  ja: ファイル名
+  ru: Имя файла
+  fr: Nom du fichier
+  ko: 파일 이름
+  th: ชื่อไฟล์
+compress.format:
+  en: Format
+  zh-TW: 格式
+  zh-CN: 格式
+  de: Format
+  es: Formato
+  pt-BR: Formato
+  ja: 形式
+  ru: Формат
+  fr: Format
+  ko: 형식
+  th: รูปแบบ
+compress.more_formats:
+  en: Other formats
+  zh-TW: 其他格式
+  zh-CN: 其他格式
+  de: Weitere Formate
+  es: Otros formatos
+  pt-BR: Outros formatos
+  ja: その他の形式
+  ru: Другие форматы
+  fr: Autres formats
+  ko: 다른 형식
+  th: รูปแบบอื่น
+compress.details:
+  en: Advanced settings
+  zh-TW: 詳細設定
+  zh-CN: 详细设置
+  de: Erweiterte Einstellungen
+  es: Configuración avanzada
+  pt-BR: Configurações avançadas
+  ja: 詳細設定
+  ru: Дополнительные параметры
+  fr: Paramètres avancés
+  ko: 상세설정
+  th: การตั้งค่าขั้นสูง
+compress.level:
+  en: Compression level
+  zh-TW: 壓縮等級
+  zh-CN: 压缩级别
+  de: Komprimierungsstufe
+  es: Nivel de compresión
+  pt-BR: Nível de compactação
+  ja: 圧縮レベル
+  ru: Уровень сжатия
+  fr: Niveau de compression
+  ko: 압축 레벨
+  th: ระดับการบีบอัด
+compress.level_store:
+  en: No compression
+  zh-TW: 不壓縮
+  zh-CN: 不压缩
+  de: Keine Komprimierung
+  es: Sin compresión
+  pt-BR: Sem compactação
+  ja: 無圧縮
+  ru: Без сжатия
+  fr: Sans compression
+  ko: 무압축
+  th: ไม่บีบอัด
+compress.level_fast:
+  en: Fast
+  zh-TW: 快速
+  zh-CN: 快速
+  de: Schnell
+  es: Rápido
+  pt-BR: Rápido
+  ja: 高速
+  ru: Быстро
+  fr: Rapide
+  ko: 빠르게
+  th: เร็ว
+compress.level_normal:
+  en: Normal
+  zh-TW: 一般
+  zh-CN: 普通
+  de: Normal
+  es: Normal
+  pt-BR: Normal
+  ja: 通常
+  ru: Обычный
+  fr: Normal
+  ko: 보통
+  th: ปกติ
+compress.level_max:
+  en: Maximum
+  zh-TW: 最大
+  zh-CN: 最大
+  de: Maximal
+  es: Máximo
+  pt-BR: Máximo
+  ja: 最大
+  ru: Максимальный
+  fr: Maximum
+  ko: 최대
+  th: สูงสุด
+compress.password_confirm:
+  en: Confirm password
+  zh-TW: 確認密碼
+  zh-CN: 确认密码
+  de: Kennwort bestätigen
+  es: Confirmar contraseña
+  pt-BR: Confirmar senha
+  ja: パスワードの確認
+  ru: Подтверждение пароля
+  fr: Confirmer le mot de passe
+  ko: 암호 확인
+  th: ยืนยันรหัสผ่าน
+compress.encrypt_names:
+  en: Encrypt file names too
+  zh-TW: 也加密檔案名稱
+  zh-CN: 也加密文件名
+  de: Auch Dateinamen verschlüsseln
+  es: Cifrar también los nombres de archivo
+  pt-BR: Criptografar também os nomes dos arquivos
+  ja: ファイル名も暗号化
+  ru: Шифровать и имена файлов
+  fr: Chiffrer aussi les noms de fichiers
+  ko: 파일 이름도 암호화
+  th: เข้ารหัสชื่อไฟล์ด้วย
+compress.encrypt_names_hint:
+  en: Hides the file list too
+  zh-TW: 連檔案清單也隱藏
+  zh-CN: 连文件列表也隐藏
+  de: Versteckt auch die Dateiliste
+  es: Oculta también la lista de archivos
+  pt-BR: Oculta também a lista de arquivos
+  ja: ファイル一覧も隠します
+  ru: Скрывает и список файлов
+  fr: Masque aussi la liste des fichiers
+  ko: 목록까지 숨깁니다
+  th: ซ่อนรายการไฟล์ด้วย
+compress.password_mismatch:
+  en: 'The passwords don''t match.'
+  zh-TW: 兩次輸入的密碼不一致。
+  zh-CN: 两次输入的密码不一致。
+  de: Die Kennwörter stimmen nicht überein.
+  es: Las contraseñas no coinciden.
+  pt-BR: As senhas não coincidem.
+  ja: パスワードが一致しません。
+  ru: Пароли не совпадают.
+  fr: Les mots de passe ne correspondent pas.
+  ko: 암호가 일치하지 않습니다.
+  th: รหัสผ่านไม่ตรงกัน
+compress.split:
+  en: Split into volumes
+  zh-TW: 分割成多個檔案
+  zh-CN: 分割成多个文件
+  de: In Teile aufteilen
+  es: Dividir en volúmenes
+  pt-BR: Dividir em volumes
+  ja: 分割圧縮
+  ru: Разделить на тома
+  fr: Diviser en volumes
+  ko: 분할 압축
+  th: แบ่งเป็นหลายส่วน
+compress.split_none:
+  en: Don't split
+  zh-TW: 不分割
+  zh-CN: 不分割
+  de: Nicht aufteilen
+  es: No dividir
+  pt-BR: Não dividir
+  ja: 分割しない
+  ru: Не разделять
+  fr: Ne pas diviser
+  ko: 분할 안 함
+  th: ไม่แบ่ง
+compress.split_10mb:
+  en: 10 MB
+  zh-TW: 10 MB
+  zh-CN: 10 MB
+  de: 10 MB
+  es: 10 MB
+  pt-BR: 10 MB
+  ja: 10 MB
+  ru: 10 МБ
+  fr: 10 Mo
+  ko: 10 MB
+  th: 10 MB
+compress.split_100mb:
+  en: 100 MB
+  zh-TW: 100 MB
+  zh-CN: 100 MB
+  de: 100 MB
+  es: 100 MB
+  pt-BR: 100 MB
+  ja: 100 MB
+  ru: 100 МБ
+  fr: 100 Mo
+  ko: 100 MB
+  th: 100 MB
+compress.split_700mb:
+  en: 700 MB
+  zh-TW: 700 MB
+  zh-CN: 700 MB
+  de: 700 MB
+  es: 700 MB
+  pt-BR: 700 MB
+  ja: 700 MB
+  ru: 700 МБ
+  fr: 700 Mo
+  ko: 700 MB
+  th: 700 MB
+compress.split_1gb:
+  en: 1 GB
+  zh-TW: 1 GB
+  zh-CN: 1 GB
+  de: 1 GB
+  es: 1 GB
+  pt-BR: 1 GB
+  ja: 1 GB
+  ru: 1 ГБ
+  fr: 1 Go
+  ko: 1 GB
+  th: 1 GB
+compress.split_4gb:
+  en: 4 GB
+  zh-TW: 4 GB
+  zh-CN: 4 GB
+  de: 4 GB
+  es: 4 GB
+  pt-BR: 4 GB
+  ja: 4 GB
+  ru: 4 ГБ
+  fr: 4 Go
+  ko: 4 GB
+  th: 4 GB
+compress.test_after:
+  en: Test integrity after compressing
+  zh-TW: 壓縮後測試完整性
+  zh-CN: 压缩后测试完整性
+  de: Integrität nach dem Komprimieren testen
+  es: Comprobar la integridad después de comprimir
+  pt-BR: Testar a integridade após compactar
+  ja: 圧縮後に整合性をテスト
+  ru: Проверить целостность после сжатия
+  fr: 'Tester l''intégrité après la compression'
+  ko: 압축 후 무결성 테스트
+  th: ทดสอบความสมบูรณ์หลังบีบอัด
+compress.test_after_hint:
+  en: Reads it back after creating it
+  zh-TW: 建立後再讀取檢查
+  zh-CN: 创建后再读取检查
+  de: Liest es nach dem Erstellen zur Prüfung zurück
+  es: Lo vuelve a leer después de crearlo para comprobarlo
+  pt-BR: Lê novamente depois de criar para verificar
+  ja: 作成したあと読み戻して確認します
+  ru: После создания перечитывает для проверки
+  fr: 'Le relit après l''avoir créé pour le vérifier'
+  ko: 만든 뒤 다시 읽어 검사합니다
+  th: อ่านกลับหลังสร้างเพื่อตรวจสอบ
 convert.quality:
   en: Quality (1–100)
   zh-TW: 品質（1–100）

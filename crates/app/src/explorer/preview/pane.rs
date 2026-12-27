@@ -1788,7 +1788,11 @@ impl PreviewPane {
         let contents = match &preview.body {
             PreviewBody::Archive(_) | PreviewBody::Folder { .. } => true,
             PreviewBody::Loading(_) => {
-                preview.entry.is_dir_like() || archive_kind(&preview.entry.name).is_some()
+                // An .epub previews as its cover, not as the zip it is: no archive
+                // layout to reserve for it.
+                preview.entry.is_dir_like()
+                    || (archive_kind(&preview.entry.name).is_some()
+                        && arke_core::filetype::design_file(preview.entry.extension()).is_none())
             }
             _ => false,
         };

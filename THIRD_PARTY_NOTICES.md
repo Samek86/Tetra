@@ -1655,7 +1655,11 @@ No PoitoMark2 assets (fonts, icons, images) are copied.
 
 ## Other dependencies
 
-`image`, `zip`, `tar`, `flate2`, `sevenz-rust2`, `notify`, `flume`, `windows`, `russh` and
+`image`, `zip`, `tar`, `flate2`, `sevenz-rust2` (7z read and write, Apache-2.0; the `compress`
+feature is on so Tetra can make 7z archives), `bzip2` (`.tar.bz2` / `.bz2`, MIT OR Apache-2.0),
+`lzma-rust2` (`.tar.xz` / `.xz` and the LZMA encoder `sevenz-rust2` uses, Apache-2.0), `brotli`
+(`.tar.br` / `.br`, BSD-3-Clause AND MIT), `lz4_flex` (`.tar.lz4` / `.lz4`, MIT), `ruzstd`
+(`.tar.zst` / `.zst`, MIT), `notify`, `flume`, `windows`, `russh` and
 `russh-sftp` (SFTP, Apache-2.0), `tokio`, `roxmltree`, `quick-xml` (Office previews, MIT),
 `lopdf` (PDF text for content search, MIT) and its dependencies (`nom`, `encoding_rs`, the
 RustCrypto `aes`/`cbc`/`md-5`/`sha2` crates for PDFs encrypted without a password, and others),
@@ -1693,11 +1697,13 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## RAR and compressed tars (no bundled code)
+## RAR (no bundled code)
 
-Arke contains no RAR decoder. RAR, `.tar.xz`, `.tar.bz2` and `.tar.zst` are read by the copy of
-libarchive that ships with Windows (`System32\archiveint.dll`, or `System32\tar.exe` on older
-versions), loaded or run at run time as part of the operating system.
+Arke contains no RAR decoder. RAR is read by the copy of libarchive that ships with Windows
+(`System32\archiveint.dll`, or `System32\tar.exe` on older versions), loaded or run at run time
+as part of the operating system. `.tar.xz`, `.tar.bz2`, `.tar.zst`, `.tar.lz4` and `.tar.br`
+are made and read in-process in pure Rust (`lzma-rust2`, `bzip2`, `ruzstd`, `lz4_flex`,
+`brotli`); they no longer go through libarchive.
 
 ## Maguro (MIT), folder and file watch
 

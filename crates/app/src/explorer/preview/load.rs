@@ -731,11 +731,15 @@ fn wants_file(kind: FileKind, entry: &Entry) -> bool {
     if arke_core::office::office_kind(&entry.name).is_some() {
         return false;
     }
+    // A design file first: an .epub is a zip by its bytes, but its cover is the
+    // preview, and reading that needs the file itself.
+    if arke_core::filetype::design_file(entry.extension()).is_some() {
+        return true;
+    }
     if let Some(archive) = archive_kind(&entry.name) {
         return archive.needs_path() || entry.name.ends_with(".001");
     }
     entry.extension() == "gz"
-        || arke_core::filetype::design_file(entry.extension()).is_some()
         || arke_core::filetype::can_raw_thumbnail(entry)
         || arke_core::filetype::can_shell_image_thumbnail(entry)
         || matches!(kind, FileKind::Pdf | FileKind::Video | FileKind::Audio)
@@ -813,15 +817,11 @@ pub(super) fn load(
     if let Some(office) = arke_core::office::office_kind(&entry.name) {
         return load_office(fs, path, size, office, 0);
     }
-    if let Some(archive) = archive_kind(&entry.name) {
-        return load_archive(fs, shell, path, entry, archive);
-    }
-    // A plain gzip file: `.tar.gz` was listed above as an archive.
-    if entry.extension() == "gz" {
-        return load_gzip(fs, shell, path, entry);
-    }
-    // A design file: the thumbnail it carries (#365), as in the icons view. Not on a server,
-    // where opening the file could fetch all of it.
+    // A design file before an archive: an .epub is a zip by its bytes and lists as
+    // one, but its cover is the preview (#748), as a .docx's pages are. The
+    // thumbnail it carries (#365), as in the icons view. Not on a server, where
+    // opening the file could fetch all of it; there the archive listing below is
+    // what shows instead.
     if let Some(design) = arke_core::filetype::design_file(entry.extension())
         .filter(|_| arke_core::filetype::can_design_thumbnail(entry))
         .filter(|_| !off_disk(path))
@@ -830,6 +830,13 @@ pub(super) fn load(
         // registers one), as the icons view asks it.
         return arke_core::thumbs::design_thumbnail(fs, path, design, IMAGE_SIDE)
             .map_or_else(|| windows_picture(fs, shell, path, entry), picture_data);
+    }
+    if let Some(archive) = archive_kind(&entry.name) {
+        return load_archive(fs, shell, path, entry, archive);
+    }
+    // A plain gzip file: `.tar.gz` was listed above as an archive.
+    if entry.extension() == "gz" {
+        return load_gzip(fs, shell, path, entry);
     }
     // A camera raw file: the preview it carries (#333), as in the icons view, with the raw
     // file's size and capture info. Not on a server, where opening it could fetch all of it.

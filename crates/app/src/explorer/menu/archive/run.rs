@@ -15,6 +15,7 @@ use parking_lot::Mutex;
 use super::admin::{Admin, Bench, Placed, contents, refused};
 use super::{ArchiveProgress, archive_workers};
 use crate::explorer::AppEvent;
+use crate::explorer::compress_dialog::CompressOptionsUi;
 use crate::explorer::extract_undo::{self, ExtractUndo};
 use crate::explorer::ops::JobEnv;
 use crate::shell::{FileOp, OpProgress, Shell};
@@ -270,8 +271,11 @@ pub(super) struct CompressRun {
     pub(super) job: u64,
     pub(super) sources: Vec<PathBuf>,
     pub(super) parent: PathBuf,
-    /// The zip's name in `parent`.
+    /// The archive's name in `parent`.
     pub(super) name: String,
+    /// What the Compress dialog asked for (`compress_dialog.rs`): the format, the level
+    /// and the password, handed to the backend in [`Self::compress_to`].
+    pub(super) options: CompressOptionsUi,
     pub(super) admin: Option<Admin>,
 }
 
@@ -281,7 +285,14 @@ impl CompressRun {
             Ok((summary, placed)) => (Ok(summary), placed),
             Err(e) => (Err(e), Placed::There),
         };
-        if let Placed::AsAdmin(names) = &placed
+        if let Ok(summary) = &result
+            && let Some(first) = summary.volumes.first()
+            && let Some(name) = first.file_name()
+        {
+            // Split: the destination itself was not made; the first volume is what
+            // is selected and named.
+            self.name = name.to_string_lossy().into_owned();
+        } else if let Placed::AsAdmin(names) = &placed
             && let Some(name) = names.first()
         {
             self.name = name.to_string();
@@ -308,22 +319,72 @@ impl CompressRun {
         if summary.cancelled || self.admin.is_none() {
             return Ok((summary, Placed::There));
         }
-        let placed = bench.place(vec![dest], self.admin.as_ref(), on.ops)?;
+        // What was made: the archive, or its volumes when it was split (the
+        // destination itself does not exist then). The volumes move last-volume
+        // first, the `.001` last: it is the commit marker, so a move stopped in
+        // the middle leaves no readable half set behind.
+        let made = if summary.volumes.is_empty() {
+            vec![dest]
+        } else {
+            // A volume name taken in `parent` since the job was named would make
+            // the move ask about it (keep both, skip, replace) and break the set
+            // whichever way it is answered: refuse before moving any of it.
+            for volume in &summary.volumes {
+                if let Some(name) = volume.file_name() {
+                    let there = self.parent.join(name);
+                    if there.exists() {
+                        return Err(ArchiveError::Exists { path: there });
+                    }
+                }
+            }
+            summary.volumes.iter().rev().cloned().collect()
+        };
+        let placed = bench.place(made, self.admin.as_ref(), on.ops)?;
         summary.cancelled = placed == Placed::Stopped;
+        match &placed {
+            // The volumes are in `parent` now, under the names they landed with
+            // (in the order they moved, last volume first).
+            Placed::AsAdmin(names) if !summary.volumes.is_empty() => {
+                summary.volumes = names
+                    .iter()
+                    .rev()
+                    .map(|name| self.parent.join(&**name))
+                    .collect();
+            }
+            Placed::Stopped | Placed::Refused => summary.volumes.clear(),
+            _ => {}
+        }
         Ok((summary, placed))
     }
 
     fn compress_to(&self, dest: &Path, on: On<'_>) -> Result<CompressSummary, ArchiveError> {
         let local_time = |t: std::time::SystemTime| on.shell.local_parts(t);
-        // What is unpacked for it goes when it is done.
+        let options = &self.options;
+        // Several threads only where both ends are solid-state, as for extracting:
+        // a 7z's blocks and a .tar.xz encode side by side there.
+        let workers = archive_workers(
+            on.shell,
+            &self.parent,
+            dest.parent().unwrap_or(&self.parent),
+        );
+        // What is unpacked for it goes when it is done. The options were sanitized
+        // by the dialog (no password or split on a TAR); `pack` refuses those too,
+        // so a request is never silently made as something else.
         match on.shell.staged_copies(&self.sources, on.ops) {
-            Ok(copies) => archive::compress(
+            Ok(copies) => archive::pack(
                 &copies.paths,
                 dest,
-                &archive::CompressOptions {
+                options.format.kind(),
+                &archive::PackOptions {
                     cancel: &on.ops.cancel,
                     progress: on.progress,
                     local_time: &local_time,
+                    level: options.level.backend(),
+                    password: options.password.as_deref(),
+                    encrypt_names: options.encrypt_file_names,
+                    workers,
+                    split_size: options.split_size_bytes,
+                    verify: options.test_after,
                 },
             ),
             Err(error) if error.is_cancelled() => Ok(CompressSummary {

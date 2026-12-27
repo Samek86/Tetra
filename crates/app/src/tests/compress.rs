@@ -56,6 +56,8 @@ fn start_compress(view: &Entity<Explorer>, cx: &mut VisualTestContext, names: &[
     right_click(view, cx, Some(row));
     assert_eq!(view.update(cx, |v, _| v.selection.len()), names.len());
     run_command(view, cx, MenuCommand::Compress);
+    // The dialog asks first; Compress there starts the job with its defaults.
+    click_drawn(cx, "compress-ok");
 }
 
 /// [`start_compress`], then waits until the job is over.
@@ -309,4 +311,141 @@ fn the_menu_names_the_archive_as_the_command_will(cx: &mut TestAppContext) {
     view.update(cx, |v, _| v.selection.select_name(Arc::from("b.txt")));
     right_click(&view, cx, Some(1));
     assert!(label(&view, cx).contains("b.zip"));
+}
+
+/// The dialog first: the basic formats only, the rest under the advanced settings, and
+/// the chosen format is what is made (a TAR.ZST here, not a ZIP with another name).
+#[gpui::test]
+fn the_dialog_asks_before_compressing(cx: &mut TestAppContext) {
+    let (dir, _guard) = sandbox("dialog");
+    let (_fs, view, cx) = open(cx, &dir, Vec::new());
+    view.update(cx, |v, _| {
+        v.selection
+            .select_names(["a.txt", "b.txt"].map(Arc::<str>::from));
+    });
+    right_click(&view, cx, Some(0));
+    run_command(&view, cx, MenuCommand::Compress);
+    cx.run_until_parked();
+    assert!(view.update(cx, |v, _| v.compress_dialog.is_some()));
+    assert!(
+        view.update(cx, |v, _| v.archives.jobs.is_empty()),
+        "nothing runs yet"
+    );
+    for basic in [
+        "compress-format-zip",
+        "compress-format-7z",
+        "compress-format-tar.gz",
+    ] {
+        assert!(cx.debug_bounds(basic).is_some(), "{basic} is offered");
+    }
+    for advanced in [
+        "compress-format-tar",
+        "compress-format-tar.zst",
+        "compress-format-tar.bz2",
+        "compress-format-tar.xz",
+    ] {
+        assert!(
+            cx.debug_bounds(advanced).is_none(),
+            "{advanced} waits for the details"
+        );
+    }
+    assert!(cx.debug_bounds("compress-password").is_none());
+    assert!(cx.debug_bounds("compress-split").is_none());
+
+    click_drawn(cx, "compress-details");
+    for shown in [
+        "compress-format-tar",
+        "compress-format-tar.zst",
+        "compress-format-tar.bz2",
+        "compress-format-tar.xz",
+        "compress-level-store",
+        "compress-level-fast",
+        "compress-level-normal",
+        "compress-level-max",
+        "compress-password",
+        "compress-password-confirm",
+        "compress-split",
+        "compress-test-after",
+    ] {
+        assert!(cx.debug_bounds(shown).is_some(), "{shown} in the details");
+    }
+    assert!(
+        cx.debug_bounds("compress-encrypt-names").is_none(),
+        "ZIP does not offer name encryption"
+    );
+
+    click_drawn(cx, "compress-format-7z");
+    assert!(cx.debug_bounds("compress-password").is_some());
+    assert!(cx.debug_bounds("compress-encrypt-names").is_some());
+    assert!(cx.debug_bounds("compress-split").is_some());
+    assert!(cx.debug_bounds("compress-test-after").is_some());
+
+    // A TAR takes no password and no split volumes.
+    click_drawn(cx, "compress-format-tar.gz");
+    assert!(cx.debug_bounds("compress-password").is_none());
+    assert!(cx.debug_bounds("compress-password-confirm").is_none());
+    assert!(cx.debug_bounds("compress-encrypt-names").is_none());
+    assert!(cx.debug_bounds("compress-split").is_none());
+    assert!(cx.debug_bounds("compress-test-after").is_some());
+    assert!(cx.debug_bounds("compress-tar-note").is_none());
+
+    click_drawn(cx, "compress-format-tar.zst");
+    assert!(cx.debug_bounds("compress-password").is_none());
+    assert!(cx.debug_bounds("compress-split").is_none());
+    assert!(cx.debug_bounds("compress-test-after").is_some());
+
+    // Collapsed again, the basic row stays the three representative formats.
+    click_drawn(cx, "compress-details");
+    for basic in [
+        "compress-format-zip",
+        "compress-format-7z",
+        "compress-format-tar.gz",
+    ] {
+        assert!(
+            cx.debug_bounds(basic).is_some(),
+            "{basic} stays in the basic row"
+        );
+    }
+    assert!(cx.debug_bounds("compress-format-tar.zst").is_none());
+    assert!(cx.debug_bounds("compress-format-tar").is_none());
+
+    // The chosen advanced format is made as itself.
+    click_drawn(cx, "compress-ok");
+    assert!(view.update(cx, |v, _| v.compress_dialog.is_none()));
+    wait_until(cx, &view, "compressed", |v| v.archives.jobs.is_empty());
+    assert_eq!(view.update(cx, |v, _| v.error.clone()), None);
+    assert!(dir.join("Report.tar.zst").is_file());
+    assert!(!dir.join("Report.zip").exists());
+}
+
+/// A split 7z from the dialog: the destination itself is not made, its first volume
+/// is, and the integrity test the dialog asked for ran before it was published.
+#[gpui::test]
+fn the_dialog_makes_a_split_7z(cx: &mut TestAppContext) {
+    let (dir, _guard) = sandbox("split7z");
+    let (_fs, view, cx) = open(cx, &dir, Vec::new());
+    view.update(cx, |v, _| {
+        v.selection
+            .select_names(["a.txt", "b.txt"].map(Arc::<str>::from));
+    });
+    right_click(&view, cx, Some(0));
+    run_command(&view, cx, MenuCommand::Compress);
+    cx.run_until_parked();
+    click_drawn(cx, "compress-format-7z");
+    click_drawn(cx, "compress-details");
+    click_drawn(cx, "compress-test-after");
+    click_drawn(cx, "compress-split");
+    cx.run_until_parked();
+    // The list is a window of its own; the keyboard picks in it.
+    cx.simulate_keystrokes("down enter");
+    cx.run_until_parked();
+    click_drawn(cx, "compress-ok");
+    wait_until(cx, &view, "compressed", |v| v.archives.jobs.is_empty());
+    assert_eq!(view.update(cx, |v, _| v.error.clone()), None);
+    assert!(
+        !dir.join("Report.7z").exists(),
+        "split: no destination file"
+    );
+    assert!(dir.join("Report.7z.001").is_file(), "the first volume");
+    assert!(!dir.join("Report.7z.002").exists(), "it fits in one volume");
 }
