@@ -313,6 +313,20 @@ fn view_of(ws: &Entity<Workspace>, cx: &mut VisualTestContext) -> Entity<Explore
     ws.update(cx, |ws, _| ws.active_view().clone())
 }
 
+fn sample_lock_holder() -> arke_platform::types::LockHolder {
+    arke_platform::types::LockHolder {
+        app: "Editor".into(),
+        exe: "editor.exe".into(),
+        pid: 4242,
+        created: 1,
+        user: "user".into(),
+        locked_path: PathBuf::from(r"C:\w\a.txt"),
+        is_self: false,
+        is_system: false,
+        handles: Vec::new(),
+    }
+}
+
 /// Puts the keyboard in the file list, on `a.txt`.
 fn on_a_file(ws: &Entity<Workspace>, cx: &mut VisualTestContext) {
     let view = view_of(ws, cx);
@@ -495,6 +509,70 @@ const SURFACES: &[Surface] = &[
             super::run_command(&view, cx, crate::explorer::MenuCommand::Compress);
         },
         sources: &["dialog:compress-dialog"],
+    },
+    Surface {
+        name: "lock check",
+        kind: Kind::Dialog,
+        open: |ws, cx| {
+            let view = view_of(ws, cx);
+            let ix = view.update(cx, |v, _| {
+                v.view()
+                    .expect("the folder is listed")
+                    .iter()
+                    .position(|e| &*e.name == "a.txt")
+                    .expect("a.txt is in the folder")
+            });
+            super::right_click(&view, cx, Some(ix));
+            super::run_command(&view, cx, crate::explorer::MenuCommand::LockCheck);
+        },
+        sources: &["dialog:lock-check"],
+    },
+    Surface {
+        name: "lock blocked",
+        kind: Kind::Dialog,
+        open: |ws, cx| {
+            let view = view_of(ws, cx);
+            view.update(cx, |v, cx| {
+                v.seed_lock_blocked_for_test(
+                    PathBuf::from(r"C:\w\a.txt"),
+                    vec![sample_lock_holder()],
+                    cx,
+                );
+            });
+        },
+        sources: &["dialog:lock-blocked"],
+    },
+    Surface {
+        name: "lock terminate",
+        kind: Kind::Dialog,
+        open: |ws, cx| {
+            let view = view_of(ws, cx);
+            view.update(cx, |v, cx| {
+                v.seed_lock_check_for_test(
+                    PathBuf::from(r"C:\w\a.txt"),
+                    vec![sample_lock_holder()],
+                    cx,
+                );
+                v.seed_lock_terminate_for_test(cx);
+            });
+        },
+        sources: &["dialog:lock-end"],
+    },
+    Surface {
+        name: "lock end and delete",
+        kind: Kind::Dialog,
+        open: |ws, cx| {
+            let view = view_of(ws, cx);
+            view.update(cx, |v, cx| {
+                v.seed_lock_check_for_test(
+                    PathBuf::from(r"C:\w\a.txt"),
+                    vec![sample_lock_holder()],
+                    cx,
+                );
+                v.seed_lock_end_delete_for_test(cx);
+            });
+        },
+        sources: &["dialog:lock-end-delete"],
     },
     Surface {
         name: "favorite",
@@ -1485,6 +1563,10 @@ keyboard_reach_tests! {
     network_drive_by_keyboard => "network drive",
     archive_password_by_keyboard => "archive password",
     compress_by_keyboard => "compress",
+    lock_check_by_keyboard => "lock check",
+    lock_blocked_by_keyboard => "lock blocked",
+    lock_terminate_by_keyboard => "lock terminate",
+    lock_end_delete_by_keyboard => "lock end and delete",
     favorite_by_keyboard => "favorite",
     tidy_to_a1_by_keyboard => "tidy to A1",
     new_tag_by_keyboard => "new tag",

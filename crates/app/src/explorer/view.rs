@@ -157,6 +157,7 @@ impl Explorer {
             self.render_tag_dialog(window, cx),
             self.render_convert_dialog(window, cx),
             self.render_compress_dialog(window, cx),
+            self.render_lock_dialog(window, cx),
             self.render_conflicts(window, cx),
         ]
         .into_iter()
@@ -361,7 +362,7 @@ impl Explorer {
         run: fn(&mut Self, &A, &mut Window, &mut Context<Self>),
     ) -> impl Fn(&mut Self, &A, &mut Window, &mut Context<Self>) + 'static {
         move |this, action, window, cx| {
-            if !this.confirm_dialog.is_open() {
+            if !this.confirm_dialog.is_open() && this.lock_dialog.is_none() {
                 run(this, action, window, cx);
             }
         }
@@ -411,7 +412,7 @@ impl Explorer {
             .on_action(cx.listener(Self::unless_asking(Self::copy_to_peer)))
             .on_action(cx.listener(Self::unless_asking(Self::move_to_peer)))
             .on_action(cx.listener(|this, _: &FocusOtherPane, _, cx| {
-                if this.confirm_dialog.is_open() {
+                if this.confirm_dialog.is_open() || this.lock_dialog.is_some() {
                     return;
                 }
                 if this.pane.split {

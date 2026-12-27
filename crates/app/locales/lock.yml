@@ -1,0 +1,508 @@
+_version: 2
+# UI text: lock check (which programs have a file or folder open). Every key is in every
+# language Tetra ships.
+
+menu.lock_check:
+  en: Check lock…
+  zh-TW: 檢查鎖定…
+  zh-CN: 检查锁定…
+  de: Sperre prüfen…
+  es: Comprobar bloqueo…
+  pt-BR: Verificar bloqueio…
+  ja: ロックを確認…
+  ru: Проверить блокировку…
+  fr: Vérifier le verrouillage…
+  ko: 잠금 확인…
+  th: ตรวจสอบการล็อก…
+lock.title:
+  en: Lock check
+  zh-TW: 鎖定檢查
+  zh-CN: 锁定检查
+  de: Sperrprüfung
+  es: Comprobación de bloqueo
+  pt-BR: Verificação de bloqueio
+  ja: ロックの確認
+  ru: Проверка блокировки
+  fr: Vérification du verrouillage
+  ko: 잠금 확인
+  th: ตรวจสอบการล็อก
+lock.message:
+  en: See which programs have this file open and release it.
+  zh-TW: 查看哪些程式正在使用這個檔案，並解除鎖定。
+  zh-CN: 查看哪些程序正在使用此文件，并解除锁定。
+  de: Sehen Sie, welche Programme diese Datei geöffnet haben, und geben Sie sie frei.
+  es: Vea qué programas tienen este archivo abierto y libérelo.
+  pt-BR: Veja quais programas estão com este arquivo aberto e libere-o.
+  ja: このファイルを使用中のプログラムを確認し、解除できます。
+  ru: Посмотрите, какие программы держат этот файл открытым, и освободите его.
+  fr: Voyez quels programmes ont ce fichier ouvert et libérez-le.
+  ko: 이 파일을 사용 중인 프로그램을 확인하고 해제할 수 있습니다.
+  th: ดูว่าโปรแกรมใดเปิดไฟล์นี้อยู่ แล้วปลดล็อกได้
+lock.refresh:
+  en: Refresh
+  zh-TW: 重新整理
+  zh-CN: 刷新
+  de: Aktualisieren
+  es: Actualizar
+  pt-BR: Atualizar
+  ja: 再読み込み
+  ru: Обновить
+  fr: Actualiser
+  ko: 새로고침
+  th: รีเฟรช
+lock.holders:
+  en: Programs using it · %{count}
+  zh-TW: 使用中的程式 · %{count}
+  zh-CN: 正在使用的程序 · %{count}
+  de: Programme, die sie verwenden · %{count}
+  es: Programas que lo usan · %{count}
+  pt-BR: Programas que o usam · %{count}
+  ja: 使用中のプログラム · %{count}
+  ru: Программы, которые его используют · %{count}
+  fr: Programmes qui l’utilisent · %{count}
+  ko: 사용 중인 프로그램 · %{count}
+  th: โปรแกรมที่ใช้งานอยู่ · %{count}
+lock.end_task:
+  en: End task
+  zh-TW: 結束工作
+  zh-CN: 结束任务
+  de: Task beenden
+  es: Finalizar tarea
+  pt-BR: Encerrar tarefa
+  ja: タスクの終了
+  ru: Снять задачу
+  fr: Terminer la tâche
+  ko: 작업 종료
+  th: สิ้นสุดงาน
+lock.close_preview:
+  en: Close preview
+  zh-TW: 關閉預覽
+  zh-CN: 关闭预览
+  de: Vorschau schließen
+  es: Cerrar vista previa
+  pt-BR: Fechar visualização
+  ja: プレビューを閉じる
+  ru: Закрыть просмотр
+  fr: Fermer l’aperçu
+  ko: 미리보기 닫기
+  th: ปิดตัวอย่าง
+lock.admin_hint:
+  en: Some programs may not appear. Search again as administrator to see every holder.
+  zh-TW: 有些程式可能不會出現。以系統管理員身分重新搜尋，即可看到所有占用者。
+  zh-CN: 有些程序可能不会出现。以管理员身份重新搜索，即可看到全部占用者。
+  de: Einige Programme erscheinen möglicherweise nicht. Suchen Sie als Administrator erneut, um alle Halter zu sehen.
+  es: Es posible que algunos programas no aparezcan. Busque de nuevo como administrador para ver todos.
+  pt-BR: Alguns programas podem não aparecer. Pesquise de novo como administrador para ver todos.
+  ja: 一部のプログラムは表示されないことがあります。管理者として再検索すると、すべて表示されます。
+  ru: Некоторые программы могут не отображаться. Повторите поиск от имени администратора, чтобы увидеть всех.
+  fr: Certains programmes peuvent ne pas apparaître. Relancez la recherche en tant qu’administrateur pour tous les voir.
+  ko: 다른 사용자나 시스템 프로그램은 보이지 않을 수 있습니다. 관리자 권한으로 다시 검색하면 모두 볼 수 있습니다.
+  th: โปรแกรมบางรายการอาจไม่แสดง ค้นหาอีกครั้งในฐานะผู้ดูแลระบบเพื่อดูทั้งหมด
+lock.admin_search:
+  en: Search again as administrator
+  zh-TW: 以系統管理員身分重新搜尋
+  zh-CN: 以管理员身份重新搜索
+  de: Als Administrator erneut suchen
+  es: Buscar de nuevo como administrador
+  pt-BR: Pesquisar de novo como administrador
+  ja: 管理者として再検索
+  ru: Искать снова от имени администратора
+  fr: Rechercher à nouveau en tant qu’administrateur
+  ko: 관리자 권한으로 다시 검색
+  th: ค้นหาอีกครั้งในฐานะผู้ดูแลระบบ
+lock.admin_unavailable:
+  en: Searching as administrator is not available.
+  zh-TW: 無法以系統管理員身分搜尋。
+  zh-CN: 无法以管理员身份搜索。
+  de: Die Suche als Administrator ist nicht verfügbar.
+  es: La búsqueda como administrador no está disponible.
+  pt-BR: A pesquisa como administrador não está disponível.
+  ja: 管理者としての検索は利用できません。
+  ru: Поиск от имени администратора недоступен.
+  fr: La recherche en tant qu’administrateur n’est pas disponible.
+  ko: 관리자 권한 검색을 사용할 수 없습니다.
+  th: ไม่สามารถค้นหาในฐานะผู้ดูแลระบบได้
+lock.advanced:
+  en: Advanced
+  zh-TW: 進階
+  zh-CN: 高级
+  de: Erweitert
+  es: Avanzado
+  pt-BR: Avançado
+  ja: 詳細
+  ru: Дополнительно
+  fr: Avancé
+  ko: 고급
+  th: ขั้นสูง
+lock.force_title:
+  en: Force-close handles only
+  zh-TW: 只強制關閉控制代碼
+  zh-CN: 仅强制关闭句柄
+  de: Nur Handles zwangsweise schließen
+  es: Cerrar solo los identificadores a la fuerza
+  pt-BR: Fechar só os identificadores à força
+  ja: ハンドルだけを強制的に閉じる
+  ru: Принудительно закрыть только дескрипторы
+  fr: Fermer uniquement les handles de force
+  ko: 핸들만 강제로 닫기
+  th: บังคับปิดเฉพาะแฮนเดิล
+lock.force_body:
+  en: The programs stay open, but data they have not saved may be damaged.
+  zh-TW: 程式會保持開啟，但尚未儲存的資料可能損壞。
+  zh-CN: 程序会保持打开，但尚未保存的数据可能损坏。
+  de: Die Programme bleiben geöffnet, nicht gespeicherte Daten können jedoch beschädigt werden.
+  es: Los programas siguen abiertos, pero los datos no guardados pueden dañarse.
+  pt-BR: Os programas permanecem abertos, mas dados não salvos podem ser danificados.
+  ja: プログラムは開いたままですが、保存していないデータが壊れることがあります。
+  ru: Программы останутся открытыми, но несохранённые данные могут быть повреждены.
+  fr: Les programmes restent ouverts, mais les données non enregistrées peuvent être endommagées.
+  ko: 프로그램이 멈추거나 데이터가 손상될 수 있습니다.
+  th: โปรแกรมยังเปิดอยู่ แต่ข้อมูลที่ยังไม่บันทึกอาจเสียหาย
+lock.force_close:
+  en: Force close
+  zh-TW: 強制關閉
+  zh-CN: 强制关闭
+  de: Zwangsweise schließen
+  es: Cerrar a la fuerza
+  pt-BR: Fechar à força
+  ja: 強制終了
+  ru: Закрыть принудительно
+  fr: Fermer de force
+  ko: 핸들 닫기
+  th: บังคับปิด
+lock.close:
+  en: Close
+  zh-TW: 關閉
+  zh-CN: 关闭
+  de: Schließen
+  es: Cerrar
+  pt-BR: Fechar
+  ja: 閉じる
+  ru: Закрыть
+  fr: Fermer
+  ko: 닫기
+  th: ปิด
+lock.end_and_delete:
+  en: End and delete
+  zh-TW: 結束並刪除
+  zh-CN: 结束并删除
+  de: Beenden und löschen
+  es: Finalizar y eliminar
+  pt-BR: Encerrar e excluir
+  ja: 終了して削除
+  ru: Завершить и удалить
+  fr: Terminer et supprimer
+  ko: 종료하고 삭제
+  th: สิ้นสุดแล้วลบ
+lock.empty:
+  en: No program has this file open.
+  zh-TW: 沒有程式正在使用這個檔案。
+  zh-CN: 没有程序正在使用此文件。
+  de: Kein Programm hat diese Datei geöffnet.
+  es: Ningún programa tiene este archivo abierto.
+  pt-BR: Nenhum programa está com este arquivo aberto.
+  ja: このファイルを使用中のプログラムはありません。
+  ru: Ни одна программа не держит этот файл открытым.
+  fr: Aucun programme n’a ce fichier ouvert.
+  ko: 이 파일을 사용 중인 프로그램이 없습니다.
+  th: ไม่มีโปรแกรมใดเปิดไฟล์นี้อยู่
+lock.unsupported:
+  en: Lock check is not available on this system.
+  zh-TW: 這個系統無法檢查鎖定。
+  zh-CN: 此系统无法检查锁定。
+  de: Die Sperrprüfung ist auf diesem System nicht verfügbar.
+  es: La comprobación de bloqueo no está disponible en este sistema.
+  pt-BR: A verificação de bloqueio não está disponível neste sistema.
+  ja: このシステムではロックを確認できません。
+  ru: Проверка блокировки недоступна в этой системе.
+  fr: La vérification du verrouillage n’est pas disponible sur ce système.
+  ko: 이 시스템에서는 잠금 확인을 사용할 수 없습니다.
+  th: ระบบนี้ไม่รองรับการตรวจสอบการล็อก
+lock.unsaved_title:
+  en: End task
+  zh-TW: 結束工作
+  zh-CN: 结束任务
+  de: Task beenden
+  es: Finalizar tarea
+  pt-BR: Encerrar tarefa
+  ja: タスクの終了
+  ru: Снять задачу
+  fr: Terminer la tâche
+  ko: 작업 종료
+  th: สิ้นสุดงาน
+lock.unsaved_body:
+  en: End %{app}?
+  zh-TW: 要結束 %{app} 嗎？
+  zh-CN: 要结束 %{app} 吗？
+  de: %{app} beenden?
+  es: ¿Finalizar %{app}?
+  pt-BR: Encerrar %{app}?
+  ja: %{app} を終了しますか？
+  ru: Завершить %{app}?
+  fr: Terminer %{app} ?
+  ko: %{app}을(를) 종료할까요?
+  th: สิ้นสุด %{app} หรือไม่
+lock.unsaved_red:
+  en: Unsaved documents will be lost.
+  zh-TW: 尚未儲存的文件將會遺失。
+  zh-CN: 尚未保存的文档将会丢失。
+  de: Nicht gespeicherte Dokumente gehen verloren.
+  es: Se perderán los documentos no guardados.
+  pt-BR: Documentos não salvos serão perdidos.
+  ja: 保存していない文書は失われます。
+  ru: Несохранённые документы будут потеряны.
+  fr: Les documents non enregistrés seront perdus.
+  ko: 저장하지 않은 문서가 있을 수 있습니다.
+  th: เอกสารที่ยังไม่บันทึกจะหายไป
+lock.unsaved_ok:
+  en: End without saving
+  zh-TW: 不儲存並結束
+  zh-CN: 不保存并结束
+  de: Ohne Speichern beenden
+  es: Finalizar sin guardar
+  pt-BR: Encerrar sem salvar
+  ja: 保存せずに終了
+  ru: Завершить без сохранения
+  fr: Terminer sans enregistrer
+  ko: 저장 안 하고 종료
+  th: สิ้นสุดโดยไม่บันทึก
+lock.delete_blocked_title:
+  en: Can’t delete
+  zh-TW: 無法刪除
+  zh-CN: 无法删除
+  de: Löschen nicht möglich
+  es: No se puede eliminar
+  pt-BR: Não é possível excluir
+  ja: 削除できません
+  ru: Не удалось удалить
+  fr: Suppression impossible
+  ko: 삭제할 수 없습니다
+  th: ลบไม่ได้
+lock.delete_blocked:
+  en: “%{name}” (%{kind}) is in use by the programs below, so the delete can’t continue.
+  zh-TW: 「%{name}」(%{kind}) 正由下列程式使用中，因此無法繼續刪除。
+  zh-CN: “%{name}”（%{kind}）正由下列程序使用，因此无法继续删除。
+  de: „%{name}“ (%{kind}) wird von den folgenden Programmen verwendet, daher kann das Löschen nicht fortgesetzt werden.
+  es: “%{name}” (%{kind}) está en uso por los programas siguientes, así que no se puede continuar con la eliminación.
+  pt-BR: “%{name}” (%{kind}) está em uso pelos programas abaixo, então a exclusão não pode continuar.
+  ja: 「%{name}」(%{kind}) は次のプログラムが使用中のため、削除を続けられません。
+  ru: «%{name}» (%{kind}) используется программами ниже, поэтому удаление нельзя продолжить.
+  fr: « %{name} » (%{kind}) est utilisé par les programmes ci-dessous, la suppression ne peut pas continuer.
+  ko: “%{name}”(%{kind}) 아래 프로세스가 사용 중이라 삭제 작업을 진행할 수 없습니다.
+  th: “%{name}” (%{kind}) ถูกใช้โดยโปรแกรมด้านล่าง จึงลบต่อไม่ได้
+lock.rename_blocked_title:
+  en: Can’t change the name
+  zh-TW: 無法變更名稱
+  zh-CN: 无法更改名称
+  de: Name kann nicht geändert werden
+  es: No se puede cambiar el nombre
+  pt-BR: Não é possível alterar o nome
+  ja: 名前を変更できません
+  ru: Не удалось изменить имя
+  fr: Impossible de modifier le nom
+  ko: 이름을 바꿀 수 없습니다
+  th: เปลี่ยนชื่อไม่ได้
+lock.rename_blocked:
+  en: “%{name}” (%{kind}) is in use by the programs below, so the name can’t be changed.
+  zh-TW: 「%{name}」(%{kind}) 正由下列程式使用中，因此無法變更名稱。
+  zh-CN: “%{name}”（%{kind}）正由下列程序使用，因此无法更改名称。
+  de: „%{name}“ (%{kind}) wird von den folgenden Programmen verwendet, daher kann der Name nicht geändert werden.
+  es: “%{name}” (%{kind}) está en uso por los programas siguientes, así que no se puede cambiar el nombre.
+  pt-BR: “%{name}” (%{kind}) está em uso pelos programas abaixo, então o nome não pode ser alterado.
+  ja: 「%{name}」(%{kind}) は次のプログラムが使用中のため、名前を変更できません。
+  ru: «%{name}» (%{kind}) используется программами ниже, поэтому имя нельзя изменить.
+  fr: « %{name} » (%{kind}) est utilisé par les programmes ci-dessous, le nom ne peut pas être modifié.
+  ko: “%{name}”(%{kind}) 아래 프로세스가 사용 중이라 이름 변경 작업을 진행할 수 없습니다.
+  th: “%{name}” (%{kind}) ถูกใช้โดยโปรแกรมด้านล่าง จึงเปลี่ยนชื่อไม่ได้
+lock.blocked_lead:
+  en: The programs below have it open, so the operation can’t continue.
+  zh-TW: 下列程式正在使用，因此無法繼續作業。
+  zh-CN: 下列程序正在使用，因此无法继续操作。
+  de: Die folgenden Programme haben sie geöffnet, daher kann der Vorgang nicht fortgesetzt werden.
+  es: Los programas siguientes lo tienen abierto, así que la operación no puede continuar.
+  pt-BR: Os programas abaixo o mantêm aberto, então a operação não pode continuar.
+  ja: 次のプログラムが使用中のため、操作を続けられません。
+  ru: Программы ниже держат его открытым, поэтому операцию нельзя продолжить.
+  fr: Les programmes ci-dessous l’ont ouvert, l’opération ne peut pas continuer.
+  ko: 아래 프로세스가 사용 중이라 작업을 진행할 수 없습니다.
+  th: โปรแกรมด้านล่างเปิดไฟล์นี้อยู่ จึงทำงานต่อไม่ได้
+lock.open_check:
+  en: Check lock
+  zh-TW: 檢查鎖定
+  zh-CN: 检查锁定
+  de: Sperre prüfen
+  es: Comprobar bloqueo
+  pt-BR: Verificar bloqueio
+  ja: ロックを確認
+  ru: Проверить блокировку
+  fr: Vérifier le verrouillage
+  ko: 잠금 확인
+  th: ตรวจสอบการล็อก
+lock.delete_confirm_title:
+  en: End and delete
+  zh-TW: 結束並刪除
+  zh-CN: 结束并删除
+  de: Beenden und löschen
+  es: Finalizar y eliminar
+  pt-BR: Encerrar e excluir
+  ja: 終了して削除
+  ru: Завершить и удалить
+  fr: Terminer et supprimer
+  ko: 종료하고 삭제
+  th: สิ้นสุดแล้วลบ
+lock.delete_confirm:
+  en: End the programs below and move these items to the Recycle Bin?
+  zh-TW: 要結束下列程式並將這些項目移到資源回收筒嗎？
+  zh-CN: 要结束下列程序并将这些项目移到回收站吗？
+  de: Die folgenden Programme beenden und diese Elemente in den Papierkorb verschieben?
+  es: ¿Finalizar los programas siguientes y mover estos elementos a la Papelera?
+  pt-BR: Encerrar os programas abaixo e mover estes itens para a Lixeira?
+  ja: 次のプログラムを終了し、これらの項目をごみ箱に移動しますか？
+  ru: Завершить программы ниже и переместить эти элементы в корзину?
+  fr: Terminer les programmes ci-dessous et placer ces éléments dans la Corbeille ?
+  ko: 아래 프로그램을 종료하고 휴지통으로 옮길까요?
+  th: สิ้นสุดโปรแกรมด้านล่างแล้วย้ายรายการเหล่านี้ไปถังรีไซเคิลหรือไม่
+lock.meta:
+  en: %{exe} · PID %{pid} · %{user}
+  zh-TW: %{exe} · PID %{pid} · %{user}
+  zh-CN: %{exe} · PID %{pid} · %{user}
+  de: %{exe} · PID %{pid} · %{user}
+  es: %{exe} · PID %{pid} · %{user}
+  pt-BR: %{exe} · PID %{pid} · %{user}
+  ja: %{exe} · PID %{pid} · %{user}
+  ru: %{exe} · PID %{pid} · %{user}
+  fr: %{exe} · PID %{pid} · %{user}
+  ko: %{exe} · PID %{pid} · 사용자: %{user}
+  th: %{exe} · PID %{pid} · %{user}
+lock.searching:
+  en: Checking…
+  zh-TW: 檢查中…
+  zh-CN: 正在检查…
+  de: Wird geprüft…
+  es: Comprobando…
+  pt-BR: Verificando…
+  ja: 確認しています…
+  ru: Проверка…
+  fr: Vérification…
+  ko: 확인하는 중…
+  th: กำลังตรวจสอบ…
+lock.kind_file:
+  en: file
+  zh-TW: 檔案
+  zh-CN: 文件
+  de: Datei
+  es: archivo
+  pt-BR: arquivo
+  ja: ファイル
+  ru: файл
+  fr: fichier
+  ko: 파일
+  th: ไฟล์
+lock.kind_folder:
+  en: folder
+  zh-TW: 資料夾
+  zh-CN: 文件夹
+  de: Ordner
+  es: carpeta
+  pt-BR: pasta
+  ja: フォルダー
+  ru: папка
+  fr: dossier
+  ko: 폴더
+  th: โฟลเดอร์
+lock.user_unknown:
+  en: unknown
+  zh-TW: 不明
+  zh-CN: 未知
+  de: unbekannt
+  es: desconocido
+  pt-BR: desconhecido
+  ja: 不明
+  ru: неизвестно
+  fr: inconnu
+  ko: 알 수 없음
+  th: ไม่ทราบ
+lock.protected:
+  en: This program can’t be ended from lock check.
+  zh-TW: 無法從鎖定檢查結束這個程式。
+  zh-CN: 无法从锁定检查结束此程序。
+  de: Dieses Programm kann in der Sperrprüfung nicht beendet werden.
+  es: Este programa no se puede finalizar desde la comprobación de bloqueo.
+  pt-BR: Este programa não pode ser encerrado pela verificação de bloqueio.
+  ja: このプログラムはロックの確認から終了できません。
+  ru: Эту программу нельзя завершить из проверки блокировки.
+  fr: Ce programme ne peut pas être terminé depuis la vérification du verrouillage.
+  ko: 이 프로그램은 잠금 확인에서 종료할 수 없습니다.
+  th: ไม่สามารถสิ้นสุดโปรแกรมนี้จากการตรวจสอบการล็อกได้
+lock.force_needed:
+  en: The program did not close. End it anyway?
+  zh-TW: 程式沒有關閉。仍要結束它嗎？
+  zh-CN: 程序没有关闭。仍要结束它吗？
+  de: Das Programm wurde nicht geschlossen. Trotzdem beenden?
+  es: El programa no se cerró. ¿Finalizarlo de todos modos?
+  pt-BR: O programa não fechou. Encerrar mesmo assim?
+  ja: プログラムが閉じませんでした。強制終了しますか？
+  ru: Программа не закрылась. Всё равно завершить?
+  fr: Le programme ne s’est pas fermé. Le terminer quand même ?
+  ko: 프로그램이 닫히지 않았습니다. 그래도 종료할까요?
+  th: โปรแกรมไม่ปิด จะสิ้นสุดต่อไปหรือไม่
+lock.incomplete:
+  en: The search was cut short, so some programs may not be listed.
+  zh-TW: 搜尋中途停止，有些程式可能未列出。
+  zh-CN: 搜索中途停止，有些程序可能未列出。
+  de: Die Suche wurde abgebrochen, einige Programme fehlen möglicherweise.
+  es: La búsqueda se interrumpió, es posible que falten programas.
+  pt-BR: A pesquisa foi interrompida, alguns programas podem não aparecer.
+  ja: 検索が途中で終わったため、一部のプログラムが表示されていない可能性があります。
+  ru: Поиск был прерван, некоторые программы могут отсутствовать.
+  fr: La recherche a été interrompue, certains programmes peuvent manquer.
+  ko: 검색이 중간에 끝나 일부 프로그램이 표시되지 않을 수 있습니다.
+  th: การค้นหาถูกตัดสั้น บางโปรแกรมอาจไม่แสดง
+lock.stale:
+  en: The program changed since the search. Refresh and try again.
+  zh-TW: 程式自搜尋後已變更。請重新整理後再試。
+  zh-CN: 程序自搜索后已变更。请刷新后重试。
+  de: Das Programm hat sich seit der Suche geändert. Aktualisieren und erneut versuchen.
+  es: El programa cambió desde la búsqueda. Actualice e inténtelo de nuevo.
+  pt-BR: O programa mudou desde a pesquisa. Atualize e tente de novo.
+  ja: 検索後にプログラムが変わりました。再読み込みして再度お試しください。
+  ru: Программа изменилась после поиска. Обновите и попробуйте снова.
+  fr: Le programme a changé depuis la recherche. Actualisez et réessayez.
+  ko: 검색 후 프로그램이 바뀌었습니다. 새로고침 후 다시 시도하세요.
+  th: โปรแกรมเปลี่ยนไปหลังการค้นหา รีเฟรชแล้วลองอีกครั้ง
+lock.failed:
+  en: The program could not be ended.
+  zh-TW: 無法結束這個程式。
+  zh-CN: 无法结束此程序。
+  de: Das Programm konnte nicht beendet werden.
+  es: No se pudo finalizar el programa.
+  pt-BR: Não foi possível encerrar o programa.
+  ja: プログラムを終了できませんでした。
+  ru: Не удалось завершить программу.
+  fr: Le programme n’a pas pu être terminé.
+  ko: 프로그램을 종료할 수 없었습니다.
+  th: ไม่สามารถสิ้นสุดโปรแกรมได้
+lock.handles_none:
+  en: No handles could be closed.
+  zh-TW: 無法關閉任何控制代碼。
+  zh-CN: 无法关闭任何句柄。
+  de: Keine Handles konnten geschlossen werden.
+  es: No se pudo cerrar ningún identificador.
+  pt-BR: Nenhum handle pôde ser fechado.
+  ja: ハンドルを閉じられませんでした。
+  ru: Не удалось закрыть ни одного дескриптора.
+  fr: Aucun handle n’a pu être fermé.
+  ko: 닫을 수 있는 핸들이 없었습니다.
+  th: ไม่สามารถปิดแฮนเดิลได้
+lock.more_holders:
+  en: …and %{count} more
+  zh-TW: …還有 %{count} 個
+  zh-CN: …还有 %{count} 个
+  de: …und %{count} weitere
+  es: …y %{count} más
+  pt-BR: …e mais %{count}
+  ja: …ほか %{count} 件
+  ru: …и ещё %{count}
+  fr: …et %{count} de plus
+  ko: …외 %{count}개
+  th: …และอีก %{count} รายการ

@@ -15,7 +15,7 @@ use std::cell::RefCell;
 
 /// The entries in their built-in order: a folder's menu, top to bottom (the folder
 /// background's "View" with the "New" it comes after there).
-pub(crate) const DEFAULT: [&str; 24] = [
+pub(crate) const DEFAULT: [&str; 25] = [
     "open",
     "new_tab",
     "new",
@@ -38,6 +38,7 @@ pub(crate) const DEFAULT: [&str; 24] = [
     "copy_path",
     "relative_path",
     "reveal",
+    "lock_check",
     "properties",
     "more_options",
 ];
@@ -241,7 +242,7 @@ mod tests {
             ["properties", "more_options", "open", "new_tab"]
         );
         assert_eq!(order.len(), DEFAULT.len());
-        assert_eq!(order.last(), Some(&"reveal"));
+        assert_eq!(order.last(), Some(&"lock_check"));
         // An entry added in a later version: right after the one before it, wherever that went.
         let mut saved_before: Vec<&str> =
             DEFAULT.iter().copied().filter(|k| *k != "shelf").collect();

@@ -47,6 +47,7 @@ mod debug_open;
 mod details;
 mod dimensions;
 mod dnd;
+mod lock_dialog;
 // The shared drop policy: every place that takes drops asks it (through `dnd.rs`).
 pub(crate) mod drop_policy;
 pub(crate) mod elevate;
@@ -423,6 +424,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
     tag_dialog::bind_keys(cx);
     convert_dialog::bind_keys(cx);
     compress_dialog::bind_keys(cx);
+    lock_dialog::bind_keys(cx);
     conflict_dialog::bind_keys(cx);
     menu::bind_keys(cx);
 }
@@ -633,6 +635,12 @@ pub(crate) enum AppEvent {
         generation: u64,
         data: preview::PreviewData,
     },
+    /// A lock check finished (`lock_dialog.rs`); the generation drops stale results.
+    LockReport(u64, Box<arke_platform::types::LockReport>),
+    /// A holder did not exit after WM_CLOSE; ask whether to force it.
+    LockNeedsForce(u64, Box<arke_platform::types::LockHolder>),
+    /// A lock action failed, as display text.
+    LockNote(u64, String),
     /// A page rendered for the preview pane's page list
     PanePdfPage(preview::RenderedPage),
     /// Characters of every page of the PDF on screen, read in the background for search.
@@ -1328,6 +1336,9 @@ pub(crate) struct Explorer {
     /// Name, format and options for Compress, open until Compress or Cancel
     /// (`compress_dialog.rs`).
     pub(crate) compress_dialog: Option<compress_dialog::CompressDialog>,
+    /// Lock check, open until Close or until the original delete or rename is retried
+    /// (`lock_dialog.rs`).
+    pub(crate) lock_dialog: Option<lock_dialog::LockDialog>,
     /// Chips for the folder on screen, copied from the tag store before the rows paint.
     tag_snap: std::sync::Arc<crate::tags::Snap>,
     tag_folder: String,
@@ -1745,6 +1756,7 @@ impl Explorer {
             tag_dialog: None,
             convert_dialog: None,
             compress_dialog: None,
+            lock_dialog: None,
             tag_snap: std::sync::Arc::new(crate::tags::Snap::default()),
             tag_folder: String::new(),
             tag_here: std::sync::Arc::new(std::collections::HashMap::new()),

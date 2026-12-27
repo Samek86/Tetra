@@ -1785,6 +1785,22 @@ MIT License, Copyright (c) 2026 ViewRS Contributors. The full MIT terms are in
 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) (under fast_image_resize and other
 MIT crates).
 
+## filelocksmith-rs (MIT)
+
+- License: MIT License
+- Copyright © 2024 Caelan Sayler
+- Source: <https://github.com/velopack/filelocksmith-rs>
+
+`crates/platform/src/windows/inuse_scan.rs` adapts the system-handle walk, `DuplicateHandle` plus `NtQueryObject` name lookup, and loaded-module scan. Tetra does not copy the crate; the timeout uses a worker thread rather than `TerminateThread`. Full MIT text: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+
+## wholock-rs (MIT)
+
+- License: MIT License
+- Copyright © 2025 Stein Gu
+- Source: <https://github.com/Hellager/wholock-rs>
+
+`crates/platform/src/windows/inuse_scan.rs` and `inuse_unlock.rs` adapt the handle-scan structure, path matching, `NtQueryObject` timeouts, process identity (PID creation time), and handle close / process end. Tetra does not copy the crate. Full MIT text: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+
 ## fast_image_resize (MIT OR Apache-2.0)
 
 Used unmodified from crates.io (6.2) by arke-core for SIMD convolution downscaling of

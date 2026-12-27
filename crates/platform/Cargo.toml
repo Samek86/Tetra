@@ -127,6 +127,9 @@ features = [
     "Win32_System_Registry",
     # Which programs hold a file that can't be deleted (Restart Manager)
     "Win32_System_RestartManager",
+    # Lock check: system handle table, object names, loaded modules
+    "Wdk_Foundation",
+    "Wdk_System_SystemInformation",
     "Win32_System_RemoteDesktop",
     # Problem reports: the antivirus products Windows Security lists (IWSCProductList)
     "Win32_System_SecurityCenter",

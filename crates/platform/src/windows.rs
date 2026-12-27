@@ -30,6 +30,8 @@ pub mod hotkey;
 pub mod http;
 pub mod icons;
 pub(crate) mod inuse;
+pub(crate) mod inuse_scan;
+pub(crate) mod inuse_unlock;
 pub mod jumplist;
 pub mod long_path;
 pub mod media_info;

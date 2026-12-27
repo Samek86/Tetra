@@ -133,6 +133,92 @@ pub struct Holder {
     pub pid: u32,
 }
 
+/// One process that holds a file or folder, as the lock-check dialog lists it.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct LockHolder {
+    /// Friendly name ("Microsoft Excel"), or the program's file name when Windows has none.
+    pub app: String,
+    /// The program's file name ("EXCEL.EXE").
+    pub exe: String,
+    /// Its process id.
+    pub pid: u32,
+    /// Process creation time as a Windows FILETIME (100 ns since 1601), so a reused PID is
+    /// not treated as the same process.
+    pub created: u64,
+    /// Account that owns the process, when it can be read.
+    pub user: String,
+    /// The file or folder this process has open.
+    pub locked_path: PathBuf,
+    /// This Tetra process (preview, folder watch). Ending it is never offered.
+    pub is_self: bool,
+    /// A system or otherwise protected process: ending it is never offered.
+    pub is_system: bool,
+    /// Handle values this process holds on the locked path, for the advanced close.
+    pub handles: Vec<u64>,
+}
+
+/// What a lock check found for one path.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct LockReport {
+    /// The file or folder that was checked.
+    pub path: PathBuf,
+    /// Processes holding it, one per PID.
+    pub holders: Vec<LockHolder>,
+    /// Whether this process is running as administrator.
+    pub elevated: bool,
+    /// Whether a fuller search as administrator is available on this system.
+    pub admin_available: bool,
+    /// Whether lock check is implemented on this system.
+    pub supported: bool,
+    /// Whether part of the search was cut short, so an empty holder list does not prove
+    /// the path is free.
+    #[serde(default)]
+    pub incomplete: bool,
+}
+
+impl LockReport {
+    /// Nothing found, on a system that can look.
+    #[must_use]
+    pub fn empty(path: PathBuf) -> Self {
+        Self {
+            path,
+            holders: Vec::new(),
+            elevated: false,
+            admin_available: false,
+            supported: true,
+            incomplete: false,
+        }
+    }
+
+    /// Lock check is not available here.
+    #[must_use]
+    pub fn unsupported(path: PathBuf) -> Self {
+        Self {
+            path,
+            holders: Vec::new(),
+            elevated: false,
+            admin_available: false,
+            supported: false,
+            incomplete: false,
+        }
+    }
+}
+
+/// Why ending a process or closing its handles failed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LockActionError {
+    /// Lock check is not available on this system.
+    Unsupported,
+    /// The process is Tetra itself, a system process, or otherwise protected.
+    Protected,
+    /// The PID now belongs to a different process than the one that was listed.
+    Stale,
+    /// The process did not exit after a close request; the caller may ask to force it.
+    StillRunning,
+    /// The process could not be opened or stopped.
+    Failed(String),
+}
+
 /// One item a file operation could not process, and why.
 #[derive(Clone, Debug)]
 pub struct ItemFailure {

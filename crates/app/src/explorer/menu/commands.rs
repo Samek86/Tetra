@@ -317,6 +317,11 @@ impl Explorer {
                     self.open_with_type_app(path, app.id.clone(), Self::owner_from(window));
                 }
             }
+            C::LockCheck => {
+                if let Some((path, _)) = targets.first().cloned() {
+                    self.open_lock_check(path, window, cx);
+                }
+            }
             C::Properties => {
                 let mut targets = targets;
                 // The background menu: the folder shown.

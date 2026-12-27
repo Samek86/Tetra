@@ -102,6 +102,76 @@ impl Drop for Session {
     }
 }
 
+/// Full lock-check report for `path`: Restart Manager first, then a handle and module scan,
+/// merged by PID. Call from a background thread.
+pub(crate) fn lock_check(path: &Path) -> crate::types::LockReport {
+    use crate::lock_check::{self, holder_from_restart};
+    use crate::types::LockReport;
+
+    let elevated = super::elevation::is_elevated();
+    let mut report = LockReport {
+        path: path.to_path_buf(),
+        holders: Vec::new(),
+        elevated,
+        admin_available: true,
+        supported: true,
+        incomplete: false,
+    };
+    if !path.exists() {
+        return report;
+    }
+    let restart = holders(path);
+    let mut primary: Vec<crate::types::LockHolder> = restart
+        .into_iter()
+        .map(|h| {
+            let mut holder = holder_from_restart(h.app, h.pid, path.to_path_buf());
+            fill_holder(&mut holder);
+            holder
+        })
+        .collect();
+    let meta = std::fs::symlink_metadata(path).ok();
+    let (files, dirs) = if meta
+        .as_ref()
+        .is_some_and(|m| m.is_dir() && !m.file_type().is_symlink())
+    {
+        walk(path)
+    } else {
+        (vec![path.to_path_buf()], Vec::new())
+    };
+    // The walk caps mean a huge folder was only partly checked.
+    report.incomplete = files.len() >= MAX_FILES || dirs.len() >= MAX_DIRS;
+    let (extra, scan_incomplete) = super::inuse_scan::scan(path, &files, &dirs);
+    report.incomplete |= scan_incomplete;
+    report.holders = lock_check::merge_holders(std::mem::take(&mut primary), extra);
+    for holder in &mut report.holders {
+        fill_holder(holder);
+        holder.is_system = lock_check::is_protected(holder.pid, &holder.exe, holder.is_self);
+    }
+    report
+}
+
+fn fill_holder(holder: &mut crate::types::LockHolder) {
+    if holder.exe.is_empty()
+        && let Some(exe) = exe_name(holder.pid)
+    {
+        holder.exe = exe;
+    }
+    if holder.app.is_empty() {
+        holder.app = holder.exe.clone();
+    }
+    if holder.created == 0
+        && let Some(created) = super::inuse_scan::creation_time(holder.pid)
+    {
+        holder.created = created;
+    }
+    if holder.user.is_empty()
+        && let Some(user) = super::inuse_scan::process_user(holder.pid)
+    {
+        holder.user = user;
+    }
+    holder.is_self = holder.pid == std::process::id();
+}
+
 /// Programs that have `path` (a file, or a folder and what is inside it) open. Empty when nothing
 /// is found or the lookup itself fails: the caller then says "open in another program".
 pub(crate) fn holders(path: &Path) -> Vec<Holder> {

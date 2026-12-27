@@ -647,6 +647,18 @@ pub(crate) fn run_helper(args: &[String]) -> Option<std::process::ExitCode> {
             picker::run();
             Some(std::process::ExitCode::SUCCESS)
         }
+        Some(arke_platform::lock_check::ELEVATED_ARG) => {
+            let (Some(out), Some(target)) = (args.get(2), args.get(3)) else {
+                return Some(std::process::ExitCode::from(2));
+            };
+            match arke_platform::lock_check::run_elevated_helper(
+                std::path::Path::new(out),
+                std::path::Path::new(target),
+            ) {
+                Ok(()) => Some(std::process::ExitCode::SUCCESS),
+                Err(_) => Some(std::process::ExitCode::from(1)),
+            }
+        }
         _ => None,
     }
 }

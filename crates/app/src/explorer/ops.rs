@@ -4183,6 +4183,9 @@ impl Explorer {
         job: Option<u64>,
         cx: &mut Context<Self>,
     ) {
+        if self.offer_lock_if_in_use(error, op, cx) {
+            return;
+        }
         // Nothing new to show: don't jump to the cursor later, when something else changes.
         self.scroll_to_cursor = None;
         // The toast gives a summary in the user's words; the log keeps one line of what failed

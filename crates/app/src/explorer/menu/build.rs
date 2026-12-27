@@ -1158,12 +1158,15 @@ impl Explorer {
                 true,
             )
         });
+        entries.extend([item(
+            lab("reveal", super::reveal_in_file_manager_label()),
+            None,
+            C::RevealInExplorer,
+        )]);
+        if single {
+            entries.push(item(lab("lock", t!("menu.lock_check")), None, C::LockCheck));
+        }
         entries.extend([
-            item(
-                lab("reveal", super::reveal_in_file_manager_label()),
-                None,
-                C::RevealInExplorer,
-            ),
             item(lab("props", t!("menu.properties")), KEYED, C::Properties),
             MenuEntry::Separator,
             more_options(),
@@ -1539,6 +1542,7 @@ fn pref_key(entry: &MenuEntry) -> Option<&'static str> {
             C::CopyRelativePath => Some("relative_path"),
             C::SearchInFolder => Some("search_folder"),
             C::RevealInExplorer => Some("reveal"),
+            C::LockCheck => Some("lock_check"),
             C::Properties => Some("properties"),
             C::SetBackground => Some("set_background"),
             C::ImportSettings => Some("import_settings"),
@@ -1601,6 +1605,7 @@ const fn local_only(command: &MenuCommand) -> bool {
             | C::RevealInExplorer
             | C::OpenInNewWindow
             | C::Properties
+            | C::LockCheck
             | C::OpenWith(_)
             | C::OpenWithType(_)
             | C::Shell(_)

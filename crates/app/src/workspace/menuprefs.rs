@@ -409,6 +409,13 @@ pub(crate) const MENU_PREFS: &[MenuPref] = &[
         note: None,
     },
     MenuPref {
+        key: "lock_check",
+        switch_id: Some("menu-pref-lock_check"),
+        icon: Icon::Lock,
+        label: &["menu.lock_check"],
+        note: None,
+    },
+    MenuPref {
         key: "properties",
         switch_id: Some("menu-pref-properties"),
         icon: Icon::Info,
@@ -1074,6 +1081,7 @@ fn preview_rows(s: &Settings) -> Vec<Option<PreviewRow>> {
         row("copy_path", Icon::CopyPath, "menu.copy_path"),
         row("relative_path", Icon::CopyPath, "menu.copy_relative_path"),
         row("reveal", Icon::Explorer, REVEAL),
+        row("lock_check", Icon::Lock, "menu.lock_check"),
         row("properties", Icon::Info, "menu.properties"),
         None,
         Some(PreviewRow {
