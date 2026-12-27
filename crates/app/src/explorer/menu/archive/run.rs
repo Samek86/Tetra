@@ -351,7 +351,20 @@ impl CompressRun {
                     .map(|name| self.parent.join(&**name))
                     .collect();
             }
-            Placed::Stopped | Placed::Refused => summary.volumes.clear(),
+            Placed::Stopped => {
+                // Volumes that already landed in `parent` are orphans without the
+                // rest of the set (their names were checked free before the move,
+                // so what is there now is this job's): take them back, as the
+                // cancelled message says the made files were deleted. `Refused`
+                // moved nothing, so nothing there is this job's to take.
+                for volume in &summary.volumes {
+                    if let Some(name) = volume.file_name() {
+                        let _ = std::fs::remove_file(self.parent.join(name));
+                    }
+                }
+                summary.volumes.clear();
+            }
+            Placed::Refused => summary.volumes.clear(),
             _ => {}
         }
         Ok((summary, placed))

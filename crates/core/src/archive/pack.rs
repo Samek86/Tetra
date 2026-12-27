@@ -85,20 +85,32 @@ pub(super) fn partial_file(dest: &Path) -> Result<(PathBuf, File), ArchiveError>
 /// appeared while the archive was being written is never replaced (rename would overwrite it).
 /// The partial name is removed either way.
 pub(super) fn publish(partial: &Path, dest: &Path) -> Result<(), ArchiveError> {
-    let result = fs::hard_link(partial, dest);
-    let _ = fs::remove_file(partial);
-    match result {
-        Ok(()) => Ok(()),
-        Err(source) => Err(if source.kind() == io::ErrorKind::AlreadyExists {
-            ArchiveError::Exists {
+    match fs::hard_link(partial, dest) {
+        Ok(()) => {
+            let _ = fs::remove_file(partial);
+            Ok(())
+        }
+        Err(source) if source.kind() == io::ErrorKind::AlreadyExists => {
+            let _ = fs::remove_file(partial);
+            Err(ArchiveError::Exists {
                 path: dest.to_path_buf(),
+            })
+        }
+        Err(_) => {
+            // FAT32/exFAT and some network drives have no hard links. Fall back to a
+            // rename, but only while the destination is still absent, and keep the
+            // finished partial if even that fails instead of deleting the archive.
+            if dest.exists() {
+                let _ = fs::remove_file(partial);
+                return Err(ArchiveError::Exists {
+                    path: dest.to_path_buf(),
+                });
             }
-        } else {
-            ArchiveError::Create {
+            fs::rename(partial, dest).map_err(|source| ArchiveError::Create {
                 path: dest.to_path_buf(),
                 source,
-            }
-        }),
+            })
+        }
     }
 }
 
@@ -250,7 +262,16 @@ fn publish_volumes(
             }
             return Ok(false);
         }
-        if let Err(source) = fs::hard_link(temp, volume) {
+        // Hard link where the filesystem has them; rename fallback for FAT32/exFAT
+        // and network drives, only while the volume name is still absent.
+        let linked_result = fs::hard_link(temp, volume).or_else(|source| {
+            if source.kind() == io::ErrorKind::AlreadyExists || volume.exists() {
+                Err(source)
+            } else {
+                fs::rename(temp, volume)
+            }
+        });
+        if let Err(source) = linked_result {
             for volume in &linked {
                 let _ = fs::remove_file(volume);
             }
@@ -342,6 +363,22 @@ pub fn pack(
             cancelled: true,
             ..CompressSummary::default()
         });
+    }
+    if entries.is_empty() {
+        return Err(ArchiveError::PackNothing);
+    }
+    {
+        // Duplicate names (case-insensitively, as Windows sees them) would lose one
+        // of the files on extraction, or fail halfway in a zip. Refuse up front.
+        let mut seen = std::collections::HashSet::new();
+        for entry in &entries {
+            let name = match entry {
+                Entry::Dir { name, .. } | Entry::File { name, .. } => name,
+            };
+            if !seen.insert(name.trim_end_matches('/').to_lowercase()) {
+                return Err(ArchiveError::PackDuplicate { name: name.clone() });
+            }
+        }
     }
     if dest.exists() {
         return Err(ArchiveError::Exists {
@@ -529,7 +566,11 @@ fn sevenz_methods(
 ) -> Vec<EncoderConfiguration> {
     let mut methods = Vec::new();
     if let Some(password) = password {
-        methods.push(AesEncoderOptions::new(Password::from(password)).into());
+        // 7-Zip's own default key stretching (2^19 SHA-256 rounds); the crate's
+        // default of 2^8 makes offline password guessing 2048x faster.
+        let mut aes = AesEncoderOptions::new(Password::from(password));
+        aes.num_cycles_power = 19;
+        methods.push(aes.into());
     }
     if level == CompressionLevel::Store {
         methods.push(EncoderMethod::COPY.into());
@@ -805,25 +846,40 @@ fn write_7z(
 
 // ───────────────────────── tar family ─────────────────────────
 
-/// Exactly `size` bytes from a file that may have grown or shrunk since it was listed: grown
-/// is cut, shrunk is padded with zeroes, so the tar header's size is always the truth.
+/// Exactly `size` bytes from a file. If the file shrinks or grows while it is read,
+/// that is an error, not zeroes padded or a tail cut off: a backup must not silently
+/// hold content that never existed, and the integrity test cannot tell the difference.
 struct ExactReader<'a> {
     inner: MeterReader<'a>,
     remaining: u64,
+    checked_end: bool,
 }
 
 impl Read for ExactReader<'_> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        if self.remaining == 0 || buf.is_empty() {
+        if buf.is_empty() {
+            return Ok(0);
+        }
+        if self.remaining == 0 {
+            if !self.checked_end {
+                self.checked_end = true;
+                let mut extra = [0_u8; 1];
+                if self.inner.read(&mut extra)? > 0 {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "the file grew while it was compressed",
+                    ));
+                }
+            }
             return Ok(0);
         }
         let want = usize::try_from(self.remaining.min(buf.len() as u64)).unwrap_or(buf.len());
         let n = self.inner.read(&mut buf[..want])?;
         if n == 0 {
-            // The file shrank: the rest of its stated size is zeroes.
-            buf[..want].fill(0);
-            self.remaining -= want as u64;
-            return Ok(want);
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "the file shrank while it was compressed",
+            ));
         }
         self.remaining -= n as u64;
         Ok(n)
@@ -900,6 +956,7 @@ fn write_tar(
                         counted: AtomicBool::new(true),
                     },
                     remaining: size,
+                    checked_end: false,
                 };
                 builder
                     .append_data(&mut header, name.as_str(), reader)

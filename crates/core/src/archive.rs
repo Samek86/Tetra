@@ -411,6 +411,17 @@ pub enum ArchiveError {
         /// Format label (`tar.gz`, `gz`...).
         format: &'static str,
     },
+    /// Nothing could be packed: every source was missing, a link, or unreadable.
+    /// Making an empty archive would look like a backup of the files.
+    #[error("{}", t!("archive.pack_nothing"))]
+    PackNothing,
+    /// Two entries would have the same name in the archive (case-insensitively, as
+    /// Windows sees them); extracting would keep only one of them.
+    #[error("{}", t!("archive.pack_duplicate", name = .name))]
+    PackDuplicate {
+        /// The duplicated entry name.
+        name: String,
+    },
     /// The file is not a valid 7z archive.
     #[error("{}", t!("archive.not_format", format = "7z", error = sevenz_detail(.source)))]
     NotSevenZip {
@@ -1553,13 +1564,17 @@ fn collect(
             let child_name = format!("{name}/{}", child.file_name().to_string_lossy());
             collect(&child.path(), &child_name, out, skipped, cancel);
         }
-    } else {
+    } else if meta.is_file() {
         out.push(Entry::File {
             path: path.to_path_buf(),
             name: name.to_owned(),
             size: meta.len(),
             modified: meta.modified().ok(),
         });
+    } else {
+        // A FIFO, device or socket: opening it could block forever, and it has no
+        // content to archive. Skipped and named, like a link.
+        skipped.push(path.to_path_buf());
     }
 }
 
@@ -2452,7 +2467,9 @@ impl<'a> Places<'a> {
         for name in rel {
             at.push(name);
             match fs::symlink_metadata(&at) {
-                Ok(meta) if meta.is_symlink() => return false,
+                // A junction is a reparse point but not a symlink on Windows; either
+                // can point out of the destination.
+                Ok(meta) if meta.is_symlink() || is_reparse_point(&meta) => return false,
                 Ok(_) => {}
                 Err(err)
                     if matches!(

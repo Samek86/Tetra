@@ -259,12 +259,14 @@ impl<R: Read> Read for ZstdReader<R> {
 /// that runs to the end of the file, as the format itself has it.
 struct Lz4Reader<R: Read> {
     decoder: lz4_flex::frame::FrameDecoder<BufReader<R>>,
+    started: bool,
 }
 
 impl<R: Read> Lz4Reader<R> {
     fn new(reader: R) -> Self {
         Self {
             decoder: lz4_flex::frame::FrameDecoder::new(BufReader::new(reader)),
+            started: false,
         }
     }
 }
@@ -300,6 +302,17 @@ fn skip_exact(reader: &mut impl Read, mut n: u64) -> io::Result<()> {
 
 impl<R: Read> Read for Lz4Reader<R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if !self.started {
+            self.started = true;
+            // A zero-byte file is a truncated archive, not an empty one: the decoder
+            // alone would report a clean end for it.
+            if self.decoder.get_mut().fill_buf()?.is_empty() {
+                return Err(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    "lz4 stream is empty",
+                ));
+            }
+        }
         loop {
             match self.decoder.read(buf) {
                 Ok(0) if buf.is_empty() => return Ok(0),
@@ -476,7 +489,9 @@ pub(super) enum TarWriter {
     Bzip2(bzip2::write::BzEncoder<BufWriter<File>>),
     Zstd(ZstdWriter),
     Lz4(lz4_flex::frame::FrameEncoder<BufWriter<File>>),
-    Brotli(Box<brotli::CompressorWriter<BufWriter<File>>>),
+    // Captured: brotli's into_inner swallows the final flush's error (a full disk
+    // would publish a truncated archive as success), so the error is kept aside.
+    Brotli(Box<brotli::CompressorWriter<Captured<BufWriter<File>>>>),
 }
 
 /// xz's options at `level`; `block_size` is what the multi-threaded writer splits the stream
@@ -573,7 +588,13 @@ pub(super) fn tar_writer(
             };
             // lgwin 22 is the largest window every brotli decoder takes.
             TarWriter::Brotli(Box::new(brotli::CompressorWriter::new(
-                out, 8192, quality, 22,
+                Captured {
+                    inner: out,
+                    error: None,
+                },
+                8192,
+                quality,
+                22,
             )))
         }
     })
@@ -592,7 +613,13 @@ impl TarWriter {
             Self::Lz4(encoder) => encoder
                 .finish()
                 .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?,
-            Self::Brotli(encoder) => encoder.into_inner(),
+            Self::Brotli(encoder) => {
+                let captured = encoder.into_inner();
+                if let Some(error) = captured.error {
+                    return Err(error);
+                }
+                captured.inner
+            }
         };
         out.flush()
     }

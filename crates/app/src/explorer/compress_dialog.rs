@@ -357,6 +357,9 @@ enum Bad {
     Name(String),
     /// The password and its confirmation differ.
     PasswordMismatch,
+    /// File-name encryption was asked for without a password: silently making a
+    /// plaintext archive would betray the switch the user turned on.
+    EncryptNeedsPassword,
 }
 
 impl Bad {
@@ -364,6 +367,7 @@ impl Bad {
         match self {
             Self::Name(message) => message.clone(),
             Self::PasswordMismatch => t!("compress.password_mismatch").into_owned(),
+            Self::EncryptNeedsPassword => t!("compress.encrypt_needs_password").into_owned(),
         }
     }
 }
@@ -523,19 +527,31 @@ impl Explorer {
             .supports_split()
             .then_some(dialog.split.bytes())
             .flatten();
-        // A split archive's volumes carry ".001" after the full name; that name has
-        // to be a file name too, or the job fails only after compressing.
+        // The longest name the job will make: a split volume's ".001", and the
+        // ".partial" the archive is written under first. That name has to be a file
+        // name too, or the job fails only after compressing.
         let longest = if split_size_bytes.is_some() {
-            format!("{full}.001")
+            format!("{full}.001.partial")
         } else {
-            full
+            format!("{full}.partial")
         };
-        let bad = if let Err(e) = arke_core::path::validate_file_name(&longest) {
+        let bad = if stem.is_empty() {
+            Some(Bad::Name(
+                arke_core::path::validate_file_name("")
+                    .err()
+                    .map_or_else(String::new, |e| e.to_string()),
+            ))
+        } else if let Err(e) = arke_core::path::validate_file_name(&longest) {
             Some(Bad::Name(e.to_string()))
         } else if dialog.format.supports_password()
             && dialog.password.read(cx).text() != dialog.password_confirm.read(cx).text()
         {
             Some(Bad::PasswordMismatch)
+        } else if dialog.encrypt_file_names
+            && dialog.format.supports_encrypt_names()
+            && dialog.password.read(cx).text().is_empty()
+        {
+            Some(Bad::EncryptNeedsPassword)
         } else {
             None
         };
@@ -556,6 +572,7 @@ impl Explorer {
             let focus = match bad {
                 Bad::Name(_) => dialog.name.focus_handle(cx),
                 Bad::PasswordMismatch => dialog.password_confirm.focus_handle(cx),
+                Bad::EncryptNeedsPassword => dialog.password.focus_handle(cx),
             };
             if let Some(dialog) = self.compress_dialog.as_mut() {
                 dialog.error = Some(bad);
@@ -912,6 +929,14 @@ fn compress_format_row(dialog: &CompressDialog, cx: &mut Context<Explorer>) -> i
 /// "Advanced settings ›", muted, the chevron turning down while they are shown.
 fn compress_details_link(dialog: &CompressDialog, cx: &mut Context<Explorer>) -> impl IntoElement {
     let open = dialog.details;
+    // Options set in the advanced settings stay in force while it is collapsed; a
+    // dot says so, so a password or split set earlier is never a surprise.
+    let active = !dialog.format.is_basic()
+        || dialog.level != CompressLevel::default()
+        || dialog.encrypt_file_names
+        || dialog.test_after
+        || dialog.split.bytes().is_some()
+        || !dialog.password.read(cx).text().is_empty();
     div()
         .flex()
         .items_center()
@@ -939,6 +964,17 @@ fn compress_details_link(dialog: &CompressDialog, cx: &mut Context<Explorer>) ->
                     )))
                 }),
         )
+        .when(active && !open, |row| {
+            row.child(
+                div()
+                    .id("compress-details-active")
+                    .debug_selector(|| "compress-details-active".to_owned())
+                    .size(theme::scaled_px(6.))
+                    .rounded_full()
+                    .flex_none()
+                    .bg(theme::signal()),
+            )
+        })
 }
 
 /// The advanced settings: the other formats, the level, and the options the format takes.
@@ -999,7 +1035,11 @@ fn compress_level_row(dialog: &CompressDialog, cx: &mut Context<Explorer>) -> im
                     // Enter on a choice presses it, not Compress.
                     .key_context(crate::components::dialog::BUTTONS_CONTEXT)
                     .children(CompressLevel::ALL.into_iter().map(|level| {
-                        level_segment(level, dialog.level == level, !applies, cx)
+                        // bzip2 has no stored mode: its "Store" would still compress.
+                        let disabled = !applies
+                            || (dialog.format == CompressFormat::TarBz2
+                                && level == CompressLevel::Store);
+                        level_segment(level, dialog.level == level, disabled, cx)
                     })),
         )
 }
@@ -1091,6 +1131,9 @@ fn compress_split_row(dialog: &CompressDialog, cx: &mut Context<Explorer>) -> im
         .items_center()
         .justify_between()
         .gap(theme::s_12())
+        .when(crate::a11y::active(), |row| {
+            row.child(crate::a11y::label_scope(name.clone().into()))
+        })
         .child(div().flex_1().min_w_0().child(name.clone()))
         .child(
             div().flex_none().child(
@@ -1107,7 +1150,7 @@ fn compress_split_row(dialog: &CompressDialog, cx: &mut Context<Explorer>) -> im
             ),
         )
         .when(crate::a11y::active(), |row| {
-            row.child(crate::a11y::label_scope(name.into()))
+            row.child(crate::a11y::end_label_scope())
         })
 }
 
@@ -1254,11 +1297,11 @@ fn level_segment(
         .text_size(theme::fs_13())
         .whitespace_nowrap()
         .a11y(gpui::Role::RadioButton, text.clone())
-        .aria_toggled(crate::a11y::toggled(on))
+        .aria_toggled(crate::a11y::toggled(on && !disabled))
         .a11y_disabled(disabled)
-        .key_stop()
+        .when(!disabled, |el| el.key_stop())
         .child(div().truncate().child(text));
-    let el = crate::components::segment(el, on, theme::text_subtle());
+    let el = crate::components::segment(el, on && !disabled, theme::text_subtle());
     if disabled {
         return el.text_color(theme::text_disabled()).into_any_element();
     }

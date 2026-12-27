@@ -759,3 +759,97 @@ fn a_large_brotli_stream_round_trips() {
     unpack_single(&dest, &out, SingleKind::Brotli, &opts(&cancel, &|_| {})).unwrap();
     assert_eq!(fs::read(&out).unwrap(), data);
 }
+
+#[test]
+fn duplicate_and_empty_sources_are_refused() {
+    let sb = Sandbox::new("pack-duplicate-empty");
+    let cancel = AtomicBool::new(false);
+    // Nothing to pack: no empty archive that looks like a backup.
+    let dest = sb.0.join("none.zip");
+    assert!(matches!(
+        pack(&[], &dest, ArchiveKind::Zip, &pack_opts(&cancel)),
+        Err(ArchiveError::PackNothing)
+    ));
+    assert!(!dest.exists());
+    let missing = sb.0.join("gone.txt");
+    assert!(matches!(
+        pack(
+            &[missing],
+            &dest,
+            ArchiveKind::SevenZip,
+            &pack_opts(&cancel)
+        ),
+        Err(ArchiveError::PackNothing)
+    ));
+    // The same name from two folders, and names differing only in case: extraction
+    // would keep one, so packing refuses before writing anything.
+    for (a, b) in [("same.txt", "same.txt"), ("Same.txt", "same.txt")] {
+        let one = sb.0.join("one");
+        let two = sb.0.join("two");
+        fs::create_dir_all(&one).unwrap();
+        fs::create_dir_all(&two).unwrap();
+        fs::write(one.join(a), b"one").unwrap();
+        fs::write(two.join(b), b"two").unwrap();
+        for kind in [ArchiveKind::Zip, ArchiveKind::SevenZip, ArchiveKind::TarGz] {
+            let dest = sb.0.join("dup.out");
+            let result = pack(
+                &[one.join(a), two.join(b)],
+                &dest,
+                kind,
+                &pack_opts(&cancel),
+            );
+            assert!(
+                matches!(result, Err(ArchiveError::PackDuplicate { .. })),
+                "{kind:?}: {result:?}"
+            );
+            assert!(!dest.exists());
+        }
+        fs::remove_dir_all(&one).unwrap();
+        fs::remove_dir_all(&two).unwrap();
+    }
+}
+
+#[test]
+fn a_tar_file_that_shrinks_while_packing_fails() {
+    // The progress callback shrinks the source mid-read: the tar must fail rather
+    // than pad the missing tail with zeroes and pass its own integrity test.
+    let sb = Sandbox::new("pack-tar-shrink");
+    let source = sb.0.join("big.bin");
+    fs::write(&source, vec![7_u8; 2_000_000]).unwrap();
+    let cancel = AtomicBool::new(false);
+    let shrunk = std::cell::Cell::new(false);
+    let progress = |_: ExtractProgress| {
+        if !shrunk.replace(true) {
+            let _ = fs::write(&source, vec![7_u8; 1000]);
+        }
+    };
+    let mut opts = pack_opts(&cancel);
+    opts.progress = &progress;
+    opts.verify = true;
+    let dest = sb.0.join("big.tar.gz");
+    assert!(pack(&[source], &dest, ArchiveKind::TarGz, &opts).is_err());
+    assert!(!dest.exists());
+}
+
+#[test]
+fn an_empty_lz4_is_damaged_not_empty() {
+    let sb = Sandbox::new("pack-lz4-empty");
+    let empty = sb.0.join("x.tar.lz4");
+    fs::write(&empty, b"").unwrap();
+    let cancel = AtomicBool::new(false);
+    assert!(
+        verify(
+            &empty,
+            ArchiveKind::TarLz4,
+            &VerifyOptions {
+                cancel: &cancel,
+                progress: &|_| {},
+                decode_legacy: &|raw| String::from_utf8_lossy(raw).into_owned(),
+                local_time: &fixed_local_time,
+                password: None,
+                workers: 1,
+            },
+        )
+        .is_err()
+    );
+}

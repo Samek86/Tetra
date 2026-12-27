@@ -2512,6 +2512,18 @@ compress.password_mismatch:
   fr: Les mots de passe ne correspondent pas.
   ko: 암호가 일치하지 않습니다.
   th: รหัสผ่านไม่ตรงกัน
+compress.encrypt_needs_password:
+  en: A password is needed to encrypt file names.
+  zh-TW: 加密檔案名稱需要密碼。
+  zh-CN: 加密文件名需要密码。
+  de: Zum Verschlüsseln der Dateinamen ist ein Kennwort nötig.
+  es: Se necesita una contraseña para cifrar los nombres de archivo.
+  pt-BR: É preciso uma senha para criptografar os nomes dos arquivos.
+  ja: ファイル名を暗号化するにはパスワードが必要です。
+  ru: Чтобы шифровать имена файлов, нужен пароль.
+  fr: Un mot de passe est nécessaire pour chiffrer les noms de fichiers.
+  ko: 파일 이름을 암호화하려면 암호가 필요합니다.
+  th: ต้องมีรหัสผ่านเพื่อเข้ารหัสชื่อไฟล์
 compress.split:
   en: Split into volumes
   zh-TW: 分割成多個檔案
