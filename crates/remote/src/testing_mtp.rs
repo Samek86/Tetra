@@ -398,10 +398,10 @@ impl Portable for FakeDevices {
         device: &str,
         path: &str,
         reader: &mut dyn Read,
-        len: u64,
+        file: crate::mtp::NewFile,
         sink: &dyn TransferSink,
     ) -> Result<u64, WriteFailure> {
-        let _ = len;
+        let _ = file;
         let Some((folder, name)) = parent_and_name(path) else {
             return Err(WriteFailure::before(RemoteError::ReadOnly));
         };

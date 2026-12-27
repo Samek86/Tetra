@@ -184,6 +184,15 @@ impl WriteFailure {
     }
 }
 
+/// A file about to be written to a device ([`Portable::write`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NewFile {
+    /// Its size in bytes.
+    pub len: u64,
+    /// When the original last changed, which the copy keeps; `None`: it is dated now.
+    pub modified: Option<SystemTime>,
+}
+
 /// What Tetra needs from the devices: the WPD backend, or a fake one in tests.
 ///
 /// The changes come with defaults that refuse ([`RemoteError::ReadOnly`]), for devices reached in
@@ -225,7 +234,7 @@ pub trait Portable: Send + Sync {
         Err(RemoteError::ReadOnly)
     }
 
-    /// Writes the `len` bytes of `reader` as the new file `path`, reporting to `sink`; returns
+    /// Writes the `file.len` bytes of `reader` as the new file `path`, reporting to `sink`; returns
     /// the size the device has for it afterwards. [`RemoteError::Exists`] when the name is taken,
     /// before anything is written. A failure after the file was begun may leave part of it on
     /// the device ([`WriteFailure::begun`]): the caller removes it.
@@ -234,10 +243,10 @@ pub trait Portable: Send + Sync {
         device: &str,
         path: &str,
         reader: &mut dyn Read,
-        len: u64,
+        file: NewFile,
         sink: &dyn TransferSink,
     ) -> Result<u64, WriteFailure> {
-        let _ = (device, path, reader, len, sink);
+        let _ = (device, path, reader, file, sink);
         Err(WriteFailure::before(RemoteError::ReadOnly))
     }
 

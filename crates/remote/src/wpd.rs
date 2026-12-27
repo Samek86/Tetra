@@ -287,9 +287,10 @@ impl Portable for Wpd {
         device: &str,
         path: &str,
         reader: &mut dyn Read,
-        len: u64,
+        file: crate::mtp::NewFile,
         sink: &dyn TransferSink,
     ) -> Result<u64, WriteFailure> {
+        let len = file.len;
         // This thread reads the file and hands it over in chunks; the WPD thread writes them.
         // Dropping `pieces` before `Piece::End` (cancel, a local read failing) has the WPD thread
         // abandon the file.
@@ -297,7 +298,7 @@ impl Portable for Wpd {
         let (said, heard) = flume::bounded::<change::Said>(2);
         let (device, path) = (device.to_owned(), path.to_owned());
         let sent = self.enqueue(move |state| {
-            let written = state.on(&device, |open| Ok(open.write(&path, len, &said, &taken)));
+            let written = state.on(&device, |open| Ok(open.write(&path, file, &said, &taken)));
             // Not opened: nothing was begun.
             let ended = written.unwrap_or_else(|err| Err(WriteFailure::before(err)));
             if matches!(&ended, Err(failed) if matches!(failed.error, RemoteError::DeviceGone)) {
