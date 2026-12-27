@@ -138,6 +138,8 @@ fn ui_text_comes_from_locales() {
         "core/winfs/by_handle.rs", // listing errors, as in winfs.rs
         "core/archive.rs",
         "core/archive/bsdtar.rs",
+        "core/archive/codecs.rs", // stream diagnostics, only logged; the app re-words them
+        "core/archive/pack.rs",   // as in codecs.rs
         "core/archive/libarchive.rs",
         "core/archive/records.rs", // the zip format's own magic bytes
         "formats/raw.rs",
