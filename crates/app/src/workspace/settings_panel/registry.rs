@@ -312,7 +312,8 @@ pub(super) static GROUPS: &[GroupDef] = &[
     ),
     GroupDef::boxed(GroupId::Menu, PageId::ContextMenu, None),
     GroupDef::bare(GroupId::OpenWith, PageId::ContextMenu),
-    GroupDef::bare(GroupId::OpenFilesList, PageId::OpenFiles),
+    GroupDef::boxed(GroupId::OpenFilesList, PageId::OpenFiles, None)
+        .note("settings.open_files_note"),
     GroupDef::bare(GroupId::Keys, PageId::Shortcuts),
     GroupDef::bare(GroupId::IntegrationNote, PageId::Integration),
     GroupDef::boxed(
@@ -1294,22 +1295,37 @@ pub(super) static ROWS: &[Row] = &[
     .holds(Holds::UserData),
     Row::new(
         (P::OpenFiles, G::OpenFilesList, 10),
-        "open-files",
-        "settings.page_open_files",
-        open_files::draw,
+        "open-pdf",
+        "settings.open_files_pdf",
+        open_files::pdf,
+    )
+    .words(&["pdf", "viewer", "double click", "default app"])
+    .holds(plain!(open_pdf, |s| open_files::label(&s.open_pdf))),
+    Row::new(
+        (P::OpenFiles, G::OpenFilesList, 20),
+        "open-markdown",
+        "settings.open_files_markdown",
+        open_files::markdown,
+    )
+    .words(&["markdown", "md", "viewer", "double click", "default app"])
+    .holds(plain!(open_markdown, |s| open_files::label(
+        &s.open_markdown
+    ))),
+    Row::new(
+        (P::OpenFiles, G::OpenFilesList, 30),
+        "open-image",
+        "settings.open_files_images",
+        open_files::image,
     )
     .words(&[
-        "pdf",
-        "markdown",
         "image",
+        "photo",
+        "raw",
         "viewer",
         "double click",
-        "extension",
         "default app",
     ])
-    .holds(plain!(open_choices, |s| {
-        Cow::Owned(format!("{}", s.open_choices.len()))
-    })),
+    .holds(plain!(open_image, |s| open_files::label(&s.open_image))),
     Row::new(
         (P::Shortcuts, G::Keys, 10),
         "shortcuts",

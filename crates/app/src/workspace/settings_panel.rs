@@ -275,8 +275,8 @@ pub(crate) struct SettingsPanel {
 pub(super) enum Browse {
     BackgroundImage,
     OpenWithProgram,
-    /// A program for one extension on the Open files page.
-    OpenProgram(&'static str),
+    /// A program for one kind on the Open files page.
+    OpenProgram(crate::open_choices::OpenKind),
     ImportSettings,
 }
 
@@ -583,12 +583,8 @@ impl Workspace {
                     s.open_with_extra.push(path);
                 }
             }),
-            Browse::OpenProgram(ext) => set(cx, |s| {
-                crate::open_choices::store(
-                    &mut s.open_choices,
-                    ext,
-                    crate::open_choices::OpenChoice::Program(path),
-                );
+            Browse::OpenProgram(kind) => set(cx, |s| {
+                s.set_open_choice(kind, crate::open_choices::OpenChoice::Program(path));
             }),
             // Imported even if the page closed meanwhile; only its note then goes nowhere.
             Browse::ImportSettings => backup::import_settings(path, self.settings_view(), cx),

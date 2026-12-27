@@ -151,7 +151,7 @@ pub(crate) enum PreviewEvent {
     OpenMarkdownViewer { path: PathBuf, close_look: bool },
     /// Open an image in Tetra's own viewer window. Quick Look closes first when `close_look`.
     OpenImageViewer { path: PathBuf, close_look: bool },
-    /// Open with the Windows default app whatever the per-extension choice says: the labeled
+    /// Open with the Windows default app whatever the per-kind choice says: the labeled
     /// pair's second button. Quick Look closes first when `close_look`.
     OpenDefaultApp { path: PathBuf, close_look: bool },
     /// Ask for the password of the archive this file is in.

@@ -1,17 +1,18 @@
-//! Settings › Open files: per extension, what a double-click in Tetra opens it with —
-//! Tetra's viewer, the Windows default app, or a named program (`open_choices.rs`).
-//! Tetra-internal only; Windows default programs are not changed.
+//! Settings › Open files: by kind — PDF, Markdown, images — what a double-click in Tetra
+//! opens it with: Tetra's viewer, the Windows default app, or a named program
+//! (`open_choices.rs`). One registry row per kind, so a changed kind's accent bar and
+//! reset sit on its own row. Tetra-internal only; Windows default programs are not
+//! changed.
 
 use std::borrow::Cow;
 
-use gpui::{AnyElement, ClickEvent, Context, div, prelude::*};
+use gpui::{AnyElement, ClickEvent, Context};
 use rust_i18n::t;
 
-use super::rows::{card, choice_with, group_with, set, text_button, two_controls};
+use super::rows::{card, choice_with, set, text_button, two_controls};
 use super::{Browse, Page, SettingsEvent, SettingsPanel};
 use crate::assets::Icon;
-use crate::open_choices::{GROUPS, OpenChoice, OpenPick, store};
-use crate::theme;
+use crate::open_choices::{OpenChoice, OpenKind, OpenPick};
 
 fn options() -> [(OpenPick, Cow<'static, str>); 3] {
     [
@@ -21,56 +22,61 @@ fn options() -> [(OpenPick, Cow<'static, str>); 3] {
     ]
 }
 
-fn group_title(name: &str) -> Cow<'static, str> {
-    match name {
-        "documents" => t!("settings.open_files_documents"),
-        "raw" => t!("settings.open_files_raw"),
-        _ => t!("settings.open_files_images"),
+/// A choice in words, for the row's reset menu.
+pub(super) fn label(choice: &OpenChoice) -> Cow<'static, str> {
+    match choice {
+        OpenChoice::Windows => t!("settings.open_choice_windows"),
+        OpenChoice::Tetra => t!("settings.open_choice_tetra"),
+        OpenChoice::Program(path) => Cow::Owned(path.display().to_string()),
     }
 }
 
-fn group_icon(name: &str) -> Icon {
-    match name {
-        "documents" => Icon::Preview,
-        "raw" => Icon::Camera,
-        _ => Icon::Image,
-    }
+pub(super) fn pdf(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
+    kind_row(p, cx, OpenKind::Pdf)
 }
 
-/// The whole page: a note, then one group per kind with a row per extension.
-pub(super) fn draw(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
-    let mut sections = vec![
-        div()
-            .px(theme::s_4())
-            .pt(theme::s_8())
-            .text_size(theme::fs_12())
-            .text_color(theme::text_subtle())
-            .child(t!("settings.open_files_note").into_owned())
-            .into_any_element(),
-    ];
-    for (name, exts) in GROUPS {
-        let rows = exts
-            .iter()
-            .map(|(ext, id)| extension_row(p, cx, name, ext, id))
-            .collect();
-        sections.push(group_with(Some(group_title(name)), None, rows));
-    }
-    div()
-        .flex()
-        .flex_col()
-        .gap(theme::s_8())
-        .children(sections)
-        .into_any_element()
+pub(super) fn markdown(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
+    kind_row(p, cx, OpenKind::Markdown)
 }
 
-fn extension_row(
-    p: &Page<'_>,
-    cx: &mut Context<SettingsPanel>,
-    group: &'static str,
-    ext: &'static str,
-    id: &'static str,
-) -> AnyElement {
-    let current = p.s.open_choices.get(ext).cloned().unwrap_or_default();
+pub(super) fn image(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
+    kind_row(p, cx, OpenKind::Image)
+}
+
+fn kind_row(p: &Page<'_>, cx: &mut Context<SettingsPanel>, kind: OpenKind) -> AnyElement {
+    let (icon, title, desc, id, browse_id) = match kind {
+        OpenKind::Pdf => (
+            Icon::Preview,
+            t!("settings.open_files_pdf"),
+            Cow::Borrowed(".pdf"),
+            "open-choice-pdf",
+            "open-choice-browse-pdf",
+        ),
+        OpenKind::Markdown => (
+            Icon::Preview,
+            t!("settings.open_files_markdown"),
+            Cow::Borrowed(".md, .markdown"),
+            "open-choice-markdown",
+            "open-choice-browse-markdown",
+        ),
+        OpenKind::Image => (
+            Icon::Image,
+            t!("settings.open_files_images"),
+            // The formats in words, camera raw named in the UI language.
+            Cow::Owned(format!(
+                "PNG, JPEG, GIF, WebP, SVG, HEIC, AVIF, JPEG XL, PSD, {}…",
+                t!("settings.open_files_raw")
+            )),
+            "open-choice-image",
+            "open-choice-browse-image",
+        ),
+    };
+    let current = match kind {
+        OpenKind::Pdf => &p.s.open_pdf,
+        OpenKind::Markdown => &p.s.open_markdown,
+        OpenKind::Image => &p.s.open_image,
+    }
+    .clone();
     let program = match &current {
         OpenChoice::Program(path) => Some(path.clone()),
         _ => None,
@@ -82,23 +88,19 @@ fn extension_row(
         &options(),
         current.pick(),
         move |pick, cx| match pick {
-            OpenPick::Windows => set(cx, |st| {
-                store(&mut st.open_choices, ext, OpenChoice::Windows);
-            }),
-            OpenPick::Tetra => set(cx, |st| {
-                store(&mut st.open_choices, ext, OpenChoice::Tetra);
-            }),
+            OpenPick::Windows => set(cx, |st| st.set_open_choice(kind, OpenChoice::Windows)),
+            OpenPick::Tetra => set(cx, |st| st.set_open_choice(kind, OpenChoice::Tetra)),
             OpenPick::Program => match &existing {
                 Some(path) => {
                     let path = path.clone();
                     set(cx, |st| {
-                        store(&mut st.open_choices, ext, OpenChoice::Program(path));
+                        st.set_open_choice(kind, OpenChoice::Program(path));
                     });
                 }
                 // No program named yet: picking one is the choice.
                 None => {
                     let _ = view.update(cx, |_, cx| {
-                        cx.emit(SettingsEvent::Browse(Browse::OpenProgram(ext)));
+                        cx.emit(SettingsEvent::Browse(Browse::OpenProgram(kind)));
                     });
                 }
             },
@@ -109,27 +111,22 @@ fn extension_row(
     let control = match &program {
         Some(_) => two_controls(
             dropdown,
-            theme::s_8(),
+            crate::theme::s_8(),
             text_button(
-                // The dropdown's id with a suffix would not be 'static; the browse buttons
-                // share one id per group, which is enough for the key stops.
-                match group {
-                    "documents" => "open-choice-browse-documents",
-                    "raw" => "open-choice-browse-raw",
-                    _ => "open-choice-browse-images",
-                },
+                browse_id,
                 t!("settings.open_choice_browse"),
                 cx.listener(move |_, _: &ClickEvent, _, cx| {
-                    cx.emit(SettingsEvent::Browse(Browse::OpenProgram(ext)));
+                    cx.emit(SettingsEvent::Browse(Browse::OpenProgram(kind)));
                 }),
             ),
         ),
         None => dropdown,
     };
-    card(
-        group_icon(group),
-        format!(".{ext}"),
-        program.map(|path| Cow::Owned(path.display().to_string())),
-        control,
-    )
+    // The named program under the formats, so the row says both what it covers and
+    // what opens it.
+    let desc = match &program {
+        Some(path) => Cow::Owned(format!("{desc} · {}", path.display())),
+        None => desc,
+    };
+    card(icon, title, Some(desc), control)
 }

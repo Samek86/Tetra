@@ -2476,18 +2476,30 @@ settings.open_files_note:
   fr: Avec quoi un double-clic dans Tetra ouvre chaque type. Réglage propre à Tetra ; les programmes Windows par défaut ne changent pas
   ko: Tetra에서 더블클릭하면 각 형식을 무엇으로 열지 정합니다. Tetra 내부 설정이며 Windows 기본 프로그램은 바꾸지 않습니다
   th: ดับเบิลคลิกใน Tetra จะเปิดแต่ละประเภทด้วยอะไร เป็นการตั้งค่าของ Tetra เอง ไม่เปลี่ยนโปรแกรมเริ่มต้นของ Windows
-settings.open_files_documents:
-  en: Documents
-  zh-TW: 文件
-  zh-CN: 文档
-  de: Dokumente
-  es: Documentos
-  pt-BR: Documentos
-  ja: ドキュメント
-  ru: Документы
-  fr: Documents
-  ko: 문서
-  th: เอกสาร
+settings.open_files_pdf:
+  en: PDF
+  zh-TW: PDF
+  zh-CN: PDF
+  de: PDF
+  es: PDF
+  pt-BR: PDF
+  ja: PDF
+  ru: PDF
+  fr: PDF
+  ko: PDF
+  th: PDF
+settings.open_files_markdown:
+  en: Markdown
+  zh-TW: Markdown
+  zh-CN: Markdown
+  de: Markdown
+  es: Markdown
+  pt-BR: Markdown
+  ja: Markdown
+  ru: Markdown
+  fr: Markdown
+  ko: Markdown
+  th: Markdown
 settings.open_files_images:
   en: Images
   zh-TW: 圖片

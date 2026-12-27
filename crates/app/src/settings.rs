@@ -203,7 +203,7 @@ const BACKDROP_ACRYLIC: &str = "acrylic";
 /// for Acrylic, and a kept one would bring Acrylic back after it was turned off (or be written
 /// twice); the old switches the migrations read are dropped on the next save, as before; the
 /// export marker belongs in backups only.
-const HANDLED_KEYS: [&str; 6] = [
+const HANDLED_KEYS: [&str; 7] = [
     BACKDROP_KEY,
     OLD_TAB_SWITCH,
     OLD_THIS_PC_COLLAPSED,
@@ -211,6 +211,8 @@ const HANDLED_KEYS: [&str; 6] = [
     "use_teracopy",
     "space_quicklook",
     EXPORT_MARK,
+    // The per-extension open choices, read by `migrate_to_13` from the raw file.
+    "open_choices",
 ];
 
 /// Rewrites a serialized settings object so 0.10 can read it (see [`BACKDROP_KEY`]).
@@ -1203,11 +1205,13 @@ pub(crate) struct Settings {
     /// Markdown body at full width instead of PoitoMark2's centered 840px card
     /// (`preview_full_width` there, on by default, F7 in the viewer).
     pub(crate) markdown_full_width: bool,
-    /// Per-extension choices for what a double-click (or Enter) opens a file with
-    /// (`open_choices.rs`): Tetra's viewer, the Windows default app, or a named program.
-    /// Empty by default, so existing behavior is unchanged. Tetra-internal only; no Windows
-    /// file association is touched.
-    pub(crate) open_choices: std::collections::BTreeMap<String, crate::open_choices::OpenChoice>,
+    /// Per-kind choices for what a double-click (or Enter) opens a file with
+    /// (`open_choices.rs`): Tetra's viewer, the Windows default app, or a named program,
+    /// for PDF, Markdown and images. Windows by default, so existing behavior is
+    /// unchanged. Tetra-internal only; no Windows file association is touched.
+    pub(crate) open_pdf: crate::open_choices::OpenChoice,
+    pub(crate) open_markdown: crate::open_choices::OpenChoice,
+    pub(crate) open_image: crate::open_choices::OpenChoice,
     /// Network locations added to global search by the user. One index each; the last index is used when offline.
     pub(crate) search_network: Vec<PathBuf>,
     /// Also add network drives and recently opened shares to global search automatically.
@@ -1617,7 +1621,9 @@ impl Default for Settings {
             remember_commands: true,
             home_recent_files: true,
             markdown_full_width: true,
-            open_choices: std::collections::BTreeMap::new(),
+            open_pdf: crate::open_choices::OpenChoice::Windows,
+            open_markdown: crate::open_choices::OpenChoice::Windows,
+            open_image: crate::open_choices::OpenChoice::Windows,
             net_places_removed: Vec::new(),
             remote_places: Vec::new(),
             insecure_http: Vec::new(),
@@ -3447,7 +3453,7 @@ fn parse_noting(bytes: &[u8], path: &Path) -> Option<(Settings, Vec<String>)> {
 /// Schema version of the settings file, written in it as `version`. A file without one is version
 /// 0: written by 0.11.0 or earlier, or by any version that doesn't know the key and so drops it.
 /// Raising it means adding the step to [`MIGRATIONS`].
-const SETTINGS_VERSION: u32 = 12;
+const SETTINGS_VERSION: u32 = 13;
 
 /// The migrations, in order: `MIGRATIONS[n]` brings a version-n file to version n + 1. Each gets
 /// the file's bytes (without a BOM) for keys that are no longer fields.
@@ -3464,6 +3470,7 @@ const MIGRATIONS: [fn(&mut Settings, &[u8]); SETTINGS_VERSION as usize] = [
     Settings::migrate_to_10,
     Settings::migrate_to_11,
     Settings::migrate_to_12,
+    Settings::migrate_to_13,
 ];
 
 /// Reads a settings file's contents (without a BOM): the fields, leniently, then the migrations
@@ -3615,7 +3622,6 @@ impl Settings {
         }
         cap(&mut self.recent_commands, 100, "recent commands");
         cap(&mut self.open_with_extra, 100, "open-with programs");
-        cap_map(&mut self.open_choices, 100, "open choices");
         if self.other.len() > 512 {
             log::warn!(
                 "settings: {} keys this version doesn't know, keeping 512",
@@ -3876,6 +3882,52 @@ impl Settings {
     fn migrate_to_12(&mut self, _bytes: &[u8]) {
         if crate::theme::is_bundled_font(&self.font) {
             self.font.clear();
+        }
+    }
+
+    /// Version 12 to 13: Settings › Open files chose per extension (`open_choices`, a
+    /// map by extension); it chooses by kind now — PDF, Markdown, images — one setting
+    /// each (`open_pdf` and its siblings). The old map is read from the raw file, each
+    /// kind taking the choice most of its extensions held (`open_choices::migrated`).
+    fn migrate_to_13(&mut self, bytes: &[u8]) {
+        let Ok(serde_json::Value::Object(map)) = serde_json::from_slice(bytes) else {
+            return;
+        };
+        let Some(old) = map.get("open_choices") else {
+            return;
+        };
+        let Ok(per_extension) = serde_json::from_value::<
+            std::collections::BTreeMap<String, crate::open_choices::OpenChoice>,
+        >(old.clone()) else {
+            return;
+        };
+        (self.open_pdf, self.open_markdown, self.open_image) =
+            crate::open_choices::migrated(&per_extension);
+    }
+
+    /// What a double-click opens `path` with (`open_choices.rs`); the Windows default
+    /// app for a kind Tetra has no viewer for.
+    pub(crate) fn open_choice_for(&self, path: &Path) -> &crate::open_choices::OpenChoice {
+        use crate::open_choices::OpenKind;
+        match OpenKind::of_path(path) {
+            Some(OpenKind::Pdf) => &self.open_pdf,
+            Some(OpenKind::Markdown) => &self.open_markdown,
+            Some(OpenKind::Image) => &self.open_image,
+            None => &crate::open_choices::OpenChoice::Windows,
+        }
+    }
+
+    /// Sets what a double-click opens `kind` with.
+    pub(crate) fn set_open_choice(
+        &mut self,
+        kind: crate::open_choices::OpenKind,
+        choice: crate::open_choices::OpenChoice,
+    ) {
+        use crate::open_choices::OpenKind;
+        match kind {
+            OpenKind::Pdf => self.open_pdf = choice,
+            OpenKind::Markdown => self.open_markdown = choice,
+            OpenKind::Image => self.open_image = choice,
         }
     }
 
@@ -4160,7 +4212,10 @@ impl Settings {
     pub(crate) fn imported(&self, mut from: Self) -> Self {
         let offered = self.offered_by(&from);
         from.open_with_extra.clone_from(&self.open_with_extra);
-        from.open_choices = crate::open_choices::imported(&self.open_choices, &from.open_choices);
+        from.open_pdf = crate::open_choices::imported(&self.open_pdf, &from.open_pdf);
+        from.open_markdown =
+            crate::open_choices::imported(&self.open_markdown, &from.open_markdown);
+        from.open_image = crate::open_choices::imported(&self.open_image, &from.open_image);
         if offered.external_copy.is_some() {
             from.external_copy.clone_from(&self.external_copy);
         }
@@ -4220,7 +4275,9 @@ impl Settings {
             external_preview: own.external_preview,
             external_preview_switch: own.external_preview_switch,
             open_with_extra: own.open_with_extra,
-            open_choices: own.open_choices,
+            open_pdf: own.open_pdf,
+            open_markdown: own.open_markdown,
+            open_image: own.open_image,
             ..self.imported(before)
         }
     }

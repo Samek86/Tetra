@@ -841,7 +841,7 @@ impl Explorer {
         self.open_file_sorted(path, Some(self.sort), true, cx);
     }
 
-    /// Opens with the Windows default app whatever the per-extension choice says: the
+    /// Opens with the Windows default app whatever the per-kind choice says: the
     /// preview's labeled "Open with the associated app" button and the error toast's
     /// retry. The choice itself is [`Self::open_file`]'s.
     pub(in crate::explorer) fn open_file_default(&self, path: PathBuf, cx: &mut App) {
@@ -865,7 +865,7 @@ impl Explorer {
             self.open_packed(vec![path], cx);
             return;
         }
-        // The per-extension choice (Settings › Open files): Tetra's viewer or a named
+        // The per-kind choice (Settings › Open files): Tetra's viewer or a named
         // program instead of the Windows default app. Tetra-internal only.
         if respect_choice && self.open_by_choice(&path, cx) {
             return;
@@ -906,14 +906,14 @@ impl Explorer {
         });
     }
 
-    /// Opens `path` by its per-extension choice when it is Tetra's viewer or a named
+    /// Opens `path` by its per-kind choice when it is Tetra's viewer or a named
     /// program; `false` when the Windows default app should have it.
     fn open_by_choice(&self, path: &Path, cx: &mut App) -> bool {
         use crate::open_choices::OpenChoice;
         let choice = {
             let store = crate::settings::SettingsStore::global(cx);
             let settings = &store.read(cx).settings;
-            crate::open_choices::choice_for(&settings.open_choices, path).clone()
+            settings.open_choice_for(path).clone()
         };
         match choice {
             OpenChoice::Windows => false,
@@ -922,7 +922,7 @@ impl Explorer {
                     .extension()
                     .and_then(|e| e.to_str())
                     .map_or_else(String::new, str::to_ascii_lowercase);
-                if !crate::open_choices::listed(&ext) {
+                if crate::open_choices::OpenKind::of_extension(&ext).is_none() {
                     return false;
                 }
                 crate::search_history::SearchHistory::record(path, false, cx);
@@ -995,13 +995,13 @@ impl Explorer {
         for path in shortcuts {
             self.open_file(path, cx);
         }
-        // Files whose extension opens in Tetra or a named program go one by one; the
+        // Files whose kind opens in Tetra or a named program go one by one; the
         // rest keep the grouped Windows hand-over below.
         let (chosen, files): (Vec<_>, Vec<_>) = files.into_iter().partition(|p| {
             let store = crate::settings::SettingsStore::global(cx);
             let settings = &store.read(cx).settings;
             !matches!(
-                crate::open_choices::choice_for(&settings.open_choices, p),
+                settings.open_choice_for(p),
                 crate::open_choices::OpenChoice::Windows
             )
         });

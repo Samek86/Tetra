@@ -1,21 +1,22 @@
-//! Per-extension choices for what a double-click (or Enter) in Tetra opens a file with:
-//! Tetra's own viewer, the Windows default app, or a program the user named. Tetra-internal
-//! only — Windows file associations are never read or changed here. An extension with no
-//! entry keeps the existing behavior (the Windows default app).
+//! Per-kind choices for what a double-click (or Enter) in Tetra opens a file with:
+//! Tetra's own viewer, the Windows default app, or a program the user named. There are
+//! three kinds — PDF, Markdown and images (camera raw included) — the types Tetra has a
+//! viewer for. Tetra-internal only — Windows file associations are never read or changed
+//! here. The default keeps the existing behavior (the Windows default app).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-/// What opens one extension.
+/// What opens one kind of file.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "kind", content = "program")]
 pub(crate) enum OpenChoice {
     /// The Windows default app (the existing behavior, and the default).
     #[default]
     Windows,
-    /// Tetra's built-in viewer (PDF, Markdown or image, by extension).
+    /// Tetra's built-in viewer for the kind.
     Tetra,
     /// A program the user named; the file is passed as its one argument.
     Program(PathBuf),
@@ -41,113 +42,95 @@ pub(crate) enum OpenPick {
     Program,
 }
 
-/// The extension groups the settings page lists, in order: documents, images, camera raw.
-/// Each entry is the extension (lowercase, no dot) and its dropdown's stable id.
-pub(crate) const GROUPS: [(&str, &[(&str, &str)]); 3] = [
-    (
-        "documents",
-        &[
-            ("pdf", "open-choice-pdf"),
-            ("md", "open-choice-md"),
-            ("markdown", "open-choice-markdown"),
-        ],
-    ),
-    (
-        "images",
-        &[
-            ("png", "open-choice-png"),
-            ("jpg", "open-choice-jpg"),
-            ("jpeg", "open-choice-jpeg"),
-            ("jfif", "open-choice-jfif"),
-            ("gif", "open-choice-gif"),
-            ("bmp", "open-choice-bmp"),
-            ("webp", "open-choice-webp"),
-            ("tif", "open-choice-tif"),
-            ("tiff", "open-choice-tiff"),
-            ("ico", "open-choice-ico"),
-            ("cur", "open-choice-cur"),
-            ("svg", "open-choice-svg"),
-            ("heic", "open-choice-heic"),
-            ("heif", "open-choice-heif"),
-            ("avif", "open-choice-avif"),
-            ("jxl", "open-choice-jxl"),
-            ("psd", "open-choice-psd"),
-        ],
-    ),
-    (
-        "raw",
-        &[
-            ("3fr", "open-choice-3fr"),
-            ("arw", "open-choice-arw"),
-            ("cr2", "open-choice-cr2"),
-            ("cr3", "open-choice-cr3"),
-            ("dcr", "open-choice-dcr"),
-            ("dng", "open-choice-dng"),
-            ("erf", "open-choice-erf"),
-            ("iiq", "open-choice-iiq"),
-            ("kdc", "open-choice-kdc"),
-            ("mef", "open-choice-mef"),
-            ("mos", "open-choice-mos"),
-            ("nef", "open-choice-nef"),
-            ("nrw", "open-choice-nrw"),
-            ("orf", "open-choice-orf"),
-            ("pef", "open-choice-pef"),
-            ("raf", "open-choice-raf"),
-            ("raw", "open-choice-raw"),
-            ("rw2", "open-choice-rw2"),
-            ("rwl", "open-choice-rwl"),
-            ("srw", "open-choice-srw"),
-        ],
-    ),
+/// A kind of file Tetra has a viewer for, as Settings › Open files lists them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum OpenKind {
+    Pdf,
+    Markdown,
+    Image,
+}
+
+/// The extensions of each kind (lowercase, no dot): exactly the types Tetra's viewers
+/// open. Images include camera raw, which the image viewer shows from the embedded
+/// preview.
+const PDF_EXTS: &[&str] = &["pdf"];
+const MARKDOWN_EXTS: &[&str] = &["md", "markdown"];
+const IMAGE_EXTS: &[&str] = &[
+    "png", "jpg", "jpeg", "jfif", "gif", "bmp", "webp", "tif", "tiff", "ico", "cur", "svg", "heic",
+    "heif", "avif", "jxl", "psd", // Camera raw.
+    "3fr", "arw", "cr2", "cr3", "dcr", "dng", "erf", "iiq", "kdc", "mef", "mos", "nef", "nrw",
+    "orf", "pef", "raf", "raw", "rw2", "rwl", "srw",
 ];
 
-/// Whether `ext` (lowercase, no dot) is one the settings page lists — exactly the types
-/// Tetra has a viewer for.
-pub(crate) fn listed(ext: &str) -> bool {
-    GROUPS
-        .iter()
-        .flat_map(|(_, exts)| exts.iter())
-        .any(|(e, _)| *e == ext)
-}
+impl OpenKind {
+    pub(crate) const fn extensions(self) -> &'static [&'static str] {
+        match self {
+            Self::Pdf => PDF_EXTS,
+            Self::Markdown => MARKDOWN_EXTS,
+            Self::Image => IMAGE_EXTS,
+        }
+    }
 
-/// The choice for `path` in `choices`; Windows (existing behavior) when none is stored.
-pub(crate) fn choice_for<'a>(
-    choices: &'a BTreeMap<String, OpenChoice>,
-    path: &Path,
-) -> &'a OpenChoice {
-    static WINDOWS: OpenChoice = OpenChoice::Windows;
-    path.extension()
-        .and_then(|e| e.to_str())
-        .map(str::to_ascii_lowercase)
-        .and_then(|ext| choices.get(&ext))
-        .unwrap_or(&WINDOWS)
-}
+    /// The kind of `ext` (lowercase, no dot), when Tetra has a viewer for it.
+    pub(crate) fn of_extension(ext: &str) -> Option<Self> {
+        [Self::Pdf, Self::Markdown, Self::Image]
+            .into_iter()
+            .find(|kind| kind.extensions().contains(&ext))
+    }
 
-/// Stores `choice` for `ext`; Windows removes the entry, so the default file stays empty.
-pub(crate) fn store(choices: &mut BTreeMap<String, OpenChoice>, ext: &str, choice: OpenChoice) {
-    if choice == OpenChoice::Windows {
-        choices.remove(ext);
-    } else {
-        choices.insert(ext.to_owned(), choice);
+    /// The kind of `path`, by its extension.
+    pub(crate) fn of_path(path: &Path) -> Option<Self> {
+        path.extension()
+            .and_then(|e| e.to_str())
+            .map(str::to_ascii_lowercase)
+            .and_then(|ext| Self::of_extension(&ext))
     }
 }
 
-/// Imported choices with programs this machine didn't name taken out: an imported file
+/// An imported choice with a program this machine didn't name taken out: an imported file
 /// must not make a double-click run a program the user never picked here (the same rule
 /// as the external copy/preview programs). Tetra/Windows choices import as they are; a
 /// program choice already this machine's own stays.
-pub(crate) fn imported(
-    own: &BTreeMap<String, OpenChoice>,
-    from: &BTreeMap<String, OpenChoice>,
-) -> BTreeMap<String, OpenChoice> {
-    from.iter()
-        .filter_map(|(ext, choice)| match choice {
-            OpenChoice::Program(_) if own.get(ext) != Some(choice) => {
-                own.get(ext).map(|mine| (ext.clone(), mine.clone()))
-            }
-            _ => Some((ext.clone(), choice.clone())),
-        })
-        .collect()
+pub(crate) fn imported(own: &OpenChoice, from: &OpenChoice) -> OpenChoice {
+    match from {
+        OpenChoice::Program(_) if own != from => own.clone(),
+        _ => from.clone(),
+    }
+}
+
+/// The per-kind choices a version-12 file's per-extension map (`open_choices`) becomes:
+/// within a kind, the choice most of its extensions held wins, so a kind set extension
+/// by extension keeps its intent; a tie goes to Tetra over a named program over Windows.
+pub(crate) fn migrated(
+    per_extension: &BTreeMap<String, OpenChoice>,
+) -> (OpenChoice, OpenChoice, OpenChoice) {
+    (
+        migrated_kind(per_extension, OpenKind::Pdf),
+        migrated_kind(per_extension, OpenKind::Markdown),
+        migrated_kind(per_extension, OpenKind::Image),
+    )
+}
+
+fn migrated_kind(per_extension: &BTreeMap<String, OpenChoice>, kind: OpenKind) -> OpenChoice {
+    // Count each distinct choice among the kind's extensions; extensions with no entry
+    // count as Windows, as they behaved.
+    let mut counted: Vec<(OpenChoice, usize)> = Vec::new();
+    for ext in kind.extensions() {
+        let choice = per_extension.get(*ext).cloned().unwrap_or_default();
+        match counted.iter_mut().find(|(seen, _)| *seen == choice) {
+            Some((_, n)) => *n += 1,
+            None => counted.push((choice, 1)),
+        }
+    }
+    let rank = |choice: &OpenChoice| match choice {
+        OpenChoice::Tetra => 2,
+        OpenChoice::Program(_) => 1,
+        OpenChoice::Windows => 0,
+    };
+    counted
+        .into_iter()
+        .max_by_key(|(choice, n)| (*n, rank(choice)))
+        .map_or_default(|(choice, _)| choice)
 }
 
 #[cfg(test)]
@@ -155,77 +138,76 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_listed_extension_has_a_tetra_viewer() {
-        for (_, exts) in GROUPS {
-            for (ext, _) in exts {
-                assert!(listed(ext), "{ext}");
-                let kind = arke_core::filetype::kind_for_extension(ext);
+    fn every_kind_extension_has_a_tetra_viewer() {
+        for kind in [OpenKind::Pdf, OpenKind::Markdown, OpenKind::Image] {
+            for ext in kind.extensions() {
+                assert_eq!(OpenKind::of_extension(ext), Some(kind), "{ext}");
+                let file_kind = arke_core::filetype::kind_for_extension(ext);
                 assert!(
                     matches!(
-                        kind,
+                        file_kind,
                         arke_core::filetype::FileKind::Pdf
                             | arke_core::filetype::FileKind::Text
                             | arke_core::filetype::FileKind::Image
                     ),
-                    "{ext}: {kind:?}"
+                    "{ext}: {file_kind:?}"
                 );
             }
         }
-    }
-
-    #[test]
-    fn default_is_windows_and_windows_clears() {
-        let mut choices = BTreeMap::new();
-        assert_eq!(
-            choice_for(&choices, Path::new("a.PDF")),
-            &OpenChoice::Windows
-        );
-        store(&mut choices, "pdf", OpenChoice::Tetra);
-        assert_eq!(choice_for(&choices, Path::new("a.PDF")), &OpenChoice::Tetra);
-        store(&mut choices, "pdf", OpenChoice::Windows);
-        assert!(choices.is_empty());
+        assert_eq!(OpenKind::of_path(Path::new("a.PDF")), Some(OpenKind::Pdf));
+        assert_eq!(OpenKind::of_path(Path::new("a.cr3")), Some(OpenKind::Image));
+        assert_eq!(OpenKind::of_path(Path::new("a.txt")), None);
     }
 
     #[test]
     fn imported_programs_are_not_taken_over() {
-        let mut own = BTreeMap::new();
-        store(
-            &mut own,
-            "jpg",
-            OpenChoice::Program(PathBuf::from(r"C:\mine.exe")),
+        let mine = OpenChoice::Program(PathBuf::from(r"C:\mine.exe"));
+        let theirs = OpenChoice::Program(PathBuf::from(r"C:\theirs.exe"));
+        assert_eq!(imported(&mine, &theirs), mine);
+        assert_eq!(imported(&OpenChoice::Windows, &theirs), OpenChoice::Windows);
+        assert_eq!(imported(&mine, &mine), mine);
+        assert_eq!(imported(&mine, &OpenChoice::Tetra), OpenChoice::Tetra);
+    }
+
+    #[test]
+    fn per_extension_choices_migrate_by_kind() {
+        let mut old = BTreeMap::new();
+        old.insert("pdf".to_owned(), OpenChoice::Tetra);
+        old.insert("md".to_owned(), OpenChoice::Tetra);
+        // Images: two Tetra, one named program, the rest Windows — Windows is the
+        // majority, so the kind keeps the existing behavior.
+        old.insert("png".to_owned(), OpenChoice::Tetra);
+        old.insert("jpg".to_owned(), OpenChoice::Tetra);
+        old.insert(
+            "gif".to_owned(),
+            OpenChoice::Program(PathBuf::from(r"C:\view.exe")),
         );
-        let mut from = BTreeMap::new();
-        store(&mut from, "pdf", OpenChoice::Tetra);
-        store(
-            &mut from,
-            "jpg",
-            OpenChoice::Program(PathBuf::from(r"C:\theirs.exe")),
-        );
-        store(
-            &mut from,
-            "png",
-            OpenChoice::Program(PathBuf::from(r"C:\theirs.exe")),
-        );
-        let got = imported(&own, &from);
-        assert_eq!(got.get("pdf"), Some(&OpenChoice::Tetra));
-        assert_eq!(
-            got.get("jpg"),
-            Some(&OpenChoice::Program(PathBuf::from(r"C:\mine.exe")))
-        );
-        assert!(!got.contains_key("png"));
+        let (pdf, markdown, image) = migrated(&old);
+        assert_eq!(pdf, OpenChoice::Tetra);
+        // md Tetra against markdown Windows: a tie, Tetra wins.
+        assert_eq!(markdown, OpenChoice::Tetra);
+        assert_eq!(image, OpenChoice::Windows);
+
+        // A kind set the same way for most of its extensions keeps that choice.
+        let mut old = BTreeMap::new();
+        for ext in IMAGE_EXTS {
+            old.insert((*ext).to_owned(), OpenChoice::Tetra);
+        }
+        old.insert("png".to_owned(), OpenChoice::Windows);
+        assert_eq!(migrated(&old).2, OpenChoice::Tetra);
+        assert_eq!(migrated(&BTreeMap::new()), Default::default());
     }
 
     #[test]
     fn choices_round_trip_through_json() {
-        let mut choices = BTreeMap::new();
-        store(&mut choices, "pdf", OpenChoice::Tetra);
-        store(
-            &mut choices,
-            "jpg",
+        for choice in [
+            OpenChoice::Windows,
+            OpenChoice::Tetra,
             OpenChoice::Program(PathBuf::from(r"C:\Apps\view.exe")),
-        );
-        let text = serde_json::to_string(&choices).unwrap();
-        let back: BTreeMap<String, OpenChoice> = serde_json::from_str(&text).unwrap();
-        assert_eq!(back, choices);
+        ] {
+            let text = serde_json::to_string(&choice).unwrap();
+            let back: OpenChoice = serde_json::from_str(&text).unwrap();
+            assert_eq!(back, choice);
+        }
     }
 }
