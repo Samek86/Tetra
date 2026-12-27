@@ -15,7 +15,8 @@ used. Feedback in [issues](https://github.com/Samek86/Tetra/issues) is welcome.
   cropped, with the month on top and the years along the scrollbar. A program's or a shortcut's
   icon fills its tile as a picture does, unless Windows has it only small.
 - Each folder remembers its view and sort.
-- The Recycle Bin says how many of its items it couldn't read, when there are any.
+- The Recycle Bin's Sort button sorts it by its own columns, as a folder's does, and it says how
+  many of its items it couldn't read, when there are any.
 - Tabs you can pin, name or save as workspaces, in the sidebar, on top or in the title bar. A tab
   shows its folder's own icon, as the favorites do, and so do the folders of the sidebar's tree, the
   path bar's lists, the shelf and the name conflict dialog. Desktop, Downloads and the other user folders
@@ -170,6 +171,9 @@ used. Feedback in [issues](https://github.com/Samek86/Tetra/issues) is welcome.
   (`ftp://user:password@host`) signs in with it for the session, as File Explorer does, without
   the password showing anywhere. Mapped drives and network places can get names of their own,
   kept in Tetra only.
+- Network shares and mapped drives get thumbnails too (Settings › Browsing, "Thumbnails on network
+  locations"), read one file at a time from a server and only for what is on screen. Programs
+  there show their own icons; shortcuts keep the plain one.
 - OneDrive and other cloud folders with sync status. Previews never download online-only files.
 - Phones, e-book readers, cameras and other devices connected by USB show under This PC: browse
   them, open files, copy and move to and from them, and rename, delete (for good, after asking) and

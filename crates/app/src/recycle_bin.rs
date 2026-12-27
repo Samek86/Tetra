@@ -21,7 +21,11 @@
 //! The search box in the page's title row filters the list by name and by original location
 //! (#559), through the interface every page's box goes through (`page_filter.rs`). Restore all and
 //! Empty still act on the whole bin, as their confirmations say.
+//!
+//! The command bar's Sort button sorts the bin by its own columns, as a folder's does
+//! (`recycle_bin/sort.rs`); the bar is a stop of F6, like a folder's row of buttons.
 
+use std::borrow::Cow;
 use std::cell::Cell;
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
@@ -56,7 +60,8 @@ use crate::explorer::restore_undo::Restoring;
 use crate::explorer::{
     ConfirmButton, ConfirmKeys, Cues, DragPreview, DraggedFiles, Explorer, MenuConfirm,
     MenuDismiss, MenuDown, MenuEnd, MenuHome, MenuLeft, MenuRight, MenuUp, RecycledDrag,
-    access_key_text, access_text, assign_access, confirm_keys, entry_visual, spawn_thread,
+    ToolbarKeys, ToolbarStop as _, access_key_text, access_text, assign_access, beside_text,
+    confirm_keys, entry_visual, spawn_thread, text_width, vertical_divider,
 };
 use crate::media::{ItemPicture, MediaKey};
 use crate::op_center::OpCenter;
@@ -67,6 +72,7 @@ use crate::shell::{Access, ItemFailure, OpOutcome, OpProgress, RecycledItem, She
 use crate::theme::{self, UiFont as _};
 
 mod admin;
+mod sort;
 
 /// Permanent delete's name in the operation center and its toast (locale key)
 const PURGE_VERB: &str = "op.delete_permanently";
@@ -100,6 +106,11 @@ actions!(
 );
 
 const CONTEXT: &str = "RecycleBin";
+/// The key context of the items: the page has it too, but not while the keyboard is in the command
+/// bar, whose buttons take the same arrows, Enter and Esc (`recycle_bin/sort.rs`, #1042).
+const ITEMS_CONTEXT: &str = "RecycleItems";
+/// [`CONTEXT`] and [`ITEMS_CONTEXT`], as the page has them.
+const PAGE_CONTEXTS: &str = "RecycleBin RecycleItems";
 /// The key context of the error message while the keyboard is on its Close (#795).
 const TOAST_CONTEXT: &str = "RecycleToast";
 /// The narrowest the Name column is left when the other columns are shown (#1948).
@@ -140,25 +151,25 @@ fn from_width(list: Pixels) -> Option<Pixels> {
 
 pub(crate) fn bind_keys(cx: &mut App) {
     cx.bind_keys([
-        KeyBinding::new("escape", RecycleClose, Some(CONTEXT)),
-        KeyBinding::new("ctrl-a", RecycleSelectAll, Some(CONTEXT)),
-        KeyBinding::new("delete", RecyclePurge, Some(CONTEXT)),
+        KeyBinding::new("escape", RecycleClose, Some(ITEMS_CONTEXT)),
+        KeyBinding::new("ctrl-a", RecycleSelectAll, Some(ITEMS_CONTEXT)),
+        KeyBinding::new("delete", RecyclePurge, Some(ITEMS_CONTEXT)),
         // As in a folder (#844): Shift+Delete deletes permanently, which Delete already does
         // here, with the same confirmation.
-        KeyBinding::new("shift-delete", RecyclePurge, Some(CONTEXT)),
-        KeyBinding::new("ctrl-x", RecycleCut, Some(CONTEXT)),
+        KeyBinding::new("shift-delete", RecyclePurge, Some(ITEMS_CONTEXT)),
+        KeyBinding::new("ctrl-x", RecycleCut, Some(ITEMS_CONTEXT)),
         KeyBinding::new("f5", RecycleReload, Some(CONTEXT)),
-        KeyBinding::new("up", RecycleUp, Some(CONTEXT)),
-        KeyBinding::new("down", RecycleDown, Some(CONTEXT)),
-        KeyBinding::new("home", RecycleFirst, Some(CONTEXT)),
-        KeyBinding::new("end", RecycleLast, Some(CONTEXT)),
-        KeyBinding::new("pageup", RecyclePageUp, Some(CONTEXT)),
-        KeyBinding::new("pagedown", RecyclePageDown, Some(CONTEXT)),
-        KeyBinding::new("enter", RecycleConfirm, Some(CONTEXT)),
+        KeyBinding::new("up", RecycleUp, Some(ITEMS_CONTEXT)),
+        KeyBinding::new("down", RecycleDown, Some(ITEMS_CONTEXT)),
+        KeyBinding::new("home", RecycleFirst, Some(ITEMS_CONTEXT)),
+        KeyBinding::new("end", RecycleLast, Some(ITEMS_CONTEXT)),
+        KeyBinding::new("pageup", RecyclePageUp, Some(ITEMS_CONTEXT)),
+        KeyBinding::new("pagedown", RecyclePageDown, Some(ITEMS_CONTEXT)),
+        KeyBinding::new("enter", RecycleConfirm, Some(ITEMS_CONTEXT)),
         // The item's menu from the keyboard, as in the file list (#795).
-        KeyBinding::new("shift-f10", RecycleMenu, Some(CONTEXT)),
-        KeyBinding::new("menu", RecycleMenu, Some(CONTEXT)),
-        KeyBinding::new("shift-menu", RecycleMenu, Some(CONTEXT)),
+        KeyBinding::new("shift-f10", RecycleMenu, Some(ITEMS_CONTEXT)),
+        KeyBinding::new("menu", RecycleMenu, Some(ITEMS_CONTEXT)),
+        KeyBinding::new("shift-menu", RecycleMenu, Some(ITEMS_CONTEXT)),
         KeyBinding::new("enter", RecycleToastPress, Some(TOAST_CONTEXT)),
         KeyBinding::new("space", RecycleToastPress, Some(TOAST_CONTEXT)),
         KeyBinding::new("escape", RecycleToastLeave, Some(TOAST_CONTEXT)),
@@ -206,6 +217,28 @@ enum Column {
     From,
     Deleted,
     Size,
+}
+
+impl Column {
+    /// Its name, in its header and in the Sort button's flyout.
+    fn label(self) -> Cow<'static, str> {
+        match self {
+            Self::Name => t!("col.name"),
+            Self::From => t!("recycle.col_from"),
+            Self::Deleted => t!("recycle.col_deleted"),
+            Self::Size => t!("col.size"),
+        }
+    }
+
+    /// Short stable name, for test selectors.
+    const fn key(self) -> &'static str {
+        match self {
+            Self::Name => "name",
+            Self::From => "from",
+            Self::Deleted => "deleted",
+            Self::Size => "size",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -270,6 +303,16 @@ impl MenuPick {
             Self::Purge => "purge",
         }
     }
+
+    /// The drawn row's id and icon.
+    const fn look(self) -> (&'static str, Icon) {
+        match self {
+            Self::Restore => ("recycle-menu-restore", Icon::Restore),
+            Self::Cut => ("recycle-menu-cut", Icon::Cut),
+            Self::Origin => ("recycle-menu-origin", Icon::Open),
+            Self::Purge => ("recycle-menu-purge", Icon::Trash),
+        }
+    }
 }
 
 /// The error message's Close for the keyboard, and whether a restore or delete just failed, so
@@ -303,14 +346,21 @@ pub(crate) struct RecycleBin {
     /// Last clicked row: anchor for Shift ranges and arrow keys
     cursor: Option<usize>,
     sort: (Column, bool),
+    /// The Sort button's flyout (`sort.rs` keeps it).
+    sort_flyout: sort::SortFlyout,
+    /// The keyboard in the command bar (F6, `sort.rs`).
+    bar: ToolbarKeys,
     scroll: UniformListScrollHandle,
     scrollbar_drag: ScrollbarDrag,
-    /// A selection rectangle being dragged from the list's empty space (#812).
+    /// A selection rectangle being dragged from the list's empty space (#812), or from the blank
+    /// space of a row (#1362).
     marquee: Option<Marquee>,
     /// Where the list was drawn last, for the rectangle.
     list_bounds: Rc<Cell<Bounds<Pixels>>>,
     /// A row took the left press that is going to the list next: it starts no rectangle.
     row_pressed: bool,
+    /// The release that is going to a row next ended a rectangle drawn from it: it is no click.
+    after_marquee: bool,
     /// A column divider being dragged: the column, where the pointer pressed and the column's
     /// width then.
     col_drag: Option<(crate::prefs::Col, Pixels, Pixels)>,
@@ -460,6 +510,9 @@ struct Marquee {
     base: BTreeSet<usize>,
     /// Past the drag threshold: only then is it drawn and the selection changes
     dragging: bool,
+    /// The item whose row's blank space it was started from: that row doesn't drag its item
+    /// meanwhile. `None`: started from empty list space.
+    row: Option<usize>,
 }
 
 /// Scroll per move of a rectangle dragged past an edge, as a fraction of the overshoot.
@@ -605,6 +658,10 @@ impl Focusable for RecycleBin {
 impl RecycleBin {
     /// The page, listing the bin now. With `fs`, it follows the bins' folders for what others
     /// put in or take out ([`Outside`]).
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the page's state, made field by field"
+    )]
     pub(crate) fn new(
         shell: Arc<dyn Shell>,
         fs: Option<Arc<dyn Fs>>,
@@ -675,11 +732,14 @@ impl RecycleBin {
             cursor: None,
             // Most recently deleted first: usually what you're looking for.
             sort: (Column::Deleted, false),
+            sort_flyout: sort::SortFlyout::new(cx.focus_handle()),
+            bar: ToolbarKeys::new(cx.focus_handle()),
             scroll: UniformListScrollHandle::new(),
             scrollbar_drag: ScrollbarDrag::default(),
             marquee: None,
             list_bounds: Rc::default(),
             row_pressed: false,
+            after_marquee: false,
             col_drag: None,
             ask: None,
             queued_ask: None,
@@ -1016,13 +1076,21 @@ impl RecycleBin {
             // Name and location ascending; date and size newest/largest first.
             matches!(column, Column::Name | Column::From)
         };
-        self.sort = (column, ascending);
+        self.sort_as((column, ascending), cx);
+    }
+
+    /// Sorts by a column, ascending (`true`) or descending.
+    fn sort_as(&mut self, sort: (Column, bool), cx: &mut Context<Self>) {
+        self.sort = sort;
         // Keep the same items selected after re-sorting.
         self.relist(|_| {}, cx);
         cx.notify();
     }
 
     fn click_row(&mut self, ix: usize, event: &ClickEvent, cx: &mut Context<Self>) {
+        if std::mem::take(&mut self.after_marquee) && matches!(event, ClickEvent::Mouse(_)) {
+            return;
+        }
         let m = event.modifiers();
         if m.shift {
             // Over the rows shown: items filtered out between the two stay out.
@@ -1331,18 +1399,110 @@ impl RecycleBin {
             self.selected.clear();
             self.cursor = None;
         }
-        let offset = self.scroll.0.borrow().base_handle.offset();
-        self.marquee = Some(Marquee {
-            start: event.position - offset,
-            current: event.position,
-            base: self.selected.clone(),
-            dragging: false,
-        });
+        self.start_marquee(event.position, self.selected.clone(), None);
         self.notice = None;
         cx.notify();
     }
 
+    /// A rectangle may be drawn from a press at `position`, from the selection `base`.
+    fn start_marquee(
+        &mut self,
+        position: Point<Pixels>,
+        base: BTreeSet<usize>,
+        row: Option<usize>,
+    ) {
+        let offset = self.scroll.0.borrow().base_handle.offset();
+        self.marquee = Some(Marquee {
+            start: position - offset,
+            current: position,
+            base,
+            dragging: false,
+            row,
+        });
+    }
+
+    /// A left press on item `ix`'s row. On the blank space of a row that isn't selected it
+    /// may draw a rectangle, as in a folder (#917, #1362); let go there, it is a click.
+    fn row_press(
+        &mut self,
+        ix: usize,
+        event: &MouseDownEvent,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.row_pressed = true;
+        self.after_marquee = false;
+        if self.selected.contains(&ix)
+            || crate::press_guard::is_double_click(event.click_count)
+            || self.ask.is_some()
+            || self.menu.is_some()
+            || !self.press_on_blank(ix, event.position, window)
+        {
+            return;
+        }
+        let base = if event.modifiers.control {
+            self.selected.clone()
+        } else {
+            BTreeSet::new()
+        };
+        self.start_marquee(event.position, base, Some(ix));
+        cx.notify();
+    }
+
+    /// Whether a press at `position` on item `ix`'s row is on its blank space, rather than on its
+    /// icon or the text of one of its columns, by the rule of a folder's rows.
+    fn press_on_blank(&self, ix: usize, position: Point<Pixels>, window: &Window) -> bool {
+        let Some(item) = self.items.get(ix) else {
+            return false;
+        };
+        let list = self.list_bounds.get();
+        let x = position.x - list.left() - theme::s_8() - theme::s_12();
+        if x < px(0.) {
+            return true;
+        }
+        // The icon and the gap after it are the item's.
+        let gap = theme::s_12();
+        if x < theme::icon() + gap {
+            return false;
+        }
+        let from = from_width(list.size.width);
+        let name = list.size.width - rows_fixed(from, None);
+        let columns = [
+            Some((Column::Name, name, false)),
+            from.map(|width| (Column::From, width, false)),
+            Some((Column::Deleted, crate::prefs::modified_width(), false)),
+            Some((Column::Size, crate::prefs::size_width(), true)),
+        ];
+        let cells = columns.into_iter().flatten();
+        beside_text(x - theme::icon(), gap, cells, |column| {
+            let (text, size) = match column {
+                Column::Name => (item.name.clone(), theme::fs_14()),
+                Column::From => (item.from.display().to_string(), theme::fs_12()),
+                Column::Deleted => (
+                    self.deleted_text(item, crate::prefs::full_dates()),
+                    theme::fs_12(),
+                ),
+                Column::Size => (
+                    if item.is_dir && item.size == 0 {
+                        String::new()
+                    } else {
+                        format_size(item.size)
+                    },
+                    theme::fs_12(),
+                ),
+            };
+            text_width(window, &text, size, gpui::FontWeight::NORMAL)
+        })
+    }
+
     fn marquee_moved(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
+        // An item's drag that started anyway (the press moved on before the row was drawn without
+        // it) wins over a rectangle from that row.
+        if self.marquee.as_ref().is_some_and(|m| m.row.is_some()) && cx.has_active_drag() {
+            self.marquee = None;
+            cx.notify();
+            return;
+        }
         let handle = self.scroll.0.borrow().base_handle.clone();
         let offset = handle.offset();
         let view = self.list_bounds.get();
@@ -1402,7 +1562,9 @@ impl RecycleBin {
     }
 
     fn marquee_released(&mut self, cx: &mut Context<Self>) {
-        if self.marquee.take().is_some() {
+        if let Some(marquee) = self.marquee.take() {
+            // This runs before the click of the row it was drawn from.
+            self.after_marquee = marquee.dragging && marquee.row.is_some();
             cx.notify();
         }
     }
@@ -1469,11 +1631,12 @@ impl RecycleBin {
         cx.notify();
     }
 
-    /// Esc unwinds one level at a time (dialog -> menu -> selection -> filter -> leave the page).
+    /// Esc unwinds one level at a time (dialog -> menu or Sort flyout -> selection -> filter ->
+    /// leave the page).
     fn close(&mut self, cx: &mut Context<Self>) {
         if self.ask.is_some() {
             self.dismiss_ask(cx);
-        } else if self.menu.take().is_some() {
+        } else if self.menu.take().is_some() || self.close_sort(cx) {
             cx.notify();
         } else if !self.selected.is_empty() {
             self.selected.clear();
@@ -1937,7 +2100,11 @@ impl RecycleBin {
         div()
             .id("recycle-bin")
             .a11y_list(|| t!("recycle.title").into_owned(), self.row_count())
-            .key_context(CONTEXT)
+            .key_context(if self.keys_in_bar(window) {
+                CONTEXT
+            } else {
+                PAGE_CONTEXTS
+            })
             .track_focus(&self.focus)
             .on_action(cx.listener(|this, _: &RecycleClose, _, cx| this.close(cx)))
             .on_action(cx.listener(|this, _: &RecycleSelectAll, _, cx| this.select_all(cx)))
@@ -1968,7 +2135,7 @@ impl RecycleBin {
             .size_full()
             .flex()
             .flex_col()
-            .child(self.render_commands(cx))
+            .child(self.render_bar(window, cx))
             .children(self.render_unreadable())
             .when(!self.items.is_empty(), |d| {
                 d.child(self.render_header(from, cx))
@@ -2133,12 +2300,18 @@ impl RecycleBin {
     }
 
     /// Command bar: status on the left, actions on the right.
-    fn render_commands(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_commands(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
         let status = self.status(cx);
         let idle = Self::busy(cx).is_none();
         let some = idle && !self.selected.is_empty();
         let any = self.whole_bin_offered(cx);
         div()
+            .id("recycle-commands")
+            .a11y(gpui::Role::Toolbar, t!("a11y.toolbar"))
             .flex_none()
             .h(theme::h_ctx())
             .px(theme::s_12())
@@ -2172,7 +2345,10 @@ impl RecycleBin {
                     false,
                 )
                 .when(some, |d| {
-                    d.on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.restore_chosen(cx)))
+                    d.toolbar_button(
+                        "recycle-restore",
+                        cx.listener(|this, _: &ClickEvent, _, cx| this.restore_chosen(cx)),
+                    )
                 }),
             )
             .child(
@@ -2184,17 +2360,13 @@ impl RecycleBin {
                     true,
                 )
                 .when(some, |d| {
-                    d.on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.ask_purge_chosen(cx)))
+                    d.toolbar_button(
+                        "recycle-purge",
+                        cx.listener(|this, _: &ClickEvent, _, cx| this.ask_purge_chosen(cx)),
+                    )
                 }),
             )
-            .child(
-                div()
-                    .flex_none()
-                    .w(px(1.))
-                    .h(theme::s_16())
-                    .mx(theme::s_4())
-                    .bg(theme::line()),
-            )
+            .child(vertical_divider())
             .child(
                 command(
                     "recycle-restore-all",
@@ -2204,9 +2376,12 @@ impl RecycleBin {
                     false,
                 )
                 .when(any, |d| {
-                    d.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.ask(Job::Restore, this.items.clone(), true, cx);
-                    }))
+                    d.toolbar_button(
+                        "recycle-restore-all",
+                        cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.ask(Job::Restore, this.items.clone(), true, cx);
+                        }),
+                    )
                 }),
             )
             .child(
@@ -2218,11 +2393,16 @@ impl RecycleBin {
                     true,
                 )
                 .when(any, |d| {
-                    d.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.ask(Job::Purge, this.items.clone(), true, cx);
-                    }))
+                    d.toolbar_button(
+                        "recycle-empty",
+                        cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.ask(Job::Purge, this.items.clone(), true, cx);
+                        }),
+                    )
                 }),
             )
+            .child(vertical_divider())
+            .child(self.render_sort(window, cx))
     }
 
     fn render_header(&self, from: Option<Pixels>, cx: &mut Context<Self>) -> impl IntoElement {
@@ -2239,27 +2419,16 @@ impl RecycleBin {
             .text_size(theme::fs_12())
             .text_color(theme::text_subtle())
             .child(div().w(theme::icon()).flex_none())
-            .child(self.header_cell(t!("col.name"), Column::Name, None, cx))
+            .child(self.header_cell(Column::Name, None, cx))
             .when_some(from, |d, width| {
-                d.child(self.header_cell(t!("recycle.col_from"), Column::From, Some(width), cx))
+                d.child(self.header_cell(Column::From, Some(width), cx))
             })
-            .child(self.header_cell(
-                t!("recycle.col_deleted"),
-                Column::Deleted,
-                Some(crate::prefs::modified_width()),
-                cx,
-            ))
-            .child(self.header_cell(
-                t!("col.size"),
-                Column::Size,
-                Some(crate::prefs::size_width()),
-                cx,
-            ))
+            .child(self.header_cell(Column::Deleted, Some(crate::prefs::modified_width()), cx))
+            .child(self.header_cell(Column::Size, Some(crate::prefs::size_width()), cx))
     }
 
     fn header_cell(
         &self,
-        label: impl std::fmt::Display,
         column: Column,
         width: Option<Pixels>,
         cx: &mut Context<Self>,
@@ -2279,7 +2448,7 @@ impl RecycleBin {
                     },
                 )))
         });
-        let label: SharedString = label.to_string().into();
+        let label: SharedString = column.label().into();
         let cell = div()
             .id(SharedString::from(format!("recycle-header-{column:?}")))
             .debug_selector(move || format!("recycle-header-{column:?}"))
@@ -2388,6 +2557,17 @@ impl RecycleBin {
         .render(hit, line)
     }
 
+    /// When `item` was deleted, as dates are shown: in full, or short.
+    fn deleted_text(&self, item: &RecycledItem, full: bool) -> String {
+        item.deleted.map_or_else(String::new, |time| {
+            if full {
+                self.shell.format_time(time)
+            } else {
+                self.shell.format_time_short(time)
+            }
+        })
+    }
+
     #[expect(
         clippy::too_many_lines,
         reason = "one row's cells, events and marquee hooks in order"
@@ -2418,8 +2598,10 @@ impl RecycleBin {
                 let selected = self.selected.contains(&ix);
                 let faded = cut.contains(item.now.as_str());
                 let image = images.get(row - first).cloned().flatten();
-                // Dragged to a folder, the item is moved out of the bin there (#739).
-                let drag = self.runner.clone().map(|source| {
+                // Dragged to a folder, the item is moved out of the bin there (#739), unless
+                // the press was on the row's blank space and draws a rectangle.
+                let drawing = self.marquee.as_ref().is_some_and(|m| m.row == Some(ix));
+                let drag = self.runner.clone().filter(|_| !drawing).map(|source| {
                     DraggedFiles::from_recycled(
                         source,
                         RecycledDrag {
@@ -2483,6 +2665,7 @@ impl RecycleBin {
                             // A long path loses its middle, as search results' Location does
                             // (#625): the drive stays, and so does the folder it was in (#1218).
                             crate::explorer::location_box(width)
+                                .debug_selector(move || format!("recycle-from-{ix}"))
                                 .text_color(theme::text_muted())
                                 .child(SharedString::from(item.from.display().to_string())),
                         )
@@ -2490,20 +2673,19 @@ impl RecycleBin {
                     .child(
                         // The file list's date cell: one line, ending in "…" when the column is
                         // narrower than the date (#1304: it wrapped to two lines).
-                        crate::explorer::date_cell(deleted.into(), crate::prefs::modified_width()),
+                        crate::explorer::date_cell(deleted.into(), crate::prefs::modified_width())
+                            .debug_selector(move || format!("recycle-deleted-{ix}")),
                     )
                     .child(
-                        div()
-                            .w(crate::prefs::size_width())
-                            .flex_none()
-                            .flex()
-                            .justify_end()
-                            .text_color(theme::text_muted())
+                        crate::explorer::size_box(crate::prefs::size_width())
+                            .debug_selector(move || format!("recycle-size-{ix}"))
                             .child(size),
                     )
                     .on_mouse_down(
                         MouseButton::Left,
-                        cx.listener(|this, _: &MouseDownEvent, _, _| this.row_pressed = true),
+                        cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                            this.row_press(ix, event, window, cx);
+                        }),
                     )
                     .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
                         this.click_row(ix, event, cx);
@@ -2630,21 +2812,33 @@ impl RecycleBin {
     /// The context menu's rows, drawn in its own window.
     fn menu_panel(&self, cx: &mut Context<Self>) -> AnyElement {
         use crate::components::MenuRow;
-        let one = self.selected.len() == 1;
-        let picks = self.menu_rows();
-        let lit = |pick: MenuPick| {
-            self.menu_row
-                .and_then(|row| picks.get(row))
-                .is_some_and(|(p, ..)| *p == pick)
-        };
-        // The row's text with its access key underlined, as a folder's menu draws it (#844).
         let cues = self.menu_cues;
-        let text = |pick: MenuPick| {
-            picks
-                .iter()
-                .find(|(p, ..)| *p == pick)
-                .map(|(_, label, access)| access_text(label.clone(), *access, cues))
-        };
+        let mut rows: Vec<AnyElement> = Vec::new();
+        for (ix, (pick, label, access)) in self.menu_rows().into_iter().enumerate() {
+            if pick == MenuPick::Purge {
+                rows.push(
+                    div()
+                        .h(px(1.))
+                        .mx(theme::s_12())
+                        .my(theme::s_4())
+                        .bg(theme::line())
+                        .into_any_element(),
+                );
+            }
+            let (id, icon) = pick.look();
+            rows.push(
+                MenuRow::new(id, label.clone())
+                    .icon(icon)
+                    .danger(pick == MenuPick::Purge)
+                    // Its access key underlined, as a folder's menu draws it (#844).
+                    .label_element(access_text(label, access, cues))
+                    .highlighted(self.menu_row == Some(ix))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.run_pick(pick, cx);
+                    }))
+                    .into_any_element(),
+            );
+        }
         // A menu like the file list's: its surface, rows and motion.
         div()
             .id("recycle-menu")
@@ -2660,41 +2854,7 @@ impl RecycleBin {
             .ui_font()
             .text_size(theme::fs_14())
             .text_color(theme::text())
-            .child(
-                MenuRow::new("recycle-menu-restore", t!("recycle.restore").into_owned())
-                    .icon(Icon::Restore)
-                    .when_some(text(MenuPick::Restore), |row, label| {
-                        row.label_element(label)
-                    })
-                    .highlighted(lit(MenuPick::Restore))
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.restore_chosen(cx))),
-            )
-            .when(one, |d| {
-                d.child(
-                    MenuRow::new("recycle-menu-origin", t!("recycle.open_from").into_owned())
-                        .icon(Icon::Open)
-                        .when_some(text(MenuPick::Origin), |row, label| {
-                            row.label_element(label)
-                        })
-                        .highlighted(lit(MenuPick::Origin))
-                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.open_origin(cx))),
-                )
-            })
-            .child(
-                div()
-                    .h(px(1.))
-                    .mx(theme::s_12())
-                    .my(theme::s_4())
-                    .bg(theme::line()),
-            )
-            .child(
-                MenuRow::new("recycle-menu-purge", t!("recycle.purge").into_owned())
-                    .icon(Icon::Trash)
-                    .danger(true)
-                    .when_some(text(MenuPick::Purge), MenuRow::label_element)
-                    .highlighted(lit(MenuPick::Purge))
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.ask_purge_chosen(cx))),
-            )
+            .children(rows)
             .with_animation(
                 "recycle-menu-appear",
                 crate::motion::menu_enter(),

@@ -389,7 +389,30 @@ fn row_to(ws: &Entity<Workspace>, cx: &mut VisualTestContext, name: &str) {
         }
         cx.simulate_keystrokes("right");
     }
-    panic!("the pane row has no {name} button");
+    panic!("the row has no {name} button");
+}
+
+/// From the list, a folder's or the Recycle Bin's: the keyboard on the button named `name` of the
+/// row of buttons above it (F6 until the row, then Right along it).
+pub(super) fn to_bar_button(cx: &mut VisualTestContext, name: &str) {
+    for _ in 0..8 {
+        cx.simulate_keystrokes("f6");
+        cx.run_until_parked();
+        if super::sidebar_keys::keyboard_stop(cx).starts_with("toolbar:") {
+            break;
+        }
+    }
+    for _ in 0..30 {
+        if Screen::read(cx)
+            .focused()
+            .is_some_and(|n| n.label() == name)
+        {
+            return;
+        }
+        cx.simulate_keystrokes("right");
+        cx.run_until_parked();
+    }
+    panic!("the row has no {name} button");
 }
 
 fn open_recycle_page(_: &Entity<Workspace>, cx: &mut VisualTestContext) {
@@ -646,6 +669,16 @@ const SURFACES: &[Surface] = &[
             press(cx, "enter");
         },
         sources: &["dialog-role:explorer/sortopts.rs"],
+    },
+    Surface {
+        name: "Recycle Bin sort flyout",
+        kind: Kind::Dialog,
+        open: |ws, cx| {
+            open_recycle_page(ws, cx);
+            to_bar_button(cx, &t!("view.sort"));
+            press(cx, "enter");
+        },
+        sources: &["dialog-role:explorer/sort_flyout.rs"],
     },
     Surface {
         name: "view options flyout",
@@ -1448,6 +1481,7 @@ keyboard_reach_tests! {
     command_palette_by_keyboard => "command palette",
     quick_look_by_keyboard => "Quick look",
     sort_flyout_by_keyboard => "sort flyout",
+    recycle_sort_flyout_by_keyboard => "Recycle Bin sort flyout",
     view_options_by_keyboard => "view options flyout",
     file_menu_by_keyboard => "file menu",
     home_menu_by_keyboard => "Home menu",

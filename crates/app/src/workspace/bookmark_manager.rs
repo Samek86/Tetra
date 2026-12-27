@@ -2422,7 +2422,7 @@ impl Workspace {
                 )
                 .children(self.page_caption(window, cx))
                 .into_any_element();
-            (title, self.separate_caption(window, cx))
+            (title, self.separate_caption(true, window, cx))
         };
         let body = div()
             .id("bookmark-manager-page")

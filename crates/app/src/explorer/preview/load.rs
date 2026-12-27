@@ -789,6 +789,10 @@ fn unknown_text_kind(fs: &dyn Fs, path: &Path, entry: &Entry, kind: FileKind) ->
 }
 
 /// Read and decode on a background thread.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one load: each kind's way in, in order"
+)]
 pub(super) fn load(
     fs: &dyn Fs,
     shell: &dyn Shell,
@@ -863,7 +867,15 @@ pub(super) fn load(
                 }
             }
         }
-        FileKind::Pdf => load_pdf(shell, path, 0, pdf_target),
+        FileKind::Pdf => match load_pdf(shell, path, 0, pdf_target) {
+            // Windows can't draw it, or lacks what it draws PDFs with: the first page as a PDF
+            // program's thumbnail provider makes it (#2608), as in the icons view.
+            PreviewData::Unreadable(why) => match windows_picture(fs, shell, path, entry) {
+                PreviewData::Nothing => PreviewData::Unreadable(why),
+                picture => picture,
+            },
+            page => page,
+        },
         // A frame, or an audio file's cover art, as in the icons view (made by Windows in the
         // thumbnail host). The picture's size is not the file's, so no dimensions are shown for
         // it ([`shows_pixel_size`]).

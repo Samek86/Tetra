@@ -777,7 +777,7 @@ impl Workspace {
             self.render_title_tabs(window, cx)
         } else {
             let title = self.home_title_row(window, cx)?;
-            (title, self.separate_caption(window, cx))
+            (title, self.separate_caption(true, window, cx))
         };
         let body = div()
             .id("home-page")

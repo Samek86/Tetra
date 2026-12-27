@@ -88,12 +88,6 @@ const DRIVE_CDROM: u32 = 5;
 #[derive(Default)]
 pub(crate) struct WinShell;
 
-/// The recall bits say the content is in the cloud on their own; OFFLINE only does with a
-/// reparse point beside it (ordinary local files carry it alone), as
-/// `Entry::is_cloud_placeholder` has it.
-const fn not_on_device(attributes: u32) -> bool {
-    attributes & (0x4_0000 | 0x40_0000) != 0 || attributes & (0x1000 | 0x400) == 0x1000 | 0x400
-}
 /// The attribute bits SetFileAttributes accepts; the rest (folder, reparse point, ...) are not
 /// ours to set.
 const SETTABLE: u32 = 0x1 | 0x2 | 0x4 | 0x20 | 0x100 | 0x1000 | 0x2000;
@@ -2573,7 +2567,7 @@ impl Shell for WinShell {
         };
         let size_on_disk = if meta.is_dir() {
             None
-        } else if not_on_device(meta.file_attributes()) {
+        } else if arke_core::entry::is_online_only(meta.file_attributes()) {
             Some(0)
         } else {
             compressed_size(path)

@@ -154,6 +154,68 @@ fn online_only_pdfs_are_not_rendered(cx: &mut TestAppContext) {
     assert!(shell.pdf_renders.lock().is_empty());
 }
 
+/// What Quick Look says of a PDF the system failed to draw with `code`, and no program has a
+/// thumbnail for.
+fn pdf_failure(cx: &mut TestAppContext, code: i32) -> String {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\p", vec![file("broken.pdf", 100)]);
+    let shell = Arc::new(FakeShell::default());
+    *shell.pdf_fails_with.lock() = Some(code);
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\p");
+    wait_until(cx, &view, "load", loaded(r"C:\p"));
+    cx.simulate_keystrokes("down space");
+    wait_until_app(cx, &view, "the reason", |v, cx| {
+        matches!(
+            v.preview.read(cx).shown().map(|p| &p.body),
+            Some(PreviewBody::Unreadable(_))
+        )
+    });
+    view.update(cx, |v, cx| {
+        match v.preview.read(cx).shown().map(|p| &p.body) {
+            Some(PreviewBody::Unreadable(reason)) => reason.to_string(),
+            _ => String::new(),
+        }
+    })
+}
+
+/// A Windows without its PDF component (a slimmed-down one answers "Class not registered") says
+/// so, not that the file may be protected or damaged (#1729); any other failure keeps its text.
+#[gpui::test]
+fn a_windows_without_the_pdf_component_says_so(cx: &mut TestAppContext) {
+    const CLASS_NOT_REGISTERED: i32 = -2_147_221_164;
+    let text = pdf_failure(cx, CLASS_NOT_REGISTERED);
+    assert!(text.contains("no PDF preview component"), "{text}");
+    assert!(!text.contains("damaged"), "{text}");
+}
+
+/// #2608: without Windows' PDF component, the first page as the PDF program's thumbnail provider
+/// makes it stands in for the text.
+#[gpui::test]
+fn a_pdf_windows_cant_draw_shows_a_programs_picture(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\p", vec![file("a.pdf", 100)]);
+    let shell = Arc::new(FakeShell::default());
+    *shell.pdf_fails_with.lock() = Some(-2_147_221_164);
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\p");
+    wait_until(cx, &view, "load", loaded(r"C:\p"));
+    cx.simulate_keystrokes("down space");
+    wait_until_app(cx, &view, "the picture", |v, cx| {
+        matches!(
+            v.preview.read(cx).shown().map(|p| &p.body),
+            Some(PreviewBody::Image { .. })
+        )
+    });
+}
+
+#[gpui::test]
+fn a_pdf_that_cant_be_opened_keeps_its_text(cx: &mut TestAppContext) {
+    const ACCESS_DENIED: i32 = -2_147_024_891;
+    assert_eq!(
+        pdf_failure(cx, ACCESS_DENIED),
+        t!("preview.pdf_unreadable").into_owned()
+    );
+}
+
 /// Sync states come from the shell's scan (placeholders not in sync) and from attributes (plain
 /// files inside a sync root). The folder counts as a cloud folder even though no sidebar place
 /// lists it.

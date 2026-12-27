@@ -8,6 +8,8 @@
 //! registers mouse events during paint, the usual approach for custom GPUI elements. Not drawn when
 //! content fits one page.
 //!
+//! Over its track the pointer is the arrow, whatever the list or text under it asks for (#2693).
+//!
 //! With the window maximized, a vertical bar beside the window's right edge takes the pointer up
 //! to the screen's edge (#1141).
 
@@ -308,6 +310,10 @@ fn widened(bounds: Bounds<Pixels>, reach: Pixels) -> Bounds<Pixels> {
     )
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "one canvas: its prepaint and paint together"
+)]
 fn bar(
     handle: ScrollHandle,
     drag: ScrollbarDrag,
@@ -349,7 +355,12 @@ fn bar(
                 window.set_cursor_style(CursorStyle::Arrow, hitbox);
             }
             let mouse = window.mouse_position();
-            let active = drag.drag.get().is_some() || hot.contains(&mouse);
+            let dragging = drag.drag.get().is_some();
+            if dragging {
+                // A drag of the thumb keeps the arrow wherever the pointer goes (#2693).
+                window.set_window_cursor_style(CursorStyle::Arrow);
+            }
+            let active = dragging || hot.contains(&mouse);
             let (grow, shade, moving) = drag.step(active);
             if moving {
                 window.request_animation_frame();
