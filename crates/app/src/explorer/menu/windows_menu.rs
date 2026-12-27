@@ -242,7 +242,8 @@ impl ContextMenu {
         }
         let mut rows: Vec<MenuEntry> = Vec::new();
         for (ix, entry) in self.source.iter().enumerate() {
-            if self.drawn_as_pin(ix, entry) {
+            // That there are no others is for who opened "More options" (#2538).
+            if self.drawn_as_pin(ix, entry) || is_no_others(entry) {
                 continue;
             }
             // No leading line, and no two in a row.
@@ -258,10 +259,18 @@ impl ContextMenu {
         if matches!(rows.last(), Some(MenuEntry::Separator)) {
             rows.pop();
         }
-        if rows.is_empty() && !self.source.is_empty() {
-            rows.push(placeholder(t!("menu.no_more_options")));
-        }
         rows
+    }
+
+    /// Whether entry `ix` of the main menu is the line above the items there while there are none:
+    /// the line below them, or the menu's end, comes right after it, so it isn't drawn.
+    pub(super) fn is_idle_line(&self, ix: usize) -> bool {
+        let is_line = |entry: &MenuEntry| matches!(entry, MenuEntry::Separator);
+        self.expanded
+            && self.inline_len == 0
+            && self.shell_slot == Some(ix + 1)
+            && self.entries.get(ix).is_some_and(is_line)
+            && self.entries.get(ix + 1).is_none_or(is_line)
     }
 
     /// While expanded: makes the block of the items in the main menu follow `source` (they came
@@ -595,7 +604,7 @@ impl Explorer {
                         .collect();
                 menu.whole_partial = shell_menu.partial && !has_unread(&entries);
                 if entries.is_empty() {
-                    vec![placeholder(t!("menu.no_more_options"))]
+                    vec![no_others()]
                 } else if hint {
                     // Once: what the pins next to the commands do.
                     menu.pin_hint = true;
@@ -1275,12 +1284,7 @@ impl ContextMenu {
             return;
         }
         // Only "No other options" there: the commands take its place.
-        let nothing_else = match children.as_slice() {
-            [MenuEntry::Item(only)] => {
-                !only.enabled && !only.danger && only.command == MenuCommand::MoreOptions
-            }
-            _ => false,
-        };
+        let nothing_else = matches!(children.as_slice(), [only] if is_no_others(only));
         if nothing_else {
             *children = added;
             return;
@@ -1292,6 +1296,18 @@ impl ContextMenu {
         };
         children.splice(end..end, std::iter::once(MenuEntry::Separator).chain(added));
     }
+}
+
+/// The row under "More options" when the other programs add nothing, so that it isn't an empty box.
+pub(super) fn no_others() -> MenuEntry {
+    placeholder(t!("menu.no_more_options"))
+}
+
+fn is_no_others(entry: &MenuEntry) -> bool {
+    matches!(entry, MenuEntry::Item(item)
+        if !item.enabled
+            && item.command == MenuCommand::MoreOptions
+            && *item.label == *t!("menu.no_more_options"))
 }
 
 /// Whether `row` of the Windows menu is a classic row (not a packaged command) that can be run.
@@ -1487,12 +1503,14 @@ pub(crate) fn pin_key(path: &[&str]) -> String {
 
 /// Remembers how pinned row `key` looked, for drawing it ahead next time (`menu_pin_looks`).
 fn remember_pin(key: &str, entry: &MenuEntry) {
-    let (icon, submenu) = match entry {
-        MenuEntry::Item(item) => (item.icon.as_ref().map(MenuIcon::original), false),
-        MenuEntry::Submenu { icon, .. } => (icon.as_ref().map(MenuIcon::original), true),
+    let (icon, access, submenu) = match entry {
+        MenuEntry::Item(MenuItem { icon, access, .. }) => (icon, access, false),
+        MenuEntry::Submenu { icon, access, .. } => (icon, access, true),
         MenuEntry::Actions(_) | MenuEntry::Separator => return,
     };
+    let icon = icon.as_ref().map(MenuIcon::original);
     crate::menu_pin_looks::remember(key, icon, submenu);
+    crate::menu_pin_looks::remember_access(key, *access);
 }
 
 /// Whether pinned row `key` was last seen as a whole submenu: drawn ahead as one
@@ -1522,18 +1540,19 @@ fn grey(row: &mut MenuEntry) {
 }
 
 /// The row of a pinned command known to show, before its source answers: its label from the
-/// pin key (left out when the key shortened a quoted part), its icon as last seen. A pinned
-/// submenu shows "Loading…" inside until it is in.
+/// pin key (left out when the key shortened a quoted part), its icon and access key as last seen,
+/// so that it reads the same once the source answered. A pinned submenu shows "Loading…" inside until it is in.
 fn coming_row(key: &str, ix: usize) -> Option<MenuEntry> {
     let label = key.rsplit(" › ").next()?.trim();
     if label.is_empty() || label.contains('…') {
         return None;
     }
     let icon = crate::menu_pin_looks::icon(key).map(MenuIcon::new);
+    let access = crate::menu_pin_looks::access(key, label);
     if pin_is_submenu(key) {
         return Some(MenuEntry::Submenu {
             label: label.to_string().into(),
-            access: None,
+            access,
             enabled: true,
             icon,
             glyph: None,
@@ -1546,7 +1565,7 @@ fn coming_row(key: &str, ix: usize) -> Option<MenuEntry> {
     }
     Some(MenuEntry::Item(MenuItem {
         label: label.to_string().into(),
-        access: None,
+        access,
         shortcut: None,
         command: MenuCommand::PinPending(ix),
         enabled: true,

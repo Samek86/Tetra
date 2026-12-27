@@ -9,6 +9,7 @@ pub(crate) mod folder_com;
 pub(crate) mod folder_continue;
 pub(crate) mod folder_handler;
 pub(crate) mod folder_watch;
+pub(crate) mod late_drop;
 pub(crate) mod machine_class;
 pub(crate) mod pipe;
 pub(crate) mod placeholders;
@@ -426,12 +427,16 @@ pub(crate) fn drop_for_shell(
 /// The virtual files of the drop being handled, read from its source now; `None` when the drop
 /// carries no data to read (nothing to do). UI thread, while the drop is handled.
 pub(crate) fn take_virtual_drop() -> Option<Result<virtual_drop::VirtualDrop, ShellError>> {
+    take_dropped_data().map(|data| virtual_drop::VirtualDrop::take(&data).map_err(ShellError::from))
+}
+
+/// The data object of the drop being handled, once, when the drop has one to read.
+fn take_dropped_data() -> Option<windows::Win32::System::Com::IDataObject> {
     #[cfg(test)]
     if let Some(data) = INJECTED_DROP.with(|d| d.borrow_mut().take()) {
-        return Some(virtual_drop::VirtualDrop::take(&data).map_err(ShellError::from));
+        return Some(data);
     }
     gpui_windows::take_dropped_data_object()
-        .map(|data| virtual_drop::VirtualDrop::take(&data).map_err(ShellError::from))
 }
 
 #[cfg(test)]
@@ -2457,20 +2462,9 @@ impl Shell for WinShell {
             !arke_core::fs::is_ui_thread(),
             "open_terminal must not run on the UI thread"
         );
-        let args = terminal_folder(dir);
-        // wt.exe is an app execution alias.
-        let wt = std::process::Command::new("wt.exe").raw_arg(&args).spawn();
-        let Err(err) = wt else {
+        let Err(err) = start_terminal(&terminal_folder(dir), None) else {
             return Ok(());
         };
-        // The alias can be off in Settings with the app still there (#1094).
-        if TERMINAL_APPS
-            .iter()
-            .any(|app| packaged::activate(app, &args).is_ok())
-        {
-            log::info!("wt.exe didn't start ({err}); opened Windows Terminal by its app ID");
-            return Ok(());
-        }
         let console = |program: &str| {
             std::process::Command::new(program)
                 .arg("-NoExit")
@@ -2506,20 +2500,20 @@ impl Shell for WinShell {
         // Start PowerShell and cmd through Windows Terminal: launched by a signed host, they avoid
         // antivirus rules that block unknown programs from starting a shell. Else run directly.
         if let Some(wt_args) = through_terminal(program, args, dir)
-            && shell_execute("wt.exe", &wt_args, dir).is_ok()
+            && start_terminal(&wt_args, Some(dir)).is_ok()
         {
             return Ok(());
         }
         // Windows Terminal ignores the launch directory; pass it with -d.
-        let args = if program.eq_ignore_ascii_case("wt") || program.eq_ignore_ascii_case("wt.exe") {
-            if args.is_empty() {
-                "-d .".to_string()
-            } else {
-                args.to_string()
-            }
+        let terminal = program.eq_ignore_ascii_case("wt") || program.eq_ignore_ascii_case("wt.exe");
+        let args = if terminal && args.is_empty() {
+            terminal_folder(dir)
         } else {
             args.to_string()
         };
+        if terminal && start_terminal(&args, Some(dir)).is_ok() {
+            return Ok(());
+        }
         shell_execute(program, &args, dir)
     }
 
@@ -3922,6 +3916,37 @@ fn through_terminal(program: &str, args: &str, dir: &Path) -> Option<String> {
         out.push_str(&arke_platform::terminal::escaped(args));
     }
     Some(out)
+}
+
+/// Starts Windows Terminal with `args`, in `dir` if given: by its execution alias
+/// ([`arke_platform::terminal::alias`]), else as `PATH` has `wt.exe`, else by its app ID, as the
+/// alias can be off in Settings with the app still there (#1094). The error when none did.
+fn start_terminal(args: &str, dir: Option<&Path>) -> std::io::Result<()> {
+    use std::os::windows::process::CommandExt as _;
+    let start = |program: &Path| {
+        let mut command = std::process::Command::new(program);
+        if let Some(dir) = dir {
+            command.current_dir(dir);
+        }
+        command.raw_arg(args).spawn()
+    };
+    let by_name = Path::new("wt.exe");
+    if let Some(alias) = arke_platform::terminal::alias(by_name)
+        && start(&alias).is_ok()
+    {
+        return Ok(());
+    }
+    let Err(err) = start(by_name) else {
+        return Ok(());
+    };
+    if TERMINAL_APPS
+        .iter()
+        .any(|app| packaged::activate(app, args).is_ok())
+    {
+        log::info!("wt.exe didn't start ({err}); opened Windows Terminal by its app ID");
+        return Ok(());
+    }
+    Err(err)
 }
 
 /// Windows Terminal and its Preview, by app ID.

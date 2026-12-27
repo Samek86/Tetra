@@ -373,8 +373,8 @@ pub(super) struct TabRow {
     pub(super) active_pane: usize,
     /// The page over the active pane, whose icon the tab shows instead of a folder's.
     pub(super) page: Option<Icon>,
-    /// The icon of the active pane's folder if it is a drive or a server ([`root_icon`]);
-    /// `None` under a page.
+    /// The icon of the active pane's folder if it is a drive, a server or a known folder
+    /// ([`root_or_known_icon`]); `None` under a page.
     pub(super) root: Option<Icon>,
     pub(super) pinned: bool,
     /// Soft row tint, `0xRRGGBB`, or none.
@@ -503,9 +503,8 @@ pub(crate) struct Sidebar {
     /// Kept so a saved section order that names the tabs still has a list handle. The tab column
     /// does not draw a second places list, so this stays at the top.
     pub(super) places_below_scroll: gpui::ScrollHandle,
-    /// Whether the favorites and This PC were drawn below the tabs last frame: the lists their
-    /// tiles and rows scroll in.
-    pub(super) placed_below: std::cell::Cell<(bool, bool)>,
+    /// Whether the favorites were drawn below the tabs last frame: the list their tiles scroll in.
+    pub(super) tiles_below: std::cell::Cell<bool>,
     /// The vertical tab list's scrollbar (#323), and the tab last scrolled into view there (the
     /// active one, once each time it changes or the list changes height).
     pub(super) tabs_bar: crate::scrollbar::ScrollbarDrag,
@@ -540,8 +539,9 @@ pub(crate) struct Sidebar {
     /// The window's scale factor as of the last frame: what a favorite's icon is asked for at
     /// (#761). The active view's own is only set while it draws a list, which a page hides.
     pub(super) window_scale: std::cell::Cell<f32>,
-    /// Index among the places of the current folder's row under This PC, while drawing it.
-    pub(super) here_row: std::cell::Cell<Option<usize>>,
+    /// The current folder's row in the tree (under This PC or Network) as drawn last: the list it
+    /// is in and its index there. A favorite's own row isn't one.
+    pub(super) here_row: std::cell::Cell<Option<(bool, usize)>>,
     /// The places were just scrolled to the current folder's row: next frame, a row of tiles cut
     /// in half at the top is scrolled on to a whole one (`Workspace::snap_tile_rows`).
     pub(super) snap_tiles: std::cell::Cell<bool>,
@@ -604,7 +604,7 @@ impl Sidebar {
             panel_bar: crate::scrollbar::ScrollbarDrag::default(),
             places_bar: crate::scrollbar::ScrollbarDrag::default(),
             places_below_scroll: ScrollHandle::new(),
-            placed_below: std::cell::Cell::new((false, false)),
+            tiles_below: std::cell::Cell::new(false),
             tabs_bar: crate::scrollbar::ScrollbarDrag::default(),
             tabs_revealed: std::cell::Cell::new(None),
             rail_places_scroll: ScrollHandle::new(),
@@ -655,19 +655,28 @@ impl Sidebar {
 
     /// The list the favorites' tiles scroll in: the places above the tabs, or the ones below.
     pub(super) fn tiles_scroll(&self) -> &ScrollHandle {
-        if self.placed_below.get().0 {
+        self.list_scroll(self.tiles_below.get())
+    }
+
+    /// The list the places scroll in: above the tabs, or below (`below`).
+    pub(super) fn list_scroll(&self, below: bool) -> &ScrollHandle {
+        if below {
             &self.places_below_scroll
         } else {
             &self.places_scroll
         }
     }
 
-    /// The list This PC's rows scroll in.
-    pub(super) fn this_pc_scroll(&self) -> &ScrollHandle {
-        if self.placed_below.get().1 {
-            &self.places_below_scroll
-        } else {
-            &self.places_scroll
+    /// The tree just opened to the current folder: scrolls its row into view if needed, once every
+    /// section is drawn. It may be under Network, which is drawn on its own (#2477).
+    pub(super) fn reveal_here(&self) {
+        if self.reveal.replace(false)
+            && let Some((below, ix)) = self.here_row.get()
+        {
+            self.list_scroll(below).scroll_to_item(ix);
+            // Once it has scrolled: not leaving the tiles cut in half at the top.
+            self.snap_tiles.set(true);
+            self.frame_wanted.set(true);
         }
     }
 
@@ -944,6 +953,16 @@ pub(crate) fn root_icon(path: &Path, places: &[Place]) -> Option<Icon> {
     (path.has_root() && path.parent().is_none()).then_some(Icon::Drive)
 }
 
+/// The icon of `path` where it is a root ([`root_icon`]) or one of the user's own folders
+/// (Downloads...), wherever it was moved to, with the icon it has in the sidebar (#2622).
+pub(super) fn root_or_known_icon(
+    path: &Path,
+    places: &[Place],
+    known: &crate::known_places::KnownMap,
+) -> Option<Icon> {
+    root_icon(path, places).or_else(|| known.kind_of(path).map(known_icon))
+}
+
 /// The icon of a folder known to be the root `root` draws ([`root_icon`]), or an ordinary one.
 pub(super) fn folder_or_root(root: Option<Icon>) -> AnyElement {
     match root {
@@ -1086,7 +1105,9 @@ impl Workspace {
     /// the active pane, the tabs. The sidebar redraws only when it changed.
     pub(super) fn sidebar_props(&self, cx: &mut App) -> SidebarProps {
         let mut rows = Vec::with_capacity(self.tabs.len());
-        let places = std::sync::Arc::clone(&self.active_view().read(cx).places);
+        let active = self.active_view().read(cx);
+        let places = std::sync::Arc::clone(&active.places);
+        let known = std::sync::Arc::clone(&active.known);
         for (ix, tab) in self.tabs.iter().enumerate() {
             // Tabs showing Home, Settings or the Recycle Bin use that page's name and icon.
             let pages = self.pane_pages(tab);
@@ -1110,7 +1131,7 @@ impl Workspace {
                 flash: self.tab_flash(ix),
                 root: self
                     .tab_drop_folder(ix, cx)
-                    .and_then(|path| root_icon(&path, &places)),
+                    .and_then(|path| root_or_known_icon(&path, &places, &known)),
                 drop_folder: self.tab_drop_folder(ix, cx),
                 view: tab.view().downgrade(),
             });
@@ -1317,6 +1338,37 @@ mod tab_row_tests {
             flash: None,
             drop_folder: None,
             view: gpui::WeakEntity::new_invalid(),
+        }
+    }
+
+    /// A tab on Downloads has the sidebar's icon for it, where Windows made the folder and where
+    /// the user moved it (#2622); the folder left behind, and one in Downloads, are ordinary ones.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn a_known_folder_has_its_sidebar_icon_wherever_it_is() {
+        let places = |downloads: &str| -> Vec<Place> {
+            [
+                (r"C:\Users\me", KnownFolder::Profile),
+                (downloads, KnownFolder::Downloads),
+            ]
+            .into_iter()
+            .map(|(path, kind)| Place {
+                label: String::new(),
+                path: path.into(),
+                kind: PlaceKind::Folder(kind),
+            })
+            .collect()
+        };
+        let default = r"C:\Users\me\Downloads";
+        for at in [default, r"D:\Mine\Downloads"] {
+            let places = places(at);
+            let known = crate::known_places::KnownMap::of(&places);
+            let icon = |path: &str| root_or_known_icon(Path::new(path), &places, &known);
+            assert_eq!(icon(at), Some(Icon::KfDownload), "{at}");
+            assert_eq!(icon(&format!(r"{at}\new")), None, "{at}");
+            if at != default {
+                assert_eq!(icon(default), None);
+            }
         }
     }
 

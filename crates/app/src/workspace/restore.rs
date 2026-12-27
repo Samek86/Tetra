@@ -39,14 +39,18 @@ impl Workspace {
             .read(cx)
             .display_path()
             .map(Path::to_path_buf);
-        // The folder asked for is open already: no second tab of it, except for one that was left
-        // showing a search there.
+        let on_page = (self.tab_has_home(self.active), self.tab_page(self.active));
+        // The folder or page asked for is open already: no second tab of it, except for one that
+        // was left showing a search there. A page is the same over any folder, and a tab on a page
+        // isn't one on the folder under it (#2604).
         let mut session = session.clone();
         if let Some(path) = showing
-            && let Some(ix) = session
-                .tabs
-                .iter()
-                .position(|t| t.panes.len() == 1 && t.panes[0] == path && t.searches.is_empty())
+            && let Some(ix) = session.tabs.iter().position(|t| {
+                t.panes.len() == 1
+                    && (t.home, t.page) == on_page
+                    && (on_page != (false, None) || t.panes[0] == path)
+                    && t.searches.is_empty()
+            })
         {
             let saved = session.tabs.remove(ix);
             if let Some(tab) = self.tabs.get_mut(self.active) {

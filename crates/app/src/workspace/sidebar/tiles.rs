@@ -135,9 +135,11 @@ impl Sidebar {
         if !self.snap_tiles.replace(false) {
             return;
         }
-        // The tiles and This PC in different lists (one moved below the tabs): nothing to line up.
-        let (tiles_below, this_pc_below) = self.placed_below.get();
-        if tiles_below != this_pc_below {
+        // The tiles and that row in different lists (one moved below the tabs): nothing to line up.
+        let Some((below, here)) = self.here_row.get() else {
+            return;
+        };
+        if self.tiles_below.get() != below {
             return;
         }
         let scroll = self.tiles_scroll();
@@ -145,9 +147,7 @@ impl Sidebar {
         // `scrolling`.
         let (Some(tiles), Some(here)) = (
             scroll.bounds_for_item(self.tiles_item.get()),
-            self.here_row
-                .get()
-                .and_then(|ix| scroll.bounds_for_item(ix)),
+            scroll.bounds_for_item(here),
         ) else {
             return;
         };

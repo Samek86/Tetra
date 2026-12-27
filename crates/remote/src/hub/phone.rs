@@ -121,13 +121,17 @@ impl Remotes {
         &self,
         url: &RemoteUrl,
         reader: &mut dyn Read,
-        len: u64,
+        file: crate::mtp::NewFile,
         sink: &dyn TransferSink,
     ) -> RemoteResult<()> {
+        let len = file.len;
         if !self.phone_access_now(url)?.create {
             return Err(RemoteError::ReadOnly);
         }
-        match self.portable.write(&url.host, &url.path, reader, len, sink) {
+        match self
+            .portable
+            .write(&url.host, &url.path, reader, file, sink)
+        {
             Ok(size) if size == len => Ok(()),
             Ok(size) => {
                 log::warn!("portable device: {len} bytes written, the device holds {size}");

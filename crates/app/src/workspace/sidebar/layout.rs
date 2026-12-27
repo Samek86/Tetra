@@ -548,11 +548,8 @@ impl Sidebar {
             .frame(self.favorite_drag.pin_dragging);
         // The current folder's highlight travels to its row (or tile) when it changes (#605).
         self.places_glide.target(current.as_ref());
-        self.placed_below.set((
-            runs.below.contains(&Item::Favorites),
-            runs.below.contains(&Item::ThisPc),
-        ));
-        // This PC sets it again where it is drawn.
+        self.tiles_below.set(runs.below.contains(&Item::Favorites));
+        // This PC or Network sets it again where it is drawn.
         self.here_row.set(None);
         let items = self.place_rows(
             &runs.above,
@@ -562,6 +559,7 @@ impl Sidebar {
             cx,
         );
         self.keys.below.set(false);
+        self.reveal_here();
         // After the favorites are drawn: whether the current folder is one of them is known.
         let this_pc_open = {
             let settings = &SettingsStore::global(cx).read(cx).settings;

@@ -354,12 +354,18 @@ impl Explorer {
             .flex()
             .flex_col()
             .gap(theme::s_2())
-            .child(super::viewopts::section_label(t!("settings.sort_by")))
+            .child(super::viewopts::section_label(
+                "so-sort-title",
+                t!("settings.sort_by"),
+            ))
             .children(columns)
             .child(separator())
             .children(directions)
             .child(separator())
-            .child(super::viewopts::section_label(t!("settings.folders")))
+            .child(super::viewopts::section_label(
+                "so-folders-title",
+                t!("settings.folders"),
+            ))
             .children(folders);
         div()
             .id("sort-options-panel")
@@ -441,7 +447,10 @@ impl Explorer {
             .flex()
             .flex_col()
             .gap(theme::s_2())
-            .child(super::viewopts::section_label(t!("menu.group_by")))
+            .child(super::viewopts::section_label(
+                "so-group-title",
+                t!("menu.group_by"),
+            ))
             .children(rows)
             .child(separator())
             .child(own)

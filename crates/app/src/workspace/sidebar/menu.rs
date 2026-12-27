@@ -15,7 +15,7 @@ use rust_i18n::t;
 
 use super::submenu::{HoverWait, RowBounds, opens_submenu};
 use super::tree::place_default_name;
-use super::{SidebarAction, SidebarRow, folder_or_root, root_icon, row};
+use super::{SidebarAction, SidebarRow, folder_or_root, row};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::icon_element;
@@ -1501,7 +1501,8 @@ impl Workspace {
         let menu = self.menu.as_ref()?;
         let owner = menu.popup.owner();
         let open = self.open_sub_menu_row(cx);
-        let places = Arc::clone(&self.active_view().read(cx).places);
+        let active = self.active_view().read(cx);
+        let (places, known) = (Arc::clone(&active.places), Arc::clone(&active.known));
         let mut rows: Vec<AnyElement> = Vec::with_capacity(menu.items.len() * 2);
         for (ix, (label, action)) in menu.items.iter().enumerate() {
             if line_before(&menu.items, ix) {
@@ -1520,9 +1521,10 @@ impl Workspace {
             let action = action.clone();
             let history = match &action {
                 SidebarAction::HistoryJump { loc, .. }
-                | SidebarAction::TimelineStep { loc, .. } => {
-                    Some(loc.as_folder().and_then(|path| root_icon(path, &places)))
-                }
+                | SidebarAction::TimelineStep { loc, .. } => Some(
+                    loc.as_folder()
+                        .and_then(|path| super::root_or_known_icon(path, &places, &known)),
+                ),
                 _ => None,
             };
             // Where a history folder is, so two folders of the same name tell apart.
@@ -1537,8 +1539,8 @@ impl Workspace {
                 } => Some(theme::tab_swatch(*color)),
                 _ => None,
             };
-            // A history folder is drawn as a folder, or as the drive or server it is; the
-            // other rows get their command's icon.
+            // A history folder is drawn as a folder, or as the drive, server or known folder
+            // it is; the other rows get their command's icon.
             let glyph = if checked {
                 Some(Icon::Check)
             } else if history.is_some() || swatch.is_some() {

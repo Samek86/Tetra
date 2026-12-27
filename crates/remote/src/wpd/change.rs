@@ -38,7 +38,7 @@ use windows::core::{GUID, HRESULT, Interface as _, PCWSTR, PWSTR};
 use super::{CHUNK_TIMEOUT, Open, wpd_error};
 use crate::error::{RemoteError, RemoteResult, ServerReason};
 use crate::mtp::{
-    Access, Commands, StorageAccess, WriteFailure, child_path, parent_and_name, segments,
+    Access, Commands, NewFile, StorageAccess, WriteFailure, child_path, parent_and_name, segments,
 };
 
 /// One piece of a file on its way to the device.
@@ -158,6 +158,7 @@ fn new_object(
     name: &str,
     kind: &GUID,
     format: &GUID,
+    modified: Option<std::time::SystemTime>,
 ) -> RemoteResult<IPortableDeviceValues> {
     // SAFETY: plain COM activation on the WPD thread.
     let values: IPortableDeviceValues =
@@ -179,15 +180,20 @@ fn new_object(
     // Dated as File Explorer dates what it makes. Without dates, Windows' MTP driver can't tell
     // the object apart once it is deleted and reads every object on the phone again, for minutes,
     // before it answers anything else.
-    if let Some(now) = super::to_ole_date(std::time::SystemTime::now()) {
-        let mut date = PROPVARIANT::default();
-        // SAFETY: the tagged part of a zeroed PROPVARIANT; a date holds no pointer.
-        let tagged = unsafe { &mut date.Anonymous.Anonymous };
-        tagged.vt = VT_DATE;
-        tagged.Anonymous.date = now;
-        for key in [&WPD_OBJECT_DATE_CREATED, &WPD_OBJECT_DATE_MODIFIED] {
+    let now = std::time::SystemTime::now();
+    for (key, when) in [
+        (&WPD_OBJECT_DATE_CREATED, now),
+        // A copy keeps its original's date.
+        (&WPD_OBJECT_DATE_MODIFIED, modified.unwrap_or(now)),
+    ] {
+        if let Some(date) = super::to_ole_date(when) {
+            let mut value = PROPVARIANT::default();
+            // SAFETY: the tagged part of a zeroed PROPVARIANT; a date holds no pointer.
+            let tagged = unsafe { &mut value.Anonymous.Anonymous };
+            tagged.vt = VT_DATE;
+            tagged.Anonymous.date = date;
             // SAFETY: a COM call on the WPD thread; the collection copies the value.
-            unsafe { values.SetValue(key, &raw const date) }.map_err(wpd_error)?;
+            unsafe { values.SetValue(key, &raw const value) }.map_err(wpd_error)?;
         }
     }
     Ok(values)
@@ -357,6 +363,7 @@ impl Open {
             name,
             &WPD_CONTENT_TYPE_FOLDER,
             &WPD_OBJECT_FORMAT_PROPERTIES_ONLY,
+            None,
         )?;
         let mut id = PWSTR::null();
         // SAFETY: a COM call on the WPD thread; the out pointer is valid.
@@ -377,10 +384,11 @@ impl Open {
     pub(super) fn write(
         &mut self,
         path: &str,
-        len: u64,
+        file: NewFile,
         said: &flume::Sender<Said>,
         pieces: &flume::Receiver<Piece>,
     ) -> Result<u64, WriteFailure> {
+        let len = file.len;
         let before = WriteFailure::before;
         let Some((folder, name)) = parent_and_name(path) else {
             return Err(before(RemoteError::ReadOnly));
@@ -397,6 +405,7 @@ impl Open {
             name,
             &WPD_CONTENT_TYPE_GENERIC_FILE,
             &WPD_OBJECT_FORMAT_UNSPECIFIED,
+            file.modified,
         )
         .map_err(before)?;
         // SAFETY: a COM call on the WPD thread; the key is static.

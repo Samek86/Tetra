@@ -258,7 +258,9 @@ impl SessionState {
 
     /// The pinned tabs of the last session's windows, in order: they come back at every start,
     /// whatever the start location is, as in a browser (#298). A tab pinned in two windows on the
-    /// same folders comes back once, and none of them reopens Home over its folder.
+    /// same folders comes back once. One on Home or another page comes back on it: that is what was
+    /// pinned (#2604), as going elsewhere from a pinned tab opens a tab of its own. Settings, the
+    /// Recycle Bin and the shelf are open once in a window, whatever folder is under them.
     pub(crate) fn last_pinned_tabs(&self) -> Session {
         let mut tabs: Vec<SessionTab> = Vec::new();
         for tab in self
@@ -270,12 +272,10 @@ impl SessionState {
             if tabs.len() >= RESTORED_TABS_PER_WINDOW_MAX {
                 break;
             }
-            if !tabs.iter().any(|t| t.panes == tab.panes) {
-                tabs.push(SessionTab {
-                    home: false,
-                    page: None,
-                    ..tab.clone()
-                });
+            let same =
+                |t: &SessionTab| t.shows_same(tab) || (tab.page.is_some() && t.page == tab.page);
+            if !tabs.iter().any(same) {
+                tabs.push(tab.clone());
             }
         }
         Session {

@@ -12,7 +12,8 @@ use rust_i18n::t;
 
 use super::Workspace;
 use super::settings_panel::{
-    SettingsEvent, SettingsPanel, Ui, choice_with, expander_spoken, row_control, row_text, set,
+    SettingsEvent, SettingsPanel, Ui, card_min_h, choice_with, expander_spoken, read_row, readable,
+    row_control, row_icon, set, text_column,
 };
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
@@ -381,34 +382,26 @@ pub(super) fn route_row(
         Ok(_) => (t!("update.route_desc").into_owned(), theme::text_subtle()),
         Err(err) => (err.to_string(), theme::danger()),
     };
-    let a11y = crate::a11y::active();
-    let spoken = SharedString::from(desc.clone());
-    div()
+    let title = SharedString::from(t!("update.route").into_owned());
+    let desc = SharedString::from(desc);
+    let row = div()
+        .min_h(card_min_h())
+        .px(theme::s_16())
+        .py(theme::s_12())
         .flex()
         .items_center()
-        .gap(theme::s_12())
-        .when(a11y, |d| {
-            d.child(crate::a11y::described_scope(
-                t!("update.route").into_owned().into(),
-                Some(spoken),
-            ))
-        })
-        .child(
-            row_text(
-                t!("update.route").into_owned().into(),
-                Some(
-                    div()
-                        .text_size(theme::fs_12())
-                        .text_color(color)
-                        .child(desc)
-                        .into_any_element(),
-                ),
-            )
-            .text_size(theme::fs_14()),
-        )
-        .child(row_control(field).flex_1().max_w(theme::scaled_px(420.)))
-        .when(a11y, |d| d.child(crate::a11y::end_label_scope()))
-        .into_any_element()
+        .gap(theme::s_16());
+    read_row(row, &title, Some(desc.clone()), |row| {
+        let desc = div()
+            .text_size(theme::fs_12())
+            .text_color(color)
+            .child(desc)
+            .into_any_element();
+        row.child(row_icon(Icon::Globe, theme::text_muted()))
+            .child(text_column(title.clone(), Some(desc)).text_size(theme::fs_14()))
+            .child(row_control(field).flex_1().max_w(theme::scaled_px(420.)))
+    })
+    .into_any_element()
 }
 
 /// Which way the last update request went, while a route is set: through it, or to GitHub
@@ -430,7 +423,7 @@ fn route_used() -> Option<AnyElement> {
             .px(theme::s_12())
             .text_size(theme::fs_12())
             .text_color(color)
-            .child(text)
+            .child(readable(text))
             .into_any_element(),
     )
 }
@@ -552,35 +545,33 @@ fn row(
     desc: Option<Cow<'static, str>>,
     control: AnyElement,
 ) -> AnyElement {
-    // The control on the right is named after the row for screen readers (#322).
-    let a11y = crate::a11y::active();
-    let spoken = desc.as_ref().map(|d| SharedString::from(d.to_string()));
-    div()
-        .flex()
-        .items_center()
-        .gap(theme::s_12())
-        .when(a11y, |d| {
-            d.child(crate::a11y::described_scope(
-                SharedString::from(title.to_string()),
-                spoken,
-            ))
-        })
-        .child(
-            row_text(
-                title.into_owned().into(),
-                desc.map(|d| {
-                    div()
-                        .text_size(theme::fs_12())
-                        .text_color(theme::text_subtle())
-                        .child(d.into_owned())
-                        .into_any_element()
-                }),
-            )
-            .text_size(theme::fs_14()),
-        )
-        .child(row_control(control))
-        .when(a11y, |d| d.child(crate::a11y::end_label_scope()))
-        .into_any_element()
+    let desc = desc.map(|d| {
+        let el = div()
+            .text_size(theme::fs_12())
+            .text_color(theme::text_subtle())
+            .child(d.to_string())
+            .into_any_element();
+        (d, el)
+    });
+    row_with(title, desc, control)
+}
+
+/// [`row`] with its description as it is read and as it is drawn.
+fn row_with(
+    title: Cow<'static, str>,
+    desc: Option<(Cow<'static, str>, AnyElement)>,
+    control: AnyElement,
+) -> AnyElement {
+    let title = SharedString::from(title.into_owned());
+    let (spoken, desc) = desc
+        .map(|(spoken, el)| (SharedString::from(spoken.into_owned()), el))
+        .unzip();
+    let row = div().flex().items_center().gap(theme::s_12());
+    read_row(row, &title, spoken, |row| {
+        row.child(text_column(title.clone(), desc).text_size(theme::fs_14()))
+            .child(row_control(control))
+    })
+    .into_any_element()
 }
 
 fn status_line(

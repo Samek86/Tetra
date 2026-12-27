@@ -1030,3 +1030,87 @@ fn the_column_view_selects_with_a_marquee(cx: &mut TestAppContext) {
 
 // Tetra's column view is the parent column only; Arke's columns for every level above
 // the parent (#247) were not ported, so their tests are not here either.
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_level_row_has_its_items_menu(cx: &mut TestAppContext) {
+    let (shell, view, _ws, cx) = drop_columns(cx);
+    let menu = |cx: &mut VisualTestContext, row: &str| {
+        super::side_menus::right_click(cx, row);
+        let labels = menu_labels(&view, cx).expect("the menu is open");
+        let new = format!("{} ›", t!("menu.new"));
+        assert!(!labels.contains(&new), "the folder's menu: {labels:?}");
+    };
+    menu(cx, "parent-row-2");
+    run_command(&view, cx, MenuCommand::Copy);
+    wait_shell_in(cx, "copied", || shell.clipboard().is_some());
+    let copied = shell.clipboard().unwrap();
+    assert_eq!(copied.paths, [PathBuf::from(r"C:\m\b.txt")]);
+
+    menu(cx, "parent-row-0");
+    run_command(&view, cx, MenuCommand::Delete);
+    wait_shell_in(cx, "deleted", || !shell.ops().is_empty());
+    assert_eq!(
+        shell.ops(),
+        [FileOp::Delete {
+            paths: vec![PathBuf::from(r"C:\m\aaa")],
+            recycle: true,
+        }]
+    );
+    let here = view.update(cx, |v, _| v.current_path().map(Path::to_path_buf));
+    assert_eq!(here, Some(PathBuf::from(r"C:\m\one")));
+}
+
+/// #2593: Rename on such an item edits its name where it is.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_level_row_is_renamed_in_its_column(cx: &mut TestAppContext) {
+    let (shell, view, _ws, cx) = drop_columns(cx);
+    super::side_menus::right_click(cx, "parent-row-2");
+    run_command(&view, cx, MenuCommand::Rename);
+    redraw(cx);
+    let input = cx.debug_bounds("rename-box").expect("the name is edited");
+    let row = cx.debug_bounds("parent-row-2").expect("drawn");
+    assert!(row.contains(&input.center()), "{input:?} in {row:?}");
+    cx.simulate_input("c");
+    cx.simulate_keystrokes("enter");
+    wait_shell_in(cx, "renamed", || !shell.ops().is_empty());
+    assert_eq!(
+        shell.ops(),
+        [FileOp::Rename {
+            path: PathBuf::from(r"C:\m\b.txt"),
+            new_name: "c.txt".into(),
+        }]
+    );
+}
+
+/// #2593: the keyboard is for the folder clicked in the parent column, until something is
+/// selected in the current one.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_keyboard_is_for_the_level_row_clicked(cx: &mut TestAppContext) {
+    let (shell, view, _ws, cx) = drop_columns(cx);
+    let copied = |cx: &mut VisualTestContext, path: &str| {
+        cx.simulate_keystrokes("ctrl-c");
+        wait_shell_in(cx, path, || {
+            shell
+                .clipboard()
+                .is_some_and(|c| c.paths == [PathBuf::from(path)])
+        });
+    };
+    let aaa = centre(cx, "parent-row-0");
+    cx.simulate_click(aaa, Modifiers::none());
+    wait_until(cx, &view, "beside it", loaded(r"C:\m\aaa"));
+    redraw(cx);
+    copied(cx, r"C:\m\aaa");
+
+    let one = centre(cx, "parent-row-1");
+    cx.simulate_click(one, Modifiers::none());
+    wait_until(cx, &view, "back", loaded(r"C:\m\one"));
+    redraw(cx);
+    copied(cx, r"C:\m\one");
+
+    view.update(cx, |v, cx| v.select_index(0, cx));
+    redraw(cx);
+    copied(cx, r"C:\m\one\x.txt");
+}

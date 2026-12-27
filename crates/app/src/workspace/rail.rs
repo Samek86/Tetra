@@ -9,7 +9,7 @@
 //! to one of them, opened it by accident (#1154). Clicking the Shelf opens it the same way, since
 //! its items need the full width.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 
 use gpui::{
@@ -141,12 +141,6 @@ fn divider() -> AnyElement {
         .my(theme::s_4())
         .bg(theme::line())
         .into_any_element()
-}
-
-/// "C:" for `C:\`; the root's own text otherwise.
-fn drive_letter(root: &Path) -> String {
-    let text = root.to_string_lossy();
-    text.trim_end_matches('\\').to_owned()
 }
 
 impl Workspace {
@@ -1176,7 +1170,7 @@ impl Sidebar {
         };
         // Named first, with the places and the names borrowed rather than copied on every frame:
         // drawing the buttons needs `cx` to itself.
-        let drives: Vec<(PathBuf, String)> = {
+        let drives: Vec<(PathBuf, String, PlaceKind)> = {
             let settings = &SettingsStore::global(cx).read(cx).settings;
             let names = &settings.place_names;
             view.read(cx)
@@ -1188,14 +1182,14 @@ impl Sidebar {
                 })
                 .map(|place| {
                     let label = crate::place_names::place_label(names, place);
-                    (place.path.clone(), label)
+                    (place.path.clone(), label, place.kind)
                 })
                 .collect()
         };
         drives
             .into_iter()
             .enumerate()
-            .map(|(ix, (path, label))| {
+            .map(|(ix, (path, label, kind))| {
                 let here = current.as_deref() == Some(path.as_path());
                 // A mapped drive that isn't connected is dimmed, and its name says so (#1972).
                 let state = crate::drive_looks::state_text(&path);
@@ -1207,13 +1201,27 @@ impl Sidebar {
                     theme::text_muted()
                 };
                 let label = crate::a11y::item_label(&label, state.as_slice());
-                let letter = div()
-                    .text_size(theme::fs_12())
-                    .font_weight(gpui::FontWeight::MEDIUM)
-                    .text_color(color)
-                    .child(drive_letter(&path))
+                // A drive is its letter; what has none (a network place, #2548) is its icon.
+                let letter = crate::place_names::drive_letter(&path);
+                let glyph = match letter {
+                    Some(letter) => div()
+                        .text_size(theme::fs_12())
+                        .font_weight(gpui::FontWeight::MEDIUM)
+                        .text_color(color)
+                        .child(format!("{letter}:"))
+                        .into_any_element(),
+                    None => crate::assets::tinted(place_icon(kind), theme::icon(), color),
+                };
+                // Named by what it shows, for the tests.
+                let glyph = div()
+                    .flex_none()
+                    .debug_selector({
+                        let label = label.clone();
+                        move || format!("rail-drive-icon {label} {letter:?}")
+                    })
+                    .child(glyph)
                     .into_any_element();
-                self.rail_folder(("rail-drive", ix), letter, &label, path, (here, false), cx)
+                self.rail_folder(("rail-drive", ix), glyph, &label, path, (here, false), cx)
             })
             .collect()
     }

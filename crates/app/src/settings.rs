@@ -675,6 +675,18 @@ pub(crate) struct SessionWindow {
     pub(crate) taskbar: Option<u32>,
 }
 
+impl SessionTab {
+    /// Whether the two show the same: the same page or none, over the same folders, however they
+    /// are spelled.
+    pub(crate) fn shows_same(&self, other: &Self) -> bool {
+        (self.home, self.page) == (other.home, other.page)
+            && self.panes.len() == other.panes.len()
+            && (self.panes.iter())
+                .zip(&other.panes)
+                .all(|(a, b)| arke_core::path::same(a, b))
+    }
+}
+
 impl SessionWindow {
     /// The folder its first tab opens on; `None` for a window with nothing to restore.
     pub(crate) fn first_folder(&self) -> Option<&PathBuf> {

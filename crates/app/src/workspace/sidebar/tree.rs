@@ -511,9 +511,9 @@ impl Sidebar {
         // The folder tree column has no favorites list, so its own row is always the selected one.
         let here = current.is_some_and(|c| arke_core::path::same(c, path))
             && (panel || favorite || !self.fav_here.get());
-        if here {
+        if here && !favorite {
             // Where the current folder's row is, for scrolling it into view (#241).
-            self.here_row.set(Some(out.len()));
+            self.here_row.set(Some((self.keys.below.get(), out.len())));
         }
         // Shared, not borrowed: the rows under it are drawn with the window's context.
         let children = self.tree.children(path).cloned();
@@ -956,15 +956,6 @@ impl Sidebar {
     ) {
         let marked = current.map(marked_in_tree);
         self.render_this_pc_rows(places, marked.as_deref(), mapped, false, items, cx);
-        // The tree just opened to the current folder: scroll its row into view if needed.
-        if self.reveal.replace(false)
-            && let Some(ix) = self.here_row.get()
-        {
-            self.this_pc_scroll().scroll_to_item(ix);
-            // Once it has scrolled: not leaving the tiles cut in half at the top.
-            self.snap_tiles.set(true);
-            self.frame_wanted.set(true);
-        }
     }
 
     /// The rows under This PC, for the places column or the folder tree column (`panel`).
@@ -977,7 +968,11 @@ impl Sidebar {
         items: &mut Vec<AnyElement>,
         cx: &mut Context<Self>,
     ) {
-        self.here_row.set(None);
+        if panel {
+            // The panel's own list starts here; the sidebar's was cleared where it is drawn, so
+            // a row under Network drawn before This PC stays the one scrolled to.
+            self.here_row.set(None);
+        }
         for place in places.iter().filter(|p| in_this_pc(p.kind, mapped)) {
             // Taken off the sidebar on its own (#670); the folder tree column still lists it,
             // as it lists a share removed from Network.
@@ -1057,7 +1052,7 @@ impl Sidebar {
         }
         // The tree just opened to the current folder: scroll its row into view if needed.
         if self.panel_reveal.replace(false)
-            && let Some(ix) = self.here_row.get()
+            && let Some((_, ix)) = self.here_row.get()
         {
             self.panel_scroll.scroll_to_item(ix);
         }
@@ -1640,7 +1635,7 @@ impl Workspace {
         self.list_tree_node(path, true, cx);
     }
 
-    /// An operation took `gone` away: every pane showing one of them, or a folder inside one, in
+    /// An operation, here or in another program, took `gone` away: every pane showing one of them, or a folder inside one, in
     /// any tab, lists its folder again and so goes up to the nearest folder still there.
     pub(crate) fn relist_gone_folders(&mut self, gone: &[PathBuf], cx: &mut Context<Self>) {
         let views: Vec<_> = self
