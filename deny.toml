@@ -33,7 +33,13 @@ private = { ignore = true }
 [advisories]
 version = 2
 unmaintained = "workspace"
-ignore = []
+ignore = [
+  # zbus stops reading a D-Bus connection whose message header has an unknown field
+  # (a local denial of service on Linux). Patched only in zbus 6.9; gpui-pre-linux,
+  # ksni and arke-platform still require zbus 5, so there is no upgrade to take yet.
+  # Remove this when they move to zbus 6.
+  { id = "RUSTSEC-2026-0724", reason = "patched only in zbus 6.9; dependents still require zbus 5" },
+]
 
 [bans]
 multiple-versions = "allow"
