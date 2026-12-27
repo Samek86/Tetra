@@ -1,0 +1,8 @@
+### Fixes
+
+- Markdown now uses the full width by default, as in PoitoMark2: its "show the body at full width" setting (on by default), the F7 key and the toolbar button in the Markdown viewer switch between full width and the centered 840px card. Quick Look follows the same setting.
+- Markdown now reads exactly as in PoitoMark2's view mode, in light and dark: the same headings with fold chevrons, lists and checkboxes, quotes and callouts, code blocks with their language chip and copy button, tables, and page column. The preview and Quick Look show it that way, and "Open in Tetra" opens it in Tetra's own Markdown viewer window with zoom, find, text selection and automatic reload when the file changes.
+- Ctrl+wheel in the Markdown viewer now zooms the right way: up zooms in, down zooms out, like everywhere else in Tetra.
+- The Nightly update channel is gone: Settings now offers Stable and RC only. A saved Nightly choice moves to RC, so those installs keep receiving updates.
+- Scrollbars are easier to grab: the thumb is wider everywhere and sits a little in from the edge, so dragging it no longer turns into resizing the window or the Quick Look card. The Markdown and PDF viewer windows now show scrollbars too. The pointer over a scrollbar is an arrow, not the text I-beam.
+- XAML files preview as text now, along with the other XML-shaped source and project files (axml, csproj, props, targets, config, storyboard, xib, plist and friends). A file whose extension Tetra doesn't know also previews when its contents are plain text.
