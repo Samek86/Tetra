@@ -495,6 +495,7 @@ impl Sidebar {
             DraggedTab {
                 ix,
                 title: drag_title,
+                page: tab.page,
                 root: tab.root,
             },
             move |dragged, grab, _, cx| {

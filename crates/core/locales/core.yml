@@ -810,6 +810,30 @@ archive.wrong_password:
   fr: Le mot de passe est incorrect
   ko: 암호가 올바르지 않습니다
   th: รหัสผ่านไม่ถูกต้อง
+archive.locked:
+  en: "Tetra can't unlock %{format} files that have a password"
+  zh-TW: "Tetra 無法解開有密碼的 %{format} 檔"
+  zh-CN: "Tetra 无法解开有密码的 %{format} 文件"
+  de: "Tetra kann kennwortgeschützte %{format}-Dateien nicht entsperren"
+  es: "Tetra no puede desbloquear archivos %{format} con contraseña"
+  pt-BR: "O Tetra não consegue desbloquear arquivos %{format} com senha"
+  ja: "Tetra ではパスワード付きの %{format} ファイルを解除できません"
+  ru: "Tetra не может открыть файлы %{format}, защищенные паролем"
+  fr: "Tetra ne peut pas déverrouiller les fichiers %{format} protégés par mot de passe"
+  ko: "Tetra에서는 암호가 걸린 %{format} 파일을 풀 수 없습니다"
+  th: "Tetra ปลดล็อกไฟล์ %{format} ที่มีรหัสผ่านไม่ได้"
+archive.unreadable:
+  en: "Tetra can't read this %{format} file"
+  zh-TW: "Tetra 無法讀取這個 %{format} 檔"
+  zh-CN: "Tetra 无法读取这个 %{format} 文件"
+  de: "Tetra kann diese %{format}-Datei nicht lesen"
+  es: "Tetra no puede leer este archivo %{format}"
+  pt-BR: "O Tetra não consegue ler este arquivo %{format}"
+  ja: "Tetra ではこの %{format} ファイルを読み取れません"
+  ru: "Tetra не может прочитать этот файл %{format}"
+  fr: "Tetra ne peut pas lire ce fichier %{format}"
+  ko: "Tetra에서는 이 %{format} 파일을 읽을 수 없습니다"
+  th: "Tetra อ่านไฟล์ %{format} นี้ไม่ได้"
 archive.unsupported_method:
   en: Compressed with %{method}, which Tetra can't read
   zh-TW: 以 %{method} 壓縮，Tetra 無法讀取

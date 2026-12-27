@@ -837,8 +837,9 @@ pub(crate) fn chord_of(key: &Keystroke) -> Option<String> {
 }
 
 /// Whether a recorded keystroke can be a shortcut: not a bare key that a text box would take as
-/// typing. Control, Alt or Win with a key, a function key, or Delete or Backspace (#881 #891; text
-/// boxes bind both deeper, so they keep deleting).
+/// typing. Control, Alt or Win with a key, a function key, Delete or Backspace (#881 #891; text
+/// boxes bind both deeper, so they keep deleting), or Tab with or without Shift, which are a
+/// command's own keys and could otherwise not be given back to it (#2768).
 pub(crate) fn assignable(key: &Keystroke) -> bool {
     if key.is_modifier_key() {
         return false;
@@ -849,7 +850,7 @@ pub(crate) fn assignable(key: &Keystroke) -> bool {
         .strip_prefix('f')
         .is_some_and(|n| n.parse::<u8>().is_ok_and(|n| (1..=24).contains(&n)));
     let deleting = key.key == "delete" || (key.key == "backspace" && !m.shift);
-    m.control || m.alt || m.platform || function_key || deleting
+    m.control || m.alt || m.platform || function_key || deleting || key.key == "tab"
 }
 
 /// Whether `binding` is a list-only key (`Command::also`) that another command has been given in
@@ -1010,6 +1011,12 @@ pub(crate) fn bind_defaults(cx: &mut App) {
     crate::palette::bind_keys(cx);
 }
 
+/// What `key` is with the right Alt where that is AltGr, which presses Ctrl as well, if it is to
+/// work there too. Only Alt+Enter does in File Explorer; AltGr with a letter types a character.
+fn with_alt_gr(key: &str) -> Option<&'static str> {
+    (key == "alt-enter").then_some("ctrl-alt-enter")
+}
+
 /// Whether `binding` is one of the default keys of `command`, which new keys replace.
 fn replaces(command: &Command, binding: &KeyBinding) -> bool {
     let [key] = binding.keystrokes() else {
@@ -1019,7 +1026,8 @@ fn replaces(command: &Command, binding: &KeyBinding) -> bool {
         && command
             .keys
             .iter()
-            .any(|k| canonical(k).is_some_and(|k| k == key.unparse(OS)))
+            .flat_map(|k| [Some(*k), with_alt_gr(k)])
+            .any(|k| k.and_then(canonical).is_some_and(|k| k == key.unparse(OS)))
 }
 
 /// The key map with `overrides` applied: bindings of changed commands are replaced.
@@ -1047,10 +1055,12 @@ fn rebuild(overrides: &Overrides, cx: &mut App) {
                 continue;
             };
             let predicate = std::rc::Rc::new(predicate);
-            for key in keys_of(command, overrides) {
+            let keys = keys_of(command, overrides);
+            let alt_gr = keys.iter().filter_map(|key| with_alt_gr(key));
+            for key in keys.iter().map(String::as_str).chain(alt_gr) {
                 // `load` maps keys like Shift+2 the way the keyboard produces them.
                 if let Ok(binding) = KeyBinding::load(
-                    &key,
+                    key,
                     command.action(),
                     Some(std::rc::Rc::clone(&predicate)),
                     false,
@@ -1191,6 +1201,11 @@ mod global_tests {
         assert!(!assignable_to(global, &key("f9")));
         assert!(!assignable_to(clipboard, &key("f9")));
         assert!(!assignable_to(global, &key("shift-delete")));
+        // Tab goes between controls everywhere; in Tetra it can be given to a command (#2768).
+        for tab in ["tab", "shift-tab"] {
+            assert!(assignable_to(refresh, &key(tab)), "{tab}");
+            assert!(!assignable_to(global, &key(tab)), "{tab}");
+        }
         assert!(assignable_to(global, &key("ctrl-alt-f")));
         assert!(assignable_to(clipboard, &key("alt-z")));
         assert!(assignable_to(jump, &key("ctrl-alt-g")));

@@ -27,6 +27,7 @@ pub(crate) use menu::forget_absent as forget_absent_pins;
 pub(crate) use menu::{ContextMenu as ContextMenuForTest, MenuEntry as MenuEntryForTest};
 pub(crate) mod ahead;
 mod asked_sizes;
+mod backdrop;
 mod bar_layout;
 mod bin_ask;
 mod checks;
@@ -331,6 +332,8 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("enter", OpenSelected, list),
         KeyBinding::new("ctrl-enter", OpenInNewTab, list),
         KeyBinding::new("alt-enter", ShowProperties, list),
+        // The right Alt, where it is AltGr (`commands.rs` `with_alt_gr`).
+        KeyBinding::new("ctrl-alt-enter", ShowProperties, list),
         KeyBinding::new("shift-enter", OpenLocation, list),
         KeyBinding::new("backspace", GoUp, list),
         // Grid view: move one cell left or right (no-op in details view).
@@ -495,6 +498,13 @@ pub(crate) enum AppEvent {
         count: usize,
         parent: PathBuf,
         names: std::collections::HashSet<Arc<str>>,
+    },
+    /// A paste moved some of the items cut and not others: these are still cut. The clipboard has
+    /// them alone, as `seq` instead of `from`.
+    CutLeft {
+        from: u32,
+        seq: u32,
+        left: Vec<PathBuf>,
     },
     OpFinished {
         verb: &'static str,

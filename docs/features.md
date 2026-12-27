@@ -230,7 +230,7 @@ used. Feedback in [issues](https://github.com/Samek86/Tetra/issues) is welcome.
   A picture opened in Photos or Windows Photo Viewer, with a double-click or from "Open with", steps
   through its folder in Tetra's sort order, as from File Explorer.
   Explorer you start yourself (Win+E, the taskbar, Start) stays File Explorer unless you also turn on
-  "Win+E and the File Explorer icon open Tetra too". See
+  "Win+E opens Tetra too". See
   [what it changes](system-changes.md#open-folders-in-arke).
 - Launchers and scripts (Listary, ALTRun, AutoHotkey, PowerShell) can read Tetra's windows, tabs and
   selection, search the whole computer and open folders through one JSON interface

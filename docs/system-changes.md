@@ -43,7 +43,7 @@ verb is set to Windows' own value under their `CLSID`, so Win+E, the taskbar ico
 stay File Explorer's. A value that already says the same is left as it was. A registration an older
 Tetra wrote the old way (the `Folder` `open`/`explore` verbs, the per-user COM class) is migrated the
 next time Tetra runs with the setting on: what was there before it is put back first, then the `Tetra`
-verb is registered. Only with "Win+E and the File Explorer icon open Tetra too", the Win+E handler as
+verb is registered. Only with "Win+E opens Tetra too", the Win+E handler as
 well.
 
 **For programs running as administrator**, such as Task Manager's "Open file location": they don't

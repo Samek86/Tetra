@@ -1321,13 +1321,13 @@ impl Explorer {
                     .h_full()
                     .map(|blank| match &address {
                         Some(address) => blank.tooltip_below(address.clone()),
-                        None => blank.tooltip(|_, cx| {
+                        None => blank.tooltip(|window, cx| {
                             let tip = crate::commands::with_key(
                                 t!("path.edit_tip"),
                                 "focus_path_bar",
                                 cx,
                             );
-                            cx.new(|_| crate::workspace::Tooltip(tip.into())).into()
+                            crate::workspace::Tooltip::view(tip, window, cx)
                         }),
                     }),
             )

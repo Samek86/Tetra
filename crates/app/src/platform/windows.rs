@@ -50,9 +50,9 @@ pub(crate) use arke_platform::windows::{
     double_click_time, file_in_use, fixed_drive_roots, is_network_path, listed_drives,
     lower_io_priority, mouse_hover_time, move_cursor_to, network_drive_roots, os_str_to_wide,
     os_string_from_wide, raw_command_line, read_reg_dword, read_reg_string, reg_subkeys,
-    run_elevated, set_dark_frame, shutting_down, snap_to_default_button, supports_mica,
-    system_accent, system_display_locale, text_locale, too_old_for_windows, ui_locale,
-    user_locale_name, webdav_transport, wheel_lines_per_notch, windows_front_to_back,
+    run_elevated, set_dark_frame, shortcut_naming, shutting_down, snap_to_default_button,
+    supports_mica, system_accent, system_display_locale, text_locale, too_old_for_windows,
+    ui_locale, user_locale_name, webdav_transport, wheel_lines_per_notch, windows_front_to_back,
     windows_version,
 };
 pub(crate) use arke_platform::windows::{
@@ -2708,8 +2708,9 @@ impl Shell for WinShell {
         // The shortcuts made, told to Explorer windows and the desktop when this returns, also
         // after a failure part way.
         let mut told = shell_notify::Pending::default();
+        let naming = shortcut_naming();
         for source in sources {
-            let path = crate::shell::shortcut_path(source, dest, Path::exists);
+            let path = crate::shell::shortcut_path(source, dest, &naming, Path::exists);
             let target = wide(source.as_os_str());
             let link_path = wide(path.as_os_str());
             // SAFETY: COM is initialized on this thread. ShellLink is a built-in Windows component.

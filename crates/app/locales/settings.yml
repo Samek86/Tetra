@@ -3032,29 +3032,29 @@ settings.single_window_desc:
   ko: 끄면 %{key}, 새 창에서 열기, 점프 목록, 다른 앱에서 연 폴더는 이 창의 탭으로 열리고, 지난 세션은 창 하나로 돌아옵니다
   th: โฟลเดอร์ที่เปิดจากที่อื่นจะเปิดเป็นแท็บ ไม่ใช่หน้าต่างใหม่
 settings.win_e:
-  en: Win+E and the File Explorer icon open Tetra too
-  zh-TW: Win+E 和檔案總管圖示也開 Tetra
-  zh-CN: Win+E 和文件资源管理器图标也打开 Tetra
-  de: Win+E und das Datei-Explorer-Symbol öffnen ebenfalls Tetra
-  es: Win+E y el icono del Explorador de archivos también abren Tetra
-  pt-BR: Win+E e o ícone do Explorador de Arquivos também abrem o Tetra
-  ja: Win+E とエクスプローラーのアイコンでも Tetra を開く
-  ru: Win+E и значок Проводника тоже открывают Tetra
-  fr: Win+E et l'icône de l'Explorateur de fichiers ouvrent aussi Tetra
-  ko: Win+E와 파일 탐색기 아이콘으로도 Tetra 열기
-  th: Win+E และไอคอน File Explorer จะเปิด Tetra ด้วย
+  en: "Win+E opens Tetra too"
+  zh-TW: "Win+E 也開 Tetra"
+  zh-CN: "Win+E 也打开 Tetra"
+  de: Win+E öffnet ebenfalls Tetra
+  es: Win+E también abre Tetra
+  pt-BR: Win+E também abre o Tetra
+  ja: Win+E でも Tetra を開く
+  ru: "Win+E тоже открывает Tetra"
+  fr: "Win+E ouvre aussi Tetra"
+  ko: "Win+E로도 Tetra 열기"
+  th: "Win+E จะเปิด Tetra ด้วย"
 settings.win_e_desc:
-  en: 'Off: File Explorer you start yourself stays File Explorer'
-  zh-TW: 關閉時，自己開的檔案總管仍是檔案總管
-  zh-CN: 关闭时，自己打开的文件资源管理器仍是文件资源管理器
-  de: 'Aus: Ein selbst gestarteter Datei-Explorer bleibt der Datei-Explorer'
-  es: 'Desactivado: el Explorador de archivos que inicie usted sigue siendo el Explorador de archivos'
-  pt-BR: 'Desativado: o Explorador de Arquivos iniciado por você continua sendo o Explorador de Arquivos'
-  ja: 'オフ: 自分で起動したエクスプローラーはエクスプローラーのままです'
-  ru: 'Выкл.: запущенный вами Проводник остается Проводником'
-  fr: 'Désactivé : l''Explorateur de fichiers que vous lancez vous-même reste l''Explorateur de fichiers'
-  ko: 끄면 직접 실행한 파일 탐색기는 파일 탐색기로 유지됩니다
-  th: 'ปิด: File Explorer ที่คุณเปิดเองจะยังเป็น File Explorer'
+  en: "The File Explorer icon too, on PCs where Windows allows it"
+  zh-TW: "檔案總管圖示也會，但有些電腦的 Windows 不允許"
+  zh-CN: "文件资源管理器图标也会，但有些电脑的 Windows 不允许"
+  de: "Das Datei-Explorer-Symbol auch, sofern Windows es auf dem PC zulässt"
+  es: "También el icono del Explorador de archivos, en los equipos en que Windows lo permite"
+  pt-BR: "O ícone do Explorador de Arquivos também, nos PCs em que o Windows permite"
+  ja: "Windows が許可する PC では、エクスプローラーのアイコンも同様です"
+  ru: "Значок Проводника тоже, если Windows на этом ПК это позволяет"
+  fr: "L'icône de l'Explorateur de fichiers aussi, sur les PC où Windows le permet"
+  ko: "Windows가 허용하는 PC에서는 파일 탐색기 아이콘도 마찬가지입니다"
+  th: "ไอคอน File Explorer ก็เช่นกัน ในพีซีที่ Windows อนุญาต"
 settings.nav_scope:
   en: Back and forward
   zh-TW: 上一頁／下一頁

@@ -73,6 +73,9 @@ pub(crate) struct PlaceMenu {
     pub(crate) rows: Vec<SideRow>,
     /// Shift was held: the whole menu, as in the list ([`as_set`], `add_windows_menu`).
     pub(crate) extended: bool,
+    /// The entry the menu has even where Settings turned it off: a favorite's is the one that
+    /// removes it, which nothing else does (#2785).
+    pub(crate) keeps: Option<&'static str>,
     /// Opened from the keyboard: the access keys are underlined from the start.
     pub(crate) by_key: bool,
     /// Where it opens, in the window.
@@ -215,7 +218,7 @@ impl Explorer {
             entries.extend([MenuEntry::Separator, MenuEntry::Actions(buttons)]);
         }
         let targets = vec![(place.path, place.folder)];
-        let entries = as_set(entries, place.extended, cx);
+        let entries = as_set(entries, place.extended, place.keeps, cx);
         let entries = self.without_empty_more_options(entries, &targets);
         let mut menu = ContextMenu::new(place.position, entries, cx.focus_handle(), targets, None);
         // A menu's icons go by command, which a row of the window's own has none of.

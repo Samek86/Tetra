@@ -963,6 +963,22 @@ pub(super) fn root_or_known_icon(
     root_icon(path, places).or_else(|| known.kind_of(path).map(known_icon))
 }
 
+/// What a dragged tab is drawn with: the icon of the page it shows (Home, Settings), else what
+/// [`folder_or_root`] draws.
+pub(super) fn page_or_root(page: Option<Icon>, root: Option<Icon>) -> AnyElement {
+    page.map_or_else(|| folder_or_root(root), page_visual)
+}
+
+/// A page's icon as its tab has it.
+pub(super) fn page_visual(icon: Icon) -> AnyElement {
+    gpui::svg()
+        .path(icon.path())
+        .size(theme::icon())
+        .flex_none()
+        .text_color(theme::text_muted())
+        .into_any_element()
+}
+
 /// The icon of a folder known to be the root `root` draws ([`root_icon`]), or an ordinary one.
 pub(super) fn folder_or_root(root: Option<Icon>) -> AnyElement {
     match root {

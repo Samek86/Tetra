@@ -809,6 +809,10 @@ Zed's Windows platform crate (Apache-2.0), unchanged except for:
   whether it repeats a held key (bit 30 of `lparam`; never `VK_PACKET`) before any key is dropped.
   A key an input method takes (`VK_PROCESSKEY`) gives no key event, only text after it, so
   nothing told that text a held Space from a press (#1801).
+- `src/events.rs` `note_key_up`, `src/window.rs` `WindowsWindowState::text_is_alt_code` and
+  `PlatformWindow::text_is_alt_code`: whether Alt was the last key let go, with no key pressed
+  since. The character that comes then is the one Alt and the number pad's keys make. Programs that
+  send Alt+Left as the pad's 4 make one too, and Arke beeped at a name nobody typed (#2719).
 - Input method placement (`src/events.rs` `handle_ime_request`, `ime_caret_bounds`,
   `ime_caret_point`, `ime_physical_rect`, `client_rect_to_screen`, `ime_composition_form`,
   `ime_candidate_form`, `update_ime_position`, `update_ime_enabled`; `src/window.rs`
@@ -845,6 +849,13 @@ Zed's Windows platform crate (Apache-2.0), unchanged except for:
   (`window close: renderer`), and `WM_DESTROY` logs the steps' times in one line. Closing Arke's
   last window froze it, in that task, with nothing in the log to say where (#1409). Tests:
   `close_steps.rs`, `a_released_renderer_neither_resizes_nor_draws`.
+- A composition stays with its field (`src/events.rs` `cancel_composition`, `changes_field`,
+  `update_ime_enabled`, `handle_ime_composition_inner`; patch `0063-composition-keeps-its-field`).
+  When another field of the window takes the keyboard, what the input method was composing is
+  given up; upstream left it going, so the input method took the new field's first keys. Empty
+  text from an input method also changes nothing in a field with no composition; it replaced the
+  selection, so Escape in Tetra's rename box emptied the name. Test:
+  `empty_text_changes_only_a_composition`. Worth offering upstream.
 - A reader that waits for the UI thread (`src/ui_activity.rs` `wait_for_busy`, `READER_PARKED`
   and the wake in `begin`; `src/gpui_windows.rs` export; patch `0043-ui-activity-wait`). Arke's
   stall log used to read the mark four times a second for as long as the process ran, window
@@ -935,6 +946,10 @@ for (its `CHANGELOG.md` is left out):
   `AccessKey`. The adapter left both out, so a menu item's key ("Alt+Enter") and access key
   ("R") never reached a screen reader, which reads them (or not) as it does for Windows' own
   menus. Worth offering upstream. (#795)
+- `src/adapter.rs` `AdapterChangeHandler::node_added`: a node with the role `Tooltip` that appears
+  raises `UIA_ToolTipOpenedEventId`, as Windows' own tooltips do. Screen readers read a tooltip on
+  that event, if they are set to; without it none of Arke's were ever read (#2694). Worth offering
+  upstream.
 - `src/util.rs` `client_top_left` returns an error (UI Automation's "element not available") when
   the window is gone, and its callers in `node.rs` and `text.rs` pass it on; `src/adapter.rs`
   `QueuedEvents::raise` drops an event that can't be raised. All of them panicked, and a panic in a
@@ -1241,6 +1256,10 @@ With them, tests read what a screen reader is given through `Window::debug_a11y_
   same for the text an input method hands over in place of a key event. The test window answers
   what `TestWindow::set_key_down_repeated` set, and `VisualTestContext::simulate_input_method_text`
   hands text to the input handler.
+- `src/window.rs` `Window::text_is_alt_code` and `src/platform.rs`
+  `PlatformWindow::text_is_alt_code` (default `false`; gpui-pre-windows answers it): text made by
+  letting go of Alt after keys of the number pad (#2719). In tests,
+  `VisualTestContext::simulate_alt_code_text` hands such text over.
 - `src/window.rs` `Window::draw` and `take_unpainted_focused_input_handler`: a text field that
   still has the focus but registered no input handler on a frame (it wasn't painted on it)
   keeps the handler it had. Upstream left the platform with none for that frame, and Windows
@@ -1252,6 +1271,10 @@ With them, tests read what a screen reader is given through `Window::debug_a11y_
   `dispatch_touch_event`): a touch is offered as a `TouchDragEvent` a second time, when it first
   moves past the slop and before it becomes a pan. Upstream offers it only when the finger goes
   down, before it is known which way it moves; a list takes the way it doesn't scroll (#2409).
+- `src/interactive.rs` `ScrollDelta::pixel_delta_by_page` (used by `src/elements/div.rs` and
+  `src/elements/list.rs`): a mouse wheel set in Windows to scroll one screen at a time sends
+  `u32::MAX` lines a notch, which upstream takes as that many lines, so a notch jumped to the end.
+  It is a page of what is scrolled, less a line (#2660). Worth offering upstream.
 - `src/window.rs` `Window::is_touch_scroll`: whether the scroll being dispatched is a finger's on a
   touch screen. Its events look like a precision touchpad's, whose sideways swipe goes back or
   forward in Tetra (#2409).
