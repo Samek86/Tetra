@@ -486,8 +486,8 @@ fn a_files_name_in_a_label_is_not_shown_for_another(cx: &mut TestAppContext) {
     assert!(at(&read, "Pack into \"may.pack\"") < at(&read, "Send may.txt on"));
 }
 
-/// #2538: with every item of the other programs turned off, nothing stands for them in the main
-/// menu, no words and no second line. "More options", opened on purpose, still says it.
+/// #2538: where the other programs add no items, nothing stands for them in the main menu, no
+/// words and no second line. (Arke turns them off in its menu editor, which Tetra hasn't.)
 #[gpui::test]
 fn nothing_is_said_where_there_are_no_other_items(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
@@ -496,12 +496,9 @@ fn nothing_is_said_where_there_are_no_other_items(cx: &mut TestAppContext) {
     let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\x");
     wait_until(cx, &view, "load", loaded(r"C:\x"));
     expand(cx, None, true);
-    cx.update(|_, cx| {
-        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
-            let off = ["Compress with 7-Zip", "Send to"].map(|name| format!("item:{name}"));
-            s.update(|st| st.menu_hidden = off.into(), cx);
-        });
-    });
+    shell
+        .no_other_items
+        .store(true, std::sync::atomic::Ordering::Relaxed);
     // The first menu doesn't know them, the second one does from the start.
     for _ in 0..2 {
         right_click(&view, cx, Some(0));

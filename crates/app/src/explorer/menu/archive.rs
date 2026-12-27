@@ -323,7 +323,7 @@ impl Explorer {
         }
         let work = Compression {
             sources: targets.iter().map(|(p, _)| p.clone()).collect(),
-            stem: zip_stem_for_targets(Some(&parent), targets),
+            stem: zip_stem_for_targets(self.current_path(), targets),
             parent,
         };
         self.run_compression(work, None, cx);

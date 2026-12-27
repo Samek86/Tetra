@@ -618,7 +618,11 @@ impl Explorer {
         // A key between the clicks and the rename: no rename (#89).
         self.press.rename_wait = None;
         // Windows also delivers this press as a character. That must not toggle Quick Look again.
-        self.list_ime.note_space_key();
+        // A space forwarded from a character is no such press: noting it would swallow the next
+        // genuine one that follows within the window.
+        if !self.list_ime.is_forwarding_space() {
+            self.list_ime.note_space_key();
+        }
         // The keyboard repeating a held key is no new press: nothing runs, and nothing else gets
         // the key either (#1801). Wherever the focus is: the window knows what it is dispatching.
         // Run from a menu or the command list there is no key press, so this is false.

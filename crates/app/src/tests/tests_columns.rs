@@ -459,6 +459,8 @@ fn sizes_are_as_large_as_the_other_details(cx: &mut TestAppContext) {
     wait_until(cx, &view, "load", loaded(r"C:\f"));
     cx.simulate_resize(gpui::size(px(1600.), px(800.)));
     app_wide_columns(cx);
+    // Tetra leaves the type column off by default; the size cell is compared to it below.
+    change_settings(cx, |st| st.show_type = true);
     apply_prefs(cx);
     // In whole KB, so long that its width isn't the column's narrowest.
     arke_core::format::set_kb_column(true);

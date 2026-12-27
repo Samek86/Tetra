@@ -48,6 +48,11 @@ impl ListIme {
         had
     }
 
+    /// A space that came as a character is being sent on as the Space key now.
+    pub(super) fn is_forwarding_space(&self) -> bool {
+        self.forwarding_space.get()
+    }
+
     /// The Space key just ran Quick Look.
     pub(super) fn note_space_key(&self) {
         self.space_key.set(Some(Instant::now()));

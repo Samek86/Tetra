@@ -198,11 +198,11 @@ fn a_mapped_drive_is_renamed_on_home(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("place-rename-box").is_none());
 }
 
-/// The collapsed sidebar shows a drive as its letter, and a network place that has none as its
-/// icon, not as its whole path (#2548).
+/// The collapsed sidebar draws no drives at all: This PC lives on the bookmarks bar in Tetra,
+/// so neither a drive's letter nor a letterless network place's icon (#2548) is in the rail.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "Windows drive letters")]
-fn the_collapsed_sidebar_shows_a_place_without_a_letter_as_its_icon(cx: &mut TestAppContext) {
+fn the_collapsed_sidebar_leaves_drives_to_the_bookmarks_bar(cx: &mut TestAppContext) {
     let (_ws, cx) = window_with(
         cx,
         vec![Place {
@@ -216,10 +216,11 @@ fn the_collapsed_sidebar_shows_a_place_without_a_letter_as_its_icon(cx: &mut Tes
     );
     change(cx, |st| st.sidebar_collapsed = true);
     refresh(cx);
-    assert!(cx.debug_bounds("rail-drive-icon Files None").is_some());
+    assert!(cx.debug_bounds("sidebar-rail").is_some());
+    assert!(cx.debug_bounds("rail-drive-icon Files None").is_none());
     assert!(
         cx.debug_bounds("rail-drive-icon Local Disk (C:) Some('C')")
-            .is_some()
+            .is_none()
     );
 }
 

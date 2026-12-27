@@ -1214,7 +1214,14 @@ fn an_archive_tells_more_of_its_items(cx: &mut TestAppContext) {
     // On unless turned off.
     cx.update(|_, cx| {
         SettingsStore::global(cx).update(cx, |store, cx| {
-            store.update(|s| s.folder_sizes = false, cx);
+            store.update(
+                |s| {
+                    s.folder_sizes = false;
+                    // Tetra leaves the type column off by default; the heights below compare to it.
+                    s.show_type = true;
+                },
+                cx,
+            );
         });
     });
     let columns = |cx: &mut VisualTestContext| -> Vec<Col> {

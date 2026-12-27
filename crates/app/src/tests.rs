@@ -408,6 +408,8 @@ struct FakeShell {
     partial_extensions: Mutex<Vec<String>>,
     /// Whether the whole Windows menu comes back only partly read.
     partial_menu: std::sync::atomic::AtomicBool,
+    /// The other programs add nothing to the whole Windows menu.
+    no_other_items: std::sync::atomic::AtomicBool,
     /// Submenus added to the end of the whole Windows menu empty, filled only when opened
     /// (lazy index is the position here): label and what filling it gives.
     lazy_submenus: Mutex<Vec<(String, Vec<crate::shell::ShellMenuEntry>)>>,
@@ -1666,6 +1668,12 @@ impl Shell for FakeShell {
             E::Separator,
             verb_item(5, "Copy", Some("Copy")),
         ];
+        if self
+            .no_other_items
+            .load(std::sync::atomic::Ordering::Relaxed)
+        {
+            entries.clear();
+        }
         entries.extend(self.extra_menu.lock().iter().cloned());
         entries.extend(
             self.lazy_submenus
