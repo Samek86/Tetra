@@ -789,6 +789,10 @@ fn unknown_text_kind(fs: &dyn Fs, path: &Path, entry: &Entry, kind: FileKind) ->
 }
 
 /// Read and decode on a background thread.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one load: each kind's way in, in order"
+)]
 pub(super) fn load(
     fs: &dyn Fs,
     shell: &dyn Shell,

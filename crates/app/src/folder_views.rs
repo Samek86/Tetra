@@ -529,7 +529,7 @@ pub(crate) fn load(path: &Path) -> Result<FolderViews, FolderViewsError> {
     };
     match crate::settings::read_retry(path) {
         Ok(bytes) => parse(&bytes, path)
-            .map(|parsed| FolderViews::from_folders(parsed))
+            .map(FolderViews::from_folders)
             .or_else(unreadable),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(FolderViews::default()),
         Err(source) => unreadable(FolderViewsError::Read {

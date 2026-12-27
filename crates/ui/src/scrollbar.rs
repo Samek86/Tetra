@@ -310,6 +310,10 @@ fn widened(bounds: Bounds<Pixels>, reach: Pixels) -> Bounds<Pixels> {
     )
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "one canvas: its prepaint and paint together"
+)]
 fn bar(
     handle: ScrollHandle,
     drag: ScrollbarDrag,

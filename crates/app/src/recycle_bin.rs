@@ -647,6 +647,10 @@ impl Focusable for RecycleBin {
 impl RecycleBin {
     /// The page, listing the bin now. With `fs`, it follows the bins' folders for what others
     /// put in or take out ([`Outside`]).
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the page's state, made field by field"
+    )]
     pub(crate) fn new(
         shell: Arc<dyn Shell>,
         fs: Option<Arc<dyn Fs>>,

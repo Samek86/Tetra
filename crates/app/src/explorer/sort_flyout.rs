@@ -368,7 +368,7 @@ fn text_segment(
     let (claim, ring) = mark;
     div()
         .id(id)
-        .debug_selector(move || selector.clone())
+        .debug_selector(move || selector)
         .a11y(gpui::Role::RadioButton, label.clone())
         .aria_toggled(crate::a11y::toggled(on))
         .when(
