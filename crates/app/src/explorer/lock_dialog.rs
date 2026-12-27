@@ -1188,35 +1188,32 @@ fn admin_search(path: &Path) -> LockReport {
             quote_arg(&out.to_string_lossy()),
             quote_arg(&path.to_string_lossy())
         );
-        match crate::platform::windows::run_elevated(&exe, &args) {
-            Ok(0) => {
-                let report = lock_check::read_report(&out);
-                let _ = std::fs::remove_file(&out);
-                match report {
-                    Ok(mut report) if report.path == path => {
-                        // The helper marked itself, not this process, as Tetra; and a
-                        // report file in the temp folder is not trusted beyond shape.
-                        report.holders.truncate(256);
-                        for holder in &mut report.holders {
-                            holder.handles.truncate(1024);
-                            holder.is_self = holder.pid == std::process::id();
-                            holder.is_system =
-                                lock_check::is_protected(holder.pid, &holder.exe, holder.is_self);
-                        }
-                        report
+        if matches!(crate::platform::windows::run_elevated(&exe, &args), Ok(0)) {
+            let report = lock_check::read_report(&out);
+            let _ = std::fs::remove_file(&out);
+            match report {
+                Ok(mut report) if report.path == path => {
+                    // The helper marked itself, not this process, as Tetra; and a
+                    // report file in the temp folder is not trusted beyond shape.
+                    report.holders.truncate(256);
+                    for holder in &mut report.holders {
+                        holder.handles.truncate(1024);
+                        holder.is_self = holder.pid == std::process::id();
+                        holder.is_system =
+                            lock_check::is_protected(holder.pid, &holder.exe, holder.is_self);
                     }
-                    _ => {
-                        let mut report = lock_check::check(path);
-                        report.admin_available = false;
-                        report
-                    }
+                    report
+                }
+                _ => {
+                    let mut report = lock_check::check(path);
+                    report.admin_available = false;
+                    report
                 }
             }
-            _ => {
-                let mut report = lock_check::check(path);
-                report.admin_available = false;
-                report
-            }
+        } else {
+            let mut report = lock_check::check(path);
+            report.admin_available = false;
+            report
         }
     }
     #[cfg(not(windows))]
