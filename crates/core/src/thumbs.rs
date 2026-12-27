@@ -397,8 +397,8 @@ fn normalized_delay(delay: Duration) -> Duration {
 
 /// An `image` frame delay (a ratio of milliseconds) as a `Duration`.
 fn delay_duration(delay: image::Delay) -> Duration {
-    let (numer, denom) = delay.numer_denom_ms();
-    let nanos = u128::from(numer) * 1_000_000 / u128::from(denom.max(1));
+    let (numerator, denominator) = delay.numer_denom_ms();
+    let nanos = u128::from(numerator) * 1_000_000 / u128::from(denominator.max(1));
     Duration::from_nanos(u64::try_from(nanos).unwrap_or(u64::MAX))
 }
 

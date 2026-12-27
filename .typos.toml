@@ -63,6 +63,9 @@ cros = "cros"
 MERCHANTIBILITY = "MERCHANTIBILITY"
 
 [default.extend-identifiers]
+# The image crate's frame-delay ratio accessors
+numer_denom_ms = "numer_denom_ms"
+from_numer_denom_ms = "from_numer_denom_ms"
 # "PNGs" is split as PN + Gs
 PNGs = "PNGs"
 # Plug and Play device ids (MTP devices), split as Pn + P

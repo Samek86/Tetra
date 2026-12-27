@@ -1939,6 +1939,10 @@ const NOT_DRAWN: &[(&str, &str)] = &[
         "the Markdown viewer windows open, read when a file is opened again; never drawn",
     ),
     (
+        "image_viewer.rs OpenViewers",
+        "the image viewer windows open, read when an image is opened again; never drawn",
+    ),
+    (
         "pdf_viewer.rs OpenViewers",
         "the PDF viewer windows open, read when a PDF is opened again; never drawn",
     ),

@@ -93,7 +93,7 @@ fn target(ws: &Entity<Workspace>, cx: &mut VisualTestContext) -> (usize, Option<
 }
 
 /// The pages' locale keys, in order.
-const PAGES: [&str; 11] = [
+const PAGES: [&str; 12] = [
     "settings.page_general",
     "settings.appearance",
     "settings.page_browsing",
@@ -102,6 +102,7 @@ const PAGES: [&str; 11] = [
     "settings.page_file_ops",
     "settings.search",
     "settings.context_menu",
+    "settings.page_open_files",
     "settings.shortcuts",
     "settings.page_integration",
     "settings.about",
@@ -309,9 +310,10 @@ fn every_page_is_searched(cx: &mut TestAppContext) {
             ],
         ),
         (7, &["openwith.title"]),
-        (8, &["settings.shortcuts"]),
+        (8, &["settings.page_open_files"]),
+        (9, &["settings.shortcuts"]),
         (
-            9,
+            10,
             &[
                 "settings.takeover",
                 "settings.win_e",
@@ -321,7 +323,7 @@ fn every_page_is_searched(cx: &mut TestAppContext) {
             ],
         ),
         (
-            10,
+            11,
             &[
                 "settings.settings_file",
                 "whats_new.link",
@@ -362,7 +364,7 @@ fn a_row_is_found_by_its_extra_words(cx: &mut TestAppContext) {
     let found = search(cx, "quicklook");
     assert_eq!(
         found,
-        [(9, t!("settings.external_preview").into_owned())],
+        [(10, t!("settings.external_preview").into_owned())],
         "{found:?}"
     );
 }
