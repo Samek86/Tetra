@@ -458,6 +458,7 @@ impl PreviewPane {
         let is_dir = preview.entry.is_dir_like();
         let is_pdf = Self::is_pdf(preview);
         let is_markdown = Self::is_markdown(preview);
+        let is_image = Self::is_image(preview);
         div()
             .h(theme::h_bar())
             .flex_none()
@@ -499,7 +500,8 @@ impl PreviewPane {
                     .when(is_markdown, |d| {
                         d.child(Self::markdown_open_pair("ql", cx))
                     })
-                    .when(!is_pdf && !is_markdown, |d| {
+                    .when(is_image, |d| d.child(Self::image_open_pair("ql", cx)))
+                    .when(!is_pdf && !is_markdown && !is_image, |d| {
                         d.child(open_button(
                             "ql-open",
                             false,

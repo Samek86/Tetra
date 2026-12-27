@@ -4296,6 +4296,114 @@ preview.markdown_limited_width:
   fr: Revenir à la largeur limitée, centrée (F7)
   ko: 제한 폭 가운데 정렬로 돌아가기 (F7)
   th: กลับไปความกว้างจำกัด จัดกลาง (F7)
+preview.image_rotate_left:
+  en: Rotate left
+  zh-TW: 向左旋轉
+  zh-CN: 向左旋转
+  de: Links drehen
+  es: Girar a la izquierda
+  pt-BR: Girar para a esquerda
+  ja: 左に回転
+  ru: Повернуть влево
+  fr: Pivoter à gauche
+  ko: 왼쪽으로 회전
+  th: หมุนซ้าย
+preview.image_rotate_right:
+  en: Rotate right
+  zh-TW: 向右旋轉
+  zh-CN: 向右旋转
+  de: Rechts drehen
+  es: Girar a la derecha
+  pt-BR: Girar para a direita
+  ja: 右に回転
+  ru: Повернуть вправо
+  fr: Pivoter à droite
+  ko: 오른쪽으로 회전
+  th: หมุนขวา
+preview.image_flip_horizontal:
+  en: Flip horizontally
+  zh-TW: 水平翻轉
+  zh-CN: 水平翻转
+  de: Horizontal spiegeln
+  es: Voltear horizontalmente
+  pt-BR: Inverter horizontalmente
+  ja: 左右反転
+  ru: Отразить по горизонтали
+  fr: Retourner horizontalement
+  ko: 좌우 반전
+  th: พลิกแนวนอน
+preview.image_flip_vertical:
+  en: Flip vertically
+  zh-TW: 垂直翻轉
+  zh-CN: 垂直翻转
+  de: Vertikal spiegeln
+  es: Voltear verticalmente
+  pt-BR: Inverter verticalmente
+  ja: 上下反転
+  ru: Отразить по вертикали
+  fr: Retourner verticalement
+  ko: 상하 반전
+  th: พลิกแนวตั้ง
+preview.image_slideshow:
+  en: Slideshow
+  zh-TW: 投影片放映
+  zh-CN: 幻灯片放映
+  de: Diashow
+  es: Presentación
+  pt-BR: Apresentação de slides
+  ja: スライドショー
+  ru: Слайд-шоу
+  fr: Diaporama
+  ko: 슬라이드쇼
+  th: สไลด์โชว์
+preview.image_pause:
+  en: Pause
+  zh-TW: 暫停
+  zh-CN: 暂停
+  de: Pause
+  es: Pausar
+  pt-BR: Pausar
+  ja: 一時停止
+  ru: Пауза
+  fr: Pause
+  ko: 일시정지
+  th: หยุดชั่วคราว
+preview.image_play:
+  en: Play
+  zh-TW: 播放
+  zh-CN: 播放
+  de: Wiedergabe
+  es: Reproducir
+  pt-BR: Reproduzir
+  ja: 再生
+  ru: Воспроизвести
+  fr: Lecture
+  ko: 재생
+  th: เล่น
+preview.image_fullscreen:
+  en: Fullscreen (F)
+  zh-TW: 全螢幕 (F)
+  zh-CN: 全屏 (F)
+  de: Vollbild (F)
+  es: Pantalla completa (F)
+  pt-BR: Tela cheia (F)
+  ja: フルスクリーン (F)
+  ru: Во весь экран (F)
+  fr: Plein écran (F)
+  ko: 전체 화면 (F)
+  th: เต็มหน้าจอ (F)
+preview.image_cant_open:
+  en: This image can't be opened here.
+  zh-TW: 無法在此開啟這張圖片。
+  zh-CN: 无法在此打开此图片。
+  de: Dieses Bild kann hier nicht geöffnet werden.
+  es: Esta imagen no se puede abrir aquí.
+  pt-BR: Esta imagem não pode ser aberta aqui.
+  ja: この画像はここでは開けません。
+  ru: Это изображение нельзя открыть здесь.
+  fr: Cette image ne peut pas être ouverte ici.
+  ko: 이 이미지는 여기서 열 수 없습니다.
+  th: ไม่สามารถเปิดรูปภาพนี้ที่นี่ได้
 preview.open_default_app:
   en: Open in default app
   zh-TW: 用預設應用程式開啟

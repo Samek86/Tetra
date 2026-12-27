@@ -1260,6 +1260,19 @@ impl HomePage {
 
     /// Opens a recent file in its program, or as a folder when it is an archive Arke goes into.
     fn open_file(&self, path: PathBuf, cx: &mut Context<Self>) {
+        // A per-extension choice (Settings › Open files) goes through the explorer's
+        // open, which applies it; the Windows default keeps the direct hand-over below.
+        {
+            let store = crate::settings::SettingsStore::global(cx);
+            let settings = &store.read(cx).settings;
+            if !matches!(
+                crate::open_choices::choice_for(&settings.open_choices, &path),
+                crate::open_choices::OpenChoice::Windows
+            ) {
+                cx.emit(HomeEvent::OpenFile(path));
+                return;
+            }
+        }
         crate::search_history::SearchHistory::record(&path, false, cx);
         let shell = Arc::clone(&self.shell);
         let archive = as_folder(&path);

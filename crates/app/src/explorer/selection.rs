@@ -838,18 +838,36 @@ impl Explorer {
     }
 
     pub(super) fn open_file(&self, path: PathBuf, cx: &mut App) {
-        self.open_file_sorted(path, Some(self.sort), cx);
+        self.open_file_sorted(path, Some(self.sort), true, cx);
+    }
+
+    /// Opens with the Windows default app whatever the per-extension choice says: the
+    /// preview's labeled "Open with the associated app" button and the error toast's
+    /// retry. The choice itself is [`Self::open_file`]'s.
+    pub(in crate::explorer) fn open_file_default(&self, path: PathBuf, cx: &mut App) {
+        self.open_file_sorted(path, Some(self.sort), false, cx);
     }
 
     /// [`Self::open_file`] for a file that isn't in the folder shown, which has no view order to
     /// step in: a recent file on Home, a favorite file in the sidebar (#348).
     pub(crate) fn open_file_elsewhere(&self, path: PathBuf, cx: &mut App) {
-        self.open_file_sorted(path, None, cx);
+        self.open_file_sorted(path, None, true, cx);
     }
 
-    fn open_file_sorted(&self, path: PathBuf, sort: Option<arke_core::SortSpec>, cx: &mut App) {
+    fn open_file_sorted(
+        &self,
+        path: PathBuf,
+        sort: Option<arke_core::SortSpec>,
+        respect_choice: bool,
+        cx: &mut App,
+    ) {
         if arke_core::archive_path::in_archive(&path) {
             self.open_packed(vec![path], cx);
+            return;
+        }
+        // The per-extension choice (Settings › Open files): Tetra's viewer or a named
+        // program instead of the Windows default app. Tetra-internal only.
+        if respect_choice && self.open_by_choice(&path, cx) {
             return;
         }
         // Opened files rank first among same-name results in "This PC" search.
@@ -888,6 +906,57 @@ impl Explorer {
         });
     }
 
+    /// Opens `path` by its per-extension choice when it is Tetra's viewer or a named
+    /// program; `false` when the Windows default app should have it.
+    fn open_by_choice(&self, path: &Path, cx: &mut App) -> bool {
+        use crate::open_choices::OpenChoice;
+        let choice = {
+            let store = crate::settings::SettingsStore::global(cx);
+            let settings = &store.read(cx).settings;
+            crate::open_choices::choice_for(&settings.open_choices, path).clone()
+        };
+        match choice {
+            OpenChoice::Windows => false,
+            OpenChoice::Tetra => {
+                let ext = path
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .map_or_else(String::new, str::to_ascii_lowercase);
+                if !crate::open_choices::listed(&ext) {
+                    return false;
+                }
+                crate::search_history::SearchHistory::record(path, false, cx);
+                match arke_core::filetype::kind_for_extension(&ext) {
+                    arke_core::filetype::FileKind::Pdf => {
+                        crate::pdf_viewer::open(path.to_path_buf(), 0, self.services.clone(), cx);
+                    }
+                    arke_core::filetype::FileKind::Image => {
+                        crate::image_viewer::open(path.to_path_buf(), self.services.clone(), cx);
+                    }
+                    _ => {
+                        crate::md_viewer::open(path.to_path_buf(), self.services.clone(), cx);
+                    }
+                }
+                true
+            }
+            OpenChoice::Program(program) => {
+                crate::search_history::SearchHistory::record(path, false, cx);
+                let path = path.to_path_buf();
+                spawn_thread("open-by-choice", move || {
+                    let arg = arke_platform::terminal::argument(&program, path.clone().into());
+                    if let Err(err) = std::process::Command::new(&program).arg(arg).spawn() {
+                        log::warn!(
+                            "failed to use {} to open {}: {err}",
+                            program.display(),
+                            path.display()
+                        );
+                    }
+                });
+                true
+            }
+        }
+    }
+
     /// Runs `task`, which asks the system for something on behalf of the sidebar or Home, on the
     /// thread `name`; what it says went wrong shows on this pane's error toast, as for the same
     /// thing asked in the list.
@@ -924,6 +993,19 @@ impl Explorer {
         let (shortcuts, files): (Vec<_>, Vec<_>) =
             paths.into_iter().partition(|p| is_shortcut_file(p));
         for path in shortcuts {
+            self.open_file(path, cx);
+        }
+        // Files whose extension opens in Tetra or a named program go one by one; the
+        // rest keep the grouped Windows hand-over below.
+        let (chosen, files): (Vec<_>, Vec<_>) = files.into_iter().partition(|p| {
+            let store = crate::settings::SettingsStore::global(cx);
+            let settings = &store.read(cx).settings;
+            !matches!(
+                crate::open_choices::choice_for(&settings.open_choices, p),
+                crate::open_choices::OpenChoice::Windows
+            )
+        });
+        for path in chosen {
             self.open_file(path, cx);
         }
         if files.len() < 2 {

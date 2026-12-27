@@ -111,6 +111,24 @@ pub(in crate::explorer) fn nothing_icon_size() -> Pixels {
 
 /// What the preview asks of the pane it belongs to: the list, navigation and the item's commands
 /// are the pane's. The Explorer subscribes to these.
+/// Which of Tetra's viewers the labeled open pair opens.
+#[derive(Clone, Copy)]
+enum ViewerKind {
+    Pdf,
+    Markdown,
+    Image,
+}
+
+impl ViewerKind {
+    const fn tag(self) -> &'static str {
+        match self {
+            Self::Pdf => "pdf",
+            Self::Markdown => "md",
+            Self::Image => "image",
+        }
+    }
+}
+
 pub(crate) enum PreviewEvent {
     /// Open the item: enter a folder, or open a file with its default app. Quick Look closes
     /// first when `close_look`.
@@ -131,6 +149,11 @@ pub(crate) enum PreviewEvent {
     /// Open a Markdown file in Tetra's own viewer window. Quick Look closes first when
     /// `close_look`.
     OpenMarkdownViewer { path: PathBuf, close_look: bool },
+    /// Open an image in Tetra's own viewer window. Quick Look closes first when `close_look`.
+    OpenImageViewer { path: PathBuf, close_look: bool },
+    /// Open with the Windows default app whatever the per-extension choice says: the labeled
+    /// pair's second button. Quick Look closes first when `close_look`.
+    OpenDefaultApp { path: PathBuf, close_look: bool },
     /// Ask for the password of the archive this file is in.
     GivePassword(PathBuf),
     /// Copy the item's path.
@@ -638,30 +661,36 @@ impl PreviewPane {
     /// own viewer window or handed to the app the system has associated with PDFs. `prefix`
     /// names the surface (`pane` / `ql`) for the element ids; Quick Look closes either way.
     pub(super) fn pdf_open_pair(prefix: &'static str, cx: &mut Context<Self>) -> AnyElement {
-        Self::open_buttons(prefix, false, cx)
+        Self::open_buttons(prefix, ViewerKind::Pdf, cx)
     }
 
     pub(super) fn markdown_open_pair(prefix: &'static str, cx: &mut Context<Self>) -> AnyElement {
-        Self::open_buttons(prefix, true, cx)
+        Self::open_buttons(prefix, ViewerKind::Markdown, cx)
     }
 
-    fn open_buttons(prefix: &'static str, markdown: bool, cx: &mut Context<Self>) -> AnyElement {
+    /// Whether the item on screen is an image: like a PDF it gets the labeled open pair,
+    /// opening Tetra's image viewer instead.
+    pub(super) fn is_image(preview: &Preview) -> bool {
+        crate::image_viewer::is_image_path(&preview.path)
+    }
+
+    pub(super) fn image_open_pair(prefix: &'static str, cx: &mut Context<Self>) -> AnyElement {
+        Self::open_buttons(prefix, ViewerKind::Image, cx)
+    }
+
+    fn open_buttons(prefix: &'static str, kind: ViewerKind, cx: &mut Context<Self>) -> AnyElement {
         use crate::components::{Button, ButtonSize, ButtonVariant};
+        let tag = kind.tag();
         let close_look = prefix == "ql";
         div()
-            .debug_selector(move || {
-                format!("{prefix}-{}-open", if markdown { "md" } else { "pdf" })
-            })
+            .debug_selector(move || format!("{prefix}-{tag}-open"))
             .flex()
             .flex_wrap()
             .items_center()
             .gap(theme::s_8())
             .child(
                 Button::new(
-                    format!(
-                        "{prefix}-{}-open-tetra",
-                        if markdown { "md" } else { "pdf" }
-                    ),
+                    format!("{prefix}-{tag}-open-tetra"),
                     t!("preview.open_in_tetra").into_owned(),
                 )
                 .icon(crate::assets::Icon::Preview)
@@ -670,17 +699,26 @@ impl PreviewPane {
                 .key_stop()
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     if let Some(p) = this.preview.as_ref() {
-                        if markdown {
-                            cx.emit(PreviewEvent::OpenMarkdownViewer {
-                                path: p.path.clone(),
-                                close_look,
-                            });
-                        } else {
-                            cx.emit(PreviewEvent::OpenPdfViewer {
-                                path: p.path.clone(),
-                                page: Self::pdf_page_shown(p),
-                                close_look,
-                            });
+                        match kind {
+                            ViewerKind::Markdown => {
+                                cx.emit(PreviewEvent::OpenMarkdownViewer {
+                                    path: p.path.clone(),
+                                    close_look,
+                                });
+                            }
+                            ViewerKind::Image => {
+                                cx.emit(PreviewEvent::OpenImageViewer {
+                                    path: p.path.clone(),
+                                    close_look,
+                                });
+                            }
+                            ViewerKind::Pdf => {
+                                cx.emit(PreviewEvent::OpenPdfViewer {
+                                    path: p.path.clone(),
+                                    page: Self::pdf_page_shown(p),
+                                    close_look,
+                                });
+                            }
                         }
                     }
                     cx.stop_propagation();
@@ -689,10 +727,7 @@ impl PreviewPane {
             )
             .child(
                 Button::new(
-                    format!(
-                        "{prefix}-{}-open-default",
-                        if markdown { "md" } else { "pdf" }
-                    ),
+                    format!("{prefix}-{tag}-open-default"),
                     t!("preview.open_default_app").into_owned(),
                 )
                 .icon(crate::assets::Icon::External)
@@ -701,9 +736,8 @@ impl PreviewPane {
                 .key_stop()
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     if let Some(p) = this.preview.as_ref() {
-                        cx.emit(PreviewEvent::Open {
+                        cx.emit(PreviewEvent::OpenDefaultApp {
                             path: p.path.clone(),
-                            is_dir: false,
                             close_look,
                         });
                     }
@@ -719,7 +753,7 @@ impl PreviewPane {
     /// Open is the labeled pair under the title instead.
     pub(super) fn pane_actions(preview: &Preview, cx: &mut Context<Self>) -> AnyElement {
         let is_dir = preview.entry.is_dir_like();
-        let is_pdf = Self::is_pdf(preview) || Self::is_markdown(preview);
+        let is_pdf = Self::is_pdf(preview) || Self::is_markdown(preview) || Self::is_image(preview);
         div()
             .flex()
             .flex_none()
@@ -2011,6 +2045,9 @@ impl PreviewPane {
                         .flex_none()
                         .child(Self::markdown_open_pair("pane", cx)),
                 )
+            })
+            .when(Self::is_image(preview), |d| {
+                d.child(div().flex_none().child(Self::image_open_pair("pane", cx)))
             })
             .child(self.pane_info_block(preview, window, cx))
             .into_any_element()

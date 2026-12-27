@@ -15,8 +15,8 @@ use rust_i18n::t;
 
 use super::rows::{self, group_with, needs};
 use super::{
-    Page, SettingsPanel, about, appearance, arrangement, context_menu, files, general, reset,
-    search, search_page, shortcuts, sorting, startup, tabs_sidebar, tags_reset,
+    Page, SettingsPanel, about, appearance, arrangement, context_menu, files, general, open_files,
+    reset, search, search_page, shortcuts, sorting, startup, tabs_sidebar, tags_reset,
 };
 use crate::assets::Icon;
 use crate::settings::Settings;
@@ -36,6 +36,7 @@ pub(super) enum PageId {
     FileOps,
     Search,
     ContextMenu,
+    OpenFiles,
     Shortcuts,
     Integration,
     About,
@@ -57,7 +58,7 @@ pub(super) struct PageDef {
 
 /// The categories, in the order the list shows them; a line goes before the last one, which is
 /// about Arke rather than a setting.
-pub(super) const PAGES: [PageDef; 11] = [
+pub(super) const PAGES: [PageDef; 12] = [
     PageDef {
         id: PageId::General,
         title: "settings.page_general",
@@ -97,6 +98,11 @@ pub(super) const PAGES: [PageDef; 11] = [
         id: PageId::ContextMenu,
         title: "settings.context_menu",
         icon: Icon::Menu,
+    },
+    PageDef {
+        id: PageId::OpenFiles,
+        title: "settings.page_open_files",
+        icon: Icon::OpenWith,
     },
     PageDef {
         id: PageId::Shortcuts,
@@ -140,6 +146,7 @@ pub(super) enum GroupId {
     Ranking,
     Menu,
     OpenWith,
+    OpenFilesList,
     Keys,
     IntegrationNote,
     WindowsShell,
@@ -305,6 +312,7 @@ pub(super) static GROUPS: &[GroupDef] = &[
     ),
     GroupDef::boxed(GroupId::Menu, PageId::ContextMenu, None),
     GroupDef::bare(GroupId::OpenWith, PageId::ContextMenu),
+    GroupDef::bare(GroupId::OpenFilesList, PageId::OpenFiles),
     GroupDef::bare(GroupId::Keys, PageId::Shortcuts),
     GroupDef::bare(GroupId::IntegrationNote, PageId::Integration),
     GroupDef::boxed(
@@ -1284,6 +1292,24 @@ pub(super) static ROWS: &[Row] = &[
         context_menu::draw,
     )
     .holds(Holds::UserData),
+    Row::new(
+        (P::OpenFiles, G::OpenFilesList, 10),
+        "open-files",
+        "settings.page_open_files",
+        open_files::draw,
+    )
+    .words(&[
+        "pdf",
+        "markdown",
+        "image",
+        "viewer",
+        "double click",
+        "extension",
+        "default app",
+    ])
+    .holds(plain!(open_choices, |s| {
+        Cow::Owned(format!("{}", s.open_choices.len()))
+    })),
     Row::new(
         (P::Shortcuts, G::Keys, 10),
         "shortcuts",

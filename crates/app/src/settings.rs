@@ -1203,6 +1203,11 @@ pub(crate) struct Settings {
     /// Markdown body at full width instead of PoitoMark2's centered 840px card
     /// (`preview_full_width` there, on by default, F7 in the viewer).
     pub(crate) markdown_full_width: bool,
+    /// Per-extension choices for what a double-click (or Enter) opens a file with
+    /// (`open_choices.rs`): Tetra's viewer, the Windows default app, or a named program.
+    /// Empty by default, so existing behavior is unchanged. Tetra-internal only; no Windows
+    /// file association is touched.
+    pub(crate) open_choices: std::collections::BTreeMap<String, crate::open_choices::OpenChoice>,
     /// Network locations added to global search by the user. One index each; the last index is used when offline.
     pub(crate) search_network: Vec<PathBuf>,
     /// Also add network drives and recently opened shares to global search automatically.
@@ -1612,6 +1617,7 @@ impl Default for Settings {
             remember_commands: true,
             home_recent_files: true,
             markdown_full_width: true,
+            open_choices: std::collections::BTreeMap::new(),
             net_places_removed: Vec::new(),
             remote_places: Vec::new(),
             insecure_http: Vec::new(),
@@ -3609,6 +3615,7 @@ impl Settings {
         }
         cap(&mut self.recent_commands, 100, "recent commands");
         cap(&mut self.open_with_extra, 100, "open-with programs");
+        cap_map(&mut self.open_choices, 100, "open choices");
         if self.other.len() > 512 {
             log::warn!(
                 "settings: {} keys this version doesn't know, keeping 512",
@@ -4153,6 +4160,7 @@ impl Settings {
     pub(crate) fn imported(&self, mut from: Self) -> Self {
         let offered = self.offered_by(&from);
         from.open_with_extra.clone_from(&self.open_with_extra);
+        from.open_choices = crate::open_choices::imported(&self.open_choices, &from.open_choices);
         if offered.external_copy.is_some() {
             from.external_copy.clone_from(&self.external_copy);
         }
@@ -4212,6 +4220,7 @@ impl Settings {
             external_preview: own.external_preview,
             external_preview_switch: own.external_preview_switch,
             open_with_extra: own.open_with_extra,
+            open_choices: own.open_choices,
             ..self.imported(before)
         }
     }

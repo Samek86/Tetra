@@ -670,6 +670,20 @@ impl Explorer {
                 }
                 crate::md_viewer::open(path.clone(), self.services.clone(), cx);
             }
+            PreviewEvent::OpenImageViewer { path, close_look } => {
+                if *close_look {
+                    self.close_quick_look(cx);
+                    window.focus(&self.list_focus.clone(), cx);
+                }
+                crate::image_viewer::open(path.clone(), self.services.clone(), cx);
+            }
+            PreviewEvent::OpenDefaultApp { path, close_look } => {
+                if *close_look {
+                    self.close_quick_look(cx);
+                    window.focus(&self.list_focus.clone(), cx);
+                }
+                self.open_file_default(path.clone(), cx);
+            }
             PreviewEvent::GivePassword(path) => self.give_password(path.clone()),
             PreviewEvent::CopyPath { path, is_dir } => {
                 self.copy_paths(&[(path.clone(), *is_dir)], cx);

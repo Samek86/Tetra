@@ -2452,6 +2452,114 @@ settings.markdown_full_width_desc:
   fr: Désactivé centre le corps dans une carte de 840px, comme dans PoitoMark2 (F7 dans la visionneuse Markdown)
   ko: 끄면 PoitoMark2처럼 본문을 840px 카드에 가운데 정렬합니다 (Markdown 뷰어에서 F7)
   th: ปิดแล้วเนื้อหาจะอยู่กลางการ์ด 840px เหมือน PoitoMark2 (F7 ในตัวดู Markdown)
+settings.page_open_files:
+  en: Open files
+  zh-TW: 開啟檔案
+  zh-CN: 打开文件
+  de: Dateien öffnen
+  es: Abrir archivos
+  pt-BR: Abrir arquivos
+  ja: ファイルを開く
+  ru: Открытие файлов
+  fr: Ouverture des fichiers
+  ko: 파일 열기
+  th: เปิดไฟล์
+settings.open_files_note:
+  en: What a double-click in Tetra opens each type with. This is Tetra's own setting; Windows default programs are not changed
+  zh-TW: 在 Tetra 中按兩下時以何種方式開啟各類型。這是 Tetra 自己的設定，不會變更 Windows 預設程式
+  zh-CN: 在 Tetra 中双击时用什么打开各类型。这是 Tetra 自己的设置，不会更改 Windows 默认程序
+  de: Womit ein Doppelklick in Tetra jeden Typ öffnet. Eine eigene Tetra-Einstellung; Windows-Standardprogramme bleiben unverändert
+  es: Con qué abre un doble clic en Tetra cada tipo. Es un ajuste propio de Tetra; no cambia los programas predeterminados de Windows
+  pt-BR: Com o que um clique duplo no Tetra abre cada tipo. É uma definição do Tetra; os programas padrão do Windows não mudam
+  ja: Tetraでダブルクリックしたときに各種類を何で開くか。Tetra独自の設定で、Windowsの既定のプログラムは変更しません
+  ru: Чем двойной щелчок в Tetra открывает каждый тип. Это собственная настройка Tetra; программы Windows по умолчанию не меняются
+  fr: Avec quoi un double-clic dans Tetra ouvre chaque type. Réglage propre à Tetra ; les programmes Windows par défaut ne changent pas
+  ko: Tetra에서 더블클릭하면 각 형식을 무엇으로 열지 정합니다. Tetra 내부 설정이며 Windows 기본 프로그램은 바꾸지 않습니다
+  th: ดับเบิลคลิกใน Tetra จะเปิดแต่ละประเภทด้วยอะไร เป็นการตั้งค่าของ Tetra เอง ไม่เปลี่ยนโปรแกรมเริ่มต้นของ Windows
+settings.open_files_documents:
+  en: Documents
+  zh-TW: 文件
+  zh-CN: 文档
+  de: Dokumente
+  es: Documentos
+  pt-BR: Documentos
+  ja: ドキュメント
+  ru: Документы
+  fr: Documents
+  ko: 문서
+  th: เอกสาร
+settings.open_files_images:
+  en: Images
+  zh-TW: 圖片
+  zh-CN: 图片
+  de: Bilder
+  es: Imágenes
+  pt-BR: Imagens
+  ja: 画像
+  ru: Изображения
+  fr: Images
+  ko: 이미지
+  th: รูปภาพ
+settings.open_files_raw:
+  en: Camera raw
+  zh-TW: 相機 RAW
+  zh-CN: 相机 RAW
+  de: Kamera-RAW
+  es: RAW de cámara
+  pt-BR: RAW de câmera
+  ja: カメラRAW
+  ru: RAW камеры
+  fr: RAW d’appareil photo
+  ko: 카메라 RAW
+  th: RAW จากกล้อง
+settings.open_choice_windows:
+  en: Windows default app
+  zh-TW: Windows 預設應用程式
+  zh-CN: Windows 默认应用
+  de: Windows-Standard-App
+  es: Aplicación predeterminada de Windows
+  pt-BR: Aplicativo padrão do Windows
+  ja: Windowsの既定のアプリ
+  ru: Приложение Windows по умолчанию
+  fr: Application Windows par défaut
+  ko: Windows 연결 프로그램
+  th: แอปเริ่มต้นของ Windows
+settings.open_choice_tetra:
+  en: Tetra viewer
+  zh-TW: Tetra 檢視器
+  zh-CN: Tetra 查看器
+  de: Tetra-Betrachter
+  es: Visor de Tetra
+  pt-BR: Visualizador do Tetra
+  ja: Tetraビューアー
+  ru: Просмотрщик Tetra
+  fr: Visionneuse Tetra
+  ko: Tetra 내장 뷰어
+  th: ตัวดูของ Tetra
+settings.open_choice_program:
+  en: Specified program…
+  zh-TW: 指定程式…
+  zh-CN: 指定程序…
+  de: Bestimmtes Programm…
+  es: Programa especificado…
+  pt-BR: Programa especificado…
+  ja: 指定したプログラム…
+  ru: Указанная программа…
+  fr: Programme spécifié…
+  ko: 지정 프로그램…
+  th: โปรแกรมที่ระบุ…
+settings.open_choice_browse:
+  en: Choose program…
+  zh-TW: 選擇程式…
+  zh-CN: 选择程序…
+  de: Programm wählen…
+  es: Elegir programa…
+  pt-BR: Escolher programa…
+  ja: プログラムを選ぶ…
+  ru: Выбрать программу…
+  fr: Choisir un programme…
+  ko: 프로그램 선택…
+  th: เลือกโปรแกรม…
 settings.home_recent_files:
   en: Recent files on Home
   zh-TW: 在首頁顯示最近的檔案

@@ -3,9 +3,12 @@
 //! Local disks only; the caller decides.
 
 use std::io::Cursor;
+use std::time::Duration;
 
+use fast_image_resize::images::{Image as FirImage, ImageRef};
+use fast_image_resize::{FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer};
 use image::metadata::Orientation;
-use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
+use image::{AnimationDecoder, DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
 
 use crate::exif::PhotoInfo;
 
@@ -124,6 +127,101 @@ impl Thumbnail {
         })
     }
 
+    /// The picture turned a quarter turn clockwise; this one is unchanged. A buffer that isn't
+    /// as long as the size says is returned unchanged.
+    #[must_use]
+    pub fn rotate_cw(&self) -> Self {
+        if !self.is_whole() {
+            return self.clone();
+        }
+        let (w, h) = (self.width as usize, self.height as usize);
+        let mut rgba = vec![0; self.rgba.len()];
+        for y in 0..h {
+            for x in 0..w {
+                let src = (y * w + x) * 4;
+                let dst = (x * h + (h - 1 - y)) * 4;
+                rgba[dst..dst + 4].copy_from_slice(&self.rgba[src..src + 4]);
+            }
+        }
+        Self {
+            width: self.height,
+            height: self.width,
+            rgba,
+        }
+    }
+
+    /// The picture turned a quarter turn counter-clockwise; this one is unchanged. A buffer that
+    /// isn't as long as the size says is returned unchanged.
+    #[must_use]
+    pub fn rotate_ccw(&self) -> Self {
+        if !self.is_whole() {
+            return self.clone();
+        }
+        let (w, h) = (self.width as usize, self.height as usize);
+        let mut rgba = vec![0; self.rgba.len()];
+        for y in 0..h {
+            for x in 0..w {
+                let src = (y * w + x) * 4;
+                let dst = ((w - 1 - x) * h + y) * 4;
+                rgba[dst..dst + 4].copy_from_slice(&self.rgba[src..src + 4]);
+            }
+        }
+        Self {
+            width: self.height,
+            height: self.width,
+            rgba,
+        }
+    }
+
+    /// The picture mirrored left to right; this one is unchanged. A buffer that isn't as long as
+    /// the size says is returned unchanged.
+    #[must_use]
+    pub fn flip_horizontal(&self) -> Self {
+        if !self.is_whole() {
+            return self.clone();
+        }
+        let w = self.width as usize;
+        let mut rgba = vec![0; self.rgba.len()];
+        for (row, out) in self
+            .rgba
+            .chunks_exact(w * 4)
+            .zip(rgba.chunks_exact_mut(w * 4))
+        {
+            for (to, from) in out
+                .as_chunks_mut::<4>()
+                .0
+                .iter_mut()
+                .zip(row.as_chunks::<4>().0.iter().rev())
+            {
+                to.copy_from_slice(from);
+            }
+        }
+        Self {
+            width: self.width,
+            height: self.height,
+            rgba,
+        }
+    }
+
+    /// The picture mirrored top to bottom; this one is unchanged. A buffer that isn't as long as
+    /// the size says is returned unchanged.
+    #[must_use]
+    pub fn flip_vertical(&self) -> Self {
+        if !self.is_whole() {
+            return self.clone();
+        }
+        let row_len = self.width as usize * 4;
+        let mut rgba = Vec::with_capacity(self.rgba.len());
+        for row in self.rgba.chunks_exact(row_len).rev() {
+            rgba.extend_from_slice(row);
+        }
+        Self {
+            width: self.width,
+            height: self.height,
+            rgba,
+        }
+    }
+
     /// Draws `overlay` (RGBA, straight alpha) over the bottom-left square of this picture, `side`
     /// pixels wide (at most the whole picture), stretched or shrunk to it: each pixel takes the
     /// average of the overlay pixels it covers, weighted by their alpha, so the edges of a 256 px
@@ -201,10 +299,107 @@ pub struct Photo {
     pub info: Option<PhotoInfo>,
 }
 
+/// One frame of an animation: its downscaled picture and how long it stays on screen.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AnimatedFrame {
+    /// Downscaled frame.
+    pub image: Thumbnail,
+    /// Time the frame is shown; delays shorter than 20 ms become 100 ms.
+    pub delay: Duration,
+}
+
+/// Decoded GIF or WebP animation: frames fitted within `max_side`, and the file's own size.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AnimatedPhoto {
+    /// Frames in playback order.
+    pub frames: Vec<AnimatedFrame>,
+    /// Original canvas width in pixels.
+    pub width: u32,
+    /// Original canvas height in pixels.
+    pub height: u32,
+}
+
+/// Most frames an animation may have; more is refused.
+const MAX_ANIMATION_FRAMES: usize = 300;
+
+/// Most decoded frame pixels an animation may hold together (128 MiB).
+const MAX_ANIMATION_BYTES: u64 = 128 * 1024 * 1024;
+
 /// Thumbnail from file content (format sniffed from content, not extension). Phone photos are
 /// rotated upright per EXIF.
 pub fn decode_thumbnail(bytes: &[u8], max_side: u32) -> Result<Thumbnail, DecodeError> {
     decode_photo(bytes, max_side).map(|p| p.image)
+}
+
+/// Decodes a GIF or WebP animation with every frame fitted within `max_side`. `None` for other
+/// formats, fewer than two frames, more than 300 frames, more than 128 MiB of frame pixels
+/// together, or a decoding error.
+pub fn decode_animation(bytes: &[u8], max_side: u32) -> Option<AnimatedPhoto> {
+    let format = image::guess_format(bytes).ok()?;
+    if !matches!(format, ImageFormat::Gif | ImageFormat::WebP) {
+        return None;
+    }
+    let mut limits = Limits::default();
+    limits.max_alloc = Some(MAX_DECODE_ALLOC);
+    let reader = Cursor::new(bytes);
+    let (width, height, decoded) = match format {
+        ImageFormat::Gif => {
+            let mut decoder = image::codecs::gif::GifDecoder::new(reader).ok()?;
+            decoder.set_limits(limits).ok()?;
+            let (width, height) = decoder.dimensions();
+            (width, height, decoder.into_frames())
+        }
+        ImageFormat::WebP => {
+            let mut decoder = image::codecs::webp::WebPDecoder::new(reader).ok()?;
+            decoder.set_limits(limits).ok()?;
+            let (width, height) = decoder.dimensions();
+            (width, height, decoder.into_frames())
+        }
+        _ => return None,
+    };
+    let mut frames = Vec::new();
+    let mut total_bytes: u64 = 0;
+    for frame in decoded {
+        if frames.len() >= MAX_ANIMATION_FRAMES {
+            return None;
+        }
+        let frame = frame.ok()?;
+        let delay = normalized_delay(delay_duration(frame.delay()));
+        let rgba = fit(DynamicImage::ImageRgba8(frame.into_buffer()), max_side).into_rgba8();
+        total_bytes = total_bytes.checked_add(u64::try_from(rgba.as_raw().len()).ok()?)?;
+        if total_bytes > MAX_ANIMATION_BYTES {
+            return None;
+        }
+        frames.push(AnimatedFrame {
+            image: Thumbnail {
+                width: rgba.width(),
+                height: rgba.height(),
+                rgba: rgba.into_raw(),
+            },
+            delay,
+        });
+    }
+    (frames.len() >= 2).then_some(AnimatedPhoto {
+        frames,
+        width,
+        height,
+    })
+}
+
+/// A frame delay with short (or missing) delays shown as 100 ms, as the viewer does.
+fn normalized_delay(delay: Duration) -> Duration {
+    if delay < Duration::from_millis(20) {
+        Duration::from_millis(100)
+    } else {
+        delay
+    }
+}
+
+/// An `image` frame delay (a ratio of milliseconds) as a `Duration`.
+fn delay_duration(delay: image::Delay) -> Duration {
+    let (numer, denom) = delay.numer_denom_ms();
+    let nanos = u128::from(numer) * 1_000_000 / u128::from(denom.max(1));
+    Duration::from_nanos(u64::try_from(nanos).unwrap_or(u64::MAX))
 }
 
 /// Decodes a whole picture of a known format that Arke or Windows made. For the user's own files
@@ -711,12 +906,71 @@ fn embedded_thumbnail(embedded: &crate::design::Embedded, max_side: u32) -> Opti
 
 /// `image` shrunk to fit in `max_side` × `max_side`; never enlarged.
 fn fit(image: DynamicImage, max_side: u32) -> DynamicImage {
-    // thumbnail() uses a faster downscaler than resize(), better for many thumbnails.
-    if image.width() > max_side || image.height() > max_side {
-        image.thumbnail(max_side, max_side)
-    } else {
-        image
+    if image.width() <= max_side && image.height() <= max_side {
+        return image;
     }
+    let (width, height) = fit_size(image.width(), image.height(), max_side);
+    if let Some(small) = fast_resize(&image, width, height) {
+        return small;
+    }
+    // Fall back to image's faster integer downscaler when fast_image_resize cannot handle the
+    // pixel layout or reports an error.
+    image.thumbnail(max_side, max_side)
+}
+
+/// The size a `width`×`height` picture fits into within `max_side`×`max_side`, rounded as the
+/// `image` crate's `thumbnail` rounds it.
+fn fit_size(width: u32, height: u32, max_side: u32) -> (u32, u32) {
+    let ratio = (f64::from(max_side) / f64::from(width.max(1)))
+        .min(f64::from(max_side) / f64::from(height.max(1)));
+    let side = |of: u32| (f64::from(of) * ratio).round().max(1.) as u32;
+    (side(width), side(height))
+}
+
+/// `image` resized to `width`×`height` with fast_image_resize's SIMD convolution. Alpha is
+/// weighted while resizing; `None` when the pixel layout has no matching 8-bit fast_image_resize
+/// type or the resize reports an error.
+fn fast_resize(image: &DynamicImage, width: u32, height: u32) -> Option<DynamicImage> {
+    let (w, h) = (image.width(), image.height());
+    let (raw, pixel_type): (&[u8], PixelType) = match image {
+        DynamicImage::ImageLuma8(src) => (src.as_raw(), PixelType::U8),
+        DynamicImage::ImageLumaA8(src) => (src.as_raw(), PixelType::U8x2),
+        DynamicImage::ImageRgb8(src) => (src.as_raw(), PixelType::U8x3),
+        DynamicImage::ImageRgba8(src) => (src.as_raw(), PixelType::U8x4),
+        _ => return None,
+    };
+    let small = fast_resize_8(raw, (w, h), (width, height), pixel_type)?;
+    match image {
+        DynamicImage::ImageLuma8(_) => {
+            image::GrayImage::from_raw(width, height, small).map(DynamicImage::ImageLuma8)
+        }
+        DynamicImage::ImageLumaA8(_) => {
+            image::GrayAlphaImage::from_raw(width, height, small).map(DynamicImage::ImageLumaA8)
+        }
+        DynamicImage::ImageRgb8(_) => {
+            image::RgbImage::from_raw(width, height, small).map(DynamicImage::ImageRgb8)
+        }
+        DynamicImage::ImageRgba8(_) => {
+            image::RgbaImage::from_raw(width, height, small).map(DynamicImage::ImageRgba8)
+        }
+        _ => None,
+    }
+}
+
+/// One 8-bit buffer resized with fast_image_resize; `None` on an unsupported layout or error.
+fn fast_resize_8(
+    src: &[u8],
+    (width, height): (u32, u32),
+    (dst_width, dst_height): (u32, u32),
+    pixel_type: PixelType,
+) -> Option<Vec<u8>> {
+    let src = ImageRef::new(width, height, src, pixel_type).ok()?;
+    let mut dst = FirImage::new(dst_width, dst_height, pixel_type);
+    let options = ResizeOptions::new()
+        .resize_alg(ResizeAlg::Convolution(FilterType::Lanczos3))
+        .use_alpha(true);
+    Resizer::new().resize(&src, &mut dst, &options).ok()?;
+    Some(dst.into_vec())
 }
 
 /// An orientation that swaps width and height.
@@ -886,6 +1140,73 @@ mod tests {
         };
         icon.draw_overlay(&broken, 2);
         assert_eq!(icon, solid(2, [1, 2, 3, 255]));
+    }
+
+    #[test]
+    fn transforms_turn_and_flip_pixels_without_touching_the_original() {
+        let mut rgba = Vec::new();
+        for y in 0..3u8 {
+            for x in 0..2u8 {
+                rgba.extend_from_slice(&[x, y, x + y * 2, 255]);
+            }
+        }
+        let src = Thumbnail {
+            width: 2,
+            height: 3,
+            rgba,
+        };
+        let before = src.clone();
+        let pixel = |t: &Thumbnail, x: u32, y: u32| {
+            let at = ((y * t.width + x) * 4) as usize;
+            t.rgba[at..at + 4].to_vec()
+        };
+
+        let cw = src.rotate_cw();
+        assert_eq!((cw.width, cw.height), (3, 2));
+        assert_eq!(pixel(&cw, 2, 0), [0, 0, 0, 255], "old top-left");
+        assert_eq!(pixel(&cw, 0, 1), [1, 2, 5, 255], "old bottom-right");
+        let ccw = src.rotate_ccw();
+        assert_eq!((ccw.width, ccw.height), (3, 2));
+        assert_eq!(pixel(&ccw, 0, 1), [0, 0, 0, 255], "old top-left");
+        assert_eq!(pixel(&ccw, 2, 0), [1, 2, 5, 255], "old bottom-right");
+        assert_eq!(cw.rotate_ccw(), src);
+        assert_eq!(ccw.rotate_cw(), src);
+
+        let fh = src.flip_horizontal();
+        assert_eq!((fh.width, fh.height), (2, 3));
+        assert_eq!(pixel(&fh, 0, 0), [1, 0, 1, 255]);
+        assert_eq!(pixel(&fh, 1, 2), [0, 2, 4, 255]);
+        let fv = src.flip_vertical();
+        assert_eq!(pixel(&fv, 0, 0), [0, 2, 4, 255]);
+        assert_eq!(pixel(&fv, 1, 2), [1, 0, 1, 255]);
+        assert_eq!(fh.flip_horizontal(), src);
+        assert_eq!(fv.flip_vertical(), src);
+        assert_eq!(fh.flip_vertical(), src.rotate_cw().rotate_cw());
+        assert_eq!(src, before, "the original is unchanged");
+    }
+
+    #[test]
+    fn transforms_return_a_broken_picture_unchanged() {
+        let broken = Thumbnail {
+            width: 3,
+            height: 2,
+            rgba: vec![1, 2, 3],
+        };
+        for turned in [
+            broken.rotate_cw(),
+            broken.rotate_ccw(),
+            broken.flip_horizontal(),
+            broken.flip_vertical(),
+        ] {
+            assert_eq!(turned, broken);
+        }
+        let empty = Thumbnail {
+            width: 0,
+            height: 0,
+            rgba: Vec::new(),
+        };
+        assert_eq!(empty.rotate_cw(), empty);
+        assert_eq!(empty.flip_vertical(), empty);
     }
 
     /// A `w`×`h` JPEG of a gradient, with an EXIF orientation when given.
@@ -1075,6 +1396,114 @@ mod tests {
         let t = decode_thumbnail(&png_bytes(800, 400), THUMBNAIL_SIZE).unwrap();
         assert_eq!((t.width, t.height), (192, 96));
         assert_eq!(t.rgba.len(), 192 * 96 * 4);
+    }
+
+    #[test]
+    fn fit_resizes_with_fast_image_resize_and_keeps_alpha() {
+        let mut src = RgbaImage::from_pixel(40, 20, Rgba([0, 0, 255, 0]));
+        for y in 0..20 {
+            for x in 20..40 {
+                src.put_pixel(x, y, Rgba([255, 0, 0, 255]));
+            }
+        }
+        let small = fit(DynamicImage::ImageRgba8(src.clone()), 10).into_rgba8();
+        assert_eq!((small.width(), small.height()), (10, 5));
+        for y in 0..5 {
+            for x in [0, 1] {
+                let [_, _, _, a] = small.get_pixel(x, y).0;
+                assert!(a < 4, "left side stays transparent at {x},{y}: {a}");
+            }
+            for x in [8, 9] {
+                let [r, g, b, a] = small.get_pixel(x, y).0;
+                assert!(a > 250, "right side stays opaque at {x},{y}: {a}");
+                assert!(
+                    r > 250 && g < 4 && b < 4,
+                    "red keeps out blue at {x},{y}: {r},{g},{b}"
+                );
+            }
+        }
+
+        // Never enlarged.
+        let same = fit(DynamicImage::ImageRgba8(src.clone()), 100).into_rgba8();
+        assert_eq!(same, src);
+
+        // A layout fast_image_resize does not handle here falls back to image::thumbnail.
+        let wide = image::ImageBuffer::from_pixel(20, 10, image::Rgba([65535u16, 0, 0, 65535]));
+        let small = fit(DynamicImage::ImageRgba16(wide), 10).to_rgba8();
+        assert_eq!((small.width(), small.height()), (10, 5));
+        let [r, _, _, a] = small.get_pixel(0, 0).0;
+        assert!(r > 250 && a > 250, "fallback keeps colour and alpha");
+    }
+
+    /// A GIF of solid frames: (`[r, g, b]`, delay in milliseconds).
+    fn gif_bytes(w: u32, h: u32, frames: &[([u8; 3], u32)]) -> Vec<u8> {
+        use image::codecs::gif::GifEncoder;
+        let mut gif = Vec::new();
+        let mut encoder = GifEncoder::new_with_speed(&mut gif, 30);
+        for &(rgb, delay) in frames {
+            let buffer = RgbaImage::from_pixel(w, h, Rgba([rgb[0], rgb[1], rgb[2], 255]));
+            encoder
+                .encode_frame(image::Frame::from_parts(
+                    buffer,
+                    0,
+                    0,
+                    image::Delay::from_numer_denom_ms(delay, 1),
+                ))
+                .unwrap();
+        }
+        drop(encoder);
+        gif
+    }
+
+    #[test]
+    fn frame_delays_under_twenty_ms_become_a_hundred() {
+        let ms = Duration::from_millis;
+        assert_eq!(normalized_delay(ms(0)), ms(100));
+        assert_eq!(normalized_delay(ms(10)), ms(100));
+        assert_eq!(normalized_delay(ms(19)), ms(100));
+        assert_eq!(normalized_delay(ms(20)), ms(20));
+        assert_eq!(normalized_delay(ms(250)), ms(250));
+    }
+
+    #[test]
+    fn animated_gifs_decode_with_normalized_delays_and_fitted_frames() {
+        let bytes = gif_bytes(40, 20, &[([255, 0, 0], 10), ([0, 0, 255], 250)]);
+        let animation = decode_animation(&bytes, 20).expect("a two-frame GIF");
+        assert_eq!((animation.width, animation.height), (40, 20));
+        assert_eq!(animation.frames.len(), 2);
+        assert_eq!(animation.frames[0].delay, Duration::from_millis(100));
+        assert_eq!(animation.frames[1].delay, Duration::from_millis(250));
+        for (i, frame) in animation.frames.iter().enumerate() {
+            assert_eq!((frame.image.width, frame.image.height), (20, 10));
+            assert_eq!(frame.image.rgba.len(), 20 * 10 * 4);
+            let [r, g, b, a]: [u8; 4] = frame.image.rgba[..4].try_into().unwrap();
+            assert_eq!(a, 255);
+            if i == 0 {
+                assert!(
+                    r > 200 && g < 64 && b < 64,
+                    "first frame is red: {r},{g},{b}"
+                );
+            } else {
+                assert!(
+                    b > 200 && r < 64 && g < 64,
+                    "second frame is blue: {r},{g},{b}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn still_pictures_are_not_animations() {
+        let single = gif_bytes(8, 8, &[([255, 0, 0], 100)]);
+        assert!(decode_animation(&single, 16).is_none(), "one GIF frame");
+        assert!(decode_animation(&png_bytes(8, 8), 16).is_none(), "a PNG");
+    }
+
+    #[test]
+    fn an_animation_past_the_frame_cap_is_refused() {
+        let frames = vec![([255, 0, 0], 100); MAX_ANIMATION_FRAMES + 1];
+        let bytes = gif_bytes(2, 2, &frames);
+        assert!(decode_animation(&bytes, 16).is_none());
     }
 
     #[test]

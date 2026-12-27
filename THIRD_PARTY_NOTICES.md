@@ -1765,3 +1765,22 @@ Copyright (c) Files Community. Licensed under the MIT License.
 
 No code was copied. They were only read to understand list virtualization and file watching;
 Arke's implementation is independent.
+
+## ViewRS (MIT), image viewer design
+
+Tetra's image viewer (`crates/app/src/image_viewer.rs`) selectively adapts the core
+viewing techniques of ViewRS (https://github.com/pandaJS404/ViewRS, commit ed45d54):
+the 2048px display proxy, neighbor prefetch with a small LRU cache, cursor-centred
+zoom, rotate/flip, the thumbnail strip, slideshow, and GIF/WebP animation playback.
+Editing, printing, its updater and its file-association registration were not taken.
+The implementation is written in Tetra's own UI; no ViewRS source files are copied.
+
+MIT License, Copyright (c) 2026 ViewRS Contributors. The full MIT terms are in
+[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) (under fast_image_resize and other
+MIT crates).
+
+## fast_image_resize (MIT OR Apache-2.0)
+
+Used unmodified from crates.io (6.2) by arke-core for SIMD convolution downscaling of
+image proxies and thumbnails. Source: <https://github.com/Cykooz/fast_image_resize>.
+Full license text: in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

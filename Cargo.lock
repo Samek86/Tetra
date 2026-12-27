@@ -394,6 +394,7 @@ dependencies = [
  "aho-corasick",
  "arke-formats",
  "crc32fast",
+ "fast_image_resize",
  "flate2",
  "flume",
  "hashbrown 0.16.1",
@@ -2454,6 +2455,18 @@ dependencies = [
  "rayon-core",
  "smallvec",
  "zune-inflate",
+]
+
+[[package]]
+name = "fast_image_resize"
+version = "6.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f056f6b866ac980e0ebf973c6579170fa03285cb79d448435bd4d8fa2a74b511"
+dependencies = [
+ "cfg-if",
+ "document-features",
+ "num-traits",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

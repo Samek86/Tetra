@@ -48,6 +48,7 @@ mod context_menu;
 mod exclude_box;
 mod files;
 mod general;
+mod open_files;
 mod registry;
 mod reset;
 mod rows;
@@ -274,6 +275,8 @@ pub(crate) struct SettingsPanel {
 pub(super) enum Browse {
     BackgroundImage,
     OpenWithProgram,
+    /// A program for one extension on the Open files page.
+    OpenProgram(&'static str),
     ImportSettings,
 }
 
@@ -289,7 +292,7 @@ impl Browse {
                     .and_then(std::path::Path::parent)
                     .map(PathBuf::from),
             ),
-            Self::OpenWithProgram => (
+            Self::OpenWithProgram | Self::OpenProgram(_) => (
                 t!("openwith.pick_title"),
                 t!("openwith.filter"),
                 "*.exe",
@@ -579,6 +582,13 @@ impl Workspace {
                 if !s.open_with_extra.contains(&path) {
                     s.open_with_extra.push(path);
                 }
+            }),
+            Browse::OpenProgram(ext) => set(cx, |s| {
+                crate::open_choices::store(
+                    &mut s.open_choices,
+                    ext,
+                    crate::open_choices::OpenChoice::Program(path),
+                );
             }),
             // Imported even if the page closed meanwhile; only its note then goes nowhere.
             Browse::ImportSettings => backup::import_settings(path, self.settings_view(), cx),
