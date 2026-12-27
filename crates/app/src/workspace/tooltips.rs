@@ -88,10 +88,13 @@ pub(crate) struct TooltipBelow {
 
 impl Render for TooltipBelow {
     fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().when(!self.quiet && (self.over_editor || !tooltips_hidden(window)), |d| {
-            let card = d.pt(self.pad).child(tooltip_card(&self.text));
-            div().child(heard(card, || self.text.to_string()))
-        })
+        div().when(
+            !self.quiet && (self.over_editor || !tooltips_hidden(window)),
+            |d| {
+                let card = d.pt(self.pad).child(tooltip_card(&self.text));
+                div().child(heard(card, || self.text.to_string()))
+            },
+        )
     }
 }
 

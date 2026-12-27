@@ -933,8 +933,11 @@ impl Session {
             arg.extend_from_slice(&shown.name);
             let answers = match self.ask_size(&arg, cancel)? {
                 Verdict::Found => SizeAnswers::Paths,
-                // Listing left the client in the folder.
-                Verdict::Missing if self.ask_size(&shown.name, cancel)? == Verdict::Found => {
+                // Asked by its bare name from inside the folder.
+                Verdict::Missing
+                    if self.is_dir(parent, cancel)?
+                        && self.ask_size(&shown.name, cancel)? == Verdict::Found =>
+                {
                     SizeAnswers::Names
                 }
                 Verdict::Missing | Verdict::Unsure => SizeAnswers::Never,

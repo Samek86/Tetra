@@ -343,7 +343,7 @@ fn virtual_files_on_the_clipboard_are_pasted(cx: &mut TestAppContext) {
 
 /// #1705: files described without sizes, a copy cable's, are written into the folder pasted into
 /// and nowhere before: the cable's program looks for where they are made, and brings the real
-/// files there. With a name taken there, they go through a folder of Arke's own, and it asks.
+/// files there. With a name taken there, they go through a folder of Tetra's own, and it asks.
 #[gpui::test]
 fn virtual_files_without_sizes_are_pasted_in_place(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();

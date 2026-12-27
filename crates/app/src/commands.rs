@@ -1191,7 +1191,7 @@ mod global_tests {
         assert!(!assignable_to(global, &key("f9")));
         assert!(!assignable_to(clipboard, &key("f9")));
         assert!(!assignable_to(global, &key("shift-delete")));
-        // Tab goes between controls everywhere; in Arke it can be given to a command (#2768).
+        // Tab goes between controls everywhere; in Tetra it can be given to a command (#2768).
         for tab in ["tab", "shift-tab"] {
             assert!(assignable_to(refresh, &key(tab)), "{tab}");
             assert!(!assignable_to(global, &key(tab)), "{tab}");

@@ -669,7 +669,7 @@ pub(crate) struct OpFollowUp {
     /// It was to run as administrator, and the system's permission prompt was answered no: nothing
     /// ran, and the card or the dialog asks again.
     refused: bool,
-    /// For a copy or move, the items that failed and can run again where they were going: Arke
+    /// For a copy or move, the items that failed and can run again where they were going: Tetra
     /// asks about them instead of reporting them.
     reruns: Option<Box<Reruns>>,
     /// A new file of a type from a folder's "New" (#735): what it is given once it is made,

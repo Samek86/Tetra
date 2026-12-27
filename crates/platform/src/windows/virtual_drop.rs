@@ -419,12 +419,12 @@ impl VirtualDrop {
     }
 
     /// Whether the items are written into `dest` itself, as File Explorer writes any, rather than
-    /// to a folder of Arke's own first: when no file's size is described, `dest` takes new items
+    /// to a folder of Tetra's own first: when no file's size is described, `dest` takes new items
     /// and none of the names is taken there.
     ///
     /// The programs of copy cables and of keyboards shared by two computers describe a folder and
     /// a file only to see where a paste makes them, and bring the real files there themselves
-    /// (#1705). Made in Arke's folder first, they brought the files there, and those went with it.
+    /// (#1705). Made in Tetra's folder first, they brought the files there, and those went with it.
     pub fn goes_straight_in(&self, dest: &Path) -> bool {
         let mut files = self.items.iter().filter(|item| !item.is_dir).peekable();
         !self.made_later

@@ -334,10 +334,7 @@ fn places_are_named_in_the_new_language(cx: &mut TestAppContext) {
         kind: PlaceKind::Folder(KnownFolder::Desktop),
     });
     store.update(cx, |s, cx| {
-        s.update(
-            |st| st.language = crate::settings::Language::of("fr").unwrap(),
-            cx,
-        );
+        s.update(|st| st.language = crate::settings::Language::Fr, cx);
     });
     wait_until(cx, &view, "the name in the new language", |v| {
         v.places.iter().any(|p| p.label == "Bureau")

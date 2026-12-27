@@ -98,7 +98,6 @@ impl Workspace {
         let page = self.tabs.get(from).and_then(|tab| {
             let view = tab.view();
             self.page_icon(view.entity_id())
-                .or_else(|| view.read(cx).shows_shelf().then_some(Icon::Shelf))
         });
         let root = self.dragged_tab_root(from, cx);
         let ghost = TabGhost {

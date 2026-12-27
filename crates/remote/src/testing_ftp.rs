@@ -160,6 +160,7 @@ struct Conn<'a> {
     user: Option<String>,
     signed_in: bool,
     rename_from: Option<PathBuf>,
+    cwd: String,
 }
 
 fn connection(
@@ -177,6 +178,7 @@ fn connection(
         user: None,
         signed_in: false,
         rename_from: None,
+        cwd: String::new(),
     };
     match options.hostile {
         Some(Hostile::HugeReply) => {
@@ -449,7 +451,10 @@ impl Conn<'_> {
             "TYPE" => self.say("200 Switching mode")?,
             "NOOP" => self.say("200 NOOP ok")?,
             "PWD" => self.say("257 \"/\" is the current directory")?,
-            "CWD" if path.is_dir() => self.say("250 Directory changed")?,
+            "CWD" if path.is_dir() => {
+                self.cwd = name;
+                self.say("250 Directory changed")?;
+            }
             "CWD" => self.say("550 Failed to change directory.")?,
             "EPSV" if self.options.no_epsv => self.say("500 Unknown command.")?,
             "EPSV" => {

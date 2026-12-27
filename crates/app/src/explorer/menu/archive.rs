@@ -124,7 +124,7 @@ fn report(ops: &crate::shell::OpProgress, p: ExtractProgress) {
     ops.work_total.store(p.total, Ordering::Relaxed);
 }
 
-/// The archive may well be fine, but Arke's reader for it can't get it out: compressed or
+/// The archive may well be fine, but Tetra's reader for it can't get it out: compressed or
 /// encrypted in a way it doesn't know, or decoded wrongly.
 const fn can_not_read(e: &archive::ArchiveError) -> bool {
     matches!(
