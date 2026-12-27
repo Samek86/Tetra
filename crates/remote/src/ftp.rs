@@ -1102,24 +1102,11 @@ impl Session {
         self.finish(cancel)
     }
 
-    /// The size the server has for the file just uploaded to `path` (`arg` on the wire), as far as
+    /// The size the server has for the file just uploaded (`arg` on the wire), as far as
     /// one question tells: `None` when it doesn't say.
-    fn stored_size(
-        &mut self,
-        path: &str,
-        arg: &[u8],
-        cancel: Cancel<'_>,
-    ) -> RemoteResult<Option<u64>> {
-        let arg = match self.learned.size.get() {
-            Some(SizeAnswers::Never) => return Ok(None),
-            Some(SizeAnswers::Names) => {
-                if !self.is_dir(parent_of(path), cancel)? {
-                    return Ok(None);
-                }
-                arg.rsplit(|b| *b == b'/').next().unwrap_or_default()
-            }
-            Some(SizeAnswers::Paths) | None => arg,
-        };
+    fn stored_size(&mut self, arg: &[u8], cancel: Cancel<'_>) -> RemoteResult<Option<u64>> {
+        // Asked the way `probe` asks: with the whole path. A server that won't say answers
+        // something other than 213, and the upload stands as sent.
         let reply = self.command(cancel, "SIZE", arg)?;
         Ok(reply
             .lines
@@ -1163,7 +1150,7 @@ impl Session {
         let _ = data.shutdown(Shutdown::Write);
         drop(data);
         self.finish(cancel)?;
-        match self.stored_size(path, &arg, cancel)? {
+        match self.stored_size(&arg, cancel)? {
             Some(size) if size != sent => {
                 log::warn!("ftp: sent {sent} bytes, the server has {size}");
                 Err(RemoteError::Incomplete)
@@ -1906,31 +1893,20 @@ mod tests {
 
     #[test]
     fn an_upload_of_another_size_than_was_sent_is_not_taken_for_whole() {
-        for size_bare_only in [false, true] {
-            let fx = fixture(
-                FtpOptions {
-                    loses_data: true,
-                    size_bare_only,
-                    ..options(ListFormat::Unix)
-                },
-                quick(),
-            );
-            std::fs::write(fx.root.join("other.txt"), b"other").unwrap();
-            // Teaches the client how this server's SIZE is to be asked.
-            assert!(matches!(
-                fx.run(|s| s.stat("/new.bin", &never)),
-                Err(RemoteError::NotFound)
-            ));
-            let big = vec![7u8; 20_000];
-            let mut data: &[u8] = &big;
-            let stored = fx.run(|s| s.store("/new.bin", &mut data, &never, &mut |_| {}));
-            assert!(
-                matches!(stored, Err(RemoteError::Incomplete)),
-                "{size_bare_only}: {stored:?}"
-            );
-            // The connection is in step, and used again.
-            assert_eq!(fx.names("/"), ["new.bin", "other.txt"]);
-        }
+        let fx = fixture(
+            FtpOptions {
+                loses_data: true,
+                ..options(ListFormat::Unix)
+            },
+            quick(),
+        );
+        std::fs::write(fx.root.join("other.txt"), b"other").unwrap();
+        let big = vec![7u8; 20_000];
+        let mut data: &[u8] = &big;
+        let stored = fx.run(|s| s.store("/new.bin", &mut data, &never, &mut |_| {}));
+        assert!(matches!(stored, Err(RemoteError::Incomplete)), "{stored:?}");
+        // The connection is in step, and used again.
+        assert_eq!(fx.names("/"), ["new.bin", "other.txt"]);
     }
 
     #[test]

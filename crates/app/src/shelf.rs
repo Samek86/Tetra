@@ -76,10 +76,6 @@ impl Shelf {
         self.items.iter().position(|i| *i.key == *key)
     }
 
-    pub(crate) fn contains(&self, path: &Path) -> bool {
-        self.position(path).is_some()
-    }
-
     /// Adds items in order, skipping ones already there (same path in any case or spelling).
     /// Returns how many were new.
     pub(crate) fn add(&mut self, paths: impl IntoIterator<Item = (PathBuf, bool)>) -> usize {
@@ -145,7 +141,7 @@ impl Shelf {
     /// Runs on the UI thread, so no item's key is made here: looking items up one by one made
     /// every other item's key again, which took half a second with a full shelf (#1648).
     fn apply_check(&mut self, found: &[(String, Option<bool>)], moved: &HashSet<String>) -> bool {
-        let index: HashMap<String, usize> = self
+        let index: HashMap<Arc<str>, usize> = self
             .items
             .iter()
             .enumerate()

@@ -1241,7 +1241,7 @@ fn folder_pictures(
             break;
         }
         let path = dir.join(&*entry.name);
-        let by_windows = arke_core::folder_pictures::made_by_windows(entry);
+        let by_windows = arke_core::folder_pictures::made_by_windows(&entry);
         let key = MediaKey {
             path: path.clone(),
             modified: entry.modified,

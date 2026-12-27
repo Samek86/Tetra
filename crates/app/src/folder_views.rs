@@ -881,15 +881,14 @@ mod tests {
         let text = serde_json::to_string(&views.to_file()).unwrap();
         assert_eq!(text.matches("then_by").count(), 1, "{text}");
         assert!(text.contains(r#""sort_by":"attributes""#), "{text}");
-        let mut back =
-            FolderViews::from_folders(parse(text.as_bytes(), Path::new("x")).unwrap(), 9);
+        let mut back = FolderViews::from_folders(parse(text.as_bytes(), Path::new("x")).unwrap());
         assert_eq!(back.get(Path::new(r"C:\multi")), Some(multi));
         assert_eq!(back.get(Path::new(r"C:\plain")), Some(icons()));
 
         let edited = br#"{"folders": [{"path": "C:\\e", "view": "details", "sort_by": "name",
             "then_by": [{"sort_by": "name"}, {"sort_by": "size"}, {"sort_by": "size"},
                         {"sort_by": "type", "descending": true}, {"sort_by": "modified"}]}]}"#;
-        let mut views = FolderViews::from_folders(parse(edited, Path::new("x")).unwrap(), 9);
+        let mut views = FolderViews::from_folders(parse(edited, Path::new("x")).unwrap());
         let view = views.get(Path::new(r"C:\e")).unwrap();
         assert_eq!(
             view.then,
@@ -1085,8 +1084,7 @@ mod tests {
         let text = serde_json::to_string(&views.to_file()).unwrap();
         assert_eq!(text.matches("\"group\"").count(), 1, "{text}");
         assert!(text.contains(r#""folders":"always_first""#), "{text}");
-        let mut back =
-            FolderViews::from_folders(parse(text.as_bytes(), Path::new("x")).unwrap(), 9);
+        let mut back = FolderViews::from_folders(parse(text.as_bytes(), Path::new("x")).unwrap());
         assert_eq!(back.get(Path::new(r"C:\set")), Some(set));
         assert_eq!(back.get(Path::new(r"C:\plain")), Some(icons()));
         let shown = back
@@ -1100,7 +1098,7 @@ mod tests {
         let odd = br#"{"folders": [{"path": "C:\\o", "view": "details", "sort_by": "name",
             "group": {"on": true, "by": "hologram"}, "folders": "sideways",
             "columns": {"shown": ["size", "nonsense"], "widths": {"size": 90}}}]}"#;
-        let mut views = FolderViews::from_folders(parse(odd, Path::new("x")).unwrap(), 9);
+        let mut views = FolderViews::from_folders(parse(odd, Path::new("x")).unwrap());
         let view = views.get(Path::new(r"C:\o")).unwrap();
         assert_eq!(
             view.picked.group, None,
