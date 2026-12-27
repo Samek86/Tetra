@@ -827,7 +827,15 @@ fn a_tar_file_that_shrinks_while_packing_fails() {
     opts.progress = &progress;
     opts.verify = true;
     let dest = sb.0.join("big.tar.gz");
-    assert!(pack(&[source], &dest, ArchiveKind::TarGz, &opts).is_err());
+    assert!(
+        pack(
+            std::slice::from_ref(&source),
+            &dest,
+            ArchiveKind::TarGz,
+            &opts
+        )
+        .is_err()
+    );
     assert!(!dest.exists());
 }
 
