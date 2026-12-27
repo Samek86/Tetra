@@ -18,8 +18,7 @@ use super::contents::{Each, Found, FoundKind};
 use super::{
     ArchiveError, ArchiveKind, ArchiveListing, ExtractOptions, ExtractProgress, ExtractSummary,
     Place, Places, SystemReaderError, Verified, Watch, cancelled, dates, rar_sums, rar_volumes,
-    shortlist,
-    split::SplitFile,
+    shortlist, split::SplitFile,
 };
 use std::ffi::{CStr, c_char, c_int, c_long, c_void};
 use std::fs;

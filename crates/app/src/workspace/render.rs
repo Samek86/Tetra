@@ -556,10 +556,9 @@ impl Workspace {
         // The segment is at least as wide as they are, so a narrow tree doesn't push them
         // off the window edge; the content segment gives up the difference.
         let caption_segment = right_tree.then(|| {
-            let caption =
-                caption.unwrap_or_else(|| {
-                    Self::caption_element(self.title_ops(window, cx), self.settings_gear(cx), window)
-                });
+            let caption = caption.unwrap_or_else(|| {
+                Self::caption_element(self.title_ops(window, cx), self.settings_gear(cx), window)
+            });
             let caption_min = theme::h_ctl()
                 + theme::s_8()
                 + theme::h_ctl() * 3.

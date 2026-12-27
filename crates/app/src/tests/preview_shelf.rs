@@ -216,7 +216,6 @@ fn a_pdf_that_cant_be_opened_keeps_its_text(cx: &mut TestAppContext) {
     );
 }
 
->>>>>>> 520f2ddb (fix(preview): show a PDF as another program's thumbnail has it)
 /// Sync states come from the shell's scan (placeholders not in sync) and from attributes (plain
 /// files inside a sync root). The folder counts as a cloud folder even though no sidebar place
 /// lists it.

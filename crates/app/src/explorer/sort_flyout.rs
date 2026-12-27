@@ -356,7 +356,6 @@ pub(crate) fn direction_track<C: Copy + 'static, V: 'static>(
         .children(buttons)
 }
 
-
 /// One text segment of a track: a radio button as wide as its share of the track, raised while
 /// `on`, read as focused while the keyboard is on it (`mark`).
 fn text_segment(
@@ -453,10 +452,7 @@ pub(crate) fn around_rows() -> Pixels {
 /// The width of a panel whose rows are as wide as `rows`, between `narrowest` and `widest` (at
 /// 100%).
 pub(crate) fn panel_width(rows: Pixels, (narrowest, widest): (f32, f32)) -> Pixels {
-    (around_rows() + rows).clamp(
-        theme::scaled_px(narrowest),
-        theme::scaled_px(widest),
-    )
+    (around_rows() + rows).clamp(theme::scaled_px(narrowest), theme::scaled_px(widest))
 }
 
 /// How wide the track of the columns named `labels` is when no name is cut, in bold as the one in

@@ -329,7 +329,6 @@ pub(crate) struct FolderViews {
 }
 
 impl FolderViews {
-
     pub(crate) fn len(&self) -> usize {
         self.slots.len()
     }

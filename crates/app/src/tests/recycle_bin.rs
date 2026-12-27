@@ -1231,7 +1231,6 @@ fn the_bin_is_sorted_from_the_sort_button(cx: &mut TestAppContext) {
     assert_eq!(bin_reads(cx), ("Button".to_owned(), sort));
     cx.simulate_keystrokes("escape down");
     assert_eq!(bin_selected(cx), ["b.txt"], "the arrows are the items'");
-
 }
 
 /// #795: Home, End, Page Up and Page Down move the cursor over the bin's items as in the file
