@@ -199,6 +199,7 @@ impl Explorer {
             return;
         };
         dialog.searching = true;
+        dialog.take_focus = true;
         dialog.status = None;
         let path = dialog.path.clone();
         self.request_lock_scan(path, cx);
@@ -215,6 +216,7 @@ impl Explorer {
             return;
         }
         dialog.searching = true;
+        dialog.take_focus = true;
         let path = dialog.path.clone();
         let generation = self.bump_generation();
         let tx = self.events_tx.clone();
@@ -277,6 +279,7 @@ impl Explorer {
         if let Some(dialog) = self.lock_dialog.as_mut() {
             dialog.stage = Stage::Main;
             dialog.searching = true;
+            dialog.take_focus = true;
         }
         let generation = self.bump_generation();
         spawn_thread("lock-end", move || {
@@ -464,6 +467,7 @@ impl Explorer {
         let tx = self.events_tx.clone();
         if let Some(dialog) = self.lock_dialog.as_mut() {
             dialog.searching = true;
+            dialog.take_focus = true;
         }
         let generation = self.bump_generation();
         spawn_thread("lock-handles", move || {
@@ -511,6 +515,7 @@ impl Explorer {
         if let Some(dialog) = self.lock_dialog.as_mut() {
             dialog.stage = Stage::Main;
             dialog.searching = true;
+            dialog.take_focus = true;
             dialog.retry = Some(LockRetry::Delete {
                 paths: vec![path.clone()],
                 recycle: true,
@@ -666,6 +671,7 @@ impl Explorer {
                 .as_ref()
                 .is_some_and(|r| r.holders.iter().any(|h| !h.is_self && !h.is_system));
         let close = Button::new("lock-close", t!("lock.close").into_owned())
+            .key_stop()
             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.close_lock(window, cx)));
         let panel = if can_delete {
             panel.buttons(
@@ -918,6 +924,7 @@ impl Explorer {
                         cx.listener(|this, _: &ClickEvent, _, cx| {
                             if let Some(dialog) = this.lock_dialog.as_mut() {
                                 dialog.stage = Stage::Main;
+                                dialog.take_focus = true;
                             }
                             cx.notify();
                         }),
@@ -958,6 +965,7 @@ impl Explorer {
         .on_action(cx.listener(|this, _: &LockDialogCancel, _, cx| {
             if let Some(dialog) = this.lock_dialog.as_mut() {
                 dialog.stage = Stage::Main;
+                dialog.take_focus = true;
             }
             cx.notify();
         }))
@@ -974,6 +982,7 @@ impl Explorer {
                     cx.listener(|this, _: &ClickEvent, _, cx| {
                         if let Some(dialog) = this.lock_dialog.as_mut() {
                             dialog.stage = Stage::Main;
+                            dialog.take_focus = true;
                         }
                         cx.notify();
                     }),

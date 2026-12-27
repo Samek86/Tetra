@@ -49,7 +49,7 @@ struct SystemHandleTableEntryInfoEx {
     handle_value: usize,
     _granted_access: u32,
     _creator_back_trace_index: u16,
-    _object_type_index: u16,
+    object_type_index: u16,
     _handle_attributes: u32,
     _reserved: u32,
 }
@@ -145,7 +145,7 @@ fn scan_handles(
     // handle of our own identifies the File type for this boot.
     let file_type = file_type_index(table);
     for entry in table {
-        if file_type.is_some_and(|kind| entry._object_type_index != kind) {
+        if file_type.is_some_and(|kind| entry.object_type_index != kind) {
             continue;
         }
         let Ok(pid) = u32::try_from(entry.unique_process_id) else {
@@ -182,7 +182,8 @@ fn scan_handles(
 /// The object type index of File handles, read from a file handle of our own in `table`.
 fn file_type_index(table: &[SystemHandleTableEntryInfoEx]) -> Option<u16> {
     use windows::Win32::Storage::FileSystem::{
-        CreateFileW, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+        CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ,
+        FILE_SHARE_WRITE, OPEN_EXISTING,
     };
     use windows::core::PCWSTR;
     let exe = std::env::current_exe().ok()?;
@@ -195,7 +196,7 @@ fn file_type_index(table: &[SystemHandleTableEntryInfoEx]) -> Option<u16> {
             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
             None,
             OPEN_EXISTING,
-            Default::default(),
+            FILE_FLAGS_AND_ATTRIBUTES::default(),
             None,
         )
     }
@@ -208,7 +209,7 @@ fn file_type_index(table: &[SystemHandleTableEntryInfoEx]) -> Option<u16> {
         .find(|entry| {
             entry.unique_process_id == std::process::id() as usize && entry.handle_value == value
         })
-        .map(|entry| entry._object_type_index)
+        .map(|entry| entry.object_type_index)
 }
 
 enum Probe {

@@ -206,6 +206,7 @@ unsafe extern "system" fn close_window(hwnd: HWND, lparam: LPARAM) -> BOOL {
     unsafe { GetWindowThreadProcessId(hwnd, Some(&raw mut pid)) };
     // Visible windows only: closing a hidden main or message window would end a tray
     // program outright, with no chance to save.
+    // SAFETY: hwnd comes from EnumWindows; IsWindowVisible only reads its state.
     if pid == want && unsafe { IsWindowVisible(hwnd) }.as_bool() {
         // SAFETY: posting WM_CLOSE asks the window to close; it does not wait.
         let _ = unsafe {
