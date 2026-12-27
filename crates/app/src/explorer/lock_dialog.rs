@@ -352,21 +352,7 @@ impl Explorer {
             return false;
         }
         let first = in_use[0];
-        let holders: Vec<LockHolder> = first
-            .holders
-            .iter()
-            .map(|h| LockHolder {
-                app: h.app.clone(),
-                exe: String::new(),
-                pid: h.pid,
-                created: 0,
-                user: String::new(),
-                locked_path: first.path.clone(),
-                is_self: h.pid == std::process::id(),
-                is_system: false,
-                handles: Vec::new(),
-            })
-            .collect();
+        let holders = lock_holders(&first.path, &first.holders);
         let name = first.path.file_name().map_or_else(
             || first.path.display().to_string(),
             |n| n.to_string_lossy().into_owned(),
@@ -1011,6 +997,24 @@ impl Explorer {
             .with_priority(2)
             .into_any_element()
     }
+}
+
+/// The failure's holders as the dialog lists them, before a full scan fills the rest in.
+fn lock_holders(path: &Path, holders: &[crate::shell::Holder]) -> Vec<LockHolder> {
+    holders
+        .iter()
+        .map(|h| LockHolder {
+            app: h.app.clone(),
+            exe: String::new(),
+            pid: h.pid,
+            created: 0,
+            user: String::new(),
+            locked_path: path.to_path_buf(),
+            is_self: h.pid == std::process::id(),
+            is_system: false,
+            handles: Vec::new(),
+        })
+        .collect()
 }
 
 fn target_card(
