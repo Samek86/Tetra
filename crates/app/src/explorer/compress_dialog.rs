@@ -970,7 +970,7 @@ fn compress_details_link(dialog: &CompressDialog, cx: &mut Context<Explorer>) ->
                     .id("compress-details-active")
                     .debug_selector(|| "compress-details-active".to_owned())
                     .size(theme::scaled_px(6.))
-                    .rounded_full()
+                    .rounded(theme::R_FULL)
                     .flex_none()
                     .bg(theme::signal()),
             )
@@ -1299,7 +1299,7 @@ fn level_segment(
         .a11y(gpui::Role::RadioButton, text.clone())
         .aria_toggled(crate::a11y::toggled(on && !disabled))
         .a11y_disabled(disabled)
-        .when(!disabled, |el| el.key_stop())
+        .when(!disabled, crate::keynav::KeyStop::key_stop)
         .child(div().truncate().child(text));
     let el = crate::components::segment(el, on && !disabled, theme::text_subtle());
     if disabled {
