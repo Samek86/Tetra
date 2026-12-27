@@ -62,11 +62,7 @@ fn kind_row(p: &Page<'_>, cx: &mut Context<SettingsPanel>, kind: OpenKind) -> An
         OpenKind::Image => (
             Icon::Image,
             t!("settings.open_files_images"),
-            // The formats in words, camera raw named in the UI language.
-            Cow::Owned(format!(
-                "PNG, JPEG, GIF, WebP, SVG, HEIC, AVIF, JPEG XL, PSD, {}…",
-                t!("settings.open_files_raw")
-            )),
+            t!("settings.open_files_image_formats"),
             "open-choice-image",
             "open-choice-browse-image",
         ),
