@@ -199,17 +199,21 @@ struct Page {
 /// What a background job sends back.
 enum Done {
     Page {
-        generation: u64,
         page: u32,
+        target: (u32, u32),
         result: Result<Page, String>,
     },
     Text {
         generation: u64,
-        pages: Vec<Arc<[PdfTextCell]>>,
+        result: Result<pdf::PdfExtract, String>,
     },
     DefaultApp(Result<(), String>),
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent viewer flags: loading, in flight, selecting, find open/loading/failed/truncated"
+)]
 pub(crate) struct PdfViewerWindow {
     focus: FocusHandle,
     path: PathBuf,
@@ -228,7 +232,14 @@ pub(crate) struct PdfViewerWindow {
     /// The box (device pixels) the page on screen was rendered for, and the window size and
     /// scale it was asked at, so a resize asks again only when the box really changes.
     asked: Option<(u32, (u32, u32))>,
-    generation: u64,
+    /// A render is running. Requests made meanwhile do not spawn more threads (a
+    /// zoom or resize drag would pile up renders of sizes already left behind):
+    /// only the latest is kept in [`Self::pending`] and started when this one lands.
+    in_flight: bool,
+    pending: Option<(u32, (u32, u32))>,
+    /// The last request that failed. It is not retried on its own — the render loop
+    /// would spin on it — but a page turn, zoom or resize asks again.
+    failed: Option<(u32, (u32, u32))>,
     scroll: ScrollHandle,
     scrollbar_drag: crate::scrollbar::ScrollbarDrag,
     hscrollbar_drag: crate::scrollbar::ScrollbarDrag,
@@ -243,6 +254,10 @@ pub(crate) struct PdfViewerWindow {
     find_open: bool,
     find: Entity<TextInput>,
     find_pages: Option<Vec<Arc<[PdfTextCell]>>>,
+    /// The background text read stopped early: find does not cover the whole document.
+    find_truncated: bool,
+    find_loading: bool,
+    find_failed: bool,
     find_hits: Vec<PdfHit>,
     find_at: usize,
     find_generation: u64,
@@ -291,7 +306,9 @@ impl PdfViewerWindow {
             notice: None,
             zoom: 1.,
             asked: None,
-            generation: 0,
+            in_flight: false,
+            pending: None,
+            failed: None,
             scroll: ScrollHandle::new(),
             scrollbar_drag: crate::scrollbar::ScrollbarDrag::default(),
             hscrollbar_drag: crate::scrollbar::ScrollbarDrag::default(),
@@ -302,6 +319,9 @@ impl PdfViewerWindow {
             find_open: false,
             find,
             find_pages: None,
+            find_truncated: false,
+            find_loading: false,
+            find_failed: false,
             find_hits: Vec::new(),
             find_at: 0,
             find_generation: 0,
@@ -311,36 +331,60 @@ impl PdfViewerWindow {
     fn on_done(&mut self, done: Done, cx: &mut Context<Self>) {
         match done {
             Done::Page {
-                generation,
                 page,
+                target,
                 result,
             } => {
-                if generation != self.generation {
-                    return;
-                }
-                self.loading = false;
+                self.in_flight = false;
+                let succeeded = result.is_ok();
                 match result {
                     Ok(rendered) => {
-                        self.pages = Some(rendered.pages.max(1));
-                        if self.page >= rendered.pages {
-                            self.page = rendered.pages.saturating_sub(1);
+                        let pages = rendered.pages.max(1);
+                        self.pages = Some(pages);
+                        if self.page >= pages {
+                            self.page = pages.saturating_sub(1);
                         }
                         if let Some(old) = self.rendered.replace(rendered) {
                             crate::media::drop_image_later(old.image, cx);
                         }
-                        self.rendered_page = Some(page);
+                        // The renderer clamps a page past the end to the last one:
+                        // what is on screen is that page, not the one asked for.
+                        self.rendered_page = Some(page.min(pages.saturating_sub(1)));
                         self.error = None;
+                        self.failed = None;
                     }
                     Err(error) => {
                         self.error = Some(error);
+                        // Asked is cleared so a later ask can retry; `failed` keeps
+                        // the render loop from retrying this exact request by itself.
+                        self.asked = None;
+                        self.failed = Some((page, target));
                     }
                 }
+                // The latest request made while this one ran, unless it is the one
+                // that just failed.
+                if let Some(want) = self.pending.take()
+                    && self.failed != Some(want)
+                    && !(succeeded && want == (page, target))
+                {
+                    self.asked = Some(want);
+                    self.spawn_render(want);
+                }
+                self.loading = self.in_flight;
             }
-            Done::Text { generation, pages } => {
+            Done::Text { generation, result } => {
                 if generation != self.find_generation {
                     return;
                 }
-                self.find_pages = Some(pages);
+                self.find_loading = false;
+                if let Ok(extract) = result {
+                    self.find_pages = Some(extract.pages);
+                    self.find_truncated = extract.truncated;
+                    self.find_failed = false;
+                } else {
+                    self.find_pages = None;
+                    self.find_failed = true;
+                }
                 self.run_find(cx);
             }
             Done::DefaultApp(Err(error)) => {
@@ -361,13 +405,22 @@ impl PdfViewerWindow {
     /// Asks for the current page at `target` device pixels, unless that exact page and box
     /// are already on screen or on their way.
     fn request(&mut self, target: (u32, u32)) {
-        if self.asked == Some((self.page, target)) {
+        let want = (self.page, target);
+        if self.asked == Some(want) || self.failed == Some(want) {
             return;
         }
-        self.asked = Some((self.page, target));
-        self.generation += 1;
-        let generation = self.generation;
-        let page = self.page;
+        self.asked = Some(want);
+        if self.in_flight {
+            // Latest wins: an older pending request is simply replaced.
+            self.pending = Some(want);
+            return;
+        }
+        self.spawn_render(want);
+    }
+
+    fn spawn_render(&mut self, want: (u32, (u32, u32))) {
+        let (page, target) = want;
+        self.in_flight = true;
         self.loading = true;
         let shell = Arc::clone(&self.services.shell);
         let path = self.path.clone();
@@ -390,8 +443,8 @@ impl PdfViewerWindow {
                         .ok_or_else(|| t!("preview.pdf_unreadable").into_owned())
                 });
             let _ = tx.send(Done::Page {
-                generation,
                 page,
+                target,
                 result,
             });
         });
@@ -404,6 +457,7 @@ impl PdfViewerWindow {
             self.page = page;
             self.selection = None;
             self.asked = None;
+            self.failed = None;
             self.wheel_carry = 0.;
             self.scroll.set_offset(point(px(0.), px(0.)));
             cx.notify();
@@ -423,6 +477,7 @@ impl PdfViewerWindow {
         if (zoom - self.zoom).abs() > f32::EPSILON {
             self.zoom = zoom;
             self.asked = None;
+            self.failed = None;
             cx.notify();
         }
     }
@@ -524,18 +579,20 @@ impl PdfViewerWindow {
         self.find.update(cx, |input, cx| {
             input.set_placeholder(t!("preview.pdf_find_placeholder").into_owned(), cx);
         });
-        if self.find_pages.is_none() {
+        if self.find_pages.is_none() && !self.find_loading {
             self.find_generation += 1;
             let generation = self.find_generation;
+            self.find_loading = true;
+            self.find_failed = false;
             let path = self.path.clone();
             let tx = self.tx.clone();
             spawn_thread("pdf-viewer-text", move || {
-                // The whole document's text, for find. A file the extractor cannot read
-                // (a server or archive copy, a protected PDF) simply has no matches.
-                let pages = pdf::extract_file(&path).unwrap_or_default();
-                let _ = tx.send(Done::Text { generation, pages });
+                // The whole document's text, for find. A failure is reported as one,
+                // not as an empty document with no matches.
+                let result = pdf::extract_file(&path).map_err(|err| err.to_string());
+                let _ = tx.send(Done::Text { generation, result });
             });
-        } else {
+        } else if self.find_pages.is_some() {
             self.run_find(cx);
         }
         window.focus(&self.find.read(cx).focus_handle(cx), cx);
@@ -543,17 +600,27 @@ impl PdfViewerWindow {
     }
 
     fn close_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.find_open = false;
-        self.find_hits.clear();
+        self.end_find();
         window.focus(&self.focus, cx);
         cx.notify();
+    }
+
+    /// Closes find and frees the whole document's characters it held; a read still
+    /// running is disowned, so its result cannot refill what was just freed.
+    fn end_find(&mut self) {
+        self.find_open = false;
+        self.find_hits.clear();
+        self.find_pages = None;
+        self.find_truncated = false;
+        self.find_failed = false;
+        self.find_loading = false;
+        self.find_generation += 1;
     }
 
     fn on_find_input(&mut self, event: &InputEvent, cx: &mut Context<Self>) {
         match event {
             InputEvent::Cancel => {
-                self.find_open = false;
-                self.find_hits.clear();
+                self.end_find();
                 cx.notify();
             }
             InputEvent::Confirm => self.step_find(true, cx),
@@ -594,6 +661,7 @@ impl PdfViewerWindow {
         if hit.page != self.page {
             self.page = hit.page;
             self.asked = None;
+            self.failed = None;
         }
         cx.notify();
     }
@@ -806,7 +874,7 @@ impl PdfViewerWindow {
         } else if pages > 0 {
             t!(
                 "preview.page_of",
-                page = arke_core::format::format_count(self.page as usize + 1),
+                page = arke_core::format::format_count((self.page as usize).saturating_add(1)),
                 pages = arke_core::format::format_count(pages as usize)
             )
             .into_owned()
@@ -865,7 +933,7 @@ impl PdfViewerWindow {
             .child(icon_button(
                 "pdf-viewer-next",
                 Icon::ArrowRight,
-                pages > 0 && self.page + 1 < pages,
+                pages > 0 && self.page.saturating_add(1) < pages,
                 t!("preview.next_page").into_owned(),
                 cx.listener(|this, _: &ClickEvent, _, cx| this.step(true, cx)),
             ))
@@ -927,17 +995,32 @@ impl PdfViewerWindow {
             return None;
         }
         let total = self.find_hits.len();
+        // Loading, failed and no-matches are different answers; a trailing + marks
+        // a partial search (truncated read, or the hit cap).
+        let partial = self.find_truncated || total >= pdf::MAX_HITS;
         let label = if self.find.read(cx).text().trim().is_empty() {
             String::new()
+        } else if total == 0 && self.find_loading {
+            "…".to_owned()
+        } else if total == 0 && self.find_failed {
+            t!("preview.pdf_find_failed").into_owned()
         } else if total == 0 {
-            t!("preview.pdf_find_none").into_owned()
+            let mut label = t!("preview.pdf_find_none").into_owned();
+            if partial {
+                label.push('+');
+            }
+            label
         } else {
-            t!(
+            let mut label = t!(
                 "preview.pdf_find_count",
                 n = arke_core::format::format_count(self.find_at + 1),
                 total = arke_core::format::format_count(total)
             )
-            .into_owned()
+            .into_owned();
+            if partial {
+                label.push('+');
+            }
+            label
         };
         let _ = window;
         Some(
@@ -1008,6 +1091,10 @@ impl PdfViewerWindow {
         )
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the stage in order: error, loading, page, selection, scrollbars"
+    )]
     fn stage(&self, stage: gpui::Size<Pixels>, cx: &mut Context<Self>) -> gpui::AnyElement {
         if let Some(error) = &self.error
             && self.rendered.is_none()
@@ -1025,6 +1112,12 @@ impl PdfViewerWindow {
                 .into_any_element();
         }
         let Some(page) = &self.rendered else {
+            // Still drawing is not unreadable: the first page takes a moment.
+            let label = if self.loading {
+                "…".to_owned()
+            } else {
+                t!("preview.pdf_unreadable").into_owned()
+            };
             return div()
                 .flex_1()
                 .min_h_0()
@@ -1032,7 +1125,7 @@ impl PdfViewerWindow {
                 .items_center()
                 .justify_center()
                 .text_color(theme::text_subtle())
-                .child(t!("preview.pdf_unreadable").into_owned())
+                .child(label)
                 .into_any_element();
         };
         // The page at the zoom asked for: fit inside the stage at zoom 1, larger (and

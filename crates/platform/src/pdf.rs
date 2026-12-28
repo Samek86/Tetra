@@ -15,7 +15,7 @@ use hayro::hayro_interpret::font::{FallbackFontQuery, FontData, FontQuery, Glyph
 use hayro::hayro_interpret::hayro_cmap::{BfString, CidFamily};
 use hayro::hayro_interpret::{
     BlendMode, ClipPath, Context, Device, DrawMode, DrawProps, Image, ImageDrawProps,
-    InterpreterCache, InterpreterSettings, SoftMask, TransformExt, interpret_page,
+    InterpreterCache, InterpreterSettings, Paint, SoftMask, TransformExt, interpret_page,
 };
 use hayro::hayro_syntax::page::Page;
 use hayro::kurbo::{Affine, BezPath, Rect};
@@ -48,11 +48,38 @@ const MAX_PAGES: usize = 10_000;
 /// Characters kept from one page. The rest are dropped, and the image is still returned.
 const MAX_CELLS: usize = 80_000;
 
+/// Characters kept from one whole-document read ([`extract_file`]), across all its pages.
+/// At [`MAX_CELLS`] a page, a long document would otherwise hold hundreds of millions of
+/// cells for as long as its find bar stays open.
+const MAX_TOTAL_CELLS: usize = 2_000_000;
+
+/// Matches [`search`] returns at most. A one-letter query in a long document matches
+/// hundreds of thousands of times; nobody steps through those, and every hit is a
+/// highlight rectangle waiting to be drawn.
+pub const MAX_HITS: usize = 1_000;
+
+/// Characters one glyph may expand to through its ToUnicode map. Real expansions are
+/// ligatures (a few characters); a crafted map can name thousands for every glyph.
+const MAX_CHARS_PER_GLYPH: usize = 16;
+
+/// Page count a fallback renderer may report. Past this the count is not believed: it
+/// sizes per-page vectors and page arithmetic in the callers.
+pub(crate) const MAX_REPORTED_PAGES: u32 = 100_000;
+
+/// `pages` when a fallback renderer may be believed, else `None`.
+pub(crate) fn sane_page_count(pages: u32) -> Option<u32> {
+    (1..=MAX_REPORTED_PAGES).contains(&pages).then_some(pages)
+}
+
 /// How long one page may take before the operating system's renderer is used instead.
 const RENDER_LIMIT: Duration = Duration::from_secs(8);
 
 /// How long a background text read may run before it returns the pages it has.
 const EXTRACT_LIMIT: Duration = Duration::from_secs(8);
+
+/// Hard bound on a background text read, open and page list included: a read still
+/// running (or panicked) past it is an error, not a thread left behind for good.
+const EXTRACT_HARD_LIMIT: Duration = Duration::from_secs(16);
 
 /// Pretendard JP, the same file the UI already ships. One copy on disk; the bytes are referenced.
 const PRETENDARD_JP: &[u8] = include_bytes!("../../app/fonts/PretendardJPVariable.ttf");
@@ -130,12 +157,23 @@ pub(crate) fn render_export_file(
     run_bounded(EXPORT_LIMIT, move || export_owned(bytes, page, dpi))?
 }
 
+/// Characters of a whole document, from [`extract_file`].
+#[derive(Debug, Default)]
+pub struct PdfExtract {
+    /// One entry per page read, in reading order.
+    pub pages: Vec<Arc<[PdfTextCell]>>,
+    /// The read stopped early (time, page or character budget): later pages, or the
+    /// tail of the last one, are missing, so a search over `pages` is not exhaustive.
+    pub truncated: bool,
+}
+
 /// Characters of every page of the PDF at `path`, in reading order, for search across pages.
-/// Stops after [`EXTRACT_LIMIT`] and returns the pages read by then. A page that panics
-/// contributes no characters and the read continues.
-pub fn extract_file(path: &std::path::Path) -> Result<Vec<Arc<[PdfTextCell]>>, PlatformError> {
+/// Stops after [`EXTRACT_LIMIT`] (or the character budget) and returns the pages read by
+/// then, marked truncated. A page that panics contributes no characters and the read
+/// continues; a panic or hang in opening the document is an error. Background threads only.
+pub fn extract_file(path: &std::path::Path) -> Result<PdfExtract, PlatformError> {
     let bytes = read_limited(path)?;
-    extract_owned(bytes)
+    run_bounded(EXTRACT_HARD_LIMIT, move || extract_owned(bytes))?
 }
 
 /// Inclusive cell range `start`..=`end` as a string. Line breaks stay; spaces at the end of a
@@ -250,8 +288,9 @@ pub fn range_rects(cells: &[PdfTextCell], start: u32, end: u32) -> Vec<[f32; 4]>
     rects
 }
 
-/// Every match of `query` in `pages`, in reading order. The match ignores case, and a run of
-/// whitespace in the query matches any run in the page, including a line break.
+/// Matches of `query` in `pages`, in reading order, at most [`MAX_HITS`]. The match ignores
+/// case, and a run of whitespace in the query matches any run in the page, including a
+/// line break.
 pub fn search(pages: &[Arc<[PdfTextCell]>], query: &str) -> Vec<PdfHit> {
     let needle = fold_query(query);
     if needle.is_empty() {
@@ -276,6 +315,9 @@ pub fn search(pages: &[Arc<[PdfTextCell]>], query: &str) -> Vec<PdfHit> {
                     start: start.min(end),
                     end: start.max(end),
                 });
+                if hits.len() >= MAX_HITS {
+                    return hits;
+                }
                 at += needle.len().max(1);
             } else {
                 at += 1;
@@ -286,12 +328,29 @@ pub fn search(pages: &[Arc<[PdfTextCell]>], query: &str) -> Vec<PdfHit> {
 }
 
 fn read_limited(path: &std::path::Path) -> Result<Vec<u8>, PlatformError> {
-    let meta = std::fs::metadata(path)?;
+    // Open first, then judge the opened file: a path swapped between a metadata check
+    // and a read, a device or a pipe must not turn the size check into a fiction, and
+    // the read itself is capped so a file growing under us cannot outgrow the limit.
+    let file = std::fs::File::open(path)?;
+    let meta = file.metadata()?;
+    if !meta.is_file() {
+        return Err(failed("not a regular file"));
+    }
     if meta.len() > MAX_BYTES as u64 {
         return Err(too_large());
     }
-    let bytes = std::fs::read(path)?;
-    if bytes.len() > MAX_BYTES {
+    read_capped(file, MAX_BYTES)
+}
+
+/// At most `max` bytes from `reader`; one byte more is [`too_large`], unread past that.
+fn read_capped(reader: impl std::io::Read, max: usize) -> Result<Vec<u8>, PlatformError> {
+    use std::io::Read as _;
+    let mut bytes = Vec::new();
+    reader
+        .take(max as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(PlatformError::Io)?;
+    if bytes.len() > max {
         return Err(too_large());
     }
     Ok(bytes)
@@ -381,7 +440,7 @@ fn export_owned(bytes: Vec<u8>, page: u32, dpi: u32) -> Result<PdfRender, Platfo
     })
 }
 
-fn extract_owned(bytes: Vec<u8>) -> Result<Vec<Arc<[PdfTextCell]>>, PlatformError> {
+fn extract_owned(bytes: Vec<u8>) -> Result<PdfExtract, PlatformError> {
     let pdf = open_pdf(bytes)?;
     let document = pdf.pages();
     if document.is_empty() {
@@ -389,15 +448,26 @@ fn extract_owned(bytes: Vec<u8>) -> Result<Vec<Arc<[PdfTextCell]>>, PlatformErro
     }
     let started = Instant::now();
     let mut pages = Vec::with_capacity(document.len().min(MAX_PAGES));
+    let mut total = 0usize;
+    let mut truncated = document.len() > MAX_PAGES;
     for page in document.iter().take(MAX_PAGES) {
-        if started.elapsed() > EXTRACT_LIMIT {
+        if started.elapsed() > EXTRACT_LIMIT || total >= MAX_TOTAL_CELLS {
+            truncated = true;
             break;
         }
-        let cells = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| cells_of(page)))
+        let mut cells = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| cells_of(page)))
             .unwrap_or_default();
+        if total + cells.len() > MAX_TOTAL_CELLS {
+            cells.truncate(MAX_TOTAL_CELLS - total);
+            truncated = true;
+        }
+        total += cells.len();
         pages.push(Arc::from(cells));
+        if truncated {
+            break;
+        }
     }
-    Ok(pages)
+    Ok(PdfExtract { pages, truncated })
 }
 
 fn open_pdf(bytes: Vec<u8>) -> Result<hayro::hayro_syntax::Pdf, PlatformError> {
@@ -545,6 +615,9 @@ struct TextDevice {
     order: u32,
     last: Option<RunKey>,
     chars: Vec<char>,
+    /// Opacity of each transparency group around the glyphs being drawn. A group at 0
+    /// hides everything inside it, however the glyphs themselves are painted.
+    groups: Vec<f32>,
 }
 
 impl Device<'_> for TextDevice {
@@ -554,15 +627,22 @@ impl Device<'_> for TextDevice {
 
     fn push_transparency_group(
         &mut self,
-        _opacity: f32,
+        opacity: f32,
         _mask: Option<SoftMask<'_>>,
         _blend: BlendMode,
         _isolated: bool,
         _knockout: bool,
     ) {
+        self.groups.push(opacity);
     }
 
     fn draw_glyph_run(&mut self, run: &GlyphRun<'_, '_>, props: DrawProps<'_>, _mode: &DrawMode) {
+        // Glyphs nobody can see (zero-alpha paint, a fully transparent group) are not
+        // text to select or find. Invisible-mode glyphs (Tr 3) stay: that is the OCR
+        // layer over a scanned page, the only text such a page has.
+        if paint_invisible(&props.paint) || self.groups.iter().any(|opacity| *opacity <= 0.0) {
+            return;
+        }
         self.absorb(run, props.transform);
     }
 
@@ -570,7 +650,15 @@ impl Device<'_> for TextDevice {
 
     fn pop_clip(&mut self) {}
 
-    fn pop_transparency_group(&mut self) {}
+    fn pop_transparency_group(&mut self) {
+        self.groups.pop();
+    }
+}
+
+/// Whether `paint` puts nothing on the page: a solid color at zero alpha. A pattern
+/// cannot be judged this cheaply and is taken as visible.
+fn paint_invisible(paint: &Paint<'_>) -> bool {
+    matches!(paint, Paint::Color(color) if color.to_rgba().components()[3] <= 0.0)
 }
 
 impl TextDevice {
@@ -728,19 +816,25 @@ fn span(values: [f64; 4]) -> (f64, f64) {
 }
 
 fn push_chars(glyph: &Glyph<'_>, out: &mut Vec<char>) {
-    match glyph.as_unicode() {
-        Some(BfString::Char(ch)) => push_printable(out, ch),
+    push_mapped(glyph.as_unicode().as_ref(), glyph.char_code(), out);
+}
+
+/// The characters one glyph stands for, at most [`MAX_CHARS_PER_GLYPH`] of them.
+fn push_mapped(mapped: Option<&BfString>, code: u32, out: &mut Vec<char>) {
+    match mapped {
+        Some(BfString::Char(ch)) => push_printable(out, *ch),
         Some(BfString::String(text)) => {
-            for ch in text.chars() {
+            for ch in text.chars().take(MAX_CHARS_PER_GLYPH) {
                 push_printable(out, ch);
             }
         }
         None => {
-            if let Some(ch) = latin_fallback(glyph.char_code()) {
+            if let Some(ch) = latin_fallback(code) {
                 push_printable(out, ch);
             }
         }
     }
+    out.truncate(MAX_CHARS_PER_GLYPH);
 }
 
 fn push_printable(out: &mut Vec<char>, ch: char) {
@@ -775,6 +869,12 @@ fn finish(mut raw: Vec<RawCell>, width: f32, height: f32) -> Vec<PdfTextCell> {
             && cell.rect[2] > cell.rect[0]
             && cell.rect[3] > cell.rect[1]
             && cell.em > 0.05
+            // Wholly outside the page box: clipped away when drawn, so not text on
+            // the page to select or find. Partly outside stays (a bleed, a descender).
+            && cell.rect[2] > 0.0
+            && cell.rect[0] < f64::from(width)
+            && cell.rect[3] > 0.0
+            && cell.rect[1] < f64::from(height)
     });
     raw.sort_by(|a, b| {
         a.baseline
@@ -1128,10 +1228,10 @@ mod tests {
     fn cells_stop_at_the_cap() {
         let mut raw = Vec::new();
         for index in 0..MAX_CELLS + 40 {
-            let x = f64::from(u32::try_from(index).unwrap());
+            let x = f64::from(u32::try_from(index).unwrap()) * 0.01;
             raw.push(RawCell {
                 ch: 'a',
-                rect: [x, 0.0, x + 0.5, 1.0],
+                rect: [x, 0.0, x + 0.005, 1.0],
                 baseline: 1.0,
                 origin_x: x,
                 em: 10.0,
@@ -1166,6 +1266,99 @@ mod tests {
             }]
         );
         assert!(search(&[page], "missing").is_empty());
+    }
+
+    #[test]
+    fn search_stops_at_the_hit_cap() {
+        let cells: Vec<PdfTextCell> = (0..MAX_HITS + 500)
+            .map(|index| PdfTextCell {
+                ch: 'a',
+                rect: [
+                    index as f32 * 0.001,
+                    0.0,
+                    index as f32 * 0.001 + 0.0005,
+                    0.1,
+                ],
+                line: 0,
+            })
+            .collect();
+        let page = Arc::<[PdfTextCell]>::from(cells);
+        assert_eq!(search(&[page], "a").len(), MAX_HITS);
+    }
+
+    #[test]
+    fn a_glyph_expands_to_bounded_characters() {
+        let mut out = Vec::new();
+        push_mapped(Some(&BfString::String("x".repeat(10_000))), 0, &mut out);
+        assert_eq!(out.len(), MAX_CHARS_PER_GLYPH);
+        // A real ligature expansion passes whole.
+        let mut out = Vec::new();
+        push_mapped(Some(&BfString::String("ffi".into())), 0, &mut out);
+        assert_eq!(out, ['f', 'f', 'i']);
+    }
+
+    #[test]
+    fn reads_are_capped_and_regular_files_only() {
+        assert_eq!(
+            read_capped(std::io::Cursor::new(vec![7u8; 10]), 10)
+                .unwrap()
+                .len(),
+            10
+        );
+        assert!(read_capped(std::io::Cursor::new(vec![7u8; 11]), 10).is_err());
+        let dir = tempfile::tempdir().unwrap();
+        // A directory is not a regular file, whatever its metadata length says.
+        assert!(read_limited(dir.path()).is_err());
+        // Past the byte limit, refused from the metadata before any read.
+        let big = dir.path().join("big.pdf");
+        std::fs::File::create(&big)
+            .unwrap()
+            .set_len(MAX_BYTES as u64 + 1)
+            .unwrap();
+        assert!(read_limited(&big).is_err());
+    }
+
+    #[test]
+    fn page_counts_are_believed_only_within_bounds() {
+        assert_eq!(sane_page_count(0), None);
+        assert_eq!(sane_page_count(1), Some(1));
+        assert_eq!(
+            sane_page_count(MAX_REPORTED_PAGES),
+            Some(MAX_REPORTED_PAGES)
+        );
+        assert_eq!(sane_page_count(MAX_REPORTED_PAGES + 1), None);
+        assert_eq!(sane_page_count(u32::MAX), None);
+    }
+
+    #[test]
+    fn zero_alpha_paint_is_invisible() {
+        use hayro::hayro_interpret::color::{AlphaColor, Color};
+        assert!(paint_invisible(&Paint::Color(Color::from_rgba(
+            AlphaColor::TRANSPARENT
+        ))));
+        assert!(!paint_invisible(&Paint::Color(Color::from_rgba(
+            AlphaColor::BLACK
+        ))));
+    }
+
+    #[test]
+    fn cells_wholly_off_the_page_are_dropped() {
+        let cell = |x: f64, y: f64, order: u32| RawCell {
+            ch: 'a',
+            rect: [x, y, x + 5.0, y + 5.0],
+            baseline: y + 5.0,
+            origin_x: x,
+            em: 10.0,
+            order,
+        };
+        // On the page, partly off its right edge, wholly past it, wholly above it.
+        let raw = vec![
+            cell(293.0, 10.0, 0),
+            cell(298.0, 10.0, 1),
+            cell(400.0, 10.0, 2),
+            cell(10.0, -50.0, 3),
+        ];
+        assert_eq!(finish(raw, 300.0, 200.0).len(), 2);
     }
 
     fn sample_cells() -> Vec<PdfTextCell> {
@@ -1206,7 +1399,9 @@ mod tests {
         let text: String = rendered.text.iter().map(|cell| cell.ch).collect();
         assert!(text.contains("Hello"), "{text}");
         assert!(text.contains("Tetra"), "{text}");
-        let pages = extract_file(&path).unwrap();
+        let extract = extract_file(&path).unwrap();
+        assert!(!extract.truncated);
+        let pages = extract.pages;
         assert_eq!(pages.len(), 1);
         let again: String = pages[0].iter().map(|cell| cell.ch).collect();
         assert_eq!(again, text);

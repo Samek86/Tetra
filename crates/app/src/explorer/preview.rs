@@ -764,7 +764,7 @@ impl Explorer {
             AppEvent::Preview { generation, data } => p.handle_preview(generation, data, cx),
             AppEvent::PreviewUnpacked { generation, copy } => p.unpacked(generation, copy),
             AppEvent::PanePdfPage(page) => p.handle_pane_pdf_page(page, cx),
-            AppEvent::PdfText { generation, pages } => p.handle_pdf_text(generation, pages, cx),
+            AppEvent::PdfText { generation, result } => p.handle_pdf_text(generation, result, cx),
             AppEvent::PreviewText { generation, update } => {
                 p.handle_preview_text(generation, update, cx);
             }
@@ -1462,6 +1462,106 @@ mod code_tests {
             .collect();
         let found = load::load_markdown_images(&*fs, docs, &sources);
         assert_eq!(found.len(), load::MD_IMAGES_MAX);
+    }
+
+    /// Refused, missing and broken sources don't spend the picture cap: the
+    /// cap is on pictures actually read, so later good ones still show.
+    #[test]
+    fn markdown_pictures_cap_counts_only_pictures_read() {
+        let fs = arke_core::fake::FakeFs::new();
+        let docs = Path::new("docs");
+        fs.set_content(docs.join("a.png"), png(2, 2));
+        fs.set_content(docs.join("b.png"), png(2, 2));
+        fs.set_content(docs.join("broken.png"), b"not a picture".to_vec());
+        let mut sources: Vec<String> = (0..load::MD_IMAGES_MAX + 6)
+            .map(|i| format!("gone{i}.png"))
+            .collect();
+        sources.extend(
+            [
+                "https://example.com/w.png",
+                "../up.png",
+                "broken.png",
+                "a.png",
+                "b.png",
+            ]
+            .map(String::from),
+        );
+        let found = load::load_markdown_images(&*fs, docs, &sources);
+        let names: Vec<&str> = found.iter().map(|(src, _)| src.as_str()).collect();
+        assert_eq!(names, ["a.png", "b.png"]);
+    }
+
+    /// Spellings of one file share the picture read for it, each under its
+    /// own source as written; a repeated source is one entry.
+    #[test]
+    fn markdown_picture_spellings_share_one_read() {
+        let fs = arke_core::fake::FakeFs::new();
+        let docs = Path::new("docs");
+        fs.set_content(docs.join("a.png"), png(2, 2));
+        let sources: Vec<String> = ["a.png", "./a.png", "a%2Epng", "a.png"]
+            .map(String::from)
+            .to_vec();
+        let found = load::load_markdown_images(&*fs, docs, &sources);
+        let names: Vec<&str> = found.iter().map(|(src, _)| src.as_str()).collect();
+        assert_eq!(names, ["a.png", "./a.png", "a%2Epng"]);
+        assert!(std::sync::Arc::ptr_eq(&found[0].1.image, &found[1].1.image));
+        assert!(std::sync::Arc::ptr_eq(&found[0].1.image, &found[2].1.image));
+    }
+
+    /// The total source byte budget is spent by what is read, broken
+    /// pictures included; past it nothing more is read.
+    #[test]
+    fn markdown_pictures_share_a_byte_budget() {
+        let fs = arke_core::fake::FakeFs::new();
+        let docs = Path::new("docs");
+        let picture = png(2, 2);
+        let broken = vec![0u8; 100];
+        fs.set_content(docs.join("broken.png"), broken.clone());
+        fs.set_content(docs.join("a.png"), picture.clone());
+        fs.set_content(docs.join("b.png"), picture.clone());
+        let sources: Vec<String> = ["broken.png", "a.png", "b.png"].map(String::from).to_vec();
+        let budget = (broken.len() + picture.len()) as u64;
+        let found = load::load_markdown_images_within(&*fs, docs, &sources, budget);
+        let names: Vec<&str> = found.iter().map(|(src, _)| src.as_str()).collect();
+        assert_eq!(names, ["a.png"]);
+    }
+
+    /// In a real folder, a picture that doesn't resolve inside it is refused
+    /// even when the file system would happily read it: containment fails
+    /// closed instead of trusting the path as written.
+    #[test]
+    fn markdown_pictures_fail_closed_in_a_real_folder() {
+        let dir = std::env::temp_dir().join(format!("tetra-md-images-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let fs = arke_core::fake::FakeFs::new();
+        // Content the fake file system would serve, but no such real file.
+        fs.set_content(dir.join("ghost.png"), png(2, 2));
+        fs.set_content(dir.join("real.png"), png(2, 2));
+        std::fs::write(dir.join("real.png"), png(2, 2)).unwrap();
+        let sources: Vec<String> = ["ghost.png", "real.png"].map(String::from).to_vec();
+        let found = load::load_markdown_images(&*fs, &dir, &sources);
+        let names: Vec<&str> = found.iter().map(|(src, _)| src.as_str()).collect();
+        assert_eq!(names, ["real.png"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A link inside the folder pointing out of it is not read, however the
+    /// file system would serve its path.
+    #[cfg(unix)]
+    #[test]
+    fn markdown_picture_link_out_of_the_folder_is_refused() {
+        let base = std::env::temp_dir().join(format!("tetra-md-link-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let dir = base.join("docs");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(base.join("outside.png"), png(2, 2)).unwrap();
+        std::os::unix::fs::symlink(base.join("outside.png"), dir.join("link.png")).unwrap();
+        let fs = arke_core::fake::FakeFs::new();
+        fs.set_content(dir.join("link.png"), png(2, 2));
+        let sources = vec!["link.png".to_owned()];
+        assert!(load::load_markdown_images(&*fs, &dir, &sources).is_empty());
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     /// A CSV saved with lone CRs (old Mac Excel), or with CRs, VTs, FFs or NELs inside its fields,

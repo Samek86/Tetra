@@ -138,7 +138,8 @@ fn render_export_with_poppler(
     let info = read_info(path, Some(page))
         .or_else(|| read_info(path, None))
         .ok_or_else(unreadable)?;
-    if info.pages == 0 {
+    // A count past the bound is not believed (see `sane_page_count`).
+    if crate::pdf::sane_page_count(info.pages).is_none() {
         return Err(unreadable());
     }
     // Refuse a page past the export caps before poppler draws hundreds of megabytes.
@@ -201,7 +202,8 @@ fn render_with_poppler(
     let mut info = asked
         .or_else(|| read_info(path, None))
         .ok_or_else(unreadable)?;
-    if info.pages == 0 {
+    // A count past the bound is not believed (see `sane_page_count`).
+    if crate::pdf::sane_page_count(info.pages).is_none() {
         return Err(unreadable());
     }
     let page = page.min(info.pages - 1);
