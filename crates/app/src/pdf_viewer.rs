@@ -210,6 +210,10 @@ enum Done {
     DefaultApp(Result<(), String>),
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent viewer flags: loading, in flight, selecting, find open/loading/failed/truncated"
+)]
 pub(crate) struct PdfViewerWindow {
     focus: FocusHandle,
     path: PathBuf,
@@ -373,16 +377,13 @@ impl PdfViewerWindow {
                     return;
                 }
                 self.find_loading = false;
-                match result {
-                    Ok(extract) => {
-                        self.find_pages = Some(extract.pages);
-                        self.find_truncated = extract.truncated;
-                        self.find_failed = false;
-                    }
-                    Err(_) => {
-                        self.find_pages = None;
-                        self.find_failed = true;
-                    }
+                if let Ok(extract) = result {
+                    self.find_pages = Some(extract.pages);
+                    self.find_truncated = extract.truncated;
+                    self.find_failed = false;
+                } else {
+                    self.find_pages = None;
+                    self.find_failed = true;
                 }
                 self.run_find(cx);
             }
@@ -1090,6 +1091,10 @@ impl PdfViewerWindow {
         )
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the stage in order: error, loading, page, selection, scrollbars"
+    )]
     fn stage(&self, stage: gpui::Size<Pixels>, cx: &mut Context<Self>) -> gpui::AnyElement {
         if let Some(error) = &self.error
             && self.rendered.is_none()

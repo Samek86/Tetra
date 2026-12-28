@@ -381,6 +381,10 @@ impl PreviewPane {
 
     /// The find bar, at the top of the PDF on the active surface. `None` on the other one, so
     /// the text field is painted once.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the find bar in order: label, field, step buttons, close"
+    )]
     pub(super) fn pdf_find_bar(&self, look: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
         let (label, can) = {
             let marks = self.previewer.pdf.borrow();
