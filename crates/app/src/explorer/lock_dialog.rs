@@ -1000,7 +1000,7 @@ impl Explorer {
 }
 
 /// The failure's holders as the dialog lists them, before a full scan fills the rest in.
-fn lock_holders(path: &Path, holders: &[crate::shell::Holder]) -> Vec<LockHolder> {
+fn lock_holders(path: &Path, holders: &[crate::platform::types::Holder]) -> Vec<LockHolder> {
     holders
         .iter()
         .map(|h| LockHolder {
