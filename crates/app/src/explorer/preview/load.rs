@@ -1094,7 +1094,6 @@ impl PreviewPane {
                 }),
                 cx,
             );
-            self.begin_pdf_text(cx);
             return;
         }
         if entry.is_cloud_placeholder() {
@@ -1346,7 +1345,6 @@ impl PreviewPane {
         // What was loading is in: the picture kept on the stage meanwhile goes.
         self.release_leaving(cx);
         let folder = matches!(data, PreviewData::Folder { .. });
-        let mut pdf_landed = false;
         if let Some(preview) = self.preview.as_mut() {
             preview.body = match data {
                 PreviewData::Image {
@@ -1398,7 +1396,6 @@ impl PreviewPane {
                         PdfKey::new(&preview.path, &preview.entry, page, target),
                         render.clone(),
                     );
-                    pdf_landed = true;
                     PreviewBody::Pdf(PdfView {
                         page,
                         render,
@@ -1426,9 +1423,9 @@ impl PreviewPane {
             };
             cx.notify();
         }
-        if pdf_landed {
-            self.begin_pdf_text(cx);
-        }
+        // The whole document's characters are read lazily, when find first opens
+        // (`begin_pdf_text`): extracting every previewed PDF cost a full parse of
+        // files the user only glanced at.
         // The folder's contents are in: its total size, which takes longer, is worked out now.
         if folder {
             self.start_folder_total(cx);

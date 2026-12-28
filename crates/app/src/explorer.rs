@@ -643,10 +643,11 @@ pub(crate) enum AppEvent {
     LockNote(u64, String),
     /// A page rendered for the preview pane's page list
     PanePdfPage(preview::RenderedPage),
-    /// Characters of every page of the PDF on screen, read in the background for search.
+    /// Characters of every page of the PDF on screen, read in the background for search;
+    /// an error when the read itself failed, so find can say so instead of "no matches".
     PdfText {
         generation: u64,
-        pages: Vec<std::sync::Arc<[arke_platform::types::PdfTextCell]>>,
+        result: Result<arke_platform::pdf::PdfExtract, String>,
     },
     /// More of a previewed text file: its index, or lines read as they come into view.
     PreviewText {

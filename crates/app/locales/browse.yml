@@ -4224,6 +4224,18 @@ preview.pdf_find_none:
   ja: 一致なし
   ko: 일치하는 항목 없음
   th: ไม่พบรายการที่ตรงกัน
+preview.pdf_find_failed:
+  en: Couldn't search
+  zh-TW: 無法搜尋
+  zh-CN: 无法搜索
+  de: Suche nicht möglich
+  es: No se pudo buscar
+  pt-BR: Não foi possível buscar
+  ja: 検索できません
+  ru: Не удалось найти
+  fr: Recherche impossible
+  ko: 검색할 수 없음
+  th: ค้นหาไม่ได้
 preview.pdf_find_prev:
   en: Previous match
   zh-TW: 上一個相符項目
