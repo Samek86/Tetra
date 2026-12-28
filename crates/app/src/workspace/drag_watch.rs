@@ -145,7 +145,13 @@ impl Workspace {
         if crate::explorer::list_drag_ended(cx) {
             cx.defer(crate::explorer::end_list_drag);
         }
-        if !cx.has_active_drag() {
+        // The split-drop-tint capture (`debug_open.rs`) holds a tab over a pane edge with no
+        // real drag behind it; its state stands until the window closes.
+        #[cfg(debug_assertions)]
+        let capture_tint = std::env::var("ARKE_DEBUG_OPEN").is_ok_and(|v| v == "split-drop-tint");
+        #[cfg(not(debug_assertions))]
+        let capture_tint = false;
+        if !cx.has_active_drag() && !capture_tint {
             // A favorite drag that ended with no drop (Esc, or the window losing the mouse): the
             // favorites go back the way they were.
             if self.sidebar.read(cx).favorite_drag.pin_dragging {
