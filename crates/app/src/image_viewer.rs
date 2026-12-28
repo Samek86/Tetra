@@ -734,7 +734,7 @@ impl ImageViewerWindow {
                 send_exif_preview(
                     fs.as_ref(),
                     &path,
-                    &entry.extension().to_owned(),
+                    entry.extension(),
                     entry.size,
                     &tx,
                     generation,
