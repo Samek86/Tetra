@@ -21,6 +21,7 @@ pub mod source_edit;
 pub use boxdraw::{apply_box_drawing, box_drawing_may_apply, contains_box_drawing};
 pub use source_edit::{TableCellSource, TaskMarker, find_matches, table_cell_source, task_markers};
 
+use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::ops::Range;
 
@@ -214,6 +215,7 @@ pub fn parse_blocks(source: &str) -> Vec<Block> {
         events,
         pos: 0,
         depth: 0,
+        inline_depth: 0,
         capture_image_ranges: false,
         image_ranges: Vec::new(),
     };
@@ -227,12 +229,20 @@ pub fn parse_blocks(source: &str) -> Vec<Block> {
 /// tree recursively, so deeply nested input could overflow the stack.
 const MAX_DEPTH: usize = 64;
 
+/// Deepest inline nesting (emphasis, links, image alt text) the parser
+/// recurses into. Tetra deviation: PoitoMark2 has no cap; a file with tens of
+/// thousands of nested `*x *x ...` or `![![...` overflowed the stack. Beyond
+/// the cap the text is kept, flattened into the surrounding style.
+const MAX_INLINE_DEPTH: usize = 64;
+
 struct BlockParser<'a> {
     source: &'a str,
     events: Vec<(Event<'a>, Range<usize>)>,
     pos: usize,
     /// Current quote/list container nesting, capped at [`MAX_DEPTH`].
     depth: usize,
+    /// Current inline nesting, capped at [`MAX_INLINE_DEPTH`].
+    inline_depth: usize,
     /// Set while parsing a paragraph so each image keeps the source range of
     /// its own `![alt](dest)` syntax. List items and table cells leave this
     /// off; images there stay inline.
@@ -701,19 +711,19 @@ impl<'a> BlockParser<'a> {
                     self.pos += 1;
                     let mut nested = style.clone();
                     nested.bold = true;
-                    self.parse_inline_until(TagEnd::Strong, nested, out);
+                    self.parse_inline_nested(TagEnd::Strong, nested, out);
                 }
                 Event::Start(Tag::Emphasis) => {
                     self.pos += 1;
                     let mut nested = style.clone();
                     nested.italic = true;
-                    self.parse_inline_until(TagEnd::Emphasis, nested, out);
+                    self.parse_inline_nested(TagEnd::Emphasis, nested, out);
                 }
                 Event::Start(Tag::Strikethrough) => {
                     self.pos += 1;
                     let mut nested = style.clone();
                     nested.strikethrough = true;
-                    self.parse_inline_until(TagEnd::Strikethrough, nested, out);
+                    self.parse_inline_nested(TagEnd::Strikethrough, nested, out);
                 }
                 Event::Start(Tag::Link {
                     link_type,
@@ -724,13 +734,22 @@ impl<'a> BlockParser<'a> {
                     let mut nested = style.clone();
                     nested.link = Some(dest_url.to_string());
                     nested.wiki_link = matches!(link_type, LinkType::WikiLink { .. });
-                    self.parse_inline_until(TagEnd::Link, nested, out);
+                    self.parse_inline_nested(TagEnd::Link, nested, out);
                 }
                 Event::Start(Tag::Image { dest_url, .. }) => {
                     let image_range = self.events[self.pos].1.clone();
                     self.pos += 1;
+                    if self.inline_depth >= MAX_INLINE_DEPTH {
+                        // Past the cap the picture is dropped and its alt text
+                        // is flattened into the surrounding style instead of
+                        // recursing into it (see [`MAX_INLINE_DEPTH`]).
+                        self.flatten_inline(TagEnd::Image, &style, out);
+                        continue;
+                    }
                     let mut alt_spans = Vec::new();
+                    self.inline_depth += 1;
                     self.parse_inline_until(TagEnd::Image, InlineStyle::default(), &mut alt_spans);
+                    self.inline_depth -= 1;
                     apply_highlight_syntax(&mut alt_spans);
                     let alt: String = alt_spans.iter().map(|span| span.text.as_str()).collect();
                     let mut nested = style.clone();
@@ -779,6 +798,65 @@ impl<'a> BlockParser<'a> {
             }
         }
         false
+    }
+
+    /// [`Self::parse_inline_until`] one nesting level deeper, or flattened
+    /// past [`MAX_INLINE_DEPTH`] so hostile nesting can't overflow the stack.
+    fn parse_inline_nested(&mut self, end: TagEnd, style: InlineStyle, out: &mut Vec<InlineSpan>) {
+        if self.inline_depth >= MAX_INLINE_DEPTH {
+            self.flatten_inline(end, &style, out);
+            return;
+        }
+        self.inline_depth += 1;
+        self.parse_inline_until(end, style, out);
+        self.inline_depth -= 1;
+    }
+
+    /// Consumes inline events up to `end` (whose start the caller already
+    /// took) without recursing: nested emphasis, links and pictures lose
+    /// their own styling and their text is kept in `style`. Stops before an
+    /// end tag that isn't this subtree's, leaving it for the caller.
+    fn flatten_inline(&mut self, end: TagEnd, style: &InlineStyle, out: &mut Vec<InlineSpan>) {
+        let mut open: Vec<TagEnd> = Vec::new();
+        while let Some((event, _)) = self.peek().cloned() {
+            match event {
+                Event::Start(Tag::Strong) => open.push(TagEnd::Strong),
+                Event::Start(Tag::Emphasis) => open.push(TagEnd::Emphasis),
+                Event::Start(Tag::Strikethrough) => open.push(TagEnd::Strikethrough),
+                Event::Start(Tag::Link { .. }) => open.push(TagEnd::Link),
+                Event::Start(Tag::Image { .. }) => open.push(TagEnd::Image),
+                Event::Start(_) => return,
+                Event::End(tag) => {
+                    if open.last() == Some(&tag) {
+                        open.pop();
+                    } else if open.is_empty() && tag == end {
+                        self.pos += 1;
+                        return;
+                    } else {
+                        return;
+                    }
+                }
+                Event::Text(text) => push_span(out, &text, style.clone()),
+                Event::Code(code) => {
+                    let mut nested = style.clone();
+                    nested.code = true;
+                    push_span(out, &code, nested);
+                }
+                Event::SoftBreak | Event::HardBreak => push_span(out, "\n", style.clone()),
+                Event::Html(html) | Event::InlineHtml(html) => {
+                    let cleaned = strip_html_comments(&html);
+                    let images = push_html_spans(out, style, &cleaned);
+                    if self.capture_image_ranges && images > 0 {
+                        let range = self.events[self.pos].1.clone();
+                        for _ in 0..images {
+                            self.image_ranges.push(range.clone());
+                        }
+                    }
+                }
+                _ => {}
+            }
+            self.pos += 1;
+        }
     }
 }
 
@@ -843,32 +921,52 @@ fn flush_highlight_spans(pending: &mut Vec<InlineSpan>, out: &mut Vec<InlineSpan
     boundaries.sort_unstable();
     boundaries.dedup();
 
+    // The non-empty spans with where each sits in `text`, in order. Windows
+    // and matches both run left to right and no window straddles a span or
+    // match edge (every edge is a boundary), so one advancing index into
+    // each replaces rescanning all spans and matches per window, which was
+    // quadratic on a paragraph of many styled `==...==` pieces.
+    let mut pieces: Vec<(usize, usize, usize)> = Vec::with_capacity(pending.len());
+    let mut offset = 0;
+    for (index, span) in pending.iter().enumerate() {
+        let end = offset + span.text.len();
+        if end > offset {
+            pieces.push((offset, end, index));
+        }
+        offset = end;
+    }
+    let mut piece = 0;
+    let mut found_at = 0;
     for window in boundaries.windows(2) {
         let (start, end) = (window[0], window[1]);
         if start == end {
             continue;
         }
-        let is_marker = matches.iter().any(|found| {
-            (found.open.start <= start && end <= found.open.end)
-                || (found.close.start <= start && end <= found.close.end)
+        while piece + 1 < pieces.len() && pieces[piece].1 <= start {
+            piece += 1;
+        }
+        while found_at < matches.len() && matches[found_at].close.end <= start {
+            found_at += 1;
+        }
+        // Matches don't overlap, so the first one not yet past is the only
+        // one this window can sit in.
+        let (is_marker, highlighted) = matches.get(found_at).map_or((false, false), |found| {
+            (
+                (found.open.start <= start && end <= found.open.end)
+                    || (found.close.start <= start && end <= found.close.end),
+                found.content.start <= start && end <= found.content.end,
+            )
         });
         if is_marker {
             continue;
         }
-        let highlighted = matches
-            .iter()
-            .any(|found| found.content.start <= start && end <= found.content.end);
-
-        let mut span_start = 0;
-        for span in pending.iter() {
-            let span_end = span_start + span.text.len();
-            if span_start <= start && end <= span_end {
-                let mut style = span.style.clone();
-                style.highlight |= highlighted;
-                push_span(out, &text[start..end], style);
-                break;
-            }
-            span_start = span_end;
+        if let Some(&(span_start, span_end, index)) = pieces.get(piece)
+            && span_start <= start
+            && end <= span_end
+        {
+            let mut style = pending[index].style.clone();
+            style.highlight |= highlighted;
+            push_span(out, &text[start..end], style);
         }
     }
     pending.clear();
@@ -1528,45 +1626,69 @@ impl Doc {
     #[must_use]
     pub fn local_images(&self) -> Vec<String> {
         let mut found = Vec::new();
+        let mut seen = HashSet::new();
         for block in &self.blocks {
-            collect_images(block, &mut found);
+            if found.len() >= MAX_LOCAL_IMAGE_SOURCES {
+                break;
+            }
+            collect_images(block, &mut found, &mut seen);
         }
         found
     }
 }
 
-fn add_local_image(dest: &str, found: &mut Vec<String>) {
-    if local_image_path(dest).is_some() && !found.iter().any(|seen| seen == dest) {
+/// Most distinct picture sources [`Doc::local_images`] collects. The loader
+/// reads only the first few dozen that are actually in the folder; the cap
+/// here, applied while collecting, keeps a document naming hundreds of
+/// thousands of pictures from building that list (and deduping it by linear
+/// scan) just to throw nearly all of it away.
+const MAX_LOCAL_IMAGE_SOURCES: usize = 256;
+
+fn add_local_image(dest: &str, found: &mut Vec<String>, seen: &mut HashSet<String>) {
+    if found.len() >= MAX_LOCAL_IMAGE_SOURCES || seen.contains(dest) {
+        return;
+    }
+    if local_image_path(dest).is_some() {
+        seen.insert(dest.to_owned());
         found.push(dest.to_owned());
     }
 }
 
-fn add_inline_images(spans: &[InlineSpan], found: &mut Vec<String>) {
+fn add_inline_images(spans: &[InlineSpan], found: &mut Vec<String>, seen: &mut HashSet<String>) {
     for span in spans {
+        if found.len() >= MAX_LOCAL_IMAGE_SOURCES {
+            return;
+        }
         if span.style.image
             && let Some(dest) = &span.style.link
         {
-            add_local_image(dest, found);
+            add_local_image(dest, found, seen);
         }
     }
 }
 
-fn collect_images(block: &Block, found: &mut Vec<String>) {
+fn collect_images(block: &Block, found: &mut Vec<String>, seen: &mut HashSet<String>) {
     match &block.kind {
         BlockKind::Heading { spans, .. }
         | BlockKind::Paragraph { spans }
         | BlockKind::ListItem { spans, .. }
         | BlockKind::TaskItem { spans, .. }
-        | BlockKind::Callout { body: spans, .. } => add_inline_images(spans, found),
+        | BlockKind::Callout { body: spans, .. } => add_inline_images(spans, found, seen),
         BlockKind::Quote { children } => {
             for child in children {
-                collect_images(child, found);
+                if found.len() >= MAX_LOCAL_IMAGE_SOURCES {
+                    return;
+                }
+                collect_images(child, found, seen);
             }
         }
-        BlockKind::Image { dest, .. } => add_local_image(dest, found),
+        BlockKind::Image { dest, .. } => add_local_image(dest, found, seen),
         BlockKind::Table { headers, rows, .. } => {
             for cell in headers.iter().chain(rows.iter().flatten()) {
-                add_inline_images(cell, found);
+                if found.len() >= MAX_LOCAL_IMAGE_SOURCES {
+                    return;
+                }
+                add_inline_images(cell, found, seen);
             }
         }
         BlockKind::Code { .. } | BlockKind::Mermaid { .. } | BlockKind::ThematicBreak => {}
@@ -1997,5 +2119,112 @@ mod tests {
             }
         }
         assert!(depth <= MAX_DEPTH + 1, "depth {depth}");
+    }
+
+    /// Nested emphasis and image alt text used to recurse once per level: a
+    /// few thousand levels overflowed the stack and aborted the app. Past
+    /// the cap the text is flattened, not lost.
+    #[test]
+    fn deep_inline_nesting_is_capped_without_crashing() {
+        let emphasis = format!("{}y{}\n", "*x ".repeat(100_000), " x*".repeat(100_000));
+        let doc = parse(&emphasis);
+        let text: String = doc
+            .blocks
+            .iter()
+            .filter_map(|block| match &block.kind {
+                BlockKind::Paragraph { spans } => Some(InlineSpan::plain_text(spans)),
+                _ => None,
+            })
+            .collect();
+        assert!(text.contains('y'), "flattened text kept");
+        assert!(text.matches('x').count() > 100_000, "inner text kept");
+
+        let alt = format!("{}x{}\n", "![".repeat(100_000), "](a.png)".repeat(100_000));
+        let doc = parse(&alt);
+        assert!(!doc.blocks.is_empty());
+        // Only the pictures above the cap survive as pictures.
+        assert!(doc.local_images().len() <= 1);
+
+        for source in [
+            format!("{}y{}\n", "**x ".repeat(20_000), " x**".repeat(20_000)),
+            format!("{}y{}\n", "~~x ".repeat(20_000), " x~~".repeat(20_000)),
+            format!(
+                "{}x{}\n",
+                "[![".repeat(20_000),
+                "](a.png)](https://example.test)".repeat(20_000)
+            ),
+        ] {
+            assert!(!parse(&source).blocks.is_empty());
+        }
+    }
+
+    #[test]
+    fn local_images_are_deduped_and_capped_while_collecting() {
+        let mut source = String::from("![a](0.png) ![a](0.png) ![a](0.png)\n\n");
+        for i in 0..300 {
+            use std::fmt::Write as _;
+            let _ = write!(source, "![x]({i}.png) ");
+        }
+        source.push('\n');
+        let found = parse(&source).local_images();
+        assert_eq!(found.len(), MAX_LOCAL_IMAGE_SOURCES);
+        assert_eq!(found.iter().filter(|src| *src == "0.png").count(), 1);
+        assert_eq!(found[0], "0.png");
+    }
+
+    #[test]
+    fn highlight_spans_styles_and_many_matches() {
+        let span = |text: &str, style: InlineStyle| InlineSpan {
+            text: text.to_owned(),
+            style,
+        };
+        let bold = InlineStyle {
+            bold: true,
+            ..InlineStyle::default()
+        };
+        let code = InlineStyle {
+            code: true,
+            ..InlineStyle::default()
+        };
+        let mut spans = vec![
+            span("a ==b", InlineStyle::default()),
+            span("c", bold.clone()),
+            span("d== e ==f== g", InlineStyle::default()),
+            span("==h==", code),
+            span(" i", InlineStyle::default()),
+        ];
+        apply_highlight_syntax(&mut spans);
+        assert_eq!(InlineSpan::plain_text(&spans), "a bcd e f g==h== i");
+        let highlighted: String = spans
+            .iter()
+            .filter(|span| span.style.highlight)
+            .map(|span| span.text.as_str())
+            .collect();
+        assert_eq!(highlighted, "bcdf");
+        assert!(
+            spans
+                .iter()
+                .any(|span| span.text == "c" && span.style.bold && span.style.highlight)
+        );
+
+        // Many matches over many spans: the indexed flush keeps each one.
+        let mut spans: Vec<InlineSpan> = (0..2_000)
+            .map(|i| {
+                span(
+                    &format!("==v{i}== "),
+                    if i % 2 == 0 {
+                        InlineStyle::default()
+                    } else {
+                        bold.clone()
+                    },
+                )
+            })
+            .collect();
+        apply_highlight_syntax(&mut spans);
+        assert_eq!(
+            spans.iter().filter(|span| span.style.highlight).count(),
+            2_000
+        );
+        assert!(InlineSpan::plain_text(&spans).contains("v1999"));
     }
 }
