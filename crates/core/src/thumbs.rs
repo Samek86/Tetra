@@ -115,14 +115,13 @@ fn total_memory() -> u64 {
     {
         if let Ok(meminfo) = std::fs::read_to_string("/proc/meminfo") {
             for line in meminfo.lines() {
-                if let Some(rest) = line.strip_prefix("MemTotal:") {
-                    if let Some(kib) = rest
+                if let Some(rest) = line.strip_prefix("MemTotal:")
+                    && let Some(kib) = rest
                         .split_whitespace()
                         .next()
                         .and_then(|n| n.parse::<u64>().ok())
-                    {
-                        return kib * 1024;
-                    }
+                {
+                    return kib * 1024;
                 }
             }
         }
