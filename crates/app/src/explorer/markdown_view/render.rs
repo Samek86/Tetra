@@ -2081,10 +2081,21 @@ fn inline_view(
     )
 }
 
+/// Whether a link destination is safe to hand to the system opener: no
+/// whitespace, control characters or quotes anywhere in it. A destination
+/// can carry those (`<https://example.test/a b>`, an HTML `href`), and the
+/// opener's command line would read them as argument breaks rather than as
+/// part of one address.
+fn link_destination_ok(destination: &str) -> bool {
+    !destination
+        .chars()
+        .any(|ch| ch.is_whitespace() || ch.is_control() || ch == '"')
+}
+
 /// Opens web and mail links in the default program; wiki links and relative
 /// targets are left alone in Tetra. Whether the click was taken.
 fn open_link(destination: &str, wiki: bool, cx: &mut App) -> bool {
-    if wiki {
+    if wiki || !link_destination_ok(destination) {
         return false;
     }
     let lower = destination.to_ascii_lowercase();
@@ -2151,6 +2162,31 @@ fn apply_find_highlights(text: &str, runs: &mut Vec<gpui::TextRun>, find: &FindS
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn link_destinations_with_breaks_or_quotes_are_refused() {
+        for ok in [
+            "https://example.test/a?b=c&d=e#frag",
+            "http://example.test/%20encoded",
+            "mailto:someone@example.test",
+            "https://example.test/it's-fine",
+        ] {
+            assert!(link_destination_ok(ok), "{ok}");
+        }
+        for refused in [
+            "https://example.test/a b",
+            "https://example.test/a\tb",
+            "https://example.test/a\nb",
+            "https://example.test/a\rb",
+            " https://example.test/",
+            "https://example.test/\u{7f}",
+            "https://example.test/\u{a0}",
+            "\"https://example.test/\"",
+            "https://example.test/\" -oProxyCommand=evil",
+        ] {
+            assert!(!link_destination_ok(refused), "{refused:?}");
+        }
+    }
 
     #[test]
     fn hr_sample_is_a_triangle() {

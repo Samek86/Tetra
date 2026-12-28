@@ -5,7 +5,7 @@
 //! the app the system has associated with Markdown. The module is independent of the explorer:
 //! it only shares the renderer, the text selection surface and the folder-image loader.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -146,6 +146,9 @@ enum Done {
     Failed {
         generation: u64,
         error: String,
+        /// The file's stamp when the load was attempted (`None`: it wasn't
+        /// there), so the watch retries only once the stamp moves on.
+        stamp: Option<(SystemTime, u64)>,
     },
     DefaultApp(Result<(), String>),
 }
@@ -157,6 +160,7 @@ pub(crate) struct MarkdownViewerWindow {
     tx: flume::Sender<Done>,
     _jobs: gpui::Task<()>,
     _watch: gpui::Task<()>,
+    _release: gpui::Subscription,
     doc: Option<Arc<arke_core::markdown::Doc>>,
     images: MdImages,
     error: Option<String>,
@@ -167,7 +171,13 @@ pub(crate) struct MarkdownViewerWindow {
     select: TextSelect,
     md_state: MdState,
     generation: u64,
-    stamp: Option<(SystemTime, u64)>,
+    /// A load is in flight: the watch never starts a second one.
+    loading: bool,
+    /// The stamp the last load attempted. The watch reloads only when the
+    /// file's stamp differs, so a failure (deleted, too large, unreadable)
+    /// isn't retried every second, and a file that appears or changes is
+    /// picked up again.
+    attempted: Attempted,
     find_open: bool,
     find: Entity<TextInput>,
     find_total: usize,
@@ -192,8 +202,12 @@ impl MarkdownViewerWindow {
             loop {
                 cx.background_executor().timer(Duration::from_secs(1)).await;
                 let alive = this.update(cx, |this, cx| {
-                    let stamp = stamp_of(&this.path);
-                    if stamp.is_some() && stamp != this.stamp && this.doc.is_some() {
+                    // Reload when the stamp moves on from the last attempt,
+                    // whether or not a document is shown: a file that was
+                    // missing at open loads when it appears, and one deleted
+                    // under a shown document fails once and says so instead
+                    // of leaving the stale page up in silence.
+                    if should_reload(this.loading, this.attempted, stamp_of(&this.path)) {
                         this.load(cx);
                     }
                 });
@@ -216,6 +230,8 @@ impl MarkdownViewerWindow {
             }
         })
         .detach();
+        // The window closed: its pictures out of every window's GPU atlas.
+        let release = cx.on_release(|this, cx| drop_images(&this.images, cx));
         let mut this = Self {
             focus,
             path,
@@ -223,6 +239,7 @@ impl MarkdownViewerWindow {
             tx,
             _jobs: jobs,
             _watch: watch,
+            _release: release,
             doc: None,
             images: Arc::new(HashMap::new()),
             error: None,
@@ -233,7 +250,8 @@ impl MarkdownViewerWindow {
             select: TextSelect::default(),
             md_state: MdState::default(),
             generation: 0,
-            stamp: None,
+            loading: false,
+            attempted: Attempted::Never,
             find_open: false,
             find,
             find_total: 0,
@@ -244,21 +262,43 @@ impl MarkdownViewerWindow {
     }
 
     fn load(&mut self, cx: &mut Context<Self>) {
+        if self.loading {
+            return;
+        }
+        self.loading = true;
         self.generation += 1;
         let generation = self.generation;
         let path = self.path.clone();
+        let stamp = stamp_of(&path);
         let fs = Arc::clone(&self.services.fs);
+        let shell = Arc::clone(&self.services.shell);
         let tx = self.tx.clone();
         spawn_thread("md-viewer-load", move || {
-            let done = load_doc(&path, fs.as_ref()).map_or_else(
-                |error| Done::Failed { generation, error },
-                |(doc, images, stamp)| Done::Loaded {
+            // A panic must still answer, or `loading` would wedge the watch.
+            let loaded = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                load_doc(&path, fs.as_ref(), shell.as_ref())
+            }));
+            let done = match loaded {
+                Ok(Ok((doc, images, loaded_stamp))) => Done::Loaded {
                     generation,
                     doc: Box::new(doc),
                     images,
+                    stamp: loaded_stamp,
+                },
+                Ok(Err(error)) => Done::Failed {
+                    generation,
+                    error,
                     stamp,
                 },
-            );
+                Err(_) => {
+                    log::error!("markdown viewer: loading {} panicked", path.display());
+                    Done::Failed {
+                        generation,
+                        error: t!("convert.err_read", name = file_name(&path)).into_owned(),
+                        stamp,
+                    }
+                }
+            };
             let _ = tx.send(done);
         });
         cx.notify();
@@ -273,17 +313,30 @@ impl MarkdownViewerWindow {
                 stamp,
             } => {
                 if generation != self.generation {
+                    // Stale: its pictures were never shown, so free them from
+                    // the GPU atlas instead of leaking a texture per reload.
+                    drop_images(&images, cx);
                     return;
                 }
+                self.loading = false;
+                self.attempted = Attempted::At(stamp);
                 self.doc = Some(Arc::from(doc));
-                self.images = images;
-                self.stamp = stamp;
+                let replaced = std::mem::replace(&mut self.images, images);
+                drop_images(&replaced, cx);
                 self.error = None;
                 self.select.clear();
                 self.refind(cx);
             }
-            Done::Failed { generation, error } => {
-                if generation == self.generation && self.doc.is_none() {
+            Done::Failed {
+                generation,
+                error,
+                stamp,
+            } => {
+                if generation == self.generation {
+                    self.loading = false;
+                    self.attempted = Attempted::At(stamp);
+                    // Shown over a stale document too (deleted or broken
+                    // under it), not only when nothing loaded yet.
                     self.error = Some(error);
                 }
             }
@@ -774,6 +827,20 @@ impl Render for MarkdownViewerWindow {
             .text_color(theme::text())
             .child(self.toolbar(window, cx))
             .children(self.find_bar(cx))
+            .children(
+                self.error
+                    .as_ref()
+                    .filter(|_| self.doc.is_some())
+                    .map(|error| {
+                        div()
+                            .flex_none()
+                            .px(theme::s_16())
+                            .py(theme::s_6())
+                            .text_size(theme::fs_12())
+                            .text_color(theme::danger())
+                            .child(error.clone())
+                    }),
+            )
             .children(self.notice.as_ref().map(|notice| {
                 div()
                     .flex_none()
@@ -799,15 +866,25 @@ type LoadedDoc = (
     Option<(SystemTime, u64)>,
 );
 
-fn load_doc(path: &std::path::Path, fs: &dyn arke_core::Fs) -> Result<LoadedDoc, String> {
-    let stamp = stamp_of(path);
-    if let Some((_, len)) = stamp
-        && len > MAX_BYTES
-    {
-        return Err(t!("preview.md_too_large").into_owned());
+/// Frees pictures that stop being shown from every window's GPU atlas;
+/// dropping the map alone leaves their textures in video memory. One picture
+/// can sit under several sources (aliases of one file), so each is freed once.
+fn drop_images(images: &MdImages, cx: &mut App) {
+    let mut freed = HashSet::new();
+    for picture in images.values() {
+        if freed.insert(Arc::as_ptr(&picture.image)) {
+            crate::media::drop_image_later(Arc::clone(&picture.image), cx);
+        }
     }
-    let bytes = std::fs::read(path).map_err(|err| err.to_string())?;
-    let text = String::from_utf8_lossy(&bytes).into_owned();
+}
+
+fn load_doc(
+    path: &std::path::Path,
+    fs: &dyn arke_core::Fs,
+    shell: &dyn crate::shell::Shell,
+) -> Result<LoadedDoc, String> {
+    let decode = |bytes: &[u8]| shell.decode_ansi(bytes);
+    let (text, stamp) = read_markdown_text(path, &decode)?;
     let placeholder = t!("preview.md_image");
     let doc = arke_core::markdown::parse_with(&text, &placeholder);
     let images = match path.parent() {
@@ -820,6 +897,59 @@ fn load_doc(path: &std::path::Path, fs: &dyn arke_core::Fs) -> Result<LoadedDoc,
         None => HashMap::new(),
     };
     Ok((doc, Arc::new(images), stamp))
+}
+
+/// Whether the watch starts a load: never while one is in flight, and only
+/// when the file's stamp has moved on from the last attempt's. A missing
+/// file (`current` is `None`) after a shown document still counts, so its
+/// deletion is attempted once and reported; the same missing stamp after
+/// that failure doesn't retry until the file appears.
+/// The file stamp a load last attempted: `At(None)` is an attempt that found
+/// no file there, distinct from never having attempted one.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Attempted {
+    Never,
+    At(Option<(SystemTime, u64)>),
+}
+
+fn should_reload(loading: bool, attempted: Attempted, current: Option<(SystemTime, u64)>) -> bool {
+    !loading && attempted != Attempted::At(current)
+}
+
+/// Reads a Markdown file's text, at most [`MAX_BYTES`], with its stamp from
+/// before the read. `legacy` is the system code page decoder, as the preview
+/// passes it to [`arke_core::text::decode_text`].
+fn read_markdown_text(
+    path: &std::path::Path,
+    legacy: &dyn Fn(&[u8]) -> String,
+) -> Result<(String, Option<(SystemTime, u64)>), String> {
+    use std::io::Read as _;
+
+    let stamp = stamp_of(path);
+    if let Some((_, len)) = stamp
+        && len > MAX_BYTES
+    {
+        return Err(t!("preview.md_too_large").into_owned());
+    }
+    // Bounded by the read itself, not the metadata above: a file whose stamp
+    // couldn't be taken, or that grows while being read, must not be read
+    // whole however large it is.
+    let file = std::fs::File::open(path).map_err(|err| err.to_string())?;
+    let mut bytes = Vec::new();
+    file.take(MAX_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|err| err.to_string())?;
+    if bytes.len() as u64 > MAX_BYTES {
+        return Err(t!("preview.md_too_large").into_owned());
+    }
+    // The preview's decoding: BOM, UTF-16 and the system code page (Shift-JIS
+    // on a Japanese system) instead of lossy UTF-8 mojibake. Data it calls
+    // binary keeps the old lossy reading rather than refusing the file.
+    let text = arke_core::text::decode_text(&bytes, legacy).map_or_else(
+        || String::from_utf8_lossy(&bytes).into_owned(),
+        |(text, _encoding)| text,
+    );
+    Ok((text, stamp))
 }
 
 fn divider() -> gpui::AnyElement {
@@ -857,6 +987,60 @@ mod tests {
     fn zoom_stays_in_bounds() {
         assert_eq!(MIN_ZOOM.clamp(MIN_ZOOM, MAX_ZOOM), MIN_ZOOM);
         assert_eq!(MAX_ZOOM.clamp(MIN_ZOOM, MAX_ZOOM), MAX_ZOOM);
+    }
+
+    #[test]
+    fn watch_reloads_only_when_the_stamp_moves_on() {
+        let stamp = Some((SystemTime::UNIX_EPOCH, 10));
+        let changed = Some((SystemTime::UNIX_EPOCH, 11));
+        // One load at a time, whatever changed meanwhile.
+        assert!(!should_reload(true, Attempted::Never, stamp));
+        assert!(!should_reload(true, Attempted::At(stamp), changed));
+        // Nothing attempted yet.
+        assert!(should_reload(false, Attempted::Never, stamp));
+        assert!(should_reload(false, Attempted::Never, None));
+        // Same stamp as the last attempt: no retry, shown or missing.
+        assert!(!should_reload(false, Attempted::At(stamp), stamp));
+        assert!(!should_reload(false, Attempted::At(None), None));
+        // Appeared, changed, or deleted under a shown document.
+        assert!(should_reload(false, Attempted::At(None), stamp));
+        assert!(should_reload(false, Attempted::At(stamp), changed));
+        assert!(should_reload(false, Attempted::At(stamp), None));
+    }
+
+    #[test]
+    fn read_markdown_text_bounds_and_decodes() {
+        let dir = std::env::temp_dir().join(format!("tetra-md-viewer-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let legacy = |bytes: &[u8]| {
+            // Stands in for the system decoder: Shift-JIS for one character.
+            if bytes == [0x82, 0xa0] {
+                "\u{3042}".to_owned()
+            } else {
+                String::from_utf8_lossy(bytes).into_owned()
+            }
+        };
+
+        let utf16 = dir.join("utf16.md");
+        let mut bytes = vec![0xff, 0xfe];
+        for unit in "# Title\n".encode_utf16() {
+            bytes.extend(unit.to_le_bytes());
+        }
+        std::fs::write(&utf16, bytes).unwrap();
+        let (text, stamp) = read_markdown_text(&utf16, &legacy).unwrap();
+        assert_eq!(text, "# Title\n");
+        assert!(stamp.is_some());
+
+        let sjis = dir.join("sjis.md");
+        std::fs::write(&sjis, [0x82, 0xa0]).unwrap();
+        assert_eq!(read_markdown_text(&sjis, &legacy).unwrap().0, "\u{3042}");
+
+        let huge = dir.join("huge.md");
+        std::fs::write(&huge, vec![b'a'; MAX_BYTES as usize + 1]).unwrap();
+        assert!(read_markdown_text(&huge, &legacy).is_err());
+
+        assert!(read_markdown_text(&dir.join("gone.md"), &legacy).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

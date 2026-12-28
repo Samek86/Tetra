@@ -2,6 +2,7 @@
 //! pages kept, and the preview's side of it (`PreviewPane::show` starts a read, the
 //! `handle_preview*` methods take the results, which are dropped when a newer read started).
 
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -453,11 +454,19 @@ pub(super) fn markdown_preview(text: &str) -> PreviewData {
     ))
 }
 
-/// Most pictures read for one Markdown preview (a source used twice is read once).
+/// Most pictures read for one Markdown preview (a source used twice, or two
+/// spellings of one file, is read once). Sources that are refused, missing
+/// or damaged don't count against it: the cap is on pictures actually read,
+/// so a document whose first pictures are broken still shows later ones.
 pub(super) const MD_IMAGES_MAX: usize = 24;
 /// Long side a Markdown picture is decoded at: the preview shows it no larger than the pane, and
 /// Quick Look's page is narrower than this.
 const MD_IMAGE_SIDE: u32 = 1000;
+/// Most source bytes read for one document's pictures in all. Each picture
+/// alone may be as large as an image preview's source limit, so without a
+/// total a document could make the loader read and decode well over a
+/// gigabyte before showing anything.
+const MD_IMAGES_TOTAL_BYTES: u64 = 128 * 1024 * 1024;
 
 /// The pictures of a Markdown file in `dir`: each source that [`local_image_path`] accepts, read
 /// and decoded like an image preview (same size limit and decoder, shrunk to [`MD_IMAGE_SIDE`]).
@@ -471,39 +480,84 @@ pub(crate) fn load_markdown_images(
     dir: &Path,
     sources: &[String],
 ) -> Vec<(String, MdImage)> {
+    load_markdown_images_within(fs, dir, sources, MD_IMAGES_TOTAL_BYTES)
+}
+
+/// [`load_markdown_images`] with its total source byte budget given, so tests
+/// can spend it without hundred-megabyte fixtures.
+pub(super) fn load_markdown_images_within(
+    fs: &dyn Fs,
+    dir: &Path,
+    sources: &[String],
+    total_bytes: u64,
+) -> Vec<(String, MdImage)> {
     if off_disk(dir) {
         return Vec::new();
     }
+    // The folder resolved once. When it is a real folder, a picture that
+    // doesn't resolve inside it is refused outright (missing, a dangling
+    // link, or a link out of the folder) instead of being read on trust.
+    // A folder that doesn't resolve at all isn't on this disk -- the test
+    // file system, whose paths exist only there -- so its pictures are read
+    // through `fs` as before; servers and archives returned above.
     let inside = std::fs::canonicalize(dir).ok();
-    sources
-        .iter()
-        .take(MD_IMAGES_MAX)
-        .filter_map(|src| {
-            let path = dir.join(arke_core::markdown::local_image_path(src)?);
-            // Resolving links: what a link under the folder points at must be under it too. A
-            // path that doesn't resolve isn't on the disk, and reading it fails (or, for the
-            // test file system, is what the test wants read).
-            if let (Ok(real), Some(inside)) = (std::fs::canonicalize(&path), inside.as_ref())
-                && !real.starts_with(inside)
-            {
-                return None;
+    let mut loaded: Vec<(String, MdImage)> = Vec::new();
+    let mut read_pictures = 0usize;
+    let mut budget = total_bytes;
+    let mut seen_sources: HashSet<&str> = HashSet::new();
+    // One file under several spellings (`a.png`, `./a.png`, `a%2Epng`, a link
+    // to a sibling) is read and decoded once; each spelling still gets its
+    // own entry, sharing the picture, since the renderer looks sources up
+    // as written.
+    let mut by_file: HashMap<PathBuf, MdImage> = HashMap::new();
+    for src in sources {
+        if !seen_sources.insert(src.as_str()) {
+            continue;
+        }
+        let Some(relative) = arke_core::markdown::local_image_path(src) else {
+            continue;
+        };
+        let path = dir.join(&relative);
+        let key = match (&inside, std::fs::canonicalize(&path)) {
+            (Some(inside), Ok(real)) => {
+                if !real.starts_with(inside) {
+                    continue;
+                }
+                real
             }
-            let bytes = fs
-                .read(&path, arke_core::filetype::MAX_THUMBNAIL_SOURCE)
-                .ok()?;
-            let photo = arke_core::thumbs::decode_photo(&bytes, MD_IMAGE_SIDE).ok()?;
-            let (width, height) = (photo.image.width, photo.image.height);
-            let image = crate::media::to_render_image(photo.image)?;
-            Some((
-                src.clone(),
-                MdImage {
-                    image,
-                    width,
-                    height,
-                },
-            ))
-        })
-        .collect()
+            (Some(_), Err(_)) => continue,
+            (None, Ok(real)) => real,
+            (None, Err(_)) => path.clone(),
+        };
+        if let Some(picture) = by_file.get(&key) {
+            loaded.push((src.clone(), picture.clone()));
+            continue;
+        }
+        if read_pictures >= MD_IMAGES_MAX || budget == 0 {
+            continue;
+        }
+        let limit = arke_core::filetype::MAX_THUMBNAIL_SOURCE.min(budget);
+        let Ok(bytes) = fs.read(&path, limit) else {
+            continue;
+        };
+        budget = budget.saturating_sub(bytes.len() as u64);
+        let Ok(photo) = arke_core::thumbs::decode_photo(&bytes, MD_IMAGE_SIDE) else {
+            continue;
+        };
+        let (width, height) = (photo.image.width, photo.image.height);
+        let Some(image) = crate::media::to_render_image(photo.image) else {
+            continue;
+        };
+        let picture = MdImage {
+            image,
+            width,
+            height,
+        };
+        by_file.insert(key, picture.clone());
+        loaded.push((src.clone(), picture));
+        read_pictures += 1;
+    }
+    loaded
 }
 
 /// A picture that stands for the file (a video's frame, cover art, a design file's thumbnail),
