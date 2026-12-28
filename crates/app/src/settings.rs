@@ -507,8 +507,8 @@ impl TextWeight {
 }
 
 /// Where a new window opens when no path is given. A file that leaves the key out, and a new
-/// install, open the last session. A file from before version 3 that says `home` is switched to
-/// the last session once (that was the old default); a choice saved after that stays.
+/// install, open the last session. Every file from before version 15 is switched to the last
+/// session once (`migrate_to_15`); a choice saved after that stays.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum StartLocation {
@@ -3512,7 +3512,7 @@ fn parse_noting(bytes: &[u8], path: &Path) -> Option<(Settings, Vec<String>)> {
 /// Schema version of the settings file, written in it as `version`. A file without one is version
 /// 0: written by 0.11.0 or earlier, or by any version that doesn't know the key and so drops it.
 /// Raising it means adding the step to [`MIGRATIONS`].
-const SETTINGS_VERSION: u32 = 14;
+const SETTINGS_VERSION: u32 = 15;
 
 /// The migrations, in order: `MIGRATIONS[n]` brings a version-n file to version n + 1. Each gets
 /// the file's bytes (without a BOM) for keys that are no longer fields.
@@ -3531,6 +3531,7 @@ const MIGRATIONS: [fn(&mut Settings, &[u8]); SETTINGS_VERSION as usize] = [
     Settings::migrate_to_12,
     Settings::migrate_to_13,
     Settings::migrate_to_14,
+    Settings::migrate_to_15,
 ];
 
 /// Reads a settings file's contents (without a BOM): the fields, leniently, then the migrations
@@ -3975,6 +3976,17 @@ impl Settings {
         if self.text_weight == TextWeight::Thinner {
             self.text_weight = TextWeight::Standard;
         }
+    }
+
+    /// Version 14 to 15: new windows open the last session's tabs, once, whatever the
+    /// file said. The default was already the last session, but the welcome page's
+    /// Explorer and Finder presets set the Home page, so an existing file can say
+    /// `home_page` without the user ever choosing where Tetra starts — and then the
+    /// previous tabs are gone for good at the next quit. Every existing file is reset
+    /// to the last session this once; a file already at version 15 keeps whatever
+    /// the user chose in Settings afterwards.
+    fn migrate_to_15(&mut self, _bytes: &[u8]) {
+        self.start_location = StartLocation::LastSession;
     }
 
     /// What a double-click opens `path` with (`open_choices.rs`); the Windows default
@@ -4726,41 +4738,56 @@ mod tests {
         assert!(!json.contains("open_external_in_tab"), "{json}");
     }
 
-    /// `home` was the default start location, so an older file that still says it becomes last
-    /// tabs once. A choice written at this version, including home, is kept.
+    /// The last session is the default start location, and every file from before
+    /// version 15 is reset to it once — including one the welcome preset set to the
+    /// Home page. A choice written at version 15, whatever it is, is kept.
     #[test]
-    fn a_saved_home_start_becomes_last_tabs_once() {
+    fn an_existing_start_becomes_last_tabs_once() {
         let read = |json: &[u8]| parse_settings(json, Path::new("settings.json")).unwrap();
-        let old = read(br#"{"version": 2, "start_location": "home"}"#);
-        assert_eq!(old.start_location, StartLocation::LastSession);
-        assert_eq!(old.version, SETTINGS_VERSION);
         assert_eq!(
-            read(br#"{"start_location": "home"}"#).start_location,
+            Settings::default().start_location,
             StartLocation::LastSession,
-            "a file from before versions, whose home was the default"
+            "a new install starts on the last tabs"
         );
+        for (saved, chosen) in [
+            ("home", StartLocation::Home),
+            ("home_page", StartLocation::HomePage),
+            ("last_folder", StartLocation::LastFolder),
+            ("last_session", StartLocation::LastSession),
+        ] {
+            for version in [0, 2, 3, 14] {
+                let old = read(
+                    format!(r#"{{"version": {version}, "start_location": "{saved}"}}"#).as_bytes(),
+                );
+                assert_eq!(
+                    old.start_location,
+                    StartLocation::LastSession,
+                    "version {version} saying {saved} is reset once"
+                );
+                assert_eq!(old.version, SETTINGS_VERSION);
+            }
+            let kept =
+                read(format!(r#"{{"version": 15, "start_location": "{saved}"}}"#).as_bytes());
+            assert_eq!(
+                kept.start_location, chosen,
+                "a choice at version 15 ({saved}) is kept"
+            );
+        }
         assert_eq!(
-            read(br#"{"version": 2, "start_location": "last_folder"}"#).start_location,
-            StartLocation::LastFolder,
-            "a choice other than the old default stays"
-        );
-        assert_eq!(
-            read(br#"{"version": 2, "start_location": "home_page"}"#).start_location,
-            StartLocation::HomePage
-        );
-        assert_eq!(
-            read(br#"{"version": 3, "start_location": "home"}"#).start_location,
-            StartLocation::Home,
-            "home chosen after the migration stays"
+            read(br#"{"start_location": "home_page"}"#).start_location,
+            StartLocation::LastSession,
+            "a file from before versions is reset too"
         );
 
+        // Choosing another start after the reset sticks across a save and reload.
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("settings.json");
-        let mut chosen = old;
-        chosen.start_location = StartLocation::Home;
+        let mut chosen = read(br#"{"version": 14, "start_location": "home_page"}"#);
+        assert_eq!(chosen.start_location, StartLocation::LastSession);
+        chosen.start_location = StartLocation::HomePage;
         save(&path, &chosen).unwrap();
         let again = load(&path).unwrap();
-        assert_eq!(again.start_location, StartLocation::Home);
+        assert_eq!(again.start_location, StartLocation::HomePage);
         assert_eq!(again.version, SETTINGS_VERSION);
     }
 

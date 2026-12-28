@@ -16,9 +16,7 @@ use rust_i18n::t;
 
 use crate::explorer::ViewMode;
 use crate::explorer::drop_policy::DragDefault;
-use crate::settings::{
-    FolderOrder, NavScope, NewTabAction, Settings, SortBy, StartLocation, TabLayout,
-};
+use crate::settings::{FolderOrder, NavScope, NewTabAction, Settings, SortBy, TabLayout};
 
 /// The file manager someone is coming from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,7 +76,8 @@ impl Source {
 }
 
 /// Windows 11 File Explorer. Extensions stay shown: Explorer hides them out of the box, but
-/// that is left out on purpose (`docs/onboarding-presets.md`).
+/// that is left out on purpose (`docs/onboarding-presets.md`). Where a new window opens is
+/// left alone too: Tetra starts on the last session's tabs, whatever the preset.
 const EXPLORER: &[Item] = &[
     Item::SingleClick(false),
     Item::Folders(FolderOrder::First),
@@ -90,7 +89,6 @@ const EXPLORER: &[Item] = &[
     Item::DecimalSizes(false),
     Item::Tabs(TabLayout::Horizontal),
     Item::NewTab(NewTabAction::Home),
-    Item::Start(StartLocation::HomePage),
     Item::NavScope(NavScope::WithinTab),
     Item::SidebarFollow(false),
     Item::Checkboxes(false),
@@ -129,7 +127,8 @@ const OPUS: &[Item] = &[
 ];
 
 /// macOS Finder: icons, folders mixed with files, extensions and dot files hidden, sizes in
-/// base 1000, no folder sizes, new windows and tabs on Recents (Tetra's Home page).
+/// base 1000, no folder sizes, new tabs on Recents (Tetra's Home page). Where a new window
+/// opens is left alone: Tetra starts on the last session's tabs, whatever the preset.
 const FINDER: &[Item] = &[
     Item::SingleClick(false),
     Item::Folders(FolderOrder::Mixed),
@@ -143,7 +142,6 @@ const FINDER: &[Item] = &[
     Item::FolderSizes(false),
     Item::Tabs(TabLayout::Horizontal),
     Item::NewTab(NewTabAction::Home),
-    Item::Start(StartLocation::HomePage),
     Item::ConfirmRecycle(false),
 ];
 
@@ -166,7 +164,6 @@ pub(crate) enum Item {
     FolderSizes(bool),
     Tabs(TabLayout),
     NewTab(NewTabAction),
-    Start(StartLocation),
     NavScope(NavScope),
     SidebarFollow(bool),
     Checkboxes(bool),
@@ -196,7 +193,6 @@ impl Item {
             Self::FolderSizes(v) => s.folder_sizes = v,
             Self::Tabs(v) => s.tab_layout = v,
             Self::NewTab(v) => s.new_tab = v,
-            Self::Start(v) => s.start_location = v,
             Self::NavScope(v) => s.nav_scope = v,
             Self::SidebarFollow(v) => s.sidebar_follow = v,
             Self::Checkboxes(v) => s.show_checkboxes = v,
@@ -223,7 +219,6 @@ impl Item {
             Self::FolderSizes(v) => s.folder_sizes == v,
             Self::Tabs(v) => s.tab_layout == v,
             Self::NewTab(v) => s.new_tab == v,
-            Self::Start(v) => s.start_location == v,
             Self::NavScope(v) => s.nav_scope == v,
             Self::SidebarFollow(v) => s.sidebar_follow == v,
             Self::Checkboxes(v) => s.show_checkboxes == v,
@@ -250,7 +245,6 @@ impl Item {
             Self::FolderSizes(_) => t!("settings.folder_sizes"),
             Self::Tabs(_) => t!("settings.tabs"),
             Self::NewTab(_) => t!("settings.new_tab"),
-            Self::Start(_) => t!("settings.start"),
             Self::NavScope(_) => t!("settings.nav_scope"),
             Self::SidebarFollow(_) => t!("settings.sidebar_follow"),
             Self::Checkboxes(_) => t!("settings.checkboxes"),
@@ -298,10 +292,6 @@ impl Item {
             Self::NewTab(NewTabAction::GoToFolder) => t!("settings.new_tab_box"),
             Self::NewTab(NewTabAction::Home) => t!("settings.new_tab_home"),
             Self::NewTab(NewTabAction::CurrentFolder) => t!("cmd.new_tab"),
-            Self::Start(StartLocation::HomePage) => t!("home.title"),
-            Self::Start(StartLocation::Home) => t!("settings.start_home"),
-            Self::Start(StartLocation::LastFolder) => t!("settings.start_last"),
-            Self::Start(StartLocation::LastSession) => t!("settings.start_session"),
             Self::NavScope(NavScope::AcrossTabs) => t!("settings.nav_scope_across"),
             Self::NavScope(NavScope::WithinTab) => t!("settings.nav_scope_within"),
             Self::DragDefault(DragDefault::Explorer) => t!("settings.drag_default_explorer"),
@@ -506,7 +496,6 @@ mod tests {
             Item::FolderSizes(_) => &["folder_sizes"],
             Item::Tabs(_) => &["tab_layout"],
             Item::NewTab(_) => &["new_tab"],
-            Item::Start(_) => &["start_location"],
             Item::NavScope(_) => &["nav_scope"],
             Item::SidebarFollow(_) => &["sidebar_follow"],
             Item::Checkboxes(_) => &["show_checkboxes"],
@@ -595,6 +584,21 @@ mod tests {
         let opus = applied(Source::Opus);
         assert!(opus.show_extensions && opus.full_dates);
         assert_eq!(opus.folders, FolderOrder::AlwaysFirst);
+        for source in Source::ALL {
+            assert_eq!(
+                applied(source).start_location,
+                crate::settings::StartLocation::LastSession,
+                "{source:?} leaves Tetra starting on the last tabs"
+            );
+            let mut chosen = Settings::default();
+            chosen.start_location = crate::settings::StartLocation::HomePage;
+            source.apply(&mut chosen);
+            assert_eq!(
+                chosen.start_location,
+                crate::settings::StartLocation::HomePage,
+                "{source:?} does not touch a start the user chose"
+            );
+        }
         let finder = applied(Source::Finder);
         assert_eq!(finder.default_view, ViewMode::Icons);
         assert_eq!(finder.folders, FolderOrder::Mixed);

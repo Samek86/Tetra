@@ -32,7 +32,7 @@ preset rather than guessed.
 | File size units | 1 KB = 1024 bytes | Fresh-install behavior (Tetra's default already says "like Windows") |
 | Tabs and sidebar | Top | Fresh-install behavior: Windows 11 22H2 and later have tabs above the address bar |
 | Ctrl+T | New tab with Home | Checked on Windows 11 build 28000: Ctrl+T opens a Home tab; a new tab opens where "Open File Explorer to" points, Home by default ([Microsoft Q&A](https://learn.microsoft.com/en-us/answers/a/12283558)) |
-| New windows open to | Home | Documented as above: File Explorer opens to Home by default ([Microsoft Q&A](https://learn.microsoft.com/en-us/answers/a/12283558)) |
+| New windows open to | Not set (Tetra default: Last tabs) | **Deliberate deviation.** File Explorer opens to Home by default ([Microsoft Q&A](https://learn.microsoft.com/en-us/answers/a/12283558)); the preset leaves Tetra's own default alone, so a restart brings the previous tabs back |
 | Back and forward | Within the current tab | Fresh-install behavior: each tab has its own history |
 | Open This PC to the current folder | Off | Fresh-install behavior: navigation pane "Expand to open folder" is off (same reason as Tetra's own default, #416) |
 | Item check boxes | Off | Fresh-install behavior on a desktop PC (touch devices turn them on) |
@@ -99,7 +99,7 @@ backed), delete confirmation, dual pane (no Tetra setting).
 | Calculate folder sizes | Off | Fresh-install behavior: list view's "Calculate all sizes" is off |
 | Tabs and sidebar | Top | Fresh-install behavior: Finder tabs are under the toolbar |
 | Ctrl+T | New tab with Home | Fresh-install behavior: a new tab shows the "New Finder windows show" folder, Recents by default; Tetra's Home page lists recent files |
-| New windows open to | Home | As above |
+| New windows open to | Not set (Tetra default: Last tabs) | **Deliberate deviation.** A new Finder window shows Recents by default; the preset leaves Tetra's own default alone, so a restart brings the previous tabs back |
 | Ask before moving to the Recycle Bin | Off | Fresh-install behavior: Move to Trash doesn't ask |
 
 ## Checking
