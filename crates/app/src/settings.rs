@@ -450,6 +450,55 @@ pub(crate) enum Material {
     Solid,
 }
 
+/// How text is fitted to the pixel grid (Settings › Appearance › Text
+/// clarity). The bundled Pretendard JP has no hinting, so at small sizes the
+/// default fitting reads soft beside File Explorer; the other two fit stems
+/// to whole pixels, the last with File Explorer's whole-pixel spacing too.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum TextRendering {
+    #[default]
+    Default,
+    /// Grid-fitted glyphs at the usual spacing.
+    Sharp,
+    /// GDI-classic fitting and spacing, as File Explorer.
+    Explorer,
+}
+
+impl TextRendering {
+    /// The fitting the text system is given.
+    pub(crate) fn raster_mode(self) -> gpui::TextRasterMode {
+        match self {
+            Self::Default => gpui::TextRasterMode::Default,
+            Self::Sharp => gpui::TextRasterMode::GridFit,
+            Self::Explorer => gpui::TextRasterMode::GdiClassic,
+        }
+    }
+}
+
+/// The weight of ordinary text (Settings › Appearance › Text clarity).
+/// Headings and other semibold text keep their own weight.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum TextWeight {
+    #[default]
+    Regular,
+    /// Halfway to Medium; a variable font draws it exactly.
+    Between,
+    Medium,
+}
+
+impl TextWeight {
+    /// The weight on the font's weight axis.
+    pub(crate) fn value(self) -> u32 {
+        match self {
+            Self::Regular => 400,
+            Self::Between => 450,
+            Self::Medium => 500,
+        }
+    }
+}
+
 /// Where a new window opens when no path is given. A file that leaves the key out, and a new
 /// install, open the last session. A file from before version 3 that says `home` is switched to
 /// the last session once (that was the old default); a choice saved after that stays.
@@ -1324,6 +1373,10 @@ pub(crate) struct Settings {
     pub(crate) material: Material,
     /// UI font name; empty means default.
     pub(crate) font: String,
+    /// How text is fitted to the pixel grid (Text clarity).
+    pub(crate) text_rendering: TextRendering,
+    /// The weight of ordinary text (Text clarity).
+    pub(crate) text_weight: TextWeight,
     /// Image drawn under the file list.
     pub(crate) background_image: Option<PathBuf>,
     /// Background image opacity in percent.
@@ -1657,6 +1710,8 @@ impl Default for Settings {
             nav_pane_bar: Vec::new(),
             layout_tip_seen: false,
             font: String::new(),
+            text_rendering: TextRendering::default(),
+            text_weight: TextWeight::default(),
             background_image: None,
             background_opacity: 20,
             ui_scale: 100,
@@ -6529,6 +6584,17 @@ mod tests {
             "Yu Gothic UI",
             "a font of the user's own stays"
         );
+        // Text clarity: absent is the default look, a choice is kept, and a
+        // value this version doesn't know falls back on its own.
+        let plain = read(br#"{"version": 11}"#);
+        assert_eq!(plain.text_rendering, TextRendering::Default);
+        assert_eq!(plain.text_weight, TextWeight::Regular);
+        let sharp = read(br#"{"text_rendering": "explorer", "text_weight": "between"}"#);
+        assert_eq!(sharp.text_rendering, TextRendering::Explorer);
+        assert_eq!(sharp.text_weight.value(), 450);
+        let odd = read(br#"{"text_rendering": "crisp", "text_weight": "heavy"}"#);
+        assert_eq!(odd.text_rendering, TextRendering::Default);
+        assert_eq!(odd.text_weight, TextWeight::Regular);
         assert!(!read(br#"{"version": 8, "full_dates": false}"#).full_dates);
         assert_eq!(
             read(br#"{"version": 8, "new_tab": "go_to_folder"}"#).new_tab,

@@ -61,9 +61,12 @@ pub const BOX_PADDING_Y: f32 = 18.0;
 
 /// UI font size used by the embedded TOC.
 pub const FONT_NORMAL: f32 = 14.0;
-/// View body weight. The original CSS is `font-weight: normal` (400).
-/// Headings stay 700.
-pub const PREVIEW_BODY_WEIGHT: FontWeight = FontWeight::NORMAL;
+/// View body weight. The original CSS is `font-weight: normal`, which here
+/// is the chosen text weight (Settings › Appearance › Text clarity; 400 by
+/// default, as PoitoMark2 draws it). Headings stay 700.
+pub fn preview_body_weight() -> FontWeight {
+    crate::theme::text_weight()
+}
 
 pub const HEADING_SIZE_FACTORS: [f32; 6] = [1.75, 1.4, 1.2, 1.05, 1.0, 0.95];
 

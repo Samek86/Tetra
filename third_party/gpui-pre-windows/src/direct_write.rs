@@ -2,6 +2,7 @@ use std::{
     borrow::Cow,
     ffi::{c_uint, c_void},
     mem::ManuallyDrop,
+    sync::atomic::{AtomicU8, Ordering},
 };
 
 use anyhow::{Context, Result};
@@ -31,6 +32,37 @@ struct FontInfo {
     features: IDWriteTypography,
     fallbacks: Option<IDWriteFontFallback>,
     font_collection: IDWriteFontCollection1,
+    /// Arke: the weight asked for. For a variable font the face is made at
+    /// exactly this weight on its `wght` axis (see [`variable_face`]), and
+    /// layouts are told the same through the axis, so measuring and drawing
+    /// use one weight instead of DirectWrite snapping 450 to the nearest
+    /// named instance (500) in one place and not the other.
+    weight: FontWeight,
+    /// Arke: the face has a `wght` axis, so a layout can be given the axis
+    /// value. A static font keeps the matched face's own weight everywhere.
+    variable_weight: bool,
+}
+
+impl FontInfo {
+    /// The weight a layout is told: the asked one for a variable font (with
+    /// [`Self::weight_axis`] beside it), else the matched face's own.
+    fn layout_weight(&self) -> DWRITE_FONT_WEIGHT {
+        if self.variable_weight {
+            font_weight_to_dwrite(self.weight)
+        } else {
+            unsafe { self.font_face.GetWeight() }
+        }
+    }
+
+    /// The `wght` axis value a layout range is given, for a variable font.
+    fn weight_axis(&self) -> Option<[DWRITE_FONT_AXIS_VALUE; 1]> {
+        self.variable_weight.then(|| {
+            [DWRITE_FONT_AXIS_VALUE {
+                axisTag: DWRITE_FONT_AXIS_TAG_WEIGHT,
+                value: self.weight.0,
+            }]
+        })
+    }
 }
 
 pub(crate) struct DirectWriteTextSystem {
@@ -48,6 +80,19 @@ struct DirectWriteComponents {
     text_renderer: TextRendererWrapper,
     system_ui_font_name: SharedString,
     system_subpixel_rendering: bool,
+    /// Arke: how glyphs are fitted to the pixel grid, as the discriminant of
+    /// [`TextRasterMode`] (Settings › Appearance › Text clarity).
+    raster_mode: AtomicU8,
+}
+
+impl DirectWriteComponents {
+    fn raster_mode(&self) -> TextRasterMode {
+        match self.raster_mode.load(Ordering::Relaxed) {
+            1 => TextRasterMode::GridFit,
+            2 => TextRasterMode::GdiClassic,
+            _ => TextRasterMode::Default,
+        }
+    }
 }
 
 impl Drop for DirectWriteComponents {
@@ -132,6 +177,7 @@ impl DirectWriteTextSystem {
             text_renderer,
             system_ui_font_name,
             system_subpixel_rendering,
+            raster_mode: AtomicU8::new(TextRasterMode::Default as u8),
         };
 
         let system_font_collection = unsafe {
@@ -263,6 +309,12 @@ impl PlatformTextSystem for DirectWriteTextSystem {
         state.layout_locale = wanted;
         Ok(true)
     }
+
+    fn set_text_raster_mode(&self, mode: TextRasterMode) {
+        self.components
+            .raster_mode
+            .store(mode as u8, Ordering::Relaxed);
+    }
 }
 
 impl DirectWriteState {
@@ -327,6 +379,10 @@ impl DirectWriteState {
             features: named.features.clone(),
             fallbacks: named.fallbacks.clone(),
             font_collection: named.font_collection.clone(),
+            // The face DirectWrite picked already carries its weight (the
+            // layout's axis value where one was set).
+            weight: font_weight_from_dwrite(unsafe { face.GetWeight() }),
+            variable_weight: has_weight_axis(face),
         };
         self.fonts.push(own);
         FontId(self.fonts.len() - 1)
@@ -493,7 +549,10 @@ impl DirectWriteState {
         for index in 0..total_number {
             let res = maybe!({
                 let font_face_ref = unsafe { font.GetFontFaceReference(index).log_err()? };
-                let font_face = unsafe { font_face_ref.CreateFontFace().log_err()? };
+                let matched_face = unsafe { font_face_ref.CreateFontFace().log_err()? };
+                // Arke: a variable font at exactly the asked weight, not the
+                // nearest named instance the match snapped to.
+                let (font_face, variable_weight) = variable_face(&matched_face, weight);
                 let direct_write_features =
                     unsafe { Self::generate_font_features(factory, features).log_err()? };
                 let fallbacks = fallbacks.as_ref().and_then(|fallbacks| {
@@ -507,6 +566,8 @@ impl DirectWriteState {
                     features: direct_write_features,
                     fallbacks,
                     font_collection: collection.clone(),
+                    weight,
+                    variable_weight,
                 };
                 Some(font_info)
             });
@@ -613,7 +674,7 @@ impl DirectWriteState {
                     .CreateTextFormat(
                         &font_info.font_family_h,
                         collection,
-                        font_info.font_face.GetWeight(),
+                        font_info.layout_weight(),
                         font_info.font_face.GetStyle(),
                         DWRITE_FONT_STRETCH_NORMAL,
                         font_size.as_f32(),
@@ -640,6 +701,14 @@ impl DirectWriteState {
                     length: current_text_utf16_length,
                 };
                 layout.SetTypography(&font_info.features, text_range)?;
+                // Arke: measure a variable font at the asked weight on its
+                // axis, the weight its face was made at; the format's weight
+                // alone snaps to a named instance.
+                if let Some(axis) = font_info.weight_axis()
+                    && let Ok(layout4) = layout.cast::<IDWriteTextLayout4>()
+                {
+                    let _ = layout4.SetFontAxisValues(&axis, text_range);
+                }
                 utf16_offset += current_text_utf16_length;
 
                 layout
@@ -676,7 +745,12 @@ impl DirectWriteState {
                 };
                 text_layout.SetFontSize(font_size, text_range)?;
                 text_layout.SetFontStyle(font_info.font_face.GetStyle(), text_range)?;
-                text_layout.SetFontWeight(font_info.font_face.GetWeight(), text_range)?;
+                text_layout.SetFontWeight(font_info.layout_weight(), text_range)?;
+                if let Some(axis) = font_info.weight_axis()
+                    && let Ok(layout4) = text_layout.cast::<IDWriteTextLayout4>()
+                {
+                    let _ = layout4.SetFontAxisValues(&axis, text_range);
+                }
                 text_layout.SetTypography(&font_info.features, text_range)?;
 
                 break_ligatures = !break_ligatures;
@@ -690,6 +764,9 @@ impl DirectWriteState {
                 runs: &mut runs,
                 layout: &text_layout,
                 width: 0.0,
+                raster_mode: components.raster_mode(),
+                natural_pen: 0.0,
+                gdi_pen: 0.0,
             };
             text_layout.Draw(
                 Some((&raw mut renderer_context).cast::<c_void>().cast_const()),
@@ -769,6 +846,24 @@ impl DirectWriteState {
         &self,
         params: &RenderGlyphParams,
     ) -> Result<(DWRITE_RENDERING_MODE1, DWRITE_GRID_FIT_MODE)> {
+        // Arke: the text-clarity setting. Grid-fit keeps natural measuring
+        // and fits stems to whole pixels; GDI classic is File Explorer's
+        // fitting (its measuring is in `DrawGlyphRun`).
+        match params.raster_mode {
+            TextRasterMode::GridFit => {
+                return Ok((
+                    DWRITE_RENDERING_MODE1_NATURAL,
+                    DWRITE_GRID_FIT_MODE_ENABLED,
+                ));
+            }
+            TextRasterMode::GdiClassic => {
+                return Ok((
+                    DWRITE_RENDERING_MODE1_GDI_CLASSIC,
+                    DWRITE_GRID_FIT_MODE_ENABLED,
+                ));
+            }
+            TextRasterMode::Default => {}
+        }
         let font = &self.fonts[params.font_id.0];
         let mut rendering_mode = DWRITE_RENDERING_MODE1::default();
         let mut grid_fit_mode = DWRITE_GRID_FIT_MODE::default();
@@ -810,7 +905,7 @@ impl DirectWriteState {
                 glyph_run,
                 None,
                 rendering_mode,
-                DWRITE_MEASURING_MODE_NATURAL,
+                measuring_mode(params.raster_mode),
                 grid_fit_mode,
                 antialias_mode,
                 origin.X,
@@ -1302,6 +1397,15 @@ struct RendererContext<'t, 'a, 'b> {
     runs: &'b mut Vec<ShapedRun>,
     layout: &'b IDWriteTextLayout,
     width: f32,
+    /// Arke: the text-clarity setting this layout is measured under.
+    raster_mode: TextRasterMode,
+    /// Arke: where the next left-to-right run starts in the layout's natural
+    /// measuring, and where it starts with GDI-classic whole-pixel advances.
+    /// A run that begins at `natural_pen` is contiguous with the last, so it
+    /// begins at `gdi_pen` instead of its own rounded origin, which could
+    /// differ by the rounding the earlier glyphs already took.
+    natural_pen: f32,
+    gdi_pen: f32,
 }
 
 #[allow(non_snake_case)]
@@ -1432,15 +1536,21 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
                 }
                 // zed-industries/zed#67281: the tab sits where the layout put it, which
                 // isn't the end of the line so far once a right-to-left run came before.
+                // Arke: under GDI-classic measuring it sits on a whole pixel.
+                let (left, width) = if context.raster_mode == TextRasterMode::GdiClassic {
+                    (metrics.left.round(), metrics.width.round())
+                } else {
+                    (metrics.left, metrics.width)
+                };
                 glyphs.push(ShapedGlyph {
                     id: GlyphId(u32::from(space)),
-                    position: point(px(metrics.left), px(0.0)),
+                    position: point(px(left), px(0.0)),
                     index: context
                         .index_converter
                         .utf8_ix_for_utf16_ix(position as usize),
                     is_emoji: false,
                 });
-                context.width = context.width.max(metrics.left + metrics.width);
+                context.width = context.width.max(left + width);
             }
             if !glyphs.is_empty() {
                 context.runs.push(ShapedRun { font_id, glyphs });
@@ -1482,13 +1592,37 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
             // run is right-to-left: its glyphs are in logical order and extend
             // leftwards from the baseline origin. zed-industries/zed#67281.
             let is_rtl = glyphrun.bidiLevel % 2 == 1;
-            let run_advance = glyph_advances.iter().sum::<f32>();
+            // Arke: GDI-classic measuring rounds every advance to a whole
+            // pixel, as File Explorer's text is spaced; a text layout always
+            // measures naturally, so the rounding is done here, where the
+            // advances are read, and the line's width follows them.
+            let gdi = context.raster_mode == TextRasterMode::GdiClassic;
+            let advance_of = |advance: f32| if gdi { advance.round() } else { advance };
+            let natural_advance = glyph_advances.iter().sum::<f32>();
+            let run_advance = glyph_advances.iter().map(|&a| advance_of(a)).sum::<f32>();
+            let origin_x = if !gdi {
+                baselineoriginx
+            } else if !is_rtl && (baselineoriginx - context.natural_pen).abs() < 0.01 {
+                context.gdi_pen
+            } else {
+                baselineoriginx.round()
+            };
+            if gdi {
+                if is_rtl {
+                    // The next run's place is not this one's right edge;
+                    // make it take its own rounded origin.
+                    context.natural_pen = f32::NEG_INFINITY;
+                } else {
+                    context.natural_pen = baselineoriginx + natural_advance;
+                    context.gdi_pen = origin_x + run_advance;
+                }
+            }
             // The run's right edge comes from the baseline and the summed advances.
             // Glyph offsets only move where a glyph is drawn, not the pen position.
             let run_right = if is_rtl {
-                baselineoriginx
+                origin_x
             } else {
-                baselineoriginx + run_advance
+                origin_x + run_advance
             };
             let mut advance = 0.0;
             let mut glyphs = Vec::with_capacity(glyph_count);
@@ -1496,12 +1630,13 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
                 let id = GlyphId(*glyph_id as u32);
                 let is_emoji =
                     color_font && is_color_glyph(font_face, id, &context.components.factory);
-                let glyph_advance = glyph_advances[glyph_idx];
+                let glyph_advance = advance_of(glyph_advances[glyph_idx]);
                 let offset = glyph_offsets[glyph_idx];
+                let advance_offset = advance_of(offset.advanceOffset);
                 let x = if is_rtl {
-                    baselineoriginx - advance - glyph_advance - offset.advanceOffset
+                    origin_x - advance - glyph_advance - advance_offset
                 } else {
-                    baselineoriginx + advance + offset.advanceOffset
+                    origin_x + advance + advance_offset
                 };
                 let utf16_idx = desc.textPosition as usize + glyph_utf16_starts[glyph_idx];
                 glyphs.push(ShapedGlyph {
@@ -1682,6 +1817,86 @@ fn font_weight_to_dwrite(weight: FontWeight) -> DWRITE_FONT_WEIGHT {
 
 fn font_weight_from_dwrite(value: DWRITE_FONT_WEIGHT) -> FontWeight {
     FontWeight(value.0 as f32)
+}
+
+/// Arke: the measuring mode glyph analysis is made with, for the
+/// text-clarity setting. Only GDI classic measures differently; its layout
+/// advances are rounded to whole pixels in `DrawGlyphRun`, since a text
+/// layout itself always measures naturally.
+fn measuring_mode(mode: TextRasterMode) -> DWRITE_MEASURING_MODE {
+    match mode {
+        TextRasterMode::GdiClassic => DWRITE_MEASURING_MODE_GDI_CLASSIC,
+        TextRasterMode::Default | TextRasterMode::GridFit => DWRITE_MEASURING_MODE_NATURAL,
+    }
+}
+
+/// Arke: the face's axis values, when it is a variable font face.
+fn axis_values(face: &IDWriteFontFace3) -> Option<Vec<DWRITE_FONT_AXIS_VALUE>> {
+    let face5 = face.cast::<IDWriteFontFace5>().ok()?;
+    unsafe {
+        if !face5.HasVariations().as_bool() {
+            return None;
+        }
+        let mut values = vec![DWRITE_FONT_AXIS_VALUE::default(); face5.GetFontAxisValueCount() as usize];
+        face5.GetFontAxisValues(&mut values).ok()?;
+        Some(values)
+    }
+}
+
+/// Arke: whether the face is a variable font with a `wght` axis.
+fn has_weight_axis(face: &IDWriteFontFace3) -> bool {
+    axis_values(face).is_some_and(|values| {
+        values
+            .iter()
+            .any(|value| value.axisTag == DWRITE_FONT_AXIS_TAG_WEIGHT)
+    })
+}
+
+/// Arke: `matched` remade at exactly `weight` on its `wght` axis, and whether
+/// it has that axis. `GetMatchingFonts` snaps a variable font to a named
+/// instance (450 comes back as the 500 face), so without this the asked
+/// weight is never drawn. A static font, an older Windows without the axis
+/// APIs, or a failure keeps the matched face and reports no axis, so layouts
+/// then measure with the face's own weight and the two stay in agreement.
+fn variable_face(matched: &IDWriteFontFace3, weight: FontWeight) -> (IDWriteFontFace3, bool) {
+    let Some(mut values) = axis_values(matched) else {
+        return (matched.clone(), false);
+    };
+    let Some(wght) = values
+        .iter_mut()
+        .find(|value| value.axisTag == DWRITE_FONT_AXIS_TAG_WEIGHT)
+    else {
+        return (matched.clone(), false);
+    };
+    if wght.value == weight.0 {
+        return (matched.clone(), true);
+    }
+    wght.value = weight.0;
+    let made = (|| -> Option<IDWriteFontFace3> {
+        let face5 = matched.cast::<IDWriteFontFace5>().ok()?;
+        let resource = unsafe { face5.GetFontResource().ok()? };
+        // Keep the asked weight inside the axis: outside it DirectWrite
+        // would clamp the face while a layout is told the unclamped value.
+        let mut ranges =
+            vec![DWRITE_FONT_AXIS_RANGE::default(); unsafe { resource.GetFontAxisCount() } as usize];
+        unsafe { resource.GetFontAxisRanges(&mut ranges).ok()? };
+        if let Some(range) = ranges
+            .iter()
+            .find(|range| range.axisTag == DWRITE_FONT_AXIS_TAG_WEIGHT)
+            && let Some(wght) = values
+                .iter_mut()
+                .find(|value| value.axisTag == DWRITE_FONT_AXIS_TAG_WEIGHT)
+        {
+            wght.value = wght.value.clamp(range.minValue, range.maxValue);
+        }
+        let simulations = unsafe { matched.GetSimulations() };
+        let face = unsafe { resource.CreateFontFace(simulations, &values).ok()? };
+        face.cast::<IDWriteFontFace3>().ok()
+    })();
+    match made {
+        Some(face) => (face, true),
+        None => (matched.clone(), false),
+    }
 }
 
 fn get_font_names_from_collection(

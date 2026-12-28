@@ -681,6 +681,39 @@ pub(super) static ROWS: &[Row] = &[
     } else {
         Cow::Owned(s.font.clone())
     })),
+    // Text clarity: the preview card, then how glyphs are fitted and the
+    // weight of ordinary text as its lines.
+    Row::new(
+        (P::Appearance, G::Type, 15),
+        "text-clarity",
+        "settings.text_clarity",
+        appearance::text_clarity,
+    )
+    .words(&["settings.words_text_clarity"]),
+    Row::new(
+        (P::Appearance, G::Type, 16),
+        "text-rendering",
+        "settings.text_rendering",
+        appearance::text_rendering,
+    )
+    .sub()
+    .words(&["settings.words_text_clarity"])
+    .holds(plain!(text_rendering, |s| label_of(
+        &appearance::text_rendering_options(),
+        &s.text_rendering
+    ))),
+    Row::new(
+        (P::Appearance, G::Type, 17),
+        "text-weight",
+        "settings.text_weight",
+        appearance::text_weight,
+    )
+    .sub()
+    .words(&["settings.words_text_weight"])
+    .holds(plain!(text_weight, |s| label_of(
+        &appearance::text_weight_options(),
+        &s.text_weight
+    ))),
     Row::new(
         (P::Appearance, G::Type, 20),
         "ui-scale",

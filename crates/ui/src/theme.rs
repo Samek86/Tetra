@@ -116,15 +116,39 @@ pub(crate) fn ui_font_features() -> gpui::FontFeatures {
         .clone()
 }
 
+/// The weight of ordinary text (Settings › Appearance › Text clarity):
+/// 400, 450 or 500. Every root sets it through [`UiFont::ui_font`], so all
+/// text that does not ask for a weight of its own — menus and popups
+/// included — follows it, and measuring through [`ui_font_at`] agrees.
+static TEXT_WEIGHT: AtomicU32 = AtomicU32::new(400);
+
+/// Sets the weight of ordinary text. Returns whether it changed.
+pub fn set_text_weight(weight: u32) -> bool {
+    let weight = weight.clamp(100, 900);
+    if TEXT_WEIGHT.swap(weight, Ordering::Relaxed) == weight {
+        return false;
+    }
+    LOOK.fetch_add(1, Ordering::Relaxed);
+    true
+}
+
+/// The weight of ordinary text.
+pub fn text_weight() -> FontWeight {
+    FontWeight(TEXT_WEIGHT.load(Ordering::Relaxed) as f32)
+}
+
 /// Sets the UI font on an element; children inherit it. Characters it lacks fall back to
 /// DirectWrite's choice for the UI language (see `win::text_locale`).
 pub trait UiFont: gpui::Styled + Sized {
-    /// The UI font for this element and its children.
+    /// The UI font for this element and its children, at the weight of
+    /// ordinary text ([`set_text_weight`]); a child that asks for a weight
+    /// of its own (semibold headings) still gets that one.
     #[must_use]
     fn ui_font(mut self) -> Self {
         let style = self.text_style();
         style.font_family = Some(ui_font());
         style.font_features = Some(ui_font_features());
+        style.font_weight = Some(text_weight());
         self
     }
 }
@@ -132,13 +156,19 @@ pub trait UiFont: gpui::Styled + Sized {
 impl<T: gpui::Styled> UiFont for T {}
 
 /// The UI font at `weight`, for measuring text before layout (the breadcrumbs decide what to
-/// collapse from it).
+/// collapse from it). `NORMAL` means ordinary text, so it measures at the
+/// chosen text weight — the weight ordinary text is drawn at — instead of
+/// always at 400, which left columns fitted too narrow for bolder text.
 pub fn ui_font_at(weight: FontWeight) -> gpui::Font {
     gpui::Font {
         family: ui_font(),
         features: ui_font_features(),
         fallbacks: None,
-        weight,
+        weight: if weight == FontWeight::NORMAL {
+            text_weight()
+        } else {
+            weight
+        },
         style: gpui::FontStyle::Normal,
     }
 }
@@ -2927,10 +2957,26 @@ mod tests {
             Some(&tnum[..])
         );
         assert!(style.font_fallbacks.is_none());
+        assert!(style.font_weight.is_some(), "ordinary text has a weight");
         let font = ui_font_at(FontWeight::NORMAL);
         assert_eq!(font.family, ui_font());
         assert_eq!(font.features.tag_value_list(), &tnum[..]);
         assert!(font.fallbacks.is_none());
+    }
+
+    /// Ordinary text is drawn and measured at the chosen weight: the root
+    /// style carries it (so menus and popups follow) and `ui_font_at(NORMAL)`
+    /// measures with it, while a weight of its own (semibold) is untouched.
+    #[test]
+    fn the_text_weight_reaches_the_root_style_and_measuring() {
+        use gpui::Styled as _;
+        set_text_weight(450);
+        let mut el = gpui::div().ui_font();
+        assert_eq!(el.text_style().font_weight, Some(FontWeight(450.)));
+        assert_eq!(ui_font_at(FontWeight::NORMAL).weight, FontWeight(450.));
+        assert_eq!(ui_font_at(FW_STRONG).weight, FontWeight::SEMIBOLD);
+        set_text_weight(400);
+        assert_eq!(text_weight(), FontWeight::NORMAL);
     }
 
     /// The bundled Pretendard JP is the default under either of its names, so a

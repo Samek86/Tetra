@@ -21,7 +21,8 @@ use crate::{
     SUBPIXEL_VARIANTS_X, SUBPIXEL_VARIANTS_Y, ScaledPixels, Scene, Shadow, SharedString, Size,
     SpriteAnimation, SpriteAnimationId, StrikethroughStyle, Style, SubpixelSprite, Subscription,
     SystemWindowTab, SystemWindowTabController, TabStopMap, Task, TextInputConfiguration,
-    TextInputStateChange, TextRenderingMode, TextStyle, TextStyleRefinement, ThermalState,
+    TextInputStateChange, TextRasterMode, TextRenderingMode, TextStyle, TextStyleRefinement,
+    ThermalState,
     TransformationMatrix, Underline, UnderlineStyle, WindowAppearance, WindowBackgroundAppearance,
     WindowBounds, WindowControls, WindowDecorations, WindowInsets, WindowOptions, WindowParams,
     WindowTextSystem, WindowVisibility, point, prelude::*, px, rems, size, transparent_black,
@@ -5454,9 +5455,16 @@ impl Window {
         let scale_factor = self.scale_factor();
         let glyph_origin = origin.scale(scale_factor);
 
+        let raster_mode = self.text_system().text_raster_mode();
         let quantized_origin = Point::new(
-            round_half_toward_zero(glyph_origin.x.0 * SUBPIXEL_VARIANTS_X as f32)
-                / SUBPIXEL_VARIANTS_X as f32,
+            // GDI-classic glyphs are hinted for whole-pixel origins; a
+            // fractional one would undo the fitting.
+            if raster_mode == TextRasterMode::GdiClassic {
+                round_half_toward_zero(glyph_origin.x.0)
+            } else {
+                round_half_toward_zero(glyph_origin.x.0 * SUBPIXEL_VARIANTS_X as f32)
+                    / SUBPIXEL_VARIANTS_X as f32
+            },
             round_half_toward_zero(glyph_origin.y.0 * SUBPIXEL_VARIANTS_Y as f32)
                 / SUBPIXEL_VARIANTS_Y as f32,
         );
@@ -5476,6 +5484,7 @@ impl Window {
             is_emoji: false,
             subpixel_rendering,
             dilation,
+            raster_mode,
         };
 
         let raster_bounds = self.text_system().raster_bounds(&params)?;
@@ -5568,6 +5577,8 @@ impl Window {
             is_emoji: true,
             subpixel_rendering: false,
             dilation: 0,
+            // Color glyphs are not grid-fitted in any mode.
+            raster_mode: TextRasterMode::Default,
         };
 
         let raster_bounds = self.text_system().raster_bounds(&params)?;

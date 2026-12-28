@@ -568,6 +568,138 @@ settings.font_default:
   fr: Par défaut (Pretendard JP)
   ko: 기본값 (Pretendard JP)
   th: ค่าเริ่มต้น (Pretendard JP)
+settings.text_clarity:
+  en: Text clarity
+  zh-TW: 文字清晰度
+  zh-CN: 文字清晰度
+  de: Textschärfe
+  es: Nitidez del texto
+  pt-BR: Nitidez do texto
+  ja: 文字の鮮明さ
+  ru: Чёткость текста
+  fr: Netteté du texte
+  ko: 글자 선명도
+  th: ความคมชัดของตัวอักษร
+settings.text_clarity_desc:
+  en: How every letter in Tetra is drawn, menus included
+  zh-TW: Tetra 中每個文字的繪製方式，包括功能表
+  zh-CN: Tetra 中每个文字的绘制方式，包括菜单
+  de: Wie jeder Buchstabe in Tetra gezeichnet wird, Menüs eingeschlossen
+  es: Cómo se dibuja cada letra en Tetra, incluidos los menús
+  pt-BR: Como cada letra do Tetra é desenhada, incluindo os menus
+  ja: メニューを含め、Tetra のすべての文字の描画方法
+  ru: Как рисуется каждая буква в Tetra, включая меню
+  fr: Comment chaque lettre de Tetra est dessinée, menus compris
+  ko: 메뉴를 포함해 Tetra의 모든 글자를 그리는 방식
+  th: วิธีวาดตัวอักษรทุกตัวใน Tetra รวมถึงเมนู
+settings.text_clarity_preview:
+  en: The quick brown fox jumps over the lazy dog 1234567890
+  zh-TW: 敏捷的棕色狐狸跳過懶狗 1234567890
+  zh-CN: 敏捷的棕色狐狸跳过懒狗 1234567890
+  de: Franz jagt im komplett verwahrlosten Taxi quer durch Bayern 1234567890
+  es: El veloz murciélago hindú comía feliz cardillo y kiwi 1234567890
+  pt-BR: Um pequeno jabuti xereta viu dez cegonhas felizes 1234567890
+  ja: いろはにほへと ちりぬるを わかよたれそ つねならむ 1234567890
+  ru: Съешь же ещё этих мягких французских булок, да выпей чаю 1234567890
+  fr: Portez ce vieux whisky au juge blond qui fume 1234567890
+  ko: 다람쥐 헌 쳇바퀴에 타고파 1234567890
+  th: เป็นมนุษย์สุดประเสริฐเลิศคุณค่า กว่าบรรดาฝูงสัตว์เดรัจฉาน 1234567890
+settings.text_rendering:
+  en: Text rendering
+  zh-TW: 文字呈現
+  zh-CN: 文字渲染
+  de: Textdarstellung
+  es: Representación del texto
+  pt-BR: Renderização de texto
+  ja: テキストの描画
+  ru: Отрисовка текста
+  fr: Rendu du texte
+  ko: 텍스트 렌더링
+  th: การแสดงผลตัวอักษร
+text_rendering.default:
+  en: Default
+  zh-TW: 預設
+  zh-CN: 默认
+  de: Standard
+  es: Predeterminada
+  pt-BR: Padrão
+  ja: 既定
+  ru: По умолчанию
+  fr: Par défaut
+  ko: 기본값
+  th: ค่าเริ่มต้น
+text_rendering.sharp:
+  en: Sharp
+  zh-TW: 銳利
+  zh-CN: 锐利
+  de: Scharf
+  es: Nítida
+  pt-BR: Nítida
+  ja: くっきり
+  ru: Чёткая
+  fr: Nette
+  ko: 선명하게
+  th: คมชัด
+text_rendering.explorer:
+  en: Like File Explorer
+  zh-TW: 與檔案總管相同
+  zh-CN: 与文件资源管理器相同
+  de: Wie der Datei-Explorer
+  es: Como el Explorador de archivos
+  pt-BR: Como o Explorador de Arquivos
+  ja: エクスプローラーと同じ
+  ru: Как в Проводнике
+  fr: Comme l'Explorateur de fichiers
+  ko: 파일 탐색기 방식
+  th: เหมือน File Explorer
+settings.text_weight:
+  en: Text weight
+  zh-TW: 文字粗細
+  zh-CN: 文字粗细
+  de: Textstärke
+  es: Grosor del texto
+  pt-BR: Peso do texto
+  ja: 文字の太さ
+  ru: Жирность текста
+  fr: Épaisseur du texte
+  ko: 글자 굵기
+  th: ความหนาของตัวอักษร
+text_weight.regular:
+  en: Regular (400)
+  zh-TW: 一般 (400)
+  zh-CN: 常规 (400)
+  de: Normal (400)
+  es: Normal (400)
+  pt-BR: Normal (400)
+  ja: 標準 (400)
+  ru: Обычный (400)
+  fr: Normal (400)
+  ko: 보통 (400)
+  th: ปกติ (400)
+text_weight.between:
+  en: Slightly bolder (450)
+  zh-TW: 稍粗 (450)
+  zh-CN: 稍粗 (450)
+  de: Etwas fetter (450)
+  es: Un poco más grueso (450)
+  pt-BR: Um pouco mais negrito (450)
+  ja: 少し太く (450)
+  ru: Чуть жирнее (450)
+  fr: Un peu plus épais (450)
+  ko: 조금 굵게 (450)
+  th: หนาขึ้นเล็กน้อย (450)
+text_weight.medium:
+  en: Medium (500)
+  zh-TW: 中等 (500)
+  zh-CN: 中等 (500)
+  de: Mittel (500)
+  es: Medio (500)
+  pt-BR: Médio (500)
+  ja: 中太 (500)
+  ru: Средний (500)
+  fr: Moyen (500)
+  ko: 굵게 (500)
+  th: ปานกลาง (500)
 settings.background:
   en: Background image
   zh-TW: 背景圖片
@@ -6132,6 +6264,30 @@ settings.words_ui_scale:
   fr: zoom, taille, échelle
   ko: 확대, 줌, 크기, 글자 크기
   th: ซูม, ขนาด, ขนาดตัวอักษร
+settings.words_text_clarity:
+  en: sharp, blurry, rendering, hinting, clear
+  zh-TW: 銳利, 模糊, 呈現, 清晰
+  zh-CN: 锐利, 模糊, 渲染, 清晰
+  de: scharf, unscharf, Darstellung, klar
+  es: nítido, borroso, representación, claro
+  pt-BR: nítido, borrado, renderização, claro
+  ja: くっきり, ぼやける, 描画, 鮮明
+  ru: чёткий, размытый, отрисовка, ясно
+  fr: net, flou, rendu, clair
+  ko: 선명, 흐림, 렌더링, 또렷
+  th: คมชัด, เบลอ, การแสดงผล, ชัด
+settings.words_text_weight:
+  en: bold, thickness, weight
+  zh-TW: 粗體, 粗細, 字重
+  zh-CN: 粗体, 粗细, 字重
+  de: fett, Stärke, Gewicht
+  es: negrita, grosor, peso
+  pt-BR: negrito, espessura, peso
+  ja: 太字, 太さ, ウェイト
+  ru: жирный, толщина, вес
+  fr: gras, épaisseur, poids
+  ko: 굵게, 두께, 웨이트
+  th: ตัวหนา, ความหนา, น้ำหนัก
 settings.words_layout:
   en: customize toolbar, title bar
   zh-TW: 工具列, 自訂, 標題列

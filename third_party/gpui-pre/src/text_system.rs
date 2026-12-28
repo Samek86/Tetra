@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Bounds, DevicePixels, Hsla, Pixels, PlatformTextSystem, Point, Result, SharedString, Size,
-    StrikethroughStyle, TextRenderingMode, UnderlineStyle, px,
+    StrikethroughStyle, TextRasterMode, TextRenderingMode, UnderlineStyle, px,
 };
 use anyhow::Context as _;
 use collections::{FxHashMap, FxHashSet};
@@ -33,7 +33,7 @@ use std::{
     ops::{Deref, DerefMut, Range},
     sync::{
         Arc,
-        atomic::{AtomicUsize, Ordering},
+        atomic::{AtomicU8, AtomicUsize, Ordering},
     },
 };
 
@@ -235,6 +235,8 @@ pub struct TextSystem {
     raster_bounds: RwLock<FxHashMap<RenderGlyphParams, Bounds<DevicePixels>>>,
     wrapper_pool: Mutex<FxHashMap<FontIdWithSize, Vec<CharWidthCache>>>,
     fallback_font_stack: SmallVec<[Font; 2]>,
+    /// The [`TextRasterMode`] glyphs are fitted with, as its discriminant.
+    raster_mode: AtomicU8,
     font_generation: Arc<AtomicUsize>,
     missing_glyph_reporter: Arc<MissingGlyphReporter>,
     missing_glyph_receiver: Mutex<Option<MissingGlyphReceiver>>,
@@ -271,6 +273,7 @@ impl TextSystem {
                 font("DejaVu Sans"),
                 font("Arial"), // macOS, Windows
             ],
+            raster_mode: AtomicU8::new(TextRasterMode::Default as u8),
             font_generation: Arc::default(),
             missing_glyph_reporter: Arc::new(MissingGlyphReporter {
                 generation: missing_glyph_generation.clone(),
@@ -328,6 +331,32 @@ impl TextSystem {
                 false
             }
         }
+    }
+
+    /// How glyphs are fitted to the pixel grid ([`TextRasterMode`]).
+    pub fn text_raster_mode(&self) -> TextRasterMode {
+        match self.raster_mode.load(Ordering::Relaxed) {
+            1 => TextRasterMode::GridFit,
+            2 => TextRasterMode::GdiClassic,
+            _ => TextRasterMode::Default,
+        }
+    }
+
+    /// Sets how glyphs are fitted to the pixel grid. Returns whether it
+    /// changed; cached raster bounds, character widths and line layouts are
+    /// invalidated then (glyph tiles are keyed by the mode, so the atlas
+    /// needs no clearing), and the windows should be refreshed to redraw.
+    pub fn set_text_raster_mode(&self, mode: TextRasterMode) -> bool {
+        if self.raster_mode.swap(mode as u8, Ordering::Relaxed) == mode as u8 {
+            return false;
+        }
+        self.platform_text_system.set_text_raster_mode(mode);
+        self.raster_bounds.write().clear();
+        // As in `set_locale`: handles out of the pool put their cache back
+        // under the same key, so the entries stay and only contents go.
+        self.wrapper_pool.lock().values_mut().for_each(Vec::clear);
+        self.font_generation.fetch_add(1, Ordering::Release);
+        true
     }
 
     /// Takes the receiver for missing-glyph reports.
@@ -1140,6 +1169,9 @@ pub struct RenderGlyphParams {
     pub is_emoji: bool,
     pub subpixel_rendering: bool,
     pub dilation: u8,
+    /// How the glyph is fitted to the pixel grid; part of the key so a mode
+    /// change never reuses a tile rasterized the other way.
+    pub raster_mode: TextRasterMode,
 }
 
 impl Eq for RenderGlyphParams {}
@@ -1154,6 +1186,7 @@ impl Hash for RenderGlyphParams {
         self.is_emoji.hash(state);
         self.subpixel_rendering.hash(state);
         self.dilation.hash(state);
+        self.raster_mode.hash(state);
     }
 }
 

@@ -554,6 +554,7 @@ mod tests {
             is_emoji: true,
             subpixel_rendering: false,
             dilation: 0,
+            raster_mode: gpui::TextRasterMode::Default,
         });
         assert_eq!(glyph_key.texture_kind(), AtlasTextureKind::Polychrome);
         let glyph_tile = atlas

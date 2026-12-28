@@ -47,6 +47,16 @@ pub(crate) fn apply_theme(window: &mut Window, cx: &mut App) {
     theme::set_white_paper(look.tint == crate::settings::Tint::White);
     crate::prefs::apply(&look, cx);
     theme::set_font(&look.font);
+    // Text clarity: the weight ordinary text is drawn and measured at, and
+    // how glyphs are fitted to the pixel grid. Both take effect on the next
+    // frame (the look counter moves, glyph tiles are keyed by the fitting).
+    theme::set_text_weight(look.text_weight.value());
+    if cx
+        .text_system()
+        .set_text_raster_mode(look.text_rendering.raster_mode())
+    {
+        window.refresh();
+    }
     theme::set_scale(look.ui_scale);
     theme::set_sidebar_base(look.sidebar_width);
     theme::set_tab_column_base(look.tab_column_width);

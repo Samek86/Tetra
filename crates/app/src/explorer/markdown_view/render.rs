@@ -301,7 +301,7 @@ fn render_embedded_toc(context: &PreviewContext<'_>, entries: &[TocEntry]) -> gp
                 .pl(px(indent))
                 .rounded(px(4.))
                 .font_family(context.theme.preview_font_family.clone())
-                .font_weight(theme::PREVIEW_BODY_WEIGHT)
+                .font_weight(theme::preview_body_weight())
                 .text_size(px(context.theme.preview_font_size * 0.9))
                 .text_color(rgb(context.theme.link))
                 .hover(|this| this.bg(rgb(context.theme.hover_bg)))
@@ -340,7 +340,7 @@ fn render_block_inner(
                 .child(inline_view(
                     spans,
                     ink,
-                    theme::PREVIEW_BODY_WEIGHT,
+                    theme::preview_body_weight(),
                     context.theme.preview_font_size,
                     theme::BODY_LINE_HEIGHT,
                     context,
@@ -502,7 +502,7 @@ fn render_list_item(
             .flex_none()
             .w(px(gutter))
             .font_family(context.theme.preview_font_family.clone())
-            .font_weight(theme::PREVIEW_BODY_WEIGHT)
+            .font_weight(theme::preview_body_weight())
             .text_size(px(context.theme.preview_font_size))
             .line_height(relative(theme::BODY_LINE_HEIGHT))
             .text_color(rgb(context.theme.marker))
@@ -594,7 +594,7 @@ fn list_row(
             } else {
                 context.theme.text
             },
-            theme::PREVIEW_BODY_WEIGHT,
+            theme::preview_body_weight(),
             context.theme.preview_font_size,
             theme::BODY_LINE_HEIGHT,
             context,
@@ -704,7 +704,7 @@ fn render_callout(
             callout.child(inline_view(
                 body,
                 context.theme.text,
-                theme::PREVIEW_BODY_WEIGHT,
+                theme::preview_body_weight(),
                 context.theme.preview_font_size,
                 theme::BODY_LINE_HEIGHT,
                 context,
@@ -729,7 +729,7 @@ fn render_code(
     if contains_box_drawing(text) {
         let face = preview_face(
             context.theme.code_font_family.clone(),
-            theme::PREVIEW_BODY_WEIGHT,
+            theme::preview_body_weight(),
             false,
         );
         let width = unwrapped_text_width(text, context.theme.code_font_size(), &face, window);
@@ -763,7 +763,7 @@ fn render_box_drawing(text: &str, context: &PreviewContext<'_>, window: &Window)
     let spans = highlight_spans(Some("box-drawing-diagram"), text, context.theme.is_dark);
     let face = preview_face(
         context.theme.code_font_family.clone(),
-        theme::PREVIEW_BODY_WEIGHT,
+        theme::preview_body_weight(),
         false,
     );
     let text_width = unwrapped_text_width(text, context.theme.code_font_size(), &face, window);
@@ -1000,7 +1000,7 @@ fn code_copy_icon(group: String, ink: u32) -> gpui::Svg {
 fn code_block_width(text: &str, context: &PreviewContext<'_>, window: &Window) -> f32 {
     let code_face = preview_face(
         context.theme.code_font_family.clone(),
-        theme::PREVIEW_BODY_WEIGHT,
+        theme::preview_body_weight(),
         false,
     );
     let text_width = text
@@ -1118,7 +1118,7 @@ fn line_width(text: &str, font_size: f32, face: &gpui::Font, window: &Window) ->
 }
 
 /// View face. `weight` is the run's base; callers pass bold for headings and
-/// semibold for table headers. Body text uses [`theme::PREVIEW_BODY_WEIGHT`].
+/// semibold for table headers. Body text uses [`theme::preview_body_weight()`].
 fn preview_face(family: impl Into<SharedString>, weight: FontWeight, italic: bool) -> gpui::Font {
     let mut face = font(family);
     face.weight = weight;
@@ -1281,7 +1281,7 @@ fn highlighted_code(
             if span.bold {
                 FontWeight::BOLD
             } else {
-                theme::PREVIEW_BODY_WEIGHT
+                theme::preview_body_weight()
             },
             span.italic,
         );
@@ -1534,7 +1534,7 @@ fn missing_image_alt(alt: &str, theme: &theme::Theme) -> gpui::Div {
         .border_1()
         .border_color(rgb(theme.border))
         .font_family(theme.preview_font_family.clone())
-        .font_weight(theme::PREVIEW_BODY_WEIGHT)
+        .font_weight(theme::preview_body_weight())
         .text_size(px(theme.preview_font_size))
         .line_height(relative(theme::BODY_LINE_HEIGHT))
         .text_color(rgb(theme.subtle_text))
@@ -1592,7 +1592,7 @@ fn cell_text_width(
     let base_weight = if header {
         FontWeight::SEMIBOLD
     } else {
-        theme::PREVIEW_BODY_WEIGHT
+        theme::preview_body_weight()
     };
     let body_size = context.theme.preview_font_size;
     let mut line = 0.0_f32;
@@ -1854,7 +1854,7 @@ fn table_cell(
         if header {
             FontWeight::SEMIBOLD
         } else {
-            theme::PREVIEW_BODY_WEIGHT
+            theme::preview_body_weight()
         },
         context.theme.preview_font_size,
         theme::BODY_LINE_HEIGHT,

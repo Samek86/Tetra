@@ -1751,6 +1751,10 @@ pub trait PlatformTextSystem: Send + Sync {
     fn set_locale(&self, _locale: Option<&str>) -> Result<bool> {
         Ok(false)
     }
+    /// Sets how glyphs are fitted to the pixel grid ([`TextRasterMode`]).
+    /// Platforms that don't support it ignore it; the text system still
+    /// records the mode so glyph cache keys tell the modes apart.
+    fn set_text_raster_mode(&self, _mode: TextRasterMode) {}
 }
 
 #[expect(missing_docs)]
@@ -3153,6 +3157,25 @@ pub enum WindowBackgroundAppearance {
     /// Arke: the Acrylic backdrop material (`DWMSBT_TRANSIENTWINDOW`), supported on Windows 11.
     /// It blurs whatever is behind the window, not only the wallpaper.
     AcrylicBackdrop,
+}
+
+/// How glyphs are fitted to the pixel grid when they are rasterized and measured
+/// (Arke: Settings › Appearance › Text clarity). Only the Windows text system
+/// acts on it; other platforms keep their default fitting.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub enum TextRasterMode {
+    /// The platform's default: on Windows, DirectWrite's recommended mode for
+    /// the font and size (natural fitting for the bundled font, so stems can
+    /// land between pixels and read soft at small sizes).
+    #[default]
+    Default,
+    /// Natural measuring, but glyphs are grid-fitted horizontally as well as
+    /// vertically: sharper stems at the same advances.
+    GridFit,
+    /// GDI-classic fitting, as File Explorer's text: glyphs are hinted to
+    /// whole pixels and advances are whole pixels too, so measuring and
+    /// drawing agree on the wider, integer spacing.
+    GdiClassic,
 }
 
 /// The text rendering mode to use for drawing glyphs.

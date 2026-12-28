@@ -27,7 +27,8 @@ use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::keynav::KeyStop as _;
 use crate::settings::{
-    Accent, DarkShade, Density, Material, Settings, SettingsStore, ThemeMode, Tint,
+    Accent, DarkShade, Density, Material, Settings, SettingsStore, TextRendering, TextWeight,
+    ThemeMode, Tint,
 };
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
@@ -195,6 +196,79 @@ pub(super) fn background(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyEl
 
 pub(super) fn font(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
     font_card(p.s, &p.panel.fonts, p.ui)
+}
+
+/// Text clarity: a preview sentence at the sizes the list uses, drawn as all
+/// text is, so the two choices under it (how glyphs are fitted, and the
+/// weight of ordinary text) show in it the moment they change.
+pub(super) fn text_clarity(_: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    let preview = div()
+        .flex()
+        .flex_col()
+        .gap(theme::s_4())
+        .child(
+            div()
+                .text_size(theme::fs_14())
+                .child(t!("settings.text_clarity_preview").into_owned()),
+        )
+        .child(
+            div()
+                .text_size(theme::fs_12())
+                .text_color(theme::text_muted())
+                .child(t!("settings.text_clarity_preview").into_owned()),
+        )
+        .into_any_element();
+    row_over(
+        Icon::Font,
+        t!("settings.text_clarity"),
+        Some(t!("settings.text_clarity_desc")),
+        None,
+        preview,
+    )
+}
+
+/// How text is fitted to the pixel grid.
+pub(super) fn text_rendering_options() -> [(TextRendering, Cow<'static, str>); 3] {
+    [
+        (TextRendering::Default, t!("text_rendering.default")),
+        (TextRendering::Sharp, t!("text_rendering.sharp")),
+        (TextRendering::Explorer, t!("text_rendering.explorer")),
+    ]
+}
+
+pub(super) fn text_rendering(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    sub_row(
+        t!("settings.text_rendering"),
+        choice(
+            "text-rendering",
+            &text_rendering_options(),
+            p.s.text_rendering,
+            |st, v| st.text_rendering = v,
+            p.ui,
+        ),
+    )
+}
+
+/// The weight of ordinary text.
+pub(super) fn text_weight_options() -> [(TextWeight, Cow<'static, str>); 3] {
+    [
+        (TextWeight::Regular, t!("text_weight.regular")),
+        (TextWeight::Between, t!("text_weight.between")),
+        (TextWeight::Medium, t!("text_weight.medium")),
+    ]
+}
+
+pub(super) fn text_weight(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    sub_row(
+        t!("settings.text_weight"),
+        choice(
+            "text-weight",
+            &text_weight_options(),
+            p.s.text_weight,
+            |st, v| st.text_weight = v,
+            p.ui,
+        ),
+    )
 }
 
 /// The interface's size; the list's density is a line under it (#230).
