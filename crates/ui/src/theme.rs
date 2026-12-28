@@ -117,10 +117,10 @@ pub(crate) fn ui_font_features() -> gpui::FontFeatures {
 }
 
 /// The weight of ordinary text (Settings › Appearance › Text clarity):
-/// 400, 450 or 500. Every root sets it through [`UiFont::ui_font`], so all
+/// 400, 450 (the standard) or 500. Every root sets it through [`UiFont::ui_font`], so all
 /// text that does not ask for a weight of its own — menus and popups
 /// included — follows it, and measuring through [`ui_font_at`] agrees.
-static TEXT_WEIGHT: AtomicU32 = AtomicU32::new(400);
+static TEXT_WEIGHT: AtomicU32 = AtomicU32::new(450);
 
 /// Sets the weight of ordinary text. Returns whether it changed.
 pub fn set_text_weight(weight: u32) -> bool {
@@ -2977,6 +2977,7 @@ mod tests {
         assert_eq!(ui_font_at(FW_STRONG).weight, FontWeight::SEMIBOLD);
         set_text_weight(400);
         assert_eq!(text_weight(), FontWeight::NORMAL);
+        set_text_weight(450);
     }
 
     /// The bundled Pretendard JP is the default under either of its names, so a

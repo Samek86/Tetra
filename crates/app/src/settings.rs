@@ -477,24 +477,31 @@ impl TextRendering {
 }
 
 /// The weight of ordinary text (Settings › Appearance › Text clarity).
-/// Headings and other semibold text keep their own weight.
+/// Headings and other semibold text keep their own weight. The standard is
+/// 450 — halfway to Medium, which a variable font draws exactly — because
+/// the bundled Pretendard JP has no hinting and 400 reads thin at small
+/// sizes. The stored names are the ones the choices first shipped with
+/// (`regular`/`between`/`medium`), so a file that already chose keeps it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
 pub(crate) enum TextWeight {
+    /// Slightly thinner than the standard.
+    #[serde(rename = "regular")]
+    Thinner,
     #[default]
-    Regular,
-    /// Halfway to Medium; a variable font draws it exactly.
-    Between,
-    Medium,
+    #[serde(rename = "between")]
+    Standard,
+    /// Slightly bolder than the standard.
+    #[serde(rename = "medium")]
+    Bolder,
 }
 
 impl TextWeight {
     /// The weight on the font's weight axis.
     pub(crate) fn value(self) -> u32 {
         match self {
-            Self::Regular => 400,
-            Self::Between => 450,
-            Self::Medium => 500,
+            Self::Thinner => 400,
+            Self::Standard => 450,
+            Self::Bolder => 500,
         }
     }
 }
@@ -3508,7 +3515,7 @@ fn parse_noting(bytes: &[u8], path: &Path) -> Option<(Settings, Vec<String>)> {
 /// Schema version of the settings file, written in it as `version`. A file without one is version
 /// 0: written by 0.11.0 or earlier, or by any version that doesn't know the key and so drops it.
 /// Raising it means adding the step to [`MIGRATIONS`].
-const SETTINGS_VERSION: u32 = 13;
+const SETTINGS_VERSION: u32 = 14;
 
 /// The migrations, in order: `MIGRATIONS[n]` brings a version-n file to version n + 1. Each gets
 /// the file's bytes (without a BOM) for keys that are no longer fields.
@@ -3526,6 +3533,7 @@ const MIGRATIONS: [fn(&mut Settings, &[u8]); SETTINGS_VERSION as usize] = [
     Settings::migrate_to_11,
     Settings::migrate_to_12,
     Settings::migrate_to_13,
+    Settings::migrate_to_14,
 ];
 
 /// Reads a settings file's contents (without a BOM): the fields, leniently, then the migrations
@@ -3958,6 +3966,18 @@ impl Settings {
         };
         (self.open_pdf, self.open_markdown, self.open_image) =
             crate::open_choices::migrated(&per_extension);
+    }
+
+    /// Version 13 to 14: the standard text weight is 450, once. Settings
+    /// files store every field explicitly, so a file written while 400 was
+    /// the standard would keep it forever without this step — the choice
+    /// only existed for one release candidate, and "Slightly thinner" stays
+    /// a choice in Settings for anyone who wants 400 back. A file already
+    /// at version 14 keeps whatever the user chose, and 500 is untouched.
+    fn migrate_to_14(&mut self, _bytes: &[u8]) {
+        if self.text_weight == TextWeight::Thinner {
+            self.text_weight = TextWeight::Standard;
+        }
     }
 
     /// What a double-click opens `path` with (`open_choices.rs`); the Windows default
@@ -6584,17 +6604,34 @@ mod tests {
             "Yu Gothic UI",
             "a font of the user's own stays"
         );
-        // Text clarity: absent is the default look, a choice is kept, and a
-        // value this version doesn't know falls back on its own.
+        // Text clarity: absent is the default look (the standard weight,
+        // 450), a choice is kept, and a value this version doesn't know
+        // falls back on its own.
         let plain = read(br#"{"version": 11}"#);
         assert_eq!(plain.text_rendering, TextRendering::Default);
-        assert_eq!(plain.text_weight, TextWeight::Regular);
+        assert_eq!(plain.text_weight, TextWeight::Standard);
+        assert_eq!(plain.text_weight.value(), 450);
         let sharp = read(br#"{"text_rendering": "explorer", "text_weight": "between"}"#);
         assert_eq!(sharp.text_rendering, TextRendering::Explorer);
         assert_eq!(sharp.text_weight.value(), 450);
         let odd = read(br#"{"text_rendering": "crisp", "text_weight": "heavy"}"#);
         assert_eq!(odd.text_rendering, TextRendering::Default);
-        assert_eq!(odd.text_weight, TextWeight::Regular);
+        assert_eq!(odd.text_weight, TextWeight::Standard);
+        // 450 became the standard at version 14: a version 13 file still on
+        // the old standard (400, stored as "regular") moves to it once,
+        // 500 is left alone, and choosing 400 again at version 14 sticks.
+        assert_eq!(
+            read(br#"{"version": 13, "text_weight": "regular"}"#).text_weight,
+            TextWeight::Standard
+        );
+        assert_eq!(
+            read(br#"{"version": 13, "text_weight": "medium"}"#).text_weight,
+            TextWeight::Bolder
+        );
+        assert_eq!(
+            read(br#"{"version": 14, "text_weight": "regular"}"#).text_weight,
+            TextWeight::Thinner
+        );
         assert!(!read(br#"{"version": 8, "full_dates": false}"#).full_dates);
         assert_eq!(
             read(br#"{"version": 8, "new_tab": "go_to_folder"}"#).new_tab,

@@ -252,9 +252,9 @@ pub(super) fn text_rendering(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> An
 /// The weight of ordinary text.
 pub(super) fn text_weight_options() -> [(TextWeight, Cow<'static, str>); 3] {
     [
-        (TextWeight::Regular, t!("text_weight.regular")),
-        (TextWeight::Between, t!("text_weight.between")),
-        (TextWeight::Medium, t!("text_weight.medium")),
+        (TextWeight::Thinner, t!("text_weight.thinner")),
+        (TextWeight::Standard, t!("text_weight.standard")),
+        (TextWeight::Bolder, t!("text_weight.bolder")),
     ]
 }
 
