@@ -3,6 +3,7 @@
 //! Local disks only; the caller decides.
 
 use std::io::Cursor;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use fast_image_resize::images::{Image as FirImage, ImageRef};
@@ -64,6 +65,69 @@ pub enum DecodeError {
         /// Size of the decoded pixels.
         bytes: u64,
     },
+    /// The caller cancelled the decode (the picture is no longer wanted).
+    #[error("the decode was cancelled")]
+    Cancelled,
+}
+
+/// Whether `cancel` asks to stop, as a [`DecodeError`] to return.
+fn cancelled(cancel: Option<&AtomicBool>) -> Result<(), DecodeError> {
+    if cancel.is_some_and(|cancel| cancel.load(Ordering::Relaxed)) {
+        Err(DecodeError::Cancelled)
+    } else {
+        Ok(())
+    }
+}
+
+/// How many bytes of decoded pictures a viewer may keep: a sixteenth of the machine's
+/// memory, between 128 MiB and 600 MiB (the budget dedicated viewers use), so going back
+/// and forth does not decode the same pictures again on a machine that can hold them.
+#[must_use]
+pub fn picture_cache_budget() -> usize {
+    budget_for(total_memory())
+}
+
+/// [`picture_cache_budget`] for a machine of `total` bytes (0 where it can't be read).
+fn budget_for(total: u64) -> usize {
+    const MIN: u64 = 128 * 1024 * 1024;
+    const MAX: u64 = 600 * 1024 * 1024;
+    if total == 0 {
+        return 256 * 1024 * 1024;
+    }
+    usize::try_from((total / 16).clamp(MIN, MAX)).unwrap_or(usize::MAX)
+}
+
+/// The machine's physical memory in bytes, 0 where it can't be read.
+fn total_memory() -> u64 {
+    #[cfg(windows)]
+    {
+        use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+        let mut status = MEMORYSTATUSEX {
+            dwLength: u32::try_from(size_of::<MEMORYSTATUSEX>()).unwrap_or(0),
+            ..MEMORYSTATUSEX::default()
+        };
+        // SAFETY: dwLength is set and the struct outlives the call.
+        if unsafe { GlobalMemoryStatusEx(&raw mut status) }.is_ok() {
+            return status.ullTotalPhys;
+        }
+    }
+    #[cfg(target_os = "linux")]
+    {
+        if let Ok(meminfo) = std::fs::read_to_string("/proc/meminfo") {
+            for line in meminfo.lines() {
+                if let Some(rest) = line.strip_prefix("MemTotal:") {
+                    if let Some(kib) = rest
+                        .split_whitespace()
+                        .next()
+                        .and_then(|n| n.parse::<u64>().ok())
+                    {
+                        return kib * 1024;
+                    }
+                }
+            }
+        }
+    }
+    0
 }
 
 /// Decoded, downscaled image ready for display.
@@ -346,6 +410,16 @@ pub fn decode_thumbnail(bytes: &[u8], max_side: u32) -> Result<Thumbnail, Decode
 /// formats, fewer than two frames, more than 300 frames, a canvas whose one decoded frame
 /// passes 128 MiB, more than 128 MiB of fitted frame pixels together, or a decoding error.
 pub fn decode_animation(bytes: &[u8], max_side: u32) -> Option<AnimatedPhoto> {
+    decode_animation_cancellable(bytes, max_side, None)
+}
+
+/// [`decode_animation`], stopping between frames once `cancel` is set (the picture was
+/// navigated away from): `None`, as for a picture that is not an animation.
+pub fn decode_animation_cancellable(
+    bytes: &[u8],
+    max_side: u32,
+    cancel: Option<&AtomicBool>,
+) -> Option<AnimatedPhoto> {
     let format = image::guess_format(bytes).ok()?;
     if !matches!(format, ImageFormat::Gif | ImageFormat::WebP) {
         return None;
@@ -378,6 +452,9 @@ pub fn decode_animation(bytes: &[u8], max_side: u32) -> Option<AnimatedPhoto> {
     let mut frames = Vec::new();
     let mut total_bytes: u64 = 0;
     for frame in decoded {
+        if cancelled(cancel).is_err() {
+            return None;
+        }
         if frames.len() >= MAX_ANIMATION_FRAMES {
             return None;
         }
@@ -475,13 +552,27 @@ pub fn decode_photo_with(
     max_side: u32,
     fallback: Option<u16>,
 ) -> Result<Photo, DecodeError> {
-    decode_sized(bytes, &|_, _| max_side, fallback)
+    decode_sized(bytes, &|_, _| max_side, fallback, None, false)
+}
+
+/// [`decode_photo`] for a viewer's display proxy, where speed matters more than the last
+/// pixels: a JPEG is DCT-decoded at the smallest reduction that still reaches three
+/// quarters of `max_side` (a 4000 px photo for a 2048 px proxy comes out 2000 px wide
+/// instead of being decoded whole and shrunk to 2048), the shrink that remains is
+/// bilinear, and the decode stops between stages once `cancel` is set.
+pub fn decode_photo_proxy(
+    bytes: &[u8],
+    max_side: u32,
+    cancel: Option<&AtomicBool>,
+) -> Result<Photo, DecodeError> {
+    decode_sized(bytes, &|_, _| max_side, None, cancel, true)
 }
 
 /// A picture that is to cover `area` (width and height in pixels), cut off where it is longer:
 /// upright, the first frame of an animation, and no larger than that takes. Never enlarged.
 pub fn decode_cover(bytes: &[u8], area: (u32, u32)) -> Result<Thumbnail, DecodeError> {
-    decode_sized(bytes, &|w, h| cover_side((w, h), area), None).map(|photo| photo.image)
+    decode_sized(bytes, &|w, h| cover_side((w, h), area), None, None, false)
+        .map(|photo| photo.image)
 }
 
 /// The longest side of a picture of `size` made just large enough to cover `area`.
@@ -502,7 +593,10 @@ fn decode_sized(
     bytes: &[u8],
     side: &dyn Fn(u32, u32) -> u32,
     fallback: Option<u16>,
+    cancel: Option<&AtomicBool>,
+    proxy: bool,
 ) -> Result<Photo, DecodeError> {
+    cancelled(cancel)?;
     let patched = cur_as_ico(bytes);
     let bytes: &[u8] = &patched;
     let mut reader = ImageReader::new(Cursor::new(bytes))
@@ -536,12 +630,18 @@ fn decode_sized(
         (raw_width, raw_height)
     };
     let max_side = side(width, height);
+    // A proxy accepts a DCT reduction reaching three quarters of the side asked for:
+    // asking for the whole side when the photo is just over twice it (4000 px for a
+    // 2048 px proxy) refuses the half-size decode (2000 px) and decodes every pixel.
+    let jpeg_floor = if proxy { max_side * 3 / 4 } else { max_side };
     let scaled = (format == Some(ImageFormat::Jpeg)
-        && (raw_width > max_side || raw_height > max_side))
-        .then(|| jpeg_scaled(bytes, raw_width, raw_height, max_side))
+        && (raw_width > jpeg_floor || raw_height > jpeg_floor))
+        .then(|| jpeg_scaled(bytes, raw_width, raw_height, jpeg_floor, cancel))
+        .transpose()?
         .flatten();
+    cancelled(cancel)?;
     let mut small = if let Some(image) = scaled {
-        fit(image, max_side)
+        fit_with(image, max_side, proxy)
     } else {
         let bytes = decoder.total_bytes();
         if bytes > MAX_DECODE_ALLOC {
@@ -553,9 +653,11 @@ fn decode_sized(
         let _probe = big.then(probe::enter);
         let image =
             DynamicImage::from_decoder(decoder).map_err(|source| DecodeError::Pixels { source })?;
+        cancelled(cancel)?;
         // Shrunk before the turn ends, so only one full-size image is held at a time.
-        fit(image, max_side)
+        fit_with(image, max_side, proxy)
     };
+    cancelled(cancel)?;
     if let Some(orientation) = orientation {
         small.apply_orientation(orientation);
     }
@@ -924,11 +1026,17 @@ fn embedded_thumbnail(embedded: &crate::design::Embedded, max_side: u32) -> Opti
 
 /// `image` shrunk to fit in `max_side` × `max_side`; never enlarged.
 fn fit(image: DynamicImage, max_side: u32) -> DynamicImage {
+    fit_with(image, max_side, false)
+}
+
+/// [`fit`]; a display proxy (`proxy`) shrinks bilinearly, as dedicated viewers do, where
+/// a thumbnail keeps Lanczos for its small size.
+fn fit_with(image: DynamicImage, max_side: u32, proxy: bool) -> DynamicImage {
     if image.width() <= max_side && image.height() <= max_side {
         return image;
     }
     let (width, height) = fit_size(image.width(), image.height(), max_side);
-    if let Some(small) = fast_resize(&image, width, height) {
+    if let Some(small) = fast_resize(&image, width, height, proxy) {
         return small;
     }
     // Fall back to image's faster integer downscaler when fast_image_resize cannot handle the
@@ -948,7 +1056,7 @@ fn fit_size(width: u32, height: u32, max_side: u32) -> (u32, u32) {
 /// `image` resized to `width`×`height` with fast_image_resize's SIMD convolution. Alpha is
 /// weighted while resizing; `None` when the pixel layout has no matching 8-bit fast_image_resize
 /// type or the resize reports an error.
-fn fast_resize(image: &DynamicImage, width: u32, height: u32) -> Option<DynamicImage> {
+fn fast_resize(image: &DynamicImage, width: u32, height: u32, proxy: bool) -> Option<DynamicImage> {
     let (w, h) = (image.width(), image.height());
     let (raw, pixel_type): (&[u8], PixelType) = match image {
         DynamicImage::ImageLuma8(src) => (src.as_raw(), PixelType::U8),
@@ -957,7 +1065,7 @@ fn fast_resize(image: &DynamicImage, width: u32, height: u32) -> Option<DynamicI
         DynamicImage::ImageRgba8(src) => (src.as_raw(), PixelType::U8x4),
         _ => return None,
     };
-    let small = fast_resize_8(raw, (w, h), (width, height), pixel_type)?;
+    let small = fast_resize_8(raw, (w, h), (width, height), pixel_type, proxy)?;
     match image {
         DynamicImage::ImageLuma8(_) => {
             image::GrayImage::from_raw(width, height, small).map(DynamicImage::ImageLuma8)
@@ -981,11 +1089,17 @@ fn fast_resize_8(
     (width, height): (u32, u32),
     (dst_width, dst_height): (u32, u32),
     pixel_type: PixelType,
+    proxy: bool,
 ) -> Option<Vec<u8>> {
     let src = ImageRef::new(width, height, src, pixel_type).ok()?;
     let mut dst = FirImage::new(dst_width, dst_height, pixel_type);
+    let filter = if proxy {
+        FilterType::Bilinear
+    } else {
+        FilterType::Lanczos3
+    };
     let options = ResizeOptions::new()
-        .resize_alg(ResizeAlg::Convolution(FilterType::Lanczos3))
+        .resize_alg(ResizeAlg::Convolution(filter))
         .use_alpha(true);
     Resizer::new().resize(&src, &mut dst, &options).ok()?;
     Some(dst.into_vec())
@@ -1006,26 +1120,42 @@ const fn turns_sideways(orientation: Orientation) -> bool {
 /// full-size pixels never exist), the smallest of those that still covers the thumbnail fitting
 /// `max_side`. `None` when no reduction covers it, or that decoder can't (CMYK, 12-bit, or a
 /// file it rejects); the full-size decoder does it then.
-fn jpeg_scaled(bytes: &[u8], width: u32, height: u32, max_side: u32) -> Option<DynamicImage> {
+fn jpeg_scaled(
+    bytes: &[u8],
+    width: u32,
+    height: u32,
+    max_side: u32,
+    cancel: Option<&AtomicBool>,
+) -> Result<Option<DynamicImage>, DecodeError> {
     let fit = f64::from(max_side) / f64::from(width.max(height));
     let want = |side: u32| ((f64::from(side) * fit).ceil() as u16).max(1);
     let mut decoder = jpeg_decoder::Decoder::new(bytes);
     decoder.set_max_decoding_buffer_size(MAX_DECODE_ALLOC as usize);
-    decoder.read_info().ok()?;
-    let (w, h) = decoder.scale(want(width), want(height)).ok()?;
+    let Ok(()) = decoder.read_info() else {
+        return Ok(None);
+    };
+    let Ok((w, h)) = decoder.scale(want(width), want(height)) else {
+        return Ok(None);
+    };
     // Not reduced at all: the usual decoder is faster for that.
     if u32::from(w) >= width {
-        return None;
+        return Ok(None);
     }
     // The smallest reduction is an eighth each way, so an enormous JPEG still decodes to an
     // enormous buffer here before `fit` shrinks it. Past the animation budget it is refused
     // and the usual path judges it by its full decoded size instead.
     if !canvas_within(u32::from(w), u32::from(h), MAX_ANIMATION_BYTES) {
-        return None;
+        return Ok(None);
     }
-    let pixels = decoder.decode().ok()?;
+    cancelled(cancel)?;
+    let Ok(pixels) = decoder.decode() else {
+        return Ok(None);
+    };
     let (w, h) = (u32::from(w), u32::from(h));
-    match decoder.info()?.pixel_format {
+    let Some(info) = decoder.info() else {
+        return Ok(None);
+    };
+    Ok(match info.pixel_format {
         jpeg_decoder::PixelFormat::RGB24 => {
             image::RgbImage::from_raw(w, h, pixels).map(DynamicImage::ImageRgb8)
         }
@@ -1033,7 +1163,7 @@ fn jpeg_scaled(bytes: &[u8], width: u32, height: u32, max_side: u32) -> Option<D
             image::GrayImage::from_raw(w, h, pixels).map(DynamicImage::ImageLuma8)
         }
         _ => None,
-    }
+    })
 }
 
 /// Full-size decodes at least this large (decoded bytes, about 8 megapixels of RGB) take turns.
@@ -1290,8 +1420,37 @@ mod tests {
     fn large_jpegs_decode_at_a_reduced_size() {
         let _turn = BIG.lock();
         let bytes = jpeg_bytes(4000, 3000, Some(6));
-        let image = jpeg_scaled(&bytes, 4000, 3000, 512).expect("a reduced decode");
+        let image = jpeg_scaled(&bytes, 4000, 3000, 512, None)
+            .expect("not cancelled")
+            .expect("a reduced decode");
         assert_eq!((image.width(), image.height()), (1000, 750));
+    }
+
+    /// A proxy decode of a photo just over twice the proxy side takes the half-size DCT
+    /// decode (2000 px for a 2048 px proxy) instead of decoding every pixel, and a
+    /// cancelled decode stops before it starts.
+    #[test]
+    fn a_proxy_decode_takes_the_half_size_dct() {
+        let bytes = jpeg_bytes(4000, 3000, None);
+        let photo = decode_photo_proxy(&bytes, 2048, None).expect("a proxy");
+        assert_eq!((photo.image.width, photo.image.height), (2000, 1500));
+        assert_eq!((photo.width, photo.height), (4000, 3000));
+        // The exact decode still reaches the side asked for.
+        let exact = decode_photo(&bytes, 2048).expect("an exact decode");
+        assert_eq!((exact.image.width, exact.image.height), (2048, 1536));
+        let cancel = AtomicBool::new(true);
+        assert!(matches!(
+            decode_photo_proxy(&bytes, 2048, Some(&cancel)),
+            Err(DecodeError::Cancelled)
+        ));
+    }
+
+    #[test]
+    fn the_picture_cache_budget_follows_memory() {
+        assert_eq!(budget_for(0), 256 * 1024 * 1024);
+        assert_eq!(budget_for(2 * 1024 * 1024 * 1024), 128 * 1024 * 1024);
+        assert_eq!(budget_for(8 * 1024 * 1024 * 1024), 512 * 1024 * 1024);
+        assert_eq!(budget_for(64 * 1024 * 1024 * 1024), 600 * 1024 * 1024);
     }
 
     /// The pixels turn too: the top-left of the upright thumbnail is the original's bottom-left.
