@@ -276,6 +276,7 @@ enum Done {
     Siblings(Vec<Sibling>),
     /// A JPEG's EXIF preview, to stand in until the picture itself arrives.
     Preview {
+        generation: u64,
         path: PathBuf,
         thumb: Thumbnail,
     },
@@ -283,7 +284,7 @@ enum Done {
         generation: u64,
         path: PathBuf,
         loaded: Option<Arc<Loaded>>,
-        full: bool,
+        kind: JobKind,
         cancelled: bool,
     },
     Prefetched {
@@ -306,6 +307,9 @@ enum Done {
 enum JobKind {
     Current,
     Prefetch,
+    /// The window grew past the proxy: decode again at the stage's size. Not the
+    /// zoomed full decode, and never blocks it.
+    Upgrade,
     Full,
 }
 
@@ -363,10 +367,22 @@ impl Cache {
     /// The picture to evict: farthest from `current` in the folder's order, the oldest
     /// of those first. `None` when only the current picture is left.
     fn victim(&self, current: &Path, siblings: &[Sibling]) -> Option<PathBuf> {
-        let at = |path: &Path| siblings.iter().position(|sibling| sibling.path == path);
-        let here = at(current);
-        let distance = |path: &Path| match (here, at(path)) {
-            (Some(here), Some(there)) => here.abs_diff(there),
+        // One pass over the folder for the cached pictures' places (a position search
+        // per cached picture is quadratic in a huge folder), and the distance wraps:
+        // stepping past the end lands on the first picture, so it is a neighbour.
+        let mut places: HashMap<&Path, usize> = HashMap::new();
+        for (at, sibling) in siblings.iter().enumerate() {
+            if sibling.path == current || self.map.contains_key(&sibling.path) {
+                places.insert(&sibling.path, at);
+            }
+        }
+        let here = places.get(current).copied();
+        let len = siblings.len();
+        let distance = |path: &Path| match (here, places.get(path)) {
+            (Some(here), Some(&there)) => {
+                let straight = here.abs_diff(there);
+                straight.min(len.saturating_sub(straight))
+            }
             _ => usize::MAX,
         };
         // Strictly greater keeps the first (oldest) of equally far pictures.
@@ -650,6 +666,10 @@ impl ImageViewerWindow {
         // full decode must not block decoding this picture at full side again.
         self.full_loading = false;
         self.full_for = None;
+        // Queued work was for the last picture's neighbourhood; it is rebuilt for
+        // this one when the picture shows (or fails), never run stale.
+        self.pending_prefetch.clear();
+        self.pending_thumbs.clear();
         self.cancel_far_jobs();
         if let Some(loaded) = self.cache.get(&path) {
             // A cached frame past the proxy side is the full decode already.
@@ -659,12 +679,18 @@ impl ImageViewerWindow {
             self.loading = false;
             self.set_current(loaded, cx);
             self.prefetch(cx);
+            self.maybe_upgrade(cx);
+            self.maybe_full(cx);
             return;
         }
         self.loading = true;
         // Already decoding ahead: wait for that job (its completion shows the picture)
-        // instead of decoding the same file twice.
-        if self.in_flight.contains_key(&path) {
+        // instead of decoding the same file twice. A prefetch sends no EXIF preview
+        // ahead, so ask for one now, as a current decode would.
+        if let Some((_, kind)) = self.in_flight.get(&path) {
+            if *kind == JobKind::Prefetch {
+                self.spawn_preview(path, cx);
+            }
             return;
         }
         // Queued to prefetch: it jumps the queue and starts now.
@@ -696,6 +722,28 @@ impl ImageViewerWindow {
         }
     }
 
+    /// A JPEG's EXIF preview alone, for a picture whose prefetch decode is being
+    /// waited on: the stand-in a current decode would have sent ahead.
+    fn spawn_preview(&self, path: PathBuf, cx: &mut Context<Self>) {
+        let generation = self.generation;
+        let fs = Arc::clone(&self.services.fs);
+        let tx = self.tx.clone();
+        let _ = cx;
+        spawn_thread("image-viewer-preview", move || {
+            if let Ok(entry) = fs.stat(&path) {
+                send_exif_preview(
+                    fs.as_ref(),
+                    &path,
+                    &entry.extension().to_owned(),
+                    entry.size,
+                    &tx,
+                    generation,
+                    None,
+                );
+            }
+        });
+    }
+
     /// Starts one decode job for `path` at `side`, registered so it can be cancelled and
     /// never duplicated. The current picture's job also sends its EXIF preview ahead.
     fn spawn_decode(&mut self, path: PathBuf, side: u32, kind: JobKind, cx: &mut Context<Self>) {
@@ -719,7 +767,10 @@ impl ImageViewerWindow {
         let svg = cx.svg_renderer();
         let tx = self.tx.clone();
         spawn_thread("image-viewer-load", move || {
-            let preview = (kind == JobKind::Current).then(|| tx.clone());
+            let preview = (kind == JobKind::Current).then(|| (tx.clone(), generation));
+            // The proxy floor is for the stage-sized decode; a thumbnail and the
+            // zoomed full decode are exact, or they come out smaller than asked.
+            let exact = kind == JobKind::Full;
             let (loaded, cancelled) = decode(
                 fs.as_ref(),
                 shell.as_ref(),
@@ -728,6 +779,7 @@ impl ImageViewerWindow {
                 side,
                 &token,
                 preview,
+                exact,
             );
             let done = match kind {
                 JobKind::Prefetch => Done::Prefetched {
@@ -736,11 +788,11 @@ impl ImageViewerWindow {
                     loaded,
                     cancelled,
                 },
-                JobKind::Current | JobKind::Full => Done::Loaded {
+                JobKind::Current | JobKind::Upgrade | JobKind::Full => Done::Loaded {
                     generation,
                     path,
                     loaded,
-                    full: kind == JobKind::Full,
+                    kind,
                     cancelled,
                 },
             };
@@ -758,22 +810,26 @@ impl ImageViewerWindow {
             steps.push(radius);
             steps.push(-radius);
         }
+        let mut seen: HashSet<PathBuf> = HashSet::new();
         self.pending_prefetch = steps
             .into_iter()
             .filter_map(|step| self.sibling_at(step))
             .filter(|sibling| {
                 sibling.background
+                    && seen.insert(sibling.path.clone())
                     && !self.cache.map.contains_key(&sibling.path)
                     && !self.in_flight.contains_key(&sibling.path)
                     && !self.failed.contains(&sibling.fail_key(false))
             })
             .collect();
+        let mut seen: HashSet<PathBuf> = HashSet::new();
         self.pending_thumbs = (-12isize..=12)
             .filter_map(|step| self.sibling_at(step).map(|sibling| (step, sibling)))
             .filter(|(step, sibling)| {
                 // The current picture itself was opened explicitly, placeholder or not:
                 // its strip thumbnail may be read. Neighbours may not.
                 (*step == 0 || sibling.background)
+                    && seen.insert(sibling.path.clone())
                     && !self.thumbs.contains(&sibling.path)
                     && !self.thumb_in_flight.contains_key(&sibling.path)
                     && !self.failed.contains(&sibling.fail_key(true))
@@ -793,8 +849,12 @@ impl ImageViewerWindow {
             let Some(sibling) = self.pending_prefetch.pop_front() else {
                 break;
             };
-            if self.cache.map.contains_key(&sibling.path)
+            // Re-checked as it starts, not only as it queued: a placeholder that has
+            // become a neighbour, or a failure since recorded, is not read unasked.
+            if !sibling.background
+                || self.cache.map.contains_key(&sibling.path)
                 || self.in_flight.contains_key(&sibling.path)
+                || self.failed.contains(&sibling.fail_key(false))
             {
                 continue;
             }
@@ -804,8 +864,10 @@ impl ImageViewerWindow {
             let Some(sibling) = self.pending_thumbs.pop_front() else {
                 break;
             };
-            if self.thumbs.contains(&sibling.path)
+            if (sibling.path != self.path() && !sibling.background)
+                || self.thumbs.contains(&sibling.path)
                 || self.thumb_in_flight.contains_key(&sibling.path)
+                || self.failed.contains(&sibling.fail_key(true))
             {
                 continue;
             }
@@ -835,6 +897,7 @@ impl ImageViewerWindow {
                     THUMB_SIDE,
                     &token,
                     None,
+                    true,
                 );
                 let image = loaded.and_then(|loaded| {
                     loaded
@@ -854,7 +917,12 @@ impl ImageViewerWindow {
     }
 
     fn sibling_at(&self, step: isize) -> Option<Sibling> {
-        let at = isize::try_from(self.index).ok()? + step;
+        // Stepping wraps past either end, so the neighbours do too.
+        let len = isize::try_from(self.siblings.len()).ok()?;
+        if len == 0 {
+            return None;
+        }
+        let at = (isize::try_from(self.index).ok()? + step).rem_euclid(len);
         usize::try_from(at)
             .ok()
             .and_then(|at| self.siblings.get(at).cloned())
@@ -923,8 +991,20 @@ impl ImageViewerWindow {
         let siblings = self.siblings.clone();
         self.cache
             .insert(path.clone(), Arc::clone(&loaded), &path, &siblings);
+        // Zoomed while the EXIF preview stood in: the scale was in preview pixels.
+        // Carry the same visual magnification over to the picture's own pixels.
+        if let Some(preview) = &self.current
+            && preview.preview
+            && let Some(scale) = self.scale
+            && loaded.width > 0
+        {
+            let ratio = preview.width as f32 / loaded.width as f32;
+            self.scale = Some(scale * ratio);
+            self.pan = point(self.pan.x * ratio, self.pan.y * ratio);
+        }
         self.set_current(loaded, cx);
         self.prefetch(cx);
+        self.maybe_upgrade(cx);
         self.maybe_full(cx);
     }
 
@@ -938,7 +1018,8 @@ impl ImageViewerWindow {
             remember_failed(&mut self.failed, sibling.fail_key(false));
             remember_failed(&mut self.failed, sibling.fail_key(true));
         }
-        self.pump(cx);
+        // The neighbours of the failed picture still decode ahead.
+        self.prefetch(cx);
     }
 
     /// A current or full decode finished.
@@ -947,7 +1028,7 @@ impl ImageViewerWindow {
         generation: u64,
         path: PathBuf,
         loaded: Option<Arc<Loaded>>,
-        full: bool,
+        kind: JobKind,
         cancelled: bool,
         cx: &mut Context<Self>,
     ) {
@@ -958,15 +1039,36 @@ impl ImageViewerWindow {
         if (generation != self.generation && !waited_on) || path != self.path() {
             // Navigated away from: a finished decode still earns its cache place
             // (going back is then instant); a cancelled one is simply dropped.
+            let mut show = None;
             if let Some(loaded) = loaded {
+                // Back on this picture already, with a smaller frame showing: the
+                // bigger decode that just landed is what the screen is waiting for.
+                if path == self.path()
+                    && !self.loading
+                    && self
+                        .current
+                        .as_ref()
+                        .is_none_or(|current| loaded.frame_side() > current.frame_side())
+                {
+                    show = Some(Arc::clone(&loaded));
+                }
                 let current = self.path();
                 let siblings = self.siblings.clone();
-                self.cache.insert(path, loaded, &current, &siblings);
+                self.cache.insert(path.clone(), loaded, &current, &siblings);
             }
-            if full && generation == self.full_generation {
+            if kind != JobKind::Current && generation == self.full_generation {
                 self.full_loading = false;
             }
+            if let Some(loaded) = show {
+                if kind == JobKind::Full {
+                    self.full_for = Some(path.clone());
+                }
+                self.set_current(loaded, cx);
+            }
             self.pump(cx);
+            // A decode that was blocking a full/upgrade request has finished.
+            self.maybe_upgrade(cx);
+            self.maybe_full(cx);
             cx.notify();
             return;
         }
@@ -975,7 +1077,7 @@ impl ImageViewerWindow {
         self.preview_for = None;
         match loaded {
             Some(loaded) => {
-                if full {
+                if kind == JobKind::Full {
                     self.full_for = Some(path.clone());
                 }
                 self.show_current(path, loaded, cx);
@@ -984,10 +1086,17 @@ impl ImageViewerWindow {
                 // Cancelled under it (a fast run away and back): start again.
                 self.load_current(cx);
             }
-            None if full || cancelled => {
+            // Waited on and failed, whatever the kind: nothing of this picture is on
+            // screen, so the previous picture must not stay under its name.
+            None if waited_on && !cancelled => self.fail_current(cx),
+            None if kind != JobKind::Current || cancelled => {
                 // The proxy (or preview) stays on screen; not retried on every zoom.
-                if full {
+                // An upgrade is not the full decode and never blocks it.
+                if kind == JobKind::Full {
                     self.full_for = Some(path);
+                }
+                if cancelled && kind == JobKind::Upgrade {
+                    self.upgrade_for = None;
                 }
                 self.pump(cx);
             }
@@ -1026,10 +1135,15 @@ impl ImageViewerWindow {
             let current = self.path();
             let siblings = self.siblings.clone();
             self.cache.insert(path, loaded, &current, &siblings);
-        } else if !cancelled {
+            self.pump(cx);
+        } else if cancelled {
+            // Cancelled far away, but the picture may be a neighbour again by now:
+            // rebuilding the queues puts it back if it is.
+            self.prefetch(cx);
+        } else {
             remember_failed(&mut self.failed, key);
+            self.pump(cx);
         }
-        self.pump(cx);
     }
 
     fn on_done(&mut self, done: Done, cx: &mut Context<Self>) {
@@ -1045,10 +1159,14 @@ impl ImageViewerWindow {
                     self.prefetch(cx);
                 }
             }
-            Done::Preview { path, thumb } => {
-                // Only while the picture itself is still on its way. The path is the
-                // check: a preview from an earlier visit to this same picture is as good.
-                if path == self.path() && self.loading {
+            Done::Preview {
+                generation,
+                path,
+                thumb,
+            } => {
+                // Only this visit's preview, while the picture itself is still on
+                // its way: an earlier visit's could be a since-replaced file's.
+                if generation == self.generation && path == self.path() && self.loading {
                     let bytes = thumb.rgba.len();
                     let (width, height) = (thumb.width, thumb.height);
                     self.preview_for = Some(path);
@@ -1071,9 +1189,9 @@ impl ImageViewerWindow {
                 generation,
                 path,
                 loaded,
-                full,
+                kind,
                 cancelled,
-            } => self.on_loaded(generation, path, loaded, full, cancelled, cx),
+            } => self.on_loaded(generation, path, loaded, kind, cancelled, cx),
             Done::Prefetched {
                 key,
                 path,
@@ -1097,9 +1215,13 @@ impl ImageViewerWindow {
                     if let Some(dropped) = self.thumbs.remove(&path) {
                         crate::media::drop_image_later(dropped, cx);
                     }
-                    if !cancelled {
-                        remember_failed(&mut self.failed, key);
+                    if cancelled {
+                        // A neighbour again by now: rebuilding the queues re-asks.
+                        self.prefetch(cx);
+                        cx.notify();
+                        return;
                     }
+                    remember_failed(&mut self.failed, key);
                 }
                 self.pump(cx);
             }
@@ -1284,10 +1406,13 @@ impl ImageViewerWindow {
             f32::from(stage.height),
             self.scale_factor,
         );
-        if needed <= self.proxy_side {
-            return;
-        }
-        self.proxy_side = needed;
+        self.proxy_side = self.proxy_side.max(needed);
+        // Judged by the frame on screen, not by whether the window just grew: a
+        // picture cached at a smaller window's proxy, or one whose upgrade was
+        // deferred behind another decode, is still owed the bigger frame. The
+        // completion paths call this again, so a deferred upgrade is not lost.
+        // A proxy decode may land at three quarters of the side asked for; that
+        // is near enough and is not asked again.
         let path = self.path();
         if self.loading
             || self.full_loading
@@ -1301,7 +1426,7 @@ impl ImageViewerWindow {
         };
         if loaded.preview
             || loaded.animated()
-            || loaded.frame_side() >= needed
+            || loaded.frame_side() >= needed * 3 / 4
             || loaded.width.max(loaded.height) <= loaded.frame_side()
         {
             return;
@@ -1309,7 +1434,7 @@ impl ImageViewerWindow {
         self.upgrade_for = Some((path.clone(), needed));
         self.full_loading = true;
         self.full_generation = self.generation;
-        self.spawn_decode(path, needed, JobKind::Full, cx);
+        self.spawn_decode(path, needed, JobKind::Upgrade, cx);
     }
 
     fn open_default_app(&mut self, cx: &mut Context<Self>) {
@@ -1423,7 +1548,9 @@ impl ImageViewerWindow {
             .child(
                 Button::new(
                     "image-viewer-zoom-fit",
-                    if self.scale.is_none() {
+                    if self.scale.is_none()
+                        || self.current.as_ref().is_some_and(|loaded| loaded.preview)
+                    {
                         t!("preview.zoom_fit").into_owned()
                     } else {
                         format!("{}%", (self.shown_scale() * 100.).round() as i32)
@@ -1910,7 +2037,8 @@ fn decode(
     path: &Path,
     side: u32,
     cancel: &AtomicBool,
-    preview: Option<flume::Sender<Done>>,
+    preview: Option<(flume::Sender<Done>, u64)>,
+    exact: bool,
 ) -> (Option<Arc<Loaded>>, bool) {
     let cancelled = || cancel.load(Ordering::Relaxed);
     if cancelled() {
@@ -1956,8 +2084,8 @@ fn decode(
     }
     // The EXIF preview first, from the head alone: it is on screen while the whole file
     // is read and decoded below.
-    if let Some(tx) = &preview {
-        send_exif_preview(fs, path, &ext, entry.size, tx);
+    if let Some((tx, generation)) = &preview {
+        send_exif_preview(fs, path, &ext, entry.size, tx, *generation, Some(cancel));
     }
     if cancelled() {
         return (None, true);
@@ -2000,7 +2128,12 @@ fn decode(
     if cancelled() {
         return (None, true);
     }
-    match arke_core::thumbs::decode_photo_proxy(&bytes, side, Some(cancel)) {
+    let decoded = if exact {
+        arke_core::thumbs::decode_photo_exact(&bytes, side, Some(cancel))
+    } else {
+        arke_core::thumbs::decode_photo_proxy(&bytes, side, Some(cancel))
+    };
+    match decoded {
         Ok(photo) => (Some(still(photo.image, photo.width, photo.height)), false),
         Err(arke_core::thumbs::DecodeError::Cancelled) => (None, true),
         Err(_) => (None, false),
@@ -2031,13 +2164,20 @@ fn send_exif_preview(
     ext: &str,
     size: u64,
     tx: &flume::Sender<Done>,
+    generation: u64,
+    cancel: Option<&AtomicBool>,
 ) {
+    // No preview for a file the whole read is bound to refuse, and none once
+    // cancelled: the head read alone can start a placeholder's download.
     if matches!(ext, "jpg" | "jpeg" | "jfif")
         && size > arke_core::thumbs::PICTURE_HEAD
+        && size <= arke_core::filetype::MAX_THUMBNAIL_SOURCE
+        && !cancel.is_some_and(|cancel| cancel.load(Ordering::Relaxed))
         && let Ok(head) = fs.read_head(path, arke_core::thumbs::PICTURE_HEAD)
         && let Some(thumb) = arke_core::thumbs::exif_preview_unscaled(&head)
     {
         let _ = tx.send(Done::Preview {
+            generation,
             path: path.to_path_buf(),
             thumb,
         });

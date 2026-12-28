@@ -450,10 +450,14 @@ pub fn decode_animation_cancellable(
     }
     let mut frames = Vec::new();
     let mut total_bytes: u64 = 0;
-    for frame in decoded {
+    let mut decoded = decoded;
+    loop {
         if cancelled(cancel).is_err() {
             return None;
         }
+        let Some(frame) = decoded.next() else {
+            break;
+        };
         if frames.len() >= MAX_ANIMATION_FRAMES {
             return None;
         }
@@ -567,6 +571,17 @@ pub fn decode_photo_proxy(
     decode_sized(bytes, &|_, _| max_side, None, cancel, true)
 }
 
+/// [`decode_photo`] exactly to `max_side` (Lanczos), stopping between stages once
+/// `cancel` is set: for a thumbnail and for the zoomed full decode, where the proxy's
+/// three-quarter floor would leave the picture smaller than asked for.
+pub fn decode_photo_exact(
+    bytes: &[u8],
+    max_side: u32,
+    cancel: Option<&AtomicBool>,
+) -> Result<Photo, DecodeError> {
+    decode_sized(bytes, &|_, _| max_side, None, cancel, false)
+}
+
 /// A picture that is to cover `area` (width and height in pixels), cut off where it is longer:
 /// upright, the first frame of an animation, and no larger than that takes. Never enlarged.
 pub fn decode_cover(bytes: &[u8], area: (u32, u32)) -> Result<Thumbnail, DecodeError> {
@@ -632,7 +647,11 @@ fn decode_sized(
     // A proxy accepts a DCT reduction reaching three quarters of the side asked for:
     // asking for the whole side when the photo is just over twice it (4000 px for a
     // 2048 px proxy) refuses the half-size decode (2000 px) and decodes every pixel.
-    let jpeg_floor = if proxy { max_side * 3 / 4 } else { max_side };
+    let jpeg_floor = if proxy {
+        (u64::from(max_side) * 3 / 4) as u32
+    } else {
+        max_side
+    };
     let scaled = (format == Some(ImageFormat::Jpeg)
         && (raw_width > jpeg_floor || raw_height > jpeg_floor))
         .then(|| jpeg_scaled(bytes, raw_width, raw_height, jpeg_floor, cancel))
@@ -680,6 +699,9 @@ pub const PICTURE_HEAD: u64 = 128 * 1024;
 
 /// JPEG segments walked through looking for the EXIF block.
 const MAX_SEGMENTS: usize = 32;
+
+/// The longest side an EXIF preview may claim and still be used (see `preview_of`).
+const MAX_PREVIEW_SIDE: u32 = 2048;
 
 /// A picture file's thumbnail within `max_side`, reading as little of the file as it can: its
 /// first [`PICTURE_HEAD`] bytes, which are all of a small file, and in a bigger JPEG hold the
@@ -777,7 +799,8 @@ pub fn exif_preview_unscaled(head: &[u8]) -> Option<Thumbnail> {
         let frame = frame_of(found.jpeg)?;
         frame.width.max(frame.height)
     };
-    exif_preview(head, side)
+    // Drawn bigger as a stand-in, so past this the extra pixels buy nothing.
+    exif_preview(head, side.min(1024))
 }
 
 /// An EXIF preview [`exif_preview`] can make the thumbnail from.
@@ -801,7 +824,13 @@ fn preview_of(head: &[u8], max_side: u32) -> Option<Preview<'_>> {
     let exif = jpeg_exif(head)?;
     let jpeg = crate::exif::preview_jpeg(exif)?;
     let preview = frame_of(jpeg)?;
-    if !preview.viewable() || preview.width.max(preview.height) < max_side {
+    // A real EXIF preview is a few hundred pixels; a header claiming far more is a
+    // crafted file asking for a huge allocation from a 128 KiB head. Refuse it and
+    // let the photo itself be decoded (or refused) by the usual capped path.
+    if !preview.viewable()
+        || preview.width.max(preview.height) < max_side
+        || preview.width.max(preview.height) > MAX_PREVIEW_SIDE
+    {
         return None;
     }
     let summary = crate::exif::summary(exif);
@@ -822,7 +851,8 @@ fn preview_of(head: &[u8], max_side: u32) -> Option<Preview<'_>> {
     };
     Some(Preview {
         jpeg,
-        orientation: summary.and_then(|s| s.orientation),
+        orientation: crate::exif::preview_orientation(exif)
+            .or_else(|| summary.and_then(|s| s.orientation)),
         letterboxed,
     })
 }
@@ -1133,6 +1163,12 @@ fn jpeg_scaled(
     let Ok(()) = decoder.read_info() else {
         return Ok(None);
     };
+    // CMYK and 12-bit grey come out in a layout the caller cannot use; say so before
+    // paying for a decode that would be thrown away.
+    match decoder.info().map(|info| info.pixel_format) {
+        Some(jpeg_decoder::PixelFormat::RGB24 | jpeg_decoder::PixelFormat::L8) => {}
+        _ => return Ok(None),
+    }
     let Ok((w, h)) = decoder.scale(want(width), want(height)) else {
         return Ok(None);
     };
@@ -1442,6 +1478,33 @@ mod tests {
             decode_photo_proxy(&bytes, 2048, Some(&cancel)),
             Err(DecodeError::Cancelled)
         ));
+    }
+
+    /// The exact decode reaches the side asked for where the proxy floor would not:
+    /// a thumbnail and the zoomed full decode use it.
+    #[test]
+    fn an_exact_decode_reaches_the_side_asked_for() {
+        let bytes = jpeg_bytes(1000, 750, None);
+        let proxy = decode_photo_proxy(&bytes, 144, None).expect("a proxy");
+        assert_eq!(proxy.image.width, 125, "the three-quarter floor");
+        let exact = decode_photo_exact(&bytes, 144, None).expect("an exact decode");
+        assert_eq!((exact.image.width, exact.image.height), (144, 108));
+        let cancel = AtomicBool::new(true);
+        assert!(matches!(
+            decode_photo_exact(&bytes, 144, Some(&cancel)),
+            Err(DecodeError::Cancelled)
+        ));
+    }
+
+    /// A preview header claiming an enormous size is refused, not allocated: the
+    /// photo itself is decoded by the capped path instead.
+    #[test]
+    fn an_enormous_claimed_preview_is_refused() {
+        let photo = solid_jpeg(4000, 3000, [0, 0, 255]);
+        let preview = solid_jpeg(2100, 100, [255, 0, 0]);
+        let file = with_exif_preview(&photo, &preview, None, None, true);
+        assert_eq!(exif_preview_unscaled(&file), None);
+        assert_eq!(exif_preview(&file, 160), None);
     }
 
     #[test]

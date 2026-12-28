@@ -733,6 +733,18 @@ pub fn preview_jpeg(raw: &[u8]) -> Option<&[u8]> {
     jpeg.starts_with(&[0xFF, 0xD8]).then_some(jpeg)
 }
 
+/// The orientation the EXIF thumbnail itself is stored in (IFD1's tag), when recorded:
+/// a camera that stores the thumbnail already upright says so there, and turning it by
+/// the photo's IFD0 orientation would turn it twice.
+pub fn preview_orientation(raw: &[u8]) -> Option<u16> {
+    let tiff = Tiff::open(raw)?;
+    let ifd1 = tiff.next_ifd(tiff.first_ifd()?)?;
+    let fields = tiff.ifd(ifd1);
+    find(&fields, ORIENTATION)
+        .and_then(|f| tiff.short(f))
+        .and_then(|v| u16::try_from(v).ok())
+}
+
 /// 1/125 s, 0.5 s, 2 s
 fn format_exposure(n: u32, d: u32) -> String {
     if n == 0 {
