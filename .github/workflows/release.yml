@@ -3,6 +3,8 @@
 # `cargo xtask sign <file> <asset> <version>`, put the assets plus a manifest
 # (version=, target=, prerelease=, notes=) in release-assets/ on a
 # release-upload/<version> branch, and push it. This workflow verifies each
+# Tetra.exe over GitHub's 100 MB push limit travels as Tetra.exe.part00, part01, ...
+# and is joined before verification. This workflow verifies each
 # signature against the update key built into Tetra (the same check the updater
 # makes), creates the GitHub release from those exact files, and deletes the branch.
 # An unsigned or wrongly signed asset fails verification and nothing is published.
@@ -58,6 +60,18 @@ jobs:
             echo "prerelease=$prerelease"
             echo "notes=$notes"
           } >> "$GITHUB_OUTPUT"
+      # GitHub refuses a file over 100 MB in a push, and Tetra.exe has grown past
+      # that: it may arrive as Tetra.exe.part00, part01, ... and is joined here,
+      # before the checksum and signature checks below judge the joined file.
+      - name: join a split exe
+        run: |
+          set -eu
+          cd release-assets
+          if ls Tetra.exe.part* > /dev/null 2>&1; then
+            test ! -f Tetra.exe
+            cat Tetra.exe.part* > Tetra.exe
+            rm Tetra.exe.part*
+          fi
       - name: verify every signature and checksum
         env:
           VERSION: ${{ steps.manifest.outputs.version }}
