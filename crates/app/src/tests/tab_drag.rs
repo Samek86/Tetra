@@ -408,3 +408,43 @@ fn esc_puts_dragged_tabs_back(cx: &mut TestAppContext) {
     cx.update(|_, cx| assert!(!cx.has_active_drag()));
     assert_eq!(order(cx), before, "back as it was");
 }
+
+/// A tab held over the bottom edge of the active pane tints that pane's bottom half, in
+/// place: the tint is drawn inside the split drop zone, so its window coordinates must not
+/// gain the zone's own offset a second time.
+#[gpui::test]
+fn the_split_drop_tint_sits_on_the_pane_half_it_names(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    for dir in [r"C:\a", r"C:\b"] {
+        fs.insert_many(dir, 1);
+    }
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\a");
+    let first = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &first, "a", loaded(r"C:\a"));
+    open_tabs(&ws, cx, &[r"C:\b"]);
+    cx.run_until_parked();
+
+    start_tab_drag(cx, "tab-0");
+    let zone = cx.debug_bounds("split-drop-zone").expect("the drop zone");
+    move_to(cx, point(zone.center().x, zone.bottom() - px(8.)));
+    let tint = cx.debug_bounds("split-drop-tint").expect("the tint");
+    let near = |a: gpui::Pixels, b: gpui::Pixels| (a - b).abs() <= px(2.);
+    assert!(
+        near(tint.left(), zone.left()),
+        "tint {tint:?} zone {zone:?}"
+    );
+    assert!(
+        near(tint.right(), zone.right()),
+        "tint {tint:?} zone {zone:?}"
+    );
+    assert!(
+        near(tint.bottom(), zone.bottom()),
+        "tint {tint:?} zone {zone:?}"
+    );
+    assert!(
+        near(tint.top(), zone.center().y),
+        "the bottom half: tint {tint:?} zone {zone:?}"
+    );
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+}

@@ -789,6 +789,7 @@ impl Workspace {
         Some(
             div()
                 .id("split-drop-zone")
+                .debug_selector(|| "split-drop-zone".to_owned())
                 .absolute()
                 .top(Self::top_rows_height(cx))
                 .bottom_0()
@@ -802,7 +803,7 @@ impl Workspace {
                 .on_drop(cx.listener(|this, _: &DraggedTab, window, cx| {
                     this.drop_tab_merge(window, cx);
                 }))
-                .children(self.tab_merge_tint())
+                .children(self.tab_merge_tint(cx))
                 .into_any_element(),
         )
     }

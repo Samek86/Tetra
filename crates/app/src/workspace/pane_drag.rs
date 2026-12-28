@@ -390,15 +390,21 @@ impl Workspace {
         cx.notify();
     }
 
-    pub(super) fn tab_merge_tint(&self) -> Option<AnyElement> {
+    /// The tint for a tab held over a pane edge. It is drawn inside the split drop zone
+    /// (`render_split_drop_zone`), whose origin is right of the columns and below the top
+    /// rows, while `rect` is in window coordinates (where the panes were drawn): the zone's
+    /// origin comes off, or the tint lands that far right and down from the pane it names.
+    pub(super) fn tab_merge_tint(&self, cx: &Context<Self>) -> Option<AnyElement> {
         let merge = self.tab_merge.as_ref()?;
         let heights = self.tabs.get(self.active)?.grid.heights.clone();
         let rect = grid::drop_preview(&heights, &self.pane_cells(), merge.pane, merge.zone)?;
         Some(
             div()
+                .id("split-drop-tint")
+                .debug_selector(|| "split-drop-tint".to_owned())
                 .absolute()
-                .left(px(rect.x))
-                .top(px(rect.y))
+                .left(px(rect.x) - crate::theme::columns_width())
+                .top(px(rect.y) - Self::top_rows_height(cx))
                 .w(px(rect.w))
                 .h(px(rect.h))
                 .rounded(crate::theme::r_4())

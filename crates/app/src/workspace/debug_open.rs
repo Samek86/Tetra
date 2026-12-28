@@ -49,6 +49,7 @@ enum Target {
     Basket,
     Watch,
     Onboarding,
+    SplitDropTint,
 }
 
 /// The capture `ARKE_DEBUG_OPEN` asks for, or `None` when the value is absent, empty, unknown,
@@ -84,6 +85,7 @@ fn parse(value: Option<&str>) -> Option<Target> {
         "basket" => Target::Basket,
         "watch" => Target::Watch,
         "onboarding" => Target::Onboarding,
+        "split-drop-tint" => Target::SplitDropTint,
         _ => return None,
     };
     Some(target)
@@ -139,6 +141,7 @@ impl Workspace {
             Target::Basket => self.open_file_basket(cx),
             Target::Watch => self.open_watch(cx),
             Target::Onboarding => self.open_welcome(true, None, window, cx),
+            Target::SplitDropTint => self.open_split_drop_tint(window, cx),
             Target::Search => self.with_pane(window, cx, |explorer, window, cx| {
                 explorer.debug_open_search(query.as_deref(), window, cx);
             }),
@@ -159,6 +162,37 @@ impl Workspace {
             | Target::PdfViewer
             | Target::MarkdownViewer => self.open_after_listing(target, query, window, cx),
         }
+    }
+
+    /// Another tab held over the active pane's bottom edge, so the split drop tint shows
+    /// where the new pane would open. A second tab on the same folder stands in for the
+    /// dragged one when the window has only one.
+    fn open_split_drop_tint(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.tabs.len() < 2 {
+            let path = self
+                .active_view()
+                .read(cx)
+                .display_path()
+                .map_or_else(super::home, std::path::Path::to_path_buf);
+            let at = self.tabs.len();
+            self.open_tab(path, at, false, window, cx);
+        }
+        let from = (0..self.tabs.len())
+            .find(|&ix| ix != self.active)
+            .unwrap_or(0);
+        if self.tabs.get(from).is_none_or(|tab| tab.panes.len() != 1)
+            || self.tabs[self.active].panes.len() >= super::grid::MAX_PANES
+        {
+            log::info!("debug open: split drop tint has no tab to dock");
+            return;
+        }
+        self.tab_drag.tab = Some(from);
+        self.tab_merge = Some(super::pane_drag::TabMerge {
+            from,
+            pane: 0,
+            zone: super::grid::Zone::Bottom,
+        });
+        cx.notify();
     }
 
     /// The gear menu, near the top-right, so it opens downward and Help stays on screen.
@@ -308,7 +342,8 @@ impl Workspace {
             | Target::Home
             | Target::Basket
             | Target::Watch
-            | Target::Onboarding => {}
+            | Target::Onboarding
+            | Target::SplitDropTint => {}
         });
     }
 
@@ -381,6 +416,7 @@ mod tests {
             ("basket", Target::Basket),
             ("watch", Target::Watch),
             ("onboarding", Target::Onboarding),
+            ("split-drop-tint", Target::SplitDropTint),
         ];
         for (name, target) in cases {
             assert_eq!(parse(Some(name)), Some(target), "{name}");
