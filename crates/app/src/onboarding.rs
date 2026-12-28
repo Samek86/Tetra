@@ -590,8 +590,10 @@ mod tests {
                 crate::settings::StartLocation::LastSession,
                 "{source:?} leaves Tetra starting on the last tabs"
             );
-            let mut chosen = Settings::default();
-            chosen.start_location = crate::settings::StartLocation::HomePage;
+            let mut chosen = Settings {
+                start_location: crate::settings::StartLocation::HomePage,
+                ..Settings::default()
+            };
             source.apply(&mut chosen);
             assert_eq!(
                 chosen.start_location,
