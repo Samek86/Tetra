@@ -764,7 +764,7 @@ impl Explorer {
             AppEvent::Preview { generation, data } => p.handle_preview(generation, data, cx),
             AppEvent::PreviewUnpacked { generation, copy } => p.unpacked(generation, copy),
             AppEvent::PanePdfPage(page) => p.handle_pane_pdf_page(page, cx),
-            AppEvent::PdfText { generation, pages } => p.handle_pdf_text(generation, pages, cx),
+            AppEvent::PdfText { generation, result } => p.handle_pdf_text(generation, result, cx),
             AppEvent::PreviewText { generation, update } => {
                 p.handle_preview_text(generation, update, cx);
             }

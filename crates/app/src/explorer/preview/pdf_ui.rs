@@ -41,6 +41,14 @@ pub(super) struct PdfMarks {
     /// Characters of every page read so far, for the preview generation in [`Self::index_gen`].
     index: Vec<Arc<[PdfTextCell]>>,
     index_gen: u64,
+    /// The read stopped early: a search over [`Self::index`] is not exhaustive.
+    index_truncated: bool,
+    /// The preview generation whose background read is running, so find opening again
+    /// (or on the other surface) does not start a second one for the same document.
+    index_pending: Option<u64>,
+    /// The preview generation whose background read failed, so find can say the search
+    /// could not run instead of claiming no matches.
+    index_failed: Option<u64>,
     find: Option<Find>,
 }
 
@@ -90,6 +98,9 @@ impl PdfMarks {
         self.noted = None;
         self.index.clear();
         self.index_gen = 0;
+        self.index_truncated = false;
+        self.index_pending = None;
+        self.index_failed = None;
         self.find.take().is_some()
     }
 
@@ -153,6 +164,10 @@ impl PreviewPane {
         self.pdf_find.update(cx, |input, cx| {
             input.set_placeholder(t!("preview.pdf_find_placeholder").into_owned(), cx);
         });
+        // The whole document's characters are read on first find, not on preview:
+        // most previewed PDFs are only glanced at. Until the read lands, the search
+        // covers the pages already rendered, and refreshes when it does.
+        self.begin_pdf_text(cx);
         let query = self.pdf_find.read(cx).text().to_owned();
         self.set_find(look, query, true, cx);
         window.focus(&self.pdf_find.read(cx).focus_handle(cx), cx);
@@ -203,7 +218,8 @@ impl PreviewPane {
         else {
             return Vec::new();
         };
-        let count = usize::try_from(view.render.pages).unwrap_or(0);
+        // Bounded again here: the count sizes this vector.
+        let count = usize::try_from(view.render.pages).unwrap_or(0).min(100_000);
         let mut pages = vec![Arc::<[PdfTextCell]>::from([]); count];
         let at = usize::try_from(view.page).unwrap_or(usize::MAX);
         if let Some(slot) = pages.get_mut(at) {
@@ -304,30 +320,54 @@ impl PreviewPane {
         {
             return;
         }
-        let path = preview.path.clone();
         let generation = self.previewer.generation;
-        let tx = self.events_tx.clone();
-        spawn_thread("pdf-text", move || match pdf::extract_file(&path) {
-            Ok(pages) => {
-                let _ = tx.send(AppEvent::PdfText { generation, pages });
+        {
+            let mut marks = self.previewer.pdf.borrow_mut();
+            // Single flight per document: already read, already running, or already
+            // failed for this preview — opening find again starts nothing new.
+            if (marks.index_gen == generation && !marks.index.is_empty())
+                || marks.index_pending == Some(generation)
+                || marks.index_failed == Some(generation)
+            {
+                return;
             }
-            Err(err) => log::debug!("pdf text of {}: {err}", path.display()),
+            marks.index_pending = Some(generation);
+        }
+        let path = preview.path.clone();
+        let tx = self.events_tx.clone();
+        spawn_thread("pdf-text", move || {
+            let result = pdf::extract_file(&path).map_err(|err| err.to_string());
+            if let Err(err) = &result {
+                log::debug!("pdf text of {}: {err}", path.display());
+            }
+            let _ = tx.send(AppEvent::PdfText { generation, result });
         });
     }
 
     pub(super) fn handle_pdf_text(
         &mut self,
         generation: u64,
-        pages: Vec<Arc<[PdfTextCell]>>,
+        result: Result<pdf::PdfExtract, String>,
         cx: &mut Context<Self>,
     ) {
-        if generation != self.previewer.generation || pages.is_empty() {
+        if generation != self.previewer.generation {
             return;
         }
         let refresh = {
             let mut marks = self.previewer.pdf.borrow_mut();
-            marks.index = pages;
-            marks.index_gen = generation;
+            if marks.index_pending == Some(generation) {
+                marks.index_pending = None;
+            }
+            match result {
+                Ok(extract) if !extract.pages.is_empty() => {
+                    marks.index = extract.pages;
+                    marks.index_gen = generation;
+                    marks.index_truncated = extract.truncated;
+                }
+                // No pages at all, or the read failed: the search stays on the pages
+                // already rendered, and the find bar says it could not search the rest.
+                _ => marks.index_failed = Some(generation),
+            }
             marks
                 .find
                 .as_ref()
@@ -349,15 +389,33 @@ impl PreviewPane {
                 return None;
             }
             let total = find.hits.len();
-            let label = if total == 0 {
-                t!("preview.pdf_find_none").into_owned()
+            // Loading, failed and no-matches are different answers: until the
+            // background read lands (or when it failed) "no matches" would be a lie
+            // about pages not searched yet. A trailing + marks a partial search
+            // (truncated read, or the hit cap).
+            let partial = marks.index_truncated && marks.index_gen == self.previewer.generation
+                || total >= pdf::MAX_HITS;
+            let label = if total == 0 && marks.index_pending == Some(self.previewer.generation) {
+                "…".to_owned()
+            } else if total == 0 && marks.index_failed == Some(self.previewer.generation) {
+                t!("preview.pdf_find_failed").into_owned()
+            } else if total == 0 {
+                let mut label = t!("preview.pdf_find_none").into_owned();
+                if partial {
+                    label.push('+');
+                }
+                label
             } else {
-                t!(
+                let mut label = t!(
                     "preview.pdf_find_count",
                     n = format_count(find.at + 1),
                     total = format_count(total)
                 )
-                .into_owned()
+                .into_owned();
+                if partial {
+                    label.push('+');
+                }
+                label
             };
             (label, total > 0)
         };

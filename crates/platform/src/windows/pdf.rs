@@ -121,10 +121,10 @@ fn render(path: &Path, page: u32, ask: Ask) -> Result<PdfRender, PlatformError> 
     let input: IRandomAccessStream =
         unsafe { CreateRandomAccessStreamOnFile(PCWSTR(wide.as_ptr()), STGM_READ.0) }?;
     let document = PdfDocument::LoadFromStreamAsync(&input)?.join()?;
-    let pages = document.PageCount()?;
-    if pages == 0 {
-        return Err(PlatformError::Unsupported);
-    }
+    // A count past the bound is not believed: it sizes vectors and page arithmetic
+    // in the callers, and no real document the fallback should open is that long.
+    let pages =
+        crate::pdf::sane_page_count(document.PageCount()?).ok_or(PlatformError::Unsupported)?;
     let pdf_page = document.GetPage(page.min(pages - 1))?;
     // Size in device-independent pixels, already rotated
     let size = pdf_page.Size()?;
