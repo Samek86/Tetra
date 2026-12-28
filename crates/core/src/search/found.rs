@@ -250,20 +250,25 @@ impl Found {
     }
 
     /// The hits for `kept`, in that order: the ones in `made` (made for the last results) as they
-    /// are, the others made now. `made` is left with these.
+    /// are, the others made now and passed through `refresh` (which may hand back a corrected
+    /// hit, as for a cloud mark the index no longer agrees with). `made` is left with these, so
+    /// a hit is refreshed once, when it is first made, not at every snapshot.
     pub(super) fn hits(
         &self,
         kept: &[Kept],
         made: &mut HashMap<Kept, Arc<SearchHit>>,
+        refresh: &dyn Fn(&SearchHit) -> Option<SearchHit>,
     ) -> Vec<Arc<SearchHit>> {
         let store = self.store.read();
         let mut now = HashMap::with_capacity(kept.len());
         let hits: Vec<Arc<SearchHit>> = kept
             .iter()
             .filter_map(|&k| {
-                let hit = match made.remove(&k) {
-                    Some(hit) => hit,
-                    None => Arc::new(store.hit(k)?),
+                let hit = if let Some(hit) = made.remove(&k) {
+                    hit
+                } else {
+                    let hit = store.hit(k)?;
+                    Arc::new(refresh(&hit).unwrap_or(hit))
                 };
                 now.insert(k, Arc::clone(&hit));
                 Some(hit)
@@ -389,7 +394,8 @@ mod tests {
             EntryKind::File,
             42,
             Some(UNIX_EPOCH + Duration::from_secs(1_700_000_000)),
-            0x21,
+            // Archive, read-only, and a cloud mark `refresh` below takes off the root hit.
+            0x21 | 0x40_0000,
         );
         entry.shown = Some(Arc::from("Shown"));
         let a = found.keep_listed("", &entry, None).unwrap();
@@ -404,7 +410,16 @@ mod tests {
             )
             .unwrap();
         let mut made = HashMap::new();
-        let hits = found.hits(&[c, b, a], &mut made);
+        let refreshed = std::cell::Cell::new(0);
+        let hits = found.hits(&[c, b, a], &mut made, &|hit| {
+            refreshed.set(refreshed.get() + 1);
+            (hit.rel.as_ref() == "Plan.TXT").then(|| SearchHit {
+                rel: Arc::clone(&hit.rel),
+                entry: hit.entry.as_downloaded(),
+                snippet: hit.snippet.clone(),
+            })
+        });
+        assert_eq!(refreshed.get(), 3, "each new hit is refreshed once");
         let shown: Vec<(&str, &str, u64, Option<&str>)> = hits
             .iter()
             .map(|h| (&*h.rel, &*h.entry.name, h.entry.size, h.snippet.as_deref()))
@@ -418,13 +433,18 @@ mod tests {
             ]
         );
         assert_eq!(hits[2].entry.modified, entry.modified);
-        assert_eq!(hits[2].entry.attributes, 0x21);
+        assert_eq!(hits[2].entry.attributes, 0x21, "refreshed: cloud mark off");
+        assert!(hits[1].entry.is_cloud_placeholder(), "not refreshed away");
         assert_eq!(hits[2].entry.shown.as_deref(), Some("Shown"));
         assert_eq!(hits[0].entry.kind, EntryKind::Dir);
         // The folder's path is in the text once.
         assert_eq!(found.store.read().folders.len(), 2);
-        // The hits made last time are reused.
-        let again = found.hits(&[a], &mut made);
+        // The hits made last time are reused, without refreshing them again.
+        let again = found.hits(&[a], &mut made, &|_| {
+            refreshed.set(refreshed.get() + 1);
+            None
+        });
+        assert_eq!(refreshed.get(), 3);
         assert!(Arc::ptr_eq(&again[0], &hits[2]));
         assert_eq!(made.len(), 1);
     }

@@ -552,7 +552,7 @@ impl Coordinator {
         let settled = !walking && !status.running;
         let due = self.last_sent.is_none_or(|t| t.elapsed() >= SEND_INTERVAL);
         if self.dirty && (due || settled) {
-            sink(snapshot(nucleo, a, &mut self.made, !settled));
+            sink(snapshot(nucleo, a, &mut self.made, !settled, &self.fs));
             self.last_sent = Some(Instant::now());
             self.dirty = false;
         }
@@ -640,6 +640,7 @@ fn snapshot(
     a: &Active,
     made: &mut HashMap<Kept, Arc<SearchHit>>,
     searching: bool,
+    fs: &Arc<dyn Fs>,
 ) -> SearchResults {
     let snap = nucleo.snapshot();
     // Blank query: nucleo would match everything; show nothing instead. Filters alone list what
@@ -673,7 +674,27 @@ fn snapshot(
             let take = matched.min(MAX_HITS as u32);
             snap.matched_items(0..take).map(|item| *item.data).collect()
         };
-        let mut hits = a.found.hits(&kept, made);
+        // The index's online-only mark is only as fresh as its build: a file downloaded
+        // since, or a local file an older index marked from the offline bit alone, would
+        // keep the cloud badge and lose its preview (Space said "online-only" of a file
+        // on this disk). Stat just those hits, once each as they are first made
+        // (attributes only, nothing downloads), as "This PC" search does. A network
+        // root is left alone: statting one can hang on a sleeping NAS, and off the
+        // disk there is no index mark to correct.
+        let root = &a.root;
+        let local = !crate::site::off_disk(root) && !crate::fs::is_network_path(root);
+        let refresh = |hit: &SearchHit| {
+            if !local || !hit.entry.is_cloud_placeholder() {
+                return None;
+            }
+            let fresh = fs.stat(&root.join(hit.rel.as_ref())).ok()?;
+            (!fresh.is_cloud_placeholder()).then(|| SearchHit {
+                rel: Arc::clone(&hit.rel),
+                entry: hit.entry.as_downloaded(),
+                snippet: hit.snippet.clone(),
+            })
+        };
+        let mut hits = a.found.hits(&kept, made, &refresh);
         // No name to rank by: newest first, like "This PC". Content hits stay in the order
         // found so the list doesn't jump while files are read.
         if a.query.text.trim().is_empty() && a.query.content_needle().is_none() {
@@ -2032,6 +2053,66 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// A hit the index marked online-only, of a file that is on this disk now (downloaded
+    /// since the build, or marked by an older index from the offline bit alone), comes back
+    /// as a local file: no cloud badge, and its preview opens. One still online-only stays
+    /// so. Each is statted once, however many snapshots show it.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn a_stale_cloud_mark_from_the_index_is_corrected() {
+        const RECALL: u32 = 0x40_0000;
+        let fs = FakeFs::new();
+        // On disk: plan.pdf is local (offline bit only), cloud.pdf is online-only.
+        fs.insert_dir(r"C:\s", vec![dir("sub")]);
+        fs.insert_dir(
+            r"C:\s\sub",
+            vec![
+                Entry::new("plan.pdf", EntryKind::File, 10, None, 0x1000),
+                Entry::new("cloud.pdf", EntryKind::File, 10, None, RECALL),
+            ],
+        );
+        // The index has both as online-only.
+        let marked = |name: &str| Entry::new(name, EntryKind::File, 10, None, RECALL);
+        let asked = Arc::new(AtomicU32::new(0));
+        let source = indexed(
+            r"C:\s",
+            vec![
+                (r"sub\plan.pdf", marked("plan.pdf")),
+                (r"sub\cloud.pdf", marked("cloud.pdf")),
+            ],
+            &[],
+            &asked,
+        );
+        let (sink, rx) = collect();
+        let svc = SearchService::with_index(Arc::clone(&fs) as Arc<dyn Fs>, sink, Some(source));
+        let g = svc.start(PathBuf::from(r"C:\s"), false, "pdf", Clock::default());
+        let r = settle(&rx, g);
+        let cloud = |rel: &str| {
+            r.hits
+                .iter()
+                .find(|h| h.rel.as_ref() == rel)
+                .unwrap_or_else(|| panic!("no hit {rel}"))
+                .entry
+                .is_cloud_placeholder()
+        };
+        assert!(!cloud(r"sub\plan.pdf"), "a local file kept the cloud mark");
+        assert!(cloud(r"sub\cloud.pdf"), "an online-only file lost its mark");
+        let statted = |rel: &str| {
+            fs.statted()
+                .iter()
+                .filter(|p| *p == &PathBuf::from(r"C:\s").join(rel))
+                .count()
+        };
+        assert_eq!(statted(r"sub\plan.pdf"), 1);
+        assert_eq!(statted(r"sub\cloud.pdf"), 1);
+        // A narrower query shows the same hit again without statting it again.
+        let g = svc.set_query("plan", Clock::default());
+        let r = settle(&rx, g);
+        assert_eq!(rels(&r), [r"sub\plan.pdf"]);
+        assert!(!r.hits[0].entry.is_cloud_placeholder());
+        assert_eq!(statted(r"sub\plan.pdf"), 1, "statted again");
     }
 
     /// A new search stops the index's pass of the last one: a source that never ends on its own
