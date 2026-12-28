@@ -47,11 +47,11 @@ use std::time::{Duration, Instant, SystemTime};
 
 use arke_core::Entry;
 use arke_core::filetype::{
-    FileKind, MAX_THUMBNAIL_SOURCE, can_audio_thumbnail, can_design_thumbnail,
-    can_device_thumbnail, can_handler_thumbnail, can_office_thumbnail, can_oversized_thumbnail,
-    can_pdf_thumbnail, can_raw_thumbnail, can_shell_archive_thumbnail, can_shell_image_thumbnail,
-    can_thumbnail, can_video_thumbnail, design_file, is_svg_extension, maybe_transport_stream,
-    sniffed_kind, wants_system_icon, wants_type_icon, wants_url_icon,
+    FileKind, can_audio_thumbnail, can_design_thumbnail, can_device_thumbnail,
+    can_handler_thumbnail, can_office_thumbnail, can_oversized_thumbnail, can_pdf_thumbnail,
+    can_raw_thumbnail, can_shell_archive_thumbnail, can_shell_image_thumbnail, can_thumbnail,
+    can_video_thumbnail, design_file, is_svg_extension, maybe_transport_stream, sniffed_kind,
+    wants_system_icon, wants_type_icon, wants_url_icon,
 };
 use arke_core::loader::Loader;
 use arke_core::thumb_cache::{ThumbCache, ThumbKey};
@@ -1442,6 +1442,81 @@ pub(crate) fn to_render_image(t: Thumbnail) -> Option<Arc<RenderImage>> {
     Some(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])))
 }
 
+/// Largest SVG source rendered. Real drawings are far smaller; this keeps a huge or hostile file
+/// from taking long to parse.
+pub(crate) const SVG_MAX_SOURCE: u64 = 8 * 1024 * 1024;
+/// Most markup tags a rendered SVG may have. Drawings with more take seconds to render and
+/// nothing in a preview or thumbnail is worth that.
+pub(crate) const SVG_MAX_TAGS: usize = 150_000;
+
+/// Whether an SVG is fine to hand to the renderer: not absurdly complex, and with no `<image>` or
+/// `<feImage>` pointing anywhere but inside the file (`data:` or `#id`). The renderer would read
+/// any other `href` as a local file path, so a downloaded SVG could show another file's picture.
+pub(crate) fn svg_is_self_contained(bytes: &[u8]) -> bool {
+    let mut tags = 0;
+    let mut at = 0;
+    while let Some(found) = bytes[at..].iter().position(|&b| b == b'<') {
+        at += found + 1;
+        tags += 1;
+        if tags > SVG_MAX_TAGS {
+            return false;
+        }
+        // The tag's name after any namespace prefix (`<svg:image`).
+        let name_len = bytes[at..]
+            .iter()
+            .take_while(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.' | b':'))
+            .count();
+        let name = &bytes[at..at + name_len];
+        let local = name
+            .iter()
+            .rposition(|&b| b == b':')
+            .map_or(name, |colon| &name[colon + 1..]);
+        if !(local == b"image" || local == b"feImage") {
+            continue;
+        }
+        let rest = &bytes[at..];
+        // The tag's attributes, up to the `>` outside quotes.
+        let mut quote = None;
+        let end = rest
+            .iter()
+            .position(|&b| match (quote, b) {
+                (None, b'"' | b'\'') => {
+                    quote = Some(b);
+                    false
+                }
+                (Some(q), _) if q == b => {
+                    quote = None;
+                    false
+                }
+                (None, b'>') => true,
+                _ => false,
+            })
+            .unwrap_or(rest.len());
+        let tag = &rest[..end];
+        let mut from = 0;
+        while let Some(h) = find_svg_href(&tag[from..], b"href") {
+            let value = tag[from + h + 4..]
+                .iter()
+                .skip_while(|b| b.is_ascii_whitespace())
+                .skip(1) // `=`
+                .skip_while(|b| b.is_ascii_whitespace())
+                .skip(1) // the opening quote
+                .copied()
+                .take(5)
+                .collect::<Vec<u8>>();
+            if !(value.starts_with(b"#") || value.eq_ignore_ascii_case(b"data:")) {
+                return false;
+            }
+            from += h + 4;
+        }
+    }
+    true
+}
+
+fn find_svg_href(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    haystack.windows(needle.len()).position(|w| w == needle)
+}
+
 /// An SVG drawn as vectors to fit within `px`, with the renderer GPUI draws SVG pictures with. Drawn
 /// to the width first (the renderer keeps the aspect ratio), and again to the height when that
 /// came out taller than `px`. `None` when the file isn't a drawable SVG.
@@ -1450,6 +1525,15 @@ pub(crate) fn render_svg_thumbnail(
     bytes: &[u8],
     px: u32,
 ) -> Option<Thumbnail> {
+    // The preview's guards, here so every caller (thumbnail loader, image viewer) has them:
+    // a huge or absurdly complex file is not parsed, and no `<image>` may point at a local
+    // file the renderer would read.
+    if bytes.is_empty()
+        || u64::try_from(bytes.len()).unwrap_or(u64::MAX) > SVG_MAX_SOURCE
+        || !svg_is_self_contained(bytes)
+    {
+        return None;
+    }
     let side = i32::try_from(px).ok()?;
     let svg = renderer.parse_svg(bytes).ok()?;
     let mut image = renderer
@@ -1698,7 +1782,12 @@ impl MediaStore {
                         }
                         // An SVG is drawn as vectors at the size asked for, in this same thread.
                         None if is_svg_extension(&ext) => {
-                            let bytes = fs.read(&key.path, MAX_THUMBNAIL_SOURCE).ok()?;
+                            let bytes = fs.read(&key.path, SVG_MAX_SOURCE).ok()?;
+                            // Refused by the guard (an `<image>` pointing at a local file):
+                            // no thumbnail, and Windows is not asked to draw it either.
+                            if !svg_is_self_contained(&bytes) {
+                                return None;
+                            }
                             let thumb = render_svg_thumbnail(&svg_renderer, &bytes, key.px.max(1));
                             if thumb.is_none() {
                                 // Not one the renderer can draw: asked of Windows from now on.
@@ -3223,6 +3312,16 @@ mod svg_thumbnail_tests {
         let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="40"><rect width="10" height="40"/></svg>"#;
         let t = render(svg, 192).expect("a thumbnail");
         assert_eq!((t.width, t.height), (48, 192));
+    }
+
+    #[test]
+    fn an_svg_pointing_at_a_local_file_is_refused() {
+        // The renderer would read the href as a path; the guard must stop it here, for the
+        // thumbnail loader and the image viewer alike.
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><image href="C:\\Users\\a\\secret.png" width="24" height="24"/></svg>"#;
+        assert!(render(svg, 96).is_none());
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><image href="photo.png" width="24" height="24"/></svg>"#;
+        assert!(render(svg, 96).is_none());
     }
 
     #[test]

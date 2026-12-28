@@ -26,6 +26,7 @@ use super::{
     PREVIEW_DELAY, PageTurn, PdfPage, PdfView, Preview, PreviewBody, PreviewData, Saved, TEXT_HEAD,
     markdown_lines, saved_since, split_lines, turned,
 };
+use crate::media::{SVG_MAX_SOURCE, svg_is_self_contained};
 use crate::shell::Shell;
 
 /// Recently rendered PDF pages (keyed by file identity, page and box), least recently used first.
@@ -246,83 +247,8 @@ pub(super) fn archive_preview(
     }
 }
 
-/// Largest SVG source rendered. Real drawings are far smaller; this keeps a huge or hostile file
-/// from taking long to parse.
-pub(super) const SVG_MAX_SOURCE: u64 = 8 * 1024 * 1024;
 /// Width the first, small render of an SVG is made at to learn its proportions.
 pub(super) const SVG_PROBE_SIDE: u32 = 512;
-
-/// Most markup tags a previewed SVG may have. Drawings with more take seconds to render and
-/// nothing in a preview is worth that.
-pub(super) const SVG_MAX_TAGS: usize = 150_000;
-
-/// Whether an SVG is fine to hand to the renderer: not absurdly complex, and with no `<image>` or
-/// `<feImage>` pointing anywhere but inside the file (`data:` or `#id`). The renderer would read
-/// any other `href` as a local file path, so a downloaded SVG could show another file's picture.
-pub(super) fn svg_is_self_contained(bytes: &[u8]) -> bool {
-    let mut tags = 0;
-    let mut at = 0;
-    while let Some(found) = bytes[at..].iter().position(|&b| b == b'<') {
-        at += found + 1;
-        tags += 1;
-        if tags > SVG_MAX_TAGS {
-            return false;
-        }
-        // The tag's name after any namespace prefix (`<svg:image`).
-        let name_len = bytes[at..]
-            .iter()
-            .take_while(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.' | b':'))
-            .count();
-        let name = &bytes[at..at + name_len];
-        let local = name
-            .iter()
-            .rposition(|&b| b == b':')
-            .map_or(name, |colon| &name[colon + 1..]);
-        if !(local == b"image" || local == b"feImage") {
-            continue;
-        }
-        let rest = &bytes[at..];
-        // The tag's attributes, up to the `>` outside quotes.
-        let mut quote = None;
-        let end = rest
-            .iter()
-            .position(|&b| match (quote, b) {
-                (None, b'"' | b'\'') => {
-                    quote = Some(b);
-                    false
-                }
-                (Some(q), _) if q == b => {
-                    quote = None;
-                    false
-                }
-                (None, b'>') => true,
-                _ => false,
-            })
-            .unwrap_or(rest.len());
-        let tag = &rest[..end];
-        let mut from = 0;
-        while let Some(h) = find(&tag[from..], b"href") {
-            let value = tag[from + h + 4..]
-                .iter()
-                .skip_while(|b| b.is_ascii_whitespace())
-                .skip(1) // `=`
-                .skip_while(|b| b.is_ascii_whitespace())
-                .skip(1) // the opening quote
-                .copied()
-                .take(5)
-                .collect::<Vec<u8>>();
-            if !(value.starts_with(b"#") || value.eq_ignore_ascii_case(b"data:")) {
-                return false;
-            }
-            from += h + 4;
-        }
-    }
-    true
-}
-
-pub(super) fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    haystack.windows(needle.len()).position(|w| w == needle)
-}
 
 /// The SVG at `path` (`size` bytes) parsed, if it is one the preview draws: not empty or too big,
 /// and nothing in it is fetched from elsewhere. Shared by the preview and Quick Look's zoom, which
@@ -1832,7 +1758,7 @@ mod pdf_tests {
 
 #[cfg(test)]
 mod svg_guard_tests {
-    use super::svg_is_self_contained as ok;
+    use crate::media::svg_is_self_contained as ok;
 
     #[test]
     fn external_images_are_refused() {
@@ -1899,7 +1825,7 @@ mod svg_guard_tests {
 
     #[test]
     fn absurdly_many_tags_are_refused() {
-        let many = "<g/>".repeat(super::SVG_MAX_TAGS + 1);
+        let many = "<g/>".repeat(crate::media::SVG_MAX_TAGS + 1);
         assert!(!ok(format!("<svg>{many}</svg>").as_bytes()));
         assert!(ok(b"<svg><g/></svg>"));
     }

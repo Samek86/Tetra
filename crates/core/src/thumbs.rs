@@ -325,6 +325,17 @@ const MAX_ANIMATION_FRAMES: usize = 300;
 /// Most decoded frame pixels an animation may hold together (128 MiB).
 const MAX_ANIMATION_BYTES: u64 = 128 * 1024 * 1024;
 
+/// Whether a `width`×`height` canvas decoded whole (one animation frame before it is fitted,
+/// a scaled JPEG before it is shrunk) stays within `budget` bytes of RGBA. Checked from the
+/// header, before any frame is decoded: the fitted result being small does not make the
+/// transient full-canvas frame small.
+fn canvas_within(width: u32, height: u32, budget: u64) -> bool {
+    u64::from(width)
+        .checked_mul(u64::from(height))
+        .and_then(|pixels| pixels.checked_mul(4))
+        .is_some_and(|bytes| bytes <= budget)
+}
+
 /// Thumbnail from file content (format sniffed from content, not extension). Phone photos are
 /// rotated upright per EXIF.
 pub fn decode_thumbnail(bytes: &[u8], max_side: u32) -> Result<Thumbnail, DecodeError> {
@@ -332,8 +343,8 @@ pub fn decode_thumbnail(bytes: &[u8], max_side: u32) -> Result<Thumbnail, Decode
 }
 
 /// Decodes a GIF or WebP animation with every frame fitted within `max_side`. `None` for other
-/// formats, fewer than two frames, more than 300 frames, more than 128 MiB of frame pixels
-/// together, or a decoding error.
+/// formats, fewer than two frames, more than 300 frames, a canvas whose one decoded frame
+/// passes 128 MiB, more than 128 MiB of fitted frame pixels together, or a decoding error.
 pub fn decode_animation(bytes: &[u8], max_side: u32) -> Option<AnimatedPhoto> {
     let format = image::guess_format(bytes).ok()?;
     if !matches!(format, ImageFormat::Gif | ImageFormat::WebP) {
@@ -357,6 +368,13 @@ pub fn decode_animation(bytes: &[u8], max_side: u32) -> Option<AnimatedPhoto> {
         }
         _ => return None,
     };
+    // Every frame is decoded at canvas size and only then fitted, and the decoder holds the
+    // composited canvas beside it: a tiny file declaring an enormous canvas must be refused
+    // from its header, not after allocating several such frames. The still-picture path
+    // (first frame, with its own limits) is the caller's fallback.
+    if !canvas_within(width, height, MAX_ANIMATION_BYTES) {
+        return None;
+    }
     let mut frames = Vec::new();
     let mut total_bytes: u64 = 0;
     for frame in decoded {
@@ -999,6 +1017,12 @@ fn jpeg_scaled(bytes: &[u8], width: u32, height: u32, max_side: u32) -> Option<D
     if u32::from(w) >= width {
         return None;
     }
+    // The smallest reduction is an eighth each way, so an enormous JPEG still decodes to an
+    // enormous buffer here before `fit` shrinks it. Past the animation budget it is refused
+    // and the usual path judges it by its full decoded size instead.
+    if !canvas_within(u32::from(w), u32::from(h), MAX_ANIMATION_BYTES) {
+        return None;
+    }
     let pixels = decoder.decode().ok()?;
     let (w, h) = (u32::from(w), u32::from(h));
     match decoder.info()?.pixel_format {
@@ -1497,6 +1521,20 @@ mod tests {
         let single = gif_bytes(8, 8, &[([255, 0, 0], 100)]);
         assert!(decode_animation(&single, 16).is_none(), "one GIF frame");
         assert!(decode_animation(&png_bytes(8, 8), 16).is_none(), "a PNG");
+    }
+
+    #[test]
+    fn an_animation_with_an_enormous_canvas_is_refused_from_its_header() {
+        // A two-frame GIF whose header alone is patched to declare 20000×20000 (1.6 GB of
+        // RGBA a frame): refused before a frame is decoded, not after allocating it.
+        let mut bytes = gif_bytes(2, 2, &[([255, 0, 0], 100), ([0, 0, 255], 100)]);
+        // Logical screen descriptor follows the 6-byte signature: width, then height, LE.
+        bytes[6..8].copy_from_slice(&20000u16.to_le_bytes());
+        bytes[8..10].copy_from_slice(&20000u16.to_le_bytes());
+        assert!(decode_animation(&bytes, 16).is_none());
+        assert!(canvas_within(4096, 4096, MAX_ANIMATION_BYTES));
+        assert!(!canvas_within(20000, 20000, MAX_ANIMATION_BYTES));
+        assert!(!canvas_within(u32::MAX, u32::MAX, MAX_ANIMATION_BYTES));
     }
 
     #[test]
