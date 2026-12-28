@@ -3023,24 +3023,21 @@ impl SettingsStore {
     /// session) within the write delay of a change, such as a window closed just before: write it
     /// now instead of losing it. Nothing before the file is read, which would write the defaults.
     /// The session is written too, when it changed since it was last.
-    fn save_before_quit(&mut self, cx: &mut Context<Self>) -> impl Future<Output = ()> + use<> {
-        let pending = self
-            .path
-            .clone()
-            .filter(|_| self.loaded && self.save_task.take().is_some())
-            .map(|path| (path, self.settings.clone(), self.changes));
-        let written = Arc::clone(&self.written);
-        let background = cx.background_executor().clone();
-        let state = self.state.clone();
-        async move {
-            let session = background.spawn(async move { state.save_blocking() });
-            if let Some((path, settings, change)) = pending {
-                background
-                    .spawn(async move { save_change(&path, &settings, change, &written) })
-                    .await;
-            }
-            session.await;
+    ///
+    /// Written here, on this thread, not in the returned future: GPUI waits only
+    /// `SHUTDOWN_TIMEOUT` (200 ms) for quit futures, and a slow disk or security software
+    /// scanning the write outlasts that, which left the previous session in the file and the
+    /// tabs open at quit gone at the next start. The windows' tabs were snapshotted into the
+    /// state just before this runs (`session::snapshot_all_windows`).
+    fn save_before_quit(&mut self, _cx: &mut Context<Self>) -> impl Future<Output = ()> + use<> {
+        self.state.save_blocking();
+        if self.loaded
+            && self.save_task.take().is_some()
+            && let Some(path) = self.path.clone()
+        {
+            save_change(&path, &self.settings, self.changes, &self.written);
         }
+        async {}
     }
 }
 

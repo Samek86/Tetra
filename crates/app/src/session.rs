@@ -129,6 +129,21 @@ pub(crate) fn restored(front_to_back: &[AnyWindowHandle], cx: &mut App) {
     });
 }
 
+/// Quitting: every open window saves its tabs as they are now, not as of its last frame
+/// (`Workspace::save_session_now`), before the session state is written
+/// (`SettingsStore::save_before_quit`, registered after this).
+pub(crate) fn snapshot_all_windows(cx: &mut App) {
+    let windows: Vec<_> = cx
+        .windows()
+        .into_iter()
+        .filter_map(|w| w.downcast::<Workspace>())
+        .collect();
+    for window in windows {
+        let id = window.window_id();
+        let _ = window.update(cx, |workspace, _, cx| workspace.save_session_now(id, cx));
+    }
+}
+
 /// Every window is about to close for a quit (`finish_first.rs`): the saved session keeps them
 /// all.
 pub(crate) fn keep_all(cx: &mut App) {

@@ -639,6 +639,16 @@ fn app_main(mut args: Args) {
             },
         );
         frame_probe::init();
+        // Quitting snapshots every window's tabs as they are then, before the settings store's
+        // own quit handler writes the session state: quit handlers run in registration order,
+        // so this one is registered first (`session::snapshot_all_windows`).
+        if bench.is_none() {
+            cx.on_app_quit(|cx| {
+                session::snapshot_all_windows(cx);
+                async {}
+            })
+            .detach();
+        }
         // Settings load in the background; benchmarks neither read nor write, so test folders don't
         // land in Recent.
         let store = settings::SettingsStore::init(

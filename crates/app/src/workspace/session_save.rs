@@ -227,6 +227,24 @@ impl Workspace {
         cx.defer(move |cx| crate::session::save_tabs(id, number, snapshot, place, cx));
     }
 
+    /// Saves this window's tabs now, without waiting for a frame: quitting right after a tab
+    /// opened, closed or moved would otherwise keep the snapshot of the frame before it, and
+    /// the change would be gone at the next start. Same gates as
+    /// [`Self::save_session_if_changed`], so a window still starting never overwrites the
+    /// session it is about to restore.
+    pub(crate) fn save_session_now(&mut self, window_id: gpui::WindowId, cx: &mut Context<Self>) {
+        if self.startup != Startup::Done || !SettingsStore::global(cx).read(cx).loaded {
+            return;
+        }
+        let snapshot = self.session_snapshot(cx);
+        if snapshot.tabs.is_empty() || self.session.saved.as_ref() == Some(&snapshot) {
+            return;
+        }
+        self.session.saved = Some(snapshot.clone());
+        let number = self.session.number;
+        crate::session::save_tabs(window_id, number, snapshot, None, cx);
+    }
+
     /// [`Self::session_matches`] against [`Self::session_snapshot`] with scroll ignored.
     fn sessions_agree(&self, cx: &App) -> bool {
         let Some(mut saved) = self.session.saved.clone() else {

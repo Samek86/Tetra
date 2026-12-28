@@ -576,6 +576,35 @@ fn every_open_window_is_saved_and_closing_one_drops_only_it(cx: &mut TestAppCont
     assert_eq!(saved_windows(cx)[0].session.tabs.len(), 2);
 }
 
+/// Quitting right after a tab opens, before a frame draws it: the quit snapshot
+/// (`session::snapshot_all_windows`, registered before the settings store writes the session
+/// state) still saves the new tab, so it comes back at the next start.
+#[gpui::test]
+fn quitting_before_a_frame_still_saves_the_new_tab(cx: &mut TestAppContext) {
+    let fs = fake_fs();
+    let (_, vcx) = setup_workspace(cx, Arc::clone(&fs), r"C:\a");
+    let cx = &mut vcx.cx;
+    settings(cx, |_| {});
+    cx.run_until_parked();
+    assert_eq!(saved_windows(cx)[0].session.tabs.len(), 1);
+    let window = workspaces(cx)[0];
+    window
+        .update(cx, |ws, window, cx| {
+            ws.open_tab(p(r"C:\b"), 1, true, window, cx);
+        })
+        .unwrap();
+    // No frame runs: the render-time snapshot still holds one tab.
+    cx.update(crate::session::snapshot_all_windows);
+    let saved = saved_windows(cx);
+    let tabs: Vec<PathBuf> = saved[0]
+        .session
+        .tabs
+        .iter()
+        .map(|t| t.panes[0].clone())
+        .collect();
+    assert_eq!(tabs, [p(r"C:\a"), p(r"C:\b")]);
+}
+
 /// "New windows open to: Last tabs" brings back every window of the last session, each with its
 /// tabs, the one used last in front.
 #[gpui::test]
