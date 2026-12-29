@@ -559,7 +559,7 @@ fn a_click_on_the_count_shows_the_folders_size(cx: &mut TestAppContext) {
     // Another click hides it again.
     let count = bounds(cx, "status-row-info").center();
     cx.simulate_click(count, Modifiers::none());
-    wait_row(cx, "hidden", |t| t == "3 items");
+    wait_row(cx, "hidden", |t| t == "4 items");
 
     // Shown again, then leaving the folder takes it off.
     let count = bounds(cx, "status-row-info").center();

@@ -831,6 +831,7 @@ impl Explorer {
         }
         self.folder_sizes.invalidate();
         self.refresh_asked_sizes(cx);
+        self.refresh_status_total();
         // A folder size the preview pane shows is measured again too; the status row's is,
         // once the new listing is in (`status_total.rs`).
         self.preview

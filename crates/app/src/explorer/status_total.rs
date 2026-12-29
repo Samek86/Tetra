@@ -30,6 +30,9 @@ pub(super) struct StatusTotal {
     shown: Option<Shown>,
     /// Counts the asks, so a walk's late result of an earlier one is left out.
     requests: u64,
+    /// F5 was pressed: the next listing of the folder is measured without the cache.
+    /// A listing the watcher brings in is measured again too, but from the cache.
+    refresh_pending: bool,
 }
 
 /// What the row says of the folder.
@@ -66,6 +69,7 @@ impl Explorer {
     /// A click on the item count: shows the folder's size, or hides it when it is shown.
     pub(super) fn toggle_status_total(&mut self, cx: &mut Context<Self>) {
         if self.status_total.shown.take().is_some() {
+            self.status_total.refresh_pending = false;
             cx.notify();
             return;
         }
@@ -76,6 +80,7 @@ impl Explorer {
     /// (the folder was refreshed) the total is walked again without the cache; replacing what
     /// was shown stops its walk.
     fn measure_status_total(&mut self, fresh: bool, cx: &mut Context<Self>) {
+        self.status_total.refresh_pending = false;
         if !self.status_total_available() {
             return;
         }
@@ -138,9 +143,15 @@ impl Explorer {
         }
     }
 
+    /// F5: the size shown is measured again, without the cache, once the new listing is in.
+    pub(super) fn refresh_status_total(&mut self) {
+        self.status_total.refresh_pending = true;
+    }
+
     /// Before each render: leaving the folder, or searching, takes the size off the row. The
-    /// same folder listed anew (F5) is measured again from the new listing, once it is in;
-    /// until then the old size stays, as the list's folder sizes do.
+    /// same folder listed anew is measured again from the new listing, once it is in —
+    /// without the cache when F5 asked for it; until then the old size stays, as the list's
+    /// folder sizes do.
     pub(super) fn sync_status_total(&mut self, cx: &mut Context<Self>) {
         let here = self.model.as_ref().map(|m| m.path.as_path());
         if self
@@ -150,6 +161,7 @@ impl Explorer {
             .is_some_and(|s| self.search.mode || Some(s.dir.as_path()) != here)
         {
             self.status_total.shown = None;
+            self.status_total.refresh_pending = false;
             return;
         }
         let relisted = self.status_total.shown.as_ref().is_some_and(|s| {
@@ -158,7 +170,8 @@ impl Explorer {
                 .is_some_and(|m| m.complete && m.generation != s.generation)
         });
         if relisted {
-            self.measure_status_total(true, cx);
+            let fresh = self.status_total.refresh_pending;
+            self.measure_status_total(fresh, cx);
         }
     }
 
