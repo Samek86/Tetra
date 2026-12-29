@@ -5569,3 +5569,15 @@ crash.dialog:
   fr: "Tetra a rencontré une erreur inattendue et doit se fermer.\n\n%{message}\n(%{location})\n\nLes détails ont été écrits dans :\n%{log}\n\nCopiez ce message, puis envoyez-le avec un rapport de problème afin que la cause puisse être corrigée."
   ko: "Tetra에 예상하지 못한 오류가 발생해 종료해야 합니다.\n\n%{message}\n(%{location})\n\n자세한 내용은 다음에 기록했습니다:\n%{log}\n\n이 메시지를 복사한 뒤 문제 보고와 함께 보내 주세요. 원인을 고칠 수 있습니다."
   th: "Tetra พบข้อผิดพลาดที่ไม่คาดคิดและต้องปิด\n\n%{message}\n(%{location})\n\nรายละเอียดถูกเขียนไว้ที่:\n%{log}\n\nคัดลอกข้อความนี้ แล้วส่งพร้อมรายงานปัญหาเพื่อให้แก้ไขสาเหตุได้"
+remote.opened_copy:
+  en: This is a copy. Changes to it aren't saved back where it came from.
+  zh-TW: 開啟的是副本，對它的變更不會存回原來的位置。
+  zh-CN: 打开的是副本，对它的更改不会保存回原来的位置。
+  de: Dies ist eine Kopie. Änderungen daran werden nicht am Ursprungsort gespeichert.
+  es: Esto es una copia. Los cambios no se guardan en la ubicación original.
+  pt-BR: Esta é uma cópia. As alterações não são salvas no local de origem.
+  ja: 開いたのはコピーです。変更は元の場所に保存されません。
+  ru: Открыта копия. Изменения в ней не сохраняются в исходном месте.
+  fr: Ceci est une copie. Les modifications ne sont pas enregistrées à l'emplacement d'origine.
+  ko: 복사본이 열렸습니다. 변경한 내용은 원래 위치에 저장되지 않습니다.
+  th: ไฟล์ที่เปิดเป็นสำเนา การเปลี่ยนแปลงจะไม่ถูกบันทึกกลับไปยังตำแหน่งเดิม
