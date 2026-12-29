@@ -374,6 +374,10 @@ pub(crate) fn holds_streams(path: &Path, cancel: &AtomicBool) -> bool {
 
 /// [`copy_watched`] once the destination `target` is known (with the `volumes` looked up so far).
 /// `one_at_a_time`: a single thread, for a drive that doesn't take parallel writes.
+#[expect(
+    clippy::too_many_lines,
+    reason = "admit, list, check the space, copy and report, in order"
+)]
 fn copy_to(
     sources: &[PathBuf],
     dest: &Path,
@@ -1484,19 +1488,23 @@ impl WalkShared {
                 let mut queue = self.queue.lock();
                 loop {
                     if queue.outcome.is_some() {
+                        drop(queue);
                         return;
                     }
                     if cancel.load(Ordering::Relaxed) {
                         queue.outcome = Some(Walk::Cancelled);
                         self.ready.notify_all();
+                        drop(queue);
                         return;
                     }
                     if let Some(at) = queue.pending.pop_front() {
                         queue.active += 1;
+                        drop(queue);
                         break at;
                     }
                     if queue.active == 0 {
                         self.ready.notify_all();
+                        drop(queue);
                         return;
                     }
                     // Timed, so a cancel pressed while every folder is being listed is
@@ -1530,12 +1538,14 @@ impl WalkShared {
         let (src, dst, depth, item) = {
             let plan = self.plan.lock();
             let folder = &plan.folders[at];
-            (
+            let paths = (
                 folder.src.clone(),
                 folder.dst.clone(),
                 folder.depth,
                 folder.item,
-            )
+            );
+            drop(plan);
+            paths
         };
         let Ok(entries) = list(&src) else {
             return Some(Walk::Engine);
@@ -1834,6 +1844,7 @@ impl Budget {
         loop {
             if *taken < self.cap {
                 *taken += 1;
+                drop(taken);
                 return Some(Permit(self));
             }
             if cancel.load(Ordering::Relaxed) {
