@@ -147,6 +147,8 @@ mod tests {
 
     #[test]
     fn every_kind_extension_has_a_tetra_viewer() {
+        use arke_core::filetype::FileKind;
+
         for kind in [
             OpenKind::Pdf,
             OpenKind::Markdown,
@@ -156,7 +158,6 @@ mod tests {
             for ext in kind.extensions() {
                 assert_eq!(OpenKind::of_extension(ext), Some(kind), "{ext}");
                 let file_kind = arke_core::filetype::kind_for_extension(ext);
-                use arke_core::filetype::FileKind;
                 let known = match kind {
                     OpenKind::Pdf => file_kind == FileKind::Pdf,
                     OpenKind::Markdown => file_kind == FileKind::Text,

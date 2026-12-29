@@ -446,6 +446,10 @@ impl PreviewPane {
     /// Quick Look title bar: kind icon, name over a details line (type, size, modified...), then
     /// Open, Open with, Show in folder (search results) and Close. A name too long for the bar
     /// shows whole on hover.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "each kind's open buttons in one bar, in order"
+    )]
     pub(super) fn quick_look_header(
         &self,
         preview: &Preview,
