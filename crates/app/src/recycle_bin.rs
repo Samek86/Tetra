@@ -1919,21 +1919,17 @@ impl RecycleBin {
         let full_dates = crate::prefs::full_dates();
         let images = self.row_images(&range, cx);
         // Cut items are drawn faded while the clipboard still holds them, like the file list's.
-        let cut_items = cx
+        let cut = cx
             .try_global::<BinCut>()
             .filter(|cut| cut.seq == self.shell.clipboard_seq())
-            .map(|cut| Arc::clone(&cut.items));
-        let cut: std::collections::HashSet<&str> =
-            cut_items.as_deref().map_or_else(Default::default, |items| {
-                items.iter().map(|item| item.now.as_str()).collect()
-            });
+            .cloned();
         let first = range.start;
         range
             .filter_map(|row| {
                 let ix = self.item_at(row)?;
                 let item = self.items.get(ix)?;
                 let selected = self.selection.contains(&item.now);
-                let faded = cut.contains(&*item.now);
+                let faded = cut.as_ref().is_some_and(|cut| cut.has(&item.now));
                 let image = images.get(row - first).cloned().flatten();
                 let deleted = item.deleted.map_or_else(String::new, |time| {
                     if full_dates {

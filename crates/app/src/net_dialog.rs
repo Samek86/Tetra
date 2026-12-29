@@ -3,7 +3,8 @@
 //!
 //! Kinds:
 //! - **Sign in**: asks for credentials when `\\server\share` won't open.
-//! - **Add network location** (sidebar Network "+"): a shared folder with a drive letter (SMB),
+//! - **Add network location** (sidebar Network "+"): a shared folder (SMB), with a drive letter or
+//!   without one, in which case it is kept as one of Windows' network locations,
 //!   or an SFTP, WebDAV or FTP server, saved to the sidebar.
 //! - **Remote sign-in**: an SFTP, WebDAV or FTP location that needs a password, a key passphrase
 //!   or a host key confirmation, or the user's word that an unencrypted connection is all right.
@@ -95,9 +96,13 @@ struct LetterList {
     popup: crate::popup::Single,
 }
 
-/// A drive letter as the dropdown shows it; `None` (no free letter) shows nothing.
+/// A drive letter as the dropdown shows it; `None` is no letter: the share is kept as a
+/// network location (#1291).
 fn letter_text(letter: Option<char>) -> String {
-    letter.map_or_else(String::new, |letter| format!("{letter}:"))
+    letter.map_or_else(
+        || t!("net.no_letter").into_owned(),
+        |letter| format!("{letter}:"),
+    )
 }
 
 /// Where typing `key` goes from option `at`: to the next one whose text starts with it, round the
@@ -466,10 +471,19 @@ impl NetDialog {
         self.busy = true;
         self.error = None;
         cx.notify();
+        // No letter: the share is kept as a network location, which Windows lists under
+        // Network by its name, and signs in to with the credentials it keeps (#1291).
+        let locate = matches!(self.kind, NetDialogKind::Map { .. }) && self.letter.is_none();
         let shell = Arc::clone(&self.shell);
         let (tx, rx) = flume::bounded(1);
         crate::explorer::spawn_thread("net-connect", move || {
-            let _ = tx.send(shell.net_connect(&request));
+            let result = shell.net_connect(&request).and_then(|remembered| {
+                if locate {
+                    shell.add_network_location(&request.share)?;
+                }
+                Ok(remembered)
+            });
+            let _ = tx.send(result);
         });
         cx.spawn(async move |this, cx| {
             // The reason is shown in the dialog; no reply (thread gone) has none.
@@ -896,13 +910,15 @@ impl NetDialog {
         )
     }
 
-    /// What the drive letter can be: the free letters.
+    /// What the drive letter can be: none (a network location, #1291), then the free letters.
     fn letter_options(&self) -> Vec<Option<char>> {
         let letters: &[char] = match &self.kind {
             NetDialogKind::Map { letters } => letters,
             _ => &[],
         };
-        letters.iter().copied().map(Some).collect()
+        std::iter::once(None)
+            .chain(letters.iter().copied().map(Some))
+            .collect()
     }
 
     /// Where the chosen letter is in `options`.

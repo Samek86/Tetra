@@ -629,11 +629,6 @@ struct FakeShell {
     blank_discs: Mutex<Vec<PathBuf>>,
     /// While set, the question asked as a drive is opened (`probe_disc`) waits for a message on it.
     pub(crate) disc_gate: Mutex<Option<flume::Receiver<()>>>,
-    /// Disc drives whose default command runs a program, as an `autorun.inf` makes it
-    /// (`run_disc_default`, #2316).
-    autorun_discs: Mutex<Vec<PathBuf>>,
-    /// The disc drives whose program was run, in order.
-    discs_run: Mutex<Vec<PathBuf>>,
     /// Other disc drives, holding a disc that is opened as a folder.
     pub(crate) optical_drives: Mutex<Vec<PathBuf>>,
     /// BitLocker drives that are locked; asking to unlock one (`unlock_drive`) lists it as asked

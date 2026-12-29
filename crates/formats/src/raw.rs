@@ -440,7 +440,7 @@ pub mod fixtures {
         let lengths_at = offsets_at + strips * 4;
         let pixels_at = lengths_at + strips * 4;
         let private_at = pixels_at + rgb.len();
-        let private = nikon.map(private_data).unwrap_or_default();
+        let private = nikon.map_or_default(private_data);
         let list = |at: usize, value: usize| to32(if strips == 1 { value } else { at });
         let mut out = b"MM\0*\0\0\0\x08".to_vec();
         out.extend(entries.to_be_bytes());

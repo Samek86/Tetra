@@ -253,10 +253,10 @@ fn the_drive_letter_is_chosen_in_a_dropdown(cx: &mut TestAppContext) {
         .expect("the list is drawn");
     assert!(
         panel.size.height <= crate::components::dropdown::max_h(),
-        "23 rows scroll: {panel:?}"
+        "24 rows scroll: {panel:?}"
     );
     let row = list
-        .debug_bounds("net-letter-option-22")
+        .debug_bounds("net-letter-option-23")
         .expect("it opens at the chosen letter");
     assert!(
         row.size.width >= panel.size.width - crate::theme::menu_inset() * 4.,
@@ -275,7 +275,8 @@ fn the_drive_letter_is_chosen_in_a_dropdown(cx: &mut TestAppContext) {
 
     // Closed, the keys choose at once.
     cx.simulate_keystrokes("home");
-    assert_eq!(shown(cx), ("D:".to_owned(), false));
+    // First is no letter: a network location (#1291).
+    assert_eq!(shown(cx), (t!("net.no_letter").into_owned(), false));
     cx.simulate_keystrokes("x");
     assert_eq!(shown(cx), ("X:".to_owned(), false));
 
@@ -295,7 +296,7 @@ fn the_drive_letter_is_chosen_in_a_dropdown(cx: &mut TestAppContext) {
     cx.run_until_parked();
     let mut list = VisualTestContext::from_window(lists(cx)[0].into(), &cx.cx);
     let row = list
-        .debug_bounds("net-letter-option-19")
+        .debug_bounds("net-letter-option-20")
         .expect("W: is in view")
         .center();
     list.simulate_click(row, gpui::Modifiers::none());
@@ -354,6 +355,10 @@ fn a_share_without_a_letter_becomes_a_network_location(cx: &mut TestAppContext) 
         std::thread::sleep(Duration::from_millis(5));
     }
     assert_eq!(shell.net_connects.lock().last().unwrap().drive, None);
+    assert_eq!(
+        *shell.network_locations.lock(),
+        vec![PathBuf::from(r"\\nas\media")]
+    );
 }
 
 /// #1650: when Windows won't keep the remembered credentials the connection is still made: the

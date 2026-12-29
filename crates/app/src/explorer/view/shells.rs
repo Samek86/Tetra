@@ -129,18 +129,6 @@ pub(crate) fn tile_visual(ix: usize, side: Pixels) -> Div {
         .justify_center()
 }
 
-/// Where a tile has its name: in the middle, on two lines at most.
-pub(crate) fn tile_name() -> Div {
-    div()
-        .w_full()
-        .text_center()
-        .line_clamp(2)
-        // Two lines can't fit (long name with no break points): ellipsize the second line
-        // rather than clipping the sides.
-        .text_ellipsis()
-        .text_size(theme::fs_12())
-}
-
 /// A line of `tiles`, the first `left` from the list's edge and `gap` between two of them
 /// ([`super::list::grid_columns`]).
 pub(crate) fn tile_line(left: Pixels, gap: Pixels, tiles: Vec<AnyElement>) -> AnyElement {

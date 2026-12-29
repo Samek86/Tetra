@@ -457,10 +457,7 @@ impl Workspace {
     /// A column divider moved. Only the two columns it stands between change, and only when
     /// both can still be at least [`pane_min_w`].
     fn drag_column(&mut self, boundary: usize, x: gpui::Pixels, cx: &mut Context<Self>) {
-        let reserve = self
-            .shared_preview
-            .map_or(px(0.), crate::explorer::SharedPreview::reserve);
-        let width = (self.panes_width_hint() - reserve).max(px(1.));
+        let width = (self.panes_width_hint() - self.preview_reserve()).max(px(1.));
         let Some(colr) = self.tabs[self.active].grid.colr.get(boundary).copied() else {
             return;
         };

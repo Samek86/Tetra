@@ -234,25 +234,17 @@ fn a_taller_window_shows_no_row_as_cut_off(cx: &mut TestAppContext) {
     change_shares(cx, |shares| {
         shares.extend((0..12).map(|n| PathBuf::from(format!(r"\\nas\share {n:02}"))));
     });
-    for collapsed in [false] {
-        change(cx, move |st| st.sidebar_collapsed = collapsed);
-        // Heights apart by less than a row, so that one of them cuts a row off.
-        let cut = (0..4).any(|n| {
-            cx.simulate_resize(gpui::size(px(1000.), px(500. + 9. * n as f32)));
-            cx.run_until_parked();
-            cx.debug_bounds("cut-row").is_some()
-        });
-        assert!(
-            cut,
-            "a short window cuts a row off (collapsed: {collapsed})"
-        );
-        cx.simulate_resize(gpui::size(px(1000.), px(1400.)));
+    change(cx, |st| st.sidebar_collapsed = false);
+    // Heights apart by less than a row, so that one of them cuts a row off.
+    let cut = (0..4).any(|n| {
+        cx.simulate_resize(gpui::size(px(1000.), px(500. + 9. * n as f32)));
         cx.run_until_parked();
-        assert!(
-            cx.debug_bounds("cut-row").is_none(),
-            "all in view (collapsed: {collapsed})"
-        );
-    }
+        cx.debug_bounds("cut-row").is_some()
+    });
+    assert!(cut, "a short window cuts a row off");
+    cx.simulate_resize(gpui::size(px(1000.), px(1400.)));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("cut-row").is_none(), "all in view");
 }
 
 /// What the submenu of a place's menu shows once Windows' menu is in, waiting for it.

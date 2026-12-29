@@ -2040,14 +2040,6 @@ fn outline_button(
     Explorer::own_press(button, cx)
 }
 
-/// Scrolls the list only along the axis of the gesture: a sideways swipe on a touchpad is back
-/// or forward (#70), and without this GPUI turns it into a scroll down a list that only scrolls
-/// vertically.
-pub(super) fn sideways_is_not_down(mut list: gpui::UniformList) -> gpui::UniformList {
-    list.style().restrict_scroll_to_axis = Some(true);
-    list
-}
-
 /// The copy flash's serial for the `k`th item drawn, if it is one of the items just copied
 /// ([`Explorer::copy_flash_flags`]).
 pub(super) fn flash_at(flash: Option<&(u64, Vec<bool>)>, k: usize) -> Option<u64> {
