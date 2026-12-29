@@ -1267,15 +1267,17 @@ fn plain_wheel(cx: &mut VisualTestContext, at: gpui::Point<gpui::Pixels>, dy: f3
 }
 
 /// A spreadsheet wider than the pane scrolls sideways with Shift+wheel and a sideways swipe,
-/// the plain wheel still scrolls it up and down, and its bottom scrollbar can be dragged.
+/// the plain wheel still scrolls it up and down, and its bottom scrollbar can be dragged. A
+/// template, which keeps Arke's own grid: a plain .xlsx renders in MiruOffice, whose entity
+/// scrolls itself (`explorer/preview/office_view.rs`, as in `quick_look_previews_office_files`).
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_wide_spreadsheet_scrolls_sideways_in_the_pane(cx: &mut TestAppContext) {
     use gpui::{Modifiers, MouseButton, ScrollDelta, ScrollEvent, point, px};
     let fs = FakeFs::new();
     let book = arke_core::office::fixtures::xlsx(&[("Data", &wide_sheet(80, 30))], &[], "");
-    fs.insert_dir(r"C:\w", vec![file("wide.xlsx", book.len() as u64)]);
-    fs.set_content(Path::new(r"C:\w\wide.xlsx"), book);
+    fs.insert_dir(r"C:\w", vec![file("wide.xltx", book.len() as u64)]);
+    fs.set_content(Path::new(r"C:\w\wide.xltx"), book);
     let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), r"C:\w");
     wait_until(cx, &view, "load", loaded(r"C:\w"));
     show_preview_pane(cx);
@@ -1340,14 +1342,15 @@ fn a_wide_spreadsheet_scrolls_sideways_in_the_pane(cx: &mut TestAppContext) {
 }
 
 /// #2534: turning the wheel past the end of a spreadsheet leaves the row numbers beside their rows
-/// and the column letters over their columns.
+/// and the column letters over their columns. A template again, for Arke's own grid (see
+/// `a_wide_spreadsheet_scrolls_sideways_in_the_pane`).
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_spreadsheets_numbers_stay_with_their_rows_at_the_end(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     let book = arke_core::office::fixtures::xlsx(&[("Data", &wide_sheet(80, 30))], &[], "");
-    fs.insert_dir(r"C:\w", vec![file("wide.xlsx", book.len() as u64)]);
-    fs.set_content(Path::new(r"C:\w\wide.xlsx"), book);
+    fs.insert_dir(r"C:\w", vec![file("wide.xltx", book.len() as u64)]);
+    fs.set_content(Path::new(r"C:\w\wide.xltx"), book);
     let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), r"C:\w");
     wait_until(cx, &view, "load", loaded(r"C:\w"));
     show_preview_pane(cx);
