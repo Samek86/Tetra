@@ -106,13 +106,11 @@ impl Explorer {
                 query,
                 results,
             } => {
-                if self.search.mode
-                    && self.search.tagged_serial == serial
-                    && self.query == query
-                {
+                if self.search.mode && self.search.tagged_serial == serial && self.query == query {
                     self.show_search_results(results);
                     cx.notify();
                 }
+            }
             AppEvent::DriveReached { root, reached } => {
                 crate::drive_looks::set_unconnected(&root, !reached, cx);
             }

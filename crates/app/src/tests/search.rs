@@ -1237,8 +1237,7 @@ fn tag_search_lists_the_whole_computer(cx: &mut TestAppContext) {
     cx.dispatch_action(FocusSearch);
     cx.simulate_input("tag:Work");
     wait_until(cx, &view, "tagged anywhere", |v| {
-        view_names(v) == ["x.txt"]
-            && v.search.results.as_ref().is_some_and(|r| r.missing == 1)
+        view_names(v) == ["x.txt"] && v.search.results.as_ref().is_some_and(|r| r.missing == 1)
     });
 }
 

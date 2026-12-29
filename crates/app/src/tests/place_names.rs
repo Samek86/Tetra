@@ -255,9 +255,6 @@ fn a_taller_window_shows_no_row_as_cut_off(cx: &mut TestAppContext) {
     }
 }
 
-    );
-}
-
 /// What the submenu of a place's menu shows once Windows' menu is in, waiting for it.
 fn windows_rows(cx: &mut VisualTestContext) -> Vec<String> {
     let loading = t!("menu.loading").to_string();

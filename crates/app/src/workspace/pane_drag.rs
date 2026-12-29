@@ -413,10 +413,7 @@ impl Workspace {
             let available = (cell.w - reserve).max(0.);
             let half = available / 2.;
             rect = if merge.zone == Zone::Left {
-                Cell {
-                    w: half,
-                    ..*cell
-                }
+                Cell { w: half, ..*cell }
             } else {
                 Cell {
                     x: cell.x + half,

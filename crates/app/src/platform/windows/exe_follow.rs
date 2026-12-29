@@ -351,7 +351,11 @@ mod tests {
             name_before_setup(Path::new("D:/Tetra/tetra.exe.kept")),
             Some("D:/Tetra/tetra.exe".into())
         );
-        for other in ["D:/Tetra/tetra.exe", "D:/Tetra/tetra.exe.old", "D:/notes.kept"] {
+        for other in [
+            "D:/Tetra/tetra.exe",
+            "D:/Tetra/tetra.exe.old",
+            "D:/notes.kept",
+        ] {
             assert_eq!(name_before_setup(Path::new(other)), None, "{other}");
         }
     }
@@ -403,5 +407,4 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&exe).unwrap(), "new");
         assert!(kept.exists());
     }
-
 }

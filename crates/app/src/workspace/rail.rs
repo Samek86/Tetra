@@ -304,7 +304,9 @@ impl Workspace {
         let opens = match SettingsStore::global(cx).read(cx).settings.peek_at() {
             PeekAt::Off => false,
             PeekAt::Column => x.is_some(),
-            PeekAt::Edge => x.is_some_and(|x| x - theme::bookmarks_bar_left_width() < theme::scaled_px(PEEK_EDGE)),
+            PeekAt::Edge => x.is_some_and(|x| {
+                x - theme::bookmarks_bar_left_width() < theme::scaled_px(PEEK_EDGE)
+            }),
         };
         if !opens || self.sidebar.read(cx).peek.open {
             return;

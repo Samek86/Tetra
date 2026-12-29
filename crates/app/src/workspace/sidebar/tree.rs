@@ -1358,6 +1358,8 @@ pub(in crate::workspace) const fn in_network_section(kind: PlaceKind) -> bool {
 /// listed (under Network too, #1830), so the tree follows again once they have loaded.
 fn this_pc_count(places: &[Place]) -> usize {
     places.iter().filter(|p| can_follow_into(p)).count()
+}
+
 /// Whether the place at `path` was taken off the sidebar on its own (#670).
 fn place_hidden(path: &Path, cx: &App) -> bool {
     SettingsStore::try_global(cx).is_some_and(|s| s.read(cx).settings.is_place_hidden(path))

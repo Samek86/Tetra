@@ -544,8 +544,7 @@ impl Explorer {
             for root in mapped {
                 // One found out of reach stays so until it answers or its connection is back.
                 let unconnected = shell.is_drive_unconnected(&root)
-                    || crate::drive_looks::is_unconnected(&root)
-                        && shell.is_connection_lost(&root);
+                    || crate::drive_looks::is_unconnected(&root) && shell.is_connection_lost(&root);
                 changed |= crate::drive_looks::set(&root, unconnected);
             }
             if changed {
