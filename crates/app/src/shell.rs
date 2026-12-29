@@ -8,7 +8,6 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use arke_core::failure::FailReason;
-use rust_i18n::t;
 
 pub(crate) use crate::platform::menu_handler;
 pub(crate) use menu_handler::{
@@ -2278,7 +2277,7 @@ pub(crate) fn shortcut_path(
     taken: impl Fn(&Path) -> bool,
 ) -> PathBuf {
     let (link, template) = naming;
-    let usual = |name: &str| rust_i18n::t!("dnd.shortcut_name", name = name).into_owned();
+    let usual = |name: &str| t!("dnd.shortcut_name", name = name).into_owned();
     shortcut_path_named(
         source,
         dest,

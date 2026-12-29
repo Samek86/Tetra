@@ -11,7 +11,6 @@ use gpui::{
     UniformListScrollHandle, WeakEntity, Window, anchored, canvas, deferred, div, point,
     prelude::*, px, svg, uniform_list,
 };
-use rust_i18n::t;
 
 use super::{SettingsPanel, reset, search};
 use crate::a11y::A11yExt as _;

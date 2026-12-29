@@ -19,7 +19,6 @@ use gpui::{
     Point, Render, ScrollEvent, ScrollHandle, SharedString, TitlebarOptions, Window, WindowBounds,
     WindowControlArea, WindowOptions, actions, canvas, div, img, point, prelude::*, px, size, svg,
 };
-use rust_i18n::t;
 
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;

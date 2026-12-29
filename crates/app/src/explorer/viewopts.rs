@@ -20,7 +20,6 @@ use gpui::{
     AnyElement, App, ClickEvent, Context, MouseButton, MouseDownEvent, Pixels, SharedString,
     Window, anchored, deferred, div, point, prelude::*, px, svg,
 };
-use rust_i18n::t;
 
 use super::toolbar::{Choice, Mark, ViewSwitch};
 use super::{Explorer, IconSize, ViewColumns, ViewDetails, ViewList, ViewMode, ViewPhotos};

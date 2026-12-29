@@ -12,8 +12,6 @@
 
 use std::borrow::Cow;
 
-use rust_i18n::t;
-
 use crate::explorer::ViewMode;
 use crate::explorer::drop_policy::DragDefault;
 use crate::settings::{FolderOrder, NavScope, NewTabAction, Settings, SortBy, TabLayout};

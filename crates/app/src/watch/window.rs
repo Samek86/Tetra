@@ -6,7 +6,6 @@ use gpui::{
     AnyElement, App, Context, FocusHandle, Focusable, IntoElement, Render, Window,
     WindowControlArea, div, prelude::*, svg,
 };
-use rust_i18n::t;
 
 use super::model::{ChangeKind, Row, Status, status_color};
 use super::store::{Banner, WatchStore};

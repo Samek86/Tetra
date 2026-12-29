@@ -25,7 +25,6 @@ use gpui::{
     KeyDownEvent, MouseDownEvent, Pixels, Subscription, Window, actions, anchored, canvas,
     deferred, div, point, prelude::*, px, svg,
 };
-use rust_i18n::t;
 
 use super::Explorer;
 use super::menu::zip_stem_for_targets;

@@ -10,7 +10,6 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rust_i18n::t;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 

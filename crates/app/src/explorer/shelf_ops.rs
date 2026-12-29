@@ -5,7 +5,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use gpui::{Context, Window};
-use rust_i18n::t;
 
 use super::{AddToShelf, Explorer};
 use crate::shelf::ShelfStore;

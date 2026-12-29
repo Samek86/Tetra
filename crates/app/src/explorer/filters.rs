@@ -13,13 +13,13 @@
 
 use std::borrow::Cow;
 use std::cell::RefCell;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use arke_core::content::{ContentMatcher, worth_reading};
+use arke_core::content::{ContentReader, Outcome, worth_reading};
 use arke_core::filter::filter_by_query;
 use arke_core::index_query::{
     self as iq, DatePreset, Facet, FacetState, Query, SizePreset, TypeFilter,
@@ -30,7 +30,6 @@ use gpui::{
     AnimationExt as _, AnyElement, Bounds, ClickEvent, Context, Focusable as _, MouseButton,
     MouseDownEvent, Pixels, Task, Window, canvas, div, prelude::*, svg,
 };
-use rust_i18n::t;
 
 use super::scope::{PanelItem, Scope};
 use super::{Explorer, spawn_thread};
@@ -98,6 +97,7 @@ pub(crate) struct ContentFilter {
     read: Arc<AtomicUsize>,
     /// Files to read (known once the reader has applied the other filters).
     total: Arc<AtomicUsize>,
+    reader: Arc<ContentReader<Match>>,
 }
 
 impl Drop for ContentFilter {
@@ -107,10 +107,31 @@ impl Drop for ContentFilter {
 }
 
 enum Found {
-    /// A matching file and its place among the files read.
-    Match(usize, Entry),
+    /// A matching file.
+    Match(Match),
     Progress,
     Done,
+}
+
+/// A file with the text looked for in it.
+struct Match {
+    /// Its place among the files read.
+    at: usize,
+    entry: Entry,
+}
+
+/// What a content search's reader threads share.
+struct Reading {
+    fs: Arc<dyn arke_core::Fs>,
+    /// A file is the match it would be.
+    reader: Arc<ContentReader<Match>>,
+    dir: PathBuf,
+    cancel: Arc<AtomicBool>,
+    /// Files read so far.
+    read: Arc<AtomicUsize>,
+    /// Files to read.
+    total: Arc<AtomicUsize>,
+    tx: flume::Sender<Found>,
 }
 
 /// Where the panel and its filter buttons were drawn last frame, so a filter's menu can open
@@ -939,12 +960,14 @@ impl Explorer {
         self.filter.content.is_some() && self.filter.inflight.is_some()
     }
 
-    /// Context bar text for a content search in this folder.
-    pub(super) fn content_info(&self) -> Option<String> {
-        let filter = self.filter.content.as_ref()?;
+    /// Context bar texts for a content search in this folder.
+    pub(super) fn content_info(&self) -> Vec<String> {
+        let Some(filter) = &self.filter.content else {
+            return Vec::new();
+        };
         let read = filter.read.load(Ordering::Relaxed);
         let total = filter.total.load(Ordering::Relaxed);
-        Some(if self.content_searching() {
+        let progress = if self.content_searching() {
             t!(
                 "info.content_reading",
                 read = arke_core::format::format_count(read),
@@ -953,7 +976,10 @@ impl Explorer {
             .into_owned()
         } else {
             tn!("info.content_read", total).into_owned()
-        })
+        };
+        std::iter::once(progress)
+            .chain(unread_info(filter.reader.unread()))
+            .collect()
     }
 
     /// Starts reading this folder's files for `query`'s content text; matches stream into the
@@ -965,8 +991,8 @@ impl Explorer {
         query: Query,
         cx: &mut Context<Self>,
     ) {
-        let (Some(matcher), Some(dir)) = (
-            query.content_needle().and_then(ContentMatcher::new),
+        let (Some(reader), Some(dir)) = (
+            query.content_needle().and_then(ContentReader::new),
             self.model.as_ref().map(|m| m.path.clone()),
         ) else {
             return;
@@ -987,12 +1013,18 @@ impl Explorer {
             cancel: Arc::new(AtomicBool::new(false)),
             read: Arc::new(AtomicUsize::new(0)),
             total: Arc::new(AtomicUsize::new(0)),
+            reader: Arc::new(reader),
         };
-        let (cancel, read, total) = (
-            Arc::clone(&filter.cancel),
-            Arc::clone(&filter.read),
-            Arc::clone(&filter.total),
-        );
+        let (tx, rx) = flume::unbounded::<Found>();
+        let reading = Reading {
+            fs: Arc::clone(&self.services.fs),
+            reader: Arc::clone(&filter.reader),
+            dir,
+            cancel: Arc::clone(&filter.cancel),
+            read: Arc::clone(&filter.read),
+            total: Arc::clone(&filter.total),
+            tx,
+        };
         self.filter.content = Some(filter);
         // Start empty: the last query's matches would be wrong for this one.
         self.filter.result = Some(Filtered {
@@ -1000,23 +1032,12 @@ impl Explorer {
             entries: Arc::default(),
         });
         self.filter.inflight = Some(key.clone());
-        let fs = Arc::clone(&self.services.fs);
-        let (tx, rx) = flume::unbounded::<Found>();
         spawn_thread("content-filter", move || {
-            let candidates: Vec<Entry> = filter_by_query(&entries, &query)
-                .unwrap_or_default()
-                .into_iter()
-                .filter(worth_reading)
-                .collect();
-            total.store(candidates.len(), Ordering::Relaxed);
-            let _ = tx.send(Found::Progress);
-            read_candidates(&*fs, &matcher, &dir, &candidates, &cancel, &read, &tx);
-            if !cancel.load(Ordering::Relaxed) {
-                let _ = tx.send(Found::Done);
-            }
+            let candidates = filter_by_query(&entries, &query).unwrap_or_default();
+            reading.run(candidates);
         });
         self.filter.task = Some(cx.spawn(async move |this, cx| {
-            let mut found: Vec<(usize, Entry)> = Vec::new();
+            let mut found: Vec<Match> = Vec::new();
             loop {
                 let mut done = rx
                     .recv_async()
@@ -1026,7 +1047,7 @@ impl Explorer {
                 while !done && let Ok(msg) = rx.try_recv() {
                     done = take(msg, &mut found);
                 }
-                let entries = Arc::new(found.iter().map(|(_, e)| e.clone()).collect());
+                let entries = Arc::new(found.iter().map(|m| m.entry.clone()).collect());
                 let current = this
                     .update(cx, |this, cx| {
                         if this.filter.inflight.as_ref() != Some(&key) {
@@ -1054,57 +1075,77 @@ impl Explorer {
     }
 }
 
-/// Reads `candidates` (files in `dir`) for `matcher`, sending matches and progress to `tx`. On a
-/// file server each file waits on a round trip: several are read at once. Matches carry their
-/// place in the folder, so the list keeps the folder's order.
-fn read_candidates(
-    fs: &dyn arke_core::Fs,
-    matcher: &ContentMatcher,
-    dir: &std::path::Path,
-    candidates: &[Entry],
-    cancel: &AtomicBool,
-    read: &AtomicUsize,
-    tx: &flume::Sender<Found>,
-) {
-    let readers = if arke_core::fs::is_network_path(dir) {
-        NET_READERS
-    } else {
-        1
-    };
-    let next = AtomicUsize::new(0);
-    std::thread::scope(|scope| {
-        for _ in 0..readers.min(candidates.len()) {
-            let next = &next;
-            scope.spawn(move || {
-                let mut last = Instant::now();
-                loop {
-                    let at = next.fetch_add(1, Ordering::Relaxed);
-                    let Some(entry) = candidates.get(at) else {
-                        return;
-                    };
-                    if cancel.load(Ordering::Relaxed) {
-                        return;
-                    }
-                    let hit = matcher.find_in(fs, &dir.join(&*entry.name), cancel);
-                    read.fetch_add(1, Ordering::Relaxed);
-                    if hit.is_some() {
-                        let _ = tx.send(Found::Match(at, entry.clone()));
-                    } else if last.elapsed() >= STREAM_EVERY {
-                        let _ = tx.send(Found::Progress);
-                        last = Instant::now();
-                    }
-                }
-            });
+impl Reading {
+    /// Reads those of `files` worth it but the ones the reader sets aside (the big ones, and
+    /// documents that take long), then those, sending matches and progress. Matches carry
+    /// their place in the folder, so the list keeps the folder's order.
+    fn run(&self, files: Vec<Entry>) {
+        let files: Vec<Entry> = files.into_iter().filter(worth_reading).collect();
+        self.total.store(files.len(), Ordering::Relaxed);
+        let _ = self.tx.send(Found::Progress);
+        let next = AtomicUsize::new(0);
+        self.on_readers(files.len(), || {
+            let at = next.fetch_add(1, Ordering::Relaxed);
+            let entry = files.get(at)?.clone();
+            if self.cancel.load(Ordering::Relaxed) {
+                return None;
+            }
+            let (path, size) = (self.dir.join(&*entry.name), entry.size);
+            Some(
+                self.reader
+                    .read(&*self.fs, path, size, Match { at, entry }, &self.cancel),
+            )
+        });
+        // The big ones and the slow documents, after all the others.
+        self.on_readers(usize::MAX, || {
+            self.reader.read_later(&*self.fs, &self.cancel)
+        });
+        if !self.cancel.load(Ordering::Relaxed) {
+            let _ = self.tx.send(Found::Done);
         }
-    });
+    }
+
+    /// Calls `read` until it has no more, and passes on what it comes to. On a file server
+    /// each file waits on a round trip: several of the at most `files` are read at once.
+    fn on_readers(&self, files: usize, read: impl Fn() -> Option<Outcome<Match>> + Sync) {
+        let readers = if arke_core::fs::is_network_path(&self.dir) {
+            NET_READERS
+        } else {
+            1
+        };
+        std::thread::scope(|scope| {
+            for _ in 0..readers.min(files) {
+                scope.spawn(|| {
+                    let mut last = Instant::now();
+                    while let Some(outcome) = read() {
+                        if !matches!(outcome, Outcome::Later) {
+                            self.read.fetch_add(1, Ordering::Relaxed);
+                        }
+                        if let Outcome::Match(hit, _line) = outcome {
+                            let _ = self.tx.send(Found::Match(hit));
+                        } else if last.elapsed() >= STREAM_EVERY {
+                            let _ = self.tx.send(Found::Progress);
+                            last = Instant::now();
+                        }
+                    }
+                });
+            }
+        });
+    }
+}
+
+/// Context bar text for files a content search couldn't search.
+pub(super) fn unread_info(files: u64) -> Option<String> {
+    let files = usize::try_from(files).unwrap_or(usize::MAX);
+    (files > 0).then(|| tn!("info.unsearched", files).into_owned())
 }
 
 /// Adds a match in its place in the folder; true once the readers are done.
-fn take(msg: Found, found: &mut Vec<(usize, Entry)>) -> bool {
+fn take(msg: Found, found: &mut Vec<Match>) -> bool {
     match msg {
-        Found::Match(at, entry) => {
-            let place = found.partition_point(|(i, _)| *i < at);
-            found.insert(place, (at, entry));
+        Found::Match(hit) => {
+            let place = found.partition_point(|m| m.at < hit.at);
+            found.insert(place, hit);
             false
         }
         Found::Progress => false,

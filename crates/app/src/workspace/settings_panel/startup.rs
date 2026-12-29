@@ -6,7 +6,6 @@
 use std::borrow::Cow;
 
 use gpui::{AnyElement, App, Context, div, prelude::*};
-use rust_i18n::t;
 
 use super::rows::{card, choice, needs, sub_row, sub_row_with, switch};
 use super::{Page, SettingsPanel};

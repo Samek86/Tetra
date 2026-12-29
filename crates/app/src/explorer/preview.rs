@@ -62,7 +62,6 @@ use gpui::{
     AnyElement, Context, Entity, Global, MouseDownEvent, MouseMoveEvent, Pixels, RenderImage,
     SharedString, Window, div, prelude::*, px,
 };
-use rust_i18n::t;
 
 use super::{AppEvent, Explorer, kind_icon, spawn_thread};
 use office::{SlidesView, WorkbookView};
@@ -109,8 +108,6 @@ const SKELETON_PULSE: Duration = Duration::from_millis(1200);
 const IMAGE_SIDE: u32 = 1600;
 /// Bytes read for text previews (scrolled past, the rest of the file is read as needed)
 const TEXT_HEAD: u64 = 64 * 1024;
-/// Max lines in Markdown previews
-const TEXT_LINES: usize = 400;
 /// Max folder preview entries (beyond that only the total is shown)
 const FOLDER_ITEMS: usize = 500;
 /// Max archive preview entries
@@ -158,11 +155,10 @@ fn lines_with_marks(
     lines
 }
 
-/// The first [`TEXT_LINES`] lines of a Markdown file, joined with `\n` (the layout splits on that),
-/// with every hard break ending a line as in [`line_spans`].
+/// Every line of a Markdown file, joined with `\n` (the layout splits on that), with every hard
+/// break ending a line as in [`line_spans`]. Long files are shown whole.
 fn markdown_lines(text: &str) -> String {
     line_spans(text)
-        .take(TEXT_LINES)
         .map(|(start, end)| &text[start..end])
         .collect::<Vec<_>>()
         .join("\n")
@@ -1261,14 +1257,12 @@ impl Explorer {
         if self.view().is_none() {
             return pane.into_any_element();
         }
-        if count > super::view::SIZE_SUM_MAX {
-            return pane
-                .child(subtle(t!("preview.too_many").into_owned()))
-                .into_any_element();
-        }
-        // Counted once for the list and the selection, not on every frame.
+        // Counted once for the list and the selection, not on every frame. A long list is counted
+        // in the background.
         let (Some(totals), Some(kinds)) = (self.selection_totals(), self.selection_kinds()) else {
-            return pane.into_any_element();
+            return pane
+                .child(subtle(t!("props.calculating").into_owned()))
+                .into_any_element();
         };
         let (files, dirs) = (totals.files, totals.dirs);
         let mut rows: Vec<(String, String)> = Vec::new();
@@ -1398,8 +1392,8 @@ mod code_tests {
             "# Title\n\ntext\n- item\nlast"
         );
         assert_eq!(markdown_lines("a\u{c}b\u{c}c"), "a\nb\nc");
-        let long = "line\r".repeat(TEXT_LINES + 10);
-        assert_eq!(markdown_lines(&long).lines().count(), TEXT_LINES);
+        let long = "line\r".repeat(410);
+        assert_eq!(markdown_lines(&long).lines().count(), 410, "shown whole");
     }
 
     /// A PNG of one color.

@@ -8,7 +8,6 @@ use gpui::{
     AnyElement, ClickEvent, Context, MouseDownEvent, Window, anchored, deferred, point, prelude::*,
     px,
 };
-use rust_i18n::t;
 
 use super::{Msg, Properties, is_drive_root};
 use crate::components::{Button, Dialog, DialogButtons};

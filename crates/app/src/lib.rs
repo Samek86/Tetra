@@ -49,7 +49,9 @@
     )
 )]
 
-// First, so the `tn!` macro is visible in every module below.
+// First, so the `t!` and `tn!` macros are visible in every module below.
+#[macro_use]
+mod texts;
 #[macro_use]
 mod plural;
 
@@ -171,7 +173,6 @@ mod shell;
 #[cfg(windows)]
 mod shell_host;
 mod spring;
-mod texts;
 #[cfg(windows)]
 mod thumb_host;
 mod touch_hold;
@@ -483,7 +484,7 @@ fn app_main(mut args: Args) {
     if platform::sys::too_old_for_windows() {
         log::error!("this Windows is too old for Tetra's windows");
         if !args.background && !args.embedding {
-            uninstall::message_box(&rust_i18n::t!("start.too_old"), false, true);
+            uninstall::message_box(&t!("start.too_old"), false, true);
         }
         crashlog::flush(Duration::from_millis(200));
         return;

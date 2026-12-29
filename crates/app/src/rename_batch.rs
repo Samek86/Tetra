@@ -85,7 +85,7 @@ pub(crate) fn open(
                 size: size(gpui::px(WIDTH), gpui::px(HEIGHT)),
             })),
             titlebar: Some(TitlebarOptions {
-                title: Some(rust_i18n::t!("rename.title").into()),
+                title: Some(t!("rename.title").into()),
                 appears_transparent: true,
                 ..Default::default()
             }),

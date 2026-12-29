@@ -11,7 +11,6 @@ use gpui::{
     App, ClickEvent, Context, FocusHandle, KeyBinding, Window, actions, anchored, deferred, div,
     point, prelude::*, px,
 };
-use rust_i18n::t;
 
 use super::{AppEvent, Explorer, spawn_thread};
 use crate::components::{Button, Checkbox, Dialog, DialogButtons};

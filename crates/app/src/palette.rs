@@ -14,7 +14,6 @@
 //! Ctrl+Shift+P opens the same box with ">" typed, which makes it search commands (`commands.rs`)
 //! instead; Enter runs the highlighted one. Deleting the ">" goes back to folders.
 
-use rust_i18n::t;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;

@@ -45,7 +45,6 @@ use gpui::{
     UniformListScrollHandle, WeakEntity, Window, actions, anchored, canvas, deferred, div, point,
     prelude::*, px, svg, uniform_list,
 };
-use rust_i18n::t;
 
 use arke_core::filetype::{FileKind, kind_for_extension};
 use arke_core::filter::FieldMatch;

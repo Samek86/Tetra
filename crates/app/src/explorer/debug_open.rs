@@ -319,7 +319,7 @@ fn tag_query(override_query: Option<&str>) -> String {
         .filter(|text| !text.is_empty())
     {
         Some(query) => query.to_owned(),
-        None => crate::tags::term_for(&rust_i18n::t!("tags.starter_work")),
+        None => crate::tags::term_for(&t!("tags.starter_work")),
     }
 }
 
@@ -336,7 +336,7 @@ mod tests {
 
     #[test]
     fn override_replaces_the_starter_tag() {
-        let starter = crate::tags::term_for(&rust_i18n::t!("tags.starter_work"));
+        let starter = crate::tags::term_for(&t!("tags.starter_work"));
         assert!(starter.starts_with("tag:"), "{starter}");
         assert_eq!(tag_query(None), starter);
         assert_eq!(tag_query(Some("")), starter);

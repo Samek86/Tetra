@@ -310,7 +310,6 @@ pub(crate) mod tray {
 /// request fails.
 #[cfg(not(target_os = "linux"))] // Ported: `linux/http.rs`.
 pub(crate) mod http {
-    use rust_i18n::t;
 
     use crate::platform::http::HttpError;
 

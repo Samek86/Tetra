@@ -9,7 +9,6 @@ use std::sync::Arc;
 
 use arke_core::compare::Mark;
 use gpui::{ClickEvent, Context, div, prelude::*, svg};
-use rust_i18n::t;
 
 use super::toolbar::ToolbarStop as _;
 use super::{Explorer, ExplorerEvent};

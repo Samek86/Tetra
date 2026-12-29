@@ -12,7 +12,6 @@ use gpui::{
     MouseDownEvent, MouseMoveEvent, Pixels, Point, Render, SharedString, Window, anchored, canvas,
     deferred, div, prelude::*, px, svg,
 };
-use rust_i18n::t;
 
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;

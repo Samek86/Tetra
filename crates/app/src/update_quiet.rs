@@ -29,7 +29,6 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::time::Duration;
 
 use gpui::{App, Global};
-use rust_i18n::t;
 
 use crate::build_info::{self, Channel};
 use crate::update::{self, Release, UpdateError, UpdateState, Version};

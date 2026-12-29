@@ -388,7 +388,7 @@ fn panic_dialog_text(info: &std::panic::PanicHookInfo<'_>) -> String {
         .location()
         .map_or_else(String::new, |at| format!("{}:{}", at.file(), at.line()));
     let log = log_path().map_or_else(String::new, |path| path.display().to_string());
-    rust_i18n::t!(
+    t!(
         "crash.dialog",
         message = panic_message(info),
         location = location,
@@ -405,7 +405,7 @@ fn show_panic_dialog(info: &std::panic::PanicHookInfo<'_>) {
     if !SHOW_DIALOG.load(Ordering::Relaxed) || DIALOG_SHOWN.swap(true, Ordering::Relaxed) {
         return;
     }
-    crate::platform::sys::error_dialog(&rust_i18n::t!("crash.title"), &panic_dialog_text(info));
+    crate::platform::sys::error_dialog(&t!("crash.title"), &panic_dialog_text(info));
 }
 
 /// Last-chance crash handler: log one line and let the system go on ending the process.

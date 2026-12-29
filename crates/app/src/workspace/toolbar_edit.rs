@@ -9,7 +9,6 @@ use gpui::{
     ClickEvent, Context, CursorStyle, DragMoveEvent, IntoElement, ScrollHandle, SharedString,
     Window, div, prelude::*,
 };
-use rust_i18n::t;
 
 use super::{TooltipBelowExt as _, Workspace};
 use crate::a11y::A11yExt as _;

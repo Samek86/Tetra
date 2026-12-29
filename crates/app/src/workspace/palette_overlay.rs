@@ -7,7 +7,6 @@ use std::sync::Arc;
 use arke_core::NavKind;
 use arke_core::path::shown_text;
 use gpui::{App, Context, Entity, SharedString, Window, prelude::*};
-use rust_i18n::t;
 
 use super::{NewTab, OpenCommandPalette, OpenPalette, OpenTabSearch, Workspace, sidebar};
 use crate::palette::{Candidate, Command, LocationPalette, PaletteEvent, Source, Target};

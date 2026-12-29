@@ -11,8 +11,6 @@ use gpui::{
     prelude::*, px,
 };
 
-use rust_i18n::t;
-
 use super::Workspace;
 use super::grid::{self, Cell, CopyDrop, Zone};
 use super::sidebar::SidebarAction;

@@ -8,7 +8,6 @@ use arke_core::archive::{archive_kind, folder_name_for};
 use arke_core::path::shown_name;
 use arke_remote::mtp::Access;
 use gpui::{App, Context, MouseDownEvent, Pixels, Point, Window, point};
-use rust_i18n::t;
 
 use super::access::{Cues, add_rows, own_access};
 use super::archive::{is_archive, zip_stem_for_targets};
@@ -1931,8 +1930,6 @@ mod menu_name_tests {
 #[cfg(test)]
 mod convert_menu_tests {
     use std::path::PathBuf;
-
-    use rust_i18n::t;
 
     use super::super::{MenuCommand, MenuEntry};
     use super::{convert_submenu, remote_menu};

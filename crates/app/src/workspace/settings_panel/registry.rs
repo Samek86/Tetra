@@ -11,7 +11,6 @@ use std::borrow::Cow;
 
 use arke_core::format::format_percent;
 use gpui::{AnyElement, Context, div, prelude::*};
-use rust_i18n::t;
 
 use super::rows::{self, group_with, needs};
 use super::{

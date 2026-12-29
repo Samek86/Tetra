@@ -8,7 +8,6 @@ use gpui::{
     App, Context, IntoElement, Render, TitlebarOptions, Window, WindowBounds, WindowOptions, div,
     point, prelude::*, px, size,
 };
-use rust_i18n::t;
 
 use super::live::Toast;
 use super::reveal;

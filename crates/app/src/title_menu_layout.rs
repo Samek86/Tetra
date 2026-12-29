@@ -4,8 +4,6 @@
 //! appear any number of times. An empty stored list is the built-in row. Unknown keys are
 //! skipped. A command is kept once: the first copy stays.
 
-use rust_i18n::t;
-
 use crate::assets::Icon;
 use crate::key_reorder::KeyMove;
 

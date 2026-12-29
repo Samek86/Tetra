@@ -14,7 +14,6 @@ use arke_core::path::NameError;
 use arke_core::{Entry, EntryKind, NavKind, SortColumn, SortSpec};
 use gpui::{App, Entity, TestAppContext, VisualTestContext};
 use parking_lot::Mutex;
-use rust_i18n::t;
 
 use crate::explorer::MenuCommand;
 use crate::explorer::{
@@ -2660,7 +2659,7 @@ impl gpui::Render for PaneHost {
         let gear = crate::components::IconButton::new(
             "open-settings",
             crate::assets::Icon::Settings,
-            rust_i18n::t!("settings.title"),
+            t!("settings.title"),
         )
         .into_any_element();
         let row = self.view.update(cx, |e, cx| {

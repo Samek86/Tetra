@@ -8,7 +8,6 @@
 use std::path::{Path, PathBuf};
 
 use parking_lot::RwLock;
-use rust_i18n::t;
 
 use crate::shell::{Place, PlaceKind};
 

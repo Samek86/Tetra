@@ -20,7 +20,6 @@
 
 use arke_core::format::{format_count, format_size};
 use gpui::{AnyElement, App, ClickEvent, Context, div, prelude::*};
-use rust_i18n::t;
 
 use super::Explorer;
 use crate::a11y::A11yExt as _;

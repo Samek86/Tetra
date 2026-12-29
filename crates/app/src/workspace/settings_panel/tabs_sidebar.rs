@@ -8,7 +8,6 @@
 use std::borrow::Cow;
 
 use gpui::{AnyElement, Context};
-use rust_i18n::t;
 
 use super::rows::{card, choice, switch};
 use super::{Page, SettingsPanel};

@@ -9,7 +9,6 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use rust_i18n::t;
 use sha2::{Digest, Sha256};
 
 use super::TidyChoices;

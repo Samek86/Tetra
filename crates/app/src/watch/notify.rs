@@ -4,8 +4,6 @@
 
 use std::sync::Arc;
 
-use rust_i18n::t;
-
 use super::live::{Note, Shared};
 use super::window::kind_label;
 

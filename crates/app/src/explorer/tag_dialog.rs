@@ -6,7 +6,6 @@ use gpui::{
     App, ClickEvent, Context, Entity, FocusHandle, Focusable, KeyBinding, KeyDownEvent,
     Subscription, Window, actions, anchored, deferred, div, point, prelude::*, px,
 };
-use rust_i18n::t;
 
 use super::Explorer;
 use crate::a11y::A11yExt as _;

@@ -63,7 +63,7 @@ pub(crate) fn open(cx: &mut App) {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             display_id,
             titlebar: Some(TitlebarOptions {
-                title: Some(rust_i18n::t!("watch.title").into()),
+                title: Some(t!("watch.title").into()),
                 appears_transparent: true,
                 ..Default::default()
             }),

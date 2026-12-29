@@ -15,7 +15,6 @@ use arke_core::site::off_disk;
 use arke_core::text::decode_text;
 use arke_core::{Entry, Fs};
 use gpui::{Context, Pixels, point, px};
-use rust_i18n::t;
 
 use super::super::{AppEvent, spawn_thread};
 use super::office::{SlidesView, WorkbookView, load_office};
@@ -380,6 +379,15 @@ pub(super) fn markdown_preview(text: &str) -> PreviewData {
     ))
 }
 
+/// Whether a Markdown file of `size` bytes can be parsed whole without running out of memory,
+/// which would end Tetra: a parsed document may take some two hundred bytes for each byte of
+/// its file (one of nothing but one-letter paragraphs, each a row of its own). One that can't
+/// is shown as the text it is.
+fn can_parse_markdown(size: u64) -> bool {
+    usize::try_from(size.saturating_mul(200))
+        .is_ok_and(|bytes| Vec::<u8>::new().try_reserve_exact(bytes).is_ok())
+}
+
 /// Most pictures read for one Markdown preview (a source used twice, or two
 /// spellings of one file, is read once). Sources that are refused, missing
 /// or damaged don't count against it: the cap is on pictures actually read,
@@ -596,14 +604,12 @@ pub(super) fn shows_pixel_size(path: &Path, entry: &Entry) -> bool {
 
 /// Media details already read, per file as listed (path, modified, size): moving back to a video
 /// shows them at once. `None` values are files with none.
-type MediaDetailsCache = std::collections::HashMap<
+type MediaDetailsCache = arke_core::recent::Recent<
     (PathBuf, Option<std::time::SystemTime>, u64),
     Option<arke_core::media_info::MediaDetails>,
 >;
 static MEDIA_DETAILS: std::sync::LazyLock<parking_lot::Mutex<MediaDetailsCache>> =
-    std::sync::LazyLock::new(parking_lot::Mutex::default);
-/// Forgotten past this many.
-pub(super) const MEDIA_DETAILS_MAX: usize = 512;
+    std::sync::LazyLock::new(|| parking_lot::Mutex::new(MediaDetailsCache::new(256)));
 
 /// A video's or audio file's details (#574), from the shell (Windows: the property system, in the
 /// thumbnail host), cached like the pictures. `None` for other files, files that aren't here
@@ -629,12 +635,7 @@ pub(crate) fn media_details_of(
     }
     // The host couldn't be asked: nothing is remembered, so the next look asks again.
     let read = shell.media_details(path).ok()?;
-    let mut known = MEDIA_DETAILS.lock();
-    if known.len() >= MEDIA_DETAILS_MAX {
-        known.clear();
-    }
-    known.insert(key, read);
-    drop(known);
+    MEDIA_DETAILS.lock().insert(key, read);
     read
 }
 
@@ -888,7 +889,24 @@ pub(super) fn load(
                 return PreviewData::Nothing;
             };
             if is_markdown(path) {
-                return markdown_preview(&text);
+                // A long file on this disk is read whole, so it is shown whole; one too big
+                // to parse falls through to the text preview, read as it is scrolled to. On a
+                // server or a network share only the head is read, as before.
+                let goes_on = entry.size.max(bytes.len() as u64) > TEXT_HEAD;
+                if !goes_on {
+                    return markdown_preview(&text);
+                }
+                if can_parse_markdown(entry.size)
+                    && !off_disk(path)
+                    && !arke_core::fs::is_network_path(path)
+                    && let Ok(whole) = fs.read(path, u64::MAX)
+                    && let Some((text, _)) = decode_text(&whole, &decode)
+                {
+                    return markdown_preview(&text);
+                }
+                if can_parse_markdown(entry.size) {
+                    return markdown_preview(&text);
+                }
             }
             let lang = path
                 .extension()

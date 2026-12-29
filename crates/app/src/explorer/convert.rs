@@ -34,7 +34,6 @@ use image::codecs::webp::WebPEncoder;
 use image::{
     DynamicImage, ExtendedColorType, ImageDecoder, ImageEncoder, ImageError, ImageReader, RgbImage,
 };
-use rust_i18n::t;
 
 use super::{AppEvent, Explorer, spawn_thread};
 
