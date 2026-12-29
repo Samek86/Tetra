@@ -1602,7 +1602,7 @@ mod tests {
         let shared = test_shared();
         let never = AtomicBool::new(false);
         let big = Path::new(r"C:\v\big");
-        let total = || shared.total_of(&*fs, big, &never);
+        let total = || shared.total_of(&*fs, big, &never, false);
 
         let reads = fs.read_dir_calls();
         assert_eq!(total(), Some(1023));
@@ -1650,7 +1650,7 @@ mod tests {
         let walk = {
             let (shared, fs) = (Arc::clone(&shared), Arc::clone(&fs));
             std::thread::spawn(move || {
-                shared.total_of(&*fs, Path::new(r"C:\v\big"), &AtomicBool::new(false))
+                shared.total_of(&*fs, Path::new(r"C:\v\big"), &AtomicBool::new(false), false)
             })
         };
         // Big was listed and deep is being read (it hangs).
@@ -1682,7 +1682,10 @@ mod tests {
         fs.fail(r"C:\", std::io::ErrorKind::Unsupported);
         let shared = test_shared();
         let big = Path::new(r"C:\v\big");
-        assert_eq!(shared.total_of(&*fs, big, &AtomicBool::new(false)), Some(1));
+        assert_eq!(
+            shared.total_of(&*fs, big, &AtomicBool::new(false), false),
+            Some(1)
+        );
         assert_eq!(fs.watcher_count(Path::new(r"C:\")), 0);
         assert!(
             shared.get(big).is_some_and(|k| k.until.is_some()),
