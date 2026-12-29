@@ -550,9 +550,10 @@ impl Explorer {
     }
 
     /// A row's Name column: checkbox, tree lead, icon and name, as wide as the header's Name
-    /// (filling the row in the column view).
+    /// (filling the row in the column view), and as tall as the row.
     fn name_block(&self) -> gpui::Div {
         div()
+            .h_full()
             .flex()
             .items_center()
             .gap(layout::col_gap())
@@ -615,7 +616,7 @@ impl Explorer {
                 let check = self
                     .display
                     .show_checkboxes
-                    .then(|| self.item_checkbox(ix, is_selected, cx));
+                    .then(|| super::super::checks::in_row(self.item_checkbox(ix, is_selected, cx)));
                 // Where an input method's composition shows (`list_ime.rs`).
                 let ime_anchor = (focused && cursor == Some(ix)).then(|| self.ime_anchor_probe());
                 self.row_shell(ix, is_selected, is_cursor, focused, cx)
@@ -978,14 +979,10 @@ impl Explorer {
         ix: usize,
         is_selected: bool,
         cx: &mut Context<Self>,
-    ) -> Option<Div> {
-        self.display.show_checkboxes.then(|| {
-            div()
-                .absolute()
-                .top(theme::s_6())
-                .left(theme::s_6())
-                .child(self.item_checkbox(ix, is_selected, cx))
-        })
+    ) -> Option<gpui::Stateful<Div>> {
+        self.display
+            .show_checkboxes
+            .then(|| super::super::checks::on_tile(self.item_checkbox(ix, is_selected, cx)))
     }
 
     /// What a tile says in its top-right corner: how the item compares with the other folder's,
@@ -1687,7 +1684,7 @@ impl Explorer {
         let check = self
             .display
             .show_checkboxes
-            .then(|| self.item_checkbox(ix, is_selected, cx));
+            .then(|| super::super::checks::in_row(self.item_checkbox(ix, is_selected, cx)));
         self.row_shell(ix, is_selected, is_cursor, focused, cx)
             // Read as its columns show it (#1687): location, modified, size, and
             // the tags when that column is on.

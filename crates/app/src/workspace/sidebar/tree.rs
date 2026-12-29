@@ -76,8 +76,11 @@ pub(super) struct DriveSpace {
     /// Free and total bytes, for the row's tooltip.
     bytes: (u64, u64),
 }
-/// Max subfolders listed per folder; past that a tree is not useful.
-const TREE_MAX_CHILDREN: usize = 500;
+/// Subfolders of one folder whose own subfolders are looked for when it is listed, to tell
+/// which of them get no expand arrow. Past that they keep their arrow until opened (which then
+/// shows whether anything is in them): looking into every one of thousands would hold the
+/// listing up. Every subfolder is listed, however many there are.
+const TREE_LEAF_PROBES: usize = 500;
 
 /// Subfolders of a tree node; `None` while listing.
 type TreeChildren = Option<Rc<[PathBuf]>>;
@@ -336,14 +339,10 @@ impl Tree {
             let name = child_name(&path);
             let at =
                 list.partition_point(|d| arke_core::sort::text_cmp(&child_name(d), &name).is_le());
-            // Past the last one listed of a folder with too many, it isn't listed either.
-            if at < TREE_MAX_CHILDREN {
-                let mut next: Vec<PathBuf> = list.to_vec();
-                next.insert(at, path);
-                next.truncate(TREE_MAX_CHILDREN);
-                *list = next.into();
-                changed = true;
-            }
+            let mut next: Vec<PathBuf> = list.to_vec();
+            next.insert(at, path);
+            *list = next.into();
+            changed = true;
         }
         changed
     }
@@ -1312,10 +1311,8 @@ fn list_subfolders(
         .into_iter()
         .filter(|e| e.is_dir_like() && !hiding.conceals(e))
         .collect();
-    // The file list's order (#2479), and only then cut: a disk or a share may list in any
-    // order, so the first ones by name are the ones shown.
+    // The file list's order (#2479): a disk or a share may list in any order.
     folders.sort_by(arke_core::sort::name_cmp);
-    folders.truncate(TREE_MAX_CHILDREN);
     let dirs: Vec<PathBuf> = folders
         .iter()
         .map(|e| arke_core::site::canonical(dir.join(&*e.name)))
@@ -1323,6 +1320,7 @@ fn list_subfolders(
     // Subfolders without nested folders get no chevron.
     let leaves = if local {
         dirs.iter()
+            .take(TREE_LEAF_PROBES)
             .filter(|d| !has_subfolder(fs, d, hiding))
             .cloned()
             .collect()
@@ -2124,30 +2122,32 @@ mod tests {
         assert_eq!(marked("archive://C:/t/pack.zip!/a/b"), Path::new(r"C:\t"));
     }
 
-    /// A folder with more subfolders than the tree lists shows the first ones by name, whatever
-    /// order the disk gives them in; so it stays as folders appear.
+    /// A folder with any number of subfolders lists them all, by name, whatever order the disk
+    /// gives them in; folders that appear join them in that order, at the end too.
     #[test]
     #[cfg_attr(not(windows), ignore = "Windows drive letters")]
-    fn a_folder_with_too_many_subfolders_shows_the_first_by_name() {
+    fn a_folder_with_very_many_subfolders_lists_them_all() {
         use arke_core::{Entry, EntryKind};
         let fs = arke_core::fake::FakeFs::new();
         let name = |n: usize| format!("f{n:04}");
-        let folders = (0..TREE_MAX_CHILDREN + 20)
+        let count = TREE_LEAF_PROBES + 20;
+        let folders = (0..count)
             .rev()
             .map(|n| Entry::new(name(n), EntryKind::Dir, 0, None, 0));
         let w = Path::new(r"C:\w");
         fs.insert_dir(w, folders.collect());
         let (dirs, _) = list_subfolders(fs.as_ref(), None, w, false, Hiding::default()).unwrap();
-        let first: Vec<PathBuf> = (0..TREE_MAX_CHILDREN).map(|n| w.join(name(n))).collect();
-        assert_eq!(dirs, first);
+        let all: Vec<PathBuf> = (0..count).map(|n| w.join(name(n))).collect();
+        assert_eq!(dirs, all);
 
         let mut tree = Tree::default();
         tree.listed(w.to_path_buf(), dirs, Vec::new());
-        assert!(!tree.appeared(w, w.join("z")), "after the last one listed");
+        assert!(tree.appeared(w, w.join("z")), "after the last one listed");
         assert!(tree.appeared(w, w.join("a")));
         let listed = tree.children(w).cloned().flatten().expect("listed");
-        assert_eq!(listed.len(), TREE_MAX_CHILDREN);
+        assert_eq!(listed.len(), count + 2);
         assert_eq!(listed[0], w.join("a"));
+        assert_eq!(listed[count + 1], w.join("z"));
     }
 
     fn place(path: &str, kind: PlaceKind) -> Place {

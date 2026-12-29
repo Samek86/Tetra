@@ -2193,8 +2193,8 @@ fn finish_drop(cx: &mut App) {
 const SCROLL_BAND: f32 = 28.;
 /// How far a drag at the very edge scrolls each tick, in unscaled pixels; less further in.
 const SCROLL_STEP: f32 = 14.;
-/// How often a drag resting in the band scrolls.
-const SCROLL_TICK: std::time::Duration = std::time::Duration::from_millis(16);
+/// How often a drag resting in the band scrolls, and a selection box resting past its list.
+pub(super) const SCROLL_TICK: std::time::Duration = std::time::Duration::from_millis(16);
 
 /// Which way an area scrolls.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

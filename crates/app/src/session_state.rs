@@ -272,9 +272,7 @@ impl SessionState {
             if tabs.len() >= RESTORED_TABS_PER_WINDOW_MAX {
                 break;
             }
-            let same =
-                |t: &SessionTab| t.shows_same(tab) || (tab.page.is_some() && t.page == tab.page);
-            if !tabs.iter().any(same) {
+            if !tabs.iter().any(|t| t.same_pin(tab)) {
                 tabs.push(tab.clone());
             }
         }
