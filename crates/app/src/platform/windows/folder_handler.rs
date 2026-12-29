@@ -1170,15 +1170,22 @@ mod tests {
     /// name, and folders are Tetra's again once the program has its own back.
     #[gpui::test]
     fn a_program_set_aside_registers_once_it_has_its_name(cx: &mut TestAppContext) {
+        // The worker is a real thread; its statuses wake the app from outside the test executor.
+        cx.executor().allow_parking();
         let reg = Arc::new(MemoryRegistry::default());
         let backup = Arc::new(MemoryBackup::default());
         reg.put(DIR_CMD, "DelegateExecute", STOCK_DELEGATE);
         let (wishes, _store) = start_on(cx, &reg, &backup, r"D:\Tetra\tetra.exe.kept");
         wishes.moved(PathBuf::from(r"D:\Tetra\tetra.exe"));
+        // Tetra's own verb on folders and drives, and no per-user COM class: that is registered
+        // machine-wide only (`arke_core::folder_handler`), unlike Arke's.
         wait_for(cx, "registered", || {
-            reg.text(COM_SERVER, "").as_deref() == Some(r#""D:\Tetra\tetra.exe""#)
-                && (reg.text(DIR_CMD, "")).is_some_and(|t| t.contains(r"D:\Tetra\tetra.exe"))
+            [DIR_CMD, DRIVE_CMD].iter().all(|key| {
+                reg.text(key, "")
+                    .is_some_and(|t| t.contains(r"D:\Tetra\tetra.exe"))
+            })
         });
+        assert_eq!(reg.text(COM_SERVER, ""), None);
         // Asked again with the setting as it is, the name it had for a while does nothing.
         let registered = reg.snapshot();
         let aside = Handler::new(

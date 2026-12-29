@@ -1025,7 +1025,12 @@ fn a_pinned_tab_outlives_its_window(cx: &mut TestAppContext) {
         ];
         s.session_windows[0].session.active = 1;
     });
-    settings(cx, |s| s.start_location = StartLocation::LastSession);
+    // Two windows: Tetra's single-window mode is on by default, and this is about one of two
+    // windows closing while the other stays open.
+    settings(cx, |s| {
+        s.start_location = StartLocation::LastSession;
+        s.single_window = false;
+    });
     let services = services(&fs);
     let start = |cx: &mut TestAppContext| {
         let opened = cx.update(|cx| {

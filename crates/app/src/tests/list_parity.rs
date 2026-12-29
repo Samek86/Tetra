@@ -125,8 +125,9 @@ fn selects_like_every_list(list: &List, cx: &mut VisualTestContext) {
 }
 
 /// What the settings and the resting mouse do in every list, whose first rows are [`NAMES`]: check
-/// boxes, the row density, names without their extension, the tip on an item, and pointing to
-/// select.
+/// boxes, the row density, names without their extension, and pointing to select. (Arke's tip on
+/// an item, `hover_info.rs`, is held in Tetra — it overlaps Tetra's status row and name tooltips,
+/// so resting selects nothing here and shows no such tip.)
 fn shows_items_like_every_list(list: &List, cx: &mut VisualTestContext) {
     let none = Modifiers::none();
     let away = |cx: &mut VisualTestContext| {
@@ -139,13 +140,12 @@ fn shows_items_like_every_list(list: &List, cx: &mut VisualTestContext) {
         kit::draw(cx);
     };
 
-    // The tip, where the mouse rests; it selects nothing while a click doesn't open.
+    // Where the mouse rests selects nothing while a click doesn't open.
     away(cx);
     rest_on(cx, list.on(2));
-    assert!(cx.debug_bounds("hover-tip").is_some(), "{}", list.what);
     list.expect(cx, &[], "the mouse resting on an item");
     rest_on(cx, list.blank());
-    assert!(cx.debug_bounds("hover-tip").is_none(), "{}", list.what);
+    list.expect(cx, &[], "the mouse resting beside the items");
 
     // Check boxes pick one after another without a key, in rows of the density chosen.
     kit::change(cx, |s| {
@@ -157,7 +157,9 @@ fn shows_items_like_every_list(list: &List, cx: &mut VisualTestContext) {
     let boxes = boxes.map(|selector| kit::bounds(cx, selector).center());
     let row = boxes[1].y - boxes[0].y;
     assert_eq!(row, crate::theme::h_row_compact(), "{}", list.what);
+    list.expect(cx, &[], "the check boxes appearing");
     cx.simulate_click(boxes[1], none);
+    list.expect(cx, &[1], "one check box");
     cx.simulate_click(boxes[2], none);
     list.expect(cx, &[1, 3], "two check boxes");
     cx.simulate_click(boxes[1], none);

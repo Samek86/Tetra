@@ -3191,7 +3191,13 @@ const KEY_IN_CODE_ALLOWED: &[(&str, &str, &str)] = &[
 /// (#1778): such a string is exactly a key as the commands spell it ("Ctrl+Shift+N").
 #[test]
 fn code_doesnt_write_keys_the_user_can_change() {
-    let forms = default_key_forms();
+    // The quoted literal of each form, made once: formatting it again for every line of every
+    // source file (some two hundred forms) took tens of seconds in a debug build, long enough
+    // for CI's slow timeout to kill the test on a loaded Windows runner.
+    let forms: Vec<(String, String, &'static str)> = default_key_forms()
+        .into_iter()
+        .map(|(form, id)| (format!("\"{form}\""), form, id))
+        .collect();
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut problems = Vec::new();
     for (name, path) in rust_sources(&dir) {
@@ -3200,9 +3206,11 @@ fn code_doesnt_write_keys_the_user_can_change() {
         }
         let source = std::fs::read_to_string(&path).unwrap();
         for (no, code, _) in non_test_lines(&source) {
-            for (form, id) in &forms {
-                let literal = format!("\"{form}\"");
-                if !code.contains(&literal)
+            if !code.contains('"') {
+                continue;
+            }
+            for (literal, form, id) in &forms {
+                if !code.contains(literal.as_str())
                     || KEY_IN_CODE_ALLOWED
                         .iter()
                         .any(|(file, key, _)| *file == name && *key == form.as_str())

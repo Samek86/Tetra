@@ -97,9 +97,9 @@ own items:
   item is drawn in, with their sizes and washes. What is in them is each list's own.
 - `explorer/view/decor.rs`: `Decoration`, everything an item is marked with: its icon or picture,
   its name with the words searched for, faded when it is cut.
-- `explorer/checks.rs`, `hover_info.rs`, `icons.rs` and `point.rs`: `CheckList`, `HoverList`,
-  `ZoomList` and `PointList`, the check boxes, the tip on an item, Ctrl+wheel and pointing to
-  select.
+- `explorer/checks.rs`, `icons.rs` and `point.rs`: `CheckList`, `ZoomList` and `PointList`, the
+  check boxes, Ctrl+wheel and pointing to select. (Arke's `hover_info.rs` tip on an item is held
+  in Tetra: it overlaps the status row and the name tooltips.)
 - `explorer/menu/side.rs`: `PageMenu`, the menu of a page's items. The page says which rows it has
   and what they run (`recycle_bin/menu.rs`); the list of the page's tab draws it as its own, with
   its window, keys and access keys, and what a screen reader is told.
