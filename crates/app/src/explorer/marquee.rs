@@ -22,16 +22,17 @@ use std::sync::Arc;
 
 use gpui::{
     AnyElement, Axis, Bounds, Context, DispatchPhase, HitboxBehavior, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, Point, TouchDragEvent, TouchPhase,
+    MouseMoveEvent, MouseUpEvent, Pixels, Point, Task, TouchDragEvent, TouchPhase,
     UniformListScrollHandle, Window, canvas, div, point, prelude::*, px,
 };
 
+use super::dnd::SCROLL_TICK;
 use super::{Explorer, ViewMode, layout};
 use crate::prefs::Col;
 use crate::press_guard::is_double_click;
 use crate::theme;
 
-/// Scroll per mouse move when dragged past the edge, as a fraction of the overshoot
+/// Scroll per tick while dragged past the edge, as a fraction of the overshoot
 const EDGE_SCROLL: f32 = 0.5;
 
 pub(crate) struct Marquee {
@@ -49,6 +50,8 @@ pub(crate) struct Marquee {
     /// The item whose row's blank space it was started from (#917): that row doesn't drag its
     /// item meanwhile. `None`: started from empty list space.
     row: Option<usize>,
+    /// Scrolls the list while the pointer rests past its edge; goes with the marquee.
+    scrolling: Option<Task<()>>,
 }
 
 /// Visible list bounds (for marquee and auto-scroll)
@@ -128,6 +131,7 @@ impl Explorer {
             toggle: additive,
             dragging: false,
             row: None,
+            scrolling: None,
         });
         cx.notify();
     }
@@ -197,6 +201,7 @@ impl Explorer {
             toggle,
             dragging: false,
             row: Some(ix),
+            scrolling: None,
         });
     }
 
@@ -277,10 +282,7 @@ impl Explorer {
             return;
         }
         // Read from the list before the marquee is borrowed.
-        let handle = self.marquee_list().0.borrow().base_handle.clone();
-        let offset = handle.offset();
-        let view = self.list_bounds.get();
-        let sideways = self.flow_active();
+        let offset = self.marquee_list().0.borrow().base_handle.offset();
         let Some(marquee) = self.marquee.as_mut() else {
             return;
         };
@@ -291,8 +293,26 @@ impl Explorer {
             return;
         }
         marquee.dragging = true;
-        // Dragged outside the list: scroll that way (sideways in the List view, which scrolls
-        // only that way).
+        let resting = marquee.scrolling.is_none();
+        // Scrolls at once, then on every tick for as long as the pointer rests out there.
+        if self.scroll_past_edge(position) && resting {
+            let task = Self::keep_scrolling(cx);
+            if let Some(marquee) = self.marquee.as_mut() {
+                marquee.scrolling = Some(task);
+            }
+        }
+        self.apply_marquee();
+        cx.notify();
+    }
+
+    /// Dragged to `position` outside the list: scrolls that way (sideways in the List view,
+    /// which scrolls only that way). Whether it moved: not with `position` inside, nor at the
+    /// list's end.
+    fn scroll_past_edge(&self, position: Point<Pixels>) -> bool {
+        let handle = self.marquee_list().0.borrow().base_handle.clone();
+        let offset = handle.offset();
+        let view = self.list_bounds.get();
+        let sideways = self.flow_active();
         let (at, start, end) = if sideways {
             (position.x, view.left(), view.right())
         } else {
@@ -305,19 +325,48 @@ impl Explorer {
         } else {
             px(0.)
         };
-        if over != px(0.) {
-            if sideways {
-                let max = handle.max_offset().x;
-                let x = (offset.x - over * EDGE_SCROLL).min(px(0.)).max(-max);
-                handle.set_offset(point(x, offset.y));
-            } else {
-                let max = handle.max_offset().y;
-                let y = (offset.y - over * EDGE_SCROLL).min(px(0.)).max(-max);
-                handle.set_offset(point(offset.x, y));
+        if over == px(0.) {
+            return false;
+        }
+        let next = if sideways {
+            let max = handle.max_offset().x;
+            let x = (offset.x - over * EDGE_SCROLL).min(px(0.)).max(-max);
+            point(x, offset.y)
+        } else {
+            let max = handle.max_offset().y;
+            let y = (offset.y - over * EDGE_SCROLL).min(px(0.)).max(-max);
+            point(offset.x, y)
+        };
+        handle.set_offset(next);
+        next != offset
+    }
+
+    /// Scrolls on, a tick at a time, until the pointer is back inside or the list ends.
+    fn keep_scrolling(cx: &Context<Self>) -> Task<()> {
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(SCROLL_TICK).await;
+                if !this.update(cx, Self::marquee_scroll_tick).unwrap_or(false) {
+                    break;
+                }
             }
+        })
+    }
+
+    /// One tick of [`Self::keep_scrolling`]: whether to go on.
+    fn marquee_scroll_tick(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(current) = self.marquee.as_ref().map(|m| m.current) else {
+            return false;
+        };
+        if !self.scroll_past_edge(current) {
+            if let Some(marquee) = self.marquee.as_mut() {
+                marquee.scrolling = None;
+            }
+            return false;
         }
         self.apply_marquee();
         cx.notify();
+        true
     }
 
     fn marquee_up(&mut self, cx: &mut Context<Self>) {
