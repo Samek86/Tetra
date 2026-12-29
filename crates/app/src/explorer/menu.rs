@@ -67,7 +67,7 @@ pub(crate) use parts::ShellMenuEvent;
 pub(crate) use parts::forget_absent;
 use render::footer_start;
 pub(crate) use render::{access_key_text, access_text, submenu_chevron};
-pub(crate) use side::{PlaceMenu, SideMenu, SideRow};
+pub(crate) use side::{PageMenu, PlaceMenu, SideMenu, SideRow};
 #[cfg(test)]
 use windows_menu::entry_pin;
 pub(crate) use windows_menu::pin_is_submenu;
@@ -503,7 +503,7 @@ fn decorate(entries: &mut [MenuEntry]) {
     drop_shadowed_button_keys(entries);
     for entry in entries {
         match entry {
-            MenuEntry::Item(item) if item.icon.is_none() => item.glyph = glyph_for(item.command),
+            MenuEntry::Item(item) if !brings(item) => item.glyph = glyph_for(item.command),
             MenuEntry::Actions(items) => {
                 for item in items {
                     item.glyph = glyph_for(item.command);
@@ -536,7 +536,8 @@ pub(crate) struct MenuItem {
     swatch: Option<u32>,
     /// Default command, drawn bold.
     bold: bool,
-    /// Error message, drawn in the danger color rather than the faint disabled gray.
+    /// Drawn in the danger color: an error message, rather than in the faint disabled gray, or a
+    /// row that can't be undone.
     danger: bool,
     /// Windows menu items: key used to pin it to the main menu (see [`pin_key`]).
     pin: Option<String>,
@@ -975,9 +976,8 @@ pub(crate) struct ContextMenu {
     /// Arke commands whose rows of Windows' are left out although the menu may not have them
     /// itself, as for the ones in `entries` (`side.rs`).
     covers: Vec<MenuCommand>,
-    /// A menu of a place outside the file list (`side.rs`): the window runs its rows and keeps its
-    /// keys, since this pane may be under a page.
-    by_window: bool,
+    /// What runs Arke's rows (`side.rs`).
+    run_by: side::RunBy,
     /// What had the keyboard when such a menu opened: it goes back there.
     back: Option<FocusHandle>,
 }
@@ -1089,7 +1089,7 @@ impl ContextMenu {
             pointer_moved: false,
             side: None,
             covers: Vec::new(),
-            by_window: false,
+            run_by: side::RunBy::List,
             back: None,
         }
     }
