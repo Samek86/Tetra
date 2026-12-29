@@ -754,8 +754,18 @@ impl Explorer {
                 cx,
             )
         });
+        // A row of the items that just came in can't be clicked for a moment: the click was
+        // meant for the empty row that held its place.
+        let fresh = (level == 0)
+            .then_some(menu.inline_arrived)
+            .flatten()
+            .filter(|_| {
+                menu.shell_slot
+                    .is_some_and(|slot| (slot..slot + menu.inline_len).contains(&ix))
+            });
         div()
             .id(("menu-item", key))
+            .debug_selector(move || format!("menu-row-{level}-{ix}"))
             .a11y_menu_item(label.clone(), enabled, checked, highlighted)
             .when(submenu, |d| {
                 d.a11y_open_close(
@@ -802,13 +812,21 @@ impl Explorer {
                     .on_click(crate::popup::listener_in(
                         menu.owner,
                         cx,
-                        move |this, event: &ClickEvent, window, cx| match command {
+                        move |this, event: &ClickEvent, window, cx| {
+                            if fresh.is_some_and(|at| {
+                                cx.background_executor().now().duration_since(at)
+                                    < std::time::Duration::from_millis(300)
+                            }) {
+                                return;
+                            }
+                            match command {
                             Some(command) => this.run_menu_command(
                                 click_command(command, event.modifiers().shift),
                                 window,
                                 cx,
                             ),
-                            None => this.click_submenu(level, ix, cx),
+                                None => this.click_submenu(level, ix, cx),
+                            }
                         },
                     ))
             })

@@ -158,6 +158,7 @@ fn ui_text_comes_from_locales() {
         "platform/windows/redirection_guard.rs",
         "platform/windows/registry.rs",
         "platform/windows/shell_new.rs",
+        "platform/windows/to_explorer.rs", // a COM error's message, only logged
         "platform/windows/video.rs",
         "platform/windows/fileops/lazy_clipboard.rs",
         "platform/windows/menu/stuck.rs",
@@ -512,8 +513,6 @@ const STAYS_LOCAL: &[&str] = &[
     // Named like a control, but only lays out a version's highlight cards in What's new (one
     // large, the others under it); `highlight_view` draws each card.
     "workspace/whats_new_page.rs cards",
-    // Shorthand for `outline_button`, which draws a Button (the failed folder's Format).
-    "explorer/view/list.rs format_button",
     // Shorthands for `view::buttons::ghost_button_inked`, which draws an IconButton.
     "explorer/view/buttons.rs ghost_button",
     "explorer/view/buttons.rs ghost_button_turned",
@@ -1973,6 +1972,10 @@ const NOT_DRAWN: &[(&str, &str)] = &[
         "the PDF viewer windows open, read when a PDF is opened again; never drawn",
     ),
     (
+        "office_viewer.rs OpenViewers",
+        "the Office viewer windows open, read when a document is opened again; never drawn",
+    ),
+    (
         "disk_turns.rs GlobalTurns",
         "the app's disk turns, read by background readers; never drawn",
     ),
@@ -3015,6 +3018,11 @@ const LIST_PARTS: &[(&str, &[Listed])] = &[
         "uniform_list(",
         &[
             ("explorer/view/shells.rs", 1, "the list"),
+            (
+                "explorer/columns.rs",
+                1,
+                "the column view's parent column, beside the list's own column",
+            ),
             (
                 "explorer/conflict_dialog.rs",
                 1,

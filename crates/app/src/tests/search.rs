@@ -1217,6 +1217,7 @@ fn tag_chips_search_by_tag(cx: &mut TestAppContext) {
 /// `tag:` lists everything with the tag on the whole computer, not only below the folder
 /// shown, and counts what can't be found now.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn tag_search_lists_the_whole_computer(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\k", vec![file("a.txt", 1)]);

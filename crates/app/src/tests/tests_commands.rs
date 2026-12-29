@@ -138,10 +138,18 @@ fn the_list_agrees_with_the_keys_bound_by_default(cx: &mut TestAppContext) {
                 .bindings_for_action(&*command.action())
                 .map(|b| b.keystrokes()[0].unparse(gpui::OperatingSystem::Windows))
                 .collect();
+            // Ctrl+D deletes in the Recycle Bin only, as in File Explorer; in a folder it is
+            // Tetra's favorite key, so it is no default of Delete (`recycle_bin.rs`).
+            let bin_only: &[&str] = if command.id == "delete" {
+                &["ctrl-d"]
+            } else {
+                &[]
+            };
             let listed: BTreeSet<String> = command
                 .default_keys()
                 .iter()
                 .chain(command.also_keys())
+                .chain(bin_only)
                 .copied()
                 .flat_map(|k| [Some(k), crate::commands::with_alt_gr(k)])
                 .flatten()

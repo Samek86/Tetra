@@ -970,7 +970,10 @@ fn key_hints_leave_room_for_the_position(cx: &mut TestAppContext) {
 }
 
 /// Office files are parsed off the UI thread: slides turn with the page keys, workbooks switch
-/// sheets, documents show their blocks, and protected or old binary files don't pretend.
+/// sheets, documents show their blocks, and protected or old binary files don't pretend. The
+/// workbook and document here are templates, which keep Arke's own preview; a plain .xlsx and
+/// .docx render in MiruOffice instead (the last two), and a presentation keeps the slide cards
+/// (`explorer/preview/office_view.rs`).
 #[gpui::test]
 fn quick_look_previews_office_files(cx: &mut TestAppContext) {
     use arke_core::office::fixtures;
@@ -991,17 +994,16 @@ fn quick_look_previews_office_files(cx: &mut TestAppContext) {
     locked.resize(1024, 0);
     let files = [
         ("a.pptx", deck),
-        ("b.xlsx", book),
-        ("c.docx", doc),
+        ("b.xltx", book.clone()),
+        ("c.dotx", doc.clone()),
         ("d.docx", locked),
         ("e.doc", b"old".to_vec()),
+        ("f.xlsx", book),
+        ("g.docx", doc),
     ];
     fs.insert_dir(
         r"C:\o",
-        files
-            .iter()
-            .map(|(name, bytes)| file(name, bytes.len() as u64))
-            .collect(),
+        files.iter().map(|(n, b)| file(n, b.len() as u64)).collect(),
     );
     for (name, bytes) in files {
         fs.set_content(Path::new(r"C:\o").join(name), bytes);
@@ -1064,6 +1066,19 @@ fn quick_look_previews_office_files(cx: &mut TestAppContext) {
             Some(("e.doc", PreviewBody::Nothing))
         )
     });
+    // A workbook and a document render in MiruOffice: its entity is the body.
+    for name in ["f.xlsx", "g.docx"] {
+        cx.simulate_keystrokes("down");
+        wait_until_app(cx, &view, "rendered office file", |v, cx| {
+            matches!(
+                v.preview
+                    .read(cx)
+                    .shown()
+                    .map(|p| (p.entry.name.as_ref(), &p.body)),
+                Some((shown, PreviewBody::Office(_))) if shown == name
+            )
+        });
+    }
 }
 
 /// Turns the preview pane on (through settings, like the toolbar button) in a window wide enough

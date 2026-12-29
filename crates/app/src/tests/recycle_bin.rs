@@ -1733,10 +1733,18 @@ fn the_keys_of_delete_ask_in_the_bin(cx: &mut TestAppContext) {
         });
     });
     cx.run_until_parked();
-    cx.simulate_keystrokes("ctrl-d");
-    assert!(!asking(cx), "Ctrl+D was taken from Delete");
     cx.simulate_keystrokes("ctrl-alt-d");
     assert!(asking(cx), "the user's key asks");
+    answer(cx, false);
+    // Ctrl+D is Tetra's favorite key again once Delete's keys change: it asks nothing here
+    // (the favorite dialog it opens is put away again).
+    cx.simulate_keystrokes("ctrl-d");
+    assert!(!asking(cx), "Ctrl+D was taken from Delete");
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    click_row(cx, "a.txt");
+    cx.simulate_keystrokes("ctrl-alt-d");
+    assert!(asking(cx), "the user's key asks again");
     answer(cx, true);
     wait_screen(cx, "deleted", |cx| bin_rows(cx) == ["b.txt"]);
     assert_eq!(*shell.purged.lock(), ["a.txt"]);

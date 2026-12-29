@@ -555,8 +555,9 @@ fn a_click_on_a_row_that_just_came_does_nothing(cx: &mut TestAppContext) {
     assert_eq!(shell.shell_invoked.lock()[0].1, 40);
 }
 
-/// A command only some files have (#325) isn't drawn before it is read once it was found missing:
-/// it comes after the others, until it has been there a few times in a row.
+/// A command only some files have (#325) isn't drawn before it is read: Tetra holds the items'
+/// place with empty rows and doesn't open with the items it had last time (Arke's recall, not
+/// ported), so neither it nor the others are there early, however often they came.
 #[gpui::test]
 fn an_item_only_some_files_have_is_not_shown_early(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
@@ -578,7 +579,10 @@ fn an_item_only_some_files_have_is_not_shown_early(cx: &mut TestAppContext) {
         let go = hold(&shell);
         right_click(&view, cx, Some(0));
         let early = rows(&view, cx);
-        assert!(texts(&early).contains(&"Compress with 7-Zip"), "{early:?}");
+        assert!(
+            !texts(&early).contains(&"Compress with 7-Zip"),
+            "nothing of the other programs is shown before it is read: {early:?}"
+        );
         let_go(&shell, &go, &view, cx);
         let read = rows(&view, cx);
         assert!(texts(&read).contains(&"Sign it"), "{read:?}");
@@ -586,7 +590,7 @@ fn an_item_only_some_files_have_is_not_shown_early(cx: &mut TestAppContext) {
         cx.simulate_keystrokes("escape");
         cx.run_until_parked();
     }
-    assert_eq!(shown, [false, false, false, true]);
+    assert_eq!(shown, [false, false, false, false]);
 }
 
 /// A label that names the file (#325) is there without the name until it is read: another file's is

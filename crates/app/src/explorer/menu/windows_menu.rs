@@ -654,6 +654,9 @@ impl Explorer {
         menu.add_packaged();
         menu.apply_send_to();
         sync_pins(menu, cx);
+        if menu.expanded {
+            menu.inline_arrived = Some(cx.background_executor().now());
+        }
         let slot = menu.shell_slot;
         // What the items came to, for the empty rows that hold their place next time.
         let learned = menu

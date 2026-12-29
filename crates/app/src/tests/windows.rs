@@ -264,7 +264,11 @@ fn show_in_folder_selects_where_the_folder_opened(cx: &mut TestAppContext) {
     let first = ws.update(vcx, |ws, _| ws.active_view().clone());
     wait_until(vcx, &first, "a", loaded(r"C:\a"));
     let cx = &mut vcx.cx;
-    settings(cx, |s| s.start_location = StartLocation::HomePage);
+    // Two windows: Tetra's single-window mode is on by default, and this is about the older one.
+    settings(cx, |s| {
+        s.start_location = StartLocation::HomePage;
+        s.single_window = false;
+    });
     let services = services(&fs);
     let used = workspaces(cx)[0];
     let open = |cx: &mut TestAppContext, new_window| {
@@ -283,6 +287,10 @@ fn show_in_folder_selects_where_the_folder_opened(cx: &mut TestAppContext) {
     cx.run_until_parked();
     let other = workspaces(cx)[1];
     cx.update(|cx| crate::session::activated(used.into(), cx));
+    // Single window mode from here: a folder from outside opens as a tab in the window used
+    // last. (It was off above so that `--new-window` made the second window at all; with it on,
+    // that too is a tab in the one window.)
+    settings(cx, |s| s.single_window = true);
     assert!(open(cx, false));
     assert_eq!(active_tab(used, cx), Some(p(r"C:\b")), "a tab there");
     let item = p(r"C:\b").join("file_000000.txt");

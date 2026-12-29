@@ -4513,8 +4513,8 @@ fn split_panes_put_the_type_column_last_when_narrow(cx: &mut TestAppContext) {
     let columns = |cx: &mut VisualTestContext| first.update(cx, |v, _| v.header_columns_for_test());
     let order =
         |cx: &mut VisualTestContext| columns(cx).into_iter().map(|c| c.0).collect::<Vec<_>>();
-    let as_put = [Col::Name, Col::Modified, Col::Type, Col::Size];
-    let last = [Col::Name, Col::Modified, Col::Size, Col::Type];
+    let as_put = [Col::Name, Col::Tags, Col::Modified, Col::Type, Col::Size];
+    let last = [Col::Name, Col::Tags, Col::Modified, Col::Size, Col::Type];
     assert_eq!(order(cx), as_put, "room for it");
     cx.simulate_resize(gpui::size(gpui::px(900.), gpui::px(900.)));
     cx.run_until_parked();
@@ -4530,7 +4530,7 @@ fn split_panes_put_the_type_column_last_when_narrow(cx: &mut TestAppContext) {
     };
     switch(cx, false);
     let without = columns(cx);
-    assert_eq!(with_type[..3], without[..], "Type takes no room from them");
+    assert_eq!(with_type[..4], without[..], "Type takes no room from them");
     switch(cx, true);
     cx.simulate_resize(gpui::size(gpui::px(2400.), gpui::px(900.)));
     cx.run_until_parked();
@@ -4549,6 +4549,7 @@ fn headers_dragged_with_type_last_save_the_right_order(cx: &mut TestAppContext) 
     wait_until(cx, &first, "load", loaded(r"C:\a"));
     cx.simulate_resize(size(px(900.), px(900.)));
     split_to(&ws, cx, r"C:\b");
+    change(cx, |st| st.show_type = true);
     cx.run_until_parked();
     let order = |cx: &mut VisualTestContext| {
         first.update(cx, |v, _| {
@@ -4585,7 +4586,7 @@ fn headers_dragged_with_type_last_save_the_right_order(cx: &mut TestAppContext) 
         cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
         cx.run_until_parked();
     };
-    let narrow = [Col::Name, Col::Modified, Col::Size, Col::Type];
+    let narrow = [Col::Name, Col::Tags, Col::Modified, Col::Size, Col::Type];
     assert_eq!(order(cx), narrow);
     drag(cx, Col::Type, Col::Size);
     drag(cx, Col::Size, Col::Type);
@@ -4598,13 +4599,16 @@ fn headers_dragged_with_type_last_save_the_right_order(cx: &mut TestAppContext) 
         cx.run_until_parked();
         wide
     };
-    let as_put = [Col::Name, Col::Modified, Col::Type, Col::Size];
+    let as_put = [Col::Name, Col::Tags, Col::Modified, Col::Type, Col::Size];
     assert_eq!(stored(cx), as_put, "nothing was moved");
     drag(cx, Col::Size, Col::Modified);
-    assert_eq!(order(cx), [Col::Name, Col::Size, Col::Modified, Col::Type]);
+    assert_eq!(
+        order(cx),
+        [Col::Name, Col::Tags, Col::Size, Col::Modified, Col::Type]
+    );
     assert_eq!(
         stored(cx),
-        [Col::Name, Col::Size, Col::Modified, Col::Type],
+        [Col::Name, Col::Tags, Col::Size, Col::Modified, Col::Type],
         "Size went before the date, Type kept its place after it"
     );
 }

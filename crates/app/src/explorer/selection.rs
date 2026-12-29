@@ -545,7 +545,9 @@ impl Explorer {
         let elsewhere = !self.list_focus.is_focused(window)
             || self.confirm_dialog.is_open()
             || (self.search.mode && self.similar_focused())
-            || self.typing.under_way();
+            // Only the Space key is a letter of a name being typed; run from a menu or the
+            // command list, or on another key, the command toggles all the same.
+            || (self.typing.under_way() && window.key_event_key() == Some("space"));
         if elsewhere {
             cx.propagate();
             return;

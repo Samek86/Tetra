@@ -1,4 +1,4 @@
-//! Office documents rendered as pages, sheets and slides by MiruOffice
+//! Office documents rendered as pages and sheets by MiruOffice
 //! (`miruoffice-gpui`, AGPL-3.0; its parsers are silurus, MIT — see
 //! THIRD_PARTY_NOTICES.md), for the preview pane and Quick Look.
 //!
@@ -11,6 +11,10 @@
 //! card preview (`office.rs`), or to the kind icon for the old binary formats.
 //! Templates MiruOffice doesn't open (.dotx, .xltx and their macro forms) and
 //! .xlsb never come here: they keep the fallback preview or the icon, as before.
+//! Presentations don't come here either: MiruOffice's slide view takes the
+//! keyboard on every render, which would trap the list's and Quick Look's
+//! arrows and Space in the pane, so a presentation keeps Arke's slide cards
+//! here and renders in the Office viewer window (`office_viewer.rs`) instead.
 //!
 //! One entity per file: it lives in the preview body, so re-rendering the pane
 //! or Quick Look only clones the handle, and the last document shown is kept
@@ -30,12 +34,20 @@ use crate::open_choices::OFFICE_EXTS;
 /// too large for one is too large for the other and the message is the same.
 pub(super) const MAX_BYTES: u64 = arke_core::office::MAX_FILE;
 
-/// Whether MiruOffice renders a file of this name (by extension; the container
-/// itself is checked by `open_document`).
+/// The presentation extensions, which keep the fallback preview here (see above).
+const PRESENTATION_EXTS: &[&str] = &[
+    "pptx", "pptm", "ppsx", "ppsm", "potx", "potm", "ppt", "pps", "pot",
+];
+
+/// Whether MiruOffice renders a file of this name in the pane (by extension; the
+/// container itself is checked by `open_document`).
 pub(super) fn supported(name: &str) -> bool {
     name.rsplit_once('.').is_some_and(|(stem, ext)| {
         !stem.is_empty()
             && OFFICE_EXTS
+                .iter()
+                .any(|known| ext.eq_ignore_ascii_case(known))
+            && !PRESENTATION_EXTS
                 .iter()
                 .any(|known| ext.eq_ignore_ascii_case(known))
     })
@@ -92,13 +104,22 @@ mod tests {
     #[test]
     fn supported_names_are_the_miruoffice_kinds() {
         for name in [
-            "a.docx", "a.DOCM", "a.xlsx", "a.xlsm", "a.pptx", "a.pptm", "a.ppsx", "a.ppsm",
-            "a.potx", "a.potm", "a.doc", "a.dot", "a.xls", "a.xlt", "a.ppt", "a.pps", "a.pot",
+            "a.docx", "a.DOCM", "a.xlsx", "a.xlsm", "a.doc", "a.dot", "a.xls", "a.xlt",
         ] {
             assert!(supported(name), "{name}");
         }
-        // Templates, .xlsb and everything else keep the fallback or the icon.
+        // Presentations (the slide view takes the keyboard), templates, .xlsb and
+        // everything else keep the fallback or the icon.
         for name in [
+            "a.pptx",
+            "a.pptm",
+            "a.ppsx",
+            "a.ppsm",
+            "a.potx",
+            "a.potm",
+            "a.ppt",
+            "a.pps",
+            "a.pot",
             "a.dotx",
             "a.dotm",
             "a.xltx",

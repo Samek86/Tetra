@@ -515,6 +515,9 @@ impl Explorer {
         menu.packaged.push((clsid, entries));
         if menu.whole_request == Some(request) {
             menu.add_packaged();
+            if menu.expanded {
+                menu.inline_arrived = Some(cx.background_executor().now());
+            }
             // It may have a pinned command nothing else brought (#3054).
             sync_pins(menu, cx);
             self.run_pending_pin(cx);

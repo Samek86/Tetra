@@ -906,6 +906,9 @@ pub(crate) struct ContextMenu {
     inline_len: usize,
     /// While `expanded` and still being read: how many empty rows hold their place.
     loading_rows: usize,
+    /// While `expanded`: when the items came in, for the moment a click on a row that just
+    /// came under the pointer does nothing (`render.rs`).
+    inline_arrived: Option<std::time::Instant>,
     /// While `expanded`: the pinned keys last synced, whose rows are drawn at the top instead.
     pinned_keys: Vec<String>,
     /// Which of two commands of one name each pin is on (`Settings::menu_pin_verbs`).
@@ -1061,6 +1064,7 @@ impl ContextMenu {
             source: Vec::new(),
             inline_len: 0,
             loading_rows: 1,
+            inline_arrived: None,
             pinned_keys: Vec::new(),
             pin_verbs: std::collections::BTreeMap::new(),
             pin_tip: false,

@@ -263,6 +263,11 @@ impl Explorer {
     /// thread (a server that is asleep must not freeze the pane); the ones that aren't there
     /// now are left out and counted in [`SearchResults::missing`].
     pub(super) fn show_tagged(&mut self, cx: &mut Context<Self>) {
+        // The catalog answers, not the walk: stop it, so a result of the words typed on the
+        // way here (`tag:W` was a name search first) can't land after and replace the list.
+        // The next word search walks again (`update_search`).
+        self.search.service.stop();
+        self.search.root = None;
         let (_, tags) = crate::tags::peel_terms(&self.query);
         let items = crate::tags::tagged_paths(&tags, cx);
         self.search.tagged_serial += 1;
