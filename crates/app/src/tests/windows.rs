@@ -255,6 +255,51 @@ fn single_window_mode_opens_what_comes_from_outside_as_tabs(cx: &mut TestAppCont
     assert_eq!(tabs.last(), Some(&Some(p(r"C:\c"))));
 }
 
+/// "Show in folder" for a folder an older window shows too: what is selected is in the tab the
+/// request just opened, and the other window stays where it is (#3065).
+#[gpui::test]
+fn show_in_folder_selects_where_the_folder_opened(cx: &mut TestAppContext) {
+    let fs = fake_fs();
+    let (ws, vcx) = setup_workspace(cx, Arc::clone(&fs), r"C:\a");
+    let first = ws.update(vcx, |ws, _| ws.active_view().clone());
+    wait_until(vcx, &first, "a", loaded(r"C:\a"));
+    let cx = &mut vcx.cx;
+    settings(cx, |s| s.start_location = StartLocation::HomePage);
+    let services = services(&fs);
+    let used = workspaces(cx)[0];
+    let open = |cx: &mut TestAppContext, new_window| {
+        let asked = request(Some(r"C:\b"), new_window);
+        cx.update(|cx| crate::open_request::handle_open(cx, &services, asked, Instant::now()))
+    };
+    let selected = |cx: &mut TestAppContext, window: gpui::WindowHandle<Workspace>| {
+        cx.update(|cx| {
+            let ws = window.read(cx).unwrap();
+            selected_name(ws.active_view().read(cx))
+        })
+    };
+
+    // The newest window shows the folder; the older one was used last.
+    assert!(open(cx, true));
+    cx.run_until_parked();
+    let other = workspaces(cx)[1];
+    cx.update(|cx| crate::session::activated(used.into(), cx));
+    assert!(open(cx, false));
+    assert_eq!(active_tab(used, cx), Some(p(r"C:\b")), "a tab there");
+    let item = p(r"C:\b").join("file_000000.txt");
+    let done = cx
+        .update(|cx| crate::open_request::select_items(cx, &services, Path::new(r"C:\b"), &[item]));
+    assert!(done);
+    let mut shown = VisualTestContext::from_window(used.into(), cx);
+    let view = used
+        .update(cx, |ws, _, _| ws.active_view().clone())
+        .unwrap();
+    wait_until(&mut shown, &view, "selected", |v| {
+        selected_name(v).as_deref() == Some("file_000000.txt")
+    });
+    assert_eq!(selected(cx, other), None, "nothing in the other window");
+    assert_eq!(workspaces(cx).len(), 2);
+}
+
 /// Single window mode off: as before, each folder from outside gets a window of its own.
 #[gpui::test]
 fn with_single_window_off_each_folder_gets_a_window(cx: &mut TestAppContext) {

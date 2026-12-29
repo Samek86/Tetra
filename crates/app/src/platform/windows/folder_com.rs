@@ -437,12 +437,12 @@ fn open(
         });
     }
     // "Show in folder" looks the folder's window up next: the stand-in collects what it selects.
-    // Nobody selects anything after "Open in new window".
-    if let Some(folder) = path.clone().filter(|p| p.is_absolute() && !new_window) {
+    // Also for "Open in new window": some machines run that verb for "Show in folder" (#3060), and
+    // when File Explorer's command ran it, nobody asks the stand-in anything.
+    if let Some(folder) = path.clone().filter(|p| p.is_absolute()) {
         let _ = crate::platform::windows::openinfolder::start_for(folder, id, |folder, items| {
             let count = items.len();
-            let outcome =
-                instance::send(&Request::Select { folder, items }, instance::OPEN_TIMEOUT);
+            let outcome = hand_over(&Request::Select { folder, items });
             log::info!("shell window: {count} selected items forwarded: {outcome:?}");
         });
     }
@@ -455,17 +455,20 @@ fn open(
         new_window,
         from_handler: true,
     });
+    let outcome = hand_over(&request);
+    log::info!("folder COM: open handed over: {outcome:?}");
+}
+
+/// Hands `request` to the resident Arke, which may still be starting ([`PIPE_WAIT`]).
+fn hand_over(request: &Request) -> SendOutcome {
     let deadline = Instant::now() + PIPE_WAIT;
     loop {
         touch();
-        match instance::send(&request, instance::OPEN_TIMEOUT) {
+        match instance::send(request, instance::OPEN_TIMEOUT) {
             SendOutcome::NoServer if Instant::now() < deadline => {
                 std::thread::sleep(Duration::from_millis(100));
             }
-            outcome => {
-                log::info!("folder COM: open handed over: {outcome:?}");
-                return;
-            }
+            outcome => return outcome,
         }
     }
 }
