@@ -55,6 +55,7 @@ use arke_core::{Entry, Selection};
 
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
+use crate::explorer::ops::{DeleteFiles, DeletePermanently};
 use crate::explorer::restore_undo::Restoring;
 use crate::explorer::{
     ColumnList as _, ConfirmButton, ConfirmKeys, Cues, DragPreview, DraggedFiles, Explorer,
@@ -93,7 +94,6 @@ actions!(
     recycle_bin,
     [
         RecycleClose,
-        RecyclePurge,
         /// Ctrl+X: cut the selection, to paste it into a folder (restoring it there, #739).
         RecycleCut,
         RecycleReload,
@@ -116,17 +116,21 @@ const PAGE_CONTEXTS: &str = "RecycleBin RecycleItems";
 const TOAST_CONTEXT: &str = "RecycleToast";
 
 pub(crate) fn bind_keys(cx: &mut App) {
-    // The arrows and the like, as in a folder. Select all and fit columns are commands
-    // (`commands.rs`), bound here with their default keys as a folder binds them.
+    // The arrows and the like, as in a folder. Select all, fit columns and the two Deletes are
+    // commands (`commands.rs`), bound here with their default keys as a folder binds them, so a
+    // key the user gave Delete in a folder asks here too. Ctrl+D deletes here as in File
+    // Explorer; in a folder it stays Tetra's favorite key, so it is bound only here and goes
+    // with Delete's keys when those change (`commands.rs`).
     bind_steps(ITEMS_CONTEXT, cx);
     cx.bind_keys([
         KeyBinding::new("escape", RecycleClose, Some(ITEMS_CONTEXT)),
         KeyBinding::new("ctrl-a", SelectAll, Some(ITEMS_CONTEXT)),
         KeyBinding::new("ctrl-+", crate::explorer::FitColumns, Some(ITEMS_CONTEXT)),
-        KeyBinding::new("delete", RecyclePurge, Some(ITEMS_CONTEXT)),
+        KeyBinding::new("delete", DeleteFiles, Some(ITEMS_CONTEXT)),
+        KeyBinding::new("ctrl-d", DeleteFiles, Some(ITEMS_CONTEXT)),
         // As in a folder (#844): Shift+Delete deletes permanently, which Delete already does
         // here, with the same confirmation.
-        KeyBinding::new("shift-delete", RecyclePurge, Some(ITEMS_CONTEXT)),
+        KeyBinding::new("shift-delete", DeletePermanently, Some(ITEMS_CONTEXT)),
         KeyBinding::new("ctrl-x", RecycleCut, Some(ITEMS_CONTEXT)),
         KeyBinding::new("f5", RecycleReload, Some(CONTEXT)),
         KeyBinding::new("enter", RecycleConfirm, Some(ITEMS_CONTEXT)),
@@ -1535,7 +1539,9 @@ impl RecycleBin {
             .on_action(cx.listener(|this, _: &SelectAll, _, cx| this.select_all(cx)))
             .on_action(cx.listener(|this, _: &InvertSelection, _, cx| this.invert_selection(cx)))
             .on_action(cx.listener(|this, _: &ToggleCursor, _, cx| this.toggle_cursor(cx)))
-            .on_action(cx.listener(|this, _: &RecyclePurge, _, cx| this.ask_purge_chosen(cx)))
+            // Deleting is for good here either way, with the same confirmation.
+            .on_action(cx.listener(|this, _: &DeleteFiles, _, cx| this.ask_purge_chosen(cx)))
+            .on_action(cx.listener(|this, _: &DeletePermanently, _, cx| this.ask_purge_chosen(cx)))
             .on_action(cx.listener(|this, _: &RecycleCut, _, cx| this.cut_chosen(cx)))
             .on_action(cx.listener(|this, _: &RecycleReload, _, cx| this.reload(cx)))
             .on_action(cx.listener(|this, _: &RecycleConfirm, window, cx| {

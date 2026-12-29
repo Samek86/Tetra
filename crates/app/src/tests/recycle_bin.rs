@@ -1651,6 +1651,41 @@ fn the_bin_confirmation_answers_a_folders_keys(cx: &mut TestAppContext) {
     );
 }
 
+/// #2997: the bin takes the keys Delete has in a folder, Ctrl+D too, and a key the user gave it
+/// instead; each asks as Delete does.
+#[gpui::test]
+fn the_keys_of_delete_ask_in_the_bin(cx: &mut TestAppContext) {
+    let shell = Arc::new(FakeShell::default());
+    let (_, cx) = open_recycle_page(cx, &shell, &["a.txt", "b.txt"]);
+    click_row(cx, "a.txt");
+    for key in ["delete", "ctrl-d"] {
+        cx.simulate_keystrokes(key);
+        assert!(asking(cx), "{key} asks");
+        answer(cx, false);
+        assert!(shell.purged.lock().is_empty(), "{key}");
+    }
+
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| {
+                    st.shortcuts
+                        .insert("delete".to_owned(), vec!["ctrl-alt-d".to_owned()]);
+                },
+                cx,
+            );
+        });
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("ctrl-d");
+    assert!(!asking(cx), "Ctrl+D was taken from Delete");
+    cx.simulate_keystrokes("ctrl-alt-d");
+    assert!(asking(cx), "the user's key asks");
+    answer(cx, true);
+    wait_screen(cx, "deleted", |cx| bin_rows(cx) == ["b.txt"]);
+    assert_eq!(*shell.purged.lock(), ["a.txt"]);
+}
+
 /// #844: the bin's item menu has access keys like a folder's: each row tells its own, and the
 /// key of Delete permanently (a folder's Delete key), with Shift or not, asks as the row does.
 #[gpui::test]

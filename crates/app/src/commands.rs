@@ -34,6 +34,8 @@ const EXPLORER_PAGES: &[&str] = &[
 const LIST: &[&str] = &["FileList"];
 /// Every list of items: the Recycle Bin's too.
 const LISTS: &[&str] = &["FileList", "RecycleItems"];
+/// A folder, and the items of the Recycle Bin, where deleting is for good and asks first (#2997).
+const DELETES: &[&str] = &["Explorer", "RecycleItems"];
 /// Where Tab walks the window's stops (`workspace/sidebar_keys.rs`).
 const TAB_STOPS: &[&str] = &[
     "FileList",
@@ -467,13 +469,13 @@ pub(crate) static COMMANDS: &[Command] = &[
     ),
     command!(
         files "delete",
-        EXPLORER,
+        DELETES,
         ["delete"],
         crate::explorer::ops::DeleteFiles
     ),
     command!(
         files "delete_permanently",
-        EXPLORER,
+        DELETES,
         ["shift-delete"],
         crate::explorer::ops::DeletePermanently
     ),
@@ -1030,12 +1032,16 @@ fn replaces(command: &Command, binding: &KeyBinding) -> bool {
     let [key] = binding.keystrokes() else {
         return false;
     };
+    // The Recycle Bin's Ctrl+D is Delete's too, though a folder's Ctrl+D is the favorite key and
+    // no default of the command (`recycle_bin.rs`).
+    let bin_ctrl_d = command.id == "delete" && key.unparse(OS) == "ctrl-d";
     binding.action().partial_eq(&*command.action())
-        && command
-            .keys
-            .iter()
-            .flat_map(|k| [Some(*k), with_alt_gr(k)])
-            .any(|k| k.and_then(canonical).is_some_and(|k| k == key.unparse(OS)))
+        && (bin_ctrl_d
+            || command
+                .keys
+                .iter()
+                .flat_map(|k| [Some(*k), with_alt_gr(k)])
+                .any(|k| k.and_then(canonical).is_some_and(|k| k == key.unparse(OS))))
 }
 
 /// The key map with `overrides` applied: bindings of changed commands are replaced.
