@@ -49,6 +49,24 @@ pub(crate) fn set(root: &Path, unconnected: bool) -> bool {
     }
 }
 
+/// Notes that the mapped drive `root` is out of reach (`true`), or answered (`false`), and
+/// redraws.
+pub(crate) fn set_unconnected(root: &Path, unconnected: bool, cx: &mut gpui::App) {
+    if set(root, unconnected) {
+        log::info!("{}: within reach: {}", root.display(), !unconnected);
+        for window in cx.windows() {
+            let _ = window.update(cx, |_, window, _| window.refresh());
+        }
+    }
+}
+
+/// The pane listed `path`: a mapped drive it is on is within reach again.
+pub(crate) fn answered(path: &Path, cx: &mut gpui::App) {
+    if let Some(root) = path.ancestors().last().filter(|root| is_unconnected(root)) {
+        set_unconnected(root, false, cx);
+    }
+}
+
 /// (free, total) bytes to show for the drive at `root` that has `space` on record: none while it
 /// isn't connected, when what was read before says nothing about now. Cheap: for drawing.
 pub(crate) fn shown_space(root: &Path, space: Option<(u64, u64)>) -> Option<(u64, u64)> {

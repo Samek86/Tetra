@@ -73,6 +73,14 @@ pub(crate) fn drive_letter(path: &Path) -> Option<char> {
     }
 }
 
+/// Whether `path`, listed with the mapped drives, is one of Windows' network locations: a shortcut
+/// to a share or a folder, with no letter to disconnect (#3074). A share the system mounted in a
+/// folder (Linux) is none.
+pub(crate) fn is_network_location(path: &Path) -> bool {
+    let starts_with = path.components().next();
+    matches!(starts_with, Some(Component::Prefix(_))) && drive_letter(path).is_none()
+}
+
 /// What to show for `path` when it is a place with a name of its own: the name given to it, for a
 /// drive root with the letter after it, like File Explorer shows a drive; a phone's name.
 pub(crate) fn shown_name(names: &Names, path: &Path) -> Option<String> {

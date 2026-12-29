@@ -1,3 +1,15 @@
+net.location_name:
+  en: "%{share} on %{server}"
+  zh-TW: "%{server} 上的 %{share}"
+  zh-CN: "%{server} 上的 %{share}"
+  de: "%{share} auf %{server}"
+  es: "%{share} en %{server}"
+  pt-BR: "%{share} em %{server}"
+  ja: "%{server} の %{share}"
+  ru: "%{share} на %{server}"
+  fr: "%{share} sur %{server}"
+  ko: "%{server}의 %{share}"
+  th: "%{share} บน %{server}"
 _version: 2
 # UI text: network locations (shares, sign-in, remote servers). The UI text is split by topic over
 # the files of this folder; rust-i18n reads them all. To add a language, add a line under each key

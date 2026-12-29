@@ -2421,6 +2421,9 @@ impl Shell for RemoteShell {
     fn is_drive_unconnected(&self, root: &Path) -> bool {
         !off_disk(root) && self.inner.is_drive_unconnected(root)
     }
+    fn is_connection_lost(&self, root: &Path) -> bool {
+        !off_disk(root) && self.inner.is_connection_lost(root)
+    }
     fn drive_fault(&self, root: &Path) -> Option<crate::shell::DriveFault> {
         if off_disk(root) {
             return None;
@@ -2515,6 +2518,12 @@ impl Shell for RemoteShell {
     }
     fn net_disconnect(&self, drive: &Path) -> Result<(), ShellError> {
         self.inner.net_disconnect(drive)
+    }
+    fn add_network_location(&self, share: &Path) -> Result<(), ShellError> {
+        self.inner.add_network_location(share)
+    }
+    fn network_locations_to(&self, target: &Path) -> Vec<PathBuf> {
+        self.inner.network_locations_to(target)
     }
     fn set_autostart(&self, on: bool) -> Result<(), ShellError> {
         self.inner.set_autostart(on)

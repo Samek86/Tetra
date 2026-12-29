@@ -487,25 +487,32 @@ impl Explorer {
 
     /// Reads the network drives' free space for their usage bars (#939, #863), on a background
     /// thread that waits at most [`crate::net_space::WAIT`] for them: a server that doesn't
-    /// answer leaves its drive without a bar and holds up nothing else.
+    /// answer leaves its drive without a bar and holds up nothing else. Whether each is within
+    /// reach shows by the same question, whenever its answer comes (#3029).
     pub(crate) fn refresh_network_space(&self) {
         let roots = crate::net_space::network_drives(&self.places);
         if roots.is_empty() {
             return;
         }
         let shell = Arc::clone(&self.services.shell);
+        let tx = self.events_tx.clone();
+        let reached = tx.clone();
         let read: crate::net_space::ReadSpace = Arc::new(move |root: &std::path::Path| {
             // It has none to tell until it is connected, and the list is read again then.
             if shell.is_drive_unconnected(root) {
                 return None;
             }
-            shell
+            let space = shell
                 .disk_spaces(std::slice::from_ref(&root.to_path_buf()))
                 .into_iter()
                 .next()
-                .map(|(_, space)| space)
+                .map(|(_, space)| space);
+            let _ = reached.send(AppEvent::DriveReached {
+                root: root.to_path_buf(),
+                reached: space.is_some() || !shell.is_connection_lost(root),
+            });
+            space
         });
-        let tx = self.events_tx.clone();
         spawn_thread("net-space-wait", move || {
             let spaces = crate::net_space::read_all(&roots, &read, crate::net_space::WAIT);
             if !spaces.is_empty() {
@@ -532,7 +539,10 @@ impl Explorer {
                 changed |= crate::locked_drives::set(&root, locked);
             }
             for root in mapped {
-                let unconnected = shell.is_drive_unconnected(&root);
+                // One found out of reach stays so until it answers or its connection is back.
+                let unconnected = shell.is_drive_unconnected(&root)
+                    || crate::drive_looks::is_unconnected(&root)
+                        && shell.is_connection_lost(&root);
                 changed |= crate::drive_looks::set(&root, unconnected);
             }
             if changed {

@@ -588,6 +588,50 @@ fn the_users_folder_has_more_options(cx: &mut TestAppContext) {
     );
 }
 
+/// #3074: one of Windows' network locations has no drive to disconnect. "Remove from this list" takes
+/// it out of the network locations: its folder there goes to the Recycle Bin.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
+fn a_network_location_is_removed_from_windows_list(cx: &mut TestAppContext) {
+    const TARGET: &str = r"\\nas\config";
+    let folder = PathBuf::from(r"C:\nethood\config (nas)");
+    let shell = Arc::new(FakeShell::default());
+    shell.location_folders.lock().extend([
+        (folder.clone(), PathBuf::from(TARGET)),
+        (
+            PathBuf::from(r"C:\nethood\other"),
+            PathBuf::from(r"\\nas\other"),
+        ),
+    ]);
+    let location = Place {
+        label: "config (nas)".into(),
+        path: PathBuf::from(TARGET),
+        kind: PlaceKind::Drive {
+            remote: true,
+            space: None,
+        },
+    };
+    let (_ws, cx) = window_on(cx, Arc::clone(&shell), vec![location]);
+    let menu = row_menu(cx, "config (nas)");
+    assert!(
+        !menu.contains(&t!("sidebar.disconnect_drive").to_string()),
+        "{menu:?}"
+    );
+    side_menus::pick(cx, &t!("sidebar.forget_share"));
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let deleted = |shell: &FakeShell| {
+        shell.ops.lock().iter().any(|op| {
+            matches!(op, FileOp::Delete { paths, recycle: true } if *paths == [folder.clone()])
+        })
+    };
+    while !deleted(&shell) {
+        assert!(Instant::now() < deadline, "its folder is recycled");
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(shell.net_disconnects.lock().is_empty());
+}
+
 /// Hiding the sidebar's Network section takes Home's "Network locations" block with it (#584): the
 /// recent share goes, and the mapped drive stays in reach among the drives, as the sidebar keeps it
 /// under This PC. Showing the section again brings the block back.

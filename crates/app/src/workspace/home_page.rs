@@ -366,7 +366,10 @@ impl Workspace {
         let shell = Arc::clone(&self.services.shell);
         // Its drives are those read last: one may have gone since without a notice (#1782).
         crate::drive_check::check(&shell, cx);
-        let places = Arc::clone(&self.active_view().read(cx).places);
+        let active = self.active_view().read(cx);
+        // Or a server went away: its drive stays, marked as such (#3029).
+        active.refresh_network_space();
+        let places = Arc::clone(&active.places);
         let shares = SettingsStore::global(cx)
             .read(cx)
             .state

@@ -772,7 +772,8 @@ impl Workspace {
             let mapped = matches!(kind, Some(PlaceKind::Drive { remote: true, .. }));
             let drive = matches!(kind, Some(PlaceKind::Drive { remote: false, .. }));
             let net_place = shares.iter().any(|p| p == path);
-            if mapped {
+            let location = mapped && crate::place_names::is_network_location(path);
+            if mapped && !location {
                 items.push(row(
                     t!("sidebar.disconnect_drive"),
                     SidebarAction::DisconnectDrive(place.clone()),
@@ -807,7 +808,7 @@ impl Workspace {
                     SidebarAction::ToggleSearchNetwork(place.clone()),
                 ));
             }
-            if net_place {
+            if net_place || location {
                 items.push(row(
                     t!("sidebar.forget_share"),
                     SidebarAction::ForgetShare(place.clone()),
