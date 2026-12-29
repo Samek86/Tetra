@@ -92,6 +92,8 @@ pub(crate) struct Measured {
     pub(super) pane_width: Pixels,
     /// Details (or search results) column geometry; `None` in the grid and the column view.
     pub(super) cols: Option<layout::Columns>,
+    /// Type is behind the other columns (`type_gives_way`).
+    pub(super) type_last: bool,
     /// Sideways scroll the header was drawn at in this render (`None`: no header), to redraw it
     /// if the list clamps its own.
     pub(super) header_x: Rc<Cell<Option<Pixels>>>,
@@ -122,6 +124,7 @@ impl Measured {
             fit: layout::Fit::default(),
             pane_width: theme::scaled_px(1000.),
             cols: None,
+            type_last: false,
             header_x: Rc::default(),
             ui_scale: 1.,
             grid_cols: 1,
@@ -237,6 +240,9 @@ impl Explorer {
             .holds_name()
             .then(|| self.measured.cols.map(|c| c.name))
             .flatten();
+        if held_name.is_none() {
+            self.measured.type_last = self.type_gives_way();
+        }
         self.measured.cols = self.compute_columns(held_name);
         self.measured.header_x.set(None);
         self.poll_pending_create(cx);

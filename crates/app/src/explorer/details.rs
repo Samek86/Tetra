@@ -142,28 +142,36 @@ impl Explorer {
             .map_or_else(crate::prefs::order, crate::prefs::FolderColumns::order)
     }
 
-    /// The Details columns after Name that are switched on, left to right. A split pane is half
-    /// as wide: Type gives way there only when the columns don't leave Name its minimum, so a
-    /// wide screen's panes show it as the setting says and a narrow one's don't (the other
-    /// columns keep to their sizes and scroll).
+    /// The Details columns after Name that are switched on, left to right: in the order they were
+    /// put in, but for Type where it gives way ([`Self::type_gives_way`]), which comes last there.
     pub(super) fn detail_columns(&self) -> impl Iterator<Item = Col> + use<> {
-        let order = self.col_order();
         let shown = Col::ALL.map(|col| self.col_shown(col));
-        let drop_type = self.pane.split && {
-            let others = order
-                .iter()
-                .chain(&Col::OF_ZIP)
-                .filter(|col| shown[**col as usize])
+        let last = self.measured.type_last.then_some(Col::Type);
+        self.col_order()
+            .into_iter()
+            .chain(Col::OF_ZIP)
+            .filter(move |&col| Some(col) != last)
+            .chain(last)
+            .filter(move |&col| shown[col as usize])
+    }
+
+    /// Whether Type goes behind the other columns, a scroll to the right away (#3010). A split
+    /// pane is half as wide: where the columns don't leave Name its minimum, Name, the date and
+    /// the size are what is seen first. Asked before each render, not while a column is resized,
+    /// which would move it from under the pointer.
+    pub(super) fn type_gives_way(&self) -> bool {
+        self.pane.split && self.col_shown(Col::Type) && {
+            let others = self
+                .col_order()
+                .into_iter()
+                .chain(Col::OF_ZIP)
+                .filter(|&col| self.col_shown(col))
                 .fold(px(0.), |sum, col| {
-                    sum + layout::col_gap() + self.col_width(*col)
+                    sum + layout::col_gap() + self.col_width(col)
                 });
             let pad = layout::row_pad_l() + layout::row_pad_r();
             self.measured.pane_width - layout::list_chrome() < pad + layout::name_min() + others
-        };
-        order
-            .into_iter()
-            .chain(Col::OF_ZIP)
-            .filter(move |&col| shown[col as usize] && !(drop_type && col == Col::Type))
+        }
     }
 
     /// The columns after Name the list shows, left to right: the folder's in Details, those of
@@ -200,11 +208,14 @@ impl Explorer {
         } else {
             return None;
         };
-        Some(layout::columns(
-            self.measured.pane_width - layout::list_chrome(),
-            self.col_user_width(Col::Name).or(held_name),
-            &others,
-        ))
+        let room = self.measured.pane_width - layout::list_chrome();
+        let name = self.col_user_width(Col::Name).or(held_name).or_else(|| {
+            // Type behind the others takes nothing from Name: the pane is filled without it.
+            let details = !self.search.mode && self.measured.type_last;
+            let (_, seen) = others.split_last().filter(|_| details)?;
+            Some(layout::columns(room, None, seen).name)
+        });
+        Some(layout::columns(room, name, &others))
     }
 
     /// Width of `col` as laid out now (Name's follows the pane until the user sizes it).
@@ -500,6 +511,9 @@ impl Explorer {
         });
         let label: SharedString = col.label().into_owned().into();
         let order = self.col_order();
+        // Type behind the others for lack of room isn't where it was put: moving it, or another
+        // column beside it, would save a place that isn't the one seen.
+        let out_of_place = col == Col::Type && self.measured.type_last;
         let cell = div()
             .id(("details-header", col as usize))
             .debug_selector(move || format!("details-header-{}", col.key()))
@@ -527,12 +541,13 @@ impl Explorer {
                     }))
             })
             // Reordering: drag any header but Name, and those of a zip, onto another.
-            .when(Col::MOVABLE.contains(&col), |d| {
+            .when(Col::MOVABLE.contains(&col) && !out_of_place, |d| {
                 d.on_drag(DraggedHeader(col), move |_, _, _, cx| {
                     cx.new(|_| HeaderGhost(label.clone()))
                 })
             })
-            .drag_over::<DraggedHeader>(move |style, dragged, _, _| {
+            .when(!out_of_place, |d| {
+                d.drag_over::<DraggedHeader>(move |style, dragged, _, _| {
                 // A line where the column will land: before this one when moving left, after it
                 // when moving right.
                 match drop_side(dragged.0, col, &order) {
@@ -543,7 +558,8 @@ impl Explorer {
             })
             .on_drop(cx.listener(move |this, dragged: &DraggedHeader, _, cx| {
                 this.move_column(dragged.0, col, cx);
-            }));
+            }))
+        });
         if col == Col::Name {
             // The label part of the Name header (see `name_header`).
             return cell.flex_1().min_w_0().into_any_element();
