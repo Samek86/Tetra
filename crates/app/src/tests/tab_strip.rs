@@ -339,6 +339,57 @@ fn scroll_buttons_show_when_the_tabs_overflow(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("all-tabs").is_none(), "nor the list");
 }
 
+/// The wheel over the tabs scrolls them all the way to both ends, wherever on them the pointer
+/// rests, just above and below them in their row too: nothing happened there.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_wheel_scrolls_the_tabs_to_both_ends(cx: &mut TestAppContext) {
+    use crate::settings::TabStripPlace;
+    let (ws, cx) = strip_with_tabs(cx, 30, 30, 1200.);
+    let mut stuck = Vec::new();
+    for place in [TabStripPlace::OwnRow, TabStripPlace::TitleBar] {
+        super::kit::change(cx, |st| st.tab_strip_place = place);
+        for active in [0, 15] {
+            ws.update_in(cx, |ws, window, cx| ws.activate(active, window, cx));
+            settle(cx);
+            let tabs = bounds(cx, "tab-strip-tabs");
+            let row = bounds(cx, "tab-strip");
+            for (share, y) in [
+                (0.02, tabs.center().y),
+                (0.55, row.top() + px(1.)),
+                (0.55, row.bottom() - px(1.)),
+            ] {
+                let at = Point::new(tabs.left() + tabs.size.width * share, y);
+                cx.simulate_mouse_move(at, None, Modifiers::none());
+                settle(cx);
+                for way in [-9., 9.] {
+                    let max = ws.update(cx, |ws, _| ws.strip_max_offset_for_test());
+                    let end = if way < 0. { -max } else { px(0.) };
+                    let mut notches = 0;
+                    while (offset(&ws, cx) - end).abs() > px(0.5) {
+                        let before = offset(&ws, cx);
+                        cx.simulate_event(gpui::ScrollEvent {
+                            position: at,
+                            delta: gpui::ScrollDelta::Lines(gpui::point(0., way)),
+                            ..gpui::ScrollEvent::default()
+                        });
+                        settle(cx);
+                        notches += 1;
+                        let now = offset(&ws, cx);
+                        if (now - before).abs() < px(0.5) || notches > 400 {
+                            stuck.push(format!(
+                                "{place:?} active {active} at {at:?} way {way}: at {now:?} of {end:?} after {notches}"
+                            ));
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(stuck.is_empty(), "{stuck:#?}");
+}
+
 /// #2376: once enough tabs are closed, the scroll buttons and "All tabs" go by themselves, with
 /// nothing else to draw the window again, and then the window comes to rest.
 #[gpui::test]
