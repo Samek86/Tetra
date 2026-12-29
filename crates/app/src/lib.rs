@@ -133,6 +133,7 @@ mod menu_order;
 mod menu_pin_looks;
 mod net_dialog;
 mod net_space;
+mod office_viewer;
 mod onboarding;
 mod op_center;
 mod op_news;

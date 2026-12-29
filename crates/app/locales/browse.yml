@@ -4600,6 +4600,30 @@ preview.office_image:
   fr: Image
   ko: 이미지
   th: รูปภาพ
+preview.office_open_failed:
+  en: Can't open this file in Tetra
+  zh-TW: 無法在 Tetra 中開啟這個檔案
+  zh-CN: 无法在 Tetra 中打开此文件
+  de: Diese Datei kann in Tetra nicht geöffnet werden
+  es: No se puede abrir este archivo en Tetra
+  pt-BR: Não é possível abrir este arquivo no Tetra
+  ja: このファイルはTetraで開けません
+  ru: Этот файл нельзя открыть в Tetra
+  fr: Impossible d'ouvrir ce fichier dans Tetra
+  ko: 이 파일은 Tetra에서 열 수 없습니다
+  th: เปิดไฟล์นี้ใน Tetra ไม่ได้
+preview.office_open_too_large:
+  en: This file is too large to open in Tetra
+  zh-TW: 這個檔案太大，無法在 Tetra 中開啟
+  zh-CN: 此文件太大，无法在 Tetra 中打开
+  de: Diese Datei ist zu groß, um sie in Tetra zu öffnen
+  es: Este archivo es demasiado grande para abrirlo en Tetra
+  pt-BR: Este arquivo é grande demais para abrir no Tetra
+  ja: このファイルは大きすぎてTetraで開けません
+  ru: Этот файл слишком велик, чтобы открыть его в Tetra
+  fr: Ce fichier est trop volumineux pour être ouvert dans Tetra
+  ko: 이 파일은 너무 커서 Tetra에서 열 수 없습니다
+  th: ไฟล์นี้ใหญ่เกินกว่าจะเปิดใน Tetra
 preview.sheet_partial:
   en: Showing the first %{rows} rows and %{cols} columns
   zh-TW: 只顯示前 %{rows} 列、%{cols} 欄
