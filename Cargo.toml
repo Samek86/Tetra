@@ -144,6 +144,10 @@ resvg = { version = "0.46", default-features = false }
 jpeg-decoder = { version = "0.3", default-features = false }
 # Thumbnails and image viewer frames: SIMD convolution downscaling, alpha-weighted
 fast_image_resize = "6.2"
+# HEIC/HEIF decoding (iPhone photos) in pure Rust: no libheif, no C, no unsafe
+# (`#![forbid(unsafe_code)]`), MIT OR Apache-2.0. `parallel` (rayon) is left off: thumbnails
+# already decode side by side on Tetra's own threads, and a second pool would oversubscribe.
+heic-rs = { version = "0.1.5", default-features = false, features = ["std"] }
 log = "0.4"
 # Civil dates in Excel previews and WebDAV timestamps. `default-features = false` keeps the
 # time zone database out of the exe; 0.2 is the series env_logger already pulls in (one copy)

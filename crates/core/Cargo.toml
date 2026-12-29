@@ -23,6 +23,7 @@ parking_lot.workspace = true
 image.workspace = true
 jpeg-decoder.workspace = true
 fast_image_resize.workspace = true
+heic-rs.workspace = true
 zip.workspace = true
 lopdf.workspace = true
 tar.workspace = true

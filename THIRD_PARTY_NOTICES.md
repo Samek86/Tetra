@@ -1850,3 +1850,12 @@ MIT crates).
 Used unmodified from crates.io (6.2) by arke-core for SIMD convolution downscaling of
 image proxies and thumbnails. Source: <https://github.com/Cykooz/fast_image_resize>.
 Full license text: in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+
+## heic-rs (MIT OR Apache-2.0)
+
+Used unmodified from crates.io (0.1.5, without its optional `parallel`/rayon feature)
+by arke-core to decode HEIC/HEIF pictures (thumbnails, preview, image viewer, and
+format conversion) in pure Rust: no libheif, no C code, and no `unsafe`
+(`#![forbid(unsafe_code)]` in the crate). Source:
+<https://github.com/tbraun96/heic-rs>. Full license text: in
+[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

@@ -65,6 +65,14 @@ pub enum DecodeError {
         /// Size of the decoded pixels.
         bytes: u64,
     },
+    /// A HEIC/HEIF picture the HEVC decoder refused (damaged, or a variant it
+    /// doesn't decode: the caller may still ask Windows' provider).
+    #[error("{source}")]
+    Heic {
+        /// Underlying error.
+        #[source]
+        source: heic_rs::Error,
+    },
     /// The caller cancelled the decode (the picture is no longer wanted).
     #[error("the decode was cancelled")]
     Cancelled,
@@ -601,6 +609,113 @@ fn cover_side(size: (u32, u32), area: (u32, u32)) -> u32 {
     (f64::from(size.0.max(size.1)) * scale).ceil().max(1.) as u32
 }
 
+/// Whether `bytes` starts as a HEIC/HEIF file: an ISOBMFF `ftyp` box whose major or
+/// compatible brands name HEVC-coded HEIF. AVIF brands are not matched (that is AV1 in
+/// the same container; the `image` crate and Windows handle it), and a file stamped
+/// `mif1` that turns out to hold AV1 is refused by the decoder, leaving the caller its
+/// Windows fallback.
+fn is_heic(bytes: &[u8]) -> bool {
+    if bytes.len() < 12 || &bytes[4..8] != b"ftyp" {
+        return false;
+    }
+    // The ftyp box: size, type, major brand, minor version, compatible brands.
+    let box_size = u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as usize;
+    let end = if box_size == 1 {
+        // 64-bit largesize follows the type; brands start after it.
+        return bytes.len() >= 24 && is_heic_brand(&bytes[16..20]);
+    } else if box_size == 0 {
+        bytes.len()
+    } else {
+        box_size.min(bytes.len())
+    };
+    // Major brand, then compatible brands after the minor version; a hostile box
+    // size can't make this walk past the file or far into it.
+    let mut at = 8;
+    let mut heic = false;
+    while at + 4 <= end.min(8 + 4 * 64) {
+        if at != 12 {
+            // An AVIF marking anywhere is decisive, as in heic-rs itself: that file
+            // is AV1, whatever HEIF brands it also lists.
+            if matches!(&bytes[at..at + 4], b"avif" | b"avis") {
+                return false;
+            }
+            heic |= is_heic_brand(&bytes[at..at + 4]);
+        }
+        at += 4;
+    }
+    heic
+}
+
+fn is_heic_brand(brand: &[u8]) -> bool {
+    matches!(
+        brand,
+        b"heic" | b"heix" | b"heim" | b"heis" | b"hevc" | b"mif1" | b"msf1"
+    )
+}
+
+/// A HEIC/HEIF picture decoded by heic-rs (pure Rust, no unsafe): the whole picture
+/// at full size (HEVC has no DCT-style reduced decode here), shrunk to `side`, with
+/// the file's rotation/mirroring applied by the decoder. The pixel cap is the same
+/// allocation budget as every other decode, checked from the header by `probe`
+/// before anything is allocated, and a big picture takes its turn like a big JPEG.
+fn decode_heic(
+    bytes: &[u8],
+    side: &dyn Fn(u32, u32) -> u32,
+    cancel: Option<&AtomicBool>,
+    proxy: bool,
+) -> Result<Photo, DecodeError> {
+    let info = heic_rs::probe(bytes).map_err(|source| DecodeError::Heic { source })?;
+    let (width, height) = (info.width, info.height);
+    let pixels = u64::from(width) * u64::from(height);
+    let decoded_bytes = pixels.saturating_mul(4);
+    if decoded_bytes > MAX_DECODE_ALLOC {
+        return Err(DecodeError::TooLarge {
+            bytes: decoded_bytes,
+        });
+    }
+    let max_side = side(width, height);
+    cancelled(cancel)?;
+    let big = decoded_bytes > BIG_DECODE;
+    let turn = big.then(|| BIG_DECODES.lock());
+    #[cfg(test)]
+    let _probe = big.then(probe::enter);
+    let options = heic_rs::DecodeOptions {
+        layout: heic_rs::PixelLayout::Rgba8,
+        max_pixels: Some(MAX_DECODE_ALLOC / 4),
+        ..heic_rs::DecodeOptions::default()
+    };
+    let image = heic_rs::decode(bytes, &options).map_err(|source| DecodeError::Heic { source })?;
+    cancelled(cancel)?;
+    let rgba = image::RgbaImage::from_raw(image.width, image.height, image.data).ok_or(
+        DecodeError::Heic {
+            source: heic_rs::Error::Malformed("decoded size doesn't match its pixels"),
+        },
+    )?;
+    // Shrunk before the turn ends, so only one full-size image is held at a time.
+    let small = fit_with(DynamicImage::ImageRgba8(rgba), max_side, proxy);
+    drop(turn);
+    cancelled(cancel)?;
+    // Capture info from the EXIF item, when the file carries one Tetra can read.
+    let info = heic_rs::context::Context::open(bytes)
+        .ok()
+        .and_then(|ctx| {
+            let primary = ctx.images().into_iter().next()?;
+            ctx.exif(primary).ok().flatten().map(<[u8]>::to_vec)
+        })
+        .and_then(|raw| crate::exif::parse(&raw));
+    let rgba = small.to_rgba8();
+    Ok(Photo {
+        image: Thumbnail {
+            width: rgba.width(),
+            height: rgba.height(),
+            rgba: rgba.into_raw(),
+        },
+        width,
+        height,
+        info,
+    })
+}
+
 /// [`decode_photo_with`], its longest side at most what `side` makes of the upright picture's width
 /// and height.
 fn decode_sized(
@@ -611,6 +726,9 @@ fn decode_sized(
     proxy: bool,
 ) -> Result<Photo, DecodeError> {
     cancelled(cancel)?;
+    if is_heic(bytes) {
+        return decode_heic(bytes, side, cancel, proxy);
+    }
     let patched = cur_as_ico(bytes);
     let bytes: &[u8] = &patched;
     let mut reader = ImageReader::new(Cursor::new(bytes))
@@ -1494,6 +1612,31 @@ mod tests {
             decode_photo_exact(&bytes, 144, Some(&cancel)),
             Err(DecodeError::Cancelled)
         ));
+    }
+
+    /// A HEIC picture (96x64 gradient, written by heic-rs's encoder) decodes through
+    /// the same path as every other picture: full size reported, thumbnail shrunk,
+    /// colours in place. A truncated or AVIF-branded file is refused, not panicked on,
+    /// so the caller can still ask Windows.
+    #[test]
+    fn a_heic_picture_decodes() {
+        let bytes: &[u8] = include_bytes!("heic_96x64.heic");
+        assert!(is_heic(bytes));
+        let photo = decode_photo(bytes, 48).expect("a HEIC photo");
+        assert_eq!((photo.width, photo.height), (96, 64));
+        assert_eq!((photo.image.width, photo.image.height), (48, 32));
+        // Top-left is dark red/green over blue 200; bottom-right is bright.
+        let px = &photo.image.rgba[..4];
+        assert!(px[0] < 32 && px[1] < 32 && px[2] > 160, "{px:?}");
+        let last = &photo.image.rgba[photo.image.rgba.len() - 4..];
+        assert!(last[0] > 200 && last[1] > 200, "{last:?}");
+        assert!(matches!(
+            decode_photo(&bytes[..bytes.len() / 2], 48),
+            Err(DecodeError::Heic { .. })
+        ));
+        let mut avif = bytes.to_vec();
+        avif[8..12].copy_from_slice(b"avif");
+        assert!(!is_heic(&avif), "AVIF is not HEIC");
     }
 
     /// A preview header claiming an enormous size is refused, not allocated: the

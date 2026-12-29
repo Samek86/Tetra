@@ -578,16 +578,29 @@ pub fn can_device_thumbnail(entry: &Entry) -> bool {
 fn is_decodable_image_extension(ext: &str) -> bool {
     matches!(
         ext,
-        "png" | "jpg" | "jpeg" | "jfif" | "gif" | "bmp" | "webp" | "tif" | "tiff"
+        "png"
+            | "jpg"
+            | "jpeg"
+            | "jfif"
+            | "gif"
+            | "bmp"
+            | "webp"
+            | "tif"
+            | "tiff"
+            // HEIC/HEIF: decoded by heic-rs (pure Rust) in `thumbs::decode_photo`.
+            | "heic"
+            | "heif"
     )
 }
 
 /// Whether `ext` (lowercase, no dot) is a picture format Arke has no decoder for, so only Windows
 /// can make its thumbnail and preview: through the provider registered for it (the Store's image
 /// extensions, or a program that installs one), as File Explorer does (#1392). JPEG XL is one of
-/// them (#1657), whose size is read from the file's start ([`is_jxl_extension`]).
+/// them (#1657), whose size is read from the file's start ([`is_jxl_extension`]). HEIC/HEIF are
+/// not: Tetra decodes those itself (heic-rs), and Windows is only the fallback when that fails
+/// or the file is too big to decode here.
 pub fn is_shell_image_extension(ext: &str) -> bool {
-    matches!(ext, "heic" | "heif" | "avif") || is_jxl_extension(ext)
+    ext == "avif" || is_jxl_extension(ext)
 }
 
 /// Whether `ext` (lowercase, no dot) is JPEG XL, whose pixel size `arke_core::photo_header` reads
@@ -636,7 +649,10 @@ pub fn can_read_photo_header(entry: &Entry) -> bool {
     entry.kind == EntryKind::File
         && !entry.is_cloud_placeholder()
         && entry.size > 0
-        && (is_decodable_image_extension(entry.extension())
+        && ((is_decodable_image_extension(entry.extension())
+            // The header reader doesn't parse HEIF boxes yet; a HEIC's size comes from
+            // decoding it (preview/viewer), not from its header.
+            && !matches!(entry.extension(), "heic" | "heif"))
             || crate::raw::is_raw_extension(entry.extension())
             || is_jxl_extension(entry.extension()))
 }
@@ -1196,31 +1212,46 @@ mod tests {
         assert!(!can_shell_image_thumbnail(&heic_offline));
     }
 
-    /// HEIC, HEIF and AVIF are pictures Arke can't decode: Windows is asked for them (#1392), and
-    /// never for the formats Arke draws itself, so those aren't slowed by a second attempt.
+    /// AVIF is a picture Arke can't decode: Windows is asked for it (#1392), and never
+    /// for the formats Arke draws itself, so those aren't slowed by a second attempt.
+    /// HEIC/HEIF Tetra decodes itself (heic-rs); Windows is asked only when one is too
+    /// big to decode here.
     #[test]
     fn undecodable_pictures_ask_windows() {
-        for name in ["a.heic", "B.HEIF", "c.avif"] {
+        for name in ["a.heic", "B.HEIF"] {
             let entry = file(name, 1000);
             assert_eq!(file_kind(&entry), FileKind::Image, "{name}");
-            assert!(can_shell_image_thumbnail(&entry), "{name}");
-            assert!(!can_thumbnail(&entry), "{name}: Arke has no decoder");
-            assert!(!can_oversized_thumbnail(&entry), "{name}: not asked twice");
+            assert!(!can_shell_image_thumbnail(&entry), "{name}");
+            assert!(can_thumbnail(&entry), "{name}: Tetra decodes it");
+            assert!(!can_oversized_thumbnail(&entry), "{name}");
+            assert!(
+                can_oversized_thumbnail(&file(name, MAX_THUMBNAIL_SOURCE + 1)),
+                "{name}: too big here, Windows is asked"
+            );
+            assert!(
+                !can_read_photo_header(&entry),
+                "{name}: no HEIF header reader yet"
+            );
         }
+        let entry = file("c.avif", 1000);
+        assert_eq!(file_kind(&entry), FileKind::Image);
+        assert!(can_shell_image_thumbnail(&entry));
+        assert!(!can_thumbnail(&entry), "Arke has no AVIF decoder");
+        assert!(!can_oversized_thumbnail(&entry), "not asked twice");
         for name in [
             "a.png", "a.jpg", "a.webp", "a.svg", "a.cr2", "a.psd", "a.ico",
         ] {
             assert!(!can_shell_image_thumbnail(&file(name, 1000)), "{name}");
         }
-        assert!(!can_shell_image_thumbnail(&file("empty.heic", 0)));
-        assert!(!can_shell_image_thumbnail(&file(
+        assert!(!can_thumbnail(&file("empty.heic", 0)));
+        assert!(!can_oversized_thumbnail(&file(
             "huge.heic",
             MAX_OVERSIZED_SOURCE + 1
         )));
         let online_only = Entry::new("a.heic", EntryKind::File, 1000, None, 0x40_0000);
-        assert!(!can_shell_image_thumbnail(&online_only));
+        assert!(!can_thumbnail(&online_only));
         let dir = Entry::new("a.heic", EntryKind::Dir, 0, None, 0);
-        assert!(!can_shell_image_thumbnail(&dir));
+        assert!(!can_thumbnail(&dir));
     }
 
     #[test]

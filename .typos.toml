@@ -44,6 +44,8 @@ espaces = "espaces"
 FALSO = "FALSO"
 # German article in the xtask changelog test fixture
 Ein = "Ein"
+# German plural of Format, in the changeset translations
+Formate = "Formate"
 # freedesktop.org's thumbnailers: programs a .thumbnailer file names (Linux previews)
 thumbnailers = "thumbnailers"
 Thumbnailers = "Thumbnailers"

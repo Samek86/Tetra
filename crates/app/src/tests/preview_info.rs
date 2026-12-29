@@ -368,8 +368,9 @@ fn a_video_previews_a_frame(cx: &mut TestAppContext) {
     assert_eq!(shown, ["1920 × 1080"], "{rows:?}");
 }
 
-/// A HEIC picture, which Arke can't decode, previews the picture Windows' provider for it makes
-/// (#1392), and shows no dimensions (the picture's size isn't the file's).
+/// A HEIC picture Tetra can't decode (this one's bytes aren't a picture at all) falls
+/// back to the picture Windows' provider for it makes (#1392), and shows no dimensions
+/// (the picture's size isn't the file's).
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_heic_picture_previews_what_windows_makes(cx: &mut TestAppContext) {

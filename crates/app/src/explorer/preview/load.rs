@@ -523,7 +523,7 @@ fn photo_data(photo: arke_core::thumbs::Photo) -> PreviewData {
 /// Cases [`shell_picture`] logged as having no size to give in this run.
 static NO_SIZE_LOGGED: arke_core::once::Seen = arke_core::once::Seen::new();
 
-/// A picture Arke has no decoder for (HEIC, AVIF, JPEG XL), or can't decode (too big, or damaged
+/// A picture Arke has no decoder for (AVIF, JPEG XL), or can't decode (too big, or damaged
 /// as far as it is concerned): the picture Windows' provider for it makes (#1392, #1657), at the
 /// preview's size, in the thumbnail host. With no provider there is none and the preview is
 /// empty. That picture's size isn't the file's ([`shows_pixel_size`]), but the file's own is read

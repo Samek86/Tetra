@@ -2023,7 +2023,7 @@ fn take_number(text: &str) -> (u64, &str) {
 }
 
 /// Decodes `path` at `side` long side: animation frames for GIF/WebP, the camera preview for
-/// raw, vectors for SVG, Windows' picture for what Tetra has no decoder for (HEIC/AVIF/JXL,
+/// raw, vectors for SVG, Windows' picture for what Tetra has no decoder for (AVIF/JXL,
 /// oversized), else Tetra's own proxy decoder (JPEG DCT-decoded near `side`, never whole
 /// when a reduction reaches it). With `preview` (the picture on screen), a JPEG's EXIF
 /// preview is sent ahead from a read of the file's head alone, to stand in while the
@@ -2135,7 +2135,20 @@ fn decode(
     match decoded {
         Ok(photo) => (Some(still(photo.image, photo.width, photo.height)), false),
         Err(arke_core::thumbs::DecodeError::Cancelled) => (None, true),
-        Err(_) => (None, false),
+        // Tetra couldn't decode it (a HEIC variant heic-rs refuses, a damaged file):
+        // Windows' provider may still make a picture of it, as the preview asks.
+        Err(_) if !cancelled() && !arke_core::site::off_disk(path) => {
+            let loaded = shell
+                .video_thumbnail(path, side)
+                .ok()
+                .flatten()
+                .map(|thumb| {
+                    let (w, h) = (thumb.width, thumb.height);
+                    still(thumb, w, h)
+                });
+            (loaded, cancelled())
+        }
+        Err(_) => (None, cancelled()),
     }
 }
 

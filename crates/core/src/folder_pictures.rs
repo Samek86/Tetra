@@ -44,7 +44,7 @@ fn is_cover(entry: &Entry) -> bool {
 enum Source {
     /// Tetra decodes it: an image, or the one a camera raw file carries.
     Decoded,
-    /// An image Tetra can't decode, such as HEIC or JPEG XL (#2868): Windows' thumbnail of it.
+    /// An image Tetra can't decode, such as JPEG XL (#2868): Windows' thumbnail of it.
     SystemImage,
     /// A video (#1001): a frame Windows makes.
     Video,
@@ -321,9 +321,10 @@ mod tests {
             file("a.heic", 10, 0),
             file("z.cr2", 10, 0),
         ]);
-        assert_eq!(names(&picked), ["z.cr2", "a.heic", "b.jxl", "a.mp4"]);
+        // HEIC Tetra decodes itself now, so it ranks with the raw file, by name.
+        assert_eq!(names(&picked), ["a.heic", "z.cr2", "b.jxl", "a.mp4"]);
         let windows: Vec<bool> = picked.iter().map(made_by_windows).collect();
-        assert_eq!(windows, [false, true, true, true]);
+        assert_eq!(windows, [false, false, true, true]);
         assert!(pick([file("online.jxl", 10, 0x40_0000)]).is_empty());
     }
 

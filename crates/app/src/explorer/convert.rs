@@ -5,7 +5,7 @@
 //! THIRD_PARTY_NOTICES.md). GIF and WebP are at most 800 px wide at 12 fps before scaling,
 //! as pcod, pito-codecs' command line, does by default.
 //!
-//! Decoded with the `image` crate (EXIF orientation applied, about 100 megapixels at most).
+//! Decoded with the `image` crate, HEIC/HEIF with heic-rs (orientation applied, about 100 megapixels at most).
 //! JPEG and PDF flatten alpha onto white. BMP keeps its alpha channel. WebP from this crate is
 //! lossless, so the quality setting does not change it. GIF is the first frame. ICO is capped at
 //! 256 px. `.avif` and `.jxl` are outputs only. AVIF decoding needs a native decoder, and no
@@ -356,7 +356,18 @@ pub(crate) fn is_source(path: &Path) -> bool {
     };
     matches!(
         ext.to_ascii_lowercase().as_str(),
-        "png" | "jpg" | "jpeg" | "webp" | "tif" | "tiff" | "bmp" | "gif" | "ico" | "qoi"
+        "png"
+            | "jpg"
+            | "jpeg"
+            | "webp"
+            | "tif"
+            | "tiff"
+            | "bmp"
+            | "gif"
+            | "ico"
+            | "qoi"
+            | "heic"
+            | "heif"
     )
 }
 
@@ -783,6 +794,35 @@ enum Fail {
 fn decode(path: &Path) -> Result<DynamicImage, String> {
     let read_err = || t!("convert.err_read", name = file_name(path)).into_owned();
     let large_err = || t!("convert.err_large", name = file_name(path)).into_owned();
+    // HEIC/HEIF: the `image` crate has no decoder; Tetra's own (heic-rs) gives the
+    // upright picture whole, within the same pixel cap as the other formats.
+    if path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| matches!(ext.to_ascii_lowercase().as_str(), "heic" | "heif"))
+    {
+        if std::fs::metadata(path).is_ok_and(|meta| meta.len() > 256 * 1024 * 1024) {
+            return Err(large_err());
+        }
+        let bytes = std::fs::read(path).map_err(|err| {
+            log::warn!("convert {}: {err}", path.display());
+            read_err()
+        })?;
+        let photo = arke_core::thumbs::decode_photo(&bytes, u32::MAX).map_err(|err| {
+            log::warn!("convert {}: {err}", path.display());
+            match err {
+                arke_core::thumbs::DecodeError::TooLarge { .. } => large_err(),
+                _ => read_err(),
+            }
+        })?;
+        if u64::from(photo.width) * u64::from(photo.height) > MAX_PIXELS {
+            return Err(large_err());
+        }
+        let rgba =
+            image::RgbaImage::from_raw(photo.image.width, photo.image.height, photo.image.rgba)
+                .ok_or_else(read_err)?;
+        return Ok(DynamicImage::ImageRgba8(rgba));
+    }
     // `with_guessed_format` returns `io::Error`, not `ImageError`.
     let reader = ImageReader::open(path)
         .map_err(|err| {

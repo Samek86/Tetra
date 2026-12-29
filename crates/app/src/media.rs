@@ -760,7 +760,7 @@ impl MediaKey {
         {
             // Made by Windows in the thumbnail host. A `.ts` file is a video only if its first
             // bytes say so, which the loader reads (D703): TypeScript keeps its icon. An Office
-            // document without a thumbnail from Windows keeps its icon too, and so does a HEIC
+            // document without a thumbnail from Windows keeps its icon too, and so does an AVIF
             // picture when no provider for it is installed (#1392).
             (MediaKind::Video, thumbnail_px?)
         } else if can_pdf_thumbnail(entry) {
@@ -3455,10 +3455,17 @@ mod shell_fallback_tests {
 
     #[test]
     fn pictures_arke_cant_decode_ask_windows() {
-        for name in ["a.heic", "b.HEIF", "c.avif"] {
-            assert_eq!(route(name, 1000, 0, true), Some(MediaKind::Video), "{name}");
+        // HEIC/HEIF Tetra decodes itself; AVIF still goes to Windows' providers.
+        for name in ["a.heic", "b.HEIF"] {
+            assert_eq!(
+                route(name, 1000, 0, true),
+                Some(MediaKind::Thumbnail),
+                "{name}"
+            );
             assert_eq!(route(name, 1000, 0, false), None, "{name}: no thumbnails");
         }
+        assert_eq!(route("c.avif", 1000, 0, true), Some(MediaKind::Video));
+        assert_eq!(route("c.avif", 1000, 0, false), None, "no thumbnails");
     }
 
     /// Online-only files are never handed to the providers that read them (that downloads
