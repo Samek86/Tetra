@@ -23,7 +23,7 @@ use crate::theme;
 
 /// What letting go of a press on a selected item does to the selection, unless it was dragged.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum OnRelease {
+pub(crate) enum OnRelease {
     /// Only the item stays selected (a plain click inside a multi-selection).
     Narrow,
     /// The item leaves the selection (Ctrl+click).
@@ -34,7 +34,7 @@ pub(super) enum OnRelease {
 /// and in search results: Shift selects a range (keeping the rest with Ctrl), Ctrl toggles,
 /// a plain press selects only the item. A press on a selected item keeps the selection, as in
 /// File Explorer, since it may be dragged (copied, with Ctrl): returns what the release does.
-pub(super) fn press_selection(
+pub(crate) fn press_selection(
     selection: &mut Selection,
     list: &[Entry],
     ix: usize,
@@ -58,6 +58,23 @@ pub(super) fn press_selection(
         selection.select_only(list, ix);
     }
     None
+}
+
+/// The press on item `ix` of `list` that left `then` for its release ([`press_selection`]) was let
+/// go without a drag, the `clicks`th time in a row. Whether that changed the selection.
+pub(crate) fn release_selection(
+    selection: &mut Selection,
+    list: &[Entry],
+    ix: usize,
+    then: OnRelease,
+    clicks: usize,
+) -> bool {
+    match then {
+        OnRelease::Narrow if clicks != 1 => return false,
+        OnRelease::Narrow => selection.select_only(list, ix),
+        OnRelease::Unselect => selection.toggle(list, ix),
+    }
+    true
 }
 
 impl Explorer {
@@ -1371,23 +1388,16 @@ impl Explorer {
         let Some((_, what)) = self.press.on_release.filter(|(on, _)| *on == ix) else {
             return false;
         };
-        match what {
-            OnRelease::Narrow if clicks != 1 => return false,
-            OnRelease::Narrow if self.search.mode => self.search_select_only(ix),
-            OnRelease::Unselect if self.search.mode => self.search_toggle(ix),
-            OnRelease::Narrow => {
-                if let Some(view) = self.view() {
-                    self.selection.select_only(&view, ix);
-                }
-            }
-            OnRelease::Unselect => {
-                if let Some(view) = self.view() {
-                    self.selection.toggle(&view, ix);
-                }
-            }
+        let changed = if self.search.mode {
+            self.search_release(ix, what, clicks)
+        } else {
+            self.view()
+                .is_none_or(|view| release_selection(&mut self.selection, &view, ix, what, clicks))
+        };
+        if changed {
+            self.press.on_release = None;
         }
-        self.press.on_release = None;
-        true
+        changed
     }
 
     /// Middle click on a folder: a new tab in the background, in front with Ctrl (#591).

@@ -28,7 +28,6 @@
 use std::borrow::Cow;
 use std::cell::Cell;
 use std::cmp::Reverse;
-use std::collections::BTreeSet;
 use std::ops::Range;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -51,15 +50,15 @@ use arke_core::filetype::{FileKind, kind_for_extension};
 use arke_core::filter::FieldMatch;
 use arke_core::format::{format_count, format_size};
 use arke_core::fs::{Fs, WatchEvent};
-use arke_core::sort::NameKey;
-use arke_core::{Entry, EntryKind};
+use arke_core::sort::{MAX_SORT_KEYS, NameKey, SortColumn};
+use arke_core::{Entry, EntryKind, Selection};
 
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::explorer::restore_undo::Restoring;
 use crate::explorer::{
     ConfirmButton, ConfirmKeys, Cues, DragPreview, DraggedFiles, Explorer, MenuConfirm,
-    MenuDismiss, MenuDown, MenuEnd, MenuHome, MenuLeft, MenuRight, MenuUp, RecycledDrag,
+    MenuDismiss, MenuDown, MenuEnd, MenuHome, MenuLeft, MenuRight, MenuUp, OnRelease, RecycledDrag,
     ToolbarKeys, ToolbarStop as _, access_key_text, access_text, assign_access, beside_text,
     confirm_keys, entry_visual, spawn_thread, text_width, vertical_divider,
 };
@@ -72,7 +71,10 @@ use crate::shell::{Access, ItemFailure, OpOutcome, OpProgress, RecycledItem, She
 use crate::theme::{self, UiFont as _};
 
 mod admin;
+mod select;
 mod sort;
+
+use select::BinItem;
 
 /// Permanent delete's name in the operation center and its toast (locale key)
 const PURGE_VERB: &str = "op.delete_permanently";
@@ -331,7 +333,9 @@ pub(crate) struct RecycleBin {
     shell: Arc<dyn Shell>,
     focus: FocusHandle,
     owner: Option<WindowRef>,
-    items: Vec<RecycledItem>,
+    items: Vec<BinItem>,
+    /// The rows as the selection tells them apart, once asked for ([`Self::keys`]).
+    keys: Option<Arc<Vec<Entry>>>,
     /// A listing has finished (don't say "empty" before that)
     loaded: bool,
     /// `items` is a whole listing, not the first part of one still coming in or cut short.
@@ -342,9 +346,14 @@ pub(crate) struct RecycleBin {
     listing: Option<Listing>,
     /// Why the bin couldn't be listed, shown in place of the list while it has no items.
     error: Option<SharedString>,
-    selected: BTreeSet<usize>,
-    /// Last clicked row: anchor for Shift ranges and arrow keys
+    /// What is selected, as in a folder (`select.rs`). Only items shown ever are.
+    selection: Selection,
+    /// How large that is, with the selection and the list it was worked out for.
+    chosen_size: Cell<Option<((u64, u64), u64)>>,
+    /// The row the cursor is on.
     cursor: Option<usize>,
+    /// What letting go of the press on this item does to the selection, unless it was dragged.
+    on_release: Option<(Arc<str>, OnRelease)>,
     sort: (Column, bool),
     /// The Sort button's flyout (`sort.rs` keeps it).
     sort_flyout: sort::SortFlyout,
@@ -498,8 +507,8 @@ fn follow_bins(shell: &dyn Shell, outside: &Outside, stop: &AtomicBool) {
     }
 }
 
-/// A selection rectangle dragged over the list, like the file list's (`explorer/marquee.rs`): Ctrl
-/// adds to the selection, dragging past an edge scrolls. Kept apart from it, which is built on the
+/// A selection rectangle dragged over the list, like the file list's (`explorer/marquee.rs`):
+/// dragging past an edge scrolls. Kept apart from it, which is built on the
 /// file list's own state.
 struct Marquee {
     /// Where it started, in the list's content (window position minus the scroll)
@@ -507,12 +516,14 @@ struct Marquee {
     /// The pointer now, in window coordinates
     current: Point<Pixels>,
     /// The selection before the drag (kept with Ctrl)
-    base: BTreeSet<usize>,
+    base: Vec<Arc<str>>,
+    /// Started with Ctrl: what it reaches into is flipped, as in a folder.
+    toggle: bool,
     /// Past the drag threshold: only then is it drawn and the selection changes
     dragging: bool,
     /// The item whose row's blank space it was started from: that row doesn't drag its item
     /// meanwhile. `None`: started from empty list space.
-    row: Option<usize>,
+    row: Option<Arc<str>>,
 }
 
 /// Scroll per move of a rectangle dragged past an edge, as a fraction of the overshoot.
@@ -571,12 +582,12 @@ struct Listing {
     stop: Arc<AtomicBool>,
     /// `None`: the items go into the list as they come, since it showed none. Otherwise they are
     /// gathered here and replace the list once all are in, so a reload never shows half a list.
-    pending: Option<Vec<RecycledItem>>,
+    pending: Option<Vec<BinItem>>,
 }
 
 /// What the listing thread sends the page.
 enum Listed {
-    Items(Vec<RecycledItem>),
+    Items(Vec<BinItem>),
     /// The listing ended: whole, with the number of records it couldn't read, or with why not.
     Done(Result<usize, String>),
 }
@@ -589,15 +600,15 @@ const BATCH_EVERY: Duration = Duration::from_millis(150);
 /// most one per [`BATCH_EVERY`], and what is left at the end.
 #[derive(Default)]
 struct Batcher {
-    held: Vec<RecycledItem>,
+    held: Vec<BinItem>,
     /// When the last batch went.
     sent: Option<Instant>,
 }
 
 impl Batcher {
     /// Adds what was just read; returns the batch to send now, if one is due.
-    fn add(&mut self, items: Vec<RecycledItem>, now: Instant) -> Option<Vec<RecycledItem>> {
-        self.held.extend(items);
+    fn add(&mut self, items: Vec<RecycledItem>, now: Instant) -> Option<Vec<BinItem>> {
+        self.held.extend(items.into_iter().map(BinItem::from));
         let due = self
             .sent
             .is_none_or(|at| now.saturating_duration_since(at) >= BATCH_EVERY);
@@ -609,7 +620,7 @@ impl Batcher {
     }
 
     /// What is left to send once the listing ended.
-    fn rest(self) -> Option<Vec<RecycledItem>> {
+    fn rest(self) -> Option<Vec<BinItem>> {
         (!self.held.is_empty()).then_some(self.held)
     }
 }
@@ -620,7 +631,7 @@ impl Batcher {
 fn gather(
     first: Result<Listed, flume::RecvError>,
     rx: &flume::Receiver<Listed>,
-) -> (Vec<RecycledItem>, Option<Result<usize, String>>) {
+) -> (Vec<BinItem>, Option<Result<usize, String>>) {
     let mut items = Vec::new();
     let mut next = first.ok();
     loop {
@@ -723,13 +734,16 @@ impl RecycleBin {
             focus,
             owner: Explorer::owner_from(window),
             items: Vec::new(),
+            keys: None,
             loaded: false,
             complete: false,
             unreadable: 0,
             listing: None,
             error: None,
-            selected: BTreeSet::new(),
+            selection: Selection::default(),
+            chosen_size: Cell::new(None),
             cursor: None,
+            on_release: None,
             // Most recently deleted first: usually what you're looking for.
             sort: (Column::Deleted, false),
             sort_flyout: sort::SortFlyout::new(cx.focus_handle()),
@@ -884,7 +898,7 @@ impl RecycleBin {
     fn listed(
         &mut self,
         serial: u32,
-        items: Vec<RecycledItem>,
+        items: Vec<BinItem>,
         done: Option<Result<usize, String>>,
         cx: &mut Context<Self>,
     ) -> bool {
@@ -973,31 +987,15 @@ impl RecycleBin {
     /// the filter has matched it (at once for a short list), so a row never stands for another
     /// item. A batch added to a sorted list costs about one pass over it (the sort finds the
     /// sorted part as a run).
-    fn relist(&mut self, change: impl FnOnce(&mut Vec<RecycledItem>), cx: &mut Context<Self>) {
-        let chosen: BTreeSet<String> = self
-            .selected
-            .iter()
-            .filter_map(|&ix| self.items.get(ix).map(|item| item.now.clone()))
-            .collect();
-        let cursor = self
-            .cursor
-            .and_then(|ix| self.items.get(ix).map(|item| item.now.clone()));
-        let shown: Option<std::collections::HashSet<String>> = self.shown.as_ref().map(|rows| {
+    fn relist(&mut self, change: impl FnOnce(&mut Vec<BinItem>), cx: &mut Context<Self>) {
+        let shown: Option<std::collections::HashSet<Arc<str>>> = self.shown.as_ref().map(|rows| {
             rows.iter()
-                .filter_map(|&ix| self.items.get(ix).map(|item| item.now.clone()))
+                .filter_map(|&ix| self.items.get(ix).map(|item| Arc::clone(&item.now)))
                 .collect()
         });
         change(&mut self.items);
         self.sort_items();
         self.revision = self.revision.wrapping_add(1);
-        self.selected = self
-            .items
-            .iter()
-            .enumerate()
-            .filter(|(_, item)| chosen.contains(&item.now))
-            .map(|(ix, _)| ix)
-            .collect();
-        self.cursor = cursor.and_then(|now| self.items.iter().position(|item| item.now == now));
         self.shown = shown.map(|shown| {
             self.items
                 .iter()
@@ -1006,6 +1004,7 @@ impl RecycleBin {
                 .map(|(ix, _)| ix)
                 .collect()
         });
+        self.rows_changed();
         if self.filter.is_active() {
             ItemFilter::refilter(self, cx);
         }
@@ -1027,14 +1026,6 @@ impl RecycleBin {
         }
     }
 
-    /// The row item `ix` is shown at (`None`: filtered out).
-    fn row_of(&self, ix: usize) -> Option<usize> {
-        match &self.shown {
-            Some(rows) => rows.binary_search(&ix).ok(),
-            None => (ix < self.items.len()).then_some(ix),
-        }
-    }
-
     /// The items shown, in order.
     fn shown_items(&self) -> impl Iterator<Item = usize> + '_ {
         (0..self.row_count()).filter_map(|row| self.item_at(row))
@@ -1044,7 +1035,7 @@ impl RecycleBin {
         let (column, ascending) = self.sort;
         if column == Column::Name {
             // The file list's order, with each name's key made once.
-            let key = |i: &RecycledItem| (NameKey::new(&i.name), i.name.clone());
+            let key = |i: &BinItem| (NameKey::new(&i.name), i.name.clone());
             if ascending {
                 self.items.sort_by_cached_key(key);
             } else {
@@ -1087,43 +1078,12 @@ impl RecycleBin {
         cx.notify();
     }
 
-    fn click_row(&mut self, ix: usize, event: &ClickEvent, cx: &mut Context<Self>) {
-        if std::mem::take(&mut self.after_marquee) && matches!(event, ClickEvent::Mouse(_)) {
-            return;
-        }
-        let m = event.modifiers();
-        if m.shift {
-            // Over the rows shown: items filtered out between the two stay out.
-            let to = self.row_of(ix).unwrap_or(0);
-            let from = self.cursor.and_then(|c| self.row_of(c)).unwrap_or(to);
-            let (lo, hi) = (from.min(to), from.max(to));
-            if !m.control {
-                self.selected.clear();
-            }
-            let range: Vec<usize> = (lo..=hi).filter_map(|row| self.item_at(row)).collect();
-            self.selected.extend(range);
-        } else if m.control {
-            if !self.selected.remove(&ix) {
-                self.selected.insert(ix);
-            }
-            self.cursor = Some(ix);
-        } else {
-            self.selected = BTreeSet::from([ix]);
-            self.cursor = Some(ix);
-        }
-        self.notice = None;
-        cx.notify();
-    }
-
-    fn open_menu(&mut self, ix: usize, position: Point<Pixels>, cx: &mut Context<Self>) {
+    /// The menu of the item at `row`, or of the selection when it is in it.
+    fn open_menu(&mut self, row: usize, position: Point<Pixels>, cx: &mut Context<Self>) {
         if Self::busy(cx).is_some() {
             return;
         }
-        // Right-click on an unselected row selects only it (like the file list).
-        if !self.selected.contains(&ix) {
-            self.selected = BTreeSet::from([ix]);
-            self.cursor = Some(ix);
-        }
+        self.select_for_menu(row);
         self.menu = Some((position, crate::popup::Single::new()));
         self.menu_row = None;
         // Opened with the mouse: underlined once a key is pressed in it, or always when Windows
@@ -1139,22 +1099,18 @@ impl RecycleBin {
         if self.ask.is_some() {
             return;
         }
-        let Some(ix) = self
-            .cursor
-            .or_else(|| self.selected.first().copied())
-            .filter(|&ix| self.row_of(ix).is_some())
-        else {
+        let Some(row) = self.menu_target() else {
             return;
         };
         let at = self
             .cursor_at
             .get()
-            .filter(|_| self.cursor == Some(ix))
+            .filter(|_| self.cursor == Some(row))
             .map_or_else(
                 || point(px(48.), px(96.)),
                 |row| point(row.left() + px(24.), row.bottom()),
             );
-        self.open_menu(ix, at, cx);
+        self.open_menu(row, at, cx);
         // Opened from the keyboard: the access keys are underlined from the start.
         self.menu_cues = Cues::opened(true, self.menu_cues.shown());
     }
@@ -1162,7 +1118,7 @@ impl RecycleBin {
     /// The menu's rows, top to bottom (`menu_panel` draws them).
     fn menu_picks(&self) -> Vec<(MenuPick, SharedString)> {
         let mut picks = vec![(MenuPick::Restore, t!("recycle.restore").into_owned().into())];
-        if self.selected.len() == 1 {
+        if self.selection.len() == 1 {
             picks.push((
                 MenuPick::Origin,
                 t!("recycle.open_from").into_owned().into(),
@@ -1350,13 +1306,6 @@ impl RecycleBin {
         )
     }
 
-    fn chosen(&self) -> Vec<RecycledItem> {
-        self.selected
-            .iter()
-            .filter_map(|&ix| self.items.get(ix).cloned())
-            .collect()
-    }
-
     /// How many rows the list shows at once: what Page Up and Page Down move by.
     fn page_rows(&self) -> usize {
         let height = self.scroll.0.borrow().base_handle.bounds().size.height;
@@ -1371,7 +1320,7 @@ impl RecycleBin {
         }
         let last = rows - 1;
         let page = self.page_rows();
-        let next = match (self.cursor.and_then(|ix| self.row_of(ix)), step) {
+        let next = match (self.cursor, step) {
             (_, Step::Last) => last,
             // No cursor yet: the first item, as the file list starts.
             (_, Step::First) | (None, _) => 0,
@@ -1380,79 +1329,50 @@ impl RecycleBin {
             (Some(row), Step::PageDown) => (row + page).min(last),
             (Some(row), Step::PageUp) => row.saturating_sub(page),
         };
-        let Some(ix) = self.item_at(next) else {
-            return;
-        };
-        self.cursor = Some(ix);
-        self.selected = BTreeSet::from([ix]);
+        self.select_row(next);
         self.scroll.scroll_to_item(next, ScrollStrategy::Top);
         cx.notify();
     }
 
-    /// A left press on the list: a row took it (and handles it as a click), or it is empty space,
-    /// which clears the selection (unless Ctrl) and starts a rectangle.
+    /// A left press on the list: a row took it (`select.rs`), or it is empty space, which clears
+    /// the selection (unless Ctrl) and starts a rectangle.
     fn list_pressed(&mut self, event: &MouseDownEvent, cx: &mut Context<Self>) {
         if std::mem::take(&mut self.row_pressed) || self.ask.is_some() || self.menu.is_some() {
             return;
         }
-        if !event.modifiers.control {
-            self.selected.clear();
-            self.cursor = None;
+        let keep = event.modifiers.control;
+        if !keep {
+            self.unselect();
         }
-        self.start_marquee(event.position, self.selected.clone(), None);
+        self.start_marquee(event.position, self.marquee_base(keep), keep, None);
         self.notice = None;
         cx.notify();
     }
 
-    /// A rectangle may be drawn from a press at `position`, from the selection `base`.
+    /// A rectangle may be drawn from a press at `position`, from the selection `base`; `toggle`:
+    /// with Ctrl.
     fn start_marquee(
         &mut self,
         position: Point<Pixels>,
-        base: BTreeSet<usize>,
-        row: Option<usize>,
+        base: Vec<Arc<str>>,
+        toggle: bool,
+        row: Option<Arc<str>>,
     ) {
         let offset = self.scroll.0.borrow().base_handle.offset();
         self.marquee = Some(Marquee {
             start: position - offset,
             current: position,
             base,
+            toggle,
             dragging: false,
             row,
         });
     }
 
-    /// A left press on item `ix`'s row. On the blank space of a row that isn't selected it
-    /// may draw a rectangle, as in a folder (#917, #1362); let go there, it is a click.
-    fn row_press(
-        &mut self,
-        ix: usize,
-        event: &MouseDownEvent,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.row_pressed = true;
-        self.after_marquee = false;
-        if self.selected.contains(&ix)
-            || crate::press_guard::is_double_click(event.click_count)
-            || self.ask.is_some()
-            || self.menu.is_some()
-            || !self.press_on_blank(ix, event.position, window)
-        {
-            return;
-        }
-        let base = if event.modifiers.control {
-            self.selected.clone()
-        } else {
-            BTreeSet::new()
-        };
-        self.start_marquee(event.position, base, Some(ix));
-        cx.notify();
-    }
-
-    /// Whether a press at `position` on item `ix`'s row is on its blank space, rather than on its
-    /// icon or the text of one of its columns, by the rule of a folder's rows.
-    fn press_on_blank(&self, ix: usize, position: Point<Pixels>, window: &Window) -> bool {
-        let Some(item) = self.items.get(ix) else {
+    /// Whether a press at `position` on `row` is on its blank space, rather than on its icon or
+    /// the text of one of its columns, by the rule of a folder's rows.
+    fn press_on_blank(&self, row: usize, position: Point<Pixels>, window: &Window) -> bool {
+        let Some(item) = self.item_at(row).and_then(|ix| self.items.get(ix)) else {
             return false;
         };
         let list = self.list_bounds.get();
@@ -1533,7 +1453,8 @@ impl RecycleBin {
         cx.notify();
     }
 
-    /// The selection: what it was before the drag (with Ctrl) and the rows the rectangle reaches.
+    /// The selection: what it was before the drag (with Ctrl) and the rows the rectangle reaches
+    /// ([`Self::select_in_marquee`]).
     fn apply_marquee(&mut self) {
         let Some(marquee) = &self.marquee else {
             return;
@@ -1545,26 +1466,23 @@ impl RecycleBin {
         let b = marquee.current - origin - offset;
         let (top, bottom) = (a.y.min(b.y) - theme::s_4(), a.y.max(b.y) - theme::s_4());
         let height = theme::h_row();
-        let mut selected = marquee.base.clone();
-        let mut last = None;
+        let (base, toggle) = (marquee.base.clone(), marquee.toggle);
+        let mut hits = Vec::new();
         if bottom >= px(0.) {
             let first = (top / height).floor().max(0.) as usize;
             let end = ((bottom / height).floor() as usize).min(self.row_count().saturating_sub(1));
-            for ix in (first..=end).filter_map(|row| self.item_at(row)) {
-                selected.insert(ix);
-                last = Some(ix);
-            }
+            hits.extend(first..=end);
         }
-        self.selected = selected;
-        if last.is_some() {
-            self.cursor = last;
-        }
+        self.select_in_marquee(base, toggle, &hits);
     }
 
     fn marquee_released(&mut self, cx: &mut Context<Self>) {
         if let Some(marquee) = self.marquee.take() {
             // This runs before the click of the row it was drawn from.
             self.after_marquee = marquee.dragging && marquee.row.is_some();
+            if self.after_marquee {
+                self.on_release = None;
+            }
             cx.notify();
         }
     }
@@ -1627,7 +1545,8 @@ impl RecycleBin {
 
     /// Ctrl+A: every item shown.
     fn select_all(&mut self, cx: &mut Context<Self>) {
-        self.selected = self.shown_items().collect();
+        let keys = self.keys();
+        self.selection.select_all(&keys);
         cx.notify();
     }
 
@@ -1638,8 +1557,8 @@ impl RecycleBin {
             self.dismiss_ask(cx);
         } else if self.menu.take().is_some() || self.close_sort(cx) {
             cx.notify();
-        } else if !self.selected.is_empty() {
-            self.selected.clear();
+        } else if !self.selection.is_empty() {
+            self.selection.clear();
             cx.notify();
         } else if self.filter.is_active() {
             self.search.update(cx, SearchBox::clear);
@@ -1665,16 +1584,6 @@ impl RecycleBin {
     ) {
         self.menu = None;
         self.run(Job::Restore, items, Some(dest), cx);
-    }
-
-    /// What a drag that starts on item `ix` carries: the selection if the item is in it, else the
-    /// item alone, as in the file list.
-    pub(crate) fn drag_items(&self, ix: usize) -> Vec<RecycledItem> {
-        if self.selected.contains(&ix) {
-            self.chosen()
-        } else {
-            self.items.get(ix).cloned().into_iter().collect()
-        }
     }
 
     /// Tells the page which tab it is in, whose list hears the drops of what is dragged out of it.
@@ -1754,7 +1663,8 @@ impl RecycleBin {
     /// Asks about all of the bin's items, if the page offers that now (as its buttons do).
     fn ask_all(&mut self, job: Job, cx: &mut Context<Self>) {
         if self.whole_bin_offered(cx) {
-            self.ask(job, self.items.clone(), true, cx);
+            let all = self.items.iter().map(BinItem::whole).collect();
+            self.ask(job, all, true, cx);
         } else if self.only_asks {
             let empty = self.items.is_empty();
             let empty = empty.then(|| t!("recycle.empty").into_owned().into());
@@ -1929,8 +1839,7 @@ impl RecycleBin {
                 if let Some((refused, only)) = refused {
                     this.ask_admin(refused, only);
                 }
-                this.selected.clear();
-                this.cursor = None;
+                this.unselect();
                 if this.only_asks {
                     let said = match this.failure.take() {
                         Some(why) => Err(why),
@@ -2154,21 +2063,15 @@ impl RecycleBin {
     fn status(&self, cx: &App) -> SharedString {
         // While filtered: the items shown.
         let total: u64 = self.shown_items().map(|ix| self.items[ix].size).sum();
-        let chosen: u64 = self
-            .selected
-            .iter()
-            .filter_map(|&ix| self.items.get(ix))
-            .map(|item| item.size)
-            .sum();
         match (Self::busy(cx), &self.notice) {
             (Some(Job::Restore), _) => t!("recycle.restoring").into_owned().into(),
             (Some(Job::Purge), _) => t!("recycle.purging").into_owned().into(),
             (None, Some(notice)) => notice.clone(),
             (None, None) if self.items.is_empty() => SharedString::default(),
-            (None, None) if !self.selected.is_empty() => t!(
+            (None, None) if !self.selection.is_empty() => t!(
                 "recycle.selected",
-                count = format_count(self.selected.len()),
-                size = format_size(chosen)
+                count = format_count(self.selection.len()),
+                size = format_size(self.chosen_size())
             )
             .into_owned()
             .into(),
@@ -2307,7 +2210,7 @@ impl RecycleBin {
     ) -> gpui::Stateful<gpui::Div> {
         let status = self.status(cx);
         let idle = Self::busy(cx).is_none();
-        let some = idle && !self.selected.is_empty();
+        let some = idle && !self.selection.is_empty();
         let any = self.whole_bin_offered(cx);
         div()
             .id("recycle-commands")
@@ -2379,7 +2282,7 @@ impl RecycleBin {
                     d.toolbar_button(
                         "recycle-restore-all",
                         cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.ask(Job::Restore, this.items.clone(), true, cx);
+                            this.ask_all(Job::Restore, cx);
                         }),
                     )
                 }),
@@ -2396,7 +2299,7 @@ impl RecycleBin {
                     d.toolbar_button(
                         "recycle-empty",
                         cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.ask(Job::Purge, this.items.clone(), true, cx);
+                            this.ask_all(Job::Purge, cx);
                         }),
                     )
                 }),
@@ -2558,7 +2461,7 @@ impl RecycleBin {
     }
 
     /// When `item` was deleted, as dates are shown: in full, or short.
-    fn deleted_text(&self, item: &RecycledItem, full: bool) -> String {
+    fn deleted_text(&self, item: &BinItem, full: bool) -> String {
         item.deleted.map_or_else(String::new, |time| {
             if full {
                 self.shell.format_time(time)
@@ -2568,10 +2471,49 @@ impl RecycleBin {
         })
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one row's cells, events and marquee hooks in order"
-    )]
+    /// The presses and drag of the item `now`'s row or tile, at `row`: a press selects, a right
+    /// press opens the menu, and dragged to a folder the item is moved out of the bin there
+    /// (#739), unless the press was on a row's blank space and draws a rectangle
+    /// ([`Self::row_press`]). Told by `now`: the item can be at another row by the time of a
+    /// release.
+    fn item_events(
+        &self,
+        el: gpui::Stateful<gpui::Div>,
+        row: usize,
+        now: &Arc<str>,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        let page = cx.weak_entity();
+        let drawing = |m: &Marquee| m.row.as_ref() == Some(now);
+        let drags = !self.marquee.as_ref().is_some_and(drawing);
+        let drag = self.runner.clone().filter(|_| drags).map(|source| {
+            let item = Arc::clone(now);
+            DraggedFiles::from_recycled(source, RecycledDrag { page, item })
+        });
+        let [pressed, released, right] = [(); 3].map(|()| Arc::clone(now));
+        el.when_some(drag, |d, dragged| {
+            d.on_drag(dragged, |dragged, grab, _, cx| {
+                let preview = DragPreview::start(dragged, grab, cx);
+                cx.new(|_| preview)
+            })
+        })
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                this.row_press(&pressed, row, event, window, cx);
+            }),
+        )
+        .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
+            this.row_released(&released, row, event, cx);
+        }))
+        .on_mouse_down(
+            MouseButton::Right,
+            cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                this.row_right_press(&right, row, event.position, cx);
+            }),
+        )
+    }
+
     fn render_rows(
         &mut self,
         range: Range<usize>,
@@ -2589,27 +2531,14 @@ impl RecycleBin {
             cut_items.as_deref().map_or_else(Default::default, |items| {
                 items.iter().map(|item| item.now.as_str()).collect()
             });
-        let page = cx.weak_entity();
         let first = range.start;
         range
             .filter_map(|row| {
                 let ix = self.item_at(row)?;
                 let item = self.items.get(ix)?;
-                let selected = self.selected.contains(&ix);
-                let faded = cut.contains(item.now.as_str());
+                let selected = self.selection.contains(&item.now);
+                let faded = cut.contains(&*item.now);
                 let image = images.get(row - first).cloned().flatten();
-                // Dragged to a folder, the item is moved out of the bin there (#739), unless
-                // the press was on the row's blank space and draws a rectangle.
-                let drawing = self.marquee.as_ref().is_some_and(|m| m.row == Some(ix));
-                let drag = self.runner.clone().filter(|_| !drawing).map(|source| {
-                    DraggedFiles::from_recycled(
-                        source,
-                        RecycledDrag {
-                            page: page.clone(),
-                            ix,
-                        },
-                    )
-                });
                 let deleted = item.deleted.map_or_else(String::new, |time| {
                     if full_dates {
                         self.shell.format_time(time)
@@ -2625,9 +2554,11 @@ impl RecycleBin {
                 // The outer box fills the list width with side margins; the inner one is the row
                 // (columns aligned with the header).
                 let label = || item_a11y_label(item, &deleted, &size);
-                let row = div()
-                    .id(("recycle-row", ix))
-                    .a11y_item(row, selected, self.cursor == Some(ix), label)
+                let el = div()
+                    // The item's own, not the row's: a press goes on with the item when the
+                    // rows move under it.
+                    .id(SharedString::from(Arc::clone(&item.now)))
+                    .a11y_item(row, selected, self.cursor == Some(row), label)
                     .relative()
                     .w_full()
                     .h(theme::h_row())
@@ -2639,13 +2570,7 @@ impl RecycleBin {
                     .when(selected, |d| d.bg(theme::selection()))
                     .when(!selected, |d| d.hover(|s| s.bg(theme::wash())))
                     .when(faded, |d| d.opacity(0.5))
-                    .when_some(drag, |d, dragged| {
-                        d.on_drag(dragged, |dragged, grab, _, cx| {
-                            let preview = DragPreview::start(dragged, grab, cx);
-                            cx.new(|_| preview)
-                        })
-                    })
-                    .children(self.cursor_probe(ix))
+                    .children(self.cursor_probe(row))
                     .child(entry_visual(
                         &row_entry(item),
                         image,
@@ -2680,27 +2605,12 @@ impl RecycleBin {
                         crate::explorer::size_box(crate::prefs::size_width())
                             .debug_selector(move || format!("recycle-size-{ix}"))
                             .child(size),
-                    )
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, event: &MouseDownEvent, window, cx| {
-                            this.row_press(ix, event, window, cx);
-                        }),
-                    )
-                    .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
-                        this.click_row(ix, event, cx);
-                    }))
-                    .on_mouse_down(
-                        MouseButton::Right,
-                        cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                            this.open_menu(ix, event.position, cx);
-                        }),
                     );
                 Some(
                     div()
                         .w_full()
                         .px(theme::s_8())
-                        .child(row)
+                        .child(self.item_events(el, row, &item.now, cx))
                         .into_any_element(),
                 )
             })
@@ -2730,7 +2640,7 @@ impl RecycleBin {
             .clone()
             .map(|row| {
                 let item = self.items.get(self.item_at(row)?)?;
-                let path = PathBuf::from(&item.now);
+                let path = PathBuf::from(&*item.now);
                 // Only on a local disk: the first look at a drive is answered in the background,
                 // and the page is drawn again then.
                 let local = media.update(cx, |m, _| m.media_allowed(&path));
@@ -2753,8 +2663,8 @@ impl RecycleBin {
     }
 
     /// On the cursor's row: notes where it is drawn, for the menu the keyboard opens there.
-    fn cursor_probe(&self, ix: usize) -> Option<AnyElement> {
-        (self.cursor == Some(ix)).then(|| {
+    fn cursor_probe(&self, row: usize) -> Option<AnyElement> {
+        (self.cursor == Some(row)).then(|| {
             let cell = Rc::clone(&self.cursor_at);
             canvas(move |bounds, _, _| cell.set(Some(bounds)), |_, (), _, _| {})
                 .absolute()
@@ -2983,16 +2893,8 @@ impl FilterItems for RecycleBin {
         new_query: bool,
         cx: &mut Context<Self>,
     ) {
-        if let Some(rows) = &shown {
-            self.selected.retain(|ix| rows.binary_search(ix).is_ok());
-            if self
-                .cursor
-                .is_some_and(|ix| rows.binary_search(&ix).is_err())
-            {
-                self.cursor = None;
-            }
-        }
         self.shown = shown;
+        self.rows_changed();
         if new_query {
             self.scroll.scroll_to_item(0, ScrollStrategy::Top);
         }
@@ -3007,12 +2909,8 @@ impl FilterItems for RecycleBin {
 
     fn filter_to_list(&mut self, select_first: bool, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus, cx);
-        if select_first
-            && self.cursor.is_none()
-            && let Some(first) = self.item_at(0)
-        {
-            self.cursor = Some(first);
-            self.selected = BTreeSet::from([first]);
+        if select_first && self.cursor.is_none() && self.row_count() > 0 {
+            self.select_row(0);
             self.scroll.scroll_to_item(0, ScrollStrategy::Top);
         }
         cx.notify();
@@ -3022,7 +2920,7 @@ impl FilterItems for RecycleBin {
 /// Screen reader name of a row: name, original location, date deleted and size.
 /// The listing entry the media cache is asked about for a bin item: named as it was (its type
 /// decides the thumbnail), its time the deletion's, so a thumbnail never outlives the item.
-fn row_entry(item: &RecycledItem) -> Entry {
+fn row_entry(item: &BinItem) -> Entry {
     let kind = if item.is_dir {
         EntryKind::Dir
     } else {
@@ -3031,7 +2929,16 @@ fn row_entry(item: &RecycledItem) -> Entry {
     Entry::new(item.name.as_str(), kind, item.size, item.deleted, 0)
 }
 
-fn item_a11y_label(item: &RecycledItem, deleted: &str, size: &str) -> String {
+/// An item's size as its row tells it: none for a folder whose size isn't known.
+fn size_text(item: &BinItem) -> String {
+    if item.is_dir && item.size == 0 {
+        String::new()
+    } else {
+        format_size(item.size)
+    }
+}
+
+fn item_a11y_label(item: &BinItem, deleted: &str, size: &str) -> String {
     let from = item.from.display().to_string();
     crate::a11y::item_label(&item.name, &[from.as_str(), deleted, size])
 }
@@ -3141,7 +3048,7 @@ mod tests {
     fn batches_go_at_once_then_a_few_times_a_second() {
         let start = Instant::now();
         let at = |ms: u64| start + Duration::from_millis(ms);
-        let sent = |batch: Option<Vec<RecycledItem>>| batch.map(|b| b.len());
+        let sent = |batch: Option<Vec<BinItem>>| batch.map(|b| b.len());
         let every = BATCH_EVERY.as_millis() as u64;
         let mut batcher = Batcher::default();
         assert_eq!(
@@ -3171,22 +3078,23 @@ mod tests {
     #[test]
     fn a_listing_ends_even_when_its_thread_dies() {
         let (tx, rx) = flume::unbounded();
-        assert!(tx.send(Listed::Items(vec![item("a")])).is_ok());
-        assert!(tx.send(Listed::Items(vec![item("b")])).is_ok());
+        let held = |name: &str| BinItem::from(item(name));
+        assert!(tx.send(Listed::Items(vec![held("a")])).is_ok());
+        assert!(tx.send(Listed::Items(vec![held("b")])).is_ok());
         let (items, done) = gather(rx.recv(), &rx);
-        assert_eq!(items, [item("a"), item("b")]);
+        assert_eq!(items, [held("a"), held("b")]);
         assert_eq!(done, None, "more to come");
 
-        assert!(tx.send(Listed::Items(vec![item("c")])).is_ok());
+        assert!(tx.send(Listed::Items(vec![held("c")])).is_ok());
         assert!(tx.send(Listed::Done(Ok(0))).is_ok());
         let (items, done) = gather(rx.recv(), &rx);
-        assert_eq!(items, [item("c")]);
+        assert_eq!(items, [held("c")]);
         assert_eq!(done, Some(Ok(0)));
 
-        assert!(tx.send(Listed::Items(vec![item("d")])).is_ok());
+        assert!(tx.send(Listed::Items(vec![held("d")])).is_ok());
         drop(tx);
         let (items, done) = gather(rx.recv(), &rx);
-        assert_eq!(items, [item("d")]);
+        assert_eq!(items, [held("d")]);
         assert_eq!(done, Some(Err(String::new())), "died after sending");
         let (items, done) = gather(rx.recv(), &rx);
         assert!(items.is_empty());

@@ -74,6 +74,23 @@ Use these instead of writing another copy:
 - `arke_platform::spawn_thread(name, f)`: a named background thread whose spawn failure is logged.
 - `arke_platform::paths`: Tetra's folders under `%APPDATA%` and `%LOCALAPPDATA%` (the XDG config,
   state and cache folders elsewhere).
+## Lists of items
+
+A folder, search results and the Recycle Bin are lists of items, and a press, a
+key or a rectangle does the same in each. What does it is written once, and each list gives it its
+own items:
+
+- `arke_core::Selection`: what is selected, the cursor and where a range starts, told by a name
+  no other item of the list has. A folder's is the file name, a search hit's the path below the
+  folder searched, a bin item's where it is in the bin. Never a row: rows move.
+- `explorer/selection.rs`: `press_selection` and `release_selection`, what a press and its release
+  select.
+- `explorer/marquee.rs`: `marquee_selection`, what a rectangle selects.
+
+A page keeps what is its own: where its items come from, its buttons and dialogs. A new list uses
+these; a part that another file must draw for itself is listed with its reason in `LIST_PARTS`
+(`tests/source_checks.rs`).
+
 
 ## Components
 
