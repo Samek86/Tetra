@@ -690,6 +690,15 @@ impl PreviewPane {
         scale: f32,
         cx: &mut Context<Self>,
     ) {
+        // An Office document zooms inside its MiruOffice entity (Ctrl+wheel there); the
+        // capture layer lets the wheel through to it instead of calling this, and the
+        // document zoom would do nothing on screen.
+        if matches!(
+            self.preview.as_ref().map(|p| &p.body),
+            Some(PreviewBody::Office(_))
+        ) {
+            return;
+        }
         if matches!(
             self.preview.as_ref().map(|p| &p.body),
             Some(PreviewBody::Image { .. })
@@ -729,7 +738,14 @@ impl PreviewPane {
         window: &Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.props.look_open {
+        if !self.props.look_open
+            || matches!(
+                self.preview.as_ref().map(|p| &p.body),
+                Some(PreviewBody::Office(_))
+            )
+        {
+            // An Office document zooms inside its MiruOffice entity; these keys are its
+            // (or the list's), not Quick Look's document zoom.
             cx.propagate();
             return;
         }

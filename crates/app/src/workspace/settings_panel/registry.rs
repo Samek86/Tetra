@@ -1360,6 +1360,25 @@ pub(super) static ROWS: &[Row] = &[
     ])
     .holds(plain!(open_image, |s| open_files::label(&s.open_image))),
     Row::new(
+        (P::OpenFiles, G::OpenFilesList, 40),
+        "open-office",
+        "settings.open_files_office",
+        open_files::office,
+    )
+    .words(&[
+        "office",
+        "word",
+        "excel",
+        "powerpoint",
+        "docx",
+        "xlsx",
+        "pptx",
+        "viewer",
+        "double click",
+        "default app",
+    ])
+    .holds(plain!(open_office, |s| open_files::label(&s.open_office))),
+    Row::new(
         (P::Shortcuts, G::Keys, 10),
         "shortcuts",
         "settings.shortcuts",

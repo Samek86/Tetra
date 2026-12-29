@@ -15,6 +15,8 @@ accepted = [
   "ISC",
   "MIT",
   "MIT-0",
+  # MiruOffice (Office rendering, Samek86), AGPL-3.0 like Tetra itself
+  "AGPL-3.0-only",
   "MPL-2.0",
   "Unicode-3.0",
   "Unlicense",

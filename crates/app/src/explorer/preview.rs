@@ -22,10 +22,12 @@
 //!   stops at a limit).
 //! - Folders: list the contents (in column view the third column is the next level; clicking enters
 //!   and selects).
-//! - Office Open XML (`explorer/preview/office.rs`): Word text with basic structure, Excel sheets as a grid
-//!   (Quick Look switches sheets), PowerPoint's embedded thumbnail and every slide's text in the
-//!   pane, slide text cards in Quick Look (page keys turn slides). Parsed by Arke itself; no
-//!   Office or preview handlers.
+//! - Office documents (`explorer/preview/office_view.rs`): Word pages, Excel sheets and
+//!   PowerPoint slides rendered by MiruOffice, the old binary formats (.doc, .xls, .ppt)
+//!   included. A file MiruOffice refuses (encrypted, oversize) and the templates it doesn't
+//!   open (.dotx, .xltx) fall back to Arke's own preview (`explorer/preview/office.rs`): Word
+//!   text with basic structure, Excel sheets as a grid (Quick Look switches sheets),
+//!   PowerPoint's embedded thumbnail and slide text. No Office or preview handlers either way.
 //! - Anything else: large icon and details. The icon is the list's for it, as in File Explorer
 //!   (#1138): a program's own, or Windows' for a type Arke has no icon for, asked of the shared
 //!   media cache at the preview's size.
@@ -70,6 +72,7 @@ use office::{SlidesView, WorkbookView};
 mod folder_total;
 mod load;
 mod office;
+mod office_view;
 mod pane;
 mod pdf_pane;
 mod pdf_ui;
@@ -233,6 +236,9 @@ pub(crate) enum PreviewBody {
     Workbook(WorkbookView),
     /// PowerPoint slides (and the embedded thumbnail for the pane)
     Slides(SlidesView),
+    /// An Office document rendered by MiruOffice: one entity for the pane and Quick Look,
+    /// made once when its bytes land and only cloned into the tree on re-render.
+    Office(gpui::Entity<miruoffice_gpui::OfficeView>),
     /// Nothing to preview (shows a large icon and details)
     Nothing,
     /// Cloud placeholder: content isn't local and reading would trigger a download, so it's skipped
@@ -305,6 +311,12 @@ pub(crate) enum PreviewData {
     Slides {
         deck: arke_core::office::Presentation,
         thumb: Option<Arc<RenderImage>>,
+    },
+    /// An Office file's bytes, read in the background; the MiruOffice entity is made from
+    /// them on the UI thread (it parses on its own background executor).
+    Office {
+        bytes: Vec<u8>,
+        name: String,
     },
     Unreadable(String),
     Locked,
@@ -676,6 +688,13 @@ impl Explorer {
                     window.focus(&self.list_focus.clone(), cx);
                 }
                 crate::image_viewer::open(path.clone(), self.services.clone(), cx);
+            }
+            PreviewEvent::OpenOfficeViewer { path, close_look } => {
+                if *close_look {
+                    self.close_quick_look(cx);
+                    window.focus(&self.list_focus.clone(), cx);
+                }
+                crate::office_viewer::open(path.clone(), self.services.clone(), cx);
             }
             PreviewEvent::OpenDefaultApp { path, close_look } => {
                 if *close_look {

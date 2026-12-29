@@ -459,6 +459,7 @@ impl PreviewPane {
         let is_pdf = Self::is_pdf(preview);
         let is_markdown = Self::is_markdown(preview);
         let is_image = Self::is_image(preview);
+        let is_office = Self::is_office(preview);
         div()
             .h(theme::h_bar())
             .flex_none()
@@ -501,7 +502,8 @@ impl PreviewPane {
                         d.child(Self::markdown_open_pair("ql", cx))
                     })
                     .when(is_image, |d| d.child(Self::image_open_pair("ql", cx)))
-                    .when(!is_pdf && !is_markdown && !is_image, |d| {
+                    .when(is_office, |d| d.child(Self::office_open_pair("ql", cx)))
+                    .when(!is_pdf && !is_markdown && !is_image && !is_office, |d| {
                         d.child(open_button(
                             "ql-open",
                             false,
@@ -857,7 +859,12 @@ impl PreviewPane {
                     }
                     let scale = window.scale_factor();
                     let used = pinched.update(cx, |this, cx| {
-                        if !this.props.look_open {
+                        if !this.props.look_open
+                            || matches!(
+                                this.preview.as_ref().map(|p| &p.body),
+                                Some(PreviewBody::Office(_))
+                            )
+                        {
                             return false;
                         }
                         this.look_zoom_wheel(e.position, pinch_notches(e.delta), scale, cx);
@@ -880,6 +887,14 @@ impl PreviewPane {
                             return false;
                         }
                         if e.modifiers.control {
+                            // An Office document zooms inside its MiruOffice entity:
+                            // the wheel is the entity's, not Quick Look's.
+                            if matches!(
+                                this.preview.as_ref().map(|p| &p.body),
+                                Some(PreviewBody::Office(_))
+                            ) {
+                                return false;
+                            }
                             this.look_zoom_wheel(e.position, wheel_notches(delta.y, line), scale, cx);
                             return true;
                         }
@@ -1067,6 +1082,11 @@ impl PreviewPane {
             PreviewBody::Slides(view) => {
                 let slides = self.slides_look(view, cx);
                 return self.selectable(slides, true, cx);
+            }
+            // The same entity the pane shows: MiruOffice scrolls, zooms and turns slides
+            // inside it, so Quick Look's own zoom and page keys leave it alone.
+            PreviewBody::Office(view) => {
+                return div().size_full().child(view.clone()).into_any_element();
             }
             // Pictures, video frames, PDFs and slides wait on the stage with the same pulsing
             // frame as the side pane: bars would flash where the picture lands.
