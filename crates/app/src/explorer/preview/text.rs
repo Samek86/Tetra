@@ -880,6 +880,10 @@ pub(crate) struct TextLayout {
     measured: HashMap<usize, u32>,
     /// Rows of each run of [`LAYOUT_RUN`] lines: estimates, corrected by `measured`
     runs: Vec<u64>,
+    /// All of `runs` together
+    total: u64,
+    /// What `total` was for the last frame
+    planned: u64,
     /// First line on screen at the last frame
     anchor: usize,
     /// Rows to scroll by at the next frame, so the first line on screen stays where it is
@@ -958,6 +962,7 @@ impl TextLayout {
                 }
             })
             .collect();
+        self.total = self.runs.iter().sum();
         self.anchor = self.anchor.min(key.count.saturating_sub(1));
         if let Some(was) = was {
             self.shift += rows_between(was, self.y_of(self.anchor, len));
@@ -987,6 +992,7 @@ impl TextLayout {
     fn adjust(&mut self, ix: usize, delta: i64) {
         if let Some(run) = self.runs.get_mut(ix / LAYOUT_RUN) {
             *run = run.saturating_add_signed(delta);
+            self.total = self.total.saturating_add_signed(delta);
         }
         if ix < self.anchor {
             self.shift += delta;
@@ -994,17 +1000,19 @@ impl TextLayout {
     }
 
     /// Line `ix` was laid out `rows` rows tall; `est` is what the model had for it unmeasured.
-    fn record(&mut self, ix: usize, rows: u32, est: u32) {
+    /// Returns whether all lines together are shorter by now than the last [`Self::plan`] had
+    /// them.
+    fn record(&mut self, ix: usize, rows: u32, est: u32) -> bool {
         let old = self.measured.get(&ix).copied().unwrap_or(est);
-        if old == rows {
-            return;
+        if old != rows {
+            if rows == est {
+                self.measured.remove(&ix);
+            } else {
+                self.measured.insert(ix, rows);
+            }
+            self.adjust(ix, i64::from(rows) - i64::from(old));
         }
-        if rows == est {
-            self.measured.remove(&ix);
-        } else {
-            self.measured.insert(ix, rows);
-        }
-        self.adjust(ix, i64::from(rows) - i64::from(old));
+        self.total < self.planned
     }
 
     /// The lines to lay out for a view whose top is at row `row_at`, `view_rows` tall.
@@ -1015,7 +1023,8 @@ impl TextLayout {
         view_rows: u64,
         len: &dyn Fn(usize) -> usize,
     ) -> Plan {
-        let total: u64 = self.runs.iter().sum();
+        let total = self.total;
+        self.planned = total;
         // The line holding row `row_at`: whole runs first, then line by line.
         let mut y = 0;
         let mut anchor = 0;
@@ -1189,17 +1198,17 @@ fn long_line(
 }
 
 /// One line's row: its number, and its text (empty while its block is read), which can be
-/// selected on `select`'s surface. `model_rows` is what the model has for it, `est` its estimate;
-/// `seen` the rows of it on screen, for a long line.
+/// selected on `select`'s surface. `model_rows` is what the model has for it; `seen` the rows of
+/// it on screen, for a long line.
 fn line_row(
     ix: usize,
     line: Option<Line>,
     look: RowLook,
     layout: &Rc<RefCell<TextLayout>>,
-    (model_rows, est): (u32, u32),
+    model_rows: u32,
     seen: Range<usize>,
     select: &TextSelect,
-) -> AnyElement {
+) -> gpui::Div {
     #[cfg(test)]
     BUILT.with(|built| built.set(built.get() + 1));
     let pending = line.is_none();
@@ -1275,23 +1284,57 @@ fn line_row(
         .debug_selector(move || format!("preview-line-{ix}"))
         // A line still being read keeps the room it will take.
         .when(pending, |d| d.min_h(look.line_h * model_rows as f32))
-        .when(look.wrap && !pending, |d| {
-            d.child(rows_probe(Rc::clone(layout), ix, est, look.line_h))
-        })
-        .into_any_element()
 }
 
-/// Records how many rows the row it fills was laid out in.
+/// The first or the last line a frame laid out, which tells whether the screen is full.
+struct Edge {
+    scroll: ScrollHandle,
+    /// It is the first, and there are lines above it.
+    above: bool,
+    /// It is the last, and there are lines below it.
+    below: bool,
+    /// It is the last of all.
+    end: bool,
+}
+
+impl Edge {
+    /// Line `ix` of the `count` there are, laid out by `plan`; `None` for one in the middle.
+    fn of(ix: usize, plan: &Plan, count: usize, scroll: &ScrollHandle) -> Option<Self> {
+        let above = ix == plan.start && ix > 0;
+        let last = ix + 1 == plan.end;
+        (above || last).then(|| Self {
+            scroll: scroll.clone(),
+            above,
+            below: last && ix + 1 < count,
+            end: last && ix + 1 == count,
+        })
+    }
+
+    /// Whether the screen has room left that another frame fills: the line is at `at`, and all
+    /// lines together are `shorter` than its frame took them for.
+    fn leaves_room(&self, at: gpui::Bounds<Pixels>, shorter: bool) -> bool {
+        let screen = self.scroll.bounds();
+        (self.above && at.top() > screen.top())
+            || ((self.below || self.end && shorter) && at.bottom() < screen.bottom())
+    }
+}
+
+/// Records how many rows the row it fills was laid out in. When lines turn out so much shorter
+/// than estimated that the screen isn't full, another frame follows, which knows better.
 fn rows_probe(
     layout: Rc<RefCell<TextLayout>>,
     ix: usize,
     est: u32,
     line_h: Pixels,
+    edge: Option<Edge>,
 ) -> impl IntoElement {
     canvas(
-        move |bounds, _, _| {
+        move |bounds, window, _| {
             let rows = (bounds.size.height / line_h).round().max(1.) as u32;
-            layout.borrow_mut().record(ix, rows, est);
+            let shorter = layout.borrow_mut().record(ix, rows, est);
+            if edge.is_some_and(|edge| edge.leaves_room(bounds, shorter)) {
+                window.request_animation_frame();
+            }
         },
         |_, (), _, _| {},
     )
@@ -1373,7 +1416,15 @@ pub(super) fn code_view(
                 let at = ix - plan.start;
                 let within = |row: u64| row.saturating_sub(tops[at]) as usize;
                 let seen = within(plan.seen.start)..within(plan.seen.end);
-                line_row(ix, doc.line(ix), look, &layout, sizes[at], seen, select)
+                let line = doc.line(ix);
+                let read = line.is_some();
+                let (rows, est) = sizes[at];
+                line_row(ix, line, look, &layout, rows, seen, select)
+                    .when(wrap && read, |d| {
+                        let edge = Edge::of(ix, &plan, count, scroll);
+                        d.child(rows_probe(Rc::clone(&layout), ix, est, line_h, edge))
+                    })
+                    .into_any_element()
             })
             .collect()
     };
@@ -1609,5 +1660,28 @@ mod tests {
         assert_eq!(layout.shift, 40, "line 40 now starts at row 80");
         let plan = layout.plan(100, 10_000, 10, &len);
         assert_eq!((plan.anchor, plan.end), (99, 100));
+    }
+
+    /// Recording says when the lines are shorter than the frame took them for, until the next
+    /// frame, which has it right.
+    #[test]
+    fn heights_shorter_than_the_frame_had_are_told() {
+        let len = |_: usize| 50;
+        let mut layout = TextLayout::default();
+        let key = LayoutKey {
+            line_h: px(10.),
+            text_w: px(100.),
+            wrap: true,
+            count: 1000,
+        };
+        layout.prepare(key, 20, &len);
+        assert_eq!(layout.plan(1000, 0, 30, &len).total, 3000);
+        assert!(!layout.record(0, 3, 3));
+        assert!(!layout.record(1, 5, 3), "taller");
+        assert!(!layout.record(2, 1, 3), "as tall as before again");
+        assert!(layout.record(3, 1, 3));
+        assert!(layout.record(4, 3, 3), "still");
+        assert_eq!(layout.plan(1000, 0, 30, &len).total, 2998);
+        assert!(!layout.record(3, 1, 3));
     }
 }
