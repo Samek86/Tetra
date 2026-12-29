@@ -14,7 +14,6 @@ use gpui::{
     SharedString, Stateful, Subscription, WeakEntity, Window, actions, anchored, deferred, div,
     point, prelude::*, px, svg,
 };
-use rust_i18n::t;
 
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;

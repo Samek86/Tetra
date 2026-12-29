@@ -23,7 +23,6 @@ use gpui::{
     AnyElement, ClickEvent, Context, MouseButton, MouseDownEvent, ScrollStrategy, SharedString,
     Window, div, prelude::*, px, svg,
 };
-use rust_i18n::t;
 
 use super::{Explorer, Step};
 use crate::a11y::A11yExt as _;

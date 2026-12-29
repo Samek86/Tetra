@@ -5,7 +5,6 @@
 use std::borrow::Cow;
 
 use gpui::{AnyElement, ClickEvent, Context, Entity, Focusable as _, Window, div, prelude::*};
-use rust_i18n::t;
 
 use super::rows::{card, icon_col, readable, set, sub_row_with, switch, text_button};
 use super::{Page, SettingsEvent, SettingsPanel};

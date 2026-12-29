@@ -6,7 +6,6 @@
 //! (extension only); only `.exe`, `.lnk` and `.ico`, whose icon is their content, ask the system
 //! about the file, and types the theme doesn't know ask it about the type ([`wants_type_icon`]).
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::time::SystemTime;
@@ -16,6 +15,7 @@ use parking_lot::Mutex;
 use crate::entry::{Entry, EntryKind};
 use crate::file_look::Look;
 use crate::fs::Fs;
+use crate::recent::Recent;
 
 /// Coarse file category for icons, thumbnails and the type column.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -360,9 +360,8 @@ pub fn kind_of_content(head: &[u8]) -> FileKind {
 type SeenKey = (PathBuf, Option<SystemTime>, u64);
 /// Files whose kind their content told ([`sniffed_kind`]): `.ts` files and files without an
 /// extension.
-static SEEN: LazyLock<Mutex<HashMap<SeenKey, FileKind>>> = LazyLock::new(Mutex::default);
-/// Forgotten past this many.
-const SEEN_MAX: usize = 4096;
+static SEEN: LazyLock<Mutex<Recent<SeenKey, FileKind>>> =
+    LazyLock::new(|| Mutex::new(Recent::new(2048)));
 
 fn seen_key(path: &Path, entry: &Entry) -> SeenKey {
     (path.to_path_buf(), entry.modified, entry.size)
@@ -394,11 +393,7 @@ pub fn sniffed_kind(fs: &dyn Fs, path: &Path, entry: &Entry) -> FileKind {
         } else {
             file_kind(entry)
         };
-        let mut seen = SEEN.lock();
-        if seen.len() >= SEEN_MAX {
-            seen.clear();
-        }
-        seen.insert(key, kind);
+        SEEN.lock().insert(key, kind);
         kind
     })
 }

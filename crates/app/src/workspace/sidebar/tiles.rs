@@ -9,7 +9,6 @@ use gpui::{
     AnyElement, Bounds, ClickEvent, Context, DragMoveEvent, ExternalPaths, MouseButton,
     MouseDownEvent, Pixels, SharedString, Window, div, prelude::*, px, svg,
 };
-use rust_i18n::t;
 
 use super::pin_drag::start_pin_drag;
 use super::{DraggedPin, FileDropTarget as _, Sidebar, TileLook, here_layer, here_look};

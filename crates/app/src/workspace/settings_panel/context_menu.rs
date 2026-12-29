@@ -6,8 +6,6 @@ use std::borrow::Cow;
 
 use gpui::{AnyElement, Context, Entity, Window, div, prelude::*};
 
-use rust_i18n::t;
-
 use super::rows::{card, choice, switch};
 use super::{Page, SettingsPanel};
 use crate::assets::Icon;

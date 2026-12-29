@@ -5,7 +5,6 @@
 //! The list updates through the directory watcher, and selection is tracked by name, so new
 //! items get selected as they appear.
 
-use rust_i18n::t;
 use std::collections::HashSet;
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
@@ -102,8 +101,8 @@ pub(crate) fn bind_keys(cx: &mut App) {
 /// Where Ctrl+Z and Ctrl+Y undo and redo file operations.
 pub(crate) const UNDO_CONTEXTS: &[&str] = &["Explorer", "Sidebar", "HomePage", "RecycleBin"];
 
-/// Undo history for file operations, global across windows and tabs like Explorer. Holds up to
-/// `UNDO_MAX`.
+/// Undo history for file operations, global across windows and tabs like Explorer. Holds all of
+/// them until Tetra is closed.
 #[derive(Default)]
 pub(crate) struct UndoHistory {
     entries: Vec<UndoEntry>,
@@ -151,8 +150,6 @@ impl UndoEntry {
         }
     }
 }
-
-const UNDO_MAX: usize = 30;
 
 impl Global for UndoHistory {}
 
@@ -230,14 +227,10 @@ impl UndoHistory {
         let id = history.next_id;
         entry.id = id;
         history.entries.push(entry);
-        if history.entries.len() > UNDO_MAX {
-            history.entries.remove(0);
-        }
         id
     }
 
-    /// Whether this operation can still be undone (not running, not undone yet, not dropped as
-    /// too old).
+    /// Whether this operation can still be undone (not running, not undone yet).
     pub(crate) fn has(cx: &App, id: u64) -> bool {
         cx.try_global::<Self>().is_some_and(|h| {
             h.entries
@@ -353,9 +346,6 @@ impl RedoStack {
             into_new,
             merged,
         });
-        if stack.entries.len() > UNDO_MAX {
-            stack.entries.remove(0);
-        }
         id
     }
 

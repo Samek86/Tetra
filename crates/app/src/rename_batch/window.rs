@@ -9,7 +9,6 @@ use gpui::{
     App, Context, Entity, FocusHandle, Focusable, HighlightStyle, IntoElement, KeyDownEvent,
     Render, StyledText, Subscription, Window, WindowControlArea, div, prelude::*,
 };
-use rust_i18n::t;
 
 use super::model::{self, CaseMode, Issue, NumberWhere, Plan, Row, Source};
 use super::{ApplyRename, CONTEXT, CloseRename};

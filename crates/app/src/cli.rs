@@ -209,7 +209,6 @@ impl Args {
 
 /// The text input's edit menu in the words of Arke's own menus (`menu.*`).
 pub(crate) fn edit_label(command: text_input::EditCommand) -> gpui::SharedString {
-    use rust_i18n::t;
     use text_input::EditCommand;
     match command {
         EditCommand::Undo => t!("menu.undo"),
@@ -225,7 +224,7 @@ pub(crate) fn edit_label(command: text_input::EditCommand) -> gpui::SharedString
 
 /// The Delete key's name on the user's keyboard, for the text fields' menu.
 pub(crate) fn delete_key_label() -> gpui::SharedString {
-    rust_i18n::t!("menu.delete_key").into_owned().into()
+    t!("menu.delete_key").into_owned().into()
 }
 
 #[cfg(test)]

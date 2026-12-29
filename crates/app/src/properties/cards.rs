@@ -7,7 +7,6 @@ use arke_core::format::{format_percent, format_size};
 use gpui::{
     AnyElement, App, ClickEvent, Context, SharedString, Window, div, prelude::*, px, relative, svg,
 };
-use rust_i18n::t;
 
 use super::{Counting, Drive, EST_GAP, EST_HEADING, HashState, Properties, Tri};
 use crate::a11y::A11yExt as _;

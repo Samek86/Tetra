@@ -7,7 +7,6 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use gpui::{Context, Pixels, Point, Window};
-use rust_i18n::t;
 
 use super::parts::sync_pins;
 use super::{

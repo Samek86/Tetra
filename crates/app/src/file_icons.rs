@@ -6,25 +6,29 @@
 //! a fraction of a millisecond and a screen of files needs only a few, so it is done when first
 //! shown, as GPUI does for every other icon.
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use arke_core::file_look::Look;
+use arke_core::recent::Recent;
 use gpui::{AnyElement, App, Global, Pixels, RenderImage, SvgSize, Window, img, prelude::*, size};
 
 use crate::theme;
 
 /// Icons drawn up to this size (at 100% interface scale) take the small form.
 const SMALL_UP_TO: f32 = 24.;
-/// Drawn icons kept; past it (sizing the icons view with the slider makes many) they are drawn
-/// again as needed.
-const KEPT: usize = 256;
+/// Drawn icons kept: the last used, as sizing the icons view with the slider makes many.
+const KEPT: usize = 128;
 
 /// A look, small or large, and the side in pixels it was drawn at.
 type Key = (Look, bool, i32);
 
-#[derive(Default)]
-struct Drawn(HashMap<Key, Arc<RenderImage>>);
+struct Drawn(Recent<Key, Arc<RenderImage>>);
+
+impl Default for Drawn {
+    fn default() -> Self {
+        Self(Recent::new(KEPT))
+    }
+}
 
 impl Global for Drawn {}
 
@@ -53,15 +57,9 @@ fn drawn(key: Key, window: &mut Window, cx: &mut App) -> Option<Arc<RenderImage>
         .inspect_err(|err| log::warn!("file icon {look:?}: {err}"))
         .ok()?;
     let kept = &mut cx.default_global::<Drawn>().0;
-    let old = if kept.len() >= KEPT {
-        std::mem::take(kept)
-    } else {
-        HashMap::new()
-    };
-    kept.insert(key, Arc::clone(&image));
-    for (_, image) in old {
-        // Also out of GPU memory; what is on screen is drawn again.
-        cx.drop_image(image, Some(window));
+    for old in kept.exchange(key, Arc::clone(&image)) {
+        // Also out of GPU memory.
+        cx.drop_image(old, Some(window));
     }
     Some(image)
 }

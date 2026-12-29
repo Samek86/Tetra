@@ -18,7 +18,6 @@ use gpui::{
     AnyElement, Bounds, ClickEvent, Context, Entity, MouseDownEvent, MouseMoveEvent, ObjectFit,
     Pixels, Point, SharedString, Window, div, img, prelude::*, px,
 };
-use rust_i18n::t;
 
 use super::super::details::DateTexts;
 use super::super::markdown_view::MdState;

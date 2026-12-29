@@ -166,7 +166,6 @@ impl Col {
 
     /// Header label.
     pub(crate) fn label(self) -> std::borrow::Cow<'static, str> {
-        use rust_i18n::t;
         match self {
             Self::Name => t!("col.name"),
             Self::Modified => t!("col.modified"),
@@ -411,9 +410,9 @@ impl FolderColumns {
 /// ([`arke_core::Entry::attributes_shown`]).
 pub(crate) fn attributes_title() -> std::borrow::Cow<'static, str> {
     if cfg!(unix) {
-        rust_i18n::t!("col.permissions")
+        t!("col.permissions")
     } else {
-        rust_i18n::t!("col.attributes")
+        t!("col.attributes")
     }
 }
 
@@ -749,9 +748,9 @@ pub(crate) fn dates_label(full: bool) -> std::borrow::Cow<'static, str> {
     use crate::shell::Shell as _;
     let (shell, now) = (crate::platform::SystemShell, std::time::SystemTime::now());
     if full {
-        rust_i18n::t!("settings.dates_full", example = shell.format_time(now))
+        t!("settings.dates_full", example = shell.format_time(now))
     } else {
-        rust_i18n::t!(
+        t!(
             "settings.dates_short",
             example = shell.format_time_short(now)
         )

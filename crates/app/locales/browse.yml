@@ -1511,6 +1511,30 @@ info.unreadable_other:
   fr: '%{count} dossiers n''ont pas pu être lus'
   ko: 폴더 %{count}개를 읽을 수 없습니다
   th: อ่านโฟลเดอร์ไม่ได้ %{count} โฟลเดอร์
+info.unsearched_one:
+  en: "1 file wasn't searched"
+  zh-TW: "有 %{count} 個檔案沒搜尋"
+  zh-CN: "有 %{count} 个文件未搜索"
+  de: 1 Datei wurde nicht durchsucht
+  es: No se buscó en 1 archivo
+  pt-BR: 1 arquivo não foi pesquisado
+  ja: 1 個のファイルは検索できませんでした
+  ru: "Поиск не выполнен в 1 файле"
+  fr: "1 fichier n'a pas été fouillé"
+  ko: "파일 1개는 검색하지 못했습니다"
+  th: "ไม่ได้ค้นหา 1 ไฟล์"
+info.unsearched_other:
+  en: "%{count} files weren't searched"
+  zh-TW: "有 %{count} 個檔案沒搜尋"
+  zh-CN: "有 %{count} 个文件未搜索"
+  de: "%{count} Dateien wurden nicht durchsucht"
+  es: No se buscó en %{count} archivos
+  pt-BR: "%{count} arquivos não foram pesquisados"
+  ja: "%{count} 個のファイルは検索できませんでした"
+  ru: "Поиск не выполнен в файлах: %{count}"
+  fr: "%{count} fichiers n'ont pas été fouillés"
+  ko: "파일 %{count}개는 검색하지 못했습니다"
+  th: "ไม่ได้ค้นหา %{count} ไฟล์"
 info.filtered:
   en: '%{shown} of %{total} items match'
   zh-TW: 符合 %{shown} 個，共 %{total} 個項目
@@ -2815,18 +2839,6 @@ preview.other_types:
   fr: 'Autres types : %{count}'
   ko: '기타 종류: %{count}'
   th: 'ชนิดอื่น: %{count}'
-preview.too_many:
-  en: Too many to summarize
-  zh-TW: 項目太多，只顯示數量
-  zh-CN: 项目太多，只显示数量
-  de: Zu viele für eine Zusammenfassung
-  es: Demasiados para resumir
-  pt-BR: Itens demais para resumir
-  ja: 多すぎて集計できません
-  ru: Слишком много для сводки
-  fr: Trop d'éléments pour un résumé
-  ko: 너무 많아 요약할 수 없습니다
-  th: มีมากเกินกว่าจะสรุปได้
 preview.more_items:
   en: '%{count} more'
   zh-TW: 還有 %{count} 項

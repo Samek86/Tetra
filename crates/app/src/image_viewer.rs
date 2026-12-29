@@ -26,7 +26,6 @@ use gpui::{
     RenderImage, ScrollHandle, SharedString, TitlebarOptions, Window, WindowBounds,
     WindowControlArea, WindowOptions, actions, canvas, div, img, point, prelude::*, px, size, svg,
 };
-use rust_i18n::t;
 
 use crate::assets::Icon;
 use crate::components::{Button, ButtonSize, ButtonVariant, IconButton, IconButtonSize};

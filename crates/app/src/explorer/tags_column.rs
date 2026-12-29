@@ -6,7 +6,6 @@
 use gpui::{
     AnyElement, IntoElement, ParentElement, Pixels, SharedString, Styled, div, prelude::*, px,
 };
-use rust_i18n::t;
 
 use crate::tags::Chip;
 use crate::theme;

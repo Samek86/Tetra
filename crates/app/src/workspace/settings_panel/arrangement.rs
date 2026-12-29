@@ -2,7 +2,6 @@
 //! arranged from here.
 
 use gpui::{AnyElement, ClickEvent, Context, prelude::*};
-use rust_i18n::t;
 
 use super::rows::sub_row_with;
 use super::{Page, SettingsEvent, SettingsPanel};

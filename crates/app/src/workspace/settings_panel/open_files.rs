@@ -7,7 +7,6 @@
 use std::borrow::Cow;
 
 use gpui::{AnyElement, ClickEvent, Context};
-use rust_i18n::t;
 
 use super::rows::{card, choice_with, set, text_button, two_controls};
 use super::{Browse, Page, SettingsEvent, SettingsPanel};

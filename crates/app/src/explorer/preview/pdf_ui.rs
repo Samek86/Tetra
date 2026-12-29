@@ -21,7 +21,6 @@ use gpui::{
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Size, Window, canvas, div, img,
     point, prelude::*, px, svg,
 };
-use rust_i18n::t;
 
 use super::super::{AppEvent, ghost_button, spawn_thread};
 use super::pane::PreviewEvent;

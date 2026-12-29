@@ -19,7 +19,6 @@ use gpui::{
     AnyElement, App, ClickEvent, Context, DragMoveEvent, Entity, FocusHandle, KeyBinding, Pixels,
     SharedString, Window, actions, canvas, div, prelude::*, px, svg,
 };
-use rust_i18n::t;
 
 use super::settings_panel::{Browse, SettingsEvent, SettingsPanel};
 use crate::a11y::A11yExt as _;

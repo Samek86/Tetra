@@ -2,7 +2,6 @@
 //! search, folder sizes...) handled on the UI thread, and arriving at a folder once its listing
 //! is in.
 
-use rust_i18n::t;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -195,9 +194,12 @@ impl Explorer {
                 None => self.navigate(path, NavKind::New, cx),
             },
             AppEvent::Io(event) => self.handle_io(event, cx),
-            AppEvent::CloudScan { dir, version, scan } => {
-                self.handle_cloud_scan(dir, version, scan, cx);
-            }
+            AppEvent::CloudScan {
+                dir,
+                version,
+                rows,
+                scan,
+            } => self.handle_cloud_scan(dir, version, rows, scan, cx),
             AppEvent::CloudFolderHint(dir) => self.cloud_folder_hint(&dir),
             AppEvent::VcsScan {
                 dir,

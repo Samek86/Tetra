@@ -23,7 +23,6 @@
 //!   system's title bar, through the drag areas); right click opens the window menu.
 
 use gpui::{AnyElement, App, ClickEvent, Context, Window, div, prelude::*};
-use rust_i18n::t;
 
 use super::settings_panel::SettingsPanel;
 use super::sidebar::SidebarAction;

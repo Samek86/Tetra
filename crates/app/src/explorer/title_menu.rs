@@ -19,7 +19,6 @@ use gpui::{
     AnyElement, App, ClickEvent, Context, FocusHandle, KeyDownEvent, MouseButton, MouseDownEvent,
     Pixels, SharedString, Window, anchored, canvas, deferred, div, prelude::*, px,
 };
-use rust_i18n::t;
 
 use super::layout::SearchBox;
 use super::ops::{DeletePermanently, NewFile, RedoFileOp, UndoFileOp};

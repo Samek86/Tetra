@@ -6,7 +6,6 @@ use gpui::{
     AnyElement, App, ClickEvent, Context, FocusHandle, KeyBinding, MouseDownEvent, Window, actions,
     prelude::*,
 };
-use rust_i18n::t;
 
 use super::rows::card;
 use super::{Page, SettingsPanel};

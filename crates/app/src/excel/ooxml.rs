@@ -11,8 +11,6 @@ use std::io::{Read, Write};
 
 use std::path::Path;
 
-use rust_i18n::t;
-
 /// What the tidy should change. Each flag is one checkbox.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct TidyOptions {

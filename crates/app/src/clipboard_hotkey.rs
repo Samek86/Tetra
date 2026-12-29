@@ -20,7 +20,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{App, Entity, Global};
-use rust_i18n::t;
 
 use crate::clippath::{self, ClipPlan, Probe};
 use crate::explorer::Services;

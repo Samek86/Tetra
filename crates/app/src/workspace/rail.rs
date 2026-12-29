@@ -16,7 +16,6 @@ use gpui::{
     AnyElement, App, ClickEvent, Context, DispatchPhase, ElementId, MouseButton, MouseDownEvent,
     MouseExitEvent, MouseMoveEvent, Window, canvas, deferred, div, prelude::*, px, svg,
 };
-use rust_i18n::t;
 
 use super::sidebar::{Sidebar, SidebarAction, display_name, place_icon};
 use super::{ToggleSidebar, TooltipBelowExt as _, Workspace};

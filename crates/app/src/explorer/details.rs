@@ -13,7 +13,6 @@
 //! - Link target is read in the background (`Fs::read_link`, never on the UI thread) and cached
 //!   per listing.
 
-use rust_i18n::t;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -21,6 +20,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use arke_core::recent::Recent;
 use arke_core::{Entry, Gen, SearchColumn};
 use gpui::{
     AnyElement, ClickEvent, Context, IntoElement, MouseButton, MouseDownEvent, Pixels,
@@ -1047,20 +1047,26 @@ fn drop_side(moved: Col, target: Col, order: &[Col]) -> Option<bool> {
 /// Date texts as the date columns show them, kept for the minute they were made in. Drawing a
 /// frame used to format every date on screen again: a few Win32 time conversions per cell (one
 /// of them for the current time) and a translation.
-#[derive(Default)]
 pub(super) struct DateTexts {
     /// The minute (UTC, since 1970) and the language the texts were made in. A short form
     /// ("Today 07:49") changes when the local day does, and local midnight always falls on a
     /// minute boundary (time zone offsets are whole minutes), so it can't change within one.
     made: Option<(u64, String)>,
     /// By time, and whether it is the full form.
-    texts: HashMap<(SystemTime, bool), SharedString>,
+    texts: Recent<(SystemTime, bool), SharedString>,
+}
+
+impl Default for DateTexts {
+    /// Keeps many screens of texts: scrolling through a big folder goes past more in a minute.
+    fn default() -> Self {
+        Self {
+            made: None,
+            texts: Recent::new(2048),
+        }
+    }
 }
 
 impl DateTexts {
-    /// Most texts kept: scrolling through a big folder within a minute starts over past this.
-    const MAX: usize = 4096;
-
     pub(super) fn text(
         &mut self,
         time: SystemTime,
@@ -1082,9 +1088,6 @@ impl DateTexts {
         }
         if let Some(text) = self.texts.get(&(time, full)) {
             return text.clone();
-        }
-        if self.texts.len() >= Self::MAX {
-            self.texts.clear();
         }
         let text = SharedString::from(if full {
             shell.format_time(time)

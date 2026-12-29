@@ -11,9 +11,6 @@ use super::{CloseTab, NewTab, NewWindow, NextTab, PrevTab, ReopenClosedTab, Tab,
 use crate::explorer::Explorer;
 use crate::settings::SettingsStore;
 
-/// Closed tabs remembered for Ctrl+Shift+T.
-const CLOSED_TABS_MAX: usize = 20;
-
 /// What a pane takes with it when its tab comes back, reopened or in another window.
 pub(super) struct KeptPane {
     pub(super) path: PathBuf,
@@ -392,7 +389,7 @@ impl Workspace {
     /// Records a tab about to close, for Ctrl+Shift+T.
     pub(super) fn remember_closed(&mut self, ix: usize, cx: &App) {
         if let Some(closed) = self.closed_tab(ix, cx) {
-            self.push_closed(closed);
+            self.closed.push(closed);
         }
     }
 
@@ -428,14 +425,6 @@ impl Workspace {
             at: ix,
             shown: ix == self.active,
         })
-    }
-
-    /// Adds a closed tab as the newest, letting the oldest go past [`CLOSED_TABS_MAX`].
-    fn push_closed(&mut self, closed: ClosedTab) {
-        if self.closed.len() >= CLOSED_TABS_MAX {
-            self.closed.remove(0);
-        }
-        self.closed.push(closed);
     }
 
     /// Ctrl+Shift+T: reopens the most recently closed tab.
@@ -939,7 +928,7 @@ impl Workspace {
         };
         if let Some(kept) = KeptPane::of(tab.panes[side].view.read(cx)) {
             // Reopens next to the tab, on the side it was on.
-            self.push_closed(ClosedTab {
+            self.closed.push(ClosedTab {
                 panes: vec![kept],
                 at: tab_ix + side,
                 active_pane: 0,

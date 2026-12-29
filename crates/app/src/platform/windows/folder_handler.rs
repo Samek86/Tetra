@@ -9,7 +9,6 @@ use std::sync::Arc;
 
 use arke_core::folder_handler::{self, BackupStore, FileBackup, Registry};
 use gpui::{App, BorrowAppContext as _, Entity, Global};
-use rust_i18n::t;
 
 use super::machine_class;
 use crate::settings::SettingsStore;

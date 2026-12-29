@@ -6,7 +6,6 @@
 //! Directory I/O goes through `DirService`, search through `SearchService`, and Shell calls run
 //! on background threads. Results come back over flume channels and are handled in `handle_event`.
 
-use rust_i18n::t;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -429,9 +428,9 @@ pub(crate) fn bind_keys(cx: &mut App) {
     menu::bind_keys(cx);
 }
 
-/// Up to this many items, filter inline on the UI thread (microseconds) to avoid an extra frame of
-/// flicker. Pages that filter their own items do the same (`page_filter.rs`).
-pub(crate) const INLINE_FILTER_MAX: usize = 3_000;
+/// Items that fit are filtered on the UI thread, which avoids an extra frame of flicker. Pages that
+/// filter their own items do the same (`page_filter.rs`).
+pub(crate) static FILTER_PACE: arke_core::pace::Pace = arke_core::pace::Pace::new(3_000);
 
 /// Button on the error banner.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -722,6 +721,7 @@ pub(crate) enum AppEvent {
     CloudScan {
         dir: PathBuf,
         version: u64,
+        rows: cloud::ScannedRows,
         scan: crate::shell::CloudScan,
     },
     /// The shell hints that the items of this folder changed (`explorer/cloud.rs`).

@@ -19,7 +19,6 @@ use gpui::{
     AnyElement, ClickEvent, Context, ElementId, MouseButton, MouseDownEvent, Window, anchored,
     deferred, div, point, prelude::*, px, svg,
 };
-use rust_i18n::t;
 
 use super::Explorer;
 use super::toolbar::{Choice, Mark};

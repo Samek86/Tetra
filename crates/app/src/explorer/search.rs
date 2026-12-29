@@ -302,6 +302,7 @@ impl Explorer {
             truncated: false,
             contents: false,
             read: 0,
+            unread: 0,
             similar: 0,
         });
         self.search.cursor = None;

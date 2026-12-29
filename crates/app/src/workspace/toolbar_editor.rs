@@ -7,7 +7,6 @@ use gpui::{
     AnyElement, ClickEvent, Context, FocusHandle, Keystroke, MouseButton, MouseDownEvent,
     ScrollHandle, Window, div, prelude::*,
 };
-use rust_i18n::t;
 
 use super::Workspace;
 use super::toolbar_edit::{self, EditOutcome, TitleCursor, TitleDrag};

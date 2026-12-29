@@ -8,7 +8,6 @@ use gpui::{
     App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyBinding,
     Subscription, Window, actions, div, prelude::*, px,
 };
-use rust_i18n::t;
 
 use crate::bookmarks::{self, Bookmark};
 use crate::net_dialog::{field, label};

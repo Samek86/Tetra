@@ -5,7 +5,6 @@
 use std::borrow::Cow;
 
 use gpui::{AnyElement, Context, div, prelude::*};
-use rust_i18n::t;
 
 use super::rows::{card, choice, expander, readable};
 use super::{Page, SettingsPanel, backup};

@@ -14,7 +14,6 @@ use gpui::{
     AnyElement, App, ClickEvent, Context, Div, ElementId, MouseButton, MouseDownEvent, Pixels,
     ScrollHandle, Stateful, Window, anchored, deferred, div, point, prelude::*, px, svg,
 };
-use rust_i18n::t;
 
 use super::Explorer;
 use super::toolbar::{Mark, ToolbarStop as _, step_through};

@@ -10,7 +10,6 @@ use gpui::{
     App, Context, FocusHandle, Focusable, IntoElement, KeyBinding, Render, TitlebarOptions, Window,
     WindowBounds, WindowControlArea, WindowOptions, actions, div, prelude::*, size, svg,
 };
-use rust_i18n::t;
 
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;

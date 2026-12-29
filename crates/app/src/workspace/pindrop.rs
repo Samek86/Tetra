@@ -22,7 +22,6 @@ use gpui::{
     AnyElement, App, Context, DragMoveEvent, ExternalPaths, Global, IntoElement, Pixels, Point,
     SharedString, Styled, Window, div, prelude::*, px,
 };
-use rust_i18n::t;
 
 use super::{DraggedTab, Workspace};
 use crate::explorer::drop_policy::{Highlight, Insert, Op, Source, Target, Zone};

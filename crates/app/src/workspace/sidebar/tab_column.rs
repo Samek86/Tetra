@@ -12,7 +12,6 @@
 use std::rc::Rc;
 
 use gpui::{AnyElement, Context, MouseButton, MouseDownEvent, div, prelude::*};
-use rust_i18n::t;
 
 use super::Sidebar;
 use super::layout::{TABS_GIVE_WAY, scrolling_over};

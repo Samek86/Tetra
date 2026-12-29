@@ -1,7 +1,6 @@
 //! The pane row's search box, and what the title menu and the status row ask the pane: whether
 //! paste and new folder can run, which selection actions are present, and the folder's info text.
 
-use rust_i18n::t;
 use std::path::{Path, PathBuf};
 
 use arke_core::format::format_count;
@@ -14,6 +13,7 @@ use gpui::{
 use super::super::DropPlace;
 use super::super::Explorer;
 use super::super::enter::{into_zip, is_zip};
+use super::super::filters::unread_info;
 use super::super::layout;
 use super::super::toolbar::ToolbarStop as _;
 use super::Tone;
@@ -367,8 +367,8 @@ impl Explorer {
             .then(|| DropPlace::program(model.path.join(&*entry.name), Self::drop_tab(cx)))
     }
 
-    /// Total size of the selection: its files, and its folders whose size is known. Skipped
-    /// when too many are selected (see [`Self::selection_totals`]).
+    /// Total size of the selection: its files, and its folders whose size is known (see
+    /// [`Self::selection_totals`]).
     pub(crate) fn selected_size(&self) -> Option<u64> {
         self.selection_totals()?.size
     }
@@ -403,6 +403,7 @@ impl Explorer {
                 if r.errors > 0 {
                     parts.push(tn!("info.unreadable", r.errors as usize).into_owned());
                 }
+                parts.extend(unread_info(r.unread));
             }
             return parts;
         }

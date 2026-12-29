@@ -29,7 +29,6 @@ use super::inline_flow::{self, BuiltFlow, FlowHits, FlowLink, FlowOverlay, FlowP
 use super::theme;
 use crate::assets::Icon;
 use crate::explorer::preview::{MdImages, TextSelect};
-use rust_i18n::t;
 
 /// Find state for the viewer window: the query, which match is current (document order,
 /// code blocks excluded), and how many matches have been painted so far this frame.
