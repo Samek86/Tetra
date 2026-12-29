@@ -2356,12 +2356,13 @@ fn the_collapsed_sidebar_has_pins_and_drives(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("bookmark-pc").is_some());
 }
 
-/// #122: resting the pointer at the window's left edge, beside the collapsed column's buttons,
-/// opens the full sidebar over the content; it closes once the pointer moves past it, and a pass
-/// straight across opens nothing. Resting on the buttons themselves opens nothing (#1154). Right
-/// click turns it off.
+/// #122: resting the pointer on the collapsed column opens the full sidebar over the content; it
+/// closes once the pointer moves past it, and a pass straight across opens nothing. Kept to the
+/// window's left edge (#1154), resting on the buttons opens nothing; that isn't what turning it on
+/// gives (#1533).
 #[gpui::test]
-fn the_collapsed_sidebar_opens_while_the_pointer_rests_at_the_edge(cx: &mut TestAppContext) {
+fn the_collapsed_sidebar_opens_while_the_pointer_rests_on_it(cx: &mut TestAppContext) {
+    use crate::settings::PeekAt;
     let fs = FakeFs::new();
     fs.insert_many(r"C:\a", 1);
     let (ws, cx) = setup_workspace(cx, fs, r"C:\a");
@@ -2379,7 +2380,19 @@ fn the_collapsed_sidebar_opens_while_the_pointer_rests_at_the_edge(cx: &mut Test
     let content = gpui::point(crate::theme::sidebar_full_width() + gpui::px(200.), rail.y);
     let none = gpui::Modifiers::none();
 
-    // Resting on the buttons, on the way to one, opens nothing (#1154).
+    // On, as a settings file from before says it too: anywhere on the column.
+    assert_eq!(settings(cx).peek_at(), PeekAt::Column);
+    cx.simulate_mouse_move(rail, None, none);
+    cx.executor().advance_clock(Duration::from_millis(600));
+    cx.run_until_parked();
+    assert!(peek(cx), "rested on the buttons");
+    cx.simulate_mouse_move(content, None, none);
+    cx.executor().advance_clock(Duration::from_millis(300));
+    cx.run_until_parked();
+    assert!(!peek(cx));
+
+    // Only at the edge: resting on the buttons, on the way to one, opens nothing (#1154).
+    change(cx, |st| st.set_peek_at(PeekAt::Edge));
     cx.simulate_mouse_move(rail, None, none);
     cx.executor().advance_clock(Duration::from_millis(600));
     cx.run_until_parked();
@@ -2450,8 +2463,11 @@ fn the_collapsed_sidebar_opens_while_the_pointer_rests_at_the_edge(cx: &mut Test
     assert!(!peek(cx));
     assert!(cx.debug_bounds("sidebar-peek").is_none());
 
-    // Off: resting does nothing.
-    change(cx, |st| st.sidebar_peek = false);
+    // Off: resting does nothing. Turned on again from the column's menu, it is where it was.
+    change(cx, |st| st.set_peek_at(PeekAt::Off));
+    let mut again = settings(cx);
+    again.sidebar_peek = true;
+    assert_eq!(again.peek_at(), PeekAt::Edge);
     cx.simulate_mouse_move(edge, None, none);
     cx.executor().advance_clock(Duration::from_millis(400));
     cx.run_until_parked();
@@ -2483,8 +2499,7 @@ fn the_open_collapsed_sidebar_closes_when_the_pointer_leaves_the_window(cx: &mut
         });
     };
 
-    // Rested at the window's edge (#1154).
-    cx.simulate_mouse_move(gpui::point(gpui::px(2.), rail.y), None, none);
+    cx.simulate_mouse_move(rail, None, none);
     cx.executor().advance_clock(Duration::from_millis(600));
     cx.run_until_parked();
     assert!(peek(cx));

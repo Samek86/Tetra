@@ -3,11 +3,12 @@
 //! drives (as their letters), the network places (with the start of their names), the vertical tabs
 //! and Settings stay one click away, with their names on hover.
 //!
-//! Resting the pointer at the window's left edge, beside the column's buttons, opens the full
-//! sidebar over the content until the pointer leaves it, like a browser's collapsed vertical tabs
-//! (right click the column to turn that off). Only the edge: resting on the buttons, on the way
-//! to one of them, opened it by accident (#1154). Clicking the Shelf opens it the same way, since
-//! its items need the full width.
+//! Resting the pointer on the column opens the full sidebar over the content until the pointer
+//! leaves it, like a browser's collapsed vertical tabs, when that is on (right click the column, or
+//! Settings). For who opens it by accident on the way to a button, Settings can keep it to the
+//! window's left edge, beside the buttons (#1154, `Settings::peek_at`). Clicking the Shelf opens it
+//! the same way, since its items need the full width.
+//!
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -66,7 +67,7 @@ use crate::assets::Icon;
 use crate::explorer::drop_policy::{Role, Target as DropTarget};
 use crate::explorer::enter::into_zip;
 use crate::explorer::{DropPlace, Explorer, TakesDrops as _, path_icon};
-use crate::settings::{SettingsStore, SidebarSection};
+use crate::settings::{PeekAt, SettingsStore, SidebarSection};
 use crate::shell::PlaceKind;
 use crate::theme;
 
@@ -82,8 +83,8 @@ fn buttons_h(n: f32) -> gpui::Pixels {
 /// there and clicks without the sidebar opening under the pointer. A quarter of a second: half a
 /// second felt like waiting for it (#511, #520).
 pub(super) const PEEK_OPEN: Duration = Duration::from_millis(250);
-/// The strip along the window's left edge where resting opens the sidebar (#1154), at 100%:
-/// narrower than the margin left of the column's buttons (8 px), so it never takes a pointer
+/// The strip along the window's left edge where resting opens the sidebar when only the edge
+/// should (#1154, `PeekAt::Edge`), at 100%: narrower than the margin left of the column's buttons (8 px), so it never takes a pointer
 /// heading for one of them. Maximized, the screen's edge stops the pointer in it.
 const PEEK_EDGE: f32 = 6.;
 /// How long the pointer can be outside the open sidebar before it closes (a slip past its edge
@@ -295,22 +296,17 @@ impl Workspace {
         })
     }
 
-    /// Whether `x` (in the window) is in the strip along the window's left edge where resting
-    /// opens the collapsed sidebar ([`PEEK_EDGE`]).
-    fn at_peek_edge(x: gpui::Pixels) -> bool {
-        // The rail starts after the bookmarks tree when that is on the left.
-        x - theme::bookmarks_bar_left_width() < theme::scaled_px(PEEK_EDGE)
-    }
-
-    /// The pointer moved over or left the column: open the full sidebar over the content once it
-    /// has rested, still, at the window's edge (`at_edge`) for a moment (when that is on). Moving
-    /// again, moving off the edge, clicking or leaving before then cancels it.
-    fn rail_hovered(&mut self, at_edge: bool, cx: &mut Context<Self>) {
+    /// The pointer moved over the column, to `x` in the window, or left it (`None`): open the full
+    /// sidebar over the content once it has rested there, still, for a moment, where the settings
+    /// say it does. Moving again, clicking or leaving before then cancels it.
+    fn rail_hovered(&mut self, x: Option<gpui::Pixels>, cx: &mut Context<Self>) {
         let ticket = self.sidebar.update(cx, |s, _| s.peek.bump());
-        if !at_edge
-            || self.sidebar.read(cx).peek.open
-            || !SettingsStore::global(cx).read(cx).settings.sidebar_peek
-        {
+        let opens = match SettingsStore::global(cx).read(cx).settings.peek_at() {
+            PeekAt::Off => false,
+            PeekAt::Column => x.is_some(),
+            PeekAt::Edge => x.is_some_and(|x| x - theme::bookmarks_bar_left_width() < theme::scaled_px(PEEK_EDGE)),
+        };
+        if !opens || self.sidebar.read(cx).peek.open {
             return;
         }
         cx.spawn(async move |this, cx| {
@@ -747,13 +743,12 @@ impl Sidebar {
             // Leaving cancels a rest under way; coming in, the move says where the pointer is.
             .on_hover(self.on_window(|this, hovered: &bool, _, cx| {
                 if !*hovered {
-                    this.rail_hovered(false, cx);
+                    this.rail_hovered(None, cx);
                 }
             }))
-            // The rest starts over with every move, and only counts at the window's edge (#1154);
-            // a press is a pick, not a rest.
+            // The rest starts over with every move; a press is a pick, not a rest.
             .on_mouse_move(self.on_window(|this, e: &gpui::MouseMoveEvent, _, cx| {
-                this.rail_hovered(Workspace::at_peek_edge(e.position.x), cx);
+                this.rail_hovered(Some(e.position.x), cx);
             }))
             // Heard before the button under the pointer takes the press.
             .capture_any_mouse_down(cx.listener(|this, _: &MouseDownEvent, _, _| {

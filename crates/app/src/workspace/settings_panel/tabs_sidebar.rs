@@ -10,10 +10,11 @@ use std::borrow::Cow;
 use gpui::{AnyElement, Context};
 use rust_i18n::t;
 
+use super::registry::on_off;
 use super::rows::{card, choice, switch};
 use super::{Page, SettingsPanel};
 use crate::assets::Icon;
-use crate::settings::{BookmarksBarPlace, LastTabAction, NewTabAction, TabLayout};
+use crate::settings::{BookmarksBarPlace, LastTabAction, NewTabAction, PeekAt, TabLayout};
 
 /// Side or top.
 pub(super) fn tab_layout_options() -> [(TabLayout, Cow<'static, str>); 2] {
@@ -96,51 +97,28 @@ pub(super) fn last_tab(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyEleme
     )
 }
 
-/// The bookmarks bar under the title menu (Ctrl+Shift+B). On by default.
-pub(super) fn show_bookmarks_bar(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
-    card(
-        Icon::Pin,
-        t!("settings.show_bookmarks_bar"),
-        None,
-        switch("show-bookmarks-bar", p.s.show_bookmarks_bar, |st| {
-            st.show_bookmarks_bar = !st.show_bookmarks_bar;
-        }),
-    )
-}
-
-/// Where the bookmarks bar sits: across the top, or as a tree column on either side.
-pub(super) fn bookmarks_bar_place_options() -> [(BookmarksBarPlace, Cow<'static, str>); 3] {
+/// Where the pointer has to rest for the collapsed sidebar to open, if at all.
+pub(super) fn sidebar_peek_options() -> [(PeekAt, Cow<'static, str>); 3] {
     [
-        (BookmarksBarPlace::Top, t!("settings.bookmarks_bar_top")),
-        (BookmarksBarPlace::Left, t!("settings.bookmarks_bar_left")),
-        (BookmarksBarPlace::Right, t!("settings.bookmarks_bar_right")),
+        (PeekAt::Off, on_off(false)),
+        (PeekAt::Column, t!("settings.sidebar_peek_column")),
+        (PeekAt::Edge, t!("settings.sidebar_peek_edge")),
     ]
 }
 
-pub(super) fn bookmarks_bar_place(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
-    card(
-        Icon::Pin,
-        t!("settings.bookmarks_bar_place"),
-        None,
-        choice(
-            "bookmarks-bar-place",
-            &bookmarks_bar_place_options(),
-            p.s.bookmarks_bar_place,
-            |st, v| st.bookmarks_bar_place = v,
-            p.ui,
-        ),
-    )
-}
-
-/// Also on the right-click menu of the collapsed sidebar; off by default.
+/// Also turned on and off from the right-click menu of the collapsed sidebar; off by default.
 pub(super) fn sidebar_peek(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
     card(
         Icon::Sidebar,
         t!("settings.sidebar_peek"),
         None,
-        switch("sidebar-peek", p.s.sidebar_peek, |st| {
-            st.sidebar_peek = !st.sidebar_peek;
-        }),
+        choice(
+            "sidebar-peek",
+            &sidebar_peek_options(),
+            p.s.peek_at(),
+            crate::settings::Settings::set_peek_at,
+            p.ui,
+        ),
     )
 }
 

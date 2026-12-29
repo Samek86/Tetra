@@ -1913,17 +1913,41 @@ settings.bookmarks_bar_right:
   ko: 사이드바(오른쪽)
   th: แถบด้านข้าง (ขวา)
 settings.sidebar_peek:
-  en: Open the collapsed sidebar when the pointer rests at the window's left edge
-  zh-TW: 滑鼠停在視窗左緣時展開收起的側邊欄
-  zh-CN: 鼠标停在窗口左边缘时展开收起的侧边栏
-  de: Eingeklappte Seitenleiste öffnen, wenn der Zeiger am linken Fensterrand verweilt
-  es: Abrir la barra lateral contraída al dejar el puntero en el borde izquierdo de la ventana
-  pt-BR: Abrir a barra lateral recolhida ao pausar o ponteiro na borda esquerda da janela
-  ja: ポインターをウィンドウの左端に置いたときに折りたたんだサイドバーを開く
-  ru: Открывать свернутую боковую панель, когда указатель у левого края окна
-  fr: Ouvrir la barre latérale réduite quand le pointeur reste au bord gauche de la fenêtre
-  ko: 포인터를 창 왼쪽 가장자리에 두면 접힌 사이드바 열기
-  th: เปิดแถบด้านข้างที่ยุบไว้เมื่อวางเมาส์ค้างที่ขอบซ้ายของหน้าต่าง
+  en: Open the collapsed sidebar when the pointer rests on it
+  zh-TW: 滑鼠停住時展開收起的側邊欄
+  zh-CN: 鼠标停住时展开收起的侧边栏
+  de: Eingeklappte Seitenleiste öffnen, wenn der Zeiger darauf verweilt
+  es: Abrir la barra lateral contraída al dejar el puntero sobre ella
+  pt-BR: Abrir a barra lateral recolhida ao pausar o ponteiro sobre ela
+  ja: ポインターを置いたときに折りたたんだサイドバーを開く
+  ru: "Открывать свернутую боковую панель при наведении указателя"
+  fr: "Ouvrir la barre latérale réduite quand le pointeur reste dessus"
+  ko: "포인터를 올리면 접힌 사이드바 열기"
+  th: "เปิดแถบด้านข้างที่ยุบไว้เมื่อวางเมาส์ค้างบนแถบ"
+settings.sidebar_peek_column:
+  en: Anywhere on it
+  zh-TW: 停在側邊欄上
+  zh-CN: 停在侧边栏上
+  de: Überall darauf
+  es: En cualquier parte
+  pt-BR: Em qualquer parte dela
+  ja: サイドバー上のどこでも
+  ru: "В любом месте панели"
+  fr: "N'importe où dessus"
+  ko: "사이드바 어디든"
+  th: "ตรงไหนก็ได้บนแถบ"
+settings.sidebar_peek_edge:
+  en: Only at the window's left edge
+  zh-TW: 只在視窗最左緣
+  zh-CN: 仅在窗口最左边缘
+  de: Nur am linken Fensterrand
+  es: Solo en el borde izquierdo de la ventana
+  pt-BR: Somente na borda esquerda da janela
+  ja: ウィンドウの左端のみ
+  ru: "Только у левого края окна"
+  fr: "Seulement au bord gauche de la fenêtre"
+  ko: "창 왼쪽 가장자리에서만"
+  th: "เฉพาะที่ขอบซ้ายของหน้าต่าง"
 settings.sidebar_follow:
   en: Open This PC to the current folder
   zh-TW: 此電腦跟著目前資料夾展開

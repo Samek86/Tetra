@@ -76,7 +76,8 @@ used. Feedback in [issues](https://github.com/Samek86/Tetra/issues) is welcome.
   where you want them and hide what you don't use. It works from the keyboard too, and Reset all puts
   everything back.
 - The sidebar can be made wider by dragging its edge and collapses to a column of icons (Ctrl+B),
-  which can open over the content when you rest the pointer on it (off by default); where the
+  which can open over the content when you rest the pointer on it, or only at the window's left
+  edge (off by default); where the
   Network section is in the column, its places are there too, the shares and saved locations with
   the first two letters of their names under the icon. Its sections
   collapse with a click on their heading, and the folder tree follows the folder you're in (also when it is a favorite, which stays the marked row, or on a mapped drive under Network).
