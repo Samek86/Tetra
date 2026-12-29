@@ -310,8 +310,9 @@ fn sub_commands(
     actions: &mut Vec<Action>,
     reach: &mut Reach,
 ) -> Vec<ShellMenuEntry> {
-    // Holds the submenu's place, so the rows below are never taken for the top command.
-    actions.push(Action::None);
+    // Holds the submenu's place, so the rows below are never taken for the top command, and
+    // holds the command itself, which those below may need (#2921).
+    actions.push(Action::Submenu(command.clone()));
     reach.depth += 1;
     let rows = read_sub_commands(command, items, actions, reach);
     reach.depth -= 1;
@@ -510,8 +511,9 @@ enum Action {
         target: PathBuf,
         items: IShellItemArray,
     },
-    /// No row: a submenu's own place, so ids and places stay in step.
-    None,
+    /// No row: a submenu's own place, so ids and places stay in step. The command is held for
+    /// those below it, which may need it alive (#2921).
+    Submenu(IExplorerCommand),
 }
 
 /// Runs a registry verb from `class` alone: Windows reads that class's verb and runs it (its
@@ -918,7 +920,7 @@ mod single {
                     unsafe { command.Invoke(items, None) }
                 }
                 Action::Drop { target, items } => drop_on(target, items, owner),
-                Action::None => Err(E_NOTIMPL.into()),
+                Action::Submenu(_) => Err(E_NOTIMPL.into()),
             }
         }
 
