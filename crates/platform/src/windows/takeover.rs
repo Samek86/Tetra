@@ -124,6 +124,9 @@ use super::to_explorer::ItemId;
 use crate::error::PlatformError;
 use crate::takeover::OpenRequest;
 
+/// The class of File Explorer's windows.
+pub(super) const EXPLORER_CLASS: &str = "CabinetWClass";
+
 /// How long a new window may take to show its first folder before it is given up on.
 const VIEW_TIMEOUT: Duration = Duration::from_secs(3);
 /// How long to wait for a selection ("Show in folder" sets it right after navigating).
@@ -507,7 +510,34 @@ fn connect(registered: &Arc<AtomicBool>) -> Option<(IShellWindows, Option<Subscr
     Some((windows, subscription))
 }
 
-fn class_name(hwnd: HWND) -> String {
+/// The File Explorer windows in the shell's list, with their handles: one entry per tab.
+pub(super) fn explorer_windows(windows: &IShellWindows) -> Vec<(isize, IWebBrowser2)> {
+    let mut out = Vec::new();
+    // SAFETY: a valid interface pointer.
+    let count = unsafe { windows.Count() }.unwrap_or(0);
+    for ix in 0..count {
+        let index = VARIANT::from(ix);
+        // SAFETY: as above; the item is an owned COM object.
+        let Ok(item) = (unsafe { windows.Item(&index) }) else {
+            continue;
+        };
+        let Ok(browser) = item.cast::<IWebBrowser2>() else {
+            continue;
+        };
+        // SAFETY: a valid interface pointer.
+        let Ok(raw) = (unsafe { browser.HWND() }) else {
+            continue;
+        };
+        let hwnd = raw.0;
+        if class_name(HWND(hwnd as *mut _)) == EXPLORER_CLASS {
+            out.push((hwnd, browser));
+        }
+    }
+    out
+}
+
+/// The class of a window; empty for one that is gone.
+pub(super) fn class_name(hwnd: HWND) -> String {
     let mut buf = [0u16; 64];
     // SAFETY: buf is valid and writable for the call.
     let len = unsafe { GetClassNameW(hwnd, &mut buf) };
@@ -802,28 +832,7 @@ impl Watch {
 
     /// Explorer windows in the shell's list (one entry per tab).
     fn list(&self) -> Vec<(isize, IWebBrowser2)> {
-        let mut out = Vec::new();
-        // SAFETY: a valid interface pointer.
-        let count = unsafe { self.windows.Count() }.unwrap_or(0);
-        for ix in 0..count {
-            let index = VARIANT::from(ix);
-            // SAFETY: as above; the item is an owned COM object.
-            let Ok(item) = (unsafe { self.windows.Item(&index) }) else {
-                continue;
-            };
-            let Ok(browser) = item.cast::<IWebBrowser2>() else {
-                continue;
-            };
-            // SAFETY: a valid interface pointer.
-            let Ok(raw) = (unsafe { browser.HWND() }) else {
-                continue;
-            };
-            let hwnd = raw.0;
-            if class_name(HWND(hwnd as *mut _)) == "CabinetWClass" {
-                out.push((hwnd, browser));
-            }
-        }
-        out
+        explorer_windows(&self.windows)
     }
 
     /// After `WindowRegistered`: scans until the new window is in the list, or the time is up.
@@ -1479,7 +1488,7 @@ unsafe extern "system" fn on_window_created(
             return false;
         };
         // Only while a launcher's window is expected, so the class is read for no other window.
-        if early.expected.is_some() && class_name(hwnd) == "CabinetWClass" {
+        if early.expected.is_some() && class_name(hwnd) == EXPLORER_CLASS {
             early.note_created(hwnd.0 as isize);
         }
         !early.judged.contains(pid) && early.examine(hwnd, pid)
@@ -1971,7 +1980,7 @@ unsafe extern "system" fn on_folder_window_shown(
     if hwnd.0.is_null() || object != OBJID_WINDOW.0 || child != 0 {
         return;
     }
-    if class_name(hwnd) != "CabinetWClass" {
+    if class_name(hwnd) != EXPLORER_CLASS {
         return;
     }
     let now = Instant::now();
